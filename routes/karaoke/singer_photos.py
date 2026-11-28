@@ -14,6 +14,7 @@ Never in git, never a screen's bucket.
   POST   /api/karaoke/singers/photo           multipart {name, photo}: set (or replace) that name's photo -> {photos}
   DELETE /api/karaoke/singers/photo?name=..   drop it -> {photos}
   GET    /api/karaoke/singers/photo/<file>    the JPEG
+  POST   /api/karaoke/singers/riff            {name, scene, op: delete | remake} -> {riffs}
 """
 from __future__ import annotations
 
@@ -211,6 +212,17 @@ def api_put_photo():
 def api_drop_photo():
     drop([request.args.get("name") or ""])
     return jsonify({"photos": photos()})
+
+
+@karaoke_api.post("/karaoke/singers/riff")
+def api_riff():
+    """{name, scene, op: delete | remake}: one riff gone, or made again -> {riffs}."""
+    b = request.get_json(silent=True) or {}
+    if b.get("op") not in ("delete", "remake"):
+        return _err(400, "op is delete or remake.")
+    if not singer_riffs.act(str(b.get("name") or ""), str(b.get("scene") or ""), b["op"]):
+        return _err(404, "No such riff.")
+    return jsonify({"riffs": riffs()})
 
 
 @karaoke_api.get("/karaoke/singers/photo/<file>")

@@ -310,6 +310,9 @@ export const karaoke = {
     f.append('photo', photo, 'photo.jpg');
     return call<{ photos: Record<string, string> }>('/singers/photo', { method: 'POST', body: f });
   },
+  /** One riff deleted, or made again (a new picture of the same scene) -> every name's riffs. */
+  singerRiff: (name: string, scene: string, op: 'delete' | 'remake') =>
+    call<{ riffs: Record<string, SingerRiff[]> }>('/singers/riff', post({ name, scene, op })),
   dropSingerPhoto: (name: string) =>
     call<{ photos: Record<string, string> }>(`/singers/photo?name=${encodeURIComponent(name)}`, { method: 'DELETE' }),
   /** A new session: tonight's names and the songs already sung are cleared. */

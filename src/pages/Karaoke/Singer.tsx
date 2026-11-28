@@ -15,10 +15,35 @@
 // Small on a phone (owner, 27 Nov: "you may need to make fonts slightly smaller for mobile display"), sm: and up as
 // the rest of the panel.
 
-import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from "react";
-import { Camera, Images, ListMusic, Loader2, MicVocal, Plus, X } from "lucide-react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type PointerEvent,
+} from "react";
+import {
+  Camera,
+  Image as ImageIcon,
+  Images,
+  ListMusic,
+  Loader2,
+  MicVocal,
+  Plus,
+  X,
+  ChevronDown,
+  ImageOff,
+  RotateCcw,
+  Trash2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -36,9 +61,12 @@ const MAX_NAMES = 8;
 const SUGGEST = 10;
 
 const tidy = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, MAX);
-const has = (list: string[], n: string) => list.some((x) => x.toLowerCase() === n.toLowerCase());
+const has = (list: string[], n: string) =>
+  list.some((x) => x.toLowerCase() === n.toLowerCase());
 export const namesText = (n: string[]) =>
-  n.length < 2 ? (n[0] ?? "") : `${n.slice(0, -1).join(", ")} & ${n[n.length - 1]}`;
+  n.length < 2
+    ? (n[0] ?? "")
+    : `${n.slice(0, -1).join(", ")} & ${n[n.length - 1]}`;
 
 /** The names songs added from this phone go under ([]: nobody said). */
 export function singersNow(): string[] {
@@ -59,17 +87,25 @@ let photoMap: Record<string, string> = {};
 let riffMap: Record<string, SingerRiff[]> = {};
 const photoSubs = new Set<() => void>();
 /** The photos (and, from /state, the riffs on them: singer_riffs.py) every chip shows. */
-export function setPhotos(m: Record<string, string> | undefined, riffs?: Record<string, SingerRiff[]>) {
+export function setPhotos(
+  m: Record<string, string> | undefined,
+  riffs?: Record<string, SingerRiff[]>,
+) {
   const next = m ?? {};
   const nextRiffs = riffs ?? riffMap;
-  if (JSON.stringify([next, nextRiffs]) === JSON.stringify([photoMap, riffMap])) return;
+  if (JSON.stringify([next, nextRiffs]) === JSON.stringify([photoMap, riffMap]))
+    return;
   photoMap = next;
   riffMap = nextRiffs;
   photoSubs.forEach((f) => f());
 }
 const photoOf = (m: Record<string, string>, n: string) =>
-  m[n] ?? Object.entries(m).find(([k]) => k.toLowerCase() === n.toLowerCase())?.[1];
-const subscribe = (f: () => void) => (photoSubs.add(f), () => photoSubs.delete(f));
+  m[n] ??
+  Object.entries(m).find(([k]) => k.toLowerCase() === n.toLowerCase())?.[1];
+const subscribe = (f: () => void) => (
+  photoSubs.add(f),
+  () => photoSubs.delete(f)
+);
 function usePhotos() {
   return useSyncExternalStore(subscribe, () => photoMap);
 }
@@ -82,14 +118,18 @@ const PHOTO_PX = 1600; // as the server keeps it: a phone's 12 MP photo goes up 
 /** The picked file, upright (the browser reads its orientation) and at most PHOTO_PX, as a JPEG; else the file. */
 async function shrink(file: File): Promise<Blob> {
   try {
-    const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const bmp = await createImageBitmap(file, {
+      imageOrientation: "from-image",
+    });
     const k = Math.min(1, PHOTO_PX / Math.max(bmp.width, bmp.height));
     const c = document.createElement("canvas");
     c.width = Math.round(bmp.width * k);
     c.height = Math.round(bmp.height * k);
     c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
     bmp.close();
-    const b = await new Promise<Blob | null>((ok) => c.toBlob(ok, "image/jpeg", 0.88));
+    const b = await new Promise<Blob | null>((ok) =>
+      c.toBlob(ok, "image/jpeg", 0.88),
+    );
     return b ?? file;
   } catch {
     return file;
@@ -101,25 +141,33 @@ async function shrink(file: File): Promise<Blob> {
 function NameChip({
   name,
   onRemove,
-  keep,
   onShow,
 }: {
   name: string;
   onRemove: () => void;
-  keep: (e: PointerEvent) => void;
-  /** Their songs only in the queue (Singers' chips): then a tap always opens the chip's menu. */
+  /** Their songs only in the queue (Singers' chips): a chip with a photo does it when tapped. */
   onShow?: (name: string) => void;
 }) {
   const photo = photoOf(usePhotos(), name);
   const riffMapNow = useRiffs();
-  const riffs = riffMapNow[name] ?? Object.entries(riffMapNow).find(([k]) => k.toLowerCase() === name.toLowerCase())?.[1];
+  const riffs =
+    riffMapNow[name] ??
+    Object.entries(riffMapNow).find(
+      ([k]) => k.toLowerCase() === name.toLowerCase(),
+    )?.[1];
   // the riffs once the generator has started on them (queued only: no generator yet, nothing to show)
-  const hasRiffs = !!riffs?.some((r) => r.state === "done" || r.state === "making");
+  const hasRiffs = !!riffs?.some(
+    (r) => r.state === "done" || r.state === "making",
+  );
   const [gallery, setGallery] = useState(false);
+  // Two inputs (owner, 28 Nov: "should also allow from camera"): Android's Chrome and Brave open the system photo
+  // picker for an image-only file input, which has no camera; capture="user" opens the front camera itself.
   const file = useRef<HTMLInputElement>(null);
+  const cam = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const pick = () => file.current?.click();
+  const shoot = () => cam.current?.click();
   const send = async (f: File | undefined) => {
     if (!f) return;
     setBusy(true);
@@ -135,79 +183,112 @@ function NameChip({
   const face = busy ? (
     <Loader2 className="h-3 w-3 animate-spin sm:h-3.5 sm:w-3.5" />
   ) : photo ? (
-    <img src={photo} alt="" className="h-5 w-5 rounded-full object-cover sm:h-6 sm:w-6" />
+    <img
+      src={photo}
+      alt=""
+      className="h-5 w-5 rounded-full object-cover sm:h-6 sm:w-6"
+    />
   ) : (
-    <Camera className={cn("h-3 w-3 sm:h-3.5 sm:w-3.5", failed ? "text-red-600" : "opacity-50")} />
+    <Camera
+      className={cn(
+        "h-3 w-3 sm:h-3.5 sm:w-3.5",
+        failed ? "text-red-600" : "opacity-50",
+      )}
+    />
   );
-  const label = (
-    <>
-      {face}
-      <span className="truncate">{name}</span>
-    </>
-  );
-  const btn = "flex min-w-0 items-center gap-1 rounded-full outline-none";
+  const [menu, setMenu] = useState(false);
+  // The chip (owner, 28 Nov: "just do a drop down option on the lozenge and delete is one item ... default action on
+  // click lozenge AFTER it has a photo is filter queue by singer. whereas drop down exposes riffs, delete, change
+  // photo"): tapped with a photo (on Singers), their songs; else, and on its caret, the menu.
+  const tap = () => (onShow && photo ? onShow(name) : setMenu(true));
   return (
     <span
       className={cn(
-        "flex max-w-[10rem] items-center gap-0.5 rounded-full bg-primary/10 py-0.5 pr-0.5 text-xs font-medium sm:text-sm",
+        "flex max-w-[11rem] items-center rounded-full bg-primary/10 py-0.5 text-xs font-medium sm:text-sm",
         photo && !busy ? "pl-0.5" : "pl-1.5",
       )}
     >
-      <input
-        ref={file}
-        type="file"
-        accept="image/*"
-        hidden
-        onChange={(e) => {
-          void send(e.target.files?.[0]);
-          e.target.value = "";
-        }}
-      />
-      {photo || onShow ? (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button type="button" className={btn} aria-label={onShow ? name : `${name}'s photo`}>
-              {label}
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className={THEME_CLASS} onCloseAutoFocus={(e) => e.preventDefault()}>
-            {onShow && (
-              <DropdownMenuItem onSelect={() => onShow(name)}>
-                <ListMusic className="mr-2 h-4 w-4" /> Their songs
-              </DropdownMenuItem>
-            )}
-            {photo && hasRiffs && (
-              <DropdownMenuItem onSelect={() => setGallery(true)}>
-                <Images className="mr-2 h-4 w-4" /> Riffs · {riffs!.filter((r) => r.state === "done").length}
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuItem onSelect={pick}>
-              <Camera className="mr-2 h-4 w-4" /> {photo ? "New photo" : "Add photo"}
-            </DropdownMenuItem>
-            {photo && (
-              <DropdownMenuItem
-                onSelect={async () => setPhotos((await karaoke.dropSingerPhoto(name).catch(() => null))?.photos ?? photoMap)}
-              >
-                <X className="mr-2 h-4 w-4" /> Remove photo
-              </DropdownMenuItem>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ) : (
-        <button type="button" className={btn} onClick={pick} aria-label={`A photo of ${name}`}>
-          {label}
-        </button>
-      )}
-      {photo && riffs && <RiffGallery open={gallery} onOpenChange={setGallery} name={name} photo={photo} riffs={riffs} />}
+      {[file, cam].map((r, i) => (
+        <input
+          key={i}
+          ref={r}
+          type="file"
+          accept="image/*"
+          capture={r === cam ? "user" : undefined}
+          hidden
+          onChange={(e) => {
+            void send(e.target.files?.[0]);
+            e.target.value = "";
+          }}
+        />
+      ))}
       <button
         type="button"
-        aria-label={`Not ${name}`}
-        onPointerDown={keep}
-        onClick={onRemove}
-        className="rounded-full p-0.5 text-muted-foreground hover:text-foreground"
+        onClick={tap}
+        className="flex min-w-0 items-center gap-1 rounded-full outline-none"
+        aria-label={onShow && photo ? `${name}'s songs` : name}
       >
-        <X className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+        {face}
+        <span className="truncate">{name}</span>
       </button>
+      <DropdownMenu open={menu} onOpenChange={setMenu}>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            aria-label={`${name}: more`}
+            className="rounded-full py-0.5 pl-0.5 pr-1 text-muted-foreground/70 outline-none hover:text-foreground"
+          >
+            <ChevronDown className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="start"
+          className={THEME_CLASS}
+          onCloseAutoFocus={(e) => e.preventDefault()}
+        >
+          {onShow && (
+            <DropdownMenuItem onSelect={() => onShow(name)}>
+              <ListMusic className="mr-2 h-4 w-4" /> Their songs
+            </DropdownMenuItem>
+          )}
+          {photo && hasRiffs && (
+            <DropdownMenuItem onSelect={() => setGallery(true)}>
+              <Images className="mr-2 h-4 w-4" /> Riffs ·{" "}
+              {riffs!.filter((r) => r.state === "done").length}
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem onSelect={shoot}>
+            <Camera className="mr-2 h-4 w-4" /> Take photo
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={pick}>
+            <ImageIcon className="mr-2 h-4 w-4" /> Choose photo
+          </DropdownMenuItem>
+          {photo && (
+            <DropdownMenuItem
+              onSelect={async () =>
+                setPhotos(
+                  (await karaoke.dropSingerPhoto(name).catch(() => null))
+                    ?.photos ?? photoMap,
+                )
+              }
+            >
+              <ImageOff className="mr-2 h-4 w-4" /> Remove photo
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem onSelect={onRemove}>
+            <X className="mr-2 h-4 w-4" /> Remove {name}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {photo && riffs && (
+        <RiffGallery
+          open={gallery}
+          onOpenChange={setGallery}
+          name={name}
+          photo={photo}
+          riffs={riffs}
+        />
+      )}
     </span>
   );
 }
@@ -226,42 +307,160 @@ function RiffGallery({
   photo: string;
   riffs: SingerRiff[];
 }) {
-  const [big, setBig] = useState<string | null>(null);
-  const tiles = [{ label: "The photo", url: photo, state: "done" }, ...riffs.filter((r) => r.state !== "failed")];
+  const tiles: {
+    label: string;
+    url?: string;
+    state: string;
+    scene?: string;
+  }[] = [
+    { label: "The photo", url: photo, state: "done" },
+    ...riffs.filter((r) => r.state !== "failed"),
+  ];
+  const [doing, setDoing] = useState(false);
+  const riffOp = async (scene: string, op: "delete" | "remake") => {
+    setDoing(true);
+    try {
+      setPhotos(photoMap, (await karaoke.singerRiff(name, scene, op)).riffs);
+      setBigAt(null);
+    } finally {
+      setDoing(false);
+    }
+  };
+  // One picture large; swipe (or the arrow keys) for the next made one (owner, 28 Nov: "possible to swipe left /
+  // right on riffs"), tap it for the grid again.
+  const made = tiles.filter((t) => t.url);
+  const [bigAt, setBigAt] = useState<number | null>(null);
+  const big = bigAt != null ? made[Math.min(bigAt, made.length - 1)] : null;
+  const step = (d: number) =>
+    setBigAt((i) => (i == null ? i : (i + d + made.length) % made.length));
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const [dx, setDx] = useState(0);
   return (
     <Dialog
       open={open}
       onOpenChange={(v) => {
-        setBig(null);
+        setBigAt(null);
         onOpenChange(v);
       }}
     >
       <DialogContent
-        className={cn(THEME_CLASS, "w-[calc(100vw-2rem)] max-w-lg gap-3 p-3 sm:p-4")}
+        className={cn(
+          THEME_CLASS,
+          "w-[calc(100vw-2rem)] max-w-lg gap-3 p-3 sm:p-4",
+        )}
         onOpenAutoFocus={(e) => e.preventDefault()}
+        onKeyDown={(e) => {
+          if (big && e.key === "ArrowRight") step(1);
+          else if (big && e.key === "ArrowLeft") step(-1);
+        }}
       >
         <DialogHeader>
           <DialogTitle className="text-base">{name}</DialogTitle>
-          <DialogDescription className="sr-only">{name}'s photo and riffs</DialogDescription>
+          <DialogDescription className="sr-only">
+            {name}'s photo and riffs
+          </DialogDescription>
         </DialogHeader>
         {big ? (
-          <button type="button" onClick={() => setBig(null)} className="block outline-none">
-            <img src={big} alt="" className="max-h-[70vh] w-full rounded-xl object-contain" />
-          </button>
+          <div
+            className="relative touch-pan-y select-none overflow-hidden"
+            onTouchStart={(e) => {
+              swipe.current = {
+                x: e.touches[0].clientX,
+                y: e.touches[0].clientY,
+              };
+            }}
+            onTouchMove={(e) => {
+              const s0 = swipe.current;
+              if (!s0) return;
+              const mx = e.touches[0].clientX - s0.x;
+              if (Math.abs(mx) > Math.abs(e.touches[0].clientY - s0.y))
+                setDx(mx);
+            }}
+            onTouchEnd={() => {
+              if (dx < -50) step(1);
+              else if (dx > 50) step(-1);
+              swipe.current = null;
+              setDx(0);
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setBigAt(null)}
+              className="block w-full outline-none"
+            >
+              <img
+                src={big.url!}
+                alt=""
+                draggable={false}
+                className="max-h-[70vh] w-full rounded-xl object-contain"
+                style={{
+                  transform: `translateX(${dx}px)`,
+                  transition: dx ? "none" : "transform 200ms ease-out",
+                }}
+              />
+            </button>
+            <div className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
+              <span className="min-w-0 flex-1 truncate">
+                {big.label}
+                {made.length > 1 && (
+                  <span className="ml-2 tabular-nums">
+                    {made.indexOf(big) + 1} / {made.length}
+                  </span>
+                )}
+              </span>
+              {big.scene && (
+                <>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-8 px-2"
+                    disabled={doing}
+                    onClick={() => riffOp(big.scene!, "remake")}
+                  >
+                    <RotateCcw className="mr-1 h-3.5 w-3.5" /> Remake
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-8 px-2 hover:text-red-700"
+                    disabled={doing}
+                    onClick={() => riffOp(big.scene!, "delete")}
+                  >
+                    <Trash2 className="mr-1 h-3.5 w-3.5" /> Delete
+                  </Button>
+                </>
+              )}
+            </div>
+          </div>
         ) : (
           <div className="grid grid-cols-3 gap-2">
             {tiles.map((r, i) => (
               <div key={i} className="overflow-hidden rounded-xl bg-stone-100">
                 {r.url ? (
-                  <button type="button" onClick={() => setBig(r.url!)} className="block w-full outline-none">
-                    <img src={r.url} alt="" className="aspect-square w-full object-cover" />
+                  <button
+                    type="button"
+                    onClick={() => setBigAt(made.indexOf(r))}
+                    className="block w-full outline-none"
+                  >
+                    <img
+                      src={r.url}
+                      alt=""
+                      className="aspect-square w-full object-cover"
+                    />
                   </button>
                 ) : (
                   <div className="flex aspect-square w-full items-center justify-center text-muted-foreground">
-                    <Loader2 className={cn("h-5 w-5", r.state === "making" && "animate-spin")} />
+                    <Loader2
+                      className={cn(
+                        "h-5 w-5",
+                        r.state === "making" && "animate-spin",
+                      )}
+                    />
                   </div>
                 )}
-                <div className="truncate px-2 py-1 text-xs text-muted-foreground">{r.label}</div>
+                <div className="truncate px-2 py-1 text-xs text-muted-foreground">
+                  {r.label}
+                </div>
               </div>
             ))}
           </div>
@@ -299,11 +498,16 @@ function NamePicker({
   const add = (raw: string) => {
     const n = tidy(raw);
     if (!n || has(value, n) || value.length >= MAX_NAMES) return setText("");
-    onChange([...value, names.find((k) => k.toLowerCase() === n.toLowerCase()) ?? n]);
+    onChange([
+      ...value,
+      names.find((k) => k.toLowerCase() === n.toLowerCase()) ?? n,
+    ]);
     setText("");
   };
   const q = tidy(text).toLowerCase();
-  const suggestions = names.filter((n) => !has(value, n) && (!q || n.toLowerCase().includes(q))).slice(0, q ? SUGGEST : max);
+  const suggestions = names
+    .filter((n) => !has(value, n) && (!q || n.toLowerCase().includes(q)))
+    .slice(0, q ? SUGGEST : max);
   const showSuggest = (alwaysSuggest || focused) && suggestions.length > 0;
   // A chip tapped keeps the typing box focused (so the list stays open and the keyboard up).
   const keep = (e: PointerEvent) => e.preventDefault();
@@ -311,11 +515,20 @@ function NamePicker({
     <div className="min-w-0 flex-1">
       <div className="flex min-w-0 flex-wrap items-center gap-1">
         {value.map((n) => (
-          <NameChip key={n} name={n} keep={keep} onShow={onShow} onRemove={() => onChange(value.filter((x) => x !== n))} />
+          <NameChip
+            key={n}
+            name={n}
+            onShow={onShow}
+            onRemove={() => onChange(value.filter((x) => x !== n))}
+          />
         ))}
         <input
           value={text}
-          onChange={(e) => (e.target.value.includes(",") ? add(e.target.value.replace(/,/g, "")) : setText(e.target.value))}
+          onChange={(e) =>
+            e.target.value.includes(",")
+              ? add(e.target.value.replace(/,/g, ""))
+              : setText(e.target.value)
+          }
           onFocus={() => setFocused(true)}
           onBlur={() => {
             setFocused(false);
@@ -326,7 +539,8 @@ function NamePicker({
               e.preventDefault();
               if (tidy(text)) add(text);
               else (e.target as HTMLInputElement).blur();
-            } else if (e.key === "Backspace" && !text && value.length) onChange(value.slice(0, -1));
+            } else if (e.key === "Backspace" && !text && value.length)
+              onChange(value.slice(0, -1));
           }}
           autoFocus={autoFocus}
           maxLength={MAX}
@@ -395,7 +609,11 @@ let asker: ((title: string) => Promise<string[] | null>) | null = null;
 
 /** Ask who sings a song about to be queued: the names ([] for nobody), or null if the person closed it (don't add). */
 export const askSingers = (title: string): Promise<string[] | null> =>
-  singerFor ? Promise.resolve([singerFor]) : asker ? asker(title) : Promise.resolve(singersNow());
+  singerFor
+    ? Promise.resolve([singerFor])
+    : asker
+      ? asker(title)
+      : Promise.resolve(singersNow());
 
 // The queue shows one singer's songs (Their songs): a song added meanwhile is theirs, unasked (owner, 28 Nov: "if I
 // add a song while filtered for a person then they should be singer by default ... no need to show the ... modal").
@@ -415,7 +633,10 @@ const remember = (v: string[]) => {
 
 /** The one "Who's singing?" dialog askSingers opens (mounted once on the karaoke page). */
 export function SingerAsk({ names }: { names: string[] }) {
-  const [q, setQ] = useState<{ title: string; done: (v: string[] | null) => void } | null>(null);
+  const [q, setQ] = useState<{
+    title: string;
+    done: (v: string[] | null) => void;
+  } | null>(null);
   const [draft, setDraft] = useState<string[]>([]);
   useEffect(() => {
     asker = (title) =>
@@ -434,21 +655,38 @@ export function SingerAsk({ names }: { names: string[] }) {
   };
   return (
     <Dialog open={!!q} onOpenChange={(v) => !v && finish(null)}>
-      <DialogContent className={cn(THEME_CLASS, "w-[calc(100vw-2rem)] max-w-md gap-3 p-4 sm:p-5")}>
+      <DialogContent
+        className={cn(
+          THEME_CLASS,
+          "w-[calc(100vw-2rem)] max-w-md gap-3 p-4 sm:p-5",
+        )}
+      >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base">
-            <MicVocal className="h-4 w-4 text-muted-foreground" aria-hidden /> Who's singing?
+            <MicVocal className="h-4 w-4 text-muted-foreground" aria-hidden />{" "}
+            Who's singing?
           </DialogTitle>
-          <DialogDescription className="truncate text-xs sm:text-sm">{q?.title}</DialogDescription>
+          <DialogDescription className="truncate text-xs sm:text-sm">
+            {q?.title}
+          </DialogDescription>
         </DialogHeader>
         <div className="rounded-xl px-3 py-2 ring-1 ring-stone-200/70">
-          <NamePicker value={draft} onChange={setDraft} names={names} alwaysSuggest />
+          <NamePicker
+            value={draft}
+            onChange={setDraft}
+            names={names}
+            alwaysSuggest
+          />
         </div>
         <div className="flex justify-end gap-2">
           <Button variant="ghost" size="sm" onClick={() => finish([])}>
             Nobody
           </Button>
-          <Button size="sm" onClick={() => finish(draft)} data-testid="singers-add">
+          <Button
+            size="sm"
+            onClick={() => finish(draft)}
+            data-testid="singers-add"
+          >
             Add
           </Button>
         </div>
@@ -480,17 +718,30 @@ export function SingerTag({
           setDraft(singers);
           setOpen(true);
         }}
-        aria-label={singers.length ? `Sung by ${namesText(singers)}: change` : "Who sings this?"}
+        aria-label={
+          singers.length
+            ? `Sung by ${namesText(singers)}: change`
+            : "Who sings this?"
+        }
         className={cn(
           "mr-0.5 flex max-w-[5.5rem] items-center gap-1 rounded-full px-1.5 py-0.5 text-xs sm:mr-1 sm:max-w-[8rem] sm:px-2 sm:py-1 sm:text-sm",
-          singers.length ? "bg-primary/10 font-medium text-foreground" : "text-muted-foreground/70 hover:text-foreground",
+          singers.length
+            ? "bg-primary/10 font-medium text-foreground"
+            : "text-muted-foreground/70 hover:text-foreground",
         )}
       >
         <MicVocal className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden />
-        {singers.length > 0 && <span className="truncate">{namesText(singers)}</span>}
+        {singers.length > 0 && (
+          <span className="truncate">{namesText(singers)}</span>
+        )}
       </button>
       <Dialog open={open} onOpenChange={(v) => !v && close(true)}>
-        <DialogContent className={cn(THEME_CLASS, "w-[calc(100vw-2rem)] max-w-md gap-3 p-4 sm:p-5")}>
+        <DialogContent
+          className={cn(
+            THEME_CLASS,
+            "w-[calc(100vw-2rem)] max-w-md gap-3 p-4 sm:p-5",
+          )}
+        >
           <DialogHeader>
             <DialogTitle className="text-base">Who's singing?</DialogTitle>
             <DialogDescription className="text-xs sm:text-sm">
@@ -498,7 +749,12 @@ export function SingerTag({
             </DialogDescription>
           </DialogHeader>
           <div className="rounded-xl px-3 py-2 ring-1 ring-stone-200/70">
-            <NamePicker value={draft} onChange={setDraft} names={names} alwaysSuggest />
+            <NamePicker
+              value={draft}
+              onChange={setDraft}
+              names={names}
+              alwaysSuggest
+            />
           </div>
           <div className="flex justify-end gap-2">
             {draft.length > 0 && (

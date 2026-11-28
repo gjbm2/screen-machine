@@ -50,7 +50,7 @@ SCENES = {
 LABELS = {"wembley": "Wembley", "ronnie": "Ronnie Scott's", "popstar": "Pop star", "glasto": "Glastonbury",
           "rock": "Rock star", "disco": "Disco", "westend": "West End", "unplugged": "Unplugged"}
 
-Backend = Callable[[Path, str], bytes]     # (the singer's photo, the prompt) -> the made picture (JPEG/PNG bytes)
+Backend = Callable[[Path, str, int], bytes]   # (the singer's photo, the prompt, a seed) -> the made picture
 backend: Optional[Backend] = None
 _wake = threading.Event()
 _thread: Optional[threading.Thread] = None
@@ -75,7 +75,12 @@ def set_backend(fn: Optional[Backend]) -> None:
 
 def plan() -> list[dict]:
     """A new photo's riffs: PER_SINGER scenes, queued."""
-    return [{"scene": k, "state": "queued", "v": RIFF_V} for k in random.sample(list(SCENES), PER_SINGER)]
+    return [{"scene": k, "state": "queued", "v": RIFF_V, "seed": new_seed()}
+            for k in random.sample(list(SCENES), PER_SINGER)]
+
+
+def new_seed() -> int:
+    return random.randrange(1, 2**31)
 
 
 def prompt(scene: str) -> str:
@@ -149,7 +154,7 @@ def _run() -> None:
             ok, out = False, None
             t0 = time.time()
             try:
-                data = fn(sp.folder() / photo_file, prompt(r["scene"])) if fn else None
+                data = fn(sp.folder() / photo_file, prompt(r["scene"]), int(r.get("seed") or 0)) if fn else None
                 out = _save(sp, photo_file, r["scene"], data) if data else None
                 ok = out is not None
             except Exception as e:                      # noqa: BLE001 - one riff failing never stops the rest
@@ -158,8 +163,8 @@ def _run() -> None:
                 idx = sp._index()
                 row = idx.get(key)
                 if row and row["file"] == photo_file and i < len(row.get("riffs") or []):
-                    row["riffs"][i] = ({"scene": r["scene"], "state": "done", "v": RIFF_V, **out} if ok
-                                       else {"scene": r["scene"], "state": "failed", "v": RIFF_V})
+                    keep = {"scene": r["scene"], "v": RIFF_V, "seed": r.get("seed")}
+                    row["riffs"][i] = ({**keep, "state": "done", **out} if ok else {**keep, "state": "failed"})
                     sp._write(idx)
                 elif out:                               # the photo changed or went meanwhile: not wanted now
                     (sp.folder() / out["file"]).unlink(missing_ok=True)
@@ -245,10 +250,11 @@ def api_backend(base: str, key: Optional[str], workflow: str, refiner: str, para
                 msg = e.read()[:300].decode("utf-8", "replace")
                 raise RuntimeError(f"{e.code} {msg}") from None
 
-    def make(photo: Path, prompt: str) -> bytes:
+    def make(photo: Path, prompt: str, seed: int = 0) -> bytes:
         img = photo.read_bytes()
+        p = {**(params or {}), **({"seed": seed} if seed else {})}     # a remake: a new seed, a new picture
         body = {"prompt": prompt, "workflow": workflow, "refiner": refiner, "n": 1, "wait": POLL_S,
-                **({"params": params} if params else {}),
+                **({"params": p} if p else {}),
                 "images": [{"data": "data:image/jpeg;base64," + base64.b64encode(img).decode("ascii")}]}
         idem = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:40]   # a retry: the same one
         g = call("POST", f"{base}/generations", body, {"Idempotency-Key": idem})
@@ -265,4 +271,27 @@ def api_backend(base: str, key: Optional[str], workflow: str, refiner: str, para
                     extra={"Accept": "*/*"})
 
     return make
+
+
+def act(name: str, scene: str, op: str) -> bool:
+    """One riff of ``name``'s: "delete" it (the scene goes), or "remake" it (a new seed, queued). -> found."""
+    from . import singer_photos as sp
+    gone = None
+    with sp._lock:
+        idx = sp._index()
+        row = idx.get(name.lower())
+        riffs = (row or {}).get("riffs") or []
+        i = next((k for k, x in enumerate(riffs) if x.get("scene") == scene), None)
+        if i is None:
+            return False
+        gone = riffs[i].get("file")
+        if op == "delete":
+            riffs.pop(i)
+        else:
+            riffs[i] = {"scene": scene, "state": "queued", "v": RIFF_V, "seed": new_seed()}
+        sp._write(idx)
+    if gone:
+        (sp.folder() / gone).unlink(missing_ok=True)
+    poke()
+    return True
 

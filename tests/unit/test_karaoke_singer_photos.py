@@ -92,7 +92,7 @@ def test_riffs_are_queued_made_one_at_a_time_round_the_singers_and_join_the_phot
     assert all(x["state"] == "queued" for r in idx.values() for x in r["riffs"])   # no generator yet: they wait
     order, done = [], threading.Event()
 
-    def gen(photo, prompt):
+    def gen(photo, prompt, seed):
         order.append(photo.name.split("-")[0])
         assert "recognisably them" in prompt and photo.is_file()
         if len(order) == 2 * sr.PER_SINGER:
@@ -159,9 +159,30 @@ def test_the_api_backend_posts_the_photo_polls_and_fetches_the_picture(tmp_path)
         photo = tmp_path / "p.jpg"
         photo.write_bytes(jpeg())
         make = sr.api_backend(f"http://127.0.0.1:{srv.server_port}/v1", "smk_x_y", "auto", "none")
-        assert make(photo, sr.prompt("wembley")) == pic
+        assert make(photo, sr.prompt("wembley"), 42) == pic
         b = seen["body"]
         assert seen["auth"] == "Bearer smk_x_y" and seen["idem"] and b["refiner"] == "none" and b["workflow"] == "auto"
+        assert b["params"] == {"seed": 42}
         assert b["images"][0]["data"].startswith("data:image/jpeg;base64,") and "Wembley" in b["prompt"]
     finally:
         srv.shutdown()
+
+
+def test_a_riff_is_deleted_or_made_again_with_a_new_seed(app, monkeypatch):
+    from routes.karaoke import singer_riffs as sr
+    monkeypatch.setattr(sr, "poke", lambda: None)
+    c = app.test_client()
+    upload(c, "Clare", jpeg())
+    idx = sp._index()
+    a, b = idx["clare"]["riffs"][:2]
+    f = sp.folder() / "clare-made.jpg"
+    f.write_bytes(jpeg())
+    idx["clare"]["riffs"][0].update(state="done", file=f.name, w=10, h=10)
+    sp._write(idx)
+    r = c.post("/api/karaoke/singers/riff", json={"name": "Clare", "scene": a["scene"], "op": "remake"})
+    row = next(x for x in r.get_json()["riffs"]["Clare"] if x["scene"] == a["scene"])
+    assert row["state"] == "queued" and not f.exists()
+    assert sp._index()["clare"]["riffs"][0]["seed"] != a["seed"]
+    r = c.post("/api/karaoke/singers/riff", json={"name": "clare", "scene": b["scene"], "op": "delete"})
+    assert b["scene"] not in [x["scene"] for x in r.get_json()["riffs"]["Clare"]]
+    assert c.post("/api/karaoke/singers/riff", json={"name": "Clare", "scene": "nope", "op": "delete"}).status_code == 404
