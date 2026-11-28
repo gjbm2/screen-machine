@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import threading
@@ -549,6 +550,9 @@ class Store:
         p = {"rev": self.s["player"]["rev"] + 1, "state": state if entry else "stopped",
              "song_id": entry["song_id"] if entry else None, "qid": entry["qid"] if entry else None,
              "pos_s": max(-max(LEAD_IN_S, CHANGE_GAP_S), float(pos_s)), "at": time.time()}
+        if p["state"] == "playing" and O.kind(self.output()) == "sonos" and not self.s["settings"].get("muted"):
+            # the clock waits for the Sonos (sonos_out.py anchors it), at the whole second it sends the Sonos to
+            p["pos_s"], p["at"], p["held"] = float(math.floor(p["pos_s"])), p["at"] + HOLD_S, True
         self.s["player"] = p
         if entry and state == "playing":
             self.s["last_song"] = entry["song_id"]      # the background music starts with it
@@ -841,11 +845,21 @@ class Store:
 
     def anchor(self, rev: int, pos_s: float, at: float) -> None:
         """The song is at ``pos_s`` at server time ``at`` (sonos_out.py: what the room hears), without a new rev (no
-        output window re-places anything), and only while the player is still on ``rev``, playing."""
+        output window re-places anything), and only while the player is still on ``rev``, playing. Ends a hold."""
         with self.lock:
             p = self.s["player"]
             if p.get("rev") == rev and p.get("state") == "playing":
                 p["pos_s"], p["at"] = round(float(pos_s), 4), float(at)
+                p.pop("held", None)
+                self.commit()
+
+    def hold(self, rev: int, pos_s: float) -> None:
+        """The clock stands at ``pos_s`` until anchor() (sonos_out.py: the Sonos is being placed there): ``at`` in the
+        future, which every reader of the clock takes as "not moving yet" (pos_s + max(0, now - at)); same rev."""
+        with self.lock:
+            p = self.s["player"]
+            if p.get("rev") == rev and p.get("state") == "playing":
+                p["pos_s"], p["at"], p["held"] = round(float(pos_s), 4), time.time() + HOLD_S, True
                 self.commit()
 
     # ---- the speaker-delay calibration (calibrate.py)
@@ -897,6 +911,8 @@ FACTS = ("genre", "year", "rank", "art", "album")
 
 
 LEAD_IN_S = 8.0
+#: A held clock (Store.hold): its ``at`` this far ahead, so it stands still until the Sonos plays (sonos_out.py).
+HOLD_S = 3600.0
 #: A song changed while another is sounding (Play on another, Next, Prev, Restart) starts at least this far into its
 #: silent lead-in, so the one before has faded out first (the display page's FADE_S; owner, 27 Nov: "we should fade
 #: out / transition old one before new one starts").

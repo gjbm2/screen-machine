@@ -70,6 +70,8 @@ export interface KaraokePlayer {
   at: number;
   /** Stopped: how ("you": Stop; "end": the song it is on played out; "boot": a restart cut it off). */
   stop?: string | null;
+  /** The clock stands still until the Sonos plays (sonos_out.py): `at` is in the future meanwhile. */
+  held?: boolean;
 }
 
 export interface KaraokeSettings {

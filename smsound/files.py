@@ -1,6 +1,6 @@
-"""Sound files a Sonos fetches (docs/SOUND.md): written into piano_render's render cache, the folder show_service serves
-at ``/api/v1/piano/audio/<key>.flac``, reached through room_service's LAN door (``http://<SM_LAN_HOST>:<room port>
-/show/...``). Karaoke's mixes and the calibration's chirps use it, as the piano's renders do.
+"""Sound files a Sonos fetches (docs/SOUND.md): written into piano_render's render cache, which room_service serves at
+``/audio/<key>.flac`` on its LAN door (``http://<SM_LAN_HOST>:<room port>/audio/...``; room_service/audio_files.py;
+show_service serves the same folder at /show/api/v1/piano/audio/, a hop further). Karaoke's mixes and the calibration's chirps use it, as the piano's renders do.
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ import smconfig
 
 PIANO_RENDER_CACHE_ENV = "PIANO_RENDER_CACHE"
 PIANO_RENDER_CACHE = Path("~/.cache/screen-machine/piano/renders")
-AUDIO_PATH = "/show/api/v1/piano/audio/{key}.flac"
+AUDIO_PATH = "/audio/{key}.flac"          # room_service's own (room_service/audio_files.py), no hop into show_service
 
 
 def cache_dir() -> Path:

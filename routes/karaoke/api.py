@@ -15,6 +15,8 @@
   DELETE /karaoke/songs/<id>               forget it (files too)
   GET    /karaoke/songs/<id>/lyrics        {kind, lines: [{start, end, text}], ...}
   GET    /karaoke/songs/<id>/<stem>.m4a    instrumental | vocals
+  POST   /karaoke/test-song                {op: add} | {op: remove, id}: the e2e eval's sync test song (sync_test.py)
+  GET    /karaoke/sonos                    the Sonos driver: error, play, held, mixer, recent moves (sonos_out.py)
   POST   /karaoke/heard                    {rev, song_id, pos_s}: the playing page's sound position (re-anchors the clock)
   POST   /karaoke/singers                  {add?: [names], remove?: [names]}: tonight's names before anyone sings
   POST   /karaoke/session                  {op: new}: forget tonight's names and the songs already sung
@@ -77,6 +79,33 @@ def state():
     return jsonify({**store().snapshot(), "calibration": calibration_view(),
                     "sonos_error": d.error if d is not None else None, "singer_photos": singer_photos.photos(),
                     "singer_riffs": singer_photos.riffs()})
+
+
+@karaoke_api.get("/karaoke/sonos")
+def sonos_view():
+    """The Sonos driver's view (sonos_out.py): its error, the play it is on, whether the clock is held, the mixer, and
+    its recent moves (the e2e eval reads it); 404 without one."""
+    from . import sonos_driver
+    d = sonos_driver()
+    if d is None:
+        return _err(404, "No Sonos driver here.")
+    return jsonify(d.view())
+
+
+@karaoke_api.post("/karaoke/test-song")
+def test_song():
+    """{op: add} -> {song}: the sync test song (sync_test.py) for the e2e eval; {op: remove, id} -> {ok}."""
+    from . import sync_test
+    b = _body()
+    if b.get("op") == "add":
+        song = sync_test.add(store())
+        from . import sonos_driver
+        if sonos_driver() is not None:                  # its mixes made now, as a queued song's are ahead
+            sonos_driver().premix(song["id"])
+        return jsonify({"song": song})
+    if b.get("op") == "remove":
+        return jsonify({"ok": sync_test.remove(store(), str(b.get("id") or ""))})
+    return _err(400, "op: add or remove.")
 
 
 @karaoke_api.get("/karaoke/now")

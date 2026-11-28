@@ -605,7 +605,7 @@ function NowPlaying({
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
   }, [p.state]);
-  const live = p.state === "playing" ? p.pos_s + (Date.now() / 1000 + skew - p.at) : p.pos_s;
+  const live = p.state === "playing" ? p.pos_s + Math.max(0, Date.now() / 1000 + skew - p.at) : p.pos_s;
   const pos = scrub ?? held?.v ?? Math.min(dur || Infinity, Math.max(0, live));
   const playing = p.state === "playing";
   const showing = !!song && p.state !== "stopped";
@@ -740,6 +740,7 @@ function NowPlaying({
         )}
       </div>
       {showing && song.status === "ready" && <RefineLine song={song} act={act} />}
+      {playing && p.held && <p className="mt-1 text-xs text-muted-foreground">Starting the sound…</p>}
       {scrubBar && <div className="mt-2">{scrubBar}</div>}
       <div className="mt-2 flex items-center justify-center gap-2">
         <RoundBtn label="Previous" onClick={() => act(() => karaoke.player("prev"))} disabled={!showing}>
