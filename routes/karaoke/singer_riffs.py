@@ -273,13 +273,14 @@ def configure() -> None:
     except (OSError, ValueError):
         return
     base = str(cfg.get("base") or "")
+    try:
+        key = smconfig.secret("generation_api.key").read_text().strip() or None
+    except OSError:
+        key = None
     if base == "local":
-        base, key = smconfig.url("flask") + "/api/v1", None
+        # this machine's own API: the key when there is one (its jobs and limits are that key's), else keyless
+        base = smconfig.url("flask") + "/api/v1"
     else:
-        try:
-            key = smconfig.secret("generation_api.key").read_text().strip() or None
-        except OSError:
-            key = None
         if not base or not key:
             if not _said_waiting:
                 info("karaoke singer riffs: no generation API key (~/.config/screen-machine/generation_api.key): "

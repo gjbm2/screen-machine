@@ -1,5 +1,6 @@
 # Where this deployment has AI pictures made for the karaoke singers' riffs (routes/karaoke/singer_riffs.py): its own
-# generation API (docs/API.md), called from this machine, which needs no key.
+# generation API (docs/API.md), called from this machine with the key in ~/.config/screen-machine/generation_api.key
+# (pc22-gen, owner 28 Nov), or keyless when there is none.
 base: local
 workflow: qwen21-edit
 params: {shape: photo, skip-upscaling: true}   # the photo's own shape (extending it to 16:9 kept the photo as it was)
