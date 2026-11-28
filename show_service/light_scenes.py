@@ -258,6 +258,24 @@ def lands_of(entry: Any) -> frozenset:
     return frozenset(out)
 
 
+def present_lineups(lineups: Mapping[str, Mapping[str, Any]],
+                    groups: Mapping[str, Mapping[str, Any]]) -> dict[str, dict]:
+    """The line-ups as this rig can play them: each one's ``plays`` and ``features`` cut to the groups that have
+    lights (``groups``: group_members), and a line-up left playing none of them dropped (owner, 28 Nov: PC22's GigBARs
+    are planned, so a line-up of their parts alone rested the Hue washes and left the room dark). Two line-ups that
+    come down to the same groups both stay (the draw's weights add up as written). No membership known yet: as
+    written."""
+    if not groups:
+        return {n: dict(e) for n, e in lineups.items()}
+    have = {g for g, i in groups.items() if (i or {}).get("members")}
+    out: dict[str, dict] = {}
+    for n, e in lineups.items():
+        plays = [g for g in e.get("plays") or () if g in have]
+        if plays:
+            out[n] = {**e, "plays": plays, "features": [g for g in e.get("features") or () if g in have]}
+    return out
+
+
 def pick_lineup(lineups: Mapping[str, Mapping[str, Any]], into: Optional[str], drive: float, rng: Any,
                 avoid: Optional[str] = None, over: Optional[set] = None, fullest: bool = False) -> Optional[str]:
     """A line-up for a section of kind ``into`` (None: unknown) at the music's ``drive``: a weighted draw over the

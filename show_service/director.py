@@ -3558,7 +3558,7 @@ class Director:
         """The line-up a look change brings (light_scenes.pick_lineup), drawn once per change: by the section it goes
         into (a lyric plan's kind) and the music's drive, never the one playing while another fits. A change that
         isn't the music's own or a person's Next (a moment, the room) keeps the one playing."""
-        lus = self.lights_cfg.get("lineups") or {}
+        lus = lscenes.present_lineups(self.lights_cfg.get("lineups") or {}, getattr(self, "_groups", None) or {})
         if lus and self._brief() is not None:
             # the song's idiom holds some kinds of light back (idioms.yaml groups): a line-up that plays only those
             # would leave the section with nobody playing (a hushed chorus smaller than its verse), and one that
@@ -3743,7 +3743,7 @@ class Director:
         line-up names, None for one no line-up governs (it always plays)."""
         if self._idiom_rests(gid):                        # the song's idiom holds it back (idioms.yaml groups)
             return True
-        lus = self.lights_cfg.get("lineups") or {}
+        lus = lscenes.present_lineups(self.lights_cfg.get("lineups") or {}, getattr(self, "_groups", None) or {})
         name = self._lineup_apply if self._lineup_apply is not None else self._lineup
         if not lus or name not in lus or not any(gid in e["plays"] for e in lus.values()):
             return None
@@ -3752,7 +3752,7 @@ class Director:
     def _alone(self, gid: str) -> Optional[bool]:
         """Whether the line-up being applied (or playing) plays this light group and no other (a scene tagged
         ``alone``, written for a dark room, is drawn only then); None when no line-up governs it."""
-        lus = self.lights_cfg.get("lineups") or {}
+        lus = lscenes.present_lineups(self.lights_cfg.get("lineups") or {}, getattr(self, "_groups", None) or {})
         name = self._lineup_apply if self._lineup_apply is not None else self._lineup
         if not lus or name not in lus:
             return None
@@ -4567,7 +4567,7 @@ class Director:
     def _features(self, applying: bool = False) -> list[str]:
         """The low-power groups the line-up playing (``applying``: the one being drawn for) features: the groups it
         names under ``features`` that say what room light they read under."""
-        lus = self.lights_cfg.get("lineups") or {}
+        lus = lscenes.present_lineups(self.lights_cfg.get("lineups") or {}, getattr(self, "_groups", None) or {})
         name = self._lineup_apply if applying and self._lineup_apply is not None else self._lineup
         gcfg = self.lights_cfg.get("groups") or {}
         return [g for g in (lus.get(name) or {}).get("features", ())
@@ -6822,7 +6822,7 @@ class Director:
             "picture": self._picture_view(),                    # what the screens show, for the lights (picture.py)
             "moment": {"now": self._moment, "for_s": round(now_s - self._moment_since, 1)},   # contract.MOMENTS
             "groove": round(self._groove, 3),                   # what the lights' draw reads (accent_fit)
-            "lineup": {"now": self._lineup, "plays": list(((self.lights_cfg.get("lineups") or {}).get(self._lineup)
+            "lineup": {"now": self._lineup, "plays": list(((lscenes.present_lineups(self.lights_cfg.get("lineups") or {}, getattr(self, "_groups", None) or {})).get(self._lineup)
                                                           or {}).get("plays") or [])},
             "move": {"last": {k: self._move[k] for k in ("name", "why")} if self._move else None,
                      "catalogue": self.moves.view()},           # moves.py: the changes, composed across the layers
