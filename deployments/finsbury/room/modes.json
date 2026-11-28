@@ -610,7 +610,7 @@
     "karaoke": {
       "label": "Karaoke",
       "icon": "music",
-      "_note": "The karaoke mode (owner, 26-27 Nov: karaoke is a switch on every mode, false on all but the one labelled Karaoke; docs/KARAOKE.md): entering it starts the karaoke player, leaving it stops it, and a song started from the karaoke panel takes the room into it. As the laptop's: the screens live with the art director picking (karaoke screen per Settings), the singalong feel (vivid palettes, haze light, strobes on a few big moments) with AI listening off. As Party for this room, but the blinds left alone (owner, 28 Nov: \"take blinds out of karaoke mode\"): TV input, lamps and DMX lights (the GigBARs) from the show, the director working the glitterball and pinspots (both start off). Sonos is left alone: the karaoke sound goes where Settings says. Its director.light_scenes tag (modes:singalong) picks out the light scenes written for Karaoke alone (light_scenes.yaml tags.modes: the singer's spot while the room waits, the next singer's glide), as the laptop's (28 Nov).",
+      "_note": "The karaoke mode (owner, 26-27 Nov: karaoke is a switch on every mode, false on all but the one labelled Karaoke; docs/KARAOKE.md): entering it starts the karaoke player, leaving it stops it, and a song started from the karaoke panel takes the room into it. As the laptop's: the screens live with the art director picking (karaoke screen per Settings), the singalong feel (vivid palettes, haze light, strobes on a few big moments) with AI listening off. As Party for this room, but the blinds left alone (owner, 28 Nov: \"take blinds out of karaoke mode\"): TV input, lamps and DMX lights (the GigBARs) from the show, the director working the glitterball and pinspots (both start off). The Sonos is set to 50 (owner, 28 Nov: \"karaoke mode should set sonos levels to 50% or something sensible ... else there's no music\"; the Piano mode leaves it at 0) and put back on leaving; the karaoke sound goes where Settings says. Its director.light_scenes tag (modes:singalong) picks out the light scenes written for Karaoke alone (light_scenes.yaml tags.modes: the singer's spot while the room waits, the next singer's glide), as the laptop's (28 Nov).",
       "state": {
         "show.mic": {
           "set": true,
@@ -621,6 +621,11 @@
             "vibe": "singalong",
             "listening": false
           },
+          "restore": true,
+          "policy": "ignore"
+        },
+        "sonos.drawing-room.volume": {
+          "set": 50,
           "restore": true,
           "policy": "ignore"
         },
@@ -696,7 +701,7 @@
   },
   "transitions": [
     {
-      "_note": "Anything that lights the room (screens going live, the ball spinning): mask first, privacy blinds down before anything lights up. A blind that doesn't answer (a flat battery) never stops the switch (owner, 28 Nov: \"it shouldn't fucking fail because a blind runs out of battery\"): the mode goes on without it. The blinds move with the rest, after the screens (28 Nov: a blind that never answered held every switch for its 90 s timeout before the screens went live).",
+      "_note": "Anything that lights the room (screens going live, the ball spinning): mask first, privacy blinds down before anything lights up. A blind that doesn't answer (a flat battery) never stops the switch (owner, 28 Nov: \"it shouldn't fucking fail because a blind runs out of battery\"): the mode goes on without it. The blinds move with the rest, after the screens (28 Nov: a blind that never answered held every switch for its 90 s timeout before the screens went live). Need-to-have first (owner, 28 Nov: mode switching \"doesn't adequately discriminate between 'need to have' and 'nice to have' and 'do in due course'\"): the mask and page, then the show's switches and the room's lamps, blinds, TV input and Sonos volume are SENT without waiting for each to land (wait: false), so the screens go live at once.",
       "from": "*",
       "to": "*",
       "steps": [
@@ -706,9 +711,25 @@
         ],
         {
           "targets": [
-            "drawing-room:tv"
+            "show.main",
+            "show.mic",
+            "director.light_scenes",
+            "director.glitterball",
+            "director.pinspots"
           ],
-          "on_fail": "continue"
+          "on_fail": "continue",
+          "wait": false
+        },
+        {
+          "targets": [
+            "hue",
+            "light",
+            "drawing-room:tv",
+            "drawing-room:blinds",
+            "sonos.drawing-room.volume"
+          ],
+          "on_fail": "continue",
+          "wait": false
         },
         "drawing-room:screens",
         "mirror_ball",

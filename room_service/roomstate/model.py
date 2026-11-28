@@ -32,7 +32,7 @@ through its adapter's normalize() at load, so entries hold canonical values.
 Transition rules: {"from": sel, "to": sel, "steps": [...]}; the first match wins. sel is a mode name, "@name" (that
 mode and every mode built on it), "*" (anything, including no mode yet), or a list of these. A "* -> *" rule is
 required. Steps: a selector or a list of them (parallel); {"targets": sel, "on_fail": "continue" | "abort" |
-{"abort_on": sel, "rollback"?: true, "allow_skipped"?: false}}; {"delay": s}; {"signal": "subsystem[.member].action",
+{"abort_on": sel, "rollback"?: true, "allow_skipped"?: false}, "wait"?: false (sent, the next step doesn't wait)}; {"delay": s}; {"signal": "subsystem[.member].action",
 "args"?: {}}; "rest" (every other pending target; appended if the rule leaves it out). Modes' on_enter / on_exit are
 lists of signals; they are not inherited (they fire at the mode's family edge).
 
@@ -201,6 +201,9 @@ class Step:
     abort_on: set[str] = field(default_factory=set)   # guarded targets: abort if one isn't ok
     rollback: bool = True            # after an abort, go back to the last completed mode
     allow_skipped: bool = False      # a skipped guarded target (placeholder, dry run) doesn't abort
+    wait: bool = True                # false: sent now, and the next step goes on without waiting for it to land
+                                     # (owner, 28 Nov: "need to have" vs "nice to have": a slow blind or a Hue
+                                     # confirmation never holds the screens); the switch still ends once it has
     n: int = 0                       # position in its rule, from 1 (0 for a mode's signals)
 
 
@@ -771,10 +774,16 @@ class RoomConfig:
                     return None
                 return Step("delay", seconds=float(s), n=n)
             if "targets" in d:
-                self._keys(d, {"targets", "on_fail"}, path)
+                self._keys(d, {"targets", "on_fail", "wait"}, path)
                 targets = self._expand(d["targets"], f"{path}/targets")
-                return Step("targets", targets, n=n, **self._on_fail(d.get("on_fail", "continue"), targets,
-                                                                    f"{path}/on_fail"))
+                wait = d.get("wait", True)
+                if not isinstance(wait, bool):
+                    self._fail(f"{path}/wait", "wait must be true or false")
+                    wait = True
+                guard = self._on_fail(d.get("on_fail", "continue"), targets, f"{path}/on_fail")
+                if not wait and guard.get("abort_on"):
+                    self._fail(f"{path}/wait", "a step that doesn't wait can't guard (on_fail abort)")
+                return Step("targets", targets, n=n, wait=wait, **guard)
             if any(isinstance(v, dict) and "after" in v for v in d.values()):
                 self._fail(path, REMOVED["after"])
                 return None

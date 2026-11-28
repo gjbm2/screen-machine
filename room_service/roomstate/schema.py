@@ -220,7 +220,7 @@ def room_config_schema(target_schemas: dict[str, dict], groups: list[str]) -> di
                               "allow_skipped": {"type": "boolean"}}, required=["abort_on"])]}
     step = {"anyOf": [
         selector,                                                              # "rest" is a string step too
-        obj({"targets": selector, "on_fail": on_fail}, required=["targets"]),
+        obj({"targets": selector, "on_fail": on_fail, "wait": {"type": "boolean"}}, required=["targets"]),
         obj({"delay": {"type": "number", "minimum": 0}}, required=["delay"]),
         signal,
     ]}

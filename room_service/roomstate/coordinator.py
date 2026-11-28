@@ -374,7 +374,7 @@ class Coordinator:
                                 batch.pop(t)
                                 self._left_at_step(tr, t, to.state[t], why, fresh)
                     worked = bool(batch)
-                    later = {t: batch.pop(t) for t in list(batch) if self._proved_behind(t, step)}
+                    later = {t: batch.pop(t) for t in list(batch) if not step.wait or self._proved_behind(t, step)}
                     if later:                     # sent now (in order on its channel); the next step doesn't wait
                         behind.append(_eager(self._apply(tr, later, p.slots, mode=to, eager=True)))
                     out = await self._apply(tr, batch, p.slots, mode=to) if batch else {}

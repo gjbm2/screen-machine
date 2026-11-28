@@ -459,6 +459,26 @@ def test_page_policy_is_proved_behind_the_later_steps(tmp_path, behind):
     asyncio.run(body())
 
 
+def test_a_step_that_doesnt_wait_never_holds_the_screens(tmp_path):
+    """owner, 28 Nov: a slow nice-to-have (a blind that takes its time) never holds the screens: a step with
+    "wait": false sends its targets and the next step goes on; the switch still ends ok once they have landed."""
+    def blinds_dont_wait(raw):
+        raw["transitions"][0]["steps"][1] = {"targets": ["privacy_blinds", "frame_tvs"], "on_fail": "continue",
+                                             "wait": False}
+
+    async def body():
+        r = make_room(tmp_path, example(blinds_dont_wait))
+        await boot(r)
+        r.blinds.travel_s = 0.5
+        r.log.clear()
+        t0 = time.time()
+        tr = await go(r, "disco")
+        blinds_ok = max(step_events(r, "blinds.ch02", "ok", tr["id"]))
+        assert first_sent(r, "screens", t0) < blinds_ok                  # the screens didn't wait for the blinds
+        assert row(tr, "blinds.ch02")["status"] == "ok" and tr["status"] == "ok" and tr["finished_at"] >= blinds_ok
+    asyncio.run(body())
+
+
 def test_a_guarded_prove_behind_target_holds_its_step(tmp_path):
     def guard_page(raw):
         raw["transitions"][0]["steps"][0] = {"targets": ["sensor_mask", "page"], "on_fail": {"abort_on": "page"}}
