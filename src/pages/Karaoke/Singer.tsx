@@ -34,6 +34,7 @@ import {
   ChevronDown,
   ImageOff,
   RotateCcw,
+  Sparkles,
   Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -145,7 +146,7 @@ function NameChip({
 }: {
   name: string;
   onRemove: () => void;
-  /** Their songs only in the queue (Singers' chips): a chip with a photo does it when tapped. */
+  /** Their songs only in the queue (Singers' chips: the menu's first item). */
   onShow?: (name: string) => void;
 }) {
   const photo = photoOf(usePhotos(), name);
@@ -156,9 +157,8 @@ function NameChip({
       ([k]) => k.toLowerCase() === name.toLowerCase(),
     )?.[1];
   // the riffs once the generator has started on them (queued only: no generator yet, nothing to show)
-  const hasRiffs = !!riffs?.some(
-    (r) => r.state === "done" || r.state === "making",
-  );
+  // Riffs for any photo (its gallery also makes your own); RiffGallery needs the list, empty or not
+  const hasRiffs = !!photo;
   const [gallery, setGallery] = useState(false);
   // Two inputs (owner, 28 Nov: "should also allow from camera"): Android's Chrome and Brave open the system photo
   // picker for an image-only file input, which has no camera; capture="user" opens the front camera itself.
@@ -197,10 +197,8 @@ function NameChip({
     />
   );
   const [menu, setMenu] = useState(false);
-  // The chip (owner, 28 Nov: "just do a drop down option on the lozenge and delete is one item ... default action on
-  // click lozenge AFTER it has a photo is filter queue by singer. whereas drop down exposes riffs, delete, change
-  // photo"): tapped with a photo (on Singers), their songs; else, and on its caret, the menu.
-  const tap = () => (onShow && photo ? onShow(name) : setMenu(true));
+  // The chip (owner, 28 Nov: "just do a drop down option on the lozenge and delete is one item"; then "too fiddly to
+  // get drop down vs. select ... all lozenge clicks drive the drop down menu"): a tap anywhere opens its menu.
   return (
     <span
       className={cn(
@@ -222,23 +220,16 @@ function NameChip({
           }}
         />
       ))}
-      <button
-        type="button"
-        onClick={tap}
-        className="flex min-w-0 items-center gap-1 rounded-full outline-none"
-        aria-label={onShow && photo ? `${name}'s songs` : name}
-      >
-        {face}
-        <span className="truncate">{name}</span>
-      </button>
       <DropdownMenu open={menu} onOpenChange={setMenu}>
         <DropdownMenuTrigger asChild>
           <button
             type="button"
-            aria-label={`${name}: more`}
-            className="rounded-full py-0.5 pl-0.5 pr-1 text-muted-foreground/70 outline-none hover:text-foreground"
+            aria-label={name}
+            className="flex min-w-0 items-center gap-1 rounded-full pr-1 outline-none"
           >
-            <ChevronDown className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+            {face}
+            <span className="truncate">{name}</span>
+            <ChevronDown className="h-3 w-3 shrink-0 text-muted-foreground/70 sm:h-3.5 sm:w-3.5" />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent
@@ -254,7 +245,7 @@ function NameChip({
           {photo && hasRiffs && (
             <DropdownMenuItem onSelect={() => setGallery(true)}>
               <Images className="mr-2 h-4 w-4" /> Riffs ·{" "}
-              {riffs!.filter((r) => r.state === "done").length}
+              {(riffs ?? []).filter((r) => r.state === "done").length}
             </DropdownMenuItem>
           )}
           <DropdownMenuItem onSelect={shoot}>
@@ -280,13 +271,13 @@ function NameChip({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {photo && riffs && (
+      {photo && (
         <RiffGallery
           open={gallery}
           onOpenChange={setGallery}
           name={name}
           photo={photo}
-          riffs={riffs}
+          riffs={riffs ?? []}
         />
       )}
     </span>
@@ -317,6 +308,10 @@ function RiffGallery({
     ...riffs.filter((r) => r.state !== "failed"),
   ];
   const [doing, setDoing] = useState(false);
+  // Make your own (owner, 28 Nov: "a 'create new' panel under riffs with a prompt text ... kids will enjoy dressing
+  // themselves up"): made next, ahead of the scenes.
+  const [own, setOwn] = useState("");
+  const [ownSaid, setOwnSaid] = useState<string | null>(null); // the server's no (child mode), under the box
   const riffOp = async (scene: string, op: "delete" | "remake") => {
     setDoing(true);
     try {
@@ -464,6 +459,56 @@ function RiffGallery({
               </div>
             ))}
           </div>
+        )}
+        {!big && (
+          <form
+            className="flex gap-2"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const words = own.trim();
+              if (!words) return;
+              setOwnSaid(null);
+              setDoing(true);
+              try {
+                setPhotos(
+                  photoMap,
+                  (await karaoke.singerRiffNew(name, words)).riffs,
+                );
+                setOwn("");
+                (document.activeElement as HTMLElement | null)?.blur();
+              } catch (err) {
+                setOwnSaid((err as Error).message);
+              } finally {
+                setDoing(false);
+              }
+            }}
+          >
+            <input
+              value={own}
+              onChange={(e) => {
+                setOwn(e.target.value);
+                setOwnSaid(null);
+              }}
+              maxLength={300}
+              placeholder="As a superhero, a pirate, a pop princess…"
+              // type="search": no autofill bar over the keyboard on Android (see the name box)
+              type="search"
+              autoComplete="off"
+              enterKeyHint="go"
+              className="h-10 min-w-0 flex-1 appearance-none rounded-xl bg-stone-100 px-3 text-base outline-none placeholder:text-muted-foreground/70 [&::-webkit-search-cancel-button]:hidden"
+            />
+            <Button
+              type="submit"
+              size="sm"
+              className="h-10 rounded-xl"
+              disabled={doing || !own.trim()}
+            >
+              <Sparkles className="mr-1 h-4 w-4" /> Make
+            </Button>
+          </form>
+        )}
+        {!big && ownSaid && (
+          <p className="-mt-1 text-xs text-muted-foreground">{ownSaid}</p>
         )}
       </DialogContent>
     </Dialog>

@@ -92,7 +92,7 @@ def test_riffs_are_queued_made_one_at_a_time_round_the_singers_and_join_the_phot
     assert all(x["state"] == "queued" for r in idx.values() for x in r["riffs"])   # no generator yet: they wait
     order, done = [], threading.Event()
 
-    def gen(photo, prompt, seed):
+    def gen(photo, prompt, seed, refiner=None):
         order.append(photo.name.split("-")[0])
         assert "recognisably them" in prompt and photo.is_file()
         if len(order) == 2 * sr.PER_SINGER:
@@ -186,3 +186,52 @@ def test_a_riff_is_deleted_or_made_again_with_a_new_seed(app, monkeypatch):
     r = c.post("/api/karaoke/singers/riff", json={"name": "clare", "scene": b["scene"], "op": "delete"})
     assert b["scene"] not in [x["scene"] for x in r.get_json()["riffs"]["Clare"]]
     assert c.post("/api/karaoke/singers/riff", json={"name": "Clare", "scene": "nope", "op": "delete"}).status_code == 404
+
+
+def test_someones_own_riff_goes_first_with_their_words(app, monkeypatch):
+    from routes.karaoke import singer_riffs as sr
+    monkeypatch.setattr(sr, "poke", lambda: None)
+    c = app.test_client()
+    upload(c, "Clare", jpeg())
+    upload(c, "Tom", jpeg())
+    r = c.post("/api/karaoke/singers/riff", json={"name": "Tom", "op": "new", "prompt": "  as a  pirate captain "})
+    own = r.get_json()["riffs"]["Tom"][-1]
+    assert own["label"] == "as a pirate captain" and own["state"] == "queued" and own["scene"] == "mine1"
+    key, i = sr.next_job(sp._index())
+    assert key == "tom" and sp._index()["tom"]["riffs"][i]["own"] == "as a pirate captain"
+    assert "as a pirate captain." in sr.prompt("mine1", "as a pirate captain") and "recognisably them" in sr.prompt(
+        "mine1", "x")
+    assert c.post("/api/karaoke/singers/riff", json={"name": "Nobody", "op": "new", "prompt": "x"}).status_code == 404
+    assert c.post("/api/karaoke/singers/riff", json={"name": "Tom", "op": "new", "prompt": " "}).status_code == 400
+
+
+def test_child_mode_checks_the_words_asks_for_a_childs_picture_and_throws_away_an_unsafe_one(app, monkeypatch):
+    from routes.karaoke import pictures, singer_riffs as sr
+    monkeypatch.setattr(sr, "poke", lambda: None)
+    monkeypatch.setattr(pictures, "ai_ready", lambda: False)          # the word list alone
+    c = app.test_client()
+    upload(c, "Tom", jpeg())
+    app.st.settings(child_mode=True)
+    r = c.post("/api/karaoke/singers/riff", json={"name": "Tom", "op": "new", "prompt": "in a bikini on a beach"})
+    assert r.status_code == 422
+    assert c.post("/api/karaoke/singers/riff", json={"name": "Tom", "op": "new", "prompt": "as a pirate"}).status_code == 200
+    assert sr.CHILD in sr.prompt("disco", child=True) and sr.CHILD not in sr.prompt("disco")
+    monkeypatch.setattr(pictures, "ai_ready", lambda: True)
+    monkeypatch.setattr(pictures, "vet", lambda *a, **k: {"child_safe": False})
+    assert sr.picture_ok(sp.folder() / "x.jpg") is False
+
+
+def test_a_song_introduces_its_singer_with_one_of_their_riffs_the_same_all_song(app):
+    c = app.test_client()
+    u = upload(c, "Clare", jpeg()).get_json()["photos"]["Clare"]
+    assert sp.photos_of(["Clare"], key="s1") == {"Clare": u}               # no riffs yet: the photo
+    idx = sp._index()
+    for i, x in enumerate(idx["clare"]["riffs"]):
+        f = sp.folder() / f"clare-r{i}.jpg"
+        f.write_bytes(jpeg())
+        x.update(state="done", file=f.name, w=1, h=1)
+    sp._write(idx)
+    picks = {sp.photos_of(["Clare"], key=f"song{k}")["Clare"] for k in range(30)}
+    assert len(picks) > 1 and u not in picks                               # riffs, varied between songs
+    assert sp.photos_of(["Clare"], key="song3") == sp.photos_of(["Clare"], key="song3")   # steady within one
+    assert sp.photos_of(["Clare"]) == {"Clare": u}

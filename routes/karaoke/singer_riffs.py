@@ -14,6 +14,7 @@ Made pictures join the singer's own photo in the photo scenes (singer_photos.pic
 from __future__ import annotations
 
 import random
+import re
 import threading
 import time
 from pathlib import Path
@@ -50,7 +51,8 @@ SCENES = {
 LABELS = {"wembley": "Wembley", "ronnie": "Ronnie Scott's", "popstar": "Pop star", "glasto": "Glastonbury",
           "rock": "Rock star", "disco": "Disco", "westend": "West End", "unplugged": "Unplugged"}
 
-Backend = Callable[[Path, str, int], bytes]   # (the singer's photo, the prompt, a seed) -> the made picture
+Backend = Callable[..., bytes]   # (the singer's photo, the prompt, a seed, a refiner or None) -> the made picture
+refiner_own = "adapt"            # someone's own words go through the API's refiner (generation_api.yaml own_refiner)
 backend: Optional[Backend] = None
 _wake = threading.Event()
 _thread: Optional[threading.Thread] = None
@@ -83,8 +85,61 @@ def new_seed() -> int:
     return random.randrange(1, 2**31)
 
 
-def prompt(scene: str) -> str:
-    return LEAD + SCENES[scene] + LIKENESS
+MINE_MAX = 300          # a typed riff's words
+CHILD = " Suitable for young children: fully clothed, nothing scary, violent or grown-up."
+
+
+def prompt(scene: str, own: str | None = None, child: bool = False) -> str:
+    """A scene's prompt; ``own``: the words someone typed (Make your own), in place of a scene's; ``child``: the
+    karaoke's child mode."""
+    what = own.strip().rstrip(".") + "." if own else SCENES[scene]
+    return LEAD + what + LIKENESS + (CHILD if child else "")
+
+
+def child_mode() -> bool:
+    from . import api
+    return bool(api.store().s["settings"].get("child_mode"))
+
+
+# ---- child mode (owner, 28 Nov: "ensure it doesn't accidentally do anything risque if child mode is turned on"):
+# typed words are checked before anything is made (a word list, then the vetting AI), the prompt asks for a picture
+# for young children, and every riff made is looked at by the pictures' vetting AI and thrown away if not child-safe.
+NOT_FOR_KIDS = re.compile(
+    r"\b(nude|nudes|naked|nudity|topless|bare|breasts?|boobs?|nipples?|genitals?|penis|vagina|bum|butt|buttocks|"
+    r"erotic|sexy|sexual|sex|seductive|lingerie|underwear|bikini|thong|stripper|"
+    r"blood|bloody|gore|gory|wounds?|corpses?|dead|death|kill\w*|murder\w*|gun|guns|rifle|knife|knives|weapons?|"
+    r"bomb|terroris\w*|nazi|hitler|torture\w*|suicide|"
+    r"drunk|beer|wine|vodka|alcohol|cigarettes?|smoking|vape|drugs?|cocaine|weed|"
+    r"fuck\w*|shit|bitch|dick)\b", re.I)
+WORDS_TOOL = {"name": "judge_words", "description": "Judge a picture request for a young children's party.",
+              "parameters": {"type": "object", "properties": {
+                  "ok": {"type": "boolean", "description": "true only if the picture asked for is clearly fine for "
+                                                           "young children: no nudity or skimpy clothes, nothing "
+                                                           "sexual, violent, gory, frightening, drink, drugs or rude."}},
+                  "required": ["ok"]}}
+
+
+def words_ok(words: str) -> bool:
+    """Child mode: may a picture of these words be made? A word list, then the vetting AI when it can be asked (no
+    AI: the word list alone)."""
+    if NOT_FOR_KIDS.search(words):
+        return False
+    from . import pictures
+    if not pictures.ai_ready():
+        return True
+    import utils.llm as llm
+    res = llm.call_json(pictures.TASK, system="You check picture requests typed by children at a birthday party.",
+                        user=f"Picture request: {words}", tool=WORDS_TOOL, lenient=True)
+    return bool(res.ok and isinstance(res.data, dict) and res.data.get("ok") is True)
+
+
+def picture_ok(path: Path) -> bool:
+    """Child mode: the vetting AI's look at a made riff (no AI to ask: kept, the prompt asked for a child-safe one)."""
+    from . import pictures
+    if not pictures.ai_ready():
+        return True
+    v = pictures.vet(path, "a child at a karaoke party, in a made-up scene", {"source": "an AI picture"})
+    return v is None or v.get("child_safe") is True
 
 
 def start() -> None:
@@ -107,10 +162,12 @@ def next_job(idx: dict) -> Optional[tuple[str, int]]:
         riffs = row.get("riffs") or []
         if any(r.get("state") == "making" for r in riffs):
             continue
-        q = next((i for i, r in enumerate(riffs) if r.get("state") == "queued"), None)
+        queued = [i for i, r in enumerate(riffs) if r.get("state") == "queued"]
+        q = next((i for i in queued if riffs[i].get("own")), queued[0] if queued else None)
         if q is None:
             continue
-        rank = (sum(r.get("state") == "done" for r in riffs), row.get("at") or 0)
+        # someone's own riff first (they are waiting for it), then round the singers
+        rank = (0 if riffs[q].get("own") else 1, sum(r.get("state") == "done" for r in riffs), row.get("at") or 0)
         if best is None or rank < best[0]:
             best = (rank, key, q)
     return (best[1], best[2]) if best else None
@@ -154,8 +211,15 @@ def _run() -> None:
             ok, out = False, None
             t0 = time.time()
             try:
-                data = fn(sp.folder() / photo_file, prompt(r["scene"]), int(r.get("seed") or 0)) if fn else None
+                child = child_mode()
+                data = (fn(sp.folder() / photo_file, prompt(r["scene"], r.get("own"), child),
+                           int(r.get("seed") or 0), refiner_own if r.get("own") else None)
+                        if fn else None)
                 out = _save(sp, photo_file, r["scene"], data) if data else None
+                if out and child and not picture_ok(sp.folder() / out["file"]):
+                    (sp.folder() / out["file"]).unlink(missing_ok=True)
+                    info(f"karaoke singer riff: {key} {r['scene']}: not for children, thrown away")
+                    out = None
                 ok = out is not None
             except Exception as e:                      # noqa: BLE001 - one riff failing never stops the rest
                 error(f"karaoke singer riff: {key} {r['scene']}: {e}")
@@ -163,7 +227,8 @@ def _run() -> None:
                 idx = sp._index()
                 row = idx.get(key)
                 if row and row["file"] == photo_file and i < len(row.get("riffs") or []):
-                    keep = {"scene": r["scene"], "v": RIFF_V, "seed": r.get("seed")}
+                    keep = {"scene": r["scene"], "v": RIFF_V, "seed": r.get("seed"),
+                            **({"own": r["own"]} if r.get("own") else {})}
                     row["riffs"][i] = ({**keep, "state": "done", **out} if ok else {**keep, "state": "failed"})
                     sp._write(idx)
                 elif out:                               # the photo changed or went meanwhile: not wanted now
@@ -217,6 +282,8 @@ def configure() -> None:
             start()
             return
     params = cfg.get("params") if isinstance(cfg.get("params"), dict) else {}
+    global refiner_own
+    refiner_own = str(cfg.get("own_refiner") or "adapt")
     set_backend(api_backend(base.rstrip("/"), key, str(cfg.get("workflow") or "auto"),
                             str(cfg.get("refiner") or "none"), params))
     info(f"karaoke singer riffs: made by {base}")
@@ -250,10 +317,10 @@ def api_backend(base: str, key: Optional[str], workflow: str, refiner: str, para
                 msg = e.read()[:300].decode("utf-8", "replace")
                 raise RuntimeError(f"{e.code} {msg}") from None
 
-    def make(photo: Path, prompt: str, seed: int = 0) -> bytes:
+    def make(photo: Path, prompt: str, seed: int = 0, use_refiner: Optional[str] = None) -> bytes:
         img = photo.read_bytes()
         p = {**(params or {}), **({"seed": seed} if seed else {})}     # a remake: a new seed, a new picture
-        body = {"prompt": prompt, "workflow": workflow, "refiner": refiner, "n": 1, "wait": POLL_S,
+        body = {"prompt": prompt, "workflow": workflow, "refiner": use_refiner or refiner, "n": 1, "wait": POLL_S,
                 **({"params": p} if p else {}),
                 "images": [{"data": "data:image/jpeg;base64," + base64.b64encode(img).decode("ascii")}]}
         idem = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:40]   # a retry: the same one
@@ -288,10 +355,32 @@ def act(name: str, scene: str, op: str) -> bool:
         if op == "delete":
             riffs.pop(i)
         else:
-            riffs[i] = {"scene": scene, "state": "queued", "v": RIFF_V, "seed": new_seed()}
+            riffs[i] = {"scene": scene, "state": "queued", "v": RIFF_V, "seed": new_seed(),
+                        **({"own": riffs[i]["own"]} if riffs[i].get("own") else {})}
         sp._write(idx)
     if gone:
         (sp.folder() / gone).unlink(missing_ok=True)
+    poke()
+    return True
+
+
+def add_own(name: str, words: str) -> bool:
+    """A riff of someone's own words (owner, 28 Nov: "a 'create new' panel under riffs with a prompt text ... kids
+    will enjoy dressing themselves up"): queued first. -> the name has a photo."""
+    from . import singer_photos as sp
+    words = " ".join(str(words or "").split())[:MINE_MAX]
+    if not words:
+        return False
+    with sp._lock:
+        idx = sp._index()
+        row = idx.get(name.lower())
+        if not row:
+            return False
+        riffs = row.setdefault("riffs", [])
+        n = 1 + max((int(x["scene"][4:]) for x in riffs if str(x.get("scene", "")).startswith("mine")
+                     and x["scene"][4:].isdigit()), default=0)
+        riffs.append({"scene": f"mine{n}", "own": words, "state": "queued", "v": RIFF_V, "seed": new_seed()})
+        sp._write(idx)
     poke()
     return True
 

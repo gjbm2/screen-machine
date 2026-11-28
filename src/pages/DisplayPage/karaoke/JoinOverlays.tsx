@@ -41,6 +41,7 @@ export function Faces({ photos, size }: { photos: string[]; size: string }) {
             height: size,
             borderRadius: "50%",
             objectFit: "cover",
+            objectPosition: "50% 25%", // a riff is the whole scene: the face is in its upper part
             border: "0.12em solid rgba(255,255,255,0.9)",
             boxShadow: "0 0.1em 0.4em rgba(0,0,0,0.6)",
             marginLeft: i ? `calc(${size} * -0.28)` : 0,

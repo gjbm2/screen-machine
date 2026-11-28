@@ -154,7 +154,8 @@ export interface KaraokeNow {
   player: KaraokePlayer;
   settings: KaraokeSettings;
   song: KaraokeSong | null;
-  up_next: { id: string; title: string; artist: string; singers?: string[] } | null;
+  /** photos: the next singers' pictures, picked for that song (a riff of theirs when they have any). */
+  up_next: { id: string; title: string; artist: string; singers?: string[]; photos?: Record<string, string> } | null;
   /** Who sing the song on now, if anyone said. */
   singers?: string[];
   /** The photos of the singers on now and next: name -> URL (names without one left out). */
@@ -313,6 +314,9 @@ export const karaoke = {
   /** One riff deleted, or made again (a new picture of the same scene) -> every name's riffs. */
   singerRiff: (name: string, scene: string, op: 'delete' | 'remake') =>
     call<{ riffs: Record<string, SingerRiff[]> }>('/singers/riff', post({ name, scene, op })),
+  /** A riff of someone's own words (made next). */
+  singerRiffNew: (name: string, prompt: string) =>
+    call<{ riffs: Record<string, SingerRiff[]> }>('/singers/riff', post({ name, op: 'new', prompt })),
   dropSingerPhoto: (name: string) =>
     call<{ photos: Record<string, string> }>(`/singers/photo?name=${encodeURIComponent(name)}`, { method: 'DELETE' }),
   /** A new session: tonight's names and the songs already sung are cleared. */

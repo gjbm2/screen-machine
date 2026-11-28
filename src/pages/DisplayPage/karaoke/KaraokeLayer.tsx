@@ -735,7 +735,7 @@ export function KaraokeLayer({ screen, device }: { screen?: string; device?: str
             title={now.up_next.title}
             artist={now.up_next.artist}
             singer={namesText(now.up_next.singers)}
-            photos={photosOf(now.up_next.singers, now.singer_photos)}
+            photos={photosOf(now.up_next.singers, now.up_next.photos ?? now.singer_photos)}
           />
         )}
       </Presence>
@@ -748,7 +748,7 @@ export function KaraokeLayer({ screen, device }: { screen?: string; device?: str
             title={now.up_next.title}
             artist={now.up_next.artist}
             singers={now.up_next.singers}
-            photos={photosOf(now.up_next.singers, now.singer_photos)}
+            photos={photosOf(now.up_next.singers, now.up_next.photos ?? now.singer_photos)}
             opacity={1}
             left={left != null ? Math.min(1, left / NEXT_UP_S) : null}
             inS={left != null && left > NEXT_UP_S ? left : null}
@@ -896,7 +896,14 @@ function Curtain({
   return (
     <>
       {veil > 0.001 && <div style={{ position: "absolute", inset: 0, background: "#000", opacity: veil }} />}
-      {card > 0.001 && (
+      {/* With a singer's picture the singer is the star (owner, 28 Nov: "the intro photo of the singer should be more
+          prominent than the song (60/40) ... a hero shot of the singer and then the song etc. below ... IFF we have a
+          singer photo. if not, we can stay in 'less excitable' mode"): a riff picked for this song (else their
+          photo), their name big beside it, the song under the name. */}
+      {card > 0.001 && photos.length > 0 && (
+        <HeroIntro card={card} photos={photos} singer={singer ?? ""} title={song.title} artist={song.artist} />
+      )}
+      {card > 0.001 && photos.length === 0 && (
         <div style={{ ...introStyle, opacity: card, transform: `translate(-50%, -50%) scale(${0.96 + 0.04 * card})` }}>
           {art && <img src={art} alt="" style={introArtStyle} />}
           <div style={{ minWidth: 0, ...baseTextStyle }}>
@@ -905,13 +912,7 @@ function Curtain({
               <div
                 style={{ fontSize: "min(5vw, 84px)", fontWeight: 800, lineHeight: 1.05, color: "#ffd65a", marginBottom: "0.25em", ...BALANCE }}
               >
-                {photos.length ? (
-                  <span style={{ marginRight: "0.3em" }}>
-                    <Faces photos={photos} size="1.5em" />
-                  </span>
-                ) : (
-                  <span aria-hidden style={{ fontSize: "0.8em", marginRight: "0.25em" }}>🎤</span>
-                )}
+                <span aria-hidden style={{ fontSize: "0.8em", marginRight: "0.25em" }}>🎤</span>
                 {singer}
               </div>
             )}
@@ -950,6 +951,156 @@ function Curtain({
         </div>
       )}
     </>
+  );
+}
+
+/** The intro when the singer has a picture: the singer is the star, the song secondary (owner, 28 Nov). Four
+ *  layouts to choose from (?hero=a|b|c|d on the display page while choosing; HERO_LAYOUT otherwise). */
+const HERO_LAYOUT = "a";
+function heroLayout(): string {
+  const q = new URLSearchParams(window.location.search).get("hero");
+  return q && /^[abcd]$/.test(q) ? q : HERO_LAYOUT;
+}
+
+function HeroIntro({
+  card,
+  photos,
+  singer,
+  title,
+  artist,
+}: {
+  card: number;
+  photos: string[];
+  singer: string;
+  title: string;
+  artist?: string | null;
+}) {
+  const font = "'Segoe UI', 'Helvetica Neue', Arial, sans-serif";
+  const two = photos.length > 1;
+  const songLine = (size: number, align: CSSProperties["textAlign"] = "left") => (
+    <div style={{ textAlign: align, ...baseTextStyle }}>
+      <div style={{ fontSize: `min(${size}vw, ${Math.round(size * 17)}px)`, fontWeight: 700, lineHeight: 1.1, ...BALANCE }}>
+        {title}
+      </div>
+      {artist && (
+        <div style={{ fontSize: `min(${size * 0.7}vw, ${Math.round(size * 12)}px)`, fontWeight: 500, opacity: 0.85, marginTop: "0.25em" }}>
+          {artist}
+        </div>
+      )}
+    </div>
+  );
+  const pics = (h: string, extra: CSSProperties = {}) =>
+    photos.slice(0, 2).map((u, i) => (
+      <img
+        key={u}
+        src={u}
+        alt=""
+        style={{ ...heroPictureStyle, height: two ? `calc(${h} * 0.86)` : h, marginLeft: i ? "-3vw" : 0, marginTop: i ? "8vh" : 0, ...extra }}
+      />
+    ));
+  const v = heroLayout();
+  const grow = `scale(${0.97 + 0.03 * card})`;
+  const backdrop = <img src={photos[0]} alt="" style={heroBackdropStyle} />;
+  return (
+    <div style={{ position: "absolute", inset: 0, opacity: card, overflow: "hidden", fontFamily: font }} data-hero={v}>
+      {v === "a" && (
+        <>
+          {backdrop}
+          <div style={{ position: "absolute", left: "6vw", top: "7vh", display: "flex", transform: grow, transformOrigin: "left center" }}>
+            {pics("72vh")}
+          </div>
+          <div style={{ position: "absolute", left: two ? "52vw" : "46vw", right: "5vw", top: "43%", transform: "translateY(-50%)", ...baseTextStyle }}>
+            <div style={{ fontSize: "min(1.6vw, 28px)", fontWeight: 700, letterSpacing: "0.3em", opacity: 0.85 }}>NOW SINGING</div>
+            <div style={{ fontSize: "min(9vw, 170px)", fontWeight: 900, lineHeight: 0.95, color: "#ffd65a", marginTop: "1vh", ...BALANCE }}>
+              {singer}
+            </div>
+            <div style={{ height: "0.4vh", width: "8vw", background: "rgba(255,255,255,0.7)", margin: "3.5vh 0 2.5vh" }} />
+            {songLine(2.8)}
+          </div>
+        </>
+      )}
+      {v === "b" && (
+        <>
+          <div style={{ position: "absolute", inset: 0, background: "#000" }} />
+          {/* the picture fills the right of the screen and fades into the dark, a film's title card */}
+          <div style={{ position: "absolute", top: 0, bottom: 0, right: 0, width: "66vw", display: "flex", justifyContent: "flex-end" }}>
+            {photos.slice(0, 2).map((u) => (
+              <img
+                key={u}
+                src={u}
+                alt=""
+                style={{
+                  height: "100%",
+                  width: two ? "33vw" : "66vw",
+                  objectFit: "cover",
+                  objectPosition: "50% 25%",
+                  transform: grow,
+                  WebkitMaskImage: "linear-gradient(to right, transparent 0%, #000 35%)",
+                  maskImage: "linear-gradient(to right, transparent 0%, #000 35%)",
+                }}
+              />
+            ))}
+          </div>
+          <div style={{ position: "absolute", left: "6vw", width: "48vw", bottom: "24vh", ...baseTextStyle }}>
+            <div style={{ fontSize: "min(10vw, 190px)", fontWeight: 900, lineHeight: 0.9, color: "#ffd65a", ...BALANCE }}>{singer}</div>
+            <div style={{ marginTop: "3vh", opacity: 0.9 }}>{songLine(2.2)}</div>
+          </div>
+        </>
+      )}
+      {v === "c" && (
+        <>
+          {backdrop}
+          <div
+            style={{
+              position: "absolute",
+              inset: 0,
+              background: "radial-gradient(ellipse 38% 55% at 50% 52%, rgba(255,230,160,0.28), transparent 70%)",
+            }}
+          />
+          <div style={{ position: "absolute", left: 0, right: 0, top: "4vh", textAlign: "center", ...baseTextStyle }}>
+            <div style={{ fontSize: "min(8vw, 150px)", fontWeight: 900, lineHeight: 1, color: "#ffd65a", ...BALANCE }}>{singer}</div>
+          </div>
+          <div style={{ position: "absolute", left: 0, right: 0, top: "20vh", display: "flex", justifyContent: "center", transform: grow }}>
+            {pics("58vh")}
+          </div>
+          <div style={{ position: "absolute", right: "5vw", bottom: "24vh", width: "24vw" }}>{songLine(1.9, "right")}</div>
+        </>
+      )}
+      {v === "d" && (
+        <>
+          {backdrop}
+          {/* a magazine cover: the picture big in the middle, the name as the masthead over it, the song a cover line */}
+          <div style={{ position: "absolute", left: 0, right: 0, top: "3vh", display: "flex", justifyContent: "center", transform: grow }}>
+            {pics("78vh", { borderRadius: "0.6vh" })}
+          </div>
+          <div
+            style={{
+              position: "absolute",
+              left: 0,
+              right: 0,
+              top: "2vh",
+              textAlign: "center",
+              fontSize: "min(13vw, 250px)",
+              fontWeight: 900,
+              lineHeight: 1,
+              letterSpacing: "-0.02em",
+              textTransform: "uppercase",
+              ...baseTextStyle,
+              color: "#ffd65a",
+              textShadow: "0 0.04em 0.12em rgba(0,0,0,0.7)",
+            }}
+          >
+            {singer}
+          </div>
+          <div style={{ position: "absolute", left: "6vw", bottom: "26vh", width: "22vw" }}>
+            <div style={{ fontSize: "min(1.4vw, 24px)", fontWeight: 800, letterSpacing: "0.25em", color: "#ffd65a", ...baseTextStyle }}>
+              TONIGHT
+            </div>
+            {songLine(2)}
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -1737,6 +1888,23 @@ const introStyle: CSSProperties = {
   gap: "3vw",
   maxWidth: "86vw",
   fontFamily: "'Segoe UI', 'Helvetica Neue', Arial, sans-serif",
+};
+const heroBackdropStyle: CSSProperties = {
+  position: "absolute",
+  inset: 0,
+  width: "100%",
+  height: "100%",
+  objectFit: "cover",
+  filter: "blur(48px) brightness(0.42) saturate(1.3)",
+  transform: "scale(1.25)",
+};
+const heroPictureStyle: CSSProperties = {
+  aspectRatio: "3 / 4",
+  objectFit: "cover",
+  objectPosition: "50% 25%",
+  borderRadius: "2.4vh",
+  boxShadow: "0 2vh 8vh rgba(0,0,0,0.75)",
+  flexShrink: 0,
 };
 const introArtStyle: CSSProperties = {
   width: "26vh",

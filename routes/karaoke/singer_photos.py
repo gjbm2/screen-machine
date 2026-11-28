@@ -14,7 +14,7 @@ Never in git, never a screen's bucket.
   POST   /api/karaoke/singers/photo           multipart {name, photo}: set (or replace) that name's photo -> {photos}
   DELETE /api/karaoke/singers/photo?name=..   drop it -> {photos}
   GET    /api/karaoke/singers/photo/<file>    the JPEG
-  POST   /api/karaoke/singers/riff            {name, scene, op: delete | remake} -> {riffs}
+  POST   /api/karaoke/singers/riff            {name, scene, op: delete | remake} | {name, op: new, prompt} -> {riffs}
 """
 from __future__ import annotations
 
@@ -78,7 +78,7 @@ def riffs() -> dict[str, list[dict]]:
         rows = []
         for x in r.get("riffs") or []:
             made = x.get("state") == "done" and (folder() / x["file"]).is_file()
-            rows.append({"scene": x["scene"], "label": singer_riffs.LABELS.get(x["scene"], x["scene"]),
+            rows.append({"scene": x["scene"], "label": x.get("own") or singer_riffs.LABELS.get(x["scene"], x["scene"]),
                          "state": "done" if made else x.get("state"),
                          **({"url": f"/api/karaoke/singers/photo/{x['file']}"} if made else {})})
         if rows:
@@ -86,13 +86,23 @@ def riffs() -> dict[str, list[dict]]:
     return out
 
 
-def photos_of(names: Iterable[Any]) -> dict[str, str]:
-    """The photo URLs of these names (the screens' overlays): {name: url}, names without one left out."""
+def photos_of(names: Iterable[Any], key: str = "") -> dict[str, str]:
+    """The pictures that introduce these names on the screens' overlays: {name: url}, names without one left out.
+    With ``key`` (the song), one of each name's made riffs, picked at random but the same all through that song
+    (owner, 28 Nov: "use a random riff image to introduce each of the singers ... for each song"); no riffs, or no
+    key: the photo."""
+    import hashlib
     idx = _index()
     out = {}
     for n in names or []:
         r = idx.get(str(n).lower())
-        if r and (folder() / r["file"]).is_file():
+        if not r or not (folder() / r["file"]).is_file():
+            continue
+        made = [x["file"] for x in r.get("riffs") or [] if x.get("state") == "done" and (folder() / x["file"]).is_file()]
+        if key and made:
+            h = int(hashlib.sha1(f"{key}:{r['file']}".encode()).hexdigest()[:8], 16)
+            out[str(n)] = f"/api/karaoke/singers/photo/{made[h % len(made)]}"
+        else:
             out[str(n)] = url(r)
     return out
 
@@ -216,10 +226,19 @@ def api_drop_photo():
 
 @karaoke_api.post("/karaoke/singers/riff")
 def api_riff():
-    """{name, scene, op: delete | remake}: one riff gone, or made again -> {riffs}."""
+    """{name, scene, op: delete | remake} | {name, op: new, prompt}: one riff gone, made again, or a new one of
+    someone's own words -> {riffs}."""
     b = request.get_json(silent=True) or {}
+    if b.get("op") == "new":
+        if not str(b.get("prompt") or "").strip():
+            return _err(400, "Say what to make.")
+        if singer_riffs.child_mode() and not singer_riffs.words_ok(str(b.get("prompt"))):
+            return _err(422, "Let's try something else.")
+        if not singer_riffs.add_own(str(b.get("name") or ""), str(b.get("prompt"))):
+            return _err(404, "That name has no photo.")
+        return jsonify({"riffs": riffs()})
     if b.get("op") not in ("delete", "remake"):
-        return _err(400, "op is delete or remake.")
+        return _err(400, "op is new, delete or remake.")
     if not singer_riffs.act(str(b.get("name") or ""), str(b.get("scene") or ""), b["op"]):
         return _err(404, "No such riff.")
     return jsonify({"riffs": riffs()})
@@ -227,6 +246,6 @@ def api_riff():
 
 @karaoke_api.get("/karaoke/singers/photo/<file>")
 def api_photo(file: str):
-    if not re.fullmatch(r"[a-z0-9-]+-\d+(-[a-z]+)?\.jpg", file) or not (folder() / file).is_file():
+    if not re.fullmatch(r"[a-z0-9-]+-\d+(-[a-z0-9]+)?\.jpg", file) or not (folder() / file).is_file():
         abort(404)
     return send_file(folder() / file, mimetype="image/jpeg", max_age=86400 * 30)

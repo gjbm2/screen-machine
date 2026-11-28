@@ -88,10 +88,13 @@ def now():
     c = calibration_view()
     n = store().now_playing()
     on = n.get("singers") or []
+    nxt = n.get("up_next")
+    if nxt:                                             # the next singers' pictures, picked for that song
+        nxt["photos"] = singer_photos.photos_of(nxt.get("singers") or [], key=str(nxt.get("id") or ""))
     # the singers' own photos: the overlays' (on now and next), and the photo scenes' (on now: stream_service lyric_feed)
     return jsonify({**n, "calibration": c if (c or {}).get("state") == "running" else None,
                     "join": {"url": join_url(), "room_karaoke": room_in_karaoke()},
-                    "singer_photos": singer_photos.photos_of([*on, *((n.get("up_next") or {}).get("singers") or [])]),
+                    "singer_photos": singer_photos.photos_of(on, key=str((n.get("song") or {}).get("id") or "")),
                     "singer_pictures": singer_photos.pictures_of(on)})
 
 
