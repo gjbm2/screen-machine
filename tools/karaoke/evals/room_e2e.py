@@ -209,6 +209,7 @@ def main() -> int:
     # 1. mode -------------------------------------------------------------------------------------------------------
     print("1. mode", flush=True)
     mode = a.mode or _karaoke_mode()
+    http("POST", f"{FLASK}/api/karaoke/player", {"action": "stop"})      # the room before the song is quiet
     code, body = http("PUT", f"{ROOM}/api/v1/mode", {"mode": mode, "source": "e2e:karaoke"}, timeout=20)
     r.check("mode", f"switch to {mode} accepted", code in (200, 202), f"HTTP {code} {str(body)[:120]}")
 
@@ -216,7 +217,7 @@ def main() -> int:
         m = room_status().get("mode") or {}
         tr = m.get("transition")
         return m if m.get("current") == mode and not tr else None
-    m, took = r.until(switched, 90, 2)
+    m, took = r.until(switched, 150, 2)
     lt = (m or {}).get("last_transition") or {}
     r.check("mode", "switch completes", bool(m) and lt.get("status") in ("ok", "partial", "done", None),
             f"{took} s, {lt.get('status')} {lt.get('detail') or ''}".strip(), seconds=took)
@@ -244,7 +245,6 @@ def main() -> int:
         s = songs_of(karaoke_state()).get(sid, {})
         r.check("add", "song prepared", s.get("status") == "ready", f"{took} s: {s.get('status')} {s.get('error') or ''}",
                 seconds=took)
-    http("POST", f"{FLASK}/api/karaoke/player", {"action": "stop"})
     code, body = http("POST", f"{FLASK}/api/karaoke/queue", {"op": "add", "song_id": sid, "next": True})
     q = (body or {}).get("queue") or []
     qid = next((e["qid"] for e in q if e.get("song_id") == sid), None)
@@ -285,8 +285,8 @@ def main() -> int:
     lux1 = _lux(room_status(), sensor)
     r.check("play", "light sensor reads the room", lux1 is not None, f"{lux1} lux (before the mode: {lux0})", lux=lux1)
     code, now = http("GET", f"{FLASK}/api/songs/now")
-    r.check("play", "the room's song is the karaoke song", code == 200 and (now or {}).get("song_id") == sid
-            or ((now or {}).get("player") or {}).get("song_id") == sid, str((now or {}).get("song_id")))
+    now_sid = ((now or {}).get("song") or {}).get("id") or ((now or {}).get("player") or {}).get("song_id")
+    r.check("play", "the room's song is the karaoke song", code == 200 and now_sid == sid, str(now_sid))
     code, lights = http("GET", f"{SHOW}/api/v1/lights/now")
     progs = sorted(((lights or {}).get("programs") or {}).keys())
     r.check("play", "lights have programs", bool(progs), ", ".join(progs))

@@ -696,7 +696,7 @@
   },
   "transitions": [
     {
-      "_note": "Anything that lights the room (screens going live, the ball spinning): mask first, privacy blinds down before anything lights up. A blind that doesn't answer (a flat battery) never stops the switch (owner, 28 Nov: \"it shouldn't fucking fail because a blind runs out of battery\"): the mode goes on without it.",
+      "_note": "Anything that lights the room (screens going live, the ball spinning): mask first, privacy blinds down before anything lights up. A blind that doesn't answer (a flat battery) never stops the switch (owner, 28 Nov: \"it shouldn't fucking fail because a blind runs out of battery\"): the mode goes on without it. The blinds move with the rest, after the screens (28 Nov: a blind that never answered held every switch for its 90 s timeout before the screens went live).",
       "from": "*",
       "to": "*",
       "steps": [
@@ -706,7 +706,6 @@
         ],
         {
           "targets": [
-            "drawing-room:blinds",
             "drawing-room:tv"
           ],
           "on_fail": "continue"
