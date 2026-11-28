@@ -29,6 +29,7 @@ from .roomstate.model import RoomConfig as RoomModes
 from .screens import ScreensManager
 from .site import SiteRooms
 from .snapshot import PlaywrightSnapshotter, SnapshotError, Snapshotter
+from .stalls import StallWatch
 from .stream_client import StreamClient
 from .util import REDACT, InstanceLock, load_or_create_token, spawn, utc_iso
 from .zones import SITE, SITE_NAME, ScopedAdapter, Zone, ZonePlan, ZoneSet, layout_of, read_rooms
@@ -78,6 +79,7 @@ class RoomService:
         self._member_watches: "list[asyncio.Task]" = []    # adapters whose members come and go (light)
         self.http: aiohttp.ClientSession | None = None
         self._lock: InstanceLock | None = None
+        self.stalls = StallWatch()             # a log line whenever this process stood still
         # Built in start(): they need a running loop.
         self.events: EventHub
         self.pages: PageHub
@@ -217,6 +219,7 @@ class RoomService:
         if not live_off:
             self.stream.start()              # the renderer's events (live off: never contacted)
         self.mask.start()
+        self.stalls.start()
         await self.snapshotter.start([sid for sid, sc in cfg.screens.items() if sc.live_enabled])
         log.info("room_service %s up (epoch %s); screens: %s", __version__, self.epoch,
                  ", ".join(f"{s}{f' {sc.width}x{sc.height}' if sc.width else ''}{'' if sc.live_enabled else ' (live off)'}"
@@ -376,6 +379,7 @@ class RoomService:
 
     async def stop(self) -> None:
         # Live sessions are left running on purpose: a restarted room_service adopts them.
+        self.stalls.stop()
         if self._watch is not None:
             self._watch.cancel()
         for t in self._member_watches + self._zone_watches:
