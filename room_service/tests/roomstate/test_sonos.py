@@ -358,3 +358,30 @@ def test_putting_back_music_a_mode_replaced_carries_on_from_its_track_and_positi
         assert dev.play_mode == "SHUFFLE_NOREPEAT"
         assert (await a.read(["drawing-room.playback"]))["drawing-room.playback"].value == stored
     asyncio.run(body())
+
+
+def test_socos_calls_keep_their_connection_and_try_once_more_when_it_has_gone():
+    import requests
+
+    from room_service.adapters.sonos import _KeptAlive
+
+    class Session:
+        def __init__(self, fails):
+            self.fails, self.calls = list(fails), []
+
+        def post(self, url, **kw):
+            self.calls.append(url)
+            if self.fails:
+                raise self.fails.pop(0)
+            return "ok"
+
+    s = Session([requests.exceptions.ConnectionError("reset")])
+    assert _KeptAlive(requests, s).post("http://amp:1400/x", timeout=20) == "ok" and len(s.calls) == 2
+    s = Session([requests.exceptions.ConnectTimeout("not there")])      # an absent player is not waited for twice
+    with pytest.raises(requests.exceptions.ConnectTimeout):
+        _KeptAlive(requests, s).post("http://amp:1400/x")
+    assert len(s.calls) == 1
+    s = Session([requests.exceptions.ConnectionError("reset")] * 2)     # ... and gone is gone
+    with pytest.raises(requests.exceptions.ConnectionError):
+        _KeptAlive(requests, s).post("http://amp:1400/x")
+    assert _KeptAlive(requests, s).exceptions is requests.exceptions    # the rest of requests is SoCo's as before

@@ -62,6 +62,41 @@ KINDS = (("audioBroadcast", "radio"), ("radioShow", "radio show"), ("playlistCon
          ("musicAlbum", "album"), ("musicTrack", "track"))
 
 
+class _KeptAlive:
+    """SoCo's ``requests``, with its calls on connections that stay open (one session); a call that finds its
+    connection gone is made once more on a new one."""
+
+    def __init__(self, requests, session=None) -> None:
+        self._requests, self._session = requests, session or requests.Session()
+
+    def _send(self, verb: str, *args, **kw):
+        errors = self._requests.exceptions
+        try:
+            return getattr(self._session, verb)(*args, **kw)
+        except errors.ConnectTimeout:                     # not there at all: as before, no second wait
+            raise
+        except errors.ConnectionError:
+            return getattr(self._session, verb)(*args, **kw)
+
+    def post(self, *args, **kw):
+        return self._send("post", *args, **kw)
+
+    def get(self, *args, **kw):
+        return self._send("get", *args, **kw)
+
+    def __getattr__(self, name: str):
+        return getattr(self._requests, name)
+
+
+def _keep_alive() -> None:
+    """SoCo opens a new connection for every call. A player that is busy playing is slow to take one (the Drawing
+    Room Amp, on Wi-Fi, in karaoke on 28 Nov: about 1 s a call, against 50 ms on a connection it already has), and a
+    read here is five calls every poll. So this process's SoCo calls share kept-open connections."""
+    import soco.services
+    if not isinstance(soco.services.requests, _KeptAlive):
+        soco.services.requests = _KeptAlive(soco.services.requests)
+
+
 def _ctx(uri: str | None) -> str:
     """A context URI without its query string, unquoted, so favourites and live media compare equal."""
     return unquote((uri or "").split("?", 1)[0])
@@ -381,6 +416,7 @@ class SonosAdapter(Adapter):
         if factory is None:
             import soco
             factory = soco.SoCo
+            _keep_alive()
         self.zones = {k: _Zone(k, z.get("room", k), z["ip"], factory) for k, z in zones.items()}
         self.members = [f"{k}.{m}" for k in self.zones for m in ("volume", "playback", "now_playing")]
 
