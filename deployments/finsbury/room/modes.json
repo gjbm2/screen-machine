@@ -610,7 +610,7 @@
     "karaoke": {
       "label": "Karaoke",
       "icon": "music",
-      "_note": "The karaoke mode (owner, 26-27 Nov: karaoke is a switch on every mode, false on all but the one labelled Karaoke; docs/KARAOKE.md): entering it starts the karaoke player, leaving it stops it, and a song started from the karaoke panel takes the room into it. As the laptop's: the screens live with the art director picking (karaoke screen per Settings), the singalong feel (vivid palettes, haze light, strobes on a few big moments) with AI listening off. As Party for this room: blinds, TV input, lamps and DMX lights (the GigBARs) from the show, the director working the glitterball and pinspots (both start off). Sonos is left alone: the karaoke sound goes where Settings says. Its director.light_scenes tag (modes:singalong) picks out the light scenes written for Karaoke alone (light_scenes.yaml tags.modes: the singer's spot while the room waits, the next singer's glide), as the laptop's (28 Nov).",
+      "_note": "The karaoke mode (owner, 26-27 Nov: karaoke is a switch on every mode, false on all but the one labelled Karaoke; docs/KARAOKE.md): entering it starts the karaoke player, leaving it stops it, and a song started from the karaoke panel takes the room into it. As the laptop's: the screens live with the art director picking (karaoke screen per Settings), the singalong feel (vivid palettes, haze light, strobes on a few big moments) with AI listening off. As Party for this room, but the blinds left alone (owner, 28 Nov: \"take blinds out of karaoke mode\"): TV input, lamps and DMX lights (the GigBARs) from the show, the director working the glitterball and pinspots (both start off). Sonos is left alone: the karaoke sound goes where Settings says. Its director.light_scenes tag (modes:singalong) picks out the light scenes written for Karaoke alone (light_scenes.yaml tags.modes: the singer's spot while the room waits, the next singer's glide), as the laptop's (28 Nov).",
       "state": {
         "show.mic": {
           "set": true,
@@ -636,12 +636,6 @@
         "screens": "art",
         "page": false,
         "sensor_mask": "suspended",
-        "drawing-room:blinds": {
-          "set": 100,
-          "restore": true,
-          "policy": "enforce",
-          "max_age_s": 43200
-        },
         "drawing-room:tv": {
           "set": "hdmi",
           "restore": true
@@ -702,7 +696,7 @@
   },
   "transitions": [
     {
-      "_note": "Anything that lights the room (screens going live, the ball spinning): mask first, privacy blinds down before anything lights up.",
+      "_note": "Anything that lights the room (screens going live, the ball spinning): mask first, privacy blinds down before anything lights up. A blind that doesn't answer (a flat battery) never stops the switch (owner, 28 Nov: \"it shouldn't fucking fail because a blind runs out of battery\"): the mode goes on without it.",
       "from": "*",
       "to": "*",
       "steps": [
@@ -715,10 +709,7 @@
             "drawing-room:blinds",
             "drawing-room:tv"
           ],
-          "on_fail": {
-            "abort_on": "drawing-room:blinds",
-            "allow_skipped": true
-          }
+          "on_fail": "continue"
         },
         "drawing-room:screens",
         "mirror_ball",
