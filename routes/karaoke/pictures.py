@@ -447,6 +447,12 @@ def youtube_candidates(name: str, year: Optional[int], ranked: Optional[list] = 
     return [c for _, c in sorted(frames, key=lambda x: x[0])] + thumbs     # one from each video in turn
 
 
+#: A frame taken from a clip: niced, two decoder threads (28 Nov: each grab of a 1080p AV1 clip ran ~90 threads at
+#: full priority, the box's load went to 130 while two songs were being prepared and both screens were live). The
+#: clips are fetched as H.264 where YouTube has it (far cheaper to decode than AV1).
+FFMPEG_QUIET = ["nice", "-n", "19", "ffmpeg", "-v", "error", "-threads", "2"]
+
+
 def _yt_frame(spec: str) -> bytes:
     """``yt:<id>@<sec>`` -> one frame as JPEG bytes (a 2 s clip fetched by yt-dlp, the frame taken locally)."""
     import subprocess
@@ -455,7 +461,8 @@ def _yt_frame(spec: str) -> bytes:
     vid, sec = spec[3:].split("@")
     with tempfile.TemporaryDirectory() as d:
         try:
-            _run(_ytdlp_cmd() + ["-f", "bv*[height<=1080][protocol=https]/bv*[height<=1080]", "--download-sections",
+            _run(_ytdlp_cmd() + ["-f", "bv*[height<=1080][vcodec^=avc1][protocol=https]/bv*[height<=1080][protocol=https]/"
+                                       "bv*[height<=1080]", "--download-sections",
                                  f"*{sec}-{int(sec) + 2}", "-o", f"{d}/clip.%(ext)s",
                                  f"https://www.youtube.com/watch?v={vid}"], 90)
         except Exception as e:                          # noqa: BLE001 - busy, blocked or gone: try later
@@ -463,7 +470,7 @@ def _yt_frame(spec: str) -> bytes:
         clip = next(Path(d).glob("clip.*"), None)
         if clip is None:
             raise ValueError("no clip")
-        subprocess.run(["ffmpeg", "-v", "error", "-i", str(clip), "-frames:v", "1", "-q:v", "2", "-y", f"{d}/f.jpg"],
+        subprocess.run(FFMPEG_QUIET + ["-i", str(clip), "-frames:v", "1", "-q:v", "2", "-y", f"{d}/f.jpg"],
                        capture_output=True, timeout=30)
         f = Path(d) / "f.jpg"
         if not f.is_file():
@@ -850,7 +857,7 @@ def _clip(vid: str, start: int, folder: Path) -> Path:
             raise ValueError("no clip")
         if got.suffix != ".mp4":                        # a webm: remux is not enough for the renderer's decoder;
             import subprocess                           # re-encode to H.264 (fast, small)
-            subprocess.run(["ffmpeg", "-v", "error", "-i", str(got), "-an", "-c:v", "libx264", "-preset", "veryfast",
+            subprocess.run(FFMPEG_QUIET + ["-i", str(got), "-an", "-c:v", "libx264", "-preset", "veryfast",
                             "-crf", "23", "-y", str(out)], capture_output=True, timeout=240)
             got.unlink(missing_ok=True)
         else:
@@ -862,7 +869,7 @@ def clip_crop(path: Path) -> Optional[list[int]]:
     """The picture inside a clip's baked-in black bars (a 4:3 concert film in a 16:9 video): [w, h, x, y], or None
     when it fills the frame."""
     import subprocess
-    r = subprocess.run(["ffmpeg", "-v", "info", "-ss", "3", "-i", str(path), "-t", "8", "-vf", "cropdetect=24:2:0",
+    r = subprocess.run(["nice", "-n", "19", "ffmpeg", "-v", "info", "-threads", "2", "-ss", "3", "-i", str(path), "-t", "8", "-vf", "cropdetect=24:2:0",
                         "-an", "-f", "null", "-"], capture_output=True, text=True, timeout=60)
     found = re.findall(r"crop=(\d+):(\d+):(\d+):(\d+)", r.stderr or "")
     if not found:
@@ -886,7 +893,7 @@ def _clip_frames(path: Path) -> list[Path]:
     outs = []
     for i, t in enumerate((CLIP_S * 0.15, CLIP_S * 0.5, CLIP_S * 0.85)):
         f = path.with_name(f".{path.stem}_f{i}.jpg")
-        subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{t:.1f}", "-i", str(path), "-frames:v", "1", "-q:v", "3",
+        subprocess.run(FFMPEG_QUIET + ["-ss", f"{t:.1f}", "-i", str(path), "-frames:v", "1", "-q:v", "3",
                         "-y", str(f)], capture_output=True, timeout=60)
         if f.is_file():
             outs.append(f)
