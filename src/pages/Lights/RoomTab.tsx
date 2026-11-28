@@ -619,12 +619,40 @@ export default function RoomTab({ api, space, things, lamps, selectId = null, pl
   // by default in normal?"): in Mode, as the chosen mode sets them (a connected one: the mode's own state for its
   // remote, e.g. pinspots.main on / off, colour, level, or the director's when the mode gives them to it; a planned
   // one: what its "In each mode" says), and off (stopped) where nothing turns them on; the aiming views: lit.
+  // Live: the remote-worked things as room_service believes them now (its status subsystems' ``believed``: the same
+  // state the Lights page shows; owner, 28 Nov: "3D mode in live shows a different thing from lights page ... they
+  // should be reading from the same state"). Read every 2 s while Live is shown.
+  const [believed, setBelieved] = useState<Record<string, any>>({});
+  useEffect(() => {
+    if (show !== "live") return;
+    let dead = false;
+    const get = async () => {
+      try {
+        const st: any = await (await fetch(`${room}/api/v1/status`, { cache: "no-store" })).json();
+        const subs = st?.subsystems ?? {};
+        if (!dead) setBelieved(Object.fromEntries(Object.entries(subs).map(([k, v]: [string, any]) => [k, v?.believed])));
+      } catch { /* keep the last */ }
+    };
+    void get();
+    const t = window.setInterval(get, 2000);
+    return () => { dead = true; window.clearInterval(t); };
+  }, [show, room]);
+
   const deviceStates = useMemo(() => {
     const out: Record<string, { on: boolean; spin?: boolean; rgb?: [number, number, number]; level?: number; cycle?: boolean; flash?: boolean; byShow?: boolean }> = {};
     const m = modes.find((x) => x.id === asMode);
     for (const t of placedThings) {
       if (!t.dev || !/pinspot|mirror|glitter/.test(t.dev)) continue;
       const ball = /mirror|glitter/.test(t.dev);
+      if (show === "live") {                    // the real room: what room_service believes the device is doing
+        const b = t.connect ? believed[t.connect] : undefined;
+        if (ball) { out[t.id] = { on: true, spin: b === "spinning" || b === "on" || b?.main === "spinning" }; continue; }
+        const bb = b && typeof b === "object" ? b : {};
+        out[t.id] = { on: bb.main === "on", rgb: COLOUR_WORDS[String(bb.colour ?? "white")] ?? [255, 250, 240],
+          cycle: bb.colour === "fade", level: typeof bb.level === "number" ? Math.max(1 / 8, Math.min(1, bb.level / 8)) : 1,
+          flash: bb.flash === "on" };
+        continue;
+      }
       if (show !== "mode" || !m) { out[t.id] = { on: true, spin: true }; continue; }
       const a = bits?.room.appliances[t.id];
       if (!t.connect) {
@@ -649,7 +677,7 @@ export default function RoomTab({ api, space, things, lamps, selectId = null, pl
         level: typeof lvl === "number" ? Math.max(1 / 8, Math.min(1, lvl / 8)) : 1, flash: fl === "on" || fl === true };
     }
     return out;
-  }, [modes, asMode, show, placedThings, bits, remoteOf]);
+  }, [modes, asMode, show, placedThings, bits, remoteOf, believed]);
 
   // what can be clicked in the view
   const editables = useMemo<Editable[]>(() => {
