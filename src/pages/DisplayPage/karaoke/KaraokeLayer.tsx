@@ -21,7 +21,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { getDeploymentRelative, capabilityOn, type DeploymentInfo } from "@/shared/api/deployment";
 import {
   karaoke,
-  karaokeScreen,
+  karaokeScreens,
   type DuetPart,
   type KaraokeLyrics,
   type KaraokeNow,
@@ -371,8 +371,9 @@ function serverPosition(n: KaraokeNow, skew: number): number {
  *  karaoke's output is that id, and shows nothing (the lyrics stay on the karaoke screen). */
 export function KaraokeLayer({ screen, device }: { screen?: string; device?: string } = {}) {
   const [on, setOn] = useState(false);
-  // The deployment (its screens): which screen is the karaoke screen (karaokeScreen). Only that screen's page shows
-  // the lyrics and, with output "screen", plays the sound; on any other screen this layer stays empty and silent.
+  // The deployment (its screens): which screens show the karaoke (karaokeScreens: the karaoke screen and the others of
+  // its room that can go live). They show the lyrics; the sound plays only where the output says (soundHere); on any
+  // other screen this layer stays empty and silent.
   const depRef = useRef<DeploymentInfo | null>(null);
   const [now, setNow] = useState<KaraokeNow | null>(null);
   const [lyrics, setLyrics] = useState<{
@@ -657,7 +658,7 @@ export function KaraokeLayer({ screen, device }: { screen?: string; device?: str
   // (JoinOverlays.tsx); the other screens show nothing else.
   const joinUrl = now.join?.url ?? null;
   const resting = !active && !!now.join?.room_karaoke && !!joinUrl;
-  if (screen && screen !== karaokeScreen(depRef.current, now.settings.screen))
+  if (screen && !karaokeScreens(depRef.current, now.settings.screen).includes(screen))
     return resting && joinUrl ? (
       <div data-sm-karaoke="" style={layerStyle}>
         <JoinCard url={joinUrl} />

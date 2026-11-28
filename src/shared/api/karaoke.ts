@@ -331,6 +331,18 @@ export const karaoke = {
 /** The karaoke screen (owner, 26 Nov: "specify which screen we're outputting to"): the setting, else the first screen
  *  of the deployment's default room that can go live, else the first that can go live. Only its display page shows
  *  the lyrics (and, with output "screen", plays the sound); every other screen leaves karaoke alone. */
+/** Every screen that shows the karaoke (owner, 28 Nov: "no lyrics showing on south-screen???"): the karaoke screen and
+ *  the other screens of its room that can go live. The sound still plays on the karaoke output alone. */
+export function karaokeScreens(
+  d: { screens?: { id: string; live: boolean; room?: string | null }[]; default_room?: string | null } | null,
+  setting: string | null | undefined,
+): string[] {
+  const main = karaokeScreen(d, setting);
+  if (!main) return [];
+  const room = (d?.screens ?? []).find((s) => s.id === main)?.room;
+  return [main, ...(room ? (d?.screens ?? []).filter((s) => s.live && s.room === room && s.id !== main).map((s) => s.id) : [])];
+}
+
 export function karaokeScreen(
   d: { screens?: { id: string; live: boolean; room?: string | null }[]; default_room?: string | null } | null,
   setting: string | null | undefined,
