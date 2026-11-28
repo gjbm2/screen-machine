@@ -717,7 +717,7 @@ export function KaraokeLayer({ screen, device }: { screen?: string; device?: str
             song={song}
             doc={lyrics?.id === song.id ? lyrics.doc : null}
             singer={namesText(now.singers)}
-            photos={photosOf(now.singers, now.singer_photos)}
+            photos={now.intro_picture ? [now.intro_picture] : photosOf(now.singers, now.singer_photos)}
           />
           <Lyrics
             t={t}
@@ -956,7 +956,7 @@ function Curtain({
 
 /** The intro when the singer has a picture: the singer is the star, the song secondary (owner, 28 Nov). Four
  *  layouts to choose from (?hero=a|b|c|d on the display page while choosing; HERO_LAYOUT otherwise). */
-const HERO_LAYOUT = "a";
+const HERO_LAYOUT = "b"; // the owner's pick, 28 Nov
 function heroLayout(): string {
   const q = new URLSearchParams(window.location.search).get("hero");
   return q && /^[abcd]$/.test(q) ? q : HERO_LAYOUT;

@@ -158,6 +158,8 @@ export interface KaraokeNow {
   up_next: { id: string; title: string; artist: string; singers?: string[]; photos?: Record<string, string> } | null;
   /** Who sing the song on now, if anyone said. */
   singers?: string[];
+  /** The song's own picture of its singers (routes/karaoke/song_intros.py), once made: its intro's hero. */
+  intro_picture?: string | null;
   /** The photos of the singers on now and next: name -> URL (names without one left out). */
   singer_photos?: Record<string, string>;
   /** Entries after the one on now, ready or still being made (0: the screens ask for more). */

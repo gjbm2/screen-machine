@@ -235,3 +235,44 @@ def test_a_song_introduces_its_singer_with_one_of_their_riffs_the_same_all_song(
     assert len(picks) > 1 and u not in picks                               # riffs, varied between songs
     assert sp.photos_of(["Clare"], key="song3") == sp.photos_of(["Clare"], key="song3")   # steady within one
     assert sp.photos_of(["Clare"]) == {"Clare": u}
+
+
+def test_a_songs_intro_is_made_for_a_pictured_singer_soon_to_sing_and_joins_their_riffs(app, monkeypatch, tmp_path):
+    from routes.karaoke import pictures, singer_riffs as sr, song_intros as si
+    from routes.karaoke.store import Store
+    monkeypatch.setattr(Store, "_start_if_ready", lambda self: None)
+    monkeypatch.setattr(pictures, "ai_ready", lambda: False)                 # the scene's fallback, no LLM
+    c = app.test_client()
+    upload(c, "Clare", jpeg())
+    st = app.st
+    s1 = st.add_song({"kind": "lrclib", "artist": "ABBA", "title": "Waterloo"})
+    s2 = st.add_song({"kind": "lrclib", "artist": "Queen", "title": "Bohemian Rhapsody"})
+    st.queue_add(s1["id"], singers=["Clare"])
+    st.queue_add(s2["id"], singers=["Nobody Pictured"])
+    qid = st.s["queue"][0]["qid"]
+    assert si.plan() == [qid]                                               # the pictured singer's song only
+    band = tmp_path / "band.jpg"
+    band.write_bytes(jpeg())
+    monkeypatch.setattr(pictures, "song_pictures", lambda sid: {"pictures": [
+        {"path": str(band), "kind": "live", "appeal": 0.9}]})
+    calls = []
+
+    def gen(images, prompt, seed, refiner=None, workflow=None):
+        calls.append((len(images) if isinstance(images, list) else 1, prompt, workflow))
+        return jpeg(640, 360)
+    monkeypatch.setattr(si.random, "random", lambda: 0.0)                   # the band theme
+    assert si.step(gen) is True
+    n, prompt, wf = calls[-1]
+    assert n == 2 and wf == si.COMBINE and "into the second image" in prompt and sr.CHILD not in prompt
+    url = si.picture(qid)
+    assert url and c.get(url).status_code == 200
+    labels = [r["label"] for r in sp.riffs()["Clare"]]
+    assert "Waterloo" in labels                                              # in the gallery, named after the song
+    assert si.step(gen) is False                                             # made once
+    # the song's world, in child mode, when there is no band picture
+    st.queue_add(s1["id"], singers=["Clare"])
+    monkeypatch.setattr(pictures, "song_pictures", lambda sid: {"pictures": []})
+    st.settings(child_mode=True)
+    assert si.step(gen) is True
+    n, prompt, wf = calls[-1]
+    assert n == 1 and wf is None and prompt.startswith(sr.LEAD) and "Waterloo" in prompt and sr.CHILD in prompt

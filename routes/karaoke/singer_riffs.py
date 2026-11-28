@@ -187,8 +187,9 @@ def _run() -> None:
             x.update(state="queued", v=RIFF_V)
         if stuck:
             sp._write(idx)
+    from . import song_intros
     while True:
-        _wake.wait(60)
+        _wake.wait(15)                                  # often enough to start a song's intro in good time
         _wake.clear()
         if backend is None:
             try:
@@ -196,6 +197,11 @@ def _run() -> None:
             except Exception as e:                      # noqa: BLE001
                 error(f"karaoke singer riffs: {e}")
         while backend is not None:
+            try:
+                if song_intros.step(backend):           # a song's intro first: it has a deadline
+                    continue
+            except Exception as e:                      # noqa: BLE001
+                error(f"karaoke song intro: {e}")
             with sp._lock:
                 idx = sp._index()
                 job = next_job(idx)
@@ -317,12 +323,15 @@ def api_backend(base: str, key: Optional[str], workflow: str, refiner: str, para
                 msg = e.read()[:300].decode("utf-8", "replace")
                 raise RuntimeError(f"{e.code} {msg}") from None
 
-    def make(photo: Path, prompt: str, seed: int = 0, use_refiner: Optional[str] = None) -> bytes:
-        img = photo.read_bytes()
+    def make(photo, prompt: str, seed: int = 0, use_refiner: Optional[str] = None,
+             use_workflow: Optional[str] = None) -> bytes:
+        """``photo``: one image or a list (the combine workflow's two); ``use_workflow``: other than the deployment's."""
+        imgs = [p.read_bytes() for p in (photo if isinstance(photo, list) else [photo])]
         p = {**(params or {}), **({"seed": seed} if seed else {})}     # a remake: a new seed, a new picture
-        body = {"prompt": prompt, "workflow": workflow, "refiner": use_refiner or refiner, "n": 1, "wait": POLL_S,
+        body = {"prompt": prompt, "workflow": use_workflow or workflow, "refiner": use_refiner or refiner, "n": 1,
+                "wait": POLL_S,
                 **({"params": p} if p else {}),
-                "images": [{"data": "data:image/jpeg;base64," + base64.b64encode(img).decode("ascii")}]}
+                "images": [{"data": "data:image/jpeg;base64," + base64.b64encode(b).decode("ascii")} for b in imgs]}
         idem = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:40]   # a retry: the same one
         g = call("POST", f"{base}/generations", body, {"Idempotency-Key": idem})
         t0 = time.time()

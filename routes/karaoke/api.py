@@ -84,9 +84,11 @@ def now():
     from . import room_in_karaoke
     from .join import join_url
     # join: the panel's address for a phone and whether the room is in a karaoke mode (the screens' QR code at rest)
-    from . import singer_photos
+    from . import singer_photos, song_intros
     c = calibration_view()
     n = store().now_playing()
+    cur = store().current_entry()
+    n["intro_picture"] = song_intros.picture(cur["qid"]) if cur else None   # the song's own picture, once made
     on = n.get("singers") or []
     nxt = n.get("up_next")
     if nxt:                                             # the next singers' pictures, picked for that song
