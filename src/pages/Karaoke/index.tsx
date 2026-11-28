@@ -1120,7 +1120,11 @@ function QueueRow({
                 {noting && <Check className="ml-2 h-4 w-4 text-primary" />}
               </DropdownMenuItem>
             )}
-            {song.status !== "ready" && song.status !== "failed" && (
+            {song.status === "failed" ? (       // owner, 28 Nov: a failed song's "…" offers a retry
+              <DropdownMenuItem onSelect={() => act(() => karaoke.retry(song.id), `Trying “${song.title}” again`)}>
+                <RotateCcw className="mr-2 h-4 w-4" /> Try again
+              </DropdownMenuItem>
+            ) : song.status !== "ready" && (
               <DropdownMenuItem
                 onSelect={() =>
                   window.confirm(`Prepare “${song.title}” again from the start?`) &&
@@ -2522,7 +2526,11 @@ function RowMenu({ song, act, onNext }: { song: KaraokeSong; act: Act; onNext?: 
             <WandSparkles className="mr-2 h-4 w-4" /> {refining ? "Timing lyrics…" : "Time lyrics carefully"}
           </DropdownMenuItem>
         )}
-        {!ready && song.status !== "failed" && (
+        {song.status === "failed" ? (           // owner, 28 Nov: a failed song's "…" offers a retry
+          <DropdownMenuItem onSelect={() => act(() => karaoke.retry(song.id), `Trying “${song.title}” again`)}>
+            <RotateCcw className="mr-2 h-4 w-4" /> Try again
+          </DropdownMenuItem>
+        ) : !ready && (
           <DropdownMenuItem
             onSelect={() =>
               window.confirm(`Prepare “${song.title}” again from the start?`) &&
