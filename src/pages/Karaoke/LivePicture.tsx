@@ -3,17 +3,24 @@
 // Room and Lights pages use. Nothing new behind it.
 //
 // The screen: ?screen=<id>, else the first screen of the deployment's default room that can go live, else the first
-// that can go live (deployments/README.md: no site's screen named here).
+// that can go live (deployments/README.md: no site's screen named here). Then every other screen of its room that can
+// go live, each its own card (owner, 28 Nov: "why can't I see both screens in karaoke webpage?").
 
 import { useEffect, useState } from "react";
-import { getDeploymentRelative, type DeploymentInfo } from "@/shared/api/deployment";
+import {
+  getDeploymentRelative,
+  type DeploymentInfo,
+} from "@/shared/api/deployment";
 import { resolveRoomUrl } from "@/pages/Room/api";
 import { Notice, Spinner } from "@/pages/Room/bits";
 import { isConnected } from "@/pages/Room/connection";
 import { ScreenCard } from "@/pages/Room/ScreenCard";
 import { useRoomConnection } from "@/pages/Room/useRoomConnection";
 
-function karaokeScreen(d: DeploymentInfo | null, search: string): string | null {
+function karaokeScreen(
+  d: DeploymentInfo | null,
+  search: string,
+): string | null {
   const asked = new URLSearchParams(search).get("screen");
   if (asked) return asked;
   const live = (d?.screens ?? []).filter((s) => s.live);
@@ -36,12 +43,25 @@ export function LivePicture({ screen }: { screen?: string | null } = {}) {
   const room = useRoomConnection(baseUrl);
   const now = useNow(1000);
   const [screenId, setScreenId] = useState<string | null>(null);
+  const [others, setOthers] = useState<string[]>([]);
   const [depError, setDepError] = useState(false);
 
   useEffect(() => {
     let dead = false;
     getDeploymentRelative()
-      .then((d) => !dead && setScreenId(screen ?? karaokeScreen(d, window.location.search)))
+      .then((d) => {
+        if (dead) return;
+        const id = screen ?? karaokeScreen(d, window.location.search);
+        const room = (d?.screens ?? []).find((s) => s.id === id)?.room;
+        setScreenId(id);
+        setOthers(
+          room
+            ? (d?.screens ?? [])
+                .filter((s) => s.live && s.room === room && s.id !== id)
+                .map((s) => s.id)
+            : [],
+        );
+      })
       .catch(() => !dead && setDepError(true));
     return () => {
       dead = true;
@@ -49,7 +69,10 @@ export function LivePicture({ screen }: { screen?: string | null } = {}) {
   }, [screen]);
 
   const sc = screenId ? room.status?.screens?.[screenId] : undefined;
-  if (depError) return <Notice tone="warn">Couldn't read this installation's screens.</Notice>;
+  if (depError)
+    return (
+      <Notice tone="warn">Couldn't read this installation's screens.</Notice>
+    );
   if (!screenId || !room.status) {
     return (
       <div className="flex items-center gap-2 px-1 text-sm text-muted-foreground">
@@ -58,19 +81,24 @@ export function LivePicture({ screen }: { screen?: string | null } = {}) {
     );
   }
   if (!sc) return <Notice tone="warn">No screen “{screenId}” here.</Notice>;
-  return (
-    <ScreenCard
-      screenId={screenId}
-      screen={sc}
-      catalog={room.catalog}
-      catalogError={room.catalogError}
-      library={room.library}
-      subscribeStream={room.subscribeStream}
-      api={room.api}
-      connected={isConnected(room.conn, now)}
-      streamReachable={room.status?.stream_service?.reachable}
-      addLog={room.addLog}
-      reportError={room.reportError}
-    />
-  );
+  const card = (id: string) => {
+    const s = room.status?.screens?.[id];
+    return s ? (
+      <ScreenCard
+        key={id}
+        screenId={id}
+        screen={s}
+        catalog={room.catalog}
+        catalogError={room.catalogError}
+        library={room.library}
+        subscribeStream={room.subscribeStream}
+        api={room.api}
+        connected={isConnected(room.conn, now)}
+        streamReachable={room.status?.stream_service?.reachable}
+        addLog={room.addLog}
+        reportError={room.reportError}
+      />
+    ) : null;
+  };
+  return <div className="space-y-4">{[screenId, ...others].map(card)}</div>;
 }
