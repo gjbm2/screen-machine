@@ -45,7 +45,8 @@ def _vocabulary(a: Adapter) -> dict:
 
 mode_log = logging.getLogger("room_service.mode")   # one line per finished switch (mo-11)
 
-RESERVED_SOURCES = {"boot", "resume", "rollback"}  # set only by room_service itself; the API answers 400 bad_source
+RESERVED_SOURCES = {"boot", "resume", "rollback"}
+AUTOMATION_SOURCES = {"show"}                     # the show's director (show_service ROOM_TARGETS_SOURCE): not a hand  # set only by room_service itself; the API answers 400 bad_source
 BACKOFF = (30, 60, 120, 300, 600)                 # retry delays (s); after the last one the retry gives up (§4.1)
 POLICY_RANK = {"ignore": 0, "respect": 1, "enforce": 2}
 LOG_KEEP = 200
@@ -1319,6 +1320,7 @@ class Coordinator:
         if len(checked) == 1:
             (t, v), = checked.items()
             return [await self.hand_set(t, v, hold=hold, source=source)]
+        self._automation_waits(source)
         self._gen += 1
         async with self._req:
             if self._task and not self._task.done():
@@ -1374,6 +1376,7 @@ class Coordinator:
         v = a.normalize(member, value)
         if a.placeholder or a.dry_run:
             raise Refused("unavailable", f"{t}: " + ("no adapter" if a.placeholder else "writes are off (dry run)"))
+        self._automation_waits(source)
         self._gen += 1
         async with self._req:
             running = bool(self._task and not self._task.done())
@@ -1388,6 +1391,13 @@ class Coordinator:
             self._rtasks.add(task)
             task.add_done_callback(self._rtasks.discard)
         return task
+
+    def _automation_waits(self, source: str) -> None:
+        """The show's own sends (source AUTOMATION_SOURCES) wait out a switch: they are refused (409 switching) while
+        one runs, never taken as a person's hand change that the switch then leaves alone (28 Nov: the art director's
+        pinspots and glitterball, sent while the room left Karaoke, stayed on in Normal)."""
+        if source in AUTOMATION_SOURCES and self._task and not self._task.done():
+            raise Refused("switching", "the room is changing mode: try again when it has")
 
     def _driving(self, sub: str) -> bool:
         """The running switch is sending to this subsystem right now (never two commands to one adapter at once)."""

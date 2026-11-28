@@ -5,7 +5,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": true,
-   "revision": "fccfb55f11a5",
+   "revision": "e45a8b1c4328",
    "steps": [],
    "to": "gallery",
    "transition": 0,
@@ -19,7 +19,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "fccfb55f11a5",
+   "revision": "e45a8b1c4328",
    "steps": [
     {
      "action": "set live:director",
@@ -47,6 +47,75 @@
     }
    ],
    "to": "live",
+   "transition": 0,
+   "via": []
+  },
+  "status": 200
+ },
+ "singalong": {
+  "body": {
+   "draft": false,
+   "from": "gallery",
+   "notes": {},
+   "reapply": false,
+   "revision": "e45a8b1c4328",
+   "steps": [
+    {
+     "action": "set live:director",
+     "detail": "",
+     "id": "i0",
+     "kind": "set",
+     "status": "pending",
+     "step": 3,
+     "subsystem": "screens.vj",
+     "value": {
+      "live": {
+       "auto": true
+      }
+     }
+    },
+    {
+     "action": "set {\"scene_tags\":[\"modes:singalong\"]}, put back afterwards",
+     "detail": "",
+     "id": "i1",
+     "kind": "set",
+     "status": "pending",
+     "step": 4,
+     "stored": {
+      "scene_tags": []
+     },
+     "subsystem": "director.light_scenes",
+     "value": {
+      "scene_tags": [
+       "modes:singalong"
+      ]
+     }
+    },
+    {
+     "action": "set Karaoke, put back afterwards",
+     "detail": "",
+     "id": "i2",
+     "kind": "set",
+     "status": "pending",
+     "step": 4,
+     "subsystem": "show.main",
+     "value": {
+      "listening": false,
+      "vibe": "singalong"
+     }
+    },
+    {
+     "action": "set Mic listens, put back afterwards",
+     "detail": "",
+     "id": "i3",
+     "kind": "set",
+     "status": "pending",
+     "step": 4,
+     "subsystem": "show.mic",
+     "value": true
+    }
+   ],
+   "to": "singalong",
    "transition": 0,
    "via": []
   },

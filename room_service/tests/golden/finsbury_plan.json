@@ -5,7 +5,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "1aeaa32cf075",
+   "revision": "ba0900bb259f",
    "steps": [
     {
      "action": "set suspended",
@@ -48,70 +48,154 @@
      "value": false
     },
     {
-     "action": "set 100, put back afterwards",
-     "detail": "no adapter",
-     "guarded": true,
+     "action": "set Chill \u00b7 listening, put back afterwards",
+     "detail": "",
      "id": "i4",
      "kind": "set",
-     "reason": "unavailable",
-     "status": "skipped",
+     "status": "pending",
      "step": 2,
-     "subsystem": "blinds.ch02",
-     "value": 100
+     "subsystem": "show.main",
+     "value": {
+      "listening": true,
+      "vibe": "chill"
+     }
     },
     {
-     "action": "set 100, put back afterwards",
-     "detail": "no adapter",
-     "guarded": true,
+     "action": "set Mic listens, put back afterwards",
+     "detail": "",
      "id": "i5",
      "kind": "set",
-     "reason": "unavailable",
-     "status": "skipped",
+     "status": "pending",
      "step": 2,
-     "subsystem": "blinds.ch03",
-     "value": 100
+     "subsystem": "show.mic",
+     "value": true
     },
     {
-     "action": "set 100, put back afterwards",
+     "action": "set dmx, put back afterwards",
      "detail": "no adapter",
-     "guarded": true,
      "id": "i6",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
-     "step": 2,
-     "subsystem": "blinds.ch14",
-     "value": 100
+     "step": 3,
+     "subsystem": "hue.ne",
+     "value": "dmx"
     },
     {
-     "action": "set hdmi, put back afterwards",
+     "action": "set dmx, put back afterwards",
      "detail": "no adapter",
      "id": "i7",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
-     "step": 2,
+     "step": 3,
+     "subsystem": "hue.nw",
+     "value": "dmx"
+    },
+    {
+     "action": "set dmx, put back afterwards",
+     "detail": "no adapter",
+     "id": "i8",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "hue.se",
+     "value": "dmx"
+    },
+    {
+     "action": "set dmx, put back afterwards",
+     "detail": "no adapter",
+     "id": "i9",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "hue.sw",
+     "value": "dmx"
+    },
+    {
+     "action": "set dmx, put back afterwards",
+     "detail": "",
+     "id": "i10",
+     "kind": "set",
+     "status": "pending",
+     "step": 3,
+     "subsystem": "light.par-left",
+     "value": "dmx"
+    },
+    {
+     "action": "set dmx, put back afterwards",
+     "detail": "",
+     "id": "i11",
+     "kind": "set",
+     "status": "pending",
+     "step": 3,
+     "subsystem": "light.par-right",
+     "value": "dmx"
+    },
+    {
+     "action": "set hdmi, put back afterwards",
+     "detail": "no adapter",
+     "id": "i12",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
      "subsystem": "tv.north-screen",
      "value": "hdmi"
     },
     {
      "action": "set hdmi, put back afterwards",
      "detail": "no adapter",
-     "id": "i8",
+     "id": "i13",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
-     "step": 2,
+     "step": 3,
      "subsystem": "tv.south-screen",
      "value": "hdmi"
     },
     {
+     "action": "set 100, put back afterwards",
+     "detail": "no adapter",
+     "id": "i14",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "blinds.ch02",
+     "value": 100
+    },
+    {
+     "action": "set 100, put back afterwards",
+     "detail": "no adapter",
+     "id": "i15",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "blinds.ch03",
+     "value": 100
+    },
+    {
+     "action": "set 100, put back afterwards",
+     "detail": "no adapter",
+     "id": "i16",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "blinds.ch14",
+     "value": 100
+    },
+    {
      "action": "set live:#modes:ambient",
      "detail": "",
-     "id": "i9",
+     "id": "i17",
      "kind": "set",
      "status": "pending",
-     "step": 3,
+     "step": 4,
      "subsystem": "screens.north-screen",
      "value": {
       "live": {
@@ -128,10 +212,10 @@
     {
      "action": "set live:#modes:ambient",
      "detail": "",
-     "id": "i10",
+     "id": "i18",
      "kind": "set",
      "status": "pending",
-     "step": 3,
+     "step": 4,
      "subsystem": "screens.south-screen",
      "value": {
       "live": {
@@ -148,21 +232,21 @@
     {
      "action": "set stopped",
      "detail": "no adapter",
-     "id": "i11",
+     "id": "i19",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
-     "step": 4,
+     "step": 5,
      "subsystem": "mirror_ball.main",
      "value": "stopped"
     },
     {
      "action": "set room light 20-100%, put back afterwards",
      "detail": "",
-     "id": "i12",
+     "id": "i20",
      "kind": "set",
      "status": "pending",
-     "step": 5,
+     "step": 6,
      "stored": 100,
      "subsystem": "brightness.screens",
      "value": {
@@ -173,101 +257,14 @@
      }
     },
     {
-     "action": "set dmx, put back afterwards",
-     "detail": "",
-     "id": "i13",
-     "kind": "set",
-     "status": "pending",
-     "step": 5,
-     "subsystem": "light.par-left",
-     "value": "dmx"
-    },
-    {
-     "action": "set dmx, put back afterwards",
-     "detail": "",
-     "id": "i14",
-     "kind": "set",
-     "status": "pending",
-     "step": 5,
-     "subsystem": "light.par-right",
-     "value": "dmx"
-    },
-    {
-     "action": "set Chill \u00b7 listening, put back afterwards",
-     "detail": "",
-     "id": "i15",
-     "kind": "set",
-     "status": "pending",
-     "step": 5,
-     "subsystem": "show.main",
-     "value": {
-      "listening": true,
-      "vibe": "chill"
-     }
-    },
-    {
-     "action": "set Mic listens, put back afterwards",
-     "detail": "",
-     "id": "i16",
-     "kind": "set",
-     "status": "pending",
-     "step": 5,
-     "subsystem": "show.mic",
-     "value": true
-    },
-    {
      "action": "set AI listens, put back afterwards",
      "detail": "",
-     "id": "i17",
-     "kind": "set",
-     "status": "pending",
-     "step": 5,
-     "subsystem": "show.ai",
-     "value": true
-    },
-    {
-     "action": "set dmx, put back afterwards",
-     "detail": "no adapter",
-     "id": "i18",
-     "kind": "set",
-     "reason": "unavailable",
-     "status": "skipped",
-     "step": 5,
-     "subsystem": "hue.ne",
-     "value": "dmx"
-    },
-    {
-     "action": "set dmx, put back afterwards",
-     "detail": "no adapter",
-     "id": "i19",
-     "kind": "set",
-     "reason": "unavailable",
-     "status": "skipped",
-     "step": 5,
-     "subsystem": "hue.nw",
-     "value": "dmx"
-    },
-    {
-     "action": "set dmx, put back afterwards",
-     "detail": "no adapter",
-     "id": "i20",
-     "kind": "set",
-     "reason": "unavailable",
-     "status": "skipped",
-     "step": 5,
-     "subsystem": "hue.se",
-     "value": "dmx"
-    },
-    {
-     "action": "set dmx, put back afterwards",
-     "detail": "no adapter",
      "id": "i21",
      "kind": "set",
-     "reason": "unavailable",
-     "status": "skipped",
-     "step": 5,
-     "subsystem": "hue.sw",
-     "value": "dmx"
+     "status": "pending",
+     "step": 6,
+     "subsystem": "show.ai",
+     "value": true
     },
     {
      "action": "signal info",
@@ -275,7 +272,7 @@
      "id": "i22",
      "kind": "signal",
      "status": "pending",
-     "step": 6,
+     "step": 7,
      "subsystem": "log"
     }
    ],
@@ -291,7 +288,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "1aeaa32cf075",
+   "revision": "ba0900bb259f",
    "steps": [
     {
      "action": "set suspended",
@@ -334,70 +331,193 @@
      "value": false
     },
     {
-     "action": "set 100, put back afterwards",
-     "detail": "no adapter",
-     "guarded": true,
+     "action": "set Disco \u00b7 listening, put back afterwards",
+     "detail": "",
      "id": "i4",
      "kind": "set",
-     "reason": "unavailable",
-     "status": "skipped",
+     "status": "pending",
      "step": 2,
-     "subsystem": "blinds.ch02",
-     "value": 100
+     "subsystem": "show.main",
+     "value": {
+      "listening": true,
+      "vibe": "disco"
+     }
     },
     {
-     "action": "set 100, put back afterwards",
-     "detail": "no adapter",
-     "guarded": true,
+     "action": "set Mic listens, put back afterwards",
+     "detail": "",
      "id": "i5",
      "kind": "set",
-     "reason": "unavailable",
-     "status": "skipped",
+     "status": "pending",
      "step": 2,
-     "subsystem": "blinds.ch03",
-     "value": 100
+     "subsystem": "show.mic",
+     "value": true
     },
     {
-     "action": "set 100, put back afterwards",
-     "detail": "no adapter",
-     "guarded": true,
+     "action": "set {\"scene_tags\":[\"modes:disco\"]}, put back afterwards",
+     "detail": "",
      "id": "i6",
+     "kind": "set",
+     "status": "pending",
+     "step": 2,
+     "stored": {
+      "scene_tags": []
+     },
+     "subsystem": "director.light_scenes",
+     "value": {
+      "scene_tags": [
+       "modes:disco"
+      ]
+     }
+    },
+    {
+     "action": "set true, put back afterwards",
+     "detail": "",
+     "id": "i7",
+     "kind": "set",
+     "status": "pending",
+     "step": 2,
+     "stored": false,
+     "subsystem": "director.glitterball",
+     "value": true
+    },
+    {
+     "action": "set true, put back afterwards",
+     "detail": "",
+     "id": "i8",
+     "kind": "set",
+     "status": "pending",
+     "step": 2,
+     "stored": false,
+     "subsystem": "director.pinspots",
+     "value": true
+    },
+    {
+     "action": "set dmx, put back afterwards",
+     "detail": "no adapter",
+     "id": "i9",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
-     "step": 2,
-     "subsystem": "blinds.ch14",
-     "value": 100
+     "step": 3,
+     "subsystem": "hue.ne",
+     "value": "dmx"
+    },
+    {
+     "action": "set dmx, put back afterwards",
+     "detail": "no adapter",
+     "id": "i10",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "hue.nw",
+     "value": "dmx"
+    },
+    {
+     "action": "set dmx, put back afterwards",
+     "detail": "no adapter",
+     "id": "i11",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "hue.se",
+     "value": "dmx"
+    },
+    {
+     "action": "set dmx, put back afterwards",
+     "detail": "no adapter",
+     "id": "i12",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "hue.sw",
+     "value": "dmx"
+    },
+    {
+     "action": "set dmx, put back afterwards",
+     "detail": "",
+     "id": "i13",
+     "kind": "set",
+     "status": "pending",
+     "step": 3,
+     "subsystem": "light.par-left",
+     "value": "dmx"
+    },
+    {
+     "action": "set dmx, put back afterwards",
+     "detail": "",
+     "id": "i14",
+     "kind": "set",
+     "status": "pending",
+     "step": 3,
+     "subsystem": "light.par-right",
+     "value": "dmx"
     },
     {
      "action": "set hdmi, put back afterwards",
      "detail": "no adapter",
-     "id": "i7",
+     "id": "i15",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
-     "step": 2,
+     "step": 3,
      "subsystem": "tv.north-screen",
      "value": "hdmi"
     },
     {
      "action": "set hdmi, put back afterwards",
      "detail": "no adapter",
-     "id": "i8",
+     "id": "i16",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
-     "step": 2,
+     "step": 3,
      "subsystem": "tv.south-screen",
      "value": "hdmi"
     },
     {
+     "action": "set 100, put back afterwards",
+     "detail": "no adapter",
+     "id": "i17",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "blinds.ch02",
+     "value": 100
+    },
+    {
+     "action": "set 100, put back afterwards",
+     "detail": "no adapter",
+     "id": "i18",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "blinds.ch03",
+     "value": 100
+    },
+    {
+     "action": "set 100, put back afterwards",
+     "detail": "no adapter",
+     "id": "i19",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "blinds.ch14",
+     "value": 100
+    },
+    {
      "action": "set live:director",
      "detail": "",
-     "id": "i9",
+     "id": "i20",
      "kind": "set",
      "status": "pending",
-     "step": 3,
+     "step": 4,
      "subsystem": "screens.north-screen",
      "value": {
       "live": {
@@ -428,10 +548,10 @@
     {
      "action": "set live:director",
      "detail": "",
-     "id": "i10",
+     "id": "i21",
      "kind": "set",
      "status": "pending",
-     "step": 3,
+     "step": 4,
      "subsystem": "screens.south-screen",
      "value": {
       "live": {
@@ -462,21 +582,21 @@
     {
      "action": "set spinning",
      "detail": "no adapter",
-     "id": "i11",
+     "id": "i22",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
-     "step": 4,
+     "step": 5,
      "subsystem": "mirror_ball.main",
      "value": "spinning"
     },
     {
      "action": "set 55%, put back afterwards",
      "detail": "",
-     "id": "i12",
+     "id": "i23",
      "kind": "set",
      "status": "pending",
-     "step": 5,
+     "step": 6,
      "stored": 100,
      "subsystem": "brightness.screens",
      "value": 55
@@ -484,204 +604,78 @@
     {
      "action": "set 35%, put back afterwards",
      "detail": "",
-     "id": "i13",
+     "id": "i24",
      "kind": "set",
      "status": "pending",
-     "step": 5,
+     "step": 6,
      "stored": 100,
      "subsystem": "brightness.lamps",
      "value": 35
     },
     {
-     "action": "set {\"scene_tags\":[\"modes:disco\"]}, put back afterwards",
-     "detail": "",
-     "id": "i14",
-     "kind": "set",
-     "status": "pending",
-     "step": 5,
-     "stored": {
-      "scene_tags": []
-     },
-     "subsystem": "director.light_scenes",
-     "value": {
-      "scene_tags": [
-       "modes:disco"
-      ]
-     }
-    },
-    {
-     "action": "set true, put back afterwards",
-     "detail": "",
-     "id": "i15",
-     "kind": "set",
-     "status": "pending",
-     "step": 5,
-     "stored": false,
-     "subsystem": "director.glitterball",
-     "value": true
-    },
-    {
-     "action": "set true, put back afterwards",
-     "detail": "",
-     "id": "i16",
-     "kind": "set",
-     "status": "pending",
-     "step": 5,
-     "stored": false,
-     "subsystem": "director.pinspots",
-     "value": true
-    },
-    {
-     "action": "set dmx, put back afterwards",
-     "detail": "",
-     "id": "i17",
-     "kind": "set",
-     "status": "pending",
-     "step": 5,
-     "subsystem": "light.par-left",
-     "value": "dmx"
-    },
-    {
-     "action": "set dmx, put back afterwards",
-     "detail": "",
-     "id": "i18",
-     "kind": "set",
-     "status": "pending",
-     "step": 5,
-     "subsystem": "light.par-right",
-     "value": "dmx"
-    },
-    {
-     "action": "set Disco \u00b7 listening, put back afterwards",
-     "detail": "",
-     "id": "i19",
-     "kind": "set",
-     "status": "pending",
-     "step": 5,
-     "subsystem": "show.main",
-     "value": {
-      "listening": true,
-      "vibe": "disco"
-     }
-    },
-    {
-     "action": "set Mic listens, put back afterwards",
-     "detail": "",
-     "id": "i20",
-     "kind": "set",
-     "status": "pending",
-     "step": 5,
-     "subsystem": "show.mic",
-     "value": true
-    },
-    {
      "action": "set AI listens, put back afterwards",
      "detail": "",
-     "id": "i21",
+     "id": "i25",
      "kind": "set",
      "status": "pending",
-     "step": 5,
+     "step": 6,
      "subsystem": "show.ai",
      "value": true
     },
     {
      "action": "set low",
      "detail": "no adapter",
-     "id": "i22",
+     "id": "i26",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
-     "step": 5,
+     "step": 6,
      "subsystem": "mirror_ball_motor.speed",
      "value": "low"
     },
     {
      "action": "set on, put back afterwards",
      "detail": "no adapter",
-     "id": "i23",
+     "id": "i27",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
-     "step": 5,
+     "step": 6,
      "subsystem": "pinspots.main",
      "value": "on"
     },
     {
      "action": "set white, put back afterwards",
      "detail": "no adapter",
-     "id": "i24",
+     "id": "i28",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
-     "step": 5,
+     "step": 6,
      "subsystem": "pinspots.colour",
      "value": "white"
     },
     {
      "action": "set 8, put back afterwards",
      "detail": "no adapter",
-     "id": "i25",
+     "id": "i29",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
-     "step": 5,
+     "step": 6,
      "subsystem": "pinspots.level",
      "value": 8
     },
     {
      "action": "set off, put back afterwards",
      "detail": "no adapter",
-     "id": "i26",
-     "kind": "set",
-     "reason": "unavailable",
-     "status": "skipped",
-     "step": 5,
-     "subsystem": "pinspots.flash",
-     "value": "off"
-    },
-    {
-     "action": "set dmx, put back afterwards",
-     "detail": "no adapter",
-     "id": "i27",
-     "kind": "set",
-     "reason": "unavailable",
-     "status": "skipped",
-     "step": 5,
-     "subsystem": "hue.ne",
-     "value": "dmx"
-    },
-    {
-     "action": "set dmx, put back afterwards",
-     "detail": "no adapter",
-     "id": "i28",
-     "kind": "set",
-     "reason": "unavailable",
-     "status": "skipped",
-     "step": 5,
-     "subsystem": "hue.nw",
-     "value": "dmx"
-    },
-    {
-     "action": "set dmx, put back afterwards",
-     "detail": "no adapter",
-     "id": "i29",
-     "kind": "set",
-     "reason": "unavailable",
-     "status": "skipped",
-     "step": 5,
-     "subsystem": "hue.se",
-     "value": "dmx"
-    },
-    {
-     "action": "set dmx, put back afterwards",
-     "detail": "no adapter",
      "id": "i30",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
-     "step": 5,
-     "subsystem": "hue.sw",
-     "value": "dmx"
+     "step": 6,
+     "subsystem": "pinspots.flash",
+     "value": "off"
     },
     {
      "action": "signal info",
@@ -689,7 +683,7 @@
      "id": "i31",
      "kind": "signal",
      "status": "pending",
-     "step": 6,
+     "step": 7,
      "subsystem": "log"
     }
    ],
@@ -705,7 +699,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": true,
-   "revision": "1aeaa32cf075",
+   "revision": "ba0900bb259f",
    "steps": [
     {
      "action": "set AI off",
@@ -735,13 +729,316 @@
   },
   "status": 200
  },
+ "karaoke": {
+  "body": {
+   "draft": false,
+   "from": "gallery",
+   "notes": {},
+   "reapply": false,
+   "revision": "ba0900bb259f",
+   "steps": [
+    {
+     "action": "set suspended",
+     "detail": "",
+     "id": "i0",
+     "kind": "set",
+     "status": "pending",
+     "step": 1,
+     "subsystem": "sensor_mask.main",
+     "value": "suspended"
+    },
+    {
+     "action": "set false",
+     "detail": "",
+     "id": "i1",
+     "kind": "set",
+     "status": "pending",
+     "step": 1,
+     "subsystem": "page.north-screen.timed_reload",
+     "value": false
+    },
+    {
+     "action": "set false",
+     "detail": "",
+     "id": "i2",
+     "kind": "set",
+     "status": "pending",
+     "step": 1,
+     "subsystem": "page.south-screen.timed_reload",
+     "value": false
+    },
+    {
+     "action": "set false",
+     "detail": "",
+     "id": "i3",
+     "kind": "set",
+     "status": "pending",
+     "step": 1,
+     "subsystem": "page.devtest.timed_reload",
+     "value": false
+    },
+    {
+     "action": "set Karaoke, put back afterwards",
+     "detail": "",
+     "id": "i4",
+     "kind": "set",
+     "status": "pending",
+     "step": 2,
+     "subsystem": "show.main",
+     "value": {
+      "listening": false,
+      "vibe": "singalong"
+     }
+    },
+    {
+     "action": "set Mic listens, put back afterwards",
+     "detail": "",
+     "id": "i5",
+     "kind": "set",
+     "status": "pending",
+     "step": 2,
+     "subsystem": "show.mic",
+     "value": true
+    },
+    {
+     "action": "set {\"scene_tags\":[\"modes:singalong\"]}, put back afterwards",
+     "detail": "",
+     "id": "i6",
+     "kind": "set",
+     "status": "pending",
+     "step": 2,
+     "stored": {
+      "scene_tags": []
+     },
+     "subsystem": "director.light_scenes",
+     "value": {
+      "scene_tags": [
+       "modes:singalong"
+      ]
+     }
+    },
+    {
+     "action": "set true, put back afterwards",
+     "detail": "",
+     "id": "i7",
+     "kind": "set",
+     "status": "pending",
+     "step": 2,
+     "stored": false,
+     "subsystem": "director.glitterball",
+     "value": true
+    },
+    {
+     "action": "set true, put back afterwards",
+     "detail": "",
+     "id": "i8",
+     "kind": "set",
+     "status": "pending",
+     "step": 2,
+     "stored": false,
+     "subsystem": "director.pinspots",
+     "value": true
+    },
+    {
+     "action": "set dmx, put back afterwards",
+     "detail": "no adapter",
+     "id": "i9",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "hue.ne",
+     "value": "dmx"
+    },
+    {
+     "action": "set dmx, put back afterwards",
+     "detail": "no adapter",
+     "id": "i10",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "hue.nw",
+     "value": "dmx"
+    },
+    {
+     "action": "set dmx, put back afterwards",
+     "detail": "no adapter",
+     "id": "i11",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "hue.se",
+     "value": "dmx"
+    },
+    {
+     "action": "set dmx, put back afterwards",
+     "detail": "no adapter",
+     "id": "i12",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "hue.sw",
+     "value": "dmx"
+    },
+    {
+     "action": "set dmx, put back afterwards",
+     "detail": "",
+     "id": "i13",
+     "kind": "set",
+     "status": "pending",
+     "step": 3,
+     "subsystem": "light.par-left",
+     "value": "dmx"
+    },
+    {
+     "action": "set dmx, put back afterwards",
+     "detail": "",
+     "id": "i14",
+     "kind": "set",
+     "status": "pending",
+     "step": 3,
+     "subsystem": "light.par-right",
+     "value": "dmx"
+    },
+    {
+     "action": "set hdmi, put back afterwards",
+     "detail": "no adapter",
+     "id": "i15",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "tv.north-screen",
+     "value": "hdmi"
+    },
+    {
+     "action": "set hdmi, put back afterwards",
+     "detail": "no adapter",
+     "id": "i16",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "tv.south-screen",
+     "value": "hdmi"
+    },
+    {
+     "action": "set 50, put back afterwards",
+     "detail": "no adapter",
+     "id": "i17",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "sonos.drawing-room.volume",
+     "value": 50
+    },
+    {
+     "action": "set live:director",
+     "detail": "",
+     "id": "i18",
+     "kind": "set",
+     "status": "pending",
+     "step": 4,
+     "subsystem": "screens.north-screen",
+     "value": {
+      "live": {
+       "auto": true,
+       "transitions": {
+        "in": "crossfade-3s",
+        "out": "crossfade-3s"
+       }
+      }
+     }
+    },
+    {
+     "action": "set live:director",
+     "detail": "",
+     "id": "i19",
+     "kind": "set",
+     "status": "pending",
+     "step": 4,
+     "subsystem": "screens.south-screen",
+     "value": {
+      "live": {
+       "auto": true,
+       "transitions": {
+        "in": "crossfade-3s",
+        "out": "crossfade-3s"
+       }
+      }
+     }
+    },
+    {
+     "action": "set stopped",
+     "detail": "no adapter",
+     "id": "i20",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 5,
+     "subsystem": "mirror_ball.main",
+     "value": "stopped"
+    },
+    {
+     "action": "set medium",
+     "detail": "no adapter",
+     "id": "i21",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 6,
+     "subsystem": "mirror_ball_motor.speed",
+     "value": "medium"
+    },
+    {
+     "action": "set off, put back afterwards",
+     "detail": "no adapter",
+     "id": "i22",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 6,
+     "subsystem": "pinspots.main",
+     "value": "off"
+    },
+    {
+     "action": "set off, put back afterwards",
+     "detail": "no adapter",
+     "id": "i23",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 6,
+     "subsystem": "pinspots.flash",
+     "value": "off"
+    },
+    {
+     "action": "signal info",
+     "detail": "",
+     "id": "i24",
+     "kind": "signal",
+     "status": "pending",
+     "step": 7,
+     "subsystem": "log"
+    }
+   ],
+   "to": "karaoke",
+   "transition": 0,
+   "via": []
+  },
+  "status": 200
+ },
  "lights-only": {
   "body": {
    "draft": false,
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "1aeaa32cf075",
+   "revision": "ba0900bb259f",
    "steps": [
     {
      "action": "set suspended",
@@ -874,7 +1171,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "1aeaa32cf075",
+   "revision": "ba0900bb259f",
    "steps": [
     {
      "action": "set live:director",
@@ -961,7 +1258,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "1aeaa32cf075",
+   "revision": "ba0900bb259f",
    "steps": [
     {
      "action": "set AI off",
@@ -1030,7 +1327,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "1aeaa32cf075",
+   "revision": "ba0900bb259f",
    "steps": [
     {
      "action": "set suspended",
@@ -1073,70 +1370,193 @@
      "value": false
     },
     {
-     "action": "set 100, put back afterwards",
-     "detail": "no adapter",
-     "guarded": true,
+     "action": "set Party \u00b7 listening, put back afterwards",
+     "detail": "",
      "id": "i4",
      "kind": "set",
-     "reason": "unavailable",
-     "status": "skipped",
+     "status": "pending",
      "step": 2,
-     "subsystem": "blinds.ch02",
-     "value": 100
+     "subsystem": "show.main",
+     "value": {
+      "listening": true,
+      "vibe": "party"
+     }
     },
     {
-     "action": "set 100, put back afterwards",
-     "detail": "no adapter",
-     "guarded": true,
+     "action": "set Mic listens, put back afterwards",
+     "detail": "",
      "id": "i5",
      "kind": "set",
-     "reason": "unavailable",
-     "status": "skipped",
+     "status": "pending",
      "step": 2,
-     "subsystem": "blinds.ch03",
-     "value": 100
+     "subsystem": "show.mic",
+     "value": true
     },
     {
-     "action": "set 100, put back afterwards",
-     "detail": "no adapter",
-     "guarded": true,
+     "action": "set {\"scene_tags\":[\"modes:party\"]}, put back afterwards",
+     "detail": "",
      "id": "i6",
+     "kind": "set",
+     "status": "pending",
+     "step": 2,
+     "stored": {
+      "scene_tags": []
+     },
+     "subsystem": "director.light_scenes",
+     "value": {
+      "scene_tags": [
+       "modes:party"
+      ]
+     }
+    },
+    {
+     "action": "set true, put back afterwards",
+     "detail": "",
+     "id": "i7",
+     "kind": "set",
+     "status": "pending",
+     "step": 2,
+     "stored": false,
+     "subsystem": "director.glitterball",
+     "value": true
+    },
+    {
+     "action": "set true, put back afterwards",
+     "detail": "",
+     "id": "i8",
+     "kind": "set",
+     "status": "pending",
+     "step": 2,
+     "stored": false,
+     "subsystem": "director.pinspots",
+     "value": true
+    },
+    {
+     "action": "set dmx, put back afterwards",
+     "detail": "no adapter",
+     "id": "i9",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
-     "step": 2,
-     "subsystem": "blinds.ch14",
-     "value": 100
+     "step": 3,
+     "subsystem": "hue.ne",
+     "value": "dmx"
+    },
+    {
+     "action": "set dmx, put back afterwards",
+     "detail": "no adapter",
+     "id": "i10",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "hue.nw",
+     "value": "dmx"
+    },
+    {
+     "action": "set dmx, put back afterwards",
+     "detail": "no adapter",
+     "id": "i11",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "hue.se",
+     "value": "dmx"
+    },
+    {
+     "action": "set dmx, put back afterwards",
+     "detail": "no adapter",
+     "id": "i12",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "hue.sw",
+     "value": "dmx"
+    },
+    {
+     "action": "set dmx, put back afterwards",
+     "detail": "",
+     "id": "i13",
+     "kind": "set",
+     "status": "pending",
+     "step": 3,
+     "subsystem": "light.par-left",
+     "value": "dmx"
+    },
+    {
+     "action": "set dmx, put back afterwards",
+     "detail": "",
+     "id": "i14",
+     "kind": "set",
+     "status": "pending",
+     "step": 3,
+     "subsystem": "light.par-right",
+     "value": "dmx"
     },
     {
      "action": "set hdmi, put back afterwards",
      "detail": "no adapter",
-     "id": "i7",
+     "id": "i15",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
-     "step": 2,
+     "step": 3,
      "subsystem": "tv.north-screen",
      "value": "hdmi"
     },
     {
      "action": "set hdmi, put back afterwards",
      "detail": "no adapter",
-     "id": "i8",
+     "id": "i16",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
-     "step": 2,
+     "step": 3,
      "subsystem": "tv.south-screen",
      "value": "hdmi"
     },
     {
+     "action": "set 100, put back afterwards",
+     "detail": "no adapter",
+     "id": "i17",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "blinds.ch02",
+     "value": 100
+    },
+    {
+     "action": "set 100, put back afterwards",
+     "detail": "no adapter",
+     "id": "i18",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "blinds.ch03",
+     "value": 100
+    },
+    {
+     "action": "set 100, put back afterwards",
+     "detail": "no adapter",
+     "id": "i19",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "blinds.ch14",
+     "value": 100
+    },
+    {
      "action": "set live:director",
      "detail": "",
-     "id": "i9",
+     "id": "i20",
      "kind": "set",
      "status": "pending",
-     "step": 3,
+     "step": 4,
      "subsystem": "screens.north-screen",
      "value": {
       "live": {
@@ -1160,10 +1580,10 @@
     {
      "action": "set live:director",
      "detail": "",
-     "id": "i10",
+     "id": "i21",
      "kind": "set",
      "status": "pending",
-     "step": 3,
+     "step": 4,
      "subsystem": "screens.south-screen",
      "value": {
       "live": {
@@ -1187,182 +1607,56 @@
     {
      "action": "set stopped",
      "detail": "no adapter",
-     "id": "i11",
+     "id": "i22",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
-     "step": 4,
+     "step": 5,
      "subsystem": "mirror_ball.main",
      "value": "stopped"
     },
     {
-     "action": "set {\"scene_tags\":[\"modes:party\"]}, put back afterwards",
-     "detail": "",
-     "id": "i12",
-     "kind": "set",
-     "status": "pending",
-     "step": 5,
-     "stored": {
-      "scene_tags": []
-     },
-     "subsystem": "director.light_scenes",
-     "value": {
-      "scene_tags": [
-       "modes:party"
-      ]
-     }
-    },
-    {
-     "action": "set true, put back afterwards",
-     "detail": "",
-     "id": "i13",
-     "kind": "set",
-     "status": "pending",
-     "step": 5,
-     "stored": false,
-     "subsystem": "director.glitterball",
-     "value": true
-    },
-    {
-     "action": "set true, put back afterwards",
-     "detail": "",
-     "id": "i14",
-     "kind": "set",
-     "status": "pending",
-     "step": 5,
-     "stored": false,
-     "subsystem": "director.pinspots",
-     "value": true
-    },
-    {
-     "action": "set dmx, put back afterwards",
-     "detail": "",
-     "id": "i15",
-     "kind": "set",
-     "status": "pending",
-     "step": 5,
-     "subsystem": "light.par-left",
-     "value": "dmx"
-    },
-    {
-     "action": "set dmx, put back afterwards",
-     "detail": "",
-     "id": "i16",
-     "kind": "set",
-     "status": "pending",
-     "step": 5,
-     "subsystem": "light.par-right",
-     "value": "dmx"
-    },
-    {
-     "action": "set Party \u00b7 listening, put back afterwards",
-     "detail": "",
-     "id": "i17",
-     "kind": "set",
-     "status": "pending",
-     "step": 5,
-     "subsystem": "show.main",
-     "value": {
-      "listening": true,
-      "vibe": "party"
-     }
-    },
-    {
-     "action": "set Mic listens, put back afterwards",
-     "detail": "",
-     "id": "i18",
-     "kind": "set",
-     "status": "pending",
-     "step": 5,
-     "subsystem": "show.mic",
-     "value": true
-    },
-    {
      "action": "set AI listens, put back afterwards",
      "detail": "",
-     "id": "i19",
+     "id": "i23",
      "kind": "set",
      "status": "pending",
-     "step": 5,
+     "step": 6,
      "subsystem": "show.ai",
      "value": true
     },
     {
      "action": "set medium",
      "detail": "no adapter",
-     "id": "i20",
+     "id": "i24",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
-     "step": 5,
+     "step": 6,
      "subsystem": "mirror_ball_motor.speed",
      "value": "medium"
     },
     {
      "action": "set off, put back afterwards",
      "detail": "no adapter",
-     "id": "i21",
+     "id": "i25",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
-     "step": 5,
+     "step": 6,
      "subsystem": "pinspots.main",
      "value": "off"
     },
     {
      "action": "set off, put back afterwards",
      "detail": "no adapter",
-     "id": "i22",
-     "kind": "set",
-     "reason": "unavailable",
-     "status": "skipped",
-     "step": 5,
-     "subsystem": "pinspots.flash",
-     "value": "off"
-    },
-    {
-     "action": "set dmx, put back afterwards",
-     "detail": "no adapter",
-     "id": "i23",
-     "kind": "set",
-     "reason": "unavailable",
-     "status": "skipped",
-     "step": 5,
-     "subsystem": "hue.ne",
-     "value": "dmx"
-    },
-    {
-     "action": "set dmx, put back afterwards",
-     "detail": "no adapter",
-     "id": "i24",
-     "kind": "set",
-     "reason": "unavailable",
-     "status": "skipped",
-     "step": 5,
-     "subsystem": "hue.nw",
-     "value": "dmx"
-    },
-    {
-     "action": "set dmx, put back afterwards",
-     "detail": "no adapter",
-     "id": "i25",
-     "kind": "set",
-     "reason": "unavailable",
-     "status": "skipped",
-     "step": 5,
-     "subsystem": "hue.se",
-     "value": "dmx"
-    },
-    {
-     "action": "set dmx, put back afterwards",
-     "detail": "no adapter",
      "id": "i26",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
-     "step": 5,
-     "subsystem": "hue.sw",
-     "value": "dmx"
+     "step": 6,
+     "subsystem": "pinspots.flash",
+     "value": "off"
     },
     {
      "action": "signal info",
@@ -1370,7 +1664,7 @@
      "id": "i27",
      "kind": "signal",
      "status": "pending",
-     "step": 6,
+     "step": 7,
      "subsystem": "log"
     }
    ],
@@ -1386,7 +1680,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "1aeaa32cf075",
+   "revision": "ba0900bb259f",
    "steps": [
     {
      "action": "set suspended",
@@ -1429,34 +1723,68 @@
      "value": false
     },
     {
+     "action": "set Notes \u00b7 listening, put back afterwards",
+     "detail": "",
+     "id": "i4",
+     "kind": "set",
+     "status": "pending",
+     "step": 2,
+     "subsystem": "show.main",
+     "value": {
+      "listening": true,
+      "vibe": "notes"
+     }
+    },
+    {
+     "action": "set Mic listens, put back afterwards",
+     "detail": "",
+     "id": "i5",
+     "kind": "set",
+     "status": "pending",
+     "step": 2,
+     "subsystem": "show.mic",
+     "value": true
+    },
+    {
      "action": "set hdmi, put back afterwards",
      "detail": "no adapter",
-     "id": "i4",
+     "id": "i6",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
-     "step": 2,
+     "step": 3,
      "subsystem": "tv.north-screen",
      "value": "hdmi"
     },
     {
      "action": "set hdmi, put back afterwards",
      "detail": "no adapter",
-     "id": "i5",
+     "id": "i7",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
-     "step": 2,
+     "step": 3,
      "subsystem": "tv.south-screen",
      "value": "hdmi"
     },
     {
+     "action": "set 0, put back afterwards",
+     "detail": "no adapter",
+     "id": "i8",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "sonos.drawing-room.volume",
+     "value": 0
+    },
+    {
      "action": "set live:#modes:piano",
      "detail": "",
-     "id": "i6",
+     "id": "i9",
      "kind": "set",
      "status": "pending",
-     "step": 3,
+     "step": 4,
      "subsystem": "screens.north-screen",
      "value": {
       "live": {
@@ -1482,10 +1810,10 @@
     {
      "action": "set live:#modes:piano",
      "detail": "",
-     "id": "i7",
+     "id": "i10",
      "kind": "set",
      "status": "pending",
-     "step": 3,
+     "step": 4,
      "subsystem": "screens.south-screen",
      "value": {
       "live": {
@@ -1509,48 +1837,14 @@
      }
     },
     {
-     "action": "set Notes \u00b7 listening, put back afterwards",
-     "detail": "",
-     "id": "i8",
-     "kind": "set",
-     "status": "pending",
-     "step": 5,
-     "subsystem": "show.main",
-     "value": {
-      "listening": true,
-      "vibe": "notes"
-     }
-    },
-    {
-     "action": "set Mic listens, put back afterwards",
-     "detail": "",
-     "id": "i9",
-     "kind": "set",
-     "status": "pending",
-     "step": 5,
-     "subsystem": "show.mic",
-     "value": true
-    },
-    {
      "action": "set AI listens, put back afterwards",
      "detail": "",
-     "id": "i10",
-     "kind": "set",
-     "status": "pending",
-     "step": 5,
-     "subsystem": "show.ai",
-     "value": true
-    },
-    {
-     "action": "set 0, put back afterwards",
-     "detail": "no adapter",
      "id": "i11",
      "kind": "set",
-     "reason": "unavailable",
-     "status": "skipped",
-     "step": 5,
-     "subsystem": "sonos.drawing-room.volume",
-     "value": 0
+     "status": "pending",
+     "step": 6,
+     "subsystem": "show.ai",
+     "value": true
     },
     {
      "action": "set paused, put back afterwards",
@@ -1559,7 +1853,7 @@
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
-     "step": 5,
+     "step": 6,
      "subsystem": "sonos.drawing-room.playback",
      "value": "paused"
     },
@@ -1569,7 +1863,7 @@
      "id": "i13",
      "kind": "signal",
      "status": "pending",
-     "step": 6,
+     "step": 7,
      "subsystem": "log"
     }
    ],

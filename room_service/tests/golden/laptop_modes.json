@@ -87,7 +87,85 @@
     }
    },
    "voice": ""
+  },
+  "singalong": {
+   "description": "",
+   "icon": null,
+   "label": "Karaoke",
+   "on_enter": [],
+   "on_exit": [],
+   "on_room_page": "main",
+   "state": {
+    "director": {
+     "light_scenes": {
+      "scene_tags": [
+       "modes:singalong"
+      ]
+     }
+    },
+    "page": {
+     "vj.timed_reload": true
+    },
+    "screens": {
+     "vj": {
+      "live": {
+       "auto": true
+      }
+     }
+    },
+    "show": {
+     "main": {
+      "listening": false,
+      "vibe": "singalong"
+     },
+     "mic": true
+    }
+   },
+   "targets": {
+    "director.light_scenes": {
+     "policy": "respect",
+     "restore": true,
+     "value": {
+      "scene_tags": [
+       "modes:singalong"
+      ]
+     },
+     "verb": "set+restore"
+    },
+    "page.vj.timed_reload": {
+     "policy": "respect",
+     "restore": false,
+     "value": true,
+     "verb": "set"
+    },
+    "screens.vj": {
+     "policy": "respect",
+     "restore": false,
+     "value": {
+      "live": {
+       "auto": true
+      }
+     },
+     "verb": "set"
+    },
+    "show.main": {
+     "policy": "ignore",
+     "restore": true,
+     "value": {
+      "listening": false,
+      "vibe": "singalong"
+     },
+     "verb": "set+restore"
+    },
+    "show.mic": {
+     "policy": "respect",
+     "restore": true,
+     "value": true,
+     "verb": "set+restore"
+    }
+   },
+   "voice": ""
   }
  },
- "revision": "fccfb55f11a5"
+ "revision": "e45a8b1c4328"
 }

@@ -7,6 +7,9 @@
   "stream"
  ],
  "files": {
+  "director.json": [
+   "light_scenes"
+  ],
   "lights_rig.json": [
    "lights",
    "revision"
@@ -54,6 +57,14 @@
     "reapply": false,
     "transition_id": "t-<id>"
    },
+   "mode": "singalong",
+   "status": 202
+  },
+  {
+   "body": {
+    "reapply": false,
+    "transition_id": "t-<id>"
+   },
    "mode": "gallery",
    "status": 202
   }
@@ -63,7 +74,7 @@
   "config": {
    "error": null,
    "pending_targets": [],
-   "revision": "fccfb55f11a5",
+   "revision": "e45a8b1c4328",
    "warnings": []
   },
   "dmx": {
@@ -147,7 +158,7 @@
     "detail": "",
     "finished_age_s": "<scrubbed>",
     "fired": [],
-    "from": "live",
+    "from": "singalong",
     "id": "t-<id>",
     "phase": "done",
     "reapply": false,
@@ -166,6 +177,18 @@
       "step": 3,
       "subsystem": "screens.vj",
       "value": "art"
+     },
+     {
+      "action": "put back \u2192 {\"scene_tags\":[]}",
+      "detail": "",
+      "id": "i1",
+      "kind": "retrieve",
+      "status": "ok",
+      "step": 4,
+      "subsystem": "director.light_scenes",
+      "value": {
+       "scene_tags": []
+      }
      }
     ],
     "to": "gallery",
@@ -393,14 +416,16 @@
        "scene_tags": []
       },
       "confidence": "confirmed",
-      "desired": null,
+      "desired": {
+       "scene_tags": []
+      },
       "drift": null,
       "inflight": null,
       "moving": false,
-      "policy": null,
+      "policy": "ignore",
       "retry": null,
-      "sent_age_s": null,
-      "settled": null
+      "sent_age_s": "<scrubbed>",
+      "settled": true
      }
     }
    },
@@ -552,11 +577,17 @@
       "confidence": "unknown",
       "desired": null,
       "drift": null,
-      "inflight": null,
+      "inflight": {
+       "until_s": "<scrubbed>",
+       "value": {
+        "listening": false,
+        "vibe": "singalong"
+       }
+      },
       "moving": false,
       "policy": null,
       "retry": null,
-      "sent_age_s": null,
+      "sent_age_s": "<scrubbed>",
       "settled": null
      },
      "mic": {
@@ -646,8 +677,50 @@
      "resumes": null,
      "skip": null,
      "source": "probe",
+     "to": "singalong",
+     "via": []
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "done"
+    }
+   ],
+   "mode": "singalong"
+  },
+  {
+   "events": [
+    {
+     "from": "singalong",
+     "phase": "started",
+     "reapply": false,
+     "resumes": null,
+     "skip": null,
+     "source": "probe",
      "to": "gallery",
      "via": []
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
     },
     {
      "phase": "step"

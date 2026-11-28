@@ -707,6 +707,264 @@
    },
    "voice": "normal"
   },
+  "karaoke": {
+   "description": "",
+   "icon": "music",
+   "label": "Karaoke",
+   "on_enter": [
+    "log.info"
+   ],
+   "on_exit": [
+    "log.info"
+   ],
+   "on_room_page": "main",
+   "state": {
+    "director": {
+     "glitterball": true,
+     "light_scenes": {
+      "scene_tags": [
+       "modes:singalong"
+      ]
+     },
+     "pinspots": true
+    },
+    "hue": {
+     "ne": "dmx",
+     "nw": "dmx",
+     "se": "dmx",
+     "sw": "dmx"
+    },
+    "light": {
+     "par-left": "dmx",
+     "par-right": "dmx"
+    },
+    "mirror_ball": "stopped",
+    "mirror_ball_motor": {
+     "speed": "medium"
+    },
+    "page": {
+     "devtest.timed_reload": false,
+     "north-screen.timed_reload": false,
+     "south-screen.timed_reload": false
+    },
+    "pinspots": {
+     "flash": "off",
+     "main": "off"
+    },
+    "screens": {
+     "devtest": "art",
+     "north-screen": {
+      "live": {
+       "auto": true,
+       "transitions": {
+        "in": "crossfade-3s",
+        "out": "crossfade-3s"
+       }
+      }
+     },
+     "south-screen": {
+      "live": {
+       "auto": true,
+       "transitions": {
+        "in": "crossfade-3s",
+        "out": "crossfade-3s"
+       }
+      }
+     }
+    },
+    "sensor_mask": "suspended",
+    "show": {
+     "main": {
+      "listening": false,
+      "vibe": "singalong"
+     },
+     "mic": true
+    },
+    "sonos": {
+     "drawing-room.volume": 50
+    },
+    "tv": {
+     "north-screen": "hdmi",
+     "south-screen": "hdmi"
+    }
+   },
+   "targets": {
+    "director.glitterball": {
+     "policy": "respect",
+     "restore": true,
+     "value": true,
+     "verb": "set+restore"
+    },
+    "director.light_scenes": {
+     "policy": "respect",
+     "restore": true,
+     "value": {
+      "scene_tags": [
+       "modes:singalong"
+      ]
+     },
+     "verb": "set+restore"
+    },
+    "director.pinspots": {
+     "policy": "respect",
+     "restore": true,
+     "value": true,
+     "verb": "set+restore"
+    },
+    "hue.ne": {
+     "policy": "respect",
+     "restore": true,
+     "value": "dmx",
+     "verb": "set+restore"
+    },
+    "hue.nw": {
+     "policy": "respect",
+     "restore": true,
+     "value": "dmx",
+     "verb": "set+restore"
+    },
+    "hue.se": {
+     "policy": "respect",
+     "restore": true,
+     "value": "dmx",
+     "verb": "set+restore"
+    },
+    "hue.sw": {
+     "policy": "respect",
+     "restore": true,
+     "value": "dmx",
+     "verb": "set+restore"
+    },
+    "light.par-left": {
+     "policy": "respect",
+     "restore": true,
+     "value": "dmx",
+     "verb": "set+restore"
+    },
+    "light.par-right": {
+     "policy": "respect",
+     "restore": true,
+     "value": "dmx",
+     "verb": "set+restore"
+    },
+    "mirror_ball.main": {
+     "policy": "respect",
+     "restore": false,
+     "value": "stopped",
+     "verb": "set"
+    },
+    "mirror_ball_motor.speed": {
+     "policy": "respect",
+     "restore": false,
+     "value": "medium",
+     "verb": "set"
+    },
+    "page.devtest.timed_reload": {
+     "policy": "respect",
+     "restore": false,
+     "value": false,
+     "verb": "set"
+    },
+    "page.north-screen.timed_reload": {
+     "policy": "respect",
+     "restore": false,
+     "value": false,
+     "verb": "set"
+    },
+    "page.south-screen.timed_reload": {
+     "policy": "respect",
+     "restore": false,
+     "value": false,
+     "verb": "set"
+    },
+    "pinspots.flash": {
+     "policy": "respect",
+     "restore": true,
+     "value": "off",
+     "verb": "set+restore"
+    },
+    "pinspots.main": {
+     "policy": "respect",
+     "restore": true,
+     "value": "off",
+     "verb": "set+restore"
+    },
+    "screens.devtest": {
+     "policy": "respect",
+     "restore": false,
+     "value": "art",
+     "verb": "set"
+    },
+    "screens.north-screen": {
+     "policy": "respect",
+     "restore": false,
+     "value": {
+      "live": {
+       "auto": true,
+       "transitions": {
+        "in": "crossfade-3s",
+        "out": "crossfade-3s"
+       }
+      }
+     },
+     "verb": "set"
+    },
+    "screens.south-screen": {
+     "policy": "respect",
+     "restore": false,
+     "value": {
+      "live": {
+       "auto": true,
+       "transitions": {
+        "in": "crossfade-3s",
+        "out": "crossfade-3s"
+       }
+      }
+     },
+     "verb": "set"
+    },
+    "sensor_mask.main": {
+     "policy": "respect",
+     "restore": false,
+     "value": "suspended",
+     "verb": "set"
+    },
+    "show.main": {
+     "policy": "ignore",
+     "restore": true,
+     "value": {
+      "listening": false,
+      "vibe": "singalong"
+     },
+     "verb": "set+restore"
+    },
+    "show.mic": {
+     "policy": "respect",
+     "restore": true,
+     "value": true,
+     "verb": "set+restore"
+    },
+    "sonos.drawing-room.volume": {
+     "policy": "ignore",
+     "restore": true,
+     "value": 50,
+     "verb": "set+restore"
+    },
+    "tv.north-screen": {
+     "policy": "respect",
+     "restore": true,
+     "value": "hdmi",
+     "verb": "set+restore"
+    },
+    "tv.south-screen": {
+     "policy": "respect",
+     "restore": true,
+     "value": "hdmi",
+     "verb": "set+restore"
+    }
+   },
+   "voice": ""
+  },
   "lights-only": {
    "description": "",
    "icon": "lamp",
@@ -1589,5 +1847,5 @@
    "voice": "piano"
   }
  },
- "revision": "1aeaa32cf075"
+ "revision": "ba0900bb259f"
 }

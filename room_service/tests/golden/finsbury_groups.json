@@ -35,6 +35,7 @@
   "light.par-left",
   "light.par-right"
  ],
+ "drawing-room:mics": [],
  "drawing-room:mirror_ball": [
   "mirror_ball.main"
  ],

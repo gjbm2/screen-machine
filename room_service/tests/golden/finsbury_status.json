@@ -2,17 +2,8 @@
  "config": {
   "error": null,
   "pending_targets": [],
-  "revision": "1aeaa32cf075",
+  "revision": "ba0900bb259f",
   "warnings": [
-   {
-    "code": "guard_inactive",
-    "level": "warning",
-    "message": "blinds.ch02, blinds.ch03, blinds.ch14: placeholder or dry run, so this guard is not enforced (allow_skipped)",
-    "mode": null,
-    "path": "/transitions/0/steps/1/on_fail",
-    "target": null,
-    "text": "The blinds aren't wired up yet, so the screens can light up before the blinds are down"
-   },
    {
     "code": "placeholder_values_unchecked",
     "level": "warning",
@@ -499,7 +490,6 @@
     "ch14": null
    },
    "dry_run": false,
-   "guard": "inactive",
    "kind": "level",
    "last_error": "no adapter",
    "last_ok_age_s": null,

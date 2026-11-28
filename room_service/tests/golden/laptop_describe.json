@@ -87,6 +87,7 @@
    "light.par-left",
    "light.par-right"
   ],
+  "studio:mics": [],
   "studio:page": [
    "page.vj.timed_reload"
   ],
@@ -97,6 +98,7 @@
  "groups_from_rooms": [
   "studio:diag",
   "studio:light",
+  "studio:mics",
   "studio:page",
   "studio:screens"
  ],
@@ -116,7 +118,8 @@
       "items": {
        "enum": [
         "gallery",
-        "live"
+        "live",
+        "singalong"
        ],
        "type": "string"
       },
@@ -130,7 +133,8 @@
       "enum": [
        "previous",
        "gallery",
-       "live"
+       "live",
+       "singalong"
       ],
       "type": "string",
       "x-ui": {
@@ -324,10 +328,93 @@
    "on_room_page": "main",
    "order": 1,
    "voice": ""
+  },
+  "singalong": {
+   "description": "",
+   "entries": {
+    "director.light_scenes": {
+     "from": "singalong",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "director.light_scenes",
+     "store_if": [],
+     "value": {
+      "scene_tags": [
+       "modes:singalong"
+      ]
+     },
+     "verb": "set+restore",
+     "words": "Only light scenes tagged modes:singalong"
+    },
+    "page.vj.timed_reload": {
+     "from": "singalong",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "page",
+     "store_if": [],
+     "value": true,
+     "verb": "set",
+     "words": "On"
+    },
+    "screens.vj": {
+     "from": "singalong",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "screens",
+     "store_if": [],
+     "value": {
+      "live": {
+       "auto": true
+      }
+     },
+     "verb": "set",
+     "words": "Live"
+    },
+    "show.main": {
+     "from": "singalong",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "ignore",
+     "restore": true,
+     "selector": "show.main",
+     "store_if": [],
+     "value": {
+      "listening": false,
+      "vibe": "singalong"
+     },
+     "verb": "set+restore",
+     "words": "Karaoke"
+    },
+    "show.mic": {
+     "from": "singalong",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "show.mic",
+     "store_if": [],
+     "value": true,
+     "verb": "set+restore",
+     "words": "Listens in this mode"
+    }
+   },
+   "icon": null,
+   "label": "Karaoke",
+   "on_enter": [],
+   "on_exit": [],
+   "on_room_page": "main",
+   "order": 2,
+   "voice": ""
   }
  },
  "put_back_max_age_s": null,
- "revision": "fccfb55f11a5",
+ "revision": "e45a8b1c4328",
  "room_schema": {
   "properties": {
    "autopilot": {
@@ -373,7 +460,8 @@
    "default": {
     "enum": [
      "gallery",
-     "live"
+     "live",
+     "singalong"
     ],
     "type": "string",
     "x-ui": {
@@ -411,14 +499,39 @@
    "to": "live"
   },
   {
+   "from": null,
+   "rule": 0,
+   "to": "singalong"
+  },
+  {
    "from": "gallery",
    "rule": 0,
    "to": "live"
   },
   {
+   "from": "gallery",
+   "rule": 0,
+   "to": "singalong"
+  },
+  {
    "from": "live",
    "rule": 0,
    "to": "gallery"
+  },
+  {
+   "from": "live",
+   "rule": 0,
+   "to": "singalong"
+  },
+  {
+   "from": "singalong",
+   "rule": 0,
+   "to": "gallery"
+  },
+  {
+   "from": "singalong",
+   "rule": 0,
+   "to": "live"
   }
  ],
  "subsystem_order": [
@@ -1274,62 +1387,82 @@
          "tag": "party"
         },
         {
+         "count": 7,
+         "facet": "modes",
+         "tag": "singalong"
+        },
+        {
+         "count": 6,
+         "facet": "moments",
+         "tag": "lead_in"
+        },
+        {
+         "count": 3,
+         "facet": "moments",
+         "tag": "lull"
+        },
+        {
          "count": 4,
+         "facet": "moments",
+         "tag": "waiting"
+        },
+        {
+         "count": 14,
          "facet": "moods",
          "tag": "aggressive"
         },
         {
-         "count": 11,
+         "count": 26,
          "facet": "moods",
          "tag": "bright"
         },
         {
-         "count": 6,
+         "count": 10,
          "facet": "moods",
          "tag": "calm"
         },
         {
-         "count": 5,
+         "count": 11,
          "facet": "moods",
          "tag": "cosmic"
         },
         {
-         "count": 2,
+         "count": 7,
          "facet": "moods",
          "tag": "dark"
         },
         {
-         "count": 8,
+         "count": 15,
          "facet": "moods",
          "tag": "dreamy"
         },
         {
-         "count": 6,
+         "count": 12,
          "facet": "moods",
          "tag": "elegant"
         },
         {
-         "count": 12,
+         "count": 27,
          "facet": "moods",
          "tag": "euphoric"
         },
         {
-         "count": 4,
+         "count": 8,
          "facet": "moods",
          "tag": "fiery"
         },
         {
-         "count": 4,
+         "count": 8,
          "facet": "moods",
          "tag": "geometric"
         },
         {
-         "count": 5,
+         "count": 7,
          "facet": "moods",
          "tag": "glitchy"
         },
         {
-         "count": 8,
+         "count": 17,
          "facet": "moods",
          "tag": "hypnotic"
         },
@@ -1339,12 +1472,12 @@
          "tag": "icy"
         },
         {
-         "count": 6,
+         "count": 10,
          "facet": "moods",
          "tag": "liquid"
         },
         {
-         "count": 5,
+         "count": 8,
          "facet": "moods",
          "tag": "mellow"
         },
@@ -1354,24 +1487,69 @@
          "tag": "organic"
         },
         {
-         "count": 11,
+         "count": 27,
          "facet": "moods",
          "tag": "playful"
         },
         {
-         "count": 6,
+         "count": 9,
          "facet": "moods",
          "tag": "retro"
         },
         {
-         "count": 5,
+         "count": 8,
          "facet": "moods",
          "tag": "tense"
         },
         {
-         "count": 7,
+         "count": 14,
          "facet": "moods",
          "tag": "warm"
+        },
+        {
+         "count": 5,
+         "facet": "parts",
+         "tag": "derby"
+        },
+        {
+         "count": 11,
+         "facet": "parts",
+         "tag": "flash"
+        },
+        {
+         "count": 9,
+         "facet": "parts",
+         "tag": "laser"
+        },
+        {
+         "count": 29,
+         "facet": "sections",
+         "tag": "chorus"
+        },
+        {
+         "count": 1,
+         "facet": "sections",
+         "tag": "climax"
+        },
+        {
+         "count": 2,
+         "facet": "sections",
+         "tag": "final_chorus"
+        },
+        {
+         "count": 21,
+         "facet": "sections",
+         "tag": "instrumental"
+        },
+        {
+         "count": 9,
+         "facet": "sections",
+         "tag": "outro"
+        },
+        {
+         "count": 19,
+         "facet": "sections",
+         "tag": "verse"
         }
        ],
        "widget": "tags"
@@ -2503,7 +2681,8 @@
          "disco": "As the Disco feel",
          "home": "As the Home feel",
          "notes": "As the Notes feel",
-         "party": "As the Party feel"
+         "party": "As the Party feel",
+         "singalong": "As the Karaoke feel"
         }
        }
       }
@@ -2515,7 +2694,8 @@
        "chill",
        "notes",
        "party",
-       "disco"
+       "disco",
+       "singalong"
       ],
       "type": "string",
       "x-ui": {
@@ -2526,7 +2706,8 @@
         "disco": "Disco",
         "home": "Home",
         "notes": "Notes",
-        "party": "Party"
+        "party": "Party",
+        "singalong": "Karaoke"
        },
        "unset_label": "No feel",
        "widget": "select"
