@@ -181,11 +181,14 @@ export default function Room3DPage({ embedded = false, picked = null, regions, r
     onNav(sim.nav);
     ed.onDragging = (on) => sim.hold(on);                         // a handle being dragged holds the camera still
     edRef.current = ed;
+    // a resize clears the canvas, so it is done just before a frame is drawn into it, never between a frame and the
+    // screen (owner, 28 Nov: "flickering VERY badly every 1-3s": each change of the drawn size showed one black frame)
     const fit = () => sim.resize(host.clientWidth, host.clientHeight);
-    const ro = new ResizeObserver(fit);
+    let refit = false;
+    const ro = new ResizeObserver(() => { refit = true; });
     ro.observe(host);
     fit();
-    let raf = 0, frames = 0, fpsAt = performance.now();
+    let raf = 0, frames = 0, fpsAt = performance.now(), goodFor = 0, downAt = -Infinity;
     const gl = sim.renderer.getContext();
     const ext = gl.getExtension("WEBGL_debug_renderer_info");
     const gpu = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
@@ -295,22 +298,26 @@ export default function Room3DPage({ embedded = false, picked = null, regions, r
     const loop = (now: number) => {
       const own = framesRef.current?.();
       if (own) { sim.dmx = own; sim.dmxAt = performance.now(); }
-      sim.frame(now);
-      placeNames();
-      frames++;
       if (now - fpsAt >= 1000) {                               // adaptive resolution: hold ~50 fps
         const fps = (frames * 1000) / (now - fpsAt);
         setFps(Math.round(fps));
         frames = 0; fpsAt = now;
         const was = sim.scale;
+        // down at once when slow; up only after 3 s at full speed and 30 s after the last step down, so a GPU on the
+        // edge doesn't swap sizes every second or two
+        goodFor = fps > 58 ? goodFor + 1 : 0;
         if (shot?.full) sim.scale = 1;                         // a picture: full size, however slowly it draws
-        else if (fps < 48 && sim.scale > 0.4) sim.scale = Math.max(0.4, sim.scale * Math.max(0.6, fps / 55));
-        else if (fps > 58 && sim.scale < 1) sim.scale = Math.min(1, sim.scale * 1.12);
-        if (sim.scale !== was) fit();
+        else if (fps < 48 && sim.scale > 0.4) { sim.scale = Math.max(0.4, sim.scale * Math.max(0.6, fps / 55)); downAt = now; }
+        else if (goodFor >= 3 && now - downAt > 30000 && sim.scale < 1) { sim.scale = Math.min(1, sim.scale * 1.12); goodFor = 0; }
+        if (sim.scale !== was) refit = true;
         const hidden = /^brave$/i.test(gpu.trim()), soft = /swiftshader|software|llvmpipe/i.test(gpu);
         const lux = sim.light.lux;                             // the light in the room now (light.ts): direct and bounced
         setPerf(`light in the room ≈ ${lux < 1 ? lux.toFixed(1) : lux < 10 ? lux.toFixed(0) : String(Math.round(lux / 5) * 5)} lux · ${fps.toFixed(0)} fps · drawn at ${Math.round(sim.scale * 100)}% · GPU: ${hidden ? "in use (Brave hides its name)" : gpu.replace(/^ANGLE \(|\)$/g, "")}${soft ? " (software!)" : ""}`);
       }
+      if (refit) { refit = false; fit(); }
+      sim.frame(now);
+      placeNames();
+      frames++;
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
