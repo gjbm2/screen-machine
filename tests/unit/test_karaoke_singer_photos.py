@@ -199,7 +199,7 @@ def test_someones_own_riff_goes_first_with_their_words(app, monkeypatch):
     assert own["label"] == "as a pirate captain" and own["state"] == "queued" and own["scene"] == "mine1"
     key, i = sr.next_job(sp._index())
     assert key == "tom" and sp._index()["tom"]["riffs"][i]["own"] == "as a pirate captain"
-    assert "as a pirate captain." in sr.prompt("mine1", "as a pirate captain") and "recognisably them" in sr.prompt(
+    assert "as a pirate captain, in a setting" in sr.prompt("mine1", "as a pirate captain") and "recognisably them" in sr.prompt(
         "mine1", "x")
     assert c.post("/api/karaoke/singers/riff", json={"name": "Nobody", "op": "new", "prompt": "x"}).status_code == 404
     assert c.post("/api/karaoke/singers/riff", json={"name": "Tom", "op": "new", "prompt": " "}).status_code == 400

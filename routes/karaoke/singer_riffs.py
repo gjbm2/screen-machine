@@ -52,7 +52,7 @@ LABELS = {"wembley": "Wembley", "ronnie": "Ronnie Scott's", "popstar": "Pop star
           "rock": "Rock star", "disco": "Disco", "westend": "West End", "unplugged": "Unplugged"}
 
 Backend = Callable[..., bytes]   # (the singer's photo, the prompt, a seed, a refiner or None) -> the made picture
-refiner_own = "adapt"            # someone's own words go through the API's refiner (generation_api.yaml own_refiner)
+refiner_own = "none"             # someone's own words' refiner (generation_api.yaml own_refiner)
 backend: Optional[Backend] = None
 _wake = threading.Event()
 _thread: Optional[threading.Thread] = None
@@ -92,7 +92,7 @@ CHILD = " Suitable for young children: fully clothed, nothing scary, violent or 
 def prompt(scene: str, own: str | None = None, child: bool = False) -> str:
     """A scene's prompt; ``own``: the words someone typed (Make your own), in place of a scene's; ``child``: the
     karaoke's child mode."""
-    what = own.strip().rstrip(".") + "." if own else SCENES[scene]
+    what = own.strip().rstrip(".") + ", in a setting that suits it." if own else SCENES[scene]
     return LEAD + what + LIKENESS + (CHILD if child else "")
 
 
@@ -283,7 +283,7 @@ def configure() -> None:
             return
     params = cfg.get("params") if isinstance(cfg.get("params"), dict) else {}
     global refiner_own
-    refiner_own = str(cfg.get("own_refiner") or "adapt")
+    refiner_own = str(cfg.get("own_refiner") or "none")
     set_backend(api_backend(base.rstrip("/"), key, str(cfg.get("workflow") or "auto"),
                             str(cfg.get("refiner") or "none"), params))
     info(f"karaoke singer riffs: made by {base}")
