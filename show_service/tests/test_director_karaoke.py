@@ -228,3 +228,31 @@ def test_no_song_chosen_is_a_holding_pattern_not_a_show_of_the_background_music(
     r.ctx.room_rest = lambda: False                                # a song is chosen: the show again
     r.run(3.0)
     assert not r.d._resting()
+
+
+def test_a_songs_ending_stays_dark_through_the_directors_own_change():
+    """After a karaoke song's last hit its ending holds the lamps dark: a novelty or dwell look in the silence keeps
+    it; a new song, a person's Next or a structure change ends it; with no hold, every look comes back in (29 Nov)."""
+    holds = dmod.ending_holds
+    assert holds(True, "director", "novelty") and holds(True, "director", "dwell")
+    assert not holds(True, "director", "track") and not holds(True, "director", "section")
+    assert not holds(True, "human", "next") and not holds(False, "director", "novelty")
+
+
+def test_a_heard_end_before_a_known_songs_ending_is_a_quiet_bar(tmp_path):
+    """A karaoke song's ending is known (its moments' end): a track_end the room hears well before it is a quiet bar
+    in the song, held (no transition, no dip); one inside the ending, or the player's own, goes as before (29 Nov)."""
+    r = karaoke_rig(tmp_path)
+    r.run(3.0)
+    d = r.d
+    np0 = r.ctx.now_playing()
+    d._mom_song, d._mom_chosen = str(np0["key"]), [{"kind": "end", "style": "fade", "t": 180.0, "end": 195.0}]
+    at = round(d._now_s * 1000.0, 1)
+    heard = {"kind": "track_end", "track_id": 0, "via": "cues", "at_ms": at}
+    assert d.track_transition(heard, {}) == {"held": True}          # pos 10 s, the ending at 180 s
+    assert d.track_transition({**heard, "via": "player"}, {}).get("transition") is not None
+    r.ctx.now_playing = lambda: {**np0, "pos_s": 185.0}
+    assert d.track_transition(heard, {}).get("transition") is not None   # inside the fade: the end
+    d._mom_chosen = []
+    r.ctx.now_playing = lambda: {**np0, "pos_s": 10.0}
+    assert d.track_transition(heard, {}).get("transition") is not None   # no known ending: as before
