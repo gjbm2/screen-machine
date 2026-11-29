@@ -12,7 +12,10 @@ A blocked loop is named: while it is stuck the thread reads where the loop's thr
 the log line carries that. The first night's lines (29 Nov, karaoke) had the loop somewhere different each time (a
 socket write, a log line, a stat): not stuck but starved, by another thread of this process (Flask's) keeping the
 GIL. So the line also names the busiest other threads over the stall (their share of a CPU, from
-/proc/self/task, read only while the loop is late) and where the busiest is. Only a log line; nothing is acted on.
+/proc/self/task, read every BASE_S and when the loop is late) and where the busiest is. This thread is kept waiting
+by the same thing, sometimes for most of a stall, so it names them at its first wake in one, against the reading
+from before it, and it is this thread that writes the line (the loop only says how late it woke): by then it has
+finished its own reading. Only a log line; nothing is acted on.
 """
 
 from __future__ import annotations
@@ -33,6 +36,7 @@ WARN_S = 1.0            # a wake this late is a stall
 FRAMES = 5              # of the loop's stack, innermost last, in the log line
 BUSY = 3                # other threads named, busiest first
 BUSY_MIN = 0.2          # ... of those that used this much of a CPU
+BASE_S = 2.0            # every thread's CPU time is read this often (~7 ms for Flask's 120 threads)
 TICKS = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100
 
 
@@ -40,12 +44,13 @@ class StallWatch:
     def __init__(self, tick_s: float = TICK_S, warn_s: float = WARN_S) -> None:
         self.tick_s, self.warn_s = tick_s, warn_s
         self.count, self.worst_s, self.last = 0, 0.0, None
-        self._late: collections.deque = collections.deque(maxlen=32)     # the thread's late wakes: (when, how late)
+        self._late: collections.deque = collections.deque(maxlen=32)     # the thread's late wakes: (when, how late, who was busy)
         self._stop = threading.Event()
         self._task: asyncio.Task | None = None
         self._beat, self._tid = time.monotonic(), 0                      # the loop's last wake, and its thread
         self._where: tuple[float, str] | None = None                     # (which beat, where the loop was stuck)
-        self._cpu0: tuple[float, float, dict] | None = None              # (which beat, when, each thread's CPU then)
+        self._base: collections.deque = collections.deque(maxlen=3)      # (when, each thread's CPU time then)
+        self._noted: collections.deque = collections.deque()             # the loop's late wakes: (when, how late, beat)
 
     def start(self) -> None:
         self._beat, self._tid = time.monotonic(), threading.get_ident()
@@ -61,17 +66,26 @@ class StallWatch:
         t = time.monotonic()
         while not self._stop.wait(self.tick_s):
             now = time.monotonic()
-            if now - t - self.tick_s >= self.warn_s / 2:
-                self._late.append((now, now - t - self.tick_s))
-            elif now - self._beat >= self.warn_s / 2:         # the loop is late and this thread is not
-                beat = self._beat
-                if self._cpu0 is None or self._cpu0[0] != beat:
-                    self._cpu0 = (beat, now, self._cpu())
-                elif now - beat >= self.warn_s and (self._where is None or self._where[0] != beat):
-                    where = self._stack(self._tid)
-                    busy = self._busiest(self._cpu0[2], self._cpu(), now - self._cpu0[1])
-                    self._where = (beat, "; ".join(x for x in (where, busy) if x))
+            late, beat = now - t - self.tick_s, self._beat
+            if late >= self.warn_s / 2:                       # this thread was kept waiting too: by whom?
+                self._late.append((now, late, self._busy_since(now - late - self.tick_s)))
+            elif now - beat >= self.warn_s and (self._where is None or self._where[0] != beat):
+                # only the loop is late: where is it, and who has been busy since it stopped?
+                self._where = (beat, "; ".join(x for x in (self._stack(self._tid), self._busy_since(beat)) if x))
+            elif not self._base or now - self._base[-1][0] >= BASE_S:
+                self._base.append((now, self._cpu()))
+            while self._noted:                                # the loop woke late: say so, with what was read above
+                at, by, stuck = self._noted.popleft()
+                self.note(at, by, self._where[1] if self._where and self._where[0] == stuck else "")
             t = now
+
+    def _busy_since(self, then: float) -> str:
+        """The busiest other threads since the last reading taken before ``then``."""
+        base = next((b for b in reversed(self._base) if b[0] <= then), self._base[0] if self._base else None)
+        if base is None:
+            return ""
+        cpu = self._cpu()                                 # reading it waits for the GIL too: the span ends after it
+        return self._busiest(base[1], cpu, time.monotonic() - base[0])
 
     @staticmethod
     def _stack(ident: int) -> str:
@@ -122,18 +136,20 @@ class StallWatch:
             late, t, beat = now - t - self.tick_s, now, self._beat
             self._beat = now
             if late >= self.warn_s:
-                await asyncio.sleep(self.tick_s)          # the thread wakes from the same stall about now
-                self.note(now, late, self._where[1] if self._where and self._where[0] == beat else "")
-                t = time.monotonic()
+                self._noted.append((now, late, beat))
 
     def note(self, now: float, late: float, where: str = "") -> None:
         """The loop woke ``late`` s late at ``now``: was the thread late over the same span?"""
-        whole = max((l for at, l in self._late if now - late - 1.0 <= at <= now + 1.0), default=0.0)
+        mine = [(l, w) for at, l, w in self._late if now - late - 0.5 <= at <= now + 0.5]     # this thread, over the same span
+        whole, who = sum(l for l, _ in mine), max(mine, default=(0.0, ""))[1]
         what = "process" if whole >= late / 2 else "loop"
         self.count, self.worst_s = self.count + 1, max(self.worst_s, late)
+        if "busiest: " not in where:                      # not read while it lasted: over the stall, read now
+            where = "; ".join(x for x in (where, who or self._busy_since(now - late)) if x)
         self.last = {"at": time.time(), "s": round(late, 1), "what": what, "where": where}
         if what == "process":
-            log.warning("stall: the whole process stood still for %.1f s (the GIL held, or the machine)", late)
+            log.warning("stall: the whole process stood still for %.1f s (the GIL held, or the machine)%s", late,
+                        f": {where}" if where else "")
         else:
             log.warning("stall: the event loop was blocked for %.1f s (the rest of the process ran)%s", late,
                         f": {where}" if where else "")

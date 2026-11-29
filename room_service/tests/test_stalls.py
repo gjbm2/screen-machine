@@ -56,10 +56,10 @@ def test_a_stalls_line_names_the_thread_that_was_busy():
 def test_a_process_that_stood_still_is_told_apart():
     w = StallWatch(warn_s=1.0)
     now = time.monotonic()
-    w._late.append((now + 0.01, 3.9))                     # the thread woke late over the same span
+    w._late.append((now + 0.01, 3.9, "busiest: waitress-3 97%"))     # the thread woke late over the same span
     w.note(now, 4.0)
-    assert w.last["what"] == "process" and (w.count, w.worst_s) == (1, 4.0)
-    w._late.append((now - 60.0, 5.0))                     # an old one says nothing about this stall
+    assert w.last["what"] == "process" and (w.count, w.worst_s) == (1, 4.0) and "waitress-3" in w.last["where"]
+    w._late.append((now - 60.0, 5.0, ""))                 # an old one says nothing about this stall
     w._late.popleft()
     w.note(now, 2.0)
     assert w.last["what"] == "loop" and w.count == 2
