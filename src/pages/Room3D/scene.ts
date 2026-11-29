@@ -30,7 +30,7 @@ import {
 } from "./decode";
 import { coneOmega, FACE_CAP, laserLm, linear, parCd, perLumen, PHOTO, REFLECT, RoomLight } from "./light";
 const HOUSE_RGB = [255, 217, 176];                // the house lights' warm white
-import type { Fixture, RoomModel, Vec3 } from "./model";
+import { PIANO, type Fixture, type RoomModel, type Vec3 } from "./model";
 import { ScreenFeed } from "./screens";
 
 const UP_Y = new THREE.Vector3(0, 1, 0);
@@ -105,8 +105,6 @@ const GOBO_TEX: THREE.Texture[] = (() => {
   return [open, ...GOBO_URLS.map((u) => { const t = loader.load(u); t.colorSpace = THREE.SRGBColorSpace; return t; })];
 })();
 const dark = new THREE.MeshStandardMaterial({ color: 0x1b1d23, roughness: 0.6, metalness: 0.3 });
-/** A grand piano's footprint, m (about a Steinway B): the room editor's piano until it says otherwise. */
-const PIANO = { w: 1.48, l: 2.11 };
 const darker = new THREE.MeshStandardMaterial({ color: 0x0e0f13, roughness: 0.7, metalness: 0.2 });
 /** A mesh or group whose local +z is turned onto ``dir`` (room frame). */
 function aimZ(o: THREE.Object3D, dir: THREE.Vector3) {

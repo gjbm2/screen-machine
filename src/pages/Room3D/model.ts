@@ -9,6 +9,8 @@
 import { partOf, type PartKind } from "./decode";
 
 export type Vec3 = [number, number, number];
+/** A grand piano's footprint, m (about a Steinway B): the room editor's piano until it says otherwise. */
+export const PIANO = { w: 1.48, l: 2.11 };
 
 export interface Pose {
   at: Vec3;

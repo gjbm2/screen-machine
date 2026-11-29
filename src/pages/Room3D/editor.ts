@@ -13,6 +13,8 @@
 //                 arrows to scale it?"; as in SketchUp's push/pull); a screen slides along the walls, onto the nearest one;
 //                 a floor area slides across the floor. Places and areas have no body in the room: they are drawn
 //                 as a pin and a patch of floor.
+//   - a thing that turns on the spot (the piano): drag the ring round it on the floor to turn it to any angle (owner,
+//                 29 Nov: "no way to rotate piano in 3d view ... to an arbitrary angle");
 //   - one unit: a light on a bar can only be aimed (it moves with its bar); selecting either outlines the other.
 // In the plan view (from above, as the old Room map was) a press on anything that moves picks it up at once.
 // Hovering anything that can be dragged outlines it. While a drag goes on the thing's outline follows; letting go
@@ -32,7 +34,8 @@ export interface Editable {
   label?: string;           // shown by the cursor when it is over the thing
   at: Vec3;                 // where it is
   size: Vec3;               // the box that is picked and outlined (before a bar's turn)
-  yaw?: number;             // a bar: its facing, radians anticlockwise from east
+  yaw?: number;             // a bar (or a thing with a ring): its facing, radians anticlockwise from east
+  ring?: number;            // a thing that turns on the spot (the piano): its turning ring's radius (m), at its height
   dir?: Vec3;               // a light: where it points (unit)
   front?: Vec3;             // a light: its bar's front (level unit): tilt and turn are read back against it
   parent?: string;          // a light on a bar: the bar's key (they are one unit: outlined together)
@@ -256,14 +259,17 @@ export class RoomEditor {
       const grabBase = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.66, 0.06, 32), unseen());
       grabBase.rotation.x = Math.PI / 2; grabBase.position.set(B.x, B.y, 0.03);
       handle(grabBase, "base");
+    }
+    if (it.kind === "bar" || it.ring) {
       // one ring round it, flat at its height, a knob at its front: turn it
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(RING_R, 0.01, 8, 96), mat(CYAN, 0.9));
+      const R = it.ring ?? RING_R;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(R, 0.01, 8, 96), mat(CYAN, 0.9));
       ring.position.set(it.at[0], it.at[1], it.at[2]);
-      const fat = new THREE.Mesh(new THREE.TorusGeometry(RING_R, 0.07, 6, 48), unseen());
+      const fat = new THREE.Mesh(new THREE.TorusGeometry(R, 0.07, 6, 48), unseen());
       fat.position.copy(ring.position);
       const yaw = it.yaw ?? 0;
       const knob = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 12), mat(CYAN));
-      knob.position.set(it.at[0] + Math.cos(yaw) * RING_R, it.at[1] + Math.sin(yaw) * RING_R, it.at[2]);
+      knob.position.set(it.at[0] + Math.cos(yaw) * R, it.at[1] + Math.sin(yaw) * R, it.at[2]);
       this.ui.add(ring, knob);
       handle(fat, "ring");
     }

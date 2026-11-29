@@ -23,7 +23,7 @@ import { Notice, Spinner } from "@/pages/Room/bits";
 import Room3DPage from "@/pages/Room3D";
 import { resolveRoomUrl } from "@/pages/Room/api";
 import { modesOf, type Editable, type EditChange, type GizmoMode } from "@/pages/Room3D/editor";
-import { aimDirOf, keepOutOf, type KeepRegion } from "@/pages/Room3D/model";
+import { aimDirOf, keepOutOf, PIANO, type KeepRegion } from "@/pages/Room3D/model";
 import { settingsUrl } from "@/components/nav/appNav";
 import { explainLightsError, type LightsApi } from "./api";
 import { nameWords, parseSpace, placeId, snapToWall, type Placeable, type PlacedThing, type RoomSpace } from "./lib";
@@ -85,9 +85,23 @@ const THING_BOX: Vec3 = [0.3, 0.3, 0.3];
 const r2 = (x: number) => Math.round(x * 100) / 100;
 /** What PUT /rig/space/appliances/<id> needs to put a thing back as it was. */
 function placedBody(a: PlacedThing): Record<string, unknown> {
-  return { at: a.at, ...(a.mount ? { mount: a.mount } : {}),
+  return { at: a.at, ...(a.mount ? { mount: a.mount } : {}), ...(a.aim ? { aim: a.aim } : {}),
     ...(a.plane?.normal ? { plane: { normal: a.plane.normal, up: a.plane.up ?? [0, 0, 1], ...(a.plane.size ? { size: a.plane.size } : {}) } } : {}) };
 }
+/** A piano's facing (owner, 29 Nov: "no way to rotate piano in 3d view"): the way its keyboard faces, to where the
+ *  player sits (its aim), degrees anticlockwise from east; west if it doesn't say (as the view draws it). */
+function pianoFacing(a: PlacedThing): number {
+  const dx = a.aim && a.at ? a.aim[0] - a.at[0] : -1, dy = a.aim && a.at ? a.aim[1] - a.at[1] : 0;
+  return Math.hypot(dx, dy) < 1e-6 ? 180 : (Math.atan2(dy, dx) * 180) / Math.PI;
+}
+/** Where a piano at ``at`` facing ``deg`` has its player: as far from it as before (else a metre), at the same height. */
+function pianoAim(a: PlacedThing, at: Vec3, deg: number): Vec3 {
+  const d = a.aim && a.at ? Math.hypot(a.aim[0] - a.at[0], a.aim[1] - a.at[1]) || 1 : 1, r = (deg * Math.PI) / 180;
+  return [r2(at[0] + Math.cos(r) * d), r2(at[1] + Math.sin(r) * d), a.aim?.[2] ?? at[2]];
+}
+/** A thing moved to ``at``: a piano takes its player with it, so it still faces the way it did. */
+const movedBody = (a: PlacedThing, at: Vec3): Record<string, unknown> =>
+  ({ ...placedBody(a), at, ...(a.kind === "piano" && a.at ? { aim: pianoAim(a, at, pianoFacing(a)) } : {}) });
 const WALL_WORDS: Record<string, string> = { "1,0": "west", "-1,0": "east", "0,1": "south", "0,-1": "north" };
 const wallOf = (n: Vec3 | null | undefined) => (n ? WALL_WORDS[`${Math.round(n[0])},${Math.round(n[1])}`] ?? null : null);
 
@@ -706,6 +720,9 @@ export default function RoomTab({ api, space, things, lamps, selectId = null, pl
       if (t.kind === "screen") {
         const n = (a.plane?.normal ?? [0, -1, 0]) as Vec3, sz = a.plane?.size ?? [1, 0.6];
         out.push({ key: `screen:${t.id}`, kind: "screen", label: t.planned ? `${t.label} (planned)` : t.label, at: a.at, size: [0.08, sz[0], sz[1]], yaw: Math.atan2(n[1], n[0]), normal: n });
+      } else if (a.kind === "piano") {                 // its footprint, flat on the floor, and a ring round it to turn it
+        out.push({ key: `thing:${t.id}`, kind: "thing", label: t.planned ? `${t.label} (planned)` : t.label, at: a.at, size: [PIANO.l, PIANO.w, 0.1],
+          yaw: (pianoFacing(a) * Math.PI) / 180, ring: Math.hypot(PIANO.l, PIANO.w) / 2 + 0.15 });
       } else out.push({ key: `thing:${t.id}`, kind: "thing", label: t.planned ? `${t.label} (planned)` : t.label, at: a.at, size: THING_BOX });
     }
     for (const p of bits.room.points) out.push({ key: `place:${p.name}`, kind: "place", label: p.label, at: p.at, size: [0.3, 0.3, 0.3] });
@@ -848,6 +865,12 @@ export default function RoomTab({ api, space, things, lamps, selectId = null, pl
   /** A screen or light not on a bar: placed anew, put back as it was on undo (or taken out, if it was not in). */
   const moveThing = useCallback((id: string, body: Record<string, unknown>, was: PlacedThing | undefined, label: string) =>
     act(label, () => api.place(id, body), () => (was?.at ? api.place(id, placedBody(was)) : api.unplace(id))), [act, api]);
+  /** Turn a piano on the spot to face ``deg`` (0 east, 90 north): its player goes round with it. */
+  const turnPiano = useCallback((id: string, a: PlacedThing, deg: number) => {
+    if (!a.at) return Promise.resolve();
+    const was = a.aim ?? null;
+    return act(`turn ${placedThings.find((t) => t.id === id)?.label ?? id}`, () => api.place(id, { aim: pianoAim(a, a.at!, deg) }), () => api.place(id, { aim: was }));
+  }, [act, api, placedThings]);
   type AreaT = RoomSpace["regions"][number];
   const changeArea = useCallback((a: AreaT, over: Partial<AreaT>, label: string) => {
     const n = { ...a, ...over };
@@ -1035,8 +1058,9 @@ export default function RoomTab({ api, space, things, lamps, selectId = null, pl
       if (p) void changeLight(p, { lean_deg: c.lean_deg, turn_deg: c.turn_deg }, `aim ${p.label}`);
     } else if (k === "screen" || k === "thing") {
       const a = bits?.room.appliances[i], t = placedThings.find((x) => x.id === i);
+      if (a && c.facing_deg !== undefined) { void turnPiano(i, a, c.facing_deg); return; }
       if (!a || !c.at) return;
-      const body: Record<string, unknown> = { at: c.at };
+      const body: Record<string, unknown> = a.kind === "piano" ? movedBody(a, c.at) : { at: c.at };
       if (c.normal) body.plane = { normal: c.normal, up: [0, 0, 1], ...(a.plane?.size ? { size: a.plane.size } : {}) };
       void moveThing(i, body, a, `move ${t?.label ?? i}`);
     } else if (k === "place") {
@@ -1049,7 +1073,7 @@ export default function RoomTab({ api, space, things, lamps, selectId = null, pl
       const r = bits?.keepOut.find((x) => x.name === i);
       if (r) void changeRegion(r, { centre: c.at ?? r.centre, size: c.size ?? r.size }, `change ${r.label}`);
     }
-  }, [bits, changeBar, changeLight, changeRegion, placedThings, act, api, moveThing, changeArea]);
+  }, [bits, changeBar, changeLight, changeRegion, placedThings, act, api, moveThing, changeArea, turnPiano]);
 
   const addRegion = () => {
     if (!bits) return;
@@ -1553,8 +1577,15 @@ export default function RoomTab({ api, space, things, lamps, selectId = null, pl
           <H>Where it is</H>
           {(["East–west", "North–south", "Height"] as const).map((w, i) => (
             <Num key={w} label={w} unit="m" value={thingAt.at![i]} disabled={busy}
-              onKeep={(v) => void moveThing(thing.id, { ...placedBody(thingAt), at: thingAt.at!.map((x, k) => (k === i ? v : x)) }, thingAt, `move ${thing.label}`)} />
+              onKeep={(v) => void moveThing(thing.id, movedBody(thingAt, thingAt.at!.map((x, k) => (k === i ? v : x)) as Vec3), thingAt, `move ${thing.label}`)} />
           ))}
+          {thingAt.kind === "piano" && (
+            <>
+              <Num label="Keyboard faces (0 east, 90 north)" unit="°" step={1} value={Math.round(pianoFacing(thingAt) * 10) / 10} disabled={busy}
+                onKeep={(v) => void turnPiano(thing.id, thingAt, v)} />
+              <div className="mt-1 text-[12px] text-stone-500">In the view: drag the blue ring round it to turn it.</div>
+            </>
+          )}
           {thing.kind === "screen" && (
             <>
               <H>Its picture</H>
