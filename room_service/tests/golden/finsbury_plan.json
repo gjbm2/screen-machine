@@ -5,7 +5,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "ba0900bb259f",
+   "revision": "f4e21ac198b1",
    "steps": [
     {
      "action": "set suspended",
@@ -288,7 +288,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "ba0900bb259f",
+   "revision": "f4e21ac198b1",
    "steps": [
     {
      "action": "set suspended",
@@ -699,7 +699,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": true,
-   "revision": "ba0900bb259f",
+   "revision": "f4e21ac198b1",
    "steps": [
     {
      "action": "set AI off",
@@ -735,7 +735,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "ba0900bb259f",
+   "revision": "f4e21ac198b1",
    "steps": [
     {
      "action": "set suspended",
@@ -1038,7 +1038,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "ba0900bb259f",
+   "revision": "f4e21ac198b1",
    "steps": [
     {
      "action": "set suspended",
@@ -1171,7 +1171,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "ba0900bb259f",
+   "revision": "f4e21ac198b1",
    "steps": [
     {
      "action": "set live:director",
@@ -1258,7 +1258,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "ba0900bb259f",
+   "revision": "f4e21ac198b1",
    "steps": [
     {
      "action": "set AI off",
@@ -1327,7 +1327,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "ba0900bb259f",
+   "revision": "f4e21ac198b1",
    "steps": [
     {
      "action": "set suspended",
@@ -1680,7 +1680,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "ba0900bb259f",
+   "revision": "f4e21ac198b1",
    "steps": [
     {
      "action": "set suspended",

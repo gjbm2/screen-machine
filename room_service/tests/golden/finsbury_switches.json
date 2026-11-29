@@ -143,7 +143,7 @@
   "config": {
    "error": null,
    "pending_targets": [],
-   "revision": "ba0900bb259f",
+   "revision": "f4e21ac198b1",
    "warnings": [
     {
      "code": "placeholder_values_unchecked",
@@ -1328,27 +1328,13 @@
     }
    },
    "plug": {
-    "available": false,
-    "believed": null,
+    "available": true,
+    "believed": {},
     "dry_run": false,
     "kind": "level",
-    "last_error": "no adapter",
+    "last_error": null,
     "last_ok_age_s": null,
-    "members": {
-     "dmx_power": {
-      "age_s": null,
-      "believed": null,
-      "confidence": "unknown",
-      "desired": null,
-      "drift": null,
-      "inflight": null,
-      "moving": false,
-      "policy": null,
-      "retry": null,
-      "sent_age_s": null,
-      "settled": null
-     }
-    }
+    "members": {}
    },
    "screens": {
     "available": true,

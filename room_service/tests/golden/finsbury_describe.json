@@ -2723,7 +2723,7 @@
   }
  },
  "put_back_max_age_s": null,
- "revision": "ba0900bb259f",
+ "revision": "f4e21ac198b1",
  "room_schema": {
   "properties": {
    "autopilot": {
@@ -3501,18 +3501,16 @@
   },
   "plug": {
    "actions": {},
-   "available": false,
+   "available": true,
    "category": "device",
-   "change_time_s": 0.0,
+   "change_time_s": 3.0,
    "dry_run": false,
    "kind": "level",
-   "label": "Plug",
-   "members": [
-    "dmx_power"
-   ],
+   "label": "Plugs",
+   "members": [],
    "order": 10,
-   "placeholder": true,
-   "poll_s": null
+   "placeholder": false,
+   "poll_s": 10.0
   },
   "screens": {
    "actions": {},
@@ -7620,100 +7618,6 @@
    },
    "subsystem": "pinspots",
    "subsystem_label": "Pinspots"
-  },
-  "plug.dmx_power": {
-   "category": "device",
-   "entry_schema": {
-    "properties": {
-     "max_age_s": {
-      "minimum": 1,
-      "type": "number",
-      "x-ui": {
-       "label": "Only if it was changed within",
-       "presets": {
-        "1 hour": 3600,
-        "12 hours": 43200,
-        "3 hours": 10800
-       },
-       "requires": "restore",
-       "unit": "s",
-       "unset_label": "Any time",
-       "widget": "select"
-      }
-     },
-     "opts": {
-      "type": "object",
-      "x-ui": {
-       "advanced": true,
-       "label": "Device hints"
-      }
-     },
-     "policy": {
-      "default": "respect",
-      "enum": [
-       "respect",
-       "enforce"
-      ],
-      "type": "string",
-      "x-ui": {
-       "description": "If someone moves it while this mode is on, move it back once",
-       "label": "Keep it there",
-       "switch": {
-        "off": "respect",
-        "on": "enforce"
-       },
-       "widget": "checkbox"
-      }
-     },
-     "restore": {
-      "default": false,
-      "type": "boolean",
-      "x-ui": {
-       "description": "Remember what it was before this mode and put it back when the room leaves it, unless the next mode sets it itself",
-       "label": "Put back afterwards",
-       "widget": "checkbox"
-      }
-     },
-     "skip_if": {
-      "additionalProperties": {
-       "minItems": 1,
-       "type": "array"
-      },
-      "type": "object",
-      "x-ui": {
-       "advanced": true,
-       "description": "Don't change it (or remember it) when the room switches to this mode while one of these is so, for example while our own piano sound is playing on the speaker",
-       "label": "Leave it as it is while",
-       "unset_label": "Always change it"
-      }
-     },
-     "store_if": {
-      "type": "array",
-      "x-ui": {
-       "advanced": true,
-       "label": "Remember it only if",
-       "requires": "restore",
-       "unset_label": "Always"
-      }
-     }
-    },
-    "type": "object",
-    "x-ui": {
-     "label": "Options"
-    }
-   },
-   "groups": [],
-   "kind": "level",
-   "label": "DMX power",
-   "member": "dmx_power",
-   "schema": {
-    "enum": [
-     "on",
-     "off"
-    ]
-   },
-   "subsystem": "plug",
-   "subsystem_label": "Plug"
   },
   "screens.devtest": {
    "category": "device",
