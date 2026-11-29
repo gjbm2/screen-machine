@@ -88,9 +88,9 @@ def rig(tmp_path, monkeypatch):
     made: list = []
     room = {"switching": False}
 
-    def mixer(sid, guide, mutes, urgent=True):
+    def mixer(sid, guide, mutes, level=1.0, urgent=True):
         made.append((sid, guide, mutes, urgent))
-        p = tmp_path / "cache" / f"{sonos_out.mix_key(sid, guide, mutes)}.flac"
+        p = tmp_path / "cache" / f"{sonos_out.mix_key(sid, guide, mutes, level)}.flac"
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(b"fLaC")
         return p
@@ -330,3 +330,40 @@ def test_in_karaoke_with_nothing_on_the_next_song_is_preloaded_then_play_needs_n
     st.play()
     run(3)
     assert sonos.state == "PLAYING" and sonos.names().count("load") == loads     # the file it already has
+
+
+def test_in_karaoke_with_nothing_chosen_the_background_music_plays_quietly_one_song_after_another(rig):
+    st, d, sonos, clock, made, room, run = rig
+    d._in_karaoke = lambda: True
+    a, b, c = _ready(st, "a", 100.0), _ready(st, "b", 60.0), _ready(st, "c", 60.0)
+    st.queue_add(a)                                  # sung: it is the background's first song
+    run(3)
+    st.control("stop")
+    run(3)
+    bg_a = sonos_out.mix_key(a, 1.0, [], sonos_out.BG_LEVEL)
+    assert sonos.state == "PLAYING" and bg_a in sonos.uri
+    assert sonos.calls[-2] == ("seek", int(sonos_out.PAD_S) - 1)
+    loads = sonos.names().count("load")
+    for _ in range(110):                             # past its end: the Sonos stops by itself, the next one starts
+        clock.t += 1.0
+        if sonos.state == "PLAYING" and sonos._now_pos() >= 100 + sonos_out.PAD_S:
+            sonos.state, sonos.pos = "STOPPED", 0.0
+        run(1)
+    assert sonos.names().count("load") == loads + 1 and sonos.state == "PLAYING" and bg_a not in sonos.uri
+    st.queue_add(b)                                  # a song: its own (full) file replaces the music
+    run(4)
+    assert sonos_out.mix_key(b, 0.0, []) in sonos.uri
+
+
+def test_the_background_music_never_plays_over_someone_elses_music_or_outside_karaoke(rig):
+    st, d, sonos, clock, made, room, run = rig
+    a = _ready(st, "a", 100.0)
+    st.queue_add(a)
+    run(3)
+    st.control("stop")
+    run(3)
+    assert sonos.state != "PLAYING"                  # not in a karaoke mode: quiet
+    d._in_karaoke = lambda: True
+    sonos.uri, sonos.state, sonos.t0 = "x-sonos-spotify:theirs", "PLAYING", clock.t
+    run(5)
+    assert sonos.uri == "x-sonos-spotify:theirs" and sonos.state == "PLAYING"

@@ -29,6 +29,10 @@ When the karaoke sound is ``sonos:<zone>`` (settings.output):
   6-22 s while a song's scenes stream to both TVs). So while the room is in karaoke with nothing on and the Sonos idle,
   the next song's mix is loaded and its silent pad played until the position moves, then paused: Play is then a seek
   in a file the Sonos already has (~1.3 s). Never while the Sonos plays anything; only in a karaoke mode.
+* **Background music** (owner, 27-28 Nov; the TV page plays it when the sound is a screen's): in a karaoke mode with
+  nothing on and no song to come, the song just sung, then the recent ones at random, as a quiet mix (BG_LEVEL, with
+  its vocal, faded in), one after another; a song to come is preloaded instead. Never over something else the Sonos
+  plays; paused or replaced from elsewhere, it is left alone until the next song.
 * Paused, stopped, muted or another output: the Sonos is paused (checked). A Sonos that won't start in START_S: the
   clock runs on without it and the error says so.
 
@@ -43,6 +47,7 @@ import json
 import logging
 import logging.handlers
 import math
+import random
 import subprocess
 import threading
 import time
@@ -87,6 +92,9 @@ UPNP_PORT = 1400
 UPNP_TIMEOUT_S = 3.0
 LOAD_TIMEOUT_S = 10.0          # the Sonos reads the file's head before it answers SetAVTransportURI
 MIX_LIBRARY = 12               # ... and the songs a person is likely to play next (the recent ones)
+BG_LEVEL = 0.18                # the background music's level in its mix (the TV page's BG_LEVEL), with the vocal
+BG_FADE_IN_S = 4.0             # ... faded in over this, from the end of its pad
+BG_END_S = 3.0                 # our background file this near its end and the Sonos not playing: it ended
 AVT = ("/MediaRenderer/AVTransport/Control", "urn:schemas-upnp-org:service:AVTransport:1")
 LOG_FILE = smconfig.REPO_ROOT / "logs" / "karaoke_sonos.log"
 FFMPEG = ["ffmpeg", "-v", "error", "-y", "-threads", "2"]
@@ -220,8 +228,11 @@ def heard_ms(zone: str) -> float:
 
 # ---- the mixes
 
-def mix_key(sid: str, guide: float, mutes: list) -> str:
-    return hashlib.md5(json.dumps(["karaoke-mix", MIX_VERSION, sid, round(guide, 3), mutes, PAD_S]).encode()).hexdigest()
+def mix_key(sid: str, guide: float, mutes: list, level: float = 1.0) -> str:
+    key: list = ["karaoke-mix", MIX_VERSION, sid, round(guide, 3), mutes, PAD_S]
+    if abs(level - 1.0) > 1e-3:                          # the background music's quiet mix (full-level keys unchanged)
+        key += [round(level, 3), BG_FADE_IN_S]
+    return hashlib.md5(json.dumps(key).encode()).hexdigest()
 
 
 def song_mutes(song: dict, child: bool) -> list:
@@ -237,13 +248,15 @@ def song_mutes(song: dict, child: bool) -> list:
     return mark(song.get("lyrics") or {"lines": []}, sung if isinstance(sung, list) else None)["mutes"]
 
 
-def mix_path(sid: str, guide: float, mutes: list, folder: Optional[Path] = None) -> Path:
-    return (folder or cache_dir()) / f"{mix_key(sid, guide, mutes)}.flac"
+def mix_path(sid: str, guide: float, mutes: list, folder: Optional[Path] = None, level: float = 1.0) -> Path:
+    return (folder or cache_dir()) / f"{mix_key(sid, guide, mutes, level)}.flac"
 
 
-def make_mix(sid: str, guide: float, mutes: list, folder: Optional[Path] = None, urgent: bool = True) -> Path:
-    """The song's mix (module docstring, The mix) as <folder>/<key>.flac; made once."""
-    out = mix_path(sid, guide, mutes, folder)
+def make_mix(sid: str, guide: float, mutes: list, level: float = 1.0, folder: Optional[Path] = None,
+             urgent: bool = True) -> Path:
+    """The song's mix (module docstring, The mix) as <folder>/<key>.flac; made once. ``level`` < 1: the background
+    music's quiet mix, faded in after its pad."""
+    out = mix_path(sid, guide, mutes, folder, level)
     out.parent.mkdir(parents=True, exist_ok=True)
     if out.is_file() and out.stat().st_size > 0:
         out.touch()
@@ -252,6 +265,8 @@ def make_mix(sid: str, guide: float, mutes: list, folder: Optional[Path] = None,
     inst, voc = d / "instrumental.m4a", d / "vocals.m4a"
     tmp = out.with_suffix(".part.flac")
     pad = f"adelay={int(PAD_S * 1000)}:all=1"
+    if abs(level - 1.0) > 1e-3:
+        pad += f",volume={level:.3f},afade=t=in:st={PAD_S:.3f}:d={BG_FADE_IN_S:.3f}"
     args = ([] if urgent else ["nice", "-n", "10"]) + FFMPEG + ["-i", str(inst)]
     if voc.is_file() and guide > 0:
         args += ["-i", str(voc)]
@@ -378,12 +393,12 @@ class _Mixer:
             self.first = mix_key(*items[0]) if items else None
             self.cv.notify_all()
 
-    def get(self, sid: str, guide: float, mutes: list) -> Optional[Path]:
-        k = mix_key(sid, guide, mutes)
+    def get(self, sid: str, guide: float, mutes: list, level: float = 1.0) -> Optional[Path]:
+        k = mix_key(sid, guide, mutes, level)
         p = self.ready.get(k)
         if p is not None and p.is_file():
             return p
-        p = mix_path(sid, guide, mutes)
+        p = mix_path(sid, guide, mutes, level=level)
         if p.is_file() and p.stat().st_size > 0:
             self.ready[k] = p
             return p
@@ -451,6 +466,9 @@ class KaraokeSonos:
         self._in_karaoke = in_karaoke or self._room_in_karaoke
         self._pre: Optional[dict] = None                 # the preload (module docstring, Preloading)
         self._pre_tried = -1e9
+        self._bg: Optional[dict] = None                  # the background music on the Sonos (module docstring)
+        self._bg_pick: Optional[str] = None              # ... the song it plays next (its mix made ahead)
+        self._bg_child = False
         self._stop = threading.Event()
 
     # ---- threads
@@ -513,10 +531,18 @@ class KaraokeSonos:
         zone = out[len(SONOS_PREFIX):]
         child = bool(settings.get("child_mode"))
         guide = float(settings.get("guide") or 0.0)
+        if p.get("state") == "playing":
+            self._bg, self._bg_pick = None, None        # a song: its file replaces the music's; the next starts with it
         self._ask_mixes(song, coming, guide, child)
         if p.get("state") != "playing" or not song or settings.get("muted"):
             self._silence()
-            if p.get("state") == "stopped" and not settings.get("muted") and coming:
+            stopped = p.get("state") == "stopped" and not settings.get("muted")
+            # Nothing chosen: the background music (owner, 28 Nov: "... until next a song is chosen"); a song to
+            # come: quiet, its file preloaded so its Play is quick.
+            if stopped and not coming and self._background(zone, child):
+                return
+            self._bg_stop()
+            if stopped and coming:
                 self._preload(zone, coming[0], guide, child)
             return
         want = (zone, p.get("rev"), song.get("id"), round(guide, 3), child)
@@ -534,6 +560,10 @@ class KaraokeSonos:
             items.append((song["id"], guide, song_mutes(song, child)))
             from .store import GUIDE_LEVELS
             items += [(song["id"], g, song_mutes(song, child)) for g in GUIDE_LEVELS if abs(g - guide) > 1e-3]
+        if self._bg_pick:                                # the background music's next song, quiet
+            s = self.store.s["songs"].get(self._bg_pick) or {}
+            if s.get("status") == "ready":
+                items.append((self._bg_pick, 0.0 if child else 1.0, song_mutes(dict(s), child), BG_LEVEL))
         items += [(s["id"], guide, song_mutes(s, child)) for s in coming if s.get("status") == "ready"]
         try:
             for sid in self.store.background()[:MIX_LIBRARY]:
@@ -586,6 +616,101 @@ class KaraokeSonos:
             return
         self._pre = {"uri": uri, "t": now, "last": now, "phase": "playing"}
         self._note("preload", song=song["id"], uri=mix.stem[:8])
+
+    def _background(self, zone: str, child: bool) -> bool:
+        """The music while nothing plays (owner, 27-28 Nov; the TV page's KaraokeLayer plays it when the sound is a
+        screen's): the song just sung, then the recent ones at random, quiet (BG_LEVEL, with its vocal), while the
+        room is in a karaoke mode and no calibration runs. True while it is the Sonos's business (playing, starting,
+        its mix being made, or paused/replaced from elsewhere: left alone until a song plays); False: not wanted."""
+        cal = self.store.calibration or {}
+        if not self._in_karaoke() or cal.get("state") == "running":
+            return False
+        try:
+            lst = self.store.background()
+        except Exception:  # noqa: BLE001
+            return False
+        if not lst:
+            return False
+        if child != self._bg_child:                      # child mode changed: the next song's mix is another
+            self._bg_child, self._bg_pick = child, None
+        bg, now = self._bg, self._mono()
+        if bg is not None and bg["phase"] == "theirs":
+            return True
+        if bg is not None and bg["phase"] == "failed":
+            if now - bg["t"] < 5.0:
+                return True                              # tried again in a while
+            bg = self._bg = None
+        tp = self._transport(zone)
+        if bg is not None and bg["phase"] == "playing":
+            if now - bg["last"] < 1.0:
+                return True
+            bg["last"] = now
+            try:
+                state, u, rel, _, _ = tp.read()
+            except Exception:  # noqa: BLE001
+                return True
+            if same_uri(u, bg["uri"]) and state in PLAYING:
+                bg["moved"] = True
+                return True
+            ended = bg.get("moved") and same_uri(u, bg["uri"]) and (
+                (rel is not None and rel >= bg["dur"] - BG_END_S) or now - bg["t"] >= bg["dur"] - PAD_S - BG_END_S)
+            if not ended:
+                if not bg.get("moved") and now - bg["t"] < START_S:
+                    return True                          # still taking the file in
+                bg["phase"] = "theirs"                   # paused, or something else put on, from elsewhere: theirs
+                self._note("background-theirs", song=bg["sid"], state=state)
+                return True
+            self._note("background-end", song=bg["sid"])
+        if self._bg_pick not in lst:
+            last = bg["sid"] if bg else None
+            pool = [x for x in lst[1:] if x != last]
+            self._bg_pick = lst[0] if (last is None or not pool) else random.choice(pool)
+        sid = self._bg_pick
+        with self.store.lock:
+            song = dict(self.store.s["songs"].get(sid) or {})
+        g, mutes = (0.0 if child else 1.0), song_mutes(song, child)
+        mix = self._mixer.get(sid, g, mutes, BG_LEVEL)
+        if mix is None:
+            if mix_key(sid, g, mutes, BG_LEVEL) in self._mixer.failed:
+                self._bg_pick = None                     # another one next time
+                lst = [x for x in lst if x != sid]
+                return bool(lst)
+            return True                                  # the mixer is on it (_ask_mixes)
+        try:
+            state, u, _, _, _ = tp.read()
+            if state in PLAYING and not (bg and same_uri(u, bg["uri"])):
+                if bg is None:
+                    self._bg = {"sid": None, "uri": None, "t": now, "last": now, "dur": 0.0, "phase": "theirs"}
+                    self._note("background-skipped", why="the Sonos is playing something else")
+                return True                              # music of someone's on: never interrupted
+            uri = self._url_for(mix.stem)
+            tp.load(uri, "Karaoke: music")
+            self._uri = uri
+            tp.seek(max(0, int(PAD_S) - 1))
+            tp.play()
+        except Exception as e:  # noqa: BLE001
+            self._note("background-failed", why=str(e)[:80])
+            self._bg = {"sid": None, "uri": None, "t": now, "last": now, "dur": 0.0, "phase": "failed"}
+            return True
+        self._bg = {"sid": sid, "uri": uri, "t": now, "last": now, "phase": "playing", "moved": False,
+                    "dur": float(song.get("audio_s") or 240.0) + PAD_S}
+        pool = [x for x in lst[1:] if x != sid]
+        self._bg_pick = random.choice(pool) if pool else lst[0]   # the next one's mix made meanwhile
+        self._note("background", song=sid, next=self._bg_pick)
+        return True
+
+    def _bg_stop(self) -> None:
+        """The background music not wanted: paused if the Sonos still plays it."""
+        bg, self._bg = self._bg, None
+        if bg is None or not bg.get("uri") or bg["phase"] != "playing" or self._tp is None:
+            return
+        try:
+            state, u, _, _, _ = self._tp.read()
+        except Exception:  # noqa: BLE001
+            return
+        if same_uri(u, bg["uri"]) and state in PLAYING:
+            self._command(self._tp, "pause", lambda st: st not in PLAYING)
+            self._note("background-stop", song=bg["sid"])
 
     @staticmethod
     def _room_in_karaoke() -> bool:
