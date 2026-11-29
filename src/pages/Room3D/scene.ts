@@ -204,7 +204,9 @@ const POOL = { angle: 1.45, omega: coneOmega(1.45, 1) };
 type ScreenObj = { feed: ScreenFeed; mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; light: THREE.SpotLight;
   area: number; lm: THREE.Vector3; src: unknown; tex: THREE.Texture | null; sampledAt: number };
 
-export interface RoomSimOptions { canvas: HTMLCanvasElement; room: string }
+/** ``screens: false``: the screens stay dark (a replay's own frames: today's live picture isn't the song's). */
+export interface RoomSimOptions { canvas: HTMLCanvasElement; room: string; screens?: boolean }
+const NO_FEED = { state: "art", session: null, source: null, rejoins: 0, close() { /* nothing to close */ } } as unknown as ScreenFeed;
 
 export class RoomSim {
   readonly renderer: THREE.WebGLRenderer;
@@ -988,7 +990,7 @@ export class RoomSim {
     light.position.copy(v3(f.at!)).addScaledVector(n, 0.3);
     light.target.position.copy(light.position).add(n);
     this.built.add(light, light.target);
-    this.screens.set(f.id, { feed: new ScreenFeed(this.o.room, f.screen!), mesh, light, area: pl.size[0] * pl.size[1],
+    this.screens.set(f.id, { feed: this.o.screens === false ? NO_FEED : new ScreenFeed(this.o.room, f.screen!), mesh, light, area: pl.size[0] * pl.size[1],
       lm: new THREE.Vector3(), src: null, tex: null, sampledAt: 0 });
   }
 

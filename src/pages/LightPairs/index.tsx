@@ -176,6 +176,7 @@ export default function LightPairsPage() {
       const r = await fetch(`${api}/${encodeURIComponent(batch.batch)}/${n}`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pick, words }) });
       if (!r.ok) throw new Error(`verdict: ${r.status}`);
+      setWords("");
       const picked = { ...batch.picked, [String(n)]: pick };
       setBatch({ ...batch, picked });
       const next = batch.pairs.find((p) => p.n > n && !(String(p.n) in picked)) ?? batch.pairs.find((p) => !(String(p.n) in picked));
@@ -183,6 +184,17 @@ export default function LightPairsPage() {
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
   }, [api, batch, n, busy, words]);
+
+  const [saved, setSaved] = useState(false);
+  const comment = useCallback(async () => {
+    if (!batch || n == null || !words.trim()) return;
+    try {
+      const r = await fetch(`${api}/${encodeURIComponent(batch.batch)}/${n}`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pick: "note", words }) });
+      if (!r.ok) throw new Error(`comment: ${r.status}`);
+      setWords(""); setSaved(true); window.setTimeout(() => setSaved(false), 1500);
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
+  }, [api, batch, n, words]);
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -234,8 +246,9 @@ export default function LightPairsPage() {
             </button>
           ))}
         </div>
-        <input type="search" value={words} onChange={(e) => setWords(e.target.value)} placeholder="Words"
-               className="w-28 min-w-0 rounded-md border border-[#2c3244] bg-[#0e1119] px-2 py-1.5 text-sm outline-none focus:border-[#4b6bd6] md:w-56" />
+        <input type="search" value={words} onChange={(e) => setWords(e.target.value)} placeholder={saved ? "Saved" : "Comment"}
+               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void comment(); } }} disabled={!item}
+               className={`min-w-[7rem] flex-1 rounded-md border bg-[#0e1119] px-2 py-1.5 text-sm outline-none focus:border-[#4b6bd6] ${saved ? "border-[#3f8f5a] placeholder:text-[#6fcf8f]" : "border-[#3a4463]"}`} />
         {two ? (
           <>
             <button className={btn} onClick={() => void choose("left")} disabled={!item || busy} title="←"><ChevronLeft size={15} /><span className={lab}>Left better</span></button>
@@ -256,13 +269,13 @@ export default function LightPairsPage() {
       </div>
       {item && (
         <div className={`grid min-h-0 flex-1 gap-1 p-1 ${two ? "grid-cols-2" : "grid-cols-1"}`}>
-          <div className="relative min-h-0 overflow-hidden rounded" key={`l${n}`}>
+          <div className="relative min-h-0 overflow-hidden rounded">
             <Room3DPage embedded shotView="front" frames={left} />
             <Moment label={item.label} at={item.at_s} now={pos || item.t0_s} playing={playing} />
             {wide === "clip" && <Decisions said={item.said?.left ?? []} at={item.at_s} label={item.label} now={pos} />}
           </div>
           {two && (
-            <div className="relative min-h-0 overflow-hidden rounded" key={`r${n}`}>
+            <div className="relative min-h-0 overflow-hidden rounded">
               <Room3DPage embedded shotView="front" frames={right} />
               <Moment label={item.label} at={item.at_s} now={pos || item.t0_s} playing={playing} />
               {wide === "clip" && <Decisions said={item.said?.right ?? []} at={item.at_s} label={item.label} now={pos} />}
