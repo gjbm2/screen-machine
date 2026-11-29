@@ -43,10 +43,20 @@ def folder() -> Path:
     return root() / "singers"
 
 
+_memo: dict = {}
+
+
 def _index() -> dict:
+    """index.json, parsed; read again when it changes (29 Nov: /now read and parsed it several times a poll, each TV
+    polling every second: ~3 % of the Flask process's GIL, with room_service inside it). A copy: callers may change it."""
+    p = folder() / "index.json"
     try:
-        d = json.loads((folder() / "index.json").read_text())
-        return d if isinstance(d, dict) else {}
+        st = p.stat()
+        sig = (str(p), st.st_mtime_ns, st.st_size)
+        if _memo.get("sig") != sig:
+            d = json.loads(p.read_text())
+            _memo.update(sig=sig, d=d if isinstance(d, dict) else {})
+        return json.loads(json.dumps(_memo["d"]))
     except (OSError, ValueError):
         return {}
 

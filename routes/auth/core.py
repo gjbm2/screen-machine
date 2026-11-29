@@ -3,6 +3,7 @@ import os
 import re
 import secrets
 import threading
+import time
 from dataclasses import dataclass, field
 
 from flask import request
@@ -33,14 +34,23 @@ _config_lock = threading.Lock()
 _config = {"mtime": None, "client_id": "", "by_email": {}}
 
 
+CONFIG_CHECK_S = 2.0   # the file's mtime looked at most this often (29 Nov: path + stat on every request was ~8% of
+                       # the Flask process's GIL while karaoke's pages polled, and room_service, inside it, stalled)
+
+
 def _accounts_config():
     """The private accounts file, parsed; re-read when it changes. Missing or unreadable: no client ID, nobody listed."""
+    now = time.monotonic()
+    with _config_lock:
+        if _config.get("checked") is not None and now - _config["checked"] < CONFIG_CHECK_S and _config["mtime"] is not None:
+            return {"client_id": _config["client_id"], "by_email": _config["by_email"]}
     path = smconfig.path("private", "accounts.yaml")
     try:
         mtime = path.stat().st_mtime_ns
     except OSError:
         return {"client_id": "", "by_email": {}}
     with _config_lock:
+        _config["checked"] = now
         if _config["mtime"] != mtime:
             client, by_email = "", {}
             try:
@@ -82,6 +92,8 @@ def save_people(by_email):
     tmp = path.with_suffix(".yaml.tmp")
     tmp.write_text(header + body)
     os.replace(tmp, path)
+    with _config_lock:
+        _config["checked"] = None                       # read again at once
 
 
 def people():

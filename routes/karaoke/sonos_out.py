@@ -76,6 +76,7 @@ MIX_AHEAD = 2                  # songs to come whose stems are decoded ahead
 VOICE_FADE_S = 0.6             # the Voice level fades to a new one over this (in the live mix)
 PCM_DIR = "karaoke-pcm"        # the stems as PCM, in the render cache
 PCM_KEEP = 16                  # ... the newest songs' kept (~70 MB a song)
+STEMS_CHECK_S = 5.0            # a song's stems' names (their m4a files' size and time) looked at this often
 START_S = 30.0                 # our file not moving this long after the Play: the clock runs without it (a Sonos on
                                # Wi-Fi took 22 s to take a new file in while both TVs streamed, 28 Nov)
 PLAY_RETRY_S = 2.5             # ... the Play is sent again this often meanwhile
@@ -253,9 +254,23 @@ def song_mutes(song: dict, child: bool) -> list:
     return mark(song.get("lyrics") or {"lines": []}, sung if isinstance(sung, list) else None)["mutes"]
 
 
+_stems_memo: dict = {}
+
+
 def stems_paths(sid: str, folder: Optional[Path] = None) -> tuple[Path, Path]:
     """The song's stems as raw PCM (s16le, stereo, live_mix.RATE): named by the m4a files they come from, so a new
-    separation makes new ones."""
+    separation makes new ones. Looked at most every STEMS_CHECK_S (the driver asks every loop: 29 Nov, its stat()s
+    were ~4 % of the Flask process's GIL)."""
+    k, now = (sid, str(folder or cache_dir())), time.monotonic()
+    hit = _stems_memo.get(k)
+    if hit is not None and now - hit[0] < STEMS_CHECK_S:
+        return hit[1]
+    v = _stems_paths(sid, folder)
+    _stems_memo[k] = (now, v)
+    return v
+
+
+def _stems_paths(sid: str, folder: Optional[Path] = None) -> tuple[Path, Path]:
     d = song_dir(sid)
     tag = []
     for stem in ("instrumental", "vocals"):
@@ -449,6 +464,7 @@ class _Decoder:
         self.failed: dict[str, str] = {}
         self.busy: Optional[str] = None
         self.first: Optional[str] = None
+        self._ready: set = set()
 
     def ask(self, sids: list[str]) -> None:
         with self.cv:
@@ -457,7 +473,13 @@ class _Decoder:
             self.cv.notify_all()
 
     def ready(self, sid: str) -> bool:
-        return stems_paths(sid, self.folder)[0].is_file()
+        p = stems_paths(sid, self.folder)[0]
+        if p in self._ready:
+            return True
+        if p.is_file():
+            self._ready.add(p)
+            return True
+        return False
 
     def run(self) -> None:
         while True:
@@ -505,6 +527,7 @@ class KaraokeSonos:
         self._mixer = _Decoder(mixer)
         self._live_srcs: dict[str, Path] = {}            # live mixes registered (key -> the PCM they read)
         self._guide_seen: Optional[float] = None
+        self._asked = -1e9
         self._url_for, self._mono, self._wall = url_for, mono, wall
         self._switching = room_switching or self._room_switching
         self._tp: Any = None
@@ -616,6 +639,10 @@ class KaraokeSonos:
             self._follow(p)
 
     def _ask_mixes(self, song: dict, coming: list[dict], guide: float, child: bool) -> None:
+        now = self._mono()
+        if now - self._asked < 1.0 and (song.get("id") is None or self._mixer.ready(song["id"])):
+            return                                       # every second (the background list costs), the song on at once
+        self._asked = now
         sids: list[str] = []
         if song.get("status") == "ready":
             sids.append(song["id"])
@@ -642,6 +669,7 @@ class KaraokeSonos:
         if self._live_srcs.get(key) != inst_p or LM.get(key) is None:
             inst, voc = _pcm(inst_p), _pcm(voc_p)
             if inst is None:
+                self._mixer._ready.discard(inst_p)       # pruned since: decoded again
                 return None
             if level < 1.0:
                 fixed = 0.0 if child else 1.0

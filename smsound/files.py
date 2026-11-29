@@ -7,6 +7,7 @@ from __future__ import annotations
 import hashlib
 import os
 import subprocess
+import time
 import wave
 from pathlib import Path
 from typing import Optional
@@ -25,8 +26,21 @@ def cache_dir() -> Path:
     return Path(raw).expanduser() if raw else PIANO_RENDER_CACHE.expanduser()
 
 
+_lan: tuple = (-1e9, None)
+
+
 def lan_host() -> Optional[str]:
-    """SM_LAN_HOST from the repo's .env (as show_sender reads it), else the environment: what the Sonos fetches from."""
+    """SM_LAN_HOST from the repo's .env (as show_sender reads it), else the environment: what the Sonos fetches from.
+    Read at most every 30 s (karaoke's Sonos driver asks every loop)."""
+    global _lan
+    if time.monotonic() - _lan[0] < 30.0:
+        return _lan[1]
+    v = _read_lan_host()
+    _lan = (time.monotonic(), v)
+    return v
+
+
+def _read_lan_host() -> Optional[str]:
     try:
         for line in (smconfig.REPO_ROOT / ".env").read_text(encoding="utf-8").splitlines():
             if line.startswith("SM_LAN_HOST="):
