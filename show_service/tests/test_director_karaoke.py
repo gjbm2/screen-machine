@@ -237,3 +237,22 @@ def test_a_songs_ending_stays_dark_through_the_directors_own_change():
     assert holds(True, "director", "novelty") and holds(True, "director", "dwell")
     assert not holds(True, "director", "track") and not holds(True, "director", "section")
     assert not holds(True, "human", "next") and not holds(False, "director", "novelty")
+
+
+def test_a_heard_end_before_a_known_songs_ending_is_a_quiet_bar(tmp_path):
+    """A karaoke song's ending is known (its moments' end): a track_end the room hears well before it is a quiet bar
+    in the song, held (no transition, no dip); one inside the ending, or the player's own, goes as before (29 Nov)."""
+    r = karaoke_rig(tmp_path)
+    r.run(3.0)
+    d = r.d
+    np0 = r.ctx.now_playing()
+    d._mom_song, d._mom_chosen = str(np0["key"]), [{"kind": "end", "style": "fade", "t": 180.0, "end": 195.0}]
+    at = round(d._now_s * 1000.0, 1)
+    heard = {"kind": "track_end", "track_id": 0, "via": "cues", "at_ms": at}
+    assert d.track_transition(heard, {}) == {"held": True}          # pos 10 s, the ending at 180 s
+    assert d.track_transition({**heard, "via": "player"}, {}).get("transition") is not None
+    r.ctx.now_playing = lambda: {**np0, "pos_s": 185.0}
+    assert d.track_transition(heard, {}).get("transition") is not None   # inside the fade: the end
+    d._mom_chosen = []
+    r.ctx.now_playing = lambda: {**np0, "pos_s": 10.0}
+    assert d.track_transition(heard, {}).get("transition") is not None   # no known ending: as before

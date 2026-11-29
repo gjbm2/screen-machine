@@ -481,6 +481,8 @@ STAGE4_KEYS: dict[str, dict[str, Any]] = {
 #: A scene outside the song's idiom: its weight x this (never drawn while one inside it fits the group).
 IDIOM_OUT = 1e-9
 FLOURISH_REASONS = ("section", "repeat", "dwell")
+#: A heard track_end more than this before a known song's own ending is a quiet bar in it, not its end (29 Nov).
+HEARD_END_EARLY_S = 2.0
 
 
 def ending_holds(held: bool, by: str, reason: str) -> bool:
@@ -1270,6 +1272,14 @@ class Director:
             else:
                 self._junction = {"track_id": tid, "dark": False, "transition": None, "kind": kind, "held": True}
             return {"held": True}
+        early = self._heard_end_early(ev) if kind == "track_end" else None
+        if early is not None:
+            # a known song whose ending is known: a heard end before it is a quiet bar in the song, not its end (29
+            # Nov: Happy's a cappella bar at 3:50, 13 s before its last hit, dipped the room dark on every draw)
+            self._junction = {"track_id": tid, "dark": False, "transition": None, "kind": kind, "held": True}
+            self._log_event("song_end", {"ignored": "heard before the song's own ending", "via": ev.get("via"),
+                                         "song_s": round(early[0], 1), "ending_s": round(early[1], 1)})
+            return {"held": True}
         style = self._words(self.vs)["transition_style"] if (self.known and self._vibe_name is not None) else None
         tr = choose_track_transition(self.cfg["track_transitions"], kind, ev, facts, style,
                                      dark=bool(j and j.get("dark")), last=(j or {}).get("transition"))
@@ -1290,6 +1300,21 @@ class Director:
                                            k: facts.get(k) for k in ("silent", "phase", "gate", "back")},
                                        "old": facts.get("old"), "new": facts.get("new")})
         return {"transition": tr, **self._flow_track_event(ev)}       # docs/LIGHTS.md §7.2: flow_id, sweep_beats
+
+    def _heard_end_early(self, ev: Mapping[str, Any]) -> Optional[tuple[float, float]]:
+        """(where in the song, its ending's start) when a track_end the room heard (not the player's) comes more
+        than HEARD_END_EARLY_S before the playing known song's own ending (its moments' end: a fade's start, a
+        cold or ringing last hit); else None. A fade's heard end, inside the fade, is the end."""
+        if ev.get("via") == "player" or ev.get("detail") == "sound_back":
+            return None
+        np_ = self._karaoke_np()
+        pos = _num((np_ or {}).get("pos_s"))
+        end = next((m for m in self._mom_chosen or () if m.get("kind") == "end"), None)
+        if pos is None or end is None or self._mom_song != str(np_.get("key")) or _num(end.get("t")) is None:
+            return None
+        at = _num(ev.get("at_ms"))
+        t = pos + ((at / 1000.0 - self._now_s) if at is not None and self._now_s is not None else 0.0)
+        return (t, float(end["t"])) if t < float(end["t"]) - HEARD_END_EARLY_S else None
 
     def on_room_event(self, type_: str, data: dict) -> None:
         """A room WS event (autopilot.RoomLink, on show-brain). Only ``screen.look`` matters here (README S5.8): one
@@ -2366,6 +2391,11 @@ class Director:
             return
         if not self.pal_on or ev.get("held") or self._held() or tr is None or tr.get("style") != "fade-dark":
             return
+        early = self._heard_end_early(ev)
+        if early is not None:                             # a quiet bar in a known song (the cues' own end, which
+            self._log_event("song_end", {"ignored": "heard before the song's own ending", "via": ev.get("via"),
+                                         "song_s": round(early[0], 1), "ending_s": round(early[1], 1)})
+            return                                        # comes here without track_transition)
         out_s = _num(tr.get("out_s"), 2.0) or 2.0
         in_s = _num(tr.get("in_s"), 2.0) or 2.0
         dark_max = _num(tr.get("dark_max_s"), out_s + in_s) or (out_s + in_s)
