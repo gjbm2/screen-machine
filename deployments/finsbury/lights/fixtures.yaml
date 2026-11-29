@@ -57,11 +57,11 @@ outputs:
 # Art-Net nodes. Example at the end:
 nodes:
   node-dmx:
-    # The Pknight CR011R (MAC 02:4d:48:a8:01:f0), on the house LAN: static 192.168.1.240/24, universe 1 (Port-Address
-    # 1), set over the network with tools/artnet_node_setup.py (docs/GIGBAR_RIG.md §2.5 has how, and how to move it
-    # to the laptop and back).
+    # The Pknight CR011R (MAC 02:4d:48:a8:01:f0), on the house LAN: static 192.168.1.5/24 (below the router's DHCP
+    # pool, .6-.254), universe 1 (Port-Address 1), set over the network with tools/artnet_node_setup.py
+    # (docs/GIGBAR_RIG.md §2.5 has how, and how to move it to the laptop and back).
     match: {short_name: "CR011R_001"}
-    last_ip: 192.168.1.240
+    last_ip: 192.168.1.5
   previz:
     virtual: true                           # frames stay in memory: GET /show/api/v1/rig/dmx
   gigbar-view:

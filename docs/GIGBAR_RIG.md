@@ -207,11 +207,11 @@ If the bars end up the other way round, swap their start addresses on the bars; 
 
 ### 2.4 PC22: the node on the house LAN (done 29 Nov)
 
-1. **The node:** static `192.168.1.240/24` (no gateway), universe 1 (Port-Address 1), Ethernet to the house LAN
-   (USB is power only). MAC `02:4d:48:a8:01:f0`, short name `CR011R_001`. .240 answered neither ping nor ARP when
-   it was picked. It is **not yet reserved on the UniFi gateway**: if a DHCP lease ever lands on .240, reserve it
-   there (or move the node) — UniFi's DHCP pool reaches at least .253.
-2. finsbury's fixtures.yaml: `nodes.node-dmx` (`last_ip: 192.168.1.240`) and `outputs.dmx-a.node: node-dmx`, with
+1. **The node:** static `192.168.1.5/24` (no gateway), universe 1 (Port-Address 1), Ethernet to the house LAN
+   (USB is power only; it keeps its settings through a power cycle, checked 29 Nov). MAC `02:4d:48:a8:01:f0`, short
+   name `CR011R_001`. The UniFi DHCP pool is .6-.254 (Spectre `GET /api/router/dhcp` shows it), so .5 is never handed
+   out and needs no reservation. Nothing held .2-.5 when it was picked.
+2. finsbury's fixtures.yaml: `nodes.node-dmx` (`last_ip: 192.168.1.5`) and `outputs.dmx-a.node: node-dmx`, with
    `gigbar-view` still in `also_nodes`. `node: previz` sends nothing again.
 3. **The universe:** Port-Address 1. Nothing else on the LAN answers ArtPoll (29 Nov: Maestro is gone). If Maestro
    comes back with Offset Universes on, move this rig to 2, or the node will merge Maestro's frames into the bars.
@@ -241,8 +241,8 @@ py -3.12 artnet_node_setup.py find --from 192.168.50.1        # expect 192.168.5
 ```
 py -3.12 artnet_node_setup.py find --from 192.168.1.205       # FIRST: it must list no other node (a broadcast
                                                               # ArtIpProg would move every node that takes one)
-py -3.12 artnet_node_setup.py ip   --from 192.168.1.205 --node 255.255.255.255 --set 192.168.1.240/24
-py -3.12 artnet_node_setup.py find --from 192.168.1.205       # expect 192.168.1.240 ... port-address out 1, outputting
+py -3.12 artnet_node_setup.py ip   --from 192.168.1.205 --node 255.255.255.255 --set 192.168.1.5/24
+py -3.12 artnet_node_setup.py find --from 192.168.1.205       # expect 192.168.1.5 ... port-address out 1, outputting
 ```
 - On PC22 the node can't be seen while it is still on 192.168.50.10: the find comes back empty until it has moved.
 - The universe stays at 1 on both machines. If it's ever lost (factory settings: 10.201.6.100/8, Port-Address 0),

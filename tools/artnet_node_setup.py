@@ -6,13 +6,13 @@ else holds udp 6454 there (stop the virtual node first: tools/virtual_node/run-w
   py -3.12 artnet_node_setup.py ip    --from 10.0.0.250 --node 10.201.6.100 --set 192.168.50.10/24   ArtIpProg
   py -3.12 artnet_node_setup.py universe --from 192.168.50.1 --node 192.168.50.10 --port-address 1   ArtAddress
 
-  py -3.12 artnet_node_setup.py ip    --from 192.168.1.205 --node 255.255.255.255 --set 192.168.1.240/24   (broadcast)
+  py -3.12 artnet_node_setup.py ip    --from 192.168.1.205 --node 255.255.255.255 --set 192.168.1.5/24   (broadcast)
 
 --from is this machine's own address. To reach a node on another subnet, send the ArtIpProg as a broadcast
 (--node 255.255.255.255): the Pknight takes it, so no address is added to this machine. First run find, to check that
 no other node is on the wire. NEVER add a temporary address to PC22's Ethernet: on 29 Nov that turned its DHCP off
 and took PC22 off the LAN. The Pknight CR011R came at 10.201.6.100/8, universe 0. docs/GIGBAR_RIG.md §2.5 has how to
-move it between the laptop (192.168.50.10) and PC22 (192.168.1.240).
+move it between the laptop (192.168.50.10) and PC22 (192.168.1.5).
 """
 
 from __future__ import annotations
