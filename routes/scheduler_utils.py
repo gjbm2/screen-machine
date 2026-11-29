@@ -69,6 +69,7 @@ last_trigger_executions = {}
 # Keys older than this are irrelevant (they only prevent same-day re-execution).
 _TRIGGER_EXECUTIONS_RETAIN_DAYS = 2
 _TRIGGER_DATE_RE = re.compile(r'(\d{4}-\d{2}-\d{2})')
+_last_saved_text: Dict[str, str] = {}  # path -> the JSON last written there (without its last_updated)
 
 def _prune_trigger_executions(executions: Dict[str, Any]) -> Dict[str, Any]:
     """Remove entries from a last_trigger_executions dict that are older than
@@ -1414,17 +1415,25 @@ def save_scheduler_state(publish_destination: str, state: Dict[str, Any] = None)
         if should_log:
             debug(f"[SAVING STATE] Current state for {publish_destination} is: {state_to_save['state']}")
         
-        # Ensure the directory exists
+        # Compact: with indent json falls back to its pure-Python encoder, ~100 ms of GIL a save for the-beast's 430 KB,
+        # a save every 2-3 s a screen, and room_service (same process) stalled for seconds (29 Nov); compact is ~3x less.
+        # A state unchanged but for its last_updated stamp is not written again.
+        stamp = state_to_save.pop("last_updated", None)
+        body = json.dumps(state_to_save, default=str)
+        if _last_saved_text.get(path) == body and os.path.exists(path):
+            return
+        text = body[:-1] + (", " if len(body) > 2 else "") + f'"last_updated": {json.dumps(stamp)}}}'
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        
+
         # Write to a temporary file first for atomic update
         temp_path = path + ".tmp"
         with open(temp_path, 'w') as f:
-            f.write(json.dumps(state_to_save, indent=2, default=str))  # (the same text; dump's chunks took twice as long)
+            f.write(text)
             f.flush()  # Force flush to disk
         
         # Rename the temporary file to the actual file (atomic operation)
         os.replace(temp_path, path)
+        _last_saved_text[path] = body
         if should_log:
             debug(f"Successfully saved state='{state_to_save['state']}' for {publish_destination}")
         
