@@ -194,8 +194,8 @@ If the bars end up the other way round, swap their start addresses on the bars; 
      (`CR011R_001`) came at **10.201.6.100/8, Port-Address 0**. ArtIpProg moved it to 192.168.50.10/24, and ArtAddress
      moved it to Port-Address 1. It then reported "outputting". The adapter's 192.168.50.1/24 was set from an elevated
      PowerShell: `Set-NetIPInterface -Dhcp Disabled` and `New-NetIPAddress` on the ASIX AX88179 adapter.
-   - If the node comes back on its factory settings after a power cycle, run the tool again: `find`, then `ip` from a
-     temporary 10.0.0.250/8 on the adapter, then `universe`.
+   - If the node comes back on its factory settings after a power cycle, run the tool again: `find`, then `ip` as a
+     broadcast (§2.5), then `universe`.
    - If its page counts universes from 1 (as sACN does), check what it reports: after step 4, `GET
      /show/api/v1/rig` `.nodes.node-dmx` lists its replies, and `GET /show/api/v1/rig/frame?output=dmx-a` shows what
      is sent.
@@ -205,15 +205,49 @@ If the bars end up the other way round, swap their start addresses on the bars; 
 4. **Check:** run `ping 192.168.50.10` from WSL. Then `GET /show/api/v1/rig` should show `outputs.dmx-a.state:
    sending` (it already does: the file is live and frames go to 192.168.50.10 whether or not a node is there).
 
-### 2.4 PC22 (later): the node on the house LAN
+### 2.4 PC22: the node on the house LAN (done 29 Nov)
 
-1. Give the node a fixed LAN address: a DHCP reservation, or a static address outside the router's pool.
-2. Add the blocks to finsbury's fixtures.yaml (§6) with that address as `last_ip`.
-3. **The universe:** MaestroDMX also sends Art-Net on the LAN (patch.yaml: Port-Address 0 with Offset Universes
-   off). Port-Address 1 is free while that holds. If Maestro's offset is ever switched on, move this rig to 2, or
-   the node will merge Maestro's frames into the bars.
-4. Art-Net out from WSL is unicast (docs/PORTS.md: no new listening port). PC22's udp 6454 relay goes to
-   room_service, so the node's replies only reach show_service once `rig.artnet.reply_bind` is set (README S5.7).
+1. **The node:** static `192.168.1.240/24` (no gateway), universe 1 (Port-Address 1), Ethernet to the house LAN
+   (USB is power only). MAC `02:4d:48:a8:01:f0`, short name `CR011R_001`. .240 answered neither ping nor ARP when
+   it was picked. It is **not yet reserved on the UniFi gateway**: if a DHCP lease ever lands on .240, reserve it
+   there (or move the node) — UniFi's DHCP pool reaches at least .253.
+2. finsbury's fixtures.yaml: `nodes.node-dmx` (`last_ip: 192.168.1.240`) and `outputs.dmx-a.node: node-dmx`, with
+   `gigbar-view` still in `also_nodes`. `node: previz` sends nothing again.
+3. **The universe:** Port-Address 1. Nothing else on the LAN answers ArtPoll (29 Nov: Maestro is gone). If Maestro
+   comes back with Offset Universes on, move this rig to 2, or the node will merge Maestro's frames into the bars.
+4. Art-Net out from WSL is unicast (docs/PORTS.md: no new listening port). The node's ArtPollReplies go to PC22's
+   Windows udp 6454 and don't reach show_service, so `/show/api/v1/rig` says "no replies yet" while frames go out.
+   To see the node itself: `artnet_node_setup.py find --from 192.168.1.205` (Windows Python) shows "outputting".
+
+### 2.5 Moving the node between the laptop and PC22
+
+The node keeps its address and universe when you unplug it. Each machine expects it at its own address, so move it
+with `tools/artnet_node_setup.py`, run as **Windows Python** (`py -3.12`) on the machine it's now plugged into. Run it
+while nothing else holds Windows udp 6454 (stop the virtual node first if it's on 6454, as on the laptop).
+
+The trick is the **broadcast**: `--node 255.255.255.255` with `--from` set to this machine's own address. The
+Pknight takes a broadcast ArtIpProg even from another subnet, so **neither machine's network settings change**.
+
+**Never add an address to PC22's Ethernet to reach the node.** On 29 Nov a temporary `New-NetIPAddress` turned DHCP
+off on that adapter and dropped 192.168.1.205, which took PC22 off the wired LAN.
+
+**To the laptop** (node cabled straight to the USB-C adapter, 192.168.50.1/24, §2.3):
+```
+py -3.12 artnet_node_setup.py ip   --from 192.168.50.1 --node 255.255.255.255 --set 192.168.50.10/24
+py -3.12 artnet_node_setup.py find --from 192.168.50.1        # expect 192.168.50.10 'CR011R_001', port-address out 1
+```
+
+**To PC22** (node on the house LAN):
+```
+py -3.12 artnet_node_setup.py find --from 192.168.1.205       # FIRST: it must list no other node (a broadcast
+                                                              # ArtIpProg would move every node that takes one)
+py -3.12 artnet_node_setup.py ip   --from 192.168.1.205 --node 255.255.255.255 --set 192.168.1.240/24
+py -3.12 artnet_node_setup.py find --from 192.168.1.205       # expect 192.168.1.240 ... port-address out 1, outputting
+```
+- On PC22 the node can't be seen while it is still on 192.168.50.10: the find comes back empty until it has moved.
+- The universe stays at 1 on both machines. If it's ever lost (factory settings: 10.201.6.100/8, Port-Address 0),
+  move the IP first, then run `universe --from <this machine> --node <its new ip> --port-address 1`.
+- No config edit is needed: each deployment's fixtures.yaml already has its own `node-dmx` address.
 
 ## 3. Setting up each unit
 

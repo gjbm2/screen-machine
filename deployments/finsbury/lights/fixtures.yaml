@@ -37,14 +37,12 @@ outputs:
     # min_attack_ms: 80                     # the driver's own (§5.4: Hue beat pulses attack >= 80 ms)
 
   # The GigBAR rig (owner, 26-27 Nov: two GigBAR MOVE + ILS and the hazer in the drawing room, imminently;
-  # docs/GIGBAR_RIG.md §6): its universe, on the virtual node until the Art-Net box is on the house LAN. Nothing leaves
-  # the machine: show_service keeps the frames (GET /show/api/v1/rig/dmx) and sends the same packets to the virtual node.
-  # When the box arrives: a nodes entry with its last_ip (§2.4) and node: <it> here; gigbar-view keeps getting the
-  # same packets.
+  # docs/GIGBAR_RIG.md §6): its universe, on the Pknight node (node-dmx, on the house LAN since 29 Nov, §2.4), with the
+  # same packets to the virtual node. Back to previz (frames kept in memory, nothing sent) by setting node: previz.
   dmx-a:
     driver: artnet
     enabled: true
-    node: previz
+    node: node-dmx
     also_nodes: [gigbar-view]               # the same universe, the same packets, to the virtual node on Windows
     port_address: 1                         # Art-Net Net 0, Sub-Net 0, Universe 1 (0 is room_service's virtual
                                             # universe, Maestro's; GIGBAR_RIG §2.4)
@@ -56,8 +54,14 @@ outputs:
   #   node: node-1                          # a nodes entry below
   #   port_address: 1                       # 15-bit Port-Address, at least 1 (0 is room_service's virtual universe)
 
-# Art-Net nodes. None is bought yet (§9.3: a wired node, measured for output on receipt). Example:
+# Art-Net nodes. Example at the end:
 nodes:
+  node-dmx:
+    # The Pknight CR011R (MAC 02:4d:48:a8:01:f0), on the house LAN: static 192.168.1.240/24, universe 1 (Port-Address
+    # 1), set over the network with tools/artnet_node_setup.py (docs/GIGBAR_RIG.md §2.5 has how, and how to move it
+    # to the laptop and back).
+    match: {short_name: "CR011R_001"}
+    last_ip: 192.168.1.240
   previz:
     virtual: true                           # frames stay in memory: GET /show/api/v1/rig/dmx
   gigbar-view:
@@ -127,7 +131,7 @@ fixtures:
   # A part connected gets its tags (gigbar, bar-a, par, spot-1, ...: the layout's and the bar's), which the show.yaml
   # groups (lasers, derbies, flashes) and the scenes (tag:bar-a, tag:spot-1) select by. Not carried by Connect yet:
   # the laptop's pins (the derby motors' slow turn, {Rotation: 16}; the hazer's {Haze: 0, Fan: 0}). The types above
-  # and dmx-a stay: dmx-a sends to the virtual node until the box is on the house LAN (GIGBAR_RIG §2.4, §6).
+  # and dmx-a stay: dmx-a sends to the Pknight (node-dmx) and the virtual node (GIGBAR_RIG §2.4, §6).
   # A DMX fixture (example, for when one is bought; §9.3: 1-2 LED pinspots on the mirror ball first):
   # spot.ball1:
   #   label: Ball pinspot 1
