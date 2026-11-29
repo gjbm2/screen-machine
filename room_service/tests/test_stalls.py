@@ -24,6 +24,7 @@ def test_a_blocked_loop_is_logged_as_the_loop(caplog):
         w = asyncio.run(go())
     assert w.count == 1 and w.last["what"] == "loop" and 0.3 <= w.worst_s <= 1.0
     assert "event loop was blocked" in caplog.text
+    assert "test_stalls.py" in w.last["where"] and w.last["where"].endswith(" go")     # ... and names where
 
 
 def test_a_process_that_stood_still_is_told_apart():
