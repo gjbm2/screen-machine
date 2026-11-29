@@ -24,7 +24,33 @@ def test_a_blocked_loop_is_logged_as_the_loop(caplog):
         w = asyncio.run(go())
     assert w.count == 1 and w.last["what"] == "loop" and 0.3 <= w.worst_s <= 1.0
     assert "event loop was blocked" in caplog.text
-    assert "test_stalls.py" in w.last["where"] and w.last["where"].endswith(" go")     # ... and names where
+    assert "test_stalls.py" in w.last["where"] and w.last["where"].split(";")[0].endswith(" go")   # ... and names where
+
+
+def test_a_stalls_line_names_the_thread_that_was_busy():
+    import threading
+
+    stop = threading.Event()
+
+    def spin():
+        while not stop.is_set():
+            sum(range(2000))
+
+    async def go():
+        w = StallWatch(tick_s=0.02, warn_s=0.4)
+        w.start()
+        await asyncio.sleep(0.05)
+        time.sleep(1.0)
+        await asyncio.sleep(0.1)
+        w.stop()
+        return w
+
+    threading.Thread(target=spin, name="the-hog", daemon=True).start()
+    try:
+        w = asyncio.run(go())
+    finally:
+        stop.set()
+    assert w.count >= 1 and "busiest: the-hog " in w.last["where"] and " spin" in w.last["where"]
 
 
 def test_a_process_that_stood_still_is_told_apart():
