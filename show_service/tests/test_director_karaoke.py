@@ -228,3 +228,12 @@ def test_no_song_chosen_is_a_holding_pattern_not_a_show_of_the_background_music(
     r.ctx.room_rest = lambda: False                                # a song is chosen: the show again
     r.run(3.0)
     assert not r.d._resting()
+
+
+def test_a_songs_ending_stays_dark_through_the_directors_own_change():
+    """After a karaoke song's last hit its ending holds the lamps dark: a novelty or dwell look in the silence keeps
+    it; a new song, a person's Next or a structure change ends it; with no hold, every look comes back in (29 Nov)."""
+    holds = dmod.ending_holds
+    assert holds(True, "director", "novelty") and holds(True, "director", "dwell")
+    assert not holds(True, "director", "track") and not holds(True, "director", "section")
+    assert not holds(True, "human", "next") and not holds(False, "director", "novelty")

@@ -483,6 +483,14 @@ IDIOM_OUT = 1e-9
 FLOURISH_REASONS = ("section", "repeat", "dwell")
 
 
+def ending_holds(held: bool, by: str, reason: str) -> bool:
+    """A look landing after a karaoke song has ended (its ending ``held`` dark) leaves it dark when it is the
+    director's own change (novelty, dwell, feel) in the silence after the song (29 Nov: Happy's last hit at 4:03, a
+    novelty look at 4:04 brought the lamps back up, so the song never ended dark). The next song, a person's Next, a
+    change the music's structure causes, or dark_max_s end it."""
+    return held and by == "director" and reason not in STRUCTURE_REASONS
+
+
 def flourish_held(reason: str, n: int, since: int, per_song: float, gap: float, in_song: bool) -> bool:
     """Whether a change of ``reason`` goes across plainly (show.yaml director.design): within ``gap`` changes of the
     last flourish, or once a karaoke song (``in_song``) has had all but the one kept for its big moment. ``n``:
@@ -2190,7 +2198,8 @@ class Director:
             self.variation += 1                          # the director's own change: a new allocation of roles
         tr = pd.get("transition") or self._transition(vs)
         self._look_transition = tr
-        self._dip_back(now_s, "the new look landed")     # a new look ends a song's outgoing half (S5.17): back in
+        if not ending_holds(self._mom_hold is not None, pd["by"], pd["reason"]):
+            self._dip_back(now_s, "the new look landed")  # a new look ends a song's outgoing half (S5.17): back in
         # GOBO +1, the screens' scene change: while a vibe plays the director owns it (structure steps it only while
         # we are neutral), so it comes with every look that actually lands, and with nothing the vibe holds back
         _call(self.ctx.section_change)
