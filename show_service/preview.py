@@ -373,8 +373,8 @@ class Preview:
             e = copy.deepcopy(like or anyone)
             e.update({"id": pid, "label": label, "type": tid, "output": self.PLANNED_OUTPUT, "address": slot, "tags": tags,
                       "kind": (types.get(tid) or {}).get("kind") or e.get("kind") or "lamp"})
-            if like is None:
-                e["pin"] = {}
+            if like is None:                        # the type's pin (a derby's turn, a hazer off), as Connect will give it
+                e["pin"] = dict((types.get(tid) or {}).get("pin") or {})
             view["fixtures"][pid] = e
             self.planned[pid] = (slot - 1, fp)
             slot += fp

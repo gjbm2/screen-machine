@@ -157,6 +157,18 @@ def test_type_overrides_emitters_and_curve(rigdir):
     assert "types.par.emitters.green: needs xy" in probs and "types.par.emitters.plaid: not an emitter" in probs
 
 
+def test_a_types_pin_is_every_lights_unless_its_own_says(rigdir):
+    # owner, 29 Nov: a bar connected in Light setup writes no pin, so the derby's turn and the hazer's off live on the type
+    text = DMX.replace('par: {source: ofl, file: ofl/test/par.json, mode: "Pro 7"}',
+                       'par: {source: ofl, file: ofl/test/par.json, mode: "Pro 7", pin: {Strobe: 9, Dimmer: 7, Nope: 1}}')
+    v = load(rigdir, text)
+    assert v["types"]["par"]["pin"] == {"Strobe": 9, "Dimmer": 7}
+    assert v["fixtures"]["p2"]["pin"] == {"Strobe": 9, "Dimmer": 7}            # the type's
+    assert v["fixtures"]["p1"]["pin"] == {"Strobe": 5, "Dimmer": 7}            # its own wins, channel by channel
+    assert v["types"]["spot"]["pin"] == {} and v["fixtures"]["s1"]["pin"] == {}
+    assert "types.par.pin.Nope: type par has no channel 'Nope'" in "\n".join(v["problems"])
+
+
 def test_a_type_that_cant_be_read_is_left_out_with_its_fixtures(rigdir):
     text = DMX.replace('mode: "Pro 7"', 'mode: "Pro 9"')
     v = load(rigdir, text)

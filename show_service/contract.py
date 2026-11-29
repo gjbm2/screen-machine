@@ -2110,6 +2110,8 @@ class TypeInfo(TypedDict):
     categories: list[str]          # the type file's own category words (an OFL file's: "Laser", "Moving Head", ...)
     streaks: Optional[float]       # fixtures.yaml types.<id>.streaks: its emitters show as separate beams, only those at
                                    # least this share of the strongest (colour_mix._Plan; a derby's coloured streaks); None: they mix
+    pin: dict[str, int]            # fixtures.yaml types.<id>.pin: channels every light of the type holds unless its own pin says
+                                   # otherwise (a derby's motor turn, a hazer off), so a light registered by Connect has them
 
 
 class FixtureInfo(TypedDict):

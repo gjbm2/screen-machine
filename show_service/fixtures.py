@@ -97,7 +97,7 @@ OUTPUT_KEYS: tuple[str, ...] = ("driver", "enabled", "node", "also_nodes", "port
 #: resolves it to WSL's default gateway when it builds the node's destination; receiver.WINDOWS_HOST, the senders' word)
 HOST_ALIASES: tuple[str, ...] = ("windows",)
 NODE_KEYS: tuple[str, ...] = ("match", "last_ip", "port", "full_512", "failsafe", "virtual")
-TYPE_KEYS: tuple[str, ...] = ("source", "file", "mode", "emitters", "curve", "streaks")
+TYPE_KEYS: tuple[str, ...] = ("source", "file", "mode", "emitters", "curve", "streaks", "pin")
 FIXTURE_KEYS: tuple[str, ...] = ("type", "label", "output", "address", "light", "screen", "zone", "placement", "role",
                                  "tags", "order", "wb", "curve", "pin", "house")
 GROUP_KEYS: tuple[str, ...] = ("select", "order")
@@ -108,7 +108,7 @@ _HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 def _builtin(tid: str, kind: str, attrs: tuple[str, ...]) -> contract.TypeInfo:
     return {"id": tid, "source": "builtin", "kind": kind, "file": None, "mode": None, "footprint": 0,
             "attrs": list(attrs), "channels": [], "emitters": {}, "wheel": [], "curve": "srgb", "problems": [],
-            "wheels": {}, "physical": ofl.no_physical(), "categories": [], "streaks": None}
+            "wheels": {}, "physical": ofl.no_physical(), "categories": [], "streaks": None, "pin": {}}
 
 
 #: A generic type's channel words -> (attr, emitter), as ofl.py would read them (README S5.23; docs/LIGHTS.md §2.5).
@@ -875,6 +875,23 @@ class _Builder:
             out[e] = {"xy": [float(xy[0]), float(xy[1])], "Y": y, "source": "type"}
         return out
 
+    def _pin(self, where: str, pv: Any, t: dict) -> dict[str, int]:
+        """A pin mapping (channel name -> 0..255) checked against type ``t``'s channels; bad entries dropped with a
+        problem."""
+        pin: dict[str, int] = {}
+        names = {c["name"] for c in t.get("channels") or []}
+        if pv is not None and not isinstance(pv, dict):
+            self.problems.append(f"{where}.pin: not a mapping of channel name -> 0..255: none")
+        for ch, val in (pv.items() if isinstance(pv, dict) else ()):
+            vi = _int(val)
+            if ch not in names:
+                self.problems.append(f"{where}.pin.{ch}: type {t.get('id')} has no channel {ch!r}: ignored")
+            elif vi is None or not 0 <= vi <= 255:
+                self.problems.append(f"{where}.pin.{ch}: {val!r} isn't 0..255: ignored")
+            else:
+                pin[ch] = vi
+        return pin
+
     def types(self, sec: dict) -> dict[str, contract.TypeInfo]:
         out: dict[str, contract.TypeInfo] = {}
         for tid, t in sec.items():
@@ -923,6 +940,9 @@ class _Builder:
                     info["streaks"] = float(st)
                 else:
                     self.problems.append(f"{where}.streaks: {st!r} isn't a share over 0, up to 1: its colours mix")
+            # pin: what every light of the type holds unless its own pin says otherwise (owner, 29 Nov: the derby
+            # motors' slow turn and the hazer's off reach a bar connected in Light setup, which writes no pin)
+            info["pin"] = self._pin(where, t.get("pin"), info)
             if "curve" in t:
                 c = parse_curve(t.get("curve"))
                 if c is None:
@@ -1009,19 +1029,7 @@ class _Builder:
                 if curve is None:
                     self.problems.append(f"{where}.curve: {f.get('curve')!r} isn't srgb, linear or gamma:<g>: the "
                                          f"type's")
-            pin: dict[str, int] = {}
-            pv = f.get("pin")
-            names = {c["name"] for c in t["channels"]}
-            if pv is not None and not isinstance(pv, dict):
-                self.problems.append(f"{where}.pin: not a mapping of channel name -> 0..255: none")
-            for ch, val in (pv.items() if isinstance(pv, dict) else ()):
-                vi = _int(val)
-                if ch not in names:
-                    self.problems.append(f"{where}.pin.{ch}: type {tid} has no channel {ch!r}: ignored")
-                elif vi is None or not 0 <= vi <= 255:
-                    self.problems.append(f"{where}.pin.{ch}: {val!r} isn't 0..255: ignored")
-                else:
-                    pin[ch] = vi
+            pin = {**(t.get("pin") or {}), **self._pin(where, f.get("pin"), t)}   # the type's, then its own
             house = None
             hv = f.get("house")
             if hv is not None:
