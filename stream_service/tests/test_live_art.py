@@ -583,3 +583,253 @@ def test_gpu_live_art_end_to_end_with_the_poller(room, monkeypatch):
     thread.join(3)
     assert not thread.is_alive()
     assert len(la._PINNED_FREE.get(GW * GH * 3, ())) + len(la._PINNED_PENDING) == la.N_BUFFERS   # handed back
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Clips: the descriptor, the player's planning and slots (no GPU), then a real clip on the GPU (opt-in)
+# ---------------------------------------------------------------------------------------------------------------
+
+import clip_cycle as cc  # noqa: E402
+from stream_service.plugins._lib import clip_player as cpl  # noqa: E402
+
+
+def test_clip_headers_and_mask_gains():
+    assert la._art_headers({"X-Art-Kind": "clip"}) == ("clip", None)
+    assert la._art_headers({"X-Art-Kind": "video", "X-Art-Next-S": "0.5"}) == ("video", 0.5)   # an older room
+    assert la._mask_gains([0.5, 0.25, 1]) == (0.5, 0.25, 1.0)
+    assert la._mask_gains(None) == la._mask_gains([1, 2]) == la._mask_gains(["x", 1, 1]) == (1.0, 1.0, 1.0)
+    assert la._mask_gains([-1, 9, float("nan")]) == (1.0, 1.0, 1.0)
+    assert la._mask_gains([-1, 9, 0.5]) == (0.0, la.MASK_MAX, 0.5)
+
+
+def test_plan_ahead_victims_and_best_slot():
+    tl = cc.ClipTimeline(10.0)
+    t = tl.t_cruise + 1.0                                 # cruising at 0.6x of 30 fps: 18 new frames a second
+    plan = cpl.plan_ahead(tl, 30.0, 300, t, lead=0.25)
+    i0, _ = tl.sample(t, 30.0, 300)
+    assert plan[0] == i0 and plan == sorted(set(plan)) and 4 <= len(plan) <= cpl.MAX_AHEAD + 1
+    assert cpl.plan_ahead(tl, 30.0, 300, tl.t_hold + 1.0) == [tl.sample(tl.t_hold + 1.0, 30.0, 300)[0]]   # held
+    end = cpl.plan_ahead(tl, 30.0, 300, tl.cycle - 0.1, lead=0.25)
+    assert end[0] == 0 and end[-1] >= 0                   # the restart delay, then the next cycle from frame 0
+    slots = [cpl._Slot(n) for n in range(6)]
+    for s, (gen, idx) in zip(slots, [(2, 0), (2, 10), (2, 11), (2, 12), (1, 40), (2, 3)]):
+        s.gen, s.index, s.ready = gen, idx, True
+    assert cpl.best_slot(slots, 2, 11).index == 11 and cpl.best_slot(slots, 2, 9).index == 3
+    assert cpl.best_slot(slots, 2, 0).index == 0 and cpl.best_slot(slots, 3, 50) is None
+    assert cpl.choose_victim(slots, 2, [12, 13], 11) is slots[4]          # another clip's frame first
+    slots[4].holders.add(7)                                               # ... unless a reader holds it
+    assert cpl.choose_victim(slots, 2, [12, 13], 11) is slots[5]          # then the oldest behind the screen
+    slots[5].holders.add(7)
+    assert cpl.choose_victim(slots, 2, [12, 13], 11) is slots[1]
+    for s in slots[1:3]:
+        s.holders.add(7)
+    assert cpl.choose_victim(slots, 2, [12, 13], 11) is None              # frame 0 and needed frames are kept
+
+
+def test_yuv_coeffs_and_letterbox():
+    ky, yoff, rv, gu, gv, bu = cpl.yuv_coeffs("bt709", False)
+    assert (ky, yoff) == pytest.approx((255 / 219, 16.0))
+    assert (rv, gu, gv, bu) == pytest.approx((1.5748 * 255 / 224, -0.187324 * 255 / 224, -0.468124 * 255 / 224,
+                                              1.8556 * 255 / 224), abs=1e-5)
+    assert cpl.yuv_coeffs("bt601", True) == pytest.approx((1.0, 0.0, 1.402, -0.344136, -0.714136, 1.772), abs=1e-5)
+    assert cpl.yuv_coeffs("odd", False) == cpl.yuv_coeffs("bt709", False)
+    assert cpl.letterbox(3840, 2160, 3840, 2160) == (0, 0, 3840, 2160)
+    assert cpl.letterbox(1080, 1920, 3840, 2160) == (1312, 0, 1216, 2160)  # portrait: pillarboxed, even width
+    assert cpl.letterbox(1920, 1080, 1280, 720) == (0, 0, 1280, 720)
+
+
+class _Rec:
+    def __init__(self):
+        self.recorded = []
+
+    def record(self, stream):
+        self.recorded.append(stream)
+
+
+def _fake_player(gen=1, duration=10.0, fps=30.0, nb=300, t0=None):
+    p = cpl.ClipPlayer((1, "s1", W, H))
+    p.slots = [cpl._Slot(n, arr=f"slot{n}") for n in range(cpl.N_SLOTS)]
+    clip = cpl._Clip({"ident": "c1", "path": "/x.mp4", "duration": duration, "fps": fps, "nb_frames": nb},
+                     time.monotonic() if t0 is None else t0)
+    p.live = (gen, clip)
+    return p, clip
+
+
+def test_reader_holds_frames_until_its_kernels_are_done():
+    p, clip = _fake_player()
+    t = clip.tl.t_cruise + 1.0
+    idx, _ = clip.tl.sample(t, 30.0, 300)
+    for s, i in zip(p.slots, [0, idx - 1, idx, idx + 1]):
+        s.gen, s.index, s.ready = 1, i, True
+    evs = [_Rec() for _ in range(cpl.N_SLOTS)]
+    r = cpl.ClipReader(p, evs, 7)
+    assert r.pick("other", clip.t0 + t) is None            # not the clip the player shows
+    a, f0, w = r.pick("c1", clip.t0 + t)
+    assert (a, f0, w) == ("slot2", "slot0", 0.0) and p.slots[2].holders == {7} and p.slots[0].holders == {7}
+    r.commit("S")
+    assert all(not e.recorded for e in evs) and r.held == {0, 2}
+    a, _, _ = r.pick("c1", clip.t0 + t + 1 / 18)            # the next frame: held now, the old one after the kernel
+    assert a == "slot3" and p.slots[2].holders == {7}
+    r.commit("S")
+    assert evs[2].recorded == ["S"] and p.slots[2].holders == set() and p.slots[2].waits == [evs[2]]
+    assert cpl.choose_victim(p.slots, 1, [], idx + 1) is not None
+    a, f0, w = r.pick("c1", clip.t0 + clip.tl.t_crossfade + 4.0)   # the cross-fade: the held frame and frame 0
+    assert f0 == "slot0" and 0.4 < w < 0.6
+    a, f0, w = r.pick("c1", clip.t0 + clip.tl.t_restart + 1.0)     # the restart delay: frame 0 itself
+    assert a == f0 == "slot0" and w == 0.0
+    r.commit("S")
+    r.close()
+    assert all(not s.holders for s in p.slots)
+
+
+class _FakePlayer:
+    def __init__(self):
+        self.clips = []
+
+    def set_clip(self, clip):
+        self.clips.append(clip)
+
+    def ready_for(self, ident):
+        return True
+
+
+def _clip_room(r: _Room, desc: dict):
+    """Make the throwaway room serve a clip descriptor (ETag from its JSON)."""
+    def handle(h, room=r):
+        body = json.dumps(desc["v"]).encode()
+        etag = f'"c{hash(body) & 0xffffff}"'
+        hdrs = {"X-Art-Kind": "clip", "ETag": etag, "Cache-Control": "no-store"}
+        if h.headers.get("If-None-Match") == etag:
+            return room._send(h, 304, headers=hdrs)
+        room._send(h, 200, body, "application/json", hdrs)
+    r.handle = handle
+
+
+def _desc(path="/tmp/x.mp4", ident="c1", t0=None, mask=(1, 1, 1), duration=2.0, fps=30.0, nb=60):
+    return {"kind": "clip", "ident": ident, "path": path, "duration": duration, "fps": fps, "nb_frames": nb,
+            "width": W, "height": H, "matrix": "bt709", "full_range": False,
+            "cycle_t0": time.time() if t0 is None else t0, "mask": list(mask)}
+
+
+def test_feed_hands_a_clip_to_the_player_and_render_and_a_still_wins_after(room):
+    r = room(mode="still")
+    box = {"v": _desc()}
+    _clip_room(r, box)
+    fp = _FakePlayer()
+    made = []
+    feed = la._ArtFeed(f"{r.base}/api/v1/screens/s1/art", f"{r.base}/api/v1/screens/s1/art.png", W, H,
+                       [la._HostBuf(np.zeros((H, W, 3), np.uint8), _Ev()) for _ in range(la.N_BUFFERS)],
+                       player_factory=lambda: made.append(1) or fp)
+    res = feed.fetch()
+    assert res.status == "new" and res.kind == "clip" and made == [1] and fp.clips[0].ident == "c1"
+    c = feed.take_clip(0)
+    assert c is not None and c[1] == "c1" and c[2] == (1.0, 1.0, 1.0) and feed.take(0) is None
+    assert feed.fetch().status == "same" and len(fp.clips) == 1          # 304: nothing new
+    box["v"] = _desc(t0=time.time() - 5.0, mask=(0.5, 0.5, 0.4))          # re-timed (a cut's anchor), new mask
+    assert feed.fetch().status == "new" and made == [1] and len(fp.clips) == 2
+    assert fp.clips[1].t0 == pytest.approx(time.monotonic() - 5.0, abs=0.05)
+    c2 = feed.take_clip(c[0])
+    assert c2[2] == (0.5, 0.5, 0.4) and feed.take_clip(c2[0]) is None
+    assert feed.schedule(la._Poll("new", time.monotonic(), "clip"), time.monotonic()) > time.monotonic() + 0.5   # clips poll on the 1 s grid
+    assert feed._stage(_solid(W, H, (9, 9, 9)), "still")                  # a still after it: render takes the still
+    assert feed.take_clip(0) is None and feed.take(0) is not None
+    box["v"] = {"kind": "clip", "ident": "bad"}                           # a broken descriptor: an error, kept
+    assert feed.fetch().status == "error" and len(fp.clips) == 2
+
+
+def _make_clip(path, w=320, h=180, n=51):
+    """A tiny h264 clip whose frame N has luma 16 + 4 N (grey): the frame index reads back from the picture."""
+    import subprocess
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",
+                    f"color=c=black:s={w}x{h}:r=30:d={n / 30:.4f},geq=lum='16+4*N':cb=128:cr=128",
+                    "-frames:v", str(n), "-c:v", "libx264", "-preset", "ultrafast", "-qp", "0", "-g", "15",
+                    "-pix_fmt", "yuv420p", str(path)], check=True)
+
+
+def _grey(idx):                                        # BT.709 limited: R = G = B = (Y - 16) * 255 / 219
+    return (4 * idx) * 255 / 219
+
+
+@pytest.mark.gpu
+def test_gpu_clip_plays_on_the_gpu_with_the_mask_and_the_first_frame_fade(room, monkeypatch, tmp_path):
+    pytest.importorskip("PyNvVideoCodec")
+    clip = tmp_path / "clip.mp4"
+    _make_clip(clip, 320, 180)
+    tl = cc.ClipTimeline(51 / 30)
+    t_at = tl.t_hold + 1.0                              # the hold: the last frame shown, steady
+    idx_hold, _ = tl.sample(t_at, 30.0, 51)
+    r = room(mode="still")
+    box = {"v": _desc(path=str(clip), t0=time.time() - t_at, mask=(0.5, 1.0, 1.0), duration=51 / 30, nb=51)}
+    _clip_room(r, box)
+    monkeypatch.setattr(cpl, "GRACE_S", 0.5)
+    ctx, src, out = _gpu_source(r.base, monkeypatch)
+    try:
+        assert src.feed.player is not None and src._instant          # setup waited for the clip's first frames
+        m = _render(ctx, src, out, 1)[0]
+        assert src.mode == "clip" and m == pytest.approx(0.5 * _grey(idx_hold), abs=1.5)   # R at half: the mask
+        g = float(ctx.cp.asnumpy(out[..., 1]).mean())
+        assert g == pytest.approx(_grey(idx_hold), abs=1.5)
+        # the cross-fade to frame 0 (luma 16: black) by the cycle's first-frame weight
+        box["v"] = {**box["v"], "cycle_t0": time.time() - (tl.t_crossfade + 4.0)}
+        deadline = time.monotonic() + 3
+        while src.clip_seen < 2 and time.monotonic() < deadline:
+            _render(ctx, src, out, 1)
+            time.sleep(0.05)
+        w = tl.first_frame_weight(time.time() - box["v"]["cycle_t0"])
+        g = float(_render(ctx, src, out, 1) and ctx.cp.asnumpy(out[..., 1]).mean())
+        assert 0.0 < w < 1.0 and g == pytest.approx((1 - w) * _grey(idx_hold), abs=3.0)
+        # playing: the frames follow the clock (cruise: 18 frames a second)
+        box["v"] = {**box["v"], "cycle_t0": time.time() - tl.t_ease_in, "mask": [1, 1, 1]}
+        deadline = time.monotonic() + 3
+        while src.clip_seen < 3 and time.monotonic() < deadline:
+            _render(ctx, src, out, 1)
+            time.sleep(0.05)
+        seen = []
+        t_end = time.monotonic() + 2.5
+        while time.monotonic() < t_end:
+            _render(ctx, src, out, 1)
+            seen.append(round(float(ctx.cp.asnumpy(out[..., 1]).mean()), 1))
+            time.sleep(1 / GFPS)
+        levels = sorted(set(seen))
+        assert len(levels) >= 8, levels                 # many distinct frames: it plays
+        assert all(b >= a - 0.6 for a, b in zip(seen, seen[1:])), seen   # forward
+        st = src.feed.player.status()
+        assert st["error"] is None and st["decoded"] >= 8
+        # a still replaces the clip with a crossfade from what is on screen
+        src.feed._stage(_solid(GW, GH, (200, 200, 200)), "still")
+        fade = _render(ctx, src, out, GFPS + 2)
+        assert src.mode == "still" and fade[-1] == 200.0 and src.reader.held == set()
+    finally:
+        player = src.feed.player
+        thread = src.thread
+        src.close()
+    thread.join(3)
+    deadline = time.monotonic() + 5
+    while not player.exited and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert player.exited and not cpl._PLAYERS                    # released, then closed after its grace
+
+
+@pytest.mark.gpu
+def test_gpu_clip_player_degrades_on_a_bad_file(room, monkeypatch, tmp_path, caplog):
+    bad = tmp_path / "bad.mp4"
+    bad.write_bytes(b"not a video" * 100)
+    r = room(mode="still")
+    _clip_room(r, {"v": _desc(path=str(bad))})
+    monkeypatch.setattr(cpl, "GRACE_S", 0.2)
+    with caplog.at_level(logging.WARNING, logger="stream_service.plugins.clip_player"):
+        ctx, src, out = _gpu_source(r.base, monkeypatch)
+        try:
+            assert not src._instant
+            assert _render(ctx, src, out, 3) == [0.0, 0.0, 0.0]     # black (nothing shown yet), no crash
+            time.sleep(0.3)
+            assert _render(ctx, src, out, 1) == [0.0] and src.mode == "still"
+            assert src.feed.player.status()["error"]
+        finally:
+            player = src.feed.player
+            src.close()
+    assert sum("keeping the last frame" in m for m in caplog.messages) == 1   # once per streak
+    deadline = time.monotonic() + 3
+    while not player.exited and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert player.exited

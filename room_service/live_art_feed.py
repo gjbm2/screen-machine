@@ -15,21 +15,21 @@ HEADs; work happens only on a change:
   with the screen's mask and the TV's flags (nomask/nocolour off, fit), then CDP Page.captureScreenshot as JPEG.
   Viewport = the size the screen's live session renders at (ScreenController._render_size), else the display
   size, else 3840x2160.
-* **Clip**: the TV page's slow-motion loop (ClipCycle.ts), ported below as `ClipTimeline`, sampled once per wall
-  second. One ffprobe and ONE ffmpeg pass per publish (nice 19, 2 threads, bounded) decode the frames the samples
-  need, letterboxed to the viewport, as JPEG files under the room state dir (BT.709 clips converted to the JPEG's
-  BT.601 matrix, as Chrome shows them), with the mask applied in RGB (`mask_factors`); the cross-fade to the first
-  frame is blended from those (already masked) frames by a second niced ffmpeg pass (never in this process: a 4K
-  blend holds the GIL). The cycle clock lives here (not in the renderer, whose
-  director rebuilds the scene every dwell): it starts when the clip is first seen, and an entry cut's anchor
-  (ctl._shot, read only) for the same clip moves it so that the first frame served after the cut is the grid frame
-  nearest the anchor's clip_t. An exit's snapshot never moves it (the stream is still on the glass then).
-* **CPU**: one heavy job (a capture or a decode) at a time across all screens, and none while any screen is in a
-  cut (a handshake or a cut phase): a new job waits for the next tick, and a job already running when a cut starts
-  is cancelled (ffmpeg killed) and redone after it. A still (about a second's work) goes before another screen's
-  mask-only clip re-decode (~10 s at 4K): it cancels it, and the re-decode is redone when the lock is free. A
-  failure keeps the last frame and retries with a backoff (1 s, doubling, at most 30 s) per art and size (a
-  moving mask never resets it).
+* **Clip**: no frames here (owner, 29 Nov: "we should be using GPUs for that sort of thing"; a 4K clip's JPEG
+  frames cost 90-190 s of ~1.5 cores a publish). The route serves a descriptor instead (`ClipDesc.body`): the mp4's
+  path on disk, its duration / fps / frame count / Y'CbCr matrix (one ffprobe of the local file per publish, light:
+  no lock, never held back by a cut), the cycle's start as a wall-clock epoch and the mask as per-channel gains. The
+  renderer's live_art decodes the clip on its own GPU and plays the TV page's slow-motion loop (ClipCycle.ts, ported
+  in the shared `clip_cycle` module that both sides import) from that start. The cycle clock lives here (not in the
+  renderer, whose director rebuilds the scene every dwell): it starts when the clip is first seen, and an entry
+  cut's anchor (ctl._shot, read only) for the same clip moves it so that the cycle is at the anchor's clip_t when
+  the renderer first fetches after the cut (or PIN_MAX_S after the anchor). An exit's snapshot never moves it (the
+  stream is still on the glass then). A mask-only change of a clip is applied at once under the same rules as a
+  still's (below): it costs nothing.
+* **CPU**: one still capture at a time across all screens, and none while any screen is in a cut (a handshake or
+  a cut phase): a new capture waits for the next tick, and one already running when a cut starts is cancelled and
+  redone after it. A failure keeps the last frame and retries with a backoff (1 s, doubling, at most 30 s) per art
+  and size (a moving mask never resets it).
 * **Mask**: the screen's pushed mask (what room pushes to the TV page: `MaskPusher.pushed`), quantised (`mask_key`:
   brightness and warm_alpha to 0.005, warm_hex exact) and part of each frame's identity and ETag. The page draws
   it as a black layer at opacity 1 - brightness under a warm_hex layer (mix-blend-mode: multiply) at opacity
@@ -50,12 +50,10 @@ from __future__ import annotations
 import asyncio
 import base64
 import hashlib
-import itertools
 import json
 import logging
 import math
 import re
-import secrets
 import shlex
 import shutil
 import time
@@ -67,7 +65,9 @@ from urllib.parse import parse_qs, urlsplit
 
 import aiohttp
 
-from .snapshot import CLIP_PROTOCOLS, origin_of, safe_art_state
+from clip_cycle import ClipTimeline
+
+from .snapshot import origin_of, safe_art_state
 from .util import describe_exc, fit_pixels, spawn
 
 if TYPE_CHECKING:
@@ -83,152 +83,16 @@ TV_FLAGS = {"nomask": False, "nocolour": False, "fit": "fit"}   # what the TVs' 
 MASK_STEPS = 200             # brightness and warm_alpha are quantised to 1 / 200 = 0.005
 MASK_FOLLOW_REDO_S = 30.0    # a mask-only redo while the mask still follows the sensor (live, not suspended)
 DEFAULT_VIEWPORT = (3840, 2160)
-MAX_SAMPLES = 240            # clip frames kept per publish; a longer cycle is sampled every ceil(cycle / 240) s
 PIN_MAX_S = 30.0             # a cut's anchor waits this long for the renderer's first fetch before the cycle runs
 RETRY_MAX_S = 30.0
 CHROME_NICE = 15
 FFMPEG_NICE = 19
+PROBE_TIMEOUT_S = 20.0
 JPEG_QUALITY = 90
 STILL_TIMEOUT_S = 45.0       # page (re)load + render + capture, niced
 RENDER_TIMEOUT_S = 15.0
 CAPTURE_TIMEOUT_S = 10.0
 PAGE_RECYCLE_AFTER = 200     # captures per page before it is rebuilt (bounds Chrome's image cache)
-
-# ---------------------------------------------------------------------------------------------------------------
-# ClipCycle.ts, ported. Constants as exported there (ms -> s).
-# ---------------------------------------------------------------------------------------------------------------
-
-EASE_IN_S = 2.5              # EASE_IN_DURATION
-EASE_OUT_S = 2.5             # EASE_OUT_DURATION
-HOLD_FINAL_S = 4.0           # HOLD_FINAL_FRAME
-PRIMER_S = 1.5               # PRIMER_PLAYBACK_DURATION
-RESTART_DELAY_S = 2.0        # LOOP_RESTART_DELAY
-CROSSFADE_S = 8.0            # CROSSFADE_DURATION
-FIRST_FRAME_FADE_OUT_S = 0.5  # FIRST_FRAME_FADE_OUT_DURATION: the overlay (frame 0) fades off over the restarted
-#                               clip, which is on frame 0 too: no visible change, so not modelled.
-PACE = 0.6
-SLOW = 0.065
-CROSSFADE_EASING = (0.65, 0.0, 0.35, 1.0)   # ArtMedia.tsx OPACITY_EASING, cubic-bezier(0.65, 0, 0.35, 1)
-
-
-def ease_in_out_quad(p: float) -> float:
-    return 2 * p * p if p < 0.5 else 1 - (-2 * p + 2) ** 2 / 2
-
-
-def ease_area(p: float) -> float:
-    """The integral of easeInOutQuad from 0 to p (p in [0, 1]); 0.5 at p = 1."""
-    p = min(1.0, max(0.0, p))
-    return 2 * p ** 3 / 3 if p < 0.5 else p - 0.5 + 2 * (1 - p) ** 3 / 3
-
-
-def cubic_bezier(x1: float, y1: float, x2: float, y2: float, x: float) -> float:
-    """CSS cubic-bezier(x1, y1, x2, y2) at progress x (bisection on the curve's x)."""
-    if x <= 0:
-        return 0.0
-    if x >= 1:
-        return 1.0
-    lo, hi = 0.0, 1.0
-    for _ in range(60):
-        s = (lo + hi) / 2
-        if 3 * (1 - s) ** 2 * s * x1 + 3 * (1 - s) * s * s * x2 + s ** 3 < x:
-            lo = s
-        else:
-            hi = s
-    s = (lo + hi) / 2
-    return 3 * (1 - s) ** 2 * s * y1 + 3 * (1 - s) * s * s * y2 + s ** 3
-
-
-class ClipTimeline:
-    """One cycle of ClipCycle.begin() for a clip of `duration` s, as a function of wall time t in the cycle.
-
-    seek to 0 -> primer at SLOW for PRIMER_S -> ease SLOW..PACE over EASE_IN_S (easeInOutQuad on the rate) ->
-    cruise at PACE for `cruise_s` (ClipCycle's playUntil formula, unchanged) -> ease PACE..SLOW over EASE_OUT_S ->
-    pause on that frame for HOLD_FINAL_S -> the first frame fades in over it for CROSSFADE_S (the CSS easing) ->
-    RESTART_DELAY_S on the first frame -> the next cycle. The <video> stops at its end (no loop attribute), so the
-    media position is clamped to the duration. The seek and rAF latencies (tens of ms) are not modelled."""
-
-    def __init__(self, duration: float) -> None:
-        d = float(duration)
-        if not math.isfinite(d) or d <= 0:
-            raise ValueError(f"clip duration {duration!r}")
-        self.duration = d
-        primer_media = PRIMER_S * SLOW
-        ease_in_media = EASE_IN_S * (PACE + SLOW) / 2
-        self.cruise_s = max(0.0, d / PACE - (primer_media + ease_in_media) - EASE_OUT_S)
-        self.t_ease_in = PRIMER_S
-        self.t_cruise = self.t_ease_in + EASE_IN_S
-        self.t_ease_out = self.t_cruise + self.cruise_s
-        self.t_hold = self.t_ease_out + EASE_OUT_S
-        self.t_crossfade = self.t_hold + HOLD_FINAL_S
-        self.t_restart = self.t_crossfade + CROSSFADE_S
-        self.cycle = self.t_restart + RESTART_DELAY_S
-
-    def _raw(self, t: float) -> float:
-        if t <= 0:
-            return 0.0
-        if t < self.t_ease_in:
-            return SLOW * t
-        m = SLOW * PRIMER_S
-        if t < self.t_cruise:
-            u = t - self.t_ease_in
-            return m + SLOW * u + (PACE - SLOW) * EASE_IN_S * ease_area(u / EASE_IN_S)
-        m += EASE_IN_S * (PACE + SLOW) / 2
-        if t < self.t_ease_out:
-            return m + PACE * (t - self.t_cruise)
-        m += PACE * self.cruise_s
-        u = min(t, self.t_hold) - self.t_ease_out
-        return m + PACE * u + (SLOW - PACE) * EASE_OUT_S * ease_area(u / EASE_OUT_S)
-
-    def media_time(self, t: float) -> float:
-        """The clip's position at cycle time t (wraps at `cycle`)."""
-        t = t % self.cycle
-        return min(self.duration, self._raw(min(t, self.t_hold)))
-
-    def first_frame_weight(self, t: float) -> float:
-        """Opacity of the first-frame overlay at cycle time t (0 outside the cross-fade and the restart delay)."""
-        t = t % self.cycle
-        if t < self.t_crossfade:
-            return 0.0
-        if t < self.t_restart:
-            return cubic_bezier(*CROSSFADE_EASING, (t - self.t_crossfade) / CROSSFADE_S)
-        return 1.0
-
-    def phase_of(self, clip_t: float) -> float:
-        """The earliest cycle time at which the clip reaches clip_t (the hold's start when clip_t is past it)."""
-        target = min(float(clip_t), self.media_time(self.t_hold))
-        if target <= 0:
-            return 0.0
-        lo, hi = 0.0, self.t_hold
-        for _ in range(60):
-            mid = (lo + hi) / 2
-            if self._raw(mid) < target:
-                lo = mid
-            else:
-                hi = mid
-        return hi
-
-
-def frame_index(media_t: float, fps: float, nb_frames: int) -> int:
-    """The frame a <video> shows at media_t (the last one starting at or before it)."""
-    return max(0, min(nb_frames - 1, int(math.floor(media_t * fps + 1e-6))))
-
-
-def plan_video(tl: ClipTimeline, fps: float, nb_frames: int,
-               max_samples: int = MAX_SAMPLES) -> tuple[float, list[tuple[int, float]]]:
-    """(step_s, samples): one sample per `step_s` of wall time over one cycle, each (frame index, first-frame
-    weight). A weight of 0 is that frame; 1 is the first frame; between, a blend of that frame and the first."""
-    step = 1.0 if tl.cycle <= max_samples else float(math.ceil(tl.cycle / max_samples))
-    n = max(1, math.ceil(tl.cycle / step - 1e-9))
-    samples = []
-    for k in range(n):
-        t = k * step
-        w = round(tl.first_frame_weight(t), 4)
-        if w >= 1.0:
-            samples.append((0, 0.0))
-        else:
-            samples.append((frame_index(tl.media_time(t), fps, nb_frames), w))
-    return step, samples
-
 
 # ---------------------------------------------------------------------------------------------------------------
 # The art pick (useFilePolling.ts)
@@ -334,14 +198,6 @@ def mask_factors(m: dict) -> tuple[float, float, float]:
     return tuple(b * (1 - a + a * int(hexv[i:i + 2], 16) / 255) for i in (1, 3, 5))   # type: ignore[return-value]
 
 
-def mask_filter(m: dict | None) -> str:
-    """The mask as ffmpeg filters on RGB (each followed by a comma), or "" for a mask that draws nothing."""
-    f = mask_factors(m) if m else (1.0, 1.0, 1.0)
-    if min(f) >= 1.0 - 1e-6:
-        return ""
-    return f"format=rgb24,colorchannelmixer=rr={f[0]:.6f}:gg={f[1]:.6f}:bb={f[2]:.6f},"
-
-
 # ---------------------------------------------------------------------------------------------------------------
 # Frames
 # ---------------------------------------------------------------------------------------------------------------
@@ -355,36 +211,38 @@ class StillFrame:
 
 
 @dataclass
-class VideoFrames:
+class ClipDesc:
+    """A clip for the renderer to play itself (its probe; the mask is the one the frame identity chose)."""
     ident: str
     key: tuple[str, str] | None      # path_t of the clip (matches a cut anchor's base_url)
-    vp: tuple[int, int]
+    path: str                        # the mp4 on disk (the renderer runs on this machine)
     timeline: ClipTimeline
-    step: float
-    frames: list[tuple[Path, str]]   # per sample: (JPEG file, ETag)
-    medias: list[float]              # per sample: the clip position (anchor snapping)
-    gen_dir: Path
+    fps: float
+    nb_frames: int
+    width: int
+    height: int
+    matrix: str                      # bt709 | bt601: the Y'CbCr matrix Chrome uses for it
+    full_range: bool
+    mk: tuple[int, str, int]
 
-    @property
-    def cycle(self) -> float:
-        return self.timeline.cycle
-
-    def grid_index_for(self, clip_t: float) -> int:
-        """The sample whose clip position is nearest clip_t, around the moment the cycle first reaches it."""
-        lo = min(len(self.frames) - 1, int((self.timeline.phase_of(clip_t) + 1e-9) // self.step))
-        hi = min(lo + 1, len(self.frames) - 1)
-        return min((lo, hi), key=lambda k: (abs(self.medias[k] - clip_t), k))
+    def body(self, cycle_t0: float) -> tuple[bytes, str]:
+        """(the JSON descriptor, its ETag): cycle_t0 = the wall-clock epoch (s) of the current cycle's start."""
+        d = {"kind": "clip", "ident": self.ident, "path": self.path, "duration": self.timeline.duration,
+             "fps": self.fps, "nb_frames": self.nb_frames, "width": self.width, "height": self.height,
+             "matrix": self.matrix, "full_range": self.full_range, "cycle_t0": round(cycle_t0, 3),
+             "cycle_s": self.timeline.cycle, "mask": [round(f, 6) for f in mask_factors(mask_of(self.mk))],
+             "mask_tag": mask_tag(self.mk)}
+        raw = json.dumps(d, sort_keys=True, separators=(",", ":")).encode()
+        return raw, f"c{mask_tag(self.mk)}-{hashlib.sha1(raw).hexdigest()[:16]}"
 
 
 @dataclass
 class Served:
     status: str                      # ok | warming | no_art | off
     detail: str = ""
-    kind: str | None = None          # still | video
+    kind: str | None = None          # still | clip
     etag: str | None = None
     body: bytes | None = None
-    path: Path | None = None
-    next_s: float | None = None
 
 
 @dataclass
@@ -393,8 +251,8 @@ class _Screen:
     ctl: Any
     art: Any = None                  # Art | None
     known: bool = False              # a pick has completed (art None then means "no art")
-    committed: Any = None            # StillFrame | VideoFrames
-    have: Any = None                 # (ident, vp, mask_key) of `committed`
+    committed: Any = None            # StillFrame | ClipDesc
+    have: Any = None                 # (ident, vp, mask_key) of `committed` (vp None for a clip)
     committed_at: float = -math.inf  # loop time of the last commit
     job: asyncio.Task | None = None
     job_key: Any = None
@@ -408,16 +266,10 @@ class _Screen:
     retry_at: float = 0.0
     last_error: str | None = None
     skips: int = 0
-    cache: tuple[str, bytes] | None = None
-    gens: list[Path] = field(default_factory=list)
-    vp: tuple[int, int] | None = None   # the viewport of the current art (art_viewport), from the last tick
+    vp: tuple[int, int] | None = None   # the viewport of the current art (art_viewport; None for a clip)
 
 
 _UNSET = object()
-
-
-class CutStarted(Exception):
-    """A cut began during a heavy job: it is abandoned (no backoff) and redone after the cut."""
 
 
 def _cut_phases() -> frozenset[str]:
@@ -605,9 +457,10 @@ async def _run(name: str, cmd: list[str], timeout_s: float) -> bytes:
     return out
 
 
-class FfmpegDecoder:
+class FfmpegProbe:
+    """One niced ffprobe of a clip on disk: what the renderer needs to play it."""
+
     def __init__(self, ffmpeg: str = "ffmpeg") -> None:
-        self.ffmpeg = ffmpeg
         p = Path(ffmpeg)
         self.ffprobe = str(p.with_name("ffprobe")) if p.parent != Path(".") else "ffprobe"
 
@@ -615,11 +468,11 @@ class FfmpegDecoder:
         nice = shutil.which("nice")
         return [nice, "-n", str(FFMPEG_NICE)] if nice else []
 
-    async def probe(self, url: str) -> dict:
-        out = await _run("ffprobe", [*self._nice(), self.ffprobe, "-v", "error", "-protocol_whitelist", CLIP_PROTOCOLS,
-                          "-select_streams", "v:0", "-show_entries",
-                          "stream=avg_frame_rate,r_frame_rate,nb_frames,duration,height,color_space:format=duration",
-                          "-of", "json", url], 20.0)
+    async def probe(self, path: str) -> dict:
+        out = await _run("ffprobe", [*self._nice(), self.ffprobe, "-v", "error", "-select_streams", "v:0",
+                                     "-show_entries", "stream=avg_frame_rate,r_frame_rate,nb_frames,duration,width,"
+                                     "height,pix_fmt,color_space,color_range:format=duration", "-of", "json", path],
+                         PROBE_TIMEOUT_S)
         info = json.loads(out or b"{}")
         st = (info.get("streams") or [{}])[0]
         fmt = info.get("format") or {}
@@ -636,58 +489,27 @@ class FfmpegDecoder:
         dur = num(fmt.get("duration")) or num(st.get("duration"))     # <video>.duration is the container's
         fps = num(st.get("avg_frame_rate")) or num(st.get("r_frame_rate"))
         nb = int(num(st.get("nb_frames"))) or int(dur * fps)
-        if dur <= 0 or fps <= 0 or nb <= 0:
-            raise RuntimeError(f"ffprobe: no usable video stream (duration {dur}, fps {fps}, frames {nb})")
-        # The source's Y'CbCr matrix: its tag, else Chrome's guess for an untagged clip (BT.601 below 720 lines).
-        cs = str(st.get("color_space") or "unknown")
-        in_matrix = "auto" if cs not in ("unknown", "reserved", "unspecified") else (
-            "bt601" if 0 < num(st.get("height")) < 720 else "bt709")
-        return {"duration": dur, "fps": fps, "nb_frames": nb, "in_matrix": in_matrix}
+        w, h = int(num(st.get("width"))), int(num(st.get("height")))
+        if dur <= 0 or fps <= 0 or nb <= 0 or w <= 0 or h <= 0:
+            raise RuntimeError(f"ffprobe: no usable video stream (duration {dur}, fps {fps}, frames {nb}, {w}x{h})")
+        return {"duration": dur, "fps": fps, "nb_frames": nb, "width": w, "height": h,
+                **clip_matrix(st.get("color_space"), st.get("color_range"), st.get("pix_fmt"), h)}
 
-    async def decode(self, url: str, indices: list[int], vp: tuple[int, int], out_dir: Path,
-                     timeout_s: float, in_matrix: str = "auto", mask: dict | None = None) -> list[Path]:
-        """Frames `indices` (sorted, distinct) of `url`, letterboxed onto black at vp, as JPEG files, in one pass.
-        The scale converts the clip's matrix (BT.709 for HD) to JPEG's full-range BT.601: swscale would otherwise
-        change only the range, and every JPEG reader would show BT.709 values as BT.601 (saturated colours off by up
-        to ~20/255 against what Chrome shows on the TV). A `mask` that draws anything is applied as the page draws
-        it (mask_factors) on RGB: the scale then converts the clip's matrix straight to RGB, and the encoder's input
-        is converted back to full-range BT.601 (both measured within ~1/255 of the unmasked path times the gains)."""
-        w, h = vp
-        sel = "+".join(f"eq(n,{i})" for i in indices)
-        vf = (f"select='{sel}',scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2"
-              f":in_color_matrix={in_matrix}:out_color_matrix=bt601:out_range=pc,"
-              f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,{mask_filter(mask)}format=yuvj420p")
-        await _run("ffmpeg", [*self._nice(), self.ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error",
-                    "-protocol_whitelist", CLIP_PROTOCOLS, "-threads", "2", "-i", url,
-                    "-an", "-sn", "-dn", "-filter_threads", "1", "-vf", vf, "-fps_mode", "passthrough",
-                    "-frames:v", str(len(indices)), "-threads", "2", "-q:v", "3", "-f", "image2",
-                    str(out_dir / "s%05d.jpg")], timeout_s)
-        files = sorted(out_dir.glob("s*.jpg"))
-        if not files:
-            raise RuntimeError("ffmpeg decoded no frames")
-        return files
 
-    async def blend(self, a: Path, b: Path, weights: list[float], outs: list[Path], timeout_s: float) -> None:
-        """outs[i] = a * (1 - weights[i]) + b * weights[i], as JPEG files, in ONE niced ffmpeg pass: off this
-        process, whose loop (and Flask) a 4K Pillow blend would stall ~70 ms per frame (it holds the GIL). Both are
-        our own frames (yuvj420p, one size); a linear mix of Y'CbCr is the same mix of R'G'B' (Chrome's opacity).
-        Both are already masked, and a per-channel gain commutes with the mix (the page's mask sits above the
-        cross-fade), so no mask here: it would be applied twice."""
-        n = len(weights)
-        fc = (f"[0:v]split={n}" + "".join(f"[a{i}]" for i in range(n)) + f";[1:v]split={n}"
-              + "".join(f"[b{i}]" for i in range(n))
-              + "".join(f";[a{i}][b{i}]mix=inputs=2:weights='{1 - w:.6f} {w:.6f}'[o{i}]"
-                        for i, w in enumerate(weights)))
-        cmd = [*self._nice(), self.ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error",
-               "-threads", "1", "-i", str(a), "-threads", "1", "-i", str(b),
-               "-filter_complex_threads", "1", "-filter_complex", fc]
-        for i, out in enumerate(outs):
-            cmd += ["-map", f"[o{i}]", "-frames:v", "1", "-threads", "1", "-q:v", "3", "-update", "1",
-                    "-f", "image2", str(out)]
-        await _run("ffmpeg blend", cmd, timeout_s)
-        missing = [o.name for o in outs if not o.exists()]
-        if missing:
-            raise RuntimeError(f"ffmpeg blended no {', '.join(missing)}")
+def clip_matrix(color_space: Any, color_range: Any, pix_fmt: Any, height: int) -> dict:
+    """The Y'CbCr matrix and range Chrome decodes a clip with: its tags, else its guess for an untagged clip (BT.601
+    below 720 lines, else BT.709; limited range unless tagged full or a yuvj format)."""
+    cs = str(color_space or "unknown").lower()
+    if cs in ("bt709",):
+        matrix = "bt709"
+    elif cs in ("smpte170m", "bt470bg", "bt601", "fcc", "smpte240m"):
+        matrix = "bt601"
+    elif cs.startswith("bt2020"):
+        matrix = "bt2020"
+    else:
+        matrix = "bt601" if 0 < height < 720 else "bt709"
+    full = str(color_range or "").lower() in ("pc", "jpeg") or str(pix_fmt or "").startswith("yuvj")
+    return {"matrix": matrix, "full_range": full}
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -695,25 +517,24 @@ class FfmpegDecoder:
 # ---------------------------------------------------------------------------------------------------------------
 
 class LiveArtFeed:
-    def __init__(self, svc: Any, *, capturer: Any = None, decoder: Any = None, work_dir: Path | None = None,
+    def __init__(self, svc: Any, *, capturer: Any = None, prober: Any = None, work_dir: Path | None = None,
                  http: aiohttp.ClientSession | None = None, tick_s: float = TICK_S) -> None:
         self.svc = svc
         self.cfg = svc.cfg
         self.work_dir = Path(work_dir) if work_dir else Path(self.cfg.state_dir).expanduser() / "live_art"
         self.capturer = capturer if capturer is not None else ChromeArtCapturer(self.cfg, self.work_dir)
-        self.decoder = decoder if decoder is not None else FfmpegDecoder(self.cfg.snapshot.ffmpeg)
+        self.prober = prober if prober is not None else FfmpegProbe(self.cfg.snapshot.ffmpeg)
         self._http = http
         self.flask = self.cfg.flask_url.rstrip("/")
+        self.output_dir = Path(getattr(self.cfg, "output_dir", "output")).expanduser()
         self.origins = {origin_of(self.cfg.art_page_base), origin_of(self.cfg.flask_url)}
         self.tick_s = tick_s
         self.cut_phases = _cut_phases()
-        self.epoch = secrets.token_hex(3)          # frame ids never repeat across restarts
-        self._gen = itertools.count(1)
-        self._heavy = asyncio.Lock()               # one capture or decode at a time, all screens
-        self._heavy_job: tuple | None = None       # (screen, task, want) of the last job to take _heavy
+        self._heavy = asyncio.Lock()               # one still capture at a time, all screens
         self.screens: dict[str, _Screen] = {}
         self._tasks: list[asyncio.Task] = []
-        self.captures = self.decodes = 0
+        self._wall_off: float | None = None        # time.time() - loop.time(), fixed: a clip's cycle_t0 never jitters
+        self.captures = self.probes = 0
 
     @property
     def http(self) -> aiohttp.ClientSession:
@@ -723,12 +544,19 @@ class LiveArtFeed:
     def _now() -> float:
         return asyncio.get_running_loop().time()
 
+    def _wall(self, loop_t: float) -> float:
+        """A loop time as a wall-clock epoch (one offset for the feed's life)."""
+        if self._wall_off is None:
+            self._wall_off = time.time() - self._now()
+        return loop_t + self._wall_off
+
     # -- lifecycle ------------------------------------------------------------------------------------------
     async def start(self) -> None:
         for sid, ctl in self.svc.screens.controllers.items():
             if getattr(ctl.cfg, "live_enabled", False):
                 self.screens[sid] = _Screen(sid, ctl)
-        frames = self.work_dir / "frames"
+        self._wall(self._now())
+        frames = self.work_dir / "frames"          # (the CPU clip frames of older versions)
         await asyncio.get_running_loop().run_in_executor(None, lambda: shutil.rmtree(frames, ignore_errors=True))
         for st in self.screens.values():
             self._tasks.append(spawn(self._loop(st), f"live-art-{st.sid}"))
@@ -754,7 +582,7 @@ class LiveArtFeed:
                       if st.art else None,
                       "mask": mask_tag(st.have[2]) if st.have else None,
                       "skips": st.skips, "error": st.last_error}
-                for sid, st in self.screens.items()} | {"captures": self.captures, "decodes": self.decodes}
+                for sid, st in self.screens.items()} | {"captures": self.captures, "probes": self.probes}
 
     # -- the 1 s tick ---------------------------------------------------------------------------------------
     async def _loop(self, st: _Screen) -> None:
@@ -869,8 +697,9 @@ class LiveArtFeed:
             st.shot_seen = _UNSET                  # an entry began: its anchor counts even if it reuses the last shot
         st.hs_prev = hs
         self._note_anchor(st, now)
-        if st.job is not None and not st.job.done() and self.cut_busy():
-            st.job.cancel()                        # a cut began mid-job (checked before the HEADs: Flask may lag)
+        running = st.job is not None and not st.job.done()
+        if running and st.job_key[1] is not None and self.cut_busy():
+            st.job.cancel()                        # a cut began mid-capture (checked before the HEADs: Flask may lag)
             st.skips += 1
             return
         art = await self.pick(st.sid)
@@ -879,17 +708,12 @@ class LiveArtFeed:
         art = st.art
         if art is None:
             return
-        if art.kind == "video" and art.ident not in st.clocks:
+        clip = art.kind == "video"
+        if clip and art.ident not in st.clocks:
             st.clocks[art.ident] = now             # the TV starts its cycle when it sees the new clip
             for k in list(st.clocks)[:-4]:
                 del st.clocks[k]
-        if art.kind == "video" and not self._show_bound(st.ctl):
-            # A clip is decoded only for a screen live or heading live: at 4K it is minutes of ~1.5 cores, and a
-            # decode per publish in Normal had PC22's CPU (cooler down) flat out for frames no show used (29 Nov).
-            if st.job is not None and not st.job.done() and st.job_key[0] == art.ident:
-                st.job.cancel()
-            return
-        st.vp = await art_viewport(st.ctl, art)
+        st.vp = None if clip else await art_viewport(st.ctl, art)   # the renderer letterboxes a clip itself
         base = (art.ident, st.vp)
         mk, held = self._mask_now(st)
         running = st.job is not None and not st.job.done()
@@ -903,7 +727,7 @@ class LiveArtFeed:
         want = (*base, mk)
         replaced = False
         if running:
-            if self.cut_busy():
+            if not clip and self.cut_busy():
                 st.job.cancel()                    # a cut began during the HEADs: the cut owns the CPU; redone after
                 st.skips += 1
                 return
@@ -916,99 +740,67 @@ class LiveArtFeed:
         if (not held and st.have is not None and st.have[:2] == base
                 and now - st.committed_at < MASK_FOLLOW_REDO_S):
             return                                 # live on a following mask: a mask-only redo now and then
+        if clip and isinstance(st.committed, ClipDesc) and st.have is not None and st.have[:2] == base:
+            st.committed.mk, st.have, st.committed_at = mk, want, now   # a clip's mask is a number: no work
+            log.info("live art %s: clip mask %s", st.sid, mask_tag(mk))
+            return
         if st.fail_key is None or want[:2] != st.fail_key[:2]:
             st.retry_at = 0.0                      # new art or size; a moving mask keeps the backoff
         if now < st.retry_at:
             return
-        if self.cut_busy():
-            st.skips += 1
-            return
-        if self._heavy.locked():
-            # The lock may be held by the job just dropped (the new one waits for it, not for the next tick), or by
-            # another screen's mask-only clip re-decode, which a still puts back.
-            preempted = art.kind == "image" and self._preempt_redecode(st)
-            if not (replaced or preempted):
+        if not clip:
+            if self.cut_busy():
+                st.skips += 1
+                return
+            if self._heavy.locked() and not replaced:   # (the lock may be held by the job just dropped)
                 st.skips += 1
                 return
         st.job_key = want
         st.job = spawn(self._work(st, art, want), f"live-art-work-{st.sid}")
 
-    def _preempt_redecode(self, st: _Screen) -> bool:
-        """For a still on `st`: cancel another screen's running mask-only clip re-decode (its frames for that clip
-        exist; only the mask differs). On a live mode's freeze every screen wants its held value; a 4K re-decode
-        (~10 s) cannot finish before the cut (~2 s later), which cancels it anyway, while a still (~1 s) is then
-        ready for the cut's first fetch. The re-decode is redone at its screen's first tick with the lock free."""
-        job = self._heavy_job
-        if job is None:
-            return False
-        o, task, want = job
-        if (o is st or task.done() or not isinstance(o.committed, VideoFrames) or o.have is None
-                or o.have[:2] != want[:2]):
-            return False
-        task.cancel()
-        o.skips += 1
-        log.info("live art %s: mask-only re-decode put back for a still on %s", o.sid, st.sid)
-        return True
-
     async def _work(self, st: _Screen, art: Art, want: tuple) -> None:
+        if art.kind == "video":
+            await self._do(st, art, want)          # a probe: light, so no lock and no wait for a cut
+            return
         async with self._heavy:
             if self.cut_busy():                    # a cut started while we waited for the lock
                 st.skips += 1
                 return
-            self._heavy_job = (st, asyncio.current_task(), want)   # (a finished task is never preempted)
-            t0 = time.monotonic()
-            frame: Any = None
-            try:
-                if art.kind == "video":
-                    frame = await self._decode(st, art, want[1], want[2])
-                else:
-                    frame = await asyncio.wait_for(self._capture(st, art, want[1], want[2]), STILL_TIMEOUT_S)
-                # Changed while we worked (a half-written publish, say)? Discard; the next tick has the new art.
-                h = await self._head(st.sid, art.ext)
-                if h is None or h[0] != 200 or ident_of(art.ext, h[1]) != art.ident:
-                    log.info("live art %s: %s changed during the %s; retrying", st.sid, art.base_url,
-                             "decode" if art.kind == "video" else "capture")
-                    self._drop_frames(frame)
-                    return
-            except CutStarted:                     # _decode removed its files; no backoff
-                st.skips += 1
-                return
-            except asyncio.CancelledError:         # newer art, a new size or a cut: a finished decode goes too
-                self._drop_frames(frame)
-                raise
-            except Exception as e:
-                self._drop_frames(frame)
-                st.fails = st.fails + 1 if st.fail_key is not None and st.fail_key[:2] == want[:2] else 1
-                st.fail_key = want
-                st.retry_at = self._now() + min(RETRY_MAX_S, 2.0 ** (st.fails - 1))
-                if st.fails == 1 or st.fails % 10 == 0:
-                    log.warning("live art %s: %s of %s failed (%d): %s", st.sid,
-                                "decode" if art.kind == "video" else "capture", art.base_url, st.fails,
-                                describe_exc(e))
-                st.last_error = describe_exc(e)
-                return
-            old = st.committed
-            st.committed, st.have, st.fails, st.last_error = frame, want, 0, None
-            st.committed_at = self._now()
-            st.cache = None
-            log.info("live art %s: %s %s at %dx%d, mask %s, in %.0f ms", st.sid,
-                     "decoded" if art.kind == "video" else "captured", art.base_url, *want[1], mask_tag(want[2]),
-                     (time.monotonic() - t0) * 1000)
-            if isinstance(frame, VideoFrames):
-                st.gens.append(frame.gen_dir)
-            if isinstance(old, VideoFrames) or isinstance(frame, VideoFrames):
-                while len(st.gens) > 2:            # keep the previous clip's files: a read may be in flight
-                    self._discard(st.gens.pop(0))
+            await self._do(st, art, want)
 
-    def _drop_frames(self, frame: Any) -> None:
-        """An uncommitted decode's files (nothing else tracks them)."""
-        if isinstance(frame, VideoFrames):
-            self._discard(frame.gen_dir)
-
-    def _discard(self, d: Path) -> None:
-        async def rm() -> None:
-            await asyncio.get_running_loop().run_in_executor(None, lambda: shutil.rmtree(d, ignore_errors=True))
-        spawn(rm(), "live-art-rm")
+    async def _do(self, st: _Screen, art: Art, want: tuple) -> None:
+        t0 = time.monotonic()
+        what = "probe" if art.kind == "video" else "capture"
+        try:
+            if art.kind == "video":
+                frame: Any = await self._describe(st, art, want[2])
+            else:
+                frame = await asyncio.wait_for(self._capture(st, art, want[1], want[2]), STILL_TIMEOUT_S)
+            # Changed while we worked (a half-written publish, say)? Discard; the next tick has the new art.
+            h = await self._head(st.sid, art.ext)
+            if h is None or h[0] != 200 or ident_of(art.ext, h[1]) != art.ident:
+                log.info("live art %s: %s changed during the %s; retrying", st.sid, art.base_url, what)
+                return
+        except asyncio.CancelledError:             # newer art, a new size or a cut
+            raise
+        except Exception as e:
+            st.fails = st.fails + 1 if st.fail_key is not None and st.fail_key[:2] == want[:2] else 1
+            st.fail_key = want
+            st.retry_at = self._now() + min(RETRY_MAX_S, 2.0 ** (st.fails - 1))
+            if st.fails == 1 or st.fails % 10 == 0:
+                log.warning("live art %s: %s of %s failed (%d): %s", st.sid, what, art.base_url, st.fails,
+                            describe_exc(e))
+            st.last_error = describe_exc(e)
+            return
+        st.committed, st.have, st.fails, st.last_error = frame, want, 0, None
+        st.committed_at = self._now()
+        if isinstance(frame, ClipDesc):
+            log.info("live art %s: clip %s (%dx%d, %.1f s at %g fps, %s), mask %s, in %.0f ms", st.sid,
+                     art.base_url, frame.width, frame.height, frame.timeline.duration, frame.fps, frame.matrix,
+                     mask_tag(want[2]), (time.monotonic() - t0) * 1000)
+        else:
+            log.info("live art %s: captured %s at %dx%d, mask %s, in %.0f ms", st.sid, art.base_url, *want[1],
+                     mask_tag(want[2]), (time.monotonic() - t0) * 1000)
 
     async def _capture(self, st: _Screen, art: Art, vp: tuple[int, int], mk: tuple[int, str, int]) -> StillFrame:
         v = hashlib.sha1(art.ident.encode()).hexdigest()[:10]     # a same-second republish is a new URL
@@ -1021,47 +813,13 @@ class LiveArtFeed:
         self.captures += 1
         return StillFrame(art.ident, vp, jpeg, f"s{mask_tag(mk)}-{hashlib.sha1(jpeg).hexdigest()[:16]}")
 
-    async def _decode(self, st: _Screen, art: Art, vp: tuple[int, int], mk: tuple[int, str, int]) -> VideoFrames:
-        loop = asyncio.get_running_loop()
-        url = f"{self.flask}/output/{st.sid}.mp4"
-        info = await self.decoder.probe(url)
-        tl = ClipTimeline(info["duration"])
-        step, samples = plan_video(tl, info["fps"], info["nb_frames"])
-        if step > 1:
-            log.info("live art %s: %.0f s cycle sampled every %g s (at most %d frames)", st.sid, tl.cycle, step,
-                     MAX_SAMPLES)
-        indices = sorted({i for i, _ in samples} | {0})
-        if self.cut_busy():                        # a cut began during the probe
-            raise CutStarted()
-        gen = f"{self.epoch}-{next(self._gen)}"
-        gdir = self.work_dir / "frames" / st.sid / gen
-        await loop.run_in_executor(None, lambda: gdir.mkdir(parents=True, exist_ok=True, mode=0o700))
-        try:
-            files = await self.decoder.decode(url, indices, vp, gdir, min(600.0, 60.0 + 4 * tl.duration),
-                                              in_matrix=info.get("in_matrix", "auto"), mask=mask_of(mk))
-            by_idx = {idx: files[min(i, len(files) - 1)] for i, idx in enumerate(indices)}
-
-            def name(idx: int, w: float) -> str:
-                return f"b{idx}-{int(round(w * 10000)):05d}"
-
-            fades: dict[int, list[float]] = {}     # the cross-fade (of masked frames): held frame -> distinct weights
-            for idx, w in samples:
-                if w > 0 and w not in fades.get(idx, ()):
-                    fades.setdefault(idx, []).append(w)
-            for idx, ws in fades.items():
-                if self.cut_busy():                # a cut began during the decode pass
-                    raise CutStarted()
-                await self.decoder.blend(by_idx[idx], by_idx[0], ws, [gdir / f"{name(idx, w)}.jpg" for w in ws],
-                                         min(300.0, 30.0 + 5 * len(ws)))
-            mt = mask_tag(mk)
-            frames = [(by_idx[idx], f"v{gen}-{mt}-f{idx}") if w <= 0 else
-                      (gdir / f"{name(idx, w)}.jpg", f"v{gen}-{mt}-{name(idx, w)}") for idx, w in samples]
-        except BaseException:
-            self._discard(gdir)
-            raise
-        self.decodes += 1
-        return VideoFrames(art.ident, path_t(art.base_url), vp, tl, step, frames,
-                           [tl.media_time(k * step) for k in range(len(samples))], gdir)
+    async def _describe(self, st: _Screen, art: Art, mk: tuple[int, str, int]) -> ClipDesc:
+        path = str((self.output_dir / f"{st.sid}.{art.ext}").resolve())
+        info = await self.prober.probe(path)
+        self.probes += 1
+        return ClipDesc(art.ident, path_t(art.base_url), path, ClipTimeline(info["duration"]), float(info["fps"]),
+                        int(info["nb_frames"]), int(info["width"]), int(info["height"]), info["matrix"],
+                        bool(info["full_range"]), mk)
 
     # -- serving --------------------------------------------------------------------------------------------
     def lookup(self, sid: str, now: float | None = None) -> Served:
@@ -1081,28 +839,13 @@ class LiveArtFeed:
         clock0 = st.clocks.setdefault(c.ident, now)
         a = st.anchor
         if a is not None and a["key"] == c.key:
-            # A cut's anchor: the cycle restarts at the sample nearest the anchor's frame, from this request (the
-            # renderer's first fetch after the cut), or from PIN_MAX_S after the anchor if nothing fetched.
-            k = c.grid_index_for(a["clip_t"])
-            clock0 = min(now, a["seen_at"] + PIN_MAX_S) - k * c.step
+            # A cut's anchor: the cycle is at the anchor's clip position from this request (the renderer's first
+            # fetch after the cut), or from PIN_MAX_S after the anchor if nothing fetched.
+            clock0 = min(now, a["seen_at"] + PIN_MAX_S) - c.timeline.phase_of(a["clip_t"])
             st.clocks[c.ident] = clock0
             st.anchor = None
-        phase = (now - clock0) % c.cycle
-        k = min(len(c.frames) - 1, int((phase + 1e-6) // c.step))
-        next_s = max(0.0, min((k + 1) * c.step, c.cycle) - phase)
-        path, etag = c.frames[k]
-        return Served("ok", kind="video", etag=etag, path=path, next_s=next_s)
-
-    async def read(self, sid: str, s: Served) -> bytes:
-        if s.body is not None:
-            return s.body
-        st = self.screens[sid]
-        if st.cache is not None and st.cache[0] == s.etag:
-            return st.cache[1]
-        body = await asyncio.get_running_loop().run_in_executor(None, s.path.read_bytes)
-        st.cache = (s.etag, body)
-        return body
-
+        body, etag = c.body(self._wall(clock0))
+        return Served("ok", kind="clip", etag=etag, body=body)
 
 def feed_off_reason(svc: Any) -> str | None:
     """Why this service runs no feed (it drives a real Chrome and ffmpeg, like the snapshotter), or None."""

@@ -8,8 +8,18 @@ license_class: permissive
 room_service serves each screen's current art frame at ``GET {SM_ROOM_URL}/api/v1/screens/{screen}/art``: with the
 light mask the TV page draws, frozen at the room's Normal value for the show (the renderer never masks; effects on
 top), JPEG normally (PNG allowed), ETag = the frame (304 on a matching If-None-Match), ``X-Art-Kind: still |
-video`` and, for video, ``X-Art-Next-S`` = seconds until the next frame; JSON 404 for an unknown screen / no art;
-503 + Retry-After while the first frame is prepared.  An older room has only ``/art.png``: a text/plain 404
+video | clip``; for video (an older room's CPU-decoded clip frames), ``X-Art-Next-S`` = seconds until the next
+frame; JSON 404 for an unknown screen / no art; 503 + Retry-After while the first frame is prepared.
+
+**Clips are played here, on the GPU** (owner, 29 Nov): for ``X-Art-Kind: clip`` the body is a JSON descriptor (the
+mp4's path on this machine, its duration / fps / frames / matrix, the TV loop's cycle start as a wall-clock epoch
+and the mask as per-channel gains; room_service/live_art_feed.ClipDesc). The poller hands it to the screen's shared
+``clip_player.ClipPlayer`` (NVDEC decode + NV12 -> RGBA + letterbox on the session's GPU, on its own thread and
+stream; the TV page's slow-motion loop from the shared ``clip_cycle`` module) and to render, which composites the
+frame the TV shows now with frame 0 by the cycle's first-frame weight, times the mask gains, in ONE kernel
+(``live_art_clip``; a frame change adds one or two event records: clip_player's docstring). A change between a
+still, a clip or another clip crossfades over ``crossfade_s`` from what is on screen. A player that fails keeps
+the last frame up.  An older room has only ``/art.png``: a text/plain 404
 (aiohttp's "no such route") on ``/art`` switches this instance to it.  SM_ROOM_URL defaults to the loopback door
 (room_service runs inside the Flask app on this machine).
 
@@ -47,6 +57,7 @@ nothing here: the art is a still at full resolution and the effects bring the mo
 """
 from __future__ import annotations
 
+import json
 import logging
 import math
 import os
@@ -63,6 +74,7 @@ import numpy as np
 
 import smconfig
 from stream_service.gpu import raw_module
+from stream_service.plugins._lib import clip_player
 from stream_service.plugins._lib.cuda import HELPERS, launch_2d
 from stream_service.plugins._lib.params import num, standard_scene_params
 from stream_service.plugins.base import Source
@@ -82,6 +94,9 @@ TIMEOUT_S = 4.0
 MAX_BYTES = 64 * 1024 * 1024
 PULSE_KICK = 0.15
 N_BUFFERS = 2                    # pinned host buffers per instance (double-buffered hand-over)
+MAX_DESC_BYTES = 64 * 1024       # a clip descriptor
+SETUP_CLIP_WAIT_S = 2.5          # setup waits this long for a clip's first frame (a warm player: at once)
+MASK_MAX = 4.0                   # a descriptor's mask gains are clamped to 0..this
 
 FREE, FILLING, READY, INFLIGHT = range(4)   # a host buffer's state (changed under the feed lock)
 
@@ -121,6 +136,24 @@ void live_art_arrive(uchar4* prev, uchar4* cur, const unsigned char* __restrict_
     out[i] = la_mix(pa, pb, k, gain);
 }
 
+// A clip: c = (a + (f0 - a) * w) * mask, the TV's frame cross-faded to frame 0 under the light mask; out = (prev +
+// (c - prev) * k) * gain (k: the switch's fade from what was on screen).  out may be prev (a freeze in place).
+extern "C" __global__
+void live_art_clip(const uchar4* prev, const uchar4* __restrict__ a, const uchar4* __restrict__ f0, uchar4* out,
+                   const int W, const int H, const float k, const float w, const float mr, const float mg,
+                   const float mb, const float gain)
+{
+    const int x = blockIdx.x * blockDim.x + threadIdx.x, y = blockIdx.y * blockDim.y + threadIdx.y;
+    if (x >= W || y >= H) return;
+    const int i = y * W + x;
+    const uchar4 pa = a[i];
+    float r = pa.x, g = pa.y, b = pa.z;
+    if (w > 0.f) { const uchar4 pf = f0[i]; r += (pf.x - r) * w; g += (pf.y - g) * w; b += (pf.z - b) * w; }
+    r *= mr; g *= mg; b *= mb;
+    if (k < 1.f) { const uchar4 pp = prev[i]; r = pp.x + (r - pp.x) * k; g = pp.y + (g - pp.y) * k; b = pp.z + (b - pp.z) * k; }
+    out[i] = pack(make_float4(r * gain, g * gain, b * gain, 255.f));
+}
+
 // out = src, 16 bytes per thread (n16 of them), then the < 16-byte tail one byte per thread of the first block.
 extern "C" __global__
 void live_art_copy(const uint4* __restrict__ src, uint4* __restrict__ out, const long long n16,
@@ -144,7 +177,10 @@ def _header(hdrs, name: str) -> str:
 def _art_headers(hdrs) -> tuple[str, Optional[float]]:
     """(kind, seconds until the next video frame or None) from X-Art-Kind / X-Art-Next-S.  No headers (an
     older room) = a still."""
-    if _header(hdrs, "X-Art-Kind").lower() != "video":
+    kind = _header(hdrs, "X-Art-Kind").lower()
+    if kind == "clip":
+        return "clip", None
+    if kind != "video":
         return "still", None
     try:
         nxt = float(_header(hdrs, "X-Art-Next-S"))
@@ -159,6 +195,17 @@ def _retry_after(hdrs) -> float:
     except ValueError:
         s = 1.0
     return min(WARMING_MAX_S, max(VIDEO_MIN_S, s if math.isfinite(s) else 1.0))
+
+
+def _mask_gains(v) -> tuple[float, float, float]:
+    """A descriptor's mask: three per-channel gains (bad or missing: neutral)."""
+    try:
+        g = tuple(float(x) for x in v)
+    except (TypeError, ValueError):
+        return (1.0, 1.0, 1.0)
+    if len(g) != 3 or not all(math.isfinite(x) for x in g):
+        return (1.0, 1.0, 1.0)
+    return tuple(min(MASK_MAX, max(0.0, x)) for x in g)   # type: ignore[return-value]
 
 
 def _video_fade_s(next_s: Optional[float]) -> float:
@@ -251,11 +298,16 @@ class _Poll(NamedTuple):
 
 class _ArtFeed:
     """Polls one screen's art and hands the newest decoded frame over to render through ``bufs``
-    (FREE -> FILLING (poller) -> READY -> INFLIGHT (render: copy issued) -> FREE once its event is done)."""
+    (FREE -> FILLING (poller) -> READY -> INFLIGHT (render: copy issued) -> FREE once its event is done), or a
+    clip through ``clip`` = (version, ident, mask gains), its player (``player_factory()``, acquired once, released
+    as the poller exits) re-timed or switched first."""
 
-    def __init__(self, url: str, fallback_url: str, width: int, height: int, bufs) -> None:
+    def __init__(self, url: str, fallback_url: str, width: int, height: int, bufs, player_factory=None) -> None:
         self.url, self.fallback_url, self.w, self.h = url, fallback_url, width, height
         self.bufs = list(bufs)
+        self.player_factory = player_factory
+        self.player = None                          # the screen's ClipPlayer, once a clip has been seen
+        self.clip: Optional[tuple] = None           # (version, ident, gains) of the newest clip handed over
         self.etag: Optional[str] = None
         self.lock = threading.Lock()
         self.version = 0                            # of the newest handed-over frame
@@ -268,7 +320,7 @@ class _ArtFeed:
     # -- poller thread -------------------------------------------------------------------
     def fetch(self) -> _Poll:
         """One GET (decoded and handed over if new).  Never raises."""
-        headers = {"Accept": "image/jpeg, image/png"}
+        headers = {"Accept": "image/jpeg, image/png, application/json"}
         if self.etag:
             headers["If-None-Match"] = self.etag
         try:
@@ -276,7 +328,17 @@ class _ArtFeed:
                 t = time.monotonic()
                 kind, next_s = _art_headers(r.headers)
                 etag = r.headers.get("ETag")
-                data = r.read(MAX_BYTES + 1)
+                data = r.read((MAX_DESC_BYTES if kind == "clip" else MAX_BYTES) + 1)
+            if kind == "clip":
+                if len(data) > MAX_DESC_BYTES:
+                    raise ValueError(f"the clip descriptor is over {MAX_DESC_BYTES} bytes")
+                desc = json.loads(data)
+                clip = clip_player.parse_desc(desc)
+                if not self._stage_clip(clip, _mask_gains(desc.get("mask"))):
+                    return _Poll("busy", t, kind)
+                self.etag = etag
+                self._ok()
+                return _Poll("new", t, kind)
             if len(data) > MAX_BYTES:
                 raise ValueError(f"the art frame is over {MAX_BYTES} bytes")
             pixels = load_image(data, self.w, self.h)
@@ -328,6 +390,25 @@ class _ArtFeed:
             buf.state = READY
         return True
 
+    def _stage_clip(self, clip, gains) -> bool:
+        """A clip descriptor: the screen's player plays (or re-times) it, then render is told (a newer clip
+        supersedes a still not yet taken)."""
+        if self.closed:
+            return False
+        if self.player is None and self.player_factory is not None:
+            self.player = self.player_factory()
+        if self.player is not None:
+            self.player.set_clip(clip)
+        with self.lock:
+            if self.closed:
+                return False
+            self.version += 1
+            self.clip = (self.version, clip.ident, gains)
+            for b in self.bufs:
+                if b.state == READY:
+                    b.state = FREE
+        return True
+
     def schedule(self, res: _Poll, sched: float) -> float:
         """The next poll's deadline after ``res`` (``sched`` = the deadline that poll was made on)."""
         if res.status == "fallback":
@@ -357,6 +438,12 @@ class _ArtFeed:
         finally:
             if self.closed:     # only on close: render has stopped, and nothing fills a buffer after this
                 self.give_back()
+                self.release_player()
+
+    def release_player(self) -> None:
+        p, self.player = self.player, None
+        if p is not None:
+            clip_player.release(p)
 
     def give_back(self) -> None:
         """The buffers' pinned blocks go back to the process-wide free list (the poller, as it exits on close)."""
@@ -371,6 +458,16 @@ class _ArtFeed:
             for b in self.bufs:
                 if b.state == INFLIGHT and b.event.done:
                     b.state = FREE
+
+    def take_clip(self, seen: int) -> Optional[tuple]:
+        """The newest clip handed over if newer than version ``seen`` and than any still waiting, else None."""
+        c = self.clip
+        if c is None or c[0] <= seen:
+            return None
+        with self.lock:
+            if any(b.state == READY and b.version > c[0] for b in self.bufs):
+                return None
+        return c
 
     def take(self, seen: int) -> Optional[_HostBuf]:
         """The newest READY buffer newer than ``seen``, now INFLIGHT (older READY ones are dropped), or None."""
@@ -430,6 +527,7 @@ class LiveArtSource(Source):
         self.k = mod.get_function("live_art_mix")
         self.k_arrive = mod.get_function("live_art_arrive")
         self.k_copy = mod.get_function("live_art_copy")
+        self.k_clip = mod.get_function("live_art_clip")
         nbytes = self.H * self.W * 4
         self._n16, self._tail = nbytes // 16, nbytes % 16
         self._copy_grid = (max(1, (self._n16 + 255) // 256), 1, 1)
@@ -439,26 +537,46 @@ class LiveArtSource(Source):
         self.fade_len = PERIOD_DEFAULT_S
         self._kf = 1.0                   # a new frame's frozen fade shape (render passes it to live_art_arrive)
         self.seen = 0
+        self.mode = "still"              # what is on screen: still (cur / prev, the still path) | clip
+        self.clip_seen = 0               # the version of the last clip handed over
+        self.clip_want: Optional[tuple] = None   # (version, ident, gains): the clip to show (until a still)
+        self.clip_ident: Optional[str] = None    # the clip on screen (mode clip)
+        self.gains = (1.0, 1.0, 1.0)     # its mask
+        self.last: Optional[tuple] = None        # its last frame: (frame, frame 0, weight)
+        self.reader: Optional[clip_player.ClipReader] = None
+        self._instant = False            # the clip setup waited for: shown without a fade
+        self._f32 = np.float32
         self.feed: Optional[_ArtFeed] = None
         self.thread: Optional[threading.Thread] = None
+        self.events: list = []
         screen = getattr(ctx, "screen", None)
         if not (isinstance(screen, str) and screen):
             return                       # fxtest / preview: black, no polling
         n = self.H * self.W * 3
         bufs: list[_HostBuf] = []
+        gpu = int(getattr(ctx, "gpu", cp.cuda.Device().id))
+        W, H = self.W, self.H
         try:
+            # one release event per player slot (clip_player.ClipReader), made here: never on the render thread
+            self.events = [cp.cuda.Event(block=False, disable_timing=True) for _ in range(clip_player.N_SLOTS)]
             for _ in range(N_BUFFERS):   # pinned (process-wide blocks), so render's upload is a true async copy
                 ev = cp.cuda.Event(block=False, disable_timing=True)
                 mem = _pinned_take(cp, n)
                 bufs.append(_HostBuf(np.frombuffer(mem, np.uint8, n).reshape(self.H, self.W, 3), ev, mem))
             base = f"{room_url()}/api/v1/screens/{urllib.parse.quote(screen, safe='')}"
-            self.feed = feed = _ArtFeed(f"{base}/art", f"{base}/art.png", self.W, self.H, bufs)
+            self.feed = feed = _ArtFeed(f"{base}/art", f"{base}/art.png", self.W, self.H, bufs,
+                                        player_factory=lambda: clip_player.acquire(gpu, screen, W, H))
             res = feed.fetch()
             if res.status == "fallback":     # an older room: /art.png straight away
                 res = feed.fetch()
             buf = feed.take(0)
             if buf is not None:              # first frame is already the art (no fade)
                 self._upload(buf)
+            elif res.kind == "clip" and feed.clip is not None and feed.player is not None:
+                deadline = time.monotonic() + SETUP_CLIP_WAIT_S   # a warm player (a dwell's rebuild): at once
+                while not feed.player.ready_for(feed.clip[1]) and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                self._instant = feed.player.ready_for(feed.clip[1])
             feed.next_t = feed.schedule(res, time.monotonic())
             self.thread = threading.Thread(target=feed.run, name=f"live-art-{screen}", daemon=True)
             weakref.finalize(self, feed.close)   # never leak a poller, even if close() is missed
@@ -466,6 +584,7 @@ class LiveArtSource(Source):
         except BaseException:
             if self.feed is not None:
                 self.feed.close()
+                self.feed.release_player()
             self.feed = self.thread = None
             _pinned_give_back(bufs)
             raise
@@ -489,12 +608,15 @@ class LiveArtSource(Source):
         f = self.fade
         return f if self.fade_linear else f * f * (3.0 - 2.0 * f)
 
-    def _next(self, buf: _HostBuf) -> int:
+    def _next(self, buf: _HostBuf, held: bool = False) -> int:
         """A new art frame: the current picture becomes the fade's start, the new one (in staging; render's
         ``live_art_arrive`` expands it into cur) its end.  Returns 1 if the running fade must be frozen into prev
-        (mid-fade), with its shape in ``self._kf``; else the buffers are swapped and 0."""
+        (mid-fade), with its shape in ``self._kf``; else the buffers are swapped and 0.  ``held``: prev already
+        holds what is on screen (a clip frozen there)."""
         freeze = 0
-        if self.fade < 1.0:              # mid-fade: freeze what is on screen in place (the running fade's shape)
+        if held:
+            self._kf = 1.0
+        elif self.fade < 1.0:            # mid-fade: freeze what is on screen in place (the running fade's shape)
             freeze, self._kf = 1, self._k()
         else:
             self.prev, self.cur = self.cur, self.prev
@@ -513,20 +635,73 @@ class LiveArtSource(Source):
         else:
             self.ctx.cp.copyto(out, self.cur)
 
+    def _clip_into(self, out, k: float, gain: float) -> None:
+        """The clip's last frame (``self.last``), faded in from prev by k, into ``out``: one kernel."""
+        a, f0, w = self.last
+        f = self._f32
+        launch_2d(self.k_clip, self.W, self.H, (self.prev, a, f0, out, self._iW, self._iH, f(k), f(w),
+                                                f(self.gains[0]), f(self.gains[1]), f(self.gains[2]), f(gain)))
+
+    def _freeze_screen(self) -> None:
+        """Make prev what is on screen now (before a switch): a clip frozen in place, a still fade frozen, or the
+        still itself (a swap, no kernel)."""
+        if self.mode == "clip" and self.last is not None:
+            self._clip_into(self.prev, self._k(), 1.0)
+        elif self.fade < 1.0:
+            launch_2d(self.k, self.W, self.H, (self.prev, self.cur, self.prev, self._iW, self._iH,
+                                               np.float32(self._k()), np.float32(1.0)))
+        else:
+            self.prev, self.cur = self.cur, self.prev
+
+    def _clip_tick(self) -> None:
+        """Render thread: the wanted clip's frame for now, switching to it (from what is on screen) once its player
+        has it.  Python only (the player's lock); the kernels follow in render."""
+        want = self.clip_want
+        feed = self.feed
+        if want is None or feed is None or feed.player is None:
+            return
+        if self.reader is None:          # (the poller acquires one player for the instance's life)
+            self.reader = clip_player.ClipReader(feed.player, self.events, id(self))
+        got = self.reader.pick(want[1], time.monotonic())
+        if got is None:
+            return                       # not ready (or failed): what is on screen stays
+        if self.mode != "clip" or self.clip_ident != want[1]:
+            if self._instant:            # setup waited for it: no fade
+                self.fade, self._instant = 1.0, False
+            else:
+                self._freeze_screen()    # (uses the old clip's frame and mask)
+                self.fade, self.fade_linear = 0.0, False
+            self.mode, self.clip_ident = "clip", want[1]
+        self.gains = want[2]
+        self.last = got
+
     def render(self, t_local: float, dt: float, out) -> None:
         p = self.step_params(dt)
         feed = self.feed
-        freeze = -1                      # -1: no new frame this tick
+        freeze = -1                      # -1: no new still frame this tick
         if feed is not None:
             feed.reap()
+            c = feed.take_clip(self.clip_seen)
+            if c is not None:
+                self.clip_seen, self.clip_want = c[0], c
             buf = feed.take(self.seen)
-            if buf is not None:
-                freeze = self._next(buf)
+            if buf is not None:          # a still (newer than any clip: the poller drops a stale one)
+                held = self.mode == "clip"
+                if held:
+                    self._freeze_screen()
+                    self.mode, self.clip_want, self.clip_ident, self.last = "still", None, None, None
+                    if self.reader is not None:
+                        self.reader.drop()
+                freeze = self._next(buf, held)
+            else:
+                self._clip_tick()
         if self.fade < 1.0:
             length = self.fade_len if self.fade_linear else float(p["crossfade_s"])
             self.fade = 1.0 if length <= 1e-3 else min(1.0, self.fade + max(dt, 0.0) / length)
         gain = max(0.0, float(p["intensity"]) * (1.0 + PULSE_KICK * float(p["pulse"])))
-        if freeze >= 0:                  # new art: freeze + expand + mix in one launch
+        if self.mode == "clip":
+            self._clip_into(out, self._k(), gain)
+        elif freeze >= 0:                # new art: freeze + expand + mix in one launch
             launch_2d(self.k_arrive, self.W, self.H,
                       (self.prev, self.cur, self.staging, out, self._iW, self._iH, np.int32(freeze),
                        np.float32(self._kf), np.float32(self._k()), np.float32(gain)))
@@ -535,10 +710,17 @@ class LiveArtSource(Source):
         else:
             launch_2d(self.k, self.W, self.H, (self.prev, self.cur, out, self._iW, self._iH,
                                                np.float32(self._k()), np.float32(gain)))
+        if self.reader is not None:      # after the kernels: release the player frames this tick stopped using
+            self.reader.commit(self.ctx.cp.cuda.get_current_stream())
 
     def close(self) -> None:
+        if self.reader is not None:
+            try:
+                self.reader.close()      # its frames go back (events on the last render stream)
+            except Exception:
+                log.exception("live_art: releasing the clip frames failed")
         if self.feed is not None:
             self.feed.close()            # the daemon thread exits at its next wake-up (no join: never block)
-        self.feed = self.thread = None
-        self.cur = self.prev = self.staging = None
-        self.k = self.k_arrive = self.k_copy = None
+        self.feed = self.thread = self.reader = None
+        self.cur = self.prev = self.staging = self.last = None
+        self.k = self.k_arrive = self.k_copy = self.k_clip = None

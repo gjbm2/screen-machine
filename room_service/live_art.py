@@ -6,14 +6,17 @@
                                       overlays), frozen at its Normal value while a live mode holds the sensor
                                       mask (owner, 15 Oct: the renderer never masks, and its effects go on top
                                       of this unmasked), from the live art feed (live_art_feed.py), which
-                                      follows the art every second: a still is captured once per publish in the
-                                      feed's own niced headless Chrome, a clip plays the TV's slow-motion loop.
-                                      200 image/jpeg; ETag "<frame id>" (changes with the pixels and the mask);
-                                      X-Art-Kind still|video; X-Art-Next-S (video: seconds to the next frame);
-                                      no-store. 304 on a matching If-None-Match (same X-Art-* headers). 404 JSON
-                                      unknown_screen | no_art; 503 warming (+ Retry-After: 1) until the first
-                                      frame exists (and while room is still starting). A new art's frame
-                                      replaces the previous one when it is ready.
+                                      follows the art every second. A still is captured once per publish in the
+                                      feed's own niced headless Chrome: 200 image/jpeg, X-Art-Kind: still. A
+                                      clip is played by the renderer on its GPU (owner, 29 Nov): 200
+                                      application/json, X-Art-Kind: clip, a descriptor {kind, ident, path (the
+                                      mp4 on disk), duration, fps, nb_frames, width, height, matrix, full_range,
+                                      cycle_t0 (wall-clock epoch of the TV loop's cycle start), cycle_s, mask
+                                      [r, g, b] gains, mask_tag}. ETag "<frame id>" (changes with the pixels,
+                                      the descriptor and the mask); no-store. 304 on a matching If-None-Match
+                                      (same X-Art-* headers). 404 JSON unknown_screen | no_art; 503 warming
+                                      (+ Retry-After: 1) until the first frame exists (and while room is still
+                                      starting). A new art's frame replaces the previous one when it is ready.
 
 The renderer's live_art source (stream_service/plugins/sources/live_art.py) polls this every second.
 
@@ -190,15 +193,10 @@ def register(app: web.Application, svc: "RoomService", feed: LiveArtFeed | None 
         if s.status != "ok":
             return err(503, "warming", s.detail, retry=1)
         headers = {"ETag": f'"{s.etag}"', "X-Art-Kind": s.kind, "Cache-Control": "no-store"}
-        if s.next_s is not None:
-            headers["X-Art-Next-S"] = f"{s.next_s:.3f}"
         if _etag_matches(request.headers.get("If-None-Match"), headers["ETag"]):
             return web.Response(status=304, headers=headers)
-        try:
-            body = await f.read(sid, s)
-        except OSError as e:                     # a clip's frame files replaced under us: the next poll gets it
-            return err(503, "warming", f"frame unreadable: {e.__class__.__name__}", retry=1)
-        return web.Response(body=body, content_type="image/jpeg", headers=headers)
+        return web.Response(body=s.body or b"", headers=headers,
+                            content_type="application/json" if s.kind == "clip" else "image/jpeg")
 
     async def on_startup(app_: web.Application) -> None:
         async def boot() -> None:

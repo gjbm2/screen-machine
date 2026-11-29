@@ -1,11 +1,11 @@
-"""live_art_feed.py + the art route: the ClipCycle port, the TV's art pick, the feed's change-only work (skipped
-during a cut), the light mask (the TV's, quantised; a mask-only change redone only for the show's value) and the
-GET /api/v1/screens/{id}/art contract. Fakes for Chrome and ffmpeg; a fake Flask over real HTTP for the HEADs."""
+"""live_art_feed.py + the art route: the ClipCycle port (clip_cycle, shared with the renderer), the TV's art pick, the
+feed's change-only work (a still's capture skipped during a cut), the light mask (the TV's, quantised; a mask-only
+change redone only for the show's value), a clip's descriptor (the renderer plays it on its GPU) and the
+GET /api/v1/screens/{id}/art contract. Fakes for Chrome and ffprobe; a fake Flask over real HTTP for the HEADs."""
 
 from __future__ import annotations
 
 import asyncio
-import inspect
 import json
 import time
 from email.utils import formatdate
@@ -14,8 +14,8 @@ from types import SimpleNamespace
 import pytest
 from aiohttp import ClientSession, web
 from aiohttp.test_utils import TestClient, TestServer
-from PIL import Image
 
+import clip_cycle as cc
 from room_service import live_art, live_art_feed as laf
 from room_service.config import RoomConfig
 from room_service.mask import MaskPusher, MaskValue
@@ -30,7 +30,7 @@ CYCLE = T_XFADE + 8.0 + 2.0                                              # 33.73
 # -- the ClipCycle port -----------------------------------------------------------------------------------------
 
 def test_timeline_matches_clipcycle_by_hand():
-    tl = laf.ClipTimeline(D)
+    tl = cc.ClipTimeline(D)
     assert tl.cruise_s == pytest.approx(13.2379167, abs=1e-6)
     assert (tl.t_hold, tl.t_crossfade, tl.cycle) == pytest.approx((T_HOLD, T_XFADE, CYCLE))
     hand = {
@@ -59,22 +59,21 @@ def test_timeline_matches_clipcycle_by_hand():
 
 
 def test_short_clip_has_no_cruise_and_stops_at_its_end():
-    tl = laf.ClipTimeline(1.0)
+    tl = cc.ClipTimeline(1.0)
     assert tl.cruise_s == 0.0 and tl.cycle == pytest.approx(20.5)
     assert tl.media_time(6.4) == 1.0 and tl.media_time(10) == 1.0
 
 
-def test_plan_samples_one_frame_per_second():
-    tl = laf.ClipTimeline(D)
-    step, s = laf.plan_video(tl, 24.0, 240)
-    assert step == 1.0 and len(s) == 34                               # ceil(33.74)
-    assert s[0] == (0, 0.0) and s[1] == (1, 0.0) and s[10] == (108, 0.0)    # floor(4.52875 * 24)
-    assert s[20] == (232, 0.0) and s[23] == (232, 0.0)                # holdFinal: floor(9.70275 * 24)
-    assert s[24][0] == 232 and 0 < s[24][1] < 0.01                    # the fade starts slowly (ease)
-    assert s[28][0] == 232 and s[28][1] == pytest.approx(tl.first_frame_weight(28.0), abs=1e-4)
-    assert s[32] == (0, 0.0) and s[33] == (0, 0.0)                    # restart delay: the first frame itself
-    step, s = laf.plan_video(laf.ClipTimeline(300.0), 24.0, 7200)
-    assert step == 3.0 and len(s) <= laf.MAX_SAMPLES                  # a long clip: sampled every 3 s
+def test_sample_is_the_frame_the_tv_shows():
+    tl = cc.ClipTimeline(D)
+    assert tl.sample(0.0, 24.0, 240) == (0, 0.0)
+    assert tl.sample(10.0, 24.0, 240) == (108, 0.0)                    # floor(4.52875 * 24)
+    assert tl.sample(T_HOLD + 1, 24.0, 240) == (232, 0.0)             # holdFinal: floor(9.70275 * 24)
+    i, w = tl.sample(T_XFADE + 4.0, 24.0, 240)
+    assert i == 232 and w == pytest.approx(0.5, abs=1e-6)             # the held frame under the fade
+    assert tl.sample(T_XFADE + 8.5, 24.0, 240) == (0, 1.0)           # restart delay: the first frame itself
+    assert tl.sample(CYCLE + 10.0, 24.0, 240) == (108, 0.0)            # the next cycle
+    assert cc.frame_index(99.0, 24.0, 240) == 239 and cc.frame_index(-1.0, 24.0, 240) == 0
 
 
 # -- the TV's art pick ------------------------------------------------------------------------------------------
@@ -133,39 +132,20 @@ class FakeCapturer:
         pass
 
 
-class FakeDecoder:
+class FakeProber:
     def __init__(self) -> None:
-        self.calls: list[tuple] = []
-        self.blends: list[tuple] = []
-        self.on_decode = None                    # a hook run as the decode pass ends (a cut starting, say)
+        self.calls: list[str] = []
         self.delay = 0.0
-        self.cancelled = 0
+        self.fail = False
 
-    async def probe(self, url):
-        return {"duration": D, "fps": 24.0, "nb_frames": 240, "in_matrix": "auto"}
-
-    async def decode(self, url, indices, vp, out_dir, timeout_s, in_matrix="auto", mask=None):
-        self.calls.append((url, list(indices), vp, in_matrix, mask))
+    async def probe(self, path):
+        self.calls.append(path)
         if self.delay:
-            try:
-                await asyncio.sleep(self.delay)
-            except asyncio.CancelledError:
-                self.cancelled += 1
-                raise
-        out = []
-        for i, idx in enumerate(indices):
-            p = out_dir / f"s{i + 1:05d}.jpg"
-            Image.new("RGB", (16, 9), (idx % 256, 0, 0)).save(p, "JPEG")
-            out.append(p)
-        if self.on_decode:
-            self.on_decode()
-        return out
-
-    async def blend(self, a, b, weights, outs, timeout_s):
-        self.blends.append((a.name, b.name, list(weights)))
-        with Image.open(a) as ia, Image.open(b) as ib:
-            for w, o in zip(weights, outs):
-                Image.blend(ia.convert("RGB"), ib.convert("RGB"), w).save(o, "JPEG")
+            await asyncio.sleep(self.delay)
+        if self.fail:
+            raise RuntimeError("ffprobe rc=1: moov atom not found")
+        return {"duration": D, "fps": 24.0, "nb_frames": 240, "width": 1280, "height": 720, "matrix": "bt709",
+                "full_range": False}
 
 
 class FakeCtl:
@@ -220,9 +200,10 @@ async def rig(tmp_path):
     http = ClientSession()
     svc = SimpleNamespace(cfg=cfg, http=http, screens=FakeScreens(FakeCtl("devtest"), FakeCtl("north-screen"),
                                                                    FakeCtl("plain", live=False)), mask=FakeMask())
-    cap, dec = FakeCapturer(), FakeDecoder()
-    feed = laf.LiveArtFeed(svc, capturer=cap, decoder=dec, tick_s=0.02)
-    yield SimpleNamespace(flask=flask, svc=svc, feed=feed, cap=cap, dec=dec, cfg=cfg, mask=svc.mask)
+    cfg.output_dir = tmp_path / "output"
+    cap, probe = FakeCapturer(), FakeProber()
+    feed = laf.LiveArtFeed(svc, capturer=cap, prober=probe, tick_s=0.02)
+    yield SimpleNamespace(flask=flask, svc=svc, feed=feed, cap=cap, probe=probe, cfg=cfg, mask=svc.mask)
     await feed.close()
     await http.close()
     await fsrv.close()
@@ -275,8 +256,8 @@ def test_mask_key_quantises_and_mask_factors_follow_the_page():
     f = laf.mask_factors({"brightness": 0.55, "warm_hex": "#FFB070", "warm_alpha": 0.3})
     assert f == pytest.approx((0.55, 0.55 * (0.7 + 0.3 * 0xB0 / 255), 0.55 * (0.7 + 0.3 * 0x70 / 255)))
     assert f == pytest.approx((0.55, 0.498882, 0.457471), abs=1e-6)
-    assert laf.mask_filter(laf.NEUTRAL_MASK) == "" and laf.mask_filter(None) == ""
-    assert laf.mask_filter({"brightness": 1.0, "warm_hex": "#FFFFFF", "warm_alpha": 0.8}) == ""   # white: nothing
+    assert laf.mask_factors(laf.NEUTRAL_MASK) == (1.0, 1.0, 1.0)
+    assert laf.mask_factors({"brightness": 1.0, "warm_hex": "#FFFFFF", "warm_alpha": 0.8}) == (1.0, 1.0, 1.0)
 
 
 async def test_mask_sources_are_ranked_and_a_held_value_is_latched(rig):
@@ -322,7 +303,7 @@ async def test_mask_sources_are_ranked_and_a_held_value_is_latched(rig):
     assert rig.feed._mask_now(st)[0] == (60, "#FFC871", 20)
 
 
-async def test_restart_mid_show_moving_fallback_never_starves_the_decode(rig):
+async def test_restart_mid_show_moving_fallback_keeps_the_clips_first_value(rig):
     m = MaskPusher(rig.cfg, None, None, is_frozen=lambda s: False)
     m.set_suspended(True)                                              # restored from sensor_mask.json
     rig.svc.mask = m
@@ -330,7 +311,7 @@ async def test_restart_mid_show_moving_fallback_never_starves_the_decode(rig):
     ctl.layer = "live"
     ctl.kiosk_state = {"mask": {"brightness": 0.4, "warm_hex": "#FFC871", "warm_alpha": 0.1}}
     m.latest["devtest"] = MaskValue(0.62, "#FFD6A0", 0.05)
-    rig.dec.delay = 0.3
+    rig.probe.delay = 0.3
     rig.flask.files["devtest.mp4"] = {"lm": 2000, "etag": '"m"'}
     await rig.feed.start()
     st = rig.feed.screens["devtest"]
@@ -340,9 +321,10 @@ async def test_restart_mid_show_moving_fallback_never_starves_the_decode(rig):
         ctl.kiosk_state = {"mask": {"brightness": b, "warm_hex": "#FFC871", "warm_alpha": 0.1}}
         m.latest["devtest"] = MaskValue(b + 0.2, "#FFD6A0", 0.05)
         await asyncio.sleep(0.05)
-    assert isinstance(st.committed, laf.VideoFrames) and st.have[2] == (80, "#FFC871", 20)   # the first value
-    assert len(rig.dec.calls) == 1 and rig.dec.cancelled == 0
-    assert rig.feed.lookup("devtest").status == "ok"
+    assert isinstance(st.committed, laf.ClipDesc) and st.have[2] == (80, "#FFC871", 20)   # the first value
+    assert len(rig.probe.calls) == 1
+    s = rig.feed.lookup("devtest")
+    assert s.status == "ok" and s.kind == "clip" and json.loads(s.body)["mask_tag"] == "m080FFC871020"
 
 
 async def test_mask_only_change_waits_in_normal_and_is_redone_when_held(rig):
@@ -412,77 +394,62 @@ async def test_a_running_job_survives_a_following_mask_and_not_a_held_one(rig):
     await until(lambda: st.have is not None, what="the held value committed")
     assert st.have[2] == (60, "#FFC871", 20) and len(calls) == 2
 
-def heading_live(rig, *sids):
-    """A clip is decoded only for a screen live or heading live: these screens are heading live."""
-    for sid in sids or rig.svc.screens.controllers:
-        rig.svc.screens.controllers[sid].desired = {"live": {"scene": "live-art"}}
+async def test_a_clip_is_a_descriptor_for_the_renderer(rig):
+    rig.flask.files["devtest.mp4"] = {"lm": 2000, "etag": '"m"'}
+    rig.mask.pushed["devtest"] = {"brightness": 0.55, "warm_hex": "#FFB070", "warm_alpha": 0.3}
+    await rig.feed.start()
+    st = rig.feed.screens["devtest"]
+    await until(lambda: isinstance(st.committed, laf.ClipDesc), what="the clip described")   # Normal too: a probe
+    assert rig.probe.calls == [str((rig.cfg.output_dir / "devtest.mp4").resolve())]           # the file on disk
+    assert rig.cap.calls == [] and st.vp is None and st.have[1] is None
+    s = rig.feed.lookup("devtest")
+    d = json.loads(s.body)
+    assert s.status == "ok" and s.kind == "clip" and s.etag.startswith("cm110FFB070060-")
+    assert d["kind"] == "clip" and d["ident"] == 'mp4|"m"' and d["path"] == rig.probe.calls[0]
+    assert (d["duration"], d["fps"], d["nb_frames"], d["width"], d["height"]) == (D, 24.0, 240, 1280, 720)
+    assert d["matrix"] == "bt709" and d["full_range"] is False and d["cycle_s"] == pytest.approx(CYCLE)
+    assert d["mask"] == pytest.approx([0.55, 0.498882, 0.457471], abs=1e-6)
+    assert rig.feed.lookup("devtest").etag == s.etag                    # stable: 304s
+    await asyncio.sleep(0.2)
+    assert len(rig.probe.calls) == 1                                   # once per publish
+    rig.flask.files["devtest.mp4"] = {"lm": 2001, "etag": '"m2"'}      # republished
+    await until(lambda: st.committed.ident == 'mp4|"m2"', what="the new clip described")
+    assert len(rig.probe.calls) == 2 and rig.feed.lookup("devtest").etag != s.etag
 
 
-async def test_a_clip_is_not_decoded_in_normal(rig):
+async def test_a_clips_mask_change_is_free_and_follows_the_stills_rules(rig):
+    m = rig.mask
+    m.pushed["devtest"] = dict(DIM)
     rig.flask.files["devtest.mp4"] = {"lm": 2000, "etag": '"m"'}
     await rig.feed.start()
     st = rig.feed.screens["devtest"]
-    await until(lambda: st.art is not None, what="the clip picked")
+    await until(lambda: isinstance(st.committed, laf.ClipDesc), what="the clip described")
+    tag = lambda: json.loads(rig.feed.lookup("devtest").body)["mask_tag"]   # noqa: E731
+    assert tag() == "m080FFC871020"
+    m.pushed["devtest"] = {**DIM, "brightness": 0.3}                   # Normal: waits for new art
+    await asyncio.sleep(0.15)
+    assert tag() == "m080FFC871020"
+    m.suspended = True                                                 # held: taken at once, without a probe
+    await until(lambda: tag() == "m060FFC871020", what="the held mask")
+    m.pushed["devtest"] = {**DIM, "brightness": 0.1}                   # latched for the show
+    await asyncio.sleep(0.15)
+    assert tag() == "m060FFC871020" and len(rig.probe.calls) == 1
+
+
+async def test_a_clip_is_described_during_a_cut_and_a_failed_probe_backs_off(rig):
+    other = rig.svc.screens.controllers["north-screen"]
+    other.phase = "snapshot"                                           # a cut: a still would wait, a probe doesn't
+    rig.probe.fail = True
+    rig.flask.files["devtest.mp4"] = {"lm": 2000, "etag": '"m"'}
+    await rig.feed.start()
+    st = rig.feed.screens["devtest"]
+    await until(lambda: st.fails >= 1, what="the probe failed")
     await asyncio.sleep(0.3)
-    assert rig.dec.calls == [] and st.job is None                      # Normal: no decode
-    heading_live(rig, "devtest")
-    await until(lambda: isinstance(st.committed, laf.VideoFrames), what="decode once heading live")
-
-
-async def test_clip_frames_carry_the_mask_and_blends_use_the_masked_frames(rig):
-    heading_live(rig)
-    m = rig.mask
-    m.pushed["devtest"] = {"brightness": 0.55, "warm_hex": "#FFB070", "warm_alpha": 0.3}
-    rig.flask.files["devtest.mp4"] = {"lm": 2000, "etag": '"m"'}
-    await rig.feed.start()
-    st = rig.feed.screens["devtest"]
-    await until(lambda: isinstance(st.committed, laf.VideoFrames), what="decode")
-    assert rig.dec.calls[0][4] == {"brightness": 0.55, "warm_hex": "#FFB070", "warm_alpha": 0.3}
-    assert all("-m110FFB070060-" in e for _, e in st.committed.frames)
-    a, b, _ = rig.dec.blends[0]
-    assert a.startswith("s") and b == "s00001.jpg"                    # the decode's (masked) files: masked once
-    m.pushed["devtest"] = {"brightness": 0.5, "warm_hex": "#FFB070", "warm_alpha": 0.3}   # Normal moved on
-    m.suspended = True
-    await until(lambda: st.committed.frames[0][1].count("-m100FFB070060-"), what="re-decoded for the held mask")
-    assert len(rig.dec.calls) == 2 and rig.dec.calls[1][4]["brightness"] == 0.5 and len(rig.dec.blends) == 2
-
-
-async def test_a_still_puts_back_a_clips_mask_only_redecode_on_the_freeze(rig):
-    heading_live(rig)
-    m = rig.mask
-    m.pushed["devtest"], m.pushed["north-screen"] = dict(DIM), dict(DIM)
-    rig.flask.files["devtest.mp4"] = {"lm": 2000, "etag": '"m"'}       # devtest: a clip
-    rig.flask.files["north-screen.jpg"] = {"lm": 1000, "etag": '"n"'}  # north: a still
-    await rig.feed.start()
-    dev, north = rig.feed.screens["devtest"], rig.feed.screens["north-screen"]
-    await until(lambda: isinstance(dev.committed, laf.VideoFrames) and isinstance(north.committed, laf.StillFrame),
-                what="both first frames")
-    for t in rig.feed._tasks:                                          # drive the ticks by hand, in this order
-        t.cancel()
-    await asyncio.gather(*rig.feed._tasks, return_exceptions=True)
-    m.pushed["devtest"] = m.pushed["north-screen"] = {**DIM, "brightness": 0.3}   # Normal: the sensor moved
-    rig.dec.delay = 5.0
-    m.suspended = True                                                 # the live mode's first step
-    await rig.feed._tick(dev)                                          # the clip first: its re-decode takes the lock
-    await until(lambda: len(rig.dec.calls) == 2 and rig.feed._heavy.locked(), what="the re-decode running")
-    redecode = dev.job
-    await rig.feed._tick(north)                                        # the still goes first
-    await until(lambda: north.have[2] == (60, "#FFC871", 20), timeout=1.0, what="the held still")
-    assert redecode.cancelled() and rig.dec.cancelled == 1 and dev.have[2] == (80, "#FFC871", 20)
-    rig.dec.delay = 0.0
-    await rig.feed._tick(dev)                                          # the re-decode is redone
-    await until(lambda: dev.have[2] == (60, "#FFC871", 20), what="the clip re-decoded")
-    assert len(rig.dec.calls) == 3
-    # A clip's new-art decode is never put back.
-    rig.flask.files["devtest.mp4"] = {"lm": 3000, "etag": '"m2"'}
-    rig.flask.files["north-screen.jpg"] = {"lm": 3000, "etag": '"n2"'}
-    rig.dec.delay = 0.3
-    await rig.feed._tick(dev)
-    await until(lambda: len(rig.dec.calls) == 4 and rig.feed._heavy.locked(), what="the new clip decoding")
-    await rig.feed._tick(north)
-    assert not dev.job.done() and north.job_key[0] != 'jpg|"n2"'
-    await until(lambda: dev.have[0].endswith('"m2"'), what="the new clip decoded")
-    assert rig.dec.cancelled == 1
+    assert len(rig.probe.calls) == 1 and "moov" in st.last_error      # backoff (1 s)
+    assert rig.feed.lookup("devtest").status == "warming"
+    rig.probe.fail = False
+    await until(lambda: isinstance(st.committed, laf.ClipDesc), timeout=3.0, what="retried")
+    assert st.fails == 0 and len(rig.probe.calls) == 2
 
 
 async def test_a_moving_mask_in_normal_keeps_the_failure_backoff(rig):
@@ -518,36 +485,34 @@ async def test_heavy_work_waits_for_a_cut(rig):
     await until(lambda: len(rig.cap.calls) == 1, what="capture after the cut")
 
 
+def _t0(feed, sid, now):
+    return json.loads(feed.lookup(sid, now=now).body)["cycle_t0"]
+
+
 async def test_clip_cycle_clock_and_cut_anchor(rig):
-    heading_live(rig)
     rig.flask.files["devtest.mp4"] = {"lm": 2000, "etag": '"m"'}
     await rig.feed.start()
     st = rig.feed.screens["devtest"]
-    await until(lambda: isinstance(st.committed, laf.VideoFrames), what="decode")
-    assert len(rig.dec.calls) == 1 and rig.dec.calls[0][2] == (640, 360)
-    assert 0 in rig.dec.calls[0][1] and 232 in rig.dec.calls[0][1] and len(rig.dec.calls[0][1]) < 34
+    await until(lambda: isinstance(st.committed, laf.ClipDesc), what="the clip described")
     v = st.committed
-    assert len(v.frames) == 34 and v.frames[32][1] == v.frames[0][1]  # the restart delay shows frame 0 itself
-    assert v.frames[20][1] == v.frames[23][1]                          # the hold: one frame, one ETag (304s)
-    assert v.frames[25][0].name.startswith("b232-") and v.frames[25][0].exists()   # a Pillow cross-fade blend
+    wall = rig.feed._wall
     t0 = 5000.0
     st.clocks[v.ident] = t0
-    s = rig.feed.lookup("devtest", now=t0 + 10.2)
-    assert s.kind == "video" and s.etag == v.frames[10][1] and s.next_s == pytest.approx(0.8, abs=1e-3)
-    assert rig.feed.lookup("devtest", now=t0 + CYCLE + 1.5).etag == v.frames[1][1]      # loops at the cycle
-    # A cut's anchor for this clip at clip_t = 4.52875 (cycle t = 10): the next request serves sample 10 and the
-    # cycle runs on from there.
+    assert _t0(rig.feed, "devtest", t0 + 10.2) == pytest.approx(wall(t0), abs=1e-3)   # the cycle's start, as epoch
+    assert _t0(rig.feed, "devtest", t0 + CYCLE + 1.5) == _t0(rig.feed, "devtest", t0)  # fixed: the renderer loops
+    # A cut's anchor for this clip at clip_t = 4.52875 (cycle t = 10): from the next request the cycle is there.
     key = {"base_url": "/output/devtest.mp4?t=2000000", "kind": "video", "clip_t": 4.52875,
            "mask": laf.NEUTRAL_MASK, "flags": {"nomask": False, "nocolour": False, "fit": "fit"}}
     rig.svc.screens.controllers["devtest"]._shot = (json.dumps(key, sort_keys=True), b"\x89PNG masked", 0.0)
-    t1 = 9000.0
-    assert rig.feed.lookup("devtest", now=t1).etag == v.frames[10][1]
-    assert rig.feed.lookup("devtest", now=t1 + 1.0).etag == v.frames[11][1]
-    assert rig.feed.lookup("devtest", now=t1 + 2.0).etag == v.frames[12][1]   # the same shot is not re-applied
-    # The cross-fade is ONE blend pass (out of process) of the held frame onto frame 0, its distinct weights only.
-    assert len(rig.dec.blends) == 1 and rig.dec.blends[0][1] == "s00001.jpg"
-    ws = rig.dec.blends[0][2]
-    assert len(ws) == len(set(ws)) == sum(1 for _, w in laf.plan_video(laf.ClipTimeline(D), 24.0, 240)[1] if w > 0)
+    t1 = rig.feed._now()
+    c0 = _t0(rig.feed, "devtest", t1)
+    assert c0 == pytest.approx(wall(t1) - 10.0, abs=2e-3)
+    assert v.timeline.media_time(wall(t1) - c0) == pytest.approx(4.52875, abs=2e-3)
+    assert _t0(rig.feed, "devtest", t1 + 2.0) == c0                    # the same shot is not re-applied
+    # Nothing fetched after the anchor: the cycle runs from PIN_MAX_S after it.
+    rig.svc.screens.controllers["devtest"]._shot = (json.dumps({**key, "clip_t": 0.0}, sort_keys=True), b"x", 1.0)
+    rig.feed._note_anchor(st, t1)
+    assert _t0(rig.feed, "devtest", t1 + 100.0) == pytest.approx(wall(t1 + laf.PIN_MAX_S), abs=2e-3)
 
 
 async def test_job_in_flight_is_cancelled_when_a_cut_starts(rig):
@@ -568,77 +533,39 @@ async def test_job_in_flight_is_cancelled_when_a_cut_starts(rig):
     assert len(rig.cap.calls) == 2
 
 
-async def test_decode_abandoned_when_a_cut_starts_during_it(rig):
-    heading_live(rig)
-    other = rig.svc.screens.controllers["north-screen"]
-    rig.dec.on_decode = lambda: setattr(other, "phase", "snapshot")   # the cut starts as the decode pass ends
-    rig.flask.files["devtest.mp4"] = {"lm": 2000, "etag": '"m"'}
-    await rig.feed.start()
-    st = rig.feed.screens["devtest"]
-    await until(lambda: len(rig.dec.calls) == 1 and st.job is not None and st.job.done(), what="decode abandoned")
-    assert rig.dec.blends == [] and st.committed is None and st.fails == 0     # no blends, no backoff
-    frames = rig.cfg.state_dir / "live_art" / "frames" / "devtest"
-    await until(lambda: not frames.exists() or not any(frames.iterdir()), what="its files removed")
-    rig.dec.on_decode, other.phase = None, "idle"
-    await until(lambda: isinstance(st.committed, laf.VideoFrames), what="decoded after the cut")
-    assert len(rig.dec.calls) == 2 and len(rig.dec.blends) == 1
-
-
-async def test_decode_cancelled_after_its_pass_leaves_no_files(rig):
-    heading_live(rig)
-    rig.flask.files["devtest.mp4"] = {"lm": 2000, "etag": '"m1"'}
-    real_head, gate = rig.feed._head, {"hit": 0}
-
-    async def head(sid, ext):
-        if inspect.stack()[1].function == "_work" and not gate["hit"]:
-            gate["hit"] = 1                                            # the decode is done; a newer clip lands
-            rig.flask.files["devtest.mp4"] = {"lm": 3000, "etag": '"m2"'}
-            await asyncio.sleep(0.3)                                   # _tick cancels the job here
-        return await real_head(sid, ext)
-
-    rig.feed._head = head
-    await rig.feed.start()
-    st = rig.feed.screens["devtest"]
-    await until(lambda: isinstance(st.committed, laf.VideoFrames) and st.committed.ident.endswith('"m2"'),
-                what="the newer clip decoded")
-    root = rig.cfg.state_dir / "live_art" / "frames" / "devtest"
-    await until(lambda: sorted(p.name for p in root.iterdir()) == sorted(p.name for p in st.gens),
-                what="only tracked decodes on disk")
-    assert len(rig.dec.calls) == 2
-
-
 async def test_exit_never_rewinds_the_clip_and_an_entry_reanchors(rig):
-    heading_live(rig)
     rig.flask.files["devtest.mp4"] = {"lm": 2000, "etag": '"m"'}
     ctl = rig.svc.screens.controllers["devtest"]
     await rig.feed.start()
     st = rig.feed.screens["devtest"]
-    await until(lambda: isinstance(st.committed, laf.VideoFrames), what="decode")
-    v = st.committed
-    idx = lambda s: [e for _, e in v.frames].index(s.etag)
+    await until(lambda: isinstance(st.committed, laf.ClipDesc), what="the clip described")
+    for t in rig.feed._tasks:                                          # drive the ticks by hand
+        t.cancel()
+    await asyncio.gather(*rig.feed._tasks, return_exceptions=True)
+    wall = rig.feed._wall
     key = {"base_url": "/output/devtest.mp4?t=2000000", "kind": "video", "clip_t": 4.52875,
            "mask": laf.NEUTRAL_MASK, "flags": {"nomask": False, "nocolour": False, "fit": "fit"}}
     ctl._handshake, ctl.phase = "entry", "snapshot"                    # the entry anchors at cycle t = 10
     ctl._shot = (json.dumps(key, sort_keys=True), b"png", 0.0)
     now = rig.feed._now()
-    assert idx(rig.feed.lookup("devtest", now=now)) == 10
+    anchored = _t0(rig.feed, "devtest", now)
+    assert anchored == pytest.approx(wall(now) - 10.0, abs=2e-3)
     ctl._handshake, ctl.phase, ctl.layer = None, "live", "live"
-    assert idx(rig.feed.lookup("devtest", now=now + 17.0)) == 27
     # The exit: the page is still held there, the stream still on the glass. The same shot (reused), then a new
     # one (the mask changed) with the same clip_t: neither moves the clock.
     ctl._handshake, ctl.phase = "exit", "freezing"
     await rig.feed._tick(st)
-    assert idx(rig.feed.lookup("devtest", now=now + 17.5)) == 27
+    assert _t0(rig.feed, "devtest", now + 17.5) == anchored
     ctl.phase = "snapshot"
     ctl._shot = (json.dumps({**key, "mask": {**laf.NEUTRAL_MASK, "brightness": 0.5}}, sort_keys=True), b"png", 1.0)
     await rig.feed._tick(st)
-    assert idx(rig.feed.lookup("devtest", now=now + 18.0)) == 28
+    assert _t0(rig.feed, "devtest", now + 18.0) == anchored
     ctl._handshake, ctl.phase, ctl.layer = None, "idle", "art"         # back on art
     await rig.feed._tick(st)
     # The next entry re-uses that last shot (an identical state): its start re-arms it as the anchor.
     ctl._handshake, ctl.phase = "entry", "snapshot"
     await rig.feed._tick(st)
-    assert idx(rig.feed.lookup("devtest", now=now + 25.0)) == 10
+    assert _t0(rig.feed, "devtest", now + 25.0) == pytest.approx(wall(now + 25.0) - 10.0, abs=2e-3)
 
 
 async def test_chrome_start_survives_a_cancelled_capture(tmp_path):
@@ -679,54 +606,38 @@ async def test_chrome_start_survives_a_cancelled_capture(tmp_path):
     assert closed == [1] and cap2._browser is None and starts == [1, 1]
 
 
-async def test_ffmpeg_commands_convert_the_matrix_and_blend_out_of_process(tmp_path, monkeypatch):
+async def test_ffprobe_reads_the_clip_and_its_matrix(monkeypatch):
     cmds: list[list[str]] = []
-    probe = {"streams": [{"avg_frame_rate": "24/1", "nb_frames": "289", "height": 1440, "color_space": "bt709"}],
-             "format": {"duration": "12.04"}}
+    probe = {"streams": [{"avg_frame_rate": "24/1", "nb_frames": "289", "width": 2560, "height": 1440,
+                          "color_space": "bt709", "pix_fmt": "yuv420p"}], "format": {"duration": "12.04"}}
 
     async def run(name, cmd, timeout_s):
         cmds.append(cmd)
-        if name == "ffprobe":
-            return json.dumps(probe).encode()
-        for i, arg in enumerate(cmd):                                  # write each output: "-f image2 <path>"
-            if arg == "image2":
-                Image.new("RGB", (4, 4)).save(cmd[i + 1].replace("%05d", "00001"), "JPEG")
-        return b""
+        return json.dumps(probe).encode()
 
     monkeypatch.setattr(laf, "_run", run)
-    dec = laf.FfmpegDecoder("ffmpeg")
-    info = await dec.probe("http://x/output/a.mp4")
-    assert info["in_matrix"] == "auto" and info["duration"] == pytest.approx(12.04)   # tagged: read the tag
+    pr = laf.FfmpegProbe("ffmpeg")
+    info = await pr.probe("/x/output/a.mp4")
+    assert cmds[-1][-1] == "/x/output/a.mp4" and "nice" in cmds[-1][0] and cmds[-1][1:3] == ["-n", "19"]
+    assert info == {"duration": pytest.approx(12.04), "fps": 24.0, "nb_frames": 289, "width": 2560, "height": 1440,
+                    "matrix": "bt709", "full_range": False}
+    probe["streams"][0]["color_space"] = "smpte170m"
+    assert (await pr.probe("u"))["matrix"] == "bt601"                              # tagged: the tag
     probe["streams"][0].pop("color_space")
-    assert (await dec.probe("u"))["in_matrix"] == "bt709"                          # untagged HD: BT.709
+    assert (await pr.probe("u"))["matrix"] == "bt709"                              # untagged HD: BT.709
     probe["streams"][0]["height"] = 480
-    assert (await dec.probe("u"))["in_matrix"] == "bt601"                          # untagged SD: BT.601
-    await dec.decode("http://x/output/a.mp4", [0, 5], (640, 360), tmp_path, 60, in_matrix="auto")
-    vf = cmds[-1][cmds[-1].index("-vf") + 1]
-    assert "in_color_matrix=auto:out_color_matrix=bt601:out_range=pc" in vf and vf.endswith("setsar=1,format=yuvj420p")
-    await dec.decode("u", [0], (640, 360), tmp_path, 60, mask=laf.NEUTRAL_MASK)
-    assert cmds[-1][cmds[-1].index("-vf") + 1] == vf.replace("eq(n,0)+eq(n,5)", "eq(n,0)")   # neutral: as before
-    # A mask: the page's per-channel gains on RGB, then back to the JPEG's full-range BT.601.
-    await dec.decode("u", [0, 5], (640, 360), tmp_path, 60,
-                     mask={"brightness": 0.55, "warm_hex": "#FFB070", "warm_alpha": 0.3})
-    mvf = cmds[-1][cmds[-1].index("-vf") + 1]
-    assert mvf.endswith("setsar=1,format=rgb24,colorchannelmixer=rr=0.550000:gg=0.498882:bb=0.457471,"
-                        "format=yuvj420p")
-    assert "in_color_matrix=auto:out_color_matrix=bt601:out_range=pc" in mvf
-    outs = [tmp_path / "b1.jpg", tmp_path / "b2.jpg"]
-    await dec.blend(tmp_path / "s00001.jpg", tmp_path / "s00002.jpg", [0.25, 0.5], outs, 60)
-    cmd = cmds[-1]
-    assert "nice" in cmd[0] and cmd[1:3] == ["-n", "19"]                           # niced, out of the room process
-    fc = cmd[cmd.index("-filter_complex") + 1]
-    assert "mix=inputs=2:weights='0.750000 0.250000'[o0]" in fc and "weights='0.500000 0.500000'[o1]" in fc
-    assert [cmd[i + 1] for i, a in enumerate(cmd) if a == "-map"] == ["[o0]", "[o1]"]
-    assert not any("colorchannelmixer" in a for a in cmd)                          # its inputs are masked already
+    assert (await pr.probe("u"))["matrix"] == "bt601"                              # untagged SD: BT.601
+    probe["streams"][0]["pix_fmt"] = "yuvj420p"
+    assert (await pr.probe("u"))["full_range"] is True
+    probe["streams"][0]["avg_frame_rate"] = "0/0"
+    probe["streams"][0]["r_frame_rate"] = "0/0"
+    with pytest.raises(RuntimeError):
+        await pr.probe("u")
 
 
 # -- the route --------------------------------------------------------------------------------------------------
 
 async def test_art_route_contract(rig):
-    heading_live(rig)
     app = web.Application()
     live_art.register(app, rig.svc, feed=rig.feed)
     rig.cap.delay = 0.3
@@ -759,14 +670,15 @@ async def test_art_route_contract(rig):
         rig.flask.files["devtest.mp4"] = {"lm": 2000, "etag": '"m"'}   # a newer clip
         for _ in range(300):
             r = await c.get("/api/v1/screens/devtest/art")
-            if r.headers.get("X-Art-Kind") == "video":
+            if r.headers.get("X-Art-Kind") == "clip":
                 break
             assert r.status == 200 and r.headers["ETag"] == etag       # the still until the clip is ready
             await asyncio.sleep(0.01)
-        assert r.status == 200 and 0 < float(r.headers["X-Art-Next-S"]) <= 1.0
-        assert (await r.read()).startswith(b"\xff\xd8")
+        assert r.status == 200 and r.content_type == "application/json" and "X-Art-Next-S" not in r.headers
+        d = await r.json()
+        assert d["kind"] == "clip" and d["path"].endswith("/devtest.mp4") and d["nb_frames"] == 240
         r4 = await c.get("/api/v1/screens/devtest/art", headers={"If-None-Match": r.headers["ETag"]})
-        assert r4.status in (200, 304) and r4.headers["X-Art-Kind"] == "video" and "X-Art-Next-S" in r4.headers
+        assert r4.status == 304 and r4.headers["X-Art-Kind"] == "clip"
     finally:
         await c.close()
 
