@@ -4,12 +4,14 @@ back; Pause and the Voice switch did nothing): the Sonos is driven directly and 
 
 When the karaoke sound is ``sonos:<zone>`` (settings.output):
 
-* **The mix**: one file per (song, guide level, child mode): the backing track with the lead vocal at the guide level
-  and child mode's mutes, from the song's start, with PAD_S of silence before it, as 16-bit FLAC (Sonos's documented
-  FLAC, exact seeks) ``<key>.flac`` in the render cache show_service serves to the Sonos (smsound.files: through
-  room_service's LAN door, Range/206). Made once on the mixer thread, never while someone waits for a button: the
-  song on, then its other guide levels, then the next songs to come (MIX_AHEAD), so a play, a resume, a seek or the
-  Voice switch is a Seek in a file that is already there.
+* **The mix** (29 Nov, owner: the Voice switch "stops for several seconds" instead of fading): one live mix per
+  (song, child mode, level), never a file: room_service serves it as ``/audio/<key>.wav`` (smsound/live_mix.py,
+  room_service/audio_files.py), made from the song's stems as it is sent, LIVE_LEAD_S ahead of real time: PAD_S of
+  silence, then the backing track plus the lead vocal at the Voice level read as each part is made (faded to a new
+  one over VOICE_FADE_S) and silent over child mode's words. So the Voice switch is a fade in the file the Sonos
+  already plays (heard ~2 s later), with no load, no seek and no gap; a play, a resume or a seek is a Seek in it
+  (WAV: exact). The stems are decoded to PCM once (``<render cache>/karaoke-pcm``, on the decoder thread, the song on
+  first, then the next songs to come and the background music's): there is nothing else to make.
 * **The transport** (SonosTransport): UPnP AVTransport straight to the zone's player (:1400 SOAP, on one kept-alive
   connection: a new urllib request per call measured a median 959 ms while playing, the kept one 52 ms): SetAVTransportURI
   with DIDL metadata (only when the file changes), Seek REL_TIME to a whole second, Play, Pause; every command is
@@ -69,9 +71,11 @@ FAST_HZ = 10.0                 # transport reads while a play is being anchored 
 SLOW_HZ = 2.0                  # ... and after
 FAST_S = 8.0
 PAD_S = 10.0                   # silence before every mix: any start (the lead-in, a change's gap) is a seek into it
-SR = 48000
-MIX_VERSION = 3
-MIX_AHEAD = 2                  # songs to come whose mixes are made ahead
+LIVE_VERSION = 1
+MIX_AHEAD = 2                  # songs to come whose stems are decoded ahead
+VOICE_FADE_S = 0.6             # the Voice level fades to a new one over this (in the live mix)
+PCM_DIR = "karaoke-pcm"        # the stems as PCM, in the render cache
+PCM_KEEP = 16                  # ... the newest songs' kept (~70 MB a song)
 START_S = 30.0                 # our file not moving this long after the Play: the clock runs without it (a Sonos on
                                # Wi-Fi took 22 s to take a new file in while both TVs streamed, 28 Nov)
 PLAY_RETRY_S = 2.5             # ... the Play is sent again this often meanwhile
@@ -91,8 +95,8 @@ PLAYING = ("PLAYING", "TRANSITIONING")
 UPNP_PORT = 1400
 UPNP_TIMEOUT_S = 3.0
 LOAD_TIMEOUT_S = 10.0          # the Sonos reads the file's head before it answers SetAVTransportURI
-MIX_LIBRARY = 12               # ... and the songs a person is likely to play next (the recent ones)
-BG_LEVEL = 0.18                # the background music's level in its mix (the TV page's BG_LEVEL), with the vocal
+MIX_LIBRARY = 3                # ... and the songs a person is likely to play next (the recent ones)
+BG_LEVEL = 0.18                # the background music's level (the TV page's BG_LEVEL), with the vocal
 BG_FADE_IN_S = 4.0             # ... faded in over this, from the end of its pad
 BG_END_S = 3.0                 # our background file this near its end and the Sonos not playing: it ended
 AVT = ("/MediaRenderer/AVTransport/Control", "urn:schemas-upnp-org:service:AVTransport:1")
@@ -100,6 +104,8 @@ LOG_FILE = smconfig.REPO_ROOT / "logs" / "karaoke_sonos.log"
 FFMPEG = ["ffmpeg", "-v", "error", "-y", "-threads", "2"]
 # The render cache, the Sonos's address for a file in it, and the Sonos zones: the app's (smsound).
 from smsound.files import audio_url, cache_dir, lan_host  # noqa: E402,F401
+from smsound import live_mix as LM  # noqa: E402
+import numpy as np  # noqa: E402
 
 
 class SonosFault(Exception):
@@ -226,13 +232,12 @@ def heard_ms(zone: str) -> float:
         return HEARD_MS_DEFAULT
 
 
-# ---- the mixes
+# ---- the sound (module docstring, The mix)
 
-def mix_key(sid: str, guide: float, mutes: list, level: float = 1.0) -> str:
-    key: list = ["karaoke-mix", MIX_VERSION, sid, round(guide, 3), mutes, PAD_S]
-    if abs(level - 1.0) > 1e-3:                          # the background music's quiet mix (full-level keys unchanged)
-        key += [round(level, 3), BG_FADE_IN_S]
-    return hashlib.md5(json.dumps(key).encode()).hexdigest()
+def live_key(sid: str, child: bool, level: float = 1.0) -> str:
+    """The live mix's key: one per song, child mode and level (the Voice level is not in it: it changes in the mix)."""
+    return hashlib.md5(json.dumps(["karaoke-live", LIVE_VERSION, sid, bool(child), round(level, 3), PAD_S,
+                                   BG_FADE_IN_S if level < 1 else 0]).encode()).hexdigest()
 
 
 def song_mutes(song: dict, child: bool) -> list:
@@ -248,41 +253,101 @@ def song_mutes(song: dict, child: bool) -> list:
     return mark(song.get("lyrics") or {"lines": []}, sung if isinstance(sung, list) else None)["mutes"]
 
 
-def mix_path(sid: str, guide: float, mutes: list, folder: Optional[Path] = None, level: float = 1.0) -> Path:
-    return (folder or cache_dir()) / f"{mix_key(sid, guide, mutes, level)}.flac"
-
-
-def make_mix(sid: str, guide: float, mutes: list, level: float = 1.0, folder: Optional[Path] = None,
-             urgent: bool = True) -> Path:
-    """The song's mix (module docstring, The mix) as <folder>/<key>.flac; made once. ``level`` < 1: the background
-    music's quiet mix, faded in after its pad."""
-    out = mix_path(sid, guide, mutes, folder, level)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    if out.is_file() and out.stat().st_size > 0:
-        out.touch()
-        return out
+def stems_paths(sid: str, folder: Optional[Path] = None) -> tuple[Path, Path]:
+    """The song's stems as raw PCM (s16le, stereo, live_mix.RATE): named by the m4a files they come from, so a new
+    separation makes new ones."""
     d = song_dir(sid)
-    inst, voc = d / "instrumental.m4a", d / "vocals.m4a"
-    tmp = out.with_suffix(".part.flac")
-    pad = f"adelay={int(PAD_S * 1000)}:all=1"
-    if abs(level - 1.0) > 1e-3:
-        pad += f",volume={level:.3f},afade=t=in:st={PAD_S:.3f}:d={BG_FADE_IN_S:.3f}"
-    args = ([] if urgent else ["nice", "-n", "10"]) + FFMPEG + ["-i", str(inst)]
-    if voc.is_file() and guide > 0:
-        args += ["-i", str(voc)]
-        vf = f"volume={guide:.3f}"
-        for a, b in mutes:                               # child mode: the lead vocal silent over each word
-            vf += f",volume=0:enable='between(t,{max(0.0, a):.3f},{b:.3f})'"
-        fc = f"[1:a]{vf}[v];[0:a][v]amix=inputs=2:normalize=0:duration=first,{pad}[m]"
-    else:
-        fc = f"[0:a]{pad}[m]"
-    args += ["-filter_complex", fc, "-map", "[m]", "-ar", str(SR), "-ac", "2", "-sample_fmt", "s16",
-             "-c:a", "flac", "-compression_level", "5", "-f", "flac", str(tmp)]
-    subprocess.run(args, check=True, timeout=300, capture_output=True)
-    add_seektable(tmp)
-    tmp.replace(out)
-    return out
+    tag = []
+    for stem in ("instrumental", "vocals"):
+        try:
+            st = (d / f"{stem}.m4a").stat()
+            tag.append(f"{st.st_size}:{st.st_mtime_ns}")
+        except OSError:
+            tag.append("-")
+    h = hashlib.md5("|".join(tag).encode()).hexdigest()[:10]
+    base = (folder or cache_dir()) / PCM_DIR
+    return base / f"{sid}-{h}.instrumental.s16", base / f"{sid}-{h}.vocals.s16"
 
+
+def decode_stems(sid: str, folder: Optional[Path] = None, urgent: bool = True) -> Path:
+    """Decode the song's m4a stems to PCM once (module docstring, The mix); the newest PCM_KEEP songs kept."""
+    inst, voc = stems_paths(sid, folder)
+    inst.parent.mkdir(parents=True, exist_ok=True)
+    d = song_dir(sid)
+    for src, out in ((d / "vocals.m4a", voc), (d / "instrumental.m4a", inst)):   # the instrumental last: it says done
+        if out.is_file() or (out is voc and not src.is_file()):
+            continue
+        tmp = out.with_name(out.name + ".part")
+        args = ([] if urgent else ["nice", "-n", "10"]) + FFMPEG + ["-i", str(src), "-f", "s16le", "-ac", "2",
+                                                                    "-ar", str(LM.RATE), str(tmp)]
+        subprocess.run(args, check=True, timeout=300, capture_output=True)
+        tmp.replace(out)
+    inst.touch()
+    songs = sorted({q.name.split(".")[0] for q in inst.parent.glob("*.instrumental.s16")},
+                   key=lambda n: -(inst.parent / f"{n}.instrumental.s16").stat().st_mtime)
+    for old in songs[PCM_KEEP:]:
+        for q in inst.parent.glob(f"{old}.*"):
+            q.unlink(missing_ok=True)
+    return inst
+
+
+def _pcm(path: Path) -> Optional[np.ndarray]:
+    try:
+        if not path.is_file() or path.stat().st_size < LM.FRAME_B:
+            return None
+        return np.memmap(path, dtype="<i2", mode="r").reshape(-1, 2)
+    except (OSError, ValueError):
+        return None
+
+
+class SongMix:
+    """A song's live mix (smsound/live_mix.py): PAD_S of silence, then the backing track plus the lead vocal at
+    ``gain()`` (read as each part is made, faded to over VOICE_FADE_S) and silent over child mode's ``mutes``;
+    ``level`` < 1 (the background music): all of it at that level, faded in over BG_FADE_IN_S from the song's start."""
+
+    def __init__(self, inst: np.ndarray, voc: Optional[np.ndarray], gain: Callable[[], float], mutes: list,
+                 level: float = 1.0, rate: int = 0) -> None:
+        self.inst, self.voc, self.gain, self.level = inst, voc, gain, level
+        self.rate = rate or LM.RATE
+        self.pad = int(round(PAD_S * self.rate))
+        self.n = len(inst) if voc is None else min(len(inst), len(voc))
+        self.frames = self.pad + self.n
+        self.mutes = [(int(a * self.rate), int(b * self.rate)) for a, b in mutes]
+
+    def reader(self) -> Callable[[int, int], np.ndarray]:
+        state: dict = {"g": None}
+
+        def read(f0: int, n: int) -> np.ndarray:
+            out = np.zeros((n, 2), dtype=np.float32)
+            s0 = f0 - self.pad
+            a, b = max(s0, 0), min(s0 + n, self.n)
+            if b > a:
+                seg = self.inst[a:b].astype(np.float32)
+                if self.voc is not None:
+                    try:
+                        target = max(0.0, min(1.0, float(self.gain())))
+                    except Exception:  # noqa: BLE001
+                        target = state["g"] if state["g"] is not None else 0.0
+                    g0 = target if state["g"] is None else state["g"]
+                    m = b - a
+                    if abs(target - g0) < 1e-4:
+                        env = np.full(m, target, dtype=np.float32)
+                    else:
+                        k = np.arange(1, m + 1, dtype=np.float32) / (VOICE_FADE_S * self.rate)
+                        env = (g0 + np.sign(target - g0) * np.minimum(k, abs(target - g0))).astype(np.float32)
+                    state["g"] = float(env[-1])
+                    for ma, mb in self.mutes:
+                        lo, hi = max(ma, a), min(mb, b)
+                        if hi > lo:
+                            env[lo - a:hi - a] = 0.0
+                    seg += self.voc[a:b].astype(np.float32) * env[:, None]
+                if self.level < 1.0:
+                    t = np.arange(a, b, dtype=np.float32) / (BG_FADE_IN_S * self.rate)
+                    seg *= (self.level * np.minimum(1.0, t))[:, None]
+                out[a - s0:b - s0] = seg
+            return np.clip(out, -32768, 32767).astype("<i2")
+
+        return read
 
 SEEK_EVERY_S = 1.0
 _CRC8 = []
@@ -374,35 +439,25 @@ def add_seektable(path: Path) -> None:
         f.write(new)
 
 
-class _Mixer:
-    """The mixer thread: wanted mixes, the most urgent first (module docstring, The mix)."""
+class _Decoder:
+    """The decoder thread: songs whose stems are wanted as PCM, the most urgent first (module docstring, The mix)."""
 
-    def __init__(self, make: Callable[..., Path]) -> None:
-        self.make = make
+    def __init__(self, make: Callable[..., Path], folder: Optional[Path] = None) -> None:
+        self.make, self.folder = make, folder
         self.cv = threading.Condition()
-        self.want: list[tuple] = []                      # (sid, guide, mutes), urgent first
-        self.ready: dict[str, Path] = {}
+        self.want: list[str] = []                        # song ids, urgent first
         self.failed: dict[str, str] = {}
         self.busy: Optional[str] = None
         self.first: Optional[str] = None
 
-
-    def ask(self, items: list[tuple]) -> None:
+    def ask(self, sids: list[str]) -> None:
         with self.cv:
-            self.want = [it for it in items if mix_key(*it) not in self.ready]
-            self.first = mix_key(*items[0]) if items else None
+            self.want = [s for s in sids if not self.ready(s)]
+            self.first = sids[0] if sids else None
             self.cv.notify_all()
 
-    def get(self, sid: str, guide: float, mutes: list, level: float = 1.0) -> Optional[Path]:
-        k = mix_key(sid, guide, mutes, level)
-        p = self.ready.get(k)
-        if p is not None and p.is_file():
-            return p
-        p = mix_path(sid, guide, mutes, level=level)
-        if p.is_file() and p.stat().st_size > 0:
-            self.ready[k] = p
-            return p
-        return None
+    def ready(self, sid: str) -> bool:
+        return stems_paths(sid, self.folder)[0].is_file()
 
     def run(self) -> None:
         while True:
@@ -412,28 +467,25 @@ class _Mixer:
             self.run_once()
 
     def run_once(self) -> None:
-        """Make the first wanted mix (the tests call this; the thread loops on it)."""
+        """Decode the first wanted song (the tests call this; the thread loops on it)."""
         with self.cv:
             if not self.want:
                 return
-            item = self.want[0]
-            urgent = mix_key(*item) == self.first           # the song on (or next): never niced
-        k = mix_key(*item)
-        if self.get(*item) is None and k not in self.failed:
-            self.busy = k
+            sid = self.want[0]
+            urgent = sid == self.first                   # the song on (or next): never niced
+        if not self.ready(sid) and sid not in self.failed:
+            self.busy = sid
             t = time.monotonic()
             try:
-                p = self.make(*item, urgent=urgent)
-                self.ready[k] = p
-                log.info("mix %s (song %s, guide %.2f%s) made in %.1f s", k[:8], item[0], item[1],
-                         ", child" if item[2] else "", time.monotonic() - t)
+                self.make(sid, urgent=urgent)
+                log.info("stems %s decoded in %.1f s", sid, time.monotonic() - t)
             except Exception as e:  # noqa: BLE001
-                self.failed[k] = str(e)
-                log.exception("mix %s for %s", k[:8], item[0])
+                self.failed[sid] = str(e)
+                log.exception("stems for %s", sid)
             finally:
                 self.busy = None
         with self.cv:
-            if self.want and self.want[0] == item:
+            if self.want and self.want[0] == sid:
                 self.want.pop(0)
 
 
@@ -441,7 +493,8 @@ class KaraokeSonos:
     """The driver (module docstring): ``start()`` its threads."""
 
     def __init__(self, store: Store, *, transport_factory: Optional[Callable[[str], Any]] = None,
-                 mixer: Callable[..., Path] = make_mix, url_for: Callable[[str], str] = audio_url,
+                 mixer: Callable[..., Path] = decode_stems,
+                 url_for: Callable[[str], str] = lambda k: audio_url(k, "wav"),
                  room_switching: Optional[Callable[[], bool]] = None,
                  in_karaoke: Optional[Callable[[], bool]] = None,
                  mono: Callable[[], float] = time.monotonic, wall: Callable[[], float] = time.time,
@@ -449,12 +502,14 @@ class KaraokeSonos:
         self.store = store
         self._sleep = sleep
         self._factory = transport_factory or (lambda zone: SonosTransport(zone_ip(zone) or "", clock=mono))
-        self._mixer = _Mixer(mixer)
+        self._mixer = _Decoder(mixer)
+        self._live_srcs: dict[str, Path] = {}            # live mixes registered (key -> the PCM they read)
+        self._guide_seen: Optional[float] = None
         self._url_for, self._mono, self._wall = url_for, mono, wall
         self._switching = room_switching or self._room_switching
         self._tp: Any = None
         self._zone: Optional[str] = None
-        self._placed: Optional[tuple] = None             # the play the Sonos is on: (zone, rev, sid, guide, child)
+        self._placed: Optional[tuple] = None             # the play the Sonos is on: (zone, rev, sid, child)
         self._seen: Optional[tuple] = None               # ... and the last one asked for (its "change" event)
         self._play: Optional[dict] = None                # its anchoring state
         self._ours: bool = False                         # the Sonos plays our file now (so a stop pauses it)
@@ -548,44 +603,63 @@ class KaraokeSonos:
             if stopped and coming:
                 self._preload(zone, coming[0], guide, child)
             return
-        want = (zone, p.get("rev"), song.get("id"), round(guide, 3), child)
+        if self._guide_seen is not None and abs(guide - self._guide_seen) > 1e-3:
+            self._note("voice", guide=guide)             # in the live mix: no new file, no seek (it fades)
+        self._guide_seen = guide
+        want = (zone, p.get("rev"), song.get("id"), child)
         if want != self._placed:
             if want != self._seen:                       # when a change reached the driver (the e2e splits its time)
                 self._seen = want
-                self._note("change", rev=want[1], guide=want[3])
+                self._note("change", rev=want[1], guide=guide)
             self._place(zone, p, song, guide, child, want)
         else:
             self._follow(p)
 
     def _ask_mixes(self, song: dict, coming: list[dict], guide: float, child: bool) -> None:
-        items: list[tuple] = []
+        sids: list[str] = []
         if song.get("status") == "ready":
-            items.append((song["id"], guide, song_mutes(song, child)))
-            from .store import GUIDE_LEVELS
-            items += [(song["id"], g, song_mutes(song, child)) for g in GUIDE_LEVELS if abs(g - guide) > 1e-3]
-        if self._bg_pick:                                # the background music's next song, quiet
-            s = self.store.s["songs"].get(self._bg_pick) or {}
-            if s.get("status") == "ready":
-                items.append((self._bg_pick, 0.0 if child else 1.0, song_mutes(dict(s), child), BG_LEVEL))
-        items += [(s["id"], guide, song_mutes(s, child)) for s in coming if s.get("status") == "ready"]
+            sids.append(song["id"])
+        sids += [s["id"] for s in coming if s.get("status") == "ready"]
+        if self._bg_pick:
+            sids.append(self._bg_pick)
         try:
             for sid in self.store.background()[:MIX_LIBRARY]:
-                s = self.store.s["songs"].get(sid) or {}
-                if s.get("status") == "ready" and all(i[0] != sid or i[1] != guide for i in items):
-                    items.append((sid, guide, song_mutes(dict(s), child)))
+                if (self.store.s["songs"].get(sid) or {}).get("status") == "ready":
+                    sids.append(sid)
         except Exception:  # noqa: BLE001 - only a head start
             pass
-        if [mix_key(*i) for i in items] != [mix_key(*i) for i in self._mixer.want]:
-            self._mixer.ask(items)
+        sids = list(dict.fromkeys(sids))
+        if [x for x in sids if not self._mixer.ready(x)] != self._mixer.want:
+            self._mixer.ask(sids)
+
+    def _live(self, song: dict, child: bool, level: float = 1.0) -> Optional[str]:
+        """The song's live mix key (registered with smsound.live_mix), or None while its stems are being decoded."""
+        sid = song.get("id") or ""
+        if not self._mixer.ready(sid):
+            return None
+        inst_p, voc_p = stems_paths(sid, self._mixer.folder)
+        key = live_key(sid, child, level)
+        if self._live_srcs.get(key) != inst_p or LM.get(key) is None:
+            inst, voc = _pcm(inst_p), _pcm(voc_p)
+            if inst is None:
+                return None
+            if level < 1.0:
+                fixed = 0.0 if child else 1.0
+                gain: Callable[[], float] = lambda: fixed
+            else:
+                gain = lambda: float(self.store.s["settings"].get("guide") or 0.0)
+            LM.register(key, SongMix(inst, voc, gain, song_mutes(song, child), level))
+            self._live_srcs[key] = inst_p
+        return key
 
     def _preload(self, zone: str, song: dict, guide: float, child: bool) -> None:
         """The next song's file onto the Sonos while the room waits in karaoke (module docstring, Preloading)."""
         if song.get("status") != "ready":
             return
-        mix = self._mixer.get(song["id"], guide, song_mutes(song, child))
-        if mix is None:
+        key = self._live(song, child)
+        if key is None:
             return
-        uri = self._url_for(mix.stem)
+        uri = self._url_for(key)
         pre, now = self._pre, self._mono()
         if pre is not None and pre["uri"] == uri:
             if pre["phase"] != "playing" or now - pre["last"] < 0.2:
@@ -618,7 +692,7 @@ class KaraokeSonos:
             self._note("preload-failed", why=str(e)[:80])
             return
         self._pre = {"uri": uri, "t": now, "last": now, "phase": "playing"}
-        self._note("preload", song=song["id"], uri=mix.stem[:8])
+        self._note("preload", song=song["id"], uri=key[:8])
 
     def _background(self, zone: str, child: bool) -> bool:
         """The music while nothing plays (owner, 27-28 Nov; the TV page's KaraokeLayer plays it when the sound is a
@@ -671,10 +745,9 @@ class KaraokeSonos:
         sid = self._bg_pick
         with self.store.lock:
             song = dict(self.store.s["songs"].get(sid) or {})
-        g, mutes = (0.0 if child else 1.0), song_mutes(song, child)
-        mix = self._mixer.get(sid, g, mutes, BG_LEVEL)
-        if mix is None:
-            if mix_key(sid, g, mutes, BG_LEVEL) in self._mixer.failed:
+        key = self._live(song, child, BG_LEVEL)
+        if key is None:
+            if sid in self._mixer.failed:
                 self._bg_pick = None                     # another one next time
                 lst = [x for x in lst if x != sid]
                 return bool(lst)
@@ -686,7 +759,7 @@ class KaraokeSonos:
                     self._bg = {"sid": None, "uri": None, "t": now, "last": now, "dur": 0.0, "phase": "theirs"}
                     self._note("background-skipped", why="the Sonos is playing something else")
                 return True                              # music of someone's on: never interrupted
-            uri = self._url_for(mix.stem)
+            uri = self._url_for(key)
             tp.load(uri, "Karaoke: music")
             self._uri = uri
             tp.seek(max(0, int(PAD_S) - 1))
@@ -760,15 +833,14 @@ class KaraokeSonos:
     def _place(self, zone: str, p: dict, song: dict, guide: float, child: bool, want: tuple) -> None:
         """Put the Sonos where the player is: the file there, a whole-second seek, Play; the clock held meanwhile."""
         st, rev = self.store, int(p.get("rev") or 0)
-        mutes = song_mutes(song, child)
-        mix = self._mixer.get(song["id"], guide, mutes)
+        key = self._live(song, child)
         pos = st.position()
         # A change while the song runs on (the Voice, a mute, unmute: the player's clock isn't held) doesn't hold it:
         # the Sonos starts ahead, where the song will be when its sound comes back (29 Nov: holding put the song back
         # ~3.5 s at every Voice change), and its first ticks place the lyrics as on any start.
         running = not p.get("held") and self._held_since is None and p.get("state") == "playing"
         if running:
-            lead = SAME_FILE_LEAD_S if mix is not None and same_uri(self._uri, self._url_for(mix.stem)) else NEW_FILE_LEAD_S
+            lead = SAME_FILE_LEAD_S if key is not None and same_uri(self._uri, self._url_for(key)) else NEW_FILE_LEAD_S
             f0 = math.ceil(pos + PAD_S + lead)
         else:
             f0 = max(0, math.floor(pos + PAD_S))        # the whole second in the file the Sonos starts at
@@ -777,23 +849,28 @@ class KaraokeSonos:
             self._held_since = self._mono()
             st.hold(rev, s0)
             self._note("hold", rev=rev, song=song["id"], at=round(s0, 2))
-        if mix is None:
-            k = mix_key(song["id"], guide, mutes)
-            if k in self._mixer.failed:
-                self.error = f"The song's sound couldn't be made: {self._mixer.failed[k][:120]}"
+        if key is None:
+            if song["id"] in self._mixer.failed:
+                self.error = f"The song's sound couldn't be made: {self._mixer.failed[song['id']][:120]}"
                 self._release(rev, "mix failed")
                 self._placed = want
             return                                       # the mixer is on it: held, and asked again next loop
         if self._held_since is not None and self._mono() - self._held_since < MODE_WAIT_S and self._switching_now():
             return                                       # the room is still switching into the mode: held
         tp = self._transport(zone)
-        uri = self._url_for(mix.stem)
+        uri = self._url_for(key)
         title = str(song.get("title") or "Karaoke")
         if child:
             from .profanity import mask_text
             title = mask_text(title)
         self.error = None
         t_put = self._mono()
+        if self._uri is not None:
+            try:                                         # still ours on it? (a calibration, the Sonos app: 29 Nov)
+                if not same_uri(tp.read()[1], self._uri):
+                    self._uri = None
+            except Exception:  # noqa: BLE001 - unreadable: the load below finds out
+                pass
         try:
             if not same_uri(self._uri, uri):
                 tp.load(uri, f"Karaoke: {title}")
@@ -942,22 +1019,15 @@ class KaraokeSonos:
             self._anchor_t0(pl, (a + b) / 2, f"reads{len(cons)}:{round((b - a) * 1000)}ms")
 
     def premix(self, sid: str) -> None:
-        """The song's mixes at every guide level, now (the e2e eval's test song: a queued song has them made
-        ahead)."""
-        from .store import GUIDE_LEVELS
-        with self.store.lock:
-            song = dict(self.store.s["songs"].get(sid) or {})
-            child = bool(self.store.s["settings"].get("child_mode"))
-        mutes = song_mutes(song, child)
-        for g in GUIDE_LEVELS:
-            if self._mixer.get(sid, g, mutes) is None:
-                self._mixer.ready[mix_key(sid, g, mutes)] = self._mixer.make(sid, g, mutes, urgent=True)
+        """The song's stems decoded now (the e2e eval's test song: a queued song has them decoded ahead)."""
+        if not self._mixer.ready(sid):
+            self._mixer.make(sid, urgent=True)
 
     # ---- for the eval and the page
     def view(self) -> dict:
         return {"error": self.error, "placed": list(self._placed) if self._placed else None, "uri": self._uri,
                 "ours": self._ours, "held": self._held_since is not None, "mixing": self._mixer.busy,
-                "mixes_wanted": len(self._mixer.want), "events": self.events[-60:]}
+                "stems_wanted": len(self._mixer.want), "events": self.events[-60:]}
 
 
 def _log_to_file() -> None:

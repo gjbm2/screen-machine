@@ -82,20 +82,23 @@ def _ready(st, title, secs, first_line=2.0):
 def rig(tmp_path, monkeypatch):
     monkeypatch.setattr(sonos_out, "heard_ms", lambda zone: 0.0)
     monkeypatch.setattr(sonos_out, "cache_dir", lambda: tmp_path / "cache")
+    songs = tmp_path / "songs"
+    monkeypatch.setattr(sonos_out, "song_dir", lambda sid: songs / sid)
     st = Store(tmp_path / "state.json")
     clock = Clock()
     sonos = FakeSonos(clock)
     made: list = []
     room = {"switching": False}
 
-    def mixer(sid, guide, mutes, level=1.0, urgent=True):
-        made.append((sid, guide, mutes, urgent))
-        p = tmp_path / "cache" / f"{sonos_out.mix_key(sid, guide, mutes, level)}.flac"
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_bytes(b"fLaC")
-        return p
+    def mixer(sid, urgent=True):                     # the stems decoded: a second of PCM each
+        made.append((sid, urgent))
+        inst, voc = sonos_out.stems_paths(sid)
+        inst.parent.mkdir(parents=True, exist_ok=True)
+        voc.write_bytes(b"\0" * 4 * 44100)
+        inst.write_bytes(b"\0" * 4 * 44100)
+        return inst
 
-    d = KaraokeSonos(st, transport_factory=lambda zone: sonos, mixer=mixer, url_for=lambda k: f"http://lan/x/{k}.flac",
+    d = KaraokeSonos(st, transport_factory=lambda zone: sonos, mixer=mixer, url_for=lambda k: f"http://lan/x/{k}.wav",
                      room_switching=lambda: room["switching"], mono=clock,
                      sleep=lambda s: setattr(clock, "t", clock.t + s))
     st.settings(output="sonos:living")
@@ -122,8 +125,8 @@ def test_the_song_clock_waits_for_the_mix_and_the_mode_switch_then_follows_the_s
     assert _held(st) and st.position() == pytest.approx(-6.0)   # a whole second: where the Sonos is sent
     run(1, mix=False)                                # the mix isn't made yet: held, nothing sent
     assert sonos.calls == [] and _held(st)
-    run(3)                                           # made, but the room is still switching: held
-    assert made[0][:2] == (sid, 0.0) and made[0][3] is True and sonos.calls == [] and _held(st)
+    run(3)                                           # decoded, but the room is still switching: held
+    assert made[0] == (sid, True) and sonos.calls == [] and _held(st)
     room["switching"] = False
     clock.t += 0.5                                   # the room's state is read every 0.5 s
     run(1)
@@ -180,36 +183,60 @@ def test_pause_resume_and_seek_move_the_sonos_in_the_same_file(rig):
     assert sonos.names().count("load") == loads
 
 
-def test_the_voice_switch_is_a_mix_made_ahead_loaded_where_the_song_is(rig):
-    st, d, sonos, clock, made, room, run = rig
-    sid = _ready(st, "a", 100.0)
-    st.queue_add(sid)
-    run(3)
-    assert {m[1] for m in made} == {0.0, 0.25, 1.0}  # the other guide levels made ahead
-    st.control("seek", pos_s=30.0)
-    run(2)
-    st.settings(guide=1.0)
-    run(2)
-    assert sonos.calls[-3][0] == "load" and sonos_out.mix_key(sid, 1.0, []) in sonos.calls[-3][1]
-    assert sonos.calls[-2][0] == "seek" and 39 <= sonos.calls[-2][1] <= 41
-    assert sonos.state == "PLAYING"
-
-
-def test_a_voice_switch_while_the_song_runs_never_holds_or_rewinds_the_lyrics(rig):
-    """29 Nov: the Voice switch held the clock while the new file loaded: the song went back ~3.5 s each time."""
+def test_the_voice_switch_changes_the_live_mix_with_no_new_file_no_seek_and_no_hold(rig):
+    """29 Nov (owner: "why doesn't it fade between them still? now it stops for several seconds"): a file per Voice
+    level made each switch a new file on the Sonos (2-3 s of silence). One live mix: the switch is only a fade in it."""
     st, d, sonos, clock, made, room, run = rig
     sid = _ready(st, "a", 100.0)
     st.queue_add(sid)
     run(20)
     assert not _held(st) and d._play["t0"] is not None
-    pos = st.position()
-    st.settings(guide=1.0)
-    run(1)
-    assert sonos.calls[-3][0] == "load" and sonos_out.mix_key(sid, 1.0, []) in sonos.calls[-3][1]
-    assert sonos.calls[-2] == ("seek", __import__("math").ceil(pos + PAD_S + sonos_out.NEW_FILE_LEAD_S))
-    assert not _held(st) and st.position() >= pos
-    run(15)
-    assert not _held(st) and abs(d._play["t0"] - sonos.t0) < 0.2
+    calls, pos = len(sonos.calls), st.position()
+    for g in (1.0, 0.25, 0.0):
+        st.settings(guide=g)
+        run(2)
+    assert sonos.names()[calls:].count("load") == 0 and sonos.names()[calls:].count("seek") == 0
+    assert sonos.state == "PLAYING" and not _held(st) and st.position() >= pos
+    assert any(e["ev"] == "voice" for e in d.events)
+
+
+def test_the_live_mix_fades_the_vocal_to_a_new_level_and_mutes_childs_words():
+    import numpy as np
+    rate = 1000
+    n = 5 * rate
+    inst = np.zeros((n, 2), dtype="<i2")
+    voc = np.full((n, 2), 10000, dtype="<i2")
+    g = {"v": 0.0}
+    mix = sonos_out.SongMix(inst, voc, lambda: g["v"], [[3.0, 3.5]], rate=rate)
+    pad = int(PAD_S * rate)
+    assert mix.frames == pad + n
+    read = mix.reader()
+    assert np.abs(read(0, pad)).max() == 0                       # the pad: silence
+    assert np.abs(read(pad, rate)).max() == 0                    # guide 0: no vocal
+    g["v"] = 1.0
+    a = read(pad + rate, rate)[:, 0].astype(float)               # faded up over VOICE_FADE_S, not a step
+    k = int(sonos_out.VOICE_FADE_S * rate)
+    assert a[0] < 100 and 4000 < a[k // 2] < 6000 and a[k + 5] == 10000
+    b = read(pad + 3 * rate, rate)[:, 0]                         # the muted word (3.0-3.5 s): out
+    assert b[: rate // 2].max() == 0 and b[rate // 2 + 5:].min() == 10000
+    bg = sonos_out.SongMix(np.full((n, 2), 10000, dtype="<i2"), None, lambda: 1.0, [], level=0.5, rate=rate)
+    c = bg.reader()(pad, n)[:, 0].astype(float)                  # the background: faded in, then at its level
+    assert c[0] == 0 and c[-1] == 5000
+
+
+def test_the_live_wav_header_and_ranges_are_exact():
+    import struct
+
+    import numpy as np
+    from smsound import live_mix as LM
+    rate, n = 1000, 3000
+    src = sonos_out.SongMix(np.arange(n * 2, dtype="<i2").reshape(n, 2) % 100, None, lambda: 0.0, [], rate=rate)
+    read = src.reader()
+    whole = LM.read_bytes(src, read, 0, LM.size_b(src))
+    assert len(whole) == LM.size_b(src) and whole[:4] == b"RIFF" and whole[8:12] == b"WAVE"
+    assert struct.unpack("<I", whole[24:28])[0] == rate and struct.unpack("<I", whole[40:44])[0] == src.frames * 4
+    for start, m in ((44, 400), (1001, 37), (40, 10), (LM.size_b(src) - 7, 7)):   # any byte range, mid-frame too
+        assert LM.read_bytes(src, src.reader(), start, m) == whole[start:start + m]
 
 
 def test_a_refused_pause_is_sent_again_and_a_stuck_one_becomes_a_stop(rig):
@@ -279,37 +306,23 @@ def test_another_output_pauses_the_sonos(rig, monkeypatch):
     assert sonos.state == "PAUSED_PLAYBACK"
 
 
-def test_make_mix_pads_the_song_and_mixes_the_vocal_with_mutes(tmp_path, monkeypatch):
+def test_decode_stems_makes_pcm_once_named_by_the_stems(tmp_path, monkeypatch):
     import subprocess
 
     import numpy as np
-    import soundfile as sf
     d = tmp_path / "song"
     d.mkdir()
     for name, f in (("instrumental", 220), ("vocals", 880)):
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"sine=frequency={f}:duration=4",
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"sine=frequency={f}:duration=2",
                         "-c:a", "aac", str(d / f"{name}.m4a")], check=True)
     monkeypatch.setattr(sonos_out, "song_dir", lambda sid: d)
-    out = sonos_out.make_mix("k1", 1.0, [[2.0, 2.5]], folder=tmp_path / "cache")
-    assert out.suffix == ".flac" and len(out.stem) == 32
-    info = sf.info(str(out))
-    assert info.samplerate == 48000 and info.subtype == "PCM_16"
-    a, sr = sf.read(str(out))
-    assert abs(len(a) / sr - (4.0 + PAD_S)) < 0.15             # the whole song, after the pad
-    seg = lambda t0, t1: np.abs(a[int((t0 + PAD_S) * sr):int((t1 + PAD_S) * sr), 0]).max()
-    assert np.abs(a[: int((PAD_S - 0.1) * sr)]).max() < 1e-3     # the pad is silent
-    assert seg(2.1, 2.4) < seg(1.2, 1.8) * 0.8                  # the vocal is out over the muted word
-    raw, i, kinds = out.read_bytes(), 4, []
-    while True:                                                  # a seek table (Sonos seeks with one Range request)
-        kinds.append(raw[i] & 0x7F)
-        n = int.from_bytes(raw[i + 1:i + 4], "big")
-        if kinds[-1] == 3:
-            assert n // 18 >= 13                                 # a point a second, pad included
-        if raw[i] & 0x80:
-            break
-        i += 4 + n
-    assert 3 in kinds
-    assert sonos_out.make_mix("k1", 1.0, [[2.0, 2.5]], folder=tmp_path / "cache") == out   # made once
+    inst = sonos_out.decode_stems("k1", folder=tmp_path / "cache")
+    a = sonos_out._pcm(inst)
+    assert a is not None and a.shape[1] == 2 and abs(len(a) / 44100 - 2.0) < 0.1
+    assert sonos_out._pcm(sonos_out.stems_paths("k1", tmp_path / "cache")[1]) is not None
+    m = inst.stat().st_mtime_ns
+    assert sonos_out.decode_stems("k1", folder=tmp_path / "cache") == inst and np.asarray(a).any()
+    assert inst.stat().st_mtime_ns >= m                          # made once (touched)
 
 
 def test_in_karaoke_with_nothing_on_the_next_song_is_preloaded_then_play_needs_no_new_file(rig):
@@ -340,7 +353,7 @@ def test_in_karaoke_with_nothing_chosen_the_background_music_plays_quietly_one_s
     run(3)
     st.control("stop")
     run(3)
-    bg_a = sonos_out.mix_key(a, 1.0, [], sonos_out.BG_LEVEL)
+    bg_a = sonos_out.live_key(a, False, sonos_out.BG_LEVEL)
     assert sonos.state == "PLAYING" and bg_a in sonos.uri
     assert sonos.calls[-2] == ("seek", int(sonos_out.PAD_S) - 1)
     loads = sonos.names().count("load")
@@ -356,7 +369,7 @@ def test_in_karaoke_with_nothing_chosen_the_background_music_plays_quietly_one_s
     assert sonos.state == "PLAYING" and bg_a not in sonos.uri and sonos.names().count("load") == loads + 1
     st.queue_add(b)                                  # a song: its own (full) file replaces the music
     run(4)
-    assert sonos_out.mix_key(b, 0.0, []) in sonos.uri
+    assert sonos_out.live_key(b, False) in sonos.uri
 
 
 def test_the_background_music_never_plays_over_someone_elses_music_or_outside_karaoke(rig):

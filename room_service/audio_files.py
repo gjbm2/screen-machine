@@ -1,4 +1,7 @@
-"""GET /audio/<key>.flac (or .mp3): the app's sound files for a Sonos (smsound.files: karaoke's mixes, the speaker calibration's
+"""GET /audio/<key>.wav: a live mix (smsound/live_mix.py: karaoke on a Sonos), made as it is sent, LIVE_LEAD_S ahead of
+real time and no further, so a change to the mix is heard that much later (send_live).
+
+GET /audio/<key>.flac (or .mp3): the app's sound files for a Sonos (smsound.files: karaoke's mixes, the speaker calibration's
 chirps), served by room_service itself from the render cache, ``audio/flac``, ``no-cache``, with Range/206 and HEAD. The same
 files show_service serves at /show/api/v1/piano/audio/<key>.flac, without the hop: through room's proxy into a busy
 show_service each of the Sonos's reads took up to ~1 s in karaoke (28 Nov), and a new karaoke mix took 5-10 s to start.
@@ -103,8 +106,77 @@ async def send_paced(request: web.Request, path: Path, ctype: str) -> web.Stream
     return resp
 
 
+LIVE_LEAD_S = 2.0             # a live mix (smsound.live_mix): this much of it sent ahead of real time, no more
+LIVE_CHUNK_S = 0.1
+
+
+async def send_live(request: web.Request, key: str, src) -> web.StreamResponse:
+    """A live mix's WAV (smsound/live_mix.py), made as it is sent: the first LIVE_LEAD_S at once, then in real time,
+    so a change to the mix is heard about LIVE_LEAD_S later. ?lead=<s> for measuring it."""
+    from smsound import live_mix as LM
+    size = LM.size_b(src)
+    start, end, status = 0, size - 1, 200
+    rng = request.headers.get("Range")
+    if rng:
+        m = RANGE.match(rng.strip())
+        if not m or (m.group(1) == "" and m.group(2) == ""):
+            return web.Response(status=416, headers={"Content-Range": f"bytes */{size}"})
+        if m.group(1) == "":
+            start = max(0, size - int(m.group(2)))
+        else:
+            start = int(m.group(1))
+            end = min(int(m.group(2)), size - 1) if m.group(2) else size - 1
+        if start >= size or start > end:
+            return web.Response(status=416, headers={"Content-Range": f"bytes */{size}"})
+        status = 206
+    headers = {"Content-Type": "audio/wav", "Cache-Control": "no-cache", "Accept-Ranges": "bytes",
+               "Content-Length": str(end - start + 1)}
+    if status == 206:
+        headers["Content-Range"] = f"bytes {start}-{end}/{size}"
+    resp = web.StreamResponse(status=status, headers=headers)
+    await resp.prepare(request)
+    if request.method == "HEAD":
+        return resp
+    try:
+        lead = max(0.2, float(request.query.get("lead", LIVE_LEAD_S)))
+    except ValueError:
+        lead = LIVE_LEAD_S
+    bps = src.rate * LM.FRAME_B
+    chunk = max(LM.FRAME_B, int(LIVE_CHUNK_S * src.rate) * LM.FRAME_B)
+    read = src.reader()
+    loop = asyncio.get_running_loop()
+    t_start, sent, why, pos = loop.time(), 0, "sent", start
+    try:
+        while pos <= end:
+            n = min(chunk, end - pos + 1)
+            ahead = sent / bps - (loop.time() - t_start)
+            if ahead > lead:
+                await asyncio.sleep(ahead - lead)
+            data = LM.read_bytes(src, read, pos, n)
+            if not data:
+                break
+            await resp.write(data)
+            pos += len(data)
+            sent += len(data)
+        await resp.write_eof()
+    except ConnectionResetError:
+        why = "let go"
+    log.info("live %s from %d: %s %d KB in %.2f s", key[:8], start, why, sent // 1024, loop.time() - t_start)
+    return resp
+
+
 def register(app: web.Application, svc) -> None:
     from smsound.files import cache_dir
+
+    async def live(request: web.Request) -> web.StreamResponse:
+        from smsound import live_mix
+        key = request.match_info.get("key", "")
+        src = live_mix.get(key) if KEY.match(key) else None
+        if src is None:
+            return web.json_response({"error": "not_found", "detail": "There's no live sound with that key."}, status=404)
+        return await send_live(request, key, src)
+
+    app.router.add_get(r"/audio/{key}.wav", live)
 
     async def audio(request: web.Request) -> web.StreamResponse:
         key, ext = request.match_info.get("key", ""), request.match_info.get("ext", "flac")

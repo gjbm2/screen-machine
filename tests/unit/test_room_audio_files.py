@@ -78,3 +78,31 @@ def test_a_seek_gets_the_burst_and_the_first_byte_only_the_head(tmp_path, monkey
         return await first_256k(c, {}), await first_256k(c, {"Range": "bytes=4096-"})
     head, seek = _run(tmp_path, monkeypatch, fn)
     assert head > 0.7 and seek < 0.3                       # (256 - 32) KB at 250 KB/s; the seek's 256 KB at once
+
+
+def test_a_live_mix_is_served_as_wav_with_exact_ranges_lead_s_ahead_then_in_real_time(tmp_path, monkeypatch):
+    import numpy as np
+
+    from smsound import live_mix as LM
+
+    class Src:                                       # 4 s at 8 kHz: frame i is (i, -i) (mod 2^15)
+        rate, frames = 8000, 32000
+
+        def reader(self):
+            return lambda f0, n: np.stack([np.arange(f0, f0 + n) % 32000, -(np.arange(f0, f0 + n) % 32000)], 1).astype("<i2")
+
+    src = Src()
+    LM.register(KEY, src)
+    whole = LM.read_bytes(src, src.reader(), 0, LM.size_b(src))
+
+    async def fn(c):
+        r = await c.head(f"/audio/{KEY}.wav")
+        assert r.status == 200 and r.headers["Content-Type"] == "audio/wav" and int(r.headers["Content-Length"]) == len(whole)
+        r = await c.get(f"/audio/{KEY}.wav", headers={"Range": "bytes=1002-1101"})
+        assert r.status == 206 and await r.read() == whole[1002:1102]
+        t = time.monotonic()
+        r = await c.get(f"/audio/{KEY}.wav?lead=1")      # 4 s of sound, 1 s of it at once: ~3 s
+        assert await r.read() == whole
+        assert 2.6 < time.monotonic() - t < 3.6
+        assert (await c.get(f"/audio/{'cd' * 16}.wav")).status == 404
+    _run(tmp_path, monkeypatch, fn)

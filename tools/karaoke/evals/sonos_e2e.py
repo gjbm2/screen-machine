@@ -14,9 +14,11 @@ Every check has a number and a deadline; a failed one is reported and the run ca
                until the Sonos plays our file; then it is anchored; the Sonos is PLAYING our file; then SYNC (below)
   2. pause     the Sonos is PAUSED within 1 s; the room goes quiet; the player's clock stands
   3. resume    the Sonos PLAYS within 2 s, from where it paused (RelTime, no restart), the same file; SYNC
+  3b. other    paused, another file put on the Sonos and played (as a calibration does); resume plays the song's own
+               file again within 8 s; SYNC
   4. seek      to 60 s: the Sonos is there within 2 s (RelTime 60 + pad); SYNC
-  5. voice     the Voice switch (guide 1.0, then 0.0): the Sonos is on the other mix within 2 s, the song where it was
-               (within 1.5 s); SYNC after each
+  5. voice     the Voice switch (guide 1.0, then 0.0): a fade in the live mix: the same file, playing throughout, its
+               RelTime moving, the room never quiet, the song where it was (within 0.3 s); SYNC after each
   6. mute      mute: the Sonos is paused within 1 s; unmute: it plays where the song is; SYNC
   7. stop      the Sonos stops playing within 1 s; the room goes quiet
   8. leave     the room goes back to the mode it was in
@@ -381,6 +383,31 @@ def main() -> int:
         time.sleep(1.0)
         sync(r, "resume", tape, syncs, song)
 
+        # 3b. another file on the Sonos while paused (29 Nov: a calibration put its chirps on; every resume after it
+        # sought and played in them, STOPPED) --------------------------------------------------------------------------
+        print("3b. another file, then resume", flush=True)
+        act("pause")
+        sonos.until(lambda x: x[0] not in PLAYING, 2.0)
+        from smsound.files import audio_url, cache_dir
+        other = next((q for q in sorted(cache_dir().glob("*.flac"), key=lambda q: -q.stat().st_mtime)
+                      if q.stem not in (driver().get("uri") or "")), None)
+        if other is None:
+            r.check("other", "a file to put on", False, "no other file in the render cache")
+        else:
+            sonos.t.load(audio_url(other.stem), "e2e: another file")
+            sonos.t.seek(0)
+            sonos.t.play()
+            sonos.until(lambda x: x[0] == "PLAYING", 5.0)
+            time.sleep(1.0)
+            sonos.t.stop()
+            sonos.until(lambda x: x[0] not in PLAYING, 3.0)
+            act("resume")
+            rd, ms = sonos.until(lambda x: x[0] == "PLAYING" and ours(x, driver().get("uri")), 8.0)
+            r.check("other", "resume plays the song's own file again within 8 s", ms is not None,
+                    f"{ms} ms ({rd[0] if rd else '?'} {(rd[1] if rd else '')[-44:]})", ms=ms)
+            time.sleep(1.0)
+            sync(r, "other", tape, syncs, song)
+
         # 4. seek ----------------------------------------------------------------------------------------------------
         print("4. seek", flush=True)
         act("seek", pos_s=60.0)
@@ -390,30 +417,34 @@ def main() -> int:
         sync(r, "seek", tape, syncs, song)
 
         # 5. voice ---------------------------------------------------------------------------------------------------
+        # The live mix (sonos_out.py, 29 Nov): the Voice level changes inside the one file the Sonos plays, so the
+        # switch is a fade: the same file, never stopped, RelTime moving all the while, the room never quiet.
         for g in (1.0, 0.0):
             print(f"5. voice {g}", flush=True)
             uri_a = driver().get("uri")
             pos_a = song_at(player())
+            loud = tape.level_db(time.time() - 2.5, time.time() - 0.3)
             t = time.time()
             setting(guide=g)
-            dv, took = None, None
-            while time.time() - t < 3.0:
-                dv = driver()
+            stopped, rels = [], []
+            while time.time() - t < 4.0:
                 rd = sonos.read()
-                if dv.get("uri") != uri_a and rd and rd[0] == "PLAYING" and ours(rd, dv.get("uri")):
-                    took = round((time.time() - t) * 1000)
-                    break
-                time.sleep(0.05)
-            evs = [e for e in (dv or {}).get("events", []) if e.get("t", 0) >= t]
-            seen = next((e["t"] for e in evs if e["ev"] == "change"), None)
-            put = next((e["t"] for e in evs if e["ev"] == "play"), None)
-            split = (f" (the driver saw it {round((seen - t) * 1000)} ms after the setting, its Play went "
-                     f"{round((put - t) * 1000)} ms after)") if seen and put else ""
-            r.check("voice", f"guide {g}: Sonos on the other mix within 2 s", took is not None and took <= 2000,
-                    f"{took} ms{split}", ms=took)
-            time.sleep(0.5)
+                if rd:
+                    if rd[0] != "PLAYING" or not ours(rd, uri_a):
+                        stopped.append(rd[0])
+                    if rd[2] is not None:
+                        rels.append(rd[2])
+                time.sleep(0.1)
+            r.check("voice", f"guide {g}: the same file, playing throughout", not stopped and driver().get("uri") == uri_a,
+                    f"{len(stopped)} reads not playing ours {sorted(set(stopped))}")
+            r.check("voice", f"guide {g}: RelTime moving", len(rels) > 2 and rels[-1] - rels[0] >= 3,
+                    f"{rels[0] if rels else '?'} -> {rels[-1] if rels else '?'}")
+            low = min((tape.level_db(x, x + 1.2) for x in np.arange(t, time.time() - 1.2, 0.5)), default=None,  # chirps ~1/s
+                      key=lambda v: 99 if v is None else v)
+            r.check("voice", f"guide {g}: the room never goes quiet", loud is not None and low is not None and loud - low < QUIET_DB,
+                    f"{loud} dB before, {low} dB at the lowest")
             jump = song_at(player()) - (pos_a + (time.time() - t))
-            r.check("voice", f"guide {g}: the song where it was", abs(jump) <= 1.5, f"{jump:+.2f} s")
+            r.check("voice", f"guide {g}: the song where it was", abs(jump) <= 0.3, f"{jump:+.2f} s")
             sync(r, f"voice{g:g}", tape, syncs, song)
 
         # 6. mute ----------------------------------------------------------------------------------------------------

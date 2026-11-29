@@ -38,11 +38,15 @@ def lan_host() -> Optional[str]:
     return os.environ.get("SM_LAN_HOST") or None
 
 
-def audio_url(key: str) -> str:
+def audio_url(key: str, ext: str = "flac") -> str:
+    """``ext`` "wav": a live mix (smsound/live_mix.py)."""
     host = lan_host()
     if not host:
         raise RuntimeError("no SM_LAN_HOST in .env (the address the Sonos fetches the sound from)")
-    return f"http://{host}:{smconfig.deployment().port('room')}{AUDIO_PATH.format(key=key)}"
+    path = AUDIO_PATH.format(key=key)
+    if ext != "flac":
+        path = path[: -len("flac")] + ext
+    return f"http://{host}:{smconfig.deployment().port('room')}{path}"
 
 
 def write_flac(sig: np.ndarray, sr: int, folder: Path, tag: str) -> Path:
