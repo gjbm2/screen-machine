@@ -412,8 +412,25 @@ async def test_a_running_job_survives_a_following_mask_and_not_a_held_one(rig):
     await until(lambda: st.have is not None, what="the held value committed")
     assert st.have[2] == (60, "#FFC871", 20) and len(calls) == 2
 
+def heading_live(rig, *sids):
+    """A clip is decoded only for a screen live or heading live: these screens are heading live."""
+    for sid in sids or rig.svc.screens.controllers:
+        rig.svc.screens.controllers[sid].desired = {"live": {"scene": "live-art"}}
+
+
+async def test_a_clip_is_not_decoded_in_normal(rig):
+    rig.flask.files["devtest.mp4"] = {"lm": 2000, "etag": '"m"'}
+    await rig.feed.start()
+    st = rig.feed.screens["devtest"]
+    await until(lambda: st.art is not None, what="the clip picked")
+    await asyncio.sleep(0.3)
+    assert rig.dec.calls == [] and st.job is None                      # Normal: no decode
+    heading_live(rig, "devtest")
+    await until(lambda: isinstance(st.committed, laf.VideoFrames), what="decode once heading live")
+
 
 async def test_clip_frames_carry_the_mask_and_blends_use_the_masked_frames(rig):
+    heading_live(rig)
     m = rig.mask
     m.pushed["devtest"] = {"brightness": 0.55, "warm_hex": "#FFB070", "warm_alpha": 0.3}
     rig.flask.files["devtest.mp4"] = {"lm": 2000, "etag": '"m"'}
@@ -431,6 +448,7 @@ async def test_clip_frames_carry_the_mask_and_blends_use_the_masked_frames(rig):
 
 
 async def test_a_still_puts_back_a_clips_mask_only_redecode_on_the_freeze(rig):
+    heading_live(rig)
     m = rig.mask
     m.pushed["devtest"], m.pushed["north-screen"] = dict(DIM), dict(DIM)
     rig.flask.files["devtest.mp4"] = {"lm": 2000, "etag": '"m"'}       # devtest: a clip
@@ -501,6 +519,7 @@ async def test_heavy_work_waits_for_a_cut(rig):
 
 
 async def test_clip_cycle_clock_and_cut_anchor(rig):
+    heading_live(rig)
     rig.flask.files["devtest.mp4"] = {"lm": 2000, "etag": '"m"'}
     await rig.feed.start()
     st = rig.feed.screens["devtest"]
@@ -550,6 +569,7 @@ async def test_job_in_flight_is_cancelled_when_a_cut_starts(rig):
 
 
 async def test_decode_abandoned_when_a_cut_starts_during_it(rig):
+    heading_live(rig)
     other = rig.svc.screens.controllers["north-screen"]
     rig.dec.on_decode = lambda: setattr(other, "phase", "snapshot")   # the cut starts as the decode pass ends
     rig.flask.files["devtest.mp4"] = {"lm": 2000, "etag": '"m"'}
@@ -565,6 +585,7 @@ async def test_decode_abandoned_when_a_cut_starts_during_it(rig):
 
 
 async def test_decode_cancelled_after_its_pass_leaves_no_files(rig):
+    heading_live(rig)
     rig.flask.files["devtest.mp4"] = {"lm": 2000, "etag": '"m1"'}
     real_head, gate = rig.feed._head, {"hit": 0}
 
@@ -587,6 +608,7 @@ async def test_decode_cancelled_after_its_pass_leaves_no_files(rig):
 
 
 async def test_exit_never_rewinds_the_clip_and_an_entry_reanchors(rig):
+    heading_live(rig)
     rig.flask.files["devtest.mp4"] = {"lm": 2000, "etag": '"m"'}
     ctl = rig.svc.screens.controllers["devtest"]
     await rig.feed.start()
@@ -704,6 +726,7 @@ async def test_ffmpeg_commands_convert_the_matrix_and_blend_out_of_process(tmp_p
 # -- the route --------------------------------------------------------------------------------------------------
 
 async def test_art_route_contract(rig):
+    heading_live(rig)
     app = web.Application()
     live_art.register(app, rig.svc, feed=rig.feed)
     rig.cap.delay = 0.3

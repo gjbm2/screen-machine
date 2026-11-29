@@ -883,6 +883,12 @@ class LiveArtFeed:
             st.clocks[art.ident] = now             # the TV starts its cycle when it sees the new clip
             for k in list(st.clocks)[:-4]:
                 del st.clocks[k]
+        if art.kind == "video" and not self._show_bound(st.ctl):
+            # A clip is decoded only for a screen live or heading live: at 4K it is minutes of ~1.5 cores, and a
+            # decode per publish in Normal had PC22's CPU (cooler down) flat out for frames no show used (29 Nov).
+            if st.job is not None and not st.job.done() and st.job_key[0] == art.ident:
+                st.job.cancel()
+            return
         st.vp = await art_viewport(st.ctl, art)
         base = (art.ident, st.vp)
         mk, held = self._mask_now(st)
