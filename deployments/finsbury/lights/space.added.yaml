@@ -65,7 +65,7 @@ appliances:
     kind: piano
     label: Steinway
     connect: room-piano
-    aim: [1.3, 1.12, 0.0]
+    aim: [4.38, 0.6, 0.0]
 points:
   singer:
     label: Singer's spot

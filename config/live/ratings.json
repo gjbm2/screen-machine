@@ -4,9 +4,37 @@
    "at": "2026-11-28T00:24:45+00:00",
    "stars": 3
   },
+  "effect/frame_cube": {
+   "at": "2026-10-29T22:21:20+00:00",
+   "stars": 2
+  },
+  "effect/isf_gn_edge_turbulence": {
+   "at": "2026-10-29T22:09:16+00:00",
+   "stars": 3
+  },
+  "effect/isf_im_mr_blob": {
+   "at": "2026-10-29T22:39:53+00:00",
+   "stars": 3
+  },
+  "effect/luma_terrain": {
+   "at": "2026-10-29T22:26:09+00:00",
+   "stars": 2
+  },
   "effect/lyric_marquee": {
    "at": "2026-11-26T00:19:37+00:00",
    "stars": 4
+  },
+  "effect/note_stream": {
+   "at": "2026-10-29T22:21:16+00:00",
+   "stars": 3
+  },
+  "effect/rain_on_glass": {
+   "at": "2026-10-30T22:58:58+00:00",
+   "stars": 3
+  },
+  "effect/symmetry_lens": {
+   "at": "2026-10-30T22:44:35+00:00",
+   "stars": 3
   },
   "scene/black_hole": {
    "at": "2026-10-14T21:30:17+00:00",
@@ -35,6 +63,14 @@
   "scene/dune_sea": {
    "at": "2026-10-14T21:09:01+00:00",
    "stars": 3
+  },
+  "scene/ferrofluid_keys": {
+   "at": "2026-10-30T23:01:38+00:00",
+   "stars": 3
+  },
+  "scene/fifths_ladder": {
+   "at": "2026-10-29T21:58:53+00:00",
+   "stars": 4
   },
   "scene/fireflies_sync": {
    "at": "2026-10-15T00:14:15+00:00",
@@ -81,6 +117,10 @@
   "scene/gyroid_cave": {
    "at": "2026-11-27T21:13:05+00:00",
    "stars": 3
+  },
+  "scene/harmonograph_3d": {
+   "at": "2026-10-14T21:09:22+00:00",
+   "stars": 2
   },
   "scene/harmony_spiral": {
    "at": "2026-10-24T08:21:40+00:00",
@@ -250,6 +290,26 @@
    "at": "2026-10-15T00:25:02+00:00",
    "stars": 2
   },
+  "scene/iwai_parabolas": {
+   "at": "2026-10-30T22:57:35+00:00",
+   "stars": 3
+  },
+  "scene/key_weather": {
+   "at": "2026-10-30T08:06:27+00:00",
+   "stars": 2
+  },
+  "scene/keyscape_flight": {
+   "at": "2026-10-30T22:52:12+00:00",
+   "stars": 2
+  },
+  "scene/keyscape_live": {
+   "at": "2026-10-30T23:01:19+00:00",
+   "stars": 1
+  },
+  "scene/keyscape_rose": {
+   "at": "2026-10-30T22:59:51+00:00",
+   "stars": 1
+  },
   "scene/kifs_crystal": {
    "at": "2026-10-14T21:10:24+00:00",
    "stars": 1
@@ -263,8 +323,8 @@
    "stars": 3
   },
   "scene/live_score": {
-   "at": "2026-10-24T08:21:51+00:00",
-   "stars": 4
+   "at": "2026-10-29T22:01:21+00:00",
+   "stars": 3
   },
   "scene/mandelbulb": {
    "at": "2026-11-27T22:56:44+00:00",
@@ -286,13 +346,21 @@
    "at": "2026-10-24T08:22:13+00:00",
    "stars": 4
   },
+  "scene/note_garden": {
+   "at": "2026-10-30T22:59:09+00:00",
+   "stars": 1
+  },
   "scene/ocean_flyover": {
    "at": "2026-10-14T21:12:12+00:00",
    "stars": 3
   },
+  "scene/pendulum_wave": {
+   "at": "2026-10-30T22:56:26+00:00",
+   "stars": 3
+  },
   "scene/piano_strings": {
-   "at": "2026-10-24T08:21:36+00:00",
-   "stars": 2
+   "at": "2026-10-29T19:36:40+00:00",
+   "stars": 1
   },
   "scene/piano_waterfall": {
    "at": "2026-10-24T08:22:23+00:00",
@@ -464,6 +532,18 @@
   },
   "scene/strange_attractors": {
    "at": "2026-10-15T00:13:42+00:00",
+   "stars": 3
+  },
+  "scene/tonal_atlas": {
+   "at": "2026-10-30T22:51:41+00:00",
+   "stars": 2
+  },
+  "scene/tonnetz_walk": {
+   "at": "2026-10-29T22:00:23+00:00",
+   "stars": 3
+  },
+  "scene/voice_ribbons": {
+   "at": "2026-10-30T22:58:21+00:00",
    "stars": 3
   },
   "scene/warp_stack": {
