@@ -50,7 +50,7 @@ Measured off the picture (690 px of bar = 1100 mm); `deployments/laptop/lights/s
 | 2 derbies | RGBW LEDs (2 x 6.5 W each colour), 131° coverage, motorised | colour mixing, strobe; the motor is pinned |
 | 2 spots (moving heads) | 32 W cool-white LED, 17° beam, pan 540°, tilt 270° (menu; spec sheet 180°), 16-bit | a mover: pan/tilt, speed, a 10-slot colour wheel, a 9-gobo wheel with shake and scroll, a dimmer, a shutter |
 | 4 strobe zones | cool-white LEDs, 5 W each | four lights per bar, one per LED (`<bar>.strobe1`-`4`); LED 4 also carries the shared strobe |
-| laser | class 3R: red 650 nm, green 520 nm, blue 450 nm | **not patched** (owner: tbc); the type makes every channel a page-only macro |
+| laser | class 3R: red 650 nm, green 520 nm, blue 450 nm | connected with its bar (layout offset +31, the `lasers` group); whether it runs is decided on the day, by whether it can be angled safely (owner, 29 Nov) |
 
 show_service drives one colour and one pan/tilt per fixture, so each bar is **patched part by part**: seven fixtures
 per bar at the bar's start address plus each part's offset.
@@ -61,9 +61,14 @@ per bar at the bar's start address plus each part's offset.
   (from the middle) and flash-each-bar-runs. LED 1 is taken to be the left as you face the bar: check on the real bar
   and swap the four addresses if a "left to right" run goes the other way. The scenes for them hold them dark but for
   their accents (light_scenes.yaml tags.parts: [flash]).
-- **The laser is left unpatched (owner: tbc).** The manual requires 3 m between the floor and the lowest beam, and 3 m
-  between the beams and the audience. A room party can't meet that, so keep it off. Its channels stay at 0, which is
-  blackout.
+- **The laser: used if it can be angled safely (owner, 29 Nov: "don't assume they won't be used").** The manual
+  asks for 3 m between the floor and the lowest beam, and 3 m between the beams and the audience, which a room can't
+  meet as written; the way to use it is to aim it away from people. Each bar's laser is connected with the bar (it
+  is in the layout, the `lasers` group, and the scenes that feature lasers). Tilt it by hand so no beam leans more
+  than 45 degrees into the room (owner, 27 Nov; §3), set the same tilt on the Lights page, and the 3D room shows its
+  burst and whether it crosses a keep-out region (the mirror ball: `GET /show/api/v1/rig/space` `lasers`, with the tilt
+  that clears). Judge it by eye with haze on the day. If it can't be made safe, keep it dark: take the `lasers`
+  group out of the modes (its channels at 0 are blackout).
 
 ### 1.2 The 52-channel mode (Rev. 10) and the part offsets
 
@@ -311,7 +316,7 @@ The derby motors are pinned to a slow clockwise turn (`Rotation: 16`). 0 stops t
 - **Haze and smoke alarms:** haze can set off optical smoke detectors. Know where they are, and keep the haze level
   low.
 - Ventilate the room, keep the machine 50 cm from anything, and keep an adult with it at all times (Antari).
-- **No lasers** (§1.1).
+- **Lasers** only once tilted clear of faces and checked by eye with haze (§1.1, §3). Class 3R: never into eyes.
 - **Strobes:** light effects can strobe the spots' shutters and the par and derby strobe channels. They fire only in a
   feel with `strobe: true`. The `singalong` feel (the laptop's Karaoke mode) spends one of its 6 big moments an hour on
   each one: the last chorus, a peak or a drop (owner, 26 Nov). If anyone may be photosensitive, set each light's
