@@ -727,7 +727,7 @@ class KaraokeSonos:
         if pl["seen"] is None:
             if ours and state == "PLAYING":              # PLAYING comes up to 1.5 s before the sound moves (28 Nov):
                 pl["seen"] = t2                          # the clock waits for the position's first tick
-                pl["prev"] = (rel, t1, (t1 + t2) / 2) if rel is not None else None
+                pl["prev"] = (rel, t1, t2) if rel is not None else None
             else:
                 pl["t_prev"] = t2
                 if now - pl["t_play"] > START_S:
@@ -763,14 +763,16 @@ class KaraokeSonos:
             pl["t0"] = now
         if rel is None:
             return
-        # Where the file started (t0, monotonic). Tight: a tick between two quick reads (each read taken at its
-        # middle), bracketed within EDGE_MAX_S, the brackets intersected; what rel_heard_ms was measured with.
+        # Where the file started (t0, monotonic). Tight: a tick between two quick reads, bracketed within EDGE_MAX_S,
+        # the brackets intersected; what rel_heard_ms is measured with. Each read is taken when its answer came (t2):
+        # the request is the slow leg, queued behind the audio on the Sonos's Wi-Fi, and the answer comes straight
+        # back (29 Nov: taken at the read's middle, the lyrics ran ~100 ms early whenever the Sonos took in a file).
         # Loose, until there is a tight one: every read once the position has moved (a read of RelTime r between t1
         # and t2 puts t0 in (t1 - r - 1, t2 - r]; a tick since the last read, in (prev t1 - r, t2 - r]), anchored
         # LOOSE_S after the move and tightened as they narrow. Reads are slow (0.6-2.7 s, the RelTime jumping 2-3 s)
         # while a Sonos on Wi-Fi takes in a new file (29 Nov): the tight way alone held the lyrics up to 30 s.
-        prev, mid = pl["prev"], (t1 + t2) / 2
-        pl["prev"] = (rel, t1, mid)
+        prev = pl["prev"]
+        pl["prev"] = (rel, t1, t2)
         if prev is None:
             return
         if rel < prev[0] or rel - prev[0] > (t2 - prev[1]) + 1.5:   # moved by a seek, not by playing: start again
@@ -781,8 +783,8 @@ class KaraokeSonos:
             if pl["moved"] is None:
                 pl["moved"] = t2
             new.append((prev[1] - rel, t2 - rel))
-            if rel == prev[0] + 1 and mid - prev[2] <= EDGE_MAX_S:
-                edges = (pl["edges"] + [(prev[2] - rel, mid - rel)])[-EDGES_KEPT:]
+            if rel == prev[0] + 1 and t2 - prev[2] <= EDGE_MAX_S:
+                edges = (pl["edges"] + [(prev[2] - rel, t2 - rel)])[-EDGES_KEPT:]
                 a, b = max(e[0] for e in edges), min(e[1] for e in edges)
                 if a > b:                                # they disagree (a stall): start again from this one
                     edges = edges[-1:]

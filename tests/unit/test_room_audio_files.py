@@ -48,7 +48,7 @@ def test_ranges_head_and_unknown_keys(tmp_path, monkeypatch):
 
 
 def test_after_the_burst_it_is_sent_at_a_multiple_of_real_time(tmp_path, monkeypatch):
-    monkeypatch.setattr(audio_files, "BURST_B", 64 * 1024)
+    monkeypatch.setattr(audio_files, "HEAD_B", 64 * 1024)
     monkeypatch.setattr(audio_files, "PACE_MIN_BPS", 1)
     # 10 s of sound in 1 MB: 100 KB/s real time, 250 KB/s paced; 64 KB at once, the other 960 KB in ~3.8 s
     _flac(tmp_path / f"{KEY}.flac", 10, 1024 * 1024)
@@ -61,3 +61,20 @@ def test_after_the_burst_it_is_sent_at_a_multiple_of_real_time(tmp_path, monkeyp
         return time.monotonic() - t
     took = _run(tmp_path, monkeypatch, fn)
     assert 3.3 < took < 5.0
+
+
+def test_a_seek_gets_the_burst_and_the_first_byte_only_the_head(tmp_path, monkeypatch):
+    monkeypatch.setattr(audio_files, "PACE_MIN_BPS", 1)
+    _flac(tmp_path / f"{KEY}.flac", 10, 1024 * 1024)       # 250 KB/s paced
+
+    async def first_256k(c, headers):
+        t = time.monotonic()
+        r = await c.get(f"/audio/{KEY}.flac", headers=headers)
+        await r.content.readexactly(256 * 1024)
+        r.close()
+        return time.monotonic() - t
+
+    async def fn(c):
+        return await first_256k(c, {}), await first_256k(c, {"Range": "bytes=4096-"})
+    head, seek = _run(tmp_path, monkeypatch, fn)
+    assert head > 0.7 and seek < 0.3                       # (256 - 32) KB at 250 KB/s; the seek's 256 KB at once

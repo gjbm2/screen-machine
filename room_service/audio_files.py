@@ -7,20 +7,27 @@ show_service each of the Sonos's reads took up to ~1 s in karaoke (28 Nov), and 
 Paced (29 Nov): a Sonos plays a new file within ~1 s, then takes in the rest as fast as the link gives it. The Drawing
 Room Amp is on Wi-Fi (~0.6 MB/s), so the queue in front of it filled and every UPnP call to it took 0.6-2.7 s for the
 6-15 s the file took to arrive: pauses were late and karaoke couldn't read where the song was. So each request's first
-BURST_B go at once (the Sonos starts on them) and the rest at PACE_X times the file's real-time rate.
+BURST_B go at once (the Sonos starts on them) and the rest at PACE_X times the file's real-time rate. A request from
+the file's first byte gets only HEAD_B at once: the Sonos reads a new file's head two or three times (its load, the
+seek, the play) and lets each go within ~0.5 s, and a 256 KB burst into each held the Wi-Fi ~0.4 s before the stream
+it plays from (29 Nov: the Voice switch took 2-3 s). Each request is logged (where from, how much, how long).
 """
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 from pathlib import Path
 
 from aiohttp import web
 
+log = logging.getLogger("room_service.audio")
+
 KEY = re.compile(r"^[0-9a-f]{32}$")
 TYPES = {"flac": "audio/flac", "mp3": "audio/mpeg"}
 RANGE = re.compile(r"^bytes=(\d*)-(\d*)$")
 BURST_B = 256 * 1024           # sent at once: a Sonos plays within ~1-2 s of 128-768 KB; 256 kept its UPnP fastest
+HEAD_B = 32 * 1024             # ... but this from the file's first byte (its head: the metadata and seek table, ~5 KB)
 PACE_X = 2.5                   # then this many times faster than the sound plays
 PACE_MIN_BPS = 128 * 1024      # ... and never slower than this (an MP3, or a FLAC whose length can't be read)
 CHUNK_B = 32 * 1024
@@ -64,13 +71,14 @@ async def send_paced(request: web.Request, path: Path, ctype: str) -> web.Stream
     await resp.prepare(request)
     if request.method == "HEAD":
         return resp
-    try:                                                 # ?burst=<KB>&x=<times>: for measuring them (tools/karaoke)
-        burst = int(request.query.get("burst", BURST_B // 1024)) * 1024
-        rate = max(PACE_MIN_BPS, float(request.query.get("x", PACE_X)) * realtime_bps(path, size))
+    q = request.query                                    # ?burst=<KB>&head=<KB>&x=<times>: for measuring them
+    try:
+        burst = int(q.get("head" if start == 0 else "burst", (HEAD_B if start == 0 else BURST_B) // 1024)) * 1024
+        rate = max(PACE_MIN_BPS, float(q.get("x", PACE_X)) * realtime_bps(path, size))
     except ValueError:
-        burst, rate = BURST_B, max(PACE_MIN_BPS, PACE_X * realtime_bps(path, size))
+        burst, rate = HEAD_B if start == 0 else BURST_B, max(PACE_MIN_BPS, PACE_X * realtime_bps(path, size))
     loop = asyncio.get_running_loop()
-    sent, t_burst = 0, None
+    sent, t_burst, t_start, why = 0, None, loop.time(), "sent"
     try:
         with open(path, "rb") as f:
             f.seek(start)
@@ -90,7 +98,8 @@ async def send_paced(request: web.Request, path: Path, ctype: str) -> web.Stream
                         await asyncio.sleep(wait)
         await resp.write_eof()
     except ConnectionResetError:                         # the Sonos let go (a seek, a new file, a stop)
-        pass
+        why = "let go"
+    log.info("audio %s from %d: %s %d KB in %.2f s", path.stem[:8], start, why, sent // 1024, loop.time() - t_start)
     return resp
 
 

@@ -87,12 +87,11 @@ def log_to_console(message: str, source: Optional[str] = None, metadata: Optiona
         The formatted log message or empty string if throttled
     """
     if source is None:
-        # Get the name of the calling function two levels up the stack
-        stack = inspect.stack()
-        if len(stack) > 2:
-            caller_frame = stack[2]
-            source = caller_frame.function
-        else:
+        # The name of the calling function two levels up the stack (sys._getframe, not inspect.stack(): that reads
+        # every frame's source lines, and at the schedulers' rate it kept the GIL from room_service's loop, 29 Nov)
+        try:
+            source = sys._getframe(2).f_code.co_name
+        except ValueError:
             source = "unknown"
 
     # Create a key for the log message to track duplicates
