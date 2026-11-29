@@ -68,6 +68,7 @@ CAPABILITIES: dict[str, str] = {
     "rf": "Broadlink RM4 Pro RF devices (room/rf/*.json): glitterball, pinspots",
     "blinds": "the Bloc iQ blinds hub (room/rf/blinds.json)",
     "sonos": "Sonos zones (room/sonos.json)",
+    "plugs": "smart plugs (room/plugs.json; keys and pairings in ~/.config/screen-machine/plugs/): plug.<id> on/off",
     "karaoke": "karaoke: song requests, vocal removal (host.karaoke_python venv) and lyrics on the display page (docs/KARAOKE.md)",
     "phone_tunnel": "a Cloudflare quick tunnel so phones reach the karaoke panel on any Wi-Fi (routes/phone_door.py)",
     "api": "the generation API for other apps and agents: /api/v1 with API keys (Settings › Apps & API keys; "

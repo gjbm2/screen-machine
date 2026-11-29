@@ -23,6 +23,8 @@ import type {
   RemoteLearn,
   RemoteLightState,
   RemotesView,
+  PlugsView,
+  PlugScan,
   RoomDescribe,
   RoomStatus,
   SceneSpec,
@@ -506,6 +508,33 @@ export class RoomApi {
       value,
       cause: "said on the Room page",
     });
+  }
+
+  // ── Smart plugs (room_service plugs_api.py; docs/PLUGS.md). Switching one is setTargets({"plug.<id>": "on"}). ──
+
+  /** Every plug added, the drivers and the rooms; null when this room_service has no such route. */
+  async plugs(signal?: AbortSignal): Promise<PlugsView | null> {
+    try {
+      return await this.json<PlugsView>("GET", "/api/v1/plugs", undefined, signal);
+    } catch (e) {
+      if (e instanceof RoomApiError && e.status === 404) return null;
+      throw e;
+    }
+  }
+
+  /** Add a plug to a room; fields are what its driver asks for (a secret field is kept off git by the room). */
+  addPlug(label: string, room: string, driver: string, fields: Record<string, string>) {
+    return this.json<{ id: string; target: string }>("POST", "/api/v1/plugs", { label, room, driver, fields });
+  }
+
+  /** Remove a plug (its entry, secret and card). Refused (409) while a mode sets it. */
+  removePlug(plug: string) {
+    return this.json<{ removed: string }>("DELETE", `/api/v1/plugs/${encodeURIComponent(plug)}`);
+  }
+
+  /** Look for plugs on the house network (~12 s). */
+  scanPlugs() {
+    return this.json<PlugScan>("POST", "/api/v1/plugs/scan", {});
   }
 
   // ── Remote-controlled devices on the RM4 Pro (room_service remotes_api.py) ──

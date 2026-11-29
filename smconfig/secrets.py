@@ -89,6 +89,10 @@ NEEDS: dict[str, tuple[Need, ...]] = {
     "hue": (
         Need("file", "hue", "the Hue bridge pairing (python -m room_service.hue.pair)"),
     ),
+    "plugs": (
+        Need("file", "plugs", "each smart plug's local key or pairing (made when it's added in Light setup)",
+             optional=True),
+    ),
     "dot": (
         Need("file", "dot.json", "the Dot. cloud API key"),
     ),

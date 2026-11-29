@@ -1,0 +1,202 @@
+"""Routes for the smart plugs (adapters/plugs.py; docs/PLUGS.md): find, add and remove them in Light setup › Smart
+plugs. A plug exists once it's added: its entry in the deployment's room/plugs.json, its secret (if its driver has one)
+in ~/.config/screen-machine/plugs/<id>.json, a card in its room in rooms.json. Switching one is an ordinary target
+(PUT the room's targets {"plug.<id>": "on"}), so the room's belief follows it. Open, like the rest of the AV stack
+(owner, 14 Oct). Registered from api.py.
+
+  GET    /api/v1/plugs           every plug (its room, driver, address, last problem, what the room believes), the
+                                 drivers (what each asks for, whether this machine can drive it) and the rooms
+  POST   /api/v1/plugs           {"label", "room", "driver", "fields": {...}} add one. 409 with the capability off
+  DELETE /api/v1/plugs/{id}      remove it (entry, secret, card). 409 while a mode still sets it
+  POST   /api/v1/plugs/scan      look for plugs on the house network (tools/plugs/scan.py on Windows Python, ~12 s):
+                                 {"homekit": [...], "tuya": [...], "problems": [...]}, each found one marked with the
+                                 plug already added for it
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import subprocess
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from aiohttp import web
+
+import smconfig
+
+from .adapters import plug_drivers, plugs as plugs_mod
+
+if TYPE_CHECKING:
+    from .service import RoomService
+
+log = logging.getLogger("room_service.plugs_api")
+SCAN = Path(__file__).resolve().parents[1] / "tools" / "plugs" / "scan.py"
+
+
+def _err(status: int, code: str, detail: str = "") -> web.Response:
+    return web.json_response({"error": code, "detail": detail}, status=status)
+
+
+async def run_scan(seconds: float = 6.0) -> dict:
+    """tools/plugs/scan.py as Windows Python (WSL's NAT never sees the LAN's mDNS or broadcasts)."""
+    try:
+        win = subprocess.run(["wslpath", "-w", str(SCAN)], capture_output=True, text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError) as e:
+        return {"homekit": [], "tuya": [], "problems": [f"not on WSL ({e}): run tools/plugs/scan.py by hand"]}
+    proc = await asyncio.create_subprocess_exec(
+        "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", f"py -3.12 '{win}' --seconds {seconds:g}",
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+    try:
+        out, err = await asyncio.wait_for(proc.communicate(), timeout=seconds + 30)
+    except asyncio.TimeoutError:
+        proc.kill()
+        return {"homekit": [], "tuya": [], "problems": ["the scan didn't finish"]}
+    text = out.decode("utf-8", "replace").strip().splitlines()
+    try:
+        return json.loads(text[-1]) if text else {"homekit": [], "tuya": [], "problems": [err.decode()[-300:]]}
+    except ValueError:
+        return {"homekit": [], "tuya": [], "problems": [(text[-1] if text else "")[-300:]]}
+
+
+def register(app: web.Application, svc: "RoomService") -> None:
+    def zones() -> list:
+        zs = getattr(svc, "zones", None)
+        return zs.all() if zs is not None else []
+
+    def adapter():
+        return next((a for a in (getattr(svc, "adapters", None) or ()) if getattr(a, "subsystem", None) == "plug"), None)
+
+    def rooms_path() -> Path | None:
+        return getattr(getattr(svc, "room_config", None), "rooms_path", None)
+
+    def rooms() -> dict:
+        p = rooms_path()
+        try:
+            return json.loads(p.read_text()) if p else {}
+        except (OSError, ValueError):
+            return {}
+
+    def edit_rooms(fn) -> None:
+        p = rooms_path()
+        if not p:
+            return
+        raw = json.loads(p.read_text())
+        fn(raw)
+        tmp = p.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(raw, indent=2, ensure_ascii=False) + "\n")
+        tmp.replace(p)
+
+    def room_of(target: str) -> str | None:
+        for rid, room in rooms().items():
+            for e in (room.get("effects") or []) if isinstance(room, dict) else []:
+                if (e.get("power") if isinstance(e, dict) else e) == target:
+                    return rid
+        return None
+
+    def believed(target: str):
+        try:
+            co = svc.zones.for_target(target).coordinator
+        except Exception:
+            return None
+        return ((co.s.get("believed") or {}).get(target) or {}).get("value")
+
+    def rebuild() -> None:
+        """plugs.json changed: the plug subsystem is rebuilt from it and swapped in."""
+        state_dir = getattr(getattr(svc, "cfg", None), "state_dir", None)
+        new = plugs_mod.from_config(state_dir=Path(state_dir) if state_dir else None)
+        svc.swap_adapters([new] if new is not None else [], {"plug"}, cause="plugs changed in Light setup")
+
+    async def body(request: web.Request) -> dict:
+        try:
+            b = await request.json()
+        except Exception:
+            b = None
+        return b if isinstance(b, dict) else {}
+
+    async def list_plugs(request: web.Request) -> web.Response:
+        a = adapter()
+        try:
+            entries = plugs_mod.read_file()["plugs"]
+        except ValueError as x:
+            return _err(500, "bad_file", str(x))
+        rows = []
+        for pid, e in entries.items():
+            v = a.view(pid) if isinstance(a, plugs_mod.PlugAdapter) and pid in a.entries else {
+                "id": pid, "label": e.get("label") or pid, "driver": e.get("driver"), "host": e.get("host"),
+                "target": f"plug.{pid}", "error": None, "unavailable": "the plugs capability is off"}
+            rows.append({**v, "room": room_of(f"plug.{pid}"), "value": believed(f"plug.{pid}"),
+                         "device_id": e.get("device_id")})
+        rooms_list = [{"id": k, "name": str(v.get("name") or k)} for k, v in rooms().items()
+                      if not k.startswith("_") and isinstance(v, dict)]
+        return web.json_response({"enabled": smconfig.enabled("plugs"), "plugs": rows,
+                                  "drivers": plug_drivers.catalog(), "rooms": rooms_list})
+
+    async def add(request: web.Request) -> web.Response:
+        if not smconfig.enabled("plugs"):
+            return _err(409, "plugs_off", "this deployment has no smart plugs (its plugs capability is off)")
+        b = await body(request)
+        label, room, driver = str(b.get("label") or "").strip(), str(b.get("room") or ""), str(b.get("driver") or "")
+        fields = b.get("fields") if isinstance(b.get("fields"), dict) else {}
+        cls = plug_drivers.DRIVERS.get(driver)
+        if cls is None:
+            return _err(400, "bad_driver", f"no plug driver {driver!r}")
+        if not label:
+            return _err(400, "no_label", "give it a name")
+        r_all = rooms()
+        if room not in r_all or room.startswith("_"):
+            return _err(400, "bad_room", f"no room {room!r}")
+        problem = cls.check(fields)
+        if problem:
+            return _err(400, "bad_fields", problem)
+        raw = plugs_mod.read_file()
+        pid = plugs_mod.new_id(label, set(raw["plugs"]))
+        secret = {f["key"]: str(fields.get(f["key"]) or "").strip() for f in cls.FIELDS if f.get("secret")}
+        entry = {"label": label, "driver": driver,
+                 **{f["key"]: str(fields.get(f["key"])).strip() for f in cls.FIELDS
+                    if not f.get("secret") and str(fields.get(f["key"]) or "").strip()}}
+        if any(secret.values()):
+            plug_drivers.write_secret(pid, secret)
+        raw["plugs"][pid] = entry
+        plugs_mod.write_file(raw)
+        edit_rooms(lambda rr: rr[room].setdefault("effects", []).append({"power": f"plug.{pid}", "settings": []}))
+        rebuild()
+        return web.json_response({"id": pid, "target": f"plug.{pid}"}, status=201)
+
+    async def remove(request: web.Request) -> web.Response:
+        pid = request.match_info["id"]
+        raw = plugs_mod.read_file()
+        if pid not in raw["plugs"]:
+            return _err(404, "unknown_plug", f"no plug {pid!r}")
+        t = f"plug.{pid}"
+        using = sorted({m.label or name for z in zones() for name, m in z.coordinator.cfg.modes.items()
+                        if t in m.state})
+        if using:
+            return _err(409, "in_modes", f"{', '.join(using)} still set it: take it out of those modes first")
+
+        def drop(rr: dict) -> None:
+            for room in rr.values():
+                if isinstance(room, dict) and isinstance(room.get("effects"), list):
+                    room["effects"] = [e for e in room["effects"]
+                                       if (e.get("power") if isinstance(e, dict) else e) != t]
+        edit_rooms(drop)
+        del raw["plugs"][pid]
+        plugs_mod.write_file(raw)
+        plug_drivers.drop_secret(pid)
+        rebuild()
+        return web.json_response({"removed": pid})
+
+    async def scan(request: web.Request) -> web.Response:
+        found = await run_scan()
+        have = {str(e.get("device_id") or ""): pid for pid, e in plugs_mod.read_file()["plugs"].items()}
+        for k in ("homekit", "tuya"):
+            for f in found.get(k) or []:
+                f["added_as"] = have.get(str(f.get("device_id") or "")) if f.get("device_id") else None
+        return web.json_response(found)
+
+    a = app.router
+    a.add_get("/api/v1/plugs", list_plugs)
+    a.add_post("/api/v1/plugs", add)
+    a.add_post("/api/v1/plugs/scan", scan)
+    a.add_delete("/api/v1/plugs/{id}", remove)

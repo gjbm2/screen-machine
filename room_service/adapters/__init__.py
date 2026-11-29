@@ -32,7 +32,7 @@ def build_adapters(controllers: dict, mask: Any, log_sink: Callable[[str, str], 
                    show: Adapter | bool | None = None, lights: Adapter | bool | None = None,
                    show_url: str | None = None, modes_file: str | Path | None = None,
                    known_screens: dict[str, str] | None = None, sensed: bool | None = None,
-                   zones: dict[str, dict] | None = None) -> list[Adapter]:
+                   zones: dict[str, dict] | None = None, plugs: Adapter | bool | None = None) -> list[Adapter]:
     """Every subsystem the room config can name. `blinds` defaults to the hub blinds from the deployment's
     room/rf/blinds.json (dry_run until writes are enabled there), or a placeholder with blinds_enabled=False, the
     deployment's blinds capability off, or no blinds.json; pass one in for tests.
@@ -55,6 +55,8 @@ def build_adapters(controllers: dict, mask: Any, log_sink: Callable[[str, str], 
     `known_screens`: every screen the site has ({id: name}, config.known_screens), so screens/page/diag name an
     art-only screen as nothing rather than failing (Adapter.absent). `sensed`: whether a light sensor drives a live
     screen here (adapters.room.screens_follow_a_sensor; None: unknown), for sensor_mask's words.
+    `plugs` (plug.<id>: the smart plugs in the deployment's room/plugs.json, adapters/plugs.py) defaults to those;
+    False keeps the placeholder (tests). With no plugs.json, the placeholder (devices.placeholders) stays.
     `zones`: the rooms with their own modes ({room: {"screens", "show"}}, room_service/zones.py): the zone-only members
     sensor_mask.<room>, brightness.<room>.screens and, for a room in the show, show.<room>.mic / .ai. None or {}: none,
     every adapter exactly as without zones."""
@@ -102,7 +104,10 @@ def build_adapters(controllers: dict, mask: Any, log_sink: Callable[[str, str], 
         sonos = False
     if sonos is None:
         sonos = sonos_mod.from_config()
-    extra = [*remotes, *([sonos] if isinstance(sonos, Adapter) else [])]
+    if plugs is None or plugs is True:
+        from . import plugs as plugs_mod
+        plugs = plugs_mod.from_config(state_dir=Path(state_dir))
+    extra = [*remotes, *([sonos] if isinstance(sonos, Adapter) else []), *([plugs] if isinstance(plugs, Adapter) else [])]
     taken = {a.subsystem for a in extra}
     if show is None or show is True:
         in_show = [r for r, z in zones.items() if z.get("show", True)]

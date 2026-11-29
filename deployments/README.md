@@ -51,6 +51,7 @@ deployments/<id>/
     auto_hints.json          "turn Auto on" hints
     sonos.json  tv.json      Sonos zones; TV control (placeholder)
     rf/*.json                RF devices: blinds hub, glitterball, pinspots (one file per device; the app adds more)
+    plugs.json               smart plugs, plug.<id> (Light setup › Smart plugs writes it; docs/PLUGS.md)
   lights/
     patch.yaml               DMX layout, Hue bridge and lamps, screen fixtures
     fixtures.yaml            the light registry (hand-written)
@@ -153,6 +154,7 @@ fall back to the generic phrase. A new key goes in both places.
 | `rf` | No RF devices (glitterball, pinspots): they become inert placeholders. |
 | `blinds` | No blinds hub: placeholder. |
 | `sonos` | No Sonos zones: placeholder. |
+| `plugs` | No smart plugs: the plugs in `room/plugs.json` (if any) are placeholders, and Light setup has no Smart plugs section (docs/PLUGS.md). |
 
 ## Rooms with their own modes
 

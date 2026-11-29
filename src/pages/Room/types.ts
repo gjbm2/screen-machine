@@ -314,6 +314,67 @@ export interface RemotesView {
   rf_enabled?: boolean;
 }
 
+/** A smart plug (room_service plugs_api.py; docs/PLUGS.md): the target plug.<id>, on or off. */
+export interface SmartPlug {
+  id: string;
+  label: string;
+  driver: string;
+  host?: string | null;
+  device_id?: string | null;
+  target: string;
+  room: string | null;
+  /** What the room believes ("on" | "off"), null: not read yet. */
+  value: string | null;
+  /** Its last problem, in page words; null once it answers. */
+  error: string | null;
+  /** Why this machine can't drive it (a driver not installed), else null. */
+  unavailable: string | null;
+}
+
+export interface PlugDriverField {
+  key: string;
+  label: string;
+  hint?: string;
+  secret?: boolean;
+  optional?: boolean;
+}
+
+export interface PlugDriver {
+  id: string;
+  label: string;
+  description: string;
+  unavailable: string | null;
+  fields: PlugDriverField[];
+}
+
+export interface PlugsView {
+  enabled: boolean;
+  plugs: SmartPlug[];
+  drivers: PlugDriver[];
+  rooms: { id: string; name: string }[];
+}
+
+/** One plug found on the house network (tools/plugs/scan.py). */
+export interface FoundPlug {
+  driver: "homekit" | "tuya";
+  name?: string | null;
+  device_id?: string | null;
+  model?: string | null;
+  category?: string | null;
+  host?: string | null;
+  port?: number | null;
+  version?: string | null;
+  paired?: boolean | null;
+  note?: string | null;
+  added_as?: string | null;
+}
+
+export interface PlugScan {
+  homekit: FoundPlug[];
+  tuya: FoundPlug[];
+  problems: string[];
+}
+
 /** One room of the site (deployments/<id>/rooms.json), in file order. Ids refer to screens, lamps, blinds, sensors;
  *  effects are device cards. */
 export interface SiteRoom {

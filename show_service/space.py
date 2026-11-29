@@ -86,7 +86,8 @@ APPLIANCE_KEYS: tuple[str, ...] = PLACE_KEYS + ("teach", "pose")
 #: registering it (the Lights page's Add a light), and the placement moves to the new light's id.
 ROOM_DEVICE_KINDS: dict[str, str] = {"screen": "Screen or TV", "hue-lamp": "Hue lamp", "mirror-ball": "Mirror ball",
                                      "mic": "Microphone", "light-sensor": "Light sensor",
-                                     "piano": "Piano"}        # a piano's aim: where its player sits (the keyboard's side)
+                                     "piano": "Piano",        # a piano's aim: where its player sits (the keyboard's side)
+                                     "plug": "Smart plug"}    # connect: plug.<id> (room_service plugs; docs/PLUGS.md)
 POINT_KEYS: tuple[str, ...] = ("label", "at", "device", "from")
 REGION_KEYS: tuple[str, ...] = ("label", "surface", "centre", "size")
 #: keep_out.<name> (owner, 27 Nov: "we need configurable 'keep out' regions in the room"): a box of the room no light

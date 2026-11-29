@@ -127,8 +127,8 @@ def test_the_example_config_loads_against_room_services_adapters(tmp_path):
     mask = SimpleNamespace(suspended=False, set_suspended=lambda v: None)
     blinds = FakeLevel("blinds", {f"ch{n:02d}": 0 for n in range(2, 15)})
     adapters = build_adapters(controllers, mask, lambda lvl, msg: None, tmp_path, blinds=blinds, sonos=False,
-                              show=False)            # never the production show_service on :8703
-    assert validate(EXAMPLE, adapters) == []
+                              show=False, plugs=False)   # never the production show_service on :8703; the
+    assert validate(EXAMPLE, adapters) == []                # example's plug.dmx_power is the placeholder
     cfg = RoomConfig(EXAMPLE, adapters)
     assert {"tv.north-screen", "mirror_ball.main", "plug.dmx_power", "page.devtest.timed_reload"} <= set(cfg.targets)
     codes = {w["code"] for w in validate(EXAMPLE, adapters, warnings=True)}

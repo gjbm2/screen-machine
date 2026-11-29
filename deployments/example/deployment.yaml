@@ -24,4 +24,5 @@ capabilities:
   rf: false
   blinds: false
   sonos: false
+  plugs: false
 ports: {flask: 5000, overlay_ws: 8765, room: 8700, show_bus: 8701, stream: 8702, show: 8703, dot: 8704}

@@ -51,6 +51,7 @@ capabilities:
   rf: true
   blinds: true
   sonos: true
+  plugs: true       # smart plugs (room/plugs.json; docs/PLUGS.md; owner, 29 Nov)
   accounts: true
   karaoke: true      # docs/KARAOKE.md (owner, 27 Nov: the Karaoke mode on PC22 too)
   phone_tunnel: false   # its own public HTTPS (Caddy)

@@ -12,7 +12,7 @@
 // ?light=<id> opens that light's row (from a light's "Set up this light ›"). What a light does is chosen on /lights and
 // the Room page, not here. Same light, warm skin as /room (its theme and pieces).
 // Under the lights, Appliances worked by remote (RemoteControls.tsx): added from a device type (glitterball, pinspot),
-// each button learned and tested through the RM4 Pro, removed.
+// each button learned and tested through the RM4 Pro, removed. Then Smart plugs (PlugControls.tsx; docs/PLUGS.md).
 
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -49,6 +49,7 @@ import {
   type Placeable,
 } from "./lib";
 import { RemoteControls } from "./RemoteControls";
+import { PlugControls } from "./PlugControls";
 import { useLightTypes, useRig, useRoomFacts, useSpace } from "./useRig";
 
 const RoomTab = lazy(() => import("./RoomTab"));
@@ -318,6 +319,8 @@ export default function LightsPage() {
               )}
 
               <RemoteControls api={roomApi} />
+
+              <PlugControls api={roomApi} />
 
               {rig.problems.length > 0 && (
                 <Unroll title="Things to check" hint={`${rig.problems.length}`} testId="lights-problems">

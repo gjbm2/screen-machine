@@ -1091,6 +1091,15 @@ export class RoomSim {
         break;
       }
       case "piano": this.buildPiano(f, at); break;
+      case "plug": {                                    // a smart plug: a small white box with its two pins' holes
+        const box = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.08), new THREE.MeshStandardMaterial({ color: 0xf5f5f4, roughness: 0.5 }));
+        box.position.copy(at); this.built.add(box);
+        for (const dx of [-0.012, 0.012]) {
+          const hole = new THREE.Mesh(new THREE.CircleGeometry(0.004, 10), new THREE.MeshBasicMaterial({ color: 0x1f2937 }));
+          hole.position.copy(at).add(new THREE.Vector3(dx, 0, 0.0405)); this.built.add(hole);
+        }
+        break;
+      }
       case "light-sensor": {
         const puck = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.02, 20), new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.6 }));
         aimY(puck, up); puck.position.copy(at); this.built.add(puck);

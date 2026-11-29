@@ -144,6 +144,8 @@ The legacy `fix-wsl-networking.ps1` rebuilds only 5000, 8765, 8080 and 2222. Spe
 | Samsung The Frame Pro, north | 192.168.1.150 | TCP 1516 (Samsung IP Control, JSON-RPC over HTTPS); TCP 8002 (samsungtvws, WSS) | IP Control reads (tokens in `~/.config/screen-machine/ipcontrol/`); Flask's samsungtvws actions |
 | Samsung The Frame Pro, south | 192.168.1.151 | TCP 1516; TCP 8002 | same as north |
 
+**Finding smart plugs (29 Nov):** Light setup's Find plugs runs `tools/plugs/scan.py` as Windows Python for ~12 s: it joins mDNS (udp 5353, shared, on the LAN adapter's address) and listens on **udp 6666/6667** for Tuya broadcasts, then exits. No standing port, no firewall rule (Windows Firewall allows python.exe inbound on PC22).
+
 **UDP and WSL:** no inbound LAN UDP or multicast reaches WSL in NAT mode. Each UDP adapter proves its own path (AV programme §6).
 
 ## Changing this register
@@ -156,3 +158,4 @@ Send changes to screen-machine-ca. The register changes first, then the code or 
 |---|---|---|---|
 | Hue Bridge Pro 192.168.1.72 | tcp/443 (HTTPS API), udp/2100 (DTLS entertainment stream) | room_service (screen-machine-68) | Proven from WSL on 14 Oct; NAT handles replies. |
 | Bloc iQ hub 192.168.1.136 | udp/32100 (unicast request/reply) | room_service blinds adapter (screen-machine-aa) | Multicast push (238.0.0.18:32101) does not reach WSL. |
+| Smart plugs (room/plugs.json) | Tuya: tcp/6668; HomeKit: the plug's own HAP port (tcp) | room_service plugs adapter (docs/PLUGS.md) | Unicast to each plug's address. Finding them is `tools/plugs/scan.py` on **Windows** Python (below): WSL never sees their mDNS or broadcasts. |

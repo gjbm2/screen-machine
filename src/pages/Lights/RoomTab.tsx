@@ -54,15 +54,16 @@ const ALSO: Record<string, string> = {
   "rf-pinspot": "pin spot pinspot glitter spot glitterspot spotlight colour light mirror ball light", screen: "tv television display projector monitor picture",
   "hue-lamp": "philips hue bulb lamp light", mic: "microphone mike audio sound", "light-sensor": "lux sensor light meter brightness",
   piano: "grand piano steinway keyboard midi",
+  plug: "smart plug socket wifi plug switch power christmas xmas tree fairy lights string lights lamp",
   "z-350": "hazer haze fog smoke machine", "gigbar-move": "gigbar bar light bar chauvet",
 };
 /** A library thing's own name: "gigbar-par (part, 7 channels)" -> "gigbar-par"; an id alone -> words. */
 const libName = (x: LibItem) => { const p = x.label.replace(/\s*\([^)]*\)\s*$/, "").trim(); return p && p !== x.id ? p : nameWords(x.id); };
 type RigRow = { id: string; label: string; type: string | null; node_ip: string | null; universe: number | null; address: number | null;
   footprint: number | null; editable: boolean };
-const DEVICES = new Set(["screen", "hue-lamp", "mirror-ball", "mic", "light-sensor", "piano"]);
+const DEVICES = new Set(["screen", "hue-lamp", "mirror-ball", "mic", "light-sensor", "piano", "plug"]);
 const DEVICE_WORDS: Record<string, string> = { screen: "A screen or TV", "hue-lamp": "A Hue lamp", "mirror-ball": "A mirror ball",
-  mic: "A microphone", "light-sensor": "A light sensor", piano: "A piano" };
+  mic: "A microphone", "light-sensor": "A light sensor", piano: "A piano", plug: "A smart plug (what's plugged into it goes on and off)" };
 /** The pinspots' remote's colours (config/room/rf/types/pinspot.json: seven and the colour cycle). */
 const PINSPOT_COLOURS: Record<string, string> = { white: "White", red: "Red", green: "Green", blue: "Blue", yellow: "Yellow",
   purple: "Purple", cyan: "Cyan", fade: "Colour cycle" };
@@ -284,7 +285,7 @@ function AddPicker({ items, anchor, onPick, onClose }: {
 }
 
 /** What a planned device can stand for, read from where each kind lives: a microphone a sound source (show_service's
- *  senders), a light sensor a room's sensor, a mirror ball a remote-controlled device (room_service). Screens and Hue
+ *  senders), a light sensor a room's sensor, a mirror ball a remote-controlled device, a plug a smart plug (room_service). Screens and Hue
  *  lamps are things of the rig: those are offered by the panel itself. */
 function DeviceConnect({ kind, room, value, busy, onConnect }: {
   kind: string; room: string; value: string | null; busy: boolean; onConnect: (to: string | null) => void;
@@ -312,6 +313,9 @@ function DeviceConnect({ kind, room, value, busy, onConnect }: {
           // the remote's first subsystem: the name the modes set it by (finsbury: mirror_ball, pinspots)
           out = (d?.remotes ?? []).filter((x: any) => !model || x?.model === model || x?.type === model)
             .map((x: any) => ({ id: String((Array.isArray(x?.subsystems) && x.subsystems[0]) || x?.id), label: String(x?.label ?? x?.id) }));
+        } else if (kind === "plug") {                          // a smart plug: its target, plug.<id> (room_service)
+          const d: any = await (await fetch(`${room}/api/v1/plugs`, { cache: "no-store" })).json();
+          out = (d?.plugs ?? []).map((x: any) => ({ id: String(x?.target), label: String(x?.label ?? x?.id) }));
         }
         if (!dead) setOpts(out);
       } catch { if (!dead) setOpts([]); }
@@ -320,7 +324,8 @@ function DeviceConnect({ kind, room, value, busy, onConnect }: {
   }, [kind, room]);
   const where = kind === "mic" ? "a microphone sending to the room (Settings › Listening)" : kind === "piano"
     ? "a piano's MIDI coming in (Settings › Listening)" : kind === "light-sensor"
-    ? "a light sensor in a room (Settings)" : "a remote-controlled device (Light setup › Appliances worked by remote)";
+    ? "a light sensor in a room (Settings)" : kind === "plug" ? "a smart plug (Light setup › Smart plugs)"
+    : "a remote-controlled device (Light setup › Appliances worked by remote)";
   if (opts === null) return <div className="text-stone-500">Looking for what it can be…</div>;
   return (
     <div className="space-y-1.5">
@@ -924,7 +929,7 @@ export default function RoomTab({ api, space, things, lamps, selectId = null, pl
     } else {
       const z = x.id === "mic" ? 1.5 : x.id === "light-sensor" ? Z - 0.02 : x.id === "mirror-ball" || /glitter|mirror/.test(x.id) ? Z - 0.6
         : x.id.startsWith("rf-") ? Z - 0.3
-        : x.id === "hue-lamp" ? Z - 0.1 : x.id === "piano" ? 0 : /hazer|z-350/.test(x.id) ? 0.2 : 2.2;
+        : x.id === "hue-lamp" ? Z - 0.1 : x.id === "piano" ? 0 : /hazer|z-350/.test(x.id) ? 0.2 : x.id === "plug" ? 0.3 : 2.2;
       // where it was clicked, at the height its kind sits at (a copy: the height it was dropped at)
       body = { at: at ? [r2(at[0]), r2(at[1]), keepZ ? r2(at[2]) : r2(z)] : [mid[0], mid[1], r2(z)] };
     }

@@ -1,0 +1,120 @@
+"""Smart plugs (adapters/plugs.py, plug_drivers.py, plugs_api.py): plug.<id> on/off through a driver, the file and the
+secret kept apart, and adding/removing one live (its entry, its secret, its card in rooms.json, its target). Only the
+virtual driver runs here: no plug on the LAN is reached, and no scan is run."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+import smconfig
+from room_service.adapters import plug_drivers
+from room_service.adapters import plugs as plugs_mod
+from room_service.adapters.plug_drivers import Driver, PlugError
+from room_service.roomstate.contract import Placeholder
+
+from .conftest import Harness
+
+
+@pytest.fixture
+def plug_files(tmp_path, monkeypatch):
+    f = tmp_path / "plugs.json"
+    f.write_text(json.dumps({"_note": "test", "plugs": {}}))
+    monkeypatch.setattr(plugs_mod, "plugs_file", lambda: f)
+    monkeypatch.setattr(plug_drivers, "secret_path", lambda pid: tmp_path / "secrets" / f"{pid}.json")
+    rooms = tmp_path / "rooms.json"
+    rooms.write_text(json.dumps({"drawing-room": {"name": "Drawing room", "screens": ["devtest"]}}))
+    return f, rooms, tmp_path
+
+
+async def test_virtual_plugs_switch_and_read_back(tmp_path):
+    a = plugs_mod.PlugAdapter({"tree": {"label": "Tree", "driver": "virtual"},
+                               "garland": {"label": "Garland", "driver": "virtual"}}, tmp_path)
+    assert a.members == ["tree", "garland"] and a.label("tree") == "Tree"
+    assert a.normalize("tree", True) == "on" and a.normalize("tree", "off") == "off"
+    with pytest.raises(ValueError):
+        a.normalize("tree", "dim")
+    assert {m: r.value for m, r in (await a.read(a.members)).items()} == {"tree": "off", "garland": "off"}
+    out = await a.apply({"tree": "on"}, {})
+    assert out.status == "ok" and out.members["tree"].status == "ok"
+    assert (await a.read(["tree", "garland"]))["tree"].value == "on"
+    # a fresh adapter (a restart) reads the same state back
+    b = plugs_mod.PlugAdapter({"tree": {"label": "Tree", "driver": "virtual"}}, tmp_path)
+    assert (await b.read(["tree"]))["tree"].value == "on"
+
+
+class Dead(Driver):
+    id = "dead"
+
+    async def get(self) -> bool:
+        raise PlugError("no answer")
+
+    async def set(self, on: bool) -> None:
+        raise PlugError("no answer")
+
+
+async def test_one_plug_down_leaves_only_it_unknown(tmp_path, monkeypatch):
+    monkeypatch.setitem(plug_drivers.DRIVERS, "dead", Dead)
+    a = plugs_mod.PlugAdapter({"ok": {"driver": "virtual"}, "down": {"driver": "dead"}}, tmp_path)
+    got = await a.read(["ok", "down"])
+    assert got["ok"].value == "off" and got["down"].value is None and a.errors["down"] == "no answer"
+    with pytest.raises(PlugError):
+        await a.read(["down"])                       # none answers: the read raises (the belief goes stale)
+    out = await a.apply({"ok": "on", "down": "on"}, {})
+    assert out.status == "failed" and out.members["ok"].status == "ok" and out.members["down"].status == "failed"
+
+
+async def test_a_driver_this_machine_cant_run_refuses_without_retry(tmp_path):
+    a = plugs_mod.PlugAdapter({"hk": {"driver": "homekit"}, "typo": {"driver": "nope"}}, tmp_path)
+    assert (await a.apply({"hk": "on"}, {})).members["hk"].retry is False
+    assert "no driver" in a.errors["typo"] and (await a.apply({"typo": "on"}, {})).status == "failed"
+
+
+def test_from_config(plug_files, monkeypatch):
+    f, _, tmp = plug_files
+    f.write_text(json.dumps({"plugs": {"tree": {"driver": "virtual"}, "Bad Id": {"driver": "virtual"}}}))
+    a = plugs_mod.from_config(f, tmp)
+    assert isinstance(a, plugs_mod.PlugAdapter) and a.members == ["tree"]
+    monkeypatch.setattr(smconfig, "enabled", lambda cap: cap != "plugs")
+    assert isinstance(plugs_mod.from_config(f, tmp), Placeholder)
+    assert plugs_mod.from_config(tmp / "none.json", tmp) is None
+
+
+def test_drivers_catalog_and_fields():
+    cat = {d["id"]: d for d in plug_drivers.catalog()}
+    assert set(cat) == {"virtual", "tuya", "homekit"} and cat["virtual"]["unavailable"] is None
+    assert cat["homekit"]["unavailable"]
+    assert any(x.get("secret") for x in cat["tuya"]["fields"])
+    assert plug_drivers.TuyaDriver.check({"host": "1.2.3.4"}) == "Device id is needed"
+    assert plug_drivers.TuyaDriver.check({"host": "1.2.3.4", "device_id": "x", "local_key": "k"}) is None
+    assert plugs_mod.new_id("Christmas tree!", {"christmas-tree"}) == "christmas-tree-2"
+
+
+async def test_add_switch_and_remove_a_plug_live(plug_files, make_harness):
+    f, rooms, tmp = plug_files
+    h: Harness = await make_harness(service={"rooms_file": str(rooms)})
+    st, v = await h.api("GET", "/api/v1/plugs")
+    assert st == 200 and v["plugs"] == [] and {d["id"] for d in v["drivers"]} == {"virtual", "tuya", "homekit"}
+    st, _ = await h.api("POST", "/api/v1/plugs", {"label": "Tree", "room": "drawing-room", "driver": "tuya",
+                                                   "fields": {"host": "192.0.2.9"}})
+    assert st == 400                                 # Tuya needs its device id and key
+    st, p = await h.api("POST", "/api/v1/plugs", {"label": "Xmas tree", "room": "drawing-room", "driver": "virtual"})
+    assert st == 201 and p == {"id": "xmas-tree", "target": "plug.xmas-tree"}
+    assert json.loads(f.read_text())["plugs"]["xmas-tree"] == {"label": "Xmas tree", "driver": "virtual"}
+    assert {"power": "plug.xmas-tree", "settings": []} in json.loads(rooms.read_text())["drawing-room"]["effects"]
+    st, desc = await h.api("GET", "/api/v1/room/describe")
+    assert "plug.xmas-tree" in desc["targets"]
+    st, _ = await h.api("POST", "/api/v1/plugs", {"label": "Lamp", "room": "drawing-room", "driver": "tuya",
+                                                   "fields": {"host": "192.0.2.9", "device_id": "abc", "local_key": "s3"}})
+    assert st == 201
+    assert json.loads(f.read_text())["plugs"]["lamp"] == {"label": "Lamp", "driver": "tuya", "host": "192.0.2.9",
+                                                          "device_id": "abc"}           # the key is not in the file
+    assert json.loads((tmp / "secrets" / "lamp.json").read_text()) == {"local_key": "s3"}
+    st, _ = await h.api("DELETE", "/api/v1/plugs/lamp")
+    assert st == 200 and not (tmp / "secrets" / "lamp.json").exists()
+    st, _ = await h.api("DELETE", "/api/v1/plugs/xmas-tree")
+    assert st == 200 and json.loads(f.read_text())["plugs"] == {}
+    assert json.loads(rooms.read_text())["drawing-room"]["effects"] == []
+    st, desc = await h.api("GET", "/api/v1/room/describe")
+    assert "plug.xmas-tree" not in desc["targets"]
