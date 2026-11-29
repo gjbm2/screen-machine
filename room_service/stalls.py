@@ -36,7 +36,7 @@ WARN_S = 1.0            # a wake this late is a stall
 FRAMES = 5              # of the loop's stack, innermost last, in the log line
 BUSY = 3                # other threads named, busiest first
 BUSY_MIN = 0.2          # ... of those that used this much of a CPU
-BASE_S = 2.0            # every thread's CPU time is read this often (~7 ms for Flask's 120 threads)
+BASE_S = 2.0            # every Python thread's CPU time is read this often (~2 ms; ~0.5% of a core when the GIL is fought over)
 TICKS = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100
 
 
@@ -97,18 +97,21 @@ class StallWatch:
 
     @staticmethod
     def _cpu() -> dict[int, tuple[str, float]]:
-        """Every thread of this process: native id -> (its kernel name, CPU seconds so far)."""
+        """Every Python thread of this process: native id -> (its kernel name, CPU seconds so far). Only they can
+        keep the GIL; and three system calls a thread, because each one hands the GIL over and waits to get it back
+        (with open() it was seven, for every thread: 3% of a core in a process that had none to spare)."""
         out = {}
-        try:
-            tids = os.listdir("/proc/self/task")
-        except OSError:
-            return out
-        for tid in tids:
+        for tid in [t.native_id for t in threading.enumerate()]:
+            if tid is None:
+                continue
             try:
-                with open(f"/proc/self/task/{tid}/stat") as f:
-                    name, _, rest = f.read().rpartition(") ")
+                fd = os.open(f"/proc/self/task/{tid}/stat", os.O_RDONLY)
+                try:
+                    name, _, rest = os.read(fd, 1024).decode("ascii", "replace").rpartition(") ")
+                finally:
+                    os.close(fd)
                 v = rest.split()
-                out[int(tid)] = (name.partition("(")[2], (int(v[11]) + int(v[12])) / TICKS)
+                out[tid] = (name.partition("(")[2], (int(v[11]) + int(v[12])) / TICKS)
             except (OSError, ValueError, IndexError):         # a thread that ended meanwhile
                 continue
         return out
