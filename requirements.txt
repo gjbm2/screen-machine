@@ -77,3 +77,8 @@ broadlink==0.19.0
 
 # Karaoke prep in Flask (routes/karaoke/worker.py: the separated stems' levels) and the Sonos chirp file (smsound.files)
 soundfile>=0.12
+
+# Smart plugs (room_service/adapters/plug_drivers.py; docs/PLUGS.md). aiohomekit 4 needs cryptography>=48, which
+# runpod (<45) refuses: keep 3.x until runpod moves.
+tinytuya>=1.21
+aiohomekit>=3.2,<4

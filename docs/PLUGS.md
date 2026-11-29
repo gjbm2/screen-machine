@@ -46,8 +46,8 @@ the Koogeek plugs (owner: "modes which switch plugs off and on").
 | Driver | For | Fields | On this machine |
 |---|---|---|---|
 | `virtual` | No device: the room keeps the state (`plugs_virtual.json` in its state dir). Build and try modes before a plug is wired, then remove it and add the real one with the **same name**: the id, and so the modes, stay the same. | none | works |
-| `tuya` | Tuya Wi-Fi plugs: Koogeek's "Koogeek Life" models (e.g. KLUP1), Smart Life and many others. Local TCP 6668, no cloud. | `host`, `device_id`, `local_key` (secret), `version` (optional, default 3.3) | needs `tinytuya` in the venv (§6) |
-| `homekit` | HomeKit Wi-Fi plugs: Koogeek P1/P2. Local HAP once paired with the room. | `host`, `port`, `device_id`, `setup_code` (secret) | not built yet (§4) |
+| `tuya` | Tuya Wi-Fi plugs: Koogeek's "Koogeek Life" models (e.g. KLUP1), Smart Life and many others. Local TCP 6668, no cloud. | `host`, `device_id`, `local_key` (secret), `version` (optional, default 3.3) | works (`tinytuya` installed) |
+| `homekit` | HomeKit Wi-Fi plugs: Koogeek P1/P2. Local HAP once paired with the room. | `host`, `port`, `device_id`, `setup_code` (secret) | not built yet (§4; `aiohomekit` installed) |
 
 Koogeek sold both kinds. Its label or box says which: "Works with Apple HomeKit" (with an 8-digit code), or the
 Koogeek Life / Smart Life app.
@@ -72,7 +72,7 @@ Re-pairing a plug in the app gives it a new key: put the new one in by removing 
 
 A HomeKit plug is worked by pairing the room with it as a HomeKit controller, using the 8-digit setup code. After
 that it's local HAP with no iPhone involved. The driver, `homekit`, is listed but refuses until it's built. Building
-it needs `aiohomekit` in the venv (§6) and a plug in hand to try it on.
+it needs a plug in hand to try it on (`aiohomekit` is installed, §6).
 
 Getting a HomeKit plug ready:
 - It joins the Wi-Fi through the Home app (or Koogeek's app) on an iPhone or iPad.
@@ -92,13 +92,9 @@ Getting a HomeKit plug ready:
 **On PC22 (finsbury), 29 Nov:**
 - **Capability:** `plugs: true`, with `room/plugs.json` (empty).
 - **Code:** room_service (Flask), show_service (the 3D room's Smart plug kind) and the frontend.
-- **Driver libraries: not installed yet.** Before the first real plug, install the one it needs into the repo's
-  venv, then restart Flask (room_service runs inside it):
-  ```
-  .venv/bin/pip install tinytuya      # Tuya plugs
-  .venv/bin/pip install aiohomekit    # HomeKit plugs (and §4 built)
-  ```
-  Add the one you install to `requirements.txt` at the same time.
+- **Driver libraries:** installed in the repo's venv on 29 Nov (`tinytuya` 1.21, `aiohomekit` 3.2.20; both in
+  `requirements.txt`). aiohomekit stays below 4: 4.x needs `cryptography>=48`, and runpod needs `<45`.
+  On a new machine: `.venv/bin/pip install -r requirements.txt` (or just those two), then restart Flask.
 - **Windows Python** (3.12) needs nothing extra for the scanner: the standard library, plus `cryptography`, which it
   already has.
 
