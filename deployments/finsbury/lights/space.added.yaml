@@ -28,7 +28,7 @@ appliances:
   hue.sw:
     at: [0.03, 3.22, 3.53]
   hazer:
-    at: [4.7, 1.2, 0.2]
+    at: [2.9, 1.2, 0.15]
     kind: z-350
     label: Hazer
   mirror-ball:

@@ -166,7 +166,13 @@ transitions and for the 3D room. Read it before writing any.
 
 ### 2.1 DMX chain
 
-**node DMX out → Bar A in → Bar A out → Bar B in → Bar B out → hazer.**
+**node DMX out → Bar B (NE) in → Bar B out → Bar A (SE) in → Bar A out → hazer (under the piano).** (owner, 29 Nov:
+the hazer goes under the piano, for clearance, so the chain runs NE first. The addresses don't follow the cable order:
+DMX is one bus, so A stays 001 and B 101.)
+- Leads: node → B and B → A are the two 10 m leads (B → A runs the length of the room, about 9.6 m: tight; get a
+  longer one if it won't reach), A → hazer the 3 m one (bar A is about 1.6 m from the piano).
+- Under the piano: aim the hazer's nozzle out into the room, never up at the piano's underside or soundboard
+  (warm, glycol-wet output).
 - Every connector is 3-pin XLR. Use DMX cable, not mic cable.
 - The Z-350 has a single DMX socket, so it goes **last**. Put a terminator on a bar's out if the chain misbehaves.
 - Power: each bar is 248 W at most. Give the hazer (750 W) its own socket.
@@ -391,7 +397,7 @@ virtual node: Art-Net in -> DMX out at 40 Hz (holds the last frame when Art-Net 
    - If its default IP is inside the Wi-Fi's /19, set it with Wi-Fi off.
    - If it mishandles short frames, set `full_512: true` on `node-dmx`.
 3. **Cables:**
-   - Halo's three 3-pin leads (2 x 10 m, 1 x 3 m) are exactly the chain node → A → B → hazer, with no spare.
+   - Halo's three 3-pin leads (2 x 10 m, 1 x 3 m) are exactly the chain node → B → A → hazer, with no spare (§2.1).
    - The node's socket is 3-pin female (the normal output).
    - Check the hazer's socket is 3-pin.
 4. **The bars:**

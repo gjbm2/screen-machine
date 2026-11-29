@@ -46,19 +46,22 @@ The room is already set up for them: plug in, set each unit's address, then pres
   <!-- DMX chain -->
   <g font-size="11">
     <line x1="270" y1="57" x2="306" y2="57" stroke="#0f766e" stroke-width="3" marker-end="url(#a)"/>
-    <text x="288" y="49" text-anchor="middle" font-size="10" fill="#0f766e">DMX</text>
+    <text x="288" y="49" text-anchor="middle" font-size="10" fill="#0f766e">10 m</text>
+    <text x="458" y="49" text-anchor="middle" font-size="10" fill="#0f766e">10 m</text>
+    <text x="628" y="49" text-anchor="middle" font-size="10" fill="#0f766e">3 m</text>
     <rect x="308" y="24" width="132" height="66" rx="7" fill="#fff" stroke="#1c1917" stroke-width="1.5"/>
-    <text x="374" y="44" text-anchor="middle" font-size="13" font-weight="700">Bar A (SE, left)</text>
-    <text x="374" y="60" text-anchor="middle">52CH · address 001</text>
+    <text x="374" y="44" text-anchor="middle" font-size="13" font-weight="700">Bar B (NE, right)</text>
+    <text x="374" y="60" text-anchor="middle">52CH · address 101</text>
     <text x="320" y="84" font-size="10" fill="#57534e">IN</text><text x="428" y="84" text-anchor="end" font-size="10" fill="#57534e">OUT</text>
     <line x1="440" y1="57" x2="476" y2="57" stroke="#0f766e" stroke-width="3" marker-end="url(#a)"/>
     <rect x="478" y="24" width="132" height="66" rx="7" fill="#fff" stroke="#1c1917" stroke-width="1.5"/>
-    <text x="544" y="44" text-anchor="middle" font-size="13" font-weight="700">Bar B (NE, right)</text>
-    <text x="544" y="60" text-anchor="middle">52CH · address 101</text>
+    <text x="544" y="44" text-anchor="middle" font-size="13" font-weight="700">Bar A (SE, left)</text>
+    <text x="544" y="60" text-anchor="middle">52CH · address 001</text>
     <text x="490" y="84" font-size="10" fill="#57534e">IN</text><text x="598" y="84" text-anchor="end" font-size="10" fill="#57534e">OUT</text>
     <line x1="610" y1="57" x2="646" y2="57" stroke="#0f766e" stroke-width="3" marker-end="url(#a)"/>
     <rect x="648" y="24" width="108" height="66" rx="7" fill="#fff" stroke="#1c1917" stroke-width="1.5"/>
     <text x="702" y="44" text-anchor="middle" font-size="13" font-weight="700">Hazer (last)</text>
+    <text x="702" y="18" text-anchor="middle" font-size="10" fill="#57534e">under the piano</text>
     <text x="702" y="60" text-anchor="middle">DIP · address 201</text>
     <text x="702" y="76" text-anchor="middle" font-size="10" fill="#57534e">one DMX socket</text>
   </g>
@@ -74,8 +77,8 @@ The room is already set up for them: plug in, set each unit's address, then pres
     <text x="702" y="138" text-anchor="middle" font-weight="700" fill="#b45309">own socket, 750 W</text>
   </g>
   <text x="4" y="168" font-size="11">All DMX leads are <tspan font-weight="700">3-pin XLR, DMX cable</tspan> (not mic cable). Order:
-    node OUT → A IN, A OUT → B IN, B OUT → hazer.</text>
-  <text x="4" y="186" font-size="11">If the chain flickers or misbehaves, put a DMX terminator in the last bar's OUT (or the hazer's thru, if it has one).</text>
+    node OUT → B IN, B OUT → A IN, A OUT → hazer.</text>
+  <text x="4" y="186" font-size="11">Cable order ≠ address order: fine, DMX is one bus. B → A spans the room (~9.6 m): 10 m is tight. Flicker? Terminate after the last unit.</text>
 </svg>
 
 <div class="cols">
@@ -97,6 +100,7 @@ The room is already set up for them: plug in, set each unit's address, then pres
     <span class="dip"><span class="on">1</span><span>2</span><span>3</span><span class="on">4</span><span>5</span><span>6</span><span class="on">7</span><span class="on">8</span><span>9</span></span>
     ON, the rest OFF. Check against the unit's label.</li>
   <li>Rear <b>SMOKE knob to 0</b>, so it only hazes when the room asks.</li>
+  <li>Stand it <b>under the piano</b>, nozzle aimed out into the room, never up at the piano's underside.</li>
   <li>Fill with <b>Antari FLG fluid only</b>. Switch on: green flashing = heating (about 4.5 min), solid green = ready,
     solid amber = DMX received.</li>
 </ol>
