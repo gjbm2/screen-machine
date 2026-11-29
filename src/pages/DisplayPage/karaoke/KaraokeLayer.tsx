@@ -730,7 +730,8 @@ export function KaraokeLayer({ screen, device }: { screen?: string; device?: str
         </>
       )}
       {/* every overlay comes and goes through Presence: it rises or slides in out of a blur, and sinks back out */}
-      <Presence show={!active && !!now.up_next}>
+      {/* only while the room is in a karaoke mode: in Normal the queue stays, but the screens are the art's (29 Nov) */}
+      <Presence show={!active && !!now.up_next && !!now.join?.room_karaoke}>
         {now.up_next && (
           <UpNext
             title={now.up_next.title}
