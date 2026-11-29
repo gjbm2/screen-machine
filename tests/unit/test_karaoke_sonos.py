@@ -350,6 +350,10 @@ def test_in_karaoke_with_nothing_chosen_the_background_music_plays_quietly_one_s
             sonos.state, sonos.pos = "STOPPED", 0.0
         run(1)
     assert sonos.names().count("load") == loads + 1 and sonos.state == "PLAYING" and bg_a not in sonos.uri
+    prep = st.add_song({"kind": "text", "q": "still being made"})["id"]
+    st.queue_add(prep)                               # a song still being prepared: the music plays on
+    run(3)
+    assert sonos.state == "PLAYING" and bg_a not in sonos.uri and sonos.names().count("load") == loads + 1
     st.queue_add(b)                                  # a song: its own (full) file replaces the music
     run(4)
     assert sonos_out.mix_key(b, 0.0, []) in sonos.uri

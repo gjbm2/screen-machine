@@ -537,9 +537,10 @@ class KaraokeSonos:
         if p.get("state") != "playing" or not song or settings.get("muted"):
             self._silence()
             stopped = p.get("state") == "stopped" and not settings.get("muted")
-            # Nothing chosen: the background music (owner, 28 Nov: "... until next a song is chosen"); a song to
-            # come: quiet, its file preloaded so its Play is quick.
-            if stopped and not coming and self._background(zone, child):
+            # Nothing ready to come (none chosen, or still being prepared): the background music (owner, 28 Nov:
+            # "... until next a song is chosen"); a ready song to come: quiet, its file preloaded so its Play is quick.
+            ready = any(s.get("status") == "ready" for s in coming)
+            if stopped and not ready and self._background(zone, child):
                 return
             self._bg_stop()
             if stopped and coming:
