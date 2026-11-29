@@ -1,5 +1,7 @@
 # The GigBAR rig: two Chauvet GigBAR MOVE + ILS and an Antari Z-350 Fazer over Art-Net (26 Nov 2026)
 
+One-page rigging sheet (wiring, unit settings, Connect, first-light checks): [gigbar_quick_setup.pdf](gigbar_quick_setup.pdf) (source: gigbar_quick_setup.html; re-print with headless Chromium `--print-to-pdf`).
+
 The portable lights rig: two **Chauvet DJ GigBAR MOVE + ILS** and an **Antari Z-350 Fazer** (a water-based hazer)
 on one Ethernet DMX node, driven by show_service's Art-Net output. It runs on the laptop first (the karaoke party, 5
 Dec, with the node wired straight to the laptop), and later on PC22 (the same node on the house LAN).

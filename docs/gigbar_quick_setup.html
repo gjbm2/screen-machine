@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>GigBAR rig: quick setup (drawing room, PC22)</title>
+<style>
+@page { size: A4; margin: 10mm 11mm; }
+* { box-sizing: border-box; }
+body { font: 9.6pt/1.32 "Helvetica Neue", Arial, sans-serif; color: #1c1917; margin: 0; }
+h1 { font-size: 16pt; margin: 0 0 1mm; }
+.sub { color: #57534e; margin: 0 0 3mm; font-size: 9pt; }
+h2 { font-size: 11pt; margin: 3mm 0 1.2mm; padding-bottom: .6mm; border-bottom: 1.5px solid #0f766e; color: #0f766e; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 6mm; }
+ol, ul { margin: 0; padding-left: 4.6mm; }
+li { margin: 0 0 .9mm; }
+table { border-collapse: collapse; width: 100%; margin: .5mm 0 1mm; font-size: 9.2pt; }
+th, td { border: 1px solid #d6d3d1; padding: .8mm 1.4mm; text-align: left; vertical-align: top; }
+th { background: #f5f5f4; }
+b.k { font-family: "Courier New", monospace; background: #f5f5f4; padding: 0 1mm; border-radius: 1mm; }
+.warn { background: #fef3c7; border: 1px solid #f59e0b; border-radius: 2mm; padding: 1.4mm 2.2mm; margin-top: 2mm; }
+.dip { display: inline-flex; gap: 1mm; vertical-align: middle; }
+.dip span { width: 4.4mm; height: 6mm; border: 1px solid #78716c; border-radius: .8mm; font-size: 7pt; text-align: center; line-height: 6mm; }
+.dip span.on { background: #0f766e; color: #fff; border-color: #0f766e; }
+svg text { font-family: "Helvetica Neue", Arial, sans-serif; }
+</style></head><body>
+
+<h1>GigBAR rig: quick setup</h1>
+<p class="sub">Drawing room, PC22 (finsbury). Two Chauvet GigBAR MOVE + ILS and an Antari Z-350 hazer on the Pknight Art-Net node.
+The room is already set up for them: plug in, set each unit's address, then press Connect once per unit. Full notes: docs/GIGBAR_RIG.md.</p>
+
+<h2>1. Wiring</h2>
+<svg viewBox="0 0 760 196" width="100%" role="img" aria-label="Wiring: house network to the Pknight node, then DMX through bar A, bar B and the hazer">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#0f766e"/></marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#57534e"/></marker>
+  </defs>
+  <!-- network -->
+  <rect x="4" y="30" width="104" height="54" rx="7" fill="#f5f5f4" stroke="#78716c"/>
+  <text x="56" y="52" text-anchor="middle" font-size="13" font-weight="700">House LAN</text>
+  <text x="56" y="70" text-anchor="middle" font-size="11">any Ethernet port</text>
+  <line x1="108" y1="57" x2="146" y2="57" stroke="#57534e" stroke-width="2.5" marker-end="url(#g)"/>
+  <text x="127" y="49" text-anchor="middle" font-size="10" fill="#57534e">RJ45</text>
+  <!-- node -->
+  <rect x="148" y="24" width="122" height="66" rx="7" fill="#ccfbf1" stroke="#0f766e" stroke-width="1.5"/>
+  <text x="209" y="44" text-anchor="middle" font-size="13" font-weight="700">Pknight node</text>
+  <text x="209" y="60" text-anchor="middle" font-size="11">192.168.1.5 · univ. 1</text>
+  <text x="209" y="76" text-anchor="middle" font-size="10.5">USB = power only</text>
+  <!-- DMX chain -->
+  <g font-size="11">
+    <line x1="270" y1="57" x2="306" y2="57" stroke="#0f766e" stroke-width="3" marker-end="url(#a)"/>
+    <text x="288" y="49" text-anchor="middle" font-size="10" fill="#0f766e">DMX</text>
+    <rect x="308" y="24" width="132" height="66" rx="7" fill="#fff" stroke="#1c1917" stroke-width="1.5"/>
+    <text x="374" y="44" text-anchor="middle" font-size="13" font-weight="700">Bar A (SE, left)</text>
+    <text x="374" y="60" text-anchor="middle">52CH · address 001</text>
+    <text x="320" y="84" font-size="10" fill="#57534e">IN</text><text x="428" y="84" text-anchor="end" font-size="10" fill="#57534e">OUT</text>
+    <line x1="440" y1="57" x2="476" y2="57" stroke="#0f766e" stroke-width="3" marker-end="url(#a)"/>
+    <rect x="478" y="24" width="132" height="66" rx="7" fill="#fff" stroke="#1c1917" stroke-width="1.5"/>
+    <text x="544" y="44" text-anchor="middle" font-size="13" font-weight="700">Bar B (NE, right)</text>
+    <text x="544" y="60" text-anchor="middle">52CH · address 101</text>
+    <text x="490" y="84" font-size="10" fill="#57534e">IN</text><text x="598" y="84" text-anchor="end" font-size="10" fill="#57534e">OUT</text>
+    <line x1="610" y1="57" x2="646" y2="57" stroke="#0f766e" stroke-width="3" marker-end="url(#a)"/>
+    <rect x="648" y="24" width="108" height="66" rx="7" fill="#fff" stroke="#1c1917" stroke-width="1.5"/>
+    <text x="702" y="44" text-anchor="middle" font-size="13" font-weight="700">Hazer (last)</text>
+    <text x="702" y="60" text-anchor="middle">DIP · address 201</text>
+    <text x="702" y="76" text-anchor="middle" font-size="10" fill="#57534e">one DMX socket</text>
+  </g>
+  <!-- power -->
+  <g font-size="10.5" fill="#57534e">
+    <line x1="374" y1="90" x2="374" y2="124" stroke="#a8a29e" stroke-dasharray="4 3"/>
+    <line x1="544" y1="90" x2="544" y2="124" stroke="#a8a29e" stroke-dasharray="4 3"/>
+    <line x1="702" y1="90" x2="702" y2="124" stroke="#a8a29e" stroke-dasharray="4 3"/>
+    <line x1="209" y1="90" x2="209" y2="124" stroke="#a8a29e" stroke-dasharray="4 3"/>
+    <text x="209" y="138" text-anchor="middle">USB charger</text>
+    <text x="374" y="138" text-anchor="middle">mains, 248 W max</text>
+    <text x="544" y="138" text-anchor="middle">mains, 248 W max</text>
+    <text x="702" y="138" text-anchor="middle" font-weight="700" fill="#b45309">own socket, 750 W</text>
+  </g>
+  <text x="4" y="168" font-size="11">All DMX leads are <tspan font-weight="700">3-pin XLR, DMX cable</tspan> (not mic cable). Order:
+    node OUT → A IN, A OUT → B IN, B OUT → hazer.</text>
+  <text x="4" y="186" font-size="11">If the chain flickers or misbehaves, put a DMX terminator in the last bar's OUT (or the hazer's thru, if it has one).</text>
+</svg>
+
+<div class="cols">
+<div>
+<h2>2. Each GigBAR (menu buttons under the display)</h2>
+<ol>
+  <li><b>MENU → DMX → ENTER → ENTER → 52CH → ENTER.</b><br>
+    50CH only: older unit. 51CH only: US unit. Either way, stop and tell Claude (the offsets differ).</li>
+  <li><b>Address:</b> <b class="k">001</b> on bar A, <b class="k">101</b> on bar B. The value turns yellow when DMX arrives.</li>
+  <li><b>MENU → SETUP:</b> Pan Range <b class="k">540</b>, Tilt Range <b class="k">270</b>, Pan/Tilt Reverse <b>OFF</b>,
+    <b>DFI OFF</b>, <b>RF OFF</b>, <b>FOOT OFF</b>.</li>
+  <li><b>Laser:</b> it stays off (unpatched). Tilt it by hand so its window faces straight up, a touch back towards the wall.</li>
+  <li>Mount on the stand (overhead orientation only); bar A south-east, bar B north-east.</li>
+</ol>
+
+<h2>3. Hazer (Antari Z-350)</h2>
+<ol>
+  <li>Rear DIP switches to <b>201</b> = 128 + 64 + 8 + 1: switches
+    <span class="dip"><span class="on">1</span><span>2</span><span>3</span><span class="on">4</span><span>5</span><span>6</span><span class="on">7</span><span class="on">8</span><span>9</span></span>
+    ON, the rest OFF. Check against the unit's label.</li>
+  <li>Rear <b>SMOKE knob to 0</b>, so it only hazes when the room asks.</li>
+  <li>Fill with <b>Antari FLG fluid only</b>. Switch on: green flashing = heating (about 4.5 min), solid green = ready,
+    solid amber = DMX received.</li>
+</ol>
+</div>
+
+<div>
+<h2>4. Connect them in the app (once)</h2>
+<ol>
+  <li>Open <b>Settings › Light setup › Room</b> (3D room). The bars and hazer are already there as <i>planned</i>.</li>
+  <li>Select <b>Bar A</b> → <b>Connect</b>: node <b class="k">192.168.1.5</b>, universe <b class="k">1</b>, start <b class="k">1</b>.</li>
+  <li>Select <b>Bar B</b> → <b>Connect</b>: same node and universe, start <b class="k">101</b>.</li>
+  <li>Select the <b>Hazer</b> → <b>Connect</b>: same node and universe, address <b class="k">201</b>.</li>
+</ol>
+<p style="margin:1mm 0 0">The derbies' slow turn and the hazer's "off" come with Connect. The modes and scenes then drive them.</p>
+
+<h2>5. First-light checks</h2>
+<table>
+  <tr><th>Check</th><th>If wrong</th></tr>
+  <tr><td><b>/lights → Identify</b> each part (3 s full white)</td><td>Bars swapped: swap the two start addresses on the bars (001/101).</td></tr>
+  <tr><td>Pars and derbies steady at rest (no flicker)</td><td>Tell Claude: the strobe channel needs a pin.</td></tr>
+  <tr><td>Spots move briskly, don't crawl</td><td>Tell Claude: the pan/tilt speed runs the other way.</td></tr>
+  <tr><td>Strobe "left to right" runs left to right</td><td>Tell Claude: swap the four strobe addresses.</td></tr>
+  <tr><td>Spots: set rest, limits (no tilting into faces), place on the Room map</td><td>Lights page › Move it and set it up.</td></tr>
+</table>
+
+<div class="warn"><b>Safety.</b> Hazer: never running unattended, 50 cm clear around it, drain before moving.
+Bars: overhead or tripod mount only. The bars hold their last frame if DMX drops; the hazer self-cleans and sleeps.</div>
+</div>
+</div>
+</body></html>
