@@ -10,6 +10,7 @@ worker that started for a job that was cancelled) stays unattributed and shows a
 
 Runs in Flask: start() makes one thread that reconciles the last WINDOW_S every INTERVAL_S (RunPod's hour buckets
 fill in late), after a first pass over the whole history."""
+import bisect
 import statistics
 import threading
 import time
@@ -74,10 +75,21 @@ def reconcile(tracker, start, end, hours=None):
     by_endpoint = defaultdict(list)
     for j in jobs:
         by_endpoint[j["endpoint_id"]].append((j, billed_span(j)))
+    # Each endpoint's jobs by start: an hour looks only at those that can overlap it (started within the longest
+    # job before it), in their order above. Every hour against every job (~1M pairs over 90 days) held the GIL
+    # ~1.6 s and stood room_service's loop still (29 Nov).
+    index = {}
+    for endpoint, items in by_endpoint.items():
+        order = sorted(range(len(items)), key=lambda k: items[k][1][0])
+        index[endpoint] = (order, [items[k][1][0] for k in order], max(t1 - t0 for _, (t0, t1) in items))
     share = defaultdict(float)
     rows = []
     for endpoint, h, usd in hours:
-        overlaps = [(j["id"], min(t1, h + HOUR) - max(t0, h)) for j, (t0, t1) in by_endpoint.get(endpoint, ())]
+        items, near = by_endpoint.get(endpoint, ()), ()
+        if items:
+            order, starts, longest = index[endpoint]
+            near = sorted(order[bisect.bisect_right(starts, h - longest):bisect.bisect_left(starts, h + HOUR)])
+        overlaps = [(items[k][0]["id"], min(items[k][1][1], h + HOUR) - max(items[k][1][0], h)) for k in near]
         overlaps = [(jid, s) for jid, s in overlaps if s > 0]
         total = sum(s for _, s in overlaps)
         for jid, s in overlaps:
