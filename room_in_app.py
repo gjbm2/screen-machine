@@ -1,4 +1,11 @@
-"""room_service inside the Screen Machine app process (owner ruling, 14 Oct 22:25: one back end).
+"""room_service's runner: as its own service, or inside the Screen Machine app process.
+
+Since 29 Nov (owner: "taking room server out of flask ... worthwhile") finsbury runs it as its own service:
+`scripts/ctl start|stop|restart room` runs `python -m room_in_app` (this module's __main__, the same RoomRunner) in
+screen session sm-room, because inside Flask it shared Flask's GIL (1-6 s stalls entering karaoke) and every Flask
+restart restarted the room. A deployment chooses it with services/sm-room.env (separate()); Flask then starts no
+room_service and only watches its /healthz (watch_separate: an alert after 2 min down). Without that file the old
+way below still works (in-process, owner ruling 14 Oct 22:25: one back end).
 
 app.py calls start_in_background() once at start-up, the same way it starts the legacy WS server.
 room_service then runs on a daemon thread with its OWN asyncio loop, aiohttp server and ClientSession,
@@ -338,11 +345,72 @@ async def _abandon(svc: object) -> None:
 _runner: RoomRunner | None = None
 
 
+def separate() -> bool:
+    """room_service runs as its own service in this deployment (owner, 29 Nov: out of the Flask process, so Flask's
+    GIL and restarts don't stall or drop the room): the deployment has services/sm-room.env, which scripts/ctl
+    reads to run it (screen session sm-room). Then Flask never starts it in-process."""
+    try:
+        import smconfig
+        return smconfig.path("services", "sm-room.env").is_file()
+    except Exception:
+        return False
+
+
+WATCH_EVERY_S = 30.0
+WATCH_DOWN_S = 120.0
+
+
+def watch_separate(alert: Callable[[str, BaseException | None], None], *, url: str | None = None,
+                   every_s: float = WATCH_EVERY_S, down_s: float = WATCH_DOWN_S,
+                   stop: threading.Event | None = None) -> threading.Thread:
+    """Flask's watch on a separate room_service: its /healthz unanswered for ``down_s`` raises one alert (the
+    alerting lives in Flask's process; a second process must not run its own dispatcher), and again only after it
+    has answered since. Never raises."""
+    import urllib.request
+
+    def base() -> str:
+        if url:
+            return url
+        import smconfig
+        return smconfig.url("room")
+
+    def run() -> None:
+        down_since: float | None = None
+        told = False
+        while not (stop.wait(every_s) if stop else time.sleep(every_s)):
+            try:
+                with urllib.request.urlopen(base().rstrip("/") + "/healthz", timeout=5) as r:
+                    ok = r.status == 200
+            except Exception:
+                ok = False
+            now = time.monotonic()
+            if ok:
+                down_since, told = None, False
+                continue
+            down_since = down_since or now
+            if not told and now - down_since >= down_s:
+                told = True
+                try:
+                    alert(f"room_service (its own service, scripts/ctl room) has not answered for "
+                          f"{now - down_since:.0f} s", None)
+                except Exception:
+                    pass
+
+    t = threading.Thread(target=run, name="room-watch", daemon=True)
+    t.start()
+    return t
+
+
 def start_in_background(*, on_crash: Callable[[str, BaseException | None], None] | None = None) -> RoomRunner | None:
     """Flask's entry point. Reads the ROOM_* environment, starts the supervised thread, registers a clean
-    stop at exit, and returns at once. Never raises; None when ROOM_IN_APP is off or setup failed."""
+    stop at exit, and returns at once. Never raises; None when room_service runs as its own service (separate()),
+    ROOM_IN_APP is off or setup failed."""
     global _runner
     try:
+        if separate():
+            print("room_in_app: room_service runs as its own service in this deployment (services/sm-room.env, "
+                  "scripts/ctl room); not started in the app", file=sys.stderr)
+            return None
         if not _truthy(os.environ.get("ROOM_IN_APP"), True):
             print("room_in_app: ROOM_IN_APP is off; room_service is not started in the app", file=sys.stderr)
             return None
@@ -374,7 +442,8 @@ def run_forever(*, port: int | None = None, config: str | os.PathLike | None = N
                 log_file: str | None = None) -> int:
     """Run the in-app runner in the foreground, exactly as Flask runs it, until Ctrl-C or SIGTERM."""
     import signal
-    setup_logging(log_file, console_level=logging.INFO)
+    # With a log file the console (scripts/ctl's screen log, never rotated) gets warnings only
+    setup_logging(log_file, console_level=logging.WARNING if log_file else logging.INFO)
     r = RoomRunner(host=host, port=port, config=config, state_dir=state_dir, snapshots=snapshots)
     done = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
@@ -398,5 +467,10 @@ if __name__ == "__main__":
     p.add_argument("--no-snapshots", action="store_true")
     p.add_argument("--log-file")
     a = p.parse_args()
+    try:                                        # the environment Flask gives it (app.py loads the repo .env)
+        from dotenv import load_dotenv
+        load_dotenv(REPO_ROOT / ".env")
+    except Exception:
+        pass
     raise SystemExit(run_forever(port=a.port, config=a.config, host=a.host, state_dir=a.state_dir,
                                  snapshots=False if a.no_snapshots else None, log_file=a.log_file))

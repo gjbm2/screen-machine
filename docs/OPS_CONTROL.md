@@ -2,7 +2,7 @@
 
 All servers on PC22's WSL use one pattern: **a project script starts each in a GNU screen session, and a Spectre card calls that script.**
 
-- **Room management** runs **inside the Flask process** (screen session `flask`, `./start.sh start flask`) since 14 Oct.
+- **Room management** runs as **its own service** (screen session `sm-room`, `scripts/ctl start|stop|restart room`) since 29 Nov, where the deployment has `services/sm-room.env` (finsbury); before that, and without the file, it runs inside the Flask process (`room_in_app.py`).
   Its LAN-only door is :8700 (API/WS, `/renderer/*` and `/show/*` pass-throughs; the Room console is the app's `/room` page); show bus on 127.0.0.1:8701; Art-Net in on udp/6454.
   Spectre card *Screen Machine — Room (in Flask)* probes `:8700/healthz` and `/api/v1/dmx` (Art-Net in, show bus, Hue);
   Start = start Flask; Stop is refused (stop Flask instead). Logs: `logs/room_service.log`. Rollback: `ROOM_IN_APP=0` in `.env` + Flask restart.

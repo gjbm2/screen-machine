@@ -1,7 +1,7 @@
 """room_service and show_service from the Flask side: the scheduler's room actions (set_mode, set_auto, room_state),
 the Alexa room intents and the room events bridge (routes/room_events_bridge.py) all go through here.
 
-room_service runs inside this process (room_in_app.py) but owns its own asyncio loop, so this talks to its LAN door
+room_service runs as its own service (scripts/ctl room, 29 Nov; or inside this process, room_in_app.py), so this talks to its LAN door
 over HTTP (smconfig.url("room"), 127.0.0.1:8700 on finsbury; ROOM_SERVICE_URL overrides) like any other client: the
 room keeps its own rules (a mode request can be refused, Auto's minimum stay, holds), nothing here writes room state directly. Every call is bounded and never raises:
 it returns (ok, detail) so a schedule or a voice reply can say what happened.

@@ -11,7 +11,7 @@ This is a **site-specific test rig in the owner's own building**, on the LAN. Op
    - Then: `scripts/deploy-frontend`. It builds to `dist_next`, swaps only if the build worked, then runs the standing drag-and-drop check (`tools/ui_evals/dnd_pickup.py`, owner 24 Nov). If the check fails, fix it.
    - Flask serves `dist/` with a no-cache index, so no Flask restart is needed. `dist_prev/` is the rollback.
 3. **Services:**
-   - **room_service runs inside the Flask process** (`room_in_app.py`): :8700 is the LAN door, with `deployments/finsbury/room/room.yaml`, logs in `logs/room_service.log`, and the show bus on :8701. Restarting Flask restarts it. Tell the other sessions before you restart Flask, because several of them edit room_service.
+   - **room_service runs as its own service** (owner, 29 Nov; it was inside Flask): `scripts/ctl restart room` (screen session `sm-room`, `python -m room_in_app`, flags `deployments/finsbury/services/sm-room.env`). :8700 is the LAN door, with `deployments/finsbury/room/room.yaml`, logs in `logs/room_service.log`, and the show bus on :8701. A Flask restart no longer restarts it. Tell the other sessions before you restart room, because several of them edit room_service.
    - **stream_service** runs separately: `scripts/ctl restart stream`, on :8702. Its control routes are reachable only through `:8700/renderer/*`.
    - Display config lives in `deployments/finsbury/publish-destinations.json`, which has a per-screen `live` block. Rooms are in `deployments/finsbury/rooms.json`, and addresses are in `.env`.
 4. **Don't relay the owner's decisions back as questions,** and don't ask the same thing in several windows. If the owner has said do it, do it. Keep replies short and plain.
@@ -47,7 +47,7 @@ PC22 (Windows 11, 192.168.1.205) hosts WSL, where this repo runs. **Spectre** is
 - **When you add a server, a port or a Windows piece:** give it a card, register the port in `docs/PORTS.md`, and keep this section current.
 - **Screen Machine cards now:**
   - Flask (`start.sh`), Vite, overlay WS, ngrok;
-  - room (inside Flask, probed on :8700) and stream (`scripts/ctl`);
+  - room and stream (both `scripts/ctl`; room probed on :8700);
   - **show** (`scripts/ctl show`, always on; 127.0.0.1:8703 bus + API, VBAN udp 6980 receiver-initiated): show_service, the room's ears and art director (docs/SHOW_ENGINE.md; owner c8);
   - **dot** (`scripts/ctl dot`, always on; 127.0.0.1:8704): dot_service, the e-ink tags (MindReset Dot. Quote/0) showing a room's mode, Auto, what is playing or today's art theme. Config `deployments/finsbury/dot.json`; it reaches the tags only via Dot.'s cloud API (key in `~/.config/screen-machine/dot.json`).
   - **PC22 mic (audio agent)**: `tools/show_sender/pc22_agent.py` on Windows Python 3.12, a scheduled task at Greg's logon run by `scripts/windows/audio-agent/audio-agent.ps1` in Spectre (start/restart re-copy it via `deploy-pc22.sh`). It sends PC22's mic to show_service as `pc22-mic` (udp 6984, receiver-initiated). Windows mic privacy must be on, or it sends silence.

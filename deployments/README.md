@@ -145,7 +145,7 @@ fall back to the generic phrase. A new key goes in both places.
 | `kiosk_admin` | The admin API's kiosk actions over SSH are refused. |
 | `alerts` | No alert e-mails or healthcheck pings. |
 | `ngrok` | `start.sh` does not start the ngrok tunnel. |
-| `room` | room_service is not started inside Flask (no :8700, no Room page backend). |
+| `room` | room_service is not started (inside Flask, or as its own service with `services/sm-room.env`: no :8700, no Room page backend). |
 | `live` | stream_service is not started by `scripts/ctl start all`; no screen can go live. |
 | `show` | show_service is not started by `scripts/ctl start all`. |
 | `dot` | dot_service is not started by `scripts/ctl start all`. |

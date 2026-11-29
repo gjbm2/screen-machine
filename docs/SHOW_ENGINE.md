@@ -110,7 +110,7 @@
 | Music source | MaestroDMX over Art-Net. **Not arriving today:** the Windows relay was never started (no `artnet-relay.ps1`, no card, no firewall rule; room shows 0 packets). | Live audio into show_service. Maestro is optional, as the lowest layer. |
 | Beat | The renderer's BeatFollower on Maestro's DIMMER pulse | P0: the same BeatFollower, fed by pulses we place exactly on the predicted beat. P4: the renderer reads our clock directly. |
 | Music state, direction | `music_direction.py` reads ACTIVITY, pulse and GOBO, and trims the panel around it | P0: the same code on our virtual channels. P2: the room director's output replaces the renderer's *music proposal* only (§8.7). |
-| Show bus | room_service :8701 (inside Flask) | P0–P3: unchanged. P4: show_service serves `127.0.0.1:8701` after room sets `show_bus_port: 0`. The renderer reconnects by itself with no restart. K3 frames are kept; v2 types are added (§11). |
+| Show bus | room_service :8701 (its own service since 29 Nov; inside Flask before) | P0–P3: unchanged. P4: show_service serves `127.0.0.1:8701` after room sets `show_bus_port: 0`. The renderer reconnects by itself with no restart. K3 frames are kept; v2 types are added (§11). |
 | Hue lamps | room_service streams Maestro's colours at 25 Hz | P0: unchanged, now fed by us. P5: the streamer moves into show_rt behind a `hue.streamer: room\|show` switch (68). |
 | DMX fixtures | none | Fixture registry and our own Art-Net out (P5, when a node is bought) |
 | Room page | Lamp rows "Follow Maestro", test show, per-screen energy and colours | A room-level Music card (§10). While the show drives, per-screen energy and colours move to it. |

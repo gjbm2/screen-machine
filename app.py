@@ -320,17 +320,23 @@ if __name__ == '__main__':
     except Exception as e:
         error(f"phone tunnel could not be started: {e}")
 
-    # Room control: room_service runs in this process on its own thread, event loop and LAN port
-    # (the deployment's ports.room, 8700); this app door has no room routes. Never blocks or breaks start-up:
-    # while the separate room_service still holds the port it waits and retries. ROOM_IN_APP=0 turns it off.
+    # Room control: room_service on the deployment's ports.room (8700); this app door has no room routes. Where the
+    # deployment has services/sm-room.env (finsbury, 29 Nov) it is its own service (scripts/ctl room) and Flask only
+    # watches it; else it runs in this process on its own thread and event loop (never blocks start-up: while another
+    # room_service holds the port it waits and retries; ROOM_IN_APP=0 turns it off).
     # A deployment with the "room" capability off starts none of room_service, the events bridge or the hints.
     if not smconfig.enabled("room"):
         info("room is off in this deployment: room_service, the room events bridge and room hints are not started")
     else:
         try:
             import room_in_app
-            room_in_app.start_in_background(on_crash=lambda summary, exc: alert(
-                "room.service_died", summary, severity="error", exc=exc))
+            if room_in_app.separate():            # its own service (scripts/ctl room, 29 Nov): watched, not run
+                info("room_service runs as its own service (scripts/ctl room); Flask watches its health")
+                room_in_app.watch_separate(lambda summary, exc: alert(
+                    "room.service_died", summary, severity="error", exc=exc))
+            else:
+                room_in_app.start_in_background(on_crash=lambda summary, exc: alert(
+                    "room.service_died", summary, severity="error", exc=exc))
         except Exception as e:
             error(f"room_service could not be started in the app: {e}")
 

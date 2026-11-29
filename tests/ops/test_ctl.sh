@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Smoke test for scripts/ctl: fake stream/show/dot services on 18702-18704 in screen sessions sm-*-test.
+# Smoke test for scripts/ctl: fake room/stream/show/dot services on 18700, 18702-18704 in screen sessions sm-*-test.
 # Never touches the real sm-* sessions or deployments/*/services/*.env (CTL_ENV_DIR and CTL_PORT_* stand in for
 # the deployment's env files and ports; the deployment still decides which services are on).
 set -uo pipefail
@@ -7,7 +7,8 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CTL="$REPO/scripts/ctl"
 T="$(mktemp -d)" || exit 1
 export CTL_ENV_DIR="$T/env" CTL_LOG_DIR="$T/logs" CTL_RUN_DIR="$T/run" CTL_SESSION_SUFFIX=-test CTL_FAKE=1
-export SM_DEPLOYMENT=finsbury CTL_PORT_STREAM=18702 CTL_PORT_SHOW=18703 CTL_PORT_DOT=18704
+export SM_DEPLOYMENT=finsbury CTL_PORT_STREAM=18702 CTL_PORT_SHOW=18703 CTL_PORT_DOT=18704 CTL_PORT_ROOM=18700
+export CTL_ROOM_LOG="$T/room_service.log"
 mkdir -p "$CTL_ENV_DIR"
 printf 'STREAM_PORT=18702\nSTREAM_ARGS=""\nCUDA_DEVICE_ORDER=PCI_BUS_ID\n' >"$CTL_ENV_DIR/sm-stream.env"
 printf 'SHOW_ARGS=""\n' >"$CTL_ENV_DIR/sm-show.env"
@@ -20,7 +21,7 @@ check() { local name="$1" want="$2"; shift 2; local out rc; out="$("$@" 2>&1)"; 
 cleanup() { "$CTL" stop all >/dev/null 2>&1; kill "${stray:-0}" 2>/dev/null; rm -rf "$T"; }
 trap cleanup EXIT
 
-for p in 18702 18703 18704; do ss -Hltn "sport = :$p" | grep -q . && { echo "port $p busy, skipping"; exit 0; }; done
+for p in 18700 18702 18703 18704; do ss -Hltn "sport = :$p" | grep -q . && { echo "port $p busy, skipping"; exit 0; }; done
 
 check "status before start = stopped (3)" 3 "$CTL" status all
 check "start all" 0 "$CTL" start all
@@ -29,7 +30,23 @@ check "status all healthy (0)" 0 "$CTL" status all
 screen -ls | grep -q "\.sm-stream-test" && ok "screen session sm-stream-test exists" || bad "screen session"
 "$CTL" logs stream 50 | grep -q "ctl start stream" && ok "logs show start banner" || bad "logs"
 check "stop all" 0 "$CTL" stop all
-check "room is refused (inside Flask now)" 64 "$CTL" start room
+# room_service: its own service only where the deployment has services/sm-room.env (else it is inside Flask)
+check "room without sm-room.env is refused (2)" 2 "$CTL" start room
+check "room without sm-room.env: status says inside Flask (3)" 3 "$CTL" status room
+out="$("$CTL" start all 2>&1)"; [[ "$out" == *"room: skipped"* ]] && ok "start all skips room without sm-room.env" || bad "start all room skip: $out"
+"$CTL" stop all >/dev/null 2>&1
+printf 'ROOM_ARGS="--log-file x"\n' >"$CTL_ENV_DIR/sm-room.env"
+check "start room with sm-room.env" 0 "$CTL" start room
+screen -ls | grep -q "\.sm-room-test" && ok "screen session sm-room-test exists" || bad "room session"
+check "status room healthy (0)" 0 "$CTL" status room
+echo "room's own log line" >"$CTL_ROOM_LOG"
+"$CTL" logs room 5 | grep -q "room's own log line" && ok "logs room reads room_service's own log" || bad "logs room"
+check "restart room" 0 "$CTL" restart room
+check "start all with room" 0 "$CTL" start all
+check "status all with room (0)" 0 "$CTL" status all
+check "stop all with room" 0 "$CTL" stop all
+ss -Hltn "sport = :18700" | grep -q . && bad "port 18700 still listening" || ok "room port released"
+rm -f "$CTL_ENV_DIR/sm-room.env"
 screen -ls | grep -q "\.sm-stream-test" && bad "sessions left after stop" || ok "no sessions after stop"
 ss -Hltn "sport = :18702" | grep -q . && bad "port 18702 still listening" || ok "port released"
 

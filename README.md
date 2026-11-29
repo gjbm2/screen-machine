@@ -70,7 +70,7 @@ flowchart LR
 | Process | Code | Started by | What it does |
 |---|---|---|---|
 | **Flask app** | `app.py`, `routes/`, `utils/` | `./start.sh start flask` (GNU screen `flask`) | The API, the built React app (`dist/`), `/output/` files and the display pages. Also runs the scheduler, generation jobs, the art director, art tagging, alerting, and the overlay/light WebSocket. |
-| **room_service** | `room_service/`, started by `room_in_app.py` | a thread inside Flask (restart Flask to restart it) | The room control plane: modes and transitions, each screen's art and live state, the light-mask push to the display pages, the headless-Chrome snapshots used for the cut, and the device adapters (DMX/Art-Net in, Hue, RF, blinds, Sonos). Its own port serves the Room page's API and WebSockets, and passes `/renderer/*` and `/show/*` through to the services behind it. |
+| **room_service** | `room_service/`, started by `room_in_app.py` | its own service: `scripts/ctl restart room` (screen `sm-room`) where the deployment has `services/sm-room.env` (finsbury, 29 Nov); else a thread inside Flask | The room control plane: modes and transitions, each screen's art and live state, the light-mask push to the display pages, the headless-Chrome snapshots used for the cut, and the device adapters (DMX/Art-Net in, Hue, RF, blinds, Sonos). Its own port serves the Room page's API and WebSockets, and passes `/renderer/*` and `/show/*` through to the services behind it. |
 | **stream_service** | `stream_service/` | `scripts/ctl start stream` (screen `sm-stream`) | The live renderer. It runs on demand, so "stopped" is a normal state. One session per live screen, each pinned to a GPU. |
 | **show_service** | `show_service/` (+ ML worker `show_service/ml/`) | `scripts/ctl start show` (screen `sm-show`) | Audio and piano MIDI in over VBAN (UDP). The senders stream to it when it asks (receiver-initiated), so it needs no inbound port forward. It runs DSP, beat and key tracking and an ML worker, publishes the show bus (`/v1/show`), and runs the director, Auto and the light outputs (Art-Net, Hue Entertainment). |
 | **dot_service** | `dot_service/` | `scripts/ctl start dot` (screen `sm-dot`) | Draws each e-ink tag's card and sends it through the tag maker's cloud API. |
@@ -147,7 +147,7 @@ cp .env.example .env     # then fill it in
 | `OPENAI_API_KEY`, `GEMINI_API_KEY`, `RUNPOD_API_KEY`, `RUNPOD_ID`, `ASSEMBLY_AI_KEY` | generation, the LLMs (prompt refiners, art tags, show_service's listener) and transcription. `config/llm.yaml` names which key each LLM provider reads; a provider without its key is skipped. |
 | `ADMIN_API_TOKEN` | the Flask admin API's bearer token |
 | `ALERT_EMAIL_TO`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`, `HEALTHCHECK_PING_URL` | alert e-mails and the health ping (only needed with `alerts`) |
-| `ROOM_IN_APP=0` | optional: don't start room_service inside Flask |
+| `ROOM_IN_APP=0` | optional: don't start room_service inside Flask (where it isn't its own service already) |
 
 Real addresses and keys go only in `.env`, never in `.env.example` or anywhere else in git.
 

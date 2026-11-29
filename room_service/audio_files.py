@@ -18,6 +18,7 @@ it plays from (29 Nov: the Voice switch took 2-3 s). Each request is logged (whe
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 from pathlib import Path
@@ -165,8 +166,117 @@ async def send_live(request: web.Request, key: str, src) -> web.StreamResponse:
     return resp
 
 
-def register(app: web.Application, svc) -> None:
+LIVE_STATE = "live_mix.json"   # the specs room_service was given (a restart keeps a playing song)
+
+
+def _spec_ok(spec: dict, base: Path) -> str | None:
+    """Why a live-mix spec is refused, else None: its stems must be PCM files under the render cache."""
+    if not isinstance(spec, dict):
+        return "the body must be a JSON object"
+    for k in ("inst", "voc"):
+        v = spec.get(k)
+        if v is None and k == "voc":
+            continue
+        try:
+            real = Path(str(v)).resolve()
+        except (OSError, ValueError):
+            return f"{k}: not a path"
+        if not real.is_relative_to(base) or not real.is_file():
+            return f"{k}: not a file in the render cache"
+    for k in ("rate", "pad_s", "level", "fade_in_s", "voice_fade_s", "gain"):
+        if k in spec and not isinstance(spec[k], (int, float)):
+            return f"{k}: a number"
+    if not isinstance(spec.get("mutes", []), list):
+        return "mutes: a list of [start, end]"
+    return None
+
+
+def live_state_path(svc) -> Path | None:
+    sd = getattr(getattr(svc, "cfg", None), "state_dir", None)
+    return Path(sd) / LIVE_STATE if sd else None
+
+
+def load_live(svc) -> int:
+    """The specs a previous run kept, registered again (a song that was playing carries on)."""
+    from smsound import live_mix
     from smsound.files import cache_dir
+    p = live_state_path(svc)
+    if p is None or not p.is_file():
+        return 0
+    try:
+        raw = json.loads(p.read_text())
+    except (OSError, ValueError):
+        return 0
+    base, n = cache_dir().resolve(), 0
+    for key, spec in (raw or {}).items():
+        if KEY.match(str(key)) and _spec_ok(spec, base) is None:
+            m = live_mix.StemsMix.from_spec(spec)
+            if m is not None:
+                live_mix.register(key, m)
+                n += 1
+    return n
+
+
+def _saver(svc):
+    p = live_state_path(svc)
+    if p is None:
+        return None
+
+    def save() -> None:
+        from smsound import live_mix
+        tmp = p.with_suffix(".tmp")
+        tmp.write_text(json.dumps(live_mix.specs()))
+        tmp.replace(p)
+    return save
+
+
+def register(app: web.Application, svc) -> None:
+    from smsound import live_mix as LMX
+    from smsound.files import cache_dir
+
+    LMX._on_change = _saver(svc)
+    try:
+        n = load_live(svc)
+        if n:
+            log.info("live mixes: %d kept from the last run", n)
+    except Exception as e:  # noqa: BLE001 - never stops room_service starting
+        log.warning("live mixes: the kept ones not read (%s)", e)
+
+    async def live_put(request: web.Request) -> web.Response:
+        key = request.match_info.get("key", "")
+        if not KEY.match(key):
+            return web.json_response({"error": "bad_key", "detail": "A key is 32 hex digits."}, status=400)
+        try:
+            spec = await request.json()
+        except ValueError:
+            return web.json_response({"error": "bad_json", "detail": "The body must be JSON."}, status=400)
+        why = _spec_ok(spec, cache_dir().resolve())
+        if why:
+            return web.json_response({"error": "bad_spec", "detail": why}, status=400)
+        have = LMX.get(key)
+        if isinstance(have, LMX.StemsMix) and {k: v for k, v in have.spec.items() if k != "gain"} == \
+                {k: v for k, v in spec.items() if k != "gain"}:
+            if "gain" in spec:
+                LMX.set_gain_local(key, float(spec["gain"]))
+            return web.json_response({"ok": True, "key": key, "frames": have.frames, "new": False})
+        m = LMX.StemsMix.from_spec(spec)
+        if m is None:
+            return web.json_response({"error": "bad_spec", "detail": "inst: not readable PCM"}, status=400)
+        LMX.register(key, m)
+        return web.json_response({"ok": True, "key": key, "frames": m.frames, "new": True})
+
+    async def live_gain(request: web.Request) -> web.Response:
+        key = request.match_info.get("key", "")
+        try:
+            g = float((await request.json()).get("gain"))
+        except (ValueError, TypeError, AttributeError):
+            return web.json_response({"error": "bad_gain", "detail": "{\"gain\": 0-1}"}, status=400)
+        if not KEY.match(key) or not LMX.set_gain_local(key, g):
+            return web.json_response({"error": "not_found", "detail": "There's no live sound with that key."}, status=404)
+        return web.json_response({"ok": True, "key": key, "gain": max(0.0, min(1.0, g))})
+
+    app.router.add_put(r"/audio/live/{key}", live_put)
+    app.router.add_put(r"/audio/live/{key}/gain", live_gain)
 
     async def live(request: web.Request) -> web.StreamResponse:
         from smsound import live_mix

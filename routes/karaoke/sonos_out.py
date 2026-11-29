@@ -10,7 +10,9 @@ When the karaoke sound is ``sonos:<zone>`` (settings.output):
   silence, then the backing track plus the lead vocal at the Voice level read as each part is made (faded to a new
   one over VOICE_FADE_S) and silent over child mode's words. So the Voice switch is a fade in the file the Sonos
   already plays (heard ~2 s later), with no load, no seek and no gap; a play, a resume or a seek is a Seek in it
-  (WAV: exact). The stems are decoded to PCM once (``<render cache>/karaoke-pcm``, on the decoder thread, the song on
+  (WAV: exact). room_service runs in its own process (29 Nov), so the driver sends it the mix as a spec (the stems'
+  PCM files, child mode's mutes, the level: live_mix.publish) and each Voice change as a gain (live_mix.set_gain);
+  room_service keeps the specs across its own restarts. The stems are decoded to PCM once (``<render cache>/karaoke-pcm``, on the decoder thread, the song on
   first, then the next songs to come and the background music's): there is nothing else to make.
 * **The transport** (SonosTransport): UPnP AVTransport straight to the zone's player (:1400 SOAP, on one kept-alive
   connection: a new urllib request per call measured a median 959 ms while playing, the kept one 52 ms): SetAVTransportURI
@@ -74,6 +76,8 @@ PAD_S = 10.0                   # silence before every mix: any start (the lead-i
 LIVE_VERSION = 1
 MIX_AHEAD = 2                  # songs to come whose stems are decoded ahead
 VOICE_FADE_S = 0.6             # the Voice level fades to a new one over this (in the live mix)
+REPUBLISH_S = 30.0             # a live mix's spec sent to room_service again this often while it is wanted
+PUBLISH_RETRY_S = 2.0          # ... and a refused one tried again after this
 PCM_DIR = "karaoke-pcm"        # the stems as PCM, in the render cache
 PCM_KEEP = 16                  # ... the newest songs' kept (~70 MB a song)
 STEMS_CHECK_S = 5.0            # a song's stems' names (their m4a files' size and time) looked at this often
@@ -306,63 +310,25 @@ def decode_stems(sid: str, folder: Optional[Path] = None, urgent: bool = True) -
     return inst
 
 
-def _pcm(path: Path) -> Optional[np.ndarray]:
-    try:
-        if not path.is_file() or path.stat().st_size < LM.FRAME_B:
-            return None
-        return np.memmap(path, dtype="<i2", mode="r").reshape(-1, 2)
-    except (OSError, ValueError):
-        return None
+_pcm = LM.pcm
 
 
-class SongMix:
-    """A song's live mix (smsound/live_mix.py): PAD_S of silence, then the backing track plus the lead vocal at
-    ``gain()`` (read as each part is made, faded to over VOICE_FADE_S) and silent over child mode's ``mutes``;
-    ``level`` < 1 (the background music): all of it at that level, faded in over BG_FADE_IN_S from the song's start."""
+def live_spec(inst: Path, voc: Path, mutes: list, level: float, gain: float) -> dict:
+    """What room_service needs to make the mix (smsound/live_mix.py)."""
+    return {"inst": str(inst), "voc": str(voc) if voc.is_file() else None, "rate": LM.RATE, "pad_s": PAD_S,
+            "mutes": [[float(a), float(b)] for a, b in mutes], "level": float(level),
+            "fade_in_s": BG_FADE_IN_S if level < 1.0 else 0.0, "voice_fade_s": VOICE_FADE_S, "gain": float(gain)}
 
-    def __init__(self, inst: np.ndarray, voc: Optional[np.ndarray], gain: Callable[[], float], mutes: list,
-                 level: float = 1.0, rate: int = 0) -> None:
-        self.inst, self.voc, self.gain, self.level = inst, voc, gain, level
-        self.rate = rate or LM.RATE
-        self.pad = int(round(PAD_S * self.rate))
-        self.n = len(inst) if voc is None else min(len(inst), len(voc))
-        self.frames = self.pad + self.n
-        self.mutes = [(int(a * self.rate), int(b * self.rate)) for a, b in mutes]
 
-    def reader(self) -> Callable[[int, int], np.ndarray]:
-        state: dict = {"g": None}
+class _RoomLive:
+    """The live mixes on room_service (its own process): publish a spec, set a mix's Voice level."""
 
-        def read(f0: int, n: int) -> np.ndarray:
-            out = np.zeros((n, 2), dtype=np.float32)
-            s0 = f0 - self.pad
-            a, b = max(s0, 0), min(s0 + n, self.n)
-            if b > a:
-                seg = self.inst[a:b].astype(np.float32)
-                if self.voc is not None:
-                    try:
-                        target = max(0.0, min(1.0, float(self.gain())))
-                    except Exception:  # noqa: BLE001
-                        target = state["g"] if state["g"] is not None else 0.0
-                    g0 = target if state["g"] is None else state["g"]
-                    m = b - a
-                    if abs(target - g0) < 1e-4:
-                        env = np.full(m, target, dtype=np.float32)
-                    else:
-                        k = np.arange(1, m + 1, dtype=np.float32) / (VOICE_FADE_S * self.rate)
-                        env = (g0 + np.sign(target - g0) * np.minimum(k, abs(target - g0))).astype(np.float32)
-                    state["g"] = float(env[-1])
-                    for ma, mb in self.mutes:
-                        lo, hi = max(ma, a), min(mb, b)
-                        if hi > lo:
-                            env[lo - a:hi - a] = 0.0
-                    seg += self.voc[a:b].astype(np.float32) * env[:, None]
-                if self.level < 1.0:
-                    t = np.arange(a, b, dtype=np.float32) / (BG_FADE_IN_S * self.rate)
-                    seg *= (self.level * np.minimum(1.0, t))[:, None]
-                out[a - s0:b - s0] = seg
-            return np.clip(out, -32768, 32767).astype("<i2")
+    def publish(self, key: str, spec: dict) -> bool:
+        return LM.publish(key, spec)
 
-        return read
+    def set_gain(self, key: str, gain: float) -> bool:
+        return LM.set_gain(key, gain)
+
 
 SEEK_EVERY_S = 1.0
 _CRC8 = []
@@ -519,14 +485,17 @@ class KaraokeSonos:
                  url_for: Callable[[str], str] = lambda k: audio_url(k, "wav"),
                  room_switching: Optional[Callable[[], bool]] = None,
                  in_karaoke: Optional[Callable[[], bool]] = None,
+                 live: Optional[Any] = None,
                  mono: Callable[[], float] = time.monotonic, wall: Callable[[], float] = time.time,
                  sleep: Callable[[float], None] = time.sleep) -> None:
         self.store = store
         self._sleep = sleep
         self._factory = transport_factory or (lambda zone: SonosTransport(zone_ip(zone) or "", clock=mono))
         self._mixer = _Decoder(mixer)
-        self._live_srcs: dict[str, Path] = {}            # live mixes registered (key -> the PCM they read)
-        self._guide_seen: Optional[float] = None
+        self._room_live = live or _RoomLive()
+        self._published: dict[str, dict] = {}            # live mixes room_service has: key -> {inst, t, follows}
+        self._gain_sent: Optional[float] = None
+        self._publish_failed_at = -1e9
         self._asked = -1e9
         self._url_for, self._mono, self._wall = url_for, mono, wall
         self._switching = room_switching or self._room_switching
@@ -613,6 +582,7 @@ class KaraokeSonos:
         guide = float(settings.get("guide") or 0.0)
         if p.get("state") == "playing":
             self._bg, self._bg_pick = None, None        # a song: its file replaces the music's; the next starts with it
+        self._sync_gain(guide)
         self._ask_mixes(song, coming, guide, child)
         if p.get("state") != "playing" or not song or settings.get("muted"):
             self._silence()
@@ -626,9 +596,6 @@ class KaraokeSonos:
             if stopped and coming:
                 self._preload(zone, coming[0], guide, child)
             return
-        if self._guide_seen is not None and abs(guide - self._guide_seen) > 1e-3:
-            self._note("voice", guide=guide)             # in the live mix: no new file, no seek (it fades)
-        self._guide_seen = guide
         want = (zone, p.get("rev"), song.get("id"), child)
         if want != self._placed:
             if want != self._seen:                       # when a change reached the driver (the e2e splits its time)
@@ -660,25 +627,47 @@ class KaraokeSonos:
             self._mixer.ask(sids)
 
     def _live(self, song: dict, child: bool, level: float = 1.0) -> Optional[str]:
-        """The song's live mix key (registered with smsound.live_mix), or None while its stems are being decoded."""
+        """The song's live mix key, published to room_service (smsound/live_mix.py), or None while its stems are
+        being decoded or room_service hasn't taken it. Published again every REPUBLISH_S (room_service keeps the
+        specs across its own restarts; this covers a lost state dir)."""
         sid = song.get("id") or ""
         if not self._mixer.ready(sid):
             return None
         inst_p, voc_p = stems_paths(sid, self._mixer.folder)
         key = live_key(sid, child, level)
-        if self._live_srcs.get(key) != inst_p or LM.get(key) is None:
-            inst, voc = _pcm(inst_p), _pcm(voc_p)
-            if inst is None:
-                self._mixer._ready.discard(inst_p)       # pruned since: decoded again
+        now = self._mono()
+        pub = self._published.get(key)
+        if pub is not None and pub["inst"] == str(inst_p) and now - pub["t"] < REPUBLISH_S:
+            return key
+        if not inst_p.is_file():
+            self._mixer._ready.discard(inst_p)           # pruned since: decoded again
+            self._published.pop(key, None)
+            return None
+        if pub is None and now - self._publish_failed_at < PUBLISH_RETRY_S:
+            return None
+        follows = level >= 1.0
+        gain = float(self.store.s["settings"].get("guide") or 0.0) if follows else (0.0 if child else 1.0)
+        ok = self._room_live.publish(key, live_spec(inst_p, voc_p, song_mutes(song, child), level, gain))
+        if not ok:
+            self._publish_failed_at = now
+            if pub is None:
+                self._note("publish-failed", key=key[:8])
+                self.error = "room_service didn't take the song's sound (is it running?)"
                 return None
-            if level < 1.0:
-                fixed = 0.0 if child else 1.0
-                gain: Callable[[], float] = lambda: fixed
-            else:
-                gain = lambda: float(self.store.s["settings"].get("guide") or 0.0)
-            LM.register(key, SongMix(inst, voc, gain, song_mutes(song, child), level))
-            self._live_srcs[key] = inst_p
+            return key                                   # it had it a moment ago: try again next time
+        self._published[key] = {"inst": str(inst_p), "t": now, "follows": follows}
         return key
+
+    def _sync_gain(self, guide: float) -> None:
+        """The Voice level to every published song mix (the background music's is fixed)."""
+        if self._gain_sent is not None and abs(guide - self._gain_sent) < 1e-3:
+            return
+        if self._gain_sent is not None:
+            self._note("voice", guide=guide)             # in the live mix: no new file, no seek (it fades)
+        self._gain_sent = guide
+        for key, pub in list(self._published.items()):
+            if pub["follows"] and not self._room_live.set_gain(key, guide):
+                self._published.pop(key, None)           # room_service lost it: published again when wanted
 
     def _preload(self, zone: str, song: dict, guide: float, child: bool) -> None:
         """The next song's file onto the Sonos while the room waits in karaoke (module docstring, Preloading)."""

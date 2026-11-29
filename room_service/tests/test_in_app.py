@@ -143,3 +143,99 @@ def test_a_broken_start_backs_off_and_never_raises(tmp_path: Path) -> None:
     finally:
         r.stop(5)
     assert not r.thread.is_alive()
+
+
+# -- its own service (29 Nov: out of the Flask process; scripts/ctl room runs `python -m room_in_app`) -----------------
+
+def test_runs_as_its_own_process_and_stops_cleanly_on_sigterm(tmp_path: Path) -> None:
+    """What scripts/ctl starts: the module's __main__ in its own interpreter, healthy on its port, and a SIGTERM
+    (ctl stop) ends it with the port and the instance lock free."""
+    import os
+    import signal
+    import subprocess
+    import sys
+    port = free_port()
+    log = tmp_path / "room.log"
+    repo = Path(room_in_app.__file__).resolve().parent
+    p = subprocess.Popen([sys.executable, "-m", "room_in_app", "--host", "127.0.0.1", "--port", str(port),
+                          "--config", str(write_config(tmp_path)), "--no-snapshots", "--log-file", str(log)],
+                         cwd=repo, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                         env={**os.environ, "PYTHONPATH": str(repo)})
+    try:
+        deadline = time.monotonic() + 30
+        while True:
+            try:
+                assert get_json(port, "/healthz")["ok"] is True
+                break
+            except Exception:
+                assert p.poll() is None, p.stdout.read().decode()[-2000:]
+                assert time.monotonic() < deadline, "no /healthz within 30 s"
+                time.sleep(0.2)
+        assert "devtest" in get_json(port, "/api/v1/status")["screens"]
+        p.send_signal(signal.SIGTERM)
+        assert p.wait(20) == 0
+    finally:
+        if p.poll() is None:
+            p.kill()
+            p.wait(5)
+    with socket.socket() as s:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        s.bind(("127.0.0.1", port))
+    lock = InstanceLock(tmp_path / "state" / "room.lock")
+    lock.acquire()
+    lock.release()
+    assert "serving on" in log.read_text()
+
+
+def test_flask_starts_no_room_service_where_it_is_its_own_service(tmp_path: Path, monkeypatch, capsys) -> None:
+    monkeypatch.setattr(room_in_app, "_runner", None)
+    monkeypatch.setattr(room_in_app, "separate", lambda: True)
+    monkeypatch.setenv("ROOM_IN_APP", "1")
+    assert room_in_app.start_in_background() is None and room_in_app.runner() is None
+    assert "its own service" in capsys.readouterr().err
+
+
+def test_separate_is_the_deployments_sm_room_env(tmp_path: Path, monkeypatch) -> None:
+    import smconfig
+    f = tmp_path / "sm-room.env"
+    monkeypatch.setattr(smconfig, "path", lambda *parts: f)
+    assert room_in_app.separate() is False
+    f.write_text("ROOM_ARGS=\n")
+    assert room_in_app.separate() is True
+
+
+def test_flask_watch_alerts_once_when_the_separate_room_service_is_down_then_again_after_it_was_up(tmp_path) -> None:
+    import threading
+    from aiohttp import web as aweb
+    port = free_port()
+    alerts: list[str] = []
+    stop = threading.Event()
+    up = {"v": False}
+
+    async def health(_request):
+        return aweb.json_response({"ok": True}) if up["v"] else aweb.json_response({}, status=503)
+
+    def serve() -> None:
+        async def go() -> None:
+            app = aweb.Application()
+            app.router.add_get("/healthz", health)
+            r = aweb.AppRunner(app)
+            await r.setup()
+            await aweb.TCPSite(r, "127.0.0.1", port).start()
+            while not stop.is_set():
+                await asyncio.sleep(0.02)
+            await r.cleanup()
+        asyncio.run(go())
+    threading.Thread(target=serve, daemon=True).start()
+    room_in_app.watch_separate(lambda s, e: alerts.append(s), url=f"http://127.0.0.1:{port}", every_s=0.05,
+                               down_s=0.3, stop=stop)
+    try:
+        time.sleep(0.8)
+        assert len(alerts) == 1 and "has not answered" in alerts[0]   # once, not every poll
+        up["v"] = True
+        time.sleep(0.3)
+        up["v"] = False
+        time.sleep(0.8)
+        assert len(alerts) == 2                                     # down again after it had answered
+    finally:
+        stop.set()

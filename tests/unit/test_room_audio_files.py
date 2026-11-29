@@ -106,3 +106,69 @@ def test_a_live_mix_is_served_as_wav_with_exact_ranges_lead_s_ahead_then_in_real
         assert 2.6 < time.monotonic() - t < 3.6
         assert (await c.get(f"/audio/{'cd' * 16}.wav")).status == 404
     _run(tmp_path, monkeypatch, fn)
+
+
+def _pcm_file(path, frames, value):
+    import numpy as np
+    path.parent.mkdir(parents=True, exist_ok=True)
+    np.full((frames, 2), value, dtype="<i2").tofile(path)
+    return path
+
+
+def _run_svc(tmp_path, monkeypatch, fn, state):
+    """As _run, with a room_service whose state dir is ``state`` (the live mixes it keeps)."""
+    from types import SimpleNamespace
+    monkeypatch.setattr("smsound.files.cache_dir", lambda: tmp_path)
+
+    async def go():
+        app = web.Application()
+        audio_files.register(app, SimpleNamespace(cfg=SimpleNamespace(state_dir=state)))
+        async with TestClient(TestServer(app)) as c:
+            return await fn(c)
+    return asyncio.run(go())
+
+
+def test_a_live_mix_is_published_as_a_spec_its_gain_set_and_it_survives_a_restart(tmp_path, monkeypatch):
+    """29 Nov: room_service runs in its own process; karaoke (in Flask) describes the mix and room_service makes it."""
+    import numpy as np
+
+    from smsound import live_mix as LM
+    monkeypatch.setattr(LM, "_sources", {})
+    inst = _pcm_file(tmp_path / "karaoke-pcm" / "k-1.instrumental.s16", 2000, 1000)
+    voc = _pcm_file(tmp_path / "karaoke-pcm" / "k-1.vocals.s16", 2000, 3000)
+    spec = {"inst": str(inst), "voc": str(voc), "rate": 1000, "pad_s": 1.0, "mutes": [], "level": 1.0,
+            "fade_in_s": 0.0, "voice_fade_s": 0.1, "gain": 0.0}
+    state = tmp_path / "state"
+    state.mkdir()
+
+    def frame(raw: bytes, i: int) -> int:                        # the left sample of frame i
+        return int(np.frombuffer(raw[44 + 4 * i:44 + 4 * i + 2], dtype="<i2")[0])
+
+    async def fn(c):
+        r = await c.put(f"/audio/live/{KEY}", json=spec)
+        assert r.status == 200 and (await r.json())["new"] is True
+        r = await c.put(f"/audio/live/{KEY}", json={**spec, "gain": 0.0})     # the same again: kept, not rebuilt
+        assert (await r.json())["new"] is False
+        raw = await (await c.get(f"/audio/{KEY}.wav?lead=60")).read()
+        assert len(raw) == 44 + 3000 * 4 and frame(raw, 500) == 0 and frame(raw, 1500) == 1000   # pad, then no vocal
+        r = await c.put(f"/audio/live/{KEY}/gain", json={"gain": 1.0})
+        assert r.status == 200
+        raw = await (await c.get(f"/audio/{KEY}.wav?lead=60")).read()
+        assert frame(raw, 1500) == 4000                          # backing + the vocal at 1.0
+        assert (await c.put(f"/audio/live/{'cd' * 16}/gain", json={"gain": 1.0})).status == 404
+        outside = _pcm_file(tmp_path.parent / f"{tmp_path.name}-x.s16", 10, 1)
+        r = await c.put(f"/audio/live/{'ef' * 16}", json={**spec, "inst": str(outside)})
+        assert r.status == 400 and "render cache" in (await r.json())["detail"]
+        r = await c.put(f"/audio/live/{'ef' * 16}", json={**spec, "gain": "loud"})
+        assert r.status == 400
+        assert (await c.put("/audio/live/nothex/gain", json={"gain": 1})).status == 404
+    _run_svc(tmp_path, monkeypatch, fn, state)
+    kept = __import__("json").loads((state / audio_files.LIVE_STATE).read_text())
+    assert kept[KEY]["gain"] == 1.0
+
+    monkeypatch.setattr(LM, "_sources", {})                      # room_service restarts: the mix is back
+
+    async def again(c):
+        raw = await (await c.get(f"/audio/{KEY}.wav?lead=60")).read()
+        assert frame(raw, 1500) == 4000
+    _run_svc(tmp_path, monkeypatch, again, state)

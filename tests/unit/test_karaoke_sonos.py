@@ -4,6 +4,7 @@ import pytest
 from routes.karaoke import sonos_out
 from routes.karaoke.sonos_out import PAD_S, KaraokeSonos, SonosFault
 from routes.karaoke.store import Store
+from smsound import live_mix as LM
 
 
 class Clock:
@@ -70,6 +71,28 @@ class FakeSonos:
         return [c[0] for c in self.calls]
 
 
+class FakeRoomLive:
+    """room_service's live-mix routes, in this process: specs published, gains set (as the route does)."""
+
+    def __init__(self) -> None:
+        self.specs: dict = {}
+        self.gains: list = []
+        self.up = True
+
+    def publish(self, key, spec):
+        if not self.up:
+            return False
+        self.specs[key] = dict(spec)
+        return True
+
+    def set_gain(self, key, gain):
+        if not self.up or key not in self.specs:
+            return False
+        self.specs[key]["gain"] = gain
+        self.gains.append((key, gain))
+        return True
+
+
 def _ready(st, title, secs, first_line=2.0):
     s = st.add_song({"kind": "text", "q": title})
     st.update_song(s["id"], status="ready", audio_s=secs,
@@ -90,6 +113,8 @@ def rig(tmp_path, monkeypatch):
     made: list = []
     room = {"switching": False}
 
+    room_live = FakeRoomLive()
+
     def mixer(sid, urgent=True):                     # the stems decoded: a second of PCM each
         made.append((sid, urgent))
         inst, voc = sonos_out.stems_paths(sid)
@@ -98,7 +123,7 @@ def rig(tmp_path, monkeypatch):
         inst.write_bytes(b"\0" * 4 * 44100)
         return inst
 
-    d = KaraokeSonos(st, transport_factory=lambda zone: sonos, mixer=mixer, url_for=lambda k: f"http://lan/x/{k}.wav",
+    d = KaraokeSonos(st, transport_factory=lambda zone: sonos, mixer=mixer, live=room_live, url_for=lambda k: f"http://lan/x/{k}.wav",
                      room_switching=lambda: room["switching"], mono=clock,
                      sleep=lambda s: setattr(clock, "t", clock.t + s))
     st.settings(output="sonos:living")
@@ -198,6 +223,72 @@ def test_the_voice_switch_changes_the_live_mix_with_no_new_file_no_seek_and_no_h
     assert sonos.names()[calls:].count("load") == 0 and sonos.names()[calls:].count("seek") == 0
     assert sonos.state == "PLAYING" and not _held(st) and st.position() >= pos
     assert any(e["ev"] == "voice" for e in d.events)
+    key = sonos_out.live_key(sid, False)                         # each change went to room_service as a gain
+    assert [g for k, g in d._room_live.gains if k == key] == [1.0, 0.25, 0.0]
+
+
+def test_the_song_is_published_to_room_service_as_a_spec_it_can_make(rig):
+    st, d, sonos, clock, made, room, run = rig
+    st.settings(guide=0.25)
+    sid = _ready(st, "a", 100.0)
+    st.queue_add(sid)
+    run(3)
+    key = sonos_out.live_key(sid, False)
+    spec = d._room_live.specs[key]
+    inst, voc = sonos_out.stems_paths(sid)
+    assert key in sonos.uri and spec["inst"] == str(inst) and spec["voc"] == str(voc)
+    assert spec["level"] == 1.0 and spec["gain"] == 0.25 and spec["pad_s"] == PAD_S and spec["mutes"] == []
+    mix = LM.StemsMix.from_spec(spec)                            # what room_service builds from it
+    assert mix is not None and mix.frames == int(PAD_S * LM.RATE) + 44100 and mix.target() == 0.25
+
+
+def test_room_service_down_holds_the_song_then_it_plays_once_room_service_is_back(rig):
+    st, d, sonos, clock, made, room, run = rig
+    d._room_live.up = False
+    sid = _ready(st, "a", 100.0)
+    st.queue_add(sid)
+    run(5)
+    assert sonos.calls == [] and _held(st) and "room_service" in (d.error or "")
+    d._room_live.up = True
+    clock.t += sonos_out.PUBLISH_RETRY_S
+    run(3)
+    assert sonos.names()[:3] == ["load", "seek", "play"]
+
+
+def test_a_mix_room_service_lost_is_published_again(rig):
+    st, d, sonos, clock, made, room, run = rig
+    sid = _ready(st, "a", 100.0)
+    st.queue_add(sid)
+    run(20)
+    key = sonos_out.live_key(sid, False)
+    d._room_live.specs.clear()                                   # room_service restarted with no state dir
+    st.settings(guide=1.0)
+    run(1)                                                       # its gain is refused: forgotten here too
+    assert key not in d._published
+    st.control("seek", pos_s=30.0)
+    run(3)
+    assert d._room_live.specs[key]["gain"] == 1.0 and sonos.state == "PLAYING"
+    clock.t += sonos_out.REPUBLISH_S + 1                         # and every REPUBLISH_S while it is wanted
+    n = len(d._room_live.specs)
+    d._room_live.specs.clear()
+    st.control("seek", pos_s=40.0)
+    run(3)
+    assert len(d._room_live.specs) == n
+
+
+def test_the_background_musics_spec_is_quiet_faded_in_and_keeps_its_vocal(rig):
+    st, d, sonos, clock, made, room, run = rig
+    d._in_karaoke = lambda: True
+    a = _ready(st, "a", 100.0)
+    st.queue_add(a)
+    run(3)
+    st.control("stop")
+    run(3)
+    spec = d._room_live.specs[sonos_out.live_key(a, False, sonos_out.BG_LEVEL)]
+    assert spec["level"] == sonos_out.BG_LEVEL and spec["fade_in_s"] == sonos_out.BG_FADE_IN_S and spec["gain"] == 1.0
+    st.settings(guide=0.0)                                       # the Voice switch leaves the background alone
+    run(2)
+    assert spec["gain"] == 1.0
 
 
 def test_the_live_mix_fades_the_vocal_to_a_new_level_and_mutes_childs_words():
@@ -207,7 +298,7 @@ def test_the_live_mix_fades_the_vocal_to_a_new_level_and_mutes_childs_words():
     inst = np.zeros((n, 2), dtype="<i2")
     voc = np.full((n, 2), 10000, dtype="<i2")
     g = {"v": 0.0}
-    mix = sonos_out.SongMix(inst, voc, lambda: g["v"], [[3.0, 3.5]], rate=rate)
+    mix = LM.StemsMix(inst, voc, lambda: g["v"], [[3.0, 3.5]], rate=rate, pad_s=PAD_S, voice_fade_s=sonos_out.VOICE_FADE_S)
     pad = int(PAD_S * rate)
     assert mix.frames == pad + n
     read = mix.reader()
@@ -219,7 +310,7 @@ def test_the_live_mix_fades_the_vocal_to_a_new_level_and_mutes_childs_words():
     assert a[0] < 100 and 4000 < a[k // 2] < 6000 and a[k + 5] == 10000
     b = read(pad + 3 * rate, rate)[:, 0]                         # the muted word (3.0-3.5 s): out
     assert b[: rate // 2].max() == 0 and b[rate // 2 + 5:].min() == 10000
-    bg = sonos_out.SongMix(np.full((n, 2), 10000, dtype="<i2"), None, lambda: 1.0, [], level=0.5, rate=rate)
+    bg = LM.StemsMix(np.full((n, 2), 10000, dtype="<i2"), None, 1.0, [], level=0.5, rate=rate, pad_s=PAD_S, fade_in_s=4.0)
     c = bg.reader()(pad, n)[:, 0].astype(float)                  # the background: faded in, then at its level
     assert c[0] == 0 and c[-1] == 5000
 
@@ -230,7 +321,7 @@ def test_the_live_wav_header_and_ranges_are_exact():
     import numpy as np
     from smsound import live_mix as LM
     rate, n = 1000, 3000
-    src = sonos_out.SongMix(np.arange(n * 2, dtype="<i2").reshape(n, 2) % 100, None, lambda: 0.0, [], rate=rate)
+    src = LM.StemsMix(np.arange(n * 2, dtype="<i2").reshape(n, 2) % 100, None, 0.0, [], rate=rate)
     read = src.reader()
     whole = LM.read_bytes(src, read, 0, LM.size_b(src))
     assert len(whole) == LM.size_b(src) and whole[:4] == b"RIFF" and whole[8:12] == b"WAVE"
