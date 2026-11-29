@@ -160,7 +160,7 @@ export default function Room3DPage({ embedded = false, picked = null, regions, r
   useEffect(() => {
     const canvas = canvasRef.current, host = hostRef.current;
     if (!canvas || !host) return;
-    const sim = new RoomSim({ canvas, room });
+    const sim = new RoomSim({ canvas, room, screens: framesRef.current == null });
     simRef.current = sim;
     if (new URLSearchParams(window.location.search).has("debug")) (window as unknown as { __room3d?: RoomSim }).__room3d = sim;   // perf work
     try { sim.keepInside = localStorage.getItem("room3d.inside") === "1"; } catch { /* default: free */ }
@@ -326,13 +326,15 @@ export default function Room3DPage({ embedded = false, picked = null, regions, r
   }, [room]);
 
   // the room as configured
+  const viewed = useRef(false);
   useEffect(() => {
     let dead = false;
     const get = () => loadRoom(room).then((m) => {
       if (dead) return;
       setModel(m); setRoomErr(null);
       simRef.current?.setModel(m);
-      if (shot) simRef.current?.view(shot.view, true);
+      // the shot's view once, on the first model: on every poll it pulled the camera back while the owner watched
+      if (shot && !viewed.current) { viewed.current = true; simRef.current?.view(shot.view, true); }
     }).catch((e) => !dead && setRoomErr(e instanceof Error ? e.message : String(e)));
     void get();
     const t = window.setInterval(get, ROOM_POLL_MS);

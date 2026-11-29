@@ -32,7 +32,7 @@ from . import contract
 
 PAIRS = contract.STATE_DIR / "ad_pairs"
 _NAME = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
-PICKS = ("left", "right", "same", "good", "wrong", "skip")
+PICKS = ("left", "right", "same", "good", "wrong", "skip", "note")  # "note": words alone, the item stays as it was picked
 FEEDBACK = contract.STATE_DIR / "ad_feedback.jsonl"
 MAX_WORDS = 1000
 MAX_SPAN_S = 900.0
@@ -66,7 +66,8 @@ def _picked(d: pathlib.Path) -> dict[int, str]:
         for line in p.read_text().splitlines():
             try:
                 o = json.loads(line)
-                out[int(o["n"])] = str(o["pick"])
+                if o["pick"] != "note":
+                    out[int(o["n"])] = str(o["pick"])
             except (ValueError, KeyError, TypeError):
                 continue
     return out
@@ -142,13 +143,17 @@ async def frames(request: web.Request, brain: Any) -> web.Response:
 
 def _note(d: pathlib.Path, n: int, choice: str, words: str) -> None:
     """A reel item's verdict as a moment note for the eval and the overnight loop (routes/show_notes.py's layout)."""
-    if choice not in ("good", "wrong"):
+    if choice == "note":
+        if not words:
+            return
+        choice = {"good": "good", "wrong": "wrong"}.get(_picked(d).get(n, ""), "comment")
+    elif choice not in ("good", "wrong"):
         return
     p, k = _public_item(d, n), _key_item(d, n)
     if not p.get("song"):
         return
     line = {"at": round(time.time(), 1), "song": p["song"], "title": p.get("title"), "scope": "moment",
-            "t_s": p.get("at_s"), "verdict": "good" if choice == "good" else "bad",
+            "t_s": p.get("at_s"), "verdict": {"good": "good", "wrong": "bad"}.get(choice, "comment"),
             "dimension": "ending" if k.get("what") == "ending" else "transition",
             "words": words or (p.get("label") or ""), "by": "owner", "from": "reel", "check": k.get("check"),
             "flag": k.get("why"), "batch": d.name, "n": n, "run": (k.get("left") or {}).get("run")}
@@ -170,6 +175,8 @@ async def pick(request: web.Request, brain: Any) -> web.Response:
     if choice not in PICKS:
         return web.json_response({"error": "bad_pick", "message": f"pick is one of {', '.join(PICKS)}"}, status=400)
     words = str(body.get("words") or "").strip()[:MAX_WORDS] if isinstance(body, dict) else ""
+    if choice == "note" and not words:
+        return web.json_response({"error": "no_words", "message": "a note needs words"}, status=400)
     with (d / "picks.jsonl").open("a") as f:
         f.write(json.dumps({"n": int(n), "pick": choice, "at": round(time.time(), 1),
                             **({"words": words} if words else {})}) + "\n")
