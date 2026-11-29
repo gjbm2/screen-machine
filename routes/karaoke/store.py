@@ -86,8 +86,7 @@ def new_qid() -> str:
 
 #: Who sings: a queue entry's optional ``singers``, one or more names (owner, 27 Nov: "note who is singing which song
 #: ... you don't want to have to type out everyone's name repeatedly"; "needs to be poss. to add more than 1 singer").
-#: The names used in the last SESSION_S are the panel's suggestions.
-SESSION_S = 12 * 3600
+#: The names used since the last New session are the panel's suggestions (owner, 29 Nov: no time cut-off).
 SINGER_MAX = 30
 SINGERS_MAX = 8
 
@@ -95,6 +94,11 @@ SINGERS_MAX = 8
 def clean_singer(name: Any) -> str | None:
     """A singer's name as typed, tidied (spaces, length); None for none."""
     n = " ".join(str(name or "").split())[:SINGER_MAX].strip()
+    return n or None
+
+
+def clean_session_name(name: Any) -> str | None:
+    n = " ".join(str(name or "").split())[:40].strip()
     return n or None
 
 
@@ -125,7 +129,10 @@ class Store:
         self.changed = threading.Condition(self.lock)
         self.s: dict[str, Any] = {"songs": {}, "queue": [], "player": self._idle_player(0), "settings": dict(DEFAULT_SETTINGS),
                                  "sung": 0,                      # how many of the queue, from its top, are sung
-                                 "singers": {}}                  # name -> when last given a song (SESSION_S)
+                                 "singers": {},                  # name -> when last given a song (sorts them)
+                                 "session": {"id": new_id("session"), "name": self._session_name(),
+                                             "created_at": time.time()},
+                                 "sessions": {}}                 # the sessions not on (see new_session)
         self._load()
 
     # ---- persistence
@@ -148,6 +155,16 @@ class Store:
         self.s["settings"] = {**DEFAULT_SETTINGS, **(d.get("settings") or {})}
         self._migrate_output()
         self.s["singers"] = {k: float(v) for k, v in (d.get("singers") or {}).items() if isinstance(v, (int, float))}
+        if isinstance(d.get("session"), dict) and d["session"].get("id"):
+            self.s["session"] = {k: d["session"].get(k) for k in ("id", "name", "created_at")}
+        elif self.s["singers"]:                         # before sessions: the one there was began with its first name
+            first = min(self.s["singers"].values())
+            self.s["session"] = {**self.s["session"], "name": self._session_name(first), "created_at": first}
+        for k, x in (d.get("sessions") or {}).items():
+            if isinstance(x, dict) and k != self.s["session"]["id"]:
+                x["queue"] = [e for e in x.get("queue") or [] if isinstance(e, dict) and e.get("song_id") in self.s["songs"]]
+                x["sung"] = max(0, min(len(x["queue"]), int(x.get("sung") or 0)))
+                self.s["sessions"][k] = {**x, "id": k}
         if d.get("last_song") in self.s["songs"]:
             self.s["last_song"] = d["last_song"]
         p = d.get("player") or {}
@@ -208,9 +225,10 @@ class Store:
     def merge_into(self, sid: str, keep: str) -> None:
         """``sid`` turned out to be ``keep`` (already in the library): its queue entries become ``keep``'s."""
         with self.lock:
-            for e in self.s["queue"]:
-                if e["song_id"] == sid:
-                    e["song_id"] = keep
+            for q in [self.s["queue"], *[x.get("queue") or [] for x in self.s["sessions"].values()]]:
+                for e in q:
+                    if e["song_id"] == sid:
+                        e["song_id"] = keep
         self.remove_song(sid)
 
     def find_existing(self, *, video_id: str | None = None, key: str | None = None,
@@ -256,6 +274,11 @@ class Store:
                 return False
             for qid in [e["qid"] for e in self.s["queue"] if e["song_id"] == sid]:
                 self._take_out(qid)                      # each as if taken out of the queue by hand
+            for x in self.s["sessions"].values():        # the sessions not on: their entries of it go too
+                q = x.get("queue") or []
+                n = int(x.get("sung") or 0)
+                x["sung"] = n - sum(1 for e in q[:n] if e["song_id"] == sid)
+                x["queue"] = [e for e in q if e["song_id"] != sid]
             del self.s["songs"][sid]
             if self.s.get("last_song") == sid:
                 self.s.pop("last_song", None)
@@ -300,11 +323,10 @@ class Store:
         return out
 
     def singers(self) -> list[str]:
-        """The names given songs in the last SESSION_S, most recent first: the panel's suggestions."""
-        cut = time.time() - SESSION_S
+        """The names given songs since the last New session, most recent first: the panel's suggestions."""
         with self.lock:
             known = self.s.get("singers") or {}
-            return [k for k, t in sorted(known.items(), key=lambda kv: -kv[1]) if t >= cut]
+            return [k for k, _t in sorted(known.items(), key=lambda kv: -kv[1])]
 
     def roster(self, add: Any = None, remove: Any = None) -> list[str]:
         """Tonight's names before anyone sings (owner, 27 Nov: "a way to add singers' names prior to their starting
@@ -318,14 +340,108 @@ class Store:
             self.commit()
         return self.singers()
 
-    def new_session(self) -> None:
-        """A new session (owner, 27 Nov): tonight's names are forgotten and the songs already sung leave the queue;
-        the song playing (or paused) and the ones to come stay."""
+    def unused(self, names: Any) -> list[str]:
+        """Of ``names``, those no session has (a photo goes only with the last of its name)."""
         with self.lock:
-            self.s["queue"] = self.s["queue"][self.s["sung"]:]
-            self.s["sung"] = 0
-            self.s["singers"] = {}
+            left = self._all_names()
+        return [n for n in clean_singers(names) if n.lower() not in left]
+
+    # ---- sessions (owner, 29 Nov: "saved sessions / session crud so that we can flip between them"). The session
+    # on is the top level's queue, sung and singers; the others wait in s["sessions"] {id: {id, name, created_at,
+    # queue, sung, singers}}. The song library is shared.
+    @staticmethod
+    def _session_name(at: float | None = None) -> str:
+        return time.strftime("%a %d %b", time.localtime(at or time.time()))
+
+    def _park(self) -> None:
+        """The session on, put away with its queue and names. Lock held."""
+        cur = self.s["session"]
+        self.s["sessions"][cur["id"]] = {**cur, "queue": self.s["queue"], "sung": self.s["sung"],
+                                         "singers": self.s["singers"], "updated_at": time.time()}
+
+    def _unpark(self, sess: dict) -> None:
+        """``sess`` on: the song that was on stops (it is still to come there), and its queue and names come in."""
+        if self._on():
+            p = self._set_player("stopped", None)
+            p["stop"] = "you"
+        self._auto, self._cut = False, None
+        self.s["sessions"].pop(sess["id"], None)
+        self.s["session"] = {"id": sess["id"], "name": sess.get("name") or self._session_name(sess.get("created_at")),
+                             "created_at": sess.get("created_at") or time.time()}
+        self.s["queue"] = [e for e in sess.get("queue") or [] if e.get("song_id") in self.s["songs"]]
+        self.s["sung"] = max(0, min(len(self.s["queue"]), int(sess.get("sung") or 0)))
+        self.s["singers"] = dict(sess.get("singers") or {})
+
+    def sessions(self) -> list[dict]:
+        """Every session, the one on first, then the most recently used: {id, name, created_at, updated_at, songs,
+        singers, on}."""
+        with self.lock:
+            cur = self.s["session"]
+            rows = [{**cur, "updated_at": time.time(), "songs": len(self.s["queue"]),
+                     "singers": len(self.s["singers"]), "on": True}]
+            for x in sorted(self.s["sessions"].values(), key=lambda x: -(x.get("updated_at") or 0)):
+                rows.append({"id": x["id"], "name": x.get("name"), "created_at": x.get("created_at"),
+                             "updated_at": x.get("updated_at"), "songs": len(x.get("queue") or []),
+                             "singers": len(x.get("singers") or {}), "on": False})
+            return rows
+
+    def new_session(self, name: Any = None) -> dict:
+        """A new, empty session on; the one that was on is kept, to come back to. -> the new one."""
+        with self.lock:
+            self._park()
+            now = time.time()
+            self._unpark({"id": new_id("session"), "name": clean_session_name(name) or self._session_name(now),
+                          "created_at": now})
             self.commit()
+            return dict(self.s["session"])
+
+    def switch_session(self, sid: str) -> dict:
+        with self.lock:
+            if sid == self.s["session"]["id"]:
+                return dict(self.s["session"])
+            sess = self.s["sessions"].get(sid)
+            if sess is None:
+                raise KeyError(sid)
+            self._park()
+            self._unpark(sess)
+            self.commit()
+            return dict(self.s["session"])
+
+    def rename_session(self, sid: str, name: Any) -> None:
+        n = clean_session_name(name)
+        if not n:
+            raise ValueError("a session needs a name")
+        with self.lock:
+            sess = self.s["session"] if sid == self.s["session"]["id"] else self.s["sessions"].get(sid)
+            if sess is None:
+                raise KeyError(sid)
+            sess["name"] = n
+            self.commit()
+
+    def delete_session(self, sid: str) -> list[str]:
+        """Gone, queue and names. The one on: the most recent other comes on (none: a new, empty one). -> the names
+        no session has any more (their photos can go)."""
+        with self.lock:
+            if sid == self.s["session"]["id"]:
+                was = set(self.s["singers"])
+                rest = sorted(self.s["sessions"].values(), key=lambda x: -(x.get("updated_at") or 0))
+                now = time.time()
+                self._unpark(rest[0] if rest else {"id": new_id("session"), "name": self._session_name(now),
+                                                   "created_at": now})
+            elif sid in self.s["sessions"]:
+                was = set(self.s["sessions"].pop(sid).get("singers") or {})
+            else:
+                raise KeyError(sid)
+            self.commit()
+            left = self._all_names()
+            return [n for n in was if n.lower() not in left]
+
+    def _all_names(self) -> set[str]:
+        """Every session's names, lower case. Lock held."""
+        out = {n.lower() for n in self.s["singers"]}
+        for x in self.s["sessions"].values():
+            out |= {n.lower() for n in x.get("singers") or {}}
+        return out
 
     def queue_singers(self, qid: str, singers: Any) -> dict:
         """Who sings a queue entry: a name or a list ([] or None: nobody said)."""
@@ -881,7 +997,7 @@ class Store:
                     "sung": self.s["sung"],              # queue[:sung] are sung; then the one on (if any); then to come
                     "player": {**self.s["player"], "position_s": round(self.position(), 2)},
                     "settings": self.settings_view(), "calibration": self.calibration, "now": time.time(),
-                    "singers": self.singers()}
+                    "singers": self.singers(), "session": dict(self.s["session"]), "sessions": self.sessions()}
 
     def now_playing(self) -> dict:
         """What a display page needs, small enough to poll every second."""

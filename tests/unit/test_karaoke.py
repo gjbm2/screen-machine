@@ -787,8 +787,8 @@ def test_singers_are_remembered_spelt_once_and_shown_with_whats_next(tmp_path, m
     import sys
     store_mod = sys.modules["routes.karaoke.store"]   # (the package's store() shadows the module name)
     real = store_mod.time.time
-    monkeypatch.setattr(store_mod.time, "time", lambda: real() + store_mod.SESSION_S + 60)
-    assert st.singers() == []                            # yesterday's party's names aren't offered
+    monkeypatch.setattr(store_mod.time, "time", lambda: real() + 3 * 86400)
+    assert set(st.singers()) == {"Ann", "Tom", "Clare"}  # no time limit: the session's names stay (owner, 29 Nov)
 
 
 def test_a_first_version_single_singer_loads_as_a_list(tmp_path):
@@ -888,9 +888,11 @@ def test_names_before_anyone_sings_and_a_new_session(tmp_path):
     ea, eb = st.queue_add(a, singers=["Ann"]), st.queue_add(b)
     st.play(); st.tick(st.s["player"]["at"] + 31)       # a sung; b playing
     assert st.s["player"]["qid"] == eb["qid"]
+    old = st.s["session"]["id"]
     st.new_session()
-    assert [e["qid"] for e in st.s["queue"]] == [eb["qid"]] and st.singers() == []
-    assert st.s["player"]["qid"] == eb["qid"]           # the song playing carries on
+    assert st.s["queue"] == [] and st.singers() == []
+    st.switch_session(old)                               # flip back: its names and queue return
+    assert "Ann" in st.singers() and [e["qid"] for e in st.s["queue"]] == [ea["qid"], eb["qid"]]
 
 
 def test_of_uploads_matching_about_as_much_the_one_with_fewest_unsung_words_wins():

@@ -8,7 +8,8 @@ side SAVE_PX, the file name carrying a version so a changed photo is a new URL) 
 file, w, h, at, faces}}. ``faces`` are found after the upload by the pictures' vetting AI (when it can be asked), so
 the photo scenes frame the singer's face as they do an artist's; until then the scenes frame the middle.
 
-A photo goes with its name: removing the name from tonight's (POST /karaoke/singers remove) or a new session drops it.
+A photo goes with its name: removing the name (POST /karaoke/singers remove) or deleting its session drops it, unless
+another saved session still has that name.
 Never in git, never a screen's bucket.
 
   POST   /api/karaoke/singers/photo           multipart {name, photo}: set (or replace) that name's photo -> {photos}

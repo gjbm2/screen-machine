@@ -821,25 +821,22 @@ def test_clear_keeps_a_paused_song(tmp_path):
     assert view(st) == ([], "a", []) and state(st) == "paused"
 
 
-def test_a_new_session_drops_the_sung_and_keeps_the_rest(tmp_path):
+def test_sessions_keep_their_own_queues_and_flip(tmp_path):
     st, _ = playing(tmp_path, "a b c d")
     finish(st)
-    finish(st)
-    st.new_session()
-    assert view(st) == ([], "c", ["d"]) and state(st) == "playing"
-    finish(st)
-    finish(st)
-    st.new_session()
-    assert view(st) == ([], None, [])
-
-
-def test_a_new_session_after_a_stop_keeps_the_songs_to_come(tmp_path):
-    st, _ = playing(tmp_path, "a b c")
-    st.control("stop")
-    st.new_session()
-    assert view(st) == ([], None, ["b", "c"])
-    st.play()
-    assert view(st) == ([], "b", ["c"])
+    first = st.s["session"]["id"]
+    before = view(st)                                    # (["a"], "b", ["c", "d"])
+    new = st.new_session("Tuesday")
+    assert view(st) == ([], None, []) and state(st) == "stopped" and st.s["session"]["name"] == "Tuesday"
+    st.switch_session(first)
+    assert view(st) == (before[0], None, [before[1], *before[2]])   # the one that was on is to come again
+    st2 = Store(st.path)                                 # a restart keeps them all
+    assert st2.s["session"]["id"] == first and [x["name"] for x in st2.sessions()][1] == "Tuesday"
+    st2.rename_session(new["id"], "Wed")
+    st2.delete_session(first)                            # the one on: the other comes on
+    assert st2.s["session"]["name"] == "Wed" and len(st2.sessions()) == 1
+    st2.delete_session(new["id"])                        # the last: a fresh empty one
+    assert len(st2.sessions()) == 1 and view(st2) == ([], None, [])
 
 
 # ---------------------------------------------------------------- what the pages are told
@@ -1176,8 +1173,11 @@ class Model:
     def clear(self):
         self.sung, self.come, self.auto, self.cut = [], [], False, None
 
-    def new_session(self):
-        self.sung = []
+    def session_trip(self):
+        """Off to a new session and back: the song on stops and is the first to come again."""
+        if self.on:
+            self.come.insert(0, self.on)
+        self.on, self.state, self.auto, self.cut = None, "stopped", False, None
 
 
 def parts(st):
@@ -1263,7 +1263,7 @@ def run_sequence(tmp_path, seed, steps):
         op = rng.choices(
             ["add", "add_next", "add_at", "play_qid", "play_sid", "play", "pause", "resume", "stop", "next", "prev",
              "restart", "seek", "finish", "tick", "ready", "fail", "retry", "remove", "move", "delete_song", "clear",
-             "new_session", "reopen", "autoplay", "singers"],
+             "session_trip", "reopen", "autoplay", "singers"],
             [10, 3, 3, 8, 3, 5, 2, 2, 4, 6, 3, 1, 1, 10, 4, 10, 2, 1, 6, 8, 1, 0.4, 0.4, 2, 0.5, 1])[0]
         target = None
         refused = wanted = False                         # the store said no; the rules say it should
@@ -1341,10 +1341,11 @@ def run_sequence(tmp_path, seed, steps):
                 st.queue_clear()
                 here = {on0} if on0 else set()
                 m.clear()
-            elif op == "new_session":
+            elif op == "session_trip":
+                was = st.s["session"]["id"]
                 st.new_session()
-                here -= set(sung0)
-                m.new_session()
+                st.switch_session(was)
+                m.session_trip()
             elif op == "reopen":
                 Store._save(st)
                 st = Store(st.path)
@@ -1381,7 +1382,7 @@ def run_sequence(tmp_path, seed, steps):
                     assert [x for x in sung if x in sung0] == kept, "the sung changed order"
                 # Nothing leaves the sung but the one asked for (played, moved, taken out), Previous's and Play's one.
                 left = set(sung0) - set(sung)
-                if op in ("clear", "new_session", "delete_song"):
+                if op in ("clear", "delete_song"):
                     pass
                 elif op in ("prev", "play"):
                     assert left <= {on}, "a sung song came back unasked"
@@ -1431,7 +1432,7 @@ def test_short_random_sequences_on_a_tiny_library_keep_the_rules(tmp_path, seed,
 def _few_new_songs(choices):
     def pick(self, population, weights=None, **kw):
         if weights and "delete_song" in population:      # the step picker: far more deletes, clears and restarts
-            weights = [w * (8 if op in ("delete_song", "clear", "new_session", "reopen", "retry", "fail") else 1)
+            weights = [w * (8 if op in ("delete_song", "clear", "session_trip", "reopen", "retry", "fail") else 1)
                        for op, w in zip(population, weights)]
         return choices(self, population, weights, **kw)
     return pick

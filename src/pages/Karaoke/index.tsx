@@ -118,6 +118,7 @@ import { LightsPanel } from "@/components/room/LightsNow";
 import { roomApi } from "@/components/room/roomLink";
 import { SongPictures } from "./SongPictures";
 import { LoopbackToggle, RoomMicCheck } from "./RoomMic";
+import { SessionsDialog } from "./Sessions";
 import { Roster, SingerAsk, SingerTag, askSingers, setPhotos, setSingerFor } from "./Singer";
 import { OutputTiming } from "@/components/sound/OutputTiming";
 import { OutputEq } from "@/components/sound/OutputEq";
@@ -287,6 +288,7 @@ export default function KaraokePage() {
     return () => window.clearInterval(t);
   }, [refresh]);
 
+  const [sessionsOpen, setSessionsOpen] = useState(false);
   const act: Act = useCallback(
     async (fn, ok) => {
       try {
@@ -501,13 +503,12 @@ export default function KaraokePage() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="h-9 rounded-lg px-2.5 text-muted-foreground"
-                      onClick={() =>
-                        window.confirm("New session? Tonight's names and the songs already sung are cleared.") &&
-                        act(() => karaoke.newSession(), "New session")
-                      }
+                      className="h-9 max-w-[60%] rounded-lg px-2.5 text-muted-foreground"
+                      onClick={() => setSessionsOpen(true)}
                     >
-                      <RotateCcw className="mr-1 h-4 w-4" /> New session
+                      <History className="mr-1 h-4 w-4 shrink-0" />
+                      <span className="truncate">{st.session?.name ?? "Sessions"}</span>
+                      <ChevronDown className="ml-1 h-4 w-4 shrink-0" />
                     </Button>
                   }
                 >
@@ -527,6 +528,14 @@ export default function KaraokePage() {
             </div>
             <DragOverlay>{dragSong ? <RowFace song={dragSong} lifted /> : null}</DragOverlay>
             {st && <SingerAsk names={st.singers ?? []} />}
+            {st && sessionsOpen && (
+              <SessionsDialog
+                sessions={st.sessions ?? []}
+                playing={st.player.state === "playing" || st.player.state === "paused"}
+                act={act}
+                onClose={() => setSessionsOpen(false)}
+              />
+            )}
           </DndContext>
         </main>
 

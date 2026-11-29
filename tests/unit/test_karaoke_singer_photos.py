@@ -69,16 +69,22 @@ def test_not_a_photo_and_missing_name_are_refused(app):
     assert c.get("/api/karaoke/singers/photo/..%2Fstate.json").status_code == 404
 
 
-def test_the_photo_goes_with_its_name_and_with_a_new_session(app):
+def test_the_photo_goes_with_its_name_and_with_its_last_session(app):
     c = app.test_client()
     u = upload(c, "Clare", jpeg()).get_json()["photos"]["Clare"]
     upload(c, "Tom", jpeg())
     c.post("/api/karaoke/singers", json={"remove": ["clare"]})
     assert c.get(u).status_code == 404 and list(sp.photos()) == ["Tom"]
     assert c.delete("/api/karaoke/singers/photo?name=Tom").get_json()["photos"] == {}
+    c.post("/api/karaoke/singers", json={"add": ["Ann"]})
     upload(c, "Ann", jpeg())
+    first = c.get("/api/karaoke/sessions").get_json()["session"]["id"]
     c.post("/api/karaoke/session", json={"op": "new"})
-    assert sp.photos() == {}
+    c.post("/api/karaoke/singers", json={"add": ["Ann"]})
+    c.post("/api/karaoke/singers", json={"remove": ["Ann"]})
+    assert list(sp.photos()) == ["Ann"]                  # the first session still has Ann
+    r = c.post("/api/karaoke/session", json={"op": "delete", "id": first}).get_json()
+    assert len(r["sessions"]) == 1 and sp.photos() == {}
 
 
 def test_riffs_are_queued_made_one_at_a_time_round_the_singers_and_join_the_photo_scenes(app, monkeypatch):

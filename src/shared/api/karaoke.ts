@@ -107,6 +107,17 @@ export interface QueueEntry {
   singers?: string[];
 }
 
+/** A saved session: its own queue and singers' names (routes/karaoke/store.py). */
+export interface KaraokeSession {
+  id: string;
+  name: string;
+  created_at?: number;
+  updated_at?: number;
+  songs: number;
+  singers: number;
+  on: boolean;
+}
+
 export interface KaraokeState {
   /** The Sonos driver's last problem (a Sonos room as the output), else null. */
   sonos_error?: string | null;
@@ -121,8 +132,11 @@ export interface KaraokeState {
   settings: KaraokeSettings;
   calibration?: KaraokeCalibration | null;
   now: number;
-  /** The names given songs in the last 12 hours, most recent first: the singer box's suggestions. */
+  /** The session on's names, most recent first: the singer box's suggestions. */
   singers?: string[];
+  /** The session on, and every saved session (the one on first). */
+  session?: { id: string; name: string; created_at?: number };
+  sessions?: KaraokeSession[];
   /** Each name with its own photo -> the photo's URL (routes/karaoke/singer_photos.py). */
   singer_photos?: Record<string, string>;
   /** Each name's AI riffs on its photo (routes/karaoke/singer_riffs.py), made or to come. */
@@ -323,8 +337,9 @@ export const karaoke = {
     call<{ riffs: Record<string, SingerRiff[]> }>('/singers/riff', post({ name, op: 'new', prompt })),
   dropSingerPhoto: (name: string) =>
     call<{ photos: Record<string, string> }>(`/singers/photo?name=${encodeURIComponent(name)}`, { method: 'DELETE' }),
-  /** A new session: tonight's names and the songs already sung are cleared. */
-  newSession: () => call<{ singers: string[] }>('/session', post({ op: 'new' })),
+  /** Saved sessions: a new (empty) one, switch to one, rename or delete one. */
+  session: (b: { op: 'new'; name?: string } | { op: 'switch' | 'delete'; id: string } | { op: 'rename'; id: string; name: string }) =>
+    call<{ session: KaraokeState['session']; sessions: KaraokeSession[] }>('/session', post(b)),
   settings: (s: Partial<KaraokeSettings>) => call<{ settings: KaraokeSettings }>('/settings', post(s)),
   lyrics: (id: string) => call<KaraokeLyrics>(`/songs/${id}/lyrics`),
   audioUrl: (id: string, stem: 'instrumental' | 'vocals') => `/api/karaoke/songs/${id}/${stem}.m4a`,

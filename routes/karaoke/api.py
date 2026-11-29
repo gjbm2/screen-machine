@@ -19,11 +19,12 @@
   GET    /karaoke/sonos                    the Sonos driver: error, play, held, mixer, recent moves (sonos_out.py)
   POST   /karaoke/heard                    {rev, song_id, pos_s}: the playing page's sound position (re-anchors the clock)
   POST   /karaoke/singers                  {add?: [names], remove?: [names]}: tonight's names before anyone sings
-  POST   /karaoke/session                  {op: new}: forget tonight's names and the songs already sung
+  GET    /karaoke/sessions                 {session, sessions}: saved sessions (each its own queue and names)
+  POST   /karaoke/session                  {op: new, name?} | {op: switch, id} | {op: rename, id, name} | {op: delete, id}
   POST   /karaoke/queue                    {op: add, song_id, index?, singers?} | {op: remove, qid} | {op: move, qid, index}
                                            | {op: singers, qid, singers} | {op: clear}: entries; the same song can be
                                            queued more than once. singers: who sing it, [names] (optional; the names
-                                           of the last 12 h are /state's singers)
+                                           of the session on are /state's singers)
   POST   /karaoke/player                   {action: play [qid | song_id]|pause|resume|restart|stop|next|prev|seek [pos_s]}
                                            (play song_id: a new entry right after the current one, played now)
   POST   /karaoke/settings                 {guide 0..1, autoplay, audio_delay_ms, highlight words|dot|both, child_mode,
@@ -400,23 +401,45 @@ def heard():
 def singers():
     """{add?: [names], remove?: [names]}: tonight's names, set before anyone sings -> {singers}."""
     from . import singer_photos
-    b = _body()
-    out = store().roster(add=b.get("add"), remove=b.get("remove"))
+    b, st = _body(), store()
+    out = st.roster(add=b.get("add"), remove=b.get("remove"))
     if isinstance(b.get("remove"), list):
-        singer_photos.drop(b["remove"])                 # a name's photo goes with it
+        singer_photos.drop(st.unused(b["remove"]))      # a name's photo goes with it, unless another session has it
     return jsonify({"singers": out})
+
+
+@karaoke_api.get("/karaoke/sessions")
+def sessions_list():
+    """-> {session, sessions}: the one on, and all of them (the one on first)."""
+    st = store()
+    return jsonify({"session": st.snapshot()["session"], "sessions": st.sessions()})
 
 
 @karaoke_api.post("/karaoke/session")
 def session():
-    """{op: "new"}: a new session (store.new_session) -> {queue, singers}."""
-    if _body().get("op") != "new":
-        return _err(400, "op is new.")
+    """{op: new, name?} | {op: switch, id} | {op: rename, id, name} | {op: delete, id} (store's sessions)
+    -> {session, sessions, queue, singers}."""
     from . import singer_photos
-    st = store()
-    st.new_session()
-    singer_photos.clear()
-    return jsonify({"queue": st.snapshot()["queue"], "singers": st.singers()})
+    b, st = _body(), store()
+    op = b.get("op")
+    try:
+        if op == "new":
+            st.new_session(b.get("name"))
+        elif op == "switch":
+            st.switch_session(str(b.get("id") or ""))
+        elif op == "rename":
+            st.rename_session(str(b.get("id") or ""), b.get("name"))
+        elif op == "delete":
+            singer_photos.drop(st.delete_session(str(b.get("id") or "")))   # photos no session has any more
+        else:
+            return _err(400, "op is new, switch, rename or delete.")
+    except KeyError:
+        return _err(404, "No such session.")
+    except ValueError as e:
+        return _err(400, str(e))
+    snap = st.snapshot()
+    return jsonify({"session": snap["session"], "sessions": snap["sessions"], "queue": snap["queue"],
+                    "singers": snap["singers"]})
 
 
 @karaoke_api.post("/karaoke/player")
