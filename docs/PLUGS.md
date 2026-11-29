@@ -91,10 +91,10 @@ Getting a HomeKit plug ready:
 
 **On PC22 (finsbury), 29 Nov:**
 - **Capability:** `plugs: true`, with `room/plugs.json` (empty).
-- **Code:** room_service (Flask), show_service (the 3D room's Smart plug kind) and the frontend.
+- **Code:** room_service (its own process since 29 Nov: `scripts/ctl restart room`), show_service (the 3D room's Smart plug kind) and the frontend.
 - **Driver libraries:** installed in the repo's venv on 29 Nov (`tinytuya` 1.21, `aiohomekit` 3.2.20; both in
   `requirements.txt`). aiohomekit stays below 4: 4.x needs `cryptography>=48`, and runpod needs `<45`.
-  On a new machine: `.venv/bin/pip install -r requirements.txt` (or just those two), then restart Flask.
+  On a new machine: `.venv/bin/pip install -r requirements.txt` (or just those two), then `scripts/ctl restart room`.
 - **Windows Python** (3.12) needs nothing extra for the scanner: the standard library, plus `cryptography`, which it
   already has.
 
@@ -102,7 +102,7 @@ Getting a HomeKit plug ready:
 1. In `deployments/<id>/deployment.yaml`, set `plugs: true`.
 2. Create `deployments/<id>/room/plugs.json` as `{"plugs": {}}`.
 3. Run `python -m smconfig check`.
-4. Install the driver library (above), then restart Flask.
+4. Install the driver library (above), then `scripts/ctl restart room`.
 5. Add the plugs in that machine's Light setup.
 
 A plug's secret is made on the machine that added it. To move a Tuya plug to another machine, copy
