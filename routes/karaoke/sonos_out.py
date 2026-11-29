@@ -440,6 +440,7 @@ class KaraokeSonos:
         self._tp: Any = None
         self._zone: Optional[str] = None
         self._placed: Optional[tuple] = None             # the play the Sonos is on: (zone, rev, sid, guide, child)
+        self._seen: Optional[tuple] = None               # ... and the last one asked for (its "change" event)
         self._play: Optional[dict] = None                # its anchoring state
         self._ours: bool = False                         # the Sonos plays our file now (so a stop pauses it)
         self._uri: Optional[str] = None                  # the URI last loaded
@@ -520,6 +521,9 @@ class KaraokeSonos:
             return
         want = (zone, p.get("rev"), song.get("id"), round(guide, 3), child)
         if want != self._placed:
+            if want != self._seen:                       # when a change reached the driver (the e2e splits its time)
+                self._seen = want
+                self._note("change", rev=want[1], guide=want[3])
             self._place(zone, p, song, guide, child, want)
         else:
             self._follow(p)

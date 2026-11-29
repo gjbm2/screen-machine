@@ -404,8 +404,13 @@ def main() -> int:
                     took = round((time.time() - t) * 1000)
                     break
                 time.sleep(0.05)
+            evs = [e for e in (dv or {}).get("events", []) if e.get("t", 0) >= t]
+            seen = next((e["t"] for e in evs if e["ev"] == "change"), None)
+            put = next((e["t"] for e in evs if e["ev"] == "play"), None)
+            split = (f" (the driver saw it {round((seen - t) * 1000)} ms after the setting, its Play went "
+                     f"{round((put - t) * 1000)} ms after)") if seen and put else ""
             r.check("voice", f"guide {g}: Sonos on the other mix within 2 s", took is not None and took <= 2000,
-                    f"{took} ms", ms=took)
+                    f"{took} ms{split}", ms=took)
             time.sleep(0.5)
             jump = song_at(player()) - (pos_a + (time.time() - t))
             r.check("voice", f"guide {g}: the song where it was", abs(jump) <= 1.5, f"{jump:+.2f} s")

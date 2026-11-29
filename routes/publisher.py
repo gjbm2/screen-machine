@@ -12,7 +12,7 @@ publisher.py – one canonical place for every way we can publish an asset.
 
 from __future__ import annotations
 
-import hashlib, json, shutil, subprocess, threading, time
+import copy, hashlib, json, shutil, subprocess, threading, time
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -1183,6 +1183,25 @@ def _publish_to_destination(
         error(f"Publish failed: {e}")
         return {"success": False, "error": str(e)}
 
+_published_meta_cache: dict = {}      # bucket.json path -> ((mtime_ns, size), the fields of its published_meta read here)
+_PUBLISHED_FIELDS = ("filename", "published_at", "raw_url", "thumbnail_url", "metadata")
+
+
+def _bucket_published_meta(path: str):
+    """A bucket.json's published_meta (the fields get_published_info reads; not its history), parsed again only when
+    the file changes: the scheduler asks on every template, and the-beast's bucket.json is 1.5 MB (25 ms of GIL a read,
+    room_service's loop starved, 29 Nov)."""
+    st = os.stat(path)
+    key = (st.st_mtime_ns, st.st_size)
+    hit = _published_meta_cache.get(path)
+    if hit is None or hit[0] != key:
+        with open(path, 'r') as f:
+            pm = json.load(f).get("published_meta")
+        hit = (key, {k: pm[k] for k in _PUBLISHED_FIELDS if k in pm} if isinstance(pm, dict) else pm)
+        _published_meta_cache[path] = hit
+    return copy.deepcopy(hit[1])
+
+
 def get_published_info(publish_destination_id: str) -> dict:
     """
     Get information about the currently published image for a destination.
@@ -1205,62 +1224,61 @@ def get_published_info(publish_destination_id: str) -> dict:
         if bucket_meta_path and os.path.exists(bucket_meta_path):
             debug(f"Bucket meta exists, attempting to read")
             try:
-                with open(bucket_meta_path, 'r') as f:
-                    bucket_meta = json.load(f)
-                    debug(f"Bucket meta loaded successfully")
+                bucket_meta = {"published_meta": _bucket_published_meta(bucket_meta_path)}
+                debug(f"Bucket meta loaded successfully")
+                
+                if "published_meta" in bucket_meta and bucket_meta["published_meta"]:
+                    published_meta = bucket_meta["published_meta"]
+                    published_file = published_meta.get("filename")
+                    published_at = published_meta.get("published_at", "")
+                    raw_url = published_meta.get("raw_url")
+                    thumbnail_url = _same_origin(published_meta.get("thumbnail_url"))
                     
-                    if "published_meta" in bucket_meta and bucket_meta["published_meta"]:
-                        published_meta = bucket_meta["published_meta"]
-                        published_file = published_meta.get("filename")
-                        published_at = published_meta.get("published_at", "")
-                        raw_url = published_meta.get("raw_url")
-                        thumbnail_url = _same_origin(published_meta.get("thumbnail_url"))
-                        
-                        debug(f"Found published file in published_meta: {published_file}")
-                        debug(f"URLs from published_meta: raw_url={raw_url}, thumbnail_url={thumbnail_url}")
-                        
-                        from routes.bucketer import bucket_path as get_bucket_path
-                        bucket_dir = get_bucket_path(publish_destination_id)
-                        base_output_dir = Path(bucket_dir).parent
-                        
-                        file_ext = Path(published_file).suffix if published_file else ".jpg"
-                        
-                        published_info_path = base_output_dir / f"{publish_destination_id}{file_ext}.json"
-                        meta = {}
-                        
-                        if published_info_path.exists():
+                    debug(f"Found published file in published_meta: {published_file}")
+                    debug(f"URLs from published_meta: raw_url={raw_url}, thumbnail_url={thumbnail_url}")
+                    
+                    from routes.bucketer import bucket_path as get_bucket_path
+                    bucket_dir = get_bucket_path(publish_destination_id)
+                    base_output_dir = Path(bucket_dir).parent
+                    
+                    file_ext = Path(published_file).suffix if published_file else ".jpg"
+                    
+                    published_info_path = base_output_dir / f"{publish_destination_id}{file_ext}.json"
+                    meta = {}
+                    
+                    if published_info_path.exists():
+                        try:
+                            with open(published_info_path, 'r') as f:
+                                meta = json.load(f)
+                                debug(f"Using metadata from published info file at {published_info_path}")
+                        except Exception as e:
+                            debug(f"Error reading published info file: {e}")
+                            
                             try:
-                                with open(published_info_path, 'r') as f:
-                                    meta = json.load(f)
-                                    debug(f"Using metadata from published info file at {published_info_path}")
-                            except Exception as e:
-                                debug(f"Error reading published info file: {e}")
-                                
-                                try:
-                                    published_source_path = bucket_dir / published_file
-                                    if published_source_path.exists():
-                                        source_sidecar = sidecar_path(published_source_path)
-                                        if source_sidecar.exists():
-                                            with open(source_sidecar, 'r') as f:
-                                                meta = json.load(f)
-                                                debug(f"Using metadata from source sidecar: {source_sidecar}")
-                                except Exception as nested_e:
-                                    debug(f"Error reading source sidecar: {nested_e}")
-                        
-                        if not meta and "metadata" in published_meta:
-                            meta = published_meta.get("metadata", {})
-                            debug(f"Using metadata from published_meta")
-                        
-                        return {
-                            "published": published_file,
-                            "published_at": published_at,
-                            "raw_url": raw_url,
-                            "thumbnail_url": thumbnail_url,
-                            "meta": meta
-                        }
+                                published_source_path = bucket_dir / published_file
+                                if published_source_path.exists():
+                                    source_sidecar = sidecar_path(published_source_path)
+                                    if source_sidecar.exists():
+                                        with open(source_sidecar, 'r') as f:
+                                            meta = json.load(f)
+                                            debug(f"Using metadata from source sidecar: {source_sidecar}")
+                            except Exception as nested_e:
+                                debug(f"Error reading source sidecar: {nested_e}")
                     
-                    else:
-                        debug(f"No published_meta in bucket_meta or it's empty")
+                    if not meta and "metadata" in published_meta:
+                        meta = published_meta.get("metadata", {})
+                        debug(f"Using metadata from published_meta")
+                    
+                    return {
+                        "published": published_file,
+                        "published_at": published_at,
+                        "raw_url": raw_url,
+                        "thumbnail_url": thumbnail_url,
+                        "meta": meta
+                    }
+                
+                else:
+                    debug(f"No published_meta in bucket_meta or it's empty")
             except Exception as e:
                 error(f"Error reading bucket metadata for {publish_destination_id}: {e}")
         else:
