@@ -371,3 +371,38 @@ def test_the_background_music_never_plays_over_someone_elses_music_or_outside_ka
     sonos.uri, sonos.state, sonos.t0 = "x-sonos-spotify:theirs", "PLAYING", clock.t
     run(5)
     assert sonos.uri == "x-sonos-spotify:theirs" and sonos.state == "PLAYING"
+
+
+class _EndedFile(FakeSonos):
+    """A Sonos whose foreign file is over: a Play on it leaves it STOPPED (a calibration's chirps, played out)."""
+
+    def play(self):
+        if self.uri.startswith("x-ended:"):
+            self.calls.append(("play",))
+            self.state = "STOPPED"
+            return
+        super().play()
+
+
+@pytest.mark.parametrize("flagged", [True, False])
+def test_after_a_calibration_puts_its_file_on_the_song_resumes_on_ours(rig, flagged):
+    """29 Nov: a failed calibration left its chirps on the Sonos; the resume sought and played in them (STOPPED, again
+    and again) because the driver still thought it had the song's file."""
+    st, d, sonos, clock, made, room, run = rig
+    sonos.__class__ = _EndedFile
+    sid = _ready(st, "a", 100.0)
+    st.queue_add(sid)
+    run(3)
+    ours = sonos.uri
+    st.control("pause")                              # the calibration's before hook
+    run(1)
+    if flagged:
+        st.set_calibration({"state": "running"})
+        run(1)
+    sonos.load("x-ended:chirps", "calibration")      # its file, played and stopped
+    sonos.state = "STOPPED"
+    st.set_calibration({"state": "failed"})
+    st.control("resume")
+    for _ in range(60):
+        run(1)
+    assert sonos.uri == ours and sonos.state == "PLAYING"

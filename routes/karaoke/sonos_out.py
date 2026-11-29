@@ -528,6 +528,8 @@ class KaraokeSonos:
         if not out.startswith(SONOS_PREFIX):
             self._silence()
             return
+        if (st.calibration or {}).get("state") == "running":
+            self._uri = None                             # the calibration puts its own file on: ours is loaded again
         zone = out[len(SONOS_PREFIX):]
         child = bool(settings.get("child_mode"))
         guide = float(settings.get("guide") or 0.0)
@@ -866,6 +868,10 @@ class KaraokeSonos:
                     pl["seen"] = now
                 elif now - pl.get("t_retry", pl["t_play"]) > PLAY_RETRY_S and state not in PLAYING:
                     pl["t_retry"] = now
+                    if not ours:                         # another file on it (a calibration's, the Sonos app's):
+                        self._note("not-our-file", state=state, uri=str(uri)[-40:])
+                        self._uri, self._placed = None, None   # ... ours loaded again, from where the song is
+                        return
                     try:
                         tp.play()
                         self._note("play-again", state=state)
