@@ -57,9 +57,14 @@ class FakeSonos:
         self.calls.append(("stop",))
         self.state = "STOPPED"
 
+    read_s = 0.0                                     # each read takes this long (a Sonos taking in a new file: 0.6-2.7 s)
+
     def read(self):
-        t = self.clock.t
-        return self.state, self.uri, int(self._now_pos()), t, t
+        t1 = self.clock.t
+        self.clock.t += self.read_s / 2              # the position is read somewhere inside the call
+        pos = self._now_pos()
+        self.clock.t += self.read_s / 2
+        return self.state, self.uri, int(pos), t1, self.clock.t
 
     def names(self):
         return [c[0] for c in self.calls]
@@ -132,6 +137,30 @@ def test_the_song_clock_waits_for_the_mix_and_the_mode_switch_then_follows_the_s
     assert not _held(st) and -5.0 - 0.15 <= st.position() <= -6.0 + played + 0.15
 
 
+def test_slow_reads_still_anchor_within_seconds_then_tighten(rig):
+    """29 Nov: while the Sonos took in a new file every read took 0.6-2.7 s and the RelTime jumped 2-3 s a read: no
+    read pair bracketed a tick tightly, so the lyrics held 30 s while the song played."""
+    st, d, sonos, clock, made, room, run = rig
+    sid = _ready(st, "a", 100.0)
+    sonos.read_s = 1.2
+    st.queue_add(sid)
+    while "play" not in sonos.names():
+        run(1)
+    assert _held(st)
+    t_play = clock.t
+    while _held(st) and clock.t - t_play < 6:
+        run(1)
+    assert not _held(st) and clock.t - t_play < 6
+
+    def off():                                       # where the driver has the file starting against the Sonos
+        return d._play["t0"] - sonos.t0
+    assert abs(off()) < 1.3
+    sonos.read_s = 0.02                              # the file taken in: reads fast again
+    for _ in range(40):
+        run(1)
+    assert abs(off()) < 0.2 and d._play["width"] <= sonos_out.EDGE_MAX_S
+
+
 def test_pause_resume_and_seek_move_the_sonos_in_the_same_file(rig):
     st, d, sonos, clock, made, room, run = rig
     sid = _ready(st, "a", 100.0)
@@ -164,6 +193,23 @@ def test_the_voice_switch_is_a_mix_made_ahead_loaded_where_the_song_is(rig):
     assert sonos.calls[-3][0] == "load" and sonos_out.mix_key(sid, 1.0, []) in sonos.calls[-3][1]
     assert sonos.calls[-2][0] == "seek" and 39 <= sonos.calls[-2][1] <= 41
     assert sonos.state == "PLAYING"
+
+
+def test_a_voice_switch_while_the_song_runs_never_holds_or_rewinds_the_lyrics(rig):
+    """29 Nov: the Voice switch held the clock while the new file loaded: the song went back ~3.5 s each time."""
+    st, d, sonos, clock, made, room, run = rig
+    sid = _ready(st, "a", 100.0)
+    st.queue_add(sid)
+    run(20)
+    assert not _held(st) and d._play["t0"] is not None
+    pos = st.position()
+    st.settings(guide=1.0)
+    run(1)
+    assert sonos.calls[-3][0] == "load" and sonos_out.mix_key(sid, 1.0, []) in sonos.calls[-3][1]
+    assert sonos.calls[-2] == ("seek", __import__("math").ceil(pos + PAD_S + sonos_out.NEW_FILE_LEAD_S))
+    assert not _held(st) and st.position() >= pos
+    run(15)
+    assert not _held(st) and abs(d._play["t0"] - sonos.t0) < 0.2
 
 
 def test_a_refused_pause_is_sent_again_and_a_stuck_one_becomes_a_stop(rig):
@@ -218,8 +264,9 @@ def test_muted_pauses_the_sonos_and_unmuted_places_it_where_the_song_is(rig):
     run(1)
     assert sonos.state == "PAUSED_PLAYBACK"
     st.settings(muted=False)
-    run(2)
-    assert sonos.state == "PLAYING" and ("seek", 50) in sonos.calls
+    run(1)
+    # the clock ran on: the Sonos starts a second ahead (the seek's own start), the lyrics not held
+    assert sonos.state == "PLAYING" and sonos.calls[-2] == ("seek", 52) and not _held(st)
 
 
 def test_another_output_pauses_the_sonos(rig, monkeypatch):

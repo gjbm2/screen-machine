@@ -1,0 +1,63 @@
+"""room_service's /audio/<key>.flac (room_service/audio_files.py): ranges, HEAD, and the paced send a Sonos on Wi-Fi needs."""
+import asyncio
+import time
+
+from aiohttp import web
+from aiohttp.test_utils import TestClient, TestServer
+
+from room_service import audio_files
+
+KEY = "ab" * 16
+
+
+def _flac(path, seconds, size):
+    """A file with a FLAC STREAMINFO saying ``seconds`` at 48 kHz, padded to ``size`` bytes."""
+    bits = (48000 << 44) | (1 << 41) | (15 << 36) | (48000 * seconds)
+    head = b"fLaC" + bytes([0x80, 0, 0, 34]) + bytes(10) + bits.to_bytes(8, "big") + bytes(16)
+    path.write_bytes(head + bytes(size - len(head)))
+
+
+def _run(tmp_path, monkeypatch, fn):
+    monkeypatch.setattr("smsound.files.cache_dir", lambda: tmp_path)
+
+    async def go():
+        app = web.Application()
+        audio_files.register(app, None)
+        async with TestClient(TestServer(app)) as c:
+            return await fn(c)
+    return asyncio.run(go())
+
+
+def test_ranges_head_and_unknown_keys(tmp_path, monkeypatch):
+    _flac(tmp_path / f"{KEY}.flac", 100, 4000)
+
+    async def fn(c):
+        r = await c.get(f"/audio/{KEY}.flac")
+        assert r.status == 200 and len(await r.read()) == 4000 and r.headers["Accept-Ranges"] == "bytes"
+        r = await c.get(f"/audio/{KEY}.flac", headers={"Range": "bytes=1000-"})
+        assert r.status == 206 and r.headers["Content-Range"] == "bytes 1000-3999/4000" and len(await r.read()) == 3000
+        r = await c.get(f"/audio/{KEY}.flac", headers={"Range": "bytes=10-19"})
+        assert r.status == 206 and len(await r.read()) == 10
+        r = await c.get(f"/audio/{KEY}.flac", headers={"Range": "bytes=4000-"})
+        assert r.status == 416 and r.headers["Content-Range"] == "bytes */4000"
+        r = await c.head(f"/audio/{KEY}.flac")
+        assert r.status == 200 and r.headers["Content-Length"] == "4000"
+        assert (await c.get(f"/audio/{'cd' * 16}.flac")).status == 404
+        assert (await c.get("/audio/../../etc.flac")).status == 404
+    _run(tmp_path, monkeypatch, fn)
+
+
+def test_after_the_burst_it_is_sent_at_a_multiple_of_real_time(tmp_path, monkeypatch):
+    monkeypatch.setattr(audio_files, "BURST_B", 64 * 1024)
+    monkeypatch.setattr(audio_files, "PACE_MIN_BPS", 1)
+    # 10 s of sound in 1 MB: 100 KB/s real time, 250 KB/s paced; 64 KB at once, the other 960 KB in ~3.8 s
+    _flac(tmp_path / f"{KEY}.flac", 10, 1024 * 1024)
+    assert abs(audio_files.realtime_bps(tmp_path / f"{KEY}.flac", 1024 * 1024) - 1024 * 1024 / 10) < 1
+
+    async def fn(c):
+        t = time.monotonic()
+        r = await c.get(f"/audio/{KEY}.flac")
+        assert len(await r.read()) == 1024 * 1024
+        return time.monotonic() - t
+    took = _run(tmp_path, monkeypatch, fn)
+    assert 3.3 < took < 5.0

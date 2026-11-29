@@ -73,7 +73,10 @@ PLAY_RETRY_S = 2.5             # ... the Play is sent again this often meanwhile
 MODE_WAIT_S = 30.0             # the Play waits at most this long for the room's switch into the mode
 REANCHOR_S = 0.04              # the Sonos's edges move the song by more than this: anchored again
 EDGES_KEPT = 8
-EDGE_MAX_S = 0.35              # a second edge bracketed wider than this (a slow read) isn't used
+EDGE_MAX_S = 0.35              # the file's start known to within this: anchored (and read slowly after FAST_S)
+NEW_FILE_LEAD_S = 2.0          # a change while the song runs: a new file is heard about this long after its Play
+SAME_FILE_LEAD_S = 1.0         # ... and a seek in the file it has (an unmute)
+LOOSE_S = 1.0                  # ... and this long after the position first moved, anchored however loosely it's known
 HEARD_MS_DEFAULT = 70.0        # RelTime -> heard in the room (a radio stream measured 66 ms on 26 Oct)
 PRELOAD_S = 30.0               # a preload's Play is paused once the position moves, or after this
 FOREIGN_S = 1.5                # the Sonos paused/stopped/elsewhere this long, by someone else: the player pauses
@@ -628,9 +631,17 @@ class KaraokeSonos:
         mutes = song_mutes(song, child)
         mix = self._mixer.get(song["id"], guide, mutes)
         pos = st.position()
-        f0 = max(0, math.floor(pos + PAD_S))            # the whole second in the file the Sonos starts at
+        # A change while the song runs on (the Voice, a mute, unmute: the player's clock isn't held) doesn't hold it:
+        # the Sonos starts ahead, where the song will be when its sound comes back (29 Nov: holding put the song back
+        # ~3.5 s at every Voice change), and its first ticks place the lyrics as on any start.
+        running = not p.get("held") and self._held_since is None and p.get("state") == "playing"
+        if running:
+            lead = SAME_FILE_LEAD_S if mix is not None and same_uri(self._uri, self._url_for(mix.stem)) else NEW_FILE_LEAD_S
+            f0 = math.ceil(pos + PAD_S + lead)
+        else:
+            f0 = max(0, math.floor(pos + PAD_S))        # the whole second in the file the Sonos starts at
         s0 = f0 - PAD_S                                  # ... which is this in the song
-        if self._held_since is None:                     # (no pause first: a Seek or a new file replaces it)
+        if not running and self._held_since is None:     # (no pause first: a Seek or a new file replaces it)
             self._held_since = self._mono()
             st.hold(rev, s0)
             self._note("hold", rev=rev, song=song["id"], at=round(s0, 2))
@@ -641,7 +652,7 @@ class KaraokeSonos:
                 self._release(rev, "mix failed")
                 self._placed = want
             return                                       # the mixer is on it: held, and asked again next loop
-        if self._mono() - self._held_since < MODE_WAIT_S and self._switching_now():
+        if self._held_since is not None and self._mono() - self._held_since < MODE_WAIT_S and self._switching_now():
             return                                       # the room is still switching into the mode: held
         tp = self._transport(zone)
         uri = self._url_for(mix.stem)
@@ -666,19 +677,21 @@ class KaraokeSonos:
         except Exception as e:  # noqa: BLE001
             self._note("place-failed", why=str(e)[:120])
             self.error = f"The Sonos didn't take the song: {e}"
-            if self._mono() - self._held_since > START_S:
+            if self._held_since is not None and self._mono() - self._held_since > START_S:
                 self._release(rev, "the Sonos didn't take it")
                 self._placed = want
             return
         self._ours, self._placed = True, want
         self._play = {"rev": rev, "f0": f0, "t_put": t_put, "t_play": t_put, "seen": None, "prev": None,
-                      "edges": [], "t0": None, "last_read": 0.0, "foreign": None, "heard_s": heard_ms(zone) / 1000.0}
+                      "cons": [], "edges": [], "moved": None, "width": None, "t0": None, "last_read": 0.0, "foreign": None,
+                      "heard_s": heard_ms(zone) / 1000.0}
         self._note("play", rev=rev, song=song["id"], uri=uri.rsplit("/", 1)[-1][:8], file_s=f0,
-                   held_ms=round((t_put - self._held_since) * 1000))
+                   held_ms=None if self._held_since is None else round((t_put - self._held_since) * 1000))
 
     def _release(self, rev: int, why: str) -> None:
         """The clock runs on without the Sonos (it never started)."""
-        self.store.anchor(rev, self.store.s["player"]["pos_s"], self._wall())
+        if self.store.s["player"].get("held"):           # (a running change's clock never stopped)
+            self.store.anchor(rev, self.store.s["player"]["pos_s"], self._wall())
         self._held_since = None
         self._note("released", rev=rev, why=why)
 
@@ -701,7 +714,8 @@ class KaraokeSonos:
         if pl is None or tp is None:
             return
         now = self._mono()
-        hz = FAST_HZ if (pl["seen"] is None or now - pl["seen"] < FAST_S) else SLOW_HZ
+        tight = pl["width"] is not None and pl["width"] <= EDGE_MAX_S
+        hz = FAST_HZ if (pl["seen"] is None or not tight or now - pl["seen"] < FAST_S) else SLOW_HZ
         if now - pl["last_read"] < 1.0 / hz:
             return
         pl["last_read"] = now
@@ -713,7 +727,7 @@ class KaraokeSonos:
         if pl["seen"] is None:
             if ours and state == "PLAYING":              # PLAYING comes up to 1.5 s before the sound moves (28 Nov):
                 pl["seen"] = t2                          # the clock waits for the position's first tick
-                pl["prev"] = (rel, (t1 + t2) / 2) if rel is not None else None
+                pl["prev"] = (rel, t1, (t1 + t2) / 2) if rel is not None else None
             else:
                 pl["t_prev"] = t2
                 if now - pl["t_play"] > START_S:
@@ -749,21 +763,45 @@ class KaraokeSonos:
             pl["t0"] = now
         if rel is None:
             return
-        prev, mid = pl["prev"], (t1 + t2) / 2           # a position read is taken as read at its middle
-        if prev is not None and rel == prev[0] + 1:      # the second ticked between the two reads
-            lo, hi = prev[1] - rel, mid - rel
-            if hi - lo > EDGE_MAX_S:                     # a slow read: too loose to place it by
-                pl["prev"] = (rel, mid)
+        # Where the file started (t0, monotonic). Tight: a tick between two quick reads (each read taken at its
+        # middle), bracketed within EDGE_MAX_S, the brackets intersected; what rel_heard_ms was measured with.
+        # Loose, until there is a tight one: every read once the position has moved (a read of RelTime r between t1
+        # and t2 puts t0 in (t1 - r - 1, t2 - r]; a tick since the last read, in (prev t1 - r, t2 - r]), anchored
+        # LOOSE_S after the move and tightened as they narrow. Reads are slow (0.6-2.7 s, the RelTime jumping 2-3 s)
+        # while a Sonos on Wi-Fi takes in a new file (29 Nov): the tight way alone held the lyrics up to 30 s.
+        prev, mid = pl["prev"], (t1 + t2) / 2
+        pl["prev"] = (rel, t1, mid)
+        if prev is None:
+            return
+        if rel < prev[0] or rel - prev[0] > (t2 - prev[1]) + 1.5:   # moved by a seek, not by playing: start again
+            pl["cons"], pl["edges"], pl["moved"] = [], [], None
+            return
+        new = []
+        if rel > prev[0]:
+            if pl["moved"] is None:
+                pl["moved"] = t2
+            new.append((prev[1] - rel, t2 - rel))
+            if rel == prev[0] + 1 and mid - prev[2] <= EDGE_MAX_S:
+                edges = (pl["edges"] + [(prev[2] - rel, mid - rel)])[-EDGES_KEPT:]
+                a, b = max(e[0] for e in edges), min(e[1] for e in edges)
+                if a > b:                                # they disagree (a stall): start again from this one
+                    edges = edges[-1:]
+                    a, b = edges[0]
+                pl["edges"], pl["width"] = edges, b - a
+                self._anchor_t0(pl, (a + b) / 2, f"edges{len(edges)}:{round((b - a) * 1000)}ms")
                 return
-            edges = (pl["edges"] + [(lo, hi)])[-EDGES_KEPT:]
-            a, b = max(e[0] for e in edges), min(e[1] for e in edges)
-            if a > b:                                    # they disagree (a stall): start again from this one
-                edges, (a, b) = [(lo, hi)], (lo, hi)
-            pl["edges"] = edges
-            self._anchor_t0(pl, (a + b) / 2, f"edges{len(edges)}:{round((b - a) * 1000)}ms")
-        elif prev is not None and rel != prev[0]:
-            pl["edges"] = []                             # a jump: start the brackets again
-        pl["prev"] = (rel, mid)
+        if pl["moved"] is None or pl["edges"]:          # not moving yet, or placed the tight way already
+            return
+        new.append((t1 - rel - 1, t2 - rel))
+        cons = (pl["cons"] + new)[-2 * EDGES_KEPT:]
+        a, b = max(c[0] for c in cons), min(c[1] for c in cons)
+        if a > b:                                       # they disagree (a stall): start again from this read
+            cons = new
+            a, b = max(c[0] for c in cons), min(c[1] for c in cons)
+        pl["cons"] = cons
+        if now - pl["moved"] >= LOOSE_S and (pl["width"] is None or b - a < pl["width"] - 0.05):
+            pl["width"] = b - a
+            self._anchor_t0(pl, (a + b) / 2, f"reads{len(cons)}:{round((b - a) * 1000)}ms")
 
     def premix(self, sid: str) -> None:
         """The song's mixes at every guide level, now (the e2e eval's test song: a queued song has them made

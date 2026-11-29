@@ -1,18 +1,97 @@
 """GET /audio/<key>.flac (or .mp3): the app's sound files for a Sonos (smsound.files: karaoke's mixes, the speaker calibration's
-chirps), served by room_service itself from the render cache with sendfile, Range/206 and conditional requests
-(aiohttp's FileResponse), ``audio/flac``, ``no-cache``. The same files show_service serves at
-/show/api/v1/piano/audio/<key>.flac, without the hop: through room's proxy into a busy show_service each of the Sonos's
-reads took up to ~1 s in karaoke (28 Nov), and a new karaoke mix took 5-10 s to start. 404 for a key that isn't 32
-hex digits or isn't in the cache (nothing outside it can be named).
+chirps), served by room_service itself from the render cache, ``audio/flac``, ``no-cache``, with Range/206 and HEAD. The same
+files show_service serves at /show/api/v1/piano/audio/<key>.flac, without the hop: through room's proxy into a busy
+show_service each of the Sonos's reads took up to ~1 s in karaoke (28 Nov), and a new karaoke mix took 5-10 s to start.
+404 for a key that isn't 32 hex digits or isn't in the cache (nothing outside it can be named).
+
+Paced (29 Nov): a Sonos plays a new file within ~1 s, then takes in the rest as fast as the link gives it. The Drawing
+Room Amp is on Wi-Fi (~0.6 MB/s), so the queue in front of it filled and every UPnP call to it took 0.6-2.7 s for the
+6-15 s the file took to arrive: pauses were late and karaoke couldn't read where the song was. So each request's first
+BURST_B go at once (the Sonos starts on them) and the rest at PACE_X times the file's real-time rate.
 """
 from __future__ import annotations
 
+import asyncio
 import re
+from pathlib import Path
 
 from aiohttp import web
 
 KEY = re.compile(r"^[0-9a-f]{32}$")
 TYPES = {"flac": "audio/flac", "mp3": "audio/mpeg"}
+RANGE = re.compile(r"^bytes=(\d*)-(\d*)$")
+BURST_B = 256 * 1024           # sent at once: a Sonos plays within ~1-2 s of 128-768 KB; 256 kept its UPnP fastest
+PACE_X = 2.5                   # then this many times faster than the sound plays
+PACE_MIN_BPS = 128 * 1024      # ... and never slower than this (an MP3, or a FLAC whose length can't be read)
+CHUNK_B = 32 * 1024
+
+
+def realtime_bps(path: Path, size: int) -> float:
+    """The file's bytes per second of sound (from a FLAC's STREAMINFO), or 0 when it can't be read."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(26)
+        if head[:4] != b"fLaC" or head[4] & 0x7F != 0:
+            return 0.0
+        bits = int.from_bytes(head[18:26], "big")
+        sr, samples = bits >> 44, bits & ((1 << 36) - 1)
+        return size / (samples / sr) if sr and samples else 0.0
+    except OSError:
+        return 0.0
+
+
+async def send_paced(request: web.Request, path: Path, ctype: str) -> web.StreamResponse:
+    size = path.stat().st_size
+    start, end, status = 0, size - 1, 200
+    rng = request.headers.get("Range")
+    if rng:
+        m = RANGE.match(rng.strip())
+        if not m or (m.group(1) == "" and m.group(2) == ""):
+            return web.Response(status=416, headers={"Content-Range": f"bytes */{size}"})
+        if m.group(1) == "":                             # the last N bytes
+            start = max(0, size - int(m.group(2)))
+        else:
+            start = int(m.group(1))
+            end = min(int(m.group(2)), size - 1) if m.group(2) else size - 1
+        if start >= size or start > end:
+            return web.Response(status=416, headers={"Content-Range": f"bytes */{size}"})
+        status = 206
+    headers = {"Content-Type": ctype, "Cache-Control": "no-cache", "Accept-Ranges": "bytes",
+               "Content-Length": str(end - start + 1)}
+    if status == 206:
+        headers["Content-Range"] = f"bytes {start}-{end}/{size}"
+    resp = web.StreamResponse(status=status, headers=headers)
+    await resp.prepare(request)
+    if request.method == "HEAD":
+        return resp
+    try:                                                 # ?burst=<KB>&x=<times>: for measuring them (tools/karaoke)
+        burst = int(request.query.get("burst", BURST_B // 1024)) * 1024
+        rate = max(PACE_MIN_BPS, float(request.query.get("x", PACE_X)) * realtime_bps(path, size))
+    except ValueError:
+        burst, rate = BURST_B, max(PACE_MIN_BPS, PACE_X * realtime_bps(path, size))
+    loop = asyncio.get_running_loop()
+    sent, t_burst = 0, None
+    try:
+        with open(path, "rb") as f:
+            f.seek(start)
+            left = end - start + 1
+            while left > 0:
+                chunk = f.read(min(CHUNK_B, left))
+                if not chunk:
+                    break
+                await resp.write(chunk)
+                sent += len(chunk)
+                left -= len(chunk)
+                if sent >= burst:
+                    if t_burst is None:
+                        t_burst = loop.time()
+                    wait = t_burst + (sent - burst) / rate - loop.time()
+                    if wait > 0:
+                        await asyncio.sleep(wait)
+        await resp.write_eof()
+    except ConnectionResetError:                         # the Sonos let go (a seek, a new file, a stop)
+        pass
+    return resp
 
 
 def register(app: web.Application, svc) -> None:
@@ -26,7 +105,7 @@ def register(app: web.Application, svc) -> None:
                 try:
                     real = p.resolve()
                     if real.is_file() and real.is_relative_to(base):
-                        return web.FileResponse(real, headers={"Content-Type": TYPES[ext], "Cache-Control": "no-cache"})
+                        return await send_paced(request, real, TYPES[ext])
                 except OSError:
                     continue
         return web.json_response({"error": "not_found", "detail": "There's no sound file with that key."}, status=404)
