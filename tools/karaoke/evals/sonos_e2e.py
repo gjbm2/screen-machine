@@ -24,7 +24,7 @@ Every check has a number and a deadline; a failed one is reported and the run ca
   8. leave     the room goes back to the mode it was in
 The song is the sync test song (routes/karaoke/sync_test.py: the speaker calibration's chirps, about one a second),
 added for the run and removed after it. SYNC: over SYNC_S, each chirp found in the room mic's own samples (show_service
-levels ?wave; smsound.chirps.measure's matched filters) against the wall time the player's clock puts it at: the
+levels ?pcm=1, every sample; smsound.chirps.measure's matched filters) against the wall time the player's clock puts it at: the
 median offset (ms; + = the room hears it later than the lyrics show it) within +-SYNC_OK_MS, spread <= 30 ms. (Music
 itself was tried: at -54 dBFS in the mic, with a level feed that drops frames, its correlation peaks were too weak.) --record: the run's median offset is added
 to the zone's rel_heard_ms (smsound.latency), so the next anchors take it.
@@ -53,7 +53,6 @@ SYNC_S = 8.0
 FS = 8000                        # the rate the correlation runs at
 MAX_LAG_S = 1.5
 QUIET_DB = 8.0                   # paused/stopped: the mic this much under the playing level
-WAVE_N = 2048
 DUMP: Optional[Path] = None      # --dump: each sync's windows saved here (sync_<step>.npz)
 
 
@@ -66,11 +65,23 @@ def decimate(x: np.ndarray, sr: int, to: int) -> np.ndarray:
 
 # ---------------------------------------------------------------------------------------------------- the room mic
 class MicTape:
-    """The room mic's own samples (show_service levels ?wave), on a thread, with their wall-clock times."""
+    """The room mic's own samples, every one (show_service levels ?pcm=1: gap-free, numbered by the sender's packet
+    counter; 29 Nov: the old ?wave tap only sent each frame's newest 43 ms, so on the throttled PC it heard 14-60 % of
+    the room). Packets lost before show_service (the kernel's drops while show-rx is starved) are listed ("pl") and
+    count as not heard. A sample's wall time: its index plus an offset from the frames' ``k`` (the stream clock's host
+    time for the newest sample, fitted on kernel arrival stamps: a backlog in show-rx doesn't make it late; ``a`` is
+    show-rx's wake, so ``a`` is the fallback only), the median over the frames near the window."""
+
+    KEEP_S = 240.0                                       # samples kept (the newest)
 
     def __init__(self, stream: Optional[str]) -> None:
         self.stream = stream
-        self.frames: list[tuple[float, np.ndarray]] = []    # (wall time of the frame's last sample, samples 48 kHz)
+        self.chunks: list[tuple[int, np.ndarray]] = []     # (index of the first sample, int16 samples)
+        self.lost: list[tuple[int, int]] = []              # sample ranges lost before show_service ("pl")
+        self.lost_n = 0
+        self.offs: list[tuple] = []                        # (wall time, sample 0's wall time by a, ... by k or None)
+        self.sr = 48000
+        self.gaps = 0
         self.lock = threading.Lock()
         self.stop = threading.Event()
         self.error: Optional[str] = None
@@ -81,7 +92,7 @@ class MicTape:
 
     def _run(self) -> None:
         import websocket
-        base = ("ws" + SHOW[4:] if SHOW.startswith("http") else SHOW) + f"/v1/levels?wave={WAVE_N}"
+        base = ("ws" + SHOW[4:] if SHOW.startswith("http") else SHOW) + "/v1/levels?pcm=1"
         url = base + (f"&stream={self.stream}" if self.stream else "")
         while not self.stop.is_set():
             try:
@@ -91,49 +102,98 @@ class MicTape:
                 time.sleep(1)
                 continue
             m2w = time.time() - time.monotonic()
+            end = None
             while not self.stop.is_set():
                 try:
                     o = json.loads(ws.recv())
                 except Exception:  # noqa: BLE001 - quiet (the mic off): keep listening
                     break
-                if isinstance(o, dict) and o.get("wb") and o.get("a") is not None:
-                    w = np.frombuffer(base64.b64decode(o["wb"]), dtype="<i2").astype(np.float32) / 32767.0
-                    with self.lock:
-                        self.frames.append((float(o["a"]) + m2w - 0.005, w))
-                        if len(self.frames) > 4000:
-                            self.frames = self.frames[-3000:]
+                if not (isinstance(o, dict) and "pb" in o and o.get("a") is not None):
+                    continue
+                w = np.frombuffer(base64.b64decode(o["pb"]), dtype="<i2")
+                ps, pe, sr = int(o["ps"]), int(o["pe"]), int(o.get("pr") or 48000)
+                wall = float(o["a"]) + m2w - 0.005
+                k = o.get("k")
+                anchor = float(k) + m2w + 1.0 / sr if k is not None else None   # k: the newest sample; pe one past it
+                with self.lock:
+                    if end is not None and ps > end:
+                        self.gaps += 1
+                    end = pe
+                    self.sr = sr
+                    if len(w):
+                        self.chunks.append((ps, w.copy()))
+                    for la, lb in o.get("pl") or []:
+                        self.lost.append((int(la), int(lb)))
+                        self.lost_n += int(lb) - int(la)
+                    self.offs.append((wall, wall - pe / sr, anchor - pe / sr if anchor is not None else None))
+                    keep = pe - int(self.KEEP_S * sr)
+                    while self.chunks and self.chunks[0][0] + len(self.chunks[0][1]) < keep:
+                        self.chunks.pop(0)
+                    while self.offs and self.offs[0][0] < wall - self.KEEP_S:
+                        self.offs.pop(0)
+                    while self.lost and self.lost[0][1] < keep:
+                        self.lost.pop(0)
             try:
                 ws.close()
             except Exception:  # noqa: BLE001
                 pass
 
-    def window(self, t1: float, t2: float, sr: int = 48000) -> Optional[np.ndarray]:
-        """Samples from wall t1 to t2 at ``sr`` (frames placed by their times; gaps silent); None with none there."""
+    def _offset(self, t1: float, t2: float) -> Optional[float]:
+        """Wall time of sample 0 near t1..t2 (within 10 s): the median by ``k``, else the 5th percentile by ``a``
+        (a late wake is late, never early)."""
+        near = [x for x in self.offs if t1 - 10 <= x[0] <= t2 + 10] or self.offs[-200:]
+        by_k = [x[2] for x in near if x[2] is not None]
+        if len(by_k) >= 10:
+            return float(np.median(by_k))
+        return float(np.percentile([x[1] for x in near], 5)) if near else None
+
+    def _placed(self, t1: float, t2: float) -> tuple[Optional[np.ndarray], Optional[np.ndarray]]:
+        """Samples (float, -1..1) and a got-it mask from wall t1 to t2 at the mic's rate, or (None, None)."""
         with self.lock:
-            fr = [(t, w) for t, w in self.frames if t >= t1 and t - len(w) / 48000 <= t2]
+            off = self._offset(t1, t2)
+            sr = self.sr
+            if off is None:
+                return None, None
+            i1, i2 = int(round((t1 - off) * sr)), int(round((t2 - off) * sr))
+            fr = [(ps, w) for ps, w in self.chunks if ps < i2 and ps + len(w) > i1]
+            lost = [(a, b) for a, b in self.lost if a < i2 and b > i1]
         if not fr:
-            return None
-        out = np.zeros(int((t2 - t1) * 48000), dtype=np.float32)
-        for t, w in fr:
-            i = int(round((t - len(w) / 48000 - t1) * 48000))
-            a, b = max(0, i), min(len(out), i + len(w))
-            if b > a:
-                out[a:b] = w[a - i:b - i]
-        return decimate(out, 48000, sr)
+            return None, None
+        out = np.zeros(max(0, i2 - i1), dtype=np.float32)
+        got = np.zeros(len(out), dtype=bool)
+        for ps, w in fr:
+            a, b = max(ps, i1), min(ps + len(w), i2)
+            out[a - i1:b - i1] = w[a - ps:b - ps].astype(np.float32) / 32767.0
+            got[a - i1:b - i1] = True
+        for a, b in lost:                                 # zeros in the feed: never reached show_service
+            got[max(a, i1) - i1:min(b, i2) - i1] = False
+        return out, got
+
+    def frames(self, t1: float, t2: float) -> list[tuple[float, np.ndarray]]:
+        """t1..t2 as chirps.assemble takes it: [(wall time of the last sample, samples)] (one, gaps zero)."""
+        w, _ = self._placed(t1, t2)
+        return [] if w is None else [(t1 + (len(w) - 1) / self.sr, w.astype(np.float64))]
+
+    def window(self, t1: float, t2: float, sr: int = 48000) -> Optional[np.ndarray]:
+        """Samples from wall t1 to t2 at ``sr`` (gaps silent); None with none there."""
+        w, _ = self._placed(t1, t2)
+        return None if w is None else decimate(w, self.sr, sr) if sr != self.sr else w
 
     def coverage(self, t1: float, t2: float) -> float:
-        """How much of t1..t2 the mic's frames cover."""
-        w = self.window(t1, t2)
-        return 0.0 if w is None else float(np.mean(w != 0))
+        """How much of t1..t2 the mic's samples cover."""
+        _, got = self._placed(t1, t2)
+        return 0.0 if got is None or not len(got) else float(np.mean(got))
 
     def level_db(self, t1: float, t2: float) -> Optional[float]:
-        """The loud moments' level: the 90th percentile of 20 ms RMS over the mic's frames (gaps left out)."""
-        w = self.window(t1, t2)
+        """The loud moments' level: the 90th percentile of 20 ms RMS over the mic's samples (20 ms with any sample
+        lost left out: a lost packet is zeros, not quiet)."""
+        w, got = self._placed(t1, t2)
         if w is None or not len(w):
             return None
         k = 960
-        b = w[: len(w) // k * k].astype(np.float64).reshape(-1, k)
-        b = b[np.any(b != 0, axis=1)]
+        n = len(w) // k * k
+        b = w[:n].astype(np.float64).reshape(-1, k)
+        b = b[got[:n].reshape(-1, k).all(axis=1)]
         if not len(b):
             return None
         return round(float(20 * np.log10(np.percentile(np.sqrt(np.mean(b ** 2, axis=1)), 90) + 1e-9)), 1)
@@ -179,8 +239,7 @@ def sync(r: Run, step: str, tape: MicTape, results: list, song: dict) -> Optiona
         return None
     at, pos = float(p["at"]), float(p["pos_s"])
     sel = [(at + c - pos, sp) for c, sp in zip(song["test_clicks"], song["test_specs"]) if t1 <= at + c - pos <= t2]
-    with tape.lock:
-        frames = [(t, w.astype(np.float64)) for t, w in tape.frames if t1 - 1 <= t <= t2 + MAX_LAG_S + 1]
+    frames = tape.frames(t1 - 1, t2 + MAX_LAG_S + 1)
     t0, sig = C.assemble(frames, 48000)
     cover = tape.coverage(t1, t2)
     if DUMP:
@@ -487,6 +546,8 @@ def main() -> int:
             http("PUT", f"{ROOM}/api/v1/room/targets", {"values": {f"sonos.{zone}.volume": int(vol_before)},
                                                         "source": "e2e:sonos"})
         tape.stop.set()
+        print(f"room mic: {tape.lost_n / tape.sr:.1f} s of its sound lost before show_service (packets the kernel "
+              f"or the network dropped), {tape.gaps} gaps in the meter feed")
         if sid:
             http("POST", f"{FLASK}/api/karaoke/test-song", {"op": "remove", "id": sid})
 

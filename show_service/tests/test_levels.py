@@ -159,3 +159,148 @@ def test_a_named_stream_has_its_own_frames_and_the_default_keeps_the_active():
 def test_stream_param():
     assert LevelFeed.stream_param(None) is None and LevelFeed.stream_param("") is None
     assert LevelFeed.stream_param(" room-mic ") == "room-mic" and LevelFeed.stream_param("x" * 17) is None
+
+
+def _pb(frame: dict) -> np.ndarray:
+    return np.frombuffer(base64.b64decode(frame["pb"]), "<i2").astype(np.int64)
+
+
+def _ramp(i0: int, n: int) -> np.ndarray:
+    """Samples whose int16 value is their own index (mod 30000): a gap or a repeat shows."""
+    return ((np.arange(i0, i0 + n) % 30000) / 32767.0).astype(np.float32)
+
+
+def _pcm_feed(maxsize: int = 64):
+    q = asyncio.Queue(maxsize=maxsize)
+    f, loop = _feed_with({q: None})
+    f._pcm[q] = None
+    return f, loop, q
+
+
+def test_pcm_every_sample_once_in_order_however_late_the_frames():
+    """?pcm=1 (29 Nov): frames 1, 5 and 40 packets apart still carry every sample between them, each once."""
+    f, loop, q = _pcm_feed()
+    try:
+        got, i, ends = [], 0, []
+        for packets in (20, 1, 5, 40, 3):
+            for _ in range(packets):
+                f.push("room-mic", i // 128, 0.2, None, 1.0 + i / 48000, pcm=_ramp(i, 128), sr=48000)
+                i += 128
+            f._flush()
+            fr = json.loads(q.get_nowait())
+            assert fr["pr"] == 48000 and fr["pe"] == i
+            ends.append((fr["ps"], fr["pe"]))
+            got.append(_pb(fr))
+        assert ends[0] == (i_first := 20 * 128 - lv.PCM_FIRST, 20 * 128) and i_first > 0
+        for (a, b), (c, d) in zip(ends, ends[1:]):
+            assert c == b                                # each frame starts where the last ended
+        allx = np.concatenate(got)
+        assert allx.tolist() == (np.arange(ends[0][0], i) % 30000).tolist()
+        assert f.pcm_gaps == 0
+    finally:
+        loop.close()
+
+
+def test_pcm_a_full_queue_loses_nothing_the_next_frame_catches_up():
+    f, loop, q = _pcm_feed(maxsize=1)
+    try:
+        f.push("room-mic", 0, 0.2, None, 1.0, pcm=_ramp(0, 128), sr=48000)
+        f._flush()
+        first = json.loads(q.get_nowait())
+        f.push("room-mic", 1, 0.2, None, 1.01, pcm=_ramp(128, 128), sr=48000)
+        f._flush()                                       # sits in the queue
+        f.push("room-mic", 2, 0.2, None, 1.02, pcm=_ramp(256, 128), sr=48000)
+        f._flush()                                       # no room: dropped, not counted as sent
+        assert f.dropped == 1
+        second = json.loads(q.get_nowait())
+        f.push("room-mic", 3, 0.2, None, 1.03, pcm=_ramp(384, 128), sr=48000)
+        f._flush()
+        third = json.loads(q.get_nowait())
+        assert (first["pe"], second["ps"], second["pe"], third["ps"], third["pe"]) == (128, 128, 256, 256, 512)
+        assert _pb(third).tolist() == list(range(256, 512))
+    finally:
+        loop.close()
+
+
+def test_pcm_older_than_the_ring_is_a_counted_gap():
+    f, loop, q = _pcm_feed()
+    try:
+        f.push("room-mic", 0, 0.2, None, 1.0, pcm=_ramp(0, 128), sr=48000)
+        f._flush()
+        json.loads(q.get_nowait())
+        n = lv.RING_N + 4096
+        f.push("room-mic", 1, 0.2, None, 3.0, pcm=_ramp(128, n), sr=48000)
+        f._flush()
+        fr = json.loads(q.get_nowait())
+        assert fr["pe"] == 128 + n and fr["ps"] == fr["pe"] - lv.RING_N and f.pcm_gaps == 1
+        assert len(_pb(fr)) == lv.RING_N and f.snapshot()["pcm_gaps"] == 1
+    finally:
+        loop.close()
+
+
+def test_pcm_only_for_who_asks():
+    plain, waved = asyncio.Queue(maxsize=8), asyncio.Queue(maxsize=8)
+    f, loop = _feed_with({plain: None, waved: 128})
+    try:
+        f.push("room-mic", 0, 0.2, None, 1.0, pcm=_sine(4096), sr=48000)
+        f._flush()
+        a, b = json.loads(plain.get_nowait()), json.loads(waved.get_nowait())
+        assert "pb" not in a and "pb" not in b and len(_w(b)) == 128
+    finally:
+        loop.close()
+
+
+def test_ws_query_pcm_end_to_end():
+    async def go():
+        f = LevelFeed()
+        app = web.Application()
+        f.routes(app)
+        async with TestClient(TestServer(app)) as cl:
+            ws = await cl.ws_connect(lv.PATH + "?pcm=1&wave=64")
+            for _ in range(50):
+                if f._pcm:
+                    break
+                await asyncio.sleep(0.01)
+            assert list(f._pcm.values()) == [None]
+            f.push("room-mic", 0, 0.2, None, 1.0, pcm=_ramp(0, 512), sr=48000)
+            fr = json.loads((await ws.receive(timeout=2)).data)
+            assert (fr["ps"], fr["pe"]) == (0, 512) and _pb(fr).tolist() == list(range(512)) and len(_w(fr)) == 64
+            await ws.close()
+            for _ in range(50):
+                if not f._pcm:
+                    break
+                await asyncio.sleep(0.01)
+            assert not f._pcm
+    asyncio.run(go())
+
+
+def test_pcm_a_lost_packet_is_zeros_in_its_place_and_listed():
+    """Numbered by the sender's counter (29 Nov: the kernel dropped ~half the room mic while show-rx was starved):
+    packets 3 and 4 lost -> their 256 samples are zeros, "pl" names them, and the numbering keeps the sender's time."""
+    f, loop, q = _pcm_feed()
+    try:
+        for c in (0, 1, 2, 5, 6):
+            f.push("room-mic", c, 0.2, None, 1.0 + c / 375, pcm=_ramp(c * 128, 128), sr=48000)
+        f.push("room-mic", 5, 0.2, None, 1.02, pcm=_ramp(9999, 128), sr=48000)     # a duplicate: ignored
+        f._flush()
+        fr = json.loads(q.get_nowait())
+        assert fr["pe"] == 7 * 128 and fr["pl"] == [[384, 640]]
+        x = _pb(fr)
+        assert len(x) == 7 * 128
+        assert x[:384].tolist() == list(range(384)) and not x[384:640].any()
+        assert x[640:].tolist() == list(range(640, 896))
+    finally:
+        loop.close()
+
+
+def test_pcm_a_sender_restart_carries_on_without_a_gap():
+    f, loop, q = _pcm_feed()
+    try:
+        f.push("room-mic", 90000, 0.2, None, 1.0, pcm=_ramp(0, 128), sr=48000)
+        f.push("room-mic", 0, 0.2, None, 1.01, pcm=_ramp(128, 128), sr=48000)       # counter started again
+        f.push("room-mic", 1, 0.2, None, 1.02, pcm=_ramp(256, 128), sr=48000)
+        f._flush()
+        fr = json.loads(q.get_nowait())
+        assert fr["pe"] == 384 and fr["pl"] == [] and _pb(fr).tolist() == list(range(384))
+    finally:
+        loop.close()

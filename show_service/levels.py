@@ -32,6 +32,18 @@ active stream's. While anyone watches a name, show-rx also pushes that stream's 
 receiver's ``set_level_watch``); the active stream, and everything that listens to it, is unchanged. A watched
 stream that isn't sending (off, or not subscribed) simply sends no frames. Clients without ``stream`` get exactly
 the frames they always did.
+
+Gap-free samples (29 Nov, the karaoke Sonos e2e: it timed chirps in ``wave``, which is only the newest N samples of
+each frame, so whenever the bus loop ran late the samples between frames were never sent; on the throttled PC it
+heard 14-60 % of the room): a client that connects with ``?pcm=1`` also gets every sample, each once, in order:
+``"ps"`` (the first one's index in the tap's sample count), ``"pe"`` (one past the last: the newest packet's end, the
+sample ``a`` is the arrival of), ``"pr"`` (the rate) and ``"pb"`` (the mono samples ps..pe, base64 little-endian
+int16). Samples are numbered by the sender's packet counter, not by what arrived: a packet lost on the way (the
+kernel's drops while show-rx is starved, the network) is zeros in the ring and its range is in ``"pl"`` ([[a, b),
+...] within ps..pe), so the numbering stays on the sender's clock and a gap shows as a gap. A late frame carries
+more; the ring holds RING_N (2 s), and anything older than that (or a jump longer than the ring) is a gap the client
+sees as ``ps`` past where its last frame ended (counted in ``pcm_gaps``). A frame the client's queue had no room for
+isn't counted as sent: the next one starts where the last sent one ended. The first frame starts PCM_FIRST back.
 """
 
 from __future__ import annotations
@@ -60,7 +72,10 @@ FLOOR_DBFS = -120.0
 FFT_N = 2048
 SPEC_BANDS = 48
 SPEC_LO_HZ, SPEC_HI_HZ = 40.0, 16000.0
-RING_N = 4096
+RING_N = 96000                                        # 2 s at 48 kHz (?pcm=1 catches up from it)
+MAX_JUMP, MAX_LATE = 4096, 64                         # packet-counter steps: beyond these, the sender restarted
+LOST_KEEP = 256                                       # lost ranges kept per tap ("pl")
+PCM_FIRST = 2048                                      # ?pcm=1: the first frame's samples
 WAVE_MIN, WAVE_MAX = 64, 2048                         # ?wave=N clamp (WAVE_MAX <= RING_N)
 
 
@@ -73,6 +88,9 @@ class _Tap:
         self.ring = np.zeros(RING_N, np.float32)        # the newest mono samples
         self.ring_w = 0
         self.ring_fill = 0
+        self.total = 0                                   # samples by the sender's count (the ring's newest: total - 1)
+        self.last_c: Optional[int] = None                # the last packet's counter (lost ones: zeros, see "pl")
+        self.lost: list[tuple[int, int]] = []            # lost sample ranges [a, b) (the newest LOST_KEEP)
         self.ring_stream: Optional[str] = None
         self.sr = 48000
         self.bins: Optional[list[tuple[int, int]]] = None
@@ -82,19 +100,42 @@ class _Tap:
         if pcm is not None:                              # store the samples for the spectrum (no FFT here)
             m = pcm[:, 0] if getattr(pcm, "ndim", 1) == 2 else pcm
             if stream != self.ring_stream or (sr and sr != self.sr):
-                self.ring_stream, self.ring_fill, self.ring_w = stream, 0, 0
+                self.ring_stream, self.ring_fill, self.ring_w, self.last_c = stream, 0, 0, None
                 if sr:
                     self.sr, self.bins = int(sr), None
-            k = min(len(m), RING_N)
-            end = self.ring_w + k
-            if end <= RING_N:
-                self.ring[self.ring_w:end] = m[-k:]
-            else:
-                cut = RING_N - self.ring_w
-                self.ring[self.ring_w:] = m[-k:][:cut]
-                self.ring[:end - RING_N] = m[-k:][cut:]
-            self.ring_w = end % RING_N
-            self.ring_fill = min(RING_N, self.ring_fill + k)
+            d = 1 if self.last_c is None else ((int(counter) - self.last_c + 2 ** 31) % 2 ** 32) - 2 ** 31
+            if d > MAX_JUMP or d < -MAX_LATE:            # the sender started again (or a stall): new numbering, no gap
+                d = 1
+            elif d <= 0:                                 # a duplicate or a late one (its place is already zeros)
+                return self._slot(stream, counter, peak, t_cap_ns, arrival_s, k_s)
+            self.last_c = int(counter)
+            if d > 1:
+                miss = (d - 1) * len(m)
+                self.lost.append((self.total, self.total + miss))
+                del self.lost[:-LOST_KEEP]
+                if miss >= RING_N:                       # longer than the ring: start it again past the gap
+                    self.ring_fill, self.ring_w = 0, 0
+                else:
+                    self._write(np.zeros(miss, np.float32))
+                self.total += miss
+            self._write(m)
+            self.total += len(m)
+        self._slot(stream, counter, peak, t_cap_ns, arrival_s, k_s)
+
+    def _write(self, m: Any) -> None:
+        k = min(len(m), RING_N)
+        end = self.ring_w + k
+        if end <= RING_N:
+            self.ring[self.ring_w:end] = m[-k:]
+        else:
+            cut = RING_N - self.ring_w
+            self.ring[self.ring_w:] = m[-k:][:cut]
+            self.ring[:end - RING_N] = m[-k:][cut:]
+        self.ring_w = end % RING_N
+        self.ring_fill = min(RING_N, self.ring_fill + k)
+
+    def _slot(self, stream: str, counter: int, peak: float, t_cap_ns: Optional[float], arrival_s: float,
+              k_s: Optional[float]) -> None:
         s = self.slot
         if s is None or s[0] != stream:
             self.slot = [stream, counter, peak, 1, t_cap_ns, arrival_s, k_s]
@@ -108,6 +149,7 @@ class LevelFeed:
         self._clients: set[asyncio.Queue] = set()
         self._wave: dict[asyncio.Queue, int] = {}        # clients that asked for ?wave=N -> N
         self._key: dict[asyncio.Queue, Optional[str]] = {}   # client -> its tap (None: the active stream)
+        self._pcm: dict[asyncio.Queue, Optional[int]] = {}   # ?pcm=1 clients -> the next sample to send (None: first)
         self._lock = threading.Lock()
         self._taps: dict[Optional[str], _Tap] = {None: _Tap()}
         self._win = np.hanning(FFT_N).astype(np.float32)
@@ -117,6 +159,7 @@ class LevelFeed:
         self.watched: frozenset = frozenset()            # the named streams someone watches (?stream=)
         self.sent = 0
         self.dropped = 0
+        self.pcm_gaps = 0
 
     # back-compat for readers of the active tap (tests, the monitor page's code)
     @property
@@ -203,6 +246,16 @@ class LevelFeed:
         np.clip(x, -32767.0, 32767.0, out=x)
         return base64.b64encode(np.rint(x).astype("<i2").tobytes()).decode("ascii")
 
+    def _pcm_b64(self, tap: _Tap, lo: int, hi: int) -> Optional[str]:
+        """Samples lo..hi of the tap's count as base64 little-endian int16, or None (no longer all in the ring)."""
+        with self._lock:
+            if lo < tap.total - tap.ring_fill or hi > tap.total:
+                return None
+            idx = (tap.ring_w - (tap.total - np.arange(lo, hi))) % RING_N
+            x = tap.ring[idx] * 32767.0
+        np.clip(x, -32767.0, 32767.0, out=x)
+        return base64.b64encode(np.rint(x).astype("<i2").tobytes()).decode("ascii")
+
     @staticmethod
     def wave_param(raw: Optional[str]) -> Optional[int]:
         """``?wave=N`` -> N clamped to WAVE_MIN..WAVE_MAX, or None (absent or not an int)."""
@@ -217,6 +270,7 @@ class LevelFeed:
     def _flush(self) -> None:
         with self._lock:
             slots = {k: tap.slot for k, tap in self._taps.items() if tap.slot is not None}
+            ends = {k: (tap.total, tap.ring_fill, tap.sr, list(tap.lost)) for k, tap in self._taps.items()}
             for tap in self._taps.values():
                 tap.slot = None
             self._scheduled = False
@@ -240,12 +294,28 @@ class LevelFeed:
             waved: dict[int, str] = {}
             for wn in {self._wave[q] for q in mine if q in self._wave}:   # each distinct N once per flush, spliced
                 waved[wn] = f'{frame[:-1]},"wb":"{self._wave_b64(wn, tap)}"}}'
+            total, fill, sr, lost = ends.get(key, (0, 0, tap.sr, []))
             for q in mine:
                 if q.full():
                     self.dropped += 1
-                else:
-                    wn = self._wave.get(q)
-                    q.put_nowait(frame if wn is None else waved.get(wn, frame))
+                    continue
+                wn = self._wave.get(q)
+                out = frame if wn is None else waved.get(wn, frame)
+                if q in self._pcm:
+                    nxt = self._pcm[q]
+                    lo = total - min(fill, PCM_FIRST) if nxt is None else max(nxt, total - fill)
+                    if nxt is not None and lo > nxt:
+                        self.pcm_gaps += 1
+                    pb = self._pcm_b64(tap, lo, total)
+                    if pb is None:                       # overwritten since (a very late flush): from what is there
+                        with self._lock:
+                            lo = max(lo, tap.total - tap.ring_fill)
+                        pb = self._pcm_b64(tap, lo, total) or ""
+                        self.pcm_gaps += 1
+                    pl = [[max(a, lo), min(b, total)] for a, b in lost if b > lo and a < total]
+                    out = f'{out[:-1]},"ps":{lo},"pe":{total},"pr":{sr},"pl":{json.dumps(pl)},"pb":"{pb}"}}'
+                    self._pcm[q] = total
+                q.put_nowait(out)
 
     @staticmethod
     def stream_param(raw: Optional[str]) -> Optional[str]:
@@ -294,6 +364,8 @@ class LevelFeed:
         if n_wave is not None:
             self._wave[q] = n_wave
         self._key[q] = self.stream_param(request.query.get("stream"))
+        if request.query.get("pcm") in ("1", "true", "yes"):
+            self._pcm[q] = None
         self._clients.add(q)
         self._rewatch()
 
@@ -325,11 +397,12 @@ class LevelFeed:
             self._clients.discard(q)
             self._wave.pop(q, None)
             self._key.pop(q, None)
+            self._pcm.pop(q, None)
             self._rewatch()
             rd.cancel()
             await ws.close()
         return ws
 
     def snapshot(self) -> dict[str, Any]:
-        return {"clients": len(self._clients), "sent": self.sent, "dropped": self.dropped,
+        return {"clients": len(self._clients), "sent": self.sent, "dropped": self.dropped, "pcm_gaps": self.pcm_gaps,
                 "watched": sorted(self.watched)}
