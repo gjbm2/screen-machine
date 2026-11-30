@@ -835,12 +835,15 @@ def _run(tracker, job_id, provided_args, cli_args, publish_destination, batch_id
                 args_namespace.images[i] = fit_for_video(args_namespace.images[i], out,
                                                          vars(args_namespace).get("video_fit") or "auto")
         seconds = vars(args_namespace).get("video_seconds")
+        # a graph that ends on a picture (a last picture, or a screen clip's return to its first)
+        ends = two or any("last_frame" in (n.get("inputs") or {}) for n in workflow_data.values()
+                          if isinstance(n, dict) and n.get("class_type") == "MiniMaxH3ImageToVideo")
         if seconds and not vars(args_namespace).get("video_length"):
             # to a last picture there is one pass (a chain of passes only continues from the first picture)
-            longest = (SEGMENT_FRAMES - 4) / 24 if two else MAX_VIDEO_S
+            longest = (SEGMENT_FRAMES - 4) / 24 if ends else MAX_VIDEO_S
             seconds = min(longest, max(1.0, float(seconds)))
             vars(args_namespace)["video_length"] = 4 * round((24 * seconds + 4) / 4)   # H3: multiples of 4
-            if two:
+            if ends:
                 # H3 draws 17k + 5 frames and rounds a length up to the next (23 Nov: 76 asked, 90 drawn, 3.7 s for
                 # 3), so a film segment asks for the one nearest its seconds
                 vars(args_namespace)["video_length"] = 17 * max(1, round((24 * seconds - 5) / 17)) + 5
@@ -1190,6 +1193,13 @@ def _run(tracker, job_id, provided_args, cli_args, publish_destination, batch_id
     if loop:
         pace = vars(args_namespace).get("pace") or loop.get("pace", "slow")
         loop = {**loop, **(loop.get("paces") or {}).get(pace, {}), "pace": pace}
+        # a pace is a speed: its play time is for the graph's own length (124 frames), so another length drawn
+        # (Advanced: Length) plays for as much longer or shorter
+        frames = int(vars(args_namespace).get("video_length") or 0)
+        if frames and frames != 124:
+            loop["play_s"] = round(loop.get("play_s", 30) * frames / 124, 2)
+            for k in ("ramp_s", "settle_s"):   # a short clip's rise and rest fit inside it
+                loop[k] = min(loop.get(k, 0), round(loop["play_s"] * 0.3, 2))
         from routes.clip_ease import ease_result
         # its own stage, which the ring and the words show as such (not "Almost there"), with its real progress
         stages = [*((tracker.get(job_id) or {}).get("stages") or []), "Easing"]
