@@ -76,12 +76,23 @@ export function ReplayDayModal({
   // The phase's own clock, stopped while paused: elapsed = now - start (start moves on by each pause's length).
   const phaseStart = useRef(0);
   const pausedAt = useRef<number | null>(null);
+  // Speed (owner, 30 Nov: "add a speed controller"): clips play faster, rests and fades are shorter. The phase clock
+  // counts the replay's own time (real time x speed), so a change of speed mid-phase carries on from where it was.
+  const [speed, setSpeedState] = useState(1);
+  const speedRef = useRef(1);
+  const setSpeed = (x: number) => {
+    const now = pausedAt.current ?? performance.now();
+    const done = (now - phaseStart.current) * speedRef.current;
+    phaseStart.current = now - done / x;
+    speedRef.current = x;
+    setSpeedState(x);
+  };
 
   const clear = () => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
   };
-  const phaseElapsed = () => (pausedAt.current ?? performance.now()) - phaseStart.current;
+  const phaseElapsed = () => ((pausedAt.current ?? performance.now()) - phaseStart.current) * speedRef.current;
 
   useEffect(() => {
     if (!open) setDay(null);
@@ -159,19 +170,20 @@ export function ReplayDayModal({
   // The timed phases, resumed with what is left of them after a pause.
   useEffect(() => {
     if (paused) return;
-    const left = (ms: number) => Math.max(0, ms - phaseElapsed());
+    const left = (ms: number) => Math.max(0, ms - phaseElapsed()) / speedRef.current;
     if (phase === "fade") timer.current = setTimeout(landed, left(FADE_MS));
     else if (phase === "out") timer.current = setTimeout(() => go(i >= last ? "done" : "dwell"), left(OUT_MS));
     else if (phase === "dwell") timer.current = setTimeout(change, left(DWELL_MS));
     return clear;
-  }, [phase, paused, landed, change, go, i, last]);
+  }, [phase, paused, landed, change, go, i, last, speed]);
 
   useEffect(() => {
     const v = videoRef.current;
     if (!v || phase !== "transition") return;
+    v.playbackRate = speed;
     if (paused) v.pause();
     else void v.play().catch(clipEnded);
-  }, [phase, paused, clipEnded]);
+  }, [phase, paused, clipEnded, speed]);
 
   // The bar, about ten times a second.
   useEffect(() => {
@@ -293,7 +305,7 @@ export function ReplayDayModal({
                     k === i ? "z-10 opacity-100" : k === fadingIn ? "z-20 transition-opacity ease-in-out" : "z-0 opacity-0",
                     k === fadingIn && (fadeOn ? "opacity-100" : "opacity-0"),
                   )}
-                  style={k === fadingIn ? { transitionDuration: `${FADE_MS}ms` } : undefined}
+                  style={k === fadingIn ? { transitionDuration: `${FADE_MS / speed}ms` } : undefined}
                 />
               ))}
               {clip && (
@@ -306,6 +318,7 @@ export function ReplayDayModal({
                   autoPlay
                   preload="auto"
                   onPlaying={() => setClipOn(true)}
+                  onLoadedMetadata={(e) => (e.currentTarget.playbackRate = speedRef.current)}
                   onEnded={clipEnded}
                   onError={() => (phase === "transition" ? clipEnded() : undefined)}
                   className={cn(
@@ -313,7 +326,7 @@ export function ReplayDayModal({
                     phase === "out" ? "transition-opacity" : "",
                     phase === "out" ? (fadeOn ? "opacity-0" : "opacity-100") : clipOn ? "opacity-100" : "opacity-0",
                   )}
-                  style={phase === "out" ? { transitionDuration: `${OUT_MS}ms` } : undefined}
+                  style={phase === "out" ? { transitionDuration: `${OUT_MS / speed}ms` } : undefined}
                 />
               )}
               {/* the next clip, fetched ahead */}
@@ -362,6 +375,21 @@ export function ReplayDayModal({
             >
               <ChevronRight className="h-5 w-5" />
             </button>
+            <div role="group" aria-label="Speed" className="ml-2 flex rounded-full bg-white/10 p-0.5" data-testid={`replay-day-speed-${screenId}`}>
+              {[0.5, 1, 2, 4].map((x) => (
+                <button
+                  key={x}
+                  onClick={() => setSpeed(x)}
+                  aria-pressed={speed === x}
+                  className={cn(
+                    "h-10 min-w-[2.75rem] rounded-full px-2 text-[13px] font-semibold tabular-nums",
+                    speed === x ? "bg-white text-neutral-900" : "text-white/75 hover:bg-white/10",
+                  )}
+                >
+                  {x === 0.5 ? "½×" : `${x}×`}
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* The whole replay: a mark at each picture, time so far and in all. */}
