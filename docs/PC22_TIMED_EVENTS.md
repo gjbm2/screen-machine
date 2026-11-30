@@ -124,6 +124,9 @@ What stage 2 needs on PC22 first:
   the `events` scope does not exist in the code PC22 runs today. Changing a key is an admin's job, so ask the
   owner. Afterwards `GET /api/v1/me` with that key must list `events`, and `GET /api/v1/events` must list
   `devtest` under `scopes`. A secret never goes into `comms/` or git.
+- **Send to the screen `devtest` itself.** In finsbury's file `devtest` is in the groups `drawing-room` and `home`, and a
+  key may address any group its ticked screen is in, so this key could also reach those groups' queues. The stage 2
+  calls name `devtest` only.
 - **A schedule on `devtest`** with a trigger on `feed.*` and one on `feed_withdrawn`. The reference schedule in the
   stage 1 test meets the contract and can be the starting point for that test schedule.
 
