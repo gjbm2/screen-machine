@@ -1,5 +1,9 @@
 # PC22: the day's replay (30 Nov)
 
+**Status, 30 Nov 22:51 (1f on PC22): installed.** The live triggers matched `replay_day.before.json` (south only in
+`_replay_turn`), so `replay_day.json` went on north and south unchanged; both suites pass on the live files (23 and 4).
+Left: the owner presses Replay today in the room. Then delete this note and its CLAUDE.md line.
+
 A job for a session on PC22. The replay's code and tests are in git, but the trigger that runs it lives in the screens'
 live schedules (`routes/scheduler/north-screen.json`, `south-screen.json`), which are not in git. So it was built on
 the laptop from a copy of those schedules, and PC22 has to install it. Delete this note and its line in CLAUDE.md when
