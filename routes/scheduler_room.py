@@ -9,6 +9,10 @@ no variable or event name is written in code.
 - Events: the event triggers of the destinations' live schedules (top of each stack). "Room actions" are the
   events of the destinations that export to the group and are not screens of any room (e.g. cloud); each
   screen of the room has its own list.
+- The room's replay: when the room's screens listen for REPLAY_DAY (the one event name here, the contract Alexa's
+  "review the day" also throws), the room actions end with "Replay today", thrown to the room's group, so the
+  screens take turns through the day's pictures together, as Alexa's replay does (owner, 30 Nov: "replay today
+  through the webapp, not just directly interacting with a screen"). No day in the payload: the screens' today.
 
 Public rule, for both: a name starting with "_" is internal and left out (the scheduler's own convention,
 e.g. _a_theme, _room_mode), and so is an export_var instruction or event trigger with "room": false. An
@@ -25,6 +29,8 @@ from __future__ import annotations
 
 from collections import deque
 from typing import Any, Dict, Iterable, Iterator, List, Mapping, Optional
+
+REPLAY_DAY = "Replay_day"
 
 
 def room_group(room_id: str, rooms: Mapping[str, Any]) -> str:
@@ -231,5 +237,10 @@ def build_room_schedule(room_id: str, rooms: Mapping[str, Any], destinations: Li
             actions.append({**ev, "scope": dest, "dest": dest, "dest_name": names.get(dest, dest)})
 
     screen_events = {s: [{**ev, "scope": s} for ev in schedule_events(_top(stacks, s))] for s in screens}
+
+    replay = next((ev for evs in screen_events.values() for ev in evs if ev["event"] == REPLAY_DAY), None)
+    if replay:
+        actions.append({"event": REPLAY_DAY, "label": "Replay today", "description": replay["description"],
+                        "scope": group, "dest": group, "dest_name": room.get("name") or room_id})
 
     return {"room": room_id, "group": group, "variables": variables, "actions": actions, "screens": screen_events}

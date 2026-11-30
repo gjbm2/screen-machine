@@ -77,3 +77,14 @@ def test_build_room_schedule():
 def test_room_without_exports():
     out = build_room_schedule("lab", ROOMS, DESTS, REGISTRY, STACKS, CONTEXTS)
     assert out["group"] == "bench" and out["variables"] == [] and out["actions"] == [] and out["screens"] == {"dev": []}
+
+
+def test_the_room_replay_is_a_room_action_thrown_to_the_group():
+    north = {"triggers": NORTH["triggers"] + [{"type": "event", "value": "Replay_day", "trigger_actions": {"instructions_block": []}}]}
+    out = build_room_schedule(GROUP, ROOMS, DESTS, REGISTRY, {**STACKS, "north": [north]}, CONTEXTS)
+    assert out["actions"][-1] == {"event": "Replay_day", "label": "Replay today", "description": None,
+                                  "scope": GROUP, "dest": GROUP, "dest_name": "Drawing room"}
+    assert [e["event"] for e in out["screens"]["north"]] == ["Generate", "Replay_day"]     # the screen's own stays
+    hidden = {"triggers": [{"type": "event", "value": "Replay_day", "room": False, "trigger_actions": {"instructions_block": []}}]}
+    out = build_room_schedule(GROUP, ROOMS, DESTS, REGISTRY, {**STACKS, "north": [hidden]}, CONTEXTS)
+    assert "Replay_day" not in [a["event"] for a in out["actions"]]
