@@ -360,7 +360,7 @@ def transitions_list(bucket_id: str):
 def replay_day(bucket_id: str):
     """Today's pictures on a screen with their transitions, for the app's own replay (routes/transitions.day_replay)."""
     from routes.transitions import day_replay
-    return jsonify(day_replay(bucket_id))
+    return jsonify(day_replay(bucket_id, request.args.get("day") or None))
 
 
 @buckets_bp.route("/buckets/<bucket_id>/transitions/<name>/score", methods=["POST"])

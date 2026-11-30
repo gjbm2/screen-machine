@@ -481,16 +481,22 @@ def _failed(screen: str, row: dict) -> None:
         pass
 
 
-def day_replay(screen: str) -> dict:
-    """Today's pictures on `screen` as the in-app replay plays them (owner, 30 Nov: "a view of the screen ... like
-    Loope ... then replay today", not the TVs): from the picture the screen shows round the day's set (its `day_set`)
-    and back to it, as the Replay_day trigger walks it, each step with the transition made for that pair, if any."""
+def day_replay(screen: str, day: str | None = None) -> dict:
+    """A day's pictures on `screen` as the in-app replay plays them (owner, 30 Nov: "a view of the screen ... like
+    Loope ... then replay today", not the TVs; "how would I replay another day?"). Today: from the picture the screen
+    shows round the day's set (its `day_set`) and back to it, as the Replay_day trigger walks it. Another day (`day`,
+    YYYY-MM-DD, from its `day_sets`): from that day's first picture round and back. Each step carries the transition
+    made for that pair, if any. `days` lists the days it can replay, newest first."""
     from datetime import date
     from routes.clips import published_still
     from routes.scheduler_utils import get_current_context
     vars_ = (get_current_context(screen) or {}).get("vars") or {}
-    items = [Path(p) for p in vars_.get("day_set") or [] if isinstance(p, str) and Path(p).exists()]
-    showing = published_still(screen)
+    today = date.today().isoformat()
+    sets = vars_.get("day_sets") if isinstance(vars_.get("day_sets"), dict) else {}
+    day = day or today
+    paths = vars_.get("day_set") if day == today and vars_.get("day_set") else sets.get(day)
+    items = [Path(p) for p in paths or [] if isinstance(p, str) and Path(p).exists()]
+    showing = published_still(screen) if day == today else None
     names = [p.name for p in items]
     at = names.index(showing) if showing in names else 0
     ring = items[at:] + items[:at]
@@ -506,5 +512,7 @@ def day_replay(screen: str) -> dict:
         })
         prev = p
     themes = vars_.get("day_themes")
-    theme = themes.get(date.today().isoformat()) if isinstance(themes, dict) else None
-    return {"screen": screen, "theme": theme if isinstance(theme, str) else None, "steps": steps}
+    theme = themes.get(day) if isinstance(themes, dict) else None
+    days = sorted({*(d for d, v in sets.items() if isinstance(v, list) and v), *([today] if vars_.get("day_set") else [])},
+                  reverse=True)
+    return {"screen": screen, "day": day, "days": days, "theme": theme if isinstance(theme, str) else None, "steps": steps}
