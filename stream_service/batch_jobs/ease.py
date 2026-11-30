@@ -188,6 +188,10 @@ def run(args: dict, progress) -> None:
                 else:
                     kernel(grid, (16, 16), (f, f, f, nv12, f, nv12, np.int32(W), np.int32(H), np.int32(w),
                                             np.int32(h), np.int32(mw), np.int32(mh), np.int32(0)))
+                # the frame finished before NVENC reads it: without this the encoder sometimes took the surface
+                # while the kernel was still writing it and sent the last frame again (30 Nov: 50-60 repeated frames,
+                # each followed by a double step, in every transition eased here: the halting the owner saw)
+                cp.cuda.get_current_stream().synchronize()
                 write(enc.Encode(surface))
                 if k % 10 == 0:
                     progress(k / len(frames))
