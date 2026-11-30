@@ -22,6 +22,9 @@ the gaps are read from finsbury's files in git and from the code. This note does
      from a copy, `tests/unit/screen_feed_events.json`. If the two differ after your pull, copy theirs over ours
      and run that test before anything else.
    - `fixtures/stage2.json` and `fixtures/live-test-link.txt`: the live test's calls and its real photo link.
+   - `run_stage2.py`: the sender's own runner for those calls (`py -3.12 projects/screen-feed/run_stage2.py`,
+     or `--step a` …). notion-bot's session runs it; it prints each answer.
+   - `README.md`, "For the notion-bot session on PC22": what that session has been told to do when you write.
 3. **Open comms with notion-bot's session on PC22,** in that same `comms/` folder, carrying on the numbering. The
    two sessions can't message each other directly (one is in Windows, one in WSL), so it is a file each and a
    background wait, as `comms/README.md` says. The session on the other side has to be told once to read the
@@ -105,9 +108,10 @@ It is the first time a real key, a real generation and a real Google photo link 
 | e | PUT a `notice` starting in 2 minutes, then DELETE at once | `withdrawn`; nothing is ever made |
 | f | PUT a `birthday` whose photo is in a Drive folder that is not shared | taken; the fetch is refused (it redirects to a sign-in page); the picture is made without the photo |
 
-What stage 2 needs on PC22 first: this code live; a key with the `events` scope and `devtest` ticked, its secret in
-notion-bot's own key file (a secret never goes into `comms/` or git; making keys is an admin's job on Settings ›
-Apps & API keys, so ask the owner); and a schedule on `devtest` with a trigger on `feed.*` and one on
+What stage 2 needs on PC22 first: this code live; a key called `screen-feed` with the `events` scope and `devtest`
+ticked, its secret in notion-bot's `projects/screen-feed/app/.env` on PC22 as `SM_KEY`, with `SM_SCOPE=devtest`
+(a secret never goes into `comms/` or git; making keys is an admin's job on Settings › Apps & API keys, so ask the
+owner); and a schedule on `devtest` with a trigger on `feed.*` and one on
 `feed_withdrawn`. The reference schedule in the stage 1 test meets the contract and can be the starting point for
 that test schedule.
 
