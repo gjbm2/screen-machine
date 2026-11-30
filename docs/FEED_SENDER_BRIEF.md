@@ -20,7 +20,7 @@ it until the window opens and hands it to its own schedules, which decide what t
 | The events calls live on PC22 | Built and tested; not yet deployed there. Until it is, `/api/v1/events` answers 404. |
 | A key with the `events` scope and at least one screen ticked | The existing `notion-bot` key has `generate` only. Greg adds it on Settings › Apps & API keys ("Send events to schedules"). Until then the calls answer 403 `scope_missing`. |
 | A schedule on PC22 that takes your events | Not written yet. Until one is, your events are accepted, wait, and lapse with nothing shown. |
-| The event name, scope and payload fields that schedule reads | Not settled. See "Agreed with the receiving schedules" below: confirm with Greg before the first real send. |
+| The event name, scope and payload fields that schedule reads | Settled for screen-feed (see "Agreed with the receiving schedules"); any other sender settles its own. |
 
 Check where you stand at any time: `GET /api/v1/me` shows your key's scopes, and `GET /api/v1/events` shows the
 screens and groups you may send to.
@@ -72,11 +72,13 @@ reached: true once a schedule took it, or it lapsed untaken) and `result` (`crea
   simple pattern works: each run, PUT everything in your look-ahead window.
 - **Send ahead.** Screen Machine holds an item until its `from`, so one run can cover the next days or weeks. Your
   machine doesn't have to be on when the window opens.
+- **Put your id in the payload too** (`"id": "<the same string>"`). A schedule can then tag what it makes with it,
+  and replace it when you correct the item.
 - **A correction** is a PUT of the same id with the new body (`replaced`). If no schedule has taken the item yet,
-  the old one is taken back. If one has (the window had opened), whatever it already made stays on Screen
-  Machine's side and the corrected item is handled as a new arrival. So get wording right before `from`.
-- **A withdrawal** is a DELETE. Same limit: it only reaches items no schedule has taken. For anything already
-  showing, tell Greg.
+  the old one is taken back. If one has, the corrected item arrives as a new one, and a schedule that keys on your
+  id replaces what it made.
+- **A withdrawal** is a DELETE. An item no schedule has taken is taken back. For one already taken, Screen Machine
+  tells the schedule that took it, so it can remove what it made.
 - Don't change a body needlessly (for example a timestamp in `payload`): any change counts as a correction.
 
 ## What to put in an item
@@ -88,16 +90,17 @@ reached: true once a schedule took it, or it lapsed untaken) and `result` (`crea
   it to be shown.
 - Family-facing always.
 
-## Agreed with the receiving schedules (to settle before the first real send)
+## Agreed with the receiving schedules
 
-The code fixes none of this; it is whatever Screen Machine's schedules on PC22 are written to read. The values
-below are the ones used in Screen Machine's own examples and tests, not a decision.
+The code fixes none of this; it is whatever Screen Machine's schedules on PC22 are written to read. Settle it with
+whoever writes those schedules, and write it down where both sides can see it.
 
-| | Example used so far | Confirmed |
-|---|---|---|
-| `event` name | `card` | no |
-| `scope` | `work` (the group the Nous screen is in) | no |
-| `payload` fields | `text` | no |
+- **screen-feed (notion-bot)** has done so: `projects/screen-feed/SCREEN_MACHINE_CONTRACT.md` in notion-bot. Six
+  event names, scope `work`, and a payload of `id`, `kind`, `text`, `names`, `people` (with photo links) and
+  `photos`. Its sample calls are replayed in Screen Machine's test suite.
+- **Photo links** in a payload are fetched by Screen Machine when a schedule uses them: public https only, up to 3
+  redirects, 20 MB, and it must be a picture. One that fails is left out and the picture is still made.
+- **Any other sender:** the simplest payload is `{"id": …, "text": …}`.
 
 ## Failures
 

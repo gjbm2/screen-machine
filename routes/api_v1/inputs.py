@@ -2,8 +2,11 @@
 web address (`url`), or an output of one of the key's own generations (`generation` + `output`). They come out as the
 generator page's uploads do ({name, image}: a JPEG, base64, routes/utils.encode_image_uploads).
 
-A `url` is fetched only from the public internet: http(s), every address its name resolves to public, no redirects
-followed, 20 MB at most. So a key can't make this server read the house network (the TVs, the router, Spectre)."""
+A `url` is fetched only from the public internet: http(s), every address its name resolves to public, 20 MB at most.
+Up to MAX_REDIRECTS redirects are followed (30 Nov: a Google Drive photo link answers with one), each hop checked
+the same way, so neither a key nor a redirect can make this server read the house network (the TVs, the router,
+Spectre). An answer whose content type says it isn't a picture (a sign-in page) is refused. A schedule's `generate`
+fetches its `images` links through the same door (routes/scheduler_handlers.py)."""
 import base64
 import binascii
 import io
@@ -11,7 +14,7 @@ import ipaddress
 import re
 import socket
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import requests
 from werkzeug.datastructures import FileStorage
@@ -19,6 +22,8 @@ from werkzeug.datastructures import FileStorage
 MAX_IMAGES = 4
 MAX_BYTES = 20 * 1024 * 1024
 FETCH_S = 15
+MAX_REDIRECTS = 3
+_NOT_A_PICTURE = ("text/", "application/json", "application/xml", "application/xhtml")
 _DATA_URI = re.compile(r"^data:image/[a-z0-9.+-]+;base64,", re.I)
 
 
@@ -41,24 +46,36 @@ def _public_host(host):
 
 
 def fetch(url):
-    parsed = urlparse(url)
-    if parsed.scheme not in ("http", "https") or not parsed.hostname:
-        raise Refused("bad_image", "an image url is http(s)://…")
-    _public_host(parsed.hostname)
-    try:
-        r = requests.get(url, timeout=FETCH_S, stream=True, allow_redirects=False,
-                         headers={"User-Agent": "screen-machine-api/1"})
-    except requests.RequestException as e:
-        raise Refused("image_unreachable", f"could not fetch {url}: {e.__class__.__name__}") from None
-    if r.is_redirect:
-        raise Refused("image_unreachable", f"{url} redirects; give the address it redirects to")
+    first = url
+    for _ in range(MAX_REDIRECTS + 1):
+        parsed = urlparse(url)
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            raise Refused("bad_image", "an image url is http(s)://…")
+        _public_host(parsed.hostname)
+        try:
+            r = requests.get(url, timeout=FETCH_S, stream=True, allow_redirects=False,
+                             headers={"User-Agent": "screen-machine-api/1"})
+        except requests.RequestException as e:
+            raise Refused("image_unreachable", f"could not fetch {first}: {e.__class__.__name__}") from None
+        if not r.is_redirect:
+            break
+        target = r.headers.get("Location")
+        r.close()
+        if not target:
+            raise Refused("image_unreachable", f"{first} redirects nowhere")
+        url = urljoin(url, target)
+    else:
+        raise Refused("image_unreachable", f"{first} redirects more than {MAX_REDIRECTS} times")
     if r.status_code != 200:
-        raise Refused("image_unreachable", f"{url} answered {r.status_code}")
+        raise Refused("image_unreachable", f"{first} answered {r.status_code}")
+    kind = (r.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+    if kind.startswith(_NOT_A_PICTURE):
+        raise Refused("bad_image", f"{first} is not a picture ({kind})")
     out = io.BytesIO()
     for chunk in r.iter_content(64 * 1024):
         out.write(chunk)
         if out.tell() > MAX_BYTES:
-            raise Refused("image_too_large", f"{url} is over {MAX_BYTES // 2**20} MB")
+            raise Refused("image_too_large", f"{first} is over {MAX_BYTES // 2**20} MB")
     return out.getvalue()
 
 

@@ -66,8 +66,9 @@ Body fields (anything else is a 400):
 - `params`: the workflow's own parameters (`shape`, `width`, `height`, `seed`, `video_seconds` …), checked against it.
 - `images`: up to 4. Each is one of:
   - `{"data": "<base64 or a data: URI>"}`;
-  - `{"url": "https://…"}`: public internet only. LAN and loopback addresses are refused, redirects aren't followed,
-    and the limit is 20 MB;
+  - `{"url": "https://…"}`: public internet only. LAN and loopback addresses are refused. Up to 3 redirects are
+    followed, each hop checked the same way. An answer that says it is a web page, not a picture, is refused. The
+    limit is 20 MB;
   - `{"generation": "gen_…", "output": 0}`: one of this key's own pictures, to work from it.
 - `publish_to`: a screen to put the result on, too.
 - `wait`: hold the answer up to this many seconds (0 to 60) for the result.
@@ -114,8 +115,14 @@ screen the scope reached: true once a schedule there took it, or it lapsed untak
 
 **Sending again.** The same id with the same body is sent once however often it is PUT (`result: unchanged`), so a
 nightly sync can re-send everything. A changed body withdraws the copies no schedule has taken yet and sends it
-again (`replaced`). DELETE withdraws the copies not yet taken. What a schedule already made from an event (a
-picture in a bucket, say) is that schedule's and stays: take it out of the bucket by hand.
+again (`replaced`). DELETE withdraws the copies not yet taken.
+
+**Once a schedule has taken it.** What that schedule made (a picture in a bucket, say) is its own to remove, so it
+is told: a DELETE inside the window throws the door's own event `feed_withdrawn` at each screen whose schedule took
+the item, with `{"id": <the sender's id>, "event": "feed.<name>"}`, until the window would have ended. A correction
+is not announced that way: the item arrives again as itself, so a schedule that tags what it makes with the
+sender's id (the sender puts it in the payload) replaces the earlier one. `feed_withdrawn` has no dot, so no sender
+can throw it and a `feed.*` trigger doesn't take it.
 
 Code: `routes/api_v1/events.py` (the door's own record is `api_events` in `accounts.db`). Tests:
 `tests/unit/test_api_v1_events.py`.

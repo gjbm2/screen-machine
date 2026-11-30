@@ -1,0 +1,358 @@
+{
+ "about": "Sample calls from screen-feed to Screen Machine's /api/v1/events, in order, for the contract test. 'at' is the sender's clock (UK local). Photo links are placeholders: the test stands in for the fetch, and PLACEHOLDER-FAILS must fail. The real-link test image for stage 2 is in live-test-link.txt.",
+ "contract": "../SCREEN_MACHINE_CONTRACT.md",
+ "calls": [
+  {
+   "case": "kind birthday; one person, two photos",
+   "at": "2026-12-03T07:43:10",
+   "method": "PUT",
+   "id": "birthday-2026-12-03",
+   "body": {
+    "event": "birthday",
+    "scope": "work",
+    "from": "2026-12-03",
+    "until": "2026-12-03",
+    "payload": {
+     "kind": "birthday",
+     "id": "birthday-2026-12-03",
+     "text": "Happy birthday, Maria!",
+     "names": [
+      "Maria"
+     ],
+     "people": [
+      {
+       "name": "Maria",
+       "photos": [
+        "https://lh3.googleusercontent.com/d/PLACEHOLDER-maria-1=w1600",
+        "https://lh3.googleusercontent.com/d/PLACEHOLDER-maria-2=w1600"
+       ]
+      }
+     ],
+     "photos": []
+    },
+    "display_name": "birthday: Happy birthday, Maria!"
+   },
+   "expect": "created; taken at once; the generation gets maria-1 as the face"
+  },
+  {
+   "case": "kind anniversary",
+   "at": "2026-12-03T07:43:11",
+   "method": "PUT",
+   "id": "anniversary-2026-12-03",
+   "body": {
+    "event": "anniversary",
+    "scope": "work",
+    "from": "2026-12-03",
+    "until": "2026-12-03",
+    "payload": {
+     "kind": "anniversary",
+     "id": "anniversary-2026-12-03",
+     "text": "Henry is three years at Nous today",
+     "names": [
+      "Henry"
+     ],
+     "people": [
+      {
+       "name": "Henry",
+       "photos": [
+        "https://lh3.googleusercontent.com/d/PLACEHOLDER-henry-1=w1600"
+       ]
+      }
+     ],
+     "photos": []
+    },
+    "display_name": "anniversary: Henry is three years at Nous today"
+   },
+   "expect": "created; taken at once"
+  },
+  {
+   "case": "kind welcome; window over three days",
+   "at": "2026-12-03T07:43:12",
+   "method": "PUT",
+   "id": "welcome-2026-12-03",
+   "body": {
+    "event": "welcome",
+    "scope": "work",
+    "from": "2026-12-03",
+    "until": "2026-12-05",
+    "payload": {
+     "kind": "welcome",
+     "id": "welcome-2026-12-03",
+     "text": "Welcome to Nous, Nick!",
+     "names": [
+      "Nick"
+     ],
+     "people": [
+      {
+       "name": "Nick",
+       "photos": [
+        "https://lh3.googleusercontent.com/d/PLACEHOLDER-nick-1=w1600"
+       ]
+      }
+     ],
+     "photos": []
+    },
+    "display_name": "welcome: Welcome to Nous, Nick!"
+   },
+   "expect": "created; taken at once; open until the end of 5 Dec"
+  },
+  {
+   "case": "same call twice",
+   "at": "2026-12-03T07:43:40",
+   "method": "PUT",
+   "id": "birthday-2026-12-03",
+   "body": {
+    "event": "birthday",
+    "scope": "work",
+    "from": "2026-12-03",
+    "until": "2026-12-03",
+    "payload": {
+     "kind": "birthday",
+     "id": "birthday-2026-12-03",
+     "text": "Happy birthday, Maria!",
+     "names": [
+      "Maria"
+     ],
+     "people": [
+      {
+       "name": "Maria",
+       "photos": [
+        "https://lh3.googleusercontent.com/d/PLACEHOLDER-maria-1=w1600",
+        "https://lh3.googleusercontent.com/d/PLACEHOLDER-maria-2=w1600"
+       ]
+      }
+     ],
+     "photos": []
+    },
+    "display_name": "birthday: Happy birthday, Maria!"
+   },
+   "expect": "unchanged; nothing new is made"
+  },
+  {
+   "case": "kind win; Slack item starts 10 minutes after posting; event photos, no people",
+   "at": "2026-12-03T10:15:00",
+   "method": "PUT",
+   "id": "slack-1796292900.000100-0",
+   "body": {
+    "event": "win",
+    "scope": "work",
+    "from": "2026-12-03T10:25:00",
+    "until": "2026-12-06",
+    "payload": {
+     "kind": "win",
+     "id": "slack-1796292900.000100-0",
+     "text": "Record week for switches: well done, ops team!",
+     "names": [],
+     "people": [],
+     "photos": [
+      "https://lh3.googleusercontent.com/d/PLACEHOLDER-party-1=w1600",
+      "https://lh3.googleusercontent.com/d/PLACEHOLDER-party-2=w1600",
+      "https://lh3.googleusercontent.com/d/PLACEHOLDER-party-3=w1600"
+     ]
+    },
+    "display_name": "win: Record week for switches: well done, ops team!"
+   },
+   "expect": "created; waiting until 10:25, then taken; the picture uses the event photos"
+  },
+  {
+   "case": "correction after it was taken",
+   "at": "2026-12-03T11:00:00",
+   "method": "PUT",
+   "id": "slack-1796292900.000100-0",
+   "body": {
+    "event": "win",
+    "scope": "work",
+    "from": "2026-12-03T10:25:00",
+    "until": "2026-12-06",
+    "payload": {
+     "kind": "win",
+     "id": "slack-1796292900.000100-0",
+     "text": "Record week for switches: well done, ops and product!",
+     "names": [],
+     "people": [],
+     "photos": [
+      "https://lh3.googleusercontent.com/d/PLACEHOLDER-party-1=w1600",
+      "https://lh3.googleusercontent.com/d/PLACEHOLDER-party-2=w1600",
+      "https://lh3.googleusercontent.com/d/PLACEHOLDER-party-3=w1600"
+     ]
+    },
+    "display_name": "win: Record week for switches: well done, ops and product!"
+   },
+   "expect": "replaced; the schedule replaces the earlier picture for this id (payload.id), not a second one"
+  },
+  {
+   "case": "DELETE after it was taken",
+   "at": "2026-12-03T12:00:00",
+   "method": "DELETE",
+   "id": "anniversary-2026-12-03",
+   "expect": "withdrawn; Screen Machine tells the schedule (answer B), which removes the picture"
+  },
+  {
+   "case": "kind notice; correction before the window opens (a) ",
+   "at": "2026-12-04T09:00:00",
+   "method": "PUT",
+   "id": "slack-1796374800.000200-0",
+   "body": {
+    "event": "notice",
+    "scope": "work",
+    "from": "2026-12-04T09:10:00",
+    "until": "2026-12-04",
+    "payload": {
+     "kind": "notice",
+     "id": "slack-1796374800.000200-0",
+     "text": "Office closes at 3pm on Friday",
+     "names": [],
+     "people": [],
+     "photos": []
+    },
+    "display_name": "notice: Office closes at 3pm on Friday"
+   },
+   "expect": "created; waiting"
+  },
+  {
+   "case": "correction before the window opens (b)",
+   "at": "2026-12-04T09:05:00",
+   "method": "PUT",
+   "id": "slack-1796374800.000200-0",
+   "body": {
+    "event": "notice",
+    "scope": "work",
+    "from": "2026-12-04T09:10:00",
+    "until": "2026-12-04",
+    "payload": {
+     "kind": "notice",
+     "id": "slack-1796374800.000200-0",
+     "text": "Office closes at 4pm on Friday",
+     "names": [],
+     "people": [],
+     "photos": []
+    },
+    "display_name": "notice: Office closes at 4pm on Friday"
+   },
+   "expect": "replaced before taken; one picture only, with 4pm"
+  },
+  {
+   "case": "kind milestone; then cancelled within ten minutes (a)",
+   "at": "2026-12-04T14:00:00",
+   "method": "PUT",
+   "id": "slack-1796392800.000300-0",
+   "body": {
+    "event": "milestone",
+    "scope": "work",
+    "from": "2026-12-04T14:10:00",
+    "until": "2026-12-10",
+    "payload": {
+     "kind": "milestone",
+     "id": "slack-1796392800.000300-0",
+     "text": "Nous passes 100,000 households",
+     "names": [],
+     "people": [],
+     "photos": []
+    },
+    "display_name": "milestone: Nous passes 100,000 households"
+   },
+   "expect": "created; waiting"
+  },
+  {
+   "case": "DELETE before the window opens (b)",
+   "at": "2026-12-04T14:03:00",
+   "method": "DELETE",
+   "id": "slack-1796392800.000300-0",
+   "expect": "withdrawn; nothing is ever made"
+  },
+  {
+   "case": "two people on one day",
+   "at": "2026-12-07T07:43:10",
+   "method": "PUT",
+   "id": "birthday-2026-12-07",
+   "body": {
+    "event": "birthday",
+    "scope": "work",
+    "from": "2026-12-07",
+    "until": "2026-12-07",
+    "payload": {
+     "kind": "birthday",
+     "id": "birthday-2026-12-07",
+     "text": "Happy birthday, Jacob B. and Sina!",
+     "names": [
+      "Jacob B.",
+      "Sina"
+     ],
+     "people": [
+      {
+       "name": "Jacob B.",
+       "photos": [
+        "https://lh3.googleusercontent.com/d/PLACEHOLDER-jacob-b-1=w1600"
+       ]
+      },
+      {
+       "name": "Sina",
+       "photos": [
+        "https://lh3.googleusercontent.com/d/PLACEHOLDER-sina-1=w1600",
+        "https://lh3.googleusercontent.com/d/PLACEHOLDER-sina-2=w1600"
+       ]
+      }
+     ],
+     "photos": []
+    },
+    "display_name": "birthday: Happy birthday, Jacob B. and Sina!"
+   },
+   "expect": "created; taken at once; both people in one event"
+  },
+  {
+   "case": "a photo link that fails",
+   "at": "2026-12-07T07:43:11",
+   "method": "PUT",
+   "id": "anniversary-2026-12-07",
+   "body": {
+    "event": "anniversary",
+    "scope": "work",
+    "from": "2026-12-07",
+    "until": "2026-12-07",
+    "payload": {
+     "kind": "anniversary",
+     "id": "anniversary-2026-12-07",
+     "text": "Happy Nous-iversary, Clare!",
+     "names": [
+      "Clare"
+     ],
+     "people": [
+      {
+       "name": "Clare",
+       "photos": [
+        "https://lh3.googleusercontent.com/d/PLACEHOLDER-FAILS=w1600"
+       ]
+      }
+     ],
+     "photos": []
+    },
+    "display_name": "anniversary: Happy Nous-iversary, Clare!"
+   },
+   "expect": "taken; the fetch fails; the picture is still made, without the photo"
+  },
+  {
+   "case": "names set, people empty (no photo or opted out)",
+   "at": "2026-12-08T07:43:10",
+   "method": "PUT",
+   "id": "birthday-2026-12-08",
+   "body": {
+    "event": "birthday",
+    "scope": "work",
+    "from": "2026-12-08",
+    "until": "2026-12-08",
+    "payload": {
+     "kind": "birthday",
+     "id": "birthday-2026-12-08",
+     "text": "Happy birthday, Asif!",
+     "names": [
+      "Asif"
+     ],
+     "people": [],
+     "photos": []
+    },
+    "display_name": "birthday: Happy birthday, Asif!"
+   },
+   "expect": "taken; the picture is made from text alone"
+  }
+ ]
+}

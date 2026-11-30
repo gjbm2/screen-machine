@@ -7,8 +7,11 @@ schedule has a trigger on its name does what it does with it.
 - **It goes to** a screen ticked on the key, or to a group one of those screens is in. Not `global`.
 - **The sender's own id** makes it repeatable: the same id with the same body is sent once, however often it is PUT
   (a nightly sync re-sending everything sets nothing off twice); with a changed body the copies no schedule has taken
-  yet are withdrawn and it is thrown again. DELETE withdraws the copies not yet taken. What a schedule already made
-  from it (a picture in a bucket, say) is that schedule's, and stays.
+  yet are withdrawn and it is thrown again. DELETE withdraws the copies not yet taken.
+- **A schedule that already took it is told.** What it made (a picture in a bucket, say) is its own to remove, so a
+  DELETE inside the window throws `feed_withdrawn` (WITHDRAWN) at each screen whose schedule took the item, with
+  {"id": the sender's id, "event": its name}, until the window would have ended. A corrected item is not announced
+  that way: it arrives again as itself, and a schedule that keys what it makes on the sender's id replaces it.
 
 This file is the door's own record of what each key sent (accounts.db `api_events`, next to the generations)."""
 import hashlib
@@ -23,6 +26,7 @@ from routes.api_v1.inputs import Refused
 from routes.auth import spaces
 
 PREFIX = "feed."
+WITHDRAWN = "feed_withdrawn"     # the door's own event (no dot: neither a sender's name nor a `feed.*` trigger reaches it)
 ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$")
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,59}$")
 FIELDS = {"event", "scope", "from", "until", "payload", "display_name"}
@@ -208,13 +212,31 @@ def put(key_id, event_id, asked):
     return get(key_id, event_id), ("replaced" if old else "created")
 
 
+def _tell_takers(row, event_id, back):
+    """Throw WITHDRAWN at each screen whose schedule took the item (it is no longer queued there and its window is
+    still open), so that schedule can remove what it made. -> the screens told."""
+    import routes.scheduler_utils as su
+    now = datetime.now()
+    end = datetime.fromisoformat(row["expires"])
+    if end <= now or datetime.fromisoformat(row["active_from"]) > now:
+        return []
+    told = [dest for dest in row["sent"] if dest not in back]
+    for dest in told:
+        su.throw_event(scope=dest, key=WITHDRAWN, ttl=max(60, int((end - now).total_seconds())),
+                       display_name=f"Withdrawn: {row['display_name'] or event_id}",
+                       payload={"id": event_id, "event": row["event"]})
+    _save(told)
+    return told
+
+
 def withdraw(key_id, event_id):
-    """Take back the copies no schedule has taken. -> the row, or None when this key sent no such event."""
+    """Take back the copies no schedule has taken, and tell the schedules that took one. -> the row, or None when
+    this key sent no such event."""
     old = get(key_id, event_id)
     if not old:
         return None
     if not old["withdrawn_at"]:
-        _withdraw_copies(old["sent"])
+        _tell_takers(old, event_id, _withdraw_copies(old["sent"]))
         with spaces._lock:
             db = _conn()
             db.execute("UPDATE api_events SET withdrawn_at=?, updated_at=? WHERE key_id=? AND id=?",

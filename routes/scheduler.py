@@ -113,6 +113,15 @@ def get_current_schema() -> Dict[str, Any]:
         return {"title": "Error", "description": f"Error loading schema: {str(e)}", "type": "object", "properties": {}}
 
 # === Schedule Resolver ===
+def _event_keys(publish_destination, value, active_events):
+    """The event names a trigger's value takes at this destination: itself, or with a trailing * every queued name
+    that starts with what comes before it, in name order."""
+    if not (isinstance(value, str) and value.endswith("*")):
+        return [value]
+    stem = value[:-1]
+    return sorted(k for k in list(active_events.get(publish_destination) or {}) if isinstance(k, str) and k.startswith(stem))
+
+
 def resolve_schedule(schedule: Dict[str, Any], now: datetime, publish_destination: str, include_initial_actions: bool = False, context: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
     # Add rate-limiting for debug logging
     if not hasattr(resolve_schedule, '_last_debug_log_time'):
@@ -322,8 +331,15 @@ def resolve_schedule(schedule: Dict[str, Any], now: datetime, publish_destinatio
                 if should_log and publish_destination in active_events and event_key in active_events[publish_destination]:
                     debug(f"Found event queue for '{event_key}' with {len(active_events[publish_destination][event_key])} entries")
                 
-                # Try getting an event - use event_trigger_mode=True to prioritize consumption
-                event_entry = pop_next_event(publish_destination, event_key, now, event_trigger_mode=True)
+                # Try getting an event - use event_trigger_mode=True to prioritize consumption.
+                # A value ending in * takes a family of names ("feed.*": every event another app sent, 30 Nov); the
+                # one taken is the trigger's event from here on (_event.key says which).
+                event_entry = None
+                for candidate in _event_keys(publish_destination, event_key, active_events):
+                    event_entry = pop_next_event(publish_destination, candidate, now, event_trigger_mode=True)
+                    if event_entry:
+                        event_key = candidate
+                        break
                 
                 if event_entry:
                     matched_any_trigger = True

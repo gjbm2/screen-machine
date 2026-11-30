@@ -34,7 +34,32 @@ against PC22's live state: the gaps are read from finsbury's files in git and fr
 | `display`: `tag` | `Next`, `Previous`, `Random` over the pictures of a bucket carrying a tag; nothing to show is a quiet no-op | same |
 | Settings › Apps & API keys: "Send events to schedules" | Ticks the `events` scope and the screens on a key | the page |
 
-Tests: `tests/unit/test_api_v1_events.py`, `tests/unit/test_bucket_select.py`.
+| An event trigger's `value` ending in `*` | One trigger takes a family of names (`feed.*`) | same |
+| `generate`: `images` as public web links | A photo link from an event's payload reaches the generation; a failed one is left out | same |
+| `purge`: `tag` | Removes only the bucket's pictures carrying a tag; an empty tag removes nothing | same |
+| The door's own `feed_withdrawn` event | Tells the schedule that took an item when its sender deletes it | docs/API.md "Events" |
+| Image links: up to 3 redirects, each hop checked | Was: any redirect refused | docs/API.md |
+
+Tests: `tests/unit/test_api_v1_events.py`, `tests/unit/test_bucket_select.py`, and
+`tests/unit/test_screen_feed_contract.py`, which replays the sender's own sample calls through a reference
+schedule.
+
+## The first sender: screen-feed (notion-bot)
+
+Agreed between this session and the notion-bot session on 30 Nov, in notion-bot's
+`projects/screen-feed/SCREEN_MACHINE_CONTRACT.md` (the sender keeps it) and the messages in `comms/` beside it:
+
+- It sends six event names (`birthday`, `anniversary`, `welcome`, `win`, `milestone`, `notice`) to the group `work`.
+- Each payload has `id` (the sender's own id), `kind`, `text`, `names`, `people` (each with photo links, the
+  first a headshot) and `photos` (pictures of the event).
+- A correction arrives as the same id again; a deletion of a taken item arrives as `feed_withdrawn`.
+- Its key is to be called `screen-feed`: scope `events`, the Nous screen ticked. It does not exist yet.
+
+The test's reference schedule is a worked example of meeting that contract, not finsbury's schedule.
+
+**The integration test, stages 2 and 3, are on PC22:** a live dry run to a test screen (`devtest`) with a real
+photo link, then one real `notice` on the Nous screen with the owner watching. Stage 1 (the sample calls, no
+network) passes on the laptop.
 
 ## To make it live on PC22
 
@@ -62,8 +87,8 @@ Tests: `tests/unit/test_api_v1_events.py`, `tests/unit/test_bucket_select.py`.
 | `cloud` in `deployments/finsbury/publish-destinations.json` | It has no `groups`. `the-beast` is in `work`. An event sent to the group `work` therefore reaches the-beast's queue and not cloud's. |
 | Live schedules (`routes/scheduler/<id>.json`, on PC22 only, not in git) | None can have a trigger on a `feed.` event or a `display` with a `tag`: both are new. Until one does, an event that arrives waits in the queue and lapses, and no tagged picture is ever shown. |
 | The day's set | Still handed from cloud to the screens as it was (`day_set`, the ring's own arithmetic). Nothing was changed there. |
-| What a sender puts in `payload`, and the event name | Not fixed by the code. The example in docs/scheduler-events.md and the sender's brief (docs/FEED_SENDER_BRIEF.md) use the name `card` and `payload.text`. Whatever finsbury's schedules actually read, the sender has to be told: the brief has a section left open for it. |
-| Withdrawing | `DELETE /api/v1/events/{id}` takes back only copies no schedule has taken. A picture already made stays in its bucket until someone removes it or its `show_until` passes. |
+| What a sender puts in `payload`, and the event name | Settled for screen-feed (above). Any other sender starts from docs/FEED_SENDER_BRIEF.md. |
+| Withdrawing | A picture already made is removed only if the schedule that made it has a trigger on `feed_withdrawn` (and tagged the picture with the sender's id). Otherwise it stays until its `show_until` passes. |
 | Setting a window on an existing picture | There is no button or route for it yet: it is the two keys in the picture's sidecar JSON. |
 
 ## Not on this machine's side

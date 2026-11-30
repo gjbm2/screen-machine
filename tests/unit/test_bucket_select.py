@@ -171,3 +171,30 @@ def test_a_schedules_tags_and_window_reach_the_sidecar_and_outlast_the_ai_pass(b
 
     sh._mark_generated(["new.jpg"], "cloud", "extra, words", None, "cloud", NOW, out)   # a bare name; tags as a string
     assert {"extra", "words"} <= set(json.loads((folder / "new.jpg.json").read_text())["tags"])
+
+
+# ---------------------------------------------------------------- purge by tag
+
+def test_purge_with_a_tag_removes_only_the_pictures_carrying_it(bucket, monkeypatch, tmp_path):
+    import routes.bucketer as bk
+    import routes.utils as ru
+    monkeypatch.setattr(bk, "bucket_path", lambda b: tmp_path / b)
+    monkeypatch.setattr(ru, "_load_json_once", lambda *a, **k: [{"id": "cloud", "has_bucket": True}])
+    folder = bucket("cloud", {"a.jpg": {"tags": ["birthday-2026-12-03", "work-card"]}, "b.jpg": {"tags": ["work-card"]},
+                              "c.jpg": None, "fav.jpg": {"tags": ["birthday-2026-12-03"]}}, favourites=["fav.jpg"])
+    out = []
+    sh.handle_purge({"action": "purge", "tag": "birthday-2026-12-03"}, {}, NOW, out, "cloud")
+    assert sorted(p.name for p in folder.glob("*.jpg")) == ["b.jpg", "c.jpg", "fav.jpg"]      # favourites are kept
+    assert not (folder / "a.jpg.json").exists() and "Purged 1 files" in out[-1]
+
+
+def test_a_purge_whose_tag_comes_out_empty_removes_nothing(bucket, monkeypatch, tmp_path):
+    import routes.bucketer as bk
+    called = []
+    monkeypatch.setattr(sh, "bucketer_purge_bucket", lambda **k: called.append(k) or {"removed": []})
+    out = []
+    for tag in ("", "   ", None):
+        sh.handle_purge({"action": "purge", "tag": tag}, {}, NOW, out, "cloud")
+    assert called == [] and "skipped" in out[-1]
+    sh.handle_purge({"action": "purge", "days": 30}, {}, NOW, out, "cloud")                    # no tag: as it always was
+    assert called == [{"publish_destination_id": "cloud", "include_favorites": False, "days": 30}]

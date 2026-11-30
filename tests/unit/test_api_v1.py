@@ -458,3 +458,55 @@ def test_local_process_without_a_key_passes(env, app):
     local = caller(app, remote="127.0.0.1")
     assert local.get("/api/v1/me").status_code == 200
     assert local.post("/api/v1/generations", json={"prompt": "x", "wait": 5}).get_json()["status"] == "succeeded"
+
+
+# ---------------------------------------------------------------- image links: redirects (30 Nov)
+
+class _Answer:
+    def __init__(self, status=200, headers=None, body=b"picture"):
+        self.status_code, self.headers, self._body = status, headers or {}, body
+        self.is_redirect = status in (301, 302, 303, 307, 308) and "Location" in self.headers
+
+    def iter_content(self, n):
+        yield self._body
+
+    def close(self):
+        pass
+
+
+def _web(monkeypatch, pages, private=()):
+    """requests.get over `pages` (url -> _Answer); hosts in `private` resolve to a LAN address."""
+    asked = []
+    monkeypatch.setattr(inputs.requests, "get", lambda url, **kw: asked.append((url, kw.get("allow_redirects"))) or pages[url])
+    monkeypatch.setattr(inputs.socket, "getaddrinfo", lambda host, *a: [(0, 0, 0, "", (
+        "192.168.1.205" if host in private else "142.250.180.1", 0))])
+    return asked
+
+
+def test_a_redirect_is_followed_hop_by_hop_and_never_to_the_house_network(monkeypatch):
+    pages = {"https://a.example/p": _Answer(302, {"Location": "/q"}),
+             "https://a.example/q": _Answer(302, {"Location": "https://b.example/r"}),
+             "https://b.example/r": _Answer(200, {"Content-Type": "image/jpeg"}, b"jpeg-bytes"),
+             "https://a.example/inside": _Answer(302, {"Location": "http://tv.lan/secret"}),
+             "http://tv.lan/secret": _Answer(200, {"Content-Type": "image/jpeg"}, b"the house")}
+    asked = _web(monkeypatch, pages, private={"tv.lan"})
+    assert inputs.fetch("https://a.example/p") == b"jpeg-bytes"
+    assert [u for u, _ in asked] == ["https://a.example/p", "https://a.example/q", "https://b.example/r"]
+    assert all(follow is False for _, follow in asked), "requests never follows one itself"
+    with pytest.raises(inputs.Refused) as e:
+        inputs.fetch("https://a.example/inside")
+    assert e.value.code == "image_not_public" and "http://tv.lan/secret" not in [u for u, _ in asked]
+
+
+def test_too_many_redirects_and_a_page_that_is_not_a_picture_are_refused(monkeypatch):
+    pages = {f"https://a.example/{i}": _Answer(302, {"Location": f"/{i + 1}"}) for i in range(6)}
+    pages["https://a.example/signin"] = _Answer(200, {"Content-Type": "text/html; charset=utf-8"}, b"<html>Sign in")
+    pages["https://a.example/gone"] = _Answer(400, {"Content-Type": "text/html"})
+    pages["https://a.example/octet"] = _Answer(200, {"Content-Type": "application/octet-stream"}, b"bytes")
+    _web(monkeypatch, pages)
+    for url, code in (("https://a.example/0", "image_unreachable"), ("https://a.example/signin", "bad_image"),
+                      ("https://a.example/gone", "image_unreachable")):
+        with pytest.raises(inputs.Refused) as e:
+            inputs.fetch(url)
+        assert e.value.code == code, url
+    assert inputs.fetch("https://a.example/octet") == b"bytes"       # an unlabelled file is left to the decoder

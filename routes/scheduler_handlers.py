@@ -74,6 +74,28 @@ def _mark_generated(image_paths, bucket, tags, metadata, publish_destination, no
         log_schedule(f"Tagged {marked} picture(s): {', '.join(tags)}", publish_destination, now, output)
 
 
+def _fetch_image(url):
+    """{name, image: base64 JPEG} for a picture at a public web address, or None (with a warning) when it can't be had."""
+    from urllib.parse import urlparse
+    host = urlparse(url).hostname or "?"
+    try:
+        import base64
+        from io import BytesIO
+        from PIL import Image
+        from routes.api_v1 import inputs
+        image = Image.open(BytesIO(inputs.fetch(url)))
+        image.load()
+        if image.mode != "RGB":
+            image = image.convert("RGB")
+        buf = BytesIO()
+        image.save(buf, format="JPEG", quality=95)
+        return {"name": f"{host}-{uuid.uuid4().hex[:8]}.jpg", "image": base64.b64encode(buf.getvalue()).decode("ascii")}
+    except Exception as e:
+        code = getattr(e, "code", e.__class__.__name__)
+        warning(f"A generate instruction's picture from {host} was left out: {code}")
+        return None
+
+
 def handle_generate(instruction, context, now, output, publish_destination):
     """Handle the generate instruction."""
     if _generation_refused("generate", publish_destination, now, output):
@@ -104,6 +126,16 @@ def handle_generate(instruction, context, now, output, publish_destination):
         # Each image should be a dict with both "name" and "image" keys
         formatted_images = []
         for img in images:
+            if isinstance(img, str) and not img.strip():
+                continue                      # a template that had no picture to give (e.g. an event with no photo)
+            if isinstance(img, str) and img.strip().lower().startswith(("http://", "https://")):
+                # a public web address (e.g. a photo link in an event's payload), fetched now, as the generation API
+                # fetches one: public internet only, size-capped. One that fails is left out and the picture is still
+                # made. Only its host is logged: the link itself may be private to whoever sent it.
+                fetched = _fetch_image(img.strip())
+                if fetched:
+                    formatted_images.append(fetched)
+                continue
             if isinstance(img, str):
                 # If it's a string path, load and encode the image
                 try:
@@ -1810,9 +1842,18 @@ def handle_purge(instruction, context, now, output, publish_destination):
     # Get parameters from the instruction
     days = instruction.get("days")
     include_favorites = instruction.get("include_favorites", False)
-    
+    # tag: only the pictures carrying it. An instruction that has a tag which comes out empty (a template that found
+    # no value) removes NOTHING: without this it would fall back to emptying the whole bucket.
+    tag = None
+    if "tag" in instruction:
+        from routes.bucket_select import normalise_tag
+        tag = normalise_tag(str(instruction.get("tag") or ""))
+        if not tag:
+            log_schedule(f"Purge of bucket '{publish_destination}' skipped: its tag is empty", publish_destination, now, output)
+            return False
+
     # Log what we're about to do
-    msg = f"Purging bucket '{publish_destination}'"
+    msg = f"Purging bucket '{publish_destination}'" + (f" of pictures tagged {tag}" if tag else "")
     if days is not None:
         msg += f" for files older than {days} days"
     if not include_favorites:
@@ -1827,7 +1868,8 @@ def handle_purge(instruction, context, now, output, publish_destination):
         result = bucketer_purge_bucket(
             publish_destination_id=publish_destination,
             include_favorites=include_favorites,
-            days=days
+            days=days,
+            **({"tag": tag} if tag else {}),
         )
         
         # Log the results

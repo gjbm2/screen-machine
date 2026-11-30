@@ -97,6 +97,11 @@ event sets off can carry the window on without the sender repeating it in the pa
 thrown like any other, always named `feed.<name>`, to a screen or a group. Nothing reacts unless a schedule has a
 trigger on that name.
 
+- **A trigger's `value` may end in `*`:** it then takes every event whose name starts that way, one a pass, in name
+  order. `feed.*` is everything another app sent; `_event.key` says which it was.
+- **`feed_withdrawn`** is thrown by the door itself when a sender deletes an item a schedule here already took
+  (payload `id`, `event`). It is for the schedule that took it to remove what it made.
+
 ## Timed pictures: a tag on the command, a window on the picture
 
 Owner, 30 Nov. Two general pieces, neither of which knows what a picture is for:
@@ -110,6 +115,12 @@ Owner, 30 Nov. Two general pieces, neither of which knows what a picture is for:
 - **`display` takes a `tag`.** `Next`, `Previous` and `Random` then choose only among the bucket's pictures
   carrying it, favourites or not, in the bucket's order. Without a tag it is the favourites, as before. Either
   way a picture outside its window is left out.
+- **`generate`'s `images` may be public web links** (`https://…`), fetched when the instruction runs, through
+  the generation API's own door (public internet only, redirects checked hop by hop, 20 MB). One that fails, or an
+  entry a template left empty, is left out and the picture is still made.
+- **`purge` takes a `tag`:** only the bucket's pictures carrying it go (favourites stay unless asked). A tag that
+  comes out empty removes nothing. With `generate`'s `tags` this is how a schedule replaces what it made earlier
+  for the same thing.
 - **Nothing to show is quiet.** When the tag or the windows leave nothing, the screen is left as it is and the
   schedule log says so; it is not an error. (A bucket with no favourites at all, asked without a tag, is still the
   error it was.)
@@ -130,6 +141,9 @@ the window; a schedule that displays picks from the tagged pictures.
 {"action": "display", "show": "Random", "bucket": "cloud", "tag": "work-card"}
 ```
 
+A fuller reference, with a sender's id in the payload so a correction replaces and a withdrawal removes, is the
+schedule in `tests/unit/test_screen_feed_contract.py`: it is run against the sender's own sample calls.
+
 The same window works for any picture: a day's set filed with today as its window, or a favourite given a
 `show_until`, drops out of every selection when the time comes.
 
@@ -138,7 +152,9 @@ Things to know:
 - `Next` and `Previous` go on from the picture on the screen. If that picture isn't one of the tagged ones (the
   screen was showing something else), they start at the first.
 - The first selection over a bucket reads every sidecar once; after that only the ones that changed.
-- Withdrawing an event (docs/API.md) doesn't remove a picture already made from it.
+- Withdrawing an event (docs/API.md) doesn't itself remove a picture already made from it: the schedule that
+  made it is sent `feed_withdrawn` and removes it, if it was written to.
+- A picture on a screen when it is purged stays there until that screen's next change.
 
 Code: `routes/bucket_select.py`, `routes/publisher.display_from_bucket`, `routes/scheduler_handlers.py`
 (`handle_display`, `_mark_generated`). Tests: `tests/unit/test_bucket_select.py`.

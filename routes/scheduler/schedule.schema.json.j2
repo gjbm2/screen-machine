@@ -1001,6 +1001,11 @@
               "title": "Age in Days",
               "description": "Optional: Only delete files older than this many days. If not specified, all files will be deleted based on favorites setting."
             },
+            "tag": {
+              "type": "string",
+              "title": "Tag",
+              "description": "Optional: only remove the pictures carrying this tag. A tag that comes out empty removes nothing. Supports Jinja."
+            },
             "include_favorites": {
               "type": "boolean",
               "title": "Include Favorites",
@@ -1285,7 +1290,7 @@
         "value": {
           "type": "string",
           "title": "Event Type",
-          "description": "Select which external event will fire this trigger."
+          "description": "Select which external event will fire this trigger. A name ending in * takes every event whose name starts that way (feed.* is everything another app sent)."
         },
         "trigger_actions": {
           "$ref": "#/definitions/instruction_array",

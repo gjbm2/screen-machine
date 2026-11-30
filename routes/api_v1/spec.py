@@ -115,7 +115,7 @@ def spec(base):
                     "code": {"type": "string"}, "message": {"type": "string"}}}}},
                 "Image": {
                     "description": "A picture to work from: base64 (`data`, or a data: URI), a public web address "
-                                   "(`url`; LAN addresses are refused, redirects are not followed), or an output of "
+                                   "(`url`; LAN addresses are refused, up to 3 redirects are followed, each checked), or an output of "
                                    "one of this key's generations. A bare string is a url or base64.",
                     "oneOf": [
                         {"type": "object", "required": ["data"], "properties": {"data": {"type": "string"}, "name": {"type": "string"}}},

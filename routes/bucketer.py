@@ -284,7 +284,16 @@ def reindex_bucket(publish_destination_id: str = None, rebuild_all_sidecars: boo
         "buckets": reindexed
     }
 
-def purge_bucket(publish_destination_id: str, include_favorites: bool = False, days: int = None) -> Dict[str, Any]:
+def _tags_of(media: Path) -> list:
+    try:
+        tags = json.loads(sidecar_path(media).read_text("utf-8")).get("tags")
+        return tags if isinstance(tags, list) else []
+    except Exception:
+        return []
+
+
+def purge_bucket(publish_destination_id: str, include_favorites: bool = False, days: int = None,
+                 tag: str = None) -> Dict[str, Any]:
     """
     Purge files from a bucket, optionally including favorites and filtering by age.
     
@@ -292,6 +301,7 @@ def purge_bucket(publish_destination_id: str, include_favorites: bool = False, d
         publish_destination_id: The bucket to purge
         include_favorites: If True, remove all files including favorites. If False, keep favorites.
         days: If specified, only remove files older than this many days. If None, remove all files.
+        tag: If specified, only remove pictures carrying this tag (their sidecar's tags; routes/bucket_select.py)
     
     Returns:
         Dict with status and details of what was purged
@@ -345,6 +355,9 @@ def purge_bucket(publish_destination_id: str, include_favorites: bool = False, d
         if fname in parent:
             if i < len(filenames) or parent[fname] not in removed:
                 continue
+        # With a tag, only the pictures carrying it (a clip goes with its still, above)
+        if tag and fname not in parent and tag not in _tags_of(bucket_path(publish_destination_id) / fname):
+            continue
         # Skip favorites unless include_favorites is True
         if not include_favorites and fname in favs:
             info(f"[purge] Skipping favorite file: {fname}")
