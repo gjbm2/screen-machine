@@ -1,11 +1,37 @@
-# PC22: timed events and timed pictures need setting up in finsbury (30 Nov 2026)
+# PC22: timed events and timed pictures: deploy, talk to notion-bot's session, run the integration test (30 Nov 2026)
 
-Written for a session on PC22. The code was built and tested on the laptop on 30 Nov. **It does nothing on PC22
-until finsbury's own key, groups and schedules use it, and that work is yours.** This note says what landed, what
-changes without any edit, and the gaps seen from the laptop. It does not design finsbury's schedules.
+**Written for a Screen Machine session on PC22. If you have just pulled and this file is new to you, this is a job
+waiting for you.** The code was built and tested on the laptop on 30 Nov. It does nothing on PC22 until it is
+deployed there and finsbury's own key and schedules use it. That work, and commissioning the integration test with
+notion-bot's session on PC22, is yours (owner, 30 Nov). When it is done, say so at the top of this file and take the
+pointer out of `CLAUDE.md` ("Deployments").
 
-PC22 did not answer from the laptop when this was written (`192.168.1.205:8080`), so nothing below was checked
-against PC22's live state: the gaps are read from finsbury's files in git and from the code.
+PC22 did not answer from the laptop when this was written, so nothing below was checked against PC22's live state:
+the gaps are read from finsbury's files in git and from the code. This note does not design finsbury's schedules.
+
+## Your job, in order
+
+1. **Deploy what you pulled** ("To make it live on PC22", below).
+2. **Pull notion-bot on PC22 too.** The owner says it is set up on PC22 as well (on the laptop it is
+   `C:\Users\Greg\dev\notion-bot`, `/mnt/c/Users/Greg/dev/notion-bot` from WSL; find PC22's). Everything agreed
+   with the sender lives in its `projects/screen-feed/`:
+   - `SCREEN_MACHINE_CONTRACT.md`: the contract. The sender keeps it.
+   - `comms/`: the messages between this repo's laptop session and notion-bot's (001 to 004), and `README.md`, the
+     rules for writing there. Read them: they are the record of what was agreed and why.
+   - `fixtures/events.json`: the sender's sample calls, replayed here by `tests/unit/test_screen_feed_contract.py`
+     from a copy, `tests/unit/screen_feed_events.json`. If the two differ after your pull, copy theirs over ours
+     and run that test before anything else.
+   - `fixtures/stage2.json` and `fixtures/live-test-link.txt`: the live test's calls and its real photo link.
+3. **Open comms with notion-bot's session on PC22,** in that same `comms/` folder, carrying on the numbering. The
+   two sessions can't message each other directly (one is in Windows, one in WSL), so it is a file each and a
+   background wait, as `comms/README.md` says. The session on the other side has to be told once to read the
+   folder: ask the owner to tell it, unless it is already answering. Your first message says PC22 is deployed (or
+   what is still missing) and asks it to run stage 2 with you.
+4. **Close the gaps** ("Gaps seen from the laptop", below) as far as stage 2 needs: a key for `devtest`, and a
+   schedule on `devtest` that takes the events.
+5. **Commission the integration test** ("The integration test", below): stage 2 with notion-bot's session, then
+   stage 3 with the owner.
+6. **Write the result** into `comms/` as a message, and here.
 
 ## What it is for (the owner's words, 30 Nov)
 
@@ -57,13 +83,42 @@ Agreed between this session and the notion-bot session on 30 Nov, in notion-bot'
 
 The test's reference schedule is a worked example of meeting that contract, not finsbury's schedule.
 
-**The integration test, stages 2 and 3, are on PC22:** a live dry run to a test screen (`devtest`) with a real
-photo link, then one real `notice` on the Nous screen with the owner watching. Stage 1 (the sample calls, no
-network) passes on the laptop.
+## The integration test
+
+Designed between the two sessions (`comms/001` and `003`). Three stages.
+
+**Stage 1: the sender's sample calls, no network. Passes on the laptop.** `tests/unit/test_screen_feed_contract.py`
+replays `fixtures/events.json` through the real events door and the real scheduler, with the test's own reference
+schedule. Run it on PC22 after the pull:
+`.venv/bin/python -m pytest tests/unit/test_screen_feed_contract.py tests/unit/test_api_v1_events.py tests/unit/test_bucket_select.py -q`
+
+**Stage 2: live on PC22, on the test screen `devtest`, never the Nous screen.** notion-bot's session sends the
+calls in `fixtures/stage2.json` with its own key; you watch Screen Machine's side and say in `comms/` what you saw.
+It is the first time a real key, a real generation and a real Google photo link are used.
+
+| Step | The sender does | Screen Machine's side must show |
+|---|---|---|
+| a | PUT a `birthday`, window today, with the test photo | `created`; within a minute `taken` is true for `devtest`; one picture in the `devtest` bucket tagged with the id, its window in its sidecar; the generation had the photo |
+| b | the same PUT | `unchanged`; still one picture, no new generation |
+| c | PUT it with changed words | `replaced`; still one picture, made from the new words |
+| d | DELETE it | `withdrawn`; `feed_withdrawn` reached the schedule; the picture is gone |
+| e | PUT a `notice` starting in 2 minutes, then DELETE at once | `withdrawn`; nothing is ever made |
+| f | PUT a `birthday` whose photo is in a Drive folder that is not shared | taken; the fetch is refused (it redirects to a sign-in page); the picture is made without the photo |
+
+What stage 2 needs on PC22 first: this code live; a key with the `events` scope and `devtest` ticked, its secret in
+notion-bot's own key file (a secret never goes into `comms/` or git; making keys is an admin's job on Settings ›
+Apps & API keys, so ask the owner); and a schedule on `devtest` with a trigger on `feed.*` and one on
+`feed_withdrawn`. The reference schedule in the stage 1 test meets the contract and can be the starting point for
+that test schedule.
+
+Everything a stage 2 run makes is in the `devtest` bucket and can be removed afterwards.
+
+**Stage 3: one real `notice` on the Nous screen, in office hours, with the owner watching.** It needs finsbury's
+real schedules (which one draws, which screens show tagged pictures), and the key ticked for the Nous screen.
 
 ## To make it live on PC22
 
-1. Pull.
+1. Pull (commits `7dddcdc1` and `fc730b25`, and whatever followed).
 2. Restart Flask (the routes, the scheduler and the gates are in it). Tell the other sessions first.
 3. `git status src/`, then `scripts/deploy-frontend` (the key form's new row).
 4. `python -m smconfig check` after any edit under `deployments/finsbury/`.

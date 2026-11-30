@@ -357,6 +357,9 @@ the Hue lamps and the glitterball.
 `docs/PC22_CONFIG_UPGRADE.md` (28 Nov): finsbury's config is behind the code and PC22 has to rebuild it; the note
 lists the gaps seen.
 
+`docs/PC22_TIMED_EVENTS.md` (30 Nov): timed events from other apps and timed pictures. A job for a session on PC22:
+deploy it, pull notion-bot there, open comms with notion-bot's session, and run the integration test with it.
+
 ## Migrating PC22 (finsbury) from the old layout
 
 The old layout kept these files in `config/room/`, `routes/data/` and `deploy/`.

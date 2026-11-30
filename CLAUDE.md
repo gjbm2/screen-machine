@@ -21,6 +21,7 @@ This is a **site-specific test rig in the owner's own building**, on the LAN. Op
 - This repo runs as **deployments**. PC22 runs `finsbury` (this file's machine); the owner's laptop runs its own. Each machine picks one with `SM_DEPLOYMENT=<id>` in `.env`. Everything that differs between them lives in `deployments/<id>/`: screens, rooms, devices, lights, calibration, the service flags (`services/sm-*.env`), and the site layer of `show.yaml`. Shared behaviour stays in `config/`. See `deployments/README.md`.
 - **Code never names a site fact or builds a path to a deployment file.** Use `smconfig`: `smconfig.path("lights", "patch.yaml")`, `smconfig.url("room")`, `smconfig.enabled("generation")`. A new site file goes in `deployments/<id>/` (add it to every deployment that has the thing); a new switchable feature gets a capability in `smconfig.CAPABILITIES`.
 - After editing a deployment: `python -m smconfig check`.
+- **A job waiting on PC22 (30 Nov):** `docs/PC22_TIMED_EVENTS.md`. Timed events from other apps: deploy, open comms with notion-bot's session on PC22, run the integration test. A session on PC22 picks it up; delete this line when it is done.
 
 ## Don't add what wasn't asked for
 5. **No auth anywhere in the AV stack:** no tokens, keys or passwords on room_service, stream_service, the display pages, the Room page or the sensors. Never add auth, holds or stop gates unless asked. The WAN-exposed Flask admin API stays as it is.
