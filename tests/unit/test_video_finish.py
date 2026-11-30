@@ -55,3 +55,31 @@ def test_every_video_graph_finishes_after_the_upscale_and_before_the_in_betweens
         assert g[g[fin]["inputs"]["image"][0]]["class_type"] == "ImageUpscaleWithModel", name
         rife = next(n for n in g.values() if n["class_type"] == "FrameInterpolate")
         assert rife["inputs"]["images"] == [fin, 0], name
+
+
+def test_a_first_to_last_video_can_rest_on_its_two_pictures():
+    from routes.generate import hold_ends
+    g = graph("h3-fl2v.json")
+    video = next(k for k, n in g.items() if n["class_type"] == "CreateVideo")
+    drawn = g[video]["inputs"]["images"]
+    hold_ends(g, 0.5, (2048, 2048))
+    end = g[g[video]["inputs"]["images"][0]]
+    start = g[end["inputs"]["image1"][0]]
+    assert start["inputs"]["image2"] == drawn                       # the drawn video sits between the holds
+    first, last = g[start["inputs"]["image1"][0]], g[end["inputs"]["image2"][0]]
+    assert first["inputs"]["amount"] == last["inputs"]["amount"] == 24  # 0.5 s at the graph's 48 fps
+    for held, tag in ((first, "{{LOAD-IMAGE}}"), (last, "{{LOAD-IMAGE-2}}")):
+        scale = g[held["inputs"]["image"][0]]
+        assert (scale["inputs"]["width"], scale["inputs"]["height"]) == (2048, 2048)
+        up = g[scale["inputs"]["image"][0]]
+        assert up["class_type"] == "ImageUpscaleWithModel"          # as sharp as the video's frames
+        assert tag in g[up["inputs"]["image"][0]]["_meta"]["title"]
+    for k, n in g.items():                                          # every link points at a node
+        for v in n["inputs"].values():
+            assert not (isinstance(v, list) and len(v) == 2 and isinstance(v[0], str)) or v[0] in g, (k, v)
+
+
+def test_no_hold_leaves_the_graph_alone():
+    from routes.generate import hold_ends
+    assert hold_ends(graph("h3-fl2v.json"), 0, (1024, 1024)) == graph("h3-fl2v.json")
+    assert hold_ends(graph("h3-i2v.json"), 1, (1024, 1024)) == graph("h3-i2v.json")

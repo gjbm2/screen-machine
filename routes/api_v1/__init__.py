@@ -122,7 +122,7 @@ def _workflow_view(w):
     from routes.jobs.workflows import workflow_kind
     takes = w.get("input") or []
     return {"id": public_id(w["id"]), "name": w.get("name"), "summary": w.get("summary"),
-            "output": workflow_kind(w), "images": takes.count("image"), "prompt": "text" in takes,
+            "output": workflow_kind(w), "images": (w.get("uses_images") or 1) if "image" in takes else 0, "prompt": "text" in takes,
             "default": bool(w.get("default")), "params": [_param_view(p) for p in _params(w)]}
 
 

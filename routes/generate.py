@@ -290,6 +290,47 @@ def chain_long_video(graph, frames, seed):
     return graph
 
 
+def hold_ends(graph, seconds, size):
+    """A first-to-last video that rests on its two pictures for `seconds` at each end (a morph cut into a slideshow,
+    30 Nov: the drawn frames drift from the picture within a second, so a still can't be cut out of them). The held
+    frames are the pictures sent, at the video's final size, so the first and last frames are those pictures.
+    graph unchanged when there is no hold, no second picture or no video node."""
+    def titled(tag):
+        return next((k for k, n in graph.items() if tag in (n.get("_meta") or {}).get("title", "")), None)
+    first, last = titled("{{LOAD-IMAGE}}"), titled("{{LOAD-IMAGE-2}}")
+    video = next((k for k, n in graph.items() if n.get("class_type") == "CreateVideo"), None)
+    if not (seconds and float(seconds) > 0 and first and last and video and all(size)):
+        return graph
+    n = max(1, round(float(seconds) * float(graph[video]["inputs"].get("fps") or 24)))
+    # the pictures go through the video's own AI upscaler when it has one, so the cut onto the video is as sharp
+    upscaler = next((n_["inputs"]["upscale_model"] for n_ in graph.values()
+                     if n_.get("class_type") == "ImageUpscaleWithModel"), None)
+    nid = 950
+    held = []
+    for load, which in ((first, "first"), (last, "last")):
+        up, scale, repeat = str(nid), str(nid + 1), str(nid + 2)
+        nid += 3
+        source = [load, 0]
+        if upscaler:
+            graph[up] = {"class_type": "ImageUpscaleWithModel", "_meta": {"title": f"AI upscale the {which} picture"},
+                         "inputs": {"upscale_model": upscaler, "image": source}}
+            source = [up, 0]
+        graph[scale] = {"class_type": "ImageScale", "_meta": {"title": f"The {which} picture at the video's size"},
+                        "inputs": {"image": source, "upscale_method": "lanczos", "width": int(size[0]),
+                                   "height": int(size[1]), "crop": "center"}}
+        graph[repeat] = {"class_type": "RepeatImageBatch", "_meta": {"title": f"Hold the {which} picture"},
+                         "inputs": {"image": [scale, 0], "amount": n}}
+        held.append([repeat, 0])
+    start, end = str(nid), str(nid + 1)
+    graph[start] = {"class_type": "ImageBatch", "_meta": {"title": "Held first picture, then the video"},
+                    "inputs": {"image1": held[0], "image2": graph[video]["inputs"]["images"]}}
+    graph[end] = {"class_type": "ImageBatch", "_meta": {"title": "Then the held last picture"},
+                  "inputs": {"image1": [start, 0], "image2": held[1]}}
+    graph[video]["inputs"]["images"] = [end, 0]
+    info(f"Hold ends: {n} frames ({float(seconds):g} s) of each picture at {size[0]}x{size[1]}")
+    return graph
+
+
 def size_chosen(workflow_id, width, height):
     """True when the caller asked for a size other than the workflow's default (src/data/workflows.json params)."""
     if not width or not height:
@@ -949,10 +990,18 @@ def _run(tracker, job_id, provided_args, cli_args, publish_destination, batch_id
             info(f"Video inputs at the drawn size {drawn[0]}x{drawn[1]}")
 
     # Compile the final object to submit
+    workflow_data = chain_long_video(update_workflow(workflow_data, json_replacements),
+                                     vars(args_namespace).get("video_length"), args_namespace.seed)
+    if uses_two_images and vars(args_namespace).get("hold_ends"):
+        # the video's final size: the finish's when it is upscaled, else as drawn
+        finish_inputs = _node_inputs(workflow_data, "{{VIDEO-FINISH}}")
+        video_inputs = _node_inputs(workflow_data, "{{IMAGE-TO-VIDEO}}")
+        final = ((finish_inputs.get("width"), finish_inputs.get("height")) if finish_inputs
+                 else (video_inputs.get("width"), video_inputs.get("height")))
+        workflow_data = hold_ends(workflow_data, vars(args_namespace)["hold_ends"], final)
     input_payload = {
       "input": {
-        "workflow": chain_long_video(update_workflow(workflow_data, json_replacements),
-                                     vars(args_namespace).get("video_length"), args_namespace.seed),
+        "workflow": workflow_data,
       }
     }
     if args_namespace.images:

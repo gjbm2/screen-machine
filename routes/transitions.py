@@ -109,6 +109,11 @@ def draw(a: bytes, b: bytes, prompt: str, job_id: str, deadline: float, upscale:
     for n in graph.values():
         if "noise_seed" in n.get("inputs", {}):
             n["inputs"]["noise_seed"] = int(time.time()) % 100_000_000
+        # RIFE x3 at 24 fps (the graph's own is real speed, 48 fps): the in-betweens the ease slows to PLAY_S
+        if n.get("class_type") == "FrameInterpolate":
+            n["inputs"]["multiplier"] = 3
+        if n.get("class_type") == "CreateVideo":
+            n["inputs"]["fps"] = 24
     if upscale:          # finished at the new picture's size (as it is shown, at most 4K), as a screen clip is
         from argparse import Namespace
         from routes.generate import image_size, video_finish
