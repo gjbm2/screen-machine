@@ -8,7 +8,7 @@
 // change never waits on a load; the clip is shown only once it is actually playing, over the picture it starts from.
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Maximize, Minimize, Pause, Play, RotateCcw, X } from "lucide-react";
 import { requestJson } from "@/shared/http/client";
 import { cn } from "@/lib/utils";
 
@@ -72,6 +72,18 @@ export function ReplayDayModal({
   const [fadeOn, setFadeOn] = useState(false); // the fading layer has started its fade
   const [progress, setProgress] = useState(0); // ms into the whole replay
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  // Full screen (owner, 30 Nov: "where is the full screen button?"): the whole view, controls included.
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    const on = () => setFull(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", on);
+    return () => document.removeEventListener("fullscreenchange", on);
+  }, []);
+  const toggleFull = () => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    else void rootRef.current?.requestFullscreen?.().catch(() => undefined);
+  };
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The phase's own clock, stopped while paused: elapsed = now - start (start moves on by each pause's length).
   const phaseStart = useRef(0);
@@ -247,9 +259,11 @@ export function ReplayDayModal({
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Content
+          ref={rootRef}
           className="fixed inset-0 z-50 flex h-[100dvh] w-screen flex-col overflow-hidden bg-neutral-950 text-white outline-none"
           onKeyDown={(e) => {
-            if (e.key === " ") {
+            if (e.key === "f" || e.key === "F") toggleFull();
+            else if (e.key === " ") {
               e.preventDefault();
               play();
             } else if (e.key === "ArrowRight") jump(i + 1);
@@ -283,6 +297,15 @@ export function ReplayDayModal({
                 {error ?? data?.theme ?? (data ? `${Math.max(last, 0)} pictures` : "Loading…")}
               </div>
             </div>
+            <button
+              onClick={toggleFull}
+              aria-label={full ? "Leave full screen" : "Full screen"}
+              title={full ? "Leave full screen" : "Full screen"}
+              data-testid={`replay-day-full-${screenId}`}
+              className="grid h-10 w-10 place-items-center rounded-full bg-white/10 hover:bg-white/20"
+            >
+              {full ? <Minimize className="h-5 w-5" /> : <Maximize className="h-5 w-5" />}
+            </button>
             <DialogPrimitive.Close
               aria-label="Close"
               className="grid h-10 w-10 place-items-center rounded-full bg-white/10 hover:bg-white/20"
