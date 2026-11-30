@@ -8,7 +8,7 @@ frame is the blend of the two source frames around x, laid onto the full-size st
 picture as routes/clip_ease._OnTheStill: the still plus the clip's change since its first frame, upscaled, and where
 the clip really moves the upscaled clip itself) or, without a still, the frame at its own size. It is converted to NV12
 (BT.601 limited range, untagged, as ffmpeg's rgb24 -> yuv420p gave the CPU's clips) and encoded by the GPU's NVENC
-without leaving it; ffmpeg only puts the H.264 stream in the MP4.
+without leaving it; ffmpeg only puts the HEVC stream in the MP4.
 
 args: {src, still (or null), dst, fps, frames, k}: k, the clip's size over the size the mask and the motion were
 tuned on (clip_ease.mask_scale: 2 for a clip upscaled to 2688x1536), so both mean what they did. Writes dst (via a temp file beside it, so a job killed for a live TV
@@ -23,10 +23,13 @@ import subprocess
 import numpy as np
 
 POOL_BYTES = 1_536 * 2**20     # the job's CuPy pool (one 4K job: ~0.3 GB)
-# NVENC H.264: 40 Mbit/s with a floor on quality (qmax 19) matches x264's crf 17 here (measured 23 Nov against a lossless
-# render of the same frames: 46.0 dB luma, worst frame 46.3, x264 45.9 / 45.9; files ~1.4x the size)
-ENC = {"preset": "P5", "tuning_info": "high_quality", "rc": "vbr", "bitrate": "40000000", "maxbitrate": "80000000",
-       "vbvbufsize": "80000000", "qmax": "19", "aq": "8"}
+# NVENC HEVC at 25 Mbit/s (owner, 30 Nov): the H.264 clips ran ~65 Mbit/s, and two TVs changing at once asked the
+# kiosk's ~135 Mbit/s link for more than it has, so they stalled mid-clip; the live stream (HEVC, 40 Mbit/s each)
+# plays smoothly over the same link. Measured on a 30 Nov transition: 46.3 dB luma against the H.264 file (worst
+# frame 42.4), SSIM 0.995, 40% of the size. (Was H.264 at 40 Mbit/s with qmax 19, as x264 crf 17.)
+CODEC = "hevc"
+ENC = {"preset": "P5", "tuning_info": "high_quality", "rc": "vbr", "bitrate": "25000000", "maxbitrate": "50000000",
+       "vbvbufsize": "50000000", "aq": "8"}
 LOW, HIGH = 3.0, 12.0          # as clip_ease._OnTheStill: change (0-255, smoothed) below which the still shows, above
                                # which the clip does
 
@@ -145,7 +148,7 @@ def run(args: dict, progress) -> None:
                 del on_gpu[k]
         return on_gpu[i]
 
-    tmp_h264, tmp = dst + ".part.h264", dst + ".part.mp4"
+    tmp_es, tmp = dst + ".part.hevc", dst + ".part.mp4"
     try:
         first8 = frame(0)
         first = cp.asarray(first8).astype(cp.float32)
@@ -158,11 +161,11 @@ def run(args: dict, progress) -> None:
         nv12 = cp.empty((H * 3 // 2, W), cp.uint8)
         gop = str(max(1, round(fps)))   # a keyframe a second: the publisher's re-encode for quick stills has nothing to do
         enc = nvc.CreateEncoder(W, H, "NV12", False, cudacontext=int(cp.cuda.driver.ctxGetCurrent()),
-                                cudastream=int(cp.cuda.get_current_stream().ptr), gpu_id="0", codec="h264",
+                                cudastream=int(cp.cuda.get_current_stream().ptr), gpu_id="0", codec=CODEC,
                                 fps=f"{fps:g}", gop=gop, idrperiod=gop, bf="0", repeatspspps="1", **ENC)
         surface = Surface(nv12, W, H)
         grid = ((W // 2 + 15) // 16, (H // 2 + 15) // 16)
-        with open(tmp_h264, "wb") as out:
+        with open(tmp_es, "wb") as out:
             def write(packets):
                 for p in packets:
                     out.write(bytes(p["data"]) if isinstance(p, dict) else bytes(p))
@@ -197,8 +200,8 @@ def run(args: dict, progress) -> None:
                     progress(k / len(frames))
             write(enc.EndEncode())
         frame(n - 1)                    # read on to the end, so the motion counts the whole clip
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-framerate", f"{fps:g}", "-i", tmp_h264, "-c", "copy",
-                        "-movflags", "+faststart", tmp], check=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-framerate", f"{fps:g}", "-f", CODEC, "-i", tmp_es, "-c", "copy",
+                        "-tag:v", "hvc1", "-movflags", "+faststart", tmp], check=True)   # hvc1: Safari's tag
         os.replace(tmp, dst)
         with open(dst + ".json", "w") as f_:
             json.dump({"motion": motion}, f_)
@@ -207,6 +210,6 @@ def run(args: dict, progress) -> None:
         dec.stdout.close()
         dec.kill()
         dec.wait()
-        for p in (tmp_h264, tmp):
+        for p in (tmp_es, tmp):
             if os.path.exists(p):
                 os.remove(p)

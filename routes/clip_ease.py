@@ -225,6 +225,9 @@ def ease_file(src, dst, play_s=30.0, ramp_s=8.0, settle_s=3.0, fps=FPS, ramp_out
         return subprocess.Popen(["nice", "-n", "19", "ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt",
                                  "rgb24", "-s", f"{W}x{H}", "-r", f"{fps:g}", "-i", "-", "-an", "-c:v", "libx264",
                                  "-preset", "veryfast" if W > 2000 else "medium", "-crf", "17", "-pix_fmt", "yuv420p",
+                                 # capped as the GPU's HEVC is (stream_service/batch_jobs/ease.py): two TVs changing
+                                 # at once must fit the kiosk's link (owner, 30 Nov)
+                                 "-maxrate", "25M", "-bufsize", "50M",
                                  *(["-threads", "4"] if _idle else []),
                                  # a keyframe a second: the publisher's re-encode for quick stills has nothing to do
                                  "-g", str(max(1, round(fps))), "-keyint_min", str(max(1, round(fps))),
