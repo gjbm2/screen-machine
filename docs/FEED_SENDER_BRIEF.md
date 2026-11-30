@@ -18,7 +18,7 @@ it until the window opens and hands it to its own schedules, which decide what t
 | Needed | State on 30 Nov 2026 |
 |---|---|
 | The events calls live on PC22 | Built and tested; not yet deployed there. Until it is, `/api/v1/events` answers 404. |
-| A key with the `events` scope and at least one screen ticked | The existing `notion-bot` key has `generate` only. Greg adds it on Settings › Apps & API keys ("Send events to schedules"). Until then the calls answer 403 `scope_missing`. |
+| A key with the `events` scope and at least one screen ticked | An admin makes one on Settings › Apps & API keys, or changes an existing key there ("Send events to schedules"): a changed key keeps its secret. Without the scope the calls answer 403 `scope_missing`. screen-feed's key exists and is waiting for that change. |
 | A schedule on PC22 that takes your events | Not written yet. Until one is, your events are accepted, wait, and lapse with nothing shown. |
 | The event name, scope and payload fields that schedule reads | Settled for screen-feed (see "Agreed with the receiving schedules"); any other sender settles its own. |
 

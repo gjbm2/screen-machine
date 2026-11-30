@@ -16,8 +16,8 @@ the gaps are read from finsbury's files in git and from the code. This note does
    `C:\Users\Greg\dev\notion-bot`, `/mnt/c/Users/Greg/dev/notion-bot` from WSL; find PC22's). Everything agreed
    with the sender lives in its `projects/screen-feed/`:
    - `SCREEN_MACHINE_CONTRACT.md`: the contract. The sender keeps it.
-   - `comms/`: the messages between this repo's laptop session and notion-bot's (001 to 004), and `README.md`, the
-     rules for writing there. Read them: they are the record of what was agreed and why.
+   - `comms/`: the messages between this repo's laptop session and notion-bot's (001 to 010 when this was written),
+     and `README.md`, the rules for writing there. Read them: they are the record of what was agreed and why.
    - `fixtures/events.json`: the sender's sample calls, replayed here by `tests/unit/test_screen_feed_contract.py`
      from a copy, `tests/unit/screen_feed_events.json`. If the two differ after your pull, copy theirs over ours
      and run that test before anything else.
@@ -30,8 +30,8 @@ the gaps are read from finsbury's files in git and from the code. This note does
    background wait, as `comms/README.md` says. The session on the other side has to be told once to read the
    folder: ask the owner to tell it, unless it is already answering. Your first message says PC22 is deployed (or
    what is still missing) and asks it to run stage 2 with you.
-4. **Close the gaps** ("Gaps seen from the laptop", below) as far as stage 2 needs: a key for `devtest`, and a
-   schedule on `devtest` that takes the events.
+4. **Close the gaps** ("Gaps seen from the laptop", below) as far as stage 2 needs: the existing `screen-feed` key
+   edited for `devtest` (not a new key), and a schedule on `devtest` that takes the events.
 5. **Commission the integration test** ("The integration test", below): stage 2 with notion-bot's session, then
    stage 3 with the owner.
 6. **Write the result** into `comms/` as a message, and here.
@@ -82,7 +82,13 @@ Agreed between this session and the notion-bot session on 30 Nov, in notion-bot'
 - Each payload has `id` (the sender's own id), `kind`, `text`, `names`, `people` (each with photo links, the
   first a headshot) and `photos` (pictures of the event).
 - A correction arrives as the same id again; a deletion of a taken item arrives as `feed_withdrawn`.
-- Its key is to be called `screen-feed`: scope `events`, the Nous screen ticked. It does not exist yet.
+- **Its key, `screen-feed`, already exists** (the owner made it on PC22 on 30 Nov, before PC22 had this code).
+  notion-bot read it back that day with `GET /api/v1/me`: active, no expiry, no daily cap, scope `generate` only,
+  no screens. notion-bot already holds its secret. **Edit it, don't issue another** (see "The key", below).
+- The live sender is an app on Vercel, so its calls reach PC22 from the internet through the https name, not from
+  the LAN. Its key is deliberately not in Vercel until stage 2 has passed, so the live bot sends nothing before then.
+- Event `photos` may also be links on the sender's public Vercel Blob store (`…public.blob.vercel-storage.com/…`:
+  a public host answering 200 with a picture, so the fetch takes them as it takes the Drive links).
 
 The test's reference schedule is a worked example of meeting that contract, not finsbury's schedule.
 
@@ -108,17 +114,24 @@ It is the first time a real key, a real generation and a real Google photo link 
 | e | PUT a `notice` starting in 2 minutes, then DELETE at once | `withdrawn`; nothing is ever made |
 | f | PUT a `birthday` whose photo is in a Drive folder that is not shared | taken; the fetch is refused (it redirects to a sign-in page); the picture is made without the photo |
 
-What stage 2 needs on PC22 first: this code live; a key called `screen-feed` with the `events` scope and `devtest`
-ticked, its secret in notion-bot's `projects/screen-feed/app/.env` on PC22 as `SM_KEY`, with `SM_SCOPE=devtest`
-(a secret never goes into `comms/` or git; making keys is an admin's job on Settings › Apps & API keys, so ask the
-owner); and a schedule on `devtest` with a trigger on `feed.*` and one on
-`feed_withdrawn`. The reference schedule in the stage 1 test meets the contract and can be the starting point for
-that test schedule.
+What stage 2 needs on PC22 first:
+
+- **This code live** (backend and frontend: the key form's new row is in the frontend).
+- **The key (changed plan, 30 Nov 14:15): edit the existing `screen-feed` key.** On Settings › Apps & API keys, open
+  `screen-feed`, press Change, turn on "Send events to schedules" and tick `devtest`. A key keeps its secret when
+  it is changed, so nothing has to pass between the sessions: notion-bot has it in `projects/screen-feed/app/.env`
+  as `SM_KEY` (from its secrets bundle; `SM_SCOPE=devtest` for this stage). This can only be done after the deploy:
+  the `events` scope does not exist in the code PC22 runs today. Changing a key is an admin's job, so ask the
+  owner. Afterwards `GET /api/v1/me` with that key must list `events`, and `GET /api/v1/events` must list
+  `devtest` under `scopes`. A secret never goes into `comms/` or git.
+- **A schedule on `devtest`** with a trigger on `feed.*` and one on `feed_withdrawn`. The reference schedule in the
+  stage 1 test meets the contract and can be the starting point for that test schedule.
 
 Everything a stage 2 run makes is in the `devtest` bucket and can be removed afterwards.
 
 **Stage 3: one real `notice` on the Nous screen, in office hours, with the owner watching.** It needs finsbury's
-real schedules (which one draws, which screens show tagged pictures), and the key ticked for the Nous screen.
+real schedules (which one draws, which screens show tagged pictures), and the same key changed again to tick the
+Nous screen. On its side notion-bot then puts the key into Vercel and points the bot at `work`.
 
 ## To make it live on PC22
 
@@ -142,7 +155,7 @@ real schedules (which one draws, which screens show tagged pictures), and the ke
 
 | What | The gap |
 |---|---|
-| The `notion-bot` key (made 28 Nov) | notion-bot's own README records it as scope `generate`. Without `events` and at least one screen ticked, every `/api/v1/events` call is a 403. Only an admin can change a key, on Settings › Apps & API keys. |
+| The sender's key, `screen-feed` (made 30 Nov) | It has scope `generate` only and no screens, because it was made before PC22 had the `events` scope. Until it is changed, every `/api/v1/events` call with it is a 403. It is a different key from `notion-bot` (made 28 Nov, for generated art), which needs no change. |
 | `cloud` in `deployments/finsbury/publish-destinations.json` | It has no `groups`. `the-beast` is in `work`. An event sent to the group `work` therefore reaches the-beast's queue and not cloud's. |
 | Live schedules (`routes/scheduler/<id>.json`, on PC22 only, not in git) | None can have a trigger on a `feed.` event or a `display` with a `tag`: both are new. Until one does, an event that arrives waits in the queue and lapses, and no tagged picture is ever shown. |
 | The day's set | Still handed from cloud to the screens as it was (`day_set`, the ring's own arithmetic). Nothing was changed there. |
