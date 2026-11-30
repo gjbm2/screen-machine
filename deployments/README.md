@@ -360,6 +360,9 @@ lists the gaps seen.
 `docs/PC22_TIMED_EVENTS.md` (30 Nov): timed events from other apps and timed pictures. A job for a session on PC22:
 deploy it, pull notion-bot there, open comms with notion-bot's session, and run the integration test with it.
 
+`schedules/replay_day.json` (finsbury, 30 Nov): the screens' `Replay_day` trigger, kept here because the live schedules
+(`routes/scheduler/<screen>.json`) are not in git. A job for PC22 (CLAUDE.md): put it on north and south.
+
 ## Migrating PC22 (finsbury) from the old layout
 
 The old layout kept these files in `config/room/`, `routes/data/` and `deploy/`.

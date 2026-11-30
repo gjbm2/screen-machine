@@ -1,0 +1,172 @@
+{
+  "type": "event",
+  "value": "Replay_day",
+  "trigger_actions": {
+    "important": true,
+    "urgent": true,
+    "instructions_block": [
+      {
+        "action": "terminate",
+        "mode": "block",
+        "test": "{{ ((_replay_until or '') != '') and now().timestamp() < ((_replay_until or 0)|float) }}"
+      },
+      {
+        "action": "set_var",
+        "input": {
+          "value": "{{ _current_image or '' }}"
+        },
+        "var": "_replay_from"
+      },
+      {
+        "action": "set_var",
+        "input": {
+          "value": "{{ ring_shown or '' }}"
+        },
+        "var": "_replay_ring_shown"
+      },
+      {
+        "action": "set_var",
+        "input": {
+          "value": ""
+        },
+        "var": "ring_shown"
+      },
+      {
+        "action": "import_var",
+        "as": "day_set",
+        "scope": "drawing-room",
+        "var_name": "day_set"
+      },
+      {
+        "action": "import_var",
+        "as": "ring_step_min",
+        "scope": "drawing-room",
+        "var_name": "ring_step_min"
+      },
+      {
+        "action": "import_var",
+        "as": "ring_day_starts",
+        "scope": "drawing-room",
+        "var_name": "ring_day_starts"
+      },
+      {
+        "action": "import_var",
+        "as": "ring_screens",
+        "scope": "drawing-room",
+        "var_name": "ring_screens"
+      },
+      {
+        "action": "import_var",
+        "as": "day_sets",
+        "scope": "drawing-room",
+        "var_name": "day_sets"
+      },
+      {
+        "action": "set_var",
+        "input": {
+          "value": "{{ _event.payload.day if _event and _event.payload and _event.payload.day else now().strftime('%Y-%m-%d') }}"
+        },
+        "var": "_replay_day"
+      },
+      {
+        "action": "set_var",
+        "input": {
+          "value": "{{ 1 if _event and (_event.scope or '') == _current_destination else (ring_screens|default(2, true)|int) }}"
+        },
+        "var": "_replay_screens"
+      },
+      {
+        "action": "set_var",
+        "var": "_replay_at",
+        "input": {
+          "value": "{% set s = ((day_sets[_replay_day] if day_sets and _replay_day in day_sets else day_set)|select|list) %}{% set cur = (_replay_from or '').split('/')[-1] %}{% set ns = namespace(k=-1) %}{% for p in s %}{% if ns.k < 0 and p.split('/')[-1] == cur %}{% set ns.k = loop.index0 %}{% endif %}{% endfor %}{{ ns.k }}"
+        }
+      },
+      {
+        "action": "set_var",
+        "var": "_replay_start",
+        "input": {
+          "value": "{% set s = ((day_sets[_replay_day] if day_sets and _replay_day in day_sets else day_set)|select|list) %}{{ (_replay_at|int) if (_replay_at|int) >= 0 else (((_ring_slot|default(0, true))|int) % (s|length) if s else 0) }}"
+        }
+      },
+      {
+        "action": "set_var",
+        "var": "_replay_until",
+        "input": {
+          "value": "{{ now().timestamp() + 60 }}"
+        }
+      },
+      {
+        "action": "import_var",
+        "as": "day_themes",
+        "scope": "drawing-room",
+        "var_name": "day_themes"
+      },
+      {
+        "action": "overlay",
+        "duration": "8s",
+        "text": "{% set th = ((day_themes or {}).get(_replay_day) or '') %}{% set n = ((day_sets[_replay_day] if day_sets and _replay_day in day_sets else day_set)|select|list)|length %}{% set secs = n * 18 %}{% set lead = (th.split('. ')[:2]|join('. ')).rstrip('.') %}{% if lead and _replay_day != now().strftime('%Y-%m-%d') %}{% set lead = lead|replace(\"Today's\", \"The day's\") %}{% endif %}{{ (lead ~ '. ') if lead else '' }}Playing {{ n }} pictures {{ 'on both screens' if (_replay_screens|int) > 1 else 'on this screen' }}: about {{ ((secs / 60)|round|int) if secs >= 90 else 1 }} minute{{ 's' if secs >= 90 else '' }}."
+      },
+      {
+        "action": "log",
+        "message": "** Replaying {{ _replay_day }}: {{ ((day_sets[_replay_day] if day_sets and _replay_day in day_sets else day_set)|select|list)|length }} pictures from no. {{ _replay_start }}{{ ' (this screen alone)' if (_replay_screens|int) == 1 else '' }} **"
+      },
+      {
+        "action": "for_each",
+        "as": "j",
+        "items": "range(0 if (_replay_at|int) < 0 else 1, ((day_sets[_replay_day] if day_sets and _replay_day in day_sets else day_set)|select|list)|length) if ((day_sets[_replay_day] if day_sets and _replay_day in day_sets else day_set)|select|list) else []",
+        "instructions_block": [
+          {
+            "action": "publish",
+            "clips": false,
+            "silent": true,
+            "transition": true,
+            "source": "{{ ((day_sets[_replay_day] if day_sets and _replay_day in day_sets else day_set)|select|list)[((_replay_start|int) + j) % (((day_sets[_replay_day] if day_sets and _replay_day in day_sets else day_set)|select|list)|length)] }}"
+          },
+          {
+            "action": "set_var",
+            "var": "_replay_until",
+            "input": {
+              "value": "{{ now().timestamp() + 60 }}"
+            }
+          },
+          {
+            "action": "wait",
+            "duration": "{{ ((_change_s|default(15, true))|float + 3)|round|int }}s"
+          }
+        ]
+      },
+      {
+        "action": "for_each",
+        "as": "_back",
+        "items": "[_replay_from] if _replay_from else []",
+        "instructions_block": [
+          {
+            "action": "publish",
+            "silent": true,
+            "source": "{{ _back }}",
+            "transition": true
+          }
+        ]
+      },
+      {
+        "action": "set_var",
+        "input": {
+          "value": "{{ _replay_ring_shown }}"
+        },
+        "var": "ring_shown"
+      },
+      {
+        "action": "set_var",
+        "input": {
+          "value": ""
+        },
+        "var": "_replay_until"
+      },
+      {
+        "action": "log",
+        "message": "** Replay done: the picture it started on is back **"
+      }
+    ]
+  }
+}

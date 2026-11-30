@@ -2954,9 +2954,14 @@ def process_instruction_jinja(instruction: Dict[str, Any], context: Dict[str, An
         should_log = True
         process_instruction_jinja._last_debug_log_time[publish_destination] = current_time
     
+    # a for_each is run as written (handle_for_each templates its items, and its block round by round): templating its
+    # block here, before the first round has set its item, only logged "'j' is undefined" (30 Nov, the day's replay)
+    if instruction.get("action") == "for_each":
+        return dict(instruction)
+
     # Process the entire instruction recursively
     processed_instruction = process_jinja_template(instruction, context, publish_destination)
-    
+
     # DEBUG: Log for terminate instructions after processing
     if instruction.get("action") == "terminate" and "test" in instruction:
         # DEBUG: Check if this is a terminate instruction with test field

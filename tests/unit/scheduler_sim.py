@@ -185,7 +185,8 @@ class Sim:
         played = (before.name, name) if kw.get("transition") and before and (before.name, name) in self.made else None
         self.published.setdefault(publish_destination_id, []).append(
             SimpleNamespace(t=self.clock.t, source=str(source), name=name, kw=kw, meta=meta, transition=played))
-        return {"success": True, "meta": {"filename": name}}
+        from routes.transitions import PLAY_S
+        return {"success": True, "meta": {"filename": name, **({"transition": {"play_s": PLAY_S}} if played else {})}}
 
     def _published_info(self, dest):
         shown = self.published.get(dest) or []

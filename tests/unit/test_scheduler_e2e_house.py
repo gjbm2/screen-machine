@@ -6,15 +6,20 @@ The room: north and south (taking turns through the day's set, the ring), the cl
 ring's settings to the room) and, in another room, the-beast. The set has 8 pictures; the ring changes every 30 min
 from 07:00, north on the hour, south on the half hour.
 
-What a replay must do, and the tests that hold it to it (owner, 27 Nov: "both n and s screen should show overlay, then
-QUICKLY start showing animated transitions; then it should briskly alternate"):
-  - opens on every screen taking part at once: the overlay (rendered: no {{ }}) and the screen's first picture under
-    it; the first transition as the overlay ends, then one change every TURN s     test_a_replay_opens_*
-  - thrown to the room (Alexa): both screens, taking turns, one change at a time, every neighbour pair once, each
-    ending on the picture it started on                                             test_room_replay_*
-  - every change after the opening plays its transition (the day's pairs, as the cloud commissions them)
+What a replay must do, and the tests that hold it to it (owner, 30 Nov: "turn each of the screens from wherever they
+are through each of the other items today until they get back to where they started ... without any additional delays
+... just run the animations one after the other (or with a short e.g. 3 s delay on each image) ... when each gets back
+to wherever it started from, stop ... because they each start from different places, they don't show the same picture
+at the same time ... not with engineered delays"):
+  - each screen taking part walks forward from the picture it shows, round the whole set, and stops back on it; the
+    first change at once, then each as soon as the last has played (its transition) and a STEP's beat
+                                                                                     test_room_replay_*
+  - both screens at once, never the same picture at the same moment               test_room_replay_*
+  - every change plays its transition (the day's pairs, as the cloud commissions them)
                                                                                      test_every_change_*
-  - thrown at one screen (its display page): that screen alone, the whole set; the other keeps its ring
+  - the overlay (rendered: no {{ }}) on every screen taking part, over the first change; nothing waits for it
+                                                                                     test_a_replay_opens_*
+  - thrown at one screen (its display page): that screen alone, the same walk; the other keeps its ring
                                                                                      test_single_screen_replay_*
   - thrown again while replaying: ignored, and the end is still the original picture   test_a_second_replay_*
   - a Flask restart part-way: the screen is back on the ring's picture within a minute test_a_restart_*
@@ -37,13 +42,18 @@ from scheduler_sim import Sim
 SCHEDULES = Path(os.environ.get("SM_SCHEDULES_DIR") or Path(__file__).resolve().parents[2] / "routes" / "scheduler")
 SCREENS = ("north-screen", "south-screen")
 SET = [f"p{i}.jpg" for i in range(8)]
-TURN = 15       # the cloud's replay_turn_s: a transition plays 15 s, so one lands as the other screen's starts
-OV = 8          # the replay's overlay: the first transition comes as it ends
+STEP = 18       # a change plays its transition (15 s, transitions.PLAY_S), then the replay's 3 s beat
+OV = 8          # the replay's overlay, shown over the first change
 
 
 def solo_times(n):
-    """When a replay alone on one screen changes it: the opening at once, then from the overlay's end every TURN."""
-    return [0] + [OV + TURN * k for k in range(n - 1)]
+    """When a replay changes a screen: at once, then one change every STEP."""
+    return [STEP * k for k in range(n)]
+
+
+def walk(start, n=8):
+    """The pictures a screen showing p<start> walks through: the next, round the set, back to it."""
+    return [f"p{(start + k) % n}.jpg" for k in range(1, n + 1)]
 
 
 def live(screen):
@@ -64,7 +74,7 @@ def house(monkeypatch, tmp_path, start, day_set=SET, day="2026-11-25"):
     sim.install("cloud", {"triggers": []})
     for var, value in (("day_set", day_set), ("day_sets", {day: day_set}), ("ring_step_min", 30),
                        ("day_themes", {day: "Today's art theme is 'Intricate Webs.' Drawing on St. Catherine's Day. More words here."}),
-                       ("ring_day_starts", "07:00"), ("ring_screens", 2), ("replay_turn_s", TURN)):
+                       ("ring_day_starts", "07:00"), ("ring_screens", 2)):
         sim.export("cloud", var, value, "drawing-room")
     pics = [p for p in day_set if p]
     sim.made = {(a, b) for a, b in zip(pics, pics[1:] + pics[:1])}                # the cloud's commissions: each to the next
@@ -98,27 +108,34 @@ def test_the_ring_changes_north_on_the_hour_and_south_on_the_half(monkeypatch, t
 
 # --- a replay for the room (Alexa) ----------------------------------------------------------------------------------
 
-def test_room_replay_takes_turns_one_change_at_a_time_and_each_screen_ends_where_it_started(monkeypatch, tmp_path):
+def test_room_replay_walks_each_screen_from_its_own_picture_round_the_set_and_stops_back_on_it(monkeypatch, tmp_path):
     sim = house(monkeypatch, tmp_path, datetime(2026, 11, 25, 15, 5, 0))
     t0 = settle(sim)
     start = {s: sim.shown(s)[-1][1] for s in SCREENS}
+    assert start == {"north-screen": "p0.jpg", "south-screen": "p3.jpg"}           # the ring's 15:00 pictures
     sim.throw("drawing-room", "Replay_day", payload={"day": "2026-11-25"})
     sim.run(minutes=6)
     north, south = changes(sim, "north-screen", t0), changes(sim, "south-screen", t0)
-    assert [n for _, n in north] == ["p0.jpg", "p1.jpg", "p2.jpg", "p3.jpg", "p4.jpg", start["north-screen"]]
-    assert [n for _, n in south] == ["p4.jpg", "p5.jpg", "p6.jpg", "p7.jpg", "p0.jpg", start["south-screen"]]
-    assert north[0][0] <= 2 and south[0][0] <= 2, "both open at once, under the overlay"
-    after = sorted([(t, "N") for t, _ in north[1:]] + [(t, "S") for t, _ in south[1:]])
-    assert [t for t, _ in after] == pytest.approx([OV + TURN * k for k in range(10)], abs=2), \
-        f"the first transition as the overlay ends, then one change every {TURN} s: {after}"
-    assert [w for _, w in after] == ["N", "S"] * 5, "they alternate"
+    assert [n for _, n in north] == walk(0) and [n for _, n in south] == walk(3), "each from its own, back to it"
+    for xs in (north, south):
+        assert [t - xs[0][0] for t, _ in xs] == pytest.approx(solo_times(8), abs=2), "one after the other, no turns"
+    assert north[0][0] <= 2 and south[0][0] <= 2, "both at once"
     assert sim.shown("the-beast") == [], "another room is never touched"
     sim.run(minutes=10)                                                           # nothing more until the ring's slot
-    assert changes(sim, "north-screen", t0)[-1][1] == start["north-screen"]
-    assert changes(sim, "south-screen", t0)[-1][1] == start["south-screen"]
+    assert changes(sim, "north-screen", t0) == north and changes(sim, "south-screen", t0) == south
 
 
-def test_every_change_of_a_room_replay_after_the_opening_plays_its_transition(monkeypatch, tmp_path):
+def test_room_replay_never_shows_the_same_picture_on_both_screens_at_once(monkeypatch, tmp_path):
+    sim = house(monkeypatch, tmp_path, datetime(2026, 11, 25, 15, 5, 0))
+    t0 = settle(sim)
+    sim.throw("drawing-room", "Replay_day", payload={"day": "2026-11-25"})
+    sim.run(minutes=4)
+    for t in range(int(t0), int(t0) + 240):
+        now = [next((n for at, n in reversed(sim.shown(s)) if at <= t), None) for s in SCREENS]
+        assert now[0] != now[1], f"both on {now[0]} at {t - t0:.0f} s"
+
+
+def test_every_change_of_a_room_replay_plays_its_transition(monkeypatch, tmp_path):
     """27 Nov: "NO TRANSITIONS WERE SHOWN AT ALL". Each screen walks the day's neighbour pairs the cloud commissions,
     so every change after its opening (and before the put-back) is one that was made."""
     sim = house(monkeypatch, tmp_path, datetime(2026, 11, 25, 15, 5, 0))
@@ -126,19 +143,18 @@ def test_every_change_of_a_room_replay_after_the_opening_plays_its_transition(mo
     sim.throw("drawing-room", "Replay_day", payload={"day": "2026-11-25"})
     sim.run(minutes=4)
     for s in SCREENS:
-        walk = sim.played(s, since=t0)[1:-1]
-        assert len(walk) == 4 and all(tr for _, _, tr in walk), f"{s}: a change without its transition: {walk}"
-    pairs = [tr for s in SCREENS for _, _, tr in sim.played(s, since=t0)[1:-1]]
-    assert sorted(pairs) == sorted(sim.made), "every pair of the day once, across the two screens"
+        played = sim.played(s, since=t0)
+        assert len(played) == 8 and all(tr for _, _, tr in played), f"{s}: a change without its transition: {played}"
+        assert sorted(tr for _, _, tr in played) == sorted(sim.made), f"{s}: every pair of the day once"
 
 
-def test_every_change_of_a_single_screen_replay_after_the_opening_plays_its_transition(monkeypatch, tmp_path):
+def test_every_change_of_a_single_screen_replay_plays_its_transition(monkeypatch, tmp_path):
     sim = house(monkeypatch, tmp_path, datetime(2026, 11, 25, 15, 5, 0))
     t0 = settle(sim)
     sim.throw("north-screen", "Replay_day")
     sim.run(minutes=4)
-    walk = sim.played("north-screen", since=t0)[1:-1]
-    assert len(walk) == 8 and all(tr for _, _, tr in walk), walk
+    played = sim.played("north-screen", since=t0)
+    assert len(played) == 8 and all(tr for _, _, tr in played), played
 
 
 def test_room_replay_publishes_with_transitions_and_without_clips_then_the_start_with_its_clip(monkeypatch, tmp_path):
@@ -161,8 +177,8 @@ def test_single_screen_replay_plays_the_whole_set_there_and_the_other_keeps_its_
     sim.throw("north-screen", "Replay_day")                                       # no day: today
     sim.run(minutes=6)
     north = changes(sim, "north-screen", t0)
-    assert [n for _, n in north] == [f"p{i}.jpg" for i in range(8)] + ["p0.jpg", start]
-    assert [t for t, _ in north][:10] == pytest.approx(solo_times(10), abs=2)
+    assert start == "p0.jpg" and [n for _, n in north] == walk(0)
+    assert [t - north[0][0] for t, _ in north] == pytest.approx(solo_times(8), abs=2)
     assert [n for _, n in changes(sim, "south-screen", t0)] == ["p4.jpg"], "south changed at 15:30 as usual"
 
 
@@ -178,8 +194,7 @@ def test_a_second_replay_while_one_runs_is_ignored_and_the_end_is_still_the_orig
     sim.throw("drawing-room", "Replay_day")                                       # and Alexa, for the room
     sim.run(minutes=8)
     north = [n for _, n in changes(sim, "north-screen", t0)]
-    assert north[:10] == [f"p{i}.jpg" for i in range(8)] + ["p0.jpg", start]
-    assert north[-1] == start
+    assert north == walk(0) and north[-1] == start
 
 
 def test_a_restart_part_way_puts_the_ring_picture_back_within_a_minute(monkeypatch, tmp_path):
@@ -195,7 +210,7 @@ def test_a_restart_part_way_puts_the_ring_picture_back_within_a_minute(monkeypat
     assert sim.shown("north-screen")[-1][0] - (t0 + 60) <= 75
     sim.throw("north-screen", "Replay_day")                                       # and the next replay isn't blocked
     sim.run(seconds=5)
-    assert sim.shown("north-screen")[-1][1] == "p0.jpg"
+    assert sim.shown("north-screen")[-1][1] == "p1.jpg"
 
 
 def test_unmade_pictures_are_skipped(monkeypatch, tmp_path):
@@ -206,7 +221,7 @@ def test_unmade_pictures_are_skipped(monkeypatch, tmp_path):
     sim.run(minutes=5)
     shown = [n for _, n in changes(sim, "north-screen", t0)]
     assert "None" not in shown and None not in shown
-    assert shown[:6] == ["p0.jpg", "p2.jpg", "p4.jpg", "p5.jpg", "p7.jpg", "p0.jpg"]
+    assert shown == ["p2.jpg", "p4.jpg", "p5.jpg", "p7.jpg", "p0.jpg"]
 
 
 def test_the_ring_slot_changing_during_a_replay_goes_up_once_it_is_done(monkeypatch, tmp_path):
@@ -215,8 +230,8 @@ def test_the_ring_slot_changing_during_a_replay_goes_up_once_it_is_done(monkeypa
     sim.throw("north-screen", "Replay_day")
     sim.run(minutes=8)
     north = [n for _, n in changes(sim, "north-screen", t0)]
-    assert north[9] == "p0.jpg", "the put-back of the picture it started on"
-    assert north[10:] == ["p1.jpg"], "then the ring's 16:00 picture, once"
+    assert north[:8] == walk(0), "back on the picture it started on"
+    assert north[8:] == ["p1.jpg"], "then the ring's 16:00 picture, once"
 
 
 def test_a_replay_of_a_day_that_has_no_set_changes_nothing(monkeypatch, tmp_path):
@@ -248,9 +263,9 @@ def test_a_replay_keeps_its_pace_through_other_events_and_holds_while_someone_is
     sim.throw("north-screen", event, payload=payload)
     sim.run(minutes=7)
     north = changes(sim, "north-screen", t0)
-    assert [n for _, n in north][:10] == [f"p{i}.jpg" for i in range(8)] + ["p0.jpg", start]
-    expected = [t + (pause if t > 60 else 0) for t in solo_times(9)]
-    assert [t for t, _ in north][:9] == pytest.approx(expected, abs=3)
+    assert [n for _, n in north] == walk(0) and start == "p0.jpg"
+    expected = [t + (pause if t > 60 else 0) for t in solo_times(8)]
+    assert [t - north[0][0] for t, _ in north] == pytest.approx(expected, abs=3)
 
 
 def test_pinned_an_alexa_script_loaded_part_way_runs_on_top_and_the_replay_still_ends_where_it_started(monkeypatch, tmp_path):
@@ -309,11 +324,12 @@ def test_a_replay_opens_with_an_overlay_saying_what_we_are_about_to_see(monkeypa
     sent = [(t - t0, d, ins) for t, d, a, ins in sim.actions if a == "overlay"]
     assert {d for _, d, _ in sent} == {"north-screen", "south-screen"}, "on each screen taking part"
     assert all(t <= 2 and ins["duration_ms"] == OV * 1000 for t, _, ins in sent), "at once, for the overlay's time"
+    assert all(changes(sim, s, t0)[0][0] <= 2 for s in SCREENS), "the first change doesn't wait for it"
     for _, _, ins in sent:
         assert not any(m in ins["text"] for m in ("{{", "}}", "{%", "%}")), f"template code on a screen: {ins['text']}"
     text = sent[0][2]["text"]
     assert text.startswith("Today's art theme is 'Intricate Webs.' Drawing on St. Catherine's Day.")
-    assert text.endswith("Playing 8 pictures across both screens, taking turns: about 2 minutes.")
+    assert text.endswith("Playing 8 pictures on both screens: about 2 minutes.")
     sim.run(minutes=6)                                        # the room's replay is over
     sim.throw("north-screen", "Replay_day")
     sim.run(seconds=10)

@@ -1944,7 +1944,9 @@ def handle_publish(instruction, context, now, output, publish_destination):
     log_schedule(msg, publish_destination, now, output)
     
     # Publish each image to each target
+    from routes.transitions import FADE_S, PLAY_S
     published_count = 0
+    change_s = 0.0
     for target in targets:
         for image_path in images:
             try:
@@ -1959,6 +1961,8 @@ def handle_publish(instruction, context, now, output, publish_destination):
                 
                 if result.get("success"):
                     published_count += 1
+                    played = (result.get("meta") or {}).get("transition")
+                    change_s = max(change_s, float((played or {}).get("play_s") or PLAY_S) if played else FADE_S)
                     debug(f"Published {image_path} to {target}")
                 else:
                     warning(f"Failed to publish {image_path} to {target}: {result.get('error', 'Unknown error')}")
@@ -1968,6 +1972,11 @@ def handle_publish(instruction, context, now, output, publish_destination):
                 log_schedule(error_msg, publish_destination, now, output)
                 error(f"Traceback: {traceback.format_exc()}")
     
+    # how long the change plays on the screen (its transition, else the cross-fade): a following wait can be just that
+    # plus a beat, "{{ _change_s + 3 }}s" (the day's replay: one change after another, no set turns)
+    if published_count:
+        context.setdefault("vars", {})["_change_s"] = change_s
+
     # Log final result
     success_msg = f"Successfully published {published_count} image(s)"
     log_schedule(success_msg, publish_destination, now, output)

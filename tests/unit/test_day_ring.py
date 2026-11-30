@@ -3,6 +3,7 @@ screens take turns rotating them from the clock; a replay walks the set one chan
 pieces (for_each, set_var index/length, reason output_list, native Jinja values), the transition cache a publish reads,
 and the live schedules' own arithmetic (routes/scheduler/<id>.json)."""
 import json
+import os
 from datetime import datetime as real_datetime
 from pathlib import Path
 
@@ -14,7 +15,8 @@ from routes.scheduler_queue import get_instruction_queue
 from routes import transitions as tr
 
 DEST = "test-ring"
-SCHEDULES = Path(__file__).resolve().parents[2] / "routes" / "scheduler"
+# SM_SCHEDULES_DIR: a copy to try a schedule change on before it goes live (as test_scheduler_e2e_house.py)
+SCHEDULES = Path(os.environ.get("SM_SCHEDULES_DIR") or Path(__file__).resolve().parents[2] / "routes" / "scheduler")
 
 
 @pytest.fixture(autouse=True)
@@ -250,54 +252,59 @@ def test_the_ring_publishes_only_when_the_turn_comes(monkeypatch):
     assert run(_rotation("north-screen"), ctx) == []                              # live: the ring waits
 
 
-def _on_screen(monkeypatch, tmp_path):
-    """The screen shows start.jpg (what _current_image reads: the published file in the screen's bucket)."""
+def _on_screen(monkeypatch, tmp_path, name="start.jpg"):
     import routes.bucketer as bk
     import routes.publisher as pub
-    (tmp_path / "start.jpg").write_bytes(b"x")
-    monkeypatch.setattr(pub, "get_published_info", lambda d: {"published": "start.jpg", "meta": {}})
+    (tmp_path / name).write_bytes(b"x")
+    monkeypatch.setattr(pub, "get_published_info", lambda d: {"published": name, "meta": {}})
     monkeypatch.setattr(bk, "bucket_path", lambda d: tmp_path)
-    return str(tmp_path / "start.jpg")
+    return str(tmp_path / name)
 
 
-def _replay(monkeypatch, tmp_path, screen, scope):
-    """The screen's Replay_day block run as the loop runs it, thrown to `scope`: [(seconds in, picture)] published."""
+def _replay(monkeypatch, tmp_path, screen, scope, showing="start.jpg"):
+    """The screen's Replay_day block run as the loop runs it, thrown to `scope` while it shows `showing`:
+    [(seconds in, picture, the publish)]."""
     at(monkeypatch, 15, 0)
-    _on_screen(monkeypatch, tmp_path)
-    ctx = {"vars": {"day_set": [], "day_sets": {"2026-11-23": [f"p{i}" for i in range(8)]}, "replay_turn_s": 25,
-                    "ring_screens": 2},
+    _on_screen(monkeypatch, tmp_path, showing)
+    ctx = {"vars": {"day_set": [], "day_sets": {"2026-11-23": [f"p{i}" for i in range(8)]}, "ring_screens": 2},
            "_event": {"payload": {"day": "2026-11-23"}, "scope": scope}}
     done = run(_trigger(screen, lambda t, blk: t.get("value") == "Replay_day"), ctx, important=True)
     clock, out = 0, []
     for d in done:
         if d["action"] == "publish":
-            out.append((clock, d["source"], d))
+            out.append((clock, Path(d["source"]).name, d))
         else:
             clock += int(d["duration"].rstrip("s"))
     return out
 
 
-def test_a_room_replay_takes_turns_shows_every_transition_once_and_puts_back_the_picture(monkeypatch, tmp_path):
+def test_a_room_replay_walks_each_screen_from_its_own_picture_and_stops_back_on_it(monkeypatch, tmp_path):
+    """Owner, 30 Nov: each screen from wherever it is, through the day's other pictures, back to where it started, one
+    change straight after another (its transition and a 3 s beat), no turns; so the two never show the same one."""
     steps = {}
-    for screen in ("north-screen", "south-screen"):
-        out = _replay(monkeypatch, tmp_path, screen, "drawing-room")
-        *played, back = out
-        assert back[1].endswith("start.jpg") and back[2]["transition"] is True, "the picture it started on goes back"
+    for screen, showing in (("north-screen", "p0"), ("south-screen", "p4")):
+        *played, back = _replay(monkeypatch, tmp_path, screen, "drawing-room", showing)
         assert all(d["clips"] is False and d["transition"] is True for _, _, d in played)
-        steps[screen] = [(t, p) for t, p, _ in played]
-    changes = sorted([(t, s, p) for s, xs in steps.items() for t, p in xs])
-    assert [t for t, _, _ in changes] == [25 * k for k in range(10)]               # one change at a time, 25 s apart
-    assert [s for _, s, _ in changes] == ["north-screen", "south-screen"] * 5     # south starts one turn later
-    pairs = {(a[1], b[1]) for xs in steps.values() for a, b in zip(xs, xs[1:])}
-    assert pairs == {(f"p{i}", f"p{(i + 1) % 8}") for i in range(8)}               # each transition once
+        assert back[1] == showing and back[2]["transition"] is True and back[2].get("clips") is not False
+        steps[screen] = [(t, p) for t, p, _ in played + [back]]
+    k = {"north-screen": 0, "south-screen": 4}
+    for screen, xs in steps.items():
+        assert [p for _, p in xs] == [f"p{(k[screen] + i) % 8}" for i in range(1, 9)]
+        assert [t for t, _ in xs] == [18 * i for i in range(8)]
+    assert all(a[1] != b[1] for a, b in zip(steps["north-screen"], steps["south-screen"]))
 
 
-def test_a_replay_thrown_at_one_screen_plays_the_whole_set_there_and_puts_back_the_picture(monkeypatch, tmp_path):
-    out = _replay(monkeypatch, tmp_path, "south-screen", DEST)                      # this screen's own event button
+def test_a_replay_thrown_at_one_screen_walks_that_screen_alone_the_same_way(monkeypatch, tmp_path):
+    out = _replay(monkeypatch, tmp_path, "south-screen", DEST, "p3")                 # this screen's own event button
+    assert [p for _, p, _ in out] == ["p4", "p5", "p6", "p7", "p0", "p1", "p2", "p3"]
+    assert [t for t, _, _ in out] == [18 * i for i in range(8)]
+
+
+def test_a_replay_from_a_picture_not_in_the_set_plays_it_all_then_puts_that_back(monkeypatch, tmp_path):
+    out = _replay(monkeypatch, tmp_path, "north-screen", DEST)
     *played, back = out
-    assert [p for _, p, _ in played] == [f"p{i}" for i in range(8)] + ["p0"]       # the whole ring, round to the start
-    assert [t for t, _, _ in played] == [25 * k for k in range(9)]                  # a change every 25 s, no gaps
-    assert back[1].endswith("start.jpg")
+    assert [p for _, p, _ in played] == [f"p{i}" for i in range(8)]
+    assert back[1] == "start.jpg"
 
 
 def test_a_replay_with_no_set_still_puts_back_the_picture(monkeypatch, tmp_path):

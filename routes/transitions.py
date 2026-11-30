@@ -38,6 +38,7 @@ from utils.logger import info, warning
 WORKFLOW = "h3-fl2v.json"
 DRAW_S = 4.0                # drawn; H3 draws 17k + 5 frames, so 90 (3.75 s)
 PLAY_S, RAMP_S = 15.0, 3.5  # on screen: eased in from A and out onto B
+FADE_S = 8.0                # a change without one: the TV page's cross-fade (ClipCycle CROSSFADE_DURATION)
 DEADLINE_S = 540            # the new picture waits no longer than this for its transition (a cold GPU included)
 AHEAD_S = 900               # a transition made ahead (commission) is given up after this, if it isn't drawn by then
 EASE_AHEAD_S = 2400         # its ease, once drawn: it waits its turn in the renderer's batch queue (one at a time,
