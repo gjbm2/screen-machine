@@ -395,9 +395,9 @@ def create_generation():
     except inputs.Refused as e:
         return api_error(400, e.code, str(e))
     workflow = asked["workflow"]
-    if workflow and len(images) < workflow.get("input", []).count("image"):
-        return api_error(400, "images_required", f"{public_id(workflow['id'])} needs "
-                         f"{workflow['input'].count('image')} image(s)")
+    need = _workflow_view(workflow)["images"] if workflow else 0
+    if len(images) < need:
+        return api_error(400, "images_required", f"{public_id(workflow['id'])} needs {need} image(s)")
     if not asked["prompt"] and not images:
         return api_error(400, "bad_request", "give a prompt, images, or both")
 
