@@ -42,7 +42,9 @@ from scheduler_sim import Sim
 SCHEDULES = Path(os.environ.get("SM_SCHEDULES_DIR") or Path(__file__).resolve().parents[2] / "routes" / "scheduler")
 SCREENS = ("north-screen", "south-screen")
 SET = [f"p{i}.jpg" for i in range(8)]
-STEP = 18       # a change plays its transition (15 s, transitions.PLAY_S), then the replay's 3 s beat
+from routes.transitions import OUT_S, PLAY_S
+DWELL = 3       # the replay's beat on each picture
+STEP = round(PLAY_S + OUT_S + DWELL)   # a change plays its transition to its end and fades off it, then the beat
 OV = 8          # the replay's overlay, shown over the first change
 
 
@@ -123,6 +125,20 @@ def test_room_replay_walks_each_screen_from_its_own_picture_round_the_set_and_st
     assert sim.shown("the-beast") == [], "another room is never touched"
     sim.run(minutes=10)                                                           # nothing more until the ring's slot
     assert changes(sim, "north-screen", t0) == north and changes(sim, "south-screen", t0) == south
+
+
+def test_each_change_waits_for_its_own_transition_however_long(monkeypatch, tmp_path):
+    """Owner, 30 Nov: "it's not necessarily 18 s per switch; some transitions are longer, some shorter ... the transition
+    should run, then a short dwell, then the next transition"."""
+    sim = house(monkeypatch, tmp_path, datetime(2026, 11, 25, 15, 5, 0))
+    lengths = [9, 22, 15, 6, 30, 12, 18, 10]                                     # p_i -> p_i+1
+    sim.lengths = {(f"p{i}.jpg", f"p{(i + 1) % 8}.jpg"): float(x) for i, x in enumerate(lengths)}
+    t0 = settle(sim)
+    sim.throw("north-screen", "Replay_day")
+    sim.run(minutes=6)
+    north = changes(sim, "north-screen", t0)
+    gaps = [b - a for (a, _), (b, _) in zip(north, north[1:])]
+    assert gaps == pytest.approx([x + OUT_S + DWELL for x in lengths[:7]], abs=1.5)
 
 
 def test_room_replay_never_shows_the_same_picture_on_both_screens_at_once(monkeypatch, tmp_path):
@@ -259,12 +275,12 @@ def test_a_replay_keeps_its_pace_through_other_events_and_holds_while_someone_is
     t0 = settle(sim)
     start = sim.shown("north-screen")[-1][1]
     sim.throw("north-screen", "Replay_day")
-    sim.run(seconds=60)
+    sim.run(seconds=70)                                                           # between two changes
     sim.throw("north-screen", event, payload=payload)
     sim.run(minutes=7)
     north = changes(sim, "north-screen", t0)
     assert [n for _, n in north] == walk(0) and start == "p0.jpg"
-    expected = [t + (pause if t > 60 else 0) for t in solo_times(8)]
+    expected = [t + (pause if t > 70 else 0) for t in solo_times(8)]
     assert [t - north[0][0] for t, _ in north] == pytest.approx(expected, abs=3)
 
 
@@ -329,12 +345,12 @@ def test_a_replay_opens_with_an_overlay_saying_what_we_are_about_to_see(monkeypa
         assert not any(m in ins["text"] for m in ("{{", "}}", "{%", "%}")), f"template code on a screen: {ins['text']}"
     text = sent[0][2]["text"]
     assert text.startswith("Today's art theme is 'Intricate Webs.' Drawing on St. Catherine's Day.")
-    assert text.endswith("Playing 8 pictures on both screens: about 2 minutes.")
+    assert text.endswith("Playing 8 pictures on both screens: about 3 minutes.")
     sim.run(minutes=6)                                        # the room's replay is over
     sim.throw("north-screen", "Replay_day")
     sim.run(seconds=10)
     solo = [ins["text"] for _, d, a, ins in sim.actions if a == "overlay" and d == "north-screen"][-1]
-    assert solo.endswith("Playing 8 pictures on this screen: about 2 minutes.")
+    assert solo.endswith("Playing 8 pictures on this screen: about 3 minutes.")
 
 
 def test_a_replay_of_another_day_says_the_days_theme(monkeypatch, tmp_path):

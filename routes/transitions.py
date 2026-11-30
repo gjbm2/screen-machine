@@ -39,6 +39,7 @@ WORKFLOW = "h3-fl2v.json"
 DRAW_S = 4.0                # drawn; H3 draws 17k + 5 frames, so 90 (3.75 s)
 PLAY_S, RAMP_S = 15.0, 3.5  # on screen: eased in from A and out onto B
 FADE_S = 8.0                # a change without one: the TV page's cross-fade (ClipCycle CROSSFADE_DURATION)
+OUT_S = 1.8                 # the TV page's fade off a transition once its clip has ended (TransitionLayer OUT_MS)
 DEADLINE_S = 540            # the new picture waits no longer than this for its transition (a cold GPU included)
 AHEAD_S = 900               # a transition made ahead (commission) is given up after this, if it isn't drawn by then
 EASE_AHEAD_S = 2400         # its ease, once drawn: it waits its turn in the renderer's batch queue (one at a time,
@@ -237,6 +238,35 @@ def cached(screen: str, b_path: Path, meta_b: dict) -> dict | None:
         return None
     t = _made(origin(bucket_path(screen) / showing), origin(b_path, meta_b))
     return {**t, "at": round(time.time(), 1)} if t else None
+
+
+_LENGTHS: dict[str, float] = {}
+
+
+def clip_seconds(t: dict) -> float | None:
+    """A transition clip's own length (ffprobe, kept per file): the TV page plays it to its end."""
+    try:
+        from routes.bucketer import bucket_path
+        parts = str(t.get("url") or "").split("/")             # /output/<bucket>/transitions/<name>.mp4
+        f = Path(bucket_path(parts[2])) / str(t["file"]) if len(parts) > 3 and t.get("file") else None
+        if not f or not f.exists():
+            return None
+        if str(f) not in _LENGTHS:
+            out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(f)],
+                                 capture_output=True, text=True, timeout=10).stdout.strip()
+            _LENGTHS[str(f)] = float(out)
+        return _LENGTHS[str(f)]
+    except Exception as e:
+        warning(f"[transition] no length for {t.get('file')}: {e}")
+        return None
+
+
+def change_seconds(t: dict | None) -> float:
+    """How long a change plays on the TV: its transition (the clip's own length, else its play_s) and the fade off it;
+    without one, the cross-fade."""
+    if not t:
+        return FADE_S
+    return round((clip_seconds(t) or float(t.get("play_s") or PLAY_S)) + OUT_S, 1)
 
 
 def commission(a: str | Path, b: str | Path) -> dict | None:

@@ -93,6 +93,7 @@ class Sim:
         self.published: dict[str, list] = {d: [] for d in destinations}
         self.actions: list[tuple[float, str, str, dict]] = []   # (t, destination, action, instruction) not done
         self.made: set[tuple[str, str]] = set()                  # transitions made: (from picture, to picture)
+        self.lengths: dict[tuple[str, str], float] = {}         # a made transition's length, when not PLAY_S
         self.ran = 0
         fake_dt = _fake_datetime(self.clock)
         for mod in (sch, su, sh, sq):
@@ -186,7 +187,8 @@ class Sim:
         self.published.setdefault(publish_destination_id, []).append(
             SimpleNamespace(t=self.clock.t, source=str(source), name=name, kw=kw, meta=meta, transition=played))
         from routes.transitions import PLAY_S
-        return {"success": True, "meta": {"filename": name, **({"transition": {"play_s": PLAY_S}} if played else {})}}
+        secs = self.lengths.get(played, PLAY_S) if played else None              # a transition's own length (Sim.lengths)
+        return {"success": True, "meta": {"filename": name, **({"transition": {"play_s": secs}} if played else {})}}
 
     def _published_info(self, dest):
         shown = self.published.get(dest) or []
