@@ -110,6 +110,12 @@ export function resolveRoomUrl(search: string): string {
   }
   const stored = storageGet(URL_KEY);
   const n = stored ? normaliseRoomUrl(stored) : null;
+  // An https page can never call an http:// address (the browser blocks it as mixed content, so the page only ever
+  // said "Can't reach the room": owner, 30 Nov). A remembered one from an http visit is dropped for the default.
+  if (n && window.location.protocol === "https:" && n.startsWith("http:")) {
+    storageSet(URL_KEY, null);
+    return defaultRoomUrl();
+  }
   return n ?? defaultRoomUrl();
 }
 
