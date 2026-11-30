@@ -479,3 +479,32 @@ def _failed(screen: str, row: dict) -> None:
             f.write(json.dumps(row) + "\n")
     except Exception:
         pass
+
+
+def day_replay(screen: str) -> dict:
+    """Today's pictures on `screen` as the in-app replay plays them (owner, 30 Nov: "a view of the screen ... like
+    Loope ... then replay today", not the TVs): from the picture the screen shows round the day's set (its `day_set`)
+    and back to it, as the Replay_day trigger walks it, each step with the transition made for that pair, if any."""
+    from datetime import date
+    from routes.clips import published_still
+    from routes.scheduler_utils import get_current_context
+    vars_ = (get_current_context(screen) or {}).get("vars") or {}
+    items = [Path(p) for p in vars_.get("day_set") or [] if isinstance(p, str) and Path(p).exists()]
+    showing = published_still(screen)
+    names = [p.name for p in items]
+    at = names.index(showing) if showing in names else 0
+    ring = items[at:] + items[:at]
+    walk = ring + ring[:1] if len(ring) > 1 else ring
+    steps, prev = [], None
+    for p in walk:
+        t = _made(origin(prev), origin(p)) if prev else None
+        steps.append({
+            "name": p.name,
+            "url": f"/output/{p.parent.name}/{p.name}",
+            "thumb": f"/output/{p.parent.name}/thumbnails/{p.name}.jpg",
+            "transition": {"url": t.get("url"), "seconds": clip_seconds(t), "idea": t.get("idea")} if t else None,
+        })
+        prev = p
+    themes = vars_.get("day_themes")
+    theme = themes.get(date.today().isoformat()) if isinstance(themes, dict) else None
+    return {"screen": screen, "theme": theme if isinstance(theme, str) else None, "steps": steps}

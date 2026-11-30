@@ -356,6 +356,13 @@ def transitions_list(bucket_id: str):
     return jsonify(records(bucket_id))
 
 
+@buckets_bp.route("/buckets/<bucket_id>/replay-day", methods=["GET"])
+def replay_day(bucket_id: str):
+    """Today's pictures on a screen with their transitions, for the app's own replay (routes/transitions.day_replay)."""
+    from routes.transitions import day_replay
+    return jsonify(day_replay(bucket_id))
+
+
 @buckets_bp.route("/buckets/<bucket_id>/transitions/<name>/score", methods=["POST"])
 def transitions_score(bucket_id: str, name: str):
     """Score a transition (1-5, null to clear) and note why: {"score", "note"}."""
