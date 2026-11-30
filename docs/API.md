@@ -20,7 +20,7 @@ Admins make keys on **Settings › Apps & API keys** (`/settings#api`; the menu'
 | Sending it | `Authorization: Bearer smk_…` (or `X-API-Key: smk_…`). Never in a URL. |
 | Kept | A SHA-256 of the secret only (`accounts.db` in the state folder). The whole key is shown once, when it is made or rolled. |
 | Where it works | `/api/v1` only. A key on any other `/api` path gets 403 `wrong_api`. |
-| Scopes | `generate` (make pictures) and `publish` (also put them on the screens ticked on the key). |
+| Scopes | `generate` (make pictures), `publish` (also put them on the screens ticked on the key) and `events` (send timed events to those screens' schedules, or to a group one of them is in: see Events). |
 | Private catalogue | Off by default; a key with it on may use the deployment's private workflows (as an approved person may). |
 | Limits | Pictures in any 24 hours (default 100) and generations at once (default 3); 0 = no limit. 120 requests a minute, fixed. |
 | Expiry | 30 days, 90 days, 1 year (default) or never. |
@@ -77,6 +77,49 @@ gives each job's stage and percent. Once it has succeeded, `outputs` gives each 
 server, open to anyone with the address), its `download_url` (the same file, with the key), the seed, the prompt the
 model got, the workflow, the seconds it took and the cost. Videos take minutes, so poll with `?wait=30`.
 
+### Events: timed items for the schedules
+
+Owner, 30 Nov. A key with the `events` scope can put an event in the scheduler's own queue, with a window. It is an
+ordinary scheduler event (docs/scheduler-events.md): whichever schedule has a trigger on its name takes it and does
+what it does. This API never reads the payload, and no schedule reacts unless it was written to.
+
+| Call | What it does |
+|---|---|
+| `GET /api/v1/events` | What this key has sent, with each one's state, and the `scopes` it may send to (`screens`, `groups`) |
+| `PUT /api/v1/events/{id}` | Send one, under the sender's own id (letters, digits, `. _ : -`, up to 100) |
+| `GET /api/v1/events/{id}` | One of this key's events |
+| `DELETE /api/v1/events/{id}` | Withdraw it |
+
+```bash
+curl -s -X PUT https://…/api/v1/events/anniv-priya-2026 \
+  -H "Authorization: Bearer $SM_KEY" -H "Content-Type: application/json" \
+  -d '{"event": "card", "scope": "work", "from": "2026-12-03", "until": "2026-12-03",
+       "payload": {"text": "Priya is five years at Nous today"}}'
+```
+
+Body fields (anything else is a 400):
+
+- `event`: its name: lower-case letters, digits, `. _ -`, up to 60. It is thrown as `feed.<name>`, so a key can never
+  throw a schedule's own events.
+- `scope`: a screen ticked on the key, or a group one of those screens is in. Not `global`.
+- `from`, `until`: its window. A date (`2026-12-03`: from 00:00, until the end of that day) or a date and time
+  (`2026-12-03T14:30`), in the house's own time unless it carries an offset. `from` defaults to now. `until` is
+  needed, must be ahead, and at most 400 days away.
+- `payload`: a JSON object of up to 16 KB: whatever the schedule that takes it reads (`_event.payload` in its
+  templates). Agreed between the sender and that schedule.
+- `display_name`: up to 120 characters, for the Events panel and the logs.
+
+What comes back: the event with its `state` (`waiting` before `from`, `open`, `over`, `withdrawn`), `taken` (per
+screen the scope reached: true once a schedule there took it, or it lapsed untaken) and, on a PUT, `result`.
+
+**Sending again.** The same id with the same body is sent once however often it is PUT (`result: unchanged`), so a
+nightly sync can re-send everything. A changed body withdraws the copies no schedule has taken yet and sends it
+again (`replaced`). DELETE withdraws the copies not yet taken. What a schedule already made from an event (a
+picture in a bucket, say) is that schedule's and stays: take it out of the bucket by hand.
+
+Code: `routes/api_v1/events.py` (the door's own record is `api_events` in `accounts.db`). Tests:
+`tests/unit/test_api_v1_events.py`.
+
 ### Retries
 
 Send an `Idempotency-Key` header (any string up to 200 characters) with a POST. The same key and body again returns
@@ -90,7 +133,7 @@ Every error is `{"error": {"code": "…", "message": "…"}}`.
 |---|---|
 | 400 | `bad_request`, `bad_params`, `bad_image`, `image_not_public`, `image_unreachable`, `image_too_large`, `images_required`, `unknown_workflow`, `unknown_refiner`, `unknown_destination` |
 | 401 | `key_required`, `invalid_key`, `key_revoked`, `key_expired` (with `WWW-Authenticate`) |
-| 403 | `scope_missing`, `destination_not_allowed`, `wrong_api` |
+| 403 | `scope_missing`, `destination_not_allowed`, `scope_not_allowed` (an event's `scope`), `wrong_api` |
 | 404 | `not_found` (another key's generation is not found, too) |
 | 409 | `idempotency_conflict` |
 | 429 | `rate_limited`, `too_many_running`, `quota_exceeded`, each with `Retry-After` |

@@ -395,12 +395,16 @@ def display_from_bucket_api(publish_destination_id: str):
         result = display_from_bucket(
             publish_destination_id=publish_destination_id,
             mode=mode,
-            silent=silent
+            silent=silent,
+            bucket=(data.get("bucket") or None),
+            tag=(data.get("tag") or None),
         )
         
         if not result.get("success"):
             return jsonify({"error": result.get("error")}), 400
             
+        if result.get("nothing"):      # the tag or the pictures' windows left nothing: the screen is as it was
+            return jsonify({"status": "success", "nothing": True, "message": "Nothing to display"})
         return jsonify({
             "status": "success",
             "message": f"Displayed {mode.lower()} image"

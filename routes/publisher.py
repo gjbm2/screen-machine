@@ -1364,6 +1364,7 @@ def display_from_bucket(
     mode: str,
     silent: bool = False,
     bucket: str | None = None,
+    tag: str | None = None,
 ) -> dict:
     """
     Display an image from a bucket based on the specified mode.
@@ -1374,7 +1375,13 @@ def display_from_bucket(
         silent: If True, suppress overlay display
         bucket: whose favourites (default the destination's own), e.g. the Library's (owner, 25 Nov: "show
             favourites from library"); a still's clip comes with it as from any bucket
-        
+        tag: choose only among the bucket's pictures carrying this tag, favourites or not (owner, 30 Nov: "a
+            specified (optional) tag scopes the selection logic for a given command")
+
+    A picture outside its own showing window (its sidecar's show_from / show_until; routes/bucket_select.py) is never
+    chosen. When that, or the tag, leaves nothing to show, nothing changes on the screen and the answer is
+    {"success": True, "nothing": True}: a schedule can ask for "a card if there is one" without a test.
+
     Returns:
         dict with success status and optional error message
     """
@@ -1394,14 +1401,17 @@ def display_from_bucket(
             silent=silent
         )
 
-    from routes.bucket_api import load_meta
-    meta = load_meta(bucket)
-    favorites = meta.get("favorites", [])
-    debug(f"Found {len(favorites)} favorites in bucket {bucket}")
-    
+    from routes import bucket_select
+    chosen_from = bucket_select.pool(bucket, tag=tag)
+    favorites = chosen_from["files"]          # the favourites, or with a tag every picture carrying it; in window
+    debug(f"Found {len(favorites)} of {chosen_from['candidates']} to choose from in bucket {bucket}"
+          + (f" tagged {tag}" if tag else ""))
+
     if not favorites:
-        error(f"No favorites found in bucket {bucket}.")
-        return {"success": False, "error": f"No favorites found in bucket {bucket}."}
+        if not tag and not chosen_from["candidates"]:
+            error(f"No favorites found in bucket {bucket}.")
+            return {"success": False, "error": f"No favorites found in bucket {bucket}."}
+        return {"success": True, "nothing": True}
 
     published_info = get_published_info(publish_destination_id)
     current_image = published_info.get("published")

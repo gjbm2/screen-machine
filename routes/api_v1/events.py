@@ -1,0 +1,236 @@
+"""Timed events from other apps (owner, 30 Nov; docs/API.md "Events"): /api/v1/events is the scheduler's own event
+queue, opened to a key with the `events` scope. Nothing new is kept by the scheduler: an event sent here is thrown as
+any other (routes/scheduler_utils.throw_event), with its window as the event's own start and expiry, and whichever
+schedule has a trigger on its name does what it does with it.
+
+- **Its name is prefixed** `feed.` (PREFIX), so a key can never throw a schedule's own events (`Commission_day` …).
+- **It goes to** a screen ticked on the key, or to a group one of those screens is in. Not `global`.
+- **The sender's own id** makes it repeatable: the same id with the same body is sent once, however often it is PUT
+  (a nightly sync re-sending everything sets nothing off twice); with a changed body the copies no schedule has taken
+  yet are withdrawn and it is thrown again. DELETE withdraws the copies not yet taken. What a schedule already made
+  from it (a picture in a bucket, say) is that schedule's, and stays.
+
+This file is the door's own record of what each key sent (accounts.db `api_events`, next to the generations)."""
+import hashlib
+import json
+import re
+import time
+from datetime import datetime, timedelta
+
+import smconfig
+from routes import bucket_select
+from routes.api_v1.inputs import Refused
+from routes.auth import spaces
+
+PREFIX = "feed."
+ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$")
+NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,59}$")
+FIELDS = {"event", "scope", "from", "until", "payload", "display_name"}
+MAX_PAYLOAD = 16 * 1024
+MAX_DAYS = 400               # how far ahead an event may end
+_ready = {"db": None}
+
+
+def _conn():
+    db = spaces._conn()
+    if _ready["db"] is not db:
+        db.execute("CREATE TABLE IF NOT EXISTS api_events ("
+                   " key_id TEXT NOT NULL, id TEXT NOT NULL, hash TEXT NOT NULL, event TEXT NOT NULL,"
+                   " scope TEXT NOT NULL, active_from TEXT NOT NULL, expires TEXT NOT NULL, payload TEXT,"
+                   " display_name TEXT, sent TEXT NOT NULL, created_at REAL NOT NULL, updated_at REAL NOT NULL,"
+                   " withdrawn_at REAL, PRIMARY KEY (key_id, id))")
+        _ready["db"] = db
+    return db
+
+
+def _rows(where, args):
+    with spaces._lock:
+        cur = _conn().execute(f"SELECT * FROM api_events {where}", args)
+        names = [c[0] for c in cur.description]
+        out = [dict(zip(names, r)) for r in cur.fetchall()]
+    for d in out:
+        d["payload"] = json.loads(d["payload"]) if d.get("payload") else None
+        d["sent"] = json.loads(d["sent"]) if d.get("sent") else {}
+    return out
+
+
+def get(key_id, event_id):
+    rows = _rows("WHERE key_id=? AND id=?", (key_id, event_id))
+    return rows[0] if rows else None
+
+
+def listing(key_id):
+    return _rows("WHERE key_id=? ORDER BY active_from, id", (key_id,))
+
+
+# ---------------------------------------------------------------- who may send where
+
+def _with_bucket():
+    return [d for d in smconfig.destinations() if d.get("has_bucket")]
+
+
+def scopes_for(key, local=False):
+    """Where this key may send: its ticked screens and every group one of them is in (a process on this machine:
+    every screen and group)."""
+    mine = [d for d in _with_bucket() if local or d["id"] in (key.get("destinations") or [])]
+    groups = sorted({g for d in mine for g in d.get("groups") or [] if isinstance(g, str) and g != "global"})
+    return {"screens": [d["id"] for d in mine], "groups": groups}
+
+
+# ---------------------------------------------------------------- the request
+
+def _when(value, name, end=False):
+    dt = bucket_select.parse_when(value, end=end)
+    if dt is bucket_select._BAD:
+        raise Refused("bad_request", f"{name} is a date (2026-12-03) or a date and time (2026-12-03T14:30, in the "
+                                     f"house's own time unless it carries an offset)")
+    return dt
+
+
+def check(body, key, local=False, now=None):
+    """The request, checked: {event, scope, active_from, expires, payload, display_name}. Raises Refused."""
+    now = now or datetime.now()
+    if not isinstance(body, dict):
+        raise Refused("bad_request", "send a JSON object")
+    unknown = sorted(set(body) - FIELDS)
+    if unknown:
+        raise Refused("bad_request", f"unknown field(s): {', '.join(unknown)}")
+    name = body.get("event")
+    if isinstance(name, str) and name.startswith(PREFIX):
+        name = name[len(PREFIX):]
+    if not isinstance(name, str) or not NAME_RE.match(name):
+        raise Refused("bad_request", "event is a name of lower-case letters, digits, . _ - (up to 60); it is thrown "
+                                     f"as {PREFIX}<name>")
+    scope = body.get("scope")
+    allowed = scopes_for(key, local)
+    if not isinstance(scope, str) or not scope:
+        raise Refused("bad_request", "scope is a screen or a group: see GET /api/v1/events")
+    if scope not in allowed["screens"] and scope not in allowed["groups"]:
+        raise Refused("scope_not_allowed", f"this key may not send to {scope}: see GET /api/v1/events")
+    start = _when(body.get("from"), "from") or now
+    end = _when(body.get("until"), "until", end=True)
+    if end is None:
+        raise Refused("bad_request", "until is needed: when the event lapses")
+    if end <= start:
+        raise Refused("bad_request", "until is after from")
+    if end <= now:
+        raise Refused("bad_request", "until is already past")
+    if end > now + timedelta(days=MAX_DAYS):
+        raise Refused("bad_request", f"until is at most {MAX_DAYS} days ahead")
+    payload = body.get("payload")
+    if payload is None:
+        payload = {}
+    if not isinstance(payload, dict) or len(json.dumps(payload)) > MAX_PAYLOAD:
+        raise Refused("bad_request", f"payload is a JSON object of up to {MAX_PAYLOAD // 1024} KB")
+    display = body.get("display_name")
+    if display is not None and (not isinstance(display, str) or len(display) > 120):
+        raise Refused("bad_request", "display_name is text of up to 120 characters")
+    return {"event": PREFIX + name, "scope": scope, "from": body.get("from"),
+            "active_from": start.replace(microsecond=0), "expires": end.replace(microsecond=0),
+            "payload": payload, "display_name": display}
+
+
+def _hash(asked):
+    """What makes two sends the same: `from` as it was written (an absent one means "now", whenever it is sent)."""
+    same = {"event": asked["event"], "scope": asked["scope"], "from": asked["from"],
+            "expires": asked["expires"].isoformat(), "payload": asked["payload"], "display_name": asked["display_name"]}
+    return hashlib.sha256(json.dumps(same, sort_keys=True, default=str).encode()).hexdigest()
+
+
+# ---------------------------------------------------------------- the scheduler's queue
+
+def _pending(sent):
+    """The screens whose copy no schedule has taken yet (still in the scheduler's queue)."""
+    import routes.scheduler_utils as su
+    out = []
+    with su._state_lock:
+        for dest, uid in (sent or {}).items():
+            queues = su.active_events.get(dest) or {}
+            if any(e.unique_id == uid for q in queues.values() for e in list(q)):
+                out.append(dest)
+    return out
+
+
+def _withdraw_copies(sent):
+    import routes.scheduler_utils as su
+    taken_back = []
+    with su._state_lock:
+        for dest in _pending(sent):
+            su.clear_events_for_destination(dest, None, sent[dest], True)
+            taken_back.append(dest)
+    _save(taken_back)
+    return taken_back
+
+
+def _save(dests):
+    """Write the queues of screens whose scheduler state is in memory, so a restart keeps what was sent. A screen
+    never loaded is left alone (saving it would write an empty schedule over its file)."""
+    import routes.scheduler_utils as su
+    for dest in dests:
+        if dest in su.scheduler_states:
+            try:
+                su.update_scheduler_state(dest, force_save=True)
+            except Exception:
+                pass
+
+
+def _throw(asked):
+    import routes.scheduler_utils as su
+    start = asked["active_from"]
+    ttl = max(1, int((asked["expires"] - start).total_seconds()))      # the event's expiry is its start + ttl
+    result = su.throw_event(scope=asked["scope"], key=asked["event"], ttl=ttl, future_time=start.isoformat(),
+                            display_name=asked["display_name"], payload=asked["payload"])
+    sent = dict(zip(result.get("destinations") or [], result.get("unique_ids") or []))
+    _save(list(sent))
+    return sent
+
+
+# ---------------------------------------------------------------- put, withdraw, show
+
+def put(key_id, event_id, asked):
+    """Send it, or send it again if it changed. -> (row, "created" | "replaced" | "unchanged")."""
+    h = _hash(asked)
+    old = get(key_id, event_id)
+    if old and old["hash"] == h and not old["withdrawn_at"]:
+        return old, "unchanged"
+    if old and not old["withdrawn_at"]:
+        _withdraw_copies(old["sent"])
+    sent = _throw(asked)
+    now = time.time()
+    with spaces._lock:
+        db = _conn()
+        db.execute("INSERT OR REPLACE INTO api_events (key_id, id, hash, event, scope, active_from, expires, payload,"
+                   " display_name, sent, created_at, updated_at, withdrawn_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,NULL)",
+                   (key_id, event_id, h, asked["event"], asked["scope"], asked["active_from"].isoformat(),
+                    asked["expires"].isoformat(), json.dumps(asked["payload"]), asked["display_name"],
+                    json.dumps(sent), old["created_at"] if old else now, now))
+        db.commit()
+    return get(key_id, event_id), ("replaced" if old else "created")
+
+
+def withdraw(key_id, event_id):
+    """Take back the copies no schedule has taken. -> the row, or None when this key sent no such event."""
+    old = get(key_id, event_id)
+    if not old:
+        return None
+    if not old["withdrawn_at"]:
+        _withdraw_copies(old["sent"])
+        with spaces._lock:
+            db = _conn()
+            db.execute("UPDATE api_events SET withdrawn_at=?, updated_at=? WHERE key_id=? AND id=?",
+                       (time.time(), time.time(), key_id, event_id))
+            db.commit()
+    return get(key_id, event_id)
+
+
+def view(row, now=None):
+    now = now or datetime.now()
+    start, end = datetime.fromisoformat(row["active_from"]), datetime.fromisoformat(row["expires"])
+    waiting = _pending(row["sent"]) if not row["withdrawn_at"] and end > now else []
+    state = ("withdrawn" if row["withdrawn_at"] else "over" if end <= now else "waiting" if start > now else "open")
+    return {"id": row["id"], "object": "event", "event": row["event"], "scope": row["scope"],
+            "from": row["active_from"], "until": row["expires"], "payload": row["payload"],
+            "display_name": row["display_name"], "state": state,
+            # each screen the scope reached: true once a schedule there took it (or it lapsed untaken)
+            "taken": {dest: dest not in waiting for dest in row["sent"]},
+            "created_at": row["created_at"], "updated_at": row["updated_at"]}

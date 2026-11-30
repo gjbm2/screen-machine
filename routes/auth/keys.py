@@ -6,9 +6,10 @@ key an admin makes on Settings › Apps & API keys.
 - It is sent as `Authorization: Bearer <key>` (or `X-API-Key`), never in a URL, and works on /api/v1 only.
 - Revoking is at once and for good (the row stays, for the record). Rolling gives the key a new secret; the old one
   keeps working for the grace asked (none, or up to a week), so an app can be moved over without a gap.
-- What a key may do: `generate` (make pictures, which land in its maker's Generated) and `publish` (also put them on
-  the screens in its `destinations`); `private` lets it use the deployment's private catalogue. Its limits: pictures
-  in any 24 hours and generations at once (0 = no limit). It may expire.
+- What a key may do: `generate` (make pictures, which land in its maker's Generated), `publish` (also put them on
+  the screens in its `destinations`) and `events` (send timed events to those screens' schedules, or to a group one
+  of them is in; routes/api_v1/events.py); `private` lets it use the deployment's private catalogue. Its limits:
+  pictures in any 24 hours and generations at once (0 = no limit). It may expire.
 - The gates are config/auth/gates.yaml's `role: key` rules (gates.py); a key's request is a guest (approved with
   `private`) whose space is its maker's.
 """
@@ -24,7 +25,7 @@ from routes.auth import spaces
 from utils.logger import info, warning
 
 PREFIX = "smk"
-SCOPES = ("generate", "publish")
+SCOPES = ("generate", "publish", "events")
 MAX_GRACE_H = 7 * 24
 _TOKEN_RE = re.compile(r"^smk_([a-z0-9]{12})_([A-Za-z0-9_-]{32,64})$")
 _USE_WRITE_S = 30          # last-used is written at most this often per key

@@ -22,6 +22,8 @@ Tags go in the picture's sidecar, `output/<bucket>/<file>.<ext>.json`, as two ke
   words they removed.
 - **Writes** are atomic (a temp file, then `os.replace`) and use a per-file lock.
 - **Copies:** a copy to another bucket carries its tags.
+- **A schedule's own tags:** a `generate` instruction's `tags` go in with a person's added words (`tagging.added`), so they
+  last through the AI pass. A `display` with a `tag` chooses among them (docs/scheduler-events.md "Timed pictures").
 - **Rebuilds:** `extractjson` and `reindex?rebuild_all_sidecars=true` keep `tags` and `tagging`.
 
 ## The queue

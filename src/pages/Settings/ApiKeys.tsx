@@ -195,6 +195,7 @@ function FreshKey({ name, secret, onDone }: { name: string; secret: string; onDo
 
 function what(k: ApiKey, screenName: (id: string) => string): string {
   const parts = [k.scopes.includes("publish") && k.destinations.length ? `Makes pictures and can show them on ${k.destinations.map(screenName).join(", ")}` : "Makes pictures"];
+  if (k.scopes.includes("events") && k.destinations.length) parts.push(`sends events to ${k.destinations.map(screenName).join(", ")}`);
   if (k.private) parts.push("private workflows too");
   return parts.join("; ");
 }
@@ -298,6 +299,7 @@ function KeyCard({ k, list, screenName, onList, onSecret }: { k: ApiKey; list: K
 function KeyForm({ list, initial, onSave, onCancel }: { list: KeyList | null; initial?: ApiKey; onSave: (f: KeyFields) => Promise<void>; onCancel: () => void }) {
   const [name, setName] = useState(initial?.name ?? "");
   const [show, setShow] = useState(initial?.scopes.includes("publish") ? "yes" : "no");
+  const [events, setEvents] = useState(initial?.scopes.includes("events") ? "yes" : "no");
   const [screens, setScreens] = useState<string[]>(initial?.destinations ?? []);
   const [priv, setPriv] = useState(initial?.private ? "yes" : "no");
   const [perDay, setPerDay] = useState(String(initial?.per_day ?? 100));
@@ -308,8 +310,8 @@ function KeyForm({ list, initial, onSave, onCancel }: { list: KeyList | null; in
   const save = async () => {
     const fields: KeyFields = {
       name: name.trim(),
-      scopes: show === "yes" ? ["generate", "publish"] : ["generate"],
-      destinations: show === "yes" ? screens : [],
+      scopes: ["generate", ...(show === "yes" ? ["publish" as const] : []), ...(events === "yes" ? ["events" as const] : [])],
+      destinations: show === "yes" || events === "yes" ? screens : [],
       private: priv === "yes",
       per_day: Number(perDay),
       concurrent: Number(atOnce),
@@ -343,7 +345,10 @@ function KeyForm({ list, initial, onSave, onCancel }: { list: KeyList | null; in
       <Row label="Show pictures on screens" hint="Off: it only makes pictures, into Generated" stack>
         <Chips label="Show pictures on screens" value={show} options={[{ value: "no", label: "No" }, { value: "yes", label: "Yes, on…" }]} onChange={setShow} />
       </Row>
-      {show === "yes" && (
+      <Row label="Send events to schedules" stack>
+        <Chips label="Send events to schedules" value={events} options={[{ value: "no", label: "No" }, { value: "yes", label: "Yes, to…" }]} onChange={setEvents} />
+      </Row>
+      {(show === "yes" || events === "yes") && (
         <div className="flex flex-wrap gap-2" role="group" aria-label="The screens">
           {(list?.destinations ?? []).map((d) => {
             const on = screens.includes(d.id);

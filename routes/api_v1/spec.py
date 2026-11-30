@@ -33,7 +33,8 @@ def spec(base):
                 "the index needs an API key (Settings › Apps & API keys), sent as `Authorization: Bearer smk_…`. "
                 "A generation is asynchronous: POST answers 202 with its id, then GET it (with `?wait=` to long-poll) "
                 "until `status` is succeeded, failed or cancelled. Send an `Idempotency-Key` header to make retries "
-                "safe. Errors are `{\"error\": {\"code\", \"message\"}}`."),
+                "safe. Errors are `{\"error\": {\"code\", \"message\"}}`. A key with the `events` scope can also "
+                "send timed events to the screens' schedules (`/events`)."),
         },
         "servers": [{"url": f"{base}/api/v1"}],
         "security": [{"key": []}],
@@ -78,6 +79,29 @@ def spec(base):
                         "parameters": [gen_path, wait], "responses": {"200": _json(_ref("Generation")), **ERRORS}},
                 "delete": {"summary": "Cancel a generation", "operationId": "cancelGeneration",
                            "parameters": [gen_path], "responses": {"200": _json(_ref("Generation")), **ERRORS}},
+            },
+            "/events": {"get": {
+                "summary": "The timed events this key has sent, and the screens and groups it may send to "
+                           "(needs the events scope)", "operationId": "listEvents",
+                "responses": {"200": _json({"type": "object", "properties": {
+                    "prefix": {"type": "string"},
+                    "scopes": {"type": "object", "properties": {"screens": {"type": "array", "items": {"type": "string"}},
+                                                                 "groups": {"type": "array", "items": {"type": "string"}}}},
+                    "data": {"type": "array", "items": _ref("Event")}}}), **ERRORS}}},
+            "/events/{id}": {
+                "put": {"summary": "Send a timed event to the schedules, under your own id",
+                        "description": "The same id with the same body is sent once however often it is PUT, so a "
+                                       "sync may re-send everything. A changed body withdraws the copies no schedule "
+                                       "has taken yet and sends it again.",
+                        "operationId": "putEvent", "parameters": [gen_path],
+                        "requestBody": {"required": True, "content": {"application/json": {"schema": _ref("EventRequest")}}},
+                        "responses": {"201": _json(_ref("Event"), "Sent"),
+                                      "200": _json(_ref("Event"), "Unchanged, or replaced"), **ERRORS}},
+                "get": {"summary": "One of this key's events", "operationId": "getEvent", "parameters": [gen_path],
+                        "responses": {"200": _json(_ref("Event")), **ERRORS}},
+                "delete": {"summary": "Withdraw it: the copies no schedule has taken yet are removed",
+                           "operationId": "deleteEvent", "parameters": [gen_path],
+                           "responses": {"200": _json(_ref("Event")), **ERRORS}},
             },
             "/generations/{id}/outputs/{index}": {"get": {
                 "summary": "An output's file (JPEG or MP4)", "operationId": "getOutput",
@@ -130,6 +154,29 @@ def spec(base):
                     "progress": {"type": "array", "items": {"type": "object"},
                                  "description": "While going: each job's status, stage and percent"},
                     "error": {"type": "object"}, "links": {"type": "object"}}},
+                "EventRequest": {"type": "object", "additionalProperties": False, "required": ["event", "scope", "until"],
+                                 "properties": {
+                    "event": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_.-]{0,59}$",
+                              "description": "Its name. It is thrown to the schedules as feed.<name>"},
+                    "scope": {"type": "string", "description": "A screen ticked on the key, or a group one of them is "
+                              "in (GET /events lists both)"},
+                    "from": {"type": "string", "description": "When it becomes visible to the schedules: a date "
+                             "(2026-12-03, from 00:00) or a date and time, in the house's own time unless it carries "
+                             "an offset. Default: now"},
+                    "until": {"type": "string", "description": "When it lapses: a date (the whole of that day) or a "
+                              "date and time"},
+                    "payload": {"type": "object", "description": "Whatever the schedule that takes it needs (up to "
+                                "16 KB). Agreed between the sender and that schedule; this API doesn't read it"},
+                    "display_name": {"type": "string", "maxLength": 120}}},
+                "Event": {"type": "object", "properties": {
+                    "id": {"type": "string"}, "object": {"const": "event"}, "event": {"type": "string"},
+                    "scope": {"type": "string"}, "from": {"type": "string"}, "until": {"type": "string"},
+                    "payload": {"type": "object"}, "display_name": {"type": ["string", "null"]},
+                    "state": {"enum": ["waiting", "open", "over", "withdrawn"]},
+                    "taken": {"type": "object", "description": "Each screen the scope reached: true once a schedule "
+                              "there took it (or it lapsed untaken)"},
+                    "result": {"enum": ["created", "replaced", "unchanged"], "description": "On a PUT"},
+                    "created_at": {"type": "number"}, "updated_at": {"type": "number"}}},
                 "Workflow": {"type": "object", "properties": {
                     "id": {"type": "string"}, "name": {"type": "string"}, "summary": {"type": ["string", "null"]},
                     "output": {"enum": ["image", "video"]}, "images": {"type": "integer", "description": "Images it needs"},
@@ -137,7 +184,7 @@ def spec(base):
                     "params": {"type": "array", "items": {"type": "object"}}}},
                 "Key": {"type": "object", "properties": {
                     "id": {"type": "string"}, "name": {"type": "string"}, "hint": {"type": "string"},
-                    "scopes": {"type": "array", "items": {"enum": ["generate", "publish"]}},
+                    "scopes": {"type": "array", "items": {"enum": ["generate", "publish", "events"]}},
                     "destinations": {"type": "array", "items": {"type": "string"}},
                     "per_day": {"type": "integer", "description": "Pictures in any 24 hours (0 = no limit)"},
                     "concurrent": {"type": "integer", "description": "Generations at once (0 = no limit)"},

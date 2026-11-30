@@ -363,6 +363,10 @@ def resolve_schedule(schedule: Dict[str, Any], now: datetime, publish_destinatio
                         "display_name": event_entry.display_name,
                         # where it was thrown: this destination alone, or a group / global (a broadcast)
                         "scope": getattr(event_entry, "scope", None),
+                        # its own window: when it became visible and when it lapses, so what it sets off can carry
+                        # them on (e.g. a generate's metadata show_from / show_until; owner, 30 Nov)
+                        "active_from": event_entry.active_from.isoformat() if event_entry.active_from else None,
+                        "expires": event_entry.expires.isoformat() if event_entry.expires else None,
                     }
                     # Also store at top level for process_jinja_template to find it
                     context["_event"] = context["vars"]["_event"]

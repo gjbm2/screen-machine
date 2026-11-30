@@ -3,7 +3,7 @@
 // or rolled (`secret`); afterwards only its hint (smk_<id>_…<last 4>).
 import { jsonInit, requestWithErrorBody } from '@/shared/http/client';
 
-export type KeyScope = 'generate' | 'publish';
+export type KeyScope = 'generate' | 'publish' | 'events';
 
 export interface ApiKey {
   id: string;

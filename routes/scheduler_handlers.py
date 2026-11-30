@@ -15,6 +15,8 @@ from time import time
 import os
 from routes.publisher import publish_to_destination
 import uuid
+import re
+from pathlib import Path
 import traceback
 import smconfig
 
@@ -37,6 +39,39 @@ def _generation_refused(action, publish_destination, now, output):
     warning(f"[scheduler] {publish_destination}: {msg}")
     log_schedule(msg, publish_destination, now, output)
     return True
+
+
+def _mark_generated(image_paths, bucket, tags, metadata, publish_destination, now, output):
+    """Give each picture a generation made the schedule's tags (kept through the AI tagging pass, as a person's are)
+    and, when asked, extra sidecar keys. A path that isn't a bucket file with a sidecar is left alone."""
+    if isinstance(tags, str):
+        tags = [t for t in re.split(r"[,\s]+", tags) if t]
+    tags = [t for t in (tags or []) if isinstance(t, str) and t.strip()]
+    extra = {k: v for k, v in (metadata or {}).items()} if isinstance(metadata, dict) else {}
+    if not image_paths or not (tags or extra):
+        return
+    from routes.art_tags import sidecar
+    from routes.bucketer import bucket_path
+    from routes.utils import sidecar_path
+    marked = 0
+    for path in image_paths:
+        media = Path(str(path))
+        if not media.is_absolute() and not media.exists():
+            media = bucket_path(bucket) / media.name
+        if not sidecar_path(media).exists():
+            continue
+
+        def change(d):
+            d.update(extra)
+            if tags:
+                sidecar.apply_edits(d, add=tags)
+        try:
+            sidecar.update(media, change)
+            marked += 1
+        except Exception as e:
+            warning(f"Couldn't mark {media.name}: {e}")
+    if marked and tags:
+        log_schedule(f"Tagged {marked} picture(s): {', '.join(tags)}", publish_destination, now, output)
 
 
 def handle_generate(instruction, context, now, output, publish_destination):
@@ -354,6 +389,12 @@ def handle_generate(instruction, context, now, output, publish_destination):
                 image_paths = saved_paths
                 debug(f"Saved {len(saved_paths)} images to bucket (silent mode).")
         
+        # tags: the schedule's own words on each picture made (a selecting command's `tag` finds them); metadata
+        # reaches the sidecar here too when the generation published the picture itself (the branch above gave it
+        # to the silent save). E.g. a showing window: {"show_from": ..., "show_until": ...} (routes/bucket_select.py)
+        _mark_generated(image_paths, save_to, instruction.get("tags"),
+                        instruction.get("metadata") if publish else None, publish_destination, now, output)
+
         # Store in output variable(s) if specified
         if output_var and image_paths:
             # Single output_var - store single path or list
@@ -558,11 +599,14 @@ def handle_display(instruction, context, now, output, publish_destination):
     
     # bucket: another bucket's favourites (the Library's), else this screen's own
     bucket = (instruction.get("bucket") or "").strip() or None
+    # tag: only the pictures carrying it, favourites or not (routes/bucket_select.py)
+    tag = str(instruction.get("tag") or "").strip() or None
     result = display_service(
         publish_destination_id=publish_destination,
         mode=show,
         silent=instruction.get("silent", False),
         **({"bucket": bucket} if bucket else {}),
+        **({"tag": tag} if tag else {}),
     )
 
     if not result.get("success"):
@@ -571,7 +615,8 @@ def handle_display(instruction, context, now, output, publish_destination):
         return False
 
     show_type = show.lower()
-    message = f"Displayed {show_type} favorite" + (f" from {bucket}" if bucket else "")
+    what = (f"picture tagged {tag}" if tag else "favorite") + (f" from {bucket}" if bucket else "")
+    message = f"Nothing to display: no {what} to show now" if result.get("nothing") else f"Displayed {show_type} {what}"
     log_schedule(message, publish_destination, now, output)
     return False
 

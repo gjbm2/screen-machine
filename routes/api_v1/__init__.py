@@ -18,7 +18,7 @@ from flask import Blueprint, copy_current_request_context, jsonify, request, sen
 
 import smconfig
 from routes import auth
-from routes.api_v1 import inputs, runs
+from routes.api_v1 import events, inputs, runs
 from routes.auth import keys
 from routes.auth.gates import api_error
 from utils.logger import info
@@ -238,7 +238,8 @@ def index():
                     "spec": f"{base}/api/v1/openapi.json", "auth": "Authorization: Bearer smk_…",
                     "endpoints": {"me": f"{base}/api/v1/me", "workflows": f"{base}/api/v1/workflows",
                                   "refiners": f"{base}/api/v1/refiners", "destinations": f"{base}/api/v1/destinations",
-                                  "generations": f"{base}/api/v1/generations"}})
+                                  "generations": f"{base}/api/v1/generations",
+                                  "events": f"{base}/api/v1/events"}})
 
 
 @api_v1.route("/v1/openapi.json", methods=["GET"])
@@ -277,6 +278,49 @@ def destinations():
     data = [{"id": d["id"], "name": d.get("name") or d["id"]} for d in smconfig.destinations()
             if (d["id"] in mine or not auth.viewer().key) and d["id"] != "_recent" and not lock.hidden(d["id"])]
     return jsonify({"object": "list", "data": data})
+
+
+# ---------------------------------------------------------------- timed events for the schedules (events.py)
+
+@api_v1.route("/v1/events", methods=["GET"])
+def list_events():
+    """What this key has sent, and where it may send."""
+    key = _key()
+    return jsonify({"object": "list", "prefix": events.PREFIX,
+                    "scopes": events.scopes_for(key, local=not auth.viewer().key),
+                    "data": [events.view(r) for r in events.listing(key["id"])]})
+
+
+@api_v1.route("/v1/events/<event_id>", methods=["GET"])
+def get_event(event_id):
+    row = events.get(_key()["id"], event_id)
+    return jsonify(events.view(row)) if row else api_error(404, "not_found", "this key sent no such event")
+
+
+@api_v1.route("/v1/events/<event_id>", methods=["PUT"])
+def put_event(event_id):
+    key = _key()
+    if not events.ID_RE.match(event_id):
+        return api_error(400, "bad_request", "the id is letters, digits and . _ : - (up to 100)")
+    try:
+        asked = events.check(request.get_json(silent=True), key, local=not auth.viewer().key)
+    except inputs.Refused as e:
+        return api_error(403 if e.code == "scope_not_allowed" else 400, e.code, str(e))
+    row, what = events.put(key["id"], event_id, asked)
+    if what != "unchanged":
+        info(f"[api] key {key['id']} ({key['name']}) sent event {asked['event']} ({event_id}) to {asked['scope']}, "
+             f"{row['active_from']} to {row['expires']}")
+    return jsonify({**events.view(row), "result": what}), (201 if what == "created" else 200)
+
+
+@api_v1.route("/v1/events/<event_id>", methods=["DELETE"])
+def delete_event(event_id):
+    key = _key()
+    row = events.withdraw(key["id"], event_id)
+    if not row:
+        return api_error(404, "not_found", "this key sent no such event")
+    info(f"[api] key {key['id']} ({key['name']}) withdrew event {row['event']} ({event_id})")
+    return jsonify(events.view(row))
 
 
 @api_v1.route("/v1/generations", methods=["GET"])

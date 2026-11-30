@@ -85,6 +85,64 @@ Events can be created from within schedules with the `throw_event` action:
 }
 ```
 
+## The event's own window in templates
+
+An instruction set off by an event trigger sees the event as `_event`: `key`, `payload`, `unique_id`, `created_at`,
+`display_name`, `scope`, and (30 Nov) its own window, `active_from` and `expires`, as ISO date-times. So what an
+event sets off can carry the window on without the sender repeating it in the payload.
+
+## Events from other apps
+
+`PUT /api/v1/events/{id}` (docs/API.md "Events") lets an app with an API key send an event with a window. It is
+thrown like any other, always named `feed.<name>`, to a screen or a group. Nothing reacts unless a schedule has a
+trigger on that name.
+
+## Timed pictures: a tag on the command, a window on the picture
+
+Owner, 30 Nov. Two general pieces, neither of which knows what a picture is for:
+
+- **`generate` takes `tags` and `metadata`.** `tags` are the schedule's own words on each picture made (kept
+  through the AI tagging pass, like a person's; docs/ART_TAGS.md). `metadata` keys go into the picture's sidecar.
+- **A picture can have a showing window:** `show_from` and `show_until` in its sidecar. A date is that whole day;
+  a date and time is to the second, in this machine's time unless it carries an offset. Outside its window no
+  selecting command picks it. A bound that is there but unreadable keeps the picture out (and is logged once).
+  A copy to another bucket carries the window, as it carries the tags.
+- **`display` takes a `tag`.** `Next`, `Previous` and `Random` then choose only among the bucket's pictures
+  carrying it, favourites or not, in the bucket's order. Without a tag it is the favourites, as before. Either
+  way a picture outside its window is left out.
+- **Nothing to show is quiet.** When the tag or the windows leave nothing, the screen is left as it is and the
+  schedule log says so; it is not an error. (A bucket with no favourites at all, asked without a tag, is still the
+  error it was.)
+
+Together: an event with a window arrives; a schedule that generates takes it and files a tagged picture carrying
+the window; a schedule that displays picks from the tagged pictures.
+
+```json
+{"type": "event", "value": "feed.card", "trigger_actions": {"instructions_block": [
+  {"action": "generate", "publish": false,
+   "input": {"prompt": "{{ _event.payload.text }}"},
+   "tags": ["{{ _event.scope }}-card"],
+   "metadata": {"show_from": "{{ _event.active_from }}", "show_until": "{{ _event.expires }}"}}
+]}}
+```
+
+```json
+{"action": "display", "show": "Random", "bucket": "cloud", "tag": "work-card"}
+```
+
+The same window works for any picture: a day's set filed with today as its window, or a favourite given a
+`show_until`, drops out of every selection when the time comes.
+
+Things to know:
+
+- `Next` and `Previous` go on from the picture on the screen. If that picture isn't one of the tagged ones (the
+  screen was showing something else), they start at the first.
+- The first selection over a bucket reads every sidecar once; after that only the ones that changed.
+- Withdrawing an event (docs/API.md) doesn't remove a picture already made from it.
+
+Code: `routes/bucket_select.py`, `routes/publisher.display_from_bucket`, `routes/scheduler_handlers.py`
+(`handle_display`, `_mark_generated`). Tests: `tests/unit/test_bucket_select.py`.
+
 ## Debugging Events
 
 1. View active events and history in the Events Panel

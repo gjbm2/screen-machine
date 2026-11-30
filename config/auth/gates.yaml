@@ -62,3 +62,5 @@ rules:
   - {path: '^/api/v1/(?!openapi\.json$).+', role: key}
   - {path: '^/api/v1/generations$', methods: [POST], role: key, scope: generate, body: [publish_to]}
   - {path: '^/api/v1/generations/[^/]+$', methods: [DELETE], role: key, scope: generate}
+  #     timed events for the schedules (routes/api_v1/events.py): where a key may send is checked there
+  - {path: '^/api/v1/events(/|$)', role: key, scope: events}

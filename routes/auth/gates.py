@@ -106,7 +106,8 @@ def _key_gate(v, path, method, body):
             return api_error(401, "key_required", "this needs an API key: Authorization: Bearer smk_…",
                              {"WWW-Authenticate": 'Bearer realm="api"'})
         if r["scope"] and r["scope"] not in v.key["scopes"]:
-            return api_error(403, "scope_missing", f"this key may not {r['scope']}", needs=r["scope"])
+            may_not = {"events": "send events"}.get(r["scope"], r["scope"])
+            return api_error(403, "scope_missing", f"this key may not {may_not}", needs=r["scope"])
         for d in named:
             if "publish" not in v.key["scopes"]:
                 return api_error(403, "scope_missing", "this key may not put pictures on screens", needs="publish")
