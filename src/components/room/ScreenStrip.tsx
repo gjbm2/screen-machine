@@ -40,6 +40,7 @@ import {
   MoreHorizontal,
   Pause,
   Play,
+  History,
   RefreshCw,
   Send,
   Settings,
@@ -73,6 +74,9 @@ import {
 import { liveStateOf, useRoomLinkSelect } from "./roomLink";
 import { ArtThumb } from "./ScreenArt";
 import { ScreenEventsValues } from "./ScreenEventsValues";
+import { useRoomSchedule } from "./useRoomSchedule";
+import { throwRoomEvent } from "@/shared/api/roomSchedule";
+import { toast } from "sonner";
 import { LiveLookPanel, LiveScenePicker, useScreenLive, type ScreenLive } from "./ScreenLivePanel";
 
 const LOOK_OPEN_KEY = "sm_strip_look_open";
@@ -289,6 +293,30 @@ function PrimaryButton({ live }: { live: ScreenLive }) {
   );
 }
 
+/** Replay today for the whole room, first in More (owner, 30 Nov: "why isn't it in generator under e.g. north-screen
+ *  bucket?"): the room's own action (routes/scheduler_room.py), shown when the room's screens listen for Replay_day.
+ *  Mounted only while the menu is open. */
+function ReplayTodayItem({ screenId }: { screenId: string }) {
+  const room = useRoomLinkSelect((s) => s.status?.rooms?.find((r) => r.screens?.includes(screenId))?.id ?? null);
+  const { data } = useRoomSchedule(room);
+  const replay = data?.actions.find((a) => a.event === "Replay_day");
+  if (!replay) return null;
+  return (
+    <DropdownMenuItem
+      className={ITEM}
+      data-testid={`strip-replay-${screenId}`}
+      onSelect={() =>
+        void throwRoomEvent(replay).then(
+          () => toast.success("Replaying today"),
+          (e) => toast.error(e instanceof Error ? e.message : "Couldn't send it"),
+        )
+      }
+    >
+      <History className="h-4 w-4 text-teal-700" aria-hidden /> Replay today
+    </DropdownMenuItem>
+  );
+}
+
 /** More: with `live` (the full strip) the scene and the links too; without (the Room cards) the strip's own extras. */
 function MoreMenu({
   p,
@@ -317,6 +345,7 @@ function MoreMenu({
           THEME_CLASS,
           "max-h-[var(--radix-dropdown-menu-content-available-height)] w-64 overflow-y-auto rounded-xl p-1.5",
         )}>
+        <ReplayTodayItem screenId={p.screenId} />
         {canChoose && live && (
           <DropdownMenuItem
             className={ITEM}
