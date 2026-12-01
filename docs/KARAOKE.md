@@ -96,6 +96,7 @@ for the laptop rig (owner: the birthday karaoke on 5 Dec). Capability `karaoke`;
 | Room evals (act on the room) | `room_e2e.py` (mode, add, play, screens, mic, stop), `sonos_e2e.py` (the Sonos's controls and lyric sync by mic), `soak_e2e.py` (a session under load: new songs downloaded and prepared while others are sung on both TVs; renderer, TV pages, mic, CPU clock, answer times). All take `--volume`. `scripts/overnight-e2e --at 03:00` books them with every test suite and emails the report |
 | Vocal removal | `tools/karaoke/separate.py`, run in the karaoke venv (never in Flask) |
 | Display layer | `src/pages/DisplayPage/karaoke/KaraokeLayer.tsx`: Web Audio (backing + vocal at the guide gain), lyrics |
+| Song sets | `config/karaoke/sets/*.json`, `tools/karaoke/import_set.py` (below) |
 | Control panel | `src/pages/Karaoke/index.tsx` (`fuzzy.ts`: the library's spelling-forgiving match; `RoomMic.tsx`), `src/shared/api/karaoke.ts` |
 | Artist pictures | `routes/karaoke/pictures.py`: each song's artists' pictures, found, vetted and kept per artist (below); `src/pages/Karaoke/SongPictures.tsx` hides one |
 
@@ -233,6 +234,29 @@ for the laptop rig (owner: the birthday karaoke on 5 Dec). Capability `karaoke`;
   - The screen, for a duet only: A's lines on the left, B's on the right, both centred; each part its own colour
     (blue, pink, violet for both), sung as that colour at full brightness. With two or more singers named on the
     queue entry, the name of whoever is up shows over the line where the part changes (the first named takes A).
+
+- **Song sets** (owner, 1 Dec: "a large set (100+) of popular karaoke songs and another set (100+?) of kids popular
+  karaoke songs ... prepped overnight with a second pass over lyrics ... properly tagged in the library").
+  `config/karaoke/sets/<name>.json`: `{name, tag, sources, songs: [{artist, title, seen_in}]}`, best known first;
+  `popular.json` (tag "Karaoke favourites") and `kids.json` (tag "Kids": each song clean enough for a children's
+  party without child mode). A song may carry `find`: the search text, when its artist and title don't find it.
+  - **Tags:** a song has its own tags (`own_tags`, `store.tag_song`; `POST /api/karaoke/requests {..., tags}`,
+    `POST /api/karaoke/songs/<id>/tags {add, remove}`) beside the ones worked out from its facts; the library shows
+    and filters by them all. They stay through a retry, new facts and a merge into the song it turned out to be.
+  - **The import:** `tools/karaoke/import_set.py [set ...]` (the app's python; every set when none is named), through
+    the running app's API on this machine: each song found as the page's search finds it, asked for as Library only
+    (never queued, never played), given its set's tag; a song the library has is only tagged. Two of its songs wait
+    to be prepared at a time (`--waiting`): the worker takes a song queued to sing before any Library-only song
+    (`store.next_job`), so a singer waits for at most the song the worker is on. When every song is prepared, each
+    is referred for the careful pass, two waiting at a time (`--refine-waiting`; `--no-refine`: none). A failed song
+    is retried once. It can be stopped and started again (`~/.local/state/screen-machine/karaoke/import_sets.json`,
+    and the library itself); `--until HH:MM` asks for nothing new after that time; `--retry-failed` gives an earlier
+    run's failed songs one more go. One line per song (waited, prepared in), also in
+    `~/.cache/sm-overnight/karaoke-import.log`, and a report at the end in
+    `~/.cache/sm-overnight/karaoke-import-<date>-<time>.txt` (and `.json`).
+  - **`--dry-run`** asks for nothing: each song through the search, its lyrics looked up on LRCLIB (`--youtube`: its
+    recording too), and what it resolved to is kept (`import_sets.resolved.json`) so the import asks for exactly
+    that (`--fresh`: search again).
 
 ## The karaoke venv (per machine)
 

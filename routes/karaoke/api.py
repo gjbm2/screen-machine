@@ -4,7 +4,10 @@
   GET    /karaoke/now                      what the display page needs (polled every second), + join {url, room_karaoke}
   GET    /karaoke/search?q=&limit=              LRCLIB songs matching the text: [{artist, title, duration, synced}]
   POST   /karaoke/requests                 {q} | {url} | {artist, title, duration}: a song into the library
-                                           (+ queue: true also puts it at the end of the queue; + singers)
+                                           (+ queue: true also puts it at the end of the queue; + singers;
+                                            + tags: [names]: its own tags, joined to the ones a song there has)
+  POST   /karaoke/songs/<id>/tags          {add?: [names], remove?: [names]}: the song's own tags (a song set's:
+                                           config/karaoke/sets/), shown and filtered by with its genre and decade
   POST   /karaoke/songs/<id>/retry         a failed song again
   POST   /karaoke/songs/<id>/refine          {note?}: lyrics off: the careful pass over them (in the background, after
                                            songs being prepared) | {undo: true}: the first pass's lyrics back
@@ -229,6 +232,8 @@ def add_request():
     else:
         return _err(400, "Say which song: {q}, {url} or {artist, title, duration}.")
     song = dup or st.add_song(req)
+    if b.get("tags"):                                    # its own tags (a song set's), joined to the ones it has
+        st.tag_song(song["id"], add=b["tags"])
     if b.get("queue") == "now":                          # on now (as soon as it is ready: store.play)
         try:
             st.play(song["id"])
@@ -285,6 +290,19 @@ def refine(sid: str):
          "note": str(b.get("note") or "")[:300] or None, "times": int(r.get("times") or 0) + 1}
     st.update_song(sid, refine=r)
     return jsonify({"ok": True, "refine": r})
+
+
+@karaoke_api.post("/karaoke/songs/<sid>/tags")
+def song_tags_set(sid: str):
+    """{add?: [names], remove?: [names]}: the song's own tags (store.song_tags: a song set's tag, beside its genre
+    and decade) -> {song}."""
+    b = _body()
+    if not any(isinstance(b.get(k), (list, str)) for k in ("add", "remove")):
+        return _err(400, "Send {add: [names]} or {remove: [names]}.")
+    song = store().tag_song(sid, add=b.get("add"), remove=b.get("remove"))
+    if song is None:
+        return _err(404, "No such song.")
+    return jsonify({"song": public_song(song)})
 
 
 @karaoke_api.patch("/karaoke/songs/<sid>")

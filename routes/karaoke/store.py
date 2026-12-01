@@ -236,6 +236,9 @@ class Store:
                 for e in q:
                     if e["song_id"] == sid:
                         e["song_id"] = keep
+            own = list((self.s["songs"].get(sid) or {}).get("own_tags") or [])
+        if own:                                          # its own tags (a song set's) go with it
+            self.tag_song(keep, add=own)
         self.remove_song(sid)
 
     def find_existing(self, *, video_id: str | None = None, key: str | None = None,
@@ -273,6 +276,20 @@ class Store:
                 return None
             song.update(fields)
             self.commit()
+            return dict(song)
+
+    def tag_song(self, sid: str, add: Any = None, remove: Any = None) -> dict | None:
+        """The song's own tags (``own_tags``: see song_tags) with ``add`` joined and ``remove`` taken out, any case;
+        None for no such song."""
+        with self.lock:
+            song = self.s["songs"].get(sid)
+            if song is None:
+                return None
+            gone = {t.lower() for t in clean_tags(remove)}
+            tags = clean_tags([t for t in song.get("own_tags") or [] if t.lower() not in gone] + clean_tags(add))
+            if tags != (song.get("own_tags") or []):
+                song["own_tags"] = tags
+                self.commit()
             return dict(song)
 
     def remove_song(self, sid: str) -> bool:
@@ -1072,16 +1089,36 @@ def is_duet(s: dict) -> bool:
     return bool((s.get("duet") or {}).get("found"))
 
 
+#: A song's own tags (owner, 1 Dec: the karaoke song sets "should all be properly tagged in the library"): labels
+#: given to the song itself, beside the ones worked out from its facts: a song set's ``tag`` (config/karaoke/sets/,
+#: put on by tools/karaoke/import_set.py), or any other (POST /karaoke/songs/<id>/tags). Kept on the song
+#: (``own_tags``), so a retry, new facts and a merge into another song all leave them.
+TAG_MAX = 40
+TAGS_MAX = 12
+
+
+def clean_tags(tags: Any) -> list[str]:
+    """One tag or a list of them, tidied (spaces, length), each once (any case), at most TAGS_MAX."""
+    raw = tags if isinstance(tags, (list, tuple)) else [tags]
+    out: list[str] = []
+    for x in raw:
+        t = " ".join(str(x or "").split())[:TAG_MAX].strip() if isinstance(x, str) else ""
+        if t and t.lower() not in (o.lower() for o in out):
+            out.append(t)
+    return out[:TAGS_MAX]
+
+
 def song_tags(s: dict) -> list[str]:
-    """The library's tags for a song: its genre and its decade ("Pop", "1980s"), and "Duets"."""
-    tags = []
+    """The library's tags for a song: its own (the song sets it is in: "Kids"), its genre and its decade ("Pop",
+    "1980s"), and "Duets"."""
+    tags = clean_tags(s.get("own_tags") or [])
     if s.get("genre"):
         tags.append(str(s["genre"]))
     if isinstance(s.get("year"), int) and s["year"] > 1900:
         tags.append(f"{s['year'] // 10 * 10}s")
     if is_duet(s):
         tags.append("Duets")
-    return tags
+    return list(dict.fromkeys(tags))
 
 
 def public_song(s: dict) -> dict:
@@ -1090,6 +1127,7 @@ def public_song(s: dict) -> dict:
                                   "source_url", "offset_ms", "user_offset_ms", "created_at", "ready_at", "refine") + FACTS} | {
         "lyrics_rev": s.get("lyrics_rev") or 0,
         "lyrics": {"kind": lyr.get("kind"), "lines": len(lyr.get("lines") or [])} if lyr else None,
-        "request_kind": (s.get("request") or {}).get("kind"), "tags": song_tags(s), "writers": s.get("writers"),
+        "request_kind": (s.get("request") or {}).get("kind"), "tags": song_tags(s),
+        "own_tags": clean_tags(s.get("own_tags") or []), "writers": s.get("writers"),
         "lead_in_s": song_lead_in(s),
         "duet": is_duet(s), "duet_found": s.get("duet"), "duet_set": s.get("duet_set")}
