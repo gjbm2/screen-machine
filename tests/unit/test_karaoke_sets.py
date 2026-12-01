@@ -126,7 +126,7 @@ def test_pick_takes_the_songs_own_recording():
     cuts = [{"artist": "Bee Gees", "title": "Stayin' Alive", "duration": 93},
             {"artist": "Bee Gees", "title": "Stayin' Alive (2007 Remaster)", "duration": 284}]
     assert imp.pick(cuts, "Bee Gees", "Stayin' Alive") is cuts[0]
-    assert imp.pick(cuts, "Bee Gees", "Stayin' Alive", 285) is cuts[1]
+    assert imp.pick(cuts, "Bee Gees", "Stayin' Alive", 285) == {**cuts[1], "duration": 285}   # the set's length is asked for
     assert imp.pick(cuts[:1], "Bee Gees", "Stayin' Alive", 285) == {**cuts[0], "duration": 285}
     assert imp.plan([{"id": "s", "tag": "T", "songs": [{"artist": "Bee Gees", "title": "Stayin' Alive", "duration": 285}]}])[0]["duration"] == 285
 
@@ -281,6 +281,26 @@ def test_stopped_part_way_it_carries_on_from_the_library(tmp_path):
     assert _run(app, im2)
     assert sorted(s["title"] for s in app.songs.values()) == ["Four", "One", "Three", "Two"]   # each once
     assert all(s["status"] == "ready" for s in app.songs.values())
+
+
+def test_a_request_merged_into_the_song_it_turned_out_to_be_follows_it(tmp_path):
+    """The worker finds a request is a song the library has under another artist line (store.merge_into: the tags go
+    with it): the importer takes that song as its own, and asks for nothing again."""
+    wanted = imp.plan([{"id": "popular", "tag": "Karaoke favourites",
+                        "songs": [{"artist": "Lady Gaga & Bradley Cooper", "title": "Shallow"}]}])
+    app = PretendApp()
+    im, lines = _importer(app, wanted, tmp_path, refine=False)
+    im.step()
+    (sid, ours), = app.songs.items()
+    del app.songs[sid]                                   # merged into the one the library had
+    app.songs["kkeep000001"] = {**ours, "id": "kkeep000001", "artist": "Lady Gaga", "status": "ready",
+                                "lyrics": {"kind": "synced", "lines": 30}}
+    assert _run(app, im) and im.report()["ready"] == 1 and not im.report()["failed"]
+    assert sum(1 for _, p, _b in app.calls if p == "/requests") == 1
+    # ...and a song the library has under that other artist line is never asked for in the first place
+    im2, _ = _importer(app, wanted, tmp_path / "x", refine=False)
+    (tmp_path / "x").mkdir()
+    assert im2.step() is True and sum(1 for _, p, _b in app.calls if p == "/requests") == 1
 
 
 def test_a_song_removed_by_a_person_is_not_asked_for_again(tmp_path):

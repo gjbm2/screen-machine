@@ -239,7 +239,10 @@ for the laptop rig (owner: the birthday karaoke on 5 Dec). Capability `karaoke`;
   karaoke songs ... prepped overnight with a second pass over lyrics ... properly tagged in the library").
   `config/karaoke/sets/<name>.json`: `{name, tag, sources, songs: [{artist, title, seen_in}]}`, best known first;
   `popular.json` (tag "Karaoke favourites") and `kids.json` (tag "Kids": each song clean enough for a children's
-  party without child mode). A song may carry `find`: the search text, when its artist and title don't find it.
+  party without child mode). A song may carry `duration` (seconds): the well-known recording's length, where the
+  catalogues' first row is another edit (a film's 93 s cut of Stayin' Alive): that length is what is asked for, so
+  the worker finds the lyrics and the recording by it. And `find`: the search text, when its artist and title
+  don't find it.
   - **Tags:** a song has its own tags (`own_tags`, `store.tag_song`; `POST /api/karaoke/requests {..., tags}`,
     `POST /api/karaoke/songs/<id>/tags {add, remove}`) beside the ones worked out from its facts; the library shows
     and filters by them all. They stay through a retry, new facts and a merge into the song it turned out to be.
@@ -254,9 +257,13 @@ for the laptop rig (owner: the birthday karaoke on 5 Dec). Capability `karaoke`;
     run's failed songs one more go. One line per song (waited, prepared in), also in
     `~/.cache/sm-overnight/karaoke-import.log`, and a report at the end in
     `~/.cache/sm-overnight/karaoke-import-<date>-<time>.txt` (and `.json`).
-  - **`--dry-run`** asks for nothing: each song through the search, its lyrics looked up on LRCLIB (`--youtube`: its
-    recording too), and what it resolved to is kept (`import_sets.resolved.json`) so the import asks for exactly
-    that (`--fresh`: search again).
+  - **`--dry-run`** asks for nothing: each song through the search (never another take of it: live, acoustic,
+    a cappella), its lyrics looked up on LRCLIB, its length against the length most of LRCLIB's uploads have
+    ("LENGTH": give the song a `duration`), and with `--youtube` the recording the worker would take. What it
+    resolved to is kept (`import_sets.resolved.json`) and the import asks for exactly that; a song resolved before
+    and unchanged in the set isn't searched for again (`--fresh`: search again). `--only TEXT`: just those songs.
+    1 Dec: 292 of 292 resolved (popular 172, kids 126, 6 in both), 276 with timed lyrics on LRCLIB, 7 with plain
+    ones (the worker times those by ear), 9 already in the library.
 
 ## The karaoke venv (per machine)
 

@@ -105,8 +105,8 @@ def artist_fits(got: str, want: str) -> bool:
 
 #: In a row's title and not in the song's: another recording of it ("Love On Top (Homecoming Live)").
 OTHER_TAKES = ("live", "remix", "acoustic", "karaoke", "instrumental", "demo", "reprise", "unplugged", "stripped",
-               "session", "sessions", "orchestral", "cappella", "medley", "mashup", "rehearsal", "spanish", "extended",
-               "club", "recorded", "interpretation")
+               "session", "sessions", "orchestral", "cappella", "acapella", "medley", "mashup", "rehearsal", "spanish",
+               "extended", "club", "recorded", "interpretation")
 LENGTH_NEAR_S = 20          # as the worker's own tolerance for the YouTube recording (sources.best_video)
 
 
@@ -117,15 +117,16 @@ def other_take(got: str, want: str) -> bool:
 
 def pick(rows: list[dict], artist: str, title: str, duration: float | None = None) -> dict | None:
     """The search row a person would pick for the song: the first (best) one with its title and its artist, not
-    another take of it. With the song's length known (the set's ``duration``: the well-known recording's), the row
-    nearest it; none near: the first, with that length, so the worker looks for that recording."""
+    another take of it. With the song's length given (the set's ``duration``: the well-known recording's, where the
+    catalogues' first row is another edit), the row nearest it, and that length is what is asked for: the worker
+    finds the lyrics and the recording by it."""
     fits = [r for r in rows if title_fits(r.get("title") or "", title) and artist_fits(r.get("artist") or "", artist)
             and not other_take(r.get("title") or "", title)]
     if not fits:
         return None
     if duration:
         near = [r for r in fits if r.get("duration") and abs(r["duration"] - duration) <= LENGTH_NEAR_S]
-        return min(near, key=lambda r: abs(r["duration"] - duration)) if near else {**fits[0], "duration": duration}
+        return {**(min(near, key=lambda r: abs(r["duration"] - duration)) if near else fits[0]), "duration": duration}
     return fits[0]
 
 
@@ -290,13 +291,20 @@ class Importer:
         return f"[{', '.join(w['tags'])}] {a} – {t}"
 
     def _in_library(self, lib: dict[str, dict], w: dict, e: dict) -> dict | None:
-        """The library's own song for this one: by the id it was given, else by its names (the set's, the search's)."""
+        """The library's own song for this one: by the id it was given, else by its names (the set's, the search's),
+        else the same title by the same act as the search would match them ("Lady Gaga" for "Lady Gaga & Bradley
+        Cooper": also the song a request of ours was merged into)."""
         s = lib.get(e.get("song_id") or "")
         if s is not None:
             return s
-        keys = [w["key"]] + ([song_key(e["row"].get("artist"), e["row"].get("title"))] if e.get("row") else [])
-        for s in lib.values():
-            if s.get("status") != "failed" and any(same_key(song_key(s.get("artist"), s.get("title")), k) for k in keys):
+        names = [(w["artist"], w["title"])] + ([(e["row"].get("artist") or "", e["row"].get("title") or "")] if e.get("row") else [])
+        live = [s for s in lib.values() if s.get("status") != "failed"]
+        for s in live:
+            if any(same_key(song_key(s.get("artist"), s.get("title")), song_key(a, t)) for a, t in names):
+                return s
+        for s in live:
+            if any(title_fits(s.get("title") or "", t) and artist_fits(s.get("artist") or "", a)
+                   and not other_take(s.get("title") or "", t) for a, t in names):
                 return s
         return None
 
