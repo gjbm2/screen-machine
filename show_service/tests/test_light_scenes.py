@@ -663,7 +663,8 @@ def test_parse_lights_falls_back_and_lists_problems():
     # show.yaml as show_service reads it: the shared file with the deployment's layer (the site's appliances) over it
     from show_service import config as show_config
     got = ls.parse_lights(show_config.read_show(contract.SHOW_FILE)["lights"], real)
-    assert real == [] and got["scene_group"] == "lamps" and list(got["groups"]) == ["movers", "lamps", "remote-lights"]
+    assert real == [] and got["scene_group"] == "lamps" and list(got["groups"]) == ["movers", "lamps", "lasers", "derbies",
+                                                                                       "flashes", "remote-lights"]
     assert got["groups"]["remote-lights"]["appliances"] == ["glitterball", "pinspots"]
 
 

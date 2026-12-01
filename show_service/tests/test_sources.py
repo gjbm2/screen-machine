@@ -663,7 +663,10 @@ def test_fetch_sources_are_complete_licensed_and_small():
     f = load_fetch()
     assert f.check_sources(f.SOURCES) == []
     vocab = yaml.safe_load((contract.REPO_ROOT / "config" / "live" / "vocab.yaml").read_text(encoding="utf-8"))
-    assert set(vocab["genre"]) <= {s["genre"] for s in f.SOURCES}          # at least one per vocab genre
+    # the library covers its own genres (fetch_test_music.GENRES: the first eight), each a vocab genre; the vocab grew
+    # to 31 on 17 Oct (3af975ae0) for the listener, which a 6-10 track library can't cover one each
+    assert set(f.GENRES) <= set(vocab["genre"])
+    assert set(f.GENRES) == {s["genre"] for s in f.SOURCES}               # at least one per library genre
     assert 6 <= len(f.SOURCES) <= 10
     assert sum(s["bytes"] for s in f.SOURCES) < 80e6
     for s in f.SOURCES:

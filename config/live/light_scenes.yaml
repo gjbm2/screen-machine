@@ -691,7 +691,7 @@ scenes:
   flash-run-right:
     label: The strobes run left to right, one at a time
     layers:
-      - {id: run, fx: swell, phase: bar, period_bars: [2, 1], depth: 1.0, spread: 1.0, order: group, spread_mode: chase,
+      - {id: chase, fx: swell, phase: bar, period_bars: [2, 1], depth: 1.0, spread: 1.0, order: group, spread_mode: chase,
          attack_ms: 10, decay_ms: 110, needs: none}
     hits: {styles: [], drop: {depth: 1.0, decay_ms: 400}}
     tags: {sections: [chorus, instrumental], parts: [flash], energy: [0.55, 1.0], moods: [euphoric, playful, bright, aggressive],
@@ -699,7 +699,7 @@ scenes:
   flash-run-left:
     label: The strobes run right to left, one at a time
     layers:
-      - {id: run, fx: swell, phase: bar, period_bars: [2, 1], depth: 1.0, spread: 1.0, order: group, spread_mode: chase,
+      - {id: chase, fx: swell, phase: bar, period_bars: [2, 1], depth: 1.0, spread: 1.0, order: group, spread_mode: chase,
          flow_dir: left, attack_ms: 10, decay_ms: 110, needs: none}
     hits: {styles: [], drop: {depth: 1.0, decay_ms: 400}}
     tags: {sections: [chorus, instrumental], parts: [flash], energy: [0.55, 1.0], moods: [euphoric, playful, bright, aggressive],

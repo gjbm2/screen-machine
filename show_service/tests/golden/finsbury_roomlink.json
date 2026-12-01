@@ -242,12 +242,6 @@
    "confidence": "unknown",
    "sent_age_s": null
   },
-  "plug.dmx_power": {
-   "age_s": null,
-   "believed": null,
-   "confidence": "unknown",
-   "sent_age_s": null
-  },
   "screens.devtest": {
    "age_s": null,
    "believed": "art",
@@ -324,7 +318,7 @@
  "modes": {},
  "order": [],
  "reachable": true,
- "revision": "1aeaa32cf075",
+ "revision": "f4e21ac198b1",
  "screens": {
   "devtest": {
    "cutting": false,

@@ -2112,6 +2112,8 @@ class TypeInfo(TypedDict):
                                    # least this share of the strongest (colour_mix._Plan; a derby's coloured streaks); None: they mix
     pin: dict[str, int]            # fixtures.yaml types.<id>.pin: channels every light of the type holds unless its own pin says
                                    # otherwise (a derby's motor turn, a hazer off), so a light registered by Connect has them
+    wheel_closed: NotRequired[int]  # ofl.py: the colour wheel's closed slot's DMX value, when it has one (a laser's gate:
+                                   # colour_mix, looks.py keep a wheel-gated light dark with it)
 
 
 class FixtureInfo(TypedDict):

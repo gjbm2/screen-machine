@@ -878,6 +878,10 @@ def _png(rgb_left, rgb_right) -> bytes:
 
 def test_palette_from_the_art_through_the_room(tmp_path):
     r = Rig(tmp_path)
+    # the rig's own screens only: no rooms.json stand-ins for the room's view (7c285d06f, audit SHOW-2: the real
+    # deployment's north-screen and south-screen), and no Flask source (the real one over loopback): room's paths only
+    r.d._room_screens = None
+    r.d.cfg["art"]["sources"] = list(dmod.ART_PATHS)
     left, right = (0.9, 0.2, 0.1), (0.1, 0.3, 0.9)
     gets: list[str] = []
     catalog_body = json.dumps({"presets": {}, "palettes": {"only": {

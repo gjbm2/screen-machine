@@ -1,22 +1,6 @@
 {
  "every_screen_live": [
   {
-   "group": "lamps",
-   "id": "lamps:left",
-   "kind": "lights",
-   "label": "Lamps, left",
-   "members": [
-    "hue.se",
-    "hue.sw"
-   ],
-   "on": true,
-   "order": 0,
-   "screen": null,
-   "side": "left",
-   "via": "space",
-   "x": -0.8744
-  },
-  {
    "group": null,
    "id": "screen.south",
    "kind": "screen",
@@ -25,11 +9,27 @@
     "screen.south"
    ],
    "on": true,
-   "order": 1,
+   "order": 0,
    "screen": "south-screen",
    "side": "left",
    "via": "space",
-   "x": -0.8117
+   "x": -0.8303
+  },
+  {
+   "group": "lamps",
+   "id": "lamps:left",
+   "kind": "lights",
+   "label": "Washes (pars and Hue), left",
+   "members": [
+    "hue.se",
+    "hue.sw"
+   ],
+   "on": true,
+   "order": 1,
+   "screen": null,
+   "side": "left",
+   "via": "space",
+   "x": -0.8211
   },
   {
    "group": null,
@@ -44,13 +44,13 @@
    "screen": "north-screen",
    "side": "right",
    "via": "space",
-   "x": 0.9731
+   "x": 0.9954
   },
   {
    "group": "lamps",
    "id": "lamps:right",
    "kind": "lights",
-   "label": "Lamps, right",
+   "label": "Washes (pars and Hue), right",
    "members": [
     "hue.ne",
     "hue.nw"
@@ -60,27 +60,11 @@
    "screen": null,
    "side": "right",
    "via": "space",
-   "x": 0.9888
+   "x": 1.0
   }
  ],
  "no_room_view": [
   {
-   "group": "lamps",
-   "id": "lamps:left",
-   "kind": "lights",
-   "label": "Lamps, left",
-   "members": [
-    "hue.se",
-    "hue.sw"
-   ],
-   "on": true,
-   "order": 0,
-   "screen": null,
-   "side": "left",
-   "via": "space",
-   "x": -0.8744
-  },
-  {
    "group": null,
    "id": "screen.south",
    "kind": "screen",
@@ -89,11 +73,27 @@
     "screen.south"
    ],
    "on": true,
-   "order": 1,
+   "order": 0,
    "screen": "south-screen",
    "side": "left",
    "via": "space",
-   "x": -0.8117
+   "x": -0.8303
+  },
+  {
+   "group": "lamps",
+   "id": "lamps:left",
+   "kind": "lights",
+   "label": "Washes (pars and Hue), left",
+   "members": [
+    "hue.se",
+    "hue.sw"
+   ],
+   "on": true,
+   "order": 1,
+   "screen": null,
+   "side": "left",
+   "via": "space",
+   "x": -0.8211
   },
   {
    "group": null,
@@ -108,13 +108,13 @@
    "screen": "north-screen",
    "side": "right",
    "via": "space",
-   "x": 0.9731
+   "x": 0.9954
   },
   {
    "group": "lamps",
    "id": "lamps:right",
    "kind": "lights",
-   "label": "Lamps, right",
+   "label": "Washes (pars and Hue), right",
    "members": [
     "hue.ne",
     "hue.nw"
@@ -124,27 +124,11 @@
    "screen": null,
    "side": "right",
    "via": "space",
-   "x": 0.9888
+   "x": 1.0
   }
  ],
  "recorded_view": [
   {
-   "group": "lamps",
-   "id": "lamps:left",
-   "kind": "lights",
-   "label": "Lamps, left",
-   "members": [
-    "hue.se",
-    "hue.sw"
-   ],
-   "on": true,
-   "order": 0,
-   "screen": null,
-   "side": "left",
-   "via": "space",
-   "x": -0.8744
-  },
-  {
    "group": null,
    "id": "screen.south",
    "kind": "screen",
@@ -153,11 +137,27 @@
     "screen.south"
    ],
    "on": false,
-   "order": 1,
+   "order": 0,
    "screen": "south-screen",
    "side": "left",
    "via": "space",
-   "x": -0.8117
+   "x": -0.8303
+  },
+  {
+   "group": "lamps",
+   "id": "lamps:left",
+   "kind": "lights",
+   "label": "Washes (pars and Hue), left",
+   "members": [
+    "hue.se",
+    "hue.sw"
+   ],
+   "on": true,
+   "order": 1,
+   "screen": null,
+   "side": "left",
+   "via": "space",
+   "x": -0.8211
   },
   {
    "group": null,
@@ -172,13 +172,13 @@
    "screen": "north-screen",
    "side": "right",
    "via": "space",
-   "x": 0.9731
+   "x": 0.9954
   },
   {
    "group": "lamps",
    "id": "lamps:right",
    "kind": "lights",
-   "label": "Lamps, right",
+   "label": "Washes (pars and Hue), right",
    "members": [
     "hue.ne",
     "hue.nw"
@@ -188,7 +188,7 @@
    "screen": null,
    "side": "right",
    "via": "space",
-   "x": 0.9888
+   "x": 1.0
   }
  ]
 }

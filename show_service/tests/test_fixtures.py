@@ -18,7 +18,7 @@ import yaml
 
 from show_service import contract
 from show_service import fixtures as fx
-from show_service.tests.test_ofl import PAR, SPOT
+from show_service.tests.test_ofl import PAR, SPOT, shape_ok
 
 SHOW = yaml.safe_load(contract.SHOW_FILE.read_text())
 LAMPS = SHOW.get("lamps")
@@ -80,9 +80,20 @@ def load(tmp, text: str, **kw) -> contract.RigView:
 
 
 # -- the real files ----------------------------------------------------------------------------------------------------
+def _planned_setup_lines() -> set[str]:
+    """The setup file's "no such light (kept)" lines for a planned bar's parts (space.yaml bars, not connected yet):
+    such a part keeps how it points on the bar (api.PLANNED_SETUP_KEYS, owner 28 Nov), so those lines are right."""
+    from show_service import space
+    added = contract.SPACE_ADDED_FILE
+    sv = space.build_view(yaml.safe_load(contract.SPACE_FILE.read_text()),
+                          yaml.safe_load(added.read_text()) if added.exists() else None)
+    planned = {pt["id"] for b in (sv.get("bars") or {}).values() for pt in b["parts"].values()}
+    return {f"{fx.SETUP_NAME}: setup for {fid}: no such light (kept)" for fid in planned}
+
+
 def test_the_real_fixtures_yaml_loads_clean_and_matches_patch_yaml():
     v = fx.load(lamps=LAMPS, looks=SHOW.get("looks"))
-    assert v["error"] is None and v["problems"] == [], v["problems"]
+    assert v["error"] is None and set(v["problems"]) <= _planned_setup_lines(), v["problems"]
     patch = yaml.safe_load(contract.PATCH_FILE.read_text())
     devices = patch["devices"]
     assert set(v["fixtures"]) == set(devices)
@@ -93,9 +104,12 @@ def test_the_real_fixtures_yaml_loads_clean_and_matches_patch_yaml():
         assert f["light"] == d.get("light") and f["placement"] == d.get("placement")
         assert f["type"] == type_of[d["profile"]] and f["role"] is None and f["zone"]
         assert f["latency"]["source"]["rise"] == "unset"                     # nothing measured for a lamp yet
-    assert all(o["enabled"] is False for o in v["outputs"].values())
+    # the screens and the Hue lamps stay on room_service (their outputs off); the GigBAR rig's DMX universe is on since
+    # 27-29 Nov (dmx-a: the Pknight node plus the virtual node; its bars and hazer still planned, so no fixtures yet)
+    assert v["outputs"]["screens"]["enabled"] is False and v["outputs"]["hue"]["enabled"] is False
+    assert all(o["driver"] == "artnet" for k, o in v["outputs"].items() if o["enabled"])
     assert v["groups"]["around"] == ["hue.ne", "hue.se", "hue.sw", "hue.nw"]
-    assert v["nodes"] == {} and sorted(v["types"]) == ["sm-hue", "sm-screen"]
+    assert {"sm-hue", "sm-screen"} <= set(v["types"])
     assert all(fx._is_id(x) for k in ("outputs", "types", "fixtures", "groups") for x in v[k])
     hs = fx.hue_settings(v["outputs"]["hue"], patch)
     assert hs == {**{k: patch["hue"][k] for k in fx.HUE_KEYS}, "streamer": patch["hue"].get("streamer", "room"),
@@ -108,7 +122,8 @@ def test_the_real_view_has_the_contract_shapes():
     for o in v["outputs"].values():
         assert set(o) == set(contract.OutputConfig.__annotations__)
     for t in v["types"].values():
-        assert set(t) == set(contract.TypeInfo.__annotations__) and t["kind"] in contract.FIXTURE_KINDS
+        assert shape_ok(t, contract.TypeInfo)
+        assert t["kind"] in contract.FIXTURE_KINDS
     for f in v["fixtures"].values():
         assert set(f) == set(contract.FixtureInfo.__annotations__)
         assert set(f["latency"]) == set(contract.LatencyView.__annotations__)
@@ -641,7 +656,7 @@ def test_generic_types_have_channels_labels_and_encode():
         assert t["source"] == "builtin" and t["kind"] == "lamp" and fx.TYPE_LABELS[tid] == label
         assert t["footprint"] == len(chans) == len(t["channels"]) and f"({len(chans)} channel" in label
         assert [c["name"] for c in t["channels"]] == list(chans) and all(c["default"] == fx.GENERIC_DEFAULTS.get(c["name"], 0) for c in t["channels"])
-        assert set(t) == set(contract.TypeInfo.__annotations__)
+        assert shape_ok(t, contract.TypeInfo)
     assert fx.BUILTIN_TYPES["generic-dimmer"]["attrs"] == ["intensity"]
     assert fx.BUILTIN_TYPES["generic-mover"]["attrs"] == ["intensity", "colour", "pan", "tilt"]   # driven now
     assert [c["attr"] for c in fx.BUILTIN_TYPES["generic-mover"]["channels"]] == ["pan", "tilt", "intensity",
@@ -886,7 +901,7 @@ def test_generic_mover_rests_at_centre():
 def test_generic_mover_full_is_sixteen_bit_and_rests_centred_and_open():
     t = fx.BUILTIN_TYPES["generic-mover-full"]
     ch = {c["name"]: c for c in t["channels"]}
-    assert t["footprint"] == 13 and set(t) == set(contract.TypeInfo.__annotations__)
+    assert t["footprint"] == 13 and shape_ok(t, contract.TypeInfo)
     assert (ch["Pan"]["fine"], ch["Tilt"]["fine"], ch["Pan"]["res"]) == (1, 3, 2)
     assert ch["Pan"]["ranges"][0]["dmx"] == [0, 65535] and ch["Pan fine"]["attr"] == "other"
     assert (ch["Pan"]["default"], ch["Tilt"]["default"], ch["Shutter"]["default"]) == (128, 128, 8)
@@ -1040,7 +1055,10 @@ def test_the_real_setup_file_reads():
     doc = yaml.safe_load(p.read_text())
     assert doc["version"] == 1 and isinstance(doc["fixtures"], dict)
     v = fx.load(lamps=LAMPS, looks=SHOW.get("looks"), added_path=contract.FIXTURES_ADDED_FILE, setup_path=p)
-    assert v["error"] is None and not [x for x in v["problems"] if x.startswith(fx.SETUP_NAME)], v["problems"]
+    # a planned bar's part keeps its setup under its id until it is connected (_planned_setup_lines)
+    kept = _planned_setup_lines()
+    assert v["error"] is None and not [x for x in v["problems"] if x.startswith(fx.SETUP_NAME) and x not in kept], \
+        v["problems"]
 
 
 def test_a_light_added_with_tags_keeps_them(hand):

@@ -34,7 +34,7 @@ import numpy as np
 import pytest
 
 from show_service import __main__ as main_mod
-from show_service import contract, midi, structure, vban
+from show_service import contract, midi, practice, structure, vban
 from show_service.harmony import Harmony
 from show_service.midi import RELEASED, T_OFF, T_ON, VEL_ON, Piano
 from show_service.situations import NoteTap, Situations
@@ -75,7 +75,7 @@ class Rig:
         self.sess = SESS
         self.view: contract.PianoView = dict(main_mod.NEUTRAL_PIANO_VIEW)   # type: ignore[assignment]
         self._pv = types.SimpleNamespace(_voice=self.piano, tap=self.tap, _pv_last=0.0, _vel_ema=None, _vel_t=None,
-                                         _midi_mod=midi)
+                                         _midi_mod=midi, _practice=practice.PracticeRead())
         self.health = {"streams": {STREAM: {"kind": "midi", "state": "streaming", "test": True}}}
         ctx = contract.BrainContext(publish=lambda m: None, health=lambda: self.health, notes=self.tap,
                                     piano=lambda: self.view)

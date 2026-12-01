@@ -490,7 +490,8 @@ def test_brain_end_to_end(tmp_path, monkeypatch):
                                "quiet": {"stream": "test-audio", "gate_below": 0.05}},
                 "lamps": real.get("lamps"), "director": real.get("director"),
                 "listener": {"music_gate": "dsp"},
-                "ml": {"enabled": False}}                    # Stage 4's worker: test_stage4_end_to_end runs it
+                "ml": {"enabled": False},                    # Stage 4's worker: test_stage4_end_to_end runs it
+                "rig": {"enabled": False}}                   # the real fixtures.yaml's dmx-a is live: never the room's lights
     show_file = tmp_path / "show.yaml"
     show_file.write_text(yaml.safe_dump(settings, sort_keys=False))
     vibes_file = tmp_path / "vibes.yaml"
@@ -761,7 +762,8 @@ def test_stage4_end_to_end(tmp_path, monkeypatch):
                                "talking": {**real["situations"]["talking"], "stream": "test-audio"},
                                "midi": real["situations"]["midi"]},
                 "lamps": real["lamps"], "director": real["director"], "listener": real["listener"], "ml": ml,
-                "genre_map": real["genre_map"], "structure": real["structure"]}
+                "genre_map": real["genre_map"], "structure": real["structure"],
+                "rig": {"enabled": False}}                   # the real fixtures.yaml's dmx-a is live: never the room's lights
     show_file = tmp_path / "show.yaml"
     show_file.write_text(yaml.safe_dump(settings, sort_keys=False))
     vibes_file = tmp_path / "vibes.yaml"
@@ -1159,6 +1161,11 @@ def test_stage5_end_to_end(tmp_path, monkeypatch):
     types_dir = tmp_path / "fixture-types"
     (types_dir / "ofl" / "e2e").mkdir(parents=True)
     (types_dir / "ofl" / "e2e" / "par.json").write_text(json.dumps(E2E_PAR))
+    for t in fx["types"].values():                              # the real file's own OFL types (the GigBAR's parts,
+        f = t.get("file") if isinstance(t, dict) else None     # 27 Nov), copied beside it: read only
+        if f and f != "ofl/e2e/par.json" and (contract.FIXTURE_TYPES_DIR / f).is_file():
+            (types_dir / f).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(contract.FIXTURE_TYPES_DIR / f, types_dir / f)
     lamps = sorted(f for f, d in fx["fixtures"].items() if d.get("output") == "hue")
     light_of = {f: fx["fixtures"][f]["light"] for f in lamps}
     screens = sorted(f for f, d in fx["fixtures"].items() if d.get("type") == "sm-screen")
@@ -1263,19 +1270,23 @@ def test_stage5_end_to_end(tmp_path, monkeypatch):
                       f"{np.median(gaps) * 1000:.1f} ms p99 {np.percentile(gaps, 99) * 1000:.1f} ms")
         assert 48.0 <= rate <= 51.0 and np.percentile(gaps, 99) < 0.045, (rate, np.percentile(gaps, 99))
         chan = {i: f for i, f in enumerate(lamps)}                 # FakeHueBridge: channel i = lamps[i]
-        xy_err, bri = [], {f: [] for f in lamps}
+        xy_err, bri, lit = [], {f: [] for f in lamps}, 0
         for t, cmds, pal_t in sends:
             assert sorted(c[0] for c in cmds) == list(range(len(lamps))), cmds
             for ch, x, y, b in cmds:
                 f = chan[ch]
                 bri[f].append(b)
+                if b <= 0:                                      # dark (a beat pulse's trough): no colour to compare,
+                    continue                                    # room's xy_bri sends its white point
+                lit += 1
                 if isinstance(pal_t, dict) and f in pal_t:
                     ex, ey = _xy_of(pal_t[f])
                     xy_err.append(max(abs(x - ex), abs(y - ey)) / 0xFFFF)
         report.append(f"hue xy vs the director's colour: p50 {np.median(xy_err):.4f} p95 "
                       f"{np.percentile(xy_err, 95):.4f} (xy units); bri range " + ", ".join(
                           f"{f} {min(v)}..{max(v)}" for f, v in bri.items()))
-        assert len(xy_err) > 0.9 * len(sends) * len(lamps) and np.percentile(xy_err, 95) < 0.01
+        assert lit > 0.5 * len(sends) * len(lamps), (lit, len(sends))
+        assert len(xy_err) > 0.9 * lit and np.percentile(xy_err, 95) < 0.01
         key = [f for f in lamps if roles[f] != roles[lamps[0]]]
         last = {chan[ch]: (x, y) for ch, x, y, _ in sends[-1][1]}
         assert len({last[f] for f in lamps}) >= 2 and key, last  # the roles differ on the lamps (extend vs key)

@@ -119,6 +119,11 @@ def install_fakes(monkeypatch) -> None:
     receiver.Receiver = Receiver
 
     artnet = types.ModuleType("show_service.artnet_out")      # records what it is given; sends nothing
+    # the wire's constants and pure helpers stay real: artnet_lan (through preview, through api) imports them
+    from show_service import artnet_out as real_artnet
+    for k in ("ARTNET_ID", "GRID_HZ", "HEADER", "MAX_HZ", "MIN_GAP_S", "OP_DMX", "PORT", "PROT_VER", "REPHASE_SKIP",
+              "UNIVERSE_SIZE", "build_artdmx", "grid_tick", "next_seq"):
+        setattr(artnet, k, getattr(real_artnet, k))
 
     class OutConfig:
         def __init__(self):
@@ -419,10 +424,14 @@ def test_python_m_show_service_with_the_brain(tmp_path):
     port, dead = _free_port(), _free_port()
     assert contract.BUS_PORT not in (port, dead) and 8700 not in (port, dead)
     show_yaml = tmp_path / "show.yaml"
-    show_yaml.write_text(f"version: 1\nroom:\n  url: http://127.0.0.1:{dead}\n")
+    # rig off (the rollback): the real fixtures.yaml has a live Art-Net output since 29 Nov (dmx-a: the Pknight node
+    # and the virtual node), and a test must never send to the room's lights
+    show_yaml.write_text(f"version: 1\nroom:\n  url: http://127.0.0.1:{dead}\nrig:\n  enabled: false\n")
     state_dir = tmp_path / "state"
     env = {k: v for k, v in os.environ.items() if not k.startswith("SHOW_")}
     env.update(PYTHONUNBUFFERED="1", HOME=str(tmp_path), OPENAI_API_KEY="")
+    from show_service import score_sheet                  # the score warm-up's interpreter (23 Oct) is the real one
+    env.setdefault("SM_SCORE_PYTHON", str(score_sheet.PYTHON))   # (read only), not one under the tmp HOME
     log_path = tmp_path / "show.log"
     with open(log_path, "wb") as log:
         p = subprocess.Popen([sys.executable, "-m", "show_service", "--port", str(port), "--host", "127.0.0.1",
@@ -454,15 +463,15 @@ def test_python_m_show_service_with_the_brain(tmp_path):
                                                         "player", "ml", "structure", "listener", "cues", "director",
                                                         "rig"}
             assert body["ml"]["state"] in ("failed", "backoff"), body["ml"]   # HOME is tmp: no ML venv there
-            # Stage 5: the rig reads the real fixtures.yaml (read only): six fixtures, every output off, no problems
+            # Stage 5 with show.yaml rig.enabled false (the rollback): no registry, no outputs, no driver threads (the
+            # real registry loading is test_fixtures' and test_e2e stage 5's, on a copy with its outputs re-pointed)
             rig = body["rig"]
-            assert rig["enabled"] is True and rig["registry"]["counts"]["fixtures"] == 6, rig["registry"]
-            assert rig["registry"]["problems"] == [] and rig["registry"]["error"] is None, rig["registry"]
-            assert {o["state"] for o in rig["outputs"].values()} == {"off"}, rig["outputs"]
+            assert rig["enabled"] is False and rig["registry"] is None and rig["outputs"] == {}, rig
             assert rig["hue"]["state"] == "off" and not [t for t in body["threads"] if t.startswith("show-out-")]
             code, hs = _get(f"http://127.0.0.1:{port}/api/v1/hue/status")
-            assert code == 200 and hs["state"] == "idle" and "fixtures.yaml" in hs["detail"], hs   # 68's four words
-            assert body["brain"]["components"]["director"]["patch"]["from"] == "fixtures.yaml"
+            assert code == 200 and hs["state"] == "idle", hs
+            assert body["brain"]["components"]["director"]["patch"]["from"] in ("fixtures.yaml", "patch.yaml"), \
+                body["brain"]["components"]["director"]["patch"]
             assert body["brain"]["components"]["structure"]["context"] is None or isinstance(
                 body["brain"]["components"]["structure"]["context"], dict)
             assert all(v == "ok" for v in body["modules"].values()), body["modules"]
@@ -681,6 +690,7 @@ def test_brain_wiring_with_fake_components(monkeypatch, tmp_path):
         # files come from the options, test kwargs on top
         sd = tmp_path / "state"
         assert made["director"].kw == {"log_path": sd / "director.jsonl", "vibes_path": tmp_path / "vibes.yaml",
+                                       "taste_path": sd / "treatment_taste.json",       # README S5.33 (29 Oct)
                                        "patch_path": __import__("pathlib").Path("p.yaml")}
         assert made["listener"].kw == {"log_path": sd / "listener.jsonl", "llm": "fake-llm",
                                        "clips_dir": sd / "listen" / "clips"}

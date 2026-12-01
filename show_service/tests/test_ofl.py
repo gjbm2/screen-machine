@@ -30,6 +30,14 @@ _C = {"type": "ColorIntensity"}
 
 # Flash Professional LED PAR 64 SLIM 7x10W RGBW Mk2 (open-fixture-library.org/flash-professional/
 # led-par-64-slim-7x10w-rgbw-mk2, MIT). Trimmed: Color / Macro keeps 3 of its 41 capabilities; 4 of 9 modes.
+def shape_ok(d, td) -> bool:
+    """``d`` has every key of TypedDict ``td`` but its NotRequired ones (contract.py's string annotations hide them from
+    __optional_keys__), and no other."""
+    ann = td.__annotations__
+    req = {k for k, a in ann.items() if not getattr(a, "__forward_arg__", str(a)).startswith("NotRequired[")}
+    return req <= set(d) <= set(ann)
+
+
 PAR = {
     "$schema": "https://raw.githubusercontent.com/OpenLightingProject/open-fixture-library/master/schemas/fixture.json",
     "name": "LED PAR 64 SLIM 7x10W RGBW Mk2",
@@ -136,7 +144,7 @@ def test_rgbw_par_with_dimmer_fine_dimmer_and_strobe():
     assert ch["Strobe"]["attr"] == "shutter" and ch["Strobe"]["default"] == 0      # its Open range starts at 0
     assert "fine" not in ch["Red"]                                                 # the mode doesn't carry Red fine
     assert set(contract.AttrChannel.__annotations__) >= set().union(*(c.keys() for c in info["channels"]))
-    assert set(info) == set(contract.TypeInfo.__annotations__)
+    assert shape_ok(info, contract.TypeInfo)
 
 
 def test_sixteen_bit_emitters_get_their_fine_offsets():
