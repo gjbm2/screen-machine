@@ -3,7 +3,7 @@
 
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
-import { BaseLanding, GRACE_MS, MAX_WAIT_MS, RECENT_MS } from "./baseLanding.ts";
+import { BaseLanding, GRACE_MS, KEYED_MAX_MS, MAX_WAIT_MS, RECENT_MS } from "./baseLanding.ts";
 
 function rig() {
   mock.timers.enable({ apis: ["setTimeout"] });
@@ -78,5 +78,31 @@ test("dispose drops waiting captions", () => {
   bl.dispose();
   tick(MAX_WAIT_MS);
   assert.deepEqual(shown, []);
+  done();
+});
+
+test("a caption naming its picture waits for that picture, not the one landing just before it (1 Dec)", () => {
+  const { bl, shown, tick, done } = rig();
+  bl.started(); // change 1 (A) under way
+  bl.whenLanded(() => shown.push("capB"), "https://host/output/_screens/x/000003.jpg?t=1"); // B's caption, early
+  tick(1500);
+  bl.landed("/output/_screens/x/000002.jpg"); // A lands: B's caption must wait
+  assert.deepEqual(shown, []);
+  bl.started();
+  tick(1000);
+  bl.landed("/output/_screens/x/000003.jpg?t=9"); // B lands
+  assert.deepEqual(shown, ["capB"]);
+  bl.whenLanded(() => shown.push("again"), "/output/_screens/x/000003.jpg"); // its picture is up: at once
+  assert.deepEqual(shown, ["capB", "again"]);
+  done();
+});
+
+test("a named caption whose picture never lands still shows by the cap", () => {
+  const { bl, shown, tick, done } = rig();
+  bl.whenLanded(() => shown.push("cap"), "/output/_screens/x/000007.jpg");
+  tick(KEYED_MAX_MS - 1);
+  assert.deepEqual(shown, []);
+  tick(2);
+  assert.deepEqual(shown, ["cap"]);
   done();
 });

@@ -468,7 +468,7 @@ def _publish_clip_of(still: Path, publish_destination_id: str, result: dict, pla
 
 
 # ─── overlay helper ────────────────────────────────────────────────────────
-def _send_overlay_prompt(screen_id: str, metadata: dict[str, Any]) -> None:
+def _send_overlay_prompt(screen_id: str, metadata: dict[str, Any], base: str | None = None) -> None:
     """
     Fire an overlay to the given screen with whatever fields we can find
     in the metadata dict.  Missing keys are simply rendered blank.
@@ -477,7 +477,8 @@ def _send_overlay_prompt(screen_id: str, metadata: dict[str, Any]) -> None:
     dest = get_destination(screen_id)                 # already cached by _load_json_once
 
     substitutions = {
-        "PROMPT_TEXT"   : metadata.get("prompt", ""),
+        # what was drawn (the refiner's prompt) when there is one, as the picture's info shows (owner, 1 Dec)
+        "PROMPT_TEXT"   : metadata.get("final_prompt") or metadata.get("refined_prompt") or metadata.get("prompt", ""),
         "WORKFLOW_TEXT" : metadata.get("workflow", ""),
         "SEED"          : metadata.get("seed", ""),
         "GENERATION_TIME_SECONDS": metadata.get("generation_time_seconds", ""),
@@ -495,6 +496,7 @@ def _send_overlay_prompt(screen_id: str, metadata: dict[str, Any]) -> None:
         clear=True,
         fadein=1200,            # eases in after the picture
         with_base=True,         # the TV holds it until the picture has cross-faded in
+        base=base,              # ... that picture: the screen state's still url
     )
     
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1159,18 +1161,16 @@ def _publish_to_destination(
             # the prompt overlay goes up with the picture: at once, or when a picture still being fitted to the
             # screen lands (owner, 19 Nov: "it showed the overlay immediately but didn't then upload photo until a
             # minute later ... overlay only when the image landed")
-            if not silent and effective_metadata:
-                def show_prompt():
-                    _send_overlay_prompt(publish_destination_id, effective_metadata)
-                if not _when_placed(making, show_prompt):
-                    show_prompt()
-
-            # what the screen shows, as one document, once its file has landed (routes/screen_state.py)
+            # what the screen shows, as one document, once its file has landed (routes/screen_state.py); its caption
+            # goes with it, naming the still it belongs to
             def write_state():
                 from routes import screen_state
                 # the bucket copy's name too: a still's clip names its still by it (_publish_clip_of)
-                screen_state.placed(dest["id"], base_output_dir / f"{dest['id']}{screen_extension}",
-                                    {**(effective_metadata or {}), "filename": bucket_filename or source_filepath.name})
+                st = screen_state.placed(dest["id"], base_output_dir / f"{dest['id']}{screen_extension}",
+                                         {**(effective_metadata or {}), "filename": bucket_filename or source_filepath.name})
+                if not silent and effective_metadata:
+                    _send_overlay_prompt(publish_destination_id, effective_metadata,
+                                         base=((st or {}).get("still") or {}).get("url"))
             if not _when_placed(making, write_state):
                 write_state()
 

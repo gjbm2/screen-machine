@@ -67,6 +67,8 @@ interface Props {
   src: string;
   /** The old picture's width / height: the transition is shown in that shape, fitted as the picture is. */
   aspect: number | null;
+  /** The old picture: the video's poster, so frames a slow decoder hasn't produced yet show it, not black (1 Dec). */
+  poster?: string | null;
   displayMode: Fit;
   /** It covers the screen (or gave up): the base can change under it. */
   onCovered: () => void;
@@ -75,7 +77,7 @@ interface Props {
 }
 
 
-export function TransitionLayer({ src, aspect, displayMode, onCovered, onDone }: Props) {
+export function TransitionLayer({ src, aspect, poster, displayMode, onCovered, onDone }: Props) {
   const ref = useRef<HTMLVideoElement | null>(null);
   const [phase, setPhase] = useState<"loading" | "in" | "out">("loading");
   const cb = useRef({ onCovered, onDone });
@@ -130,10 +132,10 @@ export function TransitionLayer({ src, aspect, displayMode, onCovered, onDone }:
     >
       {aspect ? (
         <div style={boxFor(aspect, displayMode)}>
-          <video ref={ref} src={src} muted playsInline preload="auto" style={{ width: "100%", height: "100%", objectFit: "fill" }} />
+          <video ref={ref} src={src} poster={poster ?? undefined} muted playsInline preload="auto" style={{ width: "100%", height: "100%", objectFit: "fill" }} />
         </div>
       ) : (
-        <video ref={ref} src={src} muted playsInline preload="auto" style={mediaStyle(displayMode)} />
+        <video ref={ref} src={src} poster={poster ?? undefined} muted playsInline preload="auto" style={mediaStyle(displayMode)} />
       )}
     </div>
   );

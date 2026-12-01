@@ -209,6 +209,7 @@ def send_overlay(
     fadein=0,
     job_id=None,
     with_base=False,
+    base=None,
 ):
     # Only overlay/template files may be read; anything else is literal HTML
     file_path = find_template_file(html)
@@ -262,6 +263,9 @@ def send_overlay(
         "job_id": job_id,  # Add job_id to the WebSocket message
         # the caption of the picture being published: the TV shows it once that picture has faded in
         "with_base": bool(with_base),
+        # which picture it belongs to (the screen state's still url): the TV waits for exactly that one, so a second
+        # change close behind the first can't take the first one's caption (1 Dec)
+        **({"base": base} if base else {}),
     }
 
     if not job_id and not final_html:

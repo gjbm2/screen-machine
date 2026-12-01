@@ -18,6 +18,8 @@ interface OverlayMessage {
   fadein?: number;
   /** The caption of the picture being published with it (routes/publisher.py): shown once that picture is up. */
   with_base?: boolean;
+  /** The picture it belongs to (the screen state's still url): shown once that one has landed. */
+  base?: string;
 }
 
 /** How long overlays replaced by a `clear` take to fade out (they used to vanish in one frame). */
@@ -37,7 +39,7 @@ export default function useOverlayWebSocket(
   accept?: () => boolean,
   // Optional (controlled page only): runs `show` for a picture's caption once that picture is on glass
   // (art/baseLanding.ts). Without it, captions show on arrival as before.
-  whenBaseLands?: (show: () => void) => void,
+  whenBaseLands?: (show: () => void, base?: string | null) => void,
 ) {
   const acceptRef = useRef(accept);
   acceptRef.current = accept;
@@ -94,6 +96,7 @@ export default function useOverlayWebSocket(
 
           const { html, duration, position, clear, fadein } = msg;
           const withBase = !!msg.with_base;
+          const base: string | null = typeof msg.base === "string" ? msg.base : null;
           const displayTime = Math.max(0, typeof duration === "number" ? duration : 5000);
 
           const show = () => {
@@ -133,7 +136,7 @@ export default function useOverlayWebSocket(
           defer(() => {
             if (acceptRef.current && !acceptRef.current()) return;
             show();
-          });
+          }, base);
         } catch (err) {
           console.error("Overlay message failed:", err);
         }

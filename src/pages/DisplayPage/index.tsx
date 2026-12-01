@@ -178,7 +178,7 @@ function DisplayPage() {
   // A published picture's caption waits until that picture has cross-faded in (art/baseLanding.ts).
   const baseLanding = useMemo(() => new BaseLanding(), []);
   useEffect(() => () => baseLanding.dispose(), [baseLanding]);
-  const whenBaseLands = useCallback((show: () => void) => baseLanding.whenLanded(show), [baseLanding]);
+  const whenBaseLands = useCallback((show: () => void, base?: string | null) => baseLanding.whenLanded(show, base), [baseLanding]);
 
   useOverlayWebSocket(
     screenId,
@@ -516,6 +516,7 @@ function DisplayPage() {
   const [transition, setTransition] = useState<{ for: string; url: string | null; aspect?: number | null; covered: boolean } | null>(null);
   const playedTransitions = useRef(new Set<string>());
   const transitionBusyRef = useRef(false);
+  const landAfterTransition = useRef<string | null>(null);
   transitionBusyRef.current = !!(transition && (transition.url || !transition.covered));
   const [incomingShown, setIncomingShown] = useState(false);
   const incomingMediaRef = useRef<ArtMediaHandle>(null);
@@ -524,6 +525,7 @@ function DisplayPage() {
     if (!visibleSrc) {
       setVisibleSrc(currentSrc);
       setShouldPlay(true);
+      baseLanding.landed(currentSrc);
       return;
     }
     if (frozen || incoming) return;
@@ -539,6 +541,7 @@ function DisplayPage() {
         setPendingSrc(null);
         setVideoKey(key);
         setShouldPlay(true);
+        baseLanding.landed(target);
       });
       return;
     }
@@ -591,7 +594,10 @@ function DisplayPage() {
         setShouldPlay(true);
         setIncoming(null);
         setIncomingShown(false);
-        baseLanding.landed();
+        // under a transition still playing, the picture isn't seen yet: it lands when the transition has gone (its
+        // caption came up over the transition, 1 Dec)
+        if (transitionBusyRef.current) landAfterTransition.current = incoming.src;
+        else baseLanding.landed(incoming.src);
       }, CROSSFADE_MS + 50);
     });
     return () => {
@@ -840,9 +846,15 @@ function DisplayPage() {
           <TransitionLayer
             src={transition.url}
             aspect={transition.aspect ?? null}
+            poster={visibleSrc}
             displayMode={displayMode}
             onCovered={() => setTransition((t) => (t && !t.covered ? { ...t, covered: true } : t))}
-            onDone={() => setTransition((t) => (t ? { ...t, url: null, covered: true } : t))}
+            onDone={() => {
+              setTransition((t) => (t ? { ...t, url: null, covered: true } : t));
+              const landed = landAfterTransition.current;
+              landAfterTransition.current = null;
+              if (landed) baseLanding.landed(landed);
+            }}
           />
         </LayerBoundary>
       )}

@@ -11,15 +11,30 @@
 export const GRACE_MS = 3000;
 export const MAX_WAIT_MS = 8000;
 export const RECENT_MS = 2000;
+/** A caption that names its picture waits for it this long at most: a change with a transition (~15 s) lands after. */
+export const KEYED_MAX_MS = 25000;
 
 interface Waiter {
   show: () => void;
   timer: ReturnType<typeof setTimeout> | null;
+  /** The picture it belongs to (its path), when the publisher named it: shown only once that one has landed. */
+  key?: string | null;
+}
+
+/** A picture's address as a path, so a caption's `base` and the page's src compare (origin and ?query dropped). */
+export function baseKey(src: string | null | undefined): string | null {
+  if (!src) return null;
+  try {
+    return new URL(src, "http://x").pathname;
+  } catch {
+    return src.split("?")[0];
+  }
 }
 
 export class BaseLanding {
   private busy = false;
   private landedAt = Number.NEGATIVE_INFINITY;
+  private landedKey: string | null = null;
   private waiting: Waiter[] = [];
   private now: () => number;
 
@@ -30,18 +45,31 @@ export class BaseLanding {
   /** A base change has started (the new picture is decoding or fading in). */
   started(): void {
     this.busy = true;
-    for (const w of this.waiting) this.arm(w, MAX_WAIT_MS);
+    for (const w of this.waiting) this.arm(w, w.key ? KEYED_MAX_MS : MAX_WAIT_MS);
   }
 
-  /** The new picture is fully on glass. */
-  landed(): void {
+  /** The new picture is fully on glass (`src`: which one, when known). */
+  landed(src?: string | null): void {
     this.busy = false;
     this.landedAt = this.now();
+    this.landedKey = baseKey(src);
     this.flush();
   }
 
-  /** Run `show` once the base it belongs to is on glass. */
-  whenLanded(show: () => void): void {
+  /** Run `show` once the base it belongs to is on glass. With `base` (the picture the publisher named): only once
+   *  that one has landed, so a second change close behind can't take this caption (1 Dec). */
+  whenLanded(show: () => void, base?: string | null): void {
+    const key = baseKey(base);
+    if (key) {
+      if (!this.busy && this.landedKey === key) {
+        show();
+        return;
+      }
+      const keyed: Waiter = { show, timer: null, key };
+      this.waiting.push(keyed);
+      this.arm(keyed, KEYED_MAX_MS);
+      return;
+    }
     if (!this.busy && this.now() - this.landedAt < RECENT_MS) {
       show();
       return;
@@ -70,6 +98,7 @@ export class BaseLanding {
   }
 
   private flush(): void {
-    for (const w of [...this.waiting]) this.release(w);
+    // a caption that names its picture goes up only with that picture; others with whatever landed
+    for (const w of [...this.waiting]) if (!w.key || w.key === this.landedKey) this.release(w);
   }
 }
