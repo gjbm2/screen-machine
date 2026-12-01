@@ -129,6 +129,10 @@ def check(body, key, local=False, now=None):
     display = body.get("display_name")
     if display is not None and (not isinstance(display, str) or len(display) > 120):
         raise Refused("bad_request", "display_name is text of up to 120 characters")
+    # a draft (payload.draft: a picture to make now and show later, when it is approved) is delivered at once, however
+    # far ahead its `from` is: the schedule makes its card without showing it (owner, 1 Dec; notion-bot 056)
+    if payload.get("draft") is True and start > now:
+        start = now
     return {"event": PREFIX + name, "scope": scope, "from": body.get("from"),
             "active_from": start.replace(microsecond=0), "expires": end.replace(microsecond=0),
             "payload": payload, "display_name": display}

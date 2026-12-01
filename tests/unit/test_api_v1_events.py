@@ -198,3 +198,13 @@ def test_a_minute_step_that_ends_early_does_not_end_the_next_block(house):
     house.run(minutes=3)
     acts = [a for _, d, a, _ in house.actions if d == "cloud"]
     assert "generate" in acts and "display" in acts and "publish" not in acts
+
+
+def test_a_draft_is_delivered_at_once_even_when_its_from_is_ahead(house):
+    """notion-bot 056: a post's picture is drawn as a draft straight away (shown later, once approved), though the
+    item's own `from` is 10 minutes or days ahead."""
+    house.install("cloud", CLOUD)
+    house.api.put("/api/v1/events/d1", json={"event": "card", "scope": "work", "from": "2026-12-03", "until": "2026-12-03",
+                                             "payload": {"text": "Cake", "draft": True}})
+    house.run(minutes=2)
+    assert [a for _, d, a, _ in house.actions if d == "cloud"] == ["generate"]
