@@ -481,38 +481,89 @@ def _failed(screen: str, row: dict) -> None:
         pass
 
 
+def next_instruction(screen: str) -> dict | None:
+    """The `display` a screen's own Next event runs (its live top schedule, templated against its context as the
+    scheduler would), or None when it has no Next."""
+    from routes.scheduler_utils import get_current_context, process_instruction_jinja
+    from routes.scheduler import scheduler_schedule_stacks
+    stack = scheduler_schedule_stacks.get(screen) or []
+    top = stack[-1] if stack else {}
+    for t in top.get("triggers") or []:
+        if t.get("type") == "event" and t.get("value") == "Next":
+            for ins in (t.get("trigger_actions") or {}).get("instructions_block") or []:
+                if ins.get("action") == "display":
+                    return process_instruction_jinja(dict(ins), get_current_context(screen) or {"vars": {}}, screen)
+    return None
+
+
+def replay_walk(screen: str, display: dict, current: str | None, limit: int = 200) -> list:
+    """The pictures a screen's Next walks from `current` until it is back there, or round once from the first when
+    `current` isn't among them: the same chooser the scheduler's display runs (routes/publisher.choose_from_bucket),
+    in a sandbox that shows nothing. [(bucket, filename), ...], starting and ending on the start."""
+    from routes.publisher import choose_from_bucket
+    kw = {k: display.get(k) for k in ("bucket", "tag", "day")}
+    nxt = choose_from_bucket(screen, "Next", current=current or "", **kw)
+    if not nxt.get("filename"):
+        return []
+    back = choose_from_bucket(screen, "Previous", current=nxt["filename"], **kw)
+    start = (back["bucket"], current) if current and back.get("filename") == current else (nxt["bucket"], nxt["filename"])
+    walk, at = [start], start[1]
+    for _ in range(limit):
+        step = choose_from_bucket(screen, "Next", current=at, **kw)
+        if not step.get("filename"):
+            break
+        walk.append((step["bucket"], step["filename"]))
+        if step["filename"] == start[1]:
+            break
+        at = step["filename"]
+    return walk
+
+
 def day_replay(screen: str, day: str | None = None) -> dict:
     """A day's pictures on `screen` as the in-app replay plays them (owner, 30 Nov: "a view of the screen ... like
-    Loope ... then replay today", not the TVs; "how would I replay another day?"). Today: from the picture the screen
-    shows round the day's set (its `day_set`) and back to it, as the Replay_day trigger walks it. Another day (`day`,
-    YYYY-MM-DD, from its `day_sets`): from that day's first picture round and back. Each step carries the transition
-    made for that pair, if any. `days` lists the days it can replay, newest first."""
+    Loope ... then replay today", not the TVs; 1 Dec: "the same replaying logic ... on the same scheduler code in a
+    sandbox"): the screen's own Next (its schedule's `display`), walked with the scheduler's chooser without showing
+    anything, from the picture it shows round and back; another day (`day`) is the same Next scoped to that day.
+    Each step carries the transition made for that pair, if any. `days` lists the days it can replay, newest first."""
     from datetime import date
+    from routes.bucketer import bucket_path
+    from routes.bucket_select import pool_days, resolve_day, _facts
     from routes.clips import published_still
-    from routes.scheduler_utils import get_current_context
-    vars_ = (get_current_context(screen) or {}).get("vars") or {}
-    today = date.today().isoformat()
-    sets = vars_.get("day_sets") if isinstance(vars_.get("day_sets"), dict) else {}
-    day = day or today
-    paths = vars_.get("day_set") if day == today and vars_.get("day_set") else sets.get(day)
-    items = [Path(p) for p in paths or [] if isinstance(p, str) and Path(p).exists()]
-    showing = published_still(screen) if day == today else None
-    names = [p.name for p in items]
-    at = names.index(showing) if showing in names else 0
-    ring = items[at:] + items[:at]
-    walk = ring + ring[:1] if len(ring) > 1 else ring
+    display = next_instruction(screen)
+    if not display:
+        return {"screen": screen, "day": day, "days": [], "theme": None, "steps": [],
+                "error": "this screen's schedule has no Next"}
+    buckets = display.get("bucket") or [screen]
+    buckets = [buckets] if isinstance(buckets, str) else list(buckets)
+    tag = display.get("tag")
+    shown_day = resolve_day(display.get("day") or "latest")
+    if shown_day == "latest":
+        shown_day = max((pool_days(b, tag=tag) or "" for b in buckets), default="") or None
+    day = resolve_day(day) or shown_day
+    scoped = {**display, "day": day}
+    current = published_still(screen) if day == shown_day else None
+    walk = replay_walk(screen, scoped, current)
     steps, prev = [], None
-    for p in walk:
+    for b, name in walk:
+        p = bucket_path(b) / name
         t = _made(origin(prev), origin(p)) if prev else None
         steps.append({
-            "name": p.name,
-            "url": f"/output/{p.parent.name}/{p.name}",
-            "thumb": f"/output/{p.parent.name}/thumbnails/{p.name}.jpg",
+            "name": name,
+            "url": f"/output/{b}/{name}",
+            "thumb": f"/output/{b}/thumbnails/{name}.jpg",
             "transition": {"url": t.get("url"), "seconds": clip_seconds(t), "idea": t.get("idea")} if t else None,
         })
         prev = p
-    themes = vars_.get("day_themes")
-    theme = themes.get(day) if isinstance(themes, dict) else None
-    days = sorted({*(d for d, v in sets.items() if isinstance(v, list) and v), *([today] if vars_.get("day_set") else [])},
-                  reverse=True)
-    return {"screen": screen, "day": day, "days": days, "theme": theme if isinstance(theme, str) else None, "steps": steps}
+    days = set()
+    for b in buckets:
+        from routes.bucketer import ALLOWED_EXT
+        for f in bucket_path(b).iterdir():
+            if f.is_file() and f.suffix.lower() in ALLOWED_EXT:
+                tags, _, _, made = _facts(f)
+                if made and (not tag or tag in tags):
+                    days.add(made)
+    from routes.scheduler_utils import get_current_context
+    themes = ((get_current_context(screen) or {}).get("vars") or {}).get("day_themes")
+    theme = themes.get(day) if isinstance(themes, dict) and day else None
+    return {"screen": screen, "day": day, "days": sorted(days, reverse=True)[:30],
+            "theme": theme if isinstance(theme, str) else None, "steps": steps}

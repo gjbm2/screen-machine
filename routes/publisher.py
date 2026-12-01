@@ -1359,62 +1359,40 @@ def get_published_info(publish_destination_id: str) -> dict:
         error(f"Error in get_published_info: {e}")
         return {}
 
-def display_from_bucket(
-    publish_destination_id: str,
-    mode: str,
-    silent: bool = False,
-    bucket: str | None = None,
-    tag: str | None = None,
-) -> dict:
-    """
-    Display an image from a bucket based on the specified mode.
-    
-    Args:
-        publish_destination_id: ID of the destination to display to
-        mode: Display mode - "Next", "Random", "Previous", or "Blank"
-        silent: If True, suppress overlay display
-        bucket: whose favourites (default the destination's own), e.g. the Library's (owner, 25 Nov: "show
-            favourites from library"); a still's clip comes with it as from any bucket
-        tag: choose only among the bucket's pictures carrying this tag, favourites or not (owner, 30 Nov: "a
-            specified (optional) tag scopes the selection logic for a given command")
-
-    A picture outside its own showing window (its sidecar's show_from / show_until; routes/bucket_select.py) is never
-    chosen. When that, or the tag, leaves nothing to show, nothing changes on the screen and the answer is
-    {"success": True, "nothing": True}: a schedule can ask for "a card if there is one" without a test.
-
-    Returns:
-        dict with success status and optional error message
-    """
-    bucket = bucket or publish_destination_id
-    debug(f"display_from_bucket called for {publish_destination_id} with mode={mode}, silent={silent}")
-    
-    if mode not in ["Next", "Random", "Previous", "Blank"]:
-        error(f"Invalid display mode: {mode}. Must be 'Next', 'Random', 'Previous', or 'Blank'.")
-        return {"success": False, "error": f"Invalid display mode: {mode}. Must be 'Next', 'Random', 'Previous', or 'Blank'."}
-
-    if mode == "Blank":
-        debug(f"Using blank mode for {publish_destination_id}")
-        return publish_to_destination(
-            source="",
-            publish_destination_id=publish_destination_id,
-            blank=True,
-            silent=silent
-        )
-
+def choose_from_bucket(publish_destination_id: str, mode: str, bucket=None, tag: str | None = None,
+                       day: str | None = None, current: str | None = None) -> dict:
+    """What a display of `mode` would put up, without putting it up: {"filename", "bucket"}, or {"nothing": True}
+    when the scope leaves nothing, or {"error": ...}. `current`: what the screen shows (default: what it does show).
+    display_from_bucket shows it; the app's replay walks a screen's Next with it in a sandbox (routes/transitions.py),
+    so the two can't drift apart (owner, 1 Dec)."""
+    if isinstance(bucket, str) and "," in bucket:
+        bucket = [b.strip() for b in bucket.split(",") if b.strip()]
+    buckets = list(bucket) if isinstance(bucket, (list, tuple)) and bucket else [bucket or publish_destination_id]
+    bucket = buckets[0]
     from routes import bucket_select
-    chosen_from = bucket_select.pool(bucket, tag=tag)
+    where = {}                                # a chosen name -> its bucket
+    chosen_from = {"files": [], "candidates": 0}
+    if len(buckets) > 1 and day and str(day).strip().lower() == "latest":   # the newest day across them all
+        from routes.bucket_select import pool_days
+        day = max((pool_days(b, tag=tag) for b in buckets), default=None) or day
+    for b in buckets:
+        got = bucket_select.pool(b, tag=tag, day=day)
+        chosen_from["candidates"] += got["candidates"]
+        for f in got["files"]:
+            if f not in where:
+                where[f] = b
+    chosen_from["files"] = sorted(where) if len(buckets) > 1 else list(where)
     favorites = chosen_from["files"]          # the favourites, or with a tag every picture carrying it; in window
     debug(f"Found {len(favorites)} of {chosen_from['candidates']} to choose from in bucket {bucket}"
           + (f" tagged {tag}" if tag else ""))
 
     if not favorites:
-        if not tag and not chosen_from["candidates"]:
+        if not tag and not day and not chosen_from["candidates"]:
             error(f"No favorites found in bucket {bucket}.")
-            return {"success": False, "error": f"No favorites found in bucket {bucket}."}
-        return {"success": True, "nothing": True}
+            return {"error": f"No favorites found in bucket {bucket}."}
+        return {"nothing": True}
 
-    published_info = get_published_info(publish_destination_id)
-    current_image = published_info.get("published")
+    current_image = current if current is not None else get_published_info(publish_destination_id).get("published")
     debug(f"Current published image for {publish_destination_id}: {current_image}")
     
     if mode == "Next" or mode == "Previous":
@@ -1448,8 +1426,72 @@ def display_from_bucket(
         filename = random.choice(favorites)
         debug(f"Random mode - selected: {filename}")
 
+    return {"filename": filename, "bucket": where.get(filename, bucket)}
+
+
+def display_from_bucket(
+    publish_destination_id: str,
+    mode: str,
+    silent: bool = False,
+    bucket: str | None = None,
+    tag: str | None = None,
+    day: str | None = None,
+    transition: bool = False,
+) -> dict:
+    """
+    Display an image from a bucket based on the specified mode.
+    
+    Args:
+        publish_destination_id: ID of the destination to display to
+        mode: Display mode - "Next", "Random", "Previous", or "Blank"
+        silent: If True, suppress overlay display
+        bucket: whose favourites (default the destination's own), e.g. the Library's (owner, 25 Nov: "show
+            favourites from library"); a still's clip comes with it as from any bucket
+        tag: choose only among the bucket's pictures carrying this tag, favourites or not (owner, 30 Nov: "a
+            specified (optional) tag scopes the selection logic for a given command")
+        day: choose only among the bucket's pictures made that day ("today", "yesterday" or a date), favourites or
+            not (routes/bucket_select.py; owner, 1 Dec)
+        transition: change with the transition made for the pair, if there is one, as a schedule's publish does
+
+    A picture outside its own showing window (its sidecar's show_from / show_until; routes/bucket_select.py) is never
+    chosen. When that, or the tag, leaves nothing to show, nothing changes on the screen and the answer is
+    {"success": True, "nothing": True}: a schedule can ask for "a card if there is one" without a test.
+
+    Returns:
+        dict with success status and optional error message
+    """
+    # bucket: one, or several (a list, or names with commas): with a tag or a day the choice runs over all of them in
+    # made order, e.g. a room's day set made across its screens (owner, 1 Dec)
+    if isinstance(bucket, str) and "," in bucket:
+        bucket = [b.strip() for b in bucket.split(",") if b.strip()]
+    buckets = list(bucket) if isinstance(bucket, (list, tuple)) and bucket else [bucket or publish_destination_id]
+    bucket = buckets[0]
+    debug(f"display_from_bucket called for {publish_destination_id} with mode={mode}, silent={silent}")
+    
+    if mode not in ["Next", "Random", "Previous", "Blank"]:
+        error(f"Invalid display mode: {mode}. Must be 'Next', 'Random', 'Previous', or 'Blank'.")
+        return {"success": False, "error": f"Invalid display mode: {mode}. Must be 'Next', 'Random', 'Previous', or 'Blank'."}
+
+    if mode == "Blank":
+        debug(f"Using blank mode for {publish_destination_id}")
+        return publish_to_destination(
+            source="",
+            publish_destination_id=publish_destination_id,
+            blank=True,
+            silent=silent
+        )
+
+    chosen = choose_from_bucket(publish_destination_id, mode, bucket=buckets if len(buckets) > 1 else bucket,
+                                tag=tag, day=day)
+    if chosen.get("error"):
+        error(chosen["error"])
+        return {"success": False, "error": chosen["error"]}
+    if chosen.get("nothing"):
+        return {"success": True, "nothing": True}
+    filename, where = chosen["filename"], {chosen["filename"]: chosen["bucket"]}
+
     from routes.bucket_api import bucket_path
-    image_path = bucket_path(bucket) / filename
+    image_path = bucket_path(where.get(filename, bucket)) / filename
     debug(f"Image path constructed: {image_path}")
 
     if not image_path.exists():
@@ -1460,7 +1502,8 @@ def display_from_bucket(
         source=image_path,
         publish_destination_id=publish_destination_id,
         skip_bucket=True,
-        silent=silent
+        silent=silent,
+        transition=transition,
     )
     
     debug(f"publish_to_destination result: {'success' if result.get('success') else 'failed'}")

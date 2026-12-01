@@ -13,7 +13,7 @@ from routes.scheduler_handlers import (
     handle_sleep, handle_wait, handle_unload, handle_device_media_sync,
     handle_device_wake, handle_device_sleep, handle_set_var, handle_terminate,
     handle_random_choice, handle_generate, handle_animate, handle_display,
-    handle_import_var, handle_export_var, handle_reason, handle_log, handle_throw_event, handle_device_standby, handle_purge, handle_publish, handle_overlay, handle_for_each,
+    handle_import_var, handle_export_var, handle_reason, handle_log, handle_throw_event, handle_device_standby, handle_purge, handle_tag, handle_publish, handle_overlay, handle_for_each,
     handle_set_mode, handle_set_auto, handle_room_state
 )
 from routes.scheduler_utils import (
@@ -113,13 +113,15 @@ def get_current_schema() -> Dict[str, Any]:
         return {"title": "Error", "description": f"Error loading schema: {str(e)}", "type": "object", "properties": {}}
 
 # === Schedule Resolver ===
-def _event_keys(publish_destination, value, active_events):
+def _event_keys(publish_destination, value, active_events, exact=()):
     """The event names a trigger's value takes at this destination: itself, or with a trailing * every queued name
-    that starts with what comes before it, in name order."""
+    that starts with what comes before it, in name order, except names another trigger of the schedule names exactly
+    (the more specific trigger takes those: "feed.next" beside "feed.*"; owner, 1 Dec)."""
     if not (isinstance(value, str) and value.endswith("*")):
         return [value]
     stem = value[:-1]
-    return sorted(k for k in list(active_events.get(publish_destination) or {}) if isinstance(k, str) and k.startswith(stem))
+    return sorted(k for k in list(active_events.get(publish_destination) or {})
+                  if isinstance(k, str) and k.startswith(stem) and k not in exact)
 
 
 def resolve_schedule(schedule: Dict[str, Any], now: datetime, publish_destination: str, include_initial_actions: bool = False, context: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
@@ -335,7 +337,9 @@ def resolve_schedule(schedule: Dict[str, Any], now: datetime, publish_destinatio
                 # A value ending in * takes a family of names ("feed.*": every event another app sent, 30 Nov); the
                 # one taken is the trigger's event from here on (_event.key says which).
                 event_entry = None
-                for candidate in _event_keys(publish_destination, event_key, active_events):
+                exact = {t.get("value") for t in schedule.get("triggers", [])
+                         if t.get("type") == "event" and isinstance(t.get("value"), str) and not t["value"].endswith("*")}
+                for candidate in _event_keys(publish_destination, event_key, active_events, exact):
                     event_entry = pop_next_event(publish_destination, candidate, now, event_trigger_mode=True)
                     if event_entry:
                         event_key = candidate
@@ -595,6 +599,8 @@ def run_instruction(instruction: Dict[str, Any], context: Dict[str, Any], now: d
             result = handle_device_standby(processed_instruction, context, now, output, publish_destination)
         elif action == "purge":
             result = handle_purge(processed_instruction, context, now, output, publish_destination)
+        elif action == "tag":
+            result = handle_tag(processed_instruction, context, now, output, publish_destination)
         elif action == "publish":
             result = handle_publish(processed_instruction, context, now, output, publish_destination)
         elif action == "for_each":

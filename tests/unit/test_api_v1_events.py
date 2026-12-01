@@ -163,3 +163,18 @@ def test_one_sent_inside_its_window_is_taken_at_once(house):
     house.run(minutes=2)
     (_, dest, action, ins), = house.actions
     assert dest == "cloud" and ins["metadata"] == {"show_from": "2026-12-01T09:00:00", "show_until": "2026-12-01T18:00:00"}
+
+
+def test_an_exact_trigger_takes_its_event_before_a_family_trigger(house):
+    """the-beast: "feed.next" steps the day on; "feed.*" draws a card for everything else, and must not draw one for
+    a next (owner, 1 Dec): a trigger naming the event exactly takes it first."""
+    house.install("cloud", {"triggers": [
+        {"type": "event", "value": "feed.*", "trigger_actions": {"instructions_block": [
+            {"action": "generate", "publish": False, "input": {"prompt": "{{ _event.payload.text }}"}}]}},
+        {"type": "event", "value": "feed.next", "trigger_actions": {"instructions_block": [
+            {"action": "display", "show": "Next", "tag": "approved", "day": "latest"}]}}]})
+    house.api.put("/api/v1/events/n1", json={"event": "next", "scope": "work", "until": "2026-12-01T18:00"})
+    house.api.put("/api/v1/events/c1", json={"event": "card", "scope": "work", "until": "2026-12-01T18:00",
+                                             "payload": {"text": "Cake in the kitchen"}})
+    house.run(minutes=2)
+    assert sorted(a for _, d, a, _ in house.actions if d == "cloud") == ["display", "generate"]

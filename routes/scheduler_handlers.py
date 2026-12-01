@@ -389,8 +389,12 @@ def handle_generate(instruction, context, now, output, publish_destination):
             batch_id = f"batch_{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:8]}"
             
             # Prepare metadata for the batch images
+            # what the refiner made of the prompt, so the picture's info shows what was drawn (owner, 1 Dec)
+            done = next((r for r in response or [] if isinstance(r, dict) and r.get("actual_final_prompt")), {})
             batch_metadata = {
                 "prompt": prompt,
+                **({"refined_prompt": done["actual_refined_prompt"]} if done.get("actual_refined_prompt") else {}),
+                **({"final_prompt": done["actual_final_prompt"]} if done.get("actual_final_prompt") else {}),
                 "workflow": workflow,
                 "refiner": refiner,
                 "batch_id": batch_id,
@@ -642,15 +646,23 @@ def handle_display(instruction, context, now, output, publish_destination):
     display_service = get_display_service()
     
     # bucket: another bucket's favourites (the Library's), else this screen's own
-    bucket = (instruction.get("bucket") or "").strip() or None
+    bucket = instruction.get("bucket")      # one bucket, or several (a list, or names with commas)
+    bucket = [str(b).strip() for b in bucket if str(b).strip()] or None if isinstance(bucket, list) \
+        else (str(bucket or "").strip() or None)
     # tag: only the pictures carrying it, favourites or not (routes/bucket_select.py)
     tag = str(instruction.get("tag") or "").strip() or None
+    # day: only the pictures made that day ("today", "yesterday", a date; routes/bucket_select.py), so a screen's
+    # Next / Previous walk its day with no list (owner, 1 Dec)
+    day = str(instruction.get("day") or "").strip() or None
+    transition = str(instruction.get("transition", "")).strip().lower() in ("true", "1", "yes")
     result = display_service(
         publish_destination_id=publish_destination,
         mode=show,
         silent=instruction.get("silent", False),
         **({"bucket": bucket} if bucket else {}),
         **({"tag": tag} if tag else {}),
+        **({"day": day} if day else {}),
+        **({"transition": True} if transition else {}),
     )
 
     if not result.get("success"):
@@ -659,7 +671,8 @@ def handle_display(instruction, context, now, output, publish_destination):
         return False
 
     show_type = show.lower()
-    what = (f"picture tagged {tag}" if tag else "favorite") + (f" from {bucket}" if bucket else "")
+    what = (f"picture tagged {tag}" if tag else "picture" if day else "favorite") + (f" from {day}" if day else "") \
+        + (f" from {bucket}" if bucket else "")
     message = f"Nothing to display: no {what} to show now" if result.get("nothing") else f"Displayed {show_type} {what}"
     log_schedule(message, publish_destination, now, output)
     return False
@@ -1834,6 +1847,26 @@ def handle_throw_event(instruction, context, now, output, publish_destination):
         log_schedule(error_msg, publish_destination, now, output)
 
     return False  # Don't unload the schedule
+
+def handle_tag(instruction, context, now, output, publish_destination):
+    """Add tags to pictures (owner, 1 Dec: e.g. a day's chosen picture is tagged `approved`, so Next / Previous are a
+    display scoped by tag and day, with no list). `files`: a path, a name in this screen's bucket, or a list of them
+    (Jinja); an empty one tags nothing. `tags`: the words to add (kept through the AI tagging pass, as generate's)."""
+    import ast
+    files = instruction.get("files")
+    if isinstance(files, str):
+        text = files.strip()
+        try:
+            files = ast.literal_eval(text) if text.startswith("[") else [text]
+        except (ValueError, SyntaxError):
+            files = [text]
+    files = [str(f).strip() for f in (files or []) if f and str(f).strip()]
+    if not files:
+        log_schedule("Tag: nothing to tag", publish_destination, now, output)
+        return False
+    _mark_generated(files, publish_destination, instruction.get("tags"), None, publish_destination, now, output)
+    return False
+
 
 def handle_purge(instruction, context, now, output, publish_destination):
     """

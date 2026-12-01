@@ -92,9 +92,10 @@ def test_a_picture_outside_its_window_is_not_in_the_pool_tag_or_favourite(bucket
                      "always.jpg": {"tags": ["card"]},
                      "broken.jpg": {"tags": ["card"], "show_until": "whenever"}},
            favourites=["over.jpg", "always.jpg", "today.jpg"])
-    assert bs.pool("cloud", tag="card", now=NOW) == {"files": ["today.jpg", "always.jpg"], "candidates": 5}
+    # with a tag the choice is the folder's pictures in made (name) order, listed or not (1 Dec)
+    assert bs.pool("cloud", tag="card", now=NOW) == {"files": ["always.jpg", "today.jpg"], "candidates": 5}
     assert bs.pool("cloud", now=NOW) == {"files": ["always.jpg", "today.jpg"], "candidates": 3}
-    assert bs.pool("cloud", tag="card", now=datetime(2026, 12, 4, 9, 0))["files"] == ["later.jpg", "always.jpg"]
+    assert bs.pool("cloud", tag="card", now=datetime(2026, 12, 4, 9, 0))["files"] == ["always.jpg", "later.jpg"]
 
 
 def test_a_changed_sidecar_is_read_again(bucket):
@@ -198,3 +199,111 @@ def test_a_purge_whose_tag_comes_out_empty_removes_nothing(bucket, monkeypatch, 
     assert called == [] and "skipped" in out[-1]
     sh.handle_purge({"action": "purge", "days": 30}, {}, NOW, out, "cloud")                    # no tag: as it always was
     assert called == [{"publish_destination_id": "cloud", "include_favorites": False, "days": 30}]
+
+
+# ---------------------------------------------------------------- a day, and a screen's Next (owner, 1 Dec)
+
+DAY = {"tags": ["approved"], "when_generated": "2026-12-03T06:01:00"}
+YDAY = {"tags": ["approved"], "when_generated": "2026-12-02T06:01:00"}
+
+
+def test_a_day_scopes_to_the_pictures_made_that_day_listed_or_not(bucket):
+    folder = bucket("cloud", {"d1.jpg": DAY, "y1.jpg": YDAY, "reject.jpg": {"tags": [], "when_generated": "2026-12-03T06:01:00"}})
+    (folder / "bucket.json").write_text(json.dumps({"sequence": [], "favorites": []}))      # on no list at all
+    assert bs.pool("cloud", day="today", now=NOW)["files"] == ["d1.jpg", "reject.jpg"]
+    assert bs.pool("cloud", tag="approved", day="today", now=NOW)["files"] == ["d1.jpg"]
+    assert bs.pool("cloud", tag="approved", day="yesterday", now=NOW)["files"] == ["y1.jpg"]
+    assert bs.pool("cloud", tag="approved", day="2026-12-02", now=NOW)["files"] == ["y1.jpg"]
+
+
+def test_latest_is_the_newest_day_that_has_any(bucket):
+    bucket("cloud", {"y1.jpg": YDAY, "y2.jpg": YDAY})
+    # before the day's set is made (06:00), the screen's day is still yesterday's
+    assert bs.pool("cloud", tag="approved", day="latest", now=NOW)["files"] == ["y1.jpg", "y2.jpg"]
+
+
+def test_next_walks_a_day_made_across_two_buckets_in_made_order_with_transitions_asked_for(bucket, monkeypatch):
+    bucket("north", {"20261203-0301-a.jpg": DAY, "20261203-0303-c.jpg": DAY, "20261202-0301-y.jpg": YDAY})
+    bucket("south", {"20261203-0302-b.jpg": DAY, "20261203-0304-d.jpg": DAY})
+    asked = []
+    real = publisher.publish_to_destination
+    monkeypatch.setattr(publisher, "publish_to_destination",
+                        lambda source, publish_destination_id, **kw: (asked.append(kw.get("transition")),
+                                                                      real(source, publish_destination_id, **kw))[1])
+    for _ in range(5):
+        publisher.display_from_bucket("north", "Next", bucket=["north", "south"], tag="approved", day="latest",
+                                      transition=True)
+    assert bucket.shown == ["20261203-0301-a.jpg", "20261203-0302-b.jpg", "20261203-0303-c.jpg",
+                            "20261203-0304-d.jpg", "20261203-0301-a.jpg"]
+    assert asked == [True] * 5
+    publisher.display_from_bucket("north", "Previous", bucket="north,south", tag="approved", day="latest")
+    assert bucket.shown[-1] == "20261203-0304-d.jpg"
+
+
+def test_the_apps_replay_walks_exactly_what_the_screens_next_shows(bucket):
+    """The in-app replay (routes/transitions.replay_walk) runs the scheduler's own chooser in a sandbox: from the
+    picture showing, round the day and back, the same pictures as pressing Next on the screen (owner, 1 Dec)."""
+    from routes.transitions import replay_walk
+    bucket("north", {"20261203-0301-a.jpg": DAY, "20261203-0303-c.jpg": DAY, "x.jpg": {"tags": []}})
+    bucket("south", {"20261203-0302-b.jpg": DAY})
+    display = {"action": "display", "show": "Next", "bucket": ["north", "south"], "tag": "approved", "day": "latest"}
+    walk = replay_walk("north", display, current="20261203-0302-b.jpg")
+    assert [n for _, n in walk] == ["20261203-0302-b.jpg", "20261203-0303-c.jpg", "20261203-0301-a.jpg",
+                                    "20261203-0302-b.jpg"]
+    assert [b for b, _ in walk] == ["south", "north", "north", "south"]
+    bucket.shown.append("20261203-0302-b.jpg")              # the screen shows b; Next on it, three times
+    for _ in range(3):
+        publisher.display_from_bucket("north", "Next", bucket=display["bucket"], tag="approved", day="latest")
+    assert bucket.shown[1:] == [n for _, n in walk[1:]]
+    # a picture that isn't in the day: once round from the first
+    assert [n for _, n in replay_walk("north", display, current="x.jpg")] == [
+        "20261203-0301-a.jpg", "20261203-0302-b.jpg", "20261203-0303-c.jpg", "20261203-0301-a.jpg"]
+
+
+def test_the_tag_instruction_tags_the_picture_and_empty_tags_nothing(bucket):
+    folder = bucket("north", {"a.jpg": {"tags": []}})
+    out = []
+    sh.handle_tag({"action": "tag", "files": str(folder / "a.jpg"), "tags": ["approved"]}, {"vars": {}}, NOW, out, "north")
+    assert "approved" in json.loads((folder / "a.jpg.json").read_text())["tags"]
+    sh.handle_tag({"action": "tag", "files": "", "tags": ["approved"]}, {"vars": {}}, NOW, out, "north")
+    assert out[-1].endswith("Tag: nothing to tag")
+
+
+def test_an_age_purge_also_clears_old_pictures_that_are_on_no_list(bucket, monkeypatch, tmp_path):
+    """the-beast kept 3 of every 4 candidates in its folder but never listed them, so 30-day purges never reached
+    them (~6,000 by 1 Dec). Favourites and what the screen shows stay; new ones wait their 30 days."""
+    import routes.bucketer as bk
+    import routes.utils as ru
+    monkeypatch.setattr(bk, "bucket_path", lambda b: tmp_path / b)
+    monkeypatch.setattr(bk, "load_meta", lambda b: json.loads((tmp_path / b / "bucket.json").read_text()))
+    monkeypatch.setattr(bk, "save_meta", lambda b, m: (tmp_path / b / "bucket.json").write_text(json.dumps(m)))
+    monkeypatch.setattr(ru, "_load_json_once", lambda *a, **k: [{"id": "beast", "has_bucket": True}])
+    folder = bucket("beast", {"listed-old.jpg": {}, "fav-old.jpg": {}, "new.jpg": {}}, favourites=["fav-old.jpg"])
+    for n in ("orphan-old.jpg", "orphan-new.jpg", "showing-old.jpg"):
+        (folder / n).write_bytes(b"picture")
+    meta = json.loads((folder / "bucket.json").read_text())
+    meta["published_meta"] = {"filename": "showing-old.jpg"}
+    (folder / "bucket.json").write_text(json.dumps(meta))
+    old = NOW.timestamp() - 40 * 86400
+    for n in ("listed-old.jpg", "fav-old.jpg", "orphan-old.jpg", "showing-old.jpg"):
+        os.utime(folder / n, (old, old))
+    bk.purge_bucket("beast", days=30)
+    assert sorted(p.name for p in folder.glob("*.jpg")) == ["fav-old.jpg", "new.jpg", "orphan-new.jpg", "showing-old.jpg"]
+
+
+def test_reindex_keeps_a_list_of_entries_and_adds_only_what_is_missing(bucket, monkeypatch, tmp_path):
+    """Re-index compared names with {"file": ...} entries: every file was appended and every entry dropped, so the
+    bucket's list became its whole folder (the-beast, 1 Dec)."""
+    import routes.bucketer as bk
+    import routes.utils as ru
+    monkeypatch.setattr(bk, "bucket_path", lambda b: tmp_path / b)
+    monkeypatch.setattr(bk, "load_meta", lambda b: json.loads((tmp_path / b / "bucket.json").read_text()))
+    saved = {}
+    monkeypatch.setattr(bk, "save_meta", lambda b, m: saved.update(m))
+    monkeypatch.setattr(ru, "_load_json_once", lambda *a, **k: [{"id": "beast", "has_bucket": True}])
+    monkeypatch.setattr(bk, "extract_metadata", lambda *a, **k: False)
+    monkeypatch.setattr("routes.publisher.generate_thumbnail", lambda *a, **k: None)
+    folder = bucket("beast", {"b.jpg": {}, "a.jpg": {}})
+    (folder / "new.jpg").write_bytes(b"picture")
+    bk.reindex_bucket("beast")
+    assert saved["sequence"] == [{"file": "b.jpg"}, {"file": "a.jpg"}, "new.jpg"]

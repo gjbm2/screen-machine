@@ -127,7 +127,7 @@ function ClipRows({ meta }: { meta: Record<string, any> }) {
 }
 
 const SHOWN = new Set([
-  'prompt', 'timestamp', 'workflow', 'refiner', 'seed', 'generation_time_seconds', 'generation_cost_gbp',
+  'prompt', 'refined_prompt', 'final_prompt', 'timestamp', 'workflow', 'refiner', 'seed', 'generation_time_seconds', 'generation_cost_gbp',
   'tags', 'tagging', 'clips', 'clip', 'still', 'favorite', 'reference_images', 'space',
 ]);
 
@@ -210,7 +210,10 @@ export function ImageInfo({ image, bucket, placeName, onClose, onWatch, publishT
     Array.isArray(meta.clips) ? meta.clips : [],
   );
   const workflow = workflows.find((w) => w.id === meta.workflow);
-  const prompt = (typeof meta.prompt === 'string' && meta.prompt) || image.promptKey || '';
+  // what was drawn (the refiner's prompt) first; what was asked for beside it when that differs (owner, 1 Dec)
+  const asked = (typeof meta.prompt === 'string' && meta.prompt) || image.promptKey || '';
+  const drawn = [meta.final_prompt, meta.refined_prompt].find((p) => typeof p === 'string' && p.trim()) as string | undefined;
+  const prompt = drawn || asked;
   const refs = (image.reference_images || meta.reference_images || []) as any[];
   const ai = meta.tagging?.ai as Record<string, any> | undefined;
   const [tech, setTech] = useState(false);
@@ -241,6 +244,9 @@ export function ImageInfo({ image, bucket, placeName, onClose, onWatch, publishT
           <Section title="Prompt">
             <p className="rounded-md bg-neutral-800/80 p-3 text-white whitespace-pre-wrap break-words">{isClip ? prompt.replace(CAMERA, '').trim() : prompt}</p>
             <CopyButton text={prompt} />
+            {drawn && asked && asked.trim() !== drawn.trim() && (
+              <p className="mt-2 text-[13px] text-neutral-400">Asked for: <span className="text-neutral-200">{asked}</span></p>
+            )}
           </Section>
         )}
 

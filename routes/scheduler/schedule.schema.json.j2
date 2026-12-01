@@ -553,14 +553,24 @@
               "description": "Choose whether to display the next item in order, the previous item, pick one at random, or display a blank screen."
             },
             "bucket": {
-              "type": "string",
+              "type": ["string", "array"],
               "title": "Bucket",
-              "description": "Optional: show another bucket's favourites (e.g. library, or {{ '{{ bucket }}' }}); empty for this screen's own."
+              "description": "Optional: show another bucket's favourites (e.g. library, or {{ '{{ bucket }}' }}); empty for this screen's own. With a tag or a day, several buckets (a list, or names with commas) are chosen from together, in made order."
             },
             "tag": {
               "type": "string",
               "title": "Tag",
               "description": "Optional: choose only among the bucket's pictures carrying this tag (favourites or not). With nothing to show, the screen is left as it is."
+            },
+            "day": {
+              "type": "string",
+              "title": "Day",
+              "description": "Optional: choose only among the bucket's pictures made that day: today, yesterday, or a date (YYYY-MM-DD; Jinja allowed). Favourites or not. With nothing to show, the screen is left as it is."
+            },
+            "transition": {
+              "type": ["boolean", "string"],
+              "title": "Transition",
+              "description": "Optional: change with the transition made for the pair, if there is one (as publish's transition)."
             }
           },
           "required": [
@@ -985,6 +995,19 @@
           "not": {
             "required": ["delay", "future_time"]
           },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "title": "Tag",
+          "description": "Add tags to pictures, e.g. a day's chosen picture: approved.",
+          "properties": {
+            "action": {"type": "string", "const": "tag", "default": "tag", "description": "Fixed to 'tag' to select this instruction type.", "uniforms": {"hidden": true}},
+            "files": {"type": ["string", "array"], "title": "Pictures", "description": "A path, a name in this screen's bucket, or a list of them. Supports Jinja; an empty value tags nothing."},
+            "tags": {"type": ["string", "array"], "title": "Tags", "description": "The tags to add."},
+            "dontwait": { "$ref": "#/definitions/dontWaitProp" }
+          },
+          "required": ["action", "files", "tags"],
           "additionalProperties": false
         },
         {

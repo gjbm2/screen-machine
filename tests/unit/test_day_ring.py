@@ -386,9 +386,9 @@ def test_the_beast_feeds_back_its_recent_pictures(monkeypatch):
     gen = next(x for x in json.dumps(blk) and _walk(blk) if x.get("action") == "generate")
     ctx = {"vars": {"inspiration": "see through",
                     "beast_history": [{"refined_prompt": f"idea {k}"} for k in range(60)] + [{"prompt": "old, unrefined"}]}}
-    p = su.process_instruction_jinja(gen, ctx, DEST)["input"]["prompt"]
-    assert p.startswith("see through") and "idea 59" in p and "idea 11" in p and "idea 10" not in p
-    assert gen["history_size"] == 50 and gen["history_var"] == "beast_history"
+    # the prompt is only the words; the last 50 go to the refiner beside it (avoid_recent; owner, 1 Dec)
+    assert su.process_instruction_jinja(gen, ctx, DEST)["input"]["prompt"] == "see through"
+    assert gen["avoid_recent"] == 50 and gen["history_size"] == 50 and gen["history_var"] == "beast_history"
 
 
 def _walk(block):

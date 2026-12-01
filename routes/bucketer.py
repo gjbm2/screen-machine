@@ -231,13 +231,17 @@ def reindex_bucket(publish_destination_id: str = None, rebuild_all_sidecars: boo
             files = [f for f in bucket_path(bucket_id).iterdir() if f.is_file() and f.suffix.lower() in ALLOWED_EXT]
             file_names = [f.name for f in files]
             
-            # Update sequence to include new files
+            # Update sequence to include new files. Entries are names or {"file": name, ...}: compare by name (1 Dec:
+            # comparing a name with a dict entry appended every file and then dropped every dict entry, so a re-index
+            # replaced the-beast's list of 629 with all 7,146 files in its folder)
+            listed = set(seq_to_filenames(seq))
             for fname in file_names:
-                if fname not in seq:
+                if fname not in listed:
                     seq.append(fname)
             
             # Remove files from sequence that no longer exist
-            seq[:] = [f for f in seq if f in file_names]
+            present = set(file_names)
+            seq[:] = [e for e in seq if (e.get("file") if isinstance(e, dict) else e) in present]
             
             # Ensure favorites still exist
             favs = [f for f in favs if f in file_names]
@@ -337,6 +341,17 @@ def purge_bucket(publish_destination_id: str, include_favorites: bool = False, d
         cutoff_time = datetime.now() - timedelta(days=days)
 
     removed = []
+    # An age purge also covers the folder's pictures that are on no list (1 Dec: a schedule's rejected candidates,
+    # 3 of every 4 on the-beast, were kept in its folder but never listed, so 30 days' purges never reached them and
+    # ~6,000 built up). Not a favourite and not what the screen shows now.
+    if cutoff_time is not None and not tag:
+        listed = set(filenames)
+        showing = (meta.get("published_meta") or {}).get("filename")
+        for f in sorted(bucket_path(publish_destination_id).iterdir()):
+            if (f.is_file() and f.suffix.lower() in ALLOWED_EXT and f.name not in listed and f.name != showing
+                    and (include_favorites or f.name not in favs)):
+                filenames.append(f.name)
+
     # A clip made from a still in this bucket goes or stays with its still (routes/clips.py)
     from routes.clips import still_of
     names = set(filenames)
