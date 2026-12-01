@@ -102,14 +102,10 @@ def handle_generate(instruction, context, now, output, publish_destination):
         return
     # unless_tagged: draw only when no picture in this screen's bucket carries that tag yet (owner, 1 Dec: approving a
     # post again shows its picture again, it doesn't draw a new one). An empty one draws as usual.
-    if instruction.get("unless_tagged"):
-        from routes.bucket_select import normalise_tag
-        from routes.bucketer import ALLOWED_EXT, bucket_path, _tags_of
-        want = normalise_tag(str(instruction["unless_tagged"]))
-        if want and any(f.is_file() and f.suffix.lower() in ALLOWED_EXT and want in _tags_of(f)
-                        for f in bucket_path(publish_destination).iterdir()):
-            log_schedule(f"Not drawn: a picture tagged {want} is already here", publish_destination, now, output)
-            return
+    if instruction.get("unless_tagged") and _already_tagged(publish_destination, instruction["unless_tagged"]):
+        log_schedule(f"Not drawn: a picture tagged {instruction['unless_tagged']} is already here",
+                     publish_destination, now, output)
+        return
     # The instruction has already been processed with Jinja templating
     prompt = ""
     # Extract the prompt from instruction
@@ -1856,6 +1852,95 @@ def handle_throw_event(instruction, context, now, output, publish_destination):
         log_schedule(error_msg, publish_destination, now, output)
 
     return False  # Don't unload the schedule
+
+def _already_tagged(publish_destination, tag) -> bool:
+    """Whether a picture in this screen's bucket carries the tag (generate's and import's unless_tagged)."""
+    from routes.bucket_select import normalise_tag
+    from routes.bucketer import ALLOWED_EXT, bucket_path, _tags_of
+    want = normalise_tag(str(tag or ""))
+    return bool(want) and any(f.is_file() and f.suffix.lower() in ALLOWED_EXT and want in _tags_of(f)
+                              for f in bucket_path(publish_destination).iterdir())
+
+
+LETTER_FONT = "/usr/share/fonts/truetype/ubuntu/Ubuntu-B.ttf"
+
+
+def _letter(image, text):
+    """A short line lettered across the foot of a picture: white on a dark band, sized to the picture."""
+    from PIL import ImageDraw, ImageFont
+    w, h = image.size
+    size = max(24, int(h * 0.075))
+    try:
+        font = ImageFont.truetype(LETTER_FONT, size)
+    except OSError:
+        font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", size)
+    draw = ImageDraw.Draw(image, "RGBA")
+    while draw.textlength(text, font=font) > w * 0.9 and size > 16:
+        size = int(size * 0.92)
+        font = ImageFont.truetype(font.path, size)
+    tw = draw.textlength(text, font=font)
+    band = int(size * 2.0)
+    draw.rectangle([0, h - band, w, h], fill=(0, 0, 0, 150))
+    draw.text(((w - tw) / 2, h - band + (band - size) / 2 - size * 0.12), text, font=font, fill=(255, 255, 255, 255))
+    return image
+
+
+def handle_import(instruction, context, now, output, publish_destination):
+    """Put a picture from a public web address into this screen's bucket as it is (owner, 1 Dec: a post's own photo is
+    shown as itself: "not randomly add people into images"): fitted to the screen's size (scaled up smoothly when
+    smaller), with `letter` (a short line) lettered across its foot and nothing else changed, carrying the schedule's
+    `tags` and `metadata`. `url` empty does nothing; `unless_tagged` as generate's."""
+    url = str(instruction.get("url") or "").strip()
+    if not url:
+        log_schedule("Import: no picture given", publish_destination, now, output)
+        return False
+    if instruction.get("unless_tagged") and _already_tagged(publish_destination, instruction["unless_tagged"]):
+        log_schedule(f"Not imported: a picture tagged {instruction['unless_tagged']} is already here",
+                     publish_destination, now, output)
+        return False
+    import tempfile
+    from io import BytesIO
+    from urllib.parse import urlparse
+    from PIL import Image, ImageOps
+    from routes.api_v1 import inputs
+    try:
+        image = ImageOps.exif_transpose(Image.open(BytesIO(inputs.fetch(url))))
+        image.load()
+    except Exception as e:
+        log_schedule(f"Import: the picture from {urlparse(url).hostname or '?'} couldn't be had ({type(e).__name__})",
+                     publish_destination, now, output)
+        return False
+    image = image.convert("RGB")
+    box = (3840, 2160)
+    scale = min(box[0] / image.width, box[1] / image.height)
+    if abs(scale - 1) > 0.01:
+        image = image.resize((round(image.width * scale), round(image.height * scale)), Image.LANCZOS)
+    letter = str(instruction.get("letter") or "").strip()
+    if letter:
+        image = _letter(image, letter[:80])
+    meta = {"prompt": instruction.get("prompt") or letter, "imported_from": urlparse(url).hostname,
+            "when_generated": now.isoformat(), "publish": False,
+            **(instruction.get("metadata") if isinstance(instruction.get("metadata"), dict) else {})}
+    with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tmp:
+        image.save(tmp.name, "JPEG", quality=92)
+    try:
+        res = publish_to_destination(source=tmp.name, publish_destination_id=publish_destination, silent=True,
+                                     metadata=meta, update_published=False)
+    finally:
+        try:
+            os.unlink(tmp.name)
+        except OSError:
+            pass
+    name = (res.get("meta") or {}).get("filename") if res.get("success") else None
+    if not name:
+        log_schedule(f"Import failed: {res.get('error', 'not saved')}", publish_destination, now, output)
+        return False
+    from routes.bucketer import bucket_path
+    _mark_generated([str(bucket_path(publish_destination) / name)], publish_destination, instruction.get("tags"),
+                    None, publish_destination, now, output)
+    log_schedule(f"Imported the picture from {urlparse(url).hostname} as {name}", publish_destination, now, output)
+    return False
+
 
 def handle_tag(instruction, context, now, output, publish_destination):
     """Add tags, and optionally sidecar keys, to pictures (owner, 1 Dec: a day's chosen picture is tagged `approved`;

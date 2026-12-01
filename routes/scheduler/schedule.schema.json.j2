@@ -1003,6 +1003,23 @@
         },
         {
           "type": "object",
+          "title": "Import",
+          "description": "Put a picture from a public web address into this screen's bucket as it is: fitted to the screen, a short line lettered across its foot, nothing else changed or generated.",
+          "properties": {
+            "action": {"type": "string", "const": "import", "default": "import", "description": "Fixed to 'import' to select this instruction type.", "uniforms": {"hidden": true}},
+            "url": {"type": "string", "title": "Picture", "description": "A public web address (Jinja). Empty does nothing."},
+            "letter": {"type": "string", "title": "Lettering", "description": "Optional: a short line lettered across the foot of the picture (up to 80 characters)."},
+            "prompt": {"type": "string", "title": "Description", "description": "Optional: what the picture is about, kept as its prompt."},
+            "tags": {"type": ["string", "array"], "title": "Tags", "description": "Tags for the picture."},
+            "metadata": {"type": "object", "title": "Metadata", "description": "Optional: sidecar keys, e.g. show_from / show_until.", "additionalProperties": true},
+            "unless_tagged": {"type": "string", "title": "Unless tagged", "description": "Optional: import only when no picture here carries this tag yet."},
+            "dontwait": { "$ref": "#/definitions/dontWaitProp" }
+          },
+          "required": ["action", "url"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
           "title": "Tag",
           "description": "Add tags to pictures, e.g. a day's chosen picture: approved.",
           "properties": {

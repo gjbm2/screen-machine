@@ -245,6 +245,34 @@ def withdraw(key_id, event_id):
     return get(key_id, event_id)
 
 
+def cards(row):
+    """The picture each screen made for this item, current version first: [{screen, version, url, made_at, showing}]
+    (owner, 1 Dec: the bot posts the card back in the post's Slack thread). Found by the item's id tag, which the
+    schedule gives what it makes (and "<id>-v<n>" for the version)."""
+    import re
+    from routes.bucketer import ALLOWED_EXT, bucket_path, _tags_of
+    want = bucket_select.normalise_tag(str(row["id"]))
+    out = []
+    for dest in row["sent"] or []:
+        try:
+            folder = bucket_path(dest)
+            files = [f for f in folder.iterdir() if f.is_file() and f.suffix.lower() in ALLOWED_EXT]
+        except OSError:
+            continue
+        for f in files:
+            tags = _tags_of(f)
+            if want not in tags:
+                continue
+            v = max([int(m.group(1)) for t in tags for m in [re.fullmatch(re.escape(want) + r"-v(\d+)", str(t))] if m]
+                    or [1])
+            start, end = bucket_select.window(f)
+            out.append({"screen": dest, "version": v, "file": f.name,
+                        "url": f"/api/v1/events/{row['id']}/cards/{dest}/{f.name}",
+                        "made_at": datetime.fromtimestamp(f.stat().st_mtime).isoformat(timespec="seconds"),
+                        "showing": bucket_select.in_window(start, end, datetime.now())})
+    return sorted(out, key=lambda c: (c["screen"], -c["version"], c["made_at"]), reverse=False)
+
+
 def view(row, now=None):
     now = now or datetime.now()
     start, end = datetime.fromisoformat(row["active_from"]), datetime.fromisoformat(row["expires"])
@@ -255,4 +283,5 @@ def view(row, now=None):
             "display_name": row["display_name"], "state": state,
             # each screen the scope reached: true once a schedule there took it (or it lapsed untaken)
             "taken": {dest: dest not in waiting for dest in row["sent"]},
+            "cards": cards(row),
             "created_at": row["created_at"], "updated_at": row["updated_at"]}

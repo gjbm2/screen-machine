@@ -297,6 +297,18 @@ def get_event(event_id):
     return jsonify(events.view(row)) if row else api_error(404, "not_found", "this key sent no such event")
 
 
+@api_v1.route("/v1/events/<event_id>/cards/<screen>/<name>", methods=["GET"])
+def get_event_card(event_id, screen, name):
+    """One of an item's cards (its `cards`' url), for the key that sent the item: the picture as the screen has it."""
+    from flask import send_file
+    from routes.bucketer import bucket_path
+    row = events.get(_key()["id"], event_id)
+    card = next((c for c in events.cards(row) if c["screen"] == screen and c["file"] == name), None) if row else None
+    if not card:
+        return api_error(404, "not_found", "no such card for this event")
+    return send_file(bucket_path(screen) / name, mimetype="image/jpeg", max_age=0)
+
+
 @api_v1.route("/v1/events/<event_id>", methods=["PUT"])
 def put_event(event_id):
     key = _key()

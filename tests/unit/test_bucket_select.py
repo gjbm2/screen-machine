@@ -327,3 +327,38 @@ def test_generate_unless_tagged_draws_only_once(bucket, monkeypatch, tmp_path):
     assert not called and out[-1].endswith("Not drawn: a picture tagged post-1 is already here")
     sh.handle_generate({"action": "generate", "input": {"prompt": "x"}, "unless_tagged": "post-2"}, {"vars": {}}, NOW, out, "beast")
     assert called
+
+
+def test_import_puts_the_photo_in_as_it_is_with_its_line_lettered(bucket, monkeypatch, tmp_path):
+    """A post's own photo is shown as itself (owner, 1 Dec: "not randomly add people into images"): fitted to 4K,
+    the headline lettered across its foot, tagged; nothing generated."""
+    import io
+    from PIL import Image
+    import routes.bucketer as bk
+    from routes.api_v1 import inputs
+    monkeypatch.setattr(bk, "bucket_path", lambda b: tmp_path / b)
+    bucket("beast", {})
+    buf = io.BytesIO()
+    Image.new("RGB", (1200, 800), "navy").save(buf, "JPEG")
+    monkeypatch.setattr(inputs, "fetch", lambda url: buf.getvalue())
+    saved = {}
+
+    def publish(source, publish_destination_id, metadata=None, **kw):
+        im = Image.open(source)
+        saved.update(size=im.size, meta=metadata, foot=im.getpixel((600, im.height - 5)))
+        dst = tmp_path / publish_destination_id / "photo.jpg"
+        im.save(dst)
+        (tmp_path / publish_destination_id / "photo.jpg.json").write_text(json.dumps(metadata))
+        return {"success": True, "meta": {"filename": "photo.jpg"}}
+    monkeypatch.setattr(sh, "publish_to_destination", publish)
+    monkeypatch.setattr(sh, "generate_image", lambda *a, **k: pytest.fail("nothing is generated"), raising=False)
+    out = []
+    sh.handle_import({"action": "import", "url": "https://example.com/p.jpg", "letter": "Hello from Dallas",
+                      "tags": ["work-card", "post-1"], "metadata": {"show_until": "2026-12-03"}}, {"vars": {}}, NOW, out, "beast")
+    assert saved["size"] == (3240, 2160)                      # fitted to 4K height, its shape kept
+    assert saved["meta"]["show_until"] == "2026-12-03" and saved["meta"]["prompt"] == "Hello from Dallas"
+    assert sum(saved["foot"]) < sum((0, 0, 128))            # the dark band with the lettering
+    assert "post-1" in json.loads((tmp_path / "beast" / "photo.jpg.json").read_text())["tags"]
+    out.clear()
+    sh.handle_import({"action": "import", "url": "https://example.com/p.jpg", "unless_tagged": "post-1"}, {"vars": {}}, NOW, out, "beast")
+    assert out[-1].endswith("Not imported: a picture tagged post-1 is already here")
