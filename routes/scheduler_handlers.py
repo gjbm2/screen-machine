@@ -1279,24 +1279,11 @@ def handle_terminate(instruction, context, now, output, publish_destination):
         msg = "Terminate instruction received (block mode) - exiting current instruction block."
         log_schedule(msg, publish_destination, now, output)
         
-        # If this is from an event, don't throw another event
-        if from_event:
-            debug(f"Not throwing __exit_block__ event as this instruction is already from an event")
-            return "EXIT_BLOCK"  # Signal to exit the current block
-        
-        # Throw a __exit_block__ event which will be picked up urgently
-        try:
-            throw_event(
-                scope=publish_destination,
-                key="__exit_block__", 
-                ttl="60s",
-                payload={"mode": "block"}
-            )
-        except Exception as e:
-            error_msg = f"Error throwing exit block event: {str(e)}"
-            log_schedule(error_msg, publish_destination, now, output)
-            
-        return "EXIT_BLOCK"  # Signal to exit the current block
+        # The return value ends this block (scheduler_step removes the rest of it; run_instruction carries it out of
+        # a for_each). It used to throw an urgent __exit_block__ event too, which lived 60 s and ended whatever block
+        # ran next: the-beast's minute step ends most minutes, so a Slack post's block was killed after drawing its
+        # card, before showing it (1 Dec). Block-scoped means this block only.
+        return "EXIT_BLOCK"
         
     else:
         error_msg = f"Invalid terminate mode: {terminate_mode}"

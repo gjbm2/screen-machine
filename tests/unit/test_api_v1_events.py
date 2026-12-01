@@ -178,3 +178,23 @@ def test_an_exact_trigger_takes_its_event_before_a_family_trigger(house):
                                              "payload": {"text": "Cake in the kitchen"}})
     house.run(minutes=2)
     assert sorted(a for _, d, a, _ in house.actions if d == "cloud") == ["display", "generate"]
+
+
+def test_a_minute_step_that_ends_early_does_not_end_the_next_block(house):
+    """the-beast's minute step ends early most minutes (terminate, block). That used to throw an urgent __exit_block__
+    lasting 60 s, which ended the next block: a Slack post's card was drawn but never shown (1 Dec)."""
+    house.install("cloud", {"triggers": [
+        {"type": "day_of_week", "days": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+         "scheduled_actions": [{"time": "00:00", "repeat_schedule": {"every": "1", "until": "23:59"},
+                                "trigger_actions": {"instructions_block": [
+                                    {"action": "terminate", "mode": "block", "test": "{{ true }}"},
+                                    {"action": "publish", "source": "never.jpg"}]}}]},
+        {"type": "event", "value": "feed.*", "trigger_actions": {"instructions_block": [
+            {"action": "generate", "publish": False, "input": {"prompt": "{{ _event.payload.text }}"}},
+            {"action": "display", "show": "Next", "tag": "{{ _event.payload.id }}"}]}}]})
+    house.run(minutes=1)
+    house.api.put("/api/v1/events/c1", json={"event": "card", "scope": "work", "until": "2026-12-01T18:00",
+                                             "payload": {"id": "c1", "text": "Cake in the kitchen"}})
+    house.run(minutes=3)
+    acts = [a for _, d, a, _ in house.actions if d == "cloud"]
+    assert "generate" in acts and "display" in acts and "publish" not in acts
