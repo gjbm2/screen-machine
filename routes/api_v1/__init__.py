@@ -6,8 +6,8 @@ Apps & API keys (routes/auth/keys.py); which call needs what is config/auth/gate
 A generation is asynchronous: POST /api/v1/generations answers 202 with its id at once (or after up to `wait` seconds
 if it is done by then), and GET /api/v1/generations/<id> (?wait= to long-poll) gives its state and, once done, its
 outputs. An Idempotency-Key header makes a retried POST the same generation. It runs the generator page's own path
-(process_generate_image_request), so what a key makes lands in its maker's Generated tab, and its jobs show on the Jobs
-page as `api`. A key's limits (pictures in 24 h, generations at once) answer 429 with Retry-After."""
+(process_generate_image_request); what a key makes goes in the key's own space (its maker picks the app in Generated's
+"Whose pictures" to see it), and its jobs show on the Jobs page as `api`. A key's limits (pictures in 24 h, generations at once) answer 429 with Retry-After."""
 import re
 import sqlite3
 import time

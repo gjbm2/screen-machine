@@ -6,7 +6,7 @@ key an admin makes on Settings › Apps & API keys.
 - It is sent as `Authorization: Bearer <key>` (or `X-API-Key`), never in a URL, and works on /api/v1 only.
 - Revoking is at once and for good (the row stays, for the record). Rolling gives the key a new secret; the old one
   keeps working for the grace asked (none, or up to a week), so an app can be moved over without a gap.
-- What a key may do: `generate` (make pictures, which land in its maker's Generated), `publish` (also put them on
+- What a key may do: `generate` (make pictures, which land in the key's own space: out of its maker's Generated, one pick away there), `publish` (also put them on
   the screens in its `destinations`) and `events` (send timed events to those screens' schedules, or to a group one
   of them is in; routes/api_v1/events.py); `private` lets it use the deployment's private catalogue. Its limits:
   pictures in any 24 hours and generations at once (0 = no limit). It may expire.

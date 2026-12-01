@@ -6,7 +6,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-from flask import request
+from flask import has_request_context, request
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 import smconfig
@@ -210,8 +210,12 @@ def own_space(mint=True):
     """The caller's generator space: "u:<email>" when signed in, else "g:<browser key>" (made, and set as a cookie
     on the response, the first time it is needed). None when there is none and mint is False."""
     v = viewer()
+    # An app's pictures are its own space, "k:<key id>", not its maker's (owner, 1 Dec: API calls "shouldn't just
+    # pollute my generation stream by default"); a process on this machine calling the API without a key is "k:local"
     if v.key:
-        return v.key.get("space") or "k:" + v.key["id"]
+        return "k:" + v.key["id"]
+    if has_request_context() and request.path.startswith("/api/v1/"):
+        return "k:local"
     if v.email:
         return "u:" + v.email
     raw = request.cookies.get(SPACE_COOKIE) or request.environ.get("sm.new_space")
@@ -271,9 +275,32 @@ def can_use_destination(dest_id):
     return not active() or viewer().at_least(destination_access(dest_id))
 
 
-def can_see_space(space, everyone=False):
+APP = "k:"
+
+
+def may_open_app_space(space):
+    """An app's space ("k:<key id>") opens for an admin, for whoever made that key, and for the key itself."""
+    if not space or not space.startswith(APP):
+        return False
+    v = viewer()
+    if not active() or v.admin:
+        return True
+    if v.key:
+        return v.key["id"] == space[len(APP):]
+    from routes.auth import keys
+    k = keys.get(space[len(APP):])
+    return bool(k and v.email and k.get("created_by") == v.email)
+
+
+def can_see_space(space, everyone=False, view=None, opening=False):
     """Whether a generated image stamped with `space` shows in the caller's Generated tab. Images from before spaces
-    (no stamp) belong to the admins (owner, 19 Nov)."""
+    (no stamp) belong to the admins (owner, 19 Nov). An app's images (an API key's space) stay out of it, Everyone's
+    included, unless that app is asked for by name (`view`); `opening` one image by name follows who may open its
+    app (owner, 1 Dec)."""
+    if space and space.startswith(APP):
+        return may_open_app_space(space) and (opening or space == view)
+    if view:
+        return False
     if not active():
         return True
     v = viewer()

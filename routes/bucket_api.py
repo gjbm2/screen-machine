@@ -478,7 +478,7 @@ def delete_file(bucket_id: str, filename: str):
             space = json.loads(sidecar_path(fp).read_text("utf-8")).get("space")
         except Exception:
             space = None
-        if not auth.can_see_space(space, everyone=True):
+        if not auth.can_see_space(space, everyone=True, opening=True):
             abort(404, "file missing")
 
     # A still's clips go with it (routes/clips.py)
@@ -871,6 +871,8 @@ def get_bucket_complete(bucket_id: str):
     # Generated (_recent) shows each person their own images; an admin may ask for everyone's (docs/ACCOUNTS.md)
     from routes import auth
     everyone = request.args.get("everyone") in ("1", "true")
+    # one app's pictures (an API key's space, "k:<key id>"), which Generated leaves out otherwise (owner, 1 Dec)
+    view = (request.args.get("space") or "").strip() or None
 
     # Only show files that are in the sequence list
     for filename in filenames_only:
@@ -886,7 +888,7 @@ def get_bucket_complete(bucket_id: str):
                 file_meta = json.loads(sidecar.read_text("utf-8"))
             except Exception as e:
                 warning(f"Failed to read sidecar for {file_path.name}: {e}")
-        if bucket_id == "_recent" and not auth.can_see_space(file_meta.get("space"), everyone=everyone):
+        if bucket_id == "_recent" and not auth.can_see_space(file_meta.get("space"), everyone=everyone, view=view):
             continue
         
         # Get file stats for timestamps

@@ -64,11 +64,16 @@ with a role to pick, and adds someone by e-mail before they first sign in. The l
 
 ## Spaces
 
-- A space is `u:<email>` (signed in) or `g:<browser key>` (anonymous).
+- A space is `u:<email>` (signed in), `g:<browser key>` (anonymous) or `k:<key id>` (an app calling the API with a
+  key; `k:local` for a process on this machine calling it without one).
 - `/api/generate-image` notes the batch against the caller's space (`~/.local/state/screen-machine/accounts.db`) and
   the image's side-car in `_recent` gets `space`.
 - The Generated tab (`/buckets/_recent/complete`) shows the caller's own; images from before spaces belong to the
   admins; an admin can switch to Everyone's (`?everyone=1`).
+- An app's pictures (`k:` spaces) are kept out of Generated, Everyone's included (owner, 1 Dec: they "shouldn't just
+  pollute my generation stream by default"). The Generated tab's "Whose pictures" menu lists the apps the caller may
+  open (`GET /api/auth/app-spaces`: an admin, every app; anyone else, the keys they made), and picking one shows only
+  its pictures (`/buckets/_recent/complete?space=k:<key id>`). One such picture opens by name for the same people.
 - The jobs feed (`/jobs`, `/jobs/stream`): an admin sees every job; anyone else their own generator jobs plus the
   house's jobs for destinations they may use.
   - One screen's feed (`/jobs/stream?target=<screen>`, what its `/display` page reads for the pill) carries every
@@ -95,8 +100,8 @@ with a role to pick, and adds someone by e-mail before they first sign in. The l
 ## API keys
 
 Other apps and agents use the generation API (`/api/v1`) with API keys, which admins make on Settings › Apps & API keys:
-see docs/API.md. A key's request counts as a guest (approved, if the key has the private catalogue) whose space is
-the space of whoever made the key. It works on `/api/v1` only, and its gates are `config/auth/gates.yaml`'s
+see docs/API.md. A key's request counts as a guest (approved, if the key has the private catalogue) with its own space, `k:<key id>`
+(see Spaces), which whoever made the key can open. It works on `/api/v1` only, and its gates are `config/auth/gates.yaml`'s
 `role: key` rules, which hold whether sign-in is on or off.
 
 ## Not yet

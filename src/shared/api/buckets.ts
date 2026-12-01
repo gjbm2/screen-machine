@@ -150,9 +150,11 @@ function emptyBucketDetails(bucketId: string, error: string | null): BucketDetai
 
 /** Never rejects: failures come back in `error` (a 404 is an empty bucket with error null). */
 /** everyone: an admin's view of every person's Generated (_recent) images, not just their own (docs/ACCOUNTS.md). */
-export async function getBucketDetails(bucketId: string, options: { everyone?: boolean } = {}): Promise<BucketDetails> {
+/** space: one app's pictures (an API key's space, "k:<key id>"), which Generated leaves out otherwise (owner, 1 Dec). */
+export async function getBucketDetails(bucketId: string, options: { everyone?: boolean; space?: string | null } = {}): Promise<BucketDetails> {
   try {
-    const response = await send(`/buckets/${bucketId}/complete${options.everyone ? '?everyone=1' : ''}`);
+    const q = options.space ? `?space=${encodeURIComponent(options.space)}` : options.everyone ? '?everyone=1' : '';
+    const response = await send(`/buckets/${bucketId}/complete${q}`);
 
     if (response.status === 404) {
       return emptyBucketDetails(bucketId, null);

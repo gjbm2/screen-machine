@@ -3,6 +3,7 @@ import { ITEM_REMOVED_EVENT } from '@/components/tags/events';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { toast } from 'sonner';
 import { bucketsApi, generationApi, publishApi } from '@/shared/api';
+import { requestJson } from '@/shared/http/client';
 import { SortableContext, arrayMove, rectSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { DragStartEvent, DragEndEvent, useDndMonitor, DragOverlay } from '@dnd-kit/core';
@@ -173,6 +174,14 @@ export const RecentView: React.FC<RecentViewProps> = ({
     [allDestinations, viewer],
   );
   const [everyone, setEveryone] = useState(false);
+  // An app's pictures (API keys) are kept out of Generated; they're one pick away here (owner, 1 Dec)
+  const [appSpace, setAppSpace] = useState<string | null>(null);
+  const [apps, setApps] = useState<{ space: string; name: string; batches: number }[]>([]);
+  useEffect(() => {
+    requestJson<{ apps: { space: string; name: string; batches: number }[] }>('/auth/app-spaces', undefined, '')
+      .then((r) => setApps(r.apps || []))
+      .catch(() => setApps([]));
+  }, []);
 
   // How Generated is laid out (GeneratedTiles.tsx): the classic batch panels, or the tile layouts to compare them with
   // (owner, 20 Nov: "build it with a toggle so I can compare"). Kept per browser.
@@ -193,7 +202,9 @@ export const RecentView: React.FC<RecentViewProps> = ({
   }, [layout]);
   const everyoneRef = useRef(everyone);
   everyoneRef.current = everyone;
-  useEffect(() => { if (initializedRef.current) fetchRecentImages(); }, [everyone]);
+  const appSpaceRef = useRef(appSpace);
+  appSpaceRef.current = appSpace;
+  useEffect(() => { if (initializedRef.current) fetchRecentImages(); }, [everyone, appSpace]);
   
   // Ref for interval/timeout cleanup
   const timerRef = useRef<NodeJS.Timeout | null>(null);
@@ -384,7 +395,7 @@ export const RecentView: React.FC<RecentViewProps> = ({
     const currentSelections = {...selectedImageByBatch};
     
     try {
-      const details = await bucketsApi.getBucketDetails('_recent', { everyone: everyoneRef.current });
+      const details = await bucketsApi.getBucketDetails('_recent', { everyone: everyoneRef.current, space: appSpaceRef.current });
       if (details.error) {
         throw new Error(details.error);
       }
@@ -1352,14 +1363,34 @@ export const RecentView: React.FC<RecentViewProps> = ({
     />
   );
 
-  // An admin's choice, once sign-in is on: their own Generated images, or everyone's (docs/ACCOUNTS.md)
-  const scopeToggle = viewer.accounts && atLeast(viewer, 'admin') ? (
-    <Segmented
-      ariaLabel="Whose pictures"
-      value={everyone ? 'all' : 'mine'}
-      onChange={(v) => setEveryone(v === 'all')}
-      options={[{ value: 'mine', label: 'Mine' }, { value: 'all', label: "Everyone's" }]}
-    />
+  // Whose pictures: your own; an admin's Everyone's (once sign-in is on); or one app's (an API key's), which are kept
+  // out of the other two (owner, 1 Dec). docs/ACCOUNTS.md.
+  const canAll = viewer.accounts && atLeast(viewer, 'admin');
+  const whose = appSpace ?? (everyone ? 'all' : 'mine');
+  const scopeToggle = canAll || apps.length ? (
+    <select
+      aria-label="Whose pictures"
+      data-testid="generated-whose"
+      value={whose}
+      onChange={(e) => {
+        const v = e.target.value;
+        setAppSpace(v.startsWith('k:') ? v : null);
+        setEveryone(v === 'all');
+      }}
+      className="h-9 rounded-lg border border-input bg-background px-2 text-sm"
+    >
+      <option value="mine">Mine</option>
+      {canAll && <option value="all">Everyone's</option>}
+      {apps.length > 0 && (
+        <optgroup label="Apps (API)">
+          {apps.map((a) => (
+            <option key={a.space} value={a.space}>
+              {a.name}
+            </option>
+          ))}
+        </optgroup>
+      )}
+    </select>
   ) : null;
 
   // If loading, show loading state
