@@ -29,6 +29,8 @@
                                            (play song_id: a new entry right after the current one, played now)
   POST   /karaoke/settings                 {guide 0..1, autoplay, audio_delay_ms, highlight words|dot|both, child_mode,
                                             muted (the sound silent, the song runs on),
+                                            lights_follow room|song (what the lights hear while a song plays: the
+                                            room mic, or the song itself: show_service/song_loop.py),
                                             screen (a screen's id, null: the deployment's own), output screen|none}
 """
 from __future__ import annotations
@@ -498,8 +500,9 @@ def settings():
         if not O.known(o):
             return _err(400, "That isn't one of this deployment's sound outputs.")
     try:
-        return jsonify({"settings": store().settings(**{k: b[k] for k in ("guide", "autoplay", "audio_delay_ms", "highlight", "child_mode", "muted", "screen", "output") if k in b})})
+        return jsonify({"settings": store().settings(**{k: b[k] for k in ("guide", "autoplay", "audio_delay_ms", "highlight", "child_mode", "muted", "screen", "output", "lights_follow") if k in b})})
     except (TypeError, ValueError):
         return _err(400, "guide is 0..1, autoplay true/false, audio_delay_ms a number, highlight words | dot | both, "
+                         "lights_follow room | song, "
                          "screen a screen's id (or null), output a sound output karaoke can play to (screen:<id> | device:<id> | sonos:<zone> | none, "
                          "null: the karaoke screen's page).")

@@ -155,6 +155,12 @@ const HIGHLIGHT_OPTIONS: ["words" | "dot" | "both", string][] = [
   ["both", "Both"],
 ];
 
+// What the lights follow while a song plays (owner, 1 Dec: a loopback in the karaoke settings, for a quiet room).
+const LIGHTS_FOLLOW_OPTIONS: ["room" | "song", string][] = [
+  ["room", "The room (mic)"],
+  ["song", "The song itself"],
+];
+
 const GUIDES: { label: string; value: number }[] = [
   { label: "Off", value: 0 },
   { label: "Quiet", value: 0.25 },
@@ -2788,6 +2794,32 @@ function Settings({
               </div>
             </div>
           )}
+          {/* The song loopback (owner, 1 Dec): with the sound turned down the mic hears too little for the lights;
+              "The song itself" has the show hear the song's own audio instead, timed to this output's delay. */}
+          <div className="flex flex-wrap items-center justify-between gap-2" data-testid="karaoke-lights-follow">
+            <span>
+              Lights follow{" "}
+              <span className="text-muted-foreground">(the song itself: for when the sound is turned down)</span>
+            </span>
+            <div className="flex rounded-full border border-stone-200 p-0.5" role="group" aria-label="Lights follow">
+              {LIGHTS_FOLLOW_OPTIONS.map(([v, label]) => (
+                <button
+                  key={v}
+                  type="button"
+                  aria-pressed={(st.settings.lights_follow ?? "room") === v}
+                  onClick={() => act(() => karaoke.settings({ lights_follow: v }))}
+                  className={cn(
+                    "rounded-full px-3 py-1 text-xs font-medium",
+                    (st.settings.lights_follow ?? "room") === v
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
           <LoopbackToggle />
           {/* For checking the room mic (it comes on while a song plays): rolled up, nothing runs until opened. */}
           <Unroll title="Room mic and levels" className="-mx-1" testId="karaoke-mic">

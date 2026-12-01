@@ -70,6 +70,12 @@ for the laptop rig (owner: the birthday karaoke on 5 Dec). Capability `karaoke`;
   calibration), so the art director and the lights hear the room. On the laptop the audio agent runs with `--raw`
   (WASAPI exclusive): Windows' own echo cancelling and noise suppression otherwise removed the speakers' sound and
   key taps from the mic (25 Nov: shared mode -89 dBFS with a song playing; exclusive -55 dBFS with the song in it).
+- **Lights follow** (Settings; owner, 1 Dec: a loopback "when testing late at night when you can't just jack up the
+  sound"): **The room (mic)**, as always, or **The song itself**: while a karaoke song plays, the lights and the
+  screens' sound-reactive pictures hear the song's own audio instead of the room mic, at the moment the room hears it
+  (the selected output's delay is taken off), so they dance at any volume. Paused, muted, in the lead-in or with no
+  sound output they hear silence, as the room does; with no song on they hear the room. Check its timing in the room
+  with `tools/karaoke/evals/loopback_check.py` (below).
 
 ## How it works
 
@@ -80,6 +86,7 @@ for the laptop rig (owner: the birthday karaoke on 5 Dec). Capability `karaoke`;
 | Worker (one song at a time) | `routes/karaoke/worker.py`: fetching → lyrics → separating → ready |
 | Finding songs | `routes/karaoke/sources.py`: `catalog_search` (iTunes + Deezer at once, YouTube's guesses put the song meant first and correct spelling), `artist_top` (Deezer's top tracks), `song_facts` (genre, year, popularity, cover); LRCLIB lyrics; Spotify track page; yt-dlp |
 | The art director | `show_service/karaoke_feed.py`: the karaoke player is a music source like the Music page's (its song, position and length in `ctx.now_playing`): each song's end is armed and fires the director's transition, and a new song gets its own treatment |
+| Lights follow the song | `show_service/song_loop.py` (the loopback, below), `KaraokeFeed.loop_state`; its check and calibration step: `tools/karaoke/evals/loopback_check.py` (`smsound/align.py`) |
 | Speaker delay | `routes/karaoke/calibrate.py`: chirps from the output windows, timed by show_service's live mic samples (WS `/v1/levels?wave`) |
 | Lyrics and alignment | `routes/karaoke/lyrics.py`: LRC → lines; `best_fit`: the upload that fits what is sung, timed to it |
 | Hearing the vocal | `tools/karaoke/transcribe.py` (Whisper turbo on the lead vocal: every sung word and when) |
@@ -92,6 +99,32 @@ for the laptop rig (owner: the birthday karaoke on 5 Dec). Capability `karaoke`;
 | Control panel | `src/pages/Karaoke/index.tsx` (`fuzzy.ts`: the library's spelling-forgiving match; `RoomMic.tsx`), `src/shared/api/karaoke.ts` |
 | Artist pictures | `routes/karaoke/pictures.py`: each song's artists' pictures, found, vetted and kept per artist (below); `src/pages/Karaoke/SongPictures.tsx` hides one |
 
+- **Lights follow the song** (the loopback; `settings.lights_follow` = `song`, default `room`). The beat grid and
+  the song's structure already came from the file, but the gate, loudness, onsets, hits and spectrum came from the
+  room mic, so a quiet room went flat ("a quiet room for 10 s (gate 0.00)").
+  - **An input of its own.** `show_service/song_loop.py` decodes the song's stems (`instrumental.m4a` + `vocals.m4a`
+    at the Voice level in force, the mix the Sonos gets) to 48 kHz mono and, on show-rx's 10 ms tick, hands the show
+    the block for the time since the last one as the stream `song-loopback`, through the same door as a mic's
+    (`Show._hear`: Features, Clock, Rings, the ML feed). The receiver's own blocks are dropped meanwhile, and
+    `Show.health()` names the loopback as the active stream. So every consumer follows without knowing: the gate
+    and the lamps' pulses, the look engine, the bus's `music.features` / `music.hit` (the renderer's sound inputs),
+    the beat tracker, Auto's situations, and the AI listener's clip (the song's, only if its own switch is on).
+    The mic, its stored choice and the live levels feed (`/v1/levels`: the room mic check, the e2e tools) are not
+    touched; the renderer's scope / FFT overlays read that feed, so they still show the room.
+  - **Latency.** The block's samples are the song where the room HEARS it at the block's time:
+    `KaraokeFeed.loop_state` = the player's clock less the selected output's delay (`smsound.latency`: a screen's or
+    a device's measured delay + trim; a Sonos's clock is already anchored to the room, its `rel_heard_ms` included).
+    Silence whenever the room hears nothing of it: the lead-in (position below 0), pause, mute, no sound output, a
+    Sonos still being sent to its place (the held clock), past the end. A seek or a re-anchored clock jumps there
+    (a move under 30 ms keeps the samples exact). The feed reads Flask once a second: a pause or a stop is followed
+    within about 1 s. Off air (no karaoke song on, the music between songs, Stop, the setting on `room`, stems not
+    decoded yet): nothing runs and the room is heard exactly as before.
+  - **The check, with its calibration step.** `.venv/bin/python -m tools.karaoke.evals.loopback_check [--record]`,
+    with a song playing: it only listens (the loopback and the room mic, sample for sample, from the levels feed)
+    and says how many ms the room hears the song after (+) or before (-) the loopback has it. `--record` adds a
+    sure lag to the selected output's stored delay (a screen's or device's `trim_ms`, a Sonos's `rel_heard_ms`), so
+    the lyrics, the beat grid and the loopback all move onto the room. `GET <show>/api/v1/state` → `song_loop`
+    says whether it is on air; `features.stream` reads `song-loopback` and `features.gate` near 1 while it sounds.
 - **The recording:** LRCLIB's artist, title and length choose the YouTube recording (closest length, no covers,
   karaoke, live or sped-up versions), so the lyrics' timings fit. Spotify audio is DRM'd: a Spotify link gives the
   title and artist and the audio comes from YouTube. A YouTube link is used as is.

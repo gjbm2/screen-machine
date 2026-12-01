@@ -40,7 +40,7 @@ STATUS_WORDS = {"queued": "waiting its turn", "fetching": "getting the song", "l
                 "separating": "removing the lead vocal", "failed": "it didn't work"}
 
 DEFAULT_SETTINGS = {"guide": 0.0, "autoplay": True, "highlight": "words", "child_mode": False, "muted": False,
-                    "screen": None, "output": None}
+                    "screen": None, "output": None, "lights_follow": "room"}
 #: Where the karaoke sound plays (owner, 26 Nov: "specify which screen we're outputting to ... and living room sonos
 #: audio"): one of the app's sound outputs (smsound.outputs; owner, 27 Nov: "generalise this ... in a consistent
 #: standard way"), of the kinds karaoke can play: ``screen:<id>`` (that screen's own page: its browser, speakers, HDMI,
@@ -50,6 +50,13 @@ DEFAULT_SETTINGS = {"guide": 0.0, "autoplay": True, "highlight": "words", "child
 #: page (``output()``). Its delay is the output's, in smsound.latency (the one store); /now carries it as
 #: settings.audio_delay_ms for the display page and the lyric feeds.
 KINDS = ("screen", "device", "sonos", "none")
+#: What the lights and the screens' sound-reactive pictures follow while a karaoke song plays (owner, 1 Dec: "why
+#: isn't there a loop back machinery available in karaoke settings? that would help when testing late at night when
+#: you can't just jack up the sound"): "room" (the room mic, as always) or "song" (the song itself: the show hears
+#: the song's own audio at the position the room hears it, the selected output's delay taken off, instead of the mic;
+#: show_service/song_loop.py reads it from /api/songs/now's settings). Nothing else changes: the mic and its choice
+#: are left as they are.
+LIGHTS_FOLLOW = ("room", "song")
 SONOS_OUTPUT = "sonos:"
 #: How the words show as they're sung (owner, 25 Nov): yellow as they're sung, a bouncing dot, or both.
 HIGHLIGHTS = ("words", "dot", "both")
@@ -913,6 +920,10 @@ class Store:
                 st["child_mode"] = bool(kw["child_mode"])
             if "muted" in kw:                            # the sound silent, the song and its clock running on
                 st["muted"] = bool(kw["muted"])
+            if "lights_follow" in kw:                    # the room (mic) or the song itself (LIGHTS_FOLLOW)
+                if kw["lights_follow"] not in LIGHTS_FOLLOW:
+                    raise ValueError("lights_follow")
+                st["lights_follow"] = kw["lights_follow"]
             if "highlight" in kw:
                 if kw["highlight"] not in HIGHLIGHTS:
                     raise ValueError("highlight")

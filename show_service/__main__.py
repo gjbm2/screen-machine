@@ -19,6 +19,10 @@ the brain and (Stage 4) the ML worker's feed, then keep them running.
              show_service.beatproc (<state_dir>/beat-worker.log); show-rx feeds it hops through a pipe, inline until
              it says hello and whenever it is gone; mllink counts its CPU in show_service's share (child_pids)
  Receiver, Features and Clock take SHOW_RX_OFF's rollbacks (config.RX_FEATURES) and SHOW_RX_COALESCE_MIN.
+             The song loopback (song_loop.py; the Karaoke setting "Lights follow: the song itself"): while it is on
+             air, on_tick hands the karaoke song's own audio to the same four (Features, Clock, Rings, MLFeed) and
+             on_audio drops the receiver's blocks; health() then names its stream as the active one.
+ [show-songloop] song_loop.SongLoop's loader: decodes the wanted songs' stems (ffmpeg, nice 19)
  [show-dns]  started by Receiver.start(): sender names re-resolved every 30 s (at once after set_senders)
  [show-bus]  Bus (bus.py): WS fan-out, show.state 25 Hz, /healthz, /api/v1/state (state() below, from snapshots),
              and api.py's routes and /v1/events (they reach the brain only through Brain.call and snapshots)
@@ -244,6 +248,7 @@ class Show:
         self.rig: Any = None                         # Stage 5: outputs.Rig (the rig component), with the brain only
         self.recorder: Any = None                    # recorder.Recorder (the Room page's Record; on_midi's tap)
         self.karaoke: Any = None                     # karaoke_feed.KaraokeFeed (docs/KARAOKE.md): Flask's karaoke player
+        self.song_loop: Any = None                   # song_loop.SongLoop: the karaoke song itself as the hearing
         self.sound_cal: Any = None                   # sound_cal_feed.SoundCalFeed (docs/SOUND.md): the speaker calibration
         self._runtime_offsets: dict[str, float] = {}   # sources.py's (a rendered test-piano run), over latency.json's
         self._offsets_lock = threading.Lock()        # main thread (latency.json) vs show-brain (sources)
@@ -266,14 +271,14 @@ class Show:
         from . import levels as levels_mod             # the live input meter, WS /v1/levels (05, 16 Oct)
         self.levels = levels_mod.LevelFeed()
         from . import inputs as inputs_mod             # the Room page's Mic choice, GET/PUT /api/v1/input(s)
-        self.inputs = inputs_mod.Inputs(self.health, show_file=self.opts.show_file,
+        self.inputs = inputs_mod.Inputs(self._rx_health, show_file=self.opts.show_file,
                                         state_file=pathlib.Path(self.opts.state_dir) / "input.json",
                                         show_site_file=self.opts.show_site_file)
         self.inputs.set_piano(self._piano_view)     # GET /api/v1/inputs: is the piano sending (owner, 25 Oct)
         self.mic: Any = None                           # the mic on demand, GET/PUT /api/v1/mic (README S5.16)
         mic_mod = self._import("mic")
         if mic_mod is not None:
-            self.mic = self._make("mic", lambda: mic_mod.Mic(self.inputs, self.health,
+            self.mic = self._make("mic", lambda: mic_mod.Mic(self.inputs, self._rx_health,
                                                              state_file=pathlib.Path(self.opts.state_dir) / "mic.json"))
         if self.mic is None:
             log.error("no mic.py: the receiver keeps every room mic off (privacy first); MIDI and tests as usual")
@@ -354,7 +359,7 @@ class Show:
                                           "piano.tick", "features.tick", "harmony.tick", "clock.tick", "snapshot",
                                           "ring.write", "notetap", "piano.view", "ml.feed", "rig.hit",
                                           "artnet.set_look", "rig.set_look", "rig.set_atmosphere", "recorder",
-                                          "piano_live")}
+                                          "piano_live", "song_loop")}
 
     # -- building (main thread) ----------------------------------------------------------------------------------
     def _read_show_file(self) -> dict:
@@ -472,6 +477,8 @@ class Show:
             self.mic.start()                             # show-mic: re-decides at 2 Hz and on a wake
         if getattr(self, "karaoke", None) is not None:
             self.karaoke.start()                         # show-karaoke: Flask's karaoke player, once a second
+        if getattr(self, "song_loop", None) is not None:
+            self.song_loop.start()                       # show-songloop: decodes the songs the loopback will play
         if getattr(self, "sound_cal", None) is not None:
             self.sound_cal.start()                       # show-soundcal: Flask's speaker calibration, once a second
         if self.brain is not None:
@@ -734,10 +741,24 @@ class Show:
             self.ctx.karaoke_energy = self.karaoke.energy_ahead          # its measured shape, ahead (director)
             self.ctx.room_rest = self.karaoke.resting                    # no song chosen: a holding pattern
             self.modules["karaoke"] = "ok"
+            self._wire_song_loop()
         except Exception as e:
             self.karaoke = None
             self.modules["karaoke"] = f"failed: {type(e).__name__}: {e}"
             log.exception("karaoke: not followed: its songs' ends don't reach the director")
+
+    def _wire_song_loop(self) -> None:
+        """docs/KARAOKE.md "Lights follow the song" (owner, 1 Dec): the karaoke song itself as the show's hearing
+        while the Karaoke setting says so (song_loop.py): on_tick hands its blocks to the room's consumers, on_audio
+        drops the receiver's meanwhile, health() names it as the active stream. Without it: the room, as before."""
+        try:
+            from . import song_loop
+            self.song_loop = song_loop.SongLoop(self.karaoke)
+            self.modules["song_loop"] = "ok"
+        except Exception as e:
+            self.song_loop = None
+            self.modules["song_loop"] = f"failed: {type(e).__name__}: {e}"
+            log.exception("song loop: not available: the show hears the room whatever the Karaoke setting says")
 
     def _wire_mic(self) -> None:
         """README S5.16: the mic's brain-side inputs (each optional): the ring, Auto's live on/off (and its wake on a
@@ -856,8 +877,9 @@ class Show:
                 clock = self.clock.snapshot()
             except Exception:
                 clock = None
-        return {"active_audio": h.get("active_audio"), "features": feats, "clock": clock, "inputs": _inputs(h),
-                "input": _input(h), "mic": self.inputs.mic(h),
+        rh = self._rx_health() if "room_audio" in h else h      # (the song loopback is on air: health() says so)
+        return {"active_audio": h.get("active_audio"), "features": feats, "clock": clock, "inputs": _inputs(rh),
+                "input": _input(h), "mic": self.inputs.mic(rh),      # (the room's mics: the receiver's own health)
                 "mic_state": self.mic.state() if self.mic is not None else None}
 
     def stop(self) -> None:
@@ -866,6 +888,11 @@ class Show:
                 self.sound_cal.stop()
             except Exception:
                 log.exception("sound calibration feed stop failed")
+        if getattr(self, "song_loop", None) is not None:
+            try:
+                self.song_loop.stop()
+            except Exception:
+                log.exception("song loop stop failed")
         if getattr(self, "karaoke", None) is not None:
             try:
                 self.karaoke.stop()
@@ -955,8 +982,21 @@ class Show:
 
     # -- show-rx callbacks (the hot thread: no I/O, no locks) ---------------------------------------------------
     def on_audio(self, stream: str, n0: int, t0_host_s: float, pcm: Any, fs: int, flags: int) -> None:
-        """contract.OnAudio: the active stream's block to Features, then the same block to the Clock, then (Stage 3)
-        a 16 kHz mono copy into the listener's ring, then (Stage 4) the ML worker's feed."""
+        """contract.OnAudio: the receiver's active stream. Dropped while the song loopback is on air (song_loop.py:
+        the show hears the song itself; the receiver's own meters and levels feed still have the room); the first
+        block after it starts a new segment."""
+        lp = self.song_loop
+        if lp is not None:
+            if lp.on_air:
+                return
+            if lp.took_over():
+                flags |= contract.AUDIO_SEGMENT
+        self._hear(stream, n0, t0_host_s, pcm, fs, flags)
+
+    def _hear(self, stream: str, n0: int, t0_host_s: float, pcm: Any, fs: int, flags: int) -> None:
+        """A block of what the show hears (the receiver's active stream, or the song loopback's) to Features, then
+        the same block to the Clock, then (Stage 3) a 16 kHz mono copy into the listener's ring, then (Stage 4) the
+        ML worker's feed."""
         t_in = time.perf_counter()
         f = self.features
         if f is not None:
@@ -1085,6 +1125,15 @@ class Show:
                     self._give_voice(want, now_s)
             except Exception:
                 g["piano.tick"].failed()
+        lp = self.song_loop
+        if lp is not None:                   # the karaoke song itself, for the time since the last tick (song_loop.py)
+            try:
+                blk = lp.tick(now_s)
+                if blk is not None:
+                    self._hear(lp.stream, blk[0], blk[1], blk[2], lp.fs, blk[3])
+                    lp.to_levels(self.levels, blk, now_s)   # (only while a levels client names the stream)
+            except Exception:
+                g["song_loop"].failed()
         f = self.features
         if f is not None:
             try:
@@ -1167,7 +1216,9 @@ class Show:
                 "clock": _attr(self.clock, "state") if self.clock is not None else None}
 
     # -- read from show-bus ------------------------------------------------------------------------------------
-    def health(self) -> dict:
+    def _rx_health(self) -> dict:
+        """The receiver's own health: the room's streams and its active one (the Mic choice and the mic on demand
+        read this: inputs.py, mic.py)."""
         rx = self.rx
         if rx is None:
             return {}
@@ -1176,6 +1227,18 @@ class Show:
         except Exception:
             return {}
         return h if isinstance(h, dict) else {}
+
+    def health(self) -> dict:
+        """What the show hears: the receiver's health, with the song loopback as the active stream while it is on air
+        (song_loop.SongLoop.over_health), so the brain, the card and the bus all read one hearing."""
+        h = self._rx_health()
+        lp = self.song_loop
+        if lp is not None and lp.on_air:
+            try:
+                h = lp.over_health(h)
+            except Exception:
+                self._g["song_loop"].failed()
+        return h
 
     def state(self) -> Optional[dict]:
         """GET /api/v1/state: what it hears, from snapshots only. None until start() is done (503)."""
@@ -1223,6 +1286,7 @@ class Show:
             "api": _attr(self.api, "stats") if self.api is not None else None,
             "ml": _attr(self.ml, "snapshot") if self.ml is not None else None,
             "rig": _attr(self.rig, "snapshot") if self.rig is not None else None,
+            "song_loop": _attr(self.song_loop, "info") if self.song_loop is not None else None,
             "mic": None if self.mic is None else {   # README S5.16: the decision and what the receiver keeps off
                 **self.mic.state(), "receiver": {k: h.get(k) for k in ("off", "off_held", "off_decided", "off_dropped",
                                                                        "off_ignored")}},

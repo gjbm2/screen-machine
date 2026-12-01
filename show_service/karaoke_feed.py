@@ -32,6 +32,11 @@ room is heard while one SINGS) is karaoke's alone. A Sonos position resolves to 
 is narrowed across the reads (each says it lies in a 1 s window), and the file grid's phase is pulled onto the room
 mic's beats while the mic's clock is locked at the same tempo.
 
+* ``loop_state(now_s)`` / ``loop_wants()``: for the song loopback (song_loop.py; the Karaoke setting "Lights follow:
+  the song itself", settings.lights_follow): the karaoke song the show should hear instead of the room, at the
+  position the room hears it now (or None there while the room hears nothing of it), and the songs whose audio to
+  have ready.
+
 Only while the deployment's ``karaoke`` capability is on (``__main__``). Flask down or a bad reply: None / False
 until it answers again (a read older than STALE_S counts as none).
 """
@@ -129,6 +134,8 @@ SONOS_LOOSE_S = 0.3        # narrowed less than this: the grid runs at gate "dmx
 PHASE_ALPHA = 0.05         # the file grid's phase moves this share of the way onto the mic's beats each music.clock
 PHASE_TEMPO_TOL = 0.05     # ... only while the mic's tempo is within this of the file's (or half of it)
 PHASE_MAX_S = 0.6          # ... and never more than this from where the position puts it
+LOOP_FOLLOW = "song"       # settings.lights_follow: the show hears the song itself (the loopback), not the room
+LOOP_NO_OUTPUT = "none"    # settings.output (resolved): no sound plays anywhere (smsound.outputs.NONE)
 
 
 def is_song(np_: Any) -> bool:
@@ -640,6 +647,62 @@ class KaraokeFeed:
             return None
         j = grid.nearest(grid.snap_downbeat(start))
         return j
+
+    # -- the song loopback (song_loop.py) -----------------------------------------------------------------------------
+    @staticmethod
+    def _follows_song(o: Optional[dict]) -> bool:
+        """The Karaoke setting "Lights follow": the song itself (routes/karaoke/store.py LIGHTS_FOLLOW)."""
+        st = o.get("settings") if o else None
+        return isinstance(st, dict) and st.get("lights_follow") == LOOP_FOLLOW
+
+    def loop_wants(self) -> tuple[bool, list[str]]:
+        """(the setting says the lights follow the song, the songs whose audio the loopback should have ready: the
+        karaoke song that is on, then the one up next). (False, []) while Flask doesn't answer."""
+        o = self._fresh()
+        if not self._follows_song(o):
+            return False, []
+        sids: list[str] = []
+        p = o.get("player")
+        if isinstance(p, dict) and p.get("song_id") and p.get("state") in ("playing", "paused") \
+                and self._source(o) == "karaoke":
+            sids.append(str(p["song_id"]))
+        nxt = o.get("up_next")
+        if isinstance(nxt, dict) and nxt.get("id") and str(nxt["id"]) not in sids:
+            sids.append(str(nxt["id"]))
+        return True, sids
+
+    def loop_state(self, now_mono: Optional[float] = None) -> Optional[dict]:
+        """The song the show hears instead of the room (song_loop.SongLoop.tick, show-rx; cheap): None unless the
+        setting says so and the KARAOKE player has a song on (playing or paused; a Sonos track's position is only
+        good to a fraction of a second, and it isn't karaoke's sound). Else ``{"sid", "pos_s", "guide"}``:
+
+        * ``pos_s``: the song position the room HEARS at ``now_mono`` (heard_pos's: the player's clock less the
+          selected output's delay: a screen's or a device's measured delay, settings.audio_delay_ms; a Sonos's clock
+          is already anchored to what the room hears, its rel_heard_ms included: routes/karaoke/sonos_out.py).
+          Below 0 in the lead-in. None while the room hears nothing of the song: paused, muted, no sound output, or
+          its clock held (a Sonos being sent there: Store.hold, ``at`` in the future): silence.
+        * ``guide``: the Voice level in force (the lead vocal over the backing track, 0..1)."""
+        o = self._fresh()
+        if not self._follows_song(o):
+            return None
+        p = o.get("player")
+        if not isinstance(p, dict) or not p.get("song_id") or p.get("state") not in ("playing", "paused") \
+                or self._source(o) != "karaoke":
+            return None
+        st = o.get("settings") or {}
+        try:
+            guide = min(1.0, max(0.0, float(st.get("guide") or 0.0)))
+        except (TypeError, ValueError):
+            guide = 0.0
+        pos = None
+        try:
+            moving = p["state"] == "playing" and not p.get("held") and float(p.get("at") or 0.0) <= self._clock()
+        except (TypeError, ValueError):
+            moving = False
+        if moving and not st.get("muted") and st.get("output") != LOOP_NO_OUTPUT:
+            h = self.heard_pos(now_mono)
+            pos = h[1] if h is not None else None
+        return {"sid": str(p["song_id"]), "pos_s": pos, "guide": guide}
 
     def resting(self) -> bool:
         """The room is in a karaoke mode with no song chosen (Flask's /api/songs/now ``rest``; owner, 28 Nov: "it

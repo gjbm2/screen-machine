@@ -88,6 +88,9 @@ export interface KaraokeSettings {
   child_mode?: boolean;
   /** The sound silent (the song and its clock run on). */
   muted?: boolean;
+  /** What the lights and the screens' sound-reactive pictures follow while a song plays: "room" (the room mic) or
+   *  "song" (the song itself, at the moment the room hears it: show_service/song_loop.py). Absent: "room". */
+  lights_follow?: 'room' | 'song';
   /** The karaoke screen (its display page shows the lyrics; null: karaokeScreen's own choice). */
   screen?: string | null;
   /** Where the sound plays: one of the app's sound outputs (docs/SOUND.md) karaoke can play to: "screen:<id>" (that
