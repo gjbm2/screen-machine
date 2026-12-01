@@ -27,7 +27,7 @@ interface DayReplay {
   steps: Step[];
 }
 
-const DWELL_MS = 3000; // the rest on each picture, as the screens' replay
+const DWELL_MS = 1000; // the rest on each picture, as the screens' replay (owner, 1 Dec: shorter)
 const FADE_MS = 1500; // a change without a transition
 const OUT_MS = 1800; // the fade off a transition's last frame onto the picture (the TV page's TransitionLayer OUT_MS)
 const CLIP_MS = 15000; // a clip whose length isn't known (transitions.PLAY_S)

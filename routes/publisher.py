@@ -397,6 +397,11 @@ def publish_to_destination(
                 fit=fit,
             )
             placing = (result.get("meta") or {}).pop("placing", None)
+            # the change's transition, for a scheduler wait that is as long as the change (_change_s): it went up in
+            # the screen state but not in the result, so the day's replay waited the cross-fade's 8 s and cut each
+            # 15 s transition short (owner, 1 Dec: "jumps the last 2-3s of each transition")
+            if result.get("success") and metadata.get("transition"):
+                result.setdefault("meta", {})["transition"] = metadata["transition"]
             if result.get("success") and update_published and clips:
                 _publish_clip_of(source_path, publish_destination_id, result, placing, batch_id, is_history_navigation,
                                  skip_bucket, cross_bucket_mode)

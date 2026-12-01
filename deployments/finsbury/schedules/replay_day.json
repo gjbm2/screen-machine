@@ -105,7 +105,7 @@
       {
         "action": "overlay",
         "duration": "8s",
-        "text": "{% set th = ((day_themes or {}).get(_replay_day) or '') %}{% set n = ((day_sets[_replay_day] if day_sets and _replay_day in day_sets else day_set)|select|list)|length %}{% set secs = n * 20 %}{% set lead = (th.split('. ')[:2]|join('. ')).rstrip('.') %}{% if lead and _replay_day != now().strftime('%Y-%m-%d') %}{% set lead = lead|replace(\"Today's\", \"The day's\") %}{% endif %}{{ (lead ~ '. ') if lead else '' }}Playing {{ n }} pictures {{ 'on both screens' if (_replay_screens|int) > 1 else 'on this screen' }}: about {{ ((secs / 60)|round|int) if secs >= 90 else 1 }} minute{{ 's' if secs >= 90 else '' }}."
+        "text": "{% set th = ((day_themes or {}).get(_replay_day) or '') %}{% set n = ((day_sets[_replay_day] if day_sets and _replay_day in day_sets else day_set)|select|list)|length %}{% set secs = n * 18 %}{% set lead = (th.split('. ')[:2]|join('. ')).rstrip('.') %}{% if lead and _replay_day != now().strftime('%Y-%m-%d') %}{% set lead = lead|replace(\"Today's\", \"The day's\") %}{% endif %}{{ (lead ~ '. ') if lead else '' }}Playing {{ n }} pictures {{ 'on both screens' if (_replay_screens|int) > 1 else 'on this screen' }}: about {{ ((secs / 60)|round|int) if secs >= 90 else 1 }} minute{{ 's' if secs >= 90 else '' }}."
       },
       {
         "action": "log",
@@ -132,7 +132,7 @@
           },
           {
             "action": "wait",
-            "duration": "{{ ((_change_s|default(15, true))|float + 3)|round|int }}s"
+            "duration": "{{ ((_change_s|default(15, true))|float + 1)|round|int }}s"
           }
         ]
       },
