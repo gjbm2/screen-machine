@@ -294,7 +294,7 @@ def list_events():
 @api_v1.route("/v1/events/<event_id>", methods=["GET"])
 def get_event(event_id):
     row = events.get(_key()["id"], event_id)
-    return jsonify(events.view(row)) if row else api_error(404, "not_found", "this key sent no such event")
+    return jsonify(events.view(row, with_cards=True)) if row else api_error(404, "not_found", "this key sent no such event")
 
 
 @api_v1.route("/v1/events/<event_id>/cards/<screen>/<name>", methods=["GET"])

@@ -273,7 +273,7 @@ def cards(row):
     return sorted(out, key=lambda c: (c["screen"], -c["version"], c["made_at"]), reverse=False)
 
 
-def view(row, now=None):
+def view(row, now=None, with_cards=False):
     now = now or datetime.now()
     start, end = datetime.fromisoformat(row["active_from"]), datetime.fromisoformat(row["expires"])
     waiting = _pending(row["sent"]) if not row["withdrawn_at"] and end > now else []
@@ -283,5 +283,6 @@ def view(row, now=None):
             "display_name": row["display_name"], "state": state,
             # each screen the scope reached: true once a schedule there took it (or it lapsed untaken)
             "taken": {dest: dest not in waiting for dest in row["sent"]},
-            "cards": cards(row),
+            # one item's GET only: each reads its screens' folders (1 Dec: in the listing it timed out the bot)
+            **({"cards": cards(row)} if with_cards else {}),
             "created_at": row["created_at"], "updated_at": row["updated_at"]}
