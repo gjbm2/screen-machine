@@ -416,11 +416,12 @@ def purge_bucket(publish_destination_id: str, include_favorites: bool = False, d
     # Delete any orphaned thumbnails
     thumb_dir = bucket_path(publish_destination_id) / "thumbnails"
     if thumb_dir.exists():
+        # a picture's thumbnail is "<its name>.jpg" (reindex_bucket). The folder is read once: this compared every
+        # thumbnail with every file, minutes on the-beast's ~7,000 while a post waited behind it (1 Dec)
+        names = {f.name for f in bucket_path(publish_destination_id).iterdir() if f.is_file()}
         for thumb in thumb_dir.iterdir():
-            if thumb.is_file() and thumb.suffix == ".jpg":
-                stem = thumb.stem
-                if not any(f.stem == stem for f in bucket_path(publish_destination_id).iterdir() if f.is_file()):
-                    thumb.unlink()
+            if thumb.is_file() and thumb.suffix == ".jpg" and thumb.stem not in names:
+                thumb.unlink()
 
     # Update metadata
     if include_favorites:
