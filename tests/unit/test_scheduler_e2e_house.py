@@ -43,7 +43,7 @@ SCHEDULES = Path(os.environ.get("SM_SCHEDULES_DIR") or Path(__file__).resolve().
 SCREENS = ("north-screen", "south-screen")
 SET = [f"p{i}.jpg" for i in range(8)]
 from routes.transitions import OUT_S, PLAY_S
-DWELL = 3       # the replay's beat on each picture
+DWELL = 1       # the replay's beat on each picture (1 s since f56ce20c7, owner 1 Dec: "reduce the pause")
 STEP = round(PLAY_S + OUT_S + DWELL)   # a change plays its transition to its end and fades off it, then the beat
 OV = 8          # the replay's overlay, shown over the first change
 
@@ -345,12 +345,12 @@ def test_a_replay_opens_with_an_overlay_saying_what_we_are_about_to_see(monkeypa
         assert not any(m in ins["text"] for m in ("{{", "}}", "{%", "%}")), f"template code on a screen: {ins['text']}"
     text = sent[0][2]["text"]
     assert text.startswith("Today's art theme is 'Intricate Webs.' Drawing on St. Catherine's Day.")
-    assert text.endswith("Playing 8 pictures on both screens: about 3 minutes.")
+    assert text.endswith("Playing 8 pictures on both screens: about 2 minutes.")
     sim.run(minutes=6)                                        # the room's replay is over
     sim.throw("north-screen", "Replay_day")
     sim.run(seconds=10)
     solo = [ins["text"] for _, d, a, ins in sim.actions if a == "overlay" and d == "north-screen"][-1]
-    assert solo.endswith("Playing 8 pictures on this screen: about 3 minutes.")
+    assert solo.endswith("Playing 8 pictures on this screen: about 2 minutes.")
 
 
 def test_a_replay_of_another_day_says_the_days_theme(monkeypatch, tmp_path):

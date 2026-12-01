@@ -126,7 +126,7 @@ class FakeServer:
         s = self.song
         pub = {k: s.get(k) for k in ("id", "status", "title", "artist", "duration", "audio_s", "offset_ms", "user_offset_ms")}
         return {"player": {"rev": self.rev, "state": self.state, "song_id": s["id"], "qid": "q-eval", "pos_s": self.pos, "at": self.at},
-                "settings": {"guide": 1.0, "autoplay": False, "audio_delay_ms": 0, "screen": EVAL_SCREEN, "output": "screen"}, "song": pub, "up_next": None, "now": time.time()}
+                "settings": {"guide": 1.0, "autoplay": False, "audio_delay_ms": 0, "screen": EVAL_SCREEN, "output": "screen:" + EVAL_SCREEN}, "song": pub, "up_next": None, "now": time.time()}
 
 
 def get(path: str):

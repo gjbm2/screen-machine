@@ -155,16 +155,20 @@ def room_status() -> dict:
 
 def hold_volume(r: "Run", zone: str, volume: int, step: str, source: str) -> bool:
     """The Sonos zone at ``volume``, held 8 s (the mode's own volume is a ramp that can land after a set: read every
-    second for up to 30 s, set again whenever it isn't). A check; True when held."""
-    vol, held_since, code = None, None, 0
+    second for up to 45 s, set again when it isn't). A set gets 6 s to land before it is sent again: room_service's
+    hand changes cancel the one before (the last change wins), and the Sonos can take over a second to answer, so a
+    set sent every second never landed (1 Dec 03:30: it read the mode's 50 for 30 s). A check; True when held."""
+    vol, held_since, code, sent = None, None, 0, 0.0
     t0 = time.time()
-    while time.time() - t0 < 30:
+    while time.time() - t0 < 45:
         vol = ((((room_status().get("subsystems") or {}).get("sonos") or {}).get("believed") or {})
                .get(f"{zone}.volume"))
         if vol is None or abs(vol - volume) > 1:
             held_since = None
-            code, _ = http("PUT", f"{ROOM}/api/v1/room/targets", {"values": {f"sonos.{zone}.volume": volume},
-                                                                  "source": source})
+            if time.time() - sent >= 6.0:
+                code, _ = http("PUT", f"{ROOM}/api/v1/room/targets", {"values": {f"sonos.{zone}.volume": volume},
+                                                                      "source": source})
+                sent = time.time()
         elif held_since is None:
             held_since = time.time()
         elif time.time() - held_since >= 8:
@@ -237,6 +241,8 @@ def main() -> int:
     print("1. mode", flush=True)
     mode = a.mode or _karaoke_mode()
     http("POST", f"{FLASK}/api/karaoke/player", {"action": "stop"})      # the room before the song is quiet
+    time.sleep(3.0)          # karaoke's Stop takes the room out of karaoke (live_view, polled): let it, before the
+    #                          switch below (1 Dec 03:34: it came half a second after and undid the switch)
     code, body = http("PUT", f"{ROOM}/api/v1/mode", {"mode": mode, "source": "e2e:karaoke"}, timeout=20)
     r.check("mode", f"switch to {mode} accepted", code in (200, 202), f"HTTP {code} {str(body)[:120]}")
 
@@ -296,7 +302,9 @@ def main() -> int:
         vol = tag(upnp(sonos_ip, UPNP_RC, "RenderingControl", "GetVolume", "<Channel>Master</Channel>"), "CurrentVolume")
         r.check("play", "Sonos volume above 0", vol is not None and int(vol) > 0, f"volume {vol}")
         pos = tag(upnp(sonos_ip, UPNP_AVT, "AVTransport", "GetPositionInfo"), "TrackURI") or ""
-        r.check("play", "Sonos plays our file", "/show/api/v1/" in pos or "karaoke" in pos, pos[:100])
+        # (the live mix room_service makes from the song's stems: /audio/<key>.wav, since ef2d16a13)
+        r.check("play", "Sonos plays our file", "/audio/" in pos or "/show/api/v1/" in pos or "karaoke" in pos,
+                pos[:100])
 
     def live_screens():
         sc = room_status().get("screens") or {}

@@ -46,7 +46,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 
 import smconfig  # noqa: E402
-from tools.karaoke.evals.room_e2e import FLASK, ROOM, SHOW, Run, http, ping_ms, room_status, songs_of  # noqa: E402
+from tools.karaoke.evals.room_e2e import FLASK, ROOM, SHOW, Run, hold_volume, http, ping_ms, room_status, songs_of  # noqa: E402
 
 SYNC_OK_MS = 80.0
 SYNC_S = 8.0
@@ -351,24 +351,8 @@ def main() -> int:
         m, took = r.until(lambda: (lambda x: x if x.get("current") == "karaoke" and not x.get("transition") else None)(
             room_status().get("mode") or {}), 150, 1)
         r.check("start", "room switched into karaoke", bool(m), f"{took} s", seconds=took)
-        # the volume asked, and held: the mode's own (a ramp) can land after a set, so it is read for 8 s (set again
-        # whenever it isn't), and the run stops here rather than play at any other volume (owner: 25)
-        vol, held_since, code = None, None, 0
-        t_vol = time.time()
-        while time.time() - t_vol < 30:
-            vol = ((((room_status().get("subsystems") or {}).get("sonos") or {}).get("believed") or {})
-                   .get(f"{zone}.volume"))
-            if vol is None or abs(vol - a.volume) > 1:
-                held_since = None
-                code, _ = http("PUT", f"{ROOM}/api/v1/room/targets",
-                               {"values": {f"sonos.{zone}.volume": a.volume}, "source": "e2e:sonos"})
-            elif held_since is None:
-                held_since = time.time()
-            elif time.time() - held_since >= 8:
-                break
-            time.sleep(1.0)
-        if not r.check("start", f"Sonos volume {a.volume}, held 8 s", held_since is not None
-                       and time.time() - held_since >= 8, f"HTTP {code}, reads {vol}"):
+        # the volume asked, and held (room_e2e.hold_volume); the run stops here rather than play at any other volume
+        if not hold_volume(r, zone, a.volume, "start", "e2e:sonos"):
             raise RuntimeError("the Sonos isn't at the volume asked: not playing")
         t_press = time.time()
         code, body = act("play", song_id=sid)

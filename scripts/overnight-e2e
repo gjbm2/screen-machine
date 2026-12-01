@@ -86,7 +86,8 @@ print(max(r,key=lambda x:x.get('ready_at') or 0)['id'] if r else '')" 2>/dev/nul
 N=(nice -n 19)
 step pytest_app 2400 "${NOKEYS[@]}" "${N[@]}" "$VENV" -m pytest tests routes/art_tags/tests utils/llm/tests smconfig/tests \
      lightmask/tests -q -p no:cacheprovider
-step pytest_room_service 1800 bash -c "cd room_service && ${NOKEYS[*]} nice -n 19 $ROOMPY -m pytest -q -p no:cacheprovider"
+# (room_service runs on the app's .venv since 29 Nov, scripts/ctl; the old sm-room venv has no numpy)
+step pytest_room_service 1800 bash -c "cd room_service && ${NOKEYS[*]} nice -n 19 $VENV -m pytest -q -p no:cacheprovider"
 step pytest_show_service 2400 "${NOKEYS[@]}" "${N[@]}" "$SHOW" -m pytest show_service/tests tools/room/ad_eval/test_ad_eval.py \
      tools/room/ad_eval/test_checks.py -q -p no:cacheprovider
 step pytest_stream_service 1800 "${NOKEYS[@]}" "${N[@]}" "$STREAM" -m pytest stream_service/tests -q -p no:cacheprovider

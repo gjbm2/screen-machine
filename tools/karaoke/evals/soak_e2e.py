@@ -123,9 +123,14 @@ class Watch:
         def one():
             code, n, ms = timed("GET", f"{FLASK}/api/karaoke/now", timeout=10)
             p = (n or {}).get("player") or {}
+            t = time.time()
+            pos = None                                   # the song's position now, as every page works it out
+            if isinstance(p.get("pos_s"), (int, float)) and isinstance(p.get("at"), (int, float)):
+                pos = float(p["pos_s"]) + (max(0.0, t - float(p["at"])) if p.get("state") == "playing"
+                                            and not p.get("held") else 0.0)
             with self.lock:
-                self.fast.append({"t": round(time.time(), 2), "code": code, "ms": ms, "state": p.get("state"),
-                                  "song": p.get("song_id"), "pos": p.get("position_s"), "rev": p.get("rev"),
+                self.fast.append({"t": round(t, 2), "code": code, "ms": ms, "state": p.get("state"),
+                                  "song": p.get("song_id"), "pos": pos, "rev": p.get("rev"),
                                   "held": p.get("held")})
         self._every(1.0, one)
 
@@ -254,6 +259,7 @@ def main() -> int:
     new_ids: dict[str, dict] = {}
     volume = a.volume
     t_load = t_unload = time.time()
+    quiet: Optional[float] = None
     try:
         # 1. a session of its own, the room in karaoke, the volume held --------------------------------------------
         print("1. session, mode, volume", flush=True)
@@ -322,7 +328,7 @@ def main() -> int:
                           flush=True)
             if state == "playing" and sid != cur:
                 if cur is not None:
-                    played[-1]["end"] = time.time()
+                    end_song(played[-1], tape)
                 cur, cur_t = sid, time.time()
                 played.append({"id": sid, "title": (lib.get(sid) or {}).get("title"), "start": cur_t, "volume": volume,
                                "while_preparing": sorted(v["title"] for v in new_ids.values() if "done" not in v)})
@@ -354,7 +360,7 @@ def main() -> int:
                 break                                    # the last song: long enough
             time.sleep(2)
         if played and "end" not in played[-1]:
-            played[-1]["end"] = time.time()
+            end_song(played[-1], tape)
         t_unload = time.time()
     except RuntimeError as e:
         print(f"  stopped: {e}", flush=True)
@@ -385,6 +391,20 @@ def main() -> int:
     judge(r, a, w, tape, played, new_ids, summary, t_load, t_unload, screens, quiet, cpu0)
     summary["sonos_read"] = sonos.read() if sonos else None
     return finish(r, a, summary, w)
+
+
+def end_song(x: dict, tape: MicTape) -> None:
+    """A song's end: its window, and the room mic's level over it now (the tape keeps only its newest minutes)."""
+    x["end"] = time.time()
+    a1, a2 = x["start"] + 8, x["end"] - 2
+    if a2 - a1 >= 10:
+        x["mic_db"], x["mic_cover"] = tape.level_db(a1, a2), tape.coverage(a1, a2)
+
+
+def grown(samples: list, key) -> int:
+    """A counter's growth over samples, pair by pair (a counter that starts again counts from its new value)."""
+    vals = [key(z) for z in samples]
+    return sum(delta(b, a) for a, b in zip(vals, vals[1:]))
 
 
 def delta(new: Any, old: Any) -> int:
@@ -428,8 +448,9 @@ def judge(r: Run, a: Any, w: Watch, tape: MicTape, played: list, new_ids: dict, 
         a1, a2 = x["start"] + 8, x["end"] - 2
         if a2 - a1 < 10:
             continue
-        lv = tape.level_db(a1, a2)
-        cover = tape.coverage(a1, a2)
+        lv = x.get("mic_db") if "mic_db" in x else tape.level_db(a1, a2)
+        cover = x.get("mic_cover") if "mic_cover" in x else tape.coverage(a1, a2)
+        cover = cover or 0.0
         fast = [f for f in w.fast if a1 <= f["t"] <= a2]
         slow = [s for s in w.slow if a1 <= s["t"] <= a2]
         pos = [(f["t"], f["pos"]) for f in fast if f["state"] == "playing" and f["song"] == x["id"]
@@ -446,16 +467,15 @@ def judge(r: Run, a: Any, w: Watch, tape: MicTape, played: list, new_ids: dict, 
             if len(ss) < 2:
                 row["render"][scr] = None
                 continue
-            f0, f1 = ss[0], ss[-1]
-            frames = delta(f1["frames"], f0["frames"])          # (a new session mid-song: its own count)
-            late = delta(f1["late"], f0["late"])
+            f1 = ss[-1]
+            # pair by pair (a session or page that starts again mid-song counts from its new value)
+            frames = grown(ss, lambda z: z["frames"])
+            late = grown(ss, lambda z: z["late"])
             span = slow[-1]["t"] - slow[0]["t"]
-            tv0 = {c.get("role") or str(k): c for k, c in enumerate(f0["tv"])}
-            tv = []
-            for k, c in enumerate(f1["tv"]):
-                b = tv0.get(c.get("role") or str(k)) or {}
-                tv.append({"role": c.get("role"),
-                           **{k: delta(c.get(k), b.get(k)) for k in ("presented", "dropped", "stalls", "edge_jumps")}})
+            roles = sorted({c.get("role") or "page" for z in ss for c in z["tv"]})
+            tv = [{"role": role, **{k: grown(ss, lambda z, k=k, role=role: sum(
+                      (c.get(k) or 0) for c in z["tv"] if (c.get("role") or "page") == role))
+                  for k in ("presented", "dropped", "stalls", "edge_jumps")}} for role in roles]
             row["render"][scr] = {
                 "fps": round(frames / span, 1) if span > 0 else None, "target_fps": f1.get("fps"),
                 "late": late, "late_pct": round(100 * late / frames, 2) if frames > 0 else None,
@@ -464,7 +484,7 @@ def judge(r: Run, a: Any, w: Watch, tape: MicTape, played: list, new_ids: dict, 
                 "degrade_max": max((z.get("degrade") or 0 for z in ss if isinstance(z.get("degrade"), (int, float))),
                                    default=None),
                 "errors": sorted({str(z.get("error")) for z in ss if z.get("error")}),
-                "plugin_errors": (f1.get("plugin_errors") or 0) - (f0.get("plugin_errors") or 0),
+                "plugin_errors": grown(ss, lambda z: z.get("plugin_errors")),
                 "tv": tv}
         rows.append(row)
         heard = lv is not None and quiet is not None and lv - quiet >= HEARD_DB
@@ -484,7 +504,7 @@ def judge(r: Run, a: Any, w: Watch, tape: MicTape, played: list, new_ids: dict, 
                     f"{rd['fps']}/{tgt} fps, {rd['late']} late ({rd['late_pct']}%), render p95 {rd['render_ms_p95']} ms,"
                     f" encode queue max {rd['encode_queue_max']}, degrade max {rd['degrade_max']}"
                     + (f", errors {rd['errors']}" if rd["errors"] else ""))
-            kiosk = [c for c in rd["tv"] if c.get("role") in (None, "kiosk")]
+            kiosk = [c for c in rd["tv"] if c.get("role") in ("page", "kiosk")]
             presented = sum(c["presented"] for c in kiosk)
             dropped = sum(c["dropped"] for c in kiosk)
             stalls = sum(c["stalls"] for c in kiosk)
