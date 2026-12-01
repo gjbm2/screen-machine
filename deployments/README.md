@@ -361,8 +361,8 @@ lists the gaps seen.
 deploy it, pull notion-bot there, open comms with notion-bot's session, and run the integration test with it.
 
 `schedules/replay_day.json` (finsbury, 30 Nov): the screens' `Replay_day` trigger, kept here because the live schedules
-(`routes/scheduler/<screen>.json`) are not in git; `replay_day.before.json` is the live one it replaces. A job for PC22:
-`docs/PC22_REPLAY.md` (adapt, test on a copy, install, check).
+(`routes/scheduler/<screen>.json`) are not in git; `replay_day.before.json` is the live one it replaced. Installed on
+PC22's north and south on 30 Nov.
 
 ## Migrating PC22 (finsbury) from the old layout
 

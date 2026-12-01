@@ -9,10 +9,11 @@ pointer out of `CLAUDE.md` ("Deployments").
 PC22 did not answer from the laptop when this was written, so nothing below was checked against PC22's live state:
 the gaps are read from finsbury's files in git and from the code. This note does not design finsbury's schedules.
 
-**Status, 30 Nov 22:53 (1f on PC22):** deployed (Flask restarted, frontend live); stage 1 passes on PC22 (54);
-`devtest` runs the reference schedule (`feed.*` and `feed_withdrawn`, filing into its own bucket). Waiting on: the
-owner editing the `screen-feed` key; notion-bot pulled on PC22 (`C:\Users\Greg\Documents\dev\notion-bot`; the pull
-stops on that repo's local `.claude/settings.local.json` edit); then comms and stage 2.
+**Status, 1 Dec 00:10 (1f on PC22):** deployed; stage 1 passes here; **stage 2 passed on every step** (comms 014);
+the `screen-feed` key has `events` with `devtest` and `the-beast`; **the-beast's live schedule takes `feed.*` and
+`feed_withdrawn`** and shows a `work-card` in its window twice an hour in office hours (08:05-18:00, every 30 min,
+until the ring's next picture). Left: stage 3 (notion-bot puts the key into Vercel; one real `notice` to `work` with
+the owner watching). Then delete this note and its CLAUDE.md line.
 
 ## Your job, in order
 
