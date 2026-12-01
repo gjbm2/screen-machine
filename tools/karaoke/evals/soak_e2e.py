@@ -270,6 +270,7 @@ def main() -> int:
                           {"op": "new", "name": f"Overnight test {time.strftime('%d %b %H:%M')}"})
         session_id = ((body or {}).get("session") or {}).get("id")
         r.check("session", "a test session of its own", code == 200 and bool(session_id), f"HTTP {code} {session_id}")
+        pre = tape.level_db(time.time() - 5, time.time() - 0.5)   # the room before the mode (no background music)
         mode = _karaoke_mode()
         if mode_before != mode:
             code, _ = http("PUT", f"{ROOM}/api/v1/mode", {"mode": mode, "source": "e2e:soak"}, timeout=20)
@@ -280,6 +281,8 @@ def main() -> int:
             raise RuntimeError(f"the Sonos isn't at volume {volume}: not playing")
         time.sleep(2)
         quiet = tape.level_db(time.time() - 6, time.time() - 0.5)
+        if pre is not None and (quiet is None or pre < quiet):
+            quiet = pre                                # the mode's background music may be on by now (by design)
         r.check("mode", "room mic sending", quiet is not None,
                 f"room before the song {quiet} dB (mic {mic}; {tape.error or 'connected'})", quiet_db=quiet)
         summary["quiet_db"] = quiet

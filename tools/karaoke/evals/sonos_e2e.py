@@ -46,7 +46,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 
 import smconfig  # noqa: E402
-from tools.karaoke.evals.room_e2e import FLASK, ROOM, SHOW, Run, hold_volume, http, ping_ms, room_status, songs_of  # noqa: E402
+from tools.karaoke.evals.room_e2e import FLASK, ROOM, SHOW, Run, background_since, hold_volume, http, ping_ms, room_status, songs_of  # noqa: E402
 
 SYNC_OK_MS = 80.0
 SYNC_S = 8.0
@@ -518,13 +518,15 @@ def main() -> int:
         # 7. stop ----------------------------------------------------------------------------------------------------
         print("7. stop", flush=True)
         loud = tape.level_db(time.time() - 3, time.time() - 0.5)
+        t_stop = time.time()
         act("stop")
         rd, ms = sonos.until(lambda x: x[0] not in PLAYING, 1.0)
         r.check("stop", "Sonos stops within 1 s", ms is not None, f"{ms} ms ({rd[0] if rd else '?'})", ms=ms)
         time.sleep(2.0)
         quiet = tape.level_db(time.time() - 1.2, time.time() - 0.2)
-        r.check("stop", "room goes quiet", went_quiet(loud, quiet),
-                f"{loud} -> {quiet} dB")
+        bg = background_since(t_stop)                 # the karaoke mode's music between songs (by design)
+        r.check("stop", "room goes quiet (or the mode's background music plays)", bg or went_quiet(loud, quiet),
+                f"{loud} -> {quiet} dB" + (", background music on" if bg else ""))
         dv = driver()
         r.check("stop", "no driver error", not dv.get("error"), str(dv.get("error")))
     except RuntimeError as e:

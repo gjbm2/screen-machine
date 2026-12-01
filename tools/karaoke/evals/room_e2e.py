@@ -153,6 +153,22 @@ def room_status() -> dict:
     return http("GET", f"{ROOM}/api/v1/status", timeout=20)[1] or {}
 
 
+def background_since(t: float) -> bool:
+    """The karaoke Sonos driver started its background music at or after wall time ``t`` and it is still on (its
+    events: "background", then no "background-stop"/"-end"). By design (owner, 28 Nov): in a karaoke mode with no song
+    on, the recent songs play quietly, so after a Stop the room isn't silent."""
+    ev = (http("GET", f"{FLASK}/api/karaoke/sonos")[1] or {}).get("events") or []
+    on = False
+    for e in ev:
+        if (e.get("t") or 0) < t - 1:
+            continue
+        if e.get("ev") == "background":
+            on = True
+        elif e.get("ev") in ("background-stop", "background-end"):
+            on = False
+    return on
+
+
 def hold_volume(r: "Run", zone: str, volume: int, step: str, source: str) -> bool:
     """The Sonos zone at ``volume``, held 8 s (the mode's own volume is a ramp that can land after a set: read every
     second for up to 45 s, set again when it isn't). A set gets 6 s to land before it is sent again: room_service's
@@ -260,7 +276,10 @@ def main() -> int:
     if a.volume is not None and zone and not hold_volume(r, zone, a.volume, "mode", "e2e:karaoke"):
         http("PUT", f"{ROOM}/api/v1/mode", {"mode": before_mode, "source": "e2e:karaoke"}, timeout=20)
         return finish(r, a)                             # never play at a volume not asked for
-    quiet = Mic(mic).peaks(5.0) or quiet                      # the mode turns the mic on: the room before the song
+    # the mode turns the mic on: the room before the song. The karaoke mode's background music may already be
+    # playing (by design); the room's own level is the quieter of this and the reading before the mode
+    after = Mic(mic).peaks(5.0)
+    quiet = min((x for x in (quiet, after) if x), key=lambda x: median(x)) if (quiet or after) else []
     q_med = median(quiet)
     r.check("mode", "room mic sending", bool(quiet), f"{len(quiet)} frames, median peak {q_med} dBFS", quiet_db=q_med)
 
@@ -312,6 +331,9 @@ def main() -> int:
         return live if len(live) == len(screens) else None
     live, took = r.until(live_screens, 90, 2)
     r.check("play", f"screens live ({', '.join(screens)})", bool(live), f"{took} s", seconds=took)
+    # the music itself: a song that sings early starts with up to 8 s of silence (lead_in_s: the player's position
+    # runs from minus that), which a listen straight after Play heard instead (1 Dec: -8 s -> +1.9 s, all silence)
+    r.until(lambda: ((karaoke_state().get("player") or {}).get("position_s") or -1) >= 1.0, 15, 0.5)
     p1 = (karaoke_state().get("player") or {}).get("position_s")
     heard = Mic(mic).peaks(min(10.0, a.play_s / 2))
     h_med = median(heard)
@@ -341,9 +363,12 @@ def main() -> int:
         ok, took = r.until(lambda: tag(upnp(sonos_ip, UPNP_AVT, "AVTransport", "GetTransportInfo"),
                                        "CurrentTransportState") != "PLAYING", 20)
         r.check("stop", "Sonos stopped", bool(ok), f"{took} s")
+    t_stopped = time.time()
     gone = Mic(mic).peaks(4.0)
+    bg = background_since(t_stopped - 5)
     g_med = median(gone)
-    r.check("stop", "the room goes quiet", g_med is None or h_med is None or g_med < h_med - 3,
+    r.check("stop", "the room goes quiet (or the mode's background music plays)",
+            bg or g_med is None or h_med is None or g_med < h_med - 3,
             f"median peak {g_med} dBFS after vs {h_med} playing")
 
     # 5. leave ------------------------------------------------------------------------------------------------------
