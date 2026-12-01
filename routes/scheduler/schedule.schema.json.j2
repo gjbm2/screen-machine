@@ -1003,10 +1003,12 @@
           "properties": {
             "action": {"type": "string", "const": "tag", "default": "tag", "description": "Fixed to 'tag' to select this instruction type.", "uniforms": {"hidden": true}},
             "files": {"type": ["string", "array"], "title": "Pictures", "description": "A path, a name in this screen's bucket, or a list of them. Supports Jinja; an empty value tags nothing."},
+            "tagged": {"type": "string", "title": "Pictures tagged", "description": "Instead of (or as well as) files: every picture in this screen's bucket carrying this tag. An empty one picks nothing."},
             "tags": {"type": ["string", "array"], "title": "Tags", "description": "The tags to add."},
+            "metadata": {"type": "object", "title": "Metadata", "description": "Optional: sidecar keys to set, e.g. show_until to end a picture's showing window.", "additionalProperties": true},
             "dontwait": { "$ref": "#/definitions/dontWaitProp" }
           },
-          "required": ["action", "files", "tags"],
+          "required": ["action"],
           "additionalProperties": false
         },
         {

@@ -1841,10 +1841,13 @@ def handle_throw_event(instruction, context, now, output, publish_destination):
     return False  # Don't unload the schedule
 
 def handle_tag(instruction, context, now, output, publish_destination):
-    """Add tags to pictures (owner, 1 Dec: e.g. a day's chosen picture is tagged `approved`, so Next / Previous are a
-    display scoped by tag and day, with no list). `files`: a path, a name in this screen's bucket, or a list of them
-    (Jinja); an empty one tags nothing. `tags`: the words to add (kept through the AI tagging pass, as generate's)."""
+    """Add tags, and optionally sidecar keys, to pictures (owner, 1 Dec: a day's chosen picture is tagged `approved`;
+    a withdrawn card is tagged `withdrawn` and its window ended, kept rather than deleted).
+    `files`: a path, a name in this screen's bucket, or a list of them; or `tagged`: every picture in this screen's
+    bucket carrying that tag. Jinja; an empty one tags nothing. `tags`: words to add. `metadata`: keys to set (e.g.
+    show_until)."""
     import ast
+    from routes.bucketer import ALLOWED_EXT, bucket_path, _tags_of
     files = instruction.get("files")
     if isinstance(files, str):
         text = files.strip()
@@ -1853,10 +1856,19 @@ def handle_tag(instruction, context, now, output, publish_destination):
         except (ValueError, SyntaxError):
             files = [text]
     files = [str(f).strip() for f in (files or []) if f and str(f).strip()]
+    if "tagged" in instruction:
+        from routes.bucket_select import normalise_tag
+        want = normalise_tag(str(instruction.get("tagged") or ""))
+        folder = bucket_path(publish_destination)
+        files += [str(f) for f in sorted(folder.iterdir()) if want and f.is_file()
+                  and f.suffix.lower() in ALLOWED_EXT and want in _tags_of(f)]
     if not files:
         log_schedule("Tag: nothing to tag", publish_destination, now, output)
         return False
-    _mark_generated(files, publish_destination, instruction.get("tags"), None, publish_destination, now, output)
+    meta = instruction.get("metadata") if isinstance(instruction.get("metadata"), dict) else None
+    _mark_generated(files, publish_destination, instruction.get("tags"), meta, publish_destination, now, output)
+    if meta:
+        log_schedule(f"Set {', '.join(meta)} on {len(files)} picture(s)", publish_destination, now, output)
     return False
 
 
