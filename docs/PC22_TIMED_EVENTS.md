@@ -15,6 +15,10 @@ the `screen-feed` key has `events` with `devtest` and `the-beast`; **the-beast's
 until the ring's next picture). Left: stage 3 (notion-bot puts the key into Vercel; one real `notice` to `work` with
 the owner watching). Then delete this note and its CLAUDE.md line.
 
+**1 Dec 00:15:** stage 3 passed (comms 018/019). the-beast also takes two steering events from a sender (comms 021):
+`next` (its next `work-card` in its window, now; quiet if none) and `next_picture` (the day's next picture, now),
+handled at the top of its `feed.*` trigger before any drawing. A fresh event id each time.
+
 ## Your job, in order
 
 1. **Deploy what you pulled** ("To make it live on PC22", below).
