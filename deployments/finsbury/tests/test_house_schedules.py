@@ -1,4 +1,4 @@
-"""End-to-end scenarios on the house's LIVE schedules (routes/scheduler/<screen>.json, the top of each stack: the ring,
+"""finsbury: end-to-end scenarios on the house's LIVE schedules (routes/scheduler/<screen>.json, the top of each stack: the ring,
 the replay, sleep / wake, user interaction, live layer, room mode, ...) in the simulated house of scheduler_sim.py.
 Skipped where a screen has no live schedule (a fresh checkout).
 
@@ -39,11 +39,11 @@ import pytest
 from scheduler_sim import Sim
 
 # SM_SCHEDULES_DIR: a copy to try a schedule change on before it goes live
-SCHEDULES = Path(os.environ.get("SM_SCHEDULES_DIR") or Path(__file__).resolve().parents[2] / "routes" / "scheduler")
+SCHEDULES = Path(os.environ.get("SM_SCHEDULES_DIR") or Path(__file__).resolve().parents[3] / "routes" / "scheduler")
 SCREENS = ("north-screen", "south-screen")
 SET = [f"p{i}.jpg" for i in range(8)]
 from routes.transitions import OUT_S, PLAY_S
-DWELL = 1       # the replay's beat on each picture (1 s since f56ce20c7, owner 1 Dec: "reduce the pause")
+DWELL = 1       # the replay's beat on each picture (owner, 1 Dec: "reduce the pause"; was 3 s)
 STEP = round(PLAY_S + OUT_S + DWELL)   # a change plays its transition to its end and fades off it, then the beat
 OV = 8          # the replay's overlay, shown over the first change
 
@@ -345,12 +345,13 @@ def test_a_replay_opens_with_an_overlay_saying_what_we_are_about_to_see(monkeypa
         assert not any(m in ins["text"] for m in ("{{", "}}", "{%", "%}")), f"template code on a screen: {ins['text']}"
     text = sent[0][2]["text"]
     assert text.startswith("Today's art theme is 'Intricate Webs.' Drawing on St. Catherine's Day.")
-    assert text.endswith("Playing 8 pictures on both screens: about 2 minutes.")
+    mins = round(8 * STEP / 60)                               # the overlay estimates a change and its beat a picture
+    assert text.endswith(f"Playing 8 pictures on both screens: about {mins} minutes.")
     sim.run(minutes=6)                                        # the room's replay is over
     sim.throw("north-screen", "Replay_day")
     sim.run(seconds=10)
     solo = [ins["text"] for _, d, a, ins in sim.actions if a == "overlay" and d == "north-screen"][-1]
-    assert solo.endswith("Playing 8 pictures on this screen: about 2 minutes.")
+    assert solo.endswith(f"Playing 8 pictures on this screen: about {mins} minutes.")
 
 
 def test_a_replay_of_another_day_says_the_days_theme(monkeypatch, tmp_path):

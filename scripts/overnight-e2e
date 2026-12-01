@@ -84,8 +84,10 @@ print(max(r,key=lambda x:x.get('ready_at') or 0)['id'] if r else '')" 2>/dev/nul
      --secs 90 --faults --out "$OUT/karaoke_sync_eval.json"
 
 N=(nice -n 19)
+SITE_TESTS=$(grep -m1 '^SM_DEPLOYMENT=' .env 2>/dev/null | cut -d= -f2); SITE_TESTS=deployments/${SITE_TESTS:-none}/tests
+[[ -d "$SITE_TESTS" ]] || SITE_TESTS=   # a deployment's own tests (its live schedules), where it has any
 step pytest_app 2400 "${NOKEYS[@]}" "${N[@]}" "$VENV" -m pytest tests routes/art_tags/tests utils/llm/tests smconfig/tests \
-     lightmask/tests -q -p no:cacheprovider
+     lightmask/tests $SITE_TESTS -q -p no:cacheprovider
 # (room_service runs on the app's .venv since 29 Nov, scripts/ctl; the old sm-room venv has no numpy)
 step pytest_room_service 1800 bash -c "cd room_service && ${NOKEYS[*]} nice -n 19 $VENV -m pytest -q -p no:cacheprovider"
 step pytest_show_service 2400 "${NOKEYS[@]}" "${N[@]}" "$SHOW" -m pytest show_service/tests tools/room/ad_eval/test_ad_eval.py \

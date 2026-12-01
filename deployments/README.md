@@ -24,6 +24,7 @@ a wrong guess would drive another site's lights and screens.
 | Code | the repo | yes | yes |
 | Shared behaviour: scenes, effects, vibes, the tuning in `show.yaml`, LLM routing, prompts, refiners, workflows, fixture and RF types | `config/`, `routes/data/` (templates), `src/data/` | yes | yes |
 | **The deployment:** screens, rooms, devices, lights, calibration, its service flags, the site layer of `show.yaml` | `deployments/<id>/` | no | yes |
+| Tests of the deployment's own facts (its live schedules, by screen name); skipped where its files aren't there | `deployments/<id>/tests/` | no | yes |
 | Machine addresses, API keys, `SM_DEPLOYMENT` (see "Secrets") | `.env` | no | **no** |
 | Secrets: pairing tokens, Hue and Bloc keys, Dot. key | `~/.config/screen-machine/` | no | **no** |
 | Runtime state: room state, show state, jobs, logs | `~/.local/state/screen-machine/`, `logs/` | no | **no** |
