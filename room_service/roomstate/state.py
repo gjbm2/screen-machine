@@ -25,9 +25,12 @@ another version (aa's reference wrote 1), is moved aside to state.json.bad-<epoc
 
 from __future__ import annotations
 
+import atexit
 import json
 import os
+import threading
 import time
+import weakref
 from pathlib import Path
 from typing import Callable
 
@@ -42,11 +45,22 @@ def empty() -> dict:
 
 
 class StateFile:
+    #: Write on a thread of its own (room_in_app sets it for the running service; tests read the file at once).
+    #: 1 Dec: the save's fsync ran on room_service's event loop and waited for the disk to write out everything else
+    #: dirty (karaoke separating a song: hundreds of MB): the loop stood 22.8 s, then 85.8 s, the TVs' sockets closed,
+    #: the Sonos's audio feed starved and the karaoke song paused. The state is still saved, atomically, in order;
+    #: only the newest content waiting is written (a save superseded before its turn is skipped).
+    BACKGROUND = False
+
     def __init__(self, path: str | Path, now: Callable[[], float] = time.time) -> None:
         self.path = Path(path)
         self.now = now
         self.error: str | None = None             # why the file on disk was moved aside, for the coordinator's log
         self._last: str | None = None             # the content last written or loaded, to skip unchanged saves
+        self._pending: str | None = None          # background: the newest content waiting to be written
+        self._cv = threading.Condition()
+        self._writer: threading.Thread | None = None
+        self._busy = False
 
     def load(self) -> dict:
         try:
@@ -77,6 +91,15 @@ class StateFile:
         body = self._body(data)
         if body == self._last:
             return False
+        if self.BACKGROUND:
+            with self._cv:
+                self._last, self._pending = body, f'{{"saved_at":{self.now()!r},' + body[1:]
+                if self._writer is None:
+                    self._writer = threading.Thread(target=self._write_loop, name="room-state-save", daemon=True)
+                    self._writer.start()
+                    _WRITERS.add(self)
+                self._cv.notify()
+            return True
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         tmp = self.path.with_name(f".{self.path.name}.tmp")
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -87,3 +110,48 @@ class StateFile:
         os.replace(tmp, self.path)
         self._last = body
         return True
+
+    def _write(self, text: str) -> None:
+        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        tmp = self.path.with_name(f".{self.path.name}.tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, self.path)
+
+    def _write_loop(self) -> None:
+        while True:
+            with self._cv:
+                while self._pending is None:
+                    self._cv.wait()
+                text, self._pending, self._busy = self._pending, None, True
+            try:
+                self._write(text)
+            except Exception as e:  # noqa: BLE001 - a full disk: the next save tries again
+                self.error = f"{self.path.name}: save failed: {e}"
+            finally:
+                with self._cv:
+                    self._busy = False
+                    self._cv.notify_all()
+
+    def flush(self, timeout: float = 10.0) -> bool:
+        """Background: wait (up to ``timeout``) until what was saved is on disk. True when it is."""
+        end = time.monotonic() + timeout
+        with self._cv:
+            while self._pending is not None or self._busy:
+                left = end - time.monotonic()
+                if left <= 0:
+                    return False
+                self._cv.wait(left)
+        return True
+
+
+_WRITERS: "weakref.WeakSet[StateFile]" = weakref.WeakSet()
+
+
+@atexit.register
+def _flush_all() -> None:
+    for w in list(_WRITERS):
+        w.flush(5.0)

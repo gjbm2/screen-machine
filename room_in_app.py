@@ -136,7 +136,20 @@ def setup_logging(log_file: str | os.PathLike | None = None, *, console_level: i
         h.setFormatter(fmt)
         if redact is not None:
             h.addFilter(redact)
-        root.addHandler(h)
+    # The file is written on a thread of its own (a QueueListener): a write or a rotation waiting on the disk never
+    # holds the event loop (1 Dec: a log flush stood the loop 3.9 s while the box was busy writing). stderr stays
+    # direct (warnings only).
+    import queue
+    from logging.handlers import QueueHandler, QueueListener
+    files = [h for h in handlers if h is not console]
+    root.addHandler(console)
+    if files:
+        q: "queue.SimpleQueue[logging.LogRecord]" = queue.SimpleQueue()
+        listener = QueueListener(q, *files, respect_handler_level=True)
+        listener.start()
+        import atexit
+        atexit.register(listener.stop)              # what is queued reaches the file on the way out
+        root.addHandler(QueueHandler(q))
 
 
 def _bind(host: str, port: int) -> socket.socket:
@@ -444,6 +457,8 @@ def run_forever(*, port: int | None = None, config: str | os.PathLike | None = N
     import signal
     # With a log file the console (scripts/ctl's screen log, never rotated) gets warnings only
     setup_logging(log_file, console_level=logging.WARNING if log_file else logging.INFO)
+    from room_service.roomstate.state import StateFile
+    StateFile.BACKGROUND = True                     # the state's fsync off the event loop (state.py)
     r = RoomRunner(host=host, port=port, config=config, state_dir=state_dir, snapshots=snapshots)
     done = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
