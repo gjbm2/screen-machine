@@ -57,6 +57,15 @@
 	"alexavisible": true
   },
   {
+    "id": "work_card",
+    "name": "Work card",
+    "system_prompt": "refiner-work-card.txt.j2",
+    "description": "A news card for a screen: its headline lettered into a picture of it",
+    "icon": "MessageCircleHeart",
+    "default-workflow": "qwen21-turbo.json",
+    "alexavisible": false
+  },
+  {
     "id": "video",
     "name": "Video from an image",
     "system_prompt": "refiner-video.txt",

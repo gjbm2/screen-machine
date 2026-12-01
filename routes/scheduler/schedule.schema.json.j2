@@ -357,12 +357,11 @@
               "additionalProperties": false
             },
             "refiner": {
-              "type": [
-                "string",
-                "null"
-              ],
               "title": "Refiner",
-              "enum": {{ ALL_REFINERS | default([null]) | tojson }},
+              "anyOf": [
+                {"type": ["string", "null"], "enum": {{ ALL_REFINERS | default([null]) | tojson }}},
+                {"type": "string", "pattern": "\\{\\{", "description": "A Jinja template that comes out as one of the refiners (e.g. by whether pictures came with the event)."}
+              ],
               "description": "Optional: choose a post-process refinement model."
             },
             "workflow": {
