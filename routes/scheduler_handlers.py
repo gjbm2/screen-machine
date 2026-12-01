@@ -100,6 +100,16 @@ def handle_generate(instruction, context, now, output, publish_destination):
     """Handle the generate instruction."""
     if _generation_refused("generate", publish_destination, now, output):
         return
+    # unless_tagged: draw only when no picture in this screen's bucket carries that tag yet (owner, 1 Dec: approving a
+    # post again shows its picture again, it doesn't draw a new one). An empty one draws as usual.
+    if instruction.get("unless_tagged"):
+        from routes.bucket_select import normalise_tag
+        from routes.bucketer import ALLOWED_EXT, bucket_path, _tags_of
+        want = normalise_tag(str(instruction["unless_tagged"]))
+        if want and any(f.is_file() and f.suffix.lower() in ALLOWED_EXT and want in _tags_of(f)
+                        for f in bucket_path(publish_destination).iterdir()):
+            log_schedule(f"Not drawn: a picture tagged {want} is already here", publish_destination, now, output)
+            return
     # The instruction has already been processed with Jinja templating
     prompt = ""
     # Extract the prompt from instruction

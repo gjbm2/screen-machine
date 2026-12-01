@@ -314,3 +314,16 @@ def test_a_display_whose_tag_comes_out_empty_shows_nothing(bucket):
     out = []
     sh.handle_display({"action": "display", "show": "Next", "tag": "", "bucket": "cloud"}, {"vars": {}}, NOW, out, "the-beast")
     assert bucket.shown == [] and out[-1].endswith("Display skipped: its tag is empty")
+
+
+def test_generate_unless_tagged_draws_only_once(bucket, monkeypatch, tmp_path):
+    import routes.bucketer as bk
+    monkeypatch.setattr(bk, "bucket_path", lambda b: tmp_path / b)
+    bucket("beast", {"card.jpg": {"tags": ["work-card", "post-1"]}})
+    called = []
+    monkeypatch.setattr(sh, "get_generation_service", lambda: (lambda **k: called.append(k) or []))
+    out = []
+    sh.handle_generate({"action": "generate", "input": {"prompt": "x"}, "unless_tagged": "post-1"}, {"vars": {}}, NOW, out, "beast")
+    assert not called and out[-1].endswith("Not drawn: a picture tagged post-1 is already here")
+    sh.handle_generate({"action": "generate", "input": {"prompt": "x"}, "unless_tagged": "post-2"}, {"vars": {}}, NOW, out, "beast")
+    assert called
