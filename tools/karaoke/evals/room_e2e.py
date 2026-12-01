@@ -153,6 +153,27 @@ def room_status() -> dict:
     return http("GET", f"{ROOM}/api/v1/status", timeout=20)[1] or {}
 
 
+def hold_volume(r: "Run", zone: str, volume: int, step: str, source: str) -> bool:
+    """The Sonos zone at ``volume``, held 8 s (the mode's own volume is a ramp that can land after a set: read every
+    second for up to 30 s, set again whenever it isn't). A check; True when held."""
+    vol, held_since, code = None, None, 0
+    t0 = time.time()
+    while time.time() - t0 < 30:
+        vol = ((((room_status().get("subsystems") or {}).get("sonos") or {}).get("believed") or {})
+               .get(f"{zone}.volume"))
+        if vol is None or abs(vol - volume) > 1:
+            held_since = None
+            code, _ = http("PUT", f"{ROOM}/api/v1/room/targets", {"values": {f"sonos.{zone}.volume": volume},
+                                                                  "source": source})
+        elif held_since is None:
+            held_since = time.time()
+        elif time.time() - held_since >= 8:
+            break
+        time.sleep(1.0)
+    return r.check(step, f"Sonos volume {volume}, held 8 s",
+                   held_since is not None and time.time() - held_since >= 8, f"HTTP {code}, reads {vol}")
+
+
 def karaoke_state() -> dict:
     return http("GET", f"{FLASK}/api/karaoke/state")[1] or {}
 
@@ -168,10 +189,13 @@ def main() -> int:
     ap.add_argument("--play-s", type=float, default=25.0)
     ap.add_argument("--prep", action="store_true", help="the song may not be ready: prepare it and time that")
     ap.add_argument("--mode", default=None, help="the karaoke mode (default: the room's mode with karaoke: true)")
+    ap.add_argument("--volume", type=int, default=None, help="hold the Sonos at this volume after the switch (the "
+                                                                 "mode's own is 50), and put it back after")
     ap.add_argument("--json")
     a = ap.parse_args()
     r = Run()
     dep = smconfig.deployment()
+    zone, vol_before = None, None
     room_id = smconfig.default_room(dep)
     rooms = smconfig.rooms(dep)
     room = rooms.get(room_id) or {}
@@ -203,6 +227,9 @@ def main() -> int:
     r.check("ready", "light sensor reports", lux0 is not None, f"{sensor}: {lux0} lux", lux=lux0)
     before_mode = (st.get("mode") or {}).get("current")
     r.check("ready", "room mode known", bool(before_mode), str(before_mode))
+    if out.startswith("sonos:"):
+        vol_before = ((((st.get("subsystems") or {}).get("sonos") or {}).get("believed") or {})
+                      .get(f"{zone}.volume"))
     quiet = Mic(mic).peaks(4.0)
     # the mic is on demand: nothing may be capturing yet (the karaoke mode turns it on); recorded, not judged here
 
@@ -224,6 +251,9 @@ def main() -> int:
     bad = [s for s in lt.get("steps") or [] if s.get("status") not in ("ok", "skipped")]
     r.check("mode", "every step ok or skipped", not bad,
             "; ".join(f"{s['subsystem']} {s['status']} {s.get('detail', '')}" for s in bad)[:300] or "all ok")
+    if a.volume is not None and zone and not hold_volume(r, zone, a.volume, "mode", "e2e:karaoke"):
+        http("PUT", f"{ROOM}/api/v1/mode", {"mode": before_mode, "source": "e2e:karaoke"}, timeout=20)
+        return finish(r, a)                             # never play at a volume not asked for
     quiet = Mic(mic).peaks(5.0) or quiet                      # the mode turns the mic on: the room before the song
     q_med = median(quiet)
     r.check("mode", "room mic sending", bool(quiet), f"{len(quiet)} frames, median peak {q_med} dBFS", quiet_db=q_med)
@@ -316,6 +346,9 @@ def main() -> int:
             room_status().get("mode") or {}), 90, 2)
         lt = (m or {}).get("last_transition") or {}
         r.check("leave", f"back to {before_mode}", bool(m), f"{took} s, {lt.get('status')}")
+    if a.volume is not None and zone and isinstance(vol_before, (int, float)):
+        http("PUT", f"{ROOM}/api/v1/room/targets", {"values": {f"sonos.{zone}.volume": int(vol_before)},
+                                                    "source": "e2e:karaoke"})
     return finish(r, a)
 
 

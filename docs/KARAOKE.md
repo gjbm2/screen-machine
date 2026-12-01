@@ -86,6 +86,7 @@ for the laptop rig (owner: the birthday karaoke on 5 Dec). Capability `karaoke`;
 | Word timing | `tools/karaoke/align.py` (MMS forced alignment, each line's words within the line) |
 | The careful pass | `tools/karaoke/refine.py` (every voice out, heard, the whole lyrics aligned at once); `worker.refine` |
 | Sync eval | `tools/karaoke/evals/sync_eval.py`: a headless display page on a fake clock; sound vs lyrics, and (with a Gemini key) the model's verdict on 10 s clips |
+| Room evals (act on the room) | `room_e2e.py` (mode, add, play, screens, mic, stop), `sonos_e2e.py` (the Sonos's controls and lyric sync by mic), `soak_e2e.py` (a session under load: new songs downloaded and prepared while others are sung on both TVs; renderer, TV pages, mic, CPU clock, answer times). All take `--volume`. `scripts/overnight-e2e --at 03:00` books them with every test suite and emails the report |
 | Vocal removal | `tools/karaoke/separate.py`, run in the karaoke venv (never in Flask) |
 | Display layer | `src/pages/DisplayPage/karaoke/KaraokeLayer.tsx`: Web Audio (backing + vocal at the guide gain), lyrics |
 | Control panel | `src/pages/Karaoke/index.tsx` (`fuzzy.ts`: the library's spelling-forgiving match; `RoomMic.tsx`), `src/shared/api/karaoke.ts` |
