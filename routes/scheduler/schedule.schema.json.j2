@@ -414,6 +414,11 @@
               "description": "Optional: extra keys for each picture's sidecar. show_from and show_until (a date, or a date and time) are its showing window: outside it no selecting command picks it. Supports Jinja, e.g. {{ '{{ _event.active_from }}' }} and {{ '{{ _event.expires }}' }}.",
               "additionalProperties": true
             },
+            "avoid_recent": {
+              "type": ["integer", "string"],
+              "title": "Avoid recent",
+              "description": "Optional, with a history variable: its last N pictures (their refined prompts) go to the refiner as `recent`, pictures to stay away from. They sit beside the prompt, not in it, so the prompt kept with the picture is only what was asked."
+            },
             "history_size": {
               "type": ["integer", "string"],
               "title": "History size",

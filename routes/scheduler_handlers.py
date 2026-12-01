@@ -274,6 +274,18 @@ def handle_generate(instruction, context, now, output, publish_destination):
         # a video from the picture on the screen to the new one, played once as it changes (routes/transitions.py)
         if instruction.get("transition") and publish:
             send_obj["data"]["transition"] = True
+        # avoid_recent: the last N pictures of its history_var (their refined prompts) go to the refiner as `recent`,
+        # to stay away from, beside the prompt rather than in it (owner, 1 Dec: the-beast had its history pasted into
+        # the prompt, which was then kept and shown with each picture)
+        n_recent = instruction.get("avoid_recent")
+        hv = instruction.get("history_var")
+        if n_recent and hv:
+            try:
+                past = (context.get("vars", {}).get(hv) or [])[-int(n_recent):]
+                send_obj["data"]["recent"] = [e.get("refined_prompt") for e in past
+                                              if isinstance(e, dict) and e.get("refined_prompt")]
+            except (TypeError, ValueError):
+                pass
 
         # Handle additionalProperties - can be string containing JSON or key=value format
         if "additionalProperties" in instruction:

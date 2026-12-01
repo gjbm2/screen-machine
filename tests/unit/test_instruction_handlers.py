@@ -809,3 +809,18 @@ def test_history_variable_capping():
         
         # Verify the newest item is last and has the right type
         assert context["vars"]["test_history"][-1]["type"] == "reason" 
+
+@patch('routes.scheduler_handlers.get_generation_service')
+def test_generate_avoid_recent_sends_history_beside_the_prompt(mock_get_generation, base_context, mock_now, output_list):
+    """avoid_recent: the last N refined prompts of the history go to the refiner as `recent`, never into the prompt
+    (owner, 1 Dec: the-beast's history was pasted into its prompt, then kept and shown with each picture)."""
+    mock_service = MagicMock()
+    mock_service.handle_image_generation.return_value = [{"message": "test_output.jpg"}]
+    mock_get_generation.return_value = mock_service
+    base_context["vars"]["hist"] = [{"refined_prompt": f"picture {i}"} for i in range(5)] + [{"prompt": "no refine"}]
+    instruction = {"action": "generate", "input": {"prompt": "be good company"}, "history_var": "hist",
+                   "avoid_recent": 3}
+    handle_generate(instruction, base_context, mock_now, output_list, "test_dest")
+    data = mock_service.handle_image_generation.call_args[1]["input_obj"]["data"]
+    assert data["prompt"] == "be good company"
+    assert data["recent"] == ["picture 3", "picture 4"]   # the last 3 entries, those with a refined prompt

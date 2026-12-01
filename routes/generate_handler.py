@@ -291,6 +291,11 @@ def handle_image_generation(input_obj, wait=False, source="api", job_ids_out=Non
     for key, name in (("video_seconds", "seconds"), ("sound", "sound")):
         if kwargs.get(key) not in (None, ""):
             input_dict[name] = kwargs[key]
+    # what was already made here, for the refiner to stay away from (a schedule's generate `avoid_recent`; owner,
+    # 1 Dec): beside the prompt, never in it, so the prompt kept and shown with the picture is only what was asked
+    recent = data.get("recent")
+    if isinstance(recent, list) and recent:
+        input_dict["recent"] = [str(r) for r in recent if r][-60:]
 
     utils.logger.debug(f"****input_dict {input_dict}")
     utils.logger.info(f"Resolved refiner: {refiner}, workflow: {workflow}")
