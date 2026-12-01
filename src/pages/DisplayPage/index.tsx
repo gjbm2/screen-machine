@@ -545,6 +545,9 @@ function DisplayPage() {
     if (currentSrc === visibleSrc) return;
     if (transition?.for !== currentSrc) {
       const target = currentSrc;
+      // the change has started now that its file is found, not once its transition is looked up and it is decoded:
+      // a remote screen (the-beast) took longer than the caption's grace, so the caption came up first (1 Dec)
+      baseLanding.started();
       setTransition({ for: target, url: null, covered: false });
       const shownState = visibleSrc ? statesByBase.current.get(visibleSrc) ?? null : null;
       const fromState = stateMode && screenState && baseUrl(screenState) === target
