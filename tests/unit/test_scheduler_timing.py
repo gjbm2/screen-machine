@@ -147,8 +147,8 @@ def test_persistence_of_executions():
         }
     }
     
-    # Set up a simulated time
-    test_time = datetime(2025, 1, 1, 8, 15, 0)
+    # Set up a simulated time: today, as a save keeps only recent executions (_prune_trigger_executions, 791d4af13)
+    test_time = datetime.now().replace(hour=8, minute=15, second=0, microsecond=0)
     minute_of_day = test_time.hour * 60 + test_time.minute
     
     # Create a temp file for storing state

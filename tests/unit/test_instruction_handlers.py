@@ -23,6 +23,17 @@ def enable_testing_mode():
     else:
         del os.environ['TESTING']
 
+@pytest.fixture(autouse=True)
+def no_house(monkeypatch):
+    """No TV is ever reached (the device handlers' Samsung calls answer here), and handle_wait's per-destination
+    2 s log throttle starts empty, so what a test logs doesn't depend on the test before it."""
+    import routes.scheduler_handlers as sh
+    calls = []
+    for name in ("device_sync", "device_wake", "device_sleep", "device_standby"):
+        monkeypatch.setattr(sh, name, lambda dest, *a, _n=name, **k: calls.append((_n, dest)) or "success")
+    monkeypatch.setattr(handle_wait, "_last_check_times", {}, raising=False)
+    return calls
+
 @pytest.fixture
 def mock_now():
     return datetime.now()
@@ -78,7 +89,7 @@ def test_handle_generate(base_context, mock_now, output_list):
     assert len(base_context["vars"]["generation_history"]) > 0
     
     # Check log output
-    assert any("Generated image" in msg for msg in output_list)
+    assert any("Generated 1 image(s)" in msg for msg in output_list)
 
 def test_handle_animate(base_context, mock_now, output_list):
     """Test the animate instruction handler."""
@@ -142,8 +153,7 @@ def test_handle_wait_start(base_context, mock_now, output_list):
     assert should_unload is False
     assert "wait_until" in base_context
     assert base_context["wait_until"] == mock_now + timedelta(minutes=5)
-    assert len(output_list) == 1
-    assert "Started waiting" in output_list[0]
+    assert any("Started waiting for 5 minutes" in m for m in output_list)
 
 def test_handle_wait_complete(base_context, mock_now, output_list):
     """Test the wait instruction handler when wait is complete."""
@@ -161,8 +171,7 @@ def test_handle_wait_complete(base_context, mock_now, output_list):
     # Check that the handler signaled completion
     assert should_unload is True
     assert "wait_until" not in base_context  # Should be removed
-    assert len(output_list) == 1
-    assert "Wait period complete" in output_list[0]
+    assert any("Wait period complete" in m for m in output_list)
 
 def test_handle_wait_still_waiting(base_context, mock_now, output_list):
     """Test the wait instruction handler when still waiting."""
@@ -181,12 +190,13 @@ def test_handle_wait_still_waiting(base_context, mock_now, output_list):
     assert should_unload is False
     assert "wait_until" in base_context
     assert base_context["wait_until"] == mock_now + timedelta(minutes=1)
-    assert len(output_list) == 1
-    assert "Still waiting" in output_list[0]
+    assert any("Still waiting" in m for m in output_list)
 
-def test_handle_unload(base_context, mock_now, output_list):
-    """Test the unload instruction handler."""
-    # Create a test instruction
+def test_handle_unload(base_context, mock_now, output_list, clean_scheduler_state):
+    """Test the unload instruction handler: it pops this destination's top schedule (and its context)."""
+    clean_scheduler_state["schedules"]["test_dest"] = [{"name": "under"}, {"name": "top"}]
+    clean_scheduler_state["contexts"]["test_dest"] = [{"vars": {}}, base_context]
+    clean_scheduler_state["logs"]["test_dest"] = []
     instruction = {
         "action": "unload"
     }
@@ -196,8 +206,8 @@ def test_handle_unload(base_context, mock_now, output_list):
     
     # Check that the handler signaled unload
     assert should_unload is True
-    assert len(output_list) == 1
-    assert "Unloading" in output_list[0]
+    assert clean_scheduler_state["schedules"]["test_dest"] == [{"name": "under"}]
+    assert any("Unloaded schedule from stack. 1 schedule(s) remaining." in m for m in output_list)
 
 def test_handle_device_media_sync(base_context, mock_now, output_list):
     """Test the device-media-sync instruction handler."""
@@ -209,10 +219,9 @@ def test_handle_device_media_sync(base_context, mock_now, output_list):
     # Run the handler
     should_unload = handle_device_media_sync(instruction, base_context, mock_now, output_list, "test_dest")
     
-    # Check that the handler behaved correctly
-    assert should_unload is False
-    assert len(output_list) == 1
-    assert "Syncing media" in output_list[0]
+    # Check that the handler behaved correctly (no_house answered for the TV)
+    assert not should_unload
+    assert len(output_list) == 1 and "Device media sync started successfully" in output_list[0]
 
 def test_handle_device_wake(base_context, mock_now, output_list):
     """Test the device-wake instruction handler."""
@@ -224,10 +233,9 @@ def test_handle_device_wake(base_context, mock_now, output_list):
     # Run the handler
     should_unload = handle_device_wake(instruction, base_context, mock_now, output_list, "test_dest")
     
-    # Check that the handler behaved correctly
-    assert should_unload is False
-    assert len(output_list) == 1
-    assert "Waking device" in output_list[0]
+    # Check that the handler behaved correctly (no_house answered for the TV)
+    assert not should_unload
+    assert len(output_list) == 1 and "Device wake completed successfully" in output_list[0]
 
 def test_handle_device_sleep(base_context, mock_now, output_list):
     """Test the device-sleep instruction handler."""
@@ -239,10 +247,9 @@ def test_handle_device_sleep(base_context, mock_now, output_list):
     # Run the handler
     should_unload = handle_device_sleep(instruction, base_context, mock_now, output_list, "test_dest")
     
-    # Check that the handler behaved correctly
-    assert should_unload is False
-    assert len(output_list) == 1
-    assert "Putting device to sleep" in output_list[0]
+    # Check that the handler behaved correctly (no_house answered for the TV)
+    assert not should_unload
+    assert len(output_list) == 1 and "Device sleep completed successfully" in output_list[0]
 
 def test_handle_set_var_literal(base_context, mock_now, output_list):
     """Test the set_var instruction handler with literal value."""
@@ -533,7 +540,7 @@ def test_standardized_history_vars():
     assert "timestamp" in history_entry
     assert history_entry["type"] == "generation"
     assert "prompt" in history_entry
-    assert "image_url" in history_entry
+    assert history_entry["image_paths"] == ["source_image.jpg"]
     assert history_entry["prompt"] == "Test prompt"
     
     # 3. Test animate with history_var

@@ -123,10 +123,7 @@ def test_load_first_schedule(multi_destination_setup, basic_schedule, mock_flask
         "state": "stopped"
     }
     
-    # Manually update scheduler_schedule_stacks to simulate what api_load_schedule would do
-    # This ensures proper synchronization between the mock and the global state
-    # We do this before patching to ensure the mock sees our changes
-    scheduler_schedule_stacks[dest] = [basic_schedule]
+    # (api_load_schedule puts it on the stack itself: no hand-made stack, which the API would push onto)
     
     # Mock jsonschema validation and load_scheduler_state BEFORE calling api_load_schedule
     with patch('jsonschema.validate', return_value=None):
@@ -226,8 +223,6 @@ def test_load_multiple_schedules(multi_destination_setup, basic_schedule, anothe
     mock_flask_request.json = basic_schedule
     with patch('jsonschema.validate', return_value=None):
         with patch('routes.scheduler_api.request.get_json', return_value=basic_schedule):
-            # Manually update scheduler_schedule_stacks to simulate what api_load_schedule would do
-            scheduler_schedule_stacks[dest] = [basic_schedule]
             api_load_schedule(dest)
     
     # Verify first schedule is loaded
@@ -238,13 +233,11 @@ def test_load_multiple_schedules(multi_destination_setup, basic_schedule, anothe
     mock_flask_request.json = another_schedule
     with patch('jsonschema.validate', return_value=None):
         with patch('routes.scheduler_api.request.get_json', return_value=another_schedule):
-            # Manually update scheduler_schedule_stacks to simulate what api_load_schedule would do
-            scheduler_schedule_stacks[dest] = [another_schedule]
             api_load_schedule(dest)
     
-    # Verify second schedule replaced the first
-    assert len(scheduler_schedule_stacks[dest]) == 1
-    assert scheduler_schedule_stacks[dest][0] == another_schedule
+    # Verify the second schedule went on top of the first (loading pushes, load_schedule_on_stack since 42b7f8eb3;
+    # unloading it hands back to the first)
+    assert scheduler_schedule_stacks[dest] == [basic_schedule, another_schedule]
 
 def test_get_schedule(multi_destination_setup, basic_schedule, app_request_context):
     """Test getting the current schedule."""

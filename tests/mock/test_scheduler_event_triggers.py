@@ -4,6 +4,11 @@ from routes.scheduler import resolve_schedule
 from routes.scheduler_utils import active_events, EventEntry
 from collections import deque
 
+
+def _instructions(blocks):
+    """resolve_schedule returns blocks ({"block": [...], "urgent", "important", "source"}): their instructions."""
+    return [i for b in blocks for i in b["block"]]
+
 def test_event_trigger_activation(clean_scheduler_state):
     """Test that event triggers activate when events are present."""
     dest_id = "test_dest"
@@ -40,7 +45,7 @@ def test_event_trigger_activation(clean_scheduler_state):
     active_events[dest_id]["UserInteractedWithScreen"] = deque([event_entry])
     
     # Resolve the schedule
-    instructions = resolve_schedule(test_schedule, now, dest_id)
+    instructions = _instructions(resolve_schedule(test_schedule, now, dest_id))
     
     # Verify instructions were generated
     assert len(instructions) == 1
@@ -106,7 +111,7 @@ def test_multiple_event_triggers(clean_scheduler_state):
     ])
     
     # Resolve the schedule
-    instructions = resolve_schedule(test_schedule, now, dest_id)
+    instructions = _instructions(resolve_schedule(test_schedule, now, dest_id))
     
     # Verify both sets of instructions were generated
     assert len(instructions) == 2
@@ -190,7 +195,7 @@ def test_event_trigger_priority_over_date_time(clean_scheduler_state):
     ])
     
     # Resolve the schedule
-    instructions = resolve_schedule(test_schedule, now, dest_id)
+    instructions = _instructions(resolve_schedule(test_schedule, now, dest_id))
     
     # Verify instructions were generated for the event (and possibly the matching date/day)
     event_triggered = False
@@ -240,7 +245,7 @@ def test_no_matching_events(clean_scheduler_state):
     
     # Resolve the schedule
     now = datetime.now()
-    instructions = resolve_schedule(test_schedule, now, dest_id)
+    instructions = _instructions(resolve_schedule(test_schedule, now, dest_id))
     
     # Verify no trigger instructions were generated
     # If no triggers match, we should get the final_actions

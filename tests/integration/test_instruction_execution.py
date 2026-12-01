@@ -16,6 +16,13 @@ def enable_testing_mode():
     else:
         del os.environ['TESTING']
 
+@pytest.fixture(autouse=True)
+def no_house(monkeypatch):
+    """No TV is ever reached: the device handlers' Samsung calls answer here."""
+    import routes.scheduler_handlers as sh
+    for name in ("device_sync", "device_wake", "device_sleep", "device_standby"):
+        monkeypatch.setattr(sh, name, lambda dest, *a, **k: "success")
+
 @pytest.fixture
 def mock_now():
     return datetime.now()
@@ -108,8 +115,11 @@ class TestInstructionExecution:
         assert "wait_until" in base_context
         assert len(output_list) >= 1
 
-    def test_run_instruction_unload(self, base_context, mock_now, output_list):
-        """Test running an unload instruction."""
+    def test_run_instruction_unload(self, base_context, mock_now, output_list, clean_scheduler_state):
+        """Test running an unload instruction: it pops this destination's top schedule (stack-based since 42b7f8eb3)."""
+        clean_scheduler_state["schedules"]["test_dest"] = [{"name": "under"}, {"name": "top"}]
+        clean_scheduler_state["contexts"]["test_dest"] = [{"vars": {}}, base_context]
+        clean_scheduler_state["logs"]["test_dest"] = []
         instruction = {
             "action": "unload"
         }
@@ -134,9 +144,9 @@ class TestInstructionExecution:
             # Run the instruction
             should_unload = run_instruction(instruction, base_context, mock_now, output_list, "test_dest")
             
-            # Verify it worked correctly
-            assert should_unload is False
-            assert len(output_list) >= 1
+            # Verify it worked correctly (the device handlers return nothing: no unload)
+            assert not should_unload
+            assert any("successfully" in m for m in output_list)
 
     def test_run_instruction_updates_global_context(self, base_context, mock_now, output_list, clean_scheduler_state):
         """Test that run_instruction updates the global context after execution."""
@@ -174,7 +184,7 @@ class TestInstructionExecution:
         # Verify it handled the error correctly
         assert should_unload is False
         assert len(output_list) >= 1
-        assert "Unknown action" in output_list[0]
+        assert any("Unknown action: nonexistent_action" in m for m in output_list)
 
     def test_run_instruction_with_exception(self, base_context, mock_now, output_list):
         """Test running an instruction that throws an exception."""

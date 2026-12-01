@@ -1,4 +1,5 @@
 import pytest
+from scheduler_fakes import MockFuture
 import asyncio
 import time
 from datetime import datetime
@@ -132,17 +133,8 @@ async def test_pause_unpause_doesnt_stop_event_loop(multi_destination_setup, moc
     
     # Mock run_coroutine_threadsafe to avoid actually running the scheduler
     def mock_run_coroutine_threadsafe(coro, loop):
-        class MockFuture:
-            def cancel(self):
-                pass
-            
-            def done(self):
-                return False
-                
-            def cancelled(self):
-                return False
-                
-        return MockFuture()
+        coro.close()
+        return MockFuture()   # pending until cancelled (scheduler_fakes)
 
     # Define a patched version of stop_scheduler that will stop the event loop
     def patched_stop_scheduler(publish_destination):
@@ -270,17 +262,8 @@ async def test_loading_schedule_preserves_other_destinations(multi_destination_s
     
     # Mock run_coroutine_threadsafe to avoid actually running the scheduler
     def mock_run_coroutine_threadsafe(coro, loop):
-        class MockFuture:
-            def cancel(self):
-                pass
-            
-            def done(self):
-                return False
-                
-            def cancelled(self):
-                return False
-                
-        return MockFuture()
+        coro.close()
+        return MockFuture()   # pending until cancelled (scheduler_fakes)
     
     # Also patch the start_scheduler function to ensure state is set to running
     def patched_start_scheduler(publish_destination, schedule, *args, **kwargs):
@@ -341,8 +324,7 @@ async def test_loading_schedule_preserves_other_destinations(multi_destination_s
         # Set up mock request with the new schedule
         mock_flask_request.json = new_schedule
         
-        # Manually set the schedule for the third destination
-        scheduler_schedule_stacks[destinations[2]] = [new_schedule]
+        under = list(scheduler_schedule_stacks[destinations[2]])
         
         # Mock jsonschema validation to always succeed
         with patch('jsonschema.validate', return_value=None):
@@ -351,9 +333,9 @@ async def test_loading_schedule_preserves_other_destinations(multi_destination_s
                 # When loading a new schedule
                 api_load_schedule(destinations[2])
                 
-                # Verify third destination got the new schedule
-                assert len(scheduler_schedule_stacks[destinations[2]]) == 1
-                assert scheduler_schedule_stacks[destinations[2]][-1] == new_schedule
+                # Verify third destination got the new schedule: on top of its stack, over what it had (loading
+                # pushes, load_schedule_on_stack)
+                assert scheduler_schedule_stacks[destinations[2]] == under + [new_schedule]
                 
                 # Verify first destination is still running
                 assert scheduler_states[destinations[0]] == "running"
@@ -374,17 +356,8 @@ async def test_multiple_destinations_with_different_states(multi_destination_set
     
     # Mock run_coroutine_threadsafe to avoid actually running the scheduler
     def mock_run_coroutine_threadsafe(coro, loop):
-        class MockFuture:
-            def cancel(self):
-                pass
-            
-            def done(self):
-                return False
-                
-            def cancelled(self):
-                return False
-                
-        return MockFuture()
+        coro.close()
+        return MockFuture()   # pending until cancelled (scheduler_fakes)
 
     # Define a patched version of stop_scheduler that will stop the event loop
     def patched_stop_scheduler(publish_destination):
@@ -536,17 +509,8 @@ async def test_api_pause_unpause(multi_destination_setup, mock_event_loop, app_c
 
     # Mock run_coroutine_threadsafe to avoid actually running the scheduler
     def mock_run_coroutine_threadsafe(coro, loop):
-        class MockFuture:
-            def cancel(self):
-                pass
-            
-            def done(self):
-                return False
-                
-            def cancelled(self):
-                return False
-                
-        return MockFuture()
+        coro.close()
+        return MockFuture()   # pending until cancelled (scheduler_fakes)
 
     # Also patch the start_scheduler function to ensure state is set to running
     def patched_start_scheduler(publish_destination, schedule, *args, **kwargs):
@@ -648,17 +612,8 @@ async def test_schedule_loading_with_paused_scheduler(multi_destination_setup, m
     
     # Mock run_coroutine_threadsafe to avoid actually running the scheduler
     def mock_run_coroutine_threadsafe(coro, loop):
-        class MockFuture:
-            def cancel(self):
-                pass
-            
-            def done(self):
-                return False
-                
-            def cancelled(self):
-                return False
-                
-        return MockFuture()
+        coro.close()
+        return MockFuture()   # pending until cancelled (scheduler_fakes)
         
     # Define a patched version of start_scheduler to ensure state is set to running
     def patched_start_scheduler(publish_destination, schedule, *args, **kwargs):

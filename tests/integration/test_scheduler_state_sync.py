@@ -190,14 +190,16 @@ def set_context_variable_safe(publish_destination, var_name, value):
             "publish_destination": publish_destination
         }]
     
-    # Now set the variable safely
+    # Now set the variable safely, in the current context: the top of the stack (loading a schedule pushes a context
+    # of its own that inherits the variables of the one under it, as get_current_context reads)
+    top = scheduler_contexts_stacks[publish_destination][-1]
     if value is None:
         # Remove variable if value is None
-        if var_name in scheduler_contexts_stacks[publish_destination][0]["vars"]:
-            del scheduler_contexts_stacks[publish_destination][0]["vars"][var_name]
+        if var_name in top["vars"]:
+            del top["vars"][var_name]
     else:
         # Set the variable in memory
-        scheduler_contexts_stacks[publish_destination][0]["vars"][var_name] = value
+        top["vars"][var_name] = value
     
     # Force complete synchronization with disk to ensure memory and disk match
     complete_state = {
@@ -675,13 +677,14 @@ def test_cross_destination_isolation(clean_scheduler_state, test_schedule, mock_
     # Adapt assertions based on actual behavior - may be different than expected
     # We're primarily verifying isolation, not exact schedule structure
     
-    # Check that destination states are different as expected
+    # Check that destination states are different as expected (loading a schedule starts its scheduler)
     assert disk_state_dest1.get("state") == "paused"
-    assert disk_state_dest2.get("state") == "stopped"
+    assert disk_state_dest2.get("state") == "running"
     
-    # Verify that the variables are properly isolated
-    assert disk_state_dest1["context_stack"][0]["vars"]["unique_to_dest1"] == "modified"
-    assert disk_state_dest2["context_stack"][0]["vars"]["unique_to_dest2"] == "dest2_value"
+    # Verify that the variables are properly isolated (each in its destination's current context)
+    assert disk_state_dest1["context_stack"][-1]["vars"]["unique_to_dest1"] == "modified"
+    assert disk_state_dest2["context_stack"][-1]["vars"]["unique_to_dest2"] == "dest2_value"
+    assert "unique_to_dest1" not in disk_state_dest2["context_stack"][-1]["vars"]
 
 def test_schedule_reload_preserves_variables(clean_scheduler_state, test_schedule, mock_flask_request, app_context, request_context):
     """Test that reloading a schedule preserves all existing context variables."""
@@ -732,7 +735,7 @@ def test_schedule_reload_preserves_variables(clean_scheduler_state, test_schedul
     assert verify_disk_memory_sync(publish_destination)
     
     # Get a snapshot of the context vars
-    before_vars = dict(scheduler_contexts_stacks[publish_destination][0].get("vars", {}))
+    before_vars = dict(scheduler_contexts_stacks[publish_destination][-1].get("vars", {}))   # the current context
     
     # Now reload with a slightly modified schedule
     modified_schedule = dict(test_schedule)
@@ -757,7 +760,7 @@ def test_schedule_reload_preserves_variables(clean_scheduler_state, test_schedul
     assert verify_disk_memory_sync(publish_destination)
     
     # Get the context after reload
-    after_vars = scheduler_contexts_stacks[publish_destination][0].get("vars", {})
+    after_vars = scheduler_contexts_stacks[publish_destination][-1].get("vars", {})   # the reloaded schedule's, inheriting
     
     # Verify all important variables are still there
     assert after_vars.get("important_var1") == "critical_value"
@@ -805,7 +808,7 @@ def test_initialize_schedulers_in_isolated_env(clean_scheduler_state, monkeypatc
     def mock_load_json_once(*args, **kwargs):
         return [{"id": dest_id}]
 
-    monkeypatch.setattr('routes.utils._load_json_once', mock_load_json_once)
+    monkeypatch.setattr('routes.scheduler._load_json_once', mock_load_json_once)   # the name scheduler.py reads
     
     # ADDED: This ensures the initialize_schedulers_from_disk function uses our test storage path
     test_path = get_scheduler_storage_path(dest_id)
@@ -841,3 +844,38 @@ def test_initialize_schedulers_in_isolated_env(clean_scheduler_state, monkeypatc
     
     assert dest_id in scheduler_states
     assert scheduler_states[dest_id] == "stopped" 
+
+@pytest.mark.parametrize("entry, resumed", [
+    ("pending", 0),     # a loop still running: left alone, not started a second time
+    ("done", 1),        # a loop that has ended: its stale entry goes and the scheduler resumes
+    ("placeholder", 0), # start_scheduler between its placeholder and its future: left to finish starting
+])
+def test_initialize_with_a_scheduler_already_registered(clean_scheduler_state, no_scheduler_thread, monkeypatch,
+                                                        entry, resumed):
+    """running_schedulers keeps {"future", "loop"} per destination; initialize_schedulers_from_disk read the entry as
+    the future itself, so a saved running scheduler that was already registered failed to load ('dict' object has no
+    attribute 'done')."""
+    from routes.scheduler import initialize_schedulers_from_disk, running_schedulers
+    from scheduler_fakes import MockFuture
+    dest_id = "test_dest_registered"
+    schedule = {"triggers": [{"type": "event", "value": "never",
+                              "trigger_actions": {"instructions_block": [{"action": "log", "message": "x"}]}}]}
+    save_scheduler_state(dest_id, {"schedule_stack": [schedule], "context_stack": [{"vars": {"kept": 1}}],
+                                   "state": "running", "last_updated": datetime.now().isoformat()})
+    monkeypatch.setattr('routes.scheduler._load_json_once', lambda *a, **k: [{"id": dest_id}])
+    import routes.scheduler_utils as _sutils
+    test_path = _sutils.get_scheduler_storage_path(dest_id)    # this test's storage (clean_scheduler_state)
+    real_join = os.path.join
+    monkeypatch.setattr('os.path.join', lambda *a: test_path if a and a[-1] == f"{dest_id}.json" else real_join(*a))
+
+    future = MockFuture()
+    if entry == "done":
+        future.set_result(None)
+    running_schedulers[dest_id] = {"future": None if entry == "placeholder" else future, "loop": None}
+
+    initialize_schedulers_from_disk()
+
+    assert scheduler_schedule_stacks[dest_id] == [schedule]
+    assert scheduler_contexts_stacks[dest_id][0]["vars"]["kept"] == 1
+    assert len(no_scheduler_thread) == resumed
+    assert scheduler_states[dest_id] == "running"

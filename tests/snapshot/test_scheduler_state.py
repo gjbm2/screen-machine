@@ -2,6 +2,7 @@ import pytest
 import os
 import json
 from datetime import datetime
+from scheduler_fakes import MockFuture
 from routes.scheduler import start_scheduler, stop_scheduler, run_instruction
 from routes.scheduler_utils import (
     load_scheduler_state, save_scheduler_state, update_scheduler_state,
@@ -108,26 +109,7 @@ def test_state_persistence_through_restart(mock_scheduler_storage_path, clean_sc
         }
     }
     
-    # Mock functions to avoid actual scheduler execution
-    def mock_run_coroutine_threadsafe(coro, loop):
-        # Execute the first part of the coroutine to run initial_actions
-        try:
-            coro.send(None)  # Start the coroutine
-        except StopIteration:
-            pass
-            
-        class MockFuture:
-            def cancel(self):
-                pass
-        return MockFuture()
-    
-    monkeypatch.setattr('asyncio.run_coroutine_threadsafe', mock_run_coroutine_threadsafe)
-    
-    # Mock get_event_loop to avoid thread issues in tests
-    def mock_get_event_loop(dest_id=None):
-        return object()  # Any object to represent the loop
-    
-    monkeypatch.setattr('routes.scheduler.get_event_loop', mock_get_event_loop)
+    # No scheduler thread is started (clean_scheduler_state)
     
     # Create a patched version of start_scheduler that properly initializes context
     def patched_start_scheduler(publish_destination, schedule, *args, **kwargs):
@@ -145,16 +127,8 @@ def test_state_persistence_through_restart(mock_scheduler_storage_path, clean_sc
         # Set state to running
         scheduler_states[publish_destination] = "running"
         
-        # Create a mock running scheduler
-        class MockFuture:
-            def done(self):
-                return False
-                
-            def cancelled(self):
-                return False
-        
-        # Add to running schedulers
-        running_schedulers[publish_destination] = MockFuture()
+        # Add to running schedulers (a loop that is never run)
+        running_schedulers[publish_destination] = {"future": MockFuture(), "loop": None}
         
         # Execute initial actions manually
         context = scheduler_contexts_stacks[publish_destination][0]
@@ -244,20 +218,7 @@ def test_start_scheduler_resumes_with_existing_context(mock_scheduler_storage_pa
         }
     }
 
-    # Mock functions to avoid actual scheduler execution
-    def mock_run_coroutine_threadsafe(coro, loop):
-        class MockFuture:
-            def cancel(self):
-                pass
-        return MockFuture()
-
-    monkeypatch.setattr('asyncio.run_coroutine_threadsafe', mock_run_coroutine_threadsafe)
-
-    # Mock get_event_loop to avoid thread issues in tests
-    def mock_get_event_loop(dest_id=None):
-        return object()
-
-    monkeypatch.setattr('routes.scheduler.get_event_loop', mock_get_event_loop)
+    # No scheduler thread is started (clean_scheduler_state)
 
     # Mock load_scheduler_state to return our predefined context
     def mock_load_scheduler_state(publish_destination):
@@ -347,7 +308,9 @@ def test_jinja_templates_preserved_in_storage(mock_scheduler_storage_path, setup
     
     # Verify the duration is processed correctly in the wait instruction
     processed_wait = process_instruction_jinja(instructions[2], context, dest_id)
-    assert processed_wait["duration"] == 10  # Should be converted to integer after processing
+    assert processed_wait["duration"] == "10"  # rendered, and left as written: handle_wait parses it (10 minutes)
+    from routes.scheduler_utils import parse_duration
+    assert parse_duration(processed_wait["duration"]) == 600
     
     # Make sure the original instruction in storage is unchanged
     reloaded_state = load_scheduler_state(dest_id)

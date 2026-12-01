@@ -10,6 +10,11 @@ from routes.scheduler_utils import throw_event, active_events, event_history
 from routes.scheduler_utils import scheduler_contexts_stacks, scheduler_states, running_schedulers
 from routes.scheduler_utils import EventEntry
 
+
+def _instructions(blocks):
+    """resolve_schedule returns blocks ({"block": [...], "urgent", "important", "source"}): their instructions."""
+    return [i for b in blocks for i in b["block"]]
+
 @pytest.fixture(autouse=True)
 def clean_scheduler_state():
     """Clear scheduler state before and after each test."""
@@ -91,7 +96,7 @@ def test_scheduler_processes_events():
     assert len(active_events[dest_id]["test_event"]) == 1, "There should be 1 event in the queue"
     
     # Manually resolve the schedule
-    instructions = resolve_schedule(schedule, now, dest_id)
+    instructions = _instructions(resolve_schedule(schedule, now, dest_id))
     
     print(f"Resolved instructions: {instructions}")
     
@@ -158,15 +163,12 @@ def test_scheduler_processes_delayed_events():
     print(f"Event created directly: {event_entry}")
     
     # Check immediately - event should not be processed yet
-    instructions = resolve_schedule(schedule, now, dest_id)
+    instructions = _instructions(resolve_schedule(schedule, now, dest_id))
     assert not instructions, "No instructions should be generated for a delayed event"
     
-    # Wait for delay to pass
-    time.sleep(2.5)
-    
-    # Now check again - the event should be ready
-    now_after_delay = datetime.now()
-    instructions = resolve_schedule(schedule, now_after_delay, dest_id)
+    # 2.5 s on, the event should be ready
+    now_after_delay = now + timedelta(seconds=2.5)
+    instructions = _instructions(resolve_schedule(schedule, now_after_delay, dest_id))
     
     print(f"Resolved instructions after delay: {instructions}")
     
@@ -234,7 +236,7 @@ def test_event_with_payload():
     print(f"Event with payload created directly: {event_entry}")
     
     # Manually resolve the schedule
-    instructions = resolve_schedule(schedule, now, dest_id)
+    instructions = _instructions(resolve_schedule(schedule, now, dest_id))
     
     print(f"Resolved instructions: {instructions}")
     
@@ -325,7 +327,7 @@ def test_single_consumer_event():
     print(f"Active events dest2: {active_events.get(dest_id2, {})}")
     
     # Manually process events for dest1
-    instructions1 = resolve_schedule(schedule, now, dest_id1)
+    instructions1 = _instructions(resolve_schedule(schedule, now, dest_id1))
     print(f"Dest1 instructions: {instructions1}")
     
     # Check if instructions were found for dest1
@@ -335,7 +337,7 @@ def test_single_consumer_event():
         run_instruction(instr, context1, now, [], dest_id1)
     
     # Manually process events for dest2
-    instructions2 = resolve_schedule(schedule, now, dest_id2)
+    instructions2 = _instructions(resolve_schedule(schedule, now, dest_id2))
     print(f"Dest2 instructions: {instructions2}")
     
     # Check if instructions were found for dest2

@@ -927,8 +927,10 @@ def initialize_schedulers_from_disk():
                             debug(f"State is 'running' for {publish_destination}, will resume")
                             # Check if a scheduler is already running for this destination
                             if publish_destination in running_schedulers:
-                                future = running_schedulers[publish_destination]
-                                if not future.done() and not future.cancelled():
+                                # an entry is {"future", "loop"} (as start_scheduler / resume_scheduler keep it)
+                                scheduler_info = running_schedulers[publish_destination]
+                                future = scheduler_info.get("future") if isinstance(scheduler_info, dict) else scheduler_info
+                                if future is None or (not future.done() and not future.cancelled()):
                                     info(f"Scheduler for {publish_destination} already running, not auto-resuming")
                                     continue
                                 else:

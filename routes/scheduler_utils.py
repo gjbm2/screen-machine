@@ -603,13 +603,8 @@ def check_all_expired_events() -> Dict[str, int]:
             del event_queues[key]
         # Add expired events to history
         if all_expired_events:
-            if dest_id not in event_history:
-                event_history[dest_id] = []
-            event_history[dest_id].extend(all_expired_events)
+            _record_in_history(dest_id, all_expired_events)
             total_expired += len(all_expired_events)
-            # Keep history size under control
-            if len(event_history[dest_id]) > MAX_EVENT_HISTORY:
-                event_history[dest_id] = event_history[dest_id][-MAX_EVENT_HISTORY:]
         # Record count for this destination
         if total_expired > 0:
             expired_counts[dest_id] = total_expired
@@ -726,6 +721,18 @@ def throw_event(
 
     return result
 
+def _record_in_history(dest_id: str, entries: List[EventEntry]) -> None:
+    """Put consumed or expired events in dest_id's history, once each. An event is in the history from when it is
+    thrown (throw_event), so the one that ends is that same entry (or, after a restart, its copy from the state file):
+    it takes the old one's place at the end rather than being listed twice. Capped at MAX_EVENT_HISTORY."""
+    if not entries:
+        return
+    ids = {e.unique_id for e in entries if e.unique_id}
+    kept = [e for e in event_history.get(dest_id, [])
+            if not any(e is n for n in entries) and not (e.unique_id and e.unique_id in ids)]
+    event_history[dest_id] = (kept + list(entries))[-MAX_EVENT_HISTORY:]
+
+
 @thread_safe
 def pop_next_event(dest_id: str, event_key: str, now: datetime = None, consumer_id: str = None, event_trigger_mode: bool = False) -> Optional[EventEntry]:
     """
@@ -764,16 +771,7 @@ def pop_next_event(dest_id: str, event_key: str, now: datetime = None, consumer_
         
         # Add any expired events to history
         if expired_events:
-            if dest_id not in event_history:
-                event_history[dest_id] = []
-            
-            event_history[dest_id].extend(expired_events)
-            
-            # Keep history size under control
-            if len(event_history[dest_id]) > MAX_EVENT_HISTORY:
-                # Remove oldest events when we exceed the limit
-                event_history[dest_id] = event_history[dest_id][-MAX_EVENT_HISTORY:]
-                
+            _record_in_history(dest_id, expired_events)
             info(f"Added {len(expired_events)} expired events to history for '{dest_id}'")
         
         # Add consumed event to history if we found one
@@ -783,15 +781,7 @@ def pop_next_event(dest_id: str, event_key: str, now: datetime = None, consumer_
             valid_event.consumed_by = consumer_id
             valid_event.consumed_at = now
             # Add consumed event to history
-            if dest_id not in event_history:
-                event_history[dest_id] = []
-            event_history[dest_id].append(valid_event)
-            
-            # Keep history size under control
-            if len(event_history[dest_id]) > MAX_EVENT_HISTORY:
-                # Remove oldest events when we exceed the limit
-                event_history[dest_id] = event_history[dest_id][-MAX_EVENT_HISTORY:]
-                
+            _record_in_history(dest_id, [valid_event])
             info(f"EVENT CONSUMED: '{event_key}' [id:{valid_event.unique_id}] from destination '{dest_id}' by {consumer_id}, {len(queue)} events remaining in queue")
         
         return valid_event

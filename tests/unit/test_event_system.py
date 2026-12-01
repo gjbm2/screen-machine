@@ -12,7 +12,7 @@ from collections import deque
 import uuid
 
 @pytest.fixture(autouse=True)
-def clear_event_state():
+def clear_event_state(clean_scheduler_state, test_destinations):
     """Clear event state before and after each test."""
     # Clear events before test
     active_events.clear()
@@ -108,8 +108,7 @@ def test_throw_event_to_group():
         
         # Verify result
         assert result["status"] == "queued"
-        assert "group" in result
-        assert result["group"] == "test_group"
+        assert result["destinations"] == ["dest1", "dest2", "dest3"]
         
         # Verify event was stored for all destinations in the group
         for dest in ["dest1", "dest2", "dest3"]:
@@ -120,7 +119,7 @@ def test_throw_event_to_group():
 def test_throw_event_globally():
     """Test throwing an event globally (to all destinations)."""
     # Mock the all destinations function
-    with patch('routes.scheduler_utils.all_destinations') as mock_all_dests:
+    with patch('routes.scheduler_utils.get_destinations_for_group') as mock_all_dests:
         mock_all_dests.return_value = ["dest1", "dest2", "dest3"]
         
         result = throw_event(
@@ -138,7 +137,7 @@ def test_throw_event_globally():
 def test_throw_event_with_delay():
     """Test throwing an event with a delay."""
     # Current time
-    now = datetime.now(timezone.utc)
+    now = datetime.now()
     
     result = throw_event(
         scope="test_dest",
@@ -160,7 +159,7 @@ def test_throw_event_with_delay():
 def test_throw_event_with_future_time():
     """Test throwing an event with a specific future time."""
     # Set a future time
-    future = datetime.now(timezone.utc) + timedelta(minutes=5)
+    future = datetime.now() + timedelta(minutes=5)
     future_iso = future.isoformat()
     
     result = throw_event(
@@ -211,7 +210,7 @@ def test_pop_next_event():
 def test_pop_next_event_respect_active_from():
     """Test that pop_next_event respects the active_from time."""
     # Throw a future event
-    future = datetime.now(timezone.utc) + timedelta(minutes=5)
+    future = datetime.now() + timedelta(minutes=5)
     throw_event(
         scope="test_dest",
         key="future_event",
@@ -256,7 +255,13 @@ def test_get_events_for_destination():
     assert "queue" in events
     assert "history" in events
     assert len(events["queue"]) == 2
-    assert len(events["history"]) == 2
+    assert len(events["history"]) == 0      # still queued: listed there only
+
+    # once used, an event is history (once)
+    pop_next_event("test_dest", "event1")
+    events = get_events_for_destination("test_dest")
+    assert [e["key"] for e in events["queue"]] == ["event2"]
+    assert [(e["key"], e["status"]) for e in events["history"]] == [("event1", "CONSUMED")]
 
 def test_clear_events_for_destination():
     """Test clearing events for a destination."""
@@ -283,18 +288,14 @@ def test_expired_events_cleanup():
         ttl="1s"
     )
     
-    # Wait for event to expire
-    import time
-    time.sleep(2)
-    
-    # Try to pop the event
-    event_entry = pop_next_event("test_dest", "short_ttl_event")
+    # Two seconds on, it has expired
+    event_entry = pop_next_event("test_dest", "short_ttl_event", datetime.now() + timedelta(seconds=2))
     
     # Verify event was not retrieved (expired)
     assert event_entry is None
     
-    # Verify event was removed from queue and added to history
-    assert "test_dest" not in active_events or "short_ttl_event" not in active_events["test_dest"]
+    # Verify event was removed from queue and added to history (its emptied queue may stay)
+    assert not active_events.get("test_dest", {}).get("short_ttl_event")
     assert "test_dest" in event_history
     assert len(event_history["test_dest"]) == 1
     assert event_history["test_dest"][0].key == "short_ttl_event" 

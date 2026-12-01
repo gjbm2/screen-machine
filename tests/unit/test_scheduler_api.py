@@ -48,11 +48,12 @@ def basic_schedule():
 def test_client():
     app = Flask(__name__)
     app.config['TESTING'] = True
-    app.register_blueprint(scheduler_bp)
+    app.register_blueprint(scheduler_bp, url_prefix="/api")   # as app.py mounts it (API_PREFIX)
     return app.test_client()
 
 @pytest.fixture(autouse=True)
-def clear_scheduler_state():
+def clear_scheduler_state(clean_scheduler_state, test_destinations):
+    # no scheduler thread is started (clean_scheduler_state), events reach the tests' own destinations
     # Clear before test
     scheduler_schedule_stacks.clear()
     scheduler_states.clear()
@@ -199,8 +200,7 @@ def test_trigger_event(test_client, basic_schedule):
     # Trigger an event
     event_data = {
         "event": "user-started-generation",
-        "scope": "dest", 
-        "destination": "test_dest"
+        "scope": "test_dest"      # a destination, a group or "global" (one scope since 0a7550a53)
     }
     response = test_client.post(
         "/api/schedulers/events/throw",

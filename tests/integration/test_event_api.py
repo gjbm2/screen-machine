@@ -2,10 +2,22 @@ import pytest
 import json
 from datetime import datetime, timedelta
 from collections import deque
+from flask import Flask
+from routes.scheduler_api import scheduler_bp
 from routes.scheduler_utils import EventEntry, active_events, event_history
 
+# Events have one scope since 0a7550a53: a destination's id, a group's name or "global" (the old scope "dest" /
+# "group" + destination / group fields, all_destinations and determine_scope_type went then).
+
 @pytest.fixture
-def clean_events_state():
+def test_client():
+    app = Flask(__name__)
+    app.config['TESTING'] = True
+    app.register_blueprint(scheduler_bp, url_prefix="/api")   # as app.py mounts it (API_PREFIX)
+    return app.test_client()
+
+@pytest.fixture
+def clean_events_state(clean_scheduler_state, test_destinations):
     """Reset event-related state before and after tests."""
     # Clear before test
     active_events.clear()
@@ -27,8 +39,7 @@ def test_throw_and_get_event(test_client, clean_events_state):
         json={
             "event": "test_event",
             "display_name": "Test Event",
-            "scope": "dest",
-            "destination": dest_id,
+            "scope": dest_id,
             "ttl": "300s",
             "payload": {"test": "data"}
         }
@@ -57,17 +68,15 @@ def test_throw_and_get_event(test_client, clean_events_state):
     assert event["display_name"] == "Test Event"
     assert event["has_payload"] is True
     
-    # Check history
-    assert len(data["history"]) == 1
-    assert data["history"][0]["key"] == "test_event"
+    # Check history: an event still queued is listed there only (get_events_for_destination, since b8cde9b3c)
+    assert len(data["history"]) == 0
     
     # Also test the unified endpoint with scope parameter
     response = test_client.post(
         "/api/schedulers/events/throw",
         json={
             "event": "direct_event",
-            "scope": "dest",
-            "destination": dest_id,
+            "scope": dest_id,
             "ttl": "300s"
         }
     )
@@ -88,8 +97,7 @@ def test_throw_and_clear_event(test_client, clean_events_state):
         "/api/schedulers/events/throw",
         json={
             "event": "test_event",
-            "scope": "dest",
-            "destination": dest_id,
+            "scope": dest_id,
             "ttl": "300s"
         }
     )
@@ -105,8 +113,7 @@ def test_throw_and_clear_event(test_client, clean_events_state):
     # Check clear response
     assert response.status_code == 200
     data = json.loads(response.data)
-    assert "cleared" in data
-    assert data["cleared"] == 1
+    assert data["cleared_active"] == 1
     
     # Verify it was cleared
     response = test_client.get(f"/api/schedulers/events?destination={dest_id}")
@@ -115,20 +122,9 @@ def test_throw_and_clear_event(test_client, clean_events_state):
 
 def test_global_event_api(test_client, clean_events_state, monkeypatch):
     """Test throwing a global event."""
-    # Mock all_destinations
-    def mock_all_destinations():
-        return ["dest1", "dest2", "dest3"]
-    
-    monkeypatch.setattr("routes.scheduler_utils.all_destinations", mock_all_destinations)
-    
-    # Mock determine_scope_type to ensure "global" is recognized
-    def mock_determine_scope_type(scope):
-        if scope == "global":
-            return "global", None, None
-        else:
-            return "dest", scope, None
-    
-    monkeypatch.setattr("routes.scheduler_utils.determine_scope_type", mock_determine_scope_type)
+    # "global" is every destination with a bucket
+    monkeypatch.setattr("routes.scheduler_utils.get_destinations_for_group",
+                        lambda scope: ["dest1", "dest2", "dest3"] if scope == "global" else [])
     
     # Throw a global event
     response = test_client.post(
@@ -167,24 +163,12 @@ def test_group_event_api(test_client, clean_events_state, monkeypatch):
     
     monkeypatch.setattr("routes.scheduler_utils.get_destinations_for_group", mock_get_destinations)
     
-    # Mock determine_scope_type
-    def mock_determine_scope_type(scope):
-        if scope == "global":
-            return "global", None, None
-        elif scope == "test_group":
-            return "group", None, "test_group"
-        else:
-            return "dest", scope, None
-    
-    monkeypatch.setattr("routes.scheduler_utils.determine_scope_type", mock_determine_scope_type)
-    
     # Throw a group event 
     response = test_client.post(
         "/api/schedulers/events/throw",
         json={
             "event": "group_event",
-            "scope": "group",
-            "group": "test_group",
+            "scope": "test_group",
             "ttl": "60s"
         }
     )
@@ -193,7 +177,7 @@ def test_group_event_api(test_client, clean_events_state, monkeypatch):
     assert response.status_code == 200
     data = json.loads(response.data)
     assert data["status"] == "queued"
-    assert data["group"] == "test_group"
+    assert data["destinations"] == ["dest1", "dest2"]
     
     # Verify events were created for each destination in the group
     assert "dest1" in active_events

@@ -17,8 +17,10 @@ from routes.scheduler_queue import InstructionQueue, get_instruction_queue
 
 
 @pytest.fixture
-def scheduler_harness(monkeypatch):
+def scheduler_harness(monkeypatch, clean_scheduler_state, test_destinations):
     """
+    (No scheduler thread is started: clean_scheduler_state. Events reach the tests' own destinations.)
+
     Test harness that simulates scheduler loop with controlled timing and events.
     
     Returns a control interface with methods to advance time, inject events,
@@ -708,7 +710,8 @@ def test_script_unload_on_termination(scheduler_harness):
             # Now test with prevent_unload flag
             unload_calls.clear()
             
-            # Start again
+            # Start again (a scheduler that is running can't be started twice: stop it first)
+            stop_scheduler(test_dest)
             start_scheduler(test_dest, {"instructions": []})
             scheduler_harness["advance_time"](0.2)
             

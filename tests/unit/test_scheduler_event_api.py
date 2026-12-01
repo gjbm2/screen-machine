@@ -12,11 +12,11 @@ import uuid
 def test_client():
     app = Flask(__name__)
     app.config['TESTING'] = True
-    app.register_blueprint(scheduler_bp)
+    app.register_blueprint(scheduler_bp, url_prefix="/api")   # as app.py mounts it (API_PREFIX)
     return app.test_client()
 
 @pytest.fixture(autouse=True)
-def clear_event_state():
+def clear_event_state(clean_scheduler_state, test_destinations):
     # Clear before test
     active_events.clear()
     event_history.clear()
@@ -87,8 +87,6 @@ def test_throw_event_group_scope(test_client):
         assert response.status_code == 200
         data = json.loads(response.data)
         assert data["status"] == "queued"
-        assert "test_group" in data
-        assert data["group"] == "test_group"
         
         # Verify destinations are included
         assert len(data["destinations"]) == 3
@@ -106,7 +104,7 @@ def test_throw_event_group_scope(test_client):
 def test_throw_event_global_scope(test_client):
     """Test throwing an event with global scope."""
     # Mock all destinations
-    with patch('routes.scheduler_utils.all_destinations') as mock_all_dests:
+    with patch('routes.scheduler_utils.get_destinations_for_group') as mock_all_dests:
         mock_all_dests.return_value = ["dest1", "dest2", "dest3"]
         
         # Test event data
@@ -152,7 +150,7 @@ def test_throw_event_with_delay(test_client):
     assert response.status_code == 200
     
     # Verify event was stored with future activation time
-    now = datetime.now(timezone.utc)
+    now = datetime.now()
     event_entry = active_events["test_dest"]["delayed_event"][0]
     assert event_entry.active_from > now
     assert event_entry.active_from < now + timedelta(seconds=15)  # Allow a bit of tolerance
@@ -165,7 +163,7 @@ def test_throw_event_with_delay(test_client):
 def test_throw_event_with_future_time(test_client):
     """Test throwing an event with future time."""
     # Test event data
-    future_time = datetime.now(timezone.utc).isoformat()
+    future_time = datetime.now().isoformat()
     event_data = {
         "event": "future_event",
         "scope": "test_dest",
@@ -214,50 +212,16 @@ def test_get_events(test_client):
     """Test getting events for a destination."""
     dest_id = "test_dest"
     
-    # Add some events
-    with patch('routes.scheduler_utils.throw_event') as mock_throw:
-        # Mock throw_event to update active_events directly
-        def side_effect(*args, **kwargs):
-            key = kwargs.get('key')
-            dest = kwargs.get('dest_id')
-            
-            if dest not in active_events:
-                active_events[dest] = {}
-            if key not in active_events[dest]:
-                active_events[dest][key] = deque()
-                
-            now = datetime.now(timezone.utc)
-            entry = EventEntry(
-                key=key,
-                active_from=now,
-                expires=now + timedelta(seconds=60),
-                display_name=kwargs.get('display_name'),
-                payload=kwargs.get('payload'),
-                single_consumer=kwargs.get('single_consumer', False),
-                created_at=now,
-                unique_id=str(uuid.uuid4())
-            )
-            
-            active_events[dest][key].append(entry)
-            
-            if dest not in event_history:
-                event_history[dest] = []
-            event_history[dest].append(entry)
-            
-            return {"status": "queued", "key": key, "destinations": [dest]}
-        
-        mock_throw.side_effect = side_effect
-        
-        # Add events via the API
-        test_client.post(
-            "/api/schedulers/events/throw",
-            json={"event": "event1", "scope": "test_dest"}
-        )
-        
-        test_client.post(
-            "/api/schedulers/events/throw",
-            json={"event": "event2", "scope": "test_dest"}
-        )
+    # Add some events via the API
+    test_client.post(
+        "/api/schedulers/events/throw",
+        json={"event": "event1", "scope": "test_dest"}
+    )
+    
+    test_client.post(
+        "/api/schedulers/events/throw",
+        json={"event": "event2", "scope": "test_dest"}
+    )
     
     # Get events
     response = test_client.get(f"/api/schedulers/events?destination={dest_id}")
@@ -268,58 +232,24 @@ def test_get_events(test_client):
     assert "queue" in data
     assert "history" in data
     
-    # Verify queue contents
+    # Verify queue contents (events still queued are not listed in the history too)
     assert len(data["queue"]) == 2
-    assert len(data["history"]) == 2
+    assert len(data["history"]) == 0
 
 def test_clear_events(test_client):
     """Test clearing events for a destination."""
     dest_id = "test_dest"
     
-    # Add some events first
-    with patch('routes.scheduler_utils.throw_event') as mock_throw:
-        # Mock throw_event to update active_events directly
-        def side_effect(*args, **kwargs):
-            key = kwargs.get('key')
-            dest = kwargs.get('dest_id')
-            
-            if dest not in active_events:
-                active_events[dest] = {}
-            if key not in active_events[dest]:
-                active_events[dest][key] = deque()
-                
-            now = datetime.now(timezone.utc)
-            entry = EventEntry(
-                key=key,
-                active_from=now,
-                expires=now + timedelta(seconds=60),
-                display_name=kwargs.get('display_name'),
-                payload=kwargs.get('payload'),
-                single_consumer=kwargs.get('single_consumer', False),
-                created_at=now,
-                unique_id=str(uuid.uuid4())
-            )
-            
-            active_events[dest][key].append(entry)
-            
-            if dest not in event_history:
-                event_history[dest] = []
-            event_history[dest].append(entry)
-            
-            return {"status": "queued", "key": key, "destinations": [dest]}
-        
-        mock_throw.side_effect = side_effect
-        
-        # Add events via the API
-        test_client.post(
-            "/api/schedulers/events/throw",
-            json={"event": "event1", "scope": "test_dest"}
-        )
-        
-        test_client.post(
-            "/api/schedulers/events/throw",
-            json={"event": "event2", "scope": "test_dest"}
-        )
+    # Add some events via the API
+    test_client.post(
+        "/api/schedulers/events/throw",
+        json={"event": "event1", "scope": "test_dest"}
+    )
+    
+    test_client.post(
+        "/api/schedulers/events/throw",
+        json={"event": "event2", "scope": "test_dest"}
+    )
     
     # Clear events
     response = test_client.delete(f"/api/schedulers/events?destination={dest_id}")

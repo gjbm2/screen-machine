@@ -11,6 +11,11 @@ from routes.scheduler_utils import EventEntry, active_events, throw_event, pop_n
 from routes.scheduler import debug
 
 
+def _instructions(blocks):
+    """resolve_schedule returns blocks ({"block": [...], "urgent", "important", "source"}): their instructions."""
+    return [i for b in blocks for i in b["block"]]
+
+
 class TestSchedulerEventHandling(unittest.TestCase):
     """Test the event handling in scheduler, particularly the event context management."""
 
@@ -111,7 +116,7 @@ class TestSchedulerEventHandling(unittest.TestCase):
         
         # Run resolve_schedule
         now = datetime.now()
-        instructions = resolve_schedule(self.schedule, now, self.destination, False, self.context)
+        instructions = _instructions(resolve_schedule(self.schedule, now, self.destination, False, self.context))
         
         # Verify an instruction was returned
         self.assertEqual(len(instructions), 1)
@@ -142,14 +147,16 @@ class TestSchedulerEventHandling(unittest.TestCase):
         
         # Run resolve_schedule
         now = datetime.now()
-        instructions = resolve_schedule(self.schedule, now, self.destination, False, self.context)
+        instructions = _instructions(resolve_schedule(self.schedule, now, self.destination, False, self.context))
         
         # Verify two instructions were returned (one for each event)
         self.assertEqual(len(instructions), 2)
         
-        # Find which instruction is for which event
-        instr1 = next(i for i in instructions if "test_event" in i.get("message", ""))
-        instr2 = next(i for i in instructions if "another_event" in i.get("message", ""))
+        # Each instruction carries its own event (_event_ctx), whichever event _event holds when it runs
+        instr1 = next(i for i in instructions if i["_event_ctx"]["key"] == "test_event")
+        instr2 = next(i for i in instructions if i["_event_ctx"]["key"] == "another_event")
+        self.assertEqual(instr1["_event_ctx"]["payload"], {"message": "Hello from event 1"})
+        self.assertEqual(instr2["_event_ctx"]["payload"], {"message": "Hello from event 2"})
         
         # Verify only the _event variable exists
         self.assertIn("_event", self.context["vars"])
@@ -229,7 +236,7 @@ class TestSchedulerEventHandling(unittest.TestCase):
         
         # Run resolve_schedule
         now = datetime.now()
-        instructions = resolve_schedule(self.schedule, now, self.destination, False, self.context)
+        instructions = _instructions(resolve_schedule(self.schedule, now, self.destination, False, self.context))
         
         # Verify an instruction was returned
         self.assertEqual(len(instructions), 1)

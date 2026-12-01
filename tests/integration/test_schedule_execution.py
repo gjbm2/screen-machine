@@ -1,10 +1,16 @@
 import pytest
+from scheduler_fakes import MockFuture
 import asyncio
 from datetime import datetime, timedelta
 from routes.scheduler import resolve_schedule, run_scheduler, start_scheduler, stop_scheduler, run_instruction
 from routes.scheduler_utils import active_events, event_history, get_current_context, scheduler_contexts_stacks, scheduler_schedule_stacks, EventEntry
 import routes.scheduler_utils  # Add direct import for monkeypatching
 from collections import deque
+
+
+def _instructions(blocks):
+    """resolve_schedule returns blocks ({"block": [...], "urgent", "important", "source"}): their instructions."""
+    return [i for b in blocks for i in b["block"]]
 
 @pytest.fixture
 def setup_event():
@@ -53,7 +59,7 @@ async def test_resolve_and_execute_basic_schedule(clean_scheduler_state, test_sc
     
     # Resolve schedule
     now = datetime.now()
-    instructions = resolve_schedule(test_schedule_basic, now, dest_id, include_initial_actions=True)
+    instructions = _instructions(resolve_schedule(test_schedule_basic, now, dest_id, include_initial_actions=True))
     
     # Verify initial instructions are returned
     assert len(instructions) == 1
@@ -73,7 +79,7 @@ async def test_schedule_with_event_trigger(clean_scheduler_state, test_schedule_
     
     # Resolve schedule
     now = datetime.now()
-    instructions = resolve_schedule(test_schedule_with_event, now, dest_id)
+    instructions = _instructions(resolve_schedule(test_schedule_with_event, now, dest_id))
     
     # Verify event triggered instructions are returned
     assert len(instructions) >= 1
@@ -199,17 +205,8 @@ async def test_schedule_start_stop_lifecycle(clean_scheduler_state, test_schedul
         except StopIteration:
             pass
 
-        class MockFuture:
-            def cancel(self):
-                pass
-            
-            def done(self):
-                return False
-                
-            def cancelled(self):
-                return False
-                
-        return MockFuture()
+        coro.close()
+        return MockFuture()   # pending until cancelled (scheduler_fakes)
 
     monkeypatch.setattr('asyncio.run_coroutine_threadsafe', mock_run_coroutine_threadsafe)
 
