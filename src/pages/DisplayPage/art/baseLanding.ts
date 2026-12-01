@@ -86,7 +86,15 @@ export class BaseLanding {
 
   private arm(w: Waiter, ms: number): void {
     if (w.timer) clearTimeout(w.timer);
-    w.timer = setTimeout(() => this.release(w), ms);
+    // a caption that names its picture is dropped if that picture never lands (another change overtook it): shown
+    // late it would sit on the wrong picture (1 Dec); an unnamed one is shown, as before
+    w.timer = setTimeout(() => (w.key ? this.drop(w) : this.release(w)), ms);
+  }
+
+  private drop(w: Waiter): void {
+    const i = this.waiting.indexOf(w);
+    if (i >= 0) this.waiting.splice(i, 1);
+    if (w.timer) clearTimeout(w.timer);
   }
 
   private release(w: Waiter): void {

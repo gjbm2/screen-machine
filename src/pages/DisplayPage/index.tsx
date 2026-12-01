@@ -551,6 +551,8 @@ function DisplayPage() {
       // the change has started now that its file is found, not once its transition is looked up and it is decoded:
       // a remote screen (the-beast) took longer than the caption's grace, so the caption came up first (1 Dec)
       baseLanding.started();
+      // the outgoing picture's caption goes with it (1 Dec: a card's caption stayed over the next picture)
+      setOverlays((prev) => prev.map((o) => (o.withBase && o.visible ? { ...o, visible: false } : o)));
       setTransition({ for: target, url: null, covered: false });
       const shownState = visibleSrc ? statesByBase.current.get(visibleSrc) ?? null : null;
       const fromState = stateMode && screenState && baseUrl(screenState) === target

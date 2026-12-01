@@ -97,12 +97,12 @@ test("a caption naming its picture waits for that picture, not the one landing j
   done();
 });
 
-test("a named caption whose picture never lands still shows by the cap", () => {
+test("a named caption whose picture never lands is dropped, not shown on another picture", () => {
   const { bl, shown, tick, done } = rig();
   bl.whenLanded(() => shown.push("cap"), "/output/_screens/x/000007.jpg");
-  tick(KEYED_MAX_MS - 1);
+  bl.started();
+  bl.landed("/output/_screens/x/000008.jpg"); // another change overtook it
+  tick(KEYED_MAX_MS + 1);
   assert.deepEqual(shown, []);
-  tick(2);
-  assert.deepEqual(shown, ["cap"]);
   done();
 });
