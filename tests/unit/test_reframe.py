@@ -91,6 +91,17 @@ def test_a_vision_answer_in_whole_numbers(monkeypatch, size, answer, box):
     assert reframe._vision_focus(Image.new("RGB", size)) == box
 
 
+def _has_haar_cascades():
+    try:
+        import cv2
+    except ImportError:
+        return False
+    return hasattr(cv2, "CascadeClassifier")
+
+
+# OpenCV 5 dropped the Haar cascades from its main build (cv2.CascadeClassifier is gone); focus() then logs the
+# failure and falls back to the centre.
+@pytest.mark.skipif(not _has_haar_cascades(), reason="this OpenCV build has no cv2.CascadeClassifier")
 def test_face_focus_on_a_picture_with_no_face():
     assert reframe._face_focus(Image.new("RGB", (400, 800), RED)) is None
 
