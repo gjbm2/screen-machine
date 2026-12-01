@@ -14,8 +14,6 @@ import { CARD_CLASS, RoomThemeStyle, THEME_CLASS } from "@/pages/Room/theme";
 import { RunPlayer } from "./RunPlayer";
 import { getTransitions, scoreTransition, type Transition, type TransitionFailure } from "@/shared/api/transitions";
 
-// the screens' own (made as a picture went up), the day's set's (made ahead by the cloud's schedule) and the-beast's
-const SCREENS = ["north-screen", "south-screen", "cloud", "the-beast"];
 const GBP_PER_USD = 1 / 1.3;
 
 function kindOf(t: Transition): string {
@@ -157,17 +155,31 @@ export default function TransitionsPage() {
   const [error, setError] = useState<string | null>(null);
   const [run, setRun] = useState<{ title: string; list: Transition[] } | null>(null);
 
+  // Every destination with a bucket may have transitions: the screens' own (made as a picture went up), the day's
+  // set's (made ahead by the house cloud's schedule), the-beast's. Read from the deployment (no screen names in code);
+  // a person's own cloud and the locked Private are left out. Only those with any show a button.
+  const sources = useMemo(
+    () => destinations.filter((d) => d.has_bucket && !d.id.startsWith("_") && !d.owner && !d.locked).map((d) => d.id),
+    [destinations],
+  );
+  const [screens, setScreens] = useState<string[]>([]);
   useEffect(() => {
     document.title = "Transitions · screen/machine";
-    Promise.all(SCREENS.map((s) => getTransitions(s).then((r) => ({ s, r }))))
-      .then((all) => {
+    if (!sources.length) return;
+    Promise.allSettled(sources.map((s) => getTransitions(s).then((r) => ({ s, r }))))
+      .then((got) => {
+        const all = got.flatMap((g) => (g.status === "fulfilled" ? [g.value] : []));
+        if (!all.length && got.length) throw (got[0] as PromiseRejectedResult).reason;
+        setScreens(all.filter(({ r }) => r.transitions.length || r.failed.length).map(({ s }) => s));
         setItems(all.flatMap(({ r }) => r.transitions).sort((a, b) => (b.at ?? 0) - (a.at ?? 0)));
         setFailed(all.flatMap(({ s, r }) => r.failed.map((f) => ({ ...f, screen: s }))).sort((a, b) => b.at - a.at));
       })
       .catch((e) => setError(e instanceof Error ? e.message : String(e)));
-  }, []);
+  }, [sources]);
 
   const nameOf = (id: string) => destinations.find((d) => d.id === id)?.name || id;
+  // the house cloud's transitions are the day's set (made ahead by its schedule)
+  const isDaySet = (id: string) => !!destinations.find((d) => d.id === id && d.cloud && !d.owner && !d.locked);
   const shown = (items ?? []).filter((t) => !screen || t.screen === screen);
   const days = useMemo(() => {
     const out: Array<[string, Transition[]]> = [];
@@ -193,7 +205,7 @@ export default function TransitionsPage() {
         {items !== null && (
           <>
             <div className="flex flex-wrap gap-2">
-              {["", ...SCREENS].map((s) => (
+              {["", ...screens].map((s) => (
                 <button
                   key={s || "all"}
                   type="button"
@@ -204,7 +216,7 @@ export default function TransitionsPage() {
                     screen === s ? "border-foreground bg-foreground text-background" : "border-stone-300 bg-card",
                   )}
                 >
-                  {s === "cloud" ? "The day's set" : s ? nameOf(s) : "All"}
+                  {isDaySet(s) ? "The day's set" : s ? nameOf(s) : "All"}
                 </button>
               ))}
             </div>
@@ -238,7 +250,7 @@ export default function TransitionsPage() {
                     // played here only, in the order they were made (nothing goes to the screen)
                     <button
                       type="button"
-                      onClick={() => setRun({ title: `${screen === "cloud" ? "The day's set" : nameOf(screen)} · ${d}`, list: list.slice().reverse() })}
+                      onClick={() => setRun({ title: `${isDaySet(screen) ? "The day's set" : nameOf(screen)} · ${d}`, list: list.slice().reverse() })}
                       className="h-11 rounded-xl border border-stone-300 bg-card px-4 text-base"
                     >
                       Watch the run
@@ -249,7 +261,7 @@ export default function TransitionsPage() {
                   {list.map((t) => (
                     <Card
                       key={t.screen + t.name}
-                      t={{ ...t, idea: screen ? t.idea : `${t.screen === "cloud" ? "Day's set" : nameOf(t.screen)} · ${t.idea ?? ""}` }}
+                      t={{ ...t, idea: screen ? t.idea : `${isDaySet(t.screen) ? "Day's set" : nameOf(t.screen)} · ${t.idea ?? ""}` }}
                       onSaved={(n) =>
                         setItems((all) => (all ?? []).map((x) => (x.screen === n.screen && x.name === n.name ? { ...x, score: n.score, note: n.note } : x)))
                       }
