@@ -35,6 +35,7 @@ MIC_WAIT_S = 6.0        # for the mic to come on and its samples to flow
 MIN_PEAK_RATIO = 6.0    # the train's correlation peak over the median of the rest
 MAX_SPREAD_MS = 25.0
 MIN_AGREE = 5           # settled chirps within the spread of the median
+FALSE_MATCH_S = 0.15    # a reading this far from the settled chirps' median is a false match (left out)
 
 
 def chirp(sr: int, f0: float = 900.0, f1: float = 4500.0, dur_s: float = CHIRP_S) -> np.ndarray:
@@ -95,8 +96,22 @@ def measure(t0: float, sig: np.ndarray, sr: int, clicks: list[float], specs: Opt
     if not per:
         return {"ok": False, "of": len(clicks), "peak_ratio": round(ratio, 1),
                 "why": "No chirps were heard: is the screen's page open (reload it), and the speaker on and loud enough?"}
+    return judge(per, len(clicks), ratio)
+
+
+def judge(per: list[float], n_clicks: int, ratio: float) -> dict:
+    """The readings (seconds, one per chirp heard, in order) to a result: the settled chirps' median, their spread,
+    how many agree, and whether that is good enough (measure's return)."""
+    clicks = range(n_clicks)
     readings = [round(x * 1000) for x in per]
     use = per[SETTLE:] if len(per) >= SETTLE + MIN_AGREE else per          # the speaker settled
+    # A reading far from the rest is a false match, not a slow chirp (1 Dec, a Sonos at volume 10: 894 and 1515 ms
+    # among eight within 191-245 ms put the spread at ±26 ms and failed the run): left out of the spread and counted
+    # as not heard, so it can't fail a run the other chirps agree on, nor pass one they don't.
+    med0 = float(np.median(use))
+    near = [p for p in use if abs(p - med0) <= FALSE_MATCH_S]
+    if len(near) >= MIN_AGREE:
+        use = near
     med = float(np.median(use))
     spread = float(np.median(np.abs(np.array(use) - med))) * 1000
     agree = int(sum(abs(p - med) * 1000 <= max(10.0, 3 * spread) for p in use))

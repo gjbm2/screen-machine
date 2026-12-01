@@ -316,3 +316,23 @@ def test_an_output_is_measured_with_its_rooms_own_mic(monkeypatch):
     assert c.start("sonos:den")["mic"] == "den-mic"
     c._thread.join(1)
     assert c.start("sonos:den", mic="other")["mic"] == "other"
+
+
+def test_a_false_match_among_agreeing_chirps_doesnt_fail_the_run():
+    # 1 Dec, the drawing-room Sonos at volume 10: eight chirps within 191-245 ms and two false matches
+    got = [212, 218, 894, 245, 217, 1515, 191, 209, 200, 244]
+    r = C.judge([x / 1000 for x in got], 10, 4.0)
+    assert r["ok"], r
+    assert 205 <= r["delay_ms"] <= 220 and r["spread_ms"] <= C.MAX_SPREAD_MS
+
+
+def test_chirps_that_really_disagree_still_fail():
+    got = [200, 210, 205, 120, 330, 180, 260, 140, 300, 230]      # all within the false-match window, spread wide
+    r = C.judge([x / 1000 for x in got], 10, 4.0)
+    assert not r["ok"], r
+
+
+def test_too_few_real_chirps_still_fail():
+    got = [212, 218, 900, 245, 1500, 1300, 191, 1700, 1100, 244]  # only 3 settled ones agree
+    r = C.judge([x / 1000 for x in got], 10, 4.0)
+    assert not r["ok"], r
