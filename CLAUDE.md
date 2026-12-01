@@ -22,6 +22,7 @@ This is a **site-specific test rig in the owner's own building**, on the LAN. Op
 - **Code never names a site fact or builds a path to a deployment file.** Use `smconfig`: `smconfig.path("lights", "patch.yaml")`, `smconfig.url("room")`, `smconfig.enabled("generation")`. A new site file goes in `deployments/<id>/` (add it to every deployment that has the thing); a new switchable feature gets a capability in `smconfig.CAPABILITIES`.
 - After editing a deployment: `python -m smconfig check`.
 - **A job waiting on PC22 (30 Nov):** `docs/PC22_TIMED_EVENTS.md`. Timed events from other apps: deploy, open comms with notion-bot's session on PC22, run the integration test. A session on PC22 picks it up; delete this line when it is done.
+- **A job waiting on PC22 (1 Dec): after the pull.** `docs/PC22_OPENCV_AND_SITE_TESTS.md`. Reinstall OpenCV below 5, headless only (not in git: without it, face framing silently centres), run finsbury's live-schedule tests in their new home `deployments/finsbury/tests/` (cloud's and the-beast's have never run there), check `.env` has `SM_DEPLOYMENT`, deploy the frontend. A session on PC22 picks it up; delete this line when it is done.
 
 ## Don't add what wasn't asked for
 5. **No auth anywhere in the AV stack:** no tokens, keys or passwords on room_service, stream_service, the display pages, the Room page or the sensors. Never add auth, holds or stop gates unless asked. The WAN-exposed Flask admin API stays as it is.
