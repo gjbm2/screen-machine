@@ -420,6 +420,13 @@ def handle_generate(instruction, context, now, output, publish_destination):
                 # Add batch index to metadata
                 image_metadata = batch_metadata.copy()
                 image_metadata["batch_index"] = idx
+                # how it was made, as the generator page keeps it (owner, 1 Dec: Workflow, Seed, Took, Cost were blank)
+                made = response[idx] if isinstance(response, list) and idx < len(response) and isinstance(response[idx], dict) else done
+                for key, src in (("workflow", "actual_workflow_id"), ("seed", "seed"),
+                                 ("generation_time_seconds", "generation_time_seconds"),
+                                 ("generation_cost_gbp", "generation_cost_gbp")):
+                    if made.get(src) not in (None, ""):
+                        image_metadata[key] = made[src]
                 
                 # Call publish_to_destination with silent=True to save to bucket without display
                 pub_result = publish_to_destination(
