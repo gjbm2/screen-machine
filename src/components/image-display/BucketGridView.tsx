@@ -59,6 +59,7 @@ import { usePublishDestinations } from '@/hooks/usePublishDestinations';
 import { LayoutGrid, Tag as TagIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { TagFilterBar } from '@/components/tags/TagFilterBar';
+import { useJobs } from '@/shared/jobs/store';
 import { ITEM_REMOVED_EVENT, ITEM_UPDATED_EVENT, type ItemUpdatedDetail } from '@/components/tags/events';
 import {
   awaitingTagger,
@@ -311,6 +312,27 @@ export const BucketGridView = ({
 
   // The strip's shared actions (the light mask, Previous / Next, re-index, extract, every screen's picture), the same
   // ones the Room page's screen cards use (src/components/room/useScreenStripState.ts); after each, re-read as before.
+  // A job that finishes may have filed a picture here (a schedule's card, a generation published to this screen): read
+  // the bucket again, quietly, once it has been filed, instead of waiting for F5 (owner, 1 Dec)
+  const { jobs: liveJobs } = useJobs();
+  const finishedSeen = useRef<Set<string> | null>(null);
+  const fetchQuietRef = useRef<() => void>(() => {});
+  fetchQuietRef.current = () => void fetchBucketDetails(true);
+  useEffect(() => {
+    const done = Object.values(liveJobs).filter((j) => j.status === 'completed').map((j) => j.id);
+    if (finishedSeen.current === null) {
+      finishedSeen.current = new Set(done); // what had finished before this page looked
+      return;
+    }
+    const fresh = done.filter((id) => !finishedSeen.current!.has(id));
+    if (!fresh.length) return;
+    fresh.forEach((id) => finishedSeen.current!.add(id));
+    // not cleared by the next jobs update (they come often while others run): only when the view goes
+    [2000, 7000].forEach((ms) => refreshTimers.current.push(setTimeout(() => fetchQuietRef.current(), ms)));
+  }, [liveJobs]);
+  const refreshTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => () => refreshTimers.current.forEach(clearTimeout), []);
+
   const strip = useScreenStripActions(destination, (what) => {
     if (what === 'picture') void fetchBucketDetails(true);
     else if (what === 'reindex') debouncedFetchBucketDetails();
