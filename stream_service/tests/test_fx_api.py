@@ -353,7 +353,7 @@ async def test_next_effect_adds_then_swaps_and_never_touches_manual(client):
 async def test_room_events_and_the_clock_reach_the_fx_director(client):
     sid, s, eng = await live(client, auto={**AUTO, "fx": {"enabled": True, "max": 2}})
     seen = []
-    s.fx_director.on_event = lambda kind, now: seen.append(kind)
+    s.fx_director.on_event = lambda kind, now, section_kind=None: seen.append(kind)
     assert s.fx_director.clock == s._fx_clock and s._fx_clock(0.0) is None       # no sure clock in tests
     s.mgr._room_event({"kind": "breakdown", "at_ms": 1000})                       # FX only: passes the filter
     s.mgr._room_event({"kind": "drop", "at_ms": 2000})

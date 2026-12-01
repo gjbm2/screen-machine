@@ -92,9 +92,10 @@ def main():
         r = s.post(f"{v1}/generations", headers=auth, json={"prompt": "x", "workflow": "no-such"})
         step("unknown workflow: 400", r.status_code == 400 and code(r) == "unknown_workflow", r.text[:200])
         screen = next((d for d in requests.get(f"{base}/api/publish-destinations").json()
-                       if d.get("has_bucket") and not d["id"].startswith("_")), {}).get("id", "north-screen")
-        r = s.post(f"{v1}/generations", headers=auth, json={"prompt": "x", "publish_to": screen})
-        step("publish without the scope: 403", r.status_code == 403 and code(r) == "scope_missing", r.text[:200])
+                       if d.get("has_bucket") and not d["id"].startswith("_")), {}).get("id")
+        if screen:                       # (a site with no bucketed screen has nothing to publish to)
+            r = s.post(f"{v1}/generations", headers=auth, json={"prompt": "x", "publish_to": screen})
+            step("publish without the scope: 403", r.status_code == 403 and code(r) == "scope_missing", r.text[:200])
         r = s.post(f"{v1}/generations", headers=auth, json={"prompt": "x", "images": [{"url": "http://192.168.1.1/a.jpg"}]})
         step("a LAN image url: 400", r.status_code == 400 and code(r) == "image_not_public", r.text[:200])
 

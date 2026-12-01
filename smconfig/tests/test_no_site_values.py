@@ -65,6 +65,17 @@ ALLOWED: dict[str, tuple[set[str], str]] = {
     "scripts/manual/manual_ws_overlay_client.py": ({"devtest"}, "a hand-run test client aimed at the test screen"),
     "show_service/static/dsp_monitor.html": ({"devtest"}, "the dev page opens on finsbury's test screen as before; "
                                                           "?screen= picks any other"),
+    "show_service/staging/geom.py": ({"north", "south"}, "the compass points a room map's front can face "
+                                                          "(FRONT_WALL)"),
+    "src/pages/Lights/RoomTab.tsx": ({"north", "south"}, "the compass word for a wall, from its normal"),
+    "src/pages/Room3D/model.ts": ({"north"}, "a room map's default front, a compass point"),
+    "stream_service/plugins/_lib/glsl/translate.py": ({"private"}, "a C++/HLSL reserved word the translator renames"),
+    # accounts (docs/ACCOUNTS.md): "private" here is the deployment's gitignored private/ folder (smconfig.path) or an
+    # API key's private flag, and "cloud" a person's cloud's destination flag; never finsbury's Private or cloud screen
+    **{f: ({"private"}, "the deployment's private/ folder or an API key's private flag (accounts)")
+       for f in ("routes/auth/core.py", "routes/auth/keys.py", "routes/auth/api.py", "routes/auth/lock.py",
+                 "routes/api_v1/__init__.py", "routes/utils.py", "smconfig/check.py")},
+    "routes/auth/clouds.py": ({"cloud"}, "a person's cloud's destination flag {\"cloud\": true} (accounts)"),
 }
 
 # Raw reads of the shared show.yaml that stay, with why.

@@ -132,7 +132,7 @@ def test_a_transition_made_ahead_is_kept_once_with_both_pictures(monkeypatch, bu
     drawn = []
     monkeypatch.setattr(tr, "write", lambda *x: {"full_prompt": "the tide comes in from the left", "idea": "tide"})
     monkeypatch.setattr(tr, "draw", lambda *x, **k: drawn.append(1) or ("worker.mp4", 0.1))
-    monkeypatch.setattr(tr, "ease", lambda src, dst, deadline: Path(dst).write_bytes(b"mp4"))
+    monkeypatch.setattr(tr, "ease", lambda src, dst, deadline, timeout=None: Path(dst).write_bytes(b"mp4"))
     t = tr.commission(a, b)
     assert t["from"] == "cloud/a.jpg" and t["to"] == "cloud/b.jpg" and (buckets / "cloud" / t["file"]).exists()
     for p in (a, b):
@@ -278,9 +278,14 @@ def _replay(monkeypatch, tmp_path, screen, scope, showing="start.jpg"):
     return out
 
 
+# a replay step: the change's own length (_change_s; 15 s when the publish hands back none, as here) and a 1 s rest
+# (owner, 1 Dec: "reduce the pause"; was 3 s)
+STEP_S = 15 + 1
+
+
 def test_a_room_replay_walks_each_screen_from_its_own_picture_and_stops_back_on_it(monkeypatch, tmp_path):
     """Owner, 30 Nov: each screen from wherever it is, through the day's other pictures, back to where it started, one
-    change straight after another (its transition and a 3 s beat), no turns; so the two never show the same one."""
+    change straight after another (its transition and a 1 s beat), no turns; so the two never show the same one."""
     steps = {}
     for screen, showing in (("north-screen", "p0"), ("south-screen", "p4")):
         *played, back = _replay(monkeypatch, tmp_path, screen, "drawing-room", showing)
@@ -290,14 +295,14 @@ def test_a_room_replay_walks_each_screen_from_its_own_picture_and_stops_back_on_
     k = {"north-screen": 0, "south-screen": 4}
     for screen, xs in steps.items():
         assert [p for _, p in xs] == [f"p{(k[screen] + i) % 8}" for i in range(1, 9)]
-        assert [t for t, _ in xs] == [18 * i for i in range(8)]
+        assert [t for t, _ in xs] == [STEP_S * i for i in range(8)]
     assert all(a[1] != b[1] for a, b in zip(steps["north-screen"], steps["south-screen"]))
 
 
 def test_a_replay_thrown_at_one_screen_walks_that_screen_alone_the_same_way(monkeypatch, tmp_path):
     out = _replay(monkeypatch, tmp_path, "south-screen", DEST, "p3")                 # this screen's own event button
     assert [p for _, p, _ in out] == ["p4", "p5", "p6", "p7", "p0", "p1", "p2", "p3"]
-    assert [t for t, _, _ in out] == [18 * i for i in range(8)]
+    assert [t for t, _, _ in out] == [STEP_S * i for i in range(8)]
 
 
 def test_a_replay_from_a_picture_not_in_the_set_plays_it_all_then_puts_that_back(monkeypatch, tmp_path):

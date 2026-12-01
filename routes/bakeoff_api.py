@@ -13,6 +13,7 @@ import contextlib
 import fcntl
 import json
 import os
+import re
 import threading
 
 from flask import Blueprint, Response, jsonify, request
@@ -156,18 +157,21 @@ def pick(round_id):
 
 @bakeoff_api.route("/bakeoff/<round_id>/show", methods=["POST"])
 def show(round_id):
-    """Put one picture on the devtest screen (bucket-to-bucket publish of the file the run saved there)."""
+    """Put one picture on the screen the run published it to (bucket-to-bucket publish of the file the run saved
+    there; the screen is read from the entry's /api/buckets/<screen>/raw/<file>, not named here)."""
     body = request.get_json(silent=True) or {}
     data = load(round_id)
     if not data:
         return jsonify({"error": "no such round"}), 404
     entry = next((e for lane in data["lanes"] for it in lane["items"] if it["id"] == body.get("item")
                   for e in it["entries"] if e["key"] == body.get("key")), None)
-    if not entry or not entry.get("filename"):
+    m = re.match(r"^/api/buckets/([^/]+)/raw/", str((entry or {}).get("image") or ""))
+    if not entry or not entry.get("filename") or not m:
         return jsonify({"error": "no such picture"}), 404
+    screen = m.group(1)
     from routes.publisher import publish_to_destination
     from routes.bucket_api import bucket_path
-    res = publish_to_destination(source=bucket_path("devtest") / entry["filename"], publish_destination_id="devtest",
+    res = publish_to_destination(source=bucket_path(screen) / entry["filename"], publish_destination_id=screen,
                                  skip_bucket=True, cross_bucket_mode=False)
     return jsonify({"ok": bool(res.get("success")), "error": res.get("error")})
 

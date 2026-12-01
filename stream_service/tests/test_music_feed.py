@@ -394,13 +394,14 @@ async def test_session_inputs_show_the_rooms_drive_and_cuts_stay_on_the_sure_clo
                                           ladder_on=False)                # (and the ladder wins when both are on)
     now = time.monotonic()
     c = {**clock(now, bpm=112.0, gate="none"), "state": "holding", "conf": 0.35}
-    t = now - 2.0
-    while t < now - 0.02:                                  # 2 s of loud music, an onset each 0.5 s, an unsure clock
-        on = 0.9 if abs((t - now) % 0.5) < 0.02 else 0.05
+    # 2 s of loud music at 25 Hz, an onset each ~0.5 s (steps 0, 13, 25, 38: -2.0, -1.48, -1.0, -0.48 s), an unsure
+    # clock.  Picked by step, not by (t - now) % 0.5: that read float noise in time.monotonic() and found 2-4 onsets
+    for k in range(50):
+        t = now - 2.0 + k * 0.04
+        on = 0.9 if k % 25 in (0, 13) else 0.05
         mgr.music_feed.on_message({"type": "music.features", "data": {"energy": 0.8, "onset": on, "drive": 0.5,
                                                                         "punch": 0.6}}, t)
         mgr.music_feed.on_message({"type": "music.clock", "data": c}, t)
-        t += 0.04
     mgr.music_feed.on_message({"type": "music.features", "data": {"energy": 0.8, "onset": 1.0}}, now)
     s.tick(now)
     i = s.inputs()

@@ -609,7 +609,9 @@ def test_mp3_stream_is_written_as_it_is_made_and_marked_done(tmp_path, monkeypat
     wall = time.monotonic() - t
     assert st.error is None and st.frames == int(0.5 * SR) + len(x) and st.duration_s == pytest.approx(2.0)
     assert sizes and sizes[0] < 1.5 and max(sizes) > 1.0 and sorted(sizes) == sizes          # it grew as it went
-    assert 1.2 < wall < 3.5                                     # a plain iterable is paced: 0.5 s ahead of the clock
+    # a plain iterable is paced 0.5 s ahead of the clock from its first block: the last of 1.5 s goes ~1.0 s in
+    # (unpaced, the whole run is well under 0.5 s); the old floor of 1.2 s leant on ffmpeg's start-up time
+    assert len(x) / SR - 0.5 - 0.1 < wall < 3.5
     doc = json.loads(st.done_path.read_text())
     assert doc["frames"] == st.frames and doc["error"] is None and sonos.KEY_RE.match(st.id)
     assert reaped == [([st.path, st.done_path], sonos.STREAM_KEEP_S)]

@@ -641,8 +641,10 @@ def process(data):
                 # replay a day's pictures on the screens, with their transitions (the screens' Replay_day trigger)
                 said = data.get("request", {}).get("intent", {}).get("slots", {}).get("day", {}).get("value") or ""
                 day = _day_said(said)
-                from routes.scheduler_room import REPLAY_DAY
-                throw_event(scope="drawing-room", key=REPLAY_DAY, payload={"day": day.isoformat()}, ttl="120s")
+                from routes.scheduler_room import REPLAY_DAY, room_group
+                rooms = smconfig.rooms()             # the site's default room's screen group gets the trigger
+                group = room_group(smconfig.default_room() or "", rooms)
+                throw_event(scope=group, key=REPLAY_DAY, payload={"day": day.isoformat()}, ttl="120s")
                 when = "today" if day == datetime.now().date() else day.strftime("%A")
                 response_ssml = Brianize(f"Replaying {when}'s pictures. Do pay attention.")
             case "which_mode":

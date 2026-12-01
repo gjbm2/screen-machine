@@ -1385,7 +1385,8 @@ def test_a_generate_request_without_placeholders_always_runs(monkeypatch):
 
 def overlays(house):
     shown = []
-    house["monkeypatch"].setattr(house["publisher"], "_send_overlay_prompt", lambda screen, meta: shown.append(screen))
+    house["monkeypatch"].setattr(house["publisher"], "_send_overlay_prompt",
+                                     lambda screen, meta, base=None: shown.append(screen))
     return shown
 
 
