@@ -53,6 +53,16 @@ SYNC_S = 8.0
 FS = 8000                        # the rate the correlation runs at
 MAX_LAG_S = 1.5
 QUIET_DB = 8.0                   # paused/stopped: the mic this much under the playing level
+FLOOR: Optional[float] = None    # the room's level before the song (set at Play)
+
+
+def went_quiet(loud: Optional[float], quiet: Optional[float]) -> bool:
+    """Paused or stopped: the mic QUIET_DB under the playing level, or, when the song is quiet in the room (a low
+    volume: 1 Dec at 15 the test song was ~7 dB over the room), most of the way down to the room's own floor."""
+    if loud is None or quiet is None:
+        return False
+    need = QUIET_DB if FLOOR is None else min(QUIET_DB, 0.6 * max(0.0, loud - FLOOR))
+    return loud - quiet >= max(need, 3.0)
 DUMP: Optional[Path] = None      # --dump: each sync's windows saved here (sync_<step>.npz)
 
 
@@ -354,6 +364,9 @@ def main() -> int:
         # the volume asked, and held (room_e2e.hold_volume); the run stops here rather than play at any other volume
         if not hold_volume(r, zone, a.volume, "start", "e2e:sonos"):
             raise RuntimeError("the Sonos isn't at the volume asked: not playing")
+        time.sleep(1.5)
+        global FLOOR                                  # the room before the song: what "quiet" can reach
+        FLOOR = tape.level_db(time.time() - 3.0, time.time() - 0.2)
         t_press = time.time()
         code, body = act("play", song_id=sid)
         r.check("start", "play accepted", code == 200, f"HTTP {code} {str(body)[:100]}")
@@ -402,7 +415,7 @@ def main() -> int:
         r.check("pause", "Sonos paused within 1 s", ms is not None, f"{ms} ms ({rd[0] if rd else '?'})", ms=ms)
         time.sleep(2.0)
         quiet = tape.level_db(time.time() - 1.2, time.time() - 0.2)
-        r.check("pause", "room goes quiet", loud is not None and quiet is not None and loud - quiet >= QUIET_DB,
+        r.check("pause", "room goes quiet", went_quiet(loud, quiet),
                 f"{loud} -> {quiet} dB", loud=loud, quiet=quiet)
         p1 = player()
         time.sleep(0.5)
@@ -510,7 +523,7 @@ def main() -> int:
         r.check("stop", "Sonos stops within 1 s", ms is not None, f"{ms} ms ({rd[0] if rd else '?'})", ms=ms)
         time.sleep(2.0)
         quiet = tape.level_db(time.time() - 1.2, time.time() - 0.2)
-        r.check("stop", "room goes quiet", loud is not None and quiet is not None and loud - quiet >= QUIET_DB,
+        r.check("stop", "room goes quiet", went_quiet(loud, quiet),
                 f"{loud} -> {quiet} dB")
         dv = driver()
         r.check("stop", "no driver error", not dv.get("error"), str(dv.get("error")))
