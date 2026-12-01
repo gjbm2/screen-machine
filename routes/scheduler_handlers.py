@@ -651,6 +651,11 @@ def handle_display(instruction, context, now, output, publish_destination):
         else (str(bucket or "").strip() or None)
     # tag: only the pictures carrying it, favourites or not (routes/bucket_select.py)
     tag = str(instruction.get("tag") or "").strip() or None
+    # A tag that is there but comes out empty (a template that found nothing) shows nothing, as purge's: without this
+    # it would fall back to the favourites (owner, 1 Dec: "show now" is a display scoped to a card's id, when asked)
+    if "tag" in instruction and not tag:
+        log_schedule("Display skipped: its tag is empty", publish_destination, now, output)
+        return False
     # day: only the pictures made that day ("today", "yesterday", a date; routes/bucket_select.py), so a screen's
     # Next / Previous walk its day with no list (owner, 1 Dec)
     day = str(instruction.get("day") or "").strip() or None

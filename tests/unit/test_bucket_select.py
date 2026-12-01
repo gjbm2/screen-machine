@@ -307,3 +307,10 @@ def test_reindex_keeps_a_list_of_entries_and_adds_only_what_is_missing(bucket, m
     (folder / "new.jpg").write_bytes(b"picture")
     bk.reindex_bucket("beast")
     assert saved["sequence"] == [{"file": "b.jpg"}, {"file": "a.jpg"}, "new.jpg"]
+
+
+def test_a_display_whose_tag_comes_out_empty_shows_nothing(bucket):
+    bucket("cloud", {"fav.jpg": {"tags": []}}, favourites=["fav.jpg"])
+    out = []
+    sh.handle_display({"action": "display", "show": "Next", "tag": "", "bucket": "cloud"}, {"vars": {}}, NOW, out, "the-beast")
+    assert bucket.shown == [] and out[-1].endswith("Display skipped: its tag is empty")
