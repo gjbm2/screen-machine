@@ -13,7 +13,8 @@ from __future__ import annotations
 import os
 import time
 
-RUN_S = 0.1
+RUN_S = float(os.environ.get("SM_PACE_RUN_S") or 0.1)   # GPU work between sleeps (a live screen on the GPU waits
+                                                        # behind a burst: shorter bursts, shorter waits)
 MAX_SLEEP_S = 2.0
 _installed = False
 
