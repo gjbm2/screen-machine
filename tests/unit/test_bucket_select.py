@@ -362,3 +362,43 @@ def test_import_puts_the_photo_in_as_it_is_with_its_line_lettered(bucket, monkey
     out.clear()
     sh.handle_import({"action": "import", "url": "https://example.com/p.jpg", "unless_tagged": "post-1"}, {"vars": {}}, NOW, out, "beast")
     assert out[-1].endswith("Not imported: a picture tagged post-1 is already here")
+
+
+def test_a_checked_generate_redraws_until_the_lettering_passes_then_falls_back_to_plain_type(bucket, monkeypatch, tmp_path):
+    """notion-bot 060 (owner, 2 Dec: a misspelt card): each picture is read against the brief; a fail is redrawn; only
+    the one that passes is tagged; when none passes, a picture with no words gets the line lettered on in plain type."""
+    from PIL import Image
+    folder = bucket("beast", {})
+    n = {"drawn": 0}
+
+    def fake_generate(ins, context, now, output, dest):
+        if not ins.get("_checking"):
+            return real(ins, context, now, output, dest)
+        n["drawn"] += 1
+        p = folder / f"try{n['drawn']}.jpg"
+        Image.new("RGB", (400, 300), "white").save(p)
+        (folder / (p.name + ".json")).write_text("{}")
+        context["vars"][ins["output_var"]] = str(p)
+    real = sh.handle_generate
+    monkeypatch.setattr(sh, "handle_generate", fake_generate)
+    verdicts = iter([(False, "Tem bowling", "misspelt"), (True, "Team bowling tonight", "fine")])
+    monkeypatch.setattr(sh, "_check_picture", lambda path, brief: next(verdicts))
+    out, ctx = [], {"vars": {}}
+    real({"action": "generate", "input": {"prompt": "x"}, "tags": ["post-1"], "metadata": {"kind": "notice"},
+          "check": {"brief": "the words are exactly 'Team bowling tonight'", "tries": 3, "letter": "Team bowling tonight"}},
+         ctx, NOW, out, "beast")
+    assert n["drawn"] == 2
+    first, second = (json.loads((folder / f"try{k}.jpg.json").read_text()) for k in (1, 2))
+    assert "post-1" not in (first.get("tags") or []) and "post-1" in second["tags"]
+    assert second["checked"] == "ok" and second["retried"] == 1 and second["kind"] == "notice"
+    # none passes: plain picture + lettering
+    n["drawn"] = 0
+    for f in folder.glob("try*"):
+        f.unlink()
+    monkeypatch.setattr(sh, "_check_picture", lambda path, brief: (False, "?", "misspelt"))
+    real({"action": "generate", "input": {"prompt": "x"}, "tags": ["post-2"],
+          "check": {"brief": "b", "tries": 2, "letter": "Team bowling tonight"}}, {"vars": {}}, NOW, out, "beast")
+    last = json.loads((folder / "try3.jpg.json").read_text())
+    assert n["drawn"] == 3 and last["fallback"] == "overlay" and "post-2" in last["tags"]
+    assert Image.open(folder / "try3.jpg").getpixel((200, 295)) != (255, 255, 255)   # the lettering band
+

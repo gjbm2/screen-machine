@@ -96,7 +96,88 @@ def _fetch_image(url):
         return None
 
 
+CHECK_SYSTEM = (
+    "You check a picture made for a screen before it is shown. Read every word lettered in the picture, exactly as it "
+    "is spelt there. Then judge it against the brief. Pass only if the brief is fully met.")
+CHECK_SCHEMA = {"type": "object", "properties": {
+    "ok": {"type": "boolean", "description": "true only if the picture meets every rule of the brief"},
+    "read": {"type": "string", "description": "every word lettered in the picture, as spelt there"},
+    "reason": {"type": "string", "description": "one short line: what fails, or 'fine'"}},
+    "required": ["ok", "read", "reason"]}
+
+
+def _check_picture(path, brief):
+    """(ok, read, reason) from a vision model's look at the picture against the brief; ok None when it couldn't look."""
+    import routes.openai
+    try:
+        got = routes.openai.openai_prompt(user_prompt=brief, system_prompt=CHECK_SYSTEM, schema=CHECK_SCHEMA,
+                                          images=[str(path)]) or {}
+        return bool(got.get("ok")), str(got.get("read") or ""), str(got.get("reason") or "")
+    except Exception as e:
+        return None, "", f"{type(e).__name__}"
+
+
+def _generate_checked(instruction, check, context, now, output, publish_destination):
+    """generate with `check` (owner, 1-2 Dec: a misspelt card; "a better 'check this is ok' pass"): each picture is
+    read by a vision model against `check.brief` (e.g. "the only words are exactly 'Team bowling tonight' ..."), and
+    redrawn up to `check.tries` times. Only the picture that passes gets the step's tags and metadata, with `checked`
+    and `retried` recorded. If none passes and `check.letter` is given, the picture is drawn with no words at all and
+    that line is lettered on it in plain type (`fallback: overlay`), so the words are always right."""
+    from routes.bucketer import bucket_path
+    brief = str(check.get("brief") or "").strip()
+    tries = max(1, min(int(check.get("tries") or 3), 5))
+    tags, meta = instruction.get("tags"), instruction.get("metadata")
+    base = {k: v for k, v in instruction.items() if k not in ("check", "tags", "metadata", "output_var", "unless_tagged")}
+    base.update(_checking=True, publish=False, output_var="_checked_paths")
+
+    def draw(ins):
+        context.setdefault("vars", {})["_checked_paths"] = []
+        handle_generate(ins, context, now, output, publish_destination)
+        got = context["vars"].get("_checked_paths") or []
+        return got if isinstance(got, str) else (got[0] if isinstance(got, list) and got else None)
+
+    for k in range(tries):
+        path = draw(dict(base))
+        if not path:
+            continue
+        ok, read, why = _check_picture(path, brief) if brief else (True, "", "")
+        log_schedule(f"Check {k + 1}/{tries}: {'ok' if ok else 'fail' if ok is False else 'not checked'}"
+                     + (f" (reads '{read}'; {why})" if read or why else ""), publish_destination, now, output)
+        if ok is not False:
+            _mark_generated([path], publish_destination, tags,
+                            {**(meta or {}), "checked": "ok" if ok else "not checked", "retried": k},
+                            publish_destination, now, output)
+            if instruction.get("output_var"):
+                context["vars"][instruction["output_var"]] = [path]
+            return
+    letter = str(check.get("letter") or "").strip()
+    if not letter:
+        log_schedule("Check: no picture passed; none kept", publish_destination, now, output)
+        return
+    plain = dict(base)
+    plain["input"] = {**(base.get("input") or {}), "prompt": str((base.get("input") or {}).get("prompt") or "")
+                      + " The picture has no words, letters, numbers or signs anywhere in it."}
+    path = draw(plain)
+    if not path:
+        log_schedule("Check: the plain picture couldn't be made", publish_destination, now, output)
+        return
+    from PIL import Image
+    image = Image.open(path).convert("RGB")
+    _letter(image, letter[:80]).save(path, "JPEG", quality=92)
+    _mark_generated([path], publish_destination, tags, {**(meta or {}), "checked": "fallback", "retried": tries,
+                                                        "fallback": "overlay"}, publish_destination, now, output)
+    log_schedule(f"Check: none of {tries} passed; drew it without words and lettered '{letter[:80]}' on it",
+                 publish_destination, now, output)
+    if instruction.get("output_var"):
+        context["vars"][instruction["output_var"]] = [path]
+
+
 def handle_generate(instruction, context, now, output, publish_destination):
+    """Handle the generate instruction."""
+    return _handle_generate(instruction, context, now, output, publish_destination)
+
+
+def _handle_generate(instruction, context, now, output, publish_destination):
     """Handle the generate instruction."""
     if _generation_refused("generate", publish_destination, now, output):
         return
@@ -106,6 +187,8 @@ def handle_generate(instruction, context, now, output, publish_destination):
         log_schedule(f"Not drawn: a picture tagged {instruction['unless_tagged']} is already here",
                      publish_destination, now, output)
         return
+    if isinstance(instruction.get("check"), dict) and not instruction.get("_checking"):
+        return _generate_checked(instruction, instruction["check"], context, now, output, publish_destination)
     # The instruction has already been processed with Jinja templating
     prompt = ""
     # Extract the prompt from instruction
