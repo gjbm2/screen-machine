@@ -350,3 +350,10 @@ def test_a_song_removed_by_a_person_is_not_asked_for_again(tmp_path):
     im2, lines2 = _importer(app, wanted, tmp_path, refine=False)
     assert im2.step() is True and len(app.songs) == 1
     assert im2.report()["failed"][0]["title"] == "Two"
+
+
+def test_a_re_tuned_upload_loses_to_the_release():
+    from routes.karaoke.sources import score_video
+    retuned = {"title": "Mark Ronson ft. Amy Winehouse - Valerie [Vinyl] (432 Hz)", "channel": "VinylStuffing", "duration": 218}
+    release = {"title": "Mark Ronson, Amy Winehouse - Valerie (Version Revisited)", "channel": "Top Squad", "duration": 220}
+    assert score_video(release, "Mark Ronson", "Valerie", 219) > score_video(retuned, "Mark Ronson", "Valerie", 219)

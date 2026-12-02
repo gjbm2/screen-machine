@@ -437,7 +437,11 @@ def youtube_search(artist: str, title: str, duration: float | None, n: int = 8) 
 
 BAD_WORDS = {"live": 30, "cover": 40, "karaoke": 60, "instrumental": 60, "remix": 25, "sped up": 60, "slowed": 60,
              "nightcore": 60, "8d": 50, "reaction": 60, "acoustic": 20, "tutorial": 60, "piano": 30, "lesson": 60,
-             "extended": 20, "mashup": 50, "1 hour": 80, "10 hours": 80}
+             "extended": 20, "mashup": 50, "1 hour": 80, "10 hours": 80,
+             # re-tuned or treated uploads: off pitch and off tempo against the release (2 Dec: Valerie came from a
+             # "[Vinyl] (432 Hz)" upload)
+             "432 hz": 80, "432hz": 80, "528 hz": 80, "528hz": 80, "440 hz": 40, "pitch": 40, "reverb": 60,
+             "bass boosted": 60, "vinyl": 20}
 
 
 def score_video(v: dict, artist: str, title: str, duration: float | None) -> float:
