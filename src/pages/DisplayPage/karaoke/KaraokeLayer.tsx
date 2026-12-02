@@ -850,7 +850,7 @@ const soundPromptStyle: CSSProperties = {
   color: "#fff",
   fontFamily: "'Segoe UI', 'Helvetica Neue', Arial, sans-serif",
   fontWeight: 700,
-  fontSize: "min(2.6vw, 44px)",
+  fontSize: "2.292vw",
   boxShadow: "0 0.6vh 3vh rgba(0,0,0,0.5)",
   animation: "smKaraokeSoundPulse 1.6s ease-in-out infinite",
 };
@@ -982,29 +982,29 @@ function Curtain({
             {/* The singer as big as the song (owner, 27 Nov: "show the name of the singer ... prominently"). */}
             {singer && (
               <div
-                style={{ fontSize: "min(5vw, 84px)", fontWeight: 800, lineHeight: 1.05, color: "#ffd65a", marginBottom: "0.25em", ...BALANCE }}
+                style={{ fontSize: "4.375vw", fontWeight: 800, lineHeight: 1.05, color: "#ffd65a", marginBottom: "0.25em", ...BALANCE }}
               >
                 <span aria-hidden style={{ fontSize: "0.8em", marginRight: "0.25em" }}>🎤</span>
                 {singer}
               </div>
             )}
-            <div style={{ fontSize: "min(5.5vw, 92px)", fontWeight: 800, lineHeight: 1.05, ...BALANCE }}>
+            <div style={{ fontSize: "4.792vw", fontWeight: 800, lineHeight: 1.05, ...BALANCE }}>
               {song.title}
             </div>
             {song.artist && (
-              <div style={{ fontSize: "min(3vw, 50px)", fontWeight: 600, opacity: 0.92, marginTop: "0.25em" }}>
+              <div style={{ fontSize: "2.604vw", fontWeight: 600, opacity: 0.92, marginTop: "0.25em" }}>
                 {song.artist}
               </div>
             )}
             {writers.length > 0 && (
-              <div style={{ fontSize: "min(1.8vw, 30px)", opacity: 0.8, marginTop: "0.9em" }}>
+              <div style={{ fontSize: "1.562vw", opacity: 0.8, marginTop: "0.9em" }}>
                 Written by {writers.slice(0, 4).join(", ")}
                 {writers.length > 4 ? " and others" : ""}
               </div>
             )}
-            {facts && <div style={{ fontSize: "min(1.6vw, 26px)", opacity: 0.7, marginTop: "0.35em" }}>{facts}</div>}
+            {facts && <div style={{ fontSize: "1.354vw", opacity: 0.7, marginTop: "0.35em" }}>{facts}</div>}
             {doc && doc.kind !== "synced" && (
-              <div style={{ fontSize: "min(1.6vw, 26px)", opacity: 0.7, marginTop: "0.8em" }}>
+              <div style={{ fontSize: "1.354vw", opacity: 0.7, marginTop: "0.8em" }}>
                 {doc.kind === "plain" ? "Lyrics without timings" : "No lyrics found"}
               </div>
             )}
@@ -1017,8 +1017,8 @@ function Curtain({
             <img src={art} alt="" style={{ width: "9vh", height: "9vh", borderRadius: "0.8vh", objectFit: "cover" }} />
           )}
           <div style={{ minWidth: 0, ...textFx() }}>
-            <div style={{ fontSize: "min(2.4vw, 40px)", fontWeight: 800, lineHeight: 1.1 }}>{song.title}</div>
-            {song.artist && <div style={{ fontSize: "min(1.6vw, 26px)", opacity: 0.85 }}>{song.artist}</div>}
+            <div style={{ fontSize: "2.083vw", fontWeight: 800, lineHeight: 1.1 }}>{song.title}</div>
+            {song.artist && <div style={{ fontSize: "1.354vw", opacity: 0.85 }}>{song.artist}</div>}
           </div>
         </div>
       )}
@@ -1051,11 +1051,11 @@ function HeroIntro({
   const two = photos.length > 1;
   const songLine = (size: number, align: CSSProperties["textAlign"] = "left") => (
     <div style={{ textAlign: align, ...textFx() }}>
-      <div style={{ fontSize: `min(${size}vw, ${Math.round(size * 17)}px)`, fontWeight: 700, lineHeight: 1.1, ...BALANCE }}>
+      <div style={{ fontSize: `${(size * 17) / 19.2}vw`, fontWeight: 700, lineHeight: 1.1, ...BALANCE }}>
         {title}
       </div>
       {artist && (
-        <div style={{ fontSize: `min(${size * 0.7}vw, ${Math.round(size * 12)}px)`, fontWeight: 500, opacity: 0.85, marginTop: "0.25em" }}>
+        <div style={{ fontSize: `${(size * 12) / 19.2}vw`, fontWeight: 500, opacity: 0.85, marginTop: "0.25em" }}>
           {artist}
         </div>
       )}
@@ -1085,8 +1085,8 @@ function HeroIntro({
             {pics("72vh")}
           </div>
           <div style={{ position: "absolute", left: two ? "52vw" : "46vw", right: "5vw", top: "43%", transform: "translateY(-50%)", ...textFx() }}>
-            <div style={{ fontSize: "min(1.6vw, 28px)", fontWeight: 700, letterSpacing: "0.3em", opacity: 0.85 }}>NOW SINGING</div>
-            <div style={{ fontSize: "min(9vw, 170px)", fontWeight: 900, lineHeight: 0.95, color: "#ffd65a", marginTop: "1vh", ...BALANCE }}>
+            <div style={{ fontSize: "1.458vw", fontWeight: 700, letterSpacing: "0.3em", opacity: 0.85 }}>NOW SINGING</div>
+            <div style={{ fontSize: "8.854vw", fontWeight: 900, lineHeight: 0.95, color: "#ffd65a", marginTop: "1vh", ...BALANCE }}>
               {singer}
             </div>
             <div style={{ height: "0.4vh", width: "8vw", background: "rgba(255,255,255,0.7)", margin: "3.5vh 0 2.5vh" }} />
@@ -1118,7 +1118,7 @@ function HeroIntro({
             ))}
           </div>
           <div style={{ position: "absolute", left: "6vw", width: "48vw", bottom: "24vh", ...textFx() }}>
-            <div style={{ fontSize: "min(10vw, 190px)", fontWeight: 900, lineHeight: 0.9, color: "#ffd65a", ...BALANCE }}>{singer}</div>
+            <div style={{ fontSize: "9.896vw", fontWeight: 900, lineHeight: 0.9, color: "#ffd65a", ...BALANCE }}>{singer}</div>
             <div style={{ marginTop: "3vh", opacity: 0.9 }}>{songLine(2.2)}</div>
           </div>
         </>
@@ -1134,7 +1134,7 @@ function HeroIntro({
             }}
           />
           <div style={{ position: "absolute", left: 0, right: 0, top: "4vh", textAlign: "center", ...textFx() }}>
-            <div style={{ fontSize: "min(8vw, 150px)", fontWeight: 900, lineHeight: 1, color: "#ffd65a", ...BALANCE }}>{singer}</div>
+            <div style={{ fontSize: "7.812vw", fontWeight: 900, lineHeight: 1, color: "#ffd65a", ...BALANCE }}>{singer}</div>
           </div>
           <div style={{ position: "absolute", left: 0, right: 0, top: "20vh", display: "flex", justifyContent: "center", transform: grow, willChange: "transform" }}>
             {pics("58vh")}
@@ -1156,7 +1156,7 @@ function HeroIntro({
               right: 0,
               top: "2vh",
               textAlign: "center",
-              fontSize: "min(13vw, 250px)",
+              fontSize: "13vw",
               fontWeight: 900,
               lineHeight: 1,
               letterSpacing: "-0.02em",
@@ -1169,7 +1169,7 @@ function HeroIntro({
             {singer}
           </div>
           <div style={{ position: "absolute", left: "6vw", bottom: "26vh", width: "22vw" }}>
-            <div style={{ fontSize: "min(1.4vw, 24px)", fontWeight: 800, letterSpacing: "0.25em", color: "#ffd65a", ...textFx() }}>
+            <div style={{ fontSize: "1.25vw", fontWeight: 800, letterSpacing: "0.25em", color: "#ffd65a", ...textFx() }}>
               TONIGHT
             </div>
             {songLine(2)}
@@ -1973,7 +1973,7 @@ function UpNext({
         style={{
           ...textFx(),
           position: "relative",
-          fontSize: "min(2.6vw, 40px)",
+          fontSize: "2.083vw",
           opacity: 0.9,
           display: "flex",
           alignItems: "center",

@@ -222,14 +222,14 @@ export const JoinCard = memo(function JoinCard({
         <QRCodeSVG value={url} level="M" style={{ width: qr, height: qr, display: "block" }} />
       </div>
       <div style={{ ...textStyle, textAlign: small ? "left" : "center" }}>
-        <div style={{ fontSize: small ? "min(1.9vw, 32px)" : "min(3.2vw, 54px)", fontWeight: 800, lineHeight: 1.1 }}>
+        <div style={{ fontSize: small ? "1.667vw" : "2.812vw", fontWeight: 800, lineHeight: 1.1 }}>
           {small ? "Nothing queued next" : "Pick a song"}
         </div>
-        <div style={{ fontSize: small ? "min(1.4vw, 24px)" : "min(1.9vw, 32px)", opacity: 0.9, marginTop: "0.3em" }}>
+        <div style={{ fontSize: small ? "1.25vw" : "1.667vw", opacity: 0.9, marginTop: "0.3em" }}>
           {small ? "Scan to add one" : "Scan with your phone's camera"}
         </div>
         {!small && (
-          <div style={{ fontSize: "min(1.3vw, 22px)", opacity: 0.7, marginTop: "0.6em", wordBreak: "break-all" }}>
+          <div style={{ fontSize: "1.146vw", opacity: 0.7, marginTop: "0.6em", wordBreak: "break-all" }}>
             {shortUrl(url)}
           </div>
         )}
@@ -296,7 +296,7 @@ export function NextUp({
           version, less wide"): the names, and when */}
       {inS != null ? (
         <div style={{ textAlign: "center", whiteSpace: "nowrap" }}>
-          <div style={{ fontSize: "min(2.4vw, 40px)", fontWeight: 800, lineHeight: 1.1 }}>{singer || "Up next"}</div>
+          <div style={{ fontSize: "2.083vw", fontWeight: 800, lineHeight: 1.1 }}>{singer || "Up next"}</div>
           {/* the countdown to their turn (owner, 2 Dec: "headshot, name, countdown timer") */}
           {/* a timer, read as one (owner: "countdown timer needs to be clearer"): ON IN 3:12 in a gold pill */}
           <div
@@ -313,18 +313,18 @@ export function NextUp({
               color: "#ffd65a",
             }}
           >
-            <span style={{ fontSize: "min(1.2vw, 20px)", fontWeight: 800, letterSpacing: "0.12em" }}>ON IN</span>
-            <span style={{ fontSize: "min(2.8vw, 47px)", fontWeight: 900, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>
+            <span style={{ fontSize: "1.042vw", fontWeight: 800, letterSpacing: "0.12em" }}>ON IN</span>
+            <span style={{ fontSize: "2.448vw", fontWeight: 900, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>
               {Math.floor(inS / 60)}:{String(Math.floor(inS % 60)).padStart(2, "0")}
             </span>
           </div>
         </div>
       ) : (
       <div style={{ minWidth: 0 }}>
-      <div style={{ fontSize: "min(2.3vw, 38px)", fontWeight: 800, lineHeight: 1.15 }}>
+      <div style={{ fontSize: "1.979vw", fontWeight: 800, lineHeight: 1.15 }}>
         {singer ? `${singer}, you're up next` : "Up next"}
       </div>
-      <div style={{ fontSize: "min(1.7vw, 28px)", opacity: 0.92, marginTop: "0.25em" }}>
+      <div style={{ fontSize: "1.458vw", opacity: 0.92, marginTop: "0.25em" }}>
         {singer ? `Get ready for ${song}` : song}
       </div>
       {left != null && (
