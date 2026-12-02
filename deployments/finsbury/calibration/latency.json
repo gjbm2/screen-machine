@@ -276,8 +276,8 @@
     ],
     "mic": "room-mic",
     "note": "median of six plays at volume 25, 28 Nov 11:02-11:19: a Sonos start varies 805-1120 ms from play to play",
-    "rel_heard_ms": -108.0,
-    "rel_heard_note": "sonos_e2e 28 Nov runs 4-5: median of 4 chirp syncs (-160..-224 ms) on 70"
+    "rel_heard_ms": 45.0,
+    "rel_heard_note": "sonos_e2e 1 Dec 09:40 --record at volume 15: median of 7 chirp syncs +153 ms on -108 (then -46..+44 ms on three runs)"
    }
   }
  },
