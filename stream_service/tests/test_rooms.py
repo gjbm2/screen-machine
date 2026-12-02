@@ -88,8 +88,26 @@ async def test_one_next_sent_to_every_screen_of_the_room_moves_it_once(client):
     assert len(scene_cmds(ea)) == n0 + 4
 
 
+def hold_direction(*ss) -> None:
+    """No music-driven drop of the prepared pick during a test (a music move between prepare and cue drops it, as it
+    should; the room's fake music may move at any tick)."""
+    import time as _time
+    for s in ss:
+        s.DIR_DROP_MIN_S, s._dir_drop_t = 1e9, _time.monotonic()
+
+
+async def picks_landed(*ss) -> None:
+    """Until each session's picks off the loop thread (refill, head re-pick, next song's) have landed."""
+    for _ in range(300):
+        if all(s._fill_task is None and s._head_task is None and s._track_task is None for s in ss):
+            return
+        await asyncio.sleep(0.01)
+
+
 async def test_prepared_pick_is_prepared_on_the_followers_too(client):
     (sa, a, ea), (sb, b, eb) = await room_pair(client)
+    hold_direction(a, b)
+    await picks_landed(a, b)
     await a._prepare_next()
     await settle(a, b)
     assert a.prepared_pick is not None and b.follow_pick is not None
@@ -98,6 +116,36 @@ async def test_prepared_pick_is_prepared_on_the_followers_too(client):
     await cue(client, sa, to="auto")
     await settle(a, b)
     assert scene_cmds(eb)[-1].source is src and b.follow_pick is None       # the copy prepared ahead was used
+
+
+async def test_a_head_re_pick_in_flight_is_waited_for_so_the_follower_s_copy_is_the_one_cued(client):
+    """2 Dec: the music's head re-pick runs off the loop thread (_replan_head_bg).  A prepare that started before it
+    landed prepared the old head (and the follower its copy); the new head then made the cue prepare afresh on both
+    screens, at the cut.  The prepare now waits for the re-pick, and a stale prepared pick is dropped at once."""
+    import time as _time
+
+    (sa, a, ea), (sb, b, eb) = await room_pair(client)
+    hold_direction(a, b)
+    a._upnext_fill(_time.monotonic())
+    real = sessions._pick_pair
+
+    def slow(*args, **kw):
+        _time.sleep(0.2)                                  # the executor thread: a slow pick on a busy host
+        return real(*args, **kw)
+    sessions._pick_pair = slow
+    try:
+        a._replan_head()                                  # the music moved: the head is re-picked off the loop
+        await a._prepare_next()                           # a prepare starting meanwhile
+        await settle(a, b)
+    finally:
+        sessions._pick_pair = real
+    assert a._head_task is None and a.prepared_pick is not None and b.follow_pick is not None
+    assert a.prepared_pick["qid"] == a.upnext.head("scene")["id"]     # it prepared the head as it is now
+    assert b.follow_pick["want"][0] == a.prepared_pick["scene"]
+    src = b.follow_pick["src"]
+    await cue(client, sa, to="auto")
+    await settle(a, b)
+    assert scene_cmds(eb)[-1].source is src and b.follow_pick is None
 
 
 async def test_look_patch_applies_to_the_room_and_direction_follows_the_leader(client):

@@ -1420,12 +1420,12 @@ class Session(EngineListener):
         out-of-memory moment on GPU 0 failed and banned 25 presets in a second).  Raises SessionError."""
         presets = self.mgr.presets
         src = spec = e = None
-        t = self._track_task
-        if t is not None:                                  # the next song's pick is on its way: this cue plays it
-            try:
-                await asyncio.wait_for(asyncio.shield(t), 1.0)
-            except Exception:                              # noqa: BLE001 - too slow or failed: the head as it is
-                pass
+        for t in (self._track_task, self._head_task):      # a head pick on its way (the next song's, the music's
+            if t is not None:                              # re-pick): this prepares the head it makes
+                try:
+                    await asyncio.wait_for(asyncio.shield(t), 1.0)
+                except Exception:                          # noqa: BLE001 - too slow or failed: the head as it is
+                    pass
         for _ in range(self.PICK_TRIES):
             await self._head_off_loop()                    # an empty queue: the one it plays, picked off the loop
             now = time.monotonic()
@@ -2071,6 +2071,7 @@ class Session(EngineListener):
                         q.add("scene", {"scene": got[0], "transition": t[0], "origin": "auto",
                                         "transition_origin": t[1], "why": got[1],
                                         "why_words": self._why("scene", got[0])}, at=0)
+                        self._upnext_edited()            # a pick prepared for the old head: dropped now, not at the cue
             e = q.head("effect")
             if not self.exited and e is not None and fd.enabled and e.get("origin") == "auto" and not e.get("hold"):
                 stack, ahead = list(self.fx.stack), tuple(x["effect"] for x in q.effects[1:])
@@ -2263,7 +2264,8 @@ class Session(EngineListener):
             self._upnext_emit()
             self._taste_tick(now)
         if armed and self._auto_task is None and not self.inflight and self.pending is None:
-            if self.prepared_pick is None and self._pick_task is None and d.prepare_due(now):
+            if self.prepared_pick is None and self._pick_task is None and d.prepare_due(now) \
+                    and self._head_task is None and self._track_task is None:   # (not the head being re-picked)
                 self._pick_task = asyncio.create_task(self._prepare_next())
             held = self._dark is not None or self.mgr.room_hold(now, self)
             rd = self.mgr.room_direction_now(now, self)      # the art director owns the scene changes while its
