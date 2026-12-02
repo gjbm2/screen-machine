@@ -6,17 +6,20 @@
 //   fades in NEXT_UP_S before the end and stays, no ticking count (owner: "we don't want to be TOO aggressive about
 //   countdowns, just enough to get the next person ready to roll"); a thin bar along its foot drains over the last
 //   NEXT_UP_S, and as a song starts it says how long until the next singer is on (owner, 27 Nov: "a countdown bar
-//   probably so next singer knows how long they have").
+//   probably so next singer knows how long they have"). One place, top right, two sizes (owner, 2 Dec): a smaller
+//   reminder ("in 3:12") as a song starts and for a few seconds every half minute, the full card for the last
+//   NEXT_UP_S (KaraokeLayer: NEXT_AT_START_S, NEXT_EVERY_S, NEXT_REMIND_S).
 
 //
 // Drawn over the live video, so cheap to composite (KaraokeLayer.tsx's head note): solid dark cards (no backdrop
 // blur: that alone cost the kiosk 7-12% of the video's frames), one hard text shadow, the bar drained by a transform.
 
-import { memo, type CSSProperties } from "react";
+import { memo, useLayoutEffect, useRef, type CSSProperties } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { CARD_TEXT } from "./fx";
 
 export const NEXT_UP_S = 30; // the next-up banner, this long before the song's end
+export const NEXT_SMALL = 0.7; // the up-next reminder's size, against the full card of the last NEXT_UP_S
 export const LOW_FROM_S = 20; // the small join code, from this far into a song with nothing after it
 
 const FONT = "'Segoe UI', 'Helvetica Neue', Arial, sans-serif";
@@ -47,13 +50,75 @@ if (typeof document !== "undefined" && !document.getElementById("sm-karaoke-face
     "@keyframes smkFaceIn{0%{opacity:0;transform:scale(.55)}60%{opacity:1;transform:scale(1.1)}100%{opacity:1;transform:scale(1)}}",
     "@keyframes smkBeatCalm{0%,100%{transform:scale(1)}45%{transform:scale(1.06)}}",
     "@keyframes smkBeatReady{0%,40%,100%{transform:scale(1)}14%{transform:scale(1.15)}26%{transform:scale(1.03)}}",
-    "@keyframes smkRipple{0%{opacity:0;transform:scale(1)}10%{opacity:1;transform:scale(1.02)}70%,100%{opacity:0;transform:scale(1.5)}}",
+    "@keyframes smkRipple{0%{opacity:0;transform:scale(1)}8%{opacity:1;transform:scale(1.04)}50%{opacity:.75;transform:scale(1.38)}80%,100%{opacity:0;transform:scale(1.6)}}",
   ].join("");
   document.head.appendChild(st);
 }
 
+/** The square of a picture a round shows, as fractions of its width and height (routes/karaoke/singer_photos.crops). */
+export type FaceCrop = { l: number; t: number; sw: number; sh: number };
+function framed(c: FaceCrop | undefined): CSSProperties {
+  if (!c || !(c.sw > 0) || !(c.sh > 0)) {
+    return { display: "block", width: "100%", height: "100%", objectFit: "cover", objectPosition: "50% 25%" };
+  }
+  // the picture scaled so the square fills the round: sizes and offsets as percentages of the (square) round
+  return {
+    position: "absolute",
+    display: "block",
+    maxWidth: "none",
+    width: `${100 / c.sw}%`,
+    height: `${100 / c.sh}%`,
+    left: `${(-c.l / c.sw) * 100}%`,
+    top: `${(-c.t / c.sh) * 100}%`,
+  };
+}
+
+/** The zoom in (owner, 2 Dec: "headshots likely more recognisable. I'm fine with a zoom effect or whatever makes it fun
+ *  & charismatic"): a round lands showing the whole picture (the riff's scene), then pushes in to the singer's face.
+ *  A Web Animation of the picture's transform (the compositor's), from the whole picture's square to the face's. */
+const ZOOM_AFTER_S = 0.45; // after the round starts to land
+const ZOOM_S = 1.7;
+function FaceImg({ src, crop, zoomAt }: { src: string; crop?: FaceCrop; zoomAt: number | null }) {
+  const ref = useRef<HTMLImageElement>(null);
+  const key = crop ? `${crop.l},${crop.t},${crop.sw},${crop.sh}` : "";
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || !crop || zoomAt == null || !el.animate) return;
+    // the whole picture's square (as an uncropped round shows it), in the round's units (%), against the face's
+    const portrait = crop.sw >= crop.sh; // side/w >= side/h: taller than wide
+    const sw0 = portrait ? 1 : crop.sw / crop.sh;
+    const sh0 = portrait ? crop.sh / crop.sw : 1;
+    const l0 = portrait ? 0 : 0.5 * (1 - sw0);
+    const t0 = portrait ? 0.25 * (1 - sh0) : 0;
+    if (sw0 <= crop.sw * 1.05) return; // the face already fills the picture: nothing to push in to
+    const dx = (-l0 / sw0 + crop.l / crop.sw) * 100;
+    const dy = (-t0 / sh0 + crop.t / crop.sh) * 100;
+    const from = `translate(${dx * crop.sw}%, ${dy * crop.sh}%) scale(${crop.sw / sw0})`;
+    const a = el.animate([{ transform: from }, { transform: "none" }], {
+      duration: ZOOM_S * 1000,
+      delay: zoomAt * 1000,
+      easing: "cubic-bezier(.45,0,.2,1)",
+      fill: "backwards",
+    });
+    return () => a.cancel();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [src, key, zoomAt == null]);
+  return <img ref={ref} src={src} alt="" style={{ ...framed(crop), transformOrigin: "0 0" }} />;
+}
+
 /** The photos as overlapping rounds, ``size`` across (a CSS length); with a ``mood``, they come alive (FaceMood). */
-export function Faces({ photos, size, mood }: { photos: string[]; size: string; mood?: FaceMood }) {
+export function Faces({
+  photos,
+  size,
+  mood,
+  crops,
+}: {
+  photos: string[];
+  size: string;
+  mood?: FaceMood;
+  /** Each picture's face square (/karaoke/now photo_crops); without one, the picture's upper middle. */
+  crops?: Record<string, FaceCrop>;
+}) {
   if (!photos.length) return null;
   const shown = photos.slice(0, 4);
   const beat = mood ? BEAT_S[mood] : 0;
@@ -83,16 +148,15 @@ export function Faces({ photos, size, mood }: { photos: string[]; size: string; 
                   position: "absolute",
                   inset: 0,
                   borderRadius: "50%",
-                  border: `calc(${size} * 0.05) solid ${GOLD}${mood === "ready" ? 0.95 : 0.55})`,
+                  border: `calc(${size} * 0.07) solid ${GOLD}${mood === "ready" ? 1 : 0.8})`,
                   opacity: 0,
                   willChange: "transform, opacity",
                   animation: `smkRipple ${beat}s ease-out ${beatAt}s infinite`,
                 }}
               />
             )}
-            <img
-              src={u}
-              alt=""
+            {/* the round (it beats), the picture inside it framed on the face (crops) */}
+            <span
               style={{
                 position: "relative",
                 display: "block",
@@ -100,8 +164,8 @@ export function Faces({ photos, size, mood }: { photos: string[]; size: string; 
                 height: "100%",
                 boxSizing: "border-box",
                 borderRadius: "50%",
-                objectFit: "cover",
-                objectPosition: "50% 25%", // a riff is the whole scene: the face is in its upper part
+                overflow: "hidden",
+                background: "#222",
                 border: `${edge} solid rgba(255,255,255,0.9)`,
                 boxShadow: "0 0.1em 0.4em rgba(0,0,0,0.6)",
                 ...(mood
@@ -111,7 +175,9 @@ export function Faces({ photos, size, mood }: { photos: string[]; size: string; 
                     }
                   : {}),
               }}
-            />
+            >
+              <FaceImg src={u} crop={crops?.[u]} zoomAt={mood ? i * IN_STAGGER_S + ZOOM_AFTER_S : null} />
+            </span>
           </span>
         );
       })}
@@ -176,6 +242,7 @@ export function NextUp({
   artist,
   singers,
   photos = [],
+  crops,
   opacity,
   left,
   inS,
@@ -185,6 +252,8 @@ export function NextUp({
   singers?: string[];
   /** The next singers' own photos (KaraokeLayer). */
   photos?: string[];
+  /** Their face squares (Faces). */
+  crops?: Record<string, FaceCrop>;
   opacity: number;
   /** The bar: how much of the last NEXT_UP_S is left, 0-1; null: none. */
   left?: number | null;
@@ -207,7 +276,10 @@ export function NextUp({
         borderLeft: "0.5vh solid rgba(255,214,90,0.95)",
         fontFamily: FONT,
         opacity,
-        transform: `translateY(${(1 - opacity) * -1.5}vh)`,
+        // the reminder (minutes off: inS) is the same card, smaller; it grows into the full card for the last NEXT_UP_S
+        transform: `translateY(${(1 - opacity) * -1.5}vh) scale(${inS != null ? NEXT_SMALL : 1})`,
+        transformOrigin: "100% 0",
+        transition: "transform 0.8s cubic-bezier(.3,1.2,.5,1)",
         display: "flex",
         alignItems: "center",
         gap: "1.4vw",
@@ -215,7 +287,7 @@ export function NextUp({
       }}
     >
       {/* the next singers' faces big, beside the words (owner, 2 Dec: "quite a bit bigger") */}
-      {photos.length > 0 && <Faces photos={photos} size={NEXT_FACE} mood={inS != null ? "calm" : "ready"} />}
+      {photos.length > 0 && <Faces photos={photos} size={NEXT_FACE} mood={inS != null ? "calm" : "ready"} crops={crops} />}
       <div style={{ minWidth: 0 }}>
       <div style={{ fontSize: "min(2.3vw, 38px)", fontWeight: 800, lineHeight: 1.15 }}>
         {singer ? `${singer}, you're up next` : "Up next"}

@@ -48,7 +48,7 @@ import {
   type LyricLine,
 } from "@/shared/api/karaoke";
 import { sound } from "@/shared/api/sound";
-import { Faces, JoinCard, LOW_FROM_S, NEXT_FACE, NEXT_UP_S, NextUp, namesText } from "./JoinOverlays";
+import { Faces, JoinCard, LOW_FROM_S, NEXT_FACE, NEXT_UP_S, NextUp, namesText, type FaceCrop } from "./JoinOverlays";
 import { Presence } from "./Presence";
 import { karaokeFx, textFx } from "./fx";
 
@@ -717,11 +717,14 @@ export function KaraokeLayer({ screen, device }: { screen?: string; device?: str
   const dur = song?.audio_s ?? song?.duration ?? null;
   const left = active && dur ? dur - t : null;
   const nearEnd = now.up_next && left != null && left > 0 && left <= NEXT_UP_S ? ramp(NEXT_UP_S - left, 0, 1.2) : 0;
-  // ...and for a few seconds as a song starts, with its singer's card, so the next person knows early (owner, 27 Nov).
+  // ...and before that, a smaller reminder in the same top-right place: for NEXT_AT_START_S as a song starts, then
+  // for NEXT_REMIND_S every NEXT_EVERY_S, so the room always knows who is next and when (owner, 27 Nov + 2 Dec).
   const t0 = -(song?.lead_in_s ?? 0);
-  const atStart =
-    active && now.up_next ? ramp(t, t0 + 1, t0 + 2.2) * (1 - ramp(t, t0 + 1 + NEXT_AT_START_S, t0 + 2.2 + NEXT_AT_START_S)) : 0;
-  const nextUp = Math.max(nearEnd, atStart);
+  const into = t - (t0 + 1);
+  const remindOn =
+    into >= 0 && (into < NEXT_AT_START_S || (into >= NEXT_EVERY_S && into % NEXT_EVERY_S < NEXT_REMIND_S));
+  const reminder = active && now.up_next && left != null && left > NEXT_UP_S && remindOn ? 1 : 0;
+  const nextUp = Math.max(nearEnd, reminder);
   const low = active && joinUrl && now.queued_after === 0 ? ramp(t, LOW_FROM_S, LOW_FROM_S + 1.2) : 0;
   if (songKey && song) {
     if (lastFrame.current && lastFrame.current.key !== songKey) endedFrame.current = lastFrame.current; // a new song
@@ -758,6 +761,7 @@ export function KaraokeLayer({ screen, device }: { screen?: string; device?: str
             artist={now.up_next.artist}
             singer={namesText(now.up_next.singers)}
             photos={photosOf(now.up_next.singers, now.up_next.photos ?? now.singer_photos)}
+            crops={now.photo_crops}
           />
         )}
       </Presence>
@@ -771,6 +775,7 @@ export function KaraokeLayer({ screen, device }: { screen?: string; device?: str
             artist={now.up_next.artist}
             singers={now.up_next.singers}
             photos={photosOf(now.up_next.singers, now.up_next.photos ?? now.singer_photos)}
+            crops={now.photo_crops}
             opacity={1}
             left={left != null ? Math.min(1, left / NEXT_UP_S) : null}
             inS={left != null && left > NEXT_UP_S ? left : null}
@@ -830,7 +835,9 @@ if (typeof document !== "undefined" && !document.getElementById("sm-karaoke-soun
 // ---------------------------------------------------------------- the curtain: each song's start and end
 // (owner, 25 Nov: "introduce each song properly and signal end / beginning theatre ... singers will be changing over
 // at this point"). On the lyrics clock (the room's), so it lines up with what is heard.
-const NEXT_AT_START_S = 7; // the next-up banner also shows this long as a song starts
+const NEXT_AT_START_S = 7; // the small next-up reminder shows this long as a song starts...
+const NEXT_EVERY_S = 30; // ...then every this often...
+const NEXT_REMIND_S = 5; // ...for this long, until the full card takes over for the last NEXT_UP_S
 const INTRO_MIN_S = 3; // the intro card stays at least this long (a song that starts singing at once)...
 const INTRO_MAX_S = 12; // ...and at most this long, else until a second before the first line
 const FADE_UP_S = 2.5; // the scene fades up from dark at the start
@@ -1915,11 +1922,13 @@ function UpNext({
   artist,
   singer,
   photos = [],
+  crops,
 }: {
   title: string;
   artist: string;
   singer?: string | null;
   photos?: string[];
+  crops?: Record<string, FaceCrop>;
 }) {
   return (
     <div style={{ ...lyricsBoxStyle, bottom: "6vh" }}>
@@ -1935,7 +1944,7 @@ function UpNext({
         }}
       >
         {/* the next singers' faces big, beside the line (owner, 2 Dec: "quite a bit bigger") */}
-        {photos.length > 0 && <Faces photos={photos} size={NEXT_FACE} mood="ready" />}
+        {photos.length > 0 && <Faces photos={photos} size={NEXT_FACE} mood="ready" crops={crops} />}
         <span>
           {singer ? `Up next, ${singer}: ` : "Up next: "}
           <b>{title}</b>

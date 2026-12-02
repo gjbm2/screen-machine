@@ -118,6 +118,70 @@ def photos_of(names: Iterable[Any], key: str = "") -> dict[str, str]:
     return out
 
 
+FACE_SPAN = 1.7          # a face round shows this many face-heights across (a headshot)
+_face_asked: dict = {}  # riff file -> when its faces were last asked for (once per 10 min at most)
+
+
+def crops(urls: Iterable[str]) -> dict[str, dict]:
+    """The screens' face rounds (owner, 2 Dec: the up-next pictures should read as faces, not a small figure in a
+    scene): {url: {l, t, sw, sh}}, the square to show as fractions of the picture's width and height (left, top, side).
+    Centred on the biggest face; a picture whose faces aren't known yet is cropped high in the middle, and a riff's
+    faces are asked for once (the vetting AI, as a photo's are on upload) for the next poll."""
+    by_file = {}
+    for r in _index().values():
+        by_file[r["file"]] = (r, None)
+        for i, x in enumerate(r.get("riffs") or []):
+            if x.get("file"):
+                by_file[x["file"]] = (r, i)
+    out = {}
+    for u in urls or []:
+        file = str(u).rsplit("/", 1)[-1]
+        hit = by_file.get(file)
+        if not hit:
+            continue
+        r, i = hit
+        row = r if i is None else r["riffs"][i]
+        w, h = row.get("w") or r.get("w"), row.get("h") or r.get("h")
+        if not w or not h:
+            continue
+        faces = row.get("faces")
+        if faces is None and i is not None and time.time() - _face_asked.get(file, 0) > 600:
+            _face_asked[file] = time.time()
+            threading.Thread(target=_find_riff_faces, args=(r["name"].lower(), file), name="karaoke-riff-faces",
+                             daemon=True).start()
+        f = max(faces or [], key=lambda f: f["w"] * f["h"], default=None)
+        if f:
+            side = min(w, h, max(f["h"] * h, f["w"] * w) * FACE_SPAN)
+            cx, cy = (f["x"] + f["w"] / 2) * w, (f["y"] + f["h"] / 2) * h + side * 0.08   # a little below: shoulders
+        else:
+            side = min(w, h)
+            cx, cy = w / 2, side / 2 + (h - side) * 0.25                                   # as the rounds were
+        x0 = min(max(cx - side / 2, 0), w - side)
+        y0 = min(max(cy - side / 2, 0), h - side)
+        out[str(u)] = {"l": round(x0 / w, 4), "t": round(y0 / h, 4), "sw": round(side / w, 4), "sh": round(side / h, 4)}
+    return out
+
+
+def _find_riff_faces(key: str, file: str) -> None:
+    """A riff's faces, found once (the vetting AI); none found is kept as [] so it isn't asked again."""
+    from . import pictures
+    try:
+        if not pictures.ai_ready():
+            return
+        v = pictures.vet(folder() / file, "a guest at the party (not a famous artist)", {"source": "an AI picture"})
+        if not v:
+            return
+        with _lock:
+            idx = _index()
+            for x in (idx.get(key) or {}).get("riffs") or []:
+                if x.get("file") == file:
+                    x["faces"] = v.get("faces") or []
+            _write(idx)
+        info(f"karaoke singer riff: {file}: {len(v.get('faces') or [])} faces")
+    except Exception as e:                              # noqa: BLE001 - a riff without faces is still a riff
+        error(f"karaoke singer riff: finding faces: {e}")
+
+
 def pictures_of(names: Iterable[Any]) -> list[dict]:
     """The renderer's rows for the singers on now (stream_service lyric_feed: put first among the song's pictures)."""
     idx = _index()

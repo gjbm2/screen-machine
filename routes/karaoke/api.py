@@ -131,7 +131,9 @@ def now():
     # the singers' own photos: the overlays' (on now and next), and the photo scenes' (on now: stream_service lyric_feed)
     return jsonify({**n, "calibration": c if (c or {}).get("state") == "running" else None,
                     "join": {"url": join_url(), "room_karaoke": room_in_karaoke()},
-                    "singer_photos": singer_photos.photos_of(on, key=str((n.get("song") or {}).get("id") or "")),
+                    "singer_photos": (now_photos := singer_photos.photos_of(on, key=str((n.get("song") or {}).get("id") or ""))),
+                    # each picture's face round (the overlays' rounds show the face, not the whole scene)
+                    "photo_crops": singer_photos.crops([*now_photos.values(), *((nxt or {}).get("photos") or {}).values()]),
                     "singer_pictures": singer_photos.pictures_of(on)})
 
 

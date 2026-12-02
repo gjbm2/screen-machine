@@ -181,6 +181,8 @@ export interface KaraokeNow {
   intro_picture?: string | null;
   /** The photos of the singers on now and next: name -> URL (names without one left out). */
   singer_photos?: Record<string, string>;
+  /** Each of those pictures' face square (the overlays' rounds), as fractions of its width and height. */
+  photo_crops?: Record<string, { l: number; t: number; sw: number; sh: number }>;
   /** Entries after the one on now, ready or still being made (0: the screens ask for more). */
   queued_after?: number;
   /** The panel's address for a phone (null: unknown) and whether the room is in a karaoke mode: the screens' QR. */
