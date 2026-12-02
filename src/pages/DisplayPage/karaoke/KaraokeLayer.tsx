@@ -745,7 +745,11 @@ export function KaraokeLayer({ screen, device, demo = false }: { screen?: string
   const lyricsEnd = lastLine ? (lastLine.end ?? (lastLine.start ?? 0) + 3) + 1.5 : Infinity;
   const bandOn = active && !!song && !!docNow && docNow.kind !== "none" && t >= introEndOf(song, docNow) - 0.4 && t < lyricsEnd;
   const ln = lastNextRef.current; // (before it moves on: as the song starts, up_next is already the one after)
-  if (!flightRef.current && active && song && ln && ln.id === song.id && flownFor.current !== song.id && t < t0Now + 1) {
+  // once another song plays, the same song may fly in again (sung twice in a night; the demo's loop)
+  if (song && flownFor.current && song.id !== flownFor.current) flownFor.current = null;
+  // (within its first 3 s: the page hears of the new song on its next poll, up to a second or so late; 2 Dec: with
+  // 1 s it was flaky, the flight often missed)
+  if (!flightRef.current && active && song && ln && ln.id === song.id && flownFor.current !== song.id && t < t0Now + 3) {
     flownFor.current = song.id;
     flightRef.current = { from: song.id, photos: ln.photos, crops: ln.crops, at: Date.now(), leftAt: null };
   }
@@ -759,7 +763,9 @@ export function KaraokeLayer({ screen, device, demo = false }: { screen?: string
   const flight = flightRef.current;
   if (flight) {
     // the intro card fully up (its fade-in: 0.6 s), so the face melts into its own place in the picture
-    const introUp = active && !!song && song.id === flight.from && t >= t0Now + INTRO_AT_S + 0.7;
+    // ... and the faces have landed (they melt into the intro only then)
+    const introUp =
+      active && !!song && song.id === flight.from && t >= t0Now + INTRO_AT_S + 0.7 && Date.now() - flight.at >= 1700;
     if (flight.leftAt == null && (introUp || Date.now() - flight.at > 10000)) flight.leftAt = Date.now();
     if (flight.leftAt != null && Date.now() - flight.leftAt > 1600) flightRef.current = null;
   }
