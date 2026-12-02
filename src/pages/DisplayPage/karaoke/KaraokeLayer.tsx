@@ -389,7 +389,7 @@ function serverPosition(n: KaraokeNow, skew: number): number {
 
 /** The karaoke layer. ``device``: a browser's own player (This device, owner 27 Nov): it plays the sound when the
  *  karaoke's output is that id, and shows nothing (the lyrics stay on the karaoke screen). */
-export function KaraokeLayer({ screen, device }: { screen?: string; device?: string } = {}) {
+export function KaraokeLayer({ screen, device, demo = false }: { screen?: string; device?: string; demo?: boolean } = {}) {
   const [on, setOn] = useState(false);
   // The deployment (its screens): which screens show the karaoke (karaokeScreens: the karaoke screen and the others of
   // its room that can go live). They show the lyrics; the sound plays only where the output says (soundHere); on any
@@ -501,7 +501,7 @@ export function KaraokeLayer({ screen, device }: { screen?: string; device?: str
     const samples: { rtt: number; skew: number }[] = [];
     const poll = async (): Promise<KaraokeNow | null> => {
       const sent = Date.now();
-      const n = await karaoke.now();
+      const n = await karaoke.now(demo);
       const got = Date.now();
       samples.push({ rtt: got - sent, skew: n.now - (sent + got) / 2000 });
       if (samples.length > SKEW_N) samples.shift();
@@ -613,7 +613,7 @@ export function KaraokeLayer({ screen, device }: { screen?: string; device?: str
       bg.stop();
       setSounding(false);
     };
-  }, [on, device]);
+  }, [on, device, demo]);
 
   const song = now?.song ?? null;
   const p = now?.player;
@@ -678,7 +678,7 @@ export function KaraokeLayer({ screen, device }: { screen?: string; device?: str
   // (JoinOverlays.tsx); the other screens show nothing else.
   const joinUrl = now.join?.url ?? null;
   const resting = !active && !!now.join?.room_karaoke && !!joinUrl;
-  if (screen && !karaokeScreens(depRef.current, now.settings.screen).includes(screen))
+  if (screen && !demo && !karaokeScreens(depRef.current, now.settings.screen).includes(screen))
     return resting && joinUrl ? (
       <div data-sm-karaoke="" style={layerStyle}>
         <JoinCard url={joinUrl} />

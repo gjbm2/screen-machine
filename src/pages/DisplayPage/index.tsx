@@ -903,11 +903,13 @@ function DisplayPage() {
   // ?karaoke=off unmounts the karaoke layer altogether (for A/Bs of its rendering cost on the TVs: KaraokeLayer.tsx's
   // head note); on by default.
   const karaokeOff = searchParams.get("karaoke") === "off";
+  // ?karaoke=demo: a silent rehearsal of a changeover on a loop (routes/karaoke/demo.py), for watching the overlays
+  const karaokeDemo = searchParams.get("karaoke") === "demo";
   const karaokeLayer = (
     <>
       {!karaokeOff && (
         <LayerBoundary name="karaoke" fallback={null}>
-          <KaraokeLayer screen={screenId} />
+          <KaraokeLayer screen={screenId} demo={karaokeDemo} />
         </LayerBoundary>
       )}
       <LayerBoundary name="sound-calibration" fallback={null}>

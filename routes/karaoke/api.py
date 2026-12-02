@@ -120,6 +120,11 @@ def now():
     from .join import join_url
     # join: the panel's address for a phone and whether the room is in a karaoke mode (the screens' QR code at rest)
     from . import singer_photos, song_intros
+    if request.args.get("demo"):                        # a silent rehearsal for watching the overlays (karaoke/demo.py)
+        from . import demo
+        d = demo.now(store())
+        if d is not None:
+            return jsonify(d)
     c = calibration_view()
     n = store().now_playing()
     cur = store().current_entry()

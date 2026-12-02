@@ -271,7 +271,8 @@ export const karaoke = {
   pictures: (sid: string) => call<SongPictures>(`/songs/${encodeURIComponent(sid)}/pictures`),
   hidePicture: (id: string, hidden = true) => call<{ ok: boolean }>(`/pictures/${id}/hide`, post({ hidden })),
   state: () => call<KaraokeState>('/state'),
-  now: () => call<KaraokeNow>('/now'),
+  /** demo: the silent rehearsal of a changeover (routes/karaoke/demo.py), for watching the overlays. */
+  now: (demo = false) => call<KaraokeNow>(demo ? '/now?demo=1' : '/now'),
   search: (q: string, limit = 8) =>
     call<{ results: SearchHit[] }>(`/search?q=${encodeURIComponent(q)}&limit=${limit}`),
   artist: (name: string) =>
