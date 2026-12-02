@@ -717,10 +717,10 @@ export function KaraokeLayer({ screen, device }: { screen?: string; device?: str
   const dur = song?.audio_s ?? song?.duration ?? null;
   const left = active && dur ? dur - t : null;
   const nearEnd = now.up_next && left != null && left > 0 && left <= NEXT_UP_S ? ramp(NEXT_UP_S - left, 0, 1.2) : 0;
-  // ...and before that, a smaller reminder in the same top-right place: for NEXT_AT_START_S as a song starts, then
-  // for NEXT_REMIND_S every NEXT_EVERY_S, so the room always knows who is next and when (owner, 27 Nov + 2 Dec).
-  const t0 = -(song?.lead_in_s ?? 0);
-  const into = t - (t0 + 1);
+  // ...and before that, a smaller reminder in the same top-right place: for NEXT_AT_START_S once the song's intro card
+  // has gone (never beside the singer on now's face), then for NEXT_REMIND_S every NEXT_EVERY_S, so the room always
+  // knows who is next and when (owner, 27 Nov + 2 Dec).
+  const into = song ? t - introEndOf(song, lyrics?.id === song.id ? lyrics.doc : null) : -1;
   const remindOn =
     into >= 0 && (into < NEXT_AT_START_S || (into >= NEXT_EVERY_S && into % NEXT_EVERY_S < NEXT_REMIND_S));
   const reminder = active && now.up_next && left != null && left > NEXT_UP_S && remindOn ? 1 : 0;
@@ -844,6 +844,13 @@ const FADE_UP_S = 2.5; // the scene fades up from dark at the start
 const OUTRO_S = 10; // and down to dark over the song's last seconds
 const OUTRO_VEIL = 0.92; // how dark
 const BALANCE = { textWrap: "balance" } as CSSProperties;
+/** When a song's intro card has gone (the curtain's; the next-up reminder waits for it, so two faces never meet). */
+function introEndOf(song: KaraokeSong, doc: KaraokeLyrics | null): number {
+  const lines = doc?.kind === "synced" ? doc.lines : [];
+  const first = lines.find((l) => l.start != null)?.start ?? null;
+  const t0 = -(song.lead_in_s ?? 0);
+  return t0 + (first == null ? 8 : Math.min(INTRO_MAX_S, Math.max(INTRO_MIN_S, first - t0 - 1)));
+}
 const ramp = (x: number, a: number, b: number) => Math.max(0, Math.min(1, (x - a) / Math.max(1e-6, b - a)));
 
 /** A cover at a size fit for the screen (the catalogues hand out thumbnails). */
@@ -899,14 +906,13 @@ function Curtain({
   photos?: string[];
 }) {
   const lines = doc?.kind === "synced" ? doc.lines : [];
-  const first = lines.find((l) => l.start != null)?.start ?? null;
   const last = [...lines].reverse().find((l) => l.start != null) ?? null;
   const lastEnd = last ? (last.end ?? (last.start ?? 0) + 3) : null;
   const dur = song.audio_s ?? song.duration ?? null;
   // The intro, from the start of the song's silent lead-in (t0 <= 0: routes/karaoke/store.py lead_in): the card until
   // a second before the first line (INTRO_MIN_S..INTRO_MAX_S), over a scene fading up.
   const t0 = -(song.lead_in_s ?? 0);
-  const introEnd = t0 + (first == null ? 8 : Math.min(INTRO_MAX_S, Math.max(INTRO_MIN_S, first - t0 - 1)));
+  const introEnd = introEndOf(song, doc);
   const card = ramp(t, t0, t0 + 0.6) * (1 - ramp(t, introEnd - 0.8, introEnd));
   const fadeUp = 1 - ramp(t, t0, t0 + FADE_UP_S);
   // The outro: the scene fades to dark over the song's last OUTRO_S (the lyrics stay above it, readable); the song
