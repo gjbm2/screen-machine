@@ -723,7 +723,8 @@ export function KaraokeLayer({ screen, device, demo = false }: { screen?: string
   // ...and before that, a smaller reminder in the same top-right place: for NEXT_AT_START_S once the song's intro card
   // has gone (never beside the singer on now's face), then for NEXT_REMIND_S every NEXT_EVERY_S, so the room always
   // knows who is next and when (owner, 27 Nov + 2 Dec).
-  const into = song ? t - introEndOf(song, lyrics?.id === song.id ? lyrics.doc : null) : -1;
+  // (owner, 2 Dec: not straight after the song starts, "confusing. need to delay 10s or something")
+  const into = song ? t - introEndOf(song, lyrics?.id === song.id ? lyrics.doc : null) - NEXT_FIRST_AFTER_S : -1;
   const remindOn =
     into >= 0 && (into < NEXT_AT_START_S || (into >= NEXT_EVERY_S && into % NEXT_EVERY_S < NEXT_REMIND_S));
   const reminder = active && now.up_next && left != null && left > NEXT_UP_S && remindOn ? 1 : 0;
@@ -861,7 +862,8 @@ if (typeof document !== "undefined" && !document.getElementById("sm-karaoke-soun
 // ---------------------------------------------------------------- the curtain: each song's start and end
 // (owner, 25 Nov: "introduce each song properly and signal end / beginning theatre ... singers will be changing over
 // at this point"). On the lyrics clock (the room's), so it lines up with what is heard.
-const NEXT_AT_START_S = 7; // the small next-up reminder shows this long as a song starts...
+const NEXT_FIRST_AFTER_S = 10; // the small next-up reminder first comes this long after the song's intro card goes...
+const NEXT_AT_START_S = 7; // ...for this long...
 const NEXT_EVERY_S = 30; // ...then every this often...
 const NEXT_REMIND_S = 5; // ...for this long, until the full card takes over for the last NEXT_UP_S
 const INTRO_MIN_S = 3; // the intro card stays at least this long (a song that starts singing at once)...
