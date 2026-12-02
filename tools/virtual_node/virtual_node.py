@@ -16,6 +16,16 @@ the 512 slots. Nothing here makes up DMX: with no Art-Net arriving, the output h
     py -3.12 virtual_node.py --port 6455             # PC22: Windows' 6454 belongs to the Art-Net relay
     py -3.12 virtual_node.py --reply-to-6454         # answer polls on the poller's 6454 (some nodes do): tests the
                                                      # "no replies" path of a controller behind NAT
+    py -3.12 virtual_node.py --port 6455 --relay-replies 6456
+                                                     # PC22 (2 Dec): also bind Windows' udp 6454 and pass every
+                                                     # ArtPollReply that lands there (the real nodes answer a poll on
+                                                     # the poller's 6454, and WSL's NAT never carries that back) to the
+                                                     # controller's udp 6456 (show.yaml rig.artnet.reply_bind)
+
+The reply relay: the controller is the address the latest ArtPoll or ArtDmx came from on --port (show_service in WSL,
+whose address changes with each WSL start); only ArtPollReplies are passed on, and never our own. Without a
+controller yet, a reply is counted and dropped. A 6454 that can't be bound (someone holds it) is logged and retried
+every 30 s; the node itself runs on regardless.
 
 The views: http://127.0.0.1:8705/ (the board, gigbar.html) and /3d (gigbar3d.html, three.js), beside this file. GET /status is the node's state as JSON.
 Standard library only (Windows Python 3.12).
@@ -141,6 +151,8 @@ class Node:
         self.lost = False
         self.sock: socket.socket | None = None
         self.cond = threading.Condition()
+        self.controller: str | None = None           # the address the latest ArtPoll/ArtDmx came from (the relay's target)
+        self.relay = {"bound": False, "error": None, "rx": 0, "tx": 0, "dropped": 0, "last_from": None, "age_t": None}
 
     # -- UDP ---------------------------------------------------------------------------------------------------------------
     def serve_udp(self) -> None:
@@ -163,6 +175,8 @@ class Node:
                 self.ignored += 1
                 continue
             op, pkt = p
+            if op in (OP_DMX, OP_POLL):
+                self.controller = addr[0]
             if op == OP_DMX:
                 self.on_dmx(pkt, addr)
             elif op == OP_POLL:
@@ -171,6 +185,47 @@ class Node:
                 self.on_address(pkt)
             else:
                 self.ignored += 1
+
+    def serve_relay(self) -> None:
+        """Windows' udp 6454 -> the controller's --relay-replies port, ArtPollReplies only (see the module doc)."""
+        while True:
+            r = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            try:
+                r.bind(("0.0.0.0", 6454))
+            except OSError as e:
+                r.close()
+                if self.relay["error"] != str(e):
+                    log.warning("reply relay: udp 6454 not bound (%s); trying again every 30 s", e)
+                self.relay.update(bound=False, error=str(e))
+                time.sleep(30)
+                continue
+            self.relay.update(bound=True, error=None)
+            log.info("reply relay: ArtPollReplies on udp 0.0.0.0:6454 -> the controller's udp %d", self.a.relay_replies)
+            out = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            while True:
+                try:
+                    data, addr = r.recvfrom(2048)
+                except ConnectionResetError:
+                    continue
+                except OSError as e:
+                    log.warning("reply relay: %s", e)
+                    time.sleep(0.2)
+                    continue
+                p = parse(data)
+                if p is None or p[0] != OP_POLL_REPLY or data[201:207] == self.mac:
+                    self.relay["dropped"] += 1               # not a reply, or our own (a poller that asked for 6454)
+                    continue
+                self.relay.update(rx=self.relay["rx"] + 1, last_from=addr[0], age_t=time.monotonic())
+                c = self.controller
+                if c is None or c == addr[0]:
+                    self.relay["dropped"] += 1
+                    continue
+                try:
+                    out.sendto(data, (c, self.a.relay_replies))
+                    self.relay["tx"] += 1
+                except OSError as e:
+                    self.relay["dropped"] += 1
+                    log.warning("reply relay: to %s:%d failed: %s", c, self.a.relay_replies, e)
 
     def on_dmx(self, pkt: bytes, addr: tuple[str, int]) -> None:
         d = parse_dmx(pkt)
@@ -271,7 +326,11 @@ class Node:
                                             "seq": s["seq"], "port": s["port"]} for ip, s in self.sources.items()},
                            "other_universes": dict(self.other.most_common(8)), "ignored": self.ignored,
                            "polls": self.polls, "replies": self.replies, "artaddress": self.addresses},
-                "dmx": {"frame": self.frame, "lost": self.lost}}
+                "dmx": {"frame": self.frame, "lost": self.lost},
+                "relay": None if not self.a.relay_replies else {
+                    "to": f"{self.controller}:{self.a.relay_replies}" if self.controller else None,
+                    **{k: v for k, v in self.relay.items() if k != "age_t"},
+                    "age_s": None if self.relay["age_t"] is None else round(now - self.relay["age_t"], 1)}}
 
     def dmx_event(self) -> str:
         with self.lock:
@@ -364,6 +423,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--loss-s", type=float, default=4.0, help="Art-Net silence before the failsafe (default 4 s)")
     ap.add_argument("--failsafe", choices=("hold", "zero", "full", "scene"), default="hold")
     ap.add_argument("--reply-to-6454", action="store_true", help="send ArtPollReply to the poller's port 6454")
+    ap.add_argument("--relay-replies", type=int, default=0, metavar="PORT",
+                    help="also bind udp 6454 and pass ArtPollReplies to the controller's PORT (0: off)")
     ap.add_argument("--short-name", default="SM Virtual Node")
     ap.add_argument("--long-name", default="screen-machine virtual Art-Net node (GigBAR view)")
     ap.add_argument("--log", default=None, help="a log file (default: stderr)")
@@ -375,6 +436,8 @@ def main(argv: list[str] | None = None) -> int:
     node = Node(a)
     threading.Thread(target=node.serve_udp, name="artnet", daemon=True).start()
     threading.Thread(target=node.refresh_loop, name="dmx-out", daemon=True).start()
+    if a.relay_replies:
+        threading.Thread(target=node.serve_relay, name="reply-relay", daemon=True).start()
     host, _, port = a.http.rpartition(":")
     Handler.node = node
     httpd = Server((host or "127.0.0.1", int(port)), Handler)

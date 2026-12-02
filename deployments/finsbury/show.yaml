@@ -118,3 +118,10 @@ ensemble:
   players:
     zones: {south: left, north: right}      # owner, 22 Oct: "south (left) ... north (right)". The Room map's positions
                                             # win once the room is placed and its front set (facing west, south left).
+
+rig:
+  artnet:
+    # The Pknight answers ArtPoll on PC22's Windows udp 6454, which WSL's NAT never carries back; the virtual node
+    # (Spectre card screen-machine-virtual-node, --relay-replies 6456) binds that port and passes the replies here,
+    # so /show/api/v1/rig sees node-dmx (owner, 2 Dec: "if you can't get to the dmx node then that's a bug").
+    reply_bind: "0.0.0.0:6456"
