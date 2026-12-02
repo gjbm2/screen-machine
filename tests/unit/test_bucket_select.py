@@ -330,8 +330,9 @@ def test_generate_unless_tagged_draws_only_once(bucket, monkeypatch, tmp_path):
 
 
 def test_import_puts_the_photo_in_as_it_is_with_its_line_lettered(bucket, monkeypatch, tmp_path):
-    """A post's own photo is shown as itself (owner, 1 Dec: "not randomly add people into images"): fitted to 4K,
-    the headline lettered across its foot, tagged; nothing generated."""
+    """A post's own photo is shown as itself (owner, 1 Dec: "not randomly add people into images"): the whole photo on
+    a 4K 16:9 picture over a blurred, dimmed copy of itself, the headline lettered across its foot, tagged; nothing
+    generated."""
     import io
     from PIL import Image
     import routes.bucketer as bk
@@ -345,7 +346,8 @@ def test_import_puts_the_photo_in_as_it_is_with_its_line_lettered(bucket, monkey
 
     def publish(source, publish_destination_id, metadata=None, **kw):
         im = Image.open(source)
-        saved.update(size=im.size, meta=metadata, foot=im.getpixel((600, im.height - 5)))
+        saved.update(size=im.size, meta=metadata, foot=im.getpixel((im.width // 2, im.height - 5)),
+                     middle=im.getpixel((im.width // 2, 200)), edge=im.getpixel((20, 200)))
         dst = tmp_path / publish_destination_id / "photo.jpg"
         im.save(dst)
         (tmp_path / publish_destination_id / "photo.jpg.json").write_text(json.dumps(metadata))
@@ -355,7 +357,8 @@ def test_import_puts_the_photo_in_as_it_is_with_its_line_lettered(bucket, monkey
     out = []
     sh.handle_import({"action": "import", "url": "https://example.com/p.jpg", "letter": "Hello from Dallas",
                       "tags": ["work-card", "post-1"], "metadata": {"show_until": "2026-12-03"}}, {"vars": {}}, NOW, out, "beast")
-    assert saved["size"] == (3240, 2160)                      # fitted to 4K height, its shape kept
+    assert saved["size"] == (3840, 2160)                      # the screen's shape (owner, 2 Dec: portrait photos were strips)
+    assert saved["middle"][2] > 100 and saved["edge"][2] < saved["middle"][2] * 0.7   # the photo whole, a dimmed copy behind
     assert saved["meta"]["show_until"] == "2026-12-03" and saved["meta"]["prompt"] == "Hello from Dallas"
     assert sum(saved["foot"]) < sum((0, 0, 128))            # the dark band with the lettering
     assert "post-1" in json.loads((tmp_path / "beast" / "photo.jpg.json").read_text())["tags"]

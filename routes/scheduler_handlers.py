@@ -1968,10 +1968,30 @@ def _letter(image, text):
     return image
 
 
+def _fill_screen(image, box):
+    """The whole photo, uncropped, on a picture the screen's own shape (owner, 2 Dec: a portrait photo post came out
+    1805x2160, a strip down the middle of a 16:9 TV with its caption only that wide): fitted inside `box` (scaled up
+    smoothly when smaller) over a blurred, darkened copy of itself filling the rest. Nothing is added to the photo."""
+    from PIL import Image, ImageEnhance, ImageFilter
+    W, H = box
+    scale = min(W / image.width, H / image.height)
+    fg = image.resize((max(1, round(image.width * scale)), max(1, round(image.height * scale))), Image.LANCZOS) \
+        if abs(scale - 1) > 0.01 else image
+    if fg.width >= W - 8 and fg.height >= H - 8:
+        return fg.resize(box, Image.LANCZOS) if fg.size != box else fg
+    cover = max(W / image.width, H / image.height) / 10                 # blurred at a tenth of the size, then scaled
+    small = image.resize((max(1, round(image.width * cover)), max(1, round(image.height * cover))), Image.BILINEAR)
+    left, top = (small.width - W // 10) // 2, (small.height - H // 10) // 2
+    small = small.crop((left, top, left + W // 10, top + H // 10)).filter(ImageFilter.GaussianBlur(6))
+    back = ImageEnhance.Brightness(small.resize(box, Image.BICUBIC)).enhance(0.55)
+    back.paste(fg, ((W - fg.width) // 2, (H - fg.height) // 2))
+    return back
+
+
 def handle_import(instruction, context, now, output, publish_destination):
     """Put a picture from a public web address into this screen's bucket as it is (owner, 1 Dec: a post's own photo is
-    shown as itself: "not randomly add people into images"): fitted to the screen's size (scaled up smoothly when
-    smaller), with `letter` (a short line) lettered across its foot and nothing else changed, carrying the schedule's
+    shown as itself: "not randomly add people into images"): a 4K 16:9 picture with the whole photo fitted in it and
+    a blurred copy of it behind (_fill_screen), with `letter` (a short line) lettered across its foot and nothing else changed, carrying the schedule's
     `tags` and `metadata`. `url` empty does nothing; `unless_tagged` as generate's."""
     url = str(instruction.get("url") or "").strip()
     if not url:
@@ -1993,11 +2013,7 @@ def handle_import(instruction, context, now, output, publish_destination):
         log_schedule(f"Import: the picture from {urlparse(url).hostname or '?'} couldn't be had ({type(e).__name__})",
                      publish_destination, now, output)
         return False
-    image = image.convert("RGB")
-    box = (3840, 2160)
-    scale = min(box[0] / image.width, box[1] / image.height)
-    if abs(scale - 1) > 0.01:
-        image = image.resize((round(image.width * scale), round(image.height * scale)), Image.LANCZOS)
+    image = _fill_screen(image.convert("RGB"), (3840, 2160))
     letter = str(instruction.get("letter") or "").strip()
     if letter:
         image = _letter(image, letter[:80])
