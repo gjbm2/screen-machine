@@ -733,12 +733,20 @@ export function KaraokeLayer({ screen, device, demo = false }: { screen?: string
   const nextPhotos = now.up_next ? photosOf(now.up_next.singers, now.up_next.photos ?? now.singer_photos) : [];
   if (!flightRef.current && active && song && now.settings.autoplay && now.up_next && nextPhotos.length && left != null &&
       left > 0 && left <= FLY_AT_S)
-    flightRef.current = { from: song.id, photos: nextPhotos, crops: now.photo_crops, at: Date.now(), leftAt: null };
+    flightRef.current = {
+      from: song.id,
+      // the picture its intro will show (the song's own, else these riffs), so the face lands on its place in it
+      photos: now.up_next.intro_picture ? [now.up_next.intro_picture] : nextPhotos,
+      crops: now.photo_crops,
+      at: Date.now(),
+      leftAt: null,
+    };
   const flight = flightRef.current;
   if (flight) {
-    const introUp = active && !!song && song.id !== flight.from && t >= -(song.lead_in_s ?? 0) + 0.7;
+    // the intro card fully up (its fade-in: 0.6 s), so the face melts into its own place in the picture
+    const introUp = active && !!song && song.id !== flight.from && t >= -(song.lead_in_s ?? 0) + 0.8;
     if (flight.leftAt == null && (introUp || Date.now() - flight.at > 10000)) flight.leftAt = Date.now();
-    if (flight.leftAt != null && Date.now() - flight.leftAt > 1200) flightRef.current = null;
+    if (flight.leftAt != null && Date.now() - flight.leftAt > 1600) flightRef.current = null;
   }
   const low = active && joinUrl && now.queued_after === 0 ? ramp(t, LOW_FROM_S, LOW_FROM_S + 1.2) : 0;
   if (songKey && song) {
@@ -800,7 +808,9 @@ export function KaraokeLayer({ screen, device, demo = false }: { screen?: string
       <Presence show={low > 0.001 && !!joinUrl} from="right">
         {joinUrl && <JoinCard url={joinUrl} small />}
       </Presence>
-      {flight && <FlyingFaces photos={flight.photos} crops={flight.crops} leaving={flight.leftAt != null} />}
+      {flight && (
+        <FlyingFaces photos={flight.photos} crops={flight.crops} leaving={flight.leftAt != null} heroB={heroLayout() === "b"} />
+      )}
       <Presence show={soundHeld} from="centre">
         <SoundPrompt />
       </Presence>

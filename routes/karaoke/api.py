@@ -133,12 +133,17 @@ def now():
     nxt = n.get("up_next")
     if nxt:                                             # the next singers' pictures, picked for that song
         nxt["photos"] = singer_photos.photos_of(nxt.get("singers") or [], key=str(nxt.get("id") or ""))
+        # its intro's own picture, once made: the handover's face flies with it, onto its place in it (FlyingFaces)
+        with store().lock:
+            ne = store()._first_ready()
+        nxt["intro_picture"] = song_intros.picture(ne["qid"]) if ne else None
     # the singers' own photos: the overlays' (on now and next), and the photo scenes' (on now: stream_service lyric_feed)
     return jsonify({**n, "calibration": c if (c or {}).get("state") == "running" else None,
                     "join": {"url": join_url(), "room_karaoke": room_in_karaoke()},
                     "singer_photos": (now_photos := singer_photos.photos_of(on, key=str((n.get("song") or {}).get("id") or ""))),
                     # each picture's face round (the overlays' rounds show the face, not the whole scene)
-                    "photo_crops": singer_photos.crops([*now_photos.values(), *((nxt or {}).get("photos") or {}).values()]),
+                    "photo_crops": singer_photos.crops([*now_photos.values(), *((nxt or {}).get("photos") or {}).values(),
+                                                        *([nxt["intro_picture"]] if (nxt or {}).get("intro_picture") else [])]),
                     "singer_pictures": singer_photos.pictures_of(on)})
 
 

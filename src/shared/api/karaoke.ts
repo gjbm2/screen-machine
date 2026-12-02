@@ -174,7 +174,15 @@ export interface KaraokeNow {
   settings: KaraokeSettings;
   song: KaraokeSong | null;
   /** photos: the next singers' pictures, picked for that song (a riff of theirs when they have any). */
-  up_next: { id: string; title: string; artist: string; singers?: string[]; photos?: Record<string, string> } | null;
+  up_next: {
+    id: string;
+    title: string;
+    artist: string;
+    singers?: string[];
+    photos?: Record<string, string>;
+    /** Its intro's own picture, once made (the handover flies with it). */
+    intro_picture?: string | null;
+  } | null;
   /** Who sing the song on now, if anyone said. */
   singers?: string[];
   /** The song's own picture of its singers (routes/karaoke/song_intros.py), once made: its intro's hero. */

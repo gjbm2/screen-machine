@@ -282,27 +282,34 @@ export function NextUp({
         transformOrigin: "100% 0",
         transition: "transform 0.8s cubic-bezier(.3,1.2,.5,1)",
         display: "flex",
+        // the reminder: the faces with the names under them, no wider than the faces (owner, 2 Dec)
+        flexDirection: inS != null ? "column" : "row",
         alignItems: "center",
-        gap: "1.4vw",
+        gap: inS != null ? "0.8vh" : "1.4vw",
+        ...(inS != null ? { borderLeft: "none", borderTop: "0.5vh solid rgba(255,214,90,0.95)", padding: "1.4vh 1.2vw 1.2vh" } : {}),
         ...textStyle,
       }}
     >
       {/* the next singers' faces big, beside the words (owner, 2 Dec: "quite a bit bigger") */}
       {photos.length > 0 && <Faces photos={photos} size={NEXT_FACE} mood={inS != null ? "calm" : "ready"} crops={crops} />}
+      {/* the reminder (owner, 2 Dec: "shouldn't show song name etc. just the people's names & photos -- a smaller
+          version, less wide"): the names, and when */}
+      {inS != null ? (
+        <div style={{ textAlign: "center", whiteSpace: "nowrap" }}>
+          <div style={{ fontSize: "min(2.4vw, 40px)", fontWeight: 800, lineHeight: 1.1 }}>{singer || "Up next"}</div>
+          <div style={{ fontSize: "min(1.3vw, 22px)", fontWeight: 600, opacity: 0.8, marginTop: "0.25em", fontVariantNumeric: "tabular-nums" }}>
+            up next · {Math.floor(inS / 60)}:{String(Math.floor(inS % 60)).padStart(2, "0")}
+          </div>
+        </div>
+      ) : (
       <div style={{ minWidth: 0 }}>
       <div style={{ fontSize: "min(2.3vw, 38px)", fontWeight: 800, lineHeight: 1.15 }}>
         {singer ? `${singer}, you're up next` : "Up next"}
-        {inS != null && (
-          <span style={{ fontWeight: 600, opacity: 0.85, fontVariantNumeric: "tabular-nums" }}>
-            {" "}
-            · in {Math.floor(inS / 60)}:{String(Math.floor(inS % 60)).padStart(2, "0")}
-          </span>
-        )}
       </div>
       <div style={{ fontSize: "min(1.7vw, 28px)", opacity: 0.92, marginTop: "0.25em" }}>
         {singer ? `Get ready for ${song}` : song}
       </div>
-      {left != null && inS == null && (
+      {left != null && (
         <div
           data-sm-karaoke-next-bar=""
           style={{ marginTop: "1.1vh", height: "0.6vh", borderRadius: "0.3vh", background: "rgba(255,255,255,0.22)", overflow: "hidden" }}
@@ -322,6 +329,7 @@ export function NextUp({
         </div>
       )}
       </div>
+      )}
     </div>
   );
 }
@@ -339,16 +347,37 @@ export function FlyingFaces({
   photos,
   crops,
   leaving,
+  heroB,
 }: {
   photos: string[];
   crops?: Record<string, FaceCrop>;
   /** The intro card is up: dissolve. */
   leaving: boolean;
+  /** The intro is the hero card's layout b (the picture filling the right two thirds): land on the face's own place in
+   *  it, so the picture builds out around the face (owner, 2 Dec: "why doesn't it blend into the new singer picture
+   *  properly?"). */
+  heroB: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const shown = photos.slice(0, 2);
   const two = shown.length > 1;
-  const d = two ? 56 : 74; // the landed round, vh across
+  const vw = window.innerWidth / 100;
+  const vh = window.innerHeight / 100;
+  // Where each face sits in the hero picture (layout b: each picture a box at the right, height 100vh, the picture
+  // covering it at 50% 25%), as a square in pixels; null where it can't be known (no crop): the centre, as before.
+  const landing = shown.map((u, i) => {
+    const c = crops?.[u];
+    if (!heroB || !c || !(c.sw > 0) || !(c.sh > 0)) return null;
+    const boxW = (two ? 33 : 66) * vw;
+    const boxL = (two ? 34 + i * 33 : 34) * vw;
+    const boxH = 100 * vh;
+    const r = c.sw / c.sh; // the picture's height over its width
+    const k = Math.max(boxW, boxH / r); // its width on the screen
+    const ox = (boxW - k) * 0.5;
+    const oy = (boxH - k * r) * 0.25;
+    return { left: boxL + ox + c.l * k, top: oy + c.t * r * k, size: c.sw * k };
+  });
+  const d = two ? 56 : 74; // the fallback round, vh across
   useLayoutEffect(() => {
     const box = ref.current;
     if (!box) return;
@@ -377,6 +406,35 @@ export function FlyingFaces({
     });
     return () => anims.forEach((a) => a.cancel());
   }, []);
+  const round = (u: string, extra: CSSProperties, edge: string) => (
+    <span
+      key={u}
+      data-sm-fly=""
+      style={{
+        display: "block",
+        borderRadius: "50%",
+        overflow: "hidden",
+        background: "#222",
+        boxSizing: "border-box",
+        boxShadow: "0 1vh 4vh rgba(0,0,0,0.6)",
+        willChange: "transform",
+        ...extra,
+      }}
+    >
+      <img src={u} alt="" style={framed(crops?.[u])} />
+      {/* the gold edge on its own layer, so it can go before the face does */}
+      <span
+        style={{
+          position: "absolute",
+          inset: 0,
+          borderRadius: "50%",
+          border: `${edge} solid ${GOLD}0.95)`,
+          opacity: leaving ? 0 : 1,
+          transition: "opacity 0.35s ease-out",
+        }}
+      />
+    </span>
+  );
   return (
     <div
       ref={ref}
@@ -386,46 +444,31 @@ export function FlyingFaces({
         inset: 0,
         pointerEvents: "none",
         opacity: leaving ? 0 : 1,
-        transition: "opacity 0.9s ease-in-out",
+        // landed on its own place in the picture: the picture is already there under it, so it melts away slowly
+        transition: `opacity ${landing.some(Boolean) ? 1.1 : 0.9}s ease-in-out ${landing.some(Boolean) ? 0.25 : 0}s`,
       }}
     >
-      {/* where the hero card's picture comes up: the right two thirds, centred */}
-      <div
-        style={{
-          position: "absolute",
-          left: "34vw",
-          right: 0,
-          top: 0,
-          bottom: 0,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: "2vw",
-        }}
-      >
-        {shown.map((u) => (
-          <span
-            key={u}
-            data-sm-fly=""
-            style={{
-              position: "relative",
-              display: "block",
-              width: `${d}vh`,
-              height: `${d}vh`,
-              flexShrink: 0,
-              borderRadius: "50%",
-              overflow: "hidden",
-              background: "#222",
-              boxSizing: "border-box",
-              border: `${d * 0.025}vh solid ${GOLD}0.95)`,
-              boxShadow: "0 1vh 4vh rgba(0,0,0,0.6)",
-              willChange: "transform",
-            }}
-          >
-            <img src={u} alt="" style={framed(crops?.[u])} />
-          </span>
-        ))}
-      </div>
+      {shown.map((u, i) => {
+        const at = landing[i];
+        if (at)
+          return round(
+            u,
+            { position: "absolute", left: at.left, top: at.top, width: at.size, height: at.size },
+            `${Math.max(3, at.size * 0.02)}px`,
+          );
+        // where the hero card's picture comes up: the right two thirds, centred
+        return round(
+          u,
+          {
+            position: "absolute",
+            left: `calc(${two ? 34 + i * 33 : 34}vw + (${two ? 33 : 66}vw - ${d}vh) / 2)`,
+            top: `${(100 - d) / 2}vh`,
+            width: `${d}vh`,
+            height: `${d}vh`,
+          },
+          `${d * 0.025}vh`,
+        );
+      })}
     </div>
   );
 }
