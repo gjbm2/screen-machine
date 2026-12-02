@@ -27,7 +27,7 @@ import numpy as np
 
 log = logging.getLogger("stream_service.lyric_band")
 
-BAND_FRAC = 0.48        # the band's height, of the picture's (owner, 2 Dec: "a little taller")
+BAND_FRAC = 0.62        # the band's height, of the picture's: even up to ~45% (two 2-row lines: owner, 2 Dec)
 CELL = 40               # the blur's cell, px at 2160p (scaled with the height): a soft, creamy blur
 BLUR = 0.85             # how much of the blurred picture shows at the band's darkest
 LEAD_S = 4.0            # up this long before the first line (the TV page: PREVIEW_S + 0.4)
@@ -38,12 +38,12 @@ _SRC = r"""
 __device__ __forceinline__ float luma709(float r, float g, float b) { return 0.2126f * r + 0.7152f * g + 0.0722f * b; }
 __device__ __forceinline__ unsigned char u8(float v) { return (unsigned char)fminf(fmaxf(v + 0.5f, 0.f), 255.f); }
 
-// The band's darkness at u (0 at the bottom edge, 1 at its top): the TV page's old CSS gradient.
+// The band's darkness at u (0 at the bottom edge, 1 at its top): even and light up to 72% (the top of two 2-row
+// lines), then a soft fade (owner, 2 Dec: "REALLY dark now ... it needs to cover the top line of the lyrics").
 __device__ __forceinline__ float prof(float u) {
-    if (u <= 0.45f) return 0.62f + (0.60f - 0.62f) * (u / 0.45f);
-    if (u <= 0.68f) return 0.60f + (0.42f - 0.60f) * ((u - 0.45f) / 0.23f);
-    if (u <= 0.88f) return 0.42f + (0.14f - 0.42f) * ((u - 0.68f) / 0.20f);
-    if (u <= 1.0f) return 0.14f * (1.f - (u - 0.88f) / 0.12f);
+    if (u <= 0.72f) return 0.45f + (0.40f - 0.45f) * (u / 0.72f);
+    if (u <= 0.90f) return 0.40f + (0.12f - 0.40f) * ((u - 0.72f) / 0.18f);
+    if (u <= 1.0f) return 0.12f * (1.f - (u - 0.90f) / 0.10f);
     return 0.f;
 }
 
@@ -98,7 +98,7 @@ void band_nv12(unsigned char* __restrict__ Y, unsigned char* __restrict__ UV, co
     const float p = prof(u);
     const float a = level * p;
     if (a < 0.003f) return;
-    const float bw = blur * level * fminf(p / 0.6f, 1.f);
+    const float bw = blur * level * fminf(p / 0.4f, 1.f);
     // the blurred picture here: a tent of four bilinear reads, a cell either way
     const float fx = ((float)x + 1.f) / (float)C - 0.5f, fy = ((float)(y - y0) + 1.f) / (float)C - 0.5f;
     const float3 s0 = cell_at(cells, fx - 1.f, fy - 1.f, CW, CH), s1 = cell_at(cells, fx + 1.f, fy - 1.f, CW, CH);
@@ -122,7 +122,7 @@ void band_nv12(unsigned char* __restrict__ Y, unsigned char* __restrict__ UV, co
     const float cb = 128.f + c * (-0.114572f * r - 0.385428f * g + 0.5f * b);
     const float cr = 128.f + c * (0.5f * r - 0.454153f * g - 0.045847f * b);
     unsigned char* uv = UV + (y >> 1) * W + x;
-    const float ck = 1.f - 0.6f * a;
+    const float ck = 1.f - 0.3f * a;
     const float u0 = (float)uv[0] + bw * (cb - (float)uv[0]);
     const float v0 = (float)uv[1] + bw * (cr - (float)uv[1]);
     uv[0] = u8(128.f + (u0 - 128.f) * ck);
