@@ -526,6 +526,56 @@ async def test_fit_scale_becomes_render_scale_unless_the_cue_sets_it(client, har
     assert s3.scene_spec.params["render_scale"] == pytest.approx(0.3)
 
 
+async def test_a_gpu_slower_than_calibrated_lowers_the_scale_by_what_it_measures(client, harness):
+    """1 Dec: the P4000 ran 1202 MHz at 83 C, calibrated (15 Oct) at ~1550: every fit on it was ~1.3x optimistic.
+    The live scenes' cost over their calibrated cost (median, at least SLOW_MIN_N samples) scales the calibration's
+    p95 in fit_scene; it only ever lowers a scale, and is capped."""
+    sid, s, eng = await live(client, gpu=1, profile="hevc-2160p60")
+    mgr = s.mgr
+    spec = mgr.presets.resolve_scene("warp-cells")                     # preset render_scale 0.5
+    entry = {"status": "ok", "fits": True, "p95": 5.0, "p50": 4.5, "budget_ms": 6.0, "render_scale": 0.5}
+    mgr.calibration.entry = lambda name, gpu: dict(entry)
+    assert mgr.gpu_slowdown(1) == 1.0
+    assert mgr.fit_scene(spec, 1).params["render_scale"] == pytest.approx(0.5)      # 5 ms: within 6
+    for _ in range(mgr.SLOW_MIN_N - 1):
+        mgr.note_gpu_cost(1, 1.4, "warp-cells")
+    assert mgr.gpu_slowdown(1) == 1.0                                   # not enough samples yet
+    mgr.note_gpu_cost(1, 1.4, "warp-cells")
+    assert mgr.gpu_slowdown(1) == pytest.approx(1.4)
+    assert mgr.fit_scene(spec, 1).params["render_scale"] == pytest.approx(0.5 * (6.0 / 7.0) ** 0.5, abs=1e-3)
+    assert mgr.fit_scene(spec, 0).params["render_scale"] == pytest.approx(0.5)      # another GPU: its own
+    for _ in range(mgr.SLOW_N):
+        mgr.note_gpu_cost(1, 0.6, "warp-cells")                         # faster than calibrated: never raised
+    assert mgr.gpu_slowdown(1) == 1.0 and mgr.fit_scene(spec, 1).params["render_scale"] == pytest.approx(0.5)
+    for _ in range(mgr.SLOW_N):
+        mgr.note_gpu_cost(1, 4.0, "warp-cells")                         # a GPU shared with a busy job: capped
+    assert mgr.gpu_slowdown(1) == mgr.SLOW_MAX
+    explicit = mgr.fit_scene(spec, 1, explicit=True)
+    assert explicit.params["render_scale"] == pytest.approx(0.5)        # a cue's own render_scale stays
+
+
+async def test_a_transition_too_heavy_for_the_room_s_gpus_is_rarely_picked_never_refused(client, harness):
+    """1 Dec: glt_cross_zoom (calibrated 80 ms on the P4000) played at 85-91 ms a frame and north stalled 47 times.
+    Its weight follows its measured cost on the GPU (x the GPU's live slowdown); never 0."""
+    from stream_service.director import AUTO_DEFAULTS, Director
+    sid, s, eng = await live(client, gpu=1, profile="hevc-2160p60")
+    mgr = s.mgr
+    cal = {"heavy": {"status": "too_slow", "fits": False, "p95": 80.0, "budget_ms": 3.0},
+           "light": {"status": "ok", "fits": True, "p95": 2.0, "budget_ms": 3.0}}
+    mgr.calibration.entry = lambda name, gpu: cal.get(name)
+    assert mgr.cost_weight("transition", "light", 1) == 1.0
+    w = mgr.cost_weight("transition", "heavy", 1)
+    assert w == pytest.approx((3.0 / 80.0) ** 1.5) and w > 0
+    assert mgr.cost_weight("transition", "unknown", 1) == 1.0
+    assert mgr.cost_weight("transition", "light", 1, 4.0) < 1.0          # 8 ms at 4x the pixels: over
+    d = Director(dict(AUTO_DEFAULTS), {})
+    d.cost = s.cost_weight
+    pool = {"t-heavy": {"transition": "heavy", "tags": {"style": "x"}}, "t-light": {"transition": "light", "tags": {"style": "x"}}}
+    picks = [d.pick_transition(pool)[0] for _ in range(200)]
+    assert picks.count("t-heavy") < 10 and picks.count("t-light") > 190
+    assert d.pick_transition({"t-heavy": pool["t-heavy"]})[0] == "t-heavy"          # alone: still played
+
+
 def test_a_slow_shader_at_its_smallest_scale_keeps_running():
     """Owner, 15 Oct: degrade, never refuse; 18 Oct: no gates.  At its smallest scale the GLSL layer never gives up."""
     from stream_service.plugins._lib.glsl.plugins import _Watch

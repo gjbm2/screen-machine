@@ -338,8 +338,11 @@ class Session(EngineListener):
         self.prepared_pick: Optional[dict] = None
         self.upnext = UpNext()                    # the director's forward plan, editable (upnext.py)
         self._upnext_sent = -1
+        self._cost_next = 0.0                                # _cost_tick: the next GPU cost sample
+        self._cost_scene: tuple = (None, 0.0)                # ... the scene sampled, since
         self._fill_task: Optional[asyncio.Task] = None       # up next's refill off the loop thread (_fill_bg)
         self._fill_bg_broken = False
+        self._track_task: Optional[asyncio.Task] = None      # _track_head's pick for the next song (_track_pick_bg)
         self._head_task: Optional[asyncio.Task] = None       # ... and the music's head re-pick (_replan_head_bg)
         self._fill_retry = {"scene": 0.0, "effect": 0.0}   # a queue that could not be filled waits this long
         self._event_hint: Optional[float] = None   # a room.event's glass time for the next cut (G9)
@@ -394,6 +397,7 @@ class Session(EngineListener):
         self.director.pictures_n = pictures_playing        # the photo scenes: only with the song's pictures
         self.director.clips_n = clips_playing              # the video scenes: only with its clips of the artist live
         self.director.section = lambda: self.fx_director.section_kind   # the karaoke section (scenes' sections tag)
+        self.director.cost = self.cost_weight               # a transition too heavy for the room's GPUs: rarely
         self.director.taste = getattr(self.mgr, "taste_weight", None)   # the room's Next / by-hand / Keep (taste.py)
         self.fx_director.taste = lambda preset: self.mgr.fx_taste_weight(preset, self.current_name,
                                                                          self.direction_effective)
@@ -720,6 +724,22 @@ class Session(EngineListener):
         return self.room_peers() if self.room_leader() is self else []
 
     ROOM_OK_S = 5.0
+
+    def cost_weight(self, kind: str, plugin: Optional[str]) -> float:
+        """The director's weight for a plug-in's measured cost on every GPU of this screen's room (the worst):
+        SessionManager.cost_weight.  Kept ROOM_OK_S per plug-in (a pick asks it for every transition)."""
+        if kind != "transition" or not plugin:
+            return 1.0
+        now = time.monotonic()
+        memo = getattr(self, "_cost_memo", None)
+        if memo is None or now - memo[0] >= self.ROOM_OK_S:
+            memo = self._cost_memo = (now, {})
+        w = memo[1].get(plugin)
+        if w is None:
+            gpus = {g for g in [self.gpu] + [p.gpu for p in self.room_peers()] if g is not None}
+            w = memo[1][plugin] = min([self.mgr.cost_weight(kind, plugin, g, self.pixels_ratio()) for g in gpus]
+                                      or [1.0])
+        return w
 
     def room_ok(self, kind: str, plugin: Optional[str]) -> bool:
         """The directors' vetted pool: what every screen in the room may show.  Kept ROOM_OK_S per plug-in (a pick
@@ -1400,9 +1420,16 @@ class Session(EngineListener):
         out-of-memory moment on GPU 0 failed and banned 25 presets in a second).  Raises SessionError."""
         presets = self.mgr.presets
         src = spec = e = None
+        t = self._track_task
+        if t is not None:                                  # the next song's pick is on its way: this cue plays it
+            try:
+                await asyncio.wait_for(asyncio.shield(t), 1.0)
+            except Exception:                              # noqa: BLE001 - too slow or failed: the head as it is
+                pass
         for _ in range(self.PICK_TRIES):
+            await self._head_off_loop()                    # an empty queue: the one it plays, picked off the loop
             now = time.monotonic()
-            self._upnext_fill(now, need=1, bg=True)        # the one it plays now here; the rest off the loop
+            self._upnext_fill(now, need=1, bg=True)        # (else here, as before); the rest off the loop
             e = self.upnext.head("scene")
             if e is None:
                 self.emit("session.warning", detail="auto: the scene pool is empty")
@@ -1509,6 +1536,27 @@ class Session(EngineListener):
                 q.remove(e["id"])
                 q.add("effect", {"effect": got[0], "origin": "auto", "why": got[1],
                                  "why_words": self._why("effect", got[0])}, at=0)
+
+    async def _head_off_loop(self) -> None:
+        """A cue that finds up next empty: the one scene it plays now, picked in an executor thread (1 Dec 01:52:35:
+        that pick held the control loop 65 ms, and it relays the TVs' media).  Nothing found, or a failure: the
+        caller's own pick on the loop, as before."""
+        q, d, presets = self.upnext, self.director, self.mgr.presets
+        if q.head("scene") is not None or d.auto is None or self._fill_bg_broken or self.exited:
+            return
+        prev_t = d.recent_transitions[-1] if d.recent_transitions else None
+        cur, now = self.current_name, time.monotonic()
+        try:
+            got, t = await asyncio.get_running_loop().run_in_executor(None, _pick_pair, d, presets, cur, now, (),
+                                                                      prev_t)
+        except Exception:                                # noqa: BLE001 - the loop's own pick follows
+            log.exception("[%s] up next: the cue's pick off the loop failed; picked on the loop", self.id)
+            return
+        if got is None or self.exited or q is not self.upnext or q.head("scene") is not None:
+            return
+        q.add("scene", {"scene": got[0], "transition": t[0] if t else None, "origin": "auto",
+                        "transition_origin": "auto" if t else None, "why": got[1],
+                        "why_words": self._why("scene", got[0])})
 
     def _spawn_fill(self) -> None:
         if self._fill_task is None and not self._fill_bg_broken:
@@ -1855,7 +1903,7 @@ class Session(EngineListener):
                 pk = await self._pick_and_prepare(via)
                 self._room_prepare(pk)
             if self.upnext.remove(pk.get("qid")) is not None:   # it plays: off the queue
-                self._upnext_fill(time.monotonic())
+                self._upnext_fill(time.monotonic(), bg=True)     # (its successor picked off the loop thread)
             await self._room_ready()                     # the room's other screens cut with this one
             spec, trans_spec, src, trans = pk["spec"], pk["trans_spec"], pk["src"], pk["trans"]
             detail = f"{detail}; {pk['why']}" if detail else pk["why"]
@@ -2113,10 +2161,49 @@ class Session(EngineListener):
         return None if in_s is None else round(self._pts_now() + in_s, 3)
 
     # -- the director and inputs, ticked by the manager (loop thread, ~10 Hz) ----------------
+    COST_EVERY_S = 2.0
+    COST_SETTLE_S = 8.0     # a scene's first seconds (its set-up, a crossfade) say nothing about the GPU's speed
+    COST_MIN_MS = 1.0       # an expected cost this small can't be measured against
+
+    def _cost_tick(self, now: float) -> None:
+        """How much slower this GPU is now than at calibration (the manager's gpu_slowdown, fit_scene): the scene's
+        own measured cost (the render's cost_ema: its CPU or its real GPU span) over the calibration's p50 at the
+        scene's render_scale and this session's pixels, every COST_EVERY_S once the scene has run COST_SETTLE_S."""
+        if now < self._cost_next:
+            return
+        self._cost_next = now + self.COST_EVERY_S
+        spec = self.current_spec
+        if spec is None or self.state != "live" or self.exited or self.gpu is None:
+            return
+        if self._cost_scene[0] != spec.name:
+            self._cost_scene = (spec.name, now)
+            return
+        if now - self._cost_scene[1] < self.COST_SETTLE_S:
+            return
+        from .hud import _first_source_layer
+        lay = _first_source_layer(getattr(self.engine, "root", None))
+        cost = getattr(lay, "cost_ema", None)
+        r = spec.params.get("render_scale")
+        e = self.mgr.calibration.entry(spec.source, self.gpu)
+        if not isinstance(cost, (int, float)) or not isinstance(r, (int, float)) or isinstance(r, bool) or e is None \
+                or e.get("status") != "ok":
+            return
+        p50, rc = e.get("p50"), e.get("render_scale") or 1.0
+        if not isinstance(p50, (int, float)) or not isinstance(rc, (int, float)) or rc <= 0:
+            return
+        expected = float(p50) * (float(r) / float(rc)) ** 2 * self.pixels_ratio()
+        if expected < self.COST_MIN_MS:
+            return
+        self.mgr.note_gpu_cost(self.gpu, float(cost) / expected, spec.name)
+
     def tick(self, now: float) -> None:
         if self.state in ("starting", "ended", "failed"):   # nothing is ticked or emitted before session.ready
             return
         self._room_degrade_tick()
+        try:
+            self._cost_tick(now)
+        except Exception:                                    # noqa: BLE001 - a measurement: never the tick
+            log.exception("[%s] GPU cost sample failed", self.id)
         d = self.director
         snap = self.sampler.snapshot()
         fresh = self.sampler.freshness(now, snap) is None
@@ -2467,6 +2554,8 @@ class Session(EngineListener):
                 why = f"{name} (a variant for the next song{why_extra(notes, tw)})"
                 words = "A variant: the next song is close to this one"
         elif change == "big":
+            if not self._fill_bg_broken and self._spawn_track_pick(asked, chained, songs, src):
+                return                               # picked off the loop thread (_track_pick_bg)
             got = self.director.pick_scene(self.mgr.presets.scenes, self.current_name, now)
             if got is not None:
                 name, why, words = got[0], f"{got[1]} for the next song", "For the next song"
@@ -2479,6 +2568,40 @@ class Session(EngineListener):
         self.upnext.add("scene", {"scene": name, "transition": None, "origin": "auto", "transition_origin": None,
                                   "why": why, "why_words": words, "for_song": asked, "hold": True}, at=0)
         self._upnext_edited()
+
+    def _spawn_track_pick(self, asked: Optional[str], chained: bool, songs: int, src: Optional[str]) -> bool:
+        """_track_head's fresh pick for the next song in an executor thread (1 Dec: a pick held the control loop
+        60-130 ms, at the song change).  -> False with no running loop (the caller picks here)."""
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return False
+        if self._track_task is None:
+            self._track_task = loop.create_task(self._track_pick_bg(asked, chained, songs, src))
+        return True
+
+    async def _track_pick_bg(self, asked: Optional[str], chained: bool, songs: int, src: Optional[str]) -> None:
+        try:
+            d, now = self.director, time.monotonic()
+            got = await asyncio.get_running_loop().run_in_executor(None, d.pick_scene, self.mgr.presets.scenes,
+                                                                   self.current_name, now)
+            if got is None or self.exited:
+                return
+            head = self.upnext.head("scene")
+            if head is not None and (head.get("origin") == "you" or (asked and head.get("for_song") == asked)):
+                return                               # the owner's, or picked for this song meanwhile
+            why = f"{got[1]} for the next song" + (f" ({songs} songs on {src} already)" if chained else "")
+            if head is not None:
+                self.upnext.remove(head["id"])
+            self.upnext.add("scene", {"scene": got[0], "transition": None, "origin": "auto",
+                                      "transition_origin": None, "why": why, "why_words": "For the next song",
+                                      "for_song": asked, "hold": True}, at=0)
+            self._upnext_edited()
+        except Exception:                            # noqa: BLE001 - never the stream: picked on the loop next time
+            self._fill_bg_broken = True
+            log.exception("[%s] up next: the next song's pick off the loop failed; back on the loop", self.id)
+        finally:
+            self._track_task = None
 
     def _end_dark(self) -> None:
         dk, self._dark = self._dark, None
@@ -3262,6 +3385,8 @@ class SessionManager:
         self.slow: dict[tuple[str, str], dict] = {}      # (kind, plug-in) -> the GPU guard's trip (process-wide)
         self.slow_trips = 0
         self.calibration = Calibration()                 # tools/calibrate.py's per-GPU costs (re-read on change)
+        self._gpu_cost: dict = {}                        # gpu -> deque of (measured / calibrated) scene costs
+        self._gpu_slow_logged: dict = {}
         self.ratings: Any = None                         # the owner's Library ratings (ratings.Ratings; make_app)
         self.taste: Any = None                           # the room's Next / by-hand / Keep (taste.Taste; make_app)
         self.rooms = rooms.RoomMap()                     # screen -> room (rooms.json): one director per room
@@ -3423,24 +3548,87 @@ class SessionManager:
         log.info("first scene (auto) for %s: %s", p["screen"], name)
         return self.fit_scene(self.presets.resolve_scene(name), p["gpu"], pixels)
 
+    SLOW_N = 60             # samples kept per GPU (two minutes of one live screen)
+    SLOW_MIN_N = 10
+    SLOW_MAX = 1.8          # at most this much slower than calibrated (a GPU shared with a busy job reads more)
+
+    COST_POWER = 1.5
+    COST_FLOOR = 1e-3
+
+    def cost_weight(self, kind: str, plugin: Optional[str], gpu: Any, pixels_ratio: float = 1.0) -> float:
+        """x a plug-in's auto-pick weight on this GPU for its measured cost: the calibration's p95 there (at 4K,
+        scaled to the session's pixels) times the GPU's live slowdown, against the calibration's budget for its
+        kind: 1.0 within it, (budget / cost) ** COST_POWER over it, never under COST_FLOOR (degrade, never refuse:
+        a person may still pick it, and the director rarely).  1 Dec: glt_cross_zoom, calibrated 80 ms a frame on
+        the P4000 (19.7 on the 4060), played at 85-91 ms a frame for 3.5 s and north's page stalled 47-59 times."""
+        e = self.calibration.entry(plugin, gpu) if plugin else None
+        if e is None or e.get("status") in ("hung", "error"):
+            return 1.0
+        p95, budget = e.get("p95"), e.get("budget_ms")
+        if not all(isinstance(x, (int, float)) and not isinstance(x, bool) and x > 0 for x in (p95, budget)):
+            return 1.0
+        cost = float(p95) * max(1e-6, pixels_ratio) * self.gpu_slowdown(gpu)
+        if cost <= float(budget):
+            return 1.0
+        return max(self.COST_FLOOR, (float(budget) / cost) ** self.COST_POWER)
+
+    def note_gpu_cost(self, gpu: int, ratio: float, scene: str = "") -> None:
+        """A live scene's measured cost over its calibrated cost on this GPU (Session._cost_tick)."""
+        if not math.isfinite(ratio) or ratio <= 0:
+            return
+        dq = self._gpu_cost.setdefault(gpu, collections.deque(maxlen=self.SLOW_N))
+        dq.append(min(5.0, ratio))
+        f = self.gpu_slowdown(gpu)
+        last = self._gpu_slow_logged.get(gpu)
+        if len(dq) >= self.SLOW_MIN_N and (last is None or abs(f - last) >= 0.1):
+            self._gpu_slow_logged[gpu] = f
+            log.info("calibration: GPU %s runs scenes x%.2f their calibrated cost now (median of %d; last %s x%.2f)",
+                     gpu, f, len(dq), scene, ratio)
+
+    def gpu_slowdown(self, gpu: Any) -> float:
+        """How much slower this GPU renders scenes now than at calibration: the median of the live samples, 1.0
+        until there are SLOW_MIN_N; never under 1 (fit_scene only ever lowers a scale with it), at most SLOW_MAX.
+        1 Dec: the P4000 at 83 C ran 1202 MHz, calibrated (15 Oct) at ~1550."""
+        dq = self._gpu_cost.get(gpu)
+        if not dq or len(dq) < self.SLOW_MIN_N:
+            return 1.0
+        v = sorted(dq)
+        med = v[len(v) // 2] if len(v) % 2 else 0.5 * (v[len(v) // 2 - 1] + v[len(v) // 2])
+        return max(1.0, min(self.SLOW_MAX, med))
+
     def fit_scene(self, spec: SceneSpec, gpu: int, pixels_ratio: float = 1.0, explicit: bool = False) -> SceneSpec:
         """The calibration's ``fit_scale`` (measured at 4K on this GPU) as the scene's render_scale, scaled to the
         session's pixels; never raised above the spec's own value, and not when the cue sets render_scale."""
         if explicit or "render_scale" in spec.bindings or "render_scale" not in spec.params:
             return spec
         e = self.calibration.entry(spec.source, gpu)
-        fit = e.get("fit_scale") if e is not None else None
-        if isinstance(fit, bool) or not isinstance(fit, (int, float)) or fit <= 0:
+        if e is None:
             return spec
         cls = self.registry.sources.get(spec.source)
         prop = cls.param_props().get("render_scale") if cls is not None else None
         if prop is None:
             return spec
-        scale = min(1.0, float(fit) / math.sqrt(max(1e-6, pixels_ratio)))      # cost ~ rendered pixels
-        scale = max(float(prop.get("minimum", 0.0)), min(float(prop.get("maximum", 1.0)), scale))
-        if scale >= float(spec.params["render_scale"]):
+        lo, hi = float(prop.get("minimum", 0.0)), float(prop.get("maximum", 1.0))
+        r0 = float(spec.params["render_scale"])
+        scale, why = r0, None
+        fit = e.get("fit_scale")
+        if not isinstance(fit, bool) and isinstance(fit, (int, float)) and fit > 0:
+            s1 = max(lo, min(hi, min(1.0, float(fit) / math.sqrt(max(1e-6, pixels_ratio)))))   # cost ~ pixels
+            if s1 < scale:
+                scale, why = s1, f"fit_scale {float(fit):.2f}"
+        # the GPU slower now than when it was calibrated (measured live, gpu_slowdown): its p95 at this scale, times
+        # that, within the calibration's budget; only ever lower (never worse than the calibration alone)
+        f = self.gpu_slowdown(gpu)
+        p95, rc, budget = e.get("p95"), e.get("render_scale") or 1.0, e.get("budget_ms")
+        if f > 1.0 and all(isinstance(x, (int, float)) and not isinstance(x, bool) and x > 0 for x in (p95, rc, budget)):
+            cost = float(p95) * (scale / float(rc)) ** 2 * max(1e-6, pixels_ratio) * f
+            if cost > float(budget):
+                s2 = max(lo, scale * math.sqrt(float(budget) / cost))
+                if s2 < scale:
+                    scale, why = s2, f"{why + ', ' if why else ''}GPU x{f:.2f} slower than calibrated"
+        if why is None or scale >= r0:
             return spec
-        log.info("calibration: %s on GPU %s at render_scale %.2f (fit_scale %.2f)", spec.name, gpu, scale, fit)
+        log.info("calibration: %s on GPU %s at render_scale %.2f (%s)", spec.name, gpu, scale, why)
         return dataclasses.replace(spec, params={**spec.params, "render_scale": round(scale, 3)})
 
     def cost_ms(self, kind: str, name: str) -> Optional[float]:

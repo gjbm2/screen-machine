@@ -535,6 +535,7 @@ class Director:
         self.last: Optional[dict] = None              # the last decision, for the panel and GET session
         self.vet: Optional[Callable[[str, Optional[str]], bool]] = None   # (kind, plug-in) -> auto may pick it
         self.rate: Optional[Callable[[str, Optional[str]], float]] = None  # (kind, plug-in) -> owner-rating weight
+        self.cost: Optional[Callable[[str, Optional[str]], float]] = None  # (kind, plug-in) -> x for its measured cost
         self.listens: Optional[Callable[[Optional[str]], tuple]] = None   # plug-in -> what it draws from the sound
         self.notes_age: Optional[Callable[[], Optional[float]]] = None     # s since the piano last played (None: never)
         self.pictures_n: Optional[Callable[[], int]] = None   # the playing karaoke song's artist pictures (0: none)
@@ -592,6 +593,16 @@ class Director:
         if not kind:
             return 1.0
         return SECTION_FIT if kind in want else SECTION_MISS
+
+    def _costed(self, kind: str, plugin: Optional[str]) -> float:
+        """x a transition's weight by what it costs on this room's GPUs (measured: the calibration, the GPU's live
+        slowdown): 1.0 within its budget, far less over it; never 0 (degrade, never refuse)."""
+        if self.cost is None:
+            return 1.0
+        try:
+            return float(self.cost(kind, plugin))
+        except Exception:
+            return 1.0
 
     def _rated(self, kind: str, plugin: Optional[str]) -> float:
         if self.rate is None:
@@ -839,7 +850,8 @@ class Director:
             names = fit or names
         avoid = {prev} if prev else set(list(self.recent_transitions)[-1:])
         got = weighted_pick(names, lambda n: transition_weight(transitions[n].get("tags") or {}, self.direction)
-                            * self._rated("transition", transitions[n].get("transition")), self.rng_transition, avoid)
+                            * self._rated("transition", transitions[n].get("transition"))
+                            * self._costed("transition", transitions[n].get("transition")), self.rng_transition, avoid)
         if got is None:
             return None
         name, p, n = got

@@ -2,6 +2,7 @@
 sees and edits; Next plays the head; a direction change re-plans the director's own entries (fake engine, no GPU)."""
 from __future__ import annotations
 
+import asyncio
 import time
 
 from stream_service.upnext import EFFECTS_AHEAD, SCENES_AHEAD, UpNext, why_words
@@ -49,6 +50,10 @@ async def test_director_plans_ahead_and_next_plays_the_head(client):
     r = await cue(client, sid, to="auto", at="now")                                # Next: the head plays
     assert r.status == 202, await r.text()
     assert s.current_name == head["scene"] and s.last_cue["transition"] == head["transition"]
+    for _ in range(200):                                                           # its successor: off the loop
+        if s._fill_task is None:
+            break
+        await asyncio.sleep(0.01)
     p = await plan(client, sid)
     assert head["id"] not in [e["id"] for e in p["scenes"]] and len(p["scenes"]) == SCENES_AHEAD
     assert p["scenes"][0]["id"] == scenes[1]["id"]

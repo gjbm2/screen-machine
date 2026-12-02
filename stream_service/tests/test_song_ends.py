@@ -21,6 +21,14 @@ async def settle(s, n=20):
             pass
 
 
+async def picked(s, n=200):
+    """Until the session's picks off the loop thread (the next song's, up next's refill) have landed."""
+    for _ in range(n):
+        if s._track_task is None and s._fill_task is None and s._head_task is None:
+            return
+        await asyncio.sleep(0.01)
+
+
 async def test_fade_dark_across_the_gap_then_in_on_the_new_song(client):
     sid, s, eng = await live(client, auto=AUTO)
     s.director.arm(True)
@@ -64,6 +72,7 @@ async def test_track_end_armed_warms_the_next_and_disarms(client):
     mgr, now = s.mgr, time.monotonic()
     ev(mgr, kind="track_end_armed", id="track_end_armed:0", at_ms=(now + 20) * 1000, eta_s=20, via="sonos",
        track_id=0, transition={"style": "cut", "on": "downbeat", "change": "big"})
+    await picked(s)                                 # the next song's pick is made off the loop thread
     assert s._track_arm is not None and s.upnext.head("scene")["for_song"] == "big"
     assert s._pick_task is not None or s.prepared_pick is not None
     ev(mgr, kind="track_end_armed", id="track_end_armed:0", at_ms=None, detail="disarmed", track_id=0)
