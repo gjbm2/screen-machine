@@ -27,7 +27,7 @@ import numpy as np
 
 log = logging.getLogger("stream_service.lyric_band")
 
-BAND_FRAC = 0.40        # the band's height, of the picture's
+BAND_FRAC = 0.48        # the band's height, of the picture's (owner, 2 Dec: "a little taller")
 CELL = 40               # the blur's cell, px at 2160p (scaled with the height): a soft, creamy blur
 BLUR = 0.85             # how much of the blurred picture shows at the band's darkest
 LEAD_S = 4.0            # up this long before the first line (the TV page: PREVIEW_S + 0.4)

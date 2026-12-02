@@ -68,7 +68,8 @@ const SKEW_N = 10;
 // for its last COUNT_IN_S.
 const COUNT_IN_S = 3;
 const BIG_VW = 4.6; // the sung line's size (vw)
-const LINE_HEIGHT = 1.75; // the rows of a wrapped line: room between them for the ball (owner, 25 Nov)
+const LINE_HEIGHT = 1.5; // the rows of a wrapped line: room between them for the ball (owner, 25 Nov); 1.75 -> 1.5
+// (owner, 2 Dec: "lyrics a little more vertically compressed", so the top line falls within the band)
 const SMALL_VW = 2.5; // the next line's
 const SMALL_OPACITY = 0.6; // the next line, a little back (owner, 25 Nov); the sung line is full strength
 const MORPH_MS = 420; // the next line travelling into the big place
@@ -2006,6 +2007,11 @@ function UpNext({
           display: "flex",
           alignItems: "center",
           gap: "0.6em",
+          // a small soft dark patch of its own (owner, 2 Dec: "else too hard to read"): static, drawn once
+          padding: "0.5em 1.1em",
+          borderRadius: "999px",
+          background: "rgba(0,0,0,0.55)",
+          boxShadow: "0 0 2.4vh 1.2vh rgba(0,0,0,0.45)",
         }}
       >
         {/* the next singers' faces big, beside the line (owner, 2 Dec: "quite a bit bigger") */}
@@ -2030,11 +2036,11 @@ const lyricsBoxStyle: CSSProperties = {
   position: "absolute",
   left: 0,
   right: 0,
-  bottom: "7vh",
+  bottom: "5vh", // (was 7vh: lower, inside the renderer's band; owner, 2 Dec)
   display: "flex",
   flexDirection: "column",
   alignItems: "center",
-  gap: "0.6vh",
+  gap: "0.4vh",
   fontFamily: "'Segoe UI', 'Helvetica Neue', Arial, sans-serif",
 };
 const introStyle: CSSProperties = {
