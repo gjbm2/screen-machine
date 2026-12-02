@@ -15,7 +15,8 @@ think live view should trigger too. when we hit karaoke stop, I think live view 
     without the switch stops the player.
   - A song started from the panel while the room is in another mode takes the room into the karaoke mode
     (room_service ``PUT /api/v1/mode``), remembering the mode it was in; Stop puts that one back (the modes' default
-    after a Flask restart) while the room is still in it.
+    after a Flask restart) while the room is still in it. A karaoke mode picked by hand remembers the mode it came
+    from too (2 Dec: Party -> Karaoke by hand, then the panel's Stop, went to the default, Gallery, mid-party).
   - With no karaoke mode in the file: the screen alone, as above.
 * Pause, resume and song changes leave it be, and so does a person's own Go live / Back to art in between: only the
   player's own changes move it.
@@ -128,8 +129,10 @@ class LiveView:
             return                                    # the first look, or no change
         ours, self._moving_to = self._moving_to == cur, None
         if cur in kmodes and was not in kmodes and not ours:
+            self._before = was                        # the panel's Stop puts this one back (2 Dec: not the default)
             info(f"karaoke: on ({cur}): ready, waiting for Play")
         elif was in kmodes and cur not in kmodes and not ours:
+            self._before = None
             with self.store.lock:
                 state = self.store.s["player"]["state"]
                 waiting = self.store.waiting()            # (a song it would start by itself when ready: not now)

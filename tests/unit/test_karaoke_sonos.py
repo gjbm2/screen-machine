@@ -433,6 +433,21 @@ def test_another_output_pauses_the_sonos(rig, monkeypatch):
     assert sonos.state == "PAUSED_PLAYBACK"
 
 
+def test_leaving_karaoke_never_pauses_music_the_next_mode_already_put_back(rig):
+    """2 Dec: Karaoke -> Party puts Party's playlist back on the Sonos (the mode's put-back); the driver, seeing the
+    player stopped a moment later, paused it (it paused whatever played while its own song had been on)."""
+    st, d, sonos, clock, made, room, run = rig
+    sid = _ready(st, "a", 100.0)
+    st.queue_add(sid)
+    run(3)
+    assert sonos.state == "PLAYING" and d._ours
+    sonos.load("x-rincon-cpcontainer:party-playlist", "Party"); sonos.play()   # the room's put-back, first
+    st.control("stop", by="mode")
+    run(2)
+    assert sonos.state == "PLAYING" and sonos.uri == "x-rincon-cpcontainer:party-playlist"
+    assert "pause" not in sonos.names()
+
+
 def test_decode_stems_makes_pcm_once_named_by_the_stems(tmp_path, monkeypatch):
     import subprocess
 

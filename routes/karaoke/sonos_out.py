@@ -813,10 +813,17 @@ class KaraokeSonos:
         return room_in_karaoke()
 
     def _silence(self) -> None:
-        """Nothing of ours should sound: pause the Sonos if it plays our file (checked)."""
+        """Nothing of ours should sound: pause the Sonos if it plays our file (checked). Only our file: leaving a
+        karaoke mode, the next mode may already have put its own music back on (2 Dec: a mode's put-back), and that
+        is not ours to pause."""
         if self._ours and self._tp is not None:
             self._ours = False
-            self._command(self._tp, "pause", lambda s: s not in PLAYING)
+            try:
+                theirs = self._uri is not None and not same_uri(self._tp.read()[1], self._uri)
+            except Exception:  # noqa: BLE001 - unreadable: pause, as before
+                theirs = False
+            if not theirs:
+                self._command(self._tp, "pause", lambda s: s not in PLAYING)
         self._placed, self._play, self._held_since = None, None, None
 
     def _command(self, tp: Any, what: str, ok: Callable[[str], bool], tries: int = 3) -> bool:

@@ -636,6 +636,38 @@ def test_karaoke_as_a_room_mode_enters_it_with_a_song_and_puts_the_old_mode_back
     assert puts == ["singalong", "gallery", "singalong"]
 
 
+def test_stop_after_karaoke_picked_by_hand_goes_back_to_the_mode_before(tmp_path, monkeypatch):
+    """2 Dec (the evening's late karaoke): Party -> Karaoke on the Room page, songs, then the panel's Stop went to the
+    modes' default (Gallery) mid-party. It goes back to Party; a Flask restart in between still falls back to the
+    default."""
+    from routes.karaoke import live_view
+    from routes.karaoke.live_view import LiveView
+    monkeypatch.setattr(live_view, "info", lambda *a, **k: None)
+    st = Store(tmp_path / "state.json")
+    a = ready(st, "a", 60.0)
+    mode = {"current": "party", "target": None, "default": "gallery"}
+    puts = []
+
+    def room(method, path, body=None):
+        if method == "GET":
+            return {"mode": dict(mode)}
+        puts.append(body["mode"])
+        mode["current"] = body["mode"]
+
+    lv = LiveView(st, room=room, screen_of=lambda s: "vj", karaoke_modes=lambda: ["singalong"])
+    lv.step()
+    mode["current"] = "singalong"; lv.step()                      # Karaoke picked by hand from Party
+    st.queue_add(a); lv.step()                                    # a song: already in Karaoke, nothing pushed
+    assert puts == []
+    st.control("stop"); lv.step()                                 # the panel's Stop: back to Party
+    assert puts == ["party"]
+    mode["current"] = "singalong"; lv.step()                      # by hand again, then out by hand: forgotten
+    mode["current"] = "disco"; lv.step()
+    mode["current"] = "singalong"; lv._mode_seen = None; lv._before = None; lv.step()   # a Flask restart in Karaoke
+    st.queue_add(a); lv.step(); st.control("stop"); lv.step()
+    assert puts == ["party", "gallery"]
+
+
 def test_the_karaoke_switch_on_a_mode_readies_it_and_leaving_stops_the_player(tmp_path, monkeypatch):
     """Owner, 26 Nov: "karaoke mode is essentially a switch on every mode, but it's false on every mode apart from one":
     choosing the karaoke mode readies it without playing (owner: "user needs to press play"); any other stops it."""

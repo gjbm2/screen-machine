@@ -837,7 +837,7 @@
     "karaoke": {
       "label": "Karaoke",
       "icon": "music",
-      "_note": "The karaoke mode (owner, 26-27 Nov: karaoke is a switch on every mode, false on all but the one labelled Karaoke; docs/KARAOKE.md): entering it starts the karaoke player, leaving it stops it, and a song started from the karaoke panel takes the room into it. As the laptop's: the screens live with the art director picking (karaoke screen per Settings), the singalong feel (vivid palettes, haze light, strobes on a few big moments) with AI listening off. As Party for this room, but the blinds left alone (owner, 28 Nov: \"take blinds out of karaoke mode\"): TV input, lamps and DMX lights (the GigBARs) from the show, the director working the glitterball and pinspots (both start off). The Sonos is set to 50 (owner, 28 Nov: \"karaoke mode should set sonos levels to 50% or something sensible ... else there's no music\"; the Piano mode leaves it at 0) and put back on leaving; the karaoke sound goes where Settings says. Its director.light_scenes tag (modes:singalong) picks out the light scenes written for Karaoke alone (light_scenes.yaml tags.modes: the singer's spot while the room waits, the next singer's glide), as the laptop's (28 Nov).",
+      "_note": "The karaoke mode (owner, 26-27 Nov: karaoke is a switch on every mode, false on all but the one labelled Karaoke; docs/KARAOKE.md): entering it starts the karaoke player, leaving it stops it, and a song started from the karaoke panel takes the room into it. As the laptop's: the screens live with the art director picking (karaoke screen per Settings), the singalong feel (vivid palettes, haze light, strobes on a few big moments) with AI listening off. As Party for this room, but the blinds left alone (owner, 28 Nov: \"take blinds out of karaoke mode\"): TV input, lamps and DMX lights (the GigBARs) from the show, the director working the glitterball and pinspots (both start off). The Sonos is set to 50 (owner, 28 Nov: \"karaoke mode should set sonos levels to 50% or something sensible ... else there's no music\"; the Piano mode leaves it at 0) and put back on leaving; the karaoke sound goes where Settings says. Its director.light_scenes tag (modes:singalong) picks out the light scenes written for Karaoke alone (light_scenes.yaml tags.modes: the singer's spot while the room waits, the next singer's glide), as the laptop's (28 Nov). The music playing when it starts (a Party playlist) is paused and put back where it was on leaving (owner, 2 Dec: late karaoke after dancing, then back to Party or Disco), as Piano does; meanwhile the karaoke's own quiet background music plays between songs. Its own files (/audio/) and the piano's are never stored, so they are never put back.",
       "state": {
         "show.mic": {
           "set": true,
@@ -855,6 +855,33 @@
           "set": 50,
           "restore": true,
           "policy": "ignore"
+        },
+        "sonos.drawing-room.playback": {
+          "set": "paused",
+          "restore": true,
+          "store_if": [
+            "favourite",
+            "sonos_playlist",
+            "spotify_link",
+            "uri"
+          ],
+          "policy": "ignore",
+          "skip_if": {
+            "sonos.drawing-room.playback": [
+              {
+                "uri": "http://*/show/api/v1/piano/audio/*"
+              },
+              {
+                "uri": "x-rincon-mp3radio://*/show/api/v1/piano/stream/*"
+              },
+              {
+                "uri": "http://*/show/api/v1/piano/stream/*"
+              },
+              {
+                "uri": "http://*/audio/*"
+              }
+            ]
+          }
         },
         "drawing-room:screens": {
           "live": {
