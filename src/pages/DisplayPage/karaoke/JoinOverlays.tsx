@@ -355,11 +355,10 @@ export function NextUp({
 /** The up-next overlays' faces, across (a CSS length): about three lines of their headline. */
 export const NEXT_FACE = "min(11vh, 7vw)";
 
-/** The handover (owner, 2 Dec: "how does this segue from next up to person singing / intro card"): in a song's last
- *  seconds the next singers' faces lift off the up-next card and glide, growing, to where their intro picture comes
- *  up (the hero card's picture side), hold there through the dark between the songs, and dissolve into the intro.
+/** The handover (owner, 2 Dec: "lyrics end. song ends. THEN new singer gets bigger and becomes their intro card"): as
+ *  the song they're up for starts, the next singers' faces lift off the up-next card and glide, growing, to their
+ *  place in the intro picture (the hero card's picture side), and dissolve into the intro as it builds round them.
  *  Drawn at their landed size and flown in by a transform from the card's faces (the compositor's: crisp, no repaint). */
-export const FLY_AT_S = 2.2; // the faces lift off this long before the song's end
 const FLY_S = 1.5;
 export function FlyingFaces({
   photos,
@@ -400,7 +399,9 @@ export function FlyingFaces({
     const box = ref.current;
     if (!box) return;
     // from the card's own faces where they are (one layout read, once), else the card's corner
-    const src = Array.from(document.querySelectorAll<HTMLElement>("[data-sm-karaoke-next] [data-sm-face]"));
+    const src = Array.from(
+      document.querySelectorAll<HTMLElement>("[data-sm-karaoke-next] [data-sm-face], [data-sm-karaoke-upnext] [data-sm-face]"),
+    );
     const rounds = Array.from(box.querySelectorAll<HTMLElement>("[data-sm-fly]"));
     const anims = rounds.map((el, i) => {
       const to = el.getBoundingClientRect();

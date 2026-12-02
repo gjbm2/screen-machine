@@ -49,7 +49,7 @@ import {
 } from "@/shared/api/karaoke";
 import { sound } from "@/shared/api/sound";
 import { pageMuted } from "../pageMute";
-import { Faces, JoinCard, LOW_FROM_S, FLY_AT_S, FlyingFaces, NEXT_FACE, NEXT_UP_S, NextUp, namesText, type FaceCrop } from "./JoinOverlays";
+import { Faces, JoinCard, LOW_FROM_S, FlyingFaces, NEXT_FACE, NEXT_UP_S, NextUp, namesText, type FaceCrop } from "./JoinOverlays";
 import { Presence } from "./Presence";
 import { karaokeFx, textFx } from "./fx";
 
@@ -651,6 +651,8 @@ export function KaraokeLayer({ screen, device, demo = false }: { screen?: string
   const active = on && !!p && p.state !== "stopped" && !!song;
   // The handover's flying faces (FlyingFaces): who, from which song, since when, and since when leaving.
   const flightRef = useRef<{ from: string; photos: string[]; crops?: Record<string, FaceCrop>; at: number; leftAt: number | null } | null>(null);
+  const lastNextRef = useRef<{ id: string; photos: string[]; crops?: Record<string, FaceCrop> } | null>(null);
+  const flownFor = useRef<string | null>(null); // the song whose singers last flew in (once a song)
   useEffect(() => {
     if (!active || device) return; // a browser's own player draws nothing
     let raf = 0;
@@ -731,23 +733,27 @@ export function KaraokeLayer({ screen, device, demo = false }: { screen?: string
     into >= 0 && (into < NEXT_AT_START_S || (into >= NEXT_EVERY_S && into % NEXT_EVERY_S < NEXT_REMIND_S));
   const reminder = active && now.up_next && left != null && left > NEXT_UP_S && remindOn ? 1 : 0;
   const nextUp = Math.max(nearEnd, reminder);
-  // The handover: in the song's last FLY_AT_S, with the next song to follow by itself, the next singers' faces fly
-  // from the card to where their intro comes up, and stay until it has (or 10 s, if it never comes).
+  // The handover (INTRO_AT_S's staging): who is up next is kept while a song plays; when the song they're up for
+  // starts, their faces fly from the up-next card (or the between-songs line) to their place in its intro picture,
+  // and melt into the intro card once it is up (or after 10 s, if it never comes).
   const nextPhotos = now.up_next ? photosOf(now.up_next.singers, now.up_next.photos ?? now.singer_photos) : [];
-  if (!flightRef.current && active && song && now.settings.autoplay && now.up_next && nextPhotos.length && left != null &&
-      left > 0 && left <= FLY_AT_S)
-    flightRef.current = {
-      from: song.id,
+  const t0Now = -(song?.lead_in_s ?? 0);
+  const ln = lastNextRef.current; // (before it moves on: as the song starts, up_next is already the one after)
+  if (!flightRef.current && active && song && ln && ln.id === song.id && flownFor.current !== song.id && t < t0Now + 1) {
+    flownFor.current = song.id;
+    flightRef.current = { from: song.id, photos: ln.photos, crops: ln.crops, at: Date.now(), leftAt: null };
+  }
+  if (now.up_next && nextPhotos.length && (!song || song.id !== now.up_next.id))
+    lastNextRef.current = {
+      id: now.up_next.id,
       // the picture its intro will show (the song's own, else these riffs), so the face lands on its place in it
       photos: now.up_next.intro_picture ? [now.up_next.intro_picture] : nextPhotos,
       crops: now.photo_crops,
-      at: Date.now(),
-      leftAt: null,
     };
   const flight = flightRef.current;
   if (flight) {
     // the intro card fully up (its fade-in: 0.6 s), so the face melts into its own place in the picture
-    const introUp = active && !!song && song.id !== flight.from && t >= -(song.lead_in_s ?? 0) + 0.8;
+    const introUp = active && !!song && song.id === flight.from && t >= t0Now + INTRO_AT_S + 0.7;
     if (flight.leftAt == null && (introUp || Date.now() - flight.at > 10000)) flight.leftAt = Date.now();
     if (flight.leftAt != null && Date.now() - flight.leftAt > 1600) flightRef.current = null;
   }
@@ -775,6 +781,7 @@ export function KaraokeLayer({ screen, device, demo = false }: { screen?: string
             highlight={(now.settings.highlight as Highlight) ?? "words"}
             leadIn={song.lead_in_s ?? 0}
             singers={now.singers}
+            from={introEndOf(song, lyrics?.id === song.id ? lyrics.doc : null) - 0.4}
           />
         </>
       )}
@@ -874,12 +881,23 @@ const FADE_UP_S = 2.5; // the scene fades up from dark at the start
 const OUTRO_S = 10; // and down to dark over the song's last seconds
 const OUTRO_VEIL = 0.92; // how dark
 const BALANCE = { textWrap: "balance" } as CSSProperties;
-/** When a song's intro card has gone (the curtain's; the next-up reminder waits for it, so two faces never meet). */
+/** A new song's staging (owner, 2 Dec: "reason through staging and sequencing"; "first lyrics of new song also
+ *  overlap name of singer"), inside the server's lead-in (at least LEAD_IN_S, 8 s, from the song's start to its first
+ *  line: routes/karaoke/store.py):
+ *    0 - FLY_S        the next singers' faces fly from the up-next card to their place in the intro picture (dark)
+ *    INTRO_AT_S       the intro card builds out round them, and they melt into it
+ *    until PREVIEW_S before the first line: the intro card alone, no lyrics under it
+ *    PREVIEW_S        the intro goes; the first line takes its big place and is counted in (3, 2, 1)
+ *  The intro is up at least INTRO_MIN_S, at most INTRO_MAX_S. */
+const INTRO_AT_S = 1.0;
+/** When a song's intro card has gone (the curtain's): the lyrics come up then, and the next-up reminder waits for it. */
 function introEndOf(song: KaraokeSong, doc: KaraokeLyrics | null): number {
   const lines = doc?.kind === "synced" ? doc.lines : [];
   const first = lines.find((l) => l.start != null)?.start ?? null;
   const t0 = -(song.lead_in_s ?? 0);
-  return t0 + (first == null ? 8 : Math.min(INTRO_MAX_S, Math.max(INTRO_MIN_S, first - t0 - 1)));
+  const at = t0 + INTRO_AT_S;
+  if (first == null) return at + 7;
+  return Math.min(at + INTRO_MAX_S, Math.max(at + INTRO_MIN_S, first - PREVIEW_S));
 }
 const ramp = (x: number, a: number, b: number) => Math.max(0, Math.min(1, (x - a) / Math.max(1e-6, b - a)));
 
@@ -943,7 +961,7 @@ function Curtain({
   // a second before the first line (INTRO_MIN_S..INTRO_MAX_S), over a scene fading up.
   const t0 = -(song.lead_in_s ?? 0);
   const introEnd = introEndOf(song, doc);
-  const card = ramp(t, t0, t0 + 0.6) * (1 - ramp(t, introEnd - 0.8, introEnd));
+  const card = ramp(t, t0 + INTRO_AT_S, t0 + INTRO_AT_S + 0.6) * (1 - ramp(t, introEnd - 0.8, introEnd));
   const fadeUp = 1 - ramp(t, t0, t0 + FADE_UP_S);
   // The outro: the scene fades to dark over the song's last OUTRO_S (the lyrics stay above it, readable); the song
   // is named in the corner from then, or from a second after its last line if that comes sooner (a long play-out).
@@ -1195,10 +1213,13 @@ function Lyrics({
   highlight,
   leadIn = 0,
   singers,
+  from = -Infinity,
 }: {
   t: number;
   doc: KaraokeLyrics | null;
   highlight: Highlight;
+  /** The lyrics come up from here (the song's intro card is up before it: nothing under it). */
+  from?: number;
   /** The song's silent lead-in (s): the countdown to its first line runs from its start. */
   leadIn?: number;
   /** Who sing it: with two or more, a duet's parts carry their names (the first named takes the voice that sings
@@ -1493,7 +1514,7 @@ function Lyrics({
   }, [outKey]);
 
   return (
-    <div style={lyricsBoxStyle}>
+    <div style={{ ...lyricsBoxStyle, opacity: t >= from ? 1 : 0, transition: "opacity 0.6s ease" }}>
       <div
         style={{
           position: "relative",
@@ -1968,7 +1989,7 @@ function UpNext({
   crops?: Record<string, FaceCrop>;
 }) {
   return (
-    <div style={{ ...lyricsBoxStyle, bottom: "6vh" }}>
+    <div data-sm-karaoke-upnext="" style={{ ...lyricsBoxStyle, bottom: "6vh" }}>
       <div
         style={{
           ...textFx(),
@@ -2102,7 +2123,8 @@ const bandStyle: CSSProperties = {
   bottom: "-7vh", // the lyrics box sits 7vh up: from the screen's bottom edge
   height: "40vh",
   background:
-    "linear-gradient(to top, rgba(0,0,0,0.55), rgba(0,0,0,0.46) 30%, rgba(0,0,0,0.26) 60%, rgba(0,0,0,0.08) 85%, rgba(0,0,0,0))",
+    // dark right up behind the lines (owner: "doesn't provide enough local contrast"), then the soft fade above them
+    "linear-gradient(to top, rgba(0,0,0,0.62), rgba(0,0,0,0.6) 45%, rgba(0,0,0,0.42) 68%, rgba(0,0,0,0.14) 88%, rgba(0,0,0,0))",
   pointerEvents: "none",
   willChange: "opacity",
   transition: "opacity 0.8s ease",
