@@ -728,17 +728,20 @@ class Session(EngineListener):
     def cost_weight(self, kind: str, plugin: Optional[str]) -> float:
         """The director's weight for a plug-in's measured cost on every GPU of this screen's room (the worst):
         SessionManager.cost_weight.  Kept ROOM_OK_S per plug-in (a pick asks it for every transition)."""
-        if kind != "transition" or not plugin:
+        if kind not in ("transition", "scene") or not plugin:
             return 1.0
         now = time.monotonic()
         memo = getattr(self, "_cost_memo", None)
         if memo is None or now - memo[0] >= self.ROOM_OK_S:
             memo = self._cost_memo = (now, {})
-        w = memo[1].get(plugin)
+        w = memo[1].get((kind, plugin))
         if w is None:
             gpus = {g for g in [self.gpu] + [p.gpu for p in self.room_peers()] if g is not None}
-            w = memo[1][plugin] = min([self.mgr.cost_weight(kind, plugin, g, self.pixels_ratio()) for g in gpus]
-                                      or [1.0])
+            if kind == "scene":                          # plugin: the scene preset's name
+                w = min([self.mgr.scene_weight_on(plugin, g, self.pixels_ratio()) for g in gpus] or [1.0])
+            else:
+                w = min([self.mgr.cost_weight(kind, plugin, g, self.pixels_ratio()) for g in gpus] or [1.0])
+            memo[1][(kind, plugin)] = w
         return w
 
     def room_ok(self, kind: str, plugin: Optional[str]) -> bool:
@@ -2181,6 +2184,17 @@ class Session(EngineListener):
             return
         if now - self._cost_scene[1] < self.COST_SETTLE_S:
             return
+        lt = self.mgr.late
+        if lt is not None and not self.inflight and hasattr(self.engine, "window_stats"):
+            from .late import late_window
+            late = late_window(self.engine.window_stats(2.0))      # (the worker's, cached: never a call to it)
+            if late is not None:
+                lt.note(self.gpu, spec.name, late)
+                if lt.save_due():
+                    try:
+                        asyncio.get_running_loop().run_in_executor(None, lt.save)
+                    except RuntimeError:                 # no running loop (a test ticking by hand)
+                        lt.save()
         from .hud import _first_source_layer
         lay = _first_source_layer(getattr(self.engine, "root", None))
         cost = getattr(lay, "cost_ema", None)
@@ -3391,6 +3405,7 @@ class SessionManager:
         self._gpu_slow_logged: dict = {}
         self.ratings: Any = None                         # the owner's Library ratings (ratings.Ratings; make_app)
         self.taste: Any = None                           # the room's Next / by-hand / Keep (taste.Taste; make_app)
+        self.late: Any = None                            # scenes measured running late per GPU (late.LateStore)
         self.rooms = rooms.RoomMap()                     # screen -> room (rooms.json): one director per room
         self.switches = (StreamSwitches(switches_file) if switches_file is not None    # stream_switches.json
                          else StreamSwitches.in_dir(getattr(presets, "dir", None)))  # (change 2; switches.py)
@@ -3573,6 +3588,21 @@ class SessionManager:
         if cost <= float(budget):
             return 1.0
         return max(self.COST_FLOOR, (float(budget) / cost) ** self.COST_POWER)
+
+    def scene_weight_on(self, scene: str, gpu: Any, pixels_ratio: float = 1.0) -> float:
+        """x a scene preset's auto-pick weight on this GPU: measured running late there (late.py), times the
+        calibrated cost of the effects the scene brings with it (cost_weight; 2 Dec: song-photos-cube-wall's
+        cube_grid, calibrated 17.9 ms on the P4000 against an effect's 2, ran at ~23 ms a frame).  Never 0."""
+        w = self.late.weight(gpu, scene) if self.late is not None else 1.0
+        try:
+            fx = self.presets.resolve_scene(scene).effects       # as prepare sees them (each with its plug-in)
+        except Exception:                                         # noqa: BLE001 - unknown: its own weight only
+            fx = ()
+        for es in fx or ():
+            plug = getattr(es, "effect", None)
+            if plug:
+                w *= self.cost_weight("effect", plug, gpu, pixels_ratio)
+        return max(self.COST_FLOOR, w)
 
     def note_gpu_cost(self, gpu: int, ratio: float, scene: str = "") -> None:
         """A live scene's measured cost over its calibrated cost on this GPU (Session._cost_tick)."""

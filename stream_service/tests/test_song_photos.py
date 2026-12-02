@@ -178,3 +178,133 @@ def test_video_looks_need_a_clip_and_share_the_artists_floor():
     d.clips_n = lambda: 3
     hits = sum(d.pick_scene(scenes, None, 0.0)[0] == "vid" for _ in range(600)) / 600
     assert dm.PICTURES_SHARE - 0.08 < hits < dm.PICTURES_SHARE + 0.08
+
+
+# -- the upload off the render thread (2 Dec: a 10 MB synchronous upload held the render thread 33-52 ms) ----------
+class _Ev:
+    def __init__(self):
+        self.done = False
+
+
+class _Stream:
+    def __init__(self):
+        self.waited, self.events = [], []
+
+    def record(self):
+        e = _Ev()
+        self.events.append(e)
+        return e
+
+    def wait_event(self, e):
+        self.waited.append(e)
+
+    def synchronize(self):
+        for e in self.events:
+            e.done = True
+
+
+class _Arr:
+    def __init__(self, shape):
+        self.shape, self.got = shape, None
+
+    def set(self, a, stream=None):
+        assert stream is not None                         # always the side stream, never the render thread's
+        self.got = a
+
+
+class _Cp:
+    def __init__(self):
+        self.render = _Stream()
+        self.cuda = type("cuda", (), {"get_current_stream": staticmethod(lambda: self.render)})
+        self.uint8 = np.uint8
+        self.sync_uploads = 0
+
+    def empty(self, shape, dtype):
+        return _Arr(shape)
+
+    def asarray(self, a):
+        self.sync_uploads += 1
+        return a
+
+
+def _photos(cp):
+    s = object.__new__(sp.SongPhotos)
+    s.cp, s.copy_stream = cp, _Stream()
+    s.uploading, s._limbo, s.slots, s.slot_of, s.used = {}, [], {}, {}, {}
+    s.tick, s.panels, s.leaving, s.bg_pid, s.pics = 0, [], [], None, {}
+    s.loader = type("L", (), {"take": lambda self, pid: (np.zeros((4, 6, 4), np.uint8), np.zeros((27, 48, 4), np.uint8)),
+                              "want": lambda self, pid, path: None, "forget": lambda self, pid: None})()
+    return s
+
+
+def test_a_photo_goes_up_on_the_side_stream_and_is_drawn_only_once_it_is_there():
+    cp = _Cp()
+    s = _photos(cp)
+    assert s._slot("a") is None and "a" in s.uploading and cp.sync_uploads == 0      # started, not waited for
+    g, gb, ev, host = s.uploading["a"]
+    assert s.copy_stream.waited == cp.render.events[-1:]                             # after the render stream's work
+    s._poll_uploads()
+    assert "a" not in s.slots                                                        # not there yet: not drawn
+    ev.done = True
+    s._poll_uploads()
+    assert s.slots["a"] == (g, gb) and s.slot_of["a"] == 0 and not s.uploading
+    assert s._slot("a") == (g, gb)
+    s._slot("b")
+    s._drop("b")                                                                     # dropped mid-copy: kept aside
+    assert "b" not in s.uploading and len(s._limbo) == 1
+    s._poll_uploads()
+    assert len(s._limbo) == 1
+    s._limbo[0][2].done = True
+    s._poll_uploads()
+    assert s._limbo == [] and "b" not in s.slots
+
+
+def test_a_stopped_loader_decodes_nothing_more(tmp_path, monkeypatch):
+    import threading
+    gate, seen = threading.Event(), []
+
+    def decode(path):
+        gate.wait(2)
+        seen.append(path)
+        return np.zeros((2, 2, 4), np.uint8), np.zeros((27, 48, 4), np.uint8)
+    monkeypatch.setattr(sp, "_decode", decode)
+    ld = sp._Loader()
+    for i in range(10):
+        ld.want(f"p{i}", f"/x/{i}.jpg")
+    ld.stop()                                          # the scene left: its queue goes with it
+    gate.set()
+    ld.t.join(2)
+    assert not ld.t.is_alive() and len(seen) <= 1 and ld.done == {}
+
+
+def test_a_clip_s_next_frame_is_copied_ahead_and_swapped_in_only_once_it_is_up(monkeypatch):
+    from stream_service.plugins.sources import song_video as sv
+
+    class Dec:
+        def __init__(self, *a, **k):
+            self.n = 0
+
+        def take(self):
+            self.n += 1
+            return np.full((2, 2, 4), self.n, np.uint8)
+
+        def close(self):
+            pass
+    monkeypatch.setattr(sv, "_Decoder", Dec)
+    cp = _Cp()
+    cp.zeros = lambda shape, dtype: _Arr(shape)
+    s = _Stream()
+    pl = sv._Play(type("C", (), {"path": "x", "crop": None})(), 0.0, cp, np.random.default_rng(0), s, 0)
+    assert pl.advance(0.0) == 0.0 and not pl.ready() and pl.pending is not None    # the first frame on its way
+    pl.pending[1].done = True
+    pl.advance(0.0)
+    pl.pending[1].done = True
+    pl.advance(0.0)
+    assert pl.ready() and pl.f[0].got[0, 0, 0] == 1 and pl.f[1].got[0, 0, 0] == 2
+    assert pl.pending is not None and pl.pending[0] is pl.spare                      # the next copied ahead
+    assert pl.advance(1.5) == 1.0                                                    # not up yet: hold the newer
+    pl.pending[1].done = True
+    old0 = pl.f[0]
+    m = pl.advance(0.0)
+    assert pl.f[0].got[0, 0, 0] == 2 and pl.f[1].got[0, 0, 0] == 3 and pl.spare is old0 and m == 0.0
+    assert all(w for w in s.waited)                                                  # each copy after the render work

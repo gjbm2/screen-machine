@@ -109,11 +109,13 @@ def _kill(proc: subprocess.Popen) -> None:
 
 
 class _Decoder:
-    """One clip decoding: ffmpeg on a pipe, frames into a small queue (ffmpeg blocks when it is full)."""
+    """One clip decoding: ffmpeg on a pipe, frames into a small queue (ffmpeg blocks when it is full).  With
+    dev_id each frame is read straight into pinned host memory, so its upload is a real async copy."""
 
-    def __init__(self, path: str, start_s: float, crop: Optional[tuple] = None) -> None:
+    def __init__(self, path: str, start_s: float, crop: Optional[tuple] = None, dev_id: Optional[int] = None) -> None:
         self.q: "queue.Queue[np.ndarray]" = queue.Queue(QUEUE_FRAMES)
         self.dead = False
+        self.dev_id = dev_id
         bars = f"crop={crop[0]}:{crop[1]}:{crop[2]}:{crop[3]}," if crop else ""      # baked-in black bars off
         vf = (f"{bars}scale={DEC_W}:{DEC_H}:force_original_aspect_ratio=increase,crop={DEC_W}:{DEC_H},"
               f"fps={SRC_FPS:g}")
@@ -128,9 +130,25 @@ class _Decoder:
     def _run(self) -> None:
         n = DEC_W * DEC_H * 4
         out = self.proc.stdout
+        pinned = None
+        if self.dev_id is not None:
+            try:
+                import cupy as cp
+                import cupyx
+                cp.cuda.Device(self.dev_id).use()        # this thread's current device: the render GPU's context
+                pinned = cupyx.empty_pinned
+            except Exception:                            # noqa: BLE001 - plain host memory
+                pinned = None
         try:
             while True:
-                buf = bytearray(n)
+                buf = None
+                if pinned is not None:
+                    try:
+                        buf = pinned(n, dtype=np.uint8)
+                    except Exception:                    # noqa: BLE001
+                        pinned = None
+                if buf is None:
+                    buf = np.empty(n, np.uint8)
                 view, got = memoryview(buf), 0
                 while got < n:
                     k = out.readinto(view[got:])
@@ -138,7 +156,7 @@ class _Decoder:
                         self.dead = True
                         return
                     got += k
-                self.q.put(np.frombuffer(buf, np.uint8).reshape(DEC_H, DEC_W, 4))
+                self.q.put(buf.reshape(DEC_H, DEC_W, 4))
         except Exception:                                # noqa: BLE001 - closed under us
             self.dead = True
 
@@ -160,10 +178,14 @@ class _Decoder:
 class _Play:
     """One clip on screen: its decoder, its two device frames (the pair being blended) and its play clock."""
 
-    def __init__(self, clip, start_s: float, cp, rng) -> None:
+    def __init__(self, clip, start_s: float, cp, rng, stream=None, dev_id: Optional[int] = None) -> None:
         self.clip = clip
-        self.dec = _Decoder(clip.path, start_s, getattr(clip, "crop", None))
+        self.dec = _Decoder(clip.path, start_s, getattr(clip, "crop", None), dev_id if stream is not None else None)
+        self.cp, self.s = cp, stream               # s: the side copy stream (None: uploads in the render thread)
         self.f = [cp.zeros((DEC_H, DEC_W, 4), cp.uint8), cp.zeros((DEC_H, DEC_W, 4), cp.uint8)]
+        self.spare = cp.zeros((DEC_H, DEC_W, 4), cp.uint8) if stream is not None else None
+        self.pending: Optional[tuple] = None       # (device frame, done event, host frame): a copy on its way up
+        self.next_ready = False                    # the spare holds the next source frame
         self.have = 0                  # source frames uploaded so far
         self.pos = 0.0                 # play position in source frames
         self.zoom_ph = float(rng.uniform(0, 2 * math.pi))
@@ -173,9 +195,24 @@ class _Play:
     def ready(self) -> bool:
         return self.have >= 2
 
+    def _up(self, fr: np.ndarray, dst) -> None:
+        """A frame's copy on the side stream, after the render stream's queued work (dst may still be read there)."""
+        cp, s = self.cp, self.s
+        s.wait_event(cp.cuda.get_current_stream().record())
+        dst.set(fr, stream=s)
+        self.pending = (dst, s.record(), fr)
+
     def advance(self, frames: float) -> float:
-        """Move the play clock on; upload the next source frame when it is passed (at most one a frame). -> the blend
-        between the pair on the device (0: the older, 1: the newer)."""
+        """Move the play clock on; the next source frame comes in when it is passed (at most one a frame). -> the blend
+        between the pair on the device (0: the older, 1: the newer).  With the side stream the next frame is copied
+        up ahead (the spare) and swapped in only once its copy is done: the render thread never waits for a copy
+        (2 Dec: 3.7 MB from pageable memory each source frame, in the render thread)."""
+        if self.s is not None:
+            try:
+                return self._advance_async(frames)
+            except Exception as e:                       # noqa: BLE001 - uploads in the render thread from here on
+                log.warning("song video: async upload failed (%s); uploading in the render thread", e)
+                self.s, self.pending, self.next_ready = None, None, False
         if self.have < 2:
             fr = self.dec.take()
             if fr is not None:
@@ -191,6 +228,37 @@ class _Play:
                 self.pos -= 1.0
             else:
                 self.pos = 1.0                           # the decoder is behind: hold on the newer frame
+        return min(max(self.pos, 0.0), 1.0)
+
+    def _advance_async(self, frames: float) -> float:
+        pd = self.pending
+        if pd is not None and pd[1].done:
+            self.pending = None
+            if self.have < 2:
+                self.have += 1                           # it was f[have]
+            else:
+                self.next_ready = True
+        if self.have < 2:
+            if self.pending is None:
+                fr = self.dec.take()
+                if fr is not None:
+                    self._up(fr, self.f[self.have])
+            return 0.0
+        if self.pending is None and not self.next_ready:
+            fr = self.dec.take()
+            if fr is not None:
+                self._up(fr, self.spare)
+        self.pos += frames
+        if self.pos >= 1.0:
+            if self.next_ready:
+                self.f[0], self.f[1], self.spare = self.f[1], self.spare, self.f[0]
+                self.next_ready = False
+                self.pos -= 1.0
+                fr = self.dec.take() if self.pending is None else None
+                if fr is not None:
+                    self._up(fr, self.spare)             # the next one, straight away
+            else:
+                self.pos = 1.0                           # not up yet (or the decoder is behind): hold the newer
         return min(max(self.pos, 0.0), 1.0)
 
     def close(self) -> None:
@@ -227,6 +295,11 @@ class SongVideo(Source):
         self.Ph = np.zeros(32, np.float32)
         self.P = cp.zeros(32, cp.float32)
         self.rng = np.random.default_rng(int(params["seed"]))
+        self.dev_id = getattr(getattr(ctx, "device", None), "id", None)
+        try:
+            self.copy_stream = None if SYNC_START_S > 0 else cp.cuda.Stream(non_blocking=True)
+        except Exception:                                # noqa: BLE001 - uploads in the render thread
+            self.copy_stream = None
         self.cur: Optional[_Play] = None
         self.nxt: Optional[_Play] = None
         self.fade = 0.0
@@ -258,7 +331,7 @@ class SongVideo(Source):
         self.k += 1
         start = (self.starts.get(c.id, float(self.rng.uniform(0.0, 0.3)) * c.dur) + c.dur * 0.37) % max(c.dur, 1.0)
         self.starts[c.id] = start
-        pl = _Play(c, start, self.cp, self.rng)
+        pl = _Play(c, start, self.cp, self.rng, self.copy_stream, self.dev_id)
         if SYNC_START_S > 0:
             import time as _t
             end = _t.monotonic() + SYNC_START_S
@@ -347,5 +420,10 @@ class SongVideo(Source):
         for pl in (self.cur, self.nxt):
             if pl is not None:
                 pl.close()
+        try:
+            if getattr(self, "copy_stream", None) is not None:
+                self.copy_stream.synchronize()           # no copy still writing into what is released below
+        except Exception:                                # noqa: BLE001
+            pass
         self.cur = self.nxt = None
         self.buf = None

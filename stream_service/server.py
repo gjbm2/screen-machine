@@ -475,6 +475,13 @@ async def dev_ratings(request: web.Request) -> web.Response:
     return web.json_response({"ratings": request.app[RATINGS].all()}, headers={"Cache-Control": "no-store"})
 
 
+async def dev_late(request: web.Request) -> web.Response:
+    """Scenes measured running late on each GPU (late.py): their scores now (the director's weight is
+    0.5 ** (score / 3), at least 0.05)."""
+    lt = getattr(request.app[MANAGER], "late", None)
+    return web.json_response({"scenes": lt.snapshot() if lt is not None else {}})
+
+
 async def dev_taste(request: web.Request) -> web.Response:
     """The room's taste (taste.py): each plug-in's scores and multipliers, the signal counts, the last signals."""
     t = request.app[MANAGER].taste
@@ -907,6 +914,9 @@ def make_app(*, config_dir: pathlib.Path, public_base: Optional[str] = None,
     from . import taste as _taste
 
     mgr.taste = _taste.default_store()                     # the room's Next / by-hand / Keep (state dir, not git)
+    from . import late as _late
+
+    mgr.late = _late.default_store()                       # scenes measured running late, per GPU (state dir)
     app[LOCAL_CONTROL] = local_control
     app[APP_URL] = app_url.rstrip("/")
     r = app.router
@@ -920,6 +930,7 @@ def make_app(*, config_dir: pathlib.Path, public_base: Optional[str] = None,
     r.add_delete("/dev/preview", dev_live_preview_stop)
     r.add_get("/dev/ratings", dev_ratings)
     r.add_get("/dev/taste", dev_taste)
+    r.add_get("/dev/late", dev_late)
     r.add_post("/dev/rate", dev_rate)
     r.add_get("/dev/plugins", dev_plugin_status)
     r.add_post("/dev/rescan", dev_rescan)

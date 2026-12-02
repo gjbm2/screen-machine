@@ -596,7 +596,8 @@ class Director:
 
     def _costed(self, kind: str, plugin: Optional[str]) -> float:
         """x a transition's weight by what it costs on this room's GPUs (measured: the calibration, the GPU's live
-        slowdown): 1.0 within its budget, far less over it; never 0 (degrade, never refuse)."""
+        slowdown), or a scene preset's (``plugin``: its name) by where it was measured running late and the effects
+        it brings: 1.0 when it fits, far less when not; never 0 (degrade, never refuse)."""
         if self.cost is None:
             return 1.0
         try:
@@ -813,7 +814,8 @@ class Director:
                             * self._rated("source", scenes[n].get("source")) * tasted(scenes[n].get("source"))
                             * tasted(scene_key(n))
                             * self._heard(scenes[n].get("source"))
-                            * self._section_fit(scenes[n].get("tags") or {}) * fresh(n), self.rng_scene, avoid,
+                            * self._section_fit(scenes[n].get("tags") or {}) * fresh(n)
+                            * self._costed("scene", n), self.rng_scene, avoid,
                             MIN_ROTATION,
                             adjust if favour or shun or floor else None)
         if got is None:

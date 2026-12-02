@@ -28,13 +28,17 @@ one photo).  The ``layout`` decides the panels:
 
 Which photo: a shuffled bag, the most engaging first and most often (appeal), performing and band shots before
 portraits (more so in a chorus), never one already on screen when another will do.  Decoding is a daemon thread
-(PIL, at most LOAD_PX); the render thread uploads at most one photo a frame and keeps MAX_SLOTS on the GPU.  No
+(PIL, at most LOAD_PX, niced; into pinned host memory), and a photo goes up to the GPU on a side copy stream: the
+render thread starts the copy, never waits for it, and draws the photo once its event says it is there (2 Dec: the
+synchronous upload of a 10 MB photo from pageable memory held the render thread behind the frames already queued,
+33-52 ms on the P4000; a leaving scene's queued decodes went on for seconds).  MAX_SLOTS photos stay on the GPU.  No
 photos: a dark palette wash.  ``tint`` washes them with the palette; vignette; intensity is the gain.
 """
 from __future__ import annotations
 
 import logging
 import math
+import os
 import queue
 import threading
 from typing import Optional
@@ -155,15 +159,33 @@ def _decode(path: str) -> tuple[np.ndarray, np.ndarray]:
     return rgba, bga
 
 
-class _Loader:
-    """Decodes photos off the render thread, one at a time."""
+def _pinned(rgba: np.ndarray, dev_id: Optional[int]) -> np.ndarray:
+    """The decoded photo in pinned (page-locked) host memory, so its upload is a real async copy; any trouble: as is."""
+    if dev_id is None:
+        return rgba
+    try:
+        import cupy as cp
+        import cupyx
+        cp.cuda.Device(dev_id).use()                     # this thread's current device: the render GPU's context
+        pin = cupyx.empty_pinned(rgba.shape, dtype=np.uint8)
+        pin[...] = rgba
+        return pin
+    except Exception:                                    # noqa: BLE001 - a plain upload instead
+        return rgba
 
-    def __init__(self) -> None:
+
+class _Loader:
+    """Decodes photos off the render thread, one at a time, niced (it shares the worker's CPU and GIL with the
+    render thread).  stop() drops what is still queued: a scene that has left decodes nothing more."""
+
+    def __init__(self, dev_id: Optional[int] = None) -> None:
         self.q: "queue.Queue[Optional[tuple]]" = queue.Queue()
         self.done: dict[str, tuple] = {}
         self.failed: set[str] = set()
         self.wanted: set[str] = set()
         self.lock = threading.Lock()
+        self.dev_id = dev_id
+        self.stopped = False
         self.t = threading.Thread(target=self._run, name="song-photos-decode", daemon=True)
         self.t.start()
 
@@ -184,16 +206,33 @@ class _Loader:
             self.done.pop(pid, None)
 
     def stop(self) -> None:
+        self.stopped = True
+        with self.lock:
+            self.wanted.clear()
+            self.done.clear()
+        try:
+            while True:
+                self.q.get_nowait()
+        except queue.Empty:
+            pass
         self.q.put(None)
 
     def _run(self) -> None:
+        try:
+            os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 19)   # this thread only (Linux)
+        except Exception:                                # noqa: BLE001 - as it is
+            pass
         while True:
             job = self.q.get()
-            if job is None:
+            if job is None or self.stopped:
                 return
             pid, path = job
+            with self.lock:
+                if pid not in self.wanted:               # forgotten meanwhile
+                    continue
             try:
-                got = _decode(path)
+                rgba, bga = _decode(path)
+                got = (_pinned(rgba, self.dev_id), bga)
             except Exception as e:                       # noqa: BLE001 - a broken file: never again
                 log.info("song photos: %s didn't decode (%s)", pid, type(e).__name__)
                 with self.lock:
@@ -201,7 +240,7 @@ class _Loader:
                     self.wanted.discard(pid)
                 continue
             with self.lock:
-                if pid in self.wanted:
+                if pid in self.wanted and not self.stopped:
                     self.done[pid] = got
 
 
@@ -289,7 +328,14 @@ class SongPhotos(Source):
         self.tex = cp.zeros(MAX_SLOTS, cp.uint64)
         self.bgp = cp.zeros(MAX_SLOTS, cp.uint64)
         self.dims = cp.zeros(2 * MAX_SLOTS, cp.int32)
-        self.loader = _Loader()
+        dev = getattr(ctx, "device", None)
+        dev_id = getattr(dev, "id", None)
+        try:
+            self.copy_stream = None if SYNC_DECODE else cp.cuda.Stream(non_blocking=True)
+        except Exception:                                # noqa: BLE001 - the synchronous upload
+            self.copy_stream = None
+        self.loader = _Loader(dev_id if self.copy_stream is not None else None)
+        self.uploading: dict[str, tuple] = {}  # photo id -> (rgba, bg, done event, host buffer) on its way up
         self.slots: dict[str, tuple] = {}      # photo id -> (rgba, bg) on the GPU
         self.slot_of: dict[str, int] = {}      # photo id -> its index in the pointer tables
         self.used: dict[str, int] = {}
@@ -315,6 +361,7 @@ class SongPhotos(Source):
         self.spawn_in = 0.0
         self.bg_pid: Optional[str] = None
         self.bg_t = 0.0
+        self._limbo: list = []                 # dropped while still uploading: kept until the copy is done
 
     # -- which photo next
     def _sync(self) -> None:
@@ -374,6 +421,9 @@ class SongPhotos(Source):
         self.slots.pop(pid, None)
         self.used.pop(pid, None)
         self.slot_of.pop(pid, None)
+        up = self.uploading.pop(pid, None)
+        if up is not None:
+            self._limbo.append(up)             # its copy may still run: kept until its event says done
         self.loader.forget(pid)
 
     def _slot(self, pid: str) -> Optional[tuple]:
@@ -395,10 +445,46 @@ class SongPhotos(Source):
                 return None
             self._drop(old)
         rgba, bg = got
+        if self.copy_stream is not None:
+            try:
+                self._upload(pid, rgba, bg)    # drawn from a later frame, once it is there
+                return None
+            except Exception as e:             # noqa: BLE001 - this source uploads synchronously from here on
+                log.warning("song photos: async upload failed (%s); uploading in the render thread", e)
+                self.copy_stream = None
         self.slots[pid] = (self.cp.asarray(rgba), self.cp.asarray(bg))
         self.slot_of[pid] = sorted(set(range(MAX_SLOTS)) - set(self.slot_of.values()))[0]
         self.used[pid] = self.tick
         return self.slots[pid]
+
+    def _upload(self, pid: str, rgba: np.ndarray, bg: np.ndarray) -> None:
+        """Start a photo's copy on the side stream.  Its GPU arrays come from the render stream's pool, so the copy
+        first waits for the render stream's queued work (that memory may have been freed by it just now)."""
+        cp, s = self.cp, self.copy_stream
+        g, gb = cp.empty(rgba.shape, cp.uint8), cp.empty(bg.shape, cp.uint8)
+        s.wait_event(cp.cuda.get_current_stream().record())
+        g.set(rgba, stream=s)
+        gb.set(bg, stream=s)
+        self.uploading[pid] = (g, gb, s.record(), rgba)
+
+    def _poll_uploads(self) -> None:
+        """Photos whose copy has finished go into the GPU slots (render thread, each frame; never waits)."""
+        self._limbo = [u for u in self._limbo if not u[2].done]
+        for pid, (g, gb, ev, _host) in list(self.uploading.items()):
+            if not ev.done:
+                continue
+            del self.uploading[pid]
+            keep = {p.pid for p in self.panels} | {p.pid for p, _, _ in self.leaving} | {pid, self.bg_pid}
+            while len(self.slots) >= MAX_SLOTS:
+                old = min((k for k in self.slots if k not in keep), key=lambda k: self.used.get(k, 0), default=None)
+                if old is None:
+                    break
+                self._drop(old)
+            if len(self.slots) >= MAX_SLOTS:
+                continue                       # no room now: asked for again later
+            self.slots[pid] = (g, gb)
+            self.slot_of[pid] = sorted(set(range(MAX_SLOTS)) - set(self.slot_of.values()))[0]
+            self.used[pid] = self.tick
 
     def _size(self, pid: str) -> tuple[int, int]:
         a = self.slots[pid][0]
@@ -633,6 +719,7 @@ class SongPhotos(Source):
         spd = max(float(p["speed"]), 0.0)
         motion = float(p["motion"]) * (0.4 + 0.6 * spd)
         self.drift = (self.drift + float(p["drift_speed"]) * spd * dt) % 10.0
+        self._poll_uploads()
         self._sync()
         ly = getattr(self.sound, "lyrics", None) if self.sound is not None else None
         line = ly.line if ly is not None and getattr(ly, "present", False) else -1
@@ -693,6 +780,13 @@ class SongPhotos(Source):
             self.loader.stop()
         except Exception:                                # noqa: BLE001
             pass
+        try:
+            if getattr(self, "copy_stream", None) is not None:
+                self.copy_stream.synchronize()           # no copy still writing into what is released below
+        except Exception:                                # noqa: BLE001
+            pass
+        self.uploading = {}
+        self._limbo = []
         self.slots.clear()
         self.panels = []
         self.leaving = []
