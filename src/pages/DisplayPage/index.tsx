@@ -900,11 +900,16 @@ function DisplayPage() {
   // Karaoke's lyrics (and, with output "screen", its sound) over everything, on the karaoke screen only (the panel's
   // Settings): karaoke/KaraokeLayer.tsx. Renders nothing unless the deployment's karaoke capability is on.
   // And this screen's sound being measured (docs/SOUND.md): the calibration's chirps, played here. SoundCalibration.tsx.
+  // ?karaoke=off unmounts the karaoke layer altogether (for A/Bs of its rendering cost on the TVs: KaraokeLayer.tsx's
+  // head note); on by default.
+  const karaokeOff = searchParams.get("karaoke") === "off";
   const karaokeLayer = (
     <>
-      <LayerBoundary name="karaoke" fallback={null}>
-        <KaraokeLayer screen={screenId} />
-      </LayerBoundary>
+      {!karaokeOff && (
+        <LayerBoundary name="karaoke" fallback={null}>
+          <KaraokeLayer screen={screenId} />
+        </LayerBoundary>
+      )}
       <LayerBoundary name="sound-calibration" fallback={null}>
         <SoundCalibration screen={screenId} />
       </LayerBoundary>

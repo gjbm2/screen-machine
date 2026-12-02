@@ -14,6 +14,25 @@
 //   latency) and the song's shift (automatic + the person's nudge). Lyrics only: the picture and lights follow the
 //   live mic's beat clock.
 // - data-sm-karaoke keeps it visible while live video is up (index.tsx ART_GUARD_CSS hides everything else).
+//
+// RENDERING BUDGET (measured on the kiosk, 1 Dec: Intel N95, sway, two Chromes each playing the 4K60 HEVC live
+// video as a zero-copy plane; both TVs in karaoke with lyrics). This layer sits over the live video, and anything
+// translucent or blurred over the video makes Chrome composite the whole 4K screen every frame, on a GPU that is
+// already ~30% busy with plain live. As first built (backdrop-filter cards, blurred text shadows and stroke, blur
+// in the enter/leave animations, a 72vh gradient band and a screen-wide radial pool behind the lyrics) it took the
+// GPU to 94-98% and dropped 13-20% of the video's frames, and sway stopped drawing an output for 10 s+ at a time.
+// Plain text over the video: 0.3-0.8% dropped. Plain live, no karaoke: 0.04-0.13%. Target with a song and lyrics on
+// both TVs: <= 0.5% dropped, GPU <= ~55% (both Chromes). So, in this layer and everything it draws:
+// - no backdrop-filter and no CSS filter (blur) anywhere, not even inside an animation;
+// - lyrics: an edge without blur (fx.ts: a stroke under the fill, or one hard shadow); behind them a compact dark
+//   pill, its own composited layer, rastered once per line change (its soft edge is a box-shadow drawn at raster
+//   time), never a screen-sized gradient;
+// - enter/leave: opacity and transform only; anything whose opacity or transform React moves each frame is
+//   will-change (composited), so the change is the compositor's and nothing is re-rastered;
+// - no layout reads each frame: the ball measures the words only while lines move (a line change), else reuses them;
+// - the hero intro: no mask-image (a black gradient over the picture, which sits on black anyway), no blur (a
+//   picture's blurred backdrop is a tiny canvas the compositor scales up).
+// Switches for A/Bs: fx.ts (?kback, ?ktext, window.__smKaraokeFx), ?karaoke=off (index.tsx).
 
 import { roomApi } from "@/components/room/roomLink";
 import { leaving, setSounding } from "./soundGate";
@@ -31,6 +50,7 @@ import {
 import { sound } from "@/shared/api/sound";
 import { Faces, JoinCard, LOW_FROM_S, NEXT_UP_S, NextUp, namesText } from "./JoinOverlays";
 import { Presence } from "./Presence";
+import { karaokeFx, textFx } from "./fx";
 
 const POLL_MS = 1000;
 const LYRICS_RETRY_MS = 4000;
@@ -897,7 +917,7 @@ function Curtain({
   const facts = [song.album, song.year].filter(Boolean).join(" · ");
   return (
     <>
-      {veil > 0.001 && <div style={{ position: "absolute", inset: 0, background: "#000", opacity: veil }} />}
+      {veil > 0.001 && <div style={{ position: "absolute", inset: 0, background: "#000", opacity: veil, willChange: "opacity" }} />}
       {/* With a singer's picture the singer is the star (owner, 28 Nov: "the intro photo of the singer should be more
           prominent than the song (60/40) ... a hero shot of the singer and then the song etc. below ... IFF we have a
           singer photo. if not, we can stay in 'less excitable' mode"): a riff picked for this song (else their
@@ -906,9 +926,16 @@ function Curtain({
         <HeroIntro card={card} photos={photos} singer={singer ?? ""} title={song.title} artist={song.artist} />
       )}
       {card > 0.001 && photos.length === 0 && (
-        <div style={{ ...introStyle, opacity: card, transform: `translate(-50%, -50%) scale(${0.96 + 0.04 * card})` }}>
+        <div
+          style={{
+            ...introStyle,
+            opacity: card,
+            transform: `translate(-50%, -50%) scale(${0.96 + 0.04 * card})`,
+            willChange: "transform, opacity",
+          }}
+        >
           {art && <img src={art} alt="" style={introArtStyle} />}
-          <div style={{ minWidth: 0, ...baseTextStyle }}>
+          <div style={{ minWidth: 0, ...textFx() }}>
             {/* The singer as big as the song (owner, 27 Nov: "show the name of the singer ... prominently"). */}
             {singer && (
               <div
@@ -942,11 +969,11 @@ function Curtain({
         </div>
       )}
       {corner > 0.001 && (
-        <div style={{ ...cornerStyle, opacity: corner }}>
+        <div style={{ ...cornerStyle, opacity: corner, willChange: "opacity" }}>
           {art && (
             <img src={art} alt="" style={{ width: "9vh", height: "9vh", borderRadius: "0.8vh", objectFit: "cover" }} />
           )}
-          <div style={{ minWidth: 0, ...baseTextStyle }}>
+          <div style={{ minWidth: 0, ...textFx() }}>
             <div style={{ fontSize: "min(2.4vw, 40px)", fontWeight: 800, lineHeight: 1.1 }}>{song.title}</div>
             {song.artist && <div style={{ fontSize: "min(1.6vw, 26px)", opacity: 0.85 }}>{song.artist}</div>}
           </div>
@@ -980,7 +1007,7 @@ function HeroIntro({
   const font = "'Segoe UI', 'Helvetica Neue', Arial, sans-serif";
   const two = photos.length > 1;
   const songLine = (size: number, align: CSSProperties["textAlign"] = "left") => (
-    <div style={{ textAlign: align, ...baseTextStyle }}>
+    <div style={{ textAlign: align, ...textFx() }}>
       <div style={{ fontSize: `min(${size}vw, ${Math.round(size * 17)}px)`, fontWeight: 700, lineHeight: 1.1, ...BALANCE }}>
         {title}
       </div>
@@ -1002,16 +1029,19 @@ function HeroIntro({
     ));
   const v = heroLayout();
   const grow = `scale(${0.97 + 0.03 * card})`;
-  const backdrop = <img src={photos[0]} alt="" style={heroBackdropStyle} />;
+  const backdrop = <SoftBackdrop src={photos[0]} />;
   return (
-    <div style={{ position: "absolute", inset: 0, opacity: card, overflow: "hidden", fontFamily: font }} data-hero={v}>
+    <div
+      style={{ position: "absolute", inset: 0, opacity: card, overflow: "hidden", fontFamily: font, willChange: "opacity" }}
+      data-hero={v}
+    >
       {v === "a" && (
         <>
           {backdrop}
-          <div style={{ position: "absolute", left: "6vw", top: "7vh", display: "flex", transform: grow, transformOrigin: "left center" }}>
+          <div style={{ position: "absolute", left: "6vw", top: "7vh", display: "flex", transform: grow, transformOrigin: "left center", willChange: "transform" }}>
             {pics("72vh")}
           </div>
-          <div style={{ position: "absolute", left: two ? "52vw" : "46vw", right: "5vw", top: "43%", transform: "translateY(-50%)", ...baseTextStyle }}>
+          <div style={{ position: "absolute", left: two ? "52vw" : "46vw", right: "5vw", top: "43%", transform: "translateY(-50%)", ...textFx() }}>
             <div style={{ fontSize: "min(1.6vw, 28px)", fontWeight: 700, letterSpacing: "0.3em", opacity: 0.85 }}>NOW SINGING</div>
             <div style={{ fontSize: "min(9vw, 170px)", fontWeight: 900, lineHeight: 0.95, color: "#ffd65a", marginTop: "1vh", ...BALANCE }}>
               {singer}
@@ -1025,25 +1055,26 @@ function HeroIntro({
         <>
           <div style={{ position: "absolute", inset: 0, background: "#000" }} />
           {/* the picture fills the right of the screen and fades into the dark, a film's title card */}
+          {/* (was a mask-image to transparent over the black: the same look as a black gradient laid over the
+              picture, without a mask pass each frame) */}
           <div style={{ position: "absolute", top: 0, bottom: 0, right: 0, width: "66vw", display: "flex", justifyContent: "flex-end" }}>
             {photos.slice(0, 2).map((u) => (
-              <img
+              <div
                 key={u}
-                src={u}
-                alt=""
-                style={{
-                  height: "100%",
-                  width: two ? "33vw" : "66vw",
-                  objectFit: "cover",
-                  objectPosition: "50% 25%",
-                  transform: grow,
-                  WebkitMaskImage: "linear-gradient(to right, transparent 0%, #000 35%)",
-                  maskImage: "linear-gradient(to right, transparent 0%, #000 35%)",
-                }}
-              />
+                style={{ position: "relative", height: "100%", width: two ? "33vw" : "66vw", transform: grow, willChange: "transform" }}
+              >
+                <img src={u} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "50% 25%", display: "block" }} />
+                <div
+                  style={{
+                    position: "absolute",
+                    inset: "-1px",
+                    background: "linear-gradient(to right, #000 0%, rgba(0,0,0,0) 35%)",
+                  }}
+                />
+              </div>
             ))}
           </div>
-          <div style={{ position: "absolute", left: "6vw", width: "48vw", bottom: "24vh", ...baseTextStyle }}>
+          <div style={{ position: "absolute", left: "6vw", width: "48vw", bottom: "24vh", ...textFx() }}>
             <div style={{ fontSize: "min(10vw, 190px)", fontWeight: 900, lineHeight: 0.9, color: "#ffd65a", ...BALANCE }}>{singer}</div>
             <div style={{ marginTop: "3vh", opacity: 0.9 }}>{songLine(2.2)}</div>
           </div>
@@ -1059,10 +1090,10 @@ function HeroIntro({
               background: "radial-gradient(ellipse 38% 55% at 50% 52%, rgba(255,230,160,0.28), transparent 70%)",
             }}
           />
-          <div style={{ position: "absolute", left: 0, right: 0, top: "4vh", textAlign: "center", ...baseTextStyle }}>
+          <div style={{ position: "absolute", left: 0, right: 0, top: "4vh", textAlign: "center", ...textFx() }}>
             <div style={{ fontSize: "min(8vw, 150px)", fontWeight: 900, lineHeight: 1, color: "#ffd65a", ...BALANCE }}>{singer}</div>
           </div>
-          <div style={{ position: "absolute", left: 0, right: 0, top: "20vh", display: "flex", justifyContent: "center", transform: grow }}>
+          <div style={{ position: "absolute", left: 0, right: 0, top: "20vh", display: "flex", justifyContent: "center", transform: grow, willChange: "transform" }}>
             {pics("58vh")}
           </div>
           <div style={{ position: "absolute", right: "5vw", bottom: "24vh", width: "24vw" }}>{songLine(1.9, "right")}</div>
@@ -1072,7 +1103,7 @@ function HeroIntro({
         <>
           {backdrop}
           {/* a magazine cover: the picture big in the middle, the name as the masthead over it, the song a cover line */}
-          <div style={{ position: "absolute", left: 0, right: 0, top: "3vh", display: "flex", justifyContent: "center", transform: grow }}>
+          <div style={{ position: "absolute", left: 0, right: 0, top: "3vh", display: "flex", justifyContent: "center", transform: grow, willChange: "transform" }}>
             {pics("78vh", { borderRadius: "0.6vh" })}
           </div>
           <div
@@ -1087,15 +1118,15 @@ function HeroIntro({
               lineHeight: 1,
               letterSpacing: "-0.02em",
               textTransform: "uppercase",
-              ...baseTextStyle,
+              ...textFx(),
               color: "#ffd65a",
-              textShadow: "0 0.04em 0.12em rgba(0,0,0,0.7)",
+              textShadow: "0 0.04em 0 rgba(0,0,0,0.7)",
             }}
           >
             {singer}
           </div>
           <div style={{ position: "absolute", left: "6vw", bottom: "26vh", width: "22vw" }}>
-            <div style={{ fontSize: "min(1.4vw, 24px)", fontWeight: 800, letterSpacing: "0.25em", color: "#ffd65a", ...baseTextStyle }}>
+            <div style={{ fontSize: "min(1.4vw, 24px)", fontWeight: 800, letterSpacing: "0.25em", color: "#ffd65a", ...textFx() }}>
               TONIGHT
             </div>
             {songLine(2)}
@@ -1205,12 +1236,25 @@ function Lyrics({
   const onBigWord = useCallback(register(bigIdx), [bigIdx]); // eslint-disable-line react-hooks/exhaustive-deps
   const onSmallWord = useCallback(register(smallIdx), [smallIdx]); // eslint-disable-line react-hooks/exhaustive-deps
   const outRef = useRef<HTMLDivElement>(null);
-  const was = useRef<{ big: number | null; small: number | null; smallRect: DOMRect | null; bigRect: DOMRect | null }>({
+  const pillRef = useRef<HTMLDivElement>(null);
+  const was = useRef<{
+    big: number | null;
+    small: number | null;
+    smallRect: DOMRect | null;
+    bigRect: DOMRect | null;
+    pillRect: DOMRect | null;
+  }>({
     big: null,
     small: null,
     smallRect: null,
     bigRect: null,
+    pillRect: null,
   });
+  // Layout is read only while the lines move (a change of lines and the animations after it) and now and then to
+  // stay honest (a resize, a font arriving): never every frame (the kiosk's budget, head note).
+  const measureUntil = useRef(0);
+  const measuredAt = useRef(0);
+  const ballSize = useRef(0);
   // The finished line leaves from exactly where it was, at exactly its width (so its words wrap as they did: owner,
   // 25 Nov: "don't change its line wrapping ... it should just move up and fade away").
   const leaving = useRef<{ idx: number; until: number; rect: DOMRect | null } | null>(null);
@@ -1222,6 +1266,9 @@ function Lyrics({
   const outKey = leaving.current?.idx;
   useLayoutEffect(() => {
     const prev = was.current;
+    const now = performance.now();
+    const changed = bigChanged || smallChanged;
+    if (changed) measureUntil.current = now + MORPH_MS + 160 + 420 + 120; // the morph, the small line's delayed entry
     if (bigChanged && bigRef.current) {
       const to = bigRef.current.getBoundingClientRect();
       const from = prev.small === bigIdx ? prev.smallRect : null;
@@ -1251,25 +1298,57 @@ function Lyrics({
         ],
         { duration: 420, delay: bigChanged ? 160 : 0, easing: EASE_OUT, fill: "backwards" },
       );
+    // The pill behind the lines goes to its new size with them: it snaps there in layout (one raster) and is
+    // carried from its old box by a transform (the compositor's), never resized frame by frame.
+    const pill = pillRef.current;
+    let pillRect = prev.pillRect;
+    if (changed && pill) {
+      const to = pill.getBoundingClientRect();
+      const from = prev.pillRect;
+      if (from && to.width > 0 && to.height > 0 && from.width > 0 && from.height > 0) {
+        const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+        const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+        const sx = from.width / to.width;
+        const sy = from.height / to.height;
+        if (Math.abs(dx) > 1 || Math.abs(dy) > 1 || Math.abs(sx - 1) > 0.01 || Math.abs(sy - 1) > 0.01)
+          pill.animate(
+            [{ transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` }, { transform: "none" }],
+            { duration: MORPH_MS, easing: EASE_OUT },
+          );
+      }
+      pillRect = to;
+    }
+    const fresh = changed || now < measureUntil.current || now - measuredAt.current > MEASURE_EVERY_MS;
+    if (fresh) measuredAt.current = now;
     was.current = {
       big: bigIdx,
       small: smallIdx,
-      smallRect: smallRef.current?.getBoundingClientRect() ?? null,
-      bigRect: bigRef.current?.getBoundingClientRect() ?? null,
+      smallRect: fresh ? (smallRef.current?.getBoundingClientRect() ?? null) : prev.smallRect,
+      bigRect: fresh ? (bigRef.current?.getBoundingClientRect() ?? null) : prev.bigRect,
+      pillRect: fresh ? (pill?.getBoundingClientRect() ?? pillRect) : pillRect,
     };
-    placeBall();
+    placeBall(fresh);
   });
 
   /** The ball, each frame: where the words are now (a line sliding into place carries its words with it), then
    *  where the ball is between them. */
-  function placeBall() {
+  function placeBall(fresh: boolean) {
     const el = ballRef.current;
     if (!el) return;
     // On the screen's own coordinates (the ball is position: fixed): the lyrics block's top moves as its lines change
-    // height, so positions remembered against it would go stale.
-    const size = el.offsetHeight;
+    // height, so positions remembered against it would go stale. Measured when `fresh` (the lines moving, or every
+    // MEASURE_EVERY_MS) or a word on screen was never measured; otherwise the last measure stands (nothing has moved).
+    let unseen = false;
+    for (const [key, w] of wordEls.current)
+      if (w.isConnected && !wordPos.current.has(key)) {
+        unseen = true;
+        break;
+      }
+    const measure = fresh || unseen || !ballSize.current;
+    if (measure) ballSize.current = el.offsetHeight;
+    const size = ballSize.current;
     const seen: [string, DOMRect][] = [];
-    for (const [key, w] of wordEls.current) if (w.isConnected) seen.push([key, w.getBoundingClientRect()]);
+    if (measure) for (const [key, w] of wordEls.current) if (w.isConnected) seen.push([key, w.getBoundingClientRect()]);
     const firstRow = new Map<string, number>(); // each line's top row
     for (const [key, r] of seen) {
       const li = key.split(":")[0];
@@ -1363,8 +1442,8 @@ function Lyrics({
   useLayoutEffect(() => {
     outRef.current?.animate(
       [
-        { transform: "none", opacity: 1, filter: "blur(0px)" },
-        { transform: "translateY(-38%) scale(0.92)", opacity: 0, filter: "blur(5px)" }, // it evaporates
+        { transform: "none", opacity: 1 },
+        { transform: "translateY(-38%) scale(0.92)", opacity: 0 }, // it evaporates (no blur: the kiosk's budget)
       ],
       { duration: LEAVE_MS, easing: EASE_IN_OUT, fill: "forwards" },
     );
@@ -1372,7 +1451,6 @@ function Lyrics({
 
   return (
     <div style={lyricsBoxStyle}>
-      <div aria-hidden style={{ ...bandStyle, opacity: bigLine || small ? 1 : 0 }} />
       <div
         style={{
           position: "relative",
@@ -1410,7 +1488,9 @@ function Lyrics({
             />
           </div>
         )}
-        <div aria-hidden style={{ ...backdropStyle, opacity: bigLine || small ? 1 : 0 }} />
+        {karaokeFx().back === "pill" && (
+          <div ref={pillRef} aria-hidden style={{ ...pillStyle, opacity: bigLine || small ? 1 : 0 }} />
+        )}
         {bigLine ? (
           <div
             ref={bigRef}
@@ -1511,6 +1591,7 @@ const HOP_SHARE = 0.85; // of a short gap between words: the hop takes most of i
 const DOT_LEAD_S = 0.5; // its hop in from the left, ending on the first word after a break
 const DOT_EXIT_S = 0.45; // its hop off to the right, after the last word before a break
 const SQUASH_S = 0.14;
+const MEASURE_EVERY_MS = 500; // the ball re-reads where the words are at least this often while nothing moves
 const BALL_EM = 0.3; // the ball's size, of the sung line's font (dotStyle's width and height)
 const REST_GAP = 0.25; // between the resting ball and the letters, of the ball's size
 
@@ -1653,12 +1734,12 @@ function Line({
               ref={onWord ? (el) => onWord(k, el) : undefined}
               style={{ position: "relative", display: "inline-block" }}
             >
-              <span style={hue ? { ...baseTextStyle, color: hue.base } : baseTextStyle}>{tok}</span>
+              <span style={hue ? { ...textFx(), color: hue.base } : textFx()}>{tok}</span>
               {prog && (
                 <span
                   aria-hidden
                   style={{
-                    ...baseTextStyle,
+                    ...textFx(),
                     ...sungStyle,
                     ...(hue ? { color: hue.sung } : null),
                     clipPath: `inset(-50% ${100 - prog[k] * 100}% -50% 0)`,
@@ -1738,7 +1819,8 @@ function PartTag({ text, voice, opacity, lift }: { text: string; voice: DuetPart
         letterSpacing: "0.04em",
         whiteSpace: "nowrap",
         opacity,
-        ...baseTextStyle,
+        willChange: "opacity",
+        ...textFx(),
         color: DUET_HUES[voice].sung,
       }}
     >
@@ -1763,7 +1845,7 @@ function CountDots({ seconds }: { seconds: number }) {
         fontWeight: 800,
         letterSpacing: "0.5em",
         lineHeight: 1.2,
-        ...baseTextStyle,
+        ...textFx(),
       }}
     >
       {"●".repeat(n)}
@@ -1778,7 +1860,7 @@ function CountIn({ seconds, total }: { seconds: number; total: number }) {
   const n = Math.max(0, Math.min(COUNT_IN_S, Math.ceil(seconds)));
   if (seconds <= COUNT_IN_S)
     return (
-      <div style={{ fontSize: lineFont(), fontWeight: 800, lineHeight: 1.3, letterSpacing: "0.4em", ...baseTextStyle }}>
+      <div style={{ fontSize: lineFont(), fontWeight: 800, lineHeight: 1.3, letterSpacing: "0.4em", ...textFx() }}>
         {"●".repeat(n) || " "}
       </div>
     );
@@ -1792,7 +1874,7 @@ function CountIn({ seconds, total }: { seconds: number; total: number }) {
         fontSize: lineFont(false),
         fontWeight: 700,
         lineHeight: 1.6,
-        ...baseTextStyle,
+        ...textFx(),
       }}
     >
       <span>♪</span>
@@ -1811,10 +1893,13 @@ function CountIn({ seconds, total }: { seconds: number; total: number }) {
             left: 0,
             top: 0,
             bottom: 0,
-            width: `${(left * 100).toFixed(2)}%`,
+            width: "100%",
             borderRadius: "0.5vh",
             background: "#ffd23f",
-            boxShadow: "0 0 0.4vh rgba(0,0,0,0.6)",
+            // drained by a transform (the compositor's), not a width (a raster each frame)
+            transform: `scaleX(${left.toFixed(4)})`,
+            transformOrigin: "0 50%",
+            willChange: "transform",
           }}
         />
       </span>
@@ -1840,7 +1925,7 @@ function UpNext({
     <div style={{ ...lyricsBoxStyle, bottom: "6vh" }}>
       <div
         style={{
-          ...baseTextStyle,
+          ...textFx(),
           position: "relative",
           fontSize: "min(2.6vw, 40px)",
           opacity: 0.9,
@@ -1876,11 +1961,6 @@ const lyricsBoxStyle: CSSProperties = {
   gap: "0.6vh",
   fontFamily: "'Segoe UI', 'Helvetica Neue', Arial, sans-serif",
 };
-const baseTextStyle: CSSProperties = {
-  color: "#fff",
-  textShadow: "0 0 0.12em #000, 0 0 0.3em rgba(0,0,0,0.85), 0 0.05em 0.1em #000",
-  WebkitTextStroke: "0.02em rgba(0,0,0,0.6)",
-};
 const introStyle: CSSProperties = {
   position: "absolute",
   left: "50%",
@@ -1891,15 +1971,46 @@ const introStyle: CSSProperties = {
   maxWidth: "86vw",
   fontFamily: "'Segoe UI', 'Helvetica Neue', Arial, sans-serif",
 };
-const heroBackdropStyle: CSSProperties = {
-  position: "absolute",
-  inset: 0,
-  width: "100%",
-  height: "100%",
-  objectFit: "cover",
-  filter: "blur(48px) brightness(0.42) saturate(1.3)",
-  transform: "scale(1.25)",
-};
+/** A picture's blurred, darkened backdrop (hero layouts a, c, d) without a CSS filter (a 4K blur(48px) each frame
+ *  over the live video: head note): the picture drawn once, softened, into a tiny canvas, which the compositor scales
+ *  up to the screen (the scaling itself blurs it). */
+const SOFT_W = 64;
+const SOFT_H = 36;
+function SoftBackdrop({ src }: { src: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    let dead = false;
+    const img = new Image();
+    img.decoding = "async";
+    img.onload = () => {
+      const ctx = c.getContext("2d");
+      if (dead || !ctx || !img.naturalWidth) return;
+      // cover: the middle of the picture at the screen's shape
+      const s = Math.max(SOFT_W / img.naturalWidth, SOFT_H / img.naturalHeight);
+      const w = img.naturalWidth * s;
+      const h = img.naturalHeight * s;
+      ctx.fillStyle = "#000";
+      ctx.fillRect(0, 0, SOFT_W, SOFT_H);
+      ctx.filter = "blur(1.5px) brightness(0.42) saturate(1.3)"; // once, on 64x36 pixels
+      ctx.drawImage(img, (SOFT_W - w) / 2, (SOFT_H - h) / 2, w, h);
+    };
+    img.src = src;
+    return () => {
+      dead = true;
+      img.onload = null;
+    };
+  }, [src]);
+  return (
+    <canvas
+      ref={ref}
+      width={SOFT_W}
+      height={SOFT_H}
+      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", background: "#000", display: "block" }}
+    />
+  );
+}
 const heroPictureStyle: CSSProperties = {
   aspectRatio: "3 / 4",
   objectFit: "cover",
@@ -1926,36 +2037,27 @@ const cornerStyle: CSSProperties = {
   maxWidth: "60vw",
   fontFamily: "'Segoe UI', 'Helvetica Neue', Arial, sans-serif",
 };
-/** A soft dark pool behind the lyrics (owner, 25 Nov: "20% dark blurry area behind them (no sharp edges) to improve
- *  legibility on complex dynamic rendered backgrounds"; 26 Nov: deeper, over every scene; "more spread out and a bit more
- *  pronounced"): darker in the middle, to nothing at the edges, sized to the
- *  lines it sits behind (a wrapped line, the next line). Darkens only: no backdrop blur over the live render. */
-const backdropStyle: CSSProperties = {
+/** The dark behind the lyric lines (owner, 25 Nov: "20% dark blurry area behind them (no sharp edges) to improve
+ *  legibility on complex dynamic rendered backgrounds"; 26 Nov: deeper, over every scene, "more spread out and a bit
+ *  more pronounced"). It was a 72vh gradient band plus a screen-wide radial pool, which cost the live video 2% of its
+ *  frames on the kiosk (head note); now one compact pill round the lines (the sung one and the next), darkest behind
+ *  the words, its edge feathered by a box-shadow (drawn once when it is rastered, at a line change), its own
+ *  composited layer (will-change), moved to each new size with a transform (Lyrics). */
+const PILL_ALPHA = 0.58;
+const pillStyle: CSSProperties = {
   position: "absolute",
   zIndex: -1,
-  left: "-22vw",
-  right: "-22vw",
-  top: "-16vh",
-  bottom: "-12vh",
-  background:
-    "radial-gradient(closest-side, rgba(0,0,0,0.5), rgba(0,0,0,0.42) 40%, rgba(0,0,0,0.24) 68%, rgba(0,0,0,0.08) 86%, rgba(0,0,0,0))",
+  left: "-2.6vw",
+  right: "-2.6vw",
+  top: "-1.6vh",
+  bottom: "-1.6vh",
+  borderRadius: "3.2vh",
+  background: `rgba(0,0,0,${PILL_ALPHA})`,
+  boxShadow: `0 0 3.2vh 1.6vh rgba(0,0,0,${PILL_ALPHA})`,
   pointerEvents: "none",
+  transformOrigin: "50% 50%",
+  willChange: "transform, opacity",
   transition: "opacity 0.6s ease",
-};
-/** The lyrics' part of the screen, a shade darker, over every scene (owner, 26 Nov: "more local contrast for the
- *  lyrics ... a black faded area for the lyric area of the screen -- not too conspicuous"; "it's a general problem"):
- *  from the bottom edge, fading to nothing above the lines; the pool (backdropStyle) darkens the words' own place more. */
-const bandStyle: CSSProperties = {
-  position: "absolute",
-  zIndex: -1,
-  left: 0,
-  right: 0,
-  bottom: "-7vh",
-  height: "72vh",
-  background:
-    "linear-gradient(to top, rgba(0,0,0,0.5), rgba(0,0,0,0.44) 30%, rgba(0,0,0,0.26) 55%, rgba(0,0,0,0.1) 78%, rgba(0,0,0,0))",
-  pointerEvents: "none",
-  transition: "opacity 0.8s ease",
 };
 /** The leaving line: just above the big one, out of the layout. */
 const leaveStyle: CSSProperties = {

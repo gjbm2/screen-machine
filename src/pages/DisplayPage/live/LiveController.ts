@@ -13,7 +13,7 @@
 // timer, for failure cuts); the ack goes out right after the flip.
 import type { CtlStore } from "../control/store";
 import type { Ack, ArtVisibleReason, LiveAttach, LiveStats } from "../control/protocol";
-import { MseLivePlayer } from "./MseLivePlayer";
+import { MseLivePlayer, releaseLiveVideo } from "./MseLivePlayer";
 import { probeCaps } from "../control/caps";
 
 const WARMUP_TIMEOUT_MS = 8_000;
@@ -348,6 +348,18 @@ export class LiveController {
     if (s.exitTimer) clearTimeout(s.exitTimer);
     s.warmTimer = s.exitTimer = null;
     s.player.destroy();
+    // Any other live <video> still in the layer (a player whose teardown was missed) goes too: each one holds a 4K
+    // hardware decoder on the kiosk. The current session's own video, if another session is mounted, stays.
+    const keep = this.cur && this.cur !== s ? this.cur.player.video : null;
+    const layer = this.deps.liveLayer();
+    let swept = 0;
+    if (layer)
+      for (const v of Array.from(layer.querySelectorAll<HTMLVideoElement>("video[data-sm-live]")))
+        if (v !== keep) {
+          releaseLiveVideo(v);
+          swept++;
+        }
+    if (swept) this.deps.event("stray-videos-released", { session: s.attach.session, count: swept });
     if (s.visible) {
       // Should not happen (finish() flips first), but never leave a hidden art stack over nothing.
       this.deps.setArtHidden(false);

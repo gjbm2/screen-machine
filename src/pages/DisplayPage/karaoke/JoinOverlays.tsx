@@ -8,17 +8,20 @@
 //   NEXT_UP_S, and as a song starts it says how long until the next singer is on (owner, 27 Nov: "a countdown bar
 //   probably so next singer knows how long they have").
 
-import type { CSSProperties } from "react";
+//
+// Drawn over the live video, so cheap to composite (KaraokeLayer.tsx's head note): solid dark cards (no backdrop
+// blur: that alone cost the kiosk 7-12% of the video's frames), one hard text shadow, the bar drained by a transform.
+
+import { memo, type CSSProperties } from "react";
 import { QRCodeSVG } from "qrcode.react";
+import { CARD_TEXT } from "./fx";
 
 export const NEXT_UP_S = 30; // the next-up banner, this long before the song's end
 export const LOW_FROM_S = 20; // the small join code, from this far into a song with nothing after it
 
 const FONT = "'Segoe UI', 'Helvetica Neue', Arial, sans-serif";
-const textStyle: CSSProperties = {
-  color: "#fff",
-  textShadow: "0 0 0.12em #000, 0 0 0.3em rgba(0,0,0,0.85), 0 0.05em 0.1em #000",
-};
+const textStyle: CSSProperties = CARD_TEXT;
+const CARD_FILL = "rgba(0,0,0,0.72)"; // was 0.55 over a backdrop blur: a touch darker without the blur
 
 /** Names as said aloud: "Clare", "Clare & Tom", "Clare, Tom & Ann". */
 export function namesText(names: string[] | undefined | null): string {
@@ -55,7 +58,16 @@ export function Faces({ photos, size }: { photos: string[]; size: string }) {
 /** The address without its scheme, for reading off the screen. */
 const shortUrl = (url: string) => url.replace(/^https?:\/\//, "");
 
-export function JoinCard({ url, small = false, opacity = 1 }: { url: string; small?: boolean; opacity?: number }) {
+/** (memo: the layer redraws each frame while a song is up; the code itself never changes) */
+export const JoinCard = memo(function JoinCard({
+  url,
+  small = false,
+  opacity = 1,
+}: {
+  url: string;
+  small?: boolean;
+  opacity?: number;
+}) {
   const qr = small ? "13vh" : "26vh";
   return (
     <div
@@ -69,8 +81,7 @@ export function JoinCard({ url, small = false, opacity = 1 }: { url: string; sma
         gap: small ? "1.2vw" : "2vh",
         padding: small ? "1.2vh 1.2vw" : "3vh 2.4vw",
         borderRadius: small ? "1.6vh" : "2.4vh",
-        background: "rgba(0,0,0,0.55)",
-        backdropFilter: "blur(6px)",
+        background: CARD_FILL,
         fontFamily: FONT,
         opacity,
         maxWidth: small ? "34vw" : "30vw",
@@ -94,7 +105,7 @@ export function JoinCard({ url, small = false, opacity = 1 }: { url: string; sma
       </div>
     </div>
   );
-}
+});
 
 export function NextUp({
   title,
@@ -128,8 +139,7 @@ export function NextUp({
         maxWidth: "46vw",
         padding: "1.4vh 1.6vw",
         borderRadius: "1.6vh",
-        background: "rgba(0,0,0,0.55)",
-        backdropFilter: "blur(6px)",
+        background: CARD_FILL,
         borderLeft: "0.5vh solid rgba(255,214,90,0.95)",
         fontFamily: FONT,
         opacity,
@@ -162,9 +172,13 @@ export function NextUp({
           <div
             style={{
               height: "100%",
-              width: `${Math.max(0, Math.min(1, left)) * 100}%`,
+              width: "100%",
               borderRadius: "0.3vh",
               background: "rgba(255,214,90,0.95)",
+              // drained by a transform (the compositor's), not a width (a raster each frame)
+              transform: `scaleX(${Math.max(0, Math.min(1, left)).toFixed(4)})`,
+              transformOrigin: "0 50%",
+              willChange: "transform",
             }}
           />
         </div>

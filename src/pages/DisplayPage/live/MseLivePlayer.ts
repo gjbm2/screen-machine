@@ -9,6 +9,15 @@
 //   * latency is shed only by a hard jump: buffer > 2x target for 2 s -> currentTime = end - target;
 //   * a hole in the timeline (server drop-to-keyframe) is skipped by seeking to the next range;
 //   * teardown frees the decoder: close socket, abort SourceBuffer, removeAttribute('src'), load(), remove.
+//     (Checked on the kiosk 1 Dec: after teardown no <video> is left in the page's heap, Runtime.queryObjects. The
+//     DevTools Media panel/CDP Media domain keeps listing ended players as history: that is not a decoder held.)
+//     LiveController.teardown also sweeps any other live <video> left in the layer (releaseLiveVideo).
+//
+// Over the video (owner/kiosk budget): the video is a zero-copy plane on the kiosk (Intel N95, sway, 4K60 HEVC).
+// Nothing on it or its ancestors may carry CSS effects (October). Whatever is drawn OVER it is composited with it
+// every frame, so it is the overlay's cost that decides whether frames drop: the karaoke layer was measured on
+// 1 Dec at 13-20% dropped as first built and ~0.5% as plain text (budget and rules: karaoke/KaraokeLayer.tsx's head
+// note). Keep overlays opaque-or-small, unblurred, and moved by transform/opacity only.
 import { mimeFor, mseSupported } from "../control/caps";
 import type { LiveAttach } from "../control/protocol";
 import { mediaSocketUrl } from "../secureUrls";
@@ -55,6 +64,24 @@ interface Chunk {
   init: boolean;
   keyTime: number | null;
   hasFrame: boolean;
+}
+
+/** Let a live <video> go: paused, no source, load() (which drops its media player and the hardware decoder it holds),
+ *  and out of the page. Safe on any video, any number of times. */
+export function releaseLiveVideo(v: HTMLVideoElement): void {
+  try {
+    v.pause();
+  } catch {
+    /* ignore */
+  }
+  try {
+    v.removeAttribute("src");
+    v.srcObject = null;
+    v.load();
+  } catch {
+    /* ignore */
+  }
+  v.remove();
 }
 
 export class MseLivePlayer {
@@ -220,17 +247,15 @@ export class MseLivePlayer {
       /* not open any more */
     }
     try {
-      v.pause();
+      this.sb?.removeEventListener("updateend", this.onUpdateEnd);
     } catch {
-      /* ignore */
+      /* gone */
     }
-    v.removeAttribute("src");
-    v.load(); // releases the decoder (VA-API on the kiosk)
+    releaseLiveVideo(v); // pause, drop src, load(): releases the decoder (VA-API on the kiosk); then out of the page
     if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
     this.objectUrl = null;
     this.sb = null;
     this.ms = null;
-    v.remove();
   }
 
   // -- media socket --------------------------------------------------------------------------------
