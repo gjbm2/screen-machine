@@ -329,9 +329,16 @@ words matched / share of the heard words matched / share of the lyrics' words ma
   Wannabe: kept as the second choice when float16 can't load); raising a quiet stem's level (nothing more heard).
 - Paced at 0.4 (a screen live) Wannabe took 25 s instead of 12 s, the same words.
 - Line starts against the fit from the kept hearing: median 0.00-0.23 s. More than 2 s apart: 3 lines in Wannabe's
-  opening patter (the old engine heard two of its four repeats, the new one three, and its lines sit within a
-  second of the beat), 2 in I Wanna Dance with Somebody's ad-libbed opening, 1 in Sex on Fire ("Taste it", now
-  where it is heard), none in Mr. Brightside. openai-whisper itself, run twice, moves 0-2 lines that far.
+  opening patter (placed ~2.5 s earlier, by the upload's own spacing from the "I wanna" run the new engine hears at
+  12.8 s; not checked by ear), 2 in I Wanna Dance with Somebody's ad-libbed opening, 1 in Sex on Fire ("Taste it",
+  now where it is heard), none in Mr. Brightside. openai-whisper itself, run twice, moves 0-2 lines that far.
+- What luck decides: Wannabe's first 17 s (a laugh, then fast patter) fails Whisper's own checks at every
+  temperature up to 1.0, so what is heard there is one random draw, with either engine: openai-whisper matched
+  293-320 of the song's words over three runs, faster-whisper 293-329 over four seeds and 328-357 unseeded (five
+  samples a temperature or ten made no difference). The seed (`SEED`) makes it the same draw each time; the opening's
+  line starts moved about a second or less between seeds, because unheard lines are placed by the upload's spacing.
+  Between seeds the other songs matched 307-315 (I Wanna Dance with Somebody), 72-75 (Sex on Fire) and 270 each
+  time (Mr. Brightside); on the first two, a near-identical upload was sometimes the one chosen.
 
 ## Not yet
 
