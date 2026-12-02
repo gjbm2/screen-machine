@@ -269,3 +269,94 @@ def test_the_lanes_overlap_songs_and_stages_and_keep_the_vocal_until_its_readers
     timing = [m for m in quiet if "prep timing" in m]
     assert len(timing) == 2 and all("separate" in m and "hear" in m and "(tool 0.3" in m and "words" in m
                                     and "encode" in m for m in timing), timing
+
+
+# ------------------------------------------------------------------ a Library-only song gives way (owner, 2 Dec)
+def test_only_a_library_song_gives_way_and_only_to_a_queued_one_waiting(tmp_path):
+    st = Store(tmp_path / "state.json")
+    lib = st.add_song({"kind": "text", "q": "import"})["id"]
+    lib2 = st.add_song({"kind": "text", "q": "import 2"})["id"]
+    q1 = st.add_song({"kind": "text", "q": "first"})["id"]
+    q2 = st.add_song({"kind": "text", "q": "second"})["id"]
+    st.queue_add(q1)
+    w = W.Worker(st)
+    on = W.Prep(lib, tmp_path / lib)
+    w.staged[lib2] = W.Prep(lib2, tmp_path / lib2)
+    assert w.queued_waiting(on) is None                                    # a Library-only song waiting: no
+    st.queue_add(q2)
+    assert w.queued_waiting(on) is None                                    # queued, but not fetched yet: no
+    w.staged[q2] = W.Prep(q2, tmp_path / q2)
+    assert w.queued_waiting(on) == q2                                      # fetched and waiting: yes
+    assert w.queued_waiting(W.Prep(q1, tmp_path / q1)) is None             # a queued song never gives way
+    st.queue_add(lib)                                                      # queued to sing meanwhile: it no longer does
+    assert w.queued_waiting(on) is None
+
+
+def test_a_library_song_on_the_gpu_gives_way_to_a_queued_one(tmp_path, monkeypatch, quiet):
+    st = Store(tmp_path / "state.json")
+    lib = st.add_song({"kind": "text", "q": "L"})["id"]                    # the overnight import's
+    monkeypatch.setattr(W, "song_dir", lambda sid: tmp_path / sid)
+    monkeypatch.setattr(W, "analyse_later", lambda *a: None)
+    monkeypatch.setattr(W, "audio_seconds", lambda f: 200.0)
+    monkeypatch.setattr(W, "mean_db", lambda f: -20.0)
+    monkeypatch.setattr(pace, "screens_live", lambda: False)
+    ev, lock = [], threading.Lock()
+
+    def mark(what, sid):
+        with lock:
+            ev.append((time.monotonic(), what, sid))
+
+    w = W.Worker(st)
+    monkeypatch.setattr(w.duets, "want", lambda sid: None)
+    monkeypatch.setattr(w, "resolve", lambda req: {"url": "u-" + req["q"], "video_id": "v-" + req["q"],
+                                                   "artist": "X", "title": req["q"], "duration": 200.0})
+
+    def download(url, d):
+        mark("download", d.name)
+        time.sleep(0.05)
+        (d / "source.m4a").write_bytes(b"x")
+        return d / "source.m4a"
+    monkeypatch.setattr(W.src, "download_audio", download)
+    monkeypatch.setattr(W.src, "lrclib_lyrics", lambda *x: None)
+    monkeypatch.setattr(W.src, "lrclib_candidates", lambda *x: [])
+    monkeypatch.setattr(W.subprocess, "run", lambda cmd, **k: (tmp_path / cmd[-1]).write_bytes(b"w"))
+    stopped = {}
+    monkeypatch.setattr(w, "stop_gpu_tool", lambda p: stopped.setdefault(p.sid, threading.Event()).set())
+
+    def separate(audio, d):                                                # a tool: asks its share each tick
+        mark("sep+", d.name)
+        stop = stopped.setdefault(d.name, threading.Event())
+        t_end = time.time() + (5.0 if d.name == lib and not any(e[1] == "sep-" for e in ev) else 0.1)
+        while time.time() < t_end:
+            pace.current()
+            if stop.wait(0.05):
+                stop.clear()
+                mark("killed", d.name)
+                raise W.SourceError("Removing the vocal failed: killed")
+        for x in ("instrumental", "vocals"):
+            (d / f"{x}.wav").write_bytes(b"w")
+        mark("sep-", d.name)
+    monkeypatch.setattr(w, "separate", separate)
+    monkeypatch.setattr(w, "encode", lambda wav, out: out.write_bytes(b"m"))
+    words = [{"w": f"word{i}", "t0": i * 1.5, "t1": i * 1.5 + 1.0} for i in range(100)]
+    monkeypatch.setattr(W, "hear", lambda vocal, tl=None: mark("hear", vocal.parent.name) or words)
+    monkeypatch.setattr(W, "add_word_times", lambda lines, vocal, shift: None)
+
+    w.start_lanes()
+    t_end = time.time() + 10
+    while time.time() < t_end and not any(e[1] == "sep+" for e in ev):
+        time.sleep(0.02)
+    q = st.add_song({"kind": "text", "q": "Q"})["id"]                      # a singer's song, while L separates
+    st.queue_add(q)
+    t_end = time.time() + 15
+    while time.time() < t_end and not all(st.s["songs"][x]["status"] == "ready" for x in (lib, q)):
+        time.sleep(0.05)
+    assert [st.s["songs"][x]["status"] for x in (lib, q)] == ["ready", "ready"], [st.s["songs"][x] for x in (lib, q)]
+    order = [(what, s) for _t, what, s in sorted(ev)]
+    assert order.index(("killed", lib)) < order.index(("sep+", q))         # L stopped, then Q at once
+    assert order.index(("hear", q)) < [i for i, e in enumerate(order) if e == ("sep+", lib)][1]   # Q done first
+    assert [e for e in order if e[0] == "download"] == [("download", lib), ("download", q)]       # L kept its WAV
+    assert sum(1 for e in order if e == ("sep+", lib)) == 2                # its stage started over
+    assert any("gives way on the GPU to" in m and lib in m and q in m for m in quiet)
+    assert any(lib in m and "prep timing" in m and "gave way 1x" in m for m in quiet)
+    assert not any("crashed" in m or "failed" in m for m in quiet)

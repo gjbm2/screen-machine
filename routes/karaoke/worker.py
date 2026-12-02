@@ -13,7 +13,9 @@ ready        the song can be played (lyrics.json written, the WAVs gone, once th
 
 While one song is on the GPU, the next one's download and lookups run, so it reaches the GPU the moment the first
 leaves it. The GPU takes the song whose turn is soonest (a song queued to sing before a Library-only one; in the
-queue, the earlier one; Play now on one being prepared puts it at the top); one already started is never cut short.
+queue, the earlier one; Play now on one being prepared puts it at the top). A Library-only song on the GPU gives way
+to a song queued to sing that is waiting for it (its tool stopped, it waits again, its stage starts over); a song
+queued to sing is never cut short.
 How much of the GPU it may take while something plays live: karaoke/pace.py. A failure marks the song failed with a
 reason a person can read; Retry queues it again. One line a song at ready ("prep timing") gives each stage's seconds.
 """
@@ -265,21 +267,25 @@ def add_word_times(lines: list[dict], vocal: Path, shift: float) -> None:
     info(f"karaoke: word timing {sum(1 for w in res.get('lines') or [] if w)}/{len(lines)} lines in {res.get('seconds')} s")
 
 
+class GaveWay(Exception):
+    """A Library-only song's GPU stage was stopped for a song someone queued to sing (Worker.give_way)."""
+
+
 class Restarted(Exception):
     """The song's preparation was restarted (Worker.restart) while this run had it."""
 
 
-def _tool_pids(match: str, orphans_only: bool = False) -> list[int]:
+def _tool_pids(match: str, orphans_only: bool = False, tools: tuple[str, ...] = ()) -> list[int]:
     """The processes whose command line names ``match`` (a song's folder, or the songs' root): the karaoke tools this
     worker started (yt-dlp, the separator, Whisper, the aligner, ffmpeg). ``orphans_only``: those left without their
-    Flask (parent 1)."""
+    Flask (parent 1). ``tools``: only those running one of these scripts."""
     out = []
     for proc in Path("/proc").iterdir():
         if not proc.name.isdigit() or int(proc.name) == os.getpid():
             continue
         try:
             cmd = (proc / "cmdline").read_bytes().replace(b"\0", b" ").decode("utf-8", "replace")
-            if match not in cmd:
+            if match not in cmd or (tools and not any(t in cmd for t in tools)):
                 continue
             if orphans_only and int((proc / "stat").read_text().rsplit(")", 1)[1].split()[1]) != 1:
                 continue
@@ -438,6 +444,8 @@ class Prep:
         self.tl = Timeline()
         self.encoder: threading.Thread | None = None
         self.encode_error: BaseException | None = None
+        self.gave_way: str | None = None                 # the queued song its GPU stage was stopped for
+        self.gave_way_n = 0
 
     @property
     def length(self) -> float | None:
@@ -623,8 +631,11 @@ class Worker:
         try:
             self.gpu(p)
         except Exception as e:  # noqa: BLE001
-            self._failed(sid, e)
-            self._leave(sid)
+            if p.gave_way and sid not in self._restart:  # stopped for a song someone queued: it waits again
+                self._wait_again(p)
+            else:
+                self._failed(sid, e)
+                self._leave(sid)
             return
         finally:
             self.current, self.on_gpu = None, None
@@ -718,10 +729,60 @@ class Worker:
         return 1.0
 
     def share_tick(self, p: Prep) -> float:
+        """Asked every second while one of the song's GPU tools runs (pace.Paced): its share; and a Library-only song
+        gives way here to a song someone queued."""
         share = self.prep_share(p.sid)
         if p.progress is not None:
             p.progress.tick(share)
+        if not p.gave_way:
+            first = self.queued_waiting(p)
+            if first:
+                self.give_way(p, first)
         return share
+
+    # ------------------------------------------------------------ a Library-only song gives way (owner, 2 Dec)
+    def queued_waiting(self, p: Prep) -> str | None:
+        """When ``p`` (on the GPU) is Library only and a song someone queued to sing has been fetched and waits for
+        the GPU: that song. Never for a song that is itself queued to sing (a queued one waits for a queued one)."""
+        with self.store.lock:
+            to_come = {e["song_id"] for e in self.store.to_come()}
+        if p.sid in to_come:
+            return None
+        with self.lk:
+            staged = list(self.staged)
+        return next((k for k in self.need_order(staged) if k in to_come), None)
+
+    def give_way(self, p: Prep, first: str) -> None:
+        """Stop ``p``'s GPU tool (its stage starts again from its beginning later; the download, the WAV and every
+        stage it finished are kept) so ``first`` takes the GPU at once."""
+        p.gave_way = first
+        with self.store.lock:
+            songs = self.store.s["songs"]
+            a, b = (songs.get(p.sid) or {}).get("title"), (songs.get(first) or {}).get("title")
+        stage = p.progress.stage if p.progress is not None and p.progress.stage else "next stage"
+        info(f"karaoke: {p.sid} ({a}, Library only) gives way on the GPU to {first} ({b}), queued to sing: its "
+             f"{stage} stops and starts again after")
+        self.stop_gpu_tool(p)
+
+    def stop_gpu_tool(self, p: Prep) -> None:
+        _end(_tool_pids(str(p.d), tools=(SEPARATE.name, TRANSCRIBE.name, ALIGN.name)))
+
+    def _yield_point(self, p: Prep) -> None:
+        """Between GPU stages: a Library-only song gives way before starting the next one."""
+        if not p.gave_way:
+            first = self.queued_waiting(p)
+            if first:
+                p.gave_way = first
+                info(f"karaoke: {p.sid} (Library only) gives way on the GPU to {first}, queued to sing")
+        if p.gave_way:
+            raise GaveWay(p.gave_way)
+
+    def _wait_again(self, p: Prep) -> None:
+        p.gave_way, p.gave_way_n, p.staged_at = None, p.gave_way_n + 1, time.time()
+        self.store.update_song(p.sid, status="separating", detail="gave way to a song queued to sing; waiting again")
+        with self.lk:
+            self.staged[p.sid] = p
+            self.lk.notify_all()
 
     def careful_share(self) -> float:
         return pace.CAREFUL_SHARE if self.live() else 1.0
@@ -825,15 +886,27 @@ class Worker:
         and each word timed. Reads vocals.wav; finish() removes it."""
         sid, d, wav = p.sid, p.d, p.wav
         if p.staged_at is not None:
-            p.tl.t["gpu_wait"] = time.time() - p.staged_at
+            p.tl.t["gpu_wait"] = p.tl.t.get("gpu_wait", 0.0) + time.time() - p.staged_at
+            p.staged_at = None
+        if p.gave_way_n:                                 # again after giving way: what its stopped stage left goes
+            for t in d.glob("tmp*"):
+                if t.is_dir():
+                    shutil.rmtree(t, ignore_errors=True)
+            p.stems = all((d / f"{x}.wav").is_file() for x in ("instrumental", "vocals"))
+            if p.encoder is not None:
+                p.encoder.join()
         p.progress = p.tl.progress = pace.Progress(self.est, p.length,
                                                    pace.GPU_STAGES[1:] if p.stems else pace.GPU_STAGES)
         self.step(sid, "separating", "removing the lead vocal")
+        self._yield_point(p)
         if not p.stems:
             with p.tl.stage("separate", gpu=True):
                 self.separate(wav, d)
+        if p.gave_way:                                   # stopped mid-separation
+            raise GaveWay(p.gave_way)
         with p.tl.stage("lead"):
             self.check_lead(sid, d, wav)                 # may separate again, every voice out
+        self._yield_point(p)
         p.encoder = threading.Thread(target=self._encode_both, args=(p,), name=f"karaoke-encode-{sid}", daemon=True)
         p.encoder.start()
 
@@ -847,9 +920,12 @@ class Worker:
             lyrics_doc = fit_lyrics(p.cands, d / "vocals.wav", duration, lyrics_doc, meta.get("title") or "",
                                     meta.get("artist") or "", tl=p.tl)
         except Exception as e:  # noqa: BLE001  (the looked-up lyrics as they came, lined up the old way)
-            info(f"karaoke: {sid} hearing the words failed: {e}")
+            if not p.gave_way:
+                info(f"karaoke: {sid} hearing the words failed: {e}")
         if sid in self._restart:
             raise Restarted()
+        if p.gave_way:                                   # stopped while hearing or timing the words
+            raise GaveWay(p.gave_way)
         if lyrics_doc.get("source") in ("fitted", "heard"):
             self.store.update_song(sid, offset_ms=0)
             info(f"karaoke: {sid} lyrics {lyrics_doc['source']} {lyrics_doc.get('fit')}")
@@ -861,11 +937,15 @@ class Worker:
                 info(f"karaoke: {sid} lyric alignment skipped: {e}")
             lyrics_doc["auto_shift_s"], lyrics_doc["auto_confidence"] = shift, round(conf, 2)
             self.store.update_song(sid, offset_ms=int(shift * 1000))
+            self._yield_point(p)
             try:
                 with p.tl.stage("words", gpu=True):
                     add_word_times(lyrics_doc["lines"], d / "vocals.wav", shift)
             except Exception as e:  # noqa: BLE001  (lines then sweep evenly)
-                info(f"karaoke: {sid} word timing skipped: {e}")
+                if not p.gave_way:
+                    info(f"karaoke: {sid} word timing skipped: {e}")
+            if p.gave_way:
+                raise GaveWay(p.gave_way)
         p.lyrics_doc = lyrics_doc
 
     def _encode_both(self, p: Prep) -> None:
@@ -915,7 +995,8 @@ class Worker:
         length = (p.progress.length if p.progress else None) or p.length or 0
         info(f"karaoke: {sid} prep timing {now - p.t0:.1f} s"
              + (f" ({now - asked:.0f} s since asked)" if asked else "")
-             + f", {length:.0f} s song, {how}: " + p.tl.line(TIMELINE, BESIDE))
+             + f", {length:.0f} s song, {how}: " + p.tl.line(TIMELINE, BESIDE)
+             + (f"; gave way {p.gave_way_n}x" if p.gave_way_n else ""))
         analyse_later(sid, d)
         self.duets.want(sid)
 

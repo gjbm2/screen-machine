@@ -137,7 +137,11 @@ for the laptop rig (owner: the birthday karaoke on 5 Dec). Capability `karaoke`;
   hearing; the song is ready once those are done too (the WAVs go only then: the encodes, the hearing and the word
   timing all read `vocals.wav`). So while one song is on the GPU the next is downloaded and looked up, and reaches the
   GPU the moment the first leaves it. The GPU takes the song whose turn is soonest: queued to sing before Library
-  only, in the queue the earlier one, Play now on one being prepared first; a started one is never cut short. Library
+  only, in the queue the earlier one, Play now on one being prepared first. A Library-only song on the GPU gives way
+  (owner, 2 Dec: a singer's song waited 44 s behind an import's): when a song queued to sing has been fetched and
+  waits for the GPU, the Library-only song's tool is stopped, it waits again with its download and finished stages
+  kept, and the stage it was in starts over later ("gives way on the GPU to ..." in the log). A song queued to sing is
+  never cut short, not even for another. Library
   only songs are fetched at most `AHEAD` (2) ahead of the GPU; a song queued to sing always as soon as it can be.
   The careful pass runs only when no song waits to be prepared, and gives way when one comes.
   - **Pace** (`pace.py`, the owner's policy, 27 Nov): flat out when nothing plays live; paced (`PREP_SHARE`) while
