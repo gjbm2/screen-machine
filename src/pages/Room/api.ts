@@ -538,9 +538,9 @@ export class RoomApi {
     return this.json<{ removed: string }>("DELETE", `/api/v1/plugs/${encodeURIComponent(plug)}`);
   }
 
-  /** Look for plugs on the house network (~15 s). */
+  /** Look for plugs on the house network (~15 s, up to ~25 s while it reads the Tapo plugs' names). */
   scanPlugs() {
-    return this.json<PlugScan>("POST", "/api/v1/plugs/scan", {});
+    return this.json<PlugScan>("POST", "/api/v1/plugs/scan", {}, undefined, 60_000);
   }
 
   /** Get keys from Smart Life: start with the app's User Code; qr is what the app scans. */
@@ -550,10 +550,13 @@ export class RoomApi {
 
   /** Has the app approved it yet? Once done, every Tuya plug's key is kept. */
   smartLifePoll(token: string, userCode: string) {
+    // (the room reads the account's devices once approved: a few seconds)
     return this.json<{ done: boolean; devices?: { device_id: string; name: string; product_name?: string; key: boolean }[] }>(
       "POST",
       `/api/v1/plugs/smartlife/${encodeURIComponent(token)}`,
       { user_code: userCode },
+      undefined,
+      30_000,
     );
   }
 
