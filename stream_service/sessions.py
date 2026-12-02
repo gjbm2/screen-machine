@@ -707,9 +707,21 @@ class Session(EngineListener):
     def followers(self) -> list["Session"]:
         return self.room_peers() if self.room_leader() is self else []
 
+    ROOM_OK_S = 1.0
+
     def room_ok(self, kind: str, plugin: Optional[str]) -> bool:
-        """The directors' vetted pool: what every screen in the room may show."""
-        return self.auto_ok(kind, plugin) and all(p.auto_ok(kind, plugin) for p in self.room_peers())
+        """The directors' vetted pool: what every screen in the room may show.  Kept ROOM_OK_S per plug-in (a pick
+        asks it for each of ~660 presets, and each answer reads every peer's vetting and calibration: 1 Dec, the
+        control loop held 90-120 ms at a refill while it relays the TVs' media)."""
+        now = time.monotonic()
+        memo = getattr(self, "_room_ok_memo", None)
+        if memo is None or now - memo[0] >= self.ROOM_OK_S:
+            memo = self._room_ok_memo = (now, {})
+        k = (kind, plugin)
+        ok = memo[1].get(k)
+        if ok is None:
+            ok = memo[1][k] = self.auto_ok(kind, plugin) and all(p.auto_ok(kind, plugin) for p in self.room_peers())
+        return ok
 
     def room_status(self) -> Optional[dict]:
         if not self.room:
@@ -1442,6 +1454,7 @@ class Session(EngineListener):
             (e.get("transition") is None or pk["trans_spec"].name == e["transition"])
 
     FILL_RETRY_S = 5.0
+    FILL_BUDGET_S = 0.012   # the tick's refill: stop after the pick that passes this, the rest on the next ticks
 
     def _replan(self) -> None:
         """The direction or the pool moved: the director picks its own entries again (the owner's stay)."""
@@ -1475,10 +1488,17 @@ class Session(EngineListener):
                 q.add("effect", {"effect": got[0], "origin": "auto", "why": got[1],
                                  "why_words": self._why("effect", got[0])}, at=0)
 
-    def _upnext_fill(self, now: float, need: int = 0) -> None:
+    def _upnext_fill(self, now: float, need: int = 0, budget_s: Optional[float] = None) -> None:
         """Top the queue up with the director's picks (``need``: at least that many scenes even with scene
-        picking off, for Next).  Loop thread, no awaits."""
+        picking off, for Next).  Loop thread, no awaits.  ``budget_s`` (the tick): stop after the pick that passes
+        it and go on at the next tick, so the loop (which relays the TVs' media) is never held for a whole refill
+        (1 Dec: 4 scene + 3 effect picks in one go held it 90-124 ms and both TVs stalled)."""
         q, d, fd, presets = self.upnext, self.director, self.fx_director, self.mgr.presets
+        t0 = time.perf_counter()
+
+        def spent() -> bool:
+            return budget_s is not None and time.perf_counter() - t0 >= budget_s
+
         if d.auto is None:
             q.clear()
             return
@@ -1502,10 +1522,12 @@ class Session(EngineListener):
                                 "transition_origin": "auto" if t else None, "why": got[1],
                                 "why_words": self._why("scene", got[0])})
                 prev_t = t[0] if t else prev_t
+                if spent():
+                    return
         else:
             q.drop_auto("scene")
         if fd.enabled:
-            while len(q.effects) < EFFECTS_AHEAD and now >= self._fill_retry["effect"]:
+            while len(q.effects) < EFFECTS_AHEAD and now >= self._fill_retry["effect"] and not spent():
                 got = fd.ahead(now, self.fx.stack, presets.effects, lambda n: self.mgr.cost_ms("effect", n),
                                self.pixels_ratio(), tuple(e["effect"] for e in q.effects))
                 if got is None:         # nothing else fits the bus now: look again later, not every tick
@@ -2024,7 +2046,7 @@ class Session(EngineListener):
         self._hud_sync(now)
         if self.state == "live" and not self.exited:
             self._build_tick(now)
-            self._upnext_fill(now)
+            self._upnext_fill(now, budget_s=self.FILL_BUDGET_S)
             self._upnext_emit()
             self._taste_tick(now)
         if armed and self._auto_task is None and not self.inflight and self.pending is None:

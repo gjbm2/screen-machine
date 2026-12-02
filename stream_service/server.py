@@ -821,6 +821,7 @@ async def diag(request: web.Request) -> web.Response:
     return web.json_response({"host": h, "gpus": gpu_list, "sessions": out, "verdict": dg.verdict(h, gpu_list, out),
                               "plugin_errors": mgr.plugin_error_list(),
                               "slow": {"trips": mgr.slow_trips, "plugins": mgr.slow_runtime_list()},
+                              "loop": lw.stats() if (lw := getattr(mgr, "loopwatch", None)) is not None else None,
                               "scope_feed": mgr.scope_feed.stats() if getattr(mgr, "scope_feed", None) else None})
 
 
@@ -965,6 +966,9 @@ def make_app(*, config_dir: pathlib.Path, public_base: Optional[str] = None,
 
     async def on_startup(app: web.Application) -> None:
         mgr.loop = asyncio.get_running_loop()
+        from .loopwatch import LoopWatch
+
+        mgr.loopwatch = LoopWatch(mgr.loop).start()   # logs where the loop was when held (it relays the TVs' media)
         app[TASKS] = [asyncio.create_task(mgr.reaper()), asyncio.create_task(presets_watch(app)),
                       asyncio.create_task(mgr.ticker()), asyncio.create_task(plugins_watch(app))]
         from .library import vetting
@@ -994,6 +998,8 @@ def make_app(*, config_dir: pathlib.Path, public_base: Optional[str] = None,
     async def on_shutdown(app: web.Application) -> None:
         for task in app[TASKS]:
             task.cancel()
+        if getattr(mgr, "loopwatch", None) is not None:
+            mgr.loopwatch.stop()
         await app[PREVIEWS].close()
         await app[BATCH].close()
         await mgr.shutdown()      # session.ended events go out first ...

@@ -54,6 +54,19 @@ async def test_director_plans_ahead_and_next_plays_the_head(client):
     assert p["scenes"][0]["id"] == scenes[1]["id"]
 
 
+async def test_the_tick_refills_a_pick_at_a_time_within_its_budget(client):
+    """1 Dec: a whole refill (4 scenes + 3 effects) held the control loop 90-124 ms, and the loop relays the TVs'
+    media.  With a budget the refill stops after the pick that passes it and goes on at the next ticks."""
+    sid, s, eng = await live(client, auto=AUTO)
+    s.upnext.clear()
+    s._upnext_fill(time.monotonic(), budget_s=0.0)
+    assert len(s.upnext.scenes) == 1 and len(s.upnext.effects) == 0             # one pick, then the next tick
+    for _ in range(SCENES_AHEAD + EFFECTS_AHEAD):
+        s._upnext_fill(time.monotonic(), budget_s=0.0)
+    assert len(s.upnext.scenes) == SCENES_AHEAD
+    assert s.room_ok("source", s.mgr.presets.scenes[s.upnext.scenes[0]["scene"]]["source"])   # (kept a second)
+
+
 async def test_owner_edits_are_kept_and_played(client):
     sid, s, eng = await live(client, auto=AUTO)
     s._upnext_fill(time.monotonic())
