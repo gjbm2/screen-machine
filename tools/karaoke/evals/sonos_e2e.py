@@ -56,6 +56,12 @@ QUIET_DB = 8.0                   # paused/stopped: the mic this much under the p
 FLOOR: Optional[float] = None    # the room's level before the song (set at Play)
 
 
+def quiet_judgeable(loud: Optional[float]) -> bool:
+    """The song stands far enough over the room (5 dB) for the mic to tell paused from playing; under that (a very low
+    volume) the Sonos's own transport state is the evidence and the mic check is not judged."""
+    return loud is not None and (FLOOR is None or loud - FLOOR >= 5.0)
+
+
 def went_quiet(loud: Optional[float], quiet: Optional[float]) -> bool:
     """Paused or stopped: the mic QUIET_DB under the playing level, or, when the song is quiet in the room (a low
     volume: 1 Dec at 15 the test song was ~7 dB over the room), most of the way down to the room's own floor."""
@@ -262,6 +268,11 @@ def sync(r: Run, step: str, tape: MicTape, results: list, song: dict) -> Optiona
                 f"covers {cover:.0%})")
         return None
     med = float(np.median(got))
+    # a reading far from the rest is a false match (smsound.chirps.FALSE_MATCH_S, as the calibrator judges it): at a
+    # low volume (2 Dec, 10) a few chirps matched noise and put the spread at ±1 s round a median of 0
+    near = [g for g in got if abs(g - med) <= C.FALSE_MATCH_S * 1000]
+    if len(near) >= 3:
+        got, med = near, float(np.median(near))
     spread = float(np.median(np.abs(np.array(got) - med)))
     results.append({"step": step, "ms": round(med, 1), "spread_ms": round(spread, 1), "n": len(got)})
     r.check(step, "sync", abs(med) <= SYNC_OK_MS and spread <= 30,
@@ -415,7 +426,11 @@ def main() -> int:
         r.check("pause", "Sonos paused within 1 s", ms is not None, f"{ms} ms ({rd[0] if rd else '?'})", ms=ms)
         time.sleep(2.0)
         quiet = tape.level_db(time.time() - 1.2, time.time() - 0.2)
-        r.check("pause", "room goes quiet", went_quiet(loud, quiet),
+        if not quiet_judgeable(loud):
+            print(f"  (not judged: pause: the song is only {None if loud is None or FLOOR is None else round(loud - FLOOR, 1)} dB "
+                  f"over the room; the Sonos's own state is the evidence)", flush=True)
+        else:
+            r.check("pause", "room goes quiet", went_quiet(loud, quiet),
                 f"{loud} -> {quiet} dB", loud=loud, quiet=quiet)
         p1 = player()
         time.sleep(0.5)
@@ -525,7 +540,11 @@ def main() -> int:
         time.sleep(2.0)
         quiet = tape.level_db(time.time() - 1.2, time.time() - 0.2)
         bg = background_since(t_stop)                 # the karaoke mode's music between songs (by design)
-        r.check("stop", "room goes quiet (or the mode's background music plays)", bg or went_quiet(loud, quiet),
+        if not quiet_judgeable(loud):
+            print(f"  (not judged: stop: the song is only {None if loud is None or FLOOR is None else round(loud - FLOOR, 1)} dB "
+                  f"over the room; the Sonos's own state is the evidence)", flush=True)
+        else:
+            r.check("stop", "room goes quiet (or the mode's background music plays)", bg or went_quiet(loud, quiet),
                 f"{loud} -> {quiet} dB" + (", background music on" if bg else ""))
         dv = driver()
         r.check("stop", "no driver error", not dv.get("error"), str(dv.get("error")))
