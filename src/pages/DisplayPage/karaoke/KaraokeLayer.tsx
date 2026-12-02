@@ -526,6 +526,8 @@ export function KaraokeLayer({ screen, device, demo = false }: { screen?: string
         return; // Flask restarting: next time
       }
       if (dead || !n) return;
+      // the rehearsal can carry a look under trial (fx.ts's switches), for watching it on a screen as it is
+      if (n.demo && n.fx) (globalThis as unknown as { __smKaraokeFx?: object }).__smKaraokeFx = n.fx;
       setNow(n);
       const e = engine.current;
       const p = n.player;
@@ -1532,6 +1534,7 @@ function Lyrics({
         {karaokeFx().back === "pill" && (
           <div ref={pillRef} aria-hidden style={{ ...pillStyle, opacity: bigLine || small ? 1 : 0 }} />
         )}
+        {karaokeFx().back === "band" && <div aria-hidden style={{ ...bandStyle, opacity: bigLine || small ? 1 : 0 }} />}
         {bigLine ? (
           <div
             ref={bigRef}
@@ -2088,6 +2091,22 @@ const cornerStyle: CSSProperties = {
  *  frames on the kiosk (head note); now one compact pill round the lines (the sung one and the next), darkest behind
  *  the words, its edge feathered by a box-shadow (drawn once when it is rastered, at a line change), its own
  *  composited layer (will-change), moved to each new size with a transform (Lyrics). */
+/** The old soft band (owner, 2 Dec: "I LIKED the old aesthetic which was subtle and less clumsy"): the same fade up
+ *  from the bottom edge, 40vh tall instead of 72vh and without the screen-wide pool, its own layer that never changes
+ *  size (rastered once; only its opacity moves), so its cost is only its area blended over the video. */
+const bandStyle: CSSProperties = {
+  position: "absolute",
+  zIndex: -1,
+  left: 0,
+  right: 0,
+  bottom: "-7vh", // the lyrics box sits 7vh up: from the screen's bottom edge
+  height: "40vh",
+  background:
+    "linear-gradient(to top, rgba(0,0,0,0.55), rgba(0,0,0,0.46) 30%, rgba(0,0,0,0.26) 60%, rgba(0,0,0,0.08) 85%, rgba(0,0,0,0))",
+  pointerEvents: "none",
+  willChange: "opacity",
+  transition: "opacity 0.8s ease",
+};
 const PILL_ALPHA = 0.58;
 const pillStyle: CSSProperties = {
   position: "absolute",

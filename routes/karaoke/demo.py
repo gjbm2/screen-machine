@@ -60,7 +60,9 @@ def now(st, view: Optional[dict] = None) -> Optional[dict]:
     x = t % CYCLE_S
     settings = {**(view or st.settings_view()), "output": None, "autoplay": True}
     base: dict[str, Any] = {"settings": settings, "calibration": None, "background": [], "queued_after": 1, "now": t,
-                            "join": {"url": None, "room_karaoke": True}, "intro_picture": None, "demo": True}
+                            "join": {"url": None, "room_karaoke": True}, "intro_picture": None, "demo": True,
+                            # the look under trial (fx.ts): the old soft band behind the lyrics (owner, 2 Dec)
+                            "fx": {"back": "band"}}
 
     def entry(song: dict, singers: list[str]) -> dict:
         return {"id": song["id"], "title": song.get("title"), "artist": song.get("artist"), "singers": singers,

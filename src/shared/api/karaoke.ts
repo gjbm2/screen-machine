@@ -201,6 +201,8 @@ export interface KaraokeNow {
   now: number;
   /** The rehearsal (routes/karaoke/demo.py): for this page's ?karaoke=demo, or this screen switched to it. */
   demo?: boolean;
+  /** The rehearsal's look under trial (fx.ts's switches). */
+  fx?: { back?: 'pill' | 'band' | 'none'; text?: 'outline' | 'shadow' | 'ring' | 'none' };
 }
 
 export interface LyricLine {

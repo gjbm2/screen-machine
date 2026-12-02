@@ -1,6 +1,7 @@
 // The karaoke layer's look switches, for A/Bs on the TVs (rendering budget: KaraokeLayer.tsx's head note).
 //
-//   ?kback=pill (default) | none        the dark pill behind the lyric lines, or nothing behind them
+//   ?kback=pill (default) | band | none the dark pill behind the lyric lines; the old soft band up from the bottom
+//                                       (shorter, fixed: owner, 2 Dec); or nothing behind them
 //   ?ktext=outline (default) | shadow | ring | none
 //                                       outline: a dark stroke painted under the fill (no blur);
 //                                       shadow: one hard drop shadow; ring: four hard shadows; none: plain text
@@ -10,11 +11,11 @@
 
 import type { CSSProperties } from "react";
 
-export type KBack = "pill" | "none";
+export type KBack = "pill" | "band" | "none";
 export type KText = "outline" | "shadow" | "ring" | "none";
 export type KFx = { back: KBack; text: KText };
 
-const BACKS: KBack[] = ["pill", "none"];
+const BACKS: KBack[] = ["pill", "band", "none"];
 const TEXTS: KText[] = ["outline", "shadow", "ring", "none"];
 let fromUrl: KFx | null = null;
 
