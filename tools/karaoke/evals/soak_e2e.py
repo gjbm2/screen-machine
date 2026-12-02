@@ -209,6 +209,7 @@ def main() -> int:
     ap.add_argument("--new", type=int, default=4, help="songs to download and prepare while singing")
     ap.add_argument("--play-s", type=float, default=100.0, help="each song plays this long, then Next (the last: "
                                                                  "to its end)")
+    ap.add_argument("--pool", help="a JSON file of [artist, title] pairs to ask for (default: CANDIDATES)")
     ap.add_argument("--json")
     a = ap.parse_args()
     r = Run()
@@ -294,14 +295,19 @@ def main() -> int:
                           {"artist": first["artist"], "title": first["title"], "duration": first.get("duration"),
                            "queue": "now"})
         r.check("play", f"play {first['title']}", code == 200, f"HTTP {code} {str(body)[:100]}")
-        for artist, title in CANDIDATES:
+        pool = CANDIDATES
+        if a.pool:                                       # [[artist, title], ...]: songs not in the library yet
+            pool = [tuple(x) for x in json.loads(Path(a.pool).expanduser().read_text())]
+        for artist, title in pool:
             if len(new_ids) >= a.new:
                 break
             if (artist.lower(), title.lower()) in have:
                 continue
             code, res, ms = timed("GET", f"{FLASK}/api/karaoke/search?q={urlq(artist + ' ' + title)}&limit=5")
+            # the act itself, not a cover or a duet re-record that names it (1 Dec: "Calum Scott & Whitney Houston")
             row = next((x for x in (res or {}).get("results") or []
-                        if artist.split()[0].lower().strip(",") in str(x.get("artist") or "").lower()
+                        if str(x.get("artist") or "").lower().strip() == artist.lower()
+                        and str(x.get("title") or "").lower().startswith(title.lower()[:12])
                         and not x.get("have")), None)
             if row is None:
                 print(f"  (search: {artist} - {title}: nothing new, HTTP {code})", flush=True)
