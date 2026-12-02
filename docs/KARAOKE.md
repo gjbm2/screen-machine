@@ -89,7 +89,7 @@ for the laptop rig (owner: the birthday karaoke on 5 Dec). Capability `karaoke`;
 | Lights follow the song | `show_service/song_loop.py` (the loopback, below), `KaraokeFeed.loop_state`; its check and calibration step: `tools/karaoke/evals/loopback_check.py` (`smsound/align.py`) |
 | Speaker delay | `routes/karaoke/calibrate.py`: chirps from the output windows, timed by show_service's live mic samples (WS `/v1/levels?wave`) |
 | Lyrics and alignment | `routes/karaoke/lyrics.py`: LRC → lines; `best_fit`: the upload that fits what is sung, timed to it |
-| Hearing the vocal | `tools/karaoke/transcribe.py` (Whisper turbo on the lead vocal: every sung word and when) |
+| Hearing the vocal | `tools/karaoke/transcribe.py` (Whisper large-v3-turbo on the lead vocal: every sung word and when). The engine is faster-whisper (CTranslate2) since 1 Dec: 6-15 s a song with start-up and ~2 GB of GPU 0, where openai-whisper took 24-44 s and 3.6-5.6 GB on an idle GPU (60-164 s in real preparations, paced under live TVs). Greedy with the temperature ladder, no voice detector (Silero's drops singing), the language judged from the loudest 30 s (an intro is no guide), seeded so a song is heard the same way each time; paced through `gpu_pace.Pacer` after each CTranslate2 call. openai-whisper stays as the fallback (`SM_KARAOKE_HEAR=whisper` or `--engine whisper`; used by itself if the fast engine fails). Measurements below ("Hearing the vocal: the engines") |
 | Word timing | `tools/karaoke/align.py` (MMS forced alignment, each line's words within the line) |
 | The careful pass | `tools/karaoke/refine.py` (every voice out, heard, the whole lyrics aligned at once); `worker.refine` |
 | Sync eval | `tools/karaoke/evals/sync_eval.py`: a headless display page on a fake clock; sound vs lyrics, and (with a Gemini key) the model's verdict on 10 s clips |
@@ -292,12 +292,46 @@ python3 -m venv ~/.venvs/sm-karaoke
 ~/.venvs/sm-karaoke/bin/pip install torch torchaudio torchvision --index-url https://download.pytorch.org/whl/cu128
 ~/.venvs/sm-karaoke/bin/pip install "audio-separator[gpu]" audioread "yt-dlp[default]" openai-whisper
 ~/.venvs/sm-karaoke/bin/pip install --force-reinstall --no-deps torchvision --index-url https://download.pytorch.org/whl/cu128
+~/.venvs/sm-karaoke/bin/pip install ctranslate2 huggingface_hub "tokenizers<1" av
+~/.venvs/sm-karaoke/bin/pip install --no-deps faster-whisper
 ```
+
+faster-whisper goes in with `--no-deps`: it asks for `onnxruntime`, which would be installed over the separator's
+`onnxruntime-gpu` (the same module). CTranslate2 uses the cuBLAS and cuDNN 9 that torch's cu128 wheels brought
+(`nvidia-cublas-cu12`, `nvidia-cudnn-cu12`); `transcribe.py` opens them itself, so nothing is added to the loader's
+path. Installed on PC22 1 Dec: faster-whisper 1.2.1, ctranslate2 4.9.1, av 19.0.2 (the tool decodes with ffmpeg:
+faster-whisper 1.2.1's own file reader does not work with av 19).
 
 torchvision must come from the cu128 index (PyPI's breaks onnx2torch). The deployment names the venv and yt-dlp's JS
 runtime in `deployment.yaml` `host.karaoke_python` and `host.karaoke_js_runtime`. Models are cached in
 `~/.cache/screen-machine/karaoke-models/` (the first song downloads it). Keep yt-dlp current
 (`pip install -U yt-dlp`): YouTube changes break old versions.
+
+## Hearing the vocal: the engines (measured 1 Dec, PC22, GPU 0, no screen live)
+
+Whole tool, as the worker runs it (nice 10, flat out), on five kept vocals. "Fit" is `best_fit` on the result:
+words matched / share of the heard words matched / share of the lyrics' words matched.
+
+| Song (length) | openai-whisper: seconds, GPU memory, fit | faster-whisper: seconds, GPU memory, fit |
+|---|---|---|
+| Wannabe (174 s) | 34 s, +3.6 GB, 310 / 0.90 / 0.60 | 12 s, +2.0 GB, 329 / 0.92 / 0.64 |
+| I Wanna Dance with Somebody (290 s) | 44 s, +5.4 GB, 299 / 0.86 / 0.77 | 15 s, +2.0 GB, 313 / 0.88 / 0.80 |
+| Sex on Fire (203 s) | 69 s (a TV went live), +5.6 GB, 39 / 0.39 / 0.30 (heard as Chinese) | 9 s, +2.0 GB, 74 / 0.60 / 0.57 |
+| Mr. Brightside (224 s) | 29 s, +2.5 GB, 270 / 0.97 / 0.96 | 8 s, +1.9 GB, 270 / 0.97 / 0.96 (the same words) |
+| Can't Get You Out of My Head (231 s) | 24 s, +5.3 GB, nothing (a near-silent stem) | 6 s, +1.9 GB, nothing |
+
+- Start-up is ~3 s (0.3 s imports, ~2 s model load; ffmpeg decodes the WAV meanwhile), the rest is decoding.
+  openai-whisper spends ~3 s importing torch and its time decoding on one CPU core (temperature 0 alone was no
+  faster: 27-31 s).
+- Tried and dropped: beam 5 (slower, and wrote 120 words nobody sang on one song); temperature 0 alone (loops on a
+  chorus, fewer words matched); the Silero voice detector and the batched pipeline that needs it (360 words heard
+  became 108 and 57: it takes singing for silence); `int8_float16` weights (+1.1 GB only, but fewer words matched on
+  Wannabe: kept as the second choice when float16 can't load); raising a quiet stem's level (nothing more heard).
+- Paced at 0.4 (a screen live) Wannabe took 25 s instead of 12 s, the same words.
+- Line starts against the fit from the kept hearing: median 0.00-0.23 s. More than 2 s apart: 3 lines in Wannabe's
+  opening patter (the old engine heard two of its four repeats, the new one three, and its lines sit within a
+  second of the beat), 2 in I Wanna Dance with Somebody's ad-libbed opening, 1 in Sex on Fire ("Taste it", now
+  where it is heard), none in Mr. Brightside. openai-whisper itself, run twice, moves 0-2 lines that far.
 
 ## Not yet
 
