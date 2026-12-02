@@ -96,13 +96,13 @@ def analyse_later(sid: str, d: Path) -> None:
     def run() -> None:
         jobs = []
         if ml_py and ml_py.exists() and not (d / "beats.json").is_file():
-            jobs.append(("beats", ["nice", "-n", "19", str(ml_py), "-I", str(BEATS), str(d)]))
+            jobs.append(("beats", pace.batch_cmd([str(ml_py), "-I", str(BEATS), str(d)], idle=True)))
         if show_py and show_py.exists():
-            jobs.append(("shape", ["nice", "-n", "19", str(show_py), "-m", "utils.song_shape", sid]))
+            jobs.append(("shape", pace.batch_cmd([str(show_py), "-m", "utils.song_shape", sid], idle=True)))
             # its brief for the show (show_service/brief.py): the idiom, palette and section map the art director
             # performs it by, from an AI given its lyrics and shape (the local one when none answers); after the
             # shape, which it reads. A brief already there for these lyrics is kept.
-            jobs.append(("brief", ["nice", "-n", "19", str(show_py), "-m", "show_service.brief", sid]))
+            jobs.append(("brief", pace.batch_cmd([str(show_py), "-m", "show_service.brief", sid], idle=True)))
         for name, cmd in jobs:
             t0 = time.time()
             try:
@@ -411,7 +411,7 @@ class Duets:
                 lines_file = f.name
             try:
                 py = smconfig.deployment().host_path("karaoke_python")
-                p = subprocess.run(["nice", "-n", "19", str(py), str(VOICES), "--dir", str(d), "--lines", lines_file],
+                p = subprocess.run(pace.batch_cmd([str(py), str(VOICES), "--dir", str(d), "--lines", lines_file], idle=True),
                                    capture_output=True, text=True, timeout=1800,
                                    env={**os.environ, "OMP_NUM_THREADS": "2"})
                 last = (p.stdout or "").strip().splitlines()[-1:] or [""]

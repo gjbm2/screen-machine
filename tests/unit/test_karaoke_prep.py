@@ -360,3 +360,19 @@ def test_a_library_song_on_the_gpu_gives_way_to_a_queued_one(tmp_path, monkeypat
     assert any("gives way on the GPU to" in m and lib in m and q in m for m in quiet)
     assert any(lib in m and "prep timing" in m and "gave way 1x" in m for m in quiet)
     assert not any("crashed" in m or "failed" in m for m in quiet)
+
+
+def test_karaoke_batch_work_is_pinned_to_the_last_cores(monkeypatch):
+    from routes.karaoke import pace
+    monkeypatch.delenv("SM_BATCH_CPUS", raising=False)
+    monkeypatch.setattr(pace.os, "cpu_count", lambda: 20)
+    assert pace.batch_cpus() == [16, 17, 18, 19]
+    monkeypatch.setattr(pace.os, "cpu_count", lambda: 4)
+    assert pace.batch_cpus() == []                      # a small machine: all cores, as before
+    monkeypatch.setenv("SM_BATCH_CPUS", "2-3,7")
+    assert pace.batch_cpus() == [2, 3, 7]
+    monkeypatch.setenv("SM_BATCH_CPUS", "")
+    assert pace.batch_cpus() == []
+    cmd = pace.batch_cmd(["x"], nice=10)
+    assert cmd[-3:] == ["nice", "-n", "10"] or cmd[-4:] == ["nice", "-n", "10", "x"]
+    assert "chrt" not in cmd                            # GPU tools: not idle

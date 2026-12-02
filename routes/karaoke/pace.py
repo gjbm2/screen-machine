@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -173,12 +174,44 @@ class Paced:
         return self
 
 
+def batch_cpus() -> list[int]:
+    """The cores the karaoke's heavy work may use: the last fifth of this machine's (20 -> 16-19), none on a small one
+    (under 8: all cores). SM_BATCH_CPUS overrides ("16-19", or "" for all). Under WSL nice only ranks work inside the
+    VM: Windows sees every busy vCPU and starves its own side, which relays the TVs' streams to the kiosk (2 Dec: with
+    songs being prepared Windows read up to 107% and the TVs stalled while the renderer's frames were on time)."""
+    env = os.environ.get("SM_BATCH_CPUS")
+    if env is not None:
+        out: list[int] = []
+        for part in env.split(","):
+            part = part.strip()
+            if "-" in part:
+                a_, b_ = part.split("-", 1)
+                out += list(range(int(a_), int(b_) + 1))
+            elif part:
+                out.append(int(part))
+        return out
+    n = os.cpu_count() or 1
+    return [] if n < 8 else list(range(n - max(2, n // 5), n))
+
+
+def batch_cmd(cmd: list[str], nice: int = 19, idle: bool = False) -> list[str]:
+    """``cmd`` as karaoke batch work: on batch_cpus(), niced, and (``idle``) SCHED_IDLE: it gets only CPU nothing else
+    wants. The GPU tools are not idle (they feed the GPU and have their own pace); the CPU-only jobs are."""
+    pre: list[str] = []
+    cpus = batch_cpus()
+    if cpus and shutil.which("taskset"):
+        pre += ["taskset", "-c", ",".join(str(c) for c in cpus)]
+    if idle and shutil.which("chrt"):
+        pre += ["chrt", "-i", "0"]
+    return [*pre, "nice", "-n", str(nice), *cmd]
+
+
 def popen(cmd: list[str], share: Callable[[], float] | None = None, nice: int | None = None,
           **kw: Any) -> subprocess.Popen:
     """Popen for a karaoke tool: niced, with the current share (kw: stdout, stderr, text, env, cwd). ``share`` and
     ``nice``: this tool's own, not the GPU lane's current ones (the careful pass's own lane)."""
     pc = Paced(share or current)
-    p = subprocess.Popen(["nice", "-n", str(current_nice if nice is None else nice), *cmd],
+    p = subprocess.Popen(batch_cmd(cmd, current_nice if nice is None else nice),
                          env=pc.env(kw.pop("env", None)), **kw)
     pc.follow(p)
     return p

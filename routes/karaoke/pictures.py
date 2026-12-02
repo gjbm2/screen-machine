@@ -52,6 +52,7 @@ import smconfig
 from flask import abort, jsonify, request, send_file
 from utils.logger import error, info
 
+from . import pace
 from .api import karaoke_api, store
 from .store import norm, root
 
@@ -450,7 +451,7 @@ def youtube_candidates(name: str, year: Optional[int], ranked: Optional[list] = 
 #: A frame taken from a clip: niced, two decoder threads (28 Nov: each grab of a 1080p AV1 clip ran ~90 threads at
 #: full priority, the box's load went to 130 while two songs were being prepared and both screens were live). The
 #: clips are fetched as H.264 where YouTube has it (far cheaper to decode than AV1).
-FFMPEG_QUIET = ["nice", "-n", "19", "ffmpeg", "-v", "error", "-threads", "2"]
+FFMPEG_QUIET = pace.batch_cmd(["ffmpeg", "-v", "error", "-threads", "2"], idle=True)   # karaoke batch cores (pace.py)
 
 
 def _yt_frame(spec: str) -> bytes:
@@ -869,7 +870,7 @@ def clip_crop(path: Path) -> Optional[list[int]]:
     """The picture inside a clip's baked-in black bars (a 4:3 concert film in a 16:9 video): [w, h, x, y], or None
     when it fills the frame."""
     import subprocess
-    r = subprocess.run(["nice", "-n", "19", "ffmpeg", "-v", "info", "-threads", "2", "-ss", "3", "-i", str(path), "-t", "8", "-vf", "cropdetect=24:2:0",
+    r = subprocess.run(pace.batch_cmd(["ffmpeg", "-v", "info", "-threads", "2"], idle=True) + ["-ss", "3", "-i", str(path), "-t", "8", "-vf", "cropdetect=24:2:0",
                         "-an", "-f", "null", "-"], capture_output=True, text=True, timeout=60)
     found = re.findall(r"crop=(\d+):(\d+):(\d+):(\d+)", r.stderr or "")
     if not found:
