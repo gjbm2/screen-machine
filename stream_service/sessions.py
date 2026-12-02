@@ -3589,19 +3589,33 @@ class SessionManager:
             return 1.0
         return max(self.COST_FLOOR, (float(budget) / cost) ** self.COST_POWER)
 
+    FX_CACHE_S = 30.0
+
+    def _scene_fx_plugins(self, scene: str) -> tuple:
+        """The effect plug-ins a scene preset brings, as prepare sees them: resolve_scene is heavy pure Python, and a
+        pick weighs every candidate, so it is kept 30 s (presets reload in place; a stale list only skews a weight).
+        2 Dec: resolving every candidate on every pick held the GIL from an executor thread and the control loop sat
+        70-190 ms in its media socket writes (46 holds in 9 min, from 3), and both TVs stalled together."""
+        cache = self.__dict__.setdefault("_fx_cache", {})
+        now = time.monotonic()
+        hit = cache.get(scene)
+        if hit is not None and now - hit[0] < self.FX_CACHE_S:
+            return hit[1]
+        try:
+            fx = self.presets.resolve_scene(scene).effects       # as prepare sees them (each with its plug-in)
+        except Exception:                                         # noqa: BLE001 - unknown: its own weight only
+            fx = ()
+        plugs = tuple(p for p in (getattr(es, "effect", None) for es in fx or ()) if p)
+        cache[scene] = (now, plugs)
+        return plugs
+
     def scene_weight_on(self, scene: str, gpu: Any, pixels_ratio: float = 1.0) -> float:
         """x a scene preset's auto-pick weight on this GPU: measured running late there (late.py), times the
         calibrated cost of the effects the scene brings with it (cost_weight; 2 Dec: song-photos-cube-wall's
         cube_grid, calibrated 17.9 ms on the P4000 against an effect's 2, ran at ~23 ms a frame).  Never 0."""
         w = self.late.weight(gpu, scene) if self.late is not None else 1.0
-        try:
-            fx = self.presets.resolve_scene(scene).effects       # as prepare sees them (each with its plug-in)
-        except Exception:                                         # noqa: BLE001 - unknown: its own weight only
-            fx = ()
-        for es in fx or ():
-            plug = getattr(es, "effect", None)
-            if plug:
-                w *= self.cost_weight("effect", plug, gpu, pixels_ratio)
+        for plug in self._scene_fx_plugins(scene):
+            w *= self.cost_weight("effect", plug, gpu, pixels_ratio)
         return max(self.COST_FLOOR, w)
 
     def note_gpu_cost(self, gpu: int, ratio: float, scene: str = "") -> None:
