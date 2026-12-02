@@ -399,7 +399,10 @@ def _ytdlp_cmd() -> list[str]:
     js = dep.host.get("karaoke_js_runtime")
     if js:
         cmd += ["--js-runtimes", str(js)]
-    return cmd
+    # on the karaoke batch cores, niced, with the ffmpeg it starts (2 Dec: the artists' clip fetches ran three yt-dlps
+    # and an ffmpeg at 366% CPU on every core at nice 0, and the TVs' stream sends were held up to 157 ms)
+    from . import pace
+    return pace.batch_cmd(cmd, nice=10)
 
 
 def _run(cmd: list[str], timeout: float) -> str:
