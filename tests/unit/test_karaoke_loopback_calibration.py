@@ -164,3 +164,58 @@ def test_the_check_says_why_it_cant_run():
     assert "restart" in LC.ready(playing, {})
     assert "on air" in LC.ready(playing, {"song_loop": {"on_air": False, "ready": [], "loading": "k1"}})
     assert LC.ready(None, on) and LC.ready(playing, None)
+
+
+def _quiet_room(x: np.ndarray, delay_s: float, noise: float, seed: int = 5) -> np.ndarray:
+    """The room mic: ``x`` ``delay_s`` later, 40 dB down with a reflection 9 ms behind, in the room's noise."""
+    d, e = int(round(delay_s * LC.FS)), int(round(0.009 * LC.FS))
+    direct = np.concatenate([np.zeros(d), x[:len(x) - d]])
+    echo = np.concatenate([np.zeros(e), direct[:-e]]) * 0.6
+    return 0.01 * (direct + echo) + noise * np.random.default_rng(seed).standard_normal(len(x))
+
+
+def test_a_quiet_room_is_timed_from_its_windows_added_up():
+    """2 Dec, the room at Sonos volume 8: the mic at -60 dBFS, a 5 s window's peak alone often just under sure."""
+    x = song_audio(40.0)[::6]
+    y = _quiet_room(x, 0.02, 0.05)
+    alone = [align.lag(x[i:i + 5 * LC.FS], y[i:i + 5 * LC.FS], LC.FS)[1] for i in range(0, len(x) - 5 * LC.FS + 1,
+                                                                                         5 * LC.FS)]
+    assert sum(s >= align.SURE for s in alone) < len(alone)          # not every window is sure on its own
+    out = LC.judge(x, y)
+    assert out["sure"] and out["lag_ms"] == pytest.approx(20.0, abs=1.0) and out["ok"] and not out["moved"]
+    assert out["score"] > max(alone)
+
+
+def test_the_songs_clock_moving_while_listening_is_said_and_each_side_judged_apart():
+    """The loopback follows the player's clock to the sample (2 Dec: 0.0 ms in every run), and a Sonos's clock is
+    moved mid-song by its position reads (that night +197, -104, -155 ms within 23 s); the room doesn't move with
+    it. The windows either side can't agree; the check says so and judges each side of a move on its own."""
+    song = song_audio(50.0)[::6]
+    n = 40 * LC.FS
+    x = np.concatenate([song[:n // 2], song[n // 2 + int(0.15 * LC.FS):n + int(0.15 * LC.FS)]])  # +150 ms at 20 s
+    y = _quiet_room(song[:n], 0.02, 0.01)
+    mixed = LC.judge(x, y)                                            # not told: the windows can't agree on one lag
+    assert {round(w["lag_ms"]) for w in mixed["windows"]} == {20, 170}
+    reads = [(100.0 + i * 0.5, {"at": 100.0 + i * 0.5, "pos_s": 10.0 + i * 0.5 + (0.15 if i * 0.5 >= 20.1 else 0.0)})
+             for i in range(81)]
+    moves, out_t = LC.clock_moves(reads, 100.0, 140.0)
+    assert moves == [(120.5, 150.0)]                                   # +150 ms: the song further on
+    skip = [(int((a - 100.0) * LC.FS), int((b - 100.0) * LC.FS)) for a, b in out_t]
+    got = LC.judge(x, y, skip=skip)
+    assert got["moved"] and [k["lag_ms"] for k in got["stretches"]] == [pytest.approx(20.0, abs=1.0),
+                                                                      pytest.approx(170.0, abs=1.0)]
+    assert got["sure"] and got["lag_ms"] == pytest.approx(20.0, abs=1.0)   # the longer stretch: before the move
+
+
+def test_the_check_says_where_each_has_the_song_against_the_players_clock():
+    """The two halves of a lag: the loopback on the player's clock (0) and the room off it (the output's clock)."""
+    song = song_audio(40.0)[::6]
+    t1, delay = 1000.0, 0.0
+    reads = [(t1 - 1.0, {"state": "playing", "at": t1 - 1.0, "pos_s": 4.0})]   # the clock: 5 s into the song at t1
+    i0 = 5 * LC.FS
+    loop = song[i0:i0 + 25 * LC.FS]
+    room = _quiet_room(song[i0 + int(0.08 * LC.FS):], 0.0, 0.01)[:25 * LC.FS]   # the room 80 ms early
+    lc = LC.against_clock(loop, song, t1, reads, delay, [])
+    rc = LC.against_clock(room, song, t1, reads, delay, [])
+    assert lc["sure"] and lc["lag_ms"] == pytest.approx(0.0, abs=0.2)
+    assert rc["sure"] and rc["lag_ms"] == pytest.approx(-80.0, abs=1.0)

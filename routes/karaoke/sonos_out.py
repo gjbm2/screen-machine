@@ -88,6 +88,8 @@ MODE_WAIT_S = 30.0             # the Play waits at most this long for the room's
 REANCHOR_S = 0.04              # the Sonos's edges move the song by more than this: anchored again
 EDGES_KEPT = 8
 EDGE_MAX_S = 0.35              # the file's start known to within this: anchored (and read slowly after FAST_S)
+QUICK_READ_S = 0.1             # an edge's earlier read was answered within this of being asked: its answer time is
+                               # when it read the position (2 Dec: after a slow one, it wasn't; the clock moved back)
 NEW_FILE_LEAD_S = 2.0          # a change while the song runs: a new file is heard about this long after its Play
 SAME_FILE_LEAD_S = 1.0         # ... and a seek in the file it has (an unmute)
 LOOSE_S = 1.0                  # ... and this long after the position first moved, anchored however loosely it's known
@@ -1001,6 +1003,13 @@ class KaraokeSonos:
         # and t2 puts t0 in (t1 - r - 1, t2 - r]; a tick since the last read, in (prev t1 - r, t2 - r]), anchored
         # LOOSE_S after the move and tightened as they narrow. Reads are slow (0.6-2.7 s, the RelTime jumping 2-3 s)
         # while a Sonos on Wi-Fi takes in a new file (29 Nov): the tight way alone held the lyrics up to 30 s.
+        # An edge only after a QUICK read (2 Dec, the song loopback's check, the room mic against the song itself:
+        # the room never moved, yet mid-song the clock was moved back 46-186 ms at a time, one song by 49 then 161 ms:
+        # the room ~200 ms ahead of the lyrics and the lights. Read twice a second, two answers come within
+        # EDGE_MAX_S only when the first was slow, and a slow answer's time is not when it read the position).
+        # Read slowly, a Sonos that really moved (a stall) is still seen: a sure bracket (the earlier position was
+        # asked after its t1, this one answered by t2) that misses the edges' own; then it is read fast and placed
+        # again as at a start (the sure brackets narrowed, then new edges).
         prev = pl["prev"]
         pl["prev"] = (rel, t1, t2)
         if prev is None:
@@ -1013,7 +1022,18 @@ class KaraokeSonos:
             if pl["moved"] is None:
                 pl["moved"] = t2
             new.append((prev[1] - rel, t2 - rel))
-            if rel == prev[0] + 1 and t2 - prev[2] <= EDGE_MAX_S:
+            if rel == prev[0] + 1 and pl["edges"]:
+                ea = max(e[0] for e in pl["edges"]) - QUICK_READ_S      # where the edges have it (a quick read's
+                eb = min(e[1] for e in pl["edges"])                     # answer within QUICK_READ_S of its read)
+                lo, hi = prev[1] - rel, t2 - rel                        # where it surely is now
+                moved = lo - eb if lo > eb else hi - ea if hi < ea else 0.0
+            else:
+                moved = 0.0
+            if moved:
+                self._note("sonos-moved", ms=round(-moved * 1000))     # (+: the room now hears it further on)
+                pl["edges"], pl["cons"], pl["width"], pl["seen"] = [], [(lo, hi)], None, now
+                return                                   # it really moved: read fast, placed again as at a start
+            if rel == prev[0] + 1 and t2 - prev[2] <= EDGE_MAX_S and prev[2] - prev[1] <= QUICK_READ_S:
                 edges = (pl["edges"] + [(prev[2] - rel, t2 - rel)])[-EDGES_KEPT:]
                 a, b = max(e[0] for e in edges), min(e[1] for e in edges)
                 if a > b:                                # they disagree (a stall): start again from this one

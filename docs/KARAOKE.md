@@ -122,10 +122,22 @@ for the laptop rig (owner: the birthday karaoke on 5 Dec). Capability `karaoke`;
     decoded yet): nothing runs and the room is heard exactly as before.
   - **The check, with its calibration step.** `.venv/bin/python -m tools.karaoke.evals.loopback_check [--record]`,
     with a song playing: it only listens (the loopback and the room mic, sample for sample, from the levels feed)
-    and says how many ms the room hears the song after (+) or before (-) the loopback has it. `--record` adds a
-    sure lag to the selected output's stored delay (a screen's or device's `trim_ms`, a Sonos's `rel_heard_ms`), so
-    the lyrics, the beat grid and the loopback all move onto the room. `GET <show>/api/v1/state` → `song_loop`
-    says whether it is on air; `features.stream` reads `song-loopback` and `features.gate` near 1 while it sounds.
+    and says how many ms the room hears the song after (+) or before (-) the loopback has it. 5 s windows, added up
+    (a quiet room's window alone is often just under sure; its first reflection ~9 ms behind can win a window), sure
+    when the sum is and half the windows agree within 15 ms; within ±30 ms is in time. It reads the song's clock
+    twice a second and judges either side of a move apart, and says where each has the song against that clock
+    (the stems decoded): the loopback on it means any lag is the output's clock, the lyrics off by the same.
+    `--record` adds a sure lag (the clock not moved) to the selected output's stored delay (a screen's or device's
+    `trim_ms`, a Sonos's `rel_heard_ms`), so the lyrics, the beat grid and the loopback all move onto the room.
+    `GET <show>/api/v1/state` → `song_loop` says whether it is on air; `features.stream` reads `song-loopback` and
+    `features.gate` near 1 while it sounds.
+  - **Measured** (2 Dec, the drawing-room Sonos at volume 8-10, eight songs): the loopback was on the player's
+    clock to 0.1 ms in every window (no lead of its own: the stems decode sample-aligned, the blocks are stamped as
+    the mic's are). The room was -13 to +25 ms off that clock under a song's first anchor, but the Sonos driver
+    moved the clock back mid-song on its slow reads while the room never moved (one song: +2..+12 ms, then -42 ms
+    after a -49 ms move at 35 s, then -200 ms after a -161 ms move at 83 s; another +1 ms, then -59 ms after a
+    -59 ms move; the -95..-150 ms first measured came after a -186 ms move at 14 s). Fixed in `sonos_out.py`: an
+    edge only after a quick read; a real stall is still seen (a sure bracket that misses the edges) and placed again.
 - **The recording:** LRCLIB's artist, title and length choose the YouTube recording (closest length, no covers,
   karaoke, live or sped-up versions), so the lyrics' timings fit. Spotify audio is DRM'd: a Spotify link gives the
   title and artist and the audio comes from YouTube. A YouTube link is used as is.

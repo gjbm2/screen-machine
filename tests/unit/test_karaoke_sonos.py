@@ -59,12 +59,19 @@ class FakeSonos:
         self.state = "STOPPED"
 
     read_s = 0.0                                     # each read takes this long (a Sonos taking in a new file: 0.6-2.7 s)
+    read_seq: list = []                              # ... or these, in turn
+    sample_at = 0.5                                  # where in the call the position is read (0: as asked, 1: as answered)
+    slow_answer_s = None                             # a call this slow or slower: its ANSWER was the slow leg (read as asked)
+    reads = 0
 
     def read(self):
         t1 = self.clock.t
-        self.clock.t += self.read_s / 2              # the position is read somewhere inside the call
+        dur = self.read_seq[self.reads % len(self.read_seq)] if self.read_seq else self.read_s
+        self.reads += 1
+        at = 0.0 if self.slow_answer_s is not None and dur >= self.slow_answer_s else self.sample_at
+        self.clock.t += dur * at                     # the position is read somewhere inside the call
         pos = self._now_pos()
-        self.clock.t += self.read_s / 2
+        self.clock.t += dur * (1.0 - at)
         return self.state, self.uri, int(pos), t1, self.clock.t
 
     def names(self):
@@ -187,6 +194,35 @@ def test_slow_reads_still_anchor_within_seconds_then_tighten(rig):
     for _ in range(40):
         run(1)
     assert abs(off()) < 0.2 and d._play["width"] <= sonos_out.EDGE_MAX_S
+
+
+def test_slow_answers_mid_song_never_move_the_clock_off_the_room_but_a_real_stall_does(rig):
+    """2 Dec (the song loopback's check, the room mic against the Sonos's own song): the room never moved, yet the
+    clock was moved back mid-song by its slow reads (one song: in time at its start, -49 ms at 35 s on "edges8:53ms",
+    -161 ms at 83 s on "edges1:70ms": the room ~200 ms ahead of the lyrics and the lights). Read twice a second, two
+    reads' answers come close together only after a slow one, and that one's answer time is not when its position
+    was read. A bracket is only what is sure: after the earlier read was ASKED, by the time this one ANSWERED."""
+    st, d, sonos, clock, made, room, run = rig
+    sid = _ready(st, "a", 300.0)
+    st.queue_add(sid)
+    sonos.sample_at, sonos.slow_answer_s = 1.0, 0.15  # read as answered (the request is the slow leg), but now and
+    sonos.read_seq = [0.03, 0.06, 0.02, 0.25, 0.045, 0.025, 0.07]   # then the answer is slow: read long before it
+    for _ in range(120):                             # placed and anchored tightly at its start (fast reads)
+        run(1)
+
+    def off():                                       # the driver's file start against the Sonos's (+: the clock behind)
+        return d._play["t0"] - sonos.t0
+    assert abs(off()) < 0.03 and d._play["width"] <= sonos_out.EDGE_MAX_S
+    sonos.read_seq = [0.45, 0.03, 0.2, 0.03, 0.63, 0.03]
+    worst = 0.0
+    for _ in range(900):                             # ~2 min of the song, read slowly now
+        run(1)
+        worst = max(worst, abs(off()))
+    assert worst < 0.03
+    sonos.t0 += 0.3                                  # the Sonos stalls 300 ms (the room hears the rest that much later)
+    for _ in range(300):
+        run(1)
+    assert abs(off()) < 0.03
 
 
 def test_pause_resume_and_seek_move_the_sonos_in_the_same_file(rig):
