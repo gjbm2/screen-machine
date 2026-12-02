@@ -30,6 +30,68 @@
         }
       }
     },
+    "event": {
+      "label": "Event",
+      "icon": "sparkles",
+      "voice": "event",
+      "_note": "The evening's background (owner, 2 Dec): background Sonos at a sensible volume (25), the art on the screens, the Hue lamps low and the DMX lights (the GigBARs' spots: slow gobos on the ceiling) following the music at the dinner feel (energy 0.15-0.45, no strobes, no beat flashes); no glitterball, no pinspots, AI listening off. The playlist is the owner's pick (Sonos music row: add it in the mode's editor). Auto goes to Piano from here when the pianist plays (Piano's from) and back here 2 min after she stops; Piano pauses the music and puts it back where it was.",
+      "state": {
+        "show.mic": {
+          "set": true,
+          "restore": true
+        },
+        "show.main": {
+          "set": {
+            "vibe": "dinner",
+            "listening": true
+          },
+          "restore": true,
+          "policy": "ignore"
+        },
+        "show.ai": {
+          "set": false
+        },
+        "screens": "art",
+        "page": true,
+        "sensor_mask": "suspended",
+        "mirror_ball": "stopped",
+        "hue": {
+          "set": "dmx",
+          "restore": true
+        },
+        "light": {
+          "set": "dmx",
+          "restore": true
+        },
+        "brightness.lamps": {
+          "set": 40,
+          "restore": true
+        },
+        "director.glitterball": {
+          "set": false
+        },
+        "director.pinspots": {
+          "set": false
+        },
+        "pinspots.main": {
+          "set": "off",
+          "restore": true
+        },
+        "sonos.drawing-room.volume": {
+          "set": 25,
+          "restore": true,
+          "policy": "ignore"
+        }
+      },
+      "on_enter": [
+        {
+          "signal": "log.info",
+          "args": {
+            "msg": "event starting"
+          }
+        }
+      ]
+    },
     "live-test": {
       "label": "Live test (devtest)",
       "on_room_page": "more",
@@ -69,7 +131,7 @@
     "piano": {
       "label": "Piano",
       "voice": "piano",
-      "_note": "Owner 15 Oct: the Art Director picks only from the piano scenes, scene_tags [piano] (a closed set: presets tagged modes: [piano], e.g. the waterfall and note fluid, which listen to the Steinway's MIDI); gentle direction and slow crossfades, the piano's own dynamics steer the rest. Sonos fades out and pauses; both are put back afterwards, so whichever mode comes next (unless it sets the music itself) resumes what was playing at its old volume. Nothing playing before: nothing is stored or stopped (owner, 16 Oct).",
+      "_note": "Owner 15 Oct: the Art Director picks only from the piano scenes, scene_tags [piano] (a closed set: presets tagged modes: [piano], e.g. the waterfall and note fluid, which listen to the Steinway's MIDI); gentle direction and slow crossfades, the piano's own dynamics steer the rest. Sonos fades out and pauses; both are put back afterwards, so whichever mode comes next (unless it sets the music itself) resumes what was playing at its old volume. Nothing playing before: nothing is stored or stopped (owner, 16 Oct). For the evening (owner, 2 Dec): Auto may start it from Event too, it goes back after 2 min of quiet (\"revert after 120s or whatever\"), and the DMX lights (the GigBARs' spots and gobos) follow it at the notes feel: no strobes, no beat flashes, the dynamics steering; without this row Event's lights went back to how they were before Event the moment she started.",
       "state": {
         "drawing-room:screens": {
           "live": {
@@ -96,6 +158,10 @@
         "sensor_mask": "suspended",
         "drawing-room:tv": {
           "set": "hdmi",
+          "restore": true
+        },
+        "light": {
+          "set": "dmx",
           "restore": true
         },
         "sonos.drawing-room.playback": {
@@ -182,12 +248,13 @@
         },
         "from": [
           "gallery",
+          "event",
           "lights-only",
           "ambient"
         ],
         "leave_when": {
           "piano_idle": {
-            "for_s": 90,
+            "for_s": 120,
             "include_test": true
           }
         },
@@ -390,6 +457,153 @@
           },
           "restore": true,
           "policy": "ignore"
+        },
+        "drawing-room:screens": {
+          "live": {
+            "auto": true,
+            "direction": {
+              "energy": 0.8,
+              "moods": [
+                "euphoric",
+                "playful",
+                "bright"
+              ],
+              "transition_style": "wild"
+            },
+            "transitions": {
+              "in": "crossfade-3s",
+              "out": "crossfade-3s"
+            }
+          }
+        },
+        "screens": "art",
+        "page": false,
+        "sensor_mask": "suspended",
+        "drawing-room:blinds": {
+          "set": 100,
+          "restore": true,
+          "policy": "enforce",
+          "max_age_s": 43200
+        },
+        "drawing-room:tv": {
+          "set": "hdmi",
+          "restore": true
+        },
+        "mirror_ball": "stopped",
+        "mirror_ball_motor.speed": "medium",
+        "hue": {
+          "set": "dmx",
+          "restore": true
+        },
+        "light": {
+          "set": "dmx",
+          "restore": true
+        },
+        "show.ai": {
+          "set": true,
+          "restore": true
+        },
+        "director.glitterball": {
+          "set": true,
+          "restore": true
+        },
+        "director.pinspots": {
+          "set": true,
+          "restore": true
+        },
+        "director.light_scenes": {
+          "set": {
+            "scene_tags": [
+              "modes:party"
+            ]
+          },
+          "restore": true
+        },
+        "pinspots.main": {
+          "set": "off",
+          "restore": true
+        },
+        "pinspots.flash": {
+          "set": "off",
+          "restore": true
+        }
+      },
+      "on_enter": [
+        {
+          "signal": "log.info",
+          "args": {
+            "msg": "show starting"
+          }
+        }
+      ],
+      "on_exit": [
+        {
+          "signal": "log.info",
+          "args": {
+            "msg": "show over"
+          }
+        }
+      ]
+    },
+    "party-piano": {
+      "label": "Party piano",
+      "icon": "piano",
+      "voice": "party piano",
+      "_note": "Party with the pianist playing (owner, 2 Dec: set 3, 'she will amp it up'): everything Party does (screens live and wild, lamps, DMX lights, the director working the glitterball and pinspots, strobes on big moments), but the Sonos paused and at 0 as Piano does, and put back afterwards. Party itself doesn't touch the Sonos, so going Piano -> Party mid-set put Event's playlist back on at 25 over her playing. When she wraps, play a playlist from the Music card and stay here, or pick Party.",
+      "state": {
+        "show.mic": {
+          "set": true,
+          "restore": true
+        },
+        "show.main": {
+          "set": {
+            "vibe": "party",
+            "listening": true
+          },
+          "restore": true,
+          "policy": "ignore"
+        },
+        "sonos.drawing-room.playback": {
+          "set": "paused",
+          "restore": true,
+          "store_if": [
+            "favourite",
+            "sonos_playlist",
+            "spotify_link",
+            "uri"
+          ],
+          "policy": "ignore",
+          "skip_if": {
+            "sonos.drawing-room.playback": [
+              {
+                "uri": "http://*/show/api/v1/piano/audio/*"
+              },
+              {
+                "uri": "x-rincon-mp3radio://*/show/api/v1/piano/stream/*"
+              },
+              {
+                "uri": "http://*/show/api/v1/piano/stream/*"
+              }
+            ]
+          }
+        },
+        "sonos.drawing-room.volume": {
+          "set": 0,
+          "restore": true,
+          "policy": "ignore",
+          "skip_if": {
+            "sonos.drawing-room.playback": [
+              {
+                "uri": "http://*/show/api/v1/piano/audio/*"
+              },
+              {
+                "uri": "x-rincon-mp3radio://*/show/api/v1/piano/stream/*"
+              },
+              {
+                "uri": "http://*/show/api/v1/piano/stream/*"
+              }
+            ]
+          }
         },
         "drawing-room:screens": {
           "live": {
