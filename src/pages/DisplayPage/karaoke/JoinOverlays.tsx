@@ -297,8 +297,26 @@ export function NextUp({
       {inS != null ? (
         <div style={{ textAlign: "center", whiteSpace: "nowrap" }}>
           <div style={{ fontSize: "min(2.4vw, 40px)", fontWeight: 800, lineHeight: 1.1 }}>{singer || "Up next"}</div>
-          <div style={{ fontSize: "min(1.3vw, 22px)", fontWeight: 600, opacity: 0.8, marginTop: "0.25em", fontVariantNumeric: "tabular-nums" }}>
-            up next · {Math.floor(inS / 60)}:{String(Math.floor(inS % 60)).padStart(2, "0")}
+          {/* the countdown to their turn (owner, 2 Dec: "headshot, name, countdown timer") */}
+          {/* a timer, read as one (owner: "countdown timer needs to be clearer"): ON IN 3:12 in a gold pill */}
+          <div
+            data-sm-karaoke-next-in=""
+            style={{
+              display: "inline-flex",
+              alignItems: "baseline",
+              gap: "0.45em",
+              marginTop: "0.6vh",
+              padding: "0.35vh 0.9vw 0.5vh",
+              borderRadius: "999px",
+              border: "0.3vh solid rgba(255,214,90,0.95)",
+              background: "rgba(255,214,90,0.14)",
+              color: "#ffd65a",
+            }}
+          >
+            <span style={{ fontSize: "min(1.2vw, 20px)", fontWeight: 800, letterSpacing: "0.12em" }}>ON IN</span>
+            <span style={{ fontSize: "min(2.8vw, 47px)", fontWeight: 900, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>
+              {Math.floor(inS / 60)}:{String(Math.floor(inS % 60)).padStart(2, "0")}
+            </span>
           </div>
         </div>
       ) : (
