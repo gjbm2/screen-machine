@@ -1935,7 +1935,7 @@ function UpNext({
         }}
       >
         {/* the next singers' faces big, beside the line (owner, 2 Dec: "quite a bit bigger") */}
-        {photos.length > 0 && <Faces photos={photos} size={NEXT_FACE} />}
+        {photos.length > 0 && <Faces photos={photos} size={NEXT_FACE} mood="ready" />}
         <span>
           {singer ? `Up next, ${singer}: ` : "Up next: "}
           <b>{title}</b>

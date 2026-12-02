@@ -29,28 +29,92 @@ export function namesText(names: string[] | undefined | null): string {
   return n.length < 2 ? (n[0] ?? "") : `${n.slice(0, -1).join(", ")} & ${n[n.length - 1]}`;
 }
 
-/** The photos as overlapping rounds, ``size`` across (a CSS length). */
-export function Faces({ photos, size }: { photos: string[]; size: string }) {
+/** How the up-next faces call their singers (owner, 2 Dec: "have them pulse larger to draw attention to the face
+ *  we're asking those people to get ready"). Each face pops in (duets one after another), then beats: a quick swell
+ *  and a rest, with a gold ring spreading out from behind it; a duet's faces beat in turn, so each singer gets their
+ *  own moment. "calm" while the turn is minutes off (a slow breath, a faint ring), "ready" when it is time to get up
+ *  (the bar's last NEXT_UP_S, or between songs): a stronger, quicker beat. Gentle either way (no flashing, no shake).
+ *  Only transform and opacity animate, so the compositor draws it over the live video without a repaint. */
+export type FaceMood = "calm" | "ready";
+const BEAT_S: Record<FaceMood, number> = { calm: 3.2, ready: 1.7 };
+const IN_S = 0.65; // the pop-in
+const IN_STAGGER_S = 0.15; // the next face in a duet lands this much later
+const GOLD = "rgba(255,214,90,";
+if (typeof document !== "undefined" && !document.getElementById("sm-karaoke-faces")) {
+  const st = document.createElement("style");
+  st.id = "sm-karaoke-faces";
+  st.textContent = [
+    "@keyframes smkFaceIn{0%{opacity:0;transform:scale(.55)}60%{opacity:1;transform:scale(1.1)}100%{opacity:1;transform:scale(1)}}",
+    "@keyframes smkBeatCalm{0%,100%{transform:scale(1)}45%{transform:scale(1.06)}}",
+    "@keyframes smkBeatReady{0%,40%,100%{transform:scale(1)}14%{transform:scale(1.15)}26%{transform:scale(1.03)}}",
+    "@keyframes smkRipple{0%{opacity:0;transform:scale(1)}10%{opacity:1;transform:scale(1.02)}70%,100%{opacity:0;transform:scale(1.5)}}",
+  ].join("");
+  document.head.appendChild(st);
+}
+
+/** The photos as overlapping rounds, ``size`` across (a CSS length); with a ``mood``, they come alive (FaceMood). */
+export function Faces({ photos, size, mood }: { photos: string[]; size: string; mood?: FaceMood }) {
   if (!photos.length) return null;
+  const shown = photos.slice(0, 4);
+  const beat = mood ? BEAT_S[mood] : 0;
+  const edge = `calc(${size} * 0.04)`;
   return (
     <span style={{ display: "inline-flex", flexShrink: 0, verticalAlign: "middle" }}>
-      {photos.slice(0, 4).map((u, i) => (
-        <img
-          key={u}
-          src={u}
-          alt=""
-          style={{
-            width: size,
-            height: size,
-            borderRadius: "50%",
-            objectFit: "cover",
-            objectPosition: "50% 25%", // a riff is the whole scene: the face is in its upper part
-            border: "0.12em solid rgba(255,255,255,0.9)",
-            boxShadow: "0 0.1em 0.4em rgba(0,0,0,0.6)",
-            marginLeft: i ? `calc(${size} * -0.28)` : 0,
-          }}
-        />
-      ))}
+      {shown.map((u, i) => {
+        // the beat starts once every face has landed; a duet's faces share the beat out between them
+        const beatAt = (shown.length - 1) * IN_STAGGER_S + IN_S + (i * beat) / shown.length;
+        return (
+          <span
+            key={u}
+            style={{
+              position: "relative",
+              display: "inline-block",
+              width: size,
+              height: size,
+              flexShrink: 0,
+              marginLeft: i ? `calc(${size} * -0.28)` : 0,
+              zIndex: shown.length - i,
+              ...(mood ? { animation: `smkFaceIn ${IN_S}s cubic-bezier(.3,1.4,.5,1) ${i * IN_STAGGER_S}s both` } : {}),
+            }}
+          >
+            {mood && (
+              <span
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  borderRadius: "50%",
+                  border: `calc(${size} * 0.05) solid ${GOLD}${mood === "ready" ? 0.95 : 0.55})`,
+                  opacity: 0,
+                  willChange: "transform, opacity",
+                  animation: `smkRipple ${beat}s ease-out ${beatAt}s infinite`,
+                }}
+              />
+            )}
+            <img
+              src={u}
+              alt=""
+              style={{
+                position: "relative",
+                display: "block",
+                width: "100%",
+                height: "100%",
+                boxSizing: "border-box",
+                borderRadius: "50%",
+                objectFit: "cover",
+                objectPosition: "50% 25%", // a riff is the whole scene: the face is in its upper part
+                border: `${edge} solid rgba(255,255,255,0.9)`,
+                boxShadow: "0 0.1em 0.4em rgba(0,0,0,0.6)",
+                ...(mood
+                  ? {
+                      willChange: "transform",
+                      animation: `${mood === "ready" ? "smkBeatReady" : "smkBeatCalm"} ${beat}s ease-in-out ${beatAt}s infinite`,
+                    }
+                  : {}),
+              }}
+            />
+          </span>
+        );
+      })}
     </span>
   );
 }
@@ -151,7 +215,7 @@ export function NextUp({
       }}
     >
       {/* the next singers' faces big, beside the words (owner, 2 Dec: "quite a bit bigger") */}
-      {photos.length > 0 && <Faces photos={photos} size={NEXT_FACE} />}
+      {photos.length > 0 && <Faces photos={photos} size={NEXT_FACE} mood={inS != null ? "calm" : "ready"} />}
       <div style={{ minWidth: 0 }}>
       <div style={{ fontSize: "min(2.3vw, 38px)", fontWeight: 800, lineHeight: 1.15 }}>
         {singer ? `${singer}, you're up next` : "Up next"}
