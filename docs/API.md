@@ -124,6 +124,14 @@ is not announced that way: the item arrives again as itself, so a schedule that 
 sender's id (the sender puts it in the payload) replaces the earlier one. `feed_withdrawn` has no dot, so no sender
 can throw it and a `feed.*` trigger doesn't take it.
 
+**Drafts and cards.** `payload.draft: true` is delivered at once, however far ahead `from` is: the schedule draws the
+card and doesn't show it. One item's GET lists its `cards` (screen, version, url, made_at, showing, and from a
+checked generate `checked` / `retried` / `fallback`). **A restart doesn't lose a card:** at start-up the door sends
+again, to each screen whose schedule took it, an item sent in the last half hour (a draft, or one inside its window,
+with a `kind` and `text`) whose current version has no card there (2 Dec: a Flask restart 5 s into the bowling
+draft's drawing lost it). the-beast's and devtest's `feed.*` card trigger is urgent, so a card is drawn behind the
+step in hand, not behind the whole morning commission.
+
 Code: `routes/api_v1/events.py` (the door's own record is `api_events` in `accounts.db`). Tests:
 `tests/unit/test_api_v1_events.py`.
 

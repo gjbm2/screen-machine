@@ -133,6 +133,10 @@ else:
     # transitions commissioned before the restart and not made (their threads went with the old process)
     from routes.transitions import resume_pending as resume_transitions
     resume_transitions()
+    # feed items (drafts above all) a schedule took before the restart and hadn't drawn: sent again (notion-bot 059)
+    import threading as _threading
+    from routes.api_v1.events import redeliver_unmade
+    _threading.Timer(5.0, redeliver_unmade).start()
 
 # API Routes
 @app.route(f'{API_PREFIX}/health', methods=['GET'])

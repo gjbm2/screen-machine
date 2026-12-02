@@ -208,3 +208,59 @@ def test_a_draft_is_delivered_at_once_even_when_its_from_is_ahead(house):
                                              "payload": {"text": "Cake", "draft": True}})
     house.run(minutes=2)
     assert [a for _, d, a, _ in house.actions if d == "cloud"] == ["generate"]
+
+
+SLOW = {"triggers": [{"type": "event", "value": "feed.*", "trigger_actions": {"important": True, "instructions_block": [
+    {"action": "wait", "duration": "30s"},                                     # the drawing in hand
+    {"action": "generate", "publish": False, "input": {"prompt": "{{ _event.payload.text }}"}}]}}]}
+DRAFT = {"event": "notice", "scope": "work", "from": "2026-12-01T09:10", "until": "2026-12-01T23:59",
+         "payload": {"kind": "notice", "id": "d1", "text": "Bowling tonight", "draft": True}}
+
+
+def test_a_draft_taken_just_before_a_restart_is_sent_again_and_drawn(house):
+    """notion-bot 059 (2 Dec, 08:11): the-beast took the bowling draft, started drawing it, and a Flask restart 5 s
+    later lost the drawing; the item read taken with no card. At start-up the door sends it again."""
+    house.install("cloud", SLOW)
+    house.install("the-beast", {"triggers": []})
+    house.api.put("/api/v1/events/d1", json=DRAFT)
+    house.run(seconds=5)
+    assert house.api.get("/api/v1/events/d1").get_json()["taken"]["cloud"] is True
+    house.restart("cloud")
+    house.run(minutes=2)
+    assert not [a for _, d, a, _ in house.actions if d == "cloud"], "the restart lost the drawing"
+    assert events.redeliver_unmade() == [("d1", "cloud")]           # the-beast's copy still waits in its queue
+    house.run(minutes=2)
+    assert [a for _, d, a, _ in house.actions if d == "cloud"] == ["generate"]
+    assert house.api.get("/api/v1/events/d1").get_json()["taken"]["cloud"] is True
+
+
+def test_an_old_or_untaken_item_is_not_sent_again(house, monkeypatch):
+    monkeypatch.setattr(events, "time", su.time)                    # the door's send times on the simulated clock too
+    house.install("the-beast", {"triggers": []})
+    house.api.put("/api/v1/events/d1", json=DRAFT)                  # nobody takes it: it stays in the queues
+    assert events.redeliver_unmade() == []
+    house.install("cloud", SLOW)
+    house.run(seconds=5)
+    house.restart("cloud")
+    house.clock.t += 31 * 60                                         # sent more than half an hour before the restart
+    assert events.redeliver_unmade() == []
+
+
+def test_an_urgent_card_trigger_draws_ahead_of_a_long_important_block(house):
+    """A draft is drawn within a minute even while the morning commission runs (the-beast's 06:00 set takes ~12 min):
+    the feed.* card trigger is urgent, so its block goes in behind the step in hand, not behind the whole set."""
+    house.install("cloud", {"triggers": [
+        {"type": "event", "value": "Commission_day", "trigger_actions": {"important": True, "instructions_block": [
+            {"action": "for_each", "items": "range(10)", "as": "i", "instructions_block": [
+                {"action": "wait", "duration": "60s"},
+                {"action": "generate", "publish": False, "input": {"prompt": "set {{ i }}"}}]}]}},
+        {"type": "event", "value": "feed.*", "trigger_actions": {"important": True, "urgent": True, "instructions_block": [
+            {"action": "generate", "publish": False, "input": {"prompt": "{{ _event.payload.text }}"}}]}}]})
+    house.throw("cloud", "Commission_day")
+    house.run(minutes=2.5)
+    house.api.put("/api/v1/events/d1", json=DRAFT)
+    t = house.clock.t
+    house.run(minutes=12)
+    gens = [(at, ins["input"]["prompt"]) for at, d, a, ins in house.actions if d == "cloud" and a == "generate"]
+    card = next(at for at, p in gens if p == "Bowling tonight")
+    assert card - t <= 60 and len(gens) == 11, gens

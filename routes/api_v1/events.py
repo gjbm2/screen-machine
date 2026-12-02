@@ -249,12 +249,66 @@ def withdraw(key_id, event_id):
     return get(key_id, event_id)
 
 
+def _card_item(row):
+    """An item a `feed.*` schedule draws a card for (the contract's six kinds carry `kind` and `text`), not a screen
+    event (next / previous / hold / release)."""
+    p = row.get("payload") or {}
+    return isinstance(p, dict) and bool(p.get("kind")) and bool(p.get("text"))
+
+
+REDELIVER_WITHIN_S = 30 * 60    # how recent a send must be for a restart to send it again
+
+
+def redeliver_unmade(now=None):
+    """Send again, to each screen whose schedule took it, an item sent in the last half hour whose current version has
+    no card there: a draft (made now, shown on approval), or an item inside its window. Run once at start-up: a
+    restart kills the drawing in hand and empties the schedulers' instruction queues, so an item taken just before it
+    would never get its card (2 Dec, 08:11: the bowling draft was taken, its drawing started, and a Flask restart 5 s
+    later lost it; notion-bot 059). Older items are left alone (two from 1 Dec were taken before the-beast drew cards).
+    Items still in a scheduler's event queue are left there; they are taken again as they are. -> [(id, screen)]"""
+    import routes.scheduler_utils as su
+    now = now or datetime.now()
+    done = []
+    for row in _rows("WHERE withdrawn_at IS NULL AND updated_at >= ?", (now.timestamp() - REDELIVER_WITHIN_S,)):
+        try:
+            end, start = datetime.fromisoformat(row["expires"]), datetime.fromisoformat(row["active_from"])
+            draft = (row["payload"] or {}).get("draft") is True
+            if end <= now or not _card_item(row) or not (draft or start <= now):
+                continue
+            version = int((row["payload"] or {}).get("version") or 1)
+            pending = set(_pending(row["sent"]))
+            made = {c["screen"] for c in cards(row) if c["version"] == version}
+            sent = dict(row["sent"])
+            for dest in [d for d in row["sent"] if d not in pending and d not in made]:
+                result = su.throw_event(scope=dest, key=row["event"], ttl=max(1, int((end - start).total_seconds())),
+                                        future_time=start.isoformat(), display_name=row["display_name"],
+                                        payload=row["payload"])
+                sent.update(zip(result.get("destinations") or [], result.get("unique_ids") or []))
+                done.append((row["id"], dest))
+            if sent != row["sent"]:
+                _save([d for d in sent if sent[d] != row["sent"].get(d)])
+                with spaces._lock:
+                    db = _conn()
+                    db.execute("UPDATE api_events SET sent=? WHERE key_id=? AND id=?",
+                               (json.dumps(sent), row["key_id"], row["id"]))
+                    db.commit()
+        except Exception as e:
+            from utils.logger import error
+            error(f"[api] events: could not send {row.get('id')} again: {e}")
+    if done:
+        from utils.logger import info
+        info(f"[api] events: sent again after a restart (taken, no card drawn yet): {done}")
+    return done
+
+
 def cards(row):
     """The picture each screen made for this item, current version first: [{screen, version, url, made_at, showing}]
     (owner, 1 Dec: the bot posts the card back in the post's Slack thread). Found by the item's id tag, which the
-    schedule gives what it makes (and "<id>-v<n>" for the version)."""
+    schedule gives what it makes (and "<id>-v<n>" for the version). A card drawn through a generate `check` also
+    carries its result (notion-bot 060): checked ("ok" / "not checked" / "fallback"), retried, and fallback."""
     import re
-    from routes.bucketer import ALLOWED_EXT, bucket_path, _tags_of
+    from routes.bucketer import ALLOWED_EXT, bucket_path
+    from routes.utils import sidecar_path
     want = bucket_select.normalise_tag(str(row["id"]))
     out = []
     for dest in row["sent"] or []:
@@ -264,7 +318,12 @@ def cards(row):
         except OSError:
             continue
         for f in files:
-            tags = _tags_of(f)
+            try:
+                side = json.loads(sidecar_path(f).read_text("utf-8"))
+            except Exception:
+                side = {}
+            side = side if isinstance(side, dict) else {}
+            tags = side.get("tags") if isinstance(side.get("tags"), list) else []
             if want not in tags:
                 continue
             v = max([int(m.group(1)) for t in tags for m in [re.fullmatch(re.escape(want) + r"-v(\d+)", str(t))] if m]
@@ -273,7 +332,8 @@ def cards(row):
             out.append({"screen": dest, "version": v, "file": f.name,
                         "url": f"/api/v1/events/{row['id']}/cards/{dest}/{f.name}",
                         "made_at": datetime.fromtimestamp(f.stat().st_mtime).isoformat(timespec="seconds"),
-                        "showing": bucket_select.in_window(start, end, datetime.now())})
+                        "showing": bucket_select.in_window(start, end, datetime.now()),
+                        **{k: side[k] for k in ("checked", "retried", "fallback") if side.get(k) is not None}})
     return sorted(out, key=lambda c: (c["screen"], -c["version"], c["made_at"]), reverse=False)
 
 
