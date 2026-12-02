@@ -743,7 +743,7 @@ def test_a_song_referred_for_the_careful_pass_waits_after_new_songs_and_can_be_u
     w = W.Worker(st)
     rows = [[{"t0": 2.0 + i * 0.4, "t1": 2.3 + i * 0.4, "score": -1} for i in range(6)],
             [{"t0": 9.0 + i * 0.4, "t1": 9.3 + i * 0.4, "score": -1} for i in range(7)]]
-    monkeypatch.setattr(w, "_run_yielding", lambda sid, args, timeout: {"heard": [], "lines": rows, "seconds": 1})
+    monkeypatch.setattr(w, "_run_yielding", lambda sid, args, timeout, **kw: {"heard": [], "lines": rows, "seconds": 1})
 
     assert st.next_refine() is None
     st.update_song(s["id"], refine={"state": "waiting", "asked_at": 1.0})
