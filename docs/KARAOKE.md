@@ -83,7 +83,7 @@ for the laptop rig (owner: the birthday karaoke on 5 Dec). Capability `karaoke`;
 |---|---|
 | API, library, queue, player state | `routes/karaoke/` (`api.py`, `store.py`); state in `~/.local/state/screen-machine/karaoke/` |
 | The queue's rules | One list in three parts: the songs sung (`queue[:sung]`), the one that is on, the songs to come. Only `_start`, `_halt`, `_take_out` and the moves in `store.py` change a song's part; the page is told `sung` and never works it out (`src/pages/Karaoke/queueView.ts`). Playing one song moves that one song; songs being prepared keep their place; taking one out takes only it; nothing lands above the top of the songs to come. The rules, their edge cases and random sequences checked against a plain model: `tests/unit/test_karaoke_queue.py` (after a change to the queue: `KARAOKE_QUEUE_SEEDS=20000 pytest tests/unit/test_karaoke_queue.py -k random`) and `node --experimental-strip-types --test src/pages/Karaoke/queueView.test.ts`. |
-| Worker (one song at a time) | `routes/karaoke/worker.py`: fetching → lyrics → separating → ready |
+| Worker (two lanes) | `routes/karaoke/worker.py`: fetching (CPU lane) → separating → lyrics (GPU lane) → ready; how much GPU it takes: `routes/karaoke/pace.py` (below, "Preparing a song") |
 | Finding songs | `routes/karaoke/sources.py`: `catalog_search` (iTunes + Deezer at once, YouTube's guesses put the song meant first and correct spelling), `artist_top` (Deezer's top tracks), `song_facts` (genre, year, popularity, cover); LRCLIB lyrics; Spotify track page; yt-dlp |
 | The art director | `show_service/karaoke_feed.py`: the karaoke player is a music source like the Music page's (its song, position and length in `ctx.now_playing`): each song's end is armed and fires the director's transition, and a new song gets its own treatment |
 | Lights follow the song | `show_service/song_loop.py` (the loopback, below), `KaraokeFeed.loop_state`; its check and calibration step: `tools/karaoke/evals/loopback_check.py` (`smsound/align.py`) |
@@ -129,6 +129,26 @@ for the laptop rig (owner: the birthday karaoke on 5 Dec). Capability `karaoke`;
 - **The recording:** LRCLIB's artist, title and length choose the YouTube recording (closest length, no covers,
   karaoke, live or sped-up versions), so the lyrics' timings fit. Spotify audio is DRM'd: a Spotify link gives the
   title and artist and the audio comes from YouTube. A YouTube link is used as is.
+- **Preparing a song** (1 Dec: nine songs took a mean 217 s each, one after another, the 4th of 4 asked together
+  830-887 s). `worker.py` runs two lanes. The **CPU lane** finds the recording, downloads it with every LRCLIB
+  upload looked up beside the download, and makes the WAV; then the song waits for the GPU ("waiting its turn to
+  remove the lead vocal"). The **GPU lane**, one GPU job at a time (VRAM is tight with both TVs live): the vocal out,
+  the lead check, then the words heard and fitted and each word timed, while the two AAC encodes run beside the
+  hearing; the song is ready once those are done too (the WAVs go only then: the encodes, the hearing and the word
+  timing all read `vocals.wav`). So while one song is on the GPU the next is downloaded and looked up, and reaches the
+  GPU the moment the first leaves it. The GPU takes the song whose turn is soonest: queued to sing before Library
+  only, in the queue the earlier one, Play now on one being prepared first; a started one is never cut short. Library
+  only songs are fetched at most `AHEAD` (2) ahead of the GPU; a song queued to sing always as soon as it can be.
+  The careful pass runs only when no song waits to be prepared, and gives way when one comes.
+  - **Pace** (`pace.py`, the owner's policy, 27 Nov): flat out when nothing plays live; paced (`PREP_SHARE`) while
+    something does; the careful pass at `CAREFUL_SHARE`. "Needed soon" keeps its promise: the song on the GPU and
+    each song waiting behind it are laid end to end at the paced speed, and if one with a turn to come
+    (`Store.needed_in`) would not be ready 1.2 x that + 20 s before its turn, the song on the GPU goes flat out until
+    it is ready ("prepared flat out: ..." in the log); a Library-only song hurries only to clear the way for one. Each
+    stage's seconds (flat out and paced) are learnt from every run (`prep_estimates.json` beside the store).
+  - **Measuring it:** one log line a song at ready, `karaoke: <id> prep timing <s> s (<s> since asked), <len> s
+    song, flat out|paced: find, download, lookups (beside), wav, gpu_wait, separate (share), lead, hear (tool: the
+    transcribe tool's own seconds), fit, words, encode (beside), finish`.
 - **The vocal:** `mel_band_roformer_karaoke_aufr33_viperx` removes the lead and keeps the backing vocals. Overlap 2 with
   fp16: 31 s for a 3:51 song with the 4K live render running, and the render dropped no frames (25 Nov). Don't run it
   on the CPU: that slowed the render (205 late frames).

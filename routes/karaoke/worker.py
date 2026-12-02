@@ -1,15 +1,21 @@
-"""karaoke.worker: one thread that makes requested songs singable, one song at a time (docs/KARAOKE.md).
+"""karaoke.worker: makes requested songs singable, two lanes at once (docs/KARAOKE.md "Preparing a song").
 
-fetching    resolve the request to a recording (YouTube URL, artist, title, length) and download its audio
-lyrics      every LRCLIB upload of the song; after separating, Whisper hears the vocal (tools/karaoke/
-            transcribe.py), the upload whose words fit the singing is kept, each line timed to where it is sung,
-            and each word timed (tools/karaoke/align.py). No upload fits: the lines are what was heard.
-separating  tools/karaoke/separate.py in the karaoke venv: instrumental.wav + vocals.wav (GPU, ~30 s a song)
-            then both to AAC for the browser, and the lyrics lined up against the vocal
-ready       the song can be played
+The CPU lane (find, download, lyrics)          the GPU lane (one GPU job at a time: VRAM is tight with both TVs live)
+  fetching   resolve the request to a           separating  tools/karaoke/separate.py in the karaoke venv:
+             recording and download its audio,              instrumental.wav + vocals.wav; then both to AAC for
+             every LRCLIB upload of the song                the browser (beside the hearing, on threads of their own)
+             looked up beside the download;     lyrics      Whisper hears the vocal (tools/karaoke/transcribe.py), the
+             then the audio to WAV                          upload whose words fit the singing is kept, each line
+                                                            timed to where it is sung, and each word timed
+                                                            (tools/karaoke/align.py). No upload fits: the lines are
+                                                            what was heard.
+ready        the song can be played (lyrics.json written, the WAVs gone, once the encodes are done too)
 
-One at a time because separation wants the whole GPU it is given; the live render keeps its frame rate alongside it
-(measured 25 Nov). A failure marks the song failed with a reason a person can read; Retry queues it again.
+While one song is on the GPU, the next one's download and lookups run, so it reaches the GPU the moment the first
+leaves it. The GPU takes the song whose turn is soonest (a song queued to sing before a Library-only one; in the
+queue, the earlier one; Play now on one being prepared puts it at the top); one already started is never cut short.
+How much of the GPU it may take while something plays live: karaoke/pace.py. A failure marks the song failed with a
+reason a person can read; Retry queues it again. One line a song at ready ("prep timing") gives each stage's seconds.
 """
 from __future__ import annotations
 
@@ -22,7 +28,9 @@ import tempfile
 import threading
 import time
 import traceback
+from contextlib import contextmanager
 from pathlib import Path
+from typing import Iterator
 
 import smconfig
 from utils.logger import error, info
@@ -32,7 +40,7 @@ from . import lyrics as lyr
 from . import pace
 from . import sources as src
 from .sources import SourceError
-from .store import Store, song_dir, song_key
+from .store import WORKING, Store, song_dir, song_key
 
 SEPARATE = smconfig.REPO_ROOT / "tools" / "karaoke" / "separate.py"
 BEATS = smconfig.REPO_ROOT / "tools" / "karaoke" / "beats.py"
@@ -126,38 +134,89 @@ def _venv_json(script: Path, args: list[str], timeout: float) -> dict:
     return json.loads(last[0])
 
 
-def hear(vocal: Path) -> list[dict]:
-    """What is sung, word by word: [{w, t0, t1}] in song seconds (tools/karaoke/transcribe.py, Whisper)."""
-    return _venv_json(TRANSCRIBE, ["--vocal", str(vocal)], 900)["words"]
+class Timeline:
+    """One song's stages: each one's wall seconds (``t``) and what else is worth a line (``extra``: the transcribe
+    tool's own seconds, the share a GPU stage ran at). A GPU stage also moves the song's pace.Progress along."""
+
+    def __init__(self, progress: pace.Progress | None = None) -> None:
+        self.t: dict[str, float] = {}
+        self.extra: dict[str, float] = {}
+        self.progress = progress
+
+    @contextmanager
+    def stage(self, name: str, gpu: bool = False) -> Iterator[None]:
+        t0 = time.time()
+        prog = self.progress if gpu else None
+        if prog is not None:
+            prog.begin(name)
+        ok = False
+        try:
+            yield
+            ok = True
+        finally:
+            if prog is not None:
+                _wall, share = prog.end(learn=ok)
+                self.extra[f"{name}_share"] = round(share, 2)
+            self.t[name] = self.t.get(name, 0.0) + time.time() - t0
+
+    def line(self, order: tuple[str, ...], beside: tuple[str, ...] = ()) -> str:
+        """'find 1.5, download 11.0, lookups 4.0 (beside), ..., hear 14.0 (tool 11.0, share 1.0)': each stage that
+        ran, in ``order``."""
+        out = []
+        for k in order:
+            if k not in self.t:
+                continue
+            notes = [f"tool {self.extra[k + '_tool']:.1f}"] if k + "_tool" in self.extra else []
+            if k + "_share" in self.extra:
+                notes.append(f"share {self.extra[k + '_share']:.2f}")
+            if k in beside:
+                notes.append("beside")
+            out.append(f"{k} {self.t[k]:.1f}" + (f" ({', '.join(notes)})" if notes else ""))
+        return ", ".join(out)
+
+
+def hear(vocal: Path, tl: Timeline | None = None) -> list[dict]:
+    """What is sung, word by word: [{w, t0, t1}] in song seconds (tools/karaoke/transcribe.py). Its own seconds go
+    on ``tl`` (extra hear_tool)."""
+    res = _venv_json(TRANSCRIBE, ["--vocal", str(vocal)], 900)
+    if tl is not None and isinstance(res.get("seconds"), (int, float)):
+        tl.extra["hear_tool"] = float(res["seconds"])
+    return res["words"]
 
 
 def fit_lyrics(cands: list[dict], vocal: Path, duration: float | None, fallback: dict, title: str = "",
-               artist: str = "") -> dict:
+               artist: str = "", tl: Timeline | None = None) -> dict:
     """The lyrics document for a recording, timed to its own singing (docs/KARAOKE.md "Lyrics"):
     the LRCLIB upload whose words match the most of what Whisper hears, each line where it is sung; else the lines
-    as heard; else (nothing heard) ``fallback``, the looked-up lyrics as they came. Then each word is timed."""
+    as heard; else (nothing heard) ``fallback``, the looked-up lyrics as they came. Then each word is timed.
+    ``tl``: the stages hear, fit and words are timed on it."""
+    tl = tl or Timeline()
     kept = vocal.parent / "sung.json"                    # heard before this run was cut short: not again
     try:
         sung = json.loads(kept.read_text()) if kept.is_file() else None
     except ValueError:
         sung = None
     if not isinstance(sung, list):
-        sung = hear(vocal)
+        with tl.stage("hear", gpu=True):
+            sung = hear(vocal, tl)
         tmp = kept.with_suffix(".tmp.json")
         tmp.write_text(json.dumps(sung))
         tmp.replace(kept)
     doc = None
-    sung = real_heard(sung, duration)                    # stock lines and stray words aren't singing
-    if sung:
-        best, lines, stats = lyr.best_fit(cands, sung, duration, title, artist)
-        if best is not None:
-            doc = {"kind": "synced", "source": "fitted", "lrclib_id": best.get("lrclib_id"), "fit": stats, "lines": lines}
-        else:
-            doc = {"kind": "synced", "source": "heard", "fit": stats, "lines": lyr.lines_from_sung(sung)}
+    with tl.stage("fit"):
+        sung = real_heard(sung, duration)                # stock lines and stray words aren't singing
+        if sung:
+            best, lines, stats = lyr.best_fit(cands, sung, duration, title, artist)
+            if best is not None:
+                doc = {"kind": "synced", "source": "fitted", "lrclib_id": best.get("lrclib_id"), "fit": stats,
+                       "lines": lines}
+            else:
+                doc = {"kind": "synced", "source": "heard", "fit": stats, "lines": lyr.lines_from_sung(sung)}
     if doc is None:
         return fallback
     try:
-        add_word_times(doc["lines"], vocal, 0.0)
+        with tl.stage("words", gpu=True):
+            add_word_times(doc["lines"], vocal, 0.0)
         for ln in doc["lines"]:          # the line starts with its first word, as the aligner places it
             w = next((x for x in ln.get("words") or [] if x), None)
             if w and w["t0"] < ln["end"]:
@@ -354,12 +413,50 @@ class Duets:
         self.store.update_song(sid, duet=found, lyrics_rev=rev)
 
 
+#: Library-only songs fetched ahead of the GPU at most (a song queued to sing is always fetched as soon as it can be).
+AHEAD = 2
+#: The stages of the timing line, in order (``beside``: run alongside the others, not adding to the total).
+TIMELINE = ("find", "download", "lookups", "wav", "gpu_wait", "separate", "lead", "hear", "fit", "words", "encode",
+            "finish")
+BESIDE = ("lookups", "encode")
+
+
+class Prep:
+    """One song on its way through the lanes: what the CPU lane found for the GPU lane, and its timeline."""
+
+    def __init__(self, sid: str, d: Path) -> None:
+        self.sid, self.d = sid, d
+        self.t0 = time.time()
+        self.meta: dict = {}
+        self.found: dict | None = None
+        self.cands: list[dict] = []
+        self.lyrics_doc: dict = {"kind": "none", "lines": []}
+        self.stems = False
+        self.wav = d / "source.wav"
+        self.staged_at: float | None = None
+        self.progress: pace.Progress | None = None
+        self.tl = Timeline()
+        self.encoder: threading.Thread | None = None
+        self.encode_error: BaseException | None = None
+
+    @property
+    def length(self) -> float | None:
+        return self.meta.get("duration")
+
+
 class Worker:
     def __init__(self, store: Store):
         self.store = store
-        self.thread: threading.Thread | None = None
-        self.current: str | None = None
+        self.current: str | None = None                  # the song on the GPU lane (or its careful pass)
+        self.lk = threading.Condition()                  # guards staged, busy, _restart, _hurried
+        self.staged: dict[str, Prep] = {}                # fetched, waiting for the GPU
+        self.busy: set[str] = set()                      # every song in a lane: fetching, staged, on the GPU, finishing
+        self.finishing: set[str] = set()                 # past the GPU, waiting for its encodes
+        self.on_gpu: Prep | None = None
         self._restart: set[str] = set()                  # songs whose run is being restarted (restart)
+        self._hurried: set[str] = set()                  # flat out until ready (pace.must_hurry said so once)
+        self.est = pace.Estimates(Path(store.path).parent / "prep_estimates.json")
+        self.threads: list[threading.Thread] = []
         self.duets = Duets(store)
 
     def restart(self, sid: str) -> bool:
@@ -369,12 +466,16 @@ class Worker:
         with self.store.lock:
             if sid not in self.store.s["songs"]:
                 return False
-            running = self.current == sid
+        with self.lk:
+            waiting = self.staged.pop(sid, None) is not None    # fetched, nothing running for it
+            if waiting:
+                self.busy.discard(sid)
+            running = sid in self.busy or self.current == sid      # (self.current: its careful pass, too)
             if running:
                 self._restart.add(sid)
         if running:
-            _end(_tool_pids(str(song_dir(sid))))        # the run stops at its next step and comes back here (_loop)
-            self.store.update_song(sid, status="queued", detail="restarting", error=None)
+            _end(_tool_pids(str(song_dir(sid))))        # the run stops at its next step, then _leave clears it
+            self.store.update_song(sid, detail="restarting", error=None)
             return True
         self._clear(sid)
         return True
@@ -388,71 +489,239 @@ class Worker:
                                duet=None)
 
     def start(self) -> None:
-        if self.thread and self.thread.is_alive():
+        if self.threads and all(t.is_alive() for t in self.threads):
             return
         # A Flask that went (a restart) leaves its tools running on their own: end them; their songs carry on here.
         left = _tool_pids(str(song_dir("x").parent), orphans_only=True)
         if left:
             info(f"karaoke: ending {len(left)} tool process(es) a previous Flask left running")
             _end(left)
-        self.thread = threading.Thread(target=self._loop, name="karaoke-worker", daemon=True)
-        self.thread.start()
+        self.start_lanes()
         self.duets.start()
 
-    def _loop(self) -> None:
+    def start_lanes(self) -> None:
+        self.threads = [threading.Thread(target=self._cpu_loop, name="karaoke-fetch", daemon=True),
+                        threading.Thread(target=self._gpu_loop, name="karaoke-gpu", daemon=True)]
+        for t in self.threads:
+            t.start()
+
+    # ------------------------------------------------------------ the lanes
+    def _leave(self, sid: str) -> None:
+        """The song is out of the lanes (ready, failed, merged or restarted)."""
+        with self.lk:
+            self.busy.discard(sid)
+            self.finishing.discard(sid)
+            self._hurried.discard(sid)
+            restarted = sid in self._restart
+            self._restart.discard(sid)
+            self.lk.notify_all()
+        if restarted:                                    # restarted mid-run: from nothing, now this run has stopped
+            self._clear(sid)
+
+    def _failed(self, sid: str, e: BaseException) -> None:
+        if isinstance(e, Restarted) or sid in self._restart:   # its step was ended by a restart: it goes again
+            info(f"karaoke: {sid} restarted")
+        elif isinstance(e, SourceError):
+            self.store.update_song(sid, status="failed", error=str(e), detail="")
+            info(f"karaoke: {sid} failed: {e}")
+        else:
+            self.store.update_song(sid, status="failed", error=f"Something went wrong: {e}", detail="")
+            error(f"karaoke: {sid} crashed: {e}\n{traceback.format_exc()}")
+
+    def need_order(self, sids: list[str]) -> list[str]:
+        """``sids`` in the order their turns come: the songs queued to sing first, in queue order (Play now on one
+        being prepared has put it at the top), then the Library-only ones, oldest first (store.next_job's rule)."""
+        with self.store.lock:
+            pos: dict[str, int] = {}
+            for i, e in enumerate(self.store.to_come()):
+                pos.setdefault(e["song_id"], i)
+            songs = self.store.s["songs"]
+            return sorted(sids, key=lambda k: (pos.get(k, 10_000), (songs.get(k) or {}).get("created_at") or 0))
+
+    def next_fetch(self) -> dict | None:
+        """The song the CPU lane takes next (store.next_job), or None: nothing waits, or it is a Library-only song and
+        AHEAD songs already wait for the GPU."""
+        with self.store.lock:
+            job = self.store.next_job()
+            if job is None:
+                return None
+            to_sing = any(e["song_id"] == job["id"] for e in self.store.to_come())
+        with self.lk:
+            if job["id"] in self.busy or (not to_sing and len(self.staged) >= AHEAD):
+                return None
+            self.busy.add(job["id"])
+        return job
+
+    def next_gpu(self) -> Prep | None:
+        """The fetched song whose turn is soonest, taken off the staged ones."""
+        with self.lk:
+            sids = list(self.staged)
+        if not sids:
+            return None
+        first = self.need_order(sids)[0]
+        with self.lk:
+            return self.staged.pop(first, None)
+
+    def prep_wanted(self) -> bool:
+        """A song is waiting to be prepared or being prepared: the careful pass gives way."""
+        with self.lk:
+            if self.busy:
+                return True
+        with self.store.lock:
+            return any(s.get("status") in WORKING for s in self.store.s["songs"].values())
+
+    def _cpu_loop(self) -> None:
         while True:
-            with self.store.lock:
-                job = self.store.next_job()
-                careful = None if job is not None else self.store.next_refine()
-                if job is None and careful is None:
-                    self.store.changed.wait(timeout=30)
+            job = self.next_fetch()
+            if job is None:
+                with self.store.lock:
+                    self.store.changed.wait(timeout=5)
+                continue
+            self.fetch_one(job)
+
+    def fetch_one(self, job: dict) -> None:
+        sid = job["id"]
+        try:
+            p = self.fetch(job)
+            if p is not None and sid in self._restart:
+                raise Restarted()
+        except Exception as e:  # noqa: BLE001
+            self._failed(sid, e)
+            self._leave(sid)
+            return
+        if p is None:                                    # it was a song the library has
+            self._leave(sid)
+            return
+        p.staged_at = time.time()
+        self.store.update_song(sid, status="separating", detail="waiting its turn to remove the lead vocal")
+        with self.lk:
+            self.staged[sid] = p
+            self.lk.notify_all()
+
+    def _gpu_loop(self) -> None:
+        while True:
+            p = self.next_gpu()
+            careful = None
+            if p is None:
+                careful = None if self.prep_wanted() else self.store.next_refine()
+                if careful is None:
+                    with self.lk:
+                        if not self.staged:
+                            self.lk.wait(timeout=5)
                     continue
-            job = job or careful
-            self.current = job["id"]
-            # How much of the GPU its tools may take while something plays live (karaoke/pace.py)
-            sid = job["id"]
-            if careful is not None:
-                pace.current, pace.current_nice = self.careful_share, pace.CAREFUL_NICE
+            if p is not None:
+                self.gpu_one(p)
             else:
-                pace.current, pace.current_nice = (lambda: self.prep_share(sid)), pace.NICE
-            try:
-                if careful is not None:
-                    self.refine(job)
-                else:
-                    self.process(job)
-                if job["id"] in self._restart:
-                    raise Restarted()
-            except Restarted:
-                info(f"karaoke: {job['id']} restarted")
-            except Exception as e:  # noqa: BLE001
-                if job["id"] in self._restart:          # its step was ended by a restart: not a failure, it goes again
-                    info(f"karaoke: {job['id']} restarted")
-                elif careful is not None:               # the careful pass failed: the song is as it was, still ready
-                    self.store.update_song(job["id"], refine={**(job.get("refine") or {}), "state": "failed",
-                                                              "detail": "", "error": f"The careful pass failed: {e}"})
-                    error(f"karaoke: {job['id']} careful pass failed: {e}\n{traceback.format_exc()}")
-                elif isinstance(e, SourceError):
-                    self.store.update_song(job["id"], status="failed", error=str(e), detail="")
-                    info(f"karaoke: {job['id']} failed: {e}")
-                else:
-                    self.store.update_song(job["id"], status="failed", error=f"Something went wrong: {e}", detail="")
-                    error(f"karaoke: {job['id']} crashed: {e}\n{traceback.format_exc()}")
-            finally:
-                self.current = None
-                if job["id"] in self._restart:          # restarted mid-run: from nothing, once this run has stopped
-                    self._restart.discard(job["id"])
-                    self._clear(job["id"])
+                self.careful_one(careful)
+
+    def gpu_one(self, p: Prep, finish_beside: bool = True) -> None:
+        """The song's GPU stages on this lane; its finish (the encodes' end, lyrics.json, ready) on a thread of its
+        own, so the next song takes the GPU at once."""
+        sid = p.sid
+        self.current, self.on_gpu = sid, p
+        pace.current, pace.current_nice = (lambda: self.share_tick(p)), pace.NICE
+        try:
+            self.gpu(p)
+        except Exception as e:  # noqa: BLE001
+            self._failed(sid, e)
+            self._leave(sid)
+            return
+        finally:
+            self.current, self.on_gpu = None, None
+            pace.current = pace.flat_out
+        with self.lk:
+            self.finishing.add(sid)
+        if finish_beside:
+            threading.Thread(target=self.finish_one, args=(p,), name=f"karaoke-finish-{sid}", daemon=True).start()
+        else:
+            self.finish_one(p)
+
+    def finish_one(self, p: Prep) -> None:
+        try:
+            self.finish(p)
+        except Exception as e:  # noqa: BLE001
+            self._failed(p.sid, e)
+        finally:
+            self._leave(p.sid)
+
+    def careful_one(self, job: dict) -> None:
+        sid = job["id"]
+        self.current = sid
+        pace.current, pace.current_nice = self.careful_share, pace.CAREFUL_NICE
+        try:
+            self.refine(job)
+        except Restarted:
+            info(f"karaoke: {sid} restarted")
+        except Exception as e:  # noqa: BLE001  the careful pass failed: the song is as it was, still ready
+            if sid in self._restart:
+                info(f"karaoke: {sid} restarted")
+            else:
+                self.store.update_song(sid, refine={**(job.get("refine") or {}), "state": "failed",
+                                                    "detail": "", "error": f"The careful pass failed: {e}"})
+                error(f"karaoke: {sid} careful pass failed: {e}\n{traceback.format_exc()}")
+        finally:
+            self.current = None
+            pace.current, pace.current_nice = pace.flat_out, pace.NICE
+            with self.lk:
+                restarted = sid in self._restart
+                self._restart.discard(sid)
+            if restarted:
+                self._clear(sid)
 
     # ------------------------------------------------------------ pace (karaoke/pace.py)
     def live(self) -> bool:
         """Something plays in real time: a stream session is live, or a song is playing."""
         return self.store.s["player"].get("state") == "playing" or pace.screens_live()
 
+    def chain(self, sid: str) -> list[tuple[float | None, float, float]]:
+        """pace.must_hurry's chain: ``sid`` (on the GPU, or about to be), then every other song waiting to be
+        prepared in the order the GPU will take them: (seconds until its turn, GPU seconds left paced, seconds
+        before it can reach the GPU)."""
+        with self.lk:
+            staged = dict(self.staged)
+            running = self.on_gpu
+            past = set(self.finishing)
+        with self.store.lock:
+            songs = self.store.s["songs"]
+            others = [k for k, s in songs.items() if k != sid and (k in staged or s.get("status") in WORKING)
+                      and k not in past and not (running and running.sid == k)]
+            out = []
+            for k in [sid, *self.need_order(others)]:
+                song = songs.get(k) or {}
+                if running is not None and running.sid == k and running.progress is not None:
+                    left, after = running.progress.left(paced=True), 0.0
+                else:
+                    p = staged.get(k)
+                    length = (p.length if p else None) or song.get("duration")
+                    todo = pace.GPU_STAGES[1:] if p is not None and p.stems else pace.GPU_STAGES
+                    left = pace.Progress(self.est, length, todo).left(paced=True)
+                    after = 0.0 if p is not None else pace.FETCH_S
+                out.append((self.store.needed_in(k), left, after))
+            return out
+
     def prep_share(self, sid: str) -> float:
+        """The owner's policy (pace.py): nothing live, flat out; else paced, unless the song (or one waiting behind
+        it for the GPU) would then miss its turn: flat out, until it is ready."""
         if not self.live():
             return 1.0
-        due = self.store.needed_in(sid)
-        return 1.0 if due is not None and due < pace.URGENT_S else pace.PREP_SHARE
+        with self.lk:
+            if sid in self._hurried:
+                return 1.0
+        why = pace.must_hurry(self.chain(sid))
+        if why is None:
+            return pace.PREP_SHARE
+        with self.lk:
+            self._hurried.add(sid)
+        due, need = why
+        info(f"karaoke: {sid} prepared flat out: a song's turn comes in {due:.0f} s and paced it would be ready in "
+             f"{need:.0f} s")
+        return 1.0
+
+    def share_tick(self, p: Prep) -> float:
+        share = self.prep_share(p.sid)
+        if p.progress is not None:
+            p.progress.tick(share)
+        return share
 
     def careful_share(self) -> float:
         return pace.CAREFUL_SHARE if self.live() else 1.0
@@ -465,9 +734,36 @@ class Worker:
             raise SourceError("The song was removed.")
 
     def process(self, job: dict) -> None:
+        """One song start to finish on this thread (the lanes split it: fetch, gpu, finish)."""
+        p = self.fetch(job)
+        if p is None:
+            return
+        self.gpu(p)
+        self.finish(p)
+
+    def _look_up(self, p: Prep) -> None:
+        """Every LRCLIB upload of the song (beside the download)."""
+        t0 = time.time()
+        sid, meta = p.sid, p.meta
+        try:
+            p.found = src.lrclib_lyrics(meta["artist"], meta["title"], meta.get("duration"))
+        except Exception as e:  # noqa: BLE001  (no lyrics is not a failure: the song still plays)
+            info(f"karaoke: {sid} lyrics lookup failed: {e}")
+        try:
+            p.cands = src.lrclib_candidates(meta["artist"], meta["title"])
+        except Exception as e:  # noqa: BLE001
+            info(f"karaoke: {sid} lyrics candidates failed: {e}")
+        if p.found:
+            p.cands = [p.found] + [c for c in p.cands if c.get("lrclib_id") != p.found.get("lrclib_id")]
+        p.tl.t["lookups"] = time.time() - t0
+
+    def fetch(self, job: dict) -> Prep | None:
+        """The CPU lane's part: the recording found and downloaded, its lyrics looked up meanwhile, its audio as WAV.
+        None when it turned out to be a song the library has (merged into it)."""
         sid, req = job["id"], job.get("request") or {}
         d = song_dir(sid)
         d.mkdir(parents=True, exist_ok=True)
+        p = Prep(sid, d)
         # A run cut short (Flask restarted: owner, 26 Nov: "ensure graceful recovery in case flask does restart") picks
         # up after the last step it finished: each step's result is kept (the recording on the song, the download,
         # the separated stems, the encoded ones, what Whisper heard); only its separator's temp folders go.
@@ -484,68 +780,76 @@ class Worker:
             info(f"karaoke: {sid} carries on ({meta['artist']} – {meta['title']})")
         else:
             self.step(sid, "fetching", "finding the recording")
-            meta = self.resolve(req)
+            with p.tl.stage("find"):
+                meta = self.resolve(req)
             dup = (self.store.find_existing(video_id=meta.get("video_id"), exclude=sid)
                    or self.store.find_existing(key=song_key(meta["artist"], meta["title"]), exclude=sid))
             if dup:                               # already in the library (or on its way): sing that one
                 self.store.merge_into(sid, dup["id"])
                 info(f"karaoke: {sid} is {dup['id']} ({dup.get('title')}), already in the library")
-                return
+                return None
             self.store.update_song(sid, title=meta["title"], artist=meta["artist"], duration=meta.get("duration"),
                                    video_id=meta.get("video_id"), source_url=meta["url"])
-        stems = all((d / f"{x}.wav").is_file() for x in ("instrumental", "vocals"))
-        have = [f for f in d.glob("source.*") if f.suffix not in (".part", ".ytdl") and ".tmp" not in f.name]
-        if stems or have:
-            audio = next((f for f in have if f.name == "source.wav"), have[0] if have else d / "source.wav")
-        else:
-            self.step(sid, "fetching", "downloading")
-            t0 = time.time()
-            audio = src.download_audio(meta["url"], d)
-            info(f"karaoke: {sid} downloaded {meta['artist']} – {meta['title']} in {time.time() - t0:.0f} s")
+        p.meta = meta
 
-        # 2. lyrics
-        self.step(sid, "lyrics", "looking up lyrics")
-        found, cands = None, []
+        # 2. the lyrics looked up beside the download (they need only the artist and title)
+        look = threading.Thread(target=self._look_up, args=(p,), name=f"karaoke-lyrics-{sid}", daemon=True)
+        look.start()
         try:
-            found = src.lrclib_lyrics(meta["artist"], meta["title"], meta.get("duration"))
-        except Exception as e:  # noqa: BLE001  (no lyrics is not a failure: the song still plays)
-            info(f"karaoke: {sid} lyrics lookup failed: {e}")
-        try:
-            cands = src.lrclib_candidates(meta["artist"], meta["title"])
-        except Exception as e:  # noqa: BLE001
-            info(f"karaoke: {sid} lyrics candidates failed: {e}")
-        if found:
-            cands = [found] + [c for c in cands if c.get("lrclib_id") != found.get("lrclib_id")]
-        lyrics_doc = self.lyrics_doc(found, meta.get("duration"))
+            stems = all((d / f"{x}.wav").is_file() for x in ("instrumental", "vocals"))
+            have = [f for f in d.glob("source.*") if f.suffix not in (".part", ".ytdl") and ".tmp" not in f.name]
+            if stems or have:
+                audio = next((f for f in have if f.name == "source.wav"), have[0] if have else p.wav)
+            else:
+                self.step(sid, "fetching", "downloading")
+                with p.tl.stage("download"):
+                    audio = src.download_audio(meta["url"], d)
+                info(f"karaoke: {sid} downloaded {meta['artist']} – {meta['title']} in {p.tl.t['download']:.0f} s")
+            # Whatever came down (m4a, opus, webm), the separator gets plain WAV: its reader (libsndfile) can't open
+            # m4a ("Format not recognised", 25 Nov: Pharrell Williams, Happy).
+            if not stems and audio != p.wav:
+                with p.tl.stage("wav"):
+                    tmp = d / "source.tmp.wav"            # written aside, then named: a cut-short one never counts
+                    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(audio), "-ac", "2", "-ar", "44100",
+                                    str(tmp)], check=True, capture_output=True, timeout=300)
+                    tmp.replace(p.wav)
+                    audio.unlink(missing_ok=True)
+            p.stems = stems
+        finally:
+            look.join()
+        p.lyrics_doc = self.lyrics_doc(p.found, meta.get("duration"))
+        return p
 
-        # 3. the backing track and the lead vocal
+    def gpu(self, p: Prep) -> None:
+        """The GPU lane's part: the lead vocal out (the encodes then start beside), the words heard, the lyrics fitted
+        and each word timed. Reads vocals.wav; finish() removes it."""
+        sid, d, wav = p.sid, p.d, p.wav
+        if p.staged_at is not None:
+            p.tl.t["gpu_wait"] = time.time() - p.staged_at
+        p.progress = p.tl.progress = pace.Progress(self.est, p.length,
+                                                   pace.GPU_STAGES[1:] if p.stems else pace.GPU_STAGES)
         self.step(sid, "separating", "removing the lead vocal")
-        # Whatever came down (m4a, opus, webm), the separator gets plain WAV: its reader (libsndfile) can't open
-        # m4a ("Format not recognised", 25 Nov: Pharrell Williams, Happy).
-        wav = d / "source.wav"
-        if not stems:
-            if audio != wav:
-                tmp = d / "source.tmp.wav"                # written aside, then named: a cut-short one never counts
-                subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(audio), "-ac", "2", "-ar", "44100", str(tmp)],
-                               check=True, capture_output=True, timeout=300)
-                tmp.replace(wav)
-                audio.unlink(missing_ok=True)
-            audio = wav
-            self.separate(audio, d)
-        audio = wav
-        self.check_lead(sid, d, wav)
-        for stem in ("instrumental", "vocals"):
-            if not (d / f"{stem}.m4a").is_file():
-                self.encode(d / f"{stem}.wav", d / f"{stem}.m4a")
-        self.store.update_song(sid, audio_s=audio_seconds(d / "instrumental.m4a"))
+        if not p.stems:
+            with p.tl.stage("separate", gpu=True):
+                self.separate(wav, d)
+        with p.tl.stage("lead"):
+            self.check_lead(sid, d, wav)                 # may separate again, every voice out
+        p.encoder = threading.Thread(target=self._encode_both, args=(p,), name=f"karaoke-encode-{sid}", daemon=True)
+        p.encoder.start()
 
-        # 4. the lyrics timed to this recording's own singing
+        # the lyrics timed to this recording's own singing (vocals.wav: the encodes read it too, meanwhile)
         self.step(sid, "lyrics", "listening to the words")
+        meta = p.meta
+        duration = audio_seconds(d / "instrumental.wav")
+        p.progress.length = duration or p.progress.length
+        lyrics_doc = p.lyrics_doc
         try:
-            lyrics_doc = fit_lyrics(cands, d / "vocals.wav", audio_seconds(d / "instrumental.m4a"), lyrics_doc,
-                                    meta.get("title") or "", meta.get("artist") or "")
+            lyrics_doc = fit_lyrics(p.cands, d / "vocals.wav", duration, lyrics_doc, meta.get("title") or "",
+                                    meta.get("artist") or "", tl=p.tl)
         except Exception as e:  # noqa: BLE001  (the looked-up lyrics as they came, lined up the old way)
             info(f"karaoke: {sid} hearing the words failed: {e}")
+        if sid in self._restart:
+            raise Restarted()
         if lyrics_doc.get("source") in ("fitted", "heard"):
             self.store.update_song(sid, offset_ms=0)
             info(f"karaoke: {sid} lyrics {lyrics_doc['source']} {lyrics_doc.get('fit')}")
@@ -558,16 +862,60 @@ class Worker:
             lyrics_doc["auto_shift_s"], lyrics_doc["auto_confidence"] = shift, round(conf, 2)
             self.store.update_song(sid, offset_ms=int(shift * 1000))
             try:
-                add_word_times(lyrics_doc["lines"], d / "vocals.wav", shift)
+                with p.tl.stage("words", gpu=True):
+                    add_word_times(lyrics_doc["lines"], d / "vocals.wav", shift)
             except Exception as e:  # noqa: BLE001  (lines then sweep evenly)
                 info(f"karaoke: {sid} word timing skipped: {e}")
-        (d / "lyrics.json").write_text(json.dumps(lyrics_doc))
-        for stem in ("instrumental", "vocals"):
-            (d / f"{stem}.wav").unlink(missing_ok=True)
-        audio.unlink(missing_ok=True)
-        self.store.update_song(sid, status="ready", detail="", lyrics={"kind": lyrics_doc["kind"],
-                               "lines": lyrics_doc["lines"]}, ready_at=time.time())
+        p.lyrics_doc = lyrics_doc
+
+    def _encode_both(self, p: Prep) -> None:
+        """Both stems to AAC for the browser, at once (beside the hearing)."""
+        t0 = time.time()
+        errs: list[BaseException] = []
+
+        def one(stem: str) -> None:
+            try:
+                if not (p.d / f"{stem}.m4a").is_file():
+                    self.encode(p.d / f"{stem}.wav", p.d / f"{stem}.m4a")
+            except BaseException as e:  # noqa: BLE001  (finish raises it)
+                errs.append(e)
+        ts = [threading.Thread(target=one, args=(x,), daemon=True) for x in ("instrumental", "vocals")]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join()
+        p.encode_error = errs[0] if errs else None
+        p.tl.t["encode"] = time.time() - t0
+
+    def finish(self, p: Prep) -> None:
+        """Once the encodes are done too: lyrics.json, the WAVs gone, ready, and the timing line."""
+        sid, d = p.sid, p.d
+        with p.tl.stage("finish"):
+            if p.encoder is not None:
+                p.encoder.join()
+            if p.encode_error is not None:
+                raise p.encode_error
+            if sid in self._restart:
+                raise Restarted()
+            self.store.update_song(sid, audio_s=audio_seconds(d / "instrumental.m4a"))
+            lyrics_doc = p.lyrics_doc
+            (d / "lyrics.json").write_text(json.dumps(lyrics_doc))
+            for stem in ("instrumental", "vocals"):       # everything that reads them is done
+                (d / f"{stem}.wav").unlink(missing_ok=True)
+            p.wav.unlink(missing_ok=True)
+        now = time.time()
+        song = self.store.update_song(sid, status="ready", detail="", ready_at=now,
+                                      lyrics={"kind": lyrics_doc["kind"], "lines": lyrics_doc["lines"]})
         info(f"karaoke: {sid} ready ({lyrics_doc['kind']} lyrics, {lyrics_doc.get('source', 'as looked up')})")
+        with self.lk:
+            hurried = sid in self._hurried
+        shares = [v for k, v in p.tl.extra.items() if k.endswith("_share")]
+        how = "flat out (needed soon)" if hurried else "paced" if shares and min(shares) < 0.95 else "flat out"
+        asked = (song or {}).get("created_at")
+        length = (p.progress.length if p.progress else None) or p.length or 0
+        info(f"karaoke: {sid} prep timing {now - p.t0:.1f} s"
+             + (f" ({now - asked:.0f} s since asked)" if asked else "")
+             + f", {length:.0f} s song, {how}: " + p.tl.line(TIMELINE, BESIDE))
         analyse_later(sid, d)
         self.duets.want(sid)
 
@@ -684,7 +1032,7 @@ class Worker:
                 p.terminate()
                 reader.join(10)
                 raise Restarted()
-            if self.store.next_job() is not None or time.time() > t_end:
+            if self.prep_wanted() or time.time() > t_end:
                 p.terminate()
                 reader.join(10)
                 if time.time() > t_end:

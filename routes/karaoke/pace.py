@@ -10,9 +10,16 @@ that it has only ``share`` of the time. The worker sets the share while the tool
 (SM_PACE_FILE), from the policy below; re-read every 0.5 s by the tool.
 
   nothing live (no stream session live, no song playing)  1.0  flat out
-  the song is needed soon (its turn within URGENT_S)      1.0  it keeps the queue going
+  the song is needed soon                                 1.0  it keeps the queue going
   a song being prepared while something plays live        PREP_SHARE
   the careful pass while something plays live             CAREFUL_SHARE  (it is "when we have time")
+
+"Needed soon" (1 Dec; it was a fixed 240 s, shorter than a paced preparation, so a song throttled while further off
+than that could never be ready in time): the song on the GPU and each song waiting for it, in the order the GPU takes
+them, are laid end to end at the paced speed (Estimates: each stage's seconds, learnt from every run); if any of them
+with a turn to come (Store.needed_in) would not be ready SAFETY x that + SLACK_S before its turn, the song on the GPU
+goes flat out, and stays flat out until it is ready (must_hurry). A Library-only song has no turn: it never hurries
+itself, only to clear the way for one that has.
 
 Measured 27 Nov (the 4K vj stream live, the vocal taken out of a 3:30 song): flat out it took 66 s and the renderer's
 frames were late in a median 52 % of each second (worst 98 %, 73 repeated frames); paced at 0.4 it took 130 s and a
@@ -29,13 +36,15 @@ import tempfile
 import threading
 import time
 import urllib.request
+from pathlib import Path
 from typing import Any, Callable
 
 import smconfig
 
 PREP_SHARE = 0.4
 CAREFUL_SHARE = 0.1
-URGENT_S = 240.0          # a song whose turn comes within this is prepared flat out (paced, a song takes ~2-3 min)
+SAFETY = 1.2              # a song is hurried when SAFETY x its paced time left + SLACK_S passes its turn
+SLACK_S = 20.0
 NICE = 10
 CAREFUL_NICE = 19
 LIVE_CACHE_S = 3.0
@@ -132,3 +141,136 @@ def run(cmd: list[str], *, timeout: float, **kw: Any) -> subprocess.CompletedPro
         p.communicate()
         raise
     return subprocess.CompletedProcess(p.args, p.returncode, out, err)
+
+
+# ------------------------------------------------------------------ how long a song's preparation still needs
+#: The GPU lane's stages, in order: the vocal taken out, the words heard, the lyrics fitted and each word timed.
+GPU_STAGES = ("separate", "hear", "words")
+#: The CPU lane's part before the GPU (find, download with the lyrics looked up beside it, WAV): measured 1 Dec.
+FETCH_S = 17.0
+#: After the GPU: the encodes' tail (they run beside the hearing), lyrics.json, ready.
+FINISH_S = 3.0
+DEFAULT_LEN_S = 240.0     # a song whose length isn't known yet
+#: Flat-out seconds of a stage = fixed + rate x the song's length; paced (PREP_SHARE) = fixed + rate x length x slow.
+#: Seeded from 1 Dec's nine songs on PC22 with both TVs live (separation 10 s start + 0.23x the song, paced runs
+#: 15-38 s slower; word timing ~8 s of model start-up); "hear" is the new transcribe engine's guess until it is
+#: measured. Every run teaches them again (Estimates.learn), kept beside the store.
+SEED = {"separate": {"fixed": 10.0, "rate": 0.23, "slow": 1.5},
+        "hear": {"fixed": 5.0, "rate": 0.15, "slow": 2.5},
+        "words": {"fixed": 8.0, "rate": 0.02, "slow": 2.0}}
+
+
+class Estimates:
+    """Each GPU stage's seconds for a song of a given length, flat out and paced; learnt from what runs took."""
+
+    def __init__(self, path: Path | None = None) -> None:
+        self.path = path
+        self.v = {k: dict(x) for k, x in SEED.items()}
+        self.lock = threading.Lock()
+        try:
+            got = json.loads(path.read_text()) if path and path.is_file() else {}
+            for k, x in got.items():
+                if k in self.v:
+                    self.v[k].update({f: float(x[f]) for f in ("rate", "slow") if f in x})
+        except (OSError, ValueError, TypeError):
+            pass
+
+    def fixed(self, stage: str) -> float:
+        return self.v[stage]["fixed"]
+
+    def seconds(self, stage: str, length: float | None, paced: bool) -> float:
+        x = self.v[stage]
+        return x["fixed"] + x["rate"] * (length or DEFAULT_LEN_S) * (x["slow"] if paced else 1.0)
+
+    def learn(self, stage: str, length: float | None, wall: float, share: float) -> None:
+        """A stage that ran ``wall`` seconds at (on average) ``share``: flat out teaches its rate, paced its
+        slowing; a run that changed speed midway teaches nothing."""
+        if stage not in self.v or not length or wall <= 0:
+            return
+        x = self.v[stage]
+        work = max(0.0, wall - x["fixed"])
+        with self.lock:
+            if share >= 0.95:
+                x["rate"] = round(min(2.0, max(0.002, 0.5 * x["rate"] + 0.5 * work / length)), 4)
+            elif abs(share - PREP_SHARE) <= 0.05 and x["rate"] * length > 1:
+                x["slow"] = round(min(1 / 0.05, max(1.0, 0.5 * x["slow"] + 0.5 * work / (x["rate"] * length))), 3)
+            else:
+                return
+            if self.path:
+                try:
+                    tmp = self.path.with_suffix(".tmp")
+                    tmp.write_text(json.dumps(self.v))
+                    os.replace(tmp, self.path)
+                except OSError:
+                    pass
+
+
+class Progress:
+    """One song's way through the GPU stages: what it has left at the paced speed, and each stage's wall seconds
+    and the share it ran at (for the timing line and Estimates.learn). ``tick(share)`` each time the share is asked
+    (every second while a tool runs); ``begin``/``end`` around each stage."""
+
+    def __init__(self, est: Estimates, length: float | None, todo: tuple[str, ...] = GPU_STAGES,
+                 clock: Callable[[], float] = time.monotonic) -> None:
+        self.est, self.length, self.clock = est, length, clock
+        self.todo = list(todo)
+        self.stage: str | None = None
+        self.t0 = self.last = 0.0
+        self.done = 0.0             # flat-out seconds of the stage's work part done (after its fixed start-up)
+        self.share = 1.0
+        self.share_dt = 0.0         # share x seconds, and seconds, of the work part: its average share
+        self.at_share = 0.0
+
+    def begin(self, stage: str) -> None:
+        if stage in self.todo:
+            self.todo = self.todo[self.todo.index(stage) + 1:]
+        self.stage, self.t0, self.done, self.share_dt, self.at_share = stage, self.clock(), 0.0, 0.0, 0.0
+        self.last = self.t0
+
+    def tick(self, share: float) -> None:
+        now = self.clock()
+        if self.stage is not None:
+            start = self.t0 + self.est.fixed(self.stage)
+            dt = max(0.0, now - max(self.last, start))
+            self.done += dt * (1.0 if self.share >= 0.95 else 1.0 / self.est.v[self.stage]["slow"])
+            self.share_dt += dt * self.share
+            self.at_share += dt
+        self.last, self.share = now, share
+
+    def end(self, learn: bool = True) -> tuple[float, float]:
+        """-> (wall seconds, average share) of the stage just done."""
+        self.tick(self.share)
+        wall = self.clock() - self.t0
+        share = self.share_dt / self.at_share if self.at_share > 0 else self.share
+        if learn and self.stage is not None:
+            self.est.learn(self.stage, self.length, wall, share)
+        self.stage = None
+        return wall, share
+
+    def left(self, paced: bool = True) -> float:
+        """Seconds of GPU work it still has (this stage's rest and the stages after it), at the paced speed or flat
+        out."""
+        t = sum(self.est.seconds(s, self.length, paced) for s in self.todo)
+        if self.stage is not None:
+            x = self.est.v[self.stage]
+            gone = self.clock() - self.t0
+            work = x["rate"] * (self.length or DEFAULT_LEN_S)
+            if gone < x["fixed"]:
+                t += x["fixed"] - gone + work * (x["slow"] if paced else 1.0)
+            else:
+                self.tick(self.share)
+                t += max(2.0, (work - self.done) * (x["slow"] if paced else 1.0))
+        return t
+
+
+def must_hurry(chain: list[tuple[float | None, float, float]]) -> tuple[float, float] | None:
+    """``chain``: the song on the GPU, then each song waiting for it in the order the GPU takes them, as (seconds
+    until its turn, None for no turn; its GPU seconds left at the paced speed; seconds before it can reach the GPU at
+    all, its download). None when every one with a turn is ready in time with the song on the GPU paced; else (its
+    turn, when it would be ready) of the first that wouldn't: the song on the GPU goes flat out."""
+    t = 0.0
+    for due, left, start_after in chain:
+        t = max(t, start_after) + left
+        if due is not None and SAFETY * (t + FINISH_S) + SLACK_S > due:
+            return due, t + FINISH_S
+    return None
