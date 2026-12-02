@@ -8,6 +8,8 @@ Writes <out-dir>/instrumental.wav and <out-dir>/vocals.wav and prints one JSON l
 The default model removes only the LEAD vocal and keeps the backing vocals (fuller, and the singers keep their place).
 Overlap 2 with autocast (fp16) measured 31 s for a 3:51 song on the laptop's RTX PRO 1000 with the 4K live render
 running, and the render dropped no frames (25 Nov). Building the venv: docs/KARAOKE.md.
+On a GPU without fast float16 (compute capability under 7: the careful pass's Quadro P4000) autocast is left off:
+Pascal runs float16 far slower than float32.
 """
 from __future__ import annotations
 
@@ -20,6 +22,15 @@ import tempfile
 import time
 
 DEFAULT_MODEL = "mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt"
+
+
+def fast_fp16() -> bool:
+    """The GPU runs float16 fast (Volta or newer); True when there is no GPU to ask (the separator decides)."""
+    try:
+        import torch
+        return not torch.cuda.is_available() or torch.cuda.get_device_capability(0) >= (7, 0)
+    except Exception:  # noqa: BLE001
+        return True
 
 
 def main() -> int:
@@ -37,9 +48,10 @@ def main() -> int:
     gpu_pace.install()
 
     t0 = time.perf_counter()
+    autocast = not a.no_autocast and fast_fp16()
     with tempfile.TemporaryDirectory(dir=a.out_dir) as tmp:
         sep = Separator(output_dir=tmp, output_format="wav", log_level=40, model_file_dir=a.model_dir,
-                        use_autocast=not a.no_autocast,
+                        use_autocast=autocast,
                         mdxc_params={"segment_size": 256, "override_model_segment_size": False, "batch_size": 1,
                                      "overlap": a.overlap, "pitch_shift": 0})
         sep.load_model(model_filename=a.model)

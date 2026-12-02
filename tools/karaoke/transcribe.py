@@ -37,6 +37,8 @@ RATE = 16000
 FAST = {"beam_size": 1, "temperature": (0.0, 0.2, 0.4, 0.6, 0.8, 1.0), "vad_filter": False, "no_speech_threshold": 0.5,
         "condition_on_previous_text": False, "word_timestamps": True}
 FAST_COMPUTE = ("float16", "int8_float16")     # the second (~1.1 GB, a little less well heard) when the first can't load
+#: A GPU without fast float16 (the careful pass's lane on PC22's Quadro P4000, Pascal): CTranslate2 refuses float16 there.
+FAST_COMPUTE_FP32 = ("float32", "int8_float32")
 LANGUAGE_WINDOW_S = 30.0                       # the language is judged from the loudest stretch this long...
 LANGUAGE_HOP_S = 5.0                           # ...looked for at these steps
 SEED = 1
@@ -118,6 +120,12 @@ def cuda_libraries() -> None:
                     pass
 
 
+def compute_types(supported) -> tuple[str, ...]:
+    """The weights to try in order on this GPU: FAST_COMPUTE where it has fast float16, else FAST_COMPUTE_FP32."""
+    have = set(supported or ())
+    return tuple(c for c in FAST_COMPUTE if c in have) or tuple(c for c in FAST_COMPUTE_FP32 if c in have) or FAST_COMPUTE
+
+
 def model_files(model_name: str) -> str:
     """The fast engine's model folder: the cached one without asking the network; downloaded the first time."""
     from faster_whisper import download_model
@@ -142,14 +150,15 @@ def hear_fast(vocal: str, model_name: str, language: str | None) -> tuple[list[d
     ctranslate2.set_random_seed(SEED)
     path = model_files(model_name)
     model = None
-    for i, compute in enumerate(FAST_COMPUTE):
+    computes = compute_types(ctranslate2.get_supported_compute_types("cuda", 0))
+    for i, compute in enumerate(computes):
         try:
             model = WhisperModel(path, device="cuda", device_index=0, compute_type=compute)
             break
         except Exception as e:  # noqa: BLE001  (no room on the GPU: the smaller weights)
-            if i == len(FAST_COMPUTE) - 1 or "memory" not in str(e).lower():
+            if i == len(computes) - 1 or "memory" not in str(e).lower():
                 raise
-            print(f"transcribe: {compute} did not fit ({str(e)[:200]}); loading {FAST_COMPUTE[i + 1]}", file=sys.stderr)
+            print(f"transcribe: {compute} did not fit ({str(e)[:200]}); loading {computes[i + 1]}", file=sys.stderr)
     model.model = gpu_pace.Pacer().wrap(model.model, ("encode", "generate", "align", "detect_language"))
     audio = samples.get()
     if not len(audio):

@@ -155,7 +155,8 @@ for the laptop rig (owner: the birthday karaoke on 5 Dec). Capability `karaoke`;
   kept, and the stage it was in starts over later ("gives way on the GPU to ..." in the log). A song queued to sing is
   never cut short, not even for another. Library
   only songs are fetched at most `AHEAD` (2) ahead of the GPU; a song queued to sing always as soon as it can be.
-  The careful pass runs only when no song waits to be prepared, and gives way when one comes.
+  The careful pass runs only when no song waits to be prepared, and gives way when one comes; or, where the
+  deployment gives it a GPU of its own, in its own lane there (below).
   - **Pace** (`pace.py`, the owner's policy, 27 Nov): flat out when nothing plays live; paced (`PREP_SHARE`) while
     something does; the careful pass at `CAREFUL_SHARE`. "Needed soon" keeps its promise: the song on the GPU and
     each song waiting behind it are laid end to end at the paced speed, and if one with a turn to come
@@ -186,10 +187,17 @@ for the laptop rig (owner: the birthday karaoke on 5 Dec). Capability `karaoke`;
 - **Lyrics off? The careful pass** (owner, 27 Nov: "a way to refer a song for 2ndary processing -- e.g. more
   carefully time lyrics"). The wand on a library row, or "Lyrics off? Time them carefully" under the playing song,
   refers it (`POST /api/karaoke/songs/<id>/refine`). It first chooses the upload again (LRCLIB's uploads against
-  what was heard, as above), so a song prepared before a better rule gets it. The worker runs it when no song is waiting to be prepared (a
-  song added meanwhile ends it and it waits again); the song stays playable throughout. `tools/karaoke/refine.py`
+  what was heard, as above), so a song prepared before a better rule gets it. Where the deployment gives it a GPU of
+  its own (`host.karaoke_careful_gpu`; PC22: GPU 1, the P4000), it runs in its own lane (`karaoke-careful`) beside
+  the first pass, pinned there (`CUDA_VISIBLE_DEVICES`), whenever no stream session renders on that GPU
+  (stream_service `GET /api/sessions`: any session not ended or failed, on that GPU by its own `gpu`, else its
+  screen's `live.gpu`); a session starting there stops it (SIGTERM, then the whole process group after 3 s; sessions read every second) and it
+  waits ("waiting for GPU 1: a screen is live on it") and starts again from the beginning when the GPU is free.
+  Elsewhere (one GPU) the worker runs it when no song is waiting to be prepared (a song added meanwhile ends it and
+  it waits again). The song stays playable throughout. `tools/karaoke/refine.py`
   sums the two stems back into the song, takes EVERY voice out (the BS-Roformer all-voices model: choir, backing
-  and lead), has Whisper hear that, and force-aligns the whole lyrics to it in one CTC path (MMS_FA, a star before
+  and lead), has Whisper hear that (faster-whisper, as `transcribe.py`; `--hear whisper` or
+  `SM_KARAOKE_REFINE_HEAR=whisper` for openai-whisper, also used by itself when the fast engine fails), and force-aligns the whole lyrics to it in one CTC path (MMS_FA, a star before
   each line for what isn't in the lyrics), so every line is placed in order against the others. It replaces the
   lyrics only if, of the lines with real words in them (not "na na na", "yeah"), at least 60% start within 2 s of
   where they were heard (`lyrics.agreement`); else the song says "didn't fit the singing better" and keeps its
@@ -198,6 +206,18 @@ for the laptop rig (owner: the birthday karaoke on 5 Dec). Capability `karaoke`;
   (`lyrics.first.json`). About 7 min for a 7-minute song with the live render running. Hey Jude, 27 Nov: all 68
   lines placed, 27 of 29 heard lines agree (median 1 s); the coda runs to 7:00, mostly 1-4 s from LRCLIB's upload
   (which isn't exact either), where the first pass had it squeezed into 3:04-5:52.
+  Measured 2 Dec on the P4000 (its own lane, flat out, the import running on GPU 0), each stage in seconds:
+
+  | Song (length) | separate (overlap 2 / 1) | hear: openai-whisper / faster-whisper | align | decision, either engine |
+  |---|---|---|---|---|
+  | 9 to 5 (166 s) | 194 / 100 | 85 / 15 | 10 | kept, 63/63 heard lines agree |
+  | Call Me Maybe (195 s) | 233 / 121 | 96 / 18 | 10 | kept, 54/54 |
+  | Sex on Fire (203 s) | - / 130 | 119 / 16 | 10 | kept, 21/22 (old) and 24/25 (fast) |
+
+  The line times come from the alignment alone, so both engines place every line identically (and Sex on Fire's
+  matched the careful pass made on GPU 0 the day before, to the frame); the hearing only judges them. Overlap 1
+  against 2: every line within 0.14 s but one "Mmm" (3.7 s). A whole pass is now ~2.5-3 min a song on the P4000
+  (it was ~6 min there with openai-whisper and overlap 2; 190 s on GPU 0 at share 0.1).
 - **The player:** one clock on the server (`store.py`): a song, a state, and its position at a server time. Play,
   pause, next and the end of a song (checked twice a second against the song's exact length) all happen there. Each
   display page polls `/api/karaoke/now` and places the sound at the server's position whenever the player moves (a
@@ -286,8 +306,9 @@ for the laptop rig (owner: the birthday karaoke on 5 Dec). Capability `karaoke`;
     the running app's API on this machine: each song found as the page's search finds it, asked for as Library only
     (never queued, never played), given its set's tag; a song the library has is only tagged. Two of its songs wait
     to be prepared at a time (`--waiting`): the worker takes a song queued to sing before any Library-only song
-    (`store.next_job`), so a singer waits for at most the song the worker is on. When every song is prepared, each
-    is referred for the careful pass, two waiting at a time (`--refine-waiting`; `--no-refine`: none). A failed song
+    (`store.next_job`), so a singer waits for at most the song the worker is on. Each song
+    is referred for the careful pass as soon as it is ready, three waiting at a time (`--refine-waiting`;
+    `--no-refine`: none). A failed song
     is retried once. It can be stopped and started again (`~/.local/state/screen-machine/karaoke/import_sets.json`,
     and the library itself); `--until HH:MM` asks for nothing new after that time; `--retry-failed` gives an earlier
     run's failed songs one more go. One line per song (waited, prepared in), also in
@@ -322,6 +343,20 @@ torchvision must come from the cu128 index (PyPI's breaks onnx2torch). The deplo
 runtime in `deployment.yaml` `host.karaoke_python` and `host.karaoke_js_runtime`. Models are cached in
 `~/.cache/screen-machine/karaoke-models/` (the first song downloads it). Keep yt-dlp current
 (`pip install -U yt-dlp`): YouTube changes break old versions.
+
+**The careful pass's own GPU** (PC22, 2 Dec). torch's cu128 wheels carry no Pascal kernels (sm_75 and up), so the
+Quadro P4000 (sm_61) runs the careful pass from a copy of the venv with torch cu126 (sm_50 to sm_90):
+
+```
+cp -a ~/.venvs/sm-karaoke ~/.venvs/sm-karaoke-cu126
+~/.venvs/sm-karaoke-cu126/bin/python -m pip install "torch==2.11.0+cu126" "torchaudio==2.11.0+cu126" \
+    "torchvision==0.26.0+cu126" --index-url https://download.pytorch.org/whl/cu126 --extra-index-url https://pypi.org/simple
+```
+
+(`python -m pip`: the copy's own `pip` script still names the first venv.) `deployment.yaml` `host.karaoke_careful_gpu`
+(the CUDA index) and `host.karaoke_careful_python` (that venv) switch the lane on; a deployment without them (one GPU)
+keeps the careful pass on the GPU lane. On Pascal the separator runs without autocast and faster-whisper in float32
+(Pascal runs float16 far slower than float32).
 
 ## Hearing the vocal: the engines (measured 1 Dec, PC22, GPU 0, no screen live)
 
