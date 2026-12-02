@@ -1991,9 +1991,10 @@ def _fill_screen(image, box):
 VIDEO_EXT = (".mp4", ".mov", ".m4v", ".webm")
 VIDEO_MAX_BYTES = 300 * 2**20
 # How a posted video plays on the screen (owner, 2 Dec: "show it without cropping"): as it is, at real speed; it holds
-# its last frame, dissolves back to its first and rests (the hold and the dissolve included) before it plays again.
+# its last frame 3 s, cross-fades back to its first over 6 s and rests, the hold and the fade included, for twice its
+# length (owner, 2 Dec: "10s between plays is too little") before it plays again (rest_s is set per video).
 # `eased` tells the publisher not to render a screen clip's slow ease into it (routes/clip_ease.py).
-POSTED_VIDEO_CLIP = {"eased": True, "pace": "natural", "returns": False, "rest_s": [10, 12], "posted": True}
+POSTED_VIDEO_CLIP = {"eased": True, "pace": "natural", "returns": False, "posted": True}
 
 
 def _probe_video(path):
@@ -2013,30 +2014,70 @@ def _probe_video(path):
         return None
 
 
-def _screen_video(src, dst, clip):
-    """Make `dst`, an MP4 of a posted video `src`, on this machine (never sent out to be rendered; owner, 2 Dec: "just
-    publish them"): its picture is not resized or cropped. H.264 4:2:0, which the screens' browsers all play, is copied
-    as it is; anything else (an iPhone's HEVC .mov, 10-bit) is re-encoded to H.264 at its own size, locally at low
-    priority. Index first; its play info in the MP4 comment tag. -> its duration (s)."""
+# a posted video's encode runs at idle priority (SCHED_IDLE: nice alone isn't enough under WSL), as the publisher's
+_IDLE = ["chrt", "-i", "0"] if __import__("shutil").which("chrt") else ["nice", "-n", "19"]
+
+
+def _video_fps(path):
     import subprocess
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=r_frame_rate",
+                          "-of", "csv=p=0", str(path)], capture_output=True, text=True, timeout=60).stdout.strip()
+    num, _, den = out.partition("/")
+    try:
+        return float(num) / float(den or 1)
+    except (ValueError, ZeroDivisionError):
+        return 30.0
+
+
+def _screen_video(src, dst, clip, letter=""):
+    """Make `dst`, an MP4 of a posted video `src`, on this machine (never sent out to be rendered; owner, 2 Dec: "just
+    publish them"). Its picture is not cropped, and not scaled unless it wouldn't fit 4K once framed.
+    With `letter` (owner, 2 Dec: "shouldn't there be some sort of caption on the video"): the video is framed on black
+    to the screen's 16:9 at its own size and the line lettered across the foot of the frame, as a photo card's, then
+    encoded here (x264, low priority, a keyframe a second). Without: H.264 4:2:0 is copied as it is, anything else
+    re-encoded to H.264. Index first; its play info (rest: twice its length) in the MP4 comment tag. -> its duration."""
+    import subprocess
+    import tempfile
+    from PIL import Image
     probe = _probe_video(src)
     if not probe:
         raise ValueError("no video in it")
-    codec, pix, _w, _h, secs = probe
-    tag = ["-metadata", "comment=" + json.dumps({"clip": {**clip, "play_s": round(secs, 2)}}), "-movflags", "+faststart"]
-    if codec == "h264" and pix in ("yuv420p", "yuvj420p"):
-        cmd = ["ffmpeg", "-v", "error", "-y", "-i", str(src), "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy"]
-    else:
-        cmd = ["nice", "-n", "15", "ffmpeg", "-v", "error", "-y", "-i", str(src), "-map", "0:v:0", "-map", "0:a:0?",
-               "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
-               "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k"]
-    subprocess.run([*cmd, *tag, "-f", "mp4", str(dst)], check=True, capture_output=True, timeout=1800)
+    codec, pix, w, h, secs = probe
+    rest = round(max(10.0, 2 * secs), 1)
+    tag = ["-metadata", "comment=" + json.dumps({"clip": {**clip, "play_s": round(secs, 2), "rest_s": [rest, rest]}}),
+           "-movflags", "+faststart"]
+    audio = ["-map", "0:a:0?"]
+    if not letter and codec == "h264" and pix in ("yuv420p", "yuvj420p"):
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-map", "0:v:0", *audio, "-c", "copy", *tag,
+                        "-f", "mp4", str(dst)], check=True, capture_output=True, timeout=600)
+        return secs
+    g = str(max(1, round(_video_fps(src))))
+    enc = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-g", g, "-keyint_min", g,
+           "-sc_threshold", "0", "-c:a", "aac", "-b:a", "160k"]
+    if not letter:
+        subprocess.run([*_IDLE, "ffmpeg", "-v", "error", "-y", "-i", str(src), "-map", "0:v:0", *audio,
+                        "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", *enc, *tag, "-f", "mp4", str(dst)],
+                       check=True, capture_output=True, timeout=1800)
+        return secs
+    # the frame: the screen's shape around the video at its own size (a portrait phone video: black either side)
+    fw, fh = max(w, -(-h * 16 // 9)), max(h, -(-w * 9 // 16))
+    scale = min(1.0, 3840 / fw, 2160 / fh)                 # only when the frame would be bigger than 4K
+    fw, fh = int(fw * scale) // 2 * 2, int(fh * scale) // 2 * 2
+    vw, vh = int(w * scale) // 2 * 2, int(h * scale) // 2 * 2
+    with tempfile.TemporaryDirectory() as tmp:
+        band = Path(tmp) / "letter.png"
+        _letter(Image.new("RGBA", (fw, fh), (0, 0, 0, 0)), letter[:80]).save(band)
+        graph = (f"[0:v]scale={vw}:{vh},pad={fw}:{fh}:(ow-iw)/2:(oh-ih)/2:black,setsar=1[f];"
+                 f"[f][1:v]overlay=0:0:format=auto,format=yuv420p[v]")
+        subprocess.run([*_IDLE, "ffmpeg", "-v", "error", "-y", "-i", str(src), "-i", str(band),
+                        "-filter_complex", graph, "-map", "[v]", *audio, *enc, *tag, "-f", "mp4", str(dst)],
+                       check=True, capture_output=True, timeout=3600)
     return secs
 
 
 def _import_video(instruction, url, now, output, publish_destination):
-    """import's video: a posted video into the bucket as it is (not rendered elsewhere, resized, cropped or lettered;
-    owner, 2 Dec), with the schedule's tags and metadata, to be shown whole on black."""
+    """import's video: a posted video into the bucket (not sent out to be rendered, not cropped; owner, 2 Dec), framed
+    on black with `letter` across its foot, with the schedule's tags and metadata."""
     import tempfile
     from urllib.parse import urlparse
     from routes.api_v1 import inputs
@@ -2048,14 +2089,14 @@ def _import_video(instruction, url, now, output, publish_destination):
     try:
         try:
             src.write_bytes(inputs.fetch(url, max_bytes=VIDEO_MAX_BYTES))
-            secs = _screen_video(src, dst, POSTED_VIDEO_CLIP)
+            secs = _screen_video(src, dst, POSTED_VIDEO_CLIP, str(instruction.get("letter") or "").strip())
         except Exception as e:
             log_schedule(f"Import: the video from {host} couldn't be had or played ({type(e).__name__}: "
                          f"{str(e)[-160:]})", publish_destination, now, output)
             return False
         meta = {"prompt": instruction.get("prompt") or instruction.get("letter") or "", "imported_from": host,
                 "when_generated": now.isoformat(), "publish": False, "type": "video",
-                "clip": {**POSTED_VIDEO_CLIP, "play_s": round(secs, 2)},
+                "clip": {**POSTED_VIDEO_CLIP, "play_s": round(secs, 2), "rest_s": [round(max(10.0, 2 * secs), 1)] * 2},
                 **(instruction.get("metadata") if isinstance(instruction.get("metadata"), dict) else {})}
         res = publish_to_destination(source=str(dst), publish_destination_id=publish_destination, silent=True,
                                      metadata=meta, update_published=False)

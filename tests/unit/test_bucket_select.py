@@ -407,10 +407,12 @@ def test_a_checked_generate_redraws_until_the_lettering_passes_then_falls_back_t
 
 
 
-@pytest.mark.parametrize("codec", ["libx264", "mpeg4"])
-def test_import_puts_a_posted_video_in_as_it_is(bucket, monkeypatch, tmp_path, codec):
-    """A video posted in #feed-the-beast (owner, 2 Dec: "show it without cropping ... just publish them"): kept at its
-    own size, H.264 copied and anything else re-encoded to H.264 here, tagged to play at real speed, never eased."""
+@pytest.mark.parametrize("codec,letter", [("libx264", ""), ("mpeg4", ""), ("libx264", "Bowling night")])
+def test_import_puts_a_posted_video_in_as_it_is(bucket, monkeypatch, tmp_path, codec, letter):
+    """A video posted in #feed-the-beast (owner, 2 Dec: "show it without cropping ... just publish them"; "shouldn't
+    there be some sort of caption"): made here, never sent out; not cropped or scaled; with a line, framed on black to
+    16:9 at its own size and lettered across the frame's foot; without, H.264 copied and anything else made H.264.
+    Tagged to play at real speed and rest twice its length."""
     import subprocess
     import routes.bucketer as bk
     from routes.api_v1 import inputs
@@ -418,7 +420,7 @@ def test_import_puts_a_posted_video_in_as_it_is(bucket, monkeypatch, tmp_path, c
     monkeypatch.setattr(bk, "bucket_path", lambda b: tmp_path / b)
     bucket("beast", {})
     posted = tmp_path / "posted.mp4"
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=360x640:rate=25:duration=1",
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=360x640:rate=25:duration=6",
                     "-c:v", codec, "-pix_fmt", "yuv420p", str(posted)], check=True)
     monkeypatch.setattr(inputs, "fetch", lambda url, max_bytes=0: posted.read_bytes())
     saved = {}
@@ -431,12 +433,14 @@ def test_import_puts_a_posted_video_in_as_it_is(bucket, monkeypatch, tmp_path, c
         return {"success": True, "meta": {"filename": "clip.mp4"}}
     monkeypatch.setattr(sh, "publish_to_destination", publish)
     out = []
-    sh.handle_import({"action": "import", "url": "https://blob.example/slack/abc.mp4", "letter": "Not lettered",
+    sh.handle_import({"action": "import", "url": "https://blob.example/slack/abc.mp4", "letter": letter,
                       "tags": ["work-card", "post-1"], "metadata": {"show_until": "2026-12-03"}}, {"vars": {}}, NOW, out,
                      "beast")
     codec_name, pix, w, h, secs = saved["probe"]
-    assert (codec_name, pix, w, h) == ("h264", "yuv420p", 360, 640) and 0.9 < secs < 1.2, saved["probe"]
+    assert (codec_name, pix) == ("h264", "yuv420p") and 5.9 < secs < 6.2, saved["probe"]
+    assert (w, h) == ((1138, 640) if letter else (360, 640))       # framed to 16:9 at its own height, or as it was
     assert saved["tag"]["eased"] and saved["tag"]["pace"] == "natural" and saved["tag"]["returns"] is False
+    assert saved["tag"]["rest_s"] == [12.0, 12.0] == saved["meta"]["clip"]["rest_s"]      # twice its 6 s
     assert saved["meta"]["show_until"] == "2026-12-03" and saved["meta"]["type"] == "video"
     assert "post-1" in json.loads((tmp_path / "beast" / "clip.mp4.json").read_text())["tags"]
     assert "Imported the video from blob.example" in out[-1]
