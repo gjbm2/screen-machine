@@ -40,7 +40,7 @@ _PATTERNS = [
     r"tits?",
     r"titties",
     r"jizz",
-    r"pricks?",
+    # (no "prick": owner, 2 Dec, after it blanked "And you prick a raw paw" in The Bare Necessities)
 ]
 _RE = re.compile(r"^(?:" + "|".join(_PATTERNS) + r")$")
 
