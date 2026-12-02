@@ -84,20 +84,22 @@ function PlugCard({ p, view, api, onChanged }: { p: SmartPlug; view: PlugsView; 
   );
 }
 
+function foundTitle(f: FoundPlug): string {
+  if (f.name) return f.name;
+  if (f.driver === "tapo") return "Tapo plug";
+  if (f.driver === "tuya") return "Koogeek / Smart Life plug";
+  return "HomeKit plug";
+}
+
 function foundWords(f: FoundPlug): string {
+  const model = f.model?.replace(/\((UK|EU|US)\)$/, "");
   if (f.driver === "tapo")
-    return [f.name ? `“${f.name}”` : null, `Tapo ${f.model ?? ""}`.trim(), f.on == null ? null : f.on ? "on" : "off", f.note]
+    return [f.on == null ? null : f.on ? "On now" : "Off now", model ? `Tapo ${model}` : null, f.host, f.note]
       .filter(Boolean)
       .join(" · ");
   if (f.driver === "homekit")
-    return [f.name, f.model, f.category, f.paired ? "already paired with a Home app" : null].filter(Boolean).join(" · ");
-  return [
-    f.name ? `“${f.name}”` : null,
-    `Tuya ${f.device_id ?? ""}`.trim(),
-    f.version ? `protocol ${f.version}` : null,
-    f.key_known ? "key from Smart Life" : null,
-    f.note,
-  ]
+    return [f.model, f.category, f.host, f.paired ? "already paired with a Home app" : null].filter(Boolean).join(" · ");
+  return [f.host, f.key_known ? "key from Smart Life" : "its name comes with Get keys from Smart Life", f.note]
     .filter(Boolean)
     .join(" · ");
 }
@@ -189,6 +191,43 @@ function AddPlug({ api, view, start, onAdded, onCancel }: {
           Cancel
         </Button>
       </div>
+    </form>
+  );
+}
+
+/** The Tapo login, asked once above the found plugs: with it, Find plugs reads each plug's name in the Tapo app. */
+function TapoAccount({ api, onSaved }: { api: RoomApi; onSaved: () => void }) {
+  const [email, setEmail] = useState("");
+  const [pw, setPw] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <form
+      className="space-y-2 rounded-xl border border-teal-200 bg-teal-50/60 px-3 py-3"
+      data-testid="tapo-account"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setBusy(true);
+        setErr(null);
+        api
+          .savePlugAccount("tapo", { username: email.trim(), password: pw })
+          .then(onSaved)
+          .catch((x) => setErr(explainError(x)))
+          .finally(() => setBusy(false));
+      }}
+    >
+      <p className="text-base font-medium">Sign in with your Tapo account to see their names</p>
+      <p className="text-sm text-muted-foreground">
+        The Tapo app's email and password. Kept on this machine for every Tapo plug; asked once.
+      </p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" placeholder="Email" autoComplete="off" className={FIELD} />
+        <input value={pw} onChange={(e) => setPw(e.target.value)} type="password" placeholder="Password" autoComplete="off" className={FIELD} />
+      </div>
+      {err && <Notice tone="bad" className="text-base">{err}</Notice>}
+      <Button type="submit" disabled={busy || !email.trim() || !pw} className="h-11 rounded-xl px-5">
+        {busy && <Spinner />} {busy ? "Saving…" : "Show their names"}
+      </Button>
     </form>
   );
 }
@@ -316,6 +355,14 @@ export function PlugControls({ api }: { api: RoomApi }) {
       .catch((e) => setErr(explainError(e)));
   }, [api]);
   useEffect(load, [load]);
+  const findPlugs = () => {
+    setScanning(true);
+    api
+      .scanPlugs()
+      .then(setScan)
+      .catch((e) => setErr(explainError(e)))
+      .finally(() => setScanning(false));
+  };
 
   if (capabilityOn(deployment, "plugs") === false || view?.enabled === false) return null;
   if (!view && !err) return null;
@@ -333,12 +380,24 @@ export function PlugControls({ api }: { api: RoomApi }) {
 
       {scan && (
         <div className={cn(CARD_CLASS, "space-y-2 px-3 py-3 sm:px-4")} data-testid="plug-scan">
-          <div className="text-base font-semibold">Found on the house network</div>
+          <div className="flex items-center gap-2 text-base font-semibold">
+            Found on the house network {scanning && <Spinner />}
+          </div>
           {!found.length && <p className="text-base text-muted-foreground">No plugs answered. Is it plugged in and on the Wi-Fi?</p>}
+          {!!scan.tapo?.length && view && !view.drivers.find((x) => x.id === "tapo")?.account_saved && (
+            <TapoAccount
+              api={api}
+              onSaved={() => {
+                load();
+                findPlugs();
+              }}
+            />
+          )}
           {found.map((f, i) => (
             <div key={`${f.driver}-${f.device_id ?? i}`} className="flex flex-wrap items-center gap-2">
-              <span className="min-w-0 flex-1 text-[15px]">
-                {foundWords(f)} <span className="text-muted-foreground">({f.host})</span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-base font-medium text-stone-800">{foundTitle(f)}</span>
+                <span className="block text-sm text-muted-foreground">{foundWords(f)}</span>
               </span>
               {f.added_as ? (
                 <span className="text-sm text-stone-500">Added</span>
@@ -398,14 +457,7 @@ export function PlugControls({ api }: { api: RoomApi }) {
         <div className="flex flex-wrap gap-2">
           <Button
             disabled={scanning}
-            onClick={() => {
-              setScanning(true);
-              api
-                .scanPlugs()
-                .then(setScan)
-                .catch((e) => setErr(explainError(e)))
-                .finally(() => setScanning(false));
-            }}
+            onClick={findPlugs}
             className="h-11 rounded-xl px-5 text-base"
             data-testid="find-plugs"
           >

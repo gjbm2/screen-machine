@@ -12,6 +12,8 @@ in ~/.config/screen-machine/plugs/<id>.json, a card in its room in rooms.json. S
                                  {"homekit": [...], "tuya": [...], "tapo": [...], "problems": [...]}, each found one
                                  marked with the plug already added for it, and named from its app where the room can
                                  (a Tapo plug once the account is saved; a Tuya plug once Smart Life gave its key)
+  POST   /api/v1/plugs/account/{driver}   {"fields": {...}}: keep a driver's account (the Tapo login) before any
+                                 plug is added, so Find plugs can name them. 200 {"saved": true}
   POST   /api/v1/plugs/smartlife          {"user_code"}: start Get keys from Smart Life (smartlife.py): {"qr", "token"}
   POST   /api/v1/plugs/smartlife/{token}  {"user_code"}: has the app approved it? {"done": false} or {"done": true,
                                  "devices": [...]}: every Tuya device's local key kept, the plugs re-made with them
@@ -214,6 +216,21 @@ def register(app: web.Application, svc: "RoomService") -> None:
             await asyncio.gather(*(name(f) for f in found["tapo"]))
         return web.json_response(found)
 
+    async def account(request: web.Request) -> web.Response:
+        cls = plug_drivers.DRIVERS.get(request.match_info["driver"])
+        if cls is None or not cls.ACCOUNT:
+            return _err(404, "no_account", "that kind of plug has no account")
+        fields = (await body(request)).get("fields")
+        fields = fields if isinstance(fields, dict) else {}
+        acct = {f["key"]: str(fields.get(f["key"]) or "").strip() for f in cls.FIELDS if f.get("account")}
+        missing = [f["label"] for f in cls.FIELDS if f.get("account") and not acct[f["key"]]]
+        if missing:
+            return _err(400, "bad_fields", f"{missing[0]} is needed")
+        plug_drivers.write_shared(cls.ACCOUNT, acct)
+        if any(e.get("driver") == cls.id for e in plugs_mod.read_file()["plugs"].values()):
+            rebuild()              # its plugs connect afresh with the new login
+        return web.json_response({"saved": True})
+
     async def smartlife_start(request: web.Request) -> web.Response:
         code = str((await body(request)).get("user_code") or "").strip()
         if not code:
@@ -237,6 +254,7 @@ def register(app: web.Application, svc: "RoomService") -> None:
     a.add_get("/api/v1/plugs", list_plugs)
     a.add_post("/api/v1/plugs", add)
     a.add_post("/api/v1/plugs/scan", scan)
+    a.add_post("/api/v1/plugs/account/{driver}", account)
     a.add_post("/api/v1/plugs/smartlife", smartlife_start)
     a.add_post("/api/v1/plugs/smartlife/{token}", smartlife_poll)
     a.add_delete("/api/v1/plugs/{id}", remove)

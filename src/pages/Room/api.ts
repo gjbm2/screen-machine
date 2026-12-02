@@ -543,6 +543,11 @@ export class RoomApi {
     return this.json<PlugScan>("POST", "/api/v1/plugs/scan", {}, undefined, 60_000);
   }
 
+  /** Keep a driver's account (the Tapo login) so Find plugs can read the plugs' names. */
+  savePlugAccount(driver: string, fields: Record<string, string>) {
+    return this.json<{ saved: boolean }>("POST", `/api/v1/plugs/account/${encodeURIComponent(driver)}`, { fields });
+  }
+
   /** Get keys from Smart Life: start with the app's User Code; qr is what the app scans. */
   smartLifeStart(userCode: string) {
     return this.json<{ token: string; qr: string }>("POST", "/api/v1/plugs/smartlife", { user_code: userCode });
