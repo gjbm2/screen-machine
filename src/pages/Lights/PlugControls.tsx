@@ -355,6 +355,13 @@ export function PlugControls({ api }: { api: RoomApi }) {
       .catch((e) => setErr(explainError(e)));
   }, [api]);
   useEffect(load, [load]);
+  useEffect(() => {
+    // the room reads each plug every 10 s: follow it (a plug just added says "Not read yet" until then)
+    const t = window.setInterval(() => {
+      if (document.visibilityState === "visible") load();
+    }, 5000);
+    return () => window.clearInterval(t);
+  }, [load]);
   const findPlugs = () => {
     setScanning(true);
     api

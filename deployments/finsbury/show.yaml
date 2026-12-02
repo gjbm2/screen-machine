@@ -81,7 +81,7 @@ lights:
   # The hazer is planned (fixtures.yaml): connected from the Light setup it has no tags, so it is found by its type too.
   atmosphere:
     select: "tag:haze | type:z-350"
-    power: plug.hazer                       # its mains plug (docs/PLUGS.md §5.1): modes switch it; read only here
+    power: plug.smart-plug-hazer                       # its mains plug (docs/PLUGS.md §5.1): modes switch it; read only here
   flow:
     mirror_ball:
       enabled: false                        # owner, 28 Oct: the glitterball is an appliance in lights.groups now (its

@@ -27,7 +27,9 @@
         "mirror_ball": "stopped",
         "show.ai": {
           "set": false
-        }
+        },
+        "plug.smart-plug-hazer": "off",
+        "plug.smart-plug-a-xmas-lights": "on"
       }
     },
     "event": {
@@ -81,7 +83,9 @@
           "set": 25,
           "restore": true,
           "policy": "ignore"
-        }
+        },
+        "plug.smart-plug-hazer": "on",
+        "plug.smart-plug-a-xmas-lights": "on"
       },
       "on_enter": [
         {
@@ -221,7 +225,8 @@
         "show.ai": {
           "set": true,
           "restore": true
-        }
+        },
+        "plug.smart-plug-a-xmas-lights": "on"
       },
       "on_enter": [
         {
@@ -284,7 +289,9 @@
         "mirror_ball": "stopped",
         "show.ai": {
           "set": false
-        }
+        },
+        "plug.smart-plug-hazer": "off",
+        "plug.smart-plug-a-xmas-lights": "off"
       }
     },
     "lights-only": {
@@ -385,7 +392,9 @@
             "smooth_s": 10
           },
           "restore": true
-        }
+        },
+        "plug.smart-plug-hazer": "off",
+        "plug.smart-plug-a-xmas-lights": "on"
       },
       "autopilot": {
         "enter_when": {
@@ -526,7 +535,9 @@
         "pinspots.flash": {
           "set": "off",
           "restore": true
-        }
+        },
+        "plug.smart-plug-hazer": "on",
+        "plug.smart-plug-a-xmas-lights": "on"
       },
       "on_enter": [
         {
@@ -673,7 +684,8 @@
         "pinspots.flash": {
           "set": "off",
           "restore": true
-        }
+        },
+        "plug.smart-plug-a-xmas-lights": "on"
       },
       "on_enter": [
         {
@@ -801,7 +813,9 @@
             ]
           },
           "restore": true
-        }
+        },
+        "plug.smart-plug-hazer": "on",
+        "plug.smart-plug-a-xmas-lights": "on"
       },
       "on_enter": [
         {
@@ -891,7 +905,9 @@
             ]
           },
           "restore": true
-        }
+        },
+        "plug.smart-plug-hazer": "on",
+        "plug.smart-plug-a-xmas-lights": "on"
       },
       "karaoke": true,
       "on_enter": [
