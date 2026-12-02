@@ -45,7 +45,8 @@ def _public_host(host):
             raise Refused("image_not_public", f"{host} is not on the public internet")
 
 
-def fetch(url):
+def fetch(url, max_bytes=MAX_BYTES):
+    """The file at a public web address (redirects checked public). `max_bytes`: a video is let in larger."""
     first = url
     for _ in range(MAX_REDIRECTS + 1):
         parsed = urlparse(url)
@@ -74,8 +75,8 @@ def fetch(url):
     out = io.BytesIO()
     for chunk in r.iter_content(64 * 1024):
         out.write(chunk)
-        if out.tell() > MAX_BYTES:
-            raise Refused("image_too_large", f"{first} is over {MAX_BYTES // 2**20} MB")
+        if out.tell() > max_bytes:
+            raise Refused("image_too_large", f"{first} is over {max_bytes // 2**20} MB")
     return out.getvalue()
 
 

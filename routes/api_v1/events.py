@@ -330,6 +330,7 @@ def cards(row):
                     or [1])
             start, end = bucket_select.window(f)
             out.append({"screen": dest, "version": v, "file": f.name,
+                        "media": "video" if f.suffix.lower() in (".mp4", ".mov") else "image",
                         "url": f"/api/v1/events/{row['id']}/cards/{dest}/{f.name}",
                         "made_at": datetime.fromtimestamp(f.stat().st_mtime).isoformat(timespec="seconds"),
                         "showing": bucket_select.in_window(start, end, datetime.now()),

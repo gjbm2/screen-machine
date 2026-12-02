@@ -1988,6 +1988,91 @@ def _fill_screen(image, box):
     return back
 
 
+VIDEO_EXT = (".mp4", ".mov", ".m4v", ".webm")
+VIDEO_MAX_BYTES = 300 * 2**20
+# How a posted video plays on the screen (owner, 2 Dec: "show it without cropping"): as it is, at real speed; it holds
+# its last frame, dissolves back to its first and rests (the hold and the dissolve included) before it plays again.
+# `eased` tells the publisher not to render a screen clip's slow ease into it (routes/clip_ease.py).
+POSTED_VIDEO_CLIP = {"eased": True, "pace": "natural", "returns": False, "rest_s": [10, 12], "posted": True}
+
+
+def _probe_video(path):
+    """(codec, pix_fmt, width, height, seconds) of a file's first video stream, or None when it has none."""
+    import subprocess
+    run = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                          "stream=codec_name,pix_fmt,width,height:format=duration", "-of", "json", str(path)],
+                         capture_output=True, text=True, timeout=60)
+    try:
+        info_ = json.loads(run.stdout or "{}")
+        st = (info_.get("streams") or [None])[0]
+        if not st:
+            return None
+        return (st.get("codec_name"), st.get("pix_fmt"), int(st.get("width") or 0), int(st.get("height") or 0),
+                float((info_.get("format") or {}).get("duration") or 0))
+    except (ValueError, TypeError):
+        return None
+
+
+def _screen_video(src, dst, clip):
+    """Make `dst`, an MP4 of a posted video `src`, on this machine (never sent out to be rendered; owner, 2 Dec: "just
+    publish them"): its picture is not resized or cropped. H.264 4:2:0, which the screens' browsers all play, is copied
+    as it is; anything else (an iPhone's HEVC .mov, 10-bit) is re-encoded to H.264 at its own size, locally at low
+    priority. Index first; its play info in the MP4 comment tag. -> its duration (s)."""
+    import subprocess
+    probe = _probe_video(src)
+    if not probe:
+        raise ValueError("no video in it")
+    codec, pix, _w, _h, secs = probe
+    tag = ["-metadata", "comment=" + json.dumps({"clip": {**clip, "play_s": round(secs, 2)}}), "-movflags", "+faststart"]
+    if codec == "h264" and pix in ("yuv420p", "yuvj420p"):
+        cmd = ["ffmpeg", "-v", "error", "-y", "-i", str(src), "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy"]
+    else:
+        cmd = ["nice", "-n", "15", "ffmpeg", "-v", "error", "-y", "-i", str(src), "-map", "0:v:0", "-map", "0:a:0?",
+               "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+               "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k"]
+    subprocess.run([*cmd, *tag, "-f", "mp4", str(dst)], check=True, capture_output=True, timeout=1800)
+    return secs
+
+
+def _import_video(instruction, url, now, output, publish_destination):
+    """import's video: a posted video into the bucket as it is (not rendered elsewhere, resized, cropped or lettered;
+    owner, 2 Dec), with the schedule's tags and metadata, to be shown whole on black."""
+    import tempfile
+    from urllib.parse import urlparse
+    from routes.api_v1 import inputs
+    host = urlparse(url).hostname or "?"
+    # the publisher takes a local source only from the media store or straight in the temp folder (its own downloads)
+    with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as out_f:
+        dst = Path(out_f.name)
+    src = dst.with_name(dst.stem + ".posted")
+    try:
+        try:
+            src.write_bytes(inputs.fetch(url, max_bytes=VIDEO_MAX_BYTES))
+            secs = _screen_video(src, dst, POSTED_VIDEO_CLIP)
+        except Exception as e:
+            log_schedule(f"Import: the video from {host} couldn't be had or played ({type(e).__name__}: "
+                         f"{str(e)[-160:]})", publish_destination, now, output)
+            return False
+        meta = {"prompt": instruction.get("prompt") or instruction.get("letter") or "", "imported_from": host,
+                "when_generated": now.isoformat(), "publish": False, "type": "video",
+                "clip": {**POSTED_VIDEO_CLIP, "play_s": round(secs, 2)},
+                **(instruction.get("metadata") if isinstance(instruction.get("metadata"), dict) else {})}
+        res = publish_to_destination(source=str(dst), publish_destination_id=publish_destination, silent=True,
+                                     metadata=meta, update_published=False)
+    finally:
+        for f in (src, dst):
+            f.unlink(missing_ok=True)
+    name = (res.get("meta") or {}).get("filename") if res.get("success") else None
+    if not name:
+        log_schedule(f"Import failed: {res.get('error', 'not saved')}", publish_destination, now, output)
+        return False
+    from routes.bucketer import bucket_path
+    _mark_generated([str(bucket_path(publish_destination) / name)], publish_destination, instruction.get("tags"),
+                    None, publish_destination, now, output)
+    log_schedule(f"Imported the video from {host} as {name} ({secs:.0f} s)", publish_destination, now, output)
+    return False
+
+
 def handle_import(instruction, context, now, output, publish_destination):
     """Put a picture from a public web address into this screen's bucket as it is (owner, 1 Dec: a post's own photo is
     shown as itself: "not randomly add people into images"): a 4K 16:9 picture with the whole photo fitted in it and
@@ -2006,6 +2091,8 @@ def handle_import(instruction, context, now, output, publish_destination):
     from urllib.parse import urlparse
     from PIL import Image, ImageOps
     from routes.api_v1 import inputs
+    if instruction.get("video") or urlparse(url).path.lower().endswith(VIDEO_EXT):
+        return _import_video(instruction, url, now, output, publish_destination)
     try:
         image = ImageOps.exif_transpose(Image.open(BytesIO(inputs.fetch(url))))
         image.load()

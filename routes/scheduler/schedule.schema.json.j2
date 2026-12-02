@@ -1004,11 +1004,12 @@
         {
           "type": "object",
           "title": "Import",
-          "description": "Put a picture from a public web address into this screen's bucket as it is: fitted to the screen, a short line lettered across its foot, nothing else changed or generated.",
+          "description": "Put a picture or a video from a public web address into this screen's bucket as it is: a picture whole on a 16:9 picture over a blurred copy of itself, a short line lettered across its foot; a video unchanged, shown whole on black. Nothing generated.",
           "properties": {
             "action": {"type": "string", "const": "import", "default": "import", "description": "Fixed to 'import' to select this instruction type.", "uniforms": {"hidden": true}},
             "url": {"type": "string", "title": "Picture", "description": "A public web address (Jinja). Empty does nothing."},
-            "letter": {"type": "string", "title": "Lettering", "description": "Optional: a short line lettered across the foot of the picture (up to 80 characters)."},
+            "letter": {"type": "string", "title": "Lettering", "description": "Optional: a short line lettered across the foot of the picture (up to 80 characters). Not on a video."},
+            "video": {"type": "string", "title": "Video", "description": "Optional (Jinja): not empty when the address is a video (a .mp4 / .mov / .m4v / .webm address is taken as one anyway). It goes in as it is, not resized, cropped or lettered, converted to H.264 only if the screens couldn't play it, and plays at real speed shown whole on black."},
             "prompt": {"type": "string", "title": "Description", "description": "Optional: what the picture is about, kept as its prompt."},
             "tags": {"type": ["string", "array"], "title": "Tags", "description": "Tags for the picture."},
             "metadata": {"type": "object", "title": "Metadata", "description": "Optional: sidecar keys, e.g. show_from / show_until.", "additionalProperties": true},
