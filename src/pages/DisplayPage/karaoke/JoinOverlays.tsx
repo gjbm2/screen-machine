@@ -144,15 +144,16 @@ export function NextUp({
         fontFamily: FONT,
         opacity,
         transform: `translateY(${(1 - opacity) * -1.5}vh)`,
+        display: "flex",
+        alignItems: "center",
+        gap: "1.4vw",
         ...textStyle,
       }}
     >
+      {/* the next singers' faces big, beside the words (owner, 2 Dec: "quite a bit bigger") */}
+      {photos.length > 0 && <Faces photos={photos} size={NEXT_FACE} />}
+      <div style={{ minWidth: 0 }}>
       <div style={{ fontSize: "min(2.3vw, 38px)", fontWeight: 800, lineHeight: 1.15 }}>
-        {photos.length > 0 && (
-          <span style={{ marginRight: "0.35em" }}>
-            <Faces photos={photos} size="1.6em" />
-          </span>
-        )}
         {singer ? `${singer}, you're up next` : "Up next"}
         {inS != null && (
           <span style={{ fontWeight: 600, opacity: 0.85, fontVariantNumeric: "tabular-nums" }}>
@@ -183,6 +184,10 @@ export function NextUp({
           />
         </div>
       )}
+      </div>
     </div>
   );
 }
+
+/** The up-next overlays' faces, across (a CSS length): about three lines of their headline. */
+export const NEXT_FACE = "min(11vh, 7vw)";

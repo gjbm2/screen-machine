@@ -48,7 +48,7 @@ import {
   type LyricLine,
 } from "@/shared/api/karaoke";
 import { sound } from "@/shared/api/sound";
-import { Faces, JoinCard, LOW_FROM_S, NEXT_UP_S, NextUp, namesText } from "./JoinOverlays";
+import { Faces, JoinCard, LOW_FROM_S, NEXT_FACE, NEXT_UP_S, NextUp, namesText } from "./JoinOverlays";
 import { Presence } from "./Presence";
 import { karaokeFx, textFx } from "./fx";
 
@@ -1929,16 +1929,18 @@ function UpNext({
           position: "relative",
           fontSize: "min(2.6vw, 40px)",
           opacity: 0.9,
+          display: "flex",
+          alignItems: "center",
+          gap: "0.6em",
         }}
       >
-        {photos.length > 0 && (
-          <span style={{ marginRight: "0.4em" }}>
-            <Faces photos={photos} size="1.6em" />
-          </span>
-        )}
-        {singer ? `Up next, ${singer}: ` : "Up next: "}
-        <b>{title}</b>
-        {artist ? ` — ${artist}` : ""}
+        {/* the next singers' faces big, beside the line (owner, 2 Dec: "quite a bit bigger") */}
+        {photos.length > 0 && <Faces photos={photos} size={NEXT_FACE} />}
+        <span>
+          {singer ? `Up next, ${singer}: ` : "Up next: "}
+          <b>{title}</b>
+          {artist ? ` — ${artist}` : ""}
+        </span>
       </div>
     </div>
   );
