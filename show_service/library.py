@@ -271,7 +271,9 @@ class _JsonFile:
                 return self.doc, self.error
             self.checked = now
             stamp = _stamp(path)
-            if path == self.path and stamp == self.stamp:
+            # (force: our own write just landed, and a write of the same size in the same clock tick keeps the stamp:
+            # 2 Dec, a rename "Big one" -> "Renamed" read back the old title)
+            if not force and path == self.path and stamp == self.stamp:
                 return self.doc, self.error
             self.path, self.stamp, self.gen = path, stamp, self.gen + 1
             if stamp is None:
