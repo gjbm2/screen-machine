@@ -18,7 +18,11 @@ A second is overloaded when both its halves are: a stage at DOWN_LOAD or more, o
               scene's own rate_div): the host or the GPU, and the scene not already that slow by itself;
   fps         output 60 -> 30 fps: NVENC Reconfigure, frame ids stay on the 60 Hz grid, each fMP4 sample lasts two ticks
               (renderer.py): any stage, on the GPU-encode path at 60 fps only (the ffmpeg path skips it).
-The why is the busiest stage, except that an encode stage with at least ENC_RUNQ_SHARE of the encode thread's time
+The fps step for a busy host or GPU waits until the overload has held FPS_DOWN_S since the last change (1 Dec: a
+3 s transition drew two scenes for a second or two, the scene-rate step came on, the fps step a second later and
+then held 30 s or more, both TVs at ~40 fps with stalls; meanwhile the engine's slot repeats ride a short overload
+out); a heavy one (the busiest stage FPS_NOW_LOAD or more: the GPU 5x over when GPU 0 was flat out, 1 Dec 00:57)
+and an encoder that cannot keep up get it at once.  The why is the busiest stage, except that an encode stage with at least ENC_RUNQ_SHARE of the encode thread's time
 in the run queue, or with NVENC itself under NVENC_BUSY (NVML, read once a second off the render thread), is the host's ("computer busy", 21 Oct: NVENC was 29-46% busy while the box ran at load 40-53 on
 20 vCPUs); the step taken is the same.  None left: it stays where it is (``floor``).  Down at most once a second: the window after a change starts at the
 change.  Up: the last step on comes off once its projection (the load without it, from the same numbers) has stayed
@@ -60,6 +64,8 @@ GPU_MARGIN_MS = 1.0     # as guard.GPU_BOUND_MARGIN_MS: a span this much over th
 ENC_RUNQ_SHARE = 0.5    # the encode stage busiest with this share of its thread's time runnable, not running: "host"
 NVENC_BUSY = 0.85       # ... or with NVENC itself (NVML) under this share busy: "host" too
 SCENE_FLOOR = 2
+FPS_DOWN_S = 3.0        # the fps step for a busy host or GPU: the overload held this long since the last change ...
+FPS_NOW_LOAD = 1.3      # ... unless the busiest stage is this far over (two scenes in a crossfade: ~1.0-1.3): at once
 EPS = 1e-6
 
 
@@ -158,6 +164,7 @@ class Change:
     step: str
     on: bool
     why: Optional[str]          # the busy stage (host | gpu | enc | fallback); None for a step up
+    stage: Optional[str] = None  # the busiest stage measured (an encoder starved of CPU: why host, stage enc)
 
 
 def text(steps: Iterable[str], why: Optional[str], grid_fps: int) -> str:
@@ -181,6 +188,7 @@ class Controller:
         self.since: Optional[float] = None         # wall clock of the last change
         self.window_from: Optional[float] = None   # decisions read records from here on (a change, an unfreeze)
         self.ok_since: Optional[float] = None      # the last step's projection under UP_LOAD since
+        self.over_since: Optional[float] = None    # overloaded (both halves) in every decision since
         self.mult = {s: 1 for s in STEPS}
         self.off_at: dict[str, float] = {}         # when a step last came off
         self.frozen = True
@@ -219,10 +227,10 @@ class Controller:
     def decide(self, recs: list, ctx: Ctx, now: float, period_ms: float) -> Optional[Change]:
         """``recs``: the frame records since window_start(now); ``period_ms``: the output period now."""
         if ctx.frozen:
-            self.frozen, self.window_from, self.ok_since = True, now, None
+            self.frozen, self.window_from, self.ok_since, self.over_since = True, now, None, None
             return None
         if self.frozen:                           # just opened: a whole second from here before anything
-            self.frozen, self.window_from, self.ok_since = False, now, None
+            self.frozen, self.window_from, self.ok_since, self.over_since = False, now, None, None
             return None
         if self.window_from is not None and now - self.window_from < DECIDE_S - EPS:
             return None
@@ -236,6 +244,8 @@ class Controller:
         sa, sb = self._over(a, period_ms), self._over(b, period_ms)
         if sa and sb:                             # held for the whole second
             self.ok_since = None
+            if self.over_since is None:
+                self.over_since = now - DECIDE_S      # this second counts
             stage = max(ld, key=ld.get)
             step = self._next_down(stage, ctx)
             if step is None:
@@ -244,8 +254,15 @@ class Controller:
             starved = whole.enc_runq >= ENC_RUNQ_SHARE or (ctx.nvenc_busy is not None
                                                           and ctx.nvenc_busy < NVENC_BUSY)
             why = "host" if stage == "enc" and starved else stage   # the encode thread starved, not NVENC
-            return self._on(step, why, ctx, now)
+            if step == "fps" and stage != "enc" and ld[stage] < FPS_NOW_LOAD \
+                    and now - self.over_since < FPS_DOWN_S - EPS:
+                self.floor = False                # a transition's second or two: the slot repeats ride it out
+                return None
+            ch = self._on(step, why, ctx, now)
+            ch.stage = stage
+            return ch
         self.floor = False
+        self.over_since = None
         if sa or sb or not self.steps:
             self.ok_since = None
             return None
@@ -327,7 +344,7 @@ class Controller:
 
     def _changed(self, now: float) -> None:
         self.changed_at = self.window_from = now
-        self.ok_since = None
+        self.ok_since = self.over_since = None
         self.since = self.wall()
 
     # -- reporting -----------------------------------------------------------------------------------------------

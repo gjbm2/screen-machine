@@ -302,13 +302,16 @@ def test_the_engine_applies_the_rooms_floor_at_a_boundary_once_open():
     assert fc.rate_floor == 1 and e.step == 1 and not lis.degrade                # frozen (the entry): not yet
     e.degrade.frozen = False
     e._degrade_boundary(fc, 9)
-    assert fc.rate_floor == 2 and e._step_want == 2 and e.step == 1             # the fps step waits for an even id
-    assert lis.degrade[-1]["steps"] == ["scene_rate", "fps"] and lis.degrade[-1]["out_fps"] == 30
+    # the room's fps floor: the picture at 30 on an unchanged stream (1 Dec: no Reconfigure, no stall on the page)
+    assert fc.rate_floor == 2 and e._half and e._step_want == 1 and e.step == 1 and fc.step == 2
+    assert lis.degrade[-1]["steps"] == ["scene_rate", "fps"] and lis.degrade[-1]["out_fps"] == 60
+    assert lis.degrade[-1]["fps_mode"] == "repeat"
     e._degrade_boundary(fc, 10)
-    assert e.step == 2 and fc.step == 2 and len(lis.degrade) == 1
+    assert e.step == 1 and fc.step == 2 and len(lis.degrade) == 1
     e._fps_lost = "NVENC failed"                                                 # it can't take fps any more
     e._degrade_boundary(fc, 12)
-    assert e.step == 1 and e.degrade.effective() == ["scene_rate"] and lis.degrade[-1]["out_fps"] == 60
+    assert e.step == 1 and not e._half and fc.step == 1 and e.degrade.effective() == ["scene_rate"]
+    assert lis.degrade[-1]["out_fps"] == 60
     e.set_room_degrade([], None)
     e._degrade_boundary(fc, 13)
     assert fc.rate_floor == 1 and e.degrade.effective() == [] and lis.degrade[-1]["level"] == 0

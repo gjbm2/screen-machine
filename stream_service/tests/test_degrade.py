@@ -86,11 +86,12 @@ def test_steps_down_in_order_once_a_second_and_says_why():
     r = Run()                                                                 # effects on the bus: never trimmed
     assert r.tick(40.0) is not None and r.c.steps == ["scene_rate"]          # 40 ms in a 16.7 ms slot: host
     assert r.c.state()["text"] == "scene 30 fps: computer busy" and not r.c.state()["fx_trim"]
-    assert r.tick(40.0).step == "fps" and r.out_fps == 30                    # (20 ms a slot with the floor)
+    assert r.tick(40.0) is None and r.tick(40.0) is None                     # (20 ms a slot with the floor) ...
+    assert r.tick(40.0).step == "fps" and r.out_fps == 30                    # ... held FPS_DOWN_S: the fps step
     st = r.c.state()
     assert st["level"] == 2 and st["step"] == "fps" and st["why"] == "computer busy" and st["out_fps"] == 30
     assert st["text"] == "60 -> 30 fps + scene 15 fps: computer busy" and st["since"].endswith("Z")
-    assert [c[1] for c in r.changes] == ["scene_rate", "fps"] and [c[0] for c in r.changes] == [1, 2]
+    assert [c[1] for c in r.changes] == ["scene_rate", "fps"] and [c[0] for c in r.changes] == [1, 4]
     assert r.tick(30.0) is None and not r.c.state()["floor"]                  # 15 ms in 33 ms: holds
     assert r.tick(80.0) is None and r.c.state()["floor"]                      # nothing left: it stays, says so
 
@@ -120,10 +121,13 @@ def test_skips_steps_that_cannot_help_the_busy_stage():
     r = Run(has_fx=False)                                                     # bus or no bus: the scene first
     assert r.tick(25.0).step == "scene_rate"
     r = Run(own_div=2)                                                        # GPU-bound, scene already at 1/2
-    assert r.tick(1.0, gpu=30.0).step == "fps" and r.changes[-1][3] == "gpu"
+    assert r.tick(1.0, gpu=20.0) is None and r.tick(1.0, gpu=20.0) is None   # (a transition's seconds, 1.26x)
+    ch = r.tick(1.0, gpu=20.0)
+    assert ch.step == "fps" and ch.stage == "gpu" and r.changes[-1][3] == "gpu"
     assert r.tick(1.0, gpu=40.0) is None and r.c.state()["floor"]            # 41 ms in 33 ms: nothing left
     r = Run()                                                                 # the encoder: only fps helps
-    assert r.tick(2.0, enc=20.0).step == "fps" and r.c.state()["why"] == "encoder busy"
+    ch = r.tick(2.0, enc=20.0)                                                # (at once: no waiting on it)
+    assert ch.step == "fps" and ch.stage == "enc" and r.c.state()["why"] == "encoder busy"
     r = Run(can_fps=False)                                                    # ... and not on the ffmpeg path
     assert r.tick(2.0, enc=20.0) is None and r.c.state()["floor"] and r.c.steps == []
 
@@ -166,7 +170,7 @@ def test_repeats_and_late_slots_count_as_overload():
 
 def test_steps_up_after_10_s_and_30_s_for_fps_when_the_projection_fits():
     r = Run()
-    for _ in range(2):
+    for _ in range(4):
         r.tick(40.0)
     assert r.c.steps == ["scene_rate", "fps"]
     t_last = r.changes[-1][0]
@@ -181,8 +185,8 @@ def test_steps_up_after_10_s_and_30_s_for_fps_when_the_projection_fits():
 
 def test_no_step_up_while_the_projection_is_over_0_7():
     r = Run(has_fx=False, own_div=1)
-    r.tick(40.0)
-    r.tick(40.0)
+    for _ in range(4):
+        r.tick(40.0)
     assert r.c.steps == ["scene_rate", "fps"] and r.out_fps == 30
     for _ in range(60):
         r.tick(25.5)                    # 13 ms a slot with the floor, in 33 ms (0.39) -> 0.78 at 60 fps: stays at 30
@@ -196,6 +200,24 @@ def test_scene_rate_projection_uses_the_drawn_slots():
     w = window(second(0.0, 60, 14.0, held_every=2, held_host=0.5), 1000 / 60)
     assert c.project("scene_rate", w, ctx, 1000 / 60) == pytest.approx(14.0 / (1000 / 60), 0.01)
     assert c.project("scene_rate", w, Ctx(own_div=3), 1000 / 60) < 0.5      # the scene is that slow by itself
+
+
+def test_a_transition_s_few_seconds_take_the_scene_rate_only_and_a_lasting_load_the_fps():
+    """1 Dec: a 3 s crossfade drew two scenes; scene_rate came on, fps a second later, then held 30+ s (both TVs ~40
+    fps, stalls at each step).  Now the fps step for a busy GPU or host waits FPS_DOWN_S of overload since the last
+    change; a second that is not overloaded starts the wait again."""
+    r = Run()
+    assert r.tick(1.0, gpu=20.0).step == "scene_rate"                         # the crossfade's first second
+    assert r.tick(1.0, gpu=19.0) is None and r.tick(1.0, gpu=18.0) is None   # still both scenes: rides it out
+    assert r.tick(1.0, gpu=6.0) is None and r.c.steps == ["scene_rate"]     # the transition is over
+    assert r.tick(1.0, gpu=20.0) is None and r.tick(1.0, gpu=20.0) is None   # overloaded again: the wait restarts
+    assert r.c.steps == ["scene_rate"]
+    assert r.tick(1.0, gpu=20.0).step == "fps" and r.c.steps == ["scene_rate", "fps"]
+    assert dg.FPS_DOWN_S == 3.0
+    r = Run()                                                                 # a heavy overload: at once
+    assert r.tick(1.0, gpu=80.0).step == "scene_rate"
+    ch = r.tick(1.0, gpu=80.0)                                                # 40 ms a slot with the floor: 2.4x
+    assert ch.step == "fps" and ch.why == "gpu" and [c[0] for c in r.changes] == [1, 2]
 
 
 def test_a_failed_step_up_doubles_its_wait_and_a_settled_one_resets():
@@ -220,7 +242,7 @@ def test_a_failed_step_up_doubles_its_wait_and_a_settled_one_resets():
 
 def test_drop_and_the_off_state():
     r = Run()
-    for _ in range(2):
+    for _ in range(4):
         r.tick(40.0)
     ch = r.c.drop("fps", r.t)
     assert ch.step == "fps" and not ch.on and r.out_fps == 60 and r.c.steps == ["scene_rate"]
@@ -370,6 +392,48 @@ def test_boundary_applies_the_fps_step_on_an_even_id_and_drops_it_on_a_fallback(
     e._fps_lost = "NVENC failed"
     e._degrade_boundary(fc, 10)
     assert e.step == 1 and e.degrade.steps == [] and lis.degrade[-1]["out_fps"] == 60
+
+
+def test_the_fps_step_for_a_busy_gpu_or_the_room_keeps_the_stream_and_repeats_planned_slots():
+    """1 Dec: each NVENC Reconfigure moved the hold-back 54 -> 100 ms and back and the TV pages stalled or jumped.
+    A busy GPU or host, or the room's floor: the picture renders every 2nd frame id at an unchanged stream (no
+    Reconfigure, 60 fps out, the media backlog at 60); only an encoder that cannot keep up gets the real step."""
+    lis = Capture()
+    e = Engine(profile=PROFILES["hevc-2160p60"], gpu=0, post=lambda fn, *a: fn(*a), listener=lis, name="s-t")
+    e.degrade = Controller(60)
+    e.degrade.frozen = False
+    e.ctx = types.SimpleNamespace(fps=60)
+    e._gpu_enc = object()                                                     # the GPU-encode path: the fps step can
+    fc = FrameCtx(0, 60, Pool())
+    e._dg_next = 1e18
+    e.set_room_degrade(["fps"], "in step with north-screen (GPU busy)")
+    e._degrade_boundary(fc, 7)                                                # any id: the stream does not change
+    assert e._half and e.step == 1 and fc.step == 2 and e.ctx.fps == 30 and e.summary()["out_fps"] == 60
+    st = lis.degrade[-1]
+    assert st["out_fps"] == 60 and st["fps_mode"] == "repeat" and st["text"].startswith("60 -> 30 fps")
+    e.set_room_degrade([], None)
+    e._degrade_boundary(fc, 9)
+    assert not e._half and e.step == 1 and fc.step == 1 and e.ctx.fps == 60
+    e.degrade.steps = ["fps"]                                                 # its own step, the GPU busy
+    e._fps_real = False
+    e._apply_steps(fc, 11)
+    assert e._half and e.step == 1 and fc.step == 2 and e.degrade_state()["out_fps"] == 60
+    e._fps_real = True                                                        # NVENC itself behind: the real step
+    e._apply_steps(fc, 13)
+    assert not e._half and e._step_want == 2 and e.step == 1                  # odd id: lands on the next even one
+    e._apply_steps(fc, 14)
+    assert e.step == 2 and fc.step == 2 and e.degrade_state()["fps_mode"] == "encoder"
+    assert e.degrade_state()["out_fps"] == 30
+    # planned repeats are neither load nor overload for the controller
+    for n in range(20, 26):
+        e._keep(_Rec(n, n % 2 == 1, 0.0, None if n % 2 else 2.0, t_start=1000.0 + n / 60, planned=n % 2 == 1))
+    got = e._records_since(1000.0)
+    assert [r.n for r in got] == [24, 22, 20]
+    e._half, e._last_slot, e._last_drawn_n = True, object(), 30               # the render loop's slot choice
+    assert e._planned_repeat(31, 2) and not e._planned_repeat(32, 2)        # every 2nd id renders
+    assert not e._planned_repeat(33, 2)                                     # 32 went out late (a repeat): 33 renders
+    e._half = False
+    assert not e._planned_repeat(31, 2)
 
 
 def test_engine_reports_degrade_and_the_off_switch():

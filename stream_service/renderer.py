@@ -60,7 +60,13 @@ is ``FrameCtx.rate_floor`` (layers.py); its fps step (GPU encoder at 60 fps only
 profile's grid (``n`` = stream seconds x fps; the page's key times are fid / fps) and advance by ``step`` per output
 slot, the pacing deadlines with them; the step changes on a frame id that is a multiple of it, so the GOP's IDR grid
 still lands; the encode thread Reconfigure()s NVENC before the first frame of the new rate; each fMP4 sample lasts its
-slot's step in ticks, so the timeline stays contiguous (tfdt = id x tick).  The FX trim reaches the session's FX
+slot's step in ticks, so the timeline stays contiguous (tfdt = id x tick).  That Reconfigure is kept for an
+encoder that cannot keep up (the step's why ``enc``: NVENC itself busy).  Any other fps step (a busy GPU or host, or the room's
+floor) is the same 30 fps picture at an unchanged stream (``_half``; 1 Dec: each Reconfigure moved NVENC's hold-back
+54 -> 100 ms and back, and the TV pages stalled or jumped at the steps): the scene and effects render on every 2nd
+frame id (``FrameCtx.step`` 2, ``ctx.fps`` 30, the guard's budgets at 30), and the slot in between re-sends the last
+frame to the encoder (a planned repeat: ``planned_repeats``, never counted as an overload repeat), so the stream, its
+rate, sample durations and latency never change.  The FX trim reaches the session's FX
 director through ``on_degrade``.  The repeat rule stays the per-slot catch-up; the scene's own rate divider stays its
 own (the floor bounds it from below).
 
@@ -237,6 +243,7 @@ class _Rec:
     div: Optional[int] = None              # the scene's rate_div this frame
     held: Optional[bool] = None            # the scene's last frame was shown again (rate_div), nothing drawn
     probe: bool = False                    # rendered after MAX_REPEAT_RUN repeats in a row
+    planned: bool = False                  # a repeat of the fps step at an unchanged stream (_half), not a late slot
     enc_cpu_ms: Optional[float] = None     # the writer / encode thread's own CPU for this slot (pipe write or Encode)
     enc_runq_ms: Optional[float] = None    # ... and its run-queue wait over the same span (schedstat; 0 if unreadable)
 
@@ -347,6 +354,10 @@ class Engine:
         self._steps: dict[int, int] = {}              # frame id -> its slot's step while not 1 (the sample duration)
         self._enc_step = 1                            # encode thread: the step NVENC is configured for
         self._fps_lost: Optional[str] = None          # the GPU encoder fell back: no fps step any more
+        self._half = False                            # the fps step at an unchanged stream: render every 2nd id
+        self._fps_real = False                        # the own fps step is the encoder's: NVENC Reconfigure (step 2)
+        self._last_drawn_n: Optional[int] = None      # the last frame id rendered (not repeated)
+        self.planned_repeats = 0
         self._dg_next = 0.0
         self.fps_steps = 0
         self.reconfigure_ms: Optional[float] = None
@@ -657,6 +668,7 @@ class Engine:
                     self._poll_retired()
                     self._degrade_boundary(fc, n)
                     step = self.step
+                    rstep = fc.step                   # frame ids per render: 2 with the fps step (either kind)
                     late = slip > period * step
                     # Start-up is not counted: NVENC initialisation blocks the first pipe writes for ~0.3 s, and
                     # the catch-up after it (while the anchor is held) would count a few slots late.  Counting
@@ -668,7 +680,13 @@ class Engine:
                         counting = not late or n - n_first_enc >= STARTUP_GRACE_S * self.fps
                     if late and counting:
                         self.late_frames += 1
-                    act = slot_action(late, self._last_slot is not None, self.render_cost_ema, period * step * 1000,
+                    if self._planned_repeat(n, rstep):
+                        self.planned_repeats += 1     # the fps step at an unchanged stream: the last frame again
+                        self._submit_repeat(n, slip_seen, step, planned=True)
+                        n += step
+                        self.frames = n
+                        continue
+                    act = slot_action(late, self._last_slot is not None, self.render_cost_ema, period * rstep * 1000,
                                       self._gpu_behind, self._repeat_run)
                     if act == "repeat" or act == "backlog":
                         self.repeats += 1
@@ -680,6 +698,7 @@ class Engine:
                         if act == "probe":
                             self.probe_frames += 1
                         self._repeat_run = 0
+                        self._last_drawn_n = n
                         self._render_frame(fc, slip_seen, probe=act == "probe", step=step)
                     n += step
                     self.frames = n
@@ -699,8 +718,11 @@ class Engine:
     def _degrade_boundary(self, fc: FrameCtx, n: int) -> None:
         """Once a second, a decision; a pending fps step lands here on a frame id that is a multiple of it."""
         try:
-            if self._fps_lost is not None and (self._step_want != 1 or self.step != 1):
+            if self._fps_lost is not None and (self._step_want != 1 or self.step != 1 or self._half):
                 self._step_want = 1                    # the ffmpeg fallback numbers frames itself: one tick each
+                self._fps_real = False
+                if self._half:
+                    self._set_half(fc, False)
                 ch = self.degrade.drop("fps", pace_clock()) if self.degrade is not None else None
                 if ch is not None:
                     self._degrade_changed(ch)
@@ -723,9 +745,12 @@ class Engine:
                 return
             self._dg_next = now + DECIDE_S
             ch = dg.decide(self._records_since(dg.window_start(now)), self._degrade_ctx(), now,
-                           1000.0 * self.step / self.fps)
+                           1000.0 * fc.step / self.fps)
             if ch is None:
                 return
+            if ch.step == "fps":                       # NVENC itself behind: fewer frames to it; else the same stream
+                self._fps_real = bool(ch.on and ch.why == "enc")   # (an encode thread waiting on the GPU or a CPU:
+                #                                                     the same stream; Encode() 60 times a second is cheap)
             self._apply_steps(fc, n)
             self._degrade_changed(ch)
         except Exception:                          # the controller must never take the stream down
@@ -737,7 +762,12 @@ class Engine:
         on a frame id that is a multiple of it (here or at a later boundary)."""
         eff = self.degrade.effective() if self.degrade is not None else []
         fc.rate_floor = SCENE_FLOOR if "scene_rate" in eff else 1
-        self._step_want = 2 if "fps" in eff and self._fps_lost is None else 1
+        fps_on = "fps" in eff and self._fps_lost is None
+        own_fps = self.degrade is not None and "fps" in self.degrade.steps
+        real = fps_on and own_fps and self._fps_real
+        self._step_want = 2 if real else 1
+        if (fps_on and not real) != self._half:
+            self._set_half(fc, fps_on and not real)
         if self._step_want != self.step and n % self._step_want == 0:
             self._set_step(fc, self._step_want)
 
@@ -751,16 +781,38 @@ class Engine:
         self._room_req = (tuple(x for x in (steps or ()) if x in STEPS), why if isinstance(why, str) else None)
 
     def _set_step(self, fc: FrameCtx, step: int) -> None:
-        self.step = fc.step = step
+        self.step = step
         self.fps_steps += 1
-        out = self.fps // step
+        self._set_rstep(fc, max(step, 2 if self._half else 1))
+        log.info("[%s] output %d fps from frame %d (frame ids every %d)", self.name, self.fps // step, fc.n, step)
+
+    def _planned_repeat(self, n: int, rstep: int) -> bool:
+        """The fps step at an unchanged stream: a slot fewer than ``rstep`` ids after the last rendered frame re-sends
+        it.  A render slot that went out as a late repeat leaves the next slot to render, so the picture keeps 30."""
+        return self._half and self._last_slot is not None and self._last_drawn_n is not None \
+            and 0 < n - self._last_drawn_n < rstep
+
+    def _set_half(self, fc: FrameCtx, on: bool) -> None:
+        """The fps step at an unchanged stream (module doc): render every 2nd frame id, the last frame re-sent in
+        between; the encoder, the stream's rate and its latency stay as they are."""
+        self._half = on
+        self.fps_steps += 1
+        self._set_rstep(fc, max(self.step, 2 if on else 1))
+        log.info("[%s] %s from frame %d (stream %d fps, unchanged)", self.name,
+                 "picture 30 fps, each frame sent twice" if on else "picture back to full rate", fc.n,
+                 self.fps // self.step)
+
+    def _set_rstep(self, fc: FrameCtx, rstep: int) -> None:
+        """Frame ids per render: the layers' ``step`` (scene-rate holds, own rate), what the plug-ins and the guard
+        take as the frame rate."""
+        fc.step = rstep
+        out = self.fps // rstep
         if self.ctx is not None:
             self.ctx.fps = out                     # plug-ins that read ctx.fps (iFrameRate, simulation caps)
         if self.timer is not None:
             self.timer.set_fps(out)
         if self.hud is not None:
             self.hud.fps = out
-        log.info("[%s] output %d fps from frame %d (frame ids every %d)", self.name, out, fc.n, step)
 
     def _degrade_changed(self, ch: Any) -> None:
         st = self.degrade_state()
@@ -775,7 +827,8 @@ class Engine:
             r = self.records.get(n)
             if r is None or r.t_start < t:
                 break
-            out.append(r)
+            if not r.planned:                   # the fps step's own repeats: neither load nor overload
+                out.append(r)
         return out
 
     def _degrade_ctx(self) -> Ctx:
@@ -814,7 +867,10 @@ class Engine:
         """The controller's state (its out_fps is the decided rate: the step lands within a slot), or the off one."""
         dg = self.degrade
         if dg is not None:
-            return dg.state()
+            st = dg.state()
+            st["out_fps"] = self.fps // self._step_want   # the stream's rate as decided (the media backlog): 60 in _half
+            st["fps_mode"] = "encoder" if self._step_want != 1 else "repeat" if self._half else None
+            return st
         st = off_state(self.fps)
         if self.degrade_mode != "off":
             st["mode"] = "stopped" if self.started_at is not None else "on"
@@ -1075,9 +1131,9 @@ class Engine:
             self._pending.append((fc.n, slot, True, step))
             self._cv.notify_all()
 
-    def _submit_repeat(self, n: int, slip: float, step: int = 1) -> None:
+    def _submit_repeat(self, n: int, slip: float, step: int = 1, planned: bool = False) -> None:
         tw = pace_clock()
-        rec = _Rec(n, True, slip * 1000, t_start=tw)
+        rec = _Rec(n, True, slip * 1000, t_start=tw, planned=planned)
         self._keep(rec)
         self.slip_ms.add(rec.slip_ms)
         if step != 1:
@@ -1424,6 +1480,7 @@ class Engine:
             "forced_idrs": self.forced_idrs,
             # change 5: the degradation controller, the output rate and its NVENC Reconfigures
             "degrade": self.degrade_state(), "out_fps": self.fps // self.step, "fps_steps": self.fps_steps,
+            "planned_repeats": self.planned_repeats,
             "reconfigure_ms": self.reconfigure_ms, "reconfigure_error": self.reconfigure_error,
             # paced GC (7c, 21 Oct): the longest collection and the number run, per generation; None when not paced
             "gc_ms": {"max": [round(x, 2) for x in self.gc_max_ms], "runs": list(self.gc_runs)} if self.gc_paced else None,
@@ -1460,6 +1517,7 @@ class Engine:
         now = pace_clock()
         rendered = [r for r in recs if not r.repeat]
         period_ms = 1000.0 * self.step / self.fps      # an output slot
+        rstep = int(getattr(self._fc, "step", 0) or self.step)   # frame ids per render (2 with either fps step)
 
         def dist(key: str, rows: Optional[list] = None) -> dict:
             vals = sorted(getattr(r, key) for r in (recs if rows is None else rows) if getattr(r, key) is not None)
@@ -1469,7 +1527,8 @@ class Engine:
 
         sizes = sum(r.size for r in recs if r.size)
         return {
-            "window_s": seconds, "frames": len(recs), "rendered": len(rendered), "budget_ms": round(period_ms, 2),
+            "window_s": seconds, "frames": len(recs), "rendered": len(rendered),
+            "budget_ms": round(1000.0 * rstep / self.fps, 2),
             "render_ms": dist("render_ms", rendered), "write_ms": dist("write_ms"), "encode_ms": dist("encode_ms"),
             "slip_ms": dist("slip_ms"), "host_ms": dist("host_ms", rendered),
             "cpu_ms": dist("cpu_ms", rendered), "runq_ms": dist("runq_ms", rendered),
@@ -1477,7 +1536,8 @@ class Engine:
             "enc_runq_ms": dist("enc_runq_ms"),
             "content_fps": self._content_fps(recs, seconds), "probe_frames": sum(1 for r in recs if r.probe),
             "late_pct": round(100.0 * sum(1 for r in recs if r.slip_ms > period_ms) / len(recs), 1) if recs else None,
-            "repeats": sum(1 for r in recs if r.repeat),
+            "repeats": sum(1 for r in recs if r.repeat and not r.planned),
+            "planned_repeats": sum(1 for r in recs if r.planned),
             "resyncs": sum(1 for t in self.resync_times if now - t <= seconds),
             "encode_queue": len(self._pending) + max(0, self.frames_written - self.frames_encoded),
             "mbps": round(sizes * 8 / 1e6 / seconds, 2),
