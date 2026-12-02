@@ -168,3 +168,16 @@ def test_a_moves_transition_is_drawn_from_what_it_asks_for_and_fits_before_the_l
         assert d.pick_transition(tr, want=["family:warp"], max_s=3.0)[0] == "melt-2s"     # it fits before the line
         assert d.pick_transition(tr, want=["cut"])[0] == "cut"                             # by name
         assert d.pick_transition(tr, want=["family:nothing"]) is not None                  # none match: its own pick
+
+
+def test_tag_words_and_genre_dists_are_kept_but_never_stale():
+    """1 Dec: a pick asks both for every preset on the control loop; kept per tags dict / per want, same answers."""
+    from stream_service.tags import genre_fit, tag_words
+    t = {"moods": ["warm", "dreamy"], "family": "organic", "energy": [0.2, 0.6], "genre": ["ambient"]}
+    w = tag_words(t)
+    assert w == {("moods", "warm"), ("moods", "dreamy"), ("family", "organic"), ("genre", "ambient")}
+    assert tag_words(t) is w and tag_words(dict(t)) == w
+    assert genre_fit({"ambient": 0.5, "rock": 0.5}, t) == 0.5
+    assert genre_fit({"ambient": 1.0}, t) == 1.0                     # a new want: not the last one's answer
+    assert genre_fit({"ambient": 0.5, "rock": 0.5}, t) == 0.5
+    assert genre_fit("rock", t) == 0.0 and genre_fit({}, t) is None

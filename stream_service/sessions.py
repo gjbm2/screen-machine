@@ -707,7 +707,7 @@ class Session(EngineListener):
     def followers(self) -> list["Session"]:
         return self.room_peers() if self.room_leader() is self else []
 
-    ROOM_OK_S = 1.0
+    ROOM_OK_S = 5.0
 
     def room_ok(self, kind: str, plugin: Optional[str]) -> bool:
         """The directors' vetted pool: what every screen in the room may show.  Kept ROOM_OK_S per plug-in (a pick

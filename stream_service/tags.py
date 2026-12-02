@@ -155,6 +155,21 @@ def _num01(v: Any) -> Optional[float]:
     return min(1.0, max(0.0, float(v)))
 
 
+_DIST: list = [None, None]      # the last genre want's (items, (dist, tot)): a pick asks it for every preset
+
+
+def _genre_dist(want: Any) -> Optional[tuple[dict, float]]:
+    if isinstance(want, str):
+        return {want: 1.0}, 1.0
+    if not isinstance(want, dict):
+        return None
+    key = tuple(want.items())
+    if _DIST[0] != key:
+        dist = {str(w): p for w, p in ((w, _num01(p)) for w, p in want.items()) if p}
+        _DIST[:] = [key, (dist, sum(dist.values()))]
+    return _DIST[1]
+
+
 def genre_fit(want: Any, tags: dict) -> Optional[float]:
     """How well a preset suits the music's genre, 0..1: ``want`` is one word or {word: p}; None when either side
     is untagged (or the map is empty)."""
@@ -163,13 +178,10 @@ def genre_fit(want: Any, tags: dict) -> Optional[float]:
     fit, words = tags.get("genre_fit"), tags.get("genre")
     if not fit and not words:
         return None
-    if isinstance(want, str):
-        dist = {want: 1.0}
-    elif isinstance(want, dict):
-        dist = {str(w): p for w, p in ((w, _num01(p)) for w, p in want.items()) if p}
-    else:
+    got = _genre_dist(want)
+    if got is None:
         return None
-    tot = sum(dist.values())
+    dist, tot = got
     if tot <= 0:
         return None
     if isinstance(fit, dict) and fit:
@@ -222,15 +234,27 @@ def transition_weight(tags: dict, direction: dict) -> float:
     return match_weight(tags, direction, TRANSITION_DESCRIPTORS, TRANSITION_MISMATCH)
 
 
-def tag_words(tags: dict) -> set[tuple[str, str]]:
+_WORDS: dict[int, tuple] = {}   # id(tags) -> (tags, words): a preset's tags are never edited once built (presets.py)
+WORDS_KEEP = 20000
+
+
+def tag_words(tags: dict) -> frozenset[tuple[str, str]]:
     """A preset's tag words as (facet, word): every facet holding a word or a list of words (modes, moods, family,
-    technique...). Numbers (energy, weight) are not tag words."""
+    technique...). Numbers (energy, weight) are not tag words.  Kept per tags dict (a pick asks for every
+    candidate: 1 Dec, ~20% of a scene pick on the control loop)."""
+    hit = _WORDS.get(id(tags))
+    if hit is not None and hit[0] is tags:
+        return hit[1]
     out: set[tuple[str, str]] = set()
     for facet, v in (tags or {}).items():
         for w in [v] if isinstance(v, str) else v if isinstance(v, list) else []:
             if isinstance(w, str) and w:
                 out.add((facet, w))
-    return out
+    words = frozenset(out)
+    if len(_WORDS) >= WORDS_KEEP:
+        _WORDS.clear()
+    _WORDS[id(tags)] = (tags, words)
+    return words
 
 
 def tag_matches(have: set[tuple[str, str]], tag: str) -> bool:
