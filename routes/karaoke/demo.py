@@ -25,6 +25,10 @@ def on_for(screen: Optional[str]) -> bool:
     return bool(screen) and screen in _screens
 
 
+def screens() -> list:
+    return sorted(_screens)
+
+
 def switch(screen: str, on: bool) -> list:
     (_screens.add if on else _screens.discard)(screen)
     return sorted(_screens)
@@ -60,9 +64,7 @@ def now(st, view: Optional[dict] = None) -> Optional[dict]:
     x = t % CYCLE_S
     settings = {**(view or st.settings_view()), "output": None, "autoplay": True}
     base: dict[str, Any] = {"settings": settings, "calibration": None, "background": [], "queued_after": 1, "now": t,
-                            "join": {"url": None, "room_karaoke": True}, "intro_picture": None, "demo": True,
-                            # the look under trial (fx.ts): the old soft band behind the lyrics (owner, 2 Dec)
-                            "fx": {"back": "band"}}
+                            "join": {"url": None, "room_karaoke": True}, "intro_picture": None, "demo": True}
 
     def entry(song: dict, singers: list[str]) -> dict:
         return {"id": song["id"], "title": song.get("title"), "artist": song.get("artist"), "singers": singers,

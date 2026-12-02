@@ -144,7 +144,8 @@ def now():
                     # each picture's face round (the overlays' rounds show the face, not the whole scene)
                     "photo_crops": singer_photos.crops([*now_photos.values(), *((nxt or {}).get("photos") or {}).values(),
                                                         *([nxt["intro_picture"]] if (nxt or {}).get("intro_picture") else [])]),
-                    "singer_pictures": singer_photos.pictures_of(on)})
+                    "singer_pictures": singer_photos.pictures_of(on),
+                    "demo_screens": demo.screens()})                # the rehearsal's screens (the renderer's feed)
 
 
 @karaoke_api.get("/karaoke/search")

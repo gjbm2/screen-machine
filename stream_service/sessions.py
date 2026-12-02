@@ -318,7 +318,7 @@ class Session(EngineListener):
         self.level = self.runtime.level = self.runtime.level_target = level   # brightness 0-1 (no fade at start)
         self.runtime.energy = self.runtime.energy_target = self._panel_energy()   # Energy on the scene (C5)
         # -- what scenes can hear (sound.py): the piano and the room mic, one view per session --
-        self.sound = new_sound(feed=getattr(mgr, "scope_feed", None))   # + the fast scope / fft feed
+        self.sound = new_sound(feed=getattr(mgr, "scope_feed", None), screen=self.screen)   # + the fast scope / fft feed
         self.engine.sound = self.sound
         self.engine.frame_hook = self._frame_hook
         if getattr(self.engine, "bus", None) is not None:

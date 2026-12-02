@@ -340,7 +340,7 @@ class Worker:
             self.runtime = SessionRuntime(self.sampler, speed=rt["speed"], depth=rt["depth"], ease_s=rt["ease_s"])
             self.runtime.feed = self.music_feed if d.get("feed", True) else None   # outside the show: no music
             self._apply_rt(rt)
-            self.sound = new_sound(feed=self.scope) if d.get("sound", True) else None
+            self.sound = new_sound(feed=self.scope, screen=d.get("screen")) if d.get("sound", True) else None
             eng = Engine(profile=d["profile"], gpu=self.gpu, post=functools.partial(self._post, sid),
                          listener=_LISTENER, name=sid)
             eng.sound = self.sound

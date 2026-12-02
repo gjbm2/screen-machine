@@ -1,8 +1,8 @@
 // The karaoke layer's look switches, for A/Bs on the TVs (rendering budget: KaraokeLayer.tsx's head note).
 //
-//   ?kback=band (default) | pill | none the soft band up from the bottom, full width, never resized (owner, 2 Dec:
-//                                       "why not just have it all the way across the screen always?"); the dark pill
-//                                       round the lines; or nothing behind them
+//   ?kback=none (default) | band | pill nothing behind the lyrics here: the soft band is drawn into the live stream
+//                                       by the renderer (stream_service/lyric_band.py; owner, 2 Dec: "it's what gpus
+//                                       are for"); band: the same band drawn here (a page off the live video); pill
 //   ?ktext=outline (default) | shadow | ring | none
 //                                       outline: a dark stroke painted under the fill (no blur);
 //                                       shadow: one hard drop shadow; ring: four hard shadows; none: plain text
@@ -30,7 +30,7 @@ export function karaokeFx(): KFx {
     }
     const b = q.get("kback") as KBack | null;
     const t = q.get("ktext") as KText | null;
-    fromUrl = { back: b && BACKS.includes(b) ? b : "band", text: t && TEXTS.includes(t) ? t : "outline" };
+    fromUrl = { back: b && BACKS.includes(b) ? b : "none", text: t && TEXTS.includes(t) ? t : "outline" };
   }
   const o = (globalThis as unknown as { __smKaraokeFx?: Partial<KFx> }).__smKaraokeFx;
   if (!o) return fromUrl;

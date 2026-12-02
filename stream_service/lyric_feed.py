@@ -327,6 +327,8 @@ class LyricFeed:
         self._fetch = fetch or _fetch_json
         self._mono = mono
         self.snap: Optional[Snapshot] = None
+        self.demo_screens: frozenset = frozenset()          # screens switched to the rehearsal (routes/karaoke/demo.py)
+        self.demo_snap: Optional[Snapshot] = None
         self._songs: dict[str, Optional[Song]] = {}      # song id + child mode -> built song (None: no synced lyrics)
         self._failing = False
         self._unloaded: set[str] = set()                 # songs whose lyrics failed to load (logged once each)
@@ -347,6 +349,19 @@ class LyricFeed:
             self._failing = True
             return
         self._failing = False
+        self.snap = self._snap_of(o)
+        # the rehearsal (routes/karaoke/demo.py) for the screens switched to it: their views read it instead
+        demo = [str(x) for x in (o.get("demo_screens") or []) if x]
+        dsnap = None
+        if demo:
+            try:
+                d = self._fetch(self.base + "/api/karaoke/now?demo=1")
+                dsnap = self._snap_of(d) if isinstance(d, dict) and d.get("demo") else None
+            except Exception:                            # noqa: BLE001 - no rehearsal this time
+                dsnap = None
+        self.demo_screens, self.demo_snap = frozenset(demo), dsnap
+
+    def _snap_of(self, o: dict) -> "Snapshot":
         p, s = o.get("player") or {}, o.get("song") or {}
         sid = p.get("song_id") if isinstance(p, dict) else None
         state = p.get("state") if isinstance(p, dict) and p.get("state") in ("playing", "paused") and sid else "stopped"
@@ -364,7 +379,7 @@ class LyricFeed:
         if state != "stopped" and sid:
             pics = with_singers(pics, o.get("singer_pictures"), str(sid))
         curve = self._curve(str(sid)) if state != "stopped" and sid else None
-        self.snap = Snapshot(song, state, pos, at, shift, self._mono(), pics, str(sid) if sid else None, delay, curve)
+        return Snapshot(song, state, pos, at, shift, self._mono(), pics, str(sid) if sid else None, delay, curve)
 
     def _curve(self, sid: str) -> Optional[tuple]:
         """The song's energy curve from show_service's measured shape (read on a new song; while it has none yet,
@@ -449,8 +464,9 @@ class LyricFeed:
         log.info("lyrics: %s: %s", title or sid, f"{len(song.lines)} lines" if song else "no synced lyrics")
         return song
 
-    def fresh(self) -> Optional[Snapshot]:
-        sn = self.snap
+    def fresh(self, screen: Optional[str] = None) -> Optional[Snapshot]:
+        """The newest snapshot; for a screen switched to the rehearsal, the rehearsal's."""
+        sn = self.demo_snap if screen and screen in self.demo_screens and self.demo_snap is not None else self.snap
         return sn if sn is not None and self._mono() - sn.read_mono <= STALE_S else None
 
     def present(self) -> bool:
@@ -581,8 +597,9 @@ class LyricFrame:
 class LyricView:
     """One session's lyric clock: ``update(photon_s)`` once per frame (monotonic s of the frame's photon time)."""
 
-    def __init__(self, feed: Optional[LyricFeed] = None) -> None:
+    def __init__(self, feed: Optional[LyricFeed] = None, screen: Optional[str] = None) -> None:
         self.feed = feed
+        self.screen = screen                  # its screen: one switched to the rehearsal reads that (LyricFeed.fresh)
         self.frame = LyricFrame()
         self._t: Optional[float] = None
         self._key: Optional[str] = None
@@ -590,7 +607,7 @@ class LyricView:
         self._active = 0.0
 
     def update(self, photon_s: float) -> LyricFrame:
-        sn = self.feed.fresh() if self.feed is not None else None
+        sn = self.feed.fresh(self.screen) if self.feed is not None else None
         if sn is None or sn.song is None:
             return self._idle(photon_s)
         wall = time.time() + (photon_s - time.monotonic())

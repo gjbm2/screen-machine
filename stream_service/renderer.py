@@ -326,6 +326,7 @@ class Engine:
         self._closer_q: "queue.SimpleQueue[Any]" = queue.SimpleQueue()
         self._closer_thread: Optional[threading.Thread] = None
         self.hud = None                       # hud.HudDraw: the live diagnostics panel (made at start)
+        self.band = None                      # lyric_band.LyricBand: the soft band behind the karaoke lyrics
         # -- GPU frame-time guard (guard.py) --
         self.timer: Optional[GpuTimer] = None
         self._fc: Optional[FrameCtx] = None
@@ -482,6 +483,12 @@ class Engine:
             except Exception:
                 log.exception("[%s] details panel unavailable", self.name)
                 self.hud = None
+            try:                                # the karaoke lyrics' band (lyric_band.py): off if it can't be made
+                from .lyric_band import LyricBand
+                self.band = LyricBand(self.w, self.h)
+            except Exception:
+                log.exception("[%s] lyric band unavailable", self.name)
+                self.band = None
         self.root = SourceLayer(anchor, 0.0)
         self._gpu_enc = gpu_enc
         self.degrade = Controller(self.fps) if self.degrade_mode != "off" else None
@@ -1086,6 +1093,15 @@ class Engine:
         nv12 = slot.dev if slot.dev is not None else self.d_nv12   # GPU encoder: straight into the slot's surface
         rt = self.bus.runtime                   # the session's brightness (a mode's Brightness row), eased there
         self.ctx.kernels.rgba_to_nv12(self.frame, nv12, self.w, self.h, 1.0 if rt is None else rt.level)
+        band = self.band
+        if band is not None and band.failed is None:
+            try:                                # on the encoded copy only, as the panel: self.frame stays clean
+                lv = band.step(getattr(self.sound, "lyrics", None),
+                               0.0 if self.bus.sealed else smoothstep(self.bus.level))
+                band.draw(self.frame, nv12, lv, 1.0 if rt is None else rt.level)
+            except Exception:
+                band.fail("stopped after an error")
+                log.exception("[%s] lyric band stopped", self.name)
         hud = self.hud
         if hud is not None and hud.failed is None and (hud.on or hud.fade > 0.0):
             try:                                # on the encoded copy only: self.frame (the frozen exit) stays clean

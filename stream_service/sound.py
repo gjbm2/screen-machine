@@ -66,7 +66,7 @@ def available() -> bool:
 
 
 class Sound(ScopeFields):
-    def __init__(self, feed: Any = None) -> None:
+    def __init__(self, feed: Any = None, screen: Optional[str] = None) -> None:
         from .sound_view import SoundView
 
         self.view = SoundView()
@@ -87,7 +87,7 @@ class Sound(ScopeFields):
         self._scope_logged = -1e9
         from .lyric_feed import LyricFrame, LyricView, shared
         try:
-            self.lyric_view: Any = LyricView(shared())
+            self.lyric_view: Any = LyricView(shared(), screen)
         except Exception:                     # noqa: BLE001 - no lyrics, never no sound
             log.exception("lyrics: no view")
             self.lyric_view = None
@@ -160,12 +160,12 @@ class Sound(ScopeFields):
                               self._scope_errors)
 
 
-def new_sound(feed: Any = None) -> Optional[Sound]:
+def new_sound(feed: Any = None, screen: Optional[str] = None) -> Optional[Sound]:
     """A session's Sound, or None while sound_view.py is not installed.  ``feed``: the process's ScopeFeed."""
     if not available():
         return None
     try:
-        return Sound(feed=feed)
+        return Sound(feed=feed, screen=screen)
     except Exception:
         log.exception("could not create the sound view")
         return None
