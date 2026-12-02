@@ -242,6 +242,15 @@ def parse_seconds(v: Any, field: str, lo: float, hi: float) -> float:
     return min(hi, max(lo, float(v)))
 
 
+def _pick_pair(d: Any, presets: Any, current: Optional[str], now: float, ahead: tuple, prev_t: Optional[str],
+               with_transition: bool = True) -> tuple:
+    """A scene pick and its way in, as the refill makes them (an executor thread: _fill_bg, _replan_head_bg)."""
+    got = d.pick_scene(presets.scenes, current, now, ahead)
+    if got is None:
+        return None, None
+    return got, (d.pick_transition(presets.transitions, prev=prev_t) if with_transition else None)
+
+
 class Session(EngineListener):
     def __init__(self, mgr: "SessionManager", *, sid: str, screen: str, gpu: int, profile: Profile,
                  scene: SceneSpec, t_in: TransitionSpec, t_out: TransitionSpec, ttl_s: float,
@@ -329,6 +338,9 @@ class Session(EngineListener):
         self.prepared_pick: Optional[dict] = None
         self.upnext = UpNext()                    # the director's forward plan, editable (upnext.py)
         self._upnext_sent = -1
+        self._fill_task: Optional[asyncio.Task] = None       # up next's refill off the loop thread (_fill_bg)
+        self._fill_bg_broken = False
+        self._head_task: Optional[asyncio.Task] = None       # ... and the music's head re-pick (_replan_head_bg)
         self._fill_retry = {"scene": 0.0, "effect": 0.0}   # a queue that could not be filled waits this long
         self._event_hint: Optional[float] = None   # a room.event's glass time for the next cut (G9)
         self._event_land = 0.0                      # an a.d. change's ``land``: where its line falls in the transition
@@ -1390,7 +1402,7 @@ class Session(EngineListener):
         src = spec = e = None
         for _ in range(self.PICK_TRIES):
             now = time.monotonic()
-            self._upnext_fill(now, need=1)
+            self._upnext_fill(now, need=1, bg=True)        # the one it plays now here; the rest off the loop
             e = self.upnext.head("scene")
             if e is None:
                 self.emit("session.warning", detail="auto: the scene pool is empty")
@@ -1464,7 +1476,17 @@ class Session(EngineListener):
 
     def _replan_head(self) -> None:
         """The music moved the direction (live-F7, 21 Oct): only the head of each queue is picked again, in place, and
-        only when it is the director's own (auto, not held); the rest of the plan stays, so it no longer churns."""
+        only when it is the director's own (auto, not held); the rest of the plan stays, so it no longer churns.
+        Off the loop thread when it can be (_replan_head_bg: 1 Dec, 122 ms on the loop at a song change)."""
+        if not self._fill_bg_broken:
+            try:
+                loop = asyncio.get_running_loop()
+            except RuntimeError:
+                loop = None
+            if loop is not None:
+                if self._head_task is None:
+                    self._head_task = loop.create_task(self._replan_head_bg())
+                return
         q, d, fd, presets, now = self.upnext, self.director, self.fx_director, self.mgr.presets, time.monotonic()
         e = q.head("scene")
         if e is not None and d.enabled and e.get("origin") == "auto" and not e.get("hold"):
@@ -1488,13 +1510,74 @@ class Session(EngineListener):
                 q.add("effect", {"effect": got[0], "origin": "auto", "why": got[1],
                                  "why_words": self._why("effect", got[0])}, at=0)
 
-    def _upnext_fill(self, now: float, need: int = 0, budget_s: Optional[float] = None) -> None:
+    def _spawn_fill(self) -> None:
+        if self._fill_task is None and not self._fill_bg_broken:
+            try:
+                self._fill_task = asyncio.get_running_loop().create_task(self._fill_bg())
+            except RuntimeError:                         # no running loop (a test calling in directly)
+                pass
+
+    async def _fill_bg(self) -> None:
+        """Up next's refill with the director's picks made off the loop thread (an executor thread: the loop keeps
+        relaying the TVs' media between its GIL turns), each applied back on the loop only if the queue is where
+        it was when the pick began (else picked again).  A failure here: the refill is the tick's again, on the
+        loop, for the rest of the session."""
+        loop = asyncio.get_running_loop()
+        try:
+            for _ in range(2 * (SCENES_AHEAD + EFFECTS_AHEAD)):
+                q, d, fd, presets = self.upnext, self.director, self.fx_director, self.mgr.presets
+                if self.exited or self.state != "live" or d.auto is None:
+                    return
+                now = time.monotonic()
+                if d.enabled and len(q.scenes) < SCENES_AHEAD and now >= self._fill_retry["scene"]:
+                    ahead = tuple(e["scene"] for e in q.scenes)
+                    prev_t = d.recent_transitions[-1] if d.recent_transitions else None
+                    for e in q.scenes:
+                        prev_t = e.get("transition") or prev_t
+                    cur = self.current_name
+                    got, t = await loop.run_in_executor(None, _pick_pair, d, presets, cur, now, ahead, prev_t)
+                    if self.exited or self.upnext is not q or not d.enabled:
+                        return
+                    if got is None:
+                        self._fill_retry["scene"] = now + self.FILL_RETRY_S
+                        continue
+                    if tuple(e["scene"] for e in q.scenes) != ahead or cur != self.current_name:
+                        continue                         # the queue moved meanwhile: again from where it is
+                    q.add("scene", {"scene": got[0], "transition": t[0] if t else None, "origin": "auto",
+                                    "transition_origin": "auto" if t else None, "why": got[1],
+                                    "why_words": self._why("scene", got[0])})
+                    continue
+                if fd.enabled and len(q.effects) < EFFECTS_AHEAD and now >= self._fill_retry["effect"]:
+                    stack, ahead = list(self.fx.stack), tuple(e["effect"] for e in q.effects)
+                    ratio, cost = self.pixels_ratio(), (lambda n: self.mgr.cost_ms("effect", n))
+                    got = await loop.run_in_executor(None, lambda: fd.ahead(now, stack, presets.effects, cost, ratio,
+                                                                             ahead))
+                    if self.exited or self.upnext is not q or not fd.enabled:
+                        return
+                    if got is None:                      # nothing else fits the bus now: look again later
+                        self._fill_retry["effect"] = now + self.FILL_RETRY_S
+                        continue
+                    if tuple(e["effect"] for e in q.effects) != ahead:
+                        continue
+                    q.add("effect", {"effect": got[0], "origin": "auto", "why": got[1],
+                                     "why_words": self._why("effect", got[0])})
+                    continue
+                return
+        except Exception:                                # noqa: BLE001 - never the stream: the tick refills
+            self._fill_bg_broken = True
+            log.exception("[%s] up next: the refill off the loop failed; the tick refills on the loop", self.id)
+        finally:
+            self._fill_task = None
+
+    def _upnext_fill(self, now: float, need: int = 0, budget_s: Optional[float] = None, bg: bool = False) -> None:
         """Top the queue up with the director's picks (``need``: at least that many scenes even with scene
         picking off, for Next).  Loop thread, no awaits.  ``budget_s`` (the tick): stop after the pick that passes
         it and go on at the next tick, so the loop (which relays the TVs' media) is never held for a whole refill
-        (1 Dec: 4 scene + 3 effect picks in one go held it 90-124 ms and both TVs stalled)."""
+        (1 Dec: 4 scene + 3 effect picks in one go held it 90-124 ms and both TVs stalled).  ``bg``: the picks
+        beyond ``need`` are made off the loop thread (_fill_bg); a single pick still held it ~100-130 ms."""
         q, d, fd, presets = self.upnext, self.director, self.fx_director, self.mgr.presets
         t0 = time.perf_counter()
+        bg = bg and not self._fill_bg_broken
 
         def spent() -> bool:
             return budget_s is not None and time.perf_counter() - t0 >= budget_s
@@ -1513,6 +1596,9 @@ class Session(EngineListener):
                 prev_t = e.get("transition") or prev_t
             want = SCENES_AHEAD if d.enabled else need
             while len(q.scenes) < want and (need or now >= self._fill_retry["scene"]):
+                if bg and len(q.scenes) >= need:
+                    self._spawn_fill()               # the rest off the loop thread
+                    break
                 got = d.pick_scene(presets.scenes, self.current_name, now, tuple(e["scene"] for e in q.scenes))
                 if got is None:
                     self._fill_retry["scene"] = now + self.FILL_RETRY_S
@@ -1526,7 +1612,10 @@ class Session(EngineListener):
                     return
         else:
             q.drop_auto("scene")
-        if fd.enabled:
+        if fd.enabled and bg:
+            if len(q.effects) < EFFECTS_AHEAD and now >= self._fill_retry["effect"]:
+                self._spawn_fill()
+        elif fd.enabled:
             while len(q.effects) < EFFECTS_AHEAD and now >= self._fill_retry["effect"] and not spent():
                 got = fd.ahead(now, self.fx.stack, presets.effects, lambda n: self.mgr.cost_ms("effect", n),
                                self.pixels_ratio(), tuple(e["effect"] for e in q.effects))
@@ -1912,6 +2001,43 @@ class Session(EngineListener):
     # The one place a direction takes effect: the panel's (self.direction), trimmed by the music's proposal.
     # A prepared pick is dropped when the pick-relevant part changes (energy decile, moods, style, genre,
     # palette family): always for a panel / auto change, at most once per DIR_DROP_MIN_S for the music's own moves.
+    async def _replan_head_bg(self) -> None:
+        """_replan_head with its picks made in an executor thread, applied on the loop only if the head is still the
+        same entry, still the director's own and not held."""
+        loop = asyncio.get_running_loop()
+        try:
+            q, d, fd, presets, now = self.upnext, self.director, self.fx_director, self.mgr.presets, time.monotonic()
+            e = q.head("scene")
+            if e is not None and d.enabled and e.get("origin") == "auto" and not e.get("hold"):
+                t_auto = e.get("transition_origin") == "auto" or e.get("transition") is None
+                prev = d.recent_transitions[-1] if d.recent_transitions else None
+                got, p = await loop.run_in_executor(None, _pick_pair, d, presets, self.current_name, now, (), prev,
+                                                    t_auto)
+                cur = q.head("scene")
+                if not self.exited and cur is e and not e.get("hold") and got is not None:
+                    nxt = q.scenes[1]["scene"] if len(q.scenes) > 1 else None
+                    if got[0] != nxt:
+                        t = ((p[0], "auto") if p else (None, None)) if t_auto else \
+                            (e.get("transition"), e.get("transition_origin"))
+                        q.remove(e["id"])
+                        q.add("scene", {"scene": got[0], "transition": t[0], "origin": "auto",
+                                        "transition_origin": t[1], "why": got[1],
+                                        "why_words": self._why("scene", got[0])}, at=0)
+            e = q.head("effect")
+            if not self.exited and e is not None and fd.enabled and e.get("origin") == "auto" and not e.get("hold"):
+                stack, ahead = list(self.fx.stack), tuple(x["effect"] for x in q.effects[1:])
+                ratio, cost = self.pixels_ratio(), (lambda n: self.mgr.cost_ms("effect", n))
+                got = await loop.run_in_executor(None, lambda: fd.ahead(now, stack, presets.effects, cost, ratio, ahead))
+                if not self.exited and got is not None and q.head("effect") is e and not e.get("hold"):
+                    q.remove(e["id"])
+                    q.add("effect", {"effect": got[0], "origin": "auto", "why": got[1],
+                                     "why_words": self._why("effect", got[0])}, at=0)
+        except Exception:                                # noqa: BLE001 - never the stream
+            self._fill_bg_broken = True
+            log.exception("[%s] up next: the head re-pick off the loop failed; back on the loop", self.id)
+        finally:
+            self._head_task = None
+
     DIR_DROP_MIN_S = 30.0
 
     def _apply_direction(self, cause: str) -> None:
@@ -2046,7 +2172,7 @@ class Session(EngineListener):
         self._hud_sync(now)
         if self.state == "live" and not self.exited:
             self._build_tick(now)
-            self._upnext_fill(now, budget_s=self.FILL_BUDGET_S)
+            self._upnext_fill(now, budget_s=self.FILL_BUDGET_S, bg=True)
             self._upnext_emit()
             self._taste_tick(now)
         if armed and self._auto_task is None and not self.inflight and self.pending is None:

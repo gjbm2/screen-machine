@@ -67,6 +67,45 @@ async def test_the_tick_refills_a_pick_at_a_time_within_its_budget(client):
     assert s.room_ok("source", s.mgr.presets.scenes[s.upnext.scenes[0]["scene"]]["source"])   # (kept a second)
 
 
+async def test_the_refill_and_the_head_re_pick_run_off_the_loop_thread(client):
+    """1 Dec: a single director pick held the control loop ~100-130 ms (it relays the TVs' media).  The tick's refill
+    and the music's head re-pick make their picks in an executor thread and apply them on the loop."""
+    import asyncio
+    import threading
+    from stream_service import sessions as S
+
+    sid, s, eng = await live(client, auto=AUTO)
+    s.upnext.clear()
+    threads = []
+    real = S._pick_pair
+
+    def spy(*a, **kw):
+        threads.append(threading.current_thread() is threading.main_thread())
+        return real(*a, **kw)
+    S._pick_pair = spy
+    try:
+        s._upnext_fill(time.monotonic(), bg=True)                  # nothing needed now: all of it off the loop
+        assert len(s.upnext.scenes) == 0 and s._fill_task is not None
+        for _ in range(200):
+            if s._fill_task is None:
+                break
+            await asyncio.sleep(0.01)
+        assert len(s.upnext.scenes) == SCENES_AHEAD and threads and not any(threads)
+        s._upnext_fill(time.monotonic(), need=1, bg=True)          # full: nothing to do
+        assert s._fill_task is None
+        head = s.upnext.head("scene")
+        s._replan_head()
+        assert s._head_task is not None
+        for _ in range(200):
+            if s._head_task is None:
+                break
+            await asyncio.sleep(0.01)
+        assert len(s.upnext.scenes) == SCENES_AHEAD and not s._fill_bg_broken
+        assert s.upnext.head("scene")["origin"] == "auto" and head is not None
+    finally:
+        S._pick_pair = real
+
+
 async def test_owner_edits_are_kept_and_played(client):
     sid, s, eng = await live(client, auto=AUTO)
     s._upnext_fill(time.monotonic())
