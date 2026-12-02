@@ -319,11 +319,23 @@ class Show:
         except Exception:
             log.exception("light_library.py not loaded: no lighting scenes in the Scene library (the show carries on)")
 
+        # Record session (owner, 2 Dec: the whole evening's audio and MIDI, recorded on the sender's own disk):
+        # GET/POST /api/v1/session; its receiver and mic want come once the receiver exists (below)
+        self.session_tape: Any = None
+        try:
+            from . import session_tape as st_mod
+            self.session_tape = st_mod.SessionTape(None, state_file=pathlib.Path(self.opts.state_dir) / "session.json",
+                                                   recordings_fn=self._recordings_folder)
+        except Exception:
+            log.exception("session_tape.py not loaded: no Record session (the show carries on)")
+
         def _routes(app: Any, api: Any = self.api, lv: Any = self.levels, inp: Any = self.inputs,
                     mc: Any = self.mic, lib: Any = self.library, plm: Any = pl_mod, sh: Any = self.sheets,
-                    pv: Any = self.piano_live, ll: Any = self.light_library) -> None:
+                    pv: Any = self.piano_live, ll: Any = self.light_library, stp: Any = self.session_tape) -> None:
             lv.routes(app)
             inp.routes(app)
+            if stp is not None:
+                stp.routes(app)
             if mc is not None:
                 mc.routes(app)
             if lib is not None:
@@ -434,6 +446,15 @@ class Show:
                 self.levels.on_watch = self.rx.set_level_watch
             if self.mic is not None:
                 self.mic.attach(self.rx)                 # decided before show-rx starts: the first SUBSCRIBE has it
+            if self.session_tape is not None:
+                try:
+                    self.session_tape.attach(self.rx)    # a session saved before a restart carries on at once
+                    self.session_tape.start()
+                    if self.mic is not None:
+                        self.mic.add_want("session", "Recording the session", self.session_tape.active)
+                        self.session_tape.on_change = self.mic.wake
+                except Exception:
+                    log.exception("session tape not attached (the show carries on)")
         amod = self._import("artnet_out")
         out_cfg: dict = {}
         if amod is not None:

@@ -51,6 +51,7 @@ import { useDescribe } from "./useDescribe";
 import { useFixtures } from "./useFixtures";
 import { NowPlayingRow } from "./NowPlayingRow";
 import { SonosPanel, SonosPlayButton, sonosSummary, sonosZones, useSonosPlay } from "./SonosCard";
+import { SessionRecord, sessionSummary, useSession } from "./SessionRecord";
 import { Header } from "./Header";
 import { MenuSheet } from "./MenuSheet";
 import { ModeEditor } from "./ModeEditor";
@@ -226,6 +227,8 @@ export default function RoomPage() {
   );
   const sonosLog = useCallback((summary: string) => room.addLog({ type: "sonos", level: "info", summary }), [room]);
   const sonosPlay = useSonosPlay(room.api, sonos, sonosLog);
+  // Record session (SessionRecord.tsx; owner, 2 Dec): the room's audio and the piano's MIDI, all evening
+  const [session, setSession] = useSession(room.api);
   // The screens' names from the site config, by target: they beat a target's own label in the modes' words.
   const screenNames = useMemo(
     () =>
@@ -719,10 +722,11 @@ export default function RoomPage() {
                         <Section
                           id="piano"
                           title="Piano"
-                          summary={pianoSummary}
-                          defaultOpen={recorder.recording}
+                          summary={sessionSummary(session) ?? pianoSummary}
+                          defaultOpen={recorder.recording || !!session?.recording}
                           action={noPiano ? undefined : (open) => <RecordPill baseUrl={room.api.baseUrl} idle={!open} />}
                         >
+                          <SessionRecord api={room.api} view={session} setView={setSession} className="px-1 pb-2" />
                           <PianoRow
                             api={room.api}
                             onConnected={setPianoLinked}

@@ -749,3 +749,61 @@ def test_a_stop_lets_go_of_held_notes_and_pedals():
     assert ms.keys == [0] * 88 and ms.cc == {64: 0, 66: 0, 67: 0} and len(sent) == 2          # the offs, the state
     ms.release()
     assert len(sent) == 3                                       # nothing held: the state only
+
+
+# -- the session tape (owner, 2 Dec: "record session" = the room's audio and the piano's MIDI, the whole evening) ------
+def _sub(record=vban._NO_RECORD):
+    return vban.parse(vban.subscribe_packet(["room-mic", "room-piano"], 1, record=record))
+
+
+def test_tape_starts_and_stops_by_subscribe_and_writes_midi_audio_and_meta(tmp_path):
+    import json as _json
+    clock = [100.0]
+    t = ss.Tape(tmp_path, clock=lambda: clock[0])
+    t.command(*vban.subscribed_record(_sub()))                  # no record key: nothing
+    assert not t.active()
+    t.command(*vban.subscribed_record(_sub("eve-1")))
+    assert t.active() and (tmp_path / "eve-1" / "session.json").exists()
+    t.midi([(1_000, 0x90, 60, 80), (2_000, 0x80, 60, 0), (3_000, 0xB0, 64, 127)])
+    buf = (np.arange(480, dtype="<i2")).tobytes()                 # 10 ms at 48 kHz
+    t0 = 5_000_000_000
+    for i in range(10):
+        t.audio(buf, t0 + i * 10_000_000, 48000, 1)
+    t.audio(buf, t0 + 10 * 10_000_000 + 500_000_000, 48000, 1)    # an xrun: 0.5 s missing -> a new file
+    st = t.status()
+    assert st["id"] == "eve-1" and st["notes"] == 1 and st["rec_audio"] is True
+    t.command(*vban.subscribed_record(_sub(None)))              # null: stop
+    assert not t.active()
+    meta = _json.loads((tmp_path / "eve-1" / "session.json").read_text())
+    assert [g["samples"] for g in meta["segments"]] == [4800, 480] and meta["stopped_wall_ns"]
+    assert meta["segments"][1]["t_ns"] == t0 + 600_000_000
+    assert (tmp_path / "eve-1" / "audio-0001.pcm").stat().st_size == 4800 * 2
+    lines = (tmp_path / "eve-1" / "midi.jsonl").read_text().splitlines()
+    assert [_json.loads(x)["m"] for x in lines] == [[0x90, 60, 80], [0x80, 60, 0], [0xB0, 64, 127]]
+    t.audio(buf, t0, 48000, 1)                                    # not recording: nothing written, nothing open
+    assert t.seg_f is None
+
+
+def test_tape_survives_silence_from_show_then_stops_after_keep(tmp_path):
+    clock = [0.0]
+    t = ss.Tape(tmp_path, clock=lambda: clock[0])
+    t.command(True, "eve-2")
+    clock[0] = ss.TAPE_KEEP_S - 1
+    t.tick()
+    assert t.active()                                             # a show_service restart: still recording
+    t.command(*vban.subscribed_record(_sub()))                    # an old-style SUBSCRIBE keeps it alive
+    clock[0] += ss.TAPE_KEEP_S - 1
+    t.tick()
+    assert t.active()
+    clock[0] += 2
+    t.tick()
+    assert not t.active()
+
+
+def test_subscribed_record_reads_and_refuses_bad_ids():
+    assert vban.subscribed_record(_sub()) == (False, None)
+    assert vban.subscribed_record(_sub(None)) == (True, None)
+    assert vban.subscribed_record(_sub("20261204-1900")) == (True, "20261204-1900")
+    assert vban.subscribed_record(_sub("../etc")) == (False, None)
+    hb = vban.make_heartbeat(sess="s", frame=None, n=None, t_cap_ns=None, tape={"id": "x", "s": 3})
+    assert vban.parse_heartbeat(hb).tape == {"id": "x", "s": 3}

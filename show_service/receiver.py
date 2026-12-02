@@ -550,6 +550,8 @@ class Receiver:
         self._choice: tuple[str, ...] = ()               # set_choice: the Room page's Mic pick, after the test streams
         self._choice_want: Optional[tuple[str, ...]] = None
         self._device_hints: dict[str, str] = {}          # set_device_hints: {stream: device} in each SUBSCRIBE
+        self._record: Any = vban._NO_RECORD               # set_record: each SUBSCRIBE's record (session_tape.py)
+        self._tapes: dict[str, tuple[dict, float]] = {}  # stream -> (its heartbeat's tape, arrival): the senders' own
         # the mic on demand (README S5.16): set_off_streams (any thread) puts (off, covered) in _off_want; show-rx
         # applies it at a tick. _off (in effect: decided + held) is swapped whole and read per packet on show-rx.
         self._off_want: Optional[tuple[frozenset[str], frozenset[str]]] = None
@@ -1079,6 +1081,16 @@ class Receiver:
             covered = [st for s in self._sender_list() for st in s.streams]
         self._off_want = (frozenset(str(n) for n in names), frozenset(str(n) for n in covered))
 
+    def set_record(self, rid: Any) -> None:
+        """The session tape (session_tape.py; any thread): every SUBSCRIBE carries ``record`` {"id": rid} (a str),
+        null (None: stop), or nothing (vban._NO_RECORD). The senders record to their own disks (vban.py)."""
+        self._record = rid
+
+    def tapes(self) -> dict[str, dict]:
+        """The senders' own recordings as their heartbeats last said ({stream: {..., "age_s"}}; any thread)."""
+        now = time.monotonic()
+        return {k: {**t, "age_s": round(now - at, 1)} for k, (t, at) in list(self._tapes.items())}
+
     def off_streams(self) -> frozenset[str]:
         """The streams kept off now: the decision's and the held ones (any thread)."""
         return self._off
@@ -1352,7 +1364,8 @@ class Receiver:
             err = None
             for _h, addr in ([using] if using is not None else cands):
                 try:
-                    sock.sendto(vban.subscribe_packet(sub, self._sub_counter, devices=devices, off=offl), addr)
+                    sock.sendto(vban.subscribe_packet(sub, self._sub_counter, devices=devices, off=offl,
+                                                      record=self._record), addr)
                 except OSError as e:
                     err = str(e)
                 self._sub_counter = (self._sub_counter + 1) % _MOD
@@ -1667,6 +1680,8 @@ class Receiver:
     def _heartbeat(self, st: _Stream, hb: vban.Heartbeat, arrival: float) -> None:
         prev, prev_arr = st.hb, st.hb_arr
         st.hb, st.hb_s, st.hb_arr = hb, self._seen, arrival
+        if hb.tape is not None:
+            self._tapes[st.name] = (hb.tape, time.monotonic())
         if prev is not None and hb.sess != prev.sess:
             if st.clock is not None and (prev_arr is None or st.seg_t <= prev_arr):
                 st.want_seg = ("sess", True)             # (a counter/idle segment since the last heartbeat covers it)

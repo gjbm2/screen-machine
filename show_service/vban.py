@@ -69,6 +69,11 @@ TEXT messages (one compact JSON object per packet; readers ignore keys they don'
                 devices    {stream: name}, optional: the capture device the receiver wants for that stream (the
                            Room page's Mic choice). A sender that can't find the name, or gets no hint, keeps its
                            default; the heartbeat's ``dev`` says what it really uses.
+                record     {"id": str} | null, optional (owner, 2 Dec: "record session": the whole evening's MIDI
+                           and the room's audio): {"id": ...} has the sender record its own MIDI and mic to its own
+                           disk under that id (it keeps the mic open for it, even 30 min without a SUBSCRIBE, so a
+                           restart here loses nothing); null stops it; absent changes nothing. "off" still wins for
+                           the mic. Its heartbeat then carries ``tape`` (below).
   heartbeat   stream = the audio stream's own name (its own TEXT counter), sender -> receiver every 500 ms:
               {"v":1,"sess","frame","n","t_cap_ns","in_lat_ms","dev","state","xruns","peak_dbfs","rms_dbfs","clips"}
                 sess       str   the sender's session of this stream: new on a sender restart, a device re-open,
@@ -207,6 +212,7 @@ class Heartbeat:
     rms_dbfs: list[float] = field(default_factory=list)
     clips: int = 0
     devices: list[str] | None = None          # the sender's capture choices (None: it doesn't say)
+    tape: dict | None = None                  # the sender's own recording ({id, s, notes, audio_s, err}), if any
 
 
 MidiEvent = tuple[int, int, int, int]        # (t_ns, status, d1, d2)
@@ -424,8 +430,12 @@ def _version(o: dict) -> int | None:
 
 
 # -- SUBSCRIBE --------------------------------------------------------------------------------------------------------
+_NO_RECORD = object()
+
+
 def subscribe_obj(streams: Iterable[str], sender: str = "show_rt",
-                  devices: Mapping[str, str] | None = None, off: Iterable[str] | None = None) -> dict:
+                  devices: Mapping[str, str] | None = None, off: Iterable[str] | None = None,
+                  record: Any = _NO_RECORD) -> dict:
     """The SUBSCRIBE object: ``streams`` to capture and send (may be empty), ``off`` to keep closed with their off
     heartbeats (the key only when there are some), ``devices`` hints (only when there are some)."""
     o: dict[str, Any] = {"v": 1, "subscribe": [str(s) for s in streams]}
@@ -434,15 +444,35 @@ def subscribe_obj(streams: Iterable[str], sender: str = "show_rt",
         o["off"] = off_l
     if devices:
         o["devices"] = {str(k): str(v)[:DEVICE_NAME_MAX] for k, v in devices.items()}
+    if record is not _NO_RECORD:
+        o["record"] = None if record is None else {"id": str(record)[:STREAM_NAME_MAX * 4]}
     o["from"] = sender
     return o
 
 
 def subscribe_packet(streams: Iterable[str], counter: int, sender: str = "show_rt",
-                     devices: Mapping[str, str] | None = None, off: Iterable[str] | None = None) -> bytes:
+                     devices: Mapping[str, str] | None = None, off: Iterable[str] | None = None,
+                     record: Any = _NO_RECORD) -> bytes:
     """The SUBSCRIBE TEXT packet (stream ``sub``) asking a sender for ``streams``, keeping ``off`` closed (their off
-    heartbeats only), with an optional device hint per stream (``devices``)."""
-    return pack_text(SUBSCRIBE_STREAM, counter, subscribe_obj(streams, sender, devices, off))
+    heartbeats only), with an optional device hint per stream (``devices``) and recording id (``record``)."""
+    return pack_text(SUBSCRIBE_STREAM, counter, subscribe_obj(streams, sender, devices, off, record))
+
+
+def subscribed_record(pkt: TextPacket | dict) -> tuple[bool, str | None]:
+    """A SUBSCRIBE's ``record``: (False, None) when it has none (or isn't a SUBSCRIBE: change nothing), (True, None)
+    for null (stop), (True, id) to record under ``id`` (a safe file name: letters, digits, - and _)."""
+    if subscribed_streams(pkt) is None:
+        return False, None
+    o = _obj(pkt)
+    if "record" not in o:                                # type: ignore[operator]
+        return False, None
+    r = o["record"]                                      # type: ignore[index]
+    if r is None:
+        return True, None
+    rid = r.get("id") if isinstance(r, dict) else None
+    if isinstance(rid, str) and 1 <= len(rid) <= 64 and all(c.isalnum() or c in "-_" for c in rid):
+        return True, rid
+    return False, None
 
 
 def subscribed_off(pkt: TextPacket | dict) -> list[str]:
@@ -495,7 +525,8 @@ def _dbfs(values: Sequence[float] | None) -> list[float]:
 
 def make_heartbeat(*, sess: str, frame: int | None, n: int | None, t_cap_ns: int | None, in_lat_ms: float = 0.0,
                    dev: str = "", state: str = "ok", xruns: int = 0, peak_dbfs: Sequence[float] = (),
-                   rms_dbfs: Sequence[float] = (), clips: int = 0, devices: Sequence[str] | None = None) -> dict:
+                   rms_dbfs: Sequence[float] = (), clips: int = 0, devices: Sequence[str] | None = None,
+                   tape: Mapping[str, Any] | None = None) -> dict:
     """The heartbeat object (field meanings in the module docstring); -inf/NaN dBFS are floored at -120. ``devices``
     keeps at most DEVICES_MAX names (each cut to DEVICE_NAME_MAX), then drops names from the end until the packed
     message fits MAX_DATA."""
@@ -505,6 +536,8 @@ def make_heartbeat(*, sess: str, frame: int | None, n: int | None, t_cap_ns: int
          "n": None if n is None else int(n), "t_cap_ns": None if t_cap_ns is None else int(t_cap_ns),
          "in_lat_ms": round(float(in_lat_ms), 3), "dev": str(dev), "state": state, "xruns": int(xruns),
          "peak_dbfs": _dbfs(peak_dbfs), "rms_dbfs": _dbfs(rms_dbfs), "clips": int(clips)}
+    if tape:
+        o["tape"] = dict(tape)
     if devices is not None:
         names = [str(d)[:DEVICE_NAME_MAX] for d in devices if str(d)][:DEVICES_MAX]
         o["devices"] = names
@@ -556,8 +589,9 @@ def parse_heartbeat(pkt: TextPacket | dict) -> Heartbeat | None:
         return None
     if not _is_num(lat) or not isinstance(dev, str):
         return None
+    tape = o.get("tape")
     return Heartbeat(v, sess, frame, n, t_cap, float(lat), dev, state, xruns or 0, peak, rms, clips or 0,
-                     _devices(o.get("devices")))
+                     _devices(o.get("devices")), tape if isinstance(tape, dict) else None)
 
 
 def is_heartbeat(pkt: TextPacket | dict) -> bool:

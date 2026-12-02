@@ -164,6 +164,185 @@ def new_sess(prefix: str) -> str:
     return f"{prefix}-{uuid.uuid4().hex[:10]}"
 
 
+# -- the session tape (owner, 2 Dec: "record session" = the room's audio AND the piano's MIDI, the whole evening) -----
+TAPE_ROOT = pathlib.Path.home() / "show-sender" / "sessions"
+TAPE_KEEP_S = 1800.0                              # no SUBSCRIBE at all this long while recording: stop (forgotten)
+TAPE_SEG_S = 600.0                                # a new audio file every 10 min (a crash costs nothing written)
+TAPE_JUMP_S = 0.1                                 # audio this far off where the file is: a new file (an xrun, a reopen)
+TAPE_META_S = 30.0
+
+
+class Tape:
+    """Records what this sender captures to its own disk, by the receiver's SUBSCRIBE ``record`` (vban.py), so that
+    neither the network nor a restart of show_service loses any of it. Under TAPE_ROOT/<id>/:
+      midi.jsonl          one line per MIDI event as read: {"t": monotonic ns, "m": [status, d1, d2]}
+      audio-0001.pcm ...  the mic as captured: raw little-endian int16 at its rate and channels; a new file every
+                          TAPE_SEG_S, on every reopen of the mic and after a gap (xrun), each placed by its first
+                          sample's capture time
+      session.json        {v, id, started_wall_ns, started_mono_ns, stopped_wall_ns, notes, segments: [{file, t_ns,
+                          rate, channels, samples}], err}, rewritten atomically as it goes
+    PC22's tools/session_tape/fetch.py pulls the folder and makes the .m4a and the .mid. Every method is safe from any
+    thread; nothing here raises into capture."""
+
+    def __init__(self, root: pathlib.Path = TAPE_ROOT, clock: Callable[[], float] = time.monotonic) -> None:
+        self.root, self.clock = root, clock
+        self.lock = threading.Lock()
+        self.id: Optional[str] = None
+        self.dir: Optional[pathlib.Path] = None
+        self.meta: dict = {}
+        self.seen = 0.0
+        self.midi_f = None
+        self.seg_f = None
+        self.seg: Optional[dict] = None
+        self.meta_at = 0.0
+
+    def active(self) -> bool:
+        return self.id is not None
+
+    # control
+    def command(self, present: bool, rid: Optional[str]) -> None:
+        """A SUBSCRIBE: (present, id) from vban.subscribed_record."""
+        with self.lock:
+            now = self.clock()
+            if self.id is not None:
+                self.seen = now                           # any SUBSCRIBE keeps a recording alive
+            if not present:
+                return
+            if rid == self.id:
+                return
+            if self.id is not None:
+                self._stop("stopped" if rid is None else f"replaced by {rid}")
+            if rid is not None:
+                self._start(rid, now)
+
+    def tick(self) -> None:
+        with self.lock:
+            if self.id is None:
+                return
+            if self.clock() - self.seen > TAPE_KEEP_S:
+                self._stop(f"no word from show_service for {TAPE_KEEP_S / 60:.0f} min")
+            elif self.clock() - self.meta_at >= TAPE_META_S:
+                self._write_meta()
+
+    def _start(self, rid: str, now: float) -> None:
+        try:
+            self.dir = self.root / rid
+            self.dir.mkdir(parents=True, exist_ok=True)
+            old = self.dir / "session.json"
+            self.meta = json.loads(old.read_text()) if old.exists() else {}   # the same id again: carry on
+            if self.meta.get("id") != rid:
+                self.meta = {"v": 1, "id": rid, "started_wall_ns": time.time_ns(), "started_mono_ns": now_ns(),
+                             "stopped_wall_ns": None, "notes": 0, "segments": [], "err": None}
+            self.meta["stopped_wall_ns"] = None
+            self.midi_f = open(self.dir / "midi.jsonl", "a", buffering=1)
+            self.id, self.seen = rid, now
+            self._write_meta()
+            log.info("tape: recording %s in %s", rid, self.dir)
+        except OSError as e:
+            log.warning("tape: can't record %s: %s", rid, e)
+            self.id, self.dir, self.midi_f = None, None, None
+
+    def _stop(self, why: str) -> None:
+        self._close_seg()
+        try:
+            if self.midi_f:
+                self.midi_f.close()
+        except OSError:
+            pass
+        self.midi_f = None
+        self.meta["stopped_wall_ns"] = time.time_ns()
+        self._write_meta()
+        log.info("tape: %s %s (%d notes, %.0f s of audio)", self.id, why, self.meta.get("notes", 0), self._audio_s())
+        self.id, self.dir = None, None
+
+    # what is captured
+    def midi(self, events: list) -> None:
+        if self.id is None:
+            return
+        with self.lock:
+            if self.midi_f is None:
+                return
+            try:
+                for t, st, d1, d2 in events:
+                    self.midi_f.write(json.dumps({"t": int(t), "m": [int(st), int(d1), int(d2)]}) + "\n")
+                    if st & 0xF0 == 0x90 and d2 > 0:
+                        self.meta["notes"] = self.meta.get("notes", 0) + 1
+            except (OSError, ValueError) as e:
+                self.meta["err"] = f"midi: {e}"
+
+    def audio(self, buf: bytes, t_ns: int, rate: int, channels: int) -> None:
+        if self.id is None:
+            if self.seg_f is not None:
+                with self.lock:
+                    self._close_seg()
+            return
+        with self.lock:
+            if self.dir is None:
+                return
+            seg = self.seg
+            if seg is not None:
+                due = seg["t_ns"] + seg["samples"] * 1e9 / rate
+                if (abs(t_ns - due) > TAPE_JUMP_S * 1e9 or seg["samples"] >= TAPE_SEG_S * rate
+                        or seg["rate"] != rate or seg["channels"] != channels):
+                    self._close_seg()
+                    seg = None
+            try:
+                if seg is None:
+                    n = len(self.meta["segments"]) + 1
+                    seg = {"file": f"audio-{n:04d}.pcm", "t_ns": int(t_ns), "rate": rate, "channels": channels,
+                           "samples": 0}
+                    self.seg_f = open(self.dir / seg["file"], "ab")
+                    self.seg = seg
+                    self.meta["segments"].append(seg)
+                    self._write_meta()
+                self.seg_f.write(buf)
+                seg["samples"] += len(buf) // (2 * channels)
+            except OSError as e:
+                self.meta["err"] = f"audio: {e}"
+                self._close_seg()
+
+    def end_audio(self) -> None:
+        """The mic closed: the next audio starts a new file."""
+        with self.lock:
+            self._close_seg()
+
+    def _close_seg(self) -> None:
+        if self.seg_f is not None:
+            try:
+                self.seg_f.close()
+            except OSError:
+                pass
+        self.seg_f, self.seg = None, None
+
+    def _audio_s(self) -> float:
+        return sum(g["samples"] / g["rate"] for g in self.meta.get("segments", []))
+
+    def _write_meta(self) -> None:
+        self.meta_at = self.clock()
+        if self.dir is None:
+            return
+        try:
+            if self.seg_f is not None:
+                self.seg_f.flush()
+            tmp = self.dir / "session.json.tmp"
+            tmp.write_text(json.dumps(self.meta))
+            os.replace(tmp, self.dir / "session.json")
+        except OSError as e:
+            self.meta["err"] = f"meta: {e}"
+
+    def status(self) -> Optional[dict]:
+        """For the heartbeat: {id, s, notes, audio_s, err}, or None while not recording."""
+        if self.id is None:
+            return None
+        m = self.meta
+        return {"id": self.id, "s": round((time.time_ns() - m.get("started_wall_ns", 0)) / 1e9),
+                "notes": m.get("notes", 0), "audio_s": round(self._audio_s()), "rec_audio": self.seg is not None,
+                "err": m.get("err")}
+
+
+TAPE = Tape()
+
+
 # -- subscriptions -------------------------------------------------------------------------------------------------
 class Subscriptions:
     """The latest SUBSCRIBE: where to send, which streams, until when (any thread)."""
@@ -175,6 +354,7 @@ class Subscriptions:
         self.until = 0.0
         self.devices: dict = {}                           # the receiver's device hints, {stream: name}
         self.off: set = set()                             # streams the receiver keeps closed (off heartbeats only)
+        self.tape: Optional[Tape] = None                  # the kiosk unit's session tape (main): SUBSCRIBE record
 
     def on_packet(self, buf: bytes, addr: tuple, now: float) -> bool:
         pkt = vban.parse(buf)
@@ -186,6 +366,8 @@ class Subscriptions:
         with self.lock:
             self.addr, self.streams, self.until, self.devices = addr, set(streams), now + SUB_TTL_S, devices
             self.off = off
+        if self.tape is not None:
+            self.tape.command(*vban.subscribed_record(pkt))
         return True
 
     def mode(self, stream: str, now: float) -> Optional[str]:
@@ -231,6 +413,8 @@ class Out:
     def serve(self, stop: threading.Event) -> None:
         self.sock.settimeout(0.5)
         while not stop.is_set():
+            if self.subs.tape is not None:
+                self.subs.tape.tick()                     # its safety stop and session.json, at least every 0.5 s
             try:
                 buf, addr = self.sock.recvfrom(2048)
             except socket.timeout:
@@ -407,6 +591,7 @@ def run_rawmidi(out: Out, stop: threading.Event, match: Optional[str]) -> None:
                     ev = [(t, *e) for e in parser.feed(data)]
                     if ev:
                         ms.events(ev)
+                        TAPE.midi(ev)
                 if time.monotonic() - last_state >= STATE_S:
                     ms.state(now_ns())
                     last_state = time.monotonic()
@@ -1070,7 +1255,7 @@ class AudioStream:
         obj = vban.make_heartbeat(sess=self.sess, frame=frame, n=n, t_cap_ns=t_cap, in_lat_ms=round(in_lat_ms, 2),
                                   dev=self.dev or "none", state=state, xruns=self.xruns,
                                   peak_dbfs=db(self._peak), rms_dbfs=db(rms), clips=self.clips,
-                                  devices=self.devices)
+                                  devices=self.devices, tape=TAPE.status())
         self.send(self.stream, vban.pack_text(self.stream, self.text_counter, obj))
         self.text_counter = (self.text_counter + 1) & 0xFFFFFFFF
         self._peak[:] = 0.0
@@ -1090,9 +1275,13 @@ def run_arecord(out: Out, stop: threading.Event, match: Optional[str], channels:
     in_lat_ms = 1000.0 * 4 * period / FS                  # arecord's buffer: 4 periods
     last_hb = 0.0
     node = "/dev/snd/pcmC{n}D0c"
+    def capture() -> bool:                                # subscribed, or recording with no word ("off" still wins)
+        m = out.subs.mode(au.stream, time.monotonic())
+        return m == "on" or (m is None and TAPE.active())
+
     while not stop.is_set():
         mode = out.subs.mode(au.stream, time.monotonic())
-        if mode != "on":
+        if not capture():
             if mode == "off" and time.monotonic() - last_hb >= HEARTBEAT_S:
                 au.devices = list_cards(node)
                 au.heartbeat("off", 0.0)
@@ -1119,7 +1308,7 @@ def run_arecord(out: Out, stop: threading.Event, match: Optional[str], channels:
         nbytes = period * channels * 2
         try:
             while not stop.is_set():
-                if out.subs.mode(au.stream, time.monotonic()) != "on":
+                if not capture():
                     log.info("mic: off (not subscribed)")
                     break                                 # closes the device below
                 buf = _read_exact(proc.stdout, nbytes)
@@ -1129,7 +1318,9 @@ def run_arecord(out: Out, stop: threading.Event, match: Optional[str], channels:
                 while lost:
                     au.overflow(lost.pop(0) / 1000.0)
                 pcm = np.frombuffer(buf, "<i2").reshape(-1, channels).astype(np.float32) / 32768.0
-                au.packet(pcm, t_read - int((period / FS + in_lat_ms / 1000.0) * 1e9))
+                t_cap = t_read - int((period / FS + in_lat_ms / 1000.0) * 1e9)
+                au.packet(pcm, t_cap)
+                TAPE.audio(buf, t_cap, FS, channels)
                 if time.monotonic() - last_hb >= HEARTBEAT_S:
                     au.devices = list_cards(node)
                     au.heartbeat("xrun" if lost else "ok", in_lat_ms)
@@ -1139,6 +1330,7 @@ def run_arecord(out: Out, stop: threading.Event, match: Optional[str], channels:
                         log.info("mic: the receiver asks for %s", want)
                         break                             # reopened on it below, as a new sess
         finally:
+            TAPE.end_audio()
             proc.terminate()
             try:
                 proc.wait(timeout=2)
@@ -1147,7 +1339,7 @@ def run_arecord(out: Out, stop: threading.Event, match: Optional[str], channels:
         want = out.subs.device(au.stream)
         if want and want != card[1] and want in au.devices:
             continue                                      # switching device: no retry wait
-        if out.subs.mode(au.stream, time.monotonic()) != "on":
+        if not capture():
             continue                                      # turned off: no retry wait
         log.warning("mic: arecord stopped (code %s)", proc.poll())
         stop.wait(RETRY_S)
@@ -1223,6 +1415,7 @@ def main(argv: Optional[list] = None) -> Optional[int]:
     if a.test_piano:
         return _main_test_piano(a, out, stop, threads[0])
     else:
+        out.subs.tape = TAPE                              # the kiosk unit records sessions (never the test piano)
         if not a.no_midi:
             threads.append(threading.Thread(target=run_rawmidi, args=(out, stop, a.midi_match), name="midi",
                                             daemon=True))
