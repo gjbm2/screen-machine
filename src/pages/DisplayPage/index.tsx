@@ -16,6 +16,7 @@ import { extractEventTriggers } from "@/utils/scheduleUtils";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { LayerBoundary } from "./common/LayerBoundary";
 import { ControlsPanel, type NextAction, type PanelClip, type SchedulerStatus } from "./ControlsPanel";
+import { setPageMuted, usePageMuted } from "./pageMute";
 import { chooseClip, getPublishedInfo, playOnScreen, publishOwnClip, type PublishedClip, type PublishedTransition } from "@/shared/api/buckets";
 import { LegacyMaskLayers } from "./LegacyMaskLayers";
 import { ArtOnlyPage } from "./art/ArtOnlyPage";
@@ -120,6 +121,7 @@ function DisplayPage() {
 
   // Check for nomask parameter
   const noMask = searchParams.has('nomask');
+  const pageMute = usePageMuted(); // the hover panel's Sound toggle (pageMute.ts)
   const noColour = searchParams.has('nocolour');
   // Add display param for fit/fill
   const displayMode = searchParams.get('display') === 'fill' ? 'fill' : 'fit';
@@ -792,6 +794,8 @@ function DisplayPage() {
             noMask={noMask}
             toggleDisplayMode={toggleDisplayMode}
             toggleNoMask={toggleNoMask}
+            muted={pageMute}
+            toggleMuted={() => setPageMuted(!pageMute)}
             handleThrowEvent={handleThrowEvent}
             clips={panelClips}
             canPlayNow={canPlayNow}

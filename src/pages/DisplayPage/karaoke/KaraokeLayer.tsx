@@ -48,6 +48,7 @@ import {
   type LyricLine,
 } from "@/shared/api/karaoke";
 import { sound } from "@/shared/api/sound";
+import { pageMuted } from "../pageMute";
 import { Faces, JoinCard, LOW_FROM_S, FLY_AT_S, FlyingFaces, NEXT_FACE, NEXT_UP_S, NextUp, namesText, type FaceCrop } from "./JoinOverlays";
 import { Presence } from "./Presence";
 import { karaokeFx, textFx } from "./fx";
@@ -501,7 +502,7 @@ export function KaraokeLayer({ screen, device, demo = false }: { screen?: string
     const samples: { rtt: number; skew: number }[] = [];
     const poll = async (): Promise<KaraokeNow | null> => {
       const sent = Date.now();
-      const n = await karaoke.now(demo);
+      const n = await karaoke.now(demo, screen);
       const got = Date.now();
       samples.push({ rtt: got - sent, skew: n.now - (sent + got) / 2000 });
       if (samples.length > SKEW_N) samples.shift();
@@ -570,8 +571,8 @@ export function KaraokeLayer({ screen, device, demo = false }: { screen?: string
       e.setGuide(n.settings.guide);
       e.setEq(n.settings.eq);
       bg.setEq(n.settings.eq);
-      e.setMuted(!!n.settings.muted);
-      bg.setMuted(!!n.settings.muted);
+      e.setMuted(!!n.settings.muted || pageMuted()); // the karaoke's mute, or this page's (the hover panel's Sound)
+      bg.setMuted(!!n.settings.muted || pageMuted());
       e.setMutes(mutesRef.current);
       if (p.state === "stopped" || !p.song_id) {
         e.stop(FADE_S);
@@ -680,7 +681,7 @@ export function KaraokeLayer({ screen, device, demo = false }: { screen?: string
   // (JoinOverlays.tsx); the other screens show nothing else.
   const joinUrl = now.join?.url ?? null;
   const resting = !active && !!now.join?.room_karaoke && !!joinUrl;
-  if (screen && !demo && !karaokeScreens(depRef.current, now.settings.screen).includes(screen))
+  if (screen && !demo && !now.demo && !karaokeScreens(depRef.current, now.settings.screen).includes(screen))
     return resting && joinUrl ? (
       <div data-sm-karaoke="" style={layerStyle}>
         <JoinCard url={joinUrl} />

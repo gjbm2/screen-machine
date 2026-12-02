@@ -36,6 +36,9 @@ interface Props {
   noMask: boolean;
   toggleDisplayMode: () => void;
   toggleNoMask: () => void;
+  /** This page's own mute (pageMute.ts). */
+  muted: boolean;
+  toggleMuted: () => void;
   handleThrowEvent: (eventKey: string) => void;
   clips: PanelClip[];
   /** The clip on screen is resting on its picture, so Play can start it. */
@@ -65,6 +68,8 @@ export function ControlsPanel({
   noMask,
   toggleDisplayMode,
   toggleNoMask,
+  muted,
+  toggleMuted,
   handleThrowEvent,
   clips,
   canPlayNow,
@@ -180,6 +185,11 @@ export function ControlsPanel({
         style={{padding: '0.2em 0', cursor: 'pointer', textDecoration: 'underline', color: '#90caf9', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6}}>
         <span><b>Mask:</b> {noMask ? 'Off' : 'On'}</span>
         <span style={{fontSize: 16, opacity: 0.7}}>&#8635;</span>
+      </div>
+      <div onClick={e => { e.stopPropagation(); toggleMuted(); }}
+        style={{padding: '0.2em 0', cursor: 'pointer', textDecoration: 'underline', color: '#90caf9', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6}}>
+        <span><b>Sound:</b> {muted ? 'Off' : 'On'}</span>
+        <span style={{fontSize: 16, opacity: 0.7}}>{muted ? '\u{1F507}' : '\u{1F50A}'}</span>
       </div>
     </div>
   );

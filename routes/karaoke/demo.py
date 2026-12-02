@@ -16,6 +16,20 @@ from __future__ import annotations
 import time
 from typing import Any, Optional
 
+#: Screens switched to the rehearsal (POST /api/karaoke/demo {screen, on}): their pages get it without ?karaoke=demo.
+#: Until Flask restarts.
+_screens: set = set()
+
+
+def on_for(screen: Optional[str]) -> bool:
+    return bool(screen) and screen in _screens
+
+
+def switch(screen: str, on: bool) -> list:
+    (_screens.add if on else _screens.discard)(screen)
+    return sorted(_screens)
+
+
 A_TAIL_S = 40.0
 GAP_S = 8.0
 B_HEAD_S = 72.0
@@ -73,3 +87,16 @@ def now(st, view: Optional[dict] = None) -> Optional[dict]:
     n["singer_photos"] = singer_photos.photos_of(on, key=key) if key else {}
     n["photo_crops"] = singer_photos.crops([*n["singer_photos"].values(), *nxt["photos"].values()])
     return n
+
+
+from .api import karaoke_api  # noqa: E402 - the route joins the karaoke API
+
+
+@karaoke_api.post("/karaoke/demo")
+def api_demo():
+    from flask import jsonify, request
+    b = request.get_json(silent=True) or {}
+    screen = str(b.get("screen") or "").strip()
+    if not screen:
+        return jsonify({"error": "screen is needed"}), 400
+    return jsonify({"screens": switch(screen, bool(b.get("on", True)))})

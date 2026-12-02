@@ -191,6 +191,8 @@ export interface KaraokeNow {
   background?: string[];
   calibration?: KaraokeCalibration | null;
   now: number;
+  /** The rehearsal (routes/karaoke/demo.py): for this page's ?karaoke=demo, or this screen switched to it. */
+  demo?: boolean;
 }
 
 export interface LyricLine {
@@ -272,7 +274,8 @@ export const karaoke = {
   hidePicture: (id: string, hidden = true) => call<{ ok: boolean }>(`/pictures/${id}/hide`, post({ hidden })),
   state: () => call<KaraokeState>('/state'),
   /** demo: the silent rehearsal of a changeover (routes/karaoke/demo.py), for watching the overlays. */
-  now: (demo = false) => call<KaraokeNow>(demo ? '/now?demo=1' : '/now'),
+  now: (demo = false, screen?: string) =>
+    call<KaraokeNow>(`/now${demo ? '?demo=1' : screen ? `?screen=${encodeURIComponent(screen)}` : ''}`),
   search: (q: string, limit = 8) =>
     call<{ results: SearchHit[] }>(`/search?q=${encodeURIComponent(q)}&limit=${limit}`),
   artist: (name: string) =>
