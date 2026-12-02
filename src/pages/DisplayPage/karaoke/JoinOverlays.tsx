@@ -131,6 +131,7 @@ export function Faces({
         return (
           <span
             key={u}
+            data-sm-face=""
             style={{
               position: "relative",
               display: "inline-block",
@@ -327,3 +328,104 @@ export function NextUp({
 
 /** The up-next overlays' faces, across (a CSS length): about three lines of their headline. */
 export const NEXT_FACE = "min(11vh, 7vw)";
+
+/** The handover (owner, 2 Dec: "how does this segue from next up to person singing / intro card"): in a song's last
+ *  seconds the next singers' faces lift off the up-next card and glide, growing, to where their intro picture comes
+ *  up (the hero card's picture side), hold there through the dark between the songs, and dissolve into the intro.
+ *  Drawn at their landed size and flown in by a transform from the card's faces (the compositor's: crisp, no repaint). */
+export const FLY_AT_S = 2.2; // the faces lift off this long before the song's end
+const FLY_S = 1.5;
+export function FlyingFaces({
+  photos,
+  crops,
+  leaving,
+}: {
+  photos: string[];
+  crops?: Record<string, FaceCrop>;
+  /** The intro card is up: dissolve. */
+  leaving: boolean;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const shown = photos.slice(0, 2);
+  const two = shown.length > 1;
+  const d = two ? 56 : 74; // the landed round, vh across
+  useLayoutEffect(() => {
+    const box = ref.current;
+    if (!box) return;
+    // from the card's own faces where they are (one layout read, once), else the card's corner
+    const src = Array.from(document.querySelectorAll<HTMLElement>("[data-sm-karaoke-next] [data-sm-face]"));
+    const rounds = Array.from(box.querySelectorAll<HTMLElement>("[data-sm-fly]"));
+    const anims = rounds.map((el, i) => {
+      const to = el.getBoundingClientRect();
+      const from = src[i]?.getBoundingClientRect() ?? {
+        left: window.innerWidth * 0.8,
+        top: window.innerHeight * 0.06,
+        width: window.innerHeight * 0.11,
+        height: window.innerHeight * 0.11,
+      };
+      const s = from.width / Math.max(1, to.width);
+      const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+      const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+      return el.animate(
+        [
+          { transform: `translate(${dx}px, ${dy}px) scale(${s})` },
+          { transform: `translate(${dx * 0.25}px, ${dy * 0.55}px) scale(${0.55 + s * 0.2})`, offset: 0.55 },
+          { transform: "none" },
+        ],
+        { duration: FLY_S * 1000, delay: i * 120, easing: "cubic-bezier(.5,0,.2,1)", fill: "backwards" },
+      );
+    });
+    return () => anims.forEach((a) => a.cancel());
+  }, []);
+  return (
+    <div
+      ref={ref}
+      data-sm-karaoke-fly=""
+      style={{
+        position: "absolute",
+        inset: 0,
+        pointerEvents: "none",
+        opacity: leaving ? 0 : 1,
+        transition: "opacity 0.9s ease-in-out",
+      }}
+    >
+      {/* where the hero card's picture comes up: the right two thirds, centred */}
+      <div
+        style={{
+          position: "absolute",
+          left: "34vw",
+          right: 0,
+          top: 0,
+          bottom: 0,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: "2vw",
+        }}
+      >
+        {shown.map((u) => (
+          <span
+            key={u}
+            data-sm-fly=""
+            style={{
+              position: "relative",
+              display: "block",
+              width: `${d}vh`,
+              height: `${d}vh`,
+              flexShrink: 0,
+              borderRadius: "50%",
+              overflow: "hidden",
+              background: "#222",
+              boxSizing: "border-box",
+              border: `${d * 0.025}vh solid ${GOLD}0.95)`,
+              boxShadow: "0 1vh 4vh rgba(0,0,0,0.6)",
+              willChange: "transform",
+            }}
+          >
+            <img src={u} alt="" style={framed(crops?.[u])} />
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}

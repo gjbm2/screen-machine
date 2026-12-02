@@ -48,7 +48,7 @@ import {
   type LyricLine,
 } from "@/shared/api/karaoke";
 import { sound } from "@/shared/api/sound";
-import { Faces, JoinCard, LOW_FROM_S, NEXT_FACE, NEXT_UP_S, NextUp, namesText, type FaceCrop } from "./JoinOverlays";
+import { Faces, JoinCard, LOW_FROM_S, FLY_AT_S, FlyingFaces, NEXT_FACE, NEXT_UP_S, NextUp, namesText, type FaceCrop } from "./JoinOverlays";
 import { Presence } from "./Presence";
 import { karaokeFx, textFx } from "./fx";
 
@@ -646,6 +646,8 @@ export function KaraokeLayer({ screen, device, demo = false }: { screen?: string
 
   // Redraw every frame while a song is up.
   const active = on && !!p && p.state !== "stopped" && !!song;
+  // The handover's flying faces (FlyingFaces): who, from which song, since when, and since when leaving.
+  const flightRef = useRef<{ from: string; photos: string[]; crops?: Record<string, FaceCrop>; at: number; leftAt: number | null } | null>(null);
   useEffect(() => {
     if (!active || device) return; // a browser's own player draws nothing
     let raf = 0;
@@ -725,6 +727,18 @@ export function KaraokeLayer({ screen, device, demo = false }: { screen?: string
     into >= 0 && (into < NEXT_AT_START_S || (into >= NEXT_EVERY_S && into % NEXT_EVERY_S < NEXT_REMIND_S));
   const reminder = active && now.up_next && left != null && left > NEXT_UP_S && remindOn ? 1 : 0;
   const nextUp = Math.max(nearEnd, reminder);
+  // The handover: in the song's last FLY_AT_S, with the next song to follow by itself, the next singers' faces fly
+  // from the card to where their intro comes up, and stay until it has (or 10 s, if it never comes).
+  const nextPhotos = now.up_next ? photosOf(now.up_next.singers, now.up_next.photos ?? now.singer_photos) : [];
+  if (!flightRef.current && active && song && now.settings.autoplay && now.up_next && nextPhotos.length && left != null &&
+      left > 0 && left <= FLY_AT_S)
+    flightRef.current = { from: song.id, photos: nextPhotos, crops: now.photo_crops, at: Date.now(), leftAt: null };
+  const flight = flightRef.current;
+  if (flight) {
+    const introUp = active && !!song && song.id !== flight.from && t >= -(song.lead_in_s ?? 0) + 0.7;
+    if (flight.leftAt == null && (introUp || Date.now() - flight.at > 10000)) flight.leftAt = Date.now();
+    if (flight.leftAt != null && Date.now() - flight.leftAt > 1200) flightRef.current = null;
+  }
   const low = active && joinUrl && now.queued_after === 0 ? ramp(t, LOW_FROM_S, LOW_FROM_S + 1.2) : 0;
   if (songKey && song) {
     if (lastFrame.current && lastFrame.current.key !== songKey) endedFrame.current = lastFrame.current; // a new song
@@ -768,7 +782,7 @@ export function KaraokeLayer({ screen, device, demo = false }: { screen?: string
       <Presence show={!!(resting && joinUrl)} from="right">
         {joinUrl && <JoinCard url={joinUrl} />}
       </Presence>
-      <Presence show={nextUp > 0.001 && !!now.up_next} from="right">
+      <Presence show={nextUp > 0.001 && !!now.up_next && !flight} from="right">
         {now.up_next && (
           <NextUp
             title={now.up_next.title}
@@ -785,6 +799,7 @@ export function KaraokeLayer({ screen, device, demo = false }: { screen?: string
       <Presence show={low > 0.001 && !!joinUrl} from="right">
         {joinUrl && <JoinCard url={joinUrl} small />}
       </Presence>
+      {flight && <FlyingFaces photos={flight.photos} crops={flight.crops} leaving={flight.leftAt != null} />}
       <Presence show={soundHeld} from="centre">
         <SoundPrompt />
       </Presence>

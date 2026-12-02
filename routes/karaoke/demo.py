@@ -6,9 +6,10 @@ synced lyrics) and the real singers (their photos and riffs), and nothing else c
 (no output), no room. A display page asks for it with ?karaoke=demo (KaraokeLayer); every other caller is untouched.
 
 The loop (CYCLE_S):
-  0-40 s    song A's last 40 s, sung by singer 1: the full up-next card for singer 2 (last 30 s), the outro
-  40-48 s   nothing playing: the bottom "Up next" line
-  48-120 s  song B from its start, sung by singer 2: the intro card, then the small reminder for singers 3 & 1
+  0-40 s    song A's last 40 s, sung by singer 1: the full up-next card for singer 2 (last 30 s), the outro, and
+            singer 2's face flying to the middle (the handover)
+  40-112 s  song B from its start, sung by singer 2: the intro card, then the small reminder for singers 3 & 1
+  112-120 s nothing playing: the bottom "Up next" line for singers 3 & 1
 """
 from __future__ import annotations
 
@@ -43,7 +44,7 @@ def now(st, view: Optional[dict] = None) -> Optional[dict]:
     s3 = names[2] if len(names) > 2 else names[0]
     t = time.time()
     x = t % CYCLE_S
-    settings = {**(view or st.settings_view()), "output": None}
+    settings = {**(view or st.settings_view()), "output": None, "autoplay": True}
     base: dict[str, Any] = {"settings": settings, "calibration": None, "background": [], "queued_after": 1, "now": t,
                             "join": {"url": None, "room_karaoke": True}, "intro_picture": None, "demo": True}
 
@@ -59,17 +60,16 @@ def now(st, view: Optional[dict] = None) -> Optional[dict]:
         n = {**base, "player": playing(a, float(a["audio_s"]) - A_TAIL_S + x, 1), "song": a, "singers": on,
              "up_next": nxt}
         key = f"demo:{a['id']}"
-    elif x < A_TAIL_S + GAP_S:                                # between songs
-        on, nxt = [], entry(b, [s2])
-        n = {**base, "player": {"rev": 2, "state": "stopped", "song_id": None, "qid": None, "pos_s": 0.0, "at": t},
-             "song": None, "singers": on, "up_next": nxt}
-        key = ""
-    else:                                                     # song B from its lead-in, singers 3 & 1 next
+    elif x < A_TAIL_S + B_HEAD_S:                             # song B from its lead-in, singers 3 & 1 next
         lead = float(b.get("lead_in_s") or 0)
         on, nxt = [s2], entry(a, [s3, s1] if s3 != s1 else [s1])
-        n = {**base, "player": playing(b, -lead + (x - A_TAIL_S - GAP_S), 3), "song": b, "singers": on,
-             "up_next": nxt}
+        n = {**base, "player": playing(b, -lead + (x - A_TAIL_S), 2), "song": b, "singers": on, "up_next": nxt}
         key = f"demo:{b['id']}"
+    else:                                                     # between songs
+        on, nxt = [], entry(a, [s3, s1] if s3 != s1 else [s1])
+        n = {**base, "player": {"rev": 3, "state": "stopped", "song_id": None, "qid": None, "pos_s": 0.0, "at": t},
+             "song": None, "singers": on, "up_next": nxt}
+        key = ""
     n["singer_photos"] = singer_photos.photos_of(on, key=key) if key else {}
     n["photo_crops"] = singer_photos.crops([*n["singer_photos"].values(), *nxt["photos"].values()])
     return n
