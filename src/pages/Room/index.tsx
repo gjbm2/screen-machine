@@ -50,6 +50,7 @@ import { buildTagIndex } from "./sceneTags";
 import { useDescribe } from "./useDescribe";
 import { useFixtures } from "./useFixtures";
 import { NowPlayingRow } from "./NowPlayingRow";
+import { SonosPanel, SonosPlayButton, sonosSummary, sonosZones, useSonosPlay } from "./SonosCard";
 import { Header } from "./Header";
 import { MenuSheet } from "./MenuSheet";
 import { ModeEditor } from "./ModeEditor";
@@ -218,6 +219,13 @@ export default function RoomPage() {
   const sections = useMemo(() => buildSections(status, lampIds, artOnly), [status, lampIds, artOnly]);
   // Target labels and schemas plus the modes' entries, re-read when modes.json changes (effects, mode editor).
   const { describe, refresh: refreshDescribe } = useDescribe(room.api, status?.config?.revision, !!status);
+  // The Sonos fold (SonosCard.tsx): the room's first Sonos zone, while the site has Sonos
+  const sonos = useMemo(
+    () => (siteHasSonos(status?.subsystems, capabilityOn(deployment, "sonos")) ? sonosZones(status)[0] : undefined),
+    [status, deployment],
+  );
+  const sonosLog = useCallback((summary: string) => room.addLog({ type: "sonos", level: "info", summary }), [room]);
+  const sonosPlay = useSonosPlay(room.api, sonos, sonosLog);
   // The screens' names from the site config, by target: they beat a target's own label in the modes' words.
   const screenNames = useMemo(
     () =>
@@ -586,6 +594,17 @@ export default function RoomPage() {
                       </div>
 
                       <div className="divide-y divide-stone-200/80 border-y border-stone-200/80" data-testid="room-col-folds">
+                          {sonos && (
+                            /* owner, 2 Dec: the pianist has the app on the iPad, not the Sonos app */
+                            <Section
+                              id="sonos"
+                              title="Sonos"
+                              summary={sonosSummary(sonos)}
+                              action={<SonosPlayButton play={sonosPlay} />}
+                            >
+                              <SonosPanel api={room.api} zone={sonos} play={sonosPlay} describe={describe} addLog={sonosLog} />
+                            </Section>
+                          )}
                           <Section
                             id="screens"
                             title="Screens"
