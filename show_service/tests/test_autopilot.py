@@ -521,6 +521,11 @@ def test_a_partial_switch_landed_so_auto_carries_on(tmp_path):
 # -- people win -------------------------------------------------------------------------------------------------------------
 def test_a_person_s_choice_holds_auto(tmp_path):
     async def body(h: H):
+        await h.room.person("disco")                     # (Piano can't start from Disco)
+        await h.settle()
+        h.ap.resume()
+        h.playing = True                                 # the piano plays before and while the person picks
+        await h.step(4)
         await h.room.person("lights-only")
         await h.settle()
         s = h.state()
@@ -528,12 +533,50 @@ def test_a_person_s_choice_holds_auto(tmp_path):
         assert s["line"] == "Auto paused · you chose Lights only · Resume"
         assert not any(p["kind"] == "hold" for _, p in h.notified) and s["chip"] is None   # logged, not announced
         assert any(e["kind"] == "hold" and e["reason"] == "person" for e in h.ap.log(20))
-        h.playing = True                                 # piano allowed from lights-only, but Auto holds
-        await h.step(12)
-        assert h.room.auto_puts() == []
+        await h.step(12)                                 # piano allowed from lights-only, but it was already playing
+        assert h.room.auto_puts() == []                  # when the person chose: Auto holds
         h.ap.resume()                                    # Resume: watching, timers restarted
         assert h.state()["state"] == "watching"
         await h.step_until(lambda: h.room.current == "piano")
+    run(tmp_path, body)
+
+
+def test_something_new_after_a_person_s_choice_still_switches(tmp_path):
+    """Owner, 2 Dec ("if user chooses a mode it overrides auto for too long?"): the evening's Event mode is picked
+    by hand while Sonos plays; when the pianist sits down later, Auto still goes to Piano, and that ends the hold."""
+    async def body(h: H):
+        await h.room.person("lights-only")               # nobody playing when the person chose
+        await h.settle()
+        s = h.state()
+        assert s["state"] == "holding" and s["hold"]["seen"] == []
+        h.playing = True                                 # the pianist starts: new since the choice
+        await h.step_until(lambda: h.room.current == "piano")
+        s = h.state()
+        assert s["hold"] is None and s["entered"]["mode"] == "piano" and s["entered"]["previous"] == "lights-only"
+        assert any(e["kind"] == "hold_end" and e["rule"] == "piano/enter_when" for e in h.ap.log(30))
+    run(tmp_path, body)
+
+
+def test_what_a_hold_stood_against_counts_as_new_after_an_episode(tmp_path):
+    """The piano that was playing when the person chose stays held against until it has been quiet for hold.until's
+    for_s (5 s here); then a new start of playing is something new."""
+    async def body(h: H):
+        await h.room.person("disco")                     # (Piano can't start from Disco)
+        await h.settle()
+        h.ap.resume()
+        h.playing = True
+        await h.step(4)
+        await h.room.person("lights-only")
+        await h.settle()
+        assert h.state()["hold"]["seen"] == ["piano/enter_when"]
+        h.playing = False
+        await h.step(3)
+        assert h.state()["hold"]["seen"] == ["piano/enter_when"]    # quiet, but not for an episode yet
+        h.playing = True                                 # back within the episode: still held
+        await h.step(6)
+        assert h.room.auto_puts() == []
+        h.playing = False
+        await h.step_until(lambda: (h.state()["hold"] or {}).get("seen") == [] or h.state()["hold"] is None, limit=20)
     run(tmp_path, body)
 
 

@@ -15,7 +15,10 @@ Owner rules kept here:
 - Off by default: the room target ``autopilot.main`` is the truth, with modes.json's top-level ``autopilot.on`` as
   the fallback while the room has no such target.
 - It holds after a person's choice, treats Undo (and a change within correction_s) as a correction, and never
-  re-requests the current mode. It never acts while a transition runs, and sends ``expect``, so a tap that landed
+  re-requests the current mode. A hold stands against what was already going on when the person chose (each start
+  rule whose reading was true then, until it has been false for hold.until's for_s), not against something new: the
+  piano starting an hour after someone picked Event still switches to Piano, and that ends the hold (owner, 2 Dec:
+  "if user chooses a mode it overrides auto for too long?"; Sonos playing kept the old hold up for its 2 h). It never acts while a transition runs, and sends ``expect``, so a tap that landed
   meanwhile wins (409 stale).
 - It announces every switch, suggestion, undo, quiet-hours pause and failure; a hold after a person's choice is only
   logged (the Auto line says it). A switch that fails isn't tried again until its rule stops holding; nothing else
@@ -647,6 +650,7 @@ class Autopilot:
         self.entered: Optional[dict] = None
         self.hold: Optional[dict] = None
         self.suppressed: list[dict] = []
+        self._seen_false: dict[str, float] = {}           # a hold's seen rule -> when its reading went false (now_s)
         self.switches: list[float] = []                # wall times of Auto's switches, the last 24 h (a record only)
         self.last: Optional[dict] = None
         # runtime
@@ -1019,6 +1023,22 @@ class Autopilot:
                 changed = True
                 self._announce("resume", "Auto · watching again", reason=ended,
                                expires_s=self._settings["chips"]["switch_s"])
+        if self.hold and self.hold.get("seen") is None and self._infos:   # a hold saved before "seen" (a restart):
+            self.hold["seen"] = self._seen_now()        # what holds now counts as seen
+        if self.hold and self.hold.get("seen"):          # what the person chose against is over once it has stayed
+            keep_seen = []                               # false for an episode's length (hold.until's for_s)
+            for r in self.hold["seen"]:
+                info = self._infos.get(r)
+                if info is not None and info.get("value") is False:
+                    t0 = self._seen_false.setdefault(r, now_s)
+                    if now_s - t0 >= self._episode_s():
+                        self._seen_false.pop(r, None)
+                        changed = True
+                        continue
+                else:
+                    self._seen_false.pop(r, None)
+                keep_seen.append(r)
+            self.hold["seen"] = keep_seen
         # a failed switch's rule may try again once it has gone false (or is gone)
         self._failed = {r for r in self._failed if r in self._infos and self._infos[r].get("value") is not False}
         keep, ep = [], self._episode_s()
@@ -1073,6 +1093,20 @@ class Autopilot:
             self._wait_status = None
         if view.get("transition") is not None or view.get("target") is not None:
             return                                      # a transition runs: only wait
+        if state[0] == "holding" and self.hold:          # something new since the person chose: it may still switch
+            seen = self.hold.get("seen")
+            seen = set(seen) if isinstance(seen, list) else None
+            fresh = [] if seen is None or self._quiet() else [
+                c for c in self._candidates
+                if c["kind"] == "enter" and c["holds"] and not c["blocked"] and c["rule"] not in seen]
+            if fresh:
+                c = min(fresh, key=lambda c: (c["rank"], c["order"]))
+                self._note("hold_end", c["mode"], c["rule"], "something new since the choice: "
+                           + (c.get("reason") or c["rule"]))
+                self.hold = None
+                self._dirty()
+                self._request(view, c)
+            return
         if state not in (("watching", None), ("paused", "quiet_hours")):
             return
         leaves = [c for c in self._candidates if c["kind"] == "leave" and c["holds"] and not c["blocked"]]
@@ -1302,7 +1336,7 @@ class Autopilot:
         else:
             by = "person"
         self.hold = {"mode": to, "by": by, "since": wall, "until": wall + hs["max_s"],
-                     "from": frm if isinstance(frm, str) else None}
+                     "from": frm if isinstance(frm, str) else None, "seen": self._seen_now()}
         self.cond.reset("_hold")
         if e and e.get("mode") != to:
             self.entered = None
@@ -1313,6 +1347,11 @@ class Autopilot:
                    extra={"text": f"Auto paused · you chose {self._label(view, to)}", "previous": frm,
                           "transition_id": n.get("id")})
         self._dirty()
+
+    def _seen_now(self) -> list[str]:
+        """The start rules whose reading is true now: what a hold made now stands against (the module doc)."""
+        self._seen_false = {}
+        return sorted(r for r, i in self._infos.items() if r.endswith("/enter_when") and i.get("value") is True)
 
     def _suppress(self, rule: str, wall: float) -> None:
         mode = rule.rsplit("/", 1)[0]
@@ -1374,7 +1413,8 @@ class Autopilot:
         view = self.link.view()
         wall = self._wall()
         self._suppress(last["rule"], wall)
-        self.hold = {"mode": last["from"], "by": "undo", "since": wall, "until": wall + self._settings["hold"]["max_s"]}
+        self.hold = {"mode": last["from"], "by": "undo", "since": wall, "until": wall + self._settings["hold"]["max_s"],
+                     "seen": self._seen_now()}
         self.cond.reset("_hold")
         leave = last["rule"].endswith("/leave_when")
         self.entered = self._last_entered_before if leave else None
@@ -1643,7 +1683,8 @@ class Autopilot:
                                            "transition_id": e.get("transition_id"), "by": e.get("by")},
             "hold": None if not h else {"mode": h.get("mode"), "by": h.get("by"),
                                         "since_age_s": round(wall - (_num(h.get("since")) or wall), 1),
-                                        "until_in_s": round(max(0.0, (_num(h.get("until")) or wall) - wall), 1)},
+                                        "until_in_s": round(max(0.0, (_num(h.get("until")) or wall) - wall), 1),
+                                        "seen": list(h["seen"]) if isinstance(h.get("seen"), list) else None},
             "last": None if not last else {"age_s": round(wall - (_num(last.get("at")) or wall), 1),
                                            "from": last.get("from"), "to": last.get("to"),
                                            "from_label": label(view, last.get("from")),

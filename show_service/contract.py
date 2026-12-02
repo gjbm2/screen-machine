@@ -996,7 +996,7 @@ class AutopilotState(TypedDict):
     since_s: float
     until_in_s: Optional[float]
     entered: Optional[dict]        # {"mode", "previous", "rule", "at_age_s", "transition_id"}: a mode Auto entered
-    hold: Optional[dict]           # {"mode", "by", "since_age_s", "until_in_s"}
+    hold: Optional[dict]           # {"mode", "by", "since_age_s", "until_in_s", "seen": the start rules it stands against}
     last: Optional[dict]           # {"age_s", "from", "to", "reason", "transition_id", "status", "source"}
     chip: Optional[AutoAnnouncement]
     suggest: Optional[AutoAnnouncement]
