@@ -1054,7 +1054,7 @@ class Store:
 FACTS = ("genre", "year", "rank", "art", "album")
 
 
-LEAD_IN_S = 8.0
+LEAD_IN_S = 11.0  # (owner, 2 Dec: 8 -> 11, so every intro card is up at least ~5 s: KaraokeLayer INTRO_AT_S)
 #: A held clock (Store.hold): its ``at`` this far ahead, so it stands still until the Sonos plays (sonos_out.py).
 HOLD_S = 3600.0
 #: A song changed while another is sounding (Play on another, Next, Prev, Restart) starts at least this far into its

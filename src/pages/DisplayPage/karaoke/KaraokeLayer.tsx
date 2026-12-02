@@ -738,6 +738,11 @@ export function KaraokeLayer({ screen, device, demo = false }: { screen?: string
   // and melt into the intro card once it is up (or after 10 s, if it never comes).
   const nextPhotos = now.up_next ? photosOf(now.up_next.singers, now.up_next.photos ?? now.singer_photos) : [];
   const t0Now = -(song?.lead_in_s ?? 0);
+  // the band behind the lyrics: from the intro's end to just after the last line
+  const docNow = song && lyrics?.id === song.id ? lyrics.doc : null;
+  const lastLine = docNow?.kind === "synced" ? [...docNow.lines].reverse().find((l) => l.start != null) : undefined;
+  const lyricsEnd = lastLine ? (lastLine.end ?? (lastLine.start ?? 0) + 3) + 1.5 : Infinity;
+  const bandOn = active && !!song && !!docNow && docNow.kind !== "none" && t >= introEndOf(song, docNow) - 0.4 && t < lyricsEnd;
   const ln = lastNextRef.current; // (before it moves on: as the song starts, up_next is already the one after)
   if (!flightRef.current && active && song && ln && ln.id === song.id && flownFor.current !== song.id && t < t0Now + 1) {
     flownFor.current = song.id;
@@ -775,6 +780,9 @@ export function KaraokeLayer({ screen, device, demo = false }: { screen?: string
             singer={namesText(now.singers)}
             photos={now.intro_picture ? [now.intro_picture] : photosOf(now.singers, now.singer_photos)}
           />
+          {/* the soft band behind the lyrics: the whole width of the screen, never resized (owner, 2 Dec: "not full
+              width -- the faded area is still constrained"), up from the intro's end to just after the last line */}
+          {karaokeFx().back === "band" && <div aria-hidden style={{ ...bandStyle, opacity: bandOn ? 1 : 0 }} />}
           <Lyrics
             t={t}
             doc={lyrics?.id === song.id ? lyrics.doc : null}
@@ -1555,7 +1563,6 @@ function Lyrics({
         {karaokeFx().back === "pill" && (
           <div ref={pillRef} aria-hidden style={{ ...pillStyle, opacity: bigLine || small ? 1 : 0 }} />
         )}
-        {karaokeFx().back === "band" && <div aria-hidden style={{ ...bandStyle, opacity: bigLine || small ? 1 : 0 }} />}
         {bigLine ? (
           <div
             ref={bigRef}
@@ -2117,10 +2124,9 @@ const cornerStyle: CSSProperties = {
  *  size (rastered once; only its opacity moves), so its cost is only its area blended over the video. */
 const bandStyle: CSSProperties = {
   position: "absolute",
-  zIndex: -1,
   left: 0,
   right: 0,
-  bottom: "-7vh", // the lyrics box sits 7vh up: from the screen's bottom edge
+  bottom: 0,
   height: "40vh",
   background:
     // dark right up behind the lines (owner: "doesn't provide enough local contrast"), then the soft fade above them
