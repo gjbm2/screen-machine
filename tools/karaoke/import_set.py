@@ -3,8 +3,8 @@
 
 A set is a file in config/karaoke/sets/: {name, tag, sources, songs: [{artist, title, seen_in}]}. This puts each of a
 set's songs into the library through the running app's own API on this machine, exactly as a person would on the
-Karaoke page (search, pick the song, "Library only": never queued, never played), gives each the set's tag, and, once
-every song is prepared, refers each for the careful pass over its lyrics.
+Karaoke page (search, pick the song, "Library only": never queued, never played), gives each the set's tag, and
+refers each for the careful pass over its lyrics as soon as it is ready.
 
     import_set.py --dry-run [set ...]   resolve every song (the search, the lyrics on LRCLIB; --youtube: the
                                         recording too); nothing is requested. What resolved is kept for the import.
@@ -12,8 +12,10 @@ every song is prepared, refers each for the careful pass over its lyrics.
 
 - Only a few of its songs wait to be prepared at a time (--waiting, 2): the worker takes a song someone queued to sing
   before any of them (store.next_job), so a singer waits for at most the one song the worker is on.
-- The careful pass runs when no song waits to be prepared, so it comes after the last song is ready; --refine-waiting
-  (2) of them wait at a time, so stopping this stops the careful passes too.
+- Each song is referred for the careful pass as soon as it is ready, --refine-waiting (3) of them waiting at a time, so
+  stopping this stops the careful passes too. Where the deployment gives the careful pass a GPU of its own
+  (host.karaoke_careful_gpu) they run beside the import; else the worker runs one only when no song waits to be
+  prepared, so they come after the last song is ready.
 - It can be stopped and started again: what it has done is in ~/.local/state/screen-machine/karaoke/import_sets.json,
   and the library itself says the rest. A song the library has is only tagged. A failed song is retried once.
 - One line per song as it becomes ready (how long it waited, how long it took), and a report at the end (and when
@@ -268,7 +270,7 @@ def mmss(s: float | None) -> str:
 
 class Importer:
     def __init__(self, api: Api, wanted: list[dict], kept: Kept, resolved: Kept, *, waiting: int = 2,
-                 refine: bool = True, refine_waiting: int = 2, retry_failed: bool = False, fresh: bool = False,
+                 refine: bool = True, refine_waiting: int = 3, retry_failed: bool = False, fresh: bool = False,
                  log: Callable[[str], None] = print, now: Callable[[], float] = time.time,
                  pause: Callable[[float], None] = time.sleep):
         self.api, self.wanted, self.kept, self.resolved = api, wanted, kept, resolved
@@ -354,7 +356,7 @@ class Importer:
             if self._request(pending.pop(0)):
                 in_flight += 1
         left = in_flight + (len(pending) if self.feeding else 0)
-        if left == 0 and self.refine:                    # every song is prepared: the careful passes
+        if self.refine:                                  # each ready song's careful pass, a few waiting at a time
             left += self._careful(lib)
         self.kept.save()
         return left == 0
@@ -629,7 +631,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-lyrics", action="store_true", help="dry run: don't look each song's lyrics up on LRCLIB")
     ap.add_argument("--base", default=None, help="the app (default: this machine's, 127.0.0.1)")
     ap.add_argument("--waiting", type=int, default=2, help="how many of its songs may wait to be prepared at once")
-    ap.add_argument("--refine-waiting", type=int, default=2, help="how many careful passes may wait at once")
+    ap.add_argument("--refine-waiting", type=int, default=3, help="how many careful passes may wait at once")
     ap.add_argument("--no-refine", action="store_true", help="no careful pass over the lyrics")
     ap.add_argument("--retry-failed", action="store_true", help="songs that failed in an earlier run: once more")
     ap.add_argument("--fresh", action="store_true", help="search for each song again (not what a dry run resolved)")
@@ -683,7 +685,7 @@ def main(argv: list[str] | None = None) -> int:
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.append("stopped by hand"))
     log(f"{clock(None)} import of {len(wanted)} songs begins ({', '.join(s['id'] for s in sets)}; {a.waiting} waiting at "
-        f"a time{'' if a.no_refine else ', then the careful pass'})")
+        f"a time{'' if a.no_refine else f', the careful pass as each is ready, {a.refine_waiting} waiting'})")
     down = 0.0
     while not stop:
         if until and time.time() >= until and imp.feeding:

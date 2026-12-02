@@ -142,6 +142,7 @@ class PretendApp:
         self.failed_once: set[str] = set()
         self.n = 0
         self.most_waiting = 0
+        self.most_refining = 0
 
     def call(self, method, path, body=None, timeout=40):
         self.calls.append((method, path, body))
@@ -166,6 +167,8 @@ class PretendApp:
             s.update(status="queued", error=None)
         elif op == "refine":
             s["refine"] = {"state": "waiting"}
+            self.most_refining = max(self.most_refining, sum(1 for x in self.songs.values()
+                                                             if (x.get("refine") or {}).get("state") == "waiting"))
         return 200, {"ok": True}
 
     def songs_now(self):
@@ -231,7 +234,7 @@ def _run(app, im, ticks=200):
     return False
 
 
-def test_the_import_feeds_a_few_at_a_time_tags_retries_once_and_refines_after(tmp_path):
+def test_the_import_feeds_a_few_at_a_time_tags_retries_once_and_refines_each_when_ready(tmp_path):
     wanted = _wanted("One", "Two", "Three", "Flaky", "Never", "Six", "Declined")
     app = PretendApp(fail={"Flaky", "Never"}, decline={"Declined"})
     app.songs["khad0000001"] = {"id": "khad0000001", "status": "ready", "artist": "a", "title": "Three", "tags": ["Pop"],
@@ -245,9 +248,11 @@ def test_the_import_feeds_a_few_at_a_time_tags_retries_once_and_refines_after(tm
     assert not any(p == "/requests" and (b or {}).get("queue") for _, p, b in app.calls)   # Library only
     assert sum(1 for _, p, _b in app.calls if p.endswith("/retry")) == 2           # each failed song once
     assert by["Flaky"]["status"] == "ready" and by["Never"]["status"] == "failed"
-    # the careful pass: only once every song was prepared, and every ready song with timed lyrics
+    # the careful pass: each song asked for as soon as it is ready (2 Dec: not only once every song was prepared),
+    # never more than --refine-waiting (3) open at once, and every ready song with timed lyrics
     first_refine = next(i for i, c in enumerate(app.calls) if c[1].endswith("/refine"))
-    assert all(not c[1] == "/requests" for c in app.calls[first_refine:])
+    assert any(c[1] == "/requests" for c in app.calls[first_refine:])
+    assert app.most_refining <= 3
     r = im.report()
     assert (r["songs"], r["ready"], r["had"], len(r["failed"])) == (7, 6, 1, 1)
     assert r["failed"][0]["title"] == "Never" and "YouTube" in r["failed"][0]["error"]
@@ -266,6 +271,38 @@ def test_the_import_feeds_a_few_at_a_time_tags_retries_once_and_refines_after(tm
     assert _run(app, im3)
     assert [p for _, p, _b in app.calls[before:]] == [f"/songs/{by['Never']['id']}/retry"]
     assert len([s for s in app.songs.values() if s["title"] == "Never"]) == 1
+
+
+class LaneApp(PretendApp):
+    """A worker whose careful pass has a GPU of its own (host.karaoke_careful_gpu): one careful pass a tick beside
+    the first pass."""
+
+    def tick(self):
+        r = next((s for s in self.songs.values() if (s.get("refine") or {}).get("state") == "waiting"), None)
+        super().tick()
+        if r and (r.get("refine") or {}).get("state") == "waiting":
+            r["refine"] = {"state": "done", "seconds": 120.0, "agreement": {"share": 0.9}}
+
+
+def test_with_a_careful_lane_the_careful_passes_finish_during_the_import(tmp_path):
+    titles = [f"Song {i}" for i in range(12)]
+    wanted = _wanted(*titles)
+    app = LaneApp()
+    im, lines = _importer(app, wanted, tmp_path, refine_waiting=2)
+    done_mid_import = 0
+    for _ in range(400):
+        if im.step():
+            break
+        if any(s["status"] in ("queued", "separating") for s in app.songs.values()):
+            done_mid_import = sum(1 for s in app.songs.values() if (s.get("refine") or {}).get("state") == "done")
+        app.tick()
+    else:
+        raise AssertionError("the import never finished")
+    assert done_mid_import >= 8                                    # most were done while songs were still imported
+    assert app.most_refining <= 2 and app.most_waiting <= 2
+    r = im.report()
+    assert r["careful"]["kept"] == 12 and r["careful"]["not_done"] == 0
+    assert sum(1 for ln in lines if " careful " in ln) == 12
 
 
 def test_stopped_part_way_it_carries_on_from_the_library(tmp_path):

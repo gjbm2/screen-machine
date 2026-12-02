@@ -71,6 +71,56 @@ def screens_live() -> bool:
     return v
 
 
+#: A session in one of these states has left its GPU (stream_service/sessions.py); any other state renders on it.
+GPU_FREE_STATES = ("ended", "failed")
+GPU_CACHE_S = 1.0         # gpu_busy reads stream_service at most this often (a starting session stops a tool at once)
+_gpu_cache: dict[int, tuple[float, bool]] = {}
+
+
+def screen_gpus() -> dict[str, int]:
+    """Each live-capable screen's GPU, from the deployment's publish destinations (``live.gpu``)."""
+    out = {}
+    try:
+        for d in smconfig.destinations():
+            g = (d.get("live") or {}).get("gpu") if isinstance(d.get("live"), dict) else None
+            if isinstance(g, int):
+                out[d["id"]] = g
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
+def sessions_on_gpu(sessions: list[dict], gpu: int, screens: dict[str, int]) -> list[dict]:
+    """The stream sessions rendering on ``gpu`` now: not ended or failed, on that GPU by the session's own ``gpu``,
+    else by its screen's ``live.gpu``."""
+    out = []
+    for s in sessions or []:
+        if s.get("state") in GPU_FREE_STATES:
+            continue
+        g = s.get("gpu")
+        if not isinstance(g, int):
+            g = screens.get(str(s.get("screen") or ""))
+        if g == gpu:
+            out.append(s)
+    return out
+
+
+def gpu_busy(gpu: int) -> bool:
+    """A stream session renders on ``gpu`` (stream_service's GET /api/sessions), read at most every second. No answer
+    from stream_service counts as busy: the screens come first."""
+    at, v = _gpu_cache.get(gpu, (0.0, True))
+    if time.time() - at < GPU_CACHE_S:
+        return v
+    try:
+        with urllib.request.urlopen(smconfig.url("stream") + "/api/sessions", timeout=2.0) as r:
+            d = json.loads(r.read())
+        v = bool(sessions_on_gpu(d.get("sessions") or [], gpu, screen_gpus()))
+    except Exception:
+        v = True
+    _gpu_cache[gpu] = (time.time(), v)
+    return v
+
+
 def flat_out() -> float:
     return 1.0
 
@@ -123,10 +173,13 @@ class Paced:
         return self
 
 
-def popen(cmd: list[str], **kw: Any) -> subprocess.Popen:
-    """Popen for a karaoke tool: niced, with the current share (kw: stdout, stderr, text, env, cwd)."""
-    pc = Paced(current)
-    p = subprocess.Popen(["nice", "-n", str(current_nice), *cmd], env=pc.env(kw.pop("env", None)), **kw)
+def popen(cmd: list[str], share: Callable[[], float] | None = None, nice: int | None = None,
+          **kw: Any) -> subprocess.Popen:
+    """Popen for a karaoke tool: niced, with the current share (kw: stdout, stderr, text, env, cwd). ``share`` and
+    ``nice``: this tool's own, not the GPU lane's current ones (the careful pass's own lane)."""
+    pc = Paced(share or current)
+    p = subprocess.Popen(["nice", "-n", str(current_nice if nice is None else nice), *cmd],
+                         env=pc.env(kw.pop("env", None)), **kw)
     pc.follow(p)
     return p
 
