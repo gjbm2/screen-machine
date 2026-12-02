@@ -337,6 +337,8 @@ export interface PlugDriverField {
   hint?: string;
   secret?: boolean;
   optional?: boolean;
+  /** One value for every plug of this driver (the Tapo account), kept once by the room. */
+  account?: boolean;
 }
 
 export interface PlugDriver {
@@ -345,6 +347,8 @@ export interface PlugDriver {
   description: string;
   unavailable: string | null;
   fields: PlugDriverField[];
+  /** The driver's account (its account fields) is already kept: they may be left blank. */
+  account_saved?: boolean;
 }
 
 export interface PlugsView {
@@ -356,7 +360,7 @@ export interface PlugsView {
 
 /** One plug found on the house network (tools/plugs/scan.py). */
 export interface FoundPlug {
-  driver: "homekit" | "tuya";
+  driver: "homekit" | "tuya" | "tapo";
   name?: string | null;
   device_id?: string | null;
   model?: string | null;
@@ -367,11 +371,18 @@ export interface FoundPlug {
   paired?: boolean | null;
   note?: string | null;
   added_as?: string | null;
+  /** Tapo: SMART.TAPOPLUG etc.; mac; whether it is on (read once the Tapo account is kept). */
+  kind?: string | null;
+  mac?: string | null;
+  on?: boolean | null;
+  /** Tuya: Smart Life has given the room its local key. */
+  key_known?: boolean | null;
 }
 
 export interface PlugScan {
   homekit: FoundPlug[];
   tuya: FoundPlug[];
+  tapo?: FoundPlug[];
   problems: string[];
 }
 

@@ -538,9 +538,23 @@ export class RoomApi {
     return this.json<{ removed: string }>("DELETE", `/api/v1/plugs/${encodeURIComponent(plug)}`);
   }
 
-  /** Look for plugs on the house network (~12 s). */
+  /** Look for plugs on the house network (~15 s). */
   scanPlugs() {
     return this.json<PlugScan>("POST", "/api/v1/plugs/scan", {});
+  }
+
+  /** Get keys from Smart Life: start with the app's User Code; qr is what the app scans. */
+  smartLifeStart(userCode: string) {
+    return this.json<{ token: string; qr: string }>("POST", "/api/v1/plugs/smartlife", { user_code: userCode });
+  }
+
+  /** Has the app approved it yet? Once done, every Tuya plug's key is kept. */
+  smartLifePoll(token: string, userCode: string) {
+    return this.json<{ done: boolean; devices?: { device_id: string; name: string; product_name?: string; key: boolean }[] }>(
+      "POST",
+      `/api/v1/plugs/smartlife/${encodeURIComponent(token)}`,
+      { user_code: userCode },
+    );
   }
 
   // ── Remote-controlled devices on the RM4 Pro (room_service remotes_api.py) ──

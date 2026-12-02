@@ -81,3 +81,5 @@ soundfile>=0.12
 # runpod (<45) refuses: keep 3.x until runpod moves.
 tinytuya>=1.21
 aiohomekit>=3.2,<4
+python-kasa>=0.13             # Tapo / Kasa plugs
+tuya-device-sharing-sdk>=0.2.15   # Get keys from Smart Life (room_service/adapters/smartlife.py)

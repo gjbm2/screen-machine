@@ -83,7 +83,7 @@ def test_from_config(plug_files, monkeypatch):
 
 def test_drivers_catalog_and_fields():
     cat = {d["id"]: d for d in plug_drivers.catalog()}
-    assert set(cat) == {"virtual", "tuya", "homekit"} and cat["virtual"]["unavailable"] is None
+    assert set(cat) == {"virtual", "tuya", "tapo", "homekit"} and cat["virtual"]["unavailable"] is None
     assert cat["homekit"]["unavailable"]
     assert any(x.get("secret") for x in cat["tuya"]["fields"])
     assert plug_drivers.TuyaDriver.check({"host": "1.2.3.4"}) == "Device id is needed"
@@ -95,7 +95,7 @@ async def test_add_switch_and_remove_a_plug_live(plug_files, make_harness):
     f, rooms, tmp = plug_files
     h: Harness = await make_harness(service={"rooms_file": str(rooms)})
     st, v = await h.api("GET", "/api/v1/plugs")
-    assert st == 200 and v["plugs"] == [] and {d["id"] for d in v["drivers"]} == {"virtual", "tuya", "homekit"}
+    assert st == 200 and v["plugs"] == [] and {d["id"] for d in v["drivers"]} == {"virtual", "tuya", "tapo", "homekit"}
     st, _ = await h.api("POST", "/api/v1/plugs", {"label": "Tree", "room": "drawing-room", "driver": "tuya",
                                                    "fields": {"host": "192.0.2.9"}})
     assert st == 400                                 # Tuya needs its device id and key
@@ -118,3 +118,21 @@ async def test_add_switch_and_remove_a_plug_live(plug_files, make_harness):
     assert json.loads(rooms.read_text())["drawing-room"]["effects"] == []
     st, desc = await h.api("GET", "/api/v1/room/describe")
     assert "plug.xmas-tree" not in desc["targets"]
+
+
+def test_shared_secrets_tapo_account_and_tuya_keys(plug_files):
+    f, rooms, tmp = plug_files
+    T = plug_drivers.TapoDriver
+    assert not T.account_saved() and T.check({"host": "1.2.3.4"}) == "Tapo account email is needed"
+    T.keep_secrets("tree", {"host": "1.2.3.4", "username": "a@b.c", "password": "pw"})
+    assert plug_drivers.read_shared("tapo") == {"username": "a@b.c", "password": "pw"}
+    assert not (tmp / "secrets" / "tree.json").exists()          # the account isn't the plug's own secret
+    assert T.account_saved() and T.check({"host": "5.6.7.8"}) is None
+    T.keep_secrets("lamp", {"host": "5.6.7.8"})                   # blank keeps the saved account
+    assert plug_drivers.read_shared("tapo")["password"] == "pw"
+    Y = plug_drivers.TuyaDriver
+    assert Y.check({"host": "1.2.3.4", "device_id": "dev1"}).startswith("Local key is needed")
+    plug_drivers.write_shared("tuya_keys", {"dev1": {"local_key": "fresh"}})
+    assert Y.check({"host": "1.2.3.4", "device_id": "dev1"}) is None
+    assert Y("x", {"device_id": "dev1"}, {"local_key": "old"})._key() == "fresh"   # Smart Life's latest wins
+    assert Y("x", {"device_id": "dev2"}, {"local_key": "old"})._key() == "old"

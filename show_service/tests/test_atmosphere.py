@@ -91,3 +91,18 @@ def test_the_estimate_survives_a_restart_with_the_time_away_decayed():
     back = _air()
     assert back.load(saved, 1150.0) and abs(back.density - 0.01) < 1e-4        # one half-life (150 s) away
     assert not _air().load({"density": "x"}, 0.0) and not _air().load(None, 0.0)
+
+
+def test_socket_power_off_holds_nothing_and_on_starts_the_warmup():
+    probs: list[str] = []
+    cfg = a.parse({"power": "plug.hazer", "warmup_s": 270}, probs)
+    assert not probs and cfg["power"] == "plug.hazer"
+    air = a.Air()
+    air.configure(cfg)
+    assert air.set_power(None) is True and air.warm_left == 0          # not read yet: as before
+    assert air.set_power(True) is True and air.warm_left == 0          # on at start: no warm-up assumed
+    assert air.set_power(False) is False                             # switched off at the wall
+    assert air.set_power(True) is True and air.warm_left == 270        # back on: it heats first
+    assert air.view()["power"] == {"target": "plug.hazer", "on": True}
+    a.parse({"power": 3}, probs)
+    assert probs and "power" in probs[0]

@@ -4096,7 +4096,7 @@ class Director:
             self._flow_tick(now_s, grid)
             self._appliances_tick(now_s, room)
         self._flow_build(now_s, grid)
-        self._atmos_tick(now_s)
+        self._atmos_tick(now_s, room)
         self._mirror_ball(now_s, grid, room)
         if self._lp_rev != self._lp_rev_pub:
             self._lp_rev_pub = self._lp_rev
@@ -4346,13 +4346,20 @@ class Director:
         return {**self._air.view(), "pick": self.haze_pick,
                 "feel": (self.vs.get("haze") if isinstance(self.vs, dict) else None) or "off"}
 
-    def _atmos_tick(self, now_s: float) -> None:
+    def _atmos_tick(self, now_s: float, room: Any = None) -> None:
         if now_s < self._air_next:
             return
         self._air_next = now_s + 1.0
         _, view = self._space_now()
+        sock = self._air.cfg.get("power")
+        m = ((room.get("members") or {}).get(sock) if isinstance(room, dict) and sock else None)
+        b = m.get("believed") if isinstance(m, dict) else None
+        live = self._air.set_power(None if not sock or b not in ("on", "off") else b == "on")
         try:
-            self._air.step(now_s, self.haze_want(), self._hazers(), (view or {}).get("room"))
+            # socket off: as if there were no hazer (nothing counted, nothing sent: the fixture's pin holds Haze 0)
+            self._air.step(now_s, self.haze_want(), self._hazers() if live else [], (view or {}).get("room"))
+            if not live:
+                self._air.why = f"the hazer's socket is off ({sock}): its mode switches it on"
         except Exception:                                 # the model's own bug: the hazers go to 0
             log.exception("atmosphere: step failed")
             self._air.channels = {}

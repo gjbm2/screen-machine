@@ -34,7 +34,10 @@ Config (show.yaml ``lights.atmosphere``, ``parse``): ``select`` (the hazers: a f
 ({fixture type: {output: {channel, range: [lo, hi]}, fan: {channel, range}, fluid_ml_min}}: how each type's channels
 take 0..1; nothing here knows a channel name), ``levels`` ({word: ml per m³}), ``max`` (the thickest word allowed
 here, e.g. for the smoke alarms), ``half_life_s`` and ``volume_m3`` (used when the room doesn't say), ``gain``,
-``fill_until``, ``fill_fan``, ``hold_fan``, ``burst_above``, ``burst_s``, ``rest_s``, ``warmup_s``.
+``fill_until``, ``fill_fan``, ``hold_fan``, ``burst_above``, ``burst_s``, ``rest_s``, ``warmup_s``, and ``power``: the
+room target of the hazers' mains socket (a smart plug, ``plug.<id>``; owner, 2 Dec). Its mode switches the socket;
+this module only reads it (``set_power``): while the room believes it off nothing is counted or sent and the view
+says why, and when it comes on the warm-up starts by itself. The director never switches the socket.
 """
 
 from __future__ import annotations
@@ -63,6 +66,7 @@ FALLBACK: dict[str, Any] = {
     "burst_s": 30.0,
     "rest_s": 15.0,
     "warmup_s": 270.0,                # a hazer just switched on outputs nothing for this long (set_warming)
+    "power": None,                    # the hazers' socket, a room target (plug.<id>): read, never switched here
 }
 DT_MAX_S = 5.0                       # a step longer than this (a stalled tick) is taken as this
 
@@ -138,6 +142,11 @@ def parse(raw: Any, probs: list[str]) -> dict:
             out["max"] = raw["max"] or "off"
         else:
             probs.append(f"{w}.max: {raw['max']!r} isn't {', '.join(LEVELS)}: thick")
+    if raw.get("power") is not None:
+        if isinstance(raw["power"], str) and raw["power"].strip():
+            out["power"] = raw["power"].strip()
+        else:
+            probs.append(f"{w}.power: {raw['power']!r} isn't a room target (plug.<id>): none")
     for k, lo, hi in (("half_life_s", 1.0, 36000.0), ("volume_m3", 1.0, 100000.0), ("gain", 0.0, 100.0),
                       ("fill_until", 0.0, 1.0), ("fill_fan", 0.0, 1.0), ("hold_fan", 0.0, 1.0),
                       ("burst_above", 0.0, 1.0), ("burst_s", 1.0, 3600.0), ("rest_s", 0.0, 3600.0),
@@ -182,6 +191,7 @@ class Air:
         self.why: Optional[str] = None
         self.warm_left = 0.0                 # seconds until the hazers are warm (set_warming): no output counted
         self.set_by: Optional[str] = None    # "person" once someone said what the room is (set_now)
+        self.powered: Optional[bool] = None  # the hazers' socket as the room believes it (set_power); None: no socket
 
     def configure(self, cfg: dict) -> None:
         self.cfg = cfg
@@ -199,6 +209,14 @@ class Air:
 
     def set_warming(self, seconds: float) -> None:
         self.warm_left = max(0.0, float(seconds))
+
+    def set_power(self, on: Optional[bool]) -> bool:
+        """What the room believes of the hazers' socket (None: no socket, or not read yet). Off -> on starts the
+        warm-up. True when the step should go ahead; False: the socket is off (nothing out, ``why`` says so)."""
+        was, self.powered = self.powered, on
+        if on is True and was is False:
+            self.set_warming(float(self.cfg["warmup_s"]))
+        return on is not False
 
     def dump(self, wall_s: float) -> dict:
         return {"density": round(self.density, 6), "half_life_s": self.half_life, "warm_left_s": round(self.warm_left, 1),
@@ -294,4 +312,5 @@ class Air:
                 "fluid_ml_min": round(self.rate_ml_s * 60.0, 2), "channels": {k: dict(v) for k, v in
                                                                               self.channels.items()},
                 "max": self.cfg["max"], "why": self.why, "warming_s": round(self.warm_left),
+                "power": {"target": self.cfg.get("power"), "on": self.powered},
                 "levels": dict(self.cfg["levels"])}

@@ -1,16 +1,21 @@
-"""Find smart plugs on the house network: HomeKit accessories (mDNS _hap._tcp) and Tuya devices (their UDP
-broadcasts on 6666/6667). Run as Windows Python on PC22 (WSL is NAT: it never sees the LAN's multicast or broadcasts).
+"""Find smart plugs on the house network: HomeKit accessories (mDNS _hap._tcp), Tuya devices (their UDP
+broadcasts on 6666/6667) and TP-Link Tapo/Kasa plugs (asked on udp 20002, and 9999 for older Kasa). Run as Windows Python on PC22 (WSL is NAT: it never sees the LAN's multicast or broadcasts).
 room_service's POST /api/v1/plugs/scan runs it (plugs_api.py); by hand:
 
   py -3.12 scan.py [--seconds 6] [--from <this machine's LAN address>]
 
-Prints one JSON object: {"homekit": [...], "tuya": [...], "problems": [...]}. Standard library only, plus
-`cryptography` for Tuya 3.3 broadcasts (Windows Python has it). Listens, asks mDNS once a second, changes nothing.
+Prints one JSON object: {"homekit": [...], "tuya": [...], "tapo": [...], "problems": [...]}. Standard library only,
+plus `cryptography` for Tuya 3.3 broadcasts and the Tapo question (Windows Python has it). Listens, asks mDNS once a
+second, asks TP-Link's discovery twice (python-kasa's own question: an RSA public key the plug never uses here),
+changes nothing.
 """
 
 from __future__ import annotations
 
 import argparse
+import binascii
+import ipaddress
+import os
 import hashlib
 import json
 import select
@@ -163,6 +168,76 @@ def scan_tuya(socks: list[socket.socket], seconds: float) -> list[dict]:
     return list(found.values())
 
 
+def _tapo_query() -> bytes | None:
+    """TP-Link's 20002 probe, as python-kasa sends it (kasa/discover.py _AesDiscoveryQuery)."""
+    try:
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import rsa
+    except ImportError:
+        return None
+    pem = rsa.generate_private_key(public_exponent=65537, key_size=2048).public_key().public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
+    body = json.dumps({"params": {"rsa_key": pem.decode()}}).encode()
+    q = bytearray(struct.pack(">BBHHBBII", 2, 0, 1, len(body), 17, 0, int.from_bytes(os.urandom(4), "big"),
+                              0x5A6B7C8D) + body)
+    q[12:16] = binascii.crc32(q).to_bytes(4, "big")
+    return bytes(q)
+
+
+def _xor(b: bytes, decrypt: bool) -> bytes:
+    k, out = 171, bytearray()
+    for c in b:
+        out.append(k ^ c)
+        k = c if decrypt else k ^ c
+    return bytes(out)
+
+
+def scan_tapo(seconds: float, subnets: list[str], problems: list[str]) -> list[dict]:
+    """Ask every Tapo/Kasa device: broadcast, then each address of the given /24s (the plugs' Wi-Fi may be another
+    subnet the broadcast doesn't reach)."""
+    q2 = _tapo_query()
+    if q2 is None:
+        problems.append("Tapo: needs cryptography in Windows Python")
+    q1 = _xor(json.dumps({"system": {"get_sysinfo": {}}}).encode(), False)
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+    s.bind(("", 0))
+    targets = ["255.255.255.255"] + [str(h) for n in subnets for h in ipaddress.ip_network(n, strict=False).hosts()]
+    found: dict[str, dict] = {}
+    end, sent = time.time() + seconds, 0
+    while time.time() < end:
+        if sent < 2 and time.time() > end - seconds + sent * seconds / 3:
+            for t in targets:
+                try:
+                    if q2:
+                        s.sendto(q2, (t, 20002))
+                    s.sendto(q1, (t, 9999))
+                except OSError:
+                    pass
+            sent += 1
+        r, _, _ = select.select([s], [], [], 0.2)
+        if not r:
+            continue
+        try:
+            d, (ip, port) = s.recvfrom(8192)
+        except OSError:
+            continue
+        try:
+            if port == 20002:
+                res = json.loads(d[16:].decode("utf-8", "replace")).get("result") or {}
+                found[ip] = {"driver": "tapo", "host": res.get("ip") or ip, "device_id": res.get("device_id"),
+                             "model": res.get("device_model"), "kind": res.get("device_type"),
+                             "mac": res.get("mac"), "note": None}
+            elif port == 9999 and ip not in found:
+                si = json.loads(_xor(d, True)).get("system", {}).get("get_sysinfo", {})
+                found[ip] = {"driver": "tapo", "host": ip, "device_id": si.get("deviceId"), "model": si.get("model"),
+                             "kind": si.get("mic_type") or si.get("type"), "mac": si.get("mac"),
+                             "name": si.get("alias"), "note": None}
+        except (ValueError, AttributeError):
+            continue
+    return list(found.values())
+
+
 def lan_ip() -> str:
     """This machine's address on the house network: the one its default route leaves from (no packet is sent)."""
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -177,6 +252,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--seconds", type=float, default=6.0)
     ap.add_argument("--from", dest="src", help="this machine's LAN address (default: the default route's)")
+    ap.add_argument("--subnet", action="append", default=[],
+                    help="another /24 to ask for Tapo plugs, address by address (repeat; the Tuya finds' are added)")
     a = ap.parse_args()
     src = a.src or lan_ip()
     problems: list[str] = []
@@ -204,7 +281,10 @@ def main() -> None:
     # mDNS first, then Tuya's broadcasts (each device every ~5 s, so at least 6 s of listening)
     hk = scan_homekit(m, a.seconds / 2, problems)
     ty = scan_tuya(tuya, max(6.0, a.seconds / 2)) if tuya else []
-    print(json.dumps({"from": src, "homekit": hk, "tuya": ty, "problems": problems}))
+    nets = {str(ipaddress.ip_network(f"{x}/24", strict=False)) for x in
+            [src, *a.subnet, *(f.get("host") for f in hk + ty)] if x and x.count(".") == 3}
+    tp = scan_tapo(3.0, sorted(nets), problems)
+    print(json.dumps({"from": src, "homekit": hk, "tuya": ty, "tapo": tp, "problems": problems}))
 
 
 if __name__ == "__main__":

@@ -8,9 +8,13 @@ in ~/.config/screen-machine/plugs/<id>.json, a card in its room in rooms.json. S
                                  drivers (what each asks for, whether this machine can drive it) and the rooms
   POST   /api/v1/plugs           {"label", "room", "driver", "fields": {...}} add one. 409 with the capability off
   DELETE /api/v1/plugs/{id}      remove it (entry, secret, card). 409 while a mode still sets it
-  POST   /api/v1/plugs/scan      look for plugs on the house network (tools/plugs/scan.py on Windows Python, ~12 s):
-                                 {"homekit": [...], "tuya": [...], "problems": [...]}, each found one marked with the
-                                 plug already added for it
+  POST   /api/v1/plugs/scan      look for plugs on the house network (tools/plugs/scan.py on Windows Python, ~15 s):
+                                 {"homekit": [...], "tuya": [...], "tapo": [...], "problems": [...]}, each found one
+                                 marked with the plug already added for it, and named from its app where the room can
+                                 (a Tapo plug once the account is saved; a Tuya plug once Smart Life gave its key)
+  POST   /api/v1/plugs/smartlife          {"user_code"}: start Get keys from Smart Life (smartlife.py): {"qr", "token"}
+  POST   /api/v1/plugs/smartlife/{token}  {"user_code"}: has the app approved it? {"done": false} or {"done": true,
+                                 "devices": [...]}: every Tuya device's local key kept, the plugs re-made with them
 """
 
 from __future__ import annotations
@@ -26,7 +30,7 @@ from aiohttp import web
 
 import smconfig
 
-from .adapters import plug_drivers, plugs as plugs_mod
+from .adapters import plug_drivers, plugs as plugs_mod, smartlife
 
 if TYPE_CHECKING:
     from .service import RoomService
@@ -52,7 +56,7 @@ async def run_scan(seconds: float = 6.0) -> dict:
         out, err = await asyncio.wait_for(proc.communicate(), timeout=seconds + 30)
     except asyncio.TimeoutError:
         proc.kill()
-        return {"homekit": [], "tuya": [], "problems": ["the scan didn't finish"]}
+        return {"homekit": [], "tuya": [], "tapo": [], "problems": ["the scan didn't finish"]}
     text = out.decode("utf-8", "replace").strip().splitlines()
     try:
         return json.loads(text[-1]) if text else {"homekit": [], "tuya": [], "problems": [err.decode()[-300:]]}
@@ -152,12 +156,10 @@ def register(app: web.Application, svc: "RoomService") -> None:
             return _err(400, "bad_fields", problem)
         raw = plugs_mod.read_file()
         pid = plugs_mod.new_id(label, set(raw["plugs"]))
-        secret = {f["key"]: str(fields.get(f["key"]) or "").strip() for f in cls.FIELDS if f.get("secret")}
         entry = {"label": label, "driver": driver,
                  **{f["key"]: str(fields.get(f["key"])).strip() for f in cls.FIELDS
                     if not f.get("secret") and str(fields.get(f["key"]) or "").strip()}}
-        if any(secret.values()):
-            plug_drivers.write_secret(pid, secret)
+        cls.keep_secrets(pid, fields)
         raw["plugs"][pid] = entry
         plugs_mod.write_file(raw)
         edit_rooms(lambda rr: rr[room].setdefault("effects", []).append({"power": f"plug.{pid}", "settings": []}))
@@ -188,15 +190,53 @@ def register(app: web.Application, svc: "RoomService") -> None:
         return web.json_response({"removed": pid})
 
     async def scan(request: web.Request) -> web.Response:
-        found = await run_scan()
-        have = {str(e.get("device_id") or ""): pid for pid, e in plugs_mod.read_file()["plugs"].items()}
-        for k in ("homekit", "tuya"):
+        found = await run_scan(8.0)
+        found.setdefault("tapo", [])
+        entries = plugs_mod.read_file()["plugs"]
+        have = {str(e.get("device_id") or ""): pid for pid, e in entries.items()}
+        hosts = {(str(e.get("driver")), str(e.get("host") or "")): pid for pid, e in entries.items()}
+        for k in ("homekit", "tuya", "tapo"):
             for f in found.get(k) or []:
-                f["added_as"] = have.get(str(f.get("device_id") or "")) if f.get("device_id") else None
+                f["added_as"] = (have.get(str(f.get("device_id") or "")) if f.get("device_id") else None) \
+                    or hosts.get((k, str(f.get("host") or "")))
+        keys = plug_drivers.tuya_keys()
+        for f in found["tuya"]:
+            k = keys.get(str(f.get("device_id") or "")) or {}
+            f["name"], f["key_known"] = k.get("name"), bool(k.get("local_key"))
+        if plug_drivers.TapoDriver.account_saved() and plug_drivers.TapoDriver.available() is None:
+            async def name(f: dict) -> None:
+                try:
+                    a = await asyncio.wait_for(
+                        plug_drivers.TapoDriver("_scan", {"host": f["host"]}, {}).about(), timeout=8)
+                    f.update(name=a["name"], on=a["on"])
+                except (plug_drivers.PlugError, asyncio.TimeoutError, KeyError) as x:
+                    f["note"] = str(x) or "it didn't answer in time"
+            await asyncio.gather(*(name(f) for f in found["tapo"]))
         return web.json_response(found)
+
+    async def smartlife_start(request: web.Request) -> web.Response:
+        code = str((await body(request)).get("user_code") or "").strip()
+        if not code:
+            return _err(400, "no_user_code", "the Smart Life app's User Code is needed")
+        try:
+            return web.json_response(await asyncio.to_thread(smartlife.start, code))
+        except smartlife.SmartLifeError as x:
+            return _err(400, "smartlife", str(x))
+
+    async def smartlife_poll(request: web.Request) -> web.Response:
+        code = str((await body(request)).get("user_code") or "").strip()
+        try:
+            r = await asyncio.to_thread(smartlife.poll, request.match_info["token"], code)
+        except smartlife.SmartLifeError as x:
+            return _err(400, "smartlife", str(x))
+        if r.get("done"):
+            rebuild()              # the Tuya plugs pick up their keys
+        return web.json_response(r)
 
     a = app.router
     a.add_get("/api/v1/plugs", list_plugs)
     a.add_post("/api/v1/plugs", add)
     a.add_post("/api/v1/plugs/scan", scan)
+    a.add_post("/api/v1/plugs/smartlife", smartlife_start)
+    a.add_post("/api/v1/plugs/smartlife/{token}", smartlife_poll)
     a.add_delete("/api/v1/plugs/{id}", remove)

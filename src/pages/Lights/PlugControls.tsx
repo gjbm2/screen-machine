@@ -1,12 +1,14 @@
 // Light setup (Settings) › Smart plugs: Wi-Fi plugs the room switches on and off (room_service plugs_api.py;
 // docs/PLUGS.md). Config-driven: none until one is added here into a room; each is then the target plug.<id>, which
-// modes set like any other, with a card on the Room page. "Find plugs" looks on the house network (HomeKit and Tuya
-// plugs; ~12 s) and fills in the Add form; a plug can also be added by hand, or as Virtual (no device yet) to build
+// modes set like any other, with a card on the Room page. "Find plugs" looks on the house network (HomeKit, Tuya, Tapo
+// plugs; ~15 s) and fills in the Add form; a plug can also be added by hand, or as Virtual (no device yet) to build
 // modes before it is wired. The switch here tries it (through the room, so the room's belief follows). Remove takes it
-// away (refused while a mode sets it).
+// away (refused while a mode sets it). "Get keys from Smart Life" fetches every Tuya plug's local key by the app's QR
+// login (the app's User Code, then scan the code shown here); a Tapo plug asks for the Tapo account once.
 
 import { useCallback, useEffect, useState } from "react";
-import { Plug, Plus, Search, Trash2 } from "lucide-react";
+import { KeyRound, Plug, Plus, Search, Trash2 } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useDeployment } from "@/hooks/useDeployment";
@@ -83,9 +85,21 @@ function PlugCard({ p, view, api, onChanged }: { p: SmartPlug; view: PlugsView; 
 }
 
 function foundWords(f: FoundPlug): string {
+  if (f.driver === "tapo")
+    return [f.name ? `“${f.name}”` : null, `Tapo ${f.model ?? ""}`.trim(), f.on == null ? null : f.on ? "on" : "off", f.note]
+      .filter(Boolean)
+      .join(" · ");
   if (f.driver === "homekit")
     return [f.name, f.model, f.category, f.paired ? "already paired with a Home app" : null].filter(Boolean).join(" · ");
-  return [`Tuya ${f.device_id ?? ""}`.trim(), f.version ? `protocol ${f.version}` : null, f.note].filter(Boolean).join(" · ");
+  return [
+    f.name ? `“${f.name}”` : null,
+    `Tuya ${f.device_id ?? ""}`.trim(),
+    f.version ? `protocol ${f.version}` : null,
+    f.key_known ? "key from Smart Life" : null,
+    f.note,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 function AddPlug({ api, view, start, onAdded, onCancel }: {
@@ -115,7 +129,7 @@ function AddPlug({ api, view, start, onAdded, onCancel }: {
       }}
     >
       <h3 className="text-lg font-semibold text-stone-800">Add a plug</h3>
-      <div role="radiogroup" aria-label="What kind of plug?" className="grid gap-2 sm:grid-cols-3">
+      <div role="radiogroup" aria-label="What kind of plug?" className="grid gap-2 sm:grid-cols-2">
         {view.drivers.map((x) => (
           <button
             key={x.id}
@@ -154,7 +168,7 @@ function AddPlug({ api, view, start, onAdded, onCancel }: {
         <label key={f.key} className="block space-y-1">
           <span className="text-base font-medium">
             {f.label}
-            {f.optional ? " (if needed)" : ""}
+            {f.account && d.account_saved ? " (kept: leave blank, or type to change)" : f.optional ? " (if needed)" : ""}
           </span>
           <input
             value={fields[f.key] ?? ""}
@@ -179,6 +193,110 @@ function AddPlug({ api, view, start, onAdded, onCancel }: {
   );
 }
 
+/** Get keys from Smart Life: the app's User Code, then the app scans a QR code and approves; the room keeps every Tuya
+ *  plug's local key (room_service smartlife.py). Polls every 2 s for up to 3 minutes. */
+function SmartLifeKeys({ api, onDone, onCancel }: { api: RoomApi; onDone: () => void; onCancel: () => void }) {
+  const [code, setCode] = useState("");
+  const [qr, setQr] = useState<{ token: string; qr: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [got, setGot] = useState<{ name: string; key: boolean }[] | null>(null);
+  useEffect(() => {
+    if (!qr || got) return;
+    let stop = false;
+    const until = Date.now() + 180_000;
+    const tick = () => {
+      if (stop) return;
+      if (Date.now() > until) {
+        setErr("The app didn't approve it in time. Start again.");
+        setQr(null);
+        return;
+      }
+      api
+        .smartLifePoll(qr.token, code.trim())
+        .then((r) => {
+          if (stop) return;
+          if (r.done) {
+            setGot(r.devices ?? []);
+            onDone();
+          } else window.setTimeout(tick, 2000);
+        })
+        .catch((x) => {
+          if (!stop) setErr(explainError(x));
+        });
+    };
+    const t = window.setTimeout(tick, 2000);
+    return () => {
+      stop = true;
+      window.clearTimeout(t);
+    };
+  }, [qr, got, api, code, onDone]);
+  return (
+    <div className={cn(CARD_CLASS, "space-y-3 px-3 py-3 sm:px-4")} data-testid="smartlife-keys">
+      <h3 className="text-lg font-semibold text-stone-800">Get keys from Smart Life</h3>
+      {got ? (
+        <>
+          <p className="text-base">
+            {got.filter((d) => d.key).length
+              ? `Got keys for ${got.filter((d) => d.key).map((d) => d.name).join(", ")}.`
+              : "Smart Life has no plugs on this account."}
+          </p>
+          <Button variant="outline" onClick={onCancel} className="h-11 rounded-xl">
+            Done
+          </Button>
+        </>
+      ) : qr ? (
+        <>
+          <p className="text-base">
+            In the Smart Life app, tap the scan button (top right of Home), scan this, and confirm.
+          </p>
+          <div className="inline-block rounded-xl bg-white p-3">
+            <QRCodeSVG value={qr.qr} size={220} />
+          </div>
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Spinner /> Waiting for the app…
+          </p>
+        </>
+      ) : (
+        <form
+          className="space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setBusy(true);
+            setErr(null);
+            api
+              .smartLifeStart(code.trim())
+              .then(setQr)
+              .catch((x) => setErr(explainError(x)))
+              .finally(() => setBusy(false));
+          }}
+        >
+          <p className="text-sm text-muted-foreground">
+            For Tuya plugs (Koogeek Life, Smart Life). The plug must be in the Smart Life app. The room keeps each plug's
+            key and then works it on the house network, not through the cloud.
+          </p>
+          <label className="block space-y-1">
+            <span className="text-base font-medium">The app's User Code</span>
+            <input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" className={FIELD} />
+            <span className="block text-sm text-muted-foreground">
+              Smart Life › Me › Settings (top right) › Account and Security › User Code
+            </span>
+          </label>
+          <div className="flex gap-2">
+            <Button type="submit" disabled={busy || !code.trim()} className="h-11 rounded-xl px-5">
+              {busy && <Spinner />} Show the code to scan
+            </Button>
+            <Button type="button" variant="outline" onClick={onCancel} className="h-11 rounded-xl">
+              Cancel
+            </Button>
+          </div>
+        </form>
+      )}
+      {err && <Notice tone="bad" className="text-base">{err}</Notice>}
+    </div>
+  );
+}
+
 /** The smart plugs: each one added, Find plugs, and Add a plug. Nothing without the route (an older room). */
 export function PlugControls({ api }: { api: RoomApi }) {
   const { deployment } = useDeployment();
@@ -187,6 +305,7 @@ export function PlugControls({ api }: { api: RoomApi }) {
   const [scan, setScan] = useState<PlugScan | null>(null);
   const [scanning, setScanning] = useState(false);
   const [adding, setAdding] = useState<{ driver: string; fields: Record<string, string>; label?: string } | null>(null);
+  const [keys, setKeys] = useState(false);
   const load = useCallback(() => {
     api
       .plugs()
@@ -200,7 +319,7 @@ export function PlugControls({ api }: { api: RoomApi }) {
 
   if (capabilityOn(deployment, "plugs") === false || view?.enabled === false) return null;
   if (!view && !err) return null;
-  const found = scan ? [...scan.homekit, ...scan.tuya] : [];
+  const found = scan ? [...(scan.tapo ?? []), ...scan.tuya, ...scan.homekit] : [];
   return (
     <section aria-label="Smart plugs" className="space-y-2" data-testid="plug-controls">
       <h2 className="text-lg font-semibold text-stone-800">Smart plugs</h2>
@@ -230,7 +349,7 @@ export function PlugControls({ api }: { api: RoomApi }) {
                   onClick={() =>
                     setAdding({
                       driver: f.driver,
-                      label: f.driver === "homekit" ? (f.name ?? "") : "",
+                      label: f.name ?? "",
                       fields: Object.fromEntries(
                         Object.entries({ host: f.host, port: f.port, device_id: f.device_id, version: f.version })
                           .filter(([, v]) => v !== null && v !== undefined && v !== "")
@@ -264,7 +383,18 @@ export function PlugControls({ api }: { api: RoomApi }) {
         />
       )}
 
-      {view && !adding && (
+      {keys && (
+        <SmartLifeKeys
+          api={api}
+          onDone={load}
+          onCancel={() => {
+            setKeys(false);
+            setScan(null);
+          }}
+        />
+      )}
+
+      {view && !adding && !keys && (
         <div className="flex flex-wrap gap-2">
           <Button
             disabled={scanning}
@@ -279,10 +409,13 @@ export function PlugControls({ api }: { api: RoomApi }) {
             className="h-11 rounded-xl px-5 text-base"
             data-testid="find-plugs"
           >
-            {scanning ? <Spinner /> : <Search aria-hidden />} {scanning ? "Looking (about 12 seconds)…" : "Find plugs"}
+            {scanning ? <Spinner /> : <Search aria-hidden />} {scanning ? "Looking (about 15 seconds)…" : "Find plugs"}
           </Button>
           <Button variant="outline" onClick={() => setAdding({ driver: "virtual", fields: {} })} className="h-11 rounded-xl px-5 text-base" data-testid="add-plug">
             <Plus aria-hidden /> Add a plug by hand
+          </Button>
+          <Button variant="outline" onClick={() => setKeys(true)} className="h-11 rounded-xl px-5 text-base" data-testid="smartlife-keys-open">
+            <KeyRound aria-hidden /> Get keys from Smart Life
           </Button>
         </div>
       )}

@@ -6,6 +6,9 @@ with the same three calls: get() (is it on?), set(on) and what its Add form asks
   tuya      a Tuya Wi-Fi plug (Koogeek's "Koogeek Life" models, Smart Life, many others), on the LAN: TCP 6668 to
             its address, with its device id and local key (the key is a secret, kept under
             ~/.config/screen-machine/plugs/). Needs tinytuya in room_service's venv.
+  tapo      a TP-Link Tapo (or Kasa) Wi-Fi plug, on the LAN: its address, and the house's TP-Link account (the Tapo
+            app's email and password), kept once for every Tapo plug in ~/.config/screen-machine/plugs/_tapo.json.
+            Needs python-kasa in room_service's venv.
   homekit   a HomeKit Wi-Fi plug (Koogeek P1/P2): paired with the room as a HomeKit controller, then local HAP. Needs
             aiohomekit in room_service's venv; the pairing is a secret too. Not built yet (docs/PLUGS.md §4).
 
@@ -53,6 +56,20 @@ def drop_secret(pid: str) -> None:
     secret_path(pid).unlink(missing_ok=True)
 
 
+# Shared secrets: one per account, not per plug. Their files start with "_", which a plug id never does.
+def read_shared(name: str) -> dict:
+    return read_secret(f"_{name}")
+
+
+def write_shared(name: str, data: dict) -> None:
+    write_secret(f"_{name}", data)
+
+
+def tuya_keys() -> dict:
+    """{device_id: {"local_key", "name", "product_name", "ip"}} as Smart Life last gave them (smartlife.py)."""
+    return read_shared("tuya_keys")
+
+
 class Driver:
     """One plug's link. raw: its entry in plugs.json; secret: its file under ~/.config/screen-machine/plugs/."""
 
@@ -60,8 +77,10 @@ class Driver:
     label = ""
     description = ""
     needs_module: str | None = None
-    #: what the Add form asks for: {"key", "label", "hint"?, "secret"?: True (kept out of git), "optional"?: True}
+    #: what the Add form asks for: {"key", "label", "hint"?, "secret"?: True (kept out of git), "optional"?: True,
+    #: "account"?: True (one value for every plug of this driver, kept in the shared file _<ACCOUNT>.json)}
     FIELDS: list[dict] = []
+    ACCOUNT: str | None = None
 
     def __init__(self, pid: str, raw: dict, secret: dict, state_dir: Path | None = None) -> None:
         self.pid, self.raw, self.secret, self.state_dir = pid, raw, secret, state_dir
@@ -76,10 +95,28 @@ class Driver:
     @classmethod
     def check(cls, fields: dict) -> str | None:
         """Problem words for an Add form's fields, or None."""
+        saved = cls.account_saved()
         for f in cls.FIELDS:
+            if f.get("account") and saved:
+                continue
             if not f.get("optional") and not str(fields.get(f["key"]) or "").strip():
                 return f"{f['label']} is needed"
         return None
+
+    @classmethod
+    def account_saved(cls) -> bool:
+        return bool(cls.ACCOUNT) and all(read_shared(cls.ACCOUNT).get(f["key"]) for f in cls.FIELDS if f.get("account"))
+
+    @classmethod
+    def keep_secrets(cls, pid: str, fields: dict) -> None:
+        """Keep what the Add form gave that isn't for git: account fields in the shared file (when given: blank keeps
+        the saved ones), the rest in the plug's own file."""
+        val = {f["key"]: str(fields.get(f["key"]) or "").strip() for f in cls.FIELDS if f.get("secret")}
+        acct = {f["key"]: val.pop(f["key"]) for f in cls.FIELDS if f.get("account")}
+        if cls.ACCOUNT and all(acct.values()) and acct:
+            write_shared(cls.ACCOUNT, acct)
+        if any(val.values()):
+            write_secret(pid, val)
 
     async def get(self) -> bool:
         raise NotImplementedError
@@ -123,14 +160,28 @@ class TuyaDriver(Driver):
     FIELDS = [
         {"key": "host", "label": "Its address", "hint": "192.168.1.x: Find plugs shows it"},
         {"key": "device_id", "label": "Device id", "hint": "Find plugs shows it"},
-        {"key": "local_key", "label": "Local key", "secret": True, "hint": "from tinytuya wizard (docs/PLUGS.md §3)"},
+        {"key": "local_key", "label": "Local key", "secret": True, "optional": True,
+         "hint": "leave blank once Get keys from Smart Life has it (docs/PLUGS.md §3.1)"},
         {"key": "version", "label": "Protocol version", "optional": True, "hint": "3.3 unless Find plugs says otherwise"},
     ]
+
+    @classmethod
+    def check(cls, fields: dict) -> str | None:
+        p = super().check(fields)
+        if p is None and not str(fields.get("local_key") or "").strip() \
+                and str(fields.get("device_id") or "").strip() not in tuya_keys():
+            return "Local key is needed: use Get keys from Smart Life, or paste it"
+        return p
+
+    def _key(self) -> str:
+        # Smart Life's latest first: re-pairing a plug gives it a new key, and fetching again picks it up
+        return str((tuya_keys().get(str(self.raw.get("device_id"))) or {}).get("local_key")
+                   or self.secret.get("local_key") or "")
 
     def _dev(self):
         import tinytuya
         d = tinytuya.OutletDevice(str(self.raw.get("device_id")), str(self.raw.get("host")),
-                                  str(self.secret.get("local_key") or ""), version=float(self.raw.get("version") or 3.3))
+                                  self._key(), version=float(self.raw.get("version") or 3.3))
         d.set_socketTimeout(3)
         d.set_socketRetryLimit(1)
         return d
@@ -158,6 +209,87 @@ class TuyaDriver(Driver):
             raise PlugError(f"the plug refused: {r['Error']}")
 
 
+class TapoDriver(Driver):
+    id = "tapo"
+    label = "Tapo Wi-Fi plug"
+    description = "TP-Link Tapo (P100, P110…) and Kasa plugs, worked on the house network with the Tapo app's account."
+    needs_module = "kasa"
+    ACCOUNT = "tapo"
+    FIELDS = [
+        {"key": "host", "label": "Its address", "hint": "Find plugs shows it"},
+        {"key": "device_id", "label": "Device id", "optional": True, "hint": "Find plugs fills it in"},
+        {"key": "username", "label": "Tapo account email", "account": True, "secret": True,
+         "hint": "the Tapo app's login; asked once, kept for every Tapo plug"},
+        {"key": "password", "label": "Tapo account password", "account": True, "secret": True,
+         "hint": "in the Tapo app, Me › Third-Party Services › Third-Party Compatibility must be on"},
+    ]
+
+    def __init__(self, *a, **k) -> None:
+        super().__init__(*a, **k)
+        self._d = None
+
+    async def _dev(self):
+        from kasa import Credentials, Discover
+        if self._d is None:
+            acct = read_shared("tapo")
+            creds = Credentials(acct.get("username") or "", acct.get("password") or "") if acct else None
+            try:
+                self._d = await Discover.discover_single(str(self.raw.get("host")), credentials=creds,
+                                                         discovery_timeout=3, timeout=4)
+            except Exception as x:
+                raise PlugError(self._words(x)) from x
+        return self._d
+
+    @staticmethod
+    def _words(x: Exception) -> str:
+        t = str(x) or type(x).__name__
+        if "TPAP" in t or "third-party compatibility" in t.lower():
+            return ("turn on Third-Party Compatibility in the Tapo app (Me › Third-Party Services), then try again: "
+                    "without it the plug only talks to TP-Link's cloud")
+        if any(w in t.lower() for w in ("auth", "credential", "login", "password", "challenge")):
+            return ("the plug refused the Tapo account: check the email and password, and that Third-Party "
+                    "Compatibility is on in the Tapo app (Me › Third-Party Services)")
+        if "timed out" in t.lower() or "unable to" in t.lower():
+            return "the plug didn't answer (is it on, and at that address?)"
+        return f"the plug didn't answer ({t[:160]})"
+
+    async def _run(self, fn):
+        d = await self._dev()
+        try:
+            return await fn(d)
+        except Exception as x:
+            self._d = None          # connect afresh next time (a new address, a reboot, a dropped session)
+            try:
+                await d.disconnect()
+            except Exception:
+                pass
+            raise PlugError(self._words(x)) from x
+
+    async def get(self) -> bool:
+        async def go(d):
+            await d.update()
+            return bool(d.is_on)
+        return await self._run(go)
+
+    async def set(self, on: bool) -> None:
+        await self._run(lambda d: d.turn_on() if on else d.turn_off())
+
+    async def about(self) -> dict:
+        """Its name in the Tapo app, model and state (Find plugs shows them)."""
+        async def go(d):
+            await d.update()
+            return {"name": d.alias, "model": d.model, "on": bool(d.is_on)}
+        try:
+            return await self._run(go)
+        finally:
+            if self._d is not None:
+                try:
+                    await self._d.disconnect()
+                except Exception:
+                    pass
+                self._d = None
+
+
 class HomeKitDriver(Driver):
     id = "homekit"
     label = "HomeKit Wi-Fi plug"
@@ -181,7 +313,7 @@ class HomeKitDriver(Driver):
         raise PlugError("HomeKit plugs aren't built yet (docs/PLUGS.md §4)")
 
 
-DRIVERS: dict[str, type[Driver]] = {d.id: d for d in (VirtualDriver, TuyaDriver, HomeKitDriver)}
+DRIVERS: dict[str, type[Driver]] = {d.id: d for d in (VirtualDriver, TuyaDriver, TapoDriver, HomeKitDriver)}
 
 
 def make(pid: str, raw: dict, state_dir: Path | None = None) -> Driver:
@@ -194,4 +326,4 @@ def make(pid: str, raw: dict, state_dir: Path | None = None) -> Driver:
 def catalog() -> list[dict]:
     """The drivers for the Add form: what each is, whether this machine can drive it, and what it asks for."""
     return [{"id": d.id, "label": d.label, "description": d.description, "unavailable": d.available(),
-             "fields": d.FIELDS} for d in DRIVERS.values()]
+             "fields": d.FIELDS, "account_saved": d.account_saved()} for d in DRIVERS.values()]
