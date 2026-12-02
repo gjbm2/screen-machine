@@ -3,12 +3,15 @@
 Device config: the deployment's room/sonos.json {"zones": {"drawing-room": {"room": "Drawing Room", "ip": "192.168.1.17"}}}.
 Members per zone `<zone>`:
   <zone>.volume       level, 0..100 (tolerance 1); opts {"over_s": n} ramps it
-  <zone>.playback     level: "paused" | "stopped" | {"favourite": "<Sonos favourite title>"} |
+  <zone>.playback     level: "paused" | "stopped" | "playing" | {"favourite": "<Sonos favourite title>"} |
                       {"sonos_playlist": "<Sonos playlist title>"} | {"spotify_link": "<share link>"} | {"uri": uri},
                       the object forms optionally with shuffle (bool), volume (0..100: the fade target), only_if_idle
                       (bool: leave music that is already playing alone) and fade_s (seconds >= 0: this change's fade
                       out and in instead of ramp_s / opts over_s; 0 = no fade: the volume is set first, then it plays);
                       {"uri": ...} also takes title (the name the Sonos app shows: play_uri(uri, title=...)).
+                      "playing" (the Room page's Play, owner 2 Dec: the pianist has the app, not the Sonos app)
+                      carries on with what is queued, faded up to its volume; it reads back as whatever plays, never
+                      as "playing", and a player with nothing to carry on with says "choose a playlist".
                       read() gives the playback *context*, never the track: what we started reads back as we said it
                       (same context URI), a playing favourite as {"favourite": ...}, anything else as {"uri": ...}; so a
                       store captures the station or playlist and a retrieve brings it back
@@ -42,7 +45,7 @@ from ..roomstate.schema import range_schema
 
 log = logging.getLogger("room_service.sonos")
 
-PLAYBACK_WORDS = ("paused", "stopped")
+PLAYBACK_WORDS = ("paused", "stopped", "playing")
 CONTEXTS = ("favourite", "sonos_playlist", "spotify_link", "uri")    # what a playback object plays (exactly one)
 SPOTIFY_LINK = r"^(https://open.spotify.com/|spotify:)"
 CACHE_S = 60.0
@@ -372,6 +375,20 @@ class _Zone:
                 self.mark()
             except Exception as e:                        # never worth holding up the change
                 log.info("%s: where the music was not kept (%s)", self.key, e)
+        if playback == "playing":                         # carry on with what is queued (the Room page's Play)
+            if not playing:
+                target = before if volume is None else volume
+                self._set_vol(0)
+                try:
+                    with self.lock:
+                        self.coordinator().play()
+                except Exception as e:
+                    self._set_vol(before)
+                    raise ValueError(f"nothing to carry on with: choose a playlist ({type(e).__name__})") from e
+                self.ramp(target, over_s, gen)
+            elif volume is not None:
+                self.ramp(volume, over_s, gen)
+            return note
         if playback in ("paused", "stopped"):
             if playing:
                 if not self.ramp(0, over_s, gen):
@@ -430,6 +447,9 @@ class SonosAdapter(Adapter):
         if isinstance(x, dict) and isinstance(y, dict):
             return ({k: v for k, v in x.items() if k not in START_ONLY}
                     == {k: v for k, v in y.items() if k not in START_ONLY})
+        if "playing" in (x, y):                           # Play: whatever plays is it
+            other = y if x == "playing" else x
+            return other == "playing" or isinstance(other, dict)
         return isinstance(x, str) and isinstance(y, str) and {x, y} == {"paused", "stopped"}
 
     def label(self, member: str) -> str:
@@ -472,6 +492,7 @@ class SonosAdapter(Adapter):
             play("sonos_playlist", "A Sonos playlist", {"type": "string", "enum": pls, "x-ui": {"label": "Playlist"}}),
             play("spotify_link", "A Spotify link", {"type": "string", "pattern": SPOTIFY_LINK, "x-ui": {
                 "label": "Spotify link", "description": "Share > Copy link in Spotify"}}),
+            {"const": "playing", "title": "Play (carry on with what's queued)"},
         ], "default": "paused", "x-ui": {
             "label": "Music", "default_policy": "ignore",            # people change the music: never fought
             "store_if_labels": [{"value": list(CONTEXTS), "label": "Only if music was playing"}]}}
@@ -527,7 +548,7 @@ class SonosAdapter(Adapter):
 
     def words(self, member: str, value: Any) -> str:
         if not isinstance(value, dict):
-            return {"paused": "Paused", "stopped": "Stopped"}.get(value, super().words(member, value))
+            return {"paused": "Paused", "stopped": "Stopped", "playing": "Playing"}.get(value, super().words(member, value))
         what = (value.get("favourite") or value.get("sonos_playlist")
                 or ("a Spotify link" if "spotify_link" in value else value.get("title") or "a stream"))
         fade = value.get("fade_s")
@@ -597,7 +618,7 @@ class SonosAdapter(Adapter):
             except Exception:
                 got = None
             if got == v or (isinstance(v, int) and isinstance(got, int) and abs(got - v) <= self.tolerance) \
-                    or (v == "paused" and got == "stopped") \
+                    or (v == "paused" and got == "stopped") or (v == "playing" and isinstance(got, dict)) \
                     or (isinstance(v, dict) and self.equivalent(got, v)):   # paused/stopped: no music either way;
                 return Outcome("ok")                      # a playback differing only in fade_s / title: the same
             await asyncio.sleep(0.5)

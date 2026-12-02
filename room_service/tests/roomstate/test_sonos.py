@@ -153,7 +153,7 @@ def test_the_playback_schema_offers_the_real_favourites_and_playlists_after_a_po
         a, dev = adapter()
         s = a.value_schema("drawing-room.playback")
         assert [b.get("const") or b["required"][0] for b in s["oneOf"]] == \
-            ["paused", "stopped", "favourite", "sonos_playlist", "spotify_link"]
+            ["paused", "stopped", "favourite", "sonos_playlist", "spotify_link", "playing"]
         assert s["oneOf"][2]["properties"]["favourite"]["enum"] == []                  # no I/O before a poll
         await a.read(["drawing-room.playback"])
         s = a.value_schema("drawing-room.playback")
@@ -385,3 +385,29 @@ def test_socos_calls_keep_their_connection_and_try_once_more_when_it_has_gone():
     with pytest.raises(requests.exceptions.ConnectionError):
         _KeptAlive(requests, s).post("http://amp:1400/x")
     assert _KeptAlive(requests, s).exceptions is requests.exceptions    # the rest of requests is SoCo's as before
+
+
+def test_play_carries_on_with_what_is_queued():
+    """Owner, 2 Dec: the Room page's Play (the pianist has the app, not the Sonos app): "playing" resumes the paused
+    player, faded up to its volume, and reads back as whatever plays; a player that can't carry on says so."""
+    async def body():
+        a, dev = adapter()
+        await a.apply({"drawing-room.playback": {"sonos_playlist": "Dinner"}}, {"over_s": 0.05})
+        await a.apply({"drawing-room.playback": "paused"}, {"over_s": 0.05})
+        assert dev.state == "PAUSED_PLAYBACK" and dev.volume == 61
+        out = await a.apply({"drawing-room.playback": "playing"}, {"over_s": 0.05})
+        assert out.status == "ok" and dev.state == "PLAYING" and dev.volume == 61
+        assert a.equivalent("playing", {"sonos_playlist": "Dinner"}) and not a.equivalent("playing", "paused")
+        assert a.normalize("drawing-room.playback", "playing") == "playing"
+        assert a.words("drawing-room.playback", "playing") == "Playing"
+        out = await a.apply({"drawing-room.playback": "playing"}, {"over_s": 0.05})      # already playing: no-op
+        assert out.status == "ok" and dev.resumed == 1
+        dev.pause()
+
+        def refuse():
+            raise RuntimeError("UPnP 701: transition not available")
+        dev.play = refuse
+        out = await a.apply({"drawing-room.playback": "playing"}, {"over_s": 0.05})
+        assert out.status == "failed" and "choose a playlist" in out.detail and out.retry is False
+        assert dev.volume == 61
+    asyncio.run(body())
