@@ -744,7 +744,7 @@
       "label": "Disco",
       "icon": "disco",
       "voice": "disco",
-      "_note": "No scene named: the director steers by direction (energy 0.9, euphoric/geometric, lively transitions) over its whole pool. The glitterball spins fast. Sonos is left alone (owner, 16 Oct: no invented values; pick a favourite in the editor if Disco should start music). The glitterball is the star (owner, 28 Oct): the pinspots light it, and the screens and lamps are dimmed (Brightness) so they don't compete. The drawing room's Sonos leaves any group it is in (owner, 3 Dec: the snug and library keep Event's background music), put back afterwards.",
+      "_note": "No scene named: the director steers by direction (energy 0.9, euphoric/geometric, lively transitions) over its whole pool. The glitterball spins fast. Sonos is left alone (owner, 16 Oct: no invented values; pick a favourite in the editor if Disco should start music). The glitterball is the star (owner, 28 Oct): the pinspots light it, and the screens and lamps are dimmed (Brightness) so they don't compete. The drawing room's Sonos leaves any group it is in (owner, 3 Dec: the snug and library keep Event's background music), put back afterwards. The Sonos at 50 (owner, 3 Dec), put back on leaving; a change by hand is remembered for next time.",
       "state": {
         "show.mic": {
           "set": true,
@@ -808,6 +808,12 @@
         "sonos.drawing-room.group": {
           "set": "alone",
           "restore": true
+        },
+        "sonos.drawing-room.volume": {
+          "set": 50,
+          "restore": true,
+          "policy": "ignore",
+          "remember": true
         },
         "show.ai": {
           "set": true,
