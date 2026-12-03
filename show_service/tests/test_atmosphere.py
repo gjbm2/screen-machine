@@ -106,3 +106,33 @@ def test_socket_power_off_holds_nothing_and_on_starts_the_warmup():
     assert air.view()["power"] == {"target": "plug.hazer", "on": True}
     a.parse({"power": 3}, probs)
     assert probs and "power" in probs[0]
+
+
+def test_a_feel_that_follows_the_music_hazes_by_the_held_drive():
+    """Owner, 2 Dec: haze "not generating in event, but yes in party. should be a function of how exciting things
+    are": up to the feel's haze, from each level's mark of the drive held over minutes, let go a little below it."""
+    from show_service import atmosphere as a
+    c = a.parse({"follow_drive": {"light": 0.55, "medium": 0.7}, "follow_hysteresis": 0.05}, [])
+    assert a.follow_level(None, "medium", c) == "off"             # no drive yet
+    assert a.follow_level(0.4, "medium", c, "off") == "off"       # a lull
+    assert a.follow_level(0.56, "medium", c, "off") == "light"
+    assert a.follow_level(0.52, "light", c, "light") == "light"   # held a little below its mark
+    assert a.follow_level(0.49, "medium", c, "light") == "off"
+    assert a.follow_level(0.72, "medium", c, "light") == "medium"
+    assert a.follow_level(0.95, "light", c, "light") == "light"   # never past the feel's own
+    assert a.follow_level(0.95, "off", c) == "off"
+    probs: list[str] = []
+    a.parse({"follow_drive": {"loud": 2}}, probs)
+    assert probs and "follow_drive" in probs[0]
+
+
+def test_party_and_disco_follow_the_music_and_the_calm_feels_stay_clear():
+    import pathlib
+
+    import yaml
+    raw = yaml.safe_load((pathlib.Path(__file__).parents[2] / "config" / "room" / "vibes.yaml").read_text())
+    feels = raw.get("vibes", raw)
+    for name in ("party", "disco"):
+        assert feels[name]["haze"] == "medium" and feels[name]["haze_follows"] is True
+    for name in ("dinner", "notes", "chill", "home"):
+        assert feels[name].get("haze", "off") in ("off", False) and not feels[name].get("haze_follows")

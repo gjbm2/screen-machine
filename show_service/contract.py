@@ -401,7 +401,7 @@ VIBE_FIELDS: tuple[str, ...] = (
     "change_looks", "change_rate", "dwell_s", "relax_on_talk", "palettes", "key_cct", "lamp_chroma_max",
     "chroma_max", "saturation", "contrast", "level", "floor", "motion", "idle_motion", "accents", "strobe",
     "peak_tokens_per_hour",
-    "haze", "moods", "genre", "transition_style", "palette_family", "step_size", "max_steps", "persona")
+    "haze", "haze_follows", "moods", "genre", "transition_style", "palette_family", "step_size", "max_steps", "persona")
 
 
 class VibeSettings(TypedDict, total=False):
@@ -435,6 +435,7 @@ class VibeSettings(TypedDict, total=False):
     strobe: bool                   # strobe allowed (L5 caps; default off)
     peak_tokens_per_hour: int      # drops that may spend a peak (§8.5)
     haze: str                      # HAZE_LEVELS: how thick the room's haze is held (atmosphere.py; owner, 26 Nov)
+    haze_follows: bool             # True: haze is the most; the level follows the music's drive over minutes (2 Dec)
     moods: list[str]               # vocab.yaml moods: the vibe's own words (lowest priority, §8.2)
     genre: Optional[str]           # vocab.yaml genre, or None
     transition_style: Optional[str]   # vocab.yaml transition_style, or None (the music's band decides)

@@ -90,6 +90,7 @@ _SPECS: dict[str, dict] = {
     "strobe": {"kind": "bool"},
     "peak_tokens_per_hour": {"kind": "int", "min": 0, "max": 1000},
     "haze": {"kind": "enum", "choices": contract.HAZE_LEVELS},
+    "haze_follows": {"kind": "bool"},
     "moods": {"kind": "words", "facet": "moods"},
     "genre": {"kind": "word", "facet": "genre"},
     "transition_style": {"kind": "word", "facet": "transition_style"},
@@ -111,7 +112,7 @@ NEUTRAL: contract.VibeSettings = {
     "dwell_s": [45.0, 180.0], "relax_on_talk": True, "palettes": [], "key_cct": 2700.0,
     "lamp_chroma_max": 0.05, "chroma_max": 0.37, "saturation": [0.5, 1.0], "contrast": [0.3, 0.7],
     "level": [0.5, 1.0], "floor": 0.1, "motion": [0.1, 0.5], "idle_motion": 0.2, "accents": "none", "strobe": False,
-    "peak_tokens_per_hour": 0, "haze": "off", "moods": [], "genre": None, "transition_style": None, "palette_family": None,
+    "peak_tokens_per_hour": 0, "haze": "off", "haze_follows": False, "moods": [], "genre": None, "transition_style": None, "palette_family": None,
     "step_size": 0.1, "max_steps": 3, "persona": ""}
 assert tuple(NEUTRAL) == contract.VIBE_FIELDS
 
@@ -203,6 +204,10 @@ FIELD_SCHEMAS: dict[str, dict] = {
                                                    "thick": "Thick"},
                          help="How thick the hazer keeps the air (show.yaml lights.atmosphere; the room's "
                               "haze_half_life_s in space.yaml)")},
+    "haze_follows": {**_bool_schema("haze_follows", "Haze follows the music"),
+                     "x-ui": _ui("Haze follows the music", "checkbox",
+                                 help="Haze is then the most: the air fills while the music stays exciting for a few "
+                                      "minutes and clears in calmer stretches (lights.atmosphere.follow_drive)")},
     "moods": {"type": "array", "items": {"type": "string"}, "default": [], "x-ui": _ui("Moods", "select")},
     "genre": {"type": "string", "x-ui": _ui("Genre", "select", unset_label="the music decides",
                                             labels={WORD_AUTO: "The music decides"})},

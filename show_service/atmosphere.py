@@ -6,6 +6,15 @@ never a look, a layer or an effect: the feel says how thick the room should be (
 medium | thick; a person's pick from the API wins until the feel changes), and this module works out each hazer's
 output and fan from a model of the air.
 
+**Following the music** (owner, 2 Dec: "not generating in event, but yes in party. should be a function of how exciting
+things are"). A feel with ``haze_follows`` takes its ``haze`` as the most it may reach: the level is chosen from the
+music's drive (the director's: its directed energy and groove, 0..1) held over minutes (``follow_tau_s``, an
+exponential average), as ``follow_drive`` says ({light: d, medium: d, ...}: the held drive from which each level is
+wanted), one level down only once the held drive is ``follow_hysteresis`` below that level's mark. Minutes, never beats:
+the air takes a minute or two to fill and minutes to clear, so a drop's haze would arrive after it and linger through
+the quiet song after; a dance floor that stays full for a few minutes fills the air, a calm stretch lets it clear.
+Moments stay the lights' (strobes, beams) in whatever haze is there. ``follow_level`` is the pure rule.
+
 **The model.** One number: the fluid in the room's air, in ml per m³ (``density``). Each second, the hazers add
 output x their fluid rate (ml/min at 100 %, the type's) / the room's volume, and the room loses a share of it set by
 its half-life (space.yaml ``room.haze_half_life_s``: how long the haze takes to halve once the hazer stops; time it
@@ -67,6 +76,10 @@ FALLBACK: dict[str, Any] = {
     "rest_s": 15.0,
     "warmup_s": 270.0,                # a hazer just switched on outputs nothing for this long (set_warming)
     "power": None,                    # the hazers' socket, a room target (plug.<id>): read, never switched here
+    # a feel with haze_follows (above, Following the music): the held drive from which each level is wanted
+    "follow_drive": {"light": 0.55, "medium": 0.7, "thick": 0.85},
+    "follow_tau_s": 120.0,            # how long the drive is held over (an exponential average's time constant)
+    "follow_hysteresis": 0.05,        # a level is let go once the held drive is this far below its mark
 }
 DT_MAX_S = 5.0                       # a step longer than this (a stalled tick) is taken as this
 
@@ -147,10 +160,16 @@ def parse(raw: Any, probs: list[str]) -> dict:
             out["power"] = raw["power"].strip()
         else:
             probs.append(f"{w}.power: {raw['power']!r} isn't a room target (plug.<id>): none")
+    fd = raw.get("follow_drive")
+    if fd is not None:
+        if isinstance(fd, Mapping) and all(k in LEVELS[1:] and _num(v) is not None and 0 <= v <= 1 for k, v in fd.items()):
+            out["follow_drive"].update({k: float(v) for k, v in fd.items()})
+        else:
+            probs.append(f"{w}.follow_drive: needs {{{' | '.join(LEVELS[1:])}: the held drive 0..1}}: the starting points")
     for k, lo, hi in (("half_life_s", 1.0, 36000.0), ("volume_m3", 1.0, 100000.0), ("gain", 0.0, 100.0),
                       ("fill_until", 0.0, 1.0), ("fill_fan", 0.0, 1.0), ("hold_fan", 0.0, 1.0),
                       ("burst_above", 0.0, 1.0), ("burst_s", 1.0, 3600.0), ("rest_s", 0.0, 3600.0),
-                      ("warmup_s", 0.0, 3600.0)):
+                      ("warmup_s", 0.0, 3600.0), ("follow_tau_s", 1.0, 3600.0), ("follow_hysteresis", 0.0, 0.5)):
         if raw.get(k) is None:
             continue
         v = _num(raw[k])
@@ -158,6 +177,24 @@ def parse(raw: Any, probs: list[str]) -> dict:
             probs.append(f"{w}.{k}: {raw[k]!r} isn't {lo:g}..{hi:g}: {FALLBACK[k]:g}")
         else:
             out[k] = v
+    return out
+
+
+def follow_level(held: Optional[float], most: str, cfg: Mapping[str, Any], now: Optional[str] = None) -> str:
+    """The level a feel that follows the music wants: the highest level up to ``most`` whose ``follow_drive`` mark the
+    held drive reaches; the level wanted ``now`` is kept until the held drive is ``follow_hysteresis`` below its mark.
+    No drive yet (None): off."""
+    if held is None or most not in LEVELS or most == "off":
+        return "off"
+    marks, hy = cfg.get("follow_drive") or {}, float(cfg.get("follow_hysteresis") or 0.0)
+    out = "off"
+    for lv in LEVELS[1:LEVELS.index(most) + 1]:
+        m = _num(marks.get(lv))
+        if m is None:
+            continue
+        keep = now in LEVELS and LEVELS.index(now) >= LEVELS.index(lv)
+        if held >= m or (keep and held >= m - hy):
+            out = lv
     return out
 
 

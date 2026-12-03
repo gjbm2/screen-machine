@@ -238,6 +238,9 @@ vibes:
     idle_motion: 0.6                # with no live beat (silence, between songs), the bar patterns keep this share
     accents: downbeat
     strobe: true                    # as before the switch worked (strobes on drops and peaks); false stops them
+    haze: medium                    # the most: the air fills while the dance floor stays exciting for a few minutes,
+    haze_follows: true              # clears in calmer stretches (owner, 2 Dec: "not generating in event, but yes in
+                                    # party. should be a function of how exciting things are"; lights.atmosphere)
     # peak_tokens_per_hour: 5       # §8.5: Party 4-6 an hour. Spent since Stage 4; unset (the owner's call) = drops
                                     # never cut or hit, they show inside the look
     moods: [euphoric, playful, bright]   # the Party mode's own direction words today (modes.json)
@@ -278,6 +281,8 @@ vibes:
     idle_motion: 0.7                # with no live beat (silence, between songs), the bar patterns keep this share
     accents: beat
     strobe: true                    # as before the switch worked; false stops them
+    haze: medium                    # as Party: the most, followed by the music's drive held over minutes
+    haze_follows: true
     # peak_tokens_per_hour: 6       # spent since Stage 4; unset (the owner's call) = drops never cut or hit
     moods: [euphoric, geometric]    # the Disco mode's own direction words today (modes.json)
     transition_style: lively

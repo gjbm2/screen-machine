@@ -1125,6 +1125,12 @@ lights:
     # CALIBRATE in the room: set haze to light, and when the air looks right ("beams show, room clear") read
     # GET /show/api/v1/haze estimate_ml_m3: that is light; medium is 3 x it, thick 12 x.
     levels: {"off": 0.0, light: 0.03, medium: 0.09, thick: 0.36}
+    # A feel with haze_follows (Party, Disco; owner, 2 Dec: haze "should be a function of how exciting things are"):
+    # the music's drive (directed energy and groove, 0..1) averaged over follow_tau_s; each level is wanted from its
+    # mark, let go follow_hysteresis below it. Party's drive runs ~0.35 in a lull to ~0.8 on a full dance floor.
+    follow_drive: {light: 0.55, medium: 0.7, thick: 0.85}
+    follow_tau_s: 120
+    follow_hysteresis: 0.05
     max: thick                              # the thickest allowed here (a site can lower it for its smoke alarms)
     half_life_s: 150                        # when space.yaml doesn't say
     volume_m3: 200                          # when space.yaml has no room size

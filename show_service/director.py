@@ -1165,6 +1165,9 @@ class Director:
         self._air = atmod.Air()                          # the room's haze (atmosphere.py)
         self.haze_pick: Optional[str] = None             # a person's haze level (set_haze), until the mode changes
         self._air_next = 0.0
+        self._air_drive: Optional[float] = None          # the music's drive held over minutes (haze_follows)
+        self._air_drive_at: Optional[float] = None
+        self._air_follow = "off"                         # the level the held drive asks for now (atmosphere.follow_level)
         self._air_hazers: tuple[Any, list] = (None, [])  # (the rig view they came from, [(fixture id, type)])
         self._air_path = self.log_path.parent / "atmosphere.json" if self.log_path is not None else None
         self._air_saved = 0.0                            # when the estimate was last written (monotonic s)
@@ -4283,11 +4286,31 @@ class Director:
         return out
 
     def haze_want(self) -> str:
-        """A person's pick, else the feel's."""
+        """A person's pick, else the feel's: its haze, or with haze_follows the level the music's held drive asks for,
+        up to its haze (atmosphere.py, Following the music)."""
         if self.haze_pick is not None:
             return self.haze_pick
-        w = self.vs.get("haze") if isinstance(self.vs, dict) else None
-        return w if w in contract.HAZE_LEVELS else "off"
+        vs = self.vs if isinstance(self.vs, dict) else {}
+        w = vs.get("haze")
+        w = w if w in contract.HAZE_LEVELS else "off"
+        if vs.get("haze_follows") and w != "off":
+            self._air_follow = atmod.follow_level(self._air_drive, w, self._air.cfg, self._air_follow)
+            return self._air_follow
+        return w
+
+    def _hold_drive(self, now_s: float) -> None:
+        """The music's drive (``_drive``) into its average over lights.atmosphere.follow_tau_s, once a tick."""
+        try:
+            d = float(self._drive())
+        except Exception:                                 # no direction yet: nothing to hold
+            return
+        if self._air_drive is None or self._air_drive_at is None:
+            self._air_drive, self._air_drive_at = d, now_s
+            return
+        dt = min(max(0.0, now_s - self._air_drive_at), 60.0)
+        self._air_drive_at = now_s
+        k = 1.0 - math.exp(-dt / max(1.0, float(self._air.cfg.get("follow_tau_s") or 120.0)))
+        self._air_drive += (d - self._air_drive) * k
 
     def set_haze(self, level: Optional[str]) -> dict:
         """PUT /api/v1/haze: a person's level (contract.HAZE_LEVELS) until the mode changes; None: the feel's."""
@@ -4343,13 +4366,17 @@ class Director:
             log.debug("atmosphere: save failed", exc_info=True)
 
     def haze_view(self) -> dict:
-        return {**self._air.view(), "pick": self.haze_pick,
-                "feel": (self.vs.get("haze") if isinstance(self.vs, dict) else None) or "off"}
+        vs = self.vs if isinstance(self.vs, dict) else {}
+        return {**self._air.view(), "pick": self.haze_pick, "feel": vs.get("haze") or "off",
+                "follows": bool(vs.get("haze_follows")),
+                "drive_held": None if self._air_drive is None else round(self._air_drive, 3),
+                "follow_drive": dict(self._air.cfg.get("follow_drive") or {})}
 
     def _atmos_tick(self, now_s: float, room: Any = None) -> None:
         if now_s < self._air_next:
             return
         self._air_next = now_s + 1.0
+        self._hold_drive(now_s)
         _, view = self._space_now()
         sock = self._air.cfg.get("power")
         m = ((room.get("members") or {}).get(sock) if isinstance(room, dict) and sock else None)
