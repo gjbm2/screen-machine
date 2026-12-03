@@ -82,7 +82,8 @@
         "sonos.drawing-room.volume": {
           "set": 25,
           "restore": true,
-          "policy": "ignore"
+          "policy": "ignore",
+          "remember": true
         },
         "plug.smart-plug-hazer": "on",
         "plug.smart-plug-a-xmas-lights": "on"
@@ -470,7 +471,8 @@
         "sonos.drawing-room.volume": {
           "set": 40,
           "restore": true,
-          "policy": "ignore"
+          "policy": "ignore",
+          "remember": true
         },
         "drawing-room:screens": {
           "live": {
@@ -860,7 +862,8 @@
         "sonos.drawing-room.volume": {
           "set": 50,
           "restore": true,
-          "policy": "ignore"
+          "policy": "ignore",
+          "remember": true
         },
         "sonos.drawing-room.playback": {
           "set": "paused",

@@ -126,6 +126,10 @@ def entry_schema(value_schema: dict | None = None, put_back_max_age_s: float | N
             "description": "Remember what it was before this mode and put it back when the room leaves it, "
                            "unless the next mode sets it itself"}},
         "max_age_s": _age("Only if it was changed within", put_back_max_age_s, requires="restore"),
+        "remember": {"type": "boolean", "default": False, "x-ui": {
+            "label": "Remember a change by hand", "widget": "checkbox",
+            "description": "If someone changes it while this mode is on, the mode starts there next time "
+                           "(this evening), instead of at the value above"}},
         "store_if": store_if,
         "policy": {"type": "string", "enum": [off, "enforce"], "default": off, "x-ui": {
             "label": "Keep it there", "widget": "checkbox", "switch": {"on": "enforce", "off": off},

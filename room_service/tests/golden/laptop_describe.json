@@ -42,6 +42,15 @@
      "widget": "checkbox"
     }
    },
+   "remember": {
+    "default": false,
+    "type": "boolean",
+    "x-ui": {
+     "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+     "label": "Remember a change by hand",
+     "widget": "checkbox"
+    }
+   },
    "restore": {
     "default": false,
     "type": "boolean",
@@ -838,6 +847,15 @@
        "widget": "checkbox"
       }
      },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
      "restore": {
       "default": false,
       "type": "boolean",
@@ -938,6 +956,15 @@
         "off": "respect",
         "on": "enforce"
        },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
        "widget": "checkbox"
       }
      },
@@ -1042,6 +1069,15 @@
         "off": "respect",
         "on": "enforce"
        },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
        "widget": "checkbox"
       }
      },
@@ -1219,6 +1255,15 @@
        "widget": "checkbox"
       }
      },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
      "restore": {
       "default": false,
       "type": "boolean",
@@ -1317,6 +1362,15 @@
         "off": "respect",
         "on": "enforce"
        },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
        "widget": "checkbox"
       }
      },
@@ -1609,6 +1663,15 @@
        "widget": "checkbox"
       }
      },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
      "restore": {
       "default": false,
       "type": "boolean",
@@ -1754,6 +1817,15 @@
         "off": "respect",
         "on": "enforce"
        },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
        "widget": "checkbox"
       }
      },
@@ -1905,6 +1977,15 @@
        "widget": "checkbox"
       }
      },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
      "restore": {
       "default": false,
       "type": "boolean",
@@ -2004,6 +2085,15 @@
         "off": "respect",
         "on": "enforce"
        },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
        "widget": "checkbox"
       }
      },
@@ -2401,6 +2491,15 @@
        "widget": "checkbox"
       }
      },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
      "restore": {
       "default": false,
       "type": "boolean",
@@ -2506,6 +2605,15 @@
        "widget": "checkbox"
       }
      },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
      "restore": {
       "default": false,
       "type": "boolean",
@@ -2605,6 +2713,15 @@
         "off": "ignore",
         "on": "enforce"
        },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
        "widget": "checkbox"
       }
      },
@@ -2767,6 +2884,15 @@
         "off": "respect",
         "on": "enforce"
        },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
        "widget": "checkbox"
       }
      },

@@ -55,12 +55,18 @@ from .contract import Adapter, Placeholder
 LEAVE = "leave"
 _UNSET = object()
 VERBS = {"set", "store", "retrieve"}
-OPTIONS = {"policy", "opts", "else", "max_age_s", "store_if", "restore", "skip_if"}
+OPTIONS = {"policy", "opts", "else", "max_age_s", "store_if", "restore", "skip_if", "remember"}
 # skip_if ("Leave it as it is while", owner 22 Oct: Piano leaves Sonos alone while our own piano sound plays on it, by
 # config): {"<target or selector>": [value patterns], ...}, on any entry. When the mode is entered, or a step would
 # send the row, and any named target's believed value matches one of its patterns, the row is left out of that entry:
 # not stored, not set, a skipped row saying why; a re-assert or retry waits while it holds. An unknown value never holds.
 RESTORE_SLOT = "_restore"
+# remember (owner, 3 Dec: "I change sonos levels during a given mode (e.g. event). what happens? do we hard reset on
+# mode change, or retain sometimes?"): {"set": v, "remember": true} makes v the mode's starting value only. When the
+# room leaves the mode, the target's value then (a person's change: the Room page, the Sonos app, Alexa) is remembered
+# for this mode, and the next time the room enters it within REMEMBER_S it sets that instead of v (Event's 25 turned
+# up to 32 at dinner is 32 again after each piano set). Left at v: nothing is remembered. Kept in state "remembered".
+REMEMBER_S = 8 * 3600.0                   # an evening: a change made last night is not tonight's
 # restore (owner, 16 Oct: "any mode ... can STORE setting x and then RESTORE it after", generic, no named slots):
 # {"set": v, "restore": true} stores the target's current value on entry (if nothing is stored for it yet), sets v, and
 # the next mode puts it back on leaving, unless that mode sets the target itself (then it owns it) or also restores it
@@ -173,6 +179,7 @@ class Entry:
     restore: bool = False            # "put back afterwards": stored in RESTORE_SLOT on entry, put back on leaving
     skip_if: dict = field(default_factory=dict)   # "leave it as it is while", as written: {selector: [patterns]}
     skip_targets: tuple = ()         # ... resolved: ((target, (patterns, ...)), ...); empty: always applies
+    remember: bool = False           # a person's change while in the mode is its value next time (REMEMBER_S)
 
     @property
     def sets(self) -> bool:
@@ -554,6 +561,8 @@ class RoomConfig:
         if "max_age_s" in d and (isinstance(d["max_age_s"], bool) or not isinstance(d["max_age_s"], (int, float))
                                  or d["max_age_s"] <= 0):
             problems.append((f"{path}/max_age_s", "max_age_s must be a positive number"))
+        if "remember" in d and (not isinstance(d["remember"], bool) or (d["remember"] and "set" not in d)):
+            problems.append((f"{path}/remember", "remember is true or false, on an entry that sets a value"))
         if "store_if" in d and (not isinstance(d["store_if"], list) or not (d.keys() & {"store", "restore"})):
             problems.append((f"{path}/store_if", "store_if is a list of value patterns, on an entry that stores"))
         elif "store_if" in d:
@@ -1043,7 +1052,8 @@ def _entry(d: dict, default_policy: str | None = None, skip_targets: tuple = ())
                  else_=d.get("else", LEAVE),
                  policy=d.get("policy", "ignore" if "retrieve" in d else default_policy or "respect"),
                  max_age_s=d.get("max_age_s"), opts=d.get("opts", {}), store_if=tuple(d.get("store_if", ())),
-                 restore=restore, skip_if=_own(d.get("skip_if")), skip_targets=tuple(skip_targets))
+                 restore=restore, skip_if=_own(d.get("skip_if")), skip_targets=tuple(skip_targets),
+                 remember=d.get("remember") is True)
 
 
 def sets_value(mode: Mode, t: str) -> Any:

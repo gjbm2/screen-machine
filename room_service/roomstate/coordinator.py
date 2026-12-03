@@ -24,7 +24,7 @@ from dataclasses import dataclass, replace
 from typing import Any, Callable, Iterable
 
 from .contract import Adapter, Outcome
-from .model import LEAVE, RESTORE_SLOT, Entry, Mode, RoomConfig, Step, explain, mode_signals, sets_value, value_matches
+from .model import LEAVE, REMEMBER_S, RESTORE_SLOT, Entry, Mode, RoomConfig, Step, explain, mode_signals, sets_value, value_matches
 from .schema import entry_schema, mode_schema, room_schema
 from .state import StateFile
 
@@ -309,13 +309,16 @@ class Coordinator:
     async def _run_one(self, tr: dict, cfg: RoomConfig) -> dict | None:
         behind: list[asyncio.Task] = []           # prove_behind sends, proved while the later steps run
         try:
-            full = to = self._with_restores(cfg.mode(tr["to"]))   # inside the try: a vanished mode fails cleanly
+            full = to = self._remembered(self._with_restores(cfg.mode(tr["to"])))   # inside the try: a vanished mode fails cleanly
             if tr.get("skip"):                    # Auto: these targets are left alone this time (not stored, not set)
                 to = replace(to, state={t: e for t, e in to.state.items() if t not in set(tr["skip"])})
             async with self._work:
                 # 1. Read every readable target the destination names, plus anything still in flight, plus what its
                 #    rows' "Leave it as it is while" (skip_if) look at.
-                await self._refresh(self._level(to.state) | self._inflight() | self._level(self._skip_watch(to)))
+                leaving = self._remember_rows(cfg, tr)
+                await self._refresh(self._level(to.state) | self._inflight() | self._level(self._skip_watch(to))
+                                    | self._level(leaving))
+                self._remember_leaving(leaving)  # the mode being left: a person's value for next time (remember)
                 to, left = self._leave_alone(to, tr)     # rows whose skip_if holds now: not stored, not set
                 # 2. Store, into slots that are empty, or closed and still valid (§4.6). Saved, with the plan, before
                 #    any command.
@@ -605,6 +608,44 @@ class Coordinator:
                 # put-back still happens (one mechanism must never silently drop the other's value)
                 extra[t] = Entry(retrieve=RESTORE_SLOT, policy="ignore", max_age_s=have.get("max_age_s"))
         return replace(to, state={**to.state, **extra}) if extra else to
+
+    # "remember a change by hand" (model.REMEMBER_S) ----------------------------------------------------------------
+    def _remember_rows(self, cfg: RoomConfig, tr: dict) -> dict[str, Entry]:
+        """The remember rows of the mode the room is leaving (none on a re-apply)."""
+        cur = self.s["mode"].get("current")
+        if not cur or cur == tr.get("to") or tr.get("reapply"):
+            return {}
+        try:
+            m = cfg.mode(cur)
+        except Exception:                         # a mode the config no longer has: nothing to remember
+            return {}
+        return {t: e for t, e in m.state.items() if e.remember and e.sets and self._adapter(t) is not None}
+
+    def _remember_leaving(self, rows: dict[str, Entry]) -> None:
+        """Each remember row's target as it is now, for its mode's next time; at the mode's own value: forgotten. Only
+        a target the mode got to (settled) and that reads now: never a value still on its way there."""
+        if not rows:
+            return
+        cur, mem = self.s["mode"].get("current"), self.s.setdefault("remembered", {})
+        for t, e in rows.items():
+            d, b = self.s["desired"].get(t), self._belief(t)
+            if not d or not d.get("settled") or b.get("confidence") not in ("confirmed", "unconfirmed"):
+                continue
+            key = f"{cur}|{t}"
+            if same(b.get("value"), e.set, self._adapter(t)):
+                mem.pop(key, None)
+            else:
+                mem[key] = {"value": b.get("value"), "at": self.now()}
+                self._log("remember", cur, target=t, value=b.get("value"))
+
+    def _remembered(self, to: Mode) -> Mode:
+        """The destination with each remember row's value as a person left it there last time (within REMEMBER_S)."""
+        mem, now, out = self.s.get("remembered") or {}, self.now(), {}
+        for t, e in to.state.items():
+            have = mem.get(f"{to.name}|{t}") if e.remember else None
+            if have and now - float(have.get("at") or 0.0) <= REMEMBER_S:
+                out[t] = replace(e, set=have["value"])
+        return replace(to, state={**to.state, **out}) if out else to
 
     def _usable(self, e: Entry, t: str) -> bool:
         """A retrieve entry finds a value it would put back (stored and not too old)."""
@@ -1676,7 +1717,7 @@ class Coordinator:
         """Dry run: the rows request_mode(name) would write now, optionally under a draft `config`. Changes nothing;
         refresh=True re-reads readable targets first (reads only)."""
         cfg = config or self.cfg
-        to = self._with_restores(cfg.mode(name))
+        to = self._remembered(self._with_restores(cfg.mode(name)))
         if refresh and not self._busy():
             await self._refresh(self._level(to.state) | self._level(self._skip_watch(to)))
         m = self.s["mode"]
