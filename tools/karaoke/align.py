@@ -3,14 +3,26 @@ the karaoke venv (deployment host.karaoke_python), never inside Flask.
 
     python tools/karaoke/align.py --vocal vocals.wav --lines lines.json --shift 0.5 > words.json
 
-LRCLIB gives when each line starts; this finds when each WORD is sung. For each line it takes the vocal from just
-before the line's start to the next line's start and force-aligns the line's words to it with torchaudio's MMS_FA
-(a wav2vec2 CTC model; downloaded once, ~1.2 GB). ``--shift`` is the line times' offset against the audio (the
-worker's automatic shift): the audio is read at line time + shift and the word times are written back in line time,
-so the display uses one clock for both.
+    python tools/karaoke/align.py --vocal vocals.wav --lines lines.json --heard sung.json > words.json
 
-Prints {"lines": [[{"t0", "t1"} | null per space-separated token of the line's text] | null per line], "seconds"}.
-A token without letters ("—", "(x2)") gets null; a line that won't align gets null (the display then sweeps it evenly).
+LRCLIB gives when each line starts; this finds when each WORD is sung, with torchaudio's MMS_FA (a wav2vec2 CTC
+model; downloaded once, ~1.2 GB).
+
+With ``--heard`` (what Whisper heard on the same vocal, [{w, t0, t1}]: the lyrics fitted to the singing, so the
+line times are the audio's own) the WHOLE lyrics are placed on the whole vocal at once, as the careful pass does on
+its every-voice stem (refine.align_lyrics, tools/karaoke/lyric_align.py): a line the words' own sound puts where
+Whisper heard it or where the fit had it is held there, and the lines between such lines are placed in order
+between them, so a line may MOVE from where the fit had it (3 Dec: line by line, a line the fit had in the wrong
+repeat of a chorus stayed there). The line then starts with its first word.
+
+Without it, line by line: for each line the vocal from just before the line's start to the next line's start,
+force-aligned to the line's words. ``--shift`` is the line times' offset against the audio (the worker's automatic
+shift): the audio is read at line time + shift and the word times are written back in line time, so the display
+uses one clock for both.
+
+Prints {"lines": [[{"t0", "t1"} | null per space-separated token of the line's text] | null per line], "seconds"}
+(with --heard also "whole": true and "align": {lines, anchors, disputed, moved}). A token without letters ("—",
+"(x2)") gets null; a line that won't align gets null (the display then sweeps it evenly).
 """
 from __future__ import annotations
 
@@ -40,12 +52,33 @@ def word_of(token: str) -> str:
     return re.sub(r"[^a-z']", "", token.lower()).strip("'")
 
 
+def whole(a: argparse.Namespace) -> int:
+    """The whole lyrics over the whole vocal (--heard): the lines' own times are a second opinion beside what was
+    heard, not windows."""
+    import refine  # beside this file: the careful pass's alignment, here on the lead vocal
+
+    t_start = time.perf_counter()
+    lines = json.load(open(a.lines))
+    heard = json.load(open(a.heard))
+    info: dict = {}
+    rows = refine.align_lyrics(load_mono_16k(a.vocal), [str(ln.get("text") or "") for ln in lines],
+                               heard if isinstance(heard, list) else None,
+                               [refine.first_pass_span(ln) for ln in lines], info)
+    out = [None if not row or not any(row) else [None if w is None else {"t0": w["t0"], "t1": w["t1"]} for w in row]
+           for row in rows]
+    print(json.dumps({"lines": out, "whole": True, "align": info, "seconds": round(time.perf_counter() - t_start, 1)}))
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--vocal", required=True)
     ap.add_argument("--lines", required=True, help="JSON file: [{start, end, text}]")
     ap.add_argument("--shift", type=float, default=0.0)
+    ap.add_argument("--heard", help="JSON file: [{w, t0, t1}], what was heard on this vocal: the whole lyrics at once")
     a = ap.parse_args()
+    if a.heard:
+        return whole(a)
 
     import torch
     import gpu_pace  # the worker slows it while something plays live (routes/karaoke/pace.py)

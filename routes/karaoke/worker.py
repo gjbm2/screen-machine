@@ -240,7 +240,13 @@ def fit_lyrics(cands: list[dict], vocal: Path, duration: float | None, fallback:
         return fallback
     try:
         with tl.stage("words", gpu=True):
-            add_word_times(doc["lines"], vocal, 0.0)
+            try:                         # the whole lyrics at once, what was heard beside them (3 Dec)
+                add_word_times(doc["lines"], vocal, 0.0, heard=sung)
+            except ToolEnded:
+                raise
+            except Exception as e:  # noqa: BLE001  (then line by line, each where the fit has it)
+                info(f"karaoke: timing the whole lyrics at once failed ({e}): line by line")
+                add_word_times(doc["lines"], vocal, 0.0)
         for ln in doc["lines"]:          # the line starts with its first word, as the aligner places it
             w = next((x for x in ln.get("words") or [] if x), None)
             if w and w["t0"] < ln["end"]:
@@ -263,23 +269,44 @@ def audio_seconds(f: Path) -> float | None:
         return None
 
 
-def add_word_times(lines: list[dict], vocal: Path, shift: float) -> None:
+class ToolEnded(RuntimeError):
+    """A karaoke tool was ended from outside (a signal: the song gave way, or was restarted), not by a fault of
+    its own: nothing to try another way."""
+
+
+def add_word_times(lines: list[dict], vocal: Path, shift: float, heard: list[dict] | None = None) -> None:
     """Each synced line gets ``words``: one {t0, t1} (or None) per space-separated token of its text, in line time
     (tools/karaoke/align.py, in the karaoke venv: the vocal force-aligned to the words). Lines it couldn't time keep
-    none and sweep evenly."""
+    none and sweep evenly. With ``heard`` (what Whisper heard on this vocal, the lines fitted to it, shift 0) the
+    whole lyrics are timed at once and a line goes where its words are, which may not be where the fit had it
+    (lyrics.place_at_words; docs/KARAOKE.md "Measuring the word timing"); else each line where it is."""
     py = smconfig.deployment().host_path("karaoke_python")
-    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
-        json.dump(lines, f)
-        lines_file = f.name
+    files = []
+    for doc in (lines, heard):
+        if doc is not None:
+            with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+                json.dump(doc, f)
+                files.append(f.name)
     try:
-        p = pace.run([str(py), str(ALIGN), "--vocal", str(vocal), "--lines", lines_file, "--shift", str(shift)],
+        p = pace.run([str(py), str(ALIGN), "--vocal", str(vocal), "--lines", files[0]]
+                     + (["--heard", files[1]] if heard is not None else ["--shift", str(shift)]),
                      text=True, timeout=600)
     finally:
-        Path(lines_file).unlink(missing_ok=True)
+        for f in files:
+            Path(f).unlink(missing_ok=True)
     last = (p.stdout or "").strip().splitlines()[-1:] or [""]
+    if p.returncode < 0:
+        raise ToolEnded(f"ended by signal {-p.returncode}")
     if p.returncode != 0 or not last[0].startswith("{"):
         raise RuntimeError(((p.stderr or "").strip().splitlines() or ["no output"])[-1][:300])
     res = json.loads(last[0])
+    if res.get("whole"):
+        if not any(res.get("lines") or []):
+            raise RuntimeError("no line could be timed")
+        n = lyr.place_at_words(lines, res.get("lines") or [])
+        info(f"karaoke: word timing {n}/{len(lines)} lines in {res.get('seconds')} s, the whole lyrics at once "
+             f"{res.get('align')}")
+        return
     for ln, words in zip(lines, res.get("lines") or []):
         if words:
             ln["words"] = words

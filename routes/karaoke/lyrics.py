@@ -276,6 +276,32 @@ def fit_to_sung(texts: list[str], sung: list[dict], duration: float | None = Non
     return lines, stats
 
 
+def place_at_words(lines: list[dict], rows: list) -> int:
+    """The whole lyrics timed at once (tools/karaoke/align.py --heard): ``rows`` holds, per line, each word's
+    {t0, t1} or None, and a line may have MOVED from where fit_to_sung had it. In place: a line with words takes
+    them, starts at its first and ends half a second after its last; a line without any (no letters in it) stays
+    where it was, kept between the lines either side. Returns how many lines have words."""
+    timed: list[int] = []
+    for i, (ln, row) in enumerate(zip(lines, rows)):
+        got = [w for w in (row or []) if w]
+        if got:
+            ln["words"] = row
+            ln["start"], ln["end"] = round(got[0]["t0"], 3), round(got[-1]["t1"] + 0.5, 3)
+            timed.append(i)
+    have = set(timed)
+    for i, ln in enumerate(lines):
+        if i in have or not timed:
+            continue
+        before = max((k for k in timed if k < i), default=None)
+        after = min((k for k in timed if k > i), default=None)
+        lo = lines[before]["start"] if before is not None else 0.0
+        hi = lines[after]["start"] if after is not None else None
+        start = max(ln["start"], lo) if hi is None else min(max(ln["start"], lo), hi)
+        end = max(ln.get("end") or start, start)
+        ln["start"], ln["end"] = round(start, 3), round(end if hi is None else max(start, min(end, hi)), 3)
+    return len(timed)
+
+
 def lines_from_sung(sung: list[dict]) -> list[dict]:
     """No lyrics fit: the lines are what was heard, broken at pauses, sentence ends and every few words."""
     lines: list[dict] = []

@@ -237,7 +237,7 @@ def test_the_lanes_overlap_songs_and_stages_and_keep_the_vocal_until_its_readers
         return words
     monkeypatch.setattr(W, "hear", hear)
 
-    def align(lines, vocal, shift):
+    def align(lines, vocal, shift, heard=None):
         mark("gpu+", vocal.parent.name)
         assert vocal.is_file()                                             # still there for the word timing
         time.sleep(0.1)
@@ -352,7 +352,7 @@ def test_a_library_song_on_the_gpu_gives_way_to_a_queued_one(tmp_path, monkeypat
     monkeypatch.setattr(w, "encode", lambda wav, out: out.write_bytes(b"m"))
     words = [{"w": f"word{i}", "t0": i * 1.5, "t1": i * 1.5 + 1.0} for i in range(100)]
     monkeypatch.setattr(W, "hear", lambda vocal, tl=None: mark("hear", vocal.parent.name) or words)
-    monkeypatch.setattr(W, "add_word_times", lambda lines, vocal, shift: None)
+    monkeypatch.setattr(W, "add_word_times", lambda lines, vocal, shift, heard=None: None)
     monkeypatch.setattr(W, "AUTO_CAREFUL", False)                          # (no careful pass here: its own tests)
 
     w.start_lanes()

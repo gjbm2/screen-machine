@@ -208,6 +208,71 @@ def test_the_first_passs_guesses_are_no_second_opinion():
     assert old[1]["by"] is None                                             # the lines given are left as they were
 
 
+# ---------------------------------------------------------------- the first pass: the whole lyrics at once
+def test_a_line_goes_where_its_words_are_and_a_line_without_words_stays_between_its_neighbours():
+    from routes.karaoke import lyrics as lyr
+    lines = [{"start": 5.0, "end": 8.0, "text": "one two", "by": "heard"},
+             {"start": 9.0, "end": 10.0, "text": "(x2)", "by": "between"},        # no letters: never any words
+             {"start": 12.0, "end": 15.0, "text": "three four", "by": "upload"},
+             {"start": 50.0, "end": 52.0, "text": "—", "by": "between"}]
+    rows = [[{"t0": 30.0, "t1": 30.4}, {"t0": 30.6, "t1": 31.0}], None,           # the first line was a repeat on
+            [{"t0": 33.0, "t1": 33.5}, None], None]
+    assert lyr.place_at_words(lines, rows) == 2
+    assert [(ln["start"], ln["end"]) for ln in lines] == [(30.0, 31.5), (30.0, 30.0), (33.0, 34.0), (50.0, 52.0)]
+    assert lines[0]["words"] == rows[0] and "words" not in lines[1] and lines[0]["by"] == "heard"
+    untouched = [{"start": 1.0, "end": 2.0, "text": "la"}]
+    assert lyr.place_at_words(untouched, [None]) == 0 and untouched == [{"start": 1.0, "end": 2.0, "text": "la"}]
+
+
+def test_the_first_pass_times_the_whole_lyrics_at_once_and_falls_back_to_line_by_line(tmp_path, monkeypatch):
+    import json
+    import subprocess
+    from routes.karaoke import worker as W
+    monkeypatch.setattr(W, "info", lambda *a, **k: None)
+    texts = ["take a sad song and make it better", "remember to let her into your heart"]
+    sung = [{"w": w, "t0": 10.0 + i * 0.5, "t1": 10.4 + i * 0.5} for i, w in enumerate(texts[0].split())] \
+        + [{"w": w, "t0": 40.0 + i * 0.5, "t1": 40.4 + i * 0.5} for i, w in enumerate(texts[1].split())]
+    (tmp_path / "sung.json").write_text(json.dumps(sung))
+    monkeypatch.setattr(W, "real_heard", lambda sung, duration: sung)
+    cands = [{"lrclib_id": 7, "kind": "plain", "text": "\n".join(texts)}]
+    calls = []
+
+    def tool(answer):
+        def run(cmd, **kw):
+            calls.append("whole" if "--heard" in cmd else "lines")
+            if "--heard" in cmd:
+                heard = json.loads(open(cmd[cmd.index("--heard") + 1]).read())
+                assert [w["w"] for w in heard[:3]] == ["take", "a", "sad"]
+                return answer
+            lines = json.loads(open(cmd[cmd.index("--lines") + 1]).read())
+            rows = [[{"t0": ln["start"] + 0.1 * k, "t1": ln["start"] + 0.1 * k + 0.05} for k in range(len(ln["text"].split()))]
+                    for ln in lines]
+            return subprocess.CompletedProcess(cmd, 0, json.dumps({"lines": rows, "seconds": 1}), "")
+        return run
+
+    # the whole lyrics at once: the second line is not where it was heard (a repeat), and goes where its words are
+    rows = [[{"t0": 10.1 + 0.5 * k, "t1": 10.4 + 0.5 * k} for k in range(8)],
+            [{"t0": 25.0 + 0.5 * k, "t1": 25.3 + 0.5 * k} for k in range(7)]]
+    ok = subprocess.CompletedProcess([], 0, json.dumps({"lines": rows, "whole": True, "align": {}, "seconds": 2}), "")
+    monkeypatch.setattr(W.pace, "run", tool(ok))
+    doc = W.fit_lyrics(cands, tmp_path / "vocals.wav", 90.0, {"kind": "none", "lines": []})
+    assert calls == ["whole"] and doc["source"] == "fitted"
+    assert [ln["start"] for ln in doc["lines"]] == [10.1, 25.0] and doc["lines"][1]["words"] == rows[1]
+    assert doc["lines"][0]["end"] == pytest.approx(10.1 + 3.5 + 0.3 + 0.5)
+
+    # the tool fails: line by line, each line where the fit has it
+    calls.clear()
+    monkeypatch.setattr(W.pace, "run", tool(subprocess.CompletedProcess([], 1, "", "boom")))
+    doc = W.fit_lyrics(cands, tmp_path / "vocals.wav", 90.0, {"kind": "none", "lines": []})
+    assert calls == ["whole", "lines"] and [ln["start"] for ln in doc["lines"]] == [10.0, 40.0]
+
+    # the tool is ended from outside (the song gives way): nothing is tried another way
+    calls.clear()
+    monkeypatch.setattr(W.pace, "run", tool(subprocess.CompletedProcess([], -15, "", "")))
+    doc = W.fit_lyrics(cands, tmp_path / "vocals.wav", 90.0, {"kind": "none", "lines": []})
+    assert calls == ["whole"] and all("words" not in ln for ln in doc["lines"])
+
+
 # ---------------------------------------------------------------- each word's end (refine.word_ends)
 def test_a_words_end_is_where_the_voice_stops_and_never_past_the_next_word():
     refine = _load("refine")

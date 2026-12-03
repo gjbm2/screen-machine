@@ -288,23 +288,10 @@ def _first_whole(opinion: str = "all", ends: bool = False):
     return run
 
 
-def v_first_new(texts: list[str], st: Stems) -> list:
-    """The first pass as align.py now runs it: the lines placed where their words were heard (lyrics.fit_to_sung, as
-    v_first), then the whole lyrics over the LEAD stem by lyric_align.fuse, those lines as the second opinion."""
-    sung = heard_words(st, "lead")
-    lines, _ = _lyrics_module().fit_to_sung(texts, sung)
-    by_text = iter(lines)
-    placed = [next((ln for ln in by_text if ln["text"] == t), None) for t in texts]
-    logp, spf, dictionary = emis(st, "lead")
-    rows = lyric_align.fuse(logp, texts, dictionary, spf, sung,
-                            also=[None if ln is None else (ln["start"], ln["end"]) for ln in placed])
-    return flat_rows(rows, texts)
-
-
-VARIANTS = {"careful": v_careful, "first_new": v_first_new, "prod": _prod(), "prod_h": _prod(True),
+VARIANTS = {"careful": v_careful, "prod": _prod(), "prod_h": _prod(True),
             "prod_ends": _prod(ends=True), "prod_h_ends": _prod(True, ends=True),
-            "fw_all": _first_whole("all"), "fw_heard": _first_whole("heard"), "fw_none": _first_whole("none"),
-            "fw_all_ends": _first_whole("all", True), "fw_none_ends": _first_whole("none", True), "careful_lead": v_careful_lead, "ends": v_ends, "first": v_first,
+            "first_whole": _first_whole("heard", True),
+            "fw_all": _first_whole("all"), "fw_heard": _first_whole("heard"), "fw_none": _first_whole("none"), "careful_lead": v_careful_lead, "ends": v_ends, "first": v_first,
             "star": _gap(None, line_frame=0.0), "gap3": _gap(3.0, line_frame=0.0),
             "gap3_lead": _gap(3.0, "lead", line_frame=0.0),
             "lf02": _gap(3.0, line_frame=0.02), "lf05": _gap(3.0, line_frame=0.05), "lf10": _gap(3.0, line_frame=0.1),

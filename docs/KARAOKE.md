@@ -90,7 +90,7 @@ for the laptop rig (owner: the birthday karaoke on 5 Dec). Capability `karaoke`;
 | Speaker delay | `routes/karaoke/calibrate.py`: chirps from the output windows, timed by show_service's live mic samples (WS `/v1/levels?wave`) |
 | Lyrics and alignment | `routes/karaoke/lyrics.py`: LRC → lines; `best_fit`: the upload that fits what is sung, timed to it |
 | Hearing the vocal | `tools/karaoke/transcribe.py` (Whisper large-v3-turbo on the lead vocal: every sung word and when). The engine is faster-whisper (CTranslate2) since 1 Dec: 6-15 s a song with start-up and ~2 GB of GPU 0, where openai-whisper took 24-44 s and 3.6-5.6 GB on an idle GPU (60-164 s in real preparations, paced under live TVs). Greedy with the temperature ladder, no voice detector (Silero's drops singing), the language judged from the loudest 30 s (an intro is no guide), seeded so a song is heard the same way each time; paced through `gpu_pace.Pacer` after each CTranslate2 call. openai-whisper stays as the fallback (`SM_KARAOKE_HEAR=whisper` or `--engine whisper`; used by itself if the fast engine fails). Measurements below ("Hearing the vocal: the engines") |
-| Word timing | `tools/karaoke/align.py` (MMS forced alignment, each line's words within the line) |
+| Word timing | `tools/karaoke/align.py --heard` (MMS_FA: the whole lyrics over the lead vocal at once, by `tools/karaoke/lyric_align.py`, as the careful pass does on every voice; line by line only where no words were heard) |
 | The careful pass | `tools/karaoke/refine.py` (every voice out, heard, the whole lyrics placed at once by `tools/karaoke/lyric_align.py`); `worker.refine`. How well it times words: "Measuring the word timing", below |
 | Sync eval | `tools/karaoke/evals/sync_eval.py`: a headless display page on a fake clock; sound vs lyrics, and (with a Gemini key) the model's verdict on 10 s clips |
 | Room evals (act on the room) | `room_e2e.py` (mode, add, play, screens, mic, stop), `sonos_e2e.py` (the Sonos's controls and lyric sync by mic), `soak_e2e.py` (a session under load: new songs downloaded and prepared while others are sung on both TVs; renderer, TV pages, mic, CPU clock, answer times). All take `--volume`. `scripts/overnight-e2e --at 03:00` books them with every test suite and emails the report |
@@ -174,7 +174,9 @@ for the laptop rig (owner: the birthday karaoke on 5 Dec). Capability `karaoke`;
   separated lead vocal (`sung.json` beside the song), every upload's words are matched to it in order (the longest
   common run of words, so each chorus goes to its own repeat), the one matching the most sung words wins (at least
   35% of them), and each line starts when it is sung; lines nobody was heard singing go between their neighbours.
-  None fits: the lines are what Whisper heard. Then each word is timed and the line starts at its first word.
+  None fits: the lines are what Whisper heard. Then each word is timed and the line starts at its first word:
+  the whole lyrics at once over the lead vocal (3 Dec; "Measuring the word timing", below), so a line the fit put
+  in the wrong repeat of a chorus goes where its words are (`lyrics.place_at_words`).
   Retry redoes a song through all of it. Lines nobody was heard singing keep the upload's own timing, moved by the
   shift of the heard lines round them (past the last heard line, the median shift of the last five), and a heard
   line far from its neighbours' shift (over 4 s) is a stray match and is placed the same way (27 Nov: Hey Jude's
@@ -411,9 +413,9 @@ CUDA_VISIBLE_DEVICES=1 ~/.venvs/sm-karaoke-cu126/bin/python tools/karaoke/evals/
 
 The first run separates and hears every song (about an hour on the P4000); stems, hearings and the model's reading
 of each song are kept beside the data, so later runs take minutes and need no GPU (`CUDA_VISIBLE_DEVICES=""`).
-`--variants` names what to measure (`VARIANTS` in the file: `new` is the careful pass, `prod_h` the same with the
-first pass's own lines as the second opinion, as the worker runs it, `careful` the careful pass until 3 Dec,
-`first` the first pass line by line).
+`--variants` names what to measure (`VARIANTS` in the file: `new` is the careful pass, `prod_h_ends` the same with
+the first pass's own lines as the second opinion, as the worker runs it, `careful` the careful pass until 3 Dec,
+`first_whole` the first pass, `first` the first pass until 3 Dec, line by line).
 
 **What was wrong** (3 Dec). The careful pass gave the aligner a free "anything" token before every line, for
 singing that isn't in the lyrics. Wherever the model read the words poorly (a choir, rap, "whoa oh oh") the free
@@ -446,7 +448,8 @@ as opinions cost accuracy (0.32 s against 0.25 s).
 
 | | AAE | starts within 0.1 s | within 0.3 s | over 3 s out | ends within 0.3 s | short |
 |---|---|---|---|---|---|---|
-| First pass (lead stem, line by line) | 1.15 s | 67.5% | 79.2% | | 73.5% | 23.6% |
+| First pass until 3 Dec (lead stem, line by line) | 1.15 s | 67.5% | 79.2% | 8.0% | 73.5% | 23.6% |
+| First pass now (lead stem, the whole lyrics at once) | 0.74 s | 72.3% | 85.2% | 6.0% | 83.5% | 10.3% |
 | Careful pass until 3 Dec | 0.64 s | 77.0% | 89.4% | 5.1% | 83.9% | 16.1% |
 | Careful pass now | 0.25 s | 81.9% | 95.0% | 0.7% | 92.0% | 4.1% |
 
@@ -457,6 +460,14 @@ The same alignment over the lead stem alone is clearly worse (74% within 0.1 s),
 whole careful pass, not a quick pass over the stems it has. Six library songs through it (lines starting within 2 s
 of where they were heard): Celebration 35 → 44 of 48, Who Let the Dogs Out 34 → 48 of 54, Say My Name 61 → 66 of
 76, Toxic 30 → 35 of 38, Saturday Night 10 → 11 of 16, bad guy 43 of 44 both times.
+
+**The first pass** runs the same alignment over the lead vocal (`align.py --heard`), with what Whisper heard there
+and the lines the fit placed by the upload's times as the second opinion. The lead vocal lacks what the backing
+voices sing, so it stays the rougher of the two (the table), and on the test songs, which have no upload times,
+some got worse (a rap, 82% → 68% within 0.3 s) while the worst got much better (5.8 → 0.06 s). On 19 library songs,
+with their uploads' times, against the careful pass's timing: lines over 3 s from it 161 → 50 of 912, over 1 s
+266 → 106, no song worse (Cha Cha Slide 67 → 0 of 160 lines over 3 s; bad guy 32 → 14 of 47). A song added while
+the careful pass's GPU renders a screen keeps this timing until the screen is off.
 
 ## Not yet
 
