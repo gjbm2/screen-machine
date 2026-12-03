@@ -1424,6 +1424,21 @@ def choose_from_bucket(publish_destination_id: str, mode: str, bucket=None, tag:
                     debug(f"Found current image by basename at position {current_pos}")
                     break
         
+        if current_pos < 0 and current_image:
+            # a still's clip is on the screen (its "gentle life" mp4 goes up after it): step from its still, not from
+            # the start (owner, 3 Dec: pressing next went back to the first card each time a clip had come in)
+            try:
+                from routes.bucket_api import bucket_path
+                from routes.utils import sidecar_path
+                side = json.loads(sidecar_path(bucket_path(publish_destination_id) / os.path.basename(current_image))
+                                  .read_text("utf-8"))
+                still = side.get("still") if isinstance(side, dict) else None
+            except Exception:
+                still = None
+            if still in favorites:
+                current_pos = favorites.index(still)
+                debug(f"Current image is the clip of {still}, at position {current_pos}")
+
         if current_pos >= 0:
             if mode == "Next":
                 next_pos = (current_pos + 1) % len(favorites)
@@ -1436,11 +1451,14 @@ def choose_from_bucket(publish_destination_id: str, mode: str, bucket=None, tag:
         else:
             filename = favorites[0]
             debug(f"Current image not found in favorites. Using first favorite: {filename}")
+    elif mode == "Fair":    # airtime shared by weight, the votes counted (routes/bucket_select.py "fair shares")
+        filename = bucket_select.fair_pick(publish_destination_id, favorites)
+        debug(f"Fair mode - selected: {filename}")
     else:  # mode == "Random"
         filename = random.choice(favorites)
         debug(f"Random mode - selected: {filename}")
 
-    return {"filename": filename, "bucket": where.get(filename, bucket)}
+    return {"filename": filename, "bucket": where.get(filename, bucket), "pool": favorites}
 
 
 def display_from_bucket(
@@ -1458,7 +1476,7 @@ def display_from_bucket(
     
     Args:
         publish_destination_id: ID of the destination to display to
-        mode: Display mode - "Next", "Random", "Previous", or "Blank"
+        mode: Display mode - "Next", "Random", "Previous", "Fair" (airtime shared by weight and votes), or "Blank"
         silent: If True, suppress overlay display
         bucket: whose favourites (default the destination's own), e.g. the Library's (owner, 25 Nov: "show
             favourites from library"); a still's clip comes with it as from any bucket
@@ -1484,9 +1502,9 @@ def display_from_bucket(
     bucket = buckets[0]
     debug(f"display_from_bucket called for {publish_destination_id} with mode={mode}, silent={silent}")
     
-    if mode not in ["Next", "Random", "Previous", "Blank"]:
-        error(f"Invalid display mode: {mode}. Must be 'Next', 'Random', 'Previous', or 'Blank'.")
-        return {"success": False, "error": f"Invalid display mode: {mode}. Must be 'Next', 'Random', 'Previous', or 'Blank'."}
+    if mode not in ["Next", "Random", "Previous", "Fair", "Blank"]:
+        error(f"Invalid display mode: {mode}. Must be 'Next', 'Random', 'Previous', 'Fair', or 'Blank'.")
+        return {"success": False, "error": f"Invalid display mode: {mode}. Must be 'Next', 'Random', 'Previous', 'Fair', or 'Blank'."}
 
     if mode == "Blank":
         debug(f"Using blank mode for {publish_destination_id}")
@@ -1523,4 +1541,10 @@ def display_from_bucket(
     )
     
     debug(f"publish_to_destination result: {'success' if result.get('success') else 'failed'}")
+    if mode == "Fair" and result.get("success"):
+        from routes import bucket_select
+        try:
+            bucket_select.fair_shown(publish_destination_id, chosen.get("pool") or [], filename, image_path.parent)
+        except Exception as e:
+            error(f"Fair share not noted for {publish_destination_id}: {e}")
     return result

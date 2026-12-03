@@ -167,11 +167,15 @@ def spec(base):
                               "date and time"},
                     "payload": {"type": "object", "description": "Whatever the schedule that takes it needs (up to "
                                 "16 KB). Agreed between the sender and that schedule; this API doesn't read it"},
-                    "display_name": {"type": "string", "maxLength": 120}}},
+                    "display_name": {"type": "string", "maxLength": 120},
+                    "votes": {"type": "integer", "minimum": 0, "maximum": 10000, "description": "The people who "
+                              "liked it (e.g. Slack thumbs): its card gets more airtime (1 + the square root of the "
+                              "votes, against 1). A change never draws the card again; absent keeps the last"}}},
                 "Event": {"type": "object", "properties": {
                     "id": {"type": "string"}, "object": {"const": "event"}, "event": {"type": "string"},
                     "scope": {"type": "string"}, "from": {"type": "string"}, "until": {"type": "string"},
                     "payload": {"type": "object"}, "display_name": {"type": ["string", "null"]},
+                    "votes": {"type": "integer"},
                     "state": {"enum": ["waiting", "open", "over", "withdrawn"]},
                     "taken": {"type": "object", "description": "Each screen the scope reached: true once a schedule "
                               "there took it (or it lapsed untaken)"},

@@ -190,3 +190,98 @@ def pool(bucket: str, tag: Optional[str] = None, now: Optional[datetime] = None,
                 _warned.add(where)
                 warning(f"{where}: its showing window can't be read ({FROM}={start!r}, {UNTIL}={end!r}); not shown")
     return {"files": files, "candidates": candidates}
+
+
+# ---------------------------------------------------------------- fair shares (owner, 3 Dec)
+# "Fair" (a display mode) shares a screen's airtime among the pictures in the pool, by weight, instead of a dice roll:
+# Random let one card come up eight times in a day and another never (owner, 3 Dec: "I keep seeing the november
+# results, but not the others"). It is stride scheduling: each picture has a pass, the lowest goes up next and its pass
+# then moves on by 1 / its weight, so over a day each picture's showings are in proportion to its weight. One that
+# joins the pool starts level with the lowest there (a new card doesn't take every slot until it has caught up, and
+# one that has been up for days has no head start). Ties go to the one shown longest ago, then in made order.
+#
+# A picture's weight is 1 + the square root of its votes: votes are kept per tag (VOTES; the events door writes an
+# item's Slack thumbs under its id tag, which every version of its card carries), so 4 votes is three times the
+# airtime of none and 9 is four times; a popular card gets more, never all of it.
+
+import math
+import threading
+
+_share_lock = threading.Lock()
+
+
+def _state_file(name: str) -> Path:
+    import smconfig
+    return Path(smconfig.state(name))
+
+
+def _read(name: str) -> dict:
+    try:
+        d = json.loads(_state_file(name).read_text("utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write(name: str, data: dict) -> None:
+    p = _state_file(name)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(f".{p.name}.tmp")
+    tmp.write_text(json.dumps(data, indent=1, sort_keys=True), "utf-8")
+    tmp.replace(p)
+
+
+def set_votes(tag: str, votes: int) -> None:
+    """An item's votes, under its tag (normalised as the sidecars carry it)."""
+    tag = normalise_tag(tag)
+    if not tag:
+        return
+    with _share_lock:
+        d = _read("votes.json")
+        if votes:
+            d[tag] = int(votes)
+        else:
+            d.pop(tag, None)
+        _write("votes.json", d)
+
+
+def weight(tags) -> float:
+    votes = _read("votes.json")
+    best = max([int(votes.get(t) or 0) for t in tags or ()] or [0])
+    return 1.0 + math.sqrt(max(0, best))
+
+
+def _passes(ledger: dict, files) -> dict:
+    known = [ledger[f]["pass"] for f in files if isinstance(ledger.get(f), dict)]
+    floor = min(known) if known else 0.0
+    return {f: max(floor, ledger[f]["pass"]) if isinstance(ledger.get(f), dict) else floor for f in files}
+
+
+def fair_pick(screen: str, files: list) -> Optional[str]:
+    """Which of `files` (in made order) the screen's fair share puts up next. Changes nothing."""
+    if not files:
+        return None
+    ledger = _read("shares.json").get(screen) or {}
+    passes = _passes(ledger, files)
+    order = {f: i for i, f in enumerate(files)}
+    return min(files, key=lambda f: (round(passes[f], 9), (ledger.get(f) or {}).get("last") or "", order[f]))
+
+
+def fair_shown(screen: str, files: list, shown: str, folder: Path) -> None:
+    """Note that `shown` (one of `files`, the pool it was chosen from) went up on the screen."""
+    with _share_lock:
+        all_ = _read("shares.json")
+        ledger = all_.get(screen) or {}
+        passes = _passes(ledger, files)
+        for f in files:            # each one in the pool takes its place now, so the ones not shown yet keep theirs
+            if not isinstance(ledger.get(f), dict):
+                ledger[f] = {"pass": passes[f], "n": 0, "last": None}
+            else:
+                ledger[f]["pass"] = passes[f]
+        tags = _facts(folder / shown)[0]
+        mine = ledger.get(shown) if isinstance(ledger.get(shown), dict) else {}
+        ledger[shown] = {"pass": passes.get(shown, 0.0) + 1.0 / weight(tags), "n": int(mine.get("n") or 0) + 1,
+                         "last": datetime.now().isoformat(timespec="seconds")}
+        # forget pictures that are gone from the folder
+        all_[screen] = {f: v for f, v in ledger.items() if (folder / f).exists() or f in files}
+        _write("shares.json", all_)

@@ -116,6 +116,23 @@ def test_a_changed_body_withdraws_the_untaken_copies_and_sends_it_again(house):
     assert queued("cloud")[0].unique_id != first and len(queued("the-beast")) == 1
 
 
+def test_votes_are_kept_and_given_to_the_cards_without_drawing_again(house, monkeypatch):
+    """Slack thumbs (owner, 3 Dec: "upvotes ... increase how much airtime the cards get"): votes on a PUT go to the
+    screens' fair shares under the card's id tag; a change in votes alone is not a change in the item."""
+    given = []
+    monkeypatch.setattr(events.bucket_select, "set_votes", lambda tag, n: given.append((tag, n)))
+    item = {**CARD, "payload": {**CARD["payload"], "id": "slack-1.2-0"}}
+    assert house.api.put("/api/v1/events/a", json=item).get_json()["votes"] == 0
+    first = queued("cloud")[0].unique_id
+    body = house.api.put("/api/v1/events/a", json={**item, "votes": 4}).get_json()
+    assert (body["result"], body["votes"]) == ("unchanged", 4)
+    assert [e.unique_id for e in queued("cloud")] == [first]            # not sent again, not drawn again
+    assert house.api.put("/api/v1/events/a", json=item).get_json()["votes"] == 4    # absent keeps them
+    assert given == [("slack-1.2-0", 4), ("slack-1.2-0", 4)]
+    for bad in (-1, 1.5, True, "3", 10001):
+        assert house.api.put("/api/v1/events/a", json={**item, "votes": bad}).status_code == 400
+
+
 def test_delete_withdraws_what_no_schedule_has_taken(house, app):
     house.api.put("/api/v1/events/a", json=CARD)
     _, other = make_key(app, scopes=["generate", "events"], destinations=["the-beast"])

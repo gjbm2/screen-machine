@@ -733,8 +733,8 @@ def handle_animate(instruction, context, now, output, publish_destination):
 
 def handle_display(instruction, context, now, output, publish_destination):
     show = instruction["show"]
-    if show not in ["Next", "Random", "Previous", "Blank"]:
-        error_msg = f"Invalid display mode: {show}. Must be 'Next', 'Random', 'Previous', or 'Blank'."
+    if show not in ["Next", "Random", "Previous", "Fair", "Blank"]:
+        error_msg = f"Invalid display mode: {show}. Must be 'Next', 'Random', 'Previous', 'Fair', or 'Blank'."
         log_schedule(error_msg, publish_destination, now, output)
         return False
 

@@ -460,3 +460,51 @@ def test_next_steps_through_the_days_set_and_the_cards_being_shown(bucket):
                             "20261203-0900-cake.jpg", "20261202-2351-jin.mp4"]
     publisher.display_from_bucket("beast", "Previous", tag="approved", day="latest", also_tag="work-card")
     assert bucket.shown[-1] == "20261203-0900-cake.jpg"
+
+
+def test_next_steps_on_from_a_still_whose_clip_is_playing(bucket):
+    """A day-set still's clip goes up after it; next then went back to the first card (owner, 3 Dec: "I keep seeing
+    the november results"). It steps on from the clip's still."""
+    card = {"tags": ["work-card"], "show_from": "2026-12-01T00:00:00", "show_until": "2099-01-01T00:00:00"}
+    bucket("beast", {"20261201-nov.jpg": card, "20261203-0601-a.jpg": DAY, "20261203-0602-b.jpg": DAY,
+                     "20261203-0610-a-clip.mp4": {"still": "20261203-0601-a.jpg"}})
+    publisher.display_from_bucket("beast", "Next", tag="approved", day="latest", also_tag="work-card")
+    publisher.display_from_bucket("beast", "Next", tag="approved", day="latest", also_tag="work-card")
+    assert bucket.shown[-1] == "20261203-0601-a.jpg"
+    bucket.shown.append("20261203-0610-a-clip.mp4")          # its clip came in
+    publisher.display_from_bucket("beast", "Next", tag="approved", day="latest", also_tag="work-card")
+    assert bucket.shown[-1] == "20261203-0602-b.jpg"
+
+
+@pytest.fixture
+def shares(monkeypatch, tmp_path):
+    monkeypatch.setattr(bs, "_state_file", lambda name: tmp_path / "state" / name)
+
+
+def test_fair_shares_the_cards_by_votes_and_a_newcomer_starts_level(bucket, shares):
+    """Fair (owner, 3 Dec: some cards never showed under Random; votes give more airtime): each in turn, by weight
+    (1 + sqrt(votes)); a card that joins later doesn't take every slot until it has caught up."""
+    card = lambda i: {"tags": ["work-card", i], "show_from": "2026-12-01T00:00:00", "show_until": "2099-01-01"}
+    folder = bucket("beast", {"20261201-nov.jpg": card("nov"), "20261202-bowl.jpg": card("bowl"),
+                              "20261202-cactus.jpg": card("cactus")})
+    for _ in range(6):
+        publisher.display_from_bucket("beast", "Fair", tag="work-card")
+    assert sorted(bucket.shown) == sorted(["20261201-nov.jpg", "20261202-bowl.jpg", "20261202-cactus.jpg"] * 2)
+    assert bucket.shown[:3] == ["20261201-nov.jpg", "20261202-bowl.jpg", "20261202-cactus.jpg"]
+
+    (folder / "20261203-jin.mp4").write_bytes(b"video")       # a new card, after the others have had 2 each
+    (folder / "20261203-jin.mp4.json").write_text(json.dumps(card("jin")))
+    bs.set_votes("jin", 9)                                     # 9 thumbs: weight 4
+    del bucket.shown[:]
+    for _ in range(14):
+        publisher.display_from_bucket("beast", "Fair", tag="work-card")
+    counts = {f: bucket.shown.count(f) for f in set(bucket.shown)}
+    assert counts == {"20261203-jin.mp4": 8, "20261201-nov.jpg": 2, "20261202-bowl.jpg": 2,
+                      "20261202-cactus.jpg": 2}
+    assert bucket.shown[0] == "20261203-jin.mp4"
+    # it's spread through, not all at once
+    assert "20261203-jin.mp4" in bucket.shown[-4:] and "20261203-jin.mp4" in bucket.shown[:4]
+
+    # choosing (the replay's sandbox walk) changes nothing
+    pick = publisher.choose_from_bucket("beast", "Fair", tag="work-card")["filename"]
+    assert publisher.choose_from_bucket("beast", "Fair", tag="work-card")["filename"] == pick

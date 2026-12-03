@@ -30,7 +30,8 @@ PREFIX = "feed."
 WITHDRAWN = "feed_withdrawn"     # the door's own event (no dot: neither a sender's name nor a `feed.*` trigger reaches it)
 ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$")
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,59}$")
-FIELDS = {"event", "scope", "from", "until", "payload", "display_name"}
+FIELDS = {"event", "scope", "from", "until", "payload", "display_name", "votes"}
+MAX_VOTES = 10000
 MAX_PAYLOAD = 16 * 1024
 MAX_DAYS = 400               # how far ahead an event may end
 _ready = {"db": None}
@@ -44,6 +45,8 @@ def _conn():
                    " scope TEXT NOT NULL, active_from TEXT NOT NULL, expires TEXT NOT NULL, payload TEXT,"
                    " display_name TEXT, sent TEXT NOT NULL, created_at REAL NOT NULL, updated_at REAL NOT NULL,"
                    " withdrawn_at REAL, PRIMARY KEY (key_id, id))")
+        if "votes" not in [r[1] for r in db.execute("PRAGMA table_info(api_events)")]:
+            db.execute("ALTER TABLE api_events ADD COLUMN votes INTEGER")
         _ready["db"] = db
     return db
 
@@ -130,13 +133,18 @@ def check(body, key, local=False, now=None):
     display = body.get("display_name")
     if display is not None and (not isinstance(display, str) or len(display) > 120):
         raise Refused("bad_request", "display_name is text of up to 120 characters")
+    # votes (owner, 3 Dec): the people who liked the post (Slack thumbs); more airtime for its card. Not part of what
+    # the item is, so a change never draws the card again (_hash leaves it out); absent = as it was
+    votes = body.get("votes")
+    if votes is not None and (isinstance(votes, bool) or not isinstance(votes, int) or not 0 <= votes <= MAX_VOTES):
+        raise Refused("bad_request", f"votes is a whole number from 0 to {MAX_VOTES}")
     # a draft (payload.draft: a picture to make now and show later, when it is approved) is delivered at once, however
     # far ahead its `from` is: the schedule makes its card without showing it (owner, 1 Dec; notion-bot 056)
     if payload.get("draft") is True and start > now:
         start = now
     return {"event": PREFIX + name, "scope": scope, "from": body.get("from"),
             "active_from": start.replace(microsecond=0), "expires": end.replace(microsecond=0),
-            "payload": payload, "display_name": display}
+            "payload": payload, "display_name": display, "votes": votes}
 
 
 def _hash(asked):
@@ -201,7 +209,8 @@ def put(key_id, event_id, asked):
     h = _hash(asked)
     old = get(key_id, event_id)
     if old and old["hash"] == h and not old["withdrawn_at"]:
-        return old, "unchanged"
+        _set_votes(key_id, event_id, asked.get("votes"), old)
+        return get(key_id, event_id), "unchanged"
     if old and not old["withdrawn_at"]:
         _withdraw_copies(old["sent"])
     sent = _throw(asked)
@@ -214,7 +223,24 @@ def put(key_id, event_id, asked):
                     asked["expires"].isoformat(), json.dumps(asked["payload"]), asked["display_name"],
                     json.dumps(sent), old["created_at"] if old else now, now))
         db.commit()
+    _set_votes(key_id, event_id, asked.get("votes"), old)
     return get(key_id, event_id), ("replaced" if old else "created")
+
+
+def _set_votes(key_id, event_id, votes, old):
+    """Keep an item's votes (None: as they were) and give them to the screens' fair shares, under its id tag, which
+    every version of its card carries (routes/bucket_select.py "fair shares")."""
+    if votes is None:
+        votes = (old or {}).get("votes")
+        if votes is None:
+            return
+    with spaces._lock:
+        db = _conn()
+        db.execute("UPDATE api_events SET votes=? WHERE key_id=? AND id=?", (int(votes), key_id, event_id))
+        db.commit()
+    row = get(key_id, event_id) or {}
+    tag = (row.get("payload") or {}).get("id") if isinstance(row.get("payload"), dict) else None
+    bucket_select.set_votes(str(tag or event_id), int(votes))   # the schedule tags a card with payload.id
 
 
 def _tell_takers(row, event_id, back):
@@ -369,7 +395,7 @@ def view(row, now=None, with_cards=False):
     state = ("withdrawn" if row["withdrawn_at"] else "over" if end <= now else "waiting" if start > now else "open")
     return {"id": row["id"], "object": "event", "event": row["event"], "scope": row["scope"],
             "from": row["active_from"], "until": row["expires"], "payload": row["payload"],
-            "display_name": row["display_name"], "state": state,
+            "display_name": row["display_name"], "state": state, "votes": row.get("votes") or 0,
             # each screen the scope reached: true once a schedule there took it (or it lapsed untaken)
             "taken": {dest: dest not in waiting for dest in row["sent"]},
             # one item's GET only: each reads its screens' folders (1 Dec: in the listing it timed out the bot)

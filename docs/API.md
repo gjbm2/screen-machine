@@ -132,6 +132,15 @@ with a `kind` and `text`) whose current version has no card there (2 Dec: a Flas
 draft's drawing lost it). the-beast's and devtest's `feed.*` card trigger is urgent, so a card is drawn behind the
 step in hand, not behind the whole morning commission.
 
+**Votes.** `votes` (a whole number, 0 to 10000) is the people who liked the item, e.g. its Slack post's thumbs
+(owner, 3 Dec). It isn't part of the item: a PUT whose only change is `votes` is `unchanged` and draws nothing
+again, and a PUT without it keeps the last. The door gives it to the screens under the card's id tag
+(`payload.id`, else the item's id), and a display step with `show: Fair` shares the screen's airtime among the cards
+by weight, 1 + the square root of the votes: 4 votes is three times the airtime of none, 9 is four times. Fair takes
+them in turn (stride scheduling, `routes/bucket_select.py` "fair shares"; its record is `shares.json` and `votes.json`
+in the state folder), and a card that joins starts level with the rest. the-beast's card slots (:05 and :35, 08:05
+to 18:00) are Fair.
+
 Code: `routes/api_v1/events.py` (the door's own record is `api_events` in `accounts.db`). Tests:
 `tests/unit/test_api_v1_events.py`.
 
