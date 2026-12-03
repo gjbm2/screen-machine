@@ -36,7 +36,7 @@
       "label": "Event",
       "icon": "sparkles",
       "voice": "event",
-      "_note": "The evening's background (owner, 2 Dec): background Sonos at a sensible volume (25), the art on the screens, the Hue lamps low and the DMX lights (the GigBARs' spots: slow gobos on the ceiling) following the music at the dinner feel (energy 0.15-0.45, no strobes, no beat flashes); no glitterball, no pinspots, AI listening off. The playlist is the owner's pick (Sonos music row: add it in the mode's editor). Auto goes to Piano from here when the pianist plays (Piano's from) and back here 2 min after she stops; Piano pauses the music and puts it back where it was. Sonos (owner, 3 Dec): the drawing room joins the Library's group, so Event's music plays in the snug, library and drawing room together (group Snug with Library once in the Sonos app); every livelier mode takes the drawing room out of the group, the others playing on, and Event puts it back in.",
+      "_note": "The evening's background (owner, 2 Dec): background Sonos at a sensible volume (25), the art on the screens, the Hue lamps low and the DMX lights (the GigBARs' spots: slow gobos on the ceiling) following the music at the dinner feel (energy 0.15-0.45, no strobes, no beat flashes); no glitterball, no pinspots, AI listening off. The playlist is the owner's pick (Sonos music row: add it in the mode's editor). Auto goes to Piano from here when the pianist plays (Piano's from) and back here 2 min after she stops; Piano pauses the music and puts it back where it was.",
       "state": {
         "show.mic": {
           "set": true,
@@ -77,12 +77,6 @@
         },
         "pinspots.main": {
           "set": "off",
-          "restore": true
-        },
-        "sonos.drawing-room.group": {
-          "set": {
-            "with": "Library"
-          },
           "restore": true
         },
         "sonos.drawing-room.volume": {
@@ -142,7 +136,7 @@
     "piano": {
       "label": "Piano",
       "voice": "piano",
-      "_note": "Owner 15 Oct: the Art Director picks only from the piano scenes, scene_tags [piano] (a closed set: presets tagged modes: [piano], e.g. the waterfall and note fluid, which listen to the Steinway's MIDI); gentle direction and slow crossfades, the piano's own dynamics steer the rest. Sonos fades out and pauses; both are put back afterwards, so whichever mode comes next (unless it sets the music itself) resumes what was playing at its old volume. Nothing playing before: nothing is stored or stopped (owner, 16 Oct). For the evening (owner, 2 Dec): Auto may start it from Event too, it goes back after 2 min of quiet (\"revert after 120s or whatever\"), and the DMX lights (the GigBARs' spots and gobos) follow it at the notes feel: no strobes, no beat flashes, the dynamics steering; without this row Event's lights went back to how they were before Event the moment she started. The drawing room's Sonos leaves any group it is in (owner, 3 Dec: the snug and library keep the background music), put back afterwards; grouped, its music is the group's, so it is not paused or stored here.",
+      "_note": "Owner 15 Oct: the Art Director picks only from the piano scenes, scene_tags [piano] (a closed set: presets tagged modes: [piano], e.g. the waterfall and note fluid, which listen to the Steinway's MIDI); gentle direction and slow crossfades, the piano's own dynamics steer the rest. Sonos fades out and pauses; both are put back afterwards, so whichever mode comes next (unless it sets the music itself) resumes what was playing at its old volume. Nothing playing before: nothing is stored or stopped (owner, 16 Oct). For the evening (owner, 2 Dec): Auto may start it from Event too, it goes back after 2 min of quiet (\"revert after 120s or whatever\"), and the DMX lights (the GigBARs' spots and gobos) follow it at the notes feel: no strobes, no beat flashes, the dynamics steering; without this row Event's lights went back to how they were before Event the moment she started.",
       "state": {
         "drawing-room:screens": {
           "live": {
@@ -175,10 +169,6 @@
           "set": "dmx",
           "restore": true
         },
-        "sonos.drawing-room.group": {
-          "set": "alone",
-          "restore": true
-        },
         "sonos.drawing-room.playback": {
           "set": "paused",
           "restore": true,
@@ -199,11 +189,6 @@
               },
               {
                 "uri": "http://*/show/api/v1/piano/stream/*"
-              }
-            ],
-            "sonos.drawing-room.group": [
-              {
-                "with": "*"
               }
             ]
           }
@@ -469,7 +454,7 @@
       "label": "Party",
       "icon": "party",
       "voice": "party",
-      "_note": "Ambient with more excitement: no scene named (owner, 15 Oct: the Art Director picks scenes, effects and transitions). The director steers by direction: energy 0.8, euphoric/playful/bright, wild transitions, over its whole vetted pool; the music trims it. The glitterball is stopped (owner, 15 Oct 22:46); its speed is set to medium for when it is switched on. The Sonos at 40 (owner, 2 Dec), put back on leaving; the music itself is left as it is (a playlist put back after Party piano or Karaoke carries on). The drawing room's Sonos leaves any group it is in (owner, 3 Dec: the snug and library keep Event's background music), put back afterwards.",
+      "_note": "Ambient with more excitement: no scene named (owner, 15 Oct: the Art Director picks scenes, effects and transitions). The director steers by direction: energy 0.8, euphoric/playful/bright, wild transitions, over its whole vetted pool; the music trims it. The glitterball is stopped (owner, 15 Oct 22:46); its speed is set to medium for when it is switched on. The Sonos at 40 (owner, 2 Dec), put back on leaving; the music itself is left as it is (a playlist put back after Party piano or Karaoke carries on).",
       "state": {
         "show.mic": {
           "set": true,
@@ -482,10 +467,6 @@
           },
           "restore": true,
           "policy": "ignore"
-        },
-        "sonos.drawing-room.group": {
-          "set": "alone",
-          "restore": true
         },
         "sonos.drawing-room.volume": {
           "set": 40,
@@ -586,7 +567,7 @@
       "label": "Party piano",
       "icon": "piano",
       "voice": "party piano",
-      "_note": "Party with the pianist playing (owner, 2 Dec: set 3, 'she will amp it up'): everything Party does (screens live and wild, lamps, DMX lights, the director working the glitterball and pinspots, strobes on big moments), but the Sonos paused and at 0 as Piano does, and put back afterwards. Party itself doesn't touch the Sonos, so going Piano -> Party mid-set put Event's playlist back on at 25 over her playing. When she wraps, play a playlist from the Music card and stay here, or pick Party. The drawing room's Sonos leaves any group it is in (owner, 3 Dec: the snug and library keep the background music), put back afterwards; grouped, its music is the group's, so it is not paused or stored here.",
+      "_note": "Party with the pianist playing (owner, 2 Dec: set 3, 'she will amp it up'): everything Party does (screens live and wild, lamps, DMX lights, the director working the glitterball and pinspots, strobes on big moments), but the Sonos paused and at 0 as Piano does, and put back afterwards. Party itself doesn't touch the Sonos, so going Piano -> Party mid-set put Event's playlist back on at 25 over her playing. When she wraps, play a playlist from the Music card and stay here, or pick Party.",
       "state": {
         "show.mic": {
           "set": true,
@@ -599,10 +580,6 @@
           },
           "restore": true,
           "policy": "ignore"
-        },
-        "sonos.drawing-room.group": {
-          "set": "alone",
-          "restore": true
         },
         "sonos.drawing-room.playback": {
           "set": "paused",
@@ -624,11 +601,6 @@
               },
               {
                 "uri": "http://*/show/api/v1/piano/stream/*"
-              }
-            ],
-            "sonos.drawing-room.group": [
-              {
-                "with": "*"
               }
             ]
           }
@@ -744,7 +716,7 @@
       "label": "Disco",
       "icon": "disco",
       "voice": "disco",
-      "_note": "No scene named: the director steers by direction (energy 0.9, euphoric/geometric, lively transitions) over its whole pool. The glitterball spins fast. Sonos is left alone (owner, 16 Oct: no invented values; pick a favourite in the editor if Disco should start music). The glitterball is the star (owner, 28 Oct): the pinspots light it, and the screens and lamps are dimmed (Brightness) so they don't compete. The drawing room's Sonos leaves any group it is in (owner, 3 Dec: the snug and library keep Event's background music), put back afterwards. The Sonos at 50 (owner, 3 Dec), put back on leaving; a change by hand is remembered for next time.",
+      "_note": "No scene named: the director steers by direction (energy 0.9, euphoric/geometric, lively transitions) over its whole pool. The glitterball spins fast. Sonos is left alone (owner, 16 Oct: no invented values; pick a favourite in the editor if Disco should start music). The glitterball is the star (owner, 28 Oct): the pinspots light it, and the screens and lamps are dimmed (Brightness) so they don't compete. The Sonos at 50 (owner, 3 Dec), put back on leaving; a change by hand is remembered for next time.",
       "state": {
         "show.mic": {
           "set": true,
@@ -803,10 +775,6 @@
         },
         "light": {
           "set": "dmx",
-          "restore": true
-        },
-        "sonos.drawing-room.group": {
-          "set": "alone",
           "restore": true
         },
         "sonos.drawing-room.volume": {
@@ -883,7 +851,7 @@
     "karaoke": {
       "label": "Karaoke",
       "icon": "music",
-      "_note": "The karaoke mode (owner, 26-27 Nov: karaoke is a switch on every mode, false on all but the one labelled Karaoke; docs/KARAOKE.md): entering it starts the karaoke player, leaving it stops it, and a song started from the karaoke panel takes the room into it. As the laptop's: the screens live with the art director picking (karaoke screen per Settings), the singalong feel (vivid palettes, haze light, strobes on a few big moments) with AI listening off. As Party for this room, but the blinds left alone (owner, 28 Nov: \"take blinds out of karaoke mode\"): TV input, lamps and DMX lights (the GigBARs) from the show, the director working the glitterball and pinspots (both start off). The Sonos is set to 50 (owner, 28 Nov: \"karaoke mode should set sonos levels to 50% or something sensible ... else there's no music\"; the Piano mode leaves it at 0) and put back on leaving; the karaoke sound goes where Settings says. Its director.light_scenes tag (modes:singalong) picks out the light scenes written for Karaoke alone (light_scenes.yaml tags.modes: the singer's spot while the room waits, the next singer's glide), as the laptop's (28 Nov). The music playing when it starts (a Party playlist) is paused and put back where it was on leaving (owner, 2 Dec: late karaoke after dancing, then back to Party or Disco), as Piano does; meanwhile the karaoke's own quiet background music plays between songs. Its own files (/audio/) and the piano's are never stored, so they are never put back. The drawing room's Sonos leaves any group it is in (owner, 3 Dec: the snug and library keep the background music), put back afterwards; grouped, its music is the group's, so it is not paused or stored here.",
+      "_note": "The karaoke mode (owner, 26-27 Nov: karaoke is a switch on every mode, false on all but the one labelled Karaoke; docs/KARAOKE.md): entering it starts the karaoke player, leaving it stops it, and a song started from the karaoke panel takes the room into it. As the laptop's: the screens live with the art director picking (karaoke screen per Settings), the singalong feel (vivid palettes, haze light, strobes on a few big moments) with AI listening off. As Party for this room, but the blinds left alone (owner, 28 Nov: \"take blinds out of karaoke mode\"): TV input, lamps and DMX lights (the GigBARs) from the show, the director working the glitterball and pinspots (both start off). The Sonos is set to 50 (owner, 28 Nov: \"karaoke mode should set sonos levels to 50% or something sensible ... else there's no music\"; the Piano mode leaves it at 0) and put back on leaving; the karaoke sound goes where Settings says. Its director.light_scenes tag (modes:singalong) picks out the light scenes written for Karaoke alone (light_scenes.yaml tags.modes: the singer's spot while the room waits, the next singer's glide), as the laptop's (28 Nov). The music playing when it starts (a Party playlist) is paused and put back where it was on leaving (owner, 2 Dec: late karaoke after dancing, then back to Party or Disco), as Piano does; meanwhile the karaoke's own quiet background music plays between songs. Its own files (/audio/) and the piano's are never stored, so they are never put back.",
       "state": {
         "show.mic": {
           "set": true,
@@ -902,10 +870,6 @@
           "restore": true,
           "policy": "ignore",
           "remember": true
-        },
-        "sonos.drawing-room.group": {
-          "set": "alone",
-          "restore": true
         },
         "sonos.drawing-room.playback": {
           "set": "paused",
@@ -930,11 +894,6 @@
               },
               {
                 "uri": "http://*/audio/*"
-              }
-            ],
-            "sonos.drawing-room.group": [
-              {
-                "with": "*"
               }
             ]
           }
