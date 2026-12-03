@@ -152,3 +152,22 @@ What a real run touches, and puts back:
   - a run directory with `samples.jsonl`, `pulses.json`, `meta.json` and `result.json`;
   - `deployments/<id>/calibration/latency.json` gets `outputs.hue.intensity` (all four lamps together) or `outputs.<lamp>.intensity` (a subset).
   - The show's Hue lead (show_service artnet_out `hue_latency_ms`) is set from these entries.
+
+## Smart plugs (`plug_cal.py`, 3 Dec)
+
+Owner, 3 Dec: "calibration cycles for tapo smart plug attached to xmas lights ... turn it off at chorus or at verse or whatever as a proper lighting layer and still hit the beat ... you can run the calibration cycle at ~3am".
+
+The same measurement for a plug switched through the show's own path: `PUT /api/v1/room/targets {plug.<id>: on|off}` → room_service → the plug driver (Tapo: local KLAP) → relay → the lights → the Yocto sensor. Time zero is the PUT leaving WSL (`zero: "PUT room targets sent (WSL)"`), on and off measured separately.
+
+```bash
+.venv/bin/python tools/room/latency_cal/plug_cal.py --dry-run     # guards, clock, a 3 s sensor read; never switches
+.venv/bin/python tools/room/latency_cal/plug_cal.py --yes         # a real run, still guarded (02:00-05:30 local)
+.venv/bin/python tools/room/latency_cal/plug_cal.py --reanalyse ~/.local/state/screen-machine/latency_cal/plug/runs/<run> --update-latest
+scripts/plug-cal-nightly [--install | --dry-run]                  # cron, 02:45 (# sm-plug-cal)
+```
+
+- **Guards** (it logs why and touches nothing): inside `--window`; the room in its default mode, no switch running, no mode change for `--idle-min` (60); no screen live; no show session recording; no karaoke song; the plug confirmed on or off with no mode setting it (`desired` null) and not being switched; no room target sent for `--idle-min` (the `diag` and `page` housekeeping aside).
+- **Flips:** `--cycles` (8) off/on pairs, 5 ± 0.5 s apart, from the state it is in, so it ends where it started. Between flips the room is read again: a mode change, a screen going live, a recording or a mode taking the plug ends the run. After 4 flips, a run the sensor sees nothing of stops.
+- **Cleanup** on every exit path: the plug back to what the room believed before (unless a mode has taken it), the capture ended.
+- **Result:** each run's per-flip t10/t50/t90 go to `~/.local/state/screen-machine/latency_cal/plug/history.jsonl` (runs beside it, never in git). The latency is the robust pool of the last 7 runs within 14 days (medians; flips past 3.5 robust z left out), so each night switches the relay only 16 times. `latency.json` `outputs.plug:<id>.power` gets `{rise, fall: {t10, t50, t90, n}, on_ms, off_ms, jitter_ms: {on, off}, p10_p90_ms, trim_ms, runs, ...}`, written only when it is new or `on_ms`/`off_ms` moved by 10 ms or more.
+- **Read by** the art director (show.yaml `lights.appliances.<id>.relay.latency`): it sends the plug's on `on_ms + trim_ms` and its off `off_ms + trim_ms` ahead of the bar line it should land on. With no entry it sends on the line itself, and says so.

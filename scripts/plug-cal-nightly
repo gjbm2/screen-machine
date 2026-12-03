@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# The smart plugs' nightly latency calibration (tools/room/latency_cal/plug_cal.py; owner, 3 Dec: "you can run the
+# calibration cycle at ~3am"). It switches the Christmas lights' plug a few times while the light sensor watches, only
+# when the room is unused (its guards: default mode, idle an hour, nothing live, recording or singing; else it logs
+# why and touches nothing), and puts the plug back as it was. The art director leads the plug's switches by the result
+# (latency.json outputs.plug:<id>.power).
+#   scripts/plug-cal-nightly            run now, guarded (what cron runs)
+#   scripts/plug-cal-nightly --dry-run  guards, clock and a 3 s sensor read; the plug is never switched
+#   scripts/plug-cal-nightly --install  install the cron entry (02:45, before the 03:00 jobs)
+# Log: ~/.local/state/screen-machine/logs/plug_cal.log. Runs: ~/.local/state/screen-machine/latency_cal/plug/
+set -uo pipefail
+export PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin"
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+LOG="$HOME/.local/state/screen-machine/logs/plug_cal.log"
+mkdir -p "$(dirname "$LOG")"
+
+if [[ "${1:-}" == "--install" ]]; then          # cron (as ad-nightly: WSL here has no user systemd bus)
+  line="45 2 * * * $REPO/scripts/plug-cal-nightly  # sm-plug-cal"
+  { crontab -l 2>/dev/null | grep -v '# sm-plug-cal'; echo "$line"; } | crontab - && crontab -l | grep sm-plug-cal
+  exit $?
+fi
+
+cd "$REPO" || exit 1
+args=(--yes)
+[[ "${1:-}" == "--dry-run" ]] && args=(--dry-run)
+{
+  echo "=== $(date -Is) plug-cal-nightly ${*:-}"
+  flock -n /tmp/sm-plug-cal.lock "$REPO/.venv/bin/python" tools/room/latency_cal/plug_cal.py "${args[@]}" "${@:2}"
+  echo "--- exit $?"
+} >> "$LOG" 2>&1
