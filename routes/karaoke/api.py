@@ -9,8 +9,9 @@
   POST   /karaoke/songs/<id>/tags          {add?: [names], remove?: [names]}: the song's own tags (a song set's:
                                            config/karaoke/sets/), shown and filtered by with its genre and decade
   POST   /karaoke/songs/<id>/retry         a failed song again
-  POST   /karaoke/songs/<id>/refine          {note?}: lyrics off: the careful pass over them (in the background, after
-                                           songs being prepared) | {undo: true}: the first pass's lyrics back
+  POST   /karaoke/songs/<id>/refine          {note?, bulk?}: lyrics off: the careful pass over them (in the background,
+                                           after songs being prepared; bulk: one of many, behind songs referred
+                                           by themselves) | {undo: true}: the first pass's lyrics back
                                            | {cancel: true}: not waiting any more
   POST   /karaoke/songs/<id>/duet            {duet: true | false | null}: a person's word on whether it is a duet
                                            (null: as karaoke/duet.py found it); the Duets tag follows it
@@ -298,9 +299,13 @@ def refine(sid: str):
     if song.get("status") != "ready":
         return _err(409, "The song isn't ready yet.")
     if r.get("state") in ("waiting", "working"):
+        if r.get("state") == "waiting" and "bulk" in b and bool(b["bulk"]) != bool(r.get("bulk")):
+            r = {**r, "bulk": bool(b["bulk"])}        # one of many after all (or not): its place in the line
+            st.update_song(sid, refine=r)
         return jsonify({"ok": True, "refine": r})
     r = {"state": "waiting", "detail": "", "error": None, "asked_at": _time.time(),
-         "note": str(b.get("note") or "")[:300] or None, "times": int(r.get("times") or 0) + 1}
+         "note": str(b.get("note") or "")[:300] or None, "times": int(r.get("times") or 0) + 1,
+         "bulk": bool(b.get("bulk"))}                 # bulk: one of many, behind songs referred by themselves
     st.update_song(sid, refine=r)
     return jsonify({"ok": True, "refine": r})
 

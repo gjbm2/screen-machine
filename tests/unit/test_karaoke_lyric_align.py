@@ -268,6 +268,18 @@ def test_the_worker_asks_for_repeats_and_keeps_the_lines_written_in(tmp_path, mo
     assert len(asked) == 2 and len(json.loads((d / "lyrics.json").read_text())["lines"]) == 4
 
 
+def test_a_song_referred_by_itself_goes_before_the_ones_referred_in_bulk(tmp_path):
+    """(3 Dec: the whole library was referred at once, 16 hours of careful passes; a song added meanwhile is next.)"""
+    from routes.karaoke.store import Store
+    st = Store(tmp_path / "state.json")
+    ids = [st.add_song({"kind": "lrclib", "artist": "A", "title": t})["id"] for t in ("one", "two", "three")]
+    for k, sid in enumerate(ids):
+        st.update_song(sid, status="ready", refine={"state": "waiting", "asked_at": 10.0 + k, "bulk": k < 2})
+    assert st.next_refine()["id"] == ids[2]                        # asked last, but by itself
+    st.update_song(ids[2], refine={"state": "done"})
+    assert st.next_refine()["id"] == ids[0]                        # then the bulk, oldest first
+
+
 # ---------------------------------------------------------------- what the worker hands the careful pass
 def test_a_careful_songs_lines_take_the_first_passs_times_as_the_second_opinion():
     from routes.karaoke import lyrics as lyr

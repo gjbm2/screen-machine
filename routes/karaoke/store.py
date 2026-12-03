@@ -328,13 +328,16 @@ class Store:
 
     # ---- the queue
     def next_refine(self) -> dict | None:
-        """The oldest ready song referred for the careful pass over its lyrics (refine.state "waiting")."""
+        """The oldest ready song referred for the careful pass over its lyrics (refine.state "waiting"). A song
+        referred as one of many (refine.bulk: the whole library timed again, 3 Dec) waits behind any referred by
+        itself: a new song, or one someone just asked for, isn't kept waiting hours."""
         with self.lock:
             waiting = [s for s in self.s["songs"].values()
                        if s.get("status") == "ready" and (s.get("refine") or {}).get("state") == "waiting"]
             if not waiting:
                 return None
-            return dict(min(waiting, key=lambda s: (s.get("refine") or {}).get("asked_at") or 0))
+            return dict(min(waiting, key=lambda s: (bool((s.get("refine") or {}).get("bulk")),
+                                                    (s.get("refine") or {}).get("asked_at") or 0)))
 
     def _singers(self, names: Any) -> list[str]:
         """``names`` tidied, each spelt as it was last time (Clare, not clare), and remembered as used now. Lock held."""

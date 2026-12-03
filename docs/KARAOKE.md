@@ -191,7 +191,8 @@ for the laptop rig (owner: the birthday karaoke on 5 Dec). Capability `karaoke`;
   refers it (`POST /api/karaoke/songs/<id>/refine`); since 3 Dec every song with timed lyrics is also referred by
   itself the moment it is ready (owner: "in future this won't occur with such frequency for new songs";
   `SM_KARAOKE_AUTO_CAREFUL=0`: only when asked), because the first pass, which hears the lead vocal alone, is far
-  less exact ("Measuring the word timing", below). It first chooses the upload again (LRCLIB's uploads against
+  less exact ("Measuring the word timing", below). Songs wait their turn, oldest first; one referred as one of
+  many (`{bulk: true}`: the whole library timed again) waits behind any referred by itself. It first chooses the upload again (LRCLIB's uploads against
   what was heard, as above), so a song prepared before a better rule gets it. Where the deployment gives it a GPU of
   its own (`host.karaoke_careful_gpu`; PC22: GPU 1, the P4000), it runs in its own lane (`karaoke-careful`) beside
   the first pass, pinned there (`CUDA_VISIBLE_DEVICES`), whenever no stream session renders on that GPU
