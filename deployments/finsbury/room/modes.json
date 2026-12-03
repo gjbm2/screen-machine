@@ -136,7 +136,7 @@
     "piano": {
       "label": "Piano",
       "voice": "piano",
-      "_note": "Owner 15 Oct: the Art Director picks only from the piano scenes, scene_tags [piano] (a closed set: presets tagged modes: [piano], e.g. the waterfall and note fluid, which listen to the Steinway's MIDI); gentle direction and slow crossfades, the piano's own dynamics steer the rest. Sonos fades out and pauses; both are put back afterwards, so whichever mode comes next (unless it sets the music itself) resumes what was playing at its old volume. Nothing playing before: nothing is stored or stopped (owner, 16 Oct). For the evening (owner, 2 Dec): Auto may start it from Event too, it goes back after 2 min of quiet (\"revert after 120s or whatever\"), and the DMX lights (the GigBARs' spots and gobos) follow it at the notes feel: no strobes, no beat flashes, the dynamics steering; without this row Event's lights went back to how they were before Event the moment she started.",
+      "_note": "Owner 15 Oct: the Art Director picks only from the piano scenes, scene_tags [piano] (a closed set: presets tagged modes: [piano], e.g. the waterfall and note fluid, which listen to the Steinway's MIDI); gentle direction and slow crossfades, the piano's own dynamics steer the rest. Sonos fades out and pauses; both are put back afterwards, so whichever mode comes next (unless it sets the music itself) resumes what was playing at its old volume. Nothing playing before: nothing is stored or stopped (owner, 16 Oct). For the evening (owner, 2 Dec): Auto may start it from Event too, it goes back after 2 min of quiet (\"revert after 120s or whatever\"), and the DMX lights (the GigBARs' spots and gobos) follow it at the notes feel: no strobes, no beat flashes, the dynamics steering; without this row Event's lights went back to how they were before Event the moment she started. When Auto starts it, the Hue lamps and their brightness are left as they are (owner, 3 Dec, evening trace): without that, Auto switching from Event put the lamps back to how they were before Event (off, or a bright house scene) at the start of every set, and Event brought them back between sets.",
       "state": {
         "drawing-room:screens": {
           "live": {
@@ -268,6 +268,8 @@
         "skip": [
           "drawing-room:blinds",
           "mirror_ball",
+          "hue",
+          "brightness.lamps",
           {
             "drawing-room:tv": {
               "from": "standby"
