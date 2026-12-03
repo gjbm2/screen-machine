@@ -315,6 +315,7 @@ def published_info(bucket_id: str):
         for c in clips_of(folder, still):
             clip = _meta(c).get("clip") or {}
             clips.append({"filename": c.name, "pace": clip.get("pace"), "play_s": clip.get("play_s"),
+                          "continuous": bool(clip.get("continuous")),
                           "thumbnail_url": f"/output/{bucket_id}/thumbnails/{c.name}.jpg"})
     # and the transitions into and out of it (routes/transitions.py: each is listed on both of its pictures), so the
     # display page's controls can play any of them (owner, 25 Nov: "most images will have a transition to and
@@ -494,7 +495,8 @@ def delete_file(bucket_id: str, filename: str):
 @buckets_bp.route("/buckets/<bucket_id>/animate/<filename>", methods=["POST"])
 def animate(bucket_id: str, filename: str):
     """Make a clip of a still, filed with it as one object (routes/clips.py). Body (optional): prompt (what moves),
-    pace (slow | gentle | natural). With no prompt the screens' triage chooses both. It takes a few minutes; the
+    pace (slow | gentle | natural), continuous (true: it loops without a rest). With no prompt the screens' triage
+    chooses all three. It takes a few minutes; the
     clip appears under the still (and on the screen if the screen still shows it)."""
     dests = _load_json_once("publish_destinations", "publish-destinations.json")
     if not any(d["id"] == bucket_id and d.get("has_bucket", False) for d in dests):
@@ -508,8 +510,10 @@ def animate(bucket_id: str, filename: str):
     from routes import auth
     from routes.generate_handler import animate_still
     try:
+        loops = body.get("continuous")
         return jsonify(animate_still(bucket_id, filename, (body.get("prompt") or "").strip(), pace,
-                                     space=auth.own_space() if bucket_id == "_recent" else None))
+                                     space=auth.own_space() if bucket_id == "_recent" else None,
+                                     continuous=None if loops is None else bool(loops)))
     except (FileNotFoundError, RuntimeError) as e:
         abort(400, str(e))
 

@@ -3,7 +3,7 @@
 
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
-import { ClipPlan, FIRST_REST_S, PLAY_GUARD_S } from "./clipPlan.ts";
+import { ClipPlan, FIRST_REST_S, LOOP_REST_S, PLAY_GUARD_S } from "./clipPlan.ts";
 
 function rig(opts: { random?: number } = {}) {
   mock.timers.enable({ apis: ["setTimeout"] });
@@ -141,5 +141,45 @@ test("a still with no clip can still play a transition once", () => {
   r.s(600);
   assert.deepEqual(r.log, ["start"]);
   assert.equal(r.plan.phase, "none");
+  r.done();
+});
+
+const LOOP = { ...CLIP, url: "/output/_screens/n/000003.mp4", continuous: true };
+
+test("a continuous clip starts after a short wait and loops on: no guard ends it, nothing rests", () => {
+  const r = rig({ random: 0 });
+  r.plan.setClip(LOOP);
+  r.s(LOOP_REST_S[0] + 0.1);
+  assert.deepEqual(r.log, ["start"]);
+  assert.equal(r.plan.loops, true);
+  r.s(3600);
+  assert.deepEqual(r.log, ["start"], "it is never stopped by the play guard");
+  assert.equal(r.plan.phase, "playing");
+  r.done();
+});
+
+test("a continuous clip stops when the page goes quiet and starts again soon after", () => {
+  const r = rig({ random: 0 });
+  r.plan.setClip(LOOP);
+  r.s(LOOP_REST_S[0] + 0.1);
+  r.plan.setQuiet(true);
+  r.plan.played();
+  r.s(600);
+  assert.deepEqual(r.log, ["start", "stop 300"]);
+  r.plan.setQuiet(false);
+  r.s(LOOP_REST_S[0] + 0.1);
+  assert.deepEqual(r.log, ["start", "stop 300", "start"]);
+  r.done();
+});
+
+test("a video played once over a continuous clip doesn't loop, and the loop comes back after it", () => {
+  const r = rig({ random: 0 });
+  r.plan.setClip(LOOP);
+  assert.equal(r.plan.playOnce("/output/n/transitions/t.mp4"), true);
+  assert.equal(r.plan.loops, false);
+  r.plan.played();
+  r.s(LOOP_REST_S[0] + 0.1);
+  assert.deepEqual(r.log, ["start", "start"]);
+  assert.equal(r.plan.loops, true);
   r.done();
 });

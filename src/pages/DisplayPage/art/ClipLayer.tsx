@@ -8,6 +8,8 @@
 //   while it is still all but at rest (its ease is rendered into the file), and when it ends, back on its first frame,
 //   fades it out to the still and lets the video go (src removed, load(): the decoder is freed at once).
 // - Fades are opacity only, which the compositor does without the CPU (cheap on the N95).
+// - A continuous clip (clipPlan.ts) plays on the video's own loop: it never ends by itself, only when the page goes
+//   quiet or the still changes (fading out to the still as any play does).
 // - Anything that goes wrong (no load in time, an error, a stall) just ends the play: the still stays.
 import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { Fit } from "../control/protocol";
@@ -49,7 +51,7 @@ export const ClipLayer = forwardRef<ClipLayerHandle, Props>(function ClipLayer(
   { clip, aspect, displayMode, quiet, slotFree },
   ref,
 ) {
-  const [play, setPlay] = useState<{ url: string; n: number } | null>(null);
+  const [play, setPlay] = useState<{ url: string; n: number; loop: boolean } | null>(null);
   const [shown, setShown] = useState(false);
   const [fadeMs, setFadeMs] = useState(FADE_IN_MS);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -67,7 +69,7 @@ export const ClipLayer = forwardRef<ClipLayerHandle, Props>(function ClipLayer(
         if (!url) return planRef.current?.played();
         setFadeMs(FADE_IN_MS);
         setShown(false);
-        setPlay({ url, n: ++playN.current });
+        setPlay({ url, n: ++playN.current, loop: !!planRef.current?.loops });
       },
       stop: (ms) => fadeOut(ms),
       slotFree: () => slotRef.current(),
@@ -111,8 +113,10 @@ export const ClipLayer = forwardRef<ClipLayerHandle, Props>(function ClipLayer(
   }));
 
   useEffect(() => {
-    plan.setClip(clip?.url ? { url: clip.url, rest_s: clip.rest_s, play_s: clip.play_s } : null);
-  }, [plan, clip?.url, clip?.rest_s, clip?.play_s]);
+    plan.setClip(
+      clip?.url ? { url: clip.url, rest_s: clip.rest_s, play_s: clip.play_s, continuous: clip.continuous } : null,
+    );
+  }, [plan, clip?.url, clip?.rest_s, clip?.play_s, clip?.continuous]);
   useEffect(() => plan.setQuiet(quiet), [plan, quiet]);
   useEffect(() => {
     const onVis = () => plan.setHidden(document.visibilityState === "hidden");
@@ -172,6 +176,7 @@ export const ClipLayer = forwardRef<ClipLayerHandle, Props>(function ClipLayer(
       ref={videoRef}
       src={play.url}
       muted
+      loop={play.loop}
       playsInline
       preload="auto"
       style={aspect ? { width: "100%", height: "100%", objectFit: "fill" } : mediaStyle(displayMode)}

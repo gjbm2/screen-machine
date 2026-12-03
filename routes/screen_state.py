@@ -7,7 +7,8 @@ start, on waking, on reconnecting and every ~10 s, so a page that slept or lost 
 
     {"v": 1, "screen", "seq", "at",
      "still":      {"url", "width", "height", "origin"} | null,     the picture on the screen, as fitted to it
-     "clip":       {"url", "eased", "pace", "play_s", "rest_s", "returns"} | null,   the still's own moving clip
+     "clip":       {"url", "eased", "pace", "play_s", "rest_s", "returns", "continuous"} | null,   the still's own
+                   moving clip (continuous: it loops without a rest, its end cross-faded into its start)
      "transition": {"url", "from", "to", "at", ...} | null,         into this still from the one before (played once)
      "video":      {"url", "clip": {...} | null} | null}           a video someone published as the picture itself
 
@@ -111,7 +112,8 @@ def decide(prev: dict | None, shown: Path, meta: dict, keep=None) -> dict:
         clip = _clip_info(meta, shown)
         if _is_clip_of(meta, clip, prev):
             state["still"], state["transition"] = prev["still"], prev.get("transition")
-            state["clip"] = {"url": url, **{k: clip.get(k) for k in ("eased", "pace", "play_s", "rest_s", "returns")}}
+            state["clip"] = {"url": url, **{k: clip.get(k) for k in ("eased", "pace", "play_s", "rest_s", "returns",
+                                                                    "continuous")}}
         else:
             state["video"] = {"url": url, "clip": clip}
         return state

@@ -445,7 +445,7 @@ def handle_image_generation(input_obj, wait=False, source="api", job_ids_out=Non
 
     # A clip's still: its name in the bucket and its full-size copy (async_amimate; routes/clips.py); a scheduled
     # picture's transition (routes/transitions.py)
-    for key in ("still", "still_image", "pace", "space", "transition"):
+    for key in ("still", "still_image", "pace", "space", "transition", "continuous"):
         if data.get(key):
             base_kwargs[key] = data[key]
 
@@ -899,9 +899,10 @@ def async_amimate(targets, obj = {}, source="api"):
     
     return None
 
-def triage_motion(image_path: str, context: str = "") -> tuple[str, str | None]:
-    """What should move in a picture and at what pace, from the screens' triage reasoner (reasoners/animate_triage):
-    (brief, pace). Asked for a clip, so a STILL verdict just gives no brief (the animator decides)."""
+def triage_motion(image_path: str, context: str = "") -> tuple[str, str | None, bool]:
+    """What should move in a picture, at what pace, and whether it loops without a rest (endless motion: fire, flowing
+    water, mist), from the screens' triage reasoner (reasoners/animate_triage): (brief, pace, continuous). Asked for a
+    clip, so a STILL verdict just gives no brief (the animator decides)."""
     import routes.openai
     from routes.utils import dict_substitute, build_schema_subs
     subs = build_schema_subs()
@@ -912,15 +913,16 @@ def triage_motion(image_path: str, context: str = "") -> tuple[str, str | None]:
         images=[image_path]) or {}
     o = out.get("outputs") or []
     if len(o) < 2 or str(o[0]).upper() != "MOVE":
-        return "", None
+        return "", None, False
     pace = str(o[3]).lower() if len(o) > 3 and str(o[3]).lower() in ("slow", "gentle", "natural") else None
-    return str(o[1]), pace
+    return str(o[1]), pace, len(o) > 4 and str(o[4]).strip().upper() == "LOOP"
 
 
 def animate_still(bucket: str, filename: str, prompt: str = "", pace: str | None = None, space: str | None = None,
-                  source: str = "api", _tries: int = 0) -> dict:
+                  source: str = "api", _tries: int = 0, continuous: bool | None = None) -> dict:
     """Bring a still in a bucket to life (routes/clips.py: the clip is filed with it, linked as one object). With no
-    prompt the screens' triage says what moves and at what pace. The clip goes to the screen only if the screen is
+    prompt the screens' triage says what moves, at what pace and whether it loops (`continuous`: played without a rest,
+    its end cross-faded into its start; with a prompt it is as asked, else a play now and then). The clip goes to the screen only if the screen is
     showing that still when it lands (routes/generate.py). Runs in the background; returns at once."""
     import base64, io, threading
     from PIL import Image, ImageOps
@@ -933,7 +935,8 @@ def animate_still(bucket: str, filename: str, prompt: str = "", pace: str | None
         raise RuntimeError("no image-to-video workflow in the catalogue")
 
     from routes import clips_pending
-    clips_pending.asked(bucket, filename, prompt, pace, space, source, _tries)   # made again if Flask restarts first
+    clips_pending.asked(bucket, filename, prompt, pace, space, source, _tries,   # made again if Flask restarts first
+                        continuous=continuous)
 
     def run():
         try:
@@ -943,7 +946,9 @@ def animate_still(bucket: str, filename: str, prompt: str = "", pace: str | None
 
     def make():
         from routes.utils import resolve_runtime_value
-        brief, chosen = (prompt, pace) if prompt else triage_motion(str(path))
+        brief, chosen, loops = (prompt, pace, bool(continuous)) if prompt else triage_motion(str(path))
+        if continuous is not None:
+            loops = bool(continuous)
         p = (pace or chosen or "").lower() or None
         im = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
         im.thumbnail((3840, 3840))
@@ -959,6 +964,8 @@ def animate_still(bucket: str, filename: str, prompt: str = "", pace: str | None
             "still": filename,
             "still_image": str(path),
         }
+        if loops:
+            data["continuous"] = True
         if space:
             data["space"] = space
         handle_image_generation(input_obj={"intent": "animate", "data": data}, source=source)

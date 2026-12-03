@@ -25,3 +25,21 @@ def test_a_real_speed_video_keeps_its_frames_between_the_ramps():
     assert all(abs(x - round(x)) < 1e-6 for x in steady)
     assert all(abs((b - a) - 1) < 1e-6 for a, b in zip(steady, steady[1:]))
     assert xs[0] == 0 and xs[-1] == n - 1
+
+
+def test_a_loop_joins_itself(tmp_path):
+    """loop_crossfade: the file's last frame runs into its first (a sliding gradient, so a jump would show)."""
+    import subprocess
+    import numpy as np
+    from routes.clip_ease import loop_crossfade, _probe
+    src, dst = tmp_path / "in.mp4", tmp_path / "out.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=160x96:r=30:d=4",
+                    "-pix_fmt", "yuv420p", str(src)], check=True)
+    secs = loop_crossfade(str(src), str(dst), 1.0)
+    w, h, n = _probe(str(dst))
+    assert n == 120 - 30 and abs(secs - 3.0) < 0.05
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(dst), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                         capture_output=True, check=True).stdout
+    f = np.frombuffer(raw, np.uint8).reshape(-1, h, w, 3).astype(np.float32)
+    steps = [np.abs(b - a).mean() for a, b in zip(f, f[1:])]
+    assert np.abs(f[0] - f[-1]).mean() <= max(steps) * 1.2

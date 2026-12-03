@@ -631,11 +631,11 @@ def _animate_ahead(image, to, prompt, pace, publish_destination, now, output):
     path = Path(image)
 
     def run():
-        brief, chosen = (prompt, pace) if prompt else triage_motion(str(path))
+        brief, chosen, loops = (prompt, pace, None) if prompt else triage_motion(str(path))
         if not brief:
             info(f"[animate] {path.name}: the triage says still, so no clip")
             return
-        animate_still(path.parent.name, path.name, brief, pace or chosen, source="scheduler")
+        animate_still(path.parent.name, path.name, brief, pace or chosen, source="scheduler", continuous=loops)
     threading.Thread(target=run, name=f"animate-ahead-{path.name[:16]}", daemon=True).start()
     log_schedule(f"ANIMATE: a clip of {path.name}, if it should move", publish_destination, now, output)
     return None

@@ -46,12 +46,13 @@ def _same(r: dict, bucket: str, filename: str) -> bool:
     return (r.get("bucket"), r.get("filename")) == (bucket, filename)
 
 
-def asked(bucket: str, filename: str, prompt: str, pace, space, source: str, tries: int = 0) -> None:
+def asked(bucket: str, filename: str, prompt: str, pace, space, source: str, tries: int = 0, continuous=None) -> None:
     try:
         with _lock:
             rows = [r for r in _rows() if not _same(r, bucket, filename)]
             rows.append({"bucket": bucket, "filename": filename, "prompt": prompt or "", "pace": pace, "space": space,
-                         "source": source, "tries": tries + 1, "at": round(time.time(), 1)})
+                         "source": source, "tries": tries + 1, "at": round(time.time(), 1),
+                         "continuous": continuous})
             _save(rows)
     except Exception as e:
         error(f"[clips] could not note the clip of {filename}: {e}")
@@ -88,7 +89,7 @@ def resume_pending() -> int:
                 warning(f"[clips] {filename}: cut short {tries} times; not made")
                 continue
             animate_still(bucket, filename, r.get("prompt") or "", r.get("pace"), r.get("space"),
-                          source=r.get("source") or "scheduler", _tries=tries)
+                          source=r.get("source") or "scheduler", _tries=tries, continuous=r.get("continuous"))
             n += 1
         except Exception as e:
             error(f"[clips] could not ask again for the clip of {filename}: {e}")

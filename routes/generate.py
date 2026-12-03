@@ -1200,6 +1200,12 @@ def _run(tracker, job_id, provided_args, cli_args, publish_destination, batch_id
             loop["play_s"] = round(loop.get("play_s", 30) * frames / 124, 2)
             for k in ("ramp_s", "settle_s"):   # a short clip's rise and rest fit inside it
                 loop[k] = min(loop.get(k, 0), round(loop["play_s"] * 0.3, 2))
+        if vars(args_namespace).get("continuous"):
+            # a loop (the triage: endless motion, fire, water, mist): no rise from rest or settle back to it, at the
+            # pace's own top speed throughout (its play time less the time the ramps took), the end then cross-faded
+            # into the start (clip_ease.loop_crossfade); the TV plays it without a rest
+            loop["play_s"] = round(max(1.0, loop.get("play_s", 30) - loop.get("ramp_s", 0)), 2)
+            loop.update(ramp_s=0, settle_s=0, continuous=True)
         from routes.clip_ease import ease_result
         # its own stage, which the ring and the words show as such (not "Almost there"), with its real progress
         stages = [*((tracker.get(job_id) or {}).get("stages") or []), "Easing"]

@@ -19,6 +19,8 @@ export interface ClipRef {
   play_s?: number | null;
   rest_s?: [number, number] | null;
   returns?: boolean | null;
+  /** It loops without a rest while the still is up (its end is cross-faded into its start in the file). */
+  continuous?: boolean | null;
 }
 export interface TransitionRef {
   url: string;

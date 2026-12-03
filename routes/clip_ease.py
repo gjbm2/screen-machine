@@ -222,16 +222,7 @@ def ease_file(src, dst, play_s=30.0, ramp_s=8.0, settle_s=3.0, fps=FPS, ramp_out
     first = None
 
     def encoder(W, H):
-        return subprocess.Popen(["nice", "-n", "19", "ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt",
-                                 "rgb24", "-s", f"{W}x{H}", "-r", f"{fps:g}", "-i", "-", "-an", "-c:v", "libx264",
-                                 "-preset", "veryfast" if W > 2000 else "medium", "-crf", "17", "-pix_fmt", "yuv420p",
-                                 # capped as the GPU's HEVC is (stream_service/batch_jobs/ease.py): two TVs changing
-                                 # at once must fit the kiosk's link (owner, 30 Nov)
-                                 "-maxrate", "25M", "-bufsize", "50M",
-                                 *(["-threads", "4"] if _idle else []),
-                                 # a keyframe a second: the publisher's re-encode for quick stills has nothing to do
-                                 "-g", str(max(1, round(fps))), "-keyint_min", str(max(1, round(fps))),
-                                 "-movflags", "+faststart", dst], stdin=subprocess.PIPE)
+        return _encoder(W, H, fps, dst)
 
     def frame(i):  # source frames arrive in order and positions never go back: keep the two in use (and frame 0)
         nonlocal read, motion, ref
@@ -277,6 +268,107 @@ def ease_file(src, dst, play_s=30.0, ramp_s=8.0, settle_s=3.0, fps=FPS, ramp_out
     return motion
 
 
+def _encoder(W, H, fps, dst):
+    """x264 of raw rgb24 frames on stdin into dst."""
+    return subprocess.Popen(["nice", "-n", "19", "ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt",
+                             "rgb24", "-s", f"{W}x{H}", "-r", f"{fps:g}", "-i", "-", "-an", "-c:v", "libx264",
+                             "-preset", "veryfast" if W > 2000 else "medium", "-crf", "17", "-pix_fmt", "yuv420p",
+                             # capped as the GPU's HEVC is (stream_service/batch_jobs/ease.py): two TVs changing
+                             # at once must fit the kiosk's link (owner, 30 Nov)
+                             "-maxrate", "25M", "-bufsize", "50M",
+                             *(["-threads", "4"] if _idle else []),
+                             # a keyframe a second: the publisher's re-encode for quick stills has nothing to do
+                             "-g", str(max(1, round(fps))), "-keyint_min", str(max(1, round(fps))),
+                             "-movflags", "+faststart", dst], stdin=subprocess.PIPE)
+
+
+# A loop (the triage's LOOP: fire, flowing water, mist; owner, 3 Dec: "a brief cross-fade of the end into the next
+# commencement"). The clip, eased at a steady speed with no rise or settle, is made to join itself: its last `fade_s`
+# are blended into its first `fade_s`, and the output starts where that blend leaves off. Output frame j is source
+# frame j + K; over the last K output frames, source frames n-K..n-1 fade (smoothstep) into source frames 0..K-1. So the
+# file's last frame is all but source frame K-1 and its first is source frame K: the TV's <video loop> wraps with no
+# jump, and the motion carries on through the join. (The video model draws its first and last frames from the same
+# still, so the two ends already sit together: the fade only smooths the change of motion.)
+LOOP_FADE_S = 2.0
+
+
+def loop_fade_s(play_s):
+    """The cross-fade for a loop of play_s seconds: up to LOOP_FADE_S, a fifth of a short one."""
+    return round(min(LOOP_FADE_S, max(0.3, play_s * 0.2)), 2)
+
+
+def loop_crossfade(src, dst, fade_s=LOOP_FADE_S, progress=lambda f: None):
+    """Render src into dst as a seamless loop (above): returns the loop's length in seconds."""
+    w, h, n, rate = _probe(src, rate=True)
+    kf = max(1, min(int(round(fade_s * rate)), (n - 1) // 3))
+    size = w * h * 3
+
+    def decoder():
+        return subprocess.Popen(["ffmpeg", "-v", "error", "-i", src, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                                stdout=subprocess.PIPE)
+
+    def read(d):
+        buf = d.stdout.read(size)
+        return np.frombuffer(buf, np.uint8).reshape(h, w, 3) if len(buf) == size else None
+
+    body, head, enc = decoder(), None, None
+    out_n = n - kf
+    try:
+        for _ in range(kf):              # the first K frames come back at the end, from a second decoder
+            if read(body) is None:
+                raise RuntimeError("the clip is shorter than its cross-fade")
+        enc = _encoder(w, h, rate, dst)
+        last = None
+        for j in range(out_n):
+            if j % 10 == 0:
+                progress(j / out_n)
+            f = read(body)
+            if f is None:                # fewer frames than the container said: hold the last one
+                f = last
+            last = f
+            i = j - (out_n - kf)         # 0..K-1 over the fade
+            if i >= 0:
+                if head is None:
+                    head = decoder()
+                g = read(head)
+                if g is not None:
+                    u = (i + 1) / (kf + 1)
+                    a = u * u * (3 - 2 * u)
+                    f = np.clip(f.astype(np.float32) * (1 - a) + g.astype(np.float32) * a + 0.5, 0, 255).astype(np.uint8)
+            enc.stdin.write(f.tobytes())
+    finally:
+        for d in (body, head):
+            if d:
+                d.stdout.close()
+                d.kill()
+                d.wait()
+        if enc:
+            enc.stdin.close()
+        if not enc or enc.wait() != 0:
+            raise RuntimeError("ffmpeg could not write the loop")
+    return round(out_n / rate, 2)
+
+
+def _run_module(args, progress):
+    """`python -m routes.clip_ease <args>` in its own process (minutes of 4K work must not sit in Flask's), at low
+    priority: its last stdout line (its "progress <0-1>" lines go to `progress`)."""
+    import threading
+    run = subprocess.Popen(["nice", "-n", "10", sys.executable, "-m", "routes.clip_ease", *map(str, args)],
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                           cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    err = []
+    threading.Thread(target=lambda: err.extend(run.stderr), daemon=True).start()
+    lines = []
+    for line in run.stdout:
+        if line.startswith("progress "):
+            progress(float(line.split()[1]))
+        else:
+            lines.append(line)
+    if run.wait() != 0:
+        raise RuntimeError(f"easing the clip failed: {''.join(err).strip()[-300:]}")
+    return "".join(lines).strip().splitlines()[-1]
+
+
 def tag_clip(source, job_id):
     """A normal video (not a screen clip): kept as it is, with the play info the screens read (routes/clips.py: it
     can be filed with its picture). It has no ease rendered in, so the screens play it on their own eased loop, at
@@ -319,25 +411,18 @@ def ease_result(source, loop, job_id, progress=lambda f: None):
         with open(src, "wb") as f:
             f.write(read_bytes(source))
         play, ramp, settle = loop.get("play_s", 30), loop.get("ramp_s", 8), loop.get("settle_s", 3)
+        continuous = bool(loop.get("continuous"))
+        share = 0.85 if continuous else 1.0      # of the progress: the loop's cross-fade is the rest
         # in its own process: minutes of 4K work must not sit in Flask's (room_service lives there too)
-        import sys
-        run = subprocess.Popen(["nice", "-n", "10", sys.executable, "-m", "routes.clip_ease", src, dst, str(play),
-                                str(ramp), str(settle)], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                               text=True, cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        err = []
-        import threading
-        threading.Thread(target=lambda: err.extend(run.stderr), daemon=True).start()
-        lines = []
-        for line in run.stdout:           # "progress <0-1>" as it goes, then the motion
-            if line.startswith("progress "):
-                progress(float(line.split()[1]))
-            else:
-                lines.append(line)
-        if run.wait() != 0:
-            raise RuntimeError(f"easing the clip failed: {''.join(err).strip()[-300:]}")
-        motion = float("".join(lines).strip().splitlines()[-1])
+        motion = float(_run_module([src, dst, play, ramp, settle], lambda f: progress(f * share)))
         clip = {"eased": True, "pace": loop.get("pace", "slow"), "play_s": play, "motion": round(motion, 2),
                 "rest_s": rest_range(motion, loop.get("rest_s", [15, 55]))}
+        if continuous:
+            looped = os.path.join(tmp, "loop.mp4")
+            clip["play_s"] = float(_run_module(["--loop", dst, looped, loop_fade_s(play)],
+                                               lambda f: progress(share + f * (1 - share))))
+            clip["continuous"] = True
+            dst = looped
         tagged = os.path.join(tmp, "tagged.mp4")
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", dst, "-c", "copy", "-metadata",
                         "comment=" + json.dumps({"clip": clip}), "-movflags", "+faststart", tagged], check=True)
@@ -395,6 +480,8 @@ if __name__ == "__main__":
     a = sys.argv[1:]
     if a[0] == "--video":
         print(json.dumps(ease_video(a[1], a[2])))
+    elif a[0] == "--loop":
+        print(loop_crossfade(a[1], a[2], float(a[3]), progress=lambda f: print(f"progress {f:.3f}", flush=True)))
     else:
         print(ease_file(a[0], a[1], float(a[2]), float(a[3]), float(a[4]),
                         progress=lambda f: print(f"progress {f:.3f}", flush=True)))

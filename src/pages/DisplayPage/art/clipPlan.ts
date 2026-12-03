@@ -9,9 +9,14 @@
 //   starts a fresh rest, never a backlog of missed plays.
 // - A transition has the screen first: a play waiting for the motion slot (motionSlot.ts) is put off, and a playing
 //   clip finishes before the transition starts.
+// - A continuous clip (the triage's LOOP: fire, flowing water, mist; owner, 3 Dec) plays without a rest: after a short
+//   first wait it starts and keeps looping (the file joins itself, routes/clip_ease.py loop_crossfade) until the page
+//   goes quiet or hidden or the still changes, and starts again after a short wait when it comes back.
 
 export const FIRST_REST_S: [number, number] = [5, 20];
 export const DEFAULT_REST_S: [number, number] = [35, 55];
+/** A continuous clip's wait before it starts looping (after the still lands, or the page wakes). */
+export const LOOP_REST_S: [number, number] = [2, 6];
 /** If a play hasn't finished this long after its expected end, it is ended (a stuck decoder never holds the slot). */
 export const PLAY_GUARD_S = 20;
 
@@ -28,7 +33,7 @@ export interface ClipPlanHooks {
 
 export class ClipPlan {
   phase: ClipPhase = "none";
-  private clip: { url: string; rest: [number, number]; play_s: number } | null = null;
+  private clip: { url: string; rest: [number, number]; play_s: number; continuous: boolean } | null = null;
   /** A video played once over the still instead of its clip (the controls panel: another clip, a transition). */
   private onceUrl: string | null = null;
   private quiet = false;
@@ -48,17 +53,31 @@ export class ClipPlan {
     return this.clip?.url ?? null;
   }
 
+  /** The current play loops for as long as it is up (the still's own continuous clip). */
+  get loops(): boolean {
+    return !this.onceUrl && !!this.clip?.continuous;
+  }
+
   /** What the current play shows: a video played once, else the still's clip. */
   get playingUrl(): string | null {
     return this.onceUrl ?? this.clip?.url ?? null;
   }
 
   /** The still's clip (null: none). A new clip starts with the short first rest. */
-  setClip(c: { url: string; rest_s?: [number, number] | null; play_s?: number | null } | null): void {
+  setClip(
+    c: { url: string; rest_s?: [number, number] | null; play_s?: number | null; continuous?: boolean | null } | null,
+  ): void {
     if ((c?.url ?? null) === (this.clip?.url ?? null)) return;
     this.endPlay(600);
-    this.clip = c ? { url: c.url, rest: validRest(c.rest_s) ?? DEFAULT_REST_S, play_s: Number(c.play_s) || 30 } : null;
-    this.rest(FIRST_REST_S);
+    this.clip = c
+      ? { url: c.url, rest: validRest(c.rest_s) ?? DEFAULT_REST_S, play_s: Number(c.play_s) || 30, continuous: !!c.continuous }
+      : null;
+    this.rest(this.firstRest());
+  }
+
+  /** The short wait before a play: a continuous clip's shorter one. */
+  private firstRest(): [number, number] {
+    return this.clip?.continuous ? LOOP_REST_S : FIRST_REST_S;
   }
 
   /** Frozen or live: a playing clip fades out quickly (the frozen screen is the still), nothing new starts. */
@@ -66,7 +85,7 @@ export class ClipPlan {
     if (q === this.quiet) return;
     this.quiet = q;
     if (q) this.endPlay(fadeMs);
-    else this.rest(FIRST_REST_S);
+    else this.rest(this.firstRest());
   }
 
   /** The tab is hidden (asleep): no plays; a fresh rest on waking. */
@@ -74,7 +93,7 @@ export class ClipPlan {
     if (h === this.hidden) return;
     this.hidden = h;
     if (h) this.endPlay(0);
-    else this.rest(FIRST_REST_S);
+    else this.rest(this.firstRest());
   }
 
   /** Can the controls panel's Play start it now? */
@@ -104,12 +123,13 @@ export class ClipPlan {
     this.clearGuard();
     this.onceUrl = null;
     this.phase = "resting";
-    this.rest(this.clip?.rest ?? DEFAULT_REST_S);
+    // a continuous clip only stops when something ended it (or a play once over it): it starts again soon
+    this.rest(this.clip?.continuous ? LOOP_REST_S : this.clip?.rest ?? DEFAULT_REST_S);
   }
 
   /** A transition wants the screen: a play that hasn't started waits until after it. */
   yieldTo(): void {
-    if (this.phase === "resting") this.rest(FIRST_REST_S);
+    if (this.phase === "resting") this.rest(this.firstRest());
   }
 
   dispose(): void {
@@ -135,7 +155,7 @@ export class ClipPlan {
     this.timer = null;
     if (!this.clip || this.quiet || this.hidden || this.phase !== "resting") return;
     if (!this.hooks.slotFree()) {
-      this.rest(FIRST_REST_S); // the screen is busy (a transition): try again after a short while
+      this.rest(this.firstRest()); // the screen is busy (a transition): try again after a short while
       return;
     }
     this.begin();
@@ -145,7 +165,7 @@ export class ClipPlan {
     this.clearTimer();
     this.phase = "playing";
     this.clearGuard();
-    this.guard = setTimeout(() => this.endPlay(600), ((this.clip?.play_s ?? 30) + PLAY_GUARD_S) * 1000);
+    if (!this.loops) this.guard = setTimeout(() => this.endPlay(600), ((this.clip?.play_s ?? 30) + PLAY_GUARD_S) * 1000);
     this.hooks.start();
   }
 
