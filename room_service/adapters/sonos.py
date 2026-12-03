@@ -689,9 +689,9 @@ class SonosAdapter(Adapter):
             try:
                 note = await asyncio.wait_for(asyncio.to_thread(z.change, fields.get("volume"), pb, over, z.gen,
                                                                 f"{zk}.playback" in put_back), span * 3 + 15)
-            except asyncio.CancelledError:
-                z.gen += 1                                # stop the ramp: the next change carries on from here
-                raise
+            except asyncio.CancelledError:                # contract rule 6: the wait stops, the device carries on.
+                raise                                     # A fade to pause cut off here left the music playing
+                                                          # (e2e test, 3 Dec); a newer change still stops the ramp
             except ValueError as e:                       # e.g. no such favourite: retrying won't help
                 results.update({m: Outcome("failed", str(e), retry=False) for m in members})
                 continue

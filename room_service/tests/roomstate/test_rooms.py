@@ -32,8 +32,8 @@ def test_the_shipped_modes_and_rooms_load_together(tmp_path):
     assert cfg.groups["drawing-room:screens"] == ["screens.north-screen", "screens.south-screen"]
     assert cfg.groups["drawing-room:tv"] == ["tv.north-screen", "tv.south-screen"]
     assert "lab:tv" not in cfg.groups and cfg.groups["lab:screens"] == ["screens.devtest"]   # devtest has no TV
-    assert cfg.modes["disco"].state["blinds.ch03"].set == 100 and cfg.modes["disco"].state["blinds.ch03"].restore
-    assert "blinds.ch03" not in cfg.modes["gallery"].state                # put back by leaving disco, not by a retrieve
+    assert cfg.modes["disco"].state["screens.north-screen"].set and "tv.north-screen" in cfg.modes["disco"].state
+    assert not [m for m, mode in cfg.modes.items() if any(t.startswith("blinds.") for t in mode.state)]   # owner, 3 Dec
     assert rc.check(rc.raw)["ok"]
 
 

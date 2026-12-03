@@ -211,14 +211,28 @@ def test_fades_pause_restores_volume_and_play_fades_up():
         z = a.zones["drawing-room"]
         task = asyncio.create_task(a.apply({"drawing-room.volume": 0}, {"over_s": 2.0}))
         await asyncio.sleep(0.5)
+        newer = asyncio.create_task(a.apply({"drawing-room.volume": 30}, {"over_s": 0.0}))
+        await asyncio.sleep(0.3)
+        assert z.gen >= 2 and dev.volume == 30                              # the newer change took over at once
+        await asyncio.sleep(0.5)
+        assert dev.volume == 30                                             # and the old ramp thread really stopped
+        await asyncio.gather(task, newer, return_exceptions=True)
+    asyncio.run(body())
+
+
+def test_a_cancelled_wait_still_lets_the_pause_finish():
+    """Contract rule 6, e2e test 3 Dec: a mode switch cancelled a hand Pause while it faded out, and the music played on
+    at part volume. Cancelling stops the wait; the fade still ends in a pause with the volume put back."""
+    async def body():
+        a, dev = adapter()
+        dev.state, dev.volume = "PLAYING", 50
+        task = asyncio.create_task(a.apply({"drawing-room.playback": "paused"}, {"over_s": 0.6}))
+        await asyncio.sleep(0.2)
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
-        await asyncio.sleep(0.3)
-        mid = dev.volume
-        assert 0 < mid < 50                                                 # stopped part-way, not at either end
-        await asyncio.sleep(0.5)
-        assert dev.volume == mid                                            # and the ramp thread really stopped
+        await asyncio.sleep(0.8)
+        assert dev.state == "PAUSED_PLAYBACK" and dev.volume == 50
     asyncio.run(body())
 
 
