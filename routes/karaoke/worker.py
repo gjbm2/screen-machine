@@ -66,6 +66,11 @@ QUIET_VOCAL_GAP_DB = 35.0
 QUIET_VOCAL_DB = -60.0
 ALL_VOCALS_MODEL = "model_bs_roformer_ep_317_sdr_12.9755.ckpt"   # BS-Roformer Viperx 1297: every voice out
 CAREFUL_POLL_S = 10.0     # the careful lane looks this often whether its GPU is free again
+# A song with timed lyrics is referred for the careful pass as soon as it is ready (owner, 3 Dec: "in future this
+# won't occur with such frequency for new songs"): the first pass hears only the lead vocal, and on hand-labelled
+# songs puts 79% of words within 0.3 s where the careful pass puts 95% (docs/KARAOKE.md "Measuring the word
+# timing"). SM_KARAOKE_AUTO_CAREFUL=0: only when someone asks.
+AUTO_CAREFUL = os.environ.get("SM_KARAOKE_AUTO_CAREFUL", "1") != "0"
 STOP_GRACE_S = 3.0        # a stopped careful pass has this long to tidy up (refine.py on SIGTERM) before it is killed
 
 
@@ -1063,8 +1068,12 @@ class Worker:
                 (d / f"{stem}.wav").unlink(missing_ok=True)
             p.wav.unlink(missing_ok=True)
         now = time.time()
+        careful = {}
+        if AUTO_CAREFUL and lyrics_doc["kind"] == "synced" and lyrics_doc["lines"]:
+            careful = {"refine": {"state": "waiting", "detail": "", "error": None, "asked_at": now, "note": None,
+                                  "times": 1, "auto": True}}
         song = self.store.update_song(sid, status="ready", detail="", ready_at=now,
-                                      lyrics={"kind": lyrics_doc["kind"], "lines": lyrics_doc["lines"]})
+                                      lyrics={"kind": lyrics_doc["kind"], "lines": lyrics_doc["lines"]}, **careful)
         info(f"karaoke: {sid} ready ({lyrics_doc['kind']} lyrics, {lyrics_doc.get('source', 'as looked up')})")
         with self.lk:
             hurried = sid in self._hurried
@@ -1096,17 +1105,31 @@ class Worker:
         title, artist = song.get("title") or "", song.get("artist") or ""
         given = lyr.careful_input(doc.get("lines") or [], title, artist)
         upload = doc.get("lrclib_id")
+        try:
+            lead = json.loads((d / "sung.json").read_text())
+            lead_heard = real_heard(lead if isinstance(lead, list) else [], audio_seconds(d / "instrumental.m4a"))
+        except (OSError, ValueError):
+            lead_heard = []
+        fitted = None                                    # the upload it has, fitted again: how each line was placed
         if doc.get("source") in ("fitted", "careful"):   # the upload chosen again, by what best_fit weighs now
             try:
-                lead = json.loads((d / "sung.json").read_text())
-                heard = real_heard(lead if isinstance(lead, list) else [], audio_seconds(d / "instrumental.m4a"))
-                best, lines, _ = lyr.best_fit(src.lrclib_candidates(artist, title), heard,
-                                              audio_seconds(d / "instrumental.m4a"), title, artist) if heard else (None, [], {})
+                best, lines, _ = lyr.best_fit(src.lrclib_candidates(artist, title), lead_heard,
+                                              audio_seconds(d / "instrumental.m4a"), title, artist) if lead_heard else (None, [], {})
                 if best is not None and best.get("lrclib_id") != upload:
                     info(f"karaoke: {sid} careful pass: upload {best.get('lrclib_id')} fits better than {upload}")
                     given, upload = lyr.careful_input(lines, title, artist), best.get("lrclib_id")
+                elif best is not None:
+                    fitted = lines
             except Exception as e:  # noqa: BLE001  (offline, LRCLIB down: the lines it has)
                 info(f"karaoke: {sid} careful pass: uploads not looked at again ({e})")
+        if doc.get("source") == "careful" and upload == doc.get("lrclib_id"):
+            try:                                            # this pass's own earlier times are no second opinion
+                first_lines = lyr.careful_input(json.loads((d / "lyrics.first.json").read_text()).get("lines") or [],
+                                                title, artist)
+            except (OSError, ValueError):
+                first_lines = None
+            given = lyr.careful_opinion(given, first_lines)
+        given = lyr.careful_evidence(given, fitted, lead_heard)   # the first pass's guesses are no second opinion
         texts = [x["text"] for x in given]
         if not texts or not (d / "vocals.m4a").is_file():
             mark(state="failed", detail="", error="There are no lyrics to time." if not texts else "The song's files are gone.")
@@ -1145,7 +1168,8 @@ class Worker:
         ag = lyr.agreement(new, texts, heard)
         info(f"karaoke: {sid} careful pass: {len(new)}/{len(texts)} lines, agreement {ag}, {res.get('seconds')} s"
              + (f" on GPU {gpu}" if gpu is not None else "") + (f" {res['stages']}" if res.get("stages") else "")
-             + (f" heard by {res['engine']}" if res.get("engine") else ""))
+             + (f" heard by {res['engine']}" if res.get("engine") else "")
+             + (f" aligned {res['align']}" if res.get("align") else ""))
         if len(new) < 0.8 * len(texts) or (ag["heard"] >= 5 and (ag["share"] or 0) < lyr.CAREFUL_MIN_AGREE):
             mark(state="no_better", detail="", agreement=ag, done_at=time.time(),
                  error="The careful pass didn't fit the singing better: the lyrics are as they were.")

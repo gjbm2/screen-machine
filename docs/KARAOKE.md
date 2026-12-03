@@ -91,7 +91,7 @@ for the laptop rig (owner: the birthday karaoke on 5 Dec). Capability `karaoke`;
 | Lyrics and alignment | `routes/karaoke/lyrics.py`: LRC → lines; `best_fit`: the upload that fits what is sung, timed to it |
 | Hearing the vocal | `tools/karaoke/transcribe.py` (Whisper large-v3-turbo on the lead vocal: every sung word and when). The engine is faster-whisper (CTranslate2) since 1 Dec: 6-15 s a song with start-up and ~2 GB of GPU 0, where openai-whisper took 24-44 s and 3.6-5.6 GB on an idle GPU (60-164 s in real preparations, paced under live TVs). Greedy with the temperature ladder, no voice detector (Silero's drops singing), the language judged from the loudest 30 s (an intro is no guide), seeded so a song is heard the same way each time; paced through `gpu_pace.Pacer` after each CTranslate2 call. openai-whisper stays as the fallback (`SM_KARAOKE_HEAR=whisper` or `--engine whisper`; used by itself if the fast engine fails). Measurements below ("Hearing the vocal: the engines") |
 | Word timing | `tools/karaoke/align.py` (MMS forced alignment, each line's words within the line) |
-| The careful pass | `tools/karaoke/refine.py` (every voice out, heard, the whole lyrics aligned at once); `worker.refine` |
+| The careful pass | `tools/karaoke/refine.py` (every voice out, heard, the whole lyrics placed at once by `tools/karaoke/lyric_align.py`); `worker.refine`. How well it times words: "Measuring the word timing", below |
 | Sync eval | `tools/karaoke/evals/sync_eval.py`: a headless display page on a fake clock; sound vs lyrics, and (with a Gemini key) the model's verdict on 10 s clips |
 | Room evals (act on the room) | `room_e2e.py` (mode, add, play, screens, mic, stop), `sonos_e2e.py` (the Sonos's controls and lyric sync by mic), `soak_e2e.py` (a session under load: new songs downloaded and prepared while others are sung on both TVs; renderer, TV pages, mic, CPU clock, answer times). All take `--volume`. `scripts/overnight-e2e --at 03:00` books them with every test suite and emails the report |
 | Vocal removal | `tools/karaoke/separate.py`, run in the karaoke venv (never in Flask) |
@@ -186,7 +186,10 @@ for the laptop rig (owner: the birthday karaoke on 5 Dec). Capability `karaoke`;
   name as a line are never lyrics.
 - **Lyrics off? The careful pass** (owner, 27 Nov: "a way to refer a song for 2ndary processing -- e.g. more
   carefully time lyrics"). The wand on a library row, or "Lyrics off? Time them carefully" under the playing song,
-  refers it (`POST /api/karaoke/songs/<id>/refine`). It first chooses the upload again (LRCLIB's uploads against
+  refers it (`POST /api/karaoke/songs/<id>/refine`); since 3 Dec every song with timed lyrics is also referred by
+  itself the moment it is ready (owner: "in future this won't occur with such frequency for new songs";
+  `SM_KARAOKE_AUTO_CAREFUL=0`: only when asked), because the first pass, which hears the lead vocal alone, is far
+  less exact ("Measuring the word timing", below). It first chooses the upload again (LRCLIB's uploads against
   what was heard, as above), so a song prepared before a better rule gets it. Where the deployment gives it a GPU of
   its own (`host.karaoke_careful_gpu`; PC22: GPU 1, the P4000), it runs in its own lane (`karaoke-careful`) beside
   the first pass, pinned there (`CUDA_VISIBLE_DEVICES`), whenever no stream session renders on that GPU
@@ -197,8 +200,8 @@ for the laptop rig (owner: the birthday karaoke on 5 Dec). Capability `karaoke`;
   it waits again). The song stays playable throughout. `tools/karaoke/refine.py`
   sums the two stems back into the song, takes EVERY voice out (the BS-Roformer all-voices model: choir, backing
   and lead), has Whisper hear that (faster-whisper, as `transcribe.py`; `--hear whisper` or
-  `SM_KARAOKE_REFINE_HEAR=whisper` for openai-whisper, also used by itself when the fast engine fails), and force-aligns the whole lyrics to it in one CTC path (MMS_FA, a star before
-  each line for what isn't in the lyrics), so every line is placed in order against the others. It replaces the
+  `SM_KARAOKE_REFINE_HEAR=whisper` for openai-whisper, also used by itself when the fast engine fails), and places the whole lyrics on it at once (`tools/karaoke/lyric_align.py`, "Measuring the word timing" below), so
+  every line is placed in order against the others. It replaces the
   lyrics only if, of the lines with real words in them (not "na na na", "yeah"), at least 60% start within 2 s of
   where they were heard (`lyrics.agreement`); else the song says "didn't fit the singing better" and keeps its
   lyrics. The display pages and the renderer's lyric feed take the new timing at once, mid-song too (the song's
@@ -390,6 +393,70 @@ words matched / share of the heard words matched / share of the lyrics' words ma
   line starts moved about a second or less between seeds, because unheard lines are placed by the upload's spacing.
   Between seeds the other songs matched 307-315 (I Wanna Dance with Somebody), 72-75 (Sex on Fire) and 270 each
   time (Mr. Brightside); on the first two, a near-identical upload was sometimes the one chosen.
+
+## Measuring the word timing
+
+(Owner, 2 Dec: "lyrics / timing accuracy is not great"; "we need lyrics generally not to drift out in choruses ...
+pretty erratic currently esp. in more repetitive segments".)
+
+**The test.** `tools/karaoke/evals/align_eval.py` times the 20 English songs of JamendoLyrics (every word's start
+and end labelled by hand; the field's standard test) with the worker's own tools and scores every word: the mean
+start error (AAE), the share of words starting within 0.1 s and 0.3 s of the label, the same for ends, and "short"
+(the word's highlight ends before half the word is sung). Published systems reach an AAE of about 0.2 s.
+
+```
+git clone https://github.com/f90/jamendolyrics ~/.cache/screen-machine/karaoke-eval/jamendolyrics   # once, 783 MB
+CUDA_VISIBLE_DEVICES=1 ~/.venvs/sm-karaoke-cu126/bin/python tools/karaoke/evals/align_eval.py --variants careful,first,new
+```
+
+The first run separates and hears every song (about an hour on the P4000); stems, hearings and the model's reading
+of each song are kept beside the data, so later runs take minutes and need no GPU (`CUDA_VISIBLE_DEVICES=""`).
+`--variants` names what to measure (`VARIANTS` in the file: `new` is the careful pass, `prod_h` the same with the
+first pass's own lines as the second opinion, as the worker runs it, `careful` the careful pass until 3 Dec,
+`first` the first pass line by line).
+
+**What was wrong** (3 Dec). The careful pass gave the aligner a free "anything" token before every line, for
+singing that isn't in the lyrics. Wherever the model read the words poorly (a choir, rap, "whoa oh oh") the free
+token was the cheapest explanation of the singing, so lines were squeezed into a few frames or a whole chorus
+repeat was skipped: 5% of words landed over 3 s out (up to 48 s), nearly all in repeated sections. In the library,
+11% of the careful pass's lines sat over 3 s from the first pass's. Whisper's hearing fails differently (it matches
+a line to the wrong repeat when it misses one); where the two agreed (667 of 868 test lines) no line was over 2 s
+out.
+
+**What the careful pass does now** (`lyric_align.fuse`):
+
+1. One path over the whole song as before, but singing left out of the lyrics costs (`GAP_PRICE`), and frames
+   inside a line cost a little (`LINE_FRAME`), so a line holds together.
+2. A line that this first path starts within 1.5 s of where Whisper heard it, or of where the first pass had it,
+   is an anchor: the second path must start it within 1 s of there. Nothing between two anchors can drift past
+   them, so an error stays inside its own stretch.
+3. Between anchors, a line may sit where Whisper heard it or where the first pass had it without cost, and pays
+   (up to a cap) the further it strays from both; the sound decides between the two. Each word of an agreed line
+   is drawn to where Whisper heard that word.
+4. Each word's end is moved to where the voice drops (`refine.word_ends`), so the highlight no longer runs ahead
+   of a held note.
+
+A song already timed by a careful pass gives its first pass's times (`lyrics.first.json`) as the second opinion,
+never its own earlier result (`lyrics.careful_opinion`). The first pass's opinion counts only for a line it heard
+or placed by the upload's own time (each line's `by`, from `lyrics.fit_to_sung`; `lyrics.careful_evidence` works it
+out for songs prepared before 3 Dec): a line it merely spread between its neighbours is a guess, and taking those
+as opinions cost accuracy (0.32 s against 0.25 s).
+
+**Measured** (3 Dec, 5,693 words):
+
+| | AAE | starts within 0.1 s | within 0.3 s | over 3 s out | ends within 0.3 s | short |
+|---|---|---|---|---|---|---|
+| First pass (lead stem, line by line) | 1.15 s | 67.5% | 79.2% | | 73.5% | 23.6% |
+| Careful pass until 3 Dec | 0.64 s | 77.0% | 89.4% | 5.1% | 83.9% | 16.1% |
+| Careful pass now | 0.25 s | 81.9% | 95.0% | 0.7% | 92.0% | 4.1% |
+
+No song got worse by more than 0.06 s; the worst got much better (Ridgway 3.7 → 0.24 s, Wordsmith 1.1 → 0.15 s).
+The settings were swept and the result is flat round the chosen values. What remains is mostly lines without words
+("aw ah aw") and words the model can't read, pressed against their neighbours (Pure Mids: 5 s, the one bad song).
+The same alignment over the lead stem alone is clearly worse (74% within 0.1 s), so re-timing a song needs the
+whole careful pass, not a quick pass over the stems it has. Six library songs through it (lines starting within 2 s
+of where they were heard): Celebration 35 → 44 of 48, Who Let the Dogs Out 34 → 48 of 54, Say My Name 61 → 66 of
+76, Toxic 30 → 35 of 38, Saturday Night 10 → 11 of 16, bad guy 43 of 44 both times.
 
 ## Not yet
 

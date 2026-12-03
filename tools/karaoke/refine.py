@@ -21,15 +21,22 @@ This pass:
    instead of openai-whisper's 24-70 s); openai-whisper with --hear whisper or SM_KARAOKE_REFINE_HEAR=whisper, and by
    itself when the fast engine can't load or fails. The worker replaces the lyrics only when enough lines start
    where they were heard (lyrics.agreement), so this hearing is the judge, not the timing.
-3. Force-aligns the WHOLE lyrics to the whole voices stem at once (MMS_FA, emissions in 20 s chunks, one CTC path
-   over the song, a "*" before every line to soak up what isn't in the lyrics: ad libs, a guitar solo). Every line
-   is placed in order against the others, so a repeat can't land on the wrong chorus, and a line no one was heard
-   singing still finds its words.
+3. Places the WHOLE lyrics on the whole voices stem at once (tools/karaoke/lyric_align.py: MMS_FA's reading of
+   every frame, one path over the song). Every line is placed in order against the others. Until 3 Dec this was
+   torchaudio's forced_align with a free "*" before every line, and wherever the model heard the words poorly (a
+   choir, rap, "whoa oh oh") lines were squeezed into a few frames or a whole chorus repeat was left to the star:
+   on hand-labelled songs 10% of lines landed 5-48 s out, nearly all in repeated sections (owner, 2 Dec: "pretty
+   erratic ... esp. in more repetitive segments"). Now singing left out of the lyrics is paid for; the lines that
+   start where Whisper heard them, or where the first pass had them, are held there, so nothing between two such
+   lines can drift past them; between them, where a line or a word was heard counts as evidence beside the model's
+   own; and each word's end is found in the audio (word_ends). Measured by tools/karaoke/evals/align_eval.py.
 
-``lines.json`` is [{text, start}] in order (start: where the first pass had it). Prints (last line) {"heard": [{w, t0, t1}], "lines": [[{t0, t1, score} | null
-per space-separated token] | null per line], "seconds", "stages": {mix, separate, hear, align: seconds},
-"engine"}: score is the mean log-probability of the word's
-characters on the path (0 best; under about -3 the model didn't really hear it).
+``lines.json`` is [{text, start, end, by}] in order (start, end: where the first pass had the line, or null: a
+second opinion beside Whisper's; by "between": the first pass only guessed, no opinion). Prints (last line) {"heard": [{w, t0, t1}], "lines": [[{t0, t1, score} | null per
+space-separated token] | null per line], "seconds", "stages": {mix, separate, hear, align: seconds}, "engine",
+"align": {lines, anchors, disputed, moved}}: score is the mean log-probability of the word's characters on the
+path (0 best; under about -3 the model didn't really hear it); anchors are the lines two hearings agreed on, moved
+the lines the second alignment placed over 1 s from the first.
 """
 from __future__ import annotations
 
@@ -116,18 +123,19 @@ def hear(wav: Path, model_name: str, engine: str | None = None) -> tuple[list[di
     return words, name
 
 
-def align_song(audio: np.ndarray, texts: list[str]) -> list:
-    """One CTC path for the whole lyrics over the whole song (MMS_FA with the star token)."""
+def emissions(audio: np.ndarray, with_star: bool = False):
+    """MMS_FA's log-probability of every letter at every frame of the song: (a torch tensor [frames, letters], the
+    seconds a frame lasts, the letters' dictionary). ``with_star``: torchaudio's free star as a last column (the
+    careful pass until 3 Dec; kept for tools/karaoke/evals/align_eval.py's comparison)."""
     import torch
     import gpu_pace  # the worker slows it while something plays live (routes/karaoke/pace.py)
     gpu_pace.install()
     import torchaudio
-    import torchaudio.functional as F
 
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     bundle = torchaudio.pipelines.MMS_FA
-    model = bundle.get_model(with_star=True).to(dev).eval()
-    dictionary = bundle.get_dict(star="*")
+    model = bundle.get_model(with_star=with_star).to(dev).eval()
+    dictionary = bundle.get_dict(star="*" if with_star else None)
     # Emissions chunk by chunk (the whole song at once won't fit: attention over every frame), each with context
     # either side that is then cut away.
     n, step, ctx = len(audio), int(CHUNK_S * SR), int(CONTEXT_S * SR)
@@ -144,7 +152,42 @@ def align_song(audio: np.ndarray, texts: list[str]) -> list:
     del model
     if dev == "cuda":
         torch.cuda.empty_cache()
-    sec_per_frame = n / SR / emission.shape[0]
+    return emission, (n / SR / emission.shape[0] if emission is not None and emission.shape[0] else 0.02), dictionary
+
+
+def align_lyrics(audio: np.ndarray, texts: list[str], heard: list[dict] | None = None, also: list | None = None,
+                 info: dict | None = None) -> list:
+    """The careful pass's alignment (tools/karaoke/lyric_align.py): the whole lyrics over the whole song, singing
+    left out of the lyrics paid for, the lines that start where they were ``heard`` (Whisper's words) or where
+    ``also`` has them (per line: the first pass's start) held in place, and the rest placed between them. Each
+    word's end is then found in the audio (word_ends)."""
+    import lyric_align
+    emission, spf, dictionary = emissions(audio)
+    if emission is None:
+        return [None] * len(texts)
+    rows = lyric_align.fuse(emission.numpy(), texts, dictionary, spf, heard, also=also, info=info)
+    return word_ends(rows, audio)
+
+
+def first_pass_span(line: dict) -> tuple[float, float] | None:
+    """Where the first pass had a line, (from, to), or None when it gave no start or only guessed one (``by``
+    "between": spread between its neighbours, lyrics.fit_to_sung); without a usable end, long enough for its
+    words."""
+    start, end = line.get("start"), line.get("end")
+    if not isinstance(start, (int, float)) or line.get("by") == "between":
+        return None
+    if not isinstance(end, (int, float)) or end <= start:
+        end = start + max(3.0, 0.8 * len(str(line.get("text") or "").split()))
+    return float(start), float(end)
+
+
+def align_song(audio: np.ndarray, texts: list[str]) -> list:
+    """One CTC path for the whole lyrics over the whole song with torchaudio's free star: the careful pass until 3
+    Dec (align_lyrics now), kept so the benchmark can still measure it."""
+    import torch
+    import torchaudio.functional as F
+
+    emission, sec_per_frame, dictionary = emissions(audio, with_star=True)
 
     # The token sequence: per line, a star (anything not in the lyrics before it), then each word's characters.
     star = dictionary["*"]
@@ -185,6 +228,46 @@ def align_song(audio: np.ndarray, texts: list[str]) -> list:
     return out
 
 
+END_HOP_S = 0.01         # word_ends: the voice's level every 10 ms...
+END_DROP_DB = 18.0       # ...a word has ended when it falls this far below the word's own loudest...
+END_FLOOR_DB = 30.0      # ...or this far below the song's singing level (its 90th percentile)
+END_MAX_S = 4.0          # a word is never held longer than this
+END_MIN_S = 0.08
+
+
+def word_ends(rows: list, audio: np.ndarray, drop_db: float = END_DROP_DB, floor_db: float = END_FLOOR_DB) -> list:
+    """``rows`` (align_song's) with each word's end where the voice really stops. A CTC aligner marks a word's
+    letters at the frames where they are recognised, not for as long as they are sung: a held note ends within a
+    frame or two of its start (2 Dec: 15% of the library's words were under 80 ms; 2% of hand-labelled words are),
+    so the yellow filled the word long before the singer let go. The end moves later only: to where the voice
+    falls ``drop_db`` below the word's loudest or ``floor_db`` below the song's singing level, never past the next
+    word's start or END_MAX_S. Measured by tools/karaoke/evals/align_eval.py."""
+    hop = int(END_HOP_S * SR)
+    n = len(audio) // hop
+    if n < 2:
+        return rows
+    frames = audio[: n * hop].reshape(n, hop).astype(np.float64)
+    db = 10 * np.log10(np.mean(frames ** 2, axis=1) + 1e-12)
+    loud = db[db > db.max() - 60]
+    song_floor = (np.percentile(loud, 90) if len(loud) else db.max()) - floor_db
+    words = [w for row in rows if row for w in row if w]
+    words.sort(key=lambda w: w["t0"])
+    out_of = {id(w): None for w in words}
+    for i, w in enumerate(words):
+        nxt = next((x["t0"] for x in words[i + 1:] if x["t0"] > w["t0"]), None)
+        limit = min(w["t0"] + END_MAX_S, nxt if nxt is not None else n * END_HOP_S)
+        a, b = int(w["t0"] / END_HOP_S), int(max(w["t1"], w["t0"] + END_MIN_S) / END_HOP_S)
+        if b >= n or a >= b:
+            continue
+        thr = max(db[a:b + 1].max() - drop_db, song_floor)
+        k, stop = b, int(limit / END_HOP_S)
+        while k < min(stop, n - 1) and not (db[k] < thr and db[k + 1] < thr):
+            k += 1
+        out_of[id(w)] = round(max(w["t1"], min(k * END_HOP_S, limit)), 3)
+    return [None if row is None else [None if w is None else {**w, "t1": out_of.get(id(w)) or w["t1"]} for w in row]
+            for row in rows]
+
+
 def _stop(_sig, _frame) -> None:
     """SIGTERM (the worker: a screen went live on this GPU, or the song was restarted): out through the finally
     clauses, so the separator is stopped and the work folder goes."""
@@ -209,6 +292,7 @@ def main() -> int:
     d = Path(a.dir)
     given = json.load(open(a.lines))
     texts = [str(x.get("text") or "") for x in given]
+    info: dict = {}
     work = Path(tempfile.mkdtemp(prefix="tmp-refine-", dir=d))     # tmp*: the worker clears it if cut short
     try:
         t = time.perf_counter()
@@ -222,12 +306,13 @@ def main() -> int:
         stages["hear"] = round(time.perf_counter() - t, 1)
         print(f"refine: heard {len(heard)} words ({engine}) in {stages['hear']} s", file=sys.stderr, flush=True)
         t = time.perf_counter()
-        lines = align_song(load_mono_16k(voices), texts) if texts else []
+        lines = align_lyrics(load_mono_16k(voices), texts, heard, [first_pass_span(x) for x in given], info) \
+            if texts else []
         stages["align"] = round(time.perf_counter() - t, 1)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     print(json.dumps({"heard": heard, "lines": lines, "seconds": round(time.perf_counter() - t0, 1),
-                      "stages": stages, "engine": engine}))
+                      "stages": stages, "engine": engine, "align": info}))
     return 0
 
 

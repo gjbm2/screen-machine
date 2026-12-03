@@ -243,6 +243,12 @@ def test_the_lanes_overlap_songs_and_stages_and_keep_the_vocal_until_its_readers
         time.sleep(0.1)
         mark("gpu-", vocal.parent.name)
     monkeypatch.setattr(W, "add_word_times", align)
+    careful = []
+
+    def careful_one(job, gpu=None):                                        # (the careful pass itself: its own tests)
+        careful.append(job["id"])
+        st.update_song(job["id"], refine={**job["refine"], "state": "done"})
+    monkeypatch.setattr(w, "careful_one", careful_one)
 
     w.start_lanes()
     t_end = time.time() + 20
@@ -266,6 +272,12 @@ def test_the_lanes_overlap_songs_and_stages_and_keep_the_vocal_until_its_readers
         d = tmp_path / x
         assert not any(d.glob("*.wav")) and (d / "vocals.m4a").is_file()   # the WAVs go once all readers are done
         assert json.loads((d / "lyrics.json").read_text())["source"] == "heard"
+        r = st.s["songs"][x]["refine"]                                     # and its careful pass is asked for
+        assert r["auto"] and r["asked_at"] == st.s["songs"][x]["ready_at"]
+    t_end = time.time() + 5
+    while time.time() < t_end and len(careful) < 2:
+        time.sleep(0.05)
+    assert sorted(careful) == sorted((a, b))                               # by itself, once the songs are prepared
     timing = [m for m in quiet if "prep timing" in m]
     assert len(timing) == 2 and all("separate" in m and "hear" in m and "(tool 0.3" in m and "words" in m
                                     and "encode" in m for m in timing), timing
@@ -341,6 +353,7 @@ def test_a_library_song_on_the_gpu_gives_way_to_a_queued_one(tmp_path, monkeypat
     words = [{"w": f"word{i}", "t0": i * 1.5, "t1": i * 1.5 + 1.0} for i in range(100)]
     monkeypatch.setattr(W, "hear", lambda vocal, tl=None: mark("hear", vocal.parent.name) or words)
     monkeypatch.setattr(W, "add_word_times", lambda lines, vocal, shift: None)
+    monkeypatch.setattr(W, "AUTO_CAREFUL", False)                          # (no careful pass here: its own tests)
 
     w.start_lanes()
     t_end = time.time() + 10

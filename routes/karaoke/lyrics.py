@@ -233,15 +233,20 @@ def _heard_starts(texts: list[str], sung: list[dict]) -> tuple[list[float | None
 def fit_to_sung(texts: list[str], sung: list[dict], duration: float | None = None,
                 times: list[float | None] | None = None) -> tuple[list[dict], dict]:
     """``texts``: a candidate's lines (in order); ``sung``: [{w, t0, t1}] heard; ``times``: the candidate's own line
-    times (a synced upload's), if it has them. Returns the display lines [{start, end, text}] timed to the singing,
-    and {matched, coverage, precision} (coverage: of the sung words)."""
+    times (a synced upload's), if it has them. Returns the display lines [{start, end, text, by}] timed to the
+    singing, and {matched, coverage, precision} (coverage: of the sung words). ``by`` is how the line came to its
+    time: "heard" (its words were), "upload" (the upload's time, moved with the heard lines round it) or "between"
+    (neither: spread evenly between its neighbours, a guess the careful pass takes no opinion from)."""
     starts, last, stats = _heard_starts(texts, sung)
     past: set[int] = set()
     if times is not None and len(times) == len(texts):
         drop_stray_anchors(starts, times)
         for li in [li for li in last if starts[li] is None]:   # a stray match's end goes with it
             del last[li]
+    by = {i: "heard" for i, s in enumerate(starts) if s is not None}
+    if times is not None and len(times) == len(texts):
         past = place_by_upload(starts, times, duration)
+        by.update({i: "upload" for i, s in enumerate(starts) if s is not None and i not in by})
     # Lines nobody was heard singing (and no upload time to go by): between their neighbours, evenly.
     known = [i for i, s in enumerate(starts) if s is not None]
     for i in range(len(texts)):
@@ -266,7 +271,8 @@ def fit_to_sung(texts: list[str], sung: list[dict], duration: float | None = Non
                    duration or starts[i] + 6)
         n = max(1, len(text.split()))
         end = min(nxt, last[i] + 0.5) if i in last else min(nxt, starts[i] + 2.0 + 0.6 * n)
-        lines.append({"start": round(starts[i], 3), "end": round(max(end, starts[i] + 0.3), 3), "text": text})
+        lines.append({"start": round(starts[i], 3), "end": round(max(end, starts[i] + 0.3), 3), "text": text,
+                      "by": by.get(i, "between")})
     return lines, stats
 
 
@@ -381,9 +387,41 @@ def merge_heard(lead: list[dict], voices: list[dict]) -> list[dict]:
 
 
 def careful_input(lines: list[dict], title: str = "", artist: str = "") -> list[dict]:
-    """[{text, start}] for tools/karaoke/refine.py: careful_texts' lines with where the first pass had them."""
-    return [{"text": str(ln["text"]), "start": ln.get("start")} for ln in lines
-            if str(ln.get("text") or "").strip() and not credit_line(ln["text"], title, artist)]
+    """[{text, start, end, by}] for tools/karaoke/refine.py: careful_texts' lines with where the first pass had
+    them (a second opinion on where each line is sung: tools/karaoke/lyric_align.py) and how it came to that
+    (fit_to_sung's ``by``; None: not recorded, careful_evidence works it out)."""
+    return [{"text": str(ln["text"]), "start": ln.get("start"), "end": ln.get("end"), "by": ln.get("by")}
+            for ln in lines if str(ln.get("text") or "").strip() and not credit_line(ln["text"], title, artist)]
+
+
+def careful_opinion(given: list[dict], first: list[dict] | None) -> list[dict]:
+    """``given`` (careful_input of a song's lines) for a song whose lines are already a careful pass's: their times
+    are that pass's own, no second opinion, so each line takes the first pass's (``first``: careful_input of
+    lyrics.first.json's lines) when those are the same lines, and no time otherwise."""
+    if first is not None and [x["text"] for x in first] == [x["text"] for x in given]:
+        return [dict(x) for x in first]
+    return [{"text": x["text"], "start": None, "end": None, "by": None} for x in given]
+
+
+def careful_evidence(given: list[dict], fitted: list[dict] | None, heard: list[dict]) -> list[dict]:
+    """``given`` (careful_input) with every line's ``by`` filled in, so refine.py can leave out the first pass's
+    guesses: a line the first pass only spread between its neighbours ("between") says nothing about where it is
+    sung, and taken as a second opinion it pulled lines off their place (3 Dec, on hand-labelled songs: mean word
+    error 0.32 s with the guesses, 0.25 s without). A line's own ``by`` stands; else it is the same upload's
+    line fitted again now (``fitted``: best_fit's lines); else "heard" when its words were heard on the lead
+    vocal (``heard``) and "between" when not."""
+    out = [dict(x) for x in given]
+    again: dict[int, str] = {}
+    j = 0
+    for i, x in enumerate(out):
+        k = next((k for k in range(j, len(fitted or [])) if fitted[k]["text"] == x["text"]), None)
+        if k is not None:
+            again[i], j = fitted[k].get("by"), k + 1
+    starts, _, _ = _heard_starts([x["text"] for x in out], heard)
+    for i, x in enumerate(out):
+        if x.get("by") is None:
+            x["by"] = again.get(i) or ("heard" if starts[i] is not None else "between")
+    return out
 
 
 def careful_texts(lines: list[dict], title: str = "", artist: str = "") -> list[str]:
