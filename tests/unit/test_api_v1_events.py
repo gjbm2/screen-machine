@@ -264,3 +264,18 @@ def test_an_urgent_card_trigger_draws_ahead_of_a_long_important_block(house):
     gens = [(at, ins["input"]["prompt"]) for at, d, a, ins in house.actions if d == "cloud" and a == "generate"]
     card = next(at for at, p in gens if p == "Bowling tonight")
     assert card - t <= 60 and len(gens) == 11, gens
+
+
+def test_a_video_cards_poster_is_one_frame_made_once(tmp_path, monkeypatch):
+    """notion-bot 070: a video card's preview still, for the Slack thread."""
+    import subprocess
+    import routes.bucketer as bk
+    from PIL import Image
+    monkeypatch.setattr(bk, "BASE_OUTPUT", str(tmp_path))
+    video = tmp_path / "card.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=25:duration=4",
+                    "-pix_fmt", "yuv420p", str(video)], check=True)
+    still = events.poster(video)
+    assert Image.open(still).size == (320, 180)
+    made = still.stat().st_mtime_ns
+    assert events.poster(video) == still and still.stat().st_mtime_ns == made      # kept, not made again

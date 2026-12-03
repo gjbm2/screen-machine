@@ -312,6 +312,21 @@ def get_event_card(event_id, screen, name):
                      conditional=video)
 
 
+@api_v1.route("/v1/events/<event_id>/cards/<screen>/<name>/poster", methods=["GET"])
+def get_event_card_poster(event_id, screen, name):
+    """A video card's preview still (its `cards` entry's `poster`; notion-bot 070): one frame, caption included."""
+    from routes.bucketer import bucket_path
+    row = events.get(_key()["id"], event_id)
+    card = next((c for c in events.cards(row) if c["screen"] == screen and c["file"] == name), None) if row else None
+    if not card or card.get("media") != "video":
+        return api_error(404, "not_found", "no such video card for this event")
+    try:
+        path = events.poster(bucket_path(screen) / name)
+    except Exception as e:
+        return api_error(500, "poster_failed", f"could not take a still of it ({type(e).__name__})")
+    return send_file(path, mimetype="image/jpeg", max_age=0)
+
+
 @api_v1.route("/v1/events/<event_id>", methods=["PUT"])
 def put_event(event_id):
     key = _key()

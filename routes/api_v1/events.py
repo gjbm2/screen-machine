@@ -18,6 +18,7 @@ import hashlib
 import json
 import re
 import time
+from pathlib import Path
 from datetime import datetime, timedelta
 
 import smconfig
@@ -329,13 +330,36 @@ def cards(row):
             v = max([int(m.group(1)) for t in tags for m in [re.fullmatch(re.escape(want) + r"-v(\d+)", str(t))] if m]
                     or [1])
             start, end = bucket_select.window(f)
-            out.append({"screen": dest, "version": v, "file": f.name,
-                        "media": "video" if f.suffix.lower() in (".mp4", ".mov") else "image",
+            video = f.suffix.lower() in (".mp4", ".mov")
+            out.append({"screen": dest, "version": v, "file": f.name, "media": "video" if video else "image",
+                        # a video's preview still, its caption included (notion-bot 070): made on first request
+                        **({"poster": f"/api/v1/events/{row['id']}/cards/{dest}/{f.name}/poster"} if video else {}),
                         "url": f"/api/v1/events/{row['id']}/cards/{dest}/{f.name}",
                         "made_at": datetime.fromtimestamp(f.stat().st_mtime).isoformat(timespec="seconds"),
                         "showing": bucket_select.in_window(start, end, datetime.now()),
                         **{k: side[k] for k in ("checked", "retried", "fallback") if side.get(k) is not None}})
     return sorted(out, key=lambda c: (c["screen"], -c["version"], c["made_at"]), reverse=False)
+
+
+def poster(video):
+    """A JPEG of one frame of a video card, a few seconds in (its caption is on every frame), made once and kept by the
+    video's name and time in output/_posters. -> its path."""
+    import subprocess
+    from routes.bucketer import BASE_OUTPUT
+    st = video.stat()
+    out = Path(BASE_OUTPUT) / "_posters" / f"{video.name}.{st.st_mtime_ns}.jpg"
+    if not out.exists():
+        out.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            secs = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+                                         str(video)], capture_output=True, text=True, timeout=30).stdout.strip() or 0)
+        except ValueError:
+            secs = 0.0
+        tmp = out.with_name(f".{out.name}.tmp.jpg")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{min(3.0, secs / 3):.2f}", "-i", str(video),
+                        "-frames:v", "1", "-q:v", "3", str(tmp)], check=True, capture_output=True, timeout=60)
+        tmp.replace(out)
+    return out
 
 
 def view(row, now=None, with_cards=False):
