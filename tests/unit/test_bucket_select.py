@@ -444,3 +444,19 @@ def test_import_puts_a_posted_video_in_as_it_is(bucket, monkeypatch, tmp_path, c
     assert saved["meta"]["show_until"] == "2026-12-03" and saved["meta"]["type"] == "video"
     assert "post-1" in json.loads((tmp_path / "beast" / "clip.mp4.json").read_text())["tags"]
     assert "Imported the video from blob.example" in out[-1]
+
+
+def test_next_steps_through_the_days_set_and_the_cards_being_shown(bucket):
+    """the-beast's next / previous (owner, 3 Dec: "surely next/previous should step through approved cards, not just
+    day's generated photos"): the day's set and every card in its window, in made order; a draft or a replaced
+    version (window ended) and yesterday's set are not in it."""
+    card = {"tags": ["work-card"], "show_from": "2026-12-01T00:00:00", "show_until": "2099-01-01T00:00:00"}
+    ended = {"tags": ["work-card"], "show_from": "2026-12-01T00:00:00", "show_until": "2026-12-01T00:00:01"}
+    bucket("beast", {"20261202-0601-y.jpg": YDAY, "20261202-2351-jin.mp4": card, "20261203-0001-draft.jpg": ended,
+                     "20261203-0601-a.jpg": DAY, "20261203-0602-b.jpg": DAY, "20261203-0900-cake.jpg": card})
+    for _ in range(5):
+        publisher.display_from_bucket("beast", "Next", tag="approved", day="latest", also_tag="work-card")
+    assert bucket.shown == ["20261202-2351-jin.mp4", "20261203-0601-a.jpg", "20261203-0602-b.jpg",
+                            "20261203-0900-cake.jpg", "20261202-2351-jin.mp4"]
+    publisher.display_from_bucket("beast", "Previous", tag="approved", day="latest", also_tag="work-card")
+    assert bucket.shown[-1] == "20261203-0900-cake.jpg"

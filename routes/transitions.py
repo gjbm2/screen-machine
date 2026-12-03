@@ -501,7 +501,7 @@ def replay_walk(screen: str, display: dict, current: str | None, limit: int = 20
     `current` isn't among them: the same chooser the scheduler's display runs (routes/publisher.choose_from_bucket),
     in a sandbox that shows nothing. [(bucket, filename), ...], starting and ending on the start."""
     from routes.publisher import choose_from_bucket
-    kw = {k: display.get(k) for k in ("bucket", "tag", "day")}
+    kw = {k: display.get(k) for k in ("bucket", "tag", "day", "also_tag")}
     nxt = choose_from_bucket(screen, "Next", current=current or "", **kw)
     if not nxt.get("filename"):
         return []

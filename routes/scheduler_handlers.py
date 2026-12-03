@@ -755,6 +755,9 @@ def handle_display(instruction, context, now, output, publish_destination):
     # day: only the pictures made that day ("today", "yesterday", a date; routes/bucket_select.py), so a screen's
     # Next / Previous walk its day with no list (owner, 1 Dec)
     day = str(instruction.get("day") or "").strip() or None
+    # also_tag: the pictures carrying it join in whatever their day (owner, 3 Dec: the cards in their windows step
+    # with the day's set on the-beast's next / previous)
+    also_tag = str(instruction.get("also_tag") or "").strip() or None
     transition = str(instruction.get("transition", "")).strip().lower() in ("true", "1", "yes")
     result = display_service(
         publish_destination_id=publish_destination,
@@ -763,6 +766,7 @@ def handle_display(instruction, context, now, output, publish_destination):
         **({"bucket": bucket} if bucket else {}),
         **({"tag": tag} if tag else {}),
         **({"day": day} if day else {}),
+        **({"also_tag": also_tag} if also_tag else {}),
         **({"transition": True} if transition else {}),
     )
 

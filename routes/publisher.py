@@ -1365,9 +1365,11 @@ def get_published_info(publish_destination_id: str) -> dict:
         return {}
 
 def choose_from_bucket(publish_destination_id: str, mode: str, bucket=None, tag: str | None = None,
-                       day: str | None = None, current: str | None = None) -> dict:
+                       day: str | None = None, current: str | None = None, also_tag: str | None = None) -> dict:
     """What a display of `mode` would put up, without putting it up: {"filename", "bucket"}, or {"nothing": True}
     when the scope leaves nothing, or {"error": ...}. `current`: what the screen shows (default: what it does show).
+    `also_tag`: every picture carrying this tag joins the choice too, whatever its day (in its window, as always), all
+    in made order (owner, 3 Dec: the-beast's next / previous step through the approved cards with the day's set).
     display_from_bucket shows it; the app's replay walks a screen's Next with it in a sandbox (routes/transitions.py),
     so the two can't drift apart (owner, 1 Dec)."""
     if isinstance(bucket, str) and "," in bucket:
@@ -1386,7 +1388,14 @@ def choose_from_bucket(publish_destination_id: str, mode: str, bucket=None, tag:
         for f in got["files"]:
             if f not in where:
                 where[f] = b
-    chosen_from["files"] = sorted(where) if len(buckets) > 1 else list(where)
+    also_tag = str(also_tag or "").strip() or None
+    if also_tag:
+        for b in buckets:
+            got = bucket_select.pool(b, tag=also_tag)
+            chosen_from["candidates"] += got["candidates"]
+            for f in got["files"]:
+                where.setdefault(f, b)
+    chosen_from["files"] = sorted(where) if len(buckets) > 1 or also_tag else list(where)
     favorites = chosen_from["files"]          # the favourites, or with a tag every picture carrying it; in window
     debug(f"Found {len(favorites)} of {chosen_from['candidates']} to choose from in bucket {bucket}"
           + (f" tagged {tag}" if tag else ""))
@@ -1442,6 +1451,7 @@ def display_from_bucket(
     tag: str | None = None,
     day: str | None = None,
     transition: bool = False,
+    also_tag: str | None = None,
 ) -> dict:
     """
     Display an image from a bucket based on the specified mode.
@@ -1457,6 +1467,7 @@ def display_from_bucket(
         day: choose only among the bucket's pictures made that day ("today", "yesterday" or a date), favourites or
             not (routes/bucket_select.py; owner, 1 Dec)
         transition: change with the transition made for the pair, if there is one, as a schedule's publish does
+        also_tag: the pictures carrying this tag join the choice too, whatever their day (choose_from_bucket)
 
     A picture outside its own showing window (its sidecar's show_from / show_until; routes/bucket_select.py) is never
     chosen. When that, or the tag, leaves nothing to show, nothing changes on the screen and the answer is
@@ -1487,7 +1498,7 @@ def display_from_bucket(
         )
 
     chosen = choose_from_bucket(publish_destination_id, mode, bucket=buckets if len(buckets) > 1 else bucket,
-                                tag=tag, day=day)
+                                tag=tag, day=day, also_tag=also_tag)
     if chosen.get("error"):
         error(chosen["error"])
         return {"success": False, "error": chosen["error"]}
