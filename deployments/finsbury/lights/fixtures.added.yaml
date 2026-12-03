@@ -7,4 +7,11 @@ version: 1
 nodes: {}
 outputs: {}
 types: {}
-fixtures: {}
+fixtures:
+  hazer:
+    label: Hazer
+    type: z-350
+    output: dmx-a
+    address: 201
+    tags:
+    - haze

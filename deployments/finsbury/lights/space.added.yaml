@@ -27,10 +27,6 @@ appliances:
     at: [4.93, 3.2, 3.58]
   hue.sw:
     at: [0.03, 3.22, 3.53]
-  hazer:
-    at: [2.9, 1.2, 0.15]
-    kind: z-350
-    label: Hazer
   mirror-ball:
     at: [2.58, 5.11, 2.45]
     kind: mirror-ball
@@ -66,6 +62,8 @@ appliances:
     label: Steinway
     connect: room-piano
     aim: [4.38, 0.6, 0.0]
+  hazer:
+    at: [2.9, 1.2, 0.15]
 points:
   singer:
     label: Singer's spot

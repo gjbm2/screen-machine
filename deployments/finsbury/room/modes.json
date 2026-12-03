@@ -685,7 +685,8 @@
           "set": "off",
           "restore": true
         },
-        "plug.smart-plug-a-xmas-lights": "on"
+        "plug.smart-plug-a-xmas-lights": "on",
+        "plug.smart-plug-hazer": "on"
       },
       "on_enter": [
         {
