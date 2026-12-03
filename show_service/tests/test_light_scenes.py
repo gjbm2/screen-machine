@@ -664,8 +664,9 @@ def test_parse_lights_falls_back_and_lists_problems():
     from show_service import config as show_config
     got = ls.parse_lights(show_config.read_show(contract.SHOW_FILE)["lights"], real)
     assert real == [] and got["scene_group"] == "lamps" and list(got["groups"]) == ["movers", "lamps", "lasers", "derbies",
-                                                                                       "flashes", "remote-lights"]
+                                                                                       "flashes", "remote-lights", "xmas"]
     assert got["groups"]["remote-lights"]["appliances"] == ["glitterball", "pinspots"]
+    assert got["groups"]["xmas"]["appliances"] == ["xmas-lights"] and got["appliances"]["xmas-lights"]["relay"]
 
 
 # -- the director: programs per group (docs/LIGHTS.md §7.3) ----------------------------------------------------------------

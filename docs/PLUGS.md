@@ -122,6 +122,30 @@ The hazer has two controls, and they are kept apart:
   4.5 min) starts by itself, with no more `{"warm": false}` by hand. With the socket on and the feel's haze off, the
   hazer stays warm on Haze 0, ready to haze at once.
 
+## 5.2 The Christmas lights as a lighting layer (owner, 3 Dec)
+
+"prob. worth adding calibration cycles for tapo smart plug attached to xmas lights. that allows you to turn it off at
+chorus or at verse or whatever as a proper lighting layer and still hit the beat. the light sensor will see it when
+the room is otherwise unused -- you can run the calibration cycle at ~3am"
+
+- **An appliance of the art director:** show.yaml (finsbury's layer) `lights.appliances.xmas-lights` works
+  `plug.smart-plug-a-xmas-lights` (intensity: power), in its own light group `xmas` with the switched scenes
+  (config/live/light_scenes.yaml `switched-on` for a chorus, `switched-off` for a verse, `switched-waiting` between
+  songs). A mode lets the director use it with the room row `director.xmas-lights: true`, as the glitterball and the
+  pinspots (room_service reads show.yaml's appliances at start, so the row exists after a `scripts/ctl restart room`).
+- **A mains relay, timed** (its `relay` block; show_service/appliances.py `RelayTimer`): it switches only at a
+  section-level change (a section, its return, a drop, a new song; the first pick, the mode's or the moment's change),
+  never for a phrase or an effect. It lands on that change's line (the look change's time; too late for it, the next
+  bar line), sent early by the plug's measured latency for that edge: on by `on_ms`, off by `off_ms`. With no
+  measurement yet it is sent on the line, and the director's view says "no calibration yet". At least `min_hold_s`
+  (12) between switches and at most `max_per_hour` (30). The director's snapshot shows each relay under
+  `lights.appliances.relays` (what it sent, why, the lead, its next switch).
+- **The calibration:** `tools/room/latency_cal/plug_cal.py`, nightly from cron at 02:45 (`scripts/plug-cal-nightly`,
+  log `~/.local/state/screen-machine/logs/plug_cal.log`). It runs only while the room is unused (default mode and idle
+  an hour, nothing live, recording or singing, no mode setting the plug), switches the plug 16 times while the light
+  sensor watches, puts it back, and writes `latency.json` `outputs.plug:smart-plug-a-xmas-lights.power` (on_ms,
+  off_ms, jitter, pooled over the last week's runs). See tools/room/latency_cal/README.md, "Smart plugs".
+
 ## 6. Deployment and migration notes
 
 **On PC22 (finsbury), 29 Nov:**

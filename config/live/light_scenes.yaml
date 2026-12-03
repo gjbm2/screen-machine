@@ -508,6 +508,27 @@ scenes:
            genre_fit: {disco: 0.9, house: 0.9, techno: 0.9, electronic: 0.85, trance: 0.85, rock: 0.8, pop: 0.7,
                        "*": 0.45}, valence: 0.7, organic: 0.3, density: 0.85, weight: 0.5}
 
+  # -- switched lights: a string of lights on a smart plug, on or off (owner, 3 Dec: "turn it off at chorus or at verse
+  # or whatever as a proper lighting layer and still hit the beat"). tags.parts: switched, so only a group whose
+  # scenes_for takes it draws them (show.yaml lights.groups; the appliance's relay block times the switches to the bar
+  # line). A relay changes only at a section, a drop or a new song; these say which way.
+  switched-on:
+    label: The string lights on
+    appliances: {intensity: 1}
+    tags: {parts: [switched], sections: [chorus, final_chorus, climax, instrumental], energy: [0.45, 1.0],
+           moods: [euphoric, bright, playful, warm, fiery, retro], genre_fit: {"*": 0.6}, valence: 0.7, organic: 0.5,
+           density: 0.6}
+  switched-off:
+    label: The string lights off
+    appliances: {intensity: 0}
+    tags: {parts: [switched], sections: [verse, outro], energy: [0.0, 0.6], moods: [dreamy, calm, dark, mellow, elegant],
+           genre_fit: {"*": 0.6}, valence: 0.4, organic: 0.5, density: 0.3}
+  switched-waiting:
+    label: The string lights on between songs
+    appliances: {intensity: 1}
+    tags: {parts: [switched], moments: [lead_in, waiting, lull], energy: [0.0, 1.0], genre_fit: {"*": 0.6},
+           valence: 0.6, organic: 0.5, density: 0.3}
+
   # -- Movers that don't move in step (owner, 26 Nov: "do gigbars have to move their moving spots in the same
   # direction at all times? feels like they're always moving in lock step"). Nothing in the rig makes them: every head
   # is its own light. The scenes above give every head one path with a small lag; these give them different jobs.

@@ -910,6 +910,11 @@ class Director:
         self._light_tags: tuple = ()
         self._apx = appmod.Executor()
         self._apx_st: dict[str, Any] = {"busy": False, "error": None, "sends": 0}
+        # appliances on a mains relay (appliances.RelayTimer; owner, 3 Dec: the Christmas lights' plug): each one's
+        # timer, their sends, and latency.json as last read (when checked, its mtime, the document)
+        self._relays: dict[str, appmod.RelayTimer] = {}
+        self._relay_st: dict[str, Any] = {"busy": False, "error": None, "sends": 0}
+        self._lat_cache: tuple = (-1e9, None, None)
         self._lp: dict[str, dict] = {}                    # group -> its program (scene, why, transition, since, at)
         # the light in the room (roomlight.py; docs/LIGHTS.md §7.5): each light type's output, the level each group
         # is brought down to while it plays with a featured low-power light, and the sums behind it (the snapshot)
@@ -4859,14 +4864,16 @@ class Director:
 
     def _appliances_tick(self, now_s: float, room: Any) -> None:
         """What each appliance the room lets the director use should be doing now: its group's scene, with the
-        group's running effects over it (the latest wins), sent through room's targets (appliances.Executor)."""
+        group's running effects over it (the latest wins), sent through room's targets (appliances.Executor). An
+        appliance on a mains relay goes its own way (``_relays_tick``)."""
+        self._relays_tick(now_s, room)
         if not self._apps_on:
             return
         apps = self.lights_cfg.get("appliances") or {}
         now_ms = now_s * 1000.0
         wants: dict[str, tuple[dict, dict]] = {}
         for gid, g in self._groups.items():
-            ids = [a for a in g.get("appliances") or () if a in self._apps_on and a in apps]
+            ids = [a for a in g.get("appliances") or () if a in self._apps_on and a in apps and not apps[a].get("relay")]
             if not ids:
                 continue
             p = self._lp.get(self._root(gid)) or {}
@@ -4888,6 +4895,65 @@ class Director:
         if due and self._put_targets(due, self._apx_st):
             self._apx_st["sends"] += 1
             self._log_event("appliances", {"values": due, "flow": self._flow.get("dir")})
+
+    def _relays_tick(self, now_s: float, room: Any) -> None:
+        """The appliances on a mains relay (appliances.RelayTimer; owner, 3 Dec: the Christmas lights' plug "off at
+        chorus or at verse or whatever as a proper lighting layer and still hit the beat"): each follows its group's
+        scene, the announced look's while one is pending (never the effects), switches only at a section-level change,
+        and is sent early by its measured latency (latency.json) to land on the line."""
+        apps = self.lights_cfg.get("appliances") or {}
+        ids = {a for a in self._apps_on if (apps.get(a) or {}).get("relay")}
+        for a, t in self._relays.items():
+            if a not in ids and (t.key is not None or t.value is not None):
+                t.forget()                                # hands off; its switch count stays, for the relay
+        if not ids:
+            return
+        grid = self._grid(now_s)
+        nxt = (self._lp_next or {}).get("programs") or {}
+        changing = isinstance(room, dict) and room.get("transition") is not None
+        members = (room.get("members") or {}) if isinstance(room, dict) else {}
+        lat = self._latency_doc(now_s)
+
+        def line(t: float) -> float:
+            return grid.next_line(t, 1)[0] if grid.ok else t
+        due: dict[str, Any] = {}
+        for gid, g in self._groups.items():
+            root = self._root(gid)
+            for a in g.get("appliances") or ():
+                if a not in ids:
+                    continue
+                p = nxt.get(root) or self._lp.get(root)
+                sc = self.light_scenes.scenes.get(p.get("scene")) if p and p.get("scene") else None
+                prog = None if sc is None else {
+                    "key": (root, p["scene"], p.get("at_ms"), p.get("since_ms")),
+                    "state": sc.get("appliances") or {}, "reason": p.get("reason"),
+                    "at_s": p["at_ms"] / 1000.0 if _num(p.get("at_ms")) is not None else None}
+                m = members.get(apps[a]["controls"]["intensity"]["power"]["target"])
+                try:
+                    due.update(self._relays.setdefault(a, appmod.RelayTimer()).step(
+                        now_s, apps[a], prog, m.get("believed") if isinstance(m, dict) else None,
+                        appmod.relay_leads(lat, apps[a]["relay"]["latency"]), line, self._relay_st["busy"], changing))
+                except Exception:                         # a bad relay never fails the tick
+                    log.exception("relays: step failed")
+        if due and self._put_targets(due, self._relay_st):
+            self._relay_st["sends"] += 1
+            self._log_event("relay", {"values": due, "why": {a: self._relays[a].why for a in ids if a in self._relays}})
+
+    def _latency_doc(self, now_s: float) -> Any:
+        """latency.json (contract.LATENCY_FILE) for the relays' leads, re-read when it changes (checked every 5 s)."""
+        at, mt, doc = self._lat_cache
+        if now_s - at >= 5.0:
+            try:
+                new_mt = contract.LATENCY_FILE.stat().st_mtime
+            except OSError:
+                new_mt, doc = None, None
+            if new_mt is not None and new_mt != mt:
+                try:
+                    doc = json.loads(contract.LATENCY_FILE.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    doc = None
+            self._lat_cache = (now_s, new_mt, doc)
+        return self._lat_cache[2]
 
     def _blinds_follow(self, ev: dict) -> None:
         """lights.flow.blinds (off by default): a big song change with the flow up or down moves them."""
@@ -5118,7 +5184,11 @@ class Director:
                 "blinds": {"enabled": self.lights_cfg["flow"]["blinds"]["enabled"], **self._blinds},
                 "appliances": {"allowed": sorted(self._apps_on), "scene_tags": list(self._light_tags),
                                "wanted": self._apx.wanted, "sends": self._apx_st["sends"],
-                               "error": self._apx_st["error"]}}
+                               "error": self._apx_st["error"],
+                               "relays": {a: {**t.view(now_s, appmod.relay_leads(
+                                   self._latency_doc(now_s),
+                                   ((self.lights_cfg.get("appliances") or {}).get(a) or {}).get("relay", {}).get("latency"))),
+                                              "error": self._relay_st["error"]} for a, t in self._relays.items()}}}
 
     def _light_drop(self, ev: dict, at_s: float, now_s: float, grid: Grid) -> None:
         """Every drop the director hears (structure's, or a cue's forecast at its at_ms) goes to the look engine as
