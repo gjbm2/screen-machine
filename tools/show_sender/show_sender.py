@@ -170,6 +170,9 @@ TAPE_KEEP_S = 1800.0                              # no SUBSCRIBE at all this lon
 TAPE_SEG_S = 600.0                                # a new audio file every 10 min (a crash costs nothing written)
 TAPE_JUMP_S = 0.1                                 # audio this far off where the file is: a new file (an xrun, a reopen)
 TAPE_META_S = 30.0
+TAPE_MIN_FREE = 5 * 1024 ** 3                     # this box is a buffer, not the store (owner, 3 Dec: "is it wise to
+                                                  # keep the files on the mini-pc? that's not really what it's for"):
+                                                  # below this free, no new audio file (MIDI, a few MB, goes on)
 
 
 class Tape:
@@ -180,9 +183,11 @@ class Tape:
                           TAPE_SEG_S, on every reopen of the mic and after a gap (xrun), each placed by its first
                           sample's capture time
       session.json        {v, id, started_wall_ns, started_mono_ns, stopped_wall_ns, notes, segments: [{file, t_ns,
-                          rate, channels, samples}], err}, rewritten atomically as it goes
-    PC22's tools/session_tape/fetch.py pulls the folder and makes the .m4a and the .mid. Every method is safe from any
-    thread; nothing here raises into capture."""
+                          rate, channels, samples, closed}], err}, rewritten atomically as it goes
+    This box only buffers: PC22 (tools/session_tape/fetch.py, every few minutes while recording) takes each audio file
+    once it is ``closed`` and deletes it here, and at the end takes the rest and the folder. Below TAPE_MIN_FREE no new
+    audio file is opened (err says so; the MIDI goes on). Every method is safe from any thread; nothing here raises
+    into capture."""
 
     def __init__(self, root: pathlib.Path = TAPE_ROOT, clock: Callable[[], float] = time.monotonic) -> None:
         self.root, self.clock = root, clock
@@ -195,6 +200,7 @@ class Tape:
         self.seg_f = None
         self.seg: Optional[dict] = None
         self.meta_at = 0.0
+        self._disk_at, self._disk_low = -1e9, False
 
     def active(self) -> bool:
         return self.id is not None
@@ -222,6 +228,8 @@ class Tape:
             if self.clock() - self.seen > TAPE_KEEP_S:
                 self._stop(f"no word from show_service for {TAPE_KEEP_S / 60:.0f} min")
             elif self.clock() - self.meta_at >= TAPE_META_S:
+                if self.seg is not None and self._low_disk():
+                    self._close_seg()
                 self._write_meta()
 
     def _start(self, rid: str, now: float) -> None:
@@ -288,6 +296,8 @@ class Tape:
                     seg = None
             try:
                 if seg is None:
+                    if self._low_disk():
+                        return
                     n = len(self.meta["segments"]) + 1
                     seg = {"file": f"audio-{n:04d}.pcm", "t_ns": int(t_ns), "rate": rate, "channels": channels,
                            "samples": 0}
@@ -312,7 +322,32 @@ class Tape:
                 self.seg_f.close()
             except OSError:
                 pass
-        self.seg_f, self.seg = None, None
+        seg, self.seg_f, self.seg = self.seg, None, None
+        if seg is not None:
+            seg["closed"] = True                          # PC22 may take it (and delete it here) from now on
+            if self.dir is not None:
+                self._write_meta()
+
+    def _low_disk(self) -> bool:
+        """Too little free space for another audio file: say so (once) and open none. Read at most every 5 s."""
+        now = self.clock()
+        if now - self._disk_at < 5.0:
+            return self._disk_low
+        self._disk_at = now
+        try:
+            free = shutil.disk_usage(self.root).free
+        except OSError:
+            return False
+        self._disk_low = free < TAPE_MIN_FREE
+        if free >= TAPE_MIN_FREE:
+            if (self.meta.get("err") or "").startswith("disk"):
+                self.meta["err"] = None
+            return False
+        if not (self.meta.get("err") or "").startswith("disk"):
+            self.meta["err"] = f"disk nearly full on the box ({free / 1024 ** 3:.1f} GB free): audio paused, MIDI goes on"
+            log.warning("tape: %s", self.meta["err"])
+            self._write_meta()
+        return True
 
     def _audio_s(self) -> float:
         return sum(g["samples"] / g["rate"] for g in self.meta.get("segments", []))

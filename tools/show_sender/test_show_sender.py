@@ -807,3 +807,28 @@ def test_subscribed_record_reads_and_refuses_bad_ids():
     assert vban.subscribed_record(_sub("../etc")) == (False, None)
     hb = vban.make_heartbeat(sess="s", frame=None, n=None, t_cap_ns=None, tape={"id": "x", "s": 3})
     assert vban.parse_heartbeat(hb).tape == {"id": "x", "s": 3}
+
+
+def test_tape_marks_finished_files_closed_and_pauses_audio_when_the_box_is_nearly_full(tmp_path, monkeypatch):
+    import json as _json
+    import collections
+    clock = [0.0]
+    t = ss.Tape(tmp_path, clock=lambda: clock[0])
+    t.command(True, "eve-3")
+    buf = (np.arange(480, dtype="<i2")).tobytes()
+    t.audio(buf, 1_000_000_000, 48000, 1)
+    t.audio(buf, 3_000_000_000, 48000, 1)                         # a gap: the first file is finished
+    meta = _json.loads((tmp_path / "eve-3" / "session.json").read_text())
+    assert [g.get("closed") for g in meta["segments"]] == [True, None]
+    Usage = collections.namedtuple("Usage", "total used free")
+    monkeypatch.setattr(ss.shutil, "disk_usage", lambda p: Usage(10, 10, ss.TAPE_MIN_FREE - 1))
+    clock[0] += ss.TAPE_META_S
+    t.tick()                                                      # low: the open file closes ...
+    t.audio(buf, 9_000_000_000, 48000, 1)                         # ... and no new one opens
+    assert t.seg is None and "disk nearly full" in t.status()["err"]
+    t.midi([(1, 0x90, 60, 80)])                                   # the MIDI goes on
+    assert t.status()["notes"] == 1
+    monkeypatch.setattr(ss.shutil, "disk_usage", lambda p: Usage(10, 0, ss.TAPE_MIN_FREE * 2))
+    clock[0] += 6
+    t.audio(buf, 10_000_000_000, 48000, 1)                        # room again: audio resumes, the warning clears
+    assert t.seg is not None and t.status()["err"] is None

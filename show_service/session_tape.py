@@ -18,6 +18,12 @@ Tape) writes the mic and the piano's MIDI to its own disk, so neither the house 
   sessions: the fetched ones, newest first, each with its files}. GET /api/v1/session/files/<id>/<name> serves a
   fetched .m4a or .mid. The sender stops by itself after 30 min with no SUBSCRIBE at all (a forgotten session).
 
+* **The journal** (tools/session_tape/journal.py, owner 3 Dec: "the full session transcript INCLUDING metadata markers
+  from the running app"): its own process while recording, started again if it dies, ended by Stop; it writes
+  <sessions>/<id>/journal/ and config/. POST /api/v1/session/mark {"note"} adds a marked moment. While recording, the
+  box's finished audio files are moved here every SYNC_S (fetch.py --sync: the box is a buffer). The layout and what
+  each stream is for: docs/SESSION_RECORDING.md.
+
 Nothing here raises into the service; a bad state file starts not recording and says so.
 """
 
@@ -42,10 +48,14 @@ log = logging.getLogger("show_service.session_tape")
 STATE_FILE = contract.STATE_DIR / "session.json"
 SESSIONS_DIR = pathlib.Path.home() / ".local" / "share" / "screen-machine" / "sessions"
 FETCH = contract.REPO_ROOT / "tools" / "session_tape" / "fetch.py"
+JOURNAL = contract.REPO_ROOT / "tools" / "session_tape" / "journal.py"
+JOURNAL_RETRY_S = 20.0                    # a journal that died is started again after this (same session, next file)
 STOP_SAY_S = 60.0                         # record: null this long after Stop, so every sender hears it
 FETCH_AFTER_S = 5.0                       # the sender closes its files on hearing null: a moment before pulling
 TICK_S = 1.0
-FILE_TYPES = {".m4a": "audio/mp4", ".mid": "audio/midi"}
+SYNC_S = 180.0                            # while recording: move the box's finished audio here this often (the box
+                                          # is a buffer, owner 3 Dec); a 10-min file waits there at most ~13 min
+FILE_TYPES = {".m4a": "audio/mp4", ".mid": "audio/midi", ".flac": "audio/flac"}
 
 
 class SessionTape:
@@ -62,6 +72,11 @@ class SessionTape:
         self.stop_until = 0.0                 # wall: say null until then
         self.fetch: dict = {"state": "idle"}
         self._fetch_due: Optional[tuple[str, float]] = None
+        self._sync_at = 0.0                   # wall: the next move of the box's finished files
+        self._jproc: Optional[subprocess.Popen] = None   # the journal we started (reaped here); after a restart of
+        self._j_try = 0.0                     # this service it runs on by itself: found by its pid file
+        self._j_stop: Optional[str] = None    # a session whose journal is to be ended
+        self.synced: dict = {}                # the last one: {at, moved, box_left, error?}
         self._wake = threading.Event()
         self._thread: Optional[threading.Thread] = None
         self.on_change: Optional[Callable[[], None]] = None   # the mic's wake (its want reads active())
@@ -116,11 +131,13 @@ class SessionTape:
                 self.id = time.strftime("%Y%m%d-%H%M%S", time.localtime(self.wall()))
                 self.started = self.wall()
                 self.stop_until = 0.0
+                self._sync_at, self.synced = self.wall() + SYNC_S, {}
                 log.info("session %s: recording", self.id)
             elif not on and self.id is not None:
                 log.info("session %s: stopped after %.0f s", self.id, self.wall() - (self.started or self.wall()))
                 self._fetch_due = (self.id, self.wall() + FETCH_AFTER_S)
                 self.fetch = {"state": "waiting", "id": self.id}
+                self._j_stop = self.id
                 self.id, self.started = None, None
                 self.stop_until = self.wall() + STOP_SAY_S
             self._save()
@@ -160,10 +177,104 @@ class SessionTape:
                         self.fetch = {"state": "running", "id": due[0], "since": self.wall()}
                     else:
                         due = None
+                    sync = self.id if (self.id is not None and due is None and self.wall() >= self._sync_at) else None
+                    if sync is not None:
+                        self._sync_at = self.wall() + SYNC_S
+                    jstop, self._j_stop = self._j_stop, None
+                    rid = self.id
+                if jstop is not None:
+                    self._journal_end(jstop)
+                if rid is not None:
+                    self._journal_keep(rid)
                 if due is not None:
                     self._do_fetch(due[0])
+                elif sync is not None:
+                    self._do_sync(sync)
             except Exception:
                 log.exception("session tape tick failed")
+
+    # -- the journal (tools/session_tape/journal.py: the app's own streams, owner 3 Dec) ---------------------------------
+    def _journal_pid(self, rid: str) -> Optional[int]:
+        """The running journal of this session (its pid file, checked against the process), else None."""
+        try:
+            pid = int((self.out_dir / rid / "journal" / "journal.pid").read_text().strip())
+            cmd = pathlib.Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
+        except (OSError, ValueError):
+            return None
+        return pid if any(b"journal.py" in c for c in cmd) and rid.encode() in cmd else None
+
+    def _journal_keep(self, rid: str) -> None:
+        if self._jproc is not None and self._jproc.poll() is not None:
+            log.warning("session %s: the journal ended (%s)", rid, self._jproc.returncode)
+            self._jproc = None
+        if self._journal_pid(rid) is not None or self.wall() < self._j_try:
+            return
+        self._j_try = self.wall() + JOURNAL_RETRY_S
+        d = self.out_dir / rid / "journal"
+        try:
+            d.mkdir(parents=True, exist_ok=True)
+            with (d / "journal.log").open("ab") as err:
+                self._jproc = subprocess.Popen(["nice", "-n", "5", self.python, str(JOURNAL), "--id", rid, "--dir",
+                                                str(self.out_dir / rid)], stdin=subprocess.DEVNULL,
+                                               stdout=subprocess.DEVNULL, stderr=err, start_new_session=True)
+            log.info("session %s: journal started (pid %d)", rid, self._jproc.pid)
+        except OSError as e:
+            log.warning("session %s: can't start the journal: %s", rid, e)
+
+    def _journal_end(self, rid: str) -> None:
+        pid = self._journal_pid(rid)
+        if pid is not None:
+            try:
+                os.kill(pid, 15)                  # it closes, gzips and writes its manifest
+            except OSError:
+                pass
+        if self._jproc is not None:
+            try:
+                self._jproc.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                log.warning("session %s: the journal is slow to end", rid)
+            self._jproc = None
+
+    def journal_view(self, rid: Optional[str]) -> Optional[dict]:
+        if rid is None:
+            return None
+        m = {}
+        try:
+            m = json.loads((self.out_dir / rid / "journal" / "manifest.json").read_text())
+        except (OSError, ValueError):
+            pass
+        st = m.get("streams") or {}
+        return {"running": self._journal_pid(rid) is not None, "streams": len(st),
+                "lines": sum(v.get("lines", 0) for v in st.values()),
+                "mb": round(sum(v.get("bytes", 0) for v in st.values()) / 1e6, 1)}
+
+    def mark(self, note: str, source: str) -> dict:
+        """A moment someone marked (\"that was great\", \"lights wrong here\"): into the journal's marks stream."""
+        rid = self.id
+        if rid is None:
+            raise ValueError("not recording")
+        d = self.out_dir / rid / "journal"
+        d.mkdir(parents=True, exist_ok=True)
+        row = {"t": round(self.wall(), 3), "note": note[:500], "source": source[:64]}
+        with (d / "marks.jsonl").open("a") as f:
+            f.write(json.dumps(row) + "\n")
+        return row
+
+    def _do_sync(self, rid: str) -> None:
+        """fetch.py --sync: the box's finished audio files moved here, its MIDI copied (nothing made)."""
+        cmd = ["nice", "-n", "19", self.python, str(FETCH), "--id", rid, "--out", str(self.out_dir), "--sync"]
+        try:
+            p = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
+            if p.returncode == 0:
+                res = {"at": round(self.wall()), **(json.loads(p.stdout.strip().splitlines()[-1]).get("synced") or {})}
+            else:
+                res = {"at": round(self.wall()), "error": (p.stderr or p.stdout).strip()[-300:]}
+        except Exception as e:
+            res = {"at": round(self.wall()), "error": f"{type(e).__name__}: {e}"}
+        if res.get("error"):
+            log.warning("session %s: sync from the box failed: %s", rid, res["error"])
+        with self.lock:
+            self.synced = res
 
     def _do_fetch(self, rid: str) -> None:
         cmd = ["nice", "-n", "19", self.python, str(FETCH), "--id", rid, "--out", str(self.out_dir)]
@@ -211,13 +322,16 @@ class SessionTape:
         return {"recording": self.id is not None, "id": self.id,
                 "started_at": None if self.started is None else round(self.started, 3),
                 "elapsed_s": None if self.started is None else round(now - self.started),
-                "box": box, "fetch": dict(self.fetch), "sessions": self._sessions(), "error": self.error}
+                "box": box, "synced": dict(self.synced), "journal": self.journal_view(self.id),
+                "fetch": dict(self.fetch), "sessions": self._sessions(),
+                "error": self.error}
 
     # -- routes ----------------------------------------------------------------------------------------------------------
     def routes(self, app: web.Application) -> None:
         app.router.add_get("/api/v1/session", self._get)
         app.router.add_post("/api/v1/session", self._post)
         app.router.add_post("/api/v1/session/fetch/{id}", self._refetch)
+        app.router.add_post("/api/v1/session/mark", self._mark)
         app.router.add_get("/api/v1/session/files/{id}/{name}", self._file)
 
     async def _get(self, request: web.Request) -> web.Response:
@@ -232,6 +346,19 @@ class SessionTape:
         if not isinstance(on, bool):
             return web.json_response({"error": "bad_request", "detail": 'send {"on": true|false}'}, status=400)
         return web.json_response(self.set_on(on))
+
+    async def _mark(self, request: web.Request) -> web.Response:
+        try:
+            body = await request.json()
+        except Exception:
+            body = None
+        note = body.get("note") if isinstance(body, dict) else None
+        if not isinstance(note, str) or not note.strip():
+            return web.json_response({"error": "bad_request", "detail": 'send {"note": "..."}'}, status=400)
+        try:
+            return web.json_response(self.mark(note.strip(), str(body.get("source") or "api")))
+        except ValueError:
+            return web.json_response({"error": "not_recording"}, status=409)
 
     async def _refetch(self, request: web.Request) -> web.Response:
         try:
