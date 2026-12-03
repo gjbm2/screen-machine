@@ -453,7 +453,7 @@
       "label": "Party",
       "icon": "party",
       "voice": "party",
-      "_note": "Ambient with more excitement: no scene named (owner, 15 Oct: the Art Director picks scenes, effects and transitions). The director steers by direction: energy 0.8, euphoric/playful/bright, wild transitions, over its whole vetted pool; the music trims it. The glitterball is stopped (owner, 15 Oct 22:46); its speed is set to medium for when it is switched on.",
+      "_note": "Ambient with more excitement: no scene named (owner, 15 Oct: the Art Director picks scenes, effects and transitions). The director steers by direction: energy 0.8, euphoric/playful/bright, wild transitions, over its whole vetted pool; the music trims it. The glitterball is stopped (owner, 15 Oct 22:46); its speed is set to medium for when it is switched on. The Sonos at 40 (owner, 2 Dec), put back on leaving; the music itself is left as it is (a playlist put back after Party piano or Karaoke carries on).",
       "state": {
         "show.mic": {
           "set": true,
@@ -464,6 +464,11 @@
             "vibe": "party",
             "listening": true
           },
+          "restore": true,
+          "policy": "ignore"
+        },
+        "sonos.drawing-room.volume": {
+          "set": 40,
           "restore": true,
           "policy": "ignore"
         },
