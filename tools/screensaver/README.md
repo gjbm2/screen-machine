@@ -14,13 +14,21 @@ input.
   Windows' Screen saver settings, where you set the wait and the lock.
 - **Choose per monitor:** use the **Settings...** button in Windows' Screen saver settings. It lists the monitors
   attached now, and for each one you choose:
-  - a screen, or Nothing (black);
+  - a screen, Nothing (black), or **Web pages...**: any web addresses, one per line. Several take turns (seconds
+    on each, default 60), and each is loaded afresh every few minutes (default 5; 0 = never), so a dashboard or a
+    re-published page never goes stale. No Screen Machine server is needed for web pages. **Sign in** opens the first
+    page on the screensaver's own browser profile, for pages that need you signed in;
   - Fill (crops the edges) or Fit (black bars). Fit only applies to the art; live video is always fitted.
 
   A row for **monitors plugged in later** covers any monitor without a choice of its own. **Identify monitors**
   puts each row\'s number on its monitor.
 - **Screens for signed-in people only** (those whose `access` isn't `guest`): use **Sign in** in Settings. It opens
   the app on the screensaver's own browser profile, and the sign-in cookie lasts a year.
+- **Set up by another program** (e.g. the office screens' agent, notion-bot `projects/screen-decks`): run
+  `ScreenMachine-screensaver.exe /install` (silent: copies it in and makes it this user's screensaver), then write the
+  choice to `HKCU\Software\ScreenMachine\Screensaver`: `Screen` (a screen id, or web addresses one per line),
+  `Rotate` and `Reload` (seconds, as strings), `Fit`. Delete `Monitors\*` so every monitor uses it. A running
+  screensaver re-reads the settings every 30 s.
 - **Remove:** use Apps, or **Remove from this PC** in Settings.
 - **Updates:** automatic. At most once a day, when the screensaver or Settings starts, the installed copy asks its
   server (`GET /api/screensaver/version`, the build's UTC time from `out/version.txt`). If a newer build is there, it

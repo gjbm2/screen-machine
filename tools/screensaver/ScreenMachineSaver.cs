@@ -2,7 +2,8 @@
 //   ScreenMachine-screensaver.exe   what the app's menu downloads; run with no arguments it is the installer
 //   ScreenMachine.scr               the installed copy; Windows runs it as a screensaver (/s, /p <hwnd>, /c)
 // It shows the app's own /display/<screen> page full screen in WebView2 (part of Windows 11), as a viewer of that
-// screen. Windows' own screensaver logic decides when it starts and whether it locks; this only draws and exits.
+// screen, or any web pages: one, or several taking turns, each loaded afresh now and then so it never goes stale.
+// Windows' own screensaver logic decides when it starts and whether it locks; this only draws and exits.
 // The download carries its server and screen in a trailer (routes/screensaver.py); Settings can change both.
 // C# 5 (the compiler that ships with .NET Framework 4.8), so no newer syntax.
 
@@ -63,6 +64,12 @@ namespace ScreenMachine.Screensaver
                 case "p": Application.Run(new PreviewForm(new IntPtr(long.Parse(value)))); return 0;
                 case "c": case "": Application.Run(new SettingsForm()); return 0;
                 case "uninstall": Installer.Uninstall(); return 0;
+                case "install":  // silent: copy in and make it this user's screensaver; the choice is in the registry
+                    {
+                        string err = Installer.Install();
+                        if (err != null) Log.Write("install: " + err);
+                        return err == null ? 0 : 1;
+                    }
                 case "selftest": return SelfTest.Run(value);
                 default: return 2;
             }
@@ -107,8 +114,10 @@ namespace ScreenMachine.Screensaver
     /// What one monitor shows: a screen ("" = nothing, black) and how its picture meets the monitor's shape.
     sealed class Choice
     {
-        public string Screen = "";
+        public string Screen = "";  // a Screen Machine screen, or web addresses (http/https), one per line
         public bool Fill = true;  // fill crops the overhang; fit shows all of it, with black bars
+        public int Rotate = 60;   // web pages: seconds on each one, when there are several
+        public int Reload = 300;  // web pages: seconds before one is loaded afresh (0: never)
     }
 
     /// Settings live in HKCU\Software\ScreenMachine\Screensaver: Server, the default choice (Screen, Fit) for monitors
@@ -157,6 +166,30 @@ namespace ScreenMachine.Screensaver
             Set(k, "Name", m.Name);
         }
 
+        public static bool IsWeb(string s)
+        {
+            s = (s ?? "").Trim().ToLowerInvariant();
+            return s.StartsWith("http://") || s.StartsWith("https://");
+        }
+
+        /// The web addresses in a choice (one per line, or separated by spaces), or none for a Screen Machine screen.
+        public static List<string> WebPages(string screen)
+        {
+            var list = new List<string>();
+            foreach (var part in (screen ?? "").Split(new[] { '\n', '\r', ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
+                if (IsWeb(part)) list.Add(part.Trim());
+            return list;
+        }
+
+        /// What a monitor shows: its web pages, or its screen's display page; null for black.
+        public static List<string> Pages(string server, Choice c)
+        {
+            var web = WebPages(c.Screen);
+            if (web.Count > 0) return web;
+            string u = DisplayUrl(server, c);
+            return u == null ? null : new List<string> { u };
+        }
+
         /// The TV's own page, as a viewer (never drives the screen), at full brightness (no room light mask).
         public static string DisplayUrl(string server, Choice c)
         {
@@ -177,13 +210,22 @@ namespace ScreenMachine.Screensaver
         {
             string screen = Get(key, "Screen");
             if (screen == null) return null;
-            return new Choice { Screen = screen, Fill = Get(key, "Fit") != "fit" };
+            return new Choice { Screen = screen, Fill = Get(key, "Fit") != "fit", Rotate = Int(Get(key, "Rotate"), 60, 5),
+                                Reload = Int(Get(key, "Reload"), 300, 0) };
+        }
+
+        static int Int(string v, int otherwise, int least)
+        {
+            int n;
+            return int.TryParse((v ?? "").Trim(), out n) ? Math.Max(least, n) : otherwise;
         }
 
         static void Write(string key, Choice c)
         {
             Set(key, "Screen", c.Screen ?? "");
             Set(key, "Fit", c.Fill ? "fill" : "fit");
+            Set(key, "Rotate", c.Rotate.ToString());
+            Set(key, "Reload", c.Reload.ToString());
         }
 
         static string Get(string key, string name)
@@ -379,6 +421,7 @@ namespace ScreenMachine.Screensaver
     return b.width > innerWidth / 3 && b.height > innerHeight / 3 && st.visibility !== 'hidden' && parseFloat(st.opacity) > 0.5;
   }
   function ready() {
+    if (location.pathname.indexOf('/display/') !== 0 && document.readyState === 'complete' && Date.now() - t0 > 600) return true;
     var i, m = document.images, v = document.querySelectorAll('video');
     for (i = 0; i < m.length; i++) if (m[i].complete && m[i].naturalWidth > 0 && big(m[i])) return true;
     for (i = 0; i < v.length; i++) if (v[i].readyState >= 2 && big(v[i])) return true;
@@ -496,6 +539,9 @@ namespace ScreenMachine.Screensaver
             settle.Tick += delegate { settle.Stop(); Arrange(); };
             SystemEvents.DisplaySettingsChanged += delegate { ui.BeginInvoke((Action)(() => { settle.Stop(); settle.Start(); })); };
             Arrange();
+            var reread = new Timer { Interval = 30000 };  // a change made while it runs (e.g. by the office screens' agent)
+            reread.Tick += delegate { Arrange(); };
+            reread.Start();
             Cursor.Hide();
             Application.Run();
             Input.Stop();
@@ -507,22 +553,28 @@ namespace ScreenMachine.Screensaver
             string server = Settings.Server;
             var now = Monitors.Now();
             bool anything = false;
-            foreach (var m in now) if (Settings.DisplayUrl(server, Settings.For(m)) != null) anything = true;
+            foreach (var m in now) if (Settings.Pages(server, Settings.For(m)) != null) anything = true;
             var seen = new HashSet<string>();
             foreach (var m in now)
             {
                 if (!seen.Add(m.Key)) continue;  // mirrored monitors: one window covers both
-                string url = Settings.DisplayUrl(server, Settings.For(m));
-                string note = anything ? null : "Choose a screen in the Screen Machine screensaver's settings.";
+                var c = Settings.For(m);
+                var pages = Settings.Pages(server, c);
+                bool web = Settings.WebPages(c.Screen).Count > 0;
+                int rotate = c.Rotate, reload = web ? c.Reload : 0;  // a Screen Machine page keeps itself current
+                string key = pages == null ? null : string.Join("\n", pages) + "|" + rotate + "|" + reload;
+                string note = anything ? null : "Choose what to show in the Screen Machine screensaver's settings.";
                 SaverForm w;
-                if (windows.TryGetValue(m.Key, out w) && w.Url == url)
+                if (windows.TryGetValue(m.Key, out w) && w.Url == key)
                 {
                     if (w.Bounds != m.Bounds) w.Bounds = m.Bounds;
                     continue;
                 }
                 if (w != null) w.Close();
-                Log.Write("monitor " + m.Name + " (" + m.Describe() + ", " + m.Key + "): " + (url ?? "black"));
-                w = new SaverForm(m.Bounds, url, note);
+                Log.Write("monitor " + m.Name + " (" + m.Describe() + ", " + m.Key + "): " +
+                          (pages == null ? "black" : string.Join(" ", pages) + (pages.Count > 1 ? ", " + rotate + " s each" : "") +
+                           (reload > 0 ? ", reload " + reload + " s" : "")));
+                w = new SaverForm(m.Bounds, key, pages, rotate, reload, note);
                 windows[m.Key] = w;
                 w.Show();
             }
@@ -533,12 +585,17 @@ namespace ScreenMachine.Screensaver
 
     sealed class SaverForm : Form
     {
-        public readonly string Url;
+        public readonly string Url;  // what it shows, as a key: its pages and timings
+        readonly List<string> pages;
+        readonly int rotate, reload;
         readonly string note;
 
-        public SaverForm(Rectangle bounds, string url, string note)
+        public SaverForm(Rectangle bounds, string key, List<string> pages, int rotate, int reload, string note)
         {
-            Url = url;
+            Url = key;
+            this.pages = pages;
+            this.rotate = rotate;
+            this.reload = reload;
             this.note = note;
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
@@ -562,8 +619,23 @@ namespace ScreenMachine.Screensaver
             base.OnShown(e);
             Refresh();
             Native.Cloak(Handle, false);
-            if (Url == null) return;
-            try { await Web.Attach(this, Url, true, "WebView2", null); }
+            if (pages == null || pages.Count == 0) return;
+            try
+            {
+                var c = await Web.Attach(this, pages[0], true, "WebView2", null);
+                if (pages.Count < 2 && reload <= 0) return;
+                // several pages take turns (each loaded afresh as it comes round); one page is reloaded now and then
+                int at = 0;
+                var next = new Timer { Interval = Math.Max(5, pages.Count > 1 ? rotate : reload) * 1000 };
+                next.Tick += delegate
+                {
+                    if (IsDisposed) return;
+                    at = (at + 1) % pages.Count;
+                    try { c.CoreWebView2.Navigate(pages[at]); } catch (Exception x) { Log.Write("next page: " + x.Message); }
+                };
+                Disposed += delegate { next.Dispose(); };
+                next.Start();
+            }
             catch (Exception x) { Log.Write("webview: " + x.Message); }
         }
 
@@ -682,7 +754,7 @@ namespace ScreenMachine.Screensaver
             if (mons.Count == 0) return;
             string server = Settings.Server;
             choice = Settings.For(mons[0]);  // the main monitor's
-            if (server == "" || choice.Screen == "") return;
+            if (server == "" || choice.Screen == "" || Settings.WebPages(choice.Screen).Count > 0) return;
             string screen = choice.Screen;
             Task.Run(() => Thumbnail(server, screen)).ContinueWith(t =>
             {
@@ -740,6 +812,7 @@ namespace ScreenMachine.Screensaver
     {
         public Monitor Monitor;  // null: monitors plugged in later
         public Choice Was;
+        public int Rotate = 60, Reload = 300;  // for web pages
         public ComboBox Screen = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.System, Enabled = false };
         public ComboBox Fit = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.System };
     }
@@ -888,6 +961,7 @@ namespace ScreenMachine.Screensaver
     sealed class SettingsForm : Form
     {
         static readonly ScreenChoice Nothing = new ScreenChoice { Id = "", Name = "Nothing (black)", Access = "guest" };
+        static readonly ScreenChoice WebItem = new ScreenChoice { Id = "\u0001web", Name = "Web pages...", Access = "guest" };
         const string FillWords = "Fill (crops edges)", FitWords = "Fit (black bars)";
 
         readonly List<MonitorRow> rows = new List<MonitorRow>();
@@ -923,6 +997,7 @@ namespace ScreenMachine.Screensaver
             var mons = Monitors.Now();
             foreach (var m in mons) rows.Add(new MonitorRow { Monitor = m, Was = Settings.For(m) });
             rows.Add(new MonitorRow { Monitor = null, Was = Settings.Default });
+            foreach (var r in rows) { r.Rotate = r.Was.Rotate; r.Reload = r.Was.Reload; }
             Build();
 
             ok.Text = installing ? "Use as screensaver" : "Save";
@@ -935,7 +1010,13 @@ namespace ScreenMachine.Screensaver
                 Installer.Uninstall();
                 Close();
             };
-            signIn.Click += delegate { new SignInForm(server.Text.Trim().TrimEnd('/')).ShowDialog(this); LoadScreens(); };
+            signIn.Click += delegate
+            {
+                string page = FirstWebPage();
+                if (page != null) new SignInForm(page, "Sign in to the page if it asks, then close this window").ShowDialog(this);
+                else new SignInForm(server.Text.Trim().TrimEnd('/') + "/", "Sign in to Screen Machine, then close this window").ShowDialog(this);
+                LoadScreens();
+            };
             Shown += delegate { LoadScreens(); Updater.Soon(); };
         }
 
@@ -996,7 +1077,7 @@ namespace ScreenMachine.Screensaver
                 desc.Location = new Point(left, textTop + name.Height);
                 r.Fit.Items.AddRange(new object[] { FillWords, FitWords });
                 r.Fit.SelectedIndex = r.Was.Fill ? 0 : 1;
-                r.Screen.SelectedIndexChanged += delegate { ShowAccess(); };
+                r.Screen.SelectedIndexChanged += delegate { if (r.Screen.SelectedItem == WebItem) AskWeb(r); ShowAccess(); };
                 card.Controls.Add(badge);
                 card.Controls.Add(name);
                 card.Controls.Add(desc);
@@ -1100,34 +1181,87 @@ namespace ScreenMachine.Screensaver
         {
             string from = server.Text.Trim().TrimEnd('/');
             int ticket = ++loading;
-            SetNote(from == "" ? "Type the Screen Machine address below." : "Finding the screens...", false);
-            if (from == "") return;
+            SetNote(from == "" ? "Choose Web pages, or type the Screen Machine address below." : "Finding the screens...", false);
+            if (from == "") { foreach (var r in rows) FillRow(r, null); ShowAccess(); return; }
             Task.Run(() => Fetch(from)).ContinueWith(t =>
             {
                 if (IsDisposed) return;
                 BeginInvoke((Action)(() =>
                 {
                     if (ticket != loading) return;
-                    if (t.Result == null) { SetNote("Couldn't reach " + from + ". Check the server address below.", false); return; }
-                    foreach (var r in rows)
-                    {
-                        // keep what's picked (a second load after signing in), else what was saved
-                        var picked = r.Screen.SelectedItem as ScreenChoice;
-                        string want = picked != null ? picked.Id : r.Was.Screen;
-                        r.Screen.Items.Clear();
-                        r.Screen.Items.Add(Nothing);
-                        foreach (var s in t.Result)
-                        {
-                            r.Screen.Items.Add(s);
-                            if (s.Id == want) r.Screen.SelectedItem = s;
-                        }
-                        if (want == "") r.Screen.SelectedItem = Nothing;
-                        if (r.Screen.SelectedIndex < 0) r.Screen.SelectedIndex = r.Screen.Items.Count > 1 ? 1 : 0;
-                        r.Screen.Enabled = true;
-                    }
+                    foreach (var r in rows) FillRow(r, t.Result);
+                    if (t.Result == null) { SetNote("Couldn't reach " + from + ". Check the server address below, or choose Web pages.", false); return; }
                     ShowAccess();
                 }));
             });
+        }
+
+        /// A row's list: Nothing, the server's screens (if it answered), its web pages (if any), and "Web pages...".
+        void FillRow(MonitorRow r, List<ScreenChoice> screens)
+        {
+            // keep what's picked (a second load after signing in), else what was saved
+            var picked = r.Screen.SelectedItem as ScreenChoice;
+            string want = picked != null && picked != WebItem ? picked.Id : r.Was.Screen;
+            filling = true;
+            r.Screen.Items.Clear();
+            r.Screen.Items.Add(Nothing);
+            if (screens != null)
+                foreach (var s in screens)
+                {
+                    r.Screen.Items.Add(s);
+                    if (s.Id == want) r.Screen.SelectedItem = s;
+                }
+            if (Settings.WebPages(want).Count > 0)
+            {
+                var w = WebChoice(want);
+                r.Screen.Items.Add(w);
+                r.Screen.SelectedItem = w;
+            }
+            r.Screen.Items.Add(WebItem);
+            if (want == "") r.Screen.SelectedItem = Nothing;
+            if (r.Screen.SelectedIndex < 0) r.Screen.SelectedIndex = r.Screen.Items.Count > 2 ? 1 : 0;
+            r.Screen.Enabled = true;
+            filling = false;
+        }
+
+        bool filling;
+
+        static ScreenChoice WebChoice(string urls)
+        {
+            var l = Settings.WebPages(urls);
+            return new ScreenChoice { Id = string.Join("\n", l), Access = "web",
+                                      Name = "Web: " + l[0] + (l.Count > 1 ? " (+" + (l.Count - 1) + " more)" : "") };
+        }
+
+        /// "Web pages...": the addresses (one per line), the seconds on each, and how often each reloads.
+        void AskWeb(MonitorRow r)
+        {
+            if (filling) return;
+            ScreenChoice had = null;
+            foreach (var o in r.Screen.Items) { var s = o as ScreenChoice; if (s != null && s.Access == "web") had = s; }
+            using (var f = new WebPagesForm(had != null ? had.Id : "", r.Rotate, r.Reload))
+            {
+                if (f.ShowDialog(this) == DialogResult.OK && Settings.WebPages(f.Urls).Count > 0)
+                {
+                    r.Rotate = f.Rotate;
+                    r.Reload = f.Reload;
+                    if (had != null) r.Screen.Items.Remove(had);
+                    var w = WebChoice(f.Urls);
+                    r.Screen.Items.Insert(r.Screen.Items.Count - 1, w);
+                    r.Screen.SelectedItem = w;
+                }
+                else r.Screen.SelectedItem = had ?? Nothing;
+            }
+        }
+
+        string FirstWebPage()
+        {
+            foreach (var r in rows)
+            {
+                var s = r.Screen.SelectedItem as ScreenChoice;
+                if (s != null && s.Access == "web") return Settings.WebPages(s.Id)[0];
+            }
+            return null;
         }
 
         static List<ScreenChoice> Fetch(string from)
@@ -1156,27 +1290,30 @@ namespace ScreenMachine.Screensaver
 
         void ShowAccess()
         {
-            bool open = true;
+            bool open = true, web = false;
             foreach (var r in rows)
             {
                 var s = r.Screen.SelectedItem as ScreenChoice;
-                if (s != null && s.Access != "guest") open = false;
+                if (s != null && s.Access == "web") web = true;
+                else if (s != null && s.Access != "guest") open = false;
             }
-            if (open) SetNote("Each monitor shows whatever its screen shows, live included.", false);
+            if (web && open) SetNote("Web pages show as they would in a browser. If one needs you signed in, use Sign in once.", true);
+            else if (open) SetNote("Each monitor shows whatever its screen shows, live included.", false);
             else SetNote("A screen you chose is for signed-in people. Sign in once and it is remembered for a year.", true);
         }
 
         static Choice Of(MonitorRow r)
         {
             var s = r.Screen.SelectedItem as ScreenChoice;
-            return new Choice { Screen = s == null ? r.Was.Screen : s.Id, Fill = r.Fit.SelectedIndex != 1 };
+            return new Choice { Screen = s == null || s == WebItem ? r.Was.Screen : s.Id, Fill = r.Fit.SelectedIndex != 1,
+                                Rotate = r.Rotate, Reload = r.Reload };
         }
 
         void Save()
         {
             bool any = false;
             foreach (var r in rows) if (Of(r).Screen != "") any = true;
-            if (!any) { MessageBox.Show(this, "Choose a screen for at least one monitor.", Text); return; }
+            if (!any) { MessageBox.Show(this, "Choose a screen or web pages for at least one monitor.", Text); return; }
             Settings.Server = server.Text;
             foreach (var r in rows)
             {
@@ -1196,12 +1333,12 @@ namespace ScreenMachine.Screensaver
     /// The app in a window, on the screensaver's own profile: signing in here signs the screensaver in.
     sealed class SignInForm : Form
     {
-        readonly string server;
+        readonly string url;
 
-        public SignInForm(string server)
+        public SignInForm(string url, string title)
         {
-            this.server = server;
-            Text = "Sign in to Screen Machine, then close this window";
+            this.url = url;
+            Text = title;
             Size = new Size(1000, 760);
             StartPosition = FormStartPosition.CenterParent;
         }
@@ -1209,8 +1346,51 @@ namespace ScreenMachine.Screensaver
         protected override async void OnShown(EventArgs e)
         {
             base.OnShown(e);
-            try { await Web.Attach(this, server + "/", false, "WebView2", null); }
+            try { await Web.Attach(this, url, false, "WebView2", null); }
             catch (Exception x) { MessageBox.Show(this, "Couldn't open the browser: " + x.Message, Text); Close(); }
+        }
+    }
+
+    /// Web pages for a monitor: one address per line (several take turns), seconds on each, minutes between reloads.
+    sealed class WebPagesForm : Form
+    {
+        readonly TextBox urls = new TextBox { Multiline = true, ScrollBars = ScrollBars.Vertical, AcceptsReturn = true, WordWrap = false };
+        readonly NumericUpDown rotate = new NumericUpDown { Minimum = 5, Maximum = 86400 };
+        readonly NumericUpDown reload = new NumericUpDown { Minimum = 0, Maximum = 1440 };
+
+        public string Urls { get { return urls.Text; } }
+        public int Rotate { get { return (int)rotate.Value; } }
+        public int Reload { get { return (int)reload.Value * 60; } }
+
+        public WebPagesForm(string current, int seconds, int reloadSeconds)
+        {
+            SuspendLayout();
+            AutoScaleDimensions = new SizeF(96f, 96f);
+            AutoScaleMode = AutoScaleMode.Dpi;
+            Text = "Web pages";
+            Font = new Font("Segoe UI", 9.75f);
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = MinimizeBox = false;
+            ShowIcon = false;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.CenterParent;
+            ClientSize = new Size(560, 330);
+            var l1 = new Label { AutoSize = true, Location = new Point(16, 14), Text = "One web address per line. Several take turns." };
+            urls.SetBounds(16, 40, 528, 150);
+            urls.Text = (current ?? "").Replace("\n", "\r\n");
+            var l2 = new Label { AutoSize = true, Location = new Point(16, 208), Text = "Seconds on each page:" };
+            rotate.SetBounds(330, 204, 90, 26);
+            rotate.Value = Math.Max(5, Math.Min(86400, seconds));
+            var l3 = new Label { AutoSize = true, Location = new Point(16, 244), Text = "Reload each page every (minutes, 0 = never):" };
+            reload.SetBounds(330, 240, 90, 26);
+            reload.Value = Math.Max(0, Math.Min(1440, reloadSeconds / 60));
+            var ok = new Button { Text = "OK", DialogResult = DialogResult.OK };
+            ok.SetBounds(368, 286, 84, 30);
+            var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel };
+            cancel.SetBounds(460, 286, 84, 30);
+            CancelButton = cancel;
+            Controls.AddRange(new Control[] { l1, urls, l2, rotate, l3, reload, ok, cancel });
+            ResumeLayout(false);
         }
     }
 
