@@ -123,7 +123,7 @@ def lane(tmp_path, monkeypatch, quiet):
     monkeypatch.setattr(W, "REFINE", tool)
     monkeypatch.setattr(W, "song_dir", lambda sid: tmp_path / sid)
     monkeypatch.setattr(W, "audio_seconds", lambda f: 40.0)
-    monkeypatch.setattr(W.lyr, "careful_lines", lambda texts, lines, dur: [{"text": t, "start": i * 4.0}
+    monkeypatch.setattr(W.lyr, "careful_lines", lambda texts, lines, dur, repeat=None: [{"text": t, "start": i * 4.0}
                                                                            for i, t in enumerate(texts)])
     monkeypatch.setattr(W.lyr, "agreement", lambda new, texts, heard: {"heard": 10, "agree": 10, "share": 1.0})
     monkeypatch.setattr(W, "careful_lane", lambda: (1, Path(sys.executable)))

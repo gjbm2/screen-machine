@@ -438,6 +438,16 @@ out.
 4. Each word's end is moved to where the voice drops (`refine.word_ends`), so the highlight no longer runs ahead
    of a held note.
 
+5. A repeat the lyrics leave out is written in (`lyric_align.fuse_with_repeats`, `refine.py --repeats`). Many
+   uploads write a chorus once where the record sings it three times, so the repeats had no words on the screen
+   (Baa Baa Black Sheep: one verse written, two sung). After the alignment, a stretch of at least 8 heard words
+   over 5 s that no line covers, three quarters of them the words of a run of the lyrics' lines in order, gets
+   copies of those lines, and everything is aligned again. The copies stay only if they land in that stretch and
+   the model makes them out there (more strictly when the lead vocal's hearing hasn't the stretch: Whisper can
+   make a repeat up over an instrumental). A written-in line is marked `repeat` in `lyrics.json`; a later careful
+   pass starts from the upload's own lines again. On the 20 test songs, whose lyrics are complete, it writes
+   nothing in.
+
 A song already timed by a careful pass gives its first pass's times (`lyrics.first.json`) as the second opinion,
 never its own earlier result (`lyrics.careful_opinion`). The first pass's opinion counts only for a line it heard
 or placed by the upload's own time (each line's `by`, from `lyrics.fit_to_sung`; `lyrics.careful_evidence` works it

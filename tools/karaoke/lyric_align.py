@@ -451,3 +451,164 @@ def fuse(logp: np.ndarray, texts: list[str], dictionary: dict[str, int], sec_per
                         if line_start(r0) is not None and line_start(r1) is not None
                         and abs(line_start(r0) - line_start(r1)) > 1.0)
     return again
+
+
+# ---------------------------------------------------------------- singing the lyrics leave out: a repeat written once
+REPEAT_MIN_WORDS = 8     # this many heard words in a row outside every line...
+REPEAT_MIN_S = 5.0       # ...over at least this long...
+REPEAT_GAP_S = 4.0       # ...(nothing heard for this long ends the stretch)...
+REPEAT_PAD_S = 1.5       # ...(a word this close to a line belongs to it)...
+REPEAT_SHARE = 0.75      # ...are a repeat when this share of them are the words of a run of the lyrics' lines,
+REPEAT_LINE_SHARE = 0.6  # each of those lines with this share of its words among them,
+REPEAT_CONFIRM = 0.5     # (confirmed: this share of them heard at the same time by the other hearing too)
+REPEAT_MIN_SCORE = -4.0  # the copied lines are kept when the model then makes them out this well in that stretch,
+REPEAT_SURE_SCORE = -3.0 # or this well when the other hearing has no such stretch (Whisper can make a repeat up)
+
+
+def line_span(row) -> tuple[float, float] | None:
+    got = [w for w in row or [] if w]
+    return (got[0]["t0"], got[-1]["t1"]) if got else None
+
+
+def left_out_stretches(rows: list, heard: list[dict]) -> list[list[dict]]:
+    """The stretches of ``heard`` words ([{w, t0, t1}]) that no line of ``rows`` (the lyrics as aligned) covers."""
+    spans = [v for v in (line_span(r) for r in rows) if v is not None]
+    runs: list[list[dict]] = []
+    cur: list[dict] = []
+    for w in heard or []:
+        m = (float(w["t0"]) + float(w["t1"])) / 2
+        if any(a - REPEAT_PAD_S <= m <= b + REPEAT_PAD_S for a, b in spans):
+            if cur:
+                runs.append(cur)
+            cur = []
+        elif cur and float(w["t0"]) - float(cur[-1]["t1"]) > REPEAT_GAP_S:
+            runs.append(cur)
+            cur = [w]
+        else:
+            cur.append(w)
+    if cur:
+        runs.append(cur)
+    return [r for r in runs if sum(len(match_words(str(w.get("w") or ""))) for w in r) >= REPEAT_MIN_WORDS
+            and float(r[-1]["t1"]) - float(r[0]["t0"]) >= REPEAT_MIN_S]
+
+
+def confirmed(run: list[dict], other: list[dict]) -> float:
+    """The share of a stretch's words that ``other`` (another hearing of the song) has too, within a second."""
+    by_word: dict[str, list[float]] = {}
+    for w in other or []:
+        for x in match_words(str(w.get("w") or "")):
+            by_word.setdefault(x, []).append((float(w["t0"]) + float(w["t1"])) / 2)
+    n = ok = 0
+    for w in run:
+        m = (float(w["t0"]) + float(w["t1"])) / 2
+        for x in match_words(str(w.get("w") or "")):
+            n += 1
+            ok += any(abs(t - m) <= 1.0 for t in by_word.get(x, ()))
+    return ok / n if n else 0.0
+
+
+def repeated_lines(texts: list[str], run: list[dict]) -> list[int]:
+    """The run of lines (indices, consecutive) whose words a stretch of heard words is, in order; [] when it is not a
+    repeat of anything the lyrics have (an ad-lib, talk, sounds)."""
+    hw = [x for w in run for x in match_words(str(w.get("w") or ""))]
+    lw = [match_words(t) for t in texts]
+    if not hw:
+        return []
+    known = set(hw)
+    best: tuple = (0, 0, [])                             # (matched, -block words, lines)
+    for i in range(len(texts)):
+        if not lw[i] or not known & set(lw[i]):
+            continue
+        block: list[str] = []
+        owner: list[int] = []
+        for j in range(i, len(texts)):
+            block += lw[j]
+            owner += [j] * len(lw[j])
+            if len(block) > 1.5 * len(hw) + 4:
+                break
+            pairs = lcs_pairs(block, hw)
+            if len(pairs) < REPEAT_SHARE * len(hw):
+                continue
+            got: dict[int, int] = {}
+            for bi, _ in pairs:
+                got[owner[bi]] = got.get(owner[bi], 0) + 1
+            if all(not lw[k] or got.get(k, 0) >= REPEAT_LINE_SHARE * len(lw[k]) for k in range(i, j + 1)):
+                cand = (len(pairs), -len(block), list(range(i, j + 1)))
+                if cand[:2] > best[:2]:
+                    best = cand
+    return best[2]
+
+
+def left_out_repeats(texts: list[str], rows: list, heard: list[dict], other: list[dict] | None = None) -> list[dict]:
+    """Singing the lyrics leave out although they have its words: an upload that writes a chorus once and the record
+    sings it three times (3 Dec: Baa Baa Black Sheep's one verse, sung twice; 12 of 336 library songs). ``rows``: the
+    lyrics as aligned; ``heard``: Whisper's words on the stem aligned to; ``other``: another hearing (the lead
+    vocal's). Returns, in song order, [{before, lines, from, to, confirmed}]: copies of ``lines`` (indices into
+    texts) belong before line ``before`` (len(texts): at the end), sung between ``from`` and ``to``; confirmed:
+    the other hearing has the stretch too."""
+    out: list[dict] = []
+    starts = [None if v is None else v[0] for v in (line_span(r) for r in rows)]
+    for run in left_out_stretches(rows, heard):
+        t0, t1 = float(run[0]["t0"]), float(run[-1]["t1"])
+        lines = repeated_lines(texts, run)
+        if not lines:
+            continue
+        before = next((i for i, s in enumerate(starts) if s is not None and s > t0), len(texts))
+        out.append({"before": before, "lines": lines, "from": round(t0, 3), "to": round(t1, 3),
+                    "confirmed": other is not None and confirmed(run, other) >= REPEAT_CONFIRM})
+    return out
+
+
+def with_repeats(texts: list[str], also: list | None, repeats: list[dict]) -> tuple[list[str], list, list]:
+    """The lyrics with the left-out repeats written in: (texts, also, origin). ``also`` gets None for a copied line
+    (nothing else has an opinion on it); origin is None for a line of the lyrics, and the repeat (left_out_repeats'
+    entry) for a copy."""
+    at: dict[int, list[dict]] = {}
+    for r in repeats:
+        at.setdefault(r["before"], []).append(r)
+    al = list(also) if also is not None and len(also) == len(texts) else [None] * len(texts)
+    t2: list[str] = []
+    a2: list = []
+    origin: list = []
+    for i in range(len(texts) + 1):
+        for r in at.get(i, ()):
+            for k in r["lines"]:
+                t2.append(texts[k])
+                a2.append(None)
+                origin.append(r)
+        if i < len(texts):
+            t2.append(texts[i])
+            a2.append(al[i])
+            origin.append(None)
+    return t2, a2, origin
+
+
+def fuse_with_repeats(logp: np.ndarray, texts: list[str], dictionary: dict[str, int], sec_per_frame: float,
+                      heard: list[dict] | None = None, also: list | None = None, other: list[dict] | None = None,
+                      info: dict | None = None) -> tuple[list[str], list, list[bool]]:
+    """``fuse``, then the left-out repeats written in and the whole aligned again: (texts, rows, repeat) where
+    repeat marks the copied lines. A repeat's copies are kept only when the second alignment lays them all in
+    their stretch and the model makes them out there (REPEAT_MIN_SCORE; REPEAT_SURE_SCORE when ``other``, the
+    lead vocal's hearing, has no such stretch: Whisper can make a repeat up over an instrumental); else they are
+    taken out again. info gains ``repeats``: the copied lines kept."""
+    info = {} if info is None else info
+    rows = fuse(logp, texts, dictionary, sec_per_frame, heard, info=info, also=also)
+    info["repeats"] = 0
+    found = left_out_repeats(texts, rows, heard, other) if heard else []
+    if not found:
+        return list(texts), rows, [False] * len(texts)
+    t2, a2, origin = with_repeats(texts, also, found)
+    again = fuse(logp, t2, dictionary, sec_per_frame, heard, also=a2)
+    good: dict[int, bool] = {}
+    for r in found:
+        mine = [row for row, o in zip(again, origin) if o is r]
+        spans = [line_span(row) for row in mine]
+        scores = [w["score"] for row in mine for w in row or [] if w]
+        good[id(r)] = bool(scores) and all(v is not None and r["from"] - 2.0 <= v[0] <= r["to"] + 2.0 for v in spans) \
+            and float(np.mean(scores)) >= (REPEAT_MIN_SCORE if r["confirmed"] else REPEAT_SURE_SCORE)
+    keep = [o is None or good[id(o)] for o in origin]
+    info["repeats"] = sum(1 for k, o in zip(keep, origin) if k and o is not None)
+    if not info["repeats"]:
+        return list(texts), rows, [False] * len(texts)
+    return ([t for t, k in zip(t2, keep) if k], [r for r, k in zip(again, keep) if k],
+            [o is not None for o, k in zip(origin, keep) if k])

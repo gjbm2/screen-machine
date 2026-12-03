@@ -249,6 +249,7 @@ def test_the_lanes_overlap_songs_and_stages_and_keep_the_vocal_until_its_readers
         careful.append(job["id"])
         st.update_song(job["id"], refine={**job["refine"], "state": "done"})
     monkeypatch.setattr(w, "careful_one", careful_one)
+    monkeypatch.setattr(W, "careful_lane", lambda: (None, None))           # (no GPU of its own: not this machine's)
 
     w.start_lanes()
     t_end = time.time() + 20

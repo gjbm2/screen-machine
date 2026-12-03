@@ -1170,7 +1170,7 @@ class Worker:
             lines_file = f.name
         dur = audio_seconds(d / "instrumental.m4a")
         try:
-            res = self._run_yielding(sid, [str(REFINE), "--dir", str(d), "--lines", lines_file]
+            res = self._run_yielding(sid, [str(REFINE), "--dir", str(d), "--lines", lines_file, "--repeats"]
                                      + (["--duration", str(dur)] if dur else []), 2400, gpu=gpu)
         finally:
             Path(lines_file).unlink(missing_ok=True)
@@ -1191,7 +1191,10 @@ class Worker:
             lead = []
         heard = lyr.merge_heard(real_heard(lead if isinstance(lead, list) else [], dur),
                                 real_heard(res.get("heard") or [], dur))
-        new = lyr.careful_lines(texts, res.get("lines") or [], dur)
+        repeat = None
+        if isinstance(res.get("texts"), list) and len(res["texts"]) == len(res.get("lines") or []):
+            texts, repeat = [str(t) for t in res["texts"]], res.get("repeat")   # with the repeats it wrote in
+        new = lyr.careful_lines(texts, res.get("lines") or [], dur, repeat)
         ag = lyr.agreement(new, texts, heard)
         info(f"karaoke: {sid} careful pass: {len(new)}/{len(texts)} lines, agreement {ag}, {res.get('seconds')} s"
              + (f" on GPU {gpu}" if gpu is not None else "") + (f" {res['stages']}" if res.get("stages") else "")

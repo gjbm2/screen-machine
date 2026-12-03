@@ -267,6 +267,18 @@ def _prod(heard_only: bool = False, ends: bool = False):
     return run
 
 
+def v_repeats(texts: list[str], st: Stems) -> list:
+    """The careful pass with left-out repeats written in (lyric_align.fuse_with_repeats). These lyrics leave nothing
+    out, so every line it writes in here is a mistake: info "repeats" should be 0 on every song."""
+    logp, spf, dictionary = emis(st, "voices")
+    info: dict = {}
+    _, rows, rep = lyric_align.fuse_with_repeats(logp, texts, dictionary, spf, heard_words(st, "voices"),
+                                                 lyric_align.heard_spans(texts, heard_words(st, "lead")),
+                                                 heard_words(st, "lead"), info)
+    v_repeats.info = info
+    return flat_rows([r for r, x in zip(rows, rep) if not x], texts)
+
+
 def _first_whole(opinion: str = "all", ends: bool = False):
     def run(texts: list[str], st: Stems) -> list:
         sung = heard_words(st, "lead")
@@ -288,7 +300,7 @@ def _first_whole(opinion: str = "all", ends: bool = False):
     return run
 
 
-VARIANTS = {"careful": v_careful, "prod": _prod(), "prod_h": _prod(True),
+VARIANTS = {"careful": v_careful, "repeats": v_repeats, "prod": _prod(), "prod_h": _prod(True),
             "prod_ends": _prod(ends=True), "prod_h_ends": _prod(True, ends=True),
             "first_whole": _first_whole("heard", True),
             "fw_all": _first_whole("all"), "fw_heard": _first_whole("heard"), "fw_none": _first_whole("none"), "careful_lead": v_careful_lead, "ends": v_ends, "first": v_first,

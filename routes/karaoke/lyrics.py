@@ -415,9 +415,11 @@ def merge_heard(lead: list[dict], voices: list[dict]) -> list[dict]:
 def careful_input(lines: list[dict], title: str = "", artist: str = "") -> list[dict]:
     """[{text, start, end, by}] for tools/karaoke/refine.py: careful_texts' lines with where the first pass had
     them (a second opinion on where each line is sung: tools/karaoke/lyric_align.py) and how it came to that
-    (fit_to_sung's ``by``; None: not recorded, careful_evidence works it out)."""
+    (fit_to_sung's ``by``; None: not recorded, careful_evidence works it out). Lines a careful pass wrote in
+    itself (``repeat``) are left out: the upload's own lines go in, each time."""
     return [{"text": str(ln["text"]), "start": ln.get("start"), "end": ln.get("end"), "by": ln.get("by")}
-            for ln in lines if str(ln.get("text") or "").strip() and not credit_line(ln["text"], title, artist)]
+            for ln in lines if str(ln.get("text") or "").strip() and not credit_line(ln["text"], title, artist)
+            and not ln.get("repeat")]                # a repeat an earlier careful pass wrote in: found again, or not
 
 
 def careful_opinion(given: list[dict], first: list[dict] | None) -> list[dict]:
@@ -458,17 +460,21 @@ def careful_texts(lines: list[dict], title: str = "", artist: str = "") -> list[
             if str(ln.get("text") or "").strip() and not credit_line(ln["text"], title, artist)]
 
 
-def careful_lines(texts: list[str], rows: list, duration: float | None = None) -> list[dict]:
+def careful_lines(texts: list[str], rows: list, duration: float | None = None,
+                  repeat: list[bool] | None = None) -> list[dict]:
     """The display lines from the careful pass's whole-song alignment: each line starts at its first word, ends at
-    its last (or the next line), with every word's {t0, t1} (None for a token without letters)."""
+    its last (or the next line), with every word's {t0, t1} (None for a token without letters). ``repeat``: per
+    text, the careful pass wrote the line in itself (a repeat the upload leaves out): the line says so."""
     lines: list[dict] = []
-    for text, row in zip(texts, rows):
+    for i, (text, row) in enumerate(zip(texts, rows)):
         got = [w for w in (row or []) if w]
         if not got:
             continue
         words = [{"t0": w["t0"], "t1": w["t1"]} if w else None for w in row]
         lines.append({"start": round(got[0]["t0"], 3), "end": round(got[-1]["t1"] + 0.5, 3), "text": text,
                       "words": words})
+        if repeat is not None and i < len(repeat) and repeat[i]:
+            lines[-1]["repeat"] = True
     for a, b in zip(lines, lines[1:]):
         a["end"] = round(max(a["start"] + 0.3, min(a["end"], b["start"])), 3)
     if lines and duration:

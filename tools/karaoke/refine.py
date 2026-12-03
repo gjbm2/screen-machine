@@ -30,11 +30,16 @@ This pass:
    start where Whisper heard them, or where the first pass had them, are held there, so nothing between two such
    lines can drift past them; between them, where a line or a word was heard counts as evidence beside the model's
    own; and each word's end is found in the audio (word_ends). Measured by tools/karaoke/evals/align_eval.py.
+4. With --repeats, singing the lyrics leave out although they have its words (an upload that writes a chorus once
+   where the record sings it three times: 3 Dec, Baa Baa Black Sheep's one verse, sung twice) gets those lines
+   written in again where they are sung (lyric_align.fuse_with_repeats), when the model makes them out there.
 
 ``lines.json`` is [{text, start, end, by}] in order (start, end: where the first pass had the line, or null: a
 second opinion beside Whisper's; by "between": the first pass only guessed, no opinion). Prints (last line) {"heard": [{w, t0, t1}], "lines": [[{t0, t1, score} | null per
 space-separated token] | null per line], "seconds", "stages": {mix, separate, hear, align: seconds}, "engine",
-"align": {lines, anchors, disputed, moved}}: score is the mean log-probability of the word's characters on the
+"align": {lines, anchors, disputed, moved}}; with --repeats also "texts" (the lines' texts, the written-in
+repeats among them: "lines" goes with these) and "repeat" (true for a written-in line), and align has "repeats":
+score is the mean log-probability of the word's characters on the
 path (0 best; under about -3 the model didn't really hear it); anchors are the lines two hearings agreed on, moved
 the lines the second alignment placed over 1 s from the first.
 """
@@ -169,6 +174,21 @@ def align_lyrics(audio: np.ndarray, texts: list[str], heard: list[dict] | None =
     return word_ends(rows, audio)
 
 
+def align_lyrics_and_repeats(audio: np.ndarray, texts: list[str], heard: list[dict] | None = None,
+                             also: list | None = None, other: list[dict] | None = None,
+                             info: dict | None = None) -> tuple[list[str], list, list[bool]]:
+    """align_lyrics, and singing the lyrics leave out although they have its words (a chorus written once, sung
+    three times) gets those lines written in again (lyric_align.fuse_with_repeats; ``other``: the lead vocal's
+    hearing, which makes a repeat surer). Returns (the lines' texts, their rows, which of them were written in)."""
+    import lyric_align
+    emission, spf, dictionary = emissions(audio)
+    if emission is None:
+        return list(texts), [None] * len(texts), [False] * len(texts)
+    texts2, rows, repeat = lyric_align.fuse_with_repeats(emission.numpy(), texts, dictionary, spf, heard, also, other,
+                                                         info)
+    return texts2, word_ends(rows, audio), repeat
+
+
 def first_pass_span(line: dict) -> tuple[float, float] | None:
     """Where the first pass had a line, (from, to), or None when it gave no start or only guessed one (``by``
     "between": spread between its neighbours, lyrics.fit_to_sung); without a usable end, long enough for its
@@ -285,6 +305,8 @@ def main() -> int:
     ap.add_argument("--voices", help="this voices stem instead of separating one (for looking into a song)")
     ap.add_argument("--keep", help="keep the voices stem here (for looking into a song)")
     ap.add_argument("--duration", type=float, default=None, help="the song's length (not used yet)")
+    ap.add_argument("--repeats", action="store_true",
+                    help="write in again the lines of a repeat the lyrics leave out (the answer then has texts, repeat)")
     a = ap.parse_args()
     signal.signal(signal.SIGTERM, _stop)
     t0 = time.perf_counter()
@@ -306,12 +328,22 @@ def main() -> int:
         stages["hear"] = round(time.perf_counter() - t, 1)
         print(f"refine: heard {len(heard)} words ({engine}) in {stages['hear']} s", file=sys.stderr, flush=True)
         t = time.perf_counter()
-        lines = align_lyrics(load_mono_16k(voices), texts, heard, [first_pass_span(x) for x in given], info) \
-            if texts else []
+        also = [first_pass_span(x) for x in given]
+        extra: dict = {}
+        if texts and a.repeats:
+            try:
+                lead = json.loads((d / "sung.json").read_text())
+            except (OSError, ValueError):
+                lead = None
+            texts, lines, repeat = align_lyrics_and_repeats(load_mono_16k(voices), texts, heard, also,
+                                                            lead if isinstance(lead, list) else None, info)
+            extra = {"texts": texts, "repeat": repeat}
+        else:
+            lines = align_lyrics(load_mono_16k(voices), texts, heard, also, info) if texts else []
         stages["align"] = round(time.perf_counter() - t, 1)
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    print(json.dumps({"heard": heard, "lines": lines, "seconds": round(time.perf_counter() - t0, 1),
+    print(json.dumps({"heard": heard, "lines": lines, **extra, "seconds": round(time.perf_counter() - t0, 1),
                       "stages": stages, "engine": engine, "align": info}))
     return 0
 

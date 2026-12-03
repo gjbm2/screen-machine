@@ -169,6 +169,105 @@ def test_fuse_without_anything_heard_is_the_alignment_alone():
     assert la.fuse(song(0.2, []), ["a very long line of words"], DICT, SPF, None) == [None]
 
 
+# ---------------------------------------------------------------- a repeat the lyrics leave out
+VERSE = ["baa baa black sheep have you any wool", "yes sir yes sir three bags full",
+         "one for the master and one for the dame"]
+
+
+def _verse(at: float, clarity: float = 0.9) -> list[tuple]:
+    return [(at + 5.0 * k, text, clarity) for k, text in enumerate(VERSE)]
+
+
+def test_a_repeat_the_lyrics_leave_out_is_written_in_where_it_is_sung():
+    """(3 Dec, Baa Baa Black Sheep: the upload has the verse once, the record sings it twice; whichever verse the
+    lines went to, the other had no words on the screen.)"""
+    texts = ["this is how the song begins", *VERSE, "and this is how it ends"]
+    sung = [(2.0, texts[0], 0.9), *_verse(10.0), *_verse(40.0), (60.0, texts[4], 0.9)]
+    logp = song(70, sung, seed=7)
+    heard = [w for at, text, _ in sung for w in _heard(at, text)]
+    info: dict = {}
+    t2, rows, repeat = la.fuse_with_repeats(logp, texts, DICT, SPF, heard, other=heard, info=info)
+    assert t2 == [texts[0], *VERSE, *VERSE, texts[4]] and info["repeats"] == 3
+    assert sum(repeat) == 3 and repeat[0] is False and repeat[-1] is False
+    assert starts(rows) == pytest.approx([2.0, 10.0, 15.0, 20.0, 40.0, 45.0, 50.0, 60.0], abs=0.6)
+    # the plain alignment had left one verse without lines: that stretch is what was found
+    plain = la.fuse(logp, texts, DICT, SPF, heard)
+    found = la.left_out_repeats(texts, plain, heard, heard)
+    assert len(found) == 1 and found[0]["lines"] == [1, 2, 3] and found[0]["confirmed"]
+    assert la.with_repeats(texts, [(1.0, 2.0)] * 5, found)[1].count(None) == 3      # no other opinion on a copy
+
+
+def test_nothing_is_written_in_for_talk_or_for_a_repeat_nobody_sings():
+    texts = ["this is how the song begins", *VERSE, "and this is how it ends"]
+    sung = [(2.0, texts[0], 0.9), *_verse(10.0), (60.0, texts[4], 0.9)]
+    logp = song(70, sung, seed=7)
+    heard = [w for at, text, _ in sung for w in _heard(at, text)]
+    talk = _heard(35.0, "thank you so much everybody you have been a wonderful crowd tonight")
+    out = la.fuse_with_repeats(logp, texts, DICT, SPF, sorted(heard + talk, key=lambda w: w["t0"]), other=heard)
+    assert out[0] == texts and not any(out[2])                    # words the lyrics haven't: not a repeat
+    # Whisper makes the verse up over an instrumental (nothing is sung at 40 s, and the lead hearing hasn't it): the
+    # model can't make the copied lines out there, so they are taken out again
+    made_up = [w for at, text, _ in _verse(40.0) for w in _heard(at, text)]
+    info: dict = {}
+    out = la.fuse_with_repeats(logp, texts, DICT, SPF, sorted(heard + made_up, key=lambda w: w["t0"]), other=heard,
+                               info=info)
+    assert out[0] == texts and not any(out[2]) and info["repeats"] == 0
+    assert starts(out[1]) == pytest.approx([2.0, 10.0, 15.0, 20.0, 60.0], abs=0.6)
+    assert la.left_out_repeats(texts, out[1], heard, heard) == []  # every line covered: nothing left out
+
+
+def test_a_written_in_repeat_is_marked_and_left_out_when_the_song_is_timed_again():
+    from routes.karaoke import lyrics as lyr
+    rows = [[{"t0": 1.0, "t1": 1.5, "score": -1}], [{"t0": 5.0, "t1": 5.5, "score": -1}], None]
+    lines = lyr.careful_lines(["one", "one", "two"], rows, 30.0, [False, True, False])
+    assert [(ln["text"], ln.get("repeat")) for ln in lines] == [("one", None), ("one", True)]
+    assert [x["text"] for x in lyr.careful_input(lines)] == ["one"]             # the upload's own lines go in again
+
+
+def test_the_worker_asks_for_repeats_and_keeps_the_lines_written_in(tmp_path, monkeypatch):
+    import json
+    from routes.karaoke import worker as W
+    from routes.karaoke.store import Store
+    st = Store(tmp_path / "state.json")
+    s = st.add_song({"kind": "lrclib", "artist": "Trad", "title": "Baa Baa Black Sheep"})
+    d = tmp_path / s["id"]
+    d.mkdir()
+    texts = ["Baa baa black sheep have you any wool", "Yes sir yes sir three bags full"]
+    first = {"kind": "synced", "source": "fitted", "lrclib_id": 5,
+             "lines": [{"start": 40.0, "end": 44.0, "text": texts[0]}, {"start": 44.0, "end": 48.0, "text": texts[1]}]}
+    (d / "lyrics.json").write_text(json.dumps(first))
+    for f in ("vocals.m4a", "instrumental.m4a"):
+        (d / f).write_bytes(b"x")
+    (d / "sung.json").write_text("[]")
+    st.update_song(s["id"], status="ready", lyrics={"kind": "synced", "lines": first["lines"]},
+                   refine={"state": "waiting", "asked_at": 1.0})
+    monkeypatch.setattr(W, "song_dir", lambda sid: tmp_path / sid)
+    monkeypatch.setattr(W, "info", lambda *a, **k: None)
+    monkeypatch.setattr(W, "audio_seconds", lambda p: 60.0)
+    monkeypatch.setattr(W.src, "lrclib_candidates", lambda *a: [])
+    w = W.Worker(st)
+    monkeypatch.setattr(w.duets, "want", lambda sid: None)
+    row = lambda at, n: [{"t0": at + 0.4 * i, "t1": at + 0.4 * i + 0.3, "score": -1} for i in range(n)]   # noqa: E731
+    asked = []
+
+    def tool(sid, args, timeout, **kw):
+        asked.append(args)
+        given = json.loads(open(args[args.index("--lines") + 1]).read())
+        assert [x["text"] for x in given] == texts                  # never a line an earlier pass wrote in
+        return {"heard": [], "seconds": 1, "texts": [texts[0], texts[1], texts[0], texts[1]],
+                "repeat": [True, True, False, False], "lines": [row(9.0, 8), row(13.0, 7), row(40.0, 8), row(44.0, 7)]}
+    monkeypatch.setattr(w, "_run_yielding", tool)
+    w.refine(st.next_refine())
+    assert "--repeats" in asked[0]
+    doc = json.loads((d / "lyrics.json").read_text())
+    assert [(ln["start"], ln["text"], ln.get("repeat")) for ln in doc["lines"]] == [
+        (9.0, texts[0], True), (13.0, texts[1], True), (40.0, texts[0], None), (44.0, texts[1], None)]
+    assert st.s["songs"][s["id"]]["refine"]["state"] == "done"
+    st.update_song(s["id"], refine={"state": "waiting", "asked_at": 2.0})      # timed again: from the upload's lines
+    w.refine(st.next_refine())
+    assert len(asked) == 2 and len(json.loads((d / "lyrics.json").read_text())["lines"]) == 4
+
+
 # ---------------------------------------------------------------- what the worker hands the careful pass
 def test_a_careful_songs_lines_take_the_first_passs_times_as_the_second_opinion():
     from routes.karaoke import lyrics as lyr
