@@ -450,7 +450,7 @@
       "label": "Party",
       "icon": "party",
       "voice": "party",
-      "_note": "Ambient with more excitement: no scene named (owner, 15 Oct: the Art Director picks scenes, effects and transitions). The director steers by direction: energy 0.8, euphoric/playful/bright, wild transitions, over its whole vetted pool; the music trims it. The glitterball is stopped (owner, 15 Oct 22:46); its speed is set to medium for when it is switched on. The Sonos at 40 (owner, 2 Dec), put back on leaving; the music itself is left as it is (a playlist put back after Party piano or Karaoke carries on). No blinds (owner, 3 Dec: \"take all the blinds out of the modes ... it's just going to cause problems on the evening\"): the blinds stay where they are; move them on the Room page.",
+      "_note": "Ambient with more excitement: no scene named (owner, 15 Oct: the Art Director picks scenes, effects and transitions). The director steers by direction: energy 0.8, euphoric/playful/bright, wild transitions, over its whole vetted pool; the music trims it. The glitterball is stopped (owner, 15 Oct 22:46); its speed is set to medium for when it is switched on. The Sonos at 40 (owner, 2 Dec), put back on leaving; the music itself is left as it is (a playlist put back after Party piano or Karaoke carries on). No blinds (owner, 3 Dec: \"take all the blinds out of the modes ... it's just going to cause problems on the evening\"): the blinds stay where they are; move them on the Room page. The Christmas lights are a lighting layer here (owner, 3 Dec: \"turn it off at chorus or at verse or whatever as a proper lighting layer and still hit the beat\"): the director switches their plug at section changes, timed by the nightly plug calibration; leaving puts it back, and every mode's plug row switches them on again.",
       "state": {
         "show.mic": {
           "set": true,
@@ -517,6 +517,10 @@
           "set": true,
           "restore": true
         },
+        "director.xmas-lights": {
+          "set": true,
+          "restore": true
+        },
         "director.light_scenes": {
           "set": {
             "scene_tags": [
@@ -557,7 +561,7 @@
       "label": "Party piano",
       "icon": "piano",
       "voice": "party piano",
-      "_note": "Party with the pianist playing (owner, 2 Dec: set 3, 'she will amp it up'): everything Party does (screens live and wild, lamps, DMX lights, the director working the glitterball and pinspots, strobes on big moments), but the Sonos paused and at 0 as Piano does, and put back afterwards. Party itself doesn't touch the Sonos, so going Piano -> Party mid-set put Event's playlist back on at 25 over her playing. When she wraps, play a playlist from the Music card and stay here, or pick Party. No blinds (owner, 3 Dec: \"take all the blinds out of the modes ... it's just going to cause problems on the evening\"): the blinds stay where they are; move them on the Room page.",
+      "_note": "Party with the pianist playing (owner, 2 Dec: set 3, 'she will amp it up'): everything Party does (screens live and wild, lamps, DMX lights, the director working the glitterball and pinspots, strobes on big moments), but the Sonos paused and at 0 as Piano does, and put back afterwards. Party itself doesn't touch the Sonos, so going Piano -> Party mid-set put Event's playlist back on at 25 over her playing. When she wraps, play a playlist from the Music card and stay here, or pick Party. No blinds (owner, 3 Dec: \"take all the blinds out of the modes ... it's just going to cause problems on the evening\"): the blinds stay where they are; move them on the Room page. The Christmas lights are a lighting layer here (owner, 3 Dec: \"turn it off at chorus or at verse or whatever as a proper lighting layer and still hit the beat\"): the director switches their plug at section changes, timed by the nightly plug calibration; leaving puts it back, and every mode's plug row switches them on again.",
       "state": {
         "show.mic": {
           "set": true,
@@ -660,6 +664,10 @@
           "set": true,
           "restore": true
         },
+        "director.xmas-lights": {
+          "set": true,
+          "restore": true
+        },
         "director.light_scenes": {
           "set": {
             "scene_tags": [
@@ -700,7 +708,7 @@
       "label": "Disco",
       "icon": "disco",
       "voice": "disco",
-      "_note": "No scene named: the director steers by direction (energy 0.9, euphoric/geometric, lively transitions) over its whole pool. The glitterball spins fast. Sonos is left alone (owner, 16 Oct: no invented values; pick a favourite in the editor if Disco should start music). The glitterball is the star (owner, 28 Oct): the pinspots light it, and the screens and lamps are dimmed (Brightness) so they don't compete. The Sonos at 50 (owner, 3 Dec), put back on leaving; a change by hand is remembered for next time. No blinds (owner, 3 Dec: \"take all the blinds out of the modes ... it's just going to cause problems on the evening\"): the blinds stay where they are; move them on the Room page.",
+      "_note": "No scene named: the director steers by direction (energy 0.9, euphoric/geometric, lively transitions) over its whole pool. The glitterball spins fast. Sonos is left alone (owner, 16 Oct: no invented values; pick a favourite in the editor if Disco should start music). The glitterball is the star (owner, 28 Oct): the pinspots light it, and the screens and lamps are dimmed (Brightness) so they don't compete. The Sonos at 50 (owner, 3 Dec), put back on leaving; a change by hand is remembered for next time. No blinds (owner, 3 Dec: \"take all the blinds out of the modes ... it's just going to cause problems on the evening\"): the blinds stay where they are; move them on the Room page. The Christmas lights are a lighting layer here (owner, 3 Dec: \"turn it off at chorus or at verse or whatever as a proper lighting layer and still hit the beat\"): the director switches their plug at section changes, timed by the nightly plug calibration; leaving puts it back, and every mode's plug row switches them on again.",
       "state": {
         "show.mic": {
           "set": true,
@@ -798,6 +806,10 @@
           "set": true,
           "restore": true
         },
+        "director.xmas-lights": {
+          "set": true,
+          "restore": true
+        },
         "director.light_scenes": {
           "set": {
             "scene_tags": [
@@ -829,7 +841,7 @@
     "karaoke": {
       "label": "Karaoke",
       "icon": "music",
-      "_note": "The karaoke mode (owner, 26-27 Nov: karaoke is a switch on every mode, false on all but the one labelled Karaoke; docs/KARAOKE.md): entering it starts the karaoke player, leaving it stops it, and a song started from the karaoke panel takes the room into it. As the laptop's: the screens live with the art director picking (karaoke screen per Settings), the singalong feel (vivid palettes, haze light, strobes on a few big moments) with AI listening off. As Party for this room, but the blinds left alone (owner, 28 Nov: \"take blinds out of karaoke mode\"): TV input, lamps and DMX lights (the GigBARs) from the show, the director working the glitterball and pinspots (both start off). The Sonos is set to 50 (owner, 28 Nov: \"karaoke mode should set sonos levels to 50% or something sensible ... else there's no music\"; the Piano mode leaves it at 0) and put back on leaving; the karaoke sound goes where Settings says. Its director.light_scenes tag (modes:singalong) picks out the light scenes written for Karaoke alone (light_scenes.yaml tags.modes: the singer's spot while the room waits, the next singer's glide), as the laptop's (28 Nov). The music playing when it starts (a Party playlist) is paused and put back where it was on leaving (owner, 2 Dec: late karaoke after dancing, then back to Party or Disco), as Piano does; meanwhile the karaoke's own quiet background music plays between songs. Its own files (/audio/) and the piano's are never stored, so they are never put back.",
+      "_note": "The karaoke mode (owner, 26-27 Nov: karaoke is a switch on every mode, false on all but the one labelled Karaoke; docs/KARAOKE.md): entering it starts the karaoke player, leaving it stops it, and a song started from the karaoke panel takes the room into it. As the laptop's: the screens live with the art director picking (karaoke screen per Settings), the singalong feel (vivid palettes, haze light, strobes on a few big moments) with AI listening off. As Party for this room, but the blinds left alone (owner, 28 Nov: \"take blinds out of karaoke mode\"): TV input, lamps and DMX lights (the GigBARs) from the show, the director working the glitterball and pinspots (both start off). The Sonos is set to 50 (owner, 28 Nov: \"karaoke mode should set sonos levels to 50% or something sensible ... else there's no music\"; the Piano mode leaves it at 0) and put back on leaving; the karaoke sound goes where Settings says. Its director.light_scenes tag (modes:singalong) picks out the light scenes written for Karaoke alone (light_scenes.yaml tags.modes: the singer's spot while the room waits, the next singer's glide), as the laptop's (28 Nov). The music playing when it starts (a Party playlist) is paused and put back where it was on leaving (owner, 2 Dec: late karaoke after dancing, then back to Party or Disco), as Piano does; meanwhile the karaoke's own quiet background music plays between songs. Its own files (/audio/) and the piano's are never stored, so they are never put back. The Christmas lights are a lighting layer here (owner, 3 Dec: \"turn it off at chorus or at verse or whatever as a proper lighting layer and still hit the beat\"): the director switches their plug at section changes, timed by the nightly plug calibration; leaving puts it back, and every mode's plug row switches them on again.",
       "state": {
         "show.mic": {
           "set": true,
@@ -907,6 +919,10 @@
           "restore": true
         },
         "director.pinspots": {
+          "set": true,
+          "restore": true
+        },
+        "director.xmas-lights": {
           "set": true,
           "restore": true
         },
