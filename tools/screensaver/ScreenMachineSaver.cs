@@ -64,6 +64,17 @@ namespace ScreenMachine.Screensaver
                 case "p": Application.Run(new PreviewForm(new IntPtr(long.Parse(value)))); return 0;
                 case "c": case "": Application.Run(new SettingsForm()); return 0;
                 case "uninstall": Installer.Uninstall(); return 0;
+                case "signin":  // the screensaver's own browser, to sign in to a page that needs it (e.g. from the office screens' control page)
+                    {
+                        string url = value ?? "";
+                        if (!Settings.IsWeb(url))
+                        {
+                            var pages = Settings.WebPages(Settings.Default.Screen);
+                            url = pages.Count > 0 ? pages[0] : Settings.Server + "/";
+                        }
+                        Application.Run(new SignInForm(url, "Sign in, then close this window (it is the screensaver's browser)") { TopMost = true });  // started from afar: in front
+                        return 0;
+                    }
                 case "install":  // silent: copy in and make it this user's screensaver; the choice is in the registry
                     {
                         string err = Installer.Install();
@@ -1339,8 +1350,8 @@ namespace ScreenMachine.Screensaver
         {
             this.url = url;
             Text = title;
-            Size = new Size(1000, 760);
-            StartPosition = FormStartPosition.CenterParent;
+            Size = new Size(1100, 820);
+            StartPosition = FormStartPosition.CenterScreen;  // over its parent from Settings; mid-screen on its own
         }
 
         protected override async void OnShown(EventArgs e)
