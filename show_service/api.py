@@ -186,7 +186,7 @@ ROUTES: tuple[tuple[str, str], ...] = (
     ("GET", "/api/v1/card"), ("GET", EVENTS_PATH),
     ("POST", "/api/v1/step"), ("PUT", "/api/v1/palette"), ("POST", "/api/v1/action"),
     ("DELETE", "/api/v1/nudge/{id}"), ("GET", "/api/v1/haze"), ("PUT", "/api/v1/haze"),
-    ("PUT", "/api/v1/haze/now"),
+    ("PUT", "/api/v1/haze/now"), ("GET", "/api/v1/haze/calibration"), ("PUT", "/api/v1/haze/calibration"),
     ("GET", "/api/v1/vibes"), ("GET", "/api/v1/vibe"), ("PUT", "/api/v1/vibe"), ("DELETE", "/api/v1/vibe"),
     ("POST", "/api/v1/describe"),
     ("GET", "/api/v1/listening"), ("PUT", "/api/v1/listening"), ("GET", "/api/v1/listening/clips/{name}"),
@@ -1144,6 +1144,8 @@ class Api:
             ("GET", "/api/v1/haze", self._haze_get),
             ("PUT", "/api/v1/haze", self._haze_put),
             ("PUT", "/api/v1/haze/now", self._haze_now),
+            ("GET", "/api/v1/haze/calibration", self._haze_cal_get),
+            ("PUT", "/api/v1/haze/calibration", self._haze_cal_put),
             ("GET", "/api/v1/vibes", self._vibes),
             ("GET", "/api/v1/vibe", self._vibe_get),
             ("PUT", "/api/v1/vibe", self._vibe_put),
@@ -1510,6 +1512,29 @@ class Api:
                                                                          warm=b.get("warm")))
         except ValueError as e:
             return _err(400, "bad_request", str(e).split(": ", 1)[-1], choices=list(contract.HAZE_LEVELS))
+        self._changed()
+        return _json(out)
+
+    async def _haze_cal_get(self, request: web.Request, brain: Any) -> web.Response:
+        """The room's measured haze (the Light set-up page): light and half-life, and where each comes from."""
+        director = _components(brain).get(DIRECTOR)
+        if director is None:
+            return _json({"detail": MISSING[DIRECTOR]})
+        return _json((await self._call(brain, director.haze_view)).get("calibration") or {})
+
+    async def _haze_cal_put(self, request: web.Request, brain: Any) -> web.Response:
+        """{"light_ml_m3": x | "now" | null, "half_life_s": s | null}: only the keys sent change; null: the starting
+        guess; "now": the current estimate is light. -> the haze view."""
+        body, bad = await self._body(request)
+        if bad:
+            return bad
+        director = _components(brain).get(DIRECTOR)
+        if director is None:
+            return _json({"detail": MISSING[DIRECTOR]})
+        try:
+            out = await self._call(brain, director.set_haze_calibration, body)
+        except ValueError as e:
+            return _err(400, "bad_request", str(e).split(": ", 1)[-1])
         self._changed()
         return _json(out)
 

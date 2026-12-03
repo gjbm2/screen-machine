@@ -16,7 +16,7 @@
 // while it's off turns it on with it (a colour tapped on an off pinspot lights it in that colour; before, the room only
 // kept the colour for later and nothing happened).
 
-import { useEffect, useId, useState } from "react";
+import { Fragment, useEffect, useId, useState, type ReactNode } from "react";
 import { RotateCcw, RotateCw, Sparkles } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
@@ -421,6 +421,7 @@ export function EffectsSection({
   connected,
   addLog,
   reportError,
+  extras,
 }: {
   /** The room's device cards (rooms.json); ones the room doesn't have are left out. */
   effects: SiteEffect[];
@@ -430,27 +431,34 @@ export function EffectsSection({
   connected: boolean;
   addLog: (e: NewLogEntry) => void;
   reportError: (e: unknown) => void;
+  /** More machinery tiles that aren't room targets (the hazer, show_service's: Lights/Hazer.tsx), first. */
+  extras?: { id: string; render: (open: boolean, onToggle: () => void) => ReactNode }[];
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
-  const shown = effects.filter((e) => !!status.subsystems?.[split(e.power)[0]] && !!describe?.targets?.[e.power]);
-  if (!describe || !shown.length) return null;
+  const shown = describe ? effects.filter((e) => !!status.subsystems?.[split(e.power)[0]] && !!describe.targets?.[e.power]) : [];
+  if (!shown.length && !extras?.length) return null;
+  const toggle = (id: string) => () => setOpenId((o) => (o === id ? null : id));
   // tiles like the lamps', two across (its name has room; no heading: its name says what it is)
   return (
     <section aria-label="Room effects" className="grid grid-cols-2 gap-2">
-      {shown.map((e) => (
-        <EffectCard
-          key={e.power}
-          effect={e}
-          status={status}
-          describe={describe}
-          api={api}
-          connected={connected}
-          addLog={addLog}
-          reportError={reportError}
-          open={openId === e.power}
-          onToggle={() => setOpenId((o) => (o === e.power ? null : e.power))}
-        />
+      {extras?.map((x) => (
+        <Fragment key={`extra:${x.id}`}>{x.render(openId === `extra:${x.id}`, toggle(`extra:${x.id}`))}</Fragment>
       ))}
+      {describe &&
+        shown.map((e) => (
+          <EffectCard
+            key={e.power}
+            effect={e}
+            status={status}
+            describe={describe}
+            api={api}
+            connected={connected}
+            addLog={addLog}
+            reportError={reportError}
+            open={openId === e.power}
+            onToggle={toggle(e.power)}
+          />
+        ))}
     </section>
   );
 }

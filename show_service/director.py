@@ -1172,6 +1172,9 @@ class Director:
         self._air_path = self.log_path.parent / "atmosphere.json" if self.log_path is not None else None
         self._air_saved = 0.0                            # when the estimate was last written (monotonic s)
         self._air_load()
+        # the room's measured haze (owner, 3 Dec: "a calibration logic for hazer levels"): the state dir, never the repo
+        self._air_cal_path = self.log_path.parent / "haze_calibration.json" if self.log_path is not None else None
+        self._air_cal_load()
         self._last_line_s: Optional[float] = None        # the last armed line that spent its token
         self._hit: Optional[tuple] = None                # (t0, t1, {lamp: rgb}, predicted): the unison hit, in
                                                          # LookData.hit and maestro_palette_fn (README S5.14)
@@ -4341,6 +4344,60 @@ class Director:
         self._log_event("nudge", {"nudge": "haze_now", "level": level, "ml_m3": ml_m3, "warm": warm})
         return self.haze_view()
 
+    def set_haze_calibration(self, body: Any) -> dict:
+        """PUT /api/v1/haze/calibration (the Light set-up page): {"light_ml_m3": x | "now" | null, "half_life_s": s |
+        null}; only the keys sent change. ``"now"``: the current estimate is light (a person said "this looks right");
+        null: back to the starting guess. Kept in the state dir (haze_calibration.json)."""
+        if not isinstance(body, dict) or not body or any(k not in atmod.CAL_RANGES for k in body):
+            raise ValueError('bad_request: say light_ml_m3 (a number, "now" or null) and/or half_life_s (seconds or '
+                             'null)')
+        cal = dict(self._air.cal)
+        for k, v in body.items():
+            if k == "light_ml_m3" and v == "now":
+                v = round(self._air.density, 6)
+                if v < atmod.CAL_RANGES[k][0]:
+                    raise ValueError("bad_request: there's no haze in the room's estimate yet: let the hazer fill first")
+            if v is not None:
+                probs: list[str] = []
+                got = atmod.parse_calibration({k: v}, probs)[k]
+                if got is None:
+                    lo, hi = atmod.CAL_RANGES[k]
+                    raise ValueError(f"bad_request: {k} must be {lo:g}..{hi:g} or null")
+                v = got
+            cal[k] = v
+        self._air.calibrate(cal)
+        self._air_next = 0.0
+        self._air_cal_save()
+        self._log_event("nudge", {"nudge": "haze_calibration", **cal})
+        return self.haze_view()
+
+    def _air_cal_load(self) -> None:
+        if self._air_cal_path is None:
+            return
+        try:
+            got = json.loads(self._air_cal_path.read_text())
+        except (OSError, ValueError):
+            return
+        probs: list[str] = []
+        self._air.calibrate(atmod.parse_calibration(got, probs))
+        for p in probs:
+            log.warning("atmosphere: %s", p)
+
+    def _air_cal_save(self) -> None:
+        if self._air_cal_path is None:
+            return
+        cal = {k: v for k, v in self._air.cal.items() if v is not None}
+        try:
+            if not cal:
+                self._air_cal_path.unlink(missing_ok=True)
+                return
+            self._air_cal_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            tmp = self._air_cal_path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(cal))
+            os.replace(tmp, self._air_cal_path)
+        except OSError:
+            log.warning("atmosphere: the calibration wasn't saved", exc_info=True)
+
     def _air_load(self) -> None:
         if self._air_path is None:
             return
@@ -4368,6 +4425,7 @@ class Director:
     def haze_view(self) -> dict:
         vs = self.vs if isinstance(self.vs, dict) else {}
         return {**self._air.view(), "pick": self.haze_pick, "feel": vs.get("haze") or "off",
+                "hazers": [fid for fid, _ in self._hazers()],    # their fixture ids (the Lights page's Hazer tile)
                 "follows": bool(vs.get("haze_follows")),
                 "drive_held": None if self._air_drive is None else round(self._air_drive, 3),
                 "follow_drive": dict(self._air.cfg.get("follow_drive") or {})}

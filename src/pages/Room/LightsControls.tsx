@@ -1,10 +1,14 @@
 // The room's lights, worked from the Room page's Lights fold and the Lights page (/lights): one dimmer for them all
 // (RoomLightsRow.tsx), then each room's lamps (Fixtures.tsx) and its appliances worked by remote (Effects.tsx: the
-// glitterball, pinspots). Operating only; setting them up is in Settings (the light setup page).
+// glitterball, pinspots), with the hazer's tile among them (Lights/Hazer.tsx: show_service's haze, not a room target;
+// in the room whose effects list its socket, else the first). Operating only; setting them up is in Settings (the
+// light setup page).
 
 import { ChevronRight } from "lucide-react";
 import { AppLink } from "@/components/nav/AppLink";
 import { lightSetupUrl } from "@/components/nav/appNav";
+import { HazerTile } from "@/pages/Lights/Hazer";
+import { hazerPresent, useHaze } from "@/pages/Lights/haze";
 import { EffectsSection } from "./Effects";
 import { LightsSection } from "./Fixtures";
 import { rigLightIds } from "./lightStates";
@@ -43,6 +47,23 @@ export function LightsControls({
 }) {
   // the dimmer acts on the Hue lamps and the DMX lights alike (brightness.lamps)
   const anyLights = lampIds === null || lampIds.length > 0 || (rigLightIds(status) ?? []).length > 0;
+  const haze = useHaze(api.baseUrl, 3000);
+  const hazer = hazerPresent(haze.view) && haze.view ? haze.view : null;
+  const sock = hazer?.power?.target ?? null;
+  // its DMX fixture isn't also a light tile while the Hazer tile works it
+  const hazerLights = new Set((hazer?.hazers ?? []).map((id) => `light.${id}`));
+  const lightsOf = (ids: string[]) => (hazerLights.size ? ids.filter((id) => !hazerLights.has(id)) : ids);
+  const hazerRoom = hazer ? (groups.find((g) => !!sock && g.effects.some((e) => e.power === sock)) ?? groups[0])?.key : undefined;
+  const hazerExtra = hazer
+    ? [
+        {
+          id: "hazer",
+          render: (open: boolean, onToggle: () => void) => (
+            <HazerTile api={haze.api} view={hazer} describe={describe} connected={connected} open={open} onToggle={onToggle} onView={haze.setView} />
+          ),
+        },
+      ]
+    : undefined;
   return (
     <>
       {anyLights && (
@@ -66,20 +87,20 @@ export function LightsControls({
       {!flat ? (
         groups.map((sec) => (
           <div key={sec.key} className="space-y-3">
-            {sec.lights && (
+            {sec.lights && lightsOf(sec.lights).length > 0 && (
               <LightsSection
                 api={api}
                 connected={connected}
                 addLog={addLog}
                 reportError={reportError}
                 fixtures={fixtures}
-                only={sec.lights}
+                only={lightsOf(sec.lights)}
                 title={sec.title}
                 showTitle={groups.filter((g) => !!g.lights).length > 1 ? true : undefined}
                 sub
               />
             )}
-            {status && sec.effects.length > 0 && (
+            {status && (sec.effects.length > 0 || hazerRoom === sec.key) && (
               <EffectsSection
                 effects={sec.effects}
                 status={status}
@@ -88,6 +109,7 @@ export function LightsControls({
                 connected={connected}
                 addLog={addLog}
                 reportError={reportError}
+                extras={hazerRoom === sec.key ? hazerExtra : undefined}
               />
             )}
           </div>

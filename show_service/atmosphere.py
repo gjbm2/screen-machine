@@ -39,6 +39,14 @@ consistent outcome state if you don't have state of current level"). There is no
   * ``dump()`` / ``load()``: the estimate is kept across a restart (the director saves it), with the room's decay
     applied for the time away. A restart in a hazy room no longer reads as clear air.
 
+**Calibration** (owner, 3 Dec: "it sounds like we need a calibration logic for hazer levels?"). The levels' sizes and
+the half-life are guesses until someone looks at the room: ``calibrate({light_ml_m3, half_life_s})`` takes what the
+Light set-up page measured (light: the estimate when a person said "this looks right"; half-life: the seconds from
+the hazer stopping to "half gone"). A calibrated light scales every level by the config's own ratios (1 : 3 : 12); a
+calibrated half-life wins over the room's and the config's. Either may be None (the starting guess). The director
+keeps it in its state dir (haze_calibration.json), never in the repo's config; ``parse_calibration`` checks it, and the
+view's ``calibration`` says where each number comes from.
+
 Config (show.yaml ``lights.atmosphere``, ``parse``): ``select`` (the hazers: a fixtures.yaml selector), ``types``
 ({fixture type: {output: {channel, range: [lo, hi]}, fan: {channel, range}, fluid_ml_min}}: how each type's channels
 take 0..1; nothing here knows a channel name), ``levels`` ({word: ml per m³}), ``max`` (the thickest word allowed
@@ -180,6 +188,32 @@ def parse(raw: Any, probs: list[str]) -> dict:
     return out
 
 
+CAL_RANGES: dict[str, tuple[float, float]] = {"light_ml_m3": (1e-4, 10.0), "half_life_s": (5.0, 36000.0)}
+
+
+def parse_calibration(raw: Any, probs: list[str]) -> dict:
+    """A saved or sent calibration -> {light_ml_m3, half_life_s} (each a number in CAL_RANGES or None: the starting
+    guess); what doesn't read is left at None with a problem line."""
+    out: dict[str, Optional[float]] = {k: None for k in CAL_RANGES}
+    if raw is None:
+        return out
+    if not isinstance(raw, Mapping):
+        probs.append("calibration: isn't a mapping: the starting guesses")
+        return out
+    for k in raw:
+        if k not in CAL_RANGES:
+            probs.append(f"calibration.{k}: not a calibration key ({', '.join(CAL_RANGES)}): ignored")
+    for k, (lo, hi) in CAL_RANGES.items():
+        if raw.get(k) is None:
+            continue
+        v = _num(raw[k])
+        if v is None or not lo <= v <= hi:
+            probs.append(f"calibration.{k}: {raw[k]!r} isn't {lo:g}..{hi:g}: the starting guess")
+        else:
+            out[k] = v
+    return out
+
+
 def follow_level(held: Optional[float], most: str, cfg: Mapping[str, Any], now: Optional[str] = None) -> str:
     """The level a feel that follows the music wants: the highest level up to ``most`` whose ``follow_drive`` mark the
     held drive reaches; the level wanted ``now`` is kept until the held drive is ``follow_hysteresis`` below its mark.
@@ -229,14 +263,32 @@ class Air:
         self.warm_left = 0.0                 # seconds until the hazers are warm (set_warming): no output counted
         self.set_by: Optional[str] = None    # "person" once someone said what the room is (set_now)
         self.powered: Optional[bool] = None  # the hazers' socket as the room believes it (set_power); None: no socket
+        self.cal: dict[str, Optional[float]] = {k: None for k in CAL_RANGES}   # calibrate(): None = the guess
+        self.half_life_from = "guess"        # where self.half_life came from: calibrated | room | guess
+        self.half_life_guess = float(FALLBACK["half_life_s"])   # the room's or the config's (no calibration)
 
     def configure(self, cfg: dict) -> None:
         self.cfg = cfg
 
+    def calibrate(self, cal: Any) -> None:
+        """The room's measured light and half-life (parse_calibration's shape; None or missing: the guesses)."""
+        self.cal = parse_calibration(cal, [])
+
+    def levels(self) -> dict[str, float]:
+        """{word: ml per m³}: the config's, scaled to a calibrated light by the config's own ratios."""
+        lv = {k: float(v) for k, v in self.cfg["levels"].items()}
+        light = self.cal.get("light_ml_m3")
+        if light is None:
+            return lv
+        base = lv.get("light") or 0.0
+        if base <= 0.0:                      # no light in the config to scale from: the usual 1 : 3 : 12
+            return {**lv, "light": light, "medium": 3.0 * light, "thick": 12.0 * light}
+        return {k: (v * light / base if k != "off" else 0.0) for k, v in lv.items()}
+
     def level_density(self, level: Any) -> Optional[float]:
         """A LEVELS word (YAML's bare off too) -> its ml per m³; None for anything else."""
         w = "off" if level is False else level
-        return float(self.cfg["levels"].get(w, 0.0)) if w in LEVELS else None
+        return float(self.levels().get(w, 0.0)) if w in LEVELS else None
 
     def set_now(self, density: float) -> None:
         """A person's reading of the room, ml per m³ (0: clear)."""
@@ -280,7 +332,13 @@ class Air:
             vol = float(size[0]) * float(size[1]) * float(size[2])
         self.volume = vol if vol is not None else float(c["volume_m3"])
         hl = _num(room.get("haze_half_life_s")) if isinstance(room, Mapping) else None
-        self.half_life = hl if hl is not None and hl > 0 else float(c["half_life_s"])
+        self.half_life_guess = hl if hl is not None and hl > 0 else float(c["half_life_s"])   # the uncalibrated one
+        if self.cal.get("half_life_s") is not None:
+            self.half_life, self.half_life_from = float(self.cal["half_life_s"]), "calibrated"
+        elif hl is not None and hl > 0:
+            self.half_life, self.half_life_from = hl, "room"
+        else:
+            self.half_life, self.half_life_from = float(c["half_life_s"]), "guess"
 
     def step(self, now_s: float, want: Optional[str], hazers: list[tuple[str, str]], room: Any) -> dict:
         c = self.cfg
@@ -300,7 +358,7 @@ class Air:
         if LEVELS.index(w) > LEVELS.index(cap):
             w = cap
         self.want = w
-        self.target = float(c["levels"].get(w, 0.0))
+        self.target = float(self.levels().get(w, 0.0))
         self.why = None
         if not hazers:
             self.why = "no hazer (lights.atmosphere.select)"
@@ -350,4 +408,9 @@ class Air:
                                                                               self.channels.items()},
                 "max": self.cfg["max"], "why": self.why, "warming_s": round(self.warm_left),
                 "power": {"target": self.cfg.get("power"), "on": self.powered},
-                "levels": dict(self.cfg["levels"])}
+                "levels": self.levels(),
+                "calibration": {"light_ml_m3": self.cal.get("light_ml_m3"), "half_life_s": self.cal.get("half_life_s"),
+                                "light_from": "calibrated" if self.cal.get("light_ml_m3") is not None else "guess",
+                                "half_life_from": self.half_life_from,
+                                "guess": {"light_ml_m3": float(self.cfg["levels"].get("light", 0.0)),
+                                          "half_life_s": round(self.half_life_guess, 1)}}}

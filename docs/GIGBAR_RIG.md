@@ -116,8 +116,12 @@ scroll CW 128-189, stop 190-193, scroll CCW 194-255.
   - `GET /show/api/v1/haze` shows the estimate, the output and the phase. `PUT {"level": "medium"}` (or `null` for
     the feel's) sets a person's level until the mode changes.
   - The levels are looks, by how far you can see: light about 60 m (beams show, the room looks clear), medium about
-    20 m, thick about 5 m (a fog). Their sizes in show.yaml are a guess. **Calibrate on the day:** set haze to
-    light, and when the air looks right read `estimate_ml_m3`; that is `light`, medium is 3 x it, thick 12 x.
+    20 m, thick about 5 m (a fog). Their sizes in show.yaml are a guess. **Calibrate on the day** in Settings ›
+    Lights › Hazer (the Hazer tile's Set up on /lights; owner, 3 Dec): "How thick is Light?" fills from clear air and
+    takes the estimate when you tap This looks right (medium and thick follow by show.yaml's ratios, 3 x and 12 x);
+    "How fast does it clear?" stops the hazer and times Half gone. Both are kept by show_service
+    (`haze_calibration.json` in its state dir, never the repo) and win over show.yaml and space.yaml;
+    `GET`/`PUT /show/api/v1/haze/calibration` (`{"light_ml_m3": x | "now" | null, "half_life_s": s | null}`).
   - **Its mains is a smart plug that the mode switches** (owner, 2 Dec; docs/PLUGS.md §5.1): `lights.atmosphere.power`
     names it. While the plug is off, nothing is counted or sent; switching it on starts the warm-up by itself.
   - There is no readback. Say what the room is by eye with `PUT /show/api/v1/haze/now {"level": "light"}`, and

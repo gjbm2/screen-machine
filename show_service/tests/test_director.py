@@ -3239,3 +3239,27 @@ def test_a_confident_listener_art_wish_wins(tmp_path):
     b["art"]["conf"], b["state"] = 0.9, "fading"                                    # fading beliefs don't lead
     r.run(1.0)
     assert r.d.direction["art"]["via"] == "genre"
+
+
+# -- the haze's calibration (owner, 3 Dec: "we need a calibration logic for hazer levels") ---------------------------------
+def test_the_haze_calibration_is_saved_in_the_state_dir_and_survives_a_restart(rig, tmp_path):
+    d = rig.d
+    with pytest.raises(ValueError):
+        d.set_haze_calibration({"light_ml_m3": "now"})               # clear air: nothing to call light
+    d.set_haze_now(ml_m3=0.05)
+    v = d.set_haze_calibration({"light_ml_m3": "now"})
+    assert v["calibration"]["light_ml_m3"] == 0.05 and v["calibration"]["light_from"] == "calibrated"
+    assert v["hazers"] == []                                          # no rig here: no hazer fixtures
+    assert v["levels"]["medium"] == pytest.approx(0.15) and v["levels"]["thick"] == pytest.approx(0.6)
+    d.set_haze_calibration({"half_life_s": 240})                       # only the key sent changes
+    path = rig.log_path.parent / "haze_calibration.json"
+    assert json.loads(path.read_text()) == {"light_ml_m3": 0.05, "half_life_s": 240.0}
+    for bad in ({"half_life_s": 1}, {"light_ml_m3": "x"}, {"thick": 2}, {}, None):
+        with pytest.raises(ValueError):
+            d.set_haze_calibration(bad)
+    again = Rig(tmp_path)                                              # a restart reads it back
+    rig.run(1.0)
+    again.run(1.0)
+    assert again.d.haze_view()["calibration"]["half_life_s"] == 240.0 and again.d.haze_view()["half_life_s"] == 240.0
+    v = again.d.set_haze_calibration({"light_ml_m3": None, "half_life_s": None})   # back to the starting guesses
+    assert v["calibration"]["light_from"] == "guess" and not path.exists()

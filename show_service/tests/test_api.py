@@ -2600,3 +2600,29 @@ def test_move_it_on_the_real_rig(brain, tmp_path):
     finally:
         to.stop(rig)
     assert _config_stamp() == before
+
+
+# -- the haze's calibration (owner, 3 Dec: "we need a calibration logic for hazer levels") ---------------------------------
+def test_haze_calibration_routes(brain):
+    d = brain.components["director"]
+    cal = {"light_ml_m3": None, "half_life_s": None, "light_from": "guess"}
+    d.haze_view = lambda: {"phase": "off", "calibration": dict(cal)}
+
+    def put(b):
+        if not isinstance(b, dict) or "light_ml_m3" not in b:
+            raise ValueError("bad_request: say light_ml_m3")
+        cal.update(light_ml_m3=b["light_ml_m3"], light_from="calibrated")
+        return d.haze_view()
+    d.set_haze_calibration = put
+
+    async def go():
+        async with served(make_api(brain)) as cl:
+            r = await cl.get("/api/v1/haze/calibration")
+            assert r.status == 200 and (await body(r))["light_from"] == "guess"
+            r = await cl.put("/api/v1/haze/calibration", json={"light_ml_m3": 0.04})
+            assert r.status == 200 and (await body(r))["calibration"]["light_ml_m3"] == 0.04
+            r = await cl.put("/api/v1/haze/calibration", json={"half_life_s": 3})
+            b = await body(r)
+            assert r.status == 400 and b["error"] == "bad_request" and "light_ml_m3" in b["detail"]
+
+    run(go())

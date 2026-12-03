@@ -136,3 +136,30 @@ def test_party_and_disco_follow_the_music_and_the_calm_feels_stay_clear():
         assert feels[name]["haze"] == "medium" and feels[name]["haze_follows"] is True
     for name in ("dinner", "notes", "chill", "home"):
         assert feels[name].get("haze", "off") in ("off", False) and not feels[name].get("haze_follows")
+
+
+def test_a_calibration_scales_the_levels_and_sets_the_half_life():
+    """Owner, 3 Dec: "we need a calibration logic for hazer levels": a measured light scales every level by the
+    config's ratios; a measured half-life wins over the room's; None goes back to the starting guesses."""
+    air = _air()
+    v = air.step(0.0, "light", HAZER, ROOM)
+    assert v["calibration"]["light_from"] == "guess" and v["calibration"]["half_life_from"] == "room"
+    assert v["calibration"]["guess"] == {"light_ml_m3": 0.005, "half_life_s": 150.0}
+    air.calibrate({"light_ml_m3": 0.01, "half_life_s": 300})
+    v = air.step(1.0, "medium", HAZER, ROOM)
+    assert v["levels"] == {"off": 0.0, "light": 0.01, "medium": 0.02, "thick": 0.04}     # the tests' 1 : 2 : 4
+    assert v["target_ml_m3"] == 0.02 and v["half_life_s"] == 300.0 and air.level_density("light") == 0.01
+    assert v["calibration"]["light_from"] == "calibrated" and v["calibration"]["half_life_from"] == "calibrated"
+    air.calibrate({"light_ml_m3": None, "half_life_s": None})
+    v = air.step(2.0, "medium", HAZER, ROOM)
+    assert v["target_ml_m3"] == 0.01 and v["half_life_s"] == 150.0
+    assert air.step(3.0, "off", HAZER, None)["calibration"]["half_life_from"] == "guess"   # no room: the config's
+
+
+def test_a_bad_calibration_is_the_starting_guess():
+    probs: list[str] = []
+    got = a.parse_calibration({"light_ml_m3": -1, "half_life_s": "x", "thick": 2}, probs)
+    assert got == {"light_ml_m3": None, "half_life_s": None} and len(probs) == 3
+    assert a.parse_calibration({"light_ml_m3": 0.02, "half_life_s": 90}, []) == {"light_ml_m3": 0.02,
+                                                                                 "half_life_s": 90.0}
+    assert a.parse_calibration("nope", probs) == {"light_ml_m3": None, "half_life_s": None}

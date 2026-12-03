@@ -12,7 +12,8 @@
 // ?light=<id> opens that light's row (from a light's "Set up this light ›"). What a light does is chosen on /lights and
 // the Room page, not here. Same light, warm skin as /room (its theme and pieces).
 // Under the lights, Appliances worked by remote (RemoteControls.tsx): added from a device type (glitterball, pinspot),
-// each button learned and tested through the RM4 Pro, removed. Then Smart plugs (PlugControls.tsx; docs/PLUGS.md).
+// each button learned and tested through the RM4 Pro, removed. Then Smart plugs (PlugControls.tsx; docs/PLUGS.md), then
+// the Hazer's set-up (Hazer.tsx: how thick Light is and how fast the haze clears, by eye; /settings/lights#hazer).
 
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -50,6 +51,8 @@ import {
 } from "./lib";
 import { RemoteControls } from "./RemoteControls";
 import { PlugControls } from "./PlugControls";
+import { HazerSetup } from "./Hazer";
+import { hazerPresent, useHaze } from "./haze";
 import { useLightTypes, useRig, useRoomFacts, useSpace } from "./useRig";
 
 const RoomTab = lazy(() => import("./RoomTab"));
@@ -96,13 +99,14 @@ export default function LightsPage() {
   const facts = useRoomFacts(api.roomUrl, true);
   const fixtures = useFixtures(roomApi, true);
   const space = useSpace(api);
+  const haze = useHaze(api.roomUrl, 3000);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editing, setEditing] = useState<LightRow | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const focusId = params.get("light");
   const [tab, setTabState] = useState<Tab>(() => {
     const asked = params.get("tab");
-    return focusId ? "lights" : asked === "map" || asked === "3d" ? "3d" : storedTab();
+    return focusId || window.location.hash === "#hazer" ? "lights" : asked === "map" || asked === "3d" ? "3d" : storedTab();
   });
   const [mapNav] = useState(() => params.get("tab") === "map");     // an old Room map link: the plan view
   const [mapSelect, setMapSelect] = useState<string | null>(null);
@@ -321,6 +325,8 @@ export default function LightsPage() {
               <RemoteControls api={roomApi} />
 
               <PlugControls api={roomApi} />
+
+              {hazerPresent(haze.view) && <HazerSetup api={haze.api} view={haze.view} error={haze.error} describe={describe} onView={haze.setView} />}
 
               {rig.problems.length > 0 && (
                 <Unroll title="Things to check" hint={`${rig.problems.length}`} testId="lights-problems">
