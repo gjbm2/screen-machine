@@ -918,7 +918,7 @@ def triage_motion(image_path: str, context: str = "") -> tuple[str, str | None]:
 
 
 def animate_still(bucket: str, filename: str, prompt: str = "", pace: str | None = None, space: str | None = None,
-                  source: str = "api") -> dict:
+                  source: str = "api", _tries: int = 0) -> dict:
     """Bring a still in a bucket to life (routes/clips.py: the clip is filed with it, linked as one object). With no
     prompt the screens' triage says what moves and at what pace. The clip goes to the screen only if the screen is
     showing that still when it lands (routes/generate.py). Runs in the background; returns at once."""
@@ -932,7 +932,16 @@ def animate_still(bucket: str, filename: str, prompt: str = "", pace: str | None
     if not workflow:
         raise RuntimeError("no image-to-video workflow in the catalogue")
 
+    from routes import clips_pending
+    clips_pending.asked(bucket, filename, prompt, pace, space, source, _tries)   # made again if Flask restarts first
+
     def run():
+        try:
+            make()
+        finally:
+            clips_pending.finished(bucket, filename)
+
+    def make():
         from routes.utils import resolve_runtime_value
         brief, chosen = (prompt, pace) if prompt else triage_motion(str(path))
         p = (pace or chosen or "").lower() or None
