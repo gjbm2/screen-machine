@@ -336,7 +336,7 @@
       "label": "Ambient",
       "icon": "waves",
       "voice": "ambient",
-      "_note": "Each screen shows pictures from its own library that suit the music heard (owner, 27-28 Oct), picked by the pictures' tags and the art director's wish for this music (jazz: abstract, smoky rooms, night streets; gentle classical: landscapes, still life; pop: people, cities, fun). A set holds for a song and moves on with the next. Seven looks, the director picking the one that fits: plain, ghosts, contact sheet, colours, little planets, kaleidoscope and a livelier plain one; calm music changes picture every 16 bars, lively every 2-4, with the director's effects on top. Auto (owner, 28 Oct: 'we enter ambient mode (ideally automatically)'): music for 30 s in Normal -> Ambient; 2 min without music -> back. Like Piano, an automatic start leaves the blinds, the glitterball and TVs in standby alone. (scene_tags modes:ambient = the gallery-ambient* presets.)",
+      "_note": "Each screen shows pictures from its own library that suit the music heard (owner, 27-28 Oct), picked by the pictures' tags and the art director's wish for this music (jazz: abstract, smoky rooms, night streets; gentle classical: landscapes, still life; pop: people, cities, fun). A set holds for a song and moves on with the next. Seven looks, the director picking the one that fits: plain, ghosts, contact sheet, colours, little planets, kaleidoscope and a livelier plain one; calm music changes picture every 16 bars, lively every 2-4, with the director's effects on top. Auto (owner, 28 Oct: 'we enter ambient mode (ideally automatically)'): music for 30 s in Normal -> Ambient; 2 min without music -> back. Like Piano, an automatic start leaves the blinds, the glitterball and TVs in standby alone. (scene_tags modes:ambient = the gallery-ambient* presets.) No blinds (owner, 3 Dec: \"take all the blinds out of the modes ... it's just going to cause problems on the evening\"): the blinds stay where they are; move them on the Room page.",
       "state": {
         "drawing-room:screens": {
           "live": {
@@ -352,12 +352,6 @@
         "screens": "art",
         "page": false,
         "sensor_mask": "suspended",
-        "drawing-room:blinds": {
-          "set": 100,
-          "restore": true,
-          "policy": "enforce",
-          "max_age_s": 43200
-        },
         "drawing-room:tv": {
           "set": "hdmi",
           "restore": true
@@ -456,7 +450,7 @@
       "label": "Party",
       "icon": "party",
       "voice": "party",
-      "_note": "Ambient with more excitement: no scene named (owner, 15 Oct: the Art Director picks scenes, effects and transitions). The director steers by direction: energy 0.8, euphoric/playful/bright, wild transitions, over its whole vetted pool; the music trims it. The glitterball is stopped (owner, 15 Oct 22:46); its speed is set to medium for when it is switched on. The Sonos at 40 (owner, 2 Dec), put back on leaving; the music itself is left as it is (a playlist put back after Party piano or Karaoke carries on).",
+      "_note": "Ambient with more excitement: no scene named (owner, 15 Oct: the Art Director picks scenes, effects and transitions). The director steers by direction: energy 0.8, euphoric/playful/bright, wild transitions, over its whole vetted pool; the music trims it. The glitterball is stopped (owner, 15 Oct 22:46); its speed is set to medium for when it is switched on. The Sonos at 40 (owner, 2 Dec), put back on leaving; the music itself is left as it is (a playlist put back after Party piano or Karaoke carries on). No blinds (owner, 3 Dec: \"take all the blinds out of the modes ... it's just going to cause problems on the evening\"): the blinds stay where they are; move them on the Room page.",
       "state": {
         "show.mic": {
           "set": true,
@@ -497,12 +491,6 @@
         "screens": "art",
         "page": false,
         "sensor_mask": "suspended",
-        "drawing-room:blinds": {
-          "set": 100,
-          "restore": true,
-          "policy": "enforce",
-          "max_age_s": 43200
-        },
         "drawing-room:tv": {
           "set": "hdmi",
           "restore": true
@@ -569,7 +557,7 @@
       "label": "Party piano",
       "icon": "piano",
       "voice": "party piano",
-      "_note": "Party with the pianist playing (owner, 2 Dec: set 3, 'she will amp it up'): everything Party does (screens live and wild, lamps, DMX lights, the director working the glitterball and pinspots, strobes on big moments), but the Sonos paused and at 0 as Piano does, and put back afterwards. Party itself doesn't touch the Sonos, so going Piano -> Party mid-set put Event's playlist back on at 25 over her playing. When she wraps, play a playlist from the Music card and stay here, or pick Party.",
+      "_note": "Party with the pianist playing (owner, 2 Dec: set 3, 'she will amp it up'): everything Party does (screens live and wild, lamps, DMX lights, the director working the glitterball and pinspots, strobes on big moments), but the Sonos paused and at 0 as Piano does, and put back afterwards. Party itself doesn't touch the Sonos, so going Piano -> Party mid-set put Event's playlist back on at 25 over her playing. When she wraps, play a playlist from the Music card and stay here, or pick Party. No blinds (owner, 3 Dec: \"take all the blinds out of the modes ... it's just going to cause problems on the evening\"): the blinds stay where they are; move them on the Room page.",
       "state": {
         "show.mic": {
           "set": true,
@@ -646,12 +634,6 @@
         "screens": "art",
         "page": false,
         "sensor_mask": "suspended",
-        "drawing-room:blinds": {
-          "set": 100,
-          "restore": true,
-          "policy": "enforce",
-          "max_age_s": 43200
-        },
         "drawing-room:tv": {
           "set": "hdmi",
           "restore": true
@@ -718,7 +700,7 @@
       "label": "Disco",
       "icon": "disco",
       "voice": "disco",
-      "_note": "No scene named: the director steers by direction (energy 0.9, euphoric/geometric, lively transitions) over its whole pool. The glitterball spins fast. Sonos is left alone (owner, 16 Oct: no invented values; pick a favourite in the editor if Disco should start music). The glitterball is the star (owner, 28 Oct): the pinspots light it, and the screens and lamps are dimmed (Brightness) so they don't compete. The Sonos at 50 (owner, 3 Dec), put back on leaving; a change by hand is remembered for next time.",
+      "_note": "No scene named: the director steers by direction (energy 0.9, euphoric/geometric, lively transitions) over its whole pool. The glitterball spins fast. Sonos is left alone (owner, 16 Oct: no invented values; pick a favourite in the editor if Disco should start music). The glitterball is the star (owner, 28 Oct): the pinspots light it, and the screens and lamps are dimmed (Brightness) so they don't compete. The Sonos at 50 (owner, 3 Dec), put back on leaving; a change by hand is remembered for next time. No blinds (owner, 3 Dec: \"take all the blinds out of the modes ... it's just going to cause problems on the evening\"): the blinds stay where they are; move them on the Room page.",
       "state": {
         "show.mic": {
           "set": true,
@@ -760,12 +742,6 @@
         "screens": "art",
         "page": false,
         "sensor_mask": "suspended",
-        "drawing-room:blinds": {
-          "set": 100,
-          "restore": true,
-          "policy": "enforce",
-          "max_age_s": 43200
-        },
         "drawing-room:tv": {
           "set": "hdmi",
           "restore": true
