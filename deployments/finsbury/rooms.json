@@ -42,6 +42,14 @@
           "pinspots.level",
           "pinspots.flash"
         ]
+      },
+      {
+        "power": "plug.smart-plug-hazer",
+        "settings": []
+      },
+      {
+        "power": "plug.smart-plug-a-xmas-lights",
+        "settings": []
       }
     ]
   },

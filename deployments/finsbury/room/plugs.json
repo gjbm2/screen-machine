@@ -1,4 +1,17 @@
 {
   "_note": "Smart plugs (room_service/adapters/plugs.py; docs/PLUGS.md). Added and removed in Light setup › Smart plugs (plugs_api.py writes this file): each is the target plug.<id>, on or off, set by modes like any other. driver: virtual | tuya | homekit (plug_drivers.py). A plug's secret (a Tuya local key, a HomeKit pairing) is in ~/.config/screen-machine/plugs/<id>.json, never here.",
-  "plugs": {}
+  "plugs": {
+    "smart-plug-hazer": {
+      "label": "Smart Plug - hazer",
+      "driver": "tapo",
+      "host": "192.168.1.171",
+      "device_id": "a164ee73d48c54b056797a09f8abdcdd"
+    },
+    "smart-plug-a-xmas-lights": {
+      "label": "Smart Plug A - Xmas lights",
+      "driver": "tapo",
+      "host": "192.168.1.122",
+      "device_id": "bef8530dadb3f776cc48e90746526795"
+    }
+  }
 }

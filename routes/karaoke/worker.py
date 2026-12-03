@@ -18,8 +18,11 @@ to a song queued to sing that is waiting for it (its tool stopped, it waits agai
 queued to sing is never cut short.
 The careful pass (refine) runs on the GPU lane when no song waits to be prepared, or, where the deployment gives it a
 GPU of its own (host.karaoke_careful_gpu; PC22: the Quadro P4000, which renders the north TV only while a screen is
-live), in a third lane, karaoke-careful, on that GPU whenever no stream session renders there, whatever the first
-pass is doing; a session starting on that GPU stops it (it waits, and starts again from the beginning).
+live), in a third lane, karaoke-careful-<gpu>, on that GPU whenever no stream session renders there, whatever the
+first pass is doing; a session starting on that GPU stops it (it waits, and starts again from the beginning). The
+deployment may give it several GPUs (a list: a lane on each, a song each); on the first pass's own GPU
+(host.karaoke_gpu, else 0) the lane also waits for, and gives way to, a song being prepared. Each lane takes
+pace.CAREFUL_LANE_SHARE of its GPU (owner, 3 Dec: "throttle it to 70% of gpu and spread it over the two gpus").
 How much of the GPU it may take while something plays live: karaoke/pace.py. A failure marks the song failed with a
 reason a person can read; Retry queues it again. One line a song at ready ("prep timing") gives each stage's seconds.
 """
@@ -74,15 +77,29 @@ AUTO_CAREFUL = os.environ.get("SM_KARAOKE_AUTO_CAREFUL", "1") != "0"
 STOP_GRACE_S = 3.0        # a stopped careful pass has this long to tidy up (refine.py on SIGTERM) before it is killed
 
 
-def careful_lane() -> tuple[int | None, Path | None]:
-    """The careful pass's own GPU and the karaoke python that runs it there: the deployment's
-    host.karaoke_careful_gpu (a CUDA index) and host.karaoke_careful_python (else host.karaoke_python). (None, None):
-    the deployment has no such GPU and the careful pass shares the GPU lane, when no song waits to be prepared."""
+def careful_lanes() -> tuple[list[int], Path | None]:
+    """The careful pass's own GPUs and the karaoke python that runs it there: the deployment's
+    host.karaoke_careful_gpu (a CUDA index, or a list of them: a lane on each) and host.karaoke_careful_python (else
+    host.karaoke_python). ([], None): the deployment has no such GPU and the careful pass shares the GPU lane, when
+    no song waits to be prepared."""
     dep = smconfig.deployment()
     g = dep.host.get("karaoke_careful_gpu")
-    if g is None or isinstance(g, bool) or str(g).strip() == "":
-        return None, None
-    return int(g), dep.host_path("karaoke_careful_python") or dep.host_path("karaoke_python")
+    gs = g if isinstance(g, (list, tuple)) else [g]
+    out: list[int] = []
+    for x in gs:
+        if x is None or isinstance(x, bool) or str(x).strip() == "":
+            continue
+        if int(x) not in out:
+            out.append(int(x))
+    if not out:
+        return [], None
+    return out, dep.host_path("karaoke_careful_python") or dep.host_path("karaoke_python")
+
+
+def prep_gpu() -> int:
+    """The GPU the first pass's tools run on: host.karaoke_gpu, else 0 (CUDA's first device: they are not pinned)."""
+    g = smconfig.deployment().host.get("karaoke_gpu")
+    return 0 if g is None or isinstance(g, bool) or str(g).strip() == "" else int(g)
 
 
 def analyse_later(sid: str, d: Path) -> None:
@@ -520,9 +537,10 @@ class Worker:
     def __init__(self, store: Store):
         self.store = store
         self.current: str | None = None                  # the song on the GPU lane (or its careful pass)
-        self.careful_sid: str | None = None              # the song whose careful pass runs on its own GPU lane
-        self.careful_gpu: int | None = None              # that lane's GPU (careful_lane), set when the lanes start
+        self.careful_on: dict[int, str] = {}             # the song on each careful lane, by the lane's GPU
+        self.careful_gpus: list[int] = []                # the careful lanes' GPUs (careful_lanes), set when the lanes start
         self.careful_python: Path | None = None
+        self.careful_pick = threading.Lock()             # one lane at a time picks its next song
         self.lk = threading.Condition()                  # guards staged, busy, _restart, _hurried
         self.staged: dict[str, Prep] = {}                # fetched, waiting for the GPU
         self.busy: set[str] = set()                      # every song in a lane: fetching, staged, on the GPU, finishing
@@ -545,7 +563,8 @@ class Worker:
             waiting = self.staged.pop(sid, None) is not None    # fetched, nothing running for it
             if waiting:
                 self.busy.discard(sid)
-            running = sid in self.busy or sid in (self.current, self.careful_sid)   # its careful pass too
+            running = (sid in self.busy or sid == self.current
+                       or sid in self.careful_on.values())             # its careful pass too
             if running:
                 self._restart.add(sid)
         if running:
@@ -575,12 +594,14 @@ class Worker:
         self.duets.start()
 
     def start_lanes(self) -> None:
-        self.careful_gpu, self.careful_python = careful_lane()
+        self.careful_gpus, self.careful_python = careful_lanes()
         self.threads = [threading.Thread(target=self._cpu_loop, name="karaoke-fetch", daemon=True),
                         threading.Thread(target=self._gpu_loop, name="karaoke-gpu", daemon=True)]
-        if self.careful_gpu is not None:
-            info(f"karaoke: the careful pass has its own lane on GPU {self.careful_gpu} (while no screen renders there)")
-            self.threads.append(threading.Thread(target=self._careful_loop, name="karaoke-careful", daemon=True))
+        for g in self.careful_gpus:
+            info(f"karaoke: the careful pass has its own lane on GPU {g} (while no screen renders there), at "
+                 f"{pace.CAREFUL_LANE_SHARE:.0%} of it")
+            self.threads.append(threading.Thread(target=self._careful_loop, args=(g,), name=f"karaoke-careful-{g}",
+                                                 daemon=True))
         for t in self.threads:
             t.start()
 
@@ -682,7 +703,7 @@ class Worker:
             p = self.next_gpu()
             careful = None
             if p is None:
-                shared = self.careful_gpu is None            # (else the careful lane has its own GPU)
+                shared = not self.careful_gpus               # (else the careful lanes have their own GPUs)
                 careful = None if not shared or self.prep_wanted() else self.store.next_refine()
                 if careful is None:
                     with self.lk:
@@ -695,10 +716,10 @@ class Worker:
                 self.careful_one(careful)
 
     # ------------------------------------------------------------ the careful pass's own lane (host.karaoke_careful_gpu)
-    def _careful_loop(self) -> None:
+    def _careful_loop(self, gpu: int) -> None:
         while True:
             try:
-                did = self.careful_step()
+                did = self.careful_step(gpu)
             except Exception as e:  # noqa: BLE001  never let the lane die
                 error(f"karaoke: careful lane: {e}\n{traceback.format_exc()}")
                 did = "busy"
@@ -708,20 +729,32 @@ class Worker:
             elif did == "busy":
                 time.sleep(CAREFUL_POLL_S)
 
-    def careful_step(self) -> str:
-        """One look by the careful lane: "idle" (no song waits for its careful pass), "busy" (one waits, but a stream
-        session renders on the lane's GPU: the song says so and waits) or "ran" (a careful pass ran, to its end or
-        until a session started on the GPU)."""
-        job = self.store.next_refine()
+    def careful_blocked(self, gpu: int) -> str | None:
+        """Why the careful lane on ``gpu`` may not run now: a stream session renders there, or (on the first pass's
+        GPU) a song is being prepared or waits to be. None: it may."""
+        if pace.gpu_busy(gpu):
+            return "a screen is live on it"
+        if gpu == prep_gpu() and self.prep_wanted():
+            return "a song is being prepared on it"
+        return None
+
+    def careful_step(self, gpu: int | None = None) -> str:
+        """One look by the careful lane on ``gpu`` (None: the first lane's): "idle" (no song waits for its careful
+        pass that another lane hasn't taken), "busy" (one waits, but the lane may not run, careful_blocked: the song
+        says so and waits) or "ran" (a careful pass ran, to its end or until the lane had to give way)."""
+        gpu = self.careful_gpus[0] if gpu is None else gpu
+        why = self.careful_blocked(gpu)
+        with self.careful_pick:
+            job = self.store.next_refine(skip=set(self.careful_on.values()))
+            if job is not None and why is None:
+                self.careful_on[gpu] = job["id"]
         if job is None:
             return "idle"
-        gpu = self.careful_gpu
-        if pace.gpu_busy(gpu):
-            detail = f"waiting for GPU {gpu}: a screen is live on it"
+        if why is not None:
             r = job.get("refine") or {}
-            if r.get("detail") != detail:
-                info(f"karaoke: {job['id']} careful pass waits: a screen renders on GPU {gpu}")
-                self.store.update_song(job["id"], refine={**r, "detail": detail})
+            if not str(r.get("detail") or "").startswith("waiting for GPU"):   # (said once: not by each lane in turn)
+                info(f"karaoke: {job['id']} careful pass waits for GPU {gpu}: {why}")
+                self.store.update_song(job["id"], refine={**r, "detail": f"waiting for GPU {gpu}: {why}"})
             return "busy"
         self.careful_one(job, gpu=gpu)
         return "ran"
@@ -766,7 +799,7 @@ class Worker:
             self.current = sid
             pace.current, pace.current_nice = self.careful_share, pace.CAREFUL_NICE
         else:
-            self.careful_sid = sid
+            self.careful_on[gpu] = sid
         try:
             self.refine(job, gpu=gpu)
         except Restarted:
@@ -783,7 +816,7 @@ class Worker:
                 self.current = None
                 pace.current, pace.current_nice = pace.flat_out, pace.NICE
             else:
-                self.careful_sid = None
+                self.careful_on.pop(gpu, None)
             with self.lk:
                 restarted = sid in self._restart
                 self._restart.discard(sid)
@@ -1174,9 +1207,10 @@ class Worker:
                                      + (["--duration", str(dur)] if dur else []), 2400, gpu=gpu)
         finally:
             Path(lines_file).unlink(missing_ok=True)
-        if res is None and gpu is not None:              # a screen went live on its GPU: again when it is done
-            mark(state="waiting", detail=f"waiting for GPU {gpu}: a screen is live on it")
-            info(f"karaoke: {sid} careful pass stopped: a screen went live on GPU {gpu}; it starts again after")
+        if res is None and gpu is not None:              # its lane had to give way: again when the GPU is free
+            why = self.careful_blocked(gpu) or "a screen is live on it"
+            mark(state="waiting", detail=f"waiting for GPU {gpu}: {why}")
+            info(f"karaoke: {sid} careful pass stopped on GPU {gpu}: {why}; it starts again after")
             return
         if res is None:                                   # a song came to be prepared: it goes first, this waits
             mark(state="waiting", detail="after the songs being prepared")
@@ -1224,7 +1258,7 @@ class Worker:
         """The first pass's lyrics back (lyrics.first.json). False when there is nothing to undo."""
         d = song_dir(sid)
         first = d / "lyrics.first.json"
-        if not first.is_file() or sid in (self.current, self.careful_sid):
+        if not first.is_file() or sid == self.current or sid in self.careful_on.values():
             return False
         doc = json.loads(first.read_text())
         tmp = d / "lyrics.tmp.json"
@@ -1243,16 +1277,18 @@ class Worker:
     def _run_yielding(self, sid: str, args: list[str], timeout: float, gpu: int | None = None) -> dict | None:
         """A karaoke tool in the karaoke venv, its last stdout line as JSON; None if it was ended because a song came
         to be prepared (that goes first), or, on the careful lane's own ``gpu`` (pinned there, CUDA_VISIBLE_DEVICES),
-        because a stream session started on that GPU. A restart of the song ends it too (Restarted)."""
+        because a stream session started on that GPU (or, on the first pass's GPU, a song came to be prepared:
+        careful_blocked); there it has pace.CAREFUL_LANE_SHARE of the GPU. A restart of the song ends it too
+        (Restarted)."""
         if gpu is None:
             py = smconfig.deployment().host_path("karaoke_python")
             kw: dict = {}
             stop = self.prep_wanted
         else:
             py = self.careful_python or smconfig.deployment().host_path("karaoke_python")
-            kw = {"share": pace.flat_out, "nice": pace.CAREFUL_NICE,
+            kw = {"share": pace.careful_lane_share, "nice": pace.CAREFUL_NICE,
                   "env": {**os.environ, "CUDA_VISIBLE_DEVICES": str(gpu)}}
-            stop = lambda: pace.gpu_busy(gpu)            # noqa: E731
+            stop = lambda: self.careful_blocked(gpu) is not None   # noqa: E731
         p = pace.popen([str(py), *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                        start_new_session=True, **kw)
         out: dict[str, str] = {}

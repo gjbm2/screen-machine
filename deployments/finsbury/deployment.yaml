@@ -74,10 +74,12 @@ host:
   fonts_dir: /mnt/c/Windows/Fonts
   windows_python: /mnt/c/Windows/py.exe
   karaoke_python: ~/.venvs/sm-karaoke/bin/python   # torch (cu128) + audio-separator + yt-dlp: docs/KARAOKE.md
-  # The careful pass over lyrics has its own lane on GPU 1 (the Quadro P4000, which renders the north TV only while a
-  # screen is live there), whenever no stream session renders on it. torch's cu128 builds have no Pascal (sm_61)
-  # kernels, so it runs in a copy of the karaoke venv with torch cu126 (docs/KARAOKE.md "The karaoke venv").
-  karaoke_careful_gpu: 1
+  # The careful pass over lyrics has a lane on each of these GPUs, at 70% of it (owner, 3 Dec: "throttle it to 70% of
+  # gpu and spread it over the two gpus"): GPU 1 (the Quadro P4000, north's renderer) and GPU 0 (the RTX 4060: south's
+  # renderer, the desktop and the first pass), each only while no stream session renders on it; on GPU 0 it also
+  # gives way to a song being prepared. torch's cu128 builds have no Pascal (sm_61) kernels, so it runs in a copy of
+  # the karaoke venv with torch cu126 (docs/KARAOKE.md "The karaoke venv"), which runs the 4060 too.
+  karaoke_careful_gpu: [1, 0]
   karaoke_careful_python: ~/.venvs/sm-karaoke-cu126/bin/python
   karaoke_js_runtime: node:/home/gjbm2/.nvm/versions/node/v22.21.0/bin/node   # yt-dlp's YouTube JS runtime
   piano_audition_dir: "/mnt/c/Users/Greg/Music/Piano audition"

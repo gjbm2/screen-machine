@@ -13,6 +13,8 @@ that it has only ``share`` of the time. The worker sets the share while the tool
   the song is needed soon                                 1.0  it keeps the queue going
   a song being prepared while something plays live        PREP_SHARE
   the careful pass while something plays live             CAREFUL_SHARE  (it is "when we have time")
+  the careful pass on a GPU lane of its own               CAREFUL_LANE_SHARE  (it runs only while no screen renders
+                                                          there; flat out for hours it held the whole card)
 
 "Needed soon" (1 Dec; it was a fixed 240 s, shorter than a paced preparation, so a song throttled while further off
 than that could never be ready in time): the song on the GPU and each song waiting for it, in the order the GPU takes
@@ -44,6 +46,10 @@ import smconfig
 
 PREP_SHARE = 0.4
 CAREFUL_SHARE = 0.1
+# The careful pass on its own GPU lane(s) (worker.careful_lanes). Owner, 3 Dec, with the whole library being timed
+# again flat out on the P4000 (100%, 84 C, for hours): "this job is blocking the machine. you need to throttle it to
+# 70% of gpu and spread it over the two gpus".
+CAREFUL_LANE_SHARE = 0.7
 SAFETY = 1.2              # a song is hurried when SAFETY x its paced time left + SLACK_S passes its turn
 SLACK_S = 20.0
 NICE = 10
@@ -124,6 +130,10 @@ def gpu_busy(gpu: int) -> bool:
 
 def flat_out() -> float:
     return 1.0
+
+
+def careful_lane_share() -> float:
+    return CAREFUL_LANE_SHARE
 
 
 #: The share for the tool the worker runs next (set by the worker per job: Worker.prep_share / careful_share).

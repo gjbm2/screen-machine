@@ -89,3 +89,4 @@ deployments/*/private/
 
 # The Windows screensaver build (tools/screensaver/build.sh)
 /tools/screensaver/out/
+/routes/scheduler/inflight/

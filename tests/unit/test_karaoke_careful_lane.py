@@ -40,15 +40,20 @@ class FakeDep:
 def test_the_lane_comes_from_the_deployment(monkeypatch):
     dep = FakeDep({"karaoke_python": "/venv/bin/python"})
     monkeypatch.setattr(W.smconfig, "deployment", lambda: dep)
-    assert W.careful_lane() == (None, None)                                # one GPU: the old rule
+    assert W.careful_lanes() == ([], None)                                 # one GPU: the old rule
     dep.host["karaoke_careful_gpu"] = 1
-    assert W.careful_lane() == (1, Path("/venv/bin/python"))               # its own GPU, the usual venv
+    assert W.careful_lanes() == ([1], Path("/venv/bin/python"))            # its own GPU, the usual venv
     dep.host["karaoke_careful_python"] = "/cu126/bin/python"
-    assert W.careful_lane() == (1, Path("/cu126/bin/python"))
+    assert W.careful_lanes() == ([1], Path("/cu126/bin/python"))
     dep.host["karaoke_careful_gpu"] = 0
-    assert W.careful_lane()[0] == 0                                        # GPU 0 is a GPU, not "none"
+    assert W.careful_lanes()[0] == [0]                                     # GPU 0 is a GPU, not "none"
+    dep.host["karaoke_careful_gpu"] = [1, 0, 1]
+    assert W.careful_lanes()[0] == [1, 0]                                  # a lane on each (owner, 3 Dec)
     dep.host["karaoke_careful_gpu"] = ""
-    assert W.careful_lane() == (None, None)
+    assert W.careful_lanes() == ([], None)
+    assert W.prep_gpu() == 0                                               # the first pass: CUDA's first device
+    dep.host["karaoke_gpu"] = 1
+    assert W.prep_gpu() == 1
 
 
 # ------------------------------------------------------------------ is a screen on that GPU
@@ -126,7 +131,8 @@ def lane(tmp_path, monkeypatch, quiet):
     monkeypatch.setattr(W.lyr, "careful_lines", lambda texts, lines, dur, repeat=None: [{"text": t, "start": i * 4.0}
                                                                            for i, t in enumerate(texts)])
     monkeypatch.setattr(W.lyr, "agreement", lambda new, texts, heard: {"heard": 10, "agree": 10, "share": 1.0})
-    monkeypatch.setattr(W, "careful_lane", lambda: (1, Path(sys.executable)))
+    monkeypatch.setattr(W, "careful_lanes", lambda: ([1], Path(sys.executable)))
+    monkeypatch.setattr(W, "prep_gpu", lambda: 0)
     monkeypatch.setattr(W, "STOP_GRACE_S", 5.0)
     monkeypatch.setattr(pace, "smconfig", type("S", (), {"state": staticmethod(lambda *p: tmp_path.joinpath("pace"))}))
     busy = {"v": False}
@@ -134,7 +140,7 @@ def lane(tmp_path, monkeypatch, quiet):
     st = Store(tmp_path / "state.json")
     w = W.Worker(st)
     monkeypatch.setattr(w.duets, "want", lambda sid: None)
-    w.careful_gpu, w.careful_python = W.careful_lane()
+    w.careful_gpus, w.careful_python = W.careful_lanes()
     return st, w, busy
 
 
@@ -159,7 +165,7 @@ def test_the_lane_runs_beside_preparation_on_its_gpu_and_stops_for_a_screen(tmp_
     t.start()
     assert _wait(lambda: (d / "tool.log").is_file() and "start" in (d / "tool.log").read_text())
     assert "start gpu=1" in (d / "tool.log").read_text()
-    assert w.careful_sid == sid and w.current is None                      # the GPU lane's own slot is left alone
+    assert w.careful_on == {1: sid} and w.current is None                     # the GPU lane's own slot is left alone
     busy["v"] = True                                                       # north goes live on GPU 1
     t.join(15)
     assert not t.is_alive() and did["r"] == "ran"
@@ -167,8 +173,8 @@ def test_the_lane_runs_beside_preparation_on_its_gpu_and_stops_for_a_screen(tmp_
     r = st.s["songs"][sid]["refine"]
     assert r["state"] == "waiting" and "GPU 1" in r["detail"]
     assert json.loads((d / "lyrics.json").read_text())["source"] == "lrclib"   # the song as it was
-    assert w.careful_sid is None
-    assert any("a screen went live on GPU 1" in m for m in quiet)
+    assert w.careful_on == {}
+    assert any("stopped on GPU 1: a screen is live on it" in m for m in quiet)
 
     # while the screen is live: nothing starts, the song says why
     (d / "tool.log").unlink()
@@ -198,7 +204,7 @@ def test_a_restart_of_the_song_ends_its_careful_pass_on_the_lane(tmp_path, lane,
     t.join(15)
     assert not t.is_alive()
     assert _wait(lambda: st.s["songs"][sid]["status"] == "queued")         # prepared again from nothing
-    assert w.careful_sid is None
+    assert w.careful_on == {}
 
 
 def test_the_gpu_lane_leaves_careful_passes_to_their_own_lane(tmp_path, monkeypatch, quiet):
@@ -214,7 +220,7 @@ def test_the_gpu_lane_leaves_careful_passes_to_their_own_lane(tmp_path, monkeypa
     monkeypatch.setattr(W.Worker, "_cpu_loop", lambda self: None)
     monkeypatch.setattr(pace, "gpu_busy", lambda gpu: False)
 
-    monkeypatch.setattr(W, "careful_lane", lambda: (None, None))           # one GPU: the GPU lane does it
+    monkeypatch.setattr(W, "careful_lanes", lambda: ([], None))            # one GPU: the GPU lane does it
     w = W.Worker(st)
     w.start_lanes()
     assert [t.name for t in w.threads] == ["karaoke-fetch", "karaoke-gpu"]
@@ -225,13 +231,70 @@ def test_the_gpu_lane_leaves_careful_passes_to_their_own_lane(tmp_path, monkeypa
     st2.update_song(sid2, status="ready", refine={"state": "waiting", "asked_at": 2.0})
     st = st2
     ran.clear()
-    monkeypatch.setattr(W, "careful_lane", lambda: (1, Path(sys.executable)))
+    monkeypatch.setattr(W, "careful_lanes", lambda: ([1], Path(sys.executable)))
     w2 = W.Worker(st2)
     w2.start_lanes()
-    assert [t.name for t in w2.threads] == ["karaoke-fetch", "karaoke-gpu", "karaoke-careful"]
+    assert [t.name for t in w2.threads] == ["karaoke-fetch", "karaoke-gpu", "karaoke-careful-1"]
     assert _wait(lambda: ran == [1], 3)                                    # on GPU 1, by the careful lane only
     time.sleep(0.3)
     assert ran == [1]
+
+
+# ------------------------------------------------------------------ two lanes, each at 70% (owner, 3 Dec)
+def test_two_lanes_take_a_song_each_at_the_lane_share(tmp_path, lane, quiet, monkeypatch):
+    """Owner, 3 Dec ("throttle it to 70% of gpu and spread it over the two gpus"): a lane on each GPU, never the same
+    song on both, each tool told its share of the GPU."""
+    st, w, busy = lane
+    w.careful_gpus = [1, 0]
+    a, da = _ready_song(st, tmp_path, "One")
+    b, db = _ready_song(st, tmp_path, "Two")
+    shares = []
+    real = pace.popen
+
+    def popen(cmd, share=None, **kw):
+        shares.append(share())
+        return real(cmd, share=share, **kw)
+    monkeypatch.setattr(pace, "popen", popen)
+    for d in (da, db):
+        (d / "hold").write_text("x")
+    ts = [threading.Thread(target=w.careful_step, args=(g,), daemon=True) for g in (1, 0)]
+    for t in ts:
+        t.start()
+    assert _wait(lambda: len(w.careful_on) == 2 and all((d / "tool.log").is_file() for d in (da, db)))
+    assert sorted(w.careful_on.values()) == sorted([a, b])                 # a song each
+    gpus = {d.name: (d / "tool.log").read_text() for d in (da, db)}
+    assert {("gpu=1" in v, "gpu=0" in v) for v in gpus.values()} == {(True, False), (False, True)}
+    assert shares == [pace.CAREFUL_LANE_SHARE] * 2 == [0.7, 0.7]
+    assert w.careful_step(1) == "idle"                                     # both taken: nothing for a third look
+    for d in (da, db):
+        (d / "hold").unlink()
+    for t in ts:
+        t.join(15)
+    assert all(st.s["songs"][x]["refine"]["state"] == "done" for x in (a, b))
+    assert w.careful_on == {}
+    assert not any(m.startswith("ERROR") for m in quiet)
+
+
+def test_the_lane_on_the_first_passes_gpu_gives_way_to_a_song_being_prepared(tmp_path, lane, quiet):
+    st, w, busy = lane
+    w.careful_gpus = [1, 0]
+    sid, d = _ready_song(st, tmp_path)
+    (d / "hold").write_text("x")
+    did = {}
+    t = threading.Thread(target=lambda: did.setdefault("r", w.careful_step(0)), daemon=True)
+    t.start()
+    assert _wait(lambda: (d / "tool.log").is_file() and "start gpu=0" in (d / "tool.log").read_text())
+    other = st.add_song({"kind": "text", "q": "being prepared"})["id"]
+    st.update_song(other, status="separating")                             # a song comes to be prepared on GPU 0
+    t.join(15)
+    assert not t.is_alive() and did["r"] == "ran"
+    r = st.s["songs"][sid]["refine"]
+    assert r["state"] == "waiting" and r["detail"] == "waiting for GPU 0: a song is being prepared on it"
+    (d / "tool.log").unlink()
+    assert w.careful_step(0) == "busy" and not (d / "tool.log").exists()   # not on GPU 0 while it is prepared...
+    (d / "hold").unlink()
+    assert w.careful_step(1) == "ran"                                      # ...but GPU 1's lane takes it
+    assert st.s["songs"][sid]["refine"]["state"] == "done"
 
 
 # ------------------------------------------------------------------ refine.py's hearing (faster-whisper, the old engine kept)

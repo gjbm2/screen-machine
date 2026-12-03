@@ -327,13 +327,15 @@ class Store:
             return dict(waiting[0])
 
     # ---- the queue
-    def next_refine(self) -> dict | None:
+    def next_refine(self, skip: set[str] | frozenset[str] = frozenset()) -> dict | None:
         """The oldest ready song referred for the careful pass over its lyrics (refine.state "waiting"). A song
         referred as one of many (refine.bulk: the whole library timed again, 3 Dec) waits behind any referred by
-        itself: a new song, or one someone just asked for, isn't kept waiting hours."""
+        itself: a new song, or one someone just asked for, isn't kept waiting hours. ``skip``: songs a careful lane
+        has already taken (its state turns "working" a moment later)."""
         with self.lock:
             waiting = [s for s in self.s["songs"].values()
-                       if s.get("status") == "ready" and (s.get("refine") or {}).get("state") == "waiting"]
+                       if s.get("status") == "ready" and (s.get("refine") or {}).get("state") == "waiting"
+                       and s.get("id") not in skip]
             if not waiting:
                 return None
             return dict(min(waiting, key=lambda s: (bool((s.get("refine") or {}).get("bulk")),

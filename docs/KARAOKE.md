@@ -199,6 +199,10 @@ for the laptop rig (owner: the birthday karaoke on 5 Dec). Capability `karaoke`;
   (stream_service `GET /api/sessions`: any session not ended or failed, on that GPU by its own `gpu`, else its
   screen's `live.gpu`); a session starting there stops it (SIGTERM, then the whole process group after 3 s; sessions read every second) and it
   waits ("waiting for GPU 1: a screen is live on it") and starts again from the beginning when the GPU is free.
+  The setting may list several GPUs (PC22: `[1, 0]`, owner 3 Dec: "throttle it to 70% of gpu and spread it over the
+  two gpus"): a lane on each (`karaoke-careful-<gpu>`), a different song on each, each paced to
+  `pace.CAREFUL_LANE_SHARE` (0.7) of its GPU. The lane on the first pass's GPU (`host.karaoke_gpu`, else 0) also
+  waits for, and gives way to, a song being prepared ("waiting for GPU 0: a song is being prepared on it").
   Elsewhere (one GPU) the worker runs it when no song is waiting to be prepared (a song added meanwhile ends it and
   it waits again). The song stays playable throughout. `tools/karaoke/refine.py`
   sums the two stems back into the song, takes EVERY voice out (the BS-Roformer all-voices model: choir, backing
@@ -360,7 +364,8 @@ cp -a ~/.venvs/sm-karaoke ~/.venvs/sm-karaoke-cu126
 ```
 
 (`python -m pip`: the copy's own `pip` script still names the first venv.) `deployment.yaml` `host.karaoke_careful_gpu`
-(the CUDA index) and `host.karaoke_careful_python` (that venv) switch the lane on; a deployment without them (one GPU)
+(the CUDA index, or a list: a lane on each; the cu126 copy runs the RTX 4060 too) and `host.karaoke_careful_python`
+(that venv) switch the lane on; a deployment without them (one GPU)
 keeps the careful pass on the GPU lane. On Pascal the separator runs without autocast and faster-whisper in float32
 (Pascal runs float16 far slower than float32).
 
