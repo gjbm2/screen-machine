@@ -244,9 +244,9 @@ class SessionTape:
         except (OSError, ValueError):
             pass
         st = m.get("streams") or {}
-        return {"running": self._journal_pid(rid) is not None, "streams": len(st),
+        return {"running": self._journal_pid(rid) is not None, "streams": len(st), "runs": m.get("runs"),
                 "lines": sum(v.get("lines", 0) for v in st.values()),
-                "mb": round(sum(v.get("bytes", 0) for v in st.values()) / 1e6, 1)}
+                "mb": round(sum(v.get("disk_bytes", v.get("bytes", 0)) for v in st.values()) / 1e6, 1)}
 
     def mark(self, note: str, source: str) -> dict:
         """A moment someone marked (\"that was great\", \"lights wrong here\"): into the journal's marks stream."""

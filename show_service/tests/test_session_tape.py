@@ -114,4 +114,4 @@ def test_marks_go_into_the_journal_and_the_view_reads_its_manifest(tmp_path):
     (tmp_path / "out" / rid / "journal" / "manifest.json").write_text(_json.dumps(
         {"streams": {"bus": {"lines": 10, "bytes": 2_000_000}, "room": {"lines": 2, "bytes": 500_000}}}))
     v = t.view()["journal"]
-    assert v == {"running": False, "streams": 2, "lines": 12, "mb": 2.5}
+    assert v == {"running": False, "streams": 2, "runs": None, "lines": 12, "mb": 2.5}

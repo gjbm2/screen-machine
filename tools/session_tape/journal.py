@@ -162,6 +162,7 @@ class Journal:
         self.urls = {n: smconfig.url(n) for n in ("room", "show", "stream", "flask")}
         self.room_rev: Optional[str] = None
         self.counts: dict[str, int] = {}
+        self.runs = 1
 
     def w(self, stream: str, obj: dict) -> None:
         s = self.streams.get(stream)
@@ -206,9 +207,15 @@ class Journal:
         return info
 
     def write_manifest(self, final: bool = False) -> None:
+        disk: dict[str, dict] = {}
+        for p in sorted(self.jdir.glob("*.*.jsonl*")):
+            d = disk.setdefault(p.name.split(".")[0], {"files": [], "disk_bytes": 0})
+            d["files"].append(p.name)
+            d["disk_bytes"] += p.stat().st_size
+        for n, s in self.streams.items():      # lines and bytes written by this run (a restart starts them again)
+            disk.setdefault(n, {"files": [], "disk_bytes": 0}).update(lines=s.lines, bytes=s.bytes)
         m = {"v": 1, "id": self.id, "started": round(self.started, 3), "stopped": round(now(), 3) if final else None,
-             "config": getattr(self, "snap", None), "urls": self.urls,
-             "streams": {n: {"files": s.files, "lines": s.lines, "bytes": s.bytes} for n, s in self.streams.items()},
+             "runs": self.runs, "config": getattr(self, "snap", None), "urls": self.urls, "streams": disk,
              "counts": self.counts, "doc": "README.md (docs/SESSION_RECORDING.md)"}
         tmp = self.jdir / "manifest.json.tmp"
         tmp.write_text(json.dumps(m, indent=1, default=str))
@@ -430,7 +437,16 @@ class Journal:
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGTERM, signal.SIGINT):
             loop.add_signal_handler(sig, self.stop.set)
-        self.snap = await loop.run_in_executor(None, self.snapshot)
+        for p in self.jdir.glob("*.*.jsonl"):           # left open by a journal that died: closed now
+            _gzip_later(p)
+        try:
+            old = json.loads((self.jdir / "manifest.json").read_text())
+            self.started, self.runs = float(old.get("started") or self.started), int(old.get("runs") or 0) + 1
+            self.snap = old.get("config")
+        except (OSError, ValueError, TypeError):
+            self.snap = None
+        if self.snap is None:                           # the config as it was at the session's start: once
+            self.snap = await loop.run_in_executor(None, self.snapshot)
         self.w("session", {"type": "journal.start", "id": self.id, "pid": os.getpid()})
         self.write_manifest()
         async with aiohttp.ClientSession() as http:
