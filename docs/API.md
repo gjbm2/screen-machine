@@ -139,7 +139,7 @@ again, and a PUT without it keeps the last. The door gives it to the screens und
 by weight, 1 + the square root of the votes: 4 votes is three times the airtime of none, 9 is four times. Fair takes
 them in turn (stride scheduling, `routes/bucket_select.py` "fair shares"; its record is `shares.json` and `votes.json`
 in the state folder), and a card that joins starts level with the rest. the-beast's card slots (:05 and :35, 08:05
-to 18:00) are Fair.
+to 21:00) are Fair.
 
 Code: `routes/api_v1/events.py` (the door's own record is `api_events` in `accounts.db`). Tests:
 `tests/unit/test_api_v1_events.py`.
