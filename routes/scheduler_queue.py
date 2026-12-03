@@ -18,7 +18,7 @@ class InstructionQueue:
         self._seq = 0  # blocks in the order they came: a wait is interrupted only by a block newer than its own
 
     def push_block(self, instructions: List[Dict[str, Any]], important: bool = False, urgent: bool = False,
-                   due_together: bool = False) -> None:
+                   due_together: bool = False) -> Optional[str]:
         """
         Push a block of instructions onto the queue with appropriate flags.
         
@@ -28,8 +28,8 @@ class InstructionQueue:
             urgent: If True, these instructions are inserted at the front of the queue and non-important instructions are removed
         """
         if not instructions:
-            return
-            
+            return None
+
         block = uuid.uuid4().hex   # the block's own entries never interrupt its own waits (peek_next_urgent)
         self._seq += 1
         entries = [self.make_instruction_entry(instr, important, urgent, block, self._seq) for instr in instructions]
@@ -53,6 +53,8 @@ class InstructionQueue:
             debug(f"Added {len(entries)} normal instructions to {'an empty queue' if not due_together else 'the queue (due together)'}")
         else:
             debug(f"Skipped {len(entries)} non-important instructions (queue not empty)")
+            return None
+        return block
 
     def pop_next(self, urgent_only: bool = False) -> Optional[Dict[str, Any]]:
         """
@@ -242,6 +244,8 @@ def clear_instruction_queue(publish_destination: str) -> None:
     """
     if publish_destination in instruction_queues:
         instruction_queues[publish_destination].clear()
+    from routes import scheduler_inflight
+    scheduler_inflight.clear(publish_destination)   # a deliberate stop or unload: nothing is re-run after a restart
 
 def check_urgent_events(publish_destination: str) -> Optional[Dict[str, Any]]:
     """

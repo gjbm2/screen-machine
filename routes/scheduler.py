@@ -28,6 +28,7 @@ from routes.scheduler_utils import (
 )
 import time
 from routes.scheduler_queue import get_instruction_queue, check_urgent_events, process_triggers, clear_instruction_queue
+from routes import scheduler_inflight
 from config import SCHEDULER_TICK_INTERVAL, SCHEDULER_TICK_BUFFER
 from utils.alerts import alert
 from utils.alerts import health as alerts_health
@@ -1075,6 +1076,7 @@ class LoopState:
         self.last_expiration_check_time = 0  # Track when we last checked for expired events
         self.is_in_wait_state = False  # Track if the scheduler is in a waiting state
         self.should_log_debug = True
+        self.resumed = False  # the first pass re-queues the important blocks a restart cut short (scheduler_inflight)
 
 
 def scheduler_step(publish_destination: str, st: LoopState):
@@ -1087,6 +1089,10 @@ def scheduler_step(publish_destination: str, st: LoopState):
     if publish_destination not in running_schedulers:
         scheduler_logs[publish_destination].append(f"[{datetime.now().strftime('%H:%M:%S')}] Scheduler stopped")
         return None
+
+    if not st.resumed:
+        st.resumed = True
+        scheduler_inflight.resume(publish_destination, st.instruction_queue)
 
     # Check if scheduler is paused
     if scheduler_states.get(publish_destination) == "paused":
@@ -1181,12 +1187,15 @@ def scheduler_step(publish_destination: str, st: LoopState):
                 flags_str = f" [{', '.join(flags)}]" if flags else ""
                 debug(f"Adding instruction block from {source}{flags_str} to the queue with {len(block)} instructions")
 
-                st.instruction_queue.push_block(
+                block_id = st.instruction_queue.push_block(
                     block,
                     important=is_important,
                     urgent=is_urgent,
                     due_together=idle_at_tick,
                 )
+                if is_important and block_id:
+                    # written down until its last step has run, so a restart re-runs it (scheduler_inflight)
+                    scheduler_inflight.record(publish_destination, block_id, block, source, is_urgent)
 
             # 2. Check for urgent events
             urgent_event = check_urgent_events(publish_destination)
@@ -1350,6 +1359,12 @@ def scheduler_step(publish_destination: str, st: LoopState):
             scheduler_logs[publish_destination].append(f"[{now.strftime('%H:%M:%S')}] {error_msg}")
             import traceback
             error(traceback.format_exc())
+
+        # Its block's last step has run (or a terminate removed the rest): crossed off, nothing to re-run after a
+        # restart (scheduler_inflight)
+        bid = entry.get("block")
+        if not any(e.get("block") == bid for e in st.instruction_queue.queue):
+            scheduler_inflight.done(publish_destination, bid)
 
         # After running an instruction, clean up any _event variables
         # Only remove _event data if:
