@@ -22,6 +22,13 @@ Members per zone `<zone>`:
                       pause that nothing else followed still simply resumes); a mode's own music starts afresh. Kept
                       for MARK_MAX_S, the last MARKS of them.
   <zone>.now_playing  read-only: {state, source, title, artist, album, track_id, duration, position, mute, group}
+  <zone>.group        "alone" | {"with": "<another Sonos room of the household, by its name>"} (owner, 3 Dec: Event's
+                      music "through all three as a group", but in Party the drawing room on its own while the snug
+                      and library carry on). Reads "alone" or {"with": [the other rooms in its group]}; a mode that
+                      wants {"with": "Library"} is there while Library is among them. Joining another room's group
+                      plays its music; leaving keeps the others playing: a zone that leads its group hands the lead to
+                      another member first (AVTransport DelegateGroupCoordinationTo), so they never stop. Changed
+                      before volume and playback in the same apply, so a mode's music goes to the group it means.
 SoCo is blocking, so every call runs in a thread with a timeout. Topology (the group coordinator), favourites and Sonos
 playlists are cached for 60 s; transport state and the track are read on every poll (poll_s 2).
 """
@@ -57,7 +64,8 @@ PLAYING = ("PLAYING", "TRANSITIONING")
 EXTRAS = ("shuffle", "volume", "only_if_idle", "fade_s", "title")    # options a playback object may carry
 URI_ONLY = ("title",)                                 # ... only a {"uri": ...} one
 START_ONLY = ("fade_s", "title")                      # how it was started, not what plays: ignored when comparing
-FIELD_WORDS = {"volume": "volume", "playback": "music", "now_playing": "now playing"}
+FIELD_WORDS = {"volume": "volume", "playback": "music", "now_playing": "now playing", "group": "grouping"}
+FIELDS = ("volume", "playback", "now_playing", "group")
 SOURCE_WORDS = {"tv": "TV sound", "line-in": "Line-in", "radio": "A radio stream", "queue": "The Sonos queue",
                 "spotify": "Spotify", "group": "Grouped with another room"}
 # a favourite's kind, from the DIDL class of what it points at (SoCo: favourite.reference.item_class)
@@ -138,6 +146,8 @@ class _Zone:
         self._pls_at = 0.0
         self.played: tuple[str, dict] | None = None      # (context URI, the value we started it with)
         self.marks: dict[str, dict] = {}                 # the value music read as -> where it was (queue, track, position)
+        self._hh: list = []                              # the household's players (group choices), cached
+        self._hh_at = 0.0
         self.gen = 0                                      # bumped by each change: a running ramp sees it and stops
 
     def dev(self):
@@ -149,6 +159,51 @@ class _Zone:
         if self._co is None or time.monotonic() - self._co_at > CACHE_S:
             self._co, self._co_at = self.dev().group.coordinator, time.monotonic()
         return self._co
+
+    def household(self) -> list:
+        """The household's players (SoCo all_zones), by name, cached for CACHE_S."""
+        if not self._hh_at or time.monotonic() - self._hh_at > CACHE_S:
+            self._hh, self._hh_at = sorted(self.dev().all_zones, key=lambda z: z.player_name), time.monotonic()
+        return self._hh
+
+    @staticmethod
+    def group_of(dev) -> Any:
+        others = sorted({m.player_name for m in dev.group.members if m.uid != dev.uid})
+        return {"with": others} if others else "alone"
+
+    def set_group(self, v: Any) -> None:
+        """"alone", or {"with": a room's name (or a list: the first of them the household has)}."""
+        with self.lock:
+            dev = self.dev()
+            grp = dev.group
+            others = [m for m in grp.members if m.uid != dev.uid]
+            if v == "alone":
+                if others:
+                    self._leave(dev, grp, others)
+            else:
+                names = v["with"] if isinstance(v["with"], list) else [v["with"]]
+                if any(m.player_name in names for m in others):
+                    return                                # together already
+                rooms = {z.player_name: z for z in self.household()}
+                target = next((rooms[n] for n in names if n in rooms and n != dev.player_name), None)
+                if target is None:
+                    raise ValueError(f"no Sonos room {names[0]!r} in the household")
+                if others:
+                    self._leave(dev, grp, others)
+                dev.join(target.group.coordinator)
+            self._co = None                               # the coordinator changed: read again
+
+    def _leave(self, dev, grp, others: list) -> None:
+        """Out of its group, the others playing on: the lead handed over first when this zone has it."""
+        if grp.coordinator.uid == dev.uid:
+            try:
+                dev.avTransport.DelegateGroupCoordinationTo([("InstanceID", 0), ("NewCoordinator", others[0].uid),
+                                                            ("RejoinGroup", "0")])
+                return
+            except Exception as e:                        # an older player: unjoin (the others may stop)
+                log.warning("%s: couldn't hand the group's lead to %s (%s): leaving it", self.key,
+                            others[0].player_name, e)
+        dev.unjoin()
 
     def favourites(self) -> list:
         if not self._favs_at or time.monotonic() - self._favs_at > CACHE_S:
@@ -177,7 +232,12 @@ class _Zone:
             except Exception as e:                        # a picker list: never worth making the zone unavailable
                 log.debug("%s: Sonos playlists not read: %s", self.key, e)
             playback = self._playback_of(state, uri, favs)
+            try:
+                self.household()
+            except Exception as e:                        # a picker list only
+                log.debug("%s: household not read: %s", self.key, e)
             return {
+                "group": self.group_of(dev),
                 "volume": int(dev.volume),
                 "playback": playback,
                 "now_playing": {"state": state.lower(), "source": _source(uri), "title": track.get("title") or "",
@@ -435,7 +495,7 @@ class SonosAdapter(Adapter):
             factory = soco.SoCo
             _keep_alive()
         self.zones = {k: _Zone(k, z.get("room", k), z["ip"], factory) for k, z in zones.items()}
-        self.members = [f"{k}.{m}" for k in self.zones for m in ("volume", "playback", "now_playing")]
+        self.members = [f"{k}.{m}" for k in self.zones for m in FIELDS]
 
     def _split(self, member: str) -> tuple[_Zone, str]:
         zone, field = member.rsplit(".", 1)
@@ -443,7 +503,12 @@ class SonosAdapter(Adapter):
 
     def equivalent(self, x, y):
         """Paused and stopped both mean "no music": a mode that wants one is already there with the other. Two
-        playbacks that differ only in how they were started (fade_s, title) play the same thing."""
+        playbacks that differ only in how they were started (fade_s, title) play the same thing. A grouping with a
+        room is the same as a group that has that room in it."""
+        if isinstance(x, dict) and isinstance(y, dict) and "with" in x and "with" in y:
+            def names(v):
+                return set(v["with"] if isinstance(v["with"], list) else [v["with"]])
+            return bool(names(x) & names(y))
         if isinstance(x, dict) and isinstance(y, dict):
             return ({k: v for k, v in x.items() if k not in START_ONLY}
                     == {k: v for k, v in y.items() if k not in START_ONLY})
@@ -462,6 +527,13 @@ class SonosAdapter(Adapter):
             return range_schema(0, 100, "Volume", unit="%", ends=("Silent", "Loud"))
         if field == "playback":
             return self._playback_schema(z)
+        if field == "group":
+            rooms = sorted({p.player_name for p in z._hh} - {z.room})
+            return {"oneOf": [
+                {"const": "alone", "title": "On its own"},
+                {"type": "object", "title": "Grouped with", "required": ["with"], "additionalProperties": False,
+                 "properties": {"with": {"type": "string", "enum": rooms, "x-ui": {"label": "Room"}}}},
+            ], "default": "alone", "x-ui": {"label": "Grouping", "default_policy": "ignore"}}
         return {"type": "object", "readOnly": True, "x-ui": {"label": "Now playing", "widget": "readonly"}}
 
     @staticmethod
@@ -510,6 +582,15 @@ class SonosAdapter(Adapter):
                 return self._normalize_play(value)
             raise ValueError('playback is "paused", "stopped" or an object: {"favourite": name}, '
                              '{"sonos_playlist": name}, {"spotify_link": link} or {"uri": uri}')
+        if field == "group":
+            if value == "alone":
+                return value
+            w = value.get("with") if isinstance(value, dict) and set(value) == {"with"} else None
+            if isinstance(w, str) and w.strip():
+                return {"with": w.strip()}
+            if isinstance(w, list) and w and all(isinstance(n, str) and n.strip() for n in w):
+                return {"with": [n.strip() for n in w]}
+            raise ValueError('group is "alone" or {"with": "<a Sonos room\'s name>"}')
         raise ValueError(f"{member} is read-only")
 
     def _normalize_play(self, value: dict) -> dict:
@@ -540,6 +621,8 @@ class SonosAdapter(Adapter):
         return out
 
     def show(self, member: str, value: Any) -> str:
+        if member.endswith(".group"):
+            return self.words(member, value)
         if isinstance(value, dict) and (k := next((k for k in CONTEXTS[:2] if k in value), None)):
             return f"play {value[k]}"
         if isinstance(value, dict) and "uri" in value and value.get("title"):
@@ -547,6 +630,11 @@ class SonosAdapter(Adapter):
         return value if isinstance(value, str) else json.dumps(value, separators=(",", ":"))
 
     def words(self, member: str, value: Any) -> str:
+        if member.endswith(".group"):
+            if isinstance(value, dict) and value.get("with"):
+                w = value["with"]
+                return "With " + (" and ".join(w) if isinstance(w, list) else w)
+            return "On its own"
         if not isinstance(value, dict):
             return {"paused": "Paused", "stopped": "Stopped", "playing": "Playing"}.get(value, super().words(member, value))
         what = (value.get("favourite") or value.get("sonos_playlist")
@@ -577,12 +665,24 @@ class SonosAdapter(Adapter):
         by_zone: dict[str, dict[str, Any]] = {}
         for m, v in desired.items():
             z, field = self._split(m)
-            if field not in ("volume", "playback"):
+            if field not in ("volume", "playback", "group"):
                 results[m] = Outcome("failed", "read-only", retry=False)
             else:
                 by_zone.setdefault(z.key, {})[field] = v
         for zk, fields in by_zone.items():
-            z, members = self.zones[zk], [f"{zk}.{f}" for f in fields]
+            z = self.zones[zk]
+            if "group" in fields:                         # first: the music below goes to the group it means
+                g, gm = fields.pop("group"), f"{zk}.group"
+                try:
+                    await self._call(z.set_group, g)
+                    results[gm] = await self._confirm(gm, g)
+                except ValueError as e:
+                    results[gm] = Outcome("failed", str(e), retry=False)
+                except Exception as e:
+                    results[gm] = Outcome("failed", f"{type(e).__name__}: {e}")
+                if not fields:
+                    continue
+            members = [f"{zk}.{f}" for f in fields]
             z.gen += 1
             pb = fields.get("playback")
             span = float(pb["fade_s"]) if isinstance(pb, dict) and "fade_s" in pb else over   # the fade it will use
@@ -637,4 +737,4 @@ def from_config(path: str | Path | None = None) -> Adapter | None:
     try:
         return SonosAdapter(zones, ramp_s=float(raw.get("ramp_s", 4.0)))
     except ImportError:
-        return Placeholder("sonos", [f"{k}.{m}" for k in zones for m in ("volume", "playback", "now_playing")])
+        return Placeholder("sonos", [f"{k}.{m}" for k in zones for m in FIELDS])

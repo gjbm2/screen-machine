@@ -16,6 +16,7 @@ R4 = "x-sonosapi-hls:stations%7eplayable%7e%7ebbc_radio_fourfm?sid=325&flags=823
 class FakeSoCo:
     def __init__(self, ip: str) -> None:
         self.ip, self.player_name, self.volume, self.mute = ip, "Drawing Room", 61, False
+        self.uid, self.all_zones = "RINCON_1", [self]
         self.state, self.uri = "STOPPED", R4
         self.group = SimpleNamespace(coordinator=self, members=[self])
         self.avTransport = SimpleNamespace(GetMediaInfo=lambda args: {"CurrentURI": self.uri})
@@ -410,4 +411,75 @@ def test_play_carries_on_with_what_is_queued():
         out = await a.apply({"drawing-room.playback": "playing"}, {"over_s": 0.05})
         assert out.status == "failed" and "choose a playlist" in out.detail and out.retry is False
         assert dev.volume == 61
+    asyncio.run(body())
+
+
+class _Player(FakeSoCo):
+    """A player of the household for grouping: uid, name, its group (shared object), join/unjoin."""
+
+    def __init__(self, name: str, uid: str) -> None:
+        super().__init__("0.0.0.0")
+        self.player_name, self.uid = name, uid
+        self.delegated: list = []
+        self.avTransport.DelegateGroupCoordinationTo = self._delegate
+
+    def join(self, master) -> None:
+        self.unjoin()
+        g = master.group
+        g.members.append(self)
+        self.group = g
+
+    def unjoin(self) -> None:
+        g = self.group
+        if len(g.members) > 1:
+            g.members.remove(self)
+            if g.coordinator is self:
+                g.coordinator = g.members[0]
+        self.group = SimpleNamespace(coordinator=self, members=[self])
+
+    def _delegate(self, args) -> None:
+        new = dict(args)["NewCoordinator"]
+        g = self.group
+        g.coordinator = next(m for m in g.members if m.uid == new)
+        self.delegated.append(new)
+        g.members.remove(self)
+        self.group = SimpleNamespace(coordinator=self, members=[self])
+
+
+def grouped_adapter():
+    a, dev = adapter()
+    lib, snug = _Player("Library", "RINCON_LIB"), _Player("Snug", "RINCON_SNUG")
+    snug.join(lib)
+    dev.all_zones = [dev, lib, snug]
+    dev.join = lambda master: _Player.join(dev, master)
+    dev.unjoin = lambda: _Player.unjoin(dev)
+    dev.avTransport.DelegateGroupCoordinationTo = lambda args: _Player._delegate(dev, args)
+    dev.delegated = []
+    return a, dev, lib, snug
+
+
+def test_the_drawing_room_joins_the_library_s_group_and_leaves_it_with_the_others_playing_on():
+    """Owner, 3 Dec: Event's music "through all three as a group"; in Party the drawing room on its own while the
+    snug and library keep the background playlist."""
+    async def body():
+        a, dev, lib, snug = grouped_adapter()
+        r = await a.read(["drawing-room.group"])
+        assert r["drawing-room.group"].value == "alone"
+        out = await a.apply({"drawing-room.group": {"with": "Library"}})
+        assert out.status == "ok" and dev.group is lib.group and lib.group.coordinator is lib
+        assert (await a.read(["drawing-room.group"]))["drawing-room.group"].value == {"with": ["Library", "Snug"]}
+        assert a.equivalent({"with": ["Library", "Snug"]}, {"with": "Library"})
+        out = await a.apply({"drawing-room.group": "alone"})
+        assert out.status == "ok" and dev.group.members == [dev] and lib.group.members == [lib, snug]
+        # leading the group itself (grouped from the Sonos app, the drawing room first): the lead goes to another
+        lib.join(dev); snug.join(dev)
+        assert dev.group.coordinator is dev
+        out = await a.apply({"drawing-room.group": "alone"})
+        assert out.status == "ok" and dev.delegated == ["RINCON_LIB"] and lib.group.coordinator is lib
+        assert snug in lib.group.members and dev.group.members == [dev]
+        out = await a.apply({"drawing-room.group": {"with": "Nowhere"}})
+        assert out.status == "failed" and out.retry is False
+        schema = a.value_schema("drawing-room.group")
+        assert schema["oneOf"][1]["properties"]["with"]["enum"] == ["Library", "Snug"]
+        assert a.words("drawing-room.group", {"with": ["Library", "Snug"]}) == "With Library and Snug"
     asyncio.run(body())
