@@ -263,7 +263,7 @@ class Journal:
                 typ = o.get("type") or o.get("event")
                 if typ == "status":
                     flat = _flatten_status(o.get("data", o))
-                    changed = {k: v for k, v in flat.items() if prev.get(k, "\0") != v}
+                    changed = {k: v for k, v in flat.items() if _steady(k, prev.get(k, "\0")) != _steady(k, v)}
                     gone = [k for k in prev if k not in flat]
                     if changed or gone:
                         self.w("room", {"type": "believed", "changed": changed, **({"gone": gone} if gone else {}),
@@ -287,7 +287,8 @@ class Journal:
                         pass
 
     async def lights(self, http: aiohttp.ClientSession) -> None:
-        """The light output as sent, kept when it changed: each output's DMX universe (base64 bytes) and its why."""
+        """The light output as sent, kept when it changed: each show output's DMX universe (base64 bytes) and its why,
+        and the room's virtual universe with the Hue lamps' frames."""
         last: dict[str, Any] = {}
         outs = ("dmx-a", "hue", "screens")
         base = self.urls["show"] + "/api/v1/rig/frame?output="
@@ -310,7 +311,25 @@ class Journal:
                         last[out] = rec
                         self.w("lights", {"out": out, "seq": f.get("seq"), **{k: v for k, v in rec.items()
                                                                                if v is not None}})
+                await self._room_dmx(http, last)
             await self._sleep(max(0.0, 1.0 / LIGHTS_HZ - (time.monotonic() - t0)))
+
+    async def _room_dmx(self, http: aiohttp.ClientSession, last: dict) -> None:
+        """The room's virtual universe (the director's Art-Net to the screens' light masks and the Hue lamps, read by
+        room_service) and what the Hue output actually sent the lamps (xy + brightness, after the lamps' dimmer)."""
+        try:
+            async with http.get(self.urls["room"] + "/api/v1/dmx", timeout=aiohttp.ClientTimeout(total=2)) as r:
+                f = await r.json()
+        except Exception:                                              # noqa: BLE001  the room restarting
+            return
+        hue = f.get("hue") or {}
+        ch = f.get("channels")
+        rec = {"active": (f.get("input") or {}).get("online"),
+               "dmx": base64.b64encode(bytes(int(c) & 255 for c in ch)).decode() if ch else None,
+               "hue": hue.get("state"), "hue_sent": hue.get("sent") if hue.get("state") == "streaming" else None}
+        if rec != last.get("room"):
+            last["room"] = rec
+            self.w("lights", {"out": "room", **{k: v for k, v in rec.items() if v is not None}})
 
     async def polls(self, http: aiohttp.ClientSession) -> None:
         """Slow things, kept when they change: the situations (1 s), the karaoke player (1 s), the session's own view
@@ -485,6 +504,14 @@ def _flatten_status(st: dict) -> dict:
         if v.get("available") is False:
             out[f"{sub}.available"] = False
     return out
+
+
+def _steady(key: str, v: Any) -> Any:
+    """A value as compared for a change. A playing track's position moves every poll: the track, its state and the
+    position at those changes are kept (from which every moment's position follows), not each tick of it."""
+    if key.endswith(".now_playing") and isinstance(v, dict):
+        return {k: x for k, x in v.items() if k != "position"}
+    return v
 
 
 NOISY = {"kiosk_state", "heap_mb", "long_tasks", "age_s", "last_ok_age_s", "desired_expires_in_s", "since_age_s",

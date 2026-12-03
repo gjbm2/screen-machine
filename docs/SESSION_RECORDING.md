@@ -46,9 +46,9 @@ This file is copied into every session folder as `README.md`, so a folder descri
 
 | Part | Per hour |
 |---|---|
-| FLAC, mono 48 kHz, music playing (silence costs nothing) | about 150–200 MB |
+| FLAC, mono 48 kHz (silence costs nothing) | about 60 MB with Sonos at 15 (e2e test); about 150–200 MB with a loud room |
 | m4a | about 72 MB |
-| Journal, gzipped (the bus is about 90% of it) | about 5–15 MB |
+| Journal, gzipped (the bus is about 90% of it) | about 14 MB (e2e test, music playing) |
 | MIDI | under 1 MB |
 | Config snapshot | about 0.3 MB per session |
 
@@ -72,9 +72,9 @@ Each stream is `journal/<stream>.<NNNN>.jsonl.gz`, one JSON object per line, wit
 | `cues` | `{"v": <line>}`: armed and fired cues. | tail of `show/cues.jsonl` | |
 | `listener` | `{"v": <line>}`: the AI listener's verdicts (genre, mood, approach, what's coming), with model, latency and cost. | tail of `show/listener.jsonl` | |
 | `llm` | `{"v": <line>}`: every LLM call (task, model, latency, tokens, cost; no prompts). | tail of `llm/ledger.jsonl` | Cost of the evening. |
-| `room` | The room service. `type`: `mode.transition` (started / step / done, with source: autopilot, web, ...), `log` (every target someone or something set, and who: `hand_set` from `show` is the director, from `web` a person), `screen.look`, `screen.phase`, `stream`, and `believed`: the room's state as changes only (`changed`: {key: value}; the first one has `full: true`). Keys are `mode.current`, `config.revision`, `screens`, and every device as `<subsystem>.<member>`: `sonos.drawing-room.now_playing` (track changes), `.volume`, `hue.*`, `plug.*`, `blinds.*`, `director.*`, `show.main` (vibe), ... A `journal.config` line names the copy of modes.json saved for each config revision. | `ws :8700/api/v1/events` | When modes changed, what every device did, what music was playing. |
+| `room` | The room service. `type`: `mode.transition` (started / step / done, with source: autopilot, web, ...), `log` (every target someone or something set, and who: `hand_set` from `show` is the director, from `web` a person), `screen.look`, `screen.phase`, `stream`, and `believed`: the room's state as changes only (`changed`: {key: value}; the first one has `full: true`). Keys are `mode.current`, `config.revision`, `screens`, and every device as `<subsystem>.<member>`: `sonos.drawing-room.now_playing` (track and play/pause changes; the position as of each change), `.volume`, `hue.*`, `plug.*`, `blinds.*`, `director.*`, `show.main` (vibe), ... A `journal.config` line names the copy of modes.json saved for each config revision. | `ws :8700/api/v1/events` | When modes changed, what every device did, what music was playing. |
 | `screens` | The renderer's events: `session.cue` (scene, transition, cause, reason), `session.upnext`, `session.transition`, `session.fx`, `session.palette`, `session.director`, `session.degrade`, `session.state`. | `ws :8702/api/events` | What was on the TVs. |
-| `lights` | The light output as sent, kept when it changed (read at 20 Hz): `out` (dmx-a = the GigBARs and hazer on the Art-Net node; hue; screens), `dmx` (the universe as base64 bytes, channel 1 first), `active`, `why`. | `GET :8703/api/v1/rig/frame` | Replay the lights; check what the rig actually did. |
+| `lights` | The light output as sent, kept when it changed (read at 20 Hz): `out` `dmx-a` (the GigBARs and hazer on the Art-Net node), `hue`, `screens` (the show's own outputs), and `room`: the director's virtual universe as room_service received it (the screens' light colours, and the Hue lamps' channels from 33), with `hue_sent`, what the Hue output actually sent each lamp (xy, brightness after the lamps' dimmer) while it streams. `dmx` is the universe as base64 bytes, channel 1 first. | `GET :8703/api/v1/rig/frame`, `GET :8700/api/v1/dmx` | Replay the lights; check what the rig and the lamps actually did. |
 | `situations` | Auto's situations (piano_playing, music_audible, ...), when they change. | `GET :8703/api/v1/situations`, 1 s | |
 | `karaoke` | The karaoke player and queue when they change. `player.pos_s` is the position at `player.at`. | `GET :5000/api/karaoke/now`, 1 s | Which songs, who sang. Lyric timing follows from the song's own files. |
 | `session` | The recording itself: start and stop, the box's word, syncs, disk warnings. | `GET :8703/api/v1/session`, 10 s | |

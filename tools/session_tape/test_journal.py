@@ -39,3 +39,12 @@ def test_the_room_status_flattens_to_what_changes_and_drops_the_noise():
     assert f["mode.current"] == "event" and f["config.revision"] == "abc"
     assert f["sonos.drawing-room.volume"] == 25 and f["hue.ne"] == "dmx" and f["hue.available"] is False
     assert f["screens"] == {"north": {"observed": {"layer": "art"}}}
+
+
+def test_a_playing_tracks_position_alone_is_not_a_change():
+    a = {"title": "x", "state": "playing", "position": "0:00:04"}
+    assert journal._steady("sonos.drawing-room.now_playing", a) == journal._steady(
+        "sonos.drawing-room.now_playing", {**a, "position": "0:00:08"})
+    assert journal._steady("sonos.drawing-room.now_playing", a) != journal._steady(
+        "sonos.drawing-room.now_playing", {**a, "state": "paused_playback"})
+    assert journal._steady("blinds.west", {"position": 3}) != journal._steady("blinds.west", {"position": 4})
