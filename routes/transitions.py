@@ -499,9 +499,34 @@ def next_instruction(screen: str) -> dict | None:
 def replay_walk(screen: str, display: dict, current: str | None, limit: int = 200) -> list:
     """The pictures a screen's Next walks from `current` until it is back there, or round once from the first when
     `current` isn't among them: the same chooser the scheduler's display runs (routes/publisher.choose_from_bucket),
-    in a sandbox that shows nothing. [(bucket, filename), ...], starting and ending on the start."""
+    in a sandbox that shows nothing. [(bucket, filename), ...], starting and ending on the start. A walk with cards
+    in the clock's rhythm (also_every) carries its own place and its own airtime record, so the screen's aren't
+    touched; it goes round until it is back at the start, at the same place in the rhythm."""
     from routes.publisher import choose_from_bucket
-    kw = {k: display.get(k) for k in ("bucket", "tag", "day", "also_tag")}
+    from routes import bucket_select
+    kw = {k: display.get(k) for k in ("bucket", "tag", "day", "also_tag", "also_every")}
+    rhythm = bool(kw.get("also_tag") and kw.get("also_every"))
+    state = ({**bucket_select.walk_state(screen), "shares": dict(bucket_select._read("shares.json").get(screen) or {})}
+             if rhythm else None)
+    if rhythm:
+        nxt = choose_from_bucket(screen, "Next", current=current or "", walk=state, **kw)
+        if not nxt.get("filename"):
+            return []
+        # one lap of the set, its cards in their places: until the first of the set it showed comes round again
+        walk, state, at = [(nxt["bucket"], nxt["filename"])], nxt["walk"], nxt["filename"]
+        first = at if state.get("since") else None
+        for _ in range(limit):
+            step = choose_from_bucket(screen, "Next", current=at, walk=state, **kw)
+            if not step.get("filename"):
+                break
+            walk.append((step["bucket"], step["filename"]))
+            state, at = step["walk"], step["filename"]
+            if state.get("since"):                 # one of the set, not a card
+                if first is None:
+                    first = at
+                elif at == first:
+                    break
+        return walk
     nxt = choose_from_bucket(screen, "Next", current=current or "", **kw)
     if not nxt.get("filename"):
         return []

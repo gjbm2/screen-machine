@@ -508,3 +508,41 @@ def test_fair_shares_the_cards_by_votes_and_a_newcomer_starts_level(bucket, shar
     # choosing (the replay's sandbox walk) changes nothing
     pick = publisher.choose_from_bucket("beast", "Fair", tag="work-card")["filename"]
     assert publisher.choose_from_bucket("beast", "Fair", tag="work-card")["filename"] == pick
+
+
+def test_next_with_cards_keeps_the_clocks_rhythm(bucket, shares):
+    """the-beast (owner, 3 Dec: "if I hit 'next' repeatedly it should simulate what will happen ... why do I never see
+    any of the cards"): the clock puts a card after every 3 of the day's set, the cards shared fairly; Next does the
+    same, and a still's clip doesn't lose its place. Previous goes back from a card to the one before it."""
+    card = lambda i: {"tags": ["work-card", i], "show_from": "2026-12-01T00:00:00", "show_until": "2099-01-01"}
+    folder = bucket("beast", {"20261201-nov.jpg": card("nov"), "20261202-jin.mp4": card("jin"),
+                              **{f"20261203-06{i}-s.jpg": DAY for i in range(7)}})
+    (folder / "20261203-0610-clip.mp4").write_bytes(b"video")
+    (folder / "20261203-0610-clip.mp4.json").write_text(json.dumps({"still": "20261203-061-s.jpg"}))
+    kw = dict(tag="approved", day="latest", also_tag="work-card", also_every=3)
+    bucket.shown.append("20261203-060-s.jpg")                 # the clock put the first of the set up
+    for n in range(5):
+        publisher.display_from_bucket("beast", "Next", **kw)
+        if n == 1:
+            bucket.shown.append("20261203-0610-clip.mp4")      # its clip came in
+    publisher.display_from_bucket("beast", "Next", **kw)
+    publisher.display_from_bucket("beast", "Next", **kw)
+    publisher.display_from_bucket("beast", "Next", **kw)
+    walked = [f for f in bucket.shown if f != "20261203-0610-clip.mp4"]
+    assert walked == ["20261203-060-s.jpg", "20261201-nov.jpg", "20261203-061-s.jpg", "20261203-062-s.jpg",
+                      "20261203-063-s.jpg", "20261202-jin.mp4", "20261203-064-s.jpg", "20261203-065-s.jpg",
+                      "20261203-066-s.jpg"]
+    publisher.display_from_bucket("beast", "Next", **kw)
+    assert bucket.shown[-1] == "20261201-nov.jpg"
+    publisher.display_from_bucket("beast", "Previous", **kw)
+    assert bucket.shown[-1] == "20261203-066-s.jpg"
+
+    # the app's replay walks the same, in a sandbox: one lap of the set with its cards, nothing kept
+    from routes import transitions
+    bs._write("walk.json", {})                                # the clock moved it: the walk starts afresh there
+    before = (bs._read("shares.json"), bs._read("walk.json"))
+    lap = [f for _, f in transitions.replay_walk("beast", kw, "20261203-064-s.jpg")]
+    assert lap == ["20261202-jin.mp4", "20261203-065-s.jpg", "20261203-066-s.jpg", "20261203-060-s.jpg",
+                   "20261201-nov.jpg", "20261203-061-s.jpg", "20261203-062-s.jpg", "20261203-063-s.jpg",
+                   "20261202-jin.mp4", "20261203-064-s.jpg", "20261203-065-s.jpg"]
+    assert (bs._read("shares.json"), bs._read("walk.json")) == before

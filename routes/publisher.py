@@ -1365,11 +1365,17 @@ def get_published_info(publish_destination_id: str) -> dict:
         return {}
 
 def choose_from_bucket(publish_destination_id: str, mode: str, bucket=None, tag: str | None = None,
-                       day: str | None = None, current: str | None = None, also_tag: str | None = None) -> dict:
+                       day: str | None = None, current: str | None = None, also_tag: str | None = None,
+                       also_every=None, walk: dict | None = None) -> dict:
     """What a display of `mode` would put up, without putting it up: {"filename", "bucket"}, or {"nothing": True}
     when the scope leaves nothing, or {"error": ...}. `current`: what the screen shows (default: what it does show).
     `also_tag`: every picture carrying this tag joins the choice too, whatever its day (in its window, as always), all
     in made order (owner, 3 Dec: the-beast's next / previous step through the approved cards with the day's set).
+    `also_every` (with also_tag, for Next and Previous): instead, the walk keeps the clock's rhythm, one of those
+    pictures after every `also_every` of the rest, chosen as Fair chooses (owner, 3 Dec: "if I hit 'next' repeatedly it
+    should simulate what will happen"; the-beast's clock puts a card after every 3 of the day's set). Where the walk is
+    (`walk`: {"set": the last of the rest shown, "since": how many since a card}) comes back as "walk", for the caller
+    to keep: display_from_bucket keeps it per screen, the replay in its sandbox.
     display_from_bucket shows it; the app's replay walks a screen's Next with it in a sandbox (routes/transitions.py),
     so the two can't drift apart (owner, 1 Dec)."""
     if isinstance(bucket, str) and "," in bucket:
@@ -1389,6 +1395,13 @@ def choose_from_bucket(publish_destination_id: str, mode: str, bucket=None, tag:
             if f not in where:
                 where[f] = b
     also_tag = str(also_tag or "").strip() or None
+    try:
+        also_every = int(also_every or 0) if also_tag and mode in ("Next", "Previous") else 0
+    except (TypeError, ValueError):
+        also_every = 0
+    if also_every > 0:
+        return _walk_with_cards(publish_destination_id, mode, buckets, where, tag, also_tag, also_every, current,
+                                walk)
     if also_tag:
         for b in buckets:
             got = bucket_select.pool(b, tag=also_tag)
@@ -1427,14 +1440,7 @@ def choose_from_bucket(publish_destination_id: str, mode: str, bucket=None, tag:
         if current_pos < 0 and current_image:
             # a still's clip is on the screen (its "gentle life" mp4 goes up after it): step from its still, not from
             # the start (owner, 3 Dec: pressing next went back to the first card each time a clip had come in)
-            try:
-                from routes.bucket_api import bucket_path
-                from routes.utils import sidecar_path
-                side = json.loads(sidecar_path(bucket_path(publish_destination_id) / os.path.basename(current_image))
-                                  .read_text("utf-8"))
-                still = side.get("still") if isinstance(side, dict) else None
-            except Exception:
-                still = None
+            still = _clip_still(publish_destination_id, current_image)
             if still in favorites:
                 current_pos = favorites.index(still)
                 debug(f"Current image is the clip of {still}, at position {current_pos}")
@@ -1461,6 +1467,66 @@ def choose_from_bucket(publish_destination_id: str, mode: str, bucket=None, tag:
     return {"filename": filename, "bucket": where.get(filename, bucket), "pool": favorites}
 
 
+def _clip_still(screen: str, name: str | None):
+    """The still a clip on the screen was made from (its sidecar's `still`), else None."""
+    if not name:
+        return None
+    try:
+        from routes.bucket_api import bucket_path
+        from routes.utils import sidecar_path
+        side = json.loads(sidecar_path(bucket_path(screen) / os.path.basename(name)).read_text("utf-8"))
+        return side.get("still") if isinstance(side, dict) else None
+    except Exception:
+        return None
+
+
+def _walk_with_cards(screen, mode, buckets, where, tag, also_tag, every, current, walk):
+    """Next / Previous in the clock's rhythm (choose_from_bucket's also_every): the rest in order, both ways, and a card
+    (Fair) after every `every` of them."""
+    from routes import bucket_select
+    order = sorted(where) if len(buckets) > 1 else list(where)          # the day's set, as Next walks it alone
+    cards = {}
+    for b in buckets:
+        for f in bucket_select.pool(b, tag=also_tag)["files"]:
+            if f not in where:
+                cards.setdefault(f, b)
+    card_list = sorted(cards)
+    if not order and not card_list:
+        return {"nothing": True}
+    current = current if current is not None else get_published_info(screen).get("published")
+    walk = dict(walk if walk is not None else bucket_select.walk_state(screen))
+    at = current if current in order else _clip_still(screen, current)
+    if at in order:
+        if walk.get("set") != at:        # the clock (or someone) put it up: a card is due as on the clock, after it
+            walk = {**walk, "set": at, "since": every}
+    elif current in cards:
+        walk["since"] = 0
+    else:
+        walk.setdefault("since", every)
+    since = int(walk.get("since") or 0)
+    if card_list and (since >= every or not order):
+        sandbox = walk.get("shares")              # the replay's own airtime record; a screen's is its ledger
+        filename = bucket_select.fair_pick(screen, card_list, ledger=sandbox)
+        debug(f"{mode} (with cards) - a card after {since}: {filename}")
+        nxt = {"set": walk.get("set"), "since": 0}
+        if sandbox is not None:
+            from routes.bucket_api import bucket_path
+            nxt["shares"] = bucket_select.fair_advance(sandbox, card_list, filename, bucket_path(cards[filename]))
+        return {"filename": filename, "bucket": cards[filename], "pool": card_list, "walk": nxt}
+    last = walk.get("set")
+    if last in order and mode == "Previous" and current in cards:
+        i = order.index(last)                     # back from a card: the one shown before it
+    elif last in order:
+        i = order.index(last) + (1 if mode == "Next" else -1)
+    else:
+        i = 0 if mode == "Next" else -1
+    filename = order[i % len(order)]
+    debug(f"{mode} (with cards) - the next of the set: {filename}")
+    return {"filename": filename, "bucket": where[filename], "pool": order,
+            "walk": {"set": filename, "since": since + 1,
+                     **({"shares": walk["shares"]} if walk.get("shares") is not None else {})}}
+
+
 def display_from_bucket(
     publish_destination_id: str,
     mode: str,
@@ -1470,6 +1536,7 @@ def display_from_bucket(
     day: str | None = None,
     transition: bool = False,
     also_tag: str | None = None,
+    also_every=None,
 ) -> dict:
     """
     Display an image from a bucket based on the specified mode.
@@ -1486,6 +1553,7 @@ def display_from_bucket(
             not (routes/bucket_select.py; owner, 1 Dec)
         transition: change with the transition made for the pair, if there is one, as a schedule's publish does
         also_tag: the pictures carrying this tag join the choice too, whatever their day (choose_from_bucket)
+        also_every: with also_tag, Next / Previous put one of those after every this many, as the clock does
 
     A picture outside its own showing window (its sidecar's show_from / show_until; routes/bucket_select.py) is never
     chosen. When that, or the tag, leaves nothing to show, nothing changes on the screen and the answer is
@@ -1516,7 +1584,7 @@ def display_from_bucket(
         )
 
     chosen = choose_from_bucket(publish_destination_id, mode, bucket=buckets if len(buckets) > 1 else bucket,
-                                tag=tag, day=day, also_tag=also_tag)
+                                tag=tag, day=day, also_tag=also_tag, also_every=also_every)
     if chosen.get("error"):
         error(chosen["error"])
         return {"success": False, "error": chosen["error"]}
@@ -1541,10 +1609,13 @@ def display_from_bucket(
     )
     
     debug(f"publish_to_destination result: {'success' if result.get('success') else 'failed'}")
-    if mode == "Fair" and result.get("success"):
+    if result.get("success") and (mode == "Fair" or "walk" in chosen):
         from routes import bucket_select
         try:
-            bucket_select.fair_shown(publish_destination_id, chosen.get("pool") or [], filename, image_path.parent)
+            if "walk" in chosen:
+                bucket_select.set_walk_state(publish_destination_id, chosen["walk"])
+            if mode == "Fair" or chosen["walk"].get("since") == 0:      # a card: its airtime counts
+                bucket_select.fair_shown(publish_destination_id, chosen.get("pool") or [], filename, image_path.parent)
         except Exception as e:
             error(f"Fair share not noted for {publish_destination_id}: {e}")
     return result

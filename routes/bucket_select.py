@@ -257,31 +257,48 @@ def _passes(ledger: dict, files) -> dict:
     return {f: max(floor, ledger[f]["pass"]) if isinstance(ledger.get(f), dict) else floor for f in files}
 
 
-def fair_pick(screen: str, files: list) -> Optional[str]:
-    """Which of `files` (in made order) the screen's fair share puts up next. Changes nothing."""
+def fair_pick(screen: str, files: list, ledger: Optional[dict] = None) -> Optional[str]:
+    """Which of `files` (in made order) the screen's fair share puts up next. Changes nothing. `ledger`: a sandbox's
+    own (the replay's), else the screen's."""
     if not files:
         return None
-    ledger = _read("shares.json").get(screen) or {}
+    if ledger is None:
+        ledger = _read("shares.json").get(screen) or {}
     passes = _passes(ledger, files)
     order = {f: i for i, f in enumerate(files)}
     return min(files, key=lambda f: (round(passes[f], 9), (ledger.get(f) or {}).get("last") or "", order[f]))
+
+
+def fair_advance(ledger: dict, files: list, shown: str, folder: Path) -> dict:
+    """The ledger after `shown` (one of `files`, the pool it was chosen from) went up. A new dict."""
+    ledger = {f: dict(v) for f, v in (ledger or {}).items() if isinstance(v, dict)}
+    passes = _passes(ledger, files)
+    for f in files:                # each one in the pool takes its place now, so the ones not shown yet keep theirs
+        ledger.setdefault(f, {"n": 0, "last": None})["pass"] = passes[f]
+    mine = ledger.get(shown) or {}
+    ledger[shown] = {"pass": passes.get(shown, 0.0) + 1.0 / weight(_facts(folder / shown)[0]),
+                     "n": int(mine.get("n") or 0) + 1, "last": datetime.now().isoformat(timespec="seconds")}
+    return ledger
 
 
 def fair_shown(screen: str, files: list, shown: str, folder: Path) -> None:
     """Note that `shown` (one of `files`, the pool it was chosen from) went up on the screen."""
     with _share_lock:
         all_ = _read("shares.json")
-        ledger = all_.get(screen) or {}
-        passes = _passes(ledger, files)
-        for f in files:            # each one in the pool takes its place now, so the ones not shown yet keep theirs
-            if not isinstance(ledger.get(f), dict):
-                ledger[f] = {"pass": passes[f], "n": 0, "last": None}
-            else:
-                ledger[f]["pass"] = passes[f]
-        tags = _facts(folder / shown)[0]
-        mine = ledger.get(shown) if isinstance(ledger.get(shown), dict) else {}
-        ledger[shown] = {"pass": passes.get(shown, 0.0) + 1.0 / weight(tags), "n": int(mine.get("n") or 0) + 1,
-                         "last": datetime.now().isoformat(timespec="seconds")}
+        ledger = fair_advance(all_.get(screen) or {}, files, shown, folder)
         # forget pictures that are gone from the folder
         all_[screen] = {f: v for f, v in ledger.items() if (folder / f).exists() or f in files}
         _write("shares.json", all_)
+
+
+def walk_state(screen: str) -> dict:
+    """Where a screen's Next / Previous walk with cards is (publisher._walk_with_cards)."""
+    d = _read("walk.json").get(screen)
+    return d if isinstance(d, dict) else {}
+
+
+def set_walk_state(screen: str, state: dict) -> None:
+    with _share_lock:
+        d = _read("walk.json")
+        d[screen] = state
+        _write("walk.json", d)

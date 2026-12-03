@@ -758,6 +758,8 @@ def handle_display(instruction, context, now, output, publish_destination):
     # also_tag: the pictures carrying it join in whatever their day (owner, 3 Dec: the cards in their windows step
     # with the day's set on the-beast's next / previous)
     also_tag = str(instruction.get("also_tag") or "").strip() or None
+    # also_every: with also_tag, next / previous keep the clock's rhythm, one of those after every N (owner, 3 Dec)
+    also_every = str(instruction.get("also_every") or "").strip() or None
     transition = str(instruction.get("transition", "")).strip().lower() in ("true", "1", "yes")
     result = display_service(
         publish_destination_id=publish_destination,
@@ -767,6 +769,7 @@ def handle_display(instruction, context, now, output, publish_destination):
         **({"tag": tag} if tag else {}),
         **({"day": day} if day else {}),
         **({"also_tag": also_tag} if also_tag else {}),
+        **({"also_every": also_every} if also_tag and also_every else {}),
         **({"transition": True} if transition else {}),
     )
 
