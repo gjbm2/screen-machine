@@ -244,8 +244,11 @@ class TapoDriver(Driver):
     def _words(x: Exception) -> str:
         t = str(x) or type(x).__name__
         if "TPAP" in t or "third-party compatibility" in t.lower():
-            return ("turn on Third-Party Compatibility in the Tapo app (Me › Third-Party Services), then try again: "
-                    "without it the plug only talks to TP-Link's cloud")
+            # The setting is the account's, but each plug takes it on its own: one plug can still be cloud-only
+            # (it announces TPAP) while its twin on the same account answers (3 Dec: hazer .171 TPAP, xmas .122 KLAP).
+            return ("this plug hasn't taken Third-Party Compatibility yet, so only the Tapo app (via TP-Link's "
+                    "cloud) can switch it, not the room. In the Tapo app turn Me › Third-Party Services › "
+                    "Third-Party Compatibility off and on again, or unplug the plug for 10 s")
         if any(w in t.lower() for w in ("auth", "credential", "login", "password", "challenge")):
             return ("the plug refused the Tapo account: check the email and password, and that Third-Party "
                     "Compatibility is on in the Tapo app (Me › Third-Party Services)")
