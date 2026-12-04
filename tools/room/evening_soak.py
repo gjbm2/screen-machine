@@ -50,6 +50,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from tools.karaoke.evals.room_e2e import FLASK, ROOM, SHOW, STREAM, http  # noqa: E402
+import smconfig  # noqa: E402
 from tools.room.tv_probe import WIRED, kiosk_after, kiosk_before, kiosk_top  # noqa: E402
 
 SRC = "evening-soak"
@@ -57,11 +58,62 @@ ZONE = "drawing-room"
 SCREENS = ["north-screen", "south-screen"]
 VOL = f"sonos.{ZONE}.volume"
 PLAY = f"sonos.{ZONE}.playback"
-SKIP = [VOL, "plug.smart-plug-hazer"]            # the volume stays where the test holds it; no haze at night
-DINNER = {"sonos_playlist": "Polite Dinner (Romantic Piano)"}
-PARTY = [{"spotify_link": "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"}, {"sonos_playlist": "Easy"}]
+HAZER = "plug.smart-plug-hazer"
+SKIP = [VOL, HAZER]            # the volume stays where the test holds it; no haze at night
+# Streamed playlists only: "Polite Dinner (Romantic Piano)" is 82 files on another PC's share (not reachable at night:
+# the Sonos skipped through them for 18 s and played the one streamed track, rehearsal 4 Dec)
+DINNER = [{"sonos_playlist": "Easy"}, {"sonos_playlist": "Soundscape"}]
+PARTY = [{"spotify_link": "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"}, {"sonos_playlist": "Steel guitar"}]
 GPU_Q = ("index,temperature.gpu,fan.speed,utilization.gpu,power.draw,clocks.sm,pstate,clocks_event_reasons.active,"
          "memory.used,utilization.encoder,utilization.decoder")
+
+
+def fine_findings(rows: list[dict], quiet_db: float = -70.0) -> dict:
+    """What the close look saw: volume and state changes, the position falling behind the clock while PLAYING, the
+    mic going quiet for 3 s or more while the Sonos says PLAYING, and slow answers."""
+    if not rows:
+        return {"samples": 0}
+    t0 = rows[0]["t"]
+    rel = lambda r: round(r["t"] - t0, 1)
+    vols, states, lags, quiets = [], [], [], []
+    last_v = last_s = None
+    anchor = q0 = None
+    playing_since = None
+    for r in rows:
+        if "error" in r:
+            continue
+        if r["vol"] != last_v:
+            vols.append([rel(r), r["vol"]])
+            last_v = r["vol"]
+        key = (r["state"], r["uri"])
+        if key != last_s:
+            states.append([rel(r), r["state"], r["uri"][-14:]])
+            last_s, anchor = key, None
+            playing_since = r["t"] if r["state"] == "PLAYING" else None
+        if r["state"] == "PLAYING" and r.get("pos") is not None:
+            if anchor is None:
+                anchor = (r["t"], r["pos"])
+            else:
+                lag = (r["t"] - anchor[0]) - (r["pos"] - anchor[1])
+                if lag > 2.5:
+                    lags.append([rel(r), round(lag, 1)])
+                    anchor = (r["t"], r["pos"])
+        if "mic" in r and r["mic"] is not None:
+            silent = (r["state"] == "PLAYING" and playing_since is not None and r["t"] - playing_since > 6
+                      and r["mic"] <= quiet_db and r["vol"] > 0)
+            if silent and q0 is None:
+                q0 = r["t"]
+            elif not silent and q0 is not None:
+                if r["t"] - q0 >= 3.0:
+                    quiets.append([round(q0 - t0, 1), round(r["t"] - q0, 1)])
+                q0 = None
+    ms = sorted(r["ms"] for r in rows)
+    mic = sorted(r["mic"] for r in rows if r.get("mic") is not None and r.get("state") == "PLAYING")
+    return {"samples": len(rows), "seconds": round(rows[-1]["t"] - t0), "volume_changes": vols[:40],
+            "state_changes": states[:60], "position_fell_behind": lags[:20], "quiet_while_playing": quiets[:20],
+            "answer_ms": {"p50": ms[len(ms) // 2], "p95": ms[int(len(ms) * 0.95)], "max": ms[-1]},
+            "slow_answers_over_2s": sum(1 for x in ms if x >= 2000), "errors": sum(1 for r in rows if "error" in r),
+            "mic_db_while_playing": ({"p10": mic[len(mic) // 10], "p50": mic[len(mic) // 2]} if mic else None)}
 
 
 class Soak:
@@ -78,7 +130,14 @@ class Soak:
         self.alarmed: dict[str, float] = {}
         self.bad_since: dict[str, float] = {}
         self.vol_over = 0
+        self.vol_over_s = 0.0
+        self.vol_peak = 0
+        self.guard_off = False                       # only while the clean-up puts a mode's own volume back, paused
+        self.guard_told = 0.0
         self.last: dict[str, Any] = {}
+        self._sonos_lock = threading.Lock()
+        self._sonos_dev = None
+        self._sonos_at, self._sonos_last = 0.0, {}
 
     # -- writing ---------------------------------------------------------------------------------------------------
     def sample(self, kind: str, **kw: Any) -> None:
@@ -110,6 +169,99 @@ class Soak:
             self.bad_since.pop(key, None)
             return False
         return now - self.bad_since.setdefault(key, now) >= for_s
+
+    # -- the Sonos itself ------------------------------------------------------------------------------------------
+    def sonos(self, max_age_s: float = 1.0) -> dict:
+        """Volume, state and title read from the player itself. The room's own view is not used for the checks: it
+        stands still while a change is on its way (rehearsal, 4 Dec: it read "paused at 25" for 90 s while the music
+        played). {} when the player doesn't answer."""
+        with self._sonos_lock:
+            if time.time() - self._sonos_at <= max_age_s and self._sonos_last:
+                return dict(self._sonos_last)
+            try:
+                if self._sonos_dev is None:
+                    import soco
+                    zones = json.loads(Path(smconfig.path("room", "sonos.json")).read_text())["zones"]
+                    self._sonos_dev = soco.SoCo(zones[ZONE]["ip"])
+                d = self._sonos_dev
+                co = d.group.coordinator if d.group else d
+                tr = co.get_current_track_info() or {}
+                out = {"vol": int(d.volume),
+                       "state": co.get_current_transport_info()["current_transport_state"].lower(),
+                       "title": tr.get("title") or "", "artist": tr.get("artist") or "",
+                       "position": tr.get("position"), "track": tr.get("playlist_position"), "uri": tr.get("uri")}
+            except Exception as e:  # noqa: BLE001
+                self._sonos_dev = None
+                return {"error": f"{type(e).__name__}: {e}"[:200]}
+            self._sonos_at, self._sonos_last = time.time(), out
+            return dict(out)
+
+    def sonos_volume(self) -> Optional[int]:
+        """Just the volume (one call to the player: the guard asks every second)."""
+        with self._sonos_lock:
+            try:
+                if self._sonos_dev is None:
+                    return None                       # sonos() makes it; the slow sampler calls that every 5 s
+                return int(self._sonos_dev.volume)
+            except Exception:  # noqa: BLE001
+                return None
+
+    def sonos_set_volume(self, v: int) -> None:
+        with self._sonos_lock:
+            if self._sonos_dev is not None:
+                self._sonos_dev.volume = int(v)
+                self._sonos_at = 0.0
+
+    # -- a close look at the Sonos (the karaoke step) ---------------------------------------------------------------
+    def fine_start(self, name: str) -> dict:
+        """Three times a second, from its own connection: the Sonos's state, position, volume and how long it took to
+        answer, and the room mic's level (what is actually heard). Owner, 3 Dec: karaoke on, the music "stopped for
+        5s then started again"."""
+        pr = {"stop": threading.Event(), "rows": [], "name": name}
+
+        def secs(x: Any) -> Optional[int]:
+            try:
+                h, m, sec = str(x).split(":")
+                return int(h) * 3600 + int(m) * 60 + int(sec)
+            except Exception:  # noqa: BLE001
+                return None
+
+        def loop() -> None:
+            import soco
+            zones = json.loads(Path(smconfig.path("room", "sonos.json")).read_text())["zones"]
+            z = soco.SoCo(zones[ZONE]["ip"])
+            f = open(self.out / "sonos_fine.jsonl", "a", buffering=1)
+            i = 0
+            while not pr["stop"].is_set() and not self.stop.is_set():
+                t = time.time()
+                row: dict[str, Any] = {"t": round(t, 2), "probe": name}
+                try:
+                    co = z.group.coordinator if z.group else z
+                    ti = co.get_current_track_info() or {}
+                    row.update(state=co.get_current_transport_info()["current_transport_state"],
+                               pos=secs(ti.get("position")), uri=(ti.get("uri") or "")[-30:], vol=int(z.volume))
+                except Exception as e:  # noqa: BLE001
+                    row["error"] = f"{type(e).__name__}: {e}"[:120]
+                row["ms"] = round((time.time() - t) * 1000)
+                if i % 2 == 0:
+                    code, st = http("GET", f"{SHOW}/api/v1/state", timeout=4)
+                    if code == 200 and isinstance(st, dict):
+                        row["mic"] = (((st.get("streams") or {}).get("room-mic") or {}).get("rms"))
+                i += 1
+                pr["rows"].append(row)
+                f.write(json.dumps(row) + "\n")
+                self.stop.wait(max(0.05, 0.33 - (time.time() - t)))
+            f.close()
+        pr["thread"] = threading.Thread(target=loop, daemon=True, name="fine")
+        pr["thread"].start()
+        return pr
+
+    def fine_stop(self, pr: dict) -> dict:
+        pr["stop"].set()
+        pr["thread"].join(timeout=10)
+        out = fine_findings(pr["rows"])
+        self.ev("sonos.fine", probe=pr["name"], **out)
+        return out
 
     # -- samplers --------------------------------------------------------------------------------------------------
     def _every(self, s: float, fn) -> None:
@@ -162,12 +314,35 @@ class Soak:
         load = float(Path("/proc/loadavg").read_text().split()[0])
         mem = next((int(x.split()[1]) // 1024 for x in Path("/proc/meminfo").read_text().splitlines()
                     if x.startswith("MemAvailable")), None)
+        t0 = time.time()
+        sn = self.sonos(4.0)
+        sonos_ms = round((time.time() - t0) * 1000, 1)
         self.sample("slow", room_code=code, room_ms=room_ms, mode=mode.get("current"),
                     transition=bool(mode.get("transition")), phases=phases, layers=layers, stream_code=scode,
                     stream_ms=stream_ms, flask_code=fcode, flask_ms=flask_ms, render=rend, udp=udp, load=load,
-                    mem_mb=mem, vol=so.get(f"{ZONE}.volume"), sonos=np.get("state"), title=np.get("title"))
-        self.last.update(mode=mode.get("current"), phases=phases, vol=so.get(f"{ZONE}.volume"), sonos=np.get("state"),
-                         title=np.get("title"), room_code=code)
+                    mem_mb=mem, vol=sn.get("vol"), sonos=sn.get("state"), title=sn.get("title"),
+                    track=sn.get("track"), position=sn.get("position"), sonos_ms=sonos_ms, sonos_error=sn.get("error"),
+                    room_vol=so.get(f"{ZONE}.volume"), room_sonos=np.get("state"))
+        self.last.update(mode=mode.get("current"), phases=phases, vol=sn.get("vol"), sonos=sn.get("state"),
+                         title=sn.get("title"), room_code=code)
+        # No haze at night: Auto's own switches (the returns to Event) turn the hazer's plug on, and they can't be
+        # asked to skip it (rehearsal, 4 Dec: on from 00:17 until seen). Off again by hand, at once.
+        plug = (((st.get("subsystems") or {}).get("plug") or {}).get("believed") or {}).get(HAZER.split(".", 1)[1])
+        if plug == "on" and not mode.get("transition") and time.time() - self.last.get("hazer_off_at", 0) > 10:
+            self.last["hazer_off_at"] = time.time()
+            self.last["hazer_offs"] = self.last.get("hazer_offs", 0) + 1
+            c, _ = http("PUT", f"{ROOM}/api/v1/room/targets", {"values": {HAZER: "off"}, "source": SRC}, timeout=10)
+            self.ev("hazer.off", mode=mode.get("current"), code=c)
+        if self.lasting("sonos.silent", bool(sn.get("error")), 60):
+            self.alarm("sonos.reach", f"the Sonos has not answered for 60 s: {sn.get('error')}", every_s=600)
+        stale = (sn.get("state") in ("playing", "paused_playback", "stopped") and np.get("state") in (
+            "playing", "paused_playback", "stopped") and sn["state"] != np.get("state")) or (
+            isinstance(sn.get("vol"), int) and isinstance(so.get(f"{ZONE}.volume"), (int, float))
+            and abs(sn["vol"] - so[f"{ZONE}.volume"]) > 2)
+        if self.lasting("room.stale", bool(stale), 45):
+            self.alarm("room.stale", f"the room's view of the Sonos has been wrong for 45 s: it says "
+                       f"{np.get('state')} at {so.get(f'{ZONE}.volume')}, the player is {sn.get('state')} at "
+                       f"{sn.get('vol')}", every_s=900)
         for name, c in (("room", code), ("stream", scode), ("flask", fcode)):
             if self.lasting(f"down.{name}", c != 200, 20):
                 self.alarm(f"down.{name}", f"{name} has not answered for 20 s (HTTP {c})")
@@ -186,15 +361,25 @@ class Soak:
                 self.alarm(f"degrade.{k}", f"{k} degraded to level {r['degrade']} for 2 min: {r.get('degrade_text')}")
 
     def _guard(self) -> None:
-        """The Sonos never above --volume while the test runs: put back at once and counted."""
-        code, st = http("GET", f"{ROOM}/api/v1/status", timeout=8)
-        so = (((st or {}).get("subsystems") or {}).get("sonos") or {}).get("believed") or {} if code == 200 else {}
-        v = so.get(f"{ZONE}.volume")
-        if isinstance(v, (int, float)) and v > self.volume:
-            self.vol_over += 1
+        """The Sonos never above --volume while the test runs. Read from the player and put back on the player, at
+        once; the room is told once (that stops a ramp of its own that is still climbing), never again and again: in
+        the rehearsal a put-back through the room every 4 s kept the room's own view of the Sonos from updating and
+        cut short the music changes it met."""
+        if self.guard_off:
+            return
+        v = self.sonos_volume()
+        if not isinstance(v, int) or v <= self.volume:
+            return
+        self.sonos_set_volume(self.volume)
+        sn = self.sonos(0.0)
+        self.vol_over += 1
+        self.vol_over_s += 1.0
+        self.vol_peak = max(self.vol_peak, v)
+        told = False
+        if time.time() - self.guard_told > 12:
+            self.guard_told, told = time.time(), True
             http("PUT", f"{ROOM}/api/v1/room/targets", {"values": {VOL: self.volume}, "source": SRC})
-            self.ev("volume.guard", read=v, playing=(so.get(f"{ZONE}.now_playing") or {}).get("state"))
-            time.sleep(4)
+        self.ev("volume.guard", read=v, playing=sn.get("state"), told_room=told)
 
     def _gpu(self) -> None:
         out = subprocess.run(["nvidia-smi", f"--query-gpu={GPU_Q}", "--format=csv,noheader,nounits"],
@@ -216,16 +401,36 @@ class Soak:
                 self.alarm(f"gpu.hot.{i}", f"GPU {i} at {t:.0f} C for a minute (limit {lim})", every_s=900)
 
     def _win(self) -> None:
-        ps = ("$c = Get-Counter '\\Processor Information(_Total)\\% Processor Performance',"
-              "'\\Processor Information(_Total)\\% Processor Utility','\\Processor Information(_Total)\\Processor Frequency',"
-              "'\\Memory\\Available MBytes';"
-              "($c.CounterSamples | ForEach-Object { [math]::Round($_.CookedValue,1) }) -join ','")
+        """Windows' counters, and LibreHardwareMonitor's sensors when its web server is up (CPU temperature, watts,
+        fans): one powershell call."""
+        ps = ("$v=@{}; try { $d = Invoke-RestMethod http://127.0.0.1:8085/data.json -TimeoutSec 3; "
+              "$s=New-Object System.Collections.Stack; $s.Push($d); while($s.Count){$n=$s.Pop(); "
+              "if($n.SensorId){$v[$n.SensorId]=($n.Value -replace '[^0-9.\\-]','')}; "
+              "foreach($c in $n.Children){$s.Push($c)}} } catch {}; "
+              "$c = Get-Counter '\\Processor Information(_Total)\\% Processor Performance',"
+              "'\\Processor Information(_Total)\\% Processor Utility',"
+              "'\\Processor Information(_Total)\\Processor Frequency','\\Memory\\Available MBytes'; "
+              "$o = @($c.CounterSamples | ForEach-Object { [math]::Round($_.CookedValue,1) }); "
+              "$o += @($v['/intelcpu/0/temperature/12'], $v['/intelcpu/0/power/0'], $v['/lpc/ipmi/0/fan/0'], "
+              "$v['/lpc/ipmi/0/fan/3'], $v['/lpc/ipmi/0/fan/4'], $v['/lpc/ipmi/0/fan/5'], "
+              "$v['/gpu-nvidia/1/fan/1']); $o -join ','")
         out = subprocess.run(["powershell.exe", "-NoProfile", "-Command", ps], capture_output=True, text=True,
                              timeout=25, cwd="/tmp").stdout.strip().splitlines()
-        perf, util, mhz, mem = (float(x) for x in out[-1].split(","))
-        self.sample("win", perf=perf, util=util, mhz=mhz, mem_mb=mem)
-        if self.lasting("cpu.throttle", perf < 60, 90):
-            self.alarm("cpu.throttle", f"Windows CPU clock at {perf:.0f}% of nominal for 90 s (throttled)", every_s=900)
+        p = out[-1].split(",")
+
+        def num(i: int) -> Optional[float]:
+            try:
+                return float(p[i])
+            except (ValueError, IndexError):
+                return None
+        perf = num(0)
+        self.sample("win", perf=perf, util=num(1), mhz=num(2), mem_mb=num(3), cpu_temp=num(4), cpu_w=num(5),
+                    cpu_fan=num(6), aio_pump=num(7), front_fan=num(8), rear_fan=num(9), p4000_fan_rpm=num(10))
+        if self.lasting("cpu.throttle", perf is not None and perf < 60 and (num(1) or 0) > 40, 90):
+            self.alarm("cpu.throttle", f"Windows CPU clock at {perf:.0f}% of nominal for 90 s while {num(1):.0f}% busy "
+                       "(throttled)", every_s=900)
+        if self.lasting("cpu.hot", num(4) is not None and num(4) >= 95, 60):
+            self.alarm("cpu.hot", f"CPU at {num(4):.0f} C for a minute", every_s=900)
 
     def _show(self) -> None:
         code, d = http("GET", f"{SHOW}/api/v1/state", timeout=10)
@@ -287,7 +492,7 @@ class Soak:
             self.alarm("kiosk.hot", f"the TV box is at {temp:.0f} C", every_s=900)
 
     def start_watch(self) -> None:
-        for s, fn in ((5, self._slow), (1.5, self._guard), (10, self._gpu), (30, self._win), (15, self._show),
+        for s, fn in ((5, self._slow), (1.0, self._guard), (10, self._gpu), (30, self._win), (15, self._show),
                       (120, self._kiosk)):
             threading.Thread(target=self._every, args=(s, fn), daemon=True, name=fn.__name__).start()
 
@@ -350,11 +555,10 @@ class Soak:
             self.targets({VOL: self.volume, PLAY: {**pb, "volume": self.volume}}, why)
             t0 = time.time()
             while time.time() - t0 < 30:
-                np = (((self.status().get("subsystems") or {}).get("sonos") or {}).get("believed") or {}).get(
-                    f"{ZONE}.now_playing") or {}
-                if np.get("state") == "playing":
-                    self.ev("music", playing=np.get("title"), artist=np.get("artist"), after_s=round(time.time() - t0, 1),
-                            asked=pb)
+                np = self.sonos()
+                if np.get("state") == "playing" and time.time() - t0 > 3:
+                    self.ev("music", playing=np.get("title"), artist=np.get("artist"), track=np.get("track"),
+                            after_s=round(time.time() - t0, 1), asked=pb)
                     return True
                 time.sleep(1)
             self.ev("music.failed", asked=pb)
@@ -362,8 +566,7 @@ class Soak:
         return False
 
     def sonos_state(self) -> Optional[str]:
-        return ((((self.status().get("subsystems") or {}).get("sonos") or {}).get("believed") or {}).get(
-            f"{ZONE}.now_playing") or {}).get("state")
+        return self.sonos().get("state")
 
     def player(self, body: dict) -> dict:
         code, v = http("POST", f"{SHOW}/api/v1/player", body, timeout=30)
@@ -371,6 +574,19 @@ class Soak:
         self.ev("player", asked=body, code=code, state=v.get("state"), piece=(v.get("current") or {}).get("title"),
                 error=v.get("error") or (v.get("detail") if code != 200 else None))
         return v if code == 200 else {}
+
+    def player_playing(self, timeout: float = 90.0) -> Optional[float]:
+        """Wait until the player is past its preparing (the sound loading) and playing; seconds it took."""
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            code, pl = http("GET", f"{SHOW}/api/v1/player", timeout=8)
+            if code == 200 and isinstance(pl, dict) and pl.get("state") == "playing":
+                took = round(time.time() - t0, 1)
+                self.ev("player.playing", after_s=took, piece=(pl.get("current") or {}).get("title"))
+                return took
+            time.sleep(0.5)
+        self.alarm("player.start", f"the player was not playing {timeout:.0f} s after Play", every_s=60)
+        return None
 
     def mark(self, note: str) -> None:
         http("POST", f"{SHOW}/api/v1/session/mark", {"note": note, "source": SRC}, timeout=8)
@@ -450,7 +666,7 @@ def run(s: Soak, a: argparse.Namespace) -> None:
               "player": {"playlist": ((pl0.get("queue") or {}).get("playlist") or {}).get("id"),
                          "index": (pl0.get("queue") or {}).get("index"), "output": pl0.get("output"),
                          "repeat": pl0.get("repeat"), "shuffle": pl0.get("shuffle"), "state": pl0.get("state")},
-              "recording": se0.get("recording")}
+              "recording": se0.get("recording"), "remembered": remembered()}
     (s.out / "before.json").write_text(json.dumps(before, indent=1))
     s.ev("before", **before)
     _, pls = http("GET", f"{SHOW}/api/v1/playlists", timeout=10)
@@ -474,17 +690,28 @@ def run(s: Soak, a: argparse.Namespace) -> None:
 
         # -- event ---------------------------------------------------------------------------------------------------
         s.phase = "event"
-        s.mode("event", live=False)
-        s.targets({VOL: s.volume}, "a person's change in Event: remembered for the returns from Piano")
-        s.music([DINNER], "Event's dinner music")
-        s.dwell("event", m(20), each=s.keep_music([DINNER]))
+        # Event sets its own volume (25) here, silently: the Sonos is paused. The test's volume is then a person's
+        # change in Event, which the room remembers for Auto's returns from Piano (with the volume skipped, as in the
+        # rehearsal, there was nothing to remember and Auto's return played at 25).
+        quiet = s.sonos().get("state") in ("paused_playback", "stopped")
+        s.guard_off = quiet
+        try:
+            s.mode("event", live=False, skip=[x for x in SKIP if x != VOL] if quiet else SKIP)
+            s.targets({VOL: s.volume}, "a person's change in Event: remembered for the returns from Piano")
+            time.sleep(6)
+        finally:
+            s.guard_off = False
+        s.last["event_volume_remembered"] = quiet
+        s.music(DINNER, "Event's dinner music")
+        s.dwell("event", m(20), each=s.keep_music(DINNER))
 
         # -- set 1: MIDI only, as the pianist (Auto does the switching) -----------------------------------------------
         s.phase = "set-1"
         s.expect_live = None
         s.player({"action": "set", "output": "none", "repeat": "all", "shuffle": False})
         s.player({"action": "play", "playlist": lists.get("Chopin"), "index": 0})
-        s.wait_mode("piano", 90, "the piano started (MIDI only)")
+        s.player_playing()
+        s.wait_mode("piano", 90, "from the piano's first notes (MIDI only)")
         s.expect_live, s.expect_since = True, time.time()
         time.sleep(8)
         s.ev("check", what="dinner music paused in Piano", sonos=s.sonos_state(), ok=s.sonos_state() != "playing")
@@ -494,32 +721,36 @@ def run(s: Soak, a: argparse.Namespace) -> None:
         s.player({"action": "stop"})
         s.wait_mode("event", 240, "the piano stopped: back to Event after 2 min")
         time.sleep(15)
-        ok = s.sonos_state() == "playing"
-        s.ev("check", what="dinner music back after the set", sonos=s.sonos_state(), vol=s.last.get("vol"), ok=ok)
+        sn = s.sonos()
+        ok = sn.get("state") == "playing"
+        s.ev("check", what="dinner music back after the set", sonos=sn.get("state"), vol=sn.get("vol"),
+             track=sn.get("track"), position=sn.get("position"), guard_acted=s.vol_over, ok=ok)
         if not ok:
             s.alarm("putback.set-1", "the dinner music did not come back after set 1", every_s=60)
-            s.music([DINNER], "the dinner music had not come back")
-        s.dwell("interval-1", m(8), live=False, each=s.keep_music([DINNER]))
+            s.music(DINNER, "the dinner music had not come back")
+        s.dwell("interval-1", m(8), live=False, each=s.keep_music(DINNER))
 
         # -- set 2: the piano through the Sonos (the mic hears it) -----------------------------------------------------
         s.phase = "set-2"
         s.expect_live = None
         s.player({"action": "set", "output": f"sonos:{ZONE}"})
         s.player({"action": "play", "playlist": lists.get("Late-night jazz piano"), "index": 0})
-        s.wait_mode("piano", 120, "the piano started (through the Sonos)")
+        s.player_playing()
+        s.wait_mode("piano", 120, "from the piano's first notes (through the Sonos)")
         s.expect_live, s.expect_since = True, time.time()
         s.dwell("set-2", m(22, 2), each=s.keep_player)
         s.phase = "set-2-end"
         s.expect_live = None
         s.player({"action": "stop"})
         s.wait_mode("event", 240, "the piano stopped: back to Event after 2 min")
-        s.music([DINNER], "Event's dinner music again (the player had the Sonos)")
-        s.dwell("interval-2", m(8), live=False, each=s.keep_music([DINNER]))
+        s.music(DINNER, "Event's dinner music again (the player had the Sonos)")
+        s.dwell("interval-2", m(8), live=False, each=s.keep_music(DINNER))
 
         # -- set 3: Party piano, picked by hand ------------------------------------------------------------------------
         s.phase = "set-3"
         s.mode("party-piano", live=True)
         s.player({"action": "play", "playlist": lists.get("Virtuoso"), "index": 0})
+        s.player_playing()
         s.dwell("set-3", m(25, 2), each=s.keep_player)
         s.player({"action": "stop"})
         time.sleep(5)
@@ -532,7 +763,23 @@ def run(s: Soak, a: argparse.Namespace) -> None:
 
         # -- karaoke -----------------------------------------------------------------------------------------------------
         if not a.no_karaoke and not q:
+            # the owner's own steps first (3 Dec: karaoke on then off, the music "stopped for 5s then started
+            # again"): the Sonos quiet, Karaoke on for 75 s (its music between songs starts), off for 25 s
+            s.phase = "karaoke-onoff"
+            s.targets({PLAY: "paused"}, "quiet before Karaoke, as it was for the owner")
+            time.sleep(10)
+            pr = s.fine_start("on-off")
+            time.sleep(3)
+            s.mode("karaoke", live=True)
+            time.sleep(75)
+            s.mode("gallery", live=False)
+            time.sleep(25)
+            f1 = s.fine_stop(pr)
+            if f1.get("quiet_while_playing") or f1.get("position_fell_behind"):
+                s.alarm("karaoke.gap", f"Karaoke's music between songs went quiet or stalled: quiet "
+                        f"{f1.get('quiet_while_playing')}, behind {f1.get('position_fell_behind')}", every_s=30)
             s.phase = "karaoke"
+            pr = s.fine_start("karaoke")
             s.mode("karaoke", live=True)
             kb = kiosk_before()
             s.ev("phase.start", minutes=None, note="tools.karaoke.evals.soak_e2e")
@@ -553,6 +800,7 @@ def run(s: Soak, a: argparse.Namespace) -> None:
             s.ev("phase.end", kiosk=kiosk_after(kb), rc=rc, fails=fails, tail=tail[-3:])
             if rc != 0:
                 s.alarm("karaoke", f"the karaoke soak ended {rc}: {fails[:5]}", every_s=30)
+            s.fine_stop(pr)
 
         # -- disco -----------------------------------------------------------------------------------------------------
         s.phase = "disco"
@@ -599,6 +847,43 @@ def run(s: Soak, a: argparse.Namespace) -> None:
         cleanup(s, before, rid)
 
 
+def remembered() -> dict:
+    """What the room remembers of people's changes per mode (read from its state file; never written here)."""
+    try:
+        return json.loads((Path.home() / ".local/state/screen-machine/room/state.json").read_text()).get(
+            "remembered") or {}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def forget_event_volume(s: Soak) -> None:
+    """Event's own volume back for its next time: the test's volume was remembered as a person's change (8 h).
+    Event again, its volume put to the mode's own by hand, then left: the room forgets. Only with the Sonos quiet."""
+    if s.sonos().get("state") not in ("paused_playback", "stopped"):
+        s.ev("forget.skipped", why="the Sonos is not quiet", remembered=remembered())
+        return
+    try:
+        own = json.loads(Path(smconfig.path("room", "modes.json")).read_text())["modes"]["event"]["state"][VOL]["set"]
+    except Exception as e:  # noqa: BLE001
+        s.ev("forget.skipped", why=f"Event's own volume not read ({type(e).__name__}: {e})")
+        return
+    if not isinstance(own, int):
+        s.ev("forget.skipped", why=f"Event's own volume reads {own!r}")
+        return
+    s.guard_off = True
+    try:
+        s.mode("event", live=False, skip=[x for x in SKIP if x != VOL])
+        s.targets({VOL: own}, "Event's own volume, so the room forgets the test's")
+        time.sleep(8)
+        s.mode("gallery", live=False)
+        s.targets({VOL: s.volume}, "back down")
+        time.sleep(5)
+    finally:
+        s.guard_off = False
+    left = {k: v for k, v in remembered().items() if k.startswith("event|")}
+    s.ev("forget", own=own, still_remembered=left, ok=f"event|{VOL}" not in left)
+
+
 def cleanup(s: Soak, before: dict, rid: Optional[str]) -> None:
     s.phase = "cleanup"
     s.expect_live = None
@@ -607,6 +892,11 @@ def cleanup(s: Soak, before: dict, rid: Optional[str]) -> None:
     s.player({"action": "stop"})
     s.targets({PLAY: "paused"}, "the end")
     time.sleep(8)
+    if s.last.get("event_volume_remembered"):
+        try:
+            forget_event_volume(s)
+        except Exception as e:  # noqa: BLE001
+            s.ev("forget.error", error=f"{type(e).__name__}: {e}")
     s.mode("gallery", live=False)
     time.sleep(20)
     s.last["want_recording"] = False
@@ -640,7 +930,8 @@ def cleanup(s: Soak, before: dict, rid: Optional[str]) -> None:
     time.sleep(8)
     st = s.status()
     s.ev("after", mode=(st.get("mode") or {}).get("current"), **{k: s.last.get(k) for k in ("vol", "sonos", "phases")},
-         volume_guard_acted=s.vol_over)
+         volume_guard_acted=s.vol_over, volume_over_s=round(s.vol_over_s, 1), volume_peak=s.vol_peak,
+         remembered=remembered(), remembered_before=before.get("remembered"))
     s.stop.set()
     (s.out / "done").write_text(time.strftime("%Y-%m-%d %H:%M:%S"))
 
