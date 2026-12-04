@@ -481,6 +481,34 @@ namespace ScreenMachine.Screensaver
   }, { capture: true, passive: false });
 })();";
 
+        /// A page that is mostly a frame around one embedded page (a claude.ai artifact: a title bar, then the
+        /// artifact): the embedded page is stretched over the whole screen, so the bar around it isn't seen.
+        const string FillFrame = @"(function () {
+  if (window.top !== window) return;
+  function fill() {
+    var f = document.querySelectorAll('iframe'), best = null, area = 0;
+    for (var i = 0; i < f.length; i++) {
+      var b = f[i].getBoundingClientRect(), a = b.width * b.height;
+      if (a > area) { area = a; best = f[i]; }
+    }
+    if (!best || area < innerWidth * innerHeight * 0.3) return;
+    var st = best.style;
+    if (st.position === 'fixed') return;
+    st.setProperty('position', 'fixed', 'important');
+    st.setProperty('left', '0', 'important');
+    st.setProperty('top', '0', 'important');
+    st.setProperty('width', '100vw', 'important');
+    st.setProperty('height', '100vh', 'important');
+    st.setProperty('max-width', 'none', 'important');
+    st.setProperty('max-height', 'none', 'important');
+    st.setProperty('border', '0', 'important');
+    st.setProperty('border-radius', '0', 'important');
+    st.setProperty('z-index', '2147483000', 'important');
+  }
+  var n = 0, t = setInterval(function () { fill(); if (++n > 120) clearInterval(t); }, 500);
+  document.addEventListener('DOMContentLoaded', fill);
+})();";
+
         /// Where a saver page's input goes (Saver sets it; the self-test leaves it unset).
         public static Action<string> PageInput;
 
@@ -508,6 +536,7 @@ namespace ScreenMachine.Screensaver
                 w.NewWindowRequested += delegate(object s, CoreWebView2NewWindowRequestedEventArgs a) { a.Handled = true; };
                 await w.AddScriptToExecuteOnDocumentCreatedAsync(Smooth);
                 await w.AddScriptToExecuteOnDocumentCreatedAsync(Shield);
+                await w.AddScriptToExecuteOnDocumentCreatedAsync(FillFrame);
                 w.WebMessageReceived += delegate(object s, CoreWebView2WebMessageReceivedEventArgs a)
                 {
                     var h = PageInput;
