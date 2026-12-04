@@ -1,6 +1,13 @@
 """routes.karaoke.room_song: the song playing in the room, the karaoke player's or a Sonos zone's."""
+import pytest
+
 from routes.karaoke import room_song as R
 from routes.karaoke.store import Store
+
+
+@pytest.fixture(autouse=True)
+def _fresh_adds(monkeypatch):
+    monkeypatch.setattr(R, "_added", {})
 
 
 def status(state="PLAYING", title="Rehab", artist="Amy Winehouse", pos="0:01:10", dur="0:03:35", age=1.0):
@@ -55,3 +62,27 @@ def test_a_karaoke_room_with_no_song_rests(tmp_path):
     st = Store(tmp_path / "state.json")
     assert R.song_now(st, [], karaoke_room=True)["rest"] is True
     assert R.song_now(st, [], karaoke_room=False)["rest"] is False
+
+
+def test_a_remastered_track_is_the_library_song_and_never_added_again(tmp_path):
+    """Soak test, 4 Dec: "Hotel California - 2013 Remaster" on the Sonos was added six times in 30 s (each merged
+    away into the library's "Hotel California", then added again at the next poll)."""
+    st = Store(tmp_path / "state.json")
+    s = st.add_song({"kind": "lrclib", "artist": "Eagles", "title": "Hotel California", "duration": 391})
+    st.update_song(s["id"], status="ready", audio_s=391.0)
+    remaster = lambda: status(title="Hotel California - 2013 Remaster", artist="Eagles", dur="0:06:31")  # noqa: E731
+    w = R.Watch(st, read=remaster)
+    w.poll_once()
+    assert list(st.s["songs"]) == [s["id"]]                           # the library's song: nothing added
+    assert R.song_now(st, R.sonos_tracks(remaster()))["player"]["song_id"] == s["id"]
+
+
+def test_a_track_merged_away_is_not_added_again_at_each_poll(tmp_path):
+    st = Store(tmp_path / "state.json")
+    w = R.Watch(st, read=lambda: status(title="Bohemian Rhapsody - Live Aid", artist="Queen"))
+    w.poll_once()
+    [sid] = list(st.s["songs"])
+    st.s["songs"].pop(sid)                                            # the worker found it in the library: merged
+    w.poll_once()
+    w.poll_once()
+    assert not st.s["songs"]

@@ -30,6 +30,7 @@ from typing import Any, Callable, Optional
 import smconfig
 from utils.logger import info
 
+from .sources import EDITION
 from .store import Store, public_song, song_key
 
 WATCH_S = 5.0
@@ -88,7 +89,7 @@ def song_now(store: Store, tracks: list[dict], now: Optional[float] = None, kara
     for t in tracks:
         if t["state"] not in SONOS_STATES or t["position_s"] is None:
             continue
-        song = store.find_existing(key=song_key(t["artist"], t["title"]))
+        song = store.find_existing(key=track_key(t)) or store.find_existing(key=song_key(t["artist"], t["title"]))
         if not song or song.get("status") != "ready":
             continue
         at = now - t["age_s"]                            # when Sonos said where it was
@@ -101,14 +102,35 @@ def song_now(store: Store, tracks: list[dict], now: Optional[float] = None, kara
     return {**body, "source": None, "rest": bool(karaoke_room)}
 
 
+def track_key(t: dict) -> str:
+    """The library key of a Sonos track, its edition taken off ("Hotel California - 2013 Remaster" is the library's
+    "Hotel California")."""
+    return song_key(t.get("artist"), plain_title(t.get("title")))
+
+
+def plain_title(title: Optional[str]) -> str:
+    return EDITION.sub("", title or "").strip() or (title or "")
+
+
+#: Sonos tracks added lately (key -> when): one the worker found already in the library under another title (and
+#: merged away) is not added again at every poll (soak test, 4 Dec: Hotel California six times in 30 s).
+_added: dict[str, float] = {}
+READD_S = 6 * 3600.0
+
+
 def prepare_track(store: Store, t: dict) -> Optional[dict]:
     """A Sonos track the library lacks: added as a song (the worker prepares it). The song, or None (not one to
-    prepare, or already there)."""
+    prepare, or already there, or added lately)."""
     if (t.get("duration_s") or 0) < MIN_TRACK_S or not t.get("title"):
         return None
-    if store.find_existing(key=song_key(t["artist"], t["title"])):
+    key = track_key(t)
+    if store.find_existing(key=key) or store.find_existing(key=song_key(t["artist"], t["title"])):
         return None
-    song = store.add_song({"kind": "lrclib", "artist": t["artist"], "title": t["title"],
+    now = time.time()
+    if now - _added.get(key, 0.0) < READD_S:
+        return None
+    _added[key] = now
+    song = store.add_song({"kind": "lrclib", "artist": t["artist"], "title": plain_title(t["title"]),
                            "duration": t["duration_s"], "origin": "sonos"})
     info(f"songs: {t['artist']} – {t['title']} plays on Sonos ({t['zone']}): prepared for the show as {song['id']}")
     return song

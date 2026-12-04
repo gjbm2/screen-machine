@@ -55,7 +55,7 @@ VARIANTS = ("karaoke", "instrumental", "cover", "nightcore", "sped up", "slowed"
             "originally performed", "piano version", "acoustic version", "8-bit", "lullaby", "ensemble", "medley",
             "(live", "live at", "live from", "demo)", " mix)", "mashup", "parody")
 EDITION = re.compile(r"\s*(?:[\(\[][^\)\]]*\b(?:single|radio|album|edit|version|remaster(?:ed)?|mono|stereo|"
-                     r"from [^\)\]]*|feat\.?|ft\.?|with)\b[^\)\]]*[\)\]]|\s+-\s+(?:single|radio|remaster(?:ed)?)\b.*)$", re.I)
+                     r"from [^\)\]]*|feat\.?|ft\.?|with)\b[^\)\]]*[\)\]]|\s+-\s+(?:\d{4}\s+)?(?:single|radio|remaster(?:ed)?)\b.*)$", re.I)
 
 
 def _get_json_quick(url: str, params: dict) -> Any:

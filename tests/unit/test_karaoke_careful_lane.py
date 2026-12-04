@@ -297,6 +297,34 @@ def test_the_lane_on_the_first_passes_gpu_gives_way_to_a_song_being_prepared(tmp
     assert st.s["songs"][sid]["refine"]["state"] == "done"
 
 
+# ------------------------------------------------------------------ a Sonos track waits for a live screen (soak, 4 Dec)
+def test_a_sonos_track_nobody_queued_waits_while_a_screen_renders_on_the_first_passes_gpu(tmp_path, monkeypatch, quiet):
+    st = Store(tmp_path / "state.json")
+    sonos = st.add_song({"kind": "lrclib", "artist": "A", "title": "Party track", "origin": "sonos"})["id"]
+    mine = st.add_song({"kind": "lrclib", "artist": "B", "title": "Added by hand"})["id"]
+    w = W.Worker(st)
+    monkeypatch.setattr(W, "prep_gpu", lambda: 0)
+    busy = {"v": True}
+    monkeypatch.setattr(pace, "gpu_busy", lambda gpu: gpu == 0 and busy["v"])
+    assert w.held_back(sonos) and not w.held_back(mine)
+    assert st.s["songs"][sonos]["detail"] == "waiting for GPU 0: a screen is live on it"
+    w.staged = {sonos: W.Prep(sonos, tmp_path)}
+    assert w.next_gpu() is None and sonos in w.staged                 # left waiting
+    busy["v"] = False
+    assert not w.held_back(sonos)                                     # the screen is off: it goes
+    assert w.next_gpu() is not None and not w.staged
+
+
+def test_a_sonos_track_queued_to_sing_never_waits(tmp_path, monkeypatch, quiet):
+    st = Store(tmp_path / "state.json")
+    sonos = st.add_song({"kind": "lrclib", "artist": "A", "title": "Party track", "origin": "sonos"})["id"]
+    w = W.Worker(st)
+    monkeypatch.setattr(W, "prep_gpu", lambda: 0)
+    monkeypatch.setattr(pace, "gpu_busy", lambda gpu: True)
+    monkeypatch.setattr(st, "to_come", lambda: [{"song_id": sonos}])
+    assert not w.held_back(sonos)
+
+
 # ------------------------------------------------------------------ refine.py's hearing (faster-whisper, the old engine kept)
 def _tool(name):
     import importlib.util

@@ -653,14 +653,38 @@ class Worker:
         return job
 
     def next_gpu(self) -> Prep | None:
-        """The fetched song whose turn is soonest, taken off the staged ones."""
+        """The fetched song whose turn is soonest, taken off the staged ones; a Sonos track nobody queued is left
+        waiting while a screen renders on the first pass's GPU (held_back)."""
         with self.lk:
             sids = list(self.staged)
+        if not sids:
+            return None
+        sids = [k for k in sids if not self.held_back(k)]
         if not sids:
             return None
         first = self.need_order(sids)[0]
         with self.lk:
             return self.staged.pop(first, None)
+
+    def held_back(self, sid: str) -> bool:
+        """A song prepared only because the Sonos played it (request.origin "sonos", room_song.py) and not queued to
+        sing waits while a stream session renders on the first pass's GPU (prep_gpu): the soak test of 4 Dec saw the
+        south TV drop hundreds of frames each time a Party track was prepared beside it on GPU 0, for a song ready
+        only in its last 30-40 s. It is prepared when that GPU is free. A song queued to sing never waits."""
+        with self.store.lock:
+            song = self.store.s["songs"].get(sid) or {}
+            if (song.get("request") or {}).get("origin") != "sonos":
+                return False
+            if any(e["song_id"] == sid for e in self.store.to_come()):
+                return False
+        gpu = prep_gpu()
+        if not pace.gpu_busy(gpu):
+            return False
+        detail = f"waiting for GPU {gpu}: a screen is live on it"
+        if song.get("detail") != detail:
+            info(f"karaoke: {sid} (a Sonos track, not queued to sing) waits: a screen renders on GPU {gpu}")
+            self.store.update_song(sid, detail=detail)
+        return True
 
     def prep_wanted(self) -> bool:
         """A song is waiting to be prepared or being prepared: the careful pass gives way."""
@@ -706,9 +730,8 @@ class Worker:
                 shared = not self.careful_gpus               # (else the careful lanes have their own GPUs)
                 careful = None if not shared or self.prep_wanted() else self.store.next_refine()
                 if careful is None:
-                    with self.lk:
-                        if not self.staged:
-                            self.lk.wait(timeout=5)
+                    with self.lk:                            # (staged but held back: look again in 2 s)
+                        self.lk.wait(timeout=5 if not self.staged else 2)
                     continue
             if p is not None:
                 self.gpu_one(p)
