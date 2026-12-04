@@ -120,7 +120,7 @@ export function minutesLeft(s: number): string {
 
 /** What the hazer is doing, in words (the tile's status). */
 export function hazeStatus(v: HazeView): { tone: Tone; text: string; pulse?: boolean } {
-  if (v.power?.on === false) return { tone: "muted", text: "Socket off" };
+  if (v.power?.on === false) return { tone: "muted", text: "Off" };
   if (v.want === "off") return v.phase === "clearing" ? { tone: "info", text: "Clearing" } : { tone: "muted", text: "Off" };
   if (v.warming_s > 0) return { tone: "warn", text: `Warming up, ${minutesLeft(v.warming_s)}` };
   if (v.phase === "filling") return { tone: "live", text: `Filling to ${v.want}`, pulse: true };
@@ -139,9 +139,11 @@ export function socketModes(describe: RoomDescribe | null | undefined, target: s
 }
 
 /** Why it can't do what's asked, in plain words (null: nothing in the way). */
-export function hazeBlocker(v: HazeView, describe?: RoomDescribe | null): string | null {
+export function hazeBlocker(v: HazeView, describe?: RoomDescribe | null, hasSwitch = false): string | null {
   if (v.power?.on === false) {
     const modes = socketModes(describe, v.power.target);
+    // beside its own On switch: only what switches it on by itself
+    if (hasSwitch) return modes ? `${modes} switch${modes.includes(" and ") ? "" : "es"} it on by ${modes.includes(" and ") ? "themselves" : "itself"}.` : null;
     return `Its socket is off. ${modes ? `${modes} switch${modes.includes(" and ") ? "" : "es"} it on` : "Its mode switches it on"}.`;
   }
   const why = v.why ?? "";

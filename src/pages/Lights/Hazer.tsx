@@ -1,7 +1,9 @@
 // The hazer (owner, 3 Dec: "build it into the 'lighting' page where I'd expect to see a hazer unit (alongside the other
 // machinery in the room) to control its current state, and then if I click set-up its config").
 // HazerTile: its tile among the room's machinery on /lights (and the Room page's Lights fold): what it's doing in words,
-// a level (Auto follows the mode), "It looks…" to correct the room's guess by eye, and Set up ›.
+// On (its socket, the smart plug: owner, 4 Dec: "missing a basic on/off control ... like all the other appliances have
+// ... control for the smart plug first and foremost"), a level (Auto follows the mode), "It looks…" to correct the
+// room's guess by eye, and Set up ›. Its socket has no tile of its own while this one works it.
 // HazerSetup: Settings › Lights › Hazer: two checks done by eye that teach the room its haze (PUT
 // /show/api/v1/haze/calibration, kept by show_service, never in the repo): how thick Light is, and how fast it clears.
 // The show's model has no readback, so both are a person looking at the room: "This looks right", "Half gone".
@@ -11,8 +13,9 @@ import { useEffect, useId, useState } from "react";
 import { ChevronRight, CloudFog } from "lucide-react";
 import { AppLink } from "@/components/nav/AppLink";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
-import { storageGet, storageSet } from "@/pages/Room/api";
+import { explainError, storageGet, storageSet } from "@/pages/Room/api";
 import { Notice, Spinner, Unroll } from "@/pages/Room/bits";
 import { DeviceDisc } from "@/pages/Room/Devices";
 import { LightPanel, LightTile } from "@/pages/Room/Fixtures";
@@ -36,6 +39,17 @@ export const HAZER_SETUP_URL = "/settings/lights#hazer";
 
 const CHOICE = "flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-2 text-[15px] transition-colors disabled:opacity-60";
 const chosen = (on: boolean) => (on ? "border-teal-300 bg-teal-50 font-semibold text-teal-900" : "border-stone-200 bg-white hover:bg-stone-50");
+/** How long a switch just flipped shows before the room has reported it (as the other appliances: Room/Effects.tsx). */
+const PENDING_MS = 8000;
+
+/** The hazer's socket (its smart plug), as the room has it: on or off (null: not known), and how to switch it. */
+export interface HazerSocket {
+  on: boolean | null;
+  /** Can't be switched now (not reachable), in words; null: it can. */
+  why: string | null;
+  set: (on: boolean) => Promise<unknown>;
+}
+
 const LINK = "min-h-9 text-sm text-stone-600 underline underline-offset-2 hover:text-stone-900 disabled:opacity-50";
 
 /** How hazy the room is by the model's guess: a bar marked clear · light · medium · thick, the aim as a tick. */
@@ -60,12 +74,13 @@ export function HazeBar({ v }: { v: HazeView }) {
 /** The tile on /lights among the room's machinery, and its controls on a tap. */
 export function HazerTile({
   api,
-  view,
+  view: seen,
   describe,
   connected,
   open,
   onToggle,
   onView,
+  socket,
 }: {
   api: HazeApi;
   view: HazeView;
@@ -74,10 +89,36 @@ export function HazerTile({
   open: boolean;
   onToggle: () => void;
   onView: (v: HazeView) => void;
+  /** Its smart plug, when the room has one for it: the On switch. */
+  socket?: HazerSocket | null;
 }) {
   const panelId = useId();
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  // a flip shows at once and holds until the room reports it, or for PENDING_MS
+  const [sent, setSent] = useState<{ on: boolean; at: number } | null>(null);
+  useEffect(() => {
+    if (!sent) return;
+    if (socket?.on === sent.on) return setSent(null);
+    const t = window.setTimeout(() => setSent(null), Math.max(50, sent.at + PENDING_MS - Date.now()));
+    return () => window.clearTimeout(t);
+  }, [sent, socket?.on]);
+  const socketOn = socket ? (sent ? sent.on : socket.on) : null;
+  // the haze view is read every few seconds: the socket's own state is the room's, which reports at once
+  const view: HazeView = socket && socketOn !== null ? { ...seen, power: { ...seen.power, on: socketOn } } : seen;
+  const power = async (on: boolean) => {
+    if (!socket) return;
+    setBusy("power");
+    setErr(null);
+    try {
+      await socket.set(on);
+      setSent({ on, at: Date.now() });
+    } catch (e) {
+      setErr(explainError(e));
+    } finally {
+      setBusy(null);
+    }
+  };
   const run = async (what: string, fn: () => Promise<HazeView>) => {
     setBusy(what);
     setErr(null);
@@ -90,7 +131,7 @@ export function HazerTile({
     }
   };
   const status = hazeStatus(view);
-  const blocker = hazeBlocker(view, describe);
+  const blocker = hazeBlocker(view, describe, !!socket);
   const levels = allowedLevels(view);
   const pick = view.pick ?? "auto";
   const summary = view.pick === null ? `Auto: ${autoWords(view)}.` : `Set by hand to ${view.pick} until the mode changes.`;
@@ -122,6 +163,19 @@ export function HazerTile({
             </AppLink>
           }
         >
+          {socket && (
+            <div className="flex min-h-11 items-center justify-between gap-3" data-testid="hazer-on-row">
+              <span className="flex items-center gap-2 text-base font-medium">On {busy === "power" && <Spinner />}</span>
+              <Switch
+                aria-label="Hazer on"
+                data-testid="hazer-on"
+                checked={socketOn === true}
+                disabled={!connected || !!socket.why || !!busy}
+                onCheckedChange={(v) => void power(v)}
+              />
+            </div>
+          )}
+          {socket?.why && <p className="text-sm text-rose-700">{socket.why}</p>}
           {blocker && <Notice tone="muted" className="text-[15px]">{blocker}</Notice>}
           {view.power?.on !== false && view.warming_s > 0 && view.want !== "off" && (
             <p className="text-[15px] text-stone-700">
@@ -142,7 +196,16 @@ export function HazerTile({
                   role="radio"
                   aria-checked={pick === l}
                   disabled={!connected || !!busy}
-                  onClick={() => void run("level", () => api.setLevel(l === "auto" ? null : (l as HazeLevel)))}
+                  onClick={() =>
+                    void run("level", async () => {
+                      // a haze level picked while it's off switches it on too (as a setting of any appliance does)
+                      if (socket && socketOn === false && !socket.why && l !== "auto" && l !== "off") {
+                        await socket.set(true);
+                        setSent({ on: true, at: Date.now() });
+                      }
+                      return api.setLevel(l === "auto" ? null : (l as HazeLevel));
+                    })
+                  }
                   className={cn(CHOICE, "px-1 text-[14px]", chosen(pick === l))}
                 >
                   {cap(l)}

@@ -48,7 +48,7 @@ function words(d: Target | undefined, v: unknown): string {
 }
 
 /** On and off values: the schema's switch hint, else the default is off and the other value on. */
-function onOff(d: Target | undefined): { on: string; off: string } | null {
+export function onOff(d: Target | undefined): { on: string; off: string } | null {
   const sw = d?.schema?.["x-ui"]?.switch;
   if (sw) return sw;
   const e = d?.schema?.enum;
