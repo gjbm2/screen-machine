@@ -6,7 +6,113 @@
 # or tilt range.
 version: 1
 fixtures:
+  gigbar-a.derby1:
+    lean_deg: 45.0
+    turn_deg: 0.0
+  gigbar-a.derby2:
+    lean_deg: 45.0
+    turn_deg: 0.0
   gigbar-a.laser:
-    lean_deg: 30.0
+    lean_deg: 0.0
+    turn_deg: 0.0
+  gigbar-a.par1:
+    lean_deg: 62.0
+    turn_deg: 0.0
+  gigbar-a.par2:
+    lean_deg: 116.0
+    turn_deg: 0.0
+  gigbar-a.spot1:
+    positions:
+      dance-floor:
+        pan: -69.3
+        tilt: 87.8
+      piano-lid:
+        pan: -102.1
+        tilt: 58.1
+      nw-floor:
+        pan: -72.7
+        tilt: 100.7
+      nw-ceiling:
+        pan: -73.3
+        tilt: 124.8
+      sw-ceiling:
+        pan: -148.4
+        tilt: 135.0
+    home:
+      pan: 0.0
+      tilt: 0.0
+  gigbar-a.spot2:
+    positions:
+      dance-floor:
+        pan: -78.7
+        tilt: 95.2
+      piano-lid:
+        pan: -136.3
+        tilt: 31.0
+      nw-floor:
+        pan: -81.9
+        tilt: 104.9
+      nw-ceiling:
+        pan: -83.1
+        tilt: 127.1
+      sw-ceiling:
+        pan: -149.5
+        tilt: 135.0
+    home:
+      pan: 0.0
+      tilt: 0.0
+  gigbar-b.derby1:
+    lean_deg: 45.0
+    turn_deg: 0.0
+  gigbar-b.derby2:
+    lean_deg: 45.0
+    turn_deg: 0.0
   gigbar-b.laser:
-    lean_deg: 30.0
+    lean_deg: 0.0
+    turn_deg: 0.0
+  gigbar-b.par1:
+    lean_deg: 62.0
+    turn_deg: 0.0
+  gigbar-b.par2:
+    lean_deg: 116.0
+    turn_deg: 0.0
+  gigbar-b.spot1:
+    positions:
+      dance-floor:
+        pan: -77.3
+        tilt: 81.1
+      piano-lid:
+        pan: -93.9
+        tilt: 99.6
+      nw-floor:
+        pan: -187.6
+        tilt: -74.7
+      nw-ceiling:
+        pan: 4.5
+        tilt: 125.9
+      sw-ceiling:
+        pan: -78.5
+        tilt: 122.2
+    home:
+      pan: 0.0
+      tilt: 0.0
+  gigbar-b.spot2:
+    positions:
+      dance-floor:
+        pan: 81.6
+        tilt: -69.3
+      piano-lid:
+        pan: 71.3
+        tilt: -91.6
+      nw-floor:
+        pan: 148.6
+        tilt: -66.8
+      nw-ceiling:
+        pan: 156.1
+        tilt: -128.2
+      sw-ceiling:
+        pan: 84.8
+        tilt: -112.2
+    home:
+      pan: 0.0
+      tilt: 0.0

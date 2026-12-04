@@ -29,7 +29,7 @@ fixtures:
     label: Bar B derby 1
     type: gigbar-derby
     output: dmx-a
-    address: 15
+    address: 21
     tags:
     - bar-b
     - gigbar
@@ -38,7 +38,7 @@ fixtures:
     label: Bar B par 1
     type: gigbar-par
     output: dmx-a
-    address: 1
+    address: 8
     tags:
     - bar-b
     - gigbar
@@ -96,7 +96,7 @@ fixtures:
     label: Bar B par 2
     type: gigbar-par
     output: dmx-a
-    address: 8
+    address: 1
     tags:
     - bar-b
     - gigbar
@@ -105,7 +105,7 @@ fixtures:
     label: Bar B derby 2
     type: gigbar-derby
     output: dmx-a
-    address: 21
+    address: 15
     tags:
     - bar-b
     - gigbar

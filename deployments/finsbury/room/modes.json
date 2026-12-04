@@ -29,7 +29,10 @@
           "set": false
         },
         "plug.smart-plug-hazer": "off",
-        "plug.smart-plug-a-xmas-lights": "on"
+        "plug.smart-plug-a-xmas-lights": "on",
+        "light": "off",
+        "plug.gigbar-ne": "off",
+        "plug.gigbar-se": "off"
       }
     },
     "event": {
@@ -92,7 +95,9 @@
           "policy": "ignore"
         },
         "plug.smart-plug-hazer": "on",
-        "plug.smart-plug-a-xmas-lights": "on"
+        "plug.smart-plug-a-xmas-lights": "on",
+        "plug.gigbar-ne": "on",
+        "plug.gigbar-se": "on"
       },
       "on_enter": [
         {
@@ -233,7 +238,9 @@
           "set": true,
           "restore": true
         },
-        "plug.smart-plug-a-xmas-lights": "on"
+        "plug.smart-plug-a-xmas-lights": "on",
+        "plug.gigbar-ne": "on",
+        "plug.gigbar-se": "on"
       },
       "on_enter": [
         {
@@ -300,7 +307,10 @@
           "set": false
         },
         "plug.smart-plug-hazer": "off",
-        "plug.smart-plug-a-xmas-lights": "off"
+        "plug.smart-plug-a-xmas-lights": "off",
+        "light": "off",
+        "plug.gigbar-ne": "off",
+        "plug.gigbar-se": "off"
       }
     },
     "lights-only": {
@@ -335,7 +345,9 @@
         },
         "show.ai": {
           "set": false
-        }
+        },
+        "plug.gigbar-ne": "on",
+        "plug.gigbar-se": "on"
       }
     },
     "ambient": {
@@ -397,7 +409,9 @@
           "restore": true
         },
         "plug.smart-plug-hazer": "off",
-        "plug.smart-plug-a-xmas-lights": "on"
+        "plug.smart-plug-a-xmas-lights": "on",
+        "plug.gigbar-ne": "on",
+        "plug.gigbar-se": "on"
       },
       "autopilot": {
         "enter_when": {
@@ -544,7 +558,9 @@
           "restore": true
         },
         "plug.smart-plug-hazer": "on",
-        "plug.smart-plug-a-xmas-lights": "on"
+        "plug.smart-plug-a-xmas-lights": "on",
+        "plug.gigbar-ne": "on",
+        "plug.gigbar-se": "on"
       },
       "on_enter": [
         {
@@ -691,7 +707,9 @@
           "restore": true
         },
         "plug.smart-plug-a-xmas-lights": "on",
-        "plug.smart-plug-hazer": "on"
+        "plug.smart-plug-hazer": "on",
+        "plug.gigbar-ne": "on",
+        "plug.gigbar-se": "on"
       },
       "on_enter": [
         {
@@ -825,7 +843,9 @@
           "restore": true
         },
         "plug.smart-plug-hazer": "on",
-        "plug.smart-plug-a-xmas-lights": "on"
+        "plug.smart-plug-a-xmas-lights": "on",
+        "plug.gigbar-ne": "on",
+        "plug.gigbar-se": "on"
       },
       "on_enter": [
         {
@@ -949,7 +969,9 @@
           "restore": true
         },
         "plug.smart-plug-hazer": "on",
-        "plug.smart-plug-a-xmas-lights": "on"
+        "plug.smart-plug-a-xmas-lights": "on",
+        "plug.gigbar-ne": "on",
+        "plug.gigbar-se": "on"
       },
       "karaoke": true,
       "on_enter": [

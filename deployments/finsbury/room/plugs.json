@@ -12,6 +12,18 @@
       "driver": "tapo",
       "host": "192.168.1.122",
       "device_id": "bef8530dadb3f776cc48e90746526795"
+    },
+    "gigbar-ne": {
+      "label": "GigBAR NE",
+      "driver": "tapo",
+      "host": "192.168.1.54",
+      "device_id": "2570e3a94823102c150d7da117af995b"
+    },
+    "gigbar-se": {
+      "label": "GigBAR SE",
+      "driver": "tapo",
+      "host": "192.168.1.73",
+      "device_id": "55729a7dc8b68eaa71f22e31375c7804"
     }
   }
 }

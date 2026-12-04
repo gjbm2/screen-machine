@@ -64,10 +64,182 @@ appliances:
     aim: [4.38, 0.6, 0.0]
   hazer:
     at: [2.9, 1.2, 0.15]
+  gigbar-b.spot1:
+    teach:
+    - pan: -77.3
+      tilt: 81.1
+      point: dance-floor
+      at: [2.5, 5.0, 0.0]
+      t: '2026-12-04T16:00:29+00:00'
+    - pan: -93.9
+      tilt: 99.6
+      point: piano-lid
+      at: [2.88, 1.12, 1.0]
+      t: '2026-12-04T16:01:42+00:00'
+    - pan: -187.6
+      tilt: -74.7
+      point: nw-floor
+      at: [0.0, 10.0, 0.0]
+      t: '2026-12-04T16:09:46+00:00'
+    - pan: 4.5
+      tilt: 125.9
+      point: nw-ceiling
+      at: [0.0, 10.0, 5.0]
+      t: '2026-12-04T16:11:23+00:00'
+    - pan: 4.5
+      tilt: 125.9
+      point: nw-ceiling
+      at: [0.0, 10.0, 5.0]
+      t: '2026-12-04T16:11:25+00:00'
+    - pan: -78.5
+      tilt: 122.2
+      point: sw-ceiling
+      at: [0.0, 0.0, 5.0]
+      t: '2026-12-04T16:12:11+00:00'
+    pose:
+      at: [4.8252, 8.7903, 1.6962]
+      rot: [0.481751, 3.015525, 0.336043]
+      tilt_offset_deg: -0.3505
+      pan_sign: 1
+      tilt_sign: 1
+      rms_deg: 0.972
+      worst_deg: 1.549
+      samples: 6
+      solved_at: '2026-12-04T16:12:11+00:00'
+  gigbar-b.spot2:
+    teach:
+    - pan: 81.6
+      tilt: -69.3
+      point: dance-floor
+      at: [2.5, 5.0, 0.0]
+      t: '2026-12-04T16:00:27+00:00'
+    - pan: 71.3
+      tilt: -91.6
+      point: piano-lid
+      at: [2.88, 1.12, 1.0]
+      t: '2026-12-04T16:01:41+00:00'
+    - pan: 148.6
+      tilt: -66.8
+      point: nw-floor
+      at: [0.0, 10.0, 0.0]
+      t: '2026-12-04T16:09:44+00:00'
+    - pan: 156.1
+      tilt: -128.2
+      point: nw-ceiling
+      at: [0.0, 10.0, 5.0]
+      t: '2026-12-04T16:11:26+00:00'
+    - pan: 84.8
+      tilt: -112.2
+      point: sw-ceiling
+      at: [0.0, 0.0, 5.0]
+      t: '2026-12-04T16:12:10+00:00'
+    pose:
+      at: [4.1125, 9.942, 2.9864]
+      rot: [0.736569, 2.976969, 0.145206]
+      tilt_offset_deg: 6.5388
+      pan_sign: 1
+      tilt_sign: 1
+      rms_deg: 2.094
+      worst_deg: 3.159
+      samples: 5
+      solved_at: '2026-12-04T16:12:10+00:00'
+  gigbar-a.spot1:
+    teach:
+    - pan: -69.3
+      tilt: 87.8
+      point: dance-floor
+      at: [2.5, 5.0, 0.0]
+      t: '2026-12-04T16:00:17+00:00'
+    - pan: -102.1
+      tilt: 58.1
+      point: piano-lid
+      at: [2.88, 1.12, 1.0]
+      t: '2026-12-04T16:01:38+00:00'
+    - pan: -72.7
+      tilt: 100.7
+      point: nw-floor
+      at: [0.0, 10.0, 0.0]
+      t: '2026-12-04T16:09:43+00:00'
+    - pan: -73.3
+      tilt: 124.8
+      point: nw-ceiling
+      at: [0.0, 10.0, 5.0]
+      t: '2026-12-04T16:11:28+00:00'
+    - pan: -148.4
+      tilt: 135.0
+      point: sw-ceiling
+      at: [0.0, 0.0, 5.0]
+      t: '2026-12-04T16:12:08+00:00'
+    pose:
+      at: [4.0929, 0.3865, 2.9447]
+      rot: [2.857916, 1.029509, -0.077244]
+      tilt_offset_deg: -20.0865
+      pan_sign: 1
+      tilt_sign: 1
+      rms_deg: 1.846
+      worst_deg: 3.1
+      samples: 5
+      solved_at: '2026-12-04T16:12:08+00:00'
+  gigbar-a.spot2:
+    teach:
+    - pan: -78.7
+      tilt: 95.2
+      point: dance-floor
+      at: [2.5, 5.0, 0.0]
+      t: '2026-12-04T16:00:15+00:00'
+    - pan: -81.9
+      tilt: 104.9
+      point: nw-floor
+      at: [0.0, 10.0, 0.0]
+      t: '2026-12-04T16:09:41+00:00'
+    - pan: -83.1
+      tilt: 127.1
+      point: nw-ceiling
+      at: [0.0, 10.0, 5.0]
+      t: '2026-12-04T16:11:29+00:00'
+    - pan: -149.5
+      tilt: 135.0
+      point: sw-ceiling
+      at: [0.0, 0.0, 5.0]
+      t: '2026-12-04T16:12:06+00:00'
+    pose:
+      at: [4.8105, -0.4344, 2.0493]
+      rot: [2.809675, 0.833851, -0.069336]
+      tilt_offset_deg: -12.4541
+      pan_sign: 1
+      tilt_sign: 1
+      rms_deg: 0.87
+      worst_deg: 1.245
+      samples: 4
+      solved_at: '2026-12-04T16:13:14+00:00'
 points:
   singer:
     label: Singer's spot
     at: [1.5, 5.2, 1.2]
+    from: page
+  piano-lid:
+    label: The piano
+    at: [2.88, 1.12, 1.0]
+    from: page
+  nw-floor:
+    label: NW corner, floor
+    at: [0.0, 10.0, 0.0]
+    from: page
+  nw-ceiling:
+    label: NW corner, ceiling
+    at: [0.0, 10.0, 5.0]
+    from: page
+  sw-floor:
+    label: SW corner, floor
+    at: [0.0, 0.0, 0.0]
+    from: page
+  sw-ceiling:
+    label: SW corner, ceiling
+    at: [0.0, 0.0, 5.0]
+    from: page
+  rear-wall-high:
+    label: High on the rear wall
+    at: [5.0, 5.0, 4.5]
     from: page
 regions:
   piano:
@@ -89,13 +261,13 @@ keep_out:
 bars:
   gigbar-a:
     label: Bar A
-    at: [4.5, 0.45, 2.5]
-    facing_deg: 114.6
+    at: [4.5, 0.5, 2.5]
+    facing_deg: 113.96
     layout: gigbar-move
     tags: [bar-a]
   gigbar-b:
     label: Bar B
-    at: [4.6, 10.0, 2.5]
-    facing_deg: -114.6
+    at: [4.5, 9.5, 2.5]
+    facing_deg: -113.96
     layout: gigbar-move
     tags: [bar-b]

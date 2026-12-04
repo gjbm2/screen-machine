@@ -50,6 +50,14 @@
       {
         "power": "plug.smart-plug-a-xmas-lights",
         "settings": []
+      },
+      {
+        "power": "plug.gigbar-ne",
+        "settings": []
+      },
+      {
+        "power": "plug.gigbar-se",
+        "settings": []
       }
     ]
   },
