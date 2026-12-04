@@ -125,7 +125,8 @@ OTHER_GROUP = "*"                                # the lamps no group takes
 OTHER_LABEL = "Other lights"
 GROUP_KEYS = frozenset({"label", "select", "follows", "dark_level", "appliances", "repeat_weight", "carries_beat",
                         "sway", "scenes_drive", "scenes_for",    # sway: the look engine's (looks._group_sway)
-                        "reads_under_lux", "lands_on"})          # a low-power light: the room light it reads under,
+                        "reads_under_lux", "lands_on",           # a low-power light: the room light it reads under,
+                        "needs_strobe"})                         # (owner, 4 Dec) plays only in a feel with strobe on
                                                                  # and the surfaces it lands on (docs/LIGHTS.md §7.5)
 DARK_FLOOR = "floor"                             # dark_level: the look's floor
 #: show.yaml ``lights`` keys: the catalogue builder's, and the other builders' (read where they are used)
@@ -274,6 +275,25 @@ def present_lineups(lineups: Mapping[str, Mapping[str, Any]],
         if plays:
             out[n] = {**e, "plays": plays, "features": [g for g in e.get("features") or () if g in have]}
     return out
+
+
+def lineups_without(lineups: Mapping[str, Mapping[str, Any]], resting: Any) -> dict[str, dict]:
+    """The line-ups with the groups in ``resting`` left out (owner, 4 Dec: the bars' strobe LEDs, a group with
+    ``needs_strobe``, are for a party, never a feel with strobe off): the line-ups that play none of them; when every
+    line-up plays one, each cut to the rest (one left playing nothing dropped)."""
+    out = {n: dict(e) for n, e in lineups.items()}
+    rest = set(resting or ())
+    if not rest:
+        return out
+    clear = {n: e for n, e in out.items() if not rest & set(e.get("plays") or ())}
+    if clear:
+        return clear
+    cut = {}
+    for n, e in out.items():
+        plays = [g for g in e.get("plays") or () if g not in rest]
+        if plays:
+            cut[n] = {**e, "plays": plays, "features": [g for g in e.get("features") or () if g not in rest]}
+    return cut
 
 
 def pick_lineup(lineups: Mapping[str, Mapping[str, Any]], into: Optional[str], drive: float, rng: Any,
@@ -1330,10 +1350,14 @@ def parse_lights(raw: Any, probs: list[str]) -> dict:
             if not isinstance(sf, list) or not all(isinstance(x, str) and x for x in sf):
                 probs.append(f"{w}.scenes_for: {sf!r} isn't a list of part words (a scene's tags.parts): any scene")
                 sf = []
+            ns = g.get("needs_strobe", False)
+            if not isinstance(ns, bool):
+                probs.append(f"{w}.needs_strobe: {ns!r} isn't true or false: false")
+                ns = False
             groups[gid] = {"label": label, "select": sel, "follows": fo,
                            "dark_level": float(dl) if dl != DARK_FLOOR else DARK_FLOOR,
                            "appliances": [x for x in ap if x in out["appliances"]], "repeat_weight": float(rw),
-                           "scenes_drive": list(sd), "scenes_for": list(sf)}
+                           "scenes_drive": list(sd), "scenes_for": list(sf), "needs_strobe": ns}
             rl = g.get("reads_under_lux")                # a low-power light: the room light it reads under (§7.5)
             if rl is not None:
                 if _num(rl) is None or rl <= 0:

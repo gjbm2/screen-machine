@@ -3609,6 +3609,11 @@ class Director:
         into (a lyric plan's kind) and the music's drive, never the one playing while another fits. A change that
         isn't the music's own or a person's Next (a moment, the room) keeps the one playing."""
         lus = lscenes.present_lineups(self.lights_cfg.get("lineups") or {}, getattr(self, "_groups", None) or {})
+        if lus and not (isinstance(self.vs, dict) and self.vs.get("strobe")):
+            # a group that needs_strobe (the bars' strobe LEDs: owner, 4 Dec, "for proper party effects") rests in
+            # a feel with strobe off
+            lus = lscenes.lineups_without(lus, [g for g, e in (self.lights_cfg.get("groups") or {}).items()
+                                                if isinstance(e, dict) and e.get("needs_strobe")])
         if lus and self._brief() is not None:
             # the song's idiom holds some kinds of light back (idioms.yaml groups): a line-up that plays only those
             # would leave the section with nobody playing (a hushed chorus smaller than its verse), and one that

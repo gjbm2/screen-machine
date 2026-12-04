@@ -46,7 +46,7 @@ lights:
              reads_under_lux: 3, lands_on: [ceiling]}
     derbies: {label: Derbies, select: "tag:derby", dark_level: floor, scenes_for: [derby], carries_beat: 3,
               reads_under_lux: 20}
-    flashes: {label: Strobe LEDs, select: "tag:strobe", dark_level: 0, scenes_for: [flash],
+    flashes: {label: Strobe LEDs, select: "tag:strobe", dark_level: 0, scenes_for: [flash], needs_strobe: true,
               repeat_weight: 1.0}             # they may keep their scene across a change (resting stays resting)
     remote-lights:                          # owner, 28 Oct: the glitterball and the pinspots are appliances the art
       label: Glitterball and pinspots       # director programs like any light group, with their own scenes (the
