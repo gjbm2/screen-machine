@@ -290,6 +290,11 @@ def _encoder(W, H, fps, dst):
 # jump, and the motion carries on through the join. (The video model draws its first and last frames from the same
 # still, so the two ends already sit together: the fade only smooths the change of motion.)
 LOOP_FADE_S = 2.0
+# A loop must be a small, restrained motion (owner, 4 Dec: "has to be subtle/restrained in order to qualify"; a big drop
+# of water, a flag, clouds crossing the sky were looped on 3-4 Dec). The triage judges it first; this is the measured
+# check after the clip is made: past it (the motion measure, between SMALL and LARGE: a flag measured 72, clouds 64, a
+# lighthouse and its surf 20, a fire pit 13; swaying buds 2-11) the clip is eased to play once instead, never discarded.
+LOOP_MAX_MOTION = 8.0
 
 
 def loop_fade_s(play_s):
@@ -417,6 +422,16 @@ def ease_result(source, loop, job_id, progress=lambda f: None):
         motion = float(_run_module([src, dst, play, ramp, settle], lambda f: progress(f * share)))
         clip = {"eased": True, "pace": loop.get("pace", "slow"), "play_s": play, "motion": round(motion, 2),
                 "rest_s": rest_range(motion, loop.get("rest_s", [15, 55]))}
+        if continuous and motion > LOOP_MAX_MOTION:
+            from utils.logger import info
+            info(f"[clip] too much moves to loop (motion {motion:.1f} > {LOOP_MAX_MOTION}): it plays once")
+            once = {"play_s": 30, "ramp_s": 8, "settle_s": 3, **(loop.get("once") or {})}
+            play = once["play_s"]
+            motion = float(_run_module([src, dst, play, once["ramp_s"], once["settle_s"]],
+                                       lambda f: progress(share + f * (1 - share))))
+            clip = {"eased": True, "pace": loop.get("pace", "slow"), "play_s": play, "motion": round(motion, 2),
+                    "rest_s": rest_range(motion, loop.get("rest_s", [15, 55]))}
+            continuous = False
         if continuous:
             looped = os.path.join(tmp, "loop.mp4")
             clip["play_s"] = float(_run_module(["--loop", dst, looped, loop_fade_s(play)],

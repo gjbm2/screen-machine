@@ -1204,8 +1204,10 @@ def _run(tracker, job_id, provided_args, cli_args, publish_destination, batch_id
             # a loop (the triage: endless motion, fire, water, mist): no rise from rest or settle back to it, at the
             # pace's own top speed throughout (its play time less the time the ramps took), the end then cross-faded
             # into the start (clip_ease.loop_crossfade); the TV plays it without a rest
+            # (the eased play kept in `once`: a loop that measures too busy plays that way instead)
+            once = {k: loop.get(k) for k in ("play_s", "ramp_s", "settle_s") if k in loop}
             loop["play_s"] = round(max(1.0, loop.get("play_s", 30) - loop.get("ramp_s", 0)), 2)
-            loop.update(ramp_s=0, settle_s=0, continuous=True)
+            loop.update(ramp_s=0, settle_s=0, continuous=True, once=once)
         from routes.clip_ease import ease_result
         # its own stage, which the ring and the words show as such (not "Almost there"), with its real progress
         stages = [*((tracker.get(job_id) or {}).get("stages") or []), "Easing"]
