@@ -17,7 +17,8 @@
   "director.json": [
    "glitterball",
    "light_scenes",
-   "pinspots"
+   "pinspots",
+   "xmas-lights"
   ],
   "lights_rig.json": [
    "lights",
@@ -47,6 +48,7 @@
    "last_transition",
    "log",
    "mode",
+   "remembered",
    "saved_at",
    "stored",
    "transition",
@@ -68,6 +70,14 @@
     "transition_id": "t-<id>"
    },
    "mode": "disco",
+   "status": 202
+  },
+  {
+   "body": {
+    "reapply": false,
+    "transition_id": "t-<id>"
+   },
+   "mode": "event",
    "status": 202
   },
   {
@@ -123,6 +133,14 @@
     "reapply": false,
     "transition_id": "t-<id>"
    },
+   "mode": "party-piano",
+   "status": 202
+  },
+  {
+   "body": {
+    "reapply": false,
+    "transition_id": "t-<id>"
+   },
    "mode": "piano",
    "status": 202
   },
@@ -143,17 +161,8 @@
   "config": {
    "error": null,
    "pending_targets": [],
-   "revision": "f4e21ac198b1",
+   "revision": "6e0ed7a06272",
    "warnings": [
-    {
-     "code": "placeholder_values_unchecked",
-     "level": "warning",
-     "message": "'blinds': a placeholder with no values in its device config; its values aren't checked",
-     "mode": null,
-     "path": "",
-     "target": null,
-     "text": "This device isn't set up yet, so its choices can't be checked"
-    },
     {
      "code": "placeholder_values_unchecked",
      "level": "warning",
@@ -352,9 +361,59 @@
       "value": "follow"
      },
      {
+      "action": "set off",
+      "detail": "",
+      "id": "i8",
+      "kind": "set",
+      "status": "ok",
+      "step": 3,
+      "subsystem": "plug.smart-plug-hazer",
+      "value": "off"
+     },
+     {
+      "action": "set off",
+      "detail": "",
+      "id": "i9",
+      "kind": "set",
+      "status": "ok",
+      "step": 3,
+      "subsystem": "plug.gigbar-ne",
+      "value": "off"
+     },
+     {
+      "action": "set off",
+      "detail": "",
+      "id": "i10",
+      "kind": "set",
+      "status": "ok",
+      "step": 3,
+      "subsystem": "plug.gigbar-se",
+      "value": "off"
+     },
+     {
+      "action": "set off",
+      "detail": "show_service unreachable (Cannot connect to host 127.0.0.1:<port> ssl:default [Connect call failed ('127.0.0.1', 1)])",
+      "id": "i11",
+      "kind": "set",
+      "status": "unconfirmed",
+      "step": 3,
+      "subsystem": "light.par-left",
+      "value": "off"
+     },
+     {
+      "action": "set off",
+      "detail": "show_service unreachable (Cannot connect to host 127.0.0.1:<port> ssl:default [Connect call failed ('127.0.0.1', 1)])",
+      "id": "i12",
+      "kind": "set",
+      "status": "unconfirmed",
+      "step": 3,
+      "subsystem": "light.par-right",
+      "value": "off"
+     },
+     {
       "action": "set AI off",
       "detail": "show_service unreachable (Cannot connect to host 127.0.0.1:<port> ssl:default [Connect call failed ('127.0.0.1', 1)])",
-      "id": "i8",
+      "id": "i13",
       "kind": "set",
       "status": "failed",
       "step": 3,
@@ -395,6 +454,22 @@
        "pinspots.level",
        "pinspots.flash"
       ]
+     },
+     {
+      "power": "plug.smart-plug-hazer",
+      "settings": []
+     },
+     {
+      "power": "plug.smart-plug-a-xmas-lights",
+      "settings": []
+     },
+     {
+      "power": "plug.gigbar-ne",
+      "settings": []
+     },
+     {
+      "power": "plug.gigbar-se",
+      "settings": []
      }
     ],
     "id": "drawing-room",
@@ -974,7 +1049,8 @@
      "light_scenes": {
       "scene_tags": []
      },
-     "pinspots": false
+     "pinspots": false,
+     "xmas-lights": false
     },
     "dry_run": false,
     "kind": "level",
@@ -1010,6 +1086,19 @@
       "settled": null
      },
      "pinspots": {
+      "age_s": "<scrubbed>",
+      "believed": false,
+      "confidence": "confirmed",
+      "desired": null,
+      "drift": null,
+      "inflight": null,
+      "moving": false,
+      "policy": null,
+      "retry": null,
+      "sent_age_s": "<scrubbed>",
+      "settled": null
+     },
+     "xmas-lights": {
       "age_s": "<scrubbed>",
       "believed": false,
       "confidence": "confirmed",
@@ -1106,33 +1195,51 @@
       "age_s": null,
       "believed": null,
       "confidence": "unknown",
-      "desired": null,
+      "desired": "off",
       "drift": null,
       "inflight": {
        "until_s": "<scrubbed>",
-       "value": "dmx"
+       "value": "off"
       },
       "moving": false,
-      "policy": null,
-      "retry": null,
+      "policy": "respect",
+      "retry": {
+       "attempts": 0,
+       "explained": [
+        "dmx",
+        "off"
+       ],
+       "final": false,
+       "next_in_s": "<scrubbed>",
+       "why": "show_service unreachable (Cannot connect to host 127.0.0.1:<port> ssl:default [Connect call failed ('127.0.0.1', 1)])"
+      },
       "sent_age_s": "<scrubbed>",
-      "settled": null
+      "settled": false
      },
      "par-right": {
       "age_s": null,
       "believed": null,
       "confidence": "unknown",
-      "desired": null,
+      "desired": "off",
       "drift": null,
       "inflight": {
        "until_s": "<scrubbed>",
-       "value": "dmx"
+       "value": "off"
       },
       "moving": false,
-      "policy": null,
-      "retry": null,
+      "policy": "respect",
+      "retry": {
+       "attempts": 0,
+       "explained": [
+        "dmx",
+        "off"
+       ],
+       "final": false,
+       "next_in_s": "<scrubbed>",
+       "why": "show_service unreachable (Cannot connect to host 127.0.0.1:<port> ssl:default [Connect call failed ('127.0.0.1', 1)])"
+      },
       "sent_age_s": "<scrubbed>",
-      "settled": null
+      "settled": false
      }
     }
    },
@@ -1329,12 +1436,70 @@
    },
    "plug": {
     "available": true,
-    "believed": {},
+    "believed": {
+     "gigbar-ne": "off",
+     "gigbar-se": "off",
+     "smart-plug-a-xmas-lights": "on",
+     "smart-plug-hazer": "off"
+    },
     "dry_run": false,
     "kind": "level",
     "last_error": null,
-    "last_ok_age_s": null,
-    "members": {}
+    "last_ok_age_s": "<scrubbed>",
+    "members": {
+     "gigbar-ne": {
+      "age_s": "<scrubbed>",
+      "believed": "off",
+      "confidence": "confirmed",
+      "desired": "off",
+      "drift": null,
+      "inflight": null,
+      "moving": false,
+      "policy": "respect",
+      "retry": null,
+      "sent_age_s": "<scrubbed>",
+      "settled": true
+     },
+     "gigbar-se": {
+      "age_s": "<scrubbed>",
+      "believed": "off",
+      "confidence": "confirmed",
+      "desired": "off",
+      "drift": null,
+      "inflight": null,
+      "moving": false,
+      "policy": "respect",
+      "retry": null,
+      "sent_age_s": "<scrubbed>",
+      "settled": true
+     },
+     "smart-plug-a-xmas-lights": {
+      "age_s": "<scrubbed>",
+      "believed": "on",
+      "confidence": "confirmed",
+      "desired": "on",
+      "drift": null,
+      "inflight": null,
+      "moving": false,
+      "policy": "respect",
+      "retry": null,
+      "sent_age_s": "<scrubbed>",
+      "settled": true
+     },
+     "smart-plug-hazer": {
+      "age_s": "<scrubbed>",
+      "believed": "off",
+      "confidence": "confirmed",
+      "desired": "off",
+      "drift": null,
+      "inflight": null,
+      "moving": false,
+      "policy": "respect",
+      "retry": null,
+      "sent_age_s": "<scrubbed>",
+      "settled": true
+     }
+    }
    },
    "screens": {
     "available": true,
@@ -1439,8 +1604,8 @@
       "retry": {
        "attempts": 0,
        "explained": [
-        false,
-        true
+        true,
+        false
        ],
        "final": false,
        "next_in_s": "<scrubbed>",
@@ -1584,14 +1749,31 @@
   {
    "events": [
     {
-     "from": "gallery",
+     "phase": "cancelled"
+    },
+    {
+     "from": null,
      "phase": "started",
      "reapply": false,
      "resumes": null,
      "skip": null,
      "source": "probe",
      "to": "ambient",
-     "via": []
+     "via": [
+      "gallery"
+     ]
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
     },
     {
      "phase": "step"
@@ -1774,6 +1956,18 @@
      "phase": "step"
     },
     {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
      "phase": "done"
     }
    ],
@@ -1788,7 +1982,7 @@
      "resumes": null,
      "skip": null,
      "source": "probe",
-     "to": "gallery",
+     "to": "event",
      "via": []
     },
     {
@@ -1820,6 +2014,108 @@
     },
     {
      "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "done"
+    }
+   ],
+   "mode": "event"
+  },
+  {
+   "events": [
+    {
+     "from": "event",
+     "phase": "started",
+     "reapply": false,
+     "resumes": null,
+     "skip": null,
+     "source": "probe",
+     "to": "gallery",
+     "via": []
     },
     {
      "phase": "step"
@@ -1886,6 +2182,30 @@
      "source": "probe",
      "to": "karaoke",
      "via": []
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
     },
     {
      "phase": "step"
@@ -2074,6 +2394,12 @@
      "phase": "step"
     },
     {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
      "phase": "done"
     }
    ],
@@ -2144,6 +2470,42 @@
      "source": "probe",
      "to": "off",
      "via": []
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
     },
     {
      "phase": "step"
@@ -2272,6 +2634,36 @@
      "phase": "step"
     },
     {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
      "phase": "done"
     }
    ],
@@ -2286,8 +2678,86 @@
      "resumes": null,
      "skip": null,
      "source": "probe",
+     "to": "party-piano",
+     "via": []
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "done"
+    }
+   ],
+   "mode": "party-piano"
+  },
+  {
+   "events": [
+    {
+     "from": "party-piano",
+     "phase": "started",
+     "reapply": false,
+     "resumes": null,
+     "skip": null,
+     "source": "probe",
      "to": "piano",
      "via": []
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
     },
     {
      "phase": "step"
@@ -2366,6 +2836,36 @@
      "source": "probe",
      "to": "gallery",
      "via": []
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
     },
     {
      "phase": "step"

@@ -1333,17 +1333,17 @@
          "tag": "singalong"
         },
         {
-         "count": 6,
+         "count": 7,
          "facet": "moments",
          "tag": "lead_in"
         },
         {
-         "count": 3,
+         "count": 4,
          "facet": "moments",
          "tag": "lull"
         },
         {
-         "count": 4,
+         "count": 5,
          "facet": "moments",
          "tag": "waiting"
         },
@@ -1353,12 +1353,12 @@
          "tag": "aggressive"
         },
         {
-         "count": 26,
+         "count": 27,
          "facet": "moods",
          "tag": "bright"
         },
         {
-         "count": 10,
+         "count": 11,
          "facet": "moods",
          "tag": "calm"
         },
@@ -1368,27 +1368,27 @@
          "tag": "cosmic"
         },
         {
-         "count": 7,
+         "count": 8,
          "facet": "moods",
          "tag": "dark"
         },
         {
-         "count": 15,
+         "count": 16,
          "facet": "moods",
          "tag": "dreamy"
         },
         {
-         "count": 12,
+         "count": 13,
          "facet": "moods",
          "tag": "elegant"
         },
         {
-         "count": 27,
+         "count": 28,
          "facet": "moods",
          "tag": "euphoric"
         },
         {
-         "count": 8,
+         "count": 9,
          "facet": "moods",
          "tag": "fiery"
         },
@@ -1418,7 +1418,7 @@
          "tag": "liquid"
         },
         {
-         "count": 8,
+         "count": 9,
          "facet": "moods",
          "tag": "mellow"
         },
@@ -1428,12 +1428,12 @@
          "tag": "organic"
         },
         {
-         "count": 27,
+         "count": 28,
          "facet": "moods",
          "tag": "playful"
         },
         {
-         "count": 9,
+         "count": 10,
          "facet": "moods",
          "tag": "retro"
         },
@@ -1443,7 +1443,7 @@
          "tag": "tense"
         },
         {
-         "count": 14,
+         "count": 15,
          "facet": "moods",
          "tag": "warm"
         },
@@ -1463,32 +1463,37 @@
          "tag": "laser"
         },
         {
-         "count": 29,
+         "count": 3,
+         "facet": "parts",
+         "tag": "switched"
+        },
+        {
+         "count": 30,
          "facet": "sections",
          "tag": "chorus"
         },
         {
-         "count": 1,
+         "count": 2,
          "facet": "sections",
          "tag": "climax"
         },
         {
-         "count": 2,
+         "count": 3,
          "facet": "sections",
          "tag": "final_chorus"
         },
         {
-         "count": 21,
+         "count": 22,
          "facet": "sections",
          "tag": "instrumental"
         },
         {
-         "count": 9,
+         "count": 10,
          "facet": "sections",
          "tag": "outro"
         },
         {
-         "count": 19,
+         "count": 20,
          "facet": "sections",
          "tag": "verse"
         }
@@ -2429,20 +2434,67 @@
    "label": "main",
    "member": "main",
    "schema": {
-    "default": "follow",
-    "enum": [
-     "follow",
-     "suspended"
-    ],
-    "type": "string",
-    "x-ui": {
-     "advanced": true,
-     "help": "No screen here takes a pushed light mask, so this changes nothing",
-     "label": "Art brightness",
-     "labels": {
-      "follow": "Follows the time of day",
-      "suspended": "Stays as it was"
+    "oneOf": [
+     {
+      "const": "follow",
+      "x-ui": {
+       "label": "Follows the time of day"
+      }
+     },
+     {
+      "const": "suspended",
+      "x-ui": {
+       "label": "Stays as it was"
+      }
+     },
+     {
+      "default": 10,
+      "maximum": 100,
+      "minimum": 0,
+      "type": "integer",
+      "x-ui": {
+       "ends": {
+        "max": "Full",
+        "min": "Dark"
+       },
+       "help": "The art at this brightness whatever the room's light, for a mode with moving lights",
+       "label": "Set level",
+       "step": 1,
+       "unit": "%",
+       "widget": "slider"
+      }
+     },
+     {
+      "default": {
+       "uplift": 50
+      },
+      "properties": {
+       "uplift": {
+        "default": 50,
+        "maximum": 300,
+        "minimum": 0,
+        "type": "integer",
+        "x-ui": {
+         "label": "Brighter by",
+         "step": 5,
+         "unit": "%",
+         "widget": "slider"
+        }
+       }
+      },
+      "required": [
+       "uplift"
+      ],
+      "type": "object",
+      "x-ui": {
+       "help": "The art stays as it was when the mode started, this much brighter",
+       "label": "Brighter"
+      }
      }
+    ],
+    "x-ui": {
+     "help": "No screen here takes a pushed light mask, so this changes nothing",
+     "label": "Art brightness"
     }
    },
    "subsystem": "sensor_mask",

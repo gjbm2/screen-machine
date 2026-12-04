@@ -39,7 +39,7 @@
       "label": "Event",
       "icon": "sparkles",
       "voice": "event",
-      "_note": "The evening's background (owner, 2 Dec): background Sonos at a sensible volume (25), the art on the screens, the Hue lamps low and the DMX lights (the GigBARs' spots: slow gobos on the ceiling) following the music at the dinner feel (energy 0.15-0.45, no strobes, no beat flashes); no glitterball, no pinspots, AI listening off. The playlist is the owner's pick (4 Dec: \"this is playlist we want for 'event'\": Spotify's \"No 56 - Best of Soul Jazz Records\", 61 songs, about 3 h), started in its own order when Event is entered; not put back on leaving, so Party carries on with it, and a change of music by hand is left alone. Auto goes to Piano from here when the pianist plays (Piano's from) and back here 2 min after she stops; Piano pauses the music and puts it back where it was. The lights at half the dinner feel's intensity (owner, 4 Dec: \"energy level etc. for 'event' is a bit high from a lighting perspective. prob. 50% as intense\"): show.main's overrides halve its energy, lamp level and floor, and motion; Lights only keeps the feel as it is.",
+      "_note": "The evening's background (owner, 2 Dec): background Sonos at a sensible volume (25), the art on the screens, the Hue lamps low and the DMX lights (the GigBARs' spots: slow gobos on the ceiling) following the music at the dinner feel (energy 0.15-0.45, no strobes, no beat flashes); no glitterball, no pinspots, AI listening off. The playlist is the owner's pick (4 Dec: \"this is playlist we want for 'event'\": Spotify's \"No 56 - Best of Soul Jazz Records\", 61 songs, about 3 h), started in its own order when Event is entered; not put back on leaving, so Party carries on with it, and a change of music by hand is left alone. Auto goes to Piano from here when the pianist plays (Piano's from) and back here 2 min after she stops; Piano pauses the music and puts it back where it was. The lights at half the dinner feel's energy and movement (owner, 4 Dec: \"energy level etc. for 'event' is a bit high from a lighting perspective. prob. 50% as intense\"): show.main's overrides halve its energy and motion. Not its lamp level: halved too, on top of the 40% dimmer here, the spots ran at 7% (DMX 18) and could not be seen (owner: \"why aren't there any moving lights now in event mode?\"). Lights only keeps the feel as it is. The art at a set brightness, 7% (owner, 4 Dec: \"screens are a bit dark in event mode ... 50% brighter than they are now but it's a fixed level\": they were held at 4.6%, the room's-light value on entering; with moving lights the sensor jumps about, so Event no longer takes its level from it). Remembered like the volume: moved by hand in Event (the Screens row on the Lights page), it is that again when Event comes back.",
       "state": {
         "show.mic": {
           "set": true,
@@ -54,11 +54,6 @@
                 0.08,
                 0.22
               ],
-              "level": [
-                0.18,
-                0.3
-              ],
-              "floor": 0.12,
               "motion": [
                 0.01,
                 0.06
@@ -73,7 +68,10 @@
         },
         "screens": "art",
         "page": true,
-        "sensor_mask": "suspended",
+        "sensor_mask": {
+          "set": 7,
+          "remember": true
+        },
         "mirror_ball": "stopped",
         "hue": {
           "set": "dmx",

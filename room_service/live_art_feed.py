@@ -646,10 +646,13 @@ class LiveArtFeed:
         held = susp or s.get("held") is True or s.get("tier") == "hold"
         pushed = getattr(m, "pushed", None)
         p = pushed.get(st.sid) if isinstance(pushed, dict) else None
+        fixed = s.get("fixed") is not None             # a level the mode set (sensor_mask: <0-100>): the page shows
+        if fixed and callable(getattr(m, "shown", None)):   # that brightness, not the pushed one
+            p = m.shown(st.sid) or p
         ks = getattr(st.ctl, "kiosk_state", None)
         ks = ks.get("mask") if isinstance(ks, dict) else None
         if p is not None:
-            cur = (2, mask_key(p.as_dict() if hasattr(p, "as_dict") else p))
+            cur = (3 if fixed else 2, mask_key(p.as_dict() if hasattr(p, "as_dict") else p))
         elif isinstance(ks, dict) and ks.get("brightness") is not None:
             cur = (1, mask_key(ks))
         elif s.get("brightness") is not None:
@@ -661,6 +664,8 @@ class LiveArtFeed:
             return (cur[1] if cur else None), False
         if st.latch is not None and susp and not st.latch[2]:
             st.latch = None                        # a sensor hold turned into the show's suspension: take it now
+        if st.latch is not None and ((st.latch[0] == 3) != fixed or (fixed and cur is not None and cur[1] != st.latch[1])):
+            st.latch = None                        # the mode's own level came, went or changed: take what shows now
         if cur is not None and (st.latch is None or cur[0] > st.latch[0]):
             st.latch = (cur[0], cur[1], susp)
         return (st.latch[1] if st.latch else None), True

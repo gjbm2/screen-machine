@@ -3,13 +3,14 @@
 // glitterball, pinspots), with the hazer's tile among them (Lights/Hazer.tsx: show_service's haze, not a room target;
 // in the room whose effects list its socket, else the first). The hazer's socket (its smart plug) is that tile's On
 // switch, not a second tile (owner, 4 Dec). Operating only; setting them up is in Settings (the
-// light setup page).
+// light setup page). Under the dimmer and the haze: the screens' art brightness by hand (ArtBrightnessRow.tsx).
 
 import { ChevronRight } from "lucide-react";
 import { AppLink } from "@/components/nav/AppLink";
 import { lightSetupUrl } from "@/components/nav/appNav";
 import { HazeRow, HazerTile, type HazerSocket } from "@/pages/Lights/Hazer";
 import { hazerPresent, useHaze } from "@/pages/Lights/haze";
+import { ArtBrightnessRow } from "./ArtBrightnessRow";
 import { EffectsSection, onOff } from "./Effects";
 import { LightsSection } from "./Fixtures";
 import { rigLightIds } from "./lightStates";
@@ -110,6 +111,7 @@ export function LightsControls({
         />
       )}
       {hazer && <HazeRow api={haze.api} view={hazer} connected={connected} socket={socket} onView={haze.setView} />}
+      <ArtBrightnessRow api={api} status={status} describe={describe} connected={connected} addLog={addLog} reportError={reportError} />
       {!flat && groups.length === 0 && (
         <p className="px-1 text-base text-muted-foreground" data-testid="no-lights">
           No lights yet ·{" "}

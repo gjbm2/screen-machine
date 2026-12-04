@@ -95,3 +95,50 @@ def test_screens_follow_the_room_light_smoothed(tmp_path):
     asyncio.run(a.apply({"screens": a.normalize("screens", 55)}))
     assert north.levels[-1] == 0.55 and a.follow_now == {}
     assert a.normalize("screens", {"follow": "sensor", "smooth_s": 30})["smooth_s"] == 30.0
+
+
+def test_art_brightness_takes_a_level_and_lets_it_go(tmp_path):
+    """sensor_mask.main: a number is the art's brightness in %, held; a word after it lets it go; kept over a restart."""
+    import json
+
+    from room_service.adapters.room import SensorMaskAdapter
+
+    class Mask:
+        def __init__(self):
+            self.suspended_scopes, self.fixed, self.pushed = set(), {}, {}
+
+        suspended = property(lambda self: "main" in self.suspended_scopes)
+
+        def set_suspended(self, on, scope="main"):
+            (self.suspended_scopes.add if on else self.suspended_scopes.discard)(scope)
+
+        def set_fixed(self, level, scope="main", relative=False):
+            self.fixed.pop(scope, None) if level is None else self.fixed.__setitem__(scope, (relative, level))
+
+    m = Mask()
+    a = SensorMaskAdapter(m, tmp_path)
+    assert a.normalize("main", 7.2) == 7 and a.normalize("main", "follow") == "follow" and a.words("main", 7) == "7%"
+    assert a.normalize("main", {"uplift": 50.4}) == {"uplift": 50}
+    assert a.words("main", {"uplift": 50}) == "50% brighter than it was" and a.words("main", "suspended") == "Stays as it was"
+    for bad in (101, -1, True, "bright", {"uplift": 301}, {"uplift": 50, "x": 1}):
+        try:
+            a.normalize("main", bad)
+            raise AssertionError(bad)
+        except ValueError:
+            pass
+    assert asyncio.run(a.apply({"main": 7})).status == "ok"
+    assert m.fixed == {"main": (False, 0.07)} and m.suspended and asyncio.run(a.read(["main"]))["main"].value == 7
+    assert json.loads((tmp_path / "sensor_mask.json").read_text())["fixed"] == {"main": 7}
+    m2 = Mask()
+    b = SensorMaskAdapter(m2, tmp_path)
+    b.restore()                                              # a restart keeps the level
+    assert m2.fixed == {"main": (False, 0.07)} and m2.suspended and asyncio.run(b.read(["main"]))["main"].value == 7
+    asyncio.run(b.apply({"main": {"uplift": 50}}))           # relative: the held value, half as bright again
+    assert m2.fixed == {"main": (True, 1.5)} and m2.suspended
+    assert asyncio.run(b.read(["main"]))["main"].value == {"uplift": 50}
+    assert json.loads((tmp_path / "sensor_mask.json").read_text())["fixed"] == {"main": {"uplift": 50}}
+    asyncio.run(b.apply({"main": "suspended"}))              # a word lets the level go; the hold stays
+    assert m2.fixed == {} and m2.suspended and asyncio.run(b.read(["main"]))["main"].value == "suspended"
+    assert "fixed" not in json.loads((tmp_path / "sensor_mask.json").read_text())
+    asyncio.run(b.apply({"main": "follow"}))
+    assert not m2.suspended and asyncio.run(b.read(["main"]))["main"].value == "follow"

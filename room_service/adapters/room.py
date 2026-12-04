@@ -82,8 +82,15 @@ def _save(path: Path, data: dict) -> None:
 
 
 class SensorMaskAdapter(Adapter):
-    """sensor_mask.main: "follow" | "suspended". Room-wide, through the mask's set_suspended(). The file keeps the
-    held value per screen too, so after a restart while suspended the TV pages' welcome carries what they showed.
+    """sensor_mask.main: "follow" | "suspended" | 0-100 | {"uplift": %}. Room-wide, through the mask's set_suspended(). The file keeps
+    the held value per screen too, so after a restart while suspended the TV pages' welcome carries what they showed.
+
+    A number is the art's brightness in % of full, set by the mode (owner, 4 Dec: with moving lights "the sensor gets
+    confused and jumps around a bit ... we need to set to fixed lighting level"): the hold (the tint stays as it was,
+    the sensor is not followed) with that brightness in place of the held one (the mask's set_fixed()).
+    {"uplift": 50} is the hold with the held brightness half as bright again (0-300 %; owner: "a slider and a toggle
+    (relative uplift vs. absolute level) that I can set by mode"). "follow" or "suspended" after either lets it go:
+    the room's-light value is back. Kept in the file as "fixed" ({member: the value}).
 
     With mode zones (zones={room: [screens]}, room_service/zones.py) there is one member per zone too:
     sensor_mask.<room> holds only that room's screens, and "main" the screens in no zone. The file is then
@@ -112,11 +119,49 @@ class SensorMaskAdapter(Adapter):
             if hasattr(mask, "zone_of"):
                 mask.zone_of = {sid: r for r, ss in self.zones.items() for sid in ss}
 
+        self.levels: dict[str, Any] = {}            # member -> what a mode set for its art: % or {"uplift": %}
+
+    UPLIFT_MAX = 300
+
+    @staticmethod
+    def _is_level(value: Any) -> bool:
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+    @classmethod
+    def _uplift(cls, value: Any) -> int | None:
+        """The % of an {"uplift": %} value, else None."""
+        v = value.get("uplift") if isinstance(value, dict) and set(value) == {"uplift"} else None
+        return round(v) if cls._is_level(v) and 0 <= v <= cls.UPLIFT_MAX else None
+
     def _set(self, member: str, suspended: bool) -> None:
         if member == "main":
             self.mask.set_suspended(suspended)
         else:
             self.mask.set_suspended(suspended, scope=member)
+
+    def _put(self, member: str, value: Any) -> None:
+        """One member's value onto the mask: a level or an uplift holds and sets the brightness; a word lets it go
+        first."""
+        level, up = (round(value) if self._is_level(value) else None), self._uplift(value)
+        fix = getattr(self.mask, "set_fixed", None)
+        if callable(fix):
+            if level is not None:
+                fix(level / 100.0, scope=member)
+            elif up is not None:
+                fix(1.0 + up / 100.0, scope=member, relative=True)
+            else:
+                fix(None, scope=member)
+        own = level if level is not None else {"uplift": up} if up is not None else None
+        if own is None:
+            self.levels.pop(member, None)
+        else:
+            self.levels[member] = own
+        self._set(member, own is not None or value == "suspended")
+
+    def _now(self, member: str) -> Any:
+        if member in self.levels:
+            return self.levels[member]
+        return "suspended" if self._is_suspended(member) else "follow"
 
     def _is_suspended(self, member: str) -> bool:
         if member == "main":
@@ -135,8 +180,13 @@ class SensorMaskAdapter(Adapter):
             scopes = {"main": suspended}
         if any(scopes.values()):
             self._seed(saved.get("held"))
+        fixed = saved.get("fixed") if isinstance(saved.get("fixed"), dict) else {}
         for m, v in scopes.items():
-            self._set(m, v)
+            lv = fixed.get(m)
+            if v and ((self._is_level(lv) and 0 <= lv <= 100) or self._uplift(lv) is not None):
+                self._put(m, lv)
+            else:
+                self._set(m, v)
 
     def _seed(self, held: Any) -> None:
         """LM-1: put the held values back as what the pages show, for screens still configured with mask_push."""
@@ -155,38 +205,78 @@ class SensorMaskAdapter(Adapter):
 
     def value_schema(self, member: str) -> dict:
         follow = "Follows the time of day" if self.sensed is False else "Follows the room's light"
-        s = enum_schema(list(self.VALUES), "Art brightness", {"follow": follow, "suspended": "Stays as it was"})
-        s["x-ui"]["advanced"] = True
+        level = range_schema(0, 100, "Set level", "%", step=1, default=self._level_now(member), ends=("Dark", "Full"))
+        level["x-ui"]["help"] = "The art at this brightness whatever the room's light, for a mode with moving lights"
+        up = {"type": "object", "required": ["uplift"], "default": {"uplift": 50},
+              "x-ui": {"label": "Brighter",
+                       "help": "The art stays as it was when the mode started, this much brighter"},
+              "properties": {"uplift": range_schema(0, self.UPLIFT_MAX, "Brighter by", "%", step=5, default=50)}}
+        s: dict = {"x-ui": {"label": "Art brightness"},
+                   "oneOf": [{"const": "follow", "x-ui": {"label": follow}},
+                             {"const": "suspended", "x-ui": {"label": "Stays as it was"}},
+                             level, up]}
         if self.pushed is False:
             s["x-ui"]["help"] = "No screen here takes a pushed light mask, so this changes nothing"
         return s
 
+    def _level_now(self, member: str) -> int:
+        """Where "Set" starts when picked: the brightness the art has now (the scope's brightest screen), else 10."""
+        if self._is_level(self.levels.get(member)):
+            return self.levels[member]
+        shown, cfg = getattr(self.mask, "shown", None), getattr(self.mask, "cfg", None)
+        scope_of = getattr(self.mask, "scope_of", None)
+        vals = []
+        if callable(shown) and callable(scope_of) and cfg is not None:
+            for sid in getattr(cfg, "screens", None) or ():
+                v = shown(sid) if scope_of(sid) == member else None
+                if v is not None:
+                    vals.append(v.brightness)
+        return max(1, round(max(vals) * 100)) if vals else 10
+
     def normalize(self, member: str, value: Any) -> Any:
+        if self._is_level(value):
+            if not 0 <= value <= 100:
+                raise ValueError(f"art brightness is 0-100, got {value!r}")
+            return round(value)
+        if isinstance(value, dict):
+            up = self._uplift(value)
+            if up is None:
+                raise ValueError(f'an uplift is {{"uplift": 0-{self.UPLIFT_MAX}}} (% brighter than it was), '
+                                 f'got {value!r}')
+            return {"uplift": up}
         if value not in self.VALUES:
-            raise ValueError(f"{value!r} is not one of {list(self.VALUES)}")
+            raise ValueError(f'{value!r} is not one of {list(self.VALUES)}, a brightness 0-100 or {{"uplift": %}}')
         return value
+
+    def show(self, member: str, value: Any) -> str:
+        up = self._uplift(value)
+        return f"{value}%" if self._is_level(value) else f"{up}% brighter than it was" if up is not None else str(value)
+
+    def words(self, member: str, value: Any) -> str:
+        return self.show(member, value) if isinstance(value, dict) else super().words(member, value)
 
     def label(self, member: str) -> str:
         return f"Art brightness ({member})" if member in self.zones else member
 
     async def read(self, members: list[str]) -> dict[str, Reading]:
         if not self.zones:
-            return {"main": Reading("suspended" if self.mask.suspended else "follow")}
-        return {m: Reading("suspended" if self._is_suspended(m) else "follow") for m in members if m in self.members}
+            return {"main": Reading(self.levels["main"] if "main" in self.levels
+                                    else "suspended" if self.mask.suspended else "follow")}
+        return {m: Reading(self._now(m)) for m in members if m in self.members}
 
     async def apply(self, desired: dict[str, Any], opts: dict | None = None) -> Outcome:
         pushed = getattr(self.mask, "pushed", None) or {}
         src = getattr(self.mask, "pushed_source", None) or {}
         held = {sid: {**v.as_dict(), "source": src.get(sid)} for sid, v in pushed.items()}
+        fixed = lambda: {"fixed": dict(self.levels)} if self.levels else {}   # noqa: E731
         if not self.zones:
-            suspended = desired["main"] == "suspended"
-            self.mask.set_suspended(suspended)
-            _save(self.path, {"suspended": suspended, "held": held})
+            self._put("main", desired["main"])
+            _save(self.path, {"suspended": bool(self.mask.suspended), "held": held, **fixed()})
             return Outcome("ok", "", {"main": Outcome("ok")})
         ms = [m for m in desired if m in self.members]
         for m in ms:                         # one read-modify-write, no wait inside: zones never interleave here
-            self._set(m, desired[m] == "suspended")
-        _save(self.path, {"scopes": {m: self._is_suspended(m) for m in self.members}, "held": held})
+            self._put(m, desired[m])
+        _save(self.path, {"scopes": {m: self._is_suspended(m) for m in self.members}, "held": held, **fixed()})
         return Outcome("ok", "", {m: Outcome("ok") for m in ms})
 
 

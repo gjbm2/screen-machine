@@ -14,7 +14,10 @@
    too. `max_requests_per_s` caps the total on top of that.
 4. A value that moved beyond the deadbands is pushed as `mask.set` to every page
    of that screen, unless the screen is frozen (a cut is in progress) or the mode
-   has `sensor_mask: suspended`, in which case the last pushed value is held.
+   has `sensor_mask: suspended`, in which case the last pushed value is held. A mode may instead set the art's
+   brightness itself (owner 4 Dec): the hold, with a level of its own in place of the held brightness
+   (`sensor_mask: <0-100>`) or the held brightness lifted (`{"uplift": %}`); `fixed`, `shown()`. `pushed` stays the
+   room's-light value, so letting go puts it back.
 5. A failed fetch keeps the last mask (never resets to brightness 0).
 """
 
@@ -35,6 +38,8 @@ if TYPE_CHECKING:
     from .pages import PageHub
 
 log = logging.getLogger("room_service.mask")
+
+FIXED_TRANSITION_MS = 1000       # a level a mode sets (or lets go) eases in, as the page's own poll fade did
 
 
 @dataclass
@@ -76,6 +81,9 @@ class MaskPusher:
         self.rev: dict[str, int] = {}
         self.suspended_scopes: set[str] = set()     # "main" (screens in no zone) and zone room ids held now
         self.zone_of: dict[str, str] = {}           # screen -> its mode zone's room id (zones.py); none: "main"
+        self.fixed: dict[str, tuple[bool, float]] = {}   # scope -> what a mode set for its screens' art: (False, the
+                                                         # brightness 0..1) or (True, a gain on the room's-light one)
+        self._unsent: set[str] = set()              # screens whose shown mask changed during a cut (frozen)
         self.ws_connected = False
         self.ws_frames = 0
         self.lux_frames = 0
@@ -133,8 +141,76 @@ class MaskPusher:
                     self._maybe_push(screen)
             self.trigger()
 
+    # -- a level a mode sets (sensor_mask: <0-100>) -------------------------------
+    def fixed_for(self, screen: str) -> tuple[bool, float] | None:
+        return self.fixed.get(self.scope_of(screen))
+
+    def lit(self, screen: str, brightness: float) -> float:
+        """The brightness the page shows for a room's-light one: the mode's own level, or it lifted, else itself."""
+        f = self.fixed_for(screen)
+        if f is None:
+            return brightness
+        return min(1.0, max(0.0, brightness * f[1])) if f[0] else f[1]
+
+    def shown(self, screen: str) -> MaskValue | None:
+        """What the screen's pages show: the pushed mask, with the mode's own brightness in place of the room's
+        while its scope has one. With a level and nothing pushed yet: the level, in the last fetched tint (else none);
+        an uplift of nothing known is nothing."""
+        v = self.pushed.get(screen)
+        f = self.fixed_for(screen)
+        if f is None:
+            return v
+        v = v or self.latest.get(screen)
+        if v is None:
+            return None if f[0] else MaskValue(f[1], "#FFFFFF", 0.0)
+        return MaskValue(self.lit(screen, v.brightness), v.warm_hex, v.warm_alpha)
+
+    def set_fixed(self, value: float | None, scope: str = "main", relative: bool = False) -> None:
+        """The art's brightness for the scope's screens, whatever the room's light does next: `value` 0..1, or with
+        `relative` a gain on the room's-light brightness (1.5: half as bright again); None: the room's again (the
+        pushed value). Sent at once, held or not (a frozen screen gets it when its cut ends)."""
+        new = None if value is None else (True, max(0.0, float(value))) if relative \
+            else (False, min(1.0, max(0.0, float(value))))
+        if self.fixed.get(scope) == new:
+            return
+        if new is None:
+            self.fixed.pop(scope, None)
+        else:
+            self.fixed[scope] = new
+        where = "" if scope == "main" else f" ({scope})"
+        log.info("art brightness%s %s", where, "as the room's light" if new is None
+                 else f"x{new[1]:.2f} the room's" if new[0] else f"set to {new[1]:.3f}")
+        self._on_change()
+        for screen in self.cfg.screens:
+            if self.scope_of(screen) == scope:
+                self._resend(screen)
+
+    def _resend(self, screen: str) -> bool:
+        """Tell the screen's pages what they should show now (a level set or let go)."""
+        sc = self.cfg.screen(screen)
+        v = self.shown(screen)
+        if not sc or not sc.mask_push or v is None:
+            return False
+        if self._is_frozen(screen):
+            self._unsent.add(screen)
+            return False
+        self._unsent.discard(screen)
+        rev = self.rev.get(screen, 0) + 1
+        data = {"rev": rev, **v.as_dict(), "transition_ms": FIXED_TRANSITION_MS}
+        src = (getattr(self, "pushed_source", None) or {}).get(screen)
+        if src:
+            data["source"] = src
+        if self.pages.broadcast(screen, "mask.set", data) == 0:
+            return False             # nobody to tell: the next welcome carries it
+        self.rev[screen] = rev
+        self._on_push(screen, v.as_dict())
+        self._on_change()
+        return True
+
     def on_unfrozen(self, screen: str) -> None:
         """A cut finished: catch the page up with anything held during the freeze."""
+        if screen in self._unsent:
+            self._resend(screen)
         self._maybe_push(screen)
         self.trigger()
 
@@ -142,16 +218,18 @@ class MaskPusher:
         sc = self.cfg.screen(screen)
         if not sc or not sc.mask_push:
             return None
-        v = self.pushed.get(screen)
-        if v is None:
+        if screen not in self.pushed:
             self.trigger()            # a first page: fetch now rather than at the backstop
+        v = self.shown(screen)
+        if v is None:
             return None
         return {"rev": self.rev.get(screen, 0), **v.as_dict(), "transition_ms": self.mcfg.transition_ms}
 
     def status(self, screen: str) -> dict:
-        v = self.pushed.get(screen) or self.latest.get(screen)
+        v = self.shown(screen) or self.latest.get(screen)
         d = v.as_dict() if v else {"brightness": None, "warm_hex": None, "warm_alpha": None}
-        return {**d, "suspended": self.held(screen)}
+        fixed = v is not None and self.fixed_for(screen) is not None     # "fixed": the mode's own brightness shows
+        return {**d, "suspended": self.held(screen), **({"fixed": v.brightness} if fixed else {})}
 
     # -- push logic --------------------------------------------------------
     def _moved(self, old: MaskValue | None, new: MaskValue) -> bool:
@@ -171,12 +249,13 @@ class MaskPusher:
         if not self._moved(self.pushed.get(screen), new):
             return False
         rev = self.rev.get(screen, 0) + 1
-        data = {"rev": rev, **new.as_dict(), "transition_ms": self.mcfg.transition_ms}
+        wire = MaskValue(self.lit(screen, new.brightness), new.warm_hex, new.warm_alpha)
+        data = {"rev": rev, **wire.as_dict(), "transition_ms": self.mcfg.transition_ms}
         if self.pages.broadcast(screen, "mask.set", data) == 0:
             return False             # nobody to tell; push again when a page is back
         self.rev[screen] = rev
         self.pushed[screen] = new
-        self._on_push(screen, new.as_dict())
+        self._on_push(screen, wire.as_dict())
         self._on_change()
         return True
 

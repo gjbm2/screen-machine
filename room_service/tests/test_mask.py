@@ -206,3 +206,35 @@ async def test_production_rate_is_at_most_one_fetch_per_second_per_screen(make_h
     assert gaps and min(gaps) >= 0.95, gaps
     assert len(reqs) <= 4, f"{len(reqs)} GETs in ~2.6 s"
     assert pushed_at is not None and pushed_at < 1.3, pushed_at
+
+
+async def test_a_level_the_mode_sets_shows_at_once_and_lets_go(harness: Harness):
+    """sensor_mask: <0-100> (owner, 4 Dec): the art at that brightness while held, whatever the room's light; the
+    room's-light value is kept and comes back when the level is let go."""
+    h = harness
+    page = await h.page()
+    await first_mask(page)                                 # 0.5 from the room's light
+    h.svc.mask.set_fixed(0.07)
+    h.svc.mask.set_suspended(True)
+    m = await page.wait_for("mask.set", lambda d: d["rev"] == 2)
+    assert m["brightness"] == 0.07
+    h.flask.set_mask("devtest", brightness=0.1)            # the light moves: held, nothing sent
+    await h.flask.lux(1)
+    await no_new_mask(page, 2, 0.4)
+    st, body = await h.api("GET", "/api/v1/status")
+    mask = body["screens"]["devtest"]["mask"]
+    assert mask["brightness"] == 0.07 and mask["fixed"] == 0.07 and mask["suspended"] is True
+    viewer = await h.page(role="viewer")
+    assert viewer.welcome["mask"]["brightness"] == 0.07    # a page that opens now shows it too
+    h.svc.mask.set_fixed(None)                             # let go, still held: the value it held
+    m = await page.wait_for("mask.set", lambda d: d["rev"] == 3)
+    assert m["brightness"] == 0.5 and "fixed" not in h.svc.mask.status("devtest")
+    h.svc.mask.set_fixed(1.5, relative=True)               # an uplift: the held value, half as bright again
+    m = await page.wait_for("mask.set", lambda d: d["rev"] == 4)
+    assert m["brightness"] == 0.75 and h.svc.mask.status("devtest")["fixed"] == 0.75
+    assert h.svc.mask.pushed["devtest"].brightness == 0.5  # the room's-light value is kept
+    h.svc.mask.set_fixed(None)
+    await page.wait_for("mask.set", lambda d: d["rev"] == 5 and d["brightness"] == 0.5)
+    h.svc.mask.set_suspended(False)
+    m = await page.wait_for("mask.set", lambda d: d["rev"] == 6)
+    assert m["brightness"] == 0.1

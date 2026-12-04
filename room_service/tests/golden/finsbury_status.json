@@ -2,17 +2,8 @@
  "config": {
   "error": null,
   "pending_targets": [],
-  "revision": "f4e21ac198b1",
+  "revision": "6e0ed7a06272",
   "warnings": [
-   {
-    "code": "placeholder_values_unchecked",
-    "level": "warning",
-    "message": "'blinds': a placeholder with no values in its device config; its values aren't checked",
-    "mode": null,
-    "path": "",
-    "target": null,
-    "text": "This device isn't set up yet, so its choices can't be checked"
-   },
    {
     "code": "placeholder_values_unchecked",
     "level": "warning",
@@ -111,56 +102,30 @@
   }
  },
  "mode": {
-  "current": "gallery",
+  "current": null,
   "default": "gallery",
-  "entered": [
-   "gallery"
-  ],
-  "last_transition": {
-   "detail": "",
-   "finished_age_s": "<scrubbed>",
-   "fired": [],
-   "from": null,
-   "id": "t-<id>",
-   "phase": "done",
-   "reapply": false,
-   "resumes": null,
-   "rule": 2,
-   "source": "boot",
-   "started_age_s": "<scrubbed>",
-   "status": "partial",
-   "steps": [
-    {
-     "action": "set AI off",
-     "detail": "show_service unreachable (Cannot connect to host 127.0.0.1:<port> ssl:default [Connect call failed ('127.0.0.1', 1)])",
-     "id": "i0",
-     "kind": "set",
-     "status": "failed",
-     "step": 1,
-     "subsystem": "show.ai",
-     "value": false
-    },
-    {
-     "action": "set stopped",
-     "detail": "no adapter",
-     "id": "i1",
-     "kind": "set",
-     "reason": "unavailable",
-     "status": "skipped",
-     "step": 1,
-     "subsystem": "mirror_ball.main",
-     "value": "stopped"
-    }
-   ],
-   "to": "gallery",
-   "via": []
-  },
+  "entered": [],
+  "last_transition": null,
   "leaving": [],
   "modes_error": null,
   "rooms_error": null,
-  "since_age_s": "<scrubbed>",
-  "target": null,
-  "transition": null,
+  "since_age_s": null,
+  "target": "gallery",
+  "transition": {
+   "detail": "",
+   "fired": [],
+   "from": null,
+   "id": "t-<id>",
+   "phase": "running",
+   "reapply": false,
+   "resumes": null,
+   "source": "boot",
+   "started_age_s": "<scrubbed>",
+   "status": "running",
+   "steps": [],
+   "to": "gallery",
+   "via": []
+  },
   "via": []
  },
  "rooms": [
@@ -185,6 +150,22 @@
       "pinspots.level",
       "pinspots.flash"
      ]
+    },
+    {
+     "power": "plug.smart-plug-hazer",
+     "settings": []
+    },
+    {
+     "power": "plug.smart-plug-a-xmas-lights",
+     "settings": []
+    },
+    {
+     "power": "plug.gigbar-ne",
+     "settings": []
+    },
+    {
+     "power": "plug.gigbar-se",
+     "settings": []
     }
    ],
    "id": "drawing-room",
@@ -762,7 +743,8 @@
    "believed": {
     "glitterball": null,
     "light_scenes": null,
-    "pinspots": null
+    "pinspots": null,
+    "xmas-lights": null
    },
    "dry_run": false,
    "kind": "level",
@@ -796,6 +778,19 @@
      "settled": null
     },
     "pinspots": {
+     "age_s": null,
+     "believed": null,
+     "confidence": "unknown",
+     "desired": null,
+     "drift": null,
+     "inflight": null,
+     "moving": false,
+     "policy": null,
+     "retry": null,
+     "sent_age_s": null,
+     "settled": null
+    },
+    "xmas-lights": {
      "age_s": null,
      "believed": null,
      "confidence": "unknown",
@@ -937,14 +932,14 @@
      "age_s": null,
      "believed": null,
      "confidence": "unknown",
-     "desired": "stopped",
+     "desired": null,
      "drift": null,
      "inflight": null,
      "moving": false,
-     "policy": "respect",
+     "policy": null,
      "retry": null,
      "sent_age_s": null,
-     "settled": false
+     "settled": null
     }
    }
   },
@@ -990,53 +985,53 @@
   "page": {
    "available": true,
    "believed": {
-    "devtest.timed_reload": true,
-    "north-screen.timed_reload": true,
-    "south-screen.timed_reload": true
+    "devtest.timed_reload": null,
+    "north-screen.timed_reload": null,
+    "south-screen.timed_reload": null
    },
    "dry_run": false,
    "kind": "level",
    "last_error": null,
-   "last_ok_age_s": "<scrubbed>",
+   "last_ok_age_s": null,
    "members": {
     "devtest.timed_reload": {
-     "age_s": "<scrubbed>",
-     "believed": true,
-     "confidence": "confirmed",
-     "desired": true,
+     "age_s": null,
+     "believed": null,
+     "confidence": "unknown",
+     "desired": null,
      "drift": null,
      "inflight": null,
      "moving": false,
-     "policy": "respect",
+     "policy": null,
      "retry": null,
      "sent_age_s": null,
-     "settled": true
+     "settled": null
     },
     "north-screen.timed_reload": {
-     "age_s": "<scrubbed>",
-     "believed": true,
-     "confidence": "confirmed",
-     "desired": true,
+     "age_s": null,
+     "believed": null,
+     "confidence": "unknown",
+     "desired": null,
      "drift": null,
      "inflight": null,
      "moving": false,
-     "policy": "respect",
+     "policy": null,
      "retry": null,
      "sent_age_s": null,
-     "settled": true
+     "settled": null
     },
     "south-screen.timed_reload": {
-     "age_s": "<scrubbed>",
-     "believed": true,
-     "confidence": "confirmed",
-     "desired": true,
+     "age_s": null,
+     "believed": null,
+     "confidence": "unknown",
+     "desired": null,
      "drift": null,
      "inflight": null,
      "moving": false,
-     "policy": "respect",
+     "policy": null,
      "retry": null,
      "sent_age_s": null,
-     "settled": true
+     "settled": null
     }
    }
   },
@@ -1109,91 +1104,149 @@
   },
   "plug": {
    "available": true,
-   "believed": {},
-   "dry_run": false,
-   "kind": "level",
-   "last_error": null,
-   "last_ok_age_s": null,
-   "members": {}
-  },
-  "screens": {
-   "available": true,
    "believed": {
-    "devtest": "art",
-    "north-screen": "art",
-    "south-screen": "art"
+    "gigbar-ne": null,
+    "gigbar-se": null,
+    "smart-plug-a-xmas-lights": null,
+    "smart-plug-hazer": null
    },
    "dry_run": false,
    "kind": "level",
    "last_error": null,
-   "last_ok_age_s": "<scrubbed>",
+   "last_ok_age_s": null,
+   "members": {
+    "gigbar-ne": {
+     "age_s": null,
+     "believed": null,
+     "confidence": "unknown",
+     "desired": null,
+     "drift": null,
+     "inflight": null,
+     "moving": false,
+     "policy": null,
+     "retry": null,
+     "sent_age_s": null,
+     "settled": null
+    },
+    "gigbar-se": {
+     "age_s": null,
+     "believed": null,
+     "confidence": "unknown",
+     "desired": null,
+     "drift": null,
+     "inflight": null,
+     "moving": false,
+     "policy": null,
+     "retry": null,
+     "sent_age_s": null,
+     "settled": null
+    },
+    "smart-plug-a-xmas-lights": {
+     "age_s": null,
+     "believed": null,
+     "confidence": "unknown",
+     "desired": null,
+     "drift": null,
+     "inflight": null,
+     "moving": false,
+     "policy": null,
+     "retry": null,
+     "sent_age_s": null,
+     "settled": null
+    },
+    "smart-plug-hazer": {
+     "age_s": null,
+     "believed": null,
+     "confidence": "unknown",
+     "desired": null,
+     "drift": null,
+     "inflight": null,
+     "moving": false,
+     "policy": null,
+     "retry": null,
+     "sent_age_s": null,
+     "settled": null
+    }
+   }
+  },
+  "screens": {
+   "available": true,
+   "believed": {
+    "devtest": null,
+    "north-screen": null,
+    "south-screen": null
+   },
+   "dry_run": false,
+   "kind": "level",
+   "last_error": null,
+   "last_ok_age_s": null,
    "members": {
     "devtest": {
-     "age_s": "<scrubbed>",
-     "believed": "art",
-     "confidence": "confirmed",
-     "desired": "art",
+     "age_s": null,
+     "believed": null,
+     "confidence": "unknown",
+     "desired": null,
      "drift": null,
      "inflight": null,
      "moving": false,
-     "policy": "respect",
+     "policy": null,
      "retry": null,
      "sent_age_s": null,
-     "settled": true
+     "settled": null
     },
     "north-screen": {
-     "age_s": "<scrubbed>",
-     "believed": "art",
-     "confidence": "confirmed",
-     "desired": "art",
+     "age_s": null,
+     "believed": null,
+     "confidence": "unknown",
+     "desired": null,
      "drift": null,
      "inflight": null,
      "moving": false,
-     "policy": "respect",
+     "policy": null,
      "retry": null,
      "sent_age_s": null,
-     "settled": true
+     "settled": null
     },
     "south-screen": {
-     "age_s": "<scrubbed>",
-     "believed": "art",
-     "confidence": "confirmed",
-     "desired": "art",
+     "age_s": null,
+     "believed": null,
+     "confidence": "unknown",
+     "desired": null,
      "drift": null,
      "inflight": null,
      "moving": false,
-     "policy": "respect",
+     "policy": null,
      "retry": null,
      "sent_age_s": null,
-     "settled": true
+     "settled": null
     }
    }
   },
   "sensor_mask": {
    "available": true,
-   "believed": "follow",
+   "believed": null,
    "dry_run": false,
    "kind": "level",
    "last_error": null,
-   "last_ok_age_s": "<scrubbed>",
+   "last_ok_age_s": null,
    "members": {
     "main": {
-     "age_s": "<scrubbed>",
-     "believed": "follow",
-     "confidence": "confirmed",
-     "desired": "follow",
+     "age_s": null,
+     "believed": null,
+     "confidence": "unknown",
+     "desired": null,
      "drift": null,
      "inflight": null,
      "moving": false,
-     "policy": "respect",
+     "policy": null,
      "retry": null,
      "sent_age_s": null,
-     "settled": true
+     "settled": null
     }
    }
   },
   "show": {
-   "available": false,
+   "available": true,
    "believed": {
     "ai": null,
     "main": null,
@@ -1201,32 +1254,21 @@
    },
    "dry_run": false,
    "kind": "level",
-   "last_error": "read: show_service unreachable (Cannot connect to host 127.0.0.1:<port> ssl:default [Connect call failed ('127.0.0.1', 1)])",
+   "last_error": null,
    "last_ok_age_s": null,
    "members": {
     "ai": {
      "age_s": null,
      "believed": null,
      "confidence": "unknown",
-     "desired": false,
+     "desired": null,
      "drift": null,
-     "inflight": {
-      "until_s": "<scrubbed>",
-      "value": false
-     },
+     "inflight": null,
      "moving": false,
-     "policy": "respect",
-     "retry": {
-      "attempts": 0,
-      "explained": [
-       false
-      ],
-      "final": false,
-      "next_in_s": "<scrubbed>",
-      "why": "show_service unreachable (Cannot connect to host 127.0.0.1:<port> ssl:default [Connect call failed ('127.0.0.1', 1)])"
-     },
-     "sent_age_s": "<scrubbed>",
-     "settled": false
+     "policy": null,
+     "retry": null,
+     "sent_age_s": null,
+     "settled": null
     },
     "main": {
      "age_s": null,

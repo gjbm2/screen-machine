@@ -393,7 +393,8 @@ class MaskArbiter(MaskPusher):
             return False
         m = s.mask
         rev = self.rev.get(screen, 0) + 1
-        data = {"rev": rev, "brightness": round(m["brightness"], 4), "warm_hex": m["warm_hex"],
+        base = round(m["brightness"], 4)           # a brightness the mode set: the page shows it (lit), `pushed`
+        data = {"rev": rev, "brightness": round(self.lit(screen, base), 4), "warm_hex": m["warm_hex"],   # keeps the room's
                 "warm_alpha": round(m["warm_alpha"], 4), "transition_ms": s.transition_ms,
                 "source": m.get("source")}
         if self.pages.broadcast(screen, "mask.set", data) == 0:
@@ -401,7 +402,7 @@ class MaskArbiter(MaskPusher):
             return False
         now = self._clock()
         self.rev[screen] = rev
-        value = MaskValue(brightness=data["brightness"], warm_hex=data["warm_hex"], warm_alpha=data["warm_alpha"])
+        value = MaskValue(brightness=base, warm_hex=data["warm_hex"], warm_alpha=data["warm_alpha"])
         self.pushed[screen] = value
         self.pushed_source[screen] = m.get("source")
         sh.sent(s, t)
@@ -415,7 +416,7 @@ class MaskArbiter(MaskPusher):
         self.counts[f"sent_{s.kind}"] += 1
         if deferred:
             self.counts["sent_deferred"] += 1
-        self._on_push(screen, value.as_dict())
+        self._on_push(screen, {**value.as_dict(), "brightness": data["brightness"]})
         self._on_change()
         return True
 

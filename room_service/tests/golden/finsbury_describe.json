@@ -42,6 +42,15 @@
      "widget": "checkbox"
     }
    },
+   "remember": {
+    "default": false,
+    "type": "boolean",
+    "x-ui": {
+     "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+     "label": "Remember a change by hand",
+     "widget": "checkbox"
+    }
+   },
    "restore": {
     "default": false,
     "type": "boolean",
@@ -111,7 +120,11 @@
    "pinspots.main",
    "pinspots.colour",
    "pinspots.level",
-   "pinspots.flash"
+   "pinspots.flash",
+   "plug.smart-plug-hazer",
+   "plug.smart-plug-a-xmas-lights",
+   "plug.gigbar-ne",
+   "plug.gigbar-se"
   ],
   "drawing-room:hue": [
    "hue.ne",
@@ -149,6 +162,12 @@
    "pinspots.level",
    "pinspots.flash"
   ],
+  "drawing-room:plug": [
+   "plug.smart-plug-hazer",
+   "plug.smart-plug-a-xmas-lights",
+   "plug.gigbar-ne",
+   "plug.gigbar-se"
+  ],
   "drawing-room:screens": [
    "screens.north-screen",
    "screens.south-screen"
@@ -185,6 +204,7 @@
   "drawing-room:mirror_ball_motor",
   "drawing-room:page",
   "drawing-room:pinspots",
+  "drawing-room:plug",
   "drawing-room:screens",
   "drawing-room:sensors",
   "drawing-room:sonos",
@@ -209,12 +229,14 @@
       "items": {
        "enum": [
         "gallery",
+        "event",
         "live-test",
         "piano",
         "off",
         "lights-only",
         "ambient",
         "party",
+        "party-piano",
         "disco",
         "karaoke"
        ],
@@ -230,12 +252,14 @@
       "enum": [
        "previous",
        "gallery",
+       "event",
        "live-test",
        "piano",
        "off",
        "lights-only",
        "ambient",
        "party",
+       "party-piano",
        "disco",
        "karaoke"
       ],
@@ -335,42 +359,6 @@
   "ambient": {
    "description": "",
    "entries": {
-    "blinds.ch02": {
-     "from": "ambient",
-     "max_age_s": "<scrubbed>",
-     "opts": {},
-     "policy": "enforce",
-     "restore": true,
-     "selector": "drawing-room:blinds",
-     "store_if": [],
-     "value": 100,
-     "verb": "set+restore",
-     "words": "100"
-    },
-    "blinds.ch03": {
-     "from": "ambient",
-     "max_age_s": "<scrubbed>",
-     "opts": {},
-     "policy": "enforce",
-     "restore": true,
-     "selector": "drawing-room:blinds",
-     "store_if": [],
-     "value": 100,
-     "verb": "set+restore",
-     "words": "100"
-    },
-    "blinds.ch14": {
-     "from": "ambient",
-     "max_age_s": "<scrubbed>",
-     "opts": {},
-     "policy": "enforce",
-     "restore": true,
-     "selector": "drawing-room:blinds",
-     "store_if": [],
-     "value": 100,
-     "verb": "set+restore",
-     "words": "100"
-    },
     "brightness.screens": {
      "from": "ambient",
      "max_age_s": null,
@@ -505,6 +493,54 @@
      "selector": "page",
      "store_if": [],
      "value": false,
+     "verb": "set",
+     "words": "Off"
+    },
+    "plug.gigbar-ne": {
+     "from": "ambient",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.gigbar-ne",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
+    },
+    "plug.gigbar-se": {
+     "from": "ambient",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.gigbar-se",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
+    },
+    "plug.smart-plug-a-xmas-lights": {
+     "from": "ambient",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.smart-plug-a-xmas-lights",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
+    },
+    "plug.smart-plug-hazer": {
+     "from": "ambient",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.smart-plug-hazer",
+     "store_if": [],
+     "value": "off",
      "verb": "set",
      "words": "Off"
     },
@@ -649,48 +685,12 @@
     "log.info"
    ],
    "on_room_page": "main",
-   "order": 5,
+   "order": 6,
    "voice": "ambient"
   },
   "disco": {
    "description": "",
    "entries": {
-    "blinds.ch02": {
-     "from": "disco",
-     "max_age_s": "<scrubbed>",
-     "opts": {},
-     "policy": "enforce",
-     "restore": true,
-     "selector": "drawing-room:blinds",
-     "store_if": [],
-     "value": 100,
-     "verb": "set+restore",
-     "words": "100"
-    },
-    "blinds.ch03": {
-     "from": "disco",
-     "max_age_s": "<scrubbed>",
-     "opts": {},
-     "policy": "enforce",
-     "restore": true,
-     "selector": "drawing-room:blinds",
-     "store_if": [],
-     "value": 100,
-     "verb": "set+restore",
-     "words": "100"
-    },
-    "blinds.ch14": {
-     "from": "disco",
-     "max_age_s": "<scrubbed>",
-     "opts": {},
-     "policy": "enforce",
-     "restore": true,
-     "selector": "drawing-room:blinds",
-     "store_if": [],
-     "value": 100,
-     "verb": "set+restore",
-     "words": "100"
-    },
     "brightness.lamps": {
      "from": "disco",
      "max_age_s": null,
@@ -750,6 +750,18 @@
      "policy": "respect",
      "restore": true,
      "selector": "director.pinspots",
+     "store_if": [],
+     "value": true,
+     "verb": "set+restore",
+     "words": "The art director uses it"
+    },
+    "director.xmas-lights": {
+     "from": "disco",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "director.xmas-lights",
      "store_if": [],
      "value": true,
      "verb": "set+restore",
@@ -935,6 +947,54 @@
      "verb": "set+restore",
      "words": "on"
     },
+    "plug.gigbar-ne": {
+     "from": "disco",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.gigbar-ne",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
+    },
+    "plug.gigbar-se": {
+     "from": "disco",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.gigbar-se",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
+    },
+    "plug.smart-plug-a-xmas-lights": {
+     "from": "disco",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.smart-plug-a-xmas-lights",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
+    },
+    "plug.smart-plug-hazer": {
+     "from": "disco",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.smart-plug-hazer",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
+    },
     "screens.devtest": {
      "from": "disco",
      "max_age_s": null,
@@ -1070,6 +1130,18 @@
      "verb": "set+restore",
      "words": "Listens in this mode"
     },
+    "sonos.drawing-room.volume": {
+     "from": "disco",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "ignore",
+     "restore": true,
+     "selector": "sonos.drawing-room.volume",
+     "store_if": [],
+     "value": 50,
+     "verb": "set+restore",
+     "words": "50"
+    },
     "tv.north-screen": {
      "from": "disco",
      "max_age_s": null,
@@ -1104,12 +1176,389 @@
     "log.info"
    ],
    "on_room_page": "main",
-   "order": 7,
+   "order": 9,
    "voice": "disco"
+  },
+  "event": {
+   "description": "",
+   "entries": {
+    "brightness.lamps": {
+     "from": "event",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "brightness.lamps",
+     "store_if": [],
+     "value": 40,
+     "verb": "set+restore",
+     "words": "40%"
+    },
+    "director.glitterball": {
+     "from": "event",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "director.glitterball",
+     "store_if": [],
+     "value": false,
+     "verb": "set",
+     "words": "Left to the room"
+    },
+    "director.pinspots": {
+     "from": "event",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "director.pinspots",
+     "store_if": [],
+     "value": false,
+     "verb": "set",
+     "words": "Left to the room"
+    },
+    "hue.ne": {
+     "from": "event",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "hue",
+     "store_if": [],
+     "value": "dmx",
+     "verb": "set+restore",
+     "words": "dmx"
+    },
+    "hue.nw": {
+     "from": "event",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "hue",
+     "store_if": [],
+     "value": "dmx",
+     "verb": "set+restore",
+     "words": "dmx"
+    },
+    "hue.se": {
+     "from": "event",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "hue",
+     "store_if": [],
+     "value": "dmx",
+     "verb": "set+restore",
+     "words": "dmx"
+    },
+    "hue.sw": {
+     "from": "event",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "hue",
+     "store_if": [],
+     "value": "dmx",
+     "verb": "set+restore",
+     "words": "dmx"
+    },
+    "light.par-left": {
+     "from": "event",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "light",
+     "store_if": [],
+     "value": "dmx",
+     "verb": "set+restore",
+     "words": "Follows the music"
+    },
+    "light.par-right": {
+     "from": "event",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "light",
+     "store_if": [],
+     "value": "dmx",
+     "verb": "set+restore",
+     "words": "Follows the music"
+    },
+    "mirror_ball.main": {
+     "from": "event",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "mirror_ball",
+     "store_if": [],
+     "value": "stopped",
+     "verb": "set",
+     "words": "stopped"
+    },
+    "page.devtest.timed_reload": {
+     "from": "event",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "page",
+     "store_if": [],
+     "value": true,
+     "verb": "set",
+     "words": "On"
+    },
+    "page.north-screen.timed_reload": {
+     "from": "event",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "page",
+     "store_if": [],
+     "value": true,
+     "verb": "set",
+     "words": "On"
+    },
+    "page.south-screen.timed_reload": {
+     "from": "event",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "page",
+     "store_if": [],
+     "value": true,
+     "verb": "set",
+     "words": "On"
+    },
+    "pinspots.main": {
+     "from": "event",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "pinspots.main",
+     "store_if": [],
+     "value": "off",
+     "verb": "set+restore",
+     "words": "off"
+    },
+    "plug.gigbar-ne": {
+     "from": "event",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.gigbar-ne",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
+    },
+    "plug.gigbar-se": {
+     "from": "event",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.gigbar-se",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
+    },
+    "plug.smart-plug-a-xmas-lights": {
+     "from": "event",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.smart-plug-a-xmas-lights",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
+    },
+    "plug.smart-plug-hazer": {
+     "from": "event",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.smart-plug-hazer",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
+    },
+    "screens.devtest": {
+     "from": "event",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "screens",
+     "store_if": [],
+     "value": "art",
+     "verb": "set",
+     "words": "Art"
+    },
+    "screens.north-screen": {
+     "from": "event",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "screens",
+     "store_if": [],
+     "value": "art",
+     "verb": "set",
+     "words": "Art"
+    },
+    "screens.south-screen": {
+     "from": "event",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "screens",
+     "store_if": [],
+     "value": "art",
+     "verb": "set",
+     "words": "Art"
+    },
+    "sensor_mask.main": {
+     "from": "event",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "sensor_mask",
+     "store_if": [],
+     "value": 7,
+     "verb": "set",
+     "words": "7%"
+    },
+    "show.ai": {
+     "from": "event",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "show.ai",
+     "store_if": [],
+     "value": false,
+     "verb": "set",
+     "words": "Off"
+    },
+    "show.main": {
+     "from": "event",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "ignore",
+     "restore": true,
+     "selector": "show.main",
+     "store_if": [],
+     "value": {
+      "listening": true,
+      "overrides": {
+       "energy": [
+        0.08,
+        0.22
+       ],
+       "motion": [
+        0.01,
+        0.06
+       ]
+      },
+      "vibe": "dinner"
+     },
+     "verb": "set+restore",
+     "words": "Dinner \u00b7 listening \u00b7 fine-tuned"
+    },
+    "show.mic": {
+     "from": "event",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "show.mic",
+     "store_if": [],
+     "value": true,
+     "verb": "set+restore",
+     "words": "Listens in this mode"
+    },
+    "sonos.drawing-room.playback": {
+     "from": "event",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "ignore",
+     "restore": false,
+     "selector": "sonos.drawing-room.playback",
+     "store_if": [],
+     "value": {
+      "spotify_link": "https://open.spotify.com/playlist/3FGA5lwsZWBGJfc9boTzPb"
+     },
+     "verb": "set",
+     "words": "{\"spotify_link\":\"https://open.spotify.com/playlist/3FGA5lwsZWBGJfc9boTzPb\"}"
+    },
+    "sonos.drawing-room.volume": {
+     "from": "event",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "ignore",
+     "restore": true,
+     "selector": "sonos.drawing-room.volume",
+     "store_if": [],
+     "value": 25,
+     "verb": "set+restore",
+     "words": "25"
+    }
+   },
+   "icon": "sparkles",
+   "label": "Event",
+   "on_enter": [
+    "log.info"
+   ],
+   "on_exit": [],
+   "on_room_page": "main",
+   "order": 1,
+   "voice": "event"
   },
   "gallery": {
    "description": "",
    "entries": {
+    "light.par-left": {
+     "from": "gallery",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "light",
+     "store_if": [],
+     "value": "off",
+     "verb": "set",
+     "words": "Off"
+    },
+    "light.par-right": {
+     "from": "gallery",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "light",
+     "store_if": [],
+     "value": "off",
+     "verb": "set",
+     "words": "Off"
+    },
     "mirror_ball.main": {
      "from": "gallery",
      "max_age_s": null,
@@ -1157,6 +1606,54 @@
      "value": true,
      "verb": "set",
      "words": "On"
+    },
+    "plug.gigbar-ne": {
+     "from": "gallery",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.gigbar-ne",
+     "store_if": [],
+     "value": "off",
+     "verb": "set",
+     "words": "Off"
+    },
+    "plug.gigbar-se": {
+     "from": "gallery",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.gigbar-se",
+     "store_if": [],
+     "value": "off",
+     "verb": "set",
+     "words": "Off"
+    },
+    "plug.smart-plug-a-xmas-lights": {
+     "from": "gallery",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.smart-plug-a-xmas-lights",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
+    },
+    "plug.smart-plug-hazer": {
+     "from": "gallery",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.smart-plug-hazer",
+     "store_if": [],
+     "value": "off",
+     "verb": "set",
+     "words": "Off"
     },
     "screens.devtest": {
      "from": "gallery",
@@ -1265,6 +1762,18 @@
      "policy": "respect",
      "restore": true,
      "selector": "director.pinspots",
+     "store_if": [],
+     "value": true,
+     "verb": "set+restore",
+     "words": "The art director uses it"
+    },
+    "director.xmas-lights": {
+     "from": "karaoke",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "director.xmas-lights",
      "store_if": [],
      "value": true,
      "verb": "set+restore",
@@ -1426,6 +1935,54 @@
      "verb": "set+restore",
      "words": "off"
     },
+    "plug.gigbar-ne": {
+     "from": "karaoke",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.gigbar-ne",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
+    },
+    "plug.gigbar-se": {
+     "from": "karaoke",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.gigbar-se",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
+    },
+    "plug.smart-plug-a-xmas-lights": {
+     "from": "karaoke",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.smart-plug-a-xmas-lights",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
+    },
+    "plug.smart-plug-hazer": {
+     "from": "karaoke",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.smart-plug-hazer",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
+    },
     "screens.devtest": {
      "from": "karaoke",
      "max_age_s": null,
@@ -1517,6 +2074,39 @@
      "verb": "set+restore",
      "words": "Listens in this mode"
     },
+    "sonos.drawing-room.playback": {
+     "from": "karaoke",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "ignore",
+     "restore": true,
+     "selector": "sonos.drawing-room.playback",
+     "skip_if": {
+      "sonos.drawing-room.playback": [
+       {
+        "uri": "http://*/show/api/v1/piano/audio/*"
+       },
+       {
+        "uri": "x-rincon-mp3radio://*/show/api/v1/piano/stream/*"
+       },
+       {
+        "uri": "http://*/show/api/v1/piano/stream/*"
+       },
+       {
+        "uri": "http://*/audio/*"
+       }
+      ]
+     },
+     "store_if": [
+      "favourite",
+      "sonos_playlist",
+      "spotify_link",
+      "uri"
+     ],
+     "value": "paused",
+     "verb": "set+restore",
+     "words": "paused"
+    },
     "sonos.drawing-room.volume": {
      "from": "karaoke",
      "max_age_s": null,
@@ -1563,7 +2153,7 @@
     "log.info"
    ],
    "on_room_page": "main",
-   "order": 8,
+   "order": 10,
    "voice": ""
   },
   "lights-only": {
@@ -1689,6 +2279,30 @@
      "verb": "set",
      "words": "On"
     },
+    "plug.gigbar-ne": {
+     "from": "lights-only",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.gigbar-ne",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
+    },
+    "plug.gigbar-se": {
+     "from": "lights-only",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.gigbar-se",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
+    },
     "screens.devtest": {
      "from": "lights-only",
      "max_age_s": null,
@@ -1782,7 +2396,7 @@
    "on_enter": [],
    "on_exit": [],
    "on_room_page": "main",
-   "order": 4,
+   "order": 5,
    "voice": "lights only"
   },
   "live-test": {
@@ -1913,12 +2527,36 @@
    "on_enter": [],
    "on_exit": [],
    "on_room_page": "more",
-   "order": 1,
+   "order": 2,
    "voice": ""
   },
   "off": {
    "description": "",
    "entries": {
+    "light.par-left": {
+     "from": "off",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "light",
+     "store_if": [],
+     "value": "off",
+     "verb": "set",
+     "words": "Off"
+    },
+    "light.par-right": {
+     "from": "off",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "light",
+     "store_if": [],
+     "value": "off",
+     "verb": "set",
+     "words": "Off"
+    },
     "mirror_ball.main": {
      "from": "off",
      "max_age_s": null,
@@ -1966,6 +2604,54 @@
      "value": true,
      "verb": "set",
      "words": "On"
+    },
+    "plug.gigbar-ne": {
+     "from": "off",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.gigbar-ne",
+     "store_if": [],
+     "value": "off",
+     "verb": "set",
+     "words": "Off"
+    },
+    "plug.gigbar-se": {
+     "from": "off",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.gigbar-se",
+     "store_if": [],
+     "value": "off",
+     "verb": "set",
+     "words": "Off"
+    },
+    "plug.smart-plug-a-xmas-lights": {
+     "from": "off",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.smart-plug-a-xmas-lights",
+     "store_if": [],
+     "value": "off",
+     "verb": "set",
+     "words": "Off"
+    },
+    "plug.smart-plug-hazer": {
+     "from": "off",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.smart-plug-hazer",
+     "store_if": [],
+     "value": "off",
+     "verb": "set",
+     "words": "Off"
     },
     "screens.devtest": {
      "from": "off",
@@ -2069,48 +2755,12 @@
    "on_enter": [],
    "on_exit": [],
    "on_room_page": "main",
-   "order": 3,
+   "order": 4,
    "voice": ""
   },
   "party": {
    "description": "",
    "entries": {
-    "blinds.ch02": {
-     "from": "party",
-     "max_age_s": "<scrubbed>",
-     "opts": {},
-     "policy": "enforce",
-     "restore": true,
-     "selector": "drawing-room:blinds",
-     "store_if": [],
-     "value": 100,
-     "verb": "set+restore",
-     "words": "100"
-    },
-    "blinds.ch03": {
-     "from": "party",
-     "max_age_s": "<scrubbed>",
-     "opts": {},
-     "policy": "enforce",
-     "restore": true,
-     "selector": "drawing-room:blinds",
-     "store_if": [],
-     "value": 100,
-     "verb": "set+restore",
-     "words": "100"
-    },
-    "blinds.ch14": {
-     "from": "party",
-     "max_age_s": "<scrubbed>",
-     "opts": {},
-     "policy": "enforce",
-     "restore": true,
-     "selector": "drawing-room:blinds",
-     "store_if": [],
-     "value": 100,
-     "verb": "set+restore",
-     "words": "100"
-    },
     "director.glitterball": {
      "from": "party",
      "max_age_s": null,
@@ -2146,6 +2796,18 @@
      "policy": "respect",
      "restore": true,
      "selector": "director.pinspots",
+     "store_if": [],
+     "value": true,
+     "verb": "set+restore",
+     "words": "The art director uses it"
+    },
+    "director.xmas-lights": {
+     "from": "party",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "director.xmas-lights",
      "store_if": [],
      "value": true,
      "verb": "set+restore",
@@ -2307,6 +2969,54 @@
      "verb": "set+restore",
      "words": "off"
     },
+    "plug.gigbar-ne": {
+     "from": "party",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.gigbar-ne",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
+    },
+    "plug.gigbar-se": {
+     "from": "party",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.gigbar-se",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
+    },
+    "plug.smart-plug-a-xmas-lights": {
+     "from": "party",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.smart-plug-a-xmas-lights",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
+    },
+    "plug.smart-plug-hazer": {
+     "from": "party",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.smart-plug-hazer",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
+    },
     "screens.devtest": {
      "from": "party",
      "max_age_s": null,
@@ -2428,6 +3138,18 @@
      "verb": "set+restore",
      "words": "Listens in this mode"
     },
+    "sonos.drawing-room.volume": {
+     "from": "party",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "ignore",
+     "restore": true,
+     "selector": "sonos.drawing-room.volume",
+     "store_if": [],
+     "value": 40,
+     "verb": "set+restore",
+     "words": "40"
+    },
     "tv.north-screen": {
      "from": "party",
      "max_age_s": null,
@@ -2462,12 +3184,508 @@
     "log.info"
    ],
    "on_room_page": "main",
-   "order": 6,
+   "order": 7,
    "voice": "party"
+  },
+  "party-piano": {
+   "description": "",
+   "entries": {
+    "director.glitterball": {
+     "from": "party-piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "director.glitterball",
+     "store_if": [],
+     "value": true,
+     "verb": "set+restore",
+     "words": "The art director uses it"
+    },
+    "director.light_scenes": {
+     "from": "party-piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "director.light_scenes",
+     "store_if": [],
+     "value": {
+      "scene_tags": [
+       "modes:party"
+      ]
+     },
+     "verb": "set+restore",
+     "words": "Only light scenes tagged modes:party"
+    },
+    "director.pinspots": {
+     "from": "party-piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "director.pinspots",
+     "store_if": [],
+     "value": true,
+     "verb": "set+restore",
+     "words": "The art director uses it"
+    },
+    "director.xmas-lights": {
+     "from": "party-piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "director.xmas-lights",
+     "store_if": [],
+     "value": true,
+     "verb": "set+restore",
+     "words": "The art director uses it"
+    },
+    "hue.ne": {
+     "from": "party-piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "hue",
+     "store_if": [],
+     "value": "dmx",
+     "verb": "set+restore",
+     "words": "dmx"
+    },
+    "hue.nw": {
+     "from": "party-piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "hue",
+     "store_if": [],
+     "value": "dmx",
+     "verb": "set+restore",
+     "words": "dmx"
+    },
+    "hue.se": {
+     "from": "party-piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "hue",
+     "store_if": [],
+     "value": "dmx",
+     "verb": "set+restore",
+     "words": "dmx"
+    },
+    "hue.sw": {
+     "from": "party-piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "hue",
+     "store_if": [],
+     "value": "dmx",
+     "verb": "set+restore",
+     "words": "dmx"
+    },
+    "light.par-left": {
+     "from": "party-piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "light",
+     "store_if": [],
+     "value": "dmx",
+     "verb": "set+restore",
+     "words": "Follows the music"
+    },
+    "light.par-right": {
+     "from": "party-piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "light",
+     "store_if": [],
+     "value": "dmx",
+     "verb": "set+restore",
+     "words": "Follows the music"
+    },
+    "mirror_ball.main": {
+     "from": "party-piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "mirror_ball",
+     "store_if": [],
+     "value": "stopped",
+     "verb": "set",
+     "words": "stopped"
+    },
+    "mirror_ball_motor.speed": {
+     "from": "party-piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "mirror_ball_motor.speed",
+     "store_if": [],
+     "value": "medium",
+     "verb": "set",
+     "words": "medium"
+    },
+    "page.devtest.timed_reload": {
+     "from": "party-piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "page",
+     "store_if": [],
+     "value": false,
+     "verb": "set",
+     "words": "Off"
+    },
+    "page.north-screen.timed_reload": {
+     "from": "party-piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "page",
+     "store_if": [],
+     "value": false,
+     "verb": "set",
+     "words": "Off"
+    },
+    "page.south-screen.timed_reload": {
+     "from": "party-piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "page",
+     "store_if": [],
+     "value": false,
+     "verb": "set",
+     "words": "Off"
+    },
+    "pinspots.flash": {
+     "from": "party-piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "pinspots.flash",
+     "store_if": [],
+     "value": "off",
+     "verb": "set+restore",
+     "words": "off"
+    },
+    "pinspots.main": {
+     "from": "party-piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "pinspots.main",
+     "store_if": [],
+     "value": "off",
+     "verb": "set+restore",
+     "words": "off"
+    },
+    "plug.gigbar-ne": {
+     "from": "party-piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.gigbar-ne",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
+    },
+    "plug.gigbar-se": {
+     "from": "party-piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.gigbar-se",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
+    },
+    "plug.smart-plug-a-xmas-lights": {
+     "from": "party-piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.smart-plug-a-xmas-lights",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
+    },
+    "plug.smart-plug-hazer": {
+     "from": "party-piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.smart-plug-hazer",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
+    },
+    "screens.devtest": {
+     "from": "party-piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "screens",
+     "store_if": [],
+     "value": "art",
+     "verb": "set",
+     "words": "Art"
+    },
+    "screens.north-screen": {
+     "from": "party-piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "drawing-room:screens",
+     "store_if": [],
+     "value": {
+      "live": {
+       "auto": true,
+       "direction": {
+        "energy": 0.8,
+        "moods": [
+         "euphoric",
+         "playful",
+         "bright"
+        ],
+        "transition_style": "wild"
+       },
+       "transitions": {
+        "in": "crossfade-3s",
+        "out": "crossfade-3s"
+       }
+      }
+     },
+     "verb": "set",
+     "words": "Live"
+    },
+    "screens.south-screen": {
+     "from": "party-piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "drawing-room:screens",
+     "store_if": [],
+     "value": {
+      "live": {
+       "auto": true,
+       "direction": {
+        "energy": 0.8,
+        "moods": [
+         "euphoric",
+         "playful",
+         "bright"
+        ],
+        "transition_style": "wild"
+       },
+       "transitions": {
+        "in": "crossfade-3s",
+        "out": "crossfade-3s"
+       }
+      }
+     },
+     "verb": "set",
+     "words": "Live"
+    },
+    "sensor_mask.main": {
+     "from": "party-piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "sensor_mask",
+     "store_if": [],
+     "value": "suspended",
+     "verb": "set",
+     "words": "Stays as it was"
+    },
+    "show.ai": {
+     "from": "party-piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "show.ai",
+     "store_if": [],
+     "value": true,
+     "verb": "set+restore",
+     "words": "Listens in this mode"
+    },
+    "show.main": {
+     "from": "party-piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "ignore",
+     "restore": true,
+     "selector": "show.main",
+     "store_if": [],
+     "value": {
+      "listening": true,
+      "vibe": "party"
+     },
+     "verb": "set+restore",
+     "words": "Party \u00b7 listening"
+    },
+    "show.mic": {
+     "from": "party-piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "show.mic",
+     "store_if": [],
+     "value": true,
+     "verb": "set+restore",
+     "words": "Listens in this mode"
+    },
+    "sonos.drawing-room.playback": {
+     "from": "party-piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "ignore",
+     "restore": true,
+     "selector": "sonos.drawing-room.playback",
+     "skip_if": {
+      "sonos.drawing-room.playback": [
+       {
+        "uri": "http://*/show/api/v1/piano/audio/*"
+       },
+       {
+        "uri": "x-rincon-mp3radio://*/show/api/v1/piano/stream/*"
+       },
+       {
+        "uri": "http://*/show/api/v1/piano/stream/*"
+       }
+      ]
+     },
+     "store_if": [
+      "favourite",
+      "sonos_playlist",
+      "spotify_link",
+      "uri"
+     ],
+     "value": "paused",
+     "verb": "set+restore",
+     "words": "paused"
+    },
+    "sonos.drawing-room.volume": {
+     "from": "party-piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "ignore",
+     "restore": true,
+     "selector": "sonos.drawing-room.volume",
+     "skip_if": {
+      "sonos.drawing-room.playback": [
+       {
+        "uri": "http://*/show/api/v1/piano/audio/*"
+       },
+       {
+        "uri": "x-rincon-mp3radio://*/show/api/v1/piano/stream/*"
+       },
+       {
+        "uri": "http://*/show/api/v1/piano/stream/*"
+       }
+      ]
+     },
+     "store_if": [],
+     "value": 0,
+     "verb": "set+restore",
+     "words": "0"
+    },
+    "tv.north-screen": {
+     "from": "party-piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "drawing-room:tv",
+     "store_if": [],
+     "value": "hdmi",
+     "verb": "set+restore",
+     "words": "Our screens (HDMI)"
+    },
+    "tv.south-screen": {
+     "from": "party-piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "drawing-room:tv",
+     "store_if": [],
+     "value": "hdmi",
+     "verb": "set+restore",
+     "words": "Our screens (HDMI)"
+    }
+   },
+   "icon": "piano",
+   "label": "Party piano",
+   "on_enter": [
+    "log.info"
+   ],
+   "on_exit": [
+    "log.info"
+   ],
+   "on_room_page": "main",
+   "order": 8,
+   "voice": "party piano"
   },
   "piano": {
    "description": "",
    "entries": {
+    "light.par-left": {
+     "from": "piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "light",
+     "store_if": [],
+     "value": "dmx",
+     "verb": "set+restore",
+     "words": "Follows the music"
+    },
+    "light.par-right": {
+     "from": "piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "light",
+     "store_if": [],
+     "value": "dmx",
+     "verb": "set+restore",
+     "words": "Follows the music"
+    },
     "page.devtest.timed_reload": {
      "from": "piano",
      "max_age_s": null,
@@ -2503,6 +3721,42 @@
      "value": false,
      "verb": "set",
      "words": "Off"
+    },
+    "plug.gigbar-ne": {
+     "from": "piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.gigbar-ne",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
+    },
+    "plug.gigbar-se": {
+     "from": "piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.gigbar-se",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
+    },
+    "plug.smart-plug-a-xmas-lights": {
+     "from": "piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.smart-plug-a-xmas-lights",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
     },
     "screens.devtest": {
      "from": "piano",
@@ -2718,12 +3972,12 @@
     "log.info"
    ],
    "on_room_page": "main",
-   "order": 2,
+   "order": 3,
    "voice": "piano"
   }
  },
  "put_back_max_age_s": null,
- "revision": "f4e21ac198b1",
+ "revision": "6e0ed7a06272",
  "room_schema": {
   "properties": {
    "autopilot": {
@@ -2769,12 +4023,14 @@
    "default": {
     "enum": [
      "gallery",
+     "event",
      "live-test",
      "piano",
      "off",
      "lights-only",
      "ambient",
      "party",
+     "party-piano",
      "disco",
      "karaoke"
     ],
@@ -2811,6 +4067,11 @@
   {
    "from": null,
    "rule": 2,
+   "to": "event"
+  },
+  {
+   "from": null,
+   "rule": 2,
    "to": "live-test"
   },
   {
@@ -2841,6 +4102,11 @@
   {
    "from": null,
    "rule": 2,
+   "to": "party-piano"
+  },
+  {
+   "from": null,
+   "rule": 2,
    "to": "disco"
   },
   {
@@ -2851,6 +4117,11 @@
   {
    "from": "gallery",
    "rule": 2,
+   "to": "event"
+  },
+  {
+   "from": "gallery",
+   "rule": 2,
    "to": "live-test"
   },
   {
@@ -2881,6 +4152,11 @@
   {
    "from": "gallery",
    "rule": 2,
+   "to": "party-piano"
+  },
+  {
+   "from": "gallery",
+   "rule": 2,
    "to": "disco"
   },
   {
@@ -2889,9 +4165,64 @@
    "to": "karaoke"
   },
   {
+   "from": "event",
+   "rule": 2,
+   "to": "gallery"
+  },
+  {
+   "from": "event",
+   "rule": 2,
+   "to": "live-test"
+  },
+  {
+   "from": "event",
+   "rule": 2,
+   "to": "piano"
+  },
+  {
+   "from": "event",
+   "rule": 2,
+   "to": "off"
+  },
+  {
+   "from": "event",
+   "rule": 2,
+   "to": "lights-only"
+  },
+  {
+   "from": "event",
+   "rule": 2,
+   "to": "ambient"
+  },
+  {
+   "from": "event",
+   "rule": 2,
+   "to": "party"
+  },
+  {
+   "from": "event",
+   "rule": 2,
+   "to": "party-piano"
+  },
+  {
+   "from": "event",
+   "rule": 2,
+   "to": "disco"
+  },
+  {
+   "from": "event",
+   "rule": 2,
+   "to": "karaoke"
+  },
+  {
    "from": "live-test",
    "rule": 2,
    "to": "gallery"
+  },
+  {
+   "from": "live-test",
+   "rule": 2,
+   "to": "event"
   },
   {
    "from": "live-test",
@@ -2917,6 +4248,11 @@
    "from": "live-test",
    "rule": 2,
    "to": "party"
+  },
+  {
+   "from": "live-test",
+   "rule": 2,
+   "to": "party-piano"
   },
   {
    "from": "live-test",
@@ -2936,6 +4272,11 @@
   {
    "from": "piano",
    "rule": 2,
+   "to": "event"
+  },
+  {
+   "from": "piano",
+   "rule": 2,
    "to": "live-test"
   },
   {
@@ -2957,6 +4298,11 @@
    "from": "piano",
    "rule": 2,
    "to": "party"
+  },
+  {
+   "from": "piano",
+   "rule": 2,
+   "to": "party-piano"
   },
   {
    "from": "piano",
@@ -2976,6 +4322,11 @@
   {
    "from": "off",
    "rule": 2,
+   "to": "event"
+  },
+  {
+   "from": "off",
+   "rule": 2,
    "to": "live-test"
   },
   {
@@ -2997,6 +4348,11 @@
    "from": "off",
    "rule": 2,
    "to": "party"
+  },
+  {
+   "from": "off",
+   "rule": 2,
+   "to": "party-piano"
   },
   {
    "from": "off",
@@ -3016,6 +4372,11 @@
   {
    "from": "lights-only",
    "rule": 2,
+   "to": "event"
+  },
+  {
+   "from": "lights-only",
+   "rule": 2,
    "to": "live-test"
   },
   {
@@ -3037,6 +4398,11 @@
    "from": "lights-only",
    "rule": 2,
    "to": "party"
+  },
+  {
+   "from": "lights-only",
+   "rule": 2,
+   "to": "party-piano"
   },
   {
    "from": "lights-only",
@@ -3056,6 +4422,11 @@
   {
    "from": "ambient",
    "rule": 2,
+   "to": "event"
+  },
+  {
+   "from": "ambient",
+   "rule": 2,
    "to": "live-test"
   },
   {
@@ -3077,6 +4448,11 @@
    "from": "ambient",
    "rule": 2,
    "to": "party"
+  },
+  {
+   "from": "ambient",
+   "rule": 2,
+   "to": "party-piano"
   },
   {
    "from": "ambient",
@@ -3096,6 +4472,11 @@
   {
    "from": "party",
    "rule": 2,
+   "to": "event"
+  },
+  {
+   "from": "party",
+   "rule": 2,
    "to": "live-test"
   },
   {
@@ -3117,6 +4498,11 @@
    "from": "party",
    "rule": 2,
    "to": "ambient"
+  },
+  {
+   "from": "party",
+   "rule": 2,
+   "to": "party-piano"
   },
   {
    "from": "party",
@@ -3129,9 +4515,64 @@
    "to": "karaoke"
   },
   {
+   "from": "party-piano",
+   "rule": 2,
+   "to": "gallery"
+  },
+  {
+   "from": "party-piano",
+   "rule": 2,
+   "to": "event"
+  },
+  {
+   "from": "party-piano",
+   "rule": 2,
+   "to": "live-test"
+  },
+  {
+   "from": "party-piano",
+   "rule": 2,
+   "to": "piano"
+  },
+  {
+   "from": "party-piano",
+   "rule": 2,
+   "to": "off"
+  },
+  {
+   "from": "party-piano",
+   "rule": 2,
+   "to": "lights-only"
+  },
+  {
+   "from": "party-piano",
+   "rule": 2,
+   "to": "ambient"
+  },
+  {
+   "from": "party-piano",
+   "rule": 2,
+   "to": "party"
+  },
+  {
+   "from": "party-piano",
+   "rule": 2,
+   "to": "disco"
+  },
+  {
+   "from": "party-piano",
+   "rule": 2,
+   "to": "karaoke"
+  },
+  {
    "from": "disco",
    "rule": 2,
    "to": "gallery"
+  },
+  {
+   "from": "disco",
+   "rule": 2,
+   "to": "event"
   },
   {
    "from": "disco",
@@ -3162,6 +4603,11 @@
    "from": "disco",
    "rule": 2,
    "to": "party"
+  },
+  {
+   "from": "disco",
+   "rule": 2,
+   "to": "party-piano"
   },
   {
    "from": "disco",
@@ -3176,6 +4622,11 @@
   {
    "from": "karaoke",
    "rule": 2,
+   "to": "event"
+  },
+  {
+   "from": "karaoke",
+   "rule": 2,
    "to": "live-test"
   },
   {
@@ -3202,6 +4653,11 @@
    "from": "karaoke",
    "rule": 2,
    "to": "party"
+  },
+  {
+   "from": "karaoke",
+   "rule": 2,
+   "to": "party-piano"
   },
   {
    "from": "karaoke",
@@ -3219,8 +4675,8 @@
   "mirror_ball",
   "mirror_ball_motor",
   "pinspots",
-  "log",
   "plug",
+  "log",
   "page",
   "diag",
   "sensor_mask",
@@ -3316,7 +4772,8 @@
    "members": [
     "light_scenes",
     "glitterball",
-    "pinspots"
+    "pinspots",
+    "xmas-lights"
    ],
    "order": 15,
    "placeholder": false,
@@ -3429,7 +4886,7 @@
    "kind": "action",
    "label": "Log",
    "members": [],
-   "order": 9,
+   "order": 10,
    "placeholder": false,
    "poll_s": null
   },
@@ -3507,8 +4964,13 @@
    "dry_run": false,
    "kind": "level",
    "label": "Plugs",
-   "members": [],
-   "order": 10,
+   "members": [
+    "smart-plug-hazer",
+    "smart-plug-a-xmas-lights",
+    "gigbar-ne",
+    "gigbar-se"
+   ],
+   "order": 9,
    "placeholder": false,
    "poll_s": 10.0
   },
@@ -3546,7 +5008,7 @@
   },
   "show": {
    "actions": {},
-   "available": false,
+   "available": true,
    "category": "setting",
    "change_time_s": 2.0,
    "dry_run": false,
@@ -3638,6 +5100,15 @@
         "off": "respect",
         "on": "enforce"
        },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
        "widget": "checkbox"
       }
      },
@@ -3744,6 +5215,15 @@
        "widget": "checkbox"
       }
      },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
      "restore": {
       "default": false,
       "type": "boolean",
@@ -3833,6 +5313,15 @@
         "off": "respect",
         "on": "enforce"
        },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
        "widget": "checkbox"
       }
      },
@@ -3928,6 +5417,15 @@
        "widget": "checkbox"
       }
      },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
      "restore": {
       "default": false,
       "type": "boolean",
@@ -4016,6 +5514,15 @@
         "off": "respect",
         "on": "enforce"
        },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
        "widget": "checkbox"
       }
      },
@@ -4110,6 +5617,15 @@
        "widget": "checkbox"
       }
      },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
      "restore": {
       "default": false,
       "type": "boolean",
@@ -4198,6 +5714,15 @@
         "off": "respect",
         "on": "enforce"
        },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
        "widget": "checkbox"
       }
      },
@@ -4292,6 +5817,15 @@
        "widget": "checkbox"
       }
      },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
      "restore": {
       "default": false,
       "type": "boolean",
@@ -4380,6 +5914,15 @@
         "off": "respect",
         "on": "enforce"
        },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
        "widget": "checkbox"
       }
      },
@@ -4474,6 +6017,15 @@
        "widget": "checkbox"
       }
      },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
      "restore": {
       "default": false,
       "type": "boolean",
@@ -4562,6 +6114,15 @@
         "off": "respect",
         "on": "enforce"
        },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
        "widget": "checkbox"
       }
      },
@@ -4656,6 +6217,15 @@
        "widget": "checkbox"
       }
      },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
      "restore": {
       "default": false,
       "type": "boolean",
@@ -4744,6 +6314,15 @@
         "off": "respect",
         "on": "enforce"
        },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
        "widget": "checkbox"
       }
      },
@@ -4838,6 +6417,15 @@
        "widget": "checkbox"
       }
      },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
      "restore": {
       "default": false,
       "type": "boolean",
@@ -4927,6 +6515,15 @@
         "off": "respect",
         "on": "enforce"
        },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
        "widget": "checkbox"
       }
      },
@@ -5031,6 +6628,15 @@
         "off": "respect",
         "on": "enforce"
        },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
        "widget": "checkbox"
       }
      },
@@ -5208,6 +6814,15 @@
        "widget": "checkbox"
       }
      },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
      "restore": {
       "default": false,
       "type": "boolean",
@@ -5306,6 +6921,15 @@
         "off": "respect",
         "on": "enforce"
        },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
        "widget": "checkbox"
       }
      },
@@ -5410,6 +7034,15 @@
        "widget": "checkbox"
       }
      },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
      "restore": {
       "default": false,
       "type": "boolean",
@@ -5508,6 +7141,15 @@
         "off": "respect",
         "on": "enforce"
        },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
        "widget": "checkbox"
       }
      },
@@ -5610,6 +7252,15 @@
        "widget": "checkbox"
       }
      },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
      "restore": {
       "default": false,
       "type": "boolean",
@@ -5682,17 +7333,17 @@
          "tag": "singalong"
         },
         {
-         "count": 6,
+         "count": 7,
          "facet": "moments",
          "tag": "lead_in"
         },
         {
-         "count": 3,
+         "count": 4,
          "facet": "moments",
          "tag": "lull"
         },
         {
-         "count": 4,
+         "count": 5,
          "facet": "moments",
          "tag": "waiting"
         },
@@ -5702,12 +7353,12 @@
          "tag": "aggressive"
         },
         {
-         "count": 26,
+         "count": 27,
          "facet": "moods",
          "tag": "bright"
         },
         {
-         "count": 10,
+         "count": 11,
          "facet": "moods",
          "tag": "calm"
         },
@@ -5717,27 +7368,27 @@
          "tag": "cosmic"
         },
         {
-         "count": 7,
+         "count": 8,
          "facet": "moods",
          "tag": "dark"
         },
         {
-         "count": 15,
+         "count": 16,
          "facet": "moods",
          "tag": "dreamy"
         },
         {
-         "count": 12,
+         "count": 13,
          "facet": "moods",
          "tag": "elegant"
         },
         {
-         "count": 27,
+         "count": 28,
          "facet": "moods",
          "tag": "euphoric"
         },
         {
-         "count": 8,
+         "count": 9,
          "facet": "moods",
          "tag": "fiery"
         },
@@ -5767,7 +7418,7 @@
          "tag": "liquid"
         },
         {
-         "count": 8,
+         "count": 9,
          "facet": "moods",
          "tag": "mellow"
         },
@@ -5777,12 +7428,12 @@
          "tag": "organic"
         },
         {
-         "count": 27,
+         "count": 28,
          "facet": "moods",
          "tag": "playful"
         },
         {
-         "count": 9,
+         "count": 10,
          "facet": "moods",
          "tag": "retro"
         },
@@ -5792,7 +7443,7 @@
          "tag": "tense"
         },
         {
-         "count": 14,
+         "count": 15,
          "facet": "moods",
          "tag": "warm"
         },
@@ -5812,32 +7463,37 @@
          "tag": "laser"
         },
         {
-         "count": 29,
+         "count": 3,
+         "facet": "parts",
+         "tag": "switched"
+        },
+        {
+         "count": 30,
          "facet": "sections",
          "tag": "chorus"
         },
         {
-         "count": 1,
+         "count": 2,
          "facet": "sections",
          "tag": "climax"
         },
         {
-         "count": 2,
+         "count": 3,
          "facet": "sections",
          "tag": "final_chorus"
         },
         {
-         "count": 21,
+         "count": 22,
          "facet": "sections",
          "tag": "instrumental"
         },
         {
-         "count": 9,
+         "count": 10,
          "facet": "sections",
          "tag": "outro"
         },
         {
-         "count": 19,
+         "count": 20,
          "facet": "sections",
          "tag": "verse"
         }
@@ -5899,6 +7555,15 @@
        "widget": "checkbox"
       }
      },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
      "restore": {
       "default": false,
       "type": "boolean",
@@ -5954,6 +7619,114 @@
    "subsystem": "director",
    "subsystem_label": "Art director"
   },
+  "director.xmas-lights": {
+   "category": "setting",
+   "entry_schema": {
+    "properties": {
+     "max_age_s": {
+      "minimum": 1,
+      "type": "number",
+      "x-ui": {
+       "label": "Only if it was changed within",
+       "presets": {
+        "1 hour": 3600,
+        "12 hours": 43200,
+        "3 hours": 10800
+       },
+       "requires": "restore",
+       "unit": "s",
+       "unset_label": "Any time",
+       "widget": "select"
+      }
+     },
+     "opts": {
+      "type": "object",
+      "x-ui": {
+       "advanced": true,
+       "label": "Device hints"
+      }
+     },
+     "policy": {
+      "default": "respect",
+      "enum": [
+       "respect",
+       "enforce"
+      ],
+      "type": "string",
+      "x-ui": {
+       "description": "If someone moves it while this mode is on, move it back once",
+       "label": "Keep it there",
+       "switch": {
+        "off": "respect",
+        "on": "enforce"
+       },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
+     "restore": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "Remember what it was before this mode and put it back when the room leaves it, unless the next mode sets it itself",
+       "label": "Put back afterwards",
+       "widget": "checkbox"
+      }
+     },
+     "skip_if": {
+      "additionalProperties": {
+       "minItems": 1,
+       "type": "array"
+      },
+      "type": "object",
+      "x-ui": {
+       "advanced": true,
+       "description": "Don't change it (or remember it) when the room switches to this mode while one of these is so, for example while our own piano sound is playing on the speaker",
+       "label": "Leave it as it is while",
+       "unset_label": "Always change it"
+      }
+     },
+     "store_if": {
+      "type": "array",
+      "x-ui": {
+       "advanced": true,
+       "label": "Remember it only if",
+       "requires": "restore",
+       "unset_label": "Always"
+      }
+     }
+    },
+    "type": "object",
+    "x-ui": {
+     "label": "Options"
+    }
+   },
+   "groups": [],
+   "kind": "level",
+   "label": "Uses the christmas lights",
+   "member": "xmas-lights",
+   "schema": {
+    "default": false,
+    "type": "boolean",
+    "x-ui": {
+     "label": "Uses the christmas lights",
+     "labels": {
+      "false": "Left to the room",
+      "true": "The art director uses it"
+     }
+    }
+   },
+   "subsystem": "director",
+   "subsystem_label": "Art director"
+  },
   "hue.ne": {
    "category": "device",
    "entry_schema": {
@@ -5995,6 +7768,15 @@
         "off": "respect",
         "on": "enforce"
        },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
        "widget": "checkbox"
       }
      },
@@ -6090,6 +7872,15 @@
        "widget": "checkbox"
       }
      },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
      "restore": {
       "default": false,
       "type": "boolean",
@@ -6179,6 +7970,15 @@
         "off": "respect",
         "on": "enforce"
        },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
        "widget": "checkbox"
       }
      },
@@ -6274,6 +8074,15 @@
        "widget": "checkbox"
       }
      },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
      "restore": {
       "default": false,
       "type": "boolean",
@@ -6363,6 +8172,15 @@
         "off": "respect",
         "on": "enforce"
        },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
        "widget": "checkbox"
       }
      },
@@ -6515,6 +8333,15 @@
        "widget": "checkbox"
       }
      },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
      "restore": {
       "default": false,
       "type": "boolean",
@@ -6664,6 +8491,15 @@
        "widget": "checkbox"
       }
      },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
      "restore": {
       "default": false,
       "type": "boolean",
@@ -6758,6 +8594,15 @@
         "off": "respect",
         "on": "enforce"
        },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
        "widget": "checkbox"
       }
      },
@@ -6858,6 +8703,15 @@
        "widget": "checkbox"
       }
      },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
      "restore": {
       "default": false,
       "type": "boolean",
@@ -6953,6 +8807,15 @@
         "off": "respect",
         "on": "enforce"
        },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
        "widget": "checkbox"
       }
      },
@@ -7058,6 +8921,15 @@
        "widget": "checkbox"
       }
      },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
      "restore": {
       "default": false,
       "type": "boolean",
@@ -7160,6 +9032,15 @@
        "widget": "checkbox"
       }
      },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
      "restore": {
       "default": false,
       "type": "boolean",
@@ -7259,6 +9140,15 @@
         "off": "respect",
         "on": "enforce"
        },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
        "widget": "checkbox"
       }
      },
@@ -7365,6 +9255,15 @@
        "widget": "checkbox"
       }
      },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
      "restore": {
       "default": false,
       "type": "boolean",
@@ -7459,6 +9358,15 @@
         "off": "respect",
         "on": "enforce"
        },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
        "widget": "checkbox"
       }
      },
@@ -7566,6 +9474,15 @@
        "widget": "checkbox"
       }
      },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
      "restore": {
       "default": false,
       "type": "boolean",
@@ -7619,6 +9536,466 @@
    "subsystem": "pinspots",
    "subsystem_label": "Pinspots"
   },
+  "plug.gigbar-ne": {
+   "category": "device",
+   "entry_schema": {
+    "properties": {
+     "max_age_s": {
+      "minimum": 1,
+      "type": "number",
+      "x-ui": {
+       "label": "Only if it was changed within",
+       "presets": {
+        "1 hour": 3600,
+        "12 hours": 43200,
+        "3 hours": 10800
+       },
+       "requires": "restore",
+       "unit": "s",
+       "unset_label": "Any time",
+       "widget": "select"
+      }
+     },
+     "opts": {
+      "type": "object",
+      "x-ui": {
+       "advanced": true,
+       "label": "Device hints"
+      }
+     },
+     "policy": {
+      "default": "respect",
+      "enum": [
+       "respect",
+       "enforce"
+      ],
+      "type": "string",
+      "x-ui": {
+       "description": "If someone moves it while this mode is on, move it back once",
+       "label": "Keep it there",
+       "switch": {
+        "off": "respect",
+        "on": "enforce"
+       },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
+     "restore": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "Remember what it was before this mode and put it back when the room leaves it, unless the next mode sets it itself",
+       "label": "Put back afterwards",
+       "widget": "checkbox"
+      }
+     },
+     "skip_if": {
+      "additionalProperties": {
+       "minItems": 1,
+       "type": "array"
+      },
+      "type": "object",
+      "x-ui": {
+       "advanced": true,
+       "description": "Don't change it (or remember it) when the room switches to this mode while one of these is so, for example while our own piano sound is playing on the speaker",
+       "label": "Leave it as it is while",
+       "unset_label": "Always change it"
+      }
+     },
+     "store_if": {
+      "type": "array",
+      "x-ui": {
+       "advanced": true,
+       "label": "Remember it only if",
+       "requires": "restore",
+       "unset_label": "Always"
+      }
+     }
+    },
+    "type": "object",
+    "x-ui": {
+     "label": "Options"
+    }
+   },
+   "groups": [
+    "drawing-room:effects",
+    "drawing-room:plug"
+   ],
+   "kind": "level",
+   "label": "GigBAR NE",
+   "member": "gigbar-ne",
+   "schema": {
+    "default": "off",
+    "enum": [
+     "on",
+     "off"
+    ],
+    "type": "string",
+    "x-ui": {
+     "label": "GigBAR NE",
+     "labels": {
+      "off": "Off",
+      "on": "On"
+     }
+    }
+   },
+   "subsystem": "plug",
+   "subsystem_label": "Plugs"
+  },
+  "plug.gigbar-se": {
+   "category": "device",
+   "entry_schema": {
+    "properties": {
+     "max_age_s": {
+      "minimum": 1,
+      "type": "number",
+      "x-ui": {
+       "label": "Only if it was changed within",
+       "presets": {
+        "1 hour": 3600,
+        "12 hours": 43200,
+        "3 hours": 10800
+       },
+       "requires": "restore",
+       "unit": "s",
+       "unset_label": "Any time",
+       "widget": "select"
+      }
+     },
+     "opts": {
+      "type": "object",
+      "x-ui": {
+       "advanced": true,
+       "label": "Device hints"
+      }
+     },
+     "policy": {
+      "default": "respect",
+      "enum": [
+       "respect",
+       "enforce"
+      ],
+      "type": "string",
+      "x-ui": {
+       "description": "If someone moves it while this mode is on, move it back once",
+       "label": "Keep it there",
+       "switch": {
+        "off": "respect",
+        "on": "enforce"
+       },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
+     "restore": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "Remember what it was before this mode and put it back when the room leaves it, unless the next mode sets it itself",
+       "label": "Put back afterwards",
+       "widget": "checkbox"
+      }
+     },
+     "skip_if": {
+      "additionalProperties": {
+       "minItems": 1,
+       "type": "array"
+      },
+      "type": "object",
+      "x-ui": {
+       "advanced": true,
+       "description": "Don't change it (or remember it) when the room switches to this mode while one of these is so, for example while our own piano sound is playing on the speaker",
+       "label": "Leave it as it is while",
+       "unset_label": "Always change it"
+      }
+     },
+     "store_if": {
+      "type": "array",
+      "x-ui": {
+       "advanced": true,
+       "label": "Remember it only if",
+       "requires": "restore",
+       "unset_label": "Always"
+      }
+     }
+    },
+    "type": "object",
+    "x-ui": {
+     "label": "Options"
+    }
+   },
+   "groups": [
+    "drawing-room:effects",
+    "drawing-room:plug"
+   ],
+   "kind": "level",
+   "label": "GigBAR SE",
+   "member": "gigbar-se",
+   "schema": {
+    "default": "off",
+    "enum": [
+     "on",
+     "off"
+    ],
+    "type": "string",
+    "x-ui": {
+     "label": "GigBAR SE",
+     "labels": {
+      "off": "Off",
+      "on": "On"
+     }
+    }
+   },
+   "subsystem": "plug",
+   "subsystem_label": "Plugs"
+  },
+  "plug.smart-plug-a-xmas-lights": {
+   "category": "device",
+   "entry_schema": {
+    "properties": {
+     "max_age_s": {
+      "minimum": 1,
+      "type": "number",
+      "x-ui": {
+       "label": "Only if it was changed within",
+       "presets": {
+        "1 hour": 3600,
+        "12 hours": 43200,
+        "3 hours": 10800
+       },
+       "requires": "restore",
+       "unit": "s",
+       "unset_label": "Any time",
+       "widget": "select"
+      }
+     },
+     "opts": {
+      "type": "object",
+      "x-ui": {
+       "advanced": true,
+       "label": "Device hints"
+      }
+     },
+     "policy": {
+      "default": "respect",
+      "enum": [
+       "respect",
+       "enforce"
+      ],
+      "type": "string",
+      "x-ui": {
+       "description": "If someone moves it while this mode is on, move it back once",
+       "label": "Keep it there",
+       "switch": {
+        "off": "respect",
+        "on": "enforce"
+       },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
+     "restore": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "Remember what it was before this mode and put it back when the room leaves it, unless the next mode sets it itself",
+       "label": "Put back afterwards",
+       "widget": "checkbox"
+      }
+     },
+     "skip_if": {
+      "additionalProperties": {
+       "minItems": 1,
+       "type": "array"
+      },
+      "type": "object",
+      "x-ui": {
+       "advanced": true,
+       "description": "Don't change it (or remember it) when the room switches to this mode while one of these is so, for example while our own piano sound is playing on the speaker",
+       "label": "Leave it as it is while",
+       "unset_label": "Always change it"
+      }
+     },
+     "store_if": {
+      "type": "array",
+      "x-ui": {
+       "advanced": true,
+       "label": "Remember it only if",
+       "requires": "restore",
+       "unset_label": "Always"
+      }
+     }
+    },
+    "type": "object",
+    "x-ui": {
+     "label": "Options"
+    }
+   },
+   "groups": [
+    "drawing-room:effects",
+    "drawing-room:plug"
+   ],
+   "kind": "level",
+   "label": "Smart Plug A - Xmas lights",
+   "member": "smart-plug-a-xmas-lights",
+   "schema": {
+    "default": "off",
+    "enum": [
+     "on",
+     "off"
+    ],
+    "type": "string",
+    "x-ui": {
+     "label": "Smart Plug A - Xmas lights",
+     "labels": {
+      "off": "Off",
+      "on": "On"
+     }
+    }
+   },
+   "subsystem": "plug",
+   "subsystem_label": "Plugs"
+  },
+  "plug.smart-plug-hazer": {
+   "category": "device",
+   "entry_schema": {
+    "properties": {
+     "max_age_s": {
+      "minimum": 1,
+      "type": "number",
+      "x-ui": {
+       "label": "Only if it was changed within",
+       "presets": {
+        "1 hour": 3600,
+        "12 hours": 43200,
+        "3 hours": 10800
+       },
+       "requires": "restore",
+       "unit": "s",
+       "unset_label": "Any time",
+       "widget": "select"
+      }
+     },
+     "opts": {
+      "type": "object",
+      "x-ui": {
+       "advanced": true,
+       "label": "Device hints"
+      }
+     },
+     "policy": {
+      "default": "respect",
+      "enum": [
+       "respect",
+       "enforce"
+      ],
+      "type": "string",
+      "x-ui": {
+       "description": "If someone moves it while this mode is on, move it back once",
+       "label": "Keep it there",
+       "switch": {
+        "off": "respect",
+        "on": "enforce"
+       },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
+     "restore": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "Remember what it was before this mode and put it back when the room leaves it, unless the next mode sets it itself",
+       "label": "Put back afterwards",
+       "widget": "checkbox"
+      }
+     },
+     "skip_if": {
+      "additionalProperties": {
+       "minItems": 1,
+       "type": "array"
+      },
+      "type": "object",
+      "x-ui": {
+       "advanced": true,
+       "description": "Don't change it (or remember it) when the room switches to this mode while one of these is so, for example while our own piano sound is playing on the speaker",
+       "label": "Leave it as it is while",
+       "unset_label": "Always change it"
+      }
+     },
+     "store_if": {
+      "type": "array",
+      "x-ui": {
+       "advanced": true,
+       "label": "Remember it only if",
+       "requires": "restore",
+       "unset_label": "Always"
+      }
+     }
+    },
+    "type": "object",
+    "x-ui": {
+     "label": "Options"
+    }
+   },
+   "groups": [
+    "drawing-room:effects",
+    "drawing-room:plug"
+   ],
+   "kind": "level",
+   "label": "Smart Plug - hazer",
+   "member": "smart-plug-hazer",
+   "schema": {
+    "default": "off",
+    "enum": [
+     "on",
+     "off"
+    ],
+    "type": "string",
+    "x-ui": {
+     "label": "Smart Plug - hazer",
+     "labels": {
+      "off": "Off",
+      "on": "On"
+     }
+    }
+   },
+   "subsystem": "plug",
+   "subsystem_label": "Plugs"
+  },
   "screens.devtest": {
    "category": "device",
    "entry_schema": {
@@ -7660,6 +10037,15 @@
         "off": "respect",
         "on": "enforce"
        },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
        "widget": "checkbox"
       }
      },
@@ -8057,6 +10443,15 @@
        "widget": "checkbox"
       }
      },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
      "restore": {
       "default": false,
       "type": "boolean",
@@ -8448,6 +10843,15 @@
         "off": "respect",
         "on": "enforce"
        },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
        "widget": "checkbox"
       }
      },
@@ -8845,6 +11249,15 @@
        "widget": "checkbox"
       }
      },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
      "restore": {
       "default": false,
       "type": "boolean",
@@ -8887,19 +11300,66 @@
    "label": "main",
    "member": "main",
    "schema": {
-    "default": "follow",
-    "enum": [
-     "follow",
-     "suspended"
-    ],
-    "type": "string",
-    "x-ui": {
-     "advanced": true,
-     "label": "Art brightness",
-     "labels": {
-      "follow": "Follows the room's light",
-      "suspended": "Stays as it was"
+    "oneOf": [
+     {
+      "const": "follow",
+      "x-ui": {
+       "label": "Follows the room's light"
+      }
+     },
+     {
+      "const": "suspended",
+      "x-ui": {
+       "label": "Stays as it was"
+      }
+     },
+     {
+      "default": 10,
+      "maximum": 100,
+      "minimum": 0,
+      "type": "integer",
+      "x-ui": {
+       "ends": {
+        "max": "Full",
+        "min": "Dark"
+       },
+       "help": "The art at this brightness whatever the room's light, for a mode with moving lights",
+       "label": "Set level",
+       "step": 1,
+       "unit": "%",
+       "widget": "slider"
+      }
+     },
+     {
+      "default": {
+       "uplift": 50
+      },
+      "properties": {
+       "uplift": {
+        "default": 50,
+        "maximum": 300,
+        "minimum": 0,
+        "type": "integer",
+        "x-ui": {
+         "label": "Brighter by",
+         "step": 5,
+         "unit": "%",
+         "widget": "slider"
+        }
+       }
+      },
+      "required": [
+       "uplift"
+      ],
+      "type": "object",
+      "x-ui": {
+       "help": "The art stays as it was when the mode started, this much brighter",
+       "label": "Brighter"
+      }
      }
+    ],
+    "x-ui": {
+     "label": "Art brightness"
     }
    },
    "subsystem": "sensor_mask",
@@ -8946,6 +11406,15 @@
         "off": "respect",
         "on": "enforce"
        },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
        "widget": "checkbox"
       }
      },
@@ -9048,6 +11517,15 @@
         "off": "ignore",
         "on": "enforce"
        },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
        "widget": "checkbox"
       }
      },
@@ -9213,6 +11691,15 @@
        "widget": "checkbox"
       }
      },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
      "restore": {
       "default": false,
       "type": "boolean",
@@ -9315,6 +11802,15 @@
        "widget": "checkbox"
       }
      },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
      "restore": {
       "default": false,
       "type": "boolean",
@@ -9403,6 +11899,15 @@
         "off": "respect",
         "on": "enforce"
        },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
        "widget": "checkbox"
       }
      },
@@ -9497,6 +12002,15 @@
        "widget": "checkbox"
       }
      },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
      "restore": {
       "default": false,
       "type": "boolean",
@@ -9585,6 +12099,15 @@
         "off": "respect",
         "on": "enforce"
        },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
        "widget": "checkbox"
       }
      },
@@ -9693,6 +12216,15 @@
        "widget": "checkbox"
       }
      },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
      "restore": {
       "default": false,
       "type": "boolean",
@@ -9756,15 +12288,6 @@
   }
  },
  "warnings": [
-  {
-   "code": "placeholder_values_unchecked",
-   "level": "warning",
-   "message": "'blinds': a placeholder with no values in its device config; its values aren't checked",
-   "mode": null,
-   "path": "",
-   "target": null,
-   "text": "This device isn't set up yet, so its choices can't be checked"
-  },
   {
    "code": "placeholder_values_unchecked",
    "level": "warning",

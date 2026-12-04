@@ -14,11 +14,6 @@
    ],
    "on_room_page": "main",
    "state": {
-    "blinds": {
-     "ch02": 100,
-     "ch03": 100,
-     "ch14": 100
-    },
     "brightness": {
      "screens": {
       "follow": "sensor",
@@ -42,6 +37,12 @@
      "devtest.timed_reload": false,
      "north-screen.timed_reload": false,
      "south-screen.timed_reload": false
+    },
+    "plug": {
+     "gigbar-ne": "on",
+     "gigbar-se": "on",
+     "smart-plug-a-xmas-lights": "on",
+     "smart-plug-hazer": "off"
     },
     "screens": {
      "devtest": "art",
@@ -83,24 +84,6 @@
     }
    },
    "targets": {
-    "blinds.ch02": {
-     "policy": "enforce",
-     "restore": true,
-     "value": 100,
-     "verb": "set+restore"
-    },
-    "blinds.ch03": {
-     "policy": "enforce",
-     "restore": true,
-     "value": 100,
-     "verb": "set+restore"
-    },
-    "blinds.ch14": {
-     "policy": "enforce",
-     "restore": true,
-     "value": 100,
-     "verb": "set+restore"
-    },
     "brightness.screens": {
      "policy": "respect",
      "restore": true,
@@ -170,6 +153,30 @@
      "policy": "respect",
      "restore": false,
      "value": false,
+     "verb": "set"
+    },
+    "plug.gigbar-ne": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
+     "verb": "set"
+    },
+    "plug.gigbar-se": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
+     "verb": "set"
+    },
+    "plug.smart-plug-a-xmas-lights": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
+     "verb": "set"
+    },
+    "plug.smart-plug-hazer": {
+     "policy": "respect",
+     "restore": false,
+     "value": "off",
      "verb": "set"
     },
     "screens.devtest": {
@@ -264,11 +271,6 @@
    ],
    "on_room_page": "main",
    "state": {
-    "blinds": {
-     "ch02": 100,
-     "ch03": 100,
-     "ch14": 100
-    },
     "brightness": {
      "lamps": 35,
      "screens": 55
@@ -280,7 +282,8 @@
        "modes:disco"
       ]
      },
-     "pinspots": true
+     "pinspots": true,
+     "xmas-lights": true
     },
     "hue": {
      "ne": "dmx",
@@ -306,6 +309,12 @@
      "flash": "off",
      "level": 8,
      "main": "on"
+    },
+    "plug": {
+     "gigbar-ne": "on",
+     "gigbar-se": "on",
+     "smart-plug-a-xmas-lights": "on",
+     "smart-plug-hazer": "on"
     },
     "screens": {
      "devtest": "art",
@@ -369,30 +378,15 @@
      },
      "mic": true
     },
+    "sonos": {
+     "drawing-room.volume": 50
+    },
     "tv": {
      "north-screen": "hdmi",
      "south-screen": "hdmi"
     }
    },
    "targets": {
-    "blinds.ch02": {
-     "policy": "enforce",
-     "restore": true,
-     "value": 100,
-     "verb": "set+restore"
-    },
-    "blinds.ch03": {
-     "policy": "enforce",
-     "restore": true,
-     "value": 100,
-     "verb": "set+restore"
-    },
-    "blinds.ch14": {
-     "policy": "enforce",
-     "restore": true,
-     "value": 100,
-     "verb": "set+restore"
-    },
     "brightness.lamps": {
      "policy": "respect",
      "restore": true,
@@ -422,6 +416,12 @@
      "verb": "set+restore"
     },
     "director.pinspots": {
+     "policy": "respect",
+     "restore": true,
+     "value": true,
+     "verb": "set+restore"
+    },
+    "director.xmas-lights": {
      "policy": "respect",
      "restore": true,
      "value": true,
@@ -517,6 +517,30 @@
      "value": "on",
      "verb": "set+restore"
     },
+    "plug.gigbar-ne": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
+     "verb": "set"
+    },
+    "plug.gigbar-se": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
+     "verb": "set"
+    },
+    "plug.smart-plug-a-xmas-lights": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
+     "verb": "set"
+    },
+    "plug.smart-plug-hazer": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
+     "verb": "set"
+    },
     "screens.devtest": {
      "policy": "respect",
      "restore": false,
@@ -610,6 +634,12 @@
      "value": true,
      "verb": "set+restore"
     },
+    "sonos.drawing-room.volume": {
+     "policy": "ignore",
+     "restore": true,
+     "value": 50,
+     "verb": "set+restore"
+    },
     "tv.north-screen": {
      "policy": "respect",
      "restore": true,
@@ -625,31 +655,134 @@
    },
    "voice": "disco"
   },
-  "gallery": {
+  "event": {
    "description": "",
-   "icon": null,
-   "label": "Normal",
-   "on_enter": [],
+   "icon": "sparkles",
+   "label": "Event",
+   "on_enter": [
+    "log.info"
+   ],
    "on_exit": [],
    "on_room_page": "main",
    "state": {
+    "brightness": {
+     "lamps": 40
+    },
+    "director": {
+     "glitterball": false,
+     "pinspots": false
+    },
+    "hue": {
+     "ne": "dmx",
+     "nw": "dmx",
+     "se": "dmx",
+     "sw": "dmx"
+    },
+    "light": {
+     "par-left": "dmx",
+     "par-right": "dmx"
+    },
     "mirror_ball": "stopped",
     "page": {
      "devtest.timed_reload": true,
      "north-screen.timed_reload": true,
      "south-screen.timed_reload": true
     },
+    "pinspots": {
+     "main": "off"
+    },
+    "plug": {
+     "gigbar-ne": "on",
+     "gigbar-se": "on",
+     "smart-plug-a-xmas-lights": "on",
+     "smart-plug-hazer": "on"
+    },
     "screens": {
      "devtest": "art",
      "north-screen": "art",
      "south-screen": "art"
     },
-    "sensor_mask": "follow",
+    "sensor_mask": 7,
     "show": {
-     "ai": false
+     "ai": false,
+     "main": {
+      "listening": true,
+      "overrides": {
+       "energy": [
+        0.08,
+        0.22
+       ],
+       "motion": [
+        0.01,
+        0.06
+       ]
+      },
+      "vibe": "dinner"
+     },
+     "mic": true
+    },
+    "sonos": {
+     "drawing-room.playback": {
+      "spotify_link": "https://open.spotify.com/playlist/3FGA5lwsZWBGJfc9boTzPb"
+     },
+     "drawing-room.volume": 25
     }
    },
    "targets": {
+    "brightness.lamps": {
+     "policy": "respect",
+     "restore": true,
+     "value": 40,
+     "verb": "set+restore"
+    },
+    "director.glitterball": {
+     "policy": "respect",
+     "restore": false,
+     "value": false,
+     "verb": "set"
+    },
+    "director.pinspots": {
+     "policy": "respect",
+     "restore": false,
+     "value": false,
+     "verb": "set"
+    },
+    "hue.ne": {
+     "policy": "respect",
+     "restore": true,
+     "value": "dmx",
+     "verb": "set+restore"
+    },
+    "hue.nw": {
+     "policy": "respect",
+     "restore": true,
+     "value": "dmx",
+     "verb": "set+restore"
+    },
+    "hue.se": {
+     "policy": "respect",
+     "restore": true,
+     "value": "dmx",
+     "verb": "set+restore"
+    },
+    "hue.sw": {
+     "policy": "respect",
+     "restore": true,
+     "value": "dmx",
+     "verb": "set+restore"
+    },
+    "light.par-left": {
+     "policy": "respect",
+     "restore": true,
+     "value": "dmx",
+     "verb": "set+restore"
+    },
+    "light.par-right": {
+     "policy": "respect",
+     "restore": true,
+     "value": "dmx",
+     "verb": "set+restore"
+    },
     "mirror_ball.main": {
      "policy": "respect",
      "restore": false,
@@ -672,6 +805,203 @@
      "policy": "respect",
      "restore": false,
      "value": true,
+     "verb": "set"
+    },
+    "pinspots.main": {
+     "policy": "respect",
+     "restore": true,
+     "value": "off",
+     "verb": "set+restore"
+    },
+    "plug.gigbar-ne": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
+     "verb": "set"
+    },
+    "plug.gigbar-se": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
+     "verb": "set"
+    },
+    "plug.smart-plug-a-xmas-lights": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
+     "verb": "set"
+    },
+    "plug.smart-plug-hazer": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
+     "verb": "set"
+    },
+    "screens.devtest": {
+     "policy": "respect",
+     "restore": false,
+     "value": "art",
+     "verb": "set"
+    },
+    "screens.north-screen": {
+     "policy": "respect",
+     "restore": false,
+     "value": "art",
+     "verb": "set"
+    },
+    "screens.south-screen": {
+     "policy": "respect",
+     "restore": false,
+     "value": "art",
+     "verb": "set"
+    },
+    "sensor_mask.main": {
+     "policy": "respect",
+     "restore": false,
+     "value": 7,
+     "verb": "set"
+    },
+    "show.ai": {
+     "policy": "respect",
+     "restore": false,
+     "value": false,
+     "verb": "set"
+    },
+    "show.main": {
+     "policy": "ignore",
+     "restore": true,
+     "value": {
+      "listening": true,
+      "overrides": {
+       "energy": [
+        0.08,
+        0.22
+       ],
+       "motion": [
+        0.01,
+        0.06
+       ]
+      },
+      "vibe": "dinner"
+     },
+     "verb": "set+restore"
+    },
+    "show.mic": {
+     "policy": "respect",
+     "restore": true,
+     "value": true,
+     "verb": "set+restore"
+    },
+    "sonos.drawing-room.playback": {
+     "policy": "ignore",
+     "restore": false,
+     "value": {
+      "spotify_link": "https://open.spotify.com/playlist/3FGA5lwsZWBGJfc9boTzPb"
+     },
+     "verb": "set"
+    },
+    "sonos.drawing-room.volume": {
+     "policy": "ignore",
+     "restore": true,
+     "value": 25,
+     "verb": "set+restore"
+    }
+   },
+   "voice": "event"
+  },
+  "gallery": {
+   "description": "",
+   "icon": null,
+   "label": "Normal",
+   "on_enter": [],
+   "on_exit": [],
+   "on_room_page": "main",
+   "state": {
+    "light": {
+     "par-left": "off",
+     "par-right": "off"
+    },
+    "mirror_ball": "stopped",
+    "page": {
+     "devtest.timed_reload": true,
+     "north-screen.timed_reload": true,
+     "south-screen.timed_reload": true
+    },
+    "plug": {
+     "gigbar-ne": "off",
+     "gigbar-se": "off",
+     "smart-plug-a-xmas-lights": "on",
+     "smart-plug-hazer": "off"
+    },
+    "screens": {
+     "devtest": "art",
+     "north-screen": "art",
+     "south-screen": "art"
+    },
+    "sensor_mask": "follow",
+    "show": {
+     "ai": false
+    }
+   },
+   "targets": {
+    "light.par-left": {
+     "policy": "respect",
+     "restore": false,
+     "value": "off",
+     "verb": "set"
+    },
+    "light.par-right": {
+     "policy": "respect",
+     "restore": false,
+     "value": "off",
+     "verb": "set"
+    },
+    "mirror_ball.main": {
+     "policy": "respect",
+     "restore": false,
+     "value": "stopped",
+     "verb": "set"
+    },
+    "page.devtest.timed_reload": {
+     "policy": "respect",
+     "restore": false,
+     "value": true,
+     "verb": "set"
+    },
+    "page.north-screen.timed_reload": {
+     "policy": "respect",
+     "restore": false,
+     "value": true,
+     "verb": "set"
+    },
+    "page.south-screen.timed_reload": {
+     "policy": "respect",
+     "restore": false,
+     "value": true,
+     "verb": "set"
+    },
+    "plug.gigbar-ne": {
+     "policy": "respect",
+     "restore": false,
+     "value": "off",
+     "verb": "set"
+    },
+    "plug.gigbar-se": {
+     "policy": "respect",
+     "restore": false,
+     "value": "off",
+     "verb": "set"
+    },
+    "plug.smart-plug-a-xmas-lights": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
+     "verb": "set"
+    },
+    "plug.smart-plug-hazer": {
+     "policy": "respect",
+     "restore": false,
+     "value": "off",
      "verb": "set"
     },
     "screens.devtest": {
@@ -726,7 +1056,8 @@
        "modes:singalong"
       ]
      },
-     "pinspots": true
+     "pinspots": true,
+     "xmas-lights": true
     },
     "hue": {
      "ne": "dmx",
@@ -750,6 +1081,12 @@
     "pinspots": {
      "flash": "off",
      "main": "off"
+    },
+    "plug": {
+     "gigbar-ne": "on",
+     "gigbar-se": "on",
+     "smart-plug-a-xmas-lights": "on",
+     "smart-plug-hazer": "on"
     },
     "screens": {
      "devtest": "art",
@@ -781,6 +1118,7 @@
      "mic": true
     },
     "sonos": {
+     "drawing-room.playback": "paused",
      "drawing-room.volume": 50
     },
     "tv": {
@@ -806,6 +1144,12 @@
      "verb": "set+restore"
     },
     "director.pinspots": {
+     "policy": "respect",
+     "restore": true,
+     "value": true,
+     "verb": "set+restore"
+    },
+    "director.xmas-lights": {
      "policy": "respect",
      "restore": true,
      "value": true,
@@ -889,6 +1233,30 @@
      "value": "off",
      "verb": "set+restore"
     },
+    "plug.gigbar-ne": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
+     "verb": "set"
+    },
+    "plug.gigbar-se": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
+     "verb": "set"
+    },
+    "plug.smart-plug-a-xmas-lights": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
+     "verb": "set"
+    },
+    "plug.smart-plug-hazer": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
+     "verb": "set"
+    },
     "screens.devtest": {
      "policy": "respect",
      "restore": false,
@@ -944,6 +1312,12 @@
      "value": true,
      "verb": "set+restore"
     },
+    "sonos.drawing-room.playback": {
+     "policy": "ignore",
+     "restore": true,
+     "value": "paused",
+     "verb": "set+restore"
+    },
     "sonos.drawing-room.volume": {
      "policy": "ignore",
      "restore": true,
@@ -988,6 +1362,10 @@
      "devtest.timed_reload": true,
      "north-screen.timed_reload": true,
      "south-screen.timed_reload": true
+    },
+    "plug": {
+     "gigbar-ne": "on",
+     "gigbar-se": "on"
     },
     "screens": {
      "devtest": "art",
@@ -1063,6 +1441,18 @@
      "policy": "respect",
      "restore": false,
      "value": true,
+     "verb": "set"
+    },
+    "plug.gigbar-ne": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
+     "verb": "set"
+    },
+    "plug.gigbar-se": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
      "verb": "set"
     },
     "screens.devtest": {
@@ -1225,11 +1615,21 @@
    "on_exit": [],
    "on_room_page": "main",
    "state": {
+    "light": {
+     "par-left": "off",
+     "par-right": "off"
+    },
     "mirror_ball": "stopped",
     "page": {
      "devtest.timed_reload": true,
      "north-screen.timed_reload": true,
      "south-screen.timed_reload": true
+    },
+    "plug": {
+     "gigbar-ne": "off",
+     "gigbar-se": "off",
+     "smart-plug-a-xmas-lights": "off",
+     "smart-plug-hazer": "off"
     },
     "screens": {
      "devtest": "art",
@@ -1249,6 +1649,18 @@
     }
    },
    "targets": {
+    "light.par-left": {
+     "policy": "respect",
+     "restore": false,
+     "value": "off",
+     "verb": "set"
+    },
+    "light.par-right": {
+     "policy": "respect",
+     "restore": false,
+     "value": "off",
+     "verb": "set"
+    },
     "mirror_ball.main": {
      "policy": "respect",
      "restore": false,
@@ -1271,6 +1683,30 @@
      "policy": "respect",
      "restore": false,
      "value": true,
+     "verb": "set"
+    },
+    "plug.gigbar-ne": {
+     "policy": "respect",
+     "restore": false,
+     "value": "off",
+     "verb": "set"
+    },
+    "plug.gigbar-se": {
+     "policy": "respect",
+     "restore": false,
+     "value": "off",
+     "verb": "set"
+    },
+    "plug.smart-plug-a-xmas-lights": {
+     "policy": "respect",
+     "restore": false,
+     "value": "off",
+     "verb": "set"
+    },
+    "plug.smart-plug-hazer": {
+     "policy": "respect",
+     "restore": false,
+     "value": "off",
      "verb": "set"
     },
     "screens.devtest": {
@@ -1336,11 +1772,6 @@
    ],
    "on_room_page": "main",
    "state": {
-    "blinds": {
-     "ch02": 100,
-     "ch03": 100,
-     "ch14": 100
-    },
     "director": {
      "glitterball": true,
      "light_scenes": {
@@ -1348,7 +1779,8 @@
        "modes:party"
       ]
      },
-     "pinspots": true
+     "pinspots": true,
+     "xmas-lights": true
     },
     "hue": {
      "ne": "dmx",
@@ -1372,6 +1804,12 @@
     "pinspots": {
      "flash": "off",
      "main": "off"
+    },
+    "plug": {
+     "gigbar-ne": "on",
+     "gigbar-se": "on",
+     "smart-plug-a-xmas-lights": "on",
+     "smart-plug-hazer": "on"
     },
     "screens": {
      "devtest": "art",
@@ -1421,30 +1859,15 @@
      },
      "mic": true
     },
+    "sonos": {
+     "drawing-room.volume": 40
+    },
     "tv": {
      "north-screen": "hdmi",
      "south-screen": "hdmi"
     }
    },
    "targets": {
-    "blinds.ch02": {
-     "policy": "enforce",
-     "restore": true,
-     "value": 100,
-     "verb": "set+restore"
-    },
-    "blinds.ch03": {
-     "policy": "enforce",
-     "restore": true,
-     "value": 100,
-     "verb": "set+restore"
-    },
-    "blinds.ch14": {
-     "policy": "enforce",
-     "restore": true,
-     "value": 100,
-     "verb": "set+restore"
-    },
     "director.glitterball": {
      "policy": "respect",
      "restore": true,
@@ -1462,6 +1885,12 @@
      "verb": "set+restore"
     },
     "director.pinspots": {
+     "policy": "respect",
+     "restore": true,
+     "value": true,
+     "verb": "set+restore"
+    },
+    "director.xmas-lights": {
      "policy": "respect",
      "restore": true,
      "value": true,
@@ -1545,6 +1974,30 @@
      "value": "off",
      "verb": "set+restore"
     },
+    "plug.gigbar-ne": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
+     "verb": "set"
+    },
+    "plug.gigbar-se": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
+     "verb": "set"
+    },
+    "plug.smart-plug-a-xmas-lights": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
+     "verb": "set"
+    },
+    "plug.smart-plug-hazer": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
+     "verb": "set"
+    },
     "screens.devtest": {
      "policy": "respect",
      "restore": false,
@@ -1624,6 +2077,12 @@
      "value": true,
      "verb": "set+restore"
     },
+    "sonos.drawing-room.volume": {
+     "policy": "ignore",
+     "restore": true,
+     "value": 40,
+     "verb": "set+restore"
+    },
     "tv.north-screen": {
      "policy": "respect",
      "restore": true,
@@ -1639,6 +2098,351 @@
    },
    "voice": "party"
   },
+  "party-piano": {
+   "description": "",
+   "icon": "piano",
+   "label": "Party piano",
+   "on_enter": [
+    "log.info"
+   ],
+   "on_exit": [
+    "log.info"
+   ],
+   "on_room_page": "main",
+   "state": {
+    "director": {
+     "glitterball": true,
+     "light_scenes": {
+      "scene_tags": [
+       "modes:party"
+      ]
+     },
+     "pinspots": true,
+     "xmas-lights": true
+    },
+    "hue": {
+     "ne": "dmx",
+     "nw": "dmx",
+     "se": "dmx",
+     "sw": "dmx"
+    },
+    "light": {
+     "par-left": "dmx",
+     "par-right": "dmx"
+    },
+    "mirror_ball": "stopped",
+    "mirror_ball_motor": {
+     "speed": "medium"
+    },
+    "page": {
+     "devtest.timed_reload": false,
+     "north-screen.timed_reload": false,
+     "south-screen.timed_reload": false
+    },
+    "pinspots": {
+     "flash": "off",
+     "main": "off"
+    },
+    "plug": {
+     "gigbar-ne": "on",
+     "gigbar-se": "on",
+     "smart-plug-a-xmas-lights": "on",
+     "smart-plug-hazer": "on"
+    },
+    "screens": {
+     "devtest": "art",
+     "north-screen": {
+      "live": {
+       "auto": true,
+       "direction": {
+        "energy": 0.8,
+        "moods": [
+         "euphoric",
+         "playful",
+         "bright"
+        ],
+        "transition_style": "wild"
+       },
+       "transitions": {
+        "in": "crossfade-3s",
+        "out": "crossfade-3s"
+       }
+      }
+     },
+     "south-screen": {
+      "live": {
+       "auto": true,
+       "direction": {
+        "energy": 0.8,
+        "moods": [
+         "euphoric",
+         "playful",
+         "bright"
+        ],
+        "transition_style": "wild"
+       },
+       "transitions": {
+        "in": "crossfade-3s",
+        "out": "crossfade-3s"
+       }
+      }
+     }
+    },
+    "sensor_mask": "suspended",
+    "show": {
+     "ai": true,
+     "main": {
+      "listening": true,
+      "vibe": "party"
+     },
+     "mic": true
+    },
+    "sonos": {
+     "drawing-room.playback": "paused",
+     "drawing-room.volume": 0
+    },
+    "tv": {
+     "north-screen": "hdmi",
+     "south-screen": "hdmi"
+    }
+   },
+   "targets": {
+    "director.glitterball": {
+     "policy": "respect",
+     "restore": true,
+     "value": true,
+     "verb": "set+restore"
+    },
+    "director.light_scenes": {
+     "policy": "respect",
+     "restore": true,
+     "value": {
+      "scene_tags": [
+       "modes:party"
+      ]
+     },
+     "verb": "set+restore"
+    },
+    "director.pinspots": {
+     "policy": "respect",
+     "restore": true,
+     "value": true,
+     "verb": "set+restore"
+    },
+    "director.xmas-lights": {
+     "policy": "respect",
+     "restore": true,
+     "value": true,
+     "verb": "set+restore"
+    },
+    "hue.ne": {
+     "policy": "respect",
+     "restore": true,
+     "value": "dmx",
+     "verb": "set+restore"
+    },
+    "hue.nw": {
+     "policy": "respect",
+     "restore": true,
+     "value": "dmx",
+     "verb": "set+restore"
+    },
+    "hue.se": {
+     "policy": "respect",
+     "restore": true,
+     "value": "dmx",
+     "verb": "set+restore"
+    },
+    "hue.sw": {
+     "policy": "respect",
+     "restore": true,
+     "value": "dmx",
+     "verb": "set+restore"
+    },
+    "light.par-left": {
+     "policy": "respect",
+     "restore": true,
+     "value": "dmx",
+     "verb": "set+restore"
+    },
+    "light.par-right": {
+     "policy": "respect",
+     "restore": true,
+     "value": "dmx",
+     "verb": "set+restore"
+    },
+    "mirror_ball.main": {
+     "policy": "respect",
+     "restore": false,
+     "value": "stopped",
+     "verb": "set"
+    },
+    "mirror_ball_motor.speed": {
+     "policy": "respect",
+     "restore": false,
+     "value": "medium",
+     "verb": "set"
+    },
+    "page.devtest.timed_reload": {
+     "policy": "respect",
+     "restore": false,
+     "value": false,
+     "verb": "set"
+    },
+    "page.north-screen.timed_reload": {
+     "policy": "respect",
+     "restore": false,
+     "value": false,
+     "verb": "set"
+    },
+    "page.south-screen.timed_reload": {
+     "policy": "respect",
+     "restore": false,
+     "value": false,
+     "verb": "set"
+    },
+    "pinspots.flash": {
+     "policy": "respect",
+     "restore": true,
+     "value": "off",
+     "verb": "set+restore"
+    },
+    "pinspots.main": {
+     "policy": "respect",
+     "restore": true,
+     "value": "off",
+     "verb": "set+restore"
+    },
+    "plug.gigbar-ne": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
+     "verb": "set"
+    },
+    "plug.gigbar-se": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
+     "verb": "set"
+    },
+    "plug.smart-plug-a-xmas-lights": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
+     "verb": "set"
+    },
+    "plug.smart-plug-hazer": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
+     "verb": "set"
+    },
+    "screens.devtest": {
+     "policy": "respect",
+     "restore": false,
+     "value": "art",
+     "verb": "set"
+    },
+    "screens.north-screen": {
+     "policy": "respect",
+     "restore": false,
+     "value": {
+      "live": {
+       "auto": true,
+       "direction": {
+        "energy": 0.8,
+        "moods": [
+         "euphoric",
+         "playful",
+         "bright"
+        ],
+        "transition_style": "wild"
+       },
+       "transitions": {
+        "in": "crossfade-3s",
+        "out": "crossfade-3s"
+       }
+      }
+     },
+     "verb": "set"
+    },
+    "screens.south-screen": {
+     "policy": "respect",
+     "restore": false,
+     "value": {
+      "live": {
+       "auto": true,
+       "direction": {
+        "energy": 0.8,
+        "moods": [
+         "euphoric",
+         "playful",
+         "bright"
+        ],
+        "transition_style": "wild"
+       },
+       "transitions": {
+        "in": "crossfade-3s",
+        "out": "crossfade-3s"
+       }
+      }
+     },
+     "verb": "set"
+    },
+    "sensor_mask.main": {
+     "policy": "respect",
+     "restore": false,
+     "value": "suspended",
+     "verb": "set"
+    },
+    "show.ai": {
+     "policy": "respect",
+     "restore": true,
+     "value": true,
+     "verb": "set+restore"
+    },
+    "show.main": {
+     "policy": "ignore",
+     "restore": true,
+     "value": {
+      "listening": true,
+      "vibe": "party"
+     },
+     "verb": "set+restore"
+    },
+    "show.mic": {
+     "policy": "respect",
+     "restore": true,
+     "value": true,
+     "verb": "set+restore"
+    },
+    "sonos.drawing-room.playback": {
+     "policy": "ignore",
+     "restore": true,
+     "value": "paused",
+     "verb": "set+restore"
+    },
+    "sonos.drawing-room.volume": {
+     "policy": "ignore",
+     "restore": true,
+     "value": 0,
+     "verb": "set+restore"
+    },
+    "tv.north-screen": {
+     "policy": "respect",
+     "restore": true,
+     "value": "hdmi",
+     "verb": "set+restore"
+    },
+    "tv.south-screen": {
+     "policy": "respect",
+     "restore": true,
+     "value": "hdmi",
+     "verb": "set+restore"
+    }
+   },
+   "voice": "party piano"
+  },
   "piano": {
    "description": "",
    "icon": null,
@@ -1651,10 +2455,19 @@
    ],
    "on_room_page": "main",
    "state": {
+    "light": {
+     "par-left": "dmx",
+     "par-right": "dmx"
+    },
     "page": {
      "devtest.timed_reload": false,
      "north-screen.timed_reload": false,
      "south-screen.timed_reload": false
+    },
+    "plug": {
+     "gigbar-ne": "on",
+     "gigbar-se": "on",
+     "smart-plug-a-xmas-lights": "on"
     },
     "screens": {
      "devtest": "art",
@@ -1718,6 +2531,18 @@
     }
    },
    "targets": {
+    "light.par-left": {
+     "policy": "respect",
+     "restore": true,
+     "value": "dmx",
+     "verb": "set+restore"
+    },
+    "light.par-right": {
+     "policy": "respect",
+     "restore": true,
+     "value": "dmx",
+     "verb": "set+restore"
+    },
     "page.devtest.timed_reload": {
      "policy": "respect",
      "restore": false,
@@ -1734,6 +2559,24 @@
      "policy": "respect",
      "restore": false,
      "value": false,
+     "verb": "set"
+    },
+    "plug.gigbar-ne": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
+     "verb": "set"
+    },
+    "plug.gigbar-se": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
+     "verb": "set"
+    },
+    "plug.smart-plug-a-xmas-lights": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
      "verb": "set"
     },
     "screens.devtest": {
@@ -1847,5 +2690,5 @@
    "voice": "piano"
   }
  },
- "revision": "f4e21ac198b1"
+ "revision": "6e0ed7a06272"
 }
