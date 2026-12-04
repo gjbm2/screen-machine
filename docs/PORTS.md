@@ -90,6 +90,7 @@ Dev ports outside these ranges must be registered first (Rule 1). The ranges wer
 | Port | What | Scope | Managed by |
 |---|---|---|---|
 | 4317 | Spectre API (Express) | LAN | Spectre |
+| 8085 | LibreHardwareMonitor's own web server (`/data.json`: CPU temperature, power, fan and pump speeds). Read by `tools/room/evening_soak.py` and Spectre's card. Runs only when the card starts it (4 Dec) | `127.0.0.1` only | Spectre card `hardware-monitor` (`scripts/windows/hwmon/hwmon.ps1`: a scheduled task with no trigger, highest run level, so no admin question) |
 | 4318 | Spectre WebSocket (status and logs) | LAN | Spectre |
 | 4320 | Spectre UI (Vite) | LAN | Spectre |
 | 80 | portproxy `0.0.0.0:80 -> 127.0.0.1:4320` (Spectre UI on port 80) | LAN | Spectre |
