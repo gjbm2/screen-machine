@@ -179,7 +179,7 @@ transitions and for the 3D room. Read it before writing any.
 
 **node DMX out → Bar B (NE) in → Bar B out → Bar A (SE) in → Bar A out → hazer (under the piano).** (owner, 29 Nov:
 the hazer goes under the piano, for clearance, so the chain runs NE first. The addresses don't follow the cable order:
-DMX is one bus, so A stays 001 and B 101.)
+DMX is one bus. As set on the bars, 4 Dec: B (NE) is 001 and A (SE) is 101.)
 - Leads: node → B and B → A are the two 10 m leads (B → A runs the length of the room, about 9.6 m: tight; get a
   longer one if it won't reach), A → hazer the 3 m one (bar A is about 1.6 m from the piano).
 - Under the piano: aim the hazer's nozzle out into the room, never up at the piano's underside or soundboard
@@ -192,14 +192,16 @@ DMX is one bus, so A stays 001 and B 101.)
 
 | Unit | Mode / setting | Start | Channels |
 |---|---|---|---|
-| Bar A (left as the room faces the screen) | **52CH** | 001 | 1-52 |
-| Bar B (right) | **52CH** | 101 | 101-152 |
+| Bar B (NE) | **52CH** | 001 | 1-52 |
+| Bar A (SE) | **52CH** | 101 | 101-152 |
 | Hazer | rear DIP switch | 201 | 201-202 |
 
 The universe is Art-Net Port-Address **1** (Net 0, Sub-Net 0, Universe 1). show_service refuses 0, which is
 room_service's virtual universe.
 
-If the bars end up the other way round, swap their start addresses on the bars; nothing in the files needs to change.
+Finsbury, 4 Dec: both bars and the hazer are connected at these addresses (Light setup, `fixtures.added.yaml`). The
+laptop's plan was the other way round (A 001, B 101). If the bars end up the other way round, swap their start
+addresses on the bars; nothing in the files needs to change.
 
 ### 2.3 The laptop (the party): node wired straight to the laptop
 
