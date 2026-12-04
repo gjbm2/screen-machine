@@ -246,7 +246,8 @@ class Soak:
                 if i % 2 == 0:
                     code, st = http("GET", f"{SHOW}/api/v1/state", timeout=4)
                     if code == 200 and isinstance(st, dict):
-                        row["mic"] = (((st.get("streams") or {}).get("room-mic") or {}).get("rms"))
+                        row["mic"] = ((((st.get("streams") or {}).get("room-mic") or {}).get("audio") or {})
+                                      .get("rms_dbfs"))
                 i += 1
                 pr["rows"].append(row)
                 f.write(json.dumps(row) + "\n")
