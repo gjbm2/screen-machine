@@ -71,11 +71,14 @@ fixtures:
   # in space.yaml). The renderer's fixture id, as finsbury's screen.north / screen.south.
   screen.vj: {label: VJ screen, type: sm-screen, output: screens, screen: vj}
 
-  gigbar-a.par1:   {label: Bar A par 1,   type: gigbar-par,   output: dmx-a, address: 1,   tags: [gigbar, bar-a, par]}
-  gigbar-a.par2:   {label: Bar A par 2,   type: gigbar-par,   output: dmx-a, address: 8,   tags: [gigbar, bar-a, par]}
-  gigbar-a.derby1: {label: Bar A derby 1, type: gigbar-derby, output: dmx-a, address: 15,  tags: [gigbar, bar-a, derby],
+  # The unit set to 001 has its pars and derbies the other way round from the other bar (checked on PC22, 4 Dec):
+  # its par 1 / par 2 and derby 1 / derby 2 addresses are swapped here, so part 1 is on the right as on the other.
+  # Its laser's green diode is dead (red and blue work). If the bars swap addresses, move these swaps with it.
+  gigbar-a.par1:   {label: Bar A par 1,   type: gigbar-par,   output: dmx-a, address: 8,   tags: [gigbar, bar-a, par]}
+  gigbar-a.par2:   {label: Bar A par 2,   type: gigbar-par,   output: dmx-a, address: 1,   tags: [gigbar, bar-a, par]}
+  gigbar-a.derby1: {label: Bar A derby 1, type: gigbar-derby, output: dmx-a, address: 21,  tags: [gigbar, bar-a, derby],
                     pin: {Rotation: 16}}
-  gigbar-a.derby2: {label: Bar A derby 2, type: gigbar-derby, output: dmx-a, address: 21,  tags: [gigbar, bar-a, derby],
+  gigbar-a.derby2: {label: Bar A derby 2, type: gigbar-derby, output: dmx-a, address: 15,  tags: [gigbar, bar-a, derby],
                     pin: {Rotation: 16}}
   gigbar-a.strobe1: {label: Bar A strobe 1, type: gigbar-strobe-led, output: dmx-a, address: 27, tags: [gigbar, bar-a, strobe, strobe-1]}
   gigbar-a.strobe2: {label: Bar A strobe 2, type: gigbar-strobe-led, output: dmx-a, address: 28, tags: [gigbar, bar-a, strobe, strobe-2]}

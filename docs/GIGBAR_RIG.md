@@ -32,7 +32,9 @@ manuals below and checked with `tools/show/add_fixture.py --file <file>` (show_s
 ### 1.1 GigBAR MOVE + ILS: what is on the bar
 
 As the maker's datasheet picture shows it (Chauvet DJ "GigBAR Move + ILS" datasheet: 1100 x 144 x 449 mm, the bar
-14 kg; corrected 27 Nov: the order here before came from pictures of another unit). Left to right as you face it:
+14 kg; corrected 27 Nov: the order here before came from pictures of another unit). **Checked on the real bars, 4 Dec:
+every part 1 (spot 1, derby 1, par 1, strobe 1) is on the RIGHT as you face the bar**, so the list below is the
+picture's mirror image (the layouts in space.yaml are flipped to match). Left to right as you face it, as first written:
 - **Spot 1** hangs under the bar's left end (about -0.46 m along, its pivot 0.13 m below the bar), upside down.
 - **Derby 1** stands on the bar in a U-yoke (-0.35 m, 0.13 m up): a ribbed drum.
 - **Par 1** hangs under the bar in a U-yoke (-0.16 m, 0.15 m down): a round can with three LEDs.
@@ -58,8 +60,8 @@ per bar at the bar's start address plus each part's offset.
   or ping pong"): `gigbar-strobe-led` (one dimmer) for LEDs 1-3 and `gigbar-strobe-led-s` (its dimmer and the four's
   shared strobe) for LED 4, at the bar's +26..+29. In the group's order, bar A's 1-4 then bar B's, they run as a line:
   light_scenes.yaml flash-run-right, flash-run-left, flash-ping-pong (looks.py `spread_mode: bounce`), flash-burst-out
-  (from the middle) and flash-each-bar-runs. LED 1 is taken to be the left as you face the bar: check on the real bar
-  and swap the four addresses if a "left to right" run goes the other way. The scenes for them hold them dark but for
+  (from the middle) and flash-each-bar-runs. LED 1 is the right as you face the bar (checked 4 Dec), so a run in
+  the group's order goes right to left on each bar: flash-run-right and flash-run-left swap names. The scenes for them hold them dark but for
   their accents (light_scenes.yaml tags.parts: [flash]).
 - **The laser: used if it can be angled safely (owner, 29 Nov: "don't assume they won't be used").** The manual
   asks for 3 m between the floor and the lowest beam, and 3 m between the beams and the audience, which a room can't
@@ -203,6 +205,11 @@ Finsbury, 4 Dec: both bars and the hazer are connected at these addresses (Light
 laptop's plan was the other way round (A 001, B 101). If the bars end up the other way round, swap their start
 addresses on the bars; nothing in the files needs to change.
 
+**The unit set to 001 is not the same inside as the other (4 Dec).** Its pars and derbies are the other way round
+(its par 1 and derby 1 answer on the par 2 and derby 2 channels), and its laser's **green diode is dead** (red and
+blue work; green looks leave it dark). Finsbury swapped its par1/par2 and derby1/derby2 addresses on Light setup;
+the laptop's fixtures.yaml swaps gigbar-a's. If that unit gets another start address, the swap goes with it.
+
 ### 2.3 The laptop (the party): node wired straight to the laptop
 
 1. **USB-C Ethernet adapter** on the laptop (it has no wired NIC: 25 Nov). In Windows Settings → Network → Ethernet
@@ -277,6 +284,8 @@ py -3.12 artnet_node_setup.py find --from 192.168.1.205       # expect 192.168.1
    - If the list offers 50CH and not 52CH, it is an older unit: patch the spots at +32 and +41 (§1.2).
    - If it offers 51CH, it is the US unit (§1.4): its laser is two channels and the spots sit one channel lower
      (+33 and +42). Patch the laser as `mode: part-51ch`; the rest of that chart isn't verified here.
+   - **The laser needs its key turned on and the interlock plug in** (back panel: "Key and interlock"; both ship in
+     the box). With the key on but no plug, its fan runs and it shows nothing.
    - **Tilt the laser** by hand so its window faces straight up and a touch back towards the wall (1.5 degrees):
      its burst is 93 degrees wide, so no beam then leans more than 45 degrees into the room (owner, 27 Nov: clear
      of a mirror ball in the middle). Set the same tilt on the Lights page (the laser's row, "How it is tilted"):
@@ -301,7 +310,9 @@ py -3.12 artnet_node_setup.py find --from 192.168.1.205       # expect 192.168.1
 
 ## 4. First light: the checks to do on the day
 
-On the Lights page (`/lights`), **Identify** each fixture (3 s of full white) and check these.
+On the Lights page (`/lights`), **Identify** each fixture (3 s of full white) and check these. **All four held on the
+real bars (PC22, 4 Dec):** pars steady at rest, a 120° pan in about a second at speed 0, tilt 270° (the top of the
+range 45° above level), and a hung head at tilt centre points straight down.
 
 These are **assumptions in the type files**, because the manuals are vague:
 1. **The par, derby and strobe-zone "strobe" channel at 0 is steady** (no strobe). The manual lists 000-250 as
