@@ -272,9 +272,11 @@ def test_sonos_playing():
     assert e.read("sonos_playing")["value"] is False
     e.room = sonos_room("PLAYING", volume=2)         # left running at a volume nobody hears (4 Dec): not playing
     r = e.read("sonos_playing")
-    assert r["value"] is False and r["evidence"]["why"] == "too quiet to hear" and r["evidence"]["min_volume"] == 5
+    assert r["value"] is False and r["evidence"]["why"] == "too quiet to hear" and r["evidence"]["min_volume"] == 10
     assert e.read("sonos_playing", {"min_volume": 1})["value"] is True      # a rule's own floor
-    e.room = sonos_room("PLAYING", volume=5)
+    e.room = sonos_room("PLAYING", volume=5)         # owner, 4 Dec: "5 isn't really playing music. barely audible"
+    assert e.read("sonos_playing")["value"] is False
+    e.room = sonos_room("PLAYING", volume=10)
     assert e.read("sonos_playing")["value"] is True
     e.room = sonos_room("PAUSED_PLAYBACK")
     assert e.read("sonos_playing")["value"] is False

@@ -159,9 +159,10 @@ DESIGN_DEFAULTS: dict[str, Any] = {
     "now_playing": None, "volume": None, "own_change_s": 60, "min_conf": 0.6, "gate_below": 0.05,
     # Sonos counts as playing only at this volume or more (owner, 4 Dec: "WHY DOES IT KEEP GOING TO AMBIENT???": the
     # Event playlist was still running at the room's put-back volume, 2, which nobody can hear, and with people
-    # talking over the mic's gate that read as "music is playing"). A starting point, between that 2 and the lowest
-    # volume a mode sets (25); show.yaml situations.sonos.min_volume or a rule's own changes it.
-    "min_volume": 5,
+    # talking over the mic's gate that read as "music is playing"). 10: the owner, the same day, on 5: "isn't really
+    # playing music. barely audible"; the lowest volume a mode sets is 25. show.yaml situations.sonos.min_volume or a
+    # rule's own changes it.
+    "min_volume": 10,
     "music_below": None, "speech_below": None,       # quiet: unset = the gate alone; talking: TALKING_MUSIC_BELOW
     "sensor": None,                                  # unset: the light sensor's only sensor (show.yaml names it)
     "within_s": 30,                                  # track_changed: a song that began in the last 30 s is new
