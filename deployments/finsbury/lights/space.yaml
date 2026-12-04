@@ -42,20 +42,23 @@ appliances: {}                     # fixture id or room device -> where it is (t
 # bar's start address in the 52CH mode (fixtures.yaml's address plan). tags: the part's tags once the bar is connected
 # (with the bar's own, space.added.yaml bars.<id>.tags: bar-a), which the groups and scenes select by. lean_deg: how it points as it ships until set on the Lights page (degrees forward from straight up; 90 is
 # level): the datasheet picture has the pars and derbies level. The laser's tilt is the 45-degree rule until set.
+# Checked on the real bars, 4 Dec (owner): spot 1, par 1, derby 1 and strobe 1 are on the RIGHT as you face the
+# bar, so the parts' sides here are the datasheet picture's mirrored. (Finsbury's NE bar had its pars and derbies
+# the other way round from the SE one: its par1/par2 and derby1/derby2 addresses were swapped on Light setup.)
 layouts:
   gigbar-move:
     parts:
-      spot1:  {along: -0.46, up: -0.13, head: true, hang: true, type: gigbar-spot, offset: 34, tags: [gigbar, spot, spot-1]}
-      derby1: {along: -0.35, up: 0.13,  turns: false, lean_deg: 90, type: gigbar-derby, offset: 14, tags: [gigbar, derby]}
-      par1:   {along: -0.16, up: -0.15, turns: false, lean_deg: 90, type: gigbar-par, offset: 0, tags: [gigbar, par]}
-      strobe1: {along: -0.49, type: gigbar-strobe-led, offset: 26, tags: [gigbar, strobe, strobe-1]}              # the four strobe lenses, in the bar's face: they point where it does
-      strobe2: {along: -0.16, type: gigbar-strobe-led, offset: 27, tags: [gigbar, strobe, strobe-2]}
-      strobe3: {along: 0.16, type: gigbar-strobe-led, offset: 28, tags: [gigbar, strobe, strobe-3]}
-      strobe4: {along: 0.49, type: gigbar-strobe-led-s, offset: 29, tags: [gigbar, strobe, strobe-4]}
+      spot1:  {along:  0.46, up: -0.13, head: true, hang: true, type: gigbar-spot, offset: 34, tags: [gigbar, spot, spot-1]}
+      derby1: {along:  0.35, up: 0.13,  turns: false, lean_deg: 90, type: gigbar-derby, offset: 14, tags: [gigbar, derby]}
+      par1:   {along:  0.16, up: -0.15, turns: false, lean_deg: 90, type: gigbar-par, offset: 0, tags: [gigbar, par]}
+      strobe1: {along:  0.49, type: gigbar-strobe-led, offset: 26, tags: [gigbar, strobe, strobe-1]}              # the four strobe lenses, in the bar's face: they point where it does
+      strobe2: {along:  0.16, type: gigbar-strobe-led, offset: 27, tags: [gigbar, strobe, strobe-2]}
+      strobe3: {along: -0.16, type: gigbar-strobe-led, offset: 28, tags: [gigbar, strobe, strobe-3]}
+      strobe4: {along: -0.49, type: gigbar-strobe-led-s, offset: 29, tags: [gigbar, strobe, strobe-4]}
       laser:  {along: 0.0,   up: 0.12,  turns: false, type: gigbar-laser, offset: 31, tags: [gigbar, laser]}
-      par2:   {along: 0.16,  up: -0.15, turns: false, lean_deg: 90, type: gigbar-par, offset: 7, tags: [gigbar, par]}
-      derby2: {along: 0.35,  up: 0.13,  turns: false, lean_deg: 90, type: gigbar-derby, offset: 20, tags: [gigbar, derby]}
-      spot2:  {along: 0.46,  up: -0.13, head: true, hang: true, type: gigbar-spot, offset: 43, tags: [gigbar, spot, spot-2]}
+      par2:   {along: -0.16,  up: -0.15, turns: false, lean_deg: 90, type: gigbar-par, offset: 7, tags: [gigbar, par]}
+      derby2: {along: -0.35,  up: 0.13,  turns: false, lean_deg: 90, type: gigbar-derby, offset: 20, tags: [gigbar, derby]}
+      spot2:  {along: -0.46,  up: -0.13, head: true, hang: true, type: gigbar-spot, offset: 43, tags: [gigbar, spot, spot-2]}
 points: {}                         # named places lights can aim at (the page writes these too; the room's own:)
   # piano: {label: The piano, at: [<x>, <y>, <z: the lid>]}
   # mirror-ball: {label: Mirror ball, at: [<x>, <y>, <z>], device: mirror_ball}
