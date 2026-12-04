@@ -750,6 +750,26 @@ async def state(request: web.Request) -> web.Response:
                               "workers": pool.describe() if pool is not None else None})
 
 
+async def throttle_get(request: web.Request) -> web.Response:
+    """GET /api/throttle: the Room page's Throttle GPU switch (throttle.py) and what it turns down."""
+    mgr = request.app[MANAGER]
+    view = await asyncio.get_running_loop().run_in_executor(None, mgr.throttle_view)
+    return web.json_response(view, headers={"Cache-Control": "no-store"})
+
+
+async def throttle_put(request: web.Request) -> web.Response:
+    """PUT /api/throttle {"on": bool}: flip it.  It changes the directors' next picks; what is on screen stays."""
+    mgr = request.app[MANAGER]
+    body = await read_json(request, allow_empty=False)
+    if not isinstance(body, dict) or not isinstance(body.get("on"), bool) or set(body) - {"on"}:
+        raise ParamError("bad_request", "body must be {\"on\": true or false}")
+    if mgr.throttle is None:
+        raise SessionError(503, "no_throttle", "the Throttle GPU switch is not set up in this process")
+    loop = asyncio.get_running_loop()
+    await loop.run_in_executor(None, mgr.throttle.set, body["on"])
+    return web.json_response(await loop.run_in_executor(None, mgr.throttle_view), headers={"Cache-Control": "no-store"})
+
+
 def _batch(request: web.Request) -> Batch:
     batch = request.app[BATCH]
     if not batch.gpus:
@@ -917,6 +937,9 @@ def make_app(*, config_dir: pathlib.Path, public_base: Optional[str] = None,
     from . import late as _late
 
     mgr.late = _late.default_store()                       # scenes measured running late, per GPU (state dir)
+    from . import throttle as _throttle
+
+    mgr.throttle = _throttle.default_store(config_dir)     # the Room page's Throttle GPU switch (state dir)
     app[LOCAL_CONTROL] = local_control
     app[APP_URL] = app_url.rstrip("/")
     r = app.router
@@ -965,6 +988,8 @@ def make_app(*, config_dir: pathlib.Path, public_base: Optional[str] = None,
     r.add_post("/api/sessions/{sid}/upnext", upnext_post)
     r.add_get("/api/sessions/{sid}/frames", session_frames)
     r.add_get("/api/state", state)
+    r.add_get("/api/throttle", throttle_get)
+    r.add_put("/api/throttle", throttle_put)
     r.add_post("/api/workers/warm", workers_warm)
     r.add_post("/api/batch", batch_submit)
     r.add_get("/api/batch", batch_list)

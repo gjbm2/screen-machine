@@ -40,13 +40,14 @@ def pytest_collection_modifyitems(config, items):
 def _no_harness_data(monkeypatch, tmp_path_factory):
     """Hermetic vetted pool: no harness sheets / costs and no calibration from ~/.cache/sm-fxtest (they change
     nightly).  Tests that need them point stream_service.library at their own files."""
-    from stream_service import late, library, taste
+    from stream_service import late, library, taste, throttle
 
     root = tmp_path_factory.mktemp("fxtest-empty")
     monkeypatch.setattr(library, "FXTEST_OUT", root / "out")
     monkeypatch.setattr(library, "CALIBRATION_FILE", root / "calibration.json")
     monkeypatch.setattr(taste, "STATE_DIR", root / "state")      # the room's taste: never the live store
     monkeypatch.setattr(late, "STATE_DIR", root / "state")       # ... nor the late scenes
+    monkeypatch.setattr(throttle, "STATE_DIR", root / "state")   # ... nor the Throttle GPU switch
 
 
 @pytest.fixture(scope="session")

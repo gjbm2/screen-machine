@@ -117,6 +117,16 @@ class Ratings:
                 self._weights_at = at
             return self._weights.get(f"{KIND_KEY.get(kind, kind)}/{plugin}", sw[0])
 
+    def stars(self, kind: str, plugin: str | None) -> int:
+        """The owner's stars for a plug-in: 1-5, 0 unrated or rejected (throttle.py spares the rated ones)."""
+        if not plugin:
+            return 0
+        with self.lock:
+            self._load()
+            e = self.data.get(f"{KIND_KEY.get(kind, kind)}/{plugin}") or {}
+        s = e.get("stars")
+        return s if isinstance(s, int) and not isinstance(s, bool) and not e.get("reject") else 0
+
     def all(self) -> dict:
         with self.lock:
             self._load()

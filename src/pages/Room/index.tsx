@@ -72,6 +72,7 @@ import { LightsPanel } from "@/components/room/LightsNow";
 import { buildSections, liveAllowed, siteHasSonos } from "./sections";
 import { sceneChoices } from "./catalog";
 import { FOOT_LINK, openFold, Section, setFold } from "./Section";
+import { ThrottleGpuSwitch, useThrottleGpu } from "./ThrottleGpu";
 import { useTopToggles } from "./TopToggles";
 import { TodayFold } from "./TodayFold";
 import { CARD_CLASS, RoomThemeStyle, TAP_BUTTON_CLASS, THEME_CLASS } from "./theme";
@@ -208,6 +209,8 @@ export default function RoomPage() {
   const [pianoCount, setPianoCount] = useState<number | null>(null);
   // "PC busy" in the header when other work overloads the PC (owner, 22 Oct).
   const pc = usePcLoad(room.api, !!status);
+  // "Throttle GPU": the first row of the Screens fold (owner, 4 Dec; ThrottleGpu.tsx).
+  const throttle = useThrottleGpu(room.api, !!status);
   const lampIds = useMemo(() => {
     if (fixtures.missing || (fixtures.view && !fixtures.view.enabled)) return [];
     return fixtures.view ? fixtures.view.fixtures.filter((f) => f.kind === "hue").map((f) => f.id) : null;
@@ -301,11 +304,12 @@ export default function RoomPage() {
     return [{ name: shortScreenNames[i], text: summariseScreen(sc, scenes, status?.stream_service?.reachable).text }];
   });
   // every screen saying the same thing says it once ("North, South, Dev test: Showing art")
-  const screensSummary = !screenTexts.length
-    ? "No screens set up"
-    : screenTexts.length > 1 && screenTexts.every((x) => x.text === screenTexts[0].text)
-      ? `${screenTexts.map((x) => x.name).join(", ")}: ${screenTexts[0].text}`
-      : screenTexts.map((x) => `${x.name}: ${x.text}`).join(", ");
+  const screensSummary =
+    (!screenTexts.length
+      ? "No screens set up"
+      : screenTexts.length > 1 && screenTexts.every((x) => x.text === screenTexts[0].text)
+        ? `${screenTexts.map((x) => x.name).join(", ")}: ${screenTexts[0].text}`
+        : screenTexts.map((x) => `${x.name}: ${x.text}`).join(", ")) + (throttle.view && throttle.on ? " · Throttle GPU on" : "");
   const noPiano = pianoCount === 0 && (pianoLine === null || pianoLine === NO_RECORDINGS);
   const pianoSummary = noPiano
     ? "No piano"
@@ -619,6 +623,7 @@ export default function RoomPage() {
                               </Link>
                             }
                           >
+                            <ThrottleGpuSwitch t={throttle} />
                             {focusScreen && !unknownFocus && (
                               <p className="px-1 text-[15px] leading-snug text-stone-700" data-testid="screens-opened-for">
                                 Opened for {status.screens?.[focusScreen]?.name || artName(focusScreen)} ·{" "}

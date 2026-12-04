@@ -1,0 +1,7 @@
+{
+ "note": "The Room page's Throttle GPU switch (stream_service/throttle.py; hot-reloaded; owner, 4 Dec). While it is on, the auto-directors pick a plug-in that is heavy on the room's slowest GPU 'weight' times as often: an effect whose calibrated cost there is effect_ms or more a frame at 4K, a scene whose source is scene_ms or more. A plug-in rated spare_stars or more in the Library keeps its place. Nothing is banned; a person can still pick anything. The switch itself is not here: it is flipped on the Room page (Screens) and kept in the renderer's state.",
+ "effect_ms": 4.0,
+ "scene_ms": 8.0,
+ "weight": 0.1,
+ "spare_stars": 3
+}

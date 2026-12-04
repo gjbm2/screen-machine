@@ -1293,6 +1293,20 @@ export interface RendererDiag {
   };
 }
 
+/** GET / PUT /renderer/api/throttle: the Throttle GPU switch (stream_service throttle.py): while on, the screens'
+ *  own picks take the scenes and effects that are heavy on the room's slowest GPU far less often. */
+export interface ThrottleGpuView {
+  on: boolean;
+  /** False when this renderer has no such switch. */
+  available?: boolean;
+  /** How often a heavy one is picked while on, against before (0.1 = a tenth as often). */
+  weight?: number;
+  /** A heavy one rated this many stars or more is left alone. */
+  spare_stars?: number;
+  turned_down?: { effects?: number; scenes?: number };
+  spared?: { effects?: number; scenes?: number };
+}
+
 /** GET /renderer/api/state: the live sessions' summaries; only what the "PC busy" badge reads. */
 export interface RendererState {
   sessions?: Array<{

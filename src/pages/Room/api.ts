@@ -5,6 +5,7 @@ import type {
   Catalog,
   RendererDiag,
   RendererState,
+  ThrottleGpuView,
   CueBody,
   Desired,
   FxBus,
@@ -335,6 +336,15 @@ export class RoomApi {
 
   patchLive(screen: string, patch: LivePatch) {
     return this.json<unknown>("PATCH", `/api/v1/screens/${encodeURIComponent(screen)}/live`, patch);
+  }
+
+  /** The Throttle GPU switch (stream_service throttle.py), through the /renderer pass-through. */
+  throttleGpu(signal?: AbortSignal) {
+    return this.json<ThrottleGpuView>("GET", "/renderer/api/throttle", undefined, signal, 8_000);
+  }
+
+  setThrottleGpu(on: boolean) {
+    return this.json<ThrottleGpuView>("PUT", "/renderer/api/throttle", { on });
   }
 
   // ── Live controls (room_service live_api.py) ──

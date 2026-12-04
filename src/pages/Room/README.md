@@ -42,6 +42,12 @@ URLs, JSON or ids:
    (the lamps it lists, from one shared fixtures poll). Screens or lamps in no room go in an
    **Other** section at the end; a room with nothing to show is left out. Without `status.rooms` (an older
    room_service) the page shows one flat **Screens** list and **Lights**, as before. There is no blinds view yet.
+   **Throttle GPU** (owner, 4 Dec; `ThrottleGpu.tsx`): the first row of the Screens fold, above the screen cards,
+   a switch that starts off. On = the screens' own picks take the scenes and effects that are heavy on the room's
+   slowest graphics card far less often (the renderer's `throttle.py`, `GET`/`PUT /renderer/api/throttle`; the
+   numbers are `config/live/throttle_gpu.json`); ones rated 3★ or more in the Scene library are left alone, nothing
+   is banned, and a person can still pick anything. Its line says how many it turns down; the fold's closed
+   summary ends "· Throttle GPU on" while it is on. `/room#screens` opens the fold.
    **Screens**: one card per screen with its name (`status.screens.<id>.name`, the site config's) and its state in words: "Showing
    art", "Live · Fractal zoom", "Switching to live…", "Going back to art…", "Waiting to go
    live… · Can't go live yet", "Problem — tap for details". The state wraps rather than

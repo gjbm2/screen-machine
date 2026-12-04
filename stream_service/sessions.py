@@ -390,7 +390,7 @@ class Session(EngineListener):
         self.current_spec: Optional[SceneSpec] = None     # the scene on screen (or becoming so)
         self.prev_spec: Optional[SceneSpec] = None        # the one before it: a slow scene's recovery target
         self.director.vet = self.fx_director.vet = self.room_ok
-        self.director.rate = self.fx_director.rate = self.mgr.rating_weight     # the owner's stars (ratings.py)
+        self.director.rate = self.fx_director.rate = self.rate_weight   # the owner's stars; the Throttle GPU switch
         self.director.listens = self._source_listens      # a notes scene with no MIDI: nearly never picked
         self.director.notes_age = self._notes_age
         from .lyric_feed import clips_playing, pictures_playing
@@ -724,6 +724,21 @@ class Session(EngineListener):
         return self.room_peers() if self.room_leader() is self else []
 
     ROOM_OK_S = 5.0
+
+    def rate_weight(self, kind: str, plugin: Optional[str]) -> float:
+        """The directors' rating weight for a plug-in: the owner's stars (ratings.py), times the Throttle GPU switch's
+        weight for one that is heavy on any GPU of this screen's room (throttle.py; 1.0 while the switch is off).
+        The room's GPUs are kept ROOM_OK_S (a pick asks this for every candidate)."""
+        w = self.mgr.rating_weight(kind, plugin)
+        th = getattr(self.mgr, "throttle", None)
+        if th is None or not th.on or not plugin or w == 0.0:
+            return w
+        now = time.monotonic()
+        memo = getattr(self, "_room_gpus", None)
+        if memo is None or now - memo[0] >= self.ROOM_OK_S:
+            memo = self._room_gpus = (now, frozenset(g for g in [self.gpu] + [p.gpu for p in self.room_peers()]
+                                                      if g is not None))
+        return w * self.mgr.throttle_weight(kind, plugin, memo[1], self.pixels_ratio())
 
     def cost_weight(self, kind: str, plugin: Optional[str]) -> float:
         """The director's weight for a plug-in's measured cost on every GPU of this screen's room (the worst):
@@ -3406,6 +3421,7 @@ class SessionManager:
         self.ratings: Any = None                         # the owner's Library ratings (ratings.Ratings; make_app)
         self.taste: Any = None                           # the room's Next / by-hand / Keep (taste.Taste; make_app)
         self.late: Any = None                            # scenes measured running late per GPU (late.LateStore)
+        self.throttle: Any = None                        # the Room page's Throttle GPU switch (throttle.Throttle)
         self.rooms = rooms.RoomMap()                     # screen -> room (rooms.json): one director per room
         self.switches = (StreamSwitches(switches_file) if switches_file is not None    # stream_switches.json
                          else StreamSwitches.in_dir(getattr(presets, "dir", None)))  # (change 2; switches.py)
@@ -3479,6 +3495,49 @@ class SessionManager:
         """How much the auto-directors favour a plug-in by its Library rating (ratings.STAR_WEIGHT); 1.0 unrated."""
         return 1.0 if self.ratings is None else self.ratings.weight(kind, plugin)
 
+    def calibrated_cost(self, plugin: Optional[str], gpus: Any, pixels_ratio: float = 1.0) -> float:
+        """A plug-in's calibrated cost on the slowest of these GPUs for it: the calibration's p95 (4K ms) scaled to
+        the pixels; 0.0 where it was never measured (or hung or failed there: the vetted pool's business)."""
+        cost = 0.0
+        for g in gpus or ():
+            e = self.calibration.entry(plugin, g) if plugin else None
+            p95 = e.get("p95") if e is not None and e.get("status") not in ("hung", "error") else None
+            if isinstance(p95, (int, float)) and not isinstance(p95, bool) and p95 > 0:
+                cost = max(cost, float(p95) * max(1e-6, pixels_ratio))
+        return cost
+
+    def throttle_weight(self, kind: str, plugin: Optional[str], gpus: Any, pixels_ratio: float = 1.0) -> float:
+        """x a scene source's or an effect's auto-pick weight while the Throttle GPU switch is on (throttle.py): far
+        less for one that is heavy on any of these GPUs, unless the owner rated it well; 1.0 otherwise.  Never 0."""
+        th = self.throttle
+        if th is None or not th.on or not plugin or kind not in ("source", "scene", "effect"):
+            return 1.0
+        stars = self.ratings.stars(kind, plugin) if self.ratings is not None else 0
+        return th.weight(kind, self.calibrated_cost(plugin, gpus, pixels_ratio), stars)
+
+    def throttle_view(self) -> dict:
+        """GET /api/throttle: the switch, its numbers, and how many plug-ins it turns down at 4K on this machine's
+        calibrated GPUs (the heavy ones the owner has not rated well) and how many heavy ones his stars spare."""
+        th = self.throttle
+        if th is None:
+            return {"on": False, "available": False}
+        t = th.table()
+        gpus = sorted({k[3:] for p in self.calibration.plugins().values() if isinstance(p, dict)
+                       for k in p if k.startswith("gpu")})
+        down, spared = {"effect": 0, "scene": 0}, {"effect": 0, "scene": 0}
+        for name, p in self.calibration.plugins().items():
+            kind = p.get("kind") if isinstance(p, dict) else None
+            k = "scene" if kind == "source" else kind
+            if k not in down or not th.heavy(k, self.calibrated_cost(name, gpus)):
+                continue
+            if self.rating_weight(kind, name) == 0.0:
+                continue                                 # rejected in the Library: never auto-picked anyway
+            stars = self.ratings.stars(kind, name) if self.ratings is not None else 0
+            (spared if stars >= t["spare_stars"] else down)[k] += 1
+        return {"on": th.on, "available": True, "at": th.at, **t,
+                "turned_down": {"effects": down["effect"], "scenes": down["scene"]},
+                "spared": {"effects": spared["effect"], "scenes": spared["scene"]}}
+
     def taste_weight(self, plugin: Optional[str], direction: Optional[dict]) -> float:
         """How much the scene director favours a plug-in by what people did with it (taste.py), in the direction's
         context (its genre word); 1.0 with no signals."""
@@ -3549,7 +3608,8 @@ class SessionManager:
             for auto in (look.get("auto"), None):
                 d = Director(auto, look.get("direction") or dict(DIRECTION_DEFAULTS, moods=[]))
                 d.vet = lambda kind, plugin: self.auto_ok(kind, plugin, p["gpu"], budget)
-                d.rate = self.rating_weight
+                d.rate = lambda kind, plugin: (self.rating_weight(kind, plugin)        # stars; Throttle GPU
+                                               * self.throttle_weight(kind, plugin, (p["gpu"],), pixels))
                 d.listens = self.source_listens      # no MIDI heard: notes scenes nearly never (d1543b06)
                 d.notes_age = self.notes_age
                 from .lyric_feed import clips_playing, pictures_playing
