@@ -287,6 +287,7 @@ import {
   parseCaps,
   parseLive,
   parseSetup,
+  groupByBar,
   parseSpace,
   placeablesFromRig,
   placeId,
@@ -669,4 +670,29 @@ test("lightInModes: own entry first, else its kind's, in mode order", () => {
   const fresh = lightInModes(modes, "light.new", ["light"]);
   assert.deepEqual(fresh.map((u) => [u.label, u.words, u.follows]), [["Off", "Off", false]]);
   assert.deepEqual(modeUseLines(lightInModes(modes, "hue.ne", [])), [["Follows the music", ["Party"]]]);
+});
+
+test("groupByBar: a bar's lights together, kinds unsplit, the rest left alone", () => {
+  const part = (id: string) => ({ id });
+  const sp = parseSpace({
+    room: { size: [5, 10, 5] },
+    bars: {
+      "bar-b": { label: "Bar B", at: [4.6, 10, 2.5], parts: { spot1: part("b.spot1"), derby1: part("b.derby1"), par1: part("b.par1"),
+        strobe1: part("b.strobe1"), strobe2: part("b.strobe2"), strobe3: part("b.strobe3"), strobe4: part("b.strobe4"),
+        laser: part("b.laser"), par2: part("b.par2"), derby2: part("b.derby2"), spot2: part("b.spot2") } },
+      planned: { label: "Bar C", at: [1, 1, 2], parts: { par1: part("c.par1") } },
+    },
+  });
+  const ids = ["hazer", ...sp.bars[0].parts.map((p) => p.id)];
+  const label = (id: string) => (id === "hazer" ? "Hazer" : id === "b.par2" ? "Piano wash" : `Bar B ${id.slice(2).replace(/(\d)$/, " $1")}`);
+  const got = groupByBar(ids.map((id) => ({ id, label: label(id) })), sp);
+  assert.deepEqual(got.rest.map((t) => t.id), ["hazer"]);
+  assert.equal(got.bars.length, 1);                                    // the planned bar has no lights
+  assert.equal(got.bars[0].where, "In the north-east corner");
+  assert.deepEqual(got.bars[0].rows.map((r) => r.map((c) => c.name)), [
+    ["Spot 1", "Spot 2", "Derby 1", "Derby 2"],
+    ["Par 1", "Piano wash", "Laser"],                                  // a renamed part keeps its name
+    ["Strobe 1", "Strobe 2", "Strobe 3", "Strobe 4"],
+  ]);
+  assert.deepEqual(groupByBar([{ id: "x", label: "X" }], null), { bars: [], rest: [{ id: "x", label: "X" }] });
 });

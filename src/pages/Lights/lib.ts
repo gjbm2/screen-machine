@@ -866,6 +866,17 @@ export interface RoomSpace {
   regions: Area[];
   appliances: Record<string, PlacedThing>;
   targets: Target[];
+  /** The light bars in the room: each one's parts, in its layout's order. */
+  bars: RoomBar[];
+}
+
+/** A light bar in the room (GET /rig/space `bars`): where it is, and the light each of its parts is. */
+export interface RoomBar {
+  id: string;
+  label: string;
+  at: Vec3 | null;
+  /** `part` is the layout's name for it ("spot1", "laser"); `id` the light's. */
+  parts: { part: string; id: string }[];
 }
 
 function vec3(v: unknown): Vec3 | null {
@@ -931,7 +942,17 @@ export function parseSpace(v: unknown): RoomSpace {
         return name ? [{ name, label: str(t.label) ?? nameWords(name), kind: str(t.kind) ?? "point", at: vec3(t.at) }] : [];
       })
     : [];
-  return { error: str(o.error), problems: problemWords(o.problems), size, front: frontOf(room.front), points, regions, appliances, targets };
+  const bars: RoomBar[] = isObj(o.bars)
+    ? Object.entries(o.bars).flatMap(([id, b]) => {
+        if (!isObj(b) || !isObj(b.parts)) return [];
+        const parts = Object.entries(b.parts).flatMap(([part, p]) => {
+          const pid = isObj(p) ? str(p.id) : null;
+          return pid ? [{ part, id: pid }] : [];
+        });
+        return [{ id, label: str(b.label) ?? nameWords(id), at: vec3(b.at), parts }];
+      })
+    : [];
+  return { error: str(o.error), problems: problemWords(o.problems), size, front: frontOf(room.front), points, regions, appliances, targets, bars };
 }
 
 export interface LiveFixture {
@@ -1205,6 +1226,57 @@ export function shortName(label: string, roomName?: string | null): string {
     }
   }
   return t;
+}
+
+/** One bar's lights as a page lists them (owner, 4 Dec: "gigbars elements must be sensibly grouped"). */
+export interface BarGroup<T> {
+  id: string;
+  label: string;
+  /** Where the bar is, in the Room map's words; null when it isn't placed. */
+  where: string | null;
+  /** Its lights in rows of at most `width`: the parts of one kind together (both spots, the four strobes), never
+   *  split over two rows, in the bar's own order of kinds. `name` is the light's name without the bar's. */
+  rows: { item: T; name: string }[][];
+}
+
+/** The lights that are parts of a bar in the room (space.bars), bar by bar, and the rest as they were. A kind is a
+ *  part's name without its number ("spot1" and "spot2" are spots); a kind with `width` parts or more has rows of its
+ *  own. A bar none of whose parts is a light yet (a planned bar) isn't listed. */
+export function groupByBar<T extends { id: string; label: string }>(
+  items: T[],
+  space: RoomSpace | null,
+  screens: ScreenSpot[] = [],
+  width = 4,
+): { bars: BarGroup<T>[]; rest: T[] } {
+  const byId = new Map(items.map((t) => [t.id, t]));
+  const taken = new Set<string>();
+  const bars: BarGroup<T>[] = [];
+  for (const b of space?.bars ?? []) {
+    const kinds = new Map<string, { item: T; name: string; n: number }[]>();
+    for (const p of b.parts) {
+      const item = byId.get(p.id);
+      if (!item || taken.has(p.id)) continue;
+      taken.add(p.id);
+      const m = /^(.*?)(\d+)$/.exec(p.part);
+      const short = shortName(item.label, b.label);
+      const kind = m ? m[1] : p.part;
+      kinds.set(kind, [...(kinds.get(kind) ?? []), { item, name: short.charAt(0).toUpperCase() + short.slice(1), n: m ? Number(m[2]) : 0 }]);
+    }
+    if (!kinds.size) continue;
+    const rows: { item: T; name: string }[][] = [];
+    const open: number[] = [];                          // the rows a small kind may still join
+    for (const members of kinds.values()) {
+      const cells = [...members].sort((x, y) => x.n - y.n).map(({ item, name }) => ({ item, name }));
+      const at = cells.length >= width ? -1 : open.find((i) => rows[i].length + cells.length <= width) ?? -1;
+      if (at >= 0) rows[at].push(...cells);
+      else {
+        rows.push(cells);
+        if (cells.length < width) open.push(rows.length - 1);
+      }
+    }
+    bars.push({ id: b.id, label: b.label, where: b.at ? mapWhereWords(b.at, space?.size ?? null, screens) : null, rows });
+  }
+  return { bars, rest: items.filter((t) => !taken.has(t.id)) };
 }
 
 /** "Hue lamp" / "DMX light": the kind tag on a light's row. */

@@ -9,6 +9,8 @@
 // Laid out as tiles (owner, 25 Oct: "vertical space is at a HIGH PREMIUM on a mobile"): four across when the fold is
 // 500 px wide or more, else two, each its colour, name and state; a tap opens that light's controls under the tiles (one at a time), with
 // what it is and where, and Identify. The room's name heads the tiles only when more than one room has lights.
+// A light bar's lights are under the bar's own heading (owner, 4 Dec: "gigbars elements must be sensibly grouped"):
+// its name and where it is, then its parts by kind (lib.groupByBar), named without the bar ("Spot 1").
 
 import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { Lightbulb, Moon, Palette, Radio } from "lucide-react";
@@ -23,6 +25,7 @@ import {
   COLOUR_PRESETS,
   fixtureStatus,
   fixtureSwatch,
+  groupByBar,
   roomOfLight,
   shortName,
   whereWords,
@@ -687,6 +690,25 @@ export function LightsSection({
   // the room's name over the tiles only when more than one room has lights (else the fold's title says it)
   const heading = showTitle === true || rooms.filter((r) => (r.lights?.length ?? 0) > 0 || (r.effects?.length ?? 0) > 0).length > 1;
   const toggle = (id: string) => setOpenId((o) => (o === id ? null : id));
+  const byBar = groupByBar(dmx, where.space, where.spots);
+  const dmxRow = (l: RigLight, name: string, at: string | null) => (
+    <DmxRow
+      key={l.id}
+      l={l}
+      api={api}
+      lights={where.lights}
+      name={name}
+      where={at}
+      connected={connected}
+      unreachable={rig.unreachable}
+      addLog={addLog}
+      reportError={reportError}
+      onChanged={rig.refresh}
+      open={openId === `light.${l.id}`}
+      onToggle={() => toggle(`light.${l.id}`)}
+    />
+  );
+  const TILES = "grid grid-cols-2 gap-2 [@container(min-width:500px)]:grid-cols-4";
 
   return (
     // tiles by the space the fold has (a column of a two-column page is narrower than the screen's breakpoints say)
@@ -709,8 +731,8 @@ export function LightsSection({
       {hueOn && view?.hue && view.hue.state === "unavailable" && (
         <p className="py-2 text-base text-rose-700">Can't reach the lamps right now.</p>
       )}
-      {(view || dmx.length > 0) && (
-        <div className="grid grid-cols-2 gap-2 [@container(min-width:500px)]:grid-cols-4">
+      {(view || byBar.rest.length > 0) && (lamps.length > 0 || byBar.rest.length > 0) && (
+        <div className={TILES}>
           {lamps.map((f) => (
             <LampRow
               key={f.id}
@@ -730,25 +752,30 @@ export function LightsSection({
               badge={heading ? null : pill}
             />
           ))}
-          {dmx.map((l) => (
-            <DmxRow
-              key={l.id}
-              l={l}
-              api={api}
-              lights={where.lights}
-              name={shortName(l.label, roomOfLight(rooms, l.id, true)?.name)}
-              where={whereWords(l.id, where.space, where.spots, l.placement ?? null, l.zone ?? null)}
-              connected={connected}
-              unreachable={rig.unreachable}
-              addLog={addLog}
-              reportError={reportError}
-              onChanged={rig.refresh}
-              open={openId === `light.${l.id}`}
-              onToggle={() => toggle(`light.${l.id}`)}
-            />
-          ))}
+          {byBar.rest.map((l) =>
+            dmxRow(
+              l,
+              shortName(l.label, roomOfLight(rooms, l.id, true)?.name),
+              whereWords(l.id, where.space, where.spots, l.placement ?? null, l.zone ?? null),
+            ),
+          )}
         </div>
       )}
+      {byBar.bars.map((bar) => (
+        <div key={bar.id} role="group" aria-label={bar.label} className="mt-3" data-testid={`bar-${bar.id}`}>
+          <h4 className="mb-1.5 text-[15px] font-semibold text-stone-700">
+            {bar.label}
+            {bar.where && <span className="font-normal text-muted-foreground"> · {bar.where}</span>}
+          </h4>
+          <div className="space-y-2">
+            {bar.rows.map((row) => (
+              <div key={row[0].item.id} className={TILES}>
+                {row.map(({ item, name }) => dmxRow(item, name, bar.label))}
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
     </section>
   );
 }

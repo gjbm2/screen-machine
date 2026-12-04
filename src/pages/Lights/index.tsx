@@ -5,7 +5,8 @@
 // lights on Art-Net boxes, which are added, edited and removed here, and the Hue lamps from the Hue bridge, whose
 // status and colour come from room_service (it drives them). Lights are grouped by room (rooms.json), each row with its
 // kind; names drop their room's name; where a light is comes from the Room map once it's placed there. Each row has
-// Identify. Add a light is the page's main action (LightForm.tsx; Move it inside it).
+// Identify. Add a light is the page's main action (LightForm.tsx; Move it inside it). A light bar's lights have a card
+// of their own under the room's, headed by the bar's name and where it is, its parts by kind (lib.groupByBar).
 // "Lights | Room" at the top (?tab=3d, else remembered on this device) switches to the room editor (RoomTab.tsx: the
 // room in 3D, walked through, orbited or seen as a plan from above; three.js is loaded only when shown). The Room map
 // is its plan view now (?tab=map still opens it there).
@@ -36,6 +37,7 @@ import {
   doingWords,
   fixtureStatus,
   fixtureSwatch,
+  groupByBar,
   kindWords,
   lightInModes,
   modeUseLines,
@@ -294,32 +296,49 @@ export default function LightsPage() {
                   </p>
                 )
               ) : (
-                groups.map((g) => (
-                  <section key={g.key} aria-label={g.title} data-testid={`lights-group-${g.key}`}>
-                    <h2 className="text-lg font-semibold text-stone-800">{g.title}</h2>
-                    {g.rows.some((r) => r.hue) && (
-                      <p className="mb-2 text-sm text-muted-foreground">
-                        The Hue lamps come from the Hue bridge{bridge ? ` (${bridge})` : ""} and are named in the Hue app.
-                      </p>
-                    )}
-                    <div className={cn(CARD_CLASS, "mt-2 px-3 py-2 sm:px-4")}>
-                      <DeviceList>
-                        {g.rows.map((r) => (
-                          <LightItem
-                            key={r.id}
-                            row={r}
-                            view={viewOf(r)}
-                            api={api}
-                            types={types.types ?? []}
-                            focus={focusId === r.id}
-                            onEdit={openEdit}
-                            onChanged={rig.refresh}
-                          />
-                        ))}
-                      </DeviceList>
-                    </div>
-                  </section>
-                ))
+                groups.map((g) => {
+                  const byBar = groupByBar(g.rows, space.space, spots);
+                  const item = (r: LightRow, over?: Partial<LightView>) => (
+                    <LightItem
+                      key={r.id}
+                      row={r}
+                      view={{ ...viewOf(r), ...over }}
+                      api={api}
+                      types={types.types ?? []}
+                      focus={focusId === r.id}
+                      onEdit={openEdit}
+                      onChanged={rig.refresh}
+                    />
+                  );
+                  return (
+                    <section key={g.key} aria-label={g.title} data-testid={`lights-group-${g.key}`}>
+                      <h2 className="text-lg font-semibold text-stone-800">{g.title}</h2>
+                      {g.rows.some((r) => r.hue) && (
+                        <p className="mb-2 text-sm text-muted-foreground">
+                          The Hue lamps come from the Hue bridge{bridge ? ` (${bridge})` : ""} and are named in the Hue app.
+                        </p>
+                      )}
+                      {byBar.rest.length > 0 && (
+                        <div className={cn(CARD_CLASS, "mt-2 px-3 py-2 sm:px-4")}>
+                          <DeviceList>{byBar.rest.map((r) => item(r))}</DeviceList>
+                        </div>
+                      )}
+                      {byBar.bars.map((bar) => (
+                        <div key={bar.id} role="group" aria-label={bar.label} data-testid={`bar-${bar.id}`}>
+                          <h3 className="mt-4 text-base font-semibold text-stone-700">
+                            {bar.label}
+                            {bar.where && <span className="font-normal text-muted-foreground"> · {bar.where}</span>}
+                          </h3>
+                          <div className={cn(CARD_CLASS, "mt-2 px-3 py-2 sm:px-4")}>
+                            <DeviceList>
+                              {bar.rows.flat().map(({ item: r, name }) => item(r, { name, where: viewOf(r).where ?? `On ${bar.label}` }))}
+                            </DeviceList>
+                          </div>
+                        </div>
+                      ))}
+                    </section>
+                  );
+                })
               )}
 
               <RemoteControls api={roomApi} />
