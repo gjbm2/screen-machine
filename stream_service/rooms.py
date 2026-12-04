@@ -71,6 +71,7 @@ class RoomMap:
         self._mtime: Optional[float] = None
         self._map: dict[str, str] = {}
         self._out: frozenset = frozenset()       # the screens of rooms with "show": false
+        self._apart: frozenset = frozenset()     # ... of rooms with "screens_slow_together": false
 
     @property
     def mtime(self) -> Optional[float]:
@@ -90,6 +91,8 @@ class RoomMap:
                              for scr in (r.get("screens") or []) if isinstance(scr, str)}
                 self._out = frozenset(scr for r in rooms.values() if r.get("show") is False
                                       for scr in (r.get("screens") or []) if isinstance(scr, str))
+                self._apart = frozenset(scr for r in rooms.values() if r.get("screens_slow_together") is False
+                                        for scr in (r.get("screens") or []) if isinstance(scr, str))
             except (OSError, ValueError, AttributeError) as e:
                 log.warning("rooms: %s unreadable (%s): keeping the last map", self.path, e)
             self._mtime = m
@@ -97,6 +100,14 @@ class RoomMap:
     def room_of(self, screen: str) -> Optional[str]:
         self._load()
         return self._map.get(screen)
+
+    def slow_together(self, screen: str) -> bool:
+        """False only for a screen of a room with ``"screens_slow_together": false``: each of its screens then drops
+        frame rate and scene rate by its own measurement alone (owner, 4 Dec: the north TV's weaker card held the
+        south TV at 15 fps scenes with its own card at 7 % of its budget). Otherwise one degrade decision per room
+        (``degrade_floor``). Read live."""
+        self._load()
+        return screen not in self._apart
 
     def in_show(self, screen: str) -> bool:
         """False only for a screen of a room with ``"show": false`` (deployments/README.md, "Rooms with their own

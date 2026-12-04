@@ -2311,11 +2311,14 @@ class Session(EngineListener):
     def _room_degrade_tick(self) -> None:
         """One degrade decision per room (docs/ENSEMBLE.md §8.9): this screen's engine takes at least the steps its
         room's other screens took by their own measurement (rooms.degrade_floor), so one screen never drops frame rate
-        or scene rate alone.  Not in a room: nothing is ever sent (the engine's floor stays empty, as before)."""
+        or scene rate alone.  Not in a room: nothing is ever sent (the engine's floor stays empty, as before).  A room
+        with ``"screens_slow_together": false`` (rooms.json, read live): an empty floor, each screen for itself."""
         fn = getattr(self.engine, "set_room_degrade", None)
         if fn is None:
             return
-        floor = rooms.degrade_floor(self.room_peers())
+        rm = getattr(self.mgr, "rooms", None)       # rooms.json "screens_slow_together": false: each for itself
+        apart = rm is not None and hasattr(rm, "slow_together") and not rm.slow_together(self.screen)
+        floor = ((), None) if apart else rooms.degrade_floor(self.room_peers())
         if floor != self._room_dg_sent:
             self._room_dg_sent = floor
             fn(list(floor[0]), floor[1])

@@ -262,11 +262,18 @@ def test_a_screen_never_drops_alone_the_floor_follows_its_peers_own_steps():
 
 async def test_sessions_hand_the_rooms_floor_to_their_engines(client):
     (sa, a, ea), (sb, b, eb) = await room_pair(client)
+    together = [True]                         # the room's own word (rooms.json "screens_slow_together"), not the site's
+    a.mgr.rooms.slow_together = lambda screen: together[0]
     got: dict = {"a": [], "b": []}
     ea.set_room_degrade = lambda s, w: got["a"].append((s, w))
     eb.set_room_degrade = lambda s, w: got["b"].append((s, w))
     a.tick(time.monotonic()), b.tick(time.monotonic())
     assert got == {"a": [], "b": []}                                             # nobody degraded: nothing sent
+    together[0] = False                                                          # each for itself: never a floor
+    a.on_degrade({"level": 1, "steps": ["fps"], "why": "GPU busy", "out_fps": 15})
+    a.tick(time.monotonic()), b.tick(time.monotonic())
+    assert got == {"a": [], "b": []}
+    together[0] = True                                                           # read live: the floor comes
     a.on_degrade({"level": 1, "steps": ["fps"], "why": "GPU busy", "out_fps": 15})
     a.tick(time.monotonic()), b.tick(time.monotonic())
     assert got["b"] == [(["fps"], "in step with north-screen (GPU busy)")] and got["a"] == []

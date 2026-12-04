@@ -6,6 +6,7 @@
       "north-screen",
       "south-screen"
     ],
+    "screens_slow_together": false,
     "blinds": [
       "ch02",
       "ch03",

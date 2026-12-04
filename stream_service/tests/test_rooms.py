@@ -431,3 +431,16 @@ def test_gesture_slots_skip_sessions_outside_the_show(monkeypatch):
     asyncio.run(run())
     assert set_calls == [("in", True)]
     gestures._slots.pop(a, None), gestures._slots.pop(b, None)
+
+
+def test_room_map_slow_together_is_false_only_where_the_room_says_so_and_reads_live(tmp_path):
+    """rooms.json "screens_slow_together": false: that room's screens each drop frame rate by their own measurement
+    (owner, 4 Dec); every other screen, and a screen in no room, keeps the one decision per room."""
+    import json as _json, os as _os
+    p = tmp_path / "rooms.json"
+    p.write_text(_json.dumps({"a": {"screens": ["n", "s"], "screens_slow_together": False}, "b": {"screens": ["x"]}}))
+    m = rooms.RoomMap(p)
+    assert not m.slow_together("n") and not m.slow_together("s") and m.slow_together("x") and m.slow_together("none")
+    p.write_text(_json.dumps({"a": {"screens": ["n", "s"]}, "b": {"screens": ["x"]}}))
+    _os.utime(p, (1, 1))
+    assert m.slow_together("n")
