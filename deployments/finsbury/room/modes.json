@@ -596,7 +596,7 @@
       "label": "Party piano",
       "icon": "piano",
       "voice": "party piano",
-      "_note": "Party with the pianist playing (owner, 2 Dec: set 3, 'she will amp it up'): everything Party does (screens live and wild, lamps, DMX lights, the director working the glitterball and pinspots, strobes on big moments), but the Sonos paused and at 0 as Piano does, and put back afterwards. Party itself doesn't touch the Sonos, so going Piano -> Party mid-set put Event's playlist back on at 25 over her playing. When she wraps, play a playlist from the Music card and stay here, or pick Party. No blinds (owner, 3 Dec: \"take all the blinds out of the modes ... it's just going to cause problems on the evening\"): the blinds stay where they are; move them on the Room page. The Christmas lights are a lighting layer here (owner, 3 Dec: \"turn it off at chorus or at verse or whatever as a proper lighting layer and still hit the beat\"): the director switches their plug at section changes, timed by the nightly plug calibration; leaving puts it back, and every mode's plug row switches them on again.",
+      "_note": "Party with the pianist playing (owner, 2 Dec: set 3, 'she will amp it up'): everything Party does (screens live and wild, lamps, DMX lights, the director working the glitterball and pinspots, strobes on big moments), but the Sonos paused and at 0 as Piano does, and put back afterwards. Party itself doesn't touch the Sonos, so going Piano -> Party mid-set put Event's playlist back on at 25 over her playing. When she wraps, play a playlist from the Music card and stay here, or pick Party. No blinds (owner, 3 Dec: \"take all the blinds out of the modes ... it's just going to cause problems on the evening\"): the blinds stay where they are; move them on the Room page. The Christmas lights are a lighting layer here (owner, 3 Dec: \"turn it off at chorus or at verse or whatever as a proper lighting layer and still hit the beat\"): the director switches their plug at section changes, timed by the nightly plug calibration; leaving puts it back, and every mode's plug row switches them on again. A real party under a piano (owner, 4 Dec: \"why isn't party piano mode hazing and LOTS of lights ... party piano should be a real party\"): a piano has no drum groove, so the party feel's haze (which follows the music's drive) never started and the lights ran at the dimmer Event left (40%); here the haze is steady at the feel's level, the lamps' dimmer is full, the feel's energy, lamp level and movement run at the top of Party's, and the music's drive reads as at least 0.75 (drive_floor: a piano's stopped at 0.5, under the derbies' and the strobes' line-ups).",
       "state": {
         "show.mic": {
           "set": true,
@@ -605,10 +605,30 @@
         "show.main": {
           "set": {
             "vibe": "party",
-            "listening": true
+            "listening": true,
+            "overrides": {
+              "drive_floor": 0.75,
+              "haze_follows": false,
+              "energy": [
+                0.9,
+                1.0
+              ],
+              "level": [
+                0.85,
+                1.0
+              ],
+              "motion": [
+                0.6,
+                1.0
+              ]
+            }
           },
           "restore": true,
           "policy": "ignore"
+        },
+        "brightness.lamps": {
+          "set": 100,
+          "restore": true
         },
         "sonos.drawing-room.playback": {
           "set": "paused",

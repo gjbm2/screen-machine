@@ -91,6 +91,7 @@ _SPECS: dict[str, dict] = {
     "peak_tokens_per_hour": {"kind": "int", "min": 0, "max": 1000},
     "haze": {"kind": "enum", "choices": contract.HAZE_LEVELS},
     "haze_follows": {"kind": "bool"},
+    "drive_floor": {"kind": "num", "min": 0.0, "max": 1.0},
     "moods": {"kind": "words", "facet": "moods"},
     "genre": {"kind": "word", "facet": "genre"},
     "transition_style": {"kind": "word", "facet": "transition_style"},
@@ -112,7 +113,8 @@ NEUTRAL: contract.VibeSettings = {
     "dwell_s": [45.0, 180.0], "relax_on_talk": True, "palettes": [], "key_cct": 2700.0,
     "lamp_chroma_max": 0.05, "chroma_max": 0.37, "saturation": [0.5, 1.0], "contrast": [0.3, 0.7],
     "level": [0.5, 1.0], "floor": 0.1, "motion": [0.1, 0.5], "idle_motion": 0.2, "accents": "none", "strobe": False,
-    "peak_tokens_per_hour": 0, "haze": "off", "haze_follows": False, "moods": [], "genre": None, "transition_style": None, "palette_family": None,
+    "peak_tokens_per_hour": 0, "haze": "off", "haze_follows": False, "drive_floor": 0.0,
+    "moods": [], "genre": None, "transition_style": None, "palette_family": None,
     "step_size": 0.1, "max_steps": 3, "persona": ""}
 assert tuple(NEUTRAL) == contract.VIBE_FIELDS
 
@@ -208,6 +210,11 @@ FIELD_SCHEMAS: dict[str, dict] = {
                      "x-ui": _ui("Haze follows the music", "checkbox",
                                  help="Haze is then the most: the air fills while the music stays exciting for a few "
                                       "minutes and clears in calmer stretches (lights.atmosphere.follow_drive)")},
+    "drive_floor": {"type": "number", "minimum": 0.0, "maximum": 1.0, "default": NEUTRAL["drive_floor"],
+                    "x-ui": _ui("Drive, at least", "slider", advanced=True,
+                                help="The least the music's drive reads as, for which lights play together and for "
+                                     "haze that follows the music (0: as measured). A piano has no drum groove, so "
+                                     "its drive stops half way")},
     "moods": {"type": "array", "items": {"type": "string"}, "default": [], "x-ui": _ui("Moods", "select")},
     "genre": {"type": "string", "x-ui": _ui("Genre", "select", unset_label="the music decides",
                                             labels={WORD_AUTO: "The music decides"})},

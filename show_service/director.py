@@ -3591,10 +3591,14 @@ class Director:
         d = self.direction or {}
         g0, g1 = self.lights_cfg["programs"].get("accent_groove") or (0.0, 1.0)
         g = _c01((self._groove - g0) / (g1 - g0))
+        # the feel's least (vibes.yaml drive_floor; owner, 4 Dec: "party piano should be a real party": a piano has
+        # no drum groove, so its drive stopped at 0.5 and the derbies, strobes and haze never came)
+        vs = self.vs if isinstance(self.vs, dict) else {}
+        least = _c01(_num(vs.get("drive_floor"), 0.0) or 0.0)
         if level is None:
-            return 0.5 * _c01(_num(d.get("energy"), 0.5) or 0.5) + 0.5 * g
+            return max(least, 0.5 * _c01(_num(d.get("energy"), 0.5) or 0.5) + 0.5 * g)
         k = _c01(self._prog("drive_level", DRIVE_LEVEL))  # the song's own arc sizes its line-ups; the groove adds
-        return k * _c01(level) + (1.0 - k) * g
+        return max(least, k * _c01(level) + (1.0 - k) * g)
 
     def _mem_key(self, into: Optional[str]) -> Optional[str]:
         """The lights' memory of a section: by its letter and its kind (an instrumental break and the outro share a
