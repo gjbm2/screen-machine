@@ -1038,8 +1038,9 @@ class Worker:
             if not stems and audio != p.wav:
                 with p.tl.stage("wav"):
                     tmp = d / "source.tmp.wav"            # written aside, then named: a cut-short one never counts
-                    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(audio), "-ac", "2", "-ar", "44100",
-                                    str(tmp)], check=True, capture_output=True, timeout=300)
+                    subprocess.run(pace.batch_cmd(["ffmpeg", "-v", "error", "-y", "-i", str(audio), "-ac", "2",
+                                                   "-ar", "44100", str(tmp)], nice=10),
+                                   check=True, capture_output=True, timeout=300)
                     tmp.replace(p.wav)
                     audio.unlink(missing_ok=True)
             p.stems = stems
@@ -1403,6 +1404,9 @@ class Worker:
     @staticmethod
     def encode(wav: Path, out: Path) -> None:
         tmp = out.with_name(out.stem + ".tmp" + out.suffix)  # aside, then named (a cut-short one never counts)
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(wav), "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
-                        str(tmp)], check=True, capture_output=True, timeout=300)
+        # on the karaoke batch cores, niced (soak test 4 Dec: three of these at 64-136% CPU on any core beside the
+        # renderers while songs were prepared; pace.batch_cmd)
+        subprocess.run(pace.batch_cmd(["ffmpeg", "-v", "error", "-y", "-i", str(wav), "-c:a", "aac", "-b:a", "192k",
+                                       "-movflags", "+faststart", str(tmp)], nice=10),
+                       check=True, capture_output=True, timeout=300)
         tmp.replace(out)
