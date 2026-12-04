@@ -39,6 +39,13 @@ consistent outcome state if you don't have state of current level"). There is no
   * ``dump()`` / ``load()``: the estimate is kept across a restart (the director saves it), with the room's decay
     applied for the time away. A restart in a hazy room no longer reads as clear air.
 
+**By hand** (owner, 4 Dec: "a SIMPLE way to change hazer level globally during the course of evening as we're not
+going to be able to calibrate ... modes can request it ... but in practice I'll set a global override"). ``step``'s
+``by_hand`` (0..1, None: the feel's level as above) is the hazers' output itself, set by a person: no level, no target,
+nothing to calibrate; 0 holds the air clear whatever the mode asks. The fan follows the output (never under
+``hold_fan``), the burst rule still rests a long run above ``burst_above`` (down to it), and the estimate carries on.
+The director keeps it across mode changes and restarts.
+
 **Calibration** (owner, 3 Dec: "it sounds like we need a calibration logic for hazer levels?"). The levels' sizes and
 the half-life are guesses until someone looks at the room: ``calibrate({light_ml_m3, half_life_s})`` takes what the
 Light set-up page measured (light: the estimate when a person said "this looks right"; half-life: the seconds from
@@ -263,6 +270,7 @@ class Air:
         self.warm_left = 0.0                 # seconds until the hazers are warm (set_warming): no output counted
         self.set_by: Optional[str] = None    # "person" once someone said what the room is (set_now)
         self.powered: Optional[bool] = None  # the hazers' socket as the room believes it (set_power); None: no socket
+        self.by_hand: Optional[float] = None  # a person's output, 0..1 (step's by_hand); None: the level's
         self.cal: dict[str, Optional[float]] = {k: None for k in CAL_RANGES}   # calibrate(): None = the guess
         self.half_life_from = "guess"        # where self.half_life came from: calibrated | room | guess
         self.half_life_guess = float(FALLBACK["half_life_s"])   # the room's or the config's (no calibration)
@@ -340,8 +348,11 @@ class Air:
         else:
             self.half_life, self.half_life_from = float(c["half_life_s"]), "guess"
 
-    def step(self, now_s: float, want: Optional[str], hazers: list[tuple[str, str]], room: Any) -> dict:
+    def step(self, now_s: float, want: Optional[str], hazers: list[tuple[str, str]], room: Any,
+             by_hand: Optional[float] = None) -> dict:
         c = self.cfg
+        hand = _num(by_hand)
+        self.by_hand = hand = None if hand is None else min(1.0, max(0.0, hand))
         self._room(room)
         dt = 0.0 if self.t is None else min(DT_MAX_S, max(0.0, now_s - self.t))
         self.t = now_s
@@ -358,13 +369,27 @@ class Air:
         if LEVELS.index(w) > LEVELS.index(cap):
             w = cap
         self.want = w
-        self.target = float(self.levels().get(w, 0.0))
+        self.target = 0.0 if hand is not None else float(self.levels().get(w, 0.0))
         self.why = None
         if not hazers:
             self.why = "no hazer (lights.atmosphere.select)"
         elif not known:
             self.why = "no hazer of a type lights.atmosphere.types knows"
-        if self.target <= 0.0 or not known:
+        if hand and known:                                # by hand: the output itself, the burst rule kept
+            out, fan, phase = hand, max(float(c["hold_fan"]), hand), "holding"
+            if self.rest_until is not None and now_s < self.rest_until:
+                out, phase = min(out, c["burst_above"]), "resting"
+            elif out > c["burst_above"]:
+                if self.high_since is None:
+                    self.high_since = now_s
+                if now_s - self.high_since >= c["burst_s"]:
+                    self.rest_until, self.high_since = now_s + c["rest_s"], None
+                    out, phase = min(out, c["burst_above"]), "resting"
+            else:
+                self.high_since = None
+            if self.warm_left > 0.0:
+                phase = "warming"
+        elif self.target <= 0.0 or not known:
             out, fan, phase = 0.0, 0.0, "off" if self.density < 1e-4 else "clearing"
             self.high_since = self.rest_until = None
         else:
@@ -389,7 +414,7 @@ class Air:
                 phase = "warming"
         self.out, self.fan, self.phase = out, fan, phase
         ch: dict[str, dict[str, int]] = {}
-        for fid, t in known if self.target > 0.0 else ():   # off: the fixture's own pin (and the Lights page) again
+        for fid, t in known if (self.target > 0.0 or hand) else ():   # off: the fixture's own pin (and the Lights page) again
             vals = {t["output"]["channel"]: to_byte(out, t["output"])}
             if t["fan"] is not None:
                 vals[t["fan"]["channel"]] = to_byte(fan, t["fan"])
@@ -407,6 +432,7 @@ class Air:
                 "fluid_ml_min": round(self.rate_ml_s * 60.0, 2), "channels": {k: dict(v) for k, v in
                                                                               self.channels.items()},
                 "max": self.cfg["max"], "why": self.why, "warming_s": round(self.warm_left),
+                "by_hand": self.by_hand,
                 "power": {"target": self.cfg.get("power"), "on": self.powered},
                 "levels": self.levels(),
                 "calibration": {"light_ml_m3": self.cal.get("light_ml_m3"), "half_life_s": self.cal.get("half_life_s"),

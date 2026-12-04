@@ -1169,6 +1169,8 @@ class Director:
         self._picture_fit: dict[str, float] = dict(picmod.FIT)   # show.yaml lights.picture
         self._air = atmod.Air()                          # the room's haze (atmosphere.py)
         self.haze_pick: Optional[str] = None             # a person's haze level (set_haze), until the mode changes
+        self.haze_hand: Optional[float] = None           # a person's hazer output, 0..1 (set_haze_hand): kept across
+                                                         # mode changes and restarts until let go (owner, 4 Dec)
         self._air_next = 0.0
         self._air_drive: Optional[float] = None          # the music's drive held over minutes (haze_follows)
         self._air_drive_at: Optional[float] = None
@@ -4330,8 +4332,24 @@ class Director:
         if level is not None and level not in contract.HAZE_LEVELS:
             raise ValueError(f"bad_request: level must be one of {', '.join(contract.HAZE_LEVELS)} or null")
         self.haze_pick = level
+        had, self.haze_hand = self.haze_hand, None        # the newest choice wins: a level lets the by-hand output go
         self._air_next = 0.0                              # at the next tick
+        if had is not None:
+            self._air_save(force=True)
         self._log_event("nudge", {"nudge": "haze", "level": level})
+        return self.haze_view()
+
+    def set_haze_hand(self, output: Any) -> dict:
+        """PUT /api/v1/haze {"output"}: the hazers' output by hand, 0..1 (0: clear air), whatever the mode asks, until
+        it is let go (None) or a level is picked. Kept across mode changes and restarts (owner, 4 Dec: "in practice
+        I'll set a global override")."""
+        v = None if output is None else _num(output)
+        if output is not None and (v is None or not 0.0 <= v <= 1.0):
+            raise ValueError("bad_request: output is a number from 0 to 1, or null")
+        self.haze_hand = v
+        self._air_next = 0.0
+        self._air_save(force=True)
+        self._log_event("nudge", {"nudge": "haze_hand", "output": v})
         return self.haze_view()
 
     def set_haze_now(self, *, level: Any = None, ml_m3: Any = None, warm: Any = None) -> dict:
@@ -4417,6 +4435,10 @@ class Director:
             return
         if self._air.load(got, time.time()):
             log.info("atmosphere: the haze estimate from before the restart: %.4f ml/m3", self._air.density)
+        hand = _num(got.get("by_hand")) if isinstance(got, dict) else None
+        if hand is not None and 0.0 <= hand <= 1.0:
+            self.haze_hand = hand
+            log.info("atmosphere: the hazer is by hand at %.0f%% (set before the restart)", hand * 100.0)
 
     def _air_save(self, force: bool = False) -> None:
         """The estimate to atmosphere.json every 10 s while there is any haze (and once as it reaches 0)."""
@@ -4427,14 +4449,14 @@ class Director:
         try:
             self._air_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
             tmp = self._air_path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self._air.dump(time.time())))
+            tmp.write_text(json.dumps({**self._air.dump(time.time()), "by_hand": self.haze_hand}))
             os.replace(tmp, self._air_path)
         except OSError:
             log.debug("atmosphere: save failed", exc_info=True)
 
     def haze_view(self) -> dict:
         vs = self.vs if isinstance(self.vs, dict) else {}
-        return {**self._air.view(), "pick": self.haze_pick, "feel": vs.get("haze") or "off",
+        return {**self._air.view(), "by_hand": self.haze_hand, "pick": self.haze_pick, "feel": vs.get("haze") or "off",
                 "hazers": [fid for fid, _ in self._hazers()],    # their fixture ids (the Lights page's Hazer tile)
                 "follows": bool(vs.get("haze_follows")),
                 "drive_held": None if self._air_drive is None else round(self._air_drive, 3),
@@ -4452,7 +4474,8 @@ class Director:
         live = self._air.set_power(None if not sock or b not in ("on", "off") else b == "on")
         try:
             # socket off: as if there were no hazer (nothing counted, nothing sent: the fixture's pin holds Haze 0)
-            self._air.step(now_s, self.haze_want(), self._hazers() if live else [], (view or {}).get("room"))
+            self._air.step(now_s, self.haze_want(), self._hazers() if live else [], (view or {}).get("room"),
+                           by_hand=self.haze_hand)
             if not live:
                 self._air.why = f"the hazer's socket is off ({sock}): its mode switches it on"
         except Exception:                                 # the model's own bug: the hazers go to 0

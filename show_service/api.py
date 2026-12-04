@@ -1482,11 +1482,22 @@ class Api:
 
     async def _haze_put(self, request: web.Request, brain: Any) -> web.Response:
         """{"level": "off" | "light" | "medium" | "thick" | null}: a person's haze until the mode changes (null: the
-        feel's)."""
+        feel's). {"output": 0..1 | null}: the hazers' output by hand, kept across mode changes until let go (null) or
+        a level is picked (owner, 4 Dec)."""
         body, bad = await self._body(request)
         if bad:
             return bad
         levels = list(contract.HAZE_LEVELS)
+        if isinstance(body, dict) and "output" in body and "level" not in body:
+            v = body["output"]
+            if not (v is None or (isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 1)):
+                return _err(400, "bad_request", 'Say how much: {"output": a number from 0 to 1, or null}.')
+            director = _components(brain).get(DIRECTOR)
+            if director is None:
+                return _json({"detail": MISSING[DIRECTOR]})
+            out = await self._call(brain, director.set_haze_hand, v)
+            self._changed()
+            return _json(out)
         if not isinstance(body, dict) or "level" not in body or not (body["level"] is None or body["level"] in levels):
             return _err(400, "bad_request", 'Say how thick: {"level": "off" | "light" | "medium" | "thick" | null}.',
                         choices=levels)

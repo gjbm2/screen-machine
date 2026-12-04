@@ -4,6 +4,9 @@
 // On (its socket, the smart plug: owner, 4 Dec: "missing a basic on/off control ... like all the other appliances have
 // ... control for the smart plug first and foremost"), a level (Auto follows the mode), "It looks…" to correct the
 // room's guess by eye, and Set up ›. Its socket has no tile of its own while this one works it.
+// HazeRow: the haze by hand, on the top of /lights under the lamps' dimmer (owner, 4 Dec: "a SIMPLE way to change hazer
+// level globally during the course of evening as we're not going to be able to calibrate ... modes can request it ...
+// but in practice I'll set a global override"): one slider, the hazer's own output, kept whatever the mode until Auto.
 // HazerSetup: Settings › Lights › Hazer: two checks done by eye that teach the room its haze (PUT
 // /show/api/v1/haze/calibration, kept by show_service, never in the repo): how thick Light is, and how fast it clears.
 // The show's model has no readback, so both are a person looking at the room: "This looks right", "Half gone".
@@ -13,6 +16,7 @@ import { useEffect, useId, useState } from "react";
 import { ChevronRight, CloudFog } from "lucide-react";
 import { AppLink } from "@/components/nav/AppLink";
 import { Button } from "@/components/ui/button";
+import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { explainError, storageGet, storageSet } from "@/pages/Room/api";
@@ -72,6 +76,103 @@ export function HazeBar({ v }: { v: HazeView }) {
 }
 
 /** The tile on /lights among the room's machinery, and its controls on a tap. */
+/** The haze by hand: Auto (the mode's own level) or the hazer's output on a slider, which stays whatever the mode
+ *  until Auto is pressed. In Auto the slider shows what the hazer is putting out now. Sliding it up while its socket
+ *  is off switches the socket on too (as a level picked on its tile does). */
+export function HazeRow({
+  api,
+  view,
+  connected,
+  socket,
+  onView,
+}: {
+  api: HazeApi;
+  view: HazeView;
+  connected: boolean;
+  socket?: HazerSocket | null;
+  onView: (v: HazeView) => void;
+}) {
+  const hand = typeof view.by_hand === "number" ? Math.round(view.by_hand * 100) : null;
+  const [n, setN] = useState<number | null>(null);      // moving, or sent and not reported yet
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    if (n !== null && !busy && hand === n) setN(null);  // the show agrees: its value again
+  }, [hand, n, busy]);
+  useEffect(() => {
+    if (n === null || busy) return;
+    const t = window.setTimeout(() => setN(null), 8000);  // never stuck on a guess
+    return () => window.clearTimeout(t);
+  }, [n, busy]);
+  const send = async (pct: number | null) => {
+    setBusy(true);
+    setErr(null);
+    try {
+      if (pct && socket && socket.on === false && !socket.why) await socket.set(true);
+      onView(await api.setOutput(pct === null ? null : pct / 100));
+      if (pct === null) setN(null);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+      setN(null);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const auto = hand === null && n === null;
+  const shown = n ?? hand ?? Math.round((view.output ?? 0) * 100);
+  const off = view.power?.on === false;
+  const note = err
+    ? err
+    : off && !auto && shown > 0
+      ? "The hazer is switched off, so nothing comes out."
+      : !off && view.warming_s > 0 && (auto ? view.want !== "off" : shown > 0)
+        ? `Warming up: no haze yet (${minutesLeft(view.warming_s)}).`
+        : null;
+  return (
+    <div className={CARD_CLASS} data-testid="haze-row">
+      <div className="flex min-h-11 items-center gap-3 px-3 sm:px-4">
+        <span className="shrink-0 text-base font-medium">Haze</span>
+        <button
+          type="button"
+          aria-pressed={auto}
+          disabled={!connected || busy}
+          title={auto ? `Auto: ${autoWords(view)}` : "Back to what the mode asks for"}
+          onClick={() => !auto && void send(null)}
+          data-testid="haze-auto"
+          className={cn("min-h-9 shrink-0 rounded-full border px-3 text-[15px] font-medium transition-colors disabled:opacity-60", chosen(auto))}
+        >
+          Auto
+        </button>
+        <Slider
+          aria-label="Hazer output by hand"
+          className={cn("flex-1 py-3 [&_[role=slider]]:h-6 [&_[role=slider]]:w-6", auto && "opacity-60")}
+          min={0}
+          max={100}
+          step={5}
+          value={[shown]}
+          disabled={!connected}
+          onValueChange={([v]) => setN(v)}
+          onValueCommit={([v]) => void send(v)}
+        />
+        <span className="flex w-14 shrink-0 items-center justify-end gap-1 font-mono text-[15px] tabular-nums text-stone-700">
+          {busy && <Spinner />}
+          {shown}%
+        </span>
+      </div>
+      {note && (
+        <p className={cn("flex flex-wrap items-center gap-x-2 px-3 pb-2 text-sm sm:px-4", err ? "text-rose-700" : "text-muted-foreground")}>
+          {note}
+          {!err && off && socket && !socket.why && (
+            <button type="button" className={LINK} disabled={!connected || busy} onClick={() => void socket.set(true)}>
+              Switch it on
+            </button>
+          )}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function HazerTile({
   api,
   view: seen,
@@ -133,8 +234,13 @@ export function HazerTile({
   const status = hazeStatus(view);
   const blocker = hazeBlocker(view, describe, !!socket);
   const levels = allowedLevels(view);
-  const pick = view.pick ?? "auto";
-  const summary = view.pick === null ? `Auto: ${autoWords(view)}.` : `Set by hand to ${view.pick} until the mode changes.`;
+  const byHand = typeof view.by_hand === "number";
+  const pick = byHand ? "hand" : (view.pick ?? "auto");
+  const summary = byHand
+    ? `By hand at ${Math.round((view.by_hand ?? 0) * 100)}% (the Haze slider), whatever the mode, until Auto.`
+    : view.pick === null
+      ? `Auto: ${autoWords(view)}.`
+      : `Set by hand to ${view.pick} until the mode changes.`;
   const live = status.tone === "live";
   return (
     <>

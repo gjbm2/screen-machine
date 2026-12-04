@@ -32,6 +32,8 @@ export interface HazeView {
   levels: Record<string, number>;
   calibration?: HazeCalibration;
   pick: HazeLevel | null;
+  /** The hazers' output set by hand, 0..1 (kept across mode changes); null or absent: the mode's level. */
+  by_hand?: number | null;
   /** The hazers' fixture ids. */
   hazers?: string[];
   feel: string;
@@ -61,6 +63,10 @@ export class HazeApi {
   /** A person's level until the mode changes; null: the mode's own again. */
   setLevel(level: HazeLevel | null) {
     return this.req<HazeView>("PUT", "", { level });
+  }
+  /** The hazers' output by hand, 0..1, whatever the mode asks, until let go (null) or a level is picked. */
+  setOutput(output: number | null) {
+    return this.req<HazeView>("PUT", "", { output });
   }
   /** What the room IS by eye (only the model's guess changes; nothing is sent to the hazer). */
   looksLike(body: { level?: HazeLevel; warm?: boolean }) {
@@ -121,6 +127,11 @@ export function minutesLeft(s: number): string {
 /** What the hazer is doing, in words (the tile's status). */
 export function hazeStatus(v: HazeView): { tone: Tone; text: string; pulse?: boolean } {
   if (v.power?.on === false) return { tone: "muted", text: "Off" };
+  if (typeof v.by_hand === "number") {
+    if (v.by_hand <= 0) return v.phase === "clearing" ? { tone: "info", text: "Clearing" } : { tone: "muted", text: "Off" };
+    if (v.warming_s > 0) return { tone: "warn", text: `Warming up, ${minutesLeft(v.warming_s)}` };
+    return { tone: "live", text: `${Math.round(v.by_hand * 100)}% by hand` };
+  }
   if (v.want === "off") return v.phase === "clearing" ? { tone: "info", text: "Clearing" } : { tone: "muted", text: "Off" };
   if (v.warming_s > 0) return { tone: "warn", text: `Warming up, ${minutesLeft(v.warming_s)}` };
   if (v.phase === "filling") return { tone: "live", text: `Filling to ${v.want}`, pulse: true };

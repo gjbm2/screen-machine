@@ -3263,3 +3263,21 @@ def test_the_haze_calibration_is_saved_in_the_state_dir_and_survives_a_restart(r
     assert again.d.haze_view()["calibration"]["half_life_s"] == 240.0 and again.d.haze_view()["half_life_s"] == 240.0
     v = again.d.set_haze_calibration({"light_ml_m3": None, "half_life_s": None})   # back to the starting guesses
     assert v["calibration"]["light_from"] == "guess" and not path.exists()
+
+
+# -- the haze by hand (owner, 4 Dec: "in practice I'll set a global override") -------------------------------------------
+def test_the_haze_by_hand_is_kept_over_a_mode_change_and_a_restart_until_let_go(rig, tmp_path):
+    d = rig.d
+    for bad in (1.5, -0.1, "lots", True):
+        with pytest.raises(ValueError):
+            d.set_haze_hand(bad)
+    assert d.set_haze_hand(0.4)["by_hand"] == 0.4
+    d.set_haze("light")                                               # a level picked lets the by-hand output go
+    assert d.haze_view()["by_hand"] is None and d.haze_pick == "light"
+    d.set_haze_hand(0.25)
+    d.on_mode_change("gallery", "party")                              # the pick goes with the mode; by hand stays
+    assert d.haze_pick is None and d.haze_view()["by_hand"] == 0.25
+    again = Rig(tmp_path)                                             # a restart reads it back
+    assert again.d.haze_view()["by_hand"] == 0.25
+    assert again.d.set_haze_hand(None)["by_hand"] is None
+    assert Rig(tmp_path).d.haze_view()["by_hand"] is None

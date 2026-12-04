@@ -8,7 +8,7 @@
 import { ChevronRight } from "lucide-react";
 import { AppLink } from "@/components/nav/AppLink";
 import { lightSetupUrl } from "@/components/nav/appNav";
-import { HazerTile, type HazerSocket } from "@/pages/Lights/Hazer";
+import { HazeRow, HazerTile, type HazerSocket } from "@/pages/Lights/Hazer";
 import { hazerPresent, useHaze } from "@/pages/Lights/haze";
 import { EffectsSection, onOff } from "./Effects";
 import { LightsSection } from "./Fixtures";
@@ -109,6 +109,7 @@ export function LightsControls({
           reportError={reportError}
         />
       )}
+      {hazer && <HazeRow api={haze.api} view={hazer} connected={connected} socket={socket} onView={haze.setView} />}
       {!flat && groups.length === 0 && (
         <p className="px-1 text-base text-muted-foreground" data-testid="no-lights">
           No lights yet ·{" "}

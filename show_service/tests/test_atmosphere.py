@@ -163,3 +163,24 @@ def test_a_bad_calibration_is_the_starting_guess():
     assert a.parse_calibration({"light_ml_m3": 0.02, "half_life_s": 90}, []) == {"light_ml_m3": 0.02,
                                                                                  "half_life_s": 90.0}
     assert a.parse_calibration("nope", probs) == {"light_ml_m3": None, "half_life_s": None}
+
+
+def test_by_hand_is_the_output_itself_whatever_the_level():
+    air = _air()
+    v = air.step(0.0, "off", HAZER, ROOM, by_hand=0.4)              # the mode asks for none: a person's 40 %
+    assert v["by_hand"] == 0.4 and v["output"] == 0.4 and v["phase"] == "holding" and v["share"] is None
+    assert v["channels"]["hazer"] == {"Haze": a.to_byte(0.4, {"range": [5, 255], "off": 0}),
+                                      "Fan": a.to_byte(0.4, {"range": [5, 255], "off": 0})}
+    for t in range(1, 120):
+        v = air.step(float(t), "off", HAZER, ROOM, by_hand=0.4)
+    assert v["estimate_ml_m3"] > 0 and v["output"] == 0.4           # the estimate carries on; no rest under burst_above
+    v = air.step(120.0, "thick", HAZER, ROOM, by_hand=0.0)          # 0 by hand: clear air whatever the mode asks
+    assert v["channels"] == {} and v["output"] == 0.0 and v["phase"] == "clearing"
+    v = air.step(121.0, "light", HAZER, ROOM)                       # let go: the level's again
+    assert v["by_hand"] is None and v["want"] == "light" and v["target_ml_m3"] == 0.005
+    seen = set()
+    for t in range(122, 222):                                       # full by hand: a burst, then a rest at burst_above
+        v = air.step(float(t), "off", HAZER, ROOM, by_hand=1.0)
+        seen.add((v["phase"], v["output"]))
+    assert ("holding", 1.0) in seen and ("resting", 0.6) in seen
+    assert air.step(222.0, "off", [], ROOM, by_hand=0.5)["channels"] == {}     # the socket off: nothing sent
