@@ -129,6 +129,7 @@ namespace ScreenMachine.Screensaver
         public bool Fill = true;  // fill crops the overhang; fit shows all of it, with black bars
         public int Rotate = 60;   // web pages: seconds on each one, when there are several
         public int Reload = 300;  // web pages: seconds before one is loaded afresh (0: never)
+        public int Zoom = 100;    // web pages: percent (a dashboard bigger on a far-off TV, or more of it on a small one)
     }
 
     /// Settings live in HKCU\Software\ScreenMachine\Screensaver: Server, the default choice (Screen, Fit) for monitors
@@ -222,7 +223,7 @@ namespace ScreenMachine.Screensaver
             string screen = Get(key, "Screen");
             if (screen == null) return null;
             return new Choice { Screen = screen, Fill = Get(key, "Fit") != "fit", Rotate = Int(Get(key, "Rotate"), 60, 5),
-                                Reload = Int(Get(key, "Reload"), 300, 0) };
+                                Reload = Int(Get(key, "Reload"), 300, 0), Zoom = Math.Min(500, Int(Get(key, "Zoom"), 100, 25)) };
         }
 
         static int Int(string v, int otherwise, int least)
@@ -237,6 +238,7 @@ namespace ScreenMachine.Screensaver
             Set(key, "Fit", c.Fill ? "fill" : "fit");
             Set(key, "Rotate", c.Rotate.ToString());
             Set(key, "Reload", c.Reload.ToString());
+            Set(key, "Zoom", c.Zoom.ToString());
         }
 
         static string Get(string key, string name)
@@ -479,6 +481,34 @@ namespace ScreenMachine.Screensaver
   }, { capture: true, passive: false });
 })();";
 
+        /// A page that is mostly a frame around one embedded page (a claude.ai artifact: a title bar, then the
+        /// artifact): the embedded page is stretched over the whole screen, so the bar around it isn't seen.
+        const string FillFrame = @"(function () {
+  if (window.top !== window) return;
+  function fill() {
+    var f = document.querySelectorAll('iframe'), best = null, area = 0;
+    for (var i = 0; i < f.length; i++) {
+      var b = f[i].getBoundingClientRect(), a = b.width * b.height;
+      if (a > area) { area = a; best = f[i]; }
+    }
+    if (!best || area < innerWidth * innerHeight * 0.3) return;
+    var st = best.style;
+    if (st.position === 'fixed') return;
+    st.setProperty('position', 'fixed', 'important');
+    st.setProperty('left', '0', 'important');
+    st.setProperty('top', '0', 'important');
+    st.setProperty('width', '100vw', 'important');
+    st.setProperty('height', '100vh', 'important');
+    st.setProperty('max-width', 'none', 'important');
+    st.setProperty('max-height', 'none', 'important');
+    st.setProperty('border', '0', 'important');
+    st.setProperty('border-radius', '0', 'important');
+    st.setProperty('z-index', '2147483000', 'important');
+  }
+  var n = 0, t = setInterval(function () { fill(); if (++n > 120) clearInterval(t); }, 500);
+  document.addEventListener('DOMContentLoaded', fill);
+})();";
+
         /// Where a saver page's input goes (Saver sets it; the self-test leaves it unset).
         public static Action<string> PageInput;
 
@@ -506,6 +536,7 @@ namespace ScreenMachine.Screensaver
                 w.NewWindowRequested += delegate(object s, CoreWebView2NewWindowRequestedEventArgs a) { a.Handled = true; };
                 await w.AddScriptToExecuteOnDocumentCreatedAsync(Smooth);
                 await w.AddScriptToExecuteOnDocumentCreatedAsync(Shield);
+                await w.AddScriptToExecuteOnDocumentCreatedAsync(FillFrame);
                 w.WebMessageReceived += delegate(object s, CoreWebView2WebMessageReceivedEventArgs a)
                 {
                     var h = PageInput;
@@ -573,7 +604,8 @@ namespace ScreenMachine.Screensaver
                 var pages = Settings.Pages(server, c);
                 bool web = Settings.WebPages(c.Screen).Count > 0;
                 int rotate = c.Rotate, reload = web ? c.Reload : 0;  // a Screen Machine page keeps itself current
-                string key = pages == null ? null : string.Join("\n", pages) + "|" + rotate + "|" + reload;
+                int zoom = web ? c.Zoom : 100;
+                string key = pages == null ? null : string.Join("\n", pages) + "|" + rotate + "|" + reload + "|" + zoom;
                 string note = anything ? null : "Choose what to show in the Screen Machine screensaver's settings.";
                 SaverForm w;
                 if (windows.TryGetValue(m.Key, out w) && w.Url == key)
@@ -584,8 +616,8 @@ namespace ScreenMachine.Screensaver
                 if (w != null) w.Close();
                 Log.Write("monitor " + m.Name + " (" + m.Describe() + ", " + m.Key + "): " +
                           (pages == null ? "black" : string.Join(" ", pages) + (pages.Count > 1 ? ", " + rotate + " s each" : "") +
-                           (reload > 0 ? ", reload " + reload + " s" : "")));
-                w = new SaverForm(m.Bounds, key, pages, rotate, reload, note);
+                           (reload > 0 ? ", reload " + reload + " s" : "") + (zoom != 100 ? ", zoom " + zoom + "%" : "")));
+                w = new SaverForm(m.Bounds, key, pages, rotate, reload, zoom, note);
                 windows[m.Key] = w;
                 w.Show();
             }
@@ -598,11 +630,12 @@ namespace ScreenMachine.Screensaver
     {
         public readonly string Url;  // what it shows, as a key: its pages and timings
         readonly List<string> pages;
-        readonly int rotate, reload;
+        readonly int rotate, reload, zoom;
         readonly string note;
 
-        public SaverForm(Rectangle bounds, string key, List<string> pages, int rotate, int reload, string note)
+        public SaverForm(Rectangle bounds, string key, List<string> pages, int rotate, int reload, int zoom, string note)
         {
+            this.zoom = zoom;
             Url = key;
             this.pages = pages;
             this.rotate = rotate;
@@ -634,6 +667,12 @@ namespace ScreenMachine.Screensaver
             try
             {
                 var c = await Web.Attach(this, pages[0], true, "WebView2", null);
+                if (zoom != 100)  // kept on every page it loads (a new site can start at its own zoom)
+                {
+                    double z = zoom / 100.0;
+                    c.ZoomFactor = z;
+                    c.CoreWebView2.NavigationCompleted += delegate { if (Math.Abs(c.ZoomFactor - z) > 0.001) c.ZoomFactor = z; };
+                }
                 if (pages.Count < 2 && reload <= 0) return;
                 // several pages take turns (each loaded afresh as it comes round); one page is reloaded now and then
                 int at = 0;
@@ -823,7 +862,7 @@ namespace ScreenMachine.Screensaver
     {
         public Monitor Monitor;  // null: monitors plugged in later
         public Choice Was;
-        public int Rotate = 60, Reload = 300;  // for web pages
+        public int Rotate = 60, Reload = 300, Zoom = 100;  // for web pages
         public ComboBox Screen = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.System, Enabled = false };
         public ComboBox Fit = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.System };
     }
@@ -1008,7 +1047,7 @@ namespace ScreenMachine.Screensaver
             var mons = Monitors.Now();
             foreach (var m in mons) rows.Add(new MonitorRow { Monitor = m, Was = Settings.For(m) });
             rows.Add(new MonitorRow { Monitor = null, Was = Settings.Default });
-            foreach (var r in rows) { r.Rotate = r.Was.Rotate; r.Reload = r.Was.Reload; }
+            foreach (var r in rows) { r.Rotate = r.Was.Rotate; r.Reload = r.Was.Reload; r.Zoom = r.Was.Zoom; }
             Build();
 
             ok.Text = installing ? "Use as screensaver" : "Save";
@@ -1250,12 +1289,13 @@ namespace ScreenMachine.Screensaver
             if (filling) return;
             ScreenChoice had = null;
             foreach (var o in r.Screen.Items) { var s = o as ScreenChoice; if (s != null && s.Access == "web") had = s; }
-            using (var f = new WebPagesForm(had != null ? had.Id : "", r.Rotate, r.Reload))
+            using (var f = new WebPagesForm(had != null ? had.Id : "", r.Rotate, r.Reload, r.Zoom))
             {
                 if (f.ShowDialog(this) == DialogResult.OK && Settings.WebPages(f.Urls).Count > 0)
                 {
                     r.Rotate = f.Rotate;
                     r.Reload = f.Reload;
+                    r.Zoom = f.Zoom;
                     if (had != null) r.Screen.Items.Remove(had);
                     var w = WebChoice(f.Urls);
                     r.Screen.Items.Insert(r.Screen.Items.Count - 1, w);
@@ -1317,7 +1357,7 @@ namespace ScreenMachine.Screensaver
         {
             var s = r.Screen.SelectedItem as ScreenChoice;
             return new Choice { Screen = s == null || s == WebItem ? r.Was.Screen : s.Id, Fill = r.Fit.SelectedIndex != 1,
-                                Rotate = r.Rotate, Reload = r.Reload };
+                                Rotate = r.Rotate, Reload = r.Reload, Zoom = r.Zoom };
         }
 
         void Save()
@@ -1368,12 +1408,14 @@ namespace ScreenMachine.Screensaver
         readonly TextBox urls = new TextBox { Multiline = true, ScrollBars = ScrollBars.Vertical, AcceptsReturn = true, WordWrap = false };
         readonly NumericUpDown rotate = new NumericUpDown { Minimum = 5, Maximum = 86400 };
         readonly NumericUpDown reload = new NumericUpDown { Minimum = 0, Maximum = 1440 };
+        readonly NumericUpDown zoom = new NumericUpDown { Minimum = 25, Maximum = 500, Increment = 10 };
 
         public string Urls { get { return urls.Text; } }
         public int Rotate { get { return (int)rotate.Value; } }
         public int Reload { get { return (int)reload.Value * 60; } }
+        public int Zoom { get { return (int)zoom.Value; } }
 
-        public WebPagesForm(string current, int seconds, int reloadSeconds)
+        public WebPagesForm(string current, int seconds, int reloadSeconds, int zoomPercent)
         {
             SuspendLayout();
             AutoScaleDimensions = new SizeF(96f, 96f);
@@ -1385,7 +1427,7 @@ namespace ScreenMachine.Screensaver
             ShowIcon = false;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent;
-            ClientSize = new Size(560, 330);
+            ClientSize = new Size(560, 366);
             var l1 = new Label { AutoSize = true, Location = new Point(16, 14), Text = "One web address per line. Several take turns." };
             urls.SetBounds(16, 40, 528, 150);
             urls.Text = (current ?? "").Replace("\n", "\r\n");
@@ -1395,12 +1437,15 @@ namespace ScreenMachine.Screensaver
             var l3 = new Label { AutoSize = true, Location = new Point(16, 244), Text = "Reload each page every (minutes, 0 = never):" };
             reload.SetBounds(330, 240, 90, 26);
             reload.Value = Math.Max(0, Math.Min(1440, reloadSeconds / 60));
+            var l4 = new Label { AutoSize = true, Location = new Point(16, 280), Text = "Zoom (percent):" };
+            zoom.SetBounds(330, 276, 90, 26);
+            zoom.Value = Math.Max(25, Math.Min(500, zoomPercent));
             var ok = new Button { Text = "OK", DialogResult = DialogResult.OK };
-            ok.SetBounds(368, 286, 84, 30);
+            ok.SetBounds(368, 322, 84, 30);
             var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel };
-            cancel.SetBounds(460, 286, 84, 30);
+            cancel.SetBounds(460, 322, 84, 30);
             CancelButton = cancel;
-            Controls.AddRange(new Control[] { l1, urls, l2, rotate, l3, reload, ok, cancel });
+            Controls.AddRange(new Control[] { l1, urls, l2, rotate, l3, reload, l4, zoom, ok, cancel });
             ResumeLayout(false);
         }
     }
