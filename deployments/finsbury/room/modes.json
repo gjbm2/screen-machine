@@ -36,7 +36,7 @@
       "label": "Event",
       "icon": "sparkles",
       "voice": "event",
-      "_note": "The evening's background (owner, 2 Dec): background Sonos at a sensible volume (25), the art on the screens, the Hue lamps low and the DMX lights (the GigBARs' spots: slow gobos on the ceiling) following the music at the dinner feel (energy 0.15-0.45, no strobes, no beat flashes); no glitterball, no pinspots, AI listening off. The playlist is the owner's pick (Sonos music row: add it in the mode's editor). Auto goes to Piano from here when the pianist plays (Piano's from) and back here 2 min after she stops; Piano pauses the music and puts it back where it was.",
+      "_note": "The evening's background (owner, 2 Dec): background Sonos at a sensible volume (25), the art on the screens, the Hue lamps low and the DMX lights (the GigBARs' spots: slow gobos on the ceiling) following the music at the dinner feel (energy 0.15-0.45, no strobes, no beat flashes); no glitterball, no pinspots, AI listening off. The playlist is the owner's pick (4 Dec: \"this is playlist we want for 'event'\": Spotify's \"No 56 - Best of Soul Jazz Records\", 61 songs, about 3 h), started in its own order when Event is entered; not put back on leaving, so Party carries on with it, and a change of music by hand is left alone. Auto goes to Piano from here when the pianist plays (Piano's from) and back here 2 min after she stops; Piano pauses the music and puts it back where it was.",
       "state": {
         "show.mic": {
           "set": true,
@@ -84,6 +84,12 @@
           "restore": true,
           "policy": "ignore",
           "remember": true
+        },
+        "sonos.drawing-room.playback": {
+          "set": {
+            "spotify_link": "https://open.spotify.com/playlist/3FGA5lwsZWBGJfc9boTzPb"
+          },
+          "policy": "ignore"
         },
         "plug.smart-plug-hazer": "on",
         "plug.smart-plug-a-xmas-lights": "on"

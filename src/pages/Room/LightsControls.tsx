@@ -1,15 +1,16 @@
 // The room's lights, worked from the Room page's Lights fold and the Lights page (/lights): one dimmer for them all
 // (RoomLightsRow.tsx), then each room's lamps (Fixtures.tsx) and its appliances worked by remote (Effects.tsx: the
 // glitterball, pinspots), with the hazer's tile among them (Lights/Hazer.tsx: show_service's haze, not a room target;
-// in the room whose effects list its socket, else the first). Operating only; setting them up is in Settings (the
+// in the room whose effects list its socket, else the first). The hazer's socket (its smart plug) is that tile's On
+// switch, not a second tile (owner, 4 Dec). Operating only; setting them up is in Settings (the
 // light setup page).
 
 import { ChevronRight } from "lucide-react";
 import { AppLink } from "@/components/nav/AppLink";
 import { lightSetupUrl } from "@/components/nav/appNav";
-import { HazerTile } from "@/pages/Lights/Hazer";
+import { HazerTile, type HazerSocket } from "@/pages/Lights/Hazer";
 import { hazerPresent, useHaze } from "@/pages/Lights/haze";
-import { EffectsSection } from "./Effects";
+import { EffectsSection, onOff } from "./Effects";
 import { LightsSection } from "./Fixtures";
 import { rigLightIds } from "./lightStates";
 import { RoomLightsRow } from "./RoomLightsRow";
@@ -54,12 +55,44 @@ export function LightsControls({
   const hazerLights = new Set((hazer?.hazers ?? []).map((id) => `light.${id}`));
   const lightsOf = (ids: string[]) => (hazerLights.size ? ids.filter((id) => !hazerLights.has(id)) : ids);
   const hazerRoom = hazer ? (groups.find((g) => !!sock && g.effects.some((e) => e.power === sock)) ?? groups[0])?.key : undefined;
+  // its socket, as the room has it (a target like any appliance's: the same values, the same coordinator)
+  const dot = sock ? sock.indexOf(".") : -1;
+  const sockSub = sock && dot > 0 ? status?.subsystems?.[sock.slice(0, dot)] : undefined;
+  const sockVals = sock ? onOff(describe?.targets?.[sock]) : null;
+  const sockNow = sock && dot > 0 ? sockSub?.members?.[sock.slice(dot + 1)]?.believed : undefined;
+  const socket: HazerSocket | null =
+    sock && sockSub && sockVals
+      ? {
+          on: sockNow === sockVals.on ? true : sockNow === sockVals.off ? false : null,
+          why: sockSub.available === false ? "Can't reach its socket." : null,
+          set: async (on) => {
+            try {
+              await api.setTargets({ [sock]: on ? sockVals.on : sockVals.off });
+              addLog({ type: "effect", level: "info", summary: `Hazer: ${on ? "on" : "off"}` });
+            } catch (e) {
+              reportError(e);
+              throw e;
+            }
+          },
+        }
+      : null;
+  // ...and it has no tile of its own while the Hazer tile works it
+  const effectsOf = (list: Section["effects"]) => (socket ? list.filter((e) => e.power !== sock) : list);
   const hazerExtra = hazer
     ? [
         {
           id: "hazer",
           render: (open: boolean, onToggle: () => void) => (
-            <HazerTile api={haze.api} view={hazer} describe={describe} connected={connected} open={open} onToggle={onToggle} onView={haze.setView} />
+            <HazerTile
+              api={haze.api}
+              view={hazer}
+              describe={describe}
+              connected={connected}
+              open={open}
+              onToggle={onToggle}
+              onView={haze.setView}
+              socket={socket}
+            />
           ),
         },
       ]
@@ -102,7 +135,7 @@ export function LightsControls({
             )}
             {status && (sec.effects.length > 0 || hazerRoom === sec.key) && (
               <EffectsSection
-                effects={sec.effects}
+                effects={effectsOf(sec.effects)}
                 status={status}
                 describe={describe}
                 api={api}
