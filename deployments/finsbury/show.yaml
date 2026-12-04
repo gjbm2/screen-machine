@@ -110,7 +110,9 @@ lights:
   lineups:
     spots-alone:        {label: The two pairs of heads alone, plays: [movers], into: [verse, outro, any], drive: [0.0, 0.45]}
     pars-alone:         {label: The pars alone, plays: [lamps], into: [verse, outro, any], drive: [0.0, 0.4]}
-    pars-and-spots:     {label: Pars and heads, plays: [lamps, movers], into: [verse, any], drive: [0.2, 0.75], weight: 1.5}
+    # from 0 (owner, 4 Dec, Event's quiet background music: "it's not that spots are prohibited"): under 0.2 a
+    # song drew the heads alone or the pars alone, so the heads sat dark for about half the songs
+    pars-and-spots:     {label: Pars and heads, plays: [lamps, movers], into: [verse, any], drive: [0.0, 0.75], weight: 1.5}
     pars-and-derbies:   {label: Pars and derbies, plays: [lamps, derbies], into: [verse, any], drive: [0.3, 0.8],
                          features: [derbies]}
     derbies-and-spots:  {label: Derbies and heads, plays: [derbies, movers], into: [verse, chorus, any], drive: [0.4, 0.9],
