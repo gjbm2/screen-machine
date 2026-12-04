@@ -233,6 +233,9 @@ def test_music_audible():
     assert r["value"] is True and r["via"] == "sonos+mic"
     e.feat(gate=0.1)
     assert e.read("music_audible")["value"] is False   # Sonos says playing; the mic doesn't hear it
+    e.feat(gate=0.95)
+    e.room = sonos_room("PLAYING", volume=2)           # talk over the gate, the Sonos running too quiet to hear
+    assert e.read("music_audible")["value"] is False   # (4 Dec: this took the room to Ambient twice)
 
 
 def test_music_audible_unknown_when_the_mic_is_down_and_sonos_unknown():
@@ -267,6 +270,12 @@ def test_sonos_playing():
     assert e.read("sonos_playing")["value"] is False
     e.room = sonos_room("PLAYING", volume=0)
     assert e.read("sonos_playing")["value"] is False
+    e.room = sonos_room("PLAYING", volume=2)         # left running at a volume nobody hears (4 Dec): not playing
+    r = e.read("sonos_playing")
+    assert r["value"] is False and r["evidence"]["why"] == "too quiet to hear" and r["evidence"]["min_volume"] == 5
+    assert e.read("sonos_playing", {"min_volume": 1})["value"] is True      # a rule's own floor
+    e.room = sonos_room("PLAYING", volume=5)
+    assert e.read("sonos_playing")["value"] is True
     e.room = sonos_room("PAUSED_PLAYBACK")
     assert e.read("sonos_playing")["value"] is False
     e.room = sonos_room("PLAYING", sent_age=10.0)

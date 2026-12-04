@@ -128,6 +128,8 @@ PARAM_SCHEMAS: dict[str, dict] = {
     "volume": {"type": "string", "nullable": True, "x-ui": {"label": "Volume target", "unset_label": "No Sonos"}},
     "own_change_s": {"type": "number", "minimum": 0,
                      "x-ui": {"label": "Ignore after the room changed it", "unit": "s"}},
+    "min_volume": {"type": "number", "minimum": 0, "maximum": 100,
+                   "x-ui": {"label": "Sonos volume at least", **_P, "ends": {"min": "Any volume", "max": "Full"}}},
     "genres": {"type": "array", "items": {"type": "string"}, "x-ui": {"label": "Genres", "widget": "vocab:genre"}},
     # README S5.20: the listener's words
     "moods": {"type": "array", "items": {"type": "string"}, "x-ui": {"label": "Moods", "widget": "vocab:moods"}},
@@ -155,6 +157,11 @@ DESIGN_DEFAULTS: dict[str, Any] = {
     "min_pitches": 4, "idle_note_s": IDLE_NOTE_S, "stream": None,
     "min_prob": 0.5, "dsp_min_gate": 0.3,
     "now_playing": None, "volume": None, "own_change_s": 60, "min_conf": 0.6, "gate_below": 0.05,
+    # Sonos counts as playing only at this volume or more (owner, 4 Dec: "WHY DOES IT KEEP GOING TO AMBIENT???": the
+    # Event playlist was still running at the room's put-back volume, 2, which nobody can hear, and with people
+    # talking over the mic's gate that read as "music is playing"). A starting point, between that 2 and the lowest
+    # volume a mode sets (25); show.yaml situations.sonos.min_volume or a rule's own changes it.
+    "min_volume": 5,
     "music_below": None, "speech_below": None,       # quiet: unset = the gate alone; talking: TALKING_MUSIC_BELOW
     "sensor": None,                                  # unset: the light sensor's only sensor (show.yaml names it)
     "within_s": 30,                                  # track_changed: a song that began in the last 30 s is new
@@ -163,7 +170,7 @@ TALKING_MUSIC_BELOW = 0.5               # starting point (show.yaml situations.t
                                         # no music): talking's music threshold when show.yaml and the rule leave it out
 
 _PIANO = ("streams", "channels", "include_test")
-_SONOS = ("now_playing", "volume", "own_change_s")
+_SONOS = ("now_playing", "volume", "own_change_s", "min_volume")
 #: id -> label (page words), source (contract.SITUATION_RANK), the show.yaml sections it reads, params, required, and
 #: unavailable: what the Auto editor says while the word can't be sensed (README S5.19).
 _NO_MIC = "The room mic isn't connected yet"
@@ -189,7 +196,7 @@ WORDS: dict[str, dict] = {
     "sonos_playing": {
         "label": "Sonos is playing", "source": "sonos", "sections": ("sonos",), "params": _SONOS,
         "unavailable": "Sonos isn't connected yet",
-        "description": "Sonos says it is playing, isn't muted and has its volume up. Just after the room itself "
+        "description": "Sonos says it is playing, isn't muted and is turned up enough to hear. Just after the room itself "
                        "changed Sonos (a mode starting), this is left out for a short while, so Auto never reacts "
                        "to its own change."},
     "genre_in": {
@@ -1105,8 +1112,12 @@ class Situations:
         vol = float(vol) if isinstance(vol, (int, float)) and not isinstance(vol, bool) else None
         if vol is None:
             return None, {"why": "volume unknown"}
-        playing = state in SONOS_PLAYING and not mute and vol > 0
-        return playing, {"state": state.lower(), "mute": mute, "volume": vol}
+        need = max(_num(p.get("min_volume"), DESIGN_DEFAULTS["min_volume"]), 0.0)
+        playing = state in SONOS_PLAYING and not mute and vol > 0 and vol >= need
+        ev = {"state": state.lower(), "mute": mute, "volume": vol}
+        if state in SONOS_PLAYING and not mute and 0 < vol < need:
+            ev.update(min_volume=need, why="too quiet to hear")
+        return playing, ev
 
     def _context(self, now_s: float) -> Optional[dict]:
         """structure's music.context while it is fresh, else None."""
