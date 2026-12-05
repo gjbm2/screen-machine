@@ -43,6 +43,7 @@ import {
   useDroppable,
   useSensor,
   useSensors,
+  type CollisionDetection,
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
@@ -131,6 +132,13 @@ import type { SoundOutput } from "@/shared/api/sound";
 
 const POLL_MS = 1500;
 const QUEUE_DROP = "queue-drop";
+/** A song moved within the queue lands on a row, never on the whole queue's drop (owner, 5 Dec: "dragged last item to
+ *  position 3 ... didn't stick": on a short queue the card's centre is mid-list, so it won, read as "to the end", and
+ *  the song stayed put). A library song still has both. */
+const collide: CollisionDetection = (args) =>
+  String(args.active.id).startsWith(LIB)
+    ? closestCenter(args)
+    : closestCenter({ ...args, droppableContainers: args.droppableContainers.filter((c) => c.id !== QUEUE_DROP) });
 const LIB = "lib:";
 
 const STATUS_WORDS: Record<KaraokeSong["status"], string> = {
@@ -497,7 +505,7 @@ export default function KaraokePage() {
           )}
           <DndContext
             sensors={sensors}
-            collisionDetection={closestCenter}
+            collisionDetection={collide}
             onDragStart={onDragStart}
             onDragEnd={onDragEnd}
             onDragCancel={endDrag}
