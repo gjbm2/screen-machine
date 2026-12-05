@@ -99,10 +99,29 @@ export function parseCircle(v: unknown): CircleView {
 
 /** The values a head is held at: where it points, and lit white with no pattern (the kit's) or dark. Colour and
  *  pattern only for a light that has them; the pattern is its wheel's Open slot (else 0, as the kit sent). */
-export function heldValues(pan: number, tilt: number, lit: boolean, caps: Caps | null): Record<string, unknown> {
+export function heldValues(pan: number, tilt: number, lit: boolean, caps: Caps | null, hex = "#ffffff"): Record<string, unknown> {
   const v: Record<string, unknown> = { pan, tilt, intensity: lit ? 1 : 0 };
   const attrs = caps?.attrs ?? [];
-  if (attrs.includes("colour")) v.colour = "#ffffff";
+  if (attrs.includes("colour")) v.colour = hex;
   if (attrs.includes("gobo")) v.gobo = caps?.gobo_slots.find((s) => s.open)?.slot ?? 0;
   return v;
+}
+
+/** The colours a head can show while it is aimed: its wheel's slots with a colour, white first. */
+export function aimColours(caps: Caps | null): { name: string; hex: string }[] {
+  const out: { name: string; hex: string }[] = [{ name: "White", hex: "#ffffff" }];
+  for (const s of caps?.colour_slots ?? []) {
+    const hex = (s.hex ?? "").toLowerCase();
+    if (/^#[0-9a-f]{6}$/.test(hex) && !out.some((c) => c.hex === hex)) out.push({ name: s.name, hex });
+  }
+  return out;
+}
+
+/** Each head its own colour while it is aimed (owner, 5 Dec: "distinguish between which is which"): the n-th head
+ *  takes the n-th of red, green, blue, yellow, magenta, cyan, orange its wheel has, else white. */
+export function defaultAimColour(caps: Caps | null, n: number): string {
+  const want = ["#ff0000", "#00ff00", "#0000ff", "#ffff00", "#ff00ff", "#00ffff", "#ff8000"];
+  const have = new Set(aimColours(caps).map((c) => c.hex));
+  const usable = want.filter((h) => have.has(h));
+  return usable.length ? usable[n % usable.length] : "#ffffff";
 }

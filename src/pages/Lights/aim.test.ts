@@ -14,8 +14,7 @@ import {
   parseAim,
   parseCircle,
   stepScale,
-  teachWords,
-} from "./aim.ts";
+  teachWords, aimColours, defaultAimColour} from "./aim.ts";
 import { parseCaps, parseSpace, rowsFromRig, LIGHTS_UI_DEFAULT } from "./lib.ts";
 
 const SPOT_CAPS = {
@@ -111,4 +110,12 @@ test("Calculate with too few places of its own: a rough aim from where its bar h
   const a = parseAim({ pan: 10, tilt: 20, reachable: true, from: "room", point: "piano", fit: { samples: 1 } });
   assert.ok(a && a.from === "room");
   assert.equal(aimWords(a), "Rough: from where its bar hangs");
+});
+
+test("each head takes its own colour while it is aimed, from what its wheel has", () => {
+  const caps = { colour_slots: [{ slot: 1, name: "Open", hex: "#ffffff" }, { slot: 2, name: "Red", hex: "#ff0000" },
+    { slot: 5, name: "Green", hex: "#00ff00" }, { slot: 6, name: "Blue", hex: "#0000ff" }] } as never;
+  assert.deepEqual([0, 1, 2, 3].map((n) => defaultAimColour(caps, n)), ["#ff0000", "#00ff00", "#0000ff", "#ff0000"]);
+  assert.equal(aimColours(caps)[0].hex, "#ffffff");
+  assert.equal(defaultAimColour(null, 0), "#ffffff");
 });

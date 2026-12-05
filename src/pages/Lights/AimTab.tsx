@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Calculator, Check, Eraser, Hand, Home, Orbit, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Slider } from "@/components/ui/slider";
 import { cn } from "@/lib/utils";
 import { storageGet, storageSet } from "@/pages/Room/api";
@@ -27,6 +28,8 @@ import {
   aimPlaces,
   aimWords,
   heldValues,
+  aimColours,
+  defaultAimColour,
   isAimStep,
   parseAim,
   parseCircle,
@@ -179,7 +182,7 @@ export function AimTab({
 
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         {heads.map((r) => (
-          <AimHead key={r.id} api={api} row={r} ui={ui} scale={scale} place={target} go={go} letGo={letGo}
+          <AimHead key={r.id} api={api} row={r} index={heads.indexOf(r)} ui={ui} scale={scale} place={target} go={go} letGo={letGo}
             start={start[r.id] ?? null} onTaught={onTaught} />
         ))}
       </div>
@@ -190,6 +193,7 @@ export function AimTab({
 function AimHead({
   api,
   row,
+  index,
   ui,
   scale,
   place,
@@ -200,6 +204,7 @@ function AimHead({
 }: {
   api: LightsApi;
   row: LightRow;
+  index: number;
   ui: LightsUi;
   scale: { nudge: number; perPx: number };
   place: Target | null;
@@ -212,6 +217,10 @@ function AimHead({
   const caps = row.caps;
   const [pos, setPos] = useState<PanTilt>(() => start ?? row.setup.home ?? { pan: 0, tilt: 0 });
   const [lit, setLit] = useState(true);
+  const colourKey = `lights.aim.colour.${row.id}`;
+  const [colour, setColour] = useState<string>(() => storageGet(colourKey) ?? defaultAimColour(caps, index));
+  const colourRef = useRef(colour);
+  colourRef.current = colour;
   const [held, setHeld] = useState(false);
   const [flip, setFlip] = useState(row.setup.jog_flip);
   const [note, setNote] = useState<Note>(null);
@@ -249,7 +258,7 @@ function AimHead({
     );
     sender.current = s;
     const keep = setInterval(() => {
-      if (wanted.current) s.push(heldValues(latest.current.pos.pan, latest.current.pos.tilt, latest.current.lit, capsRef.current));
+      if (wanted.current) s.push(heldValues(latest.current.pos.pan, latest.current.pos.tilt, latest.current.lit, capsRef.current, colourRef.current));
     }, AIM_KEEP_MS);
     return () => {
       alive = false;
@@ -267,8 +276,15 @@ function AimHead({
     wanted.current = true;
     latest.current = { pos: p, lit: l };
     setPos(p);
-    sender.current?.push(heldValues(p.pan, p.tilt, l, capsRef.current));
+    sender.current?.push(heldValues(p.pan, p.tilt, l, capsRef.current, colourRef.current));
   }, []);
+
+  const pickColour = (hex: string) => {
+    setColour(hex);
+    colourRef.current = hex;
+    storageSet(colourKey, hex);
+    moveTo(latest.current.pos);
+  };
 
   const release = useCallback(async () => {
     wanted.current = false;
@@ -395,6 +411,25 @@ function AimHead({
         <span className="flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground">
           <Dot tone={held ? "live" : "muted"} /> {held ? "Held" : "Show"}
         </span>
+        {caps?.attrs.includes("colour") && (
+          <Popover>
+            <PopoverTrigger asChild>
+              <button type="button" aria-label="Colour" data-testid="aim-colour"
+                className="size-9 shrink-0 rounded-full border-2 border-white shadow ring-1 ring-stone-300"
+                style={{ background: colour }} />
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-auto p-2">
+              <div className="grid grid-cols-5 gap-2">
+                {aimColours(caps).map((c) => (
+                  <button key={c.hex} type="button" aria-label={c.name} title={c.name} aria-pressed={c.hex === colour}
+                    onClick={() => pickColour(c.hex)}
+                    className={cn("size-9 rounded-full ring-1 ring-stone-300", c.hex === colour && "ring-2 ring-stone-800")}
+                    style={{ background: c.hex }} />
+                ))}
+              </div>
+            </PopoverContent>
+          </Popover>
+        )}
         <button type="button" aria-pressed={lit} onClick={() => { setLit(!lit); moveTo(latest.current.pos, !lit); }}
           className={cn("min-h-9 shrink-0 rounded-full border px-3 text-sm font-medium", lit ? "border-amber-300 bg-amber-100 text-amber-900" : "border-stone-200 bg-white text-stone-600")}>
           {lit ? "On" : "Off"}
