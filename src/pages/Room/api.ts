@@ -374,6 +374,17 @@ export class RoomApi {
   /** A thumbnail's URL (an <img> src). */
   // ── The lights' scenes as the director plays them (show_service: GET /api/v1/lights/now, the lights library and its
   //    stars, through room_service's /show pass-through) ──
+  /** Each light group's level by hand (show_service GET /api/v1/brightness: ``groups`` {group: x}, 1 = as the scenes
+   *  have it) and the groups with their names (GET /api/v1/rig/space ``light_groups``). */
+  groupLevels(signal?: AbortSignal) {
+    return this.json<{ groups?: Record<string, number>; group_max?: number }>("GET", "/show/api/v1/brightness", undefined, signal);
+  }
+  lightGroups(signal?: AbortSignal) {
+    return this.json<{ light_groups?: Record<string, { label?: string; members?: string[] }> }>("GET", "/show/api/v1/rig/space", undefined, signal);
+  }
+  setGroupLevel(group: string, level: number | null) {
+    return this.json<{ groups?: Record<string, number> }>("PUT", "/show/api/v1/brightness", { groups: { [group]: level } });
+  }
   lightsNow(signal?: AbortSignal) {
     return this.json<LightsNow>("GET", "/show/api/v1/lights/now", undefined, signal);
   }

@@ -11,6 +11,7 @@ import { lightSetupUrl } from "@/components/nav/appNav";
 import { HazeRow, HazerTile, type HazerSocket } from "@/pages/Lights/Hazer";
 import { hazerPresent, useHaze } from "@/pages/Lights/haze";
 import { ArtBrightnessRow } from "./ArtBrightnessRow";
+import { GroupLevelsRow } from "./GroupLevelsRow";
 import { EffectsSection, onOff } from "./Effects";
 import { LightsSection } from "./Fixtures";
 import { rigLightIds } from "./lightStates";
@@ -111,6 +112,7 @@ export function LightsControls({
         />
       )}
       {hazer && <HazeRow api={haze.api} view={hazer} connected={connected} socket={socket} onView={haze.setView} />}
+      <GroupLevelsRow api={api} connected={connected} reportError={reportError} />
       <ArtBrightnessRow api={api} status={status} describe={describe} connected={connected} addLog={addLog} reportError={reportError} />
       {!flat && groups.length === 0 && (
         <p className="px-1 text-base text-muted-foreground" data-testid="no-lights">

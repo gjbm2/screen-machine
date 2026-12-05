@@ -115,6 +115,7 @@ import { fuzzyFilter } from "./fuzzy";
 import { dropIndex, insertIndex, moved, parts, playNextIndex, queuedCounts, whereOf, type Where } from "./queueView";
 import { LivePicture } from "./LivePicture";
 import { LightsPanel } from "@/components/room/LightsNow";
+import { GroupLevelsRow } from "@/pages/Room/GroupLevelsRow";
 import { roomApi } from "@/components/room/roomLink";
 import { SongPictures } from "./SongPictures";
 import { LoopbackToggle, RoomMicCheck } from "./RoomMic";
@@ -553,6 +554,7 @@ export default function KaraokePage() {
             <section className={cn(CARD_CLASS, "px-4 py-1 sm:px-5")}>
               <LightsPanel api={roomApi()} />
             </section>
+            <GroupLevelsRow api={roomApi()} connected reportError={() => {}} />
           </div>
           {st && <Settings st={st} songs={songs} act={act} dep={dep} />}
           {st?.player.song_id && <SongPictures songId={st.player.song_id} />}
