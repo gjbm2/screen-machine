@@ -88,25 +88,27 @@ fixtures:
   gigbar-a.spot1:  {label: Bar A spot 1,  type: gigbar-spot,  output: dmx-a, address: 35,  tags: [gigbar, bar-a, spot, spot-1]}
   gigbar-a.spot2:  {label: Bar A spot 2,  type: gigbar-spot,  output: dmx-a, address: 44,  tags: [gigbar, bar-a, spot, spot-2]}
 
-  gigbar-b.par1:   {label: Bar B par 1,   type: gigbar-par,   output: dmx-a, address: 101, tags: [gigbar, bar-b, par]}
-  gigbar-b.par2:   {label: Bar B par 2,   type: gigbar-par,   output: dmx-a, address: 108, tags: [gigbar, bar-b, par]}
-  gigbar-b.derby1: {label: Bar B derby 1, type: gigbar-derby, output: dmx-a, address: 115, tags: [gigbar, bar-b, derby],
-                    pin: {Rotation: 16}}
-  gigbar-b.derby2: {label: Bar B derby 2, type: gigbar-derby, output: dmx-a, address: 121, tags: [gigbar, bar-b, derby],
-                    pin: {Rotation: 16}}
-  gigbar-b.strobe1: {label: Bar B strobe 1, type: gigbar-strobe-led, output: dmx-a, address: 127, tags: [gigbar, bar-b, strobe, strobe-1]}
-  gigbar-b.strobe2: {label: Bar B strobe 2, type: gigbar-strobe-led, output: dmx-a, address: 128, tags: [gigbar, bar-b, strobe, strobe-2]}
-  gigbar-b.strobe3: {label: Bar B strobe 3, type: gigbar-strobe-led, output: dmx-a, address: 129, tags: [gigbar, bar-b, strobe, strobe-3]}
-  gigbar-b.strobe4: {label: Bar B strobe 4, type: gigbar-strobe-led-s, output: dmx-a, address: 130, tags: [gigbar, bar-b, strobe, strobe-4]}
-  gigbar-b.laser:  {label: Bar B laser,   type: gigbar-laser, output: dmx-a, address: 132, tags: [gigbar, bar-b, laser]}
-  gigbar-b.spot1:  {label: Bar B spot 1,  type: gigbar-spot,  output: dmx-a, address: 135, tags: [gigbar, bar-b, spot, spot-1]}
-  gigbar-b.spot2:  {label: Bar B spot 2,  type: gigbar-spot,  output: dmx-a, address: 144, tags: [gigbar, bar-b, spot, spot-2]}
+  # Bar B and the hazer are left out for the party (owner, 5 Dec: "we won't use hazer or 2nd gigbar for now").
+  # Uncomment them to bring them back.
+  # gigbar-b.par1:   {label: Bar B par 1,   type: gigbar-par,   output: dmx-a, address: 101, tags: [gigbar, bar-b, par]}
+  # gigbar-b.par2:   {label: Bar B par 2,   type: gigbar-par,   output: dmx-a, address: 108, tags: [gigbar, bar-b, par]}
+  # gigbar-b.derby1: {label: Bar B derby 1, type: gigbar-derby, output: dmx-a, address: 115, tags: [gigbar, bar-b, derby],
+  #                   pin: {Rotation: 16}}
+  # gigbar-b.derby2: {label: Bar B derby 2, type: gigbar-derby, output: dmx-a, address: 121, tags: [gigbar, bar-b, derby],
+  #                   pin: {Rotation: 16}}
+  # gigbar-b.strobe1: {label: Bar B strobe 1, type: gigbar-strobe-led, output: dmx-a, address: 127, tags: [gigbar, bar-b, strobe, strobe-1]}
+  # gigbar-b.strobe2: {label: Bar B strobe 2, type: gigbar-strobe-led, output: dmx-a, address: 128, tags: [gigbar, bar-b, strobe, strobe-2]}
+  # gigbar-b.strobe3: {label: Bar B strobe 3, type: gigbar-strobe-led, output: dmx-a, address: 129, tags: [gigbar, bar-b, strobe, strobe-3]}
+  # gigbar-b.strobe4: {label: Bar B strobe 4, type: gigbar-strobe-led-s, output: dmx-a, address: 130, tags: [gigbar, bar-b, strobe, strobe-4]}
+  # gigbar-b.laser:  {label: Bar B laser,   type: gigbar-laser, output: dmx-a, address: 132, tags: [gigbar, bar-b, laser]}
+  # gigbar-b.spot1:  {label: Bar B spot 1,  type: gigbar-spot,  output: dmx-a, address: 135, tags: [gigbar, bar-b, spot, spot-1]}
+  # gigbar-b.spot2:  {label: Bar B spot 2,  type: gigbar-spot,  output: dmx-a, address: 144, tags: [gigbar, bar-b, spot, spot-2]}
 
   # The hazer: the feel's haze runs it (show_service/atmosphere.py; show.yaml lights.atmosphere): the Karaoke mode's
   # singalong feel holds a light haze, filling then holding from the room's size and space.yaml haze_half_life_s.
   # While the feel's haze is off, both channels hold this pin (0 = no haze, fan 20%) and the Lights page's More can
   # pick a level by hand. It heats for about 4.5 min after power-on and hazes nothing until then.
-  hazer:           {label: Hazer, type: z-350, output: dmx-a, address: 201, tags: [haze], pin: {Haze: 0, Fan: 0}}
+  # hazer:           {label: Hazer, type: z-350, output: dmx-a, address: 201, tags: [haze], pin: {Haze: 0, Fan: 0}}
 
   # House lights (owner, 26 Nov: "on in normal, off in Karaoke"): the room's ceiling downlights, one DMX dimmer channel
   # each at 211-214. The modes set them (room/modes.json "light.house-*"). At a venue whose house lights are on wall
@@ -119,8 +121,8 @@ fixtures:
 groups:
   around:                                   # light scenes chase and wave round this order: left to right along the bars
     select: "tag:par | tag:derby"
-    order: [gigbar-a.par1, gigbar-a.derby1, gigbar-a.derby2, gigbar-a.par2,
-            gigbar-b.par1, gigbar-b.derby1, gigbar-b.derby2, gigbar-b.par2]
+    order: [gigbar-a.par1, gigbar-a.derby1, gigbar-a.derby2, gigbar-a.par2]   # with bar B: + gigbar-b.par1,
+                                            # gigbar-b.derby1, gigbar-b.derby2, gigbar-b.par2
   pars: {select: "tag:par"}
   derbies: {select: "tag:derby"}
   spots: {select: "tag:spot"}
