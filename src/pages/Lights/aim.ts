@@ -4,10 +4,10 @@
 import type { Caps, LightRow, RoomSpace, Target } from "./lib";
 
 /** How far a drag or an arrow moves a head: the step picked at the top (the kit's 1°, 5° and 15°). */
-export const AIM_STEPS = [1, 5, 15] as const;
+export const AIM_STEPS = [0.5, 2, 10] as const;   // owner, 5 Dec: the arrows moved too much at 5°
 export type AimStep = (typeof AIM_STEPS)[number];
-export const AIM_STEP_DEFAULT: AimStep = 5;
-const PER_PX: Record<AimStep, number> = { 1: 0.1, 5: 0.3, 15: 1 };
+export const AIM_STEP_DEFAULT: AimStep = 2;
+const PER_PX: Record<AimStep, number> = { 0.5: 0.05, 2: 0.15, 10: 0.6 };
 
 /** The pad's numbers for a step: an arrow nudges by the step, a drag moves `perPx` degrees a pixel. */
 export function stepScale(step: AimStep): { nudge: number; perPx: number } {

@@ -4,7 +4,7 @@
 //     .../aim: show_service's space.guess_pose; never below 3, where two places gave a mirror image).
 //   - Each card: Move it's pad (JogPad: drag, arrows, Swap left/right and up/down kept with the light), Turn and Tilt
 //     sliders, On/Off, "✓ On <place>" (teach: it points there now), Rest here (its home), Let go (back to the show).
-//   - The step at the top (1°, 5°, 15°) sets how far an arrow nudges and a drag moves, on every card.
+//   - The step at the top (0.5°, 2°, 10°) sets how far an arrow nudges and a drag moves, on every card.
 //   - Circle: every calibrated head traces a circle round the dance floor (POST /rig/circle), then goes back to the
 //     show.
 // A head is held from its first move (jog.ts: latest wins, one in flight), kept held every 20 s, and handed back to

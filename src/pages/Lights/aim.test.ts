@@ -58,12 +58,12 @@ test("aimPlaces: the room's points and areas with a place, in its order", () => 
   assert.deepEqual(aimPlaces(null), []);
 });
 
-test("steps: the kit's 1°, 5° and 15°; arrows nudge by the step, drags scale with it", () => {
-  assert.deepEqual([...AIM_STEPS], [1, 5, 15]);
-  assert.deepEqual(stepScale(1), { nudge: 1, perPx: 0.1 });
-  assert.deepEqual(stepScale(5), { nudge: 5, perPx: 0.3 });
-  assert.deepEqual(stepScale(15), { nudge: 15, perPx: 1 });
-  assert.ok(isAimStep(5) && !isAimStep(3) && !isAimStep("5") && !isAimStep(Number("x")));
+test("steps: 0.5°, 2° and 10° (owner, 5 Dec: 5° nudges moved too much); arrows nudge by the step, drags scale with it", () => {
+  assert.deepEqual([...AIM_STEPS], [0.5, 2, 10]);
+  assert.deepEqual(stepScale(0.5), { nudge: 0.5, perPx: 0.05 });
+  assert.deepEqual(stepScale(2), { nudge: 2, perPx: 0.15 });
+  assert.deepEqual(stepScale(10), { nudge: 10, perPx: 0.6 });
+  assert.ok(isAimStep(2) && !isAimStep(5) && !isAimStep("2") && !isAimStep(Number("x")));
   assert.ok(AIM_KEEP_MS < LIGHTS_UI_DEFAULT.idle_s * 1000 / 2);      // held well inside the hand-back
 });
 
