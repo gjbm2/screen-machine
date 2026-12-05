@@ -2435,9 +2435,11 @@ class Api:
         return fit
 
     async def _rig_untaught(self, request: web.Request, brain: Any) -> web.Response:
-        """DELETE .../teach/{n} (forget sample n, 0-based) or DELETE .../teach (forget them all) -> ``{samples,
+        """DELETE .../teach/{n} (forget sample n, 0-based), DELETE .../teach?point=<name> (that place: its samples and
+        its saved aim) or DELETE .../teach (forget them all) -> ``{samples,
         fit}``; the pose is solved again (fewer than 3: none). A sample that isn't there: what is true now."""
         fid, n = request.match_info["id"], request.match_info.get("n")
+        point = (request.query.get("point") or "").strip() or None   # owner, 5 Dec: forget one stored aim
         index: Optional[int] = None
         if n is not None:
             try:
@@ -2452,7 +2454,14 @@ class Api:
 
         def forget() -> tuple[list, dict]:
             samples: list = list(_d(_d(_d(st.view()).get("appliances")).get(fid)).get("teach") or [])
-            if index is None:
+            if point is not None and n is None:
+                for i in reversed(range(len(samples))):
+                    if isinstance(samples[i], dict) and samples[i].get("point") == point:
+                        samples = list(st.remove_sample(fid, i))
+                if store is not None:
+                    store.patch(fid, {"positions": {point: None}})
+                    self._reload(rig)
+            elif index is None:
                 st.clear_samples(fid)
                 samples = []
             elif 0 <= index < len(samples):
@@ -2500,9 +2509,10 @@ class Api:
         if not point:
             return _err(400, "bad_request", "Say which place: ?point=<name>.", choices=names)
         setup = self._setup_for(self._setup_of(rig), fid)
+        calc = (request.query.get("calc") or "").strip().lower() in ("1", "true", "yes")
         saved = _d(_d(setup.get("positions")).get(point))
         pan, tilt = _num(saved.get("pan"), None), _num(saved.get("tilt"), None)
-        if pan is not None and tilt is not None:
+        if pan is not None and tilt is not None and not calc:
             return _json({"pan": _deg(pan), "tilt": _deg(tilt), "reachable": True, "from": "saved", "point": point})
         q = _vec3(sp.resolve(view, point))
         if q is None:
@@ -2511,8 +2521,12 @@ class Api:
             return _err(503, "unavailable", NO_SPACE)
         app = _d(_d(view.get("appliances")).get(fid))
         samples = [dict(s) for s in app.get("teach") or () if isinstance(s, dict)]
+        if calc:                                          # owner, 5 Dec: "a 'calculate' button which guesses an aim
+            samples = [x for x in samples if x.get("point") != point]   # based on what else it knows": the others
         need = int(getattr(sp, "GUESS_MIN_SAMPLES", 3))
         if len(samples) < need:
+            if calc:                                      # too few places of its own: where the room has it hanging
+                return self._aim_from_room(rig, sp, fid, app, setup, q, point, len(samples))
             return _err(409, "not_taught", f"Not aimed at {need} places yet ({len(samples)} so far).",
                         samples=len(samples))
         fit = await self._guess(sp, fid, samples, _vec3(app.get("at")), self._lights_cfg(brain).get("calibration"))
@@ -2532,6 +2546,21 @@ class Api:
                       "reachable": bool(a.get("reachable", True)), "from": "guess", "point": point,
                       "fit": {"rms_deg": fit.get("rms_deg"), "worst_deg": fit.get("worst_deg"), "worst_point": worst,
                               "samples": len(samples)}})
+
+    def _aim_from_room(self, rig: Any, sp: Any, fid: str, app: Mapping[str, Any], setup: Mapping[str, Any], q: Any,
+                       point: str, n: int) -> web.Response:
+        """Calculate with fewer than GUESS_MIN_SAMPLES other places: the pose the room gives it now (its bar's place
+        and facing, hanging under it, or a pose solved before), aimed with space.aim. ``from: "room"``: rough (it can
+        be a mirror image until it is taught)."""
+        pose = app.get("pose")
+        if not isinstance(pose, dict):
+            return _err(409, "no_guess", "The room doesn't say where it hangs.", samples=n)
+        ranges = axis_ranges(self._caps(rig, fid), setup)
+        a = _d(sp.aim(pose, q, current=(0.0, 0.0), pan_range=ranges["pan"], tilt_range=ranges["tilt"],
+                      limits=_d(setup.get("limits")) or None))
+        return _json({"pan": _deg(a.get("pan", 0.0)), "tilt": _deg(a.get("tilt", 0.0)),
+                      "reachable": bool(a.get("reachable", True)), "from": "room", "point": point,
+                      "fit": {"samples": n}})
 
     def _circle_view(self) -> dict:
         c = self._circle

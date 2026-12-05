@@ -214,8 +214,20 @@ export class LightsApi {
 
   /** Where it points at a room place: its saved aim there, else a guess once it has learnt 3 places (read with
    *  aim.parseAim). 409 not_taught / no_guess when there's neither. Moves nothing. */
-  aim(id: string, point: string, signal?: AbortSignal) {
-    return this.json<unknown>("GET", `/fixtures/${encodeURIComponent(id)}/aim?point=${encodeURIComponent(point)}`, undefined, signal);
+  aim(id: string, point: string, signal?: AbortSignal, calc = false) {
+    const q = `point=${encodeURIComponent(point)}${calc ? "&calc=1" : ""}`;
+    return this.json<unknown>("GET", `/fixtures/${encodeURIComponent(id)}/aim?${q}`, undefined, signal);
+  }
+
+  /** Calculate: a guess from everything else it knows (its other places, else where its bar hangs), never its saved
+   *  aim or what it learnt at this place. */
+  calculateAim(id: string, point: string) {
+    return this.aim(id, point, undefined, true);
+  }
+
+  /** Forget one place: what it learnt there and its saved aim. */
+  forgetPlace(id: string, point: string) {
+    return this.json<TeachResult>("DELETE", `/fixtures/${encodeURIComponent(id)}/teach?point=${encodeURIComponent(point)}`);
   }
 
   /** The circle test: every calibrated head traces a circle on the floor round the dance floor (`{stop: true}` ends

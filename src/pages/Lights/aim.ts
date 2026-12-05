@@ -36,7 +36,7 @@ export interface AimAnswer {
   pan: number;
   tilt: number;
   reachable: boolean;
-  from: "saved" | "guess";
+  from: "saved" | "guess" | "room";
   rms_deg: number | null;
   worst_point: string | null;
 }
@@ -47,7 +47,7 @@ export function parseAim(v: unknown): AimAnswer | null {
   const n = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);
   const pan = n(o.pan);
   const tilt = n(o.tilt);
-  if (pan === null || tilt === null || (o.from !== "saved" && o.from !== "guess")) return null;
+  if (pan === null || tilt === null || (o.from !== "saved" && o.from !== "guess" && o.from !== "room")) return null;
   const fit = o.fit && typeof o.fit === "object" ? (o.fit as Record<string, unknown>) : {};
   return {
     pan,
@@ -63,6 +63,7 @@ export function parseAim(v: unknown): AimAnswer | null {
 export function aimWords(a: AimAnswer | null, refusal?: { code: string; samples?: number | null }): string {
   if (a) {
     if (a.from === "saved") return "Saved aim";
+    if (a.from === "room") return a.reachable ? "Rough: from where its bar hangs" : "Rough: out of its reach";
     const within = a.rms_deg !== null ? ` (±${Math.max(1, Math.round(a.rms_deg))}°)` : "";
     return a.reachable ? `Guess${within}` : `Guess${within}: out of its reach`;
   }

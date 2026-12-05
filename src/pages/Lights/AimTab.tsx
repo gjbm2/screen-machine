@@ -11,7 +11,7 @@
 // the show on Let go, Let all go, Circle, or leaving the tab.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, Hand, Home, Orbit, Square } from "lucide-react";
+import { Calculator, Check, Eraser, Hand, Home, Orbit, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { cn } from "@/lib/utils";
@@ -333,6 +333,40 @@ function AimHead({
       onTaught();
     });
 
+  const calculate = async () => {
+    if (!place) return;
+    setBusy(true);
+    try {
+      const a = parseAim(await api.calculateAim(id, place.name));
+      if (a) {
+        moveTo(clampPos({ pan: a.pan, tilt: a.tilt }, capsRef.current, setup, false));
+        setNote({ tone: "info", text: aimWords(a) });
+      }
+    } catch (e) {
+      if (e instanceof LightsApiError && e.status === 409) {
+        const samples = typeof e.extra.samples === "number" ? e.extra.samples : null;
+        setNote({ tone: "muted", text: aimWords(null, { code: e.code, samples }) });
+      } else setNote({ tone: "bad", text: explainLightsError(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const forget = async () => {
+    if (!place) return;
+    setBusy(true);
+    try {
+      const res = await api.forgetPlace(id, place.name);
+      const n = Array.isArray(res?.samples) ? res.samples.length : 0;
+      setNote({ tone: "ok", text: `Forgot ${place.label} · ${n} ${n === 1 ? "place" : "places"} left` });
+      onTaught();
+    } catch (e) {
+      setNote({ tone: "bad", text: explainLightsError(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const rest = () =>
     withHold(async () => {
       await api.setup(id, { home: "here" });
@@ -385,6 +419,12 @@ function AimHead({
         <span className="truncate">On {place?.label ?? "…"}</span>
       </Button>
       <div className="grid grid-cols-2 gap-2">
+        <Button variant="outline" className="h-11 rounded-xl bg-white text-[15px]" disabled={!place || busy} onClick={() => void calculate()} data-testid="aim-calculate">
+          <Calculator aria-hidden /> Calculate
+        </Button>
+        <Button variant="outline" className="h-11 rounded-xl bg-white text-[15px]" disabled={!place || busy} onClick={() => void forget()} data-testid="aim-forget">
+          <Eraser aria-hidden /> Forget
+        </Button>
         <Button variant="outline" className="h-11 rounded-xl bg-white text-[15px]" disabled={busy} onClick={() => void rest()}>
           <Home aria-hidden /> Rest here
         </Button>

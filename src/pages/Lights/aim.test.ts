@@ -106,3 +106,9 @@ test("heldValues: lit white with the Open pattern, or dark; colour and pattern o
   assert.deepEqual(heldValues(0, 0, true, parseCaps({ attrs: ["intensity", "pan", "tilt"], moves: true })), { pan: 0, tilt: 0, intensity: 1 });
   assert.deepEqual(heldValues(0, 0, true, null), { pan: 0, tilt: 0, intensity: 1 });
 });
+
+test("Calculate with too few places of its own: a rough aim from where its bar hangs", () => {
+  const a = parseAim({ pan: 10, tilt: 20, reachable: true, from: "room", point: "piano", fit: { samples: 1 } });
+  assert.ok(a && a.from === "room");
+  assert.equal(aimWords(a), "Rough: from where its bar hangs");
+});

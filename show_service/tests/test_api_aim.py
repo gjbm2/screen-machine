@@ -119,3 +119,47 @@ def test_circle_runs_the_calibrated_lights_and_hands_them_back(brain, tmp_path):
                 assert abs(math.dist(q, (3.0, 5.0)) - 1.0) < 0.02 and v["intensity"] == 1.0
     run(go())
     assert _config_stamp() == before
+
+
+def test_calculate_leaves_the_saved_aim_and_the_place_itself_out(brain, tmp_path):
+    rig = FakeLightsRig()
+    brain.components["rig"] = rig
+    api, setup, sp = lights_api(brain, tmp_path)
+    _real_maths(sp)
+    truth = _truth()
+    aim = "/api/v1/rig/fixtures/dmx.mover/aim"
+
+    async def go():
+        async with served(api) as cl:
+            # no places of its own: where the room has it (the pose it has now), labelled "room"
+            sp.store.set_pose("dmx.mover", truth)
+            b = await body(await cl.get(aim + "?point=piano&calc=1"))
+            assert b["from"] == "room" and b["fit"]["samples"] == 0
+            _teach(sp, truth, CORNERS)                                   # c0..c3
+            sp.store.add_sample("dmx.mover", {"pan": 99.0, "tilt": 99.0, "point": "piano", "at": [3.0, 2.0, 0.8],
+                                              "t": ""})                  # a bad aim at the piano itself
+            setup.patch("dmx.mover", {"positions": {"piano": {"pan": 99.0, "tilt": 99.0}}})
+            assert (await body(await cl.get(aim + "?point=piano")))["from"] == "saved"
+            b = await body(await cl.get(aim + "?point=piano&calc=1"))    # from c0..c3 only: never the 99/99
+            assert b["from"] == "guess" and b["fit"]["samples"] == 4
+            d = spacemod.beam_dir(truth, b["pan"], b["tilt"])
+            assert spacemod._angle_deg(d, spacemod._sub((3.0, 2.0, 0.8), AT)) < 1.0
+    run(go())
+
+
+def test_forget_one_place_drops_its_samples_and_its_saved_aim(brain, tmp_path):
+    rig = FakeLightsRig()
+    brain.components["rig"] = rig
+    api, setup, sp = lights_api(brain, tmp_path)
+    _real_maths(sp)
+    truth = _truth()
+
+    async def go():
+        async with served(api) as cl:
+            _teach(sp, truth, CORNERS)
+            sp.store.add_sample("dmx.mover", dict(sp.store.doc["appliances"]["dmx.mover"]["teach"][1]))   # c1 twice
+            setup.patch("dmx.mover", {"positions": {"c1": {"pan": 1.0, "tilt": 2.0}, "c2": {"pan": 3.0, "tilt": 4.0}}})
+            b = await body(await cl.delete("/api/v1/rig/fixtures/dmx.mover/teach?point=c1"))
+            assert [x["point"] for x in b["samples"]] == ["c0", "c2", "c3"]
+            assert list(setup.read()["dmx.mover"]["positions"]) == ["c2"]
+    run(go())
