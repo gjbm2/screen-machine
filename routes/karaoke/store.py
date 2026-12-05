@@ -129,6 +129,7 @@ class Store:
         self.path = path or (root() / "state.json")
         self.lock = threading.RLock()
         self.calibration: dict | None = None             # calibrate.py's run (memory only): /now and the panel show it
+        self.bg_skip_at = 0.0                             # the last "skip the background song" (wall time, memory only)
         # Two things wait for a song to be ready (kept across a restart):
         self._auto = False                               # nothing is on: the first song to come that is ready plays
         self._cut: str | None = None                     # Play now on one still being prepared (qid): it plays when
@@ -852,6 +853,9 @@ class Store:
         live_view.py reads a stop's."""
         with self.lock:
             p, cur = self.s["player"], self.current_entry()
+            if action == "skip_bg":                        # the background music on to another song (owner, 5 Dec)
+                self.bg_skip_at = time.time()
+                return dict(p)
             if action == "pause" and p["state"] == "playing":
                 p = self._set_player("paused", cur, self.position())
             elif action == "resume" and p["state"] == "paused" and cur:
@@ -1051,6 +1055,7 @@ class Store:
                     "calibration": self.calibration if (self.calibration or {}).get("state") == "running" else None,
                     # the music while nothing plays (song ids, in order): only then
                     "background": self.background() if p.get("state") == "stopped" else [],
+                    "bg_skip": self.bg_skip_at,
                     "now": time.time()}
 
 

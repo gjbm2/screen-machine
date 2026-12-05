@@ -29,7 +29,7 @@
                                            | {op: singers, qid, singers} | {op: clear}: entries; the same song can be
                                            queued more than once. singers: who sing it, [names] (optional; the names
                                            of the session on are /state's singers)
-  POST   /karaoke/player                   {action: play [qid | song_id]|pause|resume|restart|stop|next|prev|seek [pos_s]}
+  POST   /karaoke/player                   {action: play [qid | song_id]|pause|resume|restart|stop|next|prev|seek [pos_s]|skip_bg}
                                            (play song_id: a new entry right after the current one, played now)
   POST   /karaoke/settings                 {guide 0..1, autoplay, audio_delay_ms, highlight words|dot|both, child_mode,
                                             muted (the sound silent, the song runs on),
@@ -487,10 +487,10 @@ def player():
     try:
         if action == "play":
             p = store().play(b.get("song_id"), b.get("qid"))
-        elif action in ("pause", "resume", "restart", "stop", "next", "prev", "seek"):
+        elif action in ("pause", "resume", "restart", "stop", "next", "prev", "seek", "skip_bg"):
             p = store().control(action, b.get("pos_s"))
         else:
-            return _err(400, "action is play, pause, resume, restart, stop, next, prev or seek.")
+            return _err(400, "action is play, pause, resume, restart, stop, next, prev, seek or skip_bg.")
     except KeyError:
         return _err(404, "No such song.")
     except LookupError as e:

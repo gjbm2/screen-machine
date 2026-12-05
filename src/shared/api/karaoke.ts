@@ -197,6 +197,8 @@ export interface KaraokeNow {
   join?: { url: string | null; room_karaoke: boolean };
   /** While nothing plays: songs for the quiet background music, in order (the last sung first). */
   background?: string[];
+  /** When the background song was last skipped (server time; 0: never since its start). */
+  bg_skip?: number;
   calibration?: KaraokeCalibration | null;
   now: number;
   /** The rehearsal (routes/karaoke/demo.py): for this page's ?karaoke=demo, or this screen switched to it. */

@@ -81,6 +81,7 @@ import {
   MessageSquareText,
   MoreHorizontal,
   Check,
+  Shuffle,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -719,6 +720,11 @@ function NowPlaying({
           >
             {playing ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4" />}
           </RoundBtn>
+          {!showing && (
+            <RoundBtn label="Skip background song" small onClick={() => act(() => karaoke.player("skip_bg"))}>
+              <Shuffle className="h-4 w-4" />
+            </RoundBtn>
+          )}
           <RoundBtn
             label="Next"
             small
@@ -777,6 +783,11 @@ function NowPlaying({
         <RoundBtn label="Stop" onClick={() => act(() => karaoke.player("stop"))} disabled={!showing}>
           <Square className="h-3.5 w-3.5" />
         </RoundBtn>
+        {!showing && (
+          <RoundBtn label="Skip background song" onClick={() => act(() => karaoke.player("skip_bg"))}>
+            <Shuffle className="h-4 w-4" />
+          </RoundBtn>
+        )}
       </div>
     </section>
   );

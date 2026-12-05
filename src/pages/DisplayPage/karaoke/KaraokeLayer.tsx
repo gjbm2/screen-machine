@@ -479,6 +479,7 @@ export function KaraokeLayer({ screen, device, demo = false }: { screen?: string
     let bgWanted = false;
     let bgBusy = false;
     let bgOff = 0; // polls in a row the room's mode alone has said no
+    let bgSkipSeen: number | null = null; // the server's last background skip this page has seen
     const background = async (list: string[], child: boolean) => {
       if (bgBusy || (bg.playing && !bg.ended)) return;
       bgBusy = true;
@@ -555,6 +556,13 @@ export function KaraokeLayer({ screen, device, demo = false }: { screen?: string
         !!n.background?.length &&
         n.calibration?.state !== "running";
       const modeOnly = p.state === "stopped" && !!n.background?.length && n.calibration?.state !== "running";
+      // Skip the background song (owner, 5 Dec): fade it out; the next poll starts another (never the same one).
+      const sk = n.bg_skip ?? 0;
+      if (bgSkipSeen !== null && sk > bgSkipSeen && bg.playing) {
+        bgProbe(`skip_${bgSong}_at${Math.round(bg.position())}s`);
+        bg.stop(FADE_S);
+      }
+      bgSkipSeen = sk;
       if (bgWanted) {
         bgOff = 0;
         void background(n.background ?? [], !!n.settings.child_mode);

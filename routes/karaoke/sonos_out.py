@@ -518,6 +518,7 @@ class KaraokeSonos:
         self._bg: Optional[dict] = None                  # the background music on the Sonos (module docstring)
         self._bg_pick: Optional[str] = None              # ... the song it plays next (its mix made ahead)
         self._bg_child = False
+        self._bg_skip_seen = 0.0                         # the store's last bg_skip_at acted on
         self._stop = threading.Event()
 
     # ---- threads
@@ -736,6 +737,12 @@ class KaraokeSonos:
             if now - bg["t"] < 5.0:
                 return True                              # tried again in a while
             bg = self._bg = None
+        skip = getattr(self.store, "bg_skip_at", 0.0)
+        if skip > self._bg_skip_seen:                    # skip the background song: the next one now
+            self._bg_skip_seen = skip
+            if bg is not None and bg["phase"] == "playing" and bg.get("uri"):
+                self._note("background-skip", song=bg["sid"])
+                bg["phase"] = "skip"
         tp = self._transport(zone)
         if bg is not None and bg["phase"] == "playing":
             if now - bg["last"] < 1.0:
