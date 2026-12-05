@@ -86,6 +86,7 @@ from typing import Any, Callable, Mapping, Optional
 from . import contract
 
 log = logging.getLogger("show_service.outputs")
+GROUP_GAIN_MAX = 3.0                                    # a light group's level by hand: up to 3x the scenes'
 
 #: driver kind -> "module:Class" (imported lazily; a missing one reads not_built and the rest runs)
 DRIVER_MODULES: dict[str, str] = {"hue": "show_service.hue_out:HueOut", "artnet": "show_service.artnet_lan:ArtNetLan"}
@@ -534,6 +535,7 @@ class Rig:
         self.follow_file = Path(follow_file) if follow_file is not None else None   # None: kept in memory only
         self.follow_error: Optional[str] = None
         self._lamps_level = 1.0                             # set_brightness: the lamps' brightness (room's, a mode's)
+        self._group_gain: dict[str, float] = {}             # set_group_gain: each light group's level by hand
         self._follow: dict[str, Any] = self._load_follow()  # fixture id -> FOLLOW_WORDS | {hex, bri}; swapped whole
         self._online = _Online(self._node_addresses, ping_fn or ping_once, online_check_s)
         # movers, room space and the jog (docs/LIGHTS.md §5.8)
@@ -571,6 +573,11 @@ class Rig:
         if isinstance(lvl, (int, float)) and not isinstance(lvl, bool) and math.isfinite(lvl):
             self._lamps_level = max(0.0, min(1.0, float(lvl)))
             self._apply_level()
+        gg = saved.get("group_gain") if isinstance(saved, dict) else None
+        if isinstance(gg, dict):
+            self._group_gain = {str(k): max(0.0, min(GROUP_GAIN_MAX, float(v))) for k, v in gg.items()
+                                if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)}
+            self._apply_level()
 
     def persist(self) -> Optional[dict]:
         """``{"outputs": {output id: the driver's persist_state()}, "lamps_level"?: x}``: running drivers' own, and the
@@ -584,6 +591,8 @@ class Rig:
         out: dict = {"outputs": outs} if outs else {}
         if self._lamps_level < 1.0:
             out["lamps_level"] = round(self._lamps_level, 4)
+        if self._group_gain:
+            out["group_gain"] = {k: round(v, 4) for k, v in self._group_gain.items()}
         return out or None
 
     # -- the lamps' brightness (PUT /api/v1/brightness; room's brightness.lamps) --------------------------------------
@@ -591,7 +600,33 @@ class Rig:
         """GET /api/v1/brightness (any thread): ``{lamps: 0..1, fixtures: how many lamps it reaches}``."""
         fn = getattr(self.engine, "lamp_count", None)
         n = self._guard("engine.lamp_count", fn) if callable(fn) else None
-        return {"lamps": round(self._lamps_level, 4), "fixtures": n if isinstance(n, int) else 0}
+        return {"lamps": round(self._lamps_level, 4), "fixtures": n if isinstance(n, int) else 0,
+                "groups": {k: round(v, 4) for k, v in self._group_gain.items()}, "group_max": GROUP_GAIN_MAX}
+
+    def set_group_gain(self, gains: Any) -> dict:
+        """PUT /api/v1/brightness ``{"groups": {group: 0..GROUP_GAIN_MAX | null}}`` (show-brain): each light group's
+        level by hand, merged (null or 1: back to as the scenes have it), kept across a restart (state.json ``rig``).
+        A bad value is a ValueError and nothing changes."""
+        if not isinstance(gains, dict):
+            raise ValueError("bad_level: groups must be {group: level}")
+        new = dict(self._group_gain)
+        for g, v in gains.items():
+            if v is None:
+                new.pop(str(g), None)
+                continue
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) \
+                    or not 0.0 <= float(v) <= GROUP_GAIN_MAX:
+                raise ValueError(f"bad_level: {g} must be a number from 0 to {GROUP_GAIN_MAX:g}")
+            if float(v) == 1.0:
+                new.pop(str(g), None)
+            else:
+                new[str(g)] = float(v)
+        if new != self._group_gain:
+            self._group_gain = new
+            log.info("rig: group levels %s", {k: f"{v * 100:.0f}%" for k, v in new.items()} or "as the scenes have them")
+            self._guard("ctx.persist", getattr(self.ctx, "persist", None))
+        self._apply_level()
+        return self.brightness_view()
 
     def set_brightness(self, lamps: Any) -> dict:
         """PUT /api/v1/brightness (show-brain): ``lamps`` 0..1 scales every lamp that follows the look (the rig's
@@ -612,6 +647,9 @@ class Rig:
         fn = getattr(self.engine, "set_level", None)
         if callable(fn):
             self._guard("engine.set_level", fn, self._lamps_level)
+        fg = getattr(self.engine, "set_group_gain", None)
+        if callable(fg):
+            self._guard("engine.set_group_gain", fg, dict(self._group_gain))
         for o in list(self._outs.values()):
             if o.runner is not None:
                 o.runner.wake.set()
@@ -1114,8 +1152,21 @@ class Rig:
         fx = self._fixtures_module()
         return fx.type_rows(self._view) if fx is not None else []
 
+    def _identify_rgb(self, f: Mapping[str, Any], v: Any) -> tuple:
+        """Identify's colour: white, or blue for a light whose colour wheel has no white (a laser: white picks its
+        nearest single diode, green, and one bar's green is dead; owner, 5 Dec: "just make the identify use blue")."""
+        fx = self._fixtures_module()
+        t = ((v or {}).get("types") or {}).get(f.get("type"))
+        caps = self._guard("fixtures.caps_of", fx.caps_of, t, f.get("setup")) \
+            if fx is not None and isinstance(t, Mapping) and hasattr(fx, "caps_of") else None
+        if isinstance(caps, Mapping) and caps.get("colour") == "wheel":
+            hexes = {str(c.get("hex") or "").lower() for c in caps.get("colour_slots") or () if isinstance(c, Mapping)}
+            if "#ffffff" not in hexes:
+                return (0, 0, 255)
+        return (255, 255, 255)
+
     def identify(self, fid: str, seconds: Any = None) -> dict:
-        """POST /api/v1/rig/fixtures/{id}/identify (show-brain): the fixture shows full white for ``seconds``
+        """POST /api/v1/rig/fixtures/{id}/identify (show-brain): the fixture shows full white (blue: _identify_rgb) for ``seconds``
         (IDENTIFY_S unset, at most IDENTIFY_MAX_S) whatever it was doing, through its running output: ``{ok: true,
         seconds}``, else ``{ok: false, why}`` in page words."""
         s = IDENTIFY_S if seconds is None else _num(seconds)
@@ -1143,7 +1194,7 @@ class Rig:
         if not callable(fn):
             return {"ok": False, "why": "The look engine can't flash a light yet."}
         try:
-            got = fn(fid, s)
+            got = fn(fid, s, self._identify_rgb(f, v))
         except Exception as e:                                           # noqa: BLE001
             log.exception("rig: identify %s failed", fid)
             return {"ok": False, "why": f"The flash didn't start ({type(e).__name__})."}
@@ -1400,7 +1451,7 @@ class Rig:
                 self.engine_problems = list(got)
                 self._engine_dirty = False
             self._apply_follow()                             # README S5.23: the follow mapping, after every configure
-            if self._lamps_level != 1.0:
+            if self._lamps_level != 1.0 or self._group_gain:
                 self._apply_level()
         if view is not None:
             self._reconcile(view, reconfigure=changed or view is not was or self._settings_dirty)

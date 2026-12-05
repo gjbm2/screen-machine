@@ -1878,11 +1878,15 @@ def test_lights_routes_with_a_rig(brain, tmp_path):
                     assert r.status == 400 and b["choices"] == apimod.FOLLOW_CHOICES, bad
                 # the lamps' brightness (room's brightness.lamps)
                 b = await body(await cl.put("/api/v1/brightness", json={"lamps": 0.3}))
-                assert b == {"lamps": 0.3, "fixtures": 2} and eng.levels[-1] == 0.3
+                assert (b["lamps"], b["fixtures"], b["groups"]) == (0.3, 2, {}) and eng.levels[-1] == 0.3
                 assert (await body(await cl.get("/api/v1/brightness"))) == b
-                for bad in ({"lamps": 2}, {"lamps": "dim"}, {"level": 0.5}, [0.5]):
+                for bad in ({"lamps": 2}, {"lamps": "dim"}, {"level": 0.5}, [0.5], {"groups": {"lamps": 9}},
+                            {"groups": "lamps"}):
                     r = await cl.put("/api/v1/brightness", json=bad)
                     assert r.status == 400, bad
+                # a light group's level by hand (owner, 5 Dec: more wash from the pars)
+                b = await body(await cl.put("/api/v1/brightness", json={"groups": {"lamps": 1.6}}))
+                assert b["groups"] == {"lamps": 1.6} and b["lamps"] == 0.3
                 # remove
                 b = await body(await cl.delete("/api/v1/rig/fixtures/dmx.ball-spot"))
                 assert b["removed"] == "dmx.ball-spot" and b["outputs"] == ["dmx-192-0-2-10-u3"]

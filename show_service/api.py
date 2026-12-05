@@ -2007,10 +2007,18 @@ class Api:
         body, bad = await self._body(request)
         if bad is not None:
             return bad
+        rig = _components(brain).get(RIG)
+        if isinstance(body, dict) and "groups" in body:          # each light group's level by hand (owner, 5 Dec)
+            if rig is None or not callable(getattr(rig, "set_group_gain", None)):
+                return _err(503, "unavailable", NO_RIG)
+            try:
+                return _json(await self._call(brain, rig.set_group_gain, body.get("groups")))
+            except ValueError as e:
+                code, detail = _code(e, "bad_level")
+                return _err(400, code, detail or "groups must be {group: level}.")
         lamps = body.get("lamps") if isinstance(body, dict) else None
         if isinstance(lamps, bool) or not isinstance(lamps, (int, float)):
-            return _err(400, "bad_request", 'The body is {"lamps": <0..1>}.')
-        rig = _components(brain).get(RIG)
+            return _err(400, "bad_request", 'The body is {"lamps": <0..1>} or {"groups": {<group>: <level>}}.')
         if rig is None or not callable(getattr(rig, "set_brightness", None)):
             return _err(503, "unavailable", NO_RIG)
         try:

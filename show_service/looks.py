@@ -1053,6 +1053,7 @@ class LookEngine:
         self._show_over_s = TRANSITION_S                                # set_transition: the show starting/stopping
         self._follow_view: dict[str, Any] = {}                       # fixture -> "off" | {hex, bri}, as accepted
         self._level = 1.0                                            # set_level: the lamps' brightness (a mode's)
+        self._group_gain: dict[str, float] = {}                      # set_group_gain: a light group's level (owner's)
         # drop lines (trigger_hit; any thread)
         self._drops: collections.deque = collections.deque(maxlen=DROP_RING)   # (key, at_s, strength)
         self._drop_lock = threading.Lock()
@@ -2395,6 +2396,18 @@ class LookEngine:
     def level(self) -> float:
         return self._level
 
+    def set_group_gain(self, gains: Mapping[str, Any]) -> dict[str, float]:
+        """Each light group's level by hand (any thread; owner, 5 Dec: "more wash from the pars ... allow global
+        adjustment"): ``{group: x}`` multiplies that group's lamps after master and the group's own level, so above 1
+        lifts a wash the scenes keep low (never past full). 1 or a group left out: as the scenes have it. Returns
+        the gains kept."""
+        out: dict[str, float] = {}
+        for g, v in (gains or {}).items():
+            if isinstance(g, str) and _isnum(v) and math.isfinite(float(v)) and float(v) >= 0.0 and float(v) != 1.0:
+                out[g] = float(v)
+        self._group_gain = out
+        return dict(out)
+
     def lamp_count(self) -> int:
         """How many lamps the compiled program drives (every output's slots): 0 means a level reaches nothing."""
         return sum(len(op.slots) for op in self._program.outputs.values())
@@ -3178,7 +3191,8 @@ class LookEngine:
                 if x > 0.0:
                     inten += (gn.dark_abs - inten) * x
             # master and caps (lamps only; screens never reach here); the group's level takes its flashes down too
-            inten = _c01(inten * master * gn.level * cx.ph_level)
+            inten = _c01(inten * master * gn.level * cx.ph_level
+                         * (self._group_gain.get(s.group, 1.0) if programs is not None else 1.0))
             # the motion stage (§5.5): commanded pan and tilt within the light's speed and limits; a dark move
             if pan_tilt is not None:
                 pan, tilt, dark = self._move(s, fs, t, pan_tilt, mc, dark_ok=dark_ok, light_at=light_at)

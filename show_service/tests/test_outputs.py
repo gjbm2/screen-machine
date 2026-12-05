@@ -694,6 +694,9 @@ class LightsEngine(FakeEngine):
 
     def set_level(self, level):
         self.levels = getattr(self, "levels", []) + [level]
+
+    def set_group_gain(self, gains):
+        self.gains = getattr(self, "gains", []) + [dict(gains)]
         return level
 
     def lamp_count(self):
@@ -907,8 +910,10 @@ def test_the_lamps_brightness_reaches_the_engine_and_survives_a_restart(tmp_path
     rig.ctx.persist = lambda: persisted.append(1)
     rig.start()
     try:
-        assert rig.brightness_view() == {"lamps": 1.0, "fixtures": 2} and rig.persist() is None
-        assert rig.set_brightness(0.25) == {"lamps": 0.25, "fixtures": 2} and eng.levels[-1] == 0.25
+        v = rig.brightness_view()
+        assert (v["lamps"], v["fixtures"], v["groups"]) == (1.0, 2, {}) and rig.persist() is None
+        v = rig.set_brightness(0.25)
+        assert (v["lamps"], v["fixtures"]) == (0.25, 2) and eng.levels[-1] == 0.25
         assert persisted == [1]                                          # marked dirty at once (a crash keeps it)
         rig.set_brightness(0.25)
         assert persisted == [1]                                          # the same level: nothing to save
@@ -930,7 +935,8 @@ def test_the_lamps_brightness_reaches_the_engine_and_survives_a_restart(tmp_path
     rig2.set_brightness(1)
     assert "lamps_level" not in (rig2.persist() or {})
     rig3 = make(FakeRegistry(view({})), FakeEngine())                    # an engine without a level: no crash
-    assert rig3.set_brightness(0.5) == {"lamps": 0.5, "fixtures": 0}
+    v = rig3.set_brightness(0.5)
+    assert (v["lamps"], v["fixtures"]) == (0.5, 0)
 
 
 def test_online_pings_each_node_address_off_the_frame_path(tmp_path):
@@ -1038,3 +1044,28 @@ def test_jog_degrades_without_an_engine_that_holds():
         assert rig._engine_kw == frozenset()                             # a fake engine's configure: lamps only
     finally:
         rig.stop()
+
+
+def test_a_light_groups_level_by_hand_reaches_the_engine_and_survives_a_restart(tmp_path):
+    """PUT /api/v1/brightness {"groups": ...} (owner, 5 Dec: more wash from the pars): merged, validated, handed to the
+    look engine, kept in state.json's rig; 1 or null puts a group back to as the scenes have it."""
+    eng = LightsEngine()
+    rig = lights_rig(tmp_path, engine=eng)
+    rig.ctx.persist = lambda: None
+    rig.start()
+    try:
+        assert rig.set_group_gain({"lamps": 1.8})["groups"] == {"lamps": 1.8} and eng.gains[-1] == {"lamps": 1.8}
+        assert rig.set_group_gain({"derbies": 0.5})["groups"] == {"lamps": 1.8, "derbies": 0.5}
+        for bad in ({"lamps": 3.5}, {"lamps": -1}, {"lamps": "x"}, {"lamps": True}, "lamps"):
+            with pytest.raises(ValueError):
+                rig.set_group_gain(bad)
+        assert rig.set_group_gain({"derbies": None})["groups"] == {"lamps": 1.8}
+        saved = rig.persist()
+        assert saved["group_gain"] == {"lamps": 1.8}
+    finally:
+        stop(rig)
+    eng2 = LightsEngine()
+    rig2 = lights_rig(tmp_path, engine=eng2)
+    rig2.restore(saved)
+    assert rig2.brightness_view()["groups"] == {"lamps": 1.8} and eng2.gains[-1] == {"lamps": 1.8}
+    assert rig2.set_group_gain({"lamps": 1})["groups"] == {} and "group_gain" not in (rig2.persist() or {})
