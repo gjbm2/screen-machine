@@ -17,13 +17,16 @@ export class LightsApiError extends Error {
   detail: string;
   /** The server's problems with the request, in its words. */
   problems: string[];
+  /** The rest of the server's error body (a refusal's own numbers: aim's `samples`). */
+  extra: Record<string, unknown>;
 
-  constructor(status: number, code: string, detail: string, problems: string[] = []) {
+  constructor(status: number, code: string, detail: string, problems: string[] = [], extra: Record<string, unknown> = {}) {
     super(detail ? `${code}: ${detail}` : code);
     this.status = status;
     this.code = code;
     this.detail = detail;
     this.problems = problems;
+    this.extra = extra;
   }
 }
 
@@ -111,6 +114,7 @@ export class LightsApi {
           typeof j.error === "string" ? j.error : `http_${res.status}`,
           typeof j.detail === "string" ? j.detail : "",
           problemWords(j.problems),
+          j,
         );
       }
       return parsed as T;
@@ -204,6 +208,24 @@ export class LightsApi {
   forget(id: string, index?: number) {
     const tail = index === undefined ? "" : `/${index}`;
     return this.json<TeachResult>("DELETE", `/fixtures/${encodeURIComponent(id)}/teach${tail}`);
+  }
+
+  // -- Aim the spots -------------------------------------------------------------------------------------------------------
+
+  /** Where it points at a room place: its saved aim there, else a guess once it has learnt 3 places (read with
+   *  aim.parseAim). 409 not_taught / no_guess when there's neither. Moves nothing. */
+  aim(id: string, point: string, signal?: AbortSignal) {
+    return this.json<unknown>("GET", `/fixtures/${encodeURIComponent(id)}/aim?point=${encodeURIComponent(point)}`, undefined, signal);
+  }
+
+  /** The circle test: every calibrated head traces a circle on the floor round the dance floor (`{stop: true}` ends
+   *  it and hands them back). Read with aim.parseCircle. */
+  circle(body: { centre?: string; radius_m?: number; lap_s?: number; seconds?: number; stop?: boolean } = {}) {
+    return this.json<unknown>("POST", "/circle", body);
+  }
+
+  circleStatus(signal?: AbortSignal) {
+    return this.json<unknown>("GET", "/circle", undefined, signal);
   }
 
   // -- the Room map --------------------------------------------------------------------------------------------------------

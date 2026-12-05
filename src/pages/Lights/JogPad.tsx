@@ -1,7 +1,8 @@
 // The pad that turns and tilts a moving light (docs/LIGHTS.md §8.3): drag anywhere on it to move relatively (across
 // turns, up and down tilts; Fine or Coarse), or nudge with the arrows. The dot shows where it points within its range
 // (and its limits, shaded). "Swap left/right" and "Swap up/down" are kept with the light (setup jog_flip), so the drag
-// matches the beam however the light hangs.
+// matches the beam however the light hangs. Aim the spots sets the step from its own row (`scale`): the Fine/Coarse
+// choice is then left out.
 
 import { useEffect, useRef } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from "lucide-react";
@@ -34,9 +35,10 @@ export function JogPad({
   caps,
   setup,
   ui,
-  fine,
+  fine = false,
   free,
   onFine,
+  scale,
   onMove,
   onFlip,
 }: {
@@ -44,10 +46,12 @@ export function JogPad({
   caps: Caps | null;
   setup: Setup;
   ui: LightsUi;
-  fine: boolean;
+  fine?: boolean;
   /** The limits are being set: they don't hold it back. */
   free: boolean;
-  onFine: (fine: boolean) => void;
+  onFine?: (fine: boolean) => void;
+  /** Degrees an arrow nudges and a dragged pixel moves, set from outside (no Fine/Coarse here). */
+  scale?: { nudge: number; perPx: number };
   onMove: (p: PanTilt) => void;
   onFlip: (axis: Axis, flipped: boolean) => void;
 }) {
@@ -59,8 +63,8 @@ export function JogPad({
   const flip = setup.jog_flip;
   const sp = flip.pan ? -1 : 1;
   const st = flip.tilt ? -1 : 1;
-  const k = fine ? ui.drag_deg_per_px.fine : ui.drag_deg_per_px.coarse;
-  const step = fine ? ui.nudge_deg.fine : ui.nudge_deg.coarse;
+  const k = scale ? scale.perPx : fine ? ui.drag_deg_per_px.fine : ui.drag_deg_per_px.coarse;
+  const step = scale ? scale.nudge : fine ? ui.nudge_deg.fine : ui.nudge_deg.coarse;
 
   const move = (dPan: number, dTilt: number) => {
     const next = clampPos({ pan: latest.current.pan + dPan, tilt: latest.current.tilt + dTilt }, caps, setup, free);
@@ -149,20 +153,22 @@ export function JogPad({
       </div>
 
       <div className="flex flex-wrap items-center justify-center gap-2">
-        <div role="radiogroup" aria-label="How far it moves" className="inline-flex rounded-full border border-stone-200 bg-white p-0.5">
-          {[true, false].map((f) => (
-            <button
-              key={String(f)}
-              type="button"
-              role="radio"
-              aria-checked={fine === f}
-              onClick={() => onFine(f)}
-              className={cn("min-h-9 rounded-full px-3 text-sm font-medium", fine === f ? "bg-teal-600 text-white" : "text-stone-700")}
-            >
-              {f ? "Fine" : "Coarse"}
-            </button>
-          ))}
-        </div>
+        {onFine && !scale && (
+          <div role="radiogroup" aria-label="How far it moves" className="inline-flex rounded-full border border-stone-200 bg-white p-0.5">
+            {[true, false].map((f) => (
+              <button
+                key={String(f)}
+                type="button"
+                role="radio"
+                aria-checked={fine === f}
+                onClick={() => onFine(f)}
+                className={cn("min-h-9 rounded-full px-3 text-sm font-medium", fine === f ? "bg-teal-600 text-white" : "text-stone-700")}
+              >
+                {f ? "Fine" : "Coarse"}
+              </button>
+            ))}
+          </div>
+        )}
         <button type="button" aria-pressed={flip.pan} onClick={() => onFlip("pan", !flip.pan)} className={cn(TOGGLE, flip.pan ? "border-teal-300 bg-teal-50 text-teal-900" : "border-stone-200 bg-white text-stone-700")}>
           Swap left/right
         </button>

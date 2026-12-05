@@ -2072,3 +2072,130 @@ def solve_pose(samples: Sequence[Mapping[str, Any]], *, at_hint: Optional[Sequen
     out.update(pose=pose, rms_deg=round(rms, 3), worst_deg=round(worst, 3), worst_index=wi, level=level,
                words=fit_words(level, cal), pos_m=round(pos_m, 3) if math.isfinite(pos_m) else None)
     return out
+
+
+# -- movers: a guess from a few taught places (the Lights page's Aim the spots) ----------------------------------------
+GUESS_MIN_SAMPLES = 3       # owner, 4 Dec: two places gave a mirror-image guess ("NW pointed NE"); never guess below 3
+GUESS_MIRROR_MARGIN_DEG = 3.0   # the pan-turned-the-other-way pose must fit this much worse (rms) than the best, else
+                                # the places don't tell the two apart (nearly in one plane) and there is no guess
+GUESS_YAWS = 8              # headings tried per pan sign and mount (every 45°)
+
+
+def guess_pose(samples: Sequence[Mapping[str, Any]], *, at: Optional[Sequence[float]],
+               pos_sigma_m: float = CALIBRATION["pos_sigma_m"],
+               min_samples: int = GUESS_MIN_SAMPLES) -> dict[str, Any]:
+    """A mover's pose for guessing where to point it next, from a few taught places: solve_pose with the tilt offset
+    fixed at 0 (tilt centre along the pan axis: a hung GigBAR spot at tilt 0 points straight down, checked 4 Dec) and
+    the position pulled hard to ``at`` (where the room says it hangs: the bar's computed place) at ``pos_sigma_m``,
+    the taught directions unscaled (a 1 m move weighs as 1/sigma rad). solve_pose's free tilt offset and looser
+    position gave tilt offsets of 38° and 82° and the room's corner from 3 places; this one gave usable guesses and
+    showed up a bad sample. Multi-start: pan sign × hung or standing × GUESS_YAWS headings, least squares each.
+
+    -> ``{pose: MoverPose | None, rms_deg, worst_deg, worst_index, errors_deg: [per sample], mirror_rms_deg (the best
+    fit with pan turning the other way), samples, why: None | "need_more" | "no_place" | "mirror"}``. No pose below
+    ``min_samples``, without ``at``, or when the mirror image fits within GUESS_MIRROR_MARGIN_DEG of the best (the
+    places don't tell them apart). Pure; NumPy and SciPy; ~0.1-0.5 s: call it off show-brain. Doesn't touch
+    solve_pose or how the show aims."""
+    good = [s for s in (_sample(dict(x), "", []) if isinstance(x, Mapping) else None for x in samples) if s]
+    n = len(good)
+    out: dict[str, Any] = {"pose": None, "rms_deg": None, "worst_deg": None, "worst_index": None, "errors_deg": [],
+                           "mirror_rms_deg": None, "samples": n, "why": None}
+    P0v = _vec(list(at), 3) if isinstance(at, (list, tuple)) else None
+    if n < max(1, int(min_samples)):
+        out["why"] = "need_more"
+        return out
+    if P0v is None:
+        out["why"] = "no_place"
+        return out
+
+    import numpy as np
+    from scipy.optimize import least_squares
+    from scipy.spatial.transform import Rotation
+
+    P0 = np.array(P0v, dtype=float)
+    pan = np.radians([s["pan"] for s in good])
+    tilt = np.radians([s["tilt"] for s in good])
+    Q = np.array([s["at"] for s in good], dtype=float)
+    sig = max(float(pos_sigma_m), 1e-3)
+
+    def rotm(rv: np.ndarray) -> np.ndarray:
+        th = float(np.linalg.norm(rv))
+        if th < 1e-12:
+            return np.eye(3)
+        k = rv / th
+        K = np.array([[0.0, -k[2], k[1]], [k[2], 0.0, -k[0]], [-k[1], k[0], 0.0]])
+        return np.eye(3) + math.sin(th) * K + (1.0 - math.cos(th)) * (K @ K)
+
+    def beams(x: np.ndarray, ps: int) -> tuple[np.ndarray, np.ndarray]:
+        th = ps * pan
+        d = np.stack([np.sin(tilt) * np.cos(th), np.sin(tilt) * np.sin(th), np.cos(tilt)], axis=1) @ rotm(x[:3]).T
+        t = Q - x[3:]
+        t = t / np.maximum(np.linalg.norm(t, axis=1, keepdims=True), 1e-9)
+        return d, t
+
+    def fun(x: np.ndarray, ps: int) -> np.ndarray:
+        d, t = beams(x, ps)
+        return np.concatenate([(d - t).ravel(), (x[3:] - P0) / sig])
+
+    best: dict[int, tuple[float, np.ndarray]] = {}
+    for ps in (1, -1):
+        for hung in (True, False):
+            base = Rotation.from_euler("x", math.pi) if hung else Rotation.identity()
+            for k in range(GUESS_YAWS):
+                r0 = (Rotation.from_euler("z", k * TAU / GUESS_YAWS) * base).as_rotvec()
+                try:
+                    r = least_squares(fun, np.concatenate([r0, P0]), args=(ps,))
+                except Exception:                        # a start that fails is skipped
+                    continue
+                if ps not in best or r.cost < best[ps][0]:
+                    best[ps] = (float(r.cost), r.x)
+    if not best:
+        out["why"] = "mirror"
+        return out
+
+    def errs(x: np.ndarray, ps: int) -> np.ndarray:
+        d, t = beams(x, ps)
+        return np.degrees(2.0 * np.arcsin(np.clip(np.linalg.norm(d - t, axis=1) / 2.0, 0.0, 1.0)))
+
+    ps = min(best, key=lambda s: best[s][0])
+    x = best[ps][1]
+    e = errs(x, ps)
+    rms = float(np.sqrt(np.mean(e ** 2)))
+    other = best.get(-ps)
+    mirror = float(np.sqrt(np.mean(errs(other[1], -ps) ** 2))) if other is not None else None
+    out.update(rms_deg=round(rms, 3), worst_deg=round(float(e.max()), 3), worst_index=int(e.argmax()),
+               errors_deg=[round(float(v), 2) for v in e],
+               mirror_rms_deg=round(mirror, 3) if mirror is not None else None)
+    if mirror is not None and mirror - rms < GUESS_MIRROR_MARGIN_DEG:
+        out["why"] = "mirror"
+        return out
+    rot = Rotation.from_matrix(rotm(x[:3])).as_rotvec()     # canonical: |rot| <= π
+    out["pose"] = {"at": [round(float(v), 4) for v in x[3:]], "rot": [round(float(v), 6) for v in rot],
+                   "tilt_offset_deg": 0.0, "pan_sign": ps, "tilt_sign": 1, "rms_deg": round(rms, 3),
+                   "worst_deg": round(float(e.max()), 3), "samples": n, "solved_at": _now_iso()}
+    return out
+
+
+def taught_near(pose: Mapping[str, Any], samples: Sequence[Mapping[str, Any]],
+                q: Sequence[float]) -> Optional[tuple[float, float]]:
+    """The (pan, tilt) it was taught at the place whose direction from the pose is nearest ``q``'s: the ``current``
+    for aim, so a guess takes the same beam branch (and turn) as the taught place beside it. None with no samples."""
+    P = _v3(pose["at"])
+    want = _unit(_sub(_v3(q), P))
+    pick: Optional[tuple[float, float, float]] = None
+    for s in samples:
+        sa = s.get("at") if isinstance(s, Mapping) else None
+        if not isinstance(sa, (list, tuple)) or len(sa) != 3 or _num(s.get("pan")) is None \
+                or _num(s.get("tilt")) is None:
+            continue
+        ang = _angle_deg(_unit(_sub(_v3(sa), P)), want)
+        if pick is None or ang < pick[0]:
+            pick = (ang, float(s["pan"]), float(s["tilt"]))
+    return (pick[1], pick[2]) if pick else None
+
+
+def circle_at(centre: Sequence[float], radius_m: float, t_s: float, lap_s: float, phase: float = 0.0) -> Vec3:
+    """The point on a level circle round ``centre`` (at its height) ``t_s`` into a lap of ``lap_s``, started
+    ``phase`` of a turn on (0..1): anticlockwise from east, as seen from above. The circle test's path."""
+    a = TAU * (t_s / max(lap_s, EPS) + phase)
+    return (float(centre[0]) + radius_m * math.cos(a), float(centre[1]) + radius_m * math.sin(a), float(centre[2]))

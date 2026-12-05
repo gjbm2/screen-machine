@@ -533,6 +533,15 @@ surfaces) and returns the nearest hit along d > 0.
 (§8.1) casts `ray_hit` from its pose. When the ray lands on a surface, `set_point(name, hit, source=<fixture id>)`
 makes it a room point every calibrated mover can aim at.
 
+**The guess** (`guess_pose`, `taught_near`; owner, 5 Dec, from the GigBAR set-up on 4 Dec): for the page's Aim the
+spots only, never the show's aiming. solve_pose with 3 places gave tilt offsets of 38° and 82° and the room's corner, so
+the guess fixes the tilt offset at 0 (a hung GigBAR spot at tilt centre points straight down) and pulls the position to
+the appliance's `at` at `pos_sigma_m` (directions unscaled). No guess below 3 places (two gave a mirror image), and none
+when the pose with pan turning the other way fits within 3° rms of the best (places nearly in one plane through the
+light: in the drawing room that case put a fourth place 94° off). Aimed from the taught place nearest the target, so it
+keeps that place's beam branch. Tests: show_service/tests/test_aim_guess.py (known poses, the mirror, a bad sample,
+the drawing room's own places).
+
 ### 3.6a Keep-out regions (owner, 27 Nov)
 
 A keep-out region is a box of the room no beam should cross: a mirror ball, the projected picture.
@@ -1706,6 +1715,8 @@ thread, no brain hop). Errors are `{error, detail, choices?, problems?}`, as tod
 | `DELETE /api/v1/rig/fixtures/{id}/positions/{name}` | | `{positions}` |
 | `POST /api/v1/rig/fixtures/{id}/teach` | `{point: <space name>}` (uses the held pan/tilt) | `{samples: [TeachSample], fit: PoseFit}`: stores the sample, also stores `positions[point]`, solves at ≥ 3 samples, set_pose |
 | `DELETE /api/v1/rig/fixtures/{id}/teach/{n}`, `DELETE .../teach` | | `{samples, fit}` |
+| `GET /api/v1/rig/fixtures/{id}/aim?point=<name>` | | `{pan, tilt, reachable, from: "saved" \| "guess", point, fit?}`: its saved position by that name, else a guess (space.guess_pose, §3.6) once it has 3+ taught places; 409 `not_taught` (`samples`) / `no_guess`; moves nothing |
+| `POST /api/v1/rig/circle` | `{centre?, radius_m?, lap_s?, seconds?}` \| `{stop: true}` | `{running, heads, left_s, ...}`: every calibrated head (3+ places and a pose: the show's own) traces a circle on the floor round the dance floor (else the room's middle) through jog holds, then is handed back; `GET` reads it |
 | `GET /api/v1/rig/space` | | SpaceView + `targets` (every aimable name with its label) |
 | `PUT /api/v1/rig/space/room` | `{size?: [x, y, z], front?: n\|e\|s\|w}` | SpaceView |
 | `PUT /api/v1/rig/space/appliances/{id}` | `{at?, mount?, plane?}` (null clears) | the appliance; DELETE removes the placement |
@@ -1769,6 +1780,13 @@ drawing Move it's preview uses, the room's size form and Add a place).
 
 Cancelling after step 3 leaves the light registered; the sheet offers "Remove this light". **Edit** shows the same
 panels on one sheet, with Move it as a collapsible section ("Move it and set it up").
+
+**Aim the spots** (`?tab=aim`, AimTab.tsx; owner, 5 Dec: gigbar-setup-kit's aim panel made permanent): the room's
+places as buttons, one card per moving head. Picking a place sends every head to its saved aim there, else the guess
+(GET .../aim). A card: JogPad (the step row at the top, 1°/5°/15°, sets its nudge and drag), Turn and Tilt sliders,
+On/Off, "✓ On <place>" (teach), Rest here (home "here"), Let go. Heads are held from their first move, kept every
+20 s, and handed back on Let go, Let all go, Circle or leaving the tab. Circle runs POST /rig/circle. The left spots'
+mirror-image tilt is JogPad's Swap up/down, kept with each light.
 
 **3D** (`?tab=3d`): the room simulation, `/lights/room` (src/pages/Room3D; docs/GIGBAR_RIG.md §7), shown in the page.
 It is built from the deployment's config (show_service's rig and room model), so every light, screen and the

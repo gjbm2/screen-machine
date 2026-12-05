@@ -200,7 +200,8 @@ ROUTES: tuple[tuple[str, str], ...] = (
     ("POST", "/api/v1/rig/fixtures/{id}/jog"), ("POST", "/api/v1/rig/fixtures/{id}/setup"),
     ("POST", "/api/v1/rig/fixtures/{id}/positions"), ("DELETE", "/api/v1/rig/fixtures/{id}/positions/{name}"),
     ("POST", "/api/v1/rig/fixtures/{id}/teach"), ("DELETE", "/api/v1/rig/fixtures/{id}/teach/{n}"),
-    ("DELETE", "/api/v1/rig/fixtures/{id}/teach"),
+    ("DELETE", "/api/v1/rig/fixtures/{id}/teach"), ("GET", "/api/v1/rig/fixtures/{id}/aim"),
+    ("GET", "/api/v1/rig/circle"), ("POST", "/api/v1/rig/circle"),
     ("GET", "/api/v1/rig/space"), ("PUT", "/api/v1/rig/space/room"),
     ("PUT", "/api/v1/rig/space/appliances/{id}"), ("DELETE", "/api/v1/rig/space/appliances/{id}"),
     ("PUT", "/api/v1/rig/space/points/{name}"), ("DELETE", "/api/v1/rig/space/points/{name}"),
@@ -661,6 +662,12 @@ REGION_KEYS: tuple[str, ...] = ("surface", "centre", "size", "label")
 NO_SPACE = "The Room map isn't available yet (show_service needs updating)."
 NO_SETUP = "This light's settings can't be kept yet (show_service needs updating)."
 NOT_HELD = "Open Move it first."
+#: the circle test (POST /api/v1/rig/circle; the owner's acceptance test, gigbar-setup-kit circle.py): {key: (lo, hi,
+#: default)}; round the catalogue's dance floor (config/live/light_scenes.yaml's place name), else the room's middle
+CIRCLE_LIMITS: dict[str, tuple[float, float, float]] = {"radius_m": (0.1, 5.0, 1.2), "lap_s": (2.0, 60.0, 8.0),
+                                                        "seconds": (2.0, 600.0, 90.0)}
+CIRCLE_CENTRE = "dance-floor"
+CIRCLE_HZ = 10.0
 CANT_MOVE = "This light can't be moved from here yet."
 NO_LIVE = "The live view isn't available yet (show_service needs updating)."
 _PLACE_ID = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")      # fixtures.ID_RE: fixture, point and region ids
@@ -1116,6 +1123,8 @@ class Api:
         # the moving-light routes (docs/LIGHTS.md §8.1): fixtures.SetupStore and the space module, found lazily
         # (tests: fakes on tmp files)
         self.setup_store, self.space_mod = setup_store, space_mod
+        self._guesses: dict[str, tuple[str, dict]] = {}       # fid -> (its samples and place, space.guess_pose's fit)
+        self._circle: Optional[dict] = None                   # the circle test running (POST /api/v1/rig/circle)
         self._setup_made: Optional[tuple[Any, Any]] = None     # (path, the SetupStore made for it)
         # read only by a Hue release before the brain runs (_hue_handed_to_show)
         self.patch_path = Path(patch_path) if patch_path is not None else contract.PATCH_FILE
@@ -1197,6 +1206,9 @@ class Api:
             ("POST", "/api/v1/rig/fixtures/{id}/teach", self._rig_teach),
             ("DELETE", "/api/v1/rig/fixtures/{id}/teach/{n}", self._rig_untaught),
             ("DELETE", "/api/v1/rig/fixtures/{id}/teach", self._rig_untaught),
+            ("GET", "/api/v1/rig/fixtures/{id}/aim", self._rig_aim),
+            ("GET", "/api/v1/rig/circle", self._rig_circle_get),
+            ("POST", "/api/v1/rig/circle", self._rig_circle_post),
             ("GET", "/api/v1/rig/space", self._space_get),
             ("PUT", "/api/v1/rig/space/room", self._space_room),
             ("PUT", "/api/v1/rig/space/appliances/{id}", self._space_appliance_put),
@@ -2453,6 +2465,188 @@ class Api:
         except ValueError as e:
             return self._rig_refused(e)
         return _json({"samples": samples, "fit": fit})
+
+    # -- Aim the spots (the Lights page's tab): a head's aim at a place, and the circle test -----------------------------
+    async def _guess(self, sp: Any, fid: str, samples: list, at: Any, cfg: Any) -> dict:
+        """space.guess_pose for this light on a worker thread (scipy), kept until its samples or place change."""
+        key = json.dumps([samples, at, cfg], sort_keys=True, default=str)
+        got = self._guesses.get(fid)
+        if got is not None and got[0] == key:
+            return got[1]
+        kw: dict[str, Any] = {"at": list(at) if at is not None else None}
+        sig = _num(_d(cfg).get("pos_sigma_m"), None)
+        if sig is not None and sig > 0:
+            kw["pos_sigma_m"] = sig
+        fit = _d(await asyncio.to_thread(sp.guess_pose, samples, **kw))
+        self._guesses[fid] = (key, fit)
+        return fit
+
+    async def _rig_aim(self, request: web.Request, brain: Any) -> web.Response:
+        """GET .../aim?point=<name> -> ``{pan, tilt, reachable, from: "saved" | "guess", point, fit?}``: where this
+        light points at a room place. Its saved position by that name first (setup ``positions``, which teach keeps);
+        else a guess once it has been taught GUESS_MIN_SAMPLES places (owner, 4 Dec: two gave a mirror image; never
+        below 3): space.guess_pose's pose (tilt offset 0, held at its place in the room), aimed with space.aim from the
+        taught place nearest it, inside its range and limits. 409 ``not_taught`` (fewer places, ``samples``) or
+        ``no_guess`` (its places don't tell which way it turns, or the room has no place for it); 400
+        ``unknown_point`` with the map's names. Reads only: nothing is moved or kept."""
+        fid = request.match_info["id"]
+        point = (request.query.get("point") or "").strip()
+        rig, parts, no = self._teach_parts(brain, fid)
+        if no is not None:
+            return no
+        sp, st = parts
+        view = _d(st.view())
+        names = [t["name"] for t in space_targets(view, {})]
+        if not point:
+            return _err(400, "bad_request", "Say which place: ?point=<name>.", choices=names)
+        setup = self._setup_for(self._setup_of(rig), fid)
+        saved = _d(_d(setup.get("positions")).get(point))
+        pan, tilt = _num(saved.get("pan"), None), _num(saved.get("tilt"), None)
+        if pan is not None and tilt is not None:
+            return _json({"pan": _deg(pan), "tilt": _deg(tilt), "reachable": True, "from": "saved", "point": point})
+        q = _vec3(sp.resolve(view, point))
+        if q is None:
+            return _err(400, "unknown_point", f"There's no place called “{point}” on the Room map.", choices=names)
+        if not callable(getattr(sp, "guess_pose", None)) or not callable(getattr(sp, "aim", None)):
+            return _err(503, "unavailable", NO_SPACE)
+        app = _d(_d(view.get("appliances")).get(fid))
+        samples = [dict(s) for s in app.get("teach") or () if isinstance(s, dict)]
+        need = int(getattr(sp, "GUESS_MIN_SAMPLES", 3))
+        if len(samples) < need:
+            return _err(409, "not_taught", f"Not aimed at {need} places yet ({len(samples)} so far).",
+                        samples=len(samples))
+        fit = await self._guess(sp, fid, samples, _vec3(app.get("at")), self._lights_cfg(brain).get("calibration"))
+        pose = fit.get("pose")
+        if not isinstance(pose, dict):
+            why = ("The room doesn't say where it hangs." if fit.get("why") == "no_place" else
+                   "Its places don't tell which way it turns: aim it at one more, away from the others.")
+            return _err(409, "no_guess", why, samples=len(samples))
+        ranges = axis_ranges(self._caps(rig, fid), setup)
+        near = getattr(sp, "taught_near", None)
+        cur = (near(pose, samples, q) if callable(near) else None) or (0.0, 0.0)
+        a = _d(sp.aim(pose, q, current=cur, pan_range=ranges["pan"], tilt_range=ranges["tilt"],
+                      limits=_d(setup.get("limits")) or None))
+        wi = fit.get("worst_index")
+        worst = samples[wi].get("point") if isinstance(wi, int) and 0 <= wi < len(samples) else None
+        return _json({"pan": _deg(a.get("pan", 0.0)), "tilt": _deg(a.get("tilt", 0.0)),
+                      "reachable": bool(a.get("reachable", True)), "from": "guess", "point": point,
+                      "fit": {"rms_deg": fit.get("rms_deg"), "worst_deg": fit.get("worst_deg"), "worst_point": worst,
+                              "samples": len(samples)}})
+
+    def _circle_view(self) -> dict:
+        c = self._circle
+        if c is None or c["task"].done():
+            return {"running": False, "heads": [], "left_s": 0.0}
+        return {"running": True, "heads": list(c["heads"]), "centre": list(c["centre"]), "radius_m": c["radius_m"],
+                "lap_s": c["lap_s"], "left_s": round(max(0.0, c["until"] - time.monotonic()), 1)}
+
+    async def _rig_circle_get(self, request: web.Request, brain: Any) -> web.Response:
+        """GET /api/v1/rig/circle -> ``{running, heads, centre?, radius_m?, lap_s?, left_s}``."""
+        return _json(self._circle_view())
+
+    async def _rig_circle_post(self, request: web.Request, brain: Any) -> web.Response:
+        """POST /api/v1/rig/circle ``{centre?: <place>, radius_m?, lap_s?, seconds?}`` | ``{stop: true}``: the owner's
+        acceptance test (gigbar-setup-kit circle.py, 4 Dec): every calibrated moving light (a pose from 3+ taught
+        places: the show's own, as the show aims) traces a circle on the floor round ``centre`` (CIRCLE_CENTRE, else
+        the room's centre), a quarter-turn (1/n) apart, through jog holds at CIRCLE_HZ with space.aim; each is handed
+        back to the show at the end or on stop. -> the circle's view. 409 ``none_calibrated``; 400 on a bad body."""
+        body, bad = await self._body(request)
+        if bad is not None:
+            return bad
+        body = {} if body is None else body
+        if not isinstance(body, dict):
+            return _err(400, "bad_request", 'The body is {"centre"?, "radius_m"?, "lap_s"?, "seconds"?} or '
+                                            '{"stop": true}.')
+        if body.get("stop") is True:
+            c = self._circle
+            if c is not None and not c["task"].done():
+                c["task"].cancel()
+                try:
+                    await c["task"]
+                except (asyncio.CancelledError, Exception):  # noqa: BLE001 (its finally hands them back)
+                    pass
+            return _json(self._circle_view())
+        rig = _components(brain).get(RIG)
+        if rig is None or not callable(getattr(rig, "jog", None)):
+            return _err(503, "unavailable", NO_RIG)
+        sp, st = self._space_mod(), self._space_store()
+        if sp is None or st is None or not callable(getattr(sp, "aim", None)):
+            return _err(503, "unavailable", NO_SPACE)
+        nums: dict[str, float] = {}
+        for k, (lo, hi, dflt) in CIRCLE_LIMITS.items():
+            v = body.get(k, dflt)
+            x = _num(v, None)
+            if x is None or not lo <= x <= hi:
+                return _err(400, "bad_request", f"{k} is a number from {lo:g} to {hi:g}.")
+            nums[k] = x
+        view = _d(st.view())
+        name = self._word(body, "centre")
+        centre = _vec3(sp.resolve(view, name or CIRCLE_CENTRE))
+        if centre is None and name:
+            return _err(400, "unknown_point", f"There's no place called “{name}” on the Room map.")
+        if centre is None:
+            rc = _vec3(_d(view.get("room")).get("centre"))
+            if rc is None:
+                return _err(409, "no_room", "The room has no size yet, so it has no middle to circle.")
+            centre = (rc[0], rc[1], 0.0)
+        known = _d(_d(self._view_of(rig)).get("fixtures"))
+        setup_all: dict = {}
+        store = self._setup_of(rig)
+        if store is not None:
+            try:
+                setup_all = _d(store.read())
+            except ValueError:
+                setup_all = {}
+        heads: dict[str, dict] = {}
+        for fid, app in sorted(_d(view.get("appliances")).items()):
+            app = _d(app)
+            teach = [s for s in app.get("teach") or () if isinstance(s, dict)]
+            if len(teach) < 3 or not isinstance(app.get("pose"), dict) or (known and fid not in known):
+                continue
+            su = _d(setup_all.get(fid))
+            heads[fid] = {"pose": app["pose"], "cur": (float(teach[0]["pan"]), float(teach[0]["tilt"])),
+                          "ranges": axis_ranges(self._caps(rig, fid), su), "limits": _d(su.get("limits")) or None}
+        if not heads:
+            return _err(409, "none_calibrated", "No moving light has been aimed at 3 places yet.")
+        old = self._circle
+        if old is not None and not old["task"].done():
+            old["task"].cancel()
+            try:
+                await old["task"]
+            except (asyncio.CancelledError, Exception):  # noqa: BLE001
+                pass
+        c = {"heads": list(heads), "centre": [round(x, 3) for x in centre], "radius_m": nums["radius_m"],
+             "lap_s": nums["lap_s"], "until": time.monotonic() + nums["seconds"]}
+        c["task"] = asyncio.ensure_future(self._circle_run(rig, sp, heads, centre, nums))
+        self._circle = c
+        return _json(self._circle_view())
+
+    async def _circle_run(self, rig: Any, sp: Any, heads: dict, centre: Any, nums: dict) -> None:
+        """The circle on show-bus: each light's aim at its point now, as a jog hold (white, open), CIRCLE_HZ times a
+        second; all handed back at the end, on stop or on a failure."""
+        ids = list(heads)
+        t0 = time.monotonic()
+        try:
+            while (t := time.monotonic() - t0) < nums["seconds"]:
+                for i, fid in enumerate(ids):
+                    h = heads[fid]
+                    q = sp.circle_at(centre, nums["radius_m"], t, nums["lap_s"], i / len(ids))
+                    a = sp.aim(h["pose"], q, current=h["cur"], pan_range=h["ranges"]["pan"],
+                               tilt_range=h["ranges"]["tilt"], limits=h["limits"])
+                    h["cur"] = (a["pan"], a["tilt"])
+                    rig.jog(fid, {"pan": round(a["pan"], 2), "tilt": round(a["tilt"], 2), "intensity": 1.0,
+                                  "colour": "#ffffff", "gobo": 0})
+                await asyncio.sleep(1.0 / CIRCLE_HZ)
+        except asyncio.CancelledError:
+            raise
+        except Exception:                                # noqa: BLE001
+            log.exception("api: the circle test failed")
+        finally:
+            for fid in ids:
+                try:
+                    rig.jog(fid, {}, release=True)
+                except Exception:                        # noqa: BLE001
+                    log.exception("api: handing %s back after the circle failed", fid)
 
     # -- the Room map and the live view (docs/LIGHTS.md §3, §8.1) -------------------------------------------------------
     @staticmethod

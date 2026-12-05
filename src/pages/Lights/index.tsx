@@ -9,7 +9,8 @@
 // of their own under the room's, headed by the bar's name and where it is, its parts by kind (lib.groupByBar).
 // "Lights | Room" at the top (?tab=3d, else remembered on this device) switches to the room editor (RoomTab.tsx: the
 // room in 3D, walked through, orbited or seen as a plan from above; three.js is loaded only when shown). The Room map
-// is its plan view now (?tab=map still opens it there).
+// is its plan view now (?tab=map still opens it there). "Aim the spots" (?tab=aim, AimTab.tsx) points the moving heads
+// at the room's places and teaches them, one card per head.
 // ?light=<id> opens that light's row (from a light's "Set up this light ›"). What a light does is chosen on /lights and
 // the Room page, not here. Same light, warm skin as /room (its theme and pieces).
 // Under the lights, Appliances worked by remote (RemoteControls.tsx): added from a device type (glitterball, pinspot),
@@ -51,6 +52,7 @@ import {
   type ModeUse,
   type Placeable,
 } from "./lib";
+import { AimTab } from "./AimTab";
 import { RemoteControls } from "./RemoteControls";
 import { PlugControls } from "./PlugControls";
 import { HazerSetup } from "./Hazer";
@@ -59,13 +61,13 @@ import { useLightTypes, useRig, useRoomFacts, useSpace } from "./useRig";
 
 const RoomTab = lazy(() => import("./RoomTab"));
 
-type Tab = "lights" | "3d";
+type Tab = "lights" | "3d" | "aim";
 const TAB_KEY = "lights.tab";
 
 /** The tab last shown on this device (Room's storage helpers: a blocked store reads as none). */
 function storedTab(): Tab {
   const t = storageGet(TAB_KEY);
-  return t === "map" || t === "3d" ? "3d" : "lights";
+  return t === "map" || t === "3d" ? "3d" : t === "aim" ? "aim" : "lights";
 }
 
 /** The tab title while on this page, put back on the way out. */
@@ -108,7 +110,13 @@ export default function LightsPage() {
   const focusId = params.get("light");
   const [tab, setTabState] = useState<Tab>(() => {
     const asked = params.get("tab");
-    return focusId || window.location.hash === "#hazer" ? "lights" : asked === "map" || asked === "3d" ? "3d" : storedTab();
+    return focusId || window.location.hash === "#hazer"
+      ? "lights"
+      : asked === "map" || asked === "3d"
+        ? "3d"
+        : asked === "aim"
+          ? "aim"
+          : storedTab();
   });
   const [mapNav] = useState(() => params.get("tab") === "map");     // an old Room map link: the plan view
   const [mapSelect, setMapSelect] = useState<string | null>(null);
@@ -215,7 +223,7 @@ export default function LightsPage() {
   return (
     <div className={cn(THEME_CLASS, "min-h-screen bg-background text-base text-foreground antialiased")}>
       <RoomThemeStyle />
-      <div className={cn("mx-auto w-full px-4 pb-16 sm:px-6", tab === "3d" ? "max-w-[1500px]" : "max-w-3xl")}>
+      <div className={cn("mx-auto w-full px-4 pb-16 sm:px-6", tab === "lights" ? "max-w-3xl" : "max-w-[1500px]")}>
         <PageHeader
           title="Light setup"
           current="settings"
@@ -225,11 +233,12 @@ export default function LightsPage() {
         />
 
         <main className="space-y-5 pt-2">
-          <div role="tablist" aria-label="Show" className="grid grid-cols-2 rounded-full border border-stone-200 bg-card p-1 shadow-sm" data-testid="lights-tabs">
+          <div role="tablist" aria-label="Show" className="grid grid-cols-3 rounded-full border border-stone-200 bg-card p-1 shadow-sm" data-testid="lights-tabs">
             {(
               [
                 ["lights", "Lights"],
                 ["3d", "Room"],
+                ["aim", "Aim the spots"],
               ] as [Tab, string][]
             ).map(([t, words]) => (
               <button
@@ -248,7 +257,15 @@ export default function LightsPage() {
             ))}
           </div>
 
-          {tab === "3d" ? (
+          {tab === "aim" ? (
+            rig.rows === null ? (
+              <p className="flex items-center gap-2 py-3 text-base text-muted-foreground">
+                <Spinner /> Finding the lights…
+              </p>
+            ) : (
+              <AimTab api={api} rows={rows} ui={rig.ui} space={space.space} onTaught={() => { rig.refresh(); reloadSpace(); }} />
+            )
+          ) : tab === "3d" ? (
             <Suspense
               fallback={
                 <p className="flex items-center gap-2 py-3 text-base text-muted-foreground">
