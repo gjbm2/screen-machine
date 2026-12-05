@@ -83,6 +83,15 @@ Re-pairing a plug in the app gives it a new key: put the new one in by removing 
 
 - In the **Tapo app**: Me › Third-Party Services › **Third-Party Compatibility** must be on. Without it, newer firmware
   speaks only TP-Link's newer protocol (TPAP), which python-kasa can't use. The room then says so on the plug.
+- **A plug can go back to TPAP by itself (5 Dec).** Both GigBAR plugs, working the evening before, announced TPAP
+  from about 19:08 to 20:10 and every mode switch in that hour failed on them; then they spoke KLAP again. What moves
+  them isn't known (a restart from the room doesn't: checked). So the driver no longer depends on the setting: when a
+  plug announces TPAP it is worked through the `tapo` library (PyPI, 0.13: speaks TPAP and KLAP) with the same
+  account, and goes back to python-kasa when the plug does. **`tapo` isn't installed yet** (`.venv/bin/pip install
+  "tapo>=0.13"`; no restart needed after): until it is, a TPAP plug still shows the Third-Party message. Not yet run
+  against a plug in TPAP. A plug keeps one local session at a time, so a second program reading the same plug costs
+  each side a second per read. `logs/room_service.log` has a `room_service.plugs` line each time a plug stops or
+  starts answering.
 - The first Tapo plug added asks for the Tapo account's email and password. They are kept in `_tapo.json` and used for
   every Tapo plug after that. A wrong password shows as "the plug refused the Tapo account".
 - Once the account is kept, Find plugs reads each Tapo plug's name in the app and whether it is on.
