@@ -3,3 +3,17 @@ dmx: {enabled: false}
 # the phones' tunnel (routes/phone_door.py): its name is new each start, so room_service takes any of these as its
 # Host and https Origin (owner, 28 Nov: the screen and lights controls from the QR link too)
 tunnel_host_suffixes: [".trycloudflare.com"]
+# Phones over Tailscale (owner, 5 Dec: "set up control access over tailscale"): the laptop's tailnet address and name.
+# tailscale serve forwards tailnet :8700 here (`tailscale serve --bg --tcp 8700 tcp://127.0.0.1:8700`, no admin).
+# These lists replace the defaults, so the defaults are repeated first.
+allowed_hosts: [localhost, 127.0.0.1, "::1", 100.101.45.79, greg-nous-jan26.tail11e183.ts.net]
+web_origins:
+  - http://localhost:5000
+  - http://127.0.0.1:5000
+  - http://localhost:8080
+  - http://localhost:5174
+  - http://127.0.0.1:5174
+  - http://localhost:5185
+  - http://127.0.0.1:5185
+  - http://100.101.45.79:5000
+  - http://greg-nous-jan26.tail11e183.ts.net:5000

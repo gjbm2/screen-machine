@@ -80,7 +80,15 @@ export function defaultRoomUrl(): string {
   // call http://…:8700 (mixed content).
   if (window.location.protocol === "https:") return `${window.location.origin}/rs`;
   const env = import.meta.env.VITE_ROOM_URL as string | undefined;
-  return env ? env.replace(/\/+$/, "") : `${window.location.protocol}//${window.location.hostname}:8700`;
+  const here = `${window.location.protocol}//${window.location.hostname}:8700`;
+  // The laptop's .env says localhost, which on a phone (over Tailscale or the Wi-Fi) is the phone: use this page's host.
+  const loopback = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|0\.0\.0\.0)$/;
+  try {
+    if (env && loopback.test(new URL(env).hostname) && !loopback.test(window.location.hostname)) return here;
+  } catch {
+    /* not a URL: as given */
+  }
+  return env ? env.replace(/\/+$/, "") : here;
 }
 
 /** Trims whitespace and trailing slashes; adds http:// if no scheme was given. Returns null if unusable. */
