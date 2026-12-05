@@ -523,6 +523,7 @@ function NamePicker({
   autoFocus = false,
   max = SUGGEST,
   empty = "Name (optional)",
+  limit = MAX_NAMES,
   onShow,
 }: {
   value: string[];
@@ -537,12 +538,14 @@ function NamePicker({
   empty?: string;
   /** A chip's "Their songs" (the Singers card only). */
   onShow?: (name: string) => void;
+  /** At most this many names: a song's singers; tonight's list has none (owner, 5 Dec: the 9th name vanished). */
+  limit?: number;
 }) {
   const [text, setText] = useState("");
   const [focused, setFocused] = useState(false);
   const add = (raw: string) => {
     const n = tidy(raw);
-    if (!n || has(value, n) || value.length >= MAX_NAMES) return setText("");
+    if (!n || has(value, n) || value.length >= limit) return setText("");
     onChange([
       ...value,
       names.find((k) => k.toLowerCase() === n.toLowerCase()) ?? n,
@@ -638,6 +641,7 @@ export function Roster({
         value={names}
         names={[]}
         empty="Add a name"
+        limit={Infinity}
         onShow={onShow}
         onChange={(next) =>
           onChange(
