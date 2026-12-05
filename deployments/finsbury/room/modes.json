@@ -765,7 +765,7 @@
       "label": "Disco",
       "icon": "disco",
       "voice": "disco",
-      "_note": "No scene named: the director steers by direction (energy 0.9, euphoric/geometric, lively transitions) over its whole pool. The glitterball spins fast. Sonos is left alone (owner, 16 Oct: no invented values; pick a favourite in the editor if Disco should start music). The glitterball is the star (owner, 28 Oct): the pinspots light it, and the screens and lamps are dimmed (Brightness) so they don't compete. The Sonos at 50 (owner, 3 Dec), put back on leaving; a change by hand is remembered for next time. No blinds (owner, 3 Dec: \"take all the blinds out of the modes ... it's just going to cause problems on the evening\"): the blinds stay where they are; move them on the Room page. The Christmas lights are a lighting layer here (owner, 3 Dec: \"turn it off at chorus or at verse or whatever as a proper lighting layer and still hit the beat\"): the director switches their plug at section changes, timed by the nightly plug calibration; leaving puts it back, and every mode's plug row switches them on again.",
+      "_note": "No scene named: the director steers by direction (energy 0.9, euphoric/geometric, lively transitions) over its whole pool. The glitterball spins fast. Sonos is left alone (owner, 16 Oct: no invented values; pick a favourite in the editor if Disco should start music). The glitterball is the star (owner, 28 Oct): the pinspots light it, and the screens and lamps are dimmed (Brightness) so they don't compete. The Sonos at 50 (owner, 3 Dec), put back on leaving; a change by hand is remembered for next time. No blinds (owner, 3 Dec: \"take all the blinds out of the modes ... it's just going to cause problems on the evening\"): the blinds stay where they are; move them on the Room page. The Christmas lights are a lighting layer here (owner, 3 Dec: \"turn it off at chorus or at verse or whatever as a proper lighting layer and still hit the beat\"): the director switches their plug at section changes, timed by the nightly plug calibration; leaving puts it back, and every mode's plug row switches them on again. Lights at full tilt (owner, 5 Dec, mid-party: \"increase energy of lighting (dmx) layer urgently ... also haze\"): the lamps' dimmer at 100 (it was 35), the feel's energy, lamp level and movement at the top, the drive at least 0.85 (each song's line-up was drawn at its first bar, before its groove was known, at a drive near 0.35: the pars alone for the whole song), and the haze thick and steady instead of following the music.",
       "state": {
         "show.mic": {
           "set": true,
@@ -774,7 +774,24 @@
         "show.main": {
           "set": {
             "vibe": "disco",
-            "listening": true
+            "listening": true,
+            "overrides": {
+              "drive_floor": 0.85,
+              "energy": [
+                0.9,
+                1.0
+              ],
+              "level": [
+                0.9,
+                1.0
+              ],
+              "motion": [
+                0.75,
+                1.0
+              ],
+              "haze": "thick",
+              "haze_follows": false
+            }
           },
           "restore": true,
           "policy": "ignore"
@@ -836,7 +853,7 @@
           "restore": true
         },
         "brightness.lamps": {
-          "set": 35,
+          "set": 100,
           "restore": true
         },
         "pinspots.main": {
