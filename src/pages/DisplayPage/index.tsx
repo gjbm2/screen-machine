@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { reloadWhenQuiet } from "./karaoke/soundGate";
+import { markLeaving, reloadWhenQuiet } from "./karaoke/soundGate";
 import { useParams, useSearchParams, useNavigate } from "react-router-dom";
 import useBaseFileName from "./hooks/useBaseFileName";
 import useFilePolling from "./hooks/useFilePolling";
@@ -1013,6 +1013,7 @@ function fadeToBlack(): Promise<void> {
 }
 
 function fadeToBlackAndReload() {
+  markLeaving();
   void fadeToBlack().then(() => location.reload());
 }
 
