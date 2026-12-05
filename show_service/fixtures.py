@@ -96,7 +96,7 @@ OUTPUT_KEYS: tuple[str, ...] = ("driver", "enabled", "node", "also_nodes", "port
 #: a node's ``last_ip`` may name this host alias instead of an address: the Windows machine this WSL runs on (show_service
 #: resolves it to WSL's default gateway when it builds the node's destination; receiver.WINDOWS_HOST, the senders' word)
 HOST_ALIASES: tuple[str, ...] = ("windows",)
-NODE_KEYS: tuple[str, ...] = ("match", "last_ip", "port", "full_512", "failsafe", "virtual")
+NODE_KEYS: tuple[str, ...] = ("match", "last_ip", "port", "full_512", "failsafe", "virtual", "reconfigure")
 TYPE_KEYS: tuple[str, ...] = ("source", "file", "mode", "emitters", "curve", "streaks", "pin")
 FIXTURE_KEYS: tuple[str, ...] = ("type", "label", "output", "address", "light", "screen", "zone", "placement", "role",
                                  "tags", "order", "wb", "curve", "pin", "house")
@@ -717,8 +717,34 @@ class _Builder:
                                      f"to (treated as virtual)")
                 virtual = True
             out[nid] = {"id": nid, "match": match, "last_ip": last_ip, "port": port,
-                        "full_512": self._bool(where, n, "full_512", False), "failsafe": fs, "virtual": virtual}
+                        "full_512": self._bool(where, n, "full_512", False), "failsafe": fs, "virtual": virtual,
+                        "reconfigure": n.get("reconfigure")}
+        for nid, n in out.items():                          # after every node is read: ``via`` names another one
+            n["reconfigure"] = self._reconfigure(f"nodes.{nid}.reconfigure", nid, n, out)
         return out
+
+    def _reconfigure(self, where: str, nid: str, n: dict, nodes: dict) -> Optional[dict[str, Any]]:
+        """``reconfigure: {prefix: 24, via: <node>}``: a box shared with other networks is given ``last_ip``/prefix
+        again when it comes back (artnet_lan.Nodes.reconfigure), through the node ``via`` on this machine's Windows
+        side, which can broadcast. Anything else: unset, with a problem line."""
+        rc = n.get("reconfigure")
+        if rc is None:
+            return None
+        prefix = _int(rc.get("prefix")) if isinstance(rc, dict) else None
+        via = rc.get("via") if isinstance(rc, dict) else None
+        why = None
+        if not isinstance(rc, dict) or set(rc) - {"prefix", "via"}:
+            why = f"{rc!r} isn't {{prefix: 24, via: <a node>}}"
+        elif prefix is None or not 8 <= prefix <= 30:
+            why = f"prefix {rc.get('prefix')!r} isn't a mask length, 8 to 30"
+        elif not isinstance(via, str) or via == nid or via not in nodes or nodes[via].get("virtual"):
+            why = f"via {via!r} isn't another node that packets are sent to"
+        elif n.get("virtual") or not n.get("last_ip") or n["last_ip"] in HOST_ALIASES:
+            why = "the node needs an address of its own in last_ip"
+        if why:
+            self.problems.append(f"{where}: {why}: unset (the box's address is left alone)")
+            return None
+        return {"prefix": prefix, "via": via}
 
     def _hand_latency(self, v: Any, where: str, probs: list[str]) -> dict[str, Any]:
         if v is None:

@@ -46,6 +46,15 @@ match: ``matched: false``, frames keep going (no stop gates). A node with ``fail
 setting when an enabled output first uses it; ``record_failsafe`` resends the node's current universes, then
 AcFailRecord.
 
+**A shared box** (``nodes.<id>.reconfigure``: the box also works on other networks and other systems, and comes back
+set up for them): ``Nodes.reconfigure`` gives it this site's address (``last_ip`` / ``prefix``), DMX universe and name
+again. It looks first (an ArtPoll, unicast and as a broadcast), and sends nothing to a box that already answers at
+its address. A box on another network can't answer and can't be reached by unicast, so its address goes as a
+**broadcast ArtIpProg**, which WSL's NAT can't send: the ``via`` node (tools/virtual_node, on this machine's Windows
+side) sends it on, wrapped as ``build_relay``, and answers with an ack. It runs when asked (``POST
+/api/v1/rig/nodes/{id}/reconfigure``), and by itself when an output on the box goes active (a live mode with lights)
+while the box is silent: at once, then RECONF_RETRY_S apart. Never by itself where replies can't be heard.
+
 **Never to room's receiver.** A loopback address on udp 6454 is never sent to: a node configured there is treated as
 virtual (a problem line), and ``Nodes.send`` refuses it again at the socket. **The virtual node** (``virtual: true``)
 keeps its frames in memory (decoded by ``Nodes.dmx_view``, served by the rig's frame route) and sends nothing.
@@ -82,6 +91,9 @@ log = logging.getLogger("show_service.artnet_lan")
 OP_POLL = 0x2000
 OP_POLL_REPLY = 0x2100
 OP_ADDRESS = 0x6000
+OP_IPPROG = 0xF800
+IPPROG_SET = 0x80 | 0x04 | 0x02                           # ArtIpProg Command: program, the address and the mask
+                                                          # (bit 6 clear: DHCP off)
 #: ArtAddress Command per contract.FAILSAFE_MODES (Art-Net 4: AcFailHold .. AcFailScene), and AcFailRecord.
 AC_FAIL: dict[str, int] = {"hold": 0x08, "zero": 0x09, "full": 0x0A, "scene": 0x0B}
 AC_FAIL_RECORD = 0x0C
@@ -92,6 +104,18 @@ REPLY_MIN = 108                                           # through LongName: sh
 NO_CHANGE = 0x7F                                          # ArtAddress NetSwitch / SwIn / SwOut / SubSwitch
 ACN_NO_CHANGE = 0xFF                                      # ArtAddress AcnPriority
 BIND_ROOT = 1                                             # ArtAddress BindIndex: 1 = the root device
+
+# -- a shared box: the packet the Windows side broadcasts for us (tools/virtual_node; module docstring) ------------------
+RELAY_MAGIC = b"SM-Bcast"       # then: version, prefix length, the box's address here (4), the Art-Net packet to send
+RELAY_VER = 1
+RELAY_OPS = (OP_POLL, OP_IPPROG)                          # all it sends on
+RELAY_SENT, RELAY_NO_INTERFACE, RELAY_NOT_ALLOWED, RELAY_FAILED = 0, 1, 2, 3   # the ack's status byte
+RELAY_HEARS = 0x01              # the ack's flags: it holds udp 6454 there, so the boxes' replies reach us
+RECONF_STEP_S = 0.5             # how often the set-up looks at what has answered (show-brain drains at 1 Hz)
+RECONF_LOOK_S = 3.0             # how long it waits for the box to answer where it should be
+RECONF_MOVE_S = 10.0            # how long a box gets to answer at its new address
+RECONF_NAME_S = 5.0             # ... and to report its new universe and name
+RECONF_RETRY_S = (30.0, 60.0, 120.0, 300.0)   # by itself: again this long after each try, while still silent and active
 
 HOST_WINDOWS = "windows"        # a node last_ip alias (fixtures.HOST_ALIASES): WSL's default gateway, resolved at
                                 # each destination build (receiver.windows_host, as the senders do)
@@ -153,6 +177,39 @@ def build_artaddress(cmd: int) -> bytes:
     return (ARTNET_ID + OP_ADDRESS.to_bytes(2, "little") + bytes([0, PROT_VER, NO_CHANGE, BIND_ROOT])
             + bytes(18) + bytes(64) + bytes([NO_CHANGE] * 4) + bytes([NO_CHANGE] * 4)
             + bytes([NO_CHANGE, ACN_NO_CHANGE, cmd]))
+
+
+def build_artaddress_port(port_address: int, short_name: Optional[str] = None) -> bytes:
+    """ArtAddress that programs the first output's 15-bit Port-Address (NetSwitch, SubSwitch and SwOut[0], each with
+    bit 7 set: "program this") and, when given, the short name (17 characters); everything else "no change"."""
+    if not 0 <= port_address < 1 << 15:
+        raise ValueError("port_address must be 0..32767")
+    name = (short_name or "").encode("ascii", "replace")[:17].ljust(18, b"\0")
+    return (ARTNET_ID + OP_ADDRESS.to_bytes(2, "little")
+            + bytes([0, PROT_VER, 0x80 | (port_address >> 8) & 0x7F, BIND_ROOT]) + name + bytes(64)
+            + bytes([NO_CHANGE] * 4) + bytes([0x80 | port_address & 0x0F, NO_CHANGE, NO_CHANGE, NO_CHANGE])
+            + bytes([0x80 | (port_address >> 4) & 0x0F, ACN_NO_CHANGE, 0]))
+
+
+def build_artipprog(ip: str, prefix: int) -> bytes:
+    """ArtIpProg (34 bytes): take this static address and mask (DHCP off; no gateway, no port change)."""
+    net = ipaddress.ip_interface(f"{ip}/{prefix}")
+    return (ARTNET_ID + OP_IPPROG.to_bytes(2, "little") + bytes([0, PROT_VER, 0, 0, IPPROG_SET, 0])
+            + net.ip.packed + net.network.netmask.packed + bytes(2) + bytes(8))
+
+
+def build_relay(packet: bytes, ip: str, prefix: int) -> bytes:
+    """``packet`` (an ArtPoll or ArtIpProg) wrapped for the Windows side to broadcast on the network ``ip``/``prefix``
+    is on (module docstring, "A shared box")."""
+    return RELAY_MAGIC + bytes([RELAY_VER, prefix]) + ipaddress.IPv4Address(ip).packed + bytes(packet)
+
+
+def parse_relay_ack(data: bytes | bytearray | memoryview) -> Optional[dict]:
+    """The Windows side's answer to a ``build_relay`` packet: ``{status, hears, src}``; None for anything else."""
+    b = bytes(data)
+    if len(b) < 15 or b[:8] != RELAY_MAGIC or b[8] != RELAY_VER:
+        return None
+    return {"status": b[9], "hears": bool(b[10] & RELAY_HEARS), "src": ".".join(str(x) for x in b[11:15])}
 
 
 def decode_artdmx(data: bytes | bytearray | memoryview) -> Optional[dict]:
@@ -343,6 +400,9 @@ class _NodeState:
     refused: int = 0
     last_error: Optional[str] = None
     failsafe_sent: Optional[str] = None
+    used_since: Optional[float] = None          # when polling it began (a box is silent only after that long)
+    reconf_tries: int = 0                       # set-ups started by themselves since it last answered or went idle
+    reconf_next: float = -math.inf
 
 
 @dataclass(frozen=True)
@@ -357,8 +417,18 @@ class Nodes:
     """The Art-Net node table, one per Rig (``shared["artnet.nodes"]``). Module docstring."""
 
     def __init__(self, *, settings: Any = None, state_file: Optional[pathlib.Path] = None, sock: Any = None,
-                 mono: Callable[[], float] = time.monotonic, wall: Callable[[], float] = time.time) -> None:
+                 mono: Callable[[], float] = time.monotonic, wall: Callable[[], float] = time.time,
+                 sleep: Callable[[float], None] = time.sleep,
+                 spawn: Optional[Callable[[Callable[[], Any]], Any]] = None) -> None:
         self.settings = parse_settings(settings)
+        self._sleep = sleep
+        self._spawn = spawn or (lambda fn: threading.Thread(target=fn, name="show-node-setup", daemon=True).start())
+        self._seen: dict[str, tuple[dict, float]] = {}   # ip -> (reply, when): every ArtPollReply (reconfigure reads it)
+        self._ack: Optional[tuple[dict, float]] = None   # the Windows side's last answer to a relayed packet
+        self._reconf_lock = threading.Lock()             # one set-up at a time
+        self._reconf_running: Optional[str] = None
+        self._reconf_last: dict[str, dict] = {}          # node -> the last set-up's result
+        self._claim_info: dict[str, tuple[str, Optional[int], Optional[Callable[[], bool]]]] = {}
         self.state_file = pathlib.Path(state_file) if state_file is not None else contract.NODES_STATE_FILE
         self._sock = sock
         self._own_sock = sock is None
@@ -396,18 +466,24 @@ class Nodes:
         for nid in set(self._st) - used:                # no longer used: its failsafe goes again at the next first use
             st = self._st[nid]
             st.failsafe_sent, st.next_poll = None, -math.inf
+            st.used_since, st.reconf_tries, st.reconf_next = None, 0, -math.inf
         self._cfg, self._used = cfg, used
         self._rebuild()
 
-    def claim(self, output_id: str, node_id: str, packet_fn: Callable[[], Optional[bytes]]) -> None:
-        """An enabled output sends to ``node_id``; ``packet_fn`` gives its last packet (record_failsafe)."""
+    def claim(self, output_id: str, node_id: str, packet_fn: Callable[[], Optional[bytes]], *,
+              port_address: Optional[int] = None, active_fn: Optional[Callable[[], bool]] = None) -> None:
+        """An enabled output sends to ``node_id``; ``packet_fn`` gives its last packet (record_failsafe),
+        ``port_address`` is its universe and ``active_fn`` says whether its look is active (reconfigure)."""
         self._claims = {**self._claims, output_id: (node_id, packet_fn)}
+        self._claim_info = {**self._claim_info, output_id: (node_id, port_address, active_fn)}
 
     def unclaim(self, output_id: str) -> None:
         """The output stopped (or was switched off). The socket stays open: an idle UDP socket costs nothing, and a
         reload that reconfigures outputs one by one must not change our source port under replies in flight."""
         if output_id in self._claims:
             self._claims = {k: v for k, v in self._claims.items() if k != output_id}
+        if output_id in self._claim_info:
+            self._claim_info = {k: v for k, v in self._claim_info.items() if k != output_id}
 
     def close(self) -> None:
         """Close the sockets we opened (a test's own socket is left to the test)."""
@@ -447,12 +523,15 @@ class Nodes:
                     log.info("Art-Net: node %s failsafe set to %s (ArtAddress to %s)", nid, mode, d.ip)
             elif mode is None:
                 st.failsafe_sent = None
+            if st.used_since is None:
+                st.used_since = self._mono()
             if now_s >= st.next_poll:
                 st.next_poll = now_s + self.settings.poll_s
                 if self._sendto(nid, ARTPOLL, (d.ip, d.port)):
                     st.polls += 1
         self._drain(self._sock)
         self._drain(self._reply_sock)
+        self._reconfigure_when_needed()
 
     def on_reply(self, data: bytes, addr: tuple[str, int]) -> None:
         """One packet that may be an ArtPollReply (our socket, the reply_bind socket, or any other source)."""
@@ -463,6 +542,10 @@ class Nodes:
         ip = unicast_ip(r["ip"]) or unicast_ip(addr[0] if addr else None) or r["ip"]
         now = self._mono()
         remember_reply(r, ip)                           # for GET /api/v1/rig/nodes/find
+        seen = {**self._seen, ip: (r, now)}             # swapped by reference: reconfigure reads it on its own thread
+        if len(seen) > HEARD_MAX:
+            seen = dict(sorted(seen.items(), key=lambda kv: kv[1][1])[-HEARD_MAX:])
+        self._seen = seen
         hit = False
         for nid, n in self._cfg.items():
             d = self._dests.get(nid)
@@ -510,6 +593,207 @@ class Nodes:
                  "recorded" if ok else "NOT recorded", len(frames))
         return {"recorded": ok, "why": None if ok else f"send failed: {self._state(node_id).last_error}",
                 "frames": len(frames)}
+
+    # -- a shared box: its address, universe and name for this site (module docstring) ---------------------------------
+    def _reconfigure_view(self, node_id: str, n: Optional[Mapping[str, Any]]) -> Optional[dict]:
+        rc = n.get("reconfigure") if n is not None else None
+        if not isinstance(rc, Mapping):
+            return None
+        return {"to": f"{n.get('last_ip')}/{rc.get('prefix')}", "via": rc.get("via"),
+                "running": self._reconf_running == node_id, "last": self._reconf_last.get(node_id)}
+
+    def _node_active(self, nid: str) -> bool:
+        for node, _pa, fn in self._claim_info.values():
+            if node == nid and fn is not None:
+                try:
+                    if fn():
+                        return True
+                except Exception:                           # noqa: BLE001
+                    pass
+        return False
+
+    def _reconfigure_when_needed(self) -> None:
+        """show-brain, each tick: a box with ``reconfigure`` that is silent while an output on it is active gets set
+        up by itself, at once and then RECONF_RETRY_S apart. Never where its replies can't be heard."""
+        now = self._mono()
+        for nid in sorted(self._used):
+            n = self._cfg.get(nid)
+            if n is None or not n.get("reconfigure"):
+                continue
+            st = self._state(nid)
+            last = st.reply_at if st.reply_at is not None else st.used_since
+            silent = last is not None and now - last > self.settings.silent_after_s
+            if not silent or not self._node_active(nid):
+                st.reconf_tries, st.reconf_next = 0, -math.inf
+                continue
+            if now < st.reconf_next or self._reconf_lock.locked():
+                continue
+            if self._reply_sock is None and st.replies == 0:
+                continue                                    # replies never reach us here: silence means nothing
+            st.reconf_next = now + RECONF_RETRY_S[min(st.reconf_tries, len(RECONF_RETRY_S) - 1)]
+            st.reconf_tries += 1
+            self._spawn(lambda nid=nid: self.reconfigure(nid, auto=True))
+
+    def reconfigure(self, node_id: str, *, force: bool = False, auto: bool = False) -> dict:
+        """Give a shared box this site's address, universe and name again (module docstring, "A shared box").
+        Blocking, up to about 20 s: never on show-brain, which has to keep ticking for the replies to be read.
+        ``{ok, did, words, ip, was, universe, node, auto, at, took_s}``; ``did``: nothing | moved | and why not."""
+        if not self._reconf_lock.acquire(blocking=False):
+            return {"ok": False, "did": "busy", "node": node_id, "auto": auto,
+                    "words": "A box is being set up right now. Try again in a few seconds."}
+        t0 = self._mono()
+        try:
+            self._reconf_running = node_id
+            try:
+                res = self._reconfigure(node_id, force, auto)
+            except Exception as e:                          # noqa: BLE001
+                log.exception("Art-Net: setting up node %s failed", node_id)
+                res = {"ok": False, "did": "error", "words": f"The set-up failed: {type(e).__name__}: {e}"}
+            res = {"ip": None, "was": None, "universe": None, **res, "node": node_id, "auto": auto,
+                   "at": round(self._wall(), 1), "took_s": round(self._mono() - t0, 1)}
+            self._reconf_last = {**self._reconf_last, node_id: res}
+            (log.info if res["ok"] else log.warning)("Art-Net: node %s set-up (%s): %s: %s", node_id,
+                                                     "by itself" if auto else "asked", res["did"], res["words"])
+            return res
+        finally:
+            self._reconf_running = None
+            self._reconf_lock.release()
+
+    def _seen_since(self, since: float) -> list[tuple[str, dict]]:
+        return [(ip, r) for ip, (r, at) in sorted(self._seen.items(), key=lambda kv: -kv[1][1]) if at >= since]
+
+    def _is_node(self, nid: str, r: Mapping[str, Any], ip: str) -> bool:
+        """The reply is this node's: by its match, else by answering at its address."""
+        n = self._cfg.get(nid) or {}
+        m = _match(n.get("match") or {}, r)
+        d = self._dests.get(nid)
+        return m is True or (m is None and d is not None and d.ip == ip)
+
+    def _wait(self, seconds: float, got: Callable[[], Any], each: Optional[Callable[[], Any]] = None) -> Any:
+        """``got()`` as soon as it is truthy, looked at every RECONF_STEP_S for ``seconds`` (``each`` runs before each
+        wait: a poll); None when the time is up."""
+        end = self._mono() + seconds
+        while True:
+            x = got()
+            if x or self._mono() >= end:
+                return x or None
+            if each is not None:
+                each()
+            self._sleep(RECONF_STEP_S)
+
+    def _reconfigure(self, nid: str, force: bool, auto: bool) -> dict:
+        def no(did: str, words: str, **kw: Any) -> dict:
+            return {"ok": False, "did": did, "words": words, **kw}
+
+        n = self._cfg.get(nid)
+        rc = n.get("reconfigure") if n is not None else None
+        d = self._dests.get(nid)
+        if n is None or d is None:
+            return no("unknown", f"There is no box {nid} here.")
+        if not isinstance(rc, Mapping):
+            return no("not_shared", f"This box isn't marked as shared (nodes.{nid}.reconfigure in "
+                                    f"{contract.FIXTURES_FILE_WORDS}), so its address is left alone.")
+        target = unicast_ip(n.get("last_ip")) if n.get("last_ip") != HOST_WINDOWS else None
+        if target is None or d.virtual:
+            return no("no_address", f"nodes.{nid}.last_ip isn't an address a box can be given.")
+        prefix, via_id = int(rc["prefix"]), str(rc["via"])
+        net = ipaddress.ip_network(f"{target}/{prefix}", strict=False)
+        via = self.dest(via_id)
+        port = d.port
+        want = sorted({pa for node, pa, _fn in self._claim_info.values() if node == nid and pa is not None})
+        want_pa = want[0] if len(want) == 1 else None
+        want_name = (n.get("match") or {}).get("short_name")
+
+        def relay(pkt: bytes) -> bool:
+            return via is not None and self._sendto(via_id, build_relay(pkt, target, prefix), via)
+
+        def poll() -> None:
+            self._sendto(nid, ARTPOLL, (target, port))
+
+        def home(since: float) -> Callable[[], Optional[dict]]:
+            return lambda: next((r for ip, r in self._seen_since(since) if ip == target), None)
+
+        # 1. look: is it where it should be already? (a poll straight to its address, and one as a broadcast)
+        t0 = self._mono()
+        self._ack = None
+        relay(ARTPOLL)
+        reply = self._wait(RECONF_LOOK_S, home(t0), each=poll)
+        was: Optional[str] = None
+        moved = False
+        if reply is None:
+            seen = self._seen_since(t0)
+            mine = [ip for ip, r in seen if self._is_node(nid, r, ip)]
+            others = [(ip, r) for ip, r in seen
+                      if not any(self._is_node(other, r, ip) for other in self._cfg)]
+            was = mine[0] if mine else None
+            ipprog = build_artipprog(target, prefix)
+            if was is not None and ipaddress.ip_address(was) in net:
+                self._sendto(nid, ipprog, (was, port))      # on this network at another address: straight to it
+            else:
+                # on another network (or silent): only a broadcast reaches it, and only the Windows side can send one
+                ack = self._ack[0] if self._ack is not None and self._ack[1] >= t0 else None
+                if ack is None:
+                    return no("no_helper", "This machine's Windows side, which passes the message on to the box, "
+                                           f"didn't answer ({via_id}). Check that it is running.", was=was)
+                if ack["status"] == RELAY_NO_INTERFACE:
+                    return no("no_network", f"This machine has no connection on the box's network here ({net}), so "
+                                            "the box can't be reached.", was=was)
+                if ack["status"] != RELAY_SENT:
+                    return no("not_sent", f"This machine's Windows side couldn't send to the box ({via_id}).", was=was)
+                if auto and not ack["hears"]:
+                    return no("cant_hear", "The box's answers can't be heard here, so it isn't set up by itself. "
+                                           "Use the button to set it up.", was=was)
+                if others and not force:
+                    ip, r = others[0]
+                    return no("other_box", f"Another Art-Net box answered ({r.get('short_name') or 'no name'} at "
+                                           f"{ip}). The address goes to every box on the wire at once, so nothing "
+                                           "was sent: it would have moved that one too.", was=was)
+                relay(ipprog)
+            # 2. wait for it at its address here
+            t1 = self._mono()
+            reply = self._wait(RECONF_MOVE_S, home(t1), each=poll)
+            if reply is None:
+                return no("no_answer", f"The box was sent its address for this network ({target}), but it hasn't "
+                                       "answered there. Check that it is powered and plugged into this network.",
+                          ip=target, was=was)
+            moved = True
+        # 3. its universe and name
+        words = (f"The box is set up for this network again: it answers at {target}"
+                 + (f" (it was at {was})." if was else ".")) if moved else \
+            f"The box is already set up for this network: it answers at {target}."
+
+        def wrong(r: Mapping[str, Any]) -> tuple[Optional[int], Optional[str]]:
+            pas = r.get("port_addresses") or []
+            pa = pas[0] if want_pa is not None and pas and pas[0] != want_pa else None
+            name = r.get("short_name")
+            bad_name = name if (isinstance(want_name, str) and want_name.strip()
+                                and str(name or "").strip().casefold() != want_name.strip().casefold()) else None
+            return pa, bad_name
+
+        bad_pa, bad_name = wrong(reply)
+        if bad_pa is not None or bad_name is not None:
+            pas = reply.get("port_addresses") or []
+            t2 = self._mono()
+            self._sendto(nid, build_artaddress_port(want_pa if want_pa is not None else (pas[0] if pas else 0),
+                                                    want_name if bad_name is not None else None), (target, port))
+
+            def right() -> Optional[dict]:
+                r = home(t2)()
+                return r if r is not None and wrong(r) == (None, None) else None
+
+            fixed = self._wait(RECONF_NAME_S, right, each=poll)
+            what = " and ".join(x for x in (f"universe {want_pa} (it is on {bad_pa})" if bad_pa is not None else "",
+                                            f"the name {want_name} (it is {bad_name})" if bad_name is not None else "")
+                                if x)
+            if fixed is None:
+                return no("not_taken", f"The box is on this network at {target}, but it didn't take {what}.",
+                          ip=target, was=was, universe=bad_pa)
+            words += " It now has " + " and ".join(x for x in (f"universe {want_pa}" if bad_pa is not None else "",
+                                                               f"the name {want_name}" if bad_name is not None else "")
+                                                   if x) + "."
+            moved = True
+        return {"ok": True, "did": "moved" if moved else "nothing", "words": words, "ip": target, "was": was,
+                "universe": want_pa}
 
     # -- any thread -----------------------------------------------------------------------------------------------------
     def dest(self, node_id: str) -> Optional[tuple[str, int]]:
@@ -572,7 +856,7 @@ class Nodes:
                 "ip_from": d.ip_from if d is not None else "none", "matched": st.matched, "replies": st.replies,
                 "reply_age_s": age, "short_name": last.get("short_name"), "long_name": last.get("long_name"),
                 "mac": last.get("mac"), "refresh_hz": last.get("refresh_hz"), "failsafe": last.get("failsafe"),
-                "merging": last.get("merging"), "detail": detail}
+                "merging": last.get("merging"), "detail": detail, "reconfigure": self._reconfigure_view(node_id, n)}
 
     def snapshot(self) -> dict:
         """Every configured node's NodeStatus, plus the socket side (for the rig's snapshot)."""
@@ -723,6 +1007,10 @@ class Nodes:
                 return
             if len(data) >= 10 and data[:8] == ARTNET_ID and data[8:10] == OP_POLL_REPLY.to_bytes(2, "little"):
                 self.on_reply(data, addr)
+            elif data[:8] == RELAY_MAGIC:
+                ack = parse_relay_ack(data)
+                if ack is not None:
+                    self._ack = (ack, self._mono())
             else:
                 self.junk += 1
 
@@ -911,6 +1199,7 @@ class ArtNetLan:
         self._asap = False                              # a frame was held back by the spacing rule
         self._last_data: Optional[bytes] = None
         self._last_packet: Optional[bytes] = None
+        self._active = False                            # the last frame's look was active (Nodes: reconfigure)
         # stats (written by the runner, read anywhere)
         self.frames = 0
         self.keepalives = 0
@@ -1027,7 +1316,8 @@ class ArtNetLan:
                             keepalive_s=self.settings.keepalive_s, idle_dt=1.0 / self.settings.idle_eval_hz,
                             why=why, problems=tuple(problems))
         if self._enabled and node_id is not None:
-            self.nodes.claim(self.output_id, node_id, self.last_packet)
+            self.nodes.claim(self.output_id, node_id, self.last_packet, port_address=pa,
+                             active_fn=lambda: self._active)
         else:
             self.nodes.unclaim(self.output_id)
 
@@ -1134,6 +1424,7 @@ class ArtNetLan:
     def set_frame(self, frame: Mapping[str, Any]) -> None:
         """Build the universe in place and send it (a virtual node keeps it). Idle: only on a change or keepalive."""
         now = self._eval_at = self._mono()
+        self._active = bool(frame.get("active"))
         u = self._u
         if not self._running or not self._enabled or u is None or u.why is not None or u.node_id is None:
             return

@@ -212,6 +212,52 @@ export function rowsFromRig(rig: unknown): LightRow[] {
   });
 }
 
+/** A DMX box that is shared with other networks (fixtures.yaml nodes.<id>.reconfigure), as the rig reports it. */
+export interface SharedBox {
+  id: string;
+  /** What it calls itself, once it has answered. */
+  name: string | null;
+  /** Its address here ("192.168.1.5"). */
+  ip: string | null;
+  /** It has answered in the last 15 s. */
+  answering: boolean;
+  /** A set-up is running now. */
+  running: boolean;
+  /** The last set-up's result, if one ran since the lights side started. */
+  last: { ok: boolean; did: string; words: string; auto: boolean; at: number | null } | null;
+}
+
+const BOX_ANSWERING_S = 15;
+
+/** The shared DMX boxes in the rig view (its `nodes` with a `reconfigure` block). */
+export function sharedBoxes(rig: unknown): SharedBox[] {
+  const nodes = isObj(rig) && isObj(rig.nodes) ? rig.nodes : {};
+  const out: SharedBox[] = [];
+  for (const [id, n] of Object.entries(nodes)) {
+    if (!isObj(n) || !isObj(n.reconfigure)) continue;
+    const rc = n.reconfigure;
+    const last = isObj(rc.last) ? rc.last : null;
+    const age = typeof n.reply_age_s === "number" ? n.reply_age_s : null;
+    out.push({
+      id,
+      name: str(n.short_name),
+      ip: str(n.ip) ?? ((str(rc.to) ?? "").split("/")[0] || null),
+      answering: age !== null && age <= BOX_ANSWERING_S,
+      running: rc.running === true,
+      last: last
+        ? {
+            ok: last.ok === true,
+            did: str(last.did) ?? "",
+            words: str(last.words) ?? "",
+            auto: last.auto === true,
+            at: typeof last.at === "number" ? last.at : null,
+          }
+        : null,
+    });
+  }
+  return out;
+}
+
 /** The registry's problems (a hand-file clash, a bad entry) in their own words. */
 export function rigProblems(rig: unknown): string[] {
   if (!isObj(rig)) return [];

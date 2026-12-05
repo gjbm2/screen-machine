@@ -1136,3 +1136,226 @@ def test_a_windows_node_answering_at_the_gateway_has_not_moved(tmp_path, monkeyp
     d.nodes.on_reply(make_reply(ip="127.0.0.9", short="SM Virtual Node", long="v"), ("127.0.0.9", 6454))
     st = d.nodes.status("n1")
     assert st["matched"] is True and "moved" not in (st["detail"] or "") and st["ip"] == "127.0.0.9"
+
+
+# -- a shared box: its address, universe and name for this site (Nodes.reconfigure) -------------------------------------
+HOME_IP, BOX_PORT, HELPER = "127.0.0.2", 40000, ("127.0.0.1", 40001)
+
+
+class Wire(FakeSock):
+    """A shared box and the Windows-side helper behind the socket. The box answers a poll sent straight to where it
+    is, and a broadcast poll only while it is on this network (127.x); it takes ArtIpProg and ArtAddress. Whatever a
+    real box or the helper would send back lands in the inbox, which show-brain's tick drains."""
+
+    def __init__(self, sim, *, at, pa=1, name="CR011R_001", helper_up=True, hears=True, plugged=True, others=()):
+        super().__init__(sim)
+        self.at, self.pa, self.name = at, pa, name
+        self.helper_up, self.hears, self.plugged, self.others = helper_up, hears, plugged, list(others)
+
+    def _reply(self):
+        self.inbox.append((make_reply(ip=self.at, short=self.name, sw_out=(self.pa, 0, 0, 0)), (self.at, 6454)))
+
+    def _box(self, pkt, broadcast):
+        if not self.plugged:
+            return
+        op = struct.unpack_from("<H", pkt, 8)[0]
+        if op == al.OP_POLL and (not broadcast or self.at.startswith("127.")):
+            self._reply()
+        elif op == al.OP_IPPROG:
+            self.at = ".".join(str(x) for x in pkt[16:20])
+        elif op == al.OP_ADDRESS:
+            if pkt[100] & 0x80:
+                self.pa = pkt[100] & 0x0F
+            if pkt[14]:
+                self.name = pkt[14:32].split(b"\x00")[0].decode()
+
+    def sendto(self, data, addr):
+        n = super().sendto(data, addr)
+        data = bytes(data)
+        if tuple(addr) == HELPER and data.startswith(al.RELAY_MAGIC):
+            if self.helper_up:
+                self.inbox.append((al.RELAY_MAGIC + bytes([1, al.RELAY_SENT, al.RELAY_HEARS if self.hears else 0])
+                                   + bytes([127, 0, 0, 1]), HELPER))
+                self._box(data[14:], True)
+                if struct.unpack_from("<H", data, 22)[0] == al.OP_POLL:
+                    for ip, short in self.others:
+                        self.inbox.append((make_reply(ip=ip, short=short), (ip, 6454)))
+        elif tuple(addr) == (self.at, BOX_PORT):
+            self._box(data, False)
+        return n
+
+    def relayed(self, op):
+        return [s for s in self.sent if s[2].startswith(al.RELAY_MAGIC) and struct.unpack_from("<H", s[2], 22)[0] == op]
+
+
+def shared(sim, wire, tmp_path, *, active=None, inline=True, match=True):
+    """Nodes with a shared box n1 (home 127.0.0.2/24, via the helper node) and an output on universe 1. show-brain's
+    tick runs inside every sleep, as it would on its own thread."""
+    started = []
+    box = []
+
+    def sleep(d):
+        sim.sleep(d)
+        box[0].tick(sim.t)
+
+    def spawn(fn):
+        started.append(sim.t)
+        if inline:
+            fn()
+    ns = al.Nodes(settings={}, state_file=tmp_path / "nodes.json", sock=wire, mono=sim.mono, sleep=sleep, spawn=spawn)
+    box.append(ns)
+    ns.configure({"n1": node_cfg("n1", ip=HOME_IP, port=BOX_PORT, match={"short_name": "CR011R_001"} if match else {},
+                                 reconfigure={"prefix": 24, "via": "helper"}),
+                  "helper": node_cfg("helper", ip=HELPER[0], port=HELPER[1], match={"short_name": "SM Virtual Node"})},
+                 used={"n1", "helper"})
+    ns.claim("dmx-a", "n1", lambda: None, port_address=1, active_fn=active)
+    return ns, started
+
+
+def test_reconfigure_packets():
+    p = al.build_artipprog("192.168.1.5", 24)
+    assert len(p) == 34 and p[:8] == b"Art-Net\x00" and p[8:10] == b"\x00\xf8" and p[10:12] == b"\x00\x0e"
+    assert p[14] == 0x86 and p[16:20] == bytes([192, 168, 1, 5]) and p[20:24] == bytes([255, 255, 255, 0])
+    assert not any(p[24:])                                             # no port, no gateway
+    a = al.build_artaddress_port(0x123, "CR011R_001")
+    assert len(a) == 107 and a[8:10] == b"\x00\x60" and a[12] == 0x81 and a[104] == 0x82 and a[100] == 0x83
+    assert a[14:24] == b"CR011R_001" and a[24] == 0 and list(a[101:104]) == [0x7F] * 3 and a[106] == 0
+    assert al.build_artaddress_port(1)[14] == 0                        # no name: left as it is
+    r = al.build_relay(al.ARTPOLL, "192.168.1.5", 24)
+    assert r[:8] == b"SM-Bcast" and r[8] == 1 and r[9] == 24 and r[10:14] == bytes([192, 168, 1, 5])
+    assert r[14:] == al.ARTPOLL
+    assert al.parse_relay_ack(b"SM-Bcast" + bytes([1, 0, 1, 192, 168, 1, 205])) == {
+        "status": 0, "hears": True, "src": "192.168.1.205"}
+    assert al.parse_relay_ack(b"SM-Bcast\x01") is None and al.parse_relay_ack(al.ARTPOLL) is None
+
+
+def test_reconfigure_leaves_a_box_alone_that_answers_at_home(tmp_path):
+    sim = Sim(0.0)
+    wire = Wire(sim, at=HOME_IP)
+    ns, _ = shared(sim, wire, tmp_path)
+    res = ns.reconfigure("n1")
+    assert res["ok"] and res["did"] == "nothing" and "already" in res["words"] and res["ip"] == HOME_IP
+    assert not wire.ops(al.OP_IPPROG) and not wire.relayed(al.OP_IPPROG) and not wire.ops(al.OP_ADDRESS)
+    assert ns.status("n1")["reconfigure"]["last"]["did"] == "nothing"
+    assert ns.status("n1")["reconfigure"]["to"] == "127.0.0.2/24" and ns.status("helper")["reconfigure"] is None
+
+
+def test_reconfigure_brings_a_box_back_from_another_network_with_its_universe_and_name(tmp_path):
+    sim = Sim(0.0)
+    wire = Wire(sim, at="10.201.6.100", pa=0, name="Venue DMX")       # silent here: it can't answer from there
+    ns, _ = shared(sim, wire, tmp_path)
+    res = ns.reconfigure("n1")
+    assert res["ok"] and res["did"] == "moved" and res["was"] is None and res["universe"] == 1, res
+    assert (wire.at, wire.pa, wire.name) == (HOME_IP, 1, "CR011R_001")
+    assert len(wire.relayed(al.OP_IPPROG)) == 1                        # one broadcast, through the helper
+    assert all(s[1] != ("10.201.6.100", BOX_PORT) for s in wire.sent)  # never unicast off this network
+    assert "universe 1" in res["words"] and "CR011R_001" in res["words"]
+    assert ns.status("n1")["matched"] is True and ns.status("n1")["ip"] == HOME_IP
+
+
+def test_reconfigure_moves_a_box_at_another_address_on_this_network_without_a_broadcast(tmp_path):
+    sim = Sim(0.0)
+    wire = Wire(sim, at="127.0.0.77")
+    ns, _ = shared(sim, wire, tmp_path)
+    res = ns.reconfigure("n1")
+    assert res["ok"] and res["did"] == "moved" and res["was"] == "127.0.0.77" and wire.at == HOME_IP
+    assert not wire.relayed(al.OP_IPPROG)
+    assert [s[1] for s in wire.ops(al.OP_IPPROG)] == [("127.0.0.77", BOX_PORT)]
+    assert ns.dest("n1") == (HOME_IP, BOX_PORT)                        # back at last_ip: the discovery is forgotten
+
+
+def test_reconfigure_says_why_it_could_not(tmp_path):
+    sim = Sim(0.0)
+    wire = Wire(sim, at="10.0.0.9", helper_up=False)
+    ns, _ = shared(sim, wire, tmp_path)
+    res = ns.reconfigure("n1")
+    assert not res["ok"] and res["did"] == "no_helper" and not wire.relayed(al.OP_IPPROG)
+    wire.helper_up, wire.plugged = True, False
+    res = ns.reconfigure("n1")
+    assert not res["ok"] and res["did"] == "no_answer" and len(wire.relayed(al.OP_IPPROG)) == 1
+    assert ns.reconfigure("helper")["did"] == "not_shared" and ns.reconfigure("zz")["did"] == "unknown"
+
+
+def test_reconfigure_never_moves_someone_elses_box_unless_forced(tmp_path):
+    sim = Sim(0.0)
+    wire = Wire(sim, at="10.0.0.9", others=[("127.0.0.50", "House desk node")])
+    ns, _ = shared(sim, wire, tmp_path)
+    res = ns.reconfigure("n1")
+    assert not res["ok"] and res["did"] == "other_box" and "House desk node" in res["words"]
+    assert not wire.relayed(al.OP_IPPROG) and wire.at == "10.0.0.9"
+    res = ns.reconfigure("n1", force=True)
+    assert res["ok"] and wire.at == HOME_IP
+
+
+def test_reconfigure_by_itself_when_a_mode_with_lights_starts_and_the_box_is_silent(tmp_path):
+    sim = Sim(0.0)
+    on = {"v": False}
+    wire = Wire(sim, at=HOME_IP)
+    ns, started = shared(sim, wire, tmp_path, active=lambda: on["v"])
+    for t in range(0, 8):                                              # it answers: nothing to do, active or not
+        sim.t = float(t)
+        ns.tick(sim.t)
+    on["v"] = True
+    for t in range(8, 30):
+        sim.t = float(t)
+        ns.tick(sim.t)
+    assert started == [] and ns.status("n1")["replies"] > 0
+    on["v"] = False
+    wire.at = "192.168.50.10"                                          # taken away, back set up for the laptop
+    for t in range(30, 60):
+        sim.t = float(t)
+        ns.tick(sim.t)
+    assert started == []                                               # silent, but no mode is using the lights
+    on["v"] = True
+    sim.t = 60.0
+    ns.tick(sim.t)
+    assert started == [60.0] and wire.at == HOME_IP                    # at once, and it worked
+    last = ns.status("n1")["reconfigure"]["last"]
+    assert last["ok"] and last["auto"] is True
+    for t in range(int(sim.t) + 1, int(sim.t) + 120):
+        sim.t = float(t)
+        ns.tick(sim.t)
+    assert len(started) == 1                                           # answering again: no more tries
+
+
+def test_reconfigure_by_itself_backs_off_and_needs_to_hear_replies(tmp_path):
+    sim = Sim(0.0)
+    wire = Wire(sim, at=HOME_IP)
+    ns, started = shared(sim, wire, tmp_path, active=lambda: True, inline=False)
+    wire.plugged = False                                               # it has never answered and no reply socket:
+    for t in range(0, 200):                                            # silence means nothing here
+        sim.t = float(t)
+        ns.tick(sim.t)
+    assert started == []
+    wire.plugged = True
+    for t in range(200, 210):
+        sim.t = float(t)
+        ns.tick(sim.t)
+    wire.plugged = False
+    for t in range(210, 700):
+        sim.t = float(t)
+        ns.tick(sim.t)
+    gaps = [round(b - a) for a, b in zip(started, started[1:])]
+    assert len(started) >= 4 and gaps[:3] == [30, 60, 120]
+    # the helper can't hear the boxes' replies: a silent box is never sent an address by itself, only when asked
+    wire2 = Wire(Sim(0.0), at="10.0.0.9", hears=False)
+    ns2, _ = shared(wire2.sim, wire2, tmp_path)
+    assert ns2.reconfigure("n1", auto=True)["did"] == "cant_hear" and not wire2.relayed(al.OP_IPPROG)
+    assert ns2.reconfigure("n1")["ok"] and wire2.at == HOME_IP
+
+
+def test_fixtures_reads_reconfigure(tmp_path):
+    from show_service import fixtures as fx
+    f = tmp_path / "fixtures.yaml"
+    f.write_text("version: 1\nnodes:\n"
+                 "  box: {last_ip: 192.168.1.5, reconfigure: {prefix: 24, via: view}}\n"
+                 "  view: {last_ip: windows, port: 6455}\n"
+                 "  bad1: {last_ip: 192.168.1.6, reconfigure: {prefix: 24, via: nobody}}\n"
+                 "  bad2: {last_ip: 192.168.1.7, reconfigure: {prefix: 99, via: view}}\n"
+                 "  bad3: {last_ip: windows, reconfigure: {prefix: 24, via: view}}\n"
+                 "outputs: {}\ntypes: {}\nfixtures: {}\n")
+    v = fx.load(f)
+    assert v["nodes"]["box"]["reconfigure"] == {"prefix": 24, "via": "view"}
+    assert v["nodes"]["view"]["reconfigure"] is None
+    assert all(v["nodes"][b]["reconfigure"] is None for b in ("bad1", "bad2", "bad3"))
+    assert sum("reconfigure" in p for p in v["problems"]) == 3

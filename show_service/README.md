@@ -5467,6 +5467,7 @@ class Rig:                                                 # Component "rig", ti
 | `GET /api/v1/rig` | none | `rig.snapshot()` plus `"registry_view": RigView` | none (no rig: `{"enabled": false, "why": "..."}`) |
 | `GET /api/v1/rig/frame?output=<id>` | none | the output's last frame as JSON: `{output, seq, t_send_ms, age_s, active, why, fixtures: {id: {intensity, hex, rgb, dmx: [int] \| null, t_eval_ms}}, universe: {port_address, length, channels: [int], to, virtual} \| null}` | 404 `unknown_output` `{choices}`; no frame yet: 200 with `fixtures: {}` |
 | `POST /api/v1/rig/nodes/{id}/record-failsafe` | none | `{"recorded": bool, "why": str \| null}` (S5.7) | 404 `unknown_node` |
+| `POST /api/v1/rig/nodes/{id}/reconfigure` | none, or `{"force": true}` | `{ok, did, words, ip, was, universe, node, auto, at, took_s}`, once the box has answered or the wait is over (up to about 20 s): a shared box gets this site's address, universe and name again (S5.7) | 404 `unknown_node` |
 | `POST /api/v1/hue/stream` (room's hue adapter, mode show) | `{"lights": [fixture ids], "on": bool}` | `HueStatus` at once (it doesn't wait for streaming) | 400 `bad_request` when `lights` isn't a list of strings |
 | `POST /api/v1/hue/release` | `{"lights"?: [fixture ids]}` (none: all) | `HueRelease`, once the lamps are writable (≤ `rig.hue.release_timeout_s` + 1) | none |
 | `GET /api/v1/hue/status` | none | `HueStatus` | none |
@@ -6235,6 +6236,18 @@ def build_artpoll() -> bytes;  def parse_artpollreply(data: bytes) -> dict | Non
   output first uses the node (and again when the setting changes). `record_failsafe` (route `POST
   /api/v1/rig/nodes/{id}/record-failsafe`) sends the node's current universes once more, then AcFailRecord, so the node
   stores what shows now as its scene. Nothing records on its own.
+- **A shared box** (`nodes.<id>.reconfigure: {prefix, via}`; 5 Dec). The box also works on other networks and other
+  systems, and comes back set up for them. `Nodes.reconfigure` looks first (an ArtPoll straight to `last_ip`, and one
+  as a broadcast) and leaves a box alone that answers at `last_ip`. A box at another address on this network gets a
+  unicast ArtIpProg. A box on another network can't answer and can't be reached by unicast: its address goes as a
+  broadcast ArtIpProg, which WSL's NAT can't send, so the `via` node (tools/virtual_node on the Windows side) sends
+  it on (`build_relay`: `SM-Bcast`, version, prefix, the address, the packet) and acks it. Then ArtAddress sets the
+  output's universe (the one output that uses the node) and the short name (`match.short_name`) where they differ.
+  It never broadcasts while another Art-Net box answers (that one would move too) unless `force`, and the helper
+  never broadcasts onto a network the address isn't on. It runs when asked (the route; Light setup's "DMX box"), and
+  by itself when an output on the box goes active while the box is silent: at once, then 30, 60, 120 and every 300 s
+  while both stay true. Never by itself where the boxes' replies can't be heard. `NodeStatus.reconfigure` has
+  `{to, via, running, last}`.
 - **The virtual node** (`virtual: true`): frames are built and kept, never sent; `GET /api/v1/rig/frame` serves them
   (previz in the console, or a later BlenderDMX bridge on another PC as a normal node).
 - **Stop:** nothing more is sent; each node's failsafe takes over after its own timeout.

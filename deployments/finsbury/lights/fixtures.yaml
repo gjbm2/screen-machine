@@ -57,11 +57,15 @@ outputs:
 # Art-Net nodes. Example at the end:
 nodes:
   node-dmx:
-    # The Pknight CR011R (MAC 02:4d:48:a8:01:f0), on the house LAN: static 192.168.1.5/24 (below the router's DHCP
-    # pool, .6-.254), universe 1 (Port-Address 1), set over the network with tools/artnet_node_setup.py
-    # (docs/GIGBAR_RIG.md §2.5 has how, and how to move it to the laptop and back).
+    # The Pknight CR011R, on the house LAN: static 192.168.1.5/24 (below the router's DHCP pool, .6-.254), universe 1
+    # (Port-Address 1). Its MAC follows its address (02:4d:48:a8:01:05 here), so it is matched by name.
+    # The box is shared: it goes out to the laptop and to other systems, and comes back set up for them. reconfigure
+    # gives it this address, dmx-a's universe and this name again (docs/GIGBAR_RIG.md §2.5): from Light setup's
+    # "DMX box", and by itself when a mode with these lights starts while the box is silent. The address goes as a
+    # broadcast, which WSL can't send: gigbar-view, on the Windows side, sends it on.
     match: {short_name: "CR011R_001"}
     last_ip: 192.168.1.5
+    reconfigure: {prefix: 24, via: gigbar-view}
   previz:
     virtual: true                           # frames stay in memory: GET /show/api/v1/rig/dmx
   gigbar-view:

@@ -829,6 +829,17 @@ class Rig:
         got = n.record_failsafe(node_id)
         return got if isinstance(got, dict) else {"recorded": False, "why": "no answer"}
 
+    def reconfigure_node(self, node_id: str, force: bool = False) -> dict:
+        """Any thread but show-brain (POST /api/v1/rig/nodes/{id}/reconfigure): a shared box gets this site's
+        address, universe and name again (artnet_lan.Nodes.reconfigure: blocking, show-brain reads the replies)."""
+        n = self._shared.get(NODES_KEY)
+        fn = getattr(n, "reconfigure", None)
+        if not self.has_node(node_id) or not callable(fn):
+            return {"ok": False, "did": "unknown", "node": node_id,
+                    "words": "No light is using this box, so there is nothing to set up."}
+        got = fn(node_id, force=force)
+        return got if isinstance(got, dict) else {"ok": False, "did": "error", "node": node_id, "words": "No answer."}
+
     # -- Hue (the routes: request/release on show-brain, status from any thread) ---------------------------------------
     def _hue(self) -> Any:
         hs = self.drivers_of("hue")
@@ -1635,7 +1646,7 @@ class Rig:
                 nodes[nid] = (got or {}).get(nid) or {
                     "id": nid, "ip": None, "ip_from": "none", "matched": None, "replies": 0, "reply_age_s": None,
                     "short_name": None, "long_name": None, "mac": None, "refresh_hz": None, "failsafe": None,
-                    "merging": None, "detail": "not polled: no enabled output uses it"}
+                    "merging": None, "detail": "not polled: no enabled output uses it", "reconfigure": None}
         eng = self._guard("engine.stats", getattr(self.engine, "stats", None)) if self.engine is not None else None
         tick = sorted(self.tick_ms)
         return {"enabled": self.enabled, "registry": summary, "outputs": outputs, "nodes": nodes, "engine": eng,

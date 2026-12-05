@@ -16,6 +16,9 @@ nodes:
     # docs/GIGBAR_RIG.md §2). Unicast from WSL goes out through Windows' NAT, so no broadcast and no firewall rule.
     # match: {short_name: "<as the node reports it>"}   # unset: any ArtPollReply from last_ip counts
     last_ip: 192.168.50.10
+    # The box is shared with PC22 and other systems: reconfigure gives it this address and dmx-a's universe again
+    # when it comes back (docs/GIGBAR_RIG.md §2.5), through gigbar-view on the Windows side, which can broadcast.
+    reconfigure: {prefix: 24, via: gigbar-view}
     # failsafe: hold                        # ArtAddress AcFail: set only if the node honours it (the bars hold the
                                             # last frame on DMX loss by themselves)
   gigbar-view:
