@@ -49,6 +49,7 @@ import {
 } from "@/shared/api/karaoke";
 import { sound } from "@/shared/api/sound";
 import { pageMuted } from "../pageMute";
+import { Lineup, WrapPicture } from "./Lineup";
 import { Faces, JoinCard, LOW_FROM_S, FlyingFaces, NEXT_FACE, NEXT_UP_S, NextUp, namesText, type FaceCrop } from "./JoinOverlays";
 import { Presence } from "./Presence";
 import { karaokeFx, textFx } from "./fx";
@@ -694,6 +695,7 @@ export function KaraokeLayer({ screen, device, demo = false }: { screen?: string
   // (JoinOverlays.tsx); the other screens show nothing else.
   const joinUrl = now.join?.url ?? null;
   const resting = !active && !!now.join?.room_karaoke && !!joinUrl;
+  const atWrap = !active && !!now.wrap?.at;
   if (screen && !demo && !now.demo && !karaokeScreens(depRef.current, now.settings.screen).includes(screen))
     return resting && joinUrl ? (
       <div data-sm-karaoke="" style={layerStyle}>
@@ -810,7 +812,17 @@ export function KaraokeLayer({ screen, device, demo = false }: { screen?: string
       )}
       {/* every overlay comes and goes through Presence: it rises or slides in out of a blur, and sinks back out */}
       {/* only while the room is in a karaoke mode: in Normal the queue stays, but the screens are the art's (29 Nov) */}
-      <Presence show={!active && !!now.up_next && !!now.join?.room_karaoke}>
+      {/* tonight's singers before the show; at the End show everyone, then their picture (Lineup.tsx) */}
+      <Presence show={!active && !atWrap && !!now.lineup?.length && !!now.join?.room_karaoke} from="left">
+        <Lineup names={now.lineup ?? []} photos={now.lineup_photos} crops={now.photo_crops} />
+      </Presence>
+      <Presence show={atWrap && !now.wrap?.picture && !!now.lineup?.length && !!now.join?.room_karaoke} from="centre">
+        <Lineup names={now.lineup ?? []} photos={now.lineup_photos} crops={now.photo_crops} title={THANKS} wide />
+      </Presence>
+      <Presence show={atWrap && !!now.wrap?.picture && !!now.join?.room_karaoke} from="centre">
+        {now.wrap?.picture && <WrapPicture src={now.wrap.picture} title={THANKS} />}
+      </Presence>
+      <Presence show={!active && !atWrap && !!now.up_next && !!now.join?.room_karaoke}>
         {now.up_next && (
           <UpNext
             title={now.up_next.title}
@@ -821,7 +833,7 @@ export function KaraokeLayer({ screen, device, demo = false }: { screen?: string
           />
         )}
       </Presence>
-      <Presence show={!!(resting && joinUrl)} from="right">
+      <Presence show={!!(resting && joinUrl) && !atWrap} from="right">
         {joinUrl && <JoinCard url={joinUrl} />}
       </Presence>
       <Presence show={nextUp > 0.001 && !!now.up_next && !flight} from="right">
@@ -2040,6 +2052,7 @@ function UpNext({
   );
 }
 
+const THANKS = "Thank you for coming!";
 const layerStyle: CSSProperties = {
   position: "fixed",
   inset: 0,

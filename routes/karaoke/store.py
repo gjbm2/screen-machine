@@ -87,6 +87,20 @@ def _same_key(a: str, b: str) -> bool:
     return at == bt and sorted(aa.split()) == sorted(ba.split())
 
 
+#: Queue entries with no song (owner, 6 Dec), reached where the player would start the next song (Store._next_up,
+#: Store._reach): it stops there and nothing starts by itself until Play. "wrap": End show, its wrap picture up
+#: (routes/karaoke/wrap.py); "break": Pause, the screens at rest with the background music.
+MARKERS = ("wrap", "break")
+
+
+def is_marker(e: Any) -> bool:
+    return isinstance(e, dict) and e.get("kind") in MARKERS
+
+
+def is_wrap(e: Any) -> bool:
+    return isinstance(e, dict) and e.get("kind") == "wrap"
+
+
 def new_qid() -> str:
     return "q" + os.urandom(5).hex()
 
@@ -152,7 +166,7 @@ class Store:
         self.s["songs"] = d.get("songs") or {}
         q = d.get("queue") or []
         self.s["queue"] = [e if isinstance(e, dict) else {"qid": new_qid(), "song_id": e} for e in q]   # old: bare ids
-        kept = [e.get("song_id") in self.s["songs"] for e in self.s["queue"]]      # a song that is gone: its entries too
+        kept = [is_marker(e) or e.get("song_id") in self.s["songs"] for e in self.s["queue"]]   # a song gone: its entries too
         full = self.s["queue"]
         self.s["queue"] = [e for e, k in zip(full, kept) if k]
         for e in self.s["queue"]:                       # the first version: one name
@@ -170,7 +184,8 @@ class Store:
             self.s["session"] = {**self.s["session"], "name": self._session_name(first), "created_at": first}
         for k, x in (d.get("sessions") or {}).items():
             if isinstance(x, dict) and k != self.s["session"]["id"]:
-                x["queue"] = [e for e in x.get("queue") or [] if isinstance(e, dict) and e.get("song_id") in self.s["songs"]]
+                x["queue"] = [e for e in x.get("queue") or []
+                              if isinstance(e, dict) and (is_marker(e) or e.get("song_id") in self.s["songs"])]
                 x["sung"] = max(0, min(len(x["queue"]), int(x.get("sung") or 0)))
                 self.s["sessions"][k] = {**x, "id": k}
         if d.get("last_song") in self.s["songs"]:
@@ -398,7 +413,9 @@ class Store:
         self.s["sessions"].pop(sess["id"], None)
         self.s["session"] = {"id": sess["id"], "name": sess.get("name") or self._session_name(sess.get("created_at")),
                              "created_at": sess.get("created_at") or time.time()}
-        self.s["queue"] = [e for e in sess.get("queue") or [] if e.get("song_id") in self.s["songs"]]
+        self.s["queue"] = [e for e in sess.get("queue") or [] if is_marker(e) or e.get("song_id") in self.s["songs"]]
+        if self.s["player"].get("stop") in MARKERS:     # the other session's End show isn't this one's
+            self.s["player"].pop("stop")
         self.s["sung"] = max(0, min(len(self.s["queue"]), int(sess.get("sung") or 0)))
         self.s["singers"] = dict(sess.get("singers") or {})
 
@@ -479,6 +496,8 @@ class Store:
             e = next((e for e in self.s["queue"] if e["qid"] == qid), None)
             if e is None:
                 raise KeyError(qid)
+            if is_marker(e):
+                return dict(e)                          # End show and Pause have no singers
             ns = self._singers(singers)
             if ns:
                 e["singers"] = ns
@@ -516,6 +535,77 @@ class Store:
     def _first_ready(self) -> dict | None:
         """The first song to come that is ready to play (one still being prepared, or failed, keeps its place)."""
         return next((e for e in self.to_come() if self._ready(e)), None)
+
+    def _preparing(self, e: dict) -> bool:
+        """A song entry still being made (not ready, not failed)."""
+        return not is_marker(e) and self._status(e) not in ("ready", "failed")
+
+    def _next_up(self) -> dict | None:
+        """What the player goes on to: the first song to come that is ready, unless an End show comes before it. An
+        End show only once no song before it is still being prepared: they play first (until then, None: the player
+        waits for them). Lock held."""
+        come = self.to_come()
+        for i, e in enumerate(come):
+            if is_marker(e):
+                return None if any(self._preparing(x) for x in come[:i]) else e
+            if self._ready(e):
+                return e
+        return None
+
+    def _reach(self, entry: dict) -> dict:
+        """End show: the song on (if any) joins the sung, then the End show does; nothing is on and nothing starts by
+        itself; its picture is up while the player stays stopped there (at_wrap). Lock held."""
+        q = self.s["queue"]
+        if self._on():
+            self.s["sung"] += 1
+        i = self._index(entry["qid"])
+        q.pop(i)
+        if i < self.s["sung"]:
+            self.s["sung"] -= 1
+        q.insert(self.s["sung"], entry)
+        self.s["sung"] += 1
+        self._auto = False
+        p = self._set_player("stopped", None)
+        p["stop"] = entry["kind"]
+        return p
+
+    def _go(self, entry: dict, **kw: Any) -> dict:
+        """On to ``entry``: a song goes on (_start), an End show is reached. Lock held."""
+        return self._reach(entry) if is_marker(entry) else self._start(entry, **kw)
+
+    def _at(self, kind: str) -> str | None:
+        q, n, p = self.s["queue"], self.s["sung"], self.s["player"]
+        if p.get("state") == "stopped" and p.get("stop") == kind and n and n <= len(q) and q[n - 1].get("kind") == kind:
+            return q[n - 1]["qid"]
+        return None
+
+    def at_wrap(self) -> str | None:
+        """The End show the player stopped at (its picture is up): the last one sung, while stopped there."""
+        return self._at("wrap")
+
+    def at_break(self) -> str | None:
+        """The Pause the player stopped at (the screens at rest, the background music on)."""
+        return self._at("break")
+
+    def wrap_due_in(self, now: float | None = None) -> float | None:
+        """Seconds until the End show to come is reached (what is left of the song on, then each song before it); 0
+        while stopped at one; None with none to come."""
+        with self.lock:
+            if self.at_wrap():
+                return 0.0
+            come = self.to_come()
+            i = next((k for k, e in enumerate(come) if is_wrap(e)), None)
+            if i is None:
+                return None
+            t = 0.0
+            cur = self.current_entry()
+            if cur:
+                t = max(0.0, ((self.s["songs"].get(cur["song_id"]) or {}).get("audio_s") or 0.0) - self.position(now))
+            for e in come[:i]:
+                s = self.s["songs"].get(e.get("song_id") or "") or {}
+                if s.get("status") != "failed":
+                    t += float(s.get("audio_s") or s.get("duration") or 0.0) + self.lead_in(e)
+            return t
 
     def _settle(self) -> None:
         """What must always be true, put right before every save: ``sung`` within the queue, the song on is
@@ -579,8 +669,12 @@ class Store:
             return
         n = self.s["sung"]
         if self._on() and i == n:
-            nxt = self._first_ready() if self.s["player"]["state"] == "playing" else None
-            if nxt:
+            nxt = self._next_up() if self.s["player"]["state"] == "playing" else None
+            if nxt and is_marker(nxt):
+                self._set_player("stopped", None)
+                q.pop(n)
+                self._reach(nxt)
+            elif nxt:
                 self._start(nxt, pos_s=-self.lead_in(nxt))       # (the one taken out is now the last "sung": index n)
                 q.pop(n)
                 self.s["sung"] -= 1
@@ -619,6 +713,55 @@ class Store:
             self.commit()
             return e
 
+    def queue_add_wrap(self, index: int | None = None, next: bool = False) -> dict:
+        """End show among the songs to come (at the end, ``next``, or at ``index`` of the whole queue), unless one is
+        to come already: then that one, unmoved. It never starts the player by itself."""
+        with self.lock:
+            have = [e for e in self.to_come() if is_wrap(e)]       # (``next`` is the argument here)
+            if have:
+                return dict(have[0])
+            e = {"qid": new_qid(), "kind": "wrap", "song_id": None}
+            q, top = self.s["queue"], self._top()
+            q.insert(top if next else len(q) if index is None else max(top, min(len(q), int(index))), e)
+            self._start_if_ready()
+            self.commit()
+            return dict(e)
+
+    def queue_set_song(self, qid: str, sid: str) -> dict:
+        """Change an entry's song (owner, 6 Dec: "we've changed the song we want"): its singers and place stay. The
+        one on: the new song goes on in its place (still being prepared: it waits at the top and cuts in when ready).
+        End show, Pause and a failed song: LookupError; an unknown entry or song: KeyError."""
+        with self.lock:
+            e = next((x for x in self.s["queue"] if x["qid"] == qid), None)
+            if e is None or sid not in self.s["songs"]:
+                raise KeyError(qid if e is None else sid)
+            if is_marker(e):
+                raise LookupError("End show and Pause have no song to change.")
+            if self.s["songs"][sid].get("status") == "failed":
+                raise LookupError(self._not_ready({"song_id": sid}))
+            on = e is self.current_entry()
+            e["song_id"] = sid
+            if on:
+                self._auto, self._cut = False, None          # the person took over
+                if self._ready(e):
+                    self._start(e)
+                else:
+                    self._set_player("stopped", None)       # it is the first to come (index sung), waiting to cut in
+                    self._cut = qid
+            self._start_if_ready()
+            self.commit()
+            return dict(e)
+
+    def queue_add_break(self, index: int | None = None, next: bool = False) -> dict:
+        """A Pause among the songs to come (at the end, ``next``, or at ``index`` of the whole queue); any number."""
+        with self.lock:
+            e = {"qid": new_qid(), "kind": "break", "song_id": None}
+            q, top = self.s["queue"], self._top()
+            q.insert(top if next else len(q) if index is None else max(top, min(len(q), int(index))), e)
+            self._start_if_ready()
+            self.commit()
+            return dict(e)
+
     def _start_if_ready(self) -> None:
         """The two things that wait for a song to be ready (lock held): Play now on one still being prepared (it goes
         on the moment it is ready, whatever is on); and, while nothing is on and the player is waiting (a song added
@@ -638,10 +781,10 @@ class Store:
             if self._on():
                 self._auto = False
             else:
-                nxt = self._first_ready()
+                nxt = self._next_up()
                 if nxt:
                     self._auto = False
-                    self._start(nxt, pos_s=-self.lead_in(nxt))
+                    self._go(nxt, pos_s=-self.lead_in(nxt))
                     self.commit()
 
     def queue_remove(self, qid: str) -> None:
@@ -790,6 +933,11 @@ class Store:
                 entry = next((e for e in q if e["qid"] == qid), None)
                 if entry is None:
                     raise KeyError(qid)
+                if is_marker(entry):                       # End show now
+                    self._auto, self._cut = False, None
+                    p = self._reach(entry)
+                    self.commit()
+                    return p
             elif sid:
                 if sid not in self.s["songs"]:
                     raise KeyError(sid)
@@ -799,9 +947,14 @@ class Store:
                     return p                                 # already playing: nothing to do
                 if p["state"] == "paused":
                     return self.control("resume")
-                entry = self._first_ready()
+                entry = self._next_up()
+                if entry is not None and is_marker(entry):     # End show is next: Play reaches it
+                    self._auto, self._cut = False, None
+                    p = self._reach(entry)
+                    self.commit()
+                    return p
                 if entry is None:
-                    waiting = next((e for e in self.to_come() if self._status(e) not in ("ready", "failed")), None)
+                    waiting = next((e for e in self.to_come() if self._preparing(e)), None)
                     if waiting:                              # it plays when it is ready
                         self._auto = True
                         self.commit()
@@ -873,9 +1026,11 @@ class Store:
                 # On to the first song to come that is ready; the one that was on joins the songs sung. Nothing
                 # ready: nothing is on, and what is still being prepared plays when it is.
                 self._cut = None
-                nxt = self._first_ready()
+                nxt = self._next_up()
                 self._auto = nxt is None
-                if nxt:
+                if nxt and is_marker(nxt):
+                    p = self._reach(nxt)
+                elif nxt:
                     p = self._start(nxt, gap=by == "you")
                 elif cur:
                     p = self._halt("end")
@@ -910,9 +1065,9 @@ class Store:
             dur = (self.s["songs"].get(p["song_id"] or "") or {}).get("audio_s")
             if dur and self.position(now) >= dur:
                 auto = bool(self.s["settings"].get("autoplay"))
-                nxt = self._first_ready() if auto else None
+                nxt = self._next_up() if auto else None
                 if nxt:
-                    self._start(nxt, gap=False)
+                    self._go(nxt, gap=False)
                 else:
                     self._halt("end")
                     self._auto = auto                    # songs still being prepared play when they are ready
@@ -1041,8 +1196,10 @@ class Store:
         with self.lock:
             p = dict(self.s["player"])
             song = self.s["songs"].get(p.get("song_id") or "")
-            nxt = self._first_ready()
-            nsong = self.s["songs"].get(nxt["song_id"]) if nxt else None
+            nxt = self._next_up()
+            nsong = self.s["songs"].get(nxt["song_id"] or "") if nxt else None
+            at = self.at_wrap()
+            wq = at or next((e["qid"] for e in self.to_come() if is_wrap(e)), None)
             cur = self.current_entry()
             child = bool(self.s["settings"].get("child_mode"))
             return {"player": p, "settings": self.settings_view(),
@@ -1056,7 +1213,17 @@ class Store:
                     # the music while nothing plays (song ids, in order): only then
                     "background": self.background() if p.get("state") == "stopped" else [],
                     "bg_skip": self.bg_skip_at,
+                    # End show: the one to come (and when), or the one stopped at (its picture is up: wrap.py)
+                    "wrap": {"qid": wq, "at": bool(at), "due_in": self.wrap_due_in()} if wq else None,
+                    "pause": {"qid": brk, "at": True} if (brk := self.at_break()) else None,
+                    # before the show (nothing sung yet, nothing on): tonight's names in the order they came (the
+                    # screens' line-up of faces; owner, 6 Dec: "when we add singers, they should appear on screen")
+                    "lineup": self._lineup() if not self.s["sung"] and not cur else [],
                     "now": time.time()}
+
+    def _lineup(self) -> list[str]:
+        known = self.s.get("singers") or {}
+        return [k for k, _t in sorted(known.items(), key=lambda kv: kv[1])]
 
 
 #: A song's catalogue facts (sources.song_facts / catalog_search): for the library's tags and its sorting. ``rank`` is

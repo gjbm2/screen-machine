@@ -89,8 +89,10 @@ def plan() -> list[str]:
         changed = False
         for e in soon:
             names = [x for x in e.get("singers") or [] if str(x).lower() in idx]
-            if not names or e["qid"] in d:
+            if not names or not e.get("song_id"):
                 continue
+            if e["qid"] in d and d[e["qid"]].get("song_id") == e["song_id"]:
+                continue                                    # made (or making) for this song; Change song makes anew
             d[e["qid"]] = {"song_id": e["song_id"], "names": names[:2], "state": "queued", "at": time.time()}
             changed = True
         for k in [k for k, v in d.items() if k not in live and time.time() - (v.get("at") or 0) > KEEP_S]:
@@ -133,7 +135,7 @@ def step(backend) -> bool:
         theme = None
     with sp._lock:
         d = load()
-        if qid in d:
+        if qid in d and d[qid].get("song_id") == job["song_id"]:    # not if its song was changed meanwhile
             d[qid].update(state="done" if files else "failed", files=files, theme=theme)
             _save(d)
     if files:

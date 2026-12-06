@@ -26,7 +26,8 @@
   GET    /karaoke/sessions                 {session, sessions}: saved sessions (each its own queue and names)
   POST   /karaoke/session                  {op: new, name?} | {op: switch, id} | {op: rename, id, name} | {op: delete, id}
   POST   /karaoke/queue                    {op: add, song_id, index?, singers?} | {op: remove, qid} | {op: move, qid, index}
-                                           | {op: singers, qid, singers} | {op: clear}: entries; the same song can be
+                                           | {op: singers, qid, singers} | {op: clear} | {op: add_wrap|add_break, index?, next?}
+                                           | {op: set_song, qid, song_id}: entries; the same song can be
                                            queued more than once. singers: who sing it, [names] (optional; the names
                                            of the session on are /state's singers)
   POST   /karaoke/player                   {action: play [qid | song_id]|pause|resume|restart|stop|next|prev|seek [pos_s]|skip_bg}
@@ -82,10 +83,10 @@ def _only_when_on():
 def state():
     from . import sonos_driver
     d = sonos_driver()
-    from . import singer_photos
+    from . import singer_photos, wrap
     return jsonify({**store().snapshot(), "calibration": calibration_view(),
                     "sonos_error": d.error if d is not None else None, "singer_photos": singer_photos.photos(),
-                    "singer_riffs": singer_photos.riffs()})
+                    "singer_riffs": singer_photos.riffs(), "wrap": wrap.state()})
 
 
 @karaoke_api.get("/karaoke/sonos")
@@ -136,14 +137,23 @@ def now():
         nxt["photos"] = singer_photos.photos_of(nxt.get("singers") or [], key=str(nxt.get("id") or ""))
         # its intro's own picture, once made: the handover's face flies with it, onto its place in it (FlyingFaces)
         with store().lock:
-            ne = store()._first_ready()
+            ne = store()._next_up()
+        ne = ne if ne and ne.get("song_id") else None
         nxt["intro_picture"] = song_intros.picture(ne["qid"]) if ne else None
+    if n.get("wrap"):                                   # End show: its picture once made (karaoke/wrap.py)
+        from . import wrap
+        n["wrap"].update(wrap.state())
+        if n["wrap"]["at"]:                             # stopped at it: everyone tonight, as before the show
+            with store().lock:
+                n["lineup"] = store()._lineup()
+    lineup_photos = singer_photos.photos_of(n.get("lineup") or [])
     # the singers' own photos: the overlays' (on now and next), and the photo scenes' (on now: stream_service lyric_feed)
-    return jsonify({**n, "calibration": c if (c or {}).get("state") == "running" else None,
+    return jsonify({**n, "lineup_photos": lineup_photos, "calibration": c if (c or {}).get("state") == "running" else None,
                     "join": {"url": join_url(), "room_karaoke": room_in_karaoke()},
                     "singer_photos": (now_photos := singer_photos.photos_of(on, key=str((n.get("song") or {}).get("id") or ""))),
                     # each picture's face round (the overlays' rounds show the face, not the whole scene)
                     "photo_crops": singer_photos.crops([*now_photos.values(), *((nxt or {}).get("photos") or {}).values(),
+                                                        *lineup_photos.values(),
                                                         *([nxt["intro_picture"]] if (nxt or {}).get("intro_picture") else [])]),
                     "singer_pictures": singer_photos.pictures_of(on),
                     "demo_screens": demo.screens()})                # the rehearsal's screens (the renderer's feed)
@@ -414,10 +424,18 @@ def queue():
             st.queue_move(str(b.get("qid")), int(idx))
         elif op == "clear":
             st.queue_clear()
+        elif op == "add_wrap":
+            st.queue_add_wrap(None if idx is None else int(idx), next=bool(b.get("next")))
+        elif op == "add_break":
+            st.queue_add_break(None if idx is None else int(idx), next=bool(b.get("next")))
+        elif op == "set_song":
+            st.queue_set_song(str(b.get("qid")), str(b.get("song_id")))
         else:
-            return _err(400, "op is add, remove, move, singers or clear.")
+            return _err(400, "op is add, remove, move, singers, clear, add_wrap, add_break or set_song.")
     except KeyError:
         return _err(404, "No such song or queue entry.")
+    except LookupError:
+        return _err(409, "That entry or song can't take this.")
     except (TypeError, ValueError):
         return _err(400, "index is a number.")
     snap = st.snapshot()

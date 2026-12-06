@@ -105,7 +105,10 @@ export interface KaraokeSettings {
 /** One place in the queue. The same song can be queued more than once. */
 export interface QueueEntry {
   qid: string;
-  song_id: string;
+  /** null on an End show or Pause entry (kind). */
+  song_id: string | null;
+  /** End show (wrap) or Pause (break): the player stops there; absent on a song. */
+  kind?: 'wrap' | 'break';
   /** Who sing it, if anyone said (one or more). */
   singers?: string[];
 }
@@ -144,6 +147,14 @@ export interface KaraokeState {
   singer_photos?: Record<string, string>;
   /** Each name's AI riffs on its photo (routes/karaoke/singer_riffs.py), made or to come. */
   singer_riffs?: Record<string, SingerRiff[]>;
+  /** The End show picture (routes/karaoke/wrap.py): its URL once made for tonight's singers; [done, total] while
+   *  being made. */
+  wrap?: WrapPicture;
+}
+
+export interface WrapPicture {
+  picture: string | null;
+  making: [number, number] | null;
 }
 
 export interface SingerRiff {
@@ -199,6 +210,14 @@ export interface KaraokeNow {
   background?: string[];
   /** When the background song was last skipped (server time; 0: never since its start). */
   bg_skip?: number;
+  /** The End show to come (due_in: seconds until it is reached) or stopped at (at), with its picture. */
+  wrap?: ({ qid: string; at: boolean; due_in: number | null } & Partial<WrapPicture>) | null;
+  /** Stopped at a Pause entry: background music until Play. */
+  pause?: { qid: string; at: boolean } | null;
+  /** Before the show (nothing sung, nothing on) and at the End show: tonight's names, in the order they came. */
+  lineup?: string[];
+  /** Their photos (names without one left out). */
+  lineup_photos?: Record<string, string>;
   calibration?: KaraokeCalibration | null;
   now: number;
   /** The rehearsal (routes/karaoke/demo.py): for this page's ?karaoke=demo, or this screen switched to it. */
@@ -325,6 +344,14 @@ export const karaoke = {
   /** Clears the queue, except the song playing (or paused) now. */
   queueClear: () => call<{ queue: QueueEntry[] }>('/queue', post({ op: 'clear' })),
   queueMove: (qid: string, index: number) => call<{ queue: QueueEntry[] }>('/queue', post({ op: 'move', qid, index })),
+  /** An End show or Pause entry: at index, or next, or at the end. Only one End show to come (adding returns it). */
+  queueAddMarker: (kind: 'wrap' | 'break', index?: number, next?: boolean) =>
+    call<{ queue: QueueEntry[] }>('/queue', post({ op: kind === 'wrap' ? 'add_wrap' : 'add_break', index, next })),
+  /** Another song for the same singers, at the same place. */
+  queueSetSong: (qid: string, song_id: string) =>
+    call<{ queue: QueueEntry[] }>('/queue', post({ op: 'set_song', qid, song_id })),
+  /** A new End show picture (new poses and outfits). */
+  wrapRemake: () => call<WrapPicture>('/wrap', post({ op: 'remake' })),
   player: (action: string, extra: { song_id?: string; qid?: string; pos_s?: number } = {}) =>
     call<{ player: KaraokePlayer }>('/player', post({ action, ...extra })),
   /** A Spotify playlist or album: its name and songs (each `have` when the library has it). */

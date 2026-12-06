@@ -573,7 +573,7 @@ class KaraokeSonos:
             p = dict(st.s["player"])
             settings = dict(st.s["settings"])
             song = dict(st.s["songs"].get(p.get("song_id") or "") or {})
-            coming = [dict(st.s["songs"].get(e["song_id"]) or {}) for e in st.to_come()[:MIX_AHEAD]]
+            coming = [dict(st.s["songs"].get(e["song_id"]) or {}) for e in st.to_come() if e.get("song_id")][:MIX_AHEAD]
         out = st.output()
         if not out.startswith(SONOS_PREFIX):
             self._silence()

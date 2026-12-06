@@ -56,7 +56,7 @@ def qid(st, title, k=0):
     """The qid of the k-th entry with that title."""
     s = st.snapshot()
     title_of = {x["id"]: x["title"] for x in s["songs"]}
-    return [e["qid"] for e in s["queue"] if title_of[e["song_id"]] == title][k]
+    return [e["qid"] for e in s["queue"] if title_of.get(e["song_id"]) == title][k]
 
 
 def state(st):
@@ -997,15 +997,58 @@ class Model:
         self.status: dict[str, str] = {}                 # song id -> queued | ready | failed
         self.autoplay = True
         self.late = False                                # more than 3 s into the song (Previous starts it again)
+        self.wraps: set[str] = set()                     # End show and Pause entries: no song; reached, never on
+        self.kind: dict[str, str] = {}                   # qid -> "wrap" | "break"
+        self.wrap_stop = False                           # the player stopped by reaching one
 
     def parts(self):
         return self.sung, self.on, self.come
 
+    def at(self, kind):
+        """The End show (or Pause) the player stopped at: the last one sung, while still stopped there."""
+        if self.wrap_stop == kind and self.state == "stopped" and self.sung and self.kind.get(self.sung[-1]) == kind:
+            return self.sung[-1]
+        return None
+
+    @property
+    def at_wrap(self):
+        return self.at("wrap")
+
+    @property
+    def at_break(self):
+        return self.at("break")
+
     def is_ready(self, q):
-        return self.status[self.song[q]] == "ready"
+        return q not in self.wraps and self.status[self.song[q]] == "ready"
 
     def first_ready(self):
         return next((q for q in self.come if self.is_ready(q)), None)
+
+    def next_up(self):
+        """What the player goes on to: the first song to come that is ready, unless an End show comes before it; an
+        End show only once no song before it is still being prepared (until then: nothing, the player waits)."""
+        for q in self.come:
+            if q in self.wraps:
+                before = self.come[:self.come.index(q)]
+                return None if any(self.status[self.song[x]] == "queued" for x in before if x not in self.wraps) else q
+            if self.is_ready(q):
+                return q
+        return None
+
+    def reach(self, q):
+        """End show: the song on (if any) is sung, then the End show; nothing is on; nothing starts by itself."""
+        if self.on:
+            self.sung.append(self.on)
+        self.drop(q)
+        self.sung.append(q)
+        self.on, self.state, self.auto, self.wrap_stop = None, "stopped", False, self.kind[q]
+
+    def go(self, q):
+        """On to ``q``: a song goes on, an End show is reached."""
+        if q in self.wraps:
+            self.reach(q)
+        else:
+            self.start(q)
 
     def drop(self, q):
         for part in (self.sung, self.come):
@@ -1019,12 +1062,13 @@ class Model:
         if self.on and self.on != q:
             self.sung.append(self.on)
         self.drop(q)
-        self.on, self.state, self.late = q, "playing", False
+        self.on, self.state, self.late, self.wrap_stop = q, "playing", False, False
 
     def halt(self):
         if self.on:
             self.sung.append(self.on)
         self.on, self.state = None, "stopped"
+        self.wrap_stop = False
 
     def look(self):
         """The clock's look: the songs waited for, if ready."""
@@ -1038,16 +1082,18 @@ class Model:
         if self.auto:
             if self.on:
                 self.auto = False
-            elif self.first_ready():
+            elif self.next_up():
                 self.auto = False
-                self.start(self.first_ready())
+                self.go(self.next_up())
 
     def top(self):
         return len(self.sung) + (1 if self.on else 0)
 
     def add(self, q, sid, where):
         self.song[q] = sid
-        if not self.on and not self.come:
+        if sid is None:
+            self.wraps.add(q)
+        elif not self.on and not self.come:
             self.auto = True
         if where == "end":
             self.come.append(q)
@@ -1058,6 +1104,10 @@ class Model:
         self.look()
 
     def play_qid(self, q):
+        if q in self.wraps:                              # End show now
+            self.auto, self.cut = False, None
+            self.reach(q)
+            return
         if self.status[self.song[q]] == "failed":
             raise LookupError
         self.auto, self.cut = False, None
@@ -1083,16 +1133,16 @@ class Model:
         if self.state == "paused":
             self.state = "playing"
             return
-        q = self.first_ready()
+        q = self.next_up()
         if q is None:
-            if any(self.status[self.song[x]] == "queued" for x in self.come):
+            if any(x not in self.wraps and self.status[self.song[x]] == "queued" for x in self.come):
                 self.auto = True
                 raise LookupError
             q = self.sung[-1] if self.sung and self.is_ready(self.sung[-1]) else None
         if q is None:
             raise LookupError
         self.auto, self.cut = False, None
-        self.start(q)
+        self.go(q)
 
     def control(self, action):
         if action == "pause" and self.state == "playing":
@@ -1107,11 +1157,11 @@ class Model:
             self.halt()
         elif action == "next":
             self.cut = None
-            q = self.first_ready()
+            q = self.next_up()
             self.auto = q is None
             if q:
-                self.start(q)
-            else:
+                self.go(q)
+            elif self.on:
                 self.halt()
         elif action == "prev":
             prv = next((q for q in reversed(self.sung) if self.is_ready(q)), None)
@@ -1131,21 +1181,21 @@ class Model:
 
     def finish(self):
         """The song that is on plays out."""
-        q = self.first_ready() if self.autoplay else None
+        q = self.next_up() if self.autoplay else None
         if q:
-            self.start(q)
+            self.go(q)
         else:
             self.halt()
             self.auto = self.autoplay
 
     def remove(self, q):
         if q == self.on:
-            nxt = self.first_ready() if self.state == "playing" else None
+            nxt = self.next_up() if self.state == "playing" else None
             was, self.on = self.state, None
             if nxt:
-                self.start(nxt)
+                self.go(nxt)
             else:
-                self.state = "stopped"
+                self.state, self.wrap_stop = "stopped", False
                 self.auto = was == "playing" and self.autoplay
         else:
             self.drop(q)
@@ -1172,12 +1222,44 @@ class Model:
 
     def clear(self):
         self.sung, self.come, self.auto, self.cut = [], [], False, None
+        if not self.on:
+            self.wrap_stop = False
 
     def session_trip(self):
         """Off to a new session and back: the song on stops and is the first to come again."""
         if self.on:
             self.come.insert(0, self.on)
         self.on, self.state, self.auto, self.cut = None, "stopped", False, None
+        self.wrap_stop = False
+
+    def add_wrap(self, q, where):
+        """End show into the songs to come, unless one is already to come (then nothing changes)."""
+        if any(self.kind.get(x) == "wrap" for x in self.come):
+            return False
+        self.kind[q] = "wrap"
+        self.add(q, None, where)
+        return True
+
+    def change_song(self, q, sid):
+        """The entry's song changes; its singers and place stay. The one on: the new song goes on in its place (being
+        prepared: it waits at the top and cuts in when ready). End show, Pause, a failed song: refused."""
+        if q in self.wraps or self.status[sid] == "failed":
+            raise LookupError
+        self.song[q] = sid
+        if q == self.on:
+            self.auto, self.cut = False, None
+            if self.is_ready(q):
+                self.start(q)
+            else:
+                self.on, self.state, self.wrap_stop = None, "stopped", False
+                self.come.insert(0, q)
+                self.cut = q
+        self.look()
+
+    def add_break(self, q, where):
+        """Pause into the songs to come (any number of them)."""
+        self.kind[q] = "break"
+        self.add(q, None, where)
 
 
 def parts(st):
@@ -1188,6 +1270,10 @@ def parts(st):
     return q[:n], (q[n] if on else None), q[n + on:]
 
 
+def is_wrap(e):
+    return e.get("kind") in ("wrap", "break")      # End show or Pause: the same rules
+
+
 def check(st, ever, looked=False):
     """What is true after every step, whatever was done (``looked``: and after the clock's next look)."""
     q, n, p = st.s["queue"], st.s["sung"], st.s["player"]
@@ -1195,18 +1281,22 @@ def check(st, ever, looked=False):
     status = {sid: x["status"] for sid, x in st.s["songs"].items()}
     assert isinstance(n, int) and 0 <= n <= len(q)
     assert len(set(qids)) == len(qids), "an entry twice"
-    assert all(e["song_id"] in status for e in q), "an entry without its song"
+    assert all(e["song_id"] in status or is_wrap(e) for e in q), "an entry without its song"
+    assert all(e["song_id"] is None for e in q if is_wrap(e)), "an End show with a song"
     assert p["state"] in ("playing", "paused", "stopped")
     if p["state"] != "stopped":
         assert n < len(q) and p["qid"] == q[n]["qid"] and p["song_id"] == q[n]["song_id"], "the player isn't on queue[sung]"
         assert status[p["song_id"]] == "ready", "a song that isn't ready is on"
+        assert not is_wrap(q[n]), "an End show is on"
         ever.add(p["qid"])
     else:
         assert p["qid"] == (q[n - 1]["qid"] if n else None) and p["song_id"] is None
-    assert set(qids[:n]) <= ever, "a song that was never on is among the sung"
+    assert {e["qid"] for e in q[:n] if not is_wrap(e)} <= ever, "a song that was never on is among the sung"
+    for w in (st.at_wrap(), st.at_break()):
+        assert w is None or (p["state"] == "stopped" and n and q[n - 1]["qid"] == w and is_wrap(q[n - 1]))
     assert st._cut is None or st._cut in qids
     if looked and p["state"] == "stopped" and st._auto:
-        assert st._first_ready() is None, "the player waits while a song is ready"
+        assert st._next_up() is None, "the player waits while a song is ready"
     assert len(st.to_come()) == len(q) - n - (p["state"] != "stopped")
 
 
@@ -1217,8 +1307,9 @@ def check_pages(st):
     assert s["player"]["qid"] == st.s["player"]["qid"] and s["player"]["state"] == st.s["player"]["state"]
     n = json.loads(json.dumps(st.now_playing()))
     assert n["queued_after"] == len(st.to_come())
-    first = st._first_ready()
+    first = st._next_up()
     assert (n["up_next"] or {}).get("id") == (first["song_id"] if first else None)
+    assert bool((n.get("wrap") or {}).get("at")) == (st.at_wrap() is not None)
     assert (n["song"] or {}).get("id") == st.s["player"]["song_id"]
 
 
@@ -1236,6 +1327,8 @@ def run_sequence(tmp_path, seed, steps):
         assert parts(st) == m.parts(), f"{what}: the store has {parts(st)}, the rules say {m.parts()}"
         assert st.s["player"]["state"] == m.state, f"{what}: {st.s['player']['state']}, the rules say {m.state}"
         assert (st._auto, st._cut) == (m.auto, m.cut), f"{what}: waiting {(st._auto, st._cut)}, the rules say {(m.auto, m.cut)}"
+        assert st.at_wrap() == m.at_wrap, f"{what}: at End show {st.at_wrap()}, the rules say {m.at_wrap}"
+        assert st.at_break() == m.at_break, f"{what}: at Pause {st.at_break()}, the rules say {m.at_break}"
 
     def entries():
         return [e["qid"] for e in st.s["queue"]]
@@ -1263,8 +1356,8 @@ def run_sequence(tmp_path, seed, steps):
         op = rng.choices(
             ["add", "add_next", "add_at", "play_qid", "play_sid", "play", "pause", "resume", "stop", "next", "prev",
              "restart", "seek", "finish", "tick", "ready", "fail", "retry", "remove", "move", "delete_song", "clear",
-             "session_trip", "reopen", "autoplay", "singers"],
-            [10, 3, 3, 8, 3, 5, 2, 2, 4, 6, 3, 1, 1, 10, 4, 10, 2, 1, 6, 8, 1, 0.4, 0.4, 2, 0.5, 1])[0]
+             "session_trip", "reopen", "autoplay", "singers", "add_wrap", "add_break", "change_song"],
+            [10, 3, 3, 8, 3, 5, 2, 2, 4, 6, 3, 1, 1, 10, 4, 10, 2, 1, 6, 8, 1, 0.4, 0.4, 2, 0.5, 1, 2, 2, 4])[0]
         target = None
         refused = wanted = False                         # the store said no; the rules say it should
         try:
@@ -1275,6 +1368,28 @@ def run_sequence(tmp_path, seed, steps):
                 here.add(e["qid"])
                 target = e["qid"]
                 m.add(target, sid, "end" if op == "add" else "next" if op == "add_next" else i)
+            elif op == "add_wrap":
+                i = rng.choice([None, "next", rng.randint(-2, len(entries()) + 2)])
+                e = st.queue_add_wrap(index=i if isinstance(i, int) else None, next=i == "next")
+                target = e["qid"]
+                added = m.add_wrap(target, "end" if i is None else i)
+                assert added == (target not in here), "End show added twice, or not added"
+                here.add(target)
+            elif op == "change_song" and entries():
+                target = rng.choice(entries())
+                sid = rng.choice(songs()) if songs() and rng.random() < 0.8 else new_song()
+                try:
+                    m.change_song(target, sid)
+                except LookupError:
+                    wanted = True
+                st.queue_set_song(target, sid)
+            elif op == "add_break":
+                i = rng.choice([None, "next", rng.randint(-2, len(entries()) + 2)])
+                e = st.queue_add_break(index=i if isinstance(i, int) else None, next=i == "next")
+                target = e["qid"]
+                assert target not in here
+                m.add_break(target, "end" if i is None else i)
+                here.add(target)
             elif op == "play_qid" and entries():
                 target = rng.choice(entries())
                 try:
@@ -1356,7 +1471,7 @@ def run_sequence(tmp_path, seed, steps):
             elif op == "singers" and entries():
                 st.queue_singers(rng.choice(entries()), [rng.choice(["Ann", "Tom", "Bea"])])
         except LookupError as e:
-            assert op in ("play", "play_qid", "play_sid") and not isinstance(e, KeyError), (op, e)
+            assert op in ("play", "play_qid", "play_sid", "change_song") and not isinstance(e, KeyError), (op, e)
             refused = True
             if op == "play_sid":
                 assert set(entries()) == here, "a refused Play now left an entry behind"
@@ -1375,11 +1490,12 @@ def run_sequence(tmp_path, seed, steps):
                 sung, on, come = parts(st)
                 assert st.s["player"]["rev"] >= rev0
                 assert set(sung) | set(come) | ({on} if on else set()) == here, "an entry appeared or vanished"
-                # Only the song that was on joins the sung, and only by having been on.
-                assert set(sung) - set(sung0) <= {on0}, "a song joined the sung without being the one on"
+                # Only the song that was on joins the sung, and only by having been on; an End show by being reached.
+                reached = {m.at_wrap, m.at_break} - {None}
+                assert set(sung) - set(sung0) <= {on0} | reached, "a song joined the sung without being the one on"
                 if op not in ("move",):
-                    kept = [x for x in sung0 if x in sung]
-                    assert [x for x in sung if x in sung0] == kept, "the sung changed order"
+                    kept = [x for x in sung0 if x in sung and x not in reached]
+                    assert [x for x in sung if x in sung0 and x not in reached] == kept, "the sung changed order"
                 # Nothing leaves the sung but the one asked for (played, moved, taken out), Previous's and Play's one.
                 left = set(sung0) - set(sung)
                 if op in ("clear", "delete_song"):
@@ -1390,12 +1506,12 @@ def run_sequence(tmp_path, seed, steps):
                     assert left <= {target}, "a sung song came back unasked"
                 # The songs to come keep their order; only the one asked for, or the one that goes on, moves.
                 if op not in ("clear", "delete_song"):
-                    movers = {target, on, on0}
+                    movers = {target, on, on0} | reached
                     a = [x for x in come0 if x not in movers and x in come]
                     b = [x for x in come if x not in movers and x in come0]
                     assert a == b, "the songs to come changed order"
-                    gone = set(come0) - set(come) - {on}
-                    assert gone <= ({target} if op in ("remove", "move", "play_qid") else set()), \
+                    gone = set(come0) - set(come) - {on} - reached
+                    assert gone <= ({target} if op in ("remove", "move", "play_qid", "change_song") else set()), \
                         "a song to come vanished"
                     came = set(come) - set(come0)
                     assert came <= {target, on0}, "a song joined the songs to come unasked"
@@ -1564,3 +1680,216 @@ def test_a_request_from_the_search_goes_where_it_was_sent(web):
     assert r2["existing"] and r2["song_id"] == r["song_id"]
     assert view(st) == (["a", "Now One"], "Now One", ["Next One", "b", "New One"])
     assert post("requests")[0] == 400
+
+
+# ---------------------------------------------------------------- End show (owner, 6 Dec: "session control 'End show'
+# bar which can be added to the queue moved around, etc. which then shows a 'wrap' photo on screen")
+#
+#   * End show is an entry with no song. It is never on; the player reaches it where it would start the next song (a
+#     song's end with Play on, Next, Play, the song on taken out), and it joins the sung: the player stops there and
+#     its picture is up. Nothing after it starts by itself; Play carries on with what comes after it.
+#   * It is reached only once no song before it is still being prepared (until then the player waits for them).
+#   * Its own ▶ ends the show now. Adding End show while one is to come gives that one. Stop, or anything going on, takes it down.
+def wrapped(tmp_path, names, unready=(), wrap_at=None):
+    st, _ = playing(tmp_path, names, unready)
+    w = st.queue_add_wrap(index=wrap_at)
+    return st, w["qid"]
+
+
+def wview(st):
+    """view, with End show as "END"."""
+    s = st.snapshot()
+    q, n, p = s["queue"], s["sung"], s["player"]
+    title = {x["id"]: x["title"] for x in s["songs"]}
+    names = [{"wrap": "END", "break": "PAUSE"}.get(e.get("kind")) or title[e["song_id"]] for e in q]
+    on = p["state"] in ("playing", "paused")
+    return names[:n], (names[n] if on else None), names[n + on:]
+
+
+def test_end_show_on_an_idle_empty_queue_starts_nothing(tmp_path):
+    st = Store(tmp_path / "state.json")
+    st.queue_add_wrap()
+    st.tick()
+    assert wview(st) == ([], None, ["END"]) and st.at_wrap() is None and not st._auto
+
+
+def test_end_show_is_reached_when_the_song_before_it_ends_and_holds(tmp_path):
+    st, w = wrapped(tmp_path, "a b")
+    st.queue_add(song(st, "c"))
+    assert wview(st) == ([], "a", ["b", "END", "c"])
+    finish(st)
+    finish(st)
+    assert wview(st) == (["a", "b", "END"], None, ["c"]) and st.at_wrap() == w
+    st.tick()
+    st.tick(time_after := st.s["player"]["at"] + 10_000)
+    assert wview(st) == (["a", "b", "END"], None, ["c"]) and st.at_wrap() == w and time_after
+    st.play()
+    assert wview(st) == (["a", "b", "END"], "c", []) and st.at_wrap() is None
+
+
+def test_next_reaches_end_show(tmp_path):
+    st, w = wrapped(tmp_path, "a b", wrap_at=1)
+    assert wview(st) == ([], "a", ["END", "b"])
+    st.control("next")
+    assert wview(st) == (["a", "END"], None, ["b"]) and st.at_wrap() == w and not st._auto
+
+
+def test_play_from_stopped_reaches_end_show_when_it_is_next(tmp_path):
+    st, w = wrapped(tmp_path, "a", wrap_at=1)
+    st.settings(autoplay=False)
+    st.queue_add(song(st, "b"))
+    finish(st)
+    assert wview(st) == (["a"], None, ["END", "b"]) and st.at_wrap() is None
+    st.play()
+    assert wview(st) == (["a", "END"], None, ["b"]) and st.at_wrap() == w
+    st.play()
+    assert wview(st) == (["a", "END"], "b", [])
+
+
+def test_end_show_waits_for_a_song_before_it_still_being_prepared(tmp_path):
+    st, w = wrapped(tmp_path, "a x", unready=("x",))
+    finish(st)
+    assert wview(st) == (["a"], None, ["x", "END"]) and st.at_wrap() is None and st._auto
+    ready(st, qsid := next(e["song_id"] for e in st.s["queue"] if e.get("song_id") and st.s["songs"][e["song_id"]]["title"] == "x"))
+    assert wview(st) == (["a"], "x", ["END"]) and qsid
+    finish(st)
+    assert wview(st) == (["a", "x", "END"], None, []) and st.at_wrap() == w
+
+
+def test_a_failed_song_before_end_show_does_not_hold_it(tmp_path):
+    st, w = wrapped(tmp_path, "a x", unready=("x",))
+    finish(st)
+    failed(st, next(e["song_id"] for e in st.s["queue"] if e.get("song_id") and st.s["songs"][e["song_id"]]["title"] == "x"))
+    assert wview(st) == (["a", "END"], None, ["x"]) and st.at_wrap() == w
+
+
+def test_end_show_now_from_its_row_ends_the_song_on(tmp_path):
+    st, w = wrapped(tmp_path, "a b c")
+    st.play(qid=w)
+    assert wview(st) == (["a", "END"], None, ["b", "c"]) and st.at_wrap() == w and st.s["player"]["state"] == "stopped"
+
+
+def test_only_one_end_show_to_come_and_a_new_one_after_it_is_reached(tmp_path):
+    st, w = wrapped(tmp_path, "a b")
+    assert st.queue_add_wrap(next=True)["qid"] == w and wview(st) == ([], "a", ["b", "END"])
+    st.play(qid=w)
+    w2 = st.queue_add_wrap()["qid"]
+    assert w2 != w and wview(st) == (["a", "END"], None, ["b", "END"])
+
+
+def test_stop_or_a_song_going_on_takes_the_end_show_down(tmp_path):
+    st, w = wrapped(tmp_path, "a b", wrap_at=1)
+    st.control("next")
+    assert st.at_wrap() == w
+    st.control("stop")
+    assert st.at_wrap() is None
+    st.play(qid=w)
+    assert st.at_wrap() == w
+    st.control("prev")
+    assert st.at_wrap() is None and wview(st)[1] == "a"
+
+
+def test_end_show_moves_and_goes_like_any_entry(tmp_path):
+    st, w = wrapped(tmp_path, "a b c")
+    st.queue_move(w, 1)
+    assert wview(st) == ([], "a", ["END", "b", "c"])
+    st.queue_remove(w)
+    assert wview(st) == ([], "a", ["b", "c"])
+
+
+def test_taking_out_the_song_on_with_end_show_next_reaches_it(tmp_path):
+    st, w = wrapped(tmp_path, "a b", wrap_at=1)
+    st.queue_remove(qid(st, "a"))
+    assert wview(st) == (["END"], None, ["b"]) and st.at_wrap() == w
+
+
+def test_end_show_and_its_stop_survive_a_restart(tmp_path):
+    st, w = wrapped(tmp_path, "a b", wrap_at=1)
+    st.control("next")
+    st2 = Store(st.path)
+    assert wview(st2) == (["a", "END"], None, ["b"]) and st2.at_wrap() == w
+
+
+def test_up_next_stops_at_end_show_and_the_pages_are_told(tmp_path):
+    st, w = wrapped(tmp_path, "a b", wrap_at=1)
+    n = st.now_playing()
+    assert n["up_next"] is None and n["wrap"] == {"qid": w, "at": False, "due_in": pytest.approx(st.wrap_due_in(), abs=1)}
+    assert st.wrap_due_in() == pytest.approx(100 - st.position(), abs=1)
+    st.control("next")
+    n = st.now_playing()
+    assert n["wrap"]["at"] is True and n["wrap"]["qid"] == w and st.wrap_due_in() == 0
+
+
+def test_singers_on_end_show_change_nothing(tmp_path):
+    st, w = wrapped(tmp_path, "a")
+    assert "singers" not in st.queue_singers(w, ["Ann"])
+
+
+# ---------------------------------------------------------------- Pause (owner, 6 Dec: "a 'pause' item in the queue,
+# which moves to background music mode until a controller hits 'unpause'"): End show's rules, without its picture.
+def test_pause_holds_the_queue_until_play(tmp_path):
+    st, _ = playing(tmp_path, "a b")
+    b = st.queue_add_break(index=1)["qid"]
+    assert wview(st) == ([], "a", ["PAUSE", "b"])
+    finish(st)
+    assert wview(st) == (["a", "PAUSE"], None, ["b"]) and st.at_break() == b and st.at_wrap() is None
+    st.tick(st.s["player"]["at"] + 10_000)
+    assert wview(st) == (["a", "PAUSE"], None, ["b"])
+    n = st.now_playing()
+    assert n["pause"] == {"qid": b, "at": True} and n["background"]
+    st.play()
+    assert wview(st) == (["a", "PAUSE"], "b", []) and st.at_break() is None
+
+
+def test_many_pauses_and_each_holds(tmp_path):
+    st, _ = playing(tmp_path, "a b c")
+    st.queue_add_break(index=1)
+    st.queue_add_break(index=3)
+    assert wview(st) == ([], "a", ["PAUSE", "b", "PAUSE", "c"])
+    finish(st)
+    st.play()
+    finish(st)
+    assert wview(st) == (["a", "PAUSE", "b", "PAUSE"], None, ["c"])
+
+
+# ---------------------------------------------------------------- Change song (owner, 6 Dec: "we've changed the song we
+# want ... same group of people but assigned to a different track but same place in the queue")
+def test_change_song_keeps_the_place_and_the_singers(tmp_path):
+    st, ids = playing(tmp_path, "a b c")
+    st.queue_singers(qid(st, "b"), ["Ann", "Bea"])
+    q = qid(st, "b")
+    st.queue_set_song(q, song(st, "x"))
+    assert view(st) == ([], "a", ["x", "c"])
+    e = next(e for e in st.s["queue"] if e["qid"] == q)
+    assert e["singers"] == ["Ann", "Bea"]
+
+
+def test_change_song_on_the_one_playing_puts_the_new_one_on_in_its_place(tmp_path):
+    st, _ = playing(tmp_path, "a b")
+    q = qid(st, "a")
+    st.queue_set_song(q, song(st, "x"))
+    assert view(st) == ([], "x", ["b"]) and st.s["player"]["qid"] == q
+
+
+def test_change_song_on_the_one_playing_to_one_being_prepared_waits_then_cuts_in(tmp_path):
+    st, _ = playing(tmp_path, "a b")
+    q = qid(st, "a")
+    x = song(st, "x", ready=False)
+    st.queue_set_song(q, x)
+    assert view(st) == ([], None, ["x", "b"]) and st._cut == q
+    ready(st, x)
+    assert view(st) == ([], "x", ["b"])
+
+
+def test_change_song_refuses_end_show_and_a_failed_song(tmp_path):
+    st, _ = playing(tmp_path, "a b")
+    w = st.queue_add_wrap()["qid"]
+    with pytest.raises(LookupError):
+        st.queue_set_song(w, song(st, "x"))
+    f = song(st, "f", ready=False)
+    failed(st, f)
+    with pytest.raises(LookupError):
+        st.queue_set_song(qid(st, "b"), f)
+    with pytest.raises(KeyError):
+        st.queue_set_song(qid(st, "b"), "nope")
+    assert wview(st) == ([], "a", ["b", "END"])

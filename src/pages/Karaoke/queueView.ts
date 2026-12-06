@@ -4,7 +4,7 @@
 // row is in, and where a dragged row lands. No React, no imports: queueView.test.ts runs it under node.
 
 export interface QueueState {
-  queue: { qid: string; song_id: string }[];
+  queue: { qid: string; song_id: string | null }[];
   /** How many entries, from the top, are sung. */
   sung?: number;
   player: { state: string; qid: string | null; stop?: string | null };
@@ -47,7 +47,7 @@ export function playNextIndex(i: number, p: Parts): number | undefined {
 /** How many times each song is still to be sung (the one on counts). */
 export function queuedCounts(st: QueueState): Map<string, number> {
   const m = new Map<string, number>();
-  for (const e of st.queue.slice(parts(st).sung)) m.set(e.song_id, (m.get(e.song_id) ?? 0) + 1);
+  for (const e of st.queue.slice(parts(st).sung)) if (e.song_id) m.set(e.song_id, (m.get(e.song_id) ?? 0) + 1);
   return m;
 }
 

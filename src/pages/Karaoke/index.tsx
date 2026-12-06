@@ -57,6 +57,9 @@ import { CSS } from "@dnd-kit/utilities";
 import {
   AudioLines,
   ChevronDown,
+  Coffee,
+  PartyPopper,
+  Replace,
   Music,
   Gauge,
   GripVertical,
@@ -183,6 +186,8 @@ const mmss = (s: number | null | undefined) =>
 const isLink = (s: string) => /^https?:\/\//i.test(s.trim());
 
 type Act = (fn: () => Promise<unknown>, ok?: string) => Promise<void>;
+/** Change song: the entry whose song is being replaced. */
+type Changing = { qid: string; title: string };
 
 export default function KaraokePage() {
   const [st, setSt] = useState<KaraokeState | null>(null);
@@ -195,6 +200,12 @@ export default function KaraokePage() {
   const [err, setErr] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  // Change song (owner, 6 Dec: "same group of people but assigned to a different track but same place in the
+  // queue"): the entry whose song the search's next pick replaces, until the search closes.
+  const [changing, setChanging] = useState<Changing | null>(null);
+  useEffect(() => {
+    if (!searchOpen) setChanging(null);
+  }, [searchOpen]);
   const [menuOpen, setMenuOpen] = useState(false);
   // The page is zones, as a music or a messaging app (owner, 28 Nov: "song nav which should pin stably and properly";
   // "a search ux pattern which ... doesn't jump about, doesn't move to a different location on the screen"): a frame
@@ -349,7 +360,9 @@ export default function KaraokePage() {
     requestAnimationFrame(() => queueBox.current?.scrollIntoView({ block: "start", behavior: "smooth" }));
   };
   const addToQueue = (s: KaraokeSong, at: At) =>
-    at === "now"
+    changing
+      ? void (backToQueue(), act(() => karaoke.queueSetSong(changing.qid, s.id), `Changed to “${s.title}”`))
+      : at === "now"
       ? void (backToQueue(), act(() => playNow(s), said(`“${s.title}”`, "now", s.status !== "ready")))
       : void askSingers(s.title).then(
       (who) =>
@@ -404,6 +417,7 @@ export default function KaraokePage() {
       )
     : undefined;
 
+  const dragMarker = dragging ? queue.find((e) => e.qid === dragging)?.kind : undefined;
   const queueCard = st && (
     <QueueCard
       st={st}
@@ -414,6 +428,11 @@ export default function KaraokePage() {
       onArtist={setArtist}
       only={only}
       onOnly={setOnly}
+      onChangeSong={(qid, title) => {
+        setChanging({ qid, title });
+        setSearchOpen(true);
+        findRef.current?.focus();
+      }}
     />
   );
   const libraryCard = st && (
@@ -440,6 +459,8 @@ export default function KaraokePage() {
       open={searchOpen}
       setOpen={setSearchOpen}
       library={libraryCard}
+      changing={changing}
+      onUnchange={() => setChanging(null)}
     />
   );
 
@@ -542,7 +563,15 @@ export default function KaraokePage() {
                 </Card>
               )}
             </div>
-            <DragOverlay>{dragSong ? <RowFace song={dragSong} lifted /> : null}</DragOverlay>
+            <DragOverlay>
+              {dragSong ? (
+                <RowFace song={dragSong} lifted />
+              ) : dragMarker ? (
+                <div className="flex min-h-[3.25rem] items-center gap-2 rounded-xl bg-card px-3 py-1.5 font-medium shadow-lg ring-1 ring-stone-200">
+                  <GripVertical className="h-4 w-4 text-muted-foreground" /> {MARKER[dragMarker].title}
+                </div>
+              ) : null}
+            </DragOverlay>
             {st && <SingerAsk names={st.singers ?? []} />}
             {st && sessionsOpen && (
               <SessionsDialog
@@ -635,7 +664,9 @@ function NowPlaying({
   const pos = scrub ?? held?.v ?? Math.min(dur || Infinity, Math.max(0, live));
   const playing = p.state === "playing";
   const showing = !!song && p.state !== "stopped";
-  const anyReady = st.queue.some((e) => songs.get(e.song_id)?.status === "ready");
+  const anyReady = st.queue.some((e) => songs.get(e.song_id ?? "")?.status === "ready");
+  // stopped at a Pause or the End show in the queue
+  const halt = showing ? null : p.stop === "break" ? "Paused" : p.stop === "wrap" ? "Show over" : null;
 
   // The singer's voice (the lead vocal under the backing) and the mute, at the heading's right.
   const voice = (
@@ -714,7 +745,7 @@ function NowPlaying({
             <Cover src={showing ? song?.art : null} />
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-semibold leading-tight">
-                {showing ? song!.title : anyReady ? "Stopped" : "Nothing ready yet"}
+                {showing ? song!.title : (halt ?? (anyReady ? "Stopped" : "Nothing ready yet"))}
               </div>
               <div className="truncate text-xs text-muted-foreground">{showing ? song!.artist : ""}</div>
             </div>
@@ -766,7 +797,7 @@ function NowPlaying({
           </div>
         ) : (
           <p className="text-sm text-muted-foreground">
-            {anyReady ? "Stopped. Play starts the queue." : "Nothing ready in the queue yet."}
+            {halt ?? (anyReady ? "Stopped. Play starts the queue." : "Nothing ready in the queue yet.")}
           </p>
         )}
       </div>
@@ -950,6 +981,7 @@ function QueueCard({
   onArtist,
   only,
   onOnly,
+  onChangeSong,
 }: {
   st: KaraokeState;
   songs: Map<string, KaraokeSong>;
@@ -960,15 +992,24 @@ function QueueCard({
   /** Only this singer's songs (null: everyone's). */
   only: string | null;
   onOnly: (n: string | null) => void;
+  /** Another song for an entry's singers, at its place: the search picks it. */
+  onChangeSong: (qid: string, title: string) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: QUEUE_DROP });
   const [showPlayed, setShowPlayed] = useState(false);
   const queue = st.queue;
   const p = parts(st);
   const theirs = (e: QueueEntry) => !only || (e.singers ?? []).some((n) => n.toLowerCase() === only.toLowerCase());
-  const played = queue.slice(0, p.sung).filter(theirs).length;
-  const shown = queue.map((e, i) => ({ e, i })).filter(({ e, i }) => theirs(e) && (showPlayed || i >= p.sung));
-  const upcoming = queue.slice(p.sung).filter(theirs).length;
+  const isSong = (e: QueueEntry) => !e.kind;
+  // the End show or Pause stopped at stays in sight, as the song on does
+  const stoppedAt = st.player.state === "stopped" && st.player.stop && p.sung > 0 ? queue[p.sung - 1] : undefined;
+  const at = stoppedAt?.kind && stoppedAt.kind === st.player.stop ? stoppedAt.qid : null;
+  const played = queue.slice(0, p.sung).filter((e) => isSong(e) && theirs(e)).length;
+  const shown = queue
+    .map((e, i) => ({ e, i }))
+    .filter(({ e, i }) => theirs(e) && (showPlayed || i >= p.sung || e.qid === at));
+  const upcoming = queue.slice(p.sung).filter((e) => isSong(e) && theirs(e)).length;
+  const wrapToCome = queue.slice(p.sung).some((e) => e.kind === "wrap");
   return (
     <Card
       title={`Queue${upcoming ? ` · ${upcoming}` : ""}`}
@@ -1029,7 +1070,19 @@ function QueueCard({
         <SortableContext items={shown.map(({ e }) => e.qid)} strategy={verticalListSortingStrategy}>
           <ul className="divide-y divide-stone-200/70">
             {shown.map(({ e, i }) => {
-              const song = songs.get(e.song_id);
+              if (e.kind)
+                return (
+                  <MarkerRow
+                    key={e.qid}
+                    entry={e}
+                    where={whereOf(i, p)}
+                    at={e.qid === at}
+                    nextAt={playNextIndex(i, p)}
+                    act={act}
+                    wrap={st.wrap}
+                  />
+                );
+              const song = songs.get(e.song_id ?? "");
               if (!song) return null;
               const where = whereOf(i, p);
               return (
@@ -1043,6 +1096,7 @@ function QueueCard({
                   addToQueue={addToQueue}
                   onArtist={onArtist}
                   singers={st.singers ?? []}
+                  onChangeSong={onChangeSong}
                 />
               );
             })}
@@ -1050,14 +1104,21 @@ function QueueCard({
         </SortableContext>
         {/* how a song gets in, for whoever hasn't found the bar at the foot (owner, 28 Nov: "a low key, slim '+' at
             the bottom of the queue which triggers the tray") */}
-        <button
-          type="button"
-          onClick={onFind}
-          data-testid="karaoke-queue-add"
-          className="flex h-6 w-full items-center justify-center gap-1 rounded-md text-xs text-muted-foreground/70 hover:bg-stone-100 hover:text-foreground"
-        >
-          <Plus className="h-3.5 w-3.5" /> Add song
-        </button>
+        {/* and the session's own entries (owner, 6 Dec: "line up 10 songs, etc., add a break, then another 10 songs,
+            then end") */}
+        <div className="flex">
+          <FootBtn onClick={onFind} testid="karaoke-queue-add">
+            <Plus className="h-3.5 w-3.5" /> Add song
+          </FootBtn>
+          <FootBtn onClick={() => act(() => karaoke.queueAddMarker("break"), "Pause added")} testid="karaoke-queue-pause">
+            <Coffee className="h-3.5 w-3.5" /> Pause
+          </FootBtn>
+          {!wrapToCome && (
+            <FootBtn onClick={() => act(() => karaoke.queueAddMarker("wrap"), "End show added")} testid="karaoke-queue-end">
+              <PartyPopper className="h-3.5 w-3.5" /> End show
+            </FootBtn>
+          )}
+        </div>
       </div>
     </Card>
   );
@@ -1072,6 +1133,7 @@ function QueueRow({
   addToQueue,
   onArtist,
   singers,
+  onChangeSong,
 }: {
   entry: QueueEntry;
   song: KaraokeSong;
@@ -1083,6 +1145,7 @@ function QueueRow({
   onArtist: (a: string) => void;
   /** Tonight's names: the singer tag's suggestions. */
   singers: string[];
+  onChangeSong: (qid: string, title: string) => void;
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: entry.qid,
@@ -1171,6 +1234,11 @@ function QueueRow({
                 <RotateCcw className="mr-2 h-4 w-4" /> Prepare again
               </DropdownMenuItem>
             )}
+            {where !== "played" && (
+              <DropdownMenuItem onSelect={() => onChangeSong(entry.qid, song.title)}>
+                <Replace className="mr-2 h-4 w-4" /> Change song
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => act(() => karaoke.queueRemove(entry.qid))}>
               <X className="mr-2 h-4 w-4" /> Take out of the queue
@@ -1179,6 +1247,109 @@ function QueueRow({
       </RowFace>
       {noting && <SongShowNote song={song.id} title={`${song.title} · ${song.artist}`} />}
     </li>
+  );
+}
+
+const MARKER = {
+  wrap: { icon: PartyPopper, title: "End show", now: "Show over", go: "End the show now" },
+  break: { icon: Coffee, title: "Pause", now: "Paused", go: "Pause now" },
+} as const;
+
+/** An End show or Pause entry (owner, 6 Dec): the same row as a song's, grip, ▶ (go there now) and "…". End show's
+ *  picture of everyone (routes/karaoke/wrap.py) shows as it is made. */
+function MarkerRow({
+  entry,
+  where,
+  at,
+  nextAt,
+  act,
+  wrap,
+}: {
+  entry: QueueEntry;
+  where: Where;
+  /** The player is stopped at it. */
+  at: boolean;
+  nextAt?: number;
+  act: Act;
+  wrap?: KaraokeState["wrap"];
+}) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
+    id: entry.qid,
+  });
+  const m = MARKER[entry.kind ?? "break"];
+  const Icon = m.icon;
+  const isWrap = entry.kind === "wrap";
+  const pic = isWrap ? wrap?.picture : null;
+  const making = isWrap ? wrap?.making : null;
+  return (
+    <li
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={cn("rounded-xl", isDragging && "opacity-40", at && "bg-primary/10", where === "played" && !at && "opacity-55")}
+      data-testid={`karaoke-queue-${entry.kind}`}
+    >
+      <div className="flex min-h-[3.25rem] items-center gap-2 py-1.5 pr-1">
+        <Grip setRef={setActivatorNodeRef} listeners={listeners} attributes={attributes} />
+        {pic ? (
+          <img src={pic} alt="" className="h-10 w-10 shrink-0 rounded-md object-cover" />
+        ) : (
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+            <Icon className="h-5 w-5" />
+          </div>
+        )}
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[15px] font-medium sm:text-base">{m.title}</div>
+          <div className="truncate text-[13px] text-muted-foreground sm:text-sm">
+            {at ? m.now : where === "played" ? "Done" : ""}
+            {making ? `${at || where === "played" ? " · " : ""}Picture ${making[0]}/${making[1]}` : ""}
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center">
+          {where !== "played" && !at && (
+            <IconBtn label={m.go} onClick={() => act(() => karaoke.player("play", { qid: entry.qid }))}>
+              <Icon className="h-4 w-4" />
+            </IconBtn>
+          )}
+          {at && entry.kind === "break" && (
+            <IconBtn label="Carry on" onClick={() => act(() => karaoke.player("play"))}>
+              <Play className="h-4 w-4" />
+            </IconBtn>
+          )}
+          <More testid="karaoke-queue-more">
+            {where !== "played" && (
+              <DropdownMenuItem
+                disabled={nextAt === undefined}
+                onSelect={() => nextAt !== undefined && act(() => karaoke.queueMove(entry.qid, nextAt))}
+              >
+                <ListStart className="mr-2 h-4 w-4" /> Next
+              </DropdownMenuItem>
+            )}
+            {isWrap && (
+              <DropdownMenuItem onSelect={() => act(() => karaoke.wrapRemake(), "Making a new picture")}>
+                <RotateCcw className="mr-2 h-4 w-4" /> New picture
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => act(() => karaoke.queueRemove(entry.qid))}>
+              <X className="mr-2 h-4 w-4" /> Take out of the queue
+            </DropdownMenuItem>
+          </More>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+function FootBtn({ onClick, testid, children }: { onClick: () => void; testid?: string; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      data-testid={testid}
+      className="flex h-6 flex-1 items-center justify-center gap-1 rounded-md text-xs text-muted-foreground/70 hover:bg-stone-100 hover:text-foreground"
+    >
+      {children}
+    </button>
   );
 }
 
@@ -1542,6 +1713,8 @@ function Find({
   open,
   setOpen,
   library,
+  changing,
+  onUnchange,
 }: {
   songs: KaraokeSong[];
   queuedCount: Map<string, number>;
@@ -1562,6 +1735,9 @@ function Find({
   setOpen: (open: boolean) => void;
   /** The library: what the tray holds while nothing is typed. */
   library: ReactNode;
+  /** Change song: the pick replaces this entry's song (its singers and place stay). */
+  changing: Changing | null;
+  onUnchange: () => void;
 }) {
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<{ q: string; rows: SearchHit[] } | null>(null);
@@ -1667,7 +1843,14 @@ function Find({
     setOpen(false);
     void run();
   };
+  // Change song: whatever is picked, however, becomes the entry's song (a web find goes into the library first)
+  const swap = (title: string, sid: () => Promise<string>) => {
+    const c = changing;
+    if (!c) return;
+    go("end", () => act(async () => karaoke.queueSetSong(c.qid, await sid()), `Changed to “${title}”`));
+  };
   const queueSong = (s: KaraokeSong, at: At) =>
+    changing ? swap(s.title, async () => s.id) :
     at === "now"
       ? go("end", () => act(() => playNow(s), said(`“${s.title}”`, "now", s.status !== "ready")))
       : void (inputRef.current?.blur(), askSingers(s.title)).then(
@@ -1681,6 +1864,7 @@ function Find({
         ),
     );
   const addWeb = (h: SearchHit, at: At | null) =>
+    changing ? swap(h.title, async () => (await karaoke.request(hitFacts(h))).song_id) :
     void (at && at !== "now" ? (inputRef.current?.blur(), askSingers(h.title)) : Promise.resolve([])).then(
       (who) =>
         who &&
@@ -1692,7 +1876,9 @@ function Find({
         ),
     );
   const addText = (at: At | null) =>
-    void (at && at !== "now"
+    changing
+      ? swap(link ? "the link" : text, async () => (await karaoke.request(link ? { url: text } : { q: text })).song_id)
+      : void (at && at !== "now"
       ? (inputRef.current?.blur(), askSingers(link ? "This link" : text))
       : Promise.resolve([])
     ).then(
@@ -2037,7 +2223,7 @@ function Find({
                 // a phone's Search key: the keyboard away, the tray the whole height
                 onKeyDown={(e) => e.key === "Enter" && !wide && inputRef.current?.blur()}
                 onFocus={() => setOpen(true)}
-                placeholder="Find a song or paste a link"
+                placeholder={changing ? `Instead of “${changing.title}”` : "Find a song or paste a link"}
                 // type="search": Chromium on Android puts its autofill bar (64 px: passwords, cards, addresses)
                 // over the keyboard for any plain text box when the user has anything saved, and never reads
                 // autocomplete="off" for it; a search field doesn't get it (keyboard_accessory:
@@ -2050,7 +2236,7 @@ function Find({
                 enterKeyHint="done"
                 className={cn(
                   "h-11 rounded-xl pl-9 text-base [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden",
-                  q || busy ? "pr-10" : "pr-3",
+                  q || busy || changing ? "pr-10" : "pr-3",
                 )}
                 aria-label="Find a song"
               />
@@ -2064,6 +2250,16 @@ function Find({
                     // pressed before the box loses the focus, so the keyboard stays
                     onPointerDown={(e) => e.preventDefault()}
                     onClick={clear}
+                    className="rounded-md p-1.5 text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                ) : changing ? (
+                  <button
+                    type="button"
+                    aria-label="Keep the song"
+                    onPointerDown={(e) => e.preventDefault()}
+                    onClick={onUnchange}
                     className="rounded-md p-1.5 text-muted-foreground hover:text-foreground"
                   >
                     <X className="h-4 w-4" />

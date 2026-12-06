@@ -325,14 +325,16 @@ def api_backend(base: str, key: Optional[str], workflow: str, refiner: str, para
                 raise RuntimeError(f"{e.code} {msg}") from None
 
     def make(photo, prompt: str, seed: int = 0, use_refiner: Optional[str] = None,
-             use_workflow: Optional[str] = None) -> bytes:
-        """``photo``: one image or a list (the combine workflow's two); ``use_workflow``: other than the deployment's."""
-        imgs = [p.read_bytes() for p in (photo if isinstance(photo, list) else [photo])]
-        p = {**(params or {}), **({"seed": seed} if seed else {})}     # a remake: a new seed, a new picture
+             use_workflow: Optional[str] = None, use_params: Optional[dict] = None) -> bytes:
+        """``photo``: one image or a list (the combine workflow's two), or None (a text-to-image workflow);
+        ``use_workflow``: other than the deployment's; ``use_params``: in place of its params."""
+        imgs = [p.read_bytes() for p in (photo if isinstance(photo, list) else [photo] if photo else [])]
+        p = {**((params or {}) if use_params is None else use_params), **({"seed": seed} if seed else {})}
         body = {"prompt": prompt, "workflow": use_workflow or workflow, "refiner": use_refiner or refiner, "n": 1,
                 "wait": POLL_S,
                 **({"params": p} if p else {}),
-                "images": [{"data": "data:image/jpeg;base64," + base64.b64encode(b).decode("ascii")} for b in imgs]}
+                **({"images": [{"data": "data:image/jpeg;base64," + base64.b64encode(b).decode("ascii")}
+                                for b in imgs]} if imgs else {})}
         idem = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:40]   # a retry: the same one
         g = call("POST", f"{base}/generations", body, {"Idempotency-Key": idem})
         t0 = time.time()
