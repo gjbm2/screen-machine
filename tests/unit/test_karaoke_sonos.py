@@ -2,6 +2,7 @@
 import pytest
 
 from routes.karaoke import sonos_out
+from routes.karaoke.store import LEAD_IN_S
 from routes.karaoke.sonos_out import PAD_S, KaraokeSonos, SonosFault
 from routes.karaoke.store import Store
 from smsound import live_mix as LM
@@ -153,8 +154,9 @@ def test_the_song_clock_waits_for_the_mix_and_the_mode_switch_then_follows_the_s
     st, d, sonos, clock, made, room, run = rig
     sid = _ready(st, "a", 100.0)
     room["switching"] = True
-    st.queue_add(sid)                                # idle add: it plays, with a lead-in (first line at 2 s: 6 s)
-    assert _held(st) and st.position() == pytest.approx(-6.0)   # a whole second: where the Sonos is sent
+    st.queue_add(sid)                                # idle add: it plays, with a lead-in (LEAD_IN_S less the first line's 2 s)
+    lead = LEAD_IN_S - 2.0
+    assert _held(st) and st.position() == pytest.approx(-lead)   # a whole second: where the Sonos is sent
     run(1, mix=False)                                # the mix isn't made yet: held, nothing sent
     assert sonos.calls == [] and _held(st)
     run(3)                                           # decoded, but the room is still switching: held
@@ -163,13 +165,14 @@ def test_the_song_clock_waits_for_the_mix_and_the_mode_switch_then_follows_the_s
     clock.t += 0.5                                   # the room's state is read every 0.5 s
     run(1)
     assert sonos.names() == ["load", "seek", "play"]
-    assert sonos.calls[1] == ("seek", 4)            # the whole second: -6 s in the song = 4 s into the padded file
+    seek = int(sonos_out.PAD_S - lead)               # the whole second: -lead s in the song, into the padded file
+    assert sonos.calls[1] == ("seek", seek)
     assert sonos.calls[0][2] == "Karaoke: a"
     run(1)                                           # the Sonos reads PLAYING: still held (its position hasn't moved)
     assert _held(st)
     run(12)                                          # its position's first tick: anchored there
-    played = clock.t - sonos.t0 - 4                  # the fake Sonos's time since it started (the store's is real)
-    assert not _held(st) and -5.0 - 0.15 <= st.position() <= -6.0 + played + 0.15
+    played = clock.t - sonos.t0 - seek               # the fake Sonos's time since it started (the store's is real)
+    assert not _held(st) and -lead + 1.0 - 0.15 <= st.position() <= -lead + played + 0.15
 
 
 def test_slow_reads_still_anchor_within_seconds_then_tighten(rig):

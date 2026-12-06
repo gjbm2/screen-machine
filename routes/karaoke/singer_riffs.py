@@ -191,6 +191,8 @@ def _run() -> None:
     while True:
         _wake.wait(15)                                  # often enough to start a song's intro in good time
         _wake.clear()
+        if _thread is not threading.current_thread():   # replaced, or let go (a test's): this one ends
+            return
         if backend is None:
             try:
                 configure()                             # the key may have been put there since
