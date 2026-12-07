@@ -1,0 +1,7 @@
+{
+ "note": "This machine's numbers over config/live/throttle_gpu.json (stream_service/throttle.py), used only while the Room page's Throttle GPU switch is on: tighter on the laptop's one GPU (5 Dec party).",
+ "effect_ms": 2.0,
+ "scene_ms": 3.0,
+ "weight": 0.001,
+ "spare_stars": 6
+}

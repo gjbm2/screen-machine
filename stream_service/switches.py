@@ -75,6 +75,19 @@ def default_file() -> pathlib.Path:
     return smconfig.path("live", FILE)
 
 
+def deployment_override(config_dir: Optional[Any], name: str) -> Optional[pathlib.Path]:
+    """This machine's override of a shared config/live file (owner, 7 Dec: "those should be machine specific
+    overrides"): the deployment's live/<name>, layered over the shared one, when ``config_dir`` is the shared
+    config/live (or None); a config dir of its own (a test's) has none."""
+    if config_dir is not None and not _same_dir(config_dir, DEFAULT_DIR):
+        return None
+    try:
+        import smconfig
+        return smconfig.path("live", name)
+    except Exception:  # noqa: BLE001 (no deployment selected: no override)
+        return None
+
+
 def _same_dir(a: Any, b: pathlib.Path) -> bool:
     try:
         return pathlib.Path(a).resolve() == b.resolve()

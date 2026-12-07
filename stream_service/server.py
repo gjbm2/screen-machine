@@ -930,7 +930,9 @@ def make_app(*, config_dir: pathlib.Path, public_base: Optional[str] = None,
         return None
 
     app[BATCH] = Batch(batch_gpus, batch_busy)
-    app[RATINGS] = mgr.ratings = Ratings(pathlib.Path(config_dir) / "ratings.json")
+    from .switches import deployment_override
+    app[RATINGS] = mgr.ratings = Ratings(pathlib.Path(config_dir) / "ratings.json",       # + this machine's overrides
+                                         deployment_override(config_dir, "ratings.json"))
     from . import taste as _taste
 
     mgr.taste = _taste.default_store()                     # the room's Next / by-hand / Keep (state dir, not git)

@@ -9,6 +9,10 @@ replaces the whole list (the page sends it back with one added / removed).
 ``key`` is the Library item key (``scene/<name>``, ``transition/<name>``, ``effect/<name>``).  Fields left out keep
 their value; stars 0 clears them; an entry with nothing left is removed.  Written atomically (tmp + rename) so a
 crash never leaves half a file; a small file, re-read when it changes on disk (e.g. edited by hand).
+
+A machine can override entries (owner, 7 Dec: a scene that locks up the party laptop's GPU is rejected there, not on
+PC22): the deployment's live/ratings.json, same shape, read only and re-read when it changes; an entry there replaces
+the shared one's fields it names.  The Library's writes go to the shared file.
 """
 from __future__ import annotations
 
@@ -55,10 +59,14 @@ def parse_star_weights(raw: Any) -> dict[int, float]:
 
 
 class Ratings:
-    def __init__(self, path: pathlib.Path):
+    def __init__(self, path: pathlib.Path, override: pathlib.Path | None = None):
         self.path = pathlib.Path(path)
+        self.override = pathlib.Path(override) if override is not None else None
         self.lock = threading.Lock()
-        self.data: dict[str, dict] = {}
+        self.data: dict[str, dict] = {}          # what the directors read: the shared file with this machine's on top
+        self.shared: dict[str, dict] = {}        # the shared file alone (what set() writes)
+        self.over: dict[str, dict] = {}          # this machine's override alone
+        self.over_mtime = None
         self.mtime = None
         self.weights_path = self.path.parent / WEIGHTS_FILE
         self.weights_mtime = None
@@ -88,19 +96,55 @@ class Ratings:
             return
         self._checked = now
         self._load_table()
+        changed = self._load_override()
         try:
             m = self.path.stat().st_mtime
         except OSError:
-            self.data, self.mtime = {}, None
-            return
-        if m == self.mtime:
-            return
+            m = None
+        if m != self.mtime:
+            if m is None:
+                self.shared = {}
+            else:
+                try:
+                    raw = json.loads(self.path.read_text())
+                    self.shared = {k: v for k, v in (raw.get("ratings") or {}).items() if isinstance(v, dict)}
+                except (OSError, ValueError):
+                    pass   # keep the last good copy
+            self.mtime = m
+            changed = True
+        if changed:
+            self._merge()
+
+    def _load_override(self) -> bool:
+        """This machine's override file, when it changed: True if it did."""
+        if self.override is None:
+            return False
         try:
-            raw = json.loads(self.path.read_text())
-            self.data = {k: v for k, v in (raw.get("ratings") or {}).items() if isinstance(v, dict)}
-        except (OSError, ValueError):
-            pass   # keep the last good copy
-        self.mtime = m
+            m = self.override.stat().st_mtime
+        except OSError:
+            m = None
+        if m == self.over_mtime:
+            return False
+        self.over_mtime = m
+        if m is None:
+            self.over = {}
+        else:
+            try:
+                raw = json.loads(self.override.read_text())
+                self.over = {k: v for k, v in (raw.get("ratings") or {}).items() if isinstance(v, dict)}
+            except (OSError, ValueError):
+                return False   # keep the last good copy
+        return True
+
+    def _merge(self) -> None:
+        data = {k: dict(v) for k, v in self.shared.items()}
+        for k, v in self.over.items():
+            e = {**data.get(k, {}), **v}
+            if v.get("reject"):
+                e.pop("stars", None)                 # a machine's reject wins over a shared rating
+            data[k] = e
+        self.data = data
+        self._weights_at = None
 
     def weight(self, kind: str, plugin: str | None) -> float:
         """The auto-directors' rating weight for a plug-in (the star table; 0.0 for a reject; unrated: the table's
@@ -110,7 +154,7 @@ class Ratings:
         with self.lock:
             self._load()
             sw = self.star_weight
-            at = (self.mtime, self.weights_mtime)
+            at = (self.mtime, self.weights_mtime, self.over_mtime)
             if self._weights_at != at:
                 self._weights = {k: 0.0 if v.get("reject") else sw.get(int(v.get("stars") or 0), sw[0])
                                  for k, v in self.data.items()}
@@ -143,7 +187,7 @@ class Ratings:
             raise ParamError("bad_request", "key must be a Library item key like 'scene/<name>'")
         with self.lock:
             self._load(force=True)
-            e = dict(self.data.get(key) or {})
+            e = dict(self.shared.get(key) or {})
             if "stars" in body:
                 s = body["stars"]
                 if isinstance(s, bool) or not isinstance(s, int) or not 0 <= s <= 5:
@@ -180,10 +224,11 @@ class Ratings:
             e.pop("at", None)
             if e:
                 e["at"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
-                self.data[key] = e
+                self.shared[key] = e
             else:
-                self.data.pop(key, None)
+                self.shared.pop(key, None)
             self._write()
+            self._merge()
             self._weights_at = None                    # rebuilt from the new data on the next weight()
             try:
                 self.mtime = self.path.stat().st_mtime
@@ -194,7 +239,7 @@ class Ratings:
     def _write(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"ratings": dict(sorted(self.data.items()))}, indent=1, sort_keys=True) + "\n")
+        tmp.write_text(json.dumps({"ratings": dict(sorted(self.shared.items()))}, indent=1, sort_keys=True) + "\n")
         tmp.replace(self.path)
         self.mtime = self.path.stat().st_mtime
         self._weights_at = None             # a change here re-weights on the next pick

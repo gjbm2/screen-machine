@@ -69,3 +69,24 @@ async def test_the_directors_weigh_by_the_rooms_slowest_gpu_and_the_route_flips_
     r = await client.put("/api/throttle", json={"on": False})
     assert (await r.json())["on"] is False and (await (await client.get("/api/throttle")).json())["on"] is False
     assert s.rate_weight("effect", "heavy_fx") == unrated
+
+
+def test_a_machines_numbers_override_the_shared_table(tmp_path):
+    """owner, 7 Dec: the deployment's live/throttle_gpu.json over config/live's, keys it names only."""
+    shared = tmp_path / "throttle_gpu.json"
+    shared.write_text(json.dumps({"effect_ms": 4.0, "scene_ms": 8.0, "weight": 0.1, "spare_stars": 3}))
+    over = tmp_path / "machine.json"
+    over.write_text(json.dumps({"scene_ms": 3.0, "weight": 0.001}))
+    th = Throttle(shared, tmp_path / "state.json", over)
+    th.set(True)
+    t = th.table()
+    assert (t["effect_ms"], t["scene_ms"], t["weight"], t["spare_stars"]) == (4.0, 3.0, 0.001, 3)
+    assert th.weight("source", 3.5) == 0.001
+    assert Throttle(shared, tmp_path / "s2.json").table()["scene_ms"] == 8.0         # elsewhere: as shared
+
+
+def test_the_override_is_the_deployments_only_for_the_shared_config_dir(tmp_path):
+    from stream_service.switches import DEFAULT_DIR, deployment_override
+    assert deployment_override(tmp_path, "ratings.json") is None                      # a test's own dir: none
+    p = deployment_override(DEFAULT_DIR, "ratings.json")
+    assert p is None or (p.name == "ratings.json" and p.parent.name == "live" and "deployments" in p.parts)

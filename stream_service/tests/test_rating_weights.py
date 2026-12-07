@@ -70,3 +70,24 @@ def test_the_star_table_is_config_and_hot_reloads(tmp_path):
     w.unlink()
     r._checked = None
     assert r.weight("source", "nobody") == STAR_WEIGHT[0]     # no file: the code's table
+
+
+def test_a_machines_override_rejects_there_and_the_library_still_writes_the_shared_file(tmp_path):
+    """owner, 7 Dec: "those should be machine specific overrides": the deployment's live/ratings.json over the shared."""
+    shared = tmp_path / "ratings.json"
+    shared.write_text(json.dumps({"ratings": {"scene/heavy": {"stars": 4}, "scene/fine": {"stars": 5}}}))
+    over = tmp_path / "machine.json"
+    over.write_text(json.dumps({"ratings": {"scene/heavy": {"reject": True}}}))
+    r = Ratings(shared, over)
+    assert r.weight("source", "heavy") == 0.0 and r.stars("source", "heavy") == 0     # rejected on this machine
+    assert r.weight("source", "fine") == STAR_WEIGHT[5]
+    assert Ratings(shared).weight("source", "heavy") == STAR_WEIGHT[4]               # elsewhere: as shared
+    r.set({"key": "scene/fine", "stars": 3})                                          # the Library writes the shared file
+    saved = json.loads(shared.read_text())["ratings"]
+    assert saved["scene/heavy"] == {"stars": 4} and saved["scene/fine"]["stars"] == 3   # no override leaked into it
+    assert r.weight("source", "heavy") == 0.0
+    import os, time
+    over.write_text(json.dumps({"ratings": {}}))                                      # override edited: re-read
+    os.utime(over, (time.time() + 5, time.time() + 5))
+    r._checked = None
+    assert r.weight("source", "heavy") == STAR_WEIGHT[4]

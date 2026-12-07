@@ -54,8 +54,11 @@ def parse_table(raw: Any) -> dict:
 
 
 class Throttle:
-    def __init__(self, table_path: Optional[pathlib.Path] = None, state_path: Optional[pathlib.Path] = None):
+    def __init__(self, table_path: Optional[pathlib.Path] = None, state_path: Optional[pathlib.Path] = None,
+                 override_path: Optional[pathlib.Path] = None):
         self.table_path = pathlib.Path(table_path) if table_path is not None else None
+        # this machine's numbers over the shared table (the deployment's live/throttle_gpu.json; owner, 7 Dec)
+        self.override_path = pathlib.Path(override_path) if override_path is not None else None
         self.state_path = pathlib.Path(state_path) if state_path is not None else None
         self.lock = threading.Lock()
         self.on = False
@@ -85,18 +88,24 @@ class Throttle:
             if now - self._checked < CHECK_S or self.table_path is None:
                 return self._table
             self._checked = now
-            try:
-                m: Any = self.table_path.stat().st_mtime
-            except OSError:
-                m = None
+            def mt(p: Optional[pathlib.Path]) -> Any:
+                try:
+                    return p.stat().st_mtime if p is not None else None
+                except OSError:
+                    return None
+            m: Any = (mt(self.table_path), mt(self.override_path))
             if m != self._table_mtime:
                 self._table_mtime = m
                 new = dict(DEFAULTS)
-                if m is not None:
-                    try:
-                        new = parse_table(json.loads(self.table_path.read_text()))
-                    except (OSError, ValueError):
-                        new = self._table            # being rewritten: keep the last good table
+                try:
+                    raw: dict = {}
+                    for p in (self.table_path, self.override_path):
+                        if p is not None and mt(p) is not None:
+                            got = json.loads(p.read_text())
+                            raw.update(got if isinstance(got, dict) else {})
+                    new = parse_table(raw)
+                except (OSError, ValueError):
+                    new = self._table            # being rewritten: keep the last good table
                 if new != self._table:
                     self._table = new
                     self.rev += 1
@@ -138,4 +147,6 @@ class Throttle:
 
 
 def default_store(config_dir: Optional[Any] = None) -> Throttle:
-    return Throttle(pathlib.Path(config_dir) / FILE_NAME if config_dir is not None else None, STATE_DIR / FILE_NAME)
+    from .switches import deployment_override
+    return Throttle(pathlib.Path(config_dir) / FILE_NAME if config_dir is not None else None, STATE_DIR / FILE_NAME,
+                    deployment_override(config_dir, FILE_NAME))

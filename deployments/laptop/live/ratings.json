@@ -1,0 +1,40 @@
+{
+ "_note": "This machine's overrides of config/live/ratings.json (stream_service/ratings.py): scene sources that locked up the laptop's GPU at the 5 Dec party, rejected from the auto picks here only. Read only; the Library writes the shared file.",
+ "ratings": {
+  "scene/apollonian_foam": {
+   "at": "2026-12-05T15:42:51+00:00",
+   "reject": true,
+   "why": "locks up the laptop's GPU at the venue (5 Dec party)"
+  },
+  "scene/black_hole": {
+   "at": "2026-12-05T17:06:57+00:00",
+   "reject": true,
+   "why": "locks up the laptop's GPU at the venue (5 Dec party)"
+  },
+  "scene/dune_sea": {
+   "at": "2026-12-05T15:42:51+00:00",
+   "reject": true,
+   "why": "locks up the laptop's GPU at the venue (5 Dec party)"
+  },
+  "scene/fractal_zoom": {
+   "at": "2026-12-05T16:12:32+00:00",
+   "reject": true,
+   "why": "locks up the laptop's GPU at the venue (5 Dec party)"
+  },
+  "scene/ocean_flyover": {
+   "at": "2026-12-05T15:42:51+00:00",
+   "reject": true,
+   "why": "locks up the laptop's GPU at the venue (5 Dec party)"
+  },
+  "scene/reaction_diffusion": {
+   "at": "2026-12-05T16:49:59+00:00",
+   "reject": true,
+   "why": "locks up the laptop's GPU at the venue (5 Dec party)"
+  },
+  "scene/warp_stack": {
+   "at": "2026-12-05T16:12:32+00:00",
+   "reject": true,
+   "why": "locks up the laptop's GPU at the venue (5 Dec party)"
+  }
+ }
+}
