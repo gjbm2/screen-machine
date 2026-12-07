@@ -20,7 +20,8 @@ object ``routes()`` returns is the mount function (``api_obj(app)``) and also ca
     area), so room checks the bridge itself.
 * **Stage 5** (README S5.4, the rig): ``GET /api/v1/rig`` (the Rig snapshot plus ``registry_view``), ``GET
   /api/v1/rig/frame?output=<id>`` (the output's last frame; 404 ``unknown_output`` with ``choices``), ``GET
-  /api/v1/rig/dmx`` (the virtual nodes' universes, decoded: previz), ``POST /api/v1/rig/nodes/{id}/record-failsafe``
+  /api/v1/rig/dmx`` (the virtual nodes' universes, decoded: previz), ``POST /api/v1/rig/nodes/{id}/reconfigure``
+  (a box shared with other networks gets this site's address, universe and name again), ``POST /api/v1/rig/nodes/{id}/record-failsafe``
   (404 ``unknown_node``), ``GET /api/v1/rig/nodes/find`` (the Art-Net boxes that answer an ArtPoll on the LAN), and room's hue adapter's routes (68's contract, 16 Oct): ``POST /api/v1/hue/stream
   {lights, on}`` (the full set each time; HueAnswer at once), ``POST /api/v1/hue/release {lights?}`` (HueRelease,
   ``released`` true once the lamps are writable; the call waits ``rig.hue.release_timeout_s`` + 2, at most 19 s) and
@@ -193,6 +194,7 @@ ROUTES: tuple[tuple[str, str], ...] = (
     ("POST", "/api/v1/hue/release"), ("POST", "/api/v1/hue/stream"), ("GET", "/api/v1/hue/status"),
     ("GET", "/api/v1/rig"), ("GET", "/api/v1/rig/frame"), ("GET", "/api/v1/rig/dmx"),
     ("POST", "/api/v1/rig/nodes/{id}/record-failsafe"), ("GET", "/api/v1/rig/nodes/find"),
+    ("POST", "/api/v1/rig/nodes/{id}/reconfigure"),
     ("GET", "/api/v1/rig/types"), ("POST", "/api/v1/rig/fixtures"), ("PUT", "/api/v1/rig/fixtures/{id}"),
     ("DELETE", "/api/v1/rig/fixtures/{id}"), ("POST", "/api/v1/rig/fixtures/{id}/identify"), ("POST", "/api/v1/rig/fixtures/{id}/probe"),
     ("GET", "/api/v1/rig/follow"), ("POST", "/api/v1/rig/follow"),
@@ -1187,6 +1189,7 @@ class Api:
             ("GET", "/api/v1/rig/dmx", self._rig_dmx),
             ("POST", "/api/v1/rig/nodes/{id}/record-failsafe", self._record_failsafe),
             ("GET", "/api/v1/rig/nodes/find", self._rig_nodes_find),
+            ("POST", "/api/v1/rig/nodes/{id}/reconfigure", self._rig_node_reconfigure),
             ("GET", "/api/v1/rig/types", self._rig_types),
             ("GET", "/api/v1/rig/library", self._rig_library),
             ("POST", "/api/v1/rig/fixtures", self._rig_add),
@@ -1831,6 +1834,24 @@ class Api:
             return _err(404, "unknown_node", f"No node {nid!r} in {contract.FIXTURES_FILE_WORDS}.",
                         choices=sorted((view or {}).get("nodes") or {}))
         return _json(await self._call(brain, rig.record_failsafe, nid))
+
+    async def _rig_node_reconfigure(self, request: web.Request, brain: Any) -> web.Response:
+        """POST /api/v1/rig/nodes/{id}/reconfigure [{"force": true}]: a box shared with other networks gets this
+        site's address, universe and name again (artnet_lan.Nodes.reconfigure; fixtures.yaml
+        ``nodes.<id>.reconfigure``). It answers when the box has answered or the wait is over (up to about 20 s),
+        off the loop and off show-brain: ``{ok, did, words, ip, was, universe, ...}``. ``force``: send the address
+        even though another Art-Net box answered (it goes to every box on the wire). 404 ``unknown_node``."""
+        rig = _components(brain).get(RIG)
+        nid = request.match_info["id"]
+        if rig is None or not rig.has_node(nid):
+            view = rig.view() if rig is not None else None
+            return _err(404, "unknown_node", f"No node {nid!r} in {contract.FIXTURES_FILE_WORDS}.",
+                        choices=sorted((view or {}).get("nodes") or {}))
+        body, bad = await self._body(request)
+        if bad is not None:
+            return bad
+        force = isinstance(body, dict) and body.get("force") is True
+        return _json(await asyncio.to_thread(rig.reconfigure_node, nid, force))
 
     async def _rig_nodes_find(self, request: web.Request, brain: Any) -> web.Response:
         """GET /api/v1/rig/nodes/find[?subnet=192.168.1.0/24][&wait_s=1.5]: the Art-Net boxes on the LAN

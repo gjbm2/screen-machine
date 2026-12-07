@@ -1,5 +1,6 @@
 """Find and set up an Art-Net node over the network, with no vendor tool or front-panel menu (owner, 26 Nov: "can you
-really not do this yourself??"). Run it as Windows Python on the machine whose Ethernet the node is on, while nothing
+really not do this yourself??"). The app now does this itself for a node marked as shared (5 Dec: fixtures.yaml
+nodes.<id>.reconfigure; docs/GIGBAR_RIG.md §2.5); this is the by-hand way. Run it as Windows Python on the machine whose Ethernet the node is on, while nothing
 else holds udp 6454 there (stop the virtual node first: tools/virtual_node/run-windows.sh stop).
 
   py -3.12 artnet_node_setup.py find  --from 192.168.50.1                 ArtPoll; list every node that replies

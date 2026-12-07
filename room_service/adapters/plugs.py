@@ -99,6 +99,17 @@ class PlugAdapter(Adapter):
             raise ValueError(f"a plug is 'on' or 'off', got {value!r}")
         return value
 
+    def _note(self, pid: str, err: str) -> None:
+        """A plug's problem, kept for the page and logged when it changes (5 Dec: two plugs stopped answering the
+        room for an hour, and nothing said when it began or ended)."""
+        was = self.errors.get(pid) or ""
+        self.errors[pid] = err
+        if err != was:
+            if err:
+                log.warning("plug %s (%s): %s", pid, self.label(pid), err)
+            else:
+                log.info("plug %s (%s): answering again", pid, self.label(pid))
+
     def _lock(self, pid: str) -> asyncio.Lock:
         return self._locks.setdefault(pid, asyncio.Lock())
 
@@ -108,15 +119,15 @@ class PlugAdapter(Adapter):
             return None
         why = d.available()
         if why:
-            self.errors[pid] = why
+            self._note(pid, why)
             return None
         try:
             async with self._lock(pid):
                 on = await asyncio.wait_for(d.get(), timeout=self.read_timeout_s - 1)
         except (PlugError, OSError, asyncio.TimeoutError, ValueError) as x:
-            self.errors[pid] = str(x) or "it didn't answer in time"
+            self._note(pid, str(x) or "it didn't answer in time")
             return None
-        self.errors[pid] = ""
+        self._note(pid, "")
         return "on" if on else "off"
 
     async def read(self, members: list[str]) -> dict[str, Reading]:
@@ -136,7 +147,7 @@ class PlugAdapter(Adapter):
             async with self._lock(pid):
                 await asyncio.wait_for(d.set(value == "on"), timeout=self.read_timeout_s)
         except (PlugError, OSError, asyncio.TimeoutError, ValueError) as x:
-            self.errors[pid] = str(x) or "it didn't answer in time"
+            self._note(pid, str(x) or "it didn't answer in time")
             return Outcome("failed", f"{self.label(pid)}: {self.errors[pid]}")
         now = await self._get(pid)
         if now is None:

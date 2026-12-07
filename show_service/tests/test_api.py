@@ -1570,6 +1570,11 @@ def test_rig_routes_with_a_rig(brain):
                 assert r.status == 200 and (await body(r))["recorded"] is False
                 r = await cl.post("/api/v1/rig/nodes/zz/record-failsafe")
                 assert r.status == 404 and (await body(r))["choices"] == ["n1"]
+                r = await cl.post("/api/v1/rig/nodes/n1/reconfigure")    # no Art-Net output is on: nothing to set up
+                b = await body(r)
+                assert r.status == 200 and b["ok"] is False and b["did"] == "unknown" and b["words"]
+                r = await cl.post("/api/v1/rig/nodes/zz/reconfigure", json={"force": True})
+                assert r.status == 404 and (await body(r))["choices"] == ["n1"]
         run(go())
     finally:
         rig.stop()

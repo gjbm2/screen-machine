@@ -136,3 +136,142 @@ def test_shared_secrets_tapo_account_and_tuya_keys(plug_files):
     assert Y.check({"host": "1.2.3.4", "device_id": "dev1"}) is None
     assert Y("x", {"device_id": "dev1"}, {"local_key": "old"})._key() == "fresh"   # Smart Life's latest wins
     assert Y("x", {"device_id": "dev2"}, {"local_key": "old"})._key() == "old"
+
+
+# -- Tapo plugs: a stale session, and a plug that speaks only TPAP (5 Dec) ----------------------------------------------
+class FakeTapoPlug:
+    """One Tapo plug as both libraries see it: ``speaks`` is what it announces (KLAP or TPAP). python-kasa's kept
+    session dies when the plug restarts or changes protocol (``epoch`` moves on)."""
+
+    def __init__(self, speaks="KLAP"):
+        self.speaks, self.on, self.epoch = speaks, False, 0
+        self.kasa_connects = self.tapo_connects = 0
+
+    def restart(self, speaks=None):
+        self.epoch += 1
+        self.speaks = speaks or self.speaks
+
+
+def _fake_libs(monkeypatch, plug: FakeTapoPlug, tapo_installed=True):
+    import importlib.machinery
+    import sys
+    import types
+
+    class KasaDevice:
+        def __init__(self):
+            self.epoch, self.is_on, self.alias, self.model = plug.epoch, plug.on, "Bar", "P100"
+
+        def _check(self):
+            if self.epoch != plug.epoch or plug.speaks != "KLAP":
+                raise RuntimeError("Unable to query the device: session gone")
+
+        async def update(self):
+            self._check()
+            self.is_on = plug.on
+
+        async def turn_on(self):
+            self._check()
+            plug.on = True
+
+        async def turn_off(self):
+            self._check()
+            plug.on = False
+
+        async def disconnect(self):
+            pass
+
+    class Discover:
+        @staticmethod
+        async def discover_single(host, **kw):
+            if plug.speaks != "KLAP":
+                raise RuntimeError(f"Device {host} (SMART.TAPOPLUG) uses unsupported encryption type TPAP, enabling "
+                                   "third-party compatibility in the official app may help")
+            plug.kasa_connects += 1
+            return KasaDevice()
+
+    kasa = types.ModuleType("kasa")
+    kasa.Discover, kasa.Credentials = Discover, lambda u, p: (u, p)
+    monkeypatch.setitem(sys.modules, "kasa", kasa)
+
+    class Handler:
+        def __init__(self):
+            self.epoch = plug.epoch
+
+        def _check(self):
+            if self.epoch != plug.epoch:
+                raise RuntimeError("session gone")
+
+        async def on(self):
+            self._check()
+            plug.on = True
+
+        async def off(self):
+            self._check()
+            plug.on = False
+
+        async def get_device_info(self):
+            self._check()
+            return types.SimpleNamespace(device_on=plug.on, nickname="Bar", model="P100")
+
+    class ApiClient:
+        def __init__(self, user, password, timeout_s=None):
+            assert (user, password) == ("a@b.c", "pw") and timeout_s == plug_drivers.TapoDriver.TPAP_TIMEOUT_S
+
+        async def p100(self, host):
+            plug.tapo_connects += 1
+            return Handler()
+
+    tapo = types.ModuleType("tapo")
+    tapo.ApiClient = ApiClient
+    tapo.__spec__ = importlib.machinery.ModuleSpec("tapo", None)
+    monkeypatch.setitem(sys.modules, "tapo", tapo)
+    real = plug_drivers.importlib.util.find_spec
+    monkeypatch.setattr(plug_drivers.importlib.util, "find_spec",
+                        lambda name, *a: (tapo.__spec__ if tapo_installed else None) if name == "tapo" else
+                        kasa if name == "kasa" else real(name, *a))
+    monkeypatch.setattr(plug_drivers, "read_shared", lambda name: {"username": "a@b.c", "password": "pw"})
+
+
+async def test_tapo_a_stale_session_is_reconnected_inside_the_same_call(tmp_path, monkeypatch):
+    plug = FakeTapoPlug()
+    _fake_libs(monkeypatch, plug)
+    a = plugs_mod.PlugAdapter({"bar": {"label": "Bar", "driver": "tapo", "host": "127.0.0.9"}}, tmp_path)
+    assert (await a.read(["bar"]))["bar"].value == "off" and plug.kasa_connects == 1
+    plug.restart()                                                 # the kept session is dead now
+    out = await a.apply({"bar": "on"}, {})                         # ... and the mode switch still lands
+    assert out.status == "ok" and plug.on and plug.kasa_connects == 2 and plug.tapo_connects == 0
+
+
+async def test_tapo_a_plug_that_went_back_to_tpap_is_still_switched(tmp_path, monkeypatch, caplog):
+    plug = FakeTapoPlug()
+    _fake_libs(monkeypatch, plug)
+    a = plugs_mod.PlugAdapter({"bar": {"label": "Bar", "driver": "tapo", "host": "127.0.0.9"}}, tmp_path)
+    assert (await a.read(["bar"]))["bar"].value == "off"
+    plug.restart("TPAP")                                           # Third-Party Compatibility left it
+    with caplog.at_level("WARNING", logger="room_service.plugs"):
+        out = await a.apply({"bar": "on"}, {})
+    assert out.status == "ok" and plug.on and plug.tapo_connects == 1 and a.errors["bar"] == ""
+    assert any("speaks only TPAP" in r.message for r in caplog.records)
+    assert (await a.read(["bar"]))["bar"].value == "on" and plug.tapo_connects == 1   # the handler is kept
+    plug.restart("KLAP")                                           # the setting reached it again: the same read
+    assert (await a.read(["bar"]))["bar"].value == "on" and plug.kasa_connects == 2   # goes back to python-kasa
+    plug.restart("TPAP")
+    assert (await a.read(["bar"]))["bar"].value == "on" and plug.tapo_connects == 2
+    plug.restart()                                                 # still TPAP, the tapo session gone
+    assert (await a.apply({"bar": "off"}, {})).status == "ok" and not plug.on and plug.tapo_connects == 3
+
+
+async def test_tapo_tpap_without_the_tapo_library_says_what_to_do_and_logs_each_change_once(tmp_path, monkeypatch,
+                                                                                            caplog):
+    plug = FakeTapoPlug("TPAP")
+    _fake_libs(monkeypatch, plug, tapo_installed=False)
+    a = plugs_mod.PlugAdapter({"bar": {"label": "Bar", "driver": "tapo", "host": "127.0.0.9"}}, tmp_path)
+    with caplog.at_level("INFO", logger="room_service.plugs"):
+        out = await a.apply({"bar": "on"}, {})
+        assert out.status == "failed" and "Third-Party Compatibility" in out.detail and not plug.on
+        await a._get("bar")
+        await a._get("bar")
+        plug.restart("KLAP")
+        assert await a._get("bar") == "off"
+    said = [r.message for r in caplog.records]
+    assert sum("Third-Party Compatibility" in m for m in said) == 1 and sum("answering again" in m for m in said) == 1

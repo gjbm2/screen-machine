@@ -151,7 +151,7 @@ def test_a_dmx_rig_loads_with_ofl_types(rigdir):
     assert p1["tags"] == ["ball", "front"] and p1["address"] == 1
     n = v["nodes"]["node-1"]
     assert n == {"id": "node-1", "match": {"short_name": "eDMX1"}, "last_ip": "192.0.2.10", "port": 6454,
-                 "full_512": False, "failsafe": "scene", "virtual": False}
+                 "full_512": False, "failsafe": "scene", "virtual": False, "reconfigure": None}
     o = v["outputs"]["dmx-a"]
     assert (o["driver"], o["node"], o["port_address"], o["built"], o["enabled"]) == ("artnet", "node-1", 1, True,
                                                                                       False)

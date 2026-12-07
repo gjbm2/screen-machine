@@ -8,7 +8,10 @@ with the same three calls: get() (is it on?), set(on) and what its Add form asks
             ~/.config/screen-machine/plugs/). Needs tinytuya in room_service's venv.
   tapo      a TP-Link Tapo (or Kasa) Wi-Fi plug, on the LAN: its address, and the house's TP-Link account (the Tapo
             app's email and password), kept once for every Tapo plug in ~/.config/screen-machine/plugs/_tapo.json.
-            Needs python-kasa in room_service's venv.
+            Needs python-kasa in room_service's venv. A plug on firmware 1.4 or later speaks KLAP only while the
+            account's Third-Party Compatibility has reached it, and Tapo's own protocol (TPAP) otherwise; plugs go
+            back to TPAP by themselves (5 Dec: both GigBAR plugs, an hour of failed mode switches). python-kasa
+            can't speak TPAP, so such a plug is worked through the `tapo` library instead when it is installed.
   homekit   a HomeKit Wi-Fi plug (Koogeek P1/P2): paired with the room as a HomeKit controller, then local HAP. Needs
             aiohomekit in room_service's venv; the pairing is a secret too. Not built yet (docs/PLUGS.md §4).
 
@@ -20,6 +23,7 @@ from __future__ import annotations
 import asyncio
 import importlib.util
 import json
+import logging
 import os
 from pathlib import Path
 from typing import Any
@@ -27,8 +31,15 @@ from typing import Any
 import smconfig
 
 
+log = logging.getLogger("room_service.plugs")
+
+
 class PlugError(Exception):
     """The plug didn't answer, or refused. str() is page words."""
+
+
+class TpapOnly(PlugError):
+    """A Tapo plug that announces only Tapo's own protocol (TPAP), which python-kasa can't speak."""
 
 
 def secret_path(pid: str) -> Path:
@@ -224,9 +235,12 @@ class TapoDriver(Driver):
          "hint": "in the Tapo app, Me › Third-Party Services › Third-Party Compatibility must be on"},
     ]
 
+    TPAP_TIMEOUT_S = 4              # the tapo library's connection timeout (the room's own budget is 7-8 s a call)
+
     def __init__(self, *a, **k) -> None:
         super().__init__(*a, **k)
-        self._d = None
+        self._d = None              # python-kasa's device (KLAP), kept between calls
+        self._t = None              # the tapo library's handler, while the plug speaks only TPAP
 
     async def _dev(self):
         from kasa import Credentials, Discover
@@ -237,13 +251,18 @@ class TapoDriver(Driver):
                 self._d = await Discover.discover_single(str(self.raw.get("host")), credentials=creds,
                                                          discovery_timeout=3, timeout=4)
             except Exception as x:
-                raise PlugError(self._words(x)) from x
+                raise (TpapOnly if self._is_tpap(x) else PlugError)(self._words(x)) from x
         return self._d
 
     @staticmethod
-    def _words(x: Exception) -> str:
+    def _is_tpap(x: Exception) -> bool:
+        t = str(x)
+        return "TPAP" in t or "third-party compatibility" in t.lower()
+
+    @classmethod
+    def _words(cls, x: Exception) -> str:
         t = str(x) or type(x).__name__
-        if "TPAP" in t or "third-party compatibility" in t.lower():
+        if cls._is_tpap(x):
             # The setting is the account's, but each plug takes it on its own: one plug can still be cloud-only
             # (it announces TPAP) while its twin on the same account answers (3 Dec: hazer .171 TPAP, xmas .122 KLAP).
             return ("this plug hasn't taken Third-Party Compatibility yet, so only the Tapo app (via TP-Link's "
@@ -256,41 +275,95 @@ class TapoDriver(Driver):
             return "the plug didn't answer (is it on, and at that address?)"
         return f"the plug didn't answer ({t[:160]})"
 
-    async def _run(self, fn):
-        d = await self._dev()
-        try:
-            return await fn(d)
-        except Exception as x:
-            self._d = None          # connect afresh next time (a new address, a reboot, a dropped session)
+    async def _drop(self) -> None:
+        d, self._d = self._d, None
+        if d is not None:
             try:
                 await d.disconnect()
             except Exception:
                 pass
+
+    async def _run(self, fn):
+        """``fn`` on python-kasa's device. A session kept from an earlier call can have gone stale (the plug
+        restarted, or moved to TPAP: 5 Dec): then connect afresh and try once more, so the first command after a
+        quiet hour doesn't fail. TpapOnly when the plug announces only TPAP."""
+        kept = self._d is not None
+        d = await self._dev()
+        try:
+            return await fn(d)
+        except Exception as x:
+            await self._drop()      # connect afresh next time (a new address, a reboot, a dropped session)
+            if not kept:
+                raise PlugError(self._words(x)) from x
+        d = await self._dev()
+        try:
+            return await fn(d)
+        except Exception as x:
+            await self._drop()
             raise PlugError(self._words(x)) from x
 
+    async def _tpap(self):
+        """The plug through the `tapo` library, which speaks TPAP (and KLAP); None when it isn't installed."""
+        if self._t is None:
+            if importlib.util.find_spec("tapo") is None:
+                return None
+            from tapo import ApiClient
+            acct = read_shared("tapo")
+            try:
+                self._t = await ApiClient(acct.get("username") or "", acct.get("password") or "",
+                                          self.TPAP_TIMEOUT_S).p100(str(self.raw.get("host")))
+            except Exception as x:
+                raise PlugError("this plug speaks only Tapo's own protocol now (Third-Party Compatibility hasn't "
+                                f"reached it), and it didn't take the Tapo account that way ({str(x)[:120]})") from x
+            log.warning("plug %s (%s) speaks only TPAP now (Third-Party Compatibility hasn't reached it): worked "
+                        "through the tapo library", self.pid, self.raw.get("host"))
+        return self._t
+
+    async def _do(self, kasa_fn, tapo_fn):
+        """``kasa_fn(device)``, or ``tapo_fn(handler)`` for a plug that announces only TPAP. Once on the tapo
+        library it stays there until a call fails; then, in the same call, the plug is asked again what it speaks
+        (it may have restarted, or gone back to KLAP)."""
+        for first in (True, False):
+            kept = self._t is not None
+            if not kept:
+                try:
+                    return await self._run(kasa_fn)
+                except TpapOnly:
+                    if await self._tpap() is None:
+                        raise
+            try:
+                return await tapo_fn(self._t)
+            except Exception as x:
+                self._t = None
+                if not (kept and first):
+                    raise PlugError(f"the plug didn't answer ({str(x)[:160] or type(x).__name__})") from x
+
     async def get(self) -> bool:
-        async def go(d):
+        async def kasa(d):
             await d.update()
             return bool(d.is_on)
-        return await self._run(go)
+
+        async def tapo(t):
+            return bool((await t.get_device_info()).device_on)
+        return await self._do(kasa, tapo)
 
     async def set(self, on: bool) -> None:
-        await self._run(lambda d: d.turn_on() if on else d.turn_off())
+        await self._do(lambda d: d.turn_on() if on else d.turn_off(), lambda t: t.on() if on else t.off())
 
     async def about(self) -> dict:
         """Its name in the Tapo app, model and state (Find plugs shows them)."""
-        async def go(d):
+        async def kasa(d):
             await d.update()
             return {"name": d.alias, "model": d.model, "on": bool(d.is_on)}
+
+        async def tapo(t):
+            i = await t.get_device_info()
+            return {"name": getattr(i, "nickname", None), "model": getattr(i, "model", None), "on": bool(i.device_on)}
         try:
-            return await self._run(go)
+            return await self._do(kasa, tapo)
         finally:
-            if self._d is not None:
-                try:
-                    await self._d.disconnect()
-                except Exception:
-                    pass
-                self._d = None
+            await self._drop()
+            self._t = None
 
 
 class HomeKitDriver(Driver):

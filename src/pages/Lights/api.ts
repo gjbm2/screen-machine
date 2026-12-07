@@ -68,6 +68,17 @@ export interface IdentifyResult {
   why?: string;
 }
 
+/** What a set-up of a shared DMX box did (show_service artnet_lan.Nodes.reconfigure). */
+export interface BoxSetup {
+  ok: boolean;
+  /** nothing | moved, or why not: other_box | no_answer | no_helper | no_network | ... */
+  did: string;
+  words: string;
+  auto?: boolean;
+  /** When it ran (s since 1970). */
+  at?: number;
+}
+
 export class LightsApi {
   /** room_service's address (the Room page's). */
   readonly roomUrl: string;
@@ -77,11 +88,17 @@ export class LightsApi {
   }
 
   /** show_service's rig routes (through room_service's /show pass-through). */
-  private json<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
-    return this.request<T>(method, `${this.roomUrl}/show/api/v1/rig${path}`, body, signal);
+  private json<T>(method: string, path: string, body?: unknown, signal?: AbortSignal, timeoutMs?: number): Promise<T> {
+    return this.request<T>(method, `${this.roomUrl}/show/api/v1/rig${path}`, body, signal, timeoutMs);
   }
 
-  private async request<T>(method: string, url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  private async request<T>(
+    method: string,
+    url: string,
+    body?: unknown,
+    signal?: AbortSignal,
+    timeoutMs: number = REQUEST_TIMEOUT_MS,
+  ): Promise<T> {
     const ac = new AbortController();
     const onAbort = () => ac.abort();
     signal?.addEventListener("abort", onAbort);
@@ -90,7 +107,7 @@ export class LightsApi {
     const timer = setTimeout(() => {
       timedOut = true;
       ac.abort();
-    }, REQUEST_TIMEOUT_MS);
+    }, timeoutMs);
     try {
       const res = await fetch(url, {
         method,
@@ -120,7 +137,7 @@ export class LightsApi {
       return parsed as T;
     } catch (e) {
       if (e instanceof LightsApiError) throw e;
-      if (timedOut) throw new LightsApiError(0, "network", `no reply in ${REQUEST_TIMEOUT_MS / 1000} s`);
+      if (timedOut) throw new LightsApiError(0, "network", `no reply in ${timeoutMs / 1000} s`);
       if (e instanceof DOMException && e.name === "AbortError") throw e;
       throw new LightsApiError(0, "network", e instanceof Error ? e.message : String(e));
     } finally {
@@ -140,6 +157,19 @@ export class LightsApi {
    *  address and a ready label; `words` says so when none answered. It listens about 1.5 s. */
   findBoxes(signal?: AbortSignal) {
     return this.json<FoundBoxes>("GET", "/nodes/find", undefined, signal);
+  }
+
+  /** A DMX box shared with other networks gets this site's address, universe and name again (show_service
+   *  artnet_lan.Nodes.reconfigure). It answers when the box has, or after about 20 s. `force`: send the address even
+   *  though another Art-Net box answered. */
+  reconfigureBox(id: string, force = false) {
+    return this.json<BoxSetup>(
+      "POST",
+      `/nodes/${encodeURIComponent(id)}/reconfigure`,
+      force ? { force: true } : undefined,
+      undefined,
+      40_000,
+    );
   }
 
   /** The kinds of light it can drive (read with lib.typesFrom). */

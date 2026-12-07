@@ -236,8 +236,8 @@ the laptop's fixtures.yaml swaps gigbar-a's. If that unit gets another start add
 ### 2.4 PC22: the node on the house LAN (done 29 Nov)
 
 1. **The node:** static `192.168.1.5/24` (no gateway), universe 1 (Port-Address 1), Ethernet to the house LAN
-   (USB is power only; it keeps its settings through a power cycle, checked 29 Nov). MAC `02:4d:48:a8:01:f0`, short
-   name `CR011R_001`. The UniFi DHCP pool is .6-.254 (Spectre `GET /api/router/dhcp` shows it), so .5 is never handed
+   (USB is power only; it keeps its settings through a power cycle, checked 29 Nov). Short name `CR011R_001`. Its
+   MAC follows its address (`02:4d:48:a8:01:05` at .5, `...:01:f0` at .240), so it is matched by name. The UniFi DHCP pool is .6-.254 (Spectre `GET /api/router/dhcp` shows it), so .5 is never handed
    out and needs no reservation. Nothing held .2-.5 when it was picked.
 2. finsbury's fixtures.yaml: `nodes.node-dmx` (`last_ip: 192.168.1.5`) and `outputs.dmx-a.node: node-dmx`, with
    `gigbar-view` still in `also_nodes`. `node: previz` sends nothing again.
@@ -249,9 +249,25 @@ the laptop's fixtures.yaml swaps gigbar-a's. If that unit gets another start add
 
 ### 2.5 Moving the node between the laptop and PC22
 
-The node keeps its address and universe when you unplug it. Each machine expects it at its own address, so move it
-with `tools/artnet_node_setup.py`, run as **Windows Python** (`py -3.12`) on the machine it's now plugged into. Run it
-while nothing else holds Windows udp 6454 (stop the virtual node first if it's on 6454, as on the laptop).
+The node keeps its address and universe when you unplug it, and each machine expects it at its own address.
+
+**The app does it (5 Dec).** The node is marked as shared in each deployment's fixtures.yaml (`nodes.node-dmx.reconfigure:
+{prefix: 24, via: gigbar-view}`). Plug it in, and either:
+
+- **do nothing:** when a mode that uses these lights starts and the box isn't answering, show_service sets it up for
+  this network by itself (at once, then again after 30, 60, 120 and every 300 s while it stays silent);
+- **or ask:** Light setup (`/settings/lights`) shows "The DMX box isn't answering" with **Set it up for this
+  network** (`POST /show/api/v1/rig/nodes/node-dmx/reconfigure`). It takes about 4 s.
+
+It gives the box this deployment's `last_ip` and mask, dmx-a's universe, and its name (`match.short_name`) where they
+differ. A box that already answers at its address is left alone. The address goes as a broadcast ArtIpProg, sent on by
+the virtual node on the Windows side (its card must be running: on PC22 it also carries the box's answers back). It is
+never sent while another Art-Net box answers on the wire, because that one would move too; the page then offers
+"Send it anyway". Tested on PC22, 5 Dec, with the box back from another network: answering at 192.168.1.5 in 4 s.
+**The laptop's half hasn't run there yet** (it needs the laptop's virtual node restarted with this code).
+
+**By hand**, if the app can't: `tools/artnet_node_setup.py`, run as **Windows Python** (`py -3.12`) on the machine the
+node is now plugged into. Run it while nothing else holds Windows udp 6454 (stop the virtual node first).
 
 The trick is the **broadcast**: `--node 255.255.255.255` with `--from` set to this machine's own address. The
 Pknight takes a broadcast ArtIpProg even from another subnet, so **neither machine's network settings change**.

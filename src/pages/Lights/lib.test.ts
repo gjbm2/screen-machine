@@ -18,6 +18,7 @@ import {
   placementWords,
   problemWords,
   rigProblems,
+  sharedBoxes,
   rowsFromRig,
   statusOf,
   swatchOf,
@@ -143,6 +144,33 @@ test("problems in any shape, de-duplicated, with the registry's error first", ()
   assert.deepEqual(problemWords("one"), ["one"]);
   const p = rigProblems({ registry: { error: "bad yaml", problems: ["x"] }, problems: ["x", "y"] });
   assert.deepEqual(p, ["bad yaml", "x", "y"]);
+});
+
+test("shared DMX boxes: only nodes with a reconfigure block, answering within 15 s", () => {
+  const boxes = sharedBoxes({
+    nodes: {
+      "node-dmx": {
+        ip: "192.168.1.5",
+        short_name: "CR011R_001",
+        reply_age_s: 2.1,
+        reconfigure: { to: "192.168.1.5/24", running: false, last: { ok: true, did: "moved", words: "Done.", auto: true, at: 5 } },
+      },
+      silent: { ip: null, short_name: null, reply_age_s: 400, reconfigure: { to: "10.0.0.5/8", running: true, last: null } },
+      never: { ip: "10.0.0.6", reply_age_s: null, reconfigure: { to: "10.0.0.6/8" } },
+      "gigbar-view": { ip: "172.28.240.1", reply_age_s: 0.1, reconfigure: null },
+    },
+  });
+  assert.deepEqual(
+    boxes.map((b) => [b.id, b.answering, b.running, b.ip]),
+    [
+      ["node-dmx", true, false, "192.168.1.5"],
+      ["silent", false, true, "10.0.0.5"],
+      ["never", false, false, "10.0.0.6"],
+    ],
+  );
+  assert.deepEqual(boxes[0].last, { ok: true, did: "moved", words: "Done.", auto: true, at: 5 });
+  assert.equal(boxes[0].name, "CR011R_001");
+  assert.deepEqual(sharedBoxes(null), []);
 });
 
 test("types: channelled only, generic ones first in the server's order, then the rest by name", () => {

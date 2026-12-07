@@ -53,6 +53,7 @@ import {
   type Placeable,
 } from "./lib";
 import { AimTab } from "./AimTab";
+import { DmxBoxes } from "./DmxBox";
 import { RemoteControls } from "./RemoteControls";
 import { PlugControls } from "./PlugControls";
 import { HazerSetup } from "./Hazer";
@@ -306,6 +307,8 @@ export default function LightsPage() {
                 </Notice>
               )}
 
+              <DmxBoxes boxes={rig.boxes} api={api} place="top" onDone={rig.refresh} />
+
               {rig.rows === null ? (
                 !rig.error && (
                   <p className="flex items-center gap-2 py-3 text-base text-muted-foreground">
@@ -357,6 +360,8 @@ export default function LightsPage() {
                   );
                 })
               )}
+
+              <DmxBoxes boxes={rig.boxes} api={api} place="list" onDone={rig.refresh} />
 
               <RemoteControls api={roomApi} />
 

@@ -27,6 +27,16 @@ whose address changes with each WSL start); only ArtPollReplies are passed on, a
 controller yet, a reply is counted and dropped. A 6454 that can't be bound (someone holds it) is logged and retried
 every 30 s; the node itself runs on regardless.
 
+The broadcast helper (5 Dec): show_service in WSL can't broadcast onto the LAN, and a shared Ethernet-DMX box that comes
+back set up for another network can only be reached by a broadcast. A packet on --port that starts ``SM-Bcast`` (then
+version 1, a prefix length, the box's address on this site, and an ArtPoll or ArtIpProg) is sent on, as it is, to
+255.255.255.255:6454 from this machine's address on that network, and answered with ``SM-Bcast``, version, a status
+(0 sent, 1 this machine has no address on that network, 2 not a packet it sends on, 3 the send failed), flags (bit 0:
+udp 6454 is held here, so the boxes' replies are passed on) and the address it sent from. Nothing else is ever sent
+on, and never onto a network the box's address isn't on (show_service/artnet_lan.py, "A shared box").
+With --port 6454 (the laptop) the boxes' ArtPollReplies land on the node's own socket: they are passed on to the socket
+the controller's polls and frames come from, which it reads, so no --relay-replies is needed there.
+
 The views: http://127.0.0.1:8705/ (the board, gigbar.html) and /3d (gigbar3d.html, three.js), beside this file. GET /status is the node's state as JSON.
 Standard library only (Windows Python 3.12).
 """
@@ -38,6 +48,7 @@ import base64
 import collections
 import hashlib
 import http.server
+import ipaddress
 import json
 import logging
 import pathlib
@@ -51,10 +62,16 @@ import time
 HERE = pathlib.Path(__file__).resolve().parent
 ARTNET_ID = b"Art-Net\x00"
 OP_POLL, OP_POLL_REPLY, OP_DMX, OP_ADDRESS = 0x2000, 0x2100, 0x5000, 0x6000
+OP_IPPROG = 0xF800
+BCAST_MAGIC = b"SM-Bcast"           # the broadcast helper (module doc; show_service/artnet_lan.py build_relay)
+BCAST_VER = 1
+BCAST_OPS = (OP_POLL, OP_IPPROG)    # all it sends on
+BCAST_SENT, BCAST_NO_INTERFACE, BCAST_NOT_ALLOWED, BCAST_FAILED = 0, 1, 2, 3
+BCAST_HEARS = 0x01
 PROT_VER = 14
 ESTA_PROTOTYPE = 0x7FF0             # ESTA's range for prototypes and experiments
 AC_FAIL = {0x08: "hold", 0x09: "zero", 0x0A: "full", 0x0B: "scene"}
-VERSION = "1.0"
+VERSION = "1.1"
 #: the views' scripts, served from beside this file (three.js vendored: tools/virtual_node/vendor/three, MIT)
 STATIC = {"/gigbar_model.js": "gigbar_model.js", "/vendor/three/three.module.js": "vendor/three/three.module.js",
           "/vendor/three/three.core.js": "vendor/three/three.core.js"}
@@ -152,7 +169,10 @@ class Node:
         self.sock: socket.socket | None = None
         self.cond = threading.Condition()
         self.controller: str | None = None           # the address the latest ArtPoll/ArtDmx came from (the relay's target)
+        self.controller_addr: tuple[str, int] | None = None   # ... and its port: where replies heard on our own 6454 go
         self.relay = {"bound": False, "error": None, "rx": 0, "tx": 0, "dropped": 0, "last_from": None, "age_t": None}
+        self.bcast = {"sent": 0, "refused": 0, "last": None}   # the broadcast helper
+        self.bcast_from: set[str] = set()            # this machine's addresses it has broadcast from
 
     # -- UDP ---------------------------------------------------------------------------------------------------------------
     def serve_udp(self) -> None:
@@ -170,13 +190,22 @@ class Node:
                 log.warning("udp: %s", e)
                 time.sleep(0.2)
                 continue
+            if data.startswith(BCAST_MAGIC):
+                self.controller, self.controller_addr = addr[0], addr
+                self.on_broadcast(data, addr)
+                continue
             p = parse(data)
             if p is None:
                 self.ignored += 1
                 continue
             op, pkt = p
+            if op == OP_POLL and addr[0] in self.bcast_from:
+                continue                                     # our own broadcast poll, heard on our own udp 6454
             if op in (OP_DMX, OP_POLL):
-                self.controller = addr[0]
+                self.controller, self.controller_addr = addr[0], addr
+            if op == OP_POLL_REPLY and self.hears_here():
+                self.pass_reply(data, addr)                  # another box's answer, on our own udp 6454 (the laptop)
+                continue
             if op == OP_DMX:
                 self.on_dmx(pkt, addr)
             elif op == OP_POLL:
@@ -226,6 +255,65 @@ class Node:
                 except OSError as e:
                     self.relay["dropped"] += 1
                     log.warning("reply relay: to %s:%d failed: %s", c, self.a.relay_replies, e)
+
+    def hears_here(self) -> bool:
+        """--port is 6454 itself (the laptop): the boxes' ArtPollReplies land on our own socket."""
+        return self.a.port == 6454
+
+    def pass_reply(self, data: bytes, addr: tuple[str, int]) -> None:
+        """Another box's ArtPollReply on our own udp 6454: on to the controller's own socket (the one its polls and
+        frames come from), which it reads. Never our own reply, and never back to where it came from."""
+        c = self.controller_addr
+        if c is None or c[0] == addr[0] or data[201:207] == self.mac:
+            self.relay["dropped"] += 1
+            return
+        self.relay.update(rx=self.relay["rx"] + 1, last_from=addr[0], age_t=time.monotonic())
+        try:
+            self.sock.sendto(data, c)
+            self.relay["tx"] += 1
+        except OSError as e:
+            self.relay["dropped"] += 1
+            log.warning("reply pass-on: to %s:%d failed: %s", c[0], c[1], e)
+
+    def on_broadcast(self, data: bytes, addr: tuple[str, int]) -> None:
+        """The broadcast helper (module doc): send the wrapped ArtPoll or ArtIpProg to 255.255.255.255:6454 from this
+        machine's address on the box's network, and answer with what happened."""
+        status, src, op = BCAST_NOT_ALLOWED, "0.0.0.0", None
+        try:
+            p = parse(data[14:]) if len(data) > 14 and data[8] == BCAST_VER else None
+            if p is not None and p[0] in BCAST_OPS:
+                op = p[0]
+                target = socket.inet_ntoa(data[10:14])
+                net = ipaddress.ip_network(f"{target}/{data[9]}", strict=False)
+                src = local_ip_towards(target)
+                if src == "0.0.0.0" or ipaddress.ip_address(src) not in net:
+                    status = BCAST_NO_INTERFACE                 # never onto a network the box's address isn't on
+                else:
+                    tx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                    try:
+                        tx.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+                        tx.bind((src, 0))
+                        self.bcast_from.add(src)
+                        tx.sendto(p[1], ("255.255.255.255", 6454))
+                        status = BCAST_SENT
+                    finally:
+                        tx.close()
+        except (OSError, ValueError) as e:
+            status = BCAST_FAILED
+            log.warning("broadcast helper: %s", e)
+        word = {BCAST_SENT: "sent", BCAST_NO_INTERFACE: "no address on that network", BCAST_NOT_ALLOWED: "not sent on",
+                BCAST_FAILED: "send failed"}[status]
+        self.bcast["sent" if status == BCAST_SENT else "refused"] += 1
+        self.bcast["last"] = {"op": None if op is None else f"0x{op:04x}", "from": src, "for": addr[0], "word": word,
+                              "t": time.monotonic()}
+        if op != OP_POLL or status != BCAST_SENT:               # a poll every few seconds isn't worth a log line
+            log.info("broadcast helper: %s from %s for %s: %s", "ArtIpProg" if op == OP_IPPROG else f"op {op}", src,
+                     addr[0], word)
+        hears = BCAST_HEARS if ((self.relay["bound"] and self.a.relay_replies) or self.hears_here()) else 0
+        try:
+            self.sock.sendto(BCAST_MAGIC + bytes([BCAST_VER, status, hears]) + socket.inet_aton(src), addr)
+        except OSError as e:
+            log.warning("broadcast helper: ack to %s failed: %s", addr[0], e)
 
     def on_dmx(self, pkt: bytes, addr: tuple[str, int]) -> None:
         d = parse_dmx(pkt)
@@ -327,8 +415,14 @@ class Node:
                            "other_universes": dict(self.other.most_common(8)), "ignored": self.ignored,
                            "polls": self.polls, "replies": self.replies, "artaddress": self.addresses},
                 "dmx": {"frame": self.frame, "lost": self.lost},
-                "relay": None if not self.a.relay_replies else {
-                    "to": f"{self.controller}:{self.a.relay_replies}" if self.controller else None,
+                "broadcast": {"sent": self.bcast["sent"], "refused": self.bcast["refused"],
+                              "last": None if self.bcast["last"] is None else {
+                                  **{k: v for k, v in self.bcast["last"].items() if k != "t"},
+                                  "age_s": round(now - self.bcast["last"]["t"], 1)}},
+                "relay": None if not (self.a.relay_replies or self.hears_here()) else {
+                    "to": (f"{self.controller}:{self.a.relay_replies}" if self.a.relay_replies else
+                           f"{self.controller_addr[0]}:{self.controller_addr[1]}" if self.controller_addr else None)
+                    if self.controller else None,
                     **{k: v for k, v in self.relay.items() if k != "age_t"},
                     "age_s": None if self.relay["age_t"] is None else round(now - self.relay["age_t"], 1)}}
 

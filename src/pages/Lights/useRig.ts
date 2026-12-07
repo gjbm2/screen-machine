@@ -14,6 +14,8 @@ import {
   parseSpace,
   placeablesFromRig,
   rigProblems,
+  sharedBoxes,
+  type SharedBox,
   rowsFromRig,
   typesFrom,
   type LightRow,
@@ -34,6 +36,8 @@ export interface RigState {
   ui: LightsUi;
   /** The registry's own problems (a hand-file clash, a bad entry), in its words. */
   problems: string[];
+  /** The DMX boxes that are shared with other networks, and whether each answers here. */
+  boxes: SharedBox[];
   /** The rig isn't running (enabled: false), with its reason. */
   off: string | null;
   error: string | null;
@@ -48,6 +52,7 @@ export function useRig(api: LightsApi): RigState {
   const [all, setAll] = useState<Placeable[]>([]);
   const [ui, setUi] = useState<LightsUi>(LIGHTS_UI_DEFAULT);
   const [problems, setProblems] = useState<string[]>([]);
+  const [boxes, setBoxes] = useState<SharedBox[]>([]);
   const [off, setOff] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [at, setAt] = useState<number | null>(null);
@@ -78,6 +83,7 @@ export function useRig(api: LightsApi): RigState {
           setAll(placeablesFromRig(rig));
           setUi(lightsUiFrom(rig));
           setProblems(rigProblems(rig));
+          setBoxes(sharedBoxes(rig));
           setError(null);
           setAt(Date.now());
         } catch (e) {
@@ -111,7 +117,7 @@ export function useRig(api: LightsApi): RigState {
   }, [api]);
 
   const refresh = useCallback(() => kick.current(), []);
-  return { rows, all, ui, problems, off, error, at, refresh };
+  return { rows, all, ui, problems, boxes, off, error, at, refresh };
 }
 
 export interface TypesState {

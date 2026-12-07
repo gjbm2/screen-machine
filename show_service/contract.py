@@ -2074,6 +2074,8 @@ class NodeConfig(TypedDict):
     full_512: bool                 # send all 512 channels (default false: up to the highest patched channel, even)
     failsafe: Optional[str]        # FAILSAFE_MODES, sent once as ArtAddress; None: leave the node's own setting
     virtual: bool                  # previz: frames stay in memory (GET /api/v1/rig/frame), never on a socket
+    reconfigure: Optional[dict[str, Any]]   # {"prefix": 24, "via": <node id>}: a box shared with other networks is
+                                   # given last_ip/prefix, its universe and its name again (artnet_lan); None: never
 
 
 class AttrChannel(TypedDict):
@@ -2376,6 +2378,8 @@ class NodeStatus(TypedDict):
     failsafe: Optional[str]        # what the node reports (Status3), when it does
     merging: Optional[bool]
     detail: Optional[str]          # "no replies: they need ca's relay (README S5.7)", "moved: update last_ip", ...
+    reconfigure: Optional[dict[str, Any]]   # a shared box: {"to": "ip/prefix", "via", "running", "last": the last
+                                   # set-up's {ok, did, words, ip, was, universe, auto, at, took_s} | None}; else None
 
 
 class HueStatus(TypedDict):
