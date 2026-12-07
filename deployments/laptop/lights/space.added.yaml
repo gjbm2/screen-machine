@@ -6,8 +6,6 @@
 version: 1
 room: {}
 appliances:
-  hazer:
-    at: [4.7, 1.2, 0.2]
   house-1:
     at: [1.25, 2.5, 3.95]
   house-2:
@@ -17,35 +15,124 @@ appliances:
   house-4:
     at: [3.75, 7.5, 3.95]
   screen.vj:
-    at: [5.0, 5.0, 2.0]
+    at: [2.35, 10.0, 2.0]
     plane:
-      normal: [-1.0, 0.0, 0.0]
+      normal: [0.0, -1.0, 0.0]
       up: [0.0, 0.0, 1.0]
       size: [2.0, 1.125]
+  gigbar-a.spot1:
+    teach:
+    - pan: -17.88
+      tilt: 87.34
+      point: screen
+      at: [2.33, 10.0, 2.0]
+      t: '2026-12-05T15:10:33+00:00'
+    - pan: -16.6
+      tilt: 87.34
+      point: screen
+      at: [2.33, 10.0, 2.0]
+      t: '2026-12-05T15:11:48+00:00'
+    - pan: -116.6
+      tilt: 103.1
+      point: west-wall
+      at: [2.43, 0.13, 3.0]
+      t: '2026-12-05T15:15:40+00:00'
+    - pan: -75.56
+      tilt: 54.32
+      point: dance-floor
+      at: [2.64, 8.56, 0.0]
+      t: '2026-12-05T15:16:09+00:00'
+    - pan: -56.0
+      tilt: 56.83
+      point: singer
+      at: [2.46, 8.37, 1.2]
+      t: '2026-12-05T15:16:24+00:00'
+    - pan: -49.0
+      tilt: 56.83
+      point: singer
+      at: [2.46, 8.37, 1.2]
+      t: '2026-12-05T15:17:48+00:00'
+    pose:
+      at: [5.1987, 10.4271, 2.8609]
+      rot: [-0.693719, -2.376021, 0.957428]
+      tilt_offset_deg: -49.7776
+      pan_sign: 1
+      tilt_sign: 1
+      rms_deg: 5.537
+      worst_deg: 7.441
+      samples: 6
+      solved_at: '2026-12-05T15:17:48+00:00'
+  gigbar-a.spot2:
+    teach:
+    - pan: -26.08
+      tilt: 74.14
+      point: screen
+      at: [2.33, 10.0, 2.0]
+      t: '2026-12-05T15:10:34+00:00'
+    - pan: -76.0
+      tilt: 55.8
+      point: singer
+      at: [2.46, 8.37, 1.2]
+      t: '2026-12-05T15:11:28+00:00'
+    - pan: -22.84
+      tilt: 77.02
+      point: west-wall
+      at: [2.43, 0.13, 3.0]
+      t: '2026-12-05T15:12:03+00:00'
+    - pan: -118.4
+      tilt: 105.1
+      point: west-wall
+      at: [2.43, 0.13, 3.0]
+      t: '2026-12-05T15:15:41+00:00'
+    - pan: -101.71
+      tilt: 57.96
+      point: dance-floor
+      at: [2.64, 8.56, 0.0]
+      t: '2026-12-05T15:16:08+00:00'
+    - pan: -76.0
+      tilt: 55.8
+      point: singer
+      at: [2.46, 8.37, 1.2]
+      t: '2026-12-05T15:16:24+00:00'
+    - pan: -76.0
+      tilt: 50.8
+      point: singer
+      at: [2.46, 8.37, 1.2]
+      t: '2026-12-05T15:17:48+00:00'
+    pose:
+      at: [2.3896, 11.2344, 2.204]
+      rot: [1.548162, 0.248726, 0.021167]
+      tilt_offset_deg: -85.0837
+      pan_sign: -1
+      tilt_sign: 1
+      rms_deg: 10.65
+      worst_deg: 15.028
+      samples: 7
+      solved_at: '2026-12-05T15:17:49+00:00'
 points:
   screen:
     label: Karaoke screen
-    at: [5.0, 5.0, 2.0]
+    at: [2.33, 10.0, 2.0]
     from: page
   singer:
     label: Singer's spot
-    at: [3.8, 5.0, 1.2]
+    at: [2.46, 8.37, 1.2]
     from: page
   west-wall:
     label: West wall above heads
-    at: [0.0, 5.0, 3.0]
+    at: [2.43, 0.13, 3.0]
     from: page
 regions:
   dance-floor:
     label: Dance floor
     surface: floor
-    centre: [2.58, 5.0, 0.0]
-    size: [3.0, 5.0]
+    centre: [2.64, 8.56, 0.0]
+    size: [3.0, 3.0]
 surfaces: {}
 keep_out:
   keep-out-1:
     label: Keep out 1
-    centre: [5.0, 4.86, 1.97]
+    centre: [0.0, 0.35, 1.97]
     size: [0.1, 2.0, 1.0]
     groups: [movers]
 bars:
@@ -53,9 +140,4 @@ bars:
     label: Bar A
     at: [4.59, 9.61, 3.07]
     facing_deg: -118.6
-    layout: gigbar-move
-  gigbar-b:
-    label: Bar B
-    at: [4.15, 0.43, 2.5]
-    facing_deg: 122.2
     layout: gigbar-move

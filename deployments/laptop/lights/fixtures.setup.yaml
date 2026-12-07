@@ -19,10 +19,44 @@ fixtures:
     home:
       pan: -24.0
       tilt: 60.7
+    positions:
+      screen:
+        pan: -16.6
+        tilt: 87.34
+      west-wall:
+        pan: -116.6
+        tilt: 103.1
+      dance-floor:
+        pan: -75.56
+        tilt: 54.32
+      singer:
+        pan: -49.0
+        tilt: 56.83
+    limits:
+      tilt:
+      - 0.0
+      - 135.0
   gigbar-a.spot2:
     home:
       pan: -14.2
       tilt: 59.2
+    positions:
+      screen:
+        pan: -26.08
+        tilt: 74.14
+      singer:
+        pan: -76.0
+        tilt: 50.8
+      west-wall:
+        pan: -118.4
+        tilt: 105.1
+      dance-floor:
+        pan: -101.71
+        tilt: 57.96
+    limits:
+      tilt:
+      - 0.0
+      - 135.0
   gigbar-b.derby1:
     lean_deg: 38.0
   gigbar-b.laser:
