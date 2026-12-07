@@ -37,8 +37,9 @@
    "stars": 3
   },
   "scene/black_hole": {
-   "at": "2026-10-14T21:30:17+00:00",
-   "stars": 2
+   "at": "2026-12-05T17:06:57+00:00",
+   "stars": 2,
+   "reject": true
   },
   "scene/copper_bars": {
    "at": "2026-10-14T21:07:32+00:00",
@@ -61,8 +62,9 @@
    "stars": 3
   },
   "scene/dune_sea": {
-   "at": "2026-10-14T21:09:01+00:00",
-   "stars": 3
+   "at": "2026-12-05T15:42:51+00:00",
+   "stars": 3,
+   "reject": true
   },
   "scene/ferrofluid_keys": {
    "at": "2026-10-30T23:01:38+00:00",
@@ -351,8 +353,9 @@
    "stars": 1
   },
   "scene/ocean_flyover": {
-   "at": "2026-10-14T21:12:12+00:00",
-   "stars": 3
+   "at": "2026-12-05T15:42:51+00:00",
+   "stars": 3,
+   "reject": true
   },
   "scene/pendulum_wave": {
    "at": "2026-10-30T22:56:26+00:00",
@@ -375,8 +378,9 @@
    "stars": 2
   },
   "scene/reaction_diffusion": {
-   "at": "2026-10-15T00:13:06+00:00",
-   "stars": 3
+   "at": "2026-12-05T16:49:59+00:00",
+   "stars": 3,
+   "reject": true
   },
   "scene/sakura_storm": {
    "at": "2026-10-15T00:13:20+00:00",
@@ -547,12 +551,21 @@
    "stars": 3
   },
   "scene/warp_stack": {
-   "at": "2026-11-27T23:57:27+00:00",
-   "stars": 3
+   "at": "2026-12-05T16:12:32+00:00",
+   "stars": 3,
+   "reject": true
   },
   "scene/wire_terrain": {
    "at": "2026-10-15T00:13:56+00:00",
    "stars": 1
+  },
+  "scene/apollonian_foam": {
+   "reject": true,
+   "at": "2026-12-05T15:42:51+00:00"
+  },
+  "scene/fractal_zoom": {
+   "reject": true,
+   "at": "2026-12-05T16:12:32+00:00"
   }
  }
 }
