@@ -273,6 +273,11 @@ def _encoder(W, H, fps, dst):
     return subprocess.Popen(["nice", "-n", "19", "ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt",
                              "rgb24", "-s", f"{W}x{H}", "-r", f"{fps:g}", "-i", "-", "-an", "-c:v", "libx264",
                              "-preset", "veryfast" if W > 2000 else "medium", "-crf", "17", "-pix_fmt", "yuv420p",
+                             # says which colours it is in (ffmpeg's rgb24 -> yuv420p is BT.601): unmarked, a browser
+                             # takes HD and 4K for BT.709 and the clip's colours shift against its still (8 Dec; the
+                             # GPU's clips likewise, stream_service/batch_jobs/ease.py COLOUR)
+                             "-colorspace", "smpte170m", "-color_primaries", "bt709", "-color_trc", "bt709",
+                             "-color_range", "tv",
                              # capped as the GPU's HEVC is (stream_service/batch_jobs/ease.py): two TVs changing
                              # at once must fit the kiosk's link (owner, 30 Nov)
                              "-maxrate", "25M", "-bufsize", "50M",

@@ -7,8 +7,8 @@ The app keeps the ease itself (the curve, the pace, the rests): it sends each ou
 frame is the blend of the two source frames around x, laid onto the full-size still the clip was made from (the same
 picture as routes/clip_ease._OnTheStill: the still plus the clip's change since its first frame, upscaled, and where
 the clip really moves the upscaled clip itself) or, without a still, the frame at its own size. It is converted to NV12
-(BT.601 limited range, untagged, as ffmpeg's rgb24 -> yuv420p gave the CPU's clips) and encoded by the GPU's NVENC
-without leaving it; ffmpeg only puts the HEVC stream in the MP4.
+(BT.601 limited range, as ffmpeg's rgb24 -> yuv420p gives the CPU's clips) and encoded by the GPU's NVENC without
+leaving it; ffmpeg only puts the HEVC stream in the MP4, and marks it BT.601 (COLOUR, below).
 
 args: {src, still (or null), dst, fps, frames, k}: k, the clip's size over the size the mask and the motion were
 tuned on (clip_ease.mask_scale: 2 for a clip upscaled to 2688x1536), so both mean what they did. Writes dst (via a temp file beside it, so a job killed for a live TV
@@ -28,6 +28,12 @@ POOL_BYTES = 1_536 * 2**20     # the job's CuPy pool (one 4K job: ~0.3 GB)
 # plays smoothly over the same link. Measured on a 30 Nov transition: 46.3 dB luma against the H.264 file (worst
 # frame 42.4), SSIM 0.995, 40% of the size. (Was H.264 at 40 Mbit/s with qmax 19, as x264 crf 17.)
 CODEC = "hevc"
+# The stream says which colours it is in (owner, 8 Dec: "the colour grading changes subtly but noticeably whenever
+# each transition begins"): a browser takes an unmarked HD or 4K video for BT.709, so these BT.601 clips showed reds
+# towards orange and greens duller than the still under them (measured in Chromium on a chart: up to 20/255 out
+# unmarked, 2/255 marked). BT.601 matrix, BT.709 primaries and transfer, limited range. Also in routes/clip_ease.py;
+# tools/retag_clips.py marks the clips made before this.
+COLOUR = "colour_primaries=1:transfer_characteristics=1:matrix_coefficients=6:video_full_range_flag=0"
 ENC = {"preset": "P5", "tuning_info": "high_quality", "rc": "vbr", "bitrate": "25000000", "maxbitrate": "50000000",
        "vbvbufsize": "50000000", "aq": "8"}
 LOW, HIGH = 3.0, 12.0          # as clip_ease._OnTheStill: change (0-255, smoothed) below which the still shows, above
@@ -201,7 +207,7 @@ def run(args: dict, progress) -> None:
             write(enc.EndEncode())
         frame(n - 1)                    # read on to the end, so the motion counts the whole clip
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-framerate", f"{fps:g}", "-f", CODEC, "-i", tmp_es, "-c", "copy",
-                        "-tag:v", "hvc1", "-movflags", "+faststart", tmp], check=True)   # hvc1: Safari's tag
+                        "-bsf:v", f"{CODEC}_metadata={COLOUR}", "-tag:v", "hvc1", "-movflags", "+faststart", tmp], check=True)   # hvc1: Safari's tag
         os.replace(tmp, dst)
         with open(dst + ".json", "w") as f_:
             json.dump({"motion": motion}, f_)

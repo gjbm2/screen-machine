@@ -43,3 +43,18 @@ def test_a_loop_joins_itself(tmp_path):
     f = np.frombuffer(raw, np.uint8).reshape(-1, h, w, 3).astype(np.float32)
     steps = [np.abs(b - a).mean() for a, b in zip(f, f[1:])]
     assert np.abs(f[0] - f[-1]).mean() <= max(steps) * 1.2
+
+
+def test_a_clip_says_which_colours_it_is_in(tmp_path):
+    """The eased file is marked BT.601 (as it is encoded): unmarked, a browser takes HD and 4K for BT.709 and the
+    clip's colours shift against its still (owner, 8 Dec)."""
+    import subprocess
+    from routes.clip_ease import loop_crossfade
+    src, dst = tmp_path / "in.mp4", tmp_path / "out.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=160x96:r=30:d=2",
+                    "-pix_fmt", "yuv420p", str(src)], check=True)
+    loop_crossfade(str(src), str(dst), 0.5)
+    got = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                          "stream=color_space,color_range", "-of", "csv=p=0", str(dst)],
+                         capture_output=True, text=True, check=True).stdout.strip()
+    assert got == "tv,smpte170m"

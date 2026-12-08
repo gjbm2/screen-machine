@@ -5,7 +5,9 @@
 // picture, as the TV page does (or cross-fades when the pair has none), then rests a moment. Nothing is sent to the TVs.
 //
 // No flicker between steps: every picture is in the page from the start (stacked, only the current one shown), so a
-// change never waits on a load; the clip is shown only once it is actually playing, over the picture it starts from.
+// change never waits on a load; the clip fades in once it is actually playing, over the picture it starts from, as it
+// does on the TVs (owner, 8 Dec: "I'd have expected a smooth cross-fade between still and mp4"; it cut in at once, so
+// any difference between the drawn clip and its picture showed as a jump).
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { ChevronLeft, ChevronRight, Maximize, Minimize, Pause, Play, RotateCcw, X } from "lucide-react";
@@ -29,6 +31,7 @@ interface DayReplay {
 
 const DWELL_MS = 1000; // the rest on each picture, as the screens' replay (owner, 1 Dec: shorter)
 const FADE_MS = 1500; // a change without a transition
+const IN_MS = 1200; // the clip's fade in over the picture it starts from (the TV page's TransitionLayer IN_MS)
 const OUT_MS = 1800; // the fade off a transition's last frame onto the picture (the TV page's TransitionLayer OUT_MS)
 const CLIP_MS = 15000; // a clip whose length isn't known (transitions.PLAY_S)
 
@@ -345,11 +348,10 @@ export function ReplayDayModal({
                   onEnded={clipEnded}
                   onError={() => (phase === "transition" ? clipEnded() : undefined)}
                   className={cn(
-                    "absolute inset-0 z-30 h-full w-full object-contain ease-in-out",
-                    phase === "out" ? "transition-opacity" : "",
+                    "absolute inset-0 z-30 h-full w-full object-contain transition-opacity ease-in-out",
                     phase === "out" ? (fadeOn ? "opacity-0" : "opacity-100") : clipOn ? "opacity-100" : "opacity-0",
                   )}
-                  style={phase === "out" ? { transitionDuration: `${OUT_MS / speed}ms` } : undefined}
+                  style={{ transitionDuration: `${(phase === "out" ? OUT_MS : IN_MS) / speed}ms` }}
                 />
               )}
               {/* the next clip, fetched ahead */}
