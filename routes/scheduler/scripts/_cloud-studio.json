@@ -1,0 +1,1030 @@
+{
+ "final_actions": {
+  "instructions_block": []
+ },
+ "initial_actions": {
+  "instructions_block": []
+ },
+ "prevent_unload": true,
+ "triggers": [
+  {
+   "days": [
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday"
+   ],
+   "scheduled_actions": [
+    {
+     "time": "03:00",
+     "trigger_actions": {
+      "instructions_block": [
+       {
+        "action": "throw_event",
+        "event": "Get_inspiration"
+       }
+      ]
+     }
+    },
+    {
+     "time": "04:15",
+     "trigger_actions": {
+      "instructions_block": [
+       {
+        "action": "throw_event",
+        "event": "Studio_check"
+       }
+      ]
+     }
+    }
+   ],
+   "type": "day_of_week"
+  },
+  {
+   "type": "event",
+   "value": "Develop_work",
+   "trigger_actions": {
+    "important": true,
+    "instructions_block": [
+     {
+      "action": "log",
+      "message": "** The studio: developing today's seed into a body of work **"
+     },
+     {
+      "action": "set_var",
+      "var": "studio_artists",
+      "input": {
+       "var_ref": "studio_artists"
+      },
+      "default": [
+       "Painter of rooms: You paint interiors and the people who have just left them (the line of Hammershoi, Vuillard, Hopper, Mamma Andersson). You start from light on a surface. Slow, tender, uneasy.",
+       "Satirist: You draw manners, money, crowds and class (the line of Hogarth, Daumier, Grosz, Steinberg, Grayson Perry). You start from something overheard. Funny first, cruel second, fond underneath.",
+       "Maker of wrong objects: You make one ordinary thing wrong (the line of Magritte, Meret Oppenheim, Cornell, Erwin Wurm, Cornelia Parker). You start from an object on a table. Deadpan, witty, quietly disturbing.",
+       "Walker of land: You make work about land as it is used and weather as an event (the line of Constable, Paul Nash, Richard Long, Burtynsky, Ingrid Pollard). You start from a place you have stood in.",
+       "Colourist: You work in colour, interval and rhythm with little or no subject (the line of Hilma af Klint, Albers, Bridget Riley, Howard Hodgkin, Etel Adnan). You start from two colours that should not work together. Feeling without story."
+      ]
+     },
+     {
+      "action": "set_var",
+      "var": "studio_moves",
+      "input": {
+       "var_ref": "studio_moves"
+      },
+      "default": [
+       "Come at it from the side: the thing next to the subject, not the subject.",
+       "One detail stands for the whole.",
+       "Its aftermath: what is left when it is over.",
+       "Take it too literally.",
+       "Move it to another time, scale or room.",
+       "The wrong genre for it: treat it in a manner made for something else.",
+       "Who is usually left out of its picture.",
+       "What it costs and who pays, shown without comment.",
+       "Make it funny, and mean it.",
+       "Make it tender, with nothing sweet in it."
+      ]
+     },
+     {
+      "action": "set_var",
+      "var": "studio_visitors",
+      "input": {
+       "var_ref": "studio_visitors"
+      },
+      "default": [
+       "You want pressure and risk. You hate illustration, emblems, and cleverness used up in one glance.",
+       "You live with pictures for years. You protect tenderness, humour, beauty and mystery, and you hate work that shouts, sneers, or is brutal for effect. You ask what it still gives on the tenth glance, and whether anyone would be moved."
+      ]
+     },
+     {
+      "action": "set_var",
+      "var": "studio_voters",
+      "input": {
+       "var_ref": "studio_voters"
+      },
+      "default": [
+       "a surgeon in her fifties who reads history and has no patience for art talk",
+       "a nineteen-year-old art student, easily bored, allergic to anything that looks like an advert",
+       "a retired structural engineer who distrusts modern art but looks hard at how things are made",
+       "a novelist in his forties who notices people and what rooms say about them"
+      ]
+     },
+     {
+      "action": "set_var",
+      "var": "studio_finals",
+      "input": {
+       "value": []
+      }
+     },
+     {
+      "action": "set_var",
+      "var": "studio_titles",
+      "input": {
+       "value": []
+      }
+     },
+     {
+      "action": "set_var",
+      "var": "studio_media",
+      "input": {
+       "value": []
+      }
+     },
+     {
+      "action": "set_var",
+      "var": "studio_votes",
+      "input": {
+       "value": []
+      }
+     },
+     {
+      "action": "set_var",
+      "var": "studio_pick",
+      "input": {
+       "value": "-1"
+      }
+     },
+     {
+      "action": "set_var",
+      "var": "studio_ok",
+      "input": {
+       "value": ""
+      }
+     },
+     {
+      "action": "reason",
+      "reasoner": "studio_research",
+      "text_input": "The seed: {{ inspiration }}",
+      "task": "studio",
+      "output_vars": [
+       "studio_notes"
+      ]
+     },
+     {
+      "action": "reason",
+      "reasoner": "studio_obvious",
+      "text_input": "The seed: {{ inspiration }}",
+      "task": "studio",
+      "output_list": "studio_obvious"
+     },
+     {
+      "action": "for_each",
+      "items": "range(studio_artists|length)",
+      "as": "ai",
+      "index_as": "_aii",
+      "instructions_block": [
+       {
+        "action": "set_var",
+        "var": "_prop",
+        "input": {
+         "value": ""
+        }
+       },
+       {
+        "action": "set_var",
+        "var": "_v0",
+        "input": {
+         "value": ""
+        }
+       },
+       {
+        "action": "set_var",
+        "var": "_v1",
+        "input": {
+         "value": ""
+        }
+       },
+       {
+        "action": "set_var",
+        "var": "_title",
+        "input": {
+         "value": ""
+        }
+       },
+       {
+        "action": "set_var",
+        "var": "_work",
+        "input": {
+         "value": ""
+        }
+       },
+       {
+        "action": "set_var",
+        "var": "_medium",
+        "input": {
+         "value": ""
+        }
+       },
+       {
+        "action": "reason",
+        "reasoner": "studio_way_in",
+        "text_input": "Your practice. {{ studio_artists[ai|int] }}\nYour move today: {{ studio_moves[(now().timetuple().tm_yday * 3 + ai|int) % (studio_moves|length)] }}\nPictures: {{ ring_n }}\nYour own recent work (nothing like these): {% for k, v in (studio_bank or {}).items() if ('| ' ~ studio_artists[ai|int].split(':')[0] ~ ' |') in k %}{{ k.split('|')[2] }}; {% endfor %}\n\nThe seed: {{ inspiration }}\n\nThe researcher's notes:\n{{ studio_notes }}\n\nForbidden, the obvious responses:\n{{ (studio_obvious or []) | join('\n') }}",
+        "task": "studio",
+        "output_vars": [
+         "_prop"
+        ]
+       },
+       {
+        "action": "reason",
+        "reasoner": "studio_visit",
+        "text_input": "Your temperament. {{ studio_visitors[0] }}\n\nThe seed: {{ inspiration }}\n\nThe artist ({{ studio_artists[ai|int].split(':')[0] }}) proposes: {{ _prop }}",
+        "task": "studio",
+        "output_vars": [
+         "_v0"
+        ]
+       },
+       {
+        "action": "reason",
+        "reasoner": "studio_visit",
+        "text_input": "Your temperament. {{ studio_visitors[1] }}\n\nThe seed: {{ inspiration }}\n\nThe artist ({{ studio_artists[ai|int].split(':')[0] }}) proposes: {{ _prop }}",
+        "task": "studio",
+        "output_vars": [
+         "_v1"
+        ]
+       },
+       {
+        "action": "reason",
+        "reasoner": "studio_revise",
+        "text_input": "Your practice. {{ studio_artists[ai|int] }}\nPictures: {{ ring_n }}\n\nThe seed: {{ inspiration }}\n\nYour proposal: {{ _prop }}\n\nFirst visitor: {{ _v0 }}\n\nSecond visitor: {{ _v1 }}",
+        "task": "studio",
+        "output_vars": [
+         "_title",
+         "_work",
+         "_medium"
+        ]
+       },
+       {
+        "action": "set_var",
+        "var": "studio_titles",
+        "input": {
+         "value": "{{ _title }}"
+        },
+        "index": "{{ ai }}"
+       },
+       {
+        "action": "set_var",
+        "var": "studio_finals",
+        "input": {
+         "value": "{{ _work }}"
+        },
+        "index": "{{ ai }}"
+       },
+       {
+        "action": "set_var",
+        "var": "studio_media",
+        "input": {
+         "value": "{{ _medium }}"
+        },
+        "index": "{{ ai }}"
+       },
+       {
+        "action": "log",
+        "message": "Studio: {{ studio_artists[ai|int].split(':')[0] }} proposes '{{ _title }}' ({{ _medium }})"
+       }
+      ]
+     },
+     {
+      "action": "for_each",
+      "items": "range(studio_voters|length)",
+      "as": "vi",
+      "index_as": "_vii",
+      "instructions_block": [
+       {
+        "action": "set_var",
+        "var": "_s",
+        "input": {
+         "value": ""
+        }
+       },
+       {
+        "action": "set_var",
+        "var": "_a",
+        "input": {
+         "value": ""
+        }
+       },
+       {
+        "action": "reason",
+        "reasoner": "studio_vote",
+        "text_input": "Who you are: {{ studio_voters[vi|int] }}\n\n{% for k in range((studio_artists|length)) %}{{ k + 1 }}: {{ studio_finals[(k + vi|int + 0) % (studio_artists|length)] }}\n\n{% endfor %}",
+        "task": "studio",
+        "output_vars": [
+         "_s",
+         "_a",
+         "_said"
+        ]
+       },
+       {
+        "action": "set_var",
+        "var": "studio_votes",
+        "input": {
+         "value": "{{ ((_s|int - 1 + vi|int + 0) % (studio_artists|length)) if (_s|int >= 1 and _s|int <= (studio_artists|length)) else -1 }},{{ ((_a|int - 1 + vi|int + 0) % (studio_artists|length)) if (_a|int >= 1 and _a|int <= (studio_artists|length)) else -1 }}"
+        },
+        "index": "{{ 2 * (vi|int) }}"
+       },
+       {
+        "action": "set_var",
+        "var": "_s",
+        "input": {
+         "value": ""
+        }
+       },
+       {
+        "action": "set_var",
+        "var": "_a",
+        "input": {
+         "value": ""
+        }
+       },
+       {
+        "action": "reason",
+        "reasoner": "studio_vote",
+        "text_input": "Who you are: {{ studio_voters[vi|int] }}\n\n{% for k in range((studio_artists|length)) %}{{ k + 1 }}: {{ studio_finals[(k + vi|int + 2) % (studio_artists|length)] }}\n\n{% endfor %}",
+        "task": "studio_b",
+        "output_vars": [
+         "_s",
+         "_a",
+         "_said"
+        ]
+       },
+       {
+        "action": "set_var",
+        "var": "studio_votes",
+        "input": {
+         "value": "{{ ((_s|int - 1 + vi|int + 2) % (studio_artists|length)) if (_s|int >= 1 and _s|int <= (studio_artists|length)) else -1 }},{{ ((_a|int - 1 + vi|int + 2) % (studio_artists|length)) if (_a|int >= 1 and _a|int <= (studio_artists|length)) else -1 }}"
+        },
+        "index": "{{ 2 * (vi|int) + 1 }}"
+       }
+      ]
+     },
+     {
+      "action": "set_var",
+      "var": "studio_pick",
+      "input": {
+       "value": "{%- set n = studio_artists|length -%}{%- set ns = namespace(best=-1, score=-1) -%}{%- set off = now().timetuple().tm_yday -%}{%- for j in range(n) -%}{%- set a = (j + off) % n -%}{%- set sc = namespace(v=0) -%}{%- for vote in (studio_votes or []) if vote -%}{%- set p = (vote|string).split(',') -%}{%- if p[0]|int(-1) == a -%}{%- set sc.v = sc.v + 10 -%}{%- endif -%}{%- if p|length > 1 and p[1]|int(-1) == a -%}{%- set sc.v = sc.v + 1 -%}{%- endif -%}{%- endfor -%}{%- if studio_finals and studio_finals|length > a and studio_finals[a] and (studio_finals[a]|string|length) > 200 and sc.v > ns.score -%}{%- set ns.best = a -%}{%- set ns.score = sc.v -%}{%- endif -%}{%- endfor -%}{{ ns.best }}"
+      }
+     },
+     {
+      "action": "log",
+      "message": "Studio: the votes (stays,argue by artist's place) {{ studio_votes }}; chosen: {{ studio_artists[studio_pick|int(-1)].split(':')[0] if studio_pick|int(-1) >= 0 else 'none' }}, '{{ studio_titles[studio_pick|int(-1)] if studio_pick|int(-1) >= 0 else '' }}'"
+     },
+     {
+      "action": "set_var",
+      "var": "_prev_prompts",
+      "input": {
+       "var_ref": "day_prompts"
+      },
+      "default": ""
+     },
+     {
+      "action": "for_each",
+      "items": "[1] if (studio_pick|int(-1) >= 0) else []",
+      "as": "_if",
+      "index_as": "_ifi",
+      "instructions_block": [
+       {
+        "action": "set_var",
+        "var": "_fab",
+        "input": {
+         "value": []
+        }
+       },
+       {
+        "action": "reason",
+        "reasoner": "studio_fabricate",
+        "text_input": "Pictures: {{ ring_n }}\nMedium: {{ studio_media[studio_pick|int(-1)] }}\n\nThe work, '{{ studio_titles[studio_pick|int(-1)] }}': {{ studio_finals[studio_pick|int(-1)] }}",
+        "task": "studio",
+        "output_list": "_fab"
+       },
+       {
+        "action": "set_var",
+        "var": "day_prompts",
+        "input": {}
+       },
+       {
+        "action": "for_each",
+        "items": "range(ring_n|int)",
+        "as": "fi",
+        "index_as": "_fii",
+        "instructions_block": [
+         {
+          "action": "set_var",
+          "var": "day_prompts",
+          "input": {
+           "value": "{{ _fab[fi|int + 1] if (_fab and _fab|length > fi|int + 1) else '' }}"
+          },
+          "index": "{{ fi }}"
+         }
+        ]
+       },
+       {
+        "action": "set_var",
+        "var": "studio_ok",
+        "input": {
+         "value": "{{ 'yes' if (day_prompts is sequence and day_prompts is not string and day_prompts|length == ring_n|int and (day_prompts | select | list | length) == ring_n|int and (day_prompts | map('string') | map('length') | min) > 80) else '' }}"
+        }
+       }
+      ]
+     },
+     {
+      "action": "for_each",
+      "items": "[1] if (studio_ok == 'yes') else []",
+      "as": "_if",
+      "index_as": "_ifi",
+      "instructions_block": [
+       {
+        "action": "set_var",
+        "var": "day_workflow",
+        "input": {
+         "value": "{{ 'krea2-turbo.json' if 'photo' in ((_fab[0] if _fab else '')|string|lower) else 'qwen21.json' }}"
+        }
+       },
+       {
+        "action": "set_var",
+        "var": "a_theme",
+        "input": {
+         "value": "'{{ studio_titles[studio_pick|int(-1)] | replace(\"'\", '’') }}', by the {{ studio_artists[studio_pick|int(-1)].split(':')[0] }}: {{ studio_finals[studio_pick|int(-1)] }}"
+        }
+       },
+       {
+        "action": "set_var",
+        "var": "b_theme",
+        "input": {
+         "value": "The same body of work: its second half."
+        }
+       },
+       {
+        "action": "set_var",
+        "var": "style",
+        "input": {
+         "value": "{{ studio_media[studio_pick|int(-1)] }}"
+        }
+       },
+       {
+        "action": "set_var",
+        "var": "guidance",
+        "input": {
+         "value": "Made by the studio from the seed: {{ inspiration }}"
+        }
+       },
+       {
+        "action": "set_var",
+        "var": "day_theme_text",
+        "input": {
+         "value": "'{{ studio_titles[studio_pick|int(-1)] | replace(\"'\", '’') }}' ({{ studio_artists[studio_pick|int(-1)].split(':')[0] }}). {{ studio_finals[studio_pick|int(-1)] }} From the seed: {{ inspiration }}"
+        }
+       },
+       {
+        "action": "set_var",
+        "var": "studio_hung",
+        "input": {
+         "value": "{{ studio_artists[studio_pick|int(-1)].split(':')[0] }}: {{ studio_titles[studio_pick|int(-1)] }}"
+        },
+        "index": "{{ now().strftime('%Y-%m-%d') }}"
+       },
+       {
+        "action": "for_each",
+        "items": "range(studio_artists|length)",
+        "as": "ai",
+        "index_as": "_aii",
+        "instructions_block": [
+         {
+          "action": "set_var",
+          "var": "studio_bank",
+          "input": {
+           "value": "{{ studio_finals[ai|int] }}"
+          },
+          "index": "{{ now().strftime('%Y-%m-%d') }} | {{ studio_artists[ai|int].split(':')[0] }} | {{ studio_titles[ai|int] }}{{ ' | hung' if ai|int == studio_pick|int(-1) else '' }}"
+         }
+        ]
+       },
+       {
+        "action": "export_var",
+        "friendly_name": "A theme of the day",
+        "scope": "drawing-room",
+        "var_name": "a_theme"
+       },
+       {
+        "action": "export_var",
+        "friendly_name": "B theme of the day",
+        "scope": "drawing-room",
+        "var_name": "b_theme"
+       },
+       {
+        "action": "export_var",
+        "friendly_name": "Style of the day",
+        "scope": "drawing-room",
+        "var_name": "style"
+       },
+       {
+        "action": "export_var",
+        "friendly_name": "Generator guidance",
+        "scope": "drawing-room",
+        "var_name": "guidance"
+       },
+       {
+        "action": "log",
+        "message": "** The studio's work goes to be made: '{{ studio_titles[studio_pick|int(-1)] }}' on {{ day_workflow }} **"
+       },
+       {
+        "action": "throw_event",
+        "event": "Make_day",
+        "payload": {},
+        "scope": "cloud",
+        "single_consumer": false,
+        "ttl": "60s"
+       }
+      ]
+     },
+     {
+      "action": "for_each",
+      "items": "[1] if (studio_ok != 'yes') else []",
+      "as": "_if",
+      "index_as": "_ifi",
+      "instructions_block": [
+       {
+        "action": "log",
+        "message": "** The studio did not produce a set: the usual process makes today's **"
+       },
+       {
+        "action": "throw_event",
+        "event": "Develop_theme",
+        "payload": {},
+        "scope": "cloud",
+        "single_consumer": false,
+        "ttl": "60s"
+       }
+      ]
+     }
+    ]
+   },
+   "description": "The studio (owner, 10 Dec): research the seed, forbid the obvious, five artists propose alone, two visitors, they revise, a blind vote by two models, the prompts. If it yields no set, the usual process runs.",
+   "display_name": "Develop the day's work"
+  },
+  {
+   "trigger_actions": {
+    "important": true,
+    "instructions_block": [
+     {
+      "action": "log",
+      "message": "** Develop a  theme **"
+     },
+     {
+      "action": "reason",
+      "history_var": "history_var",
+      "output_vars": [
+       "a_theme",
+       "b_theme",
+       "style",
+       "guidance"
+      ],
+      "reasoner": "theme_and_style",
+      "text_input": "{{ ('Take as your inspiration ' ~ inspiration ~ '. ') if inspiration else '' }}The last seven days were: {{ history_var[-7:] }}"
+     },
+     {
+      "action": "export_var",
+      "friendly_name": "A theme of the day",
+      "scope": "drawing-room",
+      "var_name": "a_theme"
+     },
+     {
+      "action": "export_var",
+      "friendly_name": "B theme of the day",
+      "scope": "drawing-room",
+      "var_name": "b_theme"
+     },
+     {
+      "action": "export_var",
+      "friendly_name": "Style of the day",
+      "scope": "drawing-room",
+      "var_name": "style"
+     },
+     {
+      "action": "export_var",
+      "friendly_name": "Generator guidance",
+      "scope": "drawing-room",
+      "var_name": "guidance"
+     },
+     {
+      "action": "throw_event",
+      "event": "Commission_day",
+      "payload": {},
+      "scope": "cloud",
+      "single_consumer": false,
+      "ttl": "60s"
+     }
+    ]
+   },
+   "type": "event",
+   "value": "Develop_theme"
+  },
+  {
+   "trigger_actions": {
+    "instructions_block": [
+     {
+      "action": "log",
+      "message": "** Toggling animation state **"
+     },
+     {
+      "action": "set_var",
+      "input": {
+       "value": "{{ 'true' if animation_on|default('false') == 'false' else 'false' }}"
+      },
+      "var": "animation_on"
+     },
+     {
+      "action": "export_var",
+      "friendly_name": "Animation on",
+      "scope": "drawing-room",
+      "var_name": "animation_on"
+     },
+     {
+      "action": "log",
+      "message": "Animation is now {{ 'ON' if animation_on == 'true' else 'OFF' }}"
+     }
+    ]
+   },
+   "type": "event",
+   "value": "toggle_animation"
+  },
+  {
+   "trigger_actions": {
+    "important": true,
+    "instructions_block": [
+     {
+      "action": "log",
+      "message": "** Getting new inspiration for {{ now().strftime('%-d %B') }} **"
+     },
+     {
+      "action": "reason",
+      "history_var": "inspiration_history",
+      "output_vars": [
+       "inspiration"
+      ],
+      "reasoner": "general_reasoner",
+      "text_input": "Devise an inspiration for today’s art theme. It is {{ now().strftime('%-d %B') }}. If this date is **recognised in London or the UK for a holiday or historic event** (e.g. Christmas Day, New Year’s Day, VE Day), you may draw on that connection; otherwise, choose a fresh, creative, intriguing, or whimsical idea that lends itself to visual storytelling.{% set _recent = (inspiration_history | map(attribute='outputs') | map(attribute='inspiration') | select | list)[-14:] %}{% if _recent %} These were the themes of the last {{ _recent|length }} days: {{ _recent }}. Do not repeat any of them, and do not reuse their subjects, motifs or weather: the time of year alone is no reason to return to one.{% endif %}"
+     },
+     {
+      "action": "throw_event",
+      "event": "Develop_work",
+      "payload": {},
+      "scope": "cloud",
+      "single_consumer": false,
+      "ttl": "60s"
+     },
+     {
+      "action": "export_var",
+      "scope": "drawing-room",
+      "var_name": "inspiration"
+     }
+    ]
+   },
+   "type": "event",
+   "value": "Get_inspiration"
+  },
+  {
+   "trigger_actions": {
+    "important": true,
+    "instructions_block": [
+     {
+      "action": "log",
+      "message": "** Commissioning the day's set: {{ ring_n }} pictures, two takes each **"
+     },
+     {
+      "action": "set_var",
+      "var": "day_workflow",
+      "input": {
+       "value": ""
+      }
+     },
+     {
+      "action": "set_var",
+      "var": "day_theme_text",
+      "input": {
+       "value": ""
+      }
+     },
+     {
+      "action": "set_var",
+      "default": "",
+      "input": {
+       "var_ref": "day_prompts"
+      },
+      "var": "_prev_prompts"
+     },
+     {
+      "action": "set_var",
+      "input": {},
+      "var": "day_prompts"
+     },
+     {
+      "action": "reason",
+      "output_list": "day_prompts",
+      "reasoner": "day_set",
+      "text_input": "Pictures in the set: {{ ring_n }}. Theme A: '{{ a_theme }}'. Theme B: '{{ b_theme }}'. Style: '{{ style }}'. Guidance: {{ guidance }}. Recent prompts (make these different): {{ _prev_prompts }}"
+     },
+     {
+      "action": "terminate",
+      "mode": "block",
+      "test": "{{ not day_prompts }}"
+     },
+     {
+      "action": "throw_event",
+      "event": "Make_day",
+      "payload": {},
+      "scope": "cloud",
+      "single_consumer": false,
+      "ttl": "60s"
+     }
+    ]
+   },
+   "type": "event",
+   "value": "Commission_day"
+  },
+  {
+   "type": "event",
+   "value": "Make_day",
+   "trigger_actions": {
+    "important": true,
+    "instructions_block": [
+     {
+      "action": "log",
+      "message": "** Making the day's set: {{ ring_n }} pictures, two takes each{{ (' on ' ~ day_workflow) if day_workflow else '' }} **"
+     },
+     {
+      "action": "set_var",
+      "var": "studio_day",
+      "input": {
+       "value": "{{ now().strftime('%Y-%m-%d') }}"
+      }
+     },
+     {
+      "action": "set_var",
+      "index": "{{ now().strftime('%Y-%m-%d') }}",
+      "input": {
+       "value": "{{ day_theme_text or inspiration or Inspiration or '' }}"
+      },
+      "var": "day_themes"
+     },
+     {
+      "action": "export_var",
+      "friendly_name": "Each day's theme",
+      "scope": "drawing-room",
+      "var_name": "day_themes"
+     },
+     {
+      "action": "export_var",
+      "friendly_name": "Minutes between changes in the room",
+      "scope": "drawing-room",
+      "var_name": "ring_step_min"
+     },
+     {
+      "action": "export_var",
+      "friendly_name": "When the ring's day starts",
+      "scope": "drawing-room",
+      "var_name": "ring_day_starts"
+     },
+     {
+      "action": "export_var",
+      "friendly_name": "Screens taking turns",
+      "scope": "drawing-room",
+      "var_name": "ring_screens"
+     },
+     {
+      "action": "export_var",
+      "friendly_name": "Seconds per change in a replay",
+      "scope": "drawing-room",
+      "var_name": "replay_turn_s"
+     },
+     {
+      "action": "set_var",
+      "input": {
+       "value": "{% set m = now().hour * 60 + now().minute - (((ring_day_starts|default('07:00', true)).split(':')[0]|int) * 60 + ((ring_day_starts|default('07:00', true)).split(':')[1]|int)) %}{{ 0 if m < 0 else ((m // (ring_step_min|default(30, true)|int)) // (ring_screens|default(2, true)|int) + 1) % (ring_n|int) }}"
+      },
+      "var": "_start"
+     },
+     {
+      "action": "set_var",
+      "length": "{{ ring_n }}",
+      "var": "day_set"
+     },
+     {
+      "action": "set_var",
+      "index": "{{ ring_n|int - 1 }}",
+      "input": {
+       "value": "{{ day_set[ring_n|int - 1] or '' }}"
+      },
+      "var": "day_set"
+     },
+     {
+      "action": "set_var",
+      "input": {
+       "value": []
+      },
+      "var": "day_cands"
+     },
+     {
+      "action": "for_each",
+      "as": "i",
+      "instructions_block": [
+       {
+        "action": "set_var",
+        "input": {},
+        "var": "_pair"
+       },
+       {
+        "action": "for_each",
+        "items": "[1] if (not day_workflow) else []",
+        "as": "_if",
+        "index_as": "_ifi",
+        "instructions_block": [
+         {
+          "action": "generate",
+          "additionalProperties": "batch=2,maxwidth=3840,maxheight=2160",
+          "history_var": "prompt_history",
+          "input": {
+           "prompt": "{{ day_prompts[i] }}"
+          },
+          "output_var": "_pair",
+          "publish": false,
+          "refiner": "enrich",
+          "save_to": "{{ ring_buckets[i * (ring_buckets|length) // (ring_n|int)] if ring_buckets else '' }}"
+         }
+        ]
+       },
+       {
+        "action": "for_each",
+        "items": "[1] if (day_workflow) else []",
+        "as": "_if",
+        "index_as": "_ifi",
+        "instructions_block": [
+         {
+          "action": "generate",
+          "additionalProperties": "batch=2,maxwidth=3840,maxheight=2160",
+          "history_var": "prompt_history",
+          "input": {
+           "prompt": "{{ day_prompts[i] }}"
+          },
+          "output_var": "_pair",
+          "publish": false,
+          "refiner": "none",
+          "save_to": "{{ ring_buckets[i * (ring_buckets|length) // (ring_n|int)] if ring_buckets else '' }}",
+          "workflow": "{{ day_workflow }}"
+         }
+        ]
+       },
+       {
+        "action": "set_var",
+        "index": "{{ 2 * i }}",
+        "input": {
+         "value": "{% set t = ([_pair] if _pair is string else (_pair or [])) %}{{ t[0] if t|length > 0 else (t[0] if t else (day_set[i] or '')) }}"
+        },
+        "var": "day_cands"
+       },
+       {
+        "action": "set_var",
+        "index": "{{ 2 * i + 1 }}",
+        "input": {
+         "value": "{% set t = ([_pair] if _pair is string else (_pair or [])) %}{{ t[1] if t|length > 1 else (t[0] if t else (day_set[i] or '')) }}"
+        },
+        "var": "day_cands"
+       }
+      ],
+      "items": "(range(_start|int, ring_n|int)|list) + (range(0, _start|int)|list)"
+     },
+     {
+      "action": "set_var",
+      "input": {},
+      "var": "day_pick"
+     },
+     {
+      "action": "reason",
+      "image_inputs": "{{ day_cands }}",
+      "output_list": "day_pick",
+      "reasoner": "set_selector",
+      "text_input": "Pictures in the set: {{ ring_n }} (two takes each, {{ day_cands|length }} images). Theme A: '{{ a_theme }}'. Theme B: '{{ b_theme }}'. Style: '{{ style }}'. The prompts, in order: {{ day_prompts }}"
+     },
+     {
+      "action": "log",
+      "message": "Takes chosen: {{ day_pick }}"
+     },
+     {
+      "action": "for_each",
+      "as": "i",
+      "instructions_block": [
+       {
+        "action": "set_var",
+        "index": "{{ i }}",
+        "input": {
+         "value": "{% set k = (day_pick[i]|int) if day_pick and day_pick|length > i and day_pick[i] in ['0', '1'] else 0 %}{{ day_cands[2 * i + k] or day_cands[2 * i] or day_set[i] or '' }}"
+        },
+        "var": "day_set"
+       },
+       {
+        "action": "tag",
+        "files": "{{ day_set[i] or '' }}",
+        "tags": [
+         "approved"
+        ]
+       },
+       {
+        "action": "export_var",
+        "friendly_name": "The day's pictures",
+        "scope": "drawing-room",
+        "var_name": "day_set"
+       },
+       {
+        "action": "animate",
+        "image": "{{ day_set[i] or '' }}"
+       },
+       {
+        "action": "animate",
+        "image": "{{ day_set[(i - 1) % (ring_n|int)] or '' }}",
+        "to": "{{ day_set[i] or '' }}"
+       }
+      ],
+      "items": "(range(_start|int, ring_n|int)|list) + (range(0, _start|int)|list)"
+     },
+     {
+      "action": "animate",
+      "image": "{{ day_set[(_start|int - 1) % (ring_n|int)] or '' }}",
+      "to": "{{ day_set[_start|int] or '' }}"
+     },
+     {
+      "action": "set_var",
+      "index": "{{ now().strftime('%Y-%m-%d') }}",
+      "input": {
+       "var_ref": "day_set"
+      },
+      "var": "day_sets"
+     },
+     {
+      "action": "export_var",
+      "friendly_name": "Each day's pictures",
+      "scope": "drawing-room",
+      "var_name": "day_sets"
+     },
+     {
+      "action": "log",
+      "message": "** The day's set is made **"
+     }
+    ]
+   }
+  },
+  {
+   "description": "Files today's theme under day_themes for the room (the replay's overlay reads it).",
+   "display_name": "Share the day's theme",
+   "trigger_actions": {
+    "important": true,
+    "instructions_block": [
+     {
+      "action": "set_var",
+      "index": "{{ now().strftime('%Y-%m-%d') }}",
+      "input": {
+       "value": "{{ inspiration or Inspiration or '' }}"
+      },
+      "var": "day_themes"
+     },
+     {
+      "action": "export_var",
+      "friendly_name": "Each day's theme",
+      "scope": "drawing-room",
+      "var_name": "day_themes"
+     }
+    ]
+   },
+   "type": "event",
+   "value": "Share_theme"
+  },
+  {
+   "type": "event",
+   "value": "Studio_check",
+   "trigger_actions": {
+    "important": true,
+    "instructions_block": [
+     {
+      "action": "for_each",
+      "items": "[1] if (studio_day != now().strftime('%Y-%m-%d')) else []",
+      "as": "_if",
+      "index_as": "_ifi",
+      "instructions_block": [
+       {
+        "action": "log",
+        "message": "** No set started by 04:15: the usual process makes today's **"
+       },
+       {
+        "action": "throw_event",
+        "event": "Develop_theme",
+        "payload": {},
+        "scope": "cloud",
+        "single_consumer": false,
+        "ttl": "60s"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

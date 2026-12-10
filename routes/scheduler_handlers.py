@@ -1727,11 +1727,14 @@ def handle_reason(instruction, context, now, output, publish_destination):
             }
         
         # Use OpenAI service to process the reasoning
+        # task: which of config/llm.yaml's tasks answers (owner, 10 Dec: the studio's steps think, on a model the
+        # everyday prompt work doesn't need). Without one, the prompt task as before.
         result = routes.openai.openai_prompt(
             user_prompt=text_input,
             system_prompt=system_prompt,
             schema=schema,
-            images=image_inputs if image_inputs else None
+            images=image_inputs if image_inputs else None,
+            task=(instruction.get("task") or "prompt")
         )
         
         # If the reasoner failed to produce valid outputs, create a fallback structure

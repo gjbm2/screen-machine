@@ -365,12 +365,11 @@
               "description": "Optional: choose a post-process refinement model."
             },
             "workflow": {
-              "type": [
-                "string",
-                "null"
-              ],
               "title": "Workflow",
-              "enum": {{ ALL_WORKFLOWS | default([null]) | tojson }},
+              "anyOf": [
+                {"type": ["string", "null"], "enum": {{ ALL_WORKFLOWS | default([null]) | tojson }}},
+                {"type": "string", "pattern": "\\{\\{", "description": "A Jinja template giving a workflow's id."}
+              ],
               "description": "Optional: select a predefined generation workflow."
             },
             "publish": {
@@ -517,6 +516,11 @@
               "type": "string",
               "title": "History Variable",
               "description": "Optional: variable name where operation history will be stored. Each entry will contain timestamp, inputs, and outputs."
+            },
+            "task": {
+              "type": "string",
+              "title": "Model task",
+              "description": "Optional: which of config/llm.yaml's tasks answers (e.g. studio, a model that thinks). Without one, the everyday prompt task."
             },
             "dontwait": { "$ref": "#/definitions/dontWaitProp" }
           },

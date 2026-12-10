@@ -71,6 +71,20 @@ tasks:
       - {provider: openai, model: gpt-6-luna, options: {reasoning_effort: low}}
     timeout_s: 60                           # then the local brief (the lyric sections, the idiom by the sound) stays
     max_output_tokens: 6000
+  studio:                                   # the day's art, developed (owner, 10 Dec; the cloud schedule's
+    models:                                 # Develop_work block, by `task: studio` on its reason steps): research,
+      - provider: gemini                    # the artists' proposals, the studio visits, the prompts. About 30 calls
+        model: gemini-3.8-flash             # a night at 03:00, so the model that thinks; time doesn't matter.
+        options: {reasoning_effort: low, max_completion_tokens: 6000}
+      - {provider: openai, model: gpt-6-luna, options: {reasoning_effort: none}}   # "none": it refuses a forced
+    timeout_s: 90                           # tool with thinking on in Chat Completions (10 Dec)
+    max_output_tokens: 6000
+  studio_b:                                 # the same night's blind vote, cast a second time by the other maker's
+    models:                                 # model, so the choice isn't one model's leaning (10 Dec trial: the two
+      - {provider: openai, model: gpt-6-luna, options: {reasoning_effort: none}}   # split 3:1 opposite ways)
+      - {provider: gemini, model: gemini-3.1-flash-lite}
+    timeout_s: 60
+    max_output_tokens: 2048
   duet:                                     # who sings which karaoke line (routes/karaoke/duet.py; owner, 28 Nov):
     models:                                 # the lyrics -> a duet or not, its two voices, each line's part. Once a
       - provider: gemini                    # song, before it plays, kept beside it; checked against the recording's
