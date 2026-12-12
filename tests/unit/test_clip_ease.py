@@ -58,3 +58,44 @@ def test_a_clip_says_which_colours_it_is_in(tmp_path):
                           "stream=color_space,color_range", "-of", "csv=p=0", str(dst)],
                          capture_output=True, text=True, check=True).stdout.strip()
     assert got == "tv,smpte170m"
+
+
+def _light_path(path):
+    """Each frame's light (routes.clip_ease._light) of a video file."""
+    import subprocess
+    import numpy as np
+    from routes.clip_ease import _light, _probe
+    w, h, _ = _probe(str(path))
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                         capture_output=True, check=True).stdout
+    return [_light(f) for f in np.frombuffer(raw, np.uint8).reshape(-1, h, w, 3).astype(np.float32)]
+
+
+def test_a_frame_turned_by_one_is_as_it_is_and_up_never_clips():
+    import numpy as np
+    from routes.clip_ease import level_curve
+    assert np.allclose(level_curve(1.0), np.arange(256))
+    assert np.allclose(level_curve(0.5), np.arange(256) / 2)
+    up = level_curve(2.0)
+    assert up[0] == 0 and abs(up[255] - 255) < 1e-3 and np.all(np.diff(up) >= 0) and abs(up[10] / 10 - 2) < 0.1
+
+
+def test_a_levelled_transition_holds_its_brightness_on_a_straight_line(tmp_path):
+    """A drawn transition that dims and comes back on its way (owner, 11 Dec: "why is s screen fluctuating brightness
+    now?"): levelled, its light runs straight from its first frame's to its last's, and the two ends stay as drawn."""
+    import subprocess
+    from routes.clip_ease import ease_file
+    src, plain, level = tmp_path / "in.mp4", tmp_path / "plain.mp4", tmp_path / "level.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=160x96:r=30:d=3", "-vf",
+                    "eq=brightness='-0.3*sin(PI*t/3)-0.04*t':eval=frame", "-pix_fmt", "yuv420p", "-crf", "12",
+                    str(src)], check=True)
+    ease_file(str(src), str(plain), 4.0, 1.0, 0)
+    ease_file(str(src), str(level), 4.0, 1.0, 0, level=True)
+    a, b = _light_path(plain), _light_path(level)
+    grey = lambda x: x ** (1 / 2.2)
+
+    def off_the_line(p):     # the furthest a frame's brightness is from the straight line between the ends
+        lo, hi = min(grey(p[0]), grey(p[-1])), max(grey(p[0]), grey(p[-1]))
+        return max(max(lo - grey(x), grey(x) - hi, 0) for x in p) / grey(p[0])
+    assert off_the_line(a) > 0.15 and off_the_line(b) < 0.02
+    assert abs(b[0] - a[0]) < 0.01 * a[0] and abs(b[-1] - a[-1]) < 0.02 * a[-1]

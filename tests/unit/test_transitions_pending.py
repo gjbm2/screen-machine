@@ -100,7 +100,7 @@ def test_a_drawn_transition_gets_its_ease_however_long_the_renderers_queue_is(mo
     def run(cmd, **kw):
         timeouts.append(kw.get("timeout"))
         if cmd[0] == "nice":                         # the ease: writes its part file
-            open(cmd[-4], "wb").write(b"eased")
+            open(cmd[-5], "wb").write(b"eased")
         else:                                        # ffmpeg: the tagged copy
             open(cmd[-1], "wb").write(b"tagged")
         return _sp.CompletedProcess(cmd, 0, "", "")

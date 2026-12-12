@@ -104,6 +104,58 @@ def schedule(n, play_s, ramp_s, settle_s, fps, ramp_out_s=None):
     return frames
 
 
+# A drawn transition wanders in brightness on its way from one picture to the other (owner, 11 Dec: "why is s screen
+# fluctuating brightness now?"). The 23:30 change on south that night gave out 67%, then 101%, then 59%, then 70% of
+# its first picture's light within its 15 s, and of sixteen recent transitions most went 10-35% off the straight line
+# between their ends (two dark ones flashed to three and four times it). Levelled (`level`, the transitions), each
+# drawn frame is scaled so the clip's light runs in a straight line from its first frame's to its last's: what moves
+# still moves, and the screen doesn't dim and surge on the way. The two end frames are left exactly as drawn.
+LEVEL_SIZE = (320, 180)      # measured on the picture this small: the light of the whole, not its detail
+LEVEL_MIN, LEVEL_MAX = 0.2, 4.0   # a frame is turned down or up by no more than this (level_curve's c)
+
+
+def level_curve(c):
+    """What each 0-255 value becomes for a frame turned by c (float32 x 256). Down (c < 1): c times it. Up (c > 1):
+    c times it in the dark, bending over to keep white at white, so nothing clips. c = 1: as it is.
+    (Also stream_service/batch_jobs/ease.py _level_curve: the same curve.)"""
+    x = np.arange(256, dtype=np.float64) / 255.0
+    y = x * c if c <= 1 else 1.0 - (1.0 - x) ** c
+    return (y * 255.0).astype(np.float32)
+
+
+def _light(f):
+    """The light a picture gives out (0-1): the mean of its luma (0-255 rgb, any shape (..., 3)) as the screen shows
+    it (gamma 2.2)."""
+    y = (f[..., 0] * 0.2126 + f[..., 1] * 0.7152 + f[..., 2] * 0.0722) / 255.0
+    return float(np.mean(np.clip(y, 0.0, 1.0) ** 2.2))
+
+
+def level_gains(src, n):
+    """Each of src's first n frames' c (level_curve) for a clip whose light runs straight from frame 0's to frame
+    n-1's (even to the eye: a straight line in the grey that gives that light); None if it can't be measured."""
+    w, h = LEVEL_SIZE
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", src, "-vf", f"scale={w}:{h}:flags=area", "-f", "rawvideo",
+                          "-pix_fmt", "rgb24", "-"], capture_output=True, timeout=180).stdout
+    f = np.frombuffer(raw, np.uint8)[: len(raw) // (w * h * 3) * w * h * 3].reshape(-1, h, w, 3)[:n]
+    if len(f) < 3:
+        return None
+    grey = lambda light: light ** (1 / 2.2)
+    a, b = grey(_light(f[0].astype(np.float32))), grey(_light(f[-1].astype(np.float32)))
+    gains = [1.0]
+    for i in range(1, len(f) - 1):
+        want = (a + (b - a) * i / (len(f) - 1)) ** 2.2
+        lo, hi = LEVEL_MIN, LEVEL_MAX            # the light rises with c: halve the range onto the c that gives `want`
+        for _ in range(24):
+            c = (lo + hi) / 2
+            if _light(level_curve(c)[f[i]]) < want:
+                lo = c
+            else:
+                hi = c
+        gains.append(round((lo + hi) / 2, 4))
+    gains.append(1.0)
+    return gains + [1.0] * (n - len(gains))      # fewer frames than the container said: the held last one, as drawn
+
+
 # The GPU makes the ease when it can (owner, 23 Nov: "if we _are_ doing it locally it should be local GPU enabled"):
 # the renderer's batch queue (stream_service/batch_jobs/ease.py, on the GPU the deployment gives batch work), ~35 ms a
 # 4K frame against ~0.3 s here. A live TV on that GPU comes first (the job waits, or is restarted if the TV goes live
@@ -112,7 +164,7 @@ WAIT_LIVE_S = 480
 _idle = False   # the CPU took over from a job held back by a live TV
 
 
-def _on_gpu(src, dst, fps, frames, progress, k=1):
+def _on_gpu(src, dst, fps, frames, progress, k=1, gains=None):
     """The ease made on the renderer's GPU: how much of the picture moves, or None if the CPU must make it (no GPU
     batch here, the renderer unreachable, the job failed, or it waited WAIT_LIVE_S behind a live TV)."""
     global _idle
@@ -124,7 +176,7 @@ def _on_gpu(src, dst, fps, frames, progress, k=1):
     import smconfig
     url = smconfig.url("room").rstrip("/") + "/renderer/api/batch"
     args = {"src": os.path.abspath(src), "still": None, "dst": os.path.abspath(dst),
-            "fps": fps, "frames": frames, "k": k}
+            "fps": fps, "frames": frames, "k": k, "gains": gains}
     try:
         r = requests.post(url, json={"kind": "ease", "args": args}, timeout=10)
         if r.status_code != 202:
@@ -196,12 +248,13 @@ def cut_at(src):
 
 
 def ease_file(src, dst, play_s=30.0, ramp_s=8.0, settle_s=3.0, fps=FPS, ramp_out_s=None,
-              progress=lambda f: None):
+              progress=lambda f: None, level=False):
     """Render src (any clip) into dst on the eased curve, at its own size, at `fps`; returns how much of the picture
     moves (mean |frame - frame 0|). The clip itself, never laid onto its still (owner, 24 Nov: that overlay ghosted
     outlines where things moved a little): the TV shows the still at rest and fades to the clip only while it plays
     (src/pages/DisplayPage/art/ClipLayer.tsx). On the renderer's GPU when it can (_on_gpu), else here; `progress` is
-    told how far it is (0-1)."""
+    told how far it is (0-1). `level` (a transition): its light runs straight from its first frame's to its last's
+    (level_gains)."""
     w, h, n = _probe(src)
     cut = cut_at(src)
     if cut:
@@ -210,7 +263,8 @@ def ease_file(src, dst, play_s=30.0, ramp_s=8.0, settle_s=3.0, fps=FPS, ramp_out
         if settle_s:
             settle_s = max(settle_s, min(CUT_SETTLE_S, play_s / 2))
     frames_out = schedule(n, play_s, ramp_s, settle_s, fps, ramp_out_s)
-    motion = _on_gpu(src, dst, fps, frames_out, progress, mask_scale(w))
+    gains = level_gains(src, n) if level else None
+    motion = _on_gpu(src, dst, fps, frames_out, progress, mask_scale(w), gains)
     if motion is not None:
         return motion
     if _idle:
@@ -233,7 +287,7 @@ def ease_file(src, dst, play_s=30.0, ramp_s=8.0, settle_s=3.0, fps=FPS, ramp_out
                 return frames[read]
             read += 1
             f = np.frombuffer(buf, np.uint8).reshape(h, w, 3)
-            frames[read] = f
+            frames[read] = level_curve(gains[read])[f] if gains and gains[read] != 1 else f
             small = _blocks(f, mask_scale(w))
             if read:
                 motion = max(motion, float(np.abs(small - ref).mean()))
@@ -503,5 +557,5 @@ if __name__ == "__main__":
     elif a[0] == "--loop":
         print(loop_crossfade(a[1], a[2], float(a[3]), progress=lambda f: print(f"progress {f:.3f}", flush=True)))
     else:
-        print(ease_file(a[0], a[1], float(a[2]), float(a[3]), float(a[4]),
+        print(ease_file(a[0], a[1], float(a[2]), float(a[3]), float(a[4]), level=a[5:6] == ["level"],
                         progress=lambda f: print(f"progress {f:.3f}", flush=True)))

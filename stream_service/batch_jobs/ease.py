@@ -10,7 +10,9 @@ the clip really moves the upscaled clip itself) or, without a still, the frame a
 (BT.601 limited range, as ffmpeg's rgb24 -> yuv420p gives the CPU's clips) and encoded by the GPU's NVENC without
 leaving it; ffmpeg only puts the HEVC stream in the MP4, and marks it BT.601 (COLOUR, below).
 
-args: {src, still (or null), dst, fps, frames, k}: k, the clip's size over the size the mask and the motion were
+args: {src, still (or null), dst, fps, frames, k, gains}: gains (or null), a transition's levelling: how far each source
+frame is turned down or up (_level_curve) so the clip's light runs straight from its first frame's to its last's
+(routes/clip_ease.py level_gains, where they are measured). k, the clip's size over the size the mask and the motion were
 tuned on (clip_ease.mask_scale: 2 for a clip upscaled to 2688x1536), so both mean what they did. Writes dst (via a temp file beside it, so a job killed for a live TV
 leaves no partial file) and dst + ".json" {"motion": mean |frame - frame 0| over the clip, on 8x8 blocks}.
 """
@@ -99,6 +101,14 @@ def _blocks(f, k=1):
     return f[:h, :w].reshape(h // b, b, w // b, b, 3).mean(axis=(1, 3), dtype=np.float32)
 
 
+def _level_curve(c):
+    """What each 0-255 value becomes for a frame turned by c (as routes/clip_ease.py level_curve: the same curve).
+    Down (c < 1): c times it. Up: c times it in the dark, bending over to keep white at white."""
+    x = np.arange(256, dtype=np.float64) / 255.0
+    y = x * c if c <= 1 else 1.0 - (1.0 - x) ** c
+    return (y * 255.0).astype(np.float32)
+
+
 def _still(path, first):
     """The still at most 3840 wide, even-sized (uint8), and the clip's first frame upscaled to it (bicubic, float)."""
     from PIL import Image
@@ -119,6 +129,7 @@ def run(args: dict, progress) -> None:
 
     cp.get_default_memory_pool().set_limit(size=POOL_BYTES)
     src, dst, fps, frames, k_ = args["src"], args["dst"], float(args["fps"]), args["frames"], int(args.get("k") or 1)
+    gains = args.get("gains") or None
     w, h, n = _probe(src)
     mw, mh = w // k_, h // k_           # the mask's size: the scale it was tuned on
     dec = subprocess.Popen(["ffmpeg", "-v", "error", "-i", src, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
@@ -149,7 +160,9 @@ def run(args: dict, progress) -> None:
     def gpu(i):  # each source frame goes up once, as bytes, and is made float on the GPU
         i = min(i, n - 1)
         if i not in on_gpu:
-            on_gpu[i] = cp.asarray(frame(i)).astype(cp.float32)
+            c = float(gains[min(i, len(gains) - 1)]) if gains else 1.0
+            f8 = cp.asarray(frame(i))
+            on_gpu[i] = f8.astype(cp.float32) if c == 1 else cp.asarray(_level_curve(c))[f8]
             for k in [k for k in on_gpu if k < i - 1]:
                 del on_gpu[k]
         return on_gpu[i]

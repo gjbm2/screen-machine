@@ -132,3 +132,18 @@ def test_a_hard_cut_back_to_the_picture_is_found(tmp_path):
     assert ce.cut_at(str(tmp_path / "cut.mp4")) == 40
     _clip(tmp_path / "smooth.mp4", [np.full((36, 64), 40 + i * 2, np.uint8) for i in range(50)])
     assert ce.cut_at(str(tmp_path / "smooth.mp4")) is None
+
+
+def test_a_levelled_ease_sends_the_gpu_each_frames_turn(renderer, tmp_path, monkeypatch):
+    """`level` (a transition): the gains are measured here and go to the GPU's job with the frames; without it, none."""
+    import subprocess
+    src, dst = tmp_path / "in.mp4", tmp_path / "out.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=160x96:r=30:d=1", "-vf",
+                    "eq=brightness='-0.3*sin(PI*t)':eval=frame", "-pix_fmt", "yuv420p", str(src)], check=True)
+    r = renderer(_Renderer(_Resp(202, {"id": "b1"}), [{"state": "done"}],
+                           on_done=lambda: (tmp_path / "out.mp4.json").write_text(json.dumps({"motion": 1.0}))))
+    ce.ease_file(str(src), str(dst), 2.0, 0.5, 0, level=True)
+    ce.ease_file(str(src), str(dst), 2.0, 0.5, 0)
+    gains = r.posted[0]["args"]["gains"]
+    assert len(gains) == 30 and gains[0] == 1 and gains[-1] == 1 and max(gains) > 1.2
+    assert r.posted[1]["args"]["gains"] is None

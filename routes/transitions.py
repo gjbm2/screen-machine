@@ -162,7 +162,9 @@ def draw(a: bytes, b: bytes, prompt: str, job_id: str, deadline: float, upscale:
 
 
 def ease(source: str, dst: Path, deadline: float, timeout: float | None = None) -> None:
-    """The drawn transition slowed to PLAY_S, eased in and out, into dst (in its own process, as a clip's ease). Given
+    """The drawn transition slowed to PLAY_S, eased in and out, into dst (in its own process, as a clip's ease), its
+    brightness levelled: the light it gives out runs straight from its first frame's to its last's (owner, 11 Dec:
+    "why is s screen fluctuating brightness now?"; routes/clip_ease.py level_gains). Given
     up at the deadline (300 s at least), or after `timeout` when given (a commission: nothing waits on it)."""
     from routes.result_source import read_bytes
     with tempfile.TemporaryDirectory() as tmp:
@@ -170,11 +172,11 @@ def ease(source: str, dst: Path, deadline: float, timeout: float | None = None) 
         Path(src).write_bytes(read_bytes(source))
         part = str(dst) + ".part.mp4"
         subprocess.run(["nice", "-n", "10", sys.executable, "-m", "routes.clip_ease", src, part, str(PLAY_S),
-                        str(RAMP_S), "0"], check=True, capture_output=True, text=True,
+                        str(RAMP_S), "0", "level"], check=True, capture_output=True, text=True,
                        # an ease under way gets its time (25 Nov: the deadline killed one at 04:01:00 that the GPU
                        # finished at 04:01:35); the deadline is for a drawing that never comes
                        timeout=timeout or max(300, deadline - time.time()), cwd=Path(__file__).resolve().parent.parent)
-        tag = {"clip": {"eased": True, "transition": True, "play_s": PLAY_S, "returns": False}}
+        tag = {"clip": {"eased": True, "transition": True, "play_s": PLAY_S, "returns": False, "levelled": True}}
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", part, "-c", "copy", "-metadata",
                         "comment=" + json.dumps(tag), "-movflags", "+faststart", str(dst)], check=True, timeout=120)
         os.remove(part)
