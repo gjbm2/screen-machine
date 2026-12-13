@@ -200,7 +200,30 @@ def test_no_grid_paused_or_past_the_end_is_the_mics_clock():
     assert f.clock_override(c.t, None) is None                    # paused: the room's silence, the mic's clock
     rs[0] = reply(pos=500.0)
     f.poll_once()
-    assert f.clock_override(c.t, None) is None                    # past the last beat
+    assert f.clock_override(c.t, None) is None                    # long past the last beat (a free-time coda)
+
+
+def test_past_the_last_beat_the_grid_runs_on_at_its_period_while_the_song_plays():
+    """A record keeps its tempo through its fade (13 Dec, Mr. Brightside): the file's beats end at 200.0 s here and
+    the clock keeps counting them at the file's period for GRID_TAIL_S, then hands over to the mic's clock."""
+    from show_service.clock import beat_at
+    c = Clock()
+    rs = [reply(pos=199.0, dur=230.0)]
+    f = gfeed(c, rs, _grid())                                      # beats 0.5 .. 200.0 at 120 bpm
+    f.poll_once()
+    b1 = f.clock_override(c.t, None)
+    assert b1 is not None
+    rs[0] = reply(pos=199.0 + 8.0, at=100.0 + 8.0)                 # 8 s on: past the last beat, in the song's fade
+    c.t += 8.0
+    f.poll_once()
+    b2 = f.clock_override(c.t, b1)
+    assert b2 is not None and b2["gate"] == "beat" and b2["bpm"] == pytest.approx(120.0)
+    assert b2["epoch"] == b1["epoch"]                              # the same grid, not a new one
+    assert beat_at(b2, c.t) == pytest.approx(beat_at(b1, c.t - 8.0) + 16.0, abs=1e-6)   # 16 beats on, same line
+    rs[0] = reply(pos=199.0 + K.GRID_TAIL_S + 2.0, at=100.0 + K.GRID_TAIL_S + 2.0)
+    c.t += K.GRID_TAIL_S - 6.0
+    f.poll_once()
+    assert f.clock_override(c.t, b2) is None                       # the tail is over: the mic's clock
 
 
 def test_a_seek_is_a_new_epoch_and_the_count_never_goes_back():
