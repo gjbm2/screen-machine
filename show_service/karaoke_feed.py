@@ -15,8 +15,9 @@ thread (``show-karaoke``; the brain never waits on Flask) and offers:
 * ``clock_override(now_s, body)``: while a song plays and has its beat grid (``beats.json``: tools/karaoke/beats.py,
   Beat This! on the backing track), the show's music.clock is that grid played along the player's position as the
   room hears it (clock.Clock.set_override): locked from the first beat, no octave flips, bars from the file's
-  downbeats, phrases counted from the song's sections. No grid, paused, or a long beatless stretch: None (the room
-  mic's own clock).
+  downbeats, phrases counted from the song's sections. Past the file's last beat it runs on at its period while the
+  song plays (GRID_TAIL_S: a record keeps its tempo through its fade). No grid, paused, or a long beatless stretch
+  mid-song: None (the room mic's own clock).
 * ``energy_ahead(lookahead_s)``: the song's measured shape (utils/song_shape.py) where the room will be in
   ``lookahead_s``: its intensity 0..1, known ahead, for the director.
 
@@ -56,6 +57,12 @@ GRID_RETRY_S = 10.0       # a song without beats.json yet (being analysed): look
 GRID_LOOK_S = 0.4         # the line is anchored on the beat nearest the room's now + this (consumers read ahead)
 GRID_EDGE_S = 2.0         # the grid is published from this long before the song's first beat
 GRID_GAP_BEATS = 2.0      # no file beat within this many beats of now (a beatless stretch): the mic's clock
+# Past the file's last beat the grid runs on at its period for this long while the song still plays: a record keeps
+# its tempo through its fade or ring (13 Dec: Mr. Brightside's beats end at 215.7 s and its fade runs 218.3-223.0; one
+# period after the last beat the mic's clock took over, lost the fading record, and with no clock the ensemble's
+# downbeat gestures stopped, so the groups they held lit cut out at once instead of fading with the pars). The cap
+# keeps a long free-time coda from pulsing to a grid the music has left.
+GRID_TAIL_S = 20.0
 GRID_SEEK_S = 0.5         # the room's position moved this far from where the line had it: a new grid (epoch + 1)
 GRID_PHRASE_BARS = 8
 
@@ -561,7 +568,7 @@ class KaraokeFeed:
             return None
         grid, t = g[1], h[1]
         b = grid.beats
-        if t < b[0] - GRID_EDGE_S or t > b[-1] + grid.period:
+        if t < b[0] - GRID_EDGE_S or t > b[-1] + GRID_TAIL_S:   # the tail: the grid runs on through a fade or ring
             self._ov = None
             return None
         k = grid.nearest(t + GRID_LOOK_S)

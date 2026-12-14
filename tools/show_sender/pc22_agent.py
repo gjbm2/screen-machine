@@ -44,7 +44,11 @@ log = logging.getLogger("pc22_agent")
 
 PORT = 6984
 CHECK_S = 2.0
-SCAN_S = 5.0                                                 # device list refresh while the mic is off
+SCAN_S = 60.0                                                # device list refresh while the mic is off, only when
+                                                             # Windows' inputs can't be read (else: when they change).
+                                                             # Each PortAudio re-initialise can leak a registry handle
+                                                             # per audio device (the laptop, 14 Dec: 4 every 5 s,
+                                                             # 259k in 9 days), so it never runs on a timer
 MISSING_RESCAN_S = 10.0                                      # the chosen mic isn't listed yet: rescan this often,
 MISSING_RESCANS = 3                                          # this many times, then only when Windows' inputs change
                                                              # (each rescan reopens: a gap and a new sess for show_service)
@@ -252,6 +256,7 @@ def _run_wasapi(out: Out, stop: threading.Event, match: Optional[str], stream: s
     was = None
     missing_tries = MISSING_RESCANS                          # rescans for a chosen mic not in Windows' list since its
                                                              # inputs last changed (none before: fresh at each open)
+    reopen = True                                            # a fresh open re-scans; a retry only when inputs change
     while not stop.is_set():
         mode = choice.mode(stream)
         if mode != was:
@@ -262,7 +267,7 @@ def _run_wasapi(out: Out, stop: threading.Event, match: Optional[str], stream: s
             # Nothing captures unless asked: the device stays closed (Windows' mic-in-use light goes out). The device
             # list is kept fresh for the Room page's Mic choice, and "off" heartbeats carry it while listed off.
             eps = capture_endpoints()
-            if time.monotonic() - last_scan >= SCAN_S or (eps is not None and eps != last_eps):
+            if (eps != last_eps or not last_scan) if eps is not None else time.monotonic() - last_scan >= SCAN_S:
                 last_eps = eps
                 try:
                     sd._terminate()
@@ -271,6 +276,7 @@ def _run_wasapi(out: Out, stop: threading.Event, match: Optional[str], stream: s
                 except Exception as e:                      # noqa: BLE001
                     log.warning("devices: %s", e)
                 last_scan = time.monotonic()
+            reopen = True
             if mode == "off" and time.monotonic() - last_hb >= HEARTBEAT_S:
                 choice.send_off(au)
                 last_hb = time.monotonic()
@@ -279,12 +285,17 @@ def _run_wasapi(out: Out, stop: threading.Event, match: Optional[str], stream: s
         want = choice.want(stream) or (LOOPBACK if loopback else None)
         if want == LOOPBACK and loopback_ok():
             last_hb = _run_loopback(au, choice, stream, stop, loopback, last_hb)
+            reopen = True
             stop.wait(0.2)
             continue
         try:
-            sd._terminate()                                  # re-scan devices (a replug, a new default)
-            sd._initialize()
-            au.devices = device_names(sd)
+            eps = capture_endpoints()
+            if reopen or (eps is not None and eps != last_eps) or time.monotonic() - last_scan >= SCAN_S:
+                sd._terminate()                              # re-scan devices (a replug, a new default)
+                sd._initialize()
+                au.devices = device_names(sd)
+                last_eps, last_scan = eps, time.monotonic()
+            reopen = False
             dev = find_input(sd, choice.want(stream), match)
         except Exception as e:                              # PortAudio itself failing: retry
             log.warning("devices: %s", e)
@@ -326,6 +337,7 @@ def _run_wasapi(out: Out, stop: threading.Event, match: Optional[str], stream: s
                                     latency="low", callback=cb)
         except Exception as e:
             log.warning("mic %s: %s", name, e)
+            reopen = time.monotonic() - last_scan >= 10.0      # a stale index (Invalid device) wants a re-scan
             stop.wait(RETRY_S)
             continue
         in_lat_ms = 1000.0 * float(st.latency)
@@ -378,6 +390,7 @@ def _run_wasapi(out: Out, stop: threading.Event, match: Optional[str], stream: s
                         log.info("mic: Windows' inputs changed (%d -> %d); reopening to rescan", len(endpoints), len(now_eps))
                         missing_tries = 0
                         break
+        reopen = True
         stop.wait(0.2)
 
 
