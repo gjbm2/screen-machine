@@ -320,13 +320,24 @@ class DotService:
         art = tag.spec.get("art") or {}
         if art:
             values = await self.sched_vars(room_id)
+            # theme and style may each be a list, tried in order: the first that gives text wins (owner, 14 Dec: the
+            # day's own title and card first, the inspiration's quoted title and the style when there is none)
             t = art.get("theme") or {}
-            theme = str(values.get(t.get("variable")) or "")
-            if theme and t.get("quoted"):
-                # the quoted title, else a short inspiration is its own title, else the fallback variable
-                theme = first_quoted(theme) or (theme.strip(" \"'") if len(theme) <= 60 else
-                                                str(values.get(t.get("else")) or ""))
-            style = str(values.get(art.get("style")) or "")
+            for spec in (t if isinstance(t, list) else [t]):
+                got = str(values.get(spec.get("variable")) or "")
+                if got and spec.get("quoted"):
+                    # the quoted title, else a short inspiration is its own title, else the fallback variable
+                    got = first_quoted(got) or (got.strip(" \"'") if len(got) <= 60 else
+                                                str(values.get(spec.get("else")) or ""))
+                if got.strip():
+                    theme = got
+                    break
+            s = art.get("style") or ""
+            for name in (s if isinstance(s, list) else [s]):
+                got = str(values.get(name) or "")
+                if got.strip():
+                    style = got
+                    break
 
         qr = tag.spec.get("qr") or {}
         return Card(room=room.get("name") or room_id, mode=shown, auto=bool(auto.get("on")) and zone is None,
