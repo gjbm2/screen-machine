@@ -6,7 +6,7 @@
 <div class="overlay-panel sheet">
 
   <!-- who this is, the page for more -->
-  <div class="ov-col" style="width: 17.5%; flex-shrink: 0;">
+  <div class="ov-col" style="width: 17.5%; min-width: min-content; flex-shrink: 0;">
     <div class="ov-kicker">For lazy artists</div>
     <div class="ov-title">screen/<wbr>machine</div>
 
@@ -24,7 +24,7 @@
       <div class="ov-qr"><img src="{{ QR_BASE64 }}" /></div>
       {% if SCREEN_NAME %}
         <div class="ov-meta ov-gap-s">This is <span style="color: #fff;">{{ SCREEN_NAME }}</span>.</div>
-        {% if SITE_ADDRESS %}<div class="ov-meta" style="overflow-wrap: anywhere;">{{ SITE_ADDRESS | replace(".", ".<wbr>", 1) }}</div>{% endif %}
+        {% if SITE_ADDRESS %}<div class="ov-meta" style="white-space: nowrap;">{{ SITE_ADDRESS }}</div>{% endif %}
       {% endif %}
     </div>
   </div>

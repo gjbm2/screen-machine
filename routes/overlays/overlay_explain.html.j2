@@ -18,7 +18,7 @@
 <div class="overlay-panel sheet explain">
 
   <!-- who this is, how it is listening, the page for more -->
-  <div class="ov-col" style="width: 17.5%; flex-shrink: 0;">
+  <div class="ov-col" style="width: 17.5%; min-width: min-content; flex-shrink: 0;">
     <div class="ov-kicker">For lazy artists</div>
     <div class="ov-title">screen/<wbr>machine</div>
 
@@ -53,7 +53,9 @@
       <div class="ov-qr"><img src="{{ QR_BASE64 }}" /></div>
       {% if SCREEN_NAME %}
         <div class="ov-meta ov-gap-s">This is <span style="color: #fff;">{{ SCREEN_NAME }}</span>.</div>
-        {% if SITE_ADDRESS %}<div class="ov-meta" style="overflow-wrap: anywhere;">{{ SITE_ADDRESS | replace(".", ".<wbr>", 1) }}</div>{% endif %}
+        {#- the address on one line: broken after its first dot, "screen." sat alone under "This is North screen." and
+            read as a word said twice (owner, 15 Dec); the column widens to hold it -#}
+        {% if SITE_ADDRESS %}<div class="ov-meta" style="white-space: nowrap;">{{ SITE_ADDRESS }}</div>{% endif %}
       {% endif %}
     </div>
   </div>
@@ -72,6 +74,7 @@
   <div class="ov-col" style="flex: 1;">
     {{ say("If you're feeling patient...", ["computer, use AI to <b>animate</b> " ~ (SCREEN_NAME or "the north screen")]) }}
     {{ say("Want to see what Marvin does when he's unoccupied?", ["computer, use AI to <b>schedule</b>"]) }}
+    {{ say("See the day's pictures again:", ["computer, use AI to <b>replay today</b>"]) }}
     {{ say("Or change the whole room:", ["computer, use AI to <b>switch to party mode</b>", "computer, use AI to <b>follow the music</b>"]) }}
     {{ say("And Marvin's always at your disposal:", ["computer, use AI <b>to ask</b> how big is the moon?"]) }}
   </div>

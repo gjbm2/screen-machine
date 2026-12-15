@@ -1,6 +1,15 @@
 {#- The one look of every art-mode overlay (owner, 15 Dec: "a consistent and coherent aesthetic for ALL overlays").
-    Read from a sofa on a 4K screen whose page is 3840 px wide, so every size here is a share of the screen (vw),
-    never px: the old clamp(14px, 1.5vw, 20px) capped the text at 20 px, under 1% of the screen's height.
+    Sizes follow the actual output, never its pixel count (owner, 15 Dec: 'EFFECTIVE OUTPUT SIZE SHOULDN'T VARY AS
+    A FUNCTION OF RESOLUTION ... sized proportionate to ACTUAL OUTPUT SIZE to the extent we have it, and if we
+    don't sensibly inferred from context'). No screen's physical size is held anywhere, so it is inferred: a display
+    page fills its output, so a share of the page's width is a share of the glass, at 2K or 4K alike.
+    One unit, --ov-u: the prompt caption's text, 0.5208% of the width (20 px on the drawing-room TVs' 3840-wide
+    page; 10 px floor, for a small test window only). Every size is a multiple of it, in em:
+      caption 1x     the prompt with each new picture: a courtesy for the curious, never a display element
+      sheet   1.35x  explain, schedule
+      card    1.5x   the day's replay, a schedule's notice, the Auto hint
+    These are LARGE displays: the first cut of this look set body text at 1.5vw (2.9x), 'bananas big' (owner,
+    15 Dec). Do not size anything here for reading from a sofa, and never in vw or px directly.
 
     One material: the dark frosted panel, dense enough to look the same on a white picture as on a dark one.
     Three shapes, each with one place:
@@ -20,28 +29,28 @@
     Direct children of a panel (and of .ov-col) rise in one after another.
 
     The type is Inter, served by the app (src/index.css; the TV page fetches it as it starts), upright and true
-    italic. Its optical size is set by role, not left to the browser: on these screens even small text is over
-    32 px, so the browser would give everything the fine display cut. Text read small from across the room gets
-    the sturdier text cut (opsz 14); only titles get the display cut (opsz 32). -#}
+    italic. Its optical size is set by role, not left to the browser, which would pick by pixel size and so by the
+    screen's resolution: text gets the sturdier text cut (opsz 14), titles the display cut (opsz 32). -#}
 <style>
   @keyframes fadeInStatic { from { opacity: 0; } to { opacity: 1; } }
   @keyframes fadeIn       { from { opacity: 0; } to { opacity: 1; } }
-  @keyframes fadeInUp     { from { opacity: 0; transform: translateY(0.4vw); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes fadeInUp     { from { opacity: 0; transform: translateY(0.3em); } to { opacity: 1; transform: translateY(0); } }
 
   .overlay-panel {
     box-sizing: border-box;
     display: flex;
+    --ov-u: max(10px, 0.5208vw);
     background: rgba(0, 0, 0, 0.78);
-    backdrop-filter: blur(0.6vw);
-    -webkit-backdrop-filter: blur(0.6vw);
-    border-radius: 0.5vw;
-    box-shadow: 0 0.5vw 1.6vw rgba(0, 0, 0, 0.2);
+    backdrop-filter: blur(0.4em);
+    -webkit-backdrop-filter: blur(0.4em);
+    border-radius: 0.35em;
+    box-shadow: 0 0.35em 1.1em rgba(0, 0, 0, 0.2);
     color: #fff;
     font-family: 'Inter', sans-serif;
     font-optical-sizing: none;
     font-variation-settings: 'opsz' 14;
     font-weight: 300;
-    font-size: 1.5vw;
+    font-size: calc(var(--ov-u) * 1.5);
     line-height: 1.45;
     text-align: left;
     opacity: 0;
@@ -52,32 +61,26 @@
   /* a label or a notice: bottom left, as wide as its words need */
   .overlay-panel.card {
     position: absolute;
-    left: 3vw;
-    bottom: 3vw;
-    max-width: 44vw;
-    padding: 2.6vw 3vw 2.5vw;
+    left: var(--ov-u);
+    bottom: var(--ov-u);
+    max-width: min(29.3em, 96vw);
+    padding: 1.75em 2em 1.65em;
     flex-direction: column;
   }
-  .overlay-panel.card.wide { max-width: 60vw; }
-  /* a caption: the prompt that comes up with every new picture. A courtesy for a curious viewer who walks up to
-     it, never a display element, so it keeps the small size, the corner and the width it always had (20 px type,
-     20 px from the corner, 44vw at most) and shows the prompt whole. Owner, 15 Dec: at the label's size it was
-     'TOO LARGE ... these are VERY LARGE SCREENS'; 'a courtesy for curious viewers NOT a dominant display element'.
-     Do not size it as a share of the screen. */
+  .overlay-panel.card.wide { max-width: min(40em, 96vw); }
+  /* a caption: the prompt that comes up with every new picture, at the unit itself. A courtesy for a curious
+     viewer who walks up to it, never a display element (owner, 15 Dec), with the prompt whole. */
   .overlay-panel.card.caption {
-    left: 20px; bottom: 20px;
+    font-size: var(--ov-u);
     max-width: 44vw;
-    padding: 30px 40px 28px;
-    font-size: clamp(14px, 1.5vw, 20px);
+    padding: 1.5em 2em 1.4em;
     line-height: 1.6;
-    border-radius: 10px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+    border-radius: 0.5em;
   }
   .overlay-panel.card.caption .ov-kicker { font-size: 0.7em; margin-bottom: 0.7em; }
   .overlay-panel.card.caption .ov-meta { font-size: 0.85em; }
-  .overlay-panel.card.caption .ov-rule { margin: 1.1em 0 0.7em; height: 1px; min-height: 1px; }
-  .overlay-panel.card.caption #spinner-container { top: 16px !important; right: 18px !important; width: 18px !important; height: 18px !important; }
-  .overlay-panel.card.row { flex-direction: row; align-items: center; gap: 3vw; }
+  .overlay-panel.card.caption .ov-rule { margin: 1.1em 0 0.7em; height: max(1px, 0.05em); min-height: 0; }
+  .overlay-panel.card.row { flex-direction: row; align-items: center; gap: 2em; }
 
   /* reference somebody asked for: centred, a step denser */
   .overlay-panel.sheet {
@@ -85,13 +88,13 @@
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
-    width: 90vw;
-    max-height: calc(100vh - 5vw);
+    font-size: calc(var(--ov-u) * 1.35);
+    width: min(69em, 96vw);
+    max-height: 94vh;
     overflow: hidden;
-    padding: 3.2vw 3.6vw;
-    font-size: 1.3vw;
+    padding: 2.45em 2.75em;
     flex-direction: row;
-    gap: 3vw;
+    gap: 2.3em;
   }
 
   .overlay-panel .ov-col { display: flex; flex-direction: column; min-width: 0; }
@@ -134,8 +137,8 @@
   }
   .overlay-panel .ov-meta .dot { margin: 0 0.7em; opacity: 0.6; }
   .overlay-panel .ov-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; text-wrap: pretty; }
-  .overlay-panel .ov-rule { width: 2.4em; height: 0.08em; min-height: 2px; margin: 1.5em 0 0.9em; background: rgba(255, 255, 255, 0.5); }
-  .overlay-panel .ov-qr { width: 9vw; height: 9vw; border-radius: 0.5vw; overflow: hidden; flex-shrink: 0; }
+  .overlay-panel .ov-rule { width: 2.4em; height: max(1px, 0.07em); margin: 1.5em 0 0.9em; background: rgba(255, 255, 255, 0.5); }
+  .overlay-panel .ov-qr { width: 6.5em; height: 6.5em; border-radius: 0.35em; overflow: hidden; flex-shrink: 0; }
   /* named rows (a sheet's variables and events): a hairline under each */
   .overlay-panel .ov-rows > div { display: flex; gap: 1.2em; padding: 0.38em 0; border-bottom: 0.06em solid rgba(255, 255, 255, 0.14); }
   .overlay-panel .ov-rows > div > :first-child { width: 42%; flex-shrink: 0; font-weight: 400; }
