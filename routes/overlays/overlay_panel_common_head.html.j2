@@ -58,6 +58,14 @@
     flex-direction: column;
   }
   .overlay-panel.card.wide { max-width: 60vw; }
+  /* a caption: what comes up unasked with every new picture, so the quietest size, and the prompt whole (owner,
+     15 Dec: at the label's size the card was 'too large' on the-beast, 60% of the width and 40% of the height, and
+     four lines cut prompts 'too aggressively'; the drawing room's run to 1,400 characters). A long prompt is an
+     extended label: a step smaller, in two even columns. */
+  .overlay-panel.card.caption { font-size: 1.05vw; max-width: 46vw; padding: 1.9vw 2.2vw 1.8vw; }
+  .overlay-panel.card.caption.long { font-size: 0.85vw; width: 62vw; max-width: none; }
+  .overlay-panel.card.caption.long .ov-text { column-count: 2; column-gap: 2.6vw; orphans: 2; widows: 2; }
+  .overlay-panel.card.caption .ov-text { text-wrap: pretty; }
   .overlay-panel.card.row { flex-direction: row; align-items: center; gap: 3vw; }
 
   /* reference somebody asked for: centred, a step denser */

@@ -1,12 +1,14 @@
 {% include "overlay_panel_common_head.html.j2" %}
-{# What was drawn, after a picture goes up (routes/publisher.py): a card, the prompt held to four lines,
-   then its facts on one line (workflow, seed, how long it took, what it cost). #}
+{# What was drawn, after a picture goes up (routes/publisher.py): a caption (the small card) with the prompt
+   whole, then its facts on one line (workflow, seed, how long it took, what it cost). A prompt past 420 characters
+   is set a step smaller in two columns; only one past 1,600 is cut (the longest seen is 1,423). #}
+{%- set prompt = (PROMPT_TEXT or "") | trim -%}
 
-<div class="overlay-panel card wide">
+<div class="overlay-panel card caption{{ ' long' if prompt | length > 420 else '' }}">
 
   <div class="ov-kicker">Prompt</div>
-  {% if PROMPT_TEXT %}
-    <div class="ov-text ov-clamp">{{ PROMPT_TEXT }}</div>
+  {% if prompt %}
+    <div class="ov-text">{{ prompt | truncate(1600, False, "…", 0) }}</div>
   {% else %}
     <div class="ov-text ov-lead">None supplied</div>
   {% endif %}
