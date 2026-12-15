@@ -60,11 +60,28 @@
        "var_ref": "studio_artists"
       },
       "default": [
-       "Painter of rooms: You paint interiors and the people who have just left them (the line of Hammershoi, Vuillard, Hopper, Mamma Andersson). You start from light on a surface. Slow, tender, uneasy.",
+       "Painter of rooms: You paint interiors, and sometimes the people who live in them (the line of Vuillard, Bonnard, Hammershoi, Hopper, Mamma Andersson). You start from light on a surface. Intimate, observant, sometimes uneasy.",
+       "Photographer of people: You photograph people as they are, singly and in groups, at work, at leisure, dressed up (the line of August Sander, Diane Arbus, Martin Parr, Rineke Dijkstra, Tom Wood). You start from a face or a gathering. Curious, frank, often funny, never cruel.",
        "Satirist: You draw manners, money, crowds and class (the line of Hogarth, Daumier, Grosz, Steinberg, Grayson Perry). You start from something overheard. Funny first, cruel second, fond underneath.",
        "Maker of wrong objects: You make one ordinary thing wrong (the line of Magritte, Meret Oppenheim, Cornell, Erwin Wurm, Cornelia Parker). You start from an object on a table. Deadpan, witty, quietly disturbing.",
        "Walker of land: You make work about land as it is used and weather as an event (the line of Constable, Paul Nash, Richard Long, Burtynsky, Ingrid Pollard). You start from a place you have stood in.",
        "Colourist: You work in colour, interval and rhythm with little or no subject (the line of Hilma af Klint, Albers, Bridget Riley, Howard Hodgkin, Etel Adnan). You start from two colours that should not work together. Feeling without story."
+      ]
+     },
+     {
+      "action": "set_var",
+      "var": "studio_registers",
+      "input": {
+       "var_ref": "studio_registers"
+      },
+      "default": [
+       "Funny: it must make someone in the room laugh out loud.",
+       "Beautiful: a pleasure to look at, generous in colour and light, with something in it besides prettiness.",
+       "Tender: warmth toward people or things, with nothing sweet in it.",
+       "Strange: uncanny or dreamlike, a puzzle that delights more than it frightens.",
+       "Exuberant: big, generous, celebratory energy; crowded, bright, alive.",
+       "Dark: unsettling, with real weight.",
+       "Grand: scale, awe, drama."
       ]
      },
      {
@@ -219,7 +236,7 @@
        {
         "action": "reason",
         "reasoner": "studio_way_in",
-        "text_input": "Your practice. {{ studio_artists[ai|int] }}\nYour move today: {{ studio_moves[(now().timetuple().tm_yday * 3 + ai|int) % (studio_moves|length)] }}\nPictures: {{ ring_n }}\nYour own recent work (nothing like these): {% for k, v in (studio_bank or {}).items() if ('| ' ~ studio_artists[ai|int].split(':')[0] ~ ' |') in k %}{{ k.split('|')[2] }}; {% endfor %}\n\nThe seed: {{ inspiration }}\n\nThe researcher's notes:\n{{ studio_notes }}\n\nForbidden, the obvious responses:\n{{ (studio_obvious or []) | join('\n') }}",
+        "text_input": "Your practice. {{ studio_artists[ai|int] }}\nYour move today: {{ studio_moves[(now().timetuple().tm_yday * 3 + ai|int) % (studio_moves|length)] }}\nYour register today: {{ studio_registers[(now().timetuple().tm_yday * 2 + ai|int) % (studio_registers|length)] }}\nPictures: {{ ring_n }}\nYour own recent work (nothing like these): {% for k, v in (studio_bank or {}).items() if ('| ' ~ studio_artists[ai|int].split(':')[0] ~ ' |') in k %}{{ k.split('|')[2] }}; {% endfor %}\nWhat the room has hung lately (nothing like these):\n{% set rh = namespace(h=[]) %}{% for k, v in (studio_bank or {}).items() if k.endswith('| hung') %}{% set rh.h = rh.h + [(k.split('|')[2]|trim) ~ ': ' ~ ((v|string)[:160])] %}{% endfor %}{% for x in rh.h[-10:] %}- {{ x }}\n{% endfor %}\nThe seed: {{ inspiration }}\n\nThe researcher's notes:\n{{ studio_notes }}\n\nForbidden, the obvious responses:\n{{ (studio_obvious or []) | join('\n') }}",
         "task": "studio",
         "output_vars": [
          "_prop"
@@ -228,7 +245,7 @@
        {
         "action": "reason",
         "reasoner": "studio_visit",
-        "text_input": "Your temperament. {{ studio_visitors[0] }}\n\nThe seed: {{ inspiration }}\n\nThe artist ({{ studio_artists[ai|int].split(':')[0] }}) proposes: {{ _prop }}",
+        "text_input": "Your temperament. {{ studio_visitors[0] }}\n\nThe seed: {{ inspiration }}\n\nThe artist ({{ studio_artists[ai|int].split(':')[0] }}), dealt the register '{{ studio_registers[(now().timetuple().tm_yday * 2 + ai|int) % (studio_registers|length)] }}', proposes: {{ _prop }}",
         "task": "studio",
         "output_vars": [
          "_v0"
@@ -237,7 +254,7 @@
        {
         "action": "reason",
         "reasoner": "studio_visit",
-        "text_input": "Your temperament. {{ studio_visitors[1] }}\n\nThe seed: {{ inspiration }}\n\nThe artist ({{ studio_artists[ai|int].split(':')[0] }}) proposes: {{ _prop }}",
+        "text_input": "Your temperament. {{ studio_visitors[1] }}\n\nThe seed: {{ inspiration }}\n\nThe artist ({{ studio_artists[ai|int].split(':')[0] }}), dealt the register '{{ studio_registers[(now().timetuple().tm_yday * 2 + ai|int) % (studio_registers|length)] }}', proposes: {{ _prop }}",
         "task": "studio",
         "output_vars": [
          "_v1"
@@ -246,7 +263,7 @@
        {
         "action": "reason",
         "reasoner": "studio_revise",
-        "text_input": "Your practice. {{ studio_artists[ai|int] }}\nPictures: {{ ring_n }}\n\nThe seed: {{ inspiration }}\n\nYour proposal: {{ _prop }}\n\nFirst visitor: {{ _v0 }}\n\nSecond visitor: {{ _v1 }}",
+        "text_input": "Your practice. {{ studio_artists[ai|int] }}\nYour register today: {{ studio_registers[(now().timetuple().tm_yday * 2 + ai|int) % (studio_registers|length)] }}\nPictures: {{ ring_n }}\n\nThe seed: {{ inspiration }}\n\nYour proposal: {{ _prop }}\n\nFirst visitor: {{ _v0 }}\n\nSecond visitor: {{ _v1 }}",
         "task": "studio",
         "output_vars": [
          "_title",
@@ -362,7 +379,7 @@
       "action": "set_var",
       "var": "studio_pick",
       "input": {
-       "value": "{%- set n = studio_artists|length -%}{%- set ns = namespace(best=-1, score=-1) -%}{%- set off = now().timetuple().tm_yday -%}{%- for j in range(n) -%}{%- set a = (j + off) % n -%}{%- set sc = namespace(v=0) -%}{%- for vote in (studio_votes or []) if vote -%}{%- set p = (vote|string).split(',') -%}{%- if p[0]|int(-1) == a -%}{%- set sc.v = sc.v + 10 -%}{%- endif -%}{%- if p|length > 1 and p[1]|int(-1) == a -%}{%- set sc.v = sc.v + 1 -%}{%- endif -%}{%- endfor -%}{%- if studio_finals and studio_finals|length > a and studio_finals[a] and (studio_finals[a]|string|length) > 200 and sc.v > ns.score -%}{%- set ns.best = a -%}{%- set ns.score = sc.v -%}{%- endif -%}{%- endfor -%}{{ ns.best }}"
+       "value": "{%- set n = studio_artists|length -%}{%- set ns = namespace(best=-1, score=-99) -%}{%- set off = now().timetuple().tm_yday -%}{%- set recent = (((studio_hung if studio_hung is mapping else {}).values())|list)[-2:] -%}{%- set recentm = (((studio_moods if studio_moods is mapping else {}).values())|list)[-2:] -%}{%- for j in range(n) -%}{%- set a = (j + off) % n -%}{%- set name = studio_artists[a].split(':')[0] -%}{%- set sc = namespace(v=0, out=false) -%}{%- for r in recent -%}{%- if (r|string).startswith(name ~ ':') -%}{%- set sc.out = true -%}{%- endif -%}{%- endfor -%}{%- for vote in (studio_votes or []) if vote -%}{%- set p = (vote|string).split(',') -%}{%- if p[0]|int(-1) == a -%}{%- set sc.v = sc.v + 1 -%}{%- endif -%}{%- if p|length > 1 and p[1]|int(-1) == a -%}{%- set sc.v = sc.v + 1 -%}{%- endif -%}{%- endfor -%}{%- set mood = studio_registers[(off * 2 + a) % (studio_registers|length)].split(':')[0] -%}{%- if mood in recentm -%}{%- set sc.v = sc.v - 3 -%}{%- endif -%}{%- if not sc.out and studio_finals and studio_finals|length > a and studio_finals[a] and (studio_finals[a]|string|length) > 200 and sc.v > ns.score -%}{%- set ns.best = a -%}{%- set ns.score = sc.v -%}{%- endif -%}{%- endfor -%}{{ ns.best }}"
       }
      },
      {
@@ -480,6 +497,14 @@
         "var": "studio_hung",
         "input": {
          "value": "{{ studio_artists[studio_pick|int(-1)].split(':')[0] }}: {{ studio_titles[studio_pick|int(-1)] }}"
+        },
+        "index": "{{ now().strftime('%Y-%m-%d') }}"
+       },
+       {
+        "action": "set_var",
+        "var": "studio_moods",
+        "input": {
+         "value": "{{ studio_registers[(now().timetuple().tm_yday * 2 + studio_pick|int(-1)) % (studio_registers|length)].split(':')[0] }}"
         },
         "index": "{{ now().strftime('%Y-%m-%d') }}"
        },
@@ -799,6 +824,42 @@
      },
      {
       "action": "set_var",
+      "var": "art_title",
+      "input": {
+       "value": ""
+      }
+     },
+     {
+      "action": "set_var",
+      "var": "art_label",
+      "input": {
+       "value": ""
+      }
+     },
+     {
+      "action": "reason",
+      "reasoner": "day_label",
+      "text_input": "The seed: {{ inspiration }}\n\n{% if day_workflow %}The work: {{ day_theme_text }}\n\nThe researcher's notes on the seed:\n{{ studio_notes }}{% else %}The work: {{ a_theme }} / {{ b_theme }}. Style: {{ style }}{% endif %}\n\nThe pictures:\n{% for p in (day_prompts or []) %}{{ loop.index }}. {{ p }}\n{% endfor %}",
+      "task": "studio",
+      "output_vars": [
+       "art_title",
+       "art_label"
+      ]
+     },
+     {
+      "action": "export_var",
+      "friendly_name": "Title of the day's art",
+      "scope": "drawing-room",
+      "var_name": "art_title"
+     },
+     {
+      "action": "export_var",
+      "friendly_name": "Card for the day's art",
+      "scope": "drawing-room",
+      "var_name": "art_label"
+     },
+     {
+      "action": "set_var",
       "input": {
        "value": "{% set m = now().hour * 60 + now().minute - (((ring_day_starts|default('07:00', true)).split(':')[0]|int) * 60 + ((ring_day_starts|default('07:00', true)).split(':')[1]|int)) %}{{ 0 if m < 0 else ((m // (ring_step_min|default(30, true)|int)) // (ring_screens|default(2, true)|int) + 1) % (ring_n|int) }}"
       },
@@ -1022,6 +1083,53 @@
         "ttl": "60s"
        }
       ]
+     }
+    ]
+   }
+  },
+  {
+   "type": "event",
+   "value": "Label_day",
+   "display_name": "Label the day's art",
+   "description": "The e-ink tag's title and card for today's art (owner, 14 Dec: insightful, relevant facts about the day's art).",
+   "trigger_actions": {
+    "important": true,
+    "instructions_block": [
+     {
+      "action": "set_var",
+      "var": "art_title",
+      "input": {
+       "value": ""
+      }
+     },
+     {
+      "action": "set_var",
+      "var": "art_label",
+      "input": {
+       "value": ""
+      }
+     },
+     {
+      "action": "reason",
+      "reasoner": "day_label",
+      "text_input": "The seed: {{ inspiration }}\n\n{% if day_workflow %}The work: {{ day_theme_text }}\n\nThe researcher's notes on the seed:\n{{ studio_notes }}{% else %}The work: {{ a_theme }} / {{ b_theme }}. Style: {{ style }}{% endif %}\n\nThe pictures:\n{% for p in (day_prompts or []) %}{{ loop.index }}. {{ p }}\n{% endfor %}",
+      "task": "studio",
+      "output_vars": [
+       "art_title",
+       "art_label"
+      ]
+     },
+     {
+      "action": "export_var",
+      "friendly_name": "Title of the day's art",
+      "scope": "drawing-room",
+      "var_name": "art_title"
+     },
+     {
+      "action": "export_var",
+      "friendly_name": "Card for the day's art",
+      "scope": "drawing-room",
+      "var_name": "art_label"
      }
     ]
    }
