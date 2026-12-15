@@ -59,14 +59,24 @@
     flex-direction: column;
   }
   .overlay-panel.card.wide { max-width: 60vw; }
-  /* a caption: what comes up unasked with every new picture, so the quietest size, and the prompt whole (owner,
-     15 Dec: at the label's size the card was 'too large' on the-beast, 60% of the width and 40% of the height, and
-     four lines cut prompts 'too aggressively'; the drawing room's run to 1,400 characters). A long prompt is an
-     extended label: a step smaller, in two even columns. */
-  .overlay-panel.card.caption { font-size: 1.05vw; max-width: 46vw; padding: 1.9vw 2.2vw 1.8vw; }
-  .overlay-panel.card.caption.long { font-size: 0.85vw; width: 62vw; max-width: none; }
-  .overlay-panel.card.caption.long .ov-text { column-count: 2; column-gap: 2.6vw; orphans: 2; widows: 2; }
-  .overlay-panel.card.caption .ov-text { text-wrap: pretty; }
+  /* a caption: the prompt that comes up with every new picture. A courtesy for a curious viewer who walks up to
+     it, never a display element, so it keeps the small size, the corner and the width it always had (20 px type,
+     20 px from the corner, 44vw at most) and shows the prompt whole. Owner, 15 Dec: at the label's size it was
+     'TOO LARGE ... these are VERY LARGE SCREENS'; 'a courtesy for curious viewers NOT a dominant display element'.
+     Do not size it as a share of the screen. */
+  .overlay-panel.card.caption {
+    left: 20px; bottom: 20px;
+    max-width: 44vw;
+    padding: 30px 40px 28px;
+    font-size: clamp(14px, 1.5vw, 20px);
+    line-height: 1.6;
+    border-radius: 10px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+  }
+  .overlay-panel.card.caption .ov-kicker { font-size: 0.7em; margin-bottom: 0.7em; }
+  .overlay-panel.card.caption .ov-meta { font-size: 0.85em; }
+  .overlay-panel.card.caption .ov-rule { margin: 1.1em 0 0.7em; height: 1px; min-height: 1px; }
+  .overlay-panel.card.caption #spinner-container { top: 16px !important; right: 18px !important; width: 18px !important; height: 18px !important; }
   .overlay-panel.card.row { flex-direction: row; align-items: center; gap: 3vw; }
 
   /* reference somebody asked for: centred, a step denser */
