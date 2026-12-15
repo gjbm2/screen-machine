@@ -13,17 +13,18 @@
     <div class="ov-text ov-lead">None supplied</div>
   {% endif %}
 
+  {#- its facts, when the picture has any (one put up from outside has none: then no rule and no line) -#}
+  {%- set facts = [] -%}
+  {%- if WORKFLOW_TEXT %}{% set _ = facts.append(WORKFLOW_TEXT) %}{% endif -%}
+  {%- if SEED %}{% set _ = facts.append("seed " ~ SEED) %}{% endif -%}
+  {%- if GENERATION_TIME_SECONDS %}{% set _ = facts.append((GENERATION_TIME_SECONDS | round(1)) ~ " s") %}{% endif -%}
+  {%- if GENERATION_COST_GBP %}{% set _ = facts.append(((GENERATION_COST_GBP * 100) | round(1)) ~ "p") %}{% endif -%}
+  {% if facts %}
   <div class="ov-rule"></div>
-
   <div class="ov-meta">
-    {%- set facts = [] -%}
-    {%- if WORKFLOW_TEXT %}{% set _ = facts.append(WORKFLOW_TEXT) %}{% endif -%}
-    {%- if SEED %}{% set _ = facts.append("seed " ~ SEED) %}{% endif -%}
-    {%- if GENERATION_TIME_SECONDS %}{% set _ = facts.append((GENERATION_TIME_SECONDS | round(1)) ~ " s") %}{% endif -%}
-    {%- if GENERATION_COST_GBP %}{% set _ = facts.append(((GENERATION_COST_GBP * 100) | round(1)) ~ "p") %}{% endif -%}
     {%- for f in facts %}{% if not loop.first %}<span class="dot">&middot;</span>{% endif %}<span style="overflow-wrap: anywhere;">{{ f }}</span>{% endfor -%}
-    {%- if not facts %}—{% endif -%}
   </div>
+  {% endif %}
 
   {% include "overlay_spinner.html.j2" %}
 </div>
