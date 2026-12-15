@@ -171,7 +171,8 @@ class Sim:
     def _send_overlay(self, html=None, screens=None, duration=None, substitutions=None, clear=None, **kw):
         for dest in screens or [self._overlay_dest]:
             self.actions.append((self.clock.t, dest, "overlay", {"text": (substitutions or {}).get("TEXT"),
-                                                                 "duration_ms": duration, "html": html}))
+                                                                 "duration_ms": duration, "html": html,
+                                                                 "fields": dict(substitutions or {})}))
 
     def _publish(self, source=None, publish_destination_id=None, **kw):
         """A screen is shown `source`: recorded, and kept as the screen's published file (what _current_image reads).

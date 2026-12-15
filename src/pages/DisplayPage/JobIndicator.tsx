@@ -1,7 +1,9 @@
 // src/pages/DisplayPage/JobIndicator.tsx
-// The pill top-left while a generation job renders to this screen (docs/JOBS.md); the look of the old
-// overlay_generating template, drawn by React from the job tracker instead of server HTML. The ring follows the
-// learned time for this workflow (src/shared/jobs/estimate.ts), the word is src/shared/jobs/words.ts.
+// The pill top-left while a generation job renders to this screen (docs/JOBS.md), drawn by React from the job
+// tracker. The ring follows the learned time for this workflow (src/shared/jobs/estimate.ts), the word is
+// src/shared/jobs/words.ts. Its look is the art-mode overlays' (routes/overlays/overlay_panel_common_head.html.j2,
+// owner 15 Dec): the same dark frosted material, the same edge margin, the "meta" type, and every size a share of
+// the screen (the TVs' page is 3840 px wide; the old 16 px text was under 1% of its height).
 import React from "react";
 import { useJobProgress } from "@/shared/jobs/estimate";
 import { useJobs } from "@/shared/jobs/store";
@@ -15,30 +17,35 @@ const KEYFRAMES =
 
 const pillStyle: React.CSSProperties = {
   position: "absolute",
-  top: 20,
-  left: 20,
+  top: "3vw",
+  left: "3vw",
   zIndex: 10000,
   pointerEvents: "none",
   display: "inline-flex",
   alignItems: "center",
-  gap: 12,
-  maxWidth: "calc(100% - 40px)",
-  fontSize: "clamp(12px, 1.5vw, 16px)",
-  padding: "12px 14px",
-  background: "rgba(0, 0, 0, 0.3)",
-  color: "rgba(255, 255, 255, 0.5)",
+  gap: "0.7vw",
+  maxWidth: "calc(100% - 6vw)",
+  fontFamily: "'Inter', sans-serif",
+  fontOpticalSizing: "none",
+  fontVariationSettings: "'opsz' 14",
+  fontSize: "1.17vw",
   fontWeight: 400,
-  backdropFilter: "blur(6px)",
-  WebkitBackdropFilter: "blur(6px)",
-  borderRadius: 12,
-  boxShadow: "0 10px 30px rgba(0, 0, 0, 0.2)",
+  letterSpacing: "0.02em",
+  lineHeight: 1.3,
+  padding: "0.7vw 1.1vw 0.7vw 0.9vw",
+  background: "rgba(0, 0, 0, 0.78)",
+  color: "rgba(255, 255, 255, 0.75)",
+  backdropFilter: "blur(0.6vw)",
+  WebkitBackdropFilter: "blur(0.6vw)",
+  borderRadius: "0.5vw",
+  boxShadow: "0 0.5vw 1.6vw rgba(0, 0, 0, 0.2)",
   animation: "smJobIn 400ms ease",
 };
 
 function Ring({ fraction, waiting = false }: { fraction: number; waiting?: boolean }) {
   const p = Math.max(0, Math.min(1, Number.isFinite(fraction) ? fraction : 0)) * 100;
   return (
-    <svg width="24" height="24" viewBox="0 0 36 36" style={{ flex: "none" }}>
+    <svg viewBox="0 0 36 36" style={{ flex: "none", width: "1.4vw", height: "1.4vw" }}>
       <circle cx="18" cy="18" r="16" fill="none" stroke="rgba(255, 255, 255, 0.3)" strokeWidth="4" />
       <circle
         cx="18" cy="18" r="16" fill="none" stroke="white" strokeWidth="4" pathLength={100}

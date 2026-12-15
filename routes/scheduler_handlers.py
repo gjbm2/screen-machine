@@ -2403,8 +2403,13 @@ def handle_overlay(instruction, context, now, output, publish_destination):
     except (ValueError, TypeError):
         duration = 60000  # Default fallback (1 minute in milliseconds)
     
+    # A card of its own (owner, 15 Dec: the replay's details were tiny text in the guidance box): template names an
+    # overlay file (routes/overlays), fields its values, each rendered as text is and passed upper-cased.
+    template = instruction.get("template") or "overlay_guidance.html.j2"
+    fields = instruction.get("fields") if isinstance(instruction.get("fields"), dict) else {}
+
     # Check for required text parameter
-    if not text or text.strip() == "":
+    if (not text or text.strip() == "") and not fields:
         error_msg = "No 'text' specified for overlay instruction"
         log_schedule(error_msg, publish_destination, now, output)
         return False
@@ -2422,22 +2427,25 @@ def handle_overlay(instruction, context, now, output, publish_destination):
         subs['QR_BASE64'] = get_qr(publish=publish_destination)
         subs['SCREEN_NAME'] = publish_destination
         subs['DURATION'] = duration // 1000
-        processed_text = process_jinja_template(text, {**context, 'vars': subs}, publish_destination)
+        ctx = {**context, 'vars': subs}
+        rendered = {'TEXT': text}
+        rendered.update({str(k).upper(): v for k, v in fields.items()})
+        for k, v in list(rendered.items()):
+            rendered[k] = process_jinja_template(v, ctx, publish_destination) if isinstance(v, str) else v
 
         # never put template code on a screen: a text that didn't render shows nothing
-        if not isinstance(processed_text, str) or '{{' in processed_text or '{%' in processed_text:
-            error(f"overlay on {publish_destination}: the text did not render, so no overlay: {text[:120]!r}")
-            log_schedule("Overlay not shown: its text did not render", publish_destination, now, output)
-            return False
+        for k, v in rendered.items():
+            if not isinstance(v, (str, int, float)) or '{{' in str(v) or '{%' in str(v):
+                error(f"overlay on {publish_destination}: {k} did not render, so no overlay: {str(v)[:120]!r}")
+                log_schedule("Overlay not shown: its text did not render", publish_destination, now, output)
+                return False
 
         # Send the overlay with the processed text
         send_overlay(
-            html="overlay_guidance.html.j2",
+            html=template,
             screens=[publish_destination],
             duration=duration,
-            substitutions={
-                'TEXT': processed_text
-            },
+            substitutions=rendered,
             clear=True
         )
         

@@ -1,172 +1,89 @@
 {% include "overlay_panel_common_head.html.j2" %}
+{# "Computer, use AI to schedule": what this screen's schedule does next, the variables it can be given, the events
+   it can be sent and the scripts it can load, each with the words to say (routes/alexa.py). A sheet. #}
+{% set shown = 8 %}
 
-<div class="overlay-panel centered">
+<div class="overlay-panel sheet">
 
-  <!-- Left Column -->
-  <div style="width: 30%; display: flex; flex-direction: column; justify-content: space-between; animation: fadeInUp 1.6s ease 0.2s forwards; opacity: 0;">
-    <div>
-      <div style="font-weight: 400; font-size: 1.5em; margin-bottom: 8px;">
-        screen/machine
-      </div>
-      <div style="opacity: 0.85; font-size: 1em;">
-        For lazy artists.
-      </div>
+  <!-- who this is, the page for more -->
+  <div class="ov-col" style="width: 17.5%; flex-shrink: 0;">
+    <div class="ov-kicker">For lazy artists</div>
+    <div class="ov-title">screen/<wbr>machine</div>
+
+    {% if NEXT_ACTION %}
+    <div style="margin-top: 2em;">
+      <div class="ov-kicker" style="margin-bottom: 0.5em;">Next</div>
+      <div><b>{{ NEXT_ACTION.time }}</b></div>
+      <div>{{ NEXT_ACTION.description }}</div>
+      <div class="ov-meta">{{ NEXT_ACTION.time_until }}</div>
     </div>
+    {% endif %}
 
-    <div style="margin-top: auto;">
-      <div style="font-style: italic; font-size: 1em; margin-top: 48px; margin-bottom: 10px;">
-        Want more control?
-      </div>
-      <div style="width: 180px; border-radius: 12px; overflow: hidden;">
-        <img src="{{ QR_BASE64 }}" style="display: block; width: 100%; height: auto; opacity: 0.8;" />
-      </div>
-
+    <div style="margin-top: auto; padding-top: 1.5em;">
+      <div class="ov-lead" style="margin-bottom: 0.5em;">Want more control?</div>
+      <div class="ov-qr"><img src="{{ QR_BASE64 }}" /></div>
       {% if SCREEN_NAME %}
-        <div style="font-size: 0.8em; opacity: 0.6; margin-top: 18px;">
-          This is <span style="font-weight: 400;">{{ SCREEN_NAME }}</span>.
-        </div>{% if SITE_ADDRESS %}
-        <div style="font-size: 0.6em; opacity: 0.6; margin-top: 1em;">
-          {{ SITE_ADDRESS }}
-        </div>{% endif %}
+        <div class="ov-meta ov-gap-s">This is <span style="color: #fff;">{{ SCREEN_NAME }}</span>.</div>
+        {% if SITE_ADDRESS %}<div class="ov-meta" style="overflow-wrap: anywhere;">{{ SITE_ADDRESS | replace(".", ".<wbr>", 1) }}</div>{% endif %}
       {% endif %}
     </div>
   </div>
 
-  <!-- Right Column -->
-  <div style="width: 70%; display: flex; flex-direction: column; gap: 12px;">
-    
-    <!-- Next Action Section -->
-    {% if NEXT_ACTION %}
-      <div style="font-style: italic; font-size: 1em; animation: fadeInUp 1.6s ease 0.2s forwards; opacity: 0;">
-        Next action:
-      </div>
-      <div style="margin-left: 24px; animation: fadeIn 1.6s ease 0.4s forwards; opacity: 0;">
-        <div style="font-weight: 700;">{{ NEXT_ACTION.time }}</div>
-        <div style="opacity: 0.8;">{{ NEXT_ACTION.description }}</div>
-        <div style="font-size: 0.9em; opacity: 0.6; margin-top: 4px;">{{ NEXT_ACTION.time_until }}</div>
-      </div>
-    {% endif %}
-
-    <!-- Variables Section -->
-    <div style="font-style: italic; font-size: 1em; margin-top: 36px; animation: fadeInUp 1.6s ease 0.6s forwards; opacity: 0;">
-      Set variables:
-    </div>
-
-    {% if EXPORTED_FRIENDLY_NAMES_WITH_VALUES %}
-      <div style="margin-left: 24px; animation: fadeIn 1.6s ease 0.8s forwards; opacity: 0;">
-        <table style="width: 100%; border-collapse: collapse;">
-          <thead>
-            <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.2);">
-              <th style="text-align: left; padding: 8px 4px; font-weight: 400; opacity: 0.8; width: 35%;">Variable</th>
-              <th style="text-align: left; padding: 8px 4px; font-weight: 400; opacity: 0.8; width: 65%;">Value</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for var_name, var_info in EXPORTED_FRIENDLY_NAMES_WITH_VALUES.items() %}
-              <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
-                <td style="padding: 8px 4px; font-weight: 700; vertical-align: top;">
-                  {% if var_info.friendly_name %}
-                    {{ var_info.friendly_name }}
-                  {% else %}
-                    {{ var_name }}
-                  {% endif %}
-                </td>
-                <td style="padding: 8px 4px; font-weight: 400; vertical-align: top;">{{ var_info.value | default('(not set)') }}</td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    {% else %}
-      <div style="margin-left: 24px; letter-spacing: -0.25px; animation: fadeIn 1.6s ease 0.8s forwards; opacity: 0; font-style: italic;">
-        No variables are currently exported.
-      </div>
-    {% endif %}
-
-    <!-- How to Use Variables Section -->
-    <div style="font-style: italic; font-size: 1em; margin-top: 24px; animation: fadeIn 1.6s ease 1.0s forwards; opacity: 0;">
-      How to use variables:
-    </div>
-    <div style="margin-left: 24px; letter-spacing: -0.25px; animation: fadeIn 1.6s ease 1.2s forwards; opacity: 0;">
-      computer, use AI to <span style="font-weight: 700;">set theme to cats</span> <span style="font-weight: 400;">on {{ SCREEN_NAME }}</span>
-    </div>
-
-    <!-- Available Events Section -->
-    {% if AVAILABLE_EVENTS %}
-      <div style="font-style: italic; font-size: 1em; margin-top: 36px; animation: fadeIn 1.6s ease 1.4s forwards; opacity: 0;">
-        Trigger an event:
-      </div>
-      <div style="margin-left: 24px; animation: fadeIn 1.6s ease 1.6s forwards; opacity: 0;">
-        <table style="width: 100%; border-collapse: collapse;">
-          <thead>
-            <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.2);">
-              <th style="text-align: left; padding: 8px 4px; font-weight: 400; opacity: 0.8; width: 35%;">Screen</th>
-              <th style="text-align: left; padding: 8px 4px; font-weight: 400; opacity: 0.8; width: 65%;">Available events</th>
-            </tr>
-          </thead>
-          <tbody>
-            {# Group events by scope #}
-            {% set events_by_scope = {} %}
-            {% for event in AVAILABLE_EVENTS %}
-              {% if event.scope not in events_by_scope %}
-                {% set _ = events_by_scope.update({event.scope: []}) %}
-              {% endif %}
-              {% set _ = events_by_scope[event.scope].append(event.description) %}
-            {% endfor %}
-            
-            {% for scope, events in events_by_scope.items() %}
-              <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
-                <td style="padding: 8px 4px; font-weight: 400; vertical-align: top;">
-                  {{ scope }}
-                </td>
-                <td style="padding: 8px 4px; vertical-align: top;">
-                  {% for event in events %}
-                    <span style="font-weight: 700;">{{ event }}</span>{% if not loop.last %}, {% endif %}
-                  {% endfor %}
-                </td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    {% endif %}
-
-    <!-- How to Trigger Events Section -->
-    <div style="font-style: italic; font-size: 1em; margin-top: 24px; animation: fadeIn 1.6s ease 1.8s forwards; opacity: 0;">
-      How to trigger events:
-    </div>
-    <div style="margin-left: 24px; letter-spacing: -0.25px; animation: fadeIn 1.6s ease 2.0s forwards; opacity: 0;">
-      {% if AVAILABLE_EVENTS and AVAILABLE_EVENTS|length > 0 %}
-        computer, use AI to <span style="font-weight: 700;">trigger {{ AVAILABLE_EVENTS[0].description | lower }}</span> <span style="font-weight: 400;">on {{ AVAILABLE_EVENTS[0].scope }}</span>
+  <div class="ov-col" style="flex: 1;">
+    <div class="ov-section">
+      <div class="ov-kicker">Variables</div>
+      {% if EXPORTED_FRIENDLY_NAMES_WITH_VALUES %}
+        <div class="ov-rows">
+          {% for var_name, var_info in EXPORTED_FRIENDLY_NAMES_WITH_VALUES.items() %}{% if loop.index <= shown %}
+            <div><div>{{ var_info.friendly_name or var_name }}</div><div>{{ var_info.value | default('(not set)') }}</div></div>
+          {% endif %}{% endfor %}
+        </div>
+        {% if EXPORTED_FRIENDLY_NAMES_WITH_VALUES | length > shown %}
+          <div class="ov-meta ov-gap-s">and {{ (EXPORTED_FRIENDLY_NAMES_WITH_VALUES | length) - shown }} more</div>
+        {% endif %}
       {% else %}
-        computer, use AI to <span style="font-weight: 700;">trigger next</span> <span style="font-weight: 400;">on {{ SCREEN_NAME }}</span>
+        <div class="ov-lead">No variables are currently exported.</div>
       {% endif %}
+      <div class="ov-lead ov-gap">Set one:</div>
+      <div class="ov-say">computer, use AI to <b>set theme to cats</b> on {{ SCREEN_NAME }}</div>
     </div>
+  </div>
 
-    <!-- Available Scheduler Scripts Section -->
-    {% if AVAILABLE_SCHEDULER_SCRIPTS and AVAILABLE_SCHEDULER_SCRIPTS|length > 0 %}
-      <div style="font-style: italic; font-size: 1em; margin-top: 36px; animation: fadeIn 1.6s ease 2.2s forwards; opacity: 0;">
-        Load scheduler scripts:
-      </div>
-      <div style="margin-left: 24px; animation: fadeIn 1.6s ease 2.4s forwards; opacity: 0;">
-        <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px;">
-          {% for script in AVAILABLE_SCHEDULER_SCRIPTS %}
-            <span style="background-color: rgba(255, 255, 255, 0.1); padding: 4px 8px; border-radius: 4px; font-weight: 700; font-size: 0.9em;">{{ script.replace('_', ' ') }}</span>
+  <div class="ov-col" style="flex: 1;">
+    <div class="ov-section">
+      <div class="ov-kicker">Events</div>
+      {% if AVAILABLE_EVENTS %}
+        {# Group events by scope #}
+        {% set events_by_scope = {} %}
+        {% for event in AVAILABLE_EVENTS %}
+          {% if event.scope not in events_by_scope %}
+            {% set _ = events_by_scope.update({event.scope: []}) %}
+          {% endif %}
+          {% set _ = events_by_scope[event.scope].append(event.description) %}
+        {% endfor %}
+        <div class="ov-rows">
+          {% for scope, events in events_by_scope.items() %}
+            <div><div>{{ scope }}</div><div>{{ events | join(", ") }}</div></div>
           {% endfor %}
         </div>
-      </div>
-      
-      <!-- How to Load Scheduler Scripts Section -->
-      <div style="font-style: italic; font-size: 1em; margin-top: 24px; animation: fadeIn 1.6s ease 2.6s forwards; opacity: 0;">
-        How to load scheduler scripts:
-      </div>
-      <div style="margin-left: 24px; letter-spacing: -0.25px; animation: fadeIn 1.6s ease 2.8s forwards; opacity: 0;">
-        {% if AVAILABLE_SCHEDULER_SCRIPTS and AVAILABLE_SCHEDULER_SCRIPTS|length > 0 %}
-          computer, use AI to <span style="font-weight: 700;">load {{ AVAILABLE_SCHEDULER_SCRIPTS[0].replace('_', ' ') }}</span> <span style="font-weight: 400;">on {{ SCREEN_NAME }}</span>
+      {% endif %}
+      <div class="ov-lead ov-gap">Trigger one:</div>
+      <div class="ov-say">
+        {% if AVAILABLE_EVENTS and AVAILABLE_EVENTS|length > 0 %}
+          computer, use AI to <b>trigger {{ AVAILABLE_EVENTS[0].description | lower }}</b> on {{ AVAILABLE_EVENTS[0].scope }}
         {% else %}
-          computer, use AI to <span style="font-weight: 700;">load showcase</span> <span style="font-weight: 400;">on {{ SCREEN_NAME }}</span>
+          computer, use AI to <b>trigger next</b> on {{ SCREEN_NAME }}
         {% endif %}
       </div>
+    </div>
+
+    {% if AVAILABLE_SCHEDULER_SCRIPTS and AVAILABLE_SCHEDULER_SCRIPTS|length > 0 %}
+    <div class="ov-section">
+      <div class="ov-kicker">Scripts</div>
+      <div>{% for script in AVAILABLE_SCHEDULER_SCRIPTS %}<span class="ov-chip">{{ script.replace('_', ' ') }}</span>{% endfor %}</div>
+      <div class="ov-lead ov-gap-s">Load one:</div>
+      <div class="ov-say">computer, use AI to <b>load {{ AVAILABLE_SCHEDULER_SCRIPTS[0].replace('_', ' ') }}</b> on {{ SCREEN_NAME }}</div>
+    </div>
     {% endif %}
   </div>
 

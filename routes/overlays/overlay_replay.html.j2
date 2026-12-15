@@ -1,0 +1,55 @@
+{#- The day's replay, before it plays (owner, 15 Dec: the details were tiny text in the guidance box). A title card
+    a card (overlay_panel_common_head): the day, its title, who made it, a line or two on what the
+    pictures are, then how many and how long. Fields (the Replay_day schedule): DAY (YYYY-MM-DD), TODAY ('1' if
+    today), THEME (day_themes[DAY]), ART_TITLE / ART_LABEL (the latest day's title and card: used when the theme
+    carries that title), PICTURES, WHERE, MINUTES.
+    Themes come as "'Settlement' (Painter of rooms). Eight oil paintings of ..." or the older
+    "Today's art theme is 'The First Frost'—capturing ...": the first quoted phrase is the title. -#}
+{% include "overlay_panel_common_head.html.j2" %}
+{%- set th = (THEME or '')|trim -%}
+{%- set t = th.replace("'s ", "’s ").replace("'s,", "’s,").replace("'t ", "’t ") -%}
+{%- set ns = namespace(title='', maker='', body='') -%}
+{%- if t.count("'") >= 2 -%}
+  {%- set after = t.partition("'")[2] -%}
+  {%- set ns.title = after.partition("'")[0].strip(" .,:;") -%}
+  {%- set rest = after.partition("'")[2].lstrip(" ") -%}
+  {%- if rest.startswith("(") and ")" in rest -%}
+    {%- set ns.maker = rest[1:].partition(")")[0].strip() -%}
+    {%- set rest = rest.partition(")")[2] -%}
+  {%- endif -%}
+  {%- set ns.body = rest.lstrip(" .,:;–—-") -%}
+{%- else -%}
+  {%- set ns.body = t -%}
+{%- endif -%}
+{#- a sentence or two: stop once there are 60 characters -#}
+{%- set bs = namespace(out='') -%}
+{%- for s in ns.body.split(". ") -%}
+  {%- if bs.out|length < 60 -%}{%- set bs.out = (bs.out ~ '. ' ~ s) if bs.out else s -%}{%- endif -%}
+{%- endfor -%}
+{%- set ns.body = bs.out.rstrip(". ") -%}
+{%- if ns.body|length > 240 -%}{%- set ns.body = ns.body[:240].rpartition(' ')[0].rstrip(',;:') ~ '…' -%}{%- elif ns.body -%}{%- set ns.body = ns.body ~ '.' -%}{%- endif -%}
+{%- if ns.body -%}{%- set ns.body = ns.body[:1]|upper ~ ns.body[1:] -%}{%- endif -%}
+{#- the day's own title and card, written for showing, when this is that day -#}
+{%- if ART_TITLE and ART_TITLE in th -%}
+  {%- set ns.title = ART_TITLE -%}
+  {%- if ART_LABEL -%}{%- set ns.body = ART_LABEL -%}{%- endif -%}
+{%- endif -%}
+{%- set months = ['January','February','March','April','May','June','July','August','September','October','November','December'] -%}
+{%- set d = (DAY or '').split('-') -%}
+{%- set when = 'today' if TODAY else ((d[2]|int ~ ' ' ~ months[(d[1]|int) - 1]) if d|length == 3 else 'the day') -%}
+
+
+<div class="overlay-panel card">
+  <div class="ov-kicker">Replaying {{ when|e }}</div>
+  <div class="ov-title">{{ (ns.title or ("Today\u2019s pictures" if TODAY else "The day\u2019s pictures"))|e }}</div>
+  {%- if ns.maker %}
+  <div class="ov-lead">{{ ns.maker|e }}</div>
+  {%- endif %}
+  {%- if ns.body %}
+  <div class="ov-text" style="text-wrap: pretty;">{{ ns.body|e }}</div>
+  {%- endif %}
+  <div class="ov-rule"></div>
+  <div class="ov-meta">{{ PICTURES|e }} pictures<span class="dot">&middot;</span>{{ WHERE|e }}<span class="dot">&middot;</span>{{ MINUTES|e }}</div>
+
+  {% include "overlay_spinner.html.j2" %}
+</div>
