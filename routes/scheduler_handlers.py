@@ -2128,7 +2128,7 @@ def handle_import(instruction, context, now, output, publish_destination):
     """Put a picture from a public web address into this screen's bucket as it is (owner, 1 Dec: a post's own photo is
     shown as itself: "not randomly add people into images"): a 4K 16:9 picture with the whole photo fitted in it and
     a blurred copy of it behind (_fill_screen), with `letter` (a short line) lettered across its foot and nothing else changed, carrying the schedule's
-    `tags` and `metadata`. `url` empty does nothing; `unless_tagged` as generate's."""
+    `tags` and `metadata`. A finished card (the event's `payload.finished`, or `finished` here) gets no lettering. `url` empty does nothing; `unless_tagged` as generate's."""
     url = str(instruction.get("url") or "").strip()
     if not url:
         log_schedule("Import: no picture given", publish_destination, now, output)
@@ -2153,6 +2153,14 @@ def handle_import(instruction, context, now, output, publish_destination):
         return False
     image = _fill_screen(image.convert("RGB"), (3840, 2160))
     letter = str(instruction.get("letter") or "").strip()
+    # A finished card (owner, 16 Dec: "baffled as to why screen-machine forcibly titles things"): the sender drew
+    # the picture with its own words (e.g. the switch map's customer quotes, through screen-feed), so nothing is
+    # lettered on it, whatever the schedule's `letter` says. Set by the event's `payload.finished` or the
+    # instruction's own `finished`.
+    ev = (context or {}).get("_event") or ((context or {}).get("vars") or {}).get("_event") or {}
+    if instruction.get("finished") or (isinstance(ev, dict) and isinstance(ev.get("payload"), dict)
+                                       and ev["payload"].get("finished")):
+        letter = ""
     if letter:
         image = _letter(image, letter[:80])
     meta = {"prompt": instruction.get("prompt") or letter, "imported_from": urlparse(url).hostname,
