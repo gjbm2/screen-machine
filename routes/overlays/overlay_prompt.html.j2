@@ -1,6 +1,6 @@
 {% include "overlay_panel_common_head.html.j2" %}
 {# What was drawn, after a picture goes up (routes/publisher.py): a courtesy for the curious, so a caption in the
-   corner at the body size, the prompt held to six lines, then its facts on one line (workflow, seed, how long it
+   corner, a step under the body size, the prompt whole (never cut), then its facts on one line (workflow, seed, how long it
    took, what it cost). #}
 {%- set prompt = (PROMPT_TEXT or "") | trim -%}
 
@@ -8,7 +8,7 @@
 
   <div class="ov-kicker">Prompt</div>
   {% if prompt %}
-    <div class="ov-text">{{ prompt | truncate(1600, False, "…", 0) }}</div>
+    <div class="ov-text">{{ prompt }}</div>
   {% else %}
     <div class="ov-text ov-lead">None supplied</div>
   {% endif %}

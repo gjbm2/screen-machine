@@ -7,7 +7,7 @@
     1920-wide layout the display page asks for (clamp(14px, 1.5vw, 20px), April 2025), now held as a share of the
     width so a 3840-wide page (the drawing-room kiosk, which ignores that layout) shows the same size on the glass
     and not half of it. The 14 px floor is the original one, for a small test window. Body text is this one size
-    in every overlay (caption, cards, sheets); every other size is in em off it.
+    in the cards and sheets; the prompt caption is three quarters of it; every other size is in em off it.
     Two sizes the owner has thrown out, 15 Dec: 1.5vw body ('MASSIVE', 'bananas big': these are LARGE displays, not
     signs read from a sofa) and 0.52-0.78vw ('MICROSCOPIC': the unit anchored to 20 px on a 3840-wide page, which
     is the size he first called 'fairly tiny'). Never size anything here in vw or px directly.
@@ -16,8 +16,8 @@
     Three shapes, each with one place:
       .card   bottom left   a label or a notice (picture info, the day's replay, a schedule's notice, the Auto hint)
       .sheet  centred       reference somebody asked for (explain, schedule)
-      (the job pill, top left, is not part of this: src/pages/DisplayPage/JobIndicator.tsx keeps its own small, faint
-       look, 20 px from the corner; owner, 15 Dec: "it was suitably low key")
+      (the job pill, top left, is React: src/pages/DisplayPage/JobIndicator.tsx. It keeps its own small, faint look
+       and follows the same size rule: its built sizes on a 1920-wide layout, held as a share of the width)
     One set of text roles, sized in em off the panel's base so both densities keep the same proportions:
       .ov-kicker  what this is, or a field's name: small tracked capitals
       .ov-title   the one name on the panel: large and light
@@ -69,13 +69,15 @@
     flex-direction: column;
   }
   .overlay-panel.card.wide { max-width: min(40em, 96vw); }
-  /* a caption: the prompt that comes up with every new picture, as it was first built (20 px on a 1920-wide
-     layout, 20 px from the corner, 44vw at most). A courtesy for a curious viewer, never a dominant display
-     element (owner, 15 Dec), so a long prompt is held to six lines (about 470 characters; four lines of larger
-     text, about 290, cut 'too aggressively'). One text size whatever the prompt's length. */
-  .overlay-panel.card.caption { max-width: 44vw; padding: 1.5em 2em 1.4em; line-height: 1.6; }
-  .overlay-panel.card.caption .ov-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; text-wrap: pretty; }
-  .overlay-panel.card.caption .ov-kicker { margin-bottom: 0.7em; }
+  /* a caption: the prompt that comes up with every new picture. A courtesy for a curious viewer, never a
+     dominant display element (owner, 15 Dec), so its text is a step under the body, three quarters of it (at the
+     body size it 'just dominates much too much', owner 16 Dec; at half it was 'microscopic'). The prompt is
+     shown whole, never cut or held to a number of lines (owner, 16 Dec: "don't cap line number. I didn't specify
+     that"). One text size whatever the prompt's length. Same corner as every card; 44vw at most, as first built. */
+  .overlay-panel.card.caption { font-size: calc(var(--ov-u) * 0.75); max-width: 44vw; padding: 1.5em 2em 1.4em; line-height: 1.6; }
+  .overlay-panel.card.caption .ov-text { text-wrap: pretty; }
+  .overlay-panel.card.caption .ov-kicker { font-size: 0.75em; margin-bottom: 0.7em; }
+  .overlay-panel.card.caption .ov-meta { font-size: 0.85em; }
   .overlay-panel.card.caption .ov-rule { margin: 1.1em 0 0.7em; }
   .overlay-panel.card.row { flex-direction: row; align-items: center; gap: 2em; }
 
