@@ -10,9 +10,11 @@
 // any difference between the drawn clip and its picture showed as a jump).
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { ChevronLeft, ChevronRight, Maximize, Minimize, Pause, Play, RotateCcw, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Maximize, Minimize, Pause, Play, RotateCcw, X, ZoomOut } from "lucide-react";
+import { TransformComponent, TransformWrapper, type ReactZoomPanPinchContentRef } from "react-zoom-pan-pinch";
 import { requestJson } from "@/shared/http/client";
 import { cn } from "@/lib/utils";
+import { clampPose, zoomAbout } from "@/components/loope/zoomGeometry";
 
 interface Step {
   name: string;
@@ -34,6 +36,14 @@ const FADE_MS = 1500; // a change without a transition
 const IN_MS = 1200; // the clip's fade in over the picture it starts from (the TV page's TransitionLayer IN_MS)
 const OUT_MS = 1800; // the fade off a transition's last frame onto the picture (the TV page's TransitionLayer OUT_MS)
 const CLIP_MS = 15000; // a clip whose length isn't known (transitions.PLAY_S)
+const CHROME_MS = 3000; // full screen: the controls fade this long after the last touch while it plays
+const TAP_MS = 300;
+const TAP_SLOP = 10;
+const DOUBLE_MS = 280;
+const DOUBLE_SLOP = 40;
+const TAP_ZOOM = 2.5; // a double tap's zoom
+const MAX_ZOOM = 8;
+const ZOOM_ANIM_MS = 220;
 
 // idle: the screen's picture, not playing. transition: the clip plays. out: it fades off onto the new picture.
 // fade: the new picture fades in (no clip). dwell: resting on the picture. done: back where it started.
@@ -75,18 +85,140 @@ export function ReplayDayModal({
   const [fadeOn, setFadeOn] = useState(false); // the fading layer has started its fade
   const [progress, setProgress] = useState(0); // ms into the whole replay
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  // Full screen (owner, 30 Nov: "where is the full screen button?"): the whole view, controls included.
+  // Full screen (owner, 30 Nov: "where is the full screen button?"; 15 Dec: "full screen isn't really full screen on
+  // e.g. mobile devices"). Full screen is the view's own immersive mode: the picture takes the whole screen and the
+  // controls float over it, fading away while it plays (a tap or a mouse move brings them back). The browser's
+  // Fullscreen API is asked as well where there is one (desktop, Android: the bars go, and a phone turns to landscape),
+  // but the mode doesn't depend on it: an iPhone has none for anything but a bare video, and before this the button did
+  // nothing there; and where it did work, the header and controls kept their rows and the picture was capped at
+  // (100dvh - 11rem) x 16/9, about 400 px wide on a phone on its side.
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [full, setFull] = useState(false);
-  useEffect(() => {
-    const on = () => setFull(!!document.fullscreenElement);
-    document.addEventListener("fullscreenchange", on);
-    return () => document.removeEventListener("fullscreenchange", on);
+  const wentReal = useRef(false); // the browser's full screen is ours
+  const fsElement = () =>
+    (document.fullscreenElement ?? (document as Document & { webkitFullscreenElement?: Element }).webkitFullscreenElement) ?? null;
+  const leaveFull = useCallback(() => {
+    setFull(false);
+    try {
+      (screen.orientation as ScreenOrientation & { unlock?: () => void })?.unlock?.();
+    } catch {
+      /* not supported */
+    }
+    if (wentReal.current && fsElement()) {
+      const d = document as Document & { webkitExitFullscreen?: () => void };
+      if (d.exitFullscreen) void d.exitFullscreen().catch(() => undefined);
+      else d.webkitExitFullscreen?.();
+    }
+    wentReal.current = false;
   }, []);
-  const toggleFull = () => {
-    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
-    else void rootRef.current?.requestFullscreen?.().catch(() => undefined);
+  const enterFull = async () => {
+    setFull(true);
+    const el = rootRef.current as (HTMLDivElement & { webkitRequestFullscreen?: () => void }) | null;
+    try {
+      if (el?.requestFullscreen) await el.requestFullscreen({ navigationUI: "hide" });
+      else if (el?.webkitRequestFullscreen) el.webkitRequestFullscreen();
+      else return;
+      wentReal.current = true;
+      // The screens are landscape: a phone in full screen turns to them (Android; elsewhere this is refused).
+      await (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> })?.lock?.("landscape");
+    } catch {
+      /* no browser full screen or no orientation lock: the immersive view stands on its own */
+    }
   };
+  const toggleFull = () => (full ? leaveFull() : void enterFull());
+  useEffect(() => {
+    // Leaving the browser's full screen by its own means (Escape, Back, the system's gesture) leaves the mode too.
+    const on = () => {
+      if (wentReal.current && !fsElement()) {
+        wentReal.current = false;
+        setFull(false);
+      }
+    };
+    document.addEventListener("fullscreenchange", on);
+    document.addEventListener("webkitfullscreenchange", on);
+    return () => {
+      document.removeEventListener("fullscreenchange", on);
+      document.removeEventListener("webkitfullscreenchange", on);
+    };
+  }, []);
+  useEffect(() => {
+    if (!open && full) leaveFull();
+  }, [open, full, leaveFull]);
+
+  // Zoom (owner, 15 Dec: "you can't pinch zoom during play back"): the view's own pinch, pan, double-tap and wheel zoom
+  // on the screen, as Loope's. The browser's page zoom can't serve: inside the dialog it scales the controls with the
+  // picture, and full screen turns it off. The zoom is on the stage, not a picture, so it holds while the replay plays
+  // on under it, through every change and clip; Fit (or a double tap, or Escape) takes it back.
+  const zoomRef = useRef<ReactZoomPanPinchContentRef | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const [zoomed, setZoomed] = useState(false);
+  const resetZoom = () => zoomRef.current?.resetTransform(ZOOM_ANIM_MS);
+  const zoomAt = (clientX: number, clientY: number) => {
+    const z = zoomRef.current;
+    const box = stageRef.current?.getBoundingClientRect();
+    if (!z || !box) return;
+    const st = z.instance.transformState;
+    if (st.scale > 1.01) return z.resetTransform(ZOOM_ANIM_MS);
+    const fit = { left: 0, top: 0, width: box.width, height: box.height };
+    const p = clampPose(
+      zoomAbout({ x: st.positionX, y: st.positionY, scale: st.scale }, clientX - box.left, clientY - box.top, TAP_ZOOM),
+      fit,
+      box.width,
+      box.height,
+    );
+    z.setTransform(p.x, p.y, p.scale, ZOOM_ANIM_MS, "easeOut");
+  };
+
+  // The controls in full screen: shown on a tap or a mouse move, gone after a few seconds while it plays.
+  const [chrome, setChrome] = useState(true);
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const autoHide = useRef(false);
+  const poke = useCallback(() => {
+    setChrome(true);
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    hideTimer.current = autoHide.current ? setTimeout(() => setChrome(false), CHROME_MS) : null;
+  }, []);
+
+  // Taps on the stage (pointer events, so a mouse click counts): one toggles the controls in full screen, two zoom to
+  // the point or back to fit. A pinch or a pan is never a tap.
+  const touchDown = useRef(new Map<number, { x: number; y: number; t: number }>());
+  const multi = useRef(false);
+  const lastTap = useRef<{ x: number; y: number; t: number } | null>(null);
+  const tapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onStageDown = (e: React.PointerEvent) => {
+    if (touchDown.current.size === 0) multi.current = false;
+    touchDown.current.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
+    if (touchDown.current.size > 1) multi.current = true;
+  };
+  const onStageUp = (e: React.PointerEvent) => {
+    const d = touchDown.current.get(e.pointerId);
+    touchDown.current.delete(e.pointerId);
+    if (!d || multi.current || e.type === "pointercancel") return;
+    const now = performance.now();
+    if (now - d.t > TAP_MS || Math.hypot(e.clientX - d.x, e.clientY - d.y) > TAP_SLOP) return;
+    const prev = lastTap.current;
+    if (prev && now - prev.t < DOUBLE_MS && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < DOUBLE_SLOP) {
+      lastTap.current = null;
+      if (tapTimer.current) clearTimeout(tapTimer.current);
+      tapTimer.current = null;
+      // After the touch ends: the zoom library's own touchend (its snap to bounds) would cancel the animation.
+      const { clientX, clientY } = e;
+      setTimeout(() => zoomAt(clientX, clientY), 40);
+      return;
+    }
+    lastTap.current = { x: e.clientX, y: e.clientY, t: now };
+    if (tapTimer.current) clearTimeout(tapTimer.current);
+    tapTimer.current = setTimeout(() => {
+      tapTimer.current = null;
+      if (!full) return;
+      if (chromeRef.current) {
+        if (hideTimer.current) clearTimeout(hideTimer.current);
+        setChrome(false);
+      } else poke();
+    }, DOUBLE_MS);
+  };
+  const chromeRef = useRef(true);
+  chromeRef.current = chrome;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The phase's own clock, stopped while paused: elapsed = now - start (start moves on by each pause's length).
   const phaseStart = useRef(0);
@@ -258,26 +390,76 @@ export function ReplayDayModal({
   const fadingIn = phase === "fade" ? i + 1 : -1; // the picture fading in over the current one
   const clip = phase === "transition" || phase === "out" ? steps[phase === "transition" ? i + 1 : i]?.transition : null;
 
+  // The controls hide by themselves only in full screen while it plays; otherwise they stay.
+  useEffect(() => {
+    autoHide.current = full && running && !paused;
+    poke();
+  }, [full, running, paused, poke]);
+  useEffect(
+    () => () => {
+      if (hideTimer.current) clearTimeout(hideTimer.current);
+      if (tapTimer.current) clearTimeout(tapTimer.current);
+    },
+    [],
+  );
+  // A new day, or the view shut: back to fit.
+  useEffect(() => {
+    zoomRef.current?.resetTransform(0);
+    setZoomed(false);
+  }, [open, day]);
+
+  const hidden = full && !chrome; // the floating controls are away
+  const bar = cn(
+    "transition-opacity duration-300",
+    full && "absolute inset-x-0 z-50",
+    hidden && "pointer-events-none opacity-0",
+  );
+
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Content
           ref={rootRef}
-          className="fixed inset-0 z-50 flex h-[100dvh] w-screen flex-col overflow-hidden bg-neutral-950 text-white outline-none"
+          className={cn(
+            "fixed inset-0 z-50 flex h-[100dvh] w-screen flex-col overflow-hidden bg-neutral-950 text-white outline-none",
+            hidden && "cursor-none",
+          )}
+          onPointerMove={(e) => e.pointerType === "mouse" && poke()}
+          onEscapeKeyDown={(e) => {
+            // Escape steps back: out of the zoom, then out of full screen, then the view closes.
+            if (zoomed) {
+              e.preventDefault();
+              resetZoom();
+            } else if (full) {
+              e.preventDefault();
+              leaveFull();
+            }
+          }}
           onKeyDown={(e) => {
+            if (e.target instanceof HTMLSelectElement) return;
+            poke();
             if (e.key === "f" || e.key === "F") toggleFull();
             else if (e.key === " ") {
               e.preventDefault();
               play();
             } else if (e.key === "ArrowRight") jump(i + 1);
             else if (e.key === "ArrowLeft") jump(i - 1);
+            else if (e.key === "0") resetZoom();
           }}
         >
           <DialogPrimitive.Title className="sr-only">Replay a day on {name}</DialogPrimitive.Title>
-          <div className="flex items-center gap-3 px-4 py-3">
+          <div
+            className={cn(
+              "flex items-center gap-3 px-4 py-3",
+              bar,
+              full &&
+                "top-0 bg-gradient-to-b from-black/75 to-transparent pb-8 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[max(0.75rem,env(safe-area-inset-top))]",
+            )}
+            onPointerDown={poke}
+          >
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 text-[15px] font-semibold">
-                <span>{name}</span>
+              <div className="flex items-center gap-2 whitespace-nowrap text-[15px] font-semibold">
+                <span className="min-w-0 truncate">{name}</span>
                 {data && data.days.length > 0 ? (
                   <select
                     aria-label="Day to replay"
@@ -303,7 +485,7 @@ export function ReplayDayModal({
             <button
               onClick={toggleFull}
               aria-label={full ? "Leave full screen" : "Full screen"}
-              title={full ? "Leave full screen" : "Full screen"}
+              title={full ? "Leave full screen (F)" : "Full screen (F)"}
               data-testid={`replay-day-full-${screenId}`}
               className="grid h-10 w-10 place-items-center rounded-full bg-white/10 hover:bg-white/20"
             >
@@ -317,53 +499,106 @@ export function ReplayDayModal({
             </DialogPrimitive.Close>
           </div>
 
-          {/* The screen: 16:9; every picture stacked (only the current one shown), the clip over them. */}
-          <div className="relative flex min-h-0 flex-1 items-center justify-center px-2">
-            <div className="relative aspect-video max-h-full w-full max-w-[calc((100dvh-11rem)*16/9)] overflow-hidden rounded-md bg-black">
-              {steps.map((s, k) => (
-                <img
-                  key={k}
-                  src={s.url}
-                  alt=""
-                  decoding="sync"
-                  className={cn(
-                    "absolute inset-0 h-full w-full object-contain",
-                    k === i ? "z-10 opacity-100" : k === fadingIn ? "z-20 transition-opacity ease-in-out" : "z-0 opacity-0",
-                    k === fadingIn && (fadeOn ? "opacity-100" : "opacity-0"),
+          {/* The screen: all the room there is (the whole screen in full screen), each picture contained in it; every
+              picture stacked (only the current one shown), the clip over them, all under the one zoom. */}
+          <div
+            ref={stageRef}
+            data-testid={`replay-day-stage-${screenId}`}
+            className={cn("relative min-h-0 flex-1 touch-none select-none", !full && "mx-2 overflow-hidden rounded-md")}
+            onPointerDownCapture={onStageDown}
+            onPointerUpCapture={onStageUp}
+            onPointerCancelCapture={onStageUp}
+          >
+            <TransformWrapper
+              ref={zoomRef}
+              minScale={1}
+              maxScale={MAX_ZOOM}
+              limitToBounds
+              centerZoomedOut
+              doubleClick={{ disabled: true }}
+              wheel={{ step: 0.15 }}
+              panning={{ disabled: !zoomed, velocityDisabled: true }}
+              onTransformed={(_r, st) => setZoomed(st.scale > 1.01)}
+            >
+              <TransformComponent
+                wrapperStyle={{ width: "100%", height: "100%", touchAction: "none" }}
+                contentStyle={{ width: "100%", height: "100%" }}
+              >
+                <div className="relative h-full w-full bg-black">
+                  {steps.map((s, k) => (
+                    <img
+                      key={k}
+                      src={s.url}
+                      alt=""
+                      decoding="sync"
+                      draggable={false}
+                      className={cn(
+                        "absolute inset-0 h-full w-full object-contain",
+                        k === i ? "z-10 opacity-100" : k === fadingIn ? "z-20 transition-opacity ease-in-out" : "z-0 opacity-0",
+                        k === fadingIn && (fadeOn ? "opacity-100" : "opacity-0"),
+                      )}
+                      style={k === fadingIn ? { transitionDuration: `${FADE_MS / speed}ms` } : undefined}
+                    />
+                  ))}
+                  {clip && (
+                    <video
+                      key={clip.url}
+                      ref={videoRef}
+                      src={clip.url}
+                      muted
+                      playsInline
+                      autoPlay
+                      preload="auto"
+                      disablePictureInPicture
+                      onPlaying={() => setClipOn(true)}
+                      onLoadedMetadata={(e) => (e.currentTarget.playbackRate = speedRef.current)}
+                      onEnded={clipEnded}
+                      onError={() => (phase === "transition" ? clipEnded() : undefined)}
+                      className={cn(
+                        "pointer-events-none absolute inset-0 z-30 h-full w-full object-contain transition-opacity ease-in-out",
+                        phase === "out" ? (fadeOn ? "opacity-0" : "opacity-100") : clipOn ? "opacity-100" : "opacity-0",
+                      )}
+                      style={{ transitionDuration: `${(phase === "out" ? OUT_MS : IN_MS) / speed}ms` }}
+                    />
                   )}
-                  style={k === fadingIn ? { transitionDuration: `${FADE_MS / speed}ms` } : undefined}
-                />
-              ))}
-              {clip && (
-                <video
-                  key={clip.url}
-                  ref={videoRef}
-                  src={clip.url}
-                  muted
-                  playsInline
-                  autoPlay
-                  preload="auto"
-                  onPlaying={() => setClipOn(true)}
-                  onLoadedMetadata={(e) => (e.currentTarget.playbackRate = speedRef.current)}
-                  onEnded={clipEnded}
-                  onError={() => (phase === "transition" ? clipEnded() : undefined)}
-                  className={cn(
-                    "absolute inset-0 z-30 h-full w-full object-contain transition-opacity ease-in-out",
-                    phase === "out" ? (fadeOn ? "opacity-0" : "opacity-100") : clipOn ? "opacity-100" : "opacity-0",
-                  )}
-                  style={{ transitionDuration: `${(phase === "out" ? OUT_MS : IN_MS) / speed}ms` }}
-                />
-              )}
-              {/* the next clip, fetched ahead */}
-              {steps[i + 2]?.transition && <link rel="preload" as="video" href={steps[i + 2]!.transition!.url} />}
-              {!data && !error && <div className="absolute inset-0 z-40 grid place-items-center text-white/60">Loading…</div>}
-              {data && steps.length < 2 && (
-                <div className="absolute inset-0 z-40 grid place-items-center text-white/70">No pictures for today yet.</div>
-              )}
-            </div>
+                </div>
+              </TransformComponent>
+            </TransformWrapper>
+            {/* the next clip, fetched ahead */}
+            {steps[i + 2]?.transition && <link rel="preload" as="video" href={steps[i + 2]!.transition!.url} />}
+            {!data && !error && <div className="pointer-events-none absolute inset-0 z-40 grid place-items-center text-white/60">Loading…</div>}
+            {data && steps.length < 2 && (
+              <div className="pointer-events-none absolute inset-0 z-40 grid place-items-center text-white/70">No pictures for today yet.</div>
+            )}
+            {/* Over the picture, never in the rows: a button that comes and goes in a row resizes the stage, and the
+                zoom's resize watch then stops the zoom where it is. */}
+            {zoomed && (
+              <button
+                onClick={resetZoom}
+                aria-label="Fit the picture"
+                title="Fit the picture (0)"
+                data-testid={`replay-day-fit-${screenId}`}
+                className={cn(
+                  "absolute right-3 z-50 flex h-10 items-center gap-1.5 rounded-full bg-black/60 px-3 text-[13px] font-semibold backdrop-blur hover:bg-black/80",
+                  full ? "top-1/2 -translate-y-1/2 mr-[env(safe-area-inset-right)]" : "top-3",
+                  "transition-opacity duration-300",
+                  hidden && "pointer-events-none opacity-0",
+                )}
+              >
+                <ZoomOut className="h-4 w-4" /> Fit
+              </button>
+            )}
           </div>
 
-          <div className="flex items-center justify-center gap-3 px-4 pt-3">
+          <div
+            className={cn(
+              bar,
+              full &&
+                "bottom-0 bg-gradient-to-t from-black/75 to-transparent pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-10",
+            )}
+            onPointerDown={poke}
+          >
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 px-4 pt-3 [&>*]:shrink-0">
             <button
               aria-label="Previous picture"
               onClick={() => jump(i - 1)}
@@ -400,7 +635,7 @@ export function ReplayDayModal({
             >
               <ChevronRight className="h-5 w-5" />
             </button>
-            <div role="group" aria-label="Speed" className="ml-2 flex rounded-full bg-white/10 p-0.5" data-testid={`replay-day-speed-${screenId}`}>
+            <div role="group" aria-label="Speed" className="flex rounded-full bg-white/10 p-0.5" data-testid={`replay-day-speed-${screenId}`}>
               {[0.5, 1, 2, 4].map((x) => (
                 <button
                   key={x}
@@ -448,6 +683,7 @@ export function ReplayDayModal({
                 <span>{fmt(total)}</span>
               </div>
             </div>
+          </div>
           </div>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
