@@ -888,7 +888,7 @@ function DisplayPage() {
 
       <LayerBoundary name="mask">
         {ctl ? (
-          <MaskLayers controller={ctl.mask} noColour={noColour} />
+          <MaskLayers controller={ctl.mask} noColour={noColour} dither />
         ) : (
           <LegacyMaskLayers brightnessLayer={brightnessLayer} warmHex={warmHex} warmAlpha={warmAlpha} noColour={noColour} />
         )}

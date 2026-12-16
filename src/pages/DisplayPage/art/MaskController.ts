@@ -47,12 +47,35 @@ export function normaliseMask(v: Partial<MaskValues> | null | undefined, prev: M
   };
 }
 
-/** Opacity of the black brightness layer: 1 - brightness (today's rgba alpha), 0 with nomask. */
-export function brightnessOpacity(m: MaskValues, nomask: boolean): string {
-  return nomask ? "0" : String(1 - m.brightness);
+/** Below this brightness the mask leaves white fewer than about 64 output levels, and the dither comes on. */
+export const DITHER_BELOW = 0.25;
+
+/**
+ * The dither's relative depth r (art/styles.ts ditherLayerStyle): each pixel's light is scaled by 1 ± up to r, the
+ * average unchanged. 0.008 / brightness, at most 0.4: about ±1 output level at mid grey whatever the mask, the same
+ * fine grain on the glass. 0 at or above DITHER_BELOW, with nomask, and on a page without the dither layer.
+ */
+export function ditherDepth(m: MaskValues, nomask: boolean, dither: boolean): number {
+  if (!dither || nomask || m.brightness >= DITHER_BELOW) return 0;
+  return Math.min(0.4, 0.008 / Math.max(m.brightness, 0.001));
+}
+
+/**
+ * Opacity of the black brightness layer: 1 - brightness (today's rgba alpha), 0 with nomask. Under a dither of depth
+ * r the dither layer (opacity 2r / (1 + r), black at the tile's alpha, average 1/2) already takes the light to
+ * 1 / (1 + r) on average, so this layer leaves brightness x (1 + r) of what is left: the same average.
+ */
+export function brightnessOpacity(m: MaskValues, nomask: boolean, r = 0): string {
+  return nomask ? "0" : String(1 - m.brightness * (1 + r));
+}
+
+/** Opacity of the dither layer for a depth r. */
+export function ditherOpacity(r: number): string {
+  return r > 0 ? (2 * r / (1 + r)).toFixed(4) : "0";
 }
 
 export class MaskController {
+  private dither: HTMLDivElement | null = null;
   private bright: HTMLDivElement | null = null;
   private warm: HTMLDivElement | null = null;
   private flags: Pick<ArtFlags, "nomask" | "nocolour">;
@@ -70,7 +93,7 @@ export class MaskController {
   /** Re-commit once a deferred warm-colour change is allowed. */
   private hexTimer: ReturnType<typeof setTimeout> | null = null;
   /** CSS values last written to each layer (null: unknown, write it). Unchanged values are not rewritten. */
-  private written: { bright: string | null; hex: string | null; alpha: string | null } = { bright: null, hex: null, alpha: null };
+  private written: { dither: string | null; bright: string | null; hex: string | null; alpha: string | null } = { dither: null, bright: null, hex: null, alpha: null };
   /** performance.now() of the last DOM commit (tests / latency stats). */
   lastCommitAt = 0;
   /** A real value (push, poll or state) has been received; until then the initial black mask is up. */
@@ -83,6 +106,13 @@ export class MaskController {
   }
 
   /** Ref callbacks. A newly attached element gets the committed values at once, with no transition. */
+  attachDither = (el: HTMLDivElement | null): void => {
+    this.dither = el;
+    this.written.dither = this.written.bright = null;
+    // the brightness layer's opacity depends on the dither being there, attached or gone
+    this.write(0, "linear", this.committed);
+  };
+
   attachBrightness = (el: HTMLDivElement | null): void => {
     this.bright = el;
     this.written.bright = null;
@@ -245,8 +275,19 @@ export class MaskController {
     const warm = nomask ? NEUTRAL_MASK : m;
     const transition = t > 0 ? `opacity ${t}ms ${easing}` : "none";
     const w = this.written;
+    // the depth is set from the brightness, so both layers carry it, with the same transition
+    const r = ditherDepth(m, nomask, !!this.dither);
+    if (this.dither) {
+      const op = ditherOpacity(r);
+      if (op !== w.dither) {
+        const s = this.dither.style;
+        s.transition = transition;
+        s.opacity = op;
+        w.dither = op;
+      }
+    }
     if (this.bright) {
-      const op = brightnessOpacity(m, nomask);
+      const op = brightnessOpacity(m, nomask, r);
       if (op !== w.bright) {
         const s = this.bright.style;
         s.transition = transition;
