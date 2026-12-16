@@ -122,7 +122,7 @@
         "fields": {
           "day": "{{ _replay_day }}",
           "today": "{{ '1' if _replay_day == now().strftime('%Y-%m-%d') else '' }}",
-          "theme": "{{ (day_themes or {}).get(_replay_day) or '' }}",
+          "theme": "{% set th = day_themes or {} %}{{ th.get(_replay_day) or (th[(th|list|sort|last)] if (th and _replay_day not in (day_sets or {})) else '') }}",
           "art_title": "{{ art_title or '' }}",
           "art_label": "{{ art_label or '' }}",
           "pictures": "{{ ((day_sets[_replay_day] if day_sets and _replay_day in day_sets else day_set)|select|list)|length }}",

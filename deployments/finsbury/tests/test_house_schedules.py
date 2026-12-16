@@ -366,3 +366,15 @@ def test_a_replay_of_another_day_says_the_days_theme(monkeypatch, tmp_path):
     f = [ins["fields"] for _, d, a, ins in sim.actions if a == "overlay"][0]
     assert (f["DAY"], f["TODAY"]) == ("2026-11-25", ""), f
     assert f["THEME"].startswith("Today's art theme is 'Intricate Webs.'"), f
+
+
+def test_a_replay_after_midnight_before_the_days_art_is_made_still_says_the_theme(monkeypatch, tmp_path):
+    """Owner, 16 Dec 00:06: 'replay today' played the current pictures (yesterday's: the day's art is made at 03:00)
+    but the card had no title or insight. The pictures fell back to the current set and the theme did not."""
+    sim = house(monkeypatch, tmp_path, datetime(2026, 11, 26, 0, 6, 0))
+    settle(sim)
+    sim.throw("drawing-room", "Replay_day")
+    sim.run(seconds=10)
+    f = [ins["fields"] for _, d, a, ins in sim.actions if a == "overlay"][0]
+    assert (f["DAY"], f["TODAY"], f["PICTURES"]) == ("2026-11-26", "1", "8"), f
+    assert f["THEME"].startswith("Today's art theme is 'Intricate Webs.'"), f
