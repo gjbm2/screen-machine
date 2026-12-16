@@ -110,6 +110,11 @@ def schedule(n, play_s, ramp_s, settle_s, fps, ramp_out_s=None):
 # between their ends (two dark ones flashed to three and four times it). Levelled (`level`, the transitions), each
 # drawn frame is scaled so the clip's light runs in a straight line from its first frame's to its last's: what moves
 # still moves, and the screen doesn't dim and surge on the way. The two end frames are left exactly as drawn.
+# A still's clip (`level_to`, its still) is held at its still's light from its first frame to its last (owner, 16 Dec:
+# "when the riffs play the whole screen wavers in brightness"): the TV fades from the still to the clip's own frames
+# and back (ClipLayer), and the drawn frames gave out ~5-7% less light than the still and drifted as they played, so
+# the whole screen dimmed as a clip came in, wavered, and brightened again as it went (measured on south's HDMI: 1.725
+# at rest, 1.66-1.69 while 001359 played, back to 1.725 after).
 LEVEL_SIZE = (320, 180)      # measured on the picture this small: the light of the whole, not its detail
 LEVEL_MIN, LEVEL_MAX = 0.2, 4.0   # a frame is turned down or up by no more than this (level_curve's c)
 
@@ -130,19 +135,49 @@ def _light(f):
     return float(np.mean(np.clip(y, 0.0, 1.0) ** 2.2))
 
 
-def level_gains(src, n):
-    """Each of src's first n frames' c (level_curve) for a clip whose light runs straight from frame 0's to frame
-    n-1's (even to the eye: a straight line in the grey that gives that light); None if it can't be measured."""
+def _small(src, pre=""):
+    """src's frames (a video, or a still: one frame) at LEVEL_SIZE, uint8 (count, h, w, 3); `pre`, filters first."""
     w, h = LEVEL_SIZE
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", src, "-vf", f"scale={w}:{h}:flags=area", "-f", "rawvideo",
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", src, "-vf", f"{pre}scale={w}:{h}:flags=area", "-f", "rawvideo",
                           "-pix_fmt", "rgb24", "-"], capture_output=True, timeout=180).stdout
-    f = np.frombuffer(raw, np.uint8)[: len(raw) // (w * h * 3) * w * h * 3].reshape(-1, h, w, 3)[:n]
+    return np.frombuffer(raw, np.uint8)[: len(raw) // (w * h * 3) * w * h * 3].reshape(-1, h, w, 3)
+
+
+# The clip's colour at half size (4:2:0, as every clip is stored) gives out less light than the same picture at full
+# size where the colour changes sharply: 1.8% on south's 16 Dec still. The still's clip is aimed that much above it.
+_TO_420 = ("scale=out_color_matrix=bt601:out_range=tv,format=yuv420p,"
+           "scale=in_color_matrix=bt601:in_range=tv,format=rgb24,")
+
+
+def still_light(path):
+    """The light a still's clip is held at (level_gains to_light): the still's light (as _light, measured as
+    level_gains measures a frame) over what the clip's 4:2:0 colour keeps of it; None if it can't be read."""
+    try:
+        f, g = _small(path), _small(path, _TO_420)
+        if not len(f) or not len(g):
+            return None
+        a, b = _light(f[0].astype(np.float32)), _light(g[0].astype(np.float32))
+        return a * min(1.05, a / b) if b > 0 else a
+    except Exception:
+        return None
+
+
+def level_gains(src, n, to_light=None):
+    """Each of src's first n frames' c (level_curve) for a clip whose light runs straight from frame 0's to frame
+    n-1's (even to the eye: a straight line in the grey that gives that light); None if it can't be measured.
+    `to_light` (a still's clip: still_light of its still): every frame, the two ends too, gives out that light."""
+    f = _small(src)[:n]
     if len(f) < 3:
         return None
     grey = lambda light: light ** (1 / 2.2)
-    a, b = grey(_light(f[0].astype(np.float32))), grey(_light(f[-1].astype(np.float32)))
-    gains = [1.0]
-    for i in range(1, len(f) - 1):
+    if to_light:
+        a = b = grey(to_light)
+        ends = range(0, len(f))
+    else:
+        a, b = grey(_light(f[0].astype(np.float32))), grey(_light(f[-1].astype(np.float32)))
+        ends = range(1, len(f) - 1)
+    gains = [] if to_light else [1.0]
+    for i in ends:
         want = (a + (b - a) * i / (len(f) - 1)) ** 2.2
         lo, hi = LEVEL_MIN, LEVEL_MAX            # the light rises with c: halve the range onto the c that gives `want`
         for _ in range(24):
@@ -152,7 +187,8 @@ def level_gains(src, n):
             else:
                 hi = c
         gains.append(round((lo + hi) / 2, 4))
-    gains.append(1.0)
+    if not to_light:
+        gains.append(1.0)
     return gains + [1.0] * (n - len(gains))      # fewer frames than the container said: the held last one, as drawn
 
 
@@ -248,13 +284,13 @@ def cut_at(src):
 
 
 def ease_file(src, dst, play_s=30.0, ramp_s=8.0, settle_s=3.0, fps=FPS, ramp_out_s=None,
-              progress=lambda f: None, level=False):
+              progress=lambda f: None, level=False, level_to=None):
     """Render src (any clip) into dst on the eased curve, at its own size, at `fps`; returns how much of the picture
     moves (mean |frame - frame 0|). The clip itself, never laid onto its still (owner, 24 Nov: that overlay ghosted
     outlines where things moved a little): the TV shows the still at rest and fades to the clip only while it plays
     (src/pages/DisplayPage/art/ClipLayer.tsx). On the renderer's GPU when it can (_on_gpu), else here; `progress` is
     told how far it is (0-1). `level` (a transition): its light runs straight from its first frame's to its last's
-    (level_gains)."""
+    (level_gains). `level_to` (a still's clip: the still's file): every frame gives out the still's light."""
     w, h, n = _probe(src)
     cut = cut_at(src)
     if cut:
@@ -263,7 +299,8 @@ def ease_file(src, dst, play_s=30.0, ramp_s=8.0, settle_s=3.0, fps=FPS, ramp_out
         if settle_s:
             settle_s = max(settle_s, min(CUT_SETTLE_S, play_s / 2))
     frames_out = schedule(n, play_s, ramp_s, settle_s, fps, ramp_out_s)
-    gains = level_gains(src, n) if level else None
+    to_light = still_light(level_to) if level_to else None
+    gains = level_gains(src, n, to_light) if (level or to_light) else None
     motion = _on_gpu(src, dst, fps, frames_out, progress, mask_scale(w), gains)
     if motion is not None:
         return motion
@@ -466,9 +503,10 @@ def _no_thp_stalls():
     _set_madvise_hugepage(False)
 
 
-def ease_result(source, loop, job_id, progress=lambda f: None):
+def ease_result(source, loop, job_id, progress=lambda f: None, still=None):
     """A finished job's clip (URL or file) rendered on the eased curve: (new source path, `clip` metadata). `progress`
-    is told how far the ease is (0-1)."""
+    is told how far the ease is (0-1). `still`: the full-size still it was made from (its light is held: ease_file)."""
+    extra = [f"still={still}"] if still and os.path.isfile(still) else []
     from routes.result_source import read_bytes, save_inline
     with tempfile.TemporaryDirectory() as tmp:
         src, dst = os.path.join(tmp, "in.mp4"), os.path.join(tmp, "out.mp4")
@@ -478,7 +516,7 @@ def ease_result(source, loop, job_id, progress=lambda f: None):
         continuous = bool(loop.get("continuous"))
         share = 0.85 if continuous else 1.0      # of the progress: the loop's cross-fade is the rest
         # in its own process: minutes of 4K work must not sit in Flask's (room_service lives there too)
-        motion = float(_run_module([src, dst, play, ramp, settle], lambda f: progress(f * share)))
+        motion = float(_run_module([src, dst, play, ramp, settle, *extra], lambda f: progress(f * share)))
         clip = {"eased": True, "pace": loop.get("pace", "slow"), "play_s": play, "motion": round(motion, 2),
                 "rest_s": rest_range(motion, loop.get("rest_s", [15, 55]))}
         if continuous and motion > LOOP_MAX_MOTION:
@@ -486,7 +524,7 @@ def ease_result(source, loop, job_id, progress=lambda f: None):
             info(f"[clip] too much moves to loop (motion {motion:.1f} > {LOOP_MAX_MOTION}): it plays once")
             once = {"play_s": 30, "ramp_s": 8, "settle_s": 3, **(loop.get("once") or {})}
             play = once["play_s"]
-            motion = float(_run_module([src, dst, play, once["ramp_s"], once["settle_s"]],
+            motion = float(_run_module([src, dst, play, once["ramp_s"], once["settle_s"], *extra],
                                        lambda f: progress(share + f * (1 - share))))
             clip = {"eased": True, "pace": loop.get("pace", "slow"), "play_s": play, "motion": round(motion, 2),
                     "rest_s": rest_range(motion, loop.get("rest_s", [15, 55]))}
@@ -557,5 +595,7 @@ if __name__ == "__main__":
     elif a[0] == "--loop":
         print(loop_crossfade(a[1], a[2], float(a[3]), progress=lambda f: print(f"progress {f:.3f}", flush=True)))
     else:
-        print(ease_file(a[0], a[1], float(a[2]), float(a[3]), float(a[4]), level=a[5:6] == ["level"],
+        opts = a[5:]
+        print(ease_file(a[0], a[1], float(a[2]), float(a[3]), float(a[4]), level="level" in opts,
+                        level_to=next((o[6:] for o in opts if o.startswith("still=")), None),
                         progress=lambda f: print(f"progress {f:.3f}", flush=True)))

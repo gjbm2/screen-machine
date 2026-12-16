@@ -170,7 +170,8 @@ def run(args: dict, progress) -> None:
     tmp_es, tmp = dst + ".part.hevc", dst + ".part.mp4"
     try:
         first8 = frame(0)
-        first = cp.asarray(first8).astype(cp.float32)
+        # what the end settles back to: frame 0 as levelled (a still's clip turns frame 0 too: clip_ease level_to)
+        first = gpu(0).copy()
         still = base = None
         if args.get("still"):
             s, b = _still(args["still"], first8)
