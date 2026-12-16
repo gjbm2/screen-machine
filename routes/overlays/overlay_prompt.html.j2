@@ -1,7 +1,7 @@
 {% include "overlay_panel_common_head.html.j2" %}
-{# What was drawn, after a picture goes up (routes/publisher.py): a courtesy for the curious, so the small caption
-   in the corner (a fixed share of the screen, whatever its resolution), the prompt whole, then its facts on one line (workflow, seed, how
-   long it took, what it cost). Only a prompt past 1,600 characters is cut (the longest seen is 1,423). #}
+{# What was drawn, after a picture goes up (routes/publisher.py): a courtesy for the curious, so a caption in the
+   corner at the body size, the prompt held to six lines, then its facts on one line (workflow, seed, how long it
+   took, what it cost). #}
 {%- set prompt = (PROMPT_TEXT or "") | trim -%}
 
 <div class="overlay-panel card caption">

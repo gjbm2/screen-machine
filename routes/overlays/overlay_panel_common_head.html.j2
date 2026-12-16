@@ -3,18 +3,19 @@
     A FUNCTION OF RESOLUTION ... sized proportionate to ACTUAL OUTPUT SIZE to the extent we have it, and if we
     don't sensibly inferred from context'). No screen's physical size is held anywhere, so it is inferred: a display
     page fills its output, so a share of the page's width is a share of the glass, at 2K or 4K alike.
-    One unit, --ov-u: the prompt caption's text, 0.5208% of the width (20 px on the drawing-room TVs' 3840-wide
-    page; 10 px floor, for a small test window only). Every size is a multiple of it, in em:
-      caption 1x     the prompt with each new picture: a courtesy for the curious, never a display element
-      sheet   1.35x  explain, schedule
-      card    1.5x   the day's replay, a schedule's notice, the Auto hint
-    These are LARGE displays: the first cut of this look set body text at 1.5vw (2.9x), 'bananas big' (owner,
-    15 Dec). Do not size anything here for reading from a sofa, and never in vw or px directly.
+    One unit, --ov-u: the body text, 1.0417% of the width. That is the size this was first built at: 20 px on the
+    1920-wide layout the display page asks for (clamp(14px, 1.5vw, 20px), April 2025), now held as a share of the
+    width so a 3840-wide page (the drawing-room kiosk, which ignores that layout) shows the same size on the glass
+    and not half of it. The 14 px floor is the original one, for a small test window. Body text is this one size
+    in every overlay (caption, cards, sheets); every other size is in em off it.
+    Two sizes the owner has thrown out, 15 Dec: 1.5vw body ('MASSIVE', 'bananas big': these are LARGE displays, not
+    signs read from a sofa) and 0.52-0.78vw ('MICROSCOPIC': the unit anchored to 20 px on a 3840-wide page, which
+    is the size he first called 'fairly tiny'). Never size anything here in vw or px directly.
 
     One material: the dark frosted panel, dense enough to look the same on a white picture as on a dark one.
     Three shapes, each with one place:
       .card   bottom left   a label or a notice (picture info, the day's replay, a schedule's notice, the Auto hint)
-      .sheet  centred       reference somebody asked for (explain, schedule); a step denser
+      .sheet  centred       reference somebody asked for (explain, schedule)
       (the job pill, top left, is not part of this: src/pages/DisplayPage/JobIndicator.tsx keeps its own small, faint
        look, 20 px from the corner; owner, 15 Dec: "it was suitably low key")
     One set of text roles, sized in em off the panel's base so both densities keep the same proportions:
@@ -39,7 +40,7 @@
   .overlay-panel {
     box-sizing: border-box;
     display: flex;
-    --ov-u: max(10px, 0.5208vw);
+    --ov-u: max(14px, 1.0417vw);
     background: rgba(0, 0, 0, 0.78);
     backdrop-filter: blur(0.4em);
     -webkit-backdrop-filter: blur(0.4em);
@@ -50,7 +51,7 @@
     font-optical-sizing: none;
     font-variation-settings: 'opsz' 14;
     font-weight: 300;
-    font-size: calc(var(--ov-u) * 1.5);
+    font-size: var(--ov-u);
     line-height: 1.45;
     text-align: left;
     opacity: 0;
@@ -68,27 +69,22 @@
     flex-direction: column;
   }
   .overlay-panel.card.wide { max-width: min(40em, 96vw); }
-  /* a caption: the prompt that comes up with every new picture, at the unit itself. A courtesy for a curious
-     viewer who walks up to it, never a display element (owner, 15 Dec), with the prompt whole. */
-  .overlay-panel.card.caption {
-    font-size: var(--ov-u);
-    max-width: 44vw;
-    padding: 1.5em 2em 1.4em;
-    line-height: 1.6;
-    border-radius: 0.5em;
-  }
-  .overlay-panel.card.caption .ov-kicker { font-size: 0.7em; margin-bottom: 0.7em; }
-  .overlay-panel.card.caption .ov-meta { font-size: 0.85em; }
-  .overlay-panel.card.caption .ov-rule { margin: 1.1em 0 0.7em; height: max(1px, 0.05em); min-height: 0; }
+  /* a caption: the prompt that comes up with every new picture, as it was first built (20 px on a 1920-wide
+     layout, 20 px from the corner, 44vw at most). A courtesy for a curious viewer, never a dominant display
+     element (owner, 15 Dec), so a long prompt is held to six lines (about 470 characters; four lines of larger
+     text, about 290, cut 'too aggressively'). One text size whatever the prompt's length. */
+  .overlay-panel.card.caption { max-width: 44vw; padding: 1.5em 2em 1.4em; line-height: 1.6; }
+  .overlay-panel.card.caption .ov-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; text-wrap: pretty; }
+  .overlay-panel.card.caption .ov-kicker { margin-bottom: 0.7em; }
+  .overlay-panel.card.caption .ov-rule { margin: 1.1em 0 0.7em; }
   .overlay-panel.card.row { flex-direction: row; align-items: center; gap: 2em; }
 
-  /* reference somebody asked for: centred, a step denser */
+  /* reference somebody asked for: centred */
   .overlay-panel.sheet {
     position: absolute;
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
-    font-size: calc(var(--ov-u) * 1.35);
     width: min(69em, 96vw);
     max-height: 94vh;
     overflow: hidden;
