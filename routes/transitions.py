@@ -576,6 +576,7 @@ def day_replay(screen: str, day: str | None = None) -> dict:
         t = _made(origin(prev), origin(p)) if prev else None
         steps.append({
             "name": name,
+            "bucket": b,
             "url": f"/output/{b}/{name}",
             "thumb": f"/output/{b}/thumbnails/{name}.jpg",
             "transition": {"url": t.get("url"), "seconds": clip_seconds(t), "idea": t.get("idea")} if t else None,
@@ -589,8 +590,14 @@ def day_replay(screen: str, day: str | None = None) -> dict:
                 tags, _, _, made = _facts(f)
                 if made and (not tag or tag in tags):
                     days.add(made)
-    from routes.scheduler_utils import get_current_context
-    themes = ((get_current_context(screen) or {}).get("vars") or {}).get("day_themes")
-    theme = themes.get(day) if isinstance(themes, dict) and day else None
+    # The day's theme from the studio's own copy (the shared `day_themes`, live in its owner's context): the screen's
+    # copy is only refreshed when its Replay_day trigger runs, so today's was never there (owner, 17 Dec).
+    from routes.scheduler_utils import get_current_context, get_exported_variables_with_values
+    theme = None
+    for themes in (((get_exported_variables_with_values(screen) or {}).get("day_themes") or {}).get("value"),
+                   ((get_current_context(screen) or {}).get("vars") or {}).get("day_themes")):
+        if isinstance(themes, dict) and day and isinstance(themes.get(day), str) and themes[day].strip():
+            theme = themes[day]
+            break
     return {"screen": screen, "day": day, "days": sorted(days, reverse=True)[:30],
             "theme": theme if isinstance(theme, str) else None, "steps": steps}

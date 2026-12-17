@@ -10,14 +10,19 @@
 // any difference between the drawn clip and its picture showed as a jump).
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { ChevronLeft, ChevronRight, Maximize, Minimize, Pause, Play, RotateCcw, X, ZoomOut } from "lucide-react";
+import { ChevronLeft, ChevronRight, Info, Maximize, Minimize, Pause, Play, RotateCcw, X, ZoomOut } from "lucide-react";
 import { TransformComponent, TransformWrapper, type ReactZoomPanPinchContentRef } from "react-zoom-pan-pinch";
 import { requestJson } from "@/shared/http/client";
 import { cn } from "@/lib/utils";
 import { clampPose, zoomAbout } from "@/components/loope/zoomGeometry";
+import { ImageInfo } from "@/components/loope/ImageInfo";
+import { getImageComplete } from "@/shared/api/buckets";
+import type { ImageItem } from "@/types/image-types";
 
 interface Step {
   name: string;
+  /** The collection it is in. */
+  bucket?: string;
   url: string;
   thumb: string;
   transition: { url: string; seconds: number | null; idea?: string | null } | null;
@@ -265,6 +270,35 @@ export function ReplayDayModal({
   }, [open, screenId, day]);
 
   const steps = data?.steps ?? [];
+  // The Loope's Info (its i): what the picture on screen is, headed by the day's theme and the change into it (owner,
+  // 17 Dec: "no way to read theme etc."; "normally in loope view we show an 'i' icon").
+  const [info, setInfo] = useState(false);
+  const [infoItem, setInfoItem] = useState<ImageItem | null>(null);
+  const infoStep = steps[Math.min(i, Math.max(steps.length - 1, 0))];
+  const infoBucket = infoStep ? infoStep.bucket ?? infoStep.url.split("/")[2] : undefined;
+  useEffect(() => {
+    if (!info || !infoStep || !infoBucket) return;
+    let live = true;
+    const bare: ImageItem = {
+      id: infoStep.name,
+      urlFull: infoStep.url,
+      urlThumb: infoStep.thumb,
+      promptKey: "",
+      seed: 0,
+      createdAt: "",
+      isFavourite: false,
+      mediaType: "image",
+      bucketId: infoBucket,
+    };
+    setInfoItem(bare);
+    getImageComplete(infoBucket, infoStep.name).then(
+      (r) => live && setInfoItem({ ...bare, metadata: r.metadata, reference_images: r.reference_images, isFavourite: r.favorite }),
+      () => undefined, // the bare picture stands
+    );
+    return () => {
+      live = false;
+    };
+  }, [info, infoStep, infoBucket]);
   const last = steps.length - 1;
 
   // The plan, for the progress bar: change k (k = 1..last, from picture k-1 to k) takes its clip and the fade off it
@@ -354,6 +388,14 @@ export function ReplayDayModal({
   // Replay today: from the first picture (the one the screen shows) straight into the first change.
   const [kick, setKick] = useState(0);
   const isToday = !data || dayLabel(data.day) === "Today";
+  /** Open (or close) Info; opening it pauses a running replay, so the picture it describes stays on screen. */
+  const openInfo = (on: boolean) => {
+    if (on && running && !paused) {
+      pausedAt.current = performance.now();
+      setPaused(true);
+    }
+    setInfo(on);
+  };
   const play = () => {
     if (phase === "idle" || phase === "done") {
       clear();
@@ -426,8 +468,11 @@ export function ReplayDayModal({
           )}
           onPointerMove={(e) => e.pointerType === "mouse" && poke()}
           onEscapeKeyDown={(e) => {
-            // Escape steps back: out of the zoom, then out of full screen, then the view closes.
-            if (zoomed) {
+            // Escape steps back: out of Info, out of the zoom, then out of full screen, then the view closes.
+            if (info) {
+              e.preventDefault();
+              setInfo(false);
+            } else if (zoomed) {
               e.preventDefault();
               resetZoom();
             } else if (full) {
@@ -439,6 +484,7 @@ export function ReplayDayModal({
             if (e.target instanceof HTMLSelectElement) return;
             poke();
             if (e.key === "f" || e.key === "F") toggleFull();
+            else if (e.key === "i" || e.key === "I") openInfo(!info);
             else if (e.key === " ") {
               e.preventDefault();
               play();
@@ -478,10 +524,29 @@ export function ReplayDayModal({
                   <span className="text-white/60">· today</span>
                 )}
               </div>
-              <div className="truncate text-[13px] text-white/60">
+              <button
+                type="button"
+                onClick={() => data?.theme && openInfo(true)}
+                title={data?.theme ? "Read the theme (i)" : undefined}
+                className="block w-full truncate text-left text-[13px] text-white/60"
+              >
                 {error ?? data?.theme ?? (data ? `${Math.max(last, 0)} pictures` : "Loading…")}
-              </div>
+              </button>
             </div>
+            <button
+              onClick={() => openInfo(!info)}
+              disabled={!steps.length}
+              aria-label="About this picture"
+              aria-pressed={info}
+              title="About this picture and the day's theme (i)"
+              data-testid={`replay-day-info-${screenId}`}
+              className={cn(
+                "grid h-10 w-10 place-items-center rounded-full hover:bg-white/20 disabled:opacity-30",
+                info ? "bg-white/25" : "bg-white/10",
+              )}
+            >
+              <Info className="h-5 w-5" />
+            </button>
             <button
               onClick={toggleFull}
               aria-label={full ? "Leave full screen" : "Full screen"}
@@ -685,6 +750,34 @@ export function ReplayDayModal({
             </div>
           </div>
           </div>
+          {info && infoItem && (
+            <ImageInfo
+              image={infoItem}
+              bucket={infoBucket}
+              placeName={name}
+              onClose={() => setInfo(false)}
+              intro={
+                (data?.theme || infoStep?.transition) && (
+                  <div className="space-y-4">
+                    {data?.theme && (
+                      <section className="space-y-2">
+                        <h4 className="text-[11px] font-semibold uppercase tracking-wide text-neutral-400">
+                          {isToday ? "Today's theme" : `The theme on ${dayLabel(data.day)}`}
+                        </h4>
+                        <p className="whitespace-pre-wrap break-words rounded-md bg-neutral-800/80 p-3 text-white">{data.theme}</p>
+                      </section>
+                    )}
+                    {infoStep?.transition && (
+                      <section className="space-y-2">
+                        <h4 className="text-[11px] font-semibold uppercase tracking-wide text-neutral-400">The change into it</h4>
+                        <p className="break-words text-white">{infoStep.transition.idea || "A transition clip made for this pair."}</p>
+                      </section>
+                    )}
+                  </div>
+                )
+              }
+            />
+          )}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
