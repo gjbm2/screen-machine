@@ -6,10 +6,14 @@ flask: {url: "http://127.0.0.1:5000", ws: "ws://127.0.0.1:8765/"}   # read-only;
 art_page_base: "http://127.0.0.1:5000"
 # Light sensor -> screens, near-instant (owner, 15 Oct). At night the room reads ~2 lux, where most lamp
 # changes are under the default 0.75 EV snap, so they crawled on the drift path (2.5 s filter, one update
-# per 3 s, 1 s fade). Now: snap on one reading past 0.25 EV; drift filter 0.6 s, updates every 0.25 s.
+# per 3 s, 1 s fade). Then: snap on one reading past 0.25 EV; drift filter 0.6 s, updates every 0.25 s.
+# Small changes calm, big ones at once (owner, 17 Dec): standing in front of south blocks some of the screen's own
+# glow from the sensor (most of the room's light when it is dark), a 0.2-0.4 EV dip that snapped the mask, then snapped
+# it back: flicker. Now only a change past 0.6 EV (a lamp on or off) snaps; anything smaller drifts on a 20 s filter,
+# sent as 0.005 steps at most every 2 s, each faded over 2 s. Simulated: a 5 s stand moves nothing; lamps still snap.
 mask: {deadband_brightness: 0.005, deadband_warm_alpha: 0.002, transition_ms: 200, backstop_s: 1.0,
-       drift_interval_s: 0.25, drift_transition_ms: 300, snap_delta_brightness: 0.02}
-ingest: {filter: {snap_ev: 0.25, snap_confirm: 1, drift_tau_s: 0.6}}
+       drift_interval_s: 2.0, drift_transition_ms: 2000, drift_deadband_brightness: 0.005, snap_delta_brightness: 0.06}
+ingest: {filter: {snap_ev: 0.6, snap_confirm: 1, drift_tau_s: 20}}
 # Screens are defined once, in this deployment's publish-destinations.json: each destination with a "live" block
 # ({enabled, gpu, profile, mask_push}) is a room screen. Live and its snapshot take the glass's shape (the page's
 # viewport) at the profile's pixel count; maxwidth x maxheight (the art's bounds) only when no page has reported one.
