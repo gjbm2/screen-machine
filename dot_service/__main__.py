@@ -5,14 +5,22 @@ music player, what the room hears, palette, feel, tempo, key), the renderer (:87
 scheduler variables (Flask :5000: today's art), draws each tag's card (render.py) and sends it through Dot.'s cloud
 Image API (the device has no LAN API).
 
-When it sends:
-- status (mode, Auto, mic, AI, live, the piece playing or paused) changed: as soon as it has held SETTLE_S;
-- anything else: once per refresh period, refresh_s.live while a screen of the room is live, else
-  refresh_s.normal; the card is redrawn then even if nothing changed, so its clock says how fresh it is.
-The tag's own wake interval follows the same period (Dot. Settings API), and its sleep window is the config's.
-Sends are at least MIN_GAP_S apart. A push while the tag sleeps is only stored by the cloud ("asleep or offline"); the
-glass draws it at its next wake. The cloud's renderInfo says when the glass last drew: if that falls two wake intervals
-behind what we sent while the tag is awake, the settings and card go again (check_drawn) and status shows stuck_since_s.
+When it draws (owner, 20 Dec: the battery ran flat in a week. Every draw costs a Wi-Fi wake; be smart about when.
+It used to send 96 cards a day, one every 15 min to move the clock, and wake the tag every 15 min (1 min live)):
+- Draws cost; uploads don't. A card sent with refreshNow is drawn at once (the tag wakes for it, even on battery);
+  one sent without is only saved by the cloud and drawn at the tag's next wake.
+- The service keeps what the glass shows (Tag.shown, kept across restarts in SHOWN_FILE) as the parts that matter:
+  shown_of(): mode, Auto, Mic, AI, live, the piece playing, today's art. It draws only when that differs from the
+  room now, the difference has held HOLD_S (a mode switch passing through, a mic flicked on and off: nothing), and
+  the last draw is MIN_GAP_S old (changes meanwhile go together in one draw). Time left, progress, what the room
+  hears, the scene, the feel and the clock never cause a draw; time left and progress are left off the card, since
+  they would always be stale.
+- In the sleep window a change is uploaded without refreshNow: the glass draws it as it wakes.
+- The tag's own wake interval is wake_s (default and most the Dot. allows: 12 h, so 08:00 and 20:00 with sleep
+  00:00-08:00); the current card is uploaded without refreshNow LEAD_S before each, so that wake shows the room as is.
+- POST /api/v1/push draws at once, for a hand-pressed refresh.
+The cloud's renderInfo says when the glass last drew: if that falls two wake intervals behind what we sent while the
+tag is awake, the settings and card go again (check_drawn) and status shows stuck_since_s.
 
 Config: the deployment's dot.json (deployments/<id>/dot.json, hot-reloaded). API key: ~/.config/screen-machine/dot.json
 {"api_key"}.
@@ -68,14 +76,16 @@ APP = os.environ.get("DOT_APP_URL") or smconfig.url("flask")
 OWN_STREAM = "/show/api/v1/piano/stream/"   # Sonos playing the music player's own stream: the player names it
 
 POLL_S = 2.0
-SETTLE_S = 3.0          # a status change must hold this long (a mode switch passes through states)
-MIN_GAP_S = 15.0        # e-ink refresh flashes; coalesce bursts
+LEAD_S = 180.0          # the card is uploaded this long before the tag's next wake
+HOLD_S = 120.0          # a change must last this long to be worth a draw
+MIN_GAP_S = 600.0       # draws at least this far apart
+SHOWN_FILE = smconfig.state("dot_shown.json")   # {device: what the glass shows (shown_of)}
 RETRY_S = 30.0
 DEVICE_STATUS_S = 300.0
 SLOW_S = 60.0           # scheduler variables, mode labels
 CATALOG_S = 600.0       # scene labels
 CONFIDENT = 0.4         # tempo and key shown only above this confidence
-DEFAULT_REFRESH = {"live": 60, "normal": 900}
+DEFAULT_WAKE_S = 43200   # 12 h, the Dot. maximum (1 min - 12 h)
 
 log = logging.getLogger("dot_service")
 
@@ -128,19 +138,35 @@ class Tag:
         self.stuck_since = 0.0                  # the glass stopped drawing what we send (owner, 17 Nov: blank for days)
         self.nudged_at = 0.0
         self.settings_sent: Optional[dict] = None
+        self.shown: Optional[list] = None       # what the glass shows (shown_of), or will at its next wake
+        self.drawn_at = 0.0                     # our last refreshNow send
 
     @property
     def device(self) -> str:
         return self.spec["device"]
 
-    def refresh_s(self, live: bool) -> float:
-        r = {**DEFAULT_REFRESH, **(self.spec.get("refresh_s") or {})}
-        return float(r["live" if live else "normal"])
+    def wake_s(self) -> float:
+        return float(min(43200, max(60, int(self.spec.get("wake_s") or DEFAULT_WAKE_S))))
 
 
-def status_of(c: Card) -> tuple:
-    """What goes out at once when it changes: the mode, the switches, live, and which piece plays or is paused."""
-    return (c.mode, c.changing_from, c.auto, c.mic, c.ai, c.live, c.title, c.paused)
+def shown_of(c: Card) -> list:
+    """The part of a card worth a draw when it changes: the mode, the switches, live, the piece playing, today's art."""
+    return [c.mode, c.auto, c.mic, c.ai, c.live, c.title, c.by, c.theme, c.style]
+
+
+def load_shown() -> dict:
+    try:
+        return json.loads(SHOWN_FILE.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def save_shown(tags: dict) -> None:
+    try:
+        SHOWN_FILE.parent.mkdir(parents=True, exist_ok=True)
+        SHOWN_FILE.write_text(json.dumps({d: t.shown for d, t in tags.items() if t.shown is not None}))
+    except OSError as e:
+        log.debug("shown cache: %s", e)
 
 
 def zone_of(status: dict, room_id: str) -> Optional[dict]:
@@ -189,13 +215,16 @@ class DotService:
         if cfg.get("types") != self.types:
             self.types = cfg.get("types")
             for t in self.tags.values():
-                t.sent = None                    # new type: send again
-        old = self.tags
+                t.shown = None                   # new type: draw again
+        old, saved = self.tags, (load_shown() if not self.tags else {})
         self.tags = {}
         for s in specs:
-            t = old.get(s["device"]) or Tag(s)
-            if t.spec != s:
-                t.spec, t.sent, t.settings_sent = s, None, None   # changed spec: send again
+            t = old.get(s["device"])
+            if t is None:
+                t = Tag(s)
+                t.shown = saved.get(s["device"])         # what the glass showed before a restart: no redraw for it
+            elif t.spec != s:
+                t.spec, t.shown, t.settings_sent = s, None, None   # changed spec: draw again
             self.tags[s["device"]] = t
         log.info("config: %d tag(s)", len(self.tags))
 
@@ -348,13 +377,13 @@ class DotService:
                     qr=qr.get("url", ""), qr_px=int(qr.get("module_px", 2)))
 
     # ---- send
-    async def send(self, tag: Tag, card: Card) -> None:
+    async def send(self, tag: Tag, card: Card, now_draw: bool = False) -> None:
         assert self.http
-        card = dataclasses.replace(card, stamp=time.strftime("%H:%M"))
+        card = dataclasses.replace(card, stamp=time.strftime("%H:%M"), left="", progress=None)
         buf = io.BytesIO()
         render(card, self.types).save(buf, "PNG")
         png = buf.getvalue()
-        body = {"refreshNow": True, "image": base64.b64encode(png).decode(), "border": 0,
+        body = {"refreshNow": now_draw, "image": base64.b64encode(png).decode(), "border": 0,
                 "ditherType": "NONE", "taskAlias": card.room}
         if tag.spec.get("link"):
             body["link"] = tag.spec["link"]
@@ -364,12 +393,16 @@ class DotService:
             if r.status != 200:
                 raise RuntimeError(f"HTTP {r.status}: {text[:200]}")
         tag.png, tag.sent, tag.sent_at, tag.last_error = png, card, time.time(), ""
-        log.info("%s sent: %s", tag.device, card)
+        tag.shown = shown_of(card)
+        if now_draw:
+            tag.drawn_at = tag.sent_at
+        save_shown(self.tags)
+        log.info("%s sent (%s): %s", tag.device, "drawn now" if now_draw else "for its next wake", card)
 
-    async def apply_settings(self, tag: Tag, live: bool) -> None:
-        """The tag's wake interval follows the refresh period; its sleep window is the config's."""
+    async def apply_settings(self, tag: Tag) -> None:
+        """The tag's wake interval is wake_s; its sleep window is the config's."""
         assert self.http
-        ms = int(tag.refresh_s(live) * 1000)
+        ms = int(tag.wake_s() * 1000)
         want: dict = {"interval": {"powerMs": ms, "batteryMs": ms}}
         sl = tag.spec.get("sleep")
         if sl:
@@ -417,7 +450,7 @@ class DotService:
         except (TypeError, ValueError, OverflowError):
             return
         now = time.time()
-        quiet = 2 * tag.refresh_s(bool(tag.card and tag.card.live)) + 300
+        quiet = 2 * tag.wake_s() + 300
         since = max(drawn, self.sleep_ended(tag, now))
         if tag.sent_at <= drawn + 60 or now - since < quiet or self.asleep(tag, now):
             if tag.stuck_since:
@@ -430,7 +463,7 @@ class DotService:
                         tag.render.get("last"), round(now - tag.sent_at))
         if now - tag.nudged_at >= quiet:
             tag.nudged_at = now
-            tag.settings_sent, tag.sent = None, None       # the next tick posts both again
+            tag.settings_sent, tag.shown = None, None      # the next tick posts both again
 
     @staticmethod
     def _window(tag: Tag, now: float) -> Optional[tuple[float, float]]:
@@ -458,6 +491,27 @@ class DotService:
         end = w[1]
         return end if end <= now else end - 86400
 
+    @staticmethod
+    def next_wake(tag: Tag) -> Optional[float]:
+        """When the cloud says the tag next wakes on battery (renderInfo next), or None."""
+        try:
+            return time.mktime(time.strptime(str((tag.render.get("next") or {}).get("battery")), "%m/%d/%Y %H:%M"))
+        except (TypeError, ValueError, OverflowError):
+            return None
+
+    def due(self, tag: Tag, card: Card, now: float) -> Optional[bool]:
+        """None: nothing to send. True: draw now (refreshNow). False: upload only (drawn at the tag's next wake)."""
+        asleep = self.asleep(tag, now)
+        if shown_of(card) != tag.shown and now - tag.card_since >= HOLD_S:
+            if asleep:
+                return False
+            if now - tag.drawn_at >= MIN_GAP_S:
+                return True
+        nxt = self.next_wake(tag)
+        if nxt is not None and nxt > now:     # free: the coming wake draws the room as it is then
+            return False if nxt - now <= LEAD_S and tag.sent_at < nxt - LEAD_S - 60 else None
+        return False if now - tag.sent_at >= tag.wake_s() else None
+
     # ---- loop
     async def tick(self) -> None:
         self.load_config()
@@ -478,25 +532,21 @@ class DotService:
         now = time.time()
         for tag in list(self.tags.values()):
             card = await self.card_for(tag, src)
-            if card != tag.card:
-                urgent_change = tag.card is None or status_of(card) != status_of(tag.card)
-                tag.card = card
-                if urgent_change:
-                    tag.card_since = now
+            if tag.card is None or shown_of(card) != shown_of(tag.card):
+                tag.card_since = now
+            tag.card = card
             if not tag.png:
                 buf = io.BytesIO()
                 render(card, self.types).save(buf, "PNG")
                 tag.png = buf.getvalue()
             try:
-                await self.apply_settings(tag, card.live)
+                await self.apply_settings(tag)
             except Exception as e:
                 log.warning("%s %s", tag.device, e)
-            urgent = tag.sent is None or status_of(card) != status_of(tag.sent)
-            due = (now - tag.sent_at >= MIN_GAP_S and now - tag.last_error_at >= RETRY_S and (
-                (urgent and now - tag.card_since >= SETTLE_S) or now - tag.sent_at >= tag.refresh_s(card.live)))
-            if due:
+            draw = self.due(tag, card, now) if now - tag.last_error_at >= RETRY_S else None
+            if draw is not None:
                 try:
-                    await self.send(tag, card)
+                    await self.send(tag, card, now_draw=draw)
                 except Exception as e:
                     tag.last_error, tag.last_error_at = str(e), now
                     log.warning("%s send failed: %s", tag.device, e)
@@ -527,7 +577,9 @@ class DotService:
                 "device": t.device, "room": t.spec.get("room"), "link": t.spec.get("link"),
                 "card": dataclasses.asdict(t.card) if t.card else None,
                 "sent_age_s": round(now - t.sent_at) if t.sent_at else None,
-                "refresh_s": t.refresh_s(bool(t.card and t.card.live)),
+                "wake_s": t.wake_s(),
+                "shown": t.shown,
+                "drawn_age_s": round(now - t.drawn_at) if t.drawn_at else None,
                 "settings": t.settings_sent,
                 "last_error": t.last_error or None,
                 "device_status": t.device_status,
@@ -556,7 +608,7 @@ def make_app(svc: DotService) -> web.Application:
         for tag in svc.tags.values():
             if tag.card:
                 try:
-                    await svc.send(tag, tag.card)
+                    await svc.send(tag, tag.card, now_draw=True)
                     out[tag.device] = "sent"
                 except Exception as e:
                     out[tag.device] = str(e)
