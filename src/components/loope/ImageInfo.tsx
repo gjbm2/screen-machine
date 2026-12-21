@@ -199,9 +199,11 @@ interface Props {
   onOpenReferences?: (items: ImageItem[], index: number) => void;
   /** Screens a clip can be published to on its own. */
   publishTargets?: Array<{ id: string; name: string }>;
+  /** Shown first, above the picture's own facts (the day replay: the day's theme and the change into the picture). */
+  intro?: React.ReactNode;
 }
 
-export function ImageInfo({ image, bucket, placeName, onClose, onWatch, publishTargets = [], onOpenReferences }: Props) {
+export function ImageInfo({ image, bucket, placeName, onClose, onWatch, publishTargets = [], onOpenReferences, intro }: Props) {
   const workflows = useWorkflows();
   const meta = (image.metadata || {}) as Record<string, any>;
   const isClip = image.mediaType === 'video';
@@ -232,6 +234,7 @@ export function ImageInfo({ image, bucket, placeName, onClose, onWatch, publishT
       </div>
 
       <div className="flex-1 space-y-6 overflow-y-auto px-4 py-4">
+        {intro}
         <Rows
           rows={[
             ['Made', when(meta.timestamp) || (image.createdAt ? new Date(image.createdAt).toLocaleString() : null)],

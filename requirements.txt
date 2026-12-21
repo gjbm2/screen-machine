@@ -84,3 +84,4 @@ aiohomekit>=3.2,<4
 python-kasa>=0.13             # Tapo / Kasa plugs
 tapo>=0.13                    # Tapo plugs that speak only TPAP (firmware 1.4+ without Third-Party Compatibility)
 tuya-device-sharing-sdk>=0.2.15   # Get keys from Smart Life (room_service/adapters/smartlife.py)
+nvidia-ml-py>=13                # utils/gpu_watch.py reads the card in-process (never nvidia-smi on a timer)

@@ -1,14 +1,11 @@
 {
-  "_comment": "E-ink tags (MindReset Dot. Quote/0, 296x152 black and white), drawn and sent by dot_service (scripts/ctl dot). Hot-reloaded. Each tag shows what is playing (any mode), else (a screen live) what the room hears, the scene and the feel, else today's art, beside a column with the mode, the time, Auto/Mic/AI and a QR code: art.theme is a scheduler variable of the room's group (quoted: true takes its first 'quoted' phrase, else the 'else' variable), art.style another. refresh_s: how often it is redrawn while a screen of the room is live / otherwise (status changes go at once); the tag's wake interval follows it. sleep: the tag's nightly sleep window (local time). hint: the line along the bottom (every mode), telling whoever picks the tag up how to use the room. qr: a QR code (bottom right) any phone camera opens, no app; module_px = pixels per QR module (a bare https://host goes in upper case, the denser QR mode: 25 modules, 50 px at 2). link = where a phone tap goes (via the Dot. App / App Clip). The Dot. API key is in ~/.config/screen-machine/dot.json, never here.",
+  "_comment": "E-ink tags (MindReset Dot. Quote/0, 296x152 black and white), drawn and sent by dot_service (scripts/ctl dot). Hot-reloaded. Each tag shows what is playing (any mode), else (a screen live) what the room hears, the scene and the feel, else today's art, beside a column with the mode, the time, Auto/Mic/AI and a QR code: art.theme is a scheduler variable of the room's group (quoted: true takes its first 'quoted' phrase, else the 'else' variable), art.style another; either may be a list, tried in order (the day's art_title and art_label card, written each night by the cloud schedule's label step, then the old fallbacks). wake_s: the tag's wake interval (60-43200 s; 12 h = it draws twice a day, at the end of its sleep and 12 h later). Every wake costs battery: the card is uploaded just before each wake and drawn only then, never on a status change. sleep: the tag's nightly sleep window (local time). hint: the line along the bottom (every mode), telling whoever picks the tag up how to use the room. qr: a QR code (bottom right) any phone camera opens, no app; module_px = pixels per QR module (a bare https://host goes in upper case, the denser QR mode: 25 modules, 50 px at 2). link = where a phone tap goes (via the Dot. App / App Clip). The Dot. API key is in ~/.config/screen-machine/dot.json, never here.",
   "tags": [
     {
       "device": "8856A6E9DD28",
       "room": "drawing-room",
       "link": "https://screen.finsburybankforsavings.com/room",
-      "refresh_s": {
-        "live": 60,
-        "normal": 900
-      },
+      "wake_s": 43200,
       "sleep": {
         "start": "00:00",
         "end": "08:00"
@@ -19,12 +16,20 @@
         "module_px": 2
       },
       "art": {
-        "theme": {
-          "variable": "inspiration",
-          "quoted": true,
-          "else": "a_theme"
-        },
-        "style": "style"
+        "theme": [
+          {
+            "variable": "art_title"
+          },
+          {
+            "variable": "inspiration",
+            "quoted": true,
+            "else": "a_theme"
+          }
+        ],
+        "style": [
+          "art_label",
+          "style"
+        ]
       }
     }
   ],

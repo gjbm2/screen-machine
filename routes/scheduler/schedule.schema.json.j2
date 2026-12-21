@@ -1210,6 +1210,25 @@
               "title": "Duration",
               "description": "How long to display the overlay. Defaults to '1m'. Supports time units (s, m, h) and Jinja expressions like {{ variable_name }}.",
               "default": "1m"
+            },
+            "template": {
+              "type": "string",
+              "title": "Card",
+              "description": "Optional: an overlay card of its own (a file in routes/overlays, e.g. overlay_replay.html.j2). Default: the guidance box.",
+              "uniforms": {
+                "hidden": true
+              }
+            },
+            "fields": {
+              "type": "object",
+              "title": "Card fields",
+              "description": "Optional: values for the card, each rendered as Text is and passed upper-cased (title -> TITLE).",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "uniforms": {
+                "hidden": true
+              }
             }
           },
           "required": [

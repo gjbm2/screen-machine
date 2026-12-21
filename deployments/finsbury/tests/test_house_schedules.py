@@ -331,8 +331,9 @@ def test_the_beasts_daily_commission_starts_at_six_though_its_ring_ticks_that_mi
 
 
 def test_a_replay_opens_with_an_overlay_saying_what_we_are_about_to_see(monkeypatch, tmp_path):
-    """The text as the real overlay handler renders it and sends it to the screens (27 Nov: the screens showed the
-    template, {{ }} and all, because the handler's renderer had no now())."""
+    """The card as the real overlay handler renders it and sends it to the screens (27 Nov: the screens showed the
+    template, {{ }} and all, because the handler's renderer had no now()). Since 15 Dec it is a card of its own
+    (overlay_replay.html.j2): the day, its theme, how many pictures, where and how long, as fields."""
     sim = house(monkeypatch, tmp_path, datetime(2026, 11, 25, 15, 5, 0))
     t0 = settle(sim)
     sim.throw("drawing-room", "Replay_day", payload={"day": "2026-11-25"})
@@ -342,16 +343,19 @@ def test_a_replay_opens_with_an_overlay_saying_what_we_are_about_to_see(monkeypa
     assert all(t <= 2 and ins["duration_ms"] == OV * 1000 for t, _, ins in sent), "at once, for the overlay's time"
     assert all(changes(sim, s, t0)[0][0] <= 2 for s in SCREENS), "the first change doesn't wait for it"
     for _, _, ins in sent:
-        assert not any(m in ins["text"] for m in ("{{", "}}", "{%", "%}")), f"template code on a screen: {ins['text']}"
-    text = sent[0][2]["text"]
-    assert text.startswith("Today's art theme is 'Intricate Webs.' Drawing on St. Catherine's Day.")
+        assert ins["html"] == "overlay_replay.html.j2"
+        for k, v in ins["fields"].items():
+            assert not any(m in str(v) for m in ("{{", "}}", "{%", "%}")), f"template code on a screen: {k}: {v}"
+    f = sent[0][2]["fields"]
     mins = round(8 * STEP / 60)                               # the overlay estimates a change and its beat a picture
-    assert text.endswith(f"Playing 8 pictures on both screens: about {mins} minutes.")
+    assert (f["DAY"], f["TODAY"], f["PICTURES"], f["WHERE"]) == ("2026-11-25", "1", "8", "both screens")
+    assert f["THEME"].startswith("Today's art theme is 'Intricate Webs.'") and f["MINUTES"] == f"about {mins} minutes"
+    assert sent[0][2]["text"] == f"Replaying today: 8 pictures on both screens, about {mins} minutes."
     sim.run(minutes=6)                                        # the room's replay is over
     sim.throw("north-screen", "Replay_day")
     sim.run(seconds=10)
-    solo = [ins["text"] for _, d, a, ins in sim.actions if a == "overlay" and d == "north-screen"][-1]
-    assert solo.endswith(f"Playing 8 pictures on this screen: about {mins} minutes.")
+    solo = [ins["fields"] for _, d, a, ins in sim.actions if a == "overlay" and d == "north-screen"][-1]
+    assert solo["WHERE"] == "this screen"
 
 
 def test_a_replay_of_another_day_says_the_days_theme(monkeypatch, tmp_path):
@@ -359,5 +363,18 @@ def test_a_replay_of_another_day_says_the_days_theme(monkeypatch, tmp_path):
     settle(sim)
     sim.throw("drawing-room", "Replay_day", payload={"day": "2026-11-25"})
     sim.run(seconds=10)
-    text = [ins["text"] for _, d, a, ins in sim.actions if a == "overlay"][0]
-    assert text.startswith("The day's art theme is 'Intricate Webs.'"), text
+    f = [ins["fields"] for _, d, a, ins in sim.actions if a == "overlay"][0]
+    assert (f["DAY"], f["TODAY"]) == ("2026-11-25", ""), f
+    assert f["THEME"].startswith("Today's art theme is 'Intricate Webs.'"), f
+
+
+def test_a_replay_after_midnight_before_the_days_art_is_made_still_says_the_theme(monkeypatch, tmp_path):
+    """Owner, 16 Dec 00:06: 'replay today' played the current pictures (yesterday's: the day's art is made at 03:00)
+    but the card had no title or insight. The pictures fell back to the current set and the theme did not."""
+    sim = house(monkeypatch, tmp_path, datetime(2026, 11, 26, 0, 6, 0))
+    settle(sim)
+    sim.throw("drawing-room", "Replay_day")
+    sim.run(seconds=10)
+    f = [ins["fields"] for _, d, a, ins in sim.actions if a == "overlay"][0]
+    assert (f["DAY"], f["TODAY"], f["PICTURES"]) == ("2026-11-26", "1", "8"), f
+    assert f["THEME"].startswith("Today's art theme is 'Intricate Webs.'"), f

@@ -3,7 +3,7 @@ after it has passed (owner, 27 Nov: "when karaoke is parsing a couple of tracks,
 a bit hammered sometimes... monitoring so we can debug where the cycles are going and what to throttle").
 
 Each sample has four views of the same 2 s:
-  gpu    the card as a whole (nvidia-smi): busy %, memory, NVENC/NVDEC %, clock, temperature, power, throttle reasons
+  gpu    the card as a whole (NVML in-process, never nvidia-smi on the timer): busy %, memory, NVENC/NVDEC %, clock, temperature, power, throttle reasons
   win    Windows' own split by process and engine ("brave|3d", "dwm|3d", "vmwp|videoencode", ...) from
          tools/gpu_watch/engines.ps1. Everything WSL runs on the GPU (the renderer's CUDA, torch, NVENC) is one
          process there, vmwp; WSL's driver itself cannot say which Linux process used it.
@@ -14,7 +14,7 @@ models), the browser, the Windows desktop, other Windows, plus the video engines
 
 In memory: the last hour (GET /api/perf/gpu). On disk: logs/gpu_watch.jsonl, ~25 MB a day, one older file kept.
 ``python -m utils.gpu_watch report --minutes 60`` reads the file: shares, and each run at 95 %+ with what ran then.
-Started by app.py; it does nothing where nvidia-smi is missing, and skips the Windows view where powershell.exe is.
+Started by app.py; it does nothing where nvidia-smi is missing (the sign there is no NVIDIA card), and skips the Windows view where powershell.exe is.
 """
 from __future__ import annotations
 
@@ -96,20 +96,79 @@ def parse_smi(line: str) -> dict:
         bits = int(f[9], 16)
     except ValueError:
         bits = 0
-    out["thr"] = sorted({w for b, w in _THROTTLE.items() if bits & b})
+    out["thr"] = _thr(bits)
     return out
 
 
+def _thr(bits: int) -> list[str]:
+    return sorted({w for b, w in _THROTTLE.items() if bits & b})
+
+
+# The card is read in-process with NVML, initialised once (as stream_service/diag.py does). Never nvidia-smi on the
+# 2 s timer: on PC22 each run (~460 ms, mostly its own driver start-up) stalled every Windows call into the NVIDIA
+# driver on both cards, and the desktop froze 70-100 ms each time (16 Dec: 17% of the time blocked, the owner's
+# keyboard, mouse and window-switch lag). One NVML read from WSL is ~21 ms. Only where NVML cannot load does it
+# fall back to nvidia-smi, at most once a minute.
+SMI_FALLBACK_S = 60.0
+_nvml_lock = threading.Lock()
+_nvml: Any = None                            # None: not tried; False: unavailable; else (module, handle of GPU 0)
+_smi_cache: tuple[float, dict] = (0.0, {})
+
+
+def _nvml_handle() -> Any:
+    global _nvml
+    with _nvml_lock:
+        if _nvml is None:
+            try:
+                import pynvml  # type: ignore
+                pynvml.nvmlInit()
+                _nvml = (pynvml, pynvml.nvmlDeviceGetHandleByIndex(0))
+            except Exception:
+                _nvml = False
+        return _nvml
+
+
+def _nv(f: Callable, *a: Any) -> Any:
+    try:
+        return f(*a)
+    except Exception:                         # a field this card or WSL does not support (power): None
+        return None
+
+
+def card_nvml(nv: Any, h: Any) -> dict:
+    """GPU 0 by NVML, in parse_smi's shape: {util, mem, mem_total (MiB), enc, dec, mhz, max_mhz, temp, w, thr}."""
+    u = _nv(nv.nvmlDeviceGetUtilizationRates, h)
+    m = _nv(nv.nvmlDeviceGetMemoryInfo, h)
+    enc = _nv(nv.nvmlDeviceGetEncoderUtilization, h)
+    dec = _nv(nv.nvmlDeviceGetDecoderUtilization, h)
+    pw = _nv(nv.nvmlDeviceGetPowerUsage, h)
+    bits = _nv(nv.nvmlDeviceGetCurrentClocksEventReasons, h) or 0
+    return {"util": float(u.gpu) if u else None,
+            "mem": m.used / 2 ** 20 if m else None, "mem_total": m.total / 2 ** 20 if m else None,
+            "enc": float(enc[0]) if enc else None, "dec": float(dec[0]) if dec else None,
+            "mhz": _nv(nv.nvmlDeviceGetClockInfo, h, nv.NVML_CLOCK_SM),
+            "max_mhz": _nv(nv.nvmlDeviceGetMaxClockInfo, h, nv.NVML_CLOCK_SM),
+            "temp": _nv(nv.nvmlDeviceGetTemperature, h, nv.NVML_TEMPERATURE_GPU),
+            "w": pw / 1000.0 if pw is not None else None, "thr": _thr(int(bits))}
+
+
 def card() -> dict:
-    if not shutil.which("nvidia-smi"):
-        return {}
+    global _smi_cache
+    nvh = _nvml_handle()
+    if nvh:
+        return card_nvml(*nvh)
+    now = time.monotonic()
+    if now - _smi_cache[0] < SMI_FALLBACK_S or not shutil.which("nvidia-smi"):
+        return _smi_cache[1]
     try:
         p = subprocess.run(["nvidia-smi", f"--query-gpu={_SMI_FIELDS}", "--format=csv,noheader,nounits"],
                            capture_output=True, text=True, timeout=5)
+        rows = [r for r in (p.stdout or "").splitlines() if r.strip()]
+        out = parse_smi(rows[0]) if rows else {}
     except (OSError, subprocess.TimeoutExpired):
-        return {}
-    rows = [r for r in (p.stdout or "").splitlines() if r.strip()]
-    return parse_smi(rows[0]) if rows else {}
+        out = {}
+    _smi_cache = (now, out)
+    return out
 
 
 # --- Windows' split --------------------------------------------------------------------------------------------

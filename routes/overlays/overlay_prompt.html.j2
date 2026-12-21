@@ -1,57 +1,30 @@
 {% include "overlay_panel_common_head.html.j2" %}
+{# What was drawn, after a picture goes up (routes/publisher.py): a courtesy for the curious, so a caption in the
+   corner, a step under the body size, the prompt whole (never cut), then its facts on one line (workflow, seed, how long it
+   took, what it cost). #}
+{%- set prompt = (PROMPT_TEXT or "") | trim -%}
 
-<div class="overlay-panel bottom-left">
+<div class="overlay-panel card caption">
 
-  <!-- Prompt Section -->
-  <div>
-    <div style="font-weight: 600; margin-bottom: 8px;">Prompt</div>
-    {% if PROMPT_TEXT %}
-      <div>{{ PROMPT_TEXT }}</div>
-    {% else %}
-      <div style="color: #bbb;">None supplied</div>
-    {% endif %}
+  <div class="ov-kicker">Prompt</div>
+  {% if prompt %}
+    <div class="ov-text">{{ prompt }}</div>
+  {% else %}
+    <div class="ov-text ov-lead">None supplied</div>
+  {% endif %}
+
+  {#- its facts, when the picture has any (one put up from outside has none: then no rule and no line) -#}
+  {%- set facts = [] -%}
+  {%- if WORKFLOW_TEXT %}{% set _ = facts.append(WORKFLOW_TEXT) %}{% endif -%}
+  {%- if SEED %}{% set _ = facts.append("seed " ~ SEED) %}{% endif -%}
+  {%- if GENERATION_TIME_SECONDS %}{% set _ = facts.append((GENERATION_TIME_SECONDS | round(1)) ~ " s") %}{% endif -%}
+  {%- if GENERATION_COST_GBP %}{% set _ = facts.append(((GENERATION_COST_GBP * 100) | round(1)) ~ "p") %}{% endif -%}
+  {% if facts %}
+  <div class="ov-rule"></div>
+  <div class="ov-meta">
+    {%- for f in facts %}{% if not loop.first %}<span class="dot">&middot;</span>{% endif %}<span style="overflow-wrap: anywhere;">{{ f }}</span>{% endfor -%}
   </div>
-
-  <!-- Grid Section -->
- <div style="
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr 1fr;
-  column-gap: 24px;
-  row-gap: 24px;
-  align-items: start;
-">
-
-  <div>
-    <div style="font-weight: 600; margin-bottom: 8px;">Workflow</div>
-    <div style="overflow-wrap: break-word;">
-      {{ WORKFLOW_TEXT or "—" }}
-    </div>
-  </div>
-
-  <div>
-    <div style="font-weight: 600; margin-bottom: 8px;">Seed</div>
-    {{ SEED or "—" }}
-  </div>
-
-  <div>
-    <div style="font-weight: 600; margin-bottom: 8px;">Took</div>
-    {% if GENERATION_TIME_SECONDS %}
-      {{ GENERATION_TIME_SECONDS | round(1) }}s
-    {% else %}
-      —
-    {% endif %}
-  </div>
-
-  <div>
-    <div style="font-weight: 600; margin-bottom: 8px;">Cost</div>
-    {% if GENERATION_COST_GBP %}
-      {{ (GENERATION_COST_GBP * 100) | round(1) }}p
-    {% else %}
-      —
-    {% endif %}
-  </div>
-</div>
-
+  {% endif %}
 
   {% include "overlay_spinner.html.j2" %}
 </div>

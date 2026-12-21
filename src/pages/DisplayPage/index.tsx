@@ -329,6 +329,14 @@ function DisplayPage() {
     }
   }, [isMobile]);
 
+  // The overlays' type (Inter, served by the app: src/index.css) is fetched as the page starts, so the first panel
+  // to appear is set in it at once and never in a stand-in face.
+  useEffect(() => {
+    for (const face of ["300 1em Inter", "italic 300 1em Inter"]) {
+      document.fonts?.load(face).catch(() => undefined);
+    }
+  }, []);
+
   // Server overlays' inline scripts don't run from innerHTML, so they are re-run here. Still needed by
   // overlay_spinner (the countdown ring in the prompt/schedule/explain/guidance panels); job progress
   // no longer comes as overlays (JobIndicator).
@@ -880,7 +888,7 @@ function DisplayPage() {
 
       <LayerBoundary name="mask">
         {ctl ? (
-          <MaskLayers controller={ctl.mask} noColour={noColour} />
+          <MaskLayers controller={ctl.mask} noColour={noColour} dither />
         ) : (
           <LegacyMaskLayers brightnessLayer={brightnessLayer} warmHex={warmHex} warmAlpha={warmAlpha} noColour={noColour} />
         )}

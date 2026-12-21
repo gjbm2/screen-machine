@@ -2128,7 +2128,7 @@ def handle_import(instruction, context, now, output, publish_destination):
     """Put a picture from a public web address into this screen's bucket as it is (owner, 1 Dec: a post's own photo is
     shown as itself: "not randomly add people into images"): a 4K 16:9 picture with the whole photo fitted in it and
     a blurred copy of it behind (_fill_screen), with `letter` (a short line) lettered across its foot and nothing else changed, carrying the schedule's
-    `tags` and `metadata`. `url` empty does nothing; `unless_tagged` as generate's."""
+    `tags` and `metadata`. A finished card (the event's `payload.finished`, or `finished` here) gets no lettering. `url` empty does nothing; `unless_tagged` as generate's."""
     url = str(instruction.get("url") or "").strip()
     if not url:
         log_schedule("Import: no picture given", publish_destination, now, output)
@@ -2153,6 +2153,14 @@ def handle_import(instruction, context, now, output, publish_destination):
         return False
     image = _fill_screen(image.convert("RGB"), (3840, 2160))
     letter = str(instruction.get("letter") or "").strip()
+    # A finished card (owner, 16 Dec: "baffled as to why screen-machine forcibly titles things"): the sender drew
+    # the picture with its own words (e.g. the switch map's customer quotes, through screen-feed), so nothing is
+    # lettered on it, whatever the schedule's `letter` says. Set by the event's `payload.finished` or the
+    # instruction's own `finished`.
+    ev = (context or {}).get("_event") or ((context or {}).get("vars") or {}).get("_event") or {}
+    if instruction.get("finished") or (isinstance(ev, dict) and isinstance(ev.get("payload"), dict)
+                                       and ev["payload"].get("finished")):
+        letter = ""
     if letter:
         image = _letter(image, letter[:80])
     meta = {"prompt": instruction.get("prompt") or letter, "imported_from": urlparse(url).hostname,
@@ -2403,8 +2411,13 @@ def handle_overlay(instruction, context, now, output, publish_destination):
     except (ValueError, TypeError):
         duration = 60000  # Default fallback (1 minute in milliseconds)
     
+    # A card of its own (owner, 15 Dec: the replay's details were tiny text in the guidance box): template names an
+    # overlay file (routes/overlays), fields its values, each rendered as text is and passed upper-cased.
+    template = instruction.get("template") or "overlay_guidance.html.j2"
+    fields = instruction.get("fields") if isinstance(instruction.get("fields"), dict) else {}
+
     # Check for required text parameter
-    if not text or text.strip() == "":
+    if (not text or text.strip() == "") and not fields:
         error_msg = "No 'text' specified for overlay instruction"
         log_schedule(error_msg, publish_destination, now, output)
         return False
@@ -2422,22 +2435,25 @@ def handle_overlay(instruction, context, now, output, publish_destination):
         subs['QR_BASE64'] = get_qr(publish=publish_destination)
         subs['SCREEN_NAME'] = publish_destination
         subs['DURATION'] = duration // 1000
-        processed_text = process_jinja_template(text, {**context, 'vars': subs}, publish_destination)
+        ctx = {**context, 'vars': subs}
+        rendered = {'TEXT': text}
+        rendered.update({str(k).upper(): v for k, v in fields.items()})
+        for k, v in list(rendered.items()):
+            rendered[k] = process_jinja_template(v, ctx, publish_destination) if isinstance(v, str) else v
 
         # never put template code on a screen: a text that didn't render shows nothing
-        if not isinstance(processed_text, str) or '{{' in processed_text or '{%' in processed_text:
-            error(f"overlay on {publish_destination}: the text did not render, so no overlay: {text[:120]!r}")
-            log_schedule("Overlay not shown: its text did not render", publish_destination, now, output)
-            return False
+        for k, v in rendered.items():
+            if not isinstance(v, (str, int, float)) or '{{' in str(v) or '{%' in str(v):
+                error(f"overlay on {publish_destination}: {k} did not render, so no overlay: {str(v)[:120]!r}")
+                log_schedule("Overlay not shown: its text did not render", publish_destination, now, output)
+                return False
 
         # Send the overlay with the processed text
         send_overlay(
-            html="overlay_guidance.html.j2",
+            html=template,
             screens=[publish_destination],
             duration=duration,
-            substitutions={
-                'TEXT': processed_text
-            },
+            substitutions=rendered,
             clear=True
         )
         

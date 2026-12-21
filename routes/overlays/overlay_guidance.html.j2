@@ -1,48 +1,26 @@
 {% include "overlay_panel_common_head.html.j2" %}
+{# A schedule's notice (the scheduler's overlay action): a card, signed, its words as body text. A notice may carry
+   its own QR code (the stylisers' upload code), written at a px size: shown at the house QR size instead. #}
 
 <style>
-  .overlay-panel.guidance {
-    position: fixed;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    padding: 48px 56px;
-    font-size: clamp(14px, 1.5vw, 18px);
-    max-width: 40vw;
-    min-width: 300px;
-    text-align: center;
-    flex-direction: column;
-    gap: 24px;
+  .overlay-panel.notice .ov-text img {
+    display: block;
+    width: 6.5em !important;
+    height: 6.5em !important;
+    border-radius: 0.35em !important;
+    box-shadow: none !important;
+    opacity: 0.9;
   }
-
-  .guidance-content {
-    animation: fadeIn 1.6s ease 0.4s forwards;
-    opacity: 0;
-    line-height: 1.6;
-  }
-
-  .guidance-brand {
-    animation: fadeIn 1.6s ease 0.2s forwards;
-    opacity: 0;
-    font-size: 0.9em;
-    opacity: 0.7;
-    margin-top: 16px;
-  }
+  .overlay-panel.notice .ov-text div { justify-content: flex-start !important; margin: 1em 0 !important; }
+  .overlay-panel.notice .ov-text br + br, .overlay-panel.notice .ov-text div + br { display: none; }
+  .overlay-panel.notice .ov-text { text-wrap: pretty; }
 </style>
 
-<div class="overlay-panel guidance">
-
-  <!-- Main Content -->
+<div class="overlay-panel card notice">
+  <div class="ov-kicker" style="text-transform: none; letter-spacing: 0.12em;">screen/machine</div>
   {% if TEXT %}
-    <div class="guidance-content">
-      {{ TEXT }}
-    </div>
+    <div class="ov-text">{{ TEXT }}</div>
   {% endif %}
 
-  <!-- Brand Footer -->
-  <div class="guidance-brand">
-    screen/machine
-  </div>
-
   {% include "overlay_spinner.html.j2" %}
-</div> 
+</div>

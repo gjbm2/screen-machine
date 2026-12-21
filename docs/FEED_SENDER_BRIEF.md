@@ -100,6 +100,9 @@ whoever writes those schedules, and write it down where both sides can see it.
   `photos`. Its sample calls are replayed in Screen Machine's test suite.
 - **Photo links** in a payload are fetched by Screen Machine when a schedule uses them: public https only, up to 3
   redirects, 20 MB, and it must be a picture. One that fails is left out and the picture is still made.
+- **A finished card** (16 Dec): `payload.finished: true` with the card as the first of `photos`. The picture is put
+  on the screen as it is (fitted to 16:9), with nothing lettered on it whatever `headline` or the schedule's
+  `letter` says. First used by the switch map's customer quotes, through screen-feed (notion-bot comms 077).
 - **Any other sender:** the simplest payload is `{"id": …, "text": …}`.
 
 ## Failures

@@ -52,6 +52,30 @@ export const brightnessLayerStyle: React.CSSProperties = {
   zIndex: 5,
 };
 
+/**
+ * Dither layer, just under the brightness layer: a fixed 64x64 blue-noise tile (art/dither64.png: black, its alpha the
+ * noise, average 1/2), drawn with a plain blend, so each pixel is dimmed a little more or less than its neighbours.
+ * MaskController writes its opacity and lowers the brightness layer's to keep the average (ditherDepth). A dim mask
+ * leaves the art few output levels (at 0.02, 0-5 of 255), so a picture changing slowly (a transition, a clip) stepped
+ * whole patches of the screen a level at once, a third to a half of their light: the screen seemed to waver (owner,
+ * 16 Dec). With the dither the share of pixels a level up changes gradually instead. One tile pixel per device pixel.
+ * A plain blend: an `overlay` blend made the N95 kiosk drop 30% of a clip's frames (2.5% without).
+ */
+export function ditherLayerStyle(url: string): React.CSSProperties {
+  const px = 64 / (window.devicePixelRatio || 1);
+  return {
+    position: "absolute",
+    inset: 0,
+    backgroundImage: `url(${url})`,
+    backgroundSize: `${px}px ${px}px`,
+    imageRendering: "pixelated",
+    pointerEvents: "none",
+    willChange: "opacity",
+    opacity: 0,
+    zIndex: 4,
+  };
+}
+
 /** Warm layer: MaskController writes background-color (no transition) and opacity. */
 export const warmLayerStyle: React.CSSProperties = {
   position: "absolute",

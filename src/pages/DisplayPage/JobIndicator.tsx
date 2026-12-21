@@ -2,6 +2,11 @@
 // The pill top-left while a generation job renders to this screen (docs/JOBS.md); the look of the old
 // overlay_generating template, drawn by React from the job tracker instead of server HTML. The ring follows the
 // learned time for this workflow (src/shared/jobs/estimate.ts), the word is src/shared/jobs/words.ts.
+// Small and faint on purpose (owner, 15 Dec: "it was suitably low key"). Its size follows the actual output, never
+// the pixel count, by the overlays' rule (routes/overlays/overlay_panel_common_head.html.j2; owner, 16 Dec: "Job
+// pill should be similar logic"): the sizes it was built at on a 1920-wide layout (16 px text, 20 px from the
+// corner, a 24 px ring), held as a share of the width, so a 3840-wide page shows the same size on the glass and
+// not half of it. The 12 px floor is the original one, for a small test window. Everything is in em off the text.
 import React from "react";
 import { useJobProgress } from "@/shared/jobs/estimate";
 import { useJobs } from "@/shared/jobs/store";
@@ -15,30 +20,30 @@ const KEYFRAMES =
 
 const pillStyle: React.CSSProperties = {
   position: "absolute",
-  top: 20,
-  left: 20,
+  top: "1.25em",
+  left: "1.25em",
   zIndex: 10000,
   pointerEvents: "none",
   display: "inline-flex",
   alignItems: "center",
-  gap: 12,
-  maxWidth: "calc(100% - 40px)",
-  fontSize: "clamp(12px, 1.5vw, 16px)",
-  padding: "12px 14px",
+  gap: "0.75em",
+  maxWidth: "calc(100% - 2.5em)",
+  fontSize: "max(12px, 0.8333vw)",
+  padding: "0.75em 0.875em",
   background: "rgba(0, 0, 0, 0.3)",
   color: "rgba(255, 255, 255, 0.5)",
   fontWeight: 400,
-  backdropFilter: "blur(6px)",
-  WebkitBackdropFilter: "blur(6px)",
-  borderRadius: 12,
-  boxShadow: "0 10px 30px rgba(0, 0, 0, 0.2)",
+  backdropFilter: "blur(0.375em)",
+  WebkitBackdropFilter: "blur(0.375em)",
+  borderRadius: "0.75em",
+  boxShadow: "0 0.625em 1.875em rgba(0, 0, 0, 0.2)",
   animation: "smJobIn 400ms ease",
 };
 
 function Ring({ fraction, waiting = false }: { fraction: number; waiting?: boolean }) {
   const p = Math.max(0, Math.min(1, Number.isFinite(fraction) ? fraction : 0)) * 100;
   return (
-    <svg width="24" height="24" viewBox="0 0 36 36" style={{ flex: "none" }}>
+    <svg viewBox="0 0 36 36" style={{ flex: "none", width: "1.5em", height: "1.5em" }}>
       <circle cx="18" cy="18" r="16" fill="none" stroke="rgba(255, 255, 255, 0.3)" strokeWidth="4" />
       <circle
         cx="18" cy="18" r="16" fill="none" stroke="white" strokeWidth="4" pathLength={100}

@@ -1189,7 +1189,7 @@ def _run(tracker, job_id, provided_args, cli_args, publish_destination, batch_id
     # still only while it plays)
     entry = next((w for w in _load_json_once("workflow", "workflows.json") if w.get("id") == args_namespace.workflow), {})
     loop = entry.get("loop")
-    vars(args_namespace).pop("still_image", None)   # not part of the clip's metadata
+    still_image = vars(args_namespace).pop("still_image", None)   # not part of the clip's metadata
     if loop:
         pace = vars(args_namespace).get("pace") or loop.get("pace", "slow")
         loop = {**loop, **(loop.get("paces") or {}).get(pace, {}), "pace": pace}
@@ -1212,8 +1212,10 @@ def _run(tracker, job_id, provided_args, cli_args, publish_destination, batch_id
         # its own stage, which the ring and the words show as such (not "Almost there"), with its real progress
         stages = [*((tracker.get(job_id) or {}).get("stages") or []), "Easing"]
         tracker.update(job_id, message="Easing the clip", stages=stages, stage_index=len(stages) - 1, percent=0)
+        # held at its still's light (clip_ease level_to): the screen fades from the still to it and back
         output["message"], clip = ease_result(output["message"], loop, job_id,
-                                              progress=lambda f: tracker.progress(job_id, percent=round(f * 100)))
+                                              progress=lambda f: tracker.progress(job_id, percent=round(f * 100)),
+                                              still=still_image)
         info(f"Eased clip: {clip}")
         vars(args_namespace)["clip"] = clip   # a lot of movement only lengthens its rests; a clip is never thrown away
     elif entry.get("async") and str(output.get("message") or "").lower().split("?")[0].endswith(".mp4"):

@@ -192,8 +192,8 @@ def test_overlays_print_the_site_address_only_when_the_site_has_one(monkeypatch)
     for name in ("overlay_explain.html.j2", "overlay_schedule.html.j2"):
         on = dict_substitute(name, {"SCREEN_NAME": "Screen", "SITE_ADDRESS": "art.example.org"})
         off = dict_substitute(name, {"SCREEN_NAME": "Screen", "SITE_ADDRESS": ""})
-        assert "\n          art.example.org\n        </div>\n" in on, name
-        assert "art.example.org" not in off and "This is <span" in off and "margin-top: 1em" not in off, name
+        assert ">art.example.org</div>" in on, name
+        assert "example.org" not in off and "This is <span" in off, name
 
 
 def test_samsung_token_is_a_secret(monkeypatch, tmp_path):
