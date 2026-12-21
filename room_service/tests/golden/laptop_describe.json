@@ -128,7 +128,8 @@
        "enum": [
         "gallery",
         "live",
-        "singalong"
+        "singalong",
+        "fireside"
        ],
        "type": "string"
       },
@@ -143,7 +144,8 @@
        "previous",
        "gallery",
        "live",
-       "singalong"
+       "singalong",
+       "fireside"
       ],
       "type": "string",
       "x-ui": {
@@ -205,7 +207,8 @@
      "image",
      "waves",
      "grid",
-     "flask"
+     "flask",
+     "flame"
     ],
     "type": "string",
     "x-ui": {
@@ -238,6 +241,52 @@
   "type": "object"
  },
  "modes": {
+  "fireside": {
+   "description": "",
+   "entries": {
+    "page.vj.timed_reload": {
+     "from": "fireside",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "page",
+     "store_if": [],
+     "value": true,
+     "verb": "set",
+     "words": "On"
+    },
+    "screens.vj": {
+     "from": "fireside",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "screens",
+     "store_if": [],
+     "value": {
+      "live": {
+       "auto": false,
+       "profile": "hevc-2160p60",
+       "scene": "log-fire",
+       "transitions": {
+        "in": "crossfade-3s",
+        "out": "crossfade-3s"
+       }
+      }
+     },
+     "verb": "set",
+     "words": "Live"
+    }
+   },
+   "icon": "flame",
+   "label": "Fireside",
+   "on_enter": [],
+   "on_exit": [],
+   "on_room_page": "main",
+   "order": 3,
+   "voice": ""
+  },
   "gallery": {
    "description": "",
    "entries": {
@@ -423,7 +472,7 @@
   }
  },
  "put_back_max_age_s": null,
- "revision": "e45a8b1c4328",
+ "revision": "10ab3b422bfe",
  "room_schema": {
   "properties": {
    "autopilot": {
@@ -470,7 +519,8 @@
     "enum": [
      "gallery",
      "live",
-     "singalong"
+     "singalong",
+     "fireside"
     ],
     "type": "string",
     "x-ui": {
@@ -513,6 +563,11 @@
    "to": "singalong"
   },
   {
+   "from": null,
+   "rule": 0,
+   "to": "fireside"
+  },
+  {
    "from": "gallery",
    "rule": 0,
    "to": "live"
@@ -521,6 +576,11 @@
    "from": "gallery",
    "rule": 0,
    "to": "singalong"
+  },
+  {
+   "from": "gallery",
+   "rule": 0,
+   "to": "fireside"
   },
   {
    "from": "live",
@@ -533,6 +593,11 @@
    "to": "singalong"
   },
   {
+   "from": "live",
+   "rule": 0,
+   "to": "fireside"
+  },
+  {
    "from": "singalong",
    "rule": 0,
    "to": "gallery"
@@ -541,6 +606,26 @@
    "from": "singalong",
    "rule": 0,
    "to": "live"
+  },
+  {
+   "from": "singalong",
+   "rule": 0,
+   "to": "fireside"
+  },
+  {
+   "from": "fireside",
+   "rule": 0,
+   "to": "gallery"
+  },
+  {
+   "from": "fireside",
+   "rule": 0,
+   "to": "live"
+  },
+  {
+   "from": "fireside",
+   "rule": 0,
+   "to": "singalong"
   }
  ],
  "subsystem_order": [
@@ -549,6 +634,7 @@
   "log",
   "blinds",
   "sonos",
+  "ambience",
   "page",
   "diag",
   "sensor_mask",
@@ -558,6 +644,21 @@
   "autopilot"
  ],
  "subsystems": {
+  "ambience": {
+   "actions": {},
+   "available": true,
+   "category": "device",
+   "change_time_s": 20.0,
+   "dry_run": false,
+   "kind": "level",
+   "label": "Ambient sound",
+   "members": [
+    "fire"
+   ],
+   "order": 5,
+   "placeholder": false,
+   "poll_s": 5.0
+  },
   "autopilot": {
    "actions": {},
    "available": true,
@@ -569,7 +670,7 @@
    "members": [
     "main"
    ],
-   "order": 11,
+   "order": 12,
    "placeholder": false,
    "poll_s": 5.0
   },
@@ -598,7 +699,7 @@
     "screens",
     "lamps"
    ],
-   "order": 8,
+   "order": 9,
    "placeholder": false,
    "poll_s": 5.0
   },
@@ -613,7 +714,7 @@
    "members": [
     "vj"
    ],
-   "order": 6,
+   "order": 7,
    "placeholder": false,
    "poll_s": 5.0
   },
@@ -628,7 +729,7 @@
    "members": [
     "light_scenes"
    ],
-   "order": 9,
+   "order": 10,
    "placeholder": false,
    "poll_s": 5.0
   },
@@ -736,7 +837,7 @@
    "members": [
     "vj.timed_reload"
    ],
-   "order": 5,
+   "order": 6,
    "placeholder": false,
    "poll_s": 5.0
   },
@@ -766,7 +867,7 @@
    "members": [
     "main"
    ],
-   "order": 7,
+   "order": 8,
    "placeholder": false,
    "poll_s": 1.0
   },
@@ -783,7 +884,7 @@
     "mic",
     "ai"
    ],
-   "order": 10,
+   "order": 11,
    "placeholder": false,
    "poll_s": 5.0,
    "situations": []
@@ -803,6 +904,148 @@
   }
  },
  "targets": {
+  "ambience.fire": {
+   "category": "device",
+   "entry_schema": {
+    "properties": {
+     "max_age_s": {
+      "minimum": 1,
+      "type": "number",
+      "x-ui": {
+       "label": "Only if it was changed within",
+       "presets": {
+        "1 hour": 3600,
+        "12 hours": 43200,
+        "3 hours": 10800
+       },
+       "requires": "restore",
+       "unit": "s",
+       "unset_label": "Any time",
+       "widget": "select"
+      }
+     },
+     "opts": {
+      "type": "object",
+      "x-ui": {
+       "advanced": true,
+       "label": "Device hints"
+      }
+     },
+     "policy": {
+      "default": "ignore",
+      "enum": [
+       "ignore",
+       "enforce"
+      ],
+      "type": "string",
+      "x-ui": {
+       "description": "If someone moves it while this mode is on, move it back once",
+       "label": "Keep it there",
+       "switch": {
+        "off": "ignore",
+        "on": "enforce"
+       },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
+     "restore": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "Remember what it was before this mode and put it back when the room leaves it, unless the next mode sets it itself",
+       "label": "Put back afterwards",
+       "widget": "checkbox"
+      }
+     },
+     "skip_if": {
+      "additionalProperties": {
+       "minItems": 1,
+       "type": "array"
+      },
+      "type": "object",
+      "x-ui": {
+       "advanced": true,
+       "description": "Don't change it (or remember it) when the room switches to this mode while one of these is so, for example while our own piano sound is playing on the speaker",
+       "label": "Leave it as it is while",
+       "unset_label": "Always change it"
+      }
+     },
+     "store_if": {
+      "type": "array",
+      "x-ui": {
+       "advanced": true,
+       "label": "Remember it only if",
+       "requires": "restore",
+       "unset_label": "Always"
+      }
+     }
+    },
+    "type": "object",
+    "x-ui": {
+     "label": "Options"
+    }
+   },
+   "groups": [],
+   "kind": "level",
+   "label": "Fire sound",
+   "member": "fire",
+   "schema": {
+    "default": "off",
+    "oneOf": [
+     {
+      "const": "off",
+      "title": "Off"
+     },
+     {
+      "additionalProperties": false,
+      "properties": {
+       "output": {
+        "enum": [
+         "screen:vj"
+        ],
+        "type": "string",
+        "x-ui": {
+         "label": "Play on",
+         "labels": {
+          "screen:vj": "VJ screen"
+         }
+        }
+       },
+       "volume": {
+        "default": 0,
+        "maximum": 100,
+        "minimum": 0,
+        "type": "integer",
+        "x-ui": {
+         "label": "Volume (a Sonos)",
+         "unset_label": "As it is"
+        }
+       }
+      },
+      "required": [
+       "output"
+      ],
+      "title": "Play on",
+      "type": "object"
+     }
+    ],
+    "x-ui": {
+     "default_policy": "ignore",
+     "label": "Fire sound"
+    }
+   },
+   "subsystem": "ambience",
+   "subsystem_label": "Ambient sound"
+  },
   "autopilot.main": {
    "category": "setting",
    "entry_schema": {

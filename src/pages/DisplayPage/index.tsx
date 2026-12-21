@@ -41,6 +41,7 @@ import { initialCtlState, type CtlState } from "./control/store";
 import type { ArtFlags, Role } from "./control/protocol";
 import type { Overlay } from "./OverlayContainer";
 import { roomSocketBase } from "./secureUrls";
+import { AmbienceSound } from "./AmbienceSound";
 
 declare global {
   interface Window {
@@ -787,6 +788,10 @@ function DisplayPage() {
       // a real mouse at any width (a phone's taps are above; its emulated mouse events come as touch pointers)
       onPointerMove={(e) => e.pointerType === "mouse" && handleShowControls()}
     >
+      {/* The room's ambient sound when it plays on this screen (the fire; docs/SOUND.md) */}
+      <LayerBoundary name="ambience">
+        <AmbienceSound ctl={ctl} roomBase={searchParams.get("ctl") ?? DEFAULT_CTL} />
+      </LayerBoundary>
       {/* Controls Overlay */}
       {showControls && !quiet && (
         <LayerBoundary name="controls">

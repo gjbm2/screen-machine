@@ -10,7 +10,7 @@ import { MaskPoller } from "./MaskPoller";
 import { ReloadScheduler } from "./ReloadScheduler";
 import { probeCaps } from "./caps";
 import { createCtlStore, type CtlStore } from "./store";
-import type { Ack, ArtFlags, ArtState, Envelope, Fid, Hello, KioskState, LiveAttach, MaskSet, Policy, Role, Welcome } from "./protocol";
+import type { Ack, Ambience, ArtFlags, ArtState, Envelope, Fid, Hello, KioskState, LiveAttach, MaskSet, Policy, Role, Welcome } from "./protocol";
 import { LEGACY_FADE, MaskController } from "../art/MaskController";
 import { LiveController } from "../live/LiveController";
 
@@ -283,6 +283,21 @@ export class DisplayController {
     return () => this.artPlayListeners.delete(fn);
   }
   private readonly artPlayListeners = new Set<(url: string) => void>();
+
+  /** The ambient sound this page should play (`sound.ambience`, or the welcome's `ambience`): told now, and on every
+   *  change. The room's ambience.fire row with a "screen:<this screen>" output (docs/SOUND.md). */
+  onAmbience(fn: (a: Ambience) => void): () => void {
+    this.ambienceListeners.add(fn);
+    if (this.ambience) fn(this.ambience);
+    return () => this.ambienceListeners.delete(fn);
+  }
+  private readonly ambienceListeners = new Set<(a: Ambience) => void>();
+  private ambience: Ambience | null = null;
+  private tellAmbience(a: Ambience | undefined): void {
+    if (!a || typeof a.play !== "boolean") return;
+    this.ambience = a;
+    for (const fn of this.ambienceListeners) fn(a);
+  }
   private tellArtState(state: unknown | null): void {
     for (const fn of this.artStateListeners) {
       try {
@@ -377,6 +392,9 @@ export class DisplayController {
       case "art.play":
         if (typeof d.url === "string") for (const fn of this.artPlayListeners) fn(d.url);
         break;
+      case "sound.ambience":
+        this.tellAmbience(d as unknown as Ambience);
+        break;
       case "hb":
         break;
       default:
@@ -395,6 +413,7 @@ export class DisplayController {
     this.store.dispatch({ type: "welcome", epoch: w.epoch, policy: w.policy });
     this.event("welcome", { epoch: w.epoch, policy: this.store.getState().policy, live: w.live?.session ?? null });
     if (w.mask) this.onMaskSet(w.mask, true);
+    this.tellAmbience(w.ambience ?? { sound: "fire", play: false });
     this.updateDerived();
     const l = w.live;
     this.dropRejoin(null); // the welcome says what the screen shows now

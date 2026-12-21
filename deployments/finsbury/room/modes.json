@@ -483,7 +483,7 @@
       "label": "Fireside",
       "icon": "flame",
       "voice": "fireside",
-      "_note": "Owner, 21 Dec: a log fire on the drawing room's screens, and nothing else of a show. One scene (log-fire: a fire worked out as it burns, stream_service/plugins/sources/log_fire.py), no art director (auto: false), nothing listening. The lamps are steady, never flickering (\"the point isn't to simulate fire on the lamps, but just to provide ambience (or nothing)\"): the Hue lamps low and warm, the DMX lights off. The fire is heard on the room's Sonos (\"take advantage of the living room sonos\"): its crackle, made by rule too (smsound/fire.py), which room_service serves at /audio/ambience/log-fire.wav. Music already playing is left alone, at its own volume (only_if_idle; the volume row's skip_if). Leaving puts the lamps, the volume and the Sonos back.",
+      "_note": "Owner, 21 Dec: a log fire on the drawing room's screens, and nothing else of a show. One scene (log-fire: a fire worked out as it burns, stream_service/plugins/sources/log_fire.py), no art director (auto: false), nothing listening. The lamps are steady, never flickering (\"the point isn't to simulate fire on the lamps, but just to provide ambience (or nothing)\"): the Hue lamps low and warm, the DMX lights off. The fire is heard where its ambience.fire row says, one of the app's sound outputs (owner: \"take advantage of the living room sonos\"; \"it should use the existing general purpose mechanism\"; docs/SOUND.md): the drawing room's Sonos at 22, or a screen's own page (screen:<id>). Its sound is real fires, recorded, mixed live to the fire on the screen: its fireplace's room, its size as it burns, its sparks, a log going on (smsound/fire.py). On a Sonos, music already playing is left alone at its own volume. Leaving puts the lamps back, and the Sonos's volume and what it was playing.",
       "state": {
         "drawing-room:screens": {
           "live": {
@@ -515,26 +515,10 @@
         "show.ai": {
           "set": false
         },
-        "sonos.drawing-room.volume": {
-          "set": 22,
-          "restore": true,
-          "policy": "ignore",
-          "remember": true,
-          "skip_if": {
-            "sonos.drawing-room.playback": [
-              "favourite",
-              "sonos_playlist",
-              "spotify_link",
-              "uri"
-            ]
-          }
-        },
-        "sonos.drawing-room.playback": {
+        "ambience.fire": {
           "set": {
-            "uri": "http://192.168.1.205:8700/audio/ambience/log-fire.wav",
-            "title": "Log fire",
-            "only_if_idle": true,
-            "fade_s": 3
+            "output": "sonos:drawing-room",
+            "volume": 22
           },
           "restore": true,
           "policy": "ignore"

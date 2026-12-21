@@ -1,26 +1,57 @@
-"""A log fire's sound, made by rule (owner, 21 Dec: Fireside's fire should be heard through the room's Sonos).
+"""A log fire's sound: real fires, recorded, mixed live to the fire on the screen (owner, 21 Dec: "the sound effects
+are SHIT -- they sound nothing like a house fire"; "a synthesised sfx is fine ONLY IF it's actually GOOD"; "do some
+research and ensure that it is ACTUALLY GOOD"; "if we use a looping sample (a) it needs to fit for the acoustics of
+the room & fire type selected and (b) it needs to modulate (within appropriate parameters) for the scale of the fire
+shown").
 
-No recording: three layers, after Farnell's fire (Designing Sound, "Fire"): the **crackle** (wood cracking: bursts of
-noise 0.3-30 ms long, each ringing at its own pitch, the big ones deeper and followed by a spray of small ones; they
-come in flurries, not evenly), the **hiss** (gas escaping: noise above 1 kHz under a slow, peaky envelope) and the
-**roar** (the flames' air: noise below 150 Hz that swells slowly and flutters a little). Mixed quiet and dark: it is a
-fire in the room, not a sound effect.
+**Why recordings, not a synth.** Fire is one of the hardest sounds to synthesise: in listening tests of synthesised
+environmental sound the crackle's artefacts are what listeners pick out (Moffat & Reiss, "Perceptual Evaluation of
+Synthesized Sound Effects", ACM TAP 2018; "Sound texture synthesis using RI spectrograms", 2019: "the artefacts
+caused by the re-synthesis of these crackings are easily perceived"). The rule-made fire this replaces measured 0.33
+crackles a second with 56 % of its energy below 150 Hz: a rumble with the odd pop. Real hearth fires measure 4-15
+crackles a second with their energy in 150 Hz-5 kHz (docs/PC22_LOG_FIRE.md, "The sound", has the measurements).
 
-It is made once, as a loop of LOOP_N frames (6 min 20 s) whose end joins its start exactly: every filter is applied
-in the frequency domain over the whole loop, so the noise is periodic, and a crackle that runs past the end carries
-on at the start. Kept as raw PCM under the render cache (smsound.files.cache_dir()/ambience/), ~67 MB, made again
-only when VERSION changes.
+**The recordings** (LAYERS; BBC Sound Effects, chosen from eight of its fire recordings by measurement):
+  * ``crackle``: 07059050 "Open fire burning", a domestic open grate. Level steady (10 s blocks within 1.5 dB), 15
+    crackles a second, centroid 2.5 kHz, nothing but the fire. Kept as two bands split at ~2 kHz (a complementary
+    crossover: they sum back to the recording), so Sparks can lift the crackle without the body.
+  * ``roar``: 07046142 "Roaring wood fire - close perspective": the flames' roar (91 % of it below 1 kHz), from its
+    settled middle. It comes in as the fire grows.
+Each is fetched once from the BBC, trimmed, its mains hum (50 Hz, ~7 dB in the open fire) notched, set to
+LEVEL_DBFS, and kept as FLAC under the render cache (cache_dir()/ambience/) with its crackle-free cut points;
+``python -m smsound.fire`` makes them (prepare()).
 
-``FireLoop`` is a smsound.live_mix Source, so room_service serves it as a WAV the Sonos plays
-(``/audio/ambience/log-fire.wav``; room_service/audio_files.py): the loop over and over for PLAY_S (3 h 20 min: the
-longest WAV whose size still fits a signed 32-bit count), faded in at its start and out at its end.
+**Never a loop.** Each layer plays passages of 3-12 s from anywhere in its recording, one after another, joined by a
+50 ms equal-power crossfade at a moment between crackles (no crackle from 10 ms before the join to its end), so
+no pop is ever cut and no join can be heard. A passage never starts within REUSE_GAP_S of the last few passages'
+source, and each sits at its own level within +-1 dB. The order is fixed by SEED for the whole PLAY_S.
+
+**The fire on the screen** (a FireState, read every block of BLOCK frames and ramped across it, so nothing steps):
+  * ``size`` 0..1 (the scene's fire_size, or how big the fire is now when the renderer says): the level, GAIN_DB_PER
+    either side of size 0.5 (+-4 dB), and the roar, which is nothing below size 0.25 and full at 1.
+  * ``sparks`` 0..1 (the scene's Sparks, default 0.4): the crackle band, -4..+4 dB, on top of CRACK_DB (-6 dB:
+    the recording's open fire crackles more than the fire on the screen) and +-3 dB with size.
+  * ``flare`` 0..1 (a log going on, the pile settling): +2.5 dB on the crackle and the roar while it lasts.
+  * ``style`` (the scene's fireplace): the room the fire is in (STYLES). Each is a stereo reverb made for it (two
+    decorrelated noise tails, low frequencies dying slower than high, with a few early reflections), and the
+    fireplace's own colour (a chimney's boom, a grate's small fire). The small rooms add little: the drawing room the
+    sound plays in is a small room already, so a parlour's reverb on top would only muddy it. The palace's drawing room
+    and the great hall add their tails; the bonfire is outdoors, dry.
+The reverb is a uniformly partitioned convolution (BLOCK frames a partition), so a 4 s hall costs ~1 ms a block.
+
+Played by room_service as one long WAV (/audio/ambience/log-fire.wav; room_service/audio_files.py), made as it is
+sent, a couple of seconds ahead of real time: nothing is rendered ahead and nothing is stored.
 """
 from __future__ import annotations
 
+import io
 import logging
 import subprocess
 import sys
 import threading
+import urllib.request
+import zipfile
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -28,213 +59,405 @@ import numpy as np
 
 log = logging.getLogger("smsound.fire")
 
-VERSION = 1
+VERSION = 3
 RATE = 44100
-LOOP_N = 1 << 24                 # frames in the loop (380.4 s); a power of two for the FFTs
-PLAY_S = 12000.0                 # the WAV's length: 2.117e9 bytes, under 2^31
+BBC_URL = "https://sound-effects-media.bbcrewind.co.uk/zip/{id}.wav.zip"
+#: name -> the BBC recording, the seconds cut from its head and tail, its stems
+LAYERS = {
+    "crackle": {"id": "07059050", "trim_s": (3.0, 6.0), "split_hz": 2000.0},   # "Open fire burning"
+    "roar": {"id": "07046142", "trim_s": (50.0, 12.0), "split_hz": None},      # "Roaring wood fire - close perspective"
+}
+HUM_HZ = (50.0, 150.0, 200.0)     # notched out
+HUM_BW_HZ = 2.0                   # each notch's half width (a raised cosine, -40 dB at the centre)
+LEVEL_DBFS = -30.0                # each recording's median 1 s RMS
+PEAK = 0.95                       # ... and its loudest moment no higher than this
+
+PLAY_S = 12000.0                  # the WAV's length (3 h 20 min: the longest whose size fits a signed 32-bit count)
 FADE_IN_S, FADE_OUT_S = 2.0, 6.0
 SEED = 1871
+XFADE_S = 0.05                    # each join's crossfade
+SEG_S = (3.0, 12.0)               # a passage's length
+REUSE_GAP_S = 12.0                # a passage starts at least this far (in the recording) from ...
+REUSE_LAST = 4                    # ... the last this many passages
+GAIN_DB = 1.0                     # each passage's own level, within +- this
+BLOCK = 2048                      # frames a block: the state's step and the reverb's partition
 
-# the mix (linear gains on unit-RMS layers; the crackle's is its loudest pop's peak)
-ROAR, HISS, CRACKLE = 0.050, 0.011, 0.50
-PEAK = 0.70                      # the limiter's ceiling (the loudest pop comes to about half of it)
-WIDE = 0.45                      # how much of the roar and hiss is each side's own (the rest is common: one fire)
+# the fire on the screen -> the mix
+GAIN_DB_PER = 8.0                 # level: (size - 0.5) x this dB (+-4 dB: the pops of a full fire stay under the limiter)
+ROAR_FROM, ROAR_FULL = 0.25, 1.0  # the roar: none below, full at
+ROAR_GAIN = 0.7                   # the roar layer's level at full, against the crackle's body
+SPARKS_DB = (-4.0, 4.0)           # the crackle band at sparks 0 and 1 (0 dB at the scene's default 0.4)
+SPARKS_DEFAULT = 0.4
+CRACK_DB = -6.0                   # the crackle band against the recording's (owner, 21 Dec, listening on devtest: "bit too
+                                  # crackly for the fire depicted")
+CRACK_SIZE_DB = 6.0               # ... and (size - 0.5) x this: a smaller fire crackles less
+FLARE_DB = 2.5
+OUT_DB = -3.0                     # the whole fire: headroom for a full fire with Sparks up (its pops stand ~30 dB over
+                                  # its average)
+LIMIT = 0.7                       # above this the output is bent smoothly towards 1.0
 
-
-def _slow(rng: np.random.Generator, n: int, fc: float, rate: float = RATE) -> np.ndarray:
-    """Smooth periodic noise, unit RMS: nothing above ``fc`` Hz. Made short and stretched (it has no detail to lose)."""
-    step = 1
-    while step < 4096 and rate / (step * 2) > 16.0 * fc:
-        step *= 2
-    m = n // step
-    spec = np.zeros(m // 2 + 1, np.complex64)
-    k = max(2, int(fc * m * step / rate))
-    k = min(k, m // 2)
-    shape = 1.0 / (1.0 + (np.arange(1, k + 1) / (0.5 * k)) ** 4)
-    spec[1:k + 1] = (rng.standard_normal(k) + 1j * rng.standard_normal(k)) * shape
-    x = np.fft.irfft(spec, m).astype(np.float32)
-    x /= float(np.sqrt(np.mean(x * x))) + 1e-12
-    if step == 1:
-        return x
-    xp = np.arange(m + 1, dtype=np.float64) * step
-    return np.interp(np.arange(n, dtype=np.float64), xp, np.append(x, x[0])).astype(np.float32)
-
-
-def _shaped(rng: np.random.Generator, n: int, gain: Callable[[np.ndarray], np.ndarray]) -> np.ndarray:
-    """White noise through a filter given as its gain at each frequency, unit RMS, periodic over n."""
-    spec = np.fft.rfft(rng.standard_normal(n, dtype=np.float32))
-    f = np.fft.rfftfreq(n, 1.0 / RATE).astype(np.float32)
-    spec *= gain(f).astype(np.float32)
-    x = np.fft.irfft(spec, n).astype(np.float32)
-    x /= float(np.sqrt(np.mean(x * x))) + 1e-12
-    return x
-
-
-def _roar_gain(f: np.ndarray) -> np.ndarray:
-    hp = (f / 32.0) ** 2 / (1.0 + (f / 32.0) ** 2)
-    return hp / np.sqrt(1.0 + (f / 70.0) ** 2) / (1.0 + (f / 260.0) ** 2)
+#: The fireplaces (log_fire.FIREPLACES) and the rooms they are in. rt60_s: the room's reverberation time; wet: its tail
+#: against the fire (linear); pre_ms: before the first reflection; bright: the high band's decay against the mid's
+#: (stone and marble keep their highs longer); body_db / roar: the fireplace's own colour (a deep stone chimney booms,
+#: a small grate holds a small fire). Unknown styles are "hearth".
+STYLES = {
+    "hearth": {"rt60_s": 0.5, "wet": 0.10, "pre_ms": 6.0, "bright": 0.5, "body_db": 0.0, "roar": 1.0},
+    "victorian": {"rt60_s": 0.45, "wet": 0.08, "pre_ms": 5.0, "bright": 0.5, "body_db": -2.0, "roar": 0.6},
+    "palace": {"rt60_s": 1.4, "wet": 0.20, "pre_ms": 14.0, "bright": 0.65, "body_db": 0.0, "roar": 0.9},
+    "great_hall": {"rt60_s": 2.8, "wet": 0.32, "pre_ms": 28.0, "bright": 0.7, "body_db": 2.0, "roar": 1.3},
+    "bonfire": {"rt60_s": 0.0, "wet": 0.0, "pre_ms": 0.0, "bright": 0.5, "body_db": -1.0, "roar": 1.5},
+}
+DEFAULT_STYLE = "hearth"
 
 
-def _hiss_gain(f: np.ndarray) -> np.ndarray:
-    hp = (f / 1500.0) ** 2 / (1.0 + (f / 1500.0) ** 2)
-    return hp / (1.0 + (f / 9000.0) ** 4)
+@dataclass
+class FireState:
+    style: str = DEFAULT_STYLE
+    size: float = 0.5
+    sparks: float = SPARKS_DEFAULT
+    flare: float = 0.0
 
 
-def _burst(rng: np.random.Generator, tau_s: float, fc: float, width: float) -> np.ndarray:
-    """One crack: noise that dies away over ``tau_s``, ringing about ``fc`` Hz (``width``: in octaves, roughly)."""
-    n = max(32, int(7.0 * tau_s * RATE))
-    m = 1 << int(np.ceil(np.log2(n)))
-    spec = np.fft.rfft(rng.standard_normal(m))
-    f = np.fft.rfftfreq(m, 1.0 / RATE)
-    f[0] = 1e-3
-    spec *= np.exp(-0.5 * (np.log2(f / fc) / width) ** 2)
-    x = np.fft.irfft(spec, m)[:n]
-    t = np.arange(n) / RATE
-    x *= np.exp(-t / tau_s) * np.minimum(1.0, (np.arange(n) + 1) / 3.0)
-    return (x / (np.max(np.abs(x)) + 1e-12)).astype(np.float32)
+# ---- the recordings, made ready once
 
-
-def _add(out: np.ndarray, at: int, x: np.ndarray, pan: float, amp: float) -> None:
-    """Into the stereo loop at frame ``at``, wrapping at its end. ``pan`` 0 left .. 1 right (equal power)."""
-    n, L = len(x), len(out)
-    gl, gr = amp * np.cos(0.5 * np.pi * pan), amp * np.sin(0.5 * np.pi * pan)
-    at %= L
-    first = min(n, L - at)
-    out[at:at + first, 0] += gl * x[:first]
-    out[at:at + first, 1] += gr * x[:first]
-    if first < n:
-        out[:n - first, 0] += gl * x[first:]
-        out[:n - first, 1] += gr * x[first:]
-
-
-def _crackle(rng: np.random.Generator, n: int) -> np.ndarray:
-    """The cracks: a dense bed of ticks that comes in flurries, and now and then a pop with its spray."""
-    out = np.zeros((n, 2), np.float32)
-    dur = n / RATE
-    busy = np.exp(0.85 * _slow(rng, n, 0.12) + 0.45 * _slow(rng, n, 1.1))      # the flurries
-    busy /= float(busy.mean())
-    top = float(busy.max())
-
-    def times(rate_hz: float) -> np.ndarray:
-        cand = rng.integers(0, n, int(rate_hz * top * dur))
-        return cand[rng.random(len(cand)) < busy[cand] / top]
-
-    for at in times(9.0):                                # ticks: most of them barely there
-        a = float(min(1.0, 0.035 * np.exp(1.0 * rng.standard_normal())))
-        big = min(1.0, a / 0.3)
-        tau = (0.0003 + 0.0022 * rng.random()) * (1.0 + 2.0 * big)
-        fc = float(np.exp(rng.uniform(np.log(1800.0), np.log(9500.0)))) / (1.0 + 1.5 * big)
-        _add(out, int(at), _burst(rng, tau, fc, rng.uniform(0.35, 0.9)), rng.uniform(0.25, 0.75), a * 0.55)
-    for at in times(0.22):                               # pops: the wood itself, deeper and longer
-        a = float(0.25 + 0.75 * rng.random() ** 2)   # mostly modest; a loud one is rare
-        pan = rng.uniform(0.3, 0.7)
-        _add(out, int(at), _burst(rng, rng.uniform(0.006, 0.022), rng.uniform(350.0, 1300.0), 1.1), pan, a)
-        _add(out, int(at), _burst(rng, rng.uniform(0.0008, 0.003), rng.uniform(2500.0, 6000.0), 0.8), pan, 0.6 * a)
-        for _ in range(int(rng.integers(2, 9))):         # ... and what it throws off
-            dt = int(rng.exponential(0.06) * RATE) + int(0.004 * RATE)
-            _add(out, int(at) + dt, _burst(rng, rng.uniform(0.0004, 0.002), rng.uniform(3000.0, 10000.0), 0.6),
-                 float(np.clip(pan + rng.uniform(-0.2, 0.2), 0.0, 1.0)), a * rng.uniform(0.05, 0.3))
-    return out
-
-
-def make_loop(n: int = LOOP_N, seed: int = SEED) -> np.ndarray:
-    """The loop as (n, 2) float32, peak PEAK. A few seconds and a few hundred MB while it is made."""
-    rng = np.random.default_rng(seed)
-    out = _crackle(rng, n) * CRACKLE
-    swell = 0.62 + 0.26 * _slow(rng, n, 0.35)                                   # the roar breathes together ...
-    np.clip(swell, 0.2, 1.6, out=swell)
-    gush = _slow(rng, n, 0.7)
-    gush = np.clip(0.35 + 0.5 * gush, 0.0, None) ** 3                           # the hiss comes and goes, peaky
-    flutter = 1.0 + 0.22 * _slow(rng, n, 9.0)                                   # ... and flutters
-    mid = np.sqrt(1.0 - WIDE * WIDE)
-    roar, hiss = _shaped(rng, n, _roar_gain), _shaped(rng, n, _hiss_gain)       # what both sides share
-    for ch in (0, 1):
-        out[:, ch] += ROAR * (mid * roar + WIDE * _shaped(rng, n, _roar_gain)) * swell * flutter
-        side = np.clip(0.35 + 0.5 * _slow(rng, n, 0.9), 0.0, None) ** 3
-        out[:, ch] += HISS * (mid * hiss + WIDE * _shaped(rng, n, _hiss_gain)) * (0.45 + 1.6 * gush + 1.2 * side)
-    out /= PEAK
-    np.tanh(out, out=out)                                                       # stacked pops fold over, not clip
-    out *= PEAK
-    return out
-
-
-def to_pcm(x: np.ndarray, seed: int = SEED) -> np.ndarray:
-    """16-bit with dither (the fire is quiet: without it the hiss's tail would be stepped)."""
-    rng = np.random.default_rng(seed + 1)
-    d = rng.random(x.shape, dtype=np.float32) - rng.random(x.shape, dtype=np.float32)
-    return np.clip(np.rint(x * 32767.0 + d), -32768, 32767).astype("<i2")
-
-
-# ---- the file and the source
-
-def loop_path() -> Path:
+def layer_path(name: str) -> Path:
     from .files import cache_dir
-    return cache_dir() / "ambience" / f"log-fire-v{VERSION}.s16"
+    return cache_dir() / "ambience" / f"fire-{name}-{LAYERS[name]['id']}-v{VERSION}.flac"
+
+
+def cuts_path_for(flac: Path) -> Path:
+    return flac.with_suffix(".cuts.npy")
+
+
+def _gain_curve(f: np.ndarray) -> np.ndarray:
+    g = np.ones(len(f))
+    for hz in HUM_HZ:
+        d = np.abs(f - hz) / HUM_BW_HZ
+        near = d < 1.0
+        g[near] = np.minimum(g[near], 0.01 + 0.99 * (0.5 - 0.5 * np.cos(np.pi * d[near])))
+    return g
+
+
+def _hi_share(f: np.ndarray, split_hz: float) -> np.ndarray:
+    """The high band's share of each frequency: 0 below 0.6 x split_hz, 1 above 1.4 x, a raised cosine between (the
+    low band takes the rest, so the two sum to the original)."""
+    t = np.clip((f - 0.6 * split_hz) / (0.8 * split_hz), 0.0, 1.0)
+    return 0.5 - 0.5 * np.cos(np.pi * t)
+
+
+def crackle_free(x: np.ndarray, before_s: float = 0.01, after_s: float = XFADE_S + 0.005, over: float = 8.0
+                 ) -> np.ndarray:
+    """Sample indices (5 ms apart) where a join may go: no crackle (a 1 ms burst above 2 kHz at ``over`` x its local
+    median) from ``before_s`` before it to ``after_s`` after. (The open fire crackles 15 times a second: a stricter
+    rule, 4x and 30 ms before, left 4 places in 171 s; this one leaves ~1,150.)"""
+    X = np.fft.rfft(x.astype(np.float64))
+    X[np.fft.rfftfreq(len(x), 1.0 / RATE) < 2000.0] = 0
+    hf = np.fft.irfft(X, len(x))
+    b = RATE // 1000
+    k = len(hf) // b
+    e = (hf[: k * b].reshape(k, b) ** 2).mean(1)
+    from numpy.lib.stride_tricks import sliding_window_view
+    med = np.median(sliding_window_view(np.pad(e, 50, mode="edge"), 101), axis=1)[:k]
+    busy = e > over * med
+    c = np.concatenate([[0], np.cumsum(busy)])
+    lo, hi = int(before_s * 1000), int(np.ceil(after_s * 1000))
+    ms = np.arange(lo, k - hi, 5)
+    ok = (c[ms + hi] - c[ms - lo]) == 0
+    return (ms[ok] * b).astype(np.int32)
+
+
+def _fetch(url: str) -> bytes:
+    return urllib.request.urlopen(url, timeout=120).read()
+
+
+def prepare_layer(name: str, flac: Optional[Path] = None, fetch: Callable[[str], bytes] = _fetch) -> Path:
+    """Fetch one recording, trim it, notch its hum, set its level, split it into its stems, and keep it (FLAC, a
+    channel a stem) with its cut points."""
+    spec = LAYERS[name]
+    flac = Path(flac) if flac is not None else layer_path(name)
+    with zipfile.ZipFile(io.BytesIO(fetch(BBC_URL.format(id=spec["id"])))) as z:
+        wav = z.read(next(n for n in z.namelist() if n.lower().endswith(".wav")))
+    pcm = subprocess.run(["ffmpeg", "-v", "error", "-i", "pipe:0", "-ac", "1", "-ar", str(RATE), "-f", "f32le", "-"],
+                         input=wav, capture_output=True, check=True, timeout=120).stdout
+    x = np.frombuffer(pcm, np.float32)
+    a, b = spec["trim_s"]
+    x = x[int(a * RATE): len(x) - int(b * RATE)]
+    X = np.fft.rfft(x.astype(np.float64))
+    f = np.fft.rfftfreq(len(x), 1.0 / RATE)
+    X *= _gain_curve(f)
+    full = np.fft.irfft(X, len(x))
+    s = len(full) // RATE
+    k = 10 ** (LEVEL_DBFS / 20) / float(np.median(np.sqrt((full[: s * RATE].reshape(s, RATE) ** 2).mean(1))))
+    k = min(k, PEAK / float(np.abs(full).max()))
+    if spec["split_hz"]:
+        hi = _hi_share(f, spec["split_hz"])
+        stems = np.stack([np.fft.irfft(X * (1 - hi), len(x)), np.fft.irfft(X * hi, len(x))], 1) * k
+    else:
+        stems = full[:, None] * k
+    flac.parent.mkdir(parents=True, exist_ok=True)
+    tmp = flac.with_suffix(".part.flac")
+    s16 = np.clip(np.rint(stems * 32767.0), -32768, 32767).astype("<i2")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "s16le", "-ar", str(RATE), "-ac", str(stems.shape[1]),
+                    "-i", "pipe:0", "-c:a", "flac", str(tmp)], input=s16.tobytes(), check=True, timeout=120)
+    np.save(cuts_path_for(flac), crackle_free((full * k).astype(np.float32)))
+    tmp.replace(flac)
+    log.info("fire: %s ready (%.0f s, %d stem(s))", flac.name, len(x) / RATE, stems.shape[1])
+    return flac
+
+
+def prepare(fetch: Callable[[str], bytes] = _fetch) -> None:
+    for name in LAYERS:
+        if not (layer_path(name).is_file() and cuts_path_for(layer_path(name)).is_file()):
+            prepare_layer(name, fetch=fetch)
 
 
 _made = threading.Lock()
 
 
-def loop_pcm(path: Optional[Path] = None) -> np.ndarray:
-    """The loop's PCM as a (LOOP_N, 2) memmap, made first if it isn't there (blocking, ~6 s: call it off the event
-    loop). Made in a process of its own (``python -m smsound.fire``): it takes ~1 GB while it works, which the caller
-    (room_service) should not keep."""
-    p = Path(path) if path is not None else loop_path()
+def load_layer(name: str) -> tuple[np.ndarray, np.ndarray]:
+    """A layer's stems (float32, frames x stems) and its cut points, made first if they aren't there (blocking: the
+    first time fetches the recordings from the BBC; call it off the event loop). Made in a process of its own
+    (``python -m smsound.fire``), so its whole-file FFTs' memory never stays in room_service."""
+    flac = layer_path(name)
     with _made:
-        if not (p.is_file() and p.stat().st_size == LOOP_N * 4):
-            subprocess.run([sys.executable, "-m", "smsound.fire", str(p)], check=True, timeout=180,
+        if not (flac.is_file() and cuts_path_for(flac).is_file()):
+            subprocess.run([sys.executable, "-m", "smsound.fire"], check=True, timeout=600,
                            cwd=Path(__file__).resolve().parent.parent)
-            log.info("fire: the loop made (%s, %.0f s)", p.name, LOOP_N / RATE)
-    return np.memmap(p, dtype="<i2", mode="r").reshape(-1, 2)
+    ch = 2 if LAYERS[name]["split_hz"] else 1
+    pcm = subprocess.run(["ffmpeg", "-v", "error", "-i", str(flac), "-f", "s16le", "-ac", str(ch), "-ar", str(RATE),
+                          "-"], capture_output=True, check=True, timeout=60).stdout
+    x = np.frombuffer(pcm, "<i2").reshape(-1, ch).astype(np.float32) / 32768.0
+    return x, np.load(cuts_path_for(flac))
 
 
-def write_loop(path: Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".part")
-    to_pcm(make_loop()).tofile(tmp)
-    tmp.replace(path)
+# ---- a layer, never looping
+
+def plan(n_src: int, cuts: np.ndarray, total: int, seed: int = SEED) -> tuple[np.ndarray, np.ndarray, np.ndarray,
+                                                                                np.ndarray]:
+    """The passages for ``total`` frames: (out_start, src_start, length, gain) arrays. Each passage plays ``length``
+    frames from ``src_start`` at ``out_start`` and XFADE_S more as it hands over to the next; both ends of every join
+    are crackle-free cut points."""
+    rng = np.random.default_rng(seed)
+    x = int(XFADE_S * RATE)
+    lo, hi = int(SEG_S[0] * RATE), int(SEG_S[1] * RATE)
+    cuts = np.asarray(cuts, np.int64)
+    starts = cuts[cuts + lo + x < n_src]
+    if len(starts) == 0:
+        raise ValueError("the recording is too short for a passage")
+    gap = int(REUSE_GAP_S * RATE)
+    O, S, L, G = [], [], [], []
+    recent: list[int] = []
+    out = 0
+    while out < total:
+        pool = starts
+        if recent:
+            far = np.ones(len(starts), bool)
+            for r in recent:
+                far &= np.abs(starts - r) >= gap
+            if far.any():
+                pool = starts[far]
+        s = int(pool[rng.integers(len(pool))])
+        want = s + int(rng.integers(lo, hi + 1))
+        ends = cuts[(cuts >= s + lo) & (cuts + x < n_src)]
+        e = int(ends[np.argmin(np.abs(ends - want))]) if len(ends) else min(s + lo, n_src - x - 1)
+        O.append(out)
+        S.append(s)
+        L.append(e - s)
+        G.append(10 ** (rng.uniform(-GAIN_DB, GAIN_DB) / 20))
+        out += e - s
+        recent = (recent + [s])[-REUSE_LAST:]
+    return (np.array(O, np.int64), np.array(S, np.int64), np.array(L, np.int64), np.array(G, np.float32))
 
 
-class FireLoop:
-    """The loop, round and round, as one long WAV (a smsound.live_mix Source)."""
+class Layer:
+    """A recording's stems, played as passages (plan()) for ``total`` frames."""
+
+    def __init__(self, x: np.ndarray, cuts: np.ndarray, total: int, seed: int) -> None:
+        self.x = np.asarray(x, np.float32).reshape(len(x), -1)
+        self.O, self.S, self.L, self.G = plan(len(self.x), cuts, total, seed)
+
+    def read(self, f0: int, n: int) -> np.ndarray:
+        """Frames [f0, f0 + n): (n, stems)."""
+        O, S, L, G, src = self.O, self.S, self.L, self.G, self.x
+        xf = int(XFADE_S * RATE)
+        acc = np.zeros((n, src.shape[1]), np.float32)
+        i = max(0, int(np.searchsorted(O, f0, side="right")) - 2)
+        while i < len(O) and O[i] < f0 + n:
+            a, b = max(f0, int(O[i])), min(f0 + n, int(O[i] + L[i]) + xf)
+            if a < b:
+                t = np.arange(a - O[i], b - O[i])
+                g = np.full(len(t), G[i], np.float32)
+                if i > 0:
+                    head = t < xf
+                    g[head] *= np.sin(0.5 * np.pi * (t[head] + 0.5) / xf)
+                tail = t >= L[i]
+                g[tail] *= np.cos(0.5 * np.pi * (t[tail] - L[i] + 0.5) / xf)
+                acc[a - f0:b - f0] += src[S[i] + t] * g[:, None]
+            i += 1
+        return acc
+
+
+# ---- the room
+
+def room_ir(style: str, seed: int = SEED) -> Optional[np.ndarray]:
+    """The room's impulse response for a fireplace style: (2, frames), each channel of unit energy; None when dry."""
+    st = STYLES.get(style) or STYLES[DEFAULT_STYLE]
+    rt = float(st["rt60_s"])
+    if rt <= 0 or st["wet"] <= 0:
+        return None
+    rng = np.random.default_rng(seed + sum(map(ord, style)))
+    n = int((1.2 * rt + st["pre_ms"] / 1000) * RATE)
+    pre = int(st["pre_ms"] / 1000 * RATE)
+    t = np.arange(n - pre) / RATE
+    f = np.fft.rfftfreq(n - pre, 1.0 / RATE)
+    lo_band = 1.0 / (1.0 + (f / 400.0) ** 2)
+    hi_band = 1.0 / (1.0 + (3000.0 / np.maximum(f, 1.0)) ** 2)
+    mid_band = np.clip(1.0 - lo_band - hi_band, 0.0, 1.0)
+    out = np.zeros((2, n), np.float32)
+    for ch in range(2):
+        tail = np.zeros(n - pre)
+        for band, k in ((lo_band, 1.15), (mid_band, 1.0), (hi_band, st["bright"])):
+            noise = np.fft.irfft(np.fft.rfft(rng.standard_normal(n - pre)) * band, n - pre)
+            tail += noise * np.exp(-6.91 * t / (rt * k))
+        tail *= 1.0 - np.exp(-t / 0.004)                      # the tail builds over a few ms, never a click
+        er = np.zeros(n - pre)
+        for _ in range(6):                                    # early reflections: the walls, the floor, the ceiling
+            at = int(rng.uniform(0.002, 0.012 + 0.02 * rt) * RATE)
+            er[at] += rng.choice((-1.0, 1.0)) * rng.uniform(0.3, 0.7) * np.exp(-6.91 * at / RATE / rt)
+        h = tail / (np.sqrt(np.sum(tail ** 2)) + 1e-12) + er * 0.5
+        out[ch, pre:] = h / (np.sqrt(np.sum(h ** 2)) + 1e-12)
+    return out
+
+
+class Reverb:
+    """A uniformly partitioned convolution of a mono input with a stereo IR, BLOCK frames at a time."""
+
+    def __init__(self, ir: np.ndarray) -> None:
+        B = BLOCK
+        P = -(-ir.shape[1] // B)
+        h = np.zeros((2, P * B), np.float32)
+        h[:, : ir.shape[1]] = ir
+        self.H = np.fft.rfft(np.pad(h.reshape(2, P, B), ((0, 0), (0, 0), (0, B))), axis=2).astype(np.complex64)
+        self.fdl = np.zeros((P, B + 1), np.complex64)
+        self.prev = np.zeros(B, np.float32)
+
+    def run(self, x: np.ndarray) -> np.ndarray:
+        B = BLOCK
+        X = np.fft.rfft(np.concatenate([self.prev, x]))
+        self.prev = x.astype(np.float32)
+        self.fdl = np.roll(self.fdl, 1, axis=0)
+        self.fdl[0] = X
+        Y = np.einsum("pf,cpf->cf", self.fdl, self.H)
+        return np.fft.irfft(Y, 2 * B, axis=1)[:, B:].astype(np.float32)
+
+
+# ---- the fire
+
+def _db(v: float) -> float:
+    return float(10 ** (v / 20))
+
+
+def mix_gains(s: FireState) -> dict:
+    """What the fire on the screen asks of the mix: linear gains for the crackle's body and its crackle band, the roar
+    and the room's tail, and the whole."""
+    st = STYLES.get(s.style) or STYLES[DEFAULT_STYLE]
+    size = min(1.0, max(0.0, float(s.size)))
+    sparks = min(1.0, max(0.0, float(s.sparks)))
+    flare = min(1.0, max(0.0, float(s.flare)))
+    lo, hi = SPARKS_DB
+    sp_db = (sparks - SPARKS_DEFAULT) / SPARKS_DEFAULT * -lo if sparks < SPARKS_DEFAULT else \
+        (sparks - SPARKS_DEFAULT) / (1 - SPARKS_DEFAULT) * hi
+    r = min(1.0, max(0.0, (size - ROAR_FROM) / (ROAR_FULL - ROAR_FROM)))
+    roar = ROAR_GAIN * st["roar"] * r * r * (3 - 2 * r) / 1.0          # smoothstep
+    return {"body": _db(st["body_db"]), "crack": _db(CRACK_DB + CRACK_SIZE_DB * (size - 0.5) + sp_db + FLARE_DB * flare),
+            "roar": roar * _db(st["body_db"] + FLARE_DB * flare), "wet": float(st["wet"]),
+            "all": _db(OUT_DB + GAIN_DB_PER * (size - 0.5))}
+
+
+class FireBed:
+    """The fire for PLAY_S, as one long stereo WAV (a smsound.live_mix Source), mixed to a FireState as it plays."""
 
     rate = RATE
 
-    def __init__(self, pcm: np.ndarray, play_s: float = PLAY_S) -> None:
-        self.pcm = pcm
+    def __init__(self, layers: dict[str, tuple[np.ndarray, np.ndarray]], play_s: float = PLAY_S,
+                 seed: int = SEED) -> None:
         self.frames = int(play_s * RATE)
+        self.layers = {k: Layer(x, c, self.frames + BLOCK, seed + i * 7919) for i, (k, (x, c)) in
+                       enumerate(layers.items())}
+        self._irs: dict[str, Optional[np.ndarray]] = {}
 
-    def reader(self) -> Callable[[int, int], np.ndarray]:
-        pcm, L, total = self.pcm, len(self.pcm), self.frames
+    def ir(self, style: str) -> Optional[np.ndarray]:
+        if style not in self._irs:
+            self._irs[style] = room_ir(style)
+        return self._irs[style]
+
+    def reader(self, state: Callable[[], FireState] = FireState) -> Callable[[int, int], np.ndarray]:
+        """``read(f0, n)`` -> (n, 2) int16. Reads are expected in order (as a stream is sent); a read anywhere else
+        starts the room's tail afresh there. ``state()`` is asked once a block (it must not block)."""
+        total = self.frames
         fin, fout = int(FADE_IN_S * RATE), int(FADE_OUT_S * RATE)
+        crackle, roar = self.layers.get("crackle"), self.layers.get("roar")
+        st = {"pos": None, "buf": np.zeros((0, 2), np.float32), "g": None, "style": None, "verb": None}
+
+        def block(p: int) -> np.ndarray:
+            s = state()
+            style = s.style if s.style in STYLES else DEFAULT_STYLE
+            if style != st["style"]:
+                ir = self.ir(style)
+                st["verb"], st["style"] = (Reverb(ir) if ir is not None else None), style
+            g1 = mix_gains(s)
+            g0 = st["g"] or g1
+            st["g"] = g1
+            ramp = (np.arange(BLOCK, dtype=np.float32) + 1) / BLOCK
+
+            def lerp(k: str) -> np.ndarray:
+                return g0[k] + (g1[k] - g0[k]) * ramp
+            dry = np.zeros(BLOCK, np.float32)
+            if crackle is not None:
+                c = crackle.read(p, BLOCK)
+                dry += c[:, 0] * lerp("body") + (c[:, 1] * lerp("crack") if c.shape[1] > 1 else 0)
+            if roar is not None:
+                dry += roar.read(p, BLOCK)[:, 0] * lerp("roar")
+            out = np.repeat(dry[:, None], 2, axis=1)
+            if st["verb"] is not None:
+                out += st["verb"].run(dry).T * lerp("wet")[:, None]
+            return out * lerp("all")[:, None]
 
         def read(f0: int, n: int) -> np.ndarray:
             n = max(0, min(n, total - f0))
-            out = np.empty((n, 2), "<i2")
-            done = 0
-            while done < n:
-                at = (f0 + done) % L
-                take = min(n - done, L - at)
-                out[done:done + take] = pcm[at:at + take]
-                done += take
+            if st["pos"] != f0:                              # a seek: start afresh here
+                st["pos"], st["buf"], st["verb"], st["style"] = f0, np.zeros((0, 2), np.float32), None, None
+                st["next"] = f0
+            while len(st["buf"]) < n:
+                st["buf"] = np.concatenate([st["buf"], block(st["next"])])
+                st["next"] += BLOCK
+            y, st["buf"] = st["buf"][:n], st["buf"][n:]
+            st["pos"] = f0 + n
             if n and (f0 < fin or f0 + n > total - fout):
-                i = f0 + np.arange(n, dtype=np.float64)
-                g = np.minimum(np.clip(i / fin, 0.0, 1.0), np.clip((total - 1 - i) / fout, 0.0, 1.0))
-                out = (out * g[:, None]).astype("<i2")
-            return out
+                k = f0 + np.arange(n, dtype=np.float64)
+                y = y * np.minimum(np.clip(k / fin, 0.0, 1.0), np.clip((total - 1 - k) / fout, 0.0, 1.0)
+                                   ).astype(np.float32)[:, None]
+            a = np.abs(y)
+            over = a > LIMIT
+            if over.any():
+                y = np.where(over, np.sign(y) * (LIMIT + (1 - LIMIT) * np.tanh((a - LIMIT) / (1 - LIMIT))), y)
+            return np.clip(np.rint(y * 32767.0), -32768, 32767).astype("<i2")
         return read
 
 
-_source: Optional[FireLoop] = None
+_source: Optional[FireBed] = None
+_source_lock = threading.Lock()
 
 
-def source() -> FireLoop:
-    """The one fire source (blocking the first time: it may have to make the loop)."""
+def source() -> FireBed:
+    """The one fire (blocking the first time: it may have to fetch and prepare the recordings)."""
     global _source
-    if _source is None:
-        _source = FireLoop(loop_pcm())
+    with _source_lock:
+        if _source is None:
+            _source = FireBed({k: load_layer(k) for k in LAYERS})
     return _source
 
 
 if __name__ == "__main__":
-    write_loop(Path(sys.argv[1]) if len(sys.argv) > 1 else loop_path())
+    logging.basicConfig(level=logging.INFO)
+    prepare()

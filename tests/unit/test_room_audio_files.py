@@ -176,44 +176,77 @@ def test_a_live_mix_is_published_as_a_spec_its_gain_set_and_it_survives_a_restar
 
 # ---- /audio/ambience/log-fire.wav (smsound/fire.py)
 
-def test_fire_loop_goes_round_and_fades_at_its_ends():
-    import numpy as np
-    from smsound import fire, live_mix
-    pcm = np.full((1000, 2), 1000, "<i2")
-    pcm[:, 0] = np.arange(1000) + 5000                                  # each loop frame knows its own index
-    src = fire.FireLoop(pcm, play_s=20.0)
-    read = src.reader()
-    assert src.frames == 20 * fire.RATE and live_mix.size_b(src) == 44 + src.frames * 4
-    mid = 5 * fire.RATE + 990                                            # away from both fades, across the join
-    got = read(mid, 30)
-    assert got.shape == (30, 2) and list(got[:, 0]) == [5000 + (mid + i) % 1000 for i in range(30)]
-    assert read(0, 4)[0, 1] == 0 and 0 < read(fire.RATE, 1)[0, 1] < 1000     # fading in
-    assert read(int(fire.FADE_IN_S * fire.RATE), 1)[0, 1] == 1000
-    tail = read(src.frames - 10, 50)                                     # never past the end; silent at it
-    assert len(tail) == 10 and tail[-1, 1] == 0
-    data = live_mix.read_bytes(src, read, 0, 44 + 8)                     # the WAV's head, then frames
-    assert data[:4] == b"RIFF" and len(data) == 52
-
-
-def test_made_loop_joins_itself_and_is_quiet():
+def _fire_bed(play_s=20.0):
+    """A FireBed over made-up layers: noise with a click every 100 ms (the crackle's stems) and low noise (the roar)."""
     import numpy as np
     from smsound import fire
-    x = fire.make_loop(1 << 16)                                          # 1.5 s: the same rules, small
-    assert x.shape == (1 << 16, 2) and np.isfinite(x).all() and float(np.abs(x).max()) <= fire.PEAK
-    steps = np.abs(np.diff(x[:, 0]))
-    assert abs(float(x[0, 0] - x[-1, 0])) <= float(steps.max())          # the join is no bigger a step than any other
-    p = fire.to_pcm(x)
-    assert p.dtype == np.dtype("<i2") and p.shape == x.shape
+    rng = np.random.default_rng(1)
+    n = 30 * fire.RATE
+    body = (rng.standard_normal(n) * 0.02).astype(np.float32)
+    crack = np.zeros(n, np.float32)
+    crack[::4410] = 0.5
+    roar = (rng.standard_normal(n) * 0.03).astype(np.float32)
+    cuts = np.arange(2205, n - fire.RATE, 4410)                         # between the clicks
+    return fire, fire.FireBed({"crackle": (np.stack([body, crack], 1), cuts), "roar": (roar[:, None], cuts)},
+                              play_s=play_s)
+
+
+def test_fire_passages_join_between_crackles_and_never_run_past_the_recording():
+    import numpy as np
+    fire, bed = _fire_bed(120.0)
+    for L in bed.layers.values():
+        assert L.O[0] == 0 and np.all(np.diff(L.O) == L.L[:-1])          # one after another, no gap
+        assert np.all(L.S + L.L + int(fire.XFADE_S * fire.RATE) < len(L.x))
+        assert np.all((L.S - 2205) % 4410 == 0) and np.all((L.S + L.L - 2205) % 4410 == 0)   # both ends at cut points
+        assert np.all(L.L >= int(fire.SEG_S[0] * fire.RATE))
+
+
+def test_fire_follows_the_fire_on_the_screen():
+    import numpy as np
+    fire, bed = _fire_bed()
+
+    def level(**kw):
+        read = bed.reader(lambda: fire.FireState(**kw))
+        y = np.concatenate([read(f, 4410) for f in range(0, 10 * fire.RATE, 4410)]).astype(np.float64)
+        return float(np.sqrt(np.mean(y[3 * fire.RATE:] ** 2)))
+    small, mid, big = level(size=0.1), level(size=0.5), level(size=1.0)
+    assert small < mid < big
+    assert 20 * np.log10(big / small) > 6                               # +-4 dB, and the roar coming in
+    assert level(size=0.5, flare=1.0) > mid                              # a log going on
+    hall, bonfire = level(style="great_hall"), level(style="bonfire")
+    assert hall > bonfire                                                # the hall's tail; the bonfire dry
+    g = fire.mix_gains(fire.FireState(size=0.2))
+    assert g["roar"] == 0.0 and fire.mix_gains(fire.FireState(size=1.0))["roar"] > 0
+
+
+def test_fire_reader_streams_in_order_fades_and_stays_in_range():
+    import numpy as np
+    from smsound import live_mix
+    fire, bed = _fire_bed()
+    read = bed.reader()
+    assert bed.frames == 20 * fire.RATE and live_mix.size_b(bed) == 44 + bed.frames * 4
+    first = read(0, 4)
+    assert first.shape == (4, 2) and first.dtype == np.dtype("<i2") and np.all(first == 0)     # fading in
+    a = read(4, 3000)
+    assert a.shape == (3000, 2) and not np.array_equal(a[:, 0], a[:, 1])   # the hearth's room: a stereo tail
+    dry = bed.reader(lambda: fire.FireState(style="bonfire"))
+    dry(0, 4)
+    b = dry(4, 3000)
+    assert np.array_equal(b[:, 0], b[:, 1])                              # the bonfire outdoors: the dry fire, centred
+    tail = bed.reader()(bed.frames - 10, 50)                             # never past the end; a seek starts afresh
+    assert len(tail) == 10 and np.all(tail[-1] == 0)
+    data = live_mix.read_bytes(bed, bed.reader(), 0, 44 + 8)
+    assert data[:4] == b"RIFF" and len(data) == 52
 
 
 def test_ambience_route(tmp_path, monkeypatch):
     import numpy as np
     from smsound import fire
-    src = fire.FireLoop(np.zeros((100, 2), "<i2"), play_s=0.5)
+    _, src = _fire_bed(0.5)
     monkeypatch.setattr(fire, "source", lambda: src)
 
     async def fn(c):
-        r = await c.get("/audio/ambience/log-fire.wav")
+        r = await c.get("/audio/ambience/log-fire.wav?screen=devtest")
         body = await r.read()
         assert r.status == 200 and r.headers["Content-Type"] == "audio/wav" and len(body) == 44 + src.frames * 4
         r = await c.get("/audio/ambience/log-fire.wav", headers={"Range": "bytes=44-143"})

@@ -137,7 +137,7 @@ class RoomService:
             log.warning("%s; stream_service is not contacted", live_off)
         cfg.live_off_reason = live_off
         self.events = EventHub(self.status)
-        self.pages = PageHub(cfg, on_hello=lambda c: self.screens.welcome(c),
+        self.pages = PageHub(cfg, on_hello=lambda c: {**self.screens.welcome(c), **self._ambience_welcome(c)},
                              on_message=lambda c, t, d: self.screens.page_message(c, t, d),
                              on_closed=lambda c: self.screens.page_closed(c),
                              on_log=self.events.log_event)
@@ -186,7 +186,11 @@ class RoomService:
                                    cfg.ingest.intensity_json or smconfig.path("intensity.json"),
                                    cfg.destinations_file),
                                zones=layout or None)
-        adapters = list({a.subsystem: a for a in built + self._extra_adapters}.values())
+        from .adapters.ambience import AmbienceAdapter       # the fire's sound on a sound output (docs/SOUND.md)
+        self.ambience = AmbienceAdapter(cfg.state_dir, self.pages.broadcast,
+                                        sonos=next((a for a in built if a.subsystem == "sonos"), None))
+        self.ambience.restore()
+        adapters = list({a.subsystem: a for a in built + [self.ambience] + self._extra_adapters}.values())
         self.adapters = adapters
         if not layout:                         # every deployment until a room opts in: exactly the objects of before
             no_zones = ZonePlan({}, adapters)  # (it only says when rooms.json gains a zone: restart to apply)
@@ -289,6 +293,11 @@ class RoomService:
             log.warning("%s: for_s revert refused by the room (%s); setting it directly", screen, e)
             self.screens[screen].set_desired(value, source="for_s")
         return True
+
+    def _ambience_welcome(self, client) -> dict:
+        """A page's welcome says what ambient sound it should play now (adapters/ambience.py)."""
+        amb = getattr(self, "ambience", None)
+        return {"ambience": amb.page_state(client.screen)} if amb is not None else {}
 
     def _on_room_event(self, e: dict) -> None:
         self.events.emit(e["type"], e["data"])

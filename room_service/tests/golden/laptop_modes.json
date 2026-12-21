@@ -2,6 +2,57 @@
  "default": "gallery",
  "error": null,
  "modes": {
+  "fireside": {
+   "description": "",
+   "icon": "flame",
+   "label": "Fireside",
+   "on_enter": [],
+   "on_exit": [],
+   "on_room_page": "main",
+   "state": {
+    "page": {
+     "vj.timed_reload": true
+    },
+    "screens": {
+     "vj": {
+      "live": {
+       "auto": false,
+       "profile": "hevc-2160p60",
+       "scene": "log-fire",
+       "transitions": {
+        "in": "crossfade-3s",
+        "out": "crossfade-3s"
+       }
+      }
+     }
+    }
+   },
+   "targets": {
+    "page.vj.timed_reload": {
+     "policy": "respect",
+     "restore": false,
+     "value": true,
+     "verb": "set"
+    },
+    "screens.vj": {
+     "policy": "respect",
+     "restore": false,
+     "value": {
+      "live": {
+       "auto": false,
+       "profile": "hevc-2160p60",
+       "scene": "log-fire",
+       "transitions": {
+        "in": "crossfade-3s",
+        "out": "crossfade-3s"
+       }
+      }
+     },
+     "verb": "set"
+    }
+   },
+   "voice": ""
+  },
   "gallery": {
    "description": "",
    "icon": null,
@@ -167,5 +218,5 @@
    "voice": ""
   }
  },
- "revision": "e45a8b1c4328"
+ "revision": "10ab3b422bfe"
 }

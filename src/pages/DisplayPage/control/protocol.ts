@@ -57,6 +57,15 @@ export interface Welcome {
   policy: Policy;
   mask: MaskSet | null;
   live: null | { session: string; attach: LiveAttach | (Omit<LiveAttach, "session"> & { session?: string }); phase: string };
+  /** What ambient sound this page should play now (room_service adapters/ambience.py); absent from older rooms. */
+  ambience?: Ambience;
+}
+
+/** `sound.ambience` (and a welcome's `ambience`): play room_service's `path` (relative to its HTTP root) or stop. */
+export interface Ambience {
+  sound: string;
+  play: boolean;
+  path?: string;
 }
 
 export interface ArtFlags {

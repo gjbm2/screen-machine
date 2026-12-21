@@ -1,11 +1,46 @@
 {
+ "fireside": {
+  "body": {
+   "draft": false,
+   "from": "gallery",
+   "notes": {},
+   "reapply": false,
+   "revision": "10ab3b422bfe",
+   "steps": [
+    {
+     "action": "set live:log-fire",
+     "detail": "",
+     "id": "i0",
+     "kind": "set",
+     "status": "pending",
+     "step": 3,
+     "subsystem": "screens.vj",
+     "value": {
+      "live": {
+       "auto": false,
+       "profile": "hevc-2160p60",
+       "scene": "log-fire",
+       "transitions": {
+        "in": "crossfade-3s",
+        "out": "crossfade-3s"
+       }
+      }
+     }
+    }
+   ],
+   "to": "fireside",
+   "transition": 0,
+   "via": []
+  },
+  "status": 200
+ },
  "gallery": {
   "body": {
    "draft": false,
    "from": "gallery",
    "notes": {},
    "reapply": true,
-   "revision": "e45a8b1c4328",
+   "revision": "10ab3b422bfe",
    "steps": [],
    "to": "gallery",
    "transition": 0,
@@ -19,7 +54,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "e45a8b1c4328",
+   "revision": "10ab3b422bfe",
    "steps": [
     {
      "action": "set live:director",
@@ -58,7 +93,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "e45a8b1c4328",
+   "revision": "10ab3b422bfe",
    "steps": [
     {
      "action": "set live:director",

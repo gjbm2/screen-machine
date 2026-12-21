@@ -38,7 +38,15 @@
  "puts": [
   {
    "body": {
-    "reapply": true,
+    "reapply": false,
+    "transition_id": "t-<id>"
+   },
+   "mode": "fireside",
+   "status": 202
+  },
+  {
+   "body": {
+    "reapply": false,
     "transition_id": "t-<id>"
    },
    "mode": "gallery",
@@ -74,7 +82,7 @@
   "config": {
    "error": null,
    "pending_targets": [],
-   "revision": "e45a8b1c4328",
+   "revision": "10ab3b422bfe",
    "warnings": []
   },
   "dmx": {
@@ -306,6 +314,29 @@
    "url": "http://127.0.0.1:<port>"
   },
   "subsystems": {
+   "ambience": {
+    "available": true,
+    "believed": "off",
+    "dry_run": false,
+    "kind": "level",
+    "last_error": null,
+    "last_ok_age_s": "<scrubbed>",
+    "members": {
+     "fire": {
+      "age_s": "<scrubbed>",
+      "believed": "off",
+      "confidence": "confirmed",
+      "desired": null,
+      "drift": null,
+      "inflight": null,
+      "moving": false,
+      "policy": null,
+      "retry": null,
+      "sent_age_s": null,
+      "settled": null
+     }
+    }
+   },
    "autopilot": {
     "available": true,
     "believed": "off",
@@ -625,12 +656,42 @@
     {
      "from": "gallery",
      "phase": "started",
-     "reapply": true,
+     "reapply": false,
+     "resumes": null,
+     "skip": null,
+     "source": "probe",
+     "to": "fireside",
+     "via": []
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "done"
+    }
+   ],
+   "mode": "fireside"
+  },
+  {
+   "events": [
+    {
+     "from": "fireside",
+     "phase": "started",
+     "reapply": false,
      "resumes": null,
      "skip": null,
      "source": "probe",
      "to": "gallery",
      "via": []
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
     },
     {
      "phase": "done"

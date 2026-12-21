@@ -49,7 +49,7 @@ own opening comment gives the method and its sources (Nguyen, Fedkiw & Jensen 20
 | `stream_service/plugins/_lib/logpile.py`, `stream_service/tests/test_logpile.py` | the pile and its tests (28 pass) |
 | `stream_service/static/scene-settings.html` | a settings page for whatever scene a screen is playing: `http://<room>:8700/renderer/static/scene-settings.html?screen=<screen>`. Sliders in two groups (Fire, Picture), calibration folded away, a Fireplace drop-down. It PATCHes the screen's live params through room_service |
 | `stream_service/tools/fire/` | the development tools (below) |
-| `smsound/fire.py`, `room_service/audio_files.py`, `tests/unit/test_room_audio_files.py` | the fire's sound, made by rule (crackle, hiss, roar; a 6 min 20 s loop), served at `/audio/ambience/log-fire.wav` for a Sonos. Made on the first request (~6 s, ~67 MB in the render cache). The WAV ends after 3 h 20 min |
+| `smsound/fire.py`, `room_service/audio_files.py`, `tests/unit/test_room_audio_files.py` | the fire's sound. Replaced on PC22 on 21 Dec: see "The sound" below |
 | `room_service/roomstate/schema.py`, `src/pages/Room/modeIcons.ts` | a `flame` icon for a mode's tile |
 | `deployments/laptop/room/modes.json`, `deployments/laptop/live/stream_switches.json` | the laptop's Fireside mode; its one screen at 60 fps |
 | `deployments/finsbury/room/modes.json` | a Fireside mode for finsbury, **written on the laptop from finsbury's files in git and never loaded on PC22** |
@@ -77,7 +77,7 @@ Then finsbury's mode is yours to make right. What is known about the one in git:
 - Two TVs are two fires, each with its own simulation and pile process. The cost on PC22's cards is unmeasured.
   On the laptop's GPU (RTX PRO 1000, 8 GB) a 4K60 fire took about 0.9 ms + 1.15 ms a sheet per frame (five
   sheets: 6.4 ms in a bench, 4.2 to 4.8 ms live), about 1.7 GB of GPU memory.
-- The Sonos URI in it is PC22's address written out, in the deployment file.
+- (Done 21 Dec: the Sonos URI written out is gone; Fireside's sound is the `ambience.fire` row. See "The sound".)
 
 ## Unfinished, and seen broken
 
@@ -191,3 +191,48 @@ overlap, and tongues that "connect up (a bit) at the top"; yellow that "looks li
 gamut"; then, of the version that vents from spots at 4K60: "this is now the first time it actually begins to look
 a bit like real fire". After that: "logs are floating in the air" (the rigid-body pile), fuel that reduces "in a
 weird sudden clumsy way" (breaking and crumbling), fireplaces, and a fade between them.
+
+## The sound (PC22, 21 Dec)
+
+The owner, of the rule-made fire: "the sound effects are SHIT -- they sound nothing like a house fire"; "a
+synthesised sfx is fine ONLY IF it's actually GOOD"; "do some research and ensure that it is ACTUALLY GOOD"; "if we
+use a looping sample (a) it needs to fit for the accoustics of the room & fire type selected and (b) it needs to
+modulate (within appropriate parmeters) for the scale of the fire shown"; and of where it plays: "it should use the
+existing general purpose mechanism".
+
+**Research.** Fire is among the hardest sounds to synthesise: listening tests find the crackle's artefacts are what
+gives a synthetic fire away (Moffat & Reiss, "Perceptual Evaluation of Synthesized Sound Effects", ACM TAP 2018;
+"Sound texture synthesis using RI spectrograms", arXiv 1910.09497). So the fire is now recorded fires, mixed live.
+
+**Measured** (python, 21 Dec: level per 10 s, 50 ms noise floor, band shares, mains hum over its neighbours,
+crackles = 1 ms bursts above 2 kHz 12 dB over their 200 ms median):
+
+| | crackles/s | <150 Hz | 150-1k | 1-5k | >5k | hum | 10 s level spread | verdict |
+|---|---|---|---|---|---|---|---|---|
+| the rule-made fire (v1) | 0.33 | 56 % | 13 % | 15 % | 15 % | 1 dB | ±3 dB | a rumble with the odd pop |
+| BBC 07059050 "Open fire burning" | 15.4 | 20 % | 28 % | 31 % | 21 % | 6 dB (50 Hz) | ±1.5 dB | **chosen: the crackle** |
+| BBC 07046142 "Roaring wood fire - close" | 9.0 | 54 % | 37 % | 2 % | 5 % | 3 dB | ±1 dB (settled) | **chosen: the roar** |
+| BBC 07025148 "Roaring wood fire" | 7.8 | 57 % | 37 % | 2 % | 4 % | 3 dB | ±1 dB | a bonfire's roar |
+| BBC NHU05008080 "small fire, loud cracks" | 10.9 | 42 % | 39 % | 15 % | 4 % | 2 dB | ±0.5 dB | good; spare |
+| BBC 07044053 "Wood fire, inside stove" | 3.9 | 2 % | 6 % | 24 % | 67 % | 4 dB | ±3 dB | -54 dBFS: mostly tape hiss |
+| BBC 07059049 / 07002052 "match struck, fire lit" | 10 | 1 % | 25 % | 58 % | 16 % | 14.5 dB | ±4 dB | hum, a match |
+| BBC NHU05002102 "fast burning fire" | 7.2 | 3 % | 6 % | 29 % | 60 % | 1 dB | ±5 dB | hissy, outdoors |
+
+The new fire, 600 s rendered at the hearth's defaults: 14.7 crackles/s, bands 21/28/31/21 %, hum 3.7 dB, level
+within ±1.5 dB a 10 s block; a join's 5 ms level step (median 2.5 dB) is smaller than the fire's own (2.9 dB), so the
+joins can't be found in the signal. Size 0.15 -> 1.0 moves it -36 -> -21 dBFS; at full size with Sparks up its pops
+touch the limiter's knee in under 0.1 % of samples. It costs 2-4 % of a core per listener.
+
+**What is where.** `smsound/fire.py` (the recordings, fetched from the BBC once into the render cache; passages
+joined between crackles; the fireplaces' rooms as stereo reverbs; the mix following FireState),
+`room_service/fire_watch.py` (each fire's style, fire_size, Sparks and live `scene_state` power and flare, read from
+the renderer's sessions once a second while a fire's sound is sent; the scene publishes `scene_state`),
+`room_service/adapters/ambience.py` (the `ambience.fire` row: a standard sound output, docs/SOUND.md),
+`src/pages/DisplayPage/AmbienceSound.tsx` (a screen's page playing it). Fireside's row: `"ambience.fire": {"set":
+{"output": "sonos:drawing-room", "volume": 22}}`; to hear it on a screen instead, set the row's output to
+`screen:<id>` (the mode editor, or `PUT /api/v1/room/targets`).
+
+**Not yet heard by the owner** when this was written: the per-fireplace rooms (STYLES in smsound/fire.py), the size
+range (±4 dB) and the roar's entry (from size 0.25) are reasoned, not tuned by ear. The Sonos volume 22 was set for
+the old fire (median -30 dBFS); the new one sits at -32 dBFS at size 0.5.
+

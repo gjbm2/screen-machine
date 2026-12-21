@@ -1,6 +1,6 @@
 """sound.api: /api/sound/* — where sound plays and how late it is heard, for every part of the app (docs/SOUND.md).
 
-  GET  /sound/outputs[?for=karaoke|music]   {outputs: [row + latency]}: every sound output (smsound.outputs rows:
+  GET  /sound/outputs[?for=karaoke|music|fire]   {outputs: [row + latency]}: every sound output (smsound.outputs rows:
                                             {id, kind, kind_label, label, room, hint, calibrate}) with its latency
                                             (smsound.latency.describe), the phones and tablets show_service knows
                                             included; ?for= marks the ones that consumer can't play to (available,
@@ -48,6 +48,8 @@ sound_api = Blueprint("sound_api", __name__)
 CONSUMERS: dict[str, tuple[set[str], str]] = {
     "karaoke": ({"screen", "device", "sonos", "none"}, "Karaoke plays from a screen's page, a browser or a Sonos"),
     "music": ({"pc22", "sonos", "device", "none"}, "The piano plays on the PC, a Sonos or a phone"),
+    # the log fire (room_service/adapters/ambience.py KINDS; the room's ambience.fire row)
+    "fire": ({"screen", "sonos", "none"}, "The fire's sound plays on a screen's page or a Sonos"),
 }
 DEVICES_TIMEOUT_S = 0.8
 

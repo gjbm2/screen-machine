@@ -1,9 +1,9 @@
 {
  "intensity.json": "f9291305fe6f3d5b126b183034bc6f994424ee82",
  "lights/patch.yaml": null,
- "publish-destinations.json": "8c88ce5ff33f7c9aedfad1fc9ce10090c1265096",
- "room/modes.json": "1fd5d041e2bf867d879e9a04c246c53ac612c9b6",
- "room/room.yaml": "45b20a15002a1867ca43830999a67fa71c194f0d",
+ "publish-destinations.json": "6f3780c7e34587ecc65a7bf4dca9ff5e1bd6ee51",
+ "room/modes.json": "c5d6e96ed62d06f41c87adc904cf1feb27b008a9",
+ "room/room.yaml": "bbeab12d85de8dd777343246cc00e88342b71bd8",
  "room/sonos.json": null,
  "room/tv.json": null,
  "rooms.json": "5cab0879cbd2051fe3498788f45ca965063c392d"

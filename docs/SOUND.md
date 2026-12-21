@@ -9,9 +9,9 @@ generalised across the app and sensibly exposed").
 
 | id | what plays it | who can use it |
 |---|---|---|
-| `screen:<screen id>` | that screen's own display page (Web Audio in its browser: the TV, HDMI, Bluetooth or the computer's speakers) | karaoke |
+| `screen:<screen id>` | that screen's own display page (Web Audio in its browser: the TV, HDMI, Bluetooth or the computer's speakers) | karaoke, the fire |
 | `pc22` | the Windows host's speakers (show_sender's Windows synth, or piano_render's WASAPI player); only with `host.windows_python` | the piano and Music |
-| `sonos:<zone>` | a zone of `deployments/<id>/room/sonos.json` (with an `ip`), through room_service; only with the `sonos` capability | karaoke, the piano and Music |
+| `sonos:<zone>` | a zone of `deployments/<id>/room/sonos.json` (with an `ip`), through room_service; only with the `sonos` capability | karaoke, the piano, Music and the fire |
 | `device:<id>` | a phone or tablet playing it itself (show_service piano_live; dynamic) | the piano and Music |
 | `none` | nothing | everyone |
 
@@ -25,6 +25,14 @@ are still listed, marked `available: false` with `why`. The pickers:
 - **The piano's and Music's Play on** (`src/pages/Room/PlayOn.tsx`) uses show_service's `GET /api/v1/test` and `GET
   /api/v1/player` `choices.outputs`. Those answers are now standard rows with their latency (`smsound.outputs.standard`).
   Which outputs the piano offers is still show_service's (`sources.py`: Sonos only with a rendered sound).
+- **The fire's sound** (21 Dec; `room_service/adapters/ambience.py`) is a room row, `ambience.fire`: `"off"` or
+  `{"output": "<output id>", "volume"?: 0-100}`, set by a mode (Fireside: `sonos:drawing-room` at 22) or by hand
+  (`PUT /api/v1/room/targets`); the Room page's mode editor offers the outputs by name. `GET
+  /api/sound/outputs?for=fire` marks what it can't play on. On a Sonos it goes through the Sonos adapter (music already
+  playing is left alone; "off" puts back the volume and what was there). On a screen, room_service tells that screen's
+  display pages (`sound.ambience` on the control socket, and in the welcome) and the page plays it
+  (`src/pages/DisplayPage/AmbienceSound.tsx`; a browser needs one click on the page first). Either way the sound is
+  room_service's `/audio/ambience/log-fire.wav`, mixed live to the fire it follows (`smsound/fire.py`).
 - **Settings › Sound & timing** lists them all.
 
 ## Latency (`smsound/latency.py`)
