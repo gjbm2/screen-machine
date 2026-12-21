@@ -13,8 +13,8 @@ crackles a second with their energy in 150 Hz-5 kHz (docs/PC22_LOG_FIRE.md, "The
 
 **The recordings** (LAYERS; BBC Sound Effects, chosen from eight of its fire recordings by measurement):
   * ``crackle``: 07059050 "Open fire burning", a domestic open grate. Level steady (10 s blocks within 1.5 dB), 15
-    crackles a second, centroid 2.5 kHz, nothing but the fire. Kept as two bands split at ~2 kHz (a complementary
-    crossover: they sum back to the recording), so Sparks can lift the crackle without the body.
+    crackles a second, centroid 2.5 kHz, nothing but the fire. Kept as three bands split at 250 Hz and 2 kHz
+    (complementary crossovers: they sum back to the recording): the rumble, the body, the crackle.
   * ``roar``: 07046142 "Roaring wood fire - close perspective": the flames' roar (91 % of it below 1 kHz), from its
     settled middle. It comes in as the fire grows.
 Each is fetched once from the BBC, trimmed, its mains hum (50 Hz, ~7 dB in the open fire) notched, set to
@@ -27,8 +27,10 @@ no pop is ever cut and no join can be heard. A passage never starts within REUSE
 source, and each sits at its own level within +-1 dB. The order is fixed by SEED for the whole PLAY_S.
 
 **The fire on the screen** (a FireState, read every block of BLOCK frames and ramped across it, so nothing steps):
-  * ``size`` 0..1 (the scene's fire_size, or how big the fire is now when the renderer says): the level, GAIN_DB_PER
-    either side of size 0.5 (+-4 dB), and the roar, which is nothing below size 0.25 and full at 1.
+  * ``size`` (the scene's fire_size x its live power) and the fireplace's fuel make the fire's heat h (heat(); 1 = the
+    brick hearth at its default size): the level (15 log10 h dB), the rumble under 250 Hz (25 log10 h dB more: a small
+    fire's goes first), the crackles (10 log10 h dB) and the roar (none below h 0.6, full at 2). The Victorian grate
+    at its default size is h 0.55: -4 dB, its rumble -10 dB, no roar; the great hall's is 2.4.
   * ``sparks`` 0..1 (the scene's Sparks, default 0.4): the crackle band, -4..+4 dB, on top of CRACK_DB (-6 dB:
     the recording's open fire crackles more than the fire on the screen) and +-3 dB with size.
   * ``flare`` 0..1 (a log going on, the pile settling): +2.5 dB on the crackle and the roar while it lasts.
@@ -59,13 +61,13 @@ import numpy as np
 
 log = logging.getLogger("smsound.fire")
 
-VERSION = 3
+VERSION = 4
 RATE = 44100
 BBC_URL = "https://sound-effects-media.bbcrewind.co.uk/zip/{id}.wav.zip"
 #: name -> the BBC recording, the seconds cut from its head and tail, its stems
 LAYERS = {
-    "crackle": {"id": "07059050", "trim_s": (3.0, 6.0), "split_hz": 2000.0},   # "Open fire burning"
-    "roar": {"id": "07046142", "trim_s": (50.0, 12.0), "split_hz": None},      # "Roaring wood fire - close perspective"
+    "crackle": {"id": "07059050", "trim_s": (3.0, 6.0), "split_hz": (250.0, 2000.0)},   # "Open fire burning"
+    "roar": {"id": "07046142", "trim_s": (50.0, 12.0), "split_hz": ()},        # "Roaring wood fire - close perspective"
 }
 HUM_HZ = (50.0, 150.0, 200.0)     # notched out
 HUM_BW_HZ = 2.0                   # each notch's half width (a raised cosine, -40 dB at the centre)
@@ -83,14 +85,21 @@ GAIN_DB = 1.0                     # each passage's own level, within +- this
 BLOCK = 2048                      # frames a block: the state's step and the reverb's partition
 
 # the fire on the screen -> the mix
-GAIN_DB_PER = 8.0                 # level: (size - 0.5) x this dB (+-4 dB: the pops of a full fire stay under the limiter)
-ROAR_FROM, ROAR_FULL = 0.25, 1.0  # the roar: none below, full at
+# The fire's heat, h: its fireplace's fuel (STYLES fuel) x the scene's fire_size x its live power, / 0.5 (so h = 1 is
+# the brick hearth at its default size, burning as laid: what the recordings sound like). A small fire is not only
+# quieter: its rumble goes first, it has no roar, and its crackles are smaller (owner, 21 Dec, of the Victorian grate:
+# "sound vastly too large").
+LEVEL_DB = 15.0                   # the whole fire: this x log10(h) dB, within LEVEL_RANGE_DB
+LEVEL_RANGE_DB = (-18.0, 2.0)    # (big fires: their size is the roar, not loudness)
+LOW_DB = 25.0                     # the rumble (the crackle's band under 250 Hz): this x log10(h) more, within LOW_RANGE_DB
+LOW_RANGE_DB = (-24.0, 3.0)
+ROAR_FROM, ROAR_FULL = 0.6, 2.0   # the roar: none below this heat, full at
 ROAR_GAIN = 0.7                   # the roar layer's level at full, against the crackle's body
 SPARKS_DB = (-4.0, 4.0)           # the crackle band at sparks 0 and 1 (0 dB at the scene's default 0.4)
 SPARKS_DEFAULT = 0.4
 CRACK_DB = -6.0                   # the crackle band against the recording's (owner, 21 Dec, listening on devtest: "bit too
                                   # crackly for the fire depicted")
-CRACK_SIZE_DB = 6.0               # ... and (size - 0.5) x this: a smaller fire crackles less
+CRACK_SIZE_DB = 10.0              # ... and this x log10(h): a smaller fire's crackles are smaller
 FLARE_DB = 2.5
 OUT_DB = -3.0                     # the whole fire: headroom for a full fire with Sparks up (its pops stand ~30 dB over
                                   # its average)
@@ -100,12 +109,16 @@ LIMIT = 0.7                       # above this the output is bent smoothly towar
 #: against the fire (linear); pre_ms: before the first reflection; bright: the high band's decay against the mid's
 #: (stone and marble keep their highs longer); body_db / roar: the fireplace's own colour (a deep stone chimney booms,
 #: a small grate holds a small fire). Unknown styles are "hearth".
+#: fuel: the fire it holds against the brick hearth's, from log_fire's lays (21 Dec: each lay's bark area, the surface
+#: that burns; the bonfire's lay is drawn 1.25x: hearth 0.572 m2, Victorian 0.312, palace 0.654, bonfire 0.705 x 1.56,
+#: great hall 1.374). roar: the roar layer's share at full (the bonfire's: "should roar (a bit) more", owner, 21 Dec:
+#: ~0.45 at its default size, from 0.27).
 STYLES = {
-    "hearth": {"rt60_s": 0.5, "wet": 0.10, "pre_ms": 6.0, "bright": 0.5, "body_db": 0.0, "roar": 1.0},
-    "victorian": {"rt60_s": 0.45, "wet": 0.08, "pre_ms": 5.0, "bright": 0.5, "body_db": -2.0, "roar": 0.6},
-    "palace": {"rt60_s": 1.4, "wet": 0.20, "pre_ms": 14.0, "bright": 0.65, "body_db": 0.0, "roar": 0.9},
-    "great_hall": {"rt60_s": 2.8, "wet": 0.32, "pre_ms": 28.0, "bright": 0.7, "body_db": 2.0, "roar": 1.3},
-    "bonfire": {"rt60_s": 0.0, "wet": 0.0, "pre_ms": 0.0, "bright": 0.5, "body_db": -1.0, "roar": 1.5},
+    "hearth": {"fuel": 1.0, "rt60_s": 0.5, "wet": 0.10, "pre_ms": 6.0, "bright": 0.5, "body_db": 0.0, "roar": 1.0},
+    "victorian": {"fuel": 0.55, "rt60_s": 0.45, "wet": 0.08, "pre_ms": 5.0, "bright": 0.5, "body_db": -2.0, "roar": 1.0},
+    "palace": {"fuel": 1.14, "rt60_s": 1.4, "wet": 0.20, "pre_ms": 14.0, "bright": 0.65, "body_db": 0.0, "roar": 1.0},
+    "great_hall": {"fuel": 2.4, "rt60_s": 2.8, "wet": 0.32, "pre_ms": 28.0, "bright": 0.7, "body_db": 2.0, "roar": 1.0},
+    "bonfire": {"fuel": 1.92, "rt60_s": 0.0, "wet": 0.0, "pre_ms": 0.0, "bright": 0.5, "body_db": -1.0, "roar": 0.65},
 }
 DEFAULT_STYLE = "hearth"
 
@@ -189,11 +202,10 @@ def prepare_layer(name: str, flac: Optional[Path] = None, fetch: Callable[[str],
     s = len(full) // RATE
     k = 10 ** (LEVEL_DBFS / 20) / float(np.median(np.sqrt((full[: s * RATE].reshape(s, RATE) ** 2).mean(1))))
     k = min(k, PEAK / float(np.abs(full).max()))
-    if spec["split_hz"]:
-        hi = _hi_share(f, spec["split_hz"])
-        stems = np.stack([np.fft.irfft(X * (1 - hi), len(x)), np.fft.irfft(X * hi, len(x))], 1) * k
-    else:
-        stems = full[:, None] * k
+    # stems split at each split_hz, low to high: complementary raised-cosine shares, so they sum to the recording
+    his = [_hi_share(f, hz) for hz in spec["split_hz"]]
+    shares = ([1 - his[0]] + [his[i] - his[i + 1] for i in range(len(his) - 1)] + [his[-1]]) if his else [np.ones(len(f))]
+    stems = np.stack([np.fft.irfft(X * sh, len(x)) for sh in shares], 1) * k
     flac.parent.mkdir(parents=True, exist_ok=True)
     tmp = flac.with_suffix(".part.flac")
     s16 = np.clip(np.rint(stems * 32767.0), -32768, 32767).astype("<i2")
@@ -223,7 +235,7 @@ def load_layer(name: str) -> tuple[np.ndarray, np.ndarray]:
         if not (flac.is_file() and cuts_path_for(flac).is_file()):
             subprocess.run([sys.executable, "-m", "smsound.fire"], check=True, timeout=600,
                            cwd=Path(__file__).resolve().parent.parent)
-    ch = 2 if LAYERS[name]["split_hz"] else 1
+    ch = len(LAYERS[name]["split_hz"]) + 1
     pcm = subprocess.run(["ffmpeg", "-v", "error", "-i", str(flac), "-f", "s16le", "-ac", str(ch), "-ar", str(RATE),
                           "-"], capture_output=True, check=True, timeout=60).stdout
     x = np.frombuffer(pcm, "<i2").reshape(-1, ch).astype(np.float32) / 32768.0
@@ -357,21 +369,29 @@ def _db(v: float) -> float:
     return float(10 ** (v / 20))
 
 
-def mix_gains(s: FireState) -> dict:
-    """What the fire on the screen asks of the mix: linear gains for the crackle's body and its crackle band, the roar
-    and the room's tail, and the whole."""
+def heat(s: FireState) -> float:
+    """The fire's heat against the brick hearth's at its default size, burning as laid (h = 1)."""
     st = STYLES.get(s.style) or STYLES[DEFAULT_STYLE]
-    size = min(1.0, max(0.0, float(s.size)))
+    return max(0.02, float(st["fuel"]) * max(0.0, float(s.size)) / 0.5)
+
+
+def mix_gains(s: FireState) -> dict:
+    """What the fire on the screen asks of the mix: linear gains for the crackle's rumble (< 250 Hz), body and crackle
+    band (> 2 kHz), the roar, the room's tail, and the whole."""
+    st = STYLES.get(s.style) or STYLES[DEFAULT_STYLE]
+    lh = float(np.log10(heat(s)))
     sparks = min(1.0, max(0.0, float(s.sparks)))
     flare = min(1.0, max(0.0, float(s.flare)))
     lo, hi = SPARKS_DB
     sp_db = (sparks - SPARKS_DEFAULT) / SPARKS_DEFAULT * -lo if sparks < SPARKS_DEFAULT else \
         (sparks - SPARKS_DEFAULT) / (1 - SPARKS_DEFAULT) * hi
-    r = min(1.0, max(0.0, (size - ROAR_FROM) / (ROAR_FULL - ROAR_FROM)))
-    roar = ROAR_GAIN * st["roar"] * r * r * (3 - 2 * r) / 1.0          # smoothstep
-    return {"body": _db(st["body_db"]), "crack": _db(CRACK_DB + CRACK_SIZE_DB * (size - 0.5) + sp_db + FLARE_DB * flare),
+    r = min(1.0, max(0.0, (heat(s) - ROAR_FROM) / (ROAR_FULL - ROAR_FROM)))
+    roar = ROAR_GAIN * st["roar"] * r * r * (3 - 2 * r)               # smoothstep
+    clip = lambda v, rng: min(rng[1], max(rng[0], v))                  # noqa: E731
+    return {"low": _db(st["body_db"] + clip(LOW_DB * lh, LOW_RANGE_DB)), "body": _db(st["body_db"]),
+            "crack": _db(CRACK_DB + CRACK_SIZE_DB * lh + sp_db + FLARE_DB * flare),
             "roar": roar * _db(st["body_db"] + FLARE_DB * flare), "wet": float(st["wet"]),
-            "all": _db(OUT_DB + GAIN_DB_PER * (size - 0.5))}
+            "all": _db(OUT_DB + clip(LEVEL_DB * lh, LEVEL_RANGE_DB))}
 
 
 class FireBed:
@@ -415,7 +435,7 @@ class FireBed:
             dry = np.zeros(BLOCK, np.float32)
             if crackle is not None:
                 c = crackle.read(p, BLOCK)
-                dry += c[:, 0] * lerp("body") + (c[:, 1] * lerp("crack") if c.shape[1] > 1 else 0)
+                dry += c[:, 0] * lerp("low") + c[:, 1] * lerp("body") + c[:, 2] * lerp("crack")
             if roar is not None:
                 dry += roar.read(p, BLOCK)[:, 0] * lerp("roar")
             out = np.repeat(dry[:, None], 2, axis=1)

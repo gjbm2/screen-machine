@@ -187,7 +187,8 @@ def _fire_bed(play_s=20.0):
     crack[::4410] = 0.5
     roar = (rng.standard_normal(n) * 0.03).astype(np.float32)
     cuts = np.arange(2205, n - fire.RATE, 4410)                         # between the clicks
-    return fire, fire.FireBed({"crackle": (np.stack([body, crack], 1), cuts), "roar": (roar[:, None], cuts)},
+    low = (rng.standard_normal(n) * 0.02).astype(np.float32)
+    return fire, fire.FireBed({"crackle": (np.stack([low, body, crack], 1), cuts), "roar": (roar[:, None], cuts)},
                               play_s=play_s)
 
 
@@ -211,12 +212,16 @@ def test_fire_follows_the_fire_on_the_screen():
         return float(np.sqrt(np.mean(y[3 * fire.RATE:] ** 2)))
     small, mid, big = level(size=0.1), level(size=0.5), level(size=1.0)
     assert small < mid < big
-    assert 20 * np.log10(big / small) > 6                               # +-4 dB, and the roar coming in
+    assert 20 * np.log10(big / small) > 12                              # a small fire is much smaller
+    assert level(style="victorian") < level(style="hearth") < level(style="great_hall")   # the fireplaces' own fuel
     assert level(size=0.5, flare=1.0) > mid                              # a log going on
     hall, bonfire = level(style="great_hall"), level(style="bonfire")
     assert hall > bonfire                                                # the hall's tail; the bonfire dry
     g = fire.mix_gains(fire.FireState(size=0.2))
     assert g["roar"] == 0.0 and fire.mix_gains(fire.FireState(size=1.0))["roar"] > 0
+    vic, hearth = fire.mix_gains(fire.FireState(style="victorian")), fire.mix_gains(fire.FireState())
+    assert vic["roar"] == 0.0 and vic["low"] < hearth["low"] and vic["all"] < hearth["all"]
+    assert fire.mix_gains(fire.FireState(style="bonfire"))["roar"] > hearth["roar"]
 
 
 def test_fire_reader_streams_in_order_fades_and_stays_in_range():

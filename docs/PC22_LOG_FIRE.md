@@ -232,7 +232,11 @@ the renderer's sessions once a second while a fire's sound is sent; the scene pu
 {"output": "sonos:drawing-room", "volume": 22}}`; to hear it on a screen instead, set the row's output to
 `screen:<id>` (the mode editor, or `PUT /api/v1/room/targets`).
 
-**Not yet heard by the owner** when this was written: the per-fireplace rooms (STYLES in smsound/fire.py), the size
-range (±4 dB) and the roar's entry (from size 0.25) are reasoned, not tuned by ear. The Sonos volume 22 was set for
+**Heard on devtest (21 Dec):** "bit too crackly for the fire depicted" (the crackle band now -6 dB); "sound vastly
+too large for e.g. victorian", "bonfire should roar (a bit) more": the sound now scales with each fireplace's own
+fuel (its lay's bark area against the hearth's: Victorian 0.55, palace 1.14, bonfire 1.92, great hall 2.4) x
+fire_size x live power. At default size, against the hearth: Victorian -8.7 dB with its rumble (< 250 Hz) much lower
+and no roar; bonfire +3.9 dB, roar 0.40 (from 0.27); great hall +7.5 dB, full roar. Still reasoned, not yet tuned by
+ear: the per-fireplace rooms (STYLES). The Sonos volume 22 was set for
 the old fire (median -30 dBFS); the new one sits at -32 dBFS at size 0.5.
 
