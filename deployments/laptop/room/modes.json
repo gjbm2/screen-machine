@@ -64,6 +64,31 @@
         }
       },
       "karaoke": true
+    },
+    "fireside": {
+      "label": "Fireside",
+      "icon": "flame",
+      "_note": "A log fire on the screen (owner, 21 Dec): the renderer's log_fire scene and nothing else. No art director, no effects, nothing bound to the music: the fire burns on its own clock. The lamps low and warm and steady (owner: \"lamps shouldn't flicker ... off or low / warm ... just to provide ambience\").",
+      "state": {
+        "screens": {
+          "live": {
+            "scene": "log-fire",
+            "auto": false,
+            "transitions": {
+              "in": "crossfade-3s",
+              "out": "crossfade-3s"
+            },
+            "profile": "hevc-2160p60"
+          }
+        },
+        "page": true,
+        "light.house-*": {
+          "set": {
+            "hex": "#ff9a3c",
+            "bri": 12
+          }
+        }
+      }
     }
   },
   "transitions": [

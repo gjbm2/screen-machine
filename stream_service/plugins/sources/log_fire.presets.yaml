@@ -1,0 +1,37 @@
+# auto: false: the art director never picks it for music. The Fireside mode names it.
+# No bindings: the fire burns on its own clock, not to the beat.
+log-fire:
+  label: Log fire
+  source: log_fire
+  params: {energy: 0.45, fire_size: 0.5}
+  tags:
+    auto: false
+
+# One per fireplace (log_fire's `style`); the plain one above is the brick hearth.
+log-fire-great-hall:
+  label: Log fire, great hall
+  source: log_fire
+  params: {energy: 0.45, fire_size: 0.5, style: great_hall}
+  tags:
+    auto: false
+
+log-fire-victorian:
+  label: Log fire, Victorian grate
+  source: log_fire
+  params: {energy: 0.45, fire_size: 0.5, style: victorian}
+  tags:
+    auto: false
+
+log-fire-palace:
+  label: Log fire, marble chimneypiece
+  source: log_fire
+  params: {energy: 0.45, fire_size: 0.5, style: palace}
+  tags:
+    auto: false
+
+log-fire-bonfire:
+  label: Bonfire
+  source: log_fire
+  params: {energy: 0.45, fire_size: 0.5, style: bonfire}
+  tags:
+    auto: false

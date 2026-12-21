@@ -172,3 +172,53 @@ def test_a_live_mix_is_published_as_a_spec_its_gain_set_and_it_survives_a_restar
         raw = await (await c.get(f"/audio/{KEY}.wav?lead=60")).read()
         assert frame(raw, 1500) == 4000
     _run_svc(tmp_path, monkeypatch, again, state)
+
+
+# ---- /audio/ambience/log-fire.wav (smsound/fire.py)
+
+def test_fire_loop_goes_round_and_fades_at_its_ends():
+    import numpy as np
+    from smsound import fire, live_mix
+    pcm = np.full((1000, 2), 1000, "<i2")
+    pcm[:, 0] = np.arange(1000) + 5000                                  # each loop frame knows its own index
+    src = fire.FireLoop(pcm, play_s=20.0)
+    read = src.reader()
+    assert src.frames == 20 * fire.RATE and live_mix.size_b(src) == 44 + src.frames * 4
+    mid = 5 * fire.RATE + 990                                            # away from both fades, across the join
+    got = read(mid, 30)
+    assert got.shape == (30, 2) and list(got[:, 0]) == [5000 + (mid + i) % 1000 for i in range(30)]
+    assert read(0, 4)[0, 1] == 0 and 0 < read(fire.RATE, 1)[0, 1] < 1000     # fading in
+    assert read(int(fire.FADE_IN_S * fire.RATE), 1)[0, 1] == 1000
+    tail = read(src.frames - 10, 50)                                     # never past the end; silent at it
+    assert len(tail) == 10 and tail[-1, 1] == 0
+    data = live_mix.read_bytes(src, read, 0, 44 + 8)                     # the WAV's head, then frames
+    assert data[:4] == b"RIFF" and len(data) == 52
+
+
+def test_made_loop_joins_itself_and_is_quiet():
+    import numpy as np
+    from smsound import fire
+    x = fire.make_loop(1 << 16)                                          # 1.5 s: the same rules, small
+    assert x.shape == (1 << 16, 2) and np.isfinite(x).all() and float(np.abs(x).max()) <= fire.PEAK
+    steps = np.abs(np.diff(x[:, 0]))
+    assert abs(float(x[0, 0] - x[-1, 0])) <= float(steps.max())          # the join is no bigger a step than any other
+    p = fire.to_pcm(x)
+    assert p.dtype == np.dtype("<i2") and p.shape == x.shape
+
+
+def test_ambience_route(tmp_path, monkeypatch):
+    import numpy as np
+    from smsound import fire
+    src = fire.FireLoop(np.zeros((100, 2), "<i2"), play_s=0.5)
+    monkeypatch.setattr(fire, "source", lambda: src)
+
+    async def fn(c):
+        r = await c.get("/audio/ambience/log-fire.wav")
+        body = await r.read()
+        assert r.status == 200 and r.headers["Content-Type"] == "audio/wav" and len(body) == 44 + src.frames * 4
+        r = await c.get("/audio/ambience/log-fire.wav", headers={"Range": "bytes=44-143"})
+        assert r.status == 206 and len(await r.read()) == 100
+        r = await c.head("/audio/ambience/log-fire.wav")
+        assert r.status == 200 and int(r.headers["Content-Length"]) == 44 + src.frames * 4
+        assert (await c.get("/audio/ambience/other.wav")).status == 404
+    _run(tmp_path, monkeypatch, fn)

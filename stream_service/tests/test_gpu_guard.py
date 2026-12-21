@@ -164,6 +164,22 @@ def test_a_single_slow_frame_never_stops_but_a_hang_read_late_does():
             assert fc.errors[0][2].why == "frame" and fc.errors[0][2].ms == pytest.approx(ms)
 
 
+def test_a_frame_that_read_minutes_long_is_a_sleeping_machine_not_a_hang():
+    # the laptop, 21 Dec: the machine paused 15 minutes under the renderer, the frame in hand read 883 s when it
+    # woke, and the fire was stopped and another scene put up in its place
+    gpu = FakeGpu()
+    timer = timer_for(gpu)
+    layer = SourceLayer(Heavy(gpu, 883_375.0), 0.0)
+    fc = FrameCtx(0, FPS, Pool(), timer=timer)
+    timer.frame_begin()
+    layer.render(fc, np.zeros((1, 1, 4)))
+    timer.frame_end()
+    gpu.now = 883.375 + 0.5                              # asleep: no poll until it wakes, the frame long finished
+    fc = FrameCtx(30, FPS, Pool(), timer=timer)
+    timer.poll(fc)
+    assert fc.errors == [] and not layer.failed
+
+
 def test_fast_plugins_spikes_and_internal_stills_never_trip():
     gpu = FakeGpu()
     timer = timer_for(gpu)

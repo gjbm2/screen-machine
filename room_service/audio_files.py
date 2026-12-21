@@ -14,6 +14,10 @@ BURST_B go at once (the Sonos starts on them) and the rest at PACE_X times the f
 the file's first byte gets only HEAD_B at once: the Sonos reads a new file's head two or three times (its load, the
 seek, the play) and lets each go within ~0.5 s, and a 256 KB burst into each held the Wi-Fi ~0.4 s before the stream
 it plays from (29 Nov: the Voice switch took 2-3 s). Each request is logged (where from, how much, how long).
+
+GET /audio/ambience/log-fire.wav (21 Dec: Fireside's fire, heard on the room's Sonos): a sound made by rule
+(smsound/fire.py: crackle, hiss and roar; a 6-minute loop that joins itself, played round for 3 h 20 min), sent the
+way a live mix is. The loop is made on the first request (~6 s, in a process of its own) and kept in the render cache.
 """
 from __future__ import annotations
 
@@ -107,6 +111,7 @@ async def send_paced(request: web.Request, path: Path, ctype: str) -> web.Stream
     return resp
 
 
+AMBIENCE_FIRE = "log-fire"     # /audio/ambience/log-fire.wav (smsound/fire.py)
 LIVE_LEAD_S = 2.0             # a live mix (smsound.live_mix): this much of it sent ahead of real time, no more
 LIVE_CHUNK_S = 0.1
 
@@ -287,6 +292,20 @@ def register(app: web.Application, svc) -> None:
         return await send_live(request, key, src)
 
     app.router.add_get(r"/audio/{key}.wav", live)
+
+    async def ambience(request: web.Request) -> web.StreamResponse:
+        name = request.match_info.get("name", "")
+        if name != AMBIENCE_FIRE:
+            return web.json_response({"error": "not_found", "detail": "There's no sound with that name."}, status=404)
+        from smsound import fire
+        try:
+            src = await asyncio.to_thread(fire.source)
+        except Exception as e:  # noqa: BLE001 - the loop couldn't be made (no room in the cache, numpy missing)
+            log.warning("ambience %s: not made (%s)", name, e)
+            return web.json_response({"error": "unavailable", "detail": "The fire's sound couldn't be made."}, status=503)
+        return await send_live(request, name, src)
+
+    app.router.add_get(r"/audio/ambience/{name}.wav", ambience)
 
     async def audio(request: web.Request) -> web.StreamResponse:
         key, ext = request.match_info.get("key", ""), request.match_info.get("ext", "flac")

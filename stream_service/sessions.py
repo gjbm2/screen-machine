@@ -385,6 +385,7 @@ class Session(EngineListener):
         self._scene_fx_n = 0
         self.plugin_error_count = 0
         self._recovering = False
+        self._retried: list[float] = []            # when a held scene was cued again after failing
         # -- GPU frame-time guard and the vetted pool --
         self.slow_trips = 0
         self.current_spec: Optional[SceneSpec] = None     # the scene on screen (or becoming so)
@@ -3275,7 +3276,8 @@ class Session(EngineListener):
         try:
             self.director.quarantine_preset(failed, time.monotonic())
             via = {"transition": "crossfade", "params": {"duration_s": 1.0}}
-            if info.get("reason") == "slow":
+            held = self.director.auto is not None and not self.director.enabled and self.current_spec is not None
+            if info.get("reason") == "slow" and not held:
                 to = self._safe_scene(failed, info.get("name"))
                 if to is None:
                     self.emit("session.warning", detail=f"{failed} is over its GPU budget and no safe scene is "
@@ -3283,6 +3285,30 @@ class Session(EngineListener):
                     return
                 await self.cue({"to": to, "via": via, "at": "now"}, cause="auto", reason="plugin_error",
                                detail=f"{failed} over its GPU budget: {info.get('detail')}")
+                return
+            if held:
+                # The director is off: the session is held on one scene (Fireside's fire), and a failure (or a
+                # frame over its GPU budget) must not put some other scene on the screen (owner, 21 Dec: "should
+                # never happen").  The scene itself is
+                # cued again, built afresh: a failure after its file was reloaded under it clears this way.  At
+                # most three times a minute; after that it is left as the engine has it until the next cue.
+                now = time.monotonic()
+                self._retried = [t for t in self._retried if now - t < 60.0] + [now]
+                if len(self._retried) > 3:
+                    self.emit("session.warning", detail=f"{failed} keeps failing in render and the director is "
+                                                        f"off: left until the next cue")
+                    return
+                spec = self.current_spec
+                tries = [spec_body(spec)] + ([{"preset": spec.preset}] if spec.preset else [])
+                for i, body in enumerate(tries):             # its settings as they were; else the preset's own
+                    try:
+                        await self.cue({"to": body, "via": via, "at": "now"}, cause="auto", reason="plugin_error",
+                                       detail=f"{failed} failed: {info.get('detail')}; the director is off, so "
+                                              f"the same scene again")
+                        return
+                    except Exception:
+                        if i == len(tries) - 1:
+                            raise
                 return
             if self.director.auto is not None:
                 to: Any = "auto"

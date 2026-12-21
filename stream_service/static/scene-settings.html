@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scene settings · Screen Machine</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: dark; --bg:#141210; --panel:#1d1a17; --line:#2e2925; --text:#ece6df; --dim:#9a9087; --hot:#ff9a3c; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.35 system-ui, sans-serif; }
+  header { position:sticky; top:0; z-index:2; display:flex; gap:10px; align-items:center; padding:10px 14px;
+           background:var(--bg); border-bottom:1px solid var(--line); }
+  header h1 { font-size:15px; margin:0; font-weight:600; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  header h1 small { color:var(--dim); font-weight:400; margin-left:8px; }
+  select, button { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:6px;
+                   padding:5px 10px; font:inherit; cursor:pointer; }
+  button:hover { border-color:var(--dim); }
+  main { display:grid; grid-template-columns:repeat(auto-fill, minmax(330px, 1fr)); gap:12px; padding:12px 14px 40px; align-items:start; }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:6px 12px 10px; }
+  section > h2 { font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); margin:8px 0 6px;
+                 cursor:pointer; user-select:none; }
+  section.shut > .rows { display:none; }
+  .fold { grid-column:1 / -1; margin:6px 0 0; font-size:12px; letter-spacing:.08em; text-transform:uppercase;
+          color:var(--dim); cursor:pointer; user-select:none; }
+  .fold b { color:var(--hot); font-weight:400; margin-left:8px; text-transform:none; letter-spacing:0; }
+  main:not(.open) > section.deep { display:none; }
+  .row { display:grid; grid-template-columns:132px 1fr 64px 18px; gap:8px; align-items:center; height:30px; }
+  .row label { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .row.pick { grid-template-columns:132px 1fr 18px; }
+  .row select { width:100%; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:4px;
+                padding:3px 4px; font:inherit; }
+  .row.act { display:block; height:auto; padding:6px 0 2px; }
+  .row.moved label { color:var(--hot); }
+  .row input[type=range] { width:100%; accent-color:var(--hot); }
+  .row input[type=number] { width:100%; background:transparent; color:var(--text); border:1px solid transparent;
+                            border-radius:4px; padding:2px 4px; font:inherit; text-align:right; }
+  .row input[type=number]:hover, .row input[type=number]:focus { border-color:var(--line); outline:none; }
+  .row .undo { visibility:hidden; background:none; border:none; color:var(--dim); padding:0; font-size:15px; }
+  .row.moved .undo { visibility:visible; }
+  #state { color:var(--dim); font-size:12px; }
+  #state.bad { color:#ff6b5a; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Scene settings</h1>
+  <span id="state"></span>
+  <select id="screens" hidden></select>
+  <button id="copy">Copy changes</button>
+  <button id="reset">Reset all</button>
+</header>
+<main id="main"></main>
+<script>
+// The live settings of the scene playing on a screen, as sliders (owner, 21 Dec: "expose controls ... play with
+// params and see effect in real time").  Served by the renderer, opened through the room's door:
+//   http://<host>:8700/renderer/static/scene-settings.html?screen=<id>
+// It reads the room's status for the screen's session, the renderer's catalogue for the scene's settings, and sends
+// each change to the room (PATCH /api/v1/screens/<id>/live), which is what the Room page's Scene settings does.
+const room = location.origin, rend = location.pathname.replace(/\/static\/.*$/, "");
+const q = new URLSearchParams(location.search);
+let screen = q.get("screen"), scene = null, source = null, schema = {}, preset = {}, values = {}, rows = {};
+let pending = {}, timer = null, busy = false, touched = 0, fold = null;
+const $ = id => document.getElementById(id);
+const j = async (url, opt) => { const r = await fetch(url, opt); if (!r.ok) throw new Error(r.status + " " + url); return r.json(); };
+const say = (t, bad) => { $("state").textContent = t; $("state").className = bad ? "bad" : ""; };
+const dflt = k => (k in preset ? preset[k] : schema[k].default);
+const fmt = (k, v) => { const st = schema[k]["x-ui"]?.step ?? 0.01, span = schema[k].maximum - schema[k].minimum;
+  return schema[k].type === "integer" ? String(Math.round(v)) : Number(v).toFixed(span > 50 ? 1 : (st < 0.01 ? 3 : 2)); };
+
+function send() {
+  if (busy || !Object.keys(pending).length) return;
+  const params = pending; pending = {}; busy = true;
+  j(`${room}/api/v1/screens/${screen}/live`, { method: "PATCH", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ params }) })
+    .then(() => say(""), e => say(String(e.message || e), true))
+    .finally(() => { busy = false; if (Object.keys(pending).length) timer = setTimeout(send, 120); });
+}
+const same = (k, v) => Array.isArray(schema[k].enum) ? v === dflt(k) : Math.abs(v - dflt(k)) <= 1e-6;
+function set(k, v, quiet) {
+  if (rows[k].sel) {
+    values[k] = v; if (document.activeElement !== rows[k].sel) rows[k].sel.value = v;
+    rows[k].row.classList.toggle("moved", !same(k, v));
+    if (!quiet) { mark(); pending[k] = v; touched = Date.now(); clearTimeout(timer); timer = setTimeout(send, 120); }
+    return;
+  }
+  const p = schema[k]; v = Math.min(p.maximum, Math.max(p.minimum, Number(v)));
+  values[k] = v; const r = rows[k];
+  if (document.activeElement !== r.range) r.range.value = v;
+  if (document.activeElement !== r.num) r.num.value = fmt(k, v);
+  r.row.classList.toggle("moved", Math.abs(v - dflt(k)) > 1e-6); if (!quiet) mark();
+  if (!quiet) { pending[k] = v; touched = Date.now(); clearTimeout(timer); timer = setTimeout(send, 120); }
+}
+function build() {
+  const groups = new Map();
+  for (const [k, p] of Object.entries(schema)) {
+    if (p.type !== "number" && p.type !== "integer" && p.type !== "boolean" && !Array.isArray(p.enum)) continue;
+    const engine = ["realtime", "quality", "structural"].includes(p["x-tier"]);
+    const g = p["x-ui"]?.group || (engine ? "Engine" : "Scene");
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g).push(k);
+  }
+  // a group named "Parent/Name" is a deep one: folded away under its parent's line until that is clicked
+  const deep = g => g.includes("/") || g === "Engine";
+  const order = [...groups.keys()].sort((a, b) => deep(a) - deep(b) || (a === "Engine") - (b === "Engine") || (a === "Scene") - (b === "Scene"));
+  const main = $("main"); main.textContent = ""; rows = {}; fold = null;
+  for (const g of order) {
+    if (deep(g) && !fold) {
+      fold = document.createElement("h3"); fold.className = "fold"; fold.dataset.name = g.includes("/") ? g.split("/")[0] : "More";
+      fold.onclick = () => { main.classList.toggle("open"); mark(); }; main.append(fold);
+    }
+    const sec = document.createElement("section"), h = document.createElement("h2"), box = document.createElement("div");
+    h.textContent = g.split("/").pop(); box.className = "rows"; sec.append(h, box); if (deep(g)) sec.classList.add("deep");
+    h.onclick = () => sec.classList.toggle("shut");
+    for (const k of groups.get(g)) {
+      const p = schema[k], row = document.createElement("div"); row.className = "row";
+      if (p.type === "boolean") {          // a momentary action (put a log on): true, then false again
+        const b = Object.assign(document.createElement("button"), { textContent: p["x-ui"]?.label || k, title: k });
+        b.onclick = () => { pending[k] = true; send(); setTimeout(() => { pending[k] = false; send(); }, 600); };
+        row.classList.add("act"); row.append(b); box.append(row); continue;
+      }
+      const lab = document.createElement("label"); lab.textContent = p["x-ui"]?.label || k; lab.title = k;
+      if (Array.isArray(p.enum)) {         // a choice (the fireplace)
+        const sel = document.createElement("select"), name = v => { const t = String(v).replace(/[_-]+/g, " "); return t[0].toUpperCase() + t.slice(1); };
+        for (const v of p.enum) sel.add(new Option(name(v), v));
+        const undo = Object.assign(document.createElement("button"), { className: "undo", textContent: "↺", title: "Default" });
+        sel.onchange = () => set(k, sel.value); undo.onclick = () => set(k, dflt(k));
+        row.classList.add("pick"); row.append(lab, sel, undo); box.append(row); rows[k] = { row, sel }; continue;
+      }
+      const range = Object.assign(document.createElement("input"), { type: "range", min: p.minimum, max: p.maximum,
+        step: p.type === "integer" ? 1 : (p.maximum - p.minimum) / 400 });
+      const num = Object.assign(document.createElement("input"), { type: "number", min: p.minimum, max: p.maximum, step: "any" });
+      const undo = Object.assign(document.createElement("button"), { className: "undo", textContent: "↺", title: "Default" });
+      range.oninput = () => set(k, range.value); num.onchange = () => set(k, num.value);
+      undo.onclick = () => set(k, dflt(k));
+      row.append(lab, range, num, undo); box.append(row); rows[k] = { row, range, num };
+    }
+    main.append(sec);
+  }
+  for (const k of Object.keys(rows)) set(k, k in values ? values[k] : dflt(k), true);
+  mark();
+}
+function mark() {
+  if (!fold) return;
+  const all = document.querySelectorAll("section.deep .row").length, moved = document.querySelectorAll("section.deep .row.moved").length;
+  fold.textContent = `${$("main").classList.contains("open") ? "▾" : "▸"} ${fold.dataset.name} · ${all}`;
+  if (moved) fold.append(Object.assign(document.createElement("b"), { textContent: `${moved} changed` }));
+}
+async function load(first) {
+  try {
+    const st = await j(`${room}/api/v1/status`);
+    const ids = Object.keys(st.screens || {}).filter(id => st.screens[id].observed?.session);
+    if (!screen || !st.screens[screen]) screen = ids[0];
+    const sel = $("screens"); sel.hidden = ids.length < 2;
+    if (sel.options.length !== ids.length) { sel.textContent = ""; for (const id of ids) sel.add(new Option(id, id)); }
+    sel.value = screen;
+    const sid = screen && st.screens[screen].observed?.session;
+    if (!sid) { say("no live scene on this screen", true); return; }
+    const ses = await j(`${rend}/api/sessions/${sid}`);
+    const now = typeof ses.current_scene === "string" ? ses.current_scene : (ses.current_scene?.name || ses.scene);
+    if (now !== scene || first) {
+      const cat = await j(`${rend}/api/catalog`);
+      const pre = cat.presets.scenes[now] || {};
+      const src = cat.sources.find(s => s.name === (pre.source || now));
+      if (!src) { say(`no settings known for ${now}`, true); return; }
+      const key = JSON.stringify(src.schema.properties);
+      if (key !== JSON.stringify(schema) || now !== scene) {
+        scene = now; source = src.name; schema = src.schema.properties; preset = pre.params || {}; values = {};
+        $("title").innerHTML = ""; $("title").append(pre.label || src.label || now);
+        const sm = document.createElement("small"); sm.textContent = `${screen} · ${now}`; $("title").append(sm);
+        build();
+      }
+    }
+    if (Date.now() - touched > 3000 && !busy)
+      for (const [k, v] of Object.entries(ses.scene_params || {})) if (rows[k] && typeof v === (rows[k].sel ? "string" : "number")) set(k, v, true);
+    if ($("state").className !== "bad") say("");
+  } catch (e) { say(String(e.message || e), true); }
+}
+$("screens").onchange = e => { screen = e.target.value; scene = null; load(true); };
+$("reset").onclick = () => { for (const k of Object.keys(rows)) if (!same(k, values[k])) set(k, dflt(k)); };
+$("copy").onclick = () => {
+  const ch = Object.fromEntries(Object.keys(rows).filter(k => !same(k, values[k])).map(k => [k, rows[k].sel ? values[k] : Number(fmt(k, values[k]))]));
+  navigator.clipboard.writeText(`${scene} ${JSON.stringify(ch)}`).then(() => say("copied"), () => say(JSON.stringify(ch)));
+};
+load(true); setInterval(() => load(false), 2500);
+</script>
+</body>
+</html>

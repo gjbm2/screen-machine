@@ -49,6 +49,9 @@ def trip_budget_ms(fps: float) -> float:
     return TRIP_BUDGET_X * 1000.0 / fps
 
 
+ASLEEP_MS = 30_000.0      # a single frame longer than this was never rendering: the machine slept (see _sample)
+
+
 class SlowPlugin(RuntimeError):
     """A plug-in tripped the GPU frame-time guard (the 'exception' its owner's failure path reports)."""
 
@@ -271,6 +274,12 @@ class GpuTimer:
         if why == "frame" and first and not st.gpu_bound_ms:
             log.info("GPU guard: %s %s's first call took %.0f ms, all of it the host's submit (a cold start), "
                      "not a GPU hang: kept", rec.kind, plugin_name(rec.kind, rec.owner, rec.obj), ms)
+            why = None
+        if why == "frame" and ms > ASLEEP_MS:
+            # One frame that "took" minutes is the machine asleep or the process paused under it (the laptop, 21 Dec:
+            # a 15 minute pause read as one 883 s frame, and the fire was swapped for another scene), not a hang.
+            log.info("GPU guard: %s %s's frame read %.0f s: the machine was asleep or paused, not a GPU hang: kept",
+                     rec.kind, plugin_name(rec.kind, rec.owner, rec.obj), ms / 1000.0)
             why = None
         if why is not None:
             self._trip(fc, rec, ms, why)
