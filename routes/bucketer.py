@@ -546,11 +546,15 @@ def _append_to_bucket(screen: str, published_path: Path, batch_id: str = None, m
         # If source sidecar exists, copy it
         shutil.copy2(sc_src, sc_dst)
         debug(f"Copied sidecar: {sc_src} -> {sc_dst}")
-        # a copy remembers its original (routes/transitions.origin), and never carries a change's transition
-        if metadata and (metadata.get("origin") or "transition" in metadata):
+        # a copy remembers its original (routes/transitions.origin), and never carries a change's transition;
+        # a clip's copy names its still's copy in this bucket (publisher._publish_clip_of), not the original's
+        # name in the other bucket, or the still and clip come apart (21 Dec: replay put south back as a bare clip)
+        if metadata and (metadata.get("origin") or "transition" in metadata or metadata.get("still")):
             try:
                 data = json.loads(sc_dst.read_text("utf-8"))
                 data.setdefault("origin", metadata.get("origin"))
+                if metadata.get("still"):
+                    data["still"] = metadata["still"]
                 data.pop("transition", None)
                 sc_dst.write_text(json.dumps({k: v for k, v in data.items() if v is not None}, indent=2,
                                              ensure_ascii=False), "utf-8")
