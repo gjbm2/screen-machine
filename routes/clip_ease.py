@@ -128,6 +128,50 @@ def level_curve(c):
     return (y * 255.0).astype(np.float32)
 
 
+# A still's clip comes back from the video job with its shadows crushed (owner, 21 Dec: south's looping riff looked
+# darker than north's still under the same mask). Frame 0 of south's 001639 against its still 001638, by the still's
+# tone: 5 -> 0.8, 15 -> 7.7, 30 -> 24, 57 -> 53, 110 -> 111; the lights matched, so levelling to the still's light
+# (level_gains) left the darks crushed, and at night, under the mask, the darks are most of what the TV shows. The
+# ease now maps every frame through one fixed curve per channel that takes frame 0's tones onto the still's (frame 0
+# is the still, drawn again), then levels as before. One curve for the whole clip, so it cannot flicker.
+TONE_SIZE = (960, 540)
+TONE_MAX = 48.0       # the most the match moves any value (0-255): a frame 0 that wandered from its still stays sane
+
+
+def tone_map(still, src):
+    """(256, 3) float32: what each 0-255 value of src becomes, per channel, so its frame 0 has the still's tones
+    (matched quantiles); None if either can't be read."""
+    try:
+        w, h = TONE_SIZE
+        pre = f"scale={w}:{h}:flags=area,"
+        s, c = _small(still, pre), _small(src, pre)
+        if not len(s) or not len(c):
+            return None
+        s, c = s[0], c[0]
+    except Exception:
+        return None
+    x = np.arange(256, dtype=np.float64)
+    q = np.linspace(0.0, 1.0, 1025)
+    lut = np.empty((256, 3), np.float32)
+    for ch in range(3):
+        a, b = np.quantile(c[..., ch], q), np.quantile(s[..., ch], q)
+        xp = np.concatenate(([-1e-3], a + q * 1e-3, [256.0]))    # strictly rising where frame 0 has ties
+        fp = np.concatenate(([0.0], b, [255.0]))
+        lut[:, ch] = np.clip(np.interp(x, xp, fp), x - TONE_MAX, x + TONE_MAX)
+    return np.clip(np.maximum.accumulate(lut, axis=0), 0, 255)
+
+
+def frame_table(c, tone=None):
+    """The table a frame is mapped through: level_curve(c) alone (256,), or after `tone` (tone_map) (256, 3)."""
+    curve = level_curve(c)
+    return curve if tone is None else np.interp(tone, np.arange(256), curve).astype(np.float32)
+
+
+def apply_table(t, f):
+    """uint8 frame(s) (..., 3) through a frame_table: float32."""
+    return t[f] if t.ndim == 1 else t[f, np.arange(3)]
+
+
 def _light(f):
     """The light a picture gives out (0-1): the mean of its luma (0-255 rgb, any shape (..., 3)) as the screen shows
     it (gamma 2.2)."""
@@ -162,10 +206,11 @@ def still_light(path):
         return None
 
 
-def level_gains(src, n, to_light=None):
+def level_gains(src, n, to_light=None, tone=None):
     """Each of src's first n frames' c (level_curve) for a clip whose light runs straight from frame 0's to frame
     n-1's (even to the eye: a straight line in the grey that gives that light); None if it can't be measured.
-    `to_light` (a still's clip: still_light of its still): every frame, the two ends too, gives out that light."""
+    `to_light` (a still's clip: still_light of its still): every frame, the two ends too, gives out that light.
+    `tone` (tone_map): the frames as mapped through it first."""
     f = _small(src)[:n]
     if len(f) < 3:
         return None
@@ -182,7 +227,7 @@ def level_gains(src, n, to_light=None):
         lo, hi = LEVEL_MIN, LEVEL_MAX            # the light rises with c: halve the range onto the c that gives `want`
         for _ in range(24):
             c = (lo + hi) / 2
-            if _light(level_curve(c)[f[i]]) < want:
+            if _light(apply_table(frame_table(c, tone), f[i])) < want:
                 lo = c
             else:
                 hi = c
@@ -200,7 +245,7 @@ WAIT_LIVE_S = 480
 _idle = False   # the CPU took over from a job held back by a live TV
 
 
-def _on_gpu(src, dst, fps, frames, progress, k=1, gains=None):
+def _on_gpu(src, dst, fps, frames, progress, k=1, gains=None, tone=None):
     """The ease made on the renderer's GPU: how much of the picture moves, or None if the CPU must make it (no GPU
     batch here, the renderer unreachable, the job failed, or it waited WAIT_LIVE_S behind a live TV)."""
     global _idle
@@ -212,7 +257,8 @@ def _on_gpu(src, dst, fps, frames, progress, k=1, gains=None):
     import smconfig
     url = smconfig.url("room").rstrip("/") + "/renderer/api/batch"
     args = {"src": os.path.abspath(src), "still": None, "dst": os.path.abspath(dst),
-            "fps": fps, "frames": frames, "k": k, "gains": gains}
+            "fps": fps, "frames": frames, "k": k, "gains": gains,
+            "tone": None if tone is None else np.round(tone, 3).tolist()}
     try:
         r = requests.post(url, json={"kind": "ease", "args": args}, timeout=10)
         if r.status_code != 202:
@@ -300,8 +346,9 @@ def ease_file(src, dst, play_s=30.0, ramp_s=8.0, settle_s=3.0, fps=FPS, ramp_out
             settle_s = max(settle_s, min(CUT_SETTLE_S, play_s / 2))
     frames_out = schedule(n, play_s, ramp_s, settle_s, fps, ramp_out_s)
     to_light = still_light(level_to) if level_to else None
-    gains = level_gains(src, n, to_light) if (level or to_light) else None
-    motion = _on_gpu(src, dst, fps, frames_out, progress, mask_scale(w), gains)
+    tone = tone_map(level_to, src) if level_to else None
+    gains = level_gains(src, n, to_light, tone) if (level or to_light) else None
+    motion = _on_gpu(src, dst, fps, frames_out, progress, mask_scale(w), gains, tone)
     if motion is not None:
         return motion
     if _idle:
@@ -324,7 +371,8 @@ def ease_file(src, dst, play_s=30.0, ramp_s=8.0, settle_s=3.0, fps=FPS, ramp_out
                 return frames[read]
             read += 1
             f = np.frombuffer(buf, np.uint8).reshape(h, w, 3)
-            frames[read] = level_curve(gains[read])[f] if gains and gains[read] != 1 else f
+            c = gains[read] if gains else 1.0
+            frames[read] = apply_table(frame_table(c, tone), f) if (c != 1 or tone is not None) else f
             small = _blocks(f, mask_scale(w))
             if read:
                 motion = max(motion, float(np.abs(small - ref).mean()))

@@ -130,6 +130,8 @@ def run(args: dict, progress) -> None:
     cp.get_default_memory_pool().set_limit(size=POOL_BYTES)
     src, dst, fps, frames, k_ = args["src"], args["dst"], float(args["fps"]), args["frames"], int(args.get("k") or 1)
     gains = args.get("gains") or None
+    # tone (or null): a still's clip's tone match, (256, 3) (routes/clip_ease.py tone_map), applied before the gains
+    tone = np.asarray(args["tone"], np.float32) if args.get("tone") else None
     w, h, n = _probe(src)
     mw, mh = w // k_, h // k_           # the mask's size: the scale it was tuned on
     dec = subprocess.Popen(["ffmpeg", "-v", "error", "-i", src, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
@@ -162,7 +164,11 @@ def run(args: dict, progress) -> None:
         if i not in on_gpu:
             c = float(gains[min(i, len(gains) - 1)]) if gains else 1.0
             f8 = cp.asarray(frame(i))
-            on_gpu[i] = f8.astype(cp.float32) if c == 1 else cp.asarray(_level_curve(c))[f8]
+            if tone is not None:
+                t = np.interp(tone, np.arange(256), _level_curve(c)).astype(np.float32)
+                on_gpu[i] = cp.asarray(t)[f8, cp.arange(3)]
+            else:
+                on_gpu[i] = f8.astype(cp.float32) if c == 1 else cp.asarray(_level_curve(c))[f8]
             for k in [k for k in on_gpu if k < i - 1]:
                 del on_gpu[k]
         return on_gpu[i]
