@@ -37,6 +37,8 @@ FIRST, NGLYPH = 32, 95                      # printable ASCII 32..126 -> codes 0
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
 CELL_DIV = 60                               # cell height = frame height / 60 (36 px at 2160)
 INSET = 64                                  # px from the top-left, a multiple of 32 (HEVC CTU)
+BIG_DIV, BIG_COLS = 14, 19                  # the FPS badge (hud "fps"; owner 22 Dec: "can't read that small"):
+BIG = 2                                     # one line, cell = h / 14 (154 px at 2160), top-right; the last tone byte
 ALIGN = 32
 FADE_S = 0.3                                # the toggle's own fade
 EMA_A = 0.1
@@ -56,8 +58,8 @@ def _ascii(s: str) -> str:
     return "".join(out)
 
 
-def encode(lines: list[str], warn: list[int]) -> tuple[bytes, bytes]:
-    """-> (ROWS x COLS codes, ROWS tone bytes)."""
+def encode(lines: list[str], warn: list[int], big: bool = False) -> tuple[bytes, bytes]:
+    """-> (ROWS x COLS codes, ROWS tone bytes).  ``big``: the FPS badge (marked by the last tone byte = BIG)."""
     grid = np.zeros((ROWS, COLS), np.uint8)
     for r, line in enumerate(lines[:ROWS]):
         a = _ascii(line)[:COLS]
@@ -67,6 +69,8 @@ def encode(lines: list[str], warn: list[int]) -> tuple[bytes, bytes]:
     for i in warn:
         if 0 <= i < ROWS:
             tone[i] = 1
+    if big:
+        tone[ROWS - 1] = BIG
     return grid.tobytes(), tone.tobytes()
 
 
@@ -109,6 +113,15 @@ def layout(w: int, h: int, cw: int, ch: int) -> tuple[int, int, int, int, int]:
     return INSET, INSET, max(0, pw), max(0, ph), pad
 
 
+def layout_big(w: int, h: int, cw: int, ch: int) -> tuple[int, int, int, int, int]:
+    """The FPS badge: one row of BIG_COLS cells, top-right."""
+    pad = max(2, (ch // 4) & ~1)
+    up = lambda v: (v + ALIGN - 1) // ALIGN * ALIGN            # noqa: E731
+    pw = min(up(BIG_COLS * cw + 2 * pad), (w - 2 * INSET) & ~1)
+    ph = min(up(ch + 2 * pad), (h - 2 * INSET) & ~1)
+    return max(0, (w - INSET - pw) // ALIGN * ALIGN), INSET, max(0, pw), max(0, ph), pad
+
+
 # -- the draw (render thread) ------------------------------------------------------------------------------------
 class HudDraw:
     def __init__(self, cp, kernel: Any, w: int, h: int, fps: int):
@@ -116,6 +129,10 @@ class HudDraw:
         atlas, self.cw, self.ch = bake_atlas(max(10, h // CELL_DIV))
         self.x0, self.y0, self.pw, self.ph, self.pad = layout(w, h, self.cw, self.ch)
         self.d_atlas = cp.asarray(atlas.ravel())
+        big, self.bcw, self.bch = bake_atlas(max(12, h // BIG_DIV))
+        self.bx0, self.by0, self.bpw, self.bph, self.bpad = layout_big(w, h, self.bcw, self.bch)
+        self.d_atlas_big = cp.asarray(big.ravel())
+        self.big = False
         n = ROWS * COLS + ROWS
         self.n = n
         self.d_buf = [cp.zeros(n, cp.uint8), cp.zeros(n, cp.uint8)]
@@ -157,6 +174,7 @@ class HudDraw:
                 g, t = pend
                 buf[:len(g)] = np.frombuffer(g, np.uint8)
                 buf[ROWS * COLS:ROWS * COLS + len(t)] = np.frombuffer(t, np.uint8)
+                self.big = len(t) >= ROWS and t[ROWS - 1] == BIG
                 cp = self.cp
                 cp.cuda.runtime.memcpyAsync(self.d_buf[spare].data.ptr, buf.ctypes.data, self.n,
                                             cp.cuda.runtime.memcpyHostToDevice, stream.ptr)
@@ -165,7 +183,13 @@ class HudDraw:
                 self.active, self.ready = spare, True
         f = self.fade * self.fade * (3.0 - 2.0 * self.fade)
         a = float(gate) * f
-        if a <= 0.0 or not self.ready or self.pw <= 0 or self.ph <= 0:
+        if self.big:
+            x0, y0, pw, ph, pad, atl, cw, ch, rows = (self.bx0, self.by0, self.bpw, self.bph, self.bpad,
+                                                      self.d_atlas_big, self.bcw, self.bch, 1)
+        else:
+            x0, y0, pw, ph, pad, atl, cw, ch, rows = (self.x0, self.y0, self.pw, self.ph, self.pad,
+                                                      self.d_atlas, self.cw, self.ch, ROWS)
+        if a <= 0.0 or not self.ready or pw <= 0 or ph <= 0:
             return
         lamp = 0.0
         if self.lamp is not None:
@@ -177,14 +201,14 @@ class HudDraw:
         y_plane, uv_plane = nv12[: w * h], nv12[w * h:]
         buf = self.d_buf[self.active]
         block = (16, 8, 1)
-        grid = ((self.pw // 2 + 15) // 16, (self.ph // 2 + 7) // 8, 1)
+        grid = ((pw // 2 + 15) // 16, (ph // 2 + 7) // 8, 1)
         time_it = not self.timing
         if time_it:
             self.t0.record(stream)
-        self.kernel(grid, block, (y_plane, uv_plane, np.int32(w), np.int32(h), np.int32(self.x0), np.int32(self.y0),
-                                  np.int32(self.pw), np.int32(self.ph), self.d_atlas, np.int32(self.cw),
-                                  np.int32(self.ch), np.int32(NGLYPH), buf[:ROWS * COLS], buf[ROWS * COLS:],
-                                  np.int32(COLS), np.int32(ROWS), np.int32(self.pad), np.float32(a),
+        self.kernel(grid, block, (y_plane, uv_plane, np.int32(w), np.int32(h), np.int32(x0), np.int32(y0),
+                                  np.int32(pw), np.int32(ph), atl, np.int32(cw),
+                                  np.int32(ch), np.int32(NGLYPH), buf[:ROWS * COLS], buf[ROWS * COLS:],
+                                  np.int32(COLS), np.int32(rows), np.int32(pad), np.float32(a),
                                   np.float32(lamp), np.int32(frame_no % 10_000_000)))
         if time_it:
             self.t1.record(stream)
@@ -246,6 +270,15 @@ def _first_source_layer(root: Any) -> Any:
             if c is not None:
                 stack.append(c)
     return None
+
+
+def badge_line(s: Any) -> str:
+    """The FPS badge: what the screen is rendering at, measured, and its size ("60fps 3840x2160")."""
+    eng, p = s.engine, s.profile
+    ws = eng.window_stats(2.0) if hasattr(eng, "window_stats") else {}
+    fps = ws.get("content_fps")
+    f = f"{fps:.0f}fps" if isinstance(fps, (int, float)) else "--fps"
+    return f"{f} {p.w}x{p.h}".rjust(BIG_COLS)[:BIG_COLS]
 
 
 def build_lines(s: Any, now: float, hud_ms: Optional[float] = None) -> tuple[list[str], list[int]]:

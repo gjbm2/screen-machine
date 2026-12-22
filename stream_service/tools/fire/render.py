@@ -1,5 +1,5 @@
 """Dev renders of log_fire: big stills, a strip of consecutive frames, the raw fields, a video, a bench."""
-import argparse, json, subprocess, sys, time
+import argparse, json, os, subprocess, sys, time
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
 from PIL import Image

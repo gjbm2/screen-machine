@@ -86,6 +86,7 @@ from .renderer import Engine, EngineListener, Retire, StartTransition, UpdatePar
 from .switches import StreamSwitches
 
 log = logging.getLogger("stream_service.sessions")
+HUD_FPS: dict = {}                               # screen -> the FPS badge was asked for (hud "fps")
 
 TTL_DEFAULT_S = 120.0
 TTL_MIN_S, TTL_MAX_S = 5.0, 3600.0
@@ -1104,11 +1105,13 @@ class Session(EngineListener):
     async def patch(self, body: dict) -> None:
         if "hud" in body:                          # the details panel: its own branch, this screen only
             v = body["hud"]
-            if not isinstance(v, bool):
-                raise ParamError("bad_request", "hud must be true or false")
+            if not isinstance(v, bool) and v != "fps":
+                raise ParamError("bad_request", "hud must be true, false or \"fps\"")
             if self.state in ("ended", "failed"):
                 raise SessionError(409, "bad_state", f"session is {self.state}")
             self.hud_wanted = v
+            HUD_FPS[self.screen] = v == "fps"          # the FPS badge stays on for this screen's next sessions
+            self._hud_t = -1e9
             self._hud_sync(time.monotonic())
             body = {k: x for k, x in body.items() if k != "hud"}
             if not body:
@@ -2752,8 +2755,11 @@ class Session(EngineListener):
         if not (h.on or h.fade > 0.0) or now - self._hud_t < self._hud_period:
             return
         self._hud_t = now
+        from .hud import badge_line, encode
+        if self.hud_wanted == "fps":
+            h.set(*encode([badge_line(self)], [], big=True))
+            return
         lines, warn = self.hud_lines(now)
-        from .hud import encode
         h.set(*encode(lines, warn))
 
     def hud_lines(self, now: Optional[float] = None, max_age: float = 0.0) -> tuple[list, list]:
@@ -2785,7 +2791,7 @@ class Session(EngineListener):
 
     def hud_summary(self) -> dict:
         h = getattr(self.engine, "hud", None)
-        return {"on": bool(h is not None and h.on), "failed": getattr(h, "failed", None),
+        return {"on": bool(h is not None and h.on), "fps": self.hud_wanted == "fps", "failed": getattr(h, "failed", None),
                 "rate_hz": round(1.0 / self._hud_period, 1) if h is not None and h.on else 0.0}
 
     BUILD_ON, BUILD_OFF = 0.5, 0.15
@@ -4225,7 +4231,7 @@ class SessionManager:
             s.room = p["room"]
             if not self.in_show(p["screen"]):       # a room with "show": false: no music feed (frames and cues)
                 s.show, s.runtime.feed = False, None
-            s.hud_wanted = p["hud"]
+            s.hud_wanted = p["hud"] or ("fps" if HUD_FPS.get(p["screen"]) else False)
             s.profile_asked = p.get("profile_asked")
             s.attach = self.attach_for(s, host)
             anchor = await s.decode(p["png"], p["rgb"])   # ParamError (400) before the session exists

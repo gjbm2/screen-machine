@@ -51,6 +51,7 @@ from __future__ import annotations
 
 import logging
 import math
+import re
 import threading
 import time
 import zlib
@@ -91,6 +92,19 @@ MAXJ = 6                       # crack jets
 NSPK = 256                     # sparks
 LEVELS = 6
 FADE_OUT_S, FADE_IN_S = 0.8, 1.8   # a change of fireplace: to black, then up from black
+# The wind's gusts out of doors: three Ornstein-Uhlenbeck processes (each a random walk pulled back to 0 over its
+# time, so none has a period of its own: the "wafting in waves" of a sum of sines is not in them).  Their times, s,
+# and shares of the variance: the lulls and surges over most of a minute, the gusts of several seconds, the quick
+# ones; together the wind's speed varies by WIND_GUST of itself (near the ground sigma_u / U ~ 1 / ln(z / z0) ~
+# 0.25-0.3).  Gusts quicker than a second are smaller than the box: those are the swirls carried on the wind (TURB1).
+WIND_OU = ((20.0, 0.25), (3.0, 0.35), (0.6, 0.40))   # (owner, 22 Dec: "too stably 'wavey' ... wind is too strong":
+# The flames' clock against real time.  Gas this size rose and turned over too slowly by the owner's eye ("feels
+# like I'm watching the fire in slow motion", 22 Dec) and by the footage (a frame changed a third as much as a
+# real fire's); 1.6 he found right ("clock rate is now kinda ok").  Only the gas runs on it: the wood, the wind,
+# the cracks and the crackle keep real time.
+FLOW_SPEED = 1.6
+WIND_VEER = 0.14                                      # the direction's wander, rad / sqrt(s): ~90 degrees in two minutes
+WIND_GUST = 0.5                                       # gustier, quicker, and lulls nearly to calm)
 CRUMBLE_S = 1.6                # seconds a spent piece takes to sink into the bed
 LIVE_SAMPLES = 0.15e6          # pre-pass samples a frame for what is moving (about 1.5 ms on the P4000)
 LIVE_FAST = 0.003              # ... but a log this far (m) from where it is shown is drawn whatever that costs
@@ -118,6 +132,8 @@ JK = 4                         # ... taken this many to a launch (lf_jacobik)
 assert VW % 16 == 0 and VH % 16 == 0 and JACOBI % JK == 0 and (VW // 8) * (VH // 8) <= 1024
 SUB_HZ = 120.0
 MAX_SUB = 4
+FIT_HZ_GRACE, FIT_HZ_BACK_S = 45.0, 20.0   # (owner, 22 Dec: "we had better flicking performance this morning":
+                               # a start-up compile's hold left the physics at 60 steps for minutes)
 FIT_HZ_MIN = 60.0              # the fewest physics steps a second a held scene comes down to (60: one a frame;
                                # 120.0: as it was).  Needed twice, 60 is kept: no more tries at 120 (each try
                                # that fails is a spell at every second frame)
@@ -147,6 +163,15 @@ EMBER_EASE_S = 1.0             # ... and the embers' light the fuel's glow: embe
 # / SURR_TYPICAL) ^ (1 - SURR_FOLLOW): at SURR_FOLLOW 1 every fire's surround is brought to the same brightness, at
 # 0 none is lifted; between, a small fire's surround is opened up to but stays the dimmer.  The Hearth light slider
 # still scales the whole.
+# The governor's settings (_fuel_tick; owner, 22 Dec, live on the hearth: "fire still dying down a bit over time"):
+# hold the fire at 0.95 of its size in its first ten minutes (it held 0.7, so a fire was meant to sag by a third),
+# act on 8 % off rather than 15 %, rise in 90 s of fuel and fall in 240 s (were 240 and 480), on a minute's average
+# (was 150 s), and no letting go on one tick's flare.  long_burn, hearth 1.5 h: flame % lowest 20-min window 0.86
+# of its median (was 0.65), max/min 1.41 (was 1.86).
+GOV_KEEP, GOV_BAND, GOV_UP_S, GOV_DOWN_S, GOV_AVG_S = 0.95, 0.08, 90.0, 240.0, 60.0
+# ... the Victorian grate held at 0.9 of its start and pushed at most 2x (owner: "the Victorian fire is sensibly sized?
+# that's important"): at the hearth's 0.95 and 2.5 it grew to 1.7x its start's flame by 35 min, filling the grate.
+GOV_KEEP_AT, GOV_MAX_AT = {"victorian": 0.9}, {"victorian": 2.0}
 GOV_FLOOR = {"hearth": 0.13, "victorian": 0.10, "palace": 0.11, "great_hall": 0.20, "bonfire": 0.22}   # m
 SURR_TYPICAL = 0.017
 SURR_FOLLOW = 0.75
@@ -156,6 +181,12 @@ SURR_LIFT_MAX = 16.0
 SURR_LIFT_START = 6.0
 SURR_ADAPT_S = 4.0
 SURR_LIGHT_REF = 1.1 * 0.6       # (P_LIGHT at the default Hearth light: the knee and the meter are in its units)
+# The brick hearth is looked at as a camera exposed for its flames sees it (owner, 22 Dec, of the brick hearth: "too
+# much ambient lighting; too flat"; his reference, a filmed hearth fire: the bricks lit from below by the flames,
+# falling off fast, the edges of the box near black).  Its lift is even (no knee: dim light is not brought up more
+# than bright, which flattened the fall-off), and the firelight on things has a toe: light far under HEARTH_TOE (in
+# lf_comp's units, lifted) falls off as its square, light well over it is as it was.  0: none (the other places).
+HEARTH_TOE = 0.25
 EMBER_LEVEL_MAX = 3.0          # the embers' light for the most glow (1.1 was the cap, and a laid fire was already past it)
 LUT_MAX = 1.25                 # the ramp's top, in temperature units (0 = room, 1 = the hottest soot, ~1700 K)
 
@@ -176,16 +207,28 @@ TUNE = {"BUOY": 20.0,      # lift of gas at temperature 1, m / s^2 (gas at 1500 
         "SPONGE": 8.0,      # the open faces soak up sloshing; the air round the fire is left free to be drawn in
         "RK2": 1.0,         # gas is traced back through the mid-point of its path (a straight trace smears swirls)
         "PATH": 1.0,        # fuel is met along the gas's path this step, not only where it lands
-        "DIFF": 1.0,        # x the real diffusivity of hot gas (2e-5 m2/s at room temperature, ~T^1.5)
+        # x the real diffusivity of hot gas (2e-5 m2/s at room temperature, ~T^1.5).  2 (22 Dec): a puffed tongue's
+        # neck burns through and its top goes as a piece, not drawn out into a thread first
+        "DIFF": 1.0,        # x the real diffusivity of hot gas (owner, 22 Dec: "we had better flicking performance this morning": 1.4 and 2.0 smoothed it away)
         "TURB1": 0.5,       # the slow drifting swirls put in from outside
         # (1.9 and 26 at first; 2.5 and 29 for an hour on 21 Dec; then the owner, 22 Dec: "I can only make the flames
         # look remotely believbable if I drop 'flicker' down close to 1 (with speed quite high) otherwise the
         # 'scrambled' effect dominates": his sliders stood at 1.03 and 35.5; then, 00:35: "I think flicker
         # should be 1.4 rather than 1.0. We just need to keep an eye on it looking too 'fragmented'")
-        "TURB2": 1.4,       # the small quick eddies a flat slice can't make itself (share of the gas's own speed)
-        "TURB2_HZ": 35.0,   # ... and how fast they turn over
+        # (owner, 22 Dec, at 4K60 and 240 steps a second: "flicker needs to be slightly higher": 1.95; then "flames
+        # still look scrambled to me".  The eddies now turn over at their own sizes' rates and are taller than wide,
+        # and the tops' jumping comes from puffing (PULSE): 0.7 here jumps as much as 1.95 did, with fewer hooks and
+        # torn strands than 1.0 made)
+        "TURB2": 1.4,       # (this morning's; 0.7 and 1.15 were too calm, owner 22 Dec) the eddies a flat slice can't make itself (share of the gas's own speed)
+        "TURB2_HZ": 35.0,   # ... and how fast they turn over (/ 5: the largest's rate, Hz)
         "TURB2_TOP": 0.8,   # ... and how much stronger they are by three times that distance (the tips flick)
         "TURB2_D": 0.08,    # ... and how far above the wood they reach full strength, m (0: everywhere)
+        # Puffing (lf_vel): the lift comes in a wave that climbs the flames from the wood, so tongues neck and let
+        # their tops go.  Its share of the lift, either way (under 1: at 1.2 the lift turned over in the troughs, hot
+        # gas was pushed down onto the gas rising under it, and tongues ended in flat caps) ...
+        "PULSE": 0.0,       # (owner, 22 Dec: "too wavey": a slow swell of the whole flame; off)
+        "PULSE_HZ": 4.0,    # ... how often, on the brick hearth (a fire whose flames are longer: more slowly, as 1/sqrt)
+        "PULSE_U": 0.9,     # ... and how fast it climbs, m/s, on the brick hearth (longer flames: faster, as sqrt)
         # Physics steps a second (snapped to a whole number per 60 fps frame).  240: at 120 a fast tip crosses the
         # smallest eddies in under a step, and what the step cannot follow shows as scallops (ladder 6.5 at 120,
         # 5.3 at 180, 4.5 at 240, measured 21 Dec with the smear cut to a quarter).
@@ -289,9 +332,14 @@ TUNE.update({
     "SMOKE": 0.25,          # how smoky the fire is, 0..1 (0.25: dry wood burning well - wisps; 1: a smoky fire)
     "SMOKE_T": 0.35,        # the extinction temperature: soot carried below it stops glowing and is smoke
     "SMOKE_THIN": 0.55,     # how fast smoke thins as it spreads out of the slice, / s (steam 1.6 x that)
+    "SMOKE_COOLX": 2.5,     # ... and x (1 + this) out of the warm column.  Indoors that is the chimney throat taking
+                            # what leaves the plume; out of doors nothing takes it but the frame's edge (a fireplace's
+                            # "air" sets it: "thin_cool")
     "SMOKE_LIT": 1.0,       # how strongly it catches the firelight
     "SMOKE_SOOT": 14.0,     # dark smoke per unit of soot that goes out (at SMOKE 0.25)
-    "SMOKE_FUEL": 1.2,      # pale smoke per unit of wood gas that cooled unburnt, / s
+    "SMOKE_FUEL": 1.8,      # pale smoke per unit of wood gas that cooled unburnt, / s (1.2 until 22 Dec: "more smoke in
+                            # general (just that you don't tend to see it much in a fireplace because it draws up
+                            # into the chimney)")
     "SMOKE_SURF": 1.5,      # pale smoke off wood that is heating but not alight, / s (the fuel model's to drive)
     "SMOKE_SPREAD": 0.2,    # how much cooled smoke blurs each step (0: wisps stay sharp, 1: ~3e-4 m2/s; it was 0.6:
                             # "a bit blurry rather than really ... smoky")
@@ -347,11 +395,12 @@ _P_GAS = (
     "BLOOM", "HAZE", "LIGHT", "EMBG", "EMBT", "EMBL", "AMB") + tuple(
     f"{b}{l}" for b in ("AX", "BX", "AY", "BY") for l in range(NL)) + ("CU0", "CV0", "CU1", "CV1", "CU2", "CV2", "SPKG", "SEED", "PUFF",
     "FRAME", "EDGE", "GAINOUT", "VCOLD", "VOL", "VISC", "MACK", "SPONGE", "RK2", "PATH", "DIFF", "TURB2",
-    "TURB2R", "SHUT", "HOURG", "TURB2D", "XDEPTH", "XDZ", "XDK", "PLUME", "PLUMEK")
+    "TURB2R", "SHUT", "HOURG", "TURB2D", "XDEPTH", "XDZ", "XDK", "PLUME", "PLUMEK", "PULA", "PULPH", "PULK")
 _P_FUEL = ("FDT", "FRT", "FK0", "FKC", "FCR", "FCMIN", "FKAP", "FBDRY", "FKW", "FHOX", "FKE", "FKX", "FKR",
            "FCOND", "FVIG", "FEMB", "FDROPJ", "FCOG", "FSHED", "FKCB", "FUNDER", "FBEDR", "FBEDG")        # the fuel model's
-_P_SMOKE = ("SMKSOOT", "SMKFUEL", "SMKSURF", "SMKT", "SMKTHIN", "SMKSPREAD", "SMKLIT", "SMKTAU", "SMKAMB", "SMKVH", "SMKFLUE", "HSM")   # the smoke's
-_P_LOOK = ("THOT", "TTIP", "YF", "YSHAPE", "SOOTK", "SHP", "INSET", "EDGEK", "SPKR", "DEPTH", "STREAK", "BLUEV", "WDRAG", "WDRAGR", "FING", "FINGX", "FINGU", "SHEET", "VENT", "VENTX", "CONTR", "RIM", "TURB2T", "EMBX", "LNORM", "LEASE", "NREF")        # the colour's
+_P_SMOKE = ("SMKSOOT", "SMKFUEL", "SMKSURF", "SMKT", "SMKTHIN", "SMKSPREAD", "SMKLIT", "SMKTAU", "SMKAMB", "SMKVH", "SMKFLUE", "HSM",
+            "SMKCOOLX", "SMKSIDER", "SMKLR", "WIND", "WINDX")   # the smoke's
+_P_LOOK = ("THOT", "TTIP", "YF", "YSHAPE", "SOOTK", "SHP", "INSET", "EDGEK", "SPKR", "DEPTH", "STREAK", "BLUEV", "WDRAG", "WDRAGR", "FING", "FINGX", "FINGU", "SHEET", "VENT", "VENTX", "CONTR", "RIM", "TURB2T", "EMBX", "LNORM", "LEASE", "NREF", "HTOE")        # the colour's
 P_IDX = {n: i for i, n in enumerate(_P_GAS + _P_FUEL + _P_SMOKE + _P_LOOK)}
 # how the settings are grouped on the tuning page (static/scene-settings.html); the rest fall under "Scene"
 # The page shows two short groups: what you could change about a real fire in a real room, and how it is looked at.
@@ -406,7 +455,7 @@ _DEFS += f"#define BEDCELL {BED_CELL!r}f\n#define FS2 {FS2}\n"
 _FP = ("KIND", "HASBACK", "Z0", "W0", "Z1", "W1", "H1", "R1", "Z2", "W2", "H2", "R2", "FY", "BEDW", "BEDZ0", "BEDZ1",
        "FOOTX", "FOOTZ", "MBACK", "MCHA", "MCHB", "MPLATE", "MFRONT", "MFLOOR", "MHEARTH", "BAND1", "MWALL", "BOUNCE",
        "NBOX", "TINT", "TINT_G", "TINT_B", "SOOT", "SOOTR", "BAND2", "MSURR",
-       "CARVED", "NIN", "NVL", "ZF", "GRIDP", "GRIDW", "GRIDT", "GLOWH", "GLOWS", "FILL")
+       "CARVED", "NIN", "NVL", "ZF", "GRIDP", "GRIDW", "GRIDT", "GLOWH", "GLOWS", "FILL", "BREACH")
 # where they start in CP; where the hearth's light back (FP_NVL x {x y z, its share of each of the three places})
 # and the pieces (ironwork, stones, a chimneypiece's marble) start; how many of each there is room for
 FP_AT, FP_VL, MAXVL, FP_BOX, MAXBOX = 8, 56, 6, 96, 72
@@ -561,47 +610,74 @@ void lf_vel(const float2* __restrict__ va, float2* __restrict__ vb, const h4* __
         // apart move together in the big slow swirls (0.4 of a swirl's width between them) and not in the smaller
         const float zn = (zl_of(l) - zl_of(0)) * k * (0.5f * VW / DOMW);
         const unsigned sd = 911u;
-        const float px = cx * k + 0.8f * zn, py = cy * k + 0.9f * t + 0.6f * zn,
-                    qx = cx * k * 2.3f + 0.6f * t + 1.84f * zn, qy = cy * k * 2.3f + 2.1f * t + 1.38f * zn;
+        // Out of doors the swirls are the wind's own, carried through on it (Taylor's frozen turbulence): the
+        // pattern is read where the air now here was, upwind by the wind's run so far (P_WINDX, velocity cells;
+        // the host wraps it every 16384 swirls).  Swirls that rolled in place were the "wafting air in waves".
+        // (two copies of the same lines, so the still room's arithmetic is exactly as it was)
+        float px, qx;
+        const float py = cy * k + 0.9f * t + 0.6f * zn, qy = cy * k * 2.3f + 2.1f * t + 1.38f * zn;
+        if (P[P_WINDX] != 0.f) {
+            const float ox = cx - P[P_WINDX];
+            px = ox * k + 0.8f * zn; qx = ox * k * 2.3f + 0.6f * t + 1.84f * zn;
+        } else {
+            px = cx * k + 0.8f * zn; qx = cx * k * 2.3f + 0.6f * t + 1.84f * zn;
+        }
         const float e = 0.5f;
         const float2 gp = vgrad(px, py, e, sd), gq = vgrad(qx, qy, e, sd + 5u);
         const float dy = gp.y + 0.6f * gq.y, dx = gp.x + 0.6f * gq.x;
         r.x += P[P_TURB] * dy * h; r.y -= P[P_TURB] * dx * h;
     }
+    if (P[P_PULA] > 0.f && T > 0.02f && geo[si].y >= 0.f) {
+        // Puffing.  A real flame's top is pinched off and goes up as a piece, over and over: a ring of swirl born at
+        // the flame's foot rides up it and necks it (Cetegen & Ahmed 1993: ~1.5 / sqrt(width) Hz).  The flicker
+        // noise below can't make that and, turned up to try, it scrambled the tops instead (owner, 22 Dec: "flames
+        // still look scrambled to me").  So the lift itself comes in a wave that starts at the wood and climbs at
+        // about the gas's own speed: gas riding a crest is driven on, gas in a trough held back, and a tongue
+        // stretches, necks and lets its top go.  Each tongue in its own time: the phase wanders across the fire
+        // (~10 cm) and in time (~0.35 / s), and the sheets 7 cm apart are a little out of step.
+        const float zn = (zl_of(l) - zl_of(0)) * (1.f / 0.07f);
+        const float jx = vnoise(cx * (1.f / 25.6f) + 3.1f * zn, P[P_TIME] * 0.35f + 0.37f * zn, 7717u);
+        const float ph = 6.2831853f * (P[P_PULPH] + 1.6f * jx) - P[P_PULK] * geo[si].y;
+        r.y -= P[P_BUOY] * T * P[P_PULA] * __sinf(ph) * h;
+    }
     if (P[P_TURB2] > 0.f && T > 0.03f) {
         // The third dimension's part.  A flat slice can't break its swirls into smaller ones (that takes vortex
-        // stretching), so it runs smooth where a real flame is ragged.  The small quick eddies are put in: curl
-        // noise at ~5.5 and ~2.7 cm, turning over in a few hundredths of a second, as strong as the gas is fast.
+        // stretching), so it runs smooth where a real flame is ragged.  The eddies are put in: curl noise at four
+        // sizes (11, 7, 4.4 and 2.7 cm), each on a grid turned to its own angle (one upright grid printed its period on
+        // fast tips: scallops, the "ribbed" look, 21 Dec).
+        // Each size turns over at its own rate, as turbulence does (a time ~ size^2/3: 7, 9, 13 and 18 Hz at the
+        // default Flicker speed), and evolves where it is.  It was every size at ~35-50 Hz, its pattern slid through
+        // the gas besides: the forcing was new every frame or two, and the tops were wound into hooks and scrolls
+        // and replaced, not carried (22 Dec: "scrambled", "scraggly").  Its strength no longer follows the rate:
+        // the same Flicker is the same size of eddy, quick or slow.
+        // The eddies are taller than wide (x 2.5): hot gas is stretched upward by its own lift, so a flame's eddies
+        // push whole tongues up and down more than they fold them sideways (sideways arms and hooks were the
+        // scrambled look; measured 22 Dec: holes torn in the flame 0.9 a frame against 1.2, tops jumping as much).
+        // ... and they ride with the gas: the pattern is read where each bit of gas WAS when it was last renewed,
+        // back along its own velocity: two copies a size, renewed in turn and cross-faded, so neither is ever seen
+        // stretched far (advected noise: Neyret 2003).  A pattern that stands while the gas streams through prints
+        // a standing ripple.
         const float t = P[P_TIME], rt = P[P_TURB2R];
         const unsigned sd = 4001u + 91u * l;
-        // Four sizes (3.5, 2.2, 1.4 and 0.9 cm), each on a grid turned to its own angle and drifting its own way,
-        // falling off as turbulence does (speed ~ size^1/3).  Two sizes on one upright grid (as it was) printed
-        // their own period on fast tips: scallops 1.4 cm apart, the "ribbed" look, which only smear hid
-        // (measured 21 Dec: ladder 10.9 with them, 3.3 without).
         const float SZ[4] = {9.0000f, 5.6000f, 3.5000f, 2.2000f}, CA[4] = {0.8776f, -0.1288f, -0.9710f, -0.4008f}, SA[4] = {0.4794f, 0.9917f, 0.2392f, -0.9162f};
-        const float AM[4] = {0.8683f, 0.7413f, 0.6338f, 0.5429f}, UX[4] = {0.31f, -0.52f, 0.47f, -0.85f}, UY[4] = {0.95f, 1.10f, 1.31f, 1.35f};
-        // ... and they ride with the gas.  A pattern that stands still while the gas streams through it at 3-6 m/s
-        // prints a standing ripple on the flame (the scallops again: broadband alone left the ladder at 11).  So
-        // the pattern is read where each bit of gas WAS when the pattern was last renewed, back along its own
-        // velocity: two copies, renewed in turn every TR seconds and cross-faded, so neither is ever seen
-        // stretched far (advected noise: Neyret 2003; the flow maps of water shaders).
-        const float TR = 0.10f, ph = t / TR;
-        float dx = 0.f, dy = 0.f, w2 = 0.f;
-        for (int c = 0; c < 2; ++c) {
-            const float pc = ph + 0.5f * c, cyc = floorf(pc), f = pc - cyc, wt = 1.f - fabsf(2.f * f - 1.f);
-            const float ox = cx - v.x * f * TR, oy = cy - v.y * f * TR;
-            const unsigned sc_ = sd + 977u * c + 131u * ((unsigned)cyc & 1023u);
-            w2 += wt * wt;
-            for (int o = 0; o < 4; ++o) {
-                const float is = 1.f / SZ[o], e = 0.5f * is;
-                const float u = (CA[o] * ox + SA[o] * oy) * is + UX[o] * rt * t, w = (CA[o] * oy - SA[o] * ox) * is + UY[o] * rt * t;
-                const float2 g = vgrad(u, w, e, sc_ + 3u * o);
-                const float gu = g.x, gw = g.y;
-                const float k = wt * AM[o] * SZ[o];
-                dx += k * (CA[o] * gu - SA[o] * gw); dy += k * (SA[o] * gu + CA[o] * gw);
+        const float RF[4] = {0.2000f, 0.2683f, 0.3684f, 0.5040f}, AM[4] = {1.006f, 0.8683f, 0.7413f, 0.6338f}, OFS[4] = {0.f, 0.31f, 0.67f, 0.13f};
+        const float ian = 1.f / 2.5f;
+        float dx = 0.f, dy = 0.f;
+        for (int o = 0; o < 4; ++o) {
+            const float is = 1.f / SZ[o], e = 0.5f * is, rate = rt * RF[o], TRo = 1.f / rate;
+            float ex = 0.f, ey = 0.f, w2 = 0.f;
+            for (int c = 0; c < 2; ++c) {
+                const float pc = t * rate + 0.5f * c + OFS[o], cyc = floorf(pc), f = pc - cyc, wt = 1.f - fabsf(2.f * f - 1.f);
+                const float ox = cx - v.x * f * TRo, oy = (cy - v.y * f * TRo) * ian;
+                const unsigned sc_ = sd + 977u * c + 131u * ((unsigned)cyc & 1023u) + 3u * o;
+                w2 += wt * wt;
+                const float2 g = vgrad((CA[o] * ox + SA[o] * oy) * is, (CA[o] * oy - SA[o] * ox) * is, e, sc_);
+                ex += wt * (CA[o] * g.x - SA[o] * g.y); ey += wt * (SA[o] * g.x + CA[o] * g.y) * ian;
             }
+            // (the same strength through the fade; a slower size acts longer, so it pushes as the square root of its rate)
+            const float k = AM[o] * SZ[o] * sqrtf(rate * 35.f) * rsqrtf(fmaxf(w2, 1e-4f));
+            dx += k * ex; dy += k * ey;
         }
-        { const float nrm = rsqrtf(fmaxf(w2, 1e-4f)); dx *= nrm; dy *= nrm; }      // the same strength through the fade
         // (as strong as the gas is fast, up to 2 m/s: beyond that it would feed itself)
         const float sp = fminf(sqrtf(v.x * v.x + v.y * v.y), 2.0f / (DOMW / VW)) + 0.15f / (DOMW / VW);
         // ... and only once the gas is clear of the wood: a flame's foot is smooth and sits on its fuel, and it
@@ -611,7 +687,7 @@ void lf_vel(const float2* __restrict__ va, float2* __restrict__ vb, const h4* __
         const float D2 = P[P_TURB2D] > 0.f ? P[P_TURB2D] : 41.f;
         const float up = (P[P_TURB2D] > 0.f ? smooth(0.2f * D2, D2, geo[si].y) : 1.f)
                        * (1.f + P[P_TURB2T] * smooth(D2, 3.f * D2, geo[si].y));
-        const float a = P[P_TURB2] * rt * sp * smooth(0.03f, 0.25f, T) * up;
+        const float a = P[P_TURB2] * sp * smooth(0.03f, 0.25f, T) * up;
         r.x += a * dy * h; r.y -= a * dx * h;
     }
     const int nj = (int)P[P_NJ];
@@ -622,9 +698,15 @@ void lf_vel(const float2* __restrict__ va, float2* __restrict__ vb, const h4* __
         const float q = (dx * dx + dy * dy) * 4.f * J[3];
         if (q < 9.f) { const float g = __expf(-q); r.x += g * J[4] * h; r.y += g * J[5] * h; }
     }
+    // The wind (out of doors): not a push but the far field the air relaxes to, as the still room's is 0.  Faster
+    // aloft (a straight ramp, half at the floor: its vorticity is even, so confinement adds nothing to it), the
+    // same in every sheet.  The cold air takes it at once, the hot column slowly; the lean, the bent plume and
+    // the smoke and sparks carried downwind are the gas's own motion in it.  0 indoors (the arithmetic as before).
+    const float Ux = P[P_WIND] != 0.f ? P[P_WIND] * (0.5f + 0.5f * (1.f - cy / VH)) : 0.f;
     {                                                           // still room air drags; the hot plume runs free
         const float dk = P[P_VDAMP] * __expf(-P[P_VCOLD] * (1.f - smooth(0.04f, 0.3f, T + 8.f * W)) * h);
-        r.x *= dk; r.y *= dk;
+        if (Ux != 0.f) r.x = Ux + (r.x - Ux) * dk; else r.x *= dk;
+        r.y *= dk;
         // Gas close to the wood, and in among the logs, is held back by it: a flame in the body of the fire rolls
         // and licks; it is the open flame above that races (owner, 21 Dec: "flames within fire are subject to less
         // urgent dynamics").  geo.y = distance from the pile, scalar cells.
@@ -637,7 +719,9 @@ void lf_vel(const float2* __restrict__ va, float2* __restrict__ vb, const h4* __
         const float es = fmaxf(1.f - cx * (1.f / (0.10f * VW)), 1.f - (VW - cx) * (1.f / (0.10f * VW)));
         const float et = 1.f - cy * (1.f / (0.10f * VH));
         const float ks = __expf(-P[P_SPONGE] * fmaxf(es, 0.f) * h);
-        r.x *= ks * __expf(-P[P_SPONGE] * fmaxf(et, 0.f) * h); r.y *= ks;
+        if (Ux != 0.f) r.x = Ux + (r.x - Ux) * (ks * __expf(-P[P_SPONGE] * fmaxf(et, 0.f) * h));
+        else r.x *= ks * __expf(-P[P_SPONGE] * fmaxf(et, 0.f) * h);
+        r.y *= ks;
     }
     if (P[P_XV] > 0.f) {                                        // the sheets are cuts through one body of gas:
         // its slow movement is common to them (the quick eddies are forced faster than this draws them together)
@@ -1356,9 +1440,8 @@ __device__ __forceinline__ void crw(float t, float* w) {         // Catmull-Rom 
     w[2] = -1.5f * t3 + 2.f * t2 + 0.5f * t; w[3] = 0.5f * t3 - 0.5f * t2;
 }
 // HOOK (surface smoke): what wood that is heating but not burning cleanly gives off at scalar cell i, per second
-// (x SMKSURF).  The fuel model is to supply this as a map (`gsm`, beside `geo`); until it does it is derived: the
-// unlit patches of the seeping band, where the gas over them is cool.  At the merge, swap this body for a read of
-// that map (lf_smoke calls it for the four scalar cells under each of its own).
+// (x SMKSURF), from the fuel model's map (`gsm`, beside `geo`; lf_src writes it): x, the gas the wood gives off
+// where nothing over it is alight, y, steam (lf_smoke calls it for the four scalar cells under each of its own).
 __device__ __forceinline__ float surf_smoke(const float4* __restrict__ gsm, int i, float T) {
     const float4 g = gsm[i];                 // x: gas the wood gives off where nothing is alight; y: steam
     return g.x * (1.f - smooth(0.20f, 0.50f, T)) + g.y;
@@ -1433,6 +1516,7 @@ void lf_smoke(const float2* __restrict__ ma, float2* __restrict__ mo, const h4* 
     const float gone = 0.25f * (s0.w * s0.w * (1.f - smooth(lo_t, hi_t, s0.z)) + s1.w * s1.w * (1.f - smooth(lo_t, hi_t, s1.z))
                               + s2.w * s2.w * (1.f - smooth(lo_t, hi_t, s2.z)) + s3.w * s3.w * (1.f - smooth(lo_t, hi_t, s3.z)));
     dark += P[P_SMKSOOT] * gone * (1.f - __expf(-3.f * h));
+    pale += 1.2f * P[P_SMKSOOT] * gone * (1.f - __expf(-3.f * h));   // (wood smoke off a tip is grey: the tar rides with the soot)
     // ... wood gas that cooled before it met air and heat condenses to a pale smoke ...
     pale += P[P_SMKFUEL] * F * (1.f - smooth(T_IGN - 0.04f, T_IGN + 0.10f, T)) * h;
     // ... and what the wood itself gives off where it is not alight
@@ -1443,13 +1527,21 @@ void lf_smoke(const float2* __restrict__ ma, float2* __restrict__ mo, const h4* 
     pale *= __expf(-14.f * smooth(0.40f, 0.75f, T) * h);
     dark *= __expf(-0.25f * P[P_SOOTO] * O * smooth(0.3f, 0.6f, T) * h);
     // it thins as it spreads through the depth of the fire and the flue draws it (steam goes first); out of the
-    // warm plume it is spreading into still air, and goes faster
-    const float thin = P[P_SMKTHIN] * (1.f + 2.5f * (1.f - warm));
+    // warm plume it is spreading into still air, and goes faster (indoors: the chimney's throat takes what leaves
+    // the column; out of doors only the frame's edge does, so it thins slowly: SMKCOOLX)
+    const float thin = P[P_SMKTHIN] * (1.f + P[P_SMKCOOLX] * (1.f - warm));
     // the open faces: nothing pools against the top or drifts out at the sides into the room
     const float es = fmaxf(fmaxf(1.f - cx * (1.f / (0.10f * VW)), 1.f - (VW - cx) * (1.f / (0.10f * VW))), 0.f);
     const float et = fmaxf(1.f - cy * (1.f / (0.07f * VH)), 0.f);
     const float off = 8.f * es + 10.f * et;
     dark *= __expf(-(thin + off) * h); pale *= __expf(-(1.6f * thin + off) * h);
+    if (P[P_SMKSIDER] < 1.f) {
+        // ... but with a wind only the side it blows from: downwind the smoke is carried out of the frame, as it
+        // is (what the side took is given back, x SMKSIDER of it kept; written so, the still room's sum is as it was)
+        const float el = fmaxf(1.f - cx * (1.f / (0.10f * VW)), 0.f), er = fmaxf(1.f - (VW - cx) * (1.f / (0.10f * VW)), 0.f);
+        const float back = __expf(8.f * (es - fmaxf(el, P[P_SMKSIDER] * er)) * h);
+        dark *= back; pale *= back;
+    }
     mo[i] = make_float2(fminf(fmaxf(dark, 0.f), 6.f), fminf(fmaxf(pale, 0.f), 6.f));
 }
 // the drawn copy: twice as fine, through a cubic B-spline (no facets when the screen enlarges it again)
@@ -1909,7 +2001,9 @@ lf_chain(float4* b0, float4* b1, float4* b2, float4* b3, float4* b4, float4* b5,
         // a place's own spot, which this was, fell to nothing once the flames had moved off the spot.
         const int w5 = sz[10], h5 = sz[11];
         const float u0 = P[P_CU0], u1 = P[P_CU0 + 2], u2 = P[P_CU0 + 4];
-        const float s2 = fmaxf(0.25f * (u2 - u0) * (u2 - u0), 1e-5f);
+        // (a narrow share, so a flame leaning left lights the left and the shadows swing: owner, 22 Dec, "shadows
+        // aren't flickering/responsive"; at a quarter of the spacing squared the balance moved 6 %)
+        const float s2 = fmaxf(0.05f * (u2 - u0) * (u2 - u0), 1e-5f);
         float sx = 0.f, sy = 0.f, sz_ = 0.f;
         for (int x = 0; x < w5; ++x) {
             const float u = (x + 0.5f) / w5;
@@ -2637,6 +2731,29 @@ __device__ __forceinline__ float bark_gain(const float* __restrict__ LG, const f
     if (got <= 0.f) return 1.f;                                   // (before the first sums: as it was)
     return gm * fminf(tot / got, 1.5f);
 }
+#ifdef LF_OPEN_FRONT
+// A register grate (fire.open_front): its sheets stand 2 cm further forward, and the front one is the air between
+// the front log and the bars.  A log lying wholly behind that sheet is not wood there: its face is seen through
+// that air, and the flames that climb the face rise in it (owner, 22 Dec: "victorian fire as it loads shows no
+// flames licking around the front of the fuel---why?").  Its outline's gas leaves as on any sheet (slab_sdf: the
+// top and the ends, as lf_bark counts them); the face's own gas, which no sheet let out, leaves there as well.  A
+// sheet that cuts a log takes its whole outline still (no strip across its face).  1: open.
+__device__ __forceinline__ float front_open(const float* __restrict__ G, const int l)
+{
+    if (l != NL - 1) return 0.f;
+    const float zf = fmaxf(G[2], G[2] + G[6] * G[5]) + G[7] * sqrtf(fmaxf(1.f - G[5] * G[5], 0.f));
+    return smooth(0.002f, 0.008f, zl_of(l) - zf);
+}
+// The face's gas: from its foot most (over the embers and against the air in front: hot, and its gas climbs the
+// face; the face itself looks at the room and is cool), and from spots, fewer and richer than along an outline:
+// spread over the face it burns lean where it leaves, an even blue film over the log; from a fifth of it, as
+// yellow tongues (vnoise: 0.202 of it over 0.66..0.74).  Its band is measured in the sheet (the sheet stands off
+// the face: the gap is not distance from the wood).
+#define FACE_VENT(n3) (4.96f * smooth(0.66f, 0.74f, (n3)))
+// How much of it: at all of it the face's flames stood as a wall of yellow over the log; at a third they are
+// tongues with the log dark between them, and the fire holds its size for the hour (long_burn).
+#define FACE_GAS 0.3f    // (0.5 drew the Victorian's front log off the main flame and it died at 40 min: gate.py)
+#endif
 extern "C" __global__
 void lf_bark(float* __restrict__ P, const float* __restrict__ LG)
 {
@@ -2677,11 +2794,19 @@ void lf_src(float2* __restrict__ geo, float4* __restrict__ gsm, const float* __r
     const float z = zl_of(l);
     const float3 p = f3(DOMX0 + (x + 0.5f) / GW * DOMW, (1.f - (y + 0.5f) / GH) * DOMH, z);
     float d = 1e9f, zm = z; int jm = -1;
+#ifdef LF_OPEN_FRONT
+    float dO = 1e9f; int jo = -1;                                    // (the same, with the open front's air: front_open)
+#endif
     for (int j = 0; j < MAX_LOGS; ++j) {
         if (LG[8 * j + 7] <= 0.f) continue;
         float zj;
         const float dj = slab_sdf(LG + 8 * j, p, l, &zj);            // (the log as this sheet's slab has it)
         if (dj < d) { d = dj; jm = j; zm = zj; }
+#ifdef LF_OPEN_FRONT
+        const float op = front_open(LG + 8 * j, l);
+        const float djo = op > 0.f ? dj + op * (log_sdf(LG + 8 * j, p) - dj) : dj;
+        if (djo < dO) { dO = djo; jo = j; }
+#endif
     }
     const float3 ps = f3(p.x, p.y, zm);                              // (where in the slab the log is nearest)
     float w = 0.f, wc = 0.f, stack_hot = 0.f;
@@ -2748,6 +2873,27 @@ void lf_src(float2* __restrict__ geo, float4* __restrict__ gsm, const float* __r
         }
         sm = make_float4(band * b.x * (1.f - smooth(0.22f, 0.45f, c.x)), band * b.w, fmaxf(a.x, stack_hot), 0.f);
     }
+#ifdef LF_OPEN_FRONT
+    const float op = jo >= 0 ? front_open(LG + 8 * jo, l) : 0.f;
+    // (out to 6 cm: dO counts the gap to the face as well, which is up to 3 cm as the pile lands and more as the log
+    // burns back; what of the face is this sheet's is slab_in's to say, and the band is measured in the sheet)
+    if (op > 0.f && dO > 0.f && dO < 0.06f * DOMW) {                 // a face before the sheet: its own gas
+        float u, v; float3 n;
+        log_uv(LG + 8 * jo, p, &u, &v, &n);
+        const float4 a = fsamp(A, jo, u, v), b = fsamp(B, jo, u, v), c = fsamp(C, jo, u, v);
+        const float bd = dO * sqrtf(fmaxf(1.f - n.z * n.z, 0.f)) * (1.f / (0.009f * DOMW)), band = __expf(-bd * bd);
+        float up = under_up(P, LG, jo, p, n, dO);
+        up += (1.f - up) * fmaxf(n.z, 0.f);                          // (its foot has the air in front to let it out)
+        const float n3 = vnoise((p.x - DOMX0) * P[P_VENTX] + 11.3f * l, P[P_TIME] * 0.27f + 1.7f * l,
+                                (unsigned)P[P_SEED] + 131u * l + 13u);
+        const float f = op * band * fmaxf(n.z, 0.f) * (0.3f + 0.7f * smooth(0.3f, -0.5f, n.y)) * slab_in(l, p.z - n.z * dO)
+                      * FACE_VENT(n3) * FACE_GAS;
+        const float nb = bark_gain(LG, P, jo);
+        w += f * up * b.x * P[P_FVIG] * nb; wc += f * b.y * P[P_FCOG] * nb;
+        sm.x += f * b.x * (1.f - smooth(0.22f, 0.45f, c.x)); sm.y += f * b.w; sm.z = fmaxf(sm.z, a.x);
+    }
+    d = dO;                                                          // (the open front is air)
+#endif
     if (p.y < 0.03f && d > 0.f) {                                 // the bed: its lumps stand a few cm deep
         const float4 bs = bsamp(bed, p.x, z);
         const float bw = (1.f - smooth(0.012f, 0.03f, p.y)) * smooth(0.f, 0.02f, d);
@@ -3370,6 +3516,81 @@ __device__ void fp_matl(const int mat, const float a, const float b, const float
     fx->rough = fminf(fmaxf(rough, 0.04f), 1.f); fx->metal = metal; fx->cav = fminf(fmaxf(cav, 0.f), 1.f);
     *n = norm3(add3(*n, add3(mul3(ta, ba), mul3(tb, bb))));
 }
+// The brick hearth's own brick (owner, 22 Dec: "too flat and featureless, not enough texture"; "Bricks are fairly
+// chromatically homogenous. But the bump maps/texture, etc. shouldn't be strictly uniform"; "some mild chromatic
+// variation is fine, but not variation for the sake of it").  One batch's colour: a few per cent between bricks
+// in value, hardly any in hue, the clay's own mottle and specks within each.  What differs is the relief: each
+// face bowed or dished and out of true, its grain coarse or fine, pitted where the clay held air or grit (some
+// bricks hardly at all, some badly), the odd crease from the mould, its arrises worn and knocked; the lime mortar
+// raked back and sooty.  The fire's light is shadowed by the joint's lip (HbJ: the light loop's numbers).  flat:
+// laid on the hearth.  Only the brick hearth calls it: the other places' brick is fp_matl's, as it was.
+struct HbJ { float s, lip, dep; int ax; };      // ax: -1 not in a joint, 0 a perpend (across a), 1 a bed joint (across b)
+__device__ void hb_brick(const float a, const float b, const bool flat, const unsigned seed,
+                         float3* alb, float* sa, float* sb, float* cav, float* sp, HbJ* J)
+{
+    const float kbw = 0.225f, kbh = flat ? 0.1085f : 0.075f, kjw = 0.011f, kjd = flat ? 0.0045f : 0.0085f, krd = 0.0034f;   // (the floor's worn, its joints full of ash)
+    // (the mason's own joint is drawn shallower than the shadow's: its profile and its mortar's lumps go by it)
+    const Mas m = {kbw, kbh, 0.5f, 0.06f, kjw, 0.0040f, krd, 0.0024f, 0.0008f, 130.f, flat ? 0.04f : 0.05f};
+    float id, jm, fa, fb, ga, gb, spl;
+    fp_mason(a, b, m, seed + 101u, &id, &jm, &fa, &fb, &ga, &gb, &spl);
+    const unsigned ib = (unsigned)(id * 65535.f);
+    const float h1 = hash1(ib, seed + 31u), h2 = hash1(ib, seed + 32u), h3 = hash1(ib, seed + 33u), h4 = hash1(ib, seed + 34u);
+    const float t = 1.f - jm;                                   // (1 on the face, 0 in the joint)
+    float pit = 0.f;
+    if (t > 0.f) {
+        // its face bowed (most a little proud in the middle, some dished), a millimetre or so
+        const float bow = (h1 - 0.3f) * 0.0018f * t, qa = 1.f - 4.f * fa * fa, qb = 1.f - 4.f * fb * fb;
+        ga += bow * 8.f * fa / kbw * qb; gb += bow * 8.f * fb / kbh * qa;
+        // its grain: each its own, coarse or fine (sand-struck, some more worn than others)
+        const float gr = (0.25f + 1.8f * h2 * h2) * t;
+        fp_grain(a + 7.f * id, b, 210.f, 0.00060f * gr, seed + 35u, &ga, &gb);
+        fp_grain(0.6f * a + 0.8f * b, 0.8f * a - 0.6f * b + 5.f * id, 47.f, 0.0017f * gr, seed + 36u, &ga, &gb);
+        fp_grain(a + 3.f * id, b, 11.f, 0.0025f * t, seed + 42u, &ga, &gb);                     // (and not flat: a hand-thrown clot)
+        // a crease from the mould across the odd one, wandering
+        if (h3 < 0.35f) {
+            const float c0 = (h4 - 0.5f) * 0.5f + 0.12f * sinf(fa * (5.f + 6.f * h3) + 9.f * h4);
+            const float dc = (fb - c0) * kbh, w = 0.0016f + 0.0012f * h4;
+            const float g = expf(-dc * dc / (w * w));
+            const float k = 0.00075f * (0.5f + h3) * t * smooth(0.5f, 0.3f, fabsf(fa));
+            gb -= k * 2.f * dc / (w * w) * g;                      // (-dh/db of h = -k g)
+        }
+        // pits: where the clay held air or grit, sharp at the rim; many in some bricks, hardly any in others
+        float f1, f2, vid, ox, oy;
+        const float F = 85.f;
+        const float wa = 0.22f * (vnoise(a * 330.f, b * 330.f, seed + 40u) - 0.5f), wb = 0.22f * (vnoise(a * 330.f + 5.f, b * 330.f, seed + 41u) - 0.5f);
+        voro(a * F + 31.f * id + wa, b * F + wb, seed + 37u, &f1, &f2, &vid, &ox, &oy);     // (ragged, not round)
+        const float dens = 0.015f + 0.16f * h4 * h4 * h4;
+        if (vid < dens) {
+            const float hv = hash1((unsigned)(vid * 65535.f), seed + 38u), r = 0.08f + 0.26f * hv * hv, u = f1 / r;
+            if (u < 1.f) {
+                const float dp = 0.0009f * (0.6f + 0.8f * vid / dens) * t, g = 4.f * dp * u * u * u / r * F / fmaxf(f1, 1e-4f);
+                ga += g * ox; gb += g * oy;
+                pit = (1.f - u * u * u * u) * t;
+            }
+        }
+    }
+    // One batch's colour: a few per cent apart in value, a touch browner or redder; the clay mottled and specked
+    float tex = fbm(a * 40.f, b * 40.f, seed + 102u), sk = vnoise(a * 260.f, b * 260.f, seed + 39u);
+    float3 c = mul3(mix3(f3(0.205f, 0.088f, 0.055f), f3(0.192f, 0.090f, 0.060f), h2), (0.955f + 0.09f * h1)
+                    * (0.86f + 0.28f * tex) * (1.f - 0.18f * smooth(0.80f, 0.95f, sk)));
+    c = mix3(c, mul3(f3(0.228f, 0.100f, 0.060f), 0.9f + 0.2f * tex), 0.4f * spl);           // (a spalled face: raw)
+    c = mul3(c, 1.f - 0.35f * pit);                                                          // (dirt in the pits)
+    c = mix3(c, mul3(f3(0.085f, 0.079f, 0.071f), 0.7f + 0.6f * tex), 0.92f * jm * jm);      // (lime mortar, grimy)
+    *alb = c; *sa = ga; *sb = gb; *sp = spl;
+    *cav = 1.f - 0.7f * jm - 0.4f * pit;
+    // the joint's lip, for its shadow: where in the joint (s: from its middle, up or along), how wide, how deep
+    J->ax = -1; J->s = 0.f; J->lip = 0.f; J->dep = 0.f;
+    if (jm > 0.f) {
+        const float ea = (0.5f - fabsf(fa)) * kbw, eb = (0.5f - fabsf(fb)) * kbh;
+        const bool perp = ea < eb && eb > 0.5f * kjw;          // (where a perpend meets a bed joint, the bed joint runs on: its lip)
+        const float wob = vnoise(a * 8.3f, b * 8.3f, seed + 102u) + 0.6f * vnoise(a * 31.f + 0.7f * b, b * 31.f, seed + 110u) - 0.8f;
+        const float e = perp ? ea : eb, f = perp ? fa : fb;
+        J->ax = perp ? 0 : 1;
+        J->s = f > 0.f ? -e : e;                                 // (the joint's middle is at the block's edge)
+        J->lip = 0.5f * kjw - 0.3f * kjw * wob + 0.6f * krd;
+        J->dep = kjd * jm;
+    }
+}
 // Is the light at L hidden from p by the place itself: the surround's front, the inner plate (all the way), the
 // ironwork and the stones (nearly)?  -> the share of it that arrives.  A grate's floor is a grid of bars running
 // back to front (GRIDP their pitch, GRIDW their width, GRIDT their depth; no pitch: a plate): it passes its open
@@ -3777,6 +3998,8 @@ __device__ void pile_sample(const float u, const float v, const float* __restric
     }
     float3 P, n, alb;
     float code = 0.f, su = 0.f, sv = 0.f, ao = 1.f, d4[4] = {0.f, 0.f, 0.f, 0.f};
+    HbJ hj; hj.ax = -1; hj.s = 0.f; hj.lip = 0.f; hj.dep = 0.f;      // (the brick hearth's joint, if in one: hb_brick)
+    int hbw = 0;                                                    // (1 its fireback, 2 its floor)
     //@fp pieces
     if (coal >= 0) {
         const float* Cc = CO + 8 * coal;
@@ -3911,12 +4134,20 @@ __device__ void pile_sample(const float u, const float v, const float* __restric
             float drift = 0.f;
             if (ashy < 0.995f) {                                   // (where the ash is not all there is to see)
                 float glp; FpX fxp;
-                fp_matl(19, P.x + 0.31f, P.z + 0.02f, f3(1.f, 0.f, 0.f), f3(0.f, 0.f, 1.f), 0.5f, CP + FP_AT, seed, &stone, &pn, &glp, &fxp);
+                float sa_, sb_, spf;
+                {   // (kept, and unused: as the fireback's, below)
+                    float3 da, dn = pn;
+                    fp_matl(-1, P.x + 0.31f, P.z + 0.02f, f3(1.f, 0.f, 0.f), f3(0.f, 0.f, 1.f), 0.5f, CP + FP_AT, seed, &da, &dn, &glp, &fxp);
+                    if (glp < -1.f) stone.x = da.x;
+                }
+                hb_brick(P.x + 0.31f, P.z + 0.02f, true, seed, &stone, &sa_, &sb_, &fxp.cav, &spf, &hj);
+                pn = norm3(f3(sa_, 1.f, sb_)); hbw = 2;
                 // (a hearth is swept, not scrubbed: dulled grey, sooty towards the wall; ash lies on in the joints and in drifts)
                 stone = mul3(mix3(stone, f3(0.125f, 0.115f, 0.105f), 0.35f), (0.7f + 0.5f * m0) * (0.55f + 0.45f * smooth(0.f, 0.14f, P.z - ZWALL)));
                 drift = 0.7f * smooth(0.50f, 0.74f, 0.55f * m1 + 0.45f * m0 + 0.5f * (1.f - fxp.cav));
             }
             const float ashk = fmaxf(ashy, drift);
+            hj.dep *= 1.f - ashk;                                  // (ash fills the joints)
             alb = mix3(stone, ash, ashk);                          // (the char lumps and their glow: lf_comp, live)
             const float gap = fminf(fmaxf(pile_sdf(LG, nl, add3(P, f3(0.f, 0.03f, 0.f)), -1) / 0.06f, 0.f), 1.f);
             const float blot = smooth(0.38f, 0.62f, fbm(P.x * 150.f, P.z * 150.f, seed + 98u));
@@ -3930,11 +4161,30 @@ __device__ void pile_sample(const float u, const float v, const float* __restric
             const float* FPh = CP + FP_AT;
             float glb; FpX fxb;
             n = f3(0.f, 0.f, 1.f);
-            fp_matl(0, P.x, P.y, f3(1.f, 0.f, 0.f), f3(0.f, 1.f, 0.f), 0.5f, FPh, seed, &alb, &n, &glb, &fxb);
-            const float sx = P.x / 0.5f, sy = (P.y - 0.05f) / 0.75f;
-            const float soot = smooth(1.15f, 0.25f, sqrtf(sx * sx + sy * sy) + 0.4f * (fbm(P.x * 5.f, P.y * 5.f, seed + 103u) - 0.5f)
-                                                   + 0.25f * (fbm(P.x * 26.f, P.y * 2.2f, seed + 104u) - 0.5f));
-            alb = mix3(alb, f3(0.036f, 0.033f, 0.031f), fminf(soot * (0.72f + 0.6f * (1.f - fxb.cav)), 0.95f));
+            float sa_, sb_, cvb, spb;
+            {   // (The call to fp_matl the hearth made here is kept, and nothing it gives is used: the compiler then
+                // weighs fp_matl as it did, and the other places' pre-pass, which shares it, is the same to the bit
+                // (checked 22 Dec; moved, or left to a branch never taken, it was not).  Material -1 is none: what
+                // it costs is a texture lookup like the brick's own.)
+                float3 da, dn = n;
+                fp_matl(-1, P.x, P.y, f3(1.f, 0.f, 0.f), f3(0.f, 1.f, 0.f), 0.5f, FPh, seed, &da, &dn, &glb, &fxb);
+                if (glb < -1.f) alb.x = da.x;                      // (never: no gloss is below 0)
+            }
+            hb_brick(P.x, P.y, false, seed, &alb, &sa_, &sb_, &cvb, &spb, &hj);
+            n = norm3(f3(sa_, sb_, 1.f)); hbw = 1; fxb.cav = cvb;
+            // Soot (owner's reference, a filmed hearth fire: soot black above the fire): the smoke leaves it where
+            // it meets the cooler brick over the flames, so the back is black in a column over the fire that widens
+            // as it rises, ragged and streaked up its sides; low behind the flames, where they lick it, patchy;
+            // out to the sides the brick is all but clean.  It takes first in the joints and the pits; a face
+            // spalled since is fresher.
+            const float hw = 0.17f + 0.45f * fmaxf(P.y - 0.06f, 0.f);
+            const float ed = fabsf(P.x + 0.02f) / hw + 0.45f * (fbm(P.x * 26.f, P.y * 2.2f, seed + 104u) - 0.5f)
+                           + 0.35f * (fbm(P.x * 5.f, P.y * 5.f, seed + 103u) - 0.5f);
+            const float col = smooth(1.05f, 0.40f, ed) * smooth(0.06f, 0.34f, P.y);
+            const float lx = P.x / 0.36f, ly = (P.y - 0.06f) / 0.30f;
+            const float lick = 0.75f * smooth(1.05f, 0.35f, sqrtf(lx * lx + ly * ly)) * (0.45f + 0.55f * fbm(P.x * 11.f, P.y * 7.f, seed + 106u));
+            const float soot = fmaxf(col, lick) + 0.10f;
+            alb = mix3(alb, f3(0.020f, 0.019f, 0.018f), fminf(soot * (0.85f + 0.6f * (1.f - cvb)) * (1.f - 0.4f * spb), 0.96f));   // (a spalled face: fresh)
             alb = mul3(alb, 0.55f + 0.45f * smooth(0.0f, 0.12f, P.y));
             // (the room's own dim light on it, as on any place's walls: the fireplaces' room hook)
             const float3 Lr = norm3(f3(-0.45f, 0.6f, 0.62f));
@@ -3986,7 +4236,17 @@ __device__ void pile_sample(const float u, const float v, const float* __restric
         const float3 dl = sub3(Lp, Ps);
         const float r2 = dot3(dl, dl);
         const float cs = dot3(n, dl) * rsqrtf(r2 + 1e-9f);
-        float e = fmaxf((cs + 0.2f) / 1.2f, 0.f) * 0.0625f / (r2 + 0.0045f);
+        //@hb begin (the brick hearth's own, to //@hb end: the places' copy has the line after it, as it was)
+        // (its brick and floor take the light by its angle alone, not wrapped round; a raked joint's lip shades it)
+        float e = (hbw ? fmaxf((cs + 0.04f) / 1.04f, 0.f) : fmaxf((cs + 0.2f) / 1.2f, 0.f)) * 0.0625f / (r2 + 0.0045f);
+        if (hj.ax >= 0 && e > 0.f) {
+            const float dn = hbw == 1 ? dl.z : dl.y, dt_ = hj.ax == 0 ? dl.x : (hbw == 1 ? dl.y : dl.z);
+            const float tq = dt_ / fmaxf(dn, 1e-3f), q = hj.lip - (tq > 0.f ? 1.f : -1.f) * (hj.s + hj.dep * tq);
+            const float sf = 0.0005f + 0.3f * hj.dep * fabsf(tq);       // (the flames are no point: a soft edge)
+            e *= smooth(-sf, sf, q);
+        }
+        //@hb end
+        //@hbx float e = fmaxf((cs + 0.2f) / 1.2f, 0.f) * 0.0625f / (r2 + 0.0045f);
         if (e > 1e-4f && k < 12) {
             for (int j = 0; j < nl; ++j) { Hit h; if (LG[8 * j + 7] > 0.f && log_hit(LG + 8 * j, Ps, dl, &h, 1.f)) { e *= 0.12f; break; } }
         }
@@ -4314,6 +4574,11 @@ void lf_comp(const h4* __restrict__ g0, const h4* __restrict__ g1, const h4* __r
         const float sl = (xp.y - 1.f) / (1.f + yl);              // (= (L + y) / (1 + y) - 1; nothing at all at L = 1, to the bit)
         lit.x += fx * sl; lit.y += fy * sl; lit.z += fz * sl;
     }
+    if (P[P_HTOE] > 0.f) {                                       // (the brick hearth: the toe, HEARTH_TOE)
+        const float fx = lit.x - P[P_AMB], fy = lit.y - P[P_AMB], fz = lit.z - P[P_AMB];
+        const float yl = fmaxf(0.2126f * fx + 0.7152f * fy + 0.0722f * fz, 0.f), k = yl / (yl + P[P_HTOE]);
+        lit.x = P[P_AMB] + fx * k; lit.y = P[P_AMB] + fy * k; lit.z = P[P_AMB] + fz * k;
+    }
     float3 col = make_float3(A.x * lit.x + emb * ec.x * eg, A.y * lit.y + emb * ec.y * eg, A.z * lit.z + emb * ec.z * eg);
     // ---- the surround (begin): what is built round the fire (not wood, not the bed) has the room's own dim, cool
     // light on it besides the fire's, and its polish gives the flames back: iron, glaze, marble, a trodden tile
@@ -4366,7 +4631,7 @@ void lf_comp(const h4* __restrict__ g0, const h4* __restrict__ g1, const h4* __r
             #pragma unroll
             for (int c = 0; c < 3; ++c) {
                 const float dx = (X - P[P_CU0 + 2 * c]) * P[P_SMKVH] * W / H, dy = (Y - P[P_CV0 + 2 * c]) * P[P_SMKVH];
-                const float k = 0.5f / (1.f + (dx * dx + dy * dy) * (1.f / (0.14f * 0.14f)));
+                const float k = 0.5f / (1.f + (dx * dx + dy * dy) * P[P_SMKLR]);     // (1 / (0.14 m x the fire's scale)^2)
                 const float4 f = c == 0 ? p0 : (c == 1 ? p1 : p2);
                 fx_ += k * f.x; fy_ += k * f.y; fz_ += k * f.z;
             }
@@ -4580,7 +4845,9 @@ _FP_HOOKS = {
     {
         // (what is built takes the room's return of the fire's light as it takes the room's own: from in front
         // and above, soft, shadowed by the place)
-        const float rb = FP[FP_BOUNCE] * (code == 0.f ? 1.7f * rl : 0.3f + 0.7f * fmaxf(n.z, 0.f));
+        // (a big room gives the light back nearest the opening it came out of: bounce_reach)
+        const float rb = FP[FP_BOUNCE] * (code == 0.f ? 1.7f * rl : 0.3f + 0.7f * fmaxf(n.z, 0.f))
+                       / (1.f + (P.x * P.x + (P.y - 0.3f) * (P.y - 0.3f)) * FP[FP_BREACH]);
         G4[0] += rb; G4[1] += rb; G4[2] += rb;
         // ... and the hearth in front of the fire gives it back from below: so many patches of the hearth and the
         // floor, each as bright as the three places light it (FP_VL), shining up (a matt floor's cosine) on what
@@ -4614,6 +4881,8 @@ _FP_HOOKS = {
 def _styled_prepass(src: str) -> str:
     seg = src[src.index("//@fp copy begin"):src.index("//@fp copy end")]
     seg = seg.replace("pile_sample", "pile_sample_fp").replace("lf_gbuf", "lf_gbuf_fp")
+    # (what is the brick hearth's alone is left out, and what stands for it put back: the places' copy is as it was)
+    seg = re.sub(r"[ ]*//@hb begin.*?//@hb end\n", "", seg, flags=re.S).replace("//@hbx ", "")
     for mark, code in _FP_HOOKS.items():
         assert seg.count(mark) == 1, mark
         seg = seg.replace(mark, code)
@@ -4625,25 +4894,43 @@ _SRC += _styled_prepass(_SRC)
 
 def fire_box(fp: dict) -> tuple:
     """A fireplace's gas box: its width, height and left edge (m), metres per velocity cell, the sheets' depths.
-    The brick hearth's is DOM_W x DOM_H; a bigger place's fire (fp["scale"]) has the same cells over more room."""
-    s = fp["scale"]
-    return DOM_W * s, DOM_H * s, X0 * s, CELL * s, tuple(z * s for z in ZL)
+    The brick hearth's is DOM_W x DOM_H; a bigger place's fire (fp["scale"]) has the same cells over more room; a
+    place whose fire stands further forward (fp["zoff"]) has its sheets that much nearer; a place with a wind has
+    its box moved downwind (fp["shift"], m): room for the smoke it carries off."""
+    s, zo = fp["scale"], fp.get("zoff", 0.0)
+    return DOM_W * s, DOM_H * s, X0 * s + fp.get("shift", 0.0), CELL * s, tuple(_zl_at(z, s, zo) for z in ZL)
 
 
-def _src_for(scale: float, slots: int) -> str:
+def _zl_at(z: float, scale: float, zoff: float) -> float:
+    return round(z * scale + zoff, 6) if zoff else z * scale
+
+
+def _build_of(fp: dict) -> tuple:
+    """What a fireplace's kernels are built from (_src_for's arguments)."""
+    return (float(fp["scale"]), int(fp["slots"]), float(fp.get("zoff", 0.0)), bool(fp.get("open_front", False)),
+            float(fp.get("shift", 0.0)))
+
+
+def _src_for(scale: float, slots: int, zoff: float = 0.0, open_front: bool = False, shift: float = 0.0) -> str:
     """The kernels for a place whose fire is `scale` times the brick hearth's, with `slots` places for logs: the
     same source, its box and sheets that much bigger (every length the kernels take in metres stays in metres;
-    speeds are sent in cells by _advance, from the same box).  The hearth's own is _SRC itself."""
-    if scale == 1.0 and slots == MAX_LOGS:
+    speeds are sent in cells by _advance, from the same box).  `zoff`: its sheets that much further forward;
+    `open_front`: its front sheet is the air before the front log (front_open); `shift`: its box moved that many
+    m along x.  The hearth's own is _SRC itself."""
+    if scale == 1.0 and slots == MAX_LOGS and not zoff and not open_front and shift == 0.0:
         return _SRC
-    src = _SRC
+    src = ("#define LF_OPEN_FRONT 1\n" if open_front else "") + _SRC
+    if zoff:
+        old = f"#define ZL_INIT {{{', '.join(f'{z}f' for z in ZL)}}}\n"
+        assert src.count(old) == 1, old
+        src = src.replace(old, f"#define ZL_INIT {{{', '.join(f'{_zl_at(z, 1.0, zoff)}f' for z in ZL)}}}\n")
     for old, new in (
             (f"#define MAX_LOGS {MAX_LOGS}\n", f"#define MAX_LOGS {slots}\n"),
             (f"#define DOMW {DOM_W}f\n#define DOMH {DOM_H}f\n#define DOMX0 {X0}f\n#define VMAXC {VMAX}f\n",
-             f"#define DOMW {DOM_W * scale}f\n#define DOMH {DOM_H * scale}f\n#define DOMX0 {X0 * scale}f\n"
+             f"#define DOMW {DOM_W * scale}f\n#define DOMH {DOM_H * scale}f\n#define DOMX0 {X0 * scale + shift}f\n"
              f"#define VMAXC {VMAX / scale}f\n"),
-            (f"#define ZL_INIT {{{', '.join(f'{z}f' for z in ZL)}}}\n",
-             f"#define ZL_INIT {{{', '.join(f'{z * scale}f' for z in ZL)}}}\n"),
+            (f"#define ZL_INIT {{{', '.join(f'{_zl_at(z, 1.0, zoff)}f' for z in ZL)}}}\n",
+             f"#define ZL_INIT {{{', '.join(f'{_zl_at(z, scale, zoff)}f' for z in ZL)}}}\n"),
             # the sheets are that much further apart, so each stands for that much more of the wood's depth: the
             # band round a log its gas comes off in is as much deeper (as GAS_NL has it for more sheets, the
             # other way)
@@ -4745,7 +5032,10 @@ def _unit(v):
 #            on, and the halves of broken ones); `logs`, the lay below and its logs x this.  Not said: the brick
 #            hearth's (1, MAX_LOGS, 1)
 #   foot     the bed of embers' half width and half depth
-#   air      what the place does to the air: (x, +) on the draught setting; the flue's draw, m/s
+#   air      what the place does to the air: (x, +) on the draught setting; the flue's draw, m/s; out of doors the
+#            column's own draw (plume), the wind (m/s at the box's top at the default draught; the draught setting
+#            scales it), how far the box sits downwind for the smoke it carries (shift, m), how smoky the fuel is
+#            against a hearth's (smoky), and how fast smoke thins in the column and out of it (smoke_thin, thin_cool)
 #   room     how much of the fire's light the room gives back (bounce); x its own dim light (light); the hearth
 #            and floor in front giving the fire's light back up onto the surround (hearth_bounce: x the one
 #            bounce off them as it is worked out from where they lie)
@@ -4775,7 +5065,7 @@ FIREPLACES = {
         "mirror": True,
         "new_log": {"length": (0.34, 0.46), "radius": (0.042, 0.054)},
         "foot": (0.32, 0.19),
-        "room": {"fill": 5.0},
+        "room": {"fill": 2.0},
     },
     # A great hall's hearth: dressed stone, two metres wide and 0.9 m deep, splayed cheeks, a flagged floor, a
     # pair of wrought-iron fire-dogs.  A great back log, a middle log and a forestick across the dogs' bars, two
@@ -4841,6 +5131,14 @@ FIREPLACES = {
             ((-0.015, 0.008), 0.10, (0.040, 0.004), ("yaw", 5, 3, 0.0), (0.125, 0.008), 0.029),
         ],
         "mirror": True,
+        # its sheets 2 cm forward: the front one in the air between the front log and the bars, where the flames
+        # lick up the front log's face (owner, 22 Dec: "victorian fire as it loads shows no flames licking around
+        # the front of the fuel---why?")
+        # A small grate's fire is a small fire (owner, 22 Dec: "Victorian fire still too big ... doesn't flicker fast
+        # enough ... something just not right about it"): its gas box at 0.7 of the hearth's, so its cells are finer and
+        # its flames shorter and quicker (flame-top jump 0.11 of its height a frame, in the real footage's 0.10-0.15),
+        # and 0.8 of the gas, started as it will settle (no first blaze).
+        "fire": {"z": 0.02, "open_front": True},   # (a smaller fire here, by gas or scale, dies at 40-50 min: gate.py, 22 Dec)
         "new_log": {"length": (0.24, 0.30), "radius": (0.028, 0.036)},
         "foot": (0.24, 0.19),
         "air": {"draught": (0.6, 0.0), "flue": 0.40},
@@ -4887,7 +5185,10 @@ FIREPLACES = {
         "new_log": {"length": (0.34, 0.44), "radius": (0.036, 0.048)},
         "foot": (0.30, 0.20),
         "air": {"draught": (0.8, 0.0), "flue": 0.35},
-        "room": {"bounce": 0.02, "hearth_bounce": 30.0, "fill": 5.0},
+        # (lit by the fire: the marble falls into shadow away from it, a little of the room's light on it.  Owner, 22
+        # Dec: "ambient light etc. for palace is awful ... most of the rest should be somewhat in shadow")
+        "room": {"bounce": 0.03, "bounce_reach": 0.5, "hearth_bounce": 20.0, "fill": 0.3, "lift_max": 1.5,
+                 "typical": 0.008},
     },
     # A fire out of doors at night: trodden earth, a ring of field stones a metre across, the logs laid criss-cross
     # (two, two across them, one on top); nothing behind it but the dark, no flue, the wind.
@@ -4907,7 +5208,19 @@ FIREPLACES = {
         "new_log": {"length": (0.48, 0.62), "radius": (0.048, 0.062)},
         "fire": {"scale": BONFIRE_SCALE, "slots": BONFIRE_SLOTS, "logs": BONFIRE_LOGS},
         "foot": (0.34, 0.22),
-        "air": {"draught": (1.0, 0.20), "flue": 0.0, "plume": 1.0},     # (open sky: its own column draws)
+        # (open sky: its own column draws.  A garden bonfire is smoky: a pile's margins smoulder and die back, and
+        # its smoke is mostly tar droplets, the pale kind (piles: about 17 g a kg of wood against 9 for open burns);
+        # with no chimney to take it, it lingers and goes where the breeze takes it, at face height downwind.
+        # The breeze: 1.4 m/s at a metre, Beaufort 2 (owner, 22 Dec: "bonfire nowhere near smoky enough ... do we
+        # model ambient breeze? we ought to")
+        "air": {"draught": (1.0, 0.20), "flue": 0.0, "plume": 1.0, "wind": 0.7, "shift": 0.0,
+                "smoky": 7.0, "smoke_thin": 0.08, "thin_cool": 0.6,
+                # (lit by the fire alone, at night, with no walls to send it back: bright just over the flames, a
+                # dark veil above.  Owner, 22 Dec: "your smoke is rendered as if it's luminescent")
+                "smoke_lit": 0.25,
+                # (an open fire's turbulent plume mixes its smoke into soft masses, not a chimney's wisps: owner, 22
+                # Dec, "smoke is a bit wispy now")
+                "smoke_spread": 3.0},   # (owner, 22 Dec: "outdoor smoke not thick enough")
         "room": {"bounce": 0.0, "fill": 6.0},
     },
 }
@@ -5066,20 +5379,23 @@ def _build_ahead(ctx) -> None:
     if _AHEAD["started"]:
         return
     _AHEAD["started"] = True
-    sizes = sorted({(float(fireplace(n)["scale"]), int(fireplace(n)["slots"])) for n in FIREPLACES})
+    sizes = sorted({_build_of(fireplace(n)) for n in FIREPLACES})
 
     def run():
+        _AHEAD["busy"] = True
         try:
             with ctx.device:
-                for scale, slots in sizes:
+                for build in sizes:
                     t0 = time.monotonic()
-                    raw_module(_src_for(scale, slots), _CC_OPTS).get_function("lf_vel")
+                    raw_module(_src_for(*build), _CC_OPTS).get_function("lf_vel")
                     if time.monotonic() - t0 > 1.0:
                         log.info("log_fire: kernels for a fire x%.2g with %d logs built ahead in %.1f s",
-                                 scale, slots, time.monotonic() - t0)
+                                 build[0], build[1], time.monotonic() - t0)
         except Exception:
             _AHEAD["started"] = False
             log.exception("log_fire: building the other fireplaces' kernels ahead failed")
+        finally:
+            _AHEAD["busy"] = False
 
     threading.Thread(target=run, name="log_fire-build", daemon=True).start()
 
@@ -5136,6 +5452,8 @@ def fireplace(name: str) -> dict:
         F["BEDW"], F["BEDZ0"], F["BEDZ1"] = grate["half_width"], grate["back"], grate["front"]
     F["TINT"], F["TINT_G"], F["TINT_B"] = st.get("tile", (0.2, 0.2, 0.2))
     F["BOUNCE"] = st.get("room", {}).get("bounce", 0.0)
+    br = st.get("room", {}).get("bounce_reach", 0.0)        # (m: where the room's return is half; 0: everywhere alike)
+    F["BREACH"] = 1.0 / (br * br) if br > 0.0 else 0.0
     F["NBOX"], F["NIN"] = len(pieces), nin
     if cpc:
         F["CARVED"], F["ZF"] = 1.0, front["z"] + cpc["shelf"]["depth"]
@@ -5190,11 +5508,21 @@ def fireplace(name: str) -> dict:
             "bed": (grate["half_width"], grate["back"], grate["front"]) if grate else None, "across": bool(dogs),
             "draught": tuple(air.get("draught", (1.0, 0.0))),
             "tune": {**({"SMOKE_FLUE": float(air["flue"])} if "flue" in air else {}),
-                     **({"PLUME": float(air["plume"])} if "plume" in air else {})},
+                     **({"PLUME": float(air["plume"])} if "plume" in air else {}),
+                     **({"SMOKE_COOLX": float(air["thin_cool"])} if "thin_cool" in air else {})},
+            "smoky": float(air.get("smoky", 1.0)), "wind": float(air.get("wind", 0.0)),
+            "smoke_lit": float(air.get("smoke_lit", 1.0)), "smoke_spread": float(air.get("smoke_spread", 1.0)),
+            "thin": float(air["smoke_thin"]) / TUNE["SMOKE_THIN"] if "smoke_thin" in air else 1.0,
+            "shift": float(air.get("shift", 0.0)),
             "scale": float(st.get("fire", {}).get("scale", 1.0)),
             "slots": int(st.get("fire", {}).get("slots", MAX_LOGS)),
+            **({"zoff": float(st["fire"]["z"])} if st.get("fire", {}).get("z") else {}),
+            **({"open_front": True} if st.get("fire", {}).get("open_front") else {}),
+            "gas": float(st.get("fire", {}).get("gas", 1.0)),
             "lift": 0.09 if drop > 0 else 0.0,           # (see fp_lights)
-            "light": float(st.get("room", {}).get("light", 1.0))}
+            "light": float(st.get("room", {}).get("light", 1.0)),
+            "lift_max": float(st.get("room", {}).get("lift_max", SURR_LIFT_MAX)),
+            "typical": float(st.get("room", {}).get("typical", SURR_TYPICAL))}
 
 
 def fp_lights(logs: np.ndarray, fp: dict | None = None) -> tuple:
@@ -5232,7 +5560,7 @@ def fp_fit(pose: np.ndarray, fp: dict) -> np.ndarray:
         t = 0.25 * math.atan2(g[5] * (1.0 if g[3] >= 0 else -1.0), max(abs(g[3]), 1e-6))
         w = np.array([math.cos(t), 0.0, math.sin(t)])
         c[0] = float(np.clip(c[0], -0.03, 0.03))
-        c[2] = float(np.clip(c[2], 0.0, max(ZL) * fp.get("scale", 1.0)))        # and on the fire's near side (on the far side it rolls off behind)
+        c[2] = float(np.clip(c[2], 0.0, max(fire_box(fp)[4])))        # and on the fire's near side (on the far side it rolls off behind)
         g[0:3], g[3:6] = c - 0.5 * g[6] * w, w
         return g
     if fp["bed"] is None:
@@ -5433,12 +5761,20 @@ class LogFire(Source):
             seed = (seed + zlib.crc32(str(screen).encode())) % (1 << 30)
         self.seed = seed
         self.rng = np.random.default_rng(seed)
+        # the wind's gusts (_advance): their own draws, so a place with no wind draws exactly as before
+        self.wrng = np.random.default_rng(seed + 7919)
+        self.wou = [float(self.wrng.standard_normal()) * WIND_GUST * math.sqrt(sh) for _tau, sh in WIND_OU]
+        self.windx = 0.0
+        # The wind's direction, round the compass (0: across the picture to the right; pi/2: away from you).  It
+        # wanders: over a couple of minutes it swings through a still spell (blowing at you or away, the flames
+        # stand up) to the other side (owner, 22 Dec: "it can't always blow in one direction. looks unnatural").
+        self.wdir = float(self.wrng.uniform(0.0, 2.0 * math.pi))
         fp = self.fp = fireplace(params.get("style", DEFAULT_STYLE))     # the fireplace (style): the place, its framing
         CAM, VIEW_H, FLOOR_AT = fp["cam"], fp["view_h"], fp["floor_at"]  # (its own, from here to the end of setup)
         self.box, self.nslot = fire_box(fp), fp["slots"]
         DOM_W, DOM_H, X0, CELL, ZL = self.box             # (the fireplace's own gas box: fire_box)
         MAX_LOGS = self.nslot                            # (the fireplace's own places for logs)
-        mod = raw_module(_src_for(fp["scale"], fp["slots"]), _CC_OPTS)
+        mod = raw_module(_src_for(*_build_of(fp)), _CC_OPTS)
         self.k = {n: mod.get_function(n) for n in _KERNELS}
         if fp["kind"]:                                   # (any place but the brick hearth: its own pre-pass)
             self.k["lf_gbuf"] = mod.get_function("lf_gbuf_fp")
@@ -5491,7 +5827,8 @@ class LogFire(Source):
         self.phi = cp.zeros((12, 4), f32)    # the fire's light: [0..2] the fuel's three spots, [3] the embers' level, [4..6] the scene's three
         self.sp = cp.zeros((NSPK, 8), f32)
         # (phi[8] the lift of what the fire lights (lf_meter); [9], [10] what it goes by: SURR_*)
-        self.phi[9] = cp.asarray(np.array([SURR_TYPICAL, SURR_BRIGHTEST, 1.0 / SURR_KNEE, SURR_LIFT_MAX], np.float32))
+        self.phi[9] = cp.asarray(np.array([fp.get("typical", SURR_TYPICAL), SURR_BRIGHTEST, 0.0 if not fp["kind"] else 1.0 / SURR_KNEE,
+                                           fp.get("lift_max", SURR_LIFT_MAX)], np.float32))     # (the brick hearth: an even lift)
         self.phi[10] = cp.asarray(np.array([LIGHT_EASE_S / SURR_ADAPT_S, SURR_LIFT_START, SURR_LIGHT_REF, SURR_FOLLOW], np.float32))
         self.P = cp.zeros(P_LEN, f32)
         self.Ph = np.zeros(P_LEN, np.float32)
@@ -5548,6 +5885,8 @@ class LogFire(Source):
         self.camp_keep, self.keep_set, self.live_fast = self.camp.copy(), 0, False
         # the fuel: every log's surface map, the bed's, and the pile as it is to come to rest
         fa, fb, fc, lx, bed = first_fuel(logs, self.rng, fp["foot"])
+        if fp.get("gas", 1.0) < 1.0:                     # (a place with less gas starts as it will settle: no first blaze)
+            fb[..., 0] *= fp["gas"]; fc[..., 0] *= fp["gas"]
         self.fA = cp.asarray(fa.reshape(-1, 4))
         self.fA1 = cp.asarray(fa.reshape(-1, 4))
         self.fB = cp.asarray(fb.reshape(-1, 4))
@@ -5699,7 +6038,7 @@ class LogFire(Source):
         pts = []
         for l in range(NL):
             pts += self._crack_slice(logs, l, 4)
-        self.cracks = pts or [(1, GW * 0.5, GH * 0.8, 0.0, -1.0)]
+        self.cracks = pts or [(1, -self.box[2] / self.box[0] * GW, GH * 0.8, 0.0, -1.0)]     # (under the fire's middle)
 
     # ------------------------------------------------------------------ the fuel: geometry and the slow decisions
     def _lay_coals(self, logs: np.ndarray) -> None:
@@ -6365,6 +6704,8 @@ class LogFire(Source):
             st.update(style=self.fp["name"], cap=None, wall=0.0, at=-1e9, free=0.0, since=None, tried=0)
         st["wall"] += dt
         now, cap = st["wall"], st["cap"]
+        if now < FIT_HZ_GRACE or _AHEAD.get("busy"):   # (kernels compiling hold frames: not the fire's own cost)
+            held = False
         eff = hz if cap is None else min(hz, cap)
         if held:
             st["free"] = now
@@ -6380,9 +6721,9 @@ class LogFire(Source):
                 log.info("log_fire: held to every second frame: physics at %.0f steps a second", eff)
         else:
             st["since"] = None
-            if st["tried"] == 1 and now - st["at"] > 60.0:
+            if st["tried"] == 1 and now - st["at"] > FIT_HZ_BACK_S:
                 st["tried"] = 0                          # (it held: it may try again)
-            if cap is not None and cap < hz and st["tried"] == 0 and now - st["free"] > 60.0 and now - st["at"] > 60.0 \
+            if cap is not None and cap < hz and st["tried"] == 0 and now - st["free"] > FIT_HZ_BACK_S and now - st["at"] > FIT_HZ_BACK_S \
                     and not (cap < 119.0 and st.get("low", 0) >= 2):
                 eff = st["cap"] = cap + 60.0
                 st["tried"], st["at"] = 1, now
@@ -6599,20 +6940,18 @@ class LogFire(Source):
         if getattr(self, "gov", None) is None or dtk is None:
             self.gov, self.gov_f, self.gov_ref, self.gov_sum, self.gov_n = 1.0, over, None, 0.0, 0
         else:
-            self.gov_f += (over - self.gov_f) * (1.0 - math.exp(-dtk / max(150.0, 3.0 * dtk)))
+            self.gov_f += (over - self.gov_f) * (1.0 - math.exp(-dtk / max(GOV_AVG_S, 3.0 * dtk)))
             if self.gov_ref is None:
                 if self.fuel_t >= 120.0:
                     self.gov_sum, self.gov_n = self.gov_sum + over, self.gov_n + 1
                 if self.fuel_t >= 600.0 and self.gov_n >= 3:
-                    self.gov_ref = max(0.7 * self.gov_sum / self.gov_n,
+                    self.gov_ref = max(GOV_KEEP_AT.get(self.fp.get("name"), GOV_KEEP) * self.gov_sum / self.gov_n,
                                        GOV_FLOOR.get(self.fp.get("name"), 0.10) * getattr(self, "size_rel", 1.0), 0.03)
             elif K["F_ADD_AT"] > 0:
                 err = 1.0 - self.gov_f / self.gov_ref
-                if abs(err) > 0.15:
-                    self.gov = min(max(self.gov * math.exp(min(dtk, 240.0) / (240.0 if err > 0 else 480.0)
-                                                           * min(max(err, -1.0), 1.0)), 0.9), 2.5)
-                if self.gov > 1.0 and over > 1.2 * self.gov_ref:       # (the flames are back: let go at once)
-                    self.gov = max(1.0, self.gov * math.exp(-min(dtk, 240.0) / 120.0))
+                if abs(err) > GOV_BAND:
+                    self.gov = min(max(self.gov * math.exp(min(dtk, 240.0) / (GOV_UP_S if err > 0 else GOV_DOWN_S)
+                                                           * min(max(err, -1.0), 1.0)), 0.7), GOV_MAX_AT.get(self.fp.get("name"), 2.5))
         # A fire that sags (its flames, over five minutes, under 0.6 of its level) is raked together and lit from
         # its bed (below); a log is not put on a dying fire, which smothers it, unless its wood is nearly gone.
         sag = self.gov_ref is not None and self.gov_f < 0.6 * self.gov_ref
@@ -6678,7 +7017,8 @@ class LogFire(Source):
         K = self._knobs(p)
         e = _clamp01(p["energy"])
         size = _clamp01(p["fire_size"])
-        dts = dt * max(float(p["speed"]), 0.0)
+        dtr = dt * max(float(p["speed"]), 0.0)          # real time (x the Speed setting)
+        dts = dtr * FLOW_SPEED                           # the flames' own clock: the gas, its smoke, its swirls
         rng = self.rng
         self._ramp(p["warmth"], K["LUT_GAMMA"])
         pulse = _clamp01(p["pulse"])
@@ -6687,7 +7027,7 @@ class LogFire(Source):
         # how hard it burns for the fuel it has; that it builds and settles is now the fuel's doing
         vig = (0.45 + 0.75 * size) * (0.55 + 0.75 * e)
         self.size_rel = (0.45 + 0.75 * size) / 0.825      # (against the default Fire size: the governor's floor)
-        dtf = dts * max(float(p["burn_speed"]), 0.0)
+        dtf = dtr * max(float(p["burn_speed"]), 0.0)    # (the wood burns in real time)
         P[I["FDT"]] = dtf
         P[I["FRT"]] = dts
         # (a narrow fire's thin flames feed its wood less: see F_KBETA; the brick hearth as laid is 1)
@@ -6706,7 +7046,7 @@ class LogFire(Source):
         P[I["FKX"]] = K["F_KX"]
         P[I["FKR"]] = K["F_KR"]
         P[I["FCOND"]] = K["F_COND"]
-        P[I["FVIG"]] = vig * K["F_GAS"] * GAS_NL * fe * gov
+        P[I["FVIG"]] = vig * K["F_GAS"] * GAS_NL * fe * gov * self.fp.get("gas", 1.0)     # (fp gas: a place's own share)
         P[I["FEMB"]] = self.emb_level
         P[I["FDROPJ"]] = self.drop_j
         P[I["FCOG"]] = K["F_COG"] * fe                    # (the char's gas with the wood's: see F_KBETA)
@@ -6716,11 +7056,31 @@ class LogFire(Source):
         P[I["FBEDR"]] = K["F_BEDR"] * math.sqrt(self.fp["foot"][0] * self.fp["foot"][1])     # (the bed this fire has)
         P[I["FBEDG"]] = K["F_BEDGAS"]
         dr = float(p["draught"]) * self.fp["draught"][0] + self.fp["draught"][1]     # (the fireplace's air)
+        # Out of doors, the wind (the fireplace's "wind", m/s at the box's top, at the default draught; the
+        # draught setting scales it, 0 calm to 3.6 m/s at full): the far field the air relaxes to (lf_vel), with
+        # gusts (WIND_OU).  It takes the place of the swaying sines, which were a draught in a room.
+        wind = float(self.fp["wind"])
+        if wind > 0.0:
+            U = wind * math.sqrt(max(float(p["draught"]), 0.0) / 0.15)
+            if dtr > 0:
+                for j, (tau, sh) in enumerate(WIND_OU):
+                    a_ = math.exp(-dtr / tau)
+                    self.wou[j] = a_ * self.wou[j] + WIND_GUST * math.sqrt(sh * (1.0 - a_ * a_)) * float(self.wrng.standard_normal())
+            if dtr > 0:
+                self.wdir = (self.wdir + WIND_VEER * math.sqrt(dtr) * float(self.wrng.standard_normal())) % (2.0 * math.pi)
+            P[I["WIND"]] = U * math.cos(self.wdir) * max(1.0 + sum(self.wou), 0.05) / CELL
+            # (the swirls ride it at its mean over the box's height; wrapped every 16384 of the swirls' cells)
+            self.windx = (self.windx + 0.75 * P[I["WIND"]] * dts) % (22.0 * 16384.0)
+            P[I["WINDX"]] = self.windx
+            self.wind_now = U * abs(math.cos(self.wdir))
+        else:
+            P[I["WIND"]] = P[I["WINDX"]] = 0.0
+            self.wind_now = 0.0
         for l in range(NL):
             zs = (ZL[l] - ZL[0]) / 0.14                     # sheets 14 cm apart are as far out of step as before
             g = (math.sin(t * 0.37 + 1.9 * zs) + 0.7 * math.sin(t * 0.93 + 0.7 * zs + 2.0)
                  + 0.5 * math.sin(t * 2.31 + 3.1 * zs)) / 2.2
-            P[I["GUST0"] + l] = dr * (0.9 / CELL) * (g + 0.5 * math.sin(t * 0.11))
+            P[I["GUST0"] + l] = dr * (0.9 / CELL) * (g + 0.5 * math.sin(t * 0.11)) if wind <= 0.0 else 0.0
         P[I["TIME"]] = t % 4096.0
         P[I["BUOY"]] = K["BUOY"] / CELL * (1.0 + 0.25 * self.puff)
         P[I["TURB"]] = K["TURB1"] * (0.5 + 1.2 * dr) * (0.7 + 0.6 * e) / CELL
@@ -6756,11 +7116,18 @@ class LogFire(Source):
         P[I["TURB2R"]] = K["TURB2_HZ"]
         P[I["TURB2T"]] = K["TURB2_TOP"]
         P[I["TURB2D"]] = K["TURB2_D"] / (DOM_W / GW)
+        # (the puffing's wave by the length of this fireplace's flames against the hearth's: its governor's floor)
+        fl = GOV_FLOOR.get(self.fp.get("name"), GOV_FLOOR["hearth"]) / GOV_FLOOR["hearth"]
+        fpu = K["PULSE_HZ"] / math.sqrt(fl)
+        self.pul_ph = (getattr(self, "pul_ph", 0.0) + fpu * dts) % 1.0
+        P[I["PULA"]] = K["PULSE"]
+        P[I["PULPH"]] = self.pul_ph
+        P[I["PULK"]] = 2.0 * math.pi * fpu / (K["PULSE_U"] * math.sqrt(fl) / (DOM_W / GW))      # (DOM_W is this fireplace's own box: already x its scale)
         P[I["SEED"]] = float(self.seed % 9973)
 
         # crack jets: gas hissing from a split for a few seconds
-        if dts > 0:
-            self.next_jet -= dts
+        if dtr > 0:
+            self.next_jet -= dtr
             if self.next_jet <= 0.0 and len(self.jets) < MAXJ and self.jet_cand:
                 # from a patch of wood giving off gas hard under its char (the fuel's choice, one a log)
                 sc_ = np.array([c[0] for c in self.jet_cand])
@@ -6773,7 +7140,7 @@ class LogFire(Source):
                 self.next_jet = float(rng.exponential(7.0 / (0.4 + 1.2 * vig)))
         live = []
         for n, jt in enumerate(self.jets):
-            jt["age"] += dts
+            jt["age"] += dtr
             if jt["age"] >= jt["life"]:
                 continue
             live.append(jt)
@@ -6791,9 +7158,9 @@ class LogFire(Source):
         # pops: a few sparks thrown out, and single ones drifting up
         for c in range(4):
             P[P_SPAWN + 8 * c + 4] = 0.0
-        if dts > 0 and draw:
+        if dtr > 0 and draw:
             ck = float(p["crackle"]) * (0.5 + 1.0 * e) * (0.6 + 0.8 * vig)
-            self.next_pop -= dts
+            self.next_pop -= dtr
             c = 0
             while self.next_pop <= 0.0 and c < 4:
                 l, x, y, nx, ny = self.cracks[int(rng.integers(len(self.cracks)))]
@@ -6815,7 +7182,7 @@ class LogFire(Source):
         self.t += dts
         self.frame += 1
         # physics steps a second (two a frame at 60 by default; up to eight a frame)
-        held = self.dt_frame is not None and dt > 1.5 * self.dt_frame
+        held = bool(getattr(self, "_held_now", False))
         hz = self._fit_hz(round(K["SUB_HZ"] / 60.0) * 60.0, held, dt)
         nsub = min(2 * MAX_SUB, max(1, int(math.ceil(dts * hz - 1e-6))))
         # ... of the stream's own frame.  When the renderer holds this scene to every second or third frame because
@@ -6848,15 +7215,24 @@ class LogFire(Source):
         # comes out. particulate smoke is a function of incomplete combustion; more complete (bigger flame) = less
         # smoke").  So its source is local and physical: wood gas that leaves a spot with no flame over it and
         # cools unburnt.  A good flame burns its gas and nearly all its soot, and gives next to none; the setting
-        # is how smoky the fuel is (0.25: ordinary dry logs).  Wood that is hot but not alight is the fuel model's
-        # to say (its map goes in at surf_smoke); until it does, that source is off.
+        # is how smoky the fuel is (0.25: ordinary dry logs).  Wood that is hot but not alight gives off its own
+        # (the fuel model's map, read at surf_smoke).  A bonfire's pile smoulders more of its wood than a grate
+        # does: the fireplace's "smoky" raises the pale kind (tar), never the soot.
         amt = (max(K["SMOKE"], 0.0) / 0.25) ** 1.5
-        P[I["SMKSOOT"]] = K["SMOKE_SOOT"] * amt * 0.015
+        smoky = self.fp["smoky"]
+        # A smoky place's smoke is the flames' own: soot that escapes a tongue's tip as it tears off and cools (owner,
+        # 22 Dec: "it's PARTICULATE smoke that comes FROM the flame, not from the firebase").  What the wood gives off
+        # where nothing over it burns stays at the hearths' level wherever the fire is.
+        P[I["SMKSOOT"]] = K["SMOKE_SOOT"] * amt * 0.015 * smoky ** 3.0     # (the bonfire, 7: x340)
         P[I["SMKFUEL"]] = K["SMOKE_FUEL"] * amt
-        P[I["SMKSURF"]] = K["SMOKE_SURF"] * amt * 0.3
+        P[I["SMKSURF"]] = K["SMOKE_SURF"] * amt * 0.45        # (0.3 until 22 Dec: "more smoke in general")
         P[I["SMKT"]] = K["SMOKE_T"]
-        P[I["SMKTHIN"]] = K["SMOKE_THIN"]
-        P[I["SMKSPREAD"]] = min(K["SMOKE_SPREAD"] * nsub * (nref if nref > 1.01 else 1.0) * 120.0 / K["SUB_HZ"], 1.0)   # (set per 120 Hz step)
+        P[I["SMKTHIN"]] = K["SMOKE_THIN"] * self.fp["thin"]      # (a place's own "smoke_thin" is at the setting's default)
+        P[I["SMKCOOLX"]] = K["SMOKE_COOLX"]
+        # (the side the wind blows out of still takes the smoke off; the side it blows to lets it go as it is
+        # carried, once the wind is enough to carry it)
+        P[I["SMKSIDER"]] = 1.0          # (the wind swings: smoke fades at both sides of the box)
+        P[I["SMKSPREAD"]] = min(K["SMOKE_SPREAD"] * self.fp.get("smoke_spread", 1.0) * nsub * (nref if nref > 1.01 else 1.0) * 120.0 / K["SUB_HZ"], 1.0)   # (set per 120 Hz step)
         P[I["HSM"]] = hs * nsub
         P[I["SMKFLUE"]] = K["SMOKE_FLUE"] / CELL
         self.P.set(P)
@@ -6928,8 +7304,15 @@ class LogFire(Source):
 
     # ------------------------------------------------------------------ render
     def render(self, t_local: float, dt: float, out) -> None:
-        if dt > 1e-4:
-            self.dt_frame = dt if self.dt_frame is None else min(self.dt_frame, dt)
+        # The stream's frame, and whether this scene is held to every second frame, from the renderer's own rate
+        # (ctx.fps: the stream's, divided while it holds).  It was the shortest gap ever seen between renders: one
+        # early render made every normal frame look late, and the physics dropped to 60 steps for good (owner, 22
+        # Dec: "we had better flicking performance this morning").
+        fz = float(getattr(self.ctx, "fps", 0) or 0)
+        if fz > 0.0:
+            self._fps_full = max(getattr(self, "_fps_full", 0.0), fz)
+            self.dt_frame = 1.0 / self._fps_full
+            self._held_now = fz < 0.75 * self._fps_full
         self._frame_times(False)
         p = self.step_params(dt)
         # Another fireplace is another fire, laid afresh: the picture goes to black first, the new fire is laid in
@@ -6968,6 +7351,7 @@ class LogFire(Source):
         P[I["HAZE"]] = 0.004 * float(p["haze"])
         P[I["LIGHT"]] = 1.1 * float(p["surround"])
         P[I["AMB"]] = 0.0015 * float(p["surround"]) * self.fp["light"]
+        P[I["HTOE"]] = 0.0 if self.fp["kind"] else HEARTH_TOE * float(p["surround"]) / 0.6
         P[I["EMBG"]] = 30.0 * float(p["embers"])
         P[I["EMBT"]] = 0.58 + 0.05 * e
         P[I["EMBL"]] = 0.55 * float(p["surround"])
@@ -6977,10 +7361,11 @@ class LogFire(Source):
         P[I["SHUT"]] = K["SHUTTER"] * min(max(0.5 * dt, 1.0 / 120.0), 1.0 / 100.0) if dt > 0 else 0.0
         fd = self.fade * self.fade * (3.0 - 2.0 * self.fade)
         P[I["GAINOUT"]] = min(max(float(p["intensity"]), 0.0), 2.0) * fd * fd      # (squared: the gain is of light)
-        P[I["SMKLIT"]] = 0.9 * K["SMOKE_LIT"]
+        P[I["SMKLIT"]] = 0.9 * K["SMOKE_LIT"] * self.fp.get("smoke_lit", 1.0)
         P[I["SMKTAU"]] = K["SMOKE_TAU"]
         P[I["SMKAMB"]] = K["SMOKE_AMB"] * float(p["surround"])
         P[I["SMKVH"]] = 2.0 * self.cam[1] * self.fp["cam"][2]                # metres of height the screen shows at the fire
+        P[I["SMKLR"]] = np.float32(1.0) / np.float32(0.14 * self.fp["scale"]) ** 2     # (the firelight's reach on smoke: 0.14 m x the fire's size)
         P[I["LNORM"]] = (SCENE_LIGHT_K * SCENE_LIGHT_STYLE.get(self.fp["name"], 1.0)
                          * P[I["SMKVH"]] ** 2 * self.w / self.h)             # the fire's light for the flames' mean over the screen
         P[I["LEASE"]] = 1.0 - math.exp(-dt / LIGHT_EASE_S) if dt > 0 else 1.0
