@@ -51,6 +51,7 @@ from __future__ import annotations
 
 import logging
 import math
+import secrets
 import threading
 import time
 import zlib
@@ -147,14 +148,15 @@ EMBER_EASE_S = 1.0             # ... and the embers' light the fuel's glow: embe
 # / SURR_TYPICAL) ^ (1 - SURR_FOLLOW): at SURR_FOLLOW 1 every fire's surround is brought to the same brightness, at
 # 0 none is lifted; between, a small fire's surround is opened up to but stays the dimmer.  The Hearth light slider
 # still scales the whole.
+LAY_VARY = 1.0                 # how unlike two lays of the same fireplace are (0: as authored, to a few mm)
 GOV_FLOOR = {"hearth": 0.13, "victorian": 0.10, "palace": 0.11, "great_hall": 0.20, "bonfire": 0.22}   # m
-SURR_TYPICAL = 0.017
-SURR_FOLLOW = 0.75
+SURR_TYPICAL = 0.009   
+SURR_FOLLOW = 0.42   
 SURR_BRIGHTEST = 0.14
 SURR_KNEE = 0.30
-SURR_LIFT_MAX = 16.0
-SURR_LIFT_START = 6.0
-SURR_ADAPT_S = 4.0
+SURR_LIFT_MAX = 6.0   
+SURR_LIFT_START = 1.3   
+SURR_ADAPT_S = 20.0   
 SURR_LIGHT_REF = 1.1 * 0.6       # (P_LIGHT at the default Hearth light: the knee and the meter are in its units)
 EMBER_LEVEL_MAX = 3.0          # the embers' light for the most glow (1.1 was the cap, and a laid fire was already past it)
 LUT_MAX = 1.25                 # the ramp's top, in temperature units (0 = room, 1 = the hottest soot, ~1700 K)
@@ -3023,7 +3025,11 @@ __device__ void fp_carve(const float* __restrict__ B, const int shape, const int
 // {how rough (0 a mirror, 1 matt), whether the shine takes the surface's colour (a metal), how open the place is
 // to the light of the room (1; a joint's bottom, a pit: less)}.  (a, b) = where on it, metres (along and up; on a
 // floor, across and back); ta, tb the ways those run; var = which piece (0..1).  The kinds are MATS on the host side.
-struct FpX { float rough, metal, cav; };
+// (raw: a broken face, its skin gone; mm: mortar.  A joint the place is in, for the lights to shade it by: jD how
+// far below the faces (m; 0 = none), j1 how far to the top of the arris on the side (jx jy jz) points to, j2 to
+// the one over the way; (nx ny nz) the wall's own normal)
+struct FpX { float rough, metal, cav; float raw = 0.f, mm = 0.f, jD = 0.f, j1 = 0.f, j2 = 0.f;
+             float jx = 0.f, jy = 0.f, jz = 0.f, nx = 0.f, ny = 0.f, nz = 1.f; };
 // vnoise, and its slopes with it (d/dx, d/dy): a rough face's turn comes with its height, in one go
 __device__ float vnoise_g(const float x, const float y, const unsigned seed, float* gx, float* gy) {
     const float fx = floorf(x), fy = floorf(y);
@@ -3125,17 +3131,131 @@ __device__ float fp_damask(const float a, const float b) {
     m = fmaxf(m, smooth(0.055f, 0.040f, sqrtf(x * x + (y + 0.33f) * (y + 0.33f))));
     return m * (1.f - smooth(0.035f, 0.02f, rr));
 }
+// Brick.  A wall of it is not a pattern: each brick is its own size and is laid a hair out of square, so no joint is
+// as wide as the next; its arris is worn round, bitten here and there, a corner knocked off; its face is its own
+// (pressed smooth, sanded, creased as the clot was thrown, weathered rough), pitted where a stone burst out in the
+// kiln, flecked with iron and lime.  The mortar lies back from the faces: sandy, uneven, dropped out in places.
+// vary: how much a brick's sides differ (0..1 of half a joint); pits: how many; worn: how knocked about.
+// Its height (m) and its slopes sa, sb = -dh/da, -dh/db, in one evaluation; Brk: what fp_matl colours it by (mm
+// mortar, edge 0 in the joint .. 1 on the face, raw a broken face, pit, spk a fleck (dark < 0 < pale), g1 g2 blot
+// its grain and patches) and the joint for the lights (D below the faces, d1 to the top of this brick's arris,
+// d2 to the one's over the way, (ax, ay) towards this brick, in a and b).
+struct BrkP { float bw, bh, lap, irr, jw, jd, rnd, lift, ra, spall, vary, pits, worn; };
+struct Brk { float mm, edge, raw, pit, spk, g1, g2, blot, D, d1, d2, ax, ay; };
+__device__ float fp_brick(const float a, const float b, const BrkP m, const unsigned seed,
+                          float* id, float* fa, float* fb, float* sa, float* sb, Brk* k)
+{
+    const int row = (int)floorf(b / m.bh);
+    const float av = a / m.bw + (row & 1) * m.lap + m.irr * (hash1(row, 77, seed) - 0.5f), ia = floorf(av);
+    *fa = av - ia - 0.5f; *fb = b / m.bh - row - 0.5f;
+    *id = hash1((int)ia, row, seed);
+    const unsigned ib = (unsigned)(*id * 65535.f);
+    const float sga = *fa > 0.f ? 1.f : -1.f, sgb = *fb > 0.f ? 1.f : -1.f;
+    const float wear = m.worn * (0.5f + hash1(ib, seed + 25u));
+    const float rnd = m.rnd * (0.6f + 0.9f * hash1(ib, seed + 26u));
+    // to the cell's edges (the joints' middles); this brick's own sides stand back from them, each by its own
+    // amount, and more at one end than the other (th: how far out of square it lies)
+    const float xa = (0.5f - fabsf(*fa)) * m.bw, xb = (0.5f - fabsf(*fb)) * m.bh;
+    const float th = 0.03f * m.vary * (hash1(ib, seed + 24u) - 0.5f);
+    const float ja = 0.5f * m.jw * (1.f + m.vary * (2.f * hash1(ib, seed + (sga > 0.f ? 20u : 21u)) - 1.f)) + th * sga * *fb * m.bh;
+    const float jb = 0.5f * m.jw * (1.f + m.vary * (2.f * hash1(ib, seed + (sgb > 0.f ? 22u : 23u)) - 1.f)) - th * sgb * *fa * m.bw;
+    const float wob = (vnoise(a * 23.f, b * 23.f, seed + 1u) - 0.5f) * 0.0020f * wear;     // (the arris wanders)
+    const float da = xa - ja + wob, db = xb - jb + wob;
+    // a corner knocked off: most a little, the odd one a thumb's width
+    const float hc = hash1(ib, seed + 30u + (sga > 0.f ? 1u : 0u) + (sgb > 0.f ? 2u : 0u));
+    const float cn = wear * (0.0012f + 0.011f * hc * hc * hc), dc = (da + db - cn) * 0.70711f;
+    const bool perp = da < db;                                   // the nearer joint is a perpend (else a bed joint)
+    const float de = fminf(da, db);
+    float d0 = de, gda = perp ? -sga : 0.f, gdb = perp ? 0.f : -sgb;      // into the brick from its arris, and which way that is
+    float knock = 0.f;
+    if (dc < de) { d0 = dc; gda = -0.70711f * sga; gdb = -0.70711f * sgb; knock = smooth(0.0035f, 0.007f, cn); }
+    // ... and bites out of it, long and shallow along the arris
+    const float cb = smooth(0.62f, 0.92f, vnoise(a * (perp ? 90.f : 26.f) + 37.f * *id, b * (perp ? 26.f : 90.f), seed + 2u));
+    const float d = d0 - cb * wear * 0.0045f;
+    const float q = fminf(fmaxf(d / rnd, 0.f), 1.f), t = q * q * (3.f - 2.f * q);
+    k->mm = smooth(0.0005f, -0.0005f, de);
+    const float tx = 1.4f * (hash1(ib, seed + 5u) - 0.5f), ty = 1.4f * (hash1(ib, seed + 8u) - 0.5f);
+    float face = m.lift * ((hash1(ib, seed + 4u) - 0.5f) + tx * *fa + ty * *fb);            // (each a hair out of true)
+    float ga = -t * m.lift * tx / m.bw, gb = -t * m.lift * ty / m.bh;
+    float spall = 0.f;
+    k->pit = 0.f; k->spk = 0.f; k->g1 = 0.5f; k->g2 = 0.5f; k->blot = 0.5f;
+    if (t > 0.f) {                                               // the face
+        const float kind = hash1(ib, seed + 27u);                // pressed smooth | sanded | creased | weathered rough
+        const float rg = t * m.ra * (kind < 0.22f ? 0.45f : kind > 0.80f ? 1.8f : 1.f);
+        const float f1 = 85.f, f2 = 230.f;
+        float g1x, g1y, g2x, g2y;
+        k->g1 = vnoise_g(a * f1 + 11.f * *id, b * f1, seed + 3u, &g1x, &g1y);
+        k->g2 = vnoise_g((0.8f * a + 0.6f * b) * f2, (0.8f * b - 0.6f * a) * f2, seed + 6u, &g2x, &g2y);    // (turned: no lattice shows)
+        ga -= rg * (0.8f * f1 * g1x + 0.6f * f2 * (0.8f * g2x - 0.6f * g2y));
+        gb -= rg * (0.8f * f1 * g1y + 0.6f * f2 * (0.6f * g2x + 0.8f * g2y));
+        if (kind > 0.45f && kind <= 0.80f) {                     // creases: the folds of the clot, lying along it, wavering
+            float cx, cy;
+            const float ph = a * 24.f + 40.f * *id;
+            vnoise_g(a * 13.f + 9.f * *id, b * 115.f + 2.2f * sinf(ph), seed + 9u, &cx, &cy);
+            ga -= 0.0016f * t * (13.f * cx + 52.8f * cosf(ph) * cy);
+            gb -= 0.0016f * t * 115.f * cy;
+        }
+        float v1, v2, vid, vox, voy;                             // pits and flecks: a cell each
+        const float fv = 95.f, pr = (kind > 0.80f ? 2.2f : 1.f) * m.pits;
+        voro(a * fv + 13.f * *id, b * fv, seed + 10u, &v1, &v2, &vid, &vox, &voy);
+        if (vid < pr) {
+            const float u = vid / pr, r0 = 0.06f + 0.30f * u * u * u, r1 = 0.4f * r0;
+            const float tq = fminf(fmaxf((v1 - r0) / (r1 - r0), 0.f), 1.f), pd = 0.0016f * (0.5f + 2.5f * r0);
+            k->pit = tq * tq * (3.f - 2.f * tq);
+            face -= pd * k->pit;
+            const float dv = t * pd * 6.f * tq * (1.f - tq) / (r0 - r1) * fv / fmaxf(v1, 1e-4f);
+            ga += dv * vox; gb += dv * voy;
+        } else if (vid > 0.975f) k->spk = smooth(0.15f, 0.07f, v1);        // (lime, grog: pale)
+        else if (vid > 0.93f) k->spk = -smooth(0.17f, 0.08f, v1);          // (iron: dark)
+        k->blot = vnoise(a * 17.f + 50.f * *id, b * 17.f, seed + 7u);
+        if (m.spall > 0.f && hash1(ib, seed + 12u) < m.spall) {  // the odd one has lost part of its face: a ragged scar
+            const float f = 21.f;
+            float sx, sy;
+            const float s0 = vnoise_g(a * f + 37.f * *id, b * f, seed + 13u, &sx, &sy) + 0.12f * (k->g1 - 0.5f);
+            const float qs = fminf(fmaxf((s0 - 0.60f) / 0.05f, 0.f), 1.f);
+            spall = qs * qs * (3.f - 2.f * qs);
+            face -= 0.0040f * spall;
+            const float dg = t * 0.0040f * 6.f * qs * (1.f - qs) / 0.05f * f;
+            ga += dg * sx; gb += dg * sy;
+        }
+    }
+    float mort = -m.jd;
+    if (t < 1.f) {                                               // the joint: sandy mortar, back from the faces, uneven
+        const float ml = vnoise(a * 14.f, b * 14.f, seed + 14u);
+        mort = -m.jd * (0.65f + 0.7f * ml + 1.3f * smooth(0.22f, 0.10f, ml));               // (dropped out here and there)
+        float gx, gy;
+        const float grit = vnoise_g(a * 520.f + b * 300.f, b * 520.f - a * 300.f, seed + 15u, &gx, &gy);
+        ga -= (1.f - t) * 0.00030f * (520.f * gx - 300.f * gy); gb -= (1.f - t) * 0.00030f * (300.f * gx + 520.f * gy);
+        if (t <= 0.f) { k->g2 = grit; k->blot = ml; }
+        const float rise = (face - mort) * 6.f * q * (1.f - q) / rnd;                       // (the arris, up out of it)
+        ga -= rise * gda; gb -= rise * gdb;
+    }
+    const float h = mort + (face - mort) * t;
+    k->edge = t;
+    k->raw = fminf((1.f - k->mm) * (1.f - t) * fminf(cb + knock, 1.f) + spall * t, 1.f);
+    k->D = 0.f; k->d1 = 0.f; k->d2 = 0.f; k->ax = gda; k->ay = gdb;
+    if (t < 1.f) {                                               // (the brick over the way: its own side, its own arris)
+        int nia, nrow; unsigned sd;
+        if (perp) { nrow = row; nia = (int)ia + (sga > 0.f ? 1 : -1); sd = sga > 0.f ? 21u : 20u; }
+        else {
+            nrow = row + (sgb > 0.f ? 1 : -1); sd = sgb > 0.f ? 23u : 22u;
+            nia = (int)floorf(a / m.bw + (nrow & 1) * m.lap + m.irr * (hash1(nrow, 77, seed) - 0.5f));
+        }
+        const unsigned nb = (unsigned)(hash1(nia, nrow, seed) * 65535.f);
+        k->D = fmaxf(face - h, 0.f);
+        k->d1 = fmaxf(rnd - d, 0.f);
+        k->d2 = fmaxf(d + (perp ? ja : jb) + 0.5f * m.jw * (1.f + m.vary * (2.f * hash1(nb, seed + sd) - 1.f))
+                      + m.rnd * (0.6f + 0.9f * hash1(nb, seed + 26u)), 0.f);
+    }
+    *sa = ga; *sb = gb;
+    return h;
+}
 // A built surface's relief: its height (m), and with it its slopes sa, sb = -dh/da, -dh/db (a glazed tile's pressed
 // figure and nothing else is left to fp_matl, by differences of fp_tile_h2: it has no noise in it).
 __device__ float fp_height(const int mat, const float a, const float b, const float var, const unsigned seed,
                            float* id, float* jm, float* fa, float* fb, float* sa, float* sb, float* sp)
 {
     *id = 0.5f; *jm = 0.f; *fa = 0.f; *fb = 0.f; *sa = 0.f; *sb = 0.f; *sp = 0.f;
-    if (mat == 0 || mat == 19) {                                 // brick: handmade, lime mortar raked back (19: laid flat)
-        const Mas m = {0.225f, mat == 19 ? 0.1085f : 0.075f, 0.5f, 0.06f, 0.011f, 0.0034f, 0.0075f, 0.0020f, 0.0011f, 130.f,
-                       mat == 19 ? 0.04f : 0.09f};
-        return fp_mason(a, b, m, seed + 101u, id, jm, fa, fb, sa, sb, sp);
-    }
     if (mat == 1) {                                              // dressed stone in big courses, tooled
         const Mas m = {0.62f, 0.31f, 0.42f, 0.22f, 0.007f, 0.0042f, 0.0062f, 0.0030f, 0.0014f, 42.f, 0.f};
         const float h = fp_mason(a, b, m, seed + 211u, id, jm, fa, fb, sa, sb, sp);
@@ -3147,10 +3267,6 @@ __device__ float fp_height(const int mat, const float a, const float b, const fl
         const float dq = amp * 24.f * x * (1.f - x) * (fq > 0.f ? 1.f : -1.f) / 0.011f;
         *sa += dq * cs; *sb += dq * sn;
         return h - amp * x * x * (3.f - 2.f * x);
-    }
-    if (mat == 2) {                                              // firebrick: tight joints
-        const Mas m = {0.23f, 0.076f, 0.5f, 0.03f, 0.006f, 0.0024f, 0.0036f, 0.0009f, 0.0006f, 150.f, 0.05f};
-        return fp_mason(a, b, m, seed + 213u, id, jm, fa, fb, sa, sb, sp);
     }
     if (mat == 3) {                                              // cast iron: the sand's grain, the casting's own unevenness
         fp_grain(a, b, 330.f, 0.00011f, seed + 331u, sa, sb); fp_grain(a, b, 19.f, 0.0006f, seed + 332u, sa, sb);
@@ -3240,29 +3356,52 @@ __device__ void fp_matl(const int mat, const float a, const float b, const float
 {
     float3 c = f3(0.05f, 0.05f, 0.05f);
     float gl = 0.f, rough = 1.f, metal = 0.f, cav = 1.f, id, jm, fa, fb, ba, bb, sp;
-    fp_height(mat, a, b, var, seed, &id, &jm, &fa, &fb, &ba, &bb, &sp);
-    const float tex = mat == 19 ? 0.15f + 0.7f * vnoise(a * 55.f, b * 55.f, seed + 102u) : fbm(a * 40.f, b * 40.f, seed + 102u);
+    const bool brick = mat == 0 || mat == 19 || mat == 2;        // (0 brick, 19 the same laid flat, 2 firebrick: tight joints)
+    Brk bk; bk.D = 0.f; bk.mm = 0.f; bk.raw = 0.f;
+    if (brick) {
+        const BrkP m0 = {0.225f, 0.075f, 0.5f, 0.06f, 0.0105f, 0.0048f, 0.0034f, 0.0022f, 0.0017f, 0.08f, 0.50f, 0.040f, 1.0f};
+        const BrkP m19 = {0.225f, 0.1085f, 0.5f, 0.06f, 0.0090f, 0.0032f, 0.0050f, 0.0016f, 0.0014f, 0.03f, 0.45f, 0.035f, 1.3f};
+        const BrkP m2 = {0.23f, 0.076f, 0.5f, 0.03f, 0.0060f, 0.0028f, 0.0028f, 0.0009f, 0.0009f, 0.05f, 0.35f, 0.025f, 0.7f};
+        fp_brick(a, b, mat == 0 ? m0 : mat == 19 ? m19 : m2, seed + (mat == 2 ? 213u : 101u), &id, &fa, &fb, &ba, &bb, &bk);
+        jm = bk.mm; sp = bk.raw;
+    } else fp_height(mat, a, b, var, seed, &id, &jm, &fa, &fb, &ba, &bb, &sp);
+    const float tex = brick ? 0.5f : fbm(a * 40.f, b * 40.f, seed + 102u);
     const float big = 0.25f + 0.5f * vnoise(a * 2.3f, b * 2.3f, seed + 105u);         // the wall's own patches, over many blocks
     const unsigned ib = (unsigned)(id * 65535.f);
     const float i2 = hash1(ib, seed + 14u);
-    if (mat == 0 || mat == 19) {                                 // brick: no two alike, some burnt blue in the kiln
-        float3 b0 = mix3(f3(0.215f, 0.088f, 0.054f), f3(0.165f, 0.092f, 0.062f), i2);
-        b0 = mix3(b0, f3(0.085f, 0.072f, 0.075f), smooth(0.80f, 0.93f, id));
-        c = mul3(b0, (0.70f + 0.5f * id) * (0.62f + 0.7f * tex) * (0.8f + 0.4f * big));
-        c = mix3(c, mul3(f3(0.27f, 0.115f, 0.062f), 0.7f + 0.6f * tex), 0.85f * sp);           // (a spalled face: raw)
-        c = mul3(c, 1.f + jm * (1.f - jm));                                                     // (its arris, rubbed)
-        c = mix3(c, mul3(f3(0.205f, 0.19f, 0.168f), 0.6f + 0.6f * tex), 0.9f * jm * jm);        // (lime mortar)
-        cav = 1.f - 0.55f * jm; rough = 0.92f - 0.1f * sp;
+    if (brick) {                                                 // brick: no two alike
+        const float h1 = hash1(ib, seed + 15u), h2 = hash1(ib, seed + 16u), h3 = hash1(ib, seed + 17u);
+        float3 b0, rawc;
+        if (mat == 2) {                                          // firebrick: buff, some burnt browner
+            b0 = mix3(f3(0.34f, 0.26f, 0.16f), f3(0.31f, 0.215f, 0.135f), i2);
+            b0 = mul3(mix3(b0, f3(0.21f, 0.14f, 0.095f), 0.8f * smooth(0.70f, 0.95f, h1)), 0.70f + 0.5f * h3);
+            rawc = mul3(mix3(b0, f3(0.40f, 0.31f, 0.19f), 0.5f), 1.25f);
+        } else {                                                 // reds, orange to plum; the odd one burnt blue-black, or underfired pale
+            b0 = mix3(f3(0.240f, 0.092f, 0.052f), f3(0.150f, 0.056f, 0.040f), i2);
+            b0 = mix3(b0, f3(0.105f, 0.062f, 0.056f), 0.8f * smooth(0.50f, 0.85f, h1));
+            b0 = mix3(b0, f3(0.052f, 0.044f, 0.047f), smooth(0.86f, 0.96f, id));
+            b0 = mix3(b0, f3(0.27f, 0.165f, 0.095f), 0.7f * smooth(0.90f, 1.0f, h2));
+            b0 = mul3(b0, 0.62f + 0.68f * h3);
+            rawc = mul3(mix3(b0, f3(0.26f, 0.11f, 0.06f), 0.5f), 1.3f);
+        }
+        // across its own face: a kiss mark where the next one lay on it in the kiln, burnt patches, its grain, flecks
+        const float kt = 6.2832f * hash1(ib, seed + 18u), kd = 3.f * fa * cosf(kt) + fb * sinf(kt) - 0.5f * (h2 - 0.5f);
+        const float kiss = hash1(ib, seed + 19u) < 0.30f ? smooth(0.26f, 0.16f, fabsf(kd)) * (h1 > 0.5f ? 0.30f : -0.26f) : 0.f;
+        c = mul3(b0, (1.f + kiss) * (0.66f + 0.40f * bk.g1 + 0.28f * bk.g2) * (0.74f + 0.52f * bk.blot) * (0.85f + 0.3f * big));
+        c = mix3(c, f3(0.030f, 0.027f, 0.027f), 0.6f * fmaxf(-bk.spk, 0.f));
+        c = mix3(c, f3(0.36f, 0.31f, 0.24f), 0.4f * fmaxf(bk.spk, 0.f));
+        c = mul3(c, 1.f - 0.6f * bk.pit);
+        c = mix3(c, mul3(rawc, 0.7f + 0.6f * bk.g2), 0.4f * bk.raw);                            // (a broken face: raw)
+        c = mul3(c, 1.f + 0.4f * bk.edge * (1.f - bk.edge) * (1.f - bk.raw));                   // (its arris, rubbed)
+        // lime mortar: sand in it, dirty (only where mortar is: the arris is brick)
+        c = mix3(c, mul3(mix3(f3(0.17f, 0.155f, 0.135f), f3(0.255f, 0.235f, 0.20f), 0.35f + 0.4f * bk.blot), 0.76f + 0.48f * bk.g2), bk.mm);
+        cav = 1.f - 0.50f * bk.mm - (1.f - bk.mm) * (0.5f * bk.pit + 0.25f * (1.f - bk.edge));
+        rough = 0.94f - 0.1f * bk.raw;
     } else if (mat == 1) {                                       // dressed stone in big courses
         const float stain = fbm(a * 3.f, b * 3.f, seed + 212u);
         c = mul3(mix3(f3(0.31f, 0.28f, 0.225f), f3(0.29f, 0.25f, 0.19f), i2), (0.74f + 0.4f * id) * (0.65f + 0.55f * tex) * (0.6f + 0.65f * stain));
         c = mix3(c, mul3(f3(0.13f, 0.12f, 0.105f), 0.6f + 0.6f * tex), 0.85f * jm);
         cav = 1.f - 0.6f * jm;
-    } else if (mat == 2) {                                       // firebrick: buff, some burnt browner
-        c = mul3(mix3(f3(0.34f, 0.26f, 0.16f), f3(0.31f, 0.215f, 0.135f), i2), (0.7f + 0.4f * id) * (0.6f + 0.6f * tex) * (0.8f + 0.4f * big));
-        c = mix3(c, mul3(f3(0.40f, 0.31f, 0.19f), 0.7f + 0.6f * tex), 0.8f * sp);
-        c = mix3(c, mul3(f3(0.13f, 0.12f, 0.105f), 0.6f + 0.6f * tex), 0.85f * jm);
-        cav = 1.f - 0.5f * jm;
     } else if (mat == 3) {                                       // cast iron, black-leaded: a dull graphite shine, brushed on
         const float brush = fbm(a * 14.f, b * 90.f, seed + 333u);
         c = mul3(f3(0.030f, 0.030f, 0.033f), 0.7f + 0.6f * tex);
@@ -3368,6 +3507,12 @@ __device__ void fp_matl(const int mat, const float a, const float b, const float
     }
     *alb = c; *gloss = gl;
     fx->rough = fminf(fmaxf(rough, 0.04f), 1.f); fx->metal = metal; fx->cav = fminf(fmaxf(cav, 0.f), 1.f);
+    fx->raw = bk.raw; fx->mm = bk.mm; fx->jD = 0.f;
+    if (brick && bk.D > 0.f) {                                   // (in a joint: for the lights to shade it by)
+        const float3 ax = add3(mul3(ta, bk.ax), mul3(tb, bk.ay));
+        fx->jD = bk.D; fx->j1 = bk.d1; fx->j2 = bk.d2;
+        fx->jx = ax.x; fx->jy = ax.y; fx->jz = ax.z; fx->nx = n->x; fx->ny = n->y; fx->nz = n->z;
+    }
     *n = norm3(add3(*n, add3(mul3(ta, ba), mul3(tb, bb))));
 }
 // Is the light at L hidden from p by the place itself: the surround's front, the inner plate (all the way), the
@@ -3718,6 +3863,8 @@ __device__ void pile_sample(const float u, const float v, const float* __restric
     const float3 d = f3(u, v, -1.f);
 
     Hit best; best.t = 1e9f; best.tilt = f3(0.f, 0.f, 0.f); int who = -1;
+    float jD = 0.f, j1 = 0.f, j2 = 0.f;                          // a joint the place is in (FpX): the lights shade it
+    float3 jax = f3(0.f, 0.f, 0.f), jnz = f3(0.f, 0.f, 1.f);
     for (int j = 0; j < nl; ++j) {                              // each log's outline wavers on its own
         if (LG[8 * j + 7] <= 0.f) continue;
         const float wx = (fbm(u * 34.f + 13.1f * j, v * 34.f, seed + 3u * j) - 0.5f) * 0.0042f
@@ -3909,14 +4056,16 @@ __device__ void pile_sample(const float u, const float v, const float* __restric
             const float ashy = 1.f - smooth(0.9f, 2.1f, sqrtf(ex * ex + ez * ez) + 0.6f * (m1 - 0.5f));
             float3 stone = f3(0.f, 0.f, 0.f), pn = f3(0.f, 1.f, 0.f);
             float drift = 0.f;
+            FpX fxp;
             if (ashy < 0.995f) {                                   // (where the ash is not all there is to see)
-                float glp; FpX fxp;
+                float glp;
                 fp_matl(19, P.x + 0.31f, P.z + 0.02f, f3(1.f, 0.f, 0.f), f3(0.f, 0.f, 1.f), 0.5f, CP + FP_AT, seed, &stone, &pn, &glp, &fxp);
                 // (a hearth is swept, not scrubbed: dulled grey, sooty towards the wall; ash lies on in the joints and in drifts)
                 stone = mul3(mix3(stone, f3(0.125f, 0.115f, 0.105f), 0.35f), (0.7f + 0.5f * m0) * (0.55f + 0.45f * smooth(0.f, 0.14f, P.z - ZWALL)));
                 drift = 0.7f * smooth(0.50f, 0.74f, 0.55f * m1 + 0.45f * m0 + 0.5f * (1.f - fxp.cav));
             }
             const float ashk = fmaxf(ashy, drift);
+            if (ashy < 0.995f) { jD = fxp.jD * (1.f - ashk); j1 = fxp.j1; j2 = fxp.j2; jax = f3(fxp.jx, fxp.jy, fxp.jz); jnz = f3(0.f, 1.f, 0.f); }
             alb = mix3(stone, ash, ashk);                          // (the char lumps and their glow: lf_comp, live)
             const float gap = fminf(fmaxf(pile_sdf(LG, nl, add3(P, f3(0.f, 0.03f, 0.f)), -1) / 0.06f, 0.f), 1.f);
             const float blot = smooth(0.38f, 0.62f, fbm(P.x * 150.f, P.z * 150.f, seed + 98u));
@@ -3931,10 +4080,18 @@ __device__ void pile_sample(const float u, const float v, const float* __restric
             float glb; FpX fxb;
             n = f3(0.f, 0.f, 1.f);
             fp_matl(0, P.x, P.y, f3(1.f, 0.f, 0.f), f3(0.f, 1.f, 0.f), 0.5f, FPh, seed, &alb, &n, &glb, &fxb);
-            const float sx = P.x / 0.5f, sy = (P.y - 0.05f) / 0.75f;
-            const float soot = smooth(1.15f, 0.25f, sqrtf(sx * sx + sy * sy) + 0.4f * (fbm(P.x * 5.f, P.y * 5.f, seed + 103u) - 0.5f)
-                                                   + 0.25f * (fbm(P.x * 26.f, P.y * 2.2f, seed + 104u) - 0.5f));
-            alb = mix3(alb, f3(0.036f, 0.033f, 0.031f), fminf(soot * (0.72f + 0.6f * (1.f - fxb.cav)), 0.95f));
+            jD = fxb.jD; j1 = fxb.j1; j2 = fxb.j2; jax = f3(fxb.jx, fxb.jy, fxb.jz);
+            // Soot: the smoke's own fan up the wall from behind the fire, thick over it and thinning to the sides, run
+            // in streaks; low down, where the flames wash the brick, it burns off and the brick is baked paler; a
+            // veil of it everywhere.  It lies thickest in the joints and the pits, and a broken face is newer than it.
+            const float n1 = fbm(P.x * 5.f, P.y * 5.f, seed + 103u), n2 = fbm(P.x * 26.f, P.y * 2.2f, seed + 104u);
+            const float xx = (P.x - 0.02f + 0.16f * (n1 - 0.5f)) / (0.26f + 0.36f * fmaxf(P.y, 0.f));
+            const float wash = smooth(0.34f, 0.04f, P.y + 0.1f * (n1 - 0.5f)) * smooth(0.34f, 0.10f, fabsf(P.x - 0.02f));
+            const float soot = fminf(fmaxf((0.15f + 0.85f * expf(-0.5f * xx * xx) * smooth(-0.02f, 0.30f, P.y + 0.14f * (n1 - 0.5f))
+                                            * (1.f - 0.5f * wash)) * (0.55f + 0.9f * n2) + 0.12f * (n1 - 0.45f), 0.f), 1.f);
+            alb = mix3(alb, mul3(f3(0.21f, 0.185f, 0.16f), 0.6f + 0.5f * n2), 0.22f * wash * (1.f - fxb.mm));
+            alb = mix3(alb, f3(0.034f, 0.031f, 0.030f),
+                       fminf(soot * (0.80f + 0.6f * (1.f - fxb.cav)) * (1.f - 0.35f * fxb.raw), 0.93f));
             alb = mul3(alb, 0.55f + 0.45f * smooth(0.0f, 0.12f, P.y));
             // (the room's own dim light on it, as on any place's walls: the fireplaces' room hook)
             const float3 Lr = norm3(f3(-0.45f, 0.6f, 0.62f));
@@ -3987,6 +4144,10 @@ __device__ void pile_sample(const float u, const float v, const float* __restric
         const float r2 = dot3(dl, dl);
         const float cs = dot3(n, dl) * rsqrtf(r2 + 1e-9f);
         float e = fmaxf((cs + 0.2f) / 1.2f, 0.f) * 0.0625f / (r2 + 0.0045f);
+        if (jD > 0.f) {                                            // down in a joint: the arris between it and this light
+            const float lt = dot3(dl, jax), ln = dot3(dl, jnz);
+            e *= 0.14f + 0.86f * smooth(-0.0008f, 0.0012f, (ln * (lt > 0.f ? j1 : j2) - jD * fabsf(lt)) * rsqrtf(r2 + 1e-9f));
+        }
         if (e > 1e-4f && k < 12) {
             for (int j = 0; j < nl; ++j) { Hit h; if (LG[8 * j + 7] > 0.f && log_hit(LG + 8 * j, Ps, dl, &h, 1.f)) { e *= 0.12f; break; } }
         }
@@ -4506,7 +4667,7 @@ _FP_HOOKS = {
 """,
     # what is behind everything: the place, not the brick hearth (whose code, between these two, is never reached)
     "//@fp place end": "}",
-    "//@fp place": "fp_place(o, d, FP, seed, LG, nl, &P, &n, &alb, &code, &su, &sv, &ao, d4, &gloss, &fx); if (false) {",
+    "//@fp place": "fp_place(o, d, FP, seed, LG, nl, &P, &n, &alb, &code, &su, &sv, &ao, d4, &gloss, &fx); jD = fx.jD; j1 = fx.j1; j2 = fx.j2; jax = f3(fx.jx, fx.jy, fx.jz); jnz = f3(fx.nx, fx.ny, fx.nz); if (false) {",
     # each light: the place's own shadows, and a polished surface's shine (iron, glaze, marble)
     "//@fp light": r"""
         {
@@ -4843,6 +5004,14 @@ FIREPLACES = {
         "mirror": True,
         "new_log": {"length": (0.24, 0.30), "radius": (0.028, 0.036)},
         "foot": (0.24, 0.19),
+        # Its gas box is 0.8 of the brick hearth's (owner, 22 Dec: "Victorian fire still somewhat too large": as laid
+        # its flames stood 0.17 m over its logs and reached the top of its arch, 0.31 m).  A basket 0.4 m wide has a
+        # fire that much smaller than a hearth's, and the same cells over less room draw it finer: about 0.13 m over
+        # the logs, 0.21 m at most, and it holds for hours on every lay tried.  At 0.7 it is smaller again (0.13 m,
+        # 0.19 m) but sags to nothing for a window on two lays in three.  (Tried first, and no good: less gas,
+        # which starves it inside five minutes; more air to the gas, which shortens the flames, cools the wood and
+        # puts it out: this fire has a high state and a low one and little between.)
+        "fire": {"scale": 0.8},
         "air": {"draught": (0.6, 0.0), "flue": 0.40},
         "room": {"bounce": 0.03, "hearth_bounce": 80.0, "fill": 5.0},
     },
@@ -5252,20 +5421,45 @@ def fp_fit(pose: np.ndarray, fp: dict) -> np.ndarray:
 
 def build_pile(seed: int, style: str = DEFAULT_STYLE) -> np.ndarray:
     """The logs as a style lays them (FIREPLACES[style]["logs"]), [n, 8] = one end (3), unit axis (3), length,
-    radius.  The seed moves them a little and may mirror the pile."""
+    radius.  The seed makes each lay its own (LAY_VARY: no two fires are laid alike: each log its own thickness and
+    length, turned and shifted, the ones lying on the others more than the ones in the bed, and those in a basket
+    less than those on an open hearth, where there is room) and may mirror the pile.  The pile's own physics then
+    brings them to rest (setup)."""
     st = FIREPLACES[style]
     rng = np.random.default_rng(seed)
+    v = LAY_VARY
     j = lambda s: float(rng.uniform(-s, s)) if s else 0.0  # noqa: E731
+    gr = st.get("grate")
+    tight = gr is not None
 
     def yaw(deg, pitch=0.0):
         a, b = math.radians(deg), math.radians(pitch)
         return (math.cos(a) * math.cos(b), math.sin(b), math.sin(a) * math.cos(b))
 
     logs = []   # centre, axis, half length, radius
+    rmax = max(lg[5] for lg in st["logs"])
     for (x, jx), y, (z, jz), way, (hl, jh), r in st["logs"]:
-        c = (x + j(jx), y, z + j(jz))
-        w = yaw(way[1] + j(way[2]), way[3]) if way[0] == "yaw" else _unit(way[1])
-        logs.append((c, w, hl + j(jh), r))
+        up = y > 1.5 * r                                 # it lies on the others, not in the bed
+        rs = 1.0 + v * float(rng.uniform(-0.15, 0.15))   # its own thickness
+        hl2 = (hl + j(jh)) * (1.0 + v * float(rng.uniform(-0.14, 0.08)))
+        kx = 1.0 + v * ((2.0 if up else 1.0) if tight else (3.0 if up else 2.0))
+        kz = 1.0 + v * (3.0 if up else 1.0)
+        ky = 1.0 + v * ((1.5 if up else 0.8) if tight else (2.0 if up else 1.5))
+        # (a thicker one in the bed lies that much higher; one on the others is let down onto them)
+        c = [x + j(jx * kx), y + 0.16 * v * rmax if up else r * rs, z + j(jz * kz)]
+        if way[0] == "yaw":
+            w = yaw(way[1] + j(way[2] * ky), way[3] + (j((4.0 if tight else 6.0) * v) if up else 0.0))
+        else:                                            # a leaning one: turned a little, and more or less upright
+            a0 = math.radians(j(9.0 * v))
+            ax = _unit(way[1])
+            w = _unit((ax[0] * math.cos(a0) - ax[2] * math.sin(a0), ax[1] * (1.0 + j(0.15 * v)),
+                       ax[0] * math.sin(a0) + ax[2] * math.cos(a0)))
+        if tight:                                        # a basket: none longer than it, none through its sides
+            hw = float(gr["half_width"])
+            hl2 = min(hl2, hw - 0.012)
+            lim = max(hw - hl2 * abs(w[0]) - 0.006, 0.0)
+            c[0] = min(max(c[0], -lim), lim)
+        logs.append((tuple(c), w, hl2, r * rs))
     mirror = -1.0 if st.get("mirror") and rng.uniform() < 0.5 else 1.0
     out = np.zeros((len(logs), 8), np.float32)
     big = float(st.get("fire", {}).get("logs", 1.0))     # (a bigger place's lay: the same pile, that much bigger)
@@ -5329,7 +5523,8 @@ def _sstep(e0, e1, x):
 def first_fuel(logs: np.ndarray, rng, foot_r: tuple = (0.32, 0.19)) -> tuple:
     """An established fire's fuel: every log part burnt (the bottom ones longest), hot and charred towards the
     middle of the pile, bark still on the outer ends.  -> FA, FB, FC [MAX_LOGS, NV, NU, 4], LX [MAX_LOGS, 4], bed."""
-    left = (0.72, 0.78, 0.90, 0.86, 0.97, 1.0)
+    left = np.clip(np.array((0.72, 0.78, 0.90, 0.86, 0.97, 1.0)) + LAY_VARY * rng.uniform(-0.10, 0.05, 6), 0.55, 1.0)
+    hx, hz = (LAY_VARY * float(rng.uniform(-0.07, 0.07)), LAY_VARY * float(rng.uniform(-0.03, 0.03)))   # the fire's heart
     A = np.zeros((len(logs), NV, NU, 4), np.float32)
     B = np.zeros_like(A)
     C = np.zeros_like(A)
@@ -5342,7 +5537,7 @@ def first_fuel(logs: np.ndarray, rng, foot_r: tuple = (0.32, 0.19)) -> tuple:
         pts, n = _patch_points(G)
         nz = np.kron(rng.uniform(size=(NV // 4, NU // 4)), np.ones((4, 4)))
         nz = (nz + np.roll(nz, 2, 0) + np.roll(nz, 2, 1) + np.roll(nz, (2, 2), (0, 1))) * 0.25
-        bf = np.clip(1.0 - _sstep(0.17, 0.42, np.hypot(pts[..., 0], 1.25 * pts[..., 2])) + 0.3 * (nz - 0.5), 0.0, 1.0)
+        bf = np.clip(1.0 - _sstep(0.17, 0.42, np.hypot(pts[..., 0] - hx, 1.25 * (pts[..., 2] - hz))) + 0.3 * (nz - 0.5), 0.0, 1.0)
         bf = bf * _sstep(0.0, 0.25, bf)
         low = bf * _sstep(0.35, -0.5, n[..., 1])       # the faces that look down into the embers
         A[j, ..., 0] = 0.04 + 0.42 * bf + 0.14 * low
@@ -5411,6 +5606,8 @@ class LogFire(Source):
         "burn_speed": num(0.0, 240.0, 1.0, "Burn speed (1 = real time)", step=0.5, tier="regional"),
         "add_log": _flag(False, "Put a log on"),
         **standard_scene_params(palette=None, render_scale=0.5),
+        # (-1: a new lay of logs, a new bed and new flames every time it is lit; a number: that fire again)
+        "seed": num(-1, 2**31 - 1, -1, "Seed (-1 = a new lay every time)", tier="structural", integer=True),
     }
 
     for _n in KNOBS:
@@ -5429,7 +5626,9 @@ class LogFire(Source):
         w, h = self.w, self.h
         seed = int(params["seed"])
         screen = getattr(ctx, "screen", None)
-        if screen:                                   # two TVs in one room: each its own pile and its own flames
+        if seed < 0:                                 # a new fire every time it is lit (owner, 22 Dec)
+            seed = secrets.randbits(30)
+        elif screen:                                 # two TVs in one room: each its own pile and its own flames
             seed = (seed + zlib.crc32(str(screen).encode())) % (1 << 30)
         self.seed = seed
         self.rng = np.random.default_rng(seed)

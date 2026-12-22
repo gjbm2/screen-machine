@@ -10,7 +10,48 @@ and take the pointer out of `CLAUDE.md` ("Deployments").
 **PC22 picked this up on 21 Dec, 20:00, and worked on it with the owner on devtest until he left it to soak
 overnight (22 Dec). The next section is that night's state; read it first. Everything after it is the laptop's note,
 left as written: where the two disagree, the PC22 section is right.** The job is not closed: the owner has not yet
-judged the result, and Fireside has still never been entered on north or south.
+judged the result. (He entered Fireside on north and south on 22 Dec, 07:58; what he said then, and what was done
+about it, is the first section below.)
+
+## PC22, 22 Dec, morning: after the owner's first look on the TVs
+
+The owner entered Fireside on north and south at 07:58 (the first time on finsbury), both on the Victorian grate,
+and said: "Victorian fire still somewhat too large"; "All scenes overlit now -- fire should be the source of light,
+but needs to responsive to actual flames"; "Starting log state should be semi-random, no? otherwise if two screens
+are showing fires they start out looking basically identical which is synthetic"; "the brick backdrop to the hearth
+fire actually looks less convincing than the old one did ... the bricks aren't very convincing so need better
+texturing/bump maps/rendering". All four are in this build. Where this section and the night's below disagree, this
+one is right.
+
+- **Light.** The night's lift (`SURR_*`, `lf_meter`) brought every surround to nearly the same brightness whatever
+  the fire did (`SURR_FOLLOW` 0.75: a fire half as bright dimmed its room by a fifth) and flattened the fall-off
+  from the fire (up to 16 times on what was dim). Now `SURR_TYPICAL` 0.009, `SURR_FOLLOW` 0.42, `SURR_LIFT_MAX` 6,
+  `SURR_LIFT_START` 1.3, `SURR_ADAPT_S` 20: the lift settles at 1.1 to 1.5 on a hearth and 2.6 on a small grate
+  fire, the room falls away from the fire, and it brightens and dims with the flames. With no lift at all a small
+  fire's room is black, which the owner refused on 22 Dec ("the bricks would almost always be visible when a real
+  flame was showing"): do not take it to 1.
+- **A new lay every time** (`seed` is now -1 by default: drawn at each setup, so two screens never match;
+  a number gives that fire again, and the tools here pass one). `build_pile` varies each log's thickness and length,
+  turns and shifts it (those lying on others more than those in the bed, those in a basket less than those on an
+  open hearth), `LAY_VARY`; `first_fuel` varies how burnt each log starts and where the fire's heart is.
+- **The Victorian is smaller**: its gas box is 0.8 of the hearth's (`"fire": {"scale": 0.8}`). Flames about 0.13 m
+  over the logs (0.17 before), 0.21 m at most as laid (0.31, the top of its arch). What did not work is written
+  where the number is: less gas starves it inside five minutes; more air to the gas shortens the flames, cools the
+  wood and puts it out; a 0.7 box sags to nothing for a window on two lays in three; six places for logs in place
+  of eight starves it. This fire has a high state and a low one and little between.
+- **Brick** has its own function in the pre-pass (`fp_brick`: the hearth's wall and floor, the firebrick, the
+  palace's chamber): each brick its own size, tone and face, worn and chipped arrises, mortar set back and coloured
+  only where mortar is, joints shaded from where the flames are, soot in a fan rising behind the fire. No cost a
+  frame; the pre-pass is within 5 %. Close to, faces are lumpy more than gritty (the pre-pass is about a pixel a
+  millimetre), and how the relief moves with the flames was judged from stills only.
+
+**Tested, 22 Dec 10:30.** 4 h at 60x on two lays of each fireplace: great hall 8 of 8 and 8; palace 8 and 8 (it was
+7, and the dark stack with one flame at its end did not show in either); hearth 8 and 7 (seven pieces on at once);
+bonfire 7 and 7 (pieces, as before). The Victorian on four lays: 8, 8, 6, 6; it never went out (lowest window
+0.07 m over the logs), and one lay still swelled to 0.23 m for 40 minutes with seven pieces in the basket.
+Real pipeline on devtest, P4000, 4K: 60 fps on all five, render 9.1 to 9.8 ms median. `fxtest` ok.
+
+**Still wrong** is the night's list below, less its first item's palace half; and the Victorian's swell above.
 
 ## PC22, 21-22 Dec: what was done, how it was tested, what is still wrong
 
