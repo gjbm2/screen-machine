@@ -6,6 +6,7 @@ log-fire:
   params: {energy: 0.45, fire_size: 0.5}
   tags:
     auto: false
+    modes: [fireside]
 
 # One per fireplace (log_fire's `style`); the plain one above is the brick hearth.
 log-fire-great-hall:
@@ -14,6 +15,7 @@ log-fire-great-hall:
   params: {energy: 0.45, fire_size: 0.5, style: great_hall}
   tags:
     auto: false
+    modes: [fireside]
 
 log-fire-victorian:
   label: Log fire, Victorian grate
@@ -21,6 +23,7 @@ log-fire-victorian:
   params: {energy: 0.45, fire_size: 0.5, style: victorian}
   tags:
     auto: false
+    modes: [fireside]
 
 log-fire-palace:
   label: Log fire, marble chimneypiece
@@ -28,6 +31,7 @@ log-fire-palace:
   params: {energy: 0.45, fire_size: 0.5, style: palace}
   tags:
     auto: false
+    modes: [fireside]
 
 log-fire-bonfire:
   label: Bonfire
@@ -35,3 +39,4 @@ log-fire-bonfire:
   params: {energy: 0.45, fire_size: 0.5, style: bonfire}
   tags:
     auto: false
+    modes: [fireside]

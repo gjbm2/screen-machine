@@ -132,6 +132,14 @@ export function ScenePicker({
   const transitions = lib?.transitions ?? [];
   const viaKnown = via === DEFAULT_VIA || transitions.some((t) => t.name === via);
   const selected = useMemo(() => new Set(currentKey ? [currentKey] : []), [currentKey]);
+  // A scene the director never picks (tags auto: false) is one a mode holds (Fireside's log fire): the picker opens on
+  // its class ("Made for"), so its siblings are the choice; clear the chip for every scene (owner, 22 Dec).
+  const initial = useMemo(() => {
+    const s = currentKey?.startsWith("preset:") ? lib?.scenes.find((x) => `preset:${x.name}` === currentKey) : undefined;
+    const tags = s?.tags as Record<string, unknown> | undefined;
+    const made = Array.isArray(tags?.modes) ? (tags.modes as unknown[]).filter((m): m is string => typeof m === "string") : [];
+    return tags?.auto === false && made.length ? { modes: made } : undefined;
+  }, [lib, currentKey]);
   const footer =
     mode === "cue" ? (
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -191,6 +199,7 @@ export function ScenePicker({
       }}
       footer={footer}
       testId={testId}
+      initial={initial}
     />
   );
 }

@@ -78,6 +78,7 @@ export function Picker({
   notice,
   testId,
   lead,
+  initial,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -100,6 +101,8 @@ export function Picker({
   tags?: (PickChip & { count: number })[];
   /** A first tile that isn't an item (e.g. "No effects"); shown while nothing is filtered. */
   lead?: { label: string; sub?: string; icon: ReactNode; onPick: () => void; testId?: string };
+  /** The filters it opens with (group key -> values), e.g. the held scene's class; clearable like any other. */
+  initial?: Record<string, string[]>;
 }) {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<Sel>({});
@@ -113,7 +116,10 @@ export function Picker({
       setQ("");
       setSel({});
       setFiltersOpen(false);
+    } else if (initial) {
+      setSel(initial);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- applied on opening only
   }, [open]);
 
   // The groups: the caller's, or its plain chips as one group without a heading.
