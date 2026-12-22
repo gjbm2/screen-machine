@@ -13,6 +13,54 @@ left as written: where the two disagree, the PC22 section is right.** The job is
 judged the result. (He entered Fireside on north and south on 22 Dec, 07:58; what he said then, and what was done
 about it, is the first section below.)
 
+## Laptop, 22 Dec, afternoon: what changed there (merged with PC22's morning commit)
+
+**The owner moved the work back to PC22 on 22 Dec, evening** ("We are going to transfer the workload to PC22"). Read
+this section first: it is the newest. The laptop's servers are stopped.
+
+The owner worked on the fire on the laptop's vj screen (4K60) through the afternoon. This section is that work, as
+merged with PC22's morning commit (where they overlapped, PC22's brick, lay and light constants were kept). Nothing
+here has been seen on north, south or devtest yet.
+
+- **Gate before anything goes live: `stream_service/tools/fire/gate.py`.** Every fireplace burns 1.5 h of fuel from
+  two lays (seeds 1, 2); all must pass never out, never a blaze, flames standing over the logs, no sag in their
+  height. The owner asked for it after the laptop's Victorian died live ("need proper evals for this to manage the
+  risk over time"). One lay is not enough: a setting passes one and dies in another. Run it on PC22 before PC22's
+  next change ships.
+- **Flicker.** The flames' own clock runs 1.6x real time (`FLOW_SPEED`; owner: "feels like I'm watching the fire in
+  slow motion", then "clock rate is now kinda ok"). Only the gas: the wood, wind, cracks and crackle keep real
+  time. Eddy sizes, `DIFF` 1.0 and `TURB2` 1.4 are the 22 Dec morning's again ("we had better flicking performance
+  this morning").
+- **Physics rate.** `_fit_hz` read "held" from the shortest gap ever seen between renders, so one early render cut
+  every session to 60 steps a second from 45 s in. It now takes the renderer's own rate (`ctx.fps`).
+- **Bonfire.** Wind 0.7 m/s, gustier, and its direction wanders round the compass over minutes (`WIND_VEER`; owner:
+  "it can't always blow in one direction"); its box is centred (`shift` 0). Its smoke is soot off the flame tips
+  (owner: "it's PARTICULATE smoke that comes FROM the flame, not from the firebase"), lit by the fire alone
+  (`smoke_lit` 0.25: "your smoke is rendered as if it's luminescent") and spread wider (`smoke_spread` 3).
+- **Light.** Places take their own `lift_max`, `typical` and `bounce_reach` (`room`); the palace is lit from the
+  fire (fill 0.3, lift 1.5, bounce falling off from the opening; owner: "ambient light etc. for palace is awful").
+  The flames' light is shared out more sharply among the three places (`s2` 0.05), so shadows swing more.
+- **Victorian.** Open front (`open_front`: flames climb the front log's face) at `FACE_GAS` 0.3, on PC22's 0.8 box.
+  The laptop's own shrinks (0.7 or 0.6 box, gas 0.8 or 0.65, face gas 0.5) each put it out at 40-50 min.
+- **FPS badge.** The details panel has a big one-line mode, top right: `hud: "fps"` on the session, or the FPS
+  tick on the scene settings page.
+
+**Gate results for the merge (680e403e):** all ten runs passed never out, never a blaze, flames standing and no sag
+in height. On flame area (weakest 20 minutes at least half the median, gated since) three failed: hearth seed 2
+0.15, great hall seed 2 0.41, Victorian seed 1 0.49. Each sagged while waiting for a log.
+
+**Not yet gated or seen live: f9d16f07**, the last commit. The shadows move with the flames (the three light
+places are low left, high middle, low right, shared by the flames' height and lean, in `lf_chain`), and logs go on
+earlier (`F_ADD_AT` 0.65; a sagging fire gets its log under 0.7 of its wood) for those three sags. Run the gate on
+it before it goes on a screen; if the tending part fails, that is the place to work.
+
+**Still open from the owner, 22 Dec, on the laptop:**
+- "texture/bump map for the bricks needs to be much higher res".
+- The Victorian: "still a bit too large", and "no flames licking the front of the logs" (the open front at 0.3
+  is all that holds; more put it out).
+- Wind towards the viewer reads only as calm ("not essential for now").
+- The palace's new light was seen as stills only.
+
 ## PC22, 22 Dec, morning: after the owner's first look on the TVs
 
 The owner entered Fireside on north and south at 07:58 (the first time on finsbury), both on the Victorian grate,
