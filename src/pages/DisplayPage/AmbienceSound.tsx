@@ -114,16 +114,24 @@ class Player {
   }
 }
 
-/** Plays the room's ambient sound on this page while room_service says so. ``roomBase``: room_service's control
+/** Plays the room's ambient sound on this page while room_service says so and the page is live. ``roomBase``: room_service's control
  *  base (ws:// or wss://…/rs), as the page connects to it. */
 export function AmbienceSound({ ctl, roomBase }: { ctl: DisplayController | null; roomBase: string }) {
   useEffect(() => {
     if (!ctl || !roomBase) return;
     const p = new Player(roomBase.replace(/^ws/i, "http").replace(/\/+$/, ""));
-    const offAmb = ctl.onAmbience((a) => p.set(a.play && a.path ? a.path : null));
+    // only while this screen is live (owner, 22 Dec: "devtest should only play sound if the live mode is ON")
+    let want: string | null = null;
+    const apply = () => p.set(want && ctl.store.getState().live ? want : null);
+    const offAmb = ctl.onAmbience((a) => {
+      want = a.play && a.path ? a.path : null;
+      apply();
+    });
+    const offLive = ctl.store.subscribe(apply);
     const offMute = onPageMute(() => p.muted(pageMuted()));
     return () => {
       offAmb();
+      offLive();
       offMute();
       p.dispose();
     };

@@ -218,9 +218,10 @@ def test_fire_follows_the_fire_on_the_screen():
     hall, bonfire = level(style="great_hall"), level(style="bonfire")
     assert hall > bonfire                                                # the hall's tail; the bonfire dry
     g = fire.mix_gains(fire.FireState(size=0.2))
-    assert g["roar"] == 0.0 and fire.mix_gains(fire.FireState(size=1.0))["roar"] > 0
+    assert 0 < g["roar"] < fire.mix_gains(fire.FireState(size=1.0))["roar"]   # a gentle roar always, growing
     vic, hearth = fire.mix_gains(fire.FireState(style="victorian")), fire.mix_gains(fire.FireState())
-    assert vic["roar"] == 0.0 and vic["low"] < hearth["low"] and vic["all"] < hearth["all"]
+    assert vic["roar"] < hearth["roar"] and vic["low"] < hearth["low"] and vic["all"] < hearth["all"]
+    assert hearth["pop2"] < hearth["pop"] / 10                               # most pops held well down
     assert fire.mix_gains(fire.FireState(style="bonfire"))["roar"] > hearth["roar"]
 
 
