@@ -9,7 +9,7 @@ generalised across the app and sensibly exposed").
 
 | id | what plays it | who can use it |
 |---|---|---|
-| `screen:<screen id>` | that screen's own display page (Web Audio in its browser: the TV, HDMI, Bluetooth or the computer's speakers) | karaoke, the fire |
+| `screen:<screen id>` | that screen's own display page (Web Audio in its browser: the TV, HDMI, Bluetooth or the computer's speakers) | karaoke, the fire (its own screen's) |
 | `pc22` | the Windows host's speakers (show_sender's Windows synth, or piano_render's WASAPI player); only with `host.windows_python` | the piano and Music |
 | `sonos:<zone>` | a zone of `deployments/<id>/room/sonos.json` (with an `ip`), through room_service; only with the `sonos` capability | karaoke, the piano, Music and the fire |
 | `device:<id>` | a phone or tablet playing it itself (show_service piano_live; dynamic) | the piano and Music |
@@ -25,14 +25,24 @@ are still listed, marked `available: false` with `why`. The pickers:
 - **The piano's and Music's Play on** (`src/pages/Room/PlayOn.tsx`) uses show_service's `GET /api/v1/test` and `GET
   /api/v1/player` `choices.outputs`. Those answers are now standard rows with their latency (`smsound.outputs.standard`).
   Which outputs the piano offers is still show_service's (`sources.py`: Sonos only with a rendered sound).
-- **The fire's sound** (21 Dec; `room_service/adapters/ambience.py`) is a room row, `ambience.fire`: `"off"` or
-  `{"output": "<output id>", "volume"?: 0-100}`, set by a mode (Fireside: `sonos:drawing-room` at 22) or by hand
-  (`PUT /api/v1/room/targets`); the Room page's mode editor offers the outputs by name. `GET
-  /api/sound/outputs?for=fire` marks what it can't play on. On a Sonos it goes through the Sonos adapter (music already
-  playing is left alone; "off" puts back the volume and what was there). On a screen, room_service tells that screen's
-  display pages (`sound.ambience` on the control socket, and in the welcome) and the page plays it
-  (`src/pages/DisplayPage/AmbienceSound.tsx`; a browser needs one click on the page first). Either way the sound is
-  room_service's `/audio/ambience/log-fire.wav`, mixed live to the fire it follows (`smsound/fire.py`).
+- **The fire's sound** (21-22 Dec) is made by the scene and placed by the app, as karaoke's is made by its player
+  and placed by its Sound setting (owner, 22 Dec: "the sound is originally generated as a function of what is playing,
+  notwithstanding where it gets emitted ... it must be TIED to the scene control").
+  - **Made by the scene** (`room_service/scene_sound.py`): screen control is what puts a scene on a screen, and it
+    alone makes a scene's sound. While it has a session live on a screen showing a scene that makes a sound (today
+    `log-fire`), that session has a sound, `/audio/scene/<session id>.wav`, mixed live to that session's fire
+    (`smsound/fire.py`). When the screen goes back to art or the session moves to another scene, the sound ends and
+    its address answers 404. Nothing else can start one.
+  - **Placed by the app** (`room_service/adapters/ambience.py`): the room row `ambience.fire` says only where a
+    fire's sound is heard: `"screen"` (the default: the screen showing the fire, on its own display page), `{"output":
+    "<output id>", "volume"?: 0-100}` (a Sonos, or one named screen when it is the one showing a fire), or `"off"`.
+    A mode sets it (Fireside: `sonos:drawing-room` at 22), or `PUT /api/v1/room/targets`; the Room page's mode editor
+    offers the outputs by name, and `GET /api/sound/outputs?for=fire` marks what it can't play on. With no fire on a
+    screen the row plays nothing.
+  - On a Sonos it goes through the Sonos adapter (music already playing is left alone; when the fire goes, the volume
+    and what was there are put back). On a screen, room_service tells that screen's display pages (`sound.ambience`
+    on the control socket, and in the welcome) and the page plays it (`src/pages/DisplayPage/AmbienceSound.tsx`; a
+    browser needs one click on the page first).
 - **Settings › Sound & timing** lists them all.
 
 ## Latency (`smsound/latency.py`)

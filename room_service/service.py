@@ -186,7 +186,7 @@ class RoomService:
                                    cfg.ingest.intensity_json or smconfig.path("intensity.json"),
                                    cfg.destinations_file),
                                zones=layout or None)
-        from .adapters.ambience import AmbienceAdapter       # the fire's sound on a sound output (docs/SOUND.md)
+        from .adapters.ambience import AmbienceAdapter       # where a scene's sound is heard (docs/SOUND.md)
         self.ambience = AmbienceAdapter(cfg.state_dir, self.pages.broadcast,
                                         sonos=next((a for a in built if a.subsystem == "sonos"), None))
         self.ambience.restore()
@@ -206,6 +206,9 @@ class RoomService:
         self.screens.revert_hook = self._revert_screen      # PUT /screens/{id} {for_s} running out
         self.events.start()
         await self.screens.start()
+        from . import scene_sound                # a scene's sound: made because screen control has it on a screen
+        self.scene_sounds = scene_sound.make(self, self.ambience.scene_sounds)
+        self.scene_sounds.start(self.stream)
         if self.dmx is not None:
             await self.dmx.start()
         for zone in self.zones.all():
@@ -295,7 +298,7 @@ class RoomService:
         return True
 
     def _ambience_welcome(self, client) -> dict:
-        """A page's welcome says what ambient sound it should play now (adapters/ambience.py)."""
+        """A page's welcome says what scene sound it should play now (adapters/ambience.py)."""
         amb = getattr(self, "ambience", None)
         return {"ambience": amb.page_state(client.screen)} if amb is not None else {}
 
@@ -396,6 +399,8 @@ class RoomService:
         for zone in self.zones.all():
             await zone.coordinator.stop()
         await self.mask.stop()
+        if getattr(self, "scene_sounds", None) is not None:
+            await self.scene_sounds.stop()
         await self.stream.stop()
         await self.screens.stop()
         await self.snapshotter.close()

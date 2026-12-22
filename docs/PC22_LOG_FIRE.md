@@ -395,14 +395,21 @@ within ±1.5 dB a 10 s block; a join's 5 ms level step (median 2.5 dB) is smalle
 joins can't be found in the signal. Size 0.15 -> 1.0 moves it -36 -> -21 dBFS; at full size with Sparks up its pops
 touch the limiter's knee in under 0.1 % of samples. It costs 2-4 % of a core per listener.
 
-**What is where.** `smsound/fire.py` (the recordings, fetched from the BBC once into the render cache; passages
-joined between crackles; the fireplaces' rooms as stereo reverbs; the mix following FireState),
-`room_service/fire_watch.py` (each fire's style, fire_size, Sparks and live `scene_state` power and flare, read from
-the renderer's sessions once a second while a fire's sound is sent; the scene publishes `scene_state`),
-`room_service/adapters/ambience.py` (the `ambience.fire` row: a standard sound output, docs/SOUND.md),
-`src/pages/DisplayPage/AmbienceSound.tsx` (a screen's page playing it). Fireside's row: `"ambience.fire": {"set":
-{"output": "sonos:drawing-room", "volume": 22}}`; to hear it on a screen instead, set the row's output to
-`screen:<id>` (the mode editor, or `PUT /api/v1/room/targets`).
+**What is where (22 Dec: the sound is made by the scene).** The owner heard the fire on devtest with art on the
+screen ("something weird about the architecture if it's even conceivably possible for it to play sound independently
+of the scene"; "the sound is originally generated as a function of what is playing, notwithstanding where it gets
+emitted ... like karaoke ... it must be TIED to the scene control"). The first build had the `ambience.fire` row
+switch the sound on, with nothing tying it to a fire. Now:
+- `room_service/scene_sound.py`: screen control makes a scene's sound. One per session it has live on a screen
+  showing `log-fire`, found from screen control's own change signal and the renderer's session events, following
+  that session's fire (style, fire_size, Sparks, and `scene_state` power and flare, which the scene publishes) once
+  a second while the sound exists. `/audio/scene/<session>.wav` answers 404 without one and ends with it.
+- `room_service/adapters/ambience.py`: the `ambience.fire` row says only where a fire is heard: `"screen"` (the
+  default: the screen showing it), a Sonos or a named screen, or `"off"`. It can place a sound and never make one.
+- `smsound/fire.py`: the recordings (fetched from the BBC once into the render cache), passages joined between
+  crackles, the fireplaces' rooms as stereo reverbs, the mix following FireState.
+- `src/pages/DisplayPage/AmbienceSound.tsx`: a screen's page playing it, only while that page is live.
+- Fireside's row: `"ambience.fire": {"set": {"output": "sonos:drawing-room", "volume": 22}}`.
 
 **Heard on devtest (21 Dec):** "bit too crackly for the fire depicted" (the crackle band now -6 dB); "sound vastly
 too large for e.g. victorian", "bonfire should roar (a bit) more": the sound now scales with each fireplace's own
@@ -411,4 +418,11 @@ fire_size x live power. At default size, against the hearth: Victorian -8.7 dB w
 and no roar; bonfire +3.9 dB, roar 0.40 (from 0.27); great hall +7.5 dB, full roar. Still reasoned, not yet tuned by
 ear: the per-fireplace rooms (STYLES). The Sonos volume 22 was set for
 the old fire (median -30 dBFS); the new one sits at -32 dBFS at size 0.5.
+
+**Heard on devtest (22 Dec):** "FAR FAR FAR too much crackling", "NOT ENOUGH gentle roaring". The open fire's pops
+are now lifted out of its recording into stems of their own: one in ten plays, the rest 30 dB down (the scene's
+Sparks brings them back); the roar is always there (its boom under 150 Hz and its own crackles turned down), growing
+with the fire. At the hearth's default size: pops 14 dB over the fire's level 7.1/s -> 1.5/s, the band over 1 kHz
+32 % -> 14 % of the sound, 250 Hz-1 kHz 16 % -> 26 %, the same level. Not yet heard by the owner as built (he was
+given before/after clips).
 

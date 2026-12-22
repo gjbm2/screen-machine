@@ -1,18 +1,27 @@
-"""ambience: a room's ambient sound, played on one of the app's sound outputs (docs/SOUND.md; smsound.outputs), like
-karaoke and the Music player (owner, 21 Dec: the fire's sound "should use the existing general purpose mechanism").
+"""ambience: where a scene's sound is heard, on the app's sound outputs (docs/SOUND.md; smsound.outputs), like karaoke's
+Sound and the Music player's Play on (owner, 21 Dec: the fire's sound "should use the existing general purpose
+mechanism"; 22 Dec: "it needs to be -- as it currently is -- in the control of the app where the sound emits").
+
+This row says WHERE and nothing else. The sound itself exists only while screen control has a scene that makes one on
+a screen (room_service/scene_sound.py, which hands this its sounds: ``scene_sounds``); with none, nothing plays
+whatever this row says, and there is no way to start one from here.
 
 Members:
-  fire    "off" | {"output": "<output id>", "volume"?: 0..100}: the log fire's sound (smsound/fire.py), mixed live to the
-          fire on the screen (FireWatch below). The output is one of smsound.outputs' ids, of the kinds the fire can
-          play to (routes/sound/api.py CONSUMERS["fire"]):
-            screen:<id>   that screen's display page plays it (a "sound.ambience" message on its control socket; a page
-                          that connects later is told in its welcome). It follows that screen's fire.
-            sonos:<zone>  the zone plays room_service's /audio/ambience/log-fire.wav, through the Sonos adapter, as a
-                          mode's Sonos rows would: music already playing is left alone (only_if_idle), the fire fades in
-                          over 3 s at ``volume`` (the zone's volume; unset: the zone's own), and "off" puts back the
-                          volume and what was there before (put_back), unless something else is playing by then. It
-                          follows the fire on that room's screens.
-            none          as "off".
+  fire    where the log fire's sound (smsound/fire.py) is heard while a fire is on a screen:
+            "screen"      (the default) on the screen showing it: that screen's own display page plays its fire (a
+                          "sound.ambience" message on its control socket; a page that connects later is told in its
+                          welcome). Two screens with fires each play their own.
+            {"output": "<output id>", "volume"?: 0..100}   on one of smsound.outputs' ids, of the kinds the fire can
+                          play to (routes/sound/api.py CONSUMERS["fire"]):
+              screen:<id>   only that screen, when it is the one showing a fire (a page never plays a fire its own
+                            screen isn't showing).
+              sonos:<zone>  the zone plays the fire's WAV from room_service, through the Sonos adapter, as a mode's
+                            Sonos rows would: music already playing is left alone (only_if_idle), the fire fades in
+                            over 3 s at ``volume`` (the zone's volume; unset: the zone's own), and when the fire goes
+                            (or the row moves elsewhere) the volume and what was there before are put back
+                            (put_back), unless something else is playing by then.
+                            With several fires it plays one: a fire on a screen of its own room first.
+            "off"         nowhere (``{"output": "none"}`` means the same).
           A mode sets it as any row ({"set": {"output": "sonos:drawing-room", "volume": 22}, "restore": true}); the
           Room page's mode editor offers the outputs by name.
 
@@ -36,24 +45,20 @@ from ..roomstate.schema import range_schema
 log = logging.getLogger("room_service.ambience")
 
 KINDS = ("screen", "sonos", "none")              # what the fire can play to (routes/sound/api.py CONSUMERS["fire"])
-FIRE_PATH = "/audio/ambience/log-fire.wav"
+SCENE_PATH = "/audio/scene/"                     # + <session id>.wav (audio_files.py): a scene's own sound
+ON_SCREEN = "screen"                             # the value: on the screen showing the fire
 FIRE_TITLE = "Log fire"
 FADE_S = 3.0
 STATE_FILE = "ambience.json"
 MSG = "sound.ambience"
 
 
-def fire_path(output: str) -> str:
-    """The fire's WAV for an output, with the fire it follows: a screen's own, or the fires in a Sonos zone's room."""
-    k = O.parse(output)
-    if k and k[0] == "screen":
-        return f"{FIRE_PATH}?screen={k[1]}"
-    room = O.room_of(output)
-    return f"{FIRE_PATH}?room={room}" if room else FIRE_PATH
+def sound_path(session: str) -> str:
+    return f"{SCENE_PATH}{session}.wav"
 
 
 def _is_fire(pb: Any) -> bool:
-    return isinstance(pb, dict) and FIRE_PATH in str(pb.get("uri") or "")
+    return isinstance(pb, dict) and SCENE_PATH in str(pb.get("uri") or "")
 
 
 class AmbienceAdapter(Adapter):
@@ -71,7 +76,9 @@ class AmbienceAdapter(Adapter):
         self.broadcast = broadcast
         self.sonos = sonos if sonos is not None and not getattr(sonos, "placeholder", False) else None
         self.lan_url = lan_url or _lan_url
-        self.value: dict[str, Any] = {"fire": "off"}
+        self.value: dict[str, Any] = {"fire": ON_SCREEN}
+        self.fires: dict[str, str] = {}          # session id -> the screen its fire is on (scene_sound.py's)
+        self.playing: dict[str, str] = {}        # output id -> the sound's path it plays
         self.kept: dict[str, Any] = {}           # sonos zone -> {"playback", "volume"} from before the fire, or None
         self._lock = asyncio.Lock()
 
@@ -83,7 +90,7 @@ class AmbienceAdapter(Adapter):
             return
         v = raw.get("value", {}).get("fire") if isinstance(raw, dict) else None
         try:
-            self.value["fire"] = self.normalize("fire", v) if v is not None else "off"
+            self.value["fire"] = self.normalize("fire", v) if v is not None else ON_SCREEN
         except ValueError:
             pass
         self.kept = raw.get("kept") if isinstance(raw.get("kept"), dict) else {}
@@ -100,14 +107,53 @@ class AmbienceAdapter(Adapter):
     # -- what a page is told
     def page_state(self, screen: str) -> dict:
         """The welcome's ``ambience`` for a page of ``screen``: what it should play now."""
+        path = self.playing.get(f"{O.SCREEN_PREFIX}{screen}")
+        return {"sound": "fire", "play": True, "path": path} if path else {"sound": "fire", "play": False}
+
+    # -- the sounds that exist (scene_sound.py: screen control's), and where each is heard
+    async def scene_sounds(self, sounds: dict[str, dict]) -> None:
+        """The scene sounds there are now ({session: {"screen", "sound"}}): place them, and stop what has gone."""
+        async with self._lock:
+            self.fires = {sid: s["screen"] for sid, s in sounds.items() if s.get("sound") == "fire"}
+            for note in await self._place():
+                log.info("fire sound: %s", note)
+
+    def _wanted(self) -> dict[str, str]:
+        """output id -> the path it should play: only for fires that exist."""
         v = self.value.get("fire")
-        if isinstance(v, dict) and O.screen_id(v.get("output")) == screen:
-            return {"sound": "fire", "play": True, "path": fire_path(v["output"])}
-        return {"sound": "fire", "play": False}
+        if not self.fires or v == "off":
+            return {}
+        if v == ON_SCREEN:
+            return {f"{O.SCREEN_PREFIX}{screen}": sound_path(sid) for sid, screen in self.fires.items()}
+        out = v["output"]
+        if O.kind(out) == "screen":                        # a screen's page plays the fire that screen shows
+            sid = next((s for s, screen in self.fires.items() if screen == O.screen_id(out)), None)
+            return {out: sound_path(sid)} if sid else {}
+        try:
+            room = O.room_of(out)
+            near = set((smconfig.rooms().get(room) or {}).get("screens") or []) if room else set()
+        except Exception:                                  # noqa: BLE001 - a config that doesn't read: any fire
+            near = set()
+        sid = next((s for s, screen in self.fires.items() if screen in near), next(iter(self.fires)))
+        return {out: sound_path(sid)}
+
+    async def _place(self, again: bool = False) -> list[str]:
+        want = self._wanted()
+        v = self.value.get("fire")
+        volume = v.get("volume") if isinstance(v, dict) else None
+        notes = []
+        for out in [o for o in self.playing if o not in want]:
+            self.playing.pop(out)
+            notes.append(await self._stop(out))
+        for out, path in want.items():
+            if again or self.playing.get(out) != path:
+                self.playing[out] = path
+                notes.append(await self._start(out, path, volume))
+        return [n for n in notes if n]
 
     # -- the contract
     def label(self, member: str) -> str:
-        return "Fire sound" if member == "fire" else member
+        return "Fire sound plays on" if member == "fire" else member
 
     def value_schema(self, member: str) -> dict:
         try:
@@ -115,22 +161,25 @@ class AmbienceAdapter(Adapter):
         except Exception:                                  # noqa: BLE001 - a config that doesn't read: no outputs
             rows = []
         return {"oneOf": [
-            {"const": "off", "title": "Off"},
+            {"const": ON_SCREEN, "title": "The screen showing the fire"},
+            {"const": "off", "title": "Nowhere"},
             {"type": "object", "title": "Play on", "required": ["output"], "additionalProperties": False,
              "properties": {
                  "output": {"type": "string", "enum": [r["id"] for r in rows],
                             "x-ui": {"label": "Play on", "labels": {r["id"]: r["label"] for r in rows}}},
                  "volume": {**range_schema(0, 100, "Volume", unit="%", ends=("Silent", "Loud")),
                             "x-ui": {"label": "Volume (a Sonos)", "unset_label": "As it is"}}}},
-        ], "default": "off", "x-ui": {"label": "Fire sound", "default_policy": "ignore"}}
+        ], "default": ON_SCREEN, "x-ui": {"label": "Fire sound plays on", "default_policy": "ignore"}}
 
     def normalize(self, member: str, value: Any) -> Any:
         if member != "fire":
             raise ValueError(f"no such ambient sound: {member}")
-        if value in ("off", None):
+        if value == "off":
             return "off"
+        if value in (ON_SCREEN, None):
+            return ON_SCREEN
         if not isinstance(value, dict) or set(value) - {"output", "volume"}:
-            raise ValueError('"off" or {"output": "<output id>", "volume"?: 0-100}')
+            raise ValueError('"screen", "off" or {"output": "<output id>", "volume"?: 0-100}')
         k = O.kind(value.get("output"))
         if k is None:
             raise ValueError(f"not an output: {value.get('output')!r} (docs/SOUND.md)")
@@ -147,16 +196,18 @@ class AmbienceAdapter(Adapter):
         return out
 
     def show(self, member: str, value: Any) -> str:
+        if value == "off":
+            return "Nowhere"
         if not isinstance(value, dict):
-            return "Off"
+            return "The screen showing the fire"
         vol = f" at {value['volume']}%" if "volume" in value else ""
-        return f"On {O.label_of(value['output'])}{vol}"
+        return f"{O.label_of(value['output'])}{vol}"
 
     def words(self, member: str, value: Any) -> str:
         return self.show(member, value)
 
     async def read(self, members: list[str]) -> dict[str, Reading]:
-        return {m: Reading(self.value.get(m, "off")) for m in members}
+        return {m: Reading(self.value.get(m, ON_SCREEN)) for m in members}
 
     async def apply(self, desired: dict[str, Any], opts: dict | None = None) -> Outcome:
         results: dict[str, Outcome] = {}
@@ -177,24 +228,18 @@ class AmbienceAdapter(Adapter):
                        retry=all(o.retry for o in results.values()))
 
     async def _fire(self, new: Any) -> Outcome:
-        old = self.value.get("fire", "off")
-        old_out = old.get("output") if isinstance(old, dict) else None
-        new_out = new.get("output") if isinstance(new, dict) else None
-        notes = []
-        if old_out and old_out != new_out:
-            notes.append(await self._stop(old_out))
-        if new_out:
-            notes.append(await self._start(new_out, new.get("volume"), again=old_out == new_out))
         self.value["fire"] = new
         self._save()
-        detail = "; ".join(n for n in notes if n)
-        return Outcome("ok", detail)
+        notes = await self._place(again=True)
+        if not self.fires and new != "off":
+            notes.append("no fire is on a screen: it is heard there when one is")
+        return Outcome("ok", "; ".join(notes))
 
-    async def _start(self, output: str, volume: Optional[int], again: bool) -> str:
+    async def _start(self, output: str, path: str, volume: Optional[int]) -> str:
         kind = O.kind(output)
         if kind == "screen":
             sid = O.screen_id(output)
-            n = self.broadcast(sid, MSG, {"sound": "fire", "play": True, "path": fire_path(output)})
+            n = self.broadcast(sid, MSG, {"sound": "fire", "play": True, "path": path})
             return "" if n else f"no page of {sid} is open: it starts when one opens"
         if kind == "sonos":
             if self.sonos is None:
@@ -203,18 +248,20 @@ class AmbienceAdapter(Adapter):
             pbm, volm = f"{z}.playback", f"{z}.volume"
             now = await self.sonos.read([pbm, volm])
             pb, vol = now[pbm].value, now[volm].value
-            if _is_fire(pb):                                # already on (a re-apply, or a new volume)
+            uri = self.lan_url(path)
+            if _is_fire(pb) and str(pb.get("uri")) == uri:  # already on (a re-apply, or a new volume)
                 if volume is not None and volume != vol:
                     await self.sonos.apply({volm: volume}, {"over_s": FADE_S})
                 return ""
-            if isinstance(pb, dict):                        # music playing: never interrupted (only_if_idle)
-                if not again:
-                    self.kept[z] = None
+            if isinstance(pb, dict) and not _is_fire(pb):   # music playing: never interrupted (only_if_idle)
+                self.kept.pop(z, None)
+                self._save()
                 return "music already playing on the Sonos: left alone"
-            self.kept[z] = {"playback": pb, "volume": vol}
-            self._save()
-            want: dict[str, Any] = {pbm: {"uri": self.lan_url(fire_path(output)), "title": FIRE_TITLE,
-                                          "only_if_idle": True, "fade_s": FADE_S}}
+            if not _is_fire(pb):                            # (another fire's sound there: what was kept stays kept)
+                self.kept[z] = {"playback": pb, "volume": vol}
+                self._save()
+            want: dict[str, Any] = {pbm: {"uri": uri, "title": FIRE_TITLE, "only_if_idle": not _is_fire(pb),
+                                          "fade_s": FADE_S}}
             if volume is not None:
                 want[volm] = volume
             got = await self.sonos.apply(want, {"over_s": FADE_S})
@@ -234,7 +281,8 @@ class AmbienceAdapter(Adapter):
                 return ""
             pbm, volm = f"{z}.playback", f"{z}.volume"
             now = await self.sonos.read([pbm])
-            if not _is_fire(now[pbm].value):               # something else plays there now: leave it
+            pb = now[pbm].value
+            if isinstance(pb, dict) and not _is_fire(pb):  # something else plays there now: leave it
                 return ""
             back = kept.get("playback")
             want: dict[str, Any] = {pbm: back if back is not None else "stopped"}

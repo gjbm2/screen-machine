@@ -15,9 +15,10 @@ the file's first byte gets only HEAD_B at once: the Sonos reads a new file's hea
 seek, the play) and lets each go within ~0.5 s, and a 256 KB burst into each held the Wi-Fi ~0.4 s before the stream
 it plays from (29 Nov: the Voice switch took 2-3 s). Each request is logged (where from, how much, how long).
 
-GET /audio/ambience/log-fire.wav[?screen=<id> | ?room=<room>] (21 Dec): the log fire's sound (smsound/fire.py: real
-fires, recorded, mixed live), following the fire on that screen, or on that room's screens, or any fire (fire_watch.py),
-sent the way a live mix is. Played on the output the room's ``ambience.fire`` row names (adapters/ambience.py): a Sonos
+GET /audio/scene/<session id>.wav (22 Dec): the sound of the scene that session is showing (scene_sound.py; today the
+log fire's, smsound/fire.py: real fires, recorded, mixed live to that session's fire), sent the way a live mix is.
+There only while screen control has that session live on a screen showing a scene that makes a sound (404 otherwise),
+and the stream ends when it stops. Heard where the room's ``ambience.fire`` row says (adapters/ambience.py): a Sonos
 fetches this, a screen's display page plays it. The recordings are fetched and prepared on the first request ever (~1
 min, in a process of its own) and kept in the render cache.
 """
@@ -113,12 +114,11 @@ async def send_paced(request: web.Request, path: Path, ctype: str) -> web.Stream
     return resp
 
 
-AMBIENCE_FIRE = "log-fire"     # /audio/ambience/log-fire.wav (smsound/fire.py)
 LIVE_LEAD_S = 2.0             # a live mix (smsound.live_mix): this much of it sent ahead of real time, no more
 LIVE_CHUNK_S = 0.1
 
 
-async def send_live(request: web.Request, key: str, src, read=None) -> web.StreamResponse:
+async def send_live(request: web.Request, key: str, src, read=None, alive=None) -> web.StreamResponse:
     """A live mix's WAV (smsound/live_mix.py), made as it is sent: the first LIVE_LEAD_S at once, then in real time,
     so a change to the mix is heard about LIVE_LEAD_S later. ?lead=<s> for measuring it."""
     from smsound import live_mix as LM
@@ -156,6 +156,9 @@ async def send_live(request: web.Request, key: str, src, read=None) -> web.Strea
     t_start, sent, why, pos = loop.time(), 0, "sent", start
     try:
         while pos <= end:
+            if alive is not None and not alive():           # what it is the sound of has gone
+                why = "ended"
+                break
             n = min(chunk, end - pos + 1)
             ahead = sent / bps - (loop.time() - t_start)
             if ahead > lead:
@@ -295,27 +298,23 @@ def register(app: web.Application, svc) -> None:
 
     app.router.add_get(r"/audio/{key}.wav", live)
 
-    from . import fire_watch
-    watch = fire_watch.make(svc)
-
-    async def ambience(request: web.Request) -> web.StreamResponse:
-        name = request.match_info.get("name", "")
-        if name != AMBIENCE_FIRE:
-            return web.json_response({"error": "not_found", "detail": "There's no sound with that name."}, status=404)
+    async def scene(request: web.Request) -> web.StreamResponse:
+        """A scene's own sound (scene_sound.py): there only while screen control has that session showing a scene
+        that makes one, and ended when it stops."""
+        session = request.match_info.get("session", "")
+        sounds = getattr(svc, "scene_sounds", None)
+        if sounds is None or not sounds.has(session):
+            return web.json_response({"error": "not_found", "detail": "No scene is making that sound."}, status=404)
         from smsound import fire
         try:
             src = await asyncio.to_thread(fire.source)
         except Exception as e:  # noqa: BLE001 - the recordings couldn't be fetched or read (no network, no ffmpeg)
-            log.warning("ambience %s: not made (%s)", name, e)
+            log.warning("scene sound %s: not made (%s)", session, e)
             return web.json_response({"error": "unavailable", "detail": "The fire's sound couldn't be made."}, status=503)
-        screen, room = request.query.get("screen") or None, request.query.get("room") or None
-        watch.open()
-        try:
-            return await send_live(request, name, src, src.reader(watch.follow(screen=screen, room=room)))
-        finally:
-            watch.close()
+        return await send_live(request, f"scene {session}", src, src.reader(sounds.state(session)),
+                               alive=lambda: sounds.has(session))
 
-    app.router.add_get(r"/audio/ambience/{name}.wav", ambience)
+    app.router.add_get(r"/audio/scene/{session}.wav", scene)
 
     async def audio(request: web.Request) -> web.StreamResponse:
         key, ext = request.match_info.get("key", ""), request.match_info.get("ext", "flac")

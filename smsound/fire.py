@@ -45,8 +45,10 @@ source, and each sits at its own level within +-1 dB. The order is fixed by SEED
     and the great hall add their tails; the bonfire is outdoors, dry.
 The reverb is a uniformly partitioned convolution (BLOCK frames a partition), so a 4 s hall costs ~1 ms a block.
 
-Played by room_service as one long WAV (/audio/ambience/log-fire.wav; room_service/audio_files.py), made as it is
-sent, a couple of seconds ahead of real time: nothing is rendered ahead and nothing is stored.
+The sound belongs to a fire scene on a screen: room_service's screen control makes one per session showing the fire
+(room_service/scene_sound.py) and plays it as one long WAV (/audio/scene/<session>.wav; room_service/audio_files.py),
+made as it is sent, a couple of seconds ahead of real time: nothing is rendered ahead and nothing is stored. Where it
+is heard is the app's output choice (room_service/adapters/ambience.py; docs/SOUND.md).
 """
 from __future__ import annotations
 
