@@ -384,7 +384,7 @@ TUNE.update({
     "F_BREAK": 0.8,     # a log breaks in two where it has necked to this share of its thickness (and under 2.4 cm)
     "F_KBETA": 2.0,     # how fast a fire's own radiation builds with its breadth, / m: its wood burns as 1 - exp(-F_KBETA x breadth)
     "F_DREF": 0.534,    # ... against the brick hearth's as laid, which is this broad (m): the anchor
-    "F_ADD_AT": 0.55,   # a new log goes on when the flames have died back to this share of a full fire's (0 = never)
+    "F_ADD_AT": 0.65,   # (0.55 until 22 Dec: the gate's sags came before the log went on) a new log goes on when the flames have died back to this share of a full fire's (0 = never)
 })
 KNOBS.update({"wood_rate": ("F_K0", 0.3, 4.0, "Wood burn rate (mm/min)"),
               "char_insulation": ("F_CR", 10.0, 200.0, "Char insulation"),
@@ -2001,18 +2001,21 @@ lf_chain(float4* b0, float4* b1, float4* b2, float4* b3, float4* b4, float4* b5,
         // own inverse squares (the pre-pass) carry it to the surfaces.  Each place takes more of what is nearer it
         // across the picture (as 1 / (distance^2 + the places' spacing^2), the three shares making one).  The glow at
         // a place's own spot, which this was, fell to nothing once the flames had moved off the spot.
+        // The places are low left, high middle, low right (setup's `shine`; owner, 22 Dec: "the shadows are still
+        // not at all convincing. they need to flicker and move as the fire does"): each cell of the flames' light
+        // goes to the high one by how far up the flames it is (from the low places' height on the screen to three
+        // times the middle's rise above it), the rest to the low pair by which side of the middle it is.  All of it.
         const int w5 = sz[10], h5 = sz[11];
         const float u0 = P[P_CU0], u1 = P[P_CU0 + 2], u2 = P[P_CU0 + 4];
-        // (a narrow share, so a flame leaning left lights the left and the shadows swing: owner, 22 Dec, "shadows
-        // aren't flickering/responsive"; at a quarter of the spacing squared the balance moved 6 %)
-        const float s2 = fmaxf(0.05f * (u2 - u0) * (u2 - u0), 1e-5f);
+        const float v0 = P[P_CV0], dv = fmaxf(P[P_CV0] - P[P_CV0 + 2], 0.01f);
+        const float hs = 0.35f * fmaxf(u2 - u0, 0.02f);
         float sx = 0.f, sy = 0.f, sz_ = 0.f;
         for (int x = 0; x < w5; ++x) {
             const float u = (x + 0.5f) / w5;
-            const float k0 = 1.f / ((u - u0) * (u - u0) + s2), k1 = 1.f / ((u - u1) * (u - u1) + s2),
-                        k2 = 1.f / ((u - u2) * (u - u2) + s2);
-            const float wt = (c == 0 ? k0 : (c == 1 ? k1 : k2)) / (k0 + k1 + k2);
+            const float kl = 1.f - smooth(u1 - hs, u1 + hs, u);
             for (int y = 0; y < h5; ++y) {
+                const float hi = smooth(v0, v0 - 3.f * dv, (y + 0.5f) / h5);
+                const float wt = c == 1 ? hi : (1.f - hi) * (c == 0 ? kl : 1.f - kl);
                 const float4 e = b5[y * w5 + x];
                 sx += wt * e.x; sy += wt * e.y; sz_ += wt * e.z;
             }
@@ -7122,7 +7125,9 @@ class LogFire(Source):
         self._kindle_step(dtk or 0.0)
         low = K["F_ADD_AT"] > 0 and self.flame_level < K["F_ADD_AT"] and alight and not fresh \
             and self.fuel_t - self.last_add > 300.0
-        auto = low and room and self.wood_left < 0.8 and (not sag or self.wood_left < 0.45)
+        # (a sagging fire gets its log while it has under 0.7 of its wood: at 0.45 a hearth sat at a sixth of its
+        # flame for twenty minutes, raked and waiting: gate.py, 22 Dec)
+        auto = low and room and self.wood_left < 0.8 and (not sag or self.wood_left < 0.7)
         crowded = low and not room and not sulk and self.fuel_t - self.last_poke > 300.0
         add = self.add_req
         want = add or auto
