@@ -52,7 +52,10 @@ in height. On flame area (weakest 20 minutes at least half the median, gated sin
 **Not yet gated or seen live: f9d16f07**, the last commit. The shadows move with the flames (the three light
 places are low left, high middle, low right, shared by the flames' height and lean, in `lf_chain`), and logs go on
 earlier (`F_ADD_AT` 0.65; a sagging fire gets its log under 0.7 of its wood) for those three sags. Run the gate on
-it before it goes on a screen; if the tending part fails, that is the place to work.
+it before it goes on a screen; if the tending part fails, that is the place to work. A partial run finished after the hand-back:
+the tending alone (before the shadows were added) passed two of the three sagging burns, hearth seed 2 (lowest
+window 0.72 of median, was 0.15) and Victorian seed 1; great hall seed 2 was stopped before it ran. The full gate
+on f9d16f07 is still owed.
 
 **Still open from the owner, 22 Dec, on the laptop:**
 - "texture/bump map for the bricks needs to be much higher res".
