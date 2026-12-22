@@ -1,4 +1,4 @@
-# PC22: the log fire (Fireside): pick up development here (21 Dec 2026)
+# PC22: the log fire (Fireside): development here (21-22 Dec 2026)
 
 **Written for a Screen Machine session on PC22. If you have just pulled and this file is new to you, this is a job
 waiting for you.** The fire was built on the laptop on 21 Dec, in one long session with the owner watching it at
@@ -7,8 +7,88 @@ screen-machine instance to create a new mode for fire etc. as needed. we will co
 So the rest of the development, and finsbury's own mode, are yours. When it is done, say so at the top of this file
 and take the pointer out of `CLAUDE.md` ("Deployments").
 
-Nothing below was checked against PC22: it has never run there. This note says what exists, what is unfinished and
-what was seen broken. It does not design finsbury's mode.
+**PC22 picked this up on 21 Dec, 20:00, and worked on it with the owner on devtest until he left it to soak
+overnight (22 Dec). The next section is that night's state; read it first. Everything after it is the laptop's note,
+left as written: where the two disagree, the PC22 section is right.** The job is not closed: the owner has not yet
+judged the result, and Fireside has still never been entered on north or south.
+
+## PC22, 21-22 Dec: what was done, how it was tested, what is still wrong
+
+The owner's bar, 22 Dec: "generally it's not terrible. it just needs a lot of finessing for verisimilitude. the test
+is whether someone looks at it and has to wonder whether it's a film of fire or generated". And for the night's
+work: "soak test each of the fires properly ... a working version that you think meets the test of quality control
+and consistency (variation but which is broadly in equilibrium overtime)".
+
+**Where it runs.** devtest (the P4000, GPU 1) plays `log-fire` at `hevc-2160p60`; its `stream_switches.json` entry
+is now 60 fps. Settings page: `http://<room>:8700/renderer/static/scene-settings.html?screen=devtest`.
+North and south are untouched and still at 30 fps: whether Fireside asks for 60 there is the owner's to decide.
+
+**What changed in the fire** (all in `log_fire.py` unless said; each line is something the owner asked for on
+devtest):
+
+- *A hand lays a new log* (`logpile.py`: carried in, lowered, let go where it will rest; 29 pile tests). It no
+  longer falls from above or rolls off. A moving log redraws only itself; the rest of the picture is re-traced
+  behind in tiles and swapped, so no box shows round a log (it did at high burn speed).
+- *Burn speed* (`burn_speed`, Fire group on the settings page): the fuel's clock only. For testing.
+- *Flames come from the logs.* Undersides let the gas out, the bed mostly heats (`F_BEDGAS` 0.3), a sheet takes a
+  log's gas by how squarely it cuts its bark, no sheet stands in front of a log's near face, and a stack of logs on
+  bars flames over its top log, not only at its two ends.
+- *Each fireplace's fire is the size its fuel gives* (`lf_bark`, `bark_gain`, the breadth rule `F_KBETA`): the
+  Victorian's flames stand about 0.15 to 0.2 m over its logs, the hearth's 0.2, the great hall's 0.3, the
+  bonfire's 0.35 with one central column (the plume's warmth is carried with its smoke, `air.plume`).
+- *How logs burn away*: char, necking, breaking, the bed taking what falls (wood conserved to 0.06 %).
+- *Tending* (`_fuel_tick`): a log goes on when the logs' bulk has room and the wood is burning down; never more
+  than two logs high on bars; a slow governor on how fast the wood gives its gas lifts a fire that sags (0.9 to
+  2.5, never holds a fire down); the bed is raked together (`_kindle`, over 20 s of fuel) when a log goes on and
+  when the flames sag. Before this, three of the five fireplaces went out within two hours.
+- *Look*: less and deeper blue, flicker 1.4 at speed 35 (the owner's figures), coals and charred bark redone,
+  surrounds with relief, materials and reflections, the wall beside the fire kept legible while there is flame
+  (`lf_meter`, `SURR_*`).
+- *Frame time* (the P4000 is about four times slower than the 4060 on these kernels): the pre-pass runs one thread
+  a sample, re-trace work is capped per frame, physics steps down 240, 180, 120, 60 a second by itself
+  (`_fit_hz`), and the bonfire's kernels are built in the background at start (a fireplace switch used to compile
+  them inside one frame and the guard killed the session).
+
+**How it was tested.**
+
+- `stream_service/tools/fire/long_burn.py` burns a fireplace for hours of fuel in minutes (the fuel's clock run
+  fast, the picture small) and checks eight things per 20-minute window: never out, never a blaze, no drift, flames
+  stand, never black, not stuffed, not starved, not crowded. `python -m stream_service.tools.fire.long_burn
+  --styles hearth,victorian --hours 4 --speed 60 --stills <dir>`; `LF_SRC=<file>` tests a copy. **The same file
+  gives different tables run to run** (the pile is a process of its own): one table is one sample.
+- Final build, 4 h at 60x, defaults, 22 Dec 05:20: hearth 8 of 8; great hall 8 of 8; Victorian 7 (drifts up, 0.12
+  to 0.20 m; flames stand in at least 85 % of every window); bonfire 7 (ends with 8 pieces: broken parts, not
+  logs); palace 7 (flames stand in 75 % of its weakest window).
+- Real time on the P4000 at 4K, 3 to 4 minutes a fireplace: at 60 fps for 100 % of samples on the hearth and
+  palace, 97 % Victorian and bonfire, 89 % great hall (render 9.1 to 9.9 ms median); no session lost. On the 4060
+  the same frames take 3.8 to 4.6 ms.
+- The renderer's crash check (`fxtest`) says ok on all five; switching fireplace while it plays runs on.
+
+**Still wrong, in the order the owner would notice.**
+
+1. **The palace after about 90 minutes** is a stack of dark logs with one flame at its end. It never goes out, and
+   it does not convince. The Victorian's first 50 minutes are small (it is alight throughout).
+2. **Shadows do not move with the flames** (owner, 22 Dec: "it shouldn't be a constant fluctuating glow, but a
+   moving one"). One attempt was measured to move nothing and was dropped. Not done.
+3. **Smoke is soft, not particulate** (owner: "a bit blurry rather than really ... smoky"). It lives on 4 mm
+   cells, 10 px at 4K. Two attempts (speckle, sharpening) looked worse and were dropped. Not done.
+4. Gaps between stacked logs do not vent: a lain-on log's gas comes out over the log above. The great hall's flame
+   base can read as a straight bright line along its top log.
+5. At a small Fire size (the owner's sliders of 21 Dec had it at 0.095, set when the Victorian was far too big)
+   the hearth, Victorian and bonfire sag for a window in a 4 h burn. The defaults are what was tuned.
+6. The first cue after `log_fire.py` changes compiles its kernels (about 80 s a size on the P4000), which is over
+   the renderer's 30 s prepare limit: the session fails to prepare about three times and then starts. To avoid it,
+   render one frame of each fireplace on each GPU first (any tool here that sets the scene up at 4K does it).
+7. A single late frame still halves the rate for 3 s a few times in ten minutes (the renderer's own rule,
+   `layers._adapt_rate`, left alone).
+
+**Found on the way:** the nightly `stream_service/tools/calibrate.py` (cron, 02:00 to 06:00) killed and restarted
+its two workers every 5 s all night whenever a GPU was busy: a waiting worker never touched the file its watchdog
+reads. Each restart built a 4K context on a live TV's GPU. Fixed (the worker touches the file at start and each
+time it waits); it was the cause of most 30 fps spells measured after 02:00.
+
+**Fireside on finsbury** is as the laptop left it below: never entered here, its Sonos volume and lamp level
+unchecked in the room.
 
 ## What it is
 

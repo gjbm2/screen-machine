@@ -1471,6 +1471,17 @@ class Engine:
                 self._drain_leftovers()
 
     # ------------------------------------------------------------------------
+    def _scene_state(self) -> Optional[dict]:
+        """The showing scene's own account of itself (a plug-in may keep a small ``live_state`` dict, replaced
+        whole when it changes: log_fire's power, flare, logs), or None.  Read from any thread."""
+        try:
+            from .hud import _first_source_layer
+            lay = _first_source_layer(self.root) if self.root is not None else None
+            st = getattr(getattr(lay, "source", None), "live_state", None)
+            return dict(st) if isinstance(st, dict) else None
+        except Exception:                                # (the layers changed under the read: next time)
+            return None
+
     def summary(self) -> dict:
         backlog = len(self._pending)
         in_encoder = max(0, self.frames_written - self.frames_encoded)
@@ -1490,6 +1501,8 @@ class Engine:
             "content_fps": self._content_fps(self._recent(2.0), 2.0),
             "content_frames": self.content_frames, "held_frames": self.held_frames,
             "probe_frames": self.probe_frames,
+            # what the scene says it is doing now, for whoever follows it (a fire's sound): its ``live_state`` dict
+            "scene_state": self._scene_state(),
             # change 2: which encoder, why not the wanted one, its thread's CPU per slot, render start -> packet
             "encoder": self.encoder_active or self.encoder, "encoder_fallback": self.encoder_fallback,
             "encode_cpu_ms": self.enc_cpu_ms.summary(), "slot_to_packet_ms": self.server_ms.summary(),

@@ -14,7 +14,7 @@
     "devtest": {
       "encoder": "nvenc",
       "workers": "proc",
-      "fps": 30
+      "fps": 60
     },
     "north-screen": {
       "workers": "proc",

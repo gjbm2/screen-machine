@@ -34,6 +34,7 @@ and what the tests and tools use (SM_PILE_INPROC=1).
 """
 from __future__ import annotations
 
+import copy
 import json
 import os
 import select
@@ -67,6 +68,17 @@ MAX_PUSH = 0.006                # m: the most one round pushes two bodies apart 
 LOWER_V = 0.35                  # m/s: a held log (being put on) comes down this fast until it touches
 WAKE_DR = 2.5e-4                # m: radii have changed this much since the pile last moved: look again
 DENSITY = 450.0                 # kg/m3 (only the ratios between logs matter)
+# A new log is put on by a hand (owner, 21 Dec: "why not have a hand _place_ the log rather than dropping it?").
+# Lowered level and let go at its first touch, a log could land on one edge, tip and roll off the fire.  So the
+# hand first tries the place on a copy of the pile, then brings the log down as it will lie and sets it there.
+CARRY_V = 1.5                   # m/s: how fast, on average, the hand brings a log to where it will lie ...
+CARRY_MIN_S = 0.8               # s: ... never quicker than this (it slows as it sets the log down) ...
+CARRY_MAX_S = 1.3               # s: ... nor slower (a hand does not dawdle over a fire)
+GONE = 0.30                     # m: a tried log this far from where it was put down has rolled away: look no longer
+PLACE_S = 2.5                   # s of this machine's time: with a place found, no more tries after this
+TRIAL_S = 3.0                   # s: a try is watched this long at most
+NEAR = 0.15                     # m: a log that comes to rest this near where it was put down was put down well
+SHOVE = 0.03                    # m: ... unless it got there by pushing another log this far out of its way
 
 
 def _qmul(a: np.ndarray, b: np.ndarray) -> np.ndarray:
@@ -115,6 +127,18 @@ def _q_from_axis(w: np.ndarray) -> np.ndarray:
     return q / np.linalg.norm(q)
 
 
+def _slerp(a: np.ndarray, b: np.ndarray, t: float) -> np.ndarray:
+    d = float(a @ b)
+    if d < 0.0:
+        b, d = -b, -d
+    if d > 0.9995:
+        q = a + t * (b - a)
+    else:
+        th = np.arccos(d)
+        q = (np.sin((1.0 - t) * th) * a + np.sin(t * th) * b) / np.sin(th)
+    return q / np.linalg.norm(q)
+
+
 class Pile:
     def __init__(self, n: int, h: float = 1.0 / 120.0, rounds: int = 4, back_z: float | None = None,
                  mu: float = MU, planes: list | None = None, bars: list | None = None) -> None:
@@ -124,6 +148,8 @@ class Pile:
         self.L = np.zeros(n); self.R = np.zeros(n)
         self.R0 = np.zeros(n)                            # each log's radius when the pile last woke
         self.alive = np.zeros(n, bool); self.held = np.zeros(n, bool)
+        self.carry: dict = {}                            # slot -> the hand's path: from, to, how long, how far along
+        self._trying = False                             # (this pile is a copy a place is being tried on)
         self.awake = False
         self.still_t = 0.0
         self.acc = 0.0                                   # time owed to the next whole step
@@ -157,11 +183,128 @@ class Pile:
         self.q[j] = _q_from_axis(w)
         self.v[j] = 0.0; self.w[j] = 0.0
         self.alive[j], self.held[j] = self.R[j] > 0, bool(held)
+        self.carry.pop(j, None)
         self.wake()
 
     def lay(self, j: int, pose, lift: float = 0.0) -> None:
-        """Put a log on as a hand does: lying as `pose` but lifted clear of everything under it (and `lift` more:
-        how far it has to come down), then lowered until it touches and let go (it finds its own rest from there)."""
+        """Put a log on.  With no `lift` (a pile being built): lying as `pose`, lifted clear of everything under it,
+        lowered until it touches and let go.  With `lift` (a log put on a burning fire) a hand does it.  First,
+        where: tried on copies of the pile (_place: brought to `pose` and let go: does it stay?  If it rolls away,
+        the same nearer the middle of the pile).  Then it is brought in from the room: from `lift` above its place,
+        and from in front and to one side of it, held at an angle, quickly at first and slowing, turning as it comes
+        to lie as it will, to just above its place, and lowered the last of the way until it touches: let go
+        there, it beds down as it did in the try.  While it is in the hand it touches nothing.  If no try comes to
+        rest it is brought to `pose` all the same."""
+        if lift <= 0 or self._trying:
+            self._drop(j, pose, lift)
+            return
+        g = self._place(j, pose, lift)
+        self._bring(j, pose if g is None else g, lift)
+
+    def _bring(self, j: int, pose, lift: float) -> None:
+        """The hand starts to bring log j, to put it down at `pose`."""
+        g0 = np.asarray(pose, np.float64)
+        self._drop(j, pose, 0.0)                         # where it is let go from: just clear of what is under it
+        x1, q1 = self.x[j].copy(), self.q[j].copy()
+        u = [float(abs(np.sin(float(np.sum(g0 * k)) * 12.9898) * 43758.5453) % 1.0) for k in (1.0, 1.7, 2.3)]
+        side = 1.0 if u[0] < 0.5 else -1.0               # which hand: no two logs come the same way
+        x0 = x1 + lift * np.array([side * (0.25 + 0.30 * u[1]), 1.0, 0.30])
+        ax = np.array([0.35 * side, 1.0, 0.45 * (2.0 * u[2] - 1.0)]); ax /= np.linalg.norm(ax)
+        an = side * (0.55 + 0.55 * u[1])                 # held askew, half a radian to one: turned as it is set down
+        q0 = _qmul(np.concatenate([[np.cos(0.5 * an)], np.sin(0.5 * an) * ax]), q1)
+        self.x[j], self.q[j] = x0, q0
+        self.carry[j] = {"x0": x0, "q0": q0, "x1": x1, "q1": q1, "t": 0.0,
+                         "T": float(np.clip(np.linalg.norm(x1 - x0) / CARRY_V, CARRY_MIN_S, CARRY_MAX_S))}
+
+    def _place(self, j: int, pose, lift: float):
+        """Where to put a log asked for at `pose` -> the pose to bring it to, found by tries on copies of the pile:
+        brought to `pose` and let go, then the same at the middle of the pile, between, and a little beyond.  The
+        first that comes to rest near where it was put without pushing the rest about; else the one that comes to
+        rest nearest the middle of the pile having pushed the others least (one that rolled off the fire is the
+        last choice).  A try is the whole of what will happen, so the pile itself then does what the try did.
+        None if none came to rest."""
+        g = np.asarray(pose, np.float64).copy()
+        w = g[3:6] / np.linalg.norm(g[3:6])
+        c0 = g[[0, 2]] + 0.5 * g[6] * w[[0, 2]]
+        others = self.alive.copy(); others[j] = False
+        mid = self.x[others][:, [0, 2]].mean(0) if others.any() else c0
+        steps = (0.0, 1.0, 0.5, 1.4, 0.75) if others.any() else (0.0,)   # as asked; at the middle; between; beyond
+        best = None
+        t0 = time.perf_counter()
+        for f in steps:
+            if best is not None and best[1] < 0.5 and time.perf_counter() - t0 > PLACE_S:
+                break
+            c = g.copy(); c[[0, 2]] += f * (mid - c0)
+            r = self._try(j, c, lift)
+            if r is None:
+                continue
+            rest, went, push, on, perched = r
+            # a good place: it knocks nothing about, it is not balanced along the crest of one log, and it stays
+            # about where it was put or rolls no further than up against the pile
+            if push < SHOVE and not perched and (went < NEAR or (on and went < GONE)):
+                return c
+            d = (float(np.hypot(*(rest[[0, 2]] - mid))) + 2.0 * push + (0.5 if perched else 0.0)
+                 + (1.0 if went > GONE or not (on or went < NEAR) else 0.0))
+            if best is None or d < best[1]:
+                best = (c, d)
+        return None if best is None else best[0]
+
+    def _try(self, j: int, pose, lift: float):
+        """On a copy of the pile, the whole of putting a log down at `pose` (brought, lowered, let go) -> where it
+        comes to rest (its centre), how far that is from where it was let go, how far it pushed any other log, and
+        what it rests on (out, below); or None if it has not come to rest TRIAL_S after it was let go."""
+        sb = copy.deepcopy(self)
+        sb._trying = True
+        sb._bring(j, pose, lift)
+        at, was = sb.carry[j]["x1"][[0, 2]].copy(), sb.x.copy()
+        oth = sb.alive.copy(); oth[j] = False
+        t, end = 0.0, sb.carry[j]["T"] + TRIAL_S           # (the way there too: the pile's own timers run on over it)
+        went = lambda: float(np.hypot(*(sb.x[j, [0, 2]] - at)))  # noqa: E731
+        push = lambda: float(np.linalg.norm(sb.x[oth] - was[oth], axis=1).max()) if oth.any() else 0.0  # noqa: E731
+
+        def out():
+            """... and what it rests on: on = it touches another log; perched = it touches nothing but one log
+            that lies the way it does (balanced along its crest: the first thing to move tips it off)."""
+            ax = _qrot(sb.q)[:, :, 0]
+            A, B, _, _, D = sb._near(sb.x, ax)
+            near = D < 0.004
+            k = set(B[near & (A == j)].tolist()) | set(A[near & (B == j)].tolist())
+            logs = [i for i in k if i >= 0 and i != j]
+            perched = len(k) == 1 and len(logs) == 1 and abs(float(ax[j] @ ax[logs[0]])) > 0.9
+            return sb.x[j].copy(), went(), push(), bool(logs), perched
+        while t < end:
+            sb.step(1.0 / 60.0); t += 1.0 / 60.0         # (as the scene steps it)
+            if j in sb.carry or sb.held[j]:
+                continue
+            if not sb.awake:
+                return out()
+            if went() > GONE:                            # it has rolled away: this is not the place
+                return out()
+        if not np.isfinite(sb.x[j]).all() or np.linalg.norm(sb.v[j]) > 2.0 * REST_V:
+            return None
+        return out()
+
+    def _carry_step(self, h: float) -> None:
+        """The hand moves each log it is bringing one step of h along its path.  At the end the log is just clear of
+        what is under it: from there it is lowered until it touches (as any held log is) and let go."""
+        for j in list(self.carry):
+            c = self.carry[j]
+            c["t"] += h
+            s = min(c["t"] / c["T"], 1.0)
+            e = s * s * (3.0 - 2.0 * s)                  # it turns smoothly ...
+            ey = 1.0 - (1.0 - s) ** 3                    # ... and comes quickly at first, slowing to set it down;
+            ex = 1.0 - (1.0 - s) ** 6                    # it is over its place well before it is down on it
+            x = c["x0"] + ex * (c["x1"] - c["x0"])
+            x[1] = c["x0"][1] + ey * (c["x1"][1] - c["x0"][1])
+            self.x[j] = x
+            self.q[j] = _slerp(c["q0"], c["q1"], 1.0 - (1.0 - e) ** 2)   # (as it will lie before it is down)
+            self.v[j] = 0.0; self.w[j] = 0.0
+            if s >= 1.0:
+                del self.carry[j]
+
+    def _drop(self, j: int, pose, lift: float = 0.0) -> None:
+        """Lying as `pose` but lifted clear of everything under it (and `lift` more), held: lowered until it touches
+        and let go (it finds its own rest from there)."""
         g = np.asarray(pose, np.float64).copy()
         w = g[3:6] / np.linalg.norm(g[3:6])
         g[1] += max(float(g[7]) - min(g[1], g[1] + g[6] * w[1]), 0.0) + 0.002         # not through the floor
@@ -178,6 +321,7 @@ class Pile:
         pass
 
     def remove(self, j: int) -> None:
+        self.carry.pop(j, None)
         if self.alive[j]:
             self.alive[j] = self.held[j] = False
             self.R[j] = 0.0
@@ -321,6 +465,8 @@ class Pile:
         self.v[self.frozen] = 0.0; self.w[self.frozen] = 0.0
         self.v[dyn, 1] -= G_ACC * h
         self.v[self.held] = (0.0, -LOWER_V, 0.0); self.w[self.held] = 0.0
+        for j in self.carry:                             # (being brought: the hand moves it, _carry_step)
+            self.v[j] = 0.0
         self.v[~live] = 0.0; self.w[~live] = 0.0
         self.x += self.v * h
         wq = np.concatenate([np.zeros((n, 1)), self.w], 1)
@@ -341,6 +487,9 @@ class Pile:
         Iw = (Rm * ib[:, None, :]) @ Rm.transpose(0, 2, 1)                                # inverse inertia, world
         A, B, PW, N, D = self._near(self.x, Rm[:, :, 0])
         hit = D < 0
+        if self.carry:                                   # a log in the hand touches nothing: it is brought over the
+            cj = np.zeros(n, bool); cj[list(self.carry)] = True      # grate's sides and front, and set down from above
+            hit &= ~cj[A] & ~((B >= 0) & cj[np.where(B >= 0, B, 0)])
         touched = np.zeros(n, bool)
         held_up = np.zeros(n, bool)                      # its centre is over what it touches: it can rest there
         dX = np.zeros((n, 3)); dF = np.zeros((n, 3))
@@ -354,6 +503,8 @@ class Pile:
                 held_up[j] = _over(self.x[j, [0, 2]], PW[(A == j) | (hasb & (B == j))][:, [0, 2]], BAL)
             let = np.unique(np.concatenate([A[self.held[A]], Bi[hasb & self.held[Bi]]]))
             self.held[let] = False                        # a held log has touched: it is let go, where it is
+            for j in let:
+                self.carry.pop(int(j), None)
             C = A.size
             hb = hasb.astype(float)
             Sa = np.zeros((n, C)); Sa[A, np.arange(C)] = 1.0
@@ -440,6 +591,8 @@ class Pile:
         moved = False
         while self.acc >= self.h - 1e-12:
             self.acc -= self.h
+            if self.carry:
+                self._carry_step(self.h)
             if self._substep():
                 moved = True
                 self.still_t = 0.0

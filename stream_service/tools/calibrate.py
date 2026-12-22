@@ -267,11 +267,20 @@ def measure(kind: str, cls, ctx, a, b) -> dict:
 
 def worker(gpu: int, items: list[str], out: str, deadline: str) -> None:
     _die_with_parent()
+    try:
+        os.utime(out)       # alive from the first moment (the parent's watchdog reads this file's age)
+    except OSError:
+        pass
     sys.path.insert(0, str(REPO))
     from stream_service.gpu import RenderContext
     end = dt.datetime.fromisoformat(deadline)
     smi = smi_index(gpu)
-    log = lambda m: print(f"[gpu{gpu}] {m}", flush=True)   # noqa: E731
+    def log(m: str) -> None:
+        print(f"[gpu{gpu}] {m}", flush=True)
+        try:
+            os.utime(out)   # a worker waiting for a quiet GPU is not hung: without this the parent's watchdog killed and
+        except OSError:     # restarted it every 5 s all night (22 Dec: a new CUDA context on a live TV's GPU each time)
+            pass
     ctx = RenderContext(gpu, W, H, FPS, prealloc_buffers=0)
     cp = ctx.cp
     with ctx.device, ctx.stream, open(out, "a") as f:

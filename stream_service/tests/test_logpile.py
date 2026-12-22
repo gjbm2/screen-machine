@@ -289,3 +289,26 @@ def test_if_its_process_dies_the_pile_carries_on_here():
         assert np.abs(H[0] - before[0]).max() < 2e-3 and H[1, 7] > 0 and H[1, 1] > 0.08       # log 1 lies on log 0
     finally:
         q.close()
+
+
+def test_a_hand_puts_logs_on_and_they_stay():
+    """Logs put on a burning fire (lay with a lift) are brought in by a hand: each starts above the picture, is set
+    down where a try showed it stays, and comes to rest on the dogs or the pile, none through the bars, none
+    knocked off.  A log in the hand touches nothing: it starts outside a grate's walls and ends inside them."""
+    rng = np.random.default_rng(4)
+    p = Pile(8, bars=DOGS)
+    for j in range(4):
+        p.lay(j, pose((rng.uniform(-0.03, 0.03), 0.2, rng.uniform(-0.25, 0.15)), (1, 0, rng.uniform(-0.15, 0.15)),
+                      rng.uniform(0.62, 0.85), rng.uniform(0.045, 0.07)), lift=1.3)
+        assert j in p.carry and p.x[j, 1] > 1.2, "it starts in the hand, above the picture"
+        assert p.settle(8.0) < 4.0, f"log {j} took too long to be put on and come to rest"
+        check(p, f"log {j}")
+        assert (p.x[p.alive][:, 1] > 0.12).all(), f"log {j}: one is off the dogs"
+    hw, front = 0.2, 0.17
+    p = Pile(8, back_z=-0.15, planes=[(1.0, 0.0, 0.0, -hw), (-1.0, 0.0, 0.0, -hw), (0.0, 0.0, -1.0, -front)])
+    for j in range(3):
+        p.lay(j, pose((0.0, 0.05, 0.0), (1, 0, 0.1 * j), 0.28, 0.032), lift=0.9)
+        assert abs(p.x[j, 0]) > hw or p.x[j, 2] > front, "it starts outside the grate"
+        p.settle(8.0)
+        check(p, f"grate log {j}")
+    assert (np.abs(p.x[p.alive][:, 0]) < hw).all() and (p.x[p.alive][:, 2] < front).all(), "one is outside the grate"

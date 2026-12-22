@@ -3353,6 +3353,7 @@ class Session(EngineListener):
             "gpu": self.gpu, "codec": self.profile.codec, "w": self.profile.w, "h": self.profile.h,
             "fps": self.profile.fps, "color_trc": self.profile.color_trc,
             "scene_params": self.scene_spec.params,
+            "scene_state": e.get("scene_state"),        # the scene's own live_state (log_fire: power, flare, logs)
             "transitions": {"in": self.t_in.name, "out": self.t_out.name},
             "hold_pts": self.hold_pts, "error": self.error, "end_reason": self.end_reason,
             "encoder": e.get("encoder"), "encoder_fallback": e.get("encoder_fallback"),     # nvenc | ffmpeg (change 2)
