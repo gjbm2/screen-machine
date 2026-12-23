@@ -7607,6 +7607,10 @@ class LogFire(Source):
         # slow state
         self.t = float(self.rng.uniform(0.0, 600.0))
         self.frame = 0
+        self.long_frame_ms, self.long_frames = 15000.0, max(int(getattr(self, "long_frames", 0) or 0), 120)
+        # (a fire's first two seconds are its making, not its running cost: the whole picture traced, the fit's first
+        # measures, the transition in, up to 21 ms a render on the P4000, and the renderer showed it at 30 fps for the
+        # 10 s until its try, 23 Dec.  Said dear, as after a change of fireplace: layers.py and the fit leave them out)
         self.jets: list[dict] = []
         self.next_jet = 0.5
         self.next_pop = 0.4
@@ -8541,9 +8545,11 @@ class LogFire(Source):
             st.clear()
             st.update(style=self.fp["name"], hz=FIT_FLOOR_HZ, phase=0, b=None, wall=0.0, at=0.0, ok=None, gap=0.0)
             del self.fr_cost[:]
+            self.fitting = True                          # (measuring itself: layers.py doesn't judge these renders)
         st["wall"] += dt
         now = st["wall"]
         if hz <= FIT_FLOOR_HZ:
+            self.fitting = False
             return hz
         if _AHEAD.get("busy") or now < 0.4 or getattr(self, "long_frames", 0) > 0:
             # (kernels compiling; the first renders; the renders after a rebuild: not its cost)
@@ -8570,6 +8576,7 @@ class LogFire(Source):
             while r > FIT_FLOOR_HZ and a + st["b"] * n_of(r) > FIT_START * (allow - FIT_HEAD_MS):
                 r -= 60.0
             st.update(hz=max(r, FIT_FLOOR_HZ), phase=2, at=now, ok=None)
+            self.fitting = False
             del self.fr_cost[:]
             log.info("log_fire: on this card the picture costs %.1f ms and a physics step %.2f: %.0f steps a "
                      "second (%.1f ms of the %.1f allowed)", a, st["b"], st["hz"], a + st["b"] * n_of(st["hz"]), allow)

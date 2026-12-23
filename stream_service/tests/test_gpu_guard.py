@@ -743,6 +743,24 @@ def test_a_scene_near_the_line_is_not_slowed_by_a_pair_of_slow_renders():
     assert lay.rate_div == 2
 
 
+def test_a_scene_a_little_over_the_line_for_a_moment_is_not_slowed():
+    """23 Dec, night: the log fire at 180 physics steps (~11.5 ms, alone: the line 13.33) met a few dear renders as a
+    log was carried on and was shown at 30 fps for 10 s, twice in 9 minutes.  Over the line for less than
+    RATE_DOWN_S: still every frame; over it for longer, or far over it at once: slowed."""
+    from stream_service.layers import RATE_DOWN_S
+    lay = _rate_layer()
+    t, i, seen = _feed_rate(lay, lambda div, t: 11.5, 2.0, others=0.0)
+    t, i, seen = _feed_rate(lay, lambda div, t: 14.9, 0.6 * RATE_DOWN_S, t, i, others=0.0)
+    t, i, seen2 = _feed_rate(lay, lambda div, t: 11.5, 2.0, t, i, others=0.0)
+    assert set(seen + seen2) == {1}
+    _feed_rate(lay, lambda div, t: 14.9, RATE_DOWN_S + 0.5, t, i, others=0.0)
+    assert lay.rate_div == 2
+    lay = _rate_layer()
+    t, i, _ = _feed_rate(lay, lambda div, t: 11.5, 2.0, others=0.0)
+    _feed_rate(lay, lambda div, t: 30.0, 0.1, t, i, others=0.0)
+    assert lay.rate_div > 1                                          # far over: at once
+
+
 def test_a_scene_alone_in_its_frame_may_use_what_the_rest_of_the_frame_leaves():
     """23 Dec: the log fire alone at 10.5-12 ms of a 16.7 ms frame was held to the 70 % line (11.67 ms) with a
     third of the frame idle.  Alone, a scene may cost up to RATE_ALONE; beside other work, what that leaves of

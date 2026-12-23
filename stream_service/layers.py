@@ -66,6 +66,13 @@ RATE_TARGET = 0.7      # a scene may cost this share of a frame period per outpu
 RATE_ALONE = 0.8       # the most a scene may cost, alone in its frame
 RATE_FRAME = 0.85      # the whole frame's GPU work (renderer.RENDER_BOUND: dearer than this is render-bound)
 RATE_MAX_DIV = 8       # render at most this many frames apart (3.75 fps in a 30 fps stream): degrade, never refuse
+# A scene is slowed when its cost has stayed over the line for RATE_DOWN_S, or at once when it is far over it
+# (the last pair's lesser render RATE_FAR x the line).  It was slowed the moment the smoothed cost touched the line: the log fire at 180 physics
+# steps, ~1.5 ms under it, met a few dear renders (a log carried on, its picture traced behind) and was shown at
+# 30 fps for the 10 s until the try, twice in 9 minutes on the great hall (23 Dec, night).  A second of a scene a
+# little over its share costs the stream nothing it can't carry (RATE_FRAME is not the whole frame).
+RATE_DOWN_S = 1.0
+RATE_FAR = 1.4
 RATE_UP_S = 3.0        # stream seconds the cost must stay low (with a 20% margin) before the rate comes back up
 RATE_EMA = 0.3
 # A slowed scene tries one step faster by itself (owner, 22 Dec: "if 2 frames fail then it sticks at 30 seems idiotic").
@@ -179,6 +186,7 @@ class SourceLayer(Layer):
     _held_since: Optional[float] = None         # when it was last slowed, or last tried
     _probe_at: Optional[float] = None           # when the try now on trial began
     _probe_wait = RATE_PROBE_S
+    _over_since: Optional[float] = None         # since when its cost has been over the line
     _others: Optional[float] = None             # the rest of the frame's GPU work, ms (smoothed)
 
     def _adapt_rate(self, fc: FrameCtx) -> None:
@@ -190,10 +198,12 @@ class SourceLayer(Layer):
         if st is None or st.samples == self._samples_seen:
             return
         self._samples_seen = st.samples
-        if getattr(self.source, "long_frames", 0) > 0:
+        if getattr(self.source, "long_frames", 0) > 0 or getattr(self.source, "fitting", False):
             # the scene said it is making itself again (a change of fireplace: one long frame, then some dear
             # ones while its picture is traced; guard.py takes the long one): none of that is its running cost.
             # 23 Dec: each change of the fire's zoom left the scene at 20 fps and the stream at 30.
+            # (or it is measuring itself: log_fire's first renders at a rate above the one it will keep, to learn
+            # what a physics step costs on this card; 23 Dec, night: they put a fresh fire at 30 fps for 10 s)
             self._prev_ms = None
             return
         if self._skip > 0:
@@ -222,7 +232,16 @@ class SourceLayer(Layer):
         except Exception:
             pass
         want = min(RATE_MAX_DIV, max(1, math.ceil(self.cost_ema / per)))
+        if want > self.rate_div and self._probe_at is None and ms < RATE_FAR * per * self.rate_div:
+            # (over the line, not far over: slowed only if it stays there; a failing try goes back at once)
+            if self._over_since is None:
+                self._over_since = fc.t
+            if fc.t - self._over_since < RATE_DOWN_S:
+                want = self.rate_div
+        else:
+            self._over_since = None
         if want > self.rate_div:
+            self._over_since = None
             if self._probe_at is not None and fc.t - self._probe_at < RATE_PROBE_OK_S:
                 self._probe_wait = min(2.0 * self._probe_wait, RATE_PROBE_MAX_S)    # the try failed: wait longer
             self._probe_at, self._held_since = None, fc.t
