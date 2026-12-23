@@ -13,7 +13,6 @@ import numpy as np
 
 from aquarium.service.protocol import heading
 from aquarium.service.world.school import SAFE
-from aquarium.service.world.terrain import SURFACE_Y
 from aquarium.service.world.water import Drift
 
 HOLD, PICK, MOVE, DIVE, HIDE, TO_FEED, FEED, TO_CLIENT, POSE, TRAVEL, SLEEP, ROAM = range(12)
@@ -143,7 +142,7 @@ class Brain:
             return True
         for up in (0.35, 0.8, 1.3):
             over = (here + to) / 2 + [0, up, 0]
-            if over[1] < SURFACE_Y - 0.6 and terrain.clear(here, over[None], room)[0] and terrain.clear(over, to[None], room)[0]:
+            if over[1] < terrain.surface_y - 0.6 and terrain.clear(here, over[None], room)[0] and terrain.clear(over, to[None], room)[0]:
                 self._go(i, over, pace, mode)
                 self.then[i], self.has_then[i] = to, True
                 return True

@@ -13,12 +13,13 @@ import numpy as np
 
 from aquarium.service.world import compiled
 
-SAND_Y, SURFACE_Y = -1.2, 3.0
+SAND_Y, SURFACE_Y = -1.2, 3.0            # the surface where the scene does not say (reef.json, surface_y): ask Terrain.surface_y
 log = logging.getLogger("aquarium.world")
 
 
 class Terrain:
-    def __init__(self, dist: np.ndarray, origin, cell: float, features: list[dict]):
+    def __init__(self, dist: np.ndarray, origin, cell: float, features: list[dict], surface_y: float = SURFACE_Y):
+        self.surface_y = float(surface_y)
         d = np.asarray(dist, np.float32)
         gx, gy, gz = np.gradient(d, cell)
         # for compiled.py: distance and slope at every sample, the distances alone, and where they are
@@ -31,9 +32,9 @@ class Terrain:
     def load(cls, scene_dir: Path) -> "Terrain":
         sdf, scene = Path(scene_dir) / "reef_sdf.npz", Path(scene_dir) / "reef.json"
         try:
-            features = json.loads(scene.read_text())["features"]
+            made = json.loads(scene.read_text())
             with np.load(sdf) as z:
-                return cls(z["dist"], z["origin"], float(z["cell"]), features)
+                return cls(z["dist"], z["origin"], float(z["cell"]), made["features"], made.get("surface_y", SURFACE_Y))
         except (OSError, KeyError, ValueError) as e:
             log.warning("no reef in %s (%s: %s): the animals use the stand-in", scene_dir, type(e).__name__, e)
             return stand_in()
@@ -92,7 +93,7 @@ class Terrain:
             d, up = self.sample(p)
             r = np.hypot(p[:, 0] - centre[0], p[:, 2] - centre[2]) / radius
             chance = np.exp(-(d - low) / (0.3 * (high - low) + 1e-3)) * np.clip(1.25 - r, 0, 1)
-            ok = (d > low) & (d < high) & (rng.random(m) < chance) & (p[:, 2] < -0.6) & (p[:, 1] < SURFACE_Y - 0.4)
+            ok = (d > low) & (d < high) & (rng.random(m) < chance) & (p[:, 2] < -0.6) & (p[:, 1] < self.surface_y - 0.4)
             ok &= (p[:, 1] < centre[1]) if under else (up[:, 1] > 0.15)
             for q in p[ok]:
                 if len(kept) == n:

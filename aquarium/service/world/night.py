@@ -13,7 +13,6 @@ import yaml
 
 from aquarium.service.protocol import heading
 from aquarium.service.world.brain import MOVE, SLEEP, TRAVEL
-from aquarium.service.world.terrain import SURFACE_Y
 
 DAY = Path(__file__).resolve().parents[2] / "scene" / "day.yaml"
 HURRY_S = 60.0                      # after the light has jumped (somebody moved the slider) nobody takes their time
@@ -147,7 +146,7 @@ class Night:
         p, n, yaw = p[ok], n[ok], yaw[ok]
         # corners to go round
         vias = np.vstack([hub[None], hub + rng.uniform(-1, 1, (40, 3)) * np.maximum(reach, 0.3)])
-        vias = vias[(terrain.sample(vias)[0] > 0.12 + 0.4 * L) & (vias[:, 1] < SURFACE_Y - 1.2) & (vias[:, 2] < a.z_most[i].min())]
+        vias = vias[(terrain.sample(vias)[0] > 0.12 + 0.4 * L) & (vias[:, 1] < terrain.surface_y - 1.2) & (vias[:, 2] < a.z_most[i].min())]
         vias = np.vstack([hub[None], vias[terrain.clear(hub, vias, 0.4 * L, 10)]][:20])
         far = np.stack([np.where(terrain.clear(v, p, 0.25 * L, 10), np.linalg.norm(p - v, axis=1), np.inf) for v in vias])
         far += np.linalg.norm(vias - hub, axis=1)[:, None]

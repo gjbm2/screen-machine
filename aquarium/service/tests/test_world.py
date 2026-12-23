@@ -27,6 +27,7 @@ from aquarium.service.world.terrain import Terrain, stand_in
 from aquarium.service.world.water import Water
 
 BODY = np.array([0.47, 0.25, 0.0, -0.25, -0.45])
+CYCLE = 12                              # ticks after which the step does the same work again
 
 
 def real_reef():
@@ -59,6 +60,13 @@ def test_the_cast():
     assert json.dumps(c.control_list())
 
 
+def test_the_surface_is_where_the_scene_has_it(tmp_path):
+    np.savez(tmp_path / "reef_sdf.npz", dist=np.ones((4, 4, 4)), origin=[-1.0, -1, -3], cell=1.0)
+    for says, is_at in (({"surface_y": 2.0}, 2.0), ({}, 3.0)):
+        (tmp_path / "reef.json").write_text(json.dumps({"features": [], **says}))
+        assert Terrain.load(tmp_path).surface_y == is_at
+
+
 def test_the_same_seed_is_the_same_hour(flat):
     def run(seed):
         w = World("", seed, terrain=flat)
@@ -73,7 +81,7 @@ def test_the_same_seed_is_the_same_hour(flat):
 def watch(w: World, seconds: float, events) -> dict:
     """Every tick checked; what is only judged at the end is collected."""
     a, dt = w.animals, DT
-    seen = dict(rock=9.0, glass=-9.0, yaw=0.0, hop=0.0, phase=0.0, quiet=[], in_view=[], heading_at_rest=[], pops=0, ms=[])
+    seen = dict(top=-9.0, rock=9.0, glass=-9.0, yaw=0.0, hop=0.0, phase=0.0, quiet=[], in_view=[], heading_at_rest=[], pops=0, ms=[], searched=[])
     events, was = list(events), None
     for n in range(int(seconds / dt)):
         if events and n % (25 * 60) == 60:
@@ -82,10 +90,12 @@ def watch(w: World, seconds: float, events) -> dict:
         w.step()
         message = w.message(n, w.t)
         seen["ms"].append(1000 * (time.thread_time() - t))
+        seen["searched"].append(bool(w.school.due.any()))
         on = np.flatnonzero(a.active)
         nose = P.heading(a.yaw[on], a.pitch[on])
         p = a.pos[on, None] + BODY[:, None] * (a.L[on, None] * nose)[:, None]
         seen["rock"] = min(seen["rock"], w.terrain.sample(p)[0].min())
+        seen["top"] = max(seen["top"], p[..., 1].max())
         seen["glass"] = max(seen["glass"], (a.pos[on, 2] + 0.5 * a.L[on]).max())
         if was:
             both = a.active & was["active"]
@@ -119,6 +129,7 @@ def test_nothing_touches_rock_or_glass_and_nothing_pops(long_run):
     assert {name for _, name in w.programme.history} >= set(EVENTS) - {"cleaning"}
     assert seen["rock"] > 0
     assert seen["glass"] <= -0.3 + 1e-6
+    assert seen["top"] < w.terrain.surface_y
     assert seen["pops"] == 0
 
 
@@ -141,13 +152,22 @@ def test_the_tank_is_full_and_mostly_at_ease(long_run):
             assert np.linalg.norm((a.base - b.home)[k][:, [0, 2]], axis=1).max() < 2 * s["range"] + 0.5, s["name"]
 
 
+def quick(seen) -> tuple[float, float]:
+    """(ms a tick over whole cycles, ms of a tick in which the schools look for their neighbours), the quickest quarter of each.
+
+    Processor time, not elapsed time, and the quick end of it: where every core is shared and busy, the same work takes two or
+    three times as many processor milliseconds. Whole cycles, because the work differs from tick to tick (every 2nd, 4th, 6th)."""
+    ms, searched = np.array(seen["ms"]), np.array(seen["searched"])
+    cycles = ms[:len(ms) // CYCLE * CYCLE].reshape(-1, CYCLE).mean(1)
+    return float(np.percentile(cycles, 25)), float(np.percentile(ms[searched], 25))
+
+
 def test_a_tick_fits_in_its_sixtieth(long_run):
-    """Processor time, not elapsed time; and of that the quickest quarter of the ticks: where every core is shared and busy, the
-    same work takes two or three times as many processor milliseconds, and that says nothing about the step."""
     _, seen = long_run
-    p25, p50, p99 = np.percentile(seen["ms"], [25, 50, 99])
-    print(f"tick {p25:.2f} ms at the quickest quarter, {p50:.2f} ms p50, {p99:.2f} ms p99")
-    assert p25 < 6
+    cycle, search = quick(seen)
+    print(f"a tick {cycle:.2f} ms over whole cycles, {search:.2f} ms with the neighbour search; "
+          f"all of them {np.median(seen['ms']):.2f} ms p50, {np.percentile(seen['ms'], 99):.2f} ms p99")
+    assert cycle < 5 and search < 7
 
 
 @pytest.mark.parametrize("kind", ["fusiliers", "trevally"])

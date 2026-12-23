@@ -33,7 +33,7 @@ class World:
         self.tick, self.t = 0, 0.0
         n = self.cast.n
         self.near, self.near_d = np.zeros((n, NEAR), int), np.full((n, NEAR), np.inf)
-        self.animals = Animals(self.cast, self.rng)
+        self.animals = Animals(self.cast, self.rng, self.terrain.surface_y)
         self.passes: list = []
         self.school = School(self)
         self.brain = Brain(self)

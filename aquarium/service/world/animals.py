@@ -24,7 +24,6 @@ from aquarium.service.world.body import FIELDS, RING, Bends, bend, turn_one, tur
 from aquarium.service.world.compiled import clip, ease, fast, heading, part, rock, smooth
 from aquarium.service.world.compiled import wrap as wrap1
 from aquarium.service.world.kicks import STRIDE, start
-from aquarium.service.world.terrain import SURFACE_Y
 
 GAITS = FINS, TAIL, WAGGLE, SHARK, WINGS = range(5)
 GAIT = dict(fins=FINS, tail=TAIL, waggle=WAGGLE, shark=SHARK, wings=WINGS)
@@ -50,7 +49,7 @@ def wrap(a):
 
 
 class Animals:
-    def __init__(self, cast, rng):
+    def __init__(self, cast, rng, surface_y: float):
         n, L = cast.n, cast.length
         self.n, self.L, self.rng = n, L, rng
         col = cast.column
@@ -104,7 +103,7 @@ class Animals:
         self.girth = np.where(big, 0.30, 0.10)      # body lengths kept clear at the middle, beside and (below) above rock
         self.depth = np.where(big, 0.30, 0.21)
         self.z_most = -(GLASS_M + 0.5 * L + np.where(big, 0.35 * L, 0))
-        self.y_most = SURFACE_Y - 0.12 - 0.3 * L
+        self.y_most = surface_y - 0.12 - 0.3 * L
         self.wob_w = TAU / rng.uniform(2.6, 6.5, (n, 3))
         self.wob_p = rng.uniform(0, TAU, (n, 3))
 

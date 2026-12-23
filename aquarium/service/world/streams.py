@@ -103,7 +103,7 @@ def plan(rng, kind: str, terrain, windows, size_m: float, mood: str | None = Non
     way = np.array([start + away, start, *mids, end, end - away * 0.6])
     chord = np.r_[0, np.cumsum(np.linalg.norm(np.diff(way, axis=0), axis=1) ** 0.5)]
     p = CubicSpline(chord, way)(np.linspace(0, chord[-1], 400))
-    top = 2.55 - 0.3 * size_m - k["tube"][1]
+    top = terrain.surface_y - 0.45 - 0.3 * size_m - k["tube"][1]
     for _ in range(60):                                     # off the rock, then smooth, again and again
         d, n = terrain.sample(p)
         p = p + (n * [0.6, 1.0, 0.6]) * np.clip(k["clear"] + k["tube"][1] - d, 0, 0.12)[:, None]
