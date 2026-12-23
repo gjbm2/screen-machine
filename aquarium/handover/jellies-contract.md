@@ -1,4 +1,4 @@
-# Jellies: how the pieces fit (24 Dec 2026 build; the builders' contract)
+# Jellies: how the pieces fit (23 Dec 2026; the builders' contract)
 
 Everything is computed in the world (Python, numba, 60 Hz) and drawn in Unreal by meshes whose every vertex is placed in the shader from a texture of points. Change this file only by telling the session that leads the
 jellies ("Next aquarium scene style picker"); everybody builds against it at once. The look, the motion and why: `aquarium/handover/jellies.md` and the four `research_notes/Aquarium views/jellies-*.md` notes.

@@ -28,6 +28,17 @@ running out to a bright rim, a hair-like fringe, dim blue ghosts further back, s
 - Glow adds up along the line of sight, whichever bell is in front. So the bells can be drawn additively, with no sorting: the old note's biggest engine risk goes.
 - The effort goes into the mesh, the deformation, the trailing parts, the group and the particles that show the water moving. No tank, panel or lamps in view.
 
+## The film to match (the owner's own reference, 23 Dec, 23:45)
+
+"Blacklight Jellyfish in 4k", Pall Sigurdsson: https://www.youtube.com/watch?v=tskL3a7jxxE (look, never copy). The owner on our first clip: "it's..._ok_. it's not especially sinuous, graceful or elegant, but it's plausible."
+**Judge every clip beside this film, moving, not beside a photograph.** Seen in it, moon jellies at 24-31, 56-65 and 89-92 s (the film may be slowed; the look is what counts):
+1. **They glide far more than they beat.** The big one at 24 s crosses the picture for four seconds and hardly changes shape. A beat is one slow squeeze, then a long rest. Ours pumped without a pause.
+2. **The arms carry the grace.** Sheer veils 1 to 2 bell widths long, trailing where the animal has been, in long S-curves, each its own way, with a curl or a loop at the end. They hardly notice the beat. Their ruffles are few, soft and uneven.
+3. **The bells are never neat domes.** Saucers, sagging or kinked to one side, a notch or a fold in the rim, slow to change. No two alike.
+4. **Every angle:** many face-on with the four rings and the canals, some edge-on like a leaf, some upside down. They overlap and trail across each other.
+5. **The fringe hardly shows.** A thin bright outline does the rim. Ours was heavy hair.
+6. **Light:** dense and milky in the middle, almost nothing toward the rim, then the bright line. One hue at a time; near the lamp much brighter than far from it.
+
 ## Resume here (23 Dec, 23:00; the VS Code window was about to be reloaded)
 
 **Done**
