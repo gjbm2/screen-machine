@@ -55,7 +55,7 @@ def running(wait: float = 3.0) -> bool:
     return alive() and bool(call("pass", wait=120).get("success"))       # compiling shaders, or loading a map
 
 
-def start(timeout: int = 420, spare: int = 0) -> None:
+def start(timeout: int = 420, spare: int = 0, adapter: int | None = None) -> None:
     """Start the session: no window (off-screen, unattended, so nothing can wait on a dialog), shader model 6 or it stops."""
     proj = ur.sync_project()
     if running():
@@ -65,7 +65,8 @@ def start(timeout: int = 420, spare: int = 0) -> None:
     log.unlink(missing_ok=True)
     args = ",".join(f"'{a}'" for a in (win(proj / "Aquarium.uproject"), "/Engine/Maps/Entry", "-RenderOffscreen", "-unattended",
                     "-nosplash", "-NoSound", "-NoP4", "-NoLiveCoding", "-NoVerifyGC", f"-abslog={win(log.parent)}\\session.log",
-                    *(["-ini:Engine:[DevOptions.Shaders]:NumUnusedShaderCompilingThreads=" + str(spare)] if spare else [])))
+                    *(["-ini:Engine:[DevOptions.Shaders]:NumUnusedShaderCompilingThreads=" + str(spare)] if spare else []),
+                    *([f"-graphicsadapter={adapter}"] if adapter is not None else [])))
     p = subprocess.run(["powershell.exe", "-NoProfile", "-Command",
                         f"(Start-Process -FilePath '{win(ur.engine(False))}' -ArgumentList {args} -WindowStyle Hidden -PassThru).Id"],
                        check=True, capture_output=True, text=True)
@@ -175,10 +176,11 @@ def main() -> None:
     ap.add_argument("--event", action="append", default=[], help="send for a visitor 12 s before the picture (shark, eagle_ray, trevally, fusiliers ...)")
     ap.add_argument("--timeout", type=int, default=420, help="start: how long to wait for it, seconds")
     ap.add_argument("--spare", type=int, default=0, help="start: processor threads that the shader compilers leave free (0: as in DefaultEngine.ini)")
+    ap.add_argument("--adapter", type=int, default=None, help="start: which graphics card, by its number in Unreal's log (not the one that draws the live picture)")
     ap.add_argument("--mp4", help="render: also make a film of the frames, named so in renders/clips")
     a = ap.parse_args()
     if a.cmd == "start":
-        return start(a.timeout, a.spare)
+        return start(a.timeout, a.spare, a.adapter)
     if a.cmd == "status":
         return print("running" if running() else "there, but not answering" if alive() else "not running")
     if a.cmd == "stop":
