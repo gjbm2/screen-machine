@@ -23,7 +23,7 @@ RAMP_S = 2.0
 MOST_H = 4.0                            # hours the reef's clock runs in one round, at most
 LOWEST = 42.0                           # degrees above level: no sunlight comes in lower than this under water
 NOON = 12.0
-DEPTH_M = 4.2                           # from the surface to the sand: how far a turn of the sun carries its pattern
+DEPTH_M = 3.1                           # from the surface to the sand: how far a turn of the sun carries its pattern
 MOST_SLIDE = 0.5                        # metres the pattern may travel in one round in full view (0.25 m/s)
 CLOUD = {"sun.intensity": 0.06, "mpc.Caustics": 0.0, "mpc.Rays": 0.0}       # the sun while it turns, times the level's own
 # the engine's path -> the key in day.yaml that moves it, and the digits sent. A scene's day has the keys and the paths (`built`) it needs
