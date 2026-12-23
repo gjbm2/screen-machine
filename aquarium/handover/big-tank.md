@@ -50,8 +50,8 @@ note: built and filmed by a helper, looked at in stills, not yet in the cast or 
 - sharks: `aquarium/tools/bigtank_shark.py`, `_shark_skin.py`, `_shark_behave.py`; note `aquarium/handover/big-tank-sharks.md` if it got written. Its clips and
   simulation output were in the scratchpad's `shark/` (may be gone).
 - Unreal: `aquarium/unreal/Python/aq_bigtank.py`, `aquarium/unreal/Shaders/bigtank*.hlsl`, `aquarium/tools/bigtank_export.py`, `bigtank_still.py`,
-  `bigtank_move_check.py`; note `aquarium/handover/big-tank-unreal.md` if it got written. At 23:14 its `--steps materials` job was still waiting for
-  `/tmp/aquarium-unreal.lock` (never got the build session), so **assume nothing of the big tank is in Unreal's Content yet**: check before building on it.
+  `bigtank_move_check.py`; note `aquarium/handover/big-tank-unreal.md` (written; committed with these files). Only the import has run in Unreal:
+  `/Game/Aquarium/BigTank/` has 3 meshes and 9 textures. The materials, the level and the still have not run, and no job is left running.
 
 **Next steps, in order**
 1. Read the two helper notes; look at the sharks' stills; compile-check and commit what is sound (own paths only).
@@ -61,7 +61,7 @@ note: built and filmed by a helper, looked at in stills, not yet in the cast or 
    World: a `turtle` row in `scene/big-tank.json` with `"controller": "bigtank_turtle_behave:Turtle"`; `Turtle` needs `tell()`, `busy()`, `record()`, `heave`, `bl`
    and `speed` as `Manta` has them, and the world builds every animal with the manta's arguments today (`World.__init__`): make that per species.
 3. `bigtank_film.shade` flips the normal after the relief has tilted it, which leaves bright dots at grazing edges (seen on the turtle): decide the flip first.
-4. Unreal: one belly-on manta still (`bigtank_manta1`), under the lock, P4000 only, own level `/Game/Aquarium/BigTank/BigTank`. The reef's lead agreed (23 Dec),
+4. Unreal: the next two commands are in `big-tank-unreal.md` (`bigtank_still --steps materials`, then `--steps level,still`). One belly-on manta still (`bigtank_manta1`), under the lock, P4000 only, own level `/Game/Aquarium/BigTank/BigTank`. The reef's lead agreed (23 Dec),
    with conditions: nothing outside the lock, never start a build session yourself, never leave Content half-written, unload large textures at the end of a job.
 5. Then: the manta's skin is too even close up; the trevally school; the scene switch (the jellies session has the big tank's module names).
 

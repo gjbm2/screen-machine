@@ -1,0 +1,40 @@
+// The big tank's water, shared by its materials (bigtank_*.hlsl). Metres in Unreal's axes (x into the tank from the glass, y right, z up)
+// unless a name says cm. Capitals between at-signs are filled in by aq_bigtank.py from bigtank_tank.py; nothing here reads the reef's numbers.
+struct BIGTANK {
+	// the water between the glass and a point (cm): the room side of the near plane is air
+	float path(float3 wp, float3 cam, float3 fwd, float near_cm) {
+		float3 r = wp - cam;
+		float d = length(r);
+		return max(d - near_cm * d / max(dot(r, fwd), 1e-3), 0.0) * 0.01;
+	}
+	// the fog takes every colour at the clearest one's rate; this is the rest
+	float3 tint(float path_m) { return exp(-(float3(@BT_LOSS@) - @BT_LOSS_FOG@) * path_m); }
+	// the water's own light by direction: brighter upwards, and a broad pool of lamplight in the middle
+	float3 veil(float3 dir) {
+		float ahead = max(dir.x, 0.2), up = dir.z / ahead, across = (dir.y / ahead + 0.05) / 0.28;
+		return float3(@BT_WATER@) * max(0.74 + 1.5 * clamp(up, -0.45, 0.6) + 0.30 * exp(-across * across), 0.05);
+	}
+	float hash(float2 p) { float3 q = frac(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return frac((q.x + q.y) * q.z); }
+	float noise(float2 p) {
+		float2 i = floor(p), f = frac(p);
+		f = f * f * (3.0 - 2.0 * f);
+		return lerp(lerp(hash(i), hash(i + float2(1, 0)), f.x), lerp(hash(i + float2(0, 1)), hash(i + float2(1, 1)), f.x), f.y);
+	}
+	// The lamps' light `depth` metres under the surface point q (mean about 1): where it lands is q + bend * slope, so its density is one over
+	// that map's determinant (as the reef's; these waves are the tank's own, short and low)
+	float caustic(float2 q, float depth, float time) {
+		float bend = 0.25 * depth;
+		float2 g = 0;
+		float3 h = 0;
+#define WAVE(kx, ky, a, w, ph) g += float2(kx, ky) * (a * cos(kx * q.x + ky * q.y - w * time + ph));
+@BT_WAVES@
+#undef WAVE
+		float2 s = q - bend * g;
+#define WAVE(kx, ky, a, w, ph) h -= float3(kx * kx, kx * ky, ky * ky) * (a * sin(kx * s.x + ky * s.y - w * time + ph));
+@BT_WAVES@
+#undef WAVE
+		float det = (1.0 + bend * h.x) * (1.0 + bend * h.z) - bend * bend * h.y * h.y;
+		return 1.0 / sqrt(det * det + 0.10);
+	}
+};
+BIGTANK bt;

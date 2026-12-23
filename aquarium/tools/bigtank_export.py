@@ -1,0 +1,340 @@
+"""The big tank's first picture for Unreal: writes <workspace>/assets/big-tank/ (meshes, textures, bigtank.json), which aquarium/unreal/Python/
+aq_bigtank.py reads. No Unreal and no graphics card needed. Shape, skin, tank and behaviour are read from their own modules, never copied.
+
+    aquarium/tools/bigtank_cpu.sh python -m aquarium.tools.bigtank_export [manta] [set] [spec]       # default: all three
+
+The manta's mesh follows docs/AQUARIUM.md: nose -Z, back +Y, 1 m from wing tip to wing tip at scale 1, so an instance's scale is its span in metres.
+Its origin is the point the behaviour turns it about (bigtank_manta.CENTRE), not its middle. Vertex data:
+  UV0      where it is on the sheet: the belly's map in the upper half, the back's in the lower, GUTTER texels in from the edges
+  UV1      the wing's axis there: how far aft of the origin, and its slope across the span (body lengths): bigtank_manta_move.hlsl
+  colour   r the square root of a plain part's colour, g 1 on plain parts (head fins, mouth, eyes, tail, back fin), b 1 on the eyeball
+"""
+from __future__ import annotations
+
+import json
+import math
+import struct
+import sys
+import time
+
+import numpy as np
+from PIL import Image
+from scipy.ndimage import gaussian_filter
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+
+from aquarium.tools import bigtank_behave as B
+from aquarium.tools import bigtank_manta as M
+from aquarium.tools import bigtank_manta_skin as K
+from aquarium.tools import bigtank_tank as T
+from aquarium.tools import unreal_run as ur
+from aquarium.tools.assets_gltf import image, linear_to_srgb, srgb_to_linear
+from aquarium.tools.common import assets, win
+
+OUT = assets() / "big-tank"
+SHEET, GUTTER = 4096, 32
+FULL = 1.3                                    # the largest share of the stroke that an instance can ask for: Amp 1
+LAMP = np.array([.22, .93, .29]) / np.linalg.norm([.22, .93, .29])       # towards the lamps, as bigtank_film lights the animals
+
+
+def glb(path, name, points, faces, normals, uvs, colours):
+    """One mesh, no material: positions, normals, any number of UV sets, 8-bit vertex colours."""
+    blob, views, acc = bytearray(), [], []
+
+    def add(a, ctype, kind, target, **extra):
+        views.append({"buffer": 0, "byteOffset": len(blob), "byteLength": a.nbytes, "target": target})
+        blob.extend(a.tobytes())
+        acc.append({"bufferView": len(views) - 1, "componentType": ctype, "count": len(a), "type": kind, **extra})
+        return len(acc) - 1
+
+    p = np.asarray(points, "<f4")
+    at = {"POSITION": add(p, 5126, "VEC3", 34962, min=p.min(0).tolist(), max=p.max(0).tolist()), "NORMAL": add(np.asarray(normals, "<f4"), 5126, "VEC3", 34962)}
+    for i, uv in enumerate(uvs):
+        at[f"TEXCOORD_{i}"] = add(np.asarray(uv, "<f4"), 5126, "VEC2", 34962)
+    at["COLOR_0"] = add(np.rint(np.clip(colours, 0, 1) * 255).astype("u1"), 5121, "VEC4", 34962, normalized=True)
+    index = add(np.asarray(faces, "<u4").reshape(-1), 5125, "SCALAR", 34963)
+    doc = {"asset": {"version": "2.0", "generator": "screen-machine aquarium"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0, "name": name}],
+           "meshes": [{"name": name, "primitives": [{"attributes": at, "indices": index}]}], "accessors": acc, "bufferViews": views,
+           "buffers": [{"byteLength": len(blob)}]}
+    js = json.dumps(doc, separators=(",", ":")).encode()
+    js += b" " * (-len(js) % 4)
+    part = path.with_suffix(".part")
+    part.write_bytes(struct.pack("<4sII", b"glTF", 2, 28 + len(js) + len(blob)) + struct.pack("<I4s", len(js), b"JSON") + js
+                     + struct.pack("<I4s", len(blob), b"BIN\0") + bytes(blob))
+    part.replace(path)
+    print(f"{path.name}: {len(p)} points, {len(faces)} faces, {path.stat().st_size / 1e6:.1f} MB", flush=True)
+
+
+def smooth(P, F):
+    """Normals shared by points at one place."""
+    _, same = np.unique(np.round(P, 6), axis=0, return_inverse=True)
+    same = same.ravel()
+    fn = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])
+    n = np.zeros((same.max() + 1, 3))
+    for i in range(3):
+        np.add.at(n, same[F[:, i]], fn)
+    n[np.linalg.norm(n, axis=1) < 1e-14] = (0, 1, 0)                   # a point with no face of any size round it: any direction but none
+    n = n[same]
+    return n / np.linalg.norm(n, axis=1, keepdims=True)
+
+
+def outward(s):
+    """The faces wound so that every part's outside is its front: anticlockwise from outside, as glTF wants."""
+    P, F, skin = s["points"], s["faces"].copy(), s["skin"]
+    link = coo_matrix((np.ones(2 * len(F)), (np.r_[F[:, 0], F[:, 1]], np.r_[F[:, 1], F[:, 2]])), (len(P), len(P)))
+    _, part = connected_components(link, False)
+    fp = part[F[:, 0]]
+    report = []
+    for k in np.unique(fp):
+        m = fp == k
+        f, q = F[m], P[part == k]
+        n = np.cross(P[f[:, 1]] - P[f[:, 0]], P[f[:, 2]] - P[f[:, 0]])
+        kind = int(skin[f[0, 0]])
+        if kind >= 0:
+            way, what = n[:, 1].sum() * (1 if kind else -1), ("belly", "back")[kind]
+        elif np.ptp(q[:, 0]) > M.MOUTH and np.abs(q[:, 0].mean()) < .01:      # the mouth's lining is seen from in front
+            way, what = -n[:, 2].sum(), "mouth"
+        elif np.abs(q[:, 0]).max() < .01 and np.abs(q[:, 0].mean()) > 1e-4:   # a side of the back fin
+            way, what = n[:, 0].sum() * np.sign(q[:, 0].mean()), "fin"
+        else:
+            way, what = (n * (P[f].mean(1) - q.mean(0))).sum(), "round"
+        if way < 0:
+            F[m] = f[:, ::-1]
+        report.append(what + ("*" if way < 0 else ""))
+    print("parts (* turned round):", " ".join(report), flush=True)
+    return F
+
+
+def sheet_uv(flat, skin):
+    room = SHEET // 2 - 2 * GUTTER
+    v = GUTTER + np.clip(flat[:, 1] / K.LENGTH, 0, 1) * room + np.where(skin == 0, 0, SHEET // 2)
+    return np.stack([(flat[:, 0] + M.HALF) / (2 * M.HALF), v / SHEET], -1)
+
+
+def sheet(belly, back):
+    """Two maps on one square sheet, their edges carried on into the gutters."""
+    def fit(a):
+        one = lambda c: np.asarray(Image.fromarray(c.astype(np.float32), "F").resize((SHEET, SHEET // 2 - 2 * GUTTER), Image.Resampling.LANCZOS))
+        a = one(a) if a.ndim == 2 else np.stack([one(a[..., i]) for i in range(a.shape[2])], -1)
+        return np.pad(a, ((GUTTER, GUTTER),) + ((0, 0),) * (a.ndim - 1), "edge")
+    return np.concatenate([fit(belly), fit(back)])
+
+
+def slopes(gx, gz):
+    """A normal map in glTF's sense: u along x, v along z (down the picture), green up the picture."""
+    n = np.stack([-gx, gz, np.ones_like(gx)], -1)
+    return n / np.linalg.norm(n, axis=-1, keepdims=True) * .5 + .5
+
+
+def save(a, name):
+    image(a).save(OUT / name, compress_level=1)
+    print(f"{name}: {a.shape[1]}x{a.shape[0]}", flush=True)
+
+
+def manta(kind="reef"):
+    t0 = time.time()
+    s = M.shape(481, 140, kind)
+    P, F, skin = s["points"], outward(s), s["skin"]
+    flat = np.where((skin < 0)[:, None], np.stack([P[:, 0], P[:, 2] + M.CENTRE], -1), s["flat"])
+    a = np.minimum(np.abs(P[:, 0]), M.HALF)
+    line = np.stack([M.LEAD(a) * .65 + M.TRAIL(a) * .35 - M.CENTRE, M.LEAD(a, 1) * .65 + M.TRAIL(a, 1) * .35], -1)
+    plain, grey = skin < 0, s["colours"].mean(1)
+    ball = plain & (np.abs(np.abs(P[:, 0]) - .170) < .020) & (grey < .01) & (P[:, 2] < -.2)
+    colour = np.stack([np.sqrt(grey), plain, ball, np.ones(len(P))], -1)
+    print(f"eyeball points: {ball.sum()}")
+    glb(OUT / "SM_BigTankManta.glb", "SM_BigTankManta", P / (2 * M.HALF), F, smooth(P, F), [sheet_uv(flat, skin), line], colour)
+
+    m = K.maps(kind, SHEET)
+    print(f"maps {time.time() - t0:.0f}s", flush=True)
+    h, w = m["belly"][1].shape
+    per = w / (2 * M.HALF)
+    x, z = np.abs((np.arange(w) + .5) / per - M.HALF), (np.arange(h) + .5) / per
+    lead, trail = M.LEAD(np.minimum(x, M.HALF)), M.TRAIL(np.minimum(x, M.HALF))
+    v = np.clip((z[:, None] - lead) / np.maximum(trail - lead, 1e-3), 0, 1)
+    thick = M.THICK(np.minimum(x, M.HALF)) * v ** .5 * (1 - v) ** .95 / .447
+    thin = np.exp(-thick / .008)
+    save(linear_to_srgb(sheet(m["belly"][0], m["back"][0])), "bigtank_manta_colour.png")
+    grads = [np.gradient(m[k][1], axis=(1, 0)) for k in ("belly", "back")]
+    g = [sheet(*(np.clip(grad[i] * per, -2, 2) for grad in grads)) for i in (0, 1)]
+    print("steepest relief (99.9 %):", [round(float(np.percentile(np.abs(q[::4, ::4]), 99.9)), 2) for q in g])
+    save(slopes(*g), "bigtank_manta_normal.png")
+    surf = []
+    for k, base in (("belly", .38), ("back", .42)):
+        r = m[k][1]
+        low = r - gaussian_filter(r[::4, ::4], .016 * per / 4).repeat(4, 0).repeat(4, 1)[:h, :w]
+        cavity = np.clip(1 + low * 90, .35, 1)
+        fine = r - gaussian_filter(r, 5)
+        surf.append(np.stack([np.clip(base + 260 * np.abs(fine) + .25 * (1 - cavity), .25, .9), cavity, thin], -1))
+    save(sheet(*surf), "bigtank_manta_surf.png")
+    rng = np.random.default_rng(4)                                    # the hide's own grain, a hand's breadth a tile
+    q = sum(gaussian_filter(rng.normal(size=(512, 512)), a, mode="wrap") * a * b for a, b in ((1.2, 1), (3, .8), (8, .5)))
+    q /= q.std()
+    gz, gx = ((np.roll(q, -1, i) - np.roll(q, 1, i)) for i in (0, 1))
+    save(slopes(gx * .3, gz * .3), "bigtank_grain.png")
+    print(f"manta done in {time.time() - t0:.0f}s", flush=True)
+
+
+def _field(rng, shape, size):
+    """Soft random relief, spread 1, with features of about `size` cells."""
+    m = int(4 * size)                                                   # cut from a larger one: at its edge a blurred field is far rougher
+    q = gaussian_filter(rng.normal(size=(shape[0] + 2 * m, shape[1] + 2 * m)), size)[m:-m, m:-m]
+    return np.clip((q - q.mean()) / q.std(), -2.2, 2.2)
+
+
+def grid(p):
+    n, m = p.shape[:2]
+    i = np.arange((n - 1) * m).reshape(n - 1, m)[:, :-1].ravel()
+    return p.reshape(-1, 3), np.concatenate([np.stack([i, i + m, i + 1], 1), np.stack([i + 1, i + m, i + m + 1], 1)])
+
+
+def scenery():
+    """The floor of sand, and the built rock: the back wall and low boulders, where the film has only shade."""
+    from numba import njit
+    import trimesh
+    _, floor = T.panes()
+    rng = np.random.default_rng(8)
+
+    x, z = np.arange(-17, 17.01, .08), np.arange(-T.BACK - 2, .30, .08)
+    X, Z = np.meshgrid(x, z)
+    shape = X.shape
+    swell, ripple = _field(rng, shape, 28), _field(rng, shape, 5)
+    y = floor + .05 * swell + .008 * ripple + .010 * np.sin(2 * np.pi * (Z / .34 + .25 * swell)) * np.clip(.6 + .5 * _field(rng, shape, 18), 0, 1)
+    y = y - np.maximum(y - floor, 0) * np.clip(1 + Z / 1.5, 0, 1)                          # never above the room's floor at the glass
+    y = y + .5 * np.clip((-Z - T.BACK + 2.2) / 2.2, 0, 1) ** 2                             # banked up at the wall's foot
+    p, f = grid(np.stack([X, y, Z], -1))
+    n = smooth(p, f)
+    if n[:, 1].mean() < 0:
+        f, n = f[:, ::-1], -n
+    uv = p[:, [0, 2]] / 4
+    open_ = np.clip(1 - 2.5 * (gaussian_filter(y, 3) - y), .6, 1).ravel()
+    glb(OUT / "SM_BigTankSand.glb", "SM_BigTankSand", p, f, n, [uv], np.stack([open_] + [np.ones(len(p))] * 3, -1))
+
+    seeds = rng.uniform(0, 100, (6, 3))
+
+    @njit
+    def hash3(i, j, k):
+        a = np.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453
+        return a - np.floor(a)
+
+    @njit
+    def lump(P, seeds):
+        out = np.zeros(len(P))
+        for n in range(len(P)):
+            size, amp = .55, 1.0
+            for o in range(5):
+                q = P[n] * size + seeds[o]
+                i = np.floor(q)
+                u = q - i
+                u = u * u * (3 - 2 * u)
+                v = 0.0
+                for a in (0, 1):
+                    for b in (0, 1):
+                        for c in (0, 1):
+                            v += hash3(i[0] + a, i[1] + b, i[2] + c) * (u[0] if a else 1 - u[0]) * (u[1] if b else 1 - u[1]) * (u[2] if c else 1 - u[2])
+                out[n] += amp * (1 - abs(2 * v - 1))                    # ridged: cracks and shelves, not dunes
+                size, amp = size * 2.1, amp * .52
+        return out
+
+    ps, fs, ns, os_ = [], [], [], []
+
+    def put(p, f, d, depth):
+        n = smooth(p, f)
+        p = p + n * (d * depth)[:, None]
+        n = smooth(p, f)
+        ps.append(p)
+        fs.append(f + sum(map(len, ps[:-1])))
+        ns.append(n)
+        os_.append(np.clip(.35 + .75 * (d - d.min()) / np.ptp(d), 0, 1))
+
+    x, y = np.arange(-17, 17.01, .07), np.arange(floor - .4, T.DEEP + .5, .07)
+    X, Y = np.meshgrid(x, y)
+    p, f = grid(np.stack([X, Y, np.full_like(X, -T.BACK - .9)], -1))
+    if smooth(p, f)[:, 2].mean() < 0:
+        f = f[:, ::-1]
+    put(p, f, lump(p, seeds) - 1, 1.1)
+    ball = trimesh.creation.icosphere(5)
+    for i in range(16):                                                 # low, and clear of the middle, where the animals pass
+        side = -1 if i % 2 else 1
+        r, far = rng.uniform(.35, 1.0), rng.uniform(5.5, 14)
+        at = np.array([side * rng.uniform(.5 + .10 * far, 1.5 + .42 * far), floor - .10 * r, -far])
+        p = ball.vertices * r * [rng.uniform(1, 1.6), rng.uniform(.45, .75), rng.uniform(.9, 1.4)]
+        a = rng.uniform(0, 6.28)
+        p = p @ np.array([[np.cos(a), 0, -np.sin(a)], [0, 1, 0], [np.sin(a), 0, np.cos(a)]]) + at
+        put(p, ball.faces.copy(), lump(p * 1.6, seeds) - 1, .28 * r)
+    p, f, n, o = (np.concatenate(q) for q in (ps, fs, ns, os_))
+    glb(OUT / "SM_BigTankRock.glb", "SM_BigTankRock", p, f, n, [p[:, [0, 1]] / 4], np.stack([o] + [np.ones(len(p))] * 3, -1))
+
+
+def waves(n=14, seed=5, shortest=.38, longest=1.7, slope=.055):
+    """(kx, ky, amplitude m, angular frequency, phase): the tank's low surface waves, for the net of light under the lamps."""
+    r = np.random.default_rng(seed)
+    k = 2 * np.pi / (shortest * (longest / shortest) ** ((np.arange(n) + r.uniform(0, 1, n)) / n))
+    a = np.arange(n) * 2.39996 + r.uniform(-.3, .3, n)
+    return np.stack([k * np.cos(a), k * np.sin(a), slope * math.sqrt(2 / n) / k, np.sqrt(9.81 * k) * .55, r.uniform(0, 2 * np.pi, n)], 1).round(6).tolist()
+
+
+def pose(panes, floor):
+    """The first manta of the behaviour's own cast at the moment its sweep brings it across the south TV's glass, belly to the room."""
+    mid = panes["south-screen"]["mid"][0]
+    who, best = B.cast([p["mid"][0] for p in panes.values()])[0], None
+    for i in range(24 * 48):
+        who.step(1 / 48)
+        if who.do == "sweep" and who.pos[2] > -2.5:
+            off = abs(who.pos[0] - mid)
+            if best is None or off < best[0]:
+                lean = np.clip(who.w / .42, -1, 1) * .26
+                best = (off, who.t, who.pos + who.A[:, 1] * who.heave, who.A.copy(), who.phase % 1, who.effort + lean, who.effort - lean, who.held, who.span)
+    if best is None:
+        raise SystemExit("the first manta never swept past the south TV")
+    _, t, at, A, phase, left, right, held, span = best
+    top = max(left, right, 1e-3)
+    print(f"pose at {t:.1f}s: at {at.round(2)}, belly towards the room {-A[2, 1]:.2f}, held {held:.2f}, shares {left:.2f} {right:.2f}")
+    pair = lambda v: [round(float(v), 5)] * 2                           # a still: the last frame is this one
+    floats = [*pair(phase), *pair(top / FULL), 0, 0, 0, 0, 0, 0, .3, 0, *pair(left / top), *pair(right / top), *pair(held)]
+    return [*ur.placed(A * span, at), *floats], span
+
+
+def numbers():
+    """What the shaders are filled in with."""
+    return {"BT_HALF": M.HALF, "BT_ROOT": M.ROOT, "BT_LAG": M.LAG, "BT_SKEW": float(M.SKEW), "BT_TWIST": float(M.TWIST), "BT_K0": float(M.K[0]), "BT_K1": float(M.K[1]),
+            "BT_BL_CM": 2 * M.HALF / 100, "BT_LOSS": T.LOSS.tolist(), "BT_LOSS_FOG": float(T.LOSS.min()), "BT_WATER": T.WATER.tolist(),
+            "BT_DEEP": T.DEEP, "BT_TO_LAMP": (ur.C @ LAMP).tolist(), "BT_GAIN": 3.5, "BT_BEAM": [.10, .55, .80], "BT_GRAIN": [25.0, 28.0]}
+
+
+def spec():
+    panes, floor = T.panes()
+    row, span = pose(panes, floor)
+    grey = lambda f, want: [round(float(v), 4) for v in np.array(want) / srgb_to_linear(np.asarray(Image.open(f).convert("RGB").resize((64, 64)), float) / 255).mean((0, 1))]
+    env = assets() / "environment"
+    texture = {n: {"file": win(f), "kind": k, "stamp": ur.stamp(f)} for n, f, k in (
+        ("T_BigTankMantaColour", OUT / "bigtank_manta_colour.png", "color"), ("T_BigTankMantaNormal", OUT / "bigtank_manta_normal.png", "normal"),
+        ("T_BigTankMantaSurf", OUT / "bigtank_manta_surf.png", "linear"), ("T_BigTankGrain", OUT / "bigtank_grain.png", "normal"),
+        ("T_BigTankSand", env / "reef_sand_base.jpg", "color"), ("T_BigTankSandNormal", env / "reef_sand_normal.jpg", "normal"),
+        ("T_BigTankRock", env / "live_rock_base.jpg", "color"), ("T_BigTankRockNormal", env / "live_rock_normal.jpg", "normal"))}
+    sky = OUT / "bigtank_sky.hdr"
+    ur.make_sky(sky, *(np.array(c) for c in ([1.05, 1.5, 1.7], [.10, .38, .62], [.22, .30, .30])))       # lamps' glow above, water round, sand below
+    texture["T_BigTankSky"] = {"file": win(sky), "kind": "hdr", "stamp": ur.stamp(sky)}
+    mesh = {n: {"folder": "BigTank", "file": win(OUT / f"{n}.glb"), "stamp": ur.stamp(OUT / f"{n}.glb"), "nanite": True}
+            for n in ("SM_BigTankManta", "SM_BigTankSand", "SM_BigTankRock")}
+    P = M.shape(121, 40)["points"]
+    move = max(float(np.linalg.norm(M.stroke(P, q, FULL, FULL) - P, axis=1).max()) for q in np.linspace(0, 1, 48, False))
+    cams = {}
+    for name, w in panes.items():
+        half, high = w["width"] / 2, w["width"] * 9 / 32
+        c = [w["mid"] + d for d in ([-half, -high, 0], [half, -high, 0], [-half, high, 0])]
+        cams[name] = ur.camera(dict(zip(("eye", "ll", "lr", "ul"), (w["eye"], *c))))
+    lamp = ur.C @ LAMP
+    d = {"numbers": numbers(),
+         "waves": waves(), "full": FULL, "wpo_cm": math.ceil(move * span / (2 * M.HALF) * 100 + 2), "textures": texture, "meshes": mesh,
+         "sand": [*grey(env / "reef_sand_base.jpg", (.50, .47, .41)), .5], "rock": [*grey(env / "live_rock_base.jpg", (.17, .165, .15)), .4],
+         "manta": row, "cameras": cams, "floor": floor, "deep": T.DEEP, "back": T.BACK, "light": T.LIGHT.tolist(), "to_lamp": lamp.tolist()}
+    (OUT / "bigtank.json").write_text(json.dumps(d, indent=1, default=float))
+    print(f"bigtank.json: wing movement limit {d['wpo_cm']} cm, manta row {row}")
+
+
+if __name__ == "__main__":
+    OUT.mkdir(parents=True, exist_ok=True)
+    todo = sys.argv[1:] or ["manta", "set", "spec"]
+    for n, do in (("manta", manta), ("set", scenery), ("spec", spec)):
+        if n in todo:
+            do()
