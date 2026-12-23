@@ -22,7 +22,7 @@ Add your row before you start, and message the sessions whose rows you touch. A 
 ## 1. Where things stand
 
 - One scene exists: the reef. It is live on the Lab's two screens (`/display/devtest-l`, `/display/devtest-r`; Room page, Lab, Aquarium), not yet on the
-  drawing room's TVs. The RTX 4060 draws it, and the P4000 encodes the Lab's two streams and carries the one Unreal build session.
+  drawing room's TVs. The RTX 4060 draws it and encodes devtest-l; the P4000 encodes devtest-r and carries the one Unreal build session.
 - The reef has a lead session (find it with ListAgents: "Acquarium core devtest deployment") with builders on the sea, the reef's look and layout, schools, swimming, day and night,
   and anemones. The lead is the only one who publishes or restarts the aquarium.
 - **A second scene can't be shown yet.** The names are there, the switch is not: see section 3. Whoever builds the second scene builds that switch.

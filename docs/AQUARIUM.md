@@ -179,7 +179,7 @@ The window's edge (`_lib/portal.py`, layers from `tools/make_portal.py`) is draw
 
 ## 6. Performance
 
-PC22 (RTX 4060, 23 Dec): one window at 3840x2160, 12.4 ms of GPU a frame, 59.9 fps. Two at 2560x1440 each, 33 to 46 fps: Unreal's render thread takes 21 to 30 ms with two views (10 to 13 with one) and the card 14 to 18.
+PC22 (RTX 4060, 23 Dec): one window at 3840x2160, 12.4 ms of GPU a frame, 59.9 fps. Two at 2560x1440 each, 33 to 46 fps: Unreal's render thread takes 21 to 32 ms with two views (10 to 13 with one) and the card 14 to 18. Pausing our own builders' jobs changed nothing (measured 21:55), so the time is the engine's own work, not a crowded processor.
 
 Laptop (RTX PRO 1000, 8 GB): 28.7 ms of GPU a frame at 4K output with every feature on (23 Dec), so the laptop renders at **2560x1440** and the scene scales up. Render size, rate, resolution
 fraction and quality are per deployment (`services/sm-aquarium.env`), never in code. Anything that uses the GPU for a test holds the lock: `flock /tmp/aquarium-gpu.lock <command>`.
