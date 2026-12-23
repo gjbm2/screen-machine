@@ -45,6 +45,8 @@ $PY.bench --size 2560x1440 --percent 60                 # the map in a live run 
 Renders land in `<workspace>/renders/unreal/<name>/`. A push fails loudly: a material that does not compile, a mesh that is missing or a
 map that could not be saved are printed and end the command. All GPU use goes through `/tmp/aquarium-gpu.lock`.
 
+Changing where things stand is another loop, with a sketch that needs no Unreal and a draft folder (`AQ_DRAFT`) that leaves the live reef alone: `aquarium/handover/look.md`.
+
 ## How the picture is made
 
 - **One light.** The material collection `MPC_Aquarium` holds `Sun` (direction, level) and `Sky` (colour, level); caustics, shafts, water
@@ -60,6 +62,9 @@ map that could not be saved are printed and end the command. All GPU use goes th
   tells it from the caustics.
 - **Fish**: one material. Twelve floats an instance (contract, section 3) drive the body wave, bend, fins and ray wings; the flank's guanine is a thin
   film whose colour turns with the angle.
+- **Corals**: colour belongs to the colony, not to the scan. Each instance carries its tissue colour, its tips' colour and its dead share (`colours` in `reef.yaml`,
+  dealt out by `layout.py`); each scan brings one map of relief and detail (`tools/coral_maps.py`), not the scraps of its own texture, which bled into square blocks from a distance.
+  `coral.hlsl` adds polyps, pale tips and light through thin flesh. Rock and sand use the 2 m tiles of `make_environment.py` (`live_rock_*`, `reef_sand_*`).
 - **Numbers** are in `LOOK` (`aq_materials.py`), `CORAL` (`unreal_run.py`) and `QUALITY` (`aq_quality.py`).
 
 ## Things that cost time

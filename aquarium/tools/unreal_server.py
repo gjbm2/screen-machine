@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import subprocess
 import sys
 import time
@@ -199,6 +200,10 @@ def main() -> None:
         for s in steps:
             if not session(s):
                 sys.exit(1)
+        if a.cmd in ("level", "push"):                          # publish.py puts these live with the level that was built from them
+            (ur.proj_dir() / "scene").mkdir(exist_ok=True)
+            for f in ("reef.json", "reef_sdf.npz"):
+                shutil.copyfile(ur.workspace() / ur.draft("scene") / f, ur.proj_dir() / "scene" / f)
     if a.cmd in ("push", "render"):
         fish = not a.no_fish and any((ur.assets() / "fish").glob("*/*.glb"))
         if fish:
