@@ -1,0 +1,1212 @@
+--- a/aquarium/service/world/school.py
++++ b/aquarium/service/world/school.py
+@@ -14,14 +14,13 @@
+ import math
+ 
+ import numpy as np
+-from scipy.spatial import cKDTree
+ 
+ from aquarium.service.protocol import heading
++from aquarium.service.world import company
+ from aquarium.service.world.animals import wrap
+ 
+ CALM, ALERT, ESCAPE, REST = range(4)
+ NEAR, WITH, FAR = 12, 7, 4          # neighbours known; those a fish swims with; and mates further off, which keep it from splitting
+-CLOSER = 0.30                       # how much an alarmed group closes up (Sosna 2019: 1.23 to 0.68 lengths)
+ SEEN_S = (0.084, 0.584)             # how long ago a neighbour must have started for it to be copied (Rosenthal, shimmer)
+ FAR_OFF, SAFE = 3.0, 1.6            # reaction distances: alert within the first, fleeing until the second
+ REST_S = 2.5
+@@ -42,6 +41,7 @@
+         rng = w.rng
+         self.react = col("react") * np.clip(rng.normal(1, 0.1, n), 0.75, 1.25)      # the same fish tend to be the first (Marras 2013)
+         self.menace = col("menace")                         # as a hunter, now: a charge is 1, a passing trevally less
++        self.stalk = np.zeros(n)                            # a hunter with its mind on a school: that closes up well before it need flee
+         self.mild = np.isin(cast.sp, [cast.by_name[s]["id"] for s in MILD])
+         self.slides = np.isin(cast.sp, [cast.by_name[s]["id"] for s in SLIDE])
+         self.top = np.where(a.L < 0.10, 0.9, 1.4)           # out of a C-start: chromis, bluegill
+@@ -70,19 +70,17 @@
+         if len(k):
+             self.bolt_at[k] = np.inf
+             self.start(k, self.bolt_way[k])
+-        self.due[:] = False
+-        if w.tick % 2 == 0:                                 # the kicks have the even ticks
+-            return
+         self._states()
+-        n = self.order + w.tick // 2
+-        self.due = a.active & ~a.asleep & np.where(a.steered, (n % 2 == 0) | (a.state == ESCAPE), n % 4 == 0)
+-        live, m = np.flatnonzero(a.active), np.flatnonzero(self.due)
++        n = self.order + w.tick                             # the same work every tick: a quarter of the visitors, an eighth of the rest
++        here = a.active & ~a.flown                          # those of a big school have their own (shoal.py)
++        self.due = here & ~a.asleep & np.where(a.steered, (n % 4 == 0) | ((a.state == ESCAPE) & (n % 2 == 0)), n % 8 == 0)
++        live, m = np.flatnonzero(here), np.flatnonzero(self.due)
+         if len(live) <= NEAR or not len(m):
+             return
+-        d, j = cKDTree(a.pos[live], balanced_tree=False, compact_nodes=False).query(a.pos[m], k=NEAR + 1)
+-        w.near[m], w.near_d[m] = live[j[:, 1:]], d[:, 1:]
++        company.nearest(m, live[np.argsort(a.pos[live, 0])], a.pos, w.near, w.near_d)
+         self._look_out(m)
+         self._copy(m)
++        self._ripple(m)
+         self._space(m[~a.steered[m]])
+ 
+     def _states(self) -> None:
+@@ -112,6 +110,8 @@
+         mild = self.mild[k_]
+         see = near < FAR_OFF
+         a.alarm[m] = np.maximum(a.alarm[m], np.where(see, np.minimum(np.where(mild, 0.3, 1), 0.8 * np.exp(-near)), 0))
++        if self.stalk[k_].any():
++            a.alarm[m] = np.maximum(a.alarm[m], np.where(self.stalk[k_] > 0, np.clip(1.3 - d / 3.5, 0, 0.75), 0))
+         ahead = (self.away[m] * nose[k]).sum(1)             # one that is coming is noticed sooner than one that leaves (Hein 2018)
+         self.start(m[(near < 1 + 0.3 * ahead) & ~mild])
+ 
+@@ -137,6 +137,26 @@
+         first = j[np.arange(len(m)), np.argmax(ran, axis=1)]
+         self.start(m[k], a.yaw[first[k]])
+ 
++    def wave(self, k) -> None:
++        """A zigzag on the spot, a flank rolled through the light: it says "seen you", and it is catching."""
++        a, side = self.w.animals, self.w.rng.choice([-1.0, 1.0], len(k))
++        a.turn_by(k, 0.44 * side, -0.44 * side)
++        a.kick[k], self.waved[k] = 0.9 * side, self.w.t
++
++    def _ripple(self, m) -> None:
++        """Whoever sees one of its twelve nearest do it, does it: that runs through a school at 2 to 4 m/s, and it is the only
++        way that it does (shimmer, PLoS ONE 2023)."""
++        w, a = self.w, self.w.animals
++        ago = w.t - self.waved
++        doing = (ago > SEEN_S[0]) & (ago < SEEN_S[1])
++        if not doing.any():
++            return
++        m = m[a.steered[m] & (a.state[m] < ESCAPE) & (ago[m] > 1.6) & (self.ell[m] > 0)]
++        near = w.near[m]
++        saw = (doing[near] & (w.cast.group[near] == w.cast.group[m][:, None])).any(1)
++        k = m[saw]
++        self.wave(k[w.rng.random(len(k)) < 0.7 + 0.3 * a.alarm[k]])
++
+     # ------------------------------------------------------------------ alone and in a cloud
+     def _space(self, m) -> None:
+         """Those with a place of their own: off the nearest one; and closer together when alarmed."""
+@@ -154,49 +174,25 @@
+ 
+     def _press(self, m):
+         """Personal space, from the nearest one only: turn off it, brake or push on, up or down. In units of v / L."""
+-        w, a = self.w, self.w.animals
+-        j, d = w.near[m, 0], w.near_d[m, 0]
+-        close = np.where(self.w.cast.group[j] == self.w.cast.group[m], 1 - CLOSER * a.alarm[m], 1)
+-        press = np.maximum(1 - d / (self.sep[m] * (a.L[m] + a.L[j]) * close), 0)
+-        c = w.brain.client
+-        if c >= 0:                                          # the cleaner and her client
+-            press = np.where((j == c) | (m == c), 0, press)
+-        off = a.pos[j] - a.pos[m]
+-        th = np.arctan2(off[:, 0], -off[:, 2]) - a.yaw[m]
+-        s = np.sin(th)
+-        return -2 * press * np.sqrt(np.abs(s)) * np.sign(s), -0.5 * press * np.cos(th), -0.8 * press * np.sign(off[:, 1])
++        w, a, out = self.w, self.w.animals, np.empty((3, len(m)))
++        company.press(m, w.near[m, 0], w.near_d[m, 0], w.cast.group, a.pos, a.yaw, a.alarm, self.sep, a.L, w.brain.client, *out)
++        return out
+ 
+     def _company(self, m, mates, align):
+         """(turn rate, how far ahead the others are, how far above) of fish m's own kind. ``mates``: the whole group, for the
+         ones further off; without, the group as cast."""
+         w, a, cast = self.w, self.w.animals, self.w.cast
+-        n = len(m)
+         if mates is None:
+-            far = np.empty((n, FAR), int)
++            far = np.empty((len(m), FAR), int)
+             for g in np.unique(cast.group[m]):
+                 k = cast.group[m] == g
+                 far[k] = w.rng.choice(self.members[g], (int(k.sum()), FAR))
+         else:
+-            far = mates[w.rng.integers(len(mates), size=(n, FAR))]
+-        near = w.near[m]
+-        same = cast.group[near] == cast.group[m][:, None]
+-        same &= np.cumsum(same, axis=1) <= WITH
+-        j = np.concatenate([near, far], axis=1)
+-        ok = np.concatenate([same, (far != m[:, None]) & a.active[far]], axis=1)
+-        off = a.pos[j] - a.pos[m][:, None]
+-        dh = np.sqrt(off[..., 0] ** 2 + off[..., 2] ** 2) + 1e-6
+-        sy, cy = np.sin(a.yaw[m])[:, None], np.cos(a.yaw[m])[:, None]
+-        front, right = (off[..., 0] * sy - off[..., 2] * cy) / dh, (off[..., 0] * cy + off[..., 2] * sy) / dh
+-        f = (1 + front) * ok
+-        total = f.sum(1) + 1e-6
+-        ell = self.ell[m]
+-        tight = (1 - CLOSER * a.alarm[m]) * ell
+-        turn = (f * np.minimum(dh / tight[:, None], 4) * right).sum(1) / total
+-        fn = f[:, :NEAR]
+-        turn += align * (fn * np.sin(a.yaw[near] - a.yaw[m][:, None])).sum(1) / (fn.sum(1) + 1e-6)
+-        x = dh * front / (4 * ell[:, None])
+-        ahead = (f * np.minimum(np.maximum(x, -1), 1)).sum(1) / total
+-        return a.v[m] / ell * turn, np.minimum(np.maximum(ahead, -0.8), 1.2), (off[..., 1] * ok).sum(1) / (ok.sum(1) + 1e-6)
++            far = mates[w.rng.integers(len(mates), size=(len(m), FAR))]
++        out = np.empty((3, len(m)))
++        company.company(m, w.near[m], far, (far != m[:, None]) & a.active[far], WITH, align, cast.group, a.pos, a.yaw, a.v,
++                        a.alarm, self.ell, *out)
++        return out
+ 
+     # ------------------------------------------------------------------ in a school on its way
+     def rule(self, m, mates, noise: float, align: float, v0: float):
+--- a/aquarium/service/world/streams.py
++++ b/aquarium/service/world/streams.py
+@@ -2,7 +2,10 @@
+ 
+ A Route is a curve through open water, new every time. In a shoal only the informed few steer for it all the time (Couzin
+ 2005); the rest keep company by the school rule (school.py) and look to the route when they have strayed. On the way a shoal
+-may stop: to mill, to feed in a loose cloud, to graze the rock.
++may stop: to mill, to feed in a loose cloud, to graze the rock. Prey may be told to ball up and hunters to circle it (hunt.py).
++
++``planning`` works a route out in small pieces, so that the world is never late for it, and ``worth`` says how well it can be
++watched: a visit behind the reef is no visit.
+ """
+ from __future__ import annotations
+ 
+@@ -11,8 +14,10 @@
+ import numpy as np
+ from scipy.interpolate import CubicSpline
+ 
+-from aquarium.service.protocol import heading
++from aquarium.service.world import company
++from aquarium.service.world.way import way as search
+ from aquarium.service.world.animals import wrap
++from aquarium.service.world.window import HAZE_M
+ 
+ STEP = 0.1                  # metres between a route's points
+ DECIDE = 4 / 60             # seconds between a shoaling animal's decisions (school.py)
+@@ -20,27 +25,39 @@
+ SLIDE_S = 3.0               # how long a shoal takes to change its mood
+ 
+ # depth: metres behind the glass; clear: metres from rock; tube: half width and height of the shoal; look: metres ahead;
+-# pause: what they may stop for (MOODS), how often, for how many seconds
++# ends: the same as depth, for where they come in and leave, if that is elsewhere: a river comes round a reef and forward;
++# pause: what they may stop for (MOODS), how often, for how many seconds; haze: how often they come out of the blue, straight on
+ KINDS = {
+-    "fusiliers": dict(species="fusilier", depth=(3.8, 8.0), height=(0.1, 1.9), clear=0.55, tube=(0.85, 0.42), length=3.6,
+-                      look=1.5, size=(55, 90), pause=("feed", 0.35, (20, 45))),
+-    "trevally": dict(species="trevally", depth=(4.8, 8.5), height=(0.4, 1.7), clear=0.8, tube=(0.90, 0.42), length=3.2, look=1.3,
+-                     size=(18, 26), pause=("mill", 1.0, (25, 60))),
++    "fusiliers": dict(species="fusilier", depth=(3.0, 6.8), height=(0.4, 2.1), clear=0.55, tube=(0.85, 0.42), length=3.6,
++                      look=1.5, size=(55, 90), pause=("feed", 0.35, (20, 45)), haze=0.25),
++    "trevally": dict(species="trevally", depth=(3.4, 7.0), height=(0.5, 1.9), clear=0.8, tube=(0.90, 0.42), length=3.2, look=1.3,
++                     size=(18, 26), pause=("mill", 1.0, (25, 60)), haze=0.25),
++    "hunters": dict(species="trevally", depth=(3.0, 7.5), height=(0.6, 1.9), clear=0.7, tube=(0.60, 0.35), length=2.4, look=1.3,
++                    size=(7, 11), pause=("circle", 1.0, (60, 60)), brisk=1.4),
+     "shark": dict(species="reef_shark", depth=(3.2, 8.5), height=(-0.1, 1.2), clear=0.62, tube=(0, 0), length=0, look=1.9,
+-                  size=(1, 1), over_crest=0.65),
++                  size=(1, 1), over_crest=0.65, haze=0.35),
+     "eagle_ray": dict(species="eagle_ray", depth=(3.6, 8.0), height=(0.2, 1.35), clear=0.75, tube=(0.75, 0.25), length=1.8,
+-                      look=1.8, size=(1, 2)),
++                      look=1.8, size=(1, 2), haze=0.35),
++    # big schools (shoal.py): their girth follows from their number; only their core, "tube", is kept clear of the rock
++    "river": dict(species="fusilier", depth=(3.2, 5.6), ends=(6.4, 10.0), height=(0.7, 1.75), clear=0.45, tube=(0.5, 0.25), length=1.6, look=0.7,
++                  size=(130, 1000), pause=("drum", 0.0, (90, 200)), haze=0.0, big=True),
++    "far school": dict(species="fusilier", depth=(8.0, 11.0), height=(1.3, 1.9), clear=0.45, tube=(0.5, 0.25), length=1.6, look=0.7,
++                       size=(300, 1000), pause=("drum", 1.0, (120, 260)), haze=0.0, big=True),
+     "surgeonfish": dict(species="surgeonfish", depth=(3.0, 7.5), height=(0.1, 1.1), clear=0.3, tube=(0.40, 0.22), length=2.2,
+                         look=0.8, size=(15, 22), pause=("graze", 1.0, (22, 42))),
+ }
+ # a shoal that has stopped: the two dials (Filella 2018's cloud and mill), the pull round the middle, metres about the spot
+-MOODS = {"mill": dict(noise=0.3, align=1.5, guide=0.6, room=1.6), "feed": dict(noise=0.7, align=1.0, guide=0.0, room=1.1),
++# ball: prey that is hunted; circle: round the prey
++MOODS = {"mill": dict(noise=0.3, align=1.5, guide=1.0, room=1.6), "feed": dict(noise=0.7, align=1.0, guide=0.0, room=1.1),
++         "ball": dict(noise=0.3, align=1.5, guide=0.6, room=0.8), "circle": dict(noise=0.3, align=1.5, guide=1.6, room=2.3), "drum": dict(room=2.0),
+          "graze": {}}
++PIECE = 4                   # of the sixty rounds that smooth a route, how many at a time
+ 
+ 
+ class Route:
+-    def __init__(self, points: np.ndarray, stop: float | None = None):
+-        self.p = points
++    def __init__(self, points: np.ndarray, stop: float | None = None, room: float = 1.0):
++        """``room``: how much of the clearance it asked for a school has at the narrowest place, 0.55 to 1."""
++        self.p, self.room = points, room
+         t = np.gradient(points, axis=0)
+         self.t = t / np.linalg.norm(t, axis=1, keepdims=True)
+         side = np.c_[-self.t[:, 2], self.t[:, 0]]                 # to the right of the way, level
+@@ -49,103 +66,187 @@
+ 
+     def at(self, s: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+         """(point, direction, level side) at s metres along; beyond an end, straight on."""
+-        q = np.clip(s / STEP, 0, len(self.p) - 1.001)
+-        i = q.astype(int)
+-        f = (q - i)[:, None]
+-        t = self.t[i]
+-        over = (s - np.clip(s, 0, self.length))[:, None]
+-        return self.p[i] * (1 - f) + self.p[i + 1] * f + t * over, t, self.side[i]
+-
+-
+-def plan(rng, kind: str, terrain, windows, size_m: float, mood: str | None = None) -> Route | None:
+-    """A new way through the tank, both ends out of sight, by a place to stop at if the shoal has a ``mood`` to. None if
+-    this draw would touch something."""
++        at, way, side = np.empty((len(s), 3)), np.empty((len(s), 3)), np.empty((len(s), 2))
++        company.on(s, self.p, self.t, self.side, STEP, self.length, at, way, side)
++        return at, way, side
++
++
++def plan(*args, **kw) -> Route | None:
++    """``planning`` at one go."""
++    work = planning(*args, **kw)
++    while True:
++        try:
++            next(work)
++        except StopIteration as done:
++            return done.value if isinstance(done.value, Route) else None
++
++
++def worth(route: Route, terrain, windows) -> float:
++    """How much there is to see of it: metres in plain sight, the near ones most."""
++    q = route.p[::4]
++    return float((4 * STEP * windows.shows(q, terrain) / (2.5 - q[:, 2])).sum())
++
++
++def planning(rng, kind: str, terrain, windows, size_m: float, mood: str | None = None, spot=None, by=None,
++             soon: bool = False):
++    """A new way through the tank, both ends out of sight, by a place to stop at if the shoal has a ``mood`` to (at ``spot``, if
++    given), or close ``by`` a point; ``soon``: not all the way from the blue. A curve is drawn first; where the reef leaves it no
++    room, a way round is searched for (way.py). A generator: it stops for breath now and then, and returns the Route, or in a few
++    words why there is none."""
+     k = KINDS[kind]
+     side = rng.choice([-1.0, 1.0])
+     near, far = k["depth"]
++    most = terrain.surface_y - 0.45                         # as high as anybody goes
+     lo, hi = k["height"]
++    hi = min(hi, most - 0.15 - k["tube"][1])
++    lo = min(lo, hi - 0.4)
+     margin = 0.6 + max(k["tube"][0], 0.3) + 0.6 * size_m
+ 
+     def wing(s, z, y):
+-        x = np.arange(0, 16, 0.25)
++        x = np.arange(0, 28, 0.25)
+         p = np.c_[s * x, np.full(len(x), y), np.full(len(x), z)]
+         unseen = ~(windows.sees(p, margin) | windows.sees(p + [0, 0.6, 0], margin) | windows.sees(p - [0, 0.6, 0], margin))
+         inside = np.flatnonzero(~unseen)
+         return p[min((inside[-1] + 1) if len(inside) else 0, len(x) - 1)]
+ 
++    def blue():
++        """Straight behind, where the water has swallowed it."""
++        return np.array([rng.uniform(-3.0, 4.0), rng.uniform(hi - 0.3, hi), -(HAZE_M + 0.6 * size_m + 0.3)])
++
++    def off_stage(s):
++        """Beside the picture, in open water if there is any there."""
++        for _ in range(8):
++            p = wing(s, -rng.uniform(*k.get("ends", k["depth"])), rng.uniform(lo, hi))
++            if terrain.distance(p[None])[0] > k["clear"] + k["tube"][1]:
++                break
++        return p
++
+     z = -rng.uniform(near, far, 4)
+     y = rng.uniform(lo, hi, 4)
+-    start, end = wing(side, z[0], y[0]), wing(-side, z[3], y[3])
++    start, end = off_stage(side), off_stage(-side)
++    off, on = np.array([side, 0, 0]), np.array([-side, 0, 0])               # which way is out, at either end
++    if spot is None and not soon and rng.random() < k.get("haze", 0):                     # more often in than out: they grow out of the blue
++        if rng.random() < 0.7:
++            start, off = blue(), np.array([0, 0, -1.0])
++        else:
++            end, on = blue(), np.array([0, 0, -1.0])
++    yield
+     stop_at, mids = None, []
+-    span = 0.28 * (near + far)
+     if mood == "graze":                                     # somewhere on the way
+         crests = [f for f in terrain.features if f["kind"] in ("bommie", "crest", "ledge")
+                   and windows.sees(f["pos"][None], -0.3)[0]]
+         if not crests:
+-            return None
++            return "nothing to graze"
+         c = crests[rng.integers(len(crests))]
+         q = c["pos"] + rng.uniform(-0.5, 0.5, 3) * c["radius"] * np.array([1, 0, 1])
+         stop_at = terrain.to_height(q[None], 0.42, 8)[0]
+         mids = [stop_at]
+     elif mood:                                              # in the open, with room to turn
+-        stop_at = open_water(rng, k, terrain, windows, MOODS[mood]["room"])
++        stop_at = spot if spot is not None else open_water(rng, k, terrain, windows, MOODS[mood]["room"])
+         if stop_at is None:
+-            return None
++            return "nowhere to stop"
+         mids = [stop_at]
++        yield
+     else:
+-        mids = [np.array([side * span * rng.uniform(0.2, 0.7), y[1], z[1]]), np.array([-side * span * rng.uniform(0.2, 0.7), y[2], z[2]])]
++        x = sorted(before(rng, windows, z[1:3])[:, 0], reverse=side > 0)
++        mids = [np.array([x[0], y[1], z[1]]), np.array([x[1], y[2], z[2]])]
+         crests = [f for f in terrain.features if f["kind"] == "crest" and windows.sees(f["pos"][None], -0.3)[0]]
+         if crests and rng.random() < k.get("over_crest", 0):        # close by the shoals over the crest
+             c = crests[0]["pos"]
+             mids[rng.integers(2)] = c + [rng.uniform(-0.4, 0.4), rng.uniform(0.7, 1.1), rng.choice([-1.4, 1.2])]
+             mids.sort(key=lambda p: -side * p[0])
+-    away = np.array([side, 0, 0]) * (k["length"] + 1.0)
+-    way = np.array([start + away, start, *mids, end, end - away * 0.6])
++        if by is not None:
++            mids = [by + rng.uniform(-0.4, 0.4, 3) * [1, 0.6, 1]]
++    more = k["length"] + 1.0
++    way = [start + off * more, start, *mids, end, end + on * more * 0.6]
++    top = most - 0.3 * size_m - k["tube"][1]
++    front = -(0.6 + 0.9 * size_m + k["tube"][0])
++    clear, why = k["clear"] + k["tube"][1], "rock"
+     chord = np.r_[0, np.cumsum(np.linalg.norm(np.diff(way, axis=0), axis=1) ** 0.5)]
+     p = CubicSpline(chord, way)(np.linspace(0, chord[-1], 400))
+-    top = terrain.surface_y - 0.45 - 0.3 * size_m - k["tube"][1]
+-    for _ in range(60):                                     # off the rock, then smooth, again and again
+-        d, n = terrain.sample(p)
+-        p = p + (n * [0.6, 1.0, 0.6]) * np.clip(k["clear"] + k["tube"][1] - d, 0, 0.12)[:, None]
+-        p[1:-1] = 0.25 * p[:-2] + 0.5 * p[1:-1] + 0.25 * p[2:]
+-        p[:, 1] = np.minimum(p[:, 1], top)
+-        p[:, 2] = np.minimum(p[:, 2], -(0.6 + 0.9 * size_m + k["tube"][0]))
+-    run = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
+-    s = np.arange(0, run[-1], STEP)
+-    p = np.stack([np.interp(s, run, p[:, a]) for a in range(3)], 1)
+-    ends = np.r_[p[: int((k["length"] + 0.5) / STEP)], p[-3:]]
+-    if terrain.sample(p)[0].min() < 0.75 * k["clear"] or windows.sees(ends, 0.3 * size_m).any():
+-        return None
+-    stop = float(s[np.argmin(((p - stop_at) ** 2).sum(1))]) if stop_at is not None else None
+-    if stop is not None and np.linalg.norm(p[int(stop / STEP)] - stop_at) > 0.8:
+-        return None
+-    return Route(p, stop)
++    for drawn in (True, False):
++        if not drawn:                                       # from one place to the next, each leg by itself
++            legs = []
++            for a, b in zip([way[0], *mids], [*mids, way[-1]]):
++                leg = yield from search(terrain, a, b, clear, top, front)
++                if leg is None:
++                    return "rock"
++                legs.append(leg[0][:-1])
++            p = np.vstack(legs)
++        for n_ in range(60 if drawn else 24):               # off the rock, then smooth, again and again
++            d, n = terrain.sample(p)
++            p = p + (n * [0.6, 1.0, 0.6]) * np.clip(clear - d, 0, 0.12)[:, None]
++            p[1:-1] = 0.25 * p[:-2] + 0.5 * p[1:-1] + 0.25 * p[2:]
++            p[:, 1] = np.minimum(p[:, 1], top)
++            p[:, 2] = np.minimum(p[:, 2], front)
++            if n_ % PIECE == PIECE - 1:
++                yield
++        run = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
++        s = np.arange(0, run[-1], STEP)
++        q = np.stack([np.interp(s, run, p[:, a]) for a in range(3)], 1)
++        ends = np.r_[q[: int((k["length"] + 0.5) / STEP)], q[-3:]]
++        kept = float(terrain.distance(q).min())
++        yield
++        if kept < (0.75 if drawn else 0.55) * k["clear"]:
++            why = "rock"
++        elif windows.sees(ends, 0.3 * size_m).any():
++            why = "it would come in in sight"
++        elif not k["length"] and tightest(q) < 0.4 * size_m:
++            why = "too tight a bend"
++        else:
++            stop = float(s[np.argmin(((q - stop_at) ** 2).sum(1))]) if stop_at is not None else None
++            if stop is None or np.linalg.norm(q[int(stop / STEP)] - stop_at) < 0.8:
++                return Route(q, stop, min(kept / k["clear"], 1.0))
++            why = "nowhere to stop"
++    return why
++
++
++def tightest(p: np.ndarray) -> float:
++    """The radius of a route's sharpest bend, over half a metre of it."""
++    t = p[5:] - p[:-5]
++    t = t / np.linalg.norm(t, axis=1, keepdims=True)
++    return 5 * STEP / max(float(np.arccos(np.clip((t[5:] * t[:-5]).sum(1), -1, 1)).max()), 1e-6)
++
++
++def before(rng, windows, z: np.ndarray) -> np.ndarray:
++    """Points at these depths (n,), each somewhere in one of the windows."""
++    eye, corner, across, up = (np.array(q)[rng.integers(len(windows.sides), size=len(z))] for q in zip(*windows.panes))
++    glass = corner + rng.uniform(0.15, 0.85, len(z))[:, None] * across + rng.uniform(0.2, 0.9, len(z))[:, None] * up
++    return eye + (glass - eye) * ((eye[:, 2] - z) / (eye[:, 2] - glass[:, 2]))[:, None]
+ 
+ 
+ def open_water(rng, k: dict, terrain, windows, room: float) -> np.ndarray | None:
+-    """A place in the picture where a shoal can turn round and round."""
+-    m, (near, far) = 60, k["depth"]
+-    p = np.c_[rng.uniform(-1.3, 1.6, m), rng.uniform(0.5, 1.5, m), -rng.uniform(max(near, room + 1.2), far, m)]
++    """A place in the picture where a shoal can turn round and round, in plain sight and not far off."""
++    m, near = 80, max(k["depth"][0], room + 1.6)
++    p = before(rng, windows, -rng.uniform(near, near + 2.6, m))
++    hi = min(k["height"][1], terrain.surface_y - 0.6 - k["tube"][1])
++    p[:, 1] = np.clip(p[:, 1], min(0.4, hi - 0.4), hi)
+     a = np.linspace(0, 2 * math.pi, 8, endpoint=False)
+     ring = p[:, None] + room * np.c_[np.cos(a), 0 * a, np.sin(a)]
+-    ok = (terrain.sample(ring)[0].min(1) > 0.3) & (terrain.sample(p)[0] > 0.7) & windows.sees(p, -0.3)
+-    return p[np.argmax(ok)] if ok.any() else None
++    ok = np.flatnonzero((terrain.distance(ring).min(1) > 0.3) & (terrain.distance(p) > 0.7) & windows.sees(p, -0.3))[:16]
++    if not len(ok):
++        return None
++    seen = windows.shows(ring[ok].reshape(-1, 3), terrain).reshape(-1, 8).mean(1)
++    enough = 0.6 if len(windows.sides) == 1 else 0.45       # the edge of the ring may run past the frame
++    best = np.argmax(np.where(seen > enough, seen, 0) / (3 - p[ok, 2]))
++    return p[ok[best]] if seen[best] > enough else None
+ 
+ 
+ class Pass:
+     """One visit: the animals on a route, from placing them offstage to hiding them there."""
+ 
+-    def __init__(self, world, kind: str, slots: np.ndarray, route: Route, mood: str | None = None):
++    def __init__(self, world, kind: str, slots: np.ndarray, route: Route, mood: str | None = None, count: int | None = None):
+         rng, a = world.rng, world.animals
+         self.kind, self.route, self.k = kind, route, KINDS[kind]
+         lo, hi = self.k["size"]
+-        self.i = np.sort(rng.permutation(slots)[: rng.integers(min(lo, len(slots)), min(hi, len(slots)) + 1)])
++        count = count or rng.integers(min(lo, len(slots)), min(hi, len(slots)) + 1)
++        self.i = np.sort(rng.permutation(slots)[: count])
+         n = len(self.i)
+         spec = world.cast.by_name[self.k["species"]]
+         dials = spec["school"]
+         self.social, self.home_dials = n > 4, dict(noise=dials.get("noise", 0.0), align=dials.get("align", 0.0), guide=0.0)
+         self.dials = dict(self.home_dials)
+-        self.pace = spec["cruise"] * float(np.median(a.L[self.i])) * rng.uniform(0.88, 1.15)
++        self.pace = spec["cruise"] * float(np.median(a.L[self.i])) * rng.uniform(0.88, 1.15) * self.k.get("brisk", 1)
+         self.own_pace = np.clip(rng.normal(1, 0.1 if self.social else 0.05, n), 0.8, 1.2)
+         # to begin with: denser at the head, a ragged tail; a disc across
+         behind = self.k["length"] * rng.beta(1.3, 1.9, n) if n > 1 else np.zeros(1)
+@@ -169,16 +270,23 @@
+         self.stay = rng.uniform(*self.k["pause"][2]) if mood and "pause" in self.k else 0.0
+         self.centre = route.at(np.array([route.stop]))[0][0] if route.stop is not None else None
+         self.way = rng.choice([-1.0, 1.0])                  # round to the right or the left (no handedness: Tunstrom 2013)
+-        self.next_wave = 0.0
++        self.hunt = None                                    # these are its hunters (hunt.py)
+         self.due = world.t + self.stay + 1.5 * (route.length + self.k["length"]) / self.pace      # after this, stragglers just leave
+ 
+     def going(self, w) -> bool:
+         """Only the last few are left, on their way out: something else may begin."""
+         return w.animals.active[self.i].sum() <= 0.1 * len(self.i)
+ 
++    def leave(self, w, at: float) -> None:
++        """From its stop, then, and not before."""
++        self.leave_at = at
++        self.due = max(self.due, at + 1.5 * (self.route.length - (self.route.stop or 0) + self.k["length"]) / self.pace)
++
+     def steer(self, w) -> bool:
+         """Those whose turn it is decide. False when the last has gone."""
+         a = w.animals
++        if self.hunt and w.tick % 6 == 0:
++            self.hunt.step()
+         k = np.flatnonzero(w.school.due[self.i])
+         if len(k):
+             self._pause(w)
+@@ -195,7 +303,8 @@
+         """Arrive and leave, and let the dials slide: a school turns into a mill, or a mill into a school, by itself."""
+         here = w.animals.active[self.i]
+         if self.mood and not self.paused and self.leave_at is None and np.median(self.s[here]) > self.route.stop - 0.4:
+-            self.paused, self.leave_at, self.since = True, w.t + self.stay, w.t
++            self.paused = True
++            self.leave(w, w.t + self.stay)
+         if self.paused and w.t > self.leave_at:
+             self.paused = False
+         to = {**self.home_dials, **{k: v for k, v in MOODS[self.mood].items() if k != "room"}} if self.paused else self.home_dials
+@@ -205,45 +314,29 @@
+     # ------------------------------------------------------------------ under way
+     def _decide(self, w, k) -> None:
+         a, i, route, S = w.animals, self.i[k], self.route, w.school
+-        p, yaw, v, L = a.pos[i], a.yaw[i], a.v[i], a.L[i]
+-        c, t, _ = route.at(self.s[k])
+-        # how far along: by dead reckoning, then the nearest point near there; never standing still, or an animal could circle
+-        # one point of the route for good
+-        least = self.s[k] + (1.0 if w.t > self.due else 0.35) * self.pace * DECIDE
+-        nose = heading(yaw, a.pitch[i])
+-        self.s[k] += np.maximum(v * DECIDE * (nose * t).sum(1), 0)
+-        c, t, _ = route.at(self.s[k])
+-        self.s[k] = np.maximum(self.s[k] + np.clip(((p - c) * t).sum(1), -0.2, 0.2), least)
++        company.progress(i, k, self.s, route.p, route.t, STEP, route.length, a.pos, a.yaw, a.pitch, a.v,
++                         (1.0 if w.t > self.due else 0.35) * self.pace * DECIDE, DECIDE)
+         if self.paused:
+             self.s[k] = np.minimum(self.s[k], route.stop + 0.2)
+             if self.mood == "graze":                        # each that is there drops out to feed; from leave_at they gather and go
+                 there = self.s[k] > route.stop - 0.6
+                 for m in k[there]:
+                     w.brain.graze_with(self.i[m], self.centre, self.leave_at + w.rng.gamma(2.0, 1.3))
+-                k, p, yaw, v, L, nose = (x[~there] for x in (k, p, yaw, v, L, nose))
++                k = k[~there]
+                 if not len(k):
+                     return
+                 i = self.i[k]
++        p, yaw = a.pos[i], a.yaw[i]
+         rate, pitch, pace = self._school(w, k, p, yaw) if self.social else self._alone(w, k, p, yaw)
+         most = S.limit[i]
++        if self.hunt:
++            self.hunt.drive(i, p, yaw, rate, pitch, pace)
+         e, turn, speed, up = S.flight(i, self.pace)
+         if len(e):
+             rate[e], pitch[e], pace[e] = 0.35 * rate[e] + turn, up, speed
+             most = most.copy()
+             most[e] *= 3
+-        # rock, glass and the surface ahead
+-        look = p + nose * (0.7 * v + 0.6 * L)[:, None]
+-        d, n = w.terrain.sample(look)
+-        glass = a.z_most[i] - look[:, 2]
+-        n = np.where((glass < d)[:, None], [0.0, 0.0, -1.0], n)
+-        near = np.clip(1 - np.minimum(d, glass) / (0.25 + 0.7 * L), 0, 1.3)
+-        right = n[:, 0] * np.cos(yaw) + n[:, 2] * np.sin(yaw)
+-        head_on = near * np.maximum(-(n * nose).sum(1), 0) * (np.abs(right) < 0.3)            # neither side is better: the one it leans to
+-        side = np.clip(2 * right, -1, 1) + head_on * np.where(right < 0, -1, 1)
+-        rate = rate * (1 - 0.7 * np.minimum(near, 1)) + near * most * side
+-        pitch = pitch + 0.6 * near * n[:, 1] - 0.8 * np.clip(1 - (a.y_most[i] - p[:, 1]) / 0.25, 0, 1)
+-        a.rate_goal[i] = np.clip(rate, -most, most)
+-        a.pitch_goal[i] = np.clip(pitch, -a.pitch_most[i], a.pitch_most[i])
++        company.steer(i, rate, pitch, most, a.pos, a.yaw, a.pitch, a.v, a.L, a.z_most, a.y_most, a.pitch_most, w.terrain.arrays, a.rate_goal, a.pitch_goal)
+         a.pace[i] = pace
+         # a flank rolled through the light now and then
+         if self.social and a.gait[i[0]] == 1:
+@@ -270,10 +363,16 @@
+         beat = self.pace / S.ell[i]
+         if self.paused and self.mood != "graze":
+             to, room = self.centre - p, MOODS[self.mood]["room"]
++            if self.mood == "circle":                       # as high in the picture, near and far
++                eye = w.windows.sides[0][0]
++                to[:, 1] += (self.centre[1] - eye[1]) * ((eye[2] - p[:, 2]) / (eye[2] - self.centre[2]) - 1)
+             off = np.hypot(to[:, 0], to[:, 2])
+             bearing, climb, lead = np.arctan2(to[:, 0], -to[:, 2]), 0.0, False
+             middle = np.median(a.pos[mates], axis=0) - p
+             round_ = np.arctan2(middle[:, 0], -middle[:, 2]) + self.way * math.pi / 2
++            if self.mood == "circle":                       # round the prey, wherever that has got to, and not into it
++                round_ = bearing + self.way * (math.pi / 2 - np.clip((off - room) / 0.8, -1, 1))
++                off = 0 * off
+             turn = turn + D["guide"] * beat * np.sin(round_ - yaw)
+         else:
+             c, t, _ = self.route.at(self.s[k])
+--- a/aquarium/service/world/programme.py
++++ b/aquarium/service/world/programme.py
+@@ -1,7 +1,8 @@
+ """When things happen. Every kind has its own random clock with a long minimum gap; nothing follows a timetable.
+ 
+ One headline at a time and a quiet minute after it, so most of an hour is only the reef going about its day
+-(art-direction.md section 8).
++(art-direction.md section 8); but never so long a lull that there is nothing to look up for. Two of the headlines are made of two
++visits: a hunt is a school that stops and the trevally that find it there, and a shark often comes by where a school is feeding.
+ """
+ from __future__ import annotations
+ 
+@@ -10,65 +11,245 @@
+ import numpy as np
+ 
+ from aquarium.service.world import EVENTS
+-from aquarium.service.world.streams import KINDS, Pass, plan
++from aquarium.service.world.hunt import Hunt
++from aquarium.service.world.shoal import Shoal
++from aquarium.service.world.streams import KINDS, Pass, planning, worth
+ 
+ GAPS_MIN = {                # minutes between, shortest and longest
+-    "fusiliers": (4, 10), "surgeonfish": (12, 25), "trevally": (18, 45), "shark": (35, 80), "eagle_ray": (35, 80),
+-    "cleaning": (2.5, 7), "startle": (10, 22),
++    "fusiliers": (4, 10), "surgeonfish": (12, 25), "trevally": (18, 45), "hunt": (22, 50), "shark": (30, 70),
++    "eagle_ray": (35, 80), "big_school": (50, 110), "cleaning": (2.5, 7), "startle": (10, 22),
+ }
+-FIRST_MIN = {"fusiliers": (0.6, 2.0), "surgeonfish": (4, 12), "trevally": (9, 25), "shark": (12, 40), "eagle_ray": (12, 40),
+-             "cleaning": (0.8, 3), "startle": (6, 14)}
++FIRST_MIN = {"fusiliers": (0.6, 2.0), "surgeonfish": (4, 12), "trevally": (9, 25), "hunt": (7, 22), "shark": (12, 40),
++             "eagle_ray": (12, 40), "big_school": (15, 45), "cleaning": (0.8, 3), "startle": (6, 14)}
++# how many come, as weights: mostly a shoal, sometimes a school that fills some of the picture, now and then the river
++SIZES = {"fusiliers": ((0.62, 40, 120), (0.26, 220, 420), (0.12, 600, 1000)), "trevally": ((0.8, 16, 30), (0.2, 50, 80))}
++SMALL = ("cleaning", "startle")         # these happen among the residents, whoever else is on
+ FULL_AT = 0.5               # by this much darkness things happen as often as at night (day.yaml, visits)
+ QUIET_S = 60.0
++LULL_S = (170, 300)         # by day, so long with nothing: then whatever is due next comes now
++COMPANY = 0.5               # how often a shark comes when there is a school on
++WAIT_S = 60.0               # how long a school waits for the other half of its act
+ log = logging.getLogger("aquarium.world")
+ 
+ 
++class Ways:
++    """A way through the tank for every kind of visitor, worked out beforehand and a little at a time: several are drawn and the
++    one that shows most of itself is kept."""
++    GOOD, DRAWS = 4, 16
++
++    def __init__(self, w, clocks: dict):
++        self.w, self.clocks, self.rng = w, clocks, np.random.default_rng(w.rng.integers(2**32))
++        self.ready: dict[str, tuple] = {}                   # key -> (route, mood)
++        self.asked: dict[str, tuple] = {}                   # key -> what for (kind, mood, spot, by, soon): these go first
++        self.none: dict[str, tuple] = {}                    # key -> (how often no way was found, running; why)
++        self.key, self.work = None, None
++
++    # "x stop": a visit of x that is sure to stop, for the acts
++    STANDING = {**{k: k for k in KINDS if k != "hunters"}, "fusiliers stop": "fusiliers"}
++
++    def job(self, key: str) -> tuple:
++        if key in self.asked:
++            return self.asked[key]
++        kind = self.STANDING.get(key, key)
++        mood, chance, _ = KINDS[kind].get("pause", (None, 0, 0))
++        act = key != kind
++        return kind, mood if act or self.rng.random() < chance else None, None, None, act
++
++    def ask(self, key: str, kind: str, mood=None, spot=None, by=None) -> None:
++        self.asked[key] = kind, mood, spot, by, True
++        self.ready.pop(key, None)
++
++    def step(self) -> None:
++        """One small piece of the work."""
++        first = [k for k in self.asked if k not in self.ready]
++        if self.work is None or (first and self.key not in first):
++            wanted = first or sorted((k for k in self.STANDING if k not in self.ready),
++                                     key=lambda k: (self.none.get(k, (0,))[0], self.clocks.get(self.STANDING[k], 0)))
++            if not wanted:
++                return
++            self.key, job = wanted[0], self.job(wanted[0])
++            self.work = self._best(job, self.GOOD, self.DRAWS)
++        try:
++            next(self.work)
++        except StopIteration as done:
++            self.work = None
++            self._done(self.key, done.value)
++            if self.key not in self.ready:                  # there is no way to there: whoever asked gives up
++                self.asked.pop(self.key, None)
++
++    def _done(self, key: str, found) -> None:
++        if not isinstance(found, str):
++            self.ready[key] = found
++            self.none.pop(key, None)
++            return
++        times = self.none.get(key, (0,))[0] + 1             # the others go first, then it is tried again
++        self.none[key] = times, found
++        if times == 1:
++            log.warning("no clear way through the tank for %s: %s", key, found)
++
++    def _best(self, job, good: int, draws: int):
++        w, (kind, mood, spot, by, soon) = self.w, job
++        size = float(w.animals.L[w.cast.slots(KINDS[kind]["species"])].max())
++        best, most, found, why = None, 0.0, 0, "rock"
++        for _ in range(draws):
++            route = yield from planning(self.rng, kind, w.terrain, w.windows, size, mood, spot, by, soon)
++            yield
++            if isinstance(route, str):
++                why = route
++                continue
++            value = worth(route, w.terrain, w.windows) * self.rng.uniform(0.75, 1.25)         # not always by the same way
++            if best is None or value > most:
++                best, most = route, value
++            found += 1
++            if found == good:
++                break
++        return (best, mood) if best else why
++
++    def take(self, key: str, wait: bool):
++        """The one that is ready, or None. By hand (not ``wait``), the first that will do, at once."""
++        if key not in self.ready:
++            if wait:
++                return None
++            work = self._best(self.job(key), 1, 6)
++            while True:
++                try:
++                    next(work)
++                except StopIteration as done:
++                    self._done(key, done.value)
++                    break
++        self.asked.pop(key, None)
++        if self.key == key:
++            self.work = None
++        return self.ready.pop(key, None)
++
++    def missing(self) -> dict:
++        """The kinds that have had no way three times running, and why."""
++        return {k: {"tries": n, "why": why} for k, (n, why) in self.none.items() if n >= 3}
++
++
+ class Programme:
+     def __init__(self, world):
+         self.w, self.rng = world, world.rng
+         self.next = {k: 60 * self.rng.uniform(*FIRST_MIN[k]) for k in EVENTS}
+         self.quiet_from, self.at = -QUIET_S, world.t
+         self.history: list[tuple[float, str]] = []
++        self.ways = Ways(world, self.next)
++        self.cues: list[tuple] = []                         # (who comes on, for which school, until when that waits)
++        self.wait = False                                   # for a way that is not ready yet: the picture is not held up for it
++        self.last, self.lull = world.t, self.rng.uniform(*LULL_S)
+ 
+     def step(self) -> None:
+         w = self.w
+         dt, self.at, dark = w.t - self.at, w.t, min(1.0, w.night.level / FULL_AT)
+         if dark:                                            # the clocks run faster or slower than by day
+             for name in EVENTS:
+-                self.next[name] += dt * dark * (1 - w.night.visits[name])
+-        if any(not p.going(w) for p in w.passes):
++                self.next[name] += dt * dark * (1 - w.night.visits.get(name, 1))
++        if self.cues:
++            self.cues = [c for c in self.cues if self._cue(*c)]
++        if self.cues or any(not p.going(w) for p in w.passes):
+             self.quiet_from = w.t
++        self._lull(dark)
+         for name in EVENTS:
+             if w.t < self.next[name]:
+                 continue
+-            if name in KINDS and w.t < self.quiet_from + QUIET_S:
++            if name not in SMALL and w.t < self.quiet_from + QUIET_S:
+                 self.next[name] = self.quiet_from + QUIET_S + self.rng.uniform(1, 60)
+             elif not self.start(name):
+                 self.next[name] = w.t + self.rng.uniform(5, 30)
+ 
+-    def start(self, name: str) -> bool:
+-        """Now, if there is anyone to do it."""
++    def _lull(self, dark: float) -> None:
+         w = self.w
+-        done = self._visit(name) if name in KINDS else w.brain.call_client() if name == "cleaning" else self._startle()
++        if self.quiet_from >= w.t or dark > 0.5:
++            self.last = w.t
++        elif w.t > self.last + self.lull:
++            soon = min((k for k in EVENTS if k != "cleaning"), key=self.next.get)
++            if np.isfinite(self.next[soon]):
++                self.next[soon] = w.t
++            self.last, self.lull = w.t, self.rng.uniform(*LULL_S)
++
++    def start(self, name: str, by_hand: bool = False) -> bool:
++        """Now, if there is anyone to do it."""
++        w, self.wait = self.w, not by_hand
++        if name == "cleaning":
++            done = w.brain.call_client()
++        elif name == "startle":
++            done = self._startle()
++        elif name == "hunt":
++            done = self._act("hunters")
++        elif name == "big_school":
++            done = self._visit("river", count=1000)
++        elif name == "trevally":
++            done = self._visit(name, count=self._size(name))
++        elif name == "fusiliers":
++            count = self._size(name)
++            far = count > 200 and self.rng.random() < 0.35
++            done = self._visit("far school" if far else "river" if count > 120 else name, count=count)
++        elif name == "shark" and not by_hand and self.rng.random() < COMPANY and self._act("shark"):
++            done = True
++        else:
++            done = self._visit(name)
+         if done:
+             self.history = [*self.history[-199:], (round(w.t, 1), name)]
+-            self.next[name] = w.t + 60 * self.rng.uniform(*GAPS_MIN[name])
++            if name in GAPS_MIN:
++                self.next[name] = w.t + 60 * self.rng.uniform(*GAPS_MIN[name])
++            if name != "cleaning":
++                self.last = w.t
+         return done
+ 
+-    def _visit(self, kind: str) -> bool:
++    def _free(self, kind: str) -> np.ndarray:
++        """Who could come as this, if it is not on already."""
+         w = self.w
+         slots = w.cast.slots(KINDS[kind]["species"])
+-        slots = slots[~w.animals.active[slots]]
+-        if any(p.kind == kind for p in w.passes) or not len(slots):
++        return slots[~w.animals.active[slots]] if not any(p.k["species"] == KINDS[kind]["species"] for p in w.passes) else slots[:0]
++
++    def _size(self, kind: str) -> int:
++        share, lo, hi = zip(*SIZES[kind])
++        n = self.rng.choice(len(share), p=share)
++        return int(self.rng.integers(lo[n], hi[n] + 1))
++
++    def _visit(self, kind: str, key: str | None = None, count: int | None = None):
++        w, slots = self.w, self._free(kind)
++        found = self.ways.take(key or kind, self.wait) if len(slots) else None
++        if not found:
++            return None
++        w.passes.append((Shoal if KINDS[kind].get("big") else Pass)(w, kind, slots, *found, count=count))
++        return w.passes[-1]
++
++    # ------------------------------------------------------------------ two visits that make one act
++    def _act(self, kind: str) -> bool:
++        """A school that stops, and ``kind`` that comes on when it has."""
++        w = self.w
++        if self.cues or len(self._free(kind)) < KINDS[kind]["size"][0]:
+             return False
+-        mood, chance, _ = KINDS[kind].get("pause", (None, 0, 0))
+-        for _ in range(12):
+-            stops = mood if self.rng.random() < chance else None
+-            route = plan(self.rng, kind, w.terrain, w.windows, float(w.animals.L[slots].max()), stops)
+-            if route:
+-                w.passes.append(Pass(w, kind, slots, route, stops))
+-                return True
+-        log.warning("no clear way through the tank for %s", kind)
++        school = next((p for p in w.passes if p.kind == "fusiliers" and p.mood == "feed" and (p.paused or p.leave_at is None)), None)
++        school = school or self._visit("fusiliers", "fusiliers stop")
++        if not school:
++            return False
++        self.next["fusiliers"] = max(self.next["fusiliers"], w.t + 60 * GAPS_MIN["fusiliers"][0])
++        spot = school.centre
++        self.ways.ask(kind + " act", kind, *(("circle", spot, None) if kind == "hunters" else (None, None, spot)))
++        self.cues.append((kind, school, w.t + 1.5 * school.route.stop / school.pace + WAIT_S))
++        return True
++
++    def _cue(self, kind: str, school: Pass, until: float) -> bool:
++        """Is it time? False when they are on, or it has come to nothing."""
++        w, key = self.w, kind + " act"
++        if w.t > until or school not in w.passes or key not in self.ways.asked:
++            self.ways.asked.pop(key, None)
++            if school.paused:
++                school.leave(w, w.t)
++            return False
++        if school.paused:
++            school.leave(w, until + 10)
++        elif np.median(school.s) < school.route.stop - (5.0 if kind == "hunters" else 1.0):
++            return True                                     # not yet: they are to find it there
++        if key not in self.ways.ready:
++            return True
++        come = self._visit(kind, key)
++        if come and kind == "hunters":
++            come.hunt = Hunt(w, come, school)
++        elif come:
++            school.leave(w, w.t + 0.75 * come.route.length / come.pace)
+         return False
+ 
+     def _startle(self) -> bool:
+--- a/aquarium/service/world/sim.py
++++ b/aquarium/service/world/sim.py
+@@ -13,6 +13,8 @@
+ from aquarium.service.world.night import Night
+ from aquarium.service.world.programme import Programme
+ from aquarium.service.world.school import NEAR, School
++from aquarium.service.world import shoal, way
++from aquarium.service.world.shoal import Shoal
+ from aquarium.service.world.terrain import Terrain
+ from aquarium.service.world.water import Water
+ from aquarium.service.world.window import Windows
+@@ -39,6 +41,8 @@
+         self.brain = Brain(self)
+         self.night = Night(self, seed, night)
+         self.programme = Programme(self)
++        shoal.warm(self)
++        way.ready()
+         for _ in range(20):                                 # nobody starts with a nose in the rock
+             self.animals.move(self.water, self.terrain, 0.0, DT)
+ 
+@@ -50,6 +54,8 @@
+         if self.tick % 6 == 0:
+             self.programme.step()
+             self.night.step()
++        if self.tick % 3 == 1:
++            self.programme.ways.step()
+         self.school.step()
+         if self.tick % 30 == 4:
+             b.clouds()
+@@ -59,9 +65,12 @@
+         for i in np.flatnonzero(a.active & ~a.steered & (there | (b.until <= self.t))):
+             b.decide(int(i))
+         a.move(self.water, self.terrain, self.t, DT)
++        for p in self.passes:
++            if isinstance(p, Shoal):
++                p.step()
+ 
+     def event(self, name: str) -> bool:
+-        return self.programme.start(name)
++        return bool(self.programme.start(name, by_hand=True))
+ 
+     def set_night(self, level: float) -> None:
+         self.night.set(level)
+@@ -80,5 +89,5 @@
+         return {"in_view": int((a.active & self.windows.sees(a.pos, 0.0)).sum()), "active": int(a.active.sum()),
+                 "on": [p.kind for p in self.passes] + (["cleaning"] if self.brain.client >= 0 else []),
+                 "night": self.night.level, "asleep": int(a.asleep.sum()),
+-                "events": self.programme.history[-5:],
++                "events": self.programme.history[-5:], "no_way": self.programme.ways.missing(),
+                 "next_s": {k: round(v - self.t) for k, v in self.programme.next.items()}}
+--- a/aquarium/service/world/__init__.py
++++ b/aquarium/service/world/__init__.py
+@@ -3,4 +3,4 @@
+ runner.py is what the service uses; the rest runs in its child process.
+ """
+ # what WorldRunner.event() and the service's /api/v1/event accept
+-EVENTS = ("shark", "eagle_ray", "trevally", "fusiliers", "surgeonfish", "cleaning", "startle")
++EVENTS = ("shark", "eagle_ray", "trevally", "hunt", "fusiliers", "big_school", "surgeonfish", "cleaning", "startle")
+--- a/aquarium/service/world/window.py
++++ b/aquarium/service/world/window.py
+@@ -10,7 +10,7 @@
+ 
+ class Windows:
+     def __init__(self, views: list[dict] | None = None):
+-        self.sides = []
++        self.sides, self.panes = [], []                     # (eye, planes); (eye, lower left corner, across, up)
+         for v in views or [DEFAULT_VIEW]:
+             e, ll, lr, ul = (np.array(v[k], float) for k in ("eye", "ll", "lr", "ul"))
+             ur = lr + ul - ll
+@@ -21,6 +21,7 @@
+                 n /= np.linalg.norm(n)
+                 planes.append(n if n @ inward > 0 else -n)
+             self.sides.append((e, np.array(planes)))
++            self.panes.append((e, ll, lr - ll, ul - ll))
+ 
+     def sees(self, p: np.ndarray, margin) -> np.ndarray:
+         """Whether p (n, 3) is within margin metres of being in a window, haze included."""
+--- a/aquarium/service/tests/test_world.py
++++ b/aquarium/service/tests/test_world.py
+@@ -18,15 +18,19 @@
+ from aquarium.service.world import EVENTS
+ from aquarium.service.world.animals import wrap
+ from aquarium.service.world.cast import Cast
+-from aquarium.service.world.programme import GAPS_MIN, QUIET_S, Programme
++from aquarium.service.world.programme import GAPS_MIN, QUIET_S, SMALL, Programme
+ from aquarium.service.world.runner import WorldRunner
+ from aquarium.service.world.school import ESCAPE
+ from aquarium.service.world.sim import DT, World
+-from aquarium.service.world.streams import KINDS
++from aquarium.service.world.streams import KINDS, plan
+ from aquarium.service.world.terrain import Terrain, stand_in
+ from aquarium.service.world.water import Water
+ 
++VISITS = tuple(e for e in EVENTS if e not in SMALL)
+ BODY = np.array([0.47, 0.25, 0.0, -0.25, -0.45])
++# two televisions on one wall, seen from the middle of the room
++TWO = [{"eye": [-1.736, -0.176, 3.196], "ll": [-4.504, -0.7425, 0.0], "lr": [-1.864, -0.7425, 0.0], "ul": [-4.504, 0.7425, 0.0]},
++       {"eye": [1.448, -0.176, 3.196], "ll": [1.864, -0.7425, 0.0], "lr": [4.504, -0.7425, 0.0], "ul": [1.864, 0.7425, 0.0]}]
+ CYCLE = 12                              # ticks after which the step does the same work again
+ 
+ 
+@@ -82,10 +86,16 @@
+     """Every tick checked; what is only judged at the end is collected."""
+     a, dt = w.animals, DT
+     seen = dict(top=-9.0, rock=9.0, glass=-9.0, yaw=0.0, hop=0.0, phase=0.0, quiet=[], in_view=[], heading_at_rest=[], pops=0, ms=[], searched=[])
+-    events, was = list(events), None
+-    for n in range(int(seconds / dt)):
++    events, was, last = list(events), None, int(seconds / dt)
++    for n in range(12 * 60 * 60):
+         if events and n % (25 * 60) == 60:
+-            w.event(events.pop(0))
++            name = events.pop(0)
++            if not w.event(name) and name != "cleaning":    # those who would come are on already: later
++                events.append(name)
++        if not events:
++            w.programme.next = {k: math.inf for k in EVENTS}            # and nothing more of its own accord
++            if n > last and not w.passes and not w.programme.cues:
++                break
+         t = time.thread_time()               # the machine may be busy with something else
+         w.step()
+         message = w.message(n, w.t)
+@@ -120,13 +130,13 @@
+     scene = real_reef()
+     if request.param == "reef" and scene is None:
+         pytest.skip("the reef has not been built here")
+-    w = World(scene or "", 11, terrain=None if request.param == "reef" else flat)
++    w = World(scene or "", 11, TWO if request.param == "reef" else None, terrain=None if request.param == "reef" else flat)
+     return w, watch(w, 25 * len(EVENTS) + 5, EVENTS)
+ 
+ 
+ def test_nothing_touches_rock_or_glass_and_nothing_pops(long_run):
+     w, seen = long_run
+-    assert {name for _, name in w.programme.history} >= set(EVENTS) - {"cleaning"}
++    assert {name for _, name in w.programme.history} >= set(EVENTS) - {"cleaning"} and not w.passes
+     assert seen["rock"] > 0
+     assert seen["glass"] <= -0.3 + 1e-6
+     assert seen["top"] < w.terrain.surface_y
+@@ -142,7 +152,7 @@
+ 
+ def test_the_tank_is_full_and_mostly_at_ease(long_run):
+     w, seen = long_run
+-    assert 480 <= min(seen["in_view"]) and max(seen["in_view"]) <= 720
++    assert 480 <= min(seen["in_view"]) and max(seen["in_view"]) <= 1720
+     assert np.mean(seen["quiet"]) > 0.4
+     a, b = w.animals, w.brain
+     for s in w.cast.species:
+@@ -173,7 +183,7 @@
+ @pytest.mark.parametrize("kind", ["fusiliers", "trevally"])
+ def test_a_shoal_holds_together_but_not_in_step(flat, kind):
+     w = World("", 2, terrain=flat)
+-    assert w.event(kind)
++    assert w.programme._visit(kind)
+     p, a, rows = w.passes[0], w.animals, []
+     for n in range(24 * 60):
+         w.step()
+@@ -210,7 +220,7 @@
+     """Nobody is told to: each flees the shark's body and copies its neighbours. A shark swum through the middle of a school."""
+     w = World("", 4, terrain=flat)
+     w.programme.next = {k: math.inf for k in EVENTS}
+-    assert w.event("fusiliers")
++    assert w.programme._visit("fusiliers")
+     p, a = w.passes[0], w.animals
+     for n in range(9 * 60):
+         w.step()
+@@ -227,12 +237,174 @@
+         nearest, wide = min(nearest, np.linalg.norm(a.pos[k] - a.pos[shark], axis=1).min()), max(wide, spread())
+     assert fled[k].mean() > 0.3 and nearest > 0.4 and wide > 1.15 * before
+     a.active[shark] = False
+-    for n in range(15 * 60):
++    for n in range(19 * 60):                        # Bartashevich: 5 to 18 s
+         w.step()
+     k = k[a.active[k]]
+     assert (a.state[k] == ESCAPE).mean() < 0.05 and spread() < 1.5 * before
+ 
+ 
++def test_trevally_break_a_school_open_and_it_closes_again(flat):
++    """Only the hunters are told what to do. The prey balls up, bolts from a charge, comes together, and both go."""
++    w = World("", 3, terrain=flat)
++    w.programme.next = {k: math.inf for k in EVENTS}
++    assert w.event("hunt") and not w.event("hunt")
++    a, S, prey = w.animals, w.school, w.passes[0]
++    fled, charges, spread, nearest = np.zeros(w.cast.n, bool), 0, [], 9.0
++    while w.passes and w.t < 400:
++        w.step()
++        hunt = next((p.hunt for p in w.passes if p.hunt), None)
++        k = prey.i[a.active[prey.i]]
++        if hunt and not hunt.over and len(k) and w.tick % 6 == 0:
++            on = hunt.hunters.i[(w.t > hunt.go[hunt.hunters.i]) & (w.t < hunt.stop[hunt.hunters.i])]
++            spread.append((np.percentile(np.linalg.norm(a.pos[k] - np.median(a.pos[k], axis=0), axis=1), 90), len(on), w.t))
++            fled |= a.state == ESCAPE
++            if len(on):
++                nearest = min(nearest, np.linalg.norm(a.pos[k][:, None] - a.pos[on], axis=-1).min())
++    r, on, t = np.array(spread).T
++    charges = int((np.diff((on > 0).astype(int)) == 1).sum())
++    assert 2 <= charges <= 5 and fled[prey.i].mean() > 0.5
++    first = t[np.argmax(on > 0)]
++    calm, open_ = np.median(r[(t < first) & (t > first - 5)]), r[(t > first) & (t < first + 6)].max()
++    assert open_ > 1.25 * calm
++    assert r[-20:].mean() < 2.2 * calm and nearest > 0.1
++    assert not w.passes and not S.stalk.any() and not a.active[prey.i].any()
++
++
++@pytest.mark.parametrize("views", [None, TWO, TWO[:1], TWO[1:]], ids=["one", "two", "left", "right"])
++def test_there_is_a_way_through_for_everybody_whatever_the_windows(views):
++    scene = real_reef()
++    if scene is None:
++        pytest.skip("the reef has not been built here")
++    w = World(scene, 1, views)
++    for kind, k in KINDS.items():
++        size, stops = float(w.animals.L[w.cast.slots(k["species"])].max()), k.get("pause", (None, 0, 0))
++        for mood in {None if stops[1] < 1 else stops[0], stops[0] if stops[1] else None}:
++            found = [plan(w.rng, kind, w.terrain, w.windows, size, mood) for _ in range(12)]
++            assert any(found), (kind, mood)
++
++
++@pytest.mark.parametrize("count", [130, 300, 1000])
++def test_a_big_school_keeps_its_spacing_whatever_its_size(flat, count):
++    w = World("", 5, terrain=flat)
++    w.programme.next = {k: math.inf for k in EVENTS}
++    p, a, rows, was, rock = w.programme._visit("river", count=count), w.animals, [], None, 9.0
++    assert p.n == count
++    while w.passes:
++        w.step()
++        assert w.t < p.due + 25, f"{a.active[p.i].sum()} still here"
++        now = a.active[p.i].copy(), a.pos[p.i].copy()
++        if was is not None:
++            for change in (now[0] & ~was[0], was[0] & ~now[0]):
++                assert not change.any() or not w.windows.sees(a.pos[p.i][change], 0.4 * a.L[p.i][change]).any()     # nobody pops
++            both = now[0] & was[0]
++            assert not both.any() or np.linalg.norm(now[1] - was[1], axis=1)[both].max() < 0.06
++        was = now
++        k = p.i[now[0]]
++        if w.tick % 30 == 0 and len(k) > 0.6 * count:
++            nose = P.heading(a.yaw[k], a.pitch[k])
++            rock = min(rock, w.terrain.distance(a.pos[k, None] + BODY[:, None] * (a.L[k, None] * nose)[:, None]).min())
++            d = cKDTree(a.pos[k]).query(a.pos[k], k=2)[0][:, 1] / a.L[k]
++            near = cKDTree(a.pos[k]).query(a.pos[k], k=20)[1]
++            rows.append((np.median(d), np.percentile(d, 1), np.linalg.norm(nose[near].mean(1), axis=1).mean(), np.linalg.norm(nose.mean(0))))
++    space, tight, local, order = np.mean(rows, 0)
++    print(count, "spacing %.2f, 1%% %.2f, order among neighbours %.2f, of all %.2f, rock %.3f" % (space, tight, local, order, rock))
++    assert rock > 0 and 1.0 < space < 1.4 and tight > 0.4 and 0.85 < local < 0.995 and order > 0.7
++
++
++def test_a_big_school_opens_for_a_shark(flat):
++    w = World("", 5, terrain=flat)
++    w.programme.next = {k: math.inf for k in EVENTS}
++    p, a = w.programme._visit("river", count=1000), w.animals
++    for _ in range(int((p.route.length * 0.55 + 4) / p.pace * 60)):
++        w.step()
++    k = p.i[p.live]
++    middle = np.median(a.pos[k], axis=0)
++    shark = w.cast.slots("reef_shark")
++    a.place(shark, middle + [0, 0, -4.0], math.pi, 0.8)      # towards the glass, through its side
++    a.steered[shark], a.pace[shark] = True, 0.8
++    nearest, lit = 9.0, 0
++    for _ in range(7 * 60):
++        w.step()
++        k = p.i[p.live]
++        nose = P.heading(a.yaw[shark], a.pitch[shark])
++        body = a.pos[shark] + np.linspace(-0.45, 0.45, 9)[:, None] * a.L[shark] * nose
++        nearest, lit = min(nearest, np.linalg.norm(a.pos[k][:, None] - body, axis=-1).min()), max(lit, int((p.alarm > 0).sum()))
++    print("nearest %.2f m, alarmed at once %d" % (nearest, lit))
++    assert nearest > 0.35 and lit > 60
++    a.active[shark] = False
++
++
++def test_a_crowd_of_hunters_does_not_fling_a_big_school_away(flat):
++    """Each trevally of a passing shoal once made the fish near it so many times faster: sixty of them, and one left for the stars."""
++    w = World("", 5, terrain=flat)
++    w.programme.next = {k: math.inf for k in EVENTS}
++    p, a = w.programme._visit("river", count=300), w.animals
++    for _ in range(int((p.route.length * 0.5 + 3) / p.pace * 60)):
++        w.step()
++    k, many = p.i[p.live], w.cast.slots("trevally")[:60]
++    at = np.median(a.pos[k], axis=0) + w.rng.normal(0, 0.4, (60, 3))
++    a.place(many, np.minimum(at, [99, w.terrain.surface_y - 0.5, -1]), math.pi, 1.0)
++    a.steered[many], a.pace[many], w.school.menace[many] = True, 1.0, 1.0
++    for _ in range(4 * 60):
++        w.step()
++        k = p.i[p.live]
++        assert a.v[k].max() < 8 * a.L[k].max() and np.isfinite(a.pos[k]).all()
++
++
++def test_a_school_hangs_in_the_open_and_goes(flat):
++    w = World("", 5, terrain=flat)
++    w.programme.next = {k: math.inf for k in EVENTS}
++    p = w.programme._visit("far school", count=400)
++    p.stay, most = 60.0, 0
++    while w.passes:
++        w.step()
++        most = max(most, int(p.round.sum()))
++        assert w.t < p.due + 25
++    assert most > 0.85 * p.n
++
++
++def test_a_wave_runs_through_a_school(flat):
++    w = World("", 2, terrain=flat)
++    w.programme.next = {k: math.inf for k in EVENTS}
++    assert w.programme._visit("fusiliers")
++    p, a = w.passes[0], w.animals
++    for _ in range(8 * 60):
++        w.step()
++    k = p.i[a.active[p.i]]
++    before = np.median(a.pos[k], axis=0)
++    w.school.wave(k[np.argmin(a.pos[k][:, 0])][None])
++    for _ in range(90):
++        w.step()
++    done = w.school.waved[k]
++    assert (done > 0).mean() > 0.6 and 0.2 < np.ptp(done[done > 0]) < 1.4
++    assert np.linalg.norm(np.median(a.pos[k], axis=0) - before) < 2
++
++
++def test_visitors_come_where_they_can_be_seen(flat):
++    w = World("", 7, terrain=flat)
++    ways = w.programme.ways
++    for _ in range(6000):
++        ways.step()
++    assert set(ways.ready) == set(ways.STANDING)            # one of each is waiting
++    for key, (route, mood) in ways.ready.items():
++        assert w.windows.shows(route.p, w.terrain).sum() * 0.1 > (2.5 if key == "surgeonfish" else 5), key
++        if route.stop is not None and mood != "graze":
++            assert w.windows.shows(route.at(np.array([route.stop]))[0], w.terrain).all()
++
++
++def test_a_cloud_draws_in_when_it_is_uneasy(flat):
++    w = World("", 6, terrain=flat)
++    w.programme.next = {k: math.inf for k in EVENTS}
++    g = w.cast.group[w.cast.slots("anthias")[0]]
++    for _ in range(40):
++        w.brain.clouds()
++    bold = w.brain.ease[g]
++    w.school.shy[w.brain.groups[g]] = 1.0
++    for _ in range(10):
++        w.brain.clouds()
++    assert bold > 0.65 and w.brain.ease[g] < 0.4
++
++
+ def test_the_fish_ride_the_swell_that_is_sent():
+     w = Water(np.random.default_rng(1))
+     x, z = np.array([0.3, -4.0]), np.array([-2.0, -9.0])
+@@ -277,11 +449,13 @@
+ def test_a_day_of_events_is_mostly_quiet():
+     w = FakeWorld(3)
+     p = Programme(w)
++    p.ways.step = lambda: None
+ 
+     def start(name):
+         w.log.append((w.t, name))
+-        if name in KINDS:
++        if name in VISITS:
+             w.passes = [FakePass(w.t)]
++        p.last = w.t
+         lo, hi = GAPS_MIN[name]
+         p.next[name] = w.t + 60 * w.rng.uniform(lo, hi)
+         return True
+@@ -290,11 +464,12 @@
+         w.t = float(s)
+         w.passes = [e for e in w.passes if e.ends > w.t]
+         p.step()
+-    visits = [(t, n) for t, n in w.log if n in KINDS]
++    visits = [(t, n) for t, n in w.log if n in VISITS]
+     gaps = np.diff([t for t, _ in visits])
+     assert gaps.min() >= 40 + QUIET_S - 1
+     assert 1 - 40 * len(visits) / 86400 > 0.6
+-    count = {k: sum(n == k for _, n in visits) for k in KINDS}
++    assert np.percentile(gaps, 95) < 600                    # but there is always something soon
++    count = {k: sum(n == k for _, n in visits) for k in VISITS}
+     assert all(count.values()) and count["shark"] < count["trevally"] < count["fusiliers"]
+ 
+ 

@@ -6,8 +6,10 @@ from aquarium.service.world.sim import World
 from aquarium.service.protocol import heading
 from aquarium.service.world.animals import wrap
 import json
+from aquarium.service import views
+VIEWS=[{k:q[k] for k in ('eye','ll','lr','ul')} for n,q in views.windows().items() if 'devtest' in n]
 def world(seed=1, quiet=True, terrain=None, cruise=True):
-    w=World(config.built_scene(),seed,terrain=terrain)
+    w=World(config.built_scene(),seed,VIEWS,terrain=terrain)
     if cruise:
         for n,v in dict(fusilier=2.3,trevally=1.2,reef_shark=.45).items(): w.cast.by_name[n]['cruise']=v
     if quiet: w.programme.next={k:1e9 for k in w.programme.next}
