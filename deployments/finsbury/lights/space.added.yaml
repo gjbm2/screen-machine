@@ -8,17 +8,17 @@ room:
   size: [5.0, 10.0, 5.0]
 appliances:
   screen.north:
-    at: [0.0, 7.17, 2.11]
+    at: [0.0, 7.17, 1.665]
     plane:
       normal: [1.0, 0.0, 0.0]
       up: [0.0, 0.0, 1.0]
-      size: [2.0, 1.0]
+      size: [1.65, 0.93]
   screen.south:
-    at: [0.0, 3.19, 2.03]
+    at: [0.0, 3.19, 1.665]
     plane:
       normal: [1.0, 0.0, 0.0]
       up: [0.0, 0.0, 1.0]
-      size: [2.0, 1.0]
+      size: [1.65, 0.93]
   hue.ne:
     at: [4.9, 7.18, 3.53]
   hue.nw:
