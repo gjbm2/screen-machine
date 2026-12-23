@@ -47,7 +47,8 @@ def main() -> None:
             mirror(proj_dir() / part, slot / part, "/MIR", "/XD", "Intermediate")
         mirror(proj_dir(), slot, "Aquarium.uproject")
         (slot / "scene").mkdir(exist_ok=True)
-        mirror(workspace() / "scene", slot / "scene", *SCENE)
+        built = proj_dir() / "scene"                          # left there by `unreal_server level`
+        mirror(built if built.is_dir() else workspace() / "scene", slot / "scene", *SCENE)
     pointer.write_text(slot.name + "\n")
     print(f"live is now {slot.name}")
     if not a.no_restart:

@@ -6,6 +6,7 @@ engine projects and the scene layout.
 """
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -31,6 +32,11 @@ def assets() -> Path:
     p = workspace() / "assets"
     p.mkdir(parents=True, exist_ok=True)
     return p
+
+
+def draft(name: str) -> str:
+    """``scene`` or ``framework``: the reef that is built and published, or with AQ_DRAFT=<word> set, one in the making beside it."""
+    return f"{name}_{d}" if (d := os.environ.get("AQ_DRAFT")) else name
 
 
 def renders() -> Path:

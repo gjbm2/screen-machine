@@ -1,6 +1,6 @@
 """The reef's framework as meshes: rock and sand in 3 m tiles, rubble sticks and coral recruits, and the distance grid.
 
-    nice -n 19 taskset -c 0-2 ~/.venvs/sm-aquarium/bin/python -m aquarium.tools.reef_mesh [--quick]
+    nice -n 19 taskset -c 14-19 ~/.venvs/sm-aquarium/bin/python -m aquarium.tools.reef_mesh [--quick] [--tiles=1,-1 ...]
 
 Writes <workspace>/assets/framework/*.glb (world metres, so every tile sits at the origin), index.json, and surface.npz,
 which layout.py plants on. Vertex colours, linear:
@@ -22,21 +22,25 @@ import numpy as np
 from scipy import ndimage
 
 from aquarium.tools import noise as N
-from aquarium.tools.common import assets
-from aquarium.tools.reef_shape import BAND, Rock, Sand, load_spec, sun_dir
+from aquarium.tools.common import assets, draft
+from aquarium.tools.reef_shape import BAND, MARGIN, Rock, Sand, beside, load_spec, sun_dir, windows
 
 TILE = 3.0
-Y0, Y1 = -1.95, 1.75
+WORKERS = 4
+Y0, Y1 = -1.55, 1.75
 X_TILES, Z_TILES = range(-5, 5), range(-9, 0)
 SOLID = 0.0625                                    # the grid everything downstream measures distance on
 SOLID_LO, SOLID_HI = np.array([-14.5, -2.0, -26.5]), np.array([14.5, 3.25, 0.75])
 
 
 def cell_size(ix: int, iz: int, quick: bool) -> float:
-    """Finer near the windows. Each divides a tile, so that equal neighbours share their edge."""
+    """Finest where a window looks at it from near; coarse where none does. Each divides a tile, so that equal neighbours share their edge."""
     d = max(0.0, -(iz + 1) * TILE)
-    out = max(0.0, abs((ix + 0.5) * TILE) - TILE / 2)
-    c = 0.02 if d < 5 and out < 4 else 0.03 if d < 5 or (d < 8 and out < 5) else 0.05 if d < 11 else 0.1
+    g = np.stack(np.meshgrid(np.linspace(ix, ix + 1, 7), [0.0], np.linspace(iz, iz + 1, 7), indexing="ij"), -1).reshape(-1, 3) * TILE
+    if not (beside(np.minimum(g, [99, 99, -0.05]), windows()) < MARGIN).any():
+        c = 0.1
+    else:
+        c = 0.02 if d < 3 else 0.03 if d < 8 else 0.05 if d < 11 else 0.1
     return c * 2 if quick else c
 
 
@@ -145,7 +149,8 @@ def rock_tile(job):
     lab, k = ndimage.label(solid)                             # crumbs the holes cut loose
     if k > 1:
         rim = np.unique(np.concatenate([lab[0].ravel(), lab[-1].ravel(), lab[:, 0].ravel(), lab[:, :, 0].ravel(), lab[:, :, -1].ravel()]))
-        crumb = solid & ~np.isin(lab, rim)
+        big = np.flatnonzero(np.bincount(lab.ravel()) * cell ** 3 > 0.004)          # a boulder on the sand stands by itself
+        crumb = solid & ~np.isin(lab, np.concatenate([rim, big]))
         d[crumb] = 0.5 * cell
     v, f = surface_nets(d, lo, cell)
     if not len(f):
@@ -157,14 +162,29 @@ def rock_tile(job):
     return (ix, iz, compact(v, f, normal)) if len(f) else (ix, iz, None)
 
 
-def solid_grid(rock: Rock) -> np.ndarray:
+def solid_part(part: tuple[slice, slice]) -> np.ndarray:
+    """The rock's field on a stretch of the grid, x and z."""
     n = np.round((SOLID_HI - SOLID_LO) / SOLID).astype(int) + 1
     ax = [SOLID_LO[k] + SOLID * np.arange(n[k]) for k in range(3)]
-    d = np.empty(n, np.float32)
-    for i in range(0, n[0], 16):
-        p = np.stack(np.meshgrid(ax[0][i:i + 16], ax[1], ax[2], indexing="ij"), -1)
-        d[i:i + 16] = rock.field(p.reshape(-1, 3), fine=False).reshape(p.shape[:3])
-    return d
+    p = np.stack(np.meshgrid(ax[0][part[0]], ax[1], ax[2][part[1]], indexing="ij"), -1)
+    return _rock.field(p.reshape(-1, 3), fine=False).reshape(p.shape[:3]).astype(np.float32)
+
+
+def solid_grid(pool) -> np.ndarray:
+    n = round((SOLID_HI[0] - SOLID_LO[0]) / SOLID) + 1
+    return np.concatenate(pool.map(solid_part, [(slice(i, i + 16), slice(None)) for i in range(0, n, 16)], chunksize=1))
+
+
+def solid_again(pool, old: np.ndarray, tiles: set) -> np.ndarray:
+    """The grid of an earlier run (only its signs count) with the field worked out again in these tiles."""
+    def reach(i, k):
+        lo = int((i * TILE - SOLID_LO[k]) / SOLID)
+        return slice(max(lo - 1, 0), lo + round(TILE / SOLID) + 3)
+    parts = [(reach(ix, 0), reach(iz, 2)) for ix, iz in tiles]
+    out = np.where(old > 0, 1, -1).astype(np.float32)
+    for (x, z), got in zip(parts, pool.map(solid_part, parts, chunksize=1)):
+        out[x, :, z] = got
+    return out
 
 
 class Distance:
@@ -264,25 +284,43 @@ def main() -> None:
     global _rock
     ap = argparse.ArgumentParser()
     ap.add_argument("--quick", action="store_true", help="cells twice as big: seconds, for composing")
+    ap.add_argument("--tiles", action="append", help="only these, as 'x,z' in 3 m steps (-2,-1 is x -6 .. -3, z -3 .. 0), after a change that stays inside them: "
+                                               "the rest is kept from the last run")
     a = ap.parse_args()
+    only = {tuple(int(v) for v in t.split(",")) for t in a.tiles or []}
     t0 = time.time()
-    out = assets() / "framework"
+    out = assets() / draft("framework")
     out.mkdir(parents=True, exist_ok=True)
     spec = load_spec()
     sun = sun_dir(spec)
     _rock = Rock(spec)
-    dist = Distance.of(solid_grid(_rock))
+    with Pool(WORKERS) as pool:                                # the masses first: every process takes them along when it splits off
+        _rock._grid = np.concatenate(pool.map(_rock.masses, range(0, _rock.size()[0], 8), chunksize=1))
+    with Pool(WORKERS) as pool:
+        if only:
+            with np.load(out / "surface.npz") as z:
+                before, grid = z["plant"], z["distance"]
+            dist = Distance.of(solid_again(pool, grid, only))
+        else:
+            dist = Distance.of(solid_grid(pool))
     print(f"grid {time.time() - t0:.0f}s", flush=True)
     index, plant = {}, []
+    if only:
+        at = np.stack([np.floor(before[:, 0] / TILE), np.floor(before[:, 2] / TILE)], -1).astype(int)
+        plant = [before[~np.array([tuple(t) in only for t in at])]]
+        index = {k: e for k, e in json.loads((out / "index.json").read_text()).items()
+                 if k not in {f"{kind}_{ix + 5}_{-iz - 1}" for ix, iz in only for kind in ("rock", "sand")}}
 
     jobs = []
     for iz in reversed(Z_TILES):
         for ix in X_TILES:
+            if only and (ix, iz) not in only:
+                continue
             c = cell_size(ix, iz, a.quick)
             same = all(cell_size(ix + dx, iz + dz, a.quick) == c for dx in (-1, 0, 1) for dz in (-1, 0, 1) if iz + dz < 0)
             jobs.append((ix, iz, c, 0.0 if same else c))
     sand = Sand(spec, dist)
-    with Pool(3) as pool:
+    with Pool(WORKERS) as pool:
         for ix, iz, got in pool.imap(rock_tile, jobs, chunksize=1):
             if got is None:
                 continue
@@ -301,7 +339,7 @@ def main() -> None:
             dust = N.smoothstep(0.75, 0.95, up) * N.smoothstep(0.0, 0.35, N.fbm(v / 0.3, 2, 93)) + 0.9 * (1 - N.smoothstep(0.0, 0.07, v[:, 1] - top))
             name = f"rock_{ix + 5}_{-iz - 1}"
             write_glb(out / f"{name}.glb", v, f, n, np.stack([turf, crust, ao, np.clip(dust, 0, 1)], -1), name)
-            index[name] = {"file": f"framework/{name}.glb", "role": "rock", "faces": len(f)}
+            index[name] = {"file": f"{out.name}/{name}.glb", "role": "rock", "faces": len(f)}
             tri = v[f]
             cr = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
             fn = n[f].mean(1)
@@ -311,6 +349,8 @@ def main() -> None:
 
     for iz in Z_TILES:
         for ix in X_TILES:
+            if only and (ix, iz) not in only:
+                continue
             c = min(cell_size(ix, iz, a.quick), 0.06)
             k = round(TILE / c)
             g = np.linspace(0, TILE, k + 1)
@@ -332,19 +372,19 @@ def main() -> None:
             v, f, n, rgba = compact(v, f, n, rgba)
             name = f"sand_{ix + 5}_{-iz - 1}"
             write_glb(out / f"{name}.glb", v, f, n, rgba, name)
-            index[name] = {"file": f"framework/{name}.glb", "role": "sand", "faces": len(f)}
+            index[name] = {"file": f"{out.name}/{name}.glb", "role": "sand", "faces": len(f)}
     # One wide plate under everything: the sand goes on past the haze, and light never leaks up from below.
     s, y = 60.0, spec["sand"]["y"] - 0.35
     v = np.array([[-s, y, 5], [s, y, 5], [s, y, -2 * s], [-s, y, -2 * s]], float)
     write_glb(out / "sand_outer.glb", v, np.array([[0, 1, 2], [0, 2, 3]]), np.tile([0., 1, 0], (4, 1)), np.tile([0.5, 0.2, 1, 1], (4, 1)), "sand_outer")
-    index["sand_outer"] = {"file": "framework/sand_outer.glb", "role": "sand", "faces": 2}
+    index["sand_outer"] = {"file": f"{out.name}/sand_outer.glb", "role": "sand", "faces": 2}
 
     for kind, make, count in (("rubble", rubble_piece, 9), ("recruit", recruit_piece, 6)):
         for i in range(count):
             v, f, n, rgba = make(i)
-            name = f"{kind}_{i + 1}"
+            name = f"{'stick' if kind == 'rubble' else kind}_{i + 1}"      # the scans have a rubble_1 too, and Unreal goes by the name
             write_glb(out / f"{name}.glb", v, f, n, rgba, name)
-            index[name] = {"file": f"framework/{name}.glb", "role": kind, "faces": len(f),
+            index[name] = {"file": f"{out.name}/{name}.glb", "role": kind, "faces": len(f),
                            "radius_m": round(float(np.hypot(v[:, 0], v[:, 2]).max()), 4), "height_m": round(float(v[:, 1].max()), 4)}
     for old in out.glob("*.glb"):                             # tiles an earlier shape had and this one has not
         if old.stem not in index:
