@@ -1,18 +1,20 @@
 # Working on the aquarium on PC22: the shared rules
 
-23 Dec 2026, evening. The reef is live on **devtest** (Room page, Lab, Aquarium), drawn by the RTX 4060 at 60 fps. Several
-builders work at once in one working tree. The goal, the owner's words: "really compelling and convincing".
+23 Dec 2026, evening. The reef is live on the Lab's two screens, **devtest-l** and **devtest-r** (Room page, Lab, Aquarium), drawn by the RTX 4060. Several builders,
+and now sessions on other scenes (`docs/AQUARIUM_NEW_SCENE.md`), work at once in one working tree. The goal, the owner's words: "really compelling and convincing".
 
-**Live picture first.** The owner uses this PC and watches devtest.
-- Never restart or stop: the aquarium service, stream, room, Flask. Never run `aquarium.tools.publish`. Never change a screen or a mode. The lead does those.
+**Live picture first.** The owner uses this PC and watches the Lab's screens. The P4000 encodes both of them and carries the build session, so a heavy job there shows as well.
+- Never restart or stop: the aquarium service, stream, room, Flask. Never run `aquarium.tools.publish`. Never change a screen or a mode. The lead does those (session "Acquarium core devtest deployment"). The service runs the working tree, also when it comes back after a crash: work in a scratch copy, and copy in only what runs and passes.
 - Never use the RTX 4060 (nvidia-smi 0, Unreal adapter 0, CUDA 0). GPU work goes on the **P4000** (Unreal adapter 1, `CUDA_VISIBLE_DEVICES=1`).
 - Processor: start everything heavy with `taskset -c 14-19 nice -n 19`, `OMP_NUM_THREADS=1`, one process at a time (two at most). All the builders share those six cores;
   the rest belong to the live picture, the house and the owner. The live world has to finish a step every 16.7 ms.
 - Before a render or other GPU job: `curl -s 127.0.0.1:8702/api/state`. If a session is live on north-screen or south-screen, don't start it; do code instead.
-- Memory is short (about 12 GB free with everything running): one Unreal build session, ever.
+- Memory is short (Windows had 7 GB free, the cards 1 to 2 GB each, with everything running): one Unreal build session, ever.
+- Windows come from `aquarium/service/views.py` (`windows()`), never from numbers in a scene file.
 - Never contact any device in the house. Tests are cut off from it by `smconfig/isolate.py`; don't work round that.
 
-**One Unreal build session, shared**, on the P4000. Hold the lock for every command that touches it or the built project, and only for that long:
+**One Unreal build session, shared**, on the P4000. Hold the lock for every command that touches it or the built project, and only for that long.
+**The lead sets the order** (23 Dec, 21:10: the sea, the reef's new layout, day and night, anemones, then others); out of turn, work offline and don't queue.
 `flock /tmp/aquarium-unreal.lock nice -n 10 ~/.venvs/sm-aquarium/bin/python -m aquarium.tools.unreal_server <materials|level|render|py ...>`
 - Start (when `status` says it is not running): `... unreal_server start --adapter 1`. Stop it only to load a new plug-in build, under the lock, and start it again.
 - Every command copies the whole of `aquarium/unreal/` from the working tree, so whatever is saved there reaches everybody: keep it in a state that compiles. Rebuild

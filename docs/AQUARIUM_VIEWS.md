@@ -15,21 +15,22 @@ tank, big tank, goldfish, cichlids, terrarium and penguins.
 forest and deep sea are seen from inside. Keep it light (owner): a hint of a window, not a piece of scenery.
 The deep sea is the exception: it is a bathosphere, so its thick glass should show.
 
-## Handover from the laptop, 23 Dec 2026
+**To start one of these: `docs/AQUARIUM_NEW_SCENE.md`** (what is shared, what is missing, how to work beside the reef).
 
-The owner is moving this work to PC22. This covers the list of views and its research; the reef and the machinery have their own handover from the session that
-built them.
+## Where this stands, 23 Dec 2026
+
+The work moved to PC22 that evening. This covers the list of views and its research; the reef and the machinery have their own notes.
 
 **Where it stands**
 - Eleven views agreed, each with a brief in section 3 and a full note in `research_notes/Aquarium views/`. Read `gaps-and-answers.md` there first: it settles
   where the older notes disagree. The terrarium and penguin notes came after it.
-- Nothing but the reef has been drawn in Unreal. Success rates and frame times in the notes are estimates, and most models were judged from their listing pictures.
+- The reef is live on PC22 (`aquarium/handover/README.md`). Nothing else has been drawn in Unreal. Success rates and frame times in the notes are estimates, and most models were judged from their listing pictures.
 - The small proofs worth keeping are in `research_notes/Aquarium views/prototypes/`, with a README.
 - No research is running and nothing is half finished.
 
 **Not in git**
-- The owner's penguin picture: `OneDrive\Private\penguins-london-zoo-window.png`. It has somebody's child in it, so never commit it.
-- The keys and Unreal: `docs/PC22_AQUARIUM.md`.
+- The owner's penguin picture: `OneDrive\Private\penguins-london-zoo-window.png` (there on PC22). It has somebody's child in it, so never commit it.
+- Unreal, the models and textures: PC22's workspace, `host.aquarium_workspace`.
 
 **How the owner wants this done**
 - They decide what is on the list and in what order. Recommend, mark it undecided, and don't act on it as if it were settled.
@@ -38,7 +39,7 @@ built them.
 
 **Waiting for the owner:** section 2, and the penguins' two choices in their brief. Not urgent.
 
-**Next,** once PC22 can draw the reef: the first two items of section 4, at the real TVs and on PC22's own cards. Both were impossible from the laptop.
+**Next:** the first item of section 4, at the real TVs. Most of the second is done.
 
 ## 1. The list, as agreed with the owner on 23 Dec 2026
 
@@ -187,13 +188,12 @@ disagree, and several were written before the owner's rules on tanks and windows
 - **Two screens:** two windows on one pool, with different scenes in front of each.
 - **For the owner:** how round the dome is and how big the ring; and whether the pool is lively in the evening or nearly empty at night, as real ones are.
 
-The owner's reference picture is on the laptop, in the aquarium workspace: `references/penguins-london-zoo-window.png`. It is somebody's photo with a child
-in it, so it stays out of git.
+The owner's reference picture is `OneDrive\Private\penguins-london-zoo-window.png`. It is somebody's photo with a child in it, so it stays out of git.
 
 ## 4. Shared work, in order
 
 1. **A session at the real TVs** with test clips: dark blue, moonlight, amber, blinking dots, life-size stills. The panel is 1.65 x 0.93 m (74.5 inch viewable, from the retailers' listings); seat distance and eye height are still to be measured there.
-2. **A session on PC22:** two views at once for 20 minutes, then one start of Unreal on the P4000.
+2. **PC22's cards: mostly known** (section 6). Still to do: two views for 20 minutes on a quiet PC.
 3. **Settings per view:** scale, eye, distance to the glass, water, lamps, its own content.
 4. **The window edge** for the reef, kelp and deep sea.
 5. **The tank shell:** glass, rim, lamp, lit wall, waterline, reflections in the end walls. At life size a tank must be smaller than the TV for its walls to show:
@@ -208,12 +208,12 @@ in it, so it stays out of git.
 - **Purchases: none by default (owner, 23 Dec 2026).** We make each animal ourselves first, from research references, or start from a free scan. The owner needs
   convincing before any model is bought, so a purchase is proposed only with our own best attempt, at the size it appears on screen, next to the paid model's
   pictures and a real photograph. Prices in the briefs are for reference; no paid model has been opened, only its listing pictures seen.
-- **The two screens at finsbury:** plan for 30 frames a second. Two finished views at 60 is probably out of reach of one RTX 4060 (estimate, not measured).
+- **The two screens at finsbury:** plan for 30 frames a second, and hope for more. The unfinished reef in two windows of 2560x1440 ran at 33 to 46 on the RTX 4060 (23 Dec), held back by Unreal's render thread, not by the card.
 
 ## 6. Facts that touch every view
 
 - **The biggest shared risk** is a surface that looks alive. No view has shown convincing living skin or coral in Unreal yet.
 - **Thin swaying things** (leaves, tentacles, fins) may shimmer when the picture is scaled up. Four views depend on it, and nobody has tested it.
 - **Smooth dark gradients can show bands,** because the video link is 8-bit.
-- **The P4000** is of a generation Unreal 5.9 warns is out of support, but it is not refused. Whether it can draw one of the screens is untested.
-- **The code is reef-only today:** one exhibit, one scale (1.6), and water values fixed inside the shaders. The second view pays for undoing that.
+- **The P4000** draws the reef's stills and clips well enough to judge (about 4 minutes a still), though Unreal 5.9 warns that its generation is out of support. Whether it can feed a screen live is untested.
+- **The code is reef-only today:** one exhibit, one scale (1.6), and water values fixed inside the shaders. The second view pays for undoing that: `docs/AQUARIUM_NEW_SCENE.md`, section 3, has the list.

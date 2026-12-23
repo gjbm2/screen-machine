@@ -2,7 +2,8 @@
 
 `docs/AQUARIUM.md` is the contract (frames, wire formats, ports); this file is how the picture is made, looked at and timed.
 Notes and measured targets: `research_notes/Aquarium build/`.
-**Development moved to PC22 on 23 Dec 2026: where everything stands is in `aquarium/handover/README.md`.**
+Where the reef stands: `aquarium/handover/README.md`. Starting another scene: `docs/AQUARIUM_NEW_SCENE.md`. The commands below build **the reef**, in the one build session that everybody shares:
+`aquarium/handover/WORKING_ON_PC22.md` has the lock and the order. Only the lead publishes.
 
 ## What is where
 

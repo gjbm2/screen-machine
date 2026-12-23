@@ -1,0 +1,79 @@
+# Starting a new aquarium scene
+
+For a session that builds another view (kelp, jellyfish, a tank ...) while the reef is still being worked on. 23 Dec 2026, 21:30.
+
+**Read, in this order:** this file; the view's brief in `docs/AQUARIUM_VIEWS.md` (the owner's list, and their rules on tanks and windows), then
+`research_notes/Aquarium views/gaps-and-answers.md` and the view's own note there; `docs/AQUARIUM.md` (the contract: frames, wire formats, ports);
+`aquarium/README.md` (the push-and-look loop, and the things that cost time); `aquarium/handover/WORKING_ON_PC22.md` (rules for sharing this machine: **they bind you too**).
+
+## 1. Where things stand
+
+- One scene exists: the reef. It is live on the Lab's two screens (`/display/devtest-l`, `/display/devtest-r`; Room page, Lab, Aquarium), not yet on the
+  drawing room's TVs. The RTX 4060 draws it, and the P4000 encodes the Lab's two streams and carries the one Unreal build session.
+- The reef has a lead session (find it with ListAgents: "Acquarium core devtest deployment") with builders on the sea, the reef's look and layout, schools, swimming, day and night,
+  and anemones. The lead is the only one who publishes or restarts the aquarium.
+- **A second scene can't be shown yet.** The names are there, the switch is not: see section 3. Whoever builds the second scene builds that switch.
+
+## 2. What you get for nothing, and what is the reef's own
+
+| Ready for any scene | The reef's own, needs a counterpart or a setting |
+|---|---|
+| Windows: `service/views.py` gives every screen its glass and eye from the room layout | `SCALE` = 1.6 is one constant for all |
+| Link, supervisor, view hub, video, poster, reconnecting (`service/`, `_lib/aquarium_feed.py`) | the engine's map: always `/Game/Aquarium/Reef` |
+| The plug-in: off-axis views, encoder, instanced "species" fed 60 times a second, `set`/`get` of light | `species.json` and `cast.py`: one cast |
+| The swimming model (`animals.py`, `kicks.py`, `body.py`) and the schools, as far as they suit your animals | `brain.py`, `programme.py`, `night.py`, `terrain.py`: reef behaviour, sand at y -1.2 and surface at y 3.0 as constants |
+| The fish generator (`tools/assets_fish*.py`), scans, Sketchfab fetch, corals | `reef.yaml`, `layout.py`, `reef_shape.py`, `reef_mesh.py`, `day.yaml` |
+| The build session, stills, clips, bench, soak | `aq_level.py` builds the level Reef; `unreal_run.prepare()` reads `reef.json`; the water's numbers are `LOOK` in `aq_materials.py`, compiled into the shaders |
+| The window's edge for outdoor views (`_lib/portal.py`; add the scene to `OUTDOOR`) | a tank's shell (glass, rim, lamp, waterline) does not exist |
+
+**Animals that aren't fish** go through the same feed. A "species" is a mesh, a pool of instances and twelve numbers each for the shader, and its material may read those numbers as it likes.
+The anemones do that (openness and touch in the swim fields), with no change to the plug-in. Look there first for jellyfish, fronds or penguins. The 32-byte record is
+nearly full, and the swimming builder is taking its last spare bytes: ask the lead before you change it.
+
+## 3. The switch between scenes: not built
+
+Today `GET /v1/view?exhibit=X` only checks that X is in `config.EXHIBITS`. After that nothing looks at it: **a second name added there would show the reef.** To build:
+
+1. `service/config.py`: `EXHIBITS` holds more than the map: the scene's files, scale, cast, world, day. `missing()` and `command()` already take `exhibit`, but `__main__.py` (`_missing`, `_command`) never passes it.
+2. `service/__main__.py`: the service knows which exhibit is wanted, and changes to it: close the views, stop the world, start the engine on the other map (about a minute, the poster meanwhile), start its world.
+   One engine holds one map, and there is graphics memory for one engine. So **all screens show the same scene**. What happens when two screens ask for different ones is not decided:
+   the simplest rule is that the last one asked for wins, everywhere. Ask the owner before building anything cleverer.
+3. `service/world/runner.py`: which world the child process runs. It needs `World(scene_dir, seed, views, night=)` with `step()`, `message(seq, time, epoch)`, `event(name)`, `set_night(level)`, `report()`;
+   and a cast with `n`, `roster()`, `control_list()`. The list of events (`world/__init__.py`) is the reef's too.
+4. `tools/publish.py`: `SCENE` copies only the reef's two files into the live slot. The map and assets go by themselves, because the whole project is copied.
+5. `unreal/Python`: a level module of your own (`LEVEL` and `Seq_Reef` are fixed names in `aq_level.py` and `aq_render.py`), and your own `prepare()` in the tools.
+   **`unreal_server level`, `push` and `import` build the reef**: running them for your scene would rebuild the reef's level.
+6. The renderer: `exhibit` in `stream_service/plugins/sources/aquarium.py` (an `enum`), a preset `aquarium-<view>` in `aquarium.presets.yaml` with `modes: [aquarium]` and its own `settings`. Plug-in edits go live at once:
+   finish them elsewhere first.
+
+Steps 1 to 4 touch files that the reef's builders have open. Tell the lead first, make it one small commit that leaves the reef as it was, and let the lead restart the service.
+
+## 4. How to work beside the reef
+
+- **Your own files, from the start:** `aquarium/scene/<view>.yaml`, `aquarium/unreal/Python/aq_<view>.py`, `Shaders/<view>_*.hlsl`, `aquarium/tools/<view>_*.py`, a world module of your own, assets in `<workspace>/assets/<view>/`,
+  renders named `<view>_...`. Unreal names too: `/Game/Aquarium/<View>`, `M_<View>...`. Don't change the reef's materials, `LOOK`, `species.json` or the material collection for your scene.
+- **There is one Unreal build session, and it is the bottleneck.** With everything running, Windows had 7 GB of memory free and the two cards 1.2 and 1.9 GB (23 Dec, 21:25), so a second session is not an option. Ask the lead for a place in the queue;
+  tonight it is the sea, the reef's new layout, day and night, anemones. Hold the lock for single short jobs. A still takes about 4 minutes on the P4000.
+- **So start with what needs no Unreal,** which is most of the first test: the animal's motion as a cheap clip, meshes and textures, the layout seen through the real windows, the world's logic with its tests.
+- The service loads the working tree, also after a crash. Work in a scratch copy, and copy in only what runs.
+- Unreal's project is shared: whatever is in it when the reef is published goes live with it. Leave your materials compiling.
+- To see your scene live before the switch exists: don't. Stills and clips from the build session, shown to the owner, are enough to judge it.
+
+## 5. What the reef taught us
+
+- **Compose for the two real windows, not for one centred pane.** The reef was built for a pane at x -1.6 .. 1.6. When the windows moved to where the TVs hang (x -4.8 .. -1.6 and 1.6 .. 4.8, with 3.2 m of hidden wall between), its sand
+  channel was behind the wall. Take the numbers from `views.windows()` (`devtest-l` is the south TV on the left, `devtest-r` the north), and never copy them: the owner can move "Room centre", the viewpoint, on the Room map.
+  A tank per screen (see the list) needs its own place in the world for each screen.
+- The eye is low, so the floor shows only from about 2 m behind the glass, at a shallow angle. Let it climb away from the viewer.
+- **Research first, prior art before derivation.** The owner had the first fish thrown out for a guessed way of moving. Judge motion in clips, not stills.
+- **Things must be seen to happen:** the owner asked for bigger schools, moving light, moonlight and anemones that open, each because the picture was too even.
+- **The light moves.** Daylight changes the sun's angle, not only its strength, and night has moonlight. Plan it into an outdoor scene.
+- **Two windows cost more than twice one.** One at 3840x2160: 12.4 ms of graphics card, 59.9 fps. Two at 2560x1440: 33 to 46 fps, held back by Unreal's render thread (21 to 30 ms), not by the card. Few draw calls: instances, few materials, no component per object.
+- What moves in a vertex shader must report its previous position, or it smears. Thin things need at least 3 internal pixels.
+- The world has 16.7 ms a step on a busy PC. Per-animal Python loops do not fit: numba (`world/compiled.py`) or whole arrays. Run `python -m aquarium.service.world.compiled` before a restart.
+- Measure the true rate with `content_fps` in `curl :8702/api/diag`: the renderer halves the picture's rate when the PC is busy, and `out_fps` still says 60.
+
+## 6. The first step
+
+Do the first test in your view's brief, and nothing more, and show the owner. If it fails twice, stop and rethink (the owner's rule: every view we build is seriously good).
+Then: the look in both windows, the motion, the switch (section 3), live in the Lab, and only then more animals.

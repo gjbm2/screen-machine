@@ -1,5 +1,6 @@
 # PC22: getting ready for the aquarium
 
+**Done on 23 Dec 2026:** the aquarium runs on PC22 (`aquarium/handover/README.md`). Unreal was copied from the laptop into `<workspace>/engines/UE_5.9` and runs from there; the asset pack arrived and was used. Still open: the Spectre card. Keep this note for the next machine.
 Written on the laptop, 23 Dec 2026, for a session on PC22. The owner wants PC22's keys and Unreal set up as part of
 the preliminaries when it pulls and merges. Do sections 1 and 2 then; section 3 is what the laptop could not know.
 
@@ -68,9 +69,8 @@ It also needs a Spectre card (CLAUDE.md, "This machine"); the ports, 8707 and 87
 ## 3. Not known from the laptop
 
 - **WSL networking mode.** Unreal reaches WSL over 127.0.0.1. That is tested only in NAT mode (`wslinfo --networking-mode`).
-- **The TVs' real sizes and positions.** The aquarium's windows are worked out from them, and finsbury's are placeholders.
-- **What the cards can draw.** The size, frame rate and resolution in the laptop's `sm-aquarium.env` are its own limits.
-  Unreal 5.9 calls the P4000's generation out of support but does not refuse it; nobody has tried it.
+- **The TVs' real sizes and positions.** The aquarium's windows are worked out from the room layout (Room map), and from its point "Room centre"; the height of that point, 1.6 m, is a choice, not measured.
+- **What the cards can draw: known now.** `docs/AQUARIUM.md` section 6, and the comments in finsbury's `sm-aquarium.env`. The RTX 4060 draws the live picture; the P4000 is slow, but renders stills and clips.
 - **finsbury's recorded room fixture** (`room_service/tests/golden/finsbury_*`) is out of date with finsbury's own settings: `test_golden.py` fails for it on the laptop. Record it on PC22 once
   the mode is in: `SM_GOLDEN_RECORD=1 python -m pytest room_service/tests -k "golden and finsbury"`, and read the diff. `test_stream_switches.py::test_in_dir_and_the_shipped_file` also disagrees with
   finsbury's `stream_switches.json` (it expects 60 fps on the TVs and 30 on devtest; the file says 30, 30, 60).

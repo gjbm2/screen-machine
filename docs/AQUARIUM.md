@@ -4,7 +4,7 @@ A reef simulated in our own Python and drawn by Unreal Engine 5.9, shown as an o
 (`stream_service`) and a mode of the room. Each screen is an off-axis window into one shared world.
 
 This file is the contract between the parts. The reasoning behind it is in `research_notes/Aquarium build/`; where a note
-disagrees with this file, this file wins.
+disagrees with this file, this file wins. Building another scene: `docs/AQUARIUM_NEW_SCENE.md`.
 
 ## 1. The parts
 
@@ -146,7 +146,7 @@ kernel expects). Queues never drop a single P-frame: they drop to the next key f
 ## 4. The service's own port (8707, loopback)
 
 `GET /healthz` is 200 whether or not Unreal runs. Events: shark, eagle_ray, trevally, fusiliers, surgeonfish, cleaning, startle (400 unknown, 409 when the world is not running).
-An unknown screen gets the first live screen's window; an unknown exhibit is HTTP 400. `GET /api/v1/status`. `POST /api/v1/engine/start|stop`. `POST /api/v1/event {"name":"shark"}`. `POST /api/v1/set {"path","value","ramp_s"}`.
+An unknown screen gets the first live screen's window; an unknown exhibit is HTTP 400. **`exhibit` is only checked, not acted on: there is one, the reef.** `GET /api/v1/status`. `POST /api/v1/engine/start|stop`. `POST /api/v1/event {"name":"shark"}`. `POST /api/v1/set {"path","value","ramp_s"}`.
 
 Viewer: `ws://127.0.0.1:8707/v1/view?screen=vj&w=3840&h=2160&fps=60&exhibit=reef`
 
@@ -156,7 +156,7 @@ service -> {"state":"off","why":".."}
 service -> {"state":"live","epoch":3,"w":2560,"h":1440,"fps":60,"codec":"hevc","pixfmt":"nv12"}   then binary: 32-byte header + access unit, from a key frame
 viewer  -> {"op":"idr"} | {"op":"params","daylight":0.4}
 ```
-The size sent is the deployment's render size, not the viewer's: the scene scales it.
+The size sent is the deployment's render size (`--size`; `--size-shared` for each when several windows are open), not the viewer's: the scene scales it. When the number of windows changes, the views are opened again at the new size.
 
 `daylight` is the hour on the reef: 1 morning with the sun low on the left, 0.7 noon with it almost overhead, 0.45 golden with it low on the right, 0.2 dusk, 0.1 moonrise, 0 a moonlit
 midnight; or `"auto"`, the clock on the wall (`aquarium/scene/day.yaml`, read by `service/daylight.py`). At noon the light is the level's own but for its direction. A jump takes 6 to 8 s: the
@@ -178,6 +178,8 @@ Engine command line: `UnrealEditor-Cmd.exe Aquarium.uproject /Game/Aquarium/Reef
 The window's edge (`_lib/portal.py`, layers from `tools/make_portal.py`) is drawn last over every state, for outdoor exhibits, lit by the picture itself; `window` 0..1.
 
 ## 6. Performance
+
+PC22 (RTX 4060, 23 Dec): one window at 3840x2160, 12.4 ms of GPU a frame, 59.9 fps. Two at 2560x1440 each, 33 to 46 fps: Unreal's render thread takes 21 to 30 ms with two views (10 to 13 with one) and the card 14 to 18.
 
 Laptop (RTX PRO 1000, 8 GB): 28.7 ms of GPU a frame at 4K output with every feature on (23 Dec), so the laptop renders at **2560x1440** and the scene scales up. Render size, rate, resolution
 fraction and quality are per deployment (`services/sm-aquarium.env`), never in code. Anything that uses the GPU for a test holds the lock: `flock /tmp/aquarium-gpu.lock <command>`.
