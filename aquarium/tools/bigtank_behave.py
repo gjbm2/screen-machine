@@ -1,0 +1,141 @@
+"""How the big tank's mantas behave: each steers itself round the tank and, when told, comes to the glass. Frame: bigtank_tank.py.
+
+Laps: wide rings, each animal with its own direction. Sweep: along the glass, rolled so that the belly faces it, gliding, then away. Climb: straight
+at the glass, up it belly first, over backwards and away (the half loop of a feeding manta), then rolled upright.
+Speeds, turning and beat: Fish 2016 and 2018 (research_notes/Aquarium views/open-water.md); how close, how far rolled and the loop's size are by eye.
+"""
+from __future__ import annotations
+
+import numpy as np
+
+from aquarium.tools import bigtank_manta as M
+
+RING = (0.0, -6.3, 8.0, 3.4)                  # the laps: middle x and z, half axes
+CLIMB_R = 0.95                                # metres: the radius of the loop up the glass
+
+
+def turn(yaw, pitch, bank):
+    """Body axes as columns (right, up, tail) from heading (0 = away from the viewer, positive to the right), nose up, bank (right wing down)."""
+    cy, sy, cp, sp, cb, sb = np.cos(yaw), np.sin(yaw), np.cos(pitch), np.sin(pitch), np.cos(bank), np.sin(bank)
+    return np.array([[cy, 0, -sy], [0, 1, 0], [sy, 0, cy]]) @ np.array([[1, 0, 0], [0, cp, -sp], [0, sp, cp]]) @ np.array([[cb, sb, 0], [-sb, cb, 0], [0, 0, 1]])
+
+
+def wrap(a):
+    return (a + np.pi) % (2 * np.pi) - np.pi
+
+
+class Manta:
+    def __init__(self, pos, yaw, span, sense=1, level=.3, speed=.78, kind="reef", plan=()):
+        self.kind = kind
+        self.pos, self.yaw, self.span, self.bl = np.array(pos, float), yaw, span, span / (2 * M.HALF)
+        self.sense, self.level, self.base, self.speed = sense, level, speed, speed
+        self.pitch = self.bank = self.w = self.roll = self.q = self.phase = self.held = self.hold = 0.0
+        self.plan, self.do, self.arg, self.stage, self.t, self.since = list(plan), "lap", None, 0, 0.0, 0.0
+        self.effort = 1.0
+
+    # ------------------------------------------------------------------------------------------------ what it wants
+
+    def _to(self, x, y, z):
+        """Heading and climb towards a place."""
+        dx, dy, dz = x - self.pos[0], y - self.pos[1], z - self.pos[2]
+        return np.arctan2(dx, -dz), np.clip(np.arctan2(dy, max(np.hypot(dx, dz), 1.5)), -.3, .3)
+
+    def _lap(self):
+        cx, cz, a, b = RING
+        s = np.arctan2((self.pos[2] - cz) / b, (self.pos[0] - cx) / a) + self.sense * .55
+        return self._to(cx + a * np.cos(s), self.level, cz + b * np.sin(s))
+
+    def think(self):
+        """(heading, climb, roll towards the glass, glide, loop)"""
+        if self.plan and self.t >= self.plan[0][0] and self.do == "lap":
+            _, self.do, self.arg = self.plan.pop(0)
+            self.stage, self.since = 0, 0.0
+        x, y, z = self.pos
+        if self.do == "sweep":                                       # arg: +1 to the right, -1 to the left
+            s = self.arg
+            near = np.clip((abs(self.bank) - .35) / .7, 0, 1)        # it comes right in only as it rolls over
+            goal = -(.95 + (1 - near) * .75) * self.span / 3
+            to = np.pi / 2 + np.arctan(.42 * (goal - z))
+            close = z > -2.4 and self.since > 1
+            if self.stage == 0 and s * x > 3.6:
+                self.stage = 1
+            if self.stage == 1:                                      # away: it turns off first, and rolls level when it is clear
+                if z < -3.0:
+                    self.do = "lap"
+                return s * (np.pi / 2 - 1.0), .05, (-s * .9 if z > -2.1 else 0.0), False, False
+            self.rested = self.speed > (.60 if self.hold else .74)   # it glides until it has slowed, then beats again
+            return s * to, np.clip((-.12 - y) * .5, -.2, .2), (-s * 1.12 if close else 0.0), close and abs(self.bank) > .45 and self.rested, False
+        if self.do == "climb":                                       # arg: the window's middle x
+            if self.stage == 0:                                      # first out into the tank, to have a run at it
+                head, up = self._to(self.arg, -.75, -8.2)
+                if np.hypot(x - self.arg, z + 8.2) < 1.9:
+                    self.stage = 1
+                return head, up, 0.0, False, False
+            if self.stage == 1:
+                head, up = self._to(self.arg, -.72, .5)
+                if z > -(.80 * self.span / 3 + CLIMB_R + .5):                # it takes half a metre to begin the loop
+                    self.stage = 2
+                return head, up, 0.0, False, False
+            if self.stage == 2:
+                if self.pitch > np.radians(168):                     # nearly over: the same attitude, told from the other side
+                    self.yaw, self.pitch, self.bank = self.yaw + np.pi, np.pi - self.pitch, wrap(self.bank + np.pi)
+                    self.stage, self.since = 3, 0.0
+                return self.yaw, 0.0, 0.0, False, True
+            if self.since > 5:
+                self.do = "lap"
+            return self.yaw, 0.0, 0.0, self.since < 2.5, False
+        head, up = self._lap()
+        return head, up, 0.0, (self.t * .13 + self.level) % 1 < .3, False
+
+    # ------------------------------------------------------------------------------------------------ what it does
+
+    def step(self, dt):
+        self.t += dt
+        self.since += dt
+        head, climb, roll, glide, loop = self.think()
+        want = 0.0 if loop else np.clip(1.1 * wrap(head - self.yaw), -.42, .42)
+        self.w += (want - self.w) * dt / .8
+        self.q += ((self.speed / CLIMB_R if loop else 0.0) - self.q) * dt / .45
+        if loop:
+            self.pitch += self.q * dt
+        else:
+            self.pitch += (climb - self.pitch) * dt / 1.3
+        lean = 0.0 if loop else 1.75 * self.w + roll                 # into the turn, and over towards the glass
+        self.roll += (2.6 * (lean - self.bank) - 2.7 * self.roll) * dt
+        self.bank += self.roll * dt
+        self.yaw += self.w * dt
+        top = min(self.phase % 1, 1 - self.phase % 1) < .02          # a glide begins and ends at the top of a stroke
+        self.hold = 1.0 if glide and (top or self.hold) else 0.0
+        self.held += (self.hold - self.held) * dt / .55
+        self.phase += M.beat_hz(self.speed / self.bl) * (1.25 if loop else 1) * dt * (1 - self.hold)
+        self.effort += ((.62 if loop else 1.0) - self.effort) * dt / .6
+        _, down = M._swing(self.phase)
+        push = (.13 * max(down, 0) + .07 * max(-down, 0)) * (1 - self.held)
+        self.speed += (push - .055 * (self.speed / self.base) ** 2) * dt
+        A = turn(self.yaw, self.pitch, self.bank)
+        self.pos -= A[:, 2] * self.speed * dt
+        # the wings never touch the glass: how far this attitude reaches towards it
+        reach = .5 * self.span * abs(A[2, 0]) + self.bl * (max(.51 * A[2, 1], -.33 * A[2, 1]) * (1 - .7 * self.held) + .60 * abs(A[2, 2]))
+        self.pos[2] -= np.clip(self.pos[2] + reach + .16, 0, .7 * dt)
+        self.A = A @ turn(0, np.radians(3) * down * (1 - self.held), 0)
+        self.heave = -.030 * M._swing(self.phase - .10)[0] * (1 - self.held) * self.bl
+
+    def body(self, P):
+        lean = np.clip(self.w / .42, -1, 1) * .26                    # the outer wing sweeps 1.7 times the inner
+        Q = M.stroke(P, self.phase, self.effort + lean, self.effort - lean, self.held) * self.bl
+        # the tail trails along the way it came: bent like its path, sideways and up
+        d = np.maximum(P[:, 2] - .53, 0) * self.bl
+        v = max(self.speed, .3)
+        kx, ky = np.clip(self.w * np.cos(self.bank) / v, -.9, .9), np.clip((self.q + self.w * np.sin(self.bank)) / v, -1.2, 1.2)
+        k = max(np.hypot(kx, ky), 1e-6)
+        far = (P[:, 2] > .53) & (np.abs(P[:, 0]) < .03)
+        side, back = (1 - np.cos(k * d)) / k, np.sin(k * d) / k
+        Q[far] += np.stack([side * kx / k, side * ky / k, back - d], 1)[far]
+        return Q @ self.A.T + self.pos + self.A[:, 1] * self.heave
+
+
+def cast(window_x):
+    """The two mantas of the test film, and what they are told to do: (from second, what, detail)."""
+    left = min(window_x)
+    return [Manta((-8.2, .1, -3.2), np.radians(100), 3.0, 1, .35, plan=[(0, "sweep", 1), (24, "sweep", -1)]),
+            Manta((3.6, .4, -8.5), np.radians(-95), 2.4, -1, .75, .70, "oceanic", plan=[(0, "climb", left), (32, "sweep", 1)])]

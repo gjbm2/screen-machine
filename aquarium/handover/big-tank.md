@@ -3,17 +3,16 @@
 Owner, 23 Dec 2026: "an ocean tank in a large aquarium which has manta rays, sharks, turtles etc. large charismatic megafauna, in a maintained tank in a zoo/aquarium".
 Session: "AQUARIUM_NEW_SCENE ocean megafauna tank". Research: `research_notes/Aquarium views/` (`open-water.md`, `kelp-and-school.md` part 2, `hall-tunnel-and-bait-ball.md`).
 
-## The picture: the owner's reference, 23 Dec (it overrules the notes)
+## The picture (owner, 23 Dec, evening)
 
-`<workspace>/assets/big-tank/references/owner-hall-window.png` (not in git: somebody's photo). A giant window seen from a dark hall: black lintel, dark floor with a blue sheen, the whole tank
-in view from pale sand and low rock to the rippling surface; a whale shark, two mantas, a grouper and dozens of trevally at once, all nearly silhouettes; columns of bubbles; two people.
+"we have a (fake) glass window into a large tank -- as if there were a room full of water immediately behind the wall, so the sharks or mantas or whatver should be 1:1 sized when they're
+close to the 'screen'." And of mantas: "they sometimes sweep quite close to vertical glass (and these ones should)"; "your manta model will need to have the underside of the animal rendered
+properly. it's a weird creature close up -- you'll need to research referecne images."
 
-- Measured: the tank fills 3% to 81% of the height. No red at all. Water, linear: about (0, .10 to .15, .35 to .56), brightest in the middle.
-- **`open-water.md` says the opposite (the TV at the glass, one to three animals, mostly empty blue): not used.**
-- The picture's glass is `GLASS` = 13 m from the eye in `bigtank_hall.py`: 9 m of window across one TV. A 3 m manta 7 m in is a quarter of the picture's width, a 6.5 m whale shark about 40%,
-  a 1 m turtle about a tenth. At 21 m, nearer the photo's own proportions, a turtle is lost. One number to change.
-- Animals this size need about a third of the skin detail that a close pass does. That lowers this view's biggest risk.
-- People are left out until the owner asks for them.
+- **The TV is the glass.** Life size, no hall, no frame. The tank's floor is the room's floor, 1.2 m below the picture. The eye is the room's own point, Room centre, 2.5 m back.
+- The windows come from the room geometry, which was wrong and is now right: 1.65 x 0.93 m (both TVs are QE75LS03FW), bottom edge at 1.2 m.
+- The owner's photo of a hall (`<workspace>/assets/big-tank/references/owner-hall-window.png`, not in git) is for mood only: "don't lean too literally" on it.
+- Close passes are the point, so skin must hold at about 2,300 pixels a metre (3840 across the TV).
 
 ## Decided
 
@@ -27,9 +26,11 @@ in view from pale sand and low rock to the rippling surface; a whale shark, two 
 
 | File | What |
 |---|---|
-| `aquarium/tools/bigtank_manta.py` | the manta from curves, and its stroke (`stroke()`), from Fish 2016's measurements |
-| `aquarium/tools/bigtank_hall.py` | the hall, tank, water, surface, sand, rock and bubbles, for films only |
-| `aquarium/tools/bigtank_film.py` | `pass OUT.mp4 from to` (the first test) and `stroke OUT.mp4` (one beat from four sides) |
+| `aquarium/tools/bigtank_manta.py`, `_manta_skin.py` | the manta: shape and stroke; colour and relief maps of belly and back, reef and oceanic kinds, drawn from the photographs named in the file |
+| `aquarium/tools/bigtank_behave.py` | the mantas' behaviour: laps, the sweep along the glass, the climb up it and over backwards. Nothing passes through the glass (checked in simulation) |
+| `aquarium/tools/bigtank_tank.py` | the tank, and the windows and eye from the room's record |
+| `aquarium/tools/bigtank_film.py` | `tank OUT.mp4 south-screen from to`, `belly OUT.png reef`. A `.png` gives one still |
+| `aquarium/tools/bigtank_cpu.sh` | runs a job on the builders' cores, two at once at most. A frame costs about 2 s of processor; a changed source recompiles once |
 
 The wing's lag along the span (`LAG` = 0.25 of a beat) is by eye. The paper's model gives 0.355 for the wing's height, and an angle that produces that ripples like a sheet.
 

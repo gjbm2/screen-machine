@@ -118,56 +118,72 @@ def _tube(line, rx, ry, n=20):
     return P.reshape(-1, 3), _grid(len(rx), n, False)
 
 
-def shape(nu=361, nv=110):
-    """(points, faces, colours 0..1 linear). Preview quality: colours sit on the points."""
+MOUTH = 0.132                                 # half its width
+
+
+def shape(nu=301, nv=100, kind="reef"):
+    """{points, faces, colours of the plain parts, flat: where on the skin maps (x, z from the snout), skin: 0 belly, 1 back, -1 plain}."""
+    from aquarium.tools.bigtank_manta_skin import barrel
     parts = []
     x = HALF * np.sin(np.linspace(-1, 1, nu) * np.pi / 2 * .999)
     v = (1 - np.cos(np.linspace(0, np.pi, nv))) / 2
     s = np.abs(x)[:, None]
     z = LEAD(s) + (TRAIL(s) - LEAD(s)) * v
     foil = (np.maximum(v, 0) ** .5 * np.maximum(1 - v, 0) ** .95) / .447
-    rng = np.random.default_rng(5)
-    blot = sum(np.sin(z * a + s * b * np.sign(x)[:, None] + c) for a, b, c in rng.uniform(-22, 22, (9, 3))) / 9
     X = np.broadcast_to(x[:, None], z.shape)
-    # above: charcoal, two pale shoulder bars that hook back, a paler rim
+    gape = _step(MOUTH + .035, MOUTH - .03, s)                     # the jaws stand apart in front: a wide slot, not an edge
+    front = np.exp(-(v / .10) ** 1.5) * gape
     ridge = .018 * np.exp(-(s / .06) ** 2) * _step(.05, .3, z) * _step(1, .7, z)
-    top = np.stack([X, THICK(s) * foil * .62 + ridge, z - CENTRE], -1)
-    c = np.full(z.shape, .030) * (1 + .35 * blot)
-    bar = np.exp(-((z - (.19 + .55 * np.maximum(s - .14, 0))) / .038) ** 2) * _step(.07, .13, s) * _step(.46, .28, s)
-    c = c + .26 * bar * (.8 + .5 * blot)
-    c = c + .05 * _step(.93, 1, v) * _step(.3, .8, s)
-    parts.append((top.reshape(-1, 3), _grid(nu, nv, True), (c[..., None] * [.92, .98, 1.08]).reshape(-1, 3)))
-    # below: white, a grey hem on the trailing edge and the tips, five gill slits a side, a few dark spots
-    low = np.stack([X, -THICK(s) * foil * .55, z - CENTRE], -1)
-    c = np.full(z.shape, .62) * (1 + .10 * blot)
-    hem = np.maximum(_step(.80, .97, v + .06 * blot) * _step(.12, .4, s), _step(.70, .92, s))
-    c = c * (1 - .86 * hem)
-    for k in range(5):
-        at = .235 + .052 * k
-        slit = np.exp(-((z - at - .25 * (s - .09)) / .0055) ** 2) * _step(.045, .06, s) * _step(.150 - .008 * k, .130 - .008 * k, s)
-        c = c * (1 - .85 * slit)
-    for a, b, q in zip(rng.uniform(-.26, .26, 13), rng.uniform(.50, .84, 13), rng.uniform(.007, .02, 13)):
-        c = c * (1 - .9 * _step(1.2, .7, np.hypot(X - a, z - b) / q))
-    c = c * (1 - .9 * np.exp(-((z - .018) / .012) ** 2) * _step(.15, .12, s))
-    parts.append((low.reshape(-1, 3), _grid(nu, nv, False), (c[..., None] * [1, .99, .95]).reshape(-1, 3)))
-    # the head fins, rolled into horns as a cruising manta carries them; the eyes outside them; tail and small back fin
-    t = np.linspace(0, 1, 26)
+    top = np.stack([X, np.maximum(THICK(s) * foil * .62 + ridge, .026 * front), z - CENTRE], -1)
+    parts.append((top, _grid(nu, nv, True), None, np.stack([X, z], -1), 1))
+    low = -THICK(s) * foil * .42 - .040 * barrel(s, z)
+    low = np.stack([X, np.minimum(low, -.034 * front), z + .016 * front - CENTRE], -1)
+    parts.append((low, _grid(nu, nv, False), None, np.stack([X, z], -1), 0))
+    # inside the mouth: from lip to lip, and back into the dark
+    m = np.abs(x) < MOUTH + .02
+    i = np.flatnonzero(m)
+    ring = np.linspace(0, 1, 14)[:, None]
+    up, dn = top[i, 0], low[i, 0]
+    hollow = up[None] + (dn - up)[None] * ring[..., None]
+    hollow = hollow + np.array([0, 0, .10]) * np.sin(np.pi * ring)[..., None] * _step(MOUTH + .02, MOUTH - .05, np.abs(x[i]))[None, :, None]
+    shade = .30 - .285 * np.sin(np.pi * ring) ** .5 * np.ones((1, len(i)))
+    if kind == "oceanic":
+        shade = shade * .15
+    parts.append((hollow, _grid(14, len(i), False), np.repeat(shade[..., None], 3, -1), None, -1))
+    # the head fins, rolled up: broad where they leave the corner of the mouth, twisted to a point, a pale seam round them
+    t = np.linspace(0, 1, 40)
     for side in (-1, 1):
-        L = np.stack([side * (.150 - .045 * t ** 1.3), .006 - .045 * t, .10 - .185 * t - CENTRE], 1)
-        w = np.sqrt(np.maximum(1 - t ** 3, 0)) * (1 - .45 * t)
-        p, f = _tube(L, .021 * w, .034 * w)
-        parts.append((p, f[:, ::-1], np.full((len(p), 3), .035)))
-        L = np.stack([side * (.166 + .012 * np.sin(t * np.pi)), np.full(26, .004), .085 + .036 * t - CENTRE], 1)
-        p, f = _tube(L, .013 * np.sin(t * np.pi) ** .5, .015 * np.sin(t * np.pi) ** .5)
-        parts.append((p, f[:, ::-1], np.full((len(p), 3), .008)))
+        L = np.stack([side * (MOUTH + .018 + .020 * np.sin(np.pi * t * .9) - .030 * t ** 2), -.004 - .030 * t, .115 - .265 * t - CENTRE], 1)
+        w = np.sqrt(np.maximum(1 - t ** 5, 0)) * (1 - .50 * t) * (1 + .35 * np.exp(-(t / .16) ** 2))
+        p, f = _tube(L, .027 * w, .050 * w, 28)
+        a = np.tile(np.linspace(0, 2 * np.pi, 28), 40)
+        seam = np.exp(-((np.angle(np.exp(1j * (a - 1.0 - 4.2 * np.repeat(t, 28))))) / .28) ** 2)
+        under = np.clip(-np.sin(a), 0, 1)
+        c = (.05 + .38 * under * np.repeat(1 - .6 * t, 28) - .20 * seam).clip(.03) if kind == "reef" else .025 + .34 * seam * np.repeat(_step(.35, .7, t), 28)
+        parts.append((p, f, np.repeat(c[:, None], 3, 1), None, -1))
+        # the eye, on the side of the head behind the fin: a dark ball in a raised lid
+        q = np.linspace(0, 1, 18)
+        for r, c, back in ((.021, .06, 0), (.0135, .004, .010)):
+            L = np.stack([side * (.158 + back + .006 * np.sin(q * np.pi)), np.full(18, .002), .088 + 2 * r * (q - .5) - CENTRE], 1)
+            p, f = _tube(L, r * np.sin(q * np.pi) ** .5, r * np.sin(q * np.pi) ** .5)
+            parts.append((p, f, np.full((len(p), 3), c), None, -1))
     t = np.linspace(0, 1, 60)
-    p, f = _tube(np.stack([0 * t, .012 - .03 * t ** 2, .95 + .95 * t - CENTRE], 1), .013 * (1 - t) ** .8 + .0012, .013 * (1 - t) ** .8 + .0012, 12)
-    parts.append((p, f, np.full((len(p), 3), .025)))
+    p, f = _tube(np.stack([0 * t, .010 - .03 * t ** 2, .95 + 1.05 * t - CENTRE], 1), .013 * (1 - t) ** .8 + .0012, .013 * (1 - t) ** .8 + .0012, 12)
+    parts.append((p, f, np.full((len(p), 3), .030), None, -1))
     h, w = np.meshgrid(np.linspace(0, 1, 16), np.linspace(0, 1, 16), indexing="ij")
-    for side in (-1, 1):
+    for side in (-1, 1):                                               # the small back fin
         fin = np.stack([side * .006 * np.sqrt(np.maximum(w * (1 - w), 0)) * (1 - h), .015 + .075 * h, .88 + .06 * h + (.10 - .055 * h) * w - CENTRE], -1)
-        parts.append((fin.reshape(-1, 3), _grid(16, 16, side > 0), np.full((256, 3), .03)))
-    P, F, C, n = [], [], [], 0
-    for p, f, c in parts:
-        P.append(p); F.append(f + n); C.append(c); n += len(p)
-    return np.concatenate(P), np.concatenate(F).astype(np.int32), np.clip(np.concatenate(C), 0, 1)
+        parts.append((fin, _grid(16, 16, side > 0), np.full((256, 3), .03), None, -1))
+    out = {k: [] for k in ("points", "faces", "colours", "flat", "skin")}
+    n = 0
+    for p, f, c, flat, skin in parts:
+        p = p.reshape(-1, 3)
+        out["points"].append(p)
+        out["faces"].append(f + n)
+        out["colours"].append(np.zeros((len(p), 3)) if c is None else np.clip(c.reshape(-1, 3), 0, 1))
+        out["flat"].append(np.zeros((len(p), 2)) if flat is None else flat.reshape(-1, 2))
+        out["skin"].append(np.full(len(p), skin))
+        n += len(p)
+    out = {k: np.concatenate(v) for k, v in out.items()}
+    out["faces"] = out["faces"].astype(np.int32)
+    return out

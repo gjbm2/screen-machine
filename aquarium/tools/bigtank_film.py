@@ -1,33 +1,34 @@
-"""The big tank's motion tests as films drawn on the processor: no Unreal, no graphics card.
+"""The big tank's tests as films and stills drawn on the processor: no Unreal, no graphics card. For judging motion, shape and markings.
 
-    ~/.venvs/sm-aquarium/bin/python -m aquarium.tools.bigtank_film pass OUT.mp4 [from to]     # the first test: a manta comes in, banks and leaves; .png: one still
-    ... stroke OUT.mp4                                                              # one beat again and again from four sides, to judge the wing
-
-World: metres, the TV at z = 0, x to the viewer's right, the picture going away along -z. The set is bigtank_hall.py.
+    PY="taskset -c 14-19 nice -n 19 ~/.venvs/sm-aquarium/bin/python -m aquarium.tools.bigtank_film"
+    $PY tank OUT.mp4 south-screen [from to]      # through one TV's glass: the mantas as they behave (bigtank_behave.cast); .png: one still
+    $PY belly OUT.png [oceanic|reef]             # one animal's underside, straight on
 """
 from __future__ import annotations
 
-import functools
 import subprocess
 import sys
 
 import numpy as np
 from numba import njit
 
-from aquarium.tools import bigtank_hall as S
+from aquarium.tools import bigtank_behave as B
 from aquarium.tools import bigtank_manta as M
+from aquarium.tools import bigtank_manta_skin as K
+from aquarium.tools import bigtank_tank as T
 
 W, H, FPS, SS = 960, 540, 24, 2
-BL = 1.59                                                         # 3.0 m across the wings
-TOP, MID, LOW = (np.array(c) for c in ((.020, .30, .62), (.013, .19, .50), (.010, .10, .34)))
-LOSS = np.array([.34, .125, .11])                                 # per metre: red goes first
+_LIN = (np.arange(4096) / 4095) ** 2
+CURVE = np.where(_LIN <= .0031308, _LIN * 12.92, 1.055 * np.maximum(_LIN, 1e-9) ** (1 / 2.4) - .055) * 255
+NOISE = np.random.default_rng(0).uniform(0, 1, 1000003)
 
 
-@njit(cache=True)
-def draw(scr, dep, nor, col, faces, zb, out):
+@njit(cache=True, fastmath=True)
+def cover(scr, dep, faces, first, zb, ids, bary):
+    """Which face is seen at each point of the picture, and where on it."""
     h, w = zb.shape
-    for f in faces:
-        a, b, c = f
+    for n in range(len(faces)):
+        a, b, c = faces[n]
         if dep[a] < .05 or dep[b] < .05 or dep[c] < .05:
             continue
         ax, ay, bx, by, cx, cy = scr[a, 0], scr[a, 1], scr[b, 0], scr[b, 1], scr[c, 0], scr[c, 1]
@@ -41,17 +42,16 @@ def draw(scr, dep, nor, col, faces, zb, out):
                 px, py = x + .5, y + .5
                 u = ((bx - px) * (cy - py) - (by - py) * (cx - px)) / area
                 v = ((cx - px) * (ay - py) - (cy - py) * (ax - px)) / area
-                t = 1 - u - v
-                if u < 0 or v < 0 or t < 0:
+                if u < 0 or v < 0 or u + v > 1:
                     continue
-                q = u / dep[a] + v / dep[b] + t / dep[c]
+                q = u / dep[a] + v / dep[b] + (1 - u - v) / dep[c]
                 if q > zb[y, x]:
                     zb[y, x] = q
-                    for k in range(3):
-                        out[y, x, k] = (u * col[a, k] / dep[a] + v * col[b, k] / dep[b] + t * col[c, k] / dep[c]) / q
+                    ids[y, x] = first + n
+                    bary[y, x, 0], bary[y, x, 1] = u / dep[a] / q, v / dep[b] / q
 
 
-@njit(cache=True)
+@njit(cache=True, fastmath=True)
 def normals(P, F):
     out = np.zeros_like(P)
     for f in F:
@@ -65,111 +65,146 @@ def normals(P, F):
     return out
 
 
-@njit(cache=True)
-def finish(lin, zb, back, back_eye, loss, table, noise, ss, shift):
-    """`back` is at the final size. Haze over the animal, the average of each ss x ss block, the screen's curve and a moving dither."""
-    h, w = zb.shape[0] // ss, zb.shape[1] // ss
-    out = np.empty((h, w, 3), np.uint8)
-    n = len(noise)
+@njit(cache=True, fastmath=True)
+def caustic(x, z, t):
+    """The lamps' light through the moving surface: a loose bright net, soft at this depth."""
+    a = 1 - abs(2 * T.noise(x * 1.9 + t * .30, z * 1.9 - t * .22) - 1)
+    b = 1 - abs(2 * T.noise(x * 3.1 - t * .24 + 5, z * 3.1 + t * .33) - 1)
+    return .62 + 1.15 * a ** 4 + .55 * b ** 4
+
+
+@njit(cache=True, fastmath=True)
+def shade(out, first, ids, bary, P, N, F, C, flat, skin, maps, reliefs, across, axes, half, length, eye, t, light, water, loss):
+    """Colour every point that shows this animal: skin from its maps, relief as a tilt of the normal, lamps above, sand light below."""
+    h, w = ids.shape
+    mh, mw = maps.shape[1:3]
+    p, n, c = np.empty(3), np.empty(3), np.empty(3)
+    for y in range(h):
+        for x in range(w):
+            i = ids[y, x] - first
+            if i < 0 or i >= len(F):
+                continue
+            a, b, d = F[i]
+            u, v = bary[y, x]
+            q = 1 - u - v
+            for k in range(3):
+                p[k] = P[a, k] * u + P[b, k] * v + P[d, k] * q
+                n[k] = N[a, k] * u + N[b, k] * v + N[d, k] * q
+                c[k] = C[a, k] * u + C[b, k] * v + C[d, k] * q
+            s = skin[a]
+            if s >= 0:
+                fx = (flat[a, 0] * u + flat[b, 0] * v + flat[d, 0] * q + half) / (2 * half) * mw - .5
+                fz = (flat[a, 1] * u + flat[b, 1] * v + flat[d, 1] * q) / length * mh - .5
+                i0, j0 = min(max(int(fz), 1), mh - 3), min(max(int(fx), 1), mw - 3)
+                g, e = min(max(fz - i0, 0.0), 1.0), min(max(fx - j0, 0.0), 1.0)
+                for k in range(3):
+                    c[k] = (maps[s, i0, j0, k] * (1 - e) + maps[s, i0, j0 + 1, k] * e) * (1 - g) + (maps[s, i0 + 1, j0, k] * (1 - e) + maps[s, i0 + 1, j0 + 1, k] * e) * g
+                R = reliefs[s]
+                per = mw / (2 * half) * .5
+                gx = ((R[i0, j0 + 1] - R[i0, j0 - 1]) * (1 - e) + (R[i0, j0 + 2] - R[i0, j0]) * e) * per
+                gz = ((R[i0 + 1, j0] - R[i0 - 1, j0]) * (1 - g) + (R[i0 + 2, j0] - R[i0, j0]) * g) * per
+                for k in range(3):
+                    n[k] -= gx * axes[k, across[s]] + gz * axes[k, 2]
+            m = max(np.sqrt(n[0] ** 2 + n[1] ** 2 + n[2] ** 2), 1e-9)
+            vx, vy, vz = eye[0] - p[0], eye[1] - p[1], eye[2] - p[2]
+            far = np.sqrt(vx * vx + vy * vy + vz * vz)
+            face = (n[0] * vx + n[1] * vy + n[2] * vz) / (m * far)
+            if face < 0:
+                m, face = -m, -face
+            nx, ny, nz = n[0] / m, n[1] / m, n[2] / m
+            net = caustic(p[0], p[2], t)
+            sun = max(nx * .22 + ny * .93 + nz * .29, 0.0) * net
+            up = ny * .5 + .5
+            hx, hy, hz = vx / far + .22, vy / far + .93, vz / far + .29
+            gloss = max((nx * hx + ny * hy + nz * hz) / np.sqrt(hx * hx + hy * hy + hz * hz), 0.0) ** 26 * .05 * net
+            rim = (1 - face) ** 4 * .10
+            for k in range(3):
+                amb = (.26, .42, .50)[k] * up + (.30, .33, .30)[k] * (1 - up) * (.75 + .25 * net)
+                out[y, x, k] = (c[k] * (sun * 1.15 + amb) + gloss + rim * water[k]) * light[k]
+
+
+@njit(cache=True, fastmath=True)
+def finish(out, zb, back, veil, glass, loss, table, noise, ss, shift):
+    """`back` is at the final size. Haze over the animals by the water between, the average of each ss x ss block, the screen's curve, a moving dither."""
+    h, w = back.shape[:2]
+    pic = np.empty((h, w, 3), np.uint8)
+    size = len(noise)
     for y in range(h):
         for x in range(w):
             for k in range(3):
                 q = 0.0
                 for j in range(ss):
                     for i in range(ss):
-                        yy, xx = y * ss + j, x * ss + i
-                        z = zb[yy, xx]
+                        z = zb[y * ss + j, x * ss + i]
                         if z > 0:
-                            keep = np.exp(-loss[k] * max(1 / z - back_eye, 0.0))
-                            q += lin[yy, xx, k] * keep + back[y, x, k] * (1 - keep)
+                            keep = np.exp(-loss[k] * max(1 / z - glass, 0.0))
+                            q += out[y * ss + j, x * ss + i, k] * keep + veil[y, x, k] * (1 - keep)
                         else:
                             q += back[y, x, k]
                 q = min(max(q / (ss * ss), 0.0), 1.0)
-                out[y, x, k] = int(min(table[int(q ** .5 * 4095)] + noise[(y * w * 3 + x * 3 + k + shift) % n], 255.0))
-    return out
+                pic[y, x, k] = int(min(table[int(q ** .5 * 4095)] + noise[(y * w * 3 + x * 3 + k + shift) % size], 255.0))
+    return pic
 
 
-@functools.lru_cache(4)
-def water(h, w):
-    y = np.linspace(1, 0, h)[:, None, None]
-    c = np.where(y > .5, MID + (TOP - MID) * (y - .5) * 2, LOW + (MID - LOW) * y * 2)
-    x = np.linspace(-1, 1, w)[None, :, None]
-    return c * (1 + .16 * np.exp(-((x - .35) ** 2) / .5) * y)
+def kept(name, make, *sources):
+    """Arrays that take long to make, kept in ~/.cache/sm-bigtank until one of the source files changes. `make` returns a dict of arrays."""
+    import hashlib
+    from pathlib import Path
+    key = hashlib.sha1(b"".join(Path(f).read_bytes() for f in sources)).hexdigest()[:12]
+    path = Path.home() / ".cache" / "sm-bigtank" / f"{name}-{key}.npz"
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        new = path.with_name(f"{path.stem}.{hashlib.sha1(str(id(make)).encode()).hexdigest()[:6]}.part.npz")
+        np.savez(new, **make())
+        new.replace(path)
+    with np.load(path) as f:
+        return {k: f[k] for k in f.files}
 
 
-def ripple(P, t):
-    """Soft moving light from the surface: broad, as it is some metres down."""
-    x, z = P[:, 0] * 2.1, P[:, 2] * 2.1
-    a = sum(np.sin(x * np.cos(k) + z * np.sin(k) + t * (1.1 + .17 * i) + i * 2.4) for i, k in enumerate((.3, 1.2, 2.3, 3.7, 5.1)))
-    return np.clip(1 + .22 * a, .35, 2.2)
+class Skin:
+    """One kind of manta: its body and its maps. Any other animal offers the same: `mesh` (points, faces, colours, flat, skin: bigtank_manta.shape),
+    `maps` (n x h x w x 3, linear colour) and `relief` (n x h x w, body lengths), chosen by the mesh's `skin` (-1: plain, its `colours`); a point's `flat`
+    is its place on the map, -half..half across and 0..length along; `across`: which body axis runs across each map (0 right, 1 up)."""
+    half, length, across = M.HALF, K.LENGTH, np.array([0, 0])
+
+    def __init__(self, kind, nu=241, nv=84, px=2048):
+        self.mesh = M.shape(nu, nv, kind)
+
+        def make():
+            m = K.maps(kind, px)
+            return {"maps": np.stack([m["belly"][0], m["back"][0]]), "relief": np.stack([m["belly"][1], m["back"][1]])}
+        m = kept(f"manta-{kind}-{px}", make, K.__file__, M.__file__)
+        self.maps, self.relief = m["maps"], m["relief"]
 
 
-def light(P, N, C, t, eye):
-    view = eye - P
-    far = np.linalg.norm(view, axis=1, keepdims=True)
-    N = np.where((N * view).sum(1, keepdims=True) < 0, -N, N)
-    sun = np.array([.30, .92, .25])
-    lit = np.maximum(N @ sun, 0) * ripple(P, t) * 1.5
-    up = N[:, 1:2] * .5 + .5
-    amb = np.array([.10, .34, .52]) * up + np.array([.16, .34, .42]) * (1 - up)          # from below: the pale sand
-    c = C * (lit[:, None] * np.array([.55, .95, 1.0]) + amb * 1.25)
-    rim = (1 - np.abs((N * view).sum(1, keepdims=True)) / far) ** 4
-    return c + rim * .05 * MID
-
-
-def look(P, eye, pane, size):
-    """Points -> place in the picture and depth."""
-    w, h = size
-    k = eye[2] - P[:, 2]
-    s = eye[2] / np.maximum(k, 1e-3)
-    return np.stack([((eye[0] + (P[:, 0] - eye[0]) * s) / pane + .5) * w, (.5 - (eye[1] + (P[:, 1] - eye[1]) * s) / (pane * h / w)) * h], 1), k
-
-
-def frame(P, F, C, t, eye, pane, size):
-    """One animal in plain water, close to: to judge its body."""
-    w, h = size
-    scr, k = look(P, eye, pane, size)
-    out, zb = np.empty((h, w, 3)), np.zeros((h, w))
-    draw(scr, k, P, light(P, normals(P, F), C, t, eye), F, zb, out)
-    return finish(out, zb, water(h // SS, w // SS), eye[2], LOSS, CURVE, NOISE, SS, int(t * 7919 * FPS))
-
-
-class Set:
-    """The hall and the tank; the rocks are drawn once."""
-
-    def __init__(self, size):
-        self.size, self.eye = size, np.array([0, 0, S.EYE_Z])
-        P, F, C = S.rocks()
-        w, h = size
-        self.out, self.zb = np.empty((h, w, 3)), np.zeros((h, w))
-        self.add(self.out, self.zb, P, F, C, 0)
-
-    def add(self, out, zb, P, F, C, t):
-        scr, k = look(P, self.eye, S.PANE, self.size)
-        draw(scr, k, P, light(P, normals(P, F), C, t, self.eye) * S.LIGHT, F, zb, out)
-
-    def frame(self, things, t):
-        out, zb = self.out.copy(), self.zb.copy()
-        for P, F, C in things:
-            self.add(out, zb, P, F, C, t)
-        back, hall = S.background((self.size[0] // SS, self.size[1] // SS), t)
-        zb[hall.repeat(SS, 0).repeat(SS, 1) > 0] = 0
-        return finish(out, zb, back, S.GLASS, S.LOSS, CURVE, NOISE, SS, int(t * 7919 * FPS))
-
-
-_LIN = (np.arange(4096) / 4095) ** 2
-CURVE = np.where(_LIN <= .0031308, _LIN * 12.92, 1.055 * np.maximum(_LIN, 1e-9) ** (1 / 2.4) - .055) * 255
-NOISE = np.random.default_rng(0).uniform(0, 1, 1000003)
+def picture(things, pane, t, floor, size=(W, H)):
+    """things: (Skin, points now in the tank, body axes as columns right, up, tail)."""
+    w, h = size[0] * SS, size[1] * SS
+    eye, mid, width = pane["eye"], pane["mid"], pane["width"]
+    out, zb, ids, bary = np.empty((h, w, 3)), np.zeros((h, w)), np.full((h, w), -1), np.empty((h, w, 2))
+    first, rows = 0, []
+    for skin, P, axes in things:
+        F = skin.mesh["faces"]
+        k = eye[2] - P[:, 2]
+        s = eye[2] / np.maximum(k, 1e-3)
+        scr = np.stack([((eye[0] + (P[:, 0] - eye[0]) * s - mid[0]) / width + .5) * w, (.5 - (eye[1] + (P[:, 1] - eye[1]) * s - mid[1]) / (width * h / w)) * h], 1)
+        cover(scr, k, F, first, zb, ids, bary)
+        rows.append((first, skin, P, axes))
+        first += len(F)
+    for first, skin, P, axes in rows:
+        m = skin.mesh
+        shade(out, first, ids, bary, P, normals(P, m["faces"]), m["faces"], m["colours"], m["flat"], m["skin"], skin.maps, skin.relief, skin.across, axes,
+              skin.half, skin.length, eye, t, T.LIGHT, T.WATER, T.LOSS)
+    return finish(out, zb, *T.background(size, t, pane, floor), eye[2], T.LOSS, CURVE, NOISE, SS, int(t * 7919 * FPS))
 
 
 class Film:
     def __init__(self, path, size=(W, H)):
-        self.size = size
         self.p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{size[0]}x{size[1]}", "-r", str(FPS),
                                    "-i", "-", "-c:v", "libx264", "-threads", "1", "-crf", "17", "-preset", "fast", "-pix_fmt", "yuv420p", path], stdin=subprocess.PIPE)
 
-    def add(self, picture):
-        self.p.stdin.write(picture.tobytes())
+    def add(self, pic):
+        self.p.stdin.write(pic.tobytes())
 
     def close(self):
         self.p.stdin.close()
@@ -177,113 +212,36 @@ class Film:
             raise SystemExit("ffmpeg failed")
 
 
-def turn(yaw, pitch, bank):
-    """Body axes as columns (right, up, tail) from heading (0 = away from the viewer), nose up, and bank (right wing down)."""
-    cy, sy, cp, sp, cb, sb = np.cos(yaw), np.sin(yaw), np.cos(pitch), np.sin(pitch), np.cos(bank), np.sin(bank)
-    A = np.array([[cy, 0, -sy], [0, 1, 0], [sy, 0, cy]])           # yaw to the right for a positive angle
-    B = np.array([[1, 0, 0], [0, cp, -sp], [0, sp, cp]])
-    C = np.array([[cb, sb, 0], [-sb, cb, 0], [0, 0, 1]])
-    return A @ B @ C
-
-
-class Swimmer:
-    """The manta's own motion: steered by a wanted turn and climb, everything else follows from the stroke."""
-
-    def __init__(self, pos, yaw, speed=.72):
-        self.pos, self.yaw, self.pitch, self.bank = np.array(pos, float), yaw, 0.0, 0.0
-        self.w = self.phase = self.held = self.hold = self.climb = 0.0
-        self.base, self.speed = speed, speed
-
-    def step(self, dt, want, climb, glide):
-        self.w += (np.clip(want, -.42, .42) - self.w) * dt / 1.1
-        self.climb += (climb - self.climb) * dt / 1.6
-        # a glide starts only at the top of a stroke, and the next stroke starts from there
-        top = min(self.phase % 1, 1 - self.phase % 1) < .02
-        self.hold = 1.0 if glide and (top or self.hold) else 0.0
-        self.held += (self.hold - self.held) * dt / .55
-        f = M.beat_hz(self.speed / BL)
-        self.phase += f * dt * (1 - self.hold)
-        _, down = M._swing(self.phase)
-        push = (.13 * max(down, 0) + .07 * max(-down, 0)) * (1 - self.held)
-        self.speed += (push - .055 * (self.speed / self.base) ** 2) * dt * 1.0
-        self.yaw += self.w * dt
-        self.bank += (1.75 * self.w - self.bank) * dt / .7           # about 40 degrees in a hard turn, into the turn
-        self.pitch = self.climb + np.radians(3.0) * down * (1 - self.held)
-        d = np.array([np.sin(self.yaw) * np.cos(self.climb), np.sin(self.climb), -np.cos(self.yaw) * np.cos(self.climb)])
-        self.pos = self.pos + d * self.speed * dt
-        heave = -.030 * M._swing(self.phase - .10)[0] * (1 - self.held) * BL        # the body goes up as the wings go down
-        return self.pos + [0, heave, 0]
-
-    def body(self, P):
-        lean = np.clip(self.w / .42, -1, 1) * .26                 # the outer wing sweeps 1.7 times the inner
-        return M.stroke(P, self.phase, 1 + lean, 1 - lean, self.held) * BL
-
-
-def route(t):
-    """The first test's steering: wanted turn (rad/s, right is positive), climb (rad), and whether to glide."""
-    want = np.interp(t, [0, 7.0, 8.4, 14.8, 16.8, 30], [.02, .02, -.36, -.36, -.03, 0])
-    climb = np.interp(t, [0, 4, 8, 11, 16, 22], [-.03, -.03, .05, .10, .08, .02])
-    return want, climb, 2.0 < t < 5.0 or 10.5 < t < 14.5 or 21 < t < 25
-
-
-class Jacks:
-    """Trevally in a loose file: each on the same slow curve, a little apart. Scale and life only, not their real model."""
-
-    def __init__(self, n=34, seed=2):
-        r = np.random.default_rng(seed)
-        self.late, self.off = np.sort(r.uniform(0, 15, n)), r.normal(0, 1, (n, 3)) * [.4, .55, 1.1]
-        self.size, self.beat = r.uniform(.48, .72, n), r.uniform(1.3, 1.9, n)
-        self.mesh = S.jack()
-
-    def at(self, t):
-        a = .062 * (t - self.late) + 2.35
-        return np.stack([-9.5 * np.cos(a) + 1.0, 1.15 + .35 * np.sin(2 * a + 1), S.Z - 9.5 - 4.5 * np.sin(a)], 1) + self.off
-
-    def draw(self, t):
-        p, q = self.at(t), self.at(t + .1)
-        P, F, C = self.mesh
-        parts = []
-        for i in range(len(p)):
-            d = q[i] - p[i]
-            s = P[:, 2] + .5
-            V = P + np.stack([.09 * s ** 2 * np.sin(2 * np.pi * (self.beat[i] * t + i * .37 - .8 * s)), 0 * s, 0 * s], 1)
-            parts.append(V * self.size[i] @ turn(np.arctan2(d[0], -d[2]), np.arcsin(np.clip(d[1] / np.linalg.norm(d), -1, 1)) * .5, 0).T + p[i])
-        n = len(P)
-        return np.concatenate(parts), np.concatenate([F + n * i for i in range(len(p))]).astype(np.int32), np.tile(C, (len(p), 1))
+def save(pic, path):
+    from PIL import Image
+    Image.fromarray(pic).save(path)
 
 
 def main():
-    kind, path = sys.argv[1], sys.argv[2]
-    first, last = (int(FPS * float(x)) for x in (sys.argv[3:5] if len(sys.argv) > 4 else (0, 28)))
-    P, F, C = M.shape(181, 60)
-    size = (W * SS, H * SS)
+    kind, path, rest = sys.argv[1], sys.argv[2], sys.argv[3:]
+    panes, floor = T.panes()
+    if kind == "belly":
+        skin = Skin(rest[0] if rest else "reef", 361, 130)
+        axes = B.turn(np.pi + .07, np.radians(82), 0)               # climbing the glass: its underside to the viewer
+        P = M.stroke(skin.mesh["points"], 0, held=1) * 1.59
+        pane = {"eye": np.array([0, 0, 2.5]), "mid": np.zeros(3), "width": 1.65}
+        return save(picture([(skin, P @ axes.T + [0, -.05, -2.6], axes)], pane, 1.0, floor, (1280, 720)), path)
+    pane = panes[rest[0]]
+    first, last = (int(FPS * float(x)) for x in (rest[1:3] if len(rest) > 2 else (0, 40)))
+    mantas, skins = B.cast([p["mid"][0] for p in panes.values()]), {}
     film = Film(path) if path.endswith(".mp4") else None
-    if kind == "stroke":
-        for i in range(first, last):
-            Q = M.stroke(P, i / FPS * .30) * BL
-            tiles = []
-            for yaw, tilt in ((np.pi, 0), (np.pi / 2, 0), (np.radians(145), .35), (np.radians(60), -.5)):
-                a, b = np.cos(tilt), np.sin(tilt)
-                V = Q @ turn(yaw, 0, 0).T @ np.array([[1, 0, 0], [0, a, b], [0, -b, a]])
-                tiles.append(frame(V + [0, 0, -3.2], F, C, i / FPS, np.array([0, 0, 2.0]), 1.66, (size[0] // 2, size[1] // 2)))
-            film.add(np.concatenate([np.concatenate(tiles[:2], 1), np.concatenate(tiles[2:], 1)]))
-        return film.close()
-    tank, jacks, sub = Set(size), Jacks(), 4
-    s = Swimmer((-5.6, .25, S.Z - 7.2), np.radians(118))
-    far = Swimmer((8.5, 1.5, S.Z - 15), np.radians(-97), .66)                    # a second one, deep in the tank
     for i in range(last):
-        t = i / FPS
-        for _ in range(sub):
-            at = s.step(1 / FPS / sub, *route(t))
-            deep = far.step(1 / FPS / sub, .015, .0, 8 < t < 13)
+        for m in mantas:
+            for _ in range(2):
+                m.step(1 / FPS / 2)
         if i < first:
             continue
-        picture = tank.frame([(s.body(P) @ turn(s.yaw, s.pitch, s.bank).T + at, F, C),
-                              (far.body(P) @ turn(far.yaw, far.pitch, far.bank).T + deep, F, C), jacks.draw(t)], t)
-        if film is None:                                           # a still: the first moment asked for
-            from PIL import Image
-            return Image.fromarray(picture).save(path)
-        film.add(picture)
+        for m in mantas:
+            skins.setdefault(m.kind, Skin(m.kind))
+        pic = picture([(skins[m.kind], m.body(skins[m.kind].mesh["points"]), m.A) for m in mantas], pane, i / FPS, floor)
+        if film is None:
+            return save(pic, path)
+        film.add(pic)
     film.close()
 
 
