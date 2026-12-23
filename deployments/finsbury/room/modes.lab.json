@@ -1,0 +1,89 @@
+{
+  "default": "gallery",
+  "modes": {
+    "gallery": {
+      "label": "Normal",
+      "state": {
+        "screens": "art",
+        "page": true,
+        "sensor_mask": "follow"
+      }
+    },
+    "live-test": {
+      "label": "Live test (devtest)",
+      "state": {
+        "show.mic": {
+          "set": true,
+          "restore": true
+        },
+        "show.ai": {
+          "set": true,
+          "restore": true
+        },
+        "page": true,
+        "page.devtest.timed_reload": false,
+        "sensor_mask": "follow",
+        "screens": {
+          "live": {
+            "auto": true,
+            "transitions": {
+              "in": "crossfade-3s",
+              "out": "crossfade-3s"
+            }
+          }
+        }
+      }
+    },
+    "fireside": {
+      "label": "Fireside",
+      "icon": "flame",
+      "_note": "A log fire on devtest and nothing else, as the drawing room's Fireside (owner, 23 Dec: \"live mode is per room (or per screen) not global\"). Its sound is wherever ambience.fire says, the screen itself unless the drawing room's mode has set it.",
+      "state": {
+        "page": false,
+        "sensor_mask": "suspended",
+        "screens": {
+          "live": {
+            "scene": "log-fire",
+            "auto": false,
+            "transitions": {
+              "in": "crossfade-3s",
+              "out": "crossfade-3s"
+            }
+          }
+        }
+      }
+    },
+    "aquarium": {
+      "label": "Aquarium",
+      "icon": "fish",
+      "_note": "The renderer's aquarium scene on devtest and nothing else.",
+      "state": {
+        "page": false,
+        "sensor_mask": "suspended",
+        "screens": {
+          "live": {
+            "scene": "aquarium-reef",
+            "auto": false,
+            "transitions": {
+              "in": "crossfade-3s",
+              "out": "crossfade-3s"
+            },
+            "profile": "hevc-1440p60"
+          }
+        }
+      }
+    }
+  },
+  "transitions": [
+    {
+      "from": "*",
+      "to": "*",
+      "steps": [
+        "sensor_mask",
+        "page",
+        "screens",
+        "rest"
+      ]
+    }
+  ]
+}

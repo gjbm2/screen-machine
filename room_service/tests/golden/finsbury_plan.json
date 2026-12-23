@@ -2,10 +2,10 @@
  "ambient": {
   "body": {
    "draft": false,
-   "from": null,
+   "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "6e0ed7a06272",
+   "revision": "75d737dc5632",
    "steps": [
     {
      "action": "set suspended",
@@ -38,19 +38,9 @@
      "value": false
     },
     {
-     "action": "set false",
-     "detail": "",
-     "id": "i3",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "page.devtest.timed_reload",
-     "value": false
-    },
-    {
      "action": "set Chill \u00b7 listening, put back afterwards",
      "detail": "",
-     "id": "i4",
+     "id": "i3",
      "kind": "set",
      "status": "pending",
      "step": 2,
@@ -63,7 +53,7 @@
     {
      "action": "set Mic listens, put back afterwards",
      "detail": "",
-     "id": "i5",
+     "id": "i4",
      "kind": "set",
      "status": "pending",
      "step": 2,
@@ -73,7 +63,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "no adapter",
-     "id": "i6",
+     "id": "i5",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -84,7 +74,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "no adapter",
-     "id": "i7",
+     "id": "i6",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -95,7 +85,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "no adapter",
-     "id": "i8",
+     "id": "i7",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -106,7 +96,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "no adapter",
-     "id": "i9",
+     "id": "i8",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -117,7 +107,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "",
-     "id": "i10",
+     "id": "i9",
      "kind": "set",
      "status": "pending",
      "step": 3,
@@ -127,7 +117,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "",
-     "id": "i11",
+     "id": "i10",
      "kind": "set",
      "status": "pending",
      "step": 3,
@@ -137,7 +127,7 @@
     {
      "action": "set hdmi, put back afterwards",
      "detail": "no adapter",
-     "id": "i12",
+     "id": "i11",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -148,7 +138,7 @@
     {
      "action": "set hdmi, put back afterwards",
      "detail": "no adapter",
-     "id": "i13",
+     "id": "i12",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -159,7 +149,7 @@
     {
      "action": "set live:#modes:ambient",
      "detail": "",
-     "id": "i14",
+     "id": "i13",
      "kind": "set",
      "status": "pending",
      "step": 4,
@@ -179,7 +169,7 @@
     {
      "action": "set live:#modes:ambient",
      "detail": "",
-     "id": "i15",
+     "id": "i14",
      "kind": "set",
      "status": "pending",
      "step": 4,
@@ -199,7 +189,7 @@
     {
      "action": "set stopped",
      "detail": "no adapter",
-     "id": "i16",
+     "id": "i15",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -208,22 +198,13 @@
      "value": "stopped"
     },
     {
-     "action": "set art",
-     "detail": "",
-     "id": "i17",
-     "kind": "set",
-     "status": "pending",
-     "step": 6,
-     "subsystem": "screens.devtest",
-     "value": "art"
-    },
-    {
      "action": "set room light 20-100%, put back afterwards",
      "detail": "",
-     "id": "i18",
+     "id": "i16",
      "kind": "set",
      "status": "pending",
      "step": 6,
+     "stored": 100,
      "subsystem": "brightness.screens",
      "value": {
       "follow": "sensor",
@@ -233,49 +214,9 @@
      }
     },
     {
-     "action": "set off",
-     "detail": "",
-     "id": "i19",
-     "kind": "set",
-     "status": "pending",
-     "step": 6,
-     "subsystem": "plug.smart-plug-hazer",
-     "value": "off"
-    },
-    {
-     "action": "set on",
-     "detail": "",
-     "id": "i20",
-     "kind": "set",
-     "status": "pending",
-     "step": 6,
-     "subsystem": "plug.smart-plug-a-xmas-lights",
-     "value": "on"
-    },
-    {
-     "action": "set on",
-     "detail": "",
-     "id": "i21",
-     "kind": "set",
-     "status": "pending",
-     "step": 6,
-     "subsystem": "plug.gigbar-ne",
-     "value": "on"
-    },
-    {
-     "action": "set on",
-     "detail": "",
-     "id": "i22",
-     "kind": "set",
-     "status": "pending",
-     "step": 6,
-     "subsystem": "plug.gigbar-se",
-     "value": "on"
-    },
-    {
      "action": "set AI listens, put back afterwards",
      "detail": "",
-     "id": "i23",
+     "id": "i17",
      "kind": "set",
      "status": "pending",
      "step": 6,
@@ -285,7 +226,7 @@
     {
      "action": "signal info",
      "detail": "",
-     "id": "i24",
+     "id": "i18",
      "kind": "signal",
      "status": "pending",
      "step": 7,
@@ -294,19 +235,17 @@
    ],
    "to": "ambient",
    "transition": 0,
-   "via": [
-    "gallery"
-   ]
+   "via": []
   },
   "status": 200
  },
  "disco": {
   "body": {
    "draft": false,
-   "from": null,
+   "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "6e0ed7a06272",
+   "revision": "75d737dc5632",
    "steps": [
     {
      "action": "set suspended",
@@ -339,32 +278,39 @@
      "value": false
     },
     {
-     "action": "set false",
+     "action": "set Disco \u00b7 listening \u00b7 fine-tuned, put back afterwards",
      "detail": "",
      "id": "i3",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "page.devtest.timed_reload",
-     "value": false
-    },
-    {
-     "action": "set Disco \u00b7 listening, put back afterwards",
-     "detail": "",
-     "id": "i4",
      "kind": "set",
      "status": "pending",
      "step": 2,
      "subsystem": "show.main",
      "value": {
       "listening": true,
+      "overrides": {
+       "drive_floor": 0.85,
+       "energy": [
+        0.9,
+        1.0
+       ],
+       "haze": "thick",
+       "haze_follows": false,
+       "level": [
+        0.9,
+        1.0
+       ],
+       "motion": [
+        0.75,
+        1.0
+       ]
+      },
       "vibe": "disco"
      }
     },
     {
      "action": "set Mic listens, put back afterwards",
      "detail": "",
-     "id": "i5",
+     "id": "i4",
      "kind": "set",
      "status": "pending",
      "step": 2,
@@ -374,10 +320,13 @@
     {
      "action": "set {\"scene_tags\":[\"modes:disco\"]}, put back afterwards",
      "detail": "",
-     "id": "i6",
+     "id": "i5",
      "kind": "set",
      "status": "pending",
      "step": 2,
+     "stored": {
+      "scene_tags": []
+     },
      "subsystem": "director.light_scenes",
      "value": {
       "scene_tags": [
@@ -388,27 +337,29 @@
     {
      "action": "set true, put back afterwards",
      "detail": "",
-     "id": "i7",
+     "id": "i6",
      "kind": "set",
      "status": "pending",
      "step": 2,
+     "stored": false,
      "subsystem": "director.glitterball",
      "value": true
     },
     {
      "action": "set true, put back afterwards",
      "detail": "",
-     "id": "i8",
+     "id": "i7",
      "kind": "set",
      "status": "pending",
      "step": 2,
+     "stored": false,
      "subsystem": "director.pinspots",
      "value": true
     },
     {
      "action": "set dmx, put back afterwards",
      "detail": "no adapter",
-     "id": "i9",
+     "id": "i8",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -419,7 +370,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "no adapter",
-     "id": "i10",
+     "id": "i9",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -430,7 +381,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "no adapter",
-     "id": "i11",
+     "id": "i10",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -441,7 +392,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "no adapter",
-     "id": "i12",
+     "id": "i11",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -452,7 +403,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "",
-     "id": "i13",
+     "id": "i12",
      "kind": "set",
      "status": "pending",
      "step": 3,
@@ -462,7 +413,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "",
-     "id": "i14",
+     "id": "i13",
      "kind": "set",
      "status": "pending",
      "step": 3,
@@ -472,7 +423,7 @@
     {
      "action": "set hdmi, put back afterwards",
      "detail": "no adapter",
-     "id": "i15",
+     "id": "i14",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -483,7 +434,7 @@
     {
      "action": "set hdmi, put back afterwards",
      "detail": "no adapter",
-     "id": "i16",
+     "id": "i15",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -494,7 +445,7 @@
     {
      "action": "set 50, put back afterwards",
      "detail": "no adapter",
-     "id": "i17",
+     "id": "i16",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -505,7 +456,7 @@
     {
      "action": "set live:director",
      "detail": "",
-     "id": "i18",
+     "id": "i17",
      "kind": "set",
      "status": "pending",
      "step": 4,
@@ -539,7 +490,7 @@
     {
      "action": "set live:director",
      "detail": "",
-     "id": "i19",
+     "id": "i18",
      "kind": "set",
      "status": "pending",
      "step": 4,
@@ -573,7 +524,7 @@
     {
      "action": "set spinning",
      "detail": "no adapter",
-     "id": "i20",
+     "id": "i19",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -582,89 +533,31 @@
      "value": "spinning"
     },
     {
-     "action": "set art",
+     "action": "set 55%, put back afterwards",
+     "detail": "",
+     "id": "i20",
+     "kind": "set",
+     "status": "pending",
+     "step": 6,
+     "stored": 100,
+     "subsystem": "brightness.screens",
+     "value": 55
+    },
+    {
+     "action": "set true, put back afterwards",
      "detail": "",
      "id": "i21",
      "kind": "set",
      "status": "pending",
      "step": 6,
-     "subsystem": "screens.devtest",
-     "value": "art"
-    },
-    {
-     "action": "set 55%, put back afterwards",
-     "detail": "",
-     "id": "i22",
-     "kind": "set",
-     "status": "pending",
-     "step": 6,
-     "subsystem": "brightness.screens",
-     "value": 55
-    },
-    {
-     "action": "set 35%, put back afterwards",
-     "detail": "",
-     "id": "i23",
-     "kind": "set",
-     "status": "pending",
-     "step": 6,
-     "subsystem": "brightness.lamps",
-     "value": 35
-    },
-    {
-     "action": "set true, put back afterwards",
-     "detail": "",
-     "id": "i24",
-     "kind": "set",
-     "status": "pending",
-     "step": 6,
+     "stored": false,
      "subsystem": "director.xmas-lights",
      "value": true
     },
     {
-     "action": "set on",
-     "detail": "",
-     "id": "i25",
-     "kind": "set",
-     "status": "pending",
-     "step": 6,
-     "subsystem": "plug.smart-plug-hazer",
-     "value": "on"
-    },
-    {
-     "action": "set on",
-     "detail": "",
-     "id": "i26",
-     "kind": "set",
-     "status": "pending",
-     "step": 6,
-     "subsystem": "plug.smart-plug-a-xmas-lights",
-     "value": "on"
-    },
-    {
-     "action": "set on",
-     "detail": "",
-     "id": "i27",
-     "kind": "set",
-     "status": "pending",
-     "step": 6,
-     "subsystem": "plug.gigbar-ne",
-     "value": "on"
-    },
-    {
-     "action": "set on",
-     "detail": "",
-     "id": "i28",
-     "kind": "set",
-     "status": "pending",
-     "step": 6,
-     "subsystem": "plug.gigbar-se",
-     "value": "on"
-    },
-    {
      "action": "set AI listens, put back afterwards",
      "detail": "",
-     "id": "i29",
+     "id": "i22",
      "kind": "set",
      "status": "pending",
      "step": 6,
@@ -674,7 +567,7 @@
     {
      "action": "set low",
      "detail": "no adapter",
-     "id": "i30",
+     "id": "i23",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -685,7 +578,7 @@
     {
      "action": "set on, put back afterwards",
      "detail": "no adapter",
-     "id": "i31",
+     "id": "i24",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -696,7 +589,7 @@
     {
      "action": "set white, put back afterwards",
      "detail": "no adapter",
-     "id": "i32",
+     "id": "i25",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -707,7 +600,7 @@
     {
      "action": "set 8, put back afterwards",
      "detail": "no adapter",
-     "id": "i33",
+     "id": "i26",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -718,7 +611,7 @@
     {
      "action": "set off, put back afterwards",
      "detail": "no adapter",
-     "id": "i34",
+     "id": "i27",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -729,7 +622,7 @@
     {
      "action": "signal info",
      "detail": "",
-     "id": "i35",
+     "id": "i28",
      "kind": "signal",
      "status": "pending",
      "step": 7,
@@ -738,84 +631,22 @@
    ],
    "to": "disco",
    "transition": 0,
-   "via": [
-    "gallery"
-   ]
+   "via": []
   },
   "status": 200
  },
  "event": {
   "body": {
    "draft": false,
-   "from": null,
+   "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "6e0ed7a06272",
+   "revision": "75d737dc5632",
    "steps": [
-    {
-     "action": "set art",
-     "detail": "",
-     "id": "i0",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "screens.north-screen",
-     "value": "art"
-    },
-    {
-     "action": "set art",
-     "detail": "",
-     "id": "i1",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "screens.south-screen",
-     "value": "art"
-    },
-    {
-     "action": "set art",
-     "detail": "",
-     "id": "i2",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "screens.devtest",
-     "value": "art"
-    },
-    {
-     "action": "set true",
-     "detail": "",
-     "id": "i3",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "page.north-screen.timed_reload",
-     "value": true
-    },
-    {
-     "action": "set true",
-     "detail": "",
-     "id": "i4",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "page.south-screen.timed_reload",
-     "value": true
-    },
-    {
-     "action": "set true",
-     "detail": "",
-     "id": "i5",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "page.devtest.timed_reload",
-     "value": true
-    },
     {
      "action": "set 7%",
      "detail": "",
-     "id": "i6",
+     "id": "i0",
      "kind": "set",
      "status": "pending",
      "step": 1,
@@ -825,77 +656,18 @@
     {
      "action": "set 40%, put back afterwards",
      "detail": "",
-     "id": "i7",
+     "id": "i1",
      "kind": "set",
      "status": "pending",
      "step": 1,
+     "stored": 100,
      "subsystem": "brightness.lamps",
      "value": 40
     },
     {
-     "action": "set false",
-     "detail": "",
-     "id": "i8",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "director.glitterball",
-     "value": false
-    },
-    {
-     "action": "set false",
-     "detail": "",
-     "id": "i9",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "director.pinspots",
-     "value": false
-    },
-    {
-     "action": "set on",
-     "detail": "",
-     "id": "i10",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "plug.smart-plug-hazer",
-     "value": "on"
-    },
-    {
-     "action": "set on",
-     "detail": "",
-     "id": "i11",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "plug.smart-plug-a-xmas-lights",
-     "value": "on"
-    },
-    {
-     "action": "set on",
-     "detail": "",
-     "id": "i12",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "plug.gigbar-ne",
-     "value": "on"
-    },
-    {
-     "action": "set on",
-     "detail": "",
-     "id": "i13",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "plug.gigbar-se",
-     "value": "on"
-    },
-    {
      "action": "set dmx, put back afterwards",
      "detail": "",
-     "id": "i14",
+     "id": "i2",
      "kind": "set",
      "status": "pending",
      "step": 1,
@@ -905,7 +677,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "",
-     "id": "i15",
+     "id": "i3",
      "kind": "set",
      "status": "pending",
      "step": 1,
@@ -915,7 +687,7 @@
     {
      "action": "set Dinner \u00b7 listening \u00b7 fine-tuned, put back afterwards",
      "detail": "",
-     "id": "i16",
+     "id": "i4",
      "kind": "set",
      "status": "pending",
      "step": 1,
@@ -938,7 +710,7 @@
     {
      "action": "set Mic listens, put back afterwards",
      "detail": "",
-     "id": "i17",
+     "id": "i5",
      "kind": "set",
      "status": "pending",
      "step": 1,
@@ -948,7 +720,7 @@
     {
      "action": "set AI off",
      "detail": "",
-     "id": "i18",
+     "id": "i6",
      "kind": "set",
      "status": "pending",
      "step": 1,
@@ -958,7 +730,7 @@
     {
      "action": "set 25, put back afterwards",
      "detail": "no adapter",
-     "id": "i19",
+     "id": "i7",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -969,7 +741,7 @@
     {
      "action": "set {\"spotify_link\":\"https://open.spotify.com/playlist/3FGA5lwsZWBGJfc9boTzPb\"}",
      "detail": "no adapter",
-     "id": "i20",
+     "id": "i8",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -982,7 +754,7 @@
     {
      "action": "set stopped",
      "detail": "no adapter",
-     "id": "i21",
+     "id": "i9",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -993,7 +765,7 @@
     {
      "action": "set off, put back afterwards",
      "detail": "no adapter",
-     "id": "i22",
+     "id": "i10",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -1004,7 +776,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "no adapter",
-     "id": "i23",
+     "id": "i11",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -1015,7 +787,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "no adapter",
-     "id": "i24",
+     "id": "i12",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -1026,7 +798,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "no adapter",
-     "id": "i25",
+     "id": "i13",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -1037,7 +809,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "no adapter",
-     "id": "i26",
+     "id": "i14",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -1048,7 +820,7 @@
     {
      "action": "signal info",
      "detail": "",
-     "id": "i27",
+     "id": "i15",
      "kind": "signal",
      "status": "pending",
      "step": 2,
@@ -1057,187 +829,17 @@
    ],
    "to": "event",
    "transition": 2,
-   "via": [
-    "gallery"
-   ]
+   "via": []
   },
   "status": 200
  },
- "gallery": {
+ "fireside": {
   "body": {
    "draft": false,
-   "from": null,
+   "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "6e0ed7a06272",
-   "steps": [
-    {
-     "action": "set art",
-     "detail": "",
-     "id": "i0",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "screens.north-screen",
-     "value": "art"
-    },
-    {
-     "action": "set art",
-     "detail": "",
-     "id": "i1",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "screens.south-screen",
-     "value": "art"
-    },
-    {
-     "action": "set art",
-     "detail": "",
-     "id": "i2",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "screens.devtest",
-     "value": "art"
-    },
-    {
-     "action": "set true",
-     "detail": "",
-     "id": "i3",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "page.north-screen.timed_reload",
-     "value": true
-    },
-    {
-     "action": "set true",
-     "detail": "",
-     "id": "i4",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "page.south-screen.timed_reload",
-     "value": true
-    },
-    {
-     "action": "set true",
-     "detail": "",
-     "id": "i5",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "page.devtest.timed_reload",
-     "value": true
-    },
-    {
-     "action": "set follow",
-     "detail": "",
-     "id": "i6",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "sensor_mask.main",
-     "value": "follow"
-    },
-    {
-     "action": "set off",
-     "detail": "",
-     "id": "i7",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "plug.smart-plug-hazer",
-     "value": "off"
-    },
-    {
-     "action": "set on",
-     "detail": "",
-     "id": "i8",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "plug.smart-plug-a-xmas-lights",
-     "value": "on"
-    },
-    {
-     "action": "set off",
-     "detail": "",
-     "id": "i9",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "plug.gigbar-ne",
-     "value": "off"
-    },
-    {
-     "action": "set off",
-     "detail": "",
-     "id": "i10",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "plug.gigbar-se",
-     "value": "off"
-    },
-    {
-     "action": "set off",
-     "detail": "",
-     "id": "i11",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "light.par-left",
-     "value": "off"
-    },
-    {
-     "action": "set off",
-     "detail": "",
-     "id": "i12",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "light.par-right",
-     "value": "off"
-    },
-    {
-     "action": "set AI off",
-     "detail": "",
-     "id": "i13",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "show.ai",
-     "value": false
-    },
-    {
-     "action": "set stopped",
-     "detail": "no adapter",
-     "id": "i14",
-     "kind": "set",
-     "reason": "unavailable",
-     "status": "skipped",
-     "step": 1,
-     "subsystem": "mirror_ball.main",
-     "value": "stopped"
-    }
-   ],
-   "to": "gallery",
-   "transition": 2,
-   "via": [
-    "gallery"
-   ]
-  },
-  "status": 200
- },
- "karaoke": {
-  "body": {
-   "draft": false,
-   "from": null,
-   "notes": {},
-   "reapply": false,
-   "revision": "6e0ed7a06272",
+   "revision": "75d737dc5632",
    "steps": [
     {
      "action": "set suspended",
@@ -1270,19 +872,285 @@
      "value": false
     },
     {
-     "action": "set false",
-     "detail": "",
+     "action": "set {\"on\":true,\"bri\":12,\"mirek\":500}, put back afterwards",
+     "detail": "no adapter",
      "id": "i3",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "hue.ne",
+     "value": {
+      "bri": 12,
+      "mirek": 500,
+      "on": true
+     }
+    },
+    {
+     "action": "set {\"on\":true,\"bri\":12,\"mirek\":500}, put back afterwards",
+     "detail": "no adapter",
+     "id": "i4",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "hue.nw",
+     "value": {
+      "bri": 12,
+      "mirek": 500,
+      "on": true
+     }
+    },
+    {
+     "action": "set {\"on\":true,\"bri\":12,\"mirek\":500}, put back afterwards",
+     "detail": "no adapter",
+     "id": "i5",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "hue.se",
+     "value": {
+      "bri": 12,
+      "mirek": 500,
+      "on": true
+     }
+    },
+    {
+     "action": "set {\"on\":true,\"bri\":12,\"mirek\":500}, put back afterwards",
+     "detail": "no adapter",
+     "id": "i6",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "hue.sw",
+     "value": {
+      "bri": 12,
+      "mirek": 500,
+      "on": true
+     }
+    },
+    {
+     "action": "set off",
+     "detail": "",
+     "id": "i7",
+     "kind": "set",
+     "status": "pending",
+     "step": 3,
+     "subsystem": "light.par-left",
+     "value": "off"
+    },
+    {
+     "action": "set off",
+     "detail": "",
+     "id": "i8",
+     "kind": "set",
+     "status": "pending",
+     "step": 3,
+     "subsystem": "light.par-right",
+     "value": "off"
+    },
+    {
+     "action": "set hdmi, put back afterwards",
+     "detail": "no adapter",
+     "id": "i9",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "tv.north-screen",
+     "value": "hdmi"
+    },
+    {
+     "action": "set hdmi, put back afterwards",
+     "detail": "no adapter",
+     "id": "i10",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "tv.south-screen",
+     "value": "hdmi"
+    },
+    {
+     "action": "set live:log-fire",
+     "detail": "",
+     "id": "i11",
+     "kind": "set",
+     "status": "pending",
+     "step": 4,
+     "subsystem": "screens.north-screen",
+     "value": {
+      "live": {
+       "auto": false,
+       "scene": "log-fire",
+       "transitions": {
+        "in": "crossfade-3s",
+        "out": "crossfade-3s"
+       }
+      }
+     }
+    },
+    {
+     "action": "set live:log-fire",
+     "detail": "",
+     "id": "i12",
+     "kind": "set",
+     "status": "pending",
+     "step": 4,
+     "subsystem": "screens.south-screen",
+     "value": {
+      "live": {
+       "auto": false,
+       "scene": "log-fire",
+       "transitions": {
+        "in": "crossfade-3s",
+        "out": "crossfade-3s"
+       }
+      }
+     }
+    },
+    {
+     "action": "set stopped",
+     "detail": "no adapter",
+     "id": "i13",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 5,
+     "subsystem": "mirror_ball.main",
+     "value": "stopped"
+    },
+    {
+     "action": "set AI off",
+     "detail": "",
+     "id": "i14",
+     "kind": "set",
+     "status": "pending",
+     "step": 6,
+     "subsystem": "show.ai",
+     "value": false
+    },
+    {
+     "action": "set Sonos (Drawing Room) at 22%, put back afterwards",
+     "detail": "",
+     "id": "i15",
+     "kind": "set",
+     "status": "pending",
+     "step": 6,
+     "stored": "screen",
+     "subsystem": "ambience.fire",
+     "value": {
+      "output": "sonos:drawing-room",
+      "volume": 22
+     }
+    }
+   ],
+   "to": "fireside",
+   "transition": 0,
+   "via": []
+  },
+  "status": 200
+ },
+ "gallery": {
+  "body": {
+   "draft": false,
+   "from": "gallery",
+   "notes": {},
+   "reapply": true,
+   "revision": "75d737dc5632",
+   "steps": [
+    {
+     "action": "set off",
+     "detail": "",
+     "id": "i0",
      "kind": "set",
      "status": "pending",
      "step": 1,
-     "subsystem": "page.devtest.timed_reload",
+     "subsystem": "light.par-left",
+     "value": "off"
+    },
+    {
+     "action": "set off",
+     "detail": "",
+     "id": "i1",
+     "kind": "set",
+     "status": "pending",
+     "step": 1,
+     "subsystem": "light.par-right",
+     "value": "off"
+    },
+    {
+     "action": "set AI off",
+     "detail": "",
+     "id": "i2",
+     "kind": "set",
+     "status": "pending",
+     "step": 1,
+     "subsystem": "show.ai",
+     "value": false
+    },
+    {
+     "action": "set stopped",
+     "detail": "no adapter",
+     "id": "i3",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 1,
+     "subsystem": "mirror_ball.main",
+     "value": "stopped"
+    }
+   ],
+   "to": "gallery",
+   "transition": 2,
+   "via": []
+  },
+  "status": 200
+ },
+ "karaoke": {
+  "body": {
+   "draft": false,
+   "from": "gallery",
+   "notes": {},
+   "reapply": false,
+   "revision": "75d737dc5632",
+   "steps": [
+    {
+     "action": "set suspended",
+     "detail": "",
+     "id": "i0",
+     "kind": "set",
+     "status": "pending",
+     "step": 1,
+     "subsystem": "sensor_mask.main",
+     "value": "suspended"
+    },
+    {
+     "action": "set false",
+     "detail": "",
+     "id": "i1",
+     "kind": "set",
+     "status": "pending",
+     "step": 1,
+     "subsystem": "page.north-screen.timed_reload",
+     "value": false
+    },
+    {
+     "action": "set false",
+     "detail": "",
+     "id": "i2",
+     "kind": "set",
+     "status": "pending",
+     "step": 1,
+     "subsystem": "page.south-screen.timed_reload",
      "value": false
     },
     {
      "action": "set Karaoke, put back afterwards",
      "detail": "",
-     "id": "i4",
+     "id": "i3",
      "kind": "set",
      "status": "pending",
      "step": 2,
@@ -1295,7 +1163,7 @@
     {
      "action": "set Mic listens, put back afterwards",
      "detail": "",
-     "id": "i5",
+     "id": "i4",
      "kind": "set",
      "status": "pending",
      "step": 2,
@@ -1305,10 +1173,13 @@
     {
      "action": "set {\"scene_tags\":[\"modes:singalong\"]}, put back afterwards",
      "detail": "",
-     "id": "i6",
+     "id": "i5",
      "kind": "set",
      "status": "pending",
      "step": 2,
+     "stored": {
+      "scene_tags": []
+     },
      "subsystem": "director.light_scenes",
      "value": {
       "scene_tags": [
@@ -1319,27 +1190,29 @@
     {
      "action": "set true, put back afterwards",
      "detail": "",
-     "id": "i7",
+     "id": "i6",
      "kind": "set",
      "status": "pending",
      "step": 2,
+     "stored": false,
      "subsystem": "director.glitterball",
      "value": true
     },
     {
      "action": "set true, put back afterwards",
      "detail": "",
-     "id": "i8",
+     "id": "i7",
      "kind": "set",
      "status": "pending",
      "step": 2,
+     "stored": false,
      "subsystem": "director.pinspots",
      "value": true
     },
     {
      "action": "set dmx, put back afterwards",
      "detail": "no adapter",
-     "id": "i9",
+     "id": "i8",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -1350,7 +1223,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "no adapter",
-     "id": "i10",
+     "id": "i9",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -1361,7 +1234,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "no adapter",
-     "id": "i11",
+     "id": "i10",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -1372,7 +1245,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "no adapter",
-     "id": "i12",
+     "id": "i11",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -1383,7 +1256,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "",
-     "id": "i13",
+     "id": "i12",
      "kind": "set",
      "status": "pending",
      "step": 3,
@@ -1393,7 +1266,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "",
-     "id": "i14",
+     "id": "i13",
      "kind": "set",
      "status": "pending",
      "step": 3,
@@ -1403,7 +1276,7 @@
     {
      "action": "set hdmi, put back afterwards",
      "detail": "no adapter",
-     "id": "i15",
+     "id": "i14",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -1414,7 +1287,7 @@
     {
      "action": "set hdmi, put back afterwards",
      "detail": "no adapter",
-     "id": "i16",
+     "id": "i15",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -1425,7 +1298,7 @@
     {
      "action": "set 50, put back afterwards",
      "detail": "no adapter",
-     "id": "i17",
+     "id": "i16",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -1436,7 +1309,7 @@
     {
      "action": "set live:director",
      "detail": "",
-     "id": "i18",
+     "id": "i17",
      "kind": "set",
      "status": "pending",
      "step": 4,
@@ -1454,7 +1327,7 @@
     {
      "action": "set live:director",
      "detail": "",
-     "id": "i19",
+     "id": "i18",
      "kind": "set",
      "status": "pending",
      "step": 4,
@@ -1472,7 +1345,7 @@
     {
      "action": "set stopped",
      "detail": "no adapter",
-     "id": "i20",
+     "id": "i19",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -1481,69 +1354,20 @@
      "value": "stopped"
     },
     {
-     "action": "set art",
-     "detail": "",
-     "id": "i21",
-     "kind": "set",
-     "status": "pending",
-     "step": 6,
-     "subsystem": "screens.devtest",
-     "value": "art"
-    },
-    {
      "action": "set true, put back afterwards",
      "detail": "",
-     "id": "i22",
+     "id": "i20",
      "kind": "set",
      "status": "pending",
      "step": 6,
+     "stored": false,
      "subsystem": "director.xmas-lights",
      "value": true
     },
     {
-     "action": "set on",
-     "detail": "",
-     "id": "i23",
-     "kind": "set",
-     "status": "pending",
-     "step": 6,
-     "subsystem": "plug.smart-plug-hazer",
-     "value": "on"
-    },
-    {
-     "action": "set on",
-     "detail": "",
-     "id": "i24",
-     "kind": "set",
-     "status": "pending",
-     "step": 6,
-     "subsystem": "plug.smart-plug-a-xmas-lights",
-     "value": "on"
-    },
-    {
-     "action": "set on",
-     "detail": "",
-     "id": "i25",
-     "kind": "set",
-     "status": "pending",
-     "step": 6,
-     "subsystem": "plug.gigbar-ne",
-     "value": "on"
-    },
-    {
-     "action": "set on",
-     "detail": "",
-     "id": "i26",
-     "kind": "set",
-     "status": "pending",
-     "step": 6,
-     "subsystem": "plug.gigbar-se",
-     "value": "on"
-    },
-    {
      "action": "set paused, put back afterwards",
      "detail": "no adapter",
-     "id": "i27",
+     "id": "i21",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -1554,7 +1378,7 @@
     {
      "action": "set medium",
      "detail": "no adapter",
-     "id": "i28",
+     "id": "i22",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -1565,7 +1389,7 @@
     {
      "action": "set off, put back afterwards",
      "detail": "no adapter",
-     "id": "i29",
+     "id": "i23",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -1576,7 +1400,7 @@
     {
      "action": "set off, put back afterwards",
      "detail": "no adapter",
-     "id": "i30",
+     "id": "i24",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -1587,7 +1411,7 @@
     {
      "action": "signal info",
      "detail": "",
-     "id": "i31",
+     "id": "i25",
      "kind": "signal",
      "status": "pending",
      "step": 7,
@@ -1596,84 +1420,22 @@
    ],
    "to": "karaoke",
    "transition": 0,
-   "via": [
-    "gallery"
-   ]
+   "via": []
   },
   "status": 200
  },
  "lights-only": {
   "body": {
    "draft": false,
-   "from": null,
+   "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "6e0ed7a06272",
+   "revision": "75d737dc5632",
    "steps": [
-    {
-     "action": "set art",
-     "detail": "",
-     "id": "i0",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "screens.north-screen",
-     "value": "art"
-    },
-    {
-     "action": "set art",
-     "detail": "",
-     "id": "i1",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "screens.south-screen",
-     "value": "art"
-    },
-    {
-     "action": "set art",
-     "detail": "",
-     "id": "i2",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "screens.devtest",
-     "value": "art"
-    },
-    {
-     "action": "set true",
-     "detail": "",
-     "id": "i3",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "page.north-screen.timed_reload",
-     "value": true
-    },
-    {
-     "action": "set true",
-     "detail": "",
-     "id": "i4",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "page.south-screen.timed_reload",
-     "value": true
-    },
-    {
-     "action": "set true",
-     "detail": "",
-     "id": "i5",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "page.devtest.timed_reload",
-     "value": true
-    },
     {
      "action": "set suspended",
      "detail": "",
-     "id": "i6",
+     "id": "i0",
      "kind": "set",
      "status": "pending",
      "step": 1,
@@ -1681,29 +1443,9 @@
      "value": "suspended"
     },
     {
-     "action": "set on",
-     "detail": "",
-     "id": "i7",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "plug.gigbar-ne",
-     "value": "on"
-    },
-    {
-     "action": "set on",
-     "detail": "",
-     "id": "i8",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "plug.gigbar-se",
-     "value": "on"
-    },
-    {
      "action": "set dmx, put back afterwards",
      "detail": "",
-     "id": "i9",
+     "id": "i1",
      "kind": "set",
      "status": "pending",
      "step": 1,
@@ -1713,7 +1455,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "",
-     "id": "i10",
+     "id": "i2",
      "kind": "set",
      "status": "pending",
      "step": 1,
@@ -1723,7 +1465,7 @@
     {
      "action": "set Dinner, put back afterwards",
      "detail": "",
-     "id": "i11",
+     "id": "i3",
      "kind": "set",
      "status": "pending",
      "step": 1,
@@ -1736,7 +1478,7 @@
     {
      "action": "set Mic listens, put back afterwards",
      "detail": "",
-     "id": "i12",
+     "id": "i4",
      "kind": "set",
      "status": "pending",
      "step": 1,
@@ -1746,7 +1488,7 @@
     {
      "action": "set AI off",
      "detail": "",
-     "id": "i13",
+     "id": "i5",
      "kind": "set",
      "status": "pending",
      "step": 1,
@@ -1756,7 +1498,7 @@
     {
      "action": "set stopped",
      "detail": "no adapter",
-     "id": "i14",
+     "id": "i6",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -1767,7 +1509,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "no adapter",
-     "id": "i15",
+     "id": "i7",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -1778,7 +1520,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "no adapter",
-     "id": "i16",
+     "id": "i8",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -1789,7 +1531,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "no adapter",
-     "id": "i17",
+     "id": "i9",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -1800,7 +1542,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "no adapter",
-     "id": "i18",
+     "id": "i10",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -1811,253 +1553,22 @@
    ],
    "to": "lights-only",
    "transition": 2,
-   "via": [
-    "gallery"
-   ]
-  },
-  "status": 200
- },
- "live-test": {
-  "body": {
-   "draft": false,
-   "from": null,
-   "notes": {},
-   "reapply": false,
-   "revision": "6e0ed7a06272",
-   "steps": [
-    {
-     "action": "set live:director",
-     "detail": "",
-     "id": "i0",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "screens.devtest",
-     "value": {
-      "live": {
-       "auto": true,
-       "transitions": {
-        "in": "crossfade-3s",
-        "out": "crossfade-3s"
-       }
-      }
-     }
-    },
-    {
-     "action": "set true",
-     "detail": "",
-     "id": "i1",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "page.north-screen.timed_reload",
-     "value": true
-    },
-    {
-     "action": "set true",
-     "detail": "",
-     "id": "i2",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "page.south-screen.timed_reload",
-     "value": true
-    },
-    {
-     "action": "set false",
-     "detail": "",
-     "id": "i3",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "page.devtest.timed_reload",
-     "value": false
-    },
-    {
-     "action": "set follow",
-     "detail": "",
-     "id": "i4",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "sensor_mask.main",
-     "value": "follow"
-    },
-    {
-     "action": "set Party \u00b7 listening, put back afterwards",
-     "detail": "",
-     "id": "i5",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "show.main",
-     "value": {
-      "listening": true,
-      "vibe": "party"
-     }
-    },
-    {
-     "action": "set Mic listens, put back afterwards",
-     "detail": "",
-     "id": "i6",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "show.mic",
-     "value": true
-    },
-    {
-     "action": "set AI listens, put back afterwards",
-     "detail": "",
-     "id": "i7",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "show.ai",
-     "value": true
-    },
-    {
-     "action": "set stopped",
-     "detail": "no adapter",
-     "id": "i8",
-     "kind": "set",
-     "reason": "unavailable",
-     "status": "skipped",
-     "step": 1,
-     "subsystem": "mirror_ball.main",
-     "value": "stopped"
-    }
-   ],
-   "to": "live-test",
-   "transition": 2,
-   "via": [
-    "gallery"
-   ]
+   "via": []
   },
   "status": 200
  },
  "off": {
   "body": {
    "draft": false,
-   "from": null,
+   "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "6e0ed7a06272",
+   "revision": "75d737dc5632",
    "steps": [
     {
-     "action": "set art",
+     "action": "set off",
      "detail": "",
      "id": "i0",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "screens.north-screen",
-     "value": "art"
-    },
-    {
-     "action": "set art",
-     "detail": "",
-     "id": "i1",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "screens.south-screen",
-     "value": "art"
-    },
-    {
-     "action": "set art",
-     "detail": "",
-     "id": "i2",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "screens.devtest",
-     "value": "art"
-    },
-    {
-     "action": "set true",
-     "detail": "",
-     "id": "i3",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "page.north-screen.timed_reload",
-     "value": true
-    },
-    {
-     "action": "set true",
-     "detail": "",
-     "id": "i4",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "page.south-screen.timed_reload",
-     "value": true
-    },
-    {
-     "action": "set true",
-     "detail": "",
-     "id": "i5",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "page.devtest.timed_reload",
-     "value": true
-    },
-    {
-     "action": "set follow",
-     "detail": "",
-     "id": "i6",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "sensor_mask.main",
-     "value": "follow"
-    },
-    {
-     "action": "set off",
-     "detail": "",
-     "id": "i7",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "plug.smart-plug-hazer",
-     "value": "off"
-    },
-    {
-     "action": "set off",
-     "detail": "",
-     "id": "i8",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "plug.smart-plug-a-xmas-lights",
-     "value": "off"
-    },
-    {
-     "action": "set off",
-     "detail": "",
-     "id": "i9",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "plug.gigbar-ne",
-     "value": "off"
-    },
-    {
-     "action": "set off",
-     "detail": "",
-     "id": "i10",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "plug.gigbar-se",
-     "value": "off"
-    },
-    {
-     "action": "set off",
-     "detail": "",
-     "id": "i11",
      "kind": "set",
      "status": "pending",
      "step": 1,
@@ -2067,7 +1578,7 @@
     {
      "action": "set off",
      "detail": "",
-     "id": "i12",
+     "id": "i1",
      "kind": "set",
      "status": "pending",
      "step": 1,
@@ -2077,7 +1588,7 @@
     {
      "action": "set AI off",
      "detail": "",
-     "id": "i13",
+     "id": "i2",
      "kind": "set",
      "status": "pending",
      "step": 1,
@@ -2087,7 +1598,7 @@
     {
      "action": "set standby",
      "detail": "no adapter",
-     "id": "i14",
+     "id": "i3",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -2098,7 +1609,7 @@
     {
      "action": "set standby",
      "detail": "no adapter",
-     "id": "i15",
+     "id": "i4",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -2109,7 +1620,7 @@
     {
      "action": "set paused",
      "detail": "no adapter",
-     "id": "i16",
+     "id": "i5",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -2120,7 +1631,7 @@
     {
      "action": "set stopped",
      "detail": "no adapter",
-     "id": "i17",
+     "id": "i6",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -2131,19 +1642,17 @@
    ],
    "to": "off",
    "transition": 2,
-   "via": [
-    "gallery"
-   ]
+   "via": []
   },
   "status": 200
  },
  "party": {
   "body": {
    "draft": false,
-   "from": null,
+   "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "6e0ed7a06272",
+   "revision": "75d737dc5632",
    "steps": [
     {
      "action": "set suspended",
@@ -2176,19 +1685,9 @@
      "value": false
     },
     {
-     "action": "set false",
-     "detail": "",
-     "id": "i3",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "page.devtest.timed_reload",
-     "value": false
-    },
-    {
      "action": "set Party \u00b7 listening, put back afterwards",
      "detail": "",
-     "id": "i4",
+     "id": "i3",
      "kind": "set",
      "status": "pending",
      "step": 2,
@@ -2201,7 +1700,7 @@
     {
      "action": "set Mic listens, put back afterwards",
      "detail": "",
-     "id": "i5",
+     "id": "i4",
      "kind": "set",
      "status": "pending",
      "step": 2,
@@ -2211,10 +1710,13 @@
     {
      "action": "set {\"scene_tags\":[\"modes:party\"]}, put back afterwards",
      "detail": "",
-     "id": "i6",
+     "id": "i5",
      "kind": "set",
      "status": "pending",
      "step": 2,
+     "stored": {
+      "scene_tags": []
+     },
      "subsystem": "director.light_scenes",
      "value": {
       "scene_tags": [
@@ -2225,27 +1727,29 @@
     {
      "action": "set true, put back afterwards",
      "detail": "",
-     "id": "i7",
+     "id": "i6",
      "kind": "set",
      "status": "pending",
      "step": 2,
+     "stored": false,
      "subsystem": "director.glitterball",
      "value": true
     },
     {
      "action": "set true, put back afterwards",
      "detail": "",
-     "id": "i8",
+     "id": "i7",
      "kind": "set",
      "status": "pending",
      "step": 2,
+     "stored": false,
      "subsystem": "director.pinspots",
      "value": true
     },
     {
      "action": "set dmx, put back afterwards",
      "detail": "no adapter",
-     "id": "i9",
+     "id": "i8",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -2256,7 +1760,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "no adapter",
-     "id": "i10",
+     "id": "i9",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -2267,7 +1771,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "no adapter",
-     "id": "i11",
+     "id": "i10",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -2278,7 +1782,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "no adapter",
-     "id": "i12",
+     "id": "i11",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -2289,7 +1793,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "",
-     "id": "i13",
+     "id": "i12",
      "kind": "set",
      "status": "pending",
      "step": 3,
@@ -2299,7 +1803,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "",
-     "id": "i14",
+     "id": "i13",
      "kind": "set",
      "status": "pending",
      "step": 3,
@@ -2309,7 +1813,7 @@
     {
      "action": "set hdmi, put back afterwards",
      "detail": "no adapter",
-     "id": "i15",
+     "id": "i14",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -2320,7 +1824,7 @@
     {
      "action": "set hdmi, put back afterwards",
      "detail": "no adapter",
-     "id": "i16",
+     "id": "i15",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -2331,7 +1835,7 @@
     {
      "action": "set 40, put back afterwards",
      "detail": "no adapter",
-     "id": "i17",
+     "id": "i16",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -2342,7 +1846,7 @@
     {
      "action": "set live:director",
      "detail": "",
-     "id": "i18",
+     "id": "i17",
      "kind": "set",
      "status": "pending",
      "step": 4,
@@ -2369,7 +1873,7 @@
     {
      "action": "set live:director",
      "detail": "",
-     "id": "i19",
+     "id": "i18",
      "kind": "set",
      "status": "pending",
      "step": 4,
@@ -2396,7 +1900,7 @@
     {
      "action": "set stopped",
      "detail": "no adapter",
-     "id": "i20",
+     "id": "i19",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -2405,69 +1909,20 @@
      "value": "stopped"
     },
     {
-     "action": "set art",
-     "detail": "",
-     "id": "i21",
-     "kind": "set",
-     "status": "pending",
-     "step": 6,
-     "subsystem": "screens.devtest",
-     "value": "art"
-    },
-    {
      "action": "set true, put back afterwards",
      "detail": "",
-     "id": "i22",
+     "id": "i20",
      "kind": "set",
      "status": "pending",
      "step": 6,
+     "stored": false,
      "subsystem": "director.xmas-lights",
      "value": true
     },
     {
-     "action": "set on",
-     "detail": "",
-     "id": "i23",
-     "kind": "set",
-     "status": "pending",
-     "step": 6,
-     "subsystem": "plug.smart-plug-hazer",
-     "value": "on"
-    },
-    {
-     "action": "set on",
-     "detail": "",
-     "id": "i24",
-     "kind": "set",
-     "status": "pending",
-     "step": 6,
-     "subsystem": "plug.smart-plug-a-xmas-lights",
-     "value": "on"
-    },
-    {
-     "action": "set on",
-     "detail": "",
-     "id": "i25",
-     "kind": "set",
-     "status": "pending",
-     "step": 6,
-     "subsystem": "plug.gigbar-ne",
-     "value": "on"
-    },
-    {
-     "action": "set on",
-     "detail": "",
-     "id": "i26",
-     "kind": "set",
-     "status": "pending",
-     "step": 6,
-     "subsystem": "plug.gigbar-se",
-     "value": "on"
-    },
-    {
      "action": "set AI listens, put back afterwards",
      "detail": "",
-     "id": "i27",
+     "id": "i21",
      "kind": "set",
      "status": "pending",
      "step": 6,
@@ -2477,7 +1932,7 @@
     {
      "action": "set medium",
      "detail": "no adapter",
-     "id": "i28",
+     "id": "i22",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -2488,7 +1943,7 @@
     {
      "action": "set off, put back afterwards",
      "detail": "no adapter",
-     "id": "i29",
+     "id": "i23",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -2499,7 +1954,7 @@
     {
      "action": "set off, put back afterwards",
      "detail": "no adapter",
-     "id": "i30",
+     "id": "i24",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -2510,7 +1965,7 @@
     {
      "action": "signal info",
      "detail": "",
-     "id": "i31",
+     "id": "i25",
      "kind": "signal",
      "status": "pending",
      "step": 7,
@@ -2519,19 +1974,17 @@
    ],
    "to": "party",
    "transition": 0,
-   "via": [
-    "gallery"
-   ]
+   "via": []
   },
   "status": 200
  },
  "party-piano": {
   "body": {
    "draft": false,
-   "from": null,
+   "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "6e0ed7a06272",
+   "revision": "75d737dc5632",
    "steps": [
     {
      "action": "set suspended",
@@ -2564,32 +2017,38 @@
      "value": false
     },
     {
-     "action": "set false",
+     "action": "set Party \u00b7 listening \u00b7 fine-tuned, put back afterwards",
      "detail": "",
      "id": "i3",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "page.devtest.timed_reload",
-     "value": false
-    },
-    {
-     "action": "set Party \u00b7 listening, put back afterwards",
-     "detail": "",
-     "id": "i4",
      "kind": "set",
      "status": "pending",
      "step": 2,
      "subsystem": "show.main",
      "value": {
       "listening": true,
+      "overrides": {
+       "drive_floor": 0.75,
+       "energy": [
+        0.9,
+        1.0
+       ],
+       "haze_follows": false,
+       "level": [
+        0.85,
+        1.0
+       ],
+       "motion": [
+        0.6,
+        1.0
+       ]
+      },
       "vibe": "party"
      }
     },
     {
      "action": "set Mic listens, put back afterwards",
      "detail": "",
-     "id": "i5",
+     "id": "i4",
      "kind": "set",
      "status": "pending",
      "step": 2,
@@ -2599,10 +2058,13 @@
     {
      "action": "set {\"scene_tags\":[\"modes:party\"]}, put back afterwards",
      "detail": "",
-     "id": "i6",
+     "id": "i5",
      "kind": "set",
      "status": "pending",
      "step": 2,
+     "stored": {
+      "scene_tags": []
+     },
      "subsystem": "director.light_scenes",
      "value": {
       "scene_tags": [
@@ -2613,27 +2075,29 @@
     {
      "action": "set true, put back afterwards",
      "detail": "",
-     "id": "i7",
+     "id": "i6",
      "kind": "set",
      "status": "pending",
      "step": 2,
+     "stored": false,
      "subsystem": "director.glitterball",
      "value": true
     },
     {
      "action": "set true, put back afterwards",
      "detail": "",
-     "id": "i8",
+     "id": "i7",
      "kind": "set",
      "status": "pending",
      "step": 2,
+     "stored": false,
      "subsystem": "director.pinspots",
      "value": true
     },
     {
      "action": "set dmx, put back afterwards",
      "detail": "no adapter",
-     "id": "i9",
+     "id": "i8",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -2644,7 +2108,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "no adapter",
-     "id": "i10",
+     "id": "i9",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -2655,7 +2119,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "no adapter",
-     "id": "i11",
+     "id": "i10",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -2666,7 +2130,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "no adapter",
-     "id": "i12",
+     "id": "i11",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -2677,7 +2141,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "",
-     "id": "i13",
+     "id": "i12",
      "kind": "set",
      "status": "pending",
      "step": 3,
@@ -2687,7 +2151,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "",
-     "id": "i14",
+     "id": "i13",
      "kind": "set",
      "status": "pending",
      "step": 3,
@@ -2697,7 +2161,7 @@
     {
      "action": "set hdmi, put back afterwards",
      "detail": "no adapter",
-     "id": "i15",
+     "id": "i14",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -2708,7 +2172,7 @@
     {
      "action": "set hdmi, put back afterwards",
      "detail": "no adapter",
-     "id": "i16",
+     "id": "i15",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -2719,7 +2183,7 @@
     {
      "action": "set 0, put back afterwards",
      "detail": "no adapter",
-     "id": "i17",
+     "id": "i16",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -2730,7 +2194,7 @@
     {
      "action": "set live:director",
      "detail": "",
-     "id": "i18",
+     "id": "i17",
      "kind": "set",
      "status": "pending",
      "step": 4,
@@ -2757,7 +2221,7 @@
     {
      "action": "set live:director",
      "detail": "",
-     "id": "i19",
+     "id": "i18",
      "kind": "set",
      "status": "pending",
      "step": 4,
@@ -2784,7 +2248,7 @@
     {
      "action": "set stopped",
      "detail": "no adapter",
-     "id": "i20",
+     "id": "i19",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -2793,69 +2257,20 @@
      "value": "stopped"
     },
     {
-     "action": "set art",
-     "detail": "",
-     "id": "i21",
-     "kind": "set",
-     "status": "pending",
-     "step": 6,
-     "subsystem": "screens.devtest",
-     "value": "art"
-    },
-    {
      "action": "set true, put back afterwards",
      "detail": "",
-     "id": "i22",
+     "id": "i20",
      "kind": "set",
      "status": "pending",
      "step": 6,
+     "stored": false,
      "subsystem": "director.xmas-lights",
      "value": true
     },
     {
-     "action": "set on",
-     "detail": "",
-     "id": "i23",
-     "kind": "set",
-     "status": "pending",
-     "step": 6,
-     "subsystem": "plug.smart-plug-hazer",
-     "value": "on"
-    },
-    {
-     "action": "set on",
-     "detail": "",
-     "id": "i24",
-     "kind": "set",
-     "status": "pending",
-     "step": 6,
-     "subsystem": "plug.smart-plug-a-xmas-lights",
-     "value": "on"
-    },
-    {
-     "action": "set on",
-     "detail": "",
-     "id": "i25",
-     "kind": "set",
-     "status": "pending",
-     "step": 6,
-     "subsystem": "plug.gigbar-ne",
-     "value": "on"
-    },
-    {
-     "action": "set on",
-     "detail": "",
-     "id": "i26",
-     "kind": "set",
-     "status": "pending",
-     "step": 6,
-     "subsystem": "plug.gigbar-se",
-     "value": "on"
-    },
-    {
      "action": "set AI listens, put back afterwards",
      "detail": "",
-     "id": "i27",
+     "id": "i21",
      "kind": "set",
      "status": "pending",
      "step": 6,
@@ -2865,7 +2280,7 @@
     {
      "action": "set paused, put back afterwards",
      "detail": "no adapter",
-     "id": "i28",
+     "id": "i22",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -2876,7 +2291,7 @@
     {
      "action": "set medium",
      "detail": "no adapter",
-     "id": "i29",
+     "id": "i23",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -2887,7 +2302,7 @@
     {
      "action": "set off, put back afterwards",
      "detail": "no adapter",
-     "id": "i30",
+     "id": "i24",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -2898,7 +2313,7 @@
     {
      "action": "set off, put back afterwards",
      "detail": "no adapter",
-     "id": "i31",
+     "id": "i25",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -2909,7 +2324,7 @@
     {
      "action": "signal info",
      "detail": "",
-     "id": "i32",
+     "id": "i26",
      "kind": "signal",
      "status": "pending",
      "step": 7,
@@ -2918,19 +2333,17 @@
    ],
    "to": "party-piano",
    "transition": 0,
-   "via": [
-    "gallery"
-   ]
+   "via": []
   },
   "status": 200
  },
  "piano": {
   "body": {
    "draft": false,
-   "from": null,
+   "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "6e0ed7a06272",
+   "revision": "75d737dc5632",
    "steps": [
     {
      "action": "set suspended",
@@ -2963,19 +2376,9 @@
      "value": false
     },
     {
-     "action": "set false",
-     "detail": "",
-     "id": "i3",
-     "kind": "set",
-     "status": "pending",
-     "step": 1,
-     "subsystem": "page.devtest.timed_reload",
-     "value": false
-    },
-    {
      "action": "set Notes \u00b7 listening, put back afterwards",
      "detail": "",
-     "id": "i4",
+     "id": "i3",
      "kind": "set",
      "status": "pending",
      "step": 2,
@@ -2988,7 +2391,7 @@
     {
      "action": "set Mic listens, put back afterwards",
      "detail": "",
-     "id": "i5",
+     "id": "i4",
      "kind": "set",
      "status": "pending",
      "step": 2,
@@ -2998,7 +2401,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "",
-     "id": "i6",
+     "id": "i5",
      "kind": "set",
      "status": "pending",
      "step": 3,
@@ -3008,7 +2411,7 @@
     {
      "action": "set dmx, put back afterwards",
      "detail": "",
-     "id": "i7",
+     "id": "i6",
      "kind": "set",
      "status": "pending",
      "step": 3,
@@ -3018,7 +2421,7 @@
     {
      "action": "set hdmi, put back afterwards",
      "detail": "no adapter",
-     "id": "i8",
+     "id": "i7",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -3029,7 +2432,7 @@
     {
      "action": "set hdmi, put back afterwards",
      "detail": "no adapter",
-     "id": "i9",
+     "id": "i8",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -3040,7 +2443,7 @@
     {
      "action": "set 0, put back afterwards",
      "detail": "no adapter",
-     "id": "i10",
+     "id": "i9",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -3051,7 +2454,7 @@
     {
      "action": "set live:#modes:piano",
      "detail": "",
-     "id": "i11",
+     "id": "i10",
      "kind": "set",
      "status": "pending",
      "step": 4,
@@ -3080,7 +2483,7 @@
     {
      "action": "set live:#modes:piano",
      "detail": "",
-     "id": "i12",
+     "id": "i11",
      "kind": "set",
      "status": "pending",
      "step": 4,
@@ -3107,49 +2510,9 @@
      }
     },
     {
-     "action": "set art",
-     "detail": "",
-     "id": "i13",
-     "kind": "set",
-     "status": "pending",
-     "step": 6,
-     "subsystem": "screens.devtest",
-     "value": "art"
-    },
-    {
-     "action": "set on",
-     "detail": "",
-     "id": "i14",
-     "kind": "set",
-     "status": "pending",
-     "step": 6,
-     "subsystem": "plug.smart-plug-a-xmas-lights",
-     "value": "on"
-    },
-    {
-     "action": "set on",
-     "detail": "",
-     "id": "i15",
-     "kind": "set",
-     "status": "pending",
-     "step": 6,
-     "subsystem": "plug.gigbar-ne",
-     "value": "on"
-    },
-    {
-     "action": "set on",
-     "detail": "",
-     "id": "i16",
-     "kind": "set",
-     "status": "pending",
-     "step": 6,
-     "subsystem": "plug.gigbar-se",
-     "value": "on"
-    },
-    {
      "action": "set AI listens, put back afterwards",
      "detail": "",
-     "id": "i17",
+     "id": "i12",
      "kind": "set",
      "status": "pending",
      "step": 6,
@@ -3159,7 +2522,7 @@
     {
      "action": "set paused, put back afterwards",
      "detail": "no adapter",
-     "id": "i18",
+     "id": "i13",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -3170,7 +2533,7 @@
     {
      "action": "signal info",
      "detail": "",
-     "id": "i19",
+     "id": "i14",
      "kind": "signal",
      "status": "pending",
      "step": 7,
@@ -3179,9 +2542,7 @@
    ],
    "to": "piano",
    "transition": 0,
-   "via": [
-    "gallery"
-   ]
+   "via": []
   },
   "status": 200
  }

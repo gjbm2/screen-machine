@@ -230,7 +230,7 @@ These are notes, not problems:
 `smconfig` gives code the facts: `own_mode_rooms()`, `out_of_show_rooms()`, `show_screens()` (None when every
 screen is in the show), `room_of_screen(dep, screen)` and `room_modes_path(dep, room)`.
 
-Status (10 Nov 2026): no shipped deployment sets either key. `"show": false` works in show_service and
+Status (23 Dec 2026): finsbury's Lab has `"own_modes"`; no shipped deployment sets `"show": false`. `"show": false` works in show_service and
 stream_service (room_service's status passes it on in `rooms[]`). `"own_modes"` works in room_service and in
 Flask's callers (Alexa, the scheduler, the events bridge, the art director, the hints), the Room page, Settings and
 the e-ink tags.

@@ -43,22 +43,6 @@
           "pinspots.level",
           "pinspots.flash"
         ]
-      },
-      {
-        "power": "plug.smart-plug-hazer",
-        "settings": []
-      },
-      {
-        "power": "plug.smart-plug-a-xmas-lights",
-        "settings": []
-      },
-      {
-        "power": "plug.gigbar-ne",
-        "settings": []
-      },
-      {
-        "power": "plug.gigbar-se",
-        "settings": []
       }
     ]
   },
@@ -66,6 +50,7 @@
     "name": "Lab",
     "screens": [
       "devtest"
-    ]
+    ],
+    "own_modes": true
   }
 }

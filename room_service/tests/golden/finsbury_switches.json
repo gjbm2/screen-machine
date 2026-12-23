@@ -1,5 +1,6 @@
 {
  "brightness.json": {
+  "lab.screens": 100,
   "lamps": 100,
   "screens": 100
  },
@@ -10,7 +11,13 @@
   "stream"
  ],
  "files": {
+  "ambience.json": [
+   "at",
+   "kept",
+   "value"
+  ],
   "brightness.json": [
+   "lab.screens",
    "lamps",
    "screens"
   ],
@@ -25,11 +32,23 @@
    "revision"
   ],
   "page.json": [
-   "devtest",
    "north-screen",
    "south-screen"
   ],
   "room.lock": "int",
+  "rooms/lab/state.json": [
+   "believed",
+   "config_pending",
+   "desired",
+   "drift",
+   "last_transition",
+   "log",
+   "mode",
+   "saved_at",
+   "stored",
+   "transition",
+   "version"
+  ],
   "screens.json": [
    "epoch",
    "owned",
@@ -38,7 +57,10 @@
   ],
   "sensor_mask.json": [
    "held",
-   "suspended"
+   "scopes"
+  ],
+  "show_claims.json": [
+   "wants"
   ],
   "state.json": [
    "believed",
@@ -85,6 +107,14 @@
     "reapply": false,
     "transition_id": "t-<id>"
    },
+   "mode": "fireside",
+   "status": 202
+  },
+  {
+   "body": {
+    "reapply": false,
+    "transition_id": "t-<id>"
+   },
    "mode": "gallery",
    "status": 202
   },
@@ -102,14 +132,6 @@
     "transition_id": "t-<id>"
    },
    "mode": "lights-only",
-   "status": 202
-  },
-  {
-   "body": {
-    "reapply": false,
-    "transition_id": "t-<id>"
-   },
-   "mode": "live-test",
    "status": 202
   },
   {
@@ -155,13 +177,16 @@
  ],
  "sensor_mask.json": {
   "held": {},
-  "suspended": false
+  "scopes": {
+   "lab": false,
+   "main": false
+  }
  },
  "status_after": {
   "config": {
    "error": null,
    "pending_targets": [],
-   "revision": "6e0ed7a06272",
+   "revision": "75d737dc5632",
    "warnings": [
     {
      "code": "placeholder_values_unchecked",
@@ -246,9 +271,9 @@
    "override_errors": {},
    "overrides": {},
    "params": {
-    "drift_tau_s": 0.6,
+    "drift_tau_s": 20.0,
     "fresh_ramp_s": 5.0,
-    "snap_ev": 0.25,
+    "snap_ev": 0.6,
     "snap_tau_s": 0.15,
     "stale_after_s": 10.0,
     "stale_ramp_s": 30.0
@@ -341,19 +366,9 @@
       "value": true
      },
      {
-      "action": "set true",
-      "detail": "kept; the TV page gets it when it opens",
-      "id": "i6",
-      "kind": "set",
-      "status": "ok",
-      "step": 3,
-      "subsystem": "page.devtest.timed_reload",
-      "value": true
-     },
-     {
       "action": "set follow",
       "detail": "",
-      "id": "i7",
+      "id": "i6",
       "kind": "set",
       "status": "ok",
       "step": 3,
@@ -362,38 +377,8 @@
      },
      {
       "action": "set off",
-      "detail": "",
-      "id": "i8",
-      "kind": "set",
-      "status": "ok",
-      "step": 3,
-      "subsystem": "plug.smart-plug-hazer",
-      "value": "off"
-     },
-     {
-      "action": "set off",
-      "detail": "",
-      "id": "i9",
-      "kind": "set",
-      "status": "ok",
-      "step": 3,
-      "subsystem": "plug.gigbar-ne",
-      "value": "off"
-     },
-     {
-      "action": "set off",
-      "detail": "",
-      "id": "i10",
-      "kind": "set",
-      "status": "ok",
-      "step": 3,
-      "subsystem": "plug.gigbar-se",
-      "value": "off"
-     },
-     {
-      "action": "set off",
       "detail": "show_service unreachable (Cannot connect to host 127.0.0.1:<port> ssl:default [Connect call failed ('127.0.0.1', 1)])",
-      "id": "i11",
+      "id": "i7",
       "kind": "set",
       "status": "unconfirmed",
       "step": 3,
@@ -403,7 +388,7 @@
      {
       "action": "set off",
       "detail": "show_service unreachable (Cannot connect to host 127.0.0.1:<port> ssl:default [Connect call failed ('127.0.0.1', 1)])",
-      "id": "i12",
+      "id": "i8",
       "kind": "set",
       "status": "unconfirmed",
       "step": 3,
@@ -413,7 +398,7 @@
      {
       "action": "set AI off",
       "detail": "show_service unreachable (Cannot connect to host 127.0.0.1:<port> ssl:default [Connect call failed ('127.0.0.1', 1)])",
-      "id": "i13",
+      "id": "i9",
       "kind": "set",
       "status": "failed",
       "step": 3,
@@ -454,22 +439,6 @@
        "pinspots.level",
        "pinspots.flash"
       ]
-     },
-     {
-      "power": "plug.smart-plug-hazer",
-      "settings": []
-     },
-     {
-      "power": "plug.smart-plug-a-xmas-lights",
-      "settings": []
-     },
-     {
-      "power": "plug.gigbar-ne",
-      "settings": []
-     },
-     {
-      "power": "plug.gigbar-se",
-      "settings": []
      }
     ],
     "id": "drawing-room",
@@ -495,12 +464,14 @@
     "id": "lab",
     "lights": [],
     "name": "Lab",
+    "own_modes": true,
     "screens": [
      "devtest"
     ],
     "sensors": []
    }
   ],
+  "scene_settings": {},
   "screens": {
    "devtest": {
     "desired": "art",
@@ -543,7 +514,7 @@
     },
     "name": "Dev test screen",
     "observed": {
-     "detail": "session ended (no page showing it)",
+     "detail": "",
      "duplicate_glass": false,
      "fallbacks_in_window": 0,
      "frozen": false,
@@ -734,6 +705,29 @@
    "url": "http://127.0.0.1:<port>"
   },
   "subsystems": {
+   "ambience": {
+    "available": true,
+    "believed": "screen",
+    "dry_run": false,
+    "kind": "level",
+    "last_error": null,
+    "last_ok_age_s": "<scrubbed>",
+    "members": {
+     "fire": {
+      "age_s": "<scrubbed>",
+      "believed": "screen",
+      "confidence": "confirmed",
+      "desired": null,
+      "drift": null,
+      "inflight": null,
+      "moving": false,
+      "policy": null,
+      "retry": null,
+      "sent_age_s": "<scrubbed>",
+      "settled": null
+     }
+    }
+   },
    "autopilot": {
     "available": true,
     "believed": "off",
@@ -953,6 +947,7 @@
    "brightness": {
     "available": true,
     "believed": {
+     "lab.screens": 100,
      "lamps": 100,
      "screens": 100
     },
@@ -961,6 +956,20 @@
     "last_error": null,
     "last_ok_age_s": "<scrubbed>",
     "members": {
+     "lab.screens": {
+      "age_s": "<scrubbed>",
+      "believed": 100,
+      "confidence": "confirmed",
+      "desired": null,
+      "drift": null,
+      "inflight": null,
+      "moving": false,
+      "policy": null,
+      "retry": null,
+      "room": "lab",
+      "sent_age_s": null,
+      "settled": null
+     },
      "lamps": {
       "age_s": "<scrubbed>",
       "believed": 100,
@@ -1011,6 +1020,7 @@
       "moving": false,
       "policy": null,
       "retry": null,
+      "room": "lab",
       "sent_age_s": null,
       "settled": null
      },
@@ -1206,8 +1216,8 @@
       "retry": {
        "attempts": 0,
        "explained": [
-        "dmx",
-        "off"
+        "off",
+        "dmx"
        ],
        "final": false,
        "next_in_s": "<scrubbed>",
@@ -1231,8 +1241,8 @@
       "retry": {
        "attempts": 0,
        "explained": [
-        "dmx",
-        "off"
+        "off",
+        "dmx"
        ],
        "final": false,
        "next_in_s": "<scrubbed>",
@@ -1336,7 +1346,8 @@
       "moving": false,
       "policy": "respect",
       "retry": null,
-      "sent_age_s": "<scrubbed>",
+      "room": "lab",
+      "sent_age_s": null,
       "settled": true
      },
      "north-screen.timed_reload": {
@@ -1436,70 +1447,12 @@
    },
    "plug": {
     "available": true,
-    "believed": {
-     "gigbar-ne": "off",
-     "gigbar-se": "off",
-     "smart-plug-a-xmas-lights": "on",
-     "smart-plug-hazer": "off"
-    },
+    "believed": {},
     "dry_run": false,
     "kind": "level",
     "last_error": null,
-    "last_ok_age_s": "<scrubbed>",
-    "members": {
-     "gigbar-ne": {
-      "age_s": "<scrubbed>",
-      "believed": "off",
-      "confidence": "confirmed",
-      "desired": "off",
-      "drift": null,
-      "inflight": null,
-      "moving": false,
-      "policy": "respect",
-      "retry": null,
-      "sent_age_s": "<scrubbed>",
-      "settled": true
-     },
-     "gigbar-se": {
-      "age_s": "<scrubbed>",
-      "believed": "off",
-      "confidence": "confirmed",
-      "desired": "off",
-      "drift": null,
-      "inflight": null,
-      "moving": false,
-      "policy": "respect",
-      "retry": null,
-      "sent_age_s": "<scrubbed>",
-      "settled": true
-     },
-     "smart-plug-a-xmas-lights": {
-      "age_s": "<scrubbed>",
-      "believed": "on",
-      "confidence": "confirmed",
-      "desired": "on",
-      "drift": null,
-      "inflight": null,
-      "moving": false,
-      "policy": "respect",
-      "retry": null,
-      "sent_age_s": "<scrubbed>",
-      "settled": true
-     },
-     "smart-plug-hazer": {
-      "age_s": "<scrubbed>",
-      "believed": "off",
-      "confidence": "confirmed",
-      "desired": "off",
-      "drift": null,
-      "inflight": null,
-      "moving": false,
-      "policy": "respect",
-      "retry": null,
-      "sent_age_s": "<scrubbed>",
-      "settled": true
-     }
-    }
+    "last_ok_age_s": null,
+    "members": {}
    },
    "screens": {
     "available": true,
@@ -1523,7 +1476,8 @@
       "moving": false,
       "policy": "respect",
       "retry": null,
-      "sent_age_s": "<scrubbed>",
+      "room": "lab",
+      "sent_age_s": null,
       "settled": true
      },
      "north-screen": {
@@ -1556,12 +1510,29 @@
    },
    "sensor_mask": {
     "available": true,
-    "believed": "follow",
+    "believed": {
+     "lab": "follow",
+     "main": "follow"
+    },
     "dry_run": false,
     "kind": "level",
     "last_error": null,
     "last_ok_age_s": "<scrubbed>",
     "members": {
+     "lab": {
+      "age_s": "<scrubbed>",
+      "believed": "follow",
+      "confidence": "confirmed",
+      "desired": "follow",
+      "drift": null,
+      "inflight": null,
+      "moving": false,
+      "policy": "respect",
+      "retry": null,
+      "room": "lab",
+      "sent_age_s": null,
+      "settled": true
+     },
      "main": {
       "age_s": "<scrubbed>",
       "believed": "follow",
@@ -1581,6 +1552,8 @@
     "available": false,
     "believed": {
      "ai": null,
+     "lab.ai": null,
+     "lab.mic": null,
      "main": null,
      "mic": null
     },
@@ -1604,8 +1577,8 @@
       "retry": {
        "attempts": 0,
        "explained": [
-        true,
-        false
+        false,
+        true
        ],
        "final": false,
        "next_in_s": "<scrubbed>",
@@ -1613,6 +1586,34 @@
       },
       "sent_age_s": "<scrubbed>",
       "settled": false
+     },
+     "lab.ai": {
+      "age_s": null,
+      "believed": null,
+      "confidence": "unknown",
+      "desired": null,
+      "drift": null,
+      "inflight": null,
+      "moving": false,
+      "policy": null,
+      "retry": null,
+      "room": "lab",
+      "sent_age_s": null,
+      "settled": null
+     },
+     "lab.mic": {
+      "age_s": null,
+      "believed": null,
+      "confidence": "unknown",
+      "desired": null,
+      "drift": null,
+      "inflight": null,
+      "moving": false,
+      "policy": null,
+      "retry": null,
+      "room": "lab",
+      "sent_age_s": null,
+      "settled": null
      },
      "main": {
       "age_s": null,
@@ -1743,43 +1744,61 @@
      }
     }
    }
-  }
+  },
+  "zones": [
+   {
+    "config": {
+     "error": null,
+     "revision": "2e1e8f8379be",
+     "warnings": []
+    },
+    "mode": {
+     "current": "gallery",
+     "default": "gallery",
+     "last_transition": {
+      "detail": "",
+      "finished_age_s": "<scrubbed>",
+      "fired": [],
+      "from": null,
+      "id": "t-<id>",
+      "phase": "done",
+      "reapply": false,
+      "resumes": null,
+      "rule": 0,
+      "source": "boot",
+      "started_age_s": "<scrubbed>",
+      "status": "ok",
+      "steps": [],
+      "to": "gallery",
+      "via": []
+     },
+     "since_age_s": "<scrubbed>",
+     "target": null,
+     "transition": null,
+     "via": []
+    },
+    "name": "Lab",
+    "room": "lab",
+    "screens": [
+     "devtest"
+    ],
+    "show": true,
+    "stored": {}
+   }
+  ]
  },
  "transitions": [
   {
    "events": [
     {
-     "phase": "cancelled"
-    },
-    {
-     "from": null,
+     "from": "gallery",
      "phase": "started",
      "reapply": false,
      "resumes": null,
      "skip": null,
      "source": "probe",
      "to": "ambient",
-     "via": [
-      "gallery"
-     ]
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
+     "via": []
     },
     {
      "phase": "step"
@@ -1870,18 +1889,6 @@
      "source": "probe",
      "to": "disco",
      "via": []
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
     },
     {
      "phase": "step"
@@ -2094,12 +2101,6 @@
      "phase": "step"
     },
     {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
      "phase": "done"
     }
    ],
@@ -2114,8 +2115,92 @@
      "resumes": null,
      "skip": null,
      "source": "probe",
+     "to": "fireside",
+     "via": []
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "done"
+    }
+   ],
+   "mode": "fireside"
+  },
+  {
+   "events": [
+    {
+     "from": "fireside",
+     "phase": "started",
+     "reapply": false,
+     "resumes": null,
+     "skip": null,
+     "source": "probe",
      "to": "gallery",
      "via": []
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
     },
     {
      "phase": "step"
@@ -2182,30 +2267,6 @@
      "source": "probe",
      "to": "karaoke",
      "via": []
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
     },
     {
      "phase": "step"
@@ -2394,12 +2455,6 @@
      "phase": "step"
     },
     {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
      "phase": "done"
     }
    ],
@@ -2414,92 +2469,8 @@
      "resumes": null,
      "skip": null,
      "source": "probe",
-     "to": "live-test",
-     "via": []
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "done"
-    }
-   ],
-   "mode": "live-test"
-  },
-  {
-   "events": [
-    {
-     "from": "live-test",
-     "phase": "started",
-     "reapply": false,
-     "resumes": null,
-     "skip": null,
-     "source": "probe",
      "to": "off",
      "via": []
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
     },
     {
      "phase": "step"
@@ -2542,36 +2513,6 @@
      "source": "probe",
      "to": "party",
      "via": []
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
     },
     {
      "phase": "step"
@@ -2836,30 +2777,6 @@
      "source": "probe",
      "to": "gallery",
      "via": []
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
-    },
-    {
-     "phase": "step"
     },
     {
      "phase": "step"

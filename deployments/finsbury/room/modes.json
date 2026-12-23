@@ -28,11 +28,7 @@
         "show.ai": {
           "set": false
         },
-        "plug.smart-plug-hazer": "off",
-        "plug.smart-plug-a-xmas-lights": "on",
-        "light": "off",
-        "plug.gigbar-ne": "off",
-        "plug.gigbar-se": "off"
+        "light": "off"
       }
     },
     "event": {
@@ -106,11 +102,7 @@
             "spotify_link": "https://open.spotify.com/playlist/3FGA5lwsZWBGJfc9boTzPb"
           },
           "policy": "ignore"
-        },
-        "plug.smart-plug-hazer": "on",
-        "plug.smart-plug-a-xmas-lights": "on",
-        "plug.gigbar-ne": "on",
-        "plug.gigbar-se": "on"
+        }
       },
       "on_enter": [
         {
@@ -120,42 +112,6 @@
           }
         }
       ]
-    },
-    "live-test": {
-      "label": "Live test (devtest)",
-      "on_room_page": "more",
-      "_note": "Uses the display's own profile (publish-destinations live block); no timed hard reloads while live.",
-      "state": {
-        "show.mic": {
-          "set": true,
-          "restore": true
-        },
-        "show.main": {
-          "set": {
-            "vibe": "party",
-            "listening": true
-          },
-          "restore": true,
-          "policy": "ignore"
-        },
-        "page": true,
-        "page.devtest.timed_reload": false,
-        "sensor_mask": "follow",
-        "mirror_ball": "stopped",
-        "screens.devtest": {
-          "live": {
-            "auto": true,
-            "transitions": {
-              "in": "crossfade-3s",
-              "out": "crossfade-3s"
-            }
-          }
-        },
-        "show.ai": {
-          "set": true,
-          "restore": true
-        }
-      }
     },
     "piano": {
       "label": "Piano",
@@ -250,10 +206,7 @@
         "show.ai": {
           "set": true,
           "restore": true
-        },
-        "plug.smart-plug-a-xmas-lights": "on",
-        "plug.gigbar-ne": "on",
-        "plug.gigbar-se": "on"
+        }
       },
       "on_enter": [
         {
@@ -319,11 +272,7 @@
         "show.ai": {
           "set": false
         },
-        "plug.smart-plug-hazer": "off",
-        "plug.smart-plug-a-xmas-lights": "off",
-        "light": "off",
-        "plug.gigbar-ne": "off",
-        "plug.gigbar-se": "off"
+        "light": "off"
       }
     },
     "lights-only": {
@@ -358,9 +307,7 @@
         },
         "show.ai": {
           "set": false
-        },
-        "plug.gigbar-ne": "on",
-        "plug.gigbar-se": "on"
+        }
       }
     },
     "ambient": {
@@ -420,11 +367,7 @@
             "smooth_s": 10
           },
           "restore": true
-        },
-        "plug.smart-plug-hazer": "off",
-        "plug.smart-plug-a-xmas-lights": "on",
-        "plug.gigbar-ne": "on",
-        "plug.gigbar-se": "on"
+        }
       },
       "autopilot": {
         "enter_when": {
@@ -484,6 +427,9 @@
       "icon": "flame",
       "voice": "fireside",
       "_note": "Owner, 21 Dec: a log fire on the drawing room's screens, and nothing else of a show. One scene (log-fire: a fire worked out as it burns, stream_service/plugins/sources/log_fire.py), no art director (auto: false), nothing listening. The lamps are steady, never flickering (\"the point isn't to simulate fire on the lamps, but just to provide ambience (or nothing)\"): the Hue lamps low and warm, the DMX lights off. The fire's sound is made by the scene: it exists only while a fire is on a screen (room_service/scene_sound.py). Where it is heard is its ambience.fire row, one of the app's sound outputs (owner: \"take advantage of the living room sonos\"; \"it should use the existing general purpose mechanism\"; docs/SOUND.md): here the drawing room's Sonos at 22; unset, the screen showing the fire. Its sound is real fires, recorded, mixed live to the fire on the screen: its fireplace's room, its size as it burns, its sparks, a log going on (smsound/fire.py). On a Sonos, music already playing is left alone at its own volume. Leaving puts the lamps back, and the Sonos's volume and what it was playing.",
+      "panel": [
+        "ambience.fire"
+      ],
       "state": {
         "drawing-room:screens": {
           "live": {
@@ -615,11 +561,7 @@
         "pinspots.flash": {
           "set": "off",
           "restore": true
-        },
-        "plug.smart-plug-hazer": "on",
-        "plug.smart-plug-a-xmas-lights": "on",
-        "plug.gigbar-ne": "on",
-        "plug.gigbar-se": "on"
+        }
       },
       "on_enter": [
         {
@@ -784,11 +726,7 @@
         "pinspots.flash": {
           "set": "off",
           "restore": true
-        },
-        "plug.smart-plug-a-xmas-lights": "on",
-        "plug.smart-plug-hazer": "on",
-        "plug.gigbar-ne": "on",
-        "plug.gigbar-se": "on"
+        }
       },
       "on_enter": [
         {
@@ -937,11 +875,7 @@
             ]
           },
           "restore": true
-        },
-        "plug.smart-plug-hazer": "on",
-        "plug.smart-plug-a-xmas-lights": "on",
-        "plug.gigbar-ne": "on",
-        "plug.gigbar-se": "on"
+        }
       },
       "on_enter": [
         {
@@ -964,6 +898,11 @@
       "label": "Karaoke",
       "icon": "music",
       "_note": "The karaoke mode (owner, 26-27 Nov: karaoke is a switch on every mode, false on all but the one labelled Karaoke; docs/KARAOKE.md): entering it starts the karaoke player, leaving it stops it, and a song started from the karaoke panel takes the room into it. As the laptop's: the screens live with the art director picking (karaoke screen per Settings), the singalong feel (vivid palettes, haze light, strobes on a few big moments) with AI listening off. As Party for this room, but the blinds left alone (owner, 28 Nov: \"take blinds out of karaoke mode\"): TV input, lamps and DMX lights (the GigBARs) from the show, the director working the glitterball and pinspots (both start off). The Sonos is set to 50 (owner, 28 Nov: \"karaoke mode should set sonos levels to 50% or something sensible ... else there's no music\"; the Piano mode leaves it at 0) and put back on leaving; the karaoke sound goes where Settings says. Its director.light_scenes tag (modes:singalong) picks out the light scenes written for Karaoke alone (light_scenes.yaml tags.modes: the singer's spot while the room waits, the next singer's glide), as the laptop's (28 Nov). The music playing when it starts (a Party playlist) is paused and put back where it was on leaving (owner, 2 Dec: late karaoke after dancing, then back to Party or Disco), as Piano does; meanwhile the karaoke's own quiet background music plays between songs. Its own files (/audio/) and the piano's are never stored, so they are never put back. The Christmas lights are a lighting layer here (owner, 3 Dec: \"turn it off at chorus or at verse or whatever as a proper lighting layer and still hit the beat\"): the director switches their plug at section changes, timed by the nightly plug calibration; leaving puts it back, and every mode's plug row switches them on again.",
+      "panel": [
+        {
+          "block": "karaoke"
+        }
+      ],
       "state": {
         "show.mic": {
           "set": true,
@@ -1063,11 +1002,7 @@
             ]
           },
           "restore": true
-        },
-        "plug.smart-plug-hazer": "on",
-        "plug.smart-plug-a-xmas-lights": "on",
-        "plug.gigbar-ne": "on",
-        "plug.gigbar-se": "on"
+        }
       },
       "karaoke": true,
       "on_enter": [
