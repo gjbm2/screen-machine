@@ -1,0 +1,112 @@
+{
+ "hearth": {
+  "of": "polyhaven.com/a/medieval_red_brick (CC0)",
+  "size": 2.0,
+  "relief": 0.02307,
+  "mean": [
+   0.228,
+   0.1341,
+   0.0886
+  ]
+ },
+ "brick": {
+  "of": "polyhaven.com/a/red_brick_03 (CC0)",
+  "size": 1.0,
+  "relief": 0.01646,
+  "mean": [
+   0.1568,
+   0.1019,
+   0.085
+  ]
+ },
+ "firebrick": {
+  "of": "polyhaven.com/a/factory_brick (CC0)",
+  "size": 1.5,
+  "relief": 0.02619,
+  "mean": [
+   0.2549,
+   0.1628,
+   0.104
+  ]
+ },
+ "floor": {
+  "of": "polyhaven.com/a/double_brick_floor (CC0)",
+  "size": 2.16,
+  "relief": 0.01272,
+  "mean": [
+   0.1535,
+   0.0594,
+   0.0214
+  ]
+ },
+ "ashlar": {
+  "of": "polyhaven.com/a/sandstone_blocks_05 (CC0)",
+  "size": 3.0,
+  "relief": 0.0969,
+  "mean": [
+   0.4512,
+   0.3509,
+   0.2484
+  ]
+ },
+ "flags": {
+  "of": "polyhaven.com/a/monastery_stone_floor (CC0)",
+  "size": 1.8,
+  "relief": 0.04104,
+  "mean": [
+   0.1383,
+   0.0955,
+   0.066
+  ]
+ },
+ "plaster": {
+  "of": "polyhaven.com/a/plastered_wall (CC0)",
+  "size": 2.0,
+  "relief": 0.00277,
+  "mean": [
+   0.4419,
+   0.3864,
+   0.3409
+  ]
+ },
+ "burnt": {
+  "of": "polyhaven.com/a/burned_ground_01 (CC0)",
+  "size": 1.0,
+  "relief": 0.01279,
+  "mean": [
+   0.1651,
+   0.1246,
+   0.0891
+  ]
+ },
+ "stone": {
+  "of": "polyhaven.com/a/rock_boulder_dry (CC0)",
+  "size": 1.8,
+  "relief": 0.03559,
+  "mean": [
+   0.4011,
+   0.3401,
+   0.2733
+  ]
+ },
+ "travertine": {
+  "of": "ambientcg.com/a/Travertine004 (CC0)",
+  "size": 1.2,
+  "relief": 2e-05,
+  "mean": [
+   0.3721,
+   0.3067,
+   0.2409
+  ]
+ },
+ "walnut": {
+  "of": "polyhaven.com/a/walnut_veneer (CC0)",
+  "size": 1.8,
+  "relief": 0.00145,
+  "mean": [
+   0.2558,
+   0.1424,
+   0.0829
+  ]
+ }
+}

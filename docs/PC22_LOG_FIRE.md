@@ -13,6 +13,37 @@ left as written: where the two disagree, the PC22 section is right.** The job is
 judged the result. (He entered Fireside on north and south on 22 Dec, 07:58; what he said then, and what was done
 about it, is the first section below.)
 
+## PC22, 23 Dec, evening: the surround lit live, and photographed surfaces
+
+The owner, 23 Dec: "It's like the fire is real and everytthing else is from a video game 10 years ago"; "generally
+shadow mapping doesn't map physical sense"; "great hall walls ... lit too evenly"; "grouting in palace too smooth";
+"floor of hearth is also completely flat". Where this and the sections below disagree, this one is right.
+
+- **What is built round the fire is lit live, pixel by pixel.** The pre-pass keeps how each pixel's surface faces, its
+  roughness, polish, depth and what its own relief lets in (`g6`, `pk6`). `lf_comp` sums the live flame sources over it,
+  matt and polished (GGX), times what `lf_lv1` found is seen of them. The baked light of the flames' places is used by
+  the logs, the meter and the 4K detail layer only. (The "spot light" up the palace's front was a baked source.)
+- **Bounce light** is traced, not guessed: `lf_gi0` (256 rays a cell, a few a frame after set-up), `lf_gi1` (smoothed),
+  `lf_gi2` (each frame, by the flames' left, middle and right). It replaced the second whole pre-pass (`lv_gi`).
+- **The embers are three lights**, each with its own shadows, weighted as the flames over them move: the stripes a
+  grate throws on the floor shift.
+- **Scans.** Brick, firebrick, dressed stone, flags, plaster, burnt ground, the ring's stones, travertine and walnut
+  are scans from Poly Haven and ambientCG (both CC0) in `stream_service/plugins/sources/log_fire_scans/`: colour, normals, height, roughness. Their own relief
+  shades them towards the fire. `SCAN_USE` says which goes where, its tint, offset and size; changing it needs no
+  kernel compile. `stream_service/tools/fire/make_scans.py` packs them from the downloads. Iron, marble, tiles,
+  other wood and slate are still worked out by formula.
+- **The exposure** no longer squeezes near against far (`SURR_KNEE` 1.6, was 0.30); the brick hearth's toe is 0.10.
+- **Rims.** A pixel half on one built surface and half on another takes each one's colour by the light it has.
+- **The hanging fireplace's room** (owner, 23 Dec: "backdrop of hanging fireplace is a featureless nothingburger";
+  "don't include a visible window"; "a corner of a nicely decorated luxury room, with attractive high end finish
+  surfaces, NOT flat"): fluted travertine behind the fire, walnut slats on the wall beside it, brass let into the
+  stone. The flutes and slats are real depth (`rib`, `rib_vis`: the eye's ray is followed into them, and they shade
+  themselves). A brass lamp on the slats throws light up and down; two ceiling spots wash the stone. `lamps` in the
+  fireplace's entry says where each is, how bright and how wide its beam, and needs no kernel compile. A room with
+  lamps has warm room light (d4[2] below 0 tells `lf_comp`). The wall beside the corner is `of_right`.
+- **Loading.** A fireplace loads only the scans it shows (`_scans_for`; 45 MB each on the GPU), four at a time. All of
+  them one after another took 6 s in the render loop, whose limit is 10 s.
+
 ## PC22, 23 Dec, night: live shadows, hearth brick, the budget at 180, the stove and the hanging fireplace
 
 The owner left the console at about 01:00 and asked for the shadows, real brick and the budget ("go at it hammer and
