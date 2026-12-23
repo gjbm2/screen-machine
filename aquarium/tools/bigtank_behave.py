@@ -85,13 +85,14 @@ class Manta:
                 self.do = "lap"
             return self.yaw, 0.0, 0.0, self.since < 2.5, False
         if self.do == "bank":                                        # arg: the window's middle x. Head on at the glass, then a steep banked turn
+            aim = self.arg + 1.3 * self.sense                        # the turn carries it sideways: its nearest moment is at the window
             if self.stage == 0:                                      # away from it, belly to the viewer
-                head, up = self._to(self.arg, .0, -8.2)
-                if np.hypot(x - self.arg, z + 8.2) < 1.9:
+                head, up = self._to(aim, .0, -8.2)
+                if np.hypot(x - aim, z + 8.2) < 1.9:
                     self.stage = 1
                 return head, up, 0.0, False, False
             if self.stage == 1:
-                head, up = self._to(self.arg, -.05, .5)
+                head, up = self._to(aim, -.05, .5)
                 if z > -(self.speed / .42 + .6 * self.bl + .7):     # room for the turn, and for its nose
                     self.stage, self.since = 2, 0.0
                 return head, up, 0.0, False, False
