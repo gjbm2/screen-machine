@@ -4,14 +4,16 @@ Cycles and relit every frame by ``stream_service/plugins/_lib/portal.py`` from t
 It is modelled at the television's true size and seen from the sofa.
 
 * **light** (Cycles): how the metal and the seal answer to each patch of the sea outside (white, linear), and to a lamp in
-  the room and the dim walls about it. The sea stands behind the glass as a wall of small lamps, and those outermost reach on past the picture; they
-  are mixed into a GRID of overlapping soft patches, so none shows an edge in the paint.
+  the room and the dim walls about it. The sea stands behind the glass as a wall of small lamps, brighter downwards than
+  upwards as water is; those outermost reach on past the picture. They are mixed into a GRID of overlapping soft patches,
+  so none shows an edge in the paint.
 * **glass** (traced here, so without noise): where each pixel's ray ends up after the pane, and how much of it survives:
   the rubbed-down front edge is a small lens, and starts so gently that no line shows. The pane's side is behind the ledge,
   out of sight. The picture inside the rim is left alone.
 
     nice -n 19 taskset -c 0-2 ~/.venvs/sm-aquarium-bpy/bin/python -m aquarium.tools.make_portal --spp 128 --out /tmp/x
-    flock /tmp/aquarium-gpu.lock ~/.venvs/sm-aquarium-bpy/bin/python -m aquarium.tools.make_portal --gpu
+    flock /tmp/aquarium-gpu.lock ~/.venvs/sm-aquarium-bpy/bin/python -m aquarium.tools.make_portal --gpu --light-only
+    ~/.venvs/sm-aquarium-bpy/bin/python -m aquarium.tools.make_portal --glass-only        # the rest: a minute of CPU
 
 Writes <workspace>/assets/portal/portal.npz.
 """

@@ -26,7 +26,7 @@ def layers(folder, **meta):
     base = np.zeros((len(idx), 25), np.uint16)
     column = np.arange(24) % GRID[0]
     base[:, :24] = np.where(metal[:, None] & ((column < 3)[None] == left[:, None]), 1000, 0)
-    base[:, 24] = np.where(metal, 200, 0)
+    base[:, 24] = np.where(metal, 1000, 0)
     glass = np.zeros((len(idx), 5), np.float32)
     glass[~metal, 0] = 0.5
     glass[~metal, 1] = np.where(left[~metal], 20, -20)
@@ -136,7 +136,6 @@ def test_the_room_goes_down_part_of_the_way_with_the_sea_and_slowly(cp, tmp_path
     with np.load(folder / portal.FILE) as z:
         la = dict(z)
     la["base"][:, :24] = 0                                                  # metal that sees only the room
-    la["base"][:, 24] *= 5
     np.savez(folder / portal.FILE, **la)
     p = portal.Portal(cp, folder, W, H, GPU)
 

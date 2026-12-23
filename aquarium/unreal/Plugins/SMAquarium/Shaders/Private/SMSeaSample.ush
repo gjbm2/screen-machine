@@ -1,0 +1,96 @@
+#pragma once
+
+// The sea's maps, as materials and the plug-in's own passes read them. A Custom node includes this file with
+// include_file_paths = ["/Plugin/SMAquarium/Private/SMSeaSample.ush"]. Metres in Unreal's axes (x into the scene, y right,
+// z up), depths in metres under the mean surface. P is always a point of the calm surface: where a vertex was before it moved.
+
+// The three tiles (m). None divides another and each lies at an angle of its own (its x axis: X, Y), so the sum does not repeat
+// within sight.
+#define SM_SEA_TILE float3(23.0, 7.3, 2.4)
+#define SM_SEA_TILE_X float3(1.0, 0.7986, 0.9336)
+#define SM_SEA_TILE_Y float3(0.0, 0.6018, -0.3584)
+// The caustic map repeats every so many metres of the surface; its seam lies outside the front of the reef.
+#define SM_SEA_CAUSTIC_TILE 12.0
+// and is drawn for these depths
+#define SM_SEA_CAUSTIC_DEPTH float4(0.8, 1.6, 2.8, 4.2)
+
+struct FSMSeaPoint
+{
+	float2 Slope;		// d height / d x, y of the moved surface; its normal out of the water is normalize(float3(-Slope, 1))
+	float Fold;			// how much the surface is spread out (> 1) or pinched (towards 0) here
+	float Foam;			// 0..1
+};
+
+float2 SMSeaTurn(float2 P, uint Tile)
+{
+	const float2 X = float2(SM_SEA_TILE_X[Tile], SM_SEA_TILE_Y[Tile]);
+	return float2(dot(P, X), dot(P, float2(-X.y, X.x)));
+}
+
+/** Where P is in a tile's slice of the maps; its change across a pixel likewise. */
+float2 SMSeaUV(float2 P, uint Tile)
+{
+	return SMSeaTurn(P, Tile) / SM_SEA_TILE[Tile];
+}
+
+/** The gusts: how strong the two finer tiles are here, about 0.3 to 2.1, mean 1. */
+float SMSeaGust(Texture2DArray Move, SamplerState MoveSampler, float2 P)
+{
+	return Move.SampleLevel(MoveSampler, float3(SMSeaUV(P, 0), 0), 0).a * Move.SampleLevel(MoveSampler, float3(SMSeaUV(P, 1), 1), 0).a;
+}
+
+/** How far the calm point P has moved (m), without the swell. Spacing: metres between the mesh's vertices there. */
+float3 SMSeaMove(Texture2DArray Move, SamplerState MoveSampler, float2 P, float Spacing)
+{
+	float Width, Height, Slices;
+	Move.GetDimensions(Width, Height, Slices);
+	const float3 Lod = max(log2(Spacing * Width / SM_SEA_TILE), 0);
+	const float4 A = Move.SampleLevel(MoveSampler, float3(SMSeaUV(P, 0), 0), Lod.x);
+	const float4 B = Move.SampleLevel(MoveSampler, float3(SMSeaUV(P, 1), 1), Lod.y);
+	const float4 C = Move.SampleLevel(MoveSampler, float3(SMSeaUV(P, 2), 2), Lod.z);
+	return A.xyz + (B.xyz + C.xyz) * A.a * B.a;
+}
+
+/** The low swell that goes with the corals' surge: x height (m), yz its slope. Surge0 is the collection's, Phase the swell's angle
+ *  (Surge1.x now, Surge1.y in the last frame); its height is in the maps (T_SeaMove, or T_SeaMoveBefore for the last frame). */
+float3 SMSeaSwell(Texture2DArray Move, float2 P, float4 Surge0, float Phase)
+{
+	const float Amplitude = Move.Load(int4(0, 0, 2, 0)).a, K = Surge0.w * 100;
+	float S, C;
+	sincos(K * dot(P, Surge0.xy) - Phase, S, C);		// the water's sideways swing is cos: a quarter turn away
+	return Amplitude * float3(S, K * Surge0.xy * C);
+}
+
+FSMSeaPoint SMSeaJoin(float4 A, float4 B, float4 C, float Gust)
+{
+	FSMSeaPoint Out;
+	Out.Slope = A.xy + (B.xy + C.xy) * Gust;
+	Out.Fold = A.z * max(1 + (B.z - 1) * Gust, 0.05) * max(1 + (C.z - 1) * Gust, 0.05);
+	Out.Foam = saturate(A.w + (B.w + C.w) * Gust);
+	return Out;
+}
+
+/** The surface at the calm point P for a pixel, without the swell. DX, DY: how P changes across the pixel (ddx, ddy of P). */
+FSMSeaPoint SMSeaSlope(Texture2DArray Slope, SamplerState SlopeSampler, Texture2DArray Move, SamplerState MoveSampler, float2 P, float2 DX, float2 DY)
+{
+	return SMSeaJoin(
+		Slope.SampleGrad(SlopeSampler, float3(SMSeaUV(P, 0), 0), SMSeaUV(DX, 0), SMSeaUV(DY, 0)),
+		Slope.SampleGrad(SlopeSampler, float3(SMSeaUV(P, 1), 1), SMSeaUV(DX, 1), SMSeaUV(DY, 1)),
+		Slope.SampleGrad(SlopeSampler, float3(SMSeaUV(P, 2), 2), SMSeaUV(DX, 2), SMSeaUV(DY, 2)),
+		SMSeaGust(Move, MoveSampler, P));
+}
+
+/** The refracted sun's light, 1 = calm water. Foot: the calm surface point that the sun's straight ray through the lit point came
+ *  from (aq.sun_foot); Depth of the lit point; Size: metres that one pixel covers there. */
+float3 SMSeaCaustic(Texture2DArray Caustic, SamplerState CausticSampler, float2 Foot, float Depth, float Size)
+{
+	float Width, Height, Slices;
+	Caustic.GetDimensions(Width, Height, Slices);
+	const float Lod = max(log2(max(Size, 1e-4) * Width / SM_SEA_CAUSTIC_TILE), 0);
+	const float4 D = SM_SEA_CAUSTIC_DEPTH;
+	const float Slice = saturate((Depth - D.x) / (D.y - D.x)) + saturate((Depth - D.y) / (D.z - D.y)) + saturate((Depth - D.z) / (D.w - D.z));
+	const float Below = min(floor(Slice), 2);
+	const float2 UV = Foot / SM_SEA_CAUSTIC_TILE;
+	const float3 Light = lerp(Caustic.SampleLevel(CausticSampler, float3(UV, Below), Lod).rgb, Caustic.SampleLevel(CausticSampler, float3(UV, Below + 1), Lod).rgb, Slice - Below);
+	return lerp(1, Light, saturate(Depth / D.x));		// just under the surface nothing has gathered yet
+}

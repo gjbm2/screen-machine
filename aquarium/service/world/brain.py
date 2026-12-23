@@ -1,8 +1,8 @@
 """What each resident does next. An animal is asked once, when it arrives or when its time is up; between times its body
 carries on (animals.py). So nothing here happens in unison: everyone has their own clock.
 
-Hoverers (anthias, chromis, dascyllus, snapper) hold a place over the coral facing the current, pick at plankton, move
-over, and dive for cover. Residents potter in straight bouts and sharp turns about their home, feed off the rock and
+Hoverers have a place over the coral: anthias, chromis and dascyllus swim about theirs and strike at plankton, snappers hold it
+facing the current; they move over, and dive for cover. Residents potter in straight bouts and sharp turns about their home, feed off the rock and
 rest. The cleaner works her station, the clownfish their anemone. At night most of them sleep (night.py).
 """
 from __future__ import annotations
@@ -15,7 +15,7 @@ from aquarium.service.protocol import heading
 from aquarium.service.world.terrain import SURFACE_Y
 from aquarium.service.world.water import Drift
 
-HOLD, PICK, MOVE, DIVE, HIDE, TO_FEED, FEED, TO_CLIENT, POSE, TRAVEL, SLEEP = range(11)
+HOLD, PICK, MOVE, DIVE, HIDE, TO_FEED, FEED, TO_CLIENT, POSE, TRAVEL, SLEEP, ROAM = range(12)
 
 
 class Brain:
@@ -112,17 +112,27 @@ class Brain:
         self.until[k] = np.minimum(self.until[k], self.w.t + delay)
 
     # ------------------------------------------------------------------ acts
-    def _hold(self, i, at, secs, face, mode=HOLD, tilt=0.0, reach=0.55) -> None:
+    def _hold(self, i, at, secs, face, mode=HOLD, tilt=0.0, reach=0.3) -> None:
         a = self.w.animals
+        a.roam[i] = 0.0
+        a.wake(i)
         a.go[i], a.dive[i], a.asleep[i] = False, False, mode == SLEEP
         a.aim[i], a.face[i], a.tilt[i], a.reach[i] = at, face, tilt, reach
         a.keep[i] = mode in (FEED, POSE, SLEEP)
         self.mode[i], self.until[i] = mode, self.w.t + secs
 
+    def _roam(self, i, about, metres, secs) -> None:
+        """Swim about a place, up to so far from it."""
+        a = self.w.animals
+        a.go[i] = a.dive[i] = a.asleep[i] = a.keep[i] = False
+        a.aim[i], a.roam[i] = about, metres
+        self.mode[i], self.until[i] = ROAM, self.w.t + secs
+
     def _go(self, i, to, pace, mode, dive=False) -> None:
         a = self.w.animals
         a.go[i], a.dive[i], a.aim[i], a.pace[i], a.tilt[i] = True, dive, to, pace, 0.0
         self.mode[i], a.asleep[i] = mode, False
+        a.wake(i)
         self.until[i] = self.w.t + 0.8 + 1.6 * float(np.linalg.norm(to - a.base[i])) / pace
 
     def _way(self, i, to, pace, mode) -> bool:
@@ -170,43 +180,41 @@ class Brain:
         away = float(np.linalg.norm(spot - a.base[i]))
         busy = 1 + 0.45 * self.mood[w.cast.group[i]](w.t)
         r = rng.random()
-        if m == HOLD and away < 6 * L:
-            if r < s["pick"] * busy:
-                return self._pick(i, s)
-            if r > 0.93:                                    # somewhere else in the cloud
+        if m in (HOLD, ROAM) and away < 6 * L:
+            if m == ROAM and r < (0.19 if w.cast.variant[i] or s["name"] == "dascyllus" else 0.02) * busy:
+                return self._chase(i, s)
+            if r > 0.85:                                    # somewhere else in the cloud
                 g = w.cast.group[i]
                 free = np.flatnonzero(~self.taken[g])
                 free = free[rng.integers(len(free), size=4)]
                 to = free[np.argmin(((self.places[g][free] - self.home[i]) ** 2).sum(1))]
                 self.taken[g][self.place[i]], self.taken[g][to] = False, True
                 self.place[i], self.home[i] = to, self.places[g][to]
-                spot, away = self._spot(i), 99.0
-        if away > 2.5 * L and w.terrain.clear(a.base[i], spot[None], 0.3 * L)[0]:
+                spot = self._spot(i)
+                away = float(np.linalg.norm(spot - a.base[i]))
+        roams = s.get("roam", 0.0)
+        if away > max(2.5 * L, 1.6 * roams) and w.terrain.clear(a.base[i], spot[None], 0.3 * L)[0]:
             if away > 6 * L or rng.random() < 0.4:
                 return self._go(i, spot, s["cruise"] * L * rng.uniform(0.6, 1.1), MOVE)
+        if roams:
+            return self._roam(i, spot, roams, rng.uniform(4, 12) / busy)
         self.offset[i] = 0.55 * self.offset[i] + rng.normal(0, 0.42)
         lo, hi = s["rest"]
         rest = (lo + (hi - lo) * rng.beta(1.2, 2.2)) / busy
-        # after a dart it hangs where it stopped and lets itself be drawn back
-        self._hold(i, spot, rest, self._upstream() + self.offset[i], reach=0.4)
+        self._hold(i, spot, rest, self._upstream() + self.offset[i])
 
-    def _pick(self, i, s) -> None:
-        """A morsel, a body length or three off, mostly upstream; now and then it is a neighbour that is chased."""
+    def _chase(self, i, s) -> None:
+        """At the nearest neighbour, which makes off a fifth faster; both are soon back where they belong."""
         w, a, rng = self.w, self.w.animals, self.w.rng
-        L = a.L[i]
-        if rng.random() < (0.12 if w.cast.variant[i] or s["name"] == "dascyllus" else 0.012):
-            j = w.near[i, 0]
-            if w.cast.group[j] == w.cast.group[i] and self.mode[j] in (HOLD, MOVE, PICK) and w.near_d[i, 0] < 8 * L:
-                gone = a.base[j] - a.base[i]
-                gone = a.base[j] + gone / (np.linalg.norm(gone) + 1e-6) * rng.uniform(2, 5) * L
-                d, n = w.terrain.sample(gone)
-                gone = gone + n * max(0.0, 0.5 * L - d)
-                self._go(j, gone, 4.5 * a.L[j], PICK)
-                return self._go(i, a.base[j].copy(), 4.0 * L, PICK)
-        yaw, up = a.yaw[i] + rng.normal(0, 0.7), rng.normal(0.12, 0.4)
-        to = a.base[i] + rng.uniform(1.0, 3.2) * L * heading(np.array(yaw), np.array(up))
-        d, n = w.terrain.sample(to)
-        self._go(i, to + n * max(0.0, 0.45 * L - d), L * rng.uniform(2.2, 4.5), PICK)
+        j = w.near[i, 0]
+        if w.cast.group[j] == w.cast.group[i] and self.mode[j] in (HOLD, MOVE, ROAM) and w.near_d[i, 0] < 8 * a.L[i]:
+            gone = a.base[j] - a.base[i]
+            gone = a.base[j] + gone / (np.linalg.norm(gone) + 1e-6) * rng.uniform(2, 5) * a.L[i]
+            d, n = w.terrain.sample(gone)
+            gone = gone + n * max(0.0, 0.5 * a.L[i] - d)
+            self._go(j, gone, 4.8 * a.L[j], PICK)
+            return self._go(i, a.base[j].copy(), 4.0 * a.L[i], PICK)
+        self._roam(i, self._spot(i), s["roam"], rng.uniform(1, 4))
 
     # ------------------------------------------------------------------ residents
     def _resident(self, i, s) -> None:
@@ -270,7 +278,7 @@ class Brain:
             return
         if np.linalg.norm(a.aim[i] - here) > 3 * L:
             for j in self.groups[w.cast.group[i]]:
-                if j != i and self.mode[j] in (HOLD, MOVE) and rng.random() < s["together"] and self.leader[i] != j:
+                if j != i and self.mode[j] in (HOLD, MOVE, ROAM) and rng.random() < s["together"] and self.leader[i] != j:
                     self.leader[j] = i
                     self.until[j] = min(self.until[j], w.t + rng.uniform(0.25, 1.4))
 
@@ -325,7 +333,7 @@ class Brain:
         k = np.flatnonzero(a.active & ~a.steered & ~w.night.abed & np.isinf(self.guest_until)
                            & np.isin(w.cast.sp, [w.cast.by_name[s]["id"] for s in (
                                "surgeonfish", "angelfish", "sweetlips", "parrotfish", "grouper", "bannerfish", "snapper")]))
-        k = k[np.isin(self.mode[k], (HOLD, MOVE))]
+        k = k[np.isin(self.mode[k], (HOLD, MOVE, ROAM))]
         k = sorted(k, key=lambda j: np.linalg.norm(a.base[j] - st) * rng.uniform(0.5, 1.5))
         for j in k[:16]:
             at = w.terrain.to_height((st + rng.normal(0, 0.15, 3))[None], 0.5 * a.L[j] + 0.12, 8)[0]
@@ -378,10 +386,8 @@ class Brain:
         L, home = a.L[i], self.home[i]
         if self.mode[i] == DIVE:
             return self._hold(i, a.base[i], rng.uniform(1.0, 4.0), a.yaw[i], HIDE)
-        if self.mode[i] != HOLD and rng.random() < 0.75:
-            back = home - a.base[i]
-            face = math.atan2(back[0], -back[2]) + rng.normal(0, 1.3)
-            return self._hold(i, a.base[i], rng.uniform(*s["rest"]), face, tilt=rng.normal(0.05, 0.2))
+        if self.mode[i] != ROAM or rng.random() < 0.6:      # waggling about in it, never still
+            return self._roam(i, home + self._dome(s["range"] * 0.6, 1)[0] + [0, 0.5 * L, 0], s["roam"], rng.uniform(2, 7))
         to = home + self._dome(s["range"] * 0.8, 1)[0]
         pace = s["cruise"] * L * rng.uniform(0.8, 1.6)
         if rng.random() < 0.1:                              # out to see somebody off, or for a morsel

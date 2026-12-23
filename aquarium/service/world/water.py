@@ -43,13 +43,17 @@ class Water:
         self.w = float(np.float32(2 * math.pi / (7.2 + 1.2 * self._period(t))))
         self.angle = (self.angle + self.w * dt) % (2 * math.pi)
         # the tide: it slackens and turns now and then, and the plankton eaters turn round with it, one at a time
-        flow = 0.075 * math.tanh(self._side * 2.2 * (0.45 + self._tide(t)))
+        flow = 0.12 * math.tanh(self._side * 2.2 * (0.45 + self._tide(t)))
         a = 0.35 + 0.45 * self._veer(t)
         self.current = np.array([flow * math.cos(a), 0.0, flow * math.sin(a)])
 
     def sway(self, x: np.ndarray, z: np.ndarray) -> np.ndarray:
         """Metres the water at rest at (x, z) is displaced along ``dir`` now."""
         return self.height * np.cos(self.k * (self.dir[0] * x + self.dir[1] * z) - self.angle)
+
+    def surge(self, x, z, ahead: float = 0.0):
+        """How fast that is, metres a second along ``dir``, some seconds ahead."""
+        return self.height * self.w * np.sin(self.k * (self.dir[0] * x + self.dir[1] * z) - self.angle - self.w * ahead)
 
     def params(self, t: float) -> tuple:
         """The SURGE block of a STATE message whose world time is t."""

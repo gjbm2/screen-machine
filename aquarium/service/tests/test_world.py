@@ -123,7 +123,7 @@ def test_nothing_touches_rock_or_glass_and_nothing_pops(long_run):
 
 def test_motion_is_continuous(long_run):
     _, seen = long_run
-    assert seen["yaw"] < 0.15                       # radians a tick, startles included
+    assert seen["yaw"] < 0.30                       # radians a tick, calm: turning reef fish reach 730 degrees a second, 0.21
     assert seen["hop"] < 0.06                       # metres a tick: nobody teleports
     assert seen["phase"] <= 1.001                   # the beat never jumps ahead of its own rate
 

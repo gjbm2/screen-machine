@@ -45,6 +45,9 @@ class Bends:
         """Turn animals k by so many radians (+ = right), and by ``then`` straight after."""
         k = np.asarray(k)
         angle = np.broadcast_to(np.asarray(angle, float), k.shape)
+        # a new wish in the middle of a turn: what is still coming of that one counts
+        done = YAW[(np.minimum(self.age[k] / self.T[k], 1) * ROWS + 0.5).astype(int)]
+        angle = angle - (self.turn[k] * (1 - done)).sum(-1)
         first = np.where(np.abs(angle) > WHOLE, 0.55 * angle, angle)
         self.later[k], self.stroke[k] = angle - first + then, False
         self._pulse(k, first)
@@ -69,6 +72,10 @@ class Bends:
         bend = 1.223 * np.degrees(np.abs(angle)) + 31.1
         self._start(k, 1.2 * angle, np.minimum(6.27 / 202 * bend, self.most[k]) * sign, T1 / 0.41)
         self.later[k], self.stroke[k] = -0.2 * angle, True
+
+    def turning(self) -> np.ndarray:
+        """Who is still in the first part of a turn: a fish does not kick again before it is through that."""
+        return (self.age < NEXT * self.T).any(1)
 
     def flick(self, k, side) -> None:
         """The jerk of the head that tears a mouthful off."""

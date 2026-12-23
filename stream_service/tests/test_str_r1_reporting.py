@@ -158,7 +158,7 @@ def test_verdict_names_the_gpu_span():
 
 # -- W1.6: NVENC delay on hevc-2160p30 only ----------------------------------------
 def test_p30_profile_carries_delay_1_and_others_are_unchanged():
-    want = {"hevc-2160p60": 2, "hevc-2160p30": 1, "hevc-1080p60": 0, "hevc-1080p30": 0, "h264-720p30": 0,
+    want = {"hevc-2160p60": 2, "hevc-1440p60": 2, "hevc-2160p30": 1, "hevc-1080p60": 0, "hevc-1080p30": 0, "h264-720p30": 0,
             "av1-720p30": 0}
     assert {k: p.nvenc_delay for k, p in PROFILES.items()} == want
     assert PROFILES["hevc-2160p30"].describe()["nvenc_delay_frames"] == 1

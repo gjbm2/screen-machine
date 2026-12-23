@@ -7,11 +7,12 @@
 #include "Modules/ModuleManager.h"
 #include "ShaderCore.h"
 #include "SMProtocol.h"
+#include "SMSea.h"
 #include "SMSubsystem.h"
 
 DEFINE_LOG_CATEGORY(LogSMAquarium);
 
-/** Without -SMLink the plug-in is only a shader and some idle classes: the editor and the Movie Render Queue run as if
+/** Without -SMLink the plug-in is only the sea (SMSea.h), a shader and some idle classes: the editor and the Movie Render Queue run as if
  *  it were not there. With it, the engine is told before it starts to use our viewport client. */
 class FSMAquariumModule : public IModuleInterface
 {
@@ -19,6 +20,7 @@ class FSMAquariumModule : public IModuleInterface
 	{
 		AddShaderSourceDirectoryMapping(TEXT("/Plugin/SMAquarium"),
 			FPaths::Combine(IPluginManager::Get().FindPlugin(TEXT("SMAquarium"))->GetBaseDir(), TEXT("Shaders")));
+		SMSea::Start();
 		if (!USMSubsystem::IsAskedFor())
 		{
 			return;
@@ -40,6 +42,8 @@ class FSMAquariumModule : public IModuleInterface
 		// all windows are hidden: the engine would wait for an idle GPU after every frame. Our encoder's places do that job.
 		SetInt(TEXT("tick.MinimizedSyncDrawToGPU"), 0);
 	}
+
+	virtual void ShutdownModule() override { SMSea::Stop(); }
 };
 
 IMPLEMENT_MODULE(FSMAquariumModule, SMAquarium)

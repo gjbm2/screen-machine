@@ -17,7 +17,7 @@ from aquarium.service.world.terrain import SURFACE_Y
 
 DAY = Path(__file__).resolve().parents[2] / "scene" / "day.yaml"
 HURRY_S = 60.0                      # after the light has jumped (somebody moved the slider) nobody takes their time
-TRIES = 9                           # legs of a journey; then the nearest rock will have to do
+TRIES = 16                          # legs of a journey; then the nearest rock will have to do
 # how much a bed out of sight, a bed in a hole and a bed near home are worth, and how much the choice is chance
 TASTE = {"coral": (0.35, 0.5, 0.5, 0.45), "ledge": (3.0, 0.8, 0.3, 0.2), "home": (0, 0, 1, 0.2)}
 
@@ -112,7 +112,8 @@ class Night:
         self.tries[i] += 1
         k = np.flatnonzero(clear(here, way, 0.25 * L, 10) & (np.linalg.norm(way - here, axis=1) > 0.02 + 0.25 * L))
         if len(k):
-            return b._go(i, way[k[-1]], self._pace(i), TRAVEL)
+            slow = 0.5 if k[-1] == len(way) - 1 and np.linalg.norm(way[-1] - here) < 1.0 else 1.0       # not past it
+            return b._go(i, way[k[-1]], slow * self._pace(i), TRAVEL)
         c = here + self.rng.uniform(-1, 1, (24, 3)) * [0.8, 0.6, 0.8] + [0, 0.2, 0]
         c = c[clear(here, c, 0.25 * L) & (c[:, 1] < a.y_most[i] - 0.2) & (c[:, 2] < a.z_most[i] - 0.1)]
         k = np.flatnonzero(clear(c[:, None], way, 0.25 * L).any(1)) if len(c) else ()

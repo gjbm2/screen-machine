@@ -24,6 +24,8 @@ public:
 
 	// for the time step
 	double GetRate() const;
+	/** The service's clock as drawn, seconds. */
+	double GetWorldTime() const { return WorldTime; }
 	/** A place in the encoder for every view that somebody watches. False when no view will be drawn. */
 	bool TakePlaces(double WaitMs);
 

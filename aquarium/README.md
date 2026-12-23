@@ -2,6 +2,7 @@
 
 `docs/AQUARIUM.md` is the contract (frames, wire formats, ports); this file is how the picture is made, looked at and timed.
 Notes and measured targets: `research_notes/Aquarium build/`.
+**Development moved to PC22 on 23 Dec 2026: where everything stands is in `aquarium/handover/README.md`.**
 
 ## What is where
 
@@ -71,6 +72,11 @@ map that could not be saved are printed and end the command. All GPU use goes th
 - **Another engine running from the same project** (the plug-in's `-game` run) can hold a `.uasset` for a moment; saves are tried again.
 - **During a render the session is in play mode** and every asset change fails. One command at a time.
 - **glTF comes in with y and z swapped**; the importer's offset yaw of 90 degrees gives the contract's frame.
+- **A re-import can lose a mesh's Nanite data for good**, and one such coral then costs the whole frame (88 to 127 ms instead of 12). `aq_import.py`
+  now deletes and imports such a mesh afresh; the level must then be placed again. Check: `aquarium/handover/wip/look/nanite_check.py`.
+- **`Time` inside a world position offset gives the wrong previous frame** in a rendered film, and the mesh smears. Sway uses the surge's phase from the
+  collection, now and before. Swaying instances must also be `MOVABLE`, or they write no motion at all.
+- **Never save the map while the engine's own `Entry` map is the open one**: it overwrites the engine's file. `aq_level.py` refuses.
 - **`unreal.Color(...)` takes b, g, r, a positionally.** Use keywords.
 - **A texture parameter's sampler type must match its default texture**, or the material falls back to the checkerboard.
 - **The laptop's GPU can stick at 20 W** after a flat battery: `nvidia-smi --query-gpu=enforced.power.limit --format=csv` should say 60 W before any

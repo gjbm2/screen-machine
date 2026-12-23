@@ -1,4 +1,4 @@
-"""The sea's maps as assets, for materials to read (docs/AQUARIUM.md, "The sea"). The plug-in draws them; an asset only names one.
+"""The sea's maps as assets, for materials to read. The plug-in draws them (SMSea.h); an asset only names one.
 
 In a material: ``g.custom(name, code, {**aq_sea.inputs(g, "Move", "Slope"), ...})`` then ``aq_sea.include(node)``, and the code can call the
 functions of Plugins/SMAquarium/Shaders/Private/SMSeaSample.ush, e.g. ``SMSeaMove(SeaMove, SeaMoveSampler, P, 0.1)``.
