@@ -1,7 +1,7 @@
 // From the mesh and the instance to anemone_move, and back to the world. UV0: ring, turn / 2 pi; UV1: along, round / 2 pi; VC: the dice.
 // Ex Ey Ez: the instance's axes in the world. Phase .. NestS: docs/AQUARIUM.md section 3, the anemones' reading of the animal record.
 ANEMONE a;
-a.shape = Shape; a.shut = Shut; a.kind = Kind; a.ball = Ball; a.knob = Knob;
+a.shape = Shape; a.shut = Shut; a.kind = Kind; a.ball = Ball; a.knob = Knob; a.rest = Rest;
 a.open = saturate(Phase * 2.0); a.clock = Pect; a.seed = Seed;
 float scale2 = max(dot(Ez, Ez), 1e-6);
 float3 flow = float3(S0.xy, 0), tide = float3(Current * 0.04, 0);

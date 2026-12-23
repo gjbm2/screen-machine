@@ -6,11 +6,12 @@
 // Dice: four random numbers of the tentacle. Shape: (column's height, disc's radius, tentacle's length, its radius), open;
 // Shut: the same four closed; Kind: (how far the disc sinks into the body, how far the whole animal draws down, how high the rim's folds go,
 // how many there are); Ball: (the closed body's half width, half height, the foot's radius, how far the water moves the tentacles);
+// Rest: (the rock's height above the foot, which the tentacles lie on, how far the foot spreads over it, how wide the closed body stands on it).
 // Knob: (the swelling near a tentacle's tip against its shaft, where, how long, where the round end begins).
 // Open 0..1, Clock turns, Water (lean of the tentacles along x y now, rad, unit = full), Lag (the swell's angle and direction),
 // Touch and Nest: (x, y, strength). Up: gravity's opposite in these axes. Outputs: Nrm; Tell (along, bulb, touched, openness here).
 struct ANEMONE {
-	float4 shape, shut, kind, ball, knob;
+	float4 shape, shut, kind, ball, knob, rest;
 	float open, clock, seed;
 	float2 dir, drift;                         // the swell's direction and the steady current, in these axes
 	float amp, angle;                          // its strength 0..1 and its phase here, rad
@@ -33,6 +34,11 @@ struct ANEMONE {
 		crease = crease * crease * crease * (0.55 + 0.45 * sin(2.0 * turn + tau(own(13.1))));
 		return 1.0 + w * lerp(0.8, 1.0, o) - crease * lerp(0.13, 0.045, o) * smoothstep(0.05, 0.75, s);
 	}
+	// The foot: the widest part of the lower column, spread over the rock with an uneven edge, thin where it ends.
+	float skirt(float turn, float s) {
+		float e = 1.0 - smoothstep(0.05, 0.34, s), edge = 0.42 * sin(3.0 * turn + tau(own(29.9))) + 0.34 * sin(5.0 * turn + tau(own(61.7))) + 0.24 * sin(9.0 * turn + tau(own(97.1)));
+		return rest.y * e * e * (1.0 + 0.55 * edge + 0.7 * e * e * e * e);              // the last of it a thin lip
+	}
 	// Nobody stands straight: how far the axis has gone sideways at height z, and the disc with it.
 	float2 lean_(float z) {
 		float a = tau(own(47.7)), h = z / shape.x;
@@ -51,16 +57,16 @@ struct ANEMONE {
 			float s = ring;
 			// open: a stalk that flares into the disc; closed: an egg, turned in over the disc at the top
 			float r1 = lerp(ball.z, rim, s * s * (3.0 - 2.0 * s)) - 1.8 * sin(3.14159265 * s), z1 = high * (1.0 - pow(1.0 - s, 1.35)) + folds * s * s * s;
-			float from = asin(min(0.70 * ball.z / ball.x, 1.0)), to = 3.14159265 - asin(min(shut.y / ball.x, 1.0)), a = lerp(from, to, s);
+			float from = asin(min(rest.z * ball.z / ball.x, 1.0)), to = 3.14159265 - asin(min(shut.y / ball.x, 1.0)), a = lerp(from, to, s);
 			float r2 = ball.x * sin(a), z2 = ball.y * (cos(from) - cos(a)) + folds * s * s * s;
 			float w = smoothstep(0.0, 1.0, o);
-			r = lerp(r2, r1, w) * uneven(turn, s, o);
+			r = lerp(r2, r1, w) * uneven(turn, s, o) + skirt(turn, s);
 			z = lerp(z2, z1, w);
 			// the foot goes on into the rock, which is never flat
 			z -= 7.0 * (1.0 - smoothstep(0.0, 0.24, s));
 		} else {
 			float q = 2.0 - ring, w = smoothstep(0.0, 1.0, o);                              // q: 1 rim .. 0 mouth
-			float to = 3.14159265 - asin(min(shut.y / ball.x, 1.0)), from = asin(min(0.70 * ball.z / ball.x, 1.0));
+			float to = 3.14159265 - asin(min(shut.y / ball.x, 1.0)), from = asin(min(rest.z * ball.z / ball.x, 1.0));
 			float top = lerp(ball.y * (cos(from) - cos(to)), high, w), q2 = q * q;
 			r = rim * q * lerp(1.0, uneven(turn, 1.0, o), q2);
 			// open, the disc is a low dome whose rim hangs in folds; closed, it is drawn down into the body
@@ -113,6 +119,11 @@ struct ANEMONE {
 			w = normalize(d0 + bend * soft * (lean + 0.62 * curl - up * (0.15 + 0.55 * ring)) + away * bend);
 			p += w * h;
 		}
+		// what hangs down to the rock lies on it
+		float over = p.z - rest.x - 1.2, held = smoothstep(0.1, 0.5, along);
+		float soft2 = sqrt(over * over + 9.0);
+		p.z += 0.5 * (soft2 - over) * held;
+		w = normalize(float3(w.xy, w.z * lerp(1.0, 0.5 + 0.5 * over / soft2, held)));
 		at = p;
 		way = w;
 	}

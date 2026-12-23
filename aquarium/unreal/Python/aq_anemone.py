@@ -28,7 +28,7 @@ def anemone(Aq, look):
                      "NestX": pair(12), "NestY": pair(14), "NestS": pair(16),
                      "S0": g.mpc("Surge0"), "PhaseNow": g.swell(), "Current": g.current(),
                      **{n: g.vector(n, v) for n, v in (("Shape", (26, 33, 24, .92)), ("Shut", (36, 6, 7.5, .85)), ("Kind", (17, 1, 10, 3)),
-                                                       ("Ball", (21, 19.5, 15, 0)), ("Knob", (.42, .945, .045, .955)))}},
+                                                       ("Ball", (21, 21.5, 15, 1)), ("Rest", (-40, 5.5, 1, 0)), ("Knob", (.42, .945, .045, .955)))}},
                     3, [("Nrm", 3), ("Tell", 4)])
     g.to(move, "return", "WORLD_POSITION_OFFSET")
     place = g.vertex(g.custom("anemone place", "return float4(UV0.x, UV0.y * 6.2831853, UV1.x, VC.r);", {"UV0": uv0, "UV1": uv1, "VC": g.vertex_colour()}, 4))

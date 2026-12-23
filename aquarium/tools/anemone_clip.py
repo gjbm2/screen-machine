@@ -112,9 +112,11 @@ def draw(items, W=960, H=540, ss=2, eye=(0, -3.0, 0.45), look_at=(0, 0, 0.12), w
     right = np.cross(fwd, [0, 0, 1]); right /= np.linalg.norm(right); upv = np.cross(right, fwd)
     w, h = W * ss, H * ss
     fpx = w * dist / width
-    if ground:
-        g = np.array([[-3, -2, 0], [3, -2, 0], [3, 3, 0], [-3, 3, 0]], float)
-        items = items + [(g, np.tile([0, 0, 1.0], (4, 1)), np.array([[0, 1, 2], [0, 2, 3]], np.int32), np.tile([.20, .17, .12], (4, 1)), np.ones((4, 1)), np.zeros((4, 1)))]
+    if ground is not False:                                 # how high it is, m
+        gx, gy = np.meshgrid(np.linspace(-1.5, 1.5, 121), np.r_[np.linspace(-1.5, 0.8, 93), 1.2, 2, 4, 8])   # small cells: raster's depth is straight across each
+        k = np.arange(gx.size).reshape(gx.shape); a, b, c, d = k[:-1, :-1].ravel(), k[:-1, 1:].ravel(), k[1:, 1:].ravel(), k[1:, :-1].ravel()
+        items = items + [(np.stack([gx.ravel(), gy.ravel(), np.full(gx.size, ground)], -1), np.tile([0, 0, 1.0], (gx.size, 1)), np.concatenate([np.stack([a, b, c], -1), np.stack([a, c, d], -1)]).astype(np.int32),
+                          np.tile([.20, .17, .12], (gx.size, 1)), np.ones((gx.size, 1)), np.zeros((gx.size, 1)))]
     z, buf = room('z', (h, w), np.inf), room('buf', (h, w, 11), 0)
     sun = np.array([-0.45, -0.35, 0.82]); sun /= np.linalg.norm(sun)
     sx = np.cross(sun, [0, 1, 0]); sx /= np.linalg.norm(sx); sy = np.cross(sun, sx)
@@ -125,7 +127,7 @@ def draw(items, W=960, H=540, ss=2, eye=(0, -3.0, 0.45), look_at=(0, 0, 0.12), w
         d = q @ fwd
         P = np.stack([w / 2 + fpx * (q @ right) / d, h / 2 - fpx * (q @ upv) / d, d], -1)
         raster(P, f, np.concatenate([n, c, ao, soft, p], -1), w, h, z, buf)
-        if len(p) > 4:
+        if c is not None and soft.any():
             raster(np.stack([M / 2 + per * (p @ sx), M / 2 + per * (p @ sy), -(p @ sun)], -1), f, np.zeros((len(p), 1)), M, M, sm, dummy)
     pic = room("pic", (H, W, 3), 0)
     finish(z, buf, sm, sun, sx, sy, eye, per, ss, pic)

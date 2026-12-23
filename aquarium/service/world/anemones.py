@@ -17,10 +17,11 @@ import numpy as np
 
 from aquarium.service import protocol as P
 
-# id (above every animal's), mesh, how many colour forms, how far it shuts at night, how much of its width the crown stands up when open, shut
+# id (above every animal's), mesh, how many colour forms, how far it shuts at night, how much of its width the crown stands up when open, shut,
+# and how much of it the foot sits below the rock's face (a bubble-tip's column is down in a crevice)
 SORTS = {
-    "magnifica": dict(id=60, mesh="/Game/Aquarium/Fish/anemone_magnifica", colours=3, night=0.55, top=(0.42, 0.40), stalk=True),
-    "quadricolor": dict(id=61, mesh="/Game/Aquarium/Fish/anemone_quadricolor", colours=2, night=0.35, top=(0.34, 0.12), stalk=False),
+    "magnifica": dict(id=60, mesh="/Game/Aquarium/Fish/anemone_magnifica", colours=3, night=0.55, top=(0.42, 0.40), sunk=0.0),
+    "quadricolor": dict(id=61, mesh="/Game/Aquarium/Fish/anemone_quadricolor", colours=2, night=0.35, top=(0.34, 0.16), sunk=0.08),
 }
 CAPACITY = 12                           # of each sort
 CLOCK_S = 40.0                          # one turn of the tentacles' own slow clock
@@ -56,6 +57,7 @@ class Anemones:
         up = np.array([f.get("normal") or (0, 1, 0) for f in found], float).reshape(n, 3)
         self.up = up / np.linalg.norm(up, axis=1, keepdims=True)
         self.R = np.array([f["radius"] for f in found], float) * rng.uniform(0.90, 1.07, n)
+        self.foot -= self.up * (2 * self.R * [SORTS[s]["sunk"] for s in self.sort])[:, None]
         self.seed = rng.integers(1, 2**32, n, dtype=np.uint32)
         # its own axes in the world: two across and the normal; which way round it stands is chance
         spin, a = rng.uniform(0, 2 * math.pi, n), np.cross(self.up, [0.0, 0.0, 1.0])
@@ -80,7 +82,7 @@ class Anemones:
         self.breath = rng.uniform(0, 2 * math.pi, (n, 2)), 2 * math.pi / rng.uniform(70, 160, (n, 2))
         self.full = rng.uniform(0.80, 1.0, n)               # how far this one opens when nothing is the matter
         self.sits = np.zeros(n, bool)                       # partly shut, for minutes
-        self.nerve = rng.uniform(1.0, 2.1, n)               # metres to a shark at which it shuts
+        self.nerve = rng.uniform(0.8, 1.3, n)               # metres to a shark at which it shuts
         self.later = rng.uniform(0.0, 0.45, n)              # how dark it must be before this one minds
         self.dark = np.clip((night - self.later) / 0.5, 0, 1)
         self.clock, self.pace = rng.random(n), rng.uniform(0.85, 1.2, n) / CLOCK_S

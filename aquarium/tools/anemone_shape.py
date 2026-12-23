@@ -16,9 +16,9 @@ HERE = Path(__file__).resolve().parent
 SHADER = next(p for p in (HERE.parent / "unreal" / "Shaders" / "anemone_move.hlsl", HERE / "anemone_move.hlsl") if p.exists())
 # Shape and Shut: column's height, disc's radius, tentacle's length, its radius (hundredths of the open crown's width). The rest: anemone_move.hlsl.
 KINDS = {
-    "magnifica": dict(shape=(26, 33, 24, 0.92), shut=(36, 6.0, 7.5, 0.85), kind=(17, 1.0, 10.0, 3), ball=(21, 19.5, 15, 1.0), knob=(0.42, 0.945, 0.045, 0.955),
+    "magnifica": dict(shape=(26, 33, 24, 0.92), shut=(36, 6.0, 7.5, 0.85), kind=(17, 1.0, 10.0, 3), ball=(21, 21.5, 15, 1.0), rest=(-40, 5.5, 1.0, 0), knob=(0.42, 0.945, 0.045, 0.955),
                       tentacles=620, sides=5, mouth=0.17, along=(0, .14, .28, .42, .56, .70, .82, .90, .945, .98, 1)),
-    "quadricolor": dict(shape=(14, 24, 32, 1.10), shut=(11, 11, 8.5, 1.25), kind=(6, 8.0, 3.0, 3), ball=(15, 8, 11, 0.6), knob=(1.40, 0.895, 0.066, 0.955),
+    "quadricolor": dict(shape=(14, 24, 32, 1.10), shut=(11, 11, 8.5, 1.25), kind=(6, 2.0, 3.0, 3), ball=(15, 8, 11, 0.6), rest=(8, 3.0, 0.9, 0), knob=(1.40, 0.895, 0.066, 0.955),
                         tentacles=210, sides=7, mouth=0.14, along=(0, .15, .30, .45, .58, .69, .78, .82, .855, .885, .915, .945, .965, .985, 1)),
 }
 # The colour forms (linear): column, disc and the tentacles' feet, tentacle, tip. After photographs of both in the wild.
@@ -36,7 +36,7 @@ def unreal_meshes(fish: Path):
         f = fish / f"anemone_{sort}" / f"anemone_{sort}.glb"
         if f.exists():
             forms = {f"{n}{i}": c for i in range(3) for n, c in zip(("Column", "Foot", "Shaft", "Tip"), FORMS[sort][i % len(FORMS[sort])])}
-            yield f.stem, f, {**{n.capitalize(): k[n] for n in ("shape", "shut", "kind", "ball", "knob")}, **SKIN[sort], **forms}
+            yield f.stem, f, {**{n.capitalize(): k[n] for n in ("shape", "shut", "kind", "ball", "rest", "knob")}, **SKIN[sort], **forms}
 
 
 WRAP = r"""
@@ -46,6 +46,7 @@ extern "C" void run(int n, const float* v, const float* s, float* p, float* nrm,
 	a.open = s[12]; a.clock = s[13]; a.seed = s[14]; a.dir = float2(s[15], s[16]); a.drift = float2(s[17], s[18]);
 	a.amp = s[19]; a.angle = s[20]; a.touch = float3(s[21], s[22], s[23]); a.nest = float3(s[24], s[25], s[26]); a.up = float3(s[27], s[28], s[29]);
 	a.ball = float4(s[30], s[31], s[32], s[33]); a.knob = float4(s[34], s[35], s[36], s[37]);
+	a.rest = float4(s[38], s[39], s[40], s[41]);
 	for (int i = 0; i < n; i++, v += 8, p += 3, nrm += 3, tell += 4) {
 		float3 m; float4 t;
 		float3 q = a.point_(v[0], v[1], v[2], v[3], float4(v[4], v[5], v[6], v[7]), m, t);
@@ -85,7 +86,7 @@ def names(kind: str, seed: int = 1):
         count += rows * cols
 
     around = 128
-    ring = np.r_[0, 0.05, np.linspace(0.10, 1, 19), np.linspace(1, 1.97, 9)[1:]]
+    ring = np.r_[0, 0.05, 0.08, 0.10, 0.125, np.linspace(0.15, 1, 18), np.linspace(1, 1.97, 9)[1:]]
     a = np.linspace(0, 2 * math.pi, around + 1)
     R, A = np.meshgrid(ring, a, indexing="ij")
     b = np.zeros((R.size, 8))
@@ -107,7 +108,7 @@ def names(kind: str, seed: int = 1):
 def pose(kind: str, v: np.ndarray, open_=1.0, clock=0.0, seed=0.3, direction=(1, 0), drift=(0, 0), amp=0.0, angle=0.0, touch=(0, 0, 0), nest=(0, 0, 0),
          up=(0, 0, 1)):
     k = KINDS[kind]
-    s = np.array([*k["shape"], *k["shut"], *k["kind"], open_, clock, seed, *direction, *drift, amp, angle, *touch, *nest, *up, *k["ball"], *k["knob"]], np.float32)
+    s = np.array([*k["shape"], *k["shut"], *k["kind"], open_, clock, seed, *direction, *drift, amp, angle, *touch, *nest, *up, *k["ball"], *k["knob"], *k["rest"]], np.float32)
     v = np.ascontiguousarray(v, np.float32)
     p, n, t = np.empty((len(v), 3), np.float32), np.empty((len(v), 3), np.float32), np.empty((len(v), 4), np.float32)
     f = lambda x: x.ctypes.data_as(ctypes.POINTER(ctypes.c_float))

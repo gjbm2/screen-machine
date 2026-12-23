@@ -150,10 +150,12 @@ with slots after the cast's. They do not swim, so the record means other things 
 turn = open), `pect` a slow clock of their own, `amp`, `bend` and `pamp` a touch (strength, direction / pi, distance; 1 = the crown's rim), `k` a second one, where a clownfish lies (x, y, strength).
 
 - **When** they open, close and flinch: `service/world/anemones.py`. One closes every couple of minutes, over half a minute or more, and opens again over two or three; one or two usually sit partly shut; at night
-  all close by part; a shark near by shuts them in seconds. A fish that brushes the tentacles makes only those draw in. The clownfish live at `bed(i)`, which goes down with the crown.
+  all close by part; a shark that passes within about a metre shuts that one in seconds. A fish that brushes the tentacles makes only those draw in. The clownfish live at `bed(i)`, which goes down with the crown.
 - **What it looks like**: `Shaders/anemone_move.hlsl`. The mesh says of every vertex which tentacle it is on and how far along (`tools/make_anemones.py`); the shader works out the body, the tentacle's bend in the
   swell and its place from that. The same text is compiled as C++ for the mesh, the tests and `tools/anemone_clip.py`, which draws the anemones without Unreal: change the shape there first.
   After a change to `KINDS` in `tools/anemone_shape.py` or to the shader, run `make_anemones` and import again.
+- **Where they stand**: `pos` is on the rock's face. The magnificent one stands on it with a spread foot; `anemones.py` sinks the bubble-tip by most of its column (`sunk`), so that only the crown shows, and its
+  tentacles lie on the rock (`rest` in `KINDS`).
 - Known from photographs and field guides: the shapes, the sizes and the closed ball with its tuft. Only aquarium keepers' reports: that they close by part at night, and how often. The rhythm is set for the viewer.
 
 ## 4. The service's own port (8707, loopback)
