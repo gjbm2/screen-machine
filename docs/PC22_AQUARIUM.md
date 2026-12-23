@@ -35,7 +35,7 @@ What no tool does:
   The launcher's sign-in and licence click are the owner's. After a copy, run `Engine\Extras\Redist\en-us\vc_redist.x64.exe`. The laptop's
   copy is not pristine: a builder overwrote `Engine\Content\Maps\Entry.umap` and repaired it by hand. A copy works, but Verify it once in the launcher if PC22 has one.
 - **On Windows:** an NVIDIA driver recent enough for 5.9, and Python 3.12.
-- **finsbury's files:** `host.unreal_engine`, `host.aquarium_workspace` and `host.windows_python` in `deployment.yaml`,
+- **finsbury's files:** `host.unreal_engine`, `host.aquarium_workspace` and `host.unreal_python` in `deployment.yaml`,
   a `services/sm-aquarium.env`, and the `aquarium` capability, which is off. `python -m smconfig check` says what is missing.
   Turn the capability on last.
 - **Two venvs:** `~/.venvs/sm-aquarium` (Python 3.12, `aquarium/requirements.txt`) and `~/.venvs/sm-aquarium-bpy`

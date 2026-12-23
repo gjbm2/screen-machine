@@ -31,7 +31,7 @@ def call(code: str, wait: float = 60.0, timeout: int = 600) -> dict:
     cmd_file = workspace() / "unreal" / "push_cmd.py"
     cmd_file.write_text(code, encoding="utf-8")
     eng_py = host_tool("unreal_engine") / "Engine" / "Plugins" / "Experimental" / "PythonScriptPlugin" / "Content" / "Python"
-    p = subprocess.run([str(host_tool("windows_python")), win(proj / "Python" / "rc_client.py"), win(eng_py),
+    p = subprocess.run([str(host_tool("unreal_python")), win(proj / "Python" / "rc_client.py"), win(eng_py),
                         win(cmd_file), str(wait)], capture_output=True, text=True, timeout=timeout, errors="replace")
     line = next((l for l in reversed(p.stdout.splitlines()) if l.startswith("{")), "")
     if not line:

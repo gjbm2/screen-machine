@@ -98,6 +98,7 @@ kiosk:                             # only a site with the kiosk mini-PC
 host:                              # machine paths some services need
   fonts_dir: /mnt/c/Windows/Fonts
   windows_python: /mnt/c/Windows/py.exe
+  unreal_python: /mnt/c/Windows/py.exe     # aquarium: talks to the Unreal session. Not windows_python, which says that this PC has speakers
   unreal_engine: /mnt/c/Program Files/Epic Games/UE_5.9   # aquarium: the engine, and the Windows folder with its
   aquarium_workspace: /mnt/c/Users/Greg/sm-aquarium       # project and built assets (outside git)
   aquarium_python: ~/.venvs/sm-aquarium/bin/python

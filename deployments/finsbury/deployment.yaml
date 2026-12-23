@@ -74,6 +74,7 @@ kiosk:
 host:
   fonts_dir: /mnt/c/Windows/Fonts
   windows_python: /mnt/c/Windows/py.exe
+  unreal_python: /mnt/c/Windows/py.exe   # aquarium/tools: talks to the running Unreal session
   karaoke_python: ~/.venvs/sm-karaoke/bin/python   # torch (cu128) + audio-separator + yt-dlp: docs/KARAOKE.md
   # The careful pass over lyrics has a lane on each of these GPUs, at 70% of it (owner, 3 Dec: "throttle it to 70% of
   # gpu and spread it over the two gpus"): GPU 1 (the Quadro P4000, north's renderer) and GPU 0 (the RTX 4060: south's
