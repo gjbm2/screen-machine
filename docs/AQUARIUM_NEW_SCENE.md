@@ -17,7 +17,7 @@ Add your row before you start, and message the sessions whose rows you touch. A 
 | **The switch between scenes** (section 3) | the jellyfish session, agreed with the lead first | not started. A third scene uses it and doesn't build its own |
 | Strands: many points per animal, sent to Unreal (`docs/AQUARIUM_VIEWS.md`, section 4, item 6) | the jellyfish session | not started |
 | The tank's shell: glass, rim, lamp, waterline | nobody yet | jellies needs a simple one (lit panel, visible ends). Whoever builds a square tank first builds the full one: say so here |
-| Third scene | free | the owner is starting a session for it |
+| Big tank (`big-tank`) | "AQUARIUM_NEW_SCENE ocean megafauna tank" | started 23 Dec (owner: an ocean tank in a large public aquarium: manta rays, sharks, turtles). First test: one manta in empty blue water, its motion first, without Unreal. Uses the jellyfish session's scene switch. Has no rim, lamp or waterline in view, so it doesn't build the tank's shell |
 
 ## 1. Where things stand
 
