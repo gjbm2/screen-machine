@@ -7,7 +7,7 @@ rooms.json or modes.json is lost. Run from the repo root (APPLY.md has the whole
     .venv/bin/python docs/multiroom/finsbury-lab/apply.py --rollback   # put the backed-up files back, remove the Lab's
 
 Changes: rooms.json `lab` gains "own_modes": true; modes.json loses its `live-test` mode; room/modes.lab.json (this
-folder's) is added: the Lab's Normal and Live test.
+folder's) is added: the Lab's Normal, Live test, Fireside and Aquarium.
 """
 from __future__ import annotations
 
@@ -68,7 +68,7 @@ def main(argv: list[str]) -> int:
     print("would change:" if "--apply" not in argv else "changing:")
     print("  rooms.json: lab gains \"own_modes\": true")
     print("  room/modes.json: the live-test mode moves out (to the Lab)")
-    print("  room/modes.lab.json: added (Normal, Live test)")
+    print("  room/modes.lab.json: added (Normal, Live test, Fireside, Aquarium)")
     if "--apply" not in argv:
         print("dry run: add --apply")
         return 0

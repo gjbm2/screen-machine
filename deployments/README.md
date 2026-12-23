@@ -191,8 +191,8 @@ the art director and hints, which serve the default room. The ensemble is the de
 whose screen is in another room is never one of its players. The default room (`deployment.yaml` `default_room`, else
 the first room) can have neither key.
 
-room_service reads the rooms when it starts. After changing `own_modes`, restart room_service, which means
-restarting Flask (tell the other sessions first). Until then its status says so in `mode.rooms_error`. show_service
+room_service reads the rooms when it starts. After changing `own_modes`, restart room_service
+(`scripts/ctl restart room`; tell the other sessions first). Until then its status says so in `mode.rooms_error`. show_service
 and stream_service pick up `show` on their own.
 
 In room_service an `own_modes` room is a mode zone (`room_service/zones.py`, described in `room_service/README.md`).

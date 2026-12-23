@@ -63,7 +63,12 @@
           "restore": true
         }
       },
-      "karaoke": true
+      "karaoke": true,
+      "panel": [
+        {
+          "block": "karaoke"
+        }
+      ]
     },
     "fireside": {
       "label": "Fireside",

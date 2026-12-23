@@ -164,7 +164,7 @@ def test_scene_sounds_are_exactly_the_fires_screen_control_has_live(tmp_path):
 
         async def changed(s):
             seen.append(s)
-        ss = SceneSounds(ctl, sessions, changed)
+        ss = SceneSounds(ctl, sessions, changed, {"log-fire": "log_fire"}.get)
         await ss.reconcile()                                    # the renderer runs a fire, but no screen shows it
         assert ss.live == {} and seen == []
         ctl["devtest"].layer, ctl["devtest"].session = "live", {"id": "s-1"}

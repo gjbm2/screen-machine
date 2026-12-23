@@ -349,6 +349,19 @@ exactly the objects it always did. `room_service/tests/test_golden.py` checks th
   top-level `flask`, `mask` (sensor ingest, below), `snapshotter`, `service`; `subsystems` also lists
   `page.<screen>.timed_reload`.
 * Transition steps also carry `id, kind, group, after, started_at, finished_at`; transitions carry `warnings`.
+* **Scene settings** (`scene_settings.py`). Each scene's own settings (declared in its preset, `stream_service/plugins/CONVENTIONS.md`)
+  are kept here, one set per scene for the whole site, in `scene_settings.json` in the state dir: only what differs from
+  the scene's defaults, until changed or reset.
+  - `PATCH /api/v1/scenes/<scene>/settings` `{"set": {name: value}}` or `{"reset": true}` answers `{scene, values}` and
+    applies at once to every live screen showing the scene. A button (`x-ui.widget: "button"`) in `set` is passed on and
+    never kept. Unknown scene 404; unknown setting or bad value 400; catalogue not read yet 503.
+  - `status.scene_settings` `{scene: {name: value}}` is always present, even empty.
+  - Whenever a scene goes to the renderer (a session created, a cue, a change of scene), its kept values go with it, under
+    any params the request carries. `desired` never holds them, so a mode's row still compares equal.
+  - `PATCH /screens/<id>/live {params}`: a name in the scene's settings goes to the store; the rest go to `desired`.
+* **A mode's `panel`** (`modes.json`): what the Room page shows for the mode besides its scenes, a list of room targets
+  (`"ambience.fire"`) or `{"block": "<name>"}` (a block written for it, `src/pages/Room/ModePanel.tsx`). A target the site
+  lacks is left out with a warning. `GET /api/v1/modes` and `/room/describe` carry it.
 * `GET /api/v1/modes` also returns `default` and `error`. `PUT /api/v1/screens/<id>` returns `{screen, desired}` (+ `for_s, desired_expires_in_s, desired_expires_to` with for_s).
 * Snapshot PNGs, like every route, ignore a `?token=`.
 * Optional config: `allowed_hosts`, `screens.<id>.timed_reload`, `mask.min_fetch_interval_s`,

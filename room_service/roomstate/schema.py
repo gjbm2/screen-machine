@@ -253,6 +253,9 @@ def room_config_schema(target_schemas: dict[str, dict], groups: list[str]) -> di
                 "label": {"type": "string"}, "description": {"type": "string"},
                 "icon": {"enum": list(ICONS)}, "autopilot": mode_autopilot,
                 "on_room_page": {"enum": list(ROOM_PAGE_PLACES)}, "voice": {"type": "string"},
+                "panel": {"type": "array", "items": {"anyOf": [
+                    {"type": "string", "minLength": 1},
+                    obj({"block": {"type": "string", "minLength": 1}}, required=["block"])]}},
                 "extends": {"type": "string"}, "abstract": {"type": "boolean"},
                 "state": {"type": "object", "patternProperties": comment, "additionalProperties": entry},
                 "on_enter": {"type": "array", "items": signal}, "on_exit": {"type": "array", "items": signal}})},

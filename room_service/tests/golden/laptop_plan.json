@@ -5,7 +5,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "c35ef8b1cb13",
+   "revision": "a2078a696136",
    "steps": [
     {
      "action": "set live:aquarium-reef",
@@ -40,7 +40,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "c35ef8b1cb13",
+   "revision": "a2078a696136",
    "steps": [
     {
      "action": "set live:log-fire",
@@ -75,7 +75,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": true,
-   "revision": "c35ef8b1cb13",
+   "revision": "a2078a696136",
    "steps": [],
    "to": "gallery",
    "transition": 0,
@@ -89,7 +89,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "c35ef8b1cb13",
+   "revision": "a2078a696136",
    "steps": [
     {
      "action": "set live:director",
@@ -128,7 +128,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "c35ef8b1cb13",
+   "revision": "a2078a696136",
    "steps": [
     {
      "action": "set live:director",

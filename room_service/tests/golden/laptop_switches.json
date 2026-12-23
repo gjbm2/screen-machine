@@ -90,7 +90,7 @@
   "config": {
    "error": null,
    "pending_targets": [],
-   "revision": "c35ef8b1cb13",
+   "revision": "a2078a696136",
    "warnings": []
   },
   "dmx": {
@@ -231,6 +231,7 @@
     "sensors": []
    }
   ],
+  "scene_settings": {},
   "screens": {
    "vj": {
     "desired": "art",

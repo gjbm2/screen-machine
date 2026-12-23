@@ -34,6 +34,7 @@ from . import __version__, room_api
 from .mask_source import handle_ingest
 from .roomstate.coordinator import Refused
 from .roomstate.model import ConfigError
+from .scene_settings import SettingsError
 from .screens import normalize_desired
 from .stream_client import StreamError, StreamUnreachable
 
@@ -250,14 +251,32 @@ def build_app(svc: "RoomService") -> web.Application:
             return err(400, "bad_request", f"body may contain only {sorted(LIVE_PATCH_KEYS)}")
         try:
             res = await c.patch_live(body)
+        except SettingsError as e:
+            return err(e.status, e.code, e.detail)
         except StreamError as e:
-            if e.code == "not_live":
-                return err(409, "not_live", e.detail)
-            if isinstance(e, StreamUnreachable):
-                return err(502, "stream_unreachable", e.detail)
-            return err(e.status if e.status and 400 <= e.status < 500 else 502, e.code, e.detail)
+            return stream_err(e)
         svc.events.mark_dirty()                    # reconcile reads the new spec back; drift under respect
         return web.json_response({"screen": c.id, "desired": c.desired, "result": res})
+
+    def stream_err(e: StreamError) -> web.Response:
+        if e.code == "not_live":
+            return err(409, "not_live", e.detail)
+        if isinstance(e, StreamUnreachable):
+            return err(502, "stream_unreachable", e.detail)
+        return err(e.status if e.status and 400 <= e.status < 500 else 502, e.code, e.detail)
+
+    async def patch_scene_settings(request: web.Request) -> web.Response:
+        # A scene's own settings (scene_settings.py): kept for the whole site, set at once on every screen showing it.
+        scene, body = request.match_info["scene"], await read_json(request)
+        if not isinstance(body, dict) or not (set(body) == {"set"} or body == {"reset": True}):
+            return err(400, "bad_request", "body must be {set: {setting: value}} or {reset: true}")
+        try:
+            values = await svc.screens.change_settings(scene, body["set"] if "set" in body else None)
+        except SettingsError as e:
+            return err(e.status, e.code, e.detail)
+        except StreamError as e:                   # a button that reached no screen; values are kept regardless
+            return stream_err(e)
+        return web.json_response({"scene": scene, "values": values})
 
     async def catalog(request: web.Request) -> web.Response:
         try:
@@ -308,6 +327,7 @@ def build_app(svc: "RoomService") -> web.Application:
     app.router.add_put("/api/v1/mode", put_mode)
     app.router.add_put("/api/v1/screens/{id}", put_screen)
     app.router.add_patch("/api/v1/screens/{id}/live", patch_live)
+    app.router.add_patch("/api/v1/scenes/{scene}/settings", patch_scene_settings)
     app.router.add_post("/api/v1/screens/{id}/art-state", art_state)
     app.router.add_post("/api/v1/screens/{id}/art-play", art_play)
     app.router.add_get("/api/v1/catalog", catalog)

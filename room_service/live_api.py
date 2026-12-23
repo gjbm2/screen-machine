@@ -38,6 +38,7 @@ from typing import TYPE_CHECKING, Any
 import aiohttp
 from aiohttp import web
 
+from .scene_settings import canonical_scene
 from .screens import spec_name
 from .stream_client import StreamError, StreamUnreachable
 
@@ -151,7 +152,8 @@ def _hears(cls: dict, params: Any) -> list[str]:
 
 
 def build_library(cat: dict, thumbs: dict[str, str] | None) -> dict:
-    """The catalog, cut down to what a phone picker needs. `thumbs`: plug-in -> room thumb URL (None: guess)."""
+    """The catalog, cut down to what a phone picker needs. `thumbs`: plug-in -> room thumb URL, and "preset:<name>" ->
+    that of a scene with a picture of its own (None: guess)."""
     def thumb(plugin: Any) -> str | None:
         if not isinstance(plugin, str) or not THUMB_NAME_RE.match(plugin):
             return None
@@ -186,7 +188,8 @@ def build_library(cat: dict, thumbs: dict[str, str] | None) -> dict:
         scenes.append({"name": name, "label": p.get("label") or name, "source": src,
                        "tags": dict(tags),       # every facet (modes incl. the owner's Library tags, moods, ...)
                        "in_auto": bool(tags) and tags.get("auto", True) is not False,   # director.resolve_pool
-                       "origin": _origin(src), "basic": basic, "thumb": src_out[src]["thumb"]})
+                       "origin": _origin(src), "basic": basic,
+                       "thumb": (thumbs or {}).get(f"preset:{name}") or src_out[src]["thumb"]})
     scenes.sort(key=_sort_key)
 
     trans = []
@@ -356,8 +359,10 @@ def register(app: web.Application, svc: "RoomService") -> None:
         if getattr(c, "_handshake", None) is not None:
             return False
         live = copy.deepcopy(d["live"])
-        live["scene"] = copy.deepcopy(spec)
+        live["scene"], params = canonical_scene(spec)     # one form, so a mode's row naming it compares equal
         live.pop("params", None)
+        if params := c.mgr.settings.without_buttons(spec, params):
+            live["params"] = params
         if live == d["live"]:
             return False
         c.desired = {"live": live}
@@ -394,18 +399,25 @@ def register(app: web.Application, svc: "RoomService") -> None:
 
     # -- library ------------------------------------------------------------------------------
     async def thumb_index() -> dict[str, str] | None:
-        """plug-in -> /api/v1/thumb/<name>.png?v=<mtime> from stream_service's dev library; None if it has none."""
+        """plug-in -> /api/v1/thumb/<name>.png?v=<mtime> from stream_service's dev library, and "preset:<name>" -> the
+        same for each scene it gives a thumbnail (a fire's own picture, or its plug-in's); None if it has none."""
         try:
             lib = await svc.stream._req("GET", "/dev/library", timeout=10.0)
         except StreamError as e:
             log.info("no /dev/library from stream_service (%s); thumbnails are guessed", e)
             return None
         out: dict[str, str] = {}
-        for it in (lib or {}).get("items") or []:
-            name, t = it.get("name"), it.get("thumb")
+
+        def add(key: Any, name: Any, t: Any) -> None:
             if isinstance(name, str) and isinstance(t, str) and THUMB_NAME_RE.match(name):
                 v = t.split("?v=", 1)[1] if "?v=" in t else ""
-                out[name] = f"/api/v1/thumb/{name}.png" + (f"?v={v}" if v.isdigit() else "")
+                out[key] = f"/api/v1/thumb/{name}.png" + (f"?v={v}" if v.isdigit() else "")
+        for it in (lib or {}).get("items") or []:
+            add(it.get("name"), it.get("name"), it.get("thumb"))
+            for p in it.get("presets") or []:
+                t = p.get("thumb") if isinstance(p, dict) else None
+                if isinstance(t, str):            # /dev/thumb/<whose picture it is>.png?v=...
+                    add(f"preset:{p.get('name')}", t.rsplit("/", 1)[-1].split(".png", 1)[0], t)
         return out
 
     @handler
@@ -527,7 +539,8 @@ def register(app: web.Application, svc: "RoomService") -> None:
         if not (isinstance(to, str) and to) and not isinstance(to, dict):
             raise _Fail(400, "bad_to", "to is a scene preset name, a scene spec or \"auto\"")
         sid = live_session(c)
-        out: dict[str, Any] = {"to": to, "source": "panel"}
+        # its kept settings go with it, under any params given here, and no press (scene_settings.py)
+        out: dict[str, Any] = {"to": to if to == "auto" else c.mgr.settings.fold(to), "source": "panel"}
         tr = body.get("transition")
         if tr not in (None, "", "default"):
             out["via"] = tr

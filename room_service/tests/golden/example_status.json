@@ -120,6 +120,7 @@
    "sensors": []
   }
  ],
+ "scene_settings": {},
  "screens": {
   "vj": {
    "desired": "art",

@@ -384,7 +384,7 @@ class RoomService:
                 else:
                     state.setdefault(sub, {})[member] = v
             out[name] = {"label": m.label, "description": m.description, "icon": m.icon, "voice": m.voice,
-                         "on_room_page": m.on_room_page,
+                         "on_room_page": m.on_room_page, "panel": cfg.panel(name),
                          "state": state, "targets": targets,
                          "on_enter": [s.signal for s in m.on_enter], "on_exit": [s.signal for s in m.on_exit]}
         return {"default": cfg.default, "error": rc.error, "revision": cfg.revision, "modes": out}
@@ -452,6 +452,9 @@ class RoomService:
         out = {
             "mode": {**room["mode"], "modes_error": self.room_config.error, "rooms_error": self.room_config.rooms_error},
             "screens": self.screens.status(),
+            # each scene's settings that differ from its own (scene_settings.py); always here, even empty: the page
+            # takes its absence for a room_service that keeps none
+            "scene_settings": self.screens.settings.view(),
             "rooms": self.site.view(),     # rooms.json: [{id, name, screens, lights, blinds, sensors}], file order
             "stream_service": {"reachable": self.stream.reachable, "url": self.cfg.stream_url,
                                "last_error": None if self.stream.reachable else

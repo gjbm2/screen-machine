@@ -9,6 +9,7 @@
    "on_enter": [],
    "on_exit": [],
    "on_room_page": "main",
+   "panel": [],
    "state": {
     "page": {
      "vj.timed_reload": true
@@ -60,6 +61,7 @@
    "on_enter": [],
    "on_exit": [],
    "on_room_page": "main",
+   "panel": [],
    "state": {
     "page": {
      "vj.timed_reload": true
@@ -111,6 +113,7 @@
    "on_enter": [],
    "on_exit": [],
    "on_room_page": "main",
+   "panel": [],
    "state": {
     "page": {
      "vj.timed_reload": true
@@ -149,6 +152,7 @@
    "on_enter": [],
    "on_exit": [],
    "on_room_page": "main",
+   "panel": [],
    "state": {
     "page": {
      "vj.timed_reload": true
@@ -197,6 +201,11 @@
    "on_enter": [],
    "on_exit": [],
    "on_room_page": "main",
+   "panel": [
+    {
+     "block": "karaoke"
+    }
+   ],
    "state": {
     "director": {
      "light_scenes": {
@@ -269,5 +278,5 @@
    "voice": ""
   }
  },
- "revision": "c35ef8b1cb13"
+ "revision": "a2078a696136"
 }

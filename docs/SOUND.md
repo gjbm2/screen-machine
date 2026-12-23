@@ -30,7 +30,7 @@ are still listed, marked `available: false` with `why`. The pickers:
   notwithstanding where it gets emitted ... it must be TIED to the scene control").
   - **Made by the scene** (`room_service/scene_sound.py`): screen control is what puts a scene on a screen, and it
     alone makes a scene's sound. While it has a session live on a screen showing a scene that makes a sound (today
-    `log-fire`), that session has a sound, `/audio/scene/<session id>.wav`, mixed live to that session's fire
+    every fireplace: the scenes the `log_fire` plug-in draws), that session has a sound, `/audio/scene/<session id>.wav`, mixed live to that session's fire
     (`smsound/fire.py`). When the screen goes back to art or the session moves to another scene, the sound ends and
     its address answers 404. Nothing else can start one.
   - **Placed by the app** (`room_service/adapters/ambience.py`): the room row `ambience.fire` says only where a
