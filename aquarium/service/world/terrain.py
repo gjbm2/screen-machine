@@ -21,9 +21,9 @@ class Terrain:
     def __init__(self, dist: np.ndarray, origin, cell: float, features: list[dict]):
         d = np.asarray(dist, np.float32)
         gx, gy, gz = np.gradient(d, cell)
-        self.field = np.stack([d, gx, gy, gz], -1).reshape(-1, 4)
-        self.dist = d.reshape(-1)
-        self.shape, self.origin, self.cell = d.shape, np.asarray(origin, float).reshape(3), float(cell)
+        # for compiled.py: distance and slope at every sample, the distances alone, and where they are
+        self.arrays = (np.stack([d, gx, gy, gz], -1).reshape(-1, 4), np.ascontiguousarray(d).reshape(-1),
+                       np.array(origin, float).reshape(3), float(cell), d.shape, SAND_Y)
         self.features = [{"kind": f["kind"], "pos": np.array(f["pos"], float), "radius": float(f.get("radius", 0.5))}
                          for f in features]
 
@@ -42,15 +42,14 @@ class Terrain:
         """(metres to rock, unit direction out of it) at p (..., 3). Beyond the grid: open water over sand."""
         p = np.asarray(p, float)
         d, n = np.empty(p.shape[:-1]), np.empty(p.shape)
-        compiled.sample(np.ascontiguousarray(p).reshape(-1, 3), self.field, self.origin, self.cell, self.shape, SAND_Y,
-                        d.reshape(-1), n.reshape(-1, 3))
+        compiled.sample(np.ascontiguousarray(p).reshape(-1, 3), self.arrays, d.reshape(-1), n.reshape(-1, 3))
         return d[()], n
 
     def distance(self, p: np.ndarray) -> np.ndarray:
         """``sample`` without the direction, in half the time: for whoever only asks how far."""
         p = np.asarray(p, float)
         d = np.empty(p.shape[:-1])
-        compiled.distance(np.ascontiguousarray(p).reshape(-1, 3), self.dist, self.origin, self.cell, self.shape, SAND_Y, d.reshape(-1))
+        compiled.distance(np.ascontiguousarray(p).reshape(-1, 3), self.arrays, d.reshape(-1))
         return d[()]
 
     def to_height(self, p: np.ndarray, h, steps: int = 5) -> np.ndarray:

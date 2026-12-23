@@ -6,115 +6,129 @@ measured: research_notes/Aquarium animal motion/model.md section 4.
 """
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
-from aquarium.service.protocol import heading
+from aquarium.service.world.body import turn_one
+from aquarium.service.world.compiled import clip, fast, gap, part, rock, smooth, wrap
 
 STRIDE = 0.7                        # body lengths a tail beat carries a fish
-SHARP = np.radians((45, 120))
-STEEP = np.radians(20)
+SHARP = math.radians(45), math.radians(120)
+STEEP = math.radians(20)
 # lengths covered in a kick whose top speed is X lengths a kick: one beat, then a glide by the 1/v law
 _X = np.linspace(STRIDE, 40, 400)
 _COVERS = 0.35 * (1 + 1 / (1 + 0.5 * (_X - STRIDE))) + 2 * np.log(1 + 0.5 * (_X - STRIDE))
-
-
-def wrap(a):
-    return (a + np.pi) % (2 * np.pi) - np.pi
-
-
-def smooth(a, b, x):
-    q = np.minimum(np.maximum((x - a) / (b - a), 0), 1)
-    return q * q * (3 - 2 * q)
 
 
 def bearing(p):
     return np.arctan2(p[..., 0], -p[..., 2])
 
 
-def start(a, k, flow, stream, terrain) -> None:
-    """The next kick of animals k. ``flow``: the water that will carry each, m/s; ``stream``: the steady part of it."""
-    r, n, L = a.rng, len(k), a.L[k]
-    g, chance = r.normal(size=(n, 5)), r.random((n, 3))
-    w, yaw, x = flow[k], a.yaw[k], a.base[k]
-    U = np.sqrt((stream[k] ** 2).sum(1))
-    long = a.kick_time[k]
-    T = np.minimum(np.maximum(long * np.exp(0.35 * g[:, 0] - 0.06), 0.25), 1.5)
-    want = a.aim[k] - x
-    level = np.hypot(want[:, 0], want[:, 2])
-    go = a.go[k]
+def start(a, rng, k, flow, stream, reef) -> None:
+    """The next kick of animals k of ``a`` (animals.Rows). ``flow``: the water that will carry each, m/s; ``stream``: the
+    steady part of it; ``reef``: Terrain.arrays."""
+    n = len(k)
+    g, chance = rng.normal(size=(n, 5)), rng.random((n, 3))
+    faces = np.ones(n)                                      # who looks up the stream: only those with a place draw for it
+    m = np.flatnonzero(~a.go[k])
+    faces[m] = rng.random(len(m))
+    _start(a, k, flow, stream, reef, g, chance, faces, 0.7 * rng.normal(size=(n, 2)), rng.uniform(-np.pi, np.pi, (n, 3)))
 
-    # to somewhere
-    far = np.sqrt((want ** 2).sum(1)) + 1e-6
-    q = want * (a.pace[k] / far)[:, None] - w
-    turn = wrap(bearing(q) - yaw) + 0.1 * g[:, 1]
-    speed = np.minimum(np.sqrt((q ** 2).sum(1)), 0.35 * L + 2.4 * far)
-    steep = np.where(a.dive[k], 1.1, a.pitch_most[k])
-    pitch = np.minimum(np.maximum(np.arctan2(want[:, 1], level + 1e-6), -steep), steep)
-    strike = np.zeros(n, bool)
 
-    # about a place
-    m = np.flatnonzero(~go)
-    if len(m):
-        i, wm, gm, ym, Um, Tm, lm = k[m], w[m], g[m], yaw[m], U[m], T[m], level[m]
-        cruise = a.cruise[i]
-        home = want[m] * [1, 0, 1] / (a.roam[i] * (1 - 0.30 * a.alarm[i]))[:, None]     # in roaming radii
-        out = np.sqrt((home ** 2).sum(1)) + 1e-9
+@fast
+def _start(a, ks, flow, stream, reef, g, chance, faces, near, anywhere):
+    for n in range(len(ks)):
+        i = ks[n]
+        L, yaw, go = a.L[i], a.yaw[i], a.go[i]
+        wx, wy, wz = flow[i, 0], flow[i, 1], flow[i, 2]
+        T = clip(a.kick_time[i] * math.exp(0.35 * g[n, 0] - 0.06), 0.25, 1.5)
+        x, y, z = a.aim[i, 0] - a.base[i, 0], a.aim[i, 1] - a.base[i, 1], a.aim[i, 2] - a.base[i, 2]
+        level, far = math.hypot(x, z), math.sqrt(x * x + y * y + z * z) + 1e-6
+        strike = False
+        if go:                                              # to somewhere
+            f = a.pace[i] / far
+            qx, qy, qz = x * f - wx, y * f - wy, z * f - wz
+            turn = wrap(math.atan2(qx, -qz) - yaw) + 0.1 * g[n, 1]
+            speed = min(math.sqrt(qx * qx + qy * qy + qz * qz), 0.35 * L + 2.4 * far)
+            steep = 1.1 if a.dive[i] else a.pitch_most[i]
+            pitch = clip(math.atan2(y, level + 1e-6), -steep, steep)
+        else:                                               # about a place
+            T, turn, speed, pitch, strike = _about(a, i, x, y, z, level, wx, wy, wz, stream, T, g[n], chance[n], faces[n])
+
+        turn += clip(a.social_turn[i] * T, -0.6, 0.6)
+        speed = min(max(speed * a.social_pace[i], 0.6 * L), (9 if go else 6) * L)
+        pitch += a.social_pitch[i]
+        T = max(T, min(1.2 * L / speed, 1.5))               # a kick is one whole beat: the slow kick more seldom
+
+        # look before you leap: six headings, the first that is clear at half and at full reach
+        reach = speed * T + L
+        room = 0.35 * L
+        if go:
+            reach, room = min(reach, far + 0.2 * L), room * clip(far / (2 * L), 0.4, 1.0)
+        px, py, pz = a.pos[i, 0], a.pos[i, 1], a.pos[i, 2]
+        rx, ry, clear = reach * math.cos(pitch), reach * math.sin(pitch), False
+        for c in range(6):
+            to = turn if c == 0 else turn + near[n, c - 1] if c < 3 else turn + anywhere[n, c - 3]
+            hx, hz = math.sin(yaw + to) * rx, -math.cos(yaw + to) * rx
+            if (pz + hz < a.z_most[i] and py + ry < a.y_most[i] and gap(px + 0.5 * hx, py + 0.5 * ry, pz + 0.5 * hz, reef) > room
+                    and gap(px + hx, py + ry, pz + hz, reef) > room):
+                turn, clear = to, True
+                break
+        if not clear:                                       # nowhere to go: off the rock, slowly
+            _, ox, _, oz = rock(px, py, pz, reef)
+            turn, speed = math.atan2(ox, -oz) - yaw, 0.8 * L
+        turn = wrap(turn)
+
+        top = clip(_top(speed * T / L) / T, 0.5, 1.3 * a.dash[i]) * L
+        a.v0[i], a.peak[i], a.want[i], a.pitch_to[i] = a.v[i], top, speed, pitch
+        a.beat[i], a.T[i], a.age[i] = min(STRIDE * L / top, 0.8 * T), T, 0.0
+        a.tail[i] = top > a.fold[i] * L or strike or (abs(turn) > SHARP[0] and speed > 1.2 * a.v[i] and L < 0.1)
+        turn_one(a, i, turn, 0.0)
+
+
+@part
+def _about(a, i, x, y, z, level, wx, wy, wz, stream, T, g, chance, faces):
+    """(length, turn, speed, pitch, whether it is a strike) of a kick about a place x, y, z away."""
+    yaw, cruise = a.yaw[i], a.cruise[i]
+    U = math.sqrt(stream[i, 0] ** 2 + stream[i, 1] ** 2 + stream[i, 2] ** 2)
+    f = a.roam[i] * (1 - 0.30 * a.alarm[i])
+    hx, hz = x / f, z / f                                   # home, in roaming radii
+    out = math.sqrt(hx * hx + hz * hz) + 1e-9
+    f = min(1.0, 1.5 / out)
+    if faces < smooth(0.012, 0.03, U) and a.pick[i] > 0:
+        # in a stream: against it, wandering as measured (Ella & Genin 2024): those that feed on what drifts by; the others
+        # only aim off for the water
+        cm = clip(100 * U, 3.0, 21.0)
+        sway = 0.8 * U * math.tan(math.radians(math.sqrt(max(a.scatter[i, 0] - a.scatter[i, 1] * math.log(cm), 100.0))))
+        c = 0.5 * cruise * f
+        qx, qz = hx * c - wx + sway * g[1], hz * c - wz + sway * g[2]
+        turn, up = wrap(math.atan2(qx, -qz) - yaw), math.atan2(-stream[i, 0], stream[i, 2])
+    else:
         # slack water: runs that turn, homeward the more the further off (form: Satoi 2016)
-        d = 0.8 * heading(ym, 0 * ym) + 1.2 * home * np.minimum(1, 1.5 / out)[:, None]
-        q = d * (cruise / (np.sqrt((d ** 2).sum(1)) + 1e-9))[:, None] - wm
-        off = wrap(bearing(q) - ym)
-        t = np.minimum(np.maximum(0.5 * off, -0.6), 0.6) + 0.35 * gm[:, 1]
-        sharp = chance[m, 0] < 1 - np.exp(-a.sharp[i] * Tm)                             # Satterfield 2023
-        side = np.where(np.abs(off) > 0.3, np.sign(off), np.where(gm[:, 3] > 0, 1, -1))
-        t = np.where(sharp, side * (SHARP[0] + (SHARP[1] - SHARP[0]) * chance[m, 1]), t)
-        v = np.sqrt((q ** 2).sum(1))
-        p = np.arctan2(1.5 * want[m, 1], np.maximum(0.25, lm + 0.25)) + 0.087 * gm[:, 2]
-        p = np.minimum(np.maximum(p, -STEEP), STEEP)
-        # in a stream: against it, wandering as measured (Ella & Genin 2024)
-        feeds = a.pick[i] > 0
-        cm = np.minimum(np.maximum(100 * Um, 3), 21)
-        sway = 0.8 * Um * np.tan(np.radians(np.sqrt(np.maximum(a.scatter[i, 0] - a.scatter[i, 1] * np.log(cm), 100))))
-        q = home * (0.5 * cruise * np.minimum(1, 1.5 / out))[:, None] - wm
-        q[:, 0] += sway * gm[:, 1]
-        q[:, 2] += sway * gm[:, 2]
-        # those that feed on what drifts by; the others only aim off for the water
-        faces = feeds & (r.random(len(m)) < smooth(0.012, 0.03, Um))
-        t, v = np.where(faces, wrap(bearing(q) - ym), t), np.where(faces, np.sqrt((q ** 2).sum(1)), v)
+        dx, dz = 0.8 * math.sin(yaw) + 1.2 * hx * f, -0.8 * math.cos(yaw) + 1.2 * hz * f
+        c = cruise / (math.sqrt(dx * dx + dz * dz) + 1e-9)
+        qx, qz = dx * c - wx, dz * c - wz
+        off = wrap(math.atan2(qx, -qz) - yaw)
+        turn, up = clip(0.5 * off, -0.6, 0.6) + 0.35 * g[1], yaw
+        if chance[0] < 1 - math.exp(-a.sharp[i] * T):       # Satterfield 2023
+            side = (1 if off > 0 else -1) if abs(off) > 0.3 else 1 if g[3] > 0 else -1
+            turn = side * (SHARP[0] + (SHARP[1] - SHARP[0]) * chance[1])
+    speed = math.sqrt(qx * qx + wy * wy + qz * qz)
+    if a.pick[i] > 0 and chance[2] < 1 - math.exp(-a.pick[i] * T) and out < 1.6:
         # a strike, across the stream, mostly to the side of home (Ella & Genin 2023)
-        hit = feeds & (chance[m, 2] < 1 - np.exp(-a.pick[i] * Tm)) & (out < 1.6)
-        up = np.where(faces, bearing(-stream[i]), ym)
-        side = np.where(np.sin(bearing(home) - up) * (out > 0.3) + 0.5 * gm[:, 3] > 0, 1, -1)
-        t = np.where(hit, wrap(up + side * np.radians(65 + 12 * chance[m, 1]) - ym), t)
-        v = np.where(hit, a.strike[i, 0] + a.strike[i, 1] * Um, v)
-        p = np.where(hit, np.minimum(np.maximum(0.38 * gm[:, 2], -0.7), 0.7), p)
-        T[m] = np.where(hit, np.maximum(0.3, 0.54 * np.exp(0.2 * gm[:, 0])), Tm)
-        turn[m], speed[m], pitch[m], strike[m] = t, v, p, hit
+        side = 1 if math.sin(math.atan2(hx, -hz) - up) * (out > 0.3) + 0.5 * g[3] > 0 else -1
+        return (max(0.3, 0.54 * math.exp(0.2 * g[0])), wrap(up + side * math.radians(65 + 12 * chance[1]) - yaw),
+                a.strike[i, 0] + a.strike[i, 1] * U, clip(0.38 * g[2], -0.7, 0.7), True)
+    return T, turn, speed, clip(math.atan2(1.5 * y, max(0.25, level + 0.25)) + 0.087 * g[2], -STEEP, STEEP), False
 
-    turn = turn + np.minimum(np.maximum(a.social_turn[k] * T, -0.6), 0.6)
-    speed = np.minimum(np.maximum(speed * a.social_pace[k], 0.6 * L), np.where(go, 9, 6) * L)
-    pitch = pitch + a.social_pitch[k]
-    T = np.maximum(T, np.minimum(1.2 * L / speed, 1.5))             # a kick is one whole beat: the slow kick more seldom
 
-    # look before you leap: six headings, the first that is clear at half and at full reach
-    reach = speed * T + L
-    reach = np.where(go, np.minimum(reach, far + 0.2 * L), reach)[:, None]
-    room = 0.35 * L * np.where(go, np.minimum(np.maximum(far / (2 * L), 0.4), 1), 1)
-    tries = turn[:, None] + np.c_[np.zeros(n), 0.7 * r.normal(size=(n, 2)), r.uniform(-np.pi, np.pi, (n, 3))]
-    ways = heading(yaw[:, None] + tries, np.broadcast_to(pitch[:, None], tries.shape)) * reach[..., None]
-    here = a.pos[k][:, None]
-    d = terrain.distance(np.stack([here + 0.5 * ways, here + ways])).min(0)
-    end = here + ways
-    ok = (d > room[:, None]) & (end[..., 2] < a.z_most[k][:, None]) & (end[..., 1] < a.y_most[k][:, None])
-    rows, first = np.arange(n), ok.argmax(1)
-    turn = tries[rows, first]
-    shut = np.flatnonzero(~ok[rows, first])
-    if len(shut):                                                   # nowhere to go: off the rock, slowly
-        turn[shut] = bearing(terrain.sample(a.pos[k[shut]])[1]) - yaw[shut]
-        speed[shut] = 0.8 * L[shut]
-    turn = wrap(turn)
-
-    top = np.minimum(np.maximum(np.interp(speed * T / L, _COVERS, _X) / T, 0.5), 1.3 * a.dash[k]) * L
-    a.v0[k], a.peak[k], a.want[k], a.pitch_to[k] = a.v[k], top, speed, pitch
-    a.beat[k], a.T[k], a.age[k] = np.minimum(STRIDE * L / top, 0.8 * T), T, 0.0
-    a.tail[k] = (top > a.fold[k] * L) | strike | ((np.abs(turn) > SHARP[0]) & (speed > 1.2 * a.v[k]) & (L < 0.1))
-    a.bends.turn_by(k, turn)
+@part
+def _top(x):
+    """The top speed of a kick that covers x lengths, lengths a kick."""
+    if x <= _COVERS[0]:
+        return _X[0]
+    if x >= _COVERS[-1]:
+        return _X[-1]
+    j = np.searchsorted(_COVERS, x, side="right") - 1
+    return _X[j] + (x - _COVERS[j]) * (_X[j + 1] - _X[j]) / (_COVERS[j + 1] - _COVERS[j])

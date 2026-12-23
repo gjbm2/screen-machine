@@ -20,12 +20,12 @@ from collections import namedtuple
 
 import numpy as np
 
-from aquarium.service.protocol import heading
 from aquarium.service.world import kicks
-from aquarium.service.world.body import RING, Bends, bend
-from aquarium.service.world.compiled import fast, part, rock
+from aquarium.service.world.body import FIELDS, RING, Bends, bend
+from aquarium.service.world.compiled import clip, ease, fast, gap, heading, part, rock, smooth
+from aquarium.service.world.compiled import wrap as wrap1
 from aquarium.service.world.kicks import STRIDE, bearing
-from aquarium.service.world.terrain import SAND_Y, SURFACE_Y
+from aquarium.service.world.terrain import SURFACE_Y
 
 GAITS = FINS, TAIL, WAGGLE, SHARK, WINGS = range(5)
 GAIT = dict(fins=FINS, tail=TAIL, waggle=WAGGLE, shark=SHARK, wings=WINGS)
@@ -41,9 +41,8 @@ SOON = 0.15                     # seconds an animal feels the water ahead of tim
 OWN = """L gait turn pitch_most roll_most active base pos scull yaw rate front pitch roll pitch_lag roll_lag kick bend v phase pect
 freq pfreq amp pamp beating shelter room age T beat v0 peak want pitch_to tail dart turning go steered keep asleep aim pace tilt
 reach rate_goal pitch_goal social_turn social_pace social_pitch tempo tau_turn tau_tilt tau_kick tau_fins tau_hold f_hover f_high
-f_fins ride drift girth depth z_most y_most wob_w wob_p""".split()
-BENDS = "slot later stroke K most quick top ring".split()
-Rows = namedtuple("Rows", OWN + ["p_turn", "p_peak", "p_T", "p_age"] + BENDS)
+f_fins ride drift girth depth z_most y_most wob_w wob_p kick_time dive alarm roam cruise sharp pick scatter strike dash fold""".split()
+Rows = namedtuple("Rows", OWN + FIELDS)
 
 
 def wrap(a):
@@ -161,17 +160,15 @@ class Animals:
         due = self.active & (self.age >= self.T) & ~self.steered & ~b.turning()
         k = np.flatnonzero(due & ~hold)
         if self.turns % 2 == 0 and len(k):
-            kicks.start(self, k[:max(40, self.n // 3)], soon, stream, terrain)
+            kicks.start(rows, self.rng, k[:max(40, self.n // 3)], soon, stream, terrain.arrays)
         k = np.flatnonzero(due & hold)
         if len(k):
             self._shift(k, through[k], far[k])
         b.now = (b.now + 1) % RING
-        _tick(rows, hold, through, soon, stream, swell, (terrain.field, terrain.origin, terrain.cell, terrain.shape, SAND_Y),
-              b.now, self.turns, t, dt)
+        _tick(rows, hold, through, soon, stream, swell, terrain.arrays, b.now, self.turns, t, dt)
 
     def _rows(self) -> Rows:
-        b = self.bends
-        return Rows(*[getattr(self, f) for f in OWN], b.turn, b.peak, b.T, b.age, *[getattr(b, f) for f in BENDS])
+        return Rows(*[getattr(self, f) for f in OWN], *[getattr(self.bends, f) for f in FIELDS])
 
     def _shift(self, due, through, far) -> None:
         """Those on the spot whose moment has come: round to face the water, or what they are to face."""
@@ -193,33 +190,6 @@ class Animals:
 
 
 # ------------------------------------------------------------------ a tick, compiled: one animal after another
-@part
-def _ease(dt, tau):
-    return 1 - math.exp(-dt / tau)
-
-
-@part
-def _clip(x, lo, hi):
-    return min(max(x, lo), hi)
-
-
-@part
-def _smooth(a, b, x):
-    q = _clip((x - a) / (b - a), 0.0, 1.0)
-    return q * q * (3 - 2 * q)
-
-
-@part
-def _wrap(x):
-    return (x + math.pi) % TAU - math.pi
-
-
-@part
-def _heading(yaw, pitch):
-    c = math.cos(pitch)
-    return math.sin(yaw) * c, math.sin(pitch), -math.cos(yaw) * c
-
-
 @fast
 def _look(a, hold, current, swell, dt):
     """The water that carries each animal, and what one that holds its place makes of it: swim against it, facing it; the
@@ -227,7 +197,7 @@ def _look(a, hold, current, swell, dt):
     dirx, dirz, wave, height, w, angle = swell
     n = len(a.L)
     soon, stream, through, surge, far = np.empty((n, 3)), np.empty((n, 3)), np.empty((n, 3)), np.empty(n), np.empty(n)
-    calm, trim = 1 - _ease(dt, 0.2), _ease(dt, 0.2)
+    calm, trim = 1 - ease(dt, 0.2), ease(dt, 0.2)
     for i in range(n):
         L, x, y, z = a.L[i], a.base[i, 0], a.base[i, 1], a.base[i, 2]
         s, r = a.shelter[i] * a.drift[i], a.ride[i] * a.shelter[i]
@@ -244,7 +214,7 @@ def _look(a, hold, current, swell, dt):
         for c in range(3):
             a.scull[i, c] *= calm
         if hold[i] and a.active[i]:
-            nx, ny, nz = _heading(a.yaw[i], a.pitch[i])
+            nx, ny, nz = heading(a.yaw[i], a.pitch[i])
             ahead = px * nx + py * ny + pz * nz
             fx, fy, fz = px - ahead * nx, py - ahead * ny, pz - ahead * nz
             f = min(1.0, 0.15 * L / (math.sqrt(fx * fx + fy * fy + fz * fz) + 1e-9))
@@ -258,24 +228,23 @@ def _look(a, hold, current, swell, dt):
 
 @fast
 def _tick(a, hold, through, soon, stream, swell, reef, now, turns, t, dt):
-    e_still, e_need, e_wing, e_freq, e_pect, fade = (_ease(dt, 1.5), _ease(dt, 0.05), _ease(dt, 3.0), _ease(dt, 0.03),
-                                                     _ease(dt, 0.15), math.exp(-dt / 0.3))
+    e_still, e_need, e_wing, e_freq, e_pect, fade = (ease(dt, 1.5), ease(dt, 0.05), ease(dt, 3.0), ease(dt, 0.03),
+                                                     ease(dt, 0.15), math.exp(-dt / 0.3))
     dirx, dirz, wave, height, _, angle = swell
-    field, origin, cell, shape, sand = reef
     for i in range(len(a.L)):
         L, g, v, dart, steered, asleep = a.L[i], a.gait[i], a.v[i], a.dart[i], a.steered[i], a.asleep[i]
         wob1, wob2 = math.sin(a.wob_w[i, 1] * t + a.wob_p[i, 1]), math.sin(a.wob_w[i, 2] * t + a.wob_p[i, 2])
         yaw_was, pitch_was = a.yaw[i], a.pitch[i]
 
         # ---- turn: the nose first, the body after it
-        e = _ease(dt, 0.5 * a.tau_turn[i])
+        e = ease(dt, 0.5 * a.tau_turn[i])
         a.front[i] += ((a.rate_goal[i] + a.social_turn[i] if steered else 0.0) - a.front[i]) * e
         a.rate[i] += (a.front[i] - a.rate[i]) * e
         turned = bend(a, i, now, dt, v, steered and g != WINGS) + a.rate[i] * dt
-        yaw = a.yaw[i] = _wrap(yaw_was + turned)
+        yaw = a.yaw[i] = wrap1(yaw_was + turned)
         turning = a.turning[i] = turned / dt
         to = a.tilt[i] if hold[i] and not dart else a.pitch_goal[i] + a.social_pitch[i] if steered else a.pitch_to[i]
-        tilt = _ease(dt, a.tau_tilt[i])
+        tilt = ease(dt, a.tau_tilt[i])
         e = 0.3 if dart else tilt
         a.pitch_lag[i] += (to + 0.035 * wob1 - a.pitch_lag[i]) * e
         a.pitch[i] += (a.pitch_lag[i] - a.pitch[i]) * e
@@ -284,7 +253,7 @@ def _tick(a, hold, through, soon, stream, swell, reef, now, turns, t, dt):
         a.roll_lag[i] += (roll - a.roll_lag[i]) * tilt
         a.roll[i] += (a.roll_lag[i] - a.roll[i]) * tilt
         a.bend[i] = 0.357 * (a.K[i, 0] + a.K[i, 1] + a.K[i, 2])
-        nx, ny, nz = _heading(yaw, a.pitch[i])
+        nx, ny, nz = heading(yaw, a.pitch[i])
 
         # ---- speed, and the strokes that make it: whole beats and glides, fins for the slow work
         steady = steered and not dart
@@ -305,17 +274,17 @@ def _tick(a, hold, through, soon, stream, swell, reef, now, turns, t, dt):
                 rise = b1 - b0 if dart else b1 * b1 * (3 - 2 * b1) - b0 * b0 * (3 - 2 * b0)
                 speed = v + max(a.peak[i] - a.v0[i], 0.0) * rise
             else:
-                speed = glide if tail else v + (a.want[i] - v) * _ease(dt, a.tau_fins[i])
+                speed = glide if tail else v + (a.want[i] - v) * ease(dt, a.tau_fins[i])
         elif steady:
             if g == SHARK or g == FINS:
-                speed = v + (pace - v) * _ease(dt, 1.5 * a.tau_kick[i])
+                speed = v + (pace - v) * ease(dt, 1.5 * a.tau_kick[i])
             elif strokes:
-                speed = v + (1.3 * pace - v) * _ease(dt, a.tau_kick[i])
+                speed = v + (1.3 * pace - v) * ease(dt, a.tau_kick[i])
             else:
                 speed = v - v * e_wing if g == WINGS else glide
         else:                                               # on the spot
             ahead = max(through[i, 0] * nx + through[i, 1] * ny + through[i, 2] * nz, 0.0)
-            speed = v + (ahead - v) * _ease(dt, a.tau_hold[i])
+            speed = v + (ahead - v) * ease(dt, a.tau_hold[i])
         # the water never carries a fish off tail first: it swims
         need = -(soon[i, 0] * nx + soon[i, 1] * ny + soon[i, 2] * nz)
         if speed < need:
@@ -325,7 +294,7 @@ def _tick(a, hold, through, soon, stream, swell, reef, now, turns, t, dt):
 
         # ---- tail, in steady beats of the species
         bl = speed / L
-        slow = 1 - _smooth(0.4, 1.2, bl)
+        slow = 1 - smooth(0.4, 1.2, bl)
         cruising = steady and g != FINS
         if cruising:
             amp, f = (FAST if v < pace else 1.0) if strokes else 0.0, max(bl, pace / L) / STRIDE * a.tempo[i]
@@ -343,7 +312,7 @@ def _tick(a, hold, through, soon, stream, swell, reef, now, turns, t, dt):
         if asleep:
             amp, f = 0.1, 0.4 * a.f_hover[i]
         f = min(f, a.f_high[i])
-        a.amp[i] += (amp - a.amp[i]) * _ease(dt, 0.125 / max(f, 0.5) + 0.01)
+        a.amp[i] += (amp - a.amp[i]) * ease(dt, 0.125 / max(f, 0.5) + 0.01)
         a.freq[i] += (f - a.freq[i]) * e_freq
         a.phase[i] = (a.phase[i] + a.freq[i] * dt) % 1.0
         # pectorals: rowing, sculling on the spot, folded when the tail works. A ray's are its wings
@@ -353,7 +322,7 @@ def _tick(a, hold, through, soon, stream, swell, reef, now, turns, t, dt):
             row = (0.5 * slow if tail or cruising else 0.9 - 0.4 * slow) * (0.9 + 0.1 * wob2)
             row = 0.0 if dart or g == SHARK else 0.1 if asleep else row
             f = min(a.f_fins[i] * max(0.45 + 0.55 * bl, slow), 8.0)
-        a.pamp[i] += (row - a.pamp[i]) * _ease(dt, 0.4 if g == WINGS else 0.1)
+        a.pamp[i] += (row - a.pamp[i]) * ease(dt, 0.4 if g == WINGS else 0.1)
         a.pfreq[i] += (f - a.pfreq[i]) * e_pect
         a.pect[i] = (a.pect[i] + a.pfreq[i] * dt) % 1.0
         if g == WINGS:                                      # the beat they are counted by
@@ -364,13 +333,13 @@ def _tick(a, hold, through, soon, stream, swell, reef, now, turns, t, dt):
                       (speed * nz + a.scull[i, 2] + stream[i, 2]) * dt)
         room = a.z_most[i] - a.pos[i, 2]
         if sz > 0:
-            sz *= _clip(room / (0.15 + 0.6 * L), 0.0, 1.0)
+            sz *= clip(room / (0.15 + 0.6 * L), 0.0, 1.0)
         if sy > 0:
-            sy *= _clip((a.y_most[i] - a.pos[i, 1]) / (0.1 + 0.5 * L), 0.0, 1.0)
+            sy *= clip((a.y_most[i] - a.pos[i, 1]) / (0.1 + 0.5 * L), 0.0, 1.0)
         x, y, z = a.base[i, 0] + sx, a.base[i, 1] + sy, a.base[i, 2] + sz
 
         # ---- carried with the swell; then nothing may touch rock, glass or the surface
-        still = _clip(min(0.12 + a.room[i] / 0.45, 0.1 + room / 0.4), 0.1, 1.0)
+        still = clip(min(0.12 + a.room[i] / 0.45, 0.1 + room / 0.4), 0.1, 1.0)
         a.shelter[i] += ((0.3 * still if asleep else still) - a.shelter[i]) * e_still
         sway = height * math.cos(wave * (dirx * x + dirz * z) - angle) * a.ride[i] * a.shelter[i]
         cx, cz = dirx * sway, dirz * sway
@@ -378,23 +347,23 @@ def _tick(a, hold, through, soon, stream, swell, reef, now, turns, t, dt):
         # whoever is well clear of the rock, or lies still by it, is looked at ten times a second, the rest every tick
         close = a.room[i] < 0.35 + 0.8 * L and not (asleep and abs(turning) < 0.05)
         if a.active[i] and (close or i % 6 == turns):
-            d, ox, oy, oz = rock(x, y, z, field, origin, cell, shape, sand)
+            d, ox, oy, oz = rock(x, y, z, reef)
             a.room[i] = d
-            out = _clip(L * (a.girth[i] + (a.depth[i] - a.girth[i]) * abs(oy)) - d, 0.0, 1.5 * dt)      # now, but at 1.5 m/s at most
+            out = clip(L * (a.girth[i] + (a.depth[i] - a.girth[i]) * abs(oy)) - d, 0.0, 1.5 * dt)      # now, but at 1.5 m/s at most
             x, y, z = x + out * ox, y + out * oy, z + out * oz
             if d < 0.75 * L + 0.05:
                 least = d
                 for end in (0.47, -0.45, 0.47, -0.45):      # twice: freeing the tail may push the nose in
                     r = end * L
-                    d, ox, oy, oz = rock(x + r * nx, y + r * ny, z + r * nz, field, origin, cell, shape, sand)
+                    d, ox, oy, oz = rock(x + r * nx, y + r * ny, z + r * nz, reef)
                     least = min(least, d)
-                    out = _clip(0.004 + 0.04 * L - d, 0.0, 0.75 * dt)
+                    out = clip(0.004 + 0.04 * L - d, 0.0, 0.75 * dt)
                     x, y, z = x + out * ox, y + out * oy, z + out * oz
                 if least < 0.22 * L + TOUCH:                # a spur may stand between the points looked at
                     least = _least(x, y, z, L, nx, ny, nz, reef)
                     if least < TOUCH:
                         # in a tight corner the way out of one wall is into the next: it keeps last tick's pose, if that was better
-                        mx, my, mz = _heading(yaw_was, pitch_was)
+                        mx, my, mz = heading(yaw_was, pitch_was)
                         if _least(a.pos[i, 0], a.pos[i, 1], a.pos[i, 2], L, mx, my, mz, reef) >= least:
                             x, y, z = a.pos[i, 0], a.pos[i, 1], a.pos[i, 2]
                             a.yaw[i], a.pitch[i], a.pitch_lag[i] = yaw_was, pitch_was, pitch_was
@@ -407,9 +376,8 @@ def _tick(a, hold, through, soon, stream, swell, reef, now, turns, t, dt):
 @part
 def _least(x, y, z, L, nx, ny, nz, reef):
     """The nearest that a body in that pose comes to rock."""
-    field, origin, cell, shape, sand = reef
     d = np.inf
     for s in BODY:
         r = s * L
-        d = min(d, rock(x + r * nx, y + r * ny, z + r * nz, field, origin, cell, shape, sand)[0])
+        d = min(d, gap(x + r * nx, y + r * ny, z + r * nz, reef))
     return d

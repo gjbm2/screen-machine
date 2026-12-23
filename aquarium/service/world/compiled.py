@@ -23,7 +23,35 @@ fast = numba.njit(cache=True, error_model="numpy")
 part = numba.njit(error_model="numpy")                  # a piece of a loop: compiled into whatever calls it
 
 
-# ------------------------------------------------------------------ the rock
+@part
+def ease(dt, tau):
+    """The share of the way to go in dt for a first-order lag of tau."""
+    return 1 - math.exp(-dt / tau)
+
+
+@part
+def clip(x, lo, hi):
+    return min(max(x, lo), hi)
+
+
+@part
+def smooth(a, b, x):
+    q = clip((x - a) / (b - a), 0.0, 1.0)
+    return q * q * (3 - 2 * q)
+
+
+@part
+def wrap(x):
+    return (x + math.pi) % (2 * math.pi) - math.pi
+
+
+@part
+def heading(yaw, pitch):
+    c = math.cos(pitch)
+    return math.sin(yaw) * c, math.sin(pitch), -math.cos(yaw) * c
+
+
+# ------------------------------------------------------------------ the rock (``reef``: Terrain.arrays)
 @part
 def _corner(x, y, z, origin, cell, shape):
     """(where the lowest of the eight corners round a point is in the field, the point's place in that cell, beyond the grid)."""
@@ -36,8 +64,9 @@ def _corner(x, y, z, origin, cell, shape):
 
 
 @part
-def rock(x, y, z, field, origin, cell, shape, sand):
+def rock(x, y, z, reef):
     """(metres to rock, the way out of it) at one point; beyond the grid, open water over sand."""
+    field, _, origin, cell, shape, sand = reef
     at, fx, fy, fz, out = _corner(x, y, z, origin, cell, shape)
     if out:
         return y - sand, 0.0, 1.0, 0.0
@@ -58,8 +87,9 @@ def rock(x, y, z, field, origin, cell, shape, sand):
 
 
 @part
-def gap(x, y, z, dist, origin, cell, shape, sand):
+def gap(x, y, z, reef):
     """``rock`` without the way out of it."""
+    _, dist, origin, cell, shape, sand = reef
     at, fx, fy, fz, out = _corner(x, y, z, origin, cell, shape)
     if out:
         return y - sand
@@ -73,15 +103,15 @@ def gap(x, y, z, dist, origin, cell, shape, sand):
 
 
 @fast
-def sample(p, field, origin, cell, shape, sand, d, n):
+def sample(p, reef, d, n):
     for i in range(len(p)):
-        d[i], n[i, 0], n[i, 1], n[i, 2] = rock(p[i, 0], p[i, 1], p[i, 2], field, origin, cell, shape, sand)
+        d[i], n[i, 0], n[i, 1], n[i, 2] = rock(p[i, 0], p[i, 1], p[i, 2], reef)
 
 
 @fast
-def distance(p, dist, origin, cell, shape, sand, d):
+def distance(p, reef, d):
     for i in range(len(p)):
-        d[i] = gap(p[i, 0], p[i, 1], p[i, 2], dist, origin, cell, shape, sand)
+        d[i] = gap(p[i, 0], p[i, 1], p[i, 2], reef)
 
 
 if __name__ == "__main__":
