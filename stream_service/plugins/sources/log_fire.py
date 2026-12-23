@@ -212,8 +212,11 @@ SHADOW_SRC, SHADOW_SRC_MIN, SHADOW_SRC_MAX = 0.5, 0.04, 0.10
 LIGHT_SRC = 1.6                  # a place's radius as a giver of light, x that: 1 / (r2 + its square), no flat top near it
 SHADOW_FRONT = 0.0               # the low places' depth: so far from the pile's middle towards its front (x its half depth)
 SHADOW_SHARE = 0.5               # how sharply the flames' light is told apart between places (x their spacing: lf_chain's s)
-SHADOW_SWING = 2.0               # how far a place's share swings from its own usual share: 1 = as the flames do; 2: twice
+SHADOW_SWING = 6.0               # how far a place's share swings from its own usual share: 1 = as the flames do; 2: twice
 #                                  as far (the flames' own swings, 0.1 to 0.8 s long, made plain; the whole light is the same)
+#                                  (2 until 23 Dec: the great hall's light was an even pulse, its pixels' level swinging 15%
+#                                  together and only 9% about the room; at 6 the light moving about is 12%, the pulse the
+#                                  same; Victorian 11% to 12%.  Owner, 23 Dec: "shadow behaviour ... is an essential part")
 SHADOW_SWING_S = 4.0             # ... the usual share: over so many seconds
 # LIVE SHADOWS (owner, 23 Dec: "shadows still aren't good enough ... they don't look real yet"; 22 Dec, by a real
 # fire: "the shadows duck and dive in a random wave, but ALSO they 'shimmer' in place").  The flames' own light casts
