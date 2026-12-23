@@ -36,6 +36,8 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--start-s", type=float, default=300.0, help="give up on a start after this long")
     ap.add_argument("--eye-strength", type=float, default=0.5, help="0: each screen straight on; 1: the true shared eye")
     ap.add_argument("--cvar", action="append", default=[], metavar="NAME=VALUE", help="engine console variable, at start-up")
+    ap.add_argument("--adapter", type=int, default=None, help="which graphics card draws (its number in Unreal's log, \"Found D3D12 adapter\"); "
+                    "default: Unreal's own choice")
     ap.add_argument("--seed", type=int, default=1, help="the world's")
     ap.add_argument("--log-level", default="INFO")
     a = ap.parse_args(argv)
@@ -118,6 +120,8 @@ def command(opts: argparse.Namespace, run: str, exhibit: str = "reef") -> tuple[
     args = [str(exe), _win(proj / "Aquarium.uproject"), EXHIBITS[exhibit], "-game", "-RenderOffscreen", "-unattended",
             "-nosplash", "-nosound", "-NoVerifyGC", "-NoLiveCoding", "-NoP4", f"-AbsLog={_win(logs / 'aquarium.log')}",
             f"-SMLink={link}", f"-SMRun={run}"]
+    if opts.adapter is not None:
+        args.append(f"-graphicsadapter={opts.adapter}")
     if opts.cvar:
         args.append("-dpcvars=" + ",".join(opts.cvar))
     return args, proj             # a Windows folder: interop refuses a UNC working directory
