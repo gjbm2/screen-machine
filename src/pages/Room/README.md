@@ -312,12 +312,16 @@ A room with `"own_modes": true` in rooms.json is a mode zone in room_service (se
 with their own modes"). room_service's status then lists it under `zones` (absent otherwise), and its switches come
 as `room_mode.transition` events (`data.room`); `mode.transition` is always the site's. On this page:
 
-- The site's modes (Auto above them) get a caption naming the rooms they cover ("Drawing room"). Under them, each
-  zone has its own mode strip under its room's name (`ZoneModes.tsx`): the same tiles, progress line, Edit modes and
-  mode editor, on the room's own modes file, and no Auto row (Auto switches the site's modes).
+- A **room picker** at the top (`RoomPicker.tsx`; owner, 23 Dec: "live mode is per room (or per screen) not global"): one
+  button per room with the mode it is in, and "Live" while one of its screens is. What belongs to a room below it is the
+  picked room's: its modes and their panel, Look's live card, Sonos, Screens, Lights, today's art. Listening and the
+  piano are the house's. The site's rooms have the Auto row (Auto switches the site's modes); a zone has its own mode
+  strip, on its own modes file (`ZoneModes.tsx`).
+- The pick is remembered on the device (`components/room/roomPick.ts`) and shared with the mode menu in every page's
+  header, which starts with the same picker, switches that room and names it. `/room?screen=<id>` picks that screen's room.
 - Look says which rooms the show plays in (also when a room has `"show": false` and no zone).
 - Settings › Room & modes gets a "Whose modes" picker that switches the group to a zone's modes file.
-- The nav's mode menu and the header line stay on the site's mode.
+- The header line is about the picked room.
 
 `RoomApi.forRoom(room)` is the same client with the modes calls (modes, setMode, roomConfig, saveRoomConfig,
 validateConfigUrl, describe) naming that room (`?room=`, or `room` in PUT /api/v1/mode's body). `ModeSwitcher` and
@@ -335,7 +339,8 @@ are made and the page is as before (`zones.test.ts`).
 | `api.ts` | `RoomApi` fetch client, URL storage, error explanations |
 | `types.ts` | LIVE_V1 §1.1 and §3 types (tolerant of added fields) |
 | `catalog.ts` | Picker choices, schema defaults, spec building |
-| `zones.ts`, `ZoneModes.tsx` | Mode zones: the captions, the transition tracking shared with the site's, and a zone's own mode strip with its editor |
+| `RoomPicker.tsx` | Which room the page is on, while one has its own modes |
+| `zones.ts`, `ZoneModes.tsx` | Mode zones: the rooms to pick from, the captions, the transition tracking shared with the site's, and a zone's own mode strip with its editor |
 | `ModeSwitcher.tsx`, `EditModesSheet.tsx` | Mode tiles, the More tile and Edit modes (duplicate, move, delete with undo), the progress line and its step list (also used by the menu) |
 | `modeWords.ts` | What a mode changes in the room, in words from describe: the tiles' line, the progress line's "glitterball starting", the menu's "not connected yet" sentences, steps in words |
 | `ModePanel.tsx`, `panelData.ts` | The panel under the mode tiles, from data only: each room showing a scene a mode holds (`tags.auto: false` and `tags.modes`) gets its sibling scenes and that scene's settings, then the mode's own `panel` items from modes.json: room targets, or a block. `BLOCKS` maps a block's name to its component, the only place a new block needs code |

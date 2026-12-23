@@ -7,11 +7,14 @@
 //   - Modes kept off the Room page (on_room_page "more") come last, under a line.
 //   - Auto (it picks the mode by itself) is the menu's first row, with its switch (owner, 27 Oct: "auto mode change
 //     toggle should be shown in the mode drop down menu"). Its state is read only while the menu is open.
+//   - While a room has its own modes, the menu starts with the room picker (as the Room page; the pick is shared), and the
+//     modes are that room's (owner, 23 Dec: "live mode is per room (or per screen) not global"). Auto is the site's only.
 
 import { useEffect, useState } from "react";
 import { Switch } from "@/components/ui/switch";
 import { Check, ChevronDown, SlidersHorizontal } from "lucide-react";
 import { roomApi } from "@/components/room/roomLink";
+import { pickRoom } from "@/components/room/roomPick";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,6 +27,7 @@ import { cn } from "@/lib/utils";
 import { explainError } from "@/pages/Room/api";
 import { Spinner } from "@/pages/Room/bits";
 import { modeIcon } from "@/pages/Room/modeIcons";
+import { RoomPicker } from "@/pages/Room/RoomPicker";
 import { THEME_CLASS } from "@/pages/Room/theme";
 import { modeLabel } from "@/pages/Room/words";
 import { autoWords, NoteLine, useSend, useShowFeed, useShowState } from "@/pages/Room/MusicCard";
@@ -86,7 +90,10 @@ function AutoItem() {
 
 export function ModeMenu({ iconOnly = false, className }: { iconOnly?: boolean; className?: string }) {
   const g = useRoomGlance();
+  const here = g.here?.room ?? null;
   const [asked, setAsked] = useState<string | null>(null);
+  // another room: nothing asked of it from here
+  useEffect(() => setAsked(null), [here]);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
     if (!err) return;
@@ -105,6 +112,8 @@ export function ModeMenu({ iconOnly = false, className }: { iconOnly?: boolean; 
   const Icon = modeIcon(shown, def);
   const label = def?.label || modeLabel(shown, g.modes);
   const live = !!g.liveMode && !going;
+  const roomName = g.here?.name ?? null;
+  const said = roomName ? `${roomName}: ${label}` : label;
   const entries = Object.entries(g.modes ?? {});
   const isMore = (d: ModeDef) => (d as ModeDef & { on_room_page?: unknown }).on_room_page === "more";
   const main = entries.filter(([n, d]) => !isMore(d) || n === g.current);
@@ -116,7 +125,7 @@ export function ModeMenu({ iconOnly = false, className }: { iconOnly?: boolean; 
     setAsked(name);
     setErr(null);
     roomApi()
-      .setMode(name, "header-menu")
+      .setMode(name, "header-menu", here)
       .catch((e) => {
         if (mine !== picks) return;
         setAsked(null);
@@ -140,8 +149,8 @@ export function ModeMenu({ iconOnly = false, className }: { iconOnly?: boolean; 
     <DropdownMenu>
       <DropdownMenuTrigger
         data-testid="header-mode"
-        aria-label={`Mode: ${label}${going ? " (switching)" : live ? " (live)" : ""}. Change mode`}
-        title={err ?? (going ? `Switching to ${label}` : `${label}${live ? " · live" : ""}: change mode`)}
+        aria-label={`Mode: ${said}${going ? " (switching)" : live ? " (live)" : ""}. Change mode`}
+        title={err ?? (going ? `${roomName ? `${roomName}: switching` : "Switching"} to ${label}` : `${said}${live ? " · live" : ""}: change mode`)}
         className={cn("group grid h-11 shrink-0 place-items-center rounded-full px-0.5 focus-visible:outline-none max-sm:px-0", className)}
       >
         <span
@@ -158,17 +167,22 @@ export function ModeMenu({ iconOnly = false, className }: { iconOnly?: boolean; 
           )}
         >
           {going ? <Spinner className="h-[18px] w-[18px]" /> : <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden />}
-          {!iconOnly && <span className="max-w-[9rem] truncate">{label}</span>}
+          {!iconOnly && <span className={cn("truncate", roomName ? "max-w-[14rem]" : "max-w-[9rem]")}>{said}</span>}
           {live && !iconOnly && <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-red-600 motion-safe:animate-pulse" />}
           {!iconOnly && <ChevronDown className="h-4 w-4 shrink-0 opacity-60" aria-hidden />}
         </span>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className={cn(THEME_CLASS, "w-64 rounded-2xl p-1.5")}>
+      <DropdownMenuContent align="end" className={cn(THEME_CLASS, roomName ? "w-80" : "w-64", "rounded-2xl p-1.5")}>
+        <RoomPicker places={g.places} here={g.here} modeName={g.modeName} onPick={pickRoom} className="mb-1.5" />
         <DropdownMenuLabel className="px-2 pb-1 pt-1.5 text-sm font-semibold text-muted-foreground">
-          {live ? "Room mode · live" : "Room mode"}
+          {`${roomName ?? "Room"} mode${live ? " · live" : ""}`}
         </DropdownMenuLabel>
-        <AutoItem />
-        <DropdownMenuSeparator />
+        {!here && (
+          <>
+            <AutoItem />
+            <DropdownMenuSeparator />
+          </>
+        )}
         {err && <p className="px-2 pb-1.5 text-sm leading-snug text-rose-800">{err}</p>}
         {main.map(item)}
         {extra.length > 0 && <DropdownMenuSeparator />}

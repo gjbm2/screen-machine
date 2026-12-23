@@ -10,6 +10,8 @@ import { RoomApi } from "./api.ts";
 import { buildSections } from "./sections.ts";
 import {
   patchZoneStatus,
+  placeOf,
+  placesOf,
   showRoomsLine,
   siteModesCaption,
   trackFromEvent,
@@ -189,4 +191,25 @@ test("RoomApi: the site's modes calls are as before; a zone's name its room", as
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+test("the rooms to pick from: the site's rooms, then each zone, each with its own mode and live screens", () => {
+  const st = status(FINSBURY_ROOMS.map((r) => (r.id === "lab" ? { ...r, own_modes: true } : r)), ["north-screen", "south-screen", "devtest"], {
+    zones: [{ ...zone("lab", "Lab", { current: "gallery", target: "aquarium" }), screens: ["devtest"] }],
+  });
+  (st.screens as Record<string, unknown>)["devtest"] = { name: "Dev test", observed: { layer: "art", phase: "entering" } };
+  const ps = placesOf(st);
+  assert.deepEqual(ps, [
+    { room: null, name: "Drawing room", screens: ["north-screen", "south-screen"], current: "normal", target: null, live: [] },
+    { room: "lab", name: "Lab", screens: ["devtest"], current: "gallery", target: "aquarium", live: ["Dev test"] },
+  ]);
+  assert.equal(placeOf(ps, "lab")?.name, "Lab");
+  assert.equal(placeOf(ps, null)?.name, "Drawing room");
+  assert.equal(placeOf(ps, "a room that has gone")?.name, "Drawing room");
+});
+
+test("without zones there is no room to pick", () => {
+  assert.deepEqual(placesOf(status(FINSBURY_ROOMS, ["north-screen"])), []);
+  assert.deepEqual(placesOf(null), []);
+  assert.equal(placeOf([], "lab"), undefined);
 });

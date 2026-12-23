@@ -31,6 +31,46 @@ export function siteModesCaption(status: RoomStatus | null | undefined): string 
   return names.length ? andList(names) : "Everything else";
 }
 
+/** One room the page or the header's mode menu can be on: a mode zone, or (`room` null) the rooms on the site's modes. */
+export interface RoomPlace {
+  room: string | null;
+  name: string;
+  screens: string[];
+  /** The mode it is in, and the one it is switching to. */
+  current: string | null;
+  target: string | null;
+  /** The names of its screens that are live or going live. */
+  live: string[];
+}
+
+/** The rooms to pick from, the site's first ([] without zones: there is one set of modes, so nothing to pick). */
+export function placesOf(status: RoomStatus | null | undefined): RoomPlace[] {
+  const zones = zonesOf(status);
+  if (!status || !zones.length) return [];
+  const all = status.screens ?? {};
+  const place = (room: string | null, name: string, screens: string[], mode: ModeStatus | undefined): RoomPlace => ({
+    room,
+    name,
+    screens,
+    current: mode?.current ?? null,
+    target: mode?.target && mode.target !== mode.current ? mode.target : null,
+    live: screens.flatMap((id) => {
+      const o = all[id]?.observed;
+      return o?.layer === "live" || o?.phase === "live" || o?.phase === "entering" ? [all[id]?.name || id] : [];
+    }),
+  });
+  const zoned = new Set(zones.flatMap((z) => z.screens));
+  return [
+    place(null, siteModesCaption(status) ?? "", Object.keys(all).filter((id) => !zoned.has(id)), status.mode),
+    ...zones.map((z) => place(z.room, z.name || z.room, z.screens, z.mode)),
+  ];
+}
+
+/** The place picked, else the site's (a room that no longer has its own modes, or nothing picked yet). */
+export function placeOf(places: RoomPlace[], room: string | null): RoomPlace | undefined {
+  return places.find((p) => p.room === room) ?? places[0];
+}
+
 /** The Look fold's line while zones exist or a room is outside the show: "The show plays in Drawing room and Lab";
  *  null otherwise (the page is as before). */
 export function showRoomsLine(status: RoomStatus | null | undefined): string | null {

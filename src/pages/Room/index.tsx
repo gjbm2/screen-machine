@@ -21,10 +21,10 @@
 // recording starting anywhere opens Piano. Fold order never changes. Everything technical sits behind the menu
 // button or a screen's "More".
 //
-// Mode zones (a room with "own_modes" in rooms.json; status.zones): the modes get a caption naming the rooms they cover
-// ("Drawing room"), and under them each zone's own mode strip under its room's name (ZoneModes.tsx: no Auto, which
-// switches the site's modes), so every room's modes are in view without opening a fold; Look says which rooms the show
-// plays in. Without zones the page is exactly as before.
+// Mode zones (a room with "own_modes" in rooms.json; status.zones): a room picker at the top (RoomPicker.tsx; the pick is
+// shared with the header's mode menu, roomPick.ts), and what belongs to a room below it is the picked room's: its modes
+// (a zone's strip has no Auto, which switches the site's modes: ZoneModes.tsx), screens, look, lights, Sonos. Look says
+// which rooms the show plays in. Without zones there is no picker and the page shows every room.
 //
 // Talks to room_service (LIVE_V1 §3) over HTTP and its events socket. room_service
 // is found at ?room=<url> (remembered), else the remembered sm_room_url, else this
@@ -37,6 +37,7 @@ import { lightSetupUrl, rendererConsoleUrl, settingsUrl } from "@/components/nav
 import { useAppPlayer } from "@/components/player/appPlayer";
 import { PLAYER_BUSY } from "@/pages/Music/usePlayer";
 import { Button } from "@/components/ui/button";
+import { pickRoom, usePickedRoom } from "@/components/room/roomPick";
 import { shortNames } from "@/components/room/TodayCard";
 import { useDeployment } from "@/hooks/useDeployment";
 import { cn } from "@/lib/utils";
@@ -83,8 +84,9 @@ import { usePcLoad } from "./usePcLoad";
 import { useRoomConnection } from "./useRoomConnection";
 import { liveOf } from "./useScreenControls";
 import { friendlyName, summariseScreen } from "./words";
+import { RoomPicker } from "./RoomPicker";
 import { ZoneModes } from "./ZoneModes";
-import { showRoomsLine, siteModesCaption, zonesOf } from "./zones";
+import { placeOf, placesOf, showRoomsLine, zonesOf } from "./zones";
 
 /** The tab title while on this page, put back on the way out. <html> itself is never touched. */
 function usePageTitle(title: string) {
@@ -222,13 +224,29 @@ export default function RoomPage() {
   const { deployment } = useDeployment();
   const artOnly = useMemo(() => artOnlyScreens(deployment), [deployment]);
   const artName = useCallback((id: string) => artOnly.find((a) => a.id === id)?.name || friendlyName(id), [artOnly]);
-  const sections = useMemo(() => buildSections(status, lampIds, artOnly), [status, lampIds, artOnly]);
+  // Which room the page is on, while one has its own modes (RoomPicker.tsx; owner, 23 Dec). Everything below that belongs
+  // to a room (modes, screens, look, lights, Sonos, today's art) is that room's; the rest is the house's. Without mode
+  // zones: no picker, every room at once.
+  const zones = zonesOf(status);
+  const places = placesOf(status);
+  const place = placeOf(places, usePickedRoom());
+  const zone = place?.room ? zones.find((z) => z.room === place.room) : undefined;
+  const hereKey = place ? (place.room ?? "_site") : null;
+  const sections = useMemo(() => {
+    const own = new Set(zonesOf(status).map((z) => z.room));
+    return buildSections(status, lampIds, artOnly).filter((s) => !hereKey || (hereKey === "_site" ? !own.has(s.key) : s.key === hereKey));
+  }, [status, lampIds, artOnly, hereKey]);
   // Target labels and schemas plus the modes' entries, re-read when modes.json changes (effects, mode editor).
   const { describe, refresh: refreshDescribe } = useDescribe(room.api, status?.config?.revision, !!status);
   // The Sonos fold (SonosCard.tsx): the room's first Sonos zone, while the site has Sonos
+  const zoneRoom = zone?.room ?? null;
   const sonos = useMemo(
-    () => (siteHasSonos(status?.subsystems, capabilityOn(deployment, "sonos")) ? sonosZones(status)[0] : undefined),
-    [status, deployment],
+    () => {
+      if (!siteHasSonos(status?.subsystems, capabilityOn(deployment, "sonos"))) return undefined;
+      const own = new Set(zonesOf(status).map((z) => z.room));
+      return sonosZones(status).find((s) => (zoneRoom ? s.zone === zoneRoom : !own.has(s.zone)));
+    },
+    [status, deployment, zoneRoom],
   );
   const sonosLog = useCallback((summary: string) => room.addLog({ type: "sonos", level: "info", summary }), [room]);
   const sonosPlay = useSonosPlay(room.api, sonos, sonosLog);
@@ -262,9 +280,9 @@ export default function RoomPage() {
     for (const [z, t] of Object.entries(zoneTransitions)) for (const id of screensInModeChange(t, zoneModes[z] ?? null)) busy.add(id);
     return busy;
   }, [room.transition, room.modes, zoneTransitions, zoneModes]);
-  // Mode zones: [] and nulls without any, so nothing below draws for them.
-  const zones = zonesOf(status);
-  const siteCaption = siteModesCaption(status);
+  // The modes and the mode of the room the page is on.
+  const modesHere = zone ? (zoneModes[zone.room] ?? null) : room.modes;
+  const modeHere = zone ? zone.mode : status?.mode;
   const showLine = showRoomsLine(status);
 
   // /room?screen=<id> (the TVs' QR codes): that screen's card opens and is highlighted, and the page
@@ -280,6 +298,11 @@ export default function RoomPage() {
     const qs = q.toString();
     return `/room${qs ? `?${qs}` : ""}`;
   }, [searchParams]);
+  const focusRoom = focusScreen ? places.find((p) => p.screens.includes(focusScreen)) : undefined;
+  const focusKey = focusRoom ? (focusRoom.room ?? "_site") : null;
+  useEffect(() => {
+    if (focusKey) pickRoom(focusKey === "_site" ? null : focusKey);
+  }, [focusScreen, focusKey]);
   const scrolledTo = useRef<string | null>(null);
   useEffect(() => {
     if (!focusScreen || !laidOut || scrolledTo.current === focusScreen) return;
@@ -288,11 +311,11 @@ export default function RoomPage() {
     scrolledTo.current = focusScreen;
     const smooth = !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     requestAnimationFrame(() => el.scrollIntoView({ block: "start", behavior: smooth ? "smooth" : "auto" }));
-  }, [focusScreen, laidOut, screens.length]);
+  }, [focusScreen, laidOut, screens.length, hereKey]);
 
   // ── The folds' summaries and groups (from what the page already reads) ──
   const scenes = useMemo(() => sceneChoices(room.catalog), [room.catalog]);
-  const anyLive = screens.some(([, sc]) => ["live", "entering"].includes(sc.observed?.phase ?? "") || sc.observed?.layer === "live");
+  const anyLive = screens.some(([id, sc]) => (!place || place.screens.includes(id)) && (["live", "entering"].includes(sc.observed?.phase ?? "") || sc.observed?.layer === "live"));
   const director = directorWords(showCard, showAnswering);
   const screenGroups = sections.filter((sec) => sec.screens.length > 0 || sec.artScreens.length > 0);
   const lightGroups = sections.filter((sec) => !!sec.lights || sec.effects.length > 0);
@@ -321,7 +344,8 @@ export default function RoomPage() {
   const lampsFollow = lightsFollow(fixtures.view, status);
 
   // ── What the room is doing, in one line at the top (ia, 24 Oct: "is anything on?" without opening anything) ──
-  const modeLabel = (id: string | null | undefined) => (id ? room.modes?.[id]?.label || friendlyName(id) : null);
+  const modeName = (r: string | null, id: string) => (r ? zoneModes[r] : room.modes)?.[id]?.label || friendlyName(id);
+  const modeLabel = (id: string | null | undefined) => (id ? modeName(zone?.room ?? null, id) : null);
   const liveIds = orderedScreens.filter((id) => {
     const o = status?.screens?.[id]?.observed;
     return ["live", "entering"].includes(o?.phase ?? "") || o?.layer === "live";
@@ -350,11 +374,12 @@ export default function RoomPage() {
         : sonosPlaying
           ? "music playing"
           : "nothing playing";
-  const target = status?.mode?.target ?? null;
+  const target = modeHere?.target ?? null;
   const roomLine = [
-    target && target !== status?.mode?.current ? `Switching to ${modeLabel(target)}` : modeLabel(status?.mode?.current),
+    place?.name,
+    target && target !== modeHere?.current ? `Switching to ${modeLabel(target)}` : modeLabel(modeHere?.current),
     screensWord,
-    lampsWord(fixtures.view, status),
+    zone && !lightGroups.length ? null : lampsWord(fixtures.view, status),
     musicWord,
   ]
     .filter(Boolean)
@@ -362,7 +387,7 @@ export default function RoomPage() {
 
   // ── Look: whether anything shows the look now, and the modes it shows in (read from the modes, never named here) ──
   const nothingFollows = !anyLive && !lampsFollow;
-  const lookModes = Object.entries(room.modes ?? {})
+  const lookModes = Object.entries(modesHere ?? {})
     .filter(([, def]) => onRoomPage(def) && (modeShows(def).screens || modeShows(def).lamps))
     .map(([id, def]) => def.label || friendlyName(id));
 
@@ -373,21 +398,19 @@ export default function RoomPage() {
     () => new Set((autoRules ?? []).filter((r) => !!r.enter && r.enter.includes(pianoWord)).map((r) => r.mode)),
     [autoRules, pianoWord],
   );
-  const current = status?.mode?.current ?? null;
-  const seenMode = useRef<string | null>(null);
+  const current = modeHere?.current ?? null;
+  const seenMode = useRef<{ room: string | null; mode: string } | null>(null);
   useEffect(() => {
-    if (!current || !room.modes) return;
-    if (seenMode.current === null) {
-      seenMode.current = current; // the mode the page opened in: the folds stay as remembered
-      return;
-    }
-    if (seenMode.current === current) return;
-    seenMode.current = current;
-    const shows = modeShows(room.modes[current]);
-    setFold("look", shows.screens && !modeHoldsScene(room.modes[current], room.library));
+    if (!current || !modesHere) return;
+    const seen = seenMode.current;
+    seenMode.current = { room: zoneRoom, mode: current };
+    // the mode the page opened in, or that the room just picked is in: the folds stay as remembered
+    if (!seen || seen.room !== zoneRoom || seen.mode === current) return;
+    const shows = modeShows(modesHere[current]);
+    setFold("look", shows.screens && !modeHoldsScene(modesHere[current], room.library));
     setFold("lights", shows.lamps && !shows.screens);
-    setFold("piano", pianoModes.has(current) || recorder.recording);
-  }, [current, room.modes, room.library, pianoModes, recorder.recording]);
+    setFold("piano", (!zoneRoom && pianoModes.has(current)) || recorder.recording);
+  }, [current, zoneRoom, modesHere, room.library, pianoModes, recorder.recording]);
   const wasRecording = useRef(recorder.recording);
   useEffect(() => {
     if (recorder.recording && !wasRecording.current) setFold("piano", true);
@@ -491,6 +514,7 @@ export default function RoomPage() {
 
           {status ? (
             <>
+              <RoomPicker places={places} here={place} modeName={modeName} onPick={pickRoom} />
               {/* one column up to 1024 px; from there two (owner, 25 Oct: "REASON THROUGH USE OF SPACE"): the modes and
                   Look on the left, everything else on the right, the player under both */}
               <RoomLives
@@ -516,11 +540,7 @@ export default function RoomPage() {
                         <section id="modes" aria-label="Modes" className="scroll-mt-[calc(var(--app-top,0px)+0.5rem)]">
                           {/* Auto above the modes (owner, 24 Oct: "why wouldn't auto switch be ABOVE the various modes? it
                               determines them after all") */}
-                          {siteCaption && (
-                            <h3 className={H3} data-testid="site-modes-caption">
-                              {siteCaption}
-                            </h3>
-                          )}
+                          {!zone && (<>
                           <div className="mb-1">
                             <AutoRow api={room.api} feed={show} addLog={room.addLog} onEdit={editRule} current={status.mode?.current} />
                           </div>
@@ -544,17 +564,15 @@ export default function RoomPage() {
                               refreshDescribe();
                             }}
                           />
-                          {zones.map((z) => (
-                            <div key={z.room} className="mt-4" role="group" aria-labelledby={`zone-modes-${z.room}-title`}>
-                              <h3 id={`zone-modes-${z.room}-title`} className={H3}>
-                                {z.name || z.room}
-                              </h3>
+                          </>)}
+                          {zone && (
                               <ZoneModes
+                                key={zone.room}
                                 api={room.api}
-                                zone={z}
-                                modes={zoneModes[z.room] ?? null}
-                                modesError={room.zoneModesError[z.room] ?? null}
-                                transition={zoneTransitions[z.room] ?? null}
+                                zone={zone}
+                                modes={zoneModes[zone.room] ?? null}
+                                modesError={room.zoneModesError[zone.room] ?? null}
+                                transition={zoneTransitions[zone.room] ?? null}
                                 status={status}
                                 catalog={room.catalog}
                                 connected={connected}
@@ -565,8 +583,7 @@ export default function RoomPage() {
                                 tagIndex={tagIndex}
                                 onChanged={() => void room.refreshMeta()}
                               />
-                            </div>
-                          ))}
+                          )}
                         </section>
                         <ModePanel
                           api={room.api}
@@ -575,8 +592,8 @@ export default function RoomPage() {
                           catalog={room.catalog}
                           describe={describe}
                           status={status}
-                          mode={current ? room.modes?.[current] : undefined}
-                          zones={zones.map((z) => ({ zone: z, mode: z.mode?.current ? zoneModes[z.room]?.[z.mode.current] : undefined }))}
+                          mode={!zone && current ? room.modes?.[current] : undefined}
+                          zones={zone ? [{ zone, mode: current ? modesHere?.[current] : undefined }] : []}
                           connected={connected}
                           addLog={room.addLog}
                           reportError={room.reportError}
@@ -709,7 +726,7 @@ export default function RoomPage() {
                           />
                         </Section>
 
-                        <Section
+                        {(!zone || lightGroups.length > 0) && <Section
                           id="lights"
                           title="Lights"
                           summary={lightsSummary}
@@ -741,7 +758,7 @@ export default function RoomPage() {
                             lampIds={lampIds}
                             flat={sections.length === 0}
                           />
-                        </Section>
+                        </Section>}
 
                         {/* one Piano fold, always there (so /room#piano works): its keys and pedals, then Record and the
                             recordings; Record is in its heading too, one tap with the fold closed. A site with no piano

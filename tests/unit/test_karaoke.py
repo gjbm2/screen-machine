@@ -636,6 +636,47 @@ def test_karaoke_as_a_room_mode_enters_it_with_a_song_and_puts_the_old_mode_back
     assert puts == ["singalong", "gallery", "singalong"]
 
 
+def test_a_song_on_a_room_with_its_own_modes_never_moves_another_room(tmp_path, monkeypatch):
+    """Owner, 23 Dec: live is per room. With the karaoke screen in the Lab, a song switches the Lab's own karaoke mode, or
+    with none there only that screen; the site's mode is left alone either way."""
+    import json
+    import smconfig
+    from routes.karaoke import live_view
+    from routes.karaoke.live_view import LIVE, LiveView
+    monkeypatch.setattr(live_view, "info", lambda *a, **k: None)
+    dep = tmp_path / "dep"
+    (dep / "room").mkdir(parents=True)
+    (dep / "room" / "modes.json").write_text(json.dumps({"modes": {"gallery": {}, "karaoke": {"karaoke": True}}}))
+    monkeypatch.setattr(smconfig, "path", lambda *a: dep.joinpath(*a))
+    monkeypatch.setattr(smconfig, "room_modes_path", lambda _d, room: dep / "room" / f"modes.{room}.json")
+    monkeypatch.setattr(smconfig, "own_mode_rooms", lambda *a: {"lab": {}})
+    monkeypatch.setattr(smconfig, "room_of_screen", lambda _d, s: {"devtest": "lab", "north": "main"}.get(s))
+    lab, puts = {"current": "normal", "target": None, "default": "normal"}, []
+    screens = {"devtest": {"desired": "art"}}
+
+    def room(method, path, body=None):
+        if method == "GET":
+            return {"mode": {"current": "gallery", "default": "gallery"}, "screens": screens,
+                    "zones": [{"room": "lab", "mode": lab}]}
+        puts.append((path, body.get("mode") or body.get("desired"), body.get("room")))
+        if path.endswith("/mode"):
+            lab["current"] = body["mode"]
+        else:
+            screens["devtest"]["desired"] = body["desired"]
+
+    def sing(own_modes):
+        (dep / "room" / "modes.lab.json").write_text(json.dumps({"modes": own_modes}))
+        puts.clear()
+        st = Store(tmp_path / f"state{len(own_modes)}.json")
+        song = ready(st, "a", 60.0)
+        lv = LiveView(st, room=room, screen_of=lambda s: "devtest")
+        lv.step(); st.queue_add(song); lv.step(); st.control("stop"); lv.step()
+        return list(puts)
+
+    assert sing({"normal": {}}) == [("/api/v1/screens/devtest", LIVE, None), ("/api/v1/screens/devtest", "art", None)]
+    assert sing({"normal": {}, "sing": {"karaoke": True}}) == [("/api/v1/mode", "sing", "lab"), ("/api/v1/mode", "normal", "lab")]
+
+
 def test_stop_after_karaoke_picked_by_hand_goes_back_to_the_mode_before(tmp_path, monkeypatch):
     """2 Dec (the evening's late karaoke): Party -> Karaoke on the Room page, songs, then the panel's Stop went to the
     modes' default (Gallery) mid-party. It goes back to Party; a Flask restart in between still falls back to the
