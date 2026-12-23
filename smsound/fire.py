@@ -105,6 +105,8 @@ RUMBLE_DB = -10.0                 # the rumble against the recording's (22 Dec: 
 ROAR_GAIN = 0.4                   # the roar's level at heat 1, against the crackle's body
 ROAR_EXP = 1.0                    # ... x h ** this: the roar is the fire's current size (owner, 23 Dec: "roar should be a
                                   # function of current fire size")
+ROAR_EXP_SMALL = 0.25             # ... below heat 1 only this: a small fire keeps its gentle roar (it is already quieter
+                                  # as a whole; owner, 23 Dec: "there's no audible roar at all for victorian?")
 ROAR_MAX = 8.0                    # ... at most (it stopped at 2: a hearth at full size, the great hall as laid)
 ROAR_HI_DB = -15.0
 SPARKS_DB = (-4.0, 4.0)           # the crackle band at sparks 0 and 1 (0 dB at the scene's default 0.4)
@@ -451,7 +453,8 @@ def mix_gains(s: FireState) -> dict:
     lo, hi = SPARKS_DB
     sp_db = (sparks - SPARKS_DEFAULT) / SPARKS_DEFAULT * -lo if sparks < SPARKS_DEFAULT else \
         (sparks - SPARKS_DEFAULT) / (1 - SPARKS_DEFAULT) * hi
-    roar = ROAR_GAIN * st["roar"] * min(ROAR_MAX, heat(s) ** ROAR_EXP)
+    h = heat(s)
+    roar = ROAR_GAIN * st["roar"] * min(ROAR_MAX, h ** (ROAR_EXP if h >= 1.0 else ROAR_EXP_SMALL))
     clip = lambda v, rng: min(rng[1], max(rng[0], v))                  # noqa: E731
     return {"low": _db(st["body_db"] + RUMBLE_DB + clip(LOW_DB * lh, LOW_RANGE_DB)), "body": _db(st["body_db"]),
             "crack": _db(CRACK_DB + CRACK_SIZE_DB * lh + FLARE_DB * flare),
