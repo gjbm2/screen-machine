@@ -1,4 +1,4 @@
-"""Who touches rock in the fast day of test_night.py's test_a_whole_day_at_speed, and what it was doing. touch_check.py [seed]"""
+"""Who touches rock in the fast day of test_night.py's test_a_whole_day_at_speed, and what it was doing. touch_check.py [seed] [folder of another reef.json and reef_sdf.npz]"""
 import sys
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[4]))
 import numpy as np
@@ -8,7 +8,7 @@ from aquarium.service.daylight import Day
 from aquarium.service.world.sim import World
 seed, seconds = int(sys.argv[1]) if len(sys.argv) > 1 else 11, 170
 day = Day(smconfig.read_data(config.SCENE_DIR / "day.yaml"))
-w = World(config.built_scene(), seed)
+w = World(sys.argv[2] if len(sys.argv) > 2 else config.built_scene(), seed)
 a, B, hits = w.animals, np.array([0.47, 0.25, 0.0, -0.25, -0.45]), {}
 events = ["shark", "fusiliers", "trevally", "shark", "startle", "surgeonfish"]
 for n in range(seconds * 60):

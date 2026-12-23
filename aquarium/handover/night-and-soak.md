@@ -49,6 +49,8 @@ Each has its own darkness for turning in and a bed chosen at the start, with a c
 belongs under a ledge it goes on after a rest. A world that starts at night starts asleep. Snappers and sweetlips stay up.
 Measured on PC22 with the committed movement (2233efacc): sleepers stay in their beds (0.00 body lengths in 70 s); no animal touches rock in a fast day (seeds 11 to 14); through the live windows about 50 of 544 sleepers show, 90 s after a jump to
 night: anthias, chromis, clownfish and a dascyllus in the coral on purpose, and on seed 2 one parrotfish and one bannerfish that had given up on the way (none on seed 1). Those set out again after 20 to 60 s; not watched to the end.
+On the sandy reef of 23 Dec, 22:37: all 544 reach their beds, 118 small ones in the coral show (seed 1), none touches rock in a fast day (seeds 11, 12).
+**After every rebuild of the reef** run `beds_check.py` and `touch_check.py` on it (they take its folder as a second argument).
 
 ## Looking at an hour
 
