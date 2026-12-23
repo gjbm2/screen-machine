@@ -39,16 +39,20 @@ EVENTS = ("session.transition", "session.state", "session.ready", "session.ended
 
 def fire_state(s: dict) -> FireState:
     """The fire in a log-fire session's summary: its settings (scene_params: style, fire_size, crackle) and the fire as
-    it is now (scene_state: power, 1.0 = burning as laid; flare, 1 when a log goes on, decaying over ~10 s)."""
+    it is now (scene_state: flare, 1 when a log goes on, decaying over ~10 s; and its size: ``flames``, the flames
+    now x the brick hearth burning well as laid at its default size, which the sound follows directly; where the
+    scene doesn't publish that, fire_size x ``power``, 1.0 = this fire burning as laid)."""
     p = s.get("scene_params") or {}
     live = s.get("scene_state") or {}
     size = float(p.get("fire_size", 0.5))
     power = live.get("power")
     if isinstance(power, (int, float)):
         size *= float(power)
-    flare = live.get("flare")
+    flare, flames = live.get("flare"), live.get("flames")
     return FireState(style=str(p.get("style") or "hearth"), size=size, sparks=float(p.get("crackle", 0.4)),
-                     flare=float(flare) if isinstance(flare, (int, float)) else 0.0)
+                     flare=float(flare) if isinstance(flare, (int, float)) else 0.0,
+                     flames=float(flames) if isinstance(flames, (int, float)) and not isinstance(flames, bool)
+                     else None)
 
 
 class SceneSounds:

@@ -175,6 +175,11 @@ def test_scene_sounds_are_exactly_the_fires_screen_control_has_live(tmp_path):
         assert st.style == "victorian" and abs(st.size - 0.3) < 1e-9 and st.sparks == 0.2 and st.flare == 1.0
         await ss.reconcile()                                    # nothing changed: nobody told again
         assert len(seen) == 1
+        from smsound import fire
+        assert st.flames is None and abs(fire.heat(st) - 0.55 * 0.3 / 0.5) < 1e-9
+        renderer[0]["scene_state"]["flames"] = 3.2              # the scene's own measure of its flames now
+        await ss.reconcile()
+        assert fire.heat(ss.state("s-1")()) == 3.2              # ... is the fire's size, whatever the setting
         renderer[0]["current_scene"] = "aurora"                 # the session moves to another scene
         await ss.reconcile()
         assert seen[-1] == {} and not ss.has("s-1")

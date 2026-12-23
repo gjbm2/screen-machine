@@ -152,6 +152,8 @@ class FireState:
     size: float = 0.5
     sparks: float = SPARKS_DEFAULT
     flare: float = 0.0
+    flames: Optional[float] = None    # the flames as they are now, x the brick hearth burning well as laid at its
+                                      # default size (the scene's own measure): when given, it IS the heat
 
 
 # ---- the recordings, made ready once
@@ -433,6 +435,8 @@ def _db(v: float) -> float:
 
 def heat(s: FireState) -> float:
     """The fire's heat against the brick hearth's at its default size, burning as laid (h = 1)."""
+    if s.flames is not None:              # the fire as it actually is now (owner, 23 Dec: "not with fire size setting,
+        return max(0.02, float(s.flames))  # but with the actual current size of the current fire")
     st = STYLES.get(s.style) or STYLES[DEFAULT_STYLE]
     return max(0.02, float(st["fuel"]) * max(0.0, float(s.size)) / 0.5)
 
