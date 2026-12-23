@@ -32,3 +32,5 @@ The lead session was "Acquarium core devtest deployment". Its builders were stop
 - Pictures of both windows are looked at before anything goes live; nothing is published that is noticeably slower.
 - The list of possible small new animals comes to the owner before any is built.
 - A builder's restart must not interrupt a Lab screen that is showing the aquarium without a word first.
+
+- Breeze: `wip/breeze/runner.patch` (set_swell) is agreed in principle; apply it after the scene switch and the anemones have been in runner.py.
