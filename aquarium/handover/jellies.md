@@ -39,7 +39,9 @@ running out to a bright rim, a hair-like fringe, dim blue ghosts further back, s
 
 **Was running** (S = `/tmp/claude-1000/s/315004999854/scratchpad`)
 - The first film, 10 s at 60 a second: PIDs 517129, 517130, 517131, writing `S/clip/out/one-0.mp4` and `one-1.mp4`, joined into `S/clip/out/one.mp4`. If it died: `S/clip/film.sh one 10 one 60 1280x960 1.25`.
-- Nothing else: the research finished at 23:00. Its final `prototypes/jelly-bell/` is newer than the copy in `jelly-glow/`; compare the two `world.py` before going on.
+- **Subagents and workflows: none.** The research workflow (`wf_151100fa-d6a`, four agents) finished at 23:00 and all four notes are committed; nothing to restart.
+- The deformation note says the stroke is too strong (the rim closes 39 %; footage about a quarter, moon jellies 15-18 %): lower `strength` before the next film.
+- Otherwise nothing. Its final `prototypes/jelly-bell/` is newer than the copy in `jelly-glow/`; compare the two `world.py` before going on.
 
 **Next, in order**
 1. Look at frames of `one.mp4`, copy it to `C:\Users\Greg\Pictures`, open it with explorer.exe. The owner was promised a clip before anything goes into Unreal.
