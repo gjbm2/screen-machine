@@ -66,7 +66,7 @@ deployments/<id>/
   live/
     stream_switches.json     per-screen encoder switches for the renderer
   services/
-    sm-stream.env  sm-show.env  sm-dot.env   scripts/ctl's flags per service
+    sm-stream.env  sm-show.env  sm-dot.env  sm-aquarium.env   scripts/ctl's flags per service
 ```
 
 A file the deployment does not have means the site has none of that thing. For example, a deployment with no
@@ -88,7 +88,8 @@ wording: {art_space: a living room, screen_device: TV, ...}  # see "Site wording
 capabilities:                      # on/off per feature; one left out is OFF
   generation: true
   ...
-ports: {flask: 5000, overlay_ws: 8765, room: 8700, show_bus: 8701, stream: 8702, show: 8703, dot: 8704}
+ports: {flask: 5000, overlay_ws: 8765, room: 8700, show_bus: 8701, stream: 8702, show: 8703, dot: 8704,
+        aquarium: 8707, aquarium_link: 8708}
 kiosk:                             # only a site with the kiosk mini-PC
   host: 192.168.1.92
   user: gjbm2
@@ -97,6 +98,9 @@ kiosk:                             # only a site with the kiosk mini-PC
 host:                              # machine paths some services need
   fonts_dir: /mnt/c/Windows/Fonts
   windows_python: /mnt/c/Windows/py.exe
+  unreal_engine: /mnt/c/Program Files/Epic Games/UE_5.9   # aquarium: the engine, and the Windows folder with its
+  aquarium_workspace: /mnt/c/Users/Greg/sm-aquarium       # project and built assets (outside git)
+  aquarium_python: ~/.venvs/sm-aquarium/bin/python
   piano_audition_dir: "/mnt/c/Users/Greg/Music/Piano audition"
 ```
 
@@ -150,6 +154,7 @@ fall back to the generic phrase. A new key goes in both places.
 | `live` | stream_service is not started by `scripts/ctl start all`; no screen can go live. |
 | `show` | show_service is not started by `scripts/ctl start all`. |
 | `dot` | dot_service is not started by `scripts/ctl start all`. |
+| `aquarium` | The aquarium service is not started by `scripts/ctl start all`; the aquarium scene stays on its poster (docs/AQUARIUM.md). On, it needs `host.unreal_engine`, `host.aquarium_workspace` and `services/sm-aquarium.env`. |
 | `dmx` | room_service's DMX stack (Art-Net in, show bus, Hue patch) and show_service's virtual Maestro are off. |
 | `hue` | No Hue lamps. |
 | `rf` | No RF devices (glitterball, pinspots): they become inert placeholders. |

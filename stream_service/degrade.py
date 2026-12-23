@@ -22,7 +22,8 @@ The fps step for a busy host or GPU waits until the overload has held FPS_DOWN_S
 3 s transition drew two scenes for a second or two, the scene-rate step came on, the fps step a second later and
 then held 30 s or more, both TVs at ~40 fps with stalls; meanwhile the engine's slot repeats ride a short overload
 out); a heavy one (the busiest stage FPS_NOW_LOAD or more: the GPU 5x over when GPU 0 was flat out, 1 Dec 00:57)
-and an encoder that cannot keep up get it at once.  The why is the busiest stage, except that an encode stage with at least ENC_RUNQ_SHARE of the encode thread's time
+and an encoder that cannot keep up get it at once.  A profile with ``patience_s`` (frames in hand here and on the
+page) waits that long for all of them.  The why is the busiest stage, except that an encode stage with at least ENC_RUNQ_SHARE of the encode thread's time
 in the run queue, or with NVENC itself under NVENC_BUSY (NVML, read once a second off the render thread), is the host's ("computer busy", 21 Oct: NVENC was 29-46% busy while the box ran at load 40-53 on
 20 vCPUs); the step taken is the same.  None left: it stays where it is (``floor``).  Down at most once a second: the window after a change starts at the
 change.  Up: the last step on comes off once its projection (the load without it, from the same numbers) has stayed
@@ -179,7 +180,8 @@ def text(steps: Iterable[str], why: Optional[str], grid_fps: int) -> str:
 
 
 class Controller:
-    def __init__(self, grid_fps: int, wall: Callable[[], float] = time.time):
+    def __init__(self, grid_fps: int, wall: Callable[[], float] = time.time, patience_s: Optional[float] = None):
+        self.patience_s = patience_s               # a stream with frames in hand: the fps step waits this long, whatever the stage
         self.grid_fps = int(grid_fps)
         self.wall = wall
         self.steps: list[str] = []
@@ -254,8 +256,10 @@ class Controller:
             starved = whole.enc_runq >= ENC_RUNQ_SHARE or (ctx.nvenc_busy is not None
                                                           and ctx.nvenc_busy < NVENC_BUSY)
             why = "host" if stage == "enc" and starved else stage   # the encode thread starved, not NVENC
-            if step == "fps" and stage != "enc" and ld[stage] < FPS_NOW_LOAD \
-                    and now - self.over_since < FPS_DOWN_S - EPS:
+            wait = self.patience_s
+            if wait is None:
+                wait = FPS_DOWN_S if stage != "enc" and ld[stage] < FPS_NOW_LOAD else 0.0
+            if step == "fps" and now - self.over_since < wait - EPS:
                 self.floor = False                # a transition's second or two: the slot repeats ride it out
                 return None
             ch = self._on(step, why, ctx, now)

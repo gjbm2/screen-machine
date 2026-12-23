@@ -1,0 +1,17 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.9",
+	"Category": "",
+	"Description": "Aquarium renderer test: the reef scene of aquarium/scene/reef_test.json, built by script (aquarium/tools/unreal_run.py)",
+	"Modules": [
+		{"Name": "Aquarium", "Type": "Runtime", "LoadingPhase": "Default"}
+	],
+	"Plugins": [
+		{"Name": "SMAquarium", "Enabled": true},
+		{"Name": "PythonScriptPlugin", "Enabled": true},
+		{"Name": "EditorScriptingUtilities", "Enabled": true},
+		{"Name": "MovieRenderPipeline", "Enabled": true},
+		{"Name": "ModelingToolsEditorMode", "Enabled": false},
+		{"Name": "ModelContextProtocol", "Enabled": false}
+	]
+}

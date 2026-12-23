@@ -1,0 +1,2559 @@
+{
+"note": "Smithsonian NMNH Invertebrate Zoology 3D packages relevant to a reef, from GET https://3d-api.si.edu/api/v1.0/content/file/search?owning_unit=NMNHINV&rows=1000&start=N (fetched 2026-12-23). glb = Download3D low-resolution (about 100k faces, 2048 texture, not Draco). web_high_glb = Voyager web derivative (150k faces, 2048, Draco). Preview image: https://3d-api.si.edu/content/document/<package>/scene-image-low.jpg (not every package has one). Dry museum skeletons, not live-coloured. Licence: check per object (most are CC0) via https://api.si.edu/openaccess/api/v1.0/content/<edanRecordId>?api_key=DEMO_KEY ; edanRecordId is in <package>/document.json.",
+"items": [
+{
+"title": "Acropora (Rhabdocyathus) murrayensis",
+"kind": "coral",
+"package": "3d_package:e2fe113a-dc87-4ead-91f4-6b6a9437e40b",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:e2fe113a-dc87-4ead-91f4-6b6a9437e40b/Acropora_-Rhabdocyathus-_murrayensis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:e2fe113a-dc87-4ead-91f4-6b6a9437e40b/resources/Acropora_-Rhabdocyathus-_murrayensis-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:e2fe113a-dc87-4ead-91f4-6b6a9437e40b/resources/Acropora_-Rhabdocyathus-_murrayensis-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Acropora cervicornis",
+"kind": "coral",
+"package": "3d_package:31d1de41-2c76-46bd-8484-afb32e969431",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:31d1de41-2c76-46bd-8484-afb32e969431/USNM_1171477-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:31d1de41-2c76-46bd-8484-afb32e969431/resources/usnm_1171477-100k-2048_std.glb",
+"glb_bytes": 5667744,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:31d1de41-2c76-46bd-8484-afb32e969431/resources/usnm_1171477-full_resolution-obj_std.zip",
+"full_obj_bytes": 487402554
+},
+{
+"title": "Acropora cervicornis",
+"kind": "coral",
+"package": "3d_package:dd875177-c986-48e2-9468-8e58f01099d3",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:dd875177-c986-48e2-9468-8e58f01099d3/USNM_74016-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:dd875177-c986-48e2-9468-8e58f01099d3/resources/usnm_74016-100k-2048_std.glb",
+"glb_bytes": 5828640,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:dd875177-c986-48e2-9468-8e58f01099d3/resources/usnm_74016-full_resolution-obj_std.zip",
+"full_obj_bytes": 715805652
+},
+{
+"title": "Acropora cervicornis",
+"kind": "coral",
+"package": "3d_package:8e3e67d1-591a-4488-b437-dee35e796d9e",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:8e3e67d1-591a-4488-b437-dee35e796d9e/Acropora_cervicornis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:8e3e67d1-591a-4488-b437-dee35e796d9e/resources/Acropora_cervicornis-150k-4096_std.glb",
+"glb_bytes": 11661532,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:8e3e67d1-591a-4488-b437-dee35e796d9e/resources/Acropora_cervicornis-full_resolution-obj_std.zip",
+"full_obj_bytes": 187821324
+},
+{
+"title": "Acropora cervicornis: Detail View",
+"kind": "coral",
+"package": "3d_package:673b3269-ec6f-434b-b30b-67b7e520a780",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:673b3269-ec6f-434b-b30b-67b7e520a780/USNM_74016_macro-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:673b3269-ec6f-434b-b30b-67b7e520a780/resources/USNM_74016_macro-full_resolution-obj_std.zip",
+"full_obj_bytes": 101110390,
+"glb": "https://3d-api.si.edu/content/document/3d_package:673b3269-ec6f-434b-b30b-67b7e520a780/resources/USNM_74016_macro-100k-2048_std.glb",
+"glb_bytes": 5232428
+},
+{
+"title": "Acropora digitifera: Detail View",
+"kind": "coral",
+"package": "3d_package:bfcdeb60-2d75-4a04-8d16-52f216b33351",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:bfcdeb60-2d75-4a04-8d16-52f216b33351/USNM_48086_macro-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:bfcdeb60-2d75-4a04-8d16-52f216b33351/resources/USNM_48086_macro-100k-2048_std.glb",
+"glb_bytes": 5059200,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:bfcdeb60-2d75-4a04-8d16-52f216b33351/resources/USNM_48086_macro-full_resolution-obj_std.zip",
+"full_obj_bytes": 181305857
+},
+{
+"title": "Acropora diomedeae",
+"kind": "coral",
+"package": "3d_package:3d911744-fa6e-47b9-8afc-8641bd85ec49",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:3d911744-fa6e-47b9-8afc-8641bd85ec49/Acropora_diomedeae-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:3d911744-fa6e-47b9-8afc-8641bd85ec49/resources/Acropora_diomedeae-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:3d911744-fa6e-47b9-8afc-8641bd85ec49/resources/Acropora_diomedeae-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Acropora mangarevensis",
+"kind": "coral",
+"package": "3d_package:193dd6e2-2bf5-4a6f-a20e-7ba17adf80a7",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:193dd6e2-2bf5-4a6f-a20e-7ba17adf80a7/Acropora_mangarevensis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:193dd6e2-2bf5-4a6f-a20e-7ba17adf80a7/resources/Acropora_mangarevensis-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:193dd6e2-2bf5-4a6f-a20e-7ba17adf80a7/resources/Acropora_mangarevensis-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Acropora pagoensis",
+"kind": "coral",
+"package": "3d_package:ea466b91-a5c3-4bfa-8d16-f94fcc0414b4",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:ea466b91-a5c3-4bfa-8d16-f94fcc0414b4/Acropora_pagoensis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:ea466b91-a5c3-4bfa-8d16-f94fcc0414b4/resources/Acropora_pagoensis-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:ea466b91-a5c3-4bfa-8d16-f94fcc0414b4/resources/Acropora_pagoensis-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Acropora palifera forma beta",
+"kind": "coral",
+"package": "3d_package:0d426cfe-ae64-493e-9f75-3b1d52017e93",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:0d426cfe-ae64-493e-9f75-3b1d52017e93/Acropora_palifera_forma_beta-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:0d426cfe-ae64-493e-9f75-3b1d52017e93/resources/Acropora_palifera_forma_beta-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:0d426cfe-ae64-493e-9f75-3b1d52017e93/resources/Acropora_palifera_forma_beta-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Acropora palmata",
+"kind": "coral",
+"package": "3d_package:6fd30c79-3345-4d06-b27c-99d5b320ce5f",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:6fd30c79-3345-4d06-b27c-99d5b320ce5f/usnm_3968-150k-2048-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:6fd30c79-3345-4d06-b27c-99d5b320ce5f/resources/usnm_3968-100k-2048_std.glb",
+"glb_bytes": 5181748,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:6fd30c79-3345-4d06-b27c-99d5b320ce5f/resources/usnm_3968-full_resolution-obj_std.zip",
+"full_obj_bytes": 919889538
+},
+{
+"title": "Acropora palmerae",
+"kind": "coral",
+"package": "3d_package:164d7942-f18f-42bb-b762-a1b0aa7937a2",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:164d7942-f18f-42bb-b762-a1b0aa7937a2/Acropora_palmerae-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:164d7942-f18f-42bb-b762-a1b0aa7937a2/resources/Acropora_palmerae-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:164d7942-f18f-42bb-b762-a1b0aa7937a2/resources/Acropora_palmerae-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Acropora pinguis",
+"kind": "coral",
+"package": "3d_package:7d6d3a0a-b07c-4744-8029-c7c1ec64cb40",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:7d6d3a0a-b07c-4744-8029-c7c1ec64cb40/Acropora_pinguis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:7d6d3a0a-b07c-4744-8029-c7c1ec64cb40/resources/Acropora_pinguis-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:7d6d3a0a-b07c-4744-8029-c7c1ec64cb40/resources/Acropora_pinguis-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Acropora prolifera",
+"kind": "coral",
+"package": "3d_package:0124ceca-2430-4b1c-b5e0-3f9ba32815fe",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:0124ceca-2430-4b1c-b5e0-3f9ba32815fe/USNM_1149322-150k-2048-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:0124ceca-2430-4b1c-b5e0-3f9ba32815fe/resources/usnm_1149322-full_resolution-obj_std.zip",
+"full_obj_bytes": 661618189,
+"glb": "https://3d-api.si.edu/content/document/3d_package:0124ceca-2430-4b1c-b5e0-3f9ba32815fe/resources/usnm_1149322-100k-2048_std.glb",
+"glb_bytes": 5435900
+},
+{
+"title": "Acropora schmitti",
+"kind": "coral",
+"package": "3d_package:5bf91309-1c70-4993-8ddd-cb287b70fe9e",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:5bf91309-1c70-4993-8ddd-cb287b70fe9e/Acropora_schmitti-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:5bf91309-1c70-4993-8ddd-cb287b70fe9e/resources/Acropora_schmitti-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:5bf91309-1c70-4993-8ddd-cb287b70fe9e/resources/Acropora_schmitti-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Acropora secale",
+"kind": "coral",
+"package": "3d_package:cb2e1f4d-8eaa-454b-b61d-cc78b6b64b7b",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:cb2e1f4d-8eaa-454b-b61d-cc78b6b64b7b/usnm_268-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:cb2e1f4d-8eaa-454b-b61d-cc78b6b64b7b/resources/usnm_268-full_resolution-obj_std.zip",
+"full_obj_bytes": 711603149,
+"glb": "https://3d-api.si.edu/content/document/3d_package:cb2e1f4d-8eaa-454b-b61d-cc78b6b64b7b/resources/usnm_268-100k-2048_std.glb",
+"glb_bytes": 6309488
+},
+{
+"title": "Acropora teres",
+"kind": "coral",
+"package": "3d_package:6f25efbd-4291-41f4-a85b-a6dd471cfe80",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:6f25efbd-4291-41f4-a85b-a6dd471cfe80/Acropora_teres-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:6f25efbd-4291-41f4-a85b-a6dd471cfe80/resources/Acropora_teres-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:6f25efbd-4291-41f4-a85b-a6dd471cfe80/resources/Acropora_teres-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Acropora tutuilensis",
+"kind": "coral",
+"package": "3d_package:9bde7feb-4ee9-4d19-8ce8-b2574fc7b4fe",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:9bde7feb-4ee9-4d19-8ce8-b2574fc7b4fe/Acropora_tutuilensis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:9bde7feb-4ee9-4d19-8ce8-b2574fc7b4fe/resources/Acropora_tutuilensis-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:9bde7feb-4ee9-4d19-8ce8-b2574fc7b4fe/resources/Acropora_tutuilensis-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Acropora tutuilensis",
+"kind": "coral",
+"package": "3d_package:5c333899-0e37-4c2a-a978-9e32ac81b103",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:5c333899-0e37-4c2a-a978-9e32ac81b103/Acropora_tutuilensis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:5c333899-0e37-4c2a-a978-9e32ac81b103/resources/Acropora_tutuilensis-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:5c333899-0e37-4c2a-a978-9e32ac81b103/resources/Acropora_tutuilensis-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Acropora tutuilensis",
+"kind": "coral",
+"package": "3d_package:1962a3ac-1335-4985-909b-0b3a403ed0c5",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:1962a3ac-1335-4985-909b-0b3a403ed0c5/Acropora_tutuilensis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:1962a3ac-1335-4985-909b-0b3a403ed0c5/resources/Acropora_tutuilensis-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:1962a3ac-1335-4985-909b-0b3a403ed0c5/resources/Acropora_tutuilensis-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Acropora valenciennesi",
+"kind": "coral",
+"package": "3d_package:ce579ce4-d647-47dc-a111-ccc931760d0b",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:ce579ce4-d647-47dc-a111-ccc931760d0b/USNM_47056-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:ce579ce4-d647-47dc-a111-ccc931760d0b/resources/usnm_47056-full_resolution-obj_std.zip",
+"full_obj_bytes": 193281750,
+"glb": "https://3d-api.si.edu/content/document/3d_package:ce579ce4-d647-47dc-a111-ccc931760d0b/resources/usnm_47056-100k-4096_std.glb",
+"glb_bytes": 9144164
+},
+{
+"title": "Acropora vaughani",
+"kind": "coral",
+"package": "3d_package:169ee079-be3d-449a-a857-18d6771942d9",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:169ee079-be3d-449a-a857-18d6771942d9/Acropora_vaughani-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:169ee079-be3d-449a-a857-18d6771942d9/resources/Acropora_vaughani-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:169ee079-be3d-449a-a857-18d6771942d9/resources/Acropora_vaughani-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Agaricia fragilis contracta",
+"kind": "coral",
+"package": "3d_package:9a70a256-0084-4c33-8e10-535f9e11572c",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:9a70a256-0084-4c33-8e10-535f9e11572c/Agaricia_fragilis_contracta-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:9a70a256-0084-4c33-8e10-535f9e11572c/resources/Agaricia_fragilis_contracta-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:9a70a256-0084-4c33-8e10-535f9e11572c/resources/Agaricia_fragilis_contracta-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Agaricia grahamae",
+"kind": "coral",
+"package": "3d_package:6d065c53-8450-4e20-9291-e8d008058332",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:6d065c53-8450-4e20-9291-e8d008058332/Agaricia_grahamae-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:6d065c53-8450-4e20-9291-e8d008058332/resources/Agaricia_grahamae-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:6d065c53-8450-4e20-9291-e8d008058332/resources/Agaricia_grahamae-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Agaricia lamarcki",
+"kind": "coral",
+"package": "3d_package:ec2c0385-05c2-4591-9550-6e7a810b5d9f",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:ec2c0385-05c2-4591-9550-6e7a810b5d9f/Agaricia_lamarcki-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:ec2c0385-05c2-4591-9550-6e7a810b5d9f/resources/Agaricia_lamarcki-150k-4096_std.glb",
+"glb_bytes": 8086004,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:ec2c0385-05c2-4591-9550-6e7a810b5d9f/resources/Agaricia_lamarcki-full_resolution-obj_std.zip",
+"full_obj_bytes": 127710804
+},
+{
+"title": "Agaricia speciosa",
+"kind": "coral",
+"package": "3d_package:4c67dc50-1902-4e7a-a686-04347a017601",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:4c67dc50-1902-4e7a-a686-04347a017601/Agaricia_speciosa-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:4c67dc50-1902-4e7a-a686-04347a017601/resources/Agaricia_speciosa-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:4c67dc50-1902-4e7a-a686-04347a017601/resources/Agaricia_speciosa-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Alveopora spongiosa",
+"kind": "coral",
+"package": "3d_package:884cc1be-252e-4fec-89c9-61ad7c61492c",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:884cc1be-252e-4fec-89c9-61ad7c61492c/Alveopora_spongiosa-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:884cc1be-252e-4fec-89c9-61ad7c61492c/resources/Alveopora_spongiosa-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:884cc1be-252e-4fec-89c9-61ad7c61492c/resources/Alveopora_spongiosa-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Astraea (Fissicella) cellulosa",
+"kind": "coral",
+"package": "3d_package:a50e1d06-292e-44d9-8526-4c1d2e1d8f01",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:a50e1d06-292e-44d9-8526-4c1d2e1d8f01/Astraea_-Fissicella-_cellulosa-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:a50e1d06-292e-44d9-8526-4c1d2e1d8f01/resources/Astraea_-Fissicella-_cellulosa-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:a50e1d06-292e-44d9-8526-4c1d2e1d8f01/resources/Astraea_-Fissicella-_cellulosa-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Astraea (Fissicella) favistella",
+"kind": "coral",
+"package": "3d_package:3063aada-c389-4f9a-9ee7-455cd06079b9",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:3063aada-c389-4f9a-9ee7-455cd06079b9/USNM_73-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:3063aada-c389-4f9a-9ee7-455cd06079b9/resources/usnm_73-100k-2048_std.glb",
+"glb_bytes": 5862676,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:3063aada-c389-4f9a-9ee7-455cd06079b9/resources/usnm_73-full_resolution-obj_std.zip",
+"full_obj_bytes": 699316440
+},
+{
+"title": "Astraea (Fissicella) favistella: Detail View",
+"kind": "coral",
+"package": "3d_package:39444ca1-a8ca-47d4-926d-eb0c0e2dba63",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:39444ca1-a8ca-47d4-926d-eb0c0e2dba63/USNM_73_macro-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:39444ca1-a8ca-47d4-926d-eb0c0e2dba63/resources/USNM_73_macro-100k-2048_std.glb",
+"glb_bytes": 5543800,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:39444ca1-a8ca-47d4-926d-eb0c0e2dba63/resources/USNM_73_macro-full_resolution-obj_std.zip",
+"full_obj_bytes": 85532689
+},
+{
+"title": "Astraea (Fissicella) pandanus",
+"kind": "coral",
+"package": "3d_package:12d1ceca-6368-4205-a774-094317a4da22",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:12d1ceca-6368-4205-a774-094317a4da22/Astraea_-Fissicella-_pandanus-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:12d1ceca-6368-4205-a774-094317a4da22/resources/Astraea_-Fissicella-_pandanus-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:12d1ceca-6368-4205-a774-094317a4da22/resources/Astraea_-Fissicella-_pandanus-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Astraea (Fissicella) pulchra",
+"kind": "coral",
+"package": "3d_package:5395c5bf-da23-4325-8ae8-f84c6d90a075",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:5395c5bf-da23-4325-8ae8-f84c6d90a075/USNM_74-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:5395c5bf-da23-4325-8ae8-f84c6d90a075/resources/usnm_74-full_resolution-obj_std.zip",
+"full_obj_bytes": 502576204,
+"glb": "https://3d-api.si.edu/content/document/3d_package:5395c5bf-da23-4325-8ae8-f84c6d90a075/resources/usnm_74-100k-2048_std.glb",
+"glb_bytes": 5115684
+},
+{
+"title": "Astraea (Orbicella) coronata",
+"kind": "coral",
+"package": "3d_package:481ab320-951f-4dac-9a7f-a5d8f1f558eb",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:481ab320-951f-4dac-9a7f-a5d8f1f558eb/usnm_58_tiff-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:481ab320-951f-4dac-9a7f-a5d8f1f558eb/resources/usnm_58-full_resolution-obj_std.zip",
+"full_obj_bytes": 833057424,
+"glb": "https://3d-api.si.edu/content/document/3d_package:481ab320-951f-4dac-9a7f-a5d8f1f558eb/resources/usnm_58-100k-2048_std.glb",
+"glb_bytes": 4621676
+},
+{
+"title": "Astraea (Orbicella) coronata: Detail View",
+"kind": "coral",
+"package": "3d_package:f808c5f5-d761-466d-bb48-cf75d3e08bf0",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:f808c5f5-d761-466d-bb48-cf75d3e08bf0/USNM_58_macro-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:f808c5f5-d761-466d-bb48-cf75d3e08bf0/resources/USNM_58_macro-full_resolution-obj_std.zip",
+"full_obj_bytes": 130517007,
+"glb": "https://3d-api.si.edu/content/document/3d_package:f808c5f5-d761-466d-bb48-cf75d3e08bf0/resources/USNM_58_macro-100k-2048_std.glb",
+"glb_bytes": 6445632
+},
+{
+"title": "Astraea (Orbicella) curta",
+"kind": "coral",
+"package": "3d_package:aa26e6eb-95b7-4a34-a93a-393231c385ac",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:aa26e6eb-95b7-4a34-a93a-393231c385ac/usnm_14-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:aa26e6eb-95b7-4a34-a93a-393231c385ac/resources/usnm_14-100k-2048_std.glb",
+"glb_bytes": 5873448,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:aa26e6eb-95b7-4a34-a93a-393231c385ac/resources/USNM_14-full_resolution-obj_std.zip",
+"full_obj_bytes": 632723404
+},
+{
+"title": "Astreopora tabulata",
+"kind": "coral",
+"package": "3d_package:be91509d-bccd-4fd5-a704-9227c2af5f10",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:be91509d-bccd-4fd5-a704-9227c2af5f10/Astreopora_tabulata-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:be91509d-bccd-4fd5-a704-9227c2af5f10/resources/Astreopora_tabulata-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:be91509d-bccd-4fd5-a704-9227c2af5f10/resources/Astreopora_tabulata-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Bikiniastrea laddi",
+"kind": "coral",
+"package": "3d_package:1ec44edd-bff1-4b62-b456-3ef12f03d5c0",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:1ec44edd-bff1-4b62-b456-3ef12f03d5c0/Bikiniastrea_laddi-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:1ec44edd-bff1-4b62-b456-3ef12f03d5c0/resources/Bikiniastrea_laddi-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:1ec44edd-bff1-4b62-b456-3ef12f03d5c0/resources/Bikiniastrea_laddi-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Coeloseris mayeri",
+"kind": "coral",
+"package": "3d_package:61d7a039-a9fd-467e-8ade-7f92b7aa7b99",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:61d7a039-a9fd-467e-8ade-7f92b7aa7b99/Coeloseris_mayeri-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:61d7a039-a9fd-467e-8ade-7f92b7aa7b99/resources/Coeloseris_mayeri-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:61d7a039-a9fd-467e-8ade-7f92b7aa7b99/resources/Coeloseris_mayeri-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Coeloseris mayeri",
+"kind": "coral",
+"package": "3d_package:7882e931-8cb1-422b-a19d-e91f008ac623",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:7882e931-8cb1-422b-a19d-e91f008ac623/Coeloseris_mayeri-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:7882e931-8cb1-422b-a19d-e91f008ac623/resources/Coeloseris_mayeri-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:7882e931-8cb1-422b-a19d-e91f008ac623/resources/Coeloseris_mayeri-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Coeloseris mayeri",
+"kind": "coral",
+"package": "3d_package:7b33c176-ac05-42eb-bc28-111bf27bbb40",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:7b33c176-ac05-42eb-bc28-111bf27bbb40/Coeloseris_mayeri-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:7b33c176-ac05-42eb-bc28-111bf27bbb40/resources/Coeloseris_mayeri-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:7b33c176-ac05-42eb-bc28-111bf27bbb40/resources/Coeloseris_mayeri-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Coeloseris mayeri",
+"kind": "coral",
+"package": "3d_package:5dff37a9-e316-42ec-ba46-4c6aa98019b3",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:5dff37a9-e316-42ec-ba46-4c6aa98019b3/Coeloseris_mayeri-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:5dff37a9-e316-42ec-ba46-4c6aa98019b3/resources/Coeloseris_mayeri-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:5dff37a9-e316-42ec-ba46-4c6aa98019b3/resources/Coeloseris_mayeri-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Coeloseris mayeri",
+"kind": "coral",
+"package": "3d_package:c0c19280-636e-4b1f-b525-4b1c535f87b1",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:c0c19280-636e-4b1f-b525-4b1c535f87b1/Coeloseris_mayeri-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:c0c19280-636e-4b1f-b525-4b1c535f87b1/resources/Coeloseris_mayeri-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:c0c19280-636e-4b1f-b525-4b1c535f87b1/resources/Coeloseris_mayeri-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Corallium gotoense",
+"kind": "coral",
+"package": "3d_package:75c61f95-ae40-4572-bce6-c6b46cc6ac46",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:75c61f95-ae40-4572-bce6-c6b46cc6ac46/Corallium_gotoense-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:75c61f95-ae40-4572-bce6-c6b46cc6ac46/resources/Corallium_gotoense-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:75c61f95-ae40-4572-bce6-c6b46cc6ac46/resources/Corallium_gotoense-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Corallium konojoi",
+"kind": "coral",
+"package": "3d_package:76491916-bd81-412b-9df8-3e8735eb4cbc",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:76491916-bd81-412b-9df8-3e8735eb4cbc/Corallium_konojoi-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:76491916-bd81-412b-9df8-3e8735eb4cbc/resources/Corallium_konojoi-150k-4096_std.glb",
+"glb_bytes": 9969916,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:76491916-bd81-412b-9df8-3e8735eb4cbc/resources/Corallium_konojoi-full_resolution-obj_std.zip",
+"full_obj_bytes": 154525207
+},
+{
+"title": "Corallium secundum",
+"kind": "coral",
+"package": "3d_package:4b9420ab-6c2d-432e-9140-ee866175dc87",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:4b9420ab-6c2d-432e-9140-ee866175dc87/Corallium_secundum-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:4b9420ab-6c2d-432e-9140-ee866175dc87/resources/Corallium_secundum-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:4b9420ab-6c2d-432e-9140-ee866175dc87/resources/Corallium_secundum-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Corallium sp.",
+"kind": "coral",
+"package": "3d_package:7fd1cb15-599b-44e5-8a14-579dfb749434",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:7fd1cb15-599b-44e5-8a14-579dfb749434/USNM_56807-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:7fd1cb15-599b-44e5-8a14-579dfb749434/resources/usnm_56807-full_resolution-obj_std.zip",
+"full_obj_bytes": 666487003,
+"glb": "https://3d-api.si.edu/content/document/3d_package:7fd1cb15-599b-44e5-8a14-579dfb749434/resources/usnm_56807-100k-2048_std.glb",
+"glb_bytes": 6233664
+},
+{
+"title": "Crypthelia viridis",
+"kind": "coral",
+"package": "3d_package:0ec0d8c6-3474-4f2c-b5f5-323534d7b16d",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:0ec0d8c6-3474-4f2c-b5f5-323534d7b16d/USNM_1246330-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:0ec0d8c6-3474-4f2c-b5f5-323534d7b16d/resources/usnm_1246330-100k-4096_std.glb",
+"glb_bytes": 4593672,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:0ec0d8c6-3474-4f2c-b5f5-323534d7b16d/resources/usnm_1246330-full_resolution-obj_std.zip",
+"full_obj_bytes": 184932628
+},
+{
+"title": "Cyathoceras diomedeae",
+"kind": "coral",
+"package": "3d_package:40cdd7aa-be89-433b-bc6e-5bb43d5c25ae",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:40cdd7aa-be89-433b-bc6e-5bb43d5c25ae/Cyathoceras_diomedeae-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:40cdd7aa-be89-433b-bc6e-5bb43d5c25ae/resources/Cyathoceras_diomedeae-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:40cdd7aa-be89-433b-bc6e-5bb43d5c25ae/resources/Cyathoceras_diomedeae-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Dactylotrochus cervicornis",
+"kind": "coral",
+"package": "3d_package:9d9f770e-3633-4b06-acd2-ae6aa11e901d",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:9d9f770e-3633-4b06-acd2-ae6aa11e901d/Dactylotrochus_cervicornis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:9d9f770e-3633-4b06-acd2-ae6aa11e901d/resources/Dactylotrochus_cervicornis-150k-4096_std.glb",
+"glb_bytes": 7866396,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:9d9f770e-3633-4b06-acd2-ae6aa11e901d/resources/Dactylotrochus_cervicornis-full_resolution-obj_std.zip",
+"full_obj_bytes": 83610577
+},
+{
+"title": "Dactylotrochus cervicornis",
+"kind": "coral",
+"package": "3d_package:5a6b5445-5972-4594-8040-4a80761f04de",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:5a6b5445-5972-4594-8040-4a80761f04de/Dactylotrochus_cervicornis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:5a6b5445-5972-4594-8040-4a80761f04de/resources/Dactylotrochus_cervicornis-150k-4096_std.glb",
+"glb_bytes": 6970212,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:5a6b5445-5972-4594-8040-4a80761f04de/resources/Dactylotrochus_cervicornis-full_resolution-obj_std.zip",
+"full_obj_bytes": 66672348
+},
+{
+"title": "Dendrophyllia scabrosa",
+"kind": "coral",
+"package": "3d_package:8522cdb0-c41d-48db-880c-a1d205112ba7",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:8522cdb0-c41d-48db-880c-a1d205112ba7/Dendrophyllia_scabrosa-150k-4096-high.glb"
+},
+{
+"title": "Desmophyllum dianthus",
+"kind": "coral",
+"package": "3d_package:bd86b7a5-e167-449d-904a-03e951b5fd29",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:bd86b7a5-e167-449d-904a-03e951b5fd29/Desmophyllum_dianthus-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:bd86b7a5-e167-449d-904a-03e951b5fd29/resources/Desmophyllum_dianthus-150k-4096_std.glb",
+"glb_bytes": 8483056,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:bd86b7a5-e167-449d-904a-03e951b5fd29/resources/Desmophyllum_dianthus-full_resolution-obj_std.zip",
+"full_obj_bytes": 78085986
+},
+{
+"title": "Diploastrea heliopora",
+"kind": "coral",
+"package": "3d_package:4876620d-4fc8-4d36-af06-bcfd2fab78be",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:4876620d-4fc8-4d36-af06-bcfd2fab78be/USNM_1183350-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:4876620d-4fc8-4d36-af06-bcfd2fab78be/resources/usnm_1183350-100k-2048_std.glb",
+"glb_bytes": 5553384,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:4876620d-4fc8-4d36-af06-bcfd2fab78be/resources/USNM_1183350-full_resolution-obj_std.zip",
+"full_obj_bytes": 560504850
+},
+{
+"title": "Diploria labyrinthiformis",
+"kind": "coral",
+"package": "3d_package:87738412-3acd-45d1-bff4-3ab67093470e",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:87738412-3acd-45d1-bff4-3ab67093470e/USNM_74947-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:87738412-3acd-45d1-bff4-3ab67093470e/resources/usnm_74947-100k-2048_std.glb",
+"glb_bytes": 6086940,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:87738412-3acd-45d1-bff4-3ab67093470e/resources/usnm_74947-full_resolution-obj_std.zip",
+"full_obj_bytes": 1014318390
+},
+{
+"title": "Distichopora borealis",
+"kind": "coral",
+"package": "3d_package:09bf7376-fdc1-4693-bccd-80e90754d7f5",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:09bf7376-fdc1-4693-bccd-80e90754d7f5/usnm_1122878-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:09bf7376-fdc1-4693-bccd-80e90754d7f5/resources/usnm_1122878-100k-2048_std.glb",
+"glb_bytes": 4131588,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:09bf7376-fdc1-4693-bccd-80e90754d7f5/resources/usnm_1122878-full_resolution-obj_std.zip",
+"full_obj_bytes": 120104376
+},
+{
+"title": "Distichopora violacea",
+"kind": "coral",
+"package": "3d_package:14ebe2e4-c7e3-4faa-aafe-d4f29e06c5de",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:14ebe2e4-c7e3-4faa-aafe-d4f29e06c5de/USNM_76340-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:14ebe2e4-c7e3-4faa-aafe-d4f29e06c5de/resources/usnm_76340-100k-2048_std.glb",
+"glb_bytes": 5929712,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:14ebe2e4-c7e3-4faa-aafe-d4f29e06c5de/resources/usnm_76340-full_resolution-obj_std.zip",
+"full_obj_bytes": 608444995
+},
+{
+"title": "Echinopora reflexa",
+"kind": "coral",
+"package": "3d_package:9922a8a1-e0bd-4c72-8511-aaf633ef6c2f",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:9922a8a1-e0bd-4c72-8511-aaf633ef6c2f/USNM_164-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:9922a8a1-e0bd-4c72-8511-aaf633ef6c2f/resources/usnm_164-full_resolution-obj_std.zip",
+"full_obj_bytes": 658331602,
+"glb": "https://3d-api.si.edu/content/document/3d_package:9922a8a1-e0bd-4c72-8511-aaf633ef6c2f/resources/usnm_164-100k-2048_std.glb",
+"glb_bytes": 4601944
+},
+{
+"title": "Echinopora reflexa: Detail View",
+"kind": "coral",
+"package": "3d_package:5c0b6895-1ec6-4dd1-85ba-bc050ab3953a",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:5c0b6895-1ec6-4dd1-85ba-bc050ab3953a/USNM_164_macro-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:5c0b6895-1ec6-4dd1-85ba-bc050ab3953a/resources/USNM_164_macro-full_resolution-obj_std.zip",
+"full_obj_bytes": 252503160,
+"glb": "https://3d-api.si.edu/content/document/3d_package:5c0b6895-1ec6-4dd1-85ba-bc050ab3953a/resources/USNM_164_macro-100k-2048_std.glb",
+"glb_bytes": 5709104
+},
+{
+"title": "Echinopora undulata",
+"kind": "coral",
+"package": "3d_package:4e923578-5f87-4bbc-88ae-c1ce04591d8d",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:4e923578-5f87-4bbc-88ae-c1ce04591d8d/Echinopora_undulata-150k-4096-high.glb"
+},
+{
+"title": "Enallopsammia profunda",
+"kind": "coral",
+"package": "3d_package:de6751ba-51ca-4157-8b6b-490640ebb18d",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:de6751ba-51ca-4157-8b6b-490640ebb18d/Enallopsammia_profunda-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:de6751ba-51ca-4157-8b6b-490640ebb18d/resources/Enallopsammia_profunda-150k-4096_std.glb",
+"glb_bytes": 7614200,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:de6751ba-51ca-4157-8b6b-490640ebb18d/resources/Enallopsammia_profunda-full_resolution-obj_std.zip",
+"full_obj_bytes": 114160559
+},
+{
+"title": "Favia danai",
+"kind": "coral",
+"package": "3d_package:3def62b5-8f86-43e9-8fb3-10e1405f006d",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:3def62b5-8f86-43e9-8fb3-10e1405f006d/Favia_danai-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:3def62b5-8f86-43e9-8fb3-10e1405f006d/resources/Favia_danai-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:3def62b5-8f86-43e9-8fb3-10e1405f006d/resources/Favia_danai-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Favia fragum: Detail View",
+"kind": "coral",
+"package": "3d_package:9d321ebb-d9d2-4812-829f-c74bd2565634",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:9d321ebb-d9d2-4812-829f-c74bd2565634/USNM_36670-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:9d321ebb-d9d2-4812-829f-c74bd2565634/resources/USNM_36670-100k-2048_std.glb",
+"glb_bytes": 5993596,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:9d321ebb-d9d2-4812-829f-c74bd2565634/resources/USNM_36670-full_resolution-obj_std.zip",
+"full_obj_bytes": 148682002
+},
+{
+"title": "Favia matthaii",
+"kind": "coral",
+"package": "3d_package:38525e39-31cd-484f-a09d-974eeeb54047",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:38525e39-31cd-484f-a09d-974eeeb54047/Favia_matthaii-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:38525e39-31cd-484f-a09d-974eeeb54047/resources/Favia_matthaii-150k-4096_std.glb",
+"glb_bytes": 11790236,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:38525e39-31cd-484f-a09d-974eeeb54047/resources/Favia_matthaii-full_resolution-obj_std.zip",
+"full_obj_bytes": 123521707
+},
+{
+"title": "Flabellum (Ulocyathus) marenzelleri",
+"kind": "coral",
+"package": "3d_package:1d711ba1-2474-43ec-b1e6-2448feb5d7d0",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:1d711ba1-2474-43ec-b1e6-2448feb5d7d0/Flabellum_-Ulocyathus-_marenzelleri-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:1d711ba1-2474-43ec-b1e6-2448feb5d7d0/resources/Flabellum_-Ulocyathus-_marenzelleri-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:1d711ba1-2474-43ec-b1e6-2448feb5d7d0/resources/Flabellum_-Ulocyathus-_marenzelleri-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Fungia crassa",
+"kind": "coral",
+"package": "3d_package:d1343153-bcdf-497e-9667-fe4ea588b039",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:d1343153-bcdf-497e-9667-fe4ea588b039/Fungia_crassa-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:d1343153-bcdf-497e-9667-fe4ea588b039/resources/Fungia_crassa-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:d1343153-bcdf-497e-9667-fe4ea588b039/resources/Fungia_crassa-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Fungia discus",
+"kind": "coral",
+"package": "3d_package:4f755f73-e531-4c95-bbb9-c4cd526417dd",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:4f755f73-e531-4c95-bbb9-c4cd526417dd/Fungia_discus-150k-4096-high.glb"
+},
+{
+"title": "Fungia madagascarensis",
+"kind": "coral",
+"package": "3d_package:80acfeec-c4e5-4815-b37e-1f9a5f15b2c6",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:80acfeec-c4e5-4815-b37e-1f9a5f15b2c6/Fungia_madagascarensis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:80acfeec-c4e5-4815-b37e-1f9a5f15b2c6/resources/Fungia_madagascarensis-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:80acfeec-c4e5-4815-b37e-1f9a5f15b2c6/resources/Fungia_madagascarensis-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Fungia papillosa",
+"kind": "coral",
+"package": "3d_package:f109bba4-1915-4e77-bab7-ba14f482ce95",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:f109bba4-1915-4e77-bab7-ba14f482ce95/Fungia_papillosa-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:f109bba4-1915-4e77-bab7-ba14f482ce95/resources/Fungia_papillosa-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:f109bba4-1915-4e77-bab7-ba14f482ce95/resources/Fungia_papillosa-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Fungia vaughani",
+"kind": "coral",
+"package": "3d_package:8e7980d3-0bd9-4fd8-a98c-fb1942e4dc8f",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:8e7980d3-0bd9-4fd8-a98c-fb1942e4dc8f/Fungia_vaughani-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:8e7980d3-0bd9-4fd8-a98c-fb1942e4dc8f/resources/Fungia_vaughani-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:8e7980d3-0bd9-4fd8-a98c-fb1942e4dc8f/resources/Fungia_vaughani-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Gemmipora brassica",
+"kind": "coral",
+"package": "3d_package:dc07b41e-2a0e-4e76-a02b-ed36751fb0d0",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:dc07b41e-2a0e-4e76-a02b-ed36751fb0d0/USNM_210-150k-2048-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:dc07b41e-2a0e-4e76-a02b-ed36751fb0d0/resources/usnm_210-100k-2048_std.glb",
+"glb_bytes": 5432140,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:dc07b41e-2a0e-4e76-a02b-ed36751fb0d0/resources/usnm_210-full_resolution-obj_std.zip",
+"full_obj_bytes": 902877803
+},
+{
+"title": "Goniastrea favulus",
+"kind": "coral",
+"package": "3d_package:009463d3-6f58-4f5b-8e60-915805a876ee",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:009463d3-6f58-4f5b-8e60-915805a876ee/USNM_91201-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:009463d3-6f58-4f5b-8e60-915805a876ee/resources/usnm_91201-full_resolution-obj_std.zip",
+"full_obj_bytes": 582463365,
+"glb": "https://3d-api.si.edu/content/document/3d_package:009463d3-6f58-4f5b-8e60-915805a876ee/resources/usnm_91201-100k-2048_std.glb",
+"glb_bytes": 6010316
+},
+{
+"title": "Goniastrea favulus",
+"kind": "coral",
+"package": "3d_package:7e4dcb32-b69c-4905-aca5-05c0bea7019d",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:7e4dcb32-b69c-4905-aca5-05c0bea7019d/USNM_91274-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:7e4dcb32-b69c-4905-aca5-05c0bea7019d/resources/usnm_91274-full_resolution-obj_std.zip",
+"full_obj_bytes": 725606305,
+"glb": "https://3d-api.si.edu/content/document/3d_package:7e4dcb32-b69c-4905-aca5-05c0bea7019d/resources/usnm_91274-100k-2048_std.glb",
+"glb_bytes": 5979188
+},
+{
+"title": "Goniopora columna",
+"kind": "coral",
+"package": "3d_package:d85d7078-a2fd-4872-8a81-9d87ba2045cc",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:d85d7078-a2fd-4872-8a81-9d87ba2045cc/USNM_5781-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:d85d7078-a2fd-4872-8a81-9d87ba2045cc/resources/usnm_5781-full_resolution-obj_std.zip",
+"full_obj_bytes": 571424838,
+"glb": "https://3d-api.si.edu/content/document/3d_package:d85d7078-a2fd-4872-8a81-9d87ba2045cc/resources/usnm_5781-100k-2048_std.glb",
+"glb_bytes": 4690616
+},
+{
+"title": "Goniopora djiboutiensis",
+"kind": "coral",
+"package": "3d_package:49adcffe-4a30-4142-95f9-b1ebaa8668fb",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:49adcffe-4a30-4142-95f9-b1ebaa8668fb/Goniopora_djiboutiensis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:49adcffe-4a30-4142-95f9-b1ebaa8668fb/resources/Goniopora_djiboutiensis-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:49adcffe-4a30-4142-95f9-b1ebaa8668fb/resources/Goniopora_djiboutiensis-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Goniopora pulvinula",
+"kind": "coral",
+"package": "3d_package:7246bd80-33a6-437e-b921-420be8de478b",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:7246bd80-33a6-437e-b921-420be8de478b/Goniopora_pulvinula-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:7246bd80-33a6-437e-b921-420be8de478b/resources/Goniopora_pulvinula-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:7246bd80-33a6-437e-b921-420be8de478b/resources/Goniopora_pulvinula-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Goniopora somaliensis",
+"kind": "coral",
+"package": "3d_package:7a365be2-5390-4dde-8274-f827993560d4",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:7a365be2-5390-4dde-8274-f827993560d4/Goniopora_somaliensis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:7a365be2-5390-4dde-8274-f827993560d4/resources/Goniopora_somaliensis-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:7a365be2-5390-4dde-8274-f827993560d4/resources/Goniopora_somaliensis-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Goniopora traceyi",
+"kind": "coral",
+"package": "3d_package:9d8267a4-3902-450b-b658-4d7de27c54e2",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:9d8267a4-3902-450b-b658-4d7de27c54e2/Goniopora_traceyi-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:9d8267a4-3902-450b-b658-4d7de27c54e2/resources/Goniopora_traceyi-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:9d8267a4-3902-450b-b658-4d7de27c54e2/resources/Goniopora_traceyi-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Goreaugyra memorialis",
+"kind": "coral",
+"package": "3d_package:750fd5c4-2667-43fb-9ed7-870028bae05f",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:750fd5c4-2667-43fb-9ed7-870028bae05f/Goreaugyra_memorialis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:750fd5c4-2667-43fb-9ed7-870028bae05f/resources/Goreaugyra_memorialis-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:750fd5c4-2667-43fb-9ed7-870028bae05f/resources/Goreaugyra_memorialis-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Heliopora coerulea",
+"kind": "coral",
+"package": "3d_package:9e0cbb04-1ebc-47df-ae83-7d34486b1de0",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:9e0cbb04-1ebc-47df-ae83-7d34486b1de0/USNM_45123-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:9e0cbb04-1ebc-47df-ae83-7d34486b1de0/resources/usnm_45123-full_resolution-obj_std.zip",
+"full_obj_bytes": 661405548,
+"glb": "https://3d-api.si.edu/content/document/3d_package:9e0cbb04-1ebc-47df-ae83-7d34486b1de0/resources/usnm_45123-100k-2048_std.glb",
+"glb_bytes": 5037264
+},
+{
+"title": "Herpetolithus crassus",
+"kind": "coral",
+"package": "3d_package:980fadc9-3b73-4bc9-892f-dbc4df237354",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:980fadc9-3b73-4bc9-892f-dbc4df237354/USNM_160-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:980fadc9-3b73-4bc9-892f-dbc4df237354/resources/usnm_160-100k-2048_std.glb",
+"glb_bytes": 5037532,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:980fadc9-3b73-4bc9-892f-dbc4df237354/resources/usnm_160-full_resolution-obj_std.zip",
+"full_obj_bytes": 638653059
+},
+{
+"title": "Javania erhardti",
+"kind": "coral",
+"package": "3d_package:17d39d09-4a02-42a1-8382-5dbda1613490",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:17d39d09-4a02-42a1-8382-5dbda1613490/Javania_erhardti-150k-4096-high.glb"
+},
+{
+"title": "Javania erhardti",
+"kind": "coral",
+"package": "3d_package:2b0aa929-1502-44ec-8623-01c35ecef1b8",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:2b0aa929-1502-44ec-8623-01c35ecef1b8/Javania_erhardti-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:2b0aa929-1502-44ec-8623-01c35ecef1b8/resources/Javania_erhardti-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:2b0aa929-1502-44ec-8623-01c35ecef1b8/resources/Javania_erhardti-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Leiopathes sp.",
+"kind": "coral",
+"package": "3d_package:2e7bbd69-c355-473e-a024-d468c05d5a9f",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:2e7bbd69-c355-473e-a024-d468c05d5a9f/USNM_1127949-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:2e7bbd69-c355-473e-a024-d468c05d5a9f/resources/usnm_1127949-100k-4096_std.glb",
+"glb_bytes": 10836980,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:2e7bbd69-c355-473e-a024-d468c05d5a9f/resources/usnm_1127949-full_resolution-obj_std.zip",
+"full_obj_bytes": 683236158
+},
+{
+"title": "Leptastrea hawaiiensis",
+"kind": "coral",
+"package": "3d_package:8eee746f-bc32-48c7-ac20-e6f9f6751130",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:8eee746f-bc32-48c7-ac20-e6f9f6751130/Leptastrea_hawaiiensis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:8eee746f-bc32-48c7-ac20-e6f9f6751130/resources/Leptastrea_hawaiiensis-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:8eee746f-bc32-48c7-ac20-e6f9f6751130/resources/Leptastrea_hawaiiensis-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Leptoseris cailletti",
+"kind": "coral",
+"package": "3d_package:09580634-e966-4411-88df-31f37dc9ee0f",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:09580634-e966-4411-88df-31f37dc9ee0f/USNM_83771-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:09580634-e966-4411-88df-31f37dc9ee0f/resources/usnm_83771-100k-2048_std.glb",
+"glb_bytes": 5066316,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:09580634-e966-4411-88df-31f37dc9ee0f/resources/usnm_83771-full_resolution-obj_std.zip",
+"full_obj_bytes": 388026891
+},
+{
+"title": "Leptoseris cucullata",
+"kind": "coral",
+"package": "3d_package:a2de43d1-df04-4716-bef0-a1397fa1a71f",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:a2de43d1-df04-4716-bef0-a1397fa1a71f/USNM_83788-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:a2de43d1-df04-4716-bef0-a1397fa1a71f/resources/usnm_83788-100k-2048_std.glb",
+"glb_bytes": 5171904,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:a2de43d1-df04-4716-bef0-a1397fa1a71f/resources/usnm_83788-full_resolution-obj_std.zip",
+"full_obj_bytes": 682730870
+},
+{
+"title": "Leptoseris gardineri",
+"kind": "coral",
+"package": "3d_package:d8e61d2a-b986-4482-9733-fc1d5a6380b9",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:d8e61d2a-b986-4482-9733-fc1d5a6380b9/USNM_93447-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:d8e61d2a-b986-4482-9733-fc1d5a6380b9/resources/usnm_93447-full_resolution-obj_std.zip",
+"full_obj_bytes": 420868493,
+"glb": "https://3d-api.si.edu/content/document/3d_package:d8e61d2a-b986-4482-9733-fc1d5a6380b9/resources/usnm_93447-100k-2048_std.glb",
+"glb_bytes": 4656608
+},
+{
+"title": "Leptoseris paschalensis",
+"kind": "coral",
+"package": "3d_package:a1adfcc9-770f-44f7-b362-e9731421edd3",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:a1adfcc9-770f-44f7-b362-e9731421edd3/Leptoseris_paschalensis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:a1adfcc9-770f-44f7-b362-e9731421edd3/resources/Leptoseris_paschalensis-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:a1adfcc9-770f-44f7-b362-e9731421edd3/resources/Leptoseris_paschalensis-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Lobophyllia wellsi",
+"kind": "coral",
+"package": "3d_package:1b636045-956c-44e3-a420-365b8394c74e",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:1b636045-956c-44e3-a420-365b8394c74e/Lobophyllia_wellsi-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:1b636045-956c-44e3-a420-365b8394c74e/resources/Lobophyllia_wellsi-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:1b636045-956c-44e3-a420-365b8394c74e/resources/Lobophyllia_wellsi-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Lophelia pertusa",
+"kind": "coral",
+"package": "3d_package:212a8c08-42e9-4895-803b-2bfc54e82c22",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:212a8c08-42e9-4895-803b-2bfc54e82c22/Lophelia_pertusa-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:212a8c08-42e9-4895-803b-2bfc54e82c22/resources/Lophelia_pertusa-150k-4096_std.glb",
+"glb_bytes": 9175036,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:212a8c08-42e9-4895-803b-2bfc54e82c22/resources/Lophelia_pertusa-full_resolution-obj_std.zip",
+"full_obj_bytes": 83740168
+},
+{
+"title": "Lophoseris danai",
+"kind": "coral",
+"package": "3d_package:7944d09d-e810-4c78-bb7c-71ea2ac75008",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:7944d09d-e810-4c78-bb7c-71ea2ac75008/Lophoseris_danai-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:7944d09d-e810-4c78-bb7c-71ea2ac75008/resources/Lophoseris_danai-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:7944d09d-e810-4c78-bb7c-71ea2ac75008/resources/Lophoseris_danai-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Madracis auretenra",
+"kind": "coral",
+"package": "3d_package:66a50976-d9dc-4e7b-83a8-b9865f9ef50b",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:66a50976-d9dc-4e7b-83a8-b9865f9ef50b/Madracis_auretenra-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:66a50976-d9dc-4e7b-83a8-b9865f9ef50b/resources/Madracis_auretenra-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:66a50976-d9dc-4e7b-83a8-b9865f9ef50b/resources/Madracis_auretenra-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Madracis formosa",
+"kind": "coral",
+"package": "3d_package:78c14966-ff41-4a1d-98f4-359931135112",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:78c14966-ff41-4a1d-98f4-359931135112/Madracis_formosa-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:78c14966-ff41-4a1d-98f4-359931135112/resources/Madracis_formosa-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:78c14966-ff41-4a1d-98f4-359931135112/resources/Madracis_formosa-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Madracis kauaiensis",
+"kind": "coral",
+"package": "3d_package:1f602202-b98f-48af-854d-c0689bcd8472",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:1f602202-b98f-48af-854d-c0689bcd8472/Madracis_kauaiensis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:1f602202-b98f-48af-854d-c0689bcd8472/resources/Madracis_kauaiensis-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:1f602202-b98f-48af-854d-c0689bcd8472/resources/Madracis_kauaiensis-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Madracis kauaiensis var. macrocalyx",
+"kind": "coral",
+"package": "3d_package:0ada0dc7-86f8-4551-a4fe-f78521746f1a",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:0ada0dc7-86f8-4551-a4fe-f78521746f1a/Madracis_kauaiensis_var-_macrocalyx-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:0ada0dc7-86f8-4551-a4fe-f78521746f1a/resources/Madracis_kauaiensis_var-_macrocalyx-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:0ada0dc7-86f8-4551-a4fe-f78521746f1a/resources/Madracis_kauaiensis_var-_macrocalyx-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Madracis senaria",
+"kind": "coral",
+"package": "3d_package:3eed4f00-9ee1-4958-8694-6332d4a6990a",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:3eed4f00-9ee1-4958-8694-6332d4a6990a/Madracis_senaria-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:3eed4f00-9ee1-4958-8694-6332d4a6990a/resources/Madracis_senaria-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:3eed4f00-9ee1-4958-8694-6332d4a6990a/resources/Madracis_senaria-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Madrepora aculeus",
+"kind": "coral",
+"package": "3d_package:ccc1d28d-74be-4b08-ae90-92e38c90f8eb",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:ccc1d28d-74be-4b08-ae90-92e38c90f8eb/Madrepora_aculeus-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:ccc1d28d-74be-4b08-ae90-92e38c90f8eb/resources/Madrepora_aculeus-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:ccc1d28d-74be-4b08-ae90-92e38c90f8eb/resources/Madrepora_aculeus-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Madrepora aspera",
+"kind": "coral",
+"package": "3d_package:d017d594-05fe-4d3f-963c-e9c6fcdaaa57",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:d017d594-05fe-4d3f-963c-e9c6fcdaaa57/USNM_285-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:d017d594-05fe-4d3f-963c-e9c6fcdaaa57/resources/USNM_285-full_resolution-obj_std.zip",
+"full_obj_bytes": 619493702,
+"glb": "https://3d-api.si.edu/content/document/3d_package:d017d594-05fe-4d3f-963c-e9c6fcdaaa57/resources/usnm_285-100k-2048_std.glb",
+"glb_bytes": 5215108
+},
+{
+"title": "Madrepora conigera",
+"kind": "coral",
+"package": "3d_package:1003b2ed-7d72-44c7-9917-9273db332b38",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:1003b2ed-7d72-44c7-9917-9273db332b38/USNM_240-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:1003b2ed-7d72-44c7-9917-9273db332b38/resources/usnm_240-100k-2048_std.glb",
+"glb_bytes": 5461332,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:1003b2ed-7d72-44c7-9917-9273db332b38/resources/usnm_240-full_resolution-obj_std.zip",
+"full_obj_bytes": 886273075
+},
+{
+"title": "Madrepora cuneata",
+"kind": "coral",
+"package": "3d_package:8b475c34-00db-4046-b020-c5c7bfab0f00",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:8b475c34-00db-4046-b020-c5c7bfab0f00/Madrepora_cuneata-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:8b475c34-00db-4046-b020-c5c7bfab0f00/resources/Madrepora_cuneata-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:8b475c34-00db-4046-b020-c5c7bfab0f00/resources/Madrepora_cuneata-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Madrepora cytherea",
+"kind": "coral",
+"package": "3d_package:ad22ed7a-d030-4162-8880-e9cd65232514",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:ad22ed7a-d030-4162-8880-e9cd65232514/usnm_229-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:ad22ed7a-d030-4162-8880-e9cd65232514/resources/usnm_229-full_resolution-obj_std.zip",
+"full_obj_bytes": 925127746,
+"glb": "https://3d-api.si.edu/content/document/3d_package:ad22ed7a-d030-4162-8880-e9cd65232514/resources/usnm_229-100k-4096_std.glb",
+"glb_bytes": 15759088
+},
+{
+"title": "Madrepora dianthus",
+"kind": "coral",
+"package": "3d_package:4e0c986e-4ce9-4ba4-8157-5068d7a0eb32",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:4e0c986e-4ce9-4ba4-8157-5068d7a0eb32/Madrepora_dianthus-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:4e0c986e-4ce9-4ba4-8157-5068d7a0eb32/resources/Madrepora_dianthus-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:4e0c986e-4ce9-4ba4-8157-5068d7a0eb32/resources/Madrepora_dianthus-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Madrepora divaricata",
+"kind": "coral",
+"package": "3d_package:c1aa691f-9e21-487b-91e0-de383aa59c75",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:c1aa691f-9e21-487b-91e0-de383aa59c75/Madrepora_divaricata-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:c1aa691f-9e21-487b-91e0-de383aa59c75/resources/Madrepora_divaricata-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:c1aa691f-9e21-487b-91e0-de383aa59c75/resources/Madrepora_divaricata-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Madrepora florida",
+"kind": "coral",
+"package": "3d_package:48ab7d3b-c724-4f89-904b-b5b71f57157f",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:48ab7d3b-c724-4f89-904b-b5b71f57157f/USNM_282-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:48ab7d3b-c724-4f89-904b-b5b71f57157f/resources/usnm_282-full_resolution-obj_std.zip",
+"full_obj_bytes": 668541026,
+"glb": "https://3d-api.si.edu/content/document/3d_package:48ab7d3b-c724-4f89-904b-b5b71f57157f/resources/usnm_282-100k-2048_std.glb",
+"glb_bytes": 5757252
+},
+{
+"title": "Madrepora formosa",
+"kind": "coral",
+"package": "3d_package:03d6b38a-bf7d-4334-90c9-1f7b4c3041a9",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:03d6b38a-bf7d-4334-90c9-1f7b4c3041a9/USNM_292-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:03d6b38a-bf7d-4334-90c9-1f7b4c3041a9/resources/usnm_292-full_resolution-obj_std.zip",
+"full_obj_bytes": 783432015,
+"glb": "https://3d-api.si.edu/content/document/3d_package:03d6b38a-bf7d-4334-90c9-1f7b4c3041a9/resources/usnm_292-100k-2048_std.glb",
+"glb_bytes": 6508664
+},
+{
+"title": "Madrepora horrida",
+"kind": "coral",
+"package": "3d_package:d205464b-97c8-42af-8637-d943137e633d",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:d205464b-97c8-42af-8637-d943137e633d/USNM_291-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:d205464b-97c8-42af-8637-d943137e633d/resources/usnm_291-100k-2048_std.glb",
+"glb_bytes": 4984252,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:d205464b-97c8-42af-8637-d943137e633d/resources/usnm_291-full_resolution-obj_std.zip",
+"full_obj_bytes": 661073336
+},
+{
+"title": "Madrepora humilis",
+"kind": "coral",
+"package": "3d_package:c921c012-5a3e-4e6f-9c24-7dda761115f4",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:c921c012-5a3e-4e6f-9c24-7dda761115f4/USNM_332-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:c921c012-5a3e-4e6f-9c24-7dda761115f4/resources/usnm_332-full_resolution-obj_std.zip",
+"full_obj_bytes": 504332550,
+"glb": "https://3d-api.si.edu/content/document/3d_package:c921c012-5a3e-4e6f-9c24-7dda761115f4/resources/usnm_332-100k-2048_std.glb",
+"glb_bytes": 5306320
+},
+{
+"title": "Madrepora hyacinthus",
+"kind": "coral",
+"package": "3d_package:1a0a3b2d-5ef6-4bc0-af39-0a35d95f1f01",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:1a0a3b2d-5ef6-4bc0-af39-0a35d95f1f01/USNM_246-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:1a0a3b2d-5ef6-4bc0-af39-0a35d95f1f01/resources/USNM_246-full_resolution-obj_std.zip",
+"full_obj_bytes": 667083175,
+"glb": "https://3d-api.si.edu/content/document/3d_package:1a0a3b2d-5ef6-4bc0-af39-0a35d95f1f01/resources/usnm_246-100k-2048_std.glb",
+"glb_bytes": 6399640
+},
+{
+"title": "Madrepora oculata",
+"kind": "coral",
+"package": "3d_package:b4483e35-f8b9-43b3-8c51-98f5af7e0da9",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:b4483e35-f8b9-43b3-8c51-98f5af7e0da9/Madrepora_oculata-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:b4483e35-f8b9-43b3-8c51-98f5af7e0da9/resources/Madrepora_oculata-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:b4483e35-f8b9-43b3-8c51-98f5af7e0da9/resources/Madrepora_oculata-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Madrepora pumila",
+"kind": "coral",
+"package": "3d_package:4e2510c3-ba78-47e2-8d94-343edd413b59",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:4e2510c3-ba78-47e2-8d94-343edd413b59/Madrepora_pumila-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:4e2510c3-ba78-47e2-8d94-343edd413b59/resources/Madrepora_pumila-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:4e2510c3-ba78-47e2-8d94-343edd413b59/resources/Madrepora_pumila-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Madrepora retusa",
+"kind": "coral",
+"package": "3d_package:f60def07-6fb5-4bff-8f58-23a670046a4d",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:f60def07-6fb5-4bff-8f58-23a670046a4d/Madrepora_retusa-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:f60def07-6fb5-4bff-8f58-23a670046a4d/resources/Madrepora_retusa-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:f60def07-6fb5-4bff-8f58-23a670046a4d/resources/Madrepora_retusa-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Madrepora robusta",
+"kind": "coral",
+"package": "3d_package:fc071b23-8d07-416d-9f43-42d9c7fee890",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:fc071b23-8d07-416d-9f43-42d9c7fee890/Madrepora_robusta-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:fc071b23-8d07-416d-9f43-42d9c7fee890/resources/Madrepora_robusta-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:fc071b23-8d07-416d-9f43-42d9c7fee890/resources/Madrepora_robusta-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Madrepora securis",
+"kind": "coral",
+"package": "3d_package:1071a76c-44fe-4f67-863e-0677b9154bf9",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:1071a76c-44fe-4f67-863e-0677b9154bf9/Madrepora_securis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:1071a76c-44fe-4f67-863e-0677b9154bf9/resources/Madrepora_securis-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:1071a76c-44fe-4f67-863e-0677b9154bf9/resources/Madrepora_securis-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Madrepora spicifera",
+"kind": "coral",
+"package": "3d_package:debebbb8-f7ee-4a6d-941c-12ea01dec71a",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:debebbb8-f7ee-4a6d-941c-12ea01dec71a/usnm_244-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:debebbb8-f7ee-4a6d-941c-12ea01dec71a/resources/usnm_244-100k-2048_std.glb",
+"glb_bytes": 7137952,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:debebbb8-f7ee-4a6d-941c-12ea01dec71a/resources/usnm_244-full_resolution-obj_std.zip",
+"full_obj_bytes": 824458319
+},
+{
+"title": "Madrepora surculosa",
+"kind": "coral",
+"package": "3d_package:fb975479-5faf-4ab7-aaae-6fad92f7fd55",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:fb975479-5faf-4ab7-aaae-6fad92f7fd55/USNM_251-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:fb975479-5faf-4ab7-aaae-6fad92f7fd55/resources/usnm_251-100k-2048_std.glb",
+"glb_bytes": 6656156,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:fb975479-5faf-4ab7-aaae-6fad92f7fd55/resources/usnm_251-full_resolution-obj_std.zip",
+"full_obj_bytes": 669892475
+},
+{
+"title": "Madrepora tenuis: Detail View",
+"kind": "coral",
+"package": "3d_package:44f5d73d-2490-45f0-852d-1572c4ab8f01",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:44f5d73d-2490-45f0-852d-1572c4ab8f01/USNM_259-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:44f5d73d-2490-45f0-852d-1572c4ab8f01/resources/USNM_259_macro-100k-2048_std.glb",
+"glb_bytes": 5455860,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:44f5d73d-2490-45f0-852d-1572c4ab8f01/resources/USNM_259_macro-full_resolution-obj_std.zip",
+"full_obj_bytes": 187699621
+},
+{
+"title": "Madrepora teres",
+"kind": "coral",
+"package": "3d_package:1e58783e-e27b-4001-a643-692b5a1a73a0",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:1e58783e-e27b-4001-a643-692b5a1a73a0/Madrepora_teres-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:1e58783e-e27b-4001-a643-692b5a1a73a0/resources/Madrepora_teres-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:1e58783e-e27b-4001-a643-692b5a1a73a0/resources/Madrepora_teres-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Madrepora turgida",
+"kind": "coral",
+"package": "3d_package:8548acff-8d33-46bd-850e-900bacace170",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:8548acff-8d33-46bd-850e-900bacace170/Madrepora_turgida-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:8548acff-8d33-46bd-850e-900bacace170/resources/Madrepora_turgida-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:8548acff-8d33-46bd-850e-900bacace170/resources/Madrepora_turgida-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Madrepora valida",
+"kind": "coral",
+"package": "3d_package:a2a60fbc-2d56-4346-8881-2adb5fd5695f",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:a2a60fbc-2d56-4346-8881-2adb5fd5695f/Madrepora_valida-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:a2a60fbc-2d56-4346-8881-2adb5fd5695f/resources/Madrepora_valida-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:a2a60fbc-2d56-4346-8881-2adb5fd5695f/resources/Madrepora_valida-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Manopora caliculata",
+"kind": "coral",
+"package": "3d_package:424151af-3e7d-4b5e-ab98-acb3e2bc34f3",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:424151af-3e7d-4b5e-ab98-acb3e2bc34f3/Manopora_caliculata-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:424151af-3e7d-4b5e-ab98-acb3e2bc34f3/resources/Manopora_caliculata-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:424151af-3e7d-4b5e-ab98-acb3e2bc34f3/resources/Manopora_caliculata-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Manopora capitata",
+"kind": "coral",
+"package": "3d_package:958101a1-62c7-4e00-8d85-1703dabe0113",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:958101a1-62c7-4e00-8d85-1703dabe0113/USNM_305-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:958101a1-62c7-4e00-8d85-1703dabe0113/resources/usnm_305-full_resolution-obj_std.zip",
+"full_obj_bytes": 597811101,
+"glb": "https://3d-api.si.edu/content/document/3d_package:958101a1-62c7-4e00-8d85-1703dabe0113/resources/usnm_305-100k-2048_std.glb",
+"glb_bytes": 4836900
+},
+{
+"title": "Manopora capitata: Detail View",
+"kind": "coral",
+"package": "3d_package:1385a58a-1ffe-4337-ba19-5540df8ba6ba",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:1385a58a-1ffe-4337-ba19-5540df8ba6ba/USNM_305_macro-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:1385a58a-1ffe-4337-ba19-5540df8ba6ba/resources/USNM_305_macro-full_resolution-obj_std.zip",
+"full_obj_bytes": 92271809,
+"glb": "https://3d-api.si.edu/content/document/3d_package:1385a58a-1ffe-4337-ba19-5540df8ba6ba/resources/USNM_305_macro-100k-2048_std.glb",
+"glb_bytes": 5348140
+},
+{
+"title": "Manopora digitata",
+"kind": "coral",
+"package": "3d_package:3e322c6e-df54-4772-9015-6823624030a0",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:3e322c6e-df54-4772-9015-6823624030a0/Manopora_digitata-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:3e322c6e-df54-4772-9015-6823624030a0/resources/Manopora_digitata-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:3e322c6e-df54-4772-9015-6823624030a0/resources/Manopora_digitata-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Manopora lichen",
+"kind": "coral",
+"package": "3d_package:b7144484-d99d-46a3-9793-73bf0990b8a4",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:b7144484-d99d-46a3-9793-73bf0990b8a4/USNM_336-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:b7144484-d99d-46a3-9793-73bf0990b8a4/resources/usnm_336-full_resolution-obj_std.zip",
+"full_obj_bytes": 680726188,
+"glb": "https://3d-api.si.edu/content/document/3d_package:b7144484-d99d-46a3-9793-73bf0990b8a4/resources/usnm_336-100k-2048_std.glb",
+"glb_bytes": 4975492
+},
+{
+"title": "Manopora nodosa",
+"kind": "coral",
+"package": "3d_package:8032a691-24cc-4aa4-a385-4c7f4303bb3b",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:8032a691-24cc-4aa4-a385-4c7f4303bb3b/Manopora_nodosa-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:8032a691-24cc-4aa4-a385-4c7f4303bb3b/resources/Manopora_nodosa-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:8032a691-24cc-4aa4-a385-4c7f4303bb3b/resources/Manopora_nodosa-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Manopora scabricula",
+"kind": "coral",
+"package": "3d_package:28d43b47-2706-4bfb-8787-faf2198086a7",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:28d43b47-2706-4bfb-8787-faf2198086a7/USNM_318-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:28d43b47-2706-4bfb-8787-faf2198086a7/resources/usnm_318-100k-2048_std.glb",
+"glb_bytes": 4207100,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:28d43b47-2706-4bfb-8787-faf2198086a7/resources/usnm_318-full_resolution-obj_std.zip",
+"full_obj_bytes": 328273828
+},
+{
+"title": "Manopora scabricula: Detail View",
+"kind": "coral",
+"package": "3d_package:43f90a8f-146a-4b46-ae7b-049b7927e918",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:43f90a8f-146a-4b46-ae7b-049b7927e918/USNM_318-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:43f90a8f-146a-4b46-ae7b-049b7927e918/resources/USNM_318_macro-100k-2048_std.glb",
+"glb_bytes": 5901780,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:43f90a8f-146a-4b46-ae7b-049b7927e918/resources/USNM_318_macro-full_resolution-obj_std.zip",
+"full_obj_bytes": 314431347
+},
+{
+"title": "Meandrina meandrites",
+"kind": "coral",
+"package": "3d_package:74dc5709-1808-4de3-bce5-bb9be8573d42",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:74dc5709-1808-4de3-bce5-bb9be8573d42/USNM_1174917-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:74dc5709-1808-4de3-bce5-bb9be8573d42/resources/usnm_1174917-100k-2048_std.glb",
+"glb_bytes": 7283576,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:74dc5709-1808-4de3-bce5-bb9be8573d42/resources/USNM_1174917-full_resolution-obj_std.zip",
+"full_obj_bytes": 886349287
+},
+{
+"title": "Merulina rigida",
+"kind": "coral",
+"package": "3d_package:43b6bd74-b625-4f52-8319-96398697825f",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:43b6bd74-b625-4f52-8319-96398697825f/USNM_148-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:43b6bd74-b625-4f52-8319-96398697825f/resources/usnm_148-100k-2048_std.glb",
+"glb_bytes": 6487008,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:43b6bd74-b625-4f52-8319-96398697825f/resources/usnm_148-full_resolution-obj_std.zip",
+"full_obj_bytes": 679537323
+},
+{
+"title": "Merulina rigida: Detail View",
+"kind": "coral",
+"package": "3d_package:da58c839-1adb-4840-ae71-7cde6ea78291",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:da58c839-1adb-4840-ae71-7cde6ea78291/USNM_148_macro-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:da58c839-1adb-4840-ae71-7cde6ea78291/resources/USNM_148_macro-full_resolution-obj_std.zip",
+"full_obj_bytes": 113403444,
+"glb": "https://3d-api.si.edu/content/document/3d_package:da58c839-1adb-4840-ae71-7cde6ea78291/resources/USNM_148_macro-100k-2048_std.glb",
+"glb_bytes": 5450244
+},
+{
+"title": "Millepora alcicornis",
+"kind": "coral",
+"package": "3d_package:92c491e7-d31d-403d-b091-316d45dfbc2c",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:92c491e7-d31d-403d-b091-316d45dfbc2c/usnm_1494038-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:92c491e7-d31d-403d-b091-316d45dfbc2c/resources/usnm_1494038-100k-2048_std.glb",
+"glb_bytes": 6618832,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:92c491e7-d31d-403d-b091-316d45dfbc2c/resources/usnm_1494038-full_resolution-obj_std.zip",
+"full_obj_bytes": 687914602
+},
+{
+"title": "Montipora berryi",
+"kind": "coral",
+"package": "3d_package:37f5f642-48ba-4a85-8878-186dc46996a3",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:37f5f642-48ba-4a85-8878-186dc46996a3/Montipora_berryi-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:37f5f642-48ba-4a85-8878-186dc46996a3/resources/Montipora_berryi-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:37f5f642-48ba-4a85-8878-186dc46996a3/resources/Montipora_berryi-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Montipora conicula",
+"kind": "coral",
+"package": "3d_package:164acb70-f31c-4e22-ae0b-29f371a05014",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:164acb70-f31c-4e22-ae0b-29f371a05014/Montipora_conicula-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:164acb70-f31c-4e22-ae0b-29f371a05014/resources/Montipora_conicula-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:164acb70-f31c-4e22-ae0b-29f371a05014/resources/Montipora_conicula-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Montipora danae",
+"kind": "coral",
+"package": "3d_package:ff14a4a3-2c3b-4813-976d-b605e1040e80",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:ff14a4a3-2c3b-4813-976d-b605e1040e80/Montipora_danae-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:ff14a4a3-2c3b-4813-976d-b605e1040e80/resources/Montipora_danae-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:ff14a4a3-2c3b-4813-976d-b605e1040e80/resources/Montipora_danae-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Montipora danae: Detail View",
+"kind": "coral",
+"package": "3d_package:9856df87-79ca-4c78-8b6a-29857148cfe5",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:9856df87-79ca-4c78-8b6a-29857148cfe5/USNM_307_macro-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:9856df87-79ca-4c78-8b6a-29857148cfe5/resources/USNM_307_macro-100k-2048_std.glb",
+"glb_bytes": 5815840,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:9856df87-79ca-4c78-8b6a-29857148cfe5/resources/USNM_307_macro-full_resolution-obj_std.zip",
+"full_obj_bytes": 480269320
+},
+{
+"title": "Montipora floweri",
+"kind": "coral",
+"package": "3d_package:3733c44c-f97e-4441-9de5-0f92d6944edb",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:3733c44c-f97e-4441-9de5-0f92d6944edb/Montipora_floweri-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:3733c44c-f97e-4441-9de5-0f92d6944edb/resources/Montipora_floweri-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:3733c44c-f97e-4441-9de5-0f92d6944edb/resources/Montipora_floweri-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Montipora hoffmeisteri",
+"kind": "coral",
+"package": "3d_package:195ed819-c08d-45cd-b5cc-440d77513ed3",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:195ed819-c08d-45cd-b5cc-440d77513ed3/Montipora_hoffmeisteri-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:195ed819-c08d-45cd-b5cc-440d77513ed3/resources/Montipora_hoffmeisteri-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:195ed819-c08d-45cd-b5cc-440d77513ed3/resources/Montipora_hoffmeisteri-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Montipora verrilli auaensis",
+"kind": "coral",
+"package": "3d_package:55a132d0-545e-4494-83bc-c641ebee8121",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:55a132d0-545e-4494-83bc-c641ebee8121/Montipora_verrilli_auaensis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:55a132d0-545e-4494-83bc-c641ebee8121/resources/Montipora_verrilli_auaensis-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:55a132d0-545e-4494-83bc-c641ebee8121/resources/Montipora_verrilli_auaensis-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Mussa costata",
+"kind": "coral",
+"package": "3d_package:7150e0d7-44d6-4d88-92c1-bb4e79e1a760",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:7150e0d7-44d6-4d88-92c1-bb4e79e1a760/Mussa_costata-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:7150e0d7-44d6-4d88-92c1-bb4e79e1a760/resources/Mussa_costata-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:7150e0d7-44d6-4d88-92c1-bb4e79e1a760/resources/Mussa_costata-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Mussa multilobata",
+"kind": "coral",
+"package": "3d_package:fe338475-b4f9-4393-98a9-8a9fd98b2154",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:fe338475-b4f9-4393-98a9-8a9fd98b2154/Mussa_multilobata-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:fe338475-b4f9-4393-98a9-8a9fd98b2154/resources/Mussa_multilobata-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:fe338475-b4f9-4393-98a9-8a9fd98b2154/resources/Mussa_multilobata-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Orbicella gravieri",
+"kind": "coral",
+"package": "3d_package:1bfa3c44-7aa4-4ebe-9da9-6c98062af1e2",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:1bfa3c44-7aa4-4ebe-9da9-6c98062af1e2/Orbicella_gravieri-150k-4096-high.glb"
+},
+{
+"title": "Orbicella hispidula",
+"kind": "coral",
+"package": "3d_package:65ac86b2-69f8-4e06-81cd-9a23ee17b92c",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:65ac86b2-69f8-4e06-81cd-9a23ee17b92c/Orbicella_hispidula-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:65ac86b2-69f8-4e06-81cd-9a23ee17b92c/resources/Orbicella_hispidula-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:65ac86b2-69f8-4e06-81cd-9a23ee17b92c/resources/Orbicella_hispidula-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Pachyseris torresiana",
+"kind": "coral",
+"package": "3d_package:4155a754-0373-4806-b5cc-3b87cd1fe49c",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:4155a754-0373-4806-b5cc-3b87cd1fe49c/Pachyseris_torresiana-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:4155a754-0373-4806-b5cc-3b87cd1fe49c/resources/Pachyseris_torresiana-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:4155a754-0373-4806-b5cc-3b87cd1fe49c/resources/Pachyseris_torresiana-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Paragorgia arborea",
+"kind": "coral",
+"package": "3d_package:b5042d3e-47cf-43e5-9340-f209069606f3",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:b5042d3e-47cf-43e5-9340-f209069606f3/Paragorgia_arborea-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:b5042d3e-47cf-43e5-9340-f209069606f3/resources/Paragorgia_arborea-150k-4096_std.glb",
+"glb_bytes": 10273420,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:b5042d3e-47cf-43e5-9340-f209069606f3/resources/Paragorgia_arborea-full_resolution-obj_std.zip",
+"full_obj_bytes": 131767658
+},
+{
+"title": "Paramuricea biscaya",
+"kind": "coral",
+"package": "3d_package:c284255f-2d6b-47ef-8ca7-42b559d0deaa",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:c284255f-2d6b-47ef-8ca7-42b559d0deaa/Paramuricea_biscaya-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:c284255f-2d6b-47ef-8ca7-42b559d0deaa/resources/Paramuricea_biscaya-150k-4096_std.glb",
+"glb_bytes": 8645836,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:c284255f-2d6b-47ef-8ca7-42b559d0deaa/resources/Paramuricea_biscaya-full_resolution-obj_std.zip",
+"full_obj_bytes": 78802496
+},
+{
+"title": "Pavona cactus",
+"kind": "coral",
+"package": "3d_package:89f71c2d-b6a7-46e9-8a7a-c698c7d8bdb4",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:89f71c2d-b6a7-46e9-8a7a-c698c7d8bdb4/Pavona_cactus-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:89f71c2d-b6a7-46e9-8a7a-c698c7d8bdb4/resources/Pavona_cactus-150k-4096_std.glb",
+"glb_bytes": 11540584,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:89f71c2d-b6a7-46e9-8a7a-c698c7d8bdb4/resources/Pavona_cactus-full_resolution-obj_std.zip",
+"full_obj_bytes": 223275952
+},
+{
+"title": "Pavona cactus",
+"kind": "coral",
+"package": "3d_package:1b481481-8f5d-492e-8b52-23a6fe2d9cd9",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:1b481481-8f5d-492e-8b52-23a6fe2d9cd9/Pavona_cactus-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:1b481481-8f5d-492e-8b52-23a6fe2d9cd9/resources/Pavona_cactus-150k-4096_std.glb",
+"glb_bytes": 10840828,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:1b481481-8f5d-492e-8b52-23a6fe2d9cd9/resources/Pavona_cactus-full_resolution-obj_std.zip",
+"full_obj_bytes": 204769169
+},
+{
+"title": "Pavonia complanata",
+"kind": "coral",
+"package": "3d_package:13334cca-83ff-48e6-9787-a321101a4e43",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:13334cca-83ff-48e6-9787-a321101a4e43/Pavonia_complanata-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:13334cca-83ff-48e6-9787-a321101a4e43/resources/Pavonia_complanata-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:13334cca-83ff-48e6-9787-a321101a4e43/resources/Pavonia_complanata-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Pavonia crassa ascia",
+"kind": "coral",
+"package": "3d_package:1dcf8d5d-2ea0-4c76-bcdc-f60d7ab45912",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:1dcf8d5d-2ea0-4c76-bcdc-f60d7ab45912/Pavonia_crassa_ascia-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:1dcf8d5d-2ea0-4c76-bcdc-f60d7ab45912/resources/Pavonia_crassa_ascia-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:1dcf8d5d-2ea0-4c76-bcdc-f60d7ab45912/resources/Pavonia_crassa_ascia-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Pavonia decussata",
+"kind": "coral",
+"package": "3d_package:694c63cd-aed0-4b01-b4bb-769fc8bec8e7",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:694c63cd-aed0-4b01-b4bb-769fc8bec8e7/USNM_201-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:694c63cd-aed0-4b01-b4bb-769fc8bec8e7/resources/usnm_201-full_resolution-obj_std.zip",
+"full_obj_bytes": 712857757,
+"glb": "https://3d-api.si.edu/content/document/3d_package:694c63cd-aed0-4b01-b4bb-769fc8bec8e7/resources/usnm_201-100k-2048_std.glb",
+"glb_bytes": 5307660
+},
+{
+"title": "Pavonia foliosa",
+"kind": "coral",
+"package": "3d_package:64178ff9-c321-4f13-98af-6c99c0248bd0",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:64178ff9-c321-4f13-98af-6c99c0248bd0/Pavonia_foliosa-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:64178ff9-c321-4f13-98af-6c99c0248bd0/resources/Pavonia_foliosa-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:64178ff9-c321-4f13-98af-6c99c0248bd0/resources/Pavonia_foliosa-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Pavonia praetorta: Detail View",
+"kind": "coral",
+"package": "3d_package:09121e7e-c113-4f2c-a739-cdce13a33cfc",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:09121e7e-c113-4f2c-a739-cdce13a33cfc/USNM_152-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:09121e7e-c113-4f2c-a739-cdce13a33cfc/resources/USNM_152_macro-100k-2048_std.glb",
+"glb_bytes": 5377108,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:09121e7e-c113-4f2c-a739-cdce13a33cfc/resources/USNM_152_macro-full_resolution-obj_std.zip",
+"full_obj_bytes": 84625201
+},
+{
+"title": "Phyllangia pequegnatae",
+"kind": "coral",
+"package": "3d_package:363650a9-9e6a-430b-b286-7ba8b01fd07b",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:363650a9-9e6a-430b-b286-7ba8b01fd07b/Phyllangia_pequegnatae-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:363650a9-9e6a-430b-b286-7ba8b01fd07b/resources/Phyllangia_pequegnatae-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:363650a9-9e6a-430b-b286-7ba8b01fd07b/resources/Phyllangia_pequegnatae-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Placogorgia rudis",
+"kind": "coral",
+"package": "3d_package:5a6ae758-5700-4259-85d6-56f7cd6484dd",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:5a6ae758-5700-4259-85d6-56f7cd6484dd/Placogorgia_rudis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:5a6ae758-5700-4259-85d6-56f7cd6484dd/resources/Placogorgia_rudis-150k-4096_std.glb",
+"glb_bytes": 10088572,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:5a6ae758-5700-4259-85d6-56f7cd6484dd/resources/Placogorgia_rudis-full_resolution-obj_std.zip",
+"full_obj_bytes": 102831721
+},
+{
+"title": "Plesiastrea lilli",
+"kind": "coral",
+"package": "3d_package:d5256441-b9c7-4b0e-884e-418a024cbbfe",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:d5256441-b9c7-4b0e-884e-418a024cbbfe/Plesiastrea_lilli-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:d5256441-b9c7-4b0e-884e-418a024cbbfe/resources/Plesiastrea_lilli-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:d5256441-b9c7-4b0e-884e-418a024cbbfe/resources/Plesiastrea_lilli-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Pocillopora cespitosa tumida",
+"kind": "coral",
+"package": "3d_package:90986010-924d-442d-84da-d1fa6d17931d",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:90986010-924d-442d-84da-d1fa6d17931d/Pocillopora_cespitosa_tumida-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:90986010-924d-442d-84da-d1fa6d17931d/resources/Pocillopora_cespitosa_tumida-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:90986010-924d-442d-84da-d1fa6d17931d/resources/Pocillopora_cespitosa_tumida-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Pocillopora damicornis",
+"kind": "coral",
+"package": "3d_package:3310773f-822e-4376-bd03-2f9d69cfb22c",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:3310773f-822e-4376-bd03-2f9d69cfb22c/USNM_1128565-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:3310773f-822e-4376-bd03-2f9d69cfb22c/resources/usnm_1128565-100k-2048_std.glb",
+"glb_bytes": 6627728,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:3310773f-822e-4376-bd03-2f9d69cfb22c/resources/usnm_1128565-full_resolution-obj_std.zip",
+"full_obj_bytes": 1000697468
+},
+{
+"title": "Pocillopora damicornis",
+"kind": "coral",
+"package": "3d_package:1951c814-3758-4b7f-b0ba-8f996534ff2b",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:1951c814-3758-4b7f-b0ba-8f996534ff2b/USNM_93379-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:1951c814-3758-4b7f-b0ba-8f996534ff2b/resources/usnm_93379-full_resolution-obj_std.zip",
+"full_obj_bytes": 460083586,
+"glb": "https://3d-api.si.edu/content/document/3d_package:1951c814-3758-4b7f-b0ba-8f996534ff2b/resources/usnm_93379-100k-2048_std.glb",
+"glb_bytes": 6021400
+},
+{
+"title": "Pocillopora damicornis",
+"kind": "coral",
+"package": "3d_package:5dbbb9af-2a48-4665-839e-e66faf13ff85",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:5dbbb9af-2a48-4665-839e-e66faf13ff85/USNM_44359-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:5dbbb9af-2a48-4665-839e-e66faf13ff85/resources/usnm_44359-100k-2048_std.glb",
+"glb_bytes": 6750216,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:5dbbb9af-2a48-4665-839e-e66faf13ff85/resources/usnm_44359-full_resolution-obj_std.zip",
+"full_obj_bytes": 669386007
+},
+{
+"title": "Pocillopora damicornis",
+"kind": "coral",
+"package": "3d_package:ae26ad01-e7be-4664-8a3a-b8bffd42a186",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:ae26ad01-e7be-4664-8a3a-b8bffd42a186/USNM_46926-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:ae26ad01-e7be-4664-8a3a-b8bffd42a186/resources/usnm_46926-100k-2048_std.glb",
+"glb_bytes": 5346220,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:ae26ad01-e7be-4664-8a3a-b8bffd42a186/resources/usnm_46926-full_resolution-obj_std.zip",
+"full_obj_bytes": 843003610
+},
+{
+"title": "Pocillopora damicornis caespitosa",
+"kind": "coral",
+"package": "3d_package:14eb9321-2308-4878-8adb-831d078ba0b0",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:14eb9321-2308-4878-8adb-831d078ba0b0/usnm_81450-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:14eb9321-2308-4878-8adb-831d078ba0b0/resources/usnm_81450-100k-2048_std.glb",
+"glb_bytes": 6567676,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:14eb9321-2308-4878-8adb-831d078ba0b0/resources/usnm_81450-full_resolution-obj_std.zip",
+"full_obj_bytes": 725280657
+},
+{
+"title": "Pocillopora danae",
+"kind": "coral",
+"package": "3d_package:865b8e51-5709-47f2-93af-a51af60ffa75",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:865b8e51-5709-47f2-93af-a51af60ffa75/Pocillopora_danae-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:865b8e51-5709-47f2-93af-a51af60ffa75/resources/Pocillopora_danae-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:865b8e51-5709-47f2-93af-a51af60ffa75/resources/Pocillopora_danae-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Pocillopora grandis",
+"kind": "coral",
+"package": "3d_package:11012409-827d-4b43-ad7a-1a693645d306",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:11012409-827d-4b43-ad7a-1a693645d306/USNM_700-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:11012409-827d-4b43-ad7a-1a693645d306/resources/usnm_700-full_resolution-obj_std.zip",
+"full_obj_bytes": 684892494,
+"glb": "https://3d-api.si.edu/content/document/3d_package:11012409-827d-4b43-ad7a-1a693645d306/resources/usnm_700-100k-2048_std.glb",
+"glb_bytes": 5890572
+},
+{
+"title": "Pocillopora inflata",
+"kind": "coral",
+"package": "3d_package:fc166bf4-c016-4f41-a49f-18b4a9f2a890",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:fc166bf4-c016-4f41-a49f-18b4a9f2a890/Pocillopora_inflata-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:fc166bf4-c016-4f41-a49f-18b4a9f2a890/resources/Pocillopora_inflata-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:fc166bf4-c016-4f41-a49f-18b4a9f2a890/resources/Pocillopora_inflata-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Pocillopora meandrina",
+"kind": "coral",
+"package": "3d_package:16d816f9-4b38-45f5-8add-151182f9a5c4",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:16d816f9-4b38-45f5-8add-151182f9a5c4/USNM_89696-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:16d816f9-4b38-45f5-8add-151182f9a5c4/resources/usnm_89696-100k-2048_std.glb",
+"glb_bytes": 5652312,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:16d816f9-4b38-45f5-8add-151182f9a5c4/resources/usnm_89696-full_resolution-obj_std.zip",
+"full_obj_bytes": 639357026
+},
+{
+"title": "Pocillopora molokensis",
+"kind": "coral",
+"package": "3d_package:5c844306-0a31-40a2-94f1-8cdc0547dc34",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:5c844306-0a31-40a2-94f1-8cdc0547dc34/USNM_20994-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:5c844306-0a31-40a2-94f1-8cdc0547dc34/resources/usnm_20994-full_resolution-obj_std.zip",
+"full_obj_bytes": 335904918,
+"glb": "https://3d-api.si.edu/content/document/3d_package:5c844306-0a31-40a2-94f1-8cdc0547dc34/resources/usnm_20994-100k-2048_std.glb",
+"glb_bytes": 5089212
+},
+{
+"title": "Pocillopora molokensis",
+"kind": "coral",
+"package": "3d_package:7d6d04d4-5758-499f-a69b-e91491fa47a8",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:7d6d04d4-5758-499f-a69b-e91491fa47a8/USNM_20996-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:7d6d04d4-5758-499f-a69b-e91491fa47a8/resources/usnm_20996-full_resolution-obj_std.zip",
+"full_obj_bytes": 531353601,
+"glb": "https://3d-api.si.edu/content/document/3d_package:7d6d04d4-5758-499f-a69b-e91491fa47a8/resources/usnm_20996-100k-2048_std.glb",
+"glb_bytes": 5218280
+},
+{
+"title": "Pocillopora nobilis",
+"kind": "coral",
+"package": "3d_package:25e7d19b-bb0a-4f60-a7d2-894e234a4faa",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:25e7d19b-bb0a-4f60-a7d2-894e234a4faa/Pocillopora_nobilis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:25e7d19b-bb0a-4f60-a7d2-894e234a4faa/resources/Pocillopora_nobilis-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:25e7d19b-bb0a-4f60-a7d2-894e234a4faa/resources/Pocillopora_nobilis-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites (Synaraea) hawaiiensis",
+"kind": "coral",
+"package": "3d_package:7ecb449d-b2dc-4114-b06f-403667df7c7f",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:7ecb449d-b2dc-4114-b06f-403667df7c7f/Porites_-Synaraea-_hawaiiensis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:7ecb449d-b2dc-4114-b06f-403667df7c7f/resources/Porites_-Synaraea-_hawaiiensis-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:7ecb449d-b2dc-4114-b06f-403667df7c7f/resources/Porites_-Synaraea-_hawaiiensis-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites andrewsi",
+"kind": "coral",
+"package": "3d_package:3daf5fec-f000-4005-8922-0dfe578c52a7",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:3daf5fec-f000-4005-8922-0dfe578c52a7/Porites_andrewsi-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:3daf5fec-f000-4005-8922-0dfe578c52a7/resources/Porites_andrewsi-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:3daf5fec-f000-4005-8922-0dfe578c52a7/resources/Porites_andrewsi-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites andrewsi",
+"kind": "coral",
+"package": "3d_package:2587da45-4670-4900-ab61-41616a6692de",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:2587da45-4670-4900-ab61-41616a6692de/Porites_andrewsi-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:2587da45-4670-4900-ab61-41616a6692de/resources/Porites_andrewsi-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:2587da45-4670-4900-ab61-41616a6692de/resources/Porites_andrewsi-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites andrewsi",
+"kind": "coral",
+"package": "3d_package:be997b55-dd01-484f-9cdf-ed70082e9685",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:be997b55-dd01-484f-9cdf-ed70082e9685/Porites_andrewsi-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:be997b55-dd01-484f-9cdf-ed70082e9685/resources/Porites_andrewsi-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:be997b55-dd01-484f-9cdf-ed70082e9685/resources/Porites_andrewsi-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites andrewsi",
+"kind": "coral",
+"package": "3d_package:955dd0bd-766b-4d78-a06f-113ce74493eb",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:955dd0bd-766b-4d78-a06f-113ce74493eb/Porites_andrewsi-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:955dd0bd-766b-4d78-a06f-113ce74493eb/resources/Porites_andrewsi-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:955dd0bd-766b-4d78-a06f-113ce74493eb/resources/Porites_andrewsi-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites andrewsi",
+"kind": "coral",
+"package": "3d_package:42dff6fb-313f-4cdb-ab47-bd0003e12b90",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:42dff6fb-313f-4cdb-ab47-bd0003e12b90/Porites_andrewsi-150k-4096-high.glb"
+},
+{
+"title": "Porites andrewsi",
+"kind": "coral",
+"package": "3d_package:cc2348e8-7121-4f93-b10e-8977775c549c",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:cc2348e8-7121-4f93-b10e-8977775c549c/Porites_andrewsi-150k-4096-high.glb"
+},
+{
+"title": "Porites australiensis",
+"kind": "coral",
+"package": "3d_package:91323a9d-21ef-4eab-ab79-4efaab988709",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:91323a9d-21ef-4eab-ab79-4efaab988709/Porites_australiensis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:91323a9d-21ef-4eab-ab79-4efaab988709/resources/Porites_australiensis-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:91323a9d-21ef-4eab-ab79-4efaab988709/resources/Porites_australiensis-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites branneri",
+"kind": "coral",
+"package": "3d_package:9611046e-4d04-4afb-bc15-9fbf3792782f",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:9611046e-4d04-4afb-bc15-9fbf3792782f/Porites_branneri-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:9611046e-4d04-4afb-bc15-9fbf3792782f/resources/Porites_branneri-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:9611046e-4d04-4afb-bc15-9fbf3792782f/resources/Porites_branneri-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites brighami",
+"kind": "coral",
+"package": "3d_package:51ab31b4-c42b-49b2-a90c-f14e05e1136f",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:51ab31b4-c42b-49b2-a90c-f14e05e1136f/Porites_brighami-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:51ab31b4-c42b-49b2-a90c-f14e05e1136f/resources/Porites_brighami-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:51ab31b4-c42b-49b2-a90c-f14e05e1136f/resources/Porites_brighami-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites cocosensis",
+"kind": "coral",
+"package": "3d_package:26584ae6-be3b-4040-9db1-782833053ecb",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:26584ae6-be3b-4040-9db1-782833053ecb/Porites_cocosensis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:26584ae6-be3b-4040-9db1-782833053ecb/resources/Porites_cocosensis-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:26584ae6-be3b-4040-9db1-782833053ecb/resources/Porites_cocosensis-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites colonensis",
+"kind": "coral",
+"package": "3d_package:355514a8-dda8-4005-a806-57e2a238fc6a",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:355514a8-dda8-4005-a806-57e2a238fc6a/Porites_colonensis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:355514a8-dda8-4005-a806-57e2a238fc6a/resources/Porites_colonensis-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:355514a8-dda8-4005-a806-57e2a238fc6a/resources/Porites_colonensis-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites compressa angustisepta",
+"kind": "coral",
+"package": "3d_package:bb695999-f3a8-408f-9c4a-33d708ff468c",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:bb695999-f3a8-408f-9c4a-33d708ff468c/Porites_compressa_angustisepta-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:bb695999-f3a8-408f-9c4a-33d708ff468c/resources/Porites_compressa_angustisepta-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:bb695999-f3a8-408f-9c4a-33d708ff468c/resources/Porites_compressa_angustisepta-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites compressa angustisepta",
+"kind": "coral",
+"package": "3d_package:703aa102-09c4-4d68-9eef-09cc8d312c12",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:703aa102-09c4-4d68-9eef-09cc8d312c12/Porites_compressa_angustisepta-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:703aa102-09c4-4d68-9eef-09cc8d312c12/resources/Porites_compressa_angustisepta-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:703aa102-09c4-4d68-9eef-09cc8d312c12/resources/Porites_compressa_angustisepta-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites compressa breviramosa",
+"kind": "coral",
+"package": "3d_package:e5c8d883-adc4-467a-b82a-7631350182bd",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:e5c8d883-adc4-467a-b82a-7631350182bd/Porites_compressa_breviramosa-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:e5c8d883-adc4-467a-b82a-7631350182bd/resources/Porites_compressa_breviramosa-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:e5c8d883-adc4-467a-b82a-7631350182bd/resources/Porites_compressa_breviramosa-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites compressa clavus",
+"kind": "coral",
+"package": "3d_package:585af949-7dec-4ff7-9077-87637865b28e",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:585af949-7dec-4ff7-9077-87637865b28e/Porites_compressa_clavus-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:585af949-7dec-4ff7-9077-87637865b28e/resources/Porites_compressa_clavus-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:585af949-7dec-4ff7-9077-87637865b28e/resources/Porites_compressa_clavus-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites compressa conjungens",
+"kind": "coral",
+"package": "3d_package:57db3736-40a3-4de1-a49f-c4672ed4da87",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:57db3736-40a3-4de1-a49f-c4672ed4da87/Porites_compressa_conjungens-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:57db3736-40a3-4de1-a49f-c4672ed4da87/resources/Porites_compressa_conjungens-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:57db3736-40a3-4de1-a49f-c4672ed4da87/resources/Porites_compressa_conjungens-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites compressa divaricans",
+"kind": "coral",
+"package": "3d_package:1848ae7e-c61f-471b-9139-aac3444c7558",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:1848ae7e-c61f-471b-9139-aac3444c7558/Porites_compressa_divaricans-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:1848ae7e-c61f-471b-9139-aac3444c7558/resources/Porites_compressa_divaricans-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:1848ae7e-c61f-471b-9139-aac3444c7558/resources/Porites_compressa_divaricans-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites compressa fragilis",
+"kind": "coral",
+"package": "3d_package:687c4003-dcf0-41c2-995d-fa19f52889e3",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:687c4003-dcf0-41c2-995d-fa19f52889e3/Porites_compressa_fragilis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:687c4003-dcf0-41c2-995d-fa19f52889e3/resources/Porites_compressa_fragilis-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:687c4003-dcf0-41c2-995d-fa19f52889e3/resources/Porites_compressa_fragilis-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites compressa profundicalyx",
+"kind": "coral",
+"package": "3d_package:d2e0d4e6-8a03-4e78-be43-e36fc68c4716",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:d2e0d4e6-8a03-4e78-be43-e36fc68c4716/Porites_compressa_profundicalyx-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:d2e0d4e6-8a03-4e78-be43-e36fc68c4716/resources/Porites_compressa_profundicalyx-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:d2e0d4e6-8a03-4e78-be43-e36fc68c4716/resources/Porites_compressa_profundicalyx-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites compressa profundorum",
+"kind": "coral",
+"package": "3d_package:f5420444-4d34-44f2-a465-b413fbe23fa4",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:f5420444-4d34-44f2-a465-b413fbe23fa4/Porites_compressa_profundorum-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:f5420444-4d34-44f2-a465-b413fbe23fa4/resources/Porites_compressa_profundorum-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:f5420444-4d34-44f2-a465-b413fbe23fa4/resources/Porites_compressa_profundorum-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites cribripora",
+"kind": "coral",
+"package": "3d_package:05f678ae-0a4b-4d20-bb8f-b7326c61fd54",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:05f678ae-0a4b-4d20-bb8f-b7326c61fd54/Porites_cribripora-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:05f678ae-0a4b-4d20-bb8f-b7326c61fd54/resources/Porites_cribripora-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:05f678ae-0a4b-4d20-bb8f-b7326c61fd54/resources/Porites_cribripora-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites cylindrica",
+"kind": "coral",
+"package": "3d_package:1bc97e79-1481-4040-9580-916de1034c0e",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:1bc97e79-1481-4040-9580-916de1034c0e/Porites_cylindrica-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:1bc97e79-1481-4040-9580-916de1034c0e/resources/Porites_cylindrica-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:1bc97e79-1481-4040-9580-916de1034c0e/resources/Porites_cylindrica-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites densa",
+"kind": "coral",
+"package": "3d_package:63255b89-0afe-40f9-a674-07a3636ab22b",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:63255b89-0afe-40f9-a674-07a3636ab22b/Porites_densa-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:63255b89-0afe-40f9-a674-07a3636ab22b/resources/Porites_densa-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:63255b89-0afe-40f9-a674-07a3636ab22b/resources/Porites_densa-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites divaricata",
+"kind": "coral",
+"package": "3d_package:6441c4a9-5558-4192-8192-0a0568c00426",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:6441c4a9-5558-4192-8192-0a0568c00426/Porites_divaricata-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:6441c4a9-5558-4192-8192-0a0568c00426/resources/Porites_divaricata-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:6441c4a9-5558-4192-8192-0a0568c00426/resources/Porites_divaricata-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites duerdeni",
+"kind": "coral",
+"package": "3d_package:369f109c-b99c-48c2-95b0-35b17addd015",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:369f109c-b99c-48c2-95b0-35b17addd015/Porites_duerdeni-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:369f109c-b99c-48c2-95b0-35b17addd015/resources/Porites_duerdeni-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:369f109c-b99c-48c2-95b0-35b17addd015/resources/Porites_duerdeni-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites erosa",
+"kind": "coral",
+"package": "3d_package:bf3353a5-0448-4867-8ccf-4eea646692f5",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:bf3353a5-0448-4867-8ccf-4eea646692f5/Porites_erosa-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:bf3353a5-0448-4867-8ccf-4eea646692f5/resources/Porites_erosa-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:bf3353a5-0448-4867-8ccf-4eea646692f5/resources/Porites_erosa-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites evermanni",
+"kind": "coral",
+"package": "3d_package:ec5c2bde-4069-4150-a85b-91bdd4851a8d",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:ec5c2bde-4069-4150-a85b-91bdd4851a8d/Porites_evermanni-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:ec5c2bde-4069-4150-a85b-91bdd4851a8d/resources/Porites_evermanni-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:ec5c2bde-4069-4150-a85b-91bdd4851a8d/resources/Porites_evermanni-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites favosa",
+"kind": "coral",
+"package": "3d_package:de68502d-f383-4dad-a9c4-9dde39c14750",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:de68502d-f383-4dad-a9c4-9dde39c14750/Porites_favosa-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:de68502d-f383-4dad-a9c4-9dde39c14750/resources/Porites_favosa-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:de68502d-f383-4dad-a9c4-9dde39c14750/resources/Porites_favosa-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites fragosa",
+"kind": "coral",
+"package": "3d_package:4ed3cf31-2520-4313-aed6-6cdf8b164118",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:4ed3cf31-2520-4313-aed6-6cdf8b164118/Porites_fragosa-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:4ed3cf31-2520-4313-aed6-6cdf8b164118/resources/Porites_fragosa-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:4ed3cf31-2520-4313-aed6-6cdf8b164118/resources/Porites_fragosa-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites gibsonhilli",
+"kind": "coral",
+"package": "3d_package:37e90fa9-8c56-464f-9d45-beeaa8c00fd9",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:37e90fa9-8c56-464f-9d45-beeaa8c00fd9/Porites_gibsonhilli-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:37e90fa9-8c56-464f-9d45-beeaa8c00fd9/resources/Porites_gibsonhilli-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:37e90fa9-8c56-464f-9d45-beeaa8c00fd9/resources/Porites_gibsonhilli-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites haddoni",
+"kind": "coral",
+"package": "3d_package:c004557e-c233-48fc-ace3-8a4916796060",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:c004557e-c233-48fc-ace3-8a4916796060/Porites_haddoni-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:c004557e-c233-48fc-ace3-8a4916796060/resources/Porites_haddoni-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:c004557e-c233-48fc-ace3-8a4916796060/resources/Porites_haddoni-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites lichen",
+"kind": "coral",
+"package": "3d_package:5cefaa5e-556c-44df-bcc9-cf05c385ca04",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:5cefaa5e-556c-44df-bcc9-cf05c385ca04/Porites_lichen-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:5cefaa5e-556c-44df-bcc9-cf05c385ca04/resources/Porites_lichen-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:5cefaa5e-556c-44df-bcc9-cf05c385ca04/resources/Porites_lichen-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites limosa",
+"kind": "coral",
+"package": "3d_package:058ae7ba-b32b-4b61-82ab-c4a21698ba00",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:058ae7ba-b32b-4b61-82ab-c4a21698ba00/Porites_limosa-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:058ae7ba-b32b-4b61-82ab-c4a21698ba00/resources/Porites_limosa-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:058ae7ba-b32b-4b61-82ab-c4a21698ba00/resources/Porites_limosa-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites lobata",
+"kind": "coral",
+"package": "3d_package:010228bb-75de-4fff-a848-c70584ce1087",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:010228bb-75de-4fff-a848-c70584ce1087/USNM_646-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:010228bb-75de-4fff-a848-c70584ce1087/resources/usnm_646-full_resolution-obj_std.zip",
+"full_obj_bytes": 655365062,
+"glb": "https://3d-api.si.edu/content/document/3d_package:010228bb-75de-4fff-a848-c70584ce1087/resources/usnm_646-100k-2048_std.glb",
+"glb_bytes": 4795736
+},
+{
+"title": "Porites lobata centralis",
+"kind": "coral",
+"package": "3d_package:b979a3f8-64bf-4d83-ac76-e67d126a94be",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:b979a3f8-64bf-4d83-ac76-e67d126a94be/Porites_lobata_centralis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:b979a3f8-64bf-4d83-ac76-e67d126a94be/resources/Porites_lobata_centralis-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:b979a3f8-64bf-4d83-ac76-e67d126a94be/resources/Porites_lobata_centralis-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites lobata centralis",
+"kind": "coral",
+"package": "3d_package:735652ff-f52e-40eb-b046-c5ca87435fc8",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:735652ff-f52e-40eb-b046-c5ca87435fc8/Porites_lobata_centralis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:735652ff-f52e-40eb-b046-c5ca87435fc8/resources/Porites_lobata_centralis-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:735652ff-f52e-40eb-b046-c5ca87435fc8/resources/Porites_lobata_centralis-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites lobata centralis",
+"kind": "coral",
+"package": "3d_package:ca57f360-c730-4c08-91b5-dbe8dd7c2360",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:ca57f360-c730-4c08-91b5-dbe8dd7c2360/Porites_lobata_centralis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:ca57f360-c730-4c08-91b5-dbe8dd7c2360/resources/Porites_lobata_centralis-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:ca57f360-c730-4c08-91b5-dbe8dd7c2360/resources/Porites_lobata_centralis-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites lobata parvicalyx",
+"kind": "coral",
+"package": "3d_package:e5536cfe-4d90-4c7a-bbc4-878b37ecded1",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:e5536cfe-4d90-4c7a-bbc4-878b37ecded1/Porites_lobata_parvicalyx-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:e5536cfe-4d90-4c7a-bbc4-878b37ecded1/resources/Porites_lobata_parvicalyx-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:e5536cfe-4d90-4c7a-bbc4-878b37ecded1/resources/Porites_lobata_parvicalyx-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites mayeri",
+"kind": "coral",
+"package": "3d_package:f4d730a9-f779-4f89-a82c-970458773600",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:f4d730a9-f779-4f89-a82c-970458773600/Porites_mayeri-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:f4d730a9-f779-4f89-a82c-970458773600/resources/Porites_mayeri-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:f4d730a9-f779-4f89-a82c-970458773600/resources/Porites_mayeri-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites monticulosa",
+"kind": "coral",
+"package": "3d_package:32cb1ed0-3d3d-40d7-856f-8d3c599ca0fc",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:32cb1ed0-3d3d-40d7-856f-8d3c599ca0fc/USNM_664-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:32cb1ed0-3d3d-40d7-856f-8d3c599ca0fc/resources/usnm_664-100k-2048_std.glb",
+"glb_bytes": 4678352,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:32cb1ed0-3d3d-40d7-856f-8d3c599ca0fc/resources/usnm_664-full_resolution-obj_std.zip",
+"full_obj_bytes": 575667432
+},
+{
+"title": "Porites murrayensis",
+"kind": "coral",
+"package": "3d_package:4cd66f95-eacb-4602-99b8-83d0b4e45555",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:4cd66f95-eacb-4602-99b8-83d0b4e45555/Porites_murrayensis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:4cd66f95-eacb-4602-99b8-83d0b4e45555/resources/Porites_murrayensis-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:4cd66f95-eacb-4602-99b8-83d0b4e45555/resources/Porites_murrayensis-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites nigrescens mucronata",
+"kind": "coral",
+"package": "3d_package:61250525-33d6-4465-8afd-8b1aba9934f5",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:61250525-33d6-4465-8afd-8b1aba9934f5/Porites_nigrescens_mucronata-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:61250525-33d6-4465-8afd-8b1aba9934f5/resources/Porites_nigrescens_mucronata-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:61250525-33d6-4465-8afd-8b1aba9934f5/resources/Porites_nigrescens_mucronata-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites studeri",
+"kind": "coral",
+"package": "3d_package:8b2d66c0-5270-4759-bc61-fb85c9b7d1c2",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:8b2d66c0-5270-4759-bc61-fb85c9b7d1c2/Porites_studeri-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:8b2d66c0-5270-4759-bc61-fb85c9b7d1c2/resources/Porites_studeri-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:8b2d66c0-5270-4759-bc61-fb85c9b7d1c2/resources/Porites_studeri-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites sverdrupi",
+"kind": "coral",
+"package": "3d_package:ff1c3f90-e1a0-4519-9b43-6047b7419811",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:ff1c3f90-e1a0-4519-9b43-6047b7419811/Porites_sverdrupi-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:ff1c3f90-e1a0-4519-9b43-6047b7419811/resources/Porites_sverdrupi-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:ff1c3f90-e1a0-4519-9b43-6047b7419811/resources/Porites_sverdrupi-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Porites tenuis",
+"kind": "coral",
+"package": "3d_package:703134b0-9284-424f-9b6a-f2dbee9a9069",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:703134b0-9284-424f-9b6a-f2dbee9a9069/Porites_tenuis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:703134b0-9284-424f-9b6a-f2dbee9a9069/resources/Porites_tenuis-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:703134b0-9284-424f-9b6a-f2dbee9a9069/resources/Porites_tenuis-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Pourtalosmilia conferta",
+"kind": "coral",
+"package": "3d_package:eae76471-9357-4426-8362-4e3c933602fc",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:eae76471-9357-4426-8362-4e3c933602fc/Pourtalosmilia_conferta-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:eae76471-9357-4426-8362-4e3c933602fc/resources/Pourtalosmilia_conferta-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:eae76471-9357-4426-8362-4e3c933602fc/resources/Pourtalosmilia_conferta-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Primnoa resedaeformis",
+"kind": "coral",
+"package": "3d_package:6fffe797-4ee4-42a0-9812-b30f0e7ea832",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:6fffe797-4ee4-42a0-9812-b30f0e7ea832/Primnoa_resedaeformis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:6fffe797-4ee4-42a0-9812-b30f0e7ea832/resources/Primnoa_resedaeformis-150k-4096_std.glb",
+"glb_bytes": 10866432,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:6fffe797-4ee4-42a0-9812-b30f0e7ea832/resources/Primnoa_resedaeformis-full_resolution-obj_std.zip",
+"full_obj_bytes": 115866491
+},
+{
+"title": "Prionastraea spectabilis",
+"kind": "coral",
+"package": "3d_package:d5bea90f-8442-4f59-815e-88c63671c7c9",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:d5bea90f-8442-4f59-815e-88c63671c7c9/Prionastraea_spectabilis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:d5bea90f-8442-4f59-815e-88c63671c7c9/resources/Prionastraea_spectabilis-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:d5bea90f-8442-4f59-815e-88c63671c7c9/resources/Prionastraea_spectabilis-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Psammocora columna",
+"kind": "coral",
+"package": "3d_package:1cc58b54-3543-44d7-9fec-6aa89a74c087",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:1cc58b54-3543-44d7-9fec-6aa89a74c087/usnm_188-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:1cc58b54-3543-44d7-9fec-6aa89a74c087/resources/usnm_188-full_resolution-obj_std.zip",
+"full_obj_bytes": 680293678,
+"glb": "https://3d-api.si.edu/content/document/3d_package:1cc58b54-3543-44d7-9fec-6aa89a74c087/resources/usnm_188-100k-2048_std.glb",
+"glb_bytes": 5390640
+},
+{
+"title": "Psammocora exesa",
+"kind": "coral",
+"package": "3d_package:54a8042d-de98-42f5-972c-8d33fb37a9b7",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:54a8042d-de98-42f5-972c-8d33fb37a9b7/Psammocora_exesa-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:54a8042d-de98-42f5-972c-8d33fb37a9b7/resources/Psammocora_exesa-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:54a8042d-de98-42f5-972c-8d33fb37a9b7/resources/Psammocora_exesa-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Psammocora fossata",
+"kind": "coral",
+"package": "3d_package:0b59a201-3075-4ca8-b8e1-8cc7589f2df9",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:0b59a201-3075-4ca8-b8e1-8cc7589f2df9/Psammocora_fossata-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:0b59a201-3075-4ca8-b8e1-8cc7589f2df9/resources/Psammocora_fossata-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:0b59a201-3075-4ca8-b8e1-8cc7589f2df9/resources/Psammocora_fossata-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Psammocora frondosa",
+"kind": "coral",
+"package": "3d_package:b239bc97-5f6a-4303-aa02-224201fd1b33",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:b239bc97-5f6a-4303-aa02-224201fd1b33/Psammocora_frondosa-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:b239bc97-5f6a-4303-aa02-224201fd1b33/resources/Psammocora_frondosa-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:b239bc97-5f6a-4303-aa02-224201fd1b33/resources/Psammocora_frondosa-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Psammocora frondosa",
+"kind": "coral",
+"package": "3d_package:4e712dad-b8f7-44aa-8430-1cc3f818a574",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:4e712dad-b8f7-44aa-8430-1cc3f818a574/Psammocora_frondosa-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:4e712dad-b8f7-44aa-8430-1cc3f818a574/resources/Psammocora_frondosa-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:4e712dad-b8f7-44aa-8430-1cc3f818a574/resources/Psammocora_frondosa-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Pseudodiploria strigosa",
+"kind": "coral",
+"package": "3d_package:73f73a61-1b87-4dfd-a031-619778b826c0",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:73f73a61-1b87-4dfd-a031-619778b826c0/USNM_1137708-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:73f73a61-1b87-4dfd-a031-619778b826c0/resources/usnm_1137708-100k-4096_std.glb",
+"glb_bytes": 13587820,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:73f73a61-1b87-4dfd-a031-619778b826c0/resources/usnm_1137708-full_resolution-obj_std.zip",
+"full_obj_bytes": 681549928
+},
+{
+"title": "Rhizosmilia robusta",
+"kind": "coral",
+"package": "3d_package:4d6d764b-ffd8-417f-8a71-3e59e8cc665a",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:4d6d764b-ffd8-417f-8a71-3e59e8cc665a/Rhizosmilia_robusta-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:4d6d764b-ffd8-417f-8a71-3e59e8cc665a/resources/Rhizosmilia_robusta-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:4d6d764b-ffd8-417f-8a71-3e59e8cc665a/resources/Rhizosmilia_robusta-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Scolymia australis",
+"kind": "coral",
+"package": "3d_package:46322c16-a04a-477c-b540-50e9ddf9e9d0",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:46322c16-a04a-477c-b540-50e9ddf9e9d0/usnm_79493-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:46322c16-a04a-477c-b540-50e9ddf9e9d0/resources/usnm_79493-100k-2048_std.glb",
+"glb_bytes": 7017352,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:46322c16-a04a-477c-b540-50e9ddf9e9d0/resources/usnm_79493-full_resolution-obj_std.zip",
+"full_obj_bytes": 705670356
+},
+{
+"title": "Scolymia lacera",
+"kind": "coral",
+"package": "3d_package:6633f11d-459e-43c1-8e76-d928277282a7",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:6633f11d-459e-43c1-8e76-d928277282a7/Scolymia_lacera-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:6633f11d-459e-43c1-8e76-d928277282a7/resources/Scolymia_lacera-150k-4096_std.glb",
+"glb_bytes": 10934256,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:6633f11d-459e-43c1-8e76-d928277282a7/resources/Scolymia_lacera-full_resolution-obj_std.zip",
+"full_obj_bytes": 155540881
+},
+{
+"title": "Seriatopora hystrix",
+"kind": "coral",
+"package": "3d_package:4313ff92-0816-476e-aa74-46f296f10074",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:4313ff92-0816-476e-aa74-46f296f10074/p0-Part-100k-4096.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:4313ff92-0816-476e-aa74-46f296f10074/resources/usnm_346-full_resolution-obj.zip",
+"full_obj_bytes": 793144780,
+"glb": "https://3d-api.si.edu/content/document/3d_package:4313ff92-0816-476e-aa74-46f296f10074/resources/usnm_346-01-100k-web.glb",
+"glb_bytes": 22703300
+},
+{
+"title": "Siderastrea glynni",
+"kind": "coral",
+"package": "3d_package:ea3db9bf-aefe-4e27-8384-f637fc3296c8",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:ea3db9bf-aefe-4e27-8384-f637fc3296c8/Siderastrea_glynni-150k-4096-high.glb"
+},
+{
+"title": "Sideropora mordax",
+"kind": "coral",
+"package": "3d_package:089a5531-45c5-4306-9842-02966d94db1d",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:089a5531-45c5-4306-9842-02966d94db1d/USNM_344-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:089a5531-45c5-4306-9842-02966d94db1d/resources/USNM_344-full_resolution-obj_std.zip",
+"full_obj_bytes": 672415257,
+"glb": "https://3d-api.si.edu/content/document/3d_package:089a5531-45c5-4306-9842-02966d94db1d/resources/usnm_344-100k-2048_std.glb",
+"glb_bytes": 4567472
+},
+{
+"title": "Solenosmilia australis",
+"kind": "coral",
+"package": "3d_package:5c4e143e-7177-494a-a072-38d2b4ed2408",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:5c4e143e-7177-494a-a072-38d2b4ed2408/Solenosmilia_australis-150k-4096-high.glb"
+},
+{
+"title": "Solenosmilia variabilis",
+"kind": "coral",
+"package": "3d_package:2598439a-5989-442c-a124-54e54a5fcfa5",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:2598439a-5989-442c-a124-54e54a5fcfa5/Solenosmilia_variabilis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:2598439a-5989-442c-a124-54e54a5fcfa5/resources/Solenosmilia_variabilis-150k-4096_std.glb",
+"glb_bytes": 11103884,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:2598439a-5989-442c-a124-54e54a5fcfa5/resources/Solenosmilia_variabilis-full_resolution-obj_std.zip",
+"full_obj_bytes": 180421900
+},
+{
+"title": "Stephanocyathus diadema",
+"kind": "coral",
+"package": "3d_package:ac456d1f-71a3-449e-80d1-528c9e6d5e2e",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:ac456d1f-71a3-449e-80d1-528c9e6d5e2e/Stephanocyathus_diadema-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:ac456d1f-71a3-449e-80d1-528c9e6d5e2e/resources/Stephanocyathus_diadema-150k-4096_std.glb",
+"glb_bytes": 9551356,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:ac456d1f-71a3-449e-80d1-528c9e6d5e2e/resources/Stephanocyathus_diadema-full_resolution-obj_std.zip",
+"full_obj_bytes": 82660257
+},
+{
+"title": "Stylaster alaskanus",
+"kind": "coral",
+"package": "3d_package:83043304-8a8b-4d49-af51-9ddc323b5c91",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:83043304-8a8b-4d49-af51-9ddc323b5c91/usnm_1122454-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:83043304-8a8b-4d49-af51-9ddc323b5c91/resources/usnm_1122454-full_resolution-obj_std.zip",
+"full_obj_bytes": 659584769,
+"glb": "https://3d-api.si.edu/content/document/3d_package:83043304-8a8b-4d49-af51-9ddc323b5c91/resources/usnm_1122454-100k-2048_std.glb",
+"glb_bytes": 6646624
+},
+{
+"title": "Stylaster brochi",
+"kind": "coral",
+"package": "3d_package:86591cb1-4b38-4dde-9554-aa9e7d0ba68b",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:86591cb1-4b38-4dde-9554-aa9e7d0ba68b/usnm_1122540-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:86591cb1-4b38-4dde-9554-aa9e7d0ba68b/resources/usnm_1122540-full_resolution-obj_std.zip",
+"full_obj_bytes": 534035758,
+"glb": "https://3d-api.si.edu/content/document/3d_package:86591cb1-4b38-4dde-9554-aa9e7d0ba68b/resources/usnm_1122540-100k-2048_std.glb",
+"glb_bytes": 6089856
+},
+{
+"title": "Stylaster sanguineus",
+"kind": "coral",
+"package": "3d_package:6e2f027e-f89b-484b-b6c8-4a8df886ba8b",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:6e2f027e-f89b-484b-b6c8-4a8df886ba8b/USNM_76600-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:6e2f027e-f89b-484b-b6c8-4a8df886ba8b/resources/usnm_76600-full_resolution-obj_std.zip",
+"full_obj_bytes": 309202815,
+"glb": "https://3d-api.si.edu/content/document/3d_package:6e2f027e-f89b-484b-b6c8-4a8df886ba8b/resources/usnm_76600-100k-2048_std.glb",
+"glb_bytes": 6329620
+},
+{
+"title": "Stylaster sanguineus: Detail View",
+"kind": "coral",
+"package": "3d_package:21ff6c53-0946-4f27-8b81-48ce2fc69403",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:21ff6c53-0946-4f27-8b81-48ce2fc69403/USNM_76600-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:21ff6c53-0946-4f27-8b81-48ce2fc69403/resources/USNM_76660_macro-full_resolution-obj_std.zip",
+"full_obj_bytes": 244162642,
+"glb": "https://3d-api.si.edu/content/document/3d_package:21ff6c53-0946-4f27-8b81-48ce2fc69403/resources/USNM_76660_macro-100k-2048_std.glb",
+"glb_bytes": 5074948
+},
+{
+"title": "Stylaster verrillii",
+"kind": "coral",
+"package": "3d_package:d28c1233-8a08-41e5-a23f-6635b043bb69",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:d28c1233-8a08-41e5-a23f-6635b043bb69/usnm_1027819-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:d28c1233-8a08-41e5-a23f-6635b043bb69/resources/usnm_1027819-full_resolution-obj_std.zip",
+"full_obj_bytes": 161573772,
+"glb": "https://3d-api.si.edu/content/document/3d_package:d28c1233-8a08-41e5-a23f-6635b043bb69/resources/usnm_1027819-100k-2048_std.glb",
+"glb_bytes": 4291260
+},
+{
+"title": "Thesea rubra",
+"kind": "coral",
+"package": "3d_package:26c5a051-0833-4de0-8e9a-65328366a4ea",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:26c5a051-0833-4de0-8e9a-65328366a4ea/Thesea_rubra-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:26c5a051-0833-4de0-8e9a-65328366a4ea/resources/Thesea_rubra-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:26c5a051-0833-4de0-8e9a-65328366a4ea/resources/Thesea_rubra-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Tubipora musica",
+"kind": "coral",
+"package": "3d_package:6efd0a97-ef3c-4903-a48c-acb6055d5130",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:6efd0a97-ef3c-4903-a48c-acb6055d5130/USNM_558-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:6efd0a97-ef3c-4903-a48c-acb6055d5130/resources/usnm_558-full_resolution-obj_std.zip",
+"full_obj_bytes": 771978627,
+"glb": "https://3d-api.si.edu/content/document/3d_package:6efd0a97-ef3c-4903-a48c-acb6055d5130/resources/usnm_558-100k-2048_std.glb",
+"glb_bytes": 5399360
+},
+{
+"title": "Acanthaster brevispinus",
+"kind": "reef_invert",
+"package": "3d_package:50a5728c-75c3-4341-80b8-e08764f37ed9",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:50a5728c-75c3-4341-80b8-e08764f37ed9/Acanthaster_brevispinus-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:50a5728c-75c3-4341-80b8-e08764f37ed9/resources/Acanthaster_brevispinus-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:50a5728c-75c3-4341-80b8-e08764f37ed9/resources/Acanthaster_brevispinus-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Astrophyton muricatum",
+"kind": "reef_invert",
+"package": "3d_package:220b1acf-257e-4362-b6e0-fd6c24d58f22",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:220b1acf-257e-4362-b6e0-fd6c24d58f22/Astrophyton_muricatum-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:220b1acf-257e-4362-b6e0-fd6c24d58f22/resources/Astrophyton_muricatum-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:220b1acf-257e-4362-b6e0-fd6c24d58f22/resources/Astrophyton_muricatum-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Cidaris blakei",
+"kind": "reef_invert",
+"package": "3d_package:5a1b80ef-55a3-4c04-9376-45b441f09c6c",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:5a1b80ef-55a3-4c04-9376-45b441f09c6c/Cidaris_blakei-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:5a1b80ef-55a3-4c04-9376-45b441f09c6c/resources/Cidaris_blakei-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:5a1b80ef-55a3-4c04-9376-45b441f09c6c/resources/Cidaris_blakei-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Culcita novaeguineae",
+"kind": "reef_invert",
+"package": "3d_package:034b522e-a105-4b95-b2b5-fdb724f537f6",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:034b522e-a105-4b95-b2b5-fdb724f537f6/Culcita_novaeguineae-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:034b522e-a105-4b95-b2b5-fdb724f537f6/resources/Culcita_novaeguineae-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:034b522e-a105-4b95-b2b5-fdb724f537f6/resources/Culcita_novaeguineae-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Endoxocrinus parrae",
+"kind": "reef_invert",
+"package": "3d_package:c6826906-381b-4d2b-881f-c01e3207e9ad",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:c6826906-381b-4d2b-881f-c01e3207e9ad/Endoxocrinus_parrae-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:c6826906-381b-4d2b-881f-c01e3207e9ad/resources/Endoxocrinus_parrae-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:c6826906-381b-4d2b-881f-c01e3207e9ad/resources/Endoxocrinus_parrae-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Goniaster tessellatus",
+"kind": "reef_invert",
+"package": "3d_package:3ee61b79-2c99-425e-9d81-1b5f8da4c71f",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:3ee61b79-2c99-425e-9d81-1b5f8da4c71f/Goniaster_tessellatus-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:3ee61b79-2c99-425e-9d81-1b5f8da4c71f/resources/Goniaster_tessellatus-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:3ee61b79-2c99-425e-9d81-1b5f8da4c71f/resources/Goniaster_tessellatus-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Linckia laevigata",
+"kind": "reef_invert",
+"package": "3d_package:aff2c3e5-e909-4c18-87ce-8390bac19186",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:aff2c3e5-e909-4c18-87ce-8390bac19186/usnm_e15868-150k-4096-high.glb",
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:aff2c3e5-e909-4c18-87ce-8390bac19186/resources/usnm_e15868-full_resolution-obj_std.zip",
+"full_obj_bytes": 104025901,
+"glb": "https://3d-api.si.edu/content/document/3d_package:aff2c3e5-e909-4c18-87ce-8390bac19186/resources/usnm_e15868-100k-4096_std.glb",
+"glb_bytes": 5083556
+},
+{
+"title": "Lopha cristagalli",
+"kind": "reef_invert",
+"package": "3d_package:5c0ef0da-4d7c-4b86-b27a-b95a92310c83",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:5c0ef0da-4d7c-4b86-b27a-b95a92310c83/Lopha_cristagalli-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:5c0ef0da-4d7c-4b86-b27a-b95a92310c83/resources/Lopha_cristagalli-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:5c0ef0da-4d7c-4b86-b27a-b95a92310c83/resources/Lopha_cristagalli-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Lopha cristagalli",
+"kind": "reef_invert",
+"package": "3d_package:9fee6d66-8ad5-49d4-b257-2409aa0397e9",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:9fee6d66-8ad5-49d4-b257-2409aa0397e9/Lopha_cristagalli-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:9fee6d66-8ad5-49d4-b257-2409aa0397e9/resources/Lopha_cristagalli-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:9fee6d66-8ad5-49d4-b257-2409aa0397e9/resources/Lopha_cristagalli-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Panulirus longipes",
+"kind": "reef_invert",
+"package": "3d_package:baa516b6-ecff-480d-b93e-591dd7ce49c2",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:baa516b6-ecff-480d-b93e-591dd7ce49c2/USNM_105728-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:baa516b6-ecff-480d-b93e-591dd7ce49c2/resources/usnm_105728-100k-2048_std.glb",
+"glb_bytes": 5150532,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:baa516b6-ecff-480d-b93e-591dd7ce49c2/resources/usnm_105728-full_resolution-obj_std.zip",
+"full_obj_bytes": 887949180
+},
+{
+"title": "Plagiobrissus grandis",
+"kind": "reef_invert",
+"package": "3d_package:016da88d-1ec4-4df4-a72f-e3557131ec7a",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:016da88d-1ec4-4df4-a72f-e3557131ec7a/Plagiobrissus_grandis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:016da88d-1ec4-4df4-a72f-e3557131ec7a/resources/Plagiobrissus_grandis-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:016da88d-1ec4-4df4-a72f-e3557131ec7a/resources/Plagiobrissus_grandis-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Spondylus americanus",
+"kind": "reef_invert",
+"package": "3d_package:05b86c6e-788c-4517-9702-bb01d292d990",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:05b86c6e-788c-4517-9702-bb01d292d990/Spondylus_americanus-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:05b86c6e-788c-4517-9702-bb01d292d990/resources/Spondylus_americanus-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:05b86c6e-788c-4517-9702-bb01d292d990/resources/Spondylus_americanus-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Spondylus regius",
+"kind": "reef_invert",
+"package": "3d_package:fa18b8b6-b717-410b-babe-1e892cf25735",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:fa18b8b6-b717-410b-babe-1e892cf25735/Spondylus_regius-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:fa18b8b6-b717-410b-babe-1e892cf25735/resources/Spondylus_regius-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:fa18b8b6-b717-410b-babe-1e892cf25735/resources/Spondylus_regius-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Tridacna (Flodacna) squamosa",
+"kind": "reef_invert",
+"package": "3d_package:701a39f3-c97a-4951-9de4-1125229eb703",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:701a39f3-c97a-4951-9de4-1125229eb703/usnm_1444w-20m-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:701a39f3-c97a-4951-9de4-1125229eb703/resources/usnm_1444w-100k-2048_std.glb",
+"glb_bytes": 4911028,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:701a39f3-c97a-4951-9de4-1125229eb703/resources/usnm_1444w-full_resolution-obj_std.zip",
+"full_obj_bytes": 1165615809
+},
+{
+"title": "Chonelasma oreia",
+"kind": "sponge",
+"package": "3d_package:ea941ed0-326b-4c21-b9d4-e03a07495453",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:ea941ed0-326b-4c21-b9d4-e03a07495453/Chonelasma_oreia-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:ea941ed0-326b-4c21-b9d4-e03a07495453/resources/Chonelasma_oreia-150k-4096_std.glb",
+"glb_bytes": null,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:ea941ed0-326b-4c21-b9d4-e03a07495453/resources/Chonelasma_oreia-full_resolution-obj_std.zip",
+"full_obj_bytes": null
+},
+{
+"title": "Pachastrella dilifera",
+"kind": "sponge",
+"package": "3d_package:43e1864a-bd56-4efe-b42d-b5954d01adf9",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:43e1864a-bd56-4efe-b42d-b5954d01adf9/Pachastrella_dilifera-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:43e1864a-bd56-4efe-b42d-b5954d01adf9/resources/Pachastrella_dilifera-150k-4096_std.glb",
+"glb_bytes": 6943320,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:43e1864a-bd56-4efe-b42d-b5954d01adf9/resources/Pachastrella_dilifera-full_resolution-obj_std.zip",
+"full_obj_bytes": 76070111
+},
+{
+"title": "Spongia graminea tampa",
+"kind": "sponge",
+"package": "3d_package:89605c8a-2341-4e46-9868-95ad6f1c9bf4",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:89605c8a-2341-4e46-9868-95ad6f1c9bf4/Spongia_graminea_tampa-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:89605c8a-2341-4e46-9868-95ad6f1c9bf4/resources/Spongia_graminea_tampa-150k-4096_std.glb",
+"glb_bytes": 13171992,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:89605c8a-2341-4e46-9868-95ad6f1c9bf4/resources/Spongia_graminea_tampa-full_resolution-obj_std.zip",
+"full_obj_bytes": 258224712
+},
+{
+"title": "Teichaxinella morchella",
+"kind": "sponge",
+"package": "3d_package:865998bb-fc37-41e7-a74f-b32fb0007c4f",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:865998bb-fc37-41e7-a74f-b32fb0007c4f/Teichaxinella_morchella-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:865998bb-fc37-41e7-a74f-b32fb0007c4f/resources/Teichaxinella_morchella-150k-4096_std.glb",
+"glb_bytes": 12178672,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:865998bb-fc37-41e7-a74f-b32fb0007c4f/resources/Teichaxinella_morchella-full_resolution-obj_std.zip",
+"full_obj_bytes": 198187482
+},
+{
+"title": "Tretodictyum amchitkensis",
+"kind": "sponge",
+"package": "3d_package:058af3cf-e829-4107-b1e6-6760938bc854",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:058af3cf-e829-4107-b1e6-6760938bc854/Tretodictyum_amchitkensis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:058af3cf-e829-4107-b1e6-6760938bc854/resources/Tretodictyum_amchitkensis-150k-4096_std.glb",
+"glb_bytes": 9319132,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:058af3cf-e829-4107-b1e6-6760938bc854/resources/Tretodictyum_amchitkensis-full_resolution-obj_std.zip",
+"full_obj_bytes": 147133895
+},
+{
+"title": "Xestospongia rosariensis",
+"kind": "sponge",
+"package": "3d_package:bd11b502-a785-4bf7-8368-15e866c5052e",
+"web_high_glb": "https://3d-api.si.edu/content/document/3d_package:bd11b502-a785-4bf7-8368-15e866c5052e/Xestospongia_rosariensis-150k-4096-high.glb",
+"glb": "https://3d-api.si.edu/content/document/3d_package:bd11b502-a785-4bf7-8368-15e866c5052e/resources/Xestospongia_rosariensis-150k-4096_std.glb",
+"glb_bytes": 7344200,
+"full_obj_zip": "https://3d-api.si.edu/content/document/3d_package:bd11b502-a785-4bf7-8368-15e866c5052e/resources/Xestospongia_rosariensis-full_resolution-obj_std.zip",
+"full_obj_bytes": 99108320
+}
+]
+}

@@ -102,6 +102,7 @@ class FrameCtx:
     # this frame's scene sources (the engine resets them per frame): rendered, held (rate_div) and the largest div
     drawn: int = 0
     held: int = 0
+    same: int = 0           # drawn, but with no new picture to draw (a scene fed from outside says so: source.fresh)
     div: int = 1
     step: int = 1           # frame ids per output slot (2: the degradation controller's fps step, 60 -> 30)
     rate_floor: int = 1     # the degradation controller's floor under every scene's rate_div (2: every 2nd slot)
@@ -240,6 +241,8 @@ class SourceLayer(Layer):
                 fc.timer.end(tok)
         self.n_rendered = fc.n
         fc.drawn += 1
+        if not getattr(self.source, "fresh", True):
+            fc.same += 1
         fc.div = max(fc.div, div)
         if dst is not out:
             fc.ops.copy(dst, out)

@@ -47,7 +47,7 @@ Then, from the repo root, each as `~/.venvs/sm-aquarium/bin/python -m aquarium.t
 | 2. Assets | copy the workspace's `assets/` (2.2 GB) and `scene/` from the laptop | Quicker than rebuilding, and skips step 3 |
 | 3. Or rebuild them | `fetch_assets`, `assets_scans` [bpy], `make_corals`, `assets_fish`, `assets_sketchfab` [bpy], `make_environment`, `make_portal` [bpy], `reef_mesh`, `layout` | In this order. `assets_sketchfab` needs the key from section 1 |
 | 4. Our plug-in | `unreal_build` | About 2 minutes the first time |
-| 5. The scene | `unreal_server start`, then `import`, `materials`, `level`, `render --name check`, `stop` | The first picture lands in the workspace's `renders/unreal/check/` |
+| 5. The scene | `unreal_server start`, then `import`, `materials`, `level`, `render --name check`, `stop`; then `publish --no-restart` | The first picture lands in the workspace's `renders/unreal/check/` |
 | 6. Go live | `scripts/ctl start aquarium`; restart stream and room; `scripts/deploy-frontend` | The service starts Unreal itself when a screen asks |
 
 Don't copy the workspace's `toolchain`, `renders`, `engines` or `fake_*`, or the Unreal project's `Binaries`,

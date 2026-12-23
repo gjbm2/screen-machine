@@ -129,7 +129,8 @@
         "gallery",
         "live",
         "singalong",
-        "fireside"
+        "fireside",
+        "aquarium"
        ],
        "type": "string"
       },
@@ -145,7 +146,8 @@
        "gallery",
        "live",
        "singalong",
-       "fireside"
+       "fireside",
+       "aquarium"
       ],
       "type": "string",
       "x-ui": {
@@ -208,7 +210,8 @@
      "waves",
      "grid",
      "flask",
-     "flame"
+     "flame",
+     "fish"
     ],
     "type": "string",
     "x-ui": {
@@ -241,6 +244,52 @@
   "type": "object"
  },
  "modes": {
+  "aquarium": {
+   "description": "",
+   "entries": {
+    "page.vj.timed_reload": {
+     "from": "aquarium",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "page",
+     "store_if": [],
+     "value": true,
+     "verb": "set",
+     "words": "On"
+    },
+    "screens.vj": {
+     "from": "aquarium",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "screens",
+     "store_if": [],
+     "value": {
+      "live": {
+       "auto": false,
+       "profile": "hevc-1440p60",
+       "scene": "aquarium-reef",
+       "transitions": {
+        "in": "crossfade-3s",
+        "out": "crossfade-3s"
+       }
+      }
+     },
+     "verb": "set",
+     "words": "Live"
+    }
+   },
+   "icon": "fish",
+   "label": "Aquarium",
+   "on_enter": [],
+   "on_exit": [],
+   "on_room_page": "main",
+   "order": 4,
+   "voice": ""
+  },
   "fireside": {
    "description": "",
    "entries": {
@@ -472,7 +521,7 @@
   }
  },
  "put_back_max_age_s": null,
- "revision": "10ab3b422bfe",
+ "revision": "c35ef8b1cb13",
  "room_schema": {
   "properties": {
    "autopilot": {
@@ -520,7 +569,8 @@
      "gallery",
      "live",
      "singalong",
-     "fireside"
+     "fireside",
+     "aquarium"
     ],
     "type": "string",
     "x-ui": {
@@ -568,6 +618,11 @@
    "to": "fireside"
   },
   {
+   "from": null,
+   "rule": 0,
+   "to": "aquarium"
+  },
+  {
    "from": "gallery",
    "rule": 0,
    "to": "live"
@@ -581,6 +636,11 @@
    "from": "gallery",
    "rule": 0,
    "to": "fireside"
+  },
+  {
+   "from": "gallery",
+   "rule": 0,
+   "to": "aquarium"
   },
   {
    "from": "live",
@@ -598,6 +658,11 @@
    "to": "fireside"
   },
   {
+   "from": "live",
+   "rule": 0,
+   "to": "aquarium"
+  },
+  {
    "from": "singalong",
    "rule": 0,
    "to": "gallery"
@@ -613,6 +678,11 @@
    "to": "fireside"
   },
   {
+   "from": "singalong",
+   "rule": 0,
+   "to": "aquarium"
+  },
+  {
    "from": "fireside",
    "rule": 0,
    "to": "gallery"
@@ -626,6 +696,31 @@
    "from": "fireside",
    "rule": 0,
    "to": "singalong"
+  },
+  {
+   "from": "fireside",
+   "rule": 0,
+   "to": "aquarium"
+  },
+  {
+   "from": "aquarium",
+   "rule": 0,
+   "to": "gallery"
+  },
+  {
+   "from": "aquarium",
+   "rule": 0,
+   "to": "live"
+  },
+  {
+   "from": "aquarium",
+   "rule": 0,
+   "to": "singalong"
+  },
+  {
+   "from": "aquarium",
+   "rule": 0,
+   "to": "fireside"
   }
  ],
  "subsystem_order": [

@@ -89,6 +89,31 @@
           }
         }
       }
+    },
+    "aquarium": {
+      "label": "Aquarium",
+      "icon": "fish",
+      "_note": "A window onto a living reef: the renderer's aquarium scene and nothing else. No art director, no effects, nothing bound to the music. The lamps low, blue and steady.",
+      "state": {
+        "screens": {
+          "live": {
+            "scene": "aquarium-reef",
+            "auto": false,
+            "transitions": {
+              "in": "crossfade-3s",
+              "out": "crossfade-3s"
+            },
+            "profile": "hevc-1440p60"
+          }
+        },
+        "page": true,
+        "light.house-*": {
+          "set": {
+            "hex": "#2f7fd0",
+            "bri": 10
+          }
+        }
+      }
     }
   },
   "transitions": [

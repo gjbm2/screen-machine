@@ -26,6 +26,12 @@ interface HudView {
 
 const STALE_MS = 3000;
 
+type Hud = boolean | "fps"; // off, all the details, or the frame rate alone
+const HUDS = [
+  { value: "fps", label: "Frame rate on the screen", off: "New pictures a second, large, in the corner" },
+  { value: true, label: "Details on the screen", off: "Scene, effects, tempo, inputs and frame rate, drawn on the screen" },
+] as const;
+
 export function DetailsSwitch({
   api,
   screenId,
@@ -38,20 +44,14 @@ export function DetailsSwitch({
   className?: string;
 }) {
   const hud = screen.hud;
-  const [want, setWant] = useState<boolean | null>(null); // a tap not yet reflected in status
+  const [want, setWant] = useState<Hud | null>(null); // a tap not yet reflected in status
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
     if (want !== null && hud && hud.wanted === want) setWant(null);
   }, [hud, want]);
-  const wanted = want ?? !!hud?.wanted;
+  const wanted: Hud = want ?? hud?.wanted ?? false;
 
-  const line = !wanted
-    ? "Scene, effects, tempo, inputs and frame rate, drawn on the screen"
-    : hud?.applied
-      ? "On the screen now"
-      : "Shows when it goes live";
-
-  const toggle = (on: boolean) => {
+  const toggle = (on: Hud) => {
     setWant(on);
     setErr(null);
     api.setTargets({ [`diag.${screenId}`]: on }).catch((e) => {
@@ -61,14 +61,18 @@ export function DetailsSwitch({
   };
 
   return (
-    <div className={className} data-testid={`details-switch-${screenId}`}>
-      <label className="flex min-h-11 items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white px-3 py-1.5">
-        <span className="min-w-0">
-          <span className="block text-[15px] font-medium">Details on the screen</span>
-          <span className="block text-sm leading-snug text-muted-foreground">{line}</span>
-        </span>
-        <Switch aria-label="Details on the screen" checked={wanted} onCheckedChange={toggle} />
-      </label>
+    <div className={`space-y-2 ${className}`} data-testid={`details-switch-${screenId}`}>
+      {HUDS.map(({ value, label, off }) => (
+        <label key={label} className="flex min-h-11 items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white px-3 py-1.5">
+          <span className="min-w-0">
+            <span className="block text-[15px] font-medium">{label}</span>
+            <span className="block text-sm leading-snug text-muted-foreground">
+              {wanted !== value ? off : hud?.applied ? "On the screen now" : "Shows when it goes live"}
+            </span>
+          </span>
+          <Switch aria-label={label} checked={wanted === value} onCheckedChange={(on) => toggle(on ? value : false)} />
+        </label>
+      ))}
       {err && <p className="mt-1 text-sm text-rose-700">{err}</p>}
     </div>
   );

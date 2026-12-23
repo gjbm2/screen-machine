@@ -161,6 +161,16 @@ subclass with a `name` registers itself. Adding a scene = one file + (optionally
 v1 plug-ins: `image` (internal: anchors and targets; PNGs of any size are letterboxed on black),
 `solid`, `fractal_zoom`, `cut`, `crossfade` (sRGB-space blend, like CSS opacity).
 
+`aquarium` shows video from the aquarium service (docs/AQUARIUM.md). A screen on the scene holds a WebSocket to
+`ports.aquarium` (`$SM_AQUARIUM_URL` overrides it), which is what makes the service start Unreal; without the
+deployment's `aquarium` capability, or without a screen (thumbnails, fxtest), it does not connect and shows its poster.
+`plugins/_lib/aquarium_feed.py` reads HEVC access units and decodes them on NVDEC without a demuxer (`CreateDecoder`,
+hand-made `PacketData` with `ENDOFPICTURE`) into a ring of NV12 frames, one feed per screen, kept 20 s after its last
+reader; `Playout` picks the frame that is due, two behind the newest (up to four when decoding is uneven); the scene's one kernel scales, sharpens and
+crossfades. Poster: `$STREAM_STATE_DIR/aquarium/<exhibit>-<screen>.jpg`, written 10 s after going live, every 10
+minutes and when the feed closes. `scene_state` says what it is doing: `showing` (poster | live | holding | lost),
+`engine`, `why`, `eta_s`, `fps`, `decode_ms`, `depth`, `repeats`, `skips`, `jumps`, `lost`.
+
 ### Effects, live discovery, the library (14 Oct)
 
 * **Effects** (`plugins/effects/*.py`): a `plugins.base.Effect` or `plugins._lib.effect_base.Effect` subclass

@@ -202,7 +202,8 @@
      "waves",
      "grid",
      "flask",
-     "flame"
+     "flame",
+     "fish"
     ],
     "type": "string",
     "x-ui": {

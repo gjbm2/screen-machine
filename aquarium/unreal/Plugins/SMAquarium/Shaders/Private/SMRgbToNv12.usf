@@ -1,0 +1,42 @@
+// The tonemapped picture (R'G'B', already display-encoded) to BT.709 limited 4:2:0, 8 bits, chroma sited on the left
+// column of each pair and between its two rows: the siting that stream_service's clip decoder expects.
+#include "/Engine/Public/Platform.ush"
+
+Texture2D<float4> Picture;
+RWTexture2D<float> OutLuma;
+RWTexture2D<float2> OutChroma;
+int2 PictureSize;
+uint Frame;
+
+// interleaved gradient noise, moving each frame: half a code either way, so that dark blue water does not band
+float Dither(int2 At, float Shift)
+{
+	const float2 P = At + 5.588238 * float(Frame & 63) + Shift;
+	return (frac(52.9829189 * frac(dot(P, float2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
+}
+
+float3 Load(int2 At)
+{
+	return saturate(Picture.Load(int3(clamp(At, 0, PictureSize - 1), 0)).rgb);
+}
+
+[numthreads(8, 8, 1)]
+void MainCS(uint2 Id : SV_DispatchThreadID)
+{
+	const int2 Corner = int2(Id) * 2;
+	float3 Sum = 0.0;
+	for (int Row = 0; Row < 2; ++Row)
+	{
+		const float3 Before = Load(Corner + int2(-1, Row));
+		const float3 Even = Load(Corner + int2(0, Row));
+		const float3 Odd = Load(Corner + int2(1, Row));
+		Sum += Before + 2.0 * Even + Odd;
+		const float3 K = float3(0.2126, 0.7152, 0.0722);
+		OutLuma[Corner + int2(0, Row)] = (16.0 + 219.0 * dot(Even, K)) / 255.0 + Dither(Corner + int2(0, Row), 0.0);
+		OutLuma[Corner + int2(1, Row)] = (16.0 + 219.0 * dot(Odd, K)) / 255.0 + Dither(Corner + int2(1, Row), 0.0);
+	}
+	const float3 Mean = Sum / 8.0;
+	const float Cb = dot(Mean, float3(-0.114572, -0.385428, 0.5));
+	const float Cr = dot(Mean, float3(0.5, -0.454153, -0.045847));
+	OutChroma[Id] = (128.0 + 224.0 * float2(Cb, Cr)) / 255.0 + float2(Dither(Id, 17.0), Dither(Id, 41.0));
+}

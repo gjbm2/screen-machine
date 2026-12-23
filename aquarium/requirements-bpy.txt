@@ -1,0 +1,8 @@
+# ~/.venvs/sm-aquarium-bpy (Python 3.13, uv venv --python 3.13): Blender as a module, for the scans, the portal frame and previews
+bpy==5.3.1
+numpy
+scipy
+pillow
+trimesh
+PyYAML
+pytest

@@ -1,5 +1,5 @@
 {
   "screens": {
-    "vj": {"fps": 60}
+    "vj": {"encoder": "nvenc", "workers": "proc", "fps": 60}
   }
 }

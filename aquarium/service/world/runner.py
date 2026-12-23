@@ -1,0 +1,233 @@
+"""The world in a process of its own, 60 ticks a second (docs/AQUARIUM.md sections 2 and 3).
+
+    world = WorldRunner(scene_dir, seed)
+    world.on_state(send)        # send(message: bytes): one complete STATE message, header and all, on the runner's thread
+    world.start()
+    epoch, rows = world.roster()        # protocol.pack_roster(rows, epoch=epoch); send it before the first STATE
+    world.event("shark")
+    world.set_night(0.6)
+
+Slots are numbered through the whole cast: a STATE group's ``first slot`` and a ROSTER row's ``slot`` are the same
+numbers, and an animal's place in its species' pool is slot - first slot. The roster depends only on species.json and
+the seed. A child that dies is started again (its first message says every animal has teleported).
+
+World time is seconds since start() on CLOCK_MONOTONIC_RAW: ``world.now()``. Tick n is at n / 60 and is sent then.
+"""
+from __future__ import annotations
+
+import argparse
+import gc
+import json
+import logging
+import os
+import struct
+import subprocess
+import sys
+import threading
+import time
+from collections import deque
+from pathlib import Path
+
+from aquarium.service.world import EVENTS
+
+HZ = 60
+FRAME = struct.Struct("<IB")            # length, kind: what the child writes on its stdout
+STATE, REPORT = 0, 1
+MAX_CATCH_UP = 4                        # ticks run back to back; further behind than BEHIND_S, time jumps instead
+BEHIND_S = 0.5
+REPO = Path(__file__).resolve().parents[3]
+log = logging.getLogger("aquarium.world")
+
+
+def raw_clock() -> float:
+    return time.clock_gettime(time.CLOCK_MONOTONIC_RAW)
+
+
+class WorldRunner:
+    def __init__(self, scene_dir: Path, seed: int, views: list[dict] | None = None, night: float = 0.0):
+        """scene_dir: where the reef builder's reef_sdf.npz and reef.json are (<workspace>/scene).
+        views: the glass rectangles in use ({"eye", "ll", "lr", "ul"}, world metres); visitors come and go outside
+        all of them. Without any, one plain window. night: 0 day .. 1 night, as set_night()."""
+        from aquarium.service.world.cast import Cast
+        self.scene_dir, self.seed, self.views = Path(scene_dir), int(seed), views
+        self.cast = Cast(self.seed)
+        self.night = night
+        self.epoch = 1
+        self.t0 = 0.0
+        self._callbacks: list = []
+        self._child: subprocess.Popen | None = None
+        self._thread: threading.Thread | None = None
+        self._stopping = threading.Event()
+        self._lock = threading.Lock()
+        self._report: dict = {}
+        self._restarts, self._messages, self._last = 0, 0, 0.0
+
+    def start(self) -> None:
+        if self._thread and self._thread.is_alive():
+            return
+        self._stopping.clear()
+        self.t0 = raw_clock()
+        self._thread = threading.Thread(target=self._run, name="aquarium-world", daemon=True)
+        self._thread.start()
+
+    def now(self) -> float:
+        return raw_clock() - self.t0
+
+    def roster(self):
+        return self.epoch, self.cast.roster()
+
+    def species(self) -> list[dict]:
+        return self.cast.control_list()
+
+    def on_state(self, callback) -> None:
+        self._callbacks.append(callback)
+
+    def event(self, name: str) -> None:
+        """Ask for one now. A visitor already in the tank is not sent for twice; status() shows what is on."""
+        if name not in EVENTS:
+            raise ValueError(f"no event {name!r}: one of {', '.join(EVENTS)}")
+        self._send({"event": name})
+
+    def set_night(self, night: float) -> None:
+        """How dark it is, 0 to 1. A child that is not up yet, or up again after a crash, starts with it."""
+        self.night = night
+        try:
+            self._send({"night": night})
+        except (RuntimeError, OSError):
+            pass
+
+    def status(self) -> dict:
+        child = self._child
+        return {"running": bool(child and child.poll() is None), "pid": child.pid if child else None,
+                "animals": self.cast.n, "epoch": self.epoch, "restarts": self._restarts, "messages": self._messages,
+                "age_s": round(self.now() - self._last, 3) if self._messages else None, **self._report}
+
+    def stop(self) -> None:
+        self._stopping.set()
+        child = self._child
+        if child:
+            try:
+                child.stdin.close()             # the child leaves when its stdin does
+            except OSError:
+                pass
+            try:
+                child.wait(2)
+            except subprocess.TimeoutExpired:
+                child.kill()
+        if self._thread and self._thread is not threading.current_thread():
+            self._thread.join(3)
+
+    def _send(self, msg: dict) -> None:
+        with self._lock:
+            child = self._child
+            if child is None or child.poll() is not None:
+                raise RuntimeError("the world is not running")
+            child.stdin.write(json.dumps(msg).encode() + b"\n")
+            child.stdin.flush()
+
+    def _run(self) -> None:
+        while not self._stopping.is_set():
+            cmd = [sys.executable, "-m", "aquarium.service.world.runner", "--scene", str(self.scene_dir),
+                   "--seed", str(self.seed), "--t0", repr(self.t0), "--views", json.dumps(self.views),
+                   "--night", repr(self.night)]
+            env = {**os.environ, "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1"}
+            with self._lock:
+                self._child = subprocess.Popen(cmd, cwd=REPO, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+            self._read(self._child.stdout)
+            code = self._child.wait()
+            if self._stopping.is_set():
+                break
+            self._restarts += 1
+            log.error("the world stopped (exit %s); starting it again", code)
+            self._stopping.wait(min(10.0, self._restarts))
+
+    def _read(self, pipe) -> None:
+        while True:
+            head = pipe.read(FRAME.size)
+            if len(head) < FRAME.size:
+                return
+            size, kind = FRAME.unpack(head)
+            body = pipe.read(size)
+            if len(body) < size:
+                return
+            if kind == REPORT:
+                self._report = json.loads(body)
+                continue
+            self._messages += 1
+            self._last = self.now()
+            for callback in self._callbacks:
+                try:
+                    callback(body)
+                except Exception:
+                    log.exception("a state callback failed")
+
+
+def _percentile(sorted_ms: list[float], q: float) -> float:
+    return round(sorted_ms[min(len(sorted_ms) - 1, int(q * len(sorted_ms)))], 2) if sorted_ms else 0.0
+
+
+def child_main() -> None:
+    from aquarium.service.world.sim import World
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--scene", type=Path, required=True)
+    ap.add_argument("--seed", type=int, required=True)
+    ap.add_argument("--t0", type=float, required=True)
+    ap.add_argument("--views", type=json.loads, default=None)
+    ap.add_argument("--night", type=float, default=0.0)
+    a = ap.parse_args()
+    # whatever else prints must not land in the message stream
+    out = os.fdopen(os.dup(1), "wb", buffering=0)
+    os.dup2(2, 1)
+
+    def send(kind: int, body: bytes) -> None:
+        view = memoryview(FRAME.pack(len(body), kind) + body)
+        while view:
+            view = view[out.write(view):]
+
+    world = World(a.scene, a.seed, a.views, night=a.night)
+    asked: deque = deque()
+
+    def listen() -> None:
+        for line in sys.stdin.buffer:
+            asked.append(json.loads(line))
+        os._exit(0)                         # the service has gone
+
+    threading.Thread(target=listen, daemon=True).start()
+    gc.collect()
+    gc.freeze()
+    dt = 1.0 / HZ
+    base = raw_clock() - a.t0               # world time of tick 0
+    n, late, times = 0, 0, deque(maxlen=HZ * 60)
+    try:
+        while True:
+            due = base + n * dt
+            wait = due - (raw_clock() - a.t0)
+            if wait > 0:
+                time.sleep(wait)
+            elif wait < -BEHIND_S:          # the machine slept: the animals carry on from where they were
+                base -= wait
+                late += 1
+                continue
+            elif wait < -MAX_CATCH_UP * dt:
+                late += 1
+            t = time.perf_counter()
+            while asked:
+                ask = asked.popleft()
+                world.event(ask["event"]) if "event" in ask else world.set_night(ask["night"])
+            world.step()
+            message = world.message(seq=n, time=due)
+            times.append((time.perf_counter() - t) * 1000)
+            send(STATE, message)
+            n += 1
+            if n % HZ == 0:
+                ms = sorted(times)
+                send(REPORT, json.dumps({"tick": n, "time": round(due, 2), "late": late, "p50_ms": _percentile(ms, 0.5),
+                                         "p99_ms": _percentile(ms, 0.99), "max_ms": round(ms[-1], 2),
+                                         **world.report()}).encode())
+    except BrokenPipeError:
+        pass
+
+
+if __name__ == "__main__":
+    child_main()

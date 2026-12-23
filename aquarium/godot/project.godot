@@ -1,0 +1,43 @@
+; Aquarium renderer test, Godot side (aquarium/README.md). Text only: the scene is built at run time from
+; aquarium/scene/reef_test.json and the assets in the workspace (no editor, no import step).
+config_version=5
+
+[application]
+
+config/name="Aquarium renderer test"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.8", "Forward Plus")
+run/low_processor_mode=false
+
+[display]
+
+window/size/viewport_width=960
+window/size/viewport_height=540
+window/vsync/vsync_mode=0
+window/energy_saving/keep_screen_on=false
+
+[rendering]
+
+rendering_device/driver.windows="d3d12"
+renderer/rendering_method="forward_plus"
+lights_and_shadows/directional_shadow/size=8192
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
+textures/default_filters/anisotropic_filtering_level=4
+anti_aliasing/quality/use_debanding=true
+environment/defaults/default_clear_color=Color(0, 0, 0, 1)
+
+[shader_globals]
+
+caustic_atlas={"type": "sampler2D", "value": ""}
+caustic_a={"type": "vec4", "value": Vector4(2.2, 0.05, 2, 0.002)}
+caustic_b={"type": "vec4", "value": Vector4(3, 0, 5.2, 4.5)}
+sun_to={"type": "vec3", "value": Vector3(0, 1, 0)}
+time_offset={"type": "float", "value": 0.0}
+water_sigma={"type": "vec3", "value": Vector3(0.5, 0.14, 0.11)}
+water_back={"type": "vec3", "value": Vector3(0.01, 0.12, 0.15)}
+water_sun={"type": "vec4", "value": Vector4(0.02, 0.09, 0.1, 0.82)}
+water_shaft={"type": "vec4", "value": Vector4(0.9, 22, 32, 3.5)}
+water_exposure={"type": "float", "value": 1.6}
+water_ray={"type": "vec4", "value": Vector4(9, 1.4, 40, 1)}
+water_snow={"type": "vec4", "value": Vector4(0.35, 0.004, 1.2, 8)}
+sun_col_lin={"type": "vec3", "value": Vector3(0.13, 0.65, 0.73)}

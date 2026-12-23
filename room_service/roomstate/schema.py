@@ -71,7 +71,7 @@ def range_schema(lo: int, hi: int, label: str, unit: str = "", step: int = 1, de
 
 
 ICONS = ("home", "music", "piano", "party", "disco", "film", "moon", "sun", "sparkles", "power",
-         "lamp", "image", "waves", "grid", "flask", "flame")   # names; the page draws them
+         "lamp", "image", "waves", "grid", "flask", "flame", "fish")   # names; the page draws them
 # A mode's tile on the Room page (generic, per mode): "main" in the mode row, "more" behind its "More modes" chip.
 ROOM_PAGE_PLACES = ("main", "more")
 PUT_BACK_PRESETS = {"1 hour": 3600, "3 hours": 10800, "12 hours": 43200}

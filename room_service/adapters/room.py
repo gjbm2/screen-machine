@@ -360,8 +360,12 @@ class PageAdapter(Adapter):
         return Outcome(worst, "", members)
 
 
+HUD_VALUES = (False, "fps", True)
+
+
 class DiagAdapter(Adapter):
     """diag.<screen>: true | false, the live-details panel burned into that screen's stream (docs/LIVE_DIAGNOSTICS.md),
+    or "fps", its frame-rate badge alone (the Room page's switch; not offered to modes),
     through ScreenController.set_hud(). Saved in its own file and put back at start, like page. No mode sets it unless
     it lists diag.<screen>; the Room page switches it with PUT /room/targets."""
 
@@ -377,13 +381,13 @@ class DiagAdapter(Adapter):
         self.c = controllers
         self.members = list(controllers)
         self.path = Path(state_dir) / "diag.json"
-        self.wanted: dict[str, bool] = {}               # what we set, while a controller can't take it yet
+        self.wanted: dict[str, bool | str] = {}         # what we set, while a controller can't take it yet
         self.known = dict(known or {})                  # every screen the site has (absent(): art-only ones)
         self.word = device_word()
 
     def restore(self) -> None:
         for sid, value in _load(self.path).items():
-            if sid in self.c and isinstance(value, bool):
+            if sid in self.c and value in HUD_VALUES:
                 self.wanted[sid] = value
                 if callable(getattr(self.c[sid], "set_hud", None)):
                     self.c[sid].set_hud(value)          # the next live session carries it
@@ -399,15 +403,15 @@ class DiagAdapter(Adapter):
                 "x-ui": {"label": f"Show details on the {self.word}", "labels": {"true": "On", "false": "Off"}}}
 
     def normalize(self, member: str, value: Any) -> Any:
-        if not isinstance(value, bool):
-            raise ValueError("diag is true or false")
+        if not (isinstance(value, bool) or value == "fps"):
+            raise ValueError('diag is true, false or "fps"')
         return value
 
     async def read(self, members: list[str]) -> dict[str, Reading]:
         out = {}
         for m in members:
             hud = getattr(self.c[m], "hud", None)
-            out[m] = Reading(hud if isinstance(hud, bool) else self.wanted.get(m, False))
+            out[m] = Reading(hud if isinstance(hud, bool) or hud == "fps" else self.wanted.get(m, False))
         return out
 
     async def apply(self, desired: dict[str, Any], opts: dict | None = None) -> Outcome:

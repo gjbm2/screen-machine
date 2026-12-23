@@ -15,7 +15,7 @@ test box. Everything that differs between deployments lives in one directory, ``
     lights/                  the rig: patch.yaml, fixtures*.yaml, space*.yaml
     calibration/             latency.json, audio_cal.json
     live/                    stream_switches.json (per-screen encoder switches)
-    services/                sm-stream.env, sm-show.env, sm-dot.env (scripts/ctl's per-service flags)
+    services/                sm-stream.env, sm-show.env, sm-dot.env, sm-aquarium.env (scripts/ctl's per-service flags)
 
 Shared behaviour (scenes, effects, vibes, the tuning part of show.yaml, LLM routing, prompts, refiners) stays in
 ``config/`` and ``routes/data/`` and is the same for every deployment. Secrets live in ``~/.config/screen-machine/``
@@ -63,6 +63,7 @@ CAPABILITIES: dict[str, str] = {
     "live": "stream_service, the GPU renderer, and live sessions on screens",
     "show": "show_service: the room's ears, the director and the light rig",
     "dot": "dot_service: the e-ink tags",
+    "aquarium": "the aquarium service: the living tank's world and its Unreal renderer on this machine (docs/AQUARIUM.md)",
     "dmx": "room_service's DMX stack: Art-Net in, the show bus :8701 and the Hue patch (lights/patch.yaml)",
     "hue": "Philips Hue lamps (pairing in ~/.config/screen-machine/hue/)",
     "rf": "Broadlink RM4 Pro RF devices (room/rf/*.json): glitterball, pinspots",
@@ -87,6 +88,8 @@ DEFAULT_PORTS: dict[str, int] = {
     "show": 8703,        # show_service bus + API (loopback)
     "dot": 8704,         # dot_service (loopback)
     "phone_door": 8706,  # the phones' tunnel's door (inside Flask, loopback): /rs -> room, the rest -> Flask
+    "aquarium": 8707,    # the aquarium service: API and the scene's video (loopback)
+    "aquarium_link": 8708,  # Unreal connects here, from Windows through WSL's loopback
 }
 
 

@@ -41,6 +41,14 @@
     "reapply": false,
     "transition_id": "t-<id>"
    },
+   "mode": "aquarium",
+   "status": 202
+  },
+  {
+   "body": {
+    "reapply": false,
+    "transition_id": "t-<id>"
+   },
    "mode": "fireside",
    "status": 202
   },
@@ -82,7 +90,7 @@
   "config": {
    "error": null,
    "pending_targets": [],
-   "revision": "10ab3b422bfe",
+   "revision": "c35ef8b1cb13",
    "warnings": []
   },
   "dmx": {
@@ -655,6 +663,30 @@
    "events": [
     {
      "from": "gallery",
+     "phase": "started",
+     "reapply": false,
+     "resumes": null,
+     "skip": null,
+     "source": "probe",
+     "to": "aquarium",
+     "via": []
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "step"
+    },
+    {
+     "phase": "done"
+    }
+   ],
+   "mode": "aquarium"
+  },
+  {
+   "events": [
+    {
+     "from": "aquarium",
      "phase": "started",
      "reapply": false,
      "resumes": null,

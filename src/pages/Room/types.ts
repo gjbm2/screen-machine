@@ -212,7 +212,7 @@ export interface ScreenStatus {
   /** The screen's name from the site config (publish-destinations.json), e.g. "North screen". */
   name?: string;
   /** Live diagnostics burned into the stream (diag.<screen>): wanted, on the live session now, and why it stopped. */
-  hud?: { wanted: boolean; applied: boolean; failed: string | null };
+  hud?: { wanted: boolean | "fps"; applied: boolean; failed: string | null };
   desired?: Desired;
   observed?: Observed;
   mask?: ScreenMask | null;

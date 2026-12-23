@@ -1,0 +1,622 @@
+{
+ "smithsonian": {
+  "2": {
+   "title": "Acropora cervicornis",
+   "used_as": "staghorn_4",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/38cd9e6f3-77ac-4729-8a93-818fab8c5344",
+   "url": "https://3d-api.si.edu/content/document/3d_package:dd875177-c986-48e2-9468-8e58f01099d3/resources/usnm_74016-100k-2048_std.glb"
+  },
+  "6": {
+   "title": "Acropora diomedeae",
+   "used_as": "table_4",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/326353e22-3486-49c4-922b-a999732db068",
+   "url": "https://3d-api.si.edu/content/document/3d_package:3d911744-fa6e-47b9-8afc-8641bd85ec49/resources/Acropora_diomedeae-150k-4096_std.glb"
+  },
+  "7": {
+   "title": "Acropora mangarevensis",
+   "used_as": "table_5",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/332ea885c-d2a7-4c74-ba02-39e139c6a97f",
+   "url": "https://3d-api.si.edu/content/document/3d_package:193dd6e2-2bf5-4a6f-a20e-7ba17adf80a7/resources/Acropora_mangarevensis-150k-4096_std.glb"
+  },
+  "15": {
+   "title": "Acropora secale",
+   "used_as": "bushy_2",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/3efb74358-0814-465f-8c7e-263836c4f72d",
+   "url": "https://3d-api.si.edu/content/document/3d_package:cb2e1f4d-8eaa-454b-b61d-cc78b6b64b7b/resources/usnm_268-100k-2048_std.glb"
+  },
+  "16": {
+   "title": "Acropora teres",
+   "used_as": "rubble_3",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/300163a79-67fc-41f7-8328-189d3edd62a4",
+   "url": "https://3d-api.si.edu/content/document/3d_package:6f25efbd-4291-41f4-a85b-a6dd471cfe80/resources/Acropora_teres-150k-4096_std.glb"
+  },
+  "20": {
+   "title": "Acropora valenciennesi",
+   "used_as": "staghorn_2",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/36d18f5fd-6814-47a1-b29f-74c26e04d80c",
+   "url": "https://3d-api.si.edu/content/document/3d_package:ce579ce4-d647-47dc-a111-ccc931760d0b/resources/usnm_47056-100k-4096_std.glb"
+  },
+  "21": {
+   "title": "Acropora vaughani",
+   "used_as": "rubble_2",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/306e4a0fa-6a76-468e-a89f-194dd70962a6",
+   "url": "https://3d-api.si.edu/content/document/3d_package:169ee079-be3d-449a-a857-18d6771942d9/resources/Acropora_vaughani-150k-4096_std.glb"
+  },
+  "28": {
+   "title": "Astraea (Fissicella) favistella",
+   "used_as": "brain_3",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/3bb15f55f-2347-4fb6-abb4-705110cf5ec3",
+   "url": "https://3d-api.si.edu/content/document/3d_package:3063aada-c389-4f9a-9ee7-455cd06079b9/resources/usnm_73-100k-2048_std.glb"
+  },
+  "32": {
+   "title": "Astraea (Orbicella) coronata",
+   "used_as": "brain_6",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/3f3c750b1-c159-4739-828e-cadeba608c19",
+   "url": "https://3d-api.si.edu/content/document/3d_package:481ab320-951f-4dac-9a7f-a5d8f1f558eb/resources/usnm_58-100k-2048_std.glb"
+  },
+  "37": {
+   "title": "Coeloseris mayeri",
+   "used_as": "rubble_4",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/3ed23c6d4-0ee1-49eb-a3c2-bb273b1fd6f9",
+   "url": "https://3d-api.si.edu/content/document/3d_package:61d7a039-a9fd-467e-8ade-7f92b7aa7b99/resources/Coeloseris_mayeri-150k-4096_std.glb"
+  },
+  "41": {
+   "title": "Coeloseris mayeri",
+   "used_as": "brain_4",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/3fa0fd71c-a0b6-4467-abfb-81c2bb474c53",
+   "url": "https://3d-api.si.edu/content/document/3d_package:c0c19280-636e-4b1f-b525-4b1c535f87b1/resources/Coeloseris_mayeri-150k-4096_std.glb"
+  },
+  "53": {
+   "title": "Diploria labyrinthiformis",
+   "used_as": "brain_2",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/3043336fc-ef60-46be-b406-92f5e71c9f4e",
+   "url": "https://3d-api.si.edu/content/document/3d_package:87738412-3acd-45d1-bff4-3ab67093470e/resources/usnm_74947-100k-2048_std.glb"
+  },
+  "64": {
+   "title": "Fungia crassa",
+   "used_as": "mushroom_4",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/3a18fc8ba-c5e2-4038-8258-7082f2026880",
+   "url": "https://3d-api.si.edu/content/document/3d_package:d1343153-bcdf-497e-9667-fe4ea588b039/resources/Fungia_crassa-150k-4096_std.glb"
+  },
+  "67": {
+   "title": "Fungia papillosa",
+   "used_as": "mushroom_1",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/3057fefd5-2ba0-4697-975d-29845c93047f",
+   "url": "https://3d-api.si.edu/content/document/3d_package:f109bba4-1915-4e77-bab7-ba14f482ce95/resources/Fungia_papillosa-150k-4096_std.glb"
+  },
+  "68": {
+   "title": "Fungia vaughani",
+   "used_as": "mushroom_2",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/34da8b5b2-42fd-4e6c-84e3-2de4f55a2c6e",
+   "url": "https://3d-api.si.edu/content/document/3d_package:8e7980d3-0bd9-4fd8-a98c-fb1942e4dc8f/resources/Fungia_vaughani-150k-4096_std.glb"
+  },
+  "69": {
+   "title": "Gemmipora brassica",
+   "used_as": "plate_5",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/3df03ac7d-69ed-4067-a306-2529443e57b9",
+   "url": "https://3d-api.si.edu/content/document/3d_package:dc07b41e-2a0e-4e76-a02b-ed36751fb0d0/resources/usnm_210-100k-2048_std.glb"
+  },
+  "71": {
+   "title": "Goniastrea favulus",
+   "used_as": "brain_1",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/3959ef605-8e5f-49f8-ab2c-d7bfd7b240ba",
+   "url": "https://3d-api.si.edu/content/document/3d_package:7e4dcb32-b69c-4905-aca5-05c0bea7019d/resources/usnm_91274-100k-2048_std.glb"
+  },
+  "79": {
+   "title": "Herpetolithus crassus",
+   "used_as": "mushroom_3",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/318c9e365-3790-4139-87f1-4567d7edc343",
+   "url": "https://3d-api.si.edu/content/document/3d_package:980fadc9-3b73-4bc9-892f-dbc4df237354/resources/usnm_160-100k-2048_std.glb"
+  },
+  "86": {
+   "title": "Leptoseris gardineri",
+   "used_as": "fire_2",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/3a039c87c-b517-40e3-99af-e3cf4c7eeccc",
+   "url": "https://3d-api.si.edu/content/document/3d_package:d8e61d2a-b986-4482-9733-fc1d5a6380b9/resources/usnm_93447-100k-2048_std.glb"
+  },
+  "100": {
+   "title": "Madrepora cytherea",
+   "used_as": "table_1",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/36558b63e-105b-4818-9190-760802a9abc3",
+   "url": "https://3d-api.si.edu/content/document/3d_package:ad22ed7a-d030-4162-8880-e9cd65232514/resources/usnm_229-100k-4096_std.glb"
+  },
+  "102": {
+   "title": "Madrepora divaricata",
+   "used_as": "bushy_6",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/38dac5eb3-c654-4c6c-b6e8-0c58dae76dac",
+   "url": "https://3d-api.si.edu/content/document/3d_package:c1aa691f-9e21-487b-91e0-de383aa59c75/resources/Madrepora_divaricata-150k-4096_std.glb"
+  },
+  "103": {
+   "title": "Madrepora florida",
+   "used_as": "staghorn_3",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/3cdcb1f2a-b990-4619-bfdf-0b7487d0eff1",
+   "url": "https://3d-api.si.edu/content/document/3d_package:48ab7d3b-c724-4f89-904b-b5b71f57157f/resources/usnm_282-100k-2048_std.glb"
+  },
+  "104": {
+   "title": "Madrepora formosa",
+   "used_as": "staghorn_1",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/36898e507-b6e2-4e52-aa36-212a1ed1ab2a",
+   "url": "https://3d-api.si.edu/content/document/3d_package:03d6b38a-bf7d-4334-90c9-1f7b4c3041a9/resources/usnm_292-100k-2048_std.glb"
+  },
+  "106": {
+   "title": "Madrepora humilis",
+   "used_as": "bushy_1",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/378200687-6aa9-498e-a1fb-a0a6ddc5004f",
+   "url": "https://3d-api.si.edu/content/document/3d_package:c921c012-5a3e-4e6f-9c24-7dda761115f4/resources/usnm_332-100k-2048_std.glb"
+  },
+  "110": {
+   "title": "Madrepora retusa",
+   "used_as": "bushy_3",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/388d77dc4-5a36-4062-80cb-2bbbe8bab935",
+   "url": "https://3d-api.si.edu/content/document/3d_package:f60def07-6fb5-4bff-8f58-23a670046a4d/resources/Madrepora_retusa-150k-4096_std.glb"
+  },
+  "113": {
+   "title": "Madrepora spicifera",
+   "used_as": "table_2",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/34f5a3152-effd-4dd6-9ccb-d715d6b57e38",
+   "url": "https://3d-api.si.edu/content/document/3d_package:debebbb8-f7ee-4a6d-941c-12ea01dec71a/resources/usnm_244-100k-2048_std.glb"
+  },
+  "114": {
+   "title": "Madrepora surculosa",
+   "used_as": "table_3",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/398ef4571-5243-47c0-80b9-d53341f85819",
+   "url": "https://3d-api.si.edu/content/document/3d_package:fb975479-5faf-4ab7-aaae-6fad92f7fd55/resources/usnm_251-100k-2048_std.glb"
+  },
+  "116": {
+   "title": "Madrepora teres",
+   "used_as": "rubble_6",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/39a69feef-2115-4b93-a89e-b433110aa482",
+   "url": "https://3d-api.si.edu/content/document/3d_package:1e58783e-e27b-4001-a643-692b5a1a73a0/resources/Madrepora_teres-150k-4096_std.glb"
+  },
+  "117": {
+   "title": "Madrepora turgida",
+   "used_as": "bushy_4",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/353f702ee-6f80-4183-b4e2-6c69615b98f2",
+   "url": "https://3d-api.si.edu/content/document/3d_package:8548acff-8d33-46bd-850e-900bacace170/resources/Madrepora_turgida-150k-4096_std.glb"
+  },
+  "118": {
+   "title": "Madrepora valida",
+   "used_as": "bushy_5",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/30e4bac80-1092-4b1e-b197-d19d48c4c55b",
+   "url": "https://3d-api.si.edu/content/document/3d_package:a2a60fbc-2d56-4346-8881-2adb5fd5695f/resources/Madrepora_valida-150k-4096_std.glb"
+  },
+  "119": {
+   "title": "Manopora caliculata",
+   "used_as": "encrusting_4",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/3b0d29deb-a446-4e2b-8945-ff0ab4c070e2",
+   "url": "https://3d-api.si.edu/content/document/3d_package:424151af-3e7d-4b5e-ab98-acb3e2bc34f3/resources/Manopora_caliculata-150k-4096_std.glb"
+  },
+  "125": {
+   "title": "Manopora scabricula",
+   "used_as": "encrusting_1",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/39fd13cd2-4ec8-4233-80d6-295fbc26ee6a",
+   "url": "https://3d-api.si.edu/content/document/3d_package:28d43b47-2706-4bfb-8787-faf2198086a7/resources/usnm_318-100k-2048_std.glb"
+  },
+  "130": {
+   "title": "Millepora alcicornis",
+   "used_as": "fire_1",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/35ebe997f-2387-4c4d-9ae6-b348462b4467",
+   "url": "https://3d-api.si.edu/content/document/3d_package:92c491e7-d31d-403d-b091-316d45dfbc2c/resources/usnm_1494038-100k-2048_std.glb"
+  },
+  "133": {
+   "title": "Montipora danae",
+   "used_as": "encrusting_3",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/3f530c219-71bf-4aa0-8b00-79bbcd5d76f4",
+   "url": "https://3d-api.si.edu/content/document/3d_package:ff14a4a3-2c3b-4813-976d-b605e1040e80/resources/Montipora_danae-150k-4096_std.glb"
+  },
+  "135": {
+   "title": "Montipora floweri",
+   "used_as": "encrusting_2",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/31ded75e5-c060-477d-9808-327917ae476c",
+   "url": "https://3d-api.si.edu/content/document/3d_package:3733c44c-f97e-4441-9de5-0f92d6944edb/resources/Montipora_floweri-150k-4096_std.glb"
+  },
+  "142": {
+   "title": "Pachyseris torresiana",
+   "used_as": "plate_1",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/3e8971977-8a0a-43b6-8dbc-936c1a9afca0",
+   "url": "https://3d-api.si.edu/content/document/3d_package:4155a754-0373-4806-b5cc-3b87cd1fe49c/resources/Pachyseris_torresiana-150k-4096_std.glb"
+  },
+  "145": {
+   "title": "Pavona cactus",
+   "used_as": "plate_2",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/3a79b8107-61a3-41ae-a297-74015b561786",
+   "url": "https://3d-api.si.edu/content/document/3d_package:89f71c2d-b6a7-46e9-8a7a-c698c7d8bdb4/resources/Pavona_cactus-150k-4096_std.glb"
+  },
+  "148": {
+   "title": "Pavonia crassa ascia",
+   "used_as": "plate_4",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/3a55f2fd9-c61c-49c0-9808-18c7a2b67552",
+   "url": "https://3d-api.si.edu/content/document/3d_package:1dcf8d5d-2ea0-4c76-bcdc-f60d7ab45912/resources/Pavonia_crassa_ascia-150k-4096_std.glb"
+  },
+  "149": {
+   "title": "Pavonia decussata",
+   "used_as": "plate_3",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/383606af8-05ae-4320-bb35-71fbbb19fd98",
+   "url": "https://3d-api.si.edu/content/document/3d_package:694c63cd-aed0-4b01-b4bb-769fc8bec8e7/resources/usnm_201-100k-2048_std.glb"
+  },
+  "158": {
+   "title": "Pocillopora damicornis",
+   "used_as": "pocillopora_2",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/3616de162-2a4d-4da9-a887-490fbdbe0704",
+   "url": "https://3d-api.si.edu/content/document/3d_package:5dbbb9af-2a48-4665-839e-e66faf13ff85/resources/usnm_44359-100k-2048_std.glb"
+  },
+  "161": {
+   "title": "Pocillopora danae",
+   "used_as": "pocillopora_5",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/33c91e1c0-ac7d-42cf-a98e-4a91de24dfdb",
+   "url": "https://3d-api.si.edu/content/document/3d_package:865b8e51-5709-47f2-93af-a51af60ffa75/resources/Pocillopora_danae-150k-4096_std.glb"
+  },
+  "162": {
+   "title": "Pocillopora grandis",
+   "used_as": "pocillopora_3",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/345e9e019-6151-4945-b98e-9d6f0b5b3d6a",
+   "url": "https://3d-api.si.edu/content/document/3d_package:11012409-827d-4b43-ad7a-1a693645d306/resources/usnm_700-100k-2048_std.glb"
+  },
+  "163": {
+   "title": "Pocillopora inflata",
+   "used_as": "pocillopora_4",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/338cd02cf-026f-4e90-804e-847c74729543",
+   "url": "https://3d-api.si.edu/content/document/3d_package:fc166bf4-c016-4f41-a49f-18b4a9f2a890/resources/Pocillopora_inflata-150k-4096_std.glb"
+  },
+  "165": {
+   "title": "Pocillopora molokensis",
+   "used_as": "rubble_1",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/376e0939c-7f93-4819-b2b7-94288e8ac0c7",
+   "url": "https://3d-api.si.edu/content/document/3d_package:5c844306-0a31-40a2-94f1-8cdc0547dc34/resources/usnm_20994-100k-2048_std.glb"
+  },
+  "167": {
+   "title": "Pocillopora nobilis",
+   "used_as": "pocillopora_1",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/3815dece5-2cff-4bbe-b94d-7354782f51db",
+   "url": "https://3d-api.si.edu/content/document/3d_package:25e7d19b-bb0a-4f60-a7d2-894e234a4faa/resources/Pocillopora_nobilis-150k-4096_std.glb"
+  },
+  "171": {
+   "title": "Porites andrewsi",
+   "used_as": "finger_1",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/3f6f8839c-3959-4746-8cc1-c47f2ec154b7",
+   "url": "https://3d-api.si.edu/content/document/3d_package:be997b55-dd01-484f-9cdf-ed70082e9685/resources/Porites_andrewsi-150k-4096_std.glb"
+  },
+  "172": {
+   "title": "Porites andrewsi",
+   "used_as": "rubble_5",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/351942bee-fa10-4033-adbb-176db6e6d12f",
+   "url": "https://3d-api.si.edu/content/document/3d_package:955dd0bd-766b-4d78-a06f-113ce74493eb/resources/Porites_andrewsi-150k-4096_std.glb"
+  },
+  "175": {
+   "title": "Porites australiensis",
+   "used_as": "massive_3",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/35a98680e-ea73-4320-a533-f95cf0081044",
+   "url": "https://3d-api.si.edu/content/document/3d_package:91323a9d-21ef-4eab-ab79-4efaab988709/resources/Porites_australiensis-150k-4096_std.glb"
+  },
+  "180": {
+   "title": "Porites compressa angustisepta",
+   "used_as": "finger_2",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/3692932b2-24e6-4c36-8a71-3e1fb4aecc92",
+   "url": "https://3d-api.si.edu/content/document/3d_package:bb695999-f3a8-408f-9c4a-33d708ff468c/resources/Porites_compressa_angustisepta-150k-4096_std.glb"
+  },
+  "190": {
+   "title": "Porites cylindrica",
+   "used_as": "finger_4",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/3cf547f81-81c2-4bca-a295-acb86d42cfe7",
+   "url": "https://3d-api.si.edu/content/document/3d_package:1bc97e79-1481-4040-9580-916de1034c0e/resources/Porites_cylindrica-150k-4096_std.glb"
+  },
+  "203": {
+   "title": "Porites lobata centralis",
+   "used_as": "massive_2",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/3be7b8904-0f0c-4723-9280-716a0cde5024",
+   "url": "https://3d-api.si.edu/content/document/3d_package:b979a3f8-64bf-4d83-ac76-e67d126a94be/resources/Porites_lobata_centralis-150k-4096_std.glb"
+  },
+  "207": {
+   "title": "Porites mayeri",
+   "used_as": "massive_4",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/34675855b-d069-45ef-af76-bd4635e2c283",
+   "url": "https://3d-api.si.edu/content/document/3d_package:f4d730a9-f779-4f89-a82c-970458773600/resources/Porites_mayeri-150k-4096_std.glb"
+  },
+  "209": {
+   "title": "Porites murrayensis",
+   "used_as": "massive_1",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/354edd773-7d23-4561-97bd-f84ad69c8052",
+   "url": "https://3d-api.si.edu/content/document/3d_package:4cd66f95-eacb-4602-99b8-83d0b4e45555/resources/Porites_murrayensis-150k-4096_std.glb"
+  },
+  "210": {
+   "title": "Porites nigrescens mucronata",
+   "used_as": "finger_3",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/3e14d64c2-4d6a-427b-af21-4c3e40472c85",
+   "url": "https://3d-api.si.edu/content/document/3d_package:61250525-33d6-4465-8afd-8b1aba9934f5/resources/Porites_nigrescens_mucronata-150k-4096_std.glb"
+  },
+  "212": {
+   "title": "Porites sverdrupi",
+   "used_as": "fire_3",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/309a51d92-458c-4a6d-b696-7df24d987f83",
+   "url": "https://3d-api.si.edu/content/document/3d_package:ff1c3f90-e1a0-4519-9b43-6047b7419811/resources/Porites_sverdrupi-150k-4096_std.glb"
+  },
+  "216": {
+   "title": "Prionastraea spectabilis",
+   "used_as": "brain_5",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/32825174d-f1cc-41f5-b374-d9a66cc93f11",
+   "url": "https://3d-api.si.edu/content/document/3d_package:d5bea90f-8442-4f59-815e-88c63671c7c9/resources/Prionastraea_spectabilis-150k-4096_std.glb"
+  },
+  "245": {
+   "title": "Linckia laevigata",
+   "used_as": "star_1",
+   "author": "Smithsonian Institution, National Museum of Natural History, Department of Invertebrate Zoology",
+   "licence": "CC0-1.0",
+   "source": "http://n2t.net/ark:/65665/31a30334e-b980-4386-9ed1-1cf0d689c422",
+   "url": "https://3d-api.si.edu/content/document/3d_package:aff2c3e5-e909-4c18-87ce-8390bac19186/resources/usnm_e15868-100k-4096_std.glb"
+  }
+ },
+ "polyhaven_models": {
+  "boulder_01": {
+   "title": "boulder_01",
+   "author": "Rico Cilliers",
+   "licence": "CC0-1.0",
+   "source": "https://polyhaven.com/a/boulder_01",
+   "url": "https://api.polyhaven.com/files/boulder_01"
+  },
+  "coast_rocks_01": {
+   "title": "coast_rocks_01",
+   "author": "Rob Tuytel, Rico Cilliers",
+   "licence": "CC0-1.0",
+   "source": "https://polyhaven.com/a/coast_rocks_01",
+   "url": "https://api.polyhaven.com/files/coast_rocks_01"
+  },
+  "coast_rocks_03": {
+   "title": "coast_rocks_03",
+   "author": "Rob Tuytel, Rico Cilliers",
+   "licence": "CC0-1.0",
+   "source": "https://polyhaven.com/a/coast_rocks_03",
+   "url": "https://api.polyhaven.com/files/coast_rocks_03"
+  },
+  "coast_rocks_05": {
+   "title": "coast_rocks_05",
+   "author": "Rob Tuytel",
+   "licence": "CC0-1.0",
+   "source": "https://polyhaven.com/a/coast_rocks_05",
+   "url": "https://api.polyhaven.com/files/coast_rocks_05"
+  },
+  "rock_07": {
+   "title": "rock_07",
+   "author": "Jenelle van Heerden",
+   "licence": "CC0-1.0",
+   "source": "https://polyhaven.com/a/rock_07",
+   "url": "https://api.polyhaven.com/files/rock_07"
+  },
+  "rock_09": {
+   "title": "rock_09",
+   "author": "Jenelle van Heerden",
+   "licence": "CC0-1.0",
+   "source": "https://polyhaven.com/a/rock_09",
+   "url": "https://api.polyhaven.com/files/rock_09"
+  },
+  "namaqualand_boulder_02": {
+   "title": "namaqualand_boulder_02",
+   "author": "Greg Zaal, Rico Cilliers",
+   "licence": "CC0-1.0",
+   "source": "https://polyhaven.com/a/namaqualand_boulder_02",
+   "url": "https://api.polyhaven.com/files/namaqualand_boulder_02"
+  }
+ },
+ "polyhaven_textures": {
+  "coast_sand_01": {
+   "title": "coast_sand_01",
+   "author": "Rob Tuytel",
+   "licence": "CC0-1.0",
+   "source": "https://polyhaven.com/a/coast_sand_01",
+   "url": "https://api.polyhaven.com/files/coast_sand_01"
+  },
+  "coral_gravel": {
+   "title": "coral_gravel",
+   "author": "Rob Tuytel",
+   "licence": "CC0-1.0",
+   "source": "https://polyhaven.com/a/coral_gravel",
+   "url": "https://api.polyhaven.com/files/coral_gravel"
+  },
+  "coral_ground_02": {
+   "title": "coral_ground_02",
+   "author": "Rob Tuytel",
+   "licence": "CC0-1.0",
+   "source": "https://polyhaven.com/a/coral_ground_02",
+   "url": "https://api.polyhaven.com/files/coral_ground_02"
+  },
+  "coral_mud_01": {
+   "title": "coral_mud_01",
+   "author": "Rob Tuytel",
+   "licence": "CC0-1.0",
+   "source": "https://polyhaven.com/a/coral_mud_01",
+   "url": "https://api.polyhaven.com/files/coral_mud_01"
+  }
+ },
+ "files": {
+  "caustics/caustic_tile.png": {
+   "title": "caustics-generator.png, Godot-RealTimeCaustics",
+   "author": "Patrick Exner and contributors",
+   "licence": "MIT",
+   "source": "https://github.com/paddy-exe/Godot-RealTimeCaustics",
+   "url": "https://raw.githubusercontent.com/paddy-exe/Godot-RealTimeCaustics/4.3%2B/Assets/Caustics/caustics-generator.png"
+  },
+  "fish/BarramundiFish.glb": {
+   "title": "Barramundi Fish, glTF Sample Assets",
+   "author": "Microsoft",
+   "licence": "CC0-1.0",
+   "source": "https://github.com/KhronosGroup/glTF-Sample-Assets",
+   "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/BarramundiFish/glTF-Binary/BarramundiFish.glb"
+  }
+ },
+ "sketchfab": {
+  "snapper": {
+   "title": "CC0 オキフエダイ 🐟 Blacktail Snapper, Lutjanus fulvus",
+   "author": "ffish.asia / floraZia.com",
+   "licence": "CC0 Public Domain",
+   "source": "https://sketchfab.com/3d-models/cc0-blacktail-snapper-lutjanus-fulvus-fcd035d681c74e1ea597cefb5caec202",
+   "url": "https://api.sketchfab.com/v3/models/fcd035d681c74e1ea597cefb5caec202"
+  },
+  "bannerfish": {
+   "title": "CC0 ハタタテダイ 🐠 Pennant Coralfish, H. acuminatus",
+   "author": "ffish.asia / floraZia.com",
+   "licence": "CC0 Public Domain",
+   "source": "https://sketchfab.com/3d-models/cc0-pennant-coralfish-h-acuminatus-27f435f82a0443ef8980b42e4bd9105e",
+   "url": "https://api.sketchfab.com/v3/models/27f435f82a0443ef8980b42e4bd9105e"
+  },
+  "angelfish": {
+   "title": "CC0 キンチャクダイ 🐟 Blue-striped Angelfish",
+   "author": "ffish.asia / floraZia.com",
+   "licence": "CC0 Public Domain",
+   "source": "https://sketchfab.com/3d-models/cc0-blue-striped-angelfish-a5c0bb6877184e698c1992e5ce1a69d0",
+   "url": "https://api.sketchfab.com/v3/models/a5c0bb6877184e698c1992e5ce1a69d0"
+  },
+  "fusilier": {
+   "title": "CC0 ニセタカサゴ 🐟 Marr's Fusilier, Pterocaesio marri",
+   "author": "ffish.asia / floraZia.com",
+   "licence": "CC0 Public Domain",
+   "source": "https://sketchfab.com/3d-models/cc0-marrs-fusilier-pterocaesio-marri-e7a0627d230d48a587d45a359f61e96f",
+   "url": "https://api.sketchfab.com/v3/models/e7a0627d230d48a587d45a359f61e96f"
+  },
+  "trevally": {
+   "title": "CC0 ギンガメアジ 🐟 Bigeye Trevally, C. sexfasciatus",
+   "author": "ffish.asia / floraZia.com",
+   "licence": "CC0 Public Domain",
+   "source": "https://sketchfab.com/3d-models/cc0-bigeye-trevally-c-sexfasciatus-cad0abfc668e4e3486e930491ac0d840",
+   "url": "https://api.sketchfab.com/v3/models/cad0abfc668e4e3486e930491ac0d840"
+  },
+  "parrotfish": {
+   "title": "CC0 ナンヨウブダイ 🐟 ♂ Steephead Parrots",
+   "author": "ffish.asia / floraZia.com",
+   "licence": "CC0 Public Domain",
+   "source": "https://sketchfab.com/3d-models/cc0-steephead-parrots-9026105871bd49069936b6ac569e5c85",
+   "url": "https://api.sketchfab.com/v3/models/9026105871bd49069936b6ac569e5c85"
+  },
+  "wrasse": {
+   "title": "CC0 キツネダイ 🐟 Snooty Wrasse, Bodianus oxycephalus",
+   "author": "ffish.asia / floraZia.com",
+   "licence": "CC0 Public Domain",
+   "source": "https://sketchfab.com/3d-models/cc0-snooty-wrasse-bodianus-oxycephalus-a1fa2be4f363454baadf35fafa403e6b",
+   "url": "https://api.sketchfab.com/v3/models/a1fa2be4f363454baadf35fafa403e6b"
+  },
+  "sweetlips": {
+   "title": "CC0 コロダイ 🐟 Painted Sweetlips, D. pictum pictum",
+   "author": "ffish.asia / floraZia.com",
+   "licence": "CC0 Public Domain",
+   "source": "https://sketchfab.com/3d-models/cc0-painted-sweetlips-d-pictum-pictum-98f93c21cd194234bf95c82974f6dd77",
+   "url": "https://api.sketchfab.com/v3/models/98f93c21cd194234bf95c82974f6dd77"
+  },
+  "shark": {
+   "title": "CC0 スミツキザメ 🦈 ♂ Indonesian Whaler Shark",
+   "author": "ffish.asia / floraZia.com",
+   "licence": "CC0 Public Domain",
+   "source": "https://sketchfab.com/3d-models/cc0-indonesian-whaler-shark-c8c0853a047e4fefa0ce98be353bcf6a",
+   "url": "https://api.sketchfab.com/v3/models/c8c0853a047e4fefa0ce98be353bcf6a"
+  }
+ }
+}

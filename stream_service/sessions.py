@@ -4184,8 +4184,8 @@ class SessionManager:
             raise ParamError("bad_request", "room must be an id like 'drawing-room'")
         look_room = room or self.rooms.room_of(screen)
         hud = body.get("hud", False)
-        if not isinstance(hud, bool):
-            raise ParamError("bad_request", "hud must be true or false")
+        if not isinstance(hud, bool) and hud != "fps":
+            raise ParamError("bad_request", "hud must be true, false or \"fps\"")
         return dict(screen=screen, gpu=gpu, profile=profile, scene=scene, t_in=t_in, t_out=t_out, ttl_s=ttl,
                     idempotency_key=key, png=png, rgb=rgb, look=look, room=look_room, hud=hud, profile_asked=pname)
 

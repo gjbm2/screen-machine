@@ -1,0 +1,138 @@
+"""The level /Game/Aquarium/Reef: the reef as instanced meshes, the water volume, the surface, the light, the snow and one
+camera (a still's or a bench's: live, the plug-in brings its own)."""
+import math
+
+import unreal
+from aq_lib import MAT, ROOT, TEX, eal, log, setp
+
+LEVEL = ROOT + "/Reef"
+SUN_LUX = math.pi          # a white card facing the sun at the reef's crest is 1.0 in the picture's light
+
+
+def rot(r):
+    return unreal.Rotator(pitch=r[0], yaw=r[1], roll=r[2])
+
+
+class Stage:
+    def __init__(self):
+        self.acts = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+        self.sub = unreal.get_engine_subsystem(unreal.SubobjectDataSubsystem)
+
+    def actor(self, cls, label, loc=(0, 0, 0), r=(0, 0, 0)):
+        a = self.acts.spawn_actor_from_class(cls, unreal.Vector(*loc), rot(r))
+        a.set_actor_label(label)
+        return a
+
+    def instanced(self, label, mesh, rows, floats=0, **props):
+        """An actor with one instanced mesh; rows are [x y z, pitch yaw roll, scale, custom floats...]."""
+        a = self.actor(unreal.Actor, label)
+        root = self.sub.k2_gather_subobject_data_for_instance(a)[0]
+        h, why = self.sub.add_new_subobject(unreal.AddNewSubobjectParams(parent_handle=root, new_class=unreal.InstancedStaticMeshComponent))
+        c = unreal.SubobjectDataBlueprintFunctionLibrary.get_object(self.sub.k2_find_subobject_data_from_handle(h))
+        setp(c, **{"static_mesh": mesh, "mobility": unreal.ComponentMobility.STATIC, **props})
+        c.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+        c.set_num_custom_data_floats(floats)
+        c.add_instances([unreal.Transform(unreal.Vector(*r[:3]), rot(r[3:6]), unreal.Vector(r[6], r[6], r[6])) for r in rows], False, True)
+        for i, r in enumerate(rows):
+            for k in range(floats):
+                c.set_custom_data_value(i, k, r[7 + k], False)
+        return c
+
+    def mesh(self, label, mesh, material, loc=(0, 0, 0), scale=(1, 1, 1), r=(0, 0, 0)):
+        a = self.actor(unreal.StaticMeshActor, label, loc, r)
+        a.set_actor_scale3d(unreal.Vector(*scale))
+        c = a.static_mesh_component
+        c.set_static_mesh(eal.load_asset(mesh))
+        c.set_material(0, eal.load_asset(MAT + "/" + material))
+        setp(c, cast_shadow=False, affect_dynamic_indirect_lighting=False, affect_distance_field_lighting=False,
+             mobility=unreal.ComponentMobility.MOVABLE)
+        c.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+        return c
+
+
+def build(sc):
+    les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+    if eal.does_asset_exist(LEVEL):                          # emptied, not replaced: the open level cannot be deleted
+        les.load_level(LEVEL)
+    else:
+        les.new_level(LEVEL)
+    open_now = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world().get_path_name()
+    if not open_now.startswith(LEVEL):                       # or everything below would land in, and be saved as, the engine's own map
+        raise RuntimeError("the reef's level did not open; %s is open" % open_now)
+    st = Stage()
+    st.acts.destroy_actors([a for a in st.acts.get_all_level_actors() if not isinstance(a, unreal.WorldSettings)])
+    n = 0
+    for name, rows in sc["groups"].items():
+        m = sc["meshes"][name]
+        mesh = eal.load_asset("%s/%s/%s" % (ROOT, m["folder"], name))
+        if mesh is None:
+            log("FAILED no mesh", name)
+            continue
+        # what sways has to be movable to report its motion (or it smears); its shadow need not be drawn again for it
+        sways = "Bend" in m["material"].get("vectors", {})
+        st.instanced("reef " + name, mesh, rows, 3, **({"mobility": unreal.ComponentMobility.MOVABLE, "world_position_offset_disable_distance": 1400,
+                     "shadow_cache_invalidation_behavior": unreal.ShadowCacheInvalidationBehavior.STATIC} if sways else {}))
+        n += len(rows)
+    log("placed", n, "instances of", len(sc["groups"]), "meshes")
+    water(st)
+    light(st, sc["sun"])
+    post(st)
+    camera(st, sc["camera"])
+    if not les.save_current_level():
+        log("FAILED to save the level: is another engine holding it open?")
+
+
+def water(st):
+    st.mesh("water volume", "/Engine/BasicShapes/Cube", "M_WaterVolume", (3000, 0, 40), (66, 90, 5.24))
+    st.mesh("endless water", "/Engine/BasicShapes/Sphere", "M_Backdrop", (0, 0, 0), (110, 110, 110))
+    st.mesh("surface", "/Engine/BasicShapes/Plane", "M_Surface", (0, 0, 300), (108, 108, 1))
+    snow = st.mesh("snow", ROOT + "/Mesh/SM_Snow", "M_Snow", (205, 0, 60))
+    setp(snow, bounds_scale=3.0)
+    f = st.actor(unreal.ExponentialHeightFog, "fog").get_component_by_class(unreal.ExponentialHeightFogComponent)
+    # the engine's fog carries the water volume; its own haze is next to nothing
+    setp(f, fog_density=0.00001, fog_height_falloff=0.001, start_distance=0.0, enable_volumetric_fog=True,
+         volumetric_fog_scattering_distribution=0.55, volumetric_fog_distance=4500.0, volumetric_fog_start_distance=0.0,
+         volumetric_fog_near_fade_in_distance=0.0, fog_inscattering_luminance=unreal.LinearColor(0, 0, 0, 1),
+         directional_inscattering_luminance=unreal.LinearColor(0, 0, 0, 1))
+
+
+def light(st, sun):
+    d = [-v for v in sun["to_sun"]]
+    r = (math.degrees(math.asin(d[2])), math.degrees(math.atan2(d[1], d[0])), 0)
+    lc = st.actor(unreal.DirectionalLight, "sun", (0, 0, 1000), r).get_component_by_class(unreal.DirectionalLightComponent)
+    # the light function is carried at a quarter, so the light is four times as strong
+    setp(lc, intensity=SUN_LUX * 2.3 * 4.0, mobility=unreal.ComponentMobility.MOVABLE, light_source_angle=1.2,
+         light_function_material=eal.load_asset(MAT + "/L_Sun"), light_function_scale=unreal.Vector(1, 1, 1),
+         light_function_fade_distance=1e7, atmosphere_sun_light=False, volumetric_scattering_intensity=3.4, cast_volumetric_shadow=True)
+    lc.set_light_color(unreal.LinearColor(*sun["colour"], 1), False)
+    sc = st.actor(unreal.SkyLight, "ambient", (0, 0, 200)).get_component_by_class(unreal.SkyLightComponent)
+    setp(sc, mobility=unreal.ComponentMobility.MOVABLE, source_type=unreal.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP,
+         cubemap=eal.load_asset(TEX + "/T_Sky"), intensity=0.65, volumetric_scattering_intensity=0.0, real_time_capture=False, lower_hemisphere_is_black=False)
+    sc.recapture_sky()
+
+
+def post(st):
+    pp = st.actor(unreal.PostProcessVolume, "grade")
+    pp.set_editor_property("unbound", True)
+    s = pp.get_editor_property("settings")
+    for k, v in dict(auto_exposure_method=unreal.AutoExposureMethod.AEM_MANUAL, auto_exposure_bias=0.0,
+                     auto_exposure_apply_physical_camera_exposure=False, bloom_intensity=0.25, vignette_intensity=0.0,
+                     motion_blur_amount=0.0, expand_gamut=0.0, blue_correction=0.0, film_grain_intensity=0.0, scene_fringe_intensity=0.0,
+                     dynamic_global_illumination_method=unreal.DynamicGlobalIlluminationMethod.LUMEN,
+                     reflection_method=unreal.ReflectionMethod.NONE).items():
+        s.set_editor_property("override_" + k, True)
+        s.set_editor_property(k, v)
+    pp.set_editor_property("settings", s)
+
+
+def camera(st, cam):
+    a = st.actor(unreal.CineCameraActor, "pane", cam["loc"], cam["rot"])
+    c = a.get_cine_camera_component()
+    fb = c.get_editor_property("filmback")
+    setp(fb, sensor_width=cam["sensor"][0], sensor_height=cam["sensor"][1],
+         sensor_horizontal_offset=cam["shift"][0] * cam["sensor"][0] / 2, sensor_vertical_offset=cam["shift"][1] * cam["sensor"][1] / 2)
+    fs = c.get_editor_property("focus_settings")
+    fs.set_editor_property("focus_method", unreal.CameraFocusMethod.DISABLE)
+    setp(c, filmback=fb, focus_settings=fs, current_focal_length=cam["focal"], current_aperture=22.0,
+         override_custom_near_clipping_plane=True, custom_near_clipping_plane=cam["near"])
+    setp(a, auto_activate_for_player=unreal.AutoReceiveInput.PLAYER0)
