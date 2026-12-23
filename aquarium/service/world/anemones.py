@@ -24,8 +24,8 @@ SORTS = {
 }
 CAPACITY = 12                           # of each sort
 CLOCK_S = 40.0                          # one turn of the tentacles' own slow clock
-TURN_S = (70.0, 150.0)                  # from one's closing to the next one's, whichever it is
-SHARK_M = 2.0
+TURN_S = (80.0, 170.0)                  # from one's closing to the next one's, whichever it is: no two at once
+SITTERS = 2                             # at most so many sit partly shut
 
 
 def quat(m: np.ndarray) -> np.ndarray:
@@ -55,7 +55,7 @@ class Anemones:
         self.foot = np.array([f["pos"] for f in found], float).reshape(n, 3)
         up = np.array([f.get("normal") or (0, 1, 0) for f in found], float).reshape(n, 3)
         self.up = up / np.linalg.norm(up, axis=1, keepdims=True)
-        self.R = np.array([f["radius"] for f in found], float)
+        self.R = np.array([f["radius"] for f in found], float) * rng.uniform(0.90, 1.07, n)
         self.seed = rng.integers(1, 2**32, n, dtype=np.uint32)
         # its own axes in the world: two across and the normal; which way round it stands is chance
         spin, a = rng.uniform(0, 2 * math.pi, n), np.cross(self.up, [0.0, 0.0, 1.0])
@@ -78,11 +78,18 @@ class Anemones:
         self.last = rng.uniform(-900, 0, n)                 # when it last shut
         self.next = rng.uniform(25, 60)
         self.breath = rng.uniform(0, 2 * math.pi, (n, 2)), 2 * math.pi / rng.uniform(70, 160, (n, 2))
+        self.full = rng.uniform(0.80, 1.0, n)               # how far this one opens when nothing is the matter
+        self.sits = np.zeros(n, bool)                       # partly shut, for minutes
+        self.nerve = rng.uniform(1.0, 2.1, n)               # metres to a shark at which it shuts
         self.later = rng.uniform(0.0, 0.45, n)              # how dark it must be before this one minds
         self.dark = np.clip((night - self.later) / 0.5, 0, 1)
         self.clock, self.pace = rng.random(n), rng.uniform(0.85, 1.2, n) / CLOCK_S
+        if self.n > 3:                                      # one has sat partly shut for a while when the world begins
+            i = rng.integers(self.n)
+            self.sits[i], self.act[i], self.goal[i], self.was[i, 0], self.reopen[i] = True, 0.5, 0.5, 0.5, rng.uniform(60, 300)
         # one place that is touched, one where a clownfish lies: x y in its own axes (1 = the rim), strength
         self.touch, self.nest = np.zeros((n, 3)), np.zeros((n, 3))
+        self.knock = np.zeros(n)                            # what felt() has asked for and not had yet
         self.pressed, self.guest, self.at = np.zeros(n), np.full(n, -1), np.zeros((n, 2))
         self.turn = 0
         self.open = self._open()
@@ -98,6 +105,21 @@ class Anemones:
         high = self.top[i, 1] + (self.top[i, 0] - self.top[i, 1]) * o
         return self.foot[i] + self.up[i] * (2 * self.R[i] * high), self.R[i] * (0.45 + 0.55 * o)
 
+    def lie(self, i: int, rng) -> np.ndarray:
+        """A place among the tentacles; over what is left of them when it has shut."""
+        middle, wide = self.bed(i)
+        a, r, o = rng.uniform(0, 2 * math.pi), 0.75 * wide * math.sqrt(rng.random()), self.open[i]
+        up = 2 * self.R[i] * rng.uniform(0.05 - 0.13 * o, 0.12 - 0.09 * o)
+        return middle + (self.x[i] * math.cos(a) + self.y[i] * math.sin(a)) * r + self.up[i] * up
+
+    def felt(self, i: int, at: np.ndarray, strength: float = 0.9) -> None:
+        """Something touches it there (world metres): the tentacles round that place draw in at once, the rest does not care."""
+        d = np.asarray(at, float) - self.foot[i]
+        xy = np.array([d @ self.x[i], d @ self.y[i]]) / self.R[i]
+        if self.touch[i, 2] < 0.06:                         # the place may only change while nothing shows there
+            self.touch[i, :2] = xy / max(1.0, float(np.hypot(*xy)))
+        self.knock[i] = max(self.knock[i], strength)
+
     # ------------------------------------------------------------------ causes
     def shut(self, i: int, to: float, takes: float, stays: float) -> None:
         if to >= self.goal[i] and self.goal[i] < 1:         # already on its way further than that
@@ -112,15 +134,18 @@ class Anemones:
     def _rhythm(self) -> None:
         rng = self.rng
         for i in np.flatnonzero(self.reopen <= self.t):
-            self.reopen[i] = np.inf
-            self._go(i, 1.0, rng.uniform(55, 130))
+            self.reopen[i], self.sits[i] = np.inf, False
+            self._go(i, 1.0, rng.uniform(100, 220))
         if self.t >= self.next:
             self.next = self.t + rng.uniform(*TURN_S)
             still = np.flatnonzero(self.goal == 1.0)
-            if len(still) > 0.6 * self.n:                   # the one that has been open longest, as a rule
+            if len(still) > 0.5 * self.n:                   # the one that has been open longest, as a rule
                 i = still[np.argmin(self.last[still] + rng.uniform(0, 240, len(still)))]
-                all_the_way = rng.random() < 0.55
-                self.shut(i, rng.uniform(0.0, 0.10) if all_the_way else rng.uniform(0.35, 0.6), rng.uniform(28, 60), rng.uniform(35, 110))
+                self.sits[i] = self.sits.sum() < min(SITTERS, self.n / 3) and rng.random() < 0.6
+                if self.sits[i]:
+                    self.shut(i, rng.uniform(0.35, 0.65), rng.uniform(40, 80), rng.uniform(240, 540))
+                else:
+                    self.shut(i, rng.uniform(0.0, 0.12), rng.uniform(35, 75), rng.uniform(40, 120))
 
     def look(self, pos: np.ndarray, length: np.ndarray, own: np.ndarray, sharks: np.ndarray) -> None:
         """One anemone a tick, in turn, finds out who is in its tentacles. pos (m, 3): the animals, far away if they are not about;
@@ -129,7 +154,7 @@ class Anemones:
             return
         i = self.turn = (self.turn + 1) % self.n
         size, up = 2 * self.R[i], self.up[i]
-        if len(sharks) and self.goal[i] > 0.3 and np.linalg.norm(self.foot[i] + up * self.R[i] - sharks, axis=1).min() < SHARK_M:
+        if len(sharks) and self.goal[i] > 0.3 and np.linalg.norm(self.foot[i] + up * self.R[i] - sharks, axis=1).min() < self.nerve[i]:
             self.shut(i, self.rng.uniform(0.0, 0.2), self.rng.uniform(5, 9), self.rng.uniform(50, 120))
         d = pos - (self.foot[i] + up * self.R[i])
         k = np.flatnonzero(np.einsum("ij,ij->i", d, d) < (1.6 * self.R[i] + 0.15) ** 2)
@@ -172,8 +197,10 @@ class Anemones:
         self.speed = np.where(x < 1, (v + x * x * (3 * c3 + x * (4 * c4 + x * 5 * c5))) / T, 0)
         self.dark += (np.clip((night - self.later) / 0.5, 0, 1) - self.dark) * (dt / 45.0)
         self.clock = (self.clock + self.pace * dt) % 1.0
-        up = self.pressed > self.touch[:, 2]
-        self.touch[:, 2] += (self.pressed - self.touch[:, 2]) * np.where(up, dt / 0.12, dt / 5.0)       # in at once, out by degrees
+        pressed = np.maximum(self.pressed, self.knock)
+        self.knock[self.touch[:, 2] > 0.8 * self.knock] = 0
+        up = pressed > self.touch[:, 2]
+        self.touch[:, 2] += (pressed - self.touch[:, 2]) * np.where(up, dt / 0.12, dt / 5.0)       # in at once, out by degrees
         here = self.guest >= 0
         self.nest[:, 2] += (here - self.nest[:, 2]) * np.where(here, dt / 0.35, dt / 0.6)
         self.nest[:, :2] += (self.at - self.nest[:, :2]) * (here[:, None] * dt / 0.2)
@@ -182,7 +209,7 @@ class Anemones:
     def _open(self) -> np.ndarray:
         p, w = self.breath
         breath = 0.05 * (1 + np.sin(p + w * self.t).mean(1))
-        return np.clip(self.act * (1 - breath) * (1 - self.shuts * self.dark), 0, 1)
+        return np.clip(self.act * self.full * (1 - breath) * (1 - self.shuts * self.dark), 0, 1)
 
     # ------------------------------------------------------------------ the messages
     def rows(self, first: int) -> np.ndarray:

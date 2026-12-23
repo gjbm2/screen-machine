@@ -24,6 +24,8 @@ inline float3 normalize(float3 a) { return a * (1.0f / sqrtf(dot(a, a))); }
 inline float asin(float a, int) { return asinf(a); }
 inline float max(float a, float b) { return a > b ? a : b; }
 inline float min(float a, float b) { return a < b ? a : b; }
+inline float frac(float a) { return a - floorf(a); }
+inline float abs(float a) { return fabsf(a); }
 inline float saturate(float a) { return a < 0 ? 0 : a > 1 ? 1 : a; }
 inline float lerp(float a, float b, float t) { return a + (b - a) * t; }
 inline float smoothstep(float a, float b, float x) { float t = saturate((x - a) / (b - a)); return t * t * (3 - 2 * t); }

@@ -3,6 +3,9 @@
 int f = (int)round(clamp(Form, 0, 2));
 float3 column = f == 0 ? Column0.rgb : f == 1 ? Column1.rgb : Column2.rgb, foot = f == 0 ? Foot0.rgb : f == 1 ? Foot1.rgb : Foot2.rgb;
 float3 shaft = f == 0 ? Shaft0.rgb : f == 1 ? Shaft1.rgb : Shaft2.rgb, tip = f == 0 ? Tip0.rgb : f == 1 ? Tip1.rgb : Tip2.rgb;
+// no two are the same colour: lightness first, then a little of the hue
+float3 self = (0.80 + 0.36 * frac(Seed * 77.3)) * (1.0 + (frac(Seed * float3(91.3, 37.1, 59.9)) - 0.5) * float3(0.34, 0.20, 0.34));
+column *= self; foot *= self; shaft *= self; tip *= 0.5 + 0.5 * self;
 float ring = Place.x, turn = Place.y, own = Place.w, u = Tell.x, open = saturate(Tell.w);
 bool body = Place.z < -0.5;
 float3 nrm = normalize(N);

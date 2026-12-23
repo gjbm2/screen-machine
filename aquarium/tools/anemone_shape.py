@@ -84,8 +84,8 @@ def names(kind: str, seed: int = 1):
         V.append(make)
         count += rows * cols
 
-    around = 72
-    ring = np.r_[np.linspace(0, 1, 18) ** 0.9, np.linspace(1, 1.97, 12)[1:]]
+    around = 128
+    ring = np.r_[0, 0.05, np.linspace(0.10, 1, 19), np.linspace(1, 1.97, 9)[1:]]
     a = np.linspace(0, 2 * math.pi, around + 1)
     R, A = np.meshgrid(ring, a, indexing="ij")
     b = np.zeros((R.size, 8))

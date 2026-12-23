@@ -22,6 +22,22 @@ struct ANEMONE {
 	}
 	float swell(float lag) { return sin(angle - lag); }
 	float tau(float k) { return 6.2831853 * k; }
+	float own(float k) { return frac(seed * k); }                                     // one of the animal's own numbers, 0..1
+
+	// How far from round the wall is at height s: an uneven outline, and folds from top to bottom that deepen as it shuts.
+	float uneven(float turn, float s, float o) {
+		float w = 0.075 * sin(2.0 * turn + tau(own(31.7)) + 1.1 * s) + 0.055 * sin(3.0 * turn + tau(own(57.3)) - 1.6 * s) + 0.030 * sin(5.0 * turn + tau(own(83.1)) + 2.2 * s);
+		w += 0.10 * (1.0 - smoothstep(0.0, 0.45, s)) * sin(4.0 * turn + tau(own(41.9)) + 0.8 * sin(3.0 * turn));      // the foot holds on where it can
+		float f = 0.5 + 0.5 * sin(11.0 * turn + 1.5 * sin(2.0 * turn + tau(own(23.3))) + 0.9 * sin(3.0 * turn + tau(own(67.9))) + 0.7 * s);
+		float crease = 1.0 - f;                                                            // broad backs, narrow valleys
+		crease = crease * crease * crease * (0.55 + 0.45 * sin(2.0 * turn + tau(own(13.1))));
+		return 1.0 + w * lerp(0.8, 1.0, o) - crease * lerp(0.13, 0.045, o) * smoothstep(0.05, 0.75, s);
+	}
+	// Nobody stands straight: how far the axis has gone sideways at height z, and the disc with it.
+	float2 lean_(float z) {
+		float a = tau(own(47.7)), h = z / shape.x;
+		return float2(cos(a), sin(a)) * ((1.5 + 6.5 * own(19.9)) * h * abs(h));
+	}
 
 	// The body's skin: ring 0..1 the column from the foot to the rim, 1..2 the disc from the rim in to the mouth.
 	float3 body(float ring, float turn) {
@@ -35,16 +51,18 @@ struct ANEMONE {
 			float s = ring;
 			// open: a stalk that flares into the disc; closed: an egg, turned in over the disc at the top
 			float r1 = lerp(ball.z, rim, s * s * (3.0 - 2.0 * s)) - 1.8 * sin(3.14159265 * s), z1 = high * (1.0 - pow(1.0 - s, 1.35)) + folds * s * s * s;
-			float from = asin(min(ball.z / ball.x, 1.0)), to = 3.14159265 - asin(min(shut.y / ball.x, 1.0)), a = lerp(from, to, s);
+			float from = asin(min(0.70 * ball.z / ball.x, 1.0)), to = 3.14159265 - asin(min(shut.y / ball.x, 1.0)), a = lerp(from, to, s);
 			float r2 = ball.x * sin(a), z2 = ball.y * (cos(from) - cos(a)) + folds * s * s * s;
 			float w = smoothstep(0.0, 1.0, o);
-			r = lerp(r2, r1, w);
+			r = lerp(r2, r1, w) * uneven(turn, s, o);
 			z = lerp(z2, z1, w);
+			// the foot goes on into the rock, which is never flat
+			z -= 7.0 * (1.0 - smoothstep(0.0, 0.24, s));
 		} else {
 			float q = 2.0 - ring, w = smoothstep(0.0, 1.0, o);                              // q: 1 rim .. 0 mouth
-			float to = 3.14159265 - asin(min(shut.y / ball.x, 1.0)), from = asin(min(ball.z / ball.x, 1.0));
+			float to = 3.14159265 - asin(min(shut.y / ball.x, 1.0)), from = asin(min(0.70 * ball.z / ball.x, 1.0));
 			float top = lerp(ball.y * (cos(from) - cos(to)), high, w), q2 = q * q;
-			r = rim * q;
+			r = rim * q * lerp(1.0, uneven(turn, 1.0, o), q2);
 			// open, the disc is a low dome whose rim hangs in folds; closed, it is drawn down into the body
 			float sunk = kind.x * (1.0 - q2 * q2 * q2), dome = -5.0 * (1.0 - q2) + 2.5 * exp(-q2 * 60.0);
 			z = top + folds * q2 * q - lerp(sunk, dome, smoothstep(0.0, 0.85, o));
@@ -53,7 +71,7 @@ struct ANEMONE {
 		// the column gives with the water, the foot does not
 		float s1 = saturate(z / shape.x);
 		float2 give = (dir * (amp * 3.2 * swell(0.25)) + drift * 1.5) * (s1 * s1 * lerp(0.35, 1.0, o));
-		return float3(way * r + give, z - kind.y * c * c);
+		return float3(way * r + give + lean_(z), z - kind.y * c * c + dot(way * r, lean_(shape.x)) * -0.012 * smoothstep(0.5, 1.0, ring));
 	}
 
 	// One tentacle: where its axis is, and which way it runs, `along` of the way up.
@@ -67,7 +85,7 @@ struct ANEMONE {
 		touched = saturate(t1);
 		// pulled in from the rim's rest length; those in the middle go first and furthest
 		float mine = saturate(o * 1.18 - 0.18 * (1.0 - ring) * (1.0 - o) - 0.10 * (1.0 - o) * dice.x);
-		float len = lerp(shut.z, shape.z, mine) * (0.80 + 0.40 * dice.x) * (1.0 - 0.55 * t1) * (1.0 - 0.22 * t2);
+		float len = lerp(shut.z, shape.z * (0.80 + 0.38 * own(71.3)), mine) * (0.80 + 0.40 * dice.x) * (1.0 - 0.55 * t1) * (1.0 - 0.22 * t2);
 		thick = lerp(shut.w, shape.w, mine) * (0.88 + 0.24 * dice.y) * (1.0 + 0.22 * t1);
 		// how it stands: up in the middle, laid out over the rim at the edge; closed, all lean in and up through the opening
 		float splay = lerp(-0.35 + 0.80 * ring + 1.1 * (dice.w - 0.4) * ring, 1.42 * pow(ring, 1.6), smoothstep(0.05, 0.9, o)) + 0.34 * (dice.y - 0.5);

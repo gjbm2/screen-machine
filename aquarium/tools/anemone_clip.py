@@ -88,7 +88,7 @@ def shade(kind, look, v, n, t, ring_turn):
         c = c + (np.array([.34, .16, .20]) - c) * s(0.93, 0.98, u) * 0.7
     ring, turn = v[:, 0:1], v[:, 1:2]
     warts = 0
-    bc = np.where(ring <= 1, col * (0.75 + 0.35 * ring) * (1 + 0.12 * np.sin(turn * 31 + 2 * np.sin(ring * 7))), foot * 1.6)
+    bc = np.where(ring <= 1, col * (0.75 + 0.35 * ring), foot * 1.6)
     c = np.where(body, bc, c)
     ao = np.where(body, np.where(ring <= 1, 1.0 - 0.45 * s(0.75, 1.0, ring), 0.30), 0.22 + 0.78 * s(0.0, 0.75, u))
     return c, ao
