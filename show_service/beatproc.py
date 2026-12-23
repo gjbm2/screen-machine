@@ -810,4 +810,6 @@ class BeatProc:
 
 
 if __name__ == "__main__":
+    import smconfig.devices
+    smconfig.devices.real("show_service")          # started by the live service (smconfig/devices.py)
     sys.exit(main())

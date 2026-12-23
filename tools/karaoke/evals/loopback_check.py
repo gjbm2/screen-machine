@@ -338,4 +338,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    import smconfig.devices
+    smconfig.devices.real("loopback_check")          # it listens to the running show (smconfig/devices.py)
     sys.exit(main())

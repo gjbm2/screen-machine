@@ -50,5 +50,6 @@ def test_the_box_is_a_buffer_finished_files_move_and_the_end_clears_it(tmp_path)
     assert abs(fetch._duration(d / "eve-9.flac") - 2.5) < 0.01
     assert (d / "eve-9.m4a").stat().st_size > 0 and (d / "eve-9.mid").exists()
     # run again: nothing to pull, the audio made before stands
-    assert fetch.main(["--id", "eve-9", "--host", str(box), "--out", str(out), "--no-pull"]) == 0
+    assert fetch.main(["--id", "eve-9", "--host", str(box), "--out", str(out), "--recordings", str(rec),
+                       "--no-pull"]) == 0
     assert json.loads((d / "session.json").read_text())["made"]["flac"] == "eve-9.flac"

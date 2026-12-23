@@ -22,7 +22,7 @@ def write(path, data, bump=0):
 def test_no_file_means_ffmpeg_everywhere(tmp_path):
     s = StreamSwitches(tmp_path / "stream_switches.json")
     assert s.encoder("south-screen") == "ffmpeg" and s.for_screen("x") == {"encoder": "ffmpeg", "workers": "inproc",
-                                                                            "fps": 30, "degrade": "on"}
+                                                                            "fps": 60, "degrade": "on"}
 
 
 def test_default_and_per_screen_values(tmp_path):
@@ -85,12 +85,11 @@ def test_in_dir_and_the_shipped_file(monkeypatch):
     assert s.path == smconfig.path("live", "stream_switches.json")   # the deployment's, not the shared config/live
     assert StreamSwitches.in_dir(sw_mod.DEFAULT_DIR).path == s.path == StreamSwitches().path
     assert s.path.exists()                                            # shipped: ffmpeg, nvenc on the P4000's screens
-    assert [s.encoder(k) for k in ("north-screen", "south-screen", "devtest", "other")] == \
-        ["nvenc", "nvenc", "nvenc", "ffmpeg"] and s.errors == []
-    assert [s.workers(k) for k in ("north-screen", "south-screen", "devtest", "other")] == \
-        ["proc", "proc", "proc", "proc"]                              # change 3: every TV in a worker; 22 Oct: previews too
-    assert [s.fps(k) for k in ("north-screen", "south-screen", "devtest", "other")] == [60, 60, 30, 30]   # 4K60 on the TVs
-    assert {s.degrade(k) for k in ("north-screen", "south-screen", "devtest", "other")} == {"on"}
+    screens = [*smconfig.live_screens(), "other"]
+    assert [s.encoder(k) for k in screens] == ["nvenc"] * (len(screens) - 1) + ["ffmpeg"] and s.errors == []
+    assert {s.workers(k) for k in screens} == {"proc"}                # change 3: every TV in a worker; 22 Oct: previews too
+    assert {s.fps(k) for k in screens} == {60}                             # nothing is held at 30 (owner, 23 Dec)
+    assert {s.degrade(k) for k in screens} == {"on"}
 
 
 def test_fps_and_degrade_switches(tmp_path):

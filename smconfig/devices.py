@@ -2,9 +2,10 @@
 
 The app's code reaches plugs, lights, blinds, TVs, speakers and the live services only in a process that says it is a
 real one. Every other process that imports smconfig (a script, a probe, a shell one-liner, an import of a service's
-class) is refused: a connection or a packet to the house network, or to a live service's port on this machine, raises
-``RealDeviceRefused``. The internet and this machine's other ports are not touched. Tests are cut off altogether
-(smconfig/isolate.py), whatever this says.
+class) is refused: a connection or a packet to the house network, to the house's own public address, or to a live service's
+port on this machine, and ssh to anywhere, raise ``RealDeviceRefused``. The internet and this machine's other ports are
+not touched. Tests are cut off altogether (smconfig/isolate.py), whatever this says; here a test is only kept from
+signalling a live service, which that can't do.
 
 A service or a tool made for the real house says so as the first thing in its ``if __name__ == "__main__":`` block,
 never at import:
@@ -26,6 +27,8 @@ ENV = "SM_REAL_DEVICES"
 _hooked = False
 _real = False                      # settled once, by real() or from the environment: the hook runs often
 _ports: frozenset[int] | None = None
+_hosts: frozenset[str] | None = None
+REMOTE = ("ssh", "scp", "sftp", "sshpass", "rsync")
 
 
 class RealDeviceRefused(PermissionError):
@@ -57,10 +60,43 @@ def _live_ports() -> frozenset[int]:
     return _ports
 
 
+def _site_hosts() -> frozenset[str]:
+    """The house's own public names and addresses (.env): the internet's way back to the live app."""
+    global _hosts
+    if _hosts is None:
+        _hosts = frozenset()             # while it is being read
+        import smconfig
+        from urllib.parse import urlsplit
+        urls = [smconfig.env(k) for k in ("VITE_API_URL", "VITE_WS_HOST", "VITE_URL", "VITE_APP_LAN_URL")]
+        _hosts = frozenset(h for h in (urlsplit(u).hostname for u in urls if u) if h)
+    return _hosts
+
+
+def _program(args) -> str:
+    argv = args[1]
+    first = argv.split()[:1] if isinstance(argv, str) else list(argv)[:1]
+    return os.path.basename(os.fsdecode(args[0] or (first[0] if first else "")))
+
+
+def _anothers(pid: int) -> bool:
+    """Is this process outside the test's own user namespace (a live service)? Its namespaces can't be read."""
+    if pid == -1:
+        return True
+    try:
+        os.stat(f"/proc/{abs(pid)}/ns/net")
+    except PermissionError:
+        return True
+    except OSError:
+        pass                             # gone: the kernel says so itself
+    return False
+
+
 def _refused(address) -> bool:
     if not isinstance(address, tuple) or len(address) < 2 or not isinstance(address[0], str):
         return False                     # a unix socket
     host, port = address[0], address[1]
+    if host in _site_hosts():
+        return True
     try:
         ip = ipaddress.ip_address(host.split("%")[0] or "0.0.0.0")
     except ValueError:
@@ -75,6 +111,13 @@ def _refused(address) -> bool:
 
 
 def _audit(event: str, args) -> None:
+    if event in ("os.kill", "os.killpg"):
+        if args[1] and args[0] and isolate.isolated() and _anothers(args[0]):
+            raise RealDeviceRefused(f"process {args[0]} is not this test's to signal")
+        return
+    if not _real and event == "subprocess.Popen" and not isolate.isolated() and _program(args) in REMOTE:
+        raise RealDeviceRefused(f"{_program(args)} leads to the real house, and this process is not a real service "
+                                "(smconfig/devices.py)")
     if not _real and event in ("socket.connect", "socket.sendto", "socket.sendmsg") \
             and not isolate.isolated() and _refused(args[1]):
         raise RealDeviceRefused(

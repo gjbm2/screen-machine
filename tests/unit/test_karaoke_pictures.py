@@ -21,6 +21,7 @@ def root(tmp_path, monkeypatch):
     monkeypatch.setattr(pic, "COMMONS_GAP_S", 0.0)
     monkeypatch.setattr(pic, "_commons", {"pause_until": 0.0, "last": 0.0})
     monkeypatch.setattr(pic, "_moods", lambda: ["warm", "bright", "playful"])
+    monkeypatch.setattr(pic, "youtube_videos", lambda n, y: [])            # it runs yt-dlp
     return tmp_path / "pictures"
 
 

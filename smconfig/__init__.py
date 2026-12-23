@@ -39,6 +39,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable
 
+from . import devices, isolate
+
+if isolate.testing():
+    isolate.isolate()                    # a test, and all it starts, is cut off from the house (isolate.py)
+devices.guard()                          # and outside a test only a real service reaches a device (devices.py)
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEPLOYMENTS_DIR = REPO_ROOT / "deployments"
 CONFIG_DIR = REPO_ROOT / "config"

@@ -2,6 +2,14 @@
 
 from __future__ import annotations
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))
+from smconfig import isolate as _isolate  # noqa: E402  cut off from the house, first (smconfig/isolate.py)
+
+_isolate.isolate()
+
 import asyncio
 import os
 import time
@@ -66,6 +74,15 @@ transitions:
   - {from: "*", to: "*", steps: [rest]}
 """
 
+# The tests' own rooms, on one set of modes: never the deployment's rooms.json, whose rooms change with the house (a
+# room there with its own modes leaves MODES_YAML refused, and every test on the built-in idle mode).
+ROOMS = {
+    "drawing-room": {"name": "Drawing room", "screens": ["north-screen", "south-screen"],
+                     "blinds": ["ch02", "ch03", "ch14"], "lights": ["hue.ne", "hue.nw", "hue.se", "hue.sw", "light"],
+                     "sensors": ["living-room"]},
+    "lab": {"name": "Lab", "screens": ["devtest"]},
+}
+
 
 @pytest.fixture(autouse=True)
 def _no_site_destinations(tmp_path_factory, monkeypatch):
@@ -95,6 +112,9 @@ class Harness:
         modes = self.tmp / "modes.yaml"
         if not modes.exists():
             modes.write_text(MODES_YAML)
+        rooms = self.tmp / "rooms.json"
+        if not rooms.exists():
+            rooms.write_text(json.dumps(ROOMS))
         dests = self.tmp / "publish-destinations.json"      # make_harness(destinations=[...]): the site's screens
         if "destinations" in self.overrides:
             dests.write_text(json.dumps(self.overrides["destinations"]))
@@ -114,6 +134,7 @@ class Harness:
             "service": {"state_dir": str(self.state_dir), "token_file": str(self.tmp / "room.token"),
                         "page_keys_file": str(self.tmp / "page_keys.json"),
                         "modes_file": str(modes), "destinations_file": str(dests),
+                        "rooms_file": str(rooms),
                         "output_dir": str(self.tmp / "output"),   # never the repo's real art
                         **self.overrides.get("service", {})},
         }

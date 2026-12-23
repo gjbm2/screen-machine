@@ -1,3 +1,11 @@
+import sys as _sys
+from pathlib import Path as _Path
+
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+from smconfig import isolate as _isolate  # noqa: E402  cut off from the house, first (smconfig/isolate.py)
+
+_isolate.isolate()
+
 import pytest
 import os
 import json
@@ -11,6 +19,8 @@ os.environ.setdefault("CLIP_EASE_GPU", "0")
 # The generation job tracker (routes/jobs) must never write the live jobs.db from tests
 import tempfile as _tempfile
 os.environ.setdefault("JOBS_DB", os.path.join(_tempfile.mkdtemp(prefix="jobs_tests_"), "jobs.db"))
+# ...nor importing the app open the live accounts (routes/auth/spaces.py)
+os.environ.setdefault("ACCOUNTS_DB", os.path.join(_tempfile.mkdtemp(prefix="accounts_tests_"), "accounts.db"))
 from routes.scheduler_utils import scheduler_contexts_stacks, scheduler_schedule_stacks, scheduler_states, scheduler_logs
 from routes.scheduler_utils import VARS_REGISTRY_PATH
 from flask import Flask, g

@@ -318,12 +318,12 @@ def test_build_adapters_registers_lights_or_a_placeholder_for_tests(tmp_path):
     mask = SimpleNamespace(suspended=False, set_suspended=lambda v: None)
     blinds = FakeLevel("blinds", {"ch02": 0})
     built = {a.subsystem: a for a in build_adapters({}, mask, lambda l, m: None, tmp_path, blinds=blinds, sonos=False,
-                                                      remotes=[])}
+                                                      remotes=[], show=True)}      # by default only in the house
     assert isinstance(built["light"], LightsAdapter) and built["light"].cache_file == tmp_path / "lights_rig.json"
     assert built["light"].subsystem_label == "Lights" and built["light"].category == "device"
     for kw in ({"show": False}, {"lights": False}):
         off = {a.subsystem: a for a in build_adapters({}, mask, lambda l, m: None, tmp_path, blinds=blinds,
-                                                        sonos=False, remotes=[], **kw)}
+                                                        sonos=False, remotes=[], **{"show": True, **kw})}
         assert isinstance(off["light"], Placeholder) and off["light"].members == [], kw
 
 
@@ -353,7 +353,6 @@ async def test_a_mode_makes_the_lights_follow_the_music_and_the_room_puts_them_b
 async def test_room_service_rebuilds_its_config_when_a_light_is_registered(rig, tmp_path):
     rig.rows = [r for r in rig.rows if r["kind"] != "lamp" or r["output"] != "dmx-a"]   # no DMX lights yet
     h = Harness(tmp_path)
-    h.overrides = {"service": {"rooms_file": str(smconfig.path("rooms.json"))}}
     h.extra_adapters = [LightsAdapter(rig.url, cache_file=tmp_path / "lights_rig.json", refresh_s=0.05)]
     await h.start()
     try:

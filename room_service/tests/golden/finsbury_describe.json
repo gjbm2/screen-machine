@@ -120,7 +120,8 @@
    "pinspots.main",
    "pinspots.colour",
    "pinspots.level",
-   "pinspots.flash"
+   "pinspots.flash",
+   "plug.smart-plug-a-xmas-lights"
   ],
   "drawing-room:hue": [
    "hue.ne",
@@ -158,6 +159,9 @@
    "pinspots.level",
    "pinspots.flash"
   ],
+  "drawing-room:plug": [
+   "plug.smart-plug-a-xmas-lights"
+  ],
   "drawing-room:screens": [
    "screens.north-screen",
    "screens.south-screen"
@@ -188,6 +192,7 @@
   "drawing-room:mirror_ball_motor",
   "drawing-room:page",
   "drawing-room:pinspots",
+  "drawing-room:plug",
   "drawing-room:screens",
   "drawing-room:sensors",
   "drawing-room:sonos",
@@ -468,6 +473,18 @@
      "value": false,
      "verb": "set",
      "words": "Off"
+    },
+    "plug.smart-plug-a-xmas-lights": {
+     "from": "ambient",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.smart-plug-a-xmas-lights",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
     },
     "screens.north-screen": {
      "from": "ambient",
@@ -849,6 +866,18 @@
      "verb": "set+restore",
      "words": "on"
     },
+    "plug.smart-plug-a-xmas-lights": {
+     "from": "disco",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.smart-plug-a-xmas-lights",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
+    },
     "screens.north-screen": {
      "from": "disco",
      "max_age_s": null,
@@ -1197,6 +1226,18 @@
      "value": "off",
      "verb": "set+restore",
      "words": "off"
+    },
+    "plug.smart-plug-a-xmas-lights": {
+     "from": "event",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.smart-plug-a-xmas-lights",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
     },
     "screens.north-screen": {
      "from": "event",
@@ -1628,6 +1669,18 @@
      "verb": "set",
      "words": "On"
     },
+    "plug.smart-plug-a-xmas-lights": {
+     "from": "gallery",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.smart-plug-a-xmas-lights",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
+    },
     "screens.north-screen": {
      "from": "gallery",
      "max_age_s": null,
@@ -1884,6 +1937,18 @@
      "value": "off",
      "verb": "set+restore",
      "words": "off"
+    },
+    "plug.smart-plug-a-xmas-lights": {
+     "from": "karaoke",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.smart-plug-a-xmas-lights",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
     },
     "screens.north-screen": {
      "from": "karaoke",
@@ -2310,6 +2375,18 @@
      "verb": "set",
      "words": "On"
     },
+    "plug.smart-plug-a-xmas-lights": {
+     "from": "off",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.smart-plug-a-xmas-lights",
+     "store_if": [],
+     "value": "off",
+     "verb": "set",
+     "words": "Off"
+    },
     "screens.north-screen": {
      "from": "off",
      "max_age_s": null,
@@ -2602,6 +2679,18 @@
      "value": "off",
      "verb": "set+restore",
      "words": "off"
+    },
+    "plug.smart-plug-a-xmas-lights": {
+     "from": "party",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.smart-plug-a-xmas-lights",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
     },
     "screens.north-screen": {
      "from": "party",
@@ -2973,6 +3062,18 @@
      "verb": "set+restore",
      "words": "off"
     },
+    "plug.smart-plug-a-xmas-lights": {
+     "from": "party-piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.smart-plug-a-xmas-lights",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
+    },
     "screens.north-screen": {
      "from": "party-piano",
      "max_age_s": null,
@@ -3242,6 +3343,18 @@
      "verb": "set",
      "words": "Off"
     },
+    "plug.smart-plug-a-xmas-lights": {
+     "from": "piano",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "plug.smart-plug-a-xmas-lights",
+     "store_if": [],
+     "value": "on",
+     "verb": "set",
+     "words": "On"
+    },
     "screens.north-screen": {
      "from": "piano",
      "max_age_s": null,
@@ -3450,7 +3563,7 @@
   }
  },
  "put_back_max_age_s": null,
- "revision": "75d737dc5632",
+ "revision": "49fafdb87f08",
  "room_schema": {
   "properties": {
    "autopilot": {
@@ -4148,8 +4261,8 @@
   "mirror_ball",
   "mirror_ball_motor",
   "pinspots",
-  "log",
   "plug",
+  "log",
   "ambience",
   "page",
   "diag",
@@ -4374,7 +4487,7 @@
    "kind": "action",
    "label": "Log",
    "members": [],
-   "order": 9,
+   "order": 10,
    "placeholder": false,
    "poll_s": null
   },
@@ -4451,8 +4564,10 @@
    "dry_run": false,
    "kind": "level",
    "label": "Plugs",
-   "members": [],
-   "order": 10,
+   "members": [
+    "smart-plug-a-xmas-lights"
+   ],
+   "order": 9,
    "placeholder": false,
    "poll_s": 10.0
   },
@@ -4652,14 +4767,16 @@
         "enum": [
          "screen:north-screen",
          "screen:south-screen",
-         "screen:devtest",
+         "screen:devtest-l",
+         "screen:devtest-r",
          "sonos:drawing-room"
         ],
         "type": "string",
         "x-ui": {
          "label": "Play on",
          "labels": {
-          "screen:devtest": "Dev test screen",
+          "screen:devtest-l": "Dev test left",
+          "screen:devtest-r": "Dev test right",
           "screen:north-screen": "North screen",
           "screen:south-screen": "South screen",
           "sonos:drawing-room": "Sonos (Drawing Room)"
@@ -8947,6 +9064,121 @@
    },
    "subsystem": "pinspots",
    "subsystem_label": "Pinspots"
+  },
+  "plug.smart-plug-a-xmas-lights": {
+   "category": "device",
+   "entry_schema": {
+    "properties": {
+     "max_age_s": {
+      "minimum": 1,
+      "type": "number",
+      "x-ui": {
+       "label": "Only if it was changed within",
+       "presets": {
+        "1 hour": 3600,
+        "12 hours": 43200,
+        "3 hours": 10800
+       },
+       "requires": "restore",
+       "unit": "s",
+       "unset_label": "Any time",
+       "widget": "select"
+      }
+     },
+     "opts": {
+      "type": "object",
+      "x-ui": {
+       "advanced": true,
+       "label": "Device hints"
+      }
+     },
+     "policy": {
+      "default": "respect",
+      "enum": [
+       "respect",
+       "enforce"
+      ],
+      "type": "string",
+      "x-ui": {
+       "description": "If someone moves it while this mode is on, move it back once",
+       "label": "Keep it there",
+       "switch": {
+        "off": "respect",
+        "on": "enforce"
+       },
+       "widget": "checkbox"
+      }
+     },
+     "remember": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "If someone changes it while this mode is on, the mode starts there next time (this evening), instead of at the value above",
+       "label": "Remember a change by hand",
+       "widget": "checkbox"
+      }
+     },
+     "restore": {
+      "default": false,
+      "type": "boolean",
+      "x-ui": {
+       "description": "Remember what it was before this mode and put it back when the room leaves it, unless the next mode sets it itself",
+       "label": "Put back afterwards",
+       "widget": "checkbox"
+      }
+     },
+     "skip_if": {
+      "additionalProperties": {
+       "minItems": 1,
+       "type": "array"
+      },
+      "type": "object",
+      "x-ui": {
+       "advanced": true,
+       "description": "Don't change it (or remember it) when the room switches to this mode while one of these is so, for example while our own piano sound is playing on the speaker",
+       "label": "Leave it as it is while",
+       "unset_label": "Always change it"
+      }
+     },
+     "store_if": {
+      "type": "array",
+      "x-ui": {
+       "advanced": true,
+       "label": "Remember it only if",
+       "requires": "restore",
+       "unset_label": "Always"
+      }
+     }
+    },
+    "type": "object",
+    "x-ui": {
+     "label": "Options"
+    }
+   },
+   "groups": [
+    "drawing-room:effects",
+    "drawing-room:plug"
+   ],
+   "kind": "level",
+   "label": "Smart Plug A - Xmas lights",
+   "member": "smart-plug-a-xmas-lights",
+   "schema": {
+    "default": "off",
+    "enum": [
+     "on",
+     "off"
+    ],
+    "type": "string",
+    "x-ui": {
+     "label": "Smart Plug A - Xmas lights",
+     "labels": {
+      "off": "Off",
+      "on": "On"
+     }
+    }
+   },
+   "subsystem": "plug",
+   "subsystem_label": "Plugs"
   },
   "screens.north-screen": {
    "category": "device",

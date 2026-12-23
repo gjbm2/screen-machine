@@ -12,6 +12,10 @@ import logging
 from threading import Thread
 from pathlib import Path
 
+if __name__ == "__main__":               # the real app: it may reach the house (smconfig/devices.py)
+    import smconfig.devices
+    smconfig.devices.real("flask")
+
 # Third-party imports
 from dotenv import load_dotenv
 from flask import Flask, request, jsonify, send_from_directory
@@ -123,10 +127,10 @@ app.register_blueprint(file_bp)
 # Installed before schedulers start so their failures are observable.
 init_alerting(app)
 
-# Initialize schedulers from saved states. Not under pytest (PYTEST_VERSION is set by pytest >= 8.2): this loader reads
-# the live routes/scheduler/*.json, so a test that imports app would start the real schedulers and drive the screens.
-if os.environ.get("PYTEST_VERSION"):
-    info("app imported under pytest: the live schedulers are not started")
+# Initialize schedulers from saved states, only when this is the app being run (start.sh: python3 app.py). This loader
+# reads the live routes/scheduler/*.json, so a test or a script that imports app would start the real schedulers.
+if __name__ != "__main__":
+    info("app imported, not run: the live schedulers are not started")
 else:
     with app.app_context():
         initialize_schedulers_from_disk()

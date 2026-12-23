@@ -188,7 +188,7 @@ def test_build_adapters_gives_brightness_the_lights(tmp_path):
     from room_service.adapters import build_adapters
     mask = SimpleNamespace(suspended=False, set_suspended=lambda v: None)
     ad = {a.subsystem: a for a in build_adapters({}, mask, lambda *a: None, tmp_path, sonos=False, remotes=[],
-                                                  blinds=FakeLevel("blinds", {}))}
+                                                  show=True, blinds=FakeLevel("blinds", {}))}
     assert isinstance(ad["light"], LightsAdapter) and ad["brightness"].rig is ad["light"]
 
 
@@ -317,4 +317,4 @@ def test_default_profile_by_size_never_4k60(tmp_path):
 def test_finsburys_screens_keep_their_profiles():
     s = screens_from_destinations(smconfig.load("finsbury").path("publish-destinations.json"))
     assert {k: v["profile"] for k, v in s.items()} == {"north-screen": "hevc-2160p30", "south-screen": "hevc-2160p30",
-                                                         "devtest": "hevc-2160p30"}
+                                                         "devtest-l": "hevc-2160p30", "devtest-r": "hevc-2160p30"}

@@ -17,12 +17,17 @@ from room_service.roomstate.contract import Placeholder
 from .conftest import Harness
 
 
+@pytest.fixture(autouse=True)
+def _own_secrets(tmp_path, monkeypatch):
+    """No test here asks for a real plug's key, nor the house's Tapo account."""
+    monkeypatch.setattr(plug_drivers, "secret_path", lambda pid: tmp_path / "secrets" / f"{pid}.json")
+
+
 @pytest.fixture
 def plug_files(tmp_path, monkeypatch):
     f = tmp_path / "plugs.json"
     f.write_text(json.dumps({"_note": "test", "plugs": {}}))
     monkeypatch.setattr(plugs_mod, "plugs_file", lambda: f)
-    monkeypatch.setattr(plug_drivers, "secret_path", lambda pid: tmp_path / "secrets" / f"{pid}.json")
     rooms = tmp_path / "rooms.json"
     rooms.write_text(json.dumps({"drawing-room": {"name": "Drawing room", "screens": ["devtest"]}}))
     return f, rooms, tmp_path

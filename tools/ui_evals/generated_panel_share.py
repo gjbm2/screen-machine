@@ -1,6 +1,7 @@
 """Run: ~/.venvs/sm-room/bin/python tools/ui_evals/generated_panel_share.py. Generated panel buttons + Loope Share on a phone. Views only: navigator.share is stubbed, nothing is sent."""
 import sys
 from playwright.sync_api import sync_playwright
+from look_only import look_only
 S = sys.argv[1] if len(sys.argv) > 1 else '/tmp'
 fails = []
 def check(c, w):
@@ -15,10 +16,11 @@ with sync_playwright() as pw:
       navigator.canShare = (d) => !!(d && d.files && d.files.length);
       navigator.share = async (d) => { window.__shared.push(d.files.map(f => [f.name, f.type, f.size])); };
     """)
+    look_only(ctx)
     page = ctx.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.route(lambda u: "/buckets/_recent/complete" in u, lambda r: r.continue_(url="http://127.0.0.1:5000/api/buckets/_recent/complete?everyone=1"))
+    page.route(lambda u: "/buckets/_recent/complete" in u, lambda r: r.fallback(url="http://127.0.0.1:5000/api/buckets/_recent/complete?everyone=1"))
     page.goto("http://127.0.0.1:5000/")
     btn = page.get_by_role("button", name="Open in the viewer", exact=True).first
     btn.wait_for(timeout=30000)

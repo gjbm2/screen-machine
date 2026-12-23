@@ -1134,4 +1134,6 @@ def _main_sonos(a: argparse.Namespace, proto: Proto, gain_db: Optional[float]) -
 
 
 if __name__ == "__main__":
+    import smconfig.devices
+    smconfig.devices.real("piano_render")          # started by the live service (smconfig/devices.py)
     sys.exit(main())

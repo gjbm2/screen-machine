@@ -5,7 +5,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "75d737dc5632",
+   "revision": "49fafdb87f08",
    "steps": [
     {
      "action": "set suspended",
@@ -245,7 +245,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "75d737dc5632",
+   "revision": "49fafdb87f08",
    "steps": [
     {
      "action": "set suspended",
@@ -641,7 +641,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "75d737dc5632",
+   "revision": "49fafdb87f08",
    "steps": [
     {
      "action": "set 7%",
@@ -839,7 +839,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "75d737dc5632",
+   "revision": "49fafdb87f08",
    "steps": [
     {
      "action": "set suspended",
@@ -1059,7 +1059,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": true,
-   "revision": "75d737dc5632",
+   "revision": "49fafdb87f08",
    "steps": [
     {
      "action": "set off",
@@ -1115,7 +1115,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "75d737dc5632",
+   "revision": "49fafdb87f08",
    "steps": [
     {
      "action": "set suspended",
@@ -1430,7 +1430,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "75d737dc5632",
+   "revision": "49fafdb87f08",
    "steps": [
     {
      "action": "set suspended",
@@ -1563,7 +1563,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "75d737dc5632",
+   "revision": "49fafdb87f08",
    "steps": [
     {
      "action": "set off",
@@ -1572,7 +1572,7 @@
      "kind": "set",
      "status": "pending",
      "step": 1,
-     "subsystem": "light.par-left",
+     "subsystem": "plug.smart-plug-a-xmas-lights",
      "value": "off"
     },
     {
@@ -1582,13 +1582,23 @@
      "kind": "set",
      "status": "pending",
      "step": 1,
+     "subsystem": "light.par-left",
+     "value": "off"
+    },
+    {
+     "action": "set off",
+     "detail": "",
+     "id": "i2",
+     "kind": "set",
+     "status": "pending",
+     "step": 1,
      "subsystem": "light.par-right",
      "value": "off"
     },
     {
      "action": "set AI off",
      "detail": "",
-     "id": "i2",
+     "id": "i3",
      "kind": "set",
      "status": "pending",
      "step": 1,
@@ -1598,7 +1608,7 @@
     {
      "action": "set standby",
      "detail": "no adapter",
-     "id": "i3",
+     "id": "i4",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -1609,7 +1619,7 @@
     {
      "action": "set standby",
      "detail": "no adapter",
-     "id": "i4",
+     "id": "i5",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -1620,7 +1630,7 @@
     {
      "action": "set paused",
      "detail": "no adapter",
-     "id": "i5",
+     "id": "i6",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -1631,7 +1641,7 @@
     {
      "action": "set stopped",
      "detail": "no adapter",
-     "id": "i6",
+     "id": "i7",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -1652,7 +1662,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "75d737dc5632",
+   "revision": "49fafdb87f08",
    "steps": [
     {
      "action": "set suspended",
@@ -1984,7 +1994,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "75d737dc5632",
+   "revision": "49fafdb87f08",
    "steps": [
     {
      "action": "set suspended",
@@ -2343,7 +2353,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "75d737dc5632",
+   "revision": "49fafdb87f08",
    "steps": [
     {
      "action": "set suspended",

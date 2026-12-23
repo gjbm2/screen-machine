@@ -424,4 +424,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    import smconfig.devices
+    smconfig.devices.real("stream_service calibrate")          # cron starts it (smconfig/devices.py)
     main()

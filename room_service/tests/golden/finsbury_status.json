@@ -2,7 +2,7 @@
  "config": {
   "error": null,
   "pending_targets": [],
-  "revision": "75d737dc5632",
+  "revision": "49fafdb87f08",
   "warnings": [
    {
     "code": "placeholder_values_unchecked",
@@ -80,7 +80,8 @@
    "total": 0
   },
   "mask_source": {
-   "devtest": "auto",
+   "devtest-l": "auto",
+   "devtest-r": "auto",
    "north-screen": "auto",
    "south-screen": "auto"
   },
@@ -96,7 +97,8 @@
   },
   "sensors": {},
   "tiers": {
-   "devtest": "flask",
+   "devtest-l": "flask",
+   "devtest-r": "flask",
    "north-screen": "flask",
    "south-screen": "flask"
   }
@@ -122,9 +124,19 @@
    "status": "partial",
    "steps": [
     {
+     "action": "set on",
+     "detail": "",
+     "id": "i0",
+     "kind": "set",
+     "status": "ok",
+     "step": 1,
+     "subsystem": "plug.smart-plug-a-xmas-lights",
+     "value": "on"
+    },
+    {
      "action": "set off",
      "detail": "show_service unreachable (Cannot connect to host 127.0.0.1:<port> ssl:default [Connect call failed ('127.0.0.1', 1)])",
-     "id": "i0",
+     "id": "i1",
      "kind": "set",
      "status": "unconfirmed",
      "step": 1,
@@ -134,7 +146,7 @@
     {
      "action": "set off",
      "detail": "show_service unreachable (Cannot connect to host 127.0.0.1:<port> ssl:default [Connect call failed ('127.0.0.1', 1)])",
-     "id": "i1",
+     "id": "i2",
      "kind": "set",
      "status": "unconfirmed",
      "step": 1,
@@ -144,7 +156,7 @@
     {
      "action": "set AI off",
      "detail": "show_service unreachable (Cannot connect to host 127.0.0.1:<port> ssl:default [Connect call failed ('127.0.0.1', 1)])",
-     "id": "i2",
+     "id": "i3",
      "kind": "set",
      "status": "failed",
      "step": 1,
@@ -154,7 +166,7 @@
     {
      "action": "set stopped",
      "detail": "no adapter",
-     "id": "i3",
+     "id": "i4",
      "kind": "set",
      "reason": "unavailable",
      "status": "skipped",
@@ -196,6 +208,10 @@
       "pinspots.level",
       "pinspots.flash"
      ]
+    },
+    {
+     "power": "plug.smart-plug-a-xmas-lights",
+     "settings": []
     }
    ],
    "id": "drawing-room",
@@ -223,14 +239,15 @@
    "name": "Lab",
    "own_modes": true,
    "screens": [
-    "devtest"
+    "devtest-l",
+    "devtest-r"
    ],
    "sensors": []
   }
  ],
  "scene_settings": {},
  "screens": {
-  "devtest": {
+  "devtest-l": {
    "desired": "art",
    "desired_expires_in_s": null,
    "desired_expires_to": null,
@@ -269,7 +286,78 @@
     "warm_alpha": null,
     "warm_hex": null
    },
-   "name": "Dev test screen",
+   "name": "Dev test left",
+   "observed": {
+    "detail": "",
+    "duplicate_glass": false,
+    "fallbacks_in_window": 0,
+    "frozen": false,
+    "glass_clients": 0,
+    "headless": false,
+    "kiosk_state": null,
+    "last_ack_at": null,
+    "layer": "art",
+    "page": null,
+    "page_connected": false,
+    "page_role": null,
+    "phase": "idle",
+    "retry_in_s": null,
+    "session": null,
+    "viewers": 0
+   },
+   "policy": {
+    "live_enabled": true,
+    "mask_push": true,
+    "page_key_required": false,
+    "timed_reload": true,
+    "timed_reload_applied": null
+   },
+   "snapshots": {
+    "anchor": false,
+    "target": false,
+    "unmatched": null
+   }
+  },
+  "devtest-r": {
+   "desired": "art",
+   "desired_expires_in_s": null,
+   "desired_expires_to": null,
+   "hud": {
+    "applied": false,
+    "failed": null,
+    "wanted": false
+   },
+   "last_error": null,
+   "mask": {
+    "brightness": null,
+    "held": false,
+    "latency_ms": {
+     "deferred": {
+      "max": null,
+      "n": 0,
+      "p50": null,
+      "p95": null
+     },
+     "immediate": {
+      "max": null,
+      "n": 0,
+      "p50": null,
+      "p95": null
+     },
+     "p50": null,
+     "p95": null,
+     "total": 0
+    },
+    "mask_source": "auto",
+    "sensor": null,
+    "sensor_fresh": false,
+    "source": null,
+    "suspended": false,
+    "tier": "flask",
+    "warm_alpha": null,
+    "warm_hex": null
+   },
+   "name": "Dev test right",
    "observed": {
     "detail": "",
     "duplicate_glass": false,
@@ -758,7 +846,8 @@
   "diag": {
    "available": true,
    "believed": {
-    "devtest": null,
+    "devtest-l": null,
+    "devtest-r": null,
     "north-screen": null,
     "south-screen": null
    },
@@ -767,7 +856,21 @@
    "last_error": null,
    "last_ok_age_s": null,
    "members": {
-    "devtest": {
+    "devtest-l": {
+     "age_s": null,
+     "believed": null,
+     "confidence": "unknown",
+     "desired": null,
+     "drift": null,
+     "inflight": null,
+     "moving": false,
+     "policy": null,
+     "retry": null,
+     "room": "lab",
+     "sent_age_s": null,
+     "settled": null
+    },
+    "devtest-r": {
      "age_s": null,
      "believed": null,
      "confidence": "unknown",
@@ -1078,7 +1181,8 @@
   "page": {
    "available": true,
    "believed": {
-    "devtest.timed_reload": true,
+    "devtest-l.timed_reload": true,
+    "devtest-r.timed_reload": true,
     "north-screen.timed_reload": true,
     "south-screen.timed_reload": true
    },
@@ -1087,7 +1191,21 @@
    "last_error": null,
    "last_ok_age_s": "<scrubbed>",
    "members": {
-    "devtest.timed_reload": {
+    "devtest-l.timed_reload": {
+     "age_s": "<scrubbed>",
+     "believed": true,
+     "confidence": "confirmed",
+     "desired": true,
+     "drift": null,
+     "inflight": null,
+     "moving": false,
+     "policy": "respect",
+     "retry": null,
+     "room": "lab",
+     "sent_age_s": null,
+     "settled": true
+    },
+    "devtest-r.timed_reload": {
      "age_s": "<scrubbed>",
      "believed": true,
      "confidence": "confirmed",
@@ -1198,17 +1316,32 @@
   },
   "plug": {
    "available": true,
-   "believed": {},
+   "believed": "on",
    "dry_run": false,
    "kind": "level",
    "last_error": null,
-   "last_ok_age_s": null,
-   "members": {}
+   "last_ok_age_s": "<scrubbed>",
+   "members": {
+    "smart-plug-a-xmas-lights": {
+     "age_s": "<scrubbed>",
+     "believed": "on",
+     "confidence": "confirmed",
+     "desired": "on",
+     "drift": null,
+     "inflight": null,
+     "moving": false,
+     "policy": "respect",
+     "retry": null,
+     "sent_age_s": "<scrubbed>",
+     "settled": true
+    }
+   }
   },
   "screens": {
    "available": true,
    "believed": {
-    "devtest": "art",
+    "devtest-l": "art",
+    "devtest-r": "art",
     "north-screen": "art",
     "south-screen": "art"
    },
@@ -1217,7 +1350,21 @@
    "last_error": null,
    "last_ok_age_s": "<scrubbed>",
    "members": {
-    "devtest": {
+    "devtest-l": {
+     "age_s": "<scrubbed>",
+     "believed": "art",
+     "confidence": "confirmed",
+     "desired": "art",
+     "drift": null,
+     "inflight": null,
+     "moving": false,
+     "policy": "respect",
+     "retry": null,
+     "room": "lab",
+     "sent_age_s": null,
+     "settled": true
+    },
+    "devtest-r": {
      "age_s": "<scrubbed>",
      "believed": "art",
      "confidence": "confirmed",
@@ -1490,7 +1637,7 @@
   {
    "config": {
     "error": null,
-    "revision": "2e1e8f8379be",
+    "revision": "9855ad2778ae",
     "warnings": []
    },
    "mode": {
@@ -1521,7 +1668,8 @@
    "name": "Lab",
    "room": "lab",
    "screens": [
-    "devtest"
+    "devtest-l",
+    "devtest-r"
    ],
    "show": true,
    "stored": {}

@@ -8,8 +8,9 @@ import tempfile
 from routes.publisher import _record_publish
 from routes.bucketer import load_meta, bucket_path
 
-def test_cross_bucket_mp4_url_format():
+def test_cross_bucket_mp4_url_format(tmp_path, monkeypatch):
     """Test that cross-bucket MP4 publishing correctly formats the URLs."""
+    monkeypatch.setattr("routes.bucketer.BASE_OUTPUT", tmp_path)      # never the house's own output/
     # Test bucket
     bucket_id = "testbucket"
     bucket_dir = bucket_path(bucket_id)

@@ -5,7 +5,7 @@ Drives the real page headless. It picks a screen's bucket that has Favourites, t
 in a date section, holds it, carries it to another screen's tab and checks the page's drag (window.__dnd, from
 src/dnd/DndProbe.tsx): that the drag started, and that the tab is its target. The phone is a 390x844 touch screen
 (real touch events: hold, then move), the desktop a mouse. Every drag is cancelled (touchcancel, Escape) and every
-write to the API is blocked, so nothing is ever published, copied or favourited.
+write and WebSocket is blocked (look_only.py), so nothing is ever published, copied or favourited.
 
     ~/.venvs/sm-room/bin/python tools/ui_evals/dnd_pickup.py            # phone and desktop
     ~/.venvs/sm-room/bin/python tools/ui_evals/dnd_pickup.py --phone    # one of them
@@ -21,6 +21,8 @@ import argparse
 import sys
 
 from playwright.sync_api import sync_playwright
+
+from look_only import look_only
 
 HOLD_MS = 350  # the page's touch drag starts after a 200 ms hold (src/pages/Index.tsx)
 
@@ -135,15 +137,12 @@ def run(url: str, phone: bool) -> int:
         opts = (dict(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, device_scale_factor=2)
                 if phone else dict(viewport={"width": 1400, "height": 1000}))
         ctx = browser.new_context(**opts)
+        tried = look_only(ctx)   # nothing the drags do may reach the house: every write is blocked and noted
         page = ctx.new_page()
-        writes = []
-        # nothing the drags do may reach the house: every write is blocked and counted
-        page.route("**/api/**", lambda r: (writes.append(r.request.url), r.abort())
-                   if r.request.method not in ("GET", "HEAD") else r.continue_())
         page.goto(url)
         page.wait_for_selector("button[data-tab-id]", timeout=30000)
         page.wait_for_timeout(1500)
-        writes.clear()   # the page's own start-up calls
+        tried.clear()   # the page's own start-up calls
 
         screens = page.evaluate(TABS_JS)
         source = None
@@ -151,11 +150,12 @@ def run(url: str, phone: bool) -> int:
             page.locator(f"button[data-tab-id='{s}']").click()
             try:
                 # Favourites open folded (owner, 24 Nov): open it
+                page.locator("button.expand-toggle").first.wait_for(timeout=25000)   # the bucket's list (a busy PC is slow)
                 fav = page.locator("button.expand-toggle", has_text="Favourites (").first
-                fav.wait_for(timeout=8000)
+                fav.wait_for(timeout=1500)
                 if not page.locator("[data-section-variant=favourites] .drag-grid > div").count():
                     fav.click()
-                page.wait_for_selector("[data-section-variant=favourites] .drag-grid > div", timeout=8000)
+                page.wait_for_selector("[data-section-variant=favourites] .drag-grid > div", timeout=20000)
                 source = s
                 break
             except Exception:
@@ -175,6 +175,7 @@ def run(url: str, phone: bool) -> int:
             mark = "ok " if ok else ("-- " if ok is None else "BAD")
             bad += ok is False
             print(f"  {mark} {name:16} {source} {section:10} {words}")
+        writes = [w for w in tried if "/api/" in w]
         if writes:
             bad += 1
             print(f"  BAD {name:16} the drags tried to write: {writes}")

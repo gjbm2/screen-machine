@@ -306,9 +306,9 @@ def register(app: web.Application, svc: "RoomService") -> None:
         state["task"] = asyncio.get_running_loop().create_task(attach())
 
     async def unhook(app_: web.Application) -> None:
-        t = state.get("task")
-        if t is not None:
-            t.cancel()
+        for t in (state.get("task"), state.get("after")):
+            if t is not None:
+                t.cancel()
 
     app.on_startup.append(hook)
     app.on_cleanup.append(unhook)
@@ -375,6 +375,21 @@ def register(app: web.Application, svc: "RoomService") -> None:
             log.exception("recording %s's scene failed", c.id)
         return True
 
+    # The director's first pick can come before a mode's switch has seen its screen arrive. Recorded then, the screen
+    # would no longer read as what the mode asked for (which names no scene), and the switch would wait out its 40 s.
+    after_switch: dict[str, dict] = {}                  # screen -> its latest scene event
+
+    def being_switched(sid: str) -> bool:
+        zones = getattr(svc, "zones", None)
+        co = zones.for_target(f"screens.{sid}").coordinator if zones is not None else None
+        return co is not None and co.in_flight(f"screens.{sid}")
+
+    async def record_after() -> None:
+        while after_switch:
+            await asyncio.sleep(0.2)
+            for sid in [s for s in after_switch if not being_switched(s)]:
+                follow_scene(after_switch.pop(sid))
+
     def follow_scene(evt: dict) -> None:
         screens = getattr(svc, "screens", None)
         c = screens.get(str(evt.get("screen"))) if screens is not None else None
@@ -384,6 +399,11 @@ def register(app: web.Application, svc: "RoomService") -> None:
         d = c.desired
         if isinstance(d, dict) and isinstance(d.get("live"), dict) and spec_name(d["live"].get("scene")) == name:
             return                                      # already recorded (e.g. by the cue that started it)
+        if being_switched(c.id):                        # the switch is still reading the screen back: afterwards
+            after_switch[c.id] = evt
+            if state.get("after") is None or state["after"].done():
+                state["after"] = asyncio.get_running_loop().create_task(record_after())
+            return
         if record_scene(c, str(evt.get("session")), scene_spec_for(name)):
             log.info("%s: scene on glass is now %s (%s); desired follows", c.id, name, evt.get("cause") or "?")
 

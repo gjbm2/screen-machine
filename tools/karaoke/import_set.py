@@ -711,4 +711,6 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    import smconfig.devices
+    smconfig.devices.real("import_set")          # it works through the running app (smconfig/devices.py)
     sys.exit(main())

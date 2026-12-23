@@ -39,4 +39,6 @@ def main(argv: list[str]) -> None:
 
 
 if __name__ == "__main__":
+    import smconfig.devices
+    smconfig.devices.real("stream_service")          # started by the live service (smconfig/devices.py)
     main(sys.argv[1:])

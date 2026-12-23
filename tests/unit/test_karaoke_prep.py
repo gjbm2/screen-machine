@@ -355,6 +355,7 @@ def test_a_library_song_on_the_gpu_gives_way_to_a_queued_one(tmp_path, monkeypat
     monkeypatch.setattr(W, "hear", lambda vocal, tl=None: mark("hear", vocal.parent.name) or words)
     monkeypatch.setattr(W, "add_word_times", lambda lines, vocal, shift, heard=None: None)
     monkeypatch.setattr(W, "AUTO_CAREFUL", False)                          # (no careful pass here: its own tests)
+    monkeypatch.setattr(W, "careful_lanes", lambda: ([], None))            # (nor this machine's lanes: they ask the live renderer)
 
     w.start_lanes()
     t_end = time.time() + 10

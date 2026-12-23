@@ -35,6 +35,8 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
 REMOTE_DIR = HERE / "remote-scripts"
 BASELINE_REF = "68a5022d"
+# files changed on purpose since, each compared with the commit that did it (its placeholders filled in the same way)
+CHANGED_SINCE = {"wayland/kiosk-wayland.sh": "ddcc129d2"}    # 23 Nov: browser cycles stay black
 
 sys.path.insert(0, str(REPO))
 import smconfig  # noqa: E402
@@ -119,14 +121,17 @@ def render_dir(out: Path, vals: dict[str, str]) -> list[str]:
     return sorted(templ)
 
 
-def check(ref: str, vals: dict[str, str]) -> list[str]:
-    """Differences between each rendered template and the same file at ``ref`` (empty: identical)."""
+def check(base: str, vals: dict[str, str]) -> list[str]:
+    """Differences between each rendered template and the same file at ``base`` (empty: identical)."""
     problems = []
     for rel in templated_files():
         repo_rel = (REMOTE_DIR / rel).relative_to(REPO).as_posix()
+        ref = CHANGED_SINCE.get(rel, base) if base == BASELINE_REF else base
         try:
             want = subprocess.run(["git", "-C", str(REPO), "show", f"{ref}:{repo_rel}"], check=True,
                                   capture_output=True).stdout.decode("utf-8")
+            if ref != base:
+                want = render_text(want, vals, rel)
         except (OSError, subprocess.CalledProcessError) as e:
             problems.append(f"{repo_rel}: cannot read it at {ref}: {getattr(e, 'stderr', b'').decode().strip() or e}")
             continue

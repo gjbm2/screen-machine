@@ -318,4 +318,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    import smconfig.devices
+    smconfig.devices.real("lookstats")          # it asks the live renderer whether a screen is on (smconfig/devices.py)
     main()

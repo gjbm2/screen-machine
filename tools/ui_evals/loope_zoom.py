@@ -4,7 +4,8 @@ transition from loope to view mode"). Drives the real page in headless Chromium 
 picture in a screen's bucket, pinches it into the zoom view (checking it doesn't jump), pans, pinches out to leave,
 swipes on, closes the zoom and the viewer with their buttons, turns the phone on its side, taps the controls away,
 double taps in and back to fit, taps the black to leave, Escapes (zoom first, then the viewer), closes with Back, and
-zooms a clip if the bucket has one. It only views: no favourite, publish or other action is touched.
+zooms a clip if the bucket has one. It only views: no favourite, publish or other action is touched (look_only.py
+blocks every write).
 
     ~/.venvs/sm-room/bin/python tools/ui_evals/loope_zoom.py
 
@@ -12,6 +13,8 @@ Exit 1 if any step fails. Screenshots go to /tmp/loope_*.png.
 """
 import sys
 from playwright.sync_api import sync_playwright
+
+from look_only import look_only
 
 S = "/tmp"
 URL = "http://127.0.0.1:5000/"
@@ -82,6 +85,7 @@ def check(cond, what):
 with sync_playwright() as pw:
     b = pw.chromium.launch()
     ctx = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, device_scale_factor=2)
+    look_only(ctx)
     page = ctx.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))

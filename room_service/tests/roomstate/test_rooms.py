@@ -17,7 +17,7 @@ REPO = Path(__file__).resolve().parents[3]
 
 
 def adapters(tmp_path):
-    controllers = {s: Ctl(s) for s in ("north-screen", "south-screen", "devtest")}
+    controllers = {s: Ctl(s) for s in smconfig.live_screens()}
     mask = SimpleNamespace(suspended=False, set_suspended=lambda v: None)
     return build_adapters(controllers, mask, lambda lvl, msg: None, tmp_path, sonos=False, show=False,
                           blinds=FakeLevel("blinds", {f"ch{n:02d}": 0 for n in range(2, 15)}))
@@ -31,7 +31,8 @@ def test_the_shipped_modes_and_rooms_load_together(tmp_path):
     assert cfg.groups["drawing-room:blinds"] == ["blinds.ch02", "blinds.ch03", "blinds.ch14"]
     assert cfg.groups["drawing-room:screens"] == ["screens.north-screen", "screens.south-screen"]
     assert cfg.groups["drawing-room:tv"] == ["tv.north-screen", "tv.south-screen"]
-    assert "lab:tv" not in cfg.groups and cfg.groups["lab:screens"] == ["screens.devtest"]   # devtest has no TV
+    lab = json.loads(smconfig.path("rooms.json").read_text())["lab"]["screens"]
+    assert "lab:tv" not in cfg.groups and cfg.groups["lab:screens"] == [f"screens.{s}" for s in lab]     # no TVs there
     assert cfg.modes["disco"].state["screens.north-screen"].set and "tv.north-screen" in cfg.modes["disco"].state
     assert not [m for m, mode in cfg.modes.items() if any(t.startswith("blinds.") for t in mode.state)]   # owner, 3 Dec
     assert rc.check(rc.raw)["ok"]

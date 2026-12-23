@@ -4,7 +4,8 @@ vertically above the main area for it to show up as a drop zone").
 Drives the real page headless: picks up a picture in a screen's bucket, moves over every drop zone on the page (tabs,
 the prompt box, the strip's picture, sections, pictures) at its centre and just inside each edge, and compares the
 page's target (window.__dnd, from src/dnd/DndProbe.tsx) with the zone drawn under the pointer. Then it cancels the
-drag with Escape and lets go where it started, so nothing is ever dropped: no copy, no publish, no favourite.
+drag with Escape and lets go where it started, so nothing is ever dropped: no copy, no publish, no favourite (and
+look_only.py blocks every write).
 
     ~/.venvs/sm-room/bin/python tools/ui_evals/dnd_zones.py                 # desktop, top of the page
     ~/.venvs/sm-room/bin/python tools/ui_evals/dnd_zones.py --scroll 700    # scrolled: tab bar and strip pinned
@@ -21,6 +22,8 @@ import argparse
 import sys
 
 from playwright.sync_api import sync_playwright
+
+from look_only import look_only
 
 # in the page: the zone drawn under (x, y), past the dragged card, and the page's own target
 PROBE_JS = """([x, y]) => {
@@ -70,6 +73,7 @@ def run(url: str, tab: str, width: int, height: int, scroll: int, engine: str, p
     with sync_playwright() as pw:
         browser = getattr(pw, engine).launch()
         page = browser.new_page(viewport={"width": width, "height": height})
+        look_only(page.context)
         if old:
             page.add_init_script("window.__dndOld = true")
         page.goto(url)

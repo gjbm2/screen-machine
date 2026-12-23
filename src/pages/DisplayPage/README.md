@@ -176,7 +176,7 @@ production build does with its baked `…:5000/api`. Without `/api` the mask fet
   newer-wins, the base is never the clip, when a transition plays; when a clip plays and rests, quiet, hidden, the
   slot, Play now, the stuck-play guard (11).
 - `tools/ui_evals/display_layers.py`, headless Chromium on the live app, run by `scripts/deploy-frontend` after
-  every deploy. A throwaway screen gets a still, then its clip, then a transition to a new still. Throughout: never
+  every deploy (it answers the state document and its media itself and can change nothing). A throwaway screen gets a still, then its clip, then a transition to a new still. Throughout: never
   more than one `<video>`, none at rest, the clip never the base.
 - Server side: `tests/unit/test_screen_state.py`, `tests/integration/test_publisher.py` (the real publish path),
   `room_service/tests/test_art_state.py` (the push).

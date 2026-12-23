@@ -17,7 +17,9 @@ import urllib.error
 import urllib.request
 
 import numpy as np
+import yaml
 
+import smconfig
 from show_service import __main__ as main_mod
 from show_service import config, contract, vban
 from show_service import midi as real_midi
@@ -429,7 +431,10 @@ def test_python_m_show_service_with_the_brain(tmp_path):
     show_yaml.write_text(f"version: 1\nroom:\n  url: http://127.0.0.1:{dead}\nrig:\n  enabled: false\n")
     state_dir = tmp_path / "state"
     env = {k: v for k, v in os.environ.items() if not k.startswith("SHOW_")}
-    env.update(PYTHONUNBUFFERED="1", HOME=str(tmp_path), OPENAI_API_KEY="")
+    env.update(PYTHONUNBUFFERED="1", HOME=str(tmp_path))
+    # the listener's warm-up asks each provider for its models: never with the real keys (an empty one falls to .env)
+    llm = yaml.safe_load((contract.REPO_ROOT / "config" / "llm.yaml").read_text())
+    env.update({p["key_env"]: "not-a-key" for p in llm["providers"].values()})
     from show_service import score_sheet                  # the score warm-up's interpreter (23 Oct) is the real one
     env.setdefault("SM_SCORE_PYTHON", str(score_sheet.PYTHON))   # (read only), not one under the tmp HOME
     log_path = tmp_path / "show.log"
@@ -632,6 +637,8 @@ def install_brain_fakes(monkeypatch) -> dict:
     module("outputs", lambda ctx, kw: FakeRig("rig", 1.0, kw, {"rig": lambda: None}))
     monkeypatch.setitem(sys.modules, "show_service.ring", ring)
     monkeypatch.setitem(sys.modules, "show_service.situations", sit)
+    url, dead = smconfig.url, f"http://127.0.0.1:{_free_port()}"     # the karaoke and sound feeds poll Flask: no Flask
+    monkeypatch.setattr(smconfig, "url", lambda s, *a: dead if s == "flask" else url(s, *a))
     return made
 
 

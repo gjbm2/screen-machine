@@ -215,7 +215,7 @@ rounds anything else up, so a segment asks for the count nearest its seconds. On
 of video, 76 s for 3 s, about 100 s for 5 s.
 
 Checks: `tests/integration/test_generate_roundtrip.py` (film segments), `node --experimental-strip-types --test
-src/components/film/film.test.ts`, and on the live page `tools/ui_evals/film_strip.py` (`--make` makes a real film).
+src/components/film/film.test.ts`, and on the live page `tools/ui_evals/film_strip.py` (it makes nothing).
 
 Added 24 Nov (owner's notes on the first version):
 

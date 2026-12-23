@@ -6,9 +6,13 @@
   network      its own empty loopback: no LAN, no internet, and none of the live services' ports on 127.0.0.1
   secrets      ~/.config/screen-machine is empty: no plug, Hue, Dot. or TV credential can even be read
   state        ~/.local/state/screen-machine is empty and thrown away
-  the repo     deployments/ and output/ are read-only (the running services reload them on change); logs/ is empty
+  the repo     what the running services reload or serve is read-only: deployments/, output/, config/, the schedules,
+               the renderer's plug-ins, the aquarium's scenes, dist/, public/; logs/ is empty; .env is blank
+  his data     recordings, the MIDI library, models and renders, and the Windows disks are read-only
+  ssh          ~/.ssh is empty: no key, and no way into a connection that is already open (it is a file, not a port)
   Windows      no .exe can be started (WSL interop)
   services     the live GNU screen sessions can't be seen
+  the desktop  X, PulseAudio, the user's own services and Docker can't be asked
   sound, USB   /dev/snd and /dev/bus/usb are empty
   GPUs         hidden, unless SM_GPU_TESTS=1 (tests that draw are asked for by name)
 
@@ -34,9 +38,11 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 MARK = "SM_ISOLATED"                 # the network namespace this was done in; worth nothing in any other
-READ_ONLY = ("deployments", "output")
+READ_ONLY = ("deployments", "output", "config", "routes/scheduler", "stream_service/plugins", "aquarium/scene", "dist", "public")
+READ_ONLY_OUTSIDE = ("~/.local/share/screen-machine", "~/.cache/screen-machine", "/mnt/c", "/mnt/d")
 EMPTY = (str(REPO / "logs"), "~/.config/screen-machine", "~/.local/state/screen-machine", "/run/WSL", "/run/screen", "/var/run/screen",
-         "/dev/snd", "/dev/bus/usb")
+         "/dev/snd", "/dev/bus/usb", "~/.ssh", "/mnt/wslg", f"/run/user/{os.getuid()}", "/tmp/.X11-unix")
+BLANK = (str(REPO / ".env"), str(REPO / "media-server/local-scripts/.env"), "/run/docker.sock")
 GPUS = ("/dev/dxg", "/dev/nvidia0", "/dev/nvidia1", "/dev/nvidiactl")
 MS_RDONLY, MS_NOSUID, MS_NODEV, MS_REMOUNT, MS_BIND, MS_REC, MS_PRIVATE = 1, 2, 4, 32, 4096, 16384, 1 << 18
 
@@ -92,12 +98,20 @@ def isolate() -> None:
         for d in READ_ONLY:
             if (REPO / d).is_dir():
                 _read_only(str((REPO / d).resolve()))
+        for d in READ_ONLY_OUTSIDE:
+            p = os.path.realpath(os.path.expanduser(d))
+            if os.path.isdir(p):
+                _read_only(p)
         done = set()
         for d in EMPTY:
             p = os.path.realpath(os.path.expanduser(d))
             if p not in done and os.path.isdir(p):
                 done.add(p)
-                _mount("tmpfs", p, "tmpfs", MS_NOSUID | MS_NODEV, "mode=0700" if "screen-machine" in p else "mode=0777")
+                shared = p.startswith(("/dev/", "/run/WSL", "/run/screen"))
+                _mount("tmpfs", p, "tmpfs", MS_NOSUID | MS_NODEV, "mode=0777" if shared else "mode=0700")
+        for f in BLANK:
+            if os.path.exists(f):
+                _mount("/dev/null", os.path.realpath(f), None, MS_BIND)
         if os.environ.get("SM_GPU_TESTS") != "1":
             for g in GPUS:
                 if os.path.exists(g):

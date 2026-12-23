@@ -535,4 +535,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    import smconfig.devices
+    smconfig.devices.real("gpu_watch")          # it asks the live renderer (smconfig/devices.py)
     main()

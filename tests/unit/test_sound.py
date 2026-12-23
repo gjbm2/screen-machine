@@ -1,5 +1,6 @@
 """smsound: the sound outputs, the latency store, and the calibration (docs/SOUND.md)."""
 import json
+import threading
 
 import numpy as np
 import pytest
@@ -101,7 +102,12 @@ def test_the_chirp_file_has_each_chirp_where_measure_looks():
 
 def test_the_calibrator_refuses_what_it_cant_measure_and_starts_on_a_screen(monkeypatch):
     from routes.sound.calibrate import Calibrator
-    c = Calibrator("http://127.0.0.1:8703", connect=lambda url: (_ for _ in ()).throw(OSError("no show")))
+    seen = threading.Event()
+
+    def connect(url):
+        seen.wait(5)                                                    # until its "running" has been read
+        raise OSError("no show")
+    c = Calibrator("http://127.0.0.1:8703", connect=connect)
     assert c.levels_base == "ws://127.0.0.1:8703/v1/levels?wave=2048"
     for bad in ("pc22", "device:x", "none", "loud"):
         with pytest.raises(ValueError):
@@ -111,6 +117,7 @@ def test_the_calibrator_refuses_what_it_cant_measure_and_starts_on_a_screen(monk
         c.start("screen:nope")
     st = c.start("screen:vj")
     assert st["state"] == "running" and st["output"] == "screen:vj"
+    seen.set()
     c._thread.join(5)
     assert c.state()["state"] == "failed" and "broke" in c.state()["message"]
 

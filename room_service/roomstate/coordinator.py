@@ -169,6 +169,10 @@ class Coordinator:
     def _level(self, targets: Iterable[str]) -> set[str]:
         return {t for t in targets if self._readable(t)}
 
+    def in_flight(self, t: str) -> bool:
+        """Has `t` been told something its readings don't yet prove?"""
+        return bool((self.s["believed"].get(t) or {}).get("inflight"))
+
     def _inflight(self) -> set[str]:
         return {t for t, b in self.s["believed"].items() if b.get("inflight")}
 

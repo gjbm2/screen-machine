@@ -16,6 +16,7 @@ import pathlib
 
 import pytest
 
+import smconfig
 from show_service import config, contract, fixtures
 from show_service import director as dmod
 from show_service import palette as pal
@@ -24,6 +25,7 @@ from show_service.autopilot import RoomLink
 
 HERE = pathlib.Path(__file__).resolve().parent
 GOLDEN = HERE / "golden"
+LAB = frozenset(json.loads(smconfig.path("rooms.json").read_text())["lab"]["screens"])
 ROOM_STATUS = HERE.parents[1] / "room_service" / "tests" / "golden" / "finsbury_status.json"
 
 
@@ -156,7 +158,7 @@ def _director(tmp_path):
 def test_ensemble_players_skip_screens_outside_the_show_and_other_rooms(finsbury, tmp_path, monkeypatch):
     monkeypatch.setattr(spmod, "_SHARED", None)
     d, ctx = _director(tmp_path)
-    assert d._other_screens == frozenset({"devtest"})               # finsbury: the lab's screen (no fixture)
+    assert d._other_screens == LAB                                  # finsbury: the lab's screens
     screens = lambda: sorted(p["screen"] for p in d.ensemble._players if p["kind"] == "screen")   # noqa: E731
     d._ensemble_players(1000.0, None)
     assert screens() == ["north-screen", "south-screen"]
@@ -172,8 +174,8 @@ def test_ensemble_players_skip_screens_outside_the_show_and_other_rooms(finsbury
 def test_a_pick_on_a_screen_outside_the_show_is_ignored(finsbury, tmp_path, monkeypatch):
     monkeypatch.setattr(spmod, "_SHARED", None)
     d, ctx = _director(tmp_path)
-    ctx.room_excluded = lambda: frozenset({"devtest"})
-    d.on_room_event(contract.ROOM_SCREEN_LOOK, {"screen": "devtest", "palette": "ember", "source": "web"})
+    ctx.room_excluded = lambda: LAB
+    d.on_room_event(contract.ROOM_SCREEN_LOOK, {"screen": min(LAB), "palette": "ember", "source": "web"})
     assert d._scr["picks"] == 0 and d.screen_pick is None
     d.on_room_event(contract.ROOM_SCREEN_LOOK, {"screen": "north-screen", "palette": "ember", "source": "web"})
     assert d._scr["picks"] == 1

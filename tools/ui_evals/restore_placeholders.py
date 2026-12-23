@@ -17,6 +17,8 @@ import time
 
 from playwright.sync_api import sync_playwright
 
+from look_only import look_only
+
 MINE, THEIRS = "ph-eval-mine", "ph-eval-theirs"
 BATCH = "evalbatch_restore"
 
@@ -51,6 +53,7 @@ def main() -> None:
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         page = browser.new_page(viewport={"width": 1400, "height": 1000})
+        look_only(page.context)
         page.add_init_script(
             "localStorage.setItem('activePlaceholders', JSON.stringify(["
             f"{{id: '{MINE}', batchId: '{BATCH}', timestamp: Date.now()}}]))"

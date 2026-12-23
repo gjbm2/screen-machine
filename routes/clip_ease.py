@@ -635,6 +635,8 @@ def ease_video(src, dst):
 
 
 if __name__ == "__main__":
+    import smconfig.devices
+    smconfig.devices.real("flask")          # started by the live service (smconfig/devices.py)
     import sys
     _no_thp_stalls()
     a = sys.argv[1:]

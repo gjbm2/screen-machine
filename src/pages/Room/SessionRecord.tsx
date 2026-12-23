@@ -105,7 +105,7 @@ export function sessionSummary(v: SessionView | null): string | null {
 
 function boxWords(v: SessionView): { text: string; ok: boolean } {
   const b = v.box;
-  if (!b || b.id !== v.id) return { text: "Waiting for the drawing-room box to start recording…", ok: false };
+  if (!b || b.id !== v.id) return { text: "Waiting for the recording box to start…", ok: false };
   if (b.err) return { text: `The box: ${b.err}`, ok: false };
   const notes = `${(b.notes ?? 0).toLocaleString()} notes`;
   const audio = b.rec_audio ? `audio ${clock(b.audio_s ?? 0)}` : "no audio right now (is the Mic switched off?)";

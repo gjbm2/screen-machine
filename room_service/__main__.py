@@ -74,4 +74,6 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    import smconfig.devices
+    smconfig.devices.real("room_service")          # it may reach the house (smconfig/devices.py)
     raise SystemExit(main())

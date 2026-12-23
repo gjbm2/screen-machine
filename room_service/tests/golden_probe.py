@@ -21,6 +21,10 @@ compares with room_service/tests/golden/<id>_*.json. Ages, epochs, times and tem
 """
 from __future__ import annotations
 
+from smconfig import isolate
+
+isolate.isolate()                        # before anything else: nothing it runs can reach the house
+
 import asyncio
 import json
 import logging
@@ -96,7 +100,7 @@ async def probe() -> dict:
     # every deployment, so light.* members, the lights groups and brightness.lamps are exercised without a rig.
     (tmp / "state").mkdir(mode=0o700)
     (tmp / "state" / "lights_rig.json").write_text(json.dumps({"revision": "golden", "lights": GOLDEN_LIGHTS}))
-    svc = RoomService(cfg, snapshotter=FakeSnapshotter(), token=TOKEN, show=None, remotes=None,
+    svc = RoomService(cfg, snapshotter=FakeSnapshotter(), token=TOKEN, show=True, remotes=None,
                       blinds=blinds_mod.placeholder_from_config())
     server = TestServer(svc.app, host="127.0.0.1")
     await server.start_server()

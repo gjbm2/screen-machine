@@ -222,6 +222,22 @@ async def test_auto_scene_change_is_followed(h: Harness):
     assert h.screen().session["live"] == h.screen().desired["live"]
 
 
+async def test_a_pick_during_a_switch_is_recorded_after_it(h: Harness):
+    """23 Dec: the director's first pick 0.3 s into Fireside -> Karaoke left the switch waiting 40 s for a screen that
+    would never read as asked."""
+    await h.go_live()
+    co, sid = h.svc.coordinator, sid_of(h)
+    was = h.screen().desired["live"]["scene"]
+    co._belief("screens.devtest")["inflight"] = {"value": "x", "from": None, "earlier": [], "earlier_until": 0,
+                                                 "until": co.now() + 60}
+    h.stream.emit({"type": "session.transition", "session": sid, "screen": "devtest", "kind": "scene",
+                   "phase": "started", "cause": "auto", "scene": "other-scene", "transition": "xfade"})
+    await asyncio.sleep(0.5)
+    assert h.screen().desired["live"]["scene"] == was
+    co._belief("screens.devtest").pop("inflight", None)
+    await h.wait(lambda: h.screen().desired["live"]["scene"] == "other-scene", 2.0, "recorded once it had arrived")
+
+
 async def test_thumb_names_and_lru(h: Harness):
     for bad in ("a.b", "-x", "x" * 81, "a%20b"):
         st, res = await h.api("GET", f"/api/v1/thumb/{bad}.png", token=None)

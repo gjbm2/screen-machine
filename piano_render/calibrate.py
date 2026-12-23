@@ -1700,4 +1700,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
 
 if __name__ == "__main__":
+    import smconfig.devices
+    smconfig.devices.real("piano calibrate")          # it listens to the real room (smconfig/devices.py)
     raise SystemExit(main())

@@ -3,6 +3,14 @@ and a throwaway registry + render cache per test. Nothing here touches the real 
 
 from __future__ import annotations
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))
+from smconfig import isolate as _isolate  # noqa: E402  cut off from the house, first (smconfig/isolate.py)
+
+_isolate.isolate()
+
 import json
 import os
 from pathlib import Path

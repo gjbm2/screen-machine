@@ -79,4 +79,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    import smconfig.devices
+    smconfig.devices.real("hue setup")          # it sets up the real bridge (smconfig/devices.py)
     main()

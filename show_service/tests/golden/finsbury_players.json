@@ -1,6 +1,104 @@
 {
  "every_screen_live": [
   {
+   "group": "derbies",
+   "id": "derbies:left",
+   "kind": "lights",
+   "label": "Derbies, left",
+   "members": [
+    "gigbar-a.derby1",
+    "gigbar-a.derby2"
+   ],
+   "on": true,
+   "order": 0,
+   "screen": null,
+   "side": "left",
+   "via": "space",
+   "x": -0.9577
+  },
+  {
+   "group": "flashes",
+   "id": "flashes:left",
+   "kind": "lights",
+   "label": "Strobe LEDs, left",
+   "members": [
+    "gigbar-a.strobe1",
+    "gigbar-a.strobe2",
+    "gigbar-a.strobe3",
+    "gigbar-a.strobe4"
+   ],
+   "on": true,
+   "order": 1,
+   "screen": null,
+   "side": "left",
+   "via": "space",
+   "x": -0.9577
+  },
+  {
+   "group": "lasers",
+   "id": "lasers:left",
+   "kind": "lights",
+   "label": "Lasers, left",
+   "members": [
+    "gigbar-a.laser"
+   ],
+   "on": true,
+   "order": 2,
+   "screen": null,
+   "side": "left",
+   "via": "space",
+   "x": -0.9577
+  },
+  {
+   "group": "movers",
+   "id": "movers:left",
+   "kind": "lights",
+   "label": "Moving lights, left",
+   "members": [
+    "gigbar-a.spot1",
+    "gigbar-a.spot2"
+   ],
+   "on": true,
+   "order": 3,
+   "screen": null,
+   "side": "left",
+   "via": "space",
+   "x": -0.9577
+  },
+  {
+   "group": "*",
+   "id": "*:left",
+   "kind": "lights",
+   "label": "Other lights, left",
+   "members": [
+    "hazer"
+   ],
+   "on": true,
+   "order": 4,
+   "screen": null,
+   "side": "left",
+   "via": "space",
+   "x": -0.8087
+  },
+  {
+   "group": "lamps",
+   "id": "lamps:left",
+   "kind": "lights",
+   "label": "Washes (pars and Hue), left",
+   "members": [
+    "gigbar-a.par1",
+    "gigbar-a.par2",
+    "hue.se",
+    "hue.sw"
+   ],
+   "on": true,
+   "order": 5,
+   "screen": null,
+   "side": "left",
+   "via": "space",
+   "x": -0.6693
+  },
+  {
    "group": null,
    "id": "screen.south",
    "kind": "screen",
@@ -9,27 +107,11 @@
     "screen.south"
    ],
    "on": true,
-   "order": 0,
+   "order": 6,
    "screen": "south-screen",
    "side": "left",
    "via": "space",
-   "x": -0.8303
-  },
-  {
-   "group": "lamps",
-   "id": "lamps:left",
-   "kind": "lights",
-   "label": "Washes (pars and Hue), left",
-   "members": [
-    "hue.se",
-    "hue.sw"
-   ],
-   "on": true,
-   "order": 1,
-   "screen": null,
-   "side": "left",
-   "via": "space",
-   "x": -0.8211
+   "x": -0.3852
   },
   {
    "group": null,
@@ -40,11 +122,11 @@
     "screen.north"
    ],
    "on": true,
-   "order": 2,
+   "order": 7,
    "screen": "north-screen",
    "side": "right",
    "via": "space",
-   "x": 0.9954
+   "x": 0.4618
   },
   {
    "group": "lamps",
@@ -52,19 +134,184 @@
    "kind": "lights",
    "label": "Washes (pars and Hue), right",
    "members": [
+    "gigbar-b.par1",
+    "gigbar-b.par2",
     "hue.ne",
     "hue.nw"
    ],
    "on": true,
-   "order": 3,
+   "order": 8,
    "screen": null,
    "side": "right",
    "via": "space",
-   "x": 1.0
+   "x": 0.7108
+  },
+  {
+   "group": "derbies",
+   "id": "derbies:right",
+   "kind": "lights",
+   "label": "Derbies, right",
+   "members": [
+    "gigbar-b.derby1",
+    "gigbar-b.derby2"
+   ],
+   "on": true,
+   "order": 9,
+   "screen": null,
+   "side": "right",
+   "via": "space",
+   "x": 0.9577
+  },
+  {
+   "group": "flashes",
+   "id": "flashes:right",
+   "kind": "lights",
+   "label": "Strobe LEDs, right",
+   "members": [
+    "gigbar-b.strobe1",
+    "gigbar-b.strobe2",
+    "gigbar-b.strobe3",
+    "gigbar-b.strobe4"
+   ],
+   "on": true,
+   "order": 10,
+   "screen": null,
+   "side": "right",
+   "via": "space",
+   "x": 0.9577
+  },
+  {
+   "group": "lasers",
+   "id": "lasers:right",
+   "kind": "lights",
+   "label": "Lasers, right",
+   "members": [
+    "gigbar-b.laser"
+   ],
+   "on": true,
+   "order": 11,
+   "screen": null,
+   "side": "right",
+   "via": "space",
+   "x": 0.9577
+  },
+  {
+   "group": "movers",
+   "id": "movers:right",
+   "kind": "lights",
+   "label": "Moving lights, right",
+   "members": [
+    "gigbar-b.spot1",
+    "gigbar-b.spot2"
+   ],
+   "on": true,
+   "order": 12,
+   "screen": null,
+   "side": "right",
+   "via": "space",
+   "x": 0.9577
   }
  ],
  "no_room_view": [
   {
+   "group": "derbies",
+   "id": "derbies:left",
+   "kind": "lights",
+   "label": "Derbies, left",
+   "members": [
+    "gigbar-a.derby1",
+    "gigbar-a.derby2"
+   ],
+   "on": true,
+   "order": 0,
+   "screen": null,
+   "side": "left",
+   "via": "space",
+   "x": -0.9577
+  },
+  {
+   "group": "flashes",
+   "id": "flashes:left",
+   "kind": "lights",
+   "label": "Strobe LEDs, left",
+   "members": [
+    "gigbar-a.strobe1",
+    "gigbar-a.strobe2",
+    "gigbar-a.strobe3",
+    "gigbar-a.strobe4"
+   ],
+   "on": true,
+   "order": 1,
+   "screen": null,
+   "side": "left",
+   "via": "space",
+   "x": -0.9577
+  },
+  {
+   "group": "lasers",
+   "id": "lasers:left",
+   "kind": "lights",
+   "label": "Lasers, left",
+   "members": [
+    "gigbar-a.laser"
+   ],
+   "on": true,
+   "order": 2,
+   "screen": null,
+   "side": "left",
+   "via": "space",
+   "x": -0.9577
+  },
+  {
+   "group": "movers",
+   "id": "movers:left",
+   "kind": "lights",
+   "label": "Moving lights, left",
+   "members": [
+    "gigbar-a.spot1",
+    "gigbar-a.spot2"
+   ],
+   "on": true,
+   "order": 3,
+   "screen": null,
+   "side": "left",
+   "via": "space",
+   "x": -0.9577
+  },
+  {
+   "group": "*",
+   "id": "*:left",
+   "kind": "lights",
+   "label": "Other lights, left",
+   "members": [
+    "hazer"
+   ],
+   "on": true,
+   "order": 4,
+   "screen": null,
+   "side": "left",
+   "via": "space",
+   "x": -0.8087
+  },
+  {
+   "group": "lamps",
+   "id": "lamps:left",
+   "kind": "lights",
+   "label": "Washes (pars and Hue), left",
+   "members": [
+    "gigbar-a.par1",
+    "gigbar-a.par2",
+    "hue.se",
+    "hue.sw"
+   ],
+   "on": true,
+   "order": 5,
+   "screen": null,
+   "side": "left",
+   "via": "space",
+   "x": -0.6693
+  },
+  {
    "group": null,
    "id": "screen.south",
    "kind": "screen",
@@ -73,27 +320,11 @@
     "screen.south"
    ],
    "on": true,
-   "order": 0,
+   "order": 6,
    "screen": "south-screen",
    "side": "left",
    "via": "space",
-   "x": -0.8303
-  },
-  {
-   "group": "lamps",
-   "id": "lamps:left",
-   "kind": "lights",
-   "label": "Washes (pars and Hue), left",
-   "members": [
-    "hue.se",
-    "hue.sw"
-   ],
-   "on": true,
-   "order": 1,
-   "screen": null,
-   "side": "left",
-   "via": "space",
-   "x": -0.8211
+   "x": -0.3852
   },
   {
    "group": null,
@@ -104,11 +335,11 @@
     "screen.north"
    ],
    "on": true,
-   "order": 2,
+   "order": 7,
    "screen": "north-screen",
    "side": "right",
    "via": "space",
-   "x": 0.9954
+   "x": 0.4618
   },
   {
    "group": "lamps",
@@ -116,19 +347,184 @@
    "kind": "lights",
    "label": "Washes (pars and Hue), right",
    "members": [
+    "gigbar-b.par1",
+    "gigbar-b.par2",
     "hue.ne",
     "hue.nw"
    ],
    "on": true,
-   "order": 3,
+   "order": 8,
    "screen": null,
    "side": "right",
    "via": "space",
-   "x": 1.0
+   "x": 0.7108
+  },
+  {
+   "group": "derbies",
+   "id": "derbies:right",
+   "kind": "lights",
+   "label": "Derbies, right",
+   "members": [
+    "gigbar-b.derby1",
+    "gigbar-b.derby2"
+   ],
+   "on": true,
+   "order": 9,
+   "screen": null,
+   "side": "right",
+   "via": "space",
+   "x": 0.9577
+  },
+  {
+   "group": "flashes",
+   "id": "flashes:right",
+   "kind": "lights",
+   "label": "Strobe LEDs, right",
+   "members": [
+    "gigbar-b.strobe1",
+    "gigbar-b.strobe2",
+    "gigbar-b.strobe3",
+    "gigbar-b.strobe4"
+   ],
+   "on": true,
+   "order": 10,
+   "screen": null,
+   "side": "right",
+   "via": "space",
+   "x": 0.9577
+  },
+  {
+   "group": "lasers",
+   "id": "lasers:right",
+   "kind": "lights",
+   "label": "Lasers, right",
+   "members": [
+    "gigbar-b.laser"
+   ],
+   "on": true,
+   "order": 11,
+   "screen": null,
+   "side": "right",
+   "via": "space",
+   "x": 0.9577
+  },
+  {
+   "group": "movers",
+   "id": "movers:right",
+   "kind": "lights",
+   "label": "Moving lights, right",
+   "members": [
+    "gigbar-b.spot1",
+    "gigbar-b.spot2"
+   ],
+   "on": true,
+   "order": 12,
+   "screen": null,
+   "side": "right",
+   "via": "space",
+   "x": 0.9577
   }
  ],
  "recorded_view": [
   {
+   "group": "derbies",
+   "id": "derbies:left",
+   "kind": "lights",
+   "label": "Derbies, left",
+   "members": [
+    "gigbar-a.derby1",
+    "gigbar-a.derby2"
+   ],
+   "on": true,
+   "order": 0,
+   "screen": null,
+   "side": "left",
+   "via": "space",
+   "x": -0.9577
+  },
+  {
+   "group": "flashes",
+   "id": "flashes:left",
+   "kind": "lights",
+   "label": "Strobe LEDs, left",
+   "members": [
+    "gigbar-a.strobe1",
+    "gigbar-a.strobe2",
+    "gigbar-a.strobe3",
+    "gigbar-a.strobe4"
+   ],
+   "on": true,
+   "order": 1,
+   "screen": null,
+   "side": "left",
+   "via": "space",
+   "x": -0.9577
+  },
+  {
+   "group": "lasers",
+   "id": "lasers:left",
+   "kind": "lights",
+   "label": "Lasers, left",
+   "members": [
+    "gigbar-a.laser"
+   ],
+   "on": true,
+   "order": 2,
+   "screen": null,
+   "side": "left",
+   "via": "space",
+   "x": -0.9577
+  },
+  {
+   "group": "movers",
+   "id": "movers:left",
+   "kind": "lights",
+   "label": "Moving lights, left",
+   "members": [
+    "gigbar-a.spot1",
+    "gigbar-a.spot2"
+   ],
+   "on": true,
+   "order": 3,
+   "screen": null,
+   "side": "left",
+   "via": "space",
+   "x": -0.9577
+  },
+  {
+   "group": "*",
+   "id": "*:left",
+   "kind": "lights",
+   "label": "Other lights, left",
+   "members": [
+    "hazer"
+   ],
+   "on": true,
+   "order": 4,
+   "screen": null,
+   "side": "left",
+   "via": "space",
+   "x": -0.8087
+  },
+  {
+   "group": "lamps",
+   "id": "lamps:left",
+   "kind": "lights",
+   "label": "Washes (pars and Hue), left",
+   "members": [
+    "gigbar-a.par1",
+    "gigbar-a.par2",
+    "hue.se",
+    "hue.sw"
+   ],
+   "on": true,
+   "order": 5,
+   "screen": null,
+   "side": "left",
+   "via": "space",
+   "x": -0.6693
+  },
+  {
    "group": null,
    "id": "screen.south",
    "kind": "screen",
@@ -137,27 +533,11 @@
     "screen.south"
    ],
    "on": false,
-   "order": 0,
+   "order": 6,
    "screen": "south-screen",
    "side": "left",
    "via": "space",
-   "x": -0.8303
-  },
-  {
-   "group": "lamps",
-   "id": "lamps:left",
-   "kind": "lights",
-   "label": "Washes (pars and Hue), left",
-   "members": [
-    "hue.se",
-    "hue.sw"
-   ],
-   "on": true,
-   "order": 1,
-   "screen": null,
-   "side": "left",
-   "via": "space",
-   "x": -0.8211
+   "x": -0.3852
   },
   {
    "group": null,
@@ -168,11 +548,11 @@
     "screen.north"
    ],
    "on": false,
-   "order": 2,
+   "order": 7,
    "screen": "north-screen",
    "side": "right",
    "via": "space",
-   "x": 0.9954
+   "x": 0.4618
   },
   {
    "group": "lamps",
@@ -180,15 +560,82 @@
    "kind": "lights",
    "label": "Washes (pars and Hue), right",
    "members": [
+    "gigbar-b.par1",
+    "gigbar-b.par2",
     "hue.ne",
     "hue.nw"
    ],
    "on": true,
-   "order": 3,
+   "order": 8,
    "screen": null,
    "side": "right",
    "via": "space",
-   "x": 1.0
+   "x": 0.7108
+  },
+  {
+   "group": "derbies",
+   "id": "derbies:right",
+   "kind": "lights",
+   "label": "Derbies, right",
+   "members": [
+    "gigbar-b.derby1",
+    "gigbar-b.derby2"
+   ],
+   "on": true,
+   "order": 9,
+   "screen": null,
+   "side": "right",
+   "via": "space",
+   "x": 0.9577
+  },
+  {
+   "group": "flashes",
+   "id": "flashes:right",
+   "kind": "lights",
+   "label": "Strobe LEDs, right",
+   "members": [
+    "gigbar-b.strobe1",
+    "gigbar-b.strobe2",
+    "gigbar-b.strobe3",
+    "gigbar-b.strobe4"
+   ],
+   "on": true,
+   "order": 10,
+   "screen": null,
+   "side": "right",
+   "via": "space",
+   "x": 0.9577
+  },
+  {
+   "group": "lasers",
+   "id": "lasers:right",
+   "kind": "lights",
+   "label": "Lasers, right",
+   "members": [
+    "gigbar-b.laser"
+   ],
+   "on": true,
+   "order": 11,
+   "screen": null,
+   "side": "right",
+   "via": "space",
+   "x": 0.9577
+  },
+  {
+   "group": "movers",
+   "id": "movers:right",
+   "kind": "lights",
+   "label": "Moving lights, right",
+   "members": [
+    "gigbar-b.spot1",
+    "gigbar-b.spot2"
+   ],
+   "on": true,
+   "order": 12,
+   "screen": null,
+   "side": "right",
+   "via": "space",
+   "x": 0.9577
   }
  ]
 }

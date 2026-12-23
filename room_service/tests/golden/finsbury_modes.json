@@ -38,6 +38,9 @@
      "north-screen.timed_reload": false,
      "south-screen.timed_reload": false
     },
+    "plug": {
+     "smart-plug-a-xmas-lights": "on"
+    },
     "screens": {
      "north-screen": {
       "live": {
@@ -140,6 +143,12 @@
      "policy": "respect",
      "restore": false,
      "value": false,
+     "verb": "set"
+    },
+    "plug.smart-plug-a-xmas-lights": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
      "verb": "set"
     },
     "screens.north-screen": {
@@ -266,6 +275,9 @@
      "flash": "off",
      "level": 8,
      "main": "on"
+    },
+    "plug": {
+     "smart-plug-a-xmas-lights": "on"
     },
     "screens": {
      "north-screen": {
@@ -478,6 +490,12 @@
      "value": "on",
      "verb": "set+restore"
     },
+    "plug.smart-plug-a-xmas-lights": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
+     "verb": "set"
+    },
     "screens.north-screen": {
      "policy": "respect",
      "restore": false,
@@ -639,6 +657,9 @@
     "pinspots": {
      "main": "off"
     },
+    "plug": {
+     "smart-plug-a-xmas-lights": "on"
+    },
     "screens": {
      "north-screen": "art",
      "south-screen": "art"
@@ -747,6 +768,12 @@
      "restore": true,
      "value": "off",
      "verb": "set+restore"
+    },
+    "plug.smart-plug-a-xmas-lights": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
+     "verb": "set"
     },
     "screens.north-screen": {
      "policy": "respect",
@@ -1048,6 +1075,9 @@
      "north-screen.timed_reload": true,
      "south-screen.timed_reload": true
     },
+    "plug": {
+     "smart-plug-a-xmas-lights": "on"
+    },
     "screens": {
      "north-screen": "art",
      "south-screen": "art"
@@ -1086,6 +1116,12 @@
      "policy": "respect",
      "restore": false,
      "value": true,
+     "verb": "set"
+    },
+    "plug.smart-plug-a-xmas-lights": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
      "verb": "set"
     },
     "screens.north-screen": {
@@ -1163,6 +1199,9 @@
     "pinspots": {
      "flash": "off",
      "main": "off"
+    },
+    "plug": {
+     "smart-plug-a-xmas-lights": "on"
     },
     "screens": {
      "north-screen": {
@@ -1301,6 +1340,12 @@
      "restore": true,
      "value": "off",
      "verb": "set+restore"
+    },
+    "plug.smart-plug-a-xmas-lights": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
+     "verb": "set"
     },
     "screens.north-screen": {
      "policy": "respect",
@@ -1531,6 +1576,9 @@
      "north-screen.timed_reload": true,
      "south-screen.timed_reload": true
     },
+    "plug": {
+     "smart-plug-a-xmas-lights": "off"
+    },
     "screens": {
      "north-screen": "art",
      "south-screen": "art"
@@ -1576,6 +1624,12 @@
      "policy": "respect",
      "restore": false,
      "value": true,
+     "verb": "set"
+    },
+    "plug.smart-plug-a-xmas-lights": {
+     "policy": "respect",
+     "restore": false,
+     "value": "off",
      "verb": "set"
     },
     "screens.north-screen": {
@@ -1667,6 +1721,9 @@
     "pinspots": {
      "flash": "off",
      "main": "off"
+    },
+    "plug": {
+     "smart-plug-a-xmas-lights": "on"
     },
     "screens": {
      "north-screen": {
@@ -1824,6 +1881,12 @@
      "value": "off",
      "verb": "set+restore"
     },
+    "plug.smart-plug-a-xmas-lights": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
+     "verb": "set"
+    },
     "screens.north-screen": {
      "policy": "respect",
      "restore": false,
@@ -1965,6 +2028,9 @@
     "pinspots": {
      "flash": "off",
      "main": "off"
+    },
+    "plug": {
+     "smart-plug-a-xmas-lights": "on"
     },
     "screens": {
      "north-screen": {
@@ -2145,6 +2211,12 @@
      "value": "off",
      "verb": "set+restore"
     },
+    "plug.smart-plug-a-xmas-lights": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
+     "verb": "set"
+    },
     "screens.north-screen": {
      "policy": "respect",
      "restore": false,
@@ -2282,6 +2354,9 @@
      "north-screen.timed_reload": false,
      "south-screen.timed_reload": false
     },
+    "plug": {
+     "smart-plug-a-xmas-lights": "on"
+    },
     "screens": {
      "north-screen": {
       "live": {
@@ -2365,6 +2440,12 @@
      "policy": "respect",
      "restore": false,
      "value": false,
+     "verb": "set"
+    },
+    "plug.smart-plug-a-xmas-lights": {
+     "policy": "respect",
+     "restore": false,
+     "value": "on",
      "verb": "set"
     },
     "screens.north-screen": {
@@ -2472,5 +2553,5 @@
    "voice": "piano"
   }
  },
- "revision": "75d737dc5632"
+ "revision": "49fafdb87f08"
 }

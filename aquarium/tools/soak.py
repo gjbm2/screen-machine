@@ -770,4 +770,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    import smconfig.devices
+    smconfig.devices.real("aquarium soak")          # it watches the running service (smconfig/devices.py)
     main()

@@ -173,6 +173,7 @@ def patch_publisher_functions(setup_test_output_directory, mock_publish_destinat
         publish_destinations = mock_publish_destinations
     
     # Apply all patches
+    monkeypatch.setattr('routes.bucketer.BASE_OUTPUT', output_dir)      # the eased copies (_eased/) too
     monkeypatch.setattr('routes.publisher.get_destination', mock_get_destination)
     monkeypatch.setattr('routes.publisher._load_publish_destinations', mock_load_publish_destinations)
     monkeypatch.setattr('routes.publisher.bucket_path', mock_bucket_path)

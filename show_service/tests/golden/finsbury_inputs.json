@@ -1,11 +1,11 @@
 {
- "config/room/show.yaml": "07a49a077d54c7f13fd13a191256966e5352a9d2",
- "lights/fixtures.added.yaml": "a049e8b28216ed11e233cdc97e09aa1c261c343f",
- "lights/fixtures.setup.yaml": "87a0fae06b7909c3108462435ab69bdde9726418",
- "lights/fixtures.yaml": "aae199caa1b2b33f4aa40de2db9a58c9eff8c601",
+ "config/room/show.yaml": "aafb8ba5054984a80e27ad26e161ae96ca0dfff1",
+ "lights/fixtures.added.yaml": "6d175ebd17b07c7c035d6c645b8ed7b0531a3799",
+ "lights/fixtures.setup.yaml": "ce6e14b6b8a2b1a3b3db90b90b5a6c15d19e7139",
+ "lights/fixtures.yaml": "49051cd3bb337a5818929e01ec736636bd686159",
  "lights/patch.yaml": "3a19340446829d6e53c4a8ae80d333c8e7dd95c5",
- "lights/space.added.yaml": "13dadc6feca99422f458b653073a69a5b5fc595f",
- "lights/space.yaml": "59774b0c6b178a0e7e3c6f9d41830ebe0c9c0147",
- "rooms.json": "9d35fcc1de5f776f1e2e064f36d28185ca083038",
- "show.yaml": "309a5d11c2842ec18533bccf51e9d1dbba113620"
+ "lights/space.added.yaml": "7e9d7a0db94f5e42d7f418773120929ca90050b0",
+ "lights/space.yaml": "68812f14156ff3de223cb74cc2de410d0d0de55f",
+ "rooms.json": "3e5dab91c23e52d3aebfff769e595c1f4b26baa1",
+ "show.yaml": "bc6688ba0b103eea7144a2db4a8853e2258f109d"
 }

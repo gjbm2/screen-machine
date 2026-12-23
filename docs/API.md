@@ -173,8 +173,8 @@ Successful answers carry `Cache-Control: no-store` and `RateLimit-Limit`/`RateLi
 - `scripts/check_api.py`: end to end on the running app. It makes a key, checks the refusals, makes one real picture
   (a fast workflow, a few pence; `--no-generate` skips it), fetches it back, finds its job, then rolls and revokes the
   key. It never publishes.
-- `tools/ui_evals/api_keys.py`: the Settings fold in a real browser, on a phone and a desktop. It makes a key, uses it,
-  revokes it and sees it refused.
+- `tools/ui_evals/api_keys.py`: the Settings fold in a real browser, on a phone and a desktop. It makes a key,
+  sees it once and then in the list, and revokes it. The check answers the key calls itself, so no key is ever made.
 
 ## Not yet
 

@@ -15,7 +15,8 @@
   "pinspots.colour",
   "pinspots.flash",
   "pinspots.level",
-  "pinspots.main"
+  "pinspots.main",
+  "plug.smart-plug-a-xmas-lights"
  ],
  "drawing-room:hue": [
   "hue.ne",
@@ -52,6 +53,9 @@
   "pinspots.flash",
   "pinspots.level",
   "pinspots.main"
+ ],
+ "drawing-room:plug": [
+  "plug.smart-plug-a-xmas-lights"
  ],
  "drawing-room:screens": [
   "screens.north-screen",

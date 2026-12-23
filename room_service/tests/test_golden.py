@@ -32,7 +32,7 @@ PARTS = ("status", "modes", "describe", "revision", "groups", "plan", "switches"
 # page's mode editor writes modes.json, Settings › Lights writes room/rf/) is new input, not a regression: the message
 # says so, and re-recording is right once the code is known unchanged.
 INPUTS = ("rooms.json", "publish-destinations.json", "intensity.json", "room/room.yaml", "room/modes.json",
-          "room/tv.json", "room/sonos.json", "lights/patch.yaml")
+          "room/tv.json", "room/sonos.json", "room/plugs.json", "lights/patch.yaml")
 
 
 def inputs(dep: str) -> dict:
@@ -93,7 +93,7 @@ def test_finsbury_golden_is_the_shared_modes_shape():
         assert all("own_modes" not in r and "show" not in r for r in st["rooms"])
         return
     assert [r.get("own_modes") for r in st["rooms"]] == [None, True] and all("show" not in r for r in st["rooms"])
-    assert [z["room"] for z in st["zones"]] == ["lab"] and st["zones"][0]["screens"] == ["devtest"]
+    assert [z["room"] for z in st["zones"]] == ["lab"] and st["zones"][0]["screens"] == ["devtest-l", "devtest-r"]
     assert sorted(subs["sensor_mask"]["members"]) == ["lab", "main"]
     assert sorted(subs["brightness"]["members"]) == ["lab.screens", "lamps", "screens"]
     assert sorted(subs["show"]["members"]) == ["ai", "lab.ai", "lab.mic", "main", "mic"]

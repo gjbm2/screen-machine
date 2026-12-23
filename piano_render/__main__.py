@@ -281,4 +281,6 @@ def main(argv: Optional[list] = None) -> int:
 
 
 if __name__ == "__main__":
+    import smconfig.devices
+    smconfig.devices.real("piano_render")          # it may reach the house (smconfig/devices.py)
     sys.exit(main())
