@@ -41,6 +41,10 @@ shadow mapping doesn't map physical sense"; "great hall walls ... lit too evenly
   themselves). A brass lamp on the slats throws light up and down; two ceiling spots wash the stone. `lamps` in the
   fireplace's entry says where each is, how bright and how wide its beam, and needs no kernel compile. A room with
   lamps has warm room light (d4[2] below 0 tells `lf_comp`). The wall beside the corner is `of_right`.
+- **The stove and the great hall** (owner, 23 Dec: "the stove surround is a bit dark and the stone surround of the great
+  hall is a bit cave-like"; the rest "ok"): a ceiling light stands before the stove, and its `room` has a `brightest` of
+  its own; the hall is sawn limestone in courses (`floor_tiles_02`, its joints cut deeper: `DEEPER` in make_scans.py).
+- **Judge a still settled.** The exposure takes 20 s (`SURR_ADAPT_S`) to come up; a picture two seconds in is too dark.
 - **Loading.** A fireplace loads only the scans it shows (`_scans_for`; 45 MB each on the GPU), four at a time. All of
   them one after another took 6 s in the render loop, whose limit is 10 s.
 

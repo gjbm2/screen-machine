@@ -40,13 +40,13 @@
   ]
  },
  "ashlar": {
-  "of": "polyhaven.com/a/sandstone_blocks_05 (CC0)",
-  "size": 3.0,
-  "relief": 0.0969,
+  "of": "polyhaven.com/a/floor_tiles_02 (CC0)",
+  "size": 4.0,
+  "relief": 0.04023,
   "mean": [
-   0.4512,
-   0.3509,
-   0.2484
+   0.3466,
+   0.282,
+   0.2119
   ]
  },
  "flags": {

@@ -11,10 +11,11 @@ from PIL import Image
 Image.MAX_IMAGE_PIXELS = None
 #      key            scan                     metres
 SCANS = {"hearth": ("medieval_red_brick", 2.00), "brick": ("red_brick_03", 1.00),
-         "firebrick": ("factory_brick", 1.50), "floor": ("double_brick_floor", 2.16), "ashlar": ("sandstone_blocks_05", 3.00),
+         "firebrick": ("factory_brick", 1.50), "floor": ("double_brick_floor", 2.16), "ashlar": ("floor_tiles_02", 4.00),
          "flags": ("monastery_stone_floor", 1.80), "plaster": ("plastered_wall", 2.00), "burnt": ("burned_ground_01", 1.00),
          "stone": ("rock_boulder_dry", 1.80),
          "travertine": ("Travertine004", 1.20), "walnut": ("walnut_veneer", 1.80)}
+DEEPER = {"ashlar": 3.0}     # (worn smooth in the scan; its joints and tooling as a mason leaves them)
 root, out = sys.argv[1], sys.argv[2]
 os.makedirs(out, exist_ok=True)
 meta = {}
@@ -30,6 +31,8 @@ for key, (name, size) in SCANS.items():
     d = os.path.join(root, name)
     c = ld(d, "diff", "RGB").resize((N, N), Image.LANCZOS)
     n = np.asarray(ld(d, "nor", "RGB").resize((N, N), Image.LANCZOS), np.float32) / 127.5 - 1.0
+    if key in DEEPER:
+        q = np.maximum(n[..., 2:], 0.2); n = np.concatenate([n[..., :2] / q * DEEPER[key], np.ones_like(q)], 2); n /= np.sqrt((n * n).sum(2, keepdims=True))
     h = np.asarray(ld(d, "disp").resize((N, N), Image.BICUBIC) if ld(d, "disp").mode in ("L", "F", "I") else ld(d, "disp"), np.float32)
     if h.ndim == 3: h = h[..., 0]
     if h.shape[0] != N: h = np.asarray(Image.fromarray(h).resize((N, N), Image.BICUBIC))

@@ -243,7 +243,7 @@ SHADOW_LIVE_MIN = 0.05           # a source with less than this share of a cell'
 # stone, flagstones, plaster, burnt ground: each its colour x this (a scan is of a wall by daylight, never in a fire),
 # and how far round it starts (so the pattern's best part is where it is looked at).
 SCAN_USE = (("hearth", (1.40, 1.36, 1.33), 0.12, 1.0), ("floor", (1.35, 1.50, 1.90), 0.3, 1.0), ("brick", (0.95, 0.80, 0.72), 0.45, 1.0),
-            ("firebrick", (1.15, 1.12, 1.05), 0.2, 0.72), ("ashlar", (0.62, 0.62, 0.64), 0.55, 0.9), ("flags", (0.95, 1.0, 1.05), 0.4, 1.0),
+            ("firebrick", (1.15, 1.12, 1.05), 0.2, 0.72), ("ashlar", (0.76, 0.745, 0.73), 0.30, 0.42), ("flags", (0.95, 1.0, 1.05), 0.4, 1.0),
             ("plaster", (0.80, 0.82, 0.80), 0.0, 1.0), ("burnt", (0.62, 0.62, 0.60), 0.25, 1.0), ("stone", (0.62, 0.60, 0.56), 0.1, 0.42),
             ("travertine", (0.95, 0.90, 0.82), 0.3, 1.0), ("walnut", (0.62, 0.55, 0.50), 0.0, 1.0))
 GI_FIRST, GI_MORE, GI_RAYS, GI_ROWS = 32, 8, 256, 24     # the bounce light's rays a cell: at once, a turn, in all; rows of cells a frame
@@ -7136,7 +7136,7 @@ FIREPLACES = {
         "foot": (0.36, 0.22),
         "fire": {"scale": 1.3},                         # (its gas box: the pile is 0.84 m wide; the lay is as it was)
         "air": {"draught": (1.0, 0.05), "flue": 0.45},
-        "room": {"bounce": 0.012, "fill": 4.0},
+        "room": {"bounce": 0.004, "fill": 1.5, "typical": 0.005},
     },
     # A cosy Victorian parlour's: a 38 in cast-iron tiled register grate.  The fire is 16 in wide in a firebrick
     # box behind three bars, 6 in off the hearth over an ash-pan cover; a canopy over it; a panel of five pressed
@@ -7309,7 +7309,8 @@ FIREPLACES = {
         "foot": (0.20, 0.13),
         "fire": {"z": 0.02, "open_front": True, "scale": 0.7},
         "air": {"draught": (0.6, 0.0), "flue": 0.40, "under": 1.0},
-        "room": {"bounce": 0.03, "hearth_bounce": 30.0, "fill": 28.0},
+        "lamps": [((0.0, 1.6, 1.1), -150.0, 1.2)],     # (owner, 23 Dec: "the stove surround is a bit dark": the room's own light, in the ceiling before it)
+        "room": {"bounce": 0.03, "hearth_bounce": 30.0, "fill": 28.0, "brightest": 0.35},
         "feed": 0.0,       # (a log goes in at the door, from in front)
     },
     # A hanging fireplace (owner, 23 Dec: "a modern hanging fireplace ... in a luxury alpine environment e.g. a
@@ -7744,7 +7745,8 @@ def fireplace(name: str) -> dict:
             "lift": 0.09 if drop > 0 else 0.0,           # (see fp_lights)
             "light": float(st.get("room", {}).get("light", 1.0)),
             "lift_max": float(st.get("room", {}).get("lift_max", SURR_LIFT_MAX)),
-            "typical": float(st.get("room", {}).get("typical", SURR_TYPICAL))}
+            "typical": float(st.get("room", {}).get("typical", SURR_TYPICAL)),
+            "brightest": float(st.get("room", {}).get("brightest", SURR_BRIGHTEST))}
 
 
 def fp_lights(logs: np.ndarray, fp: dict | None = None) -> tuple:
@@ -8142,7 +8144,7 @@ class LogFire(Source):
         self.phi = cp.zeros((116 + (self.lv_n + 1) // 2 + 1, 4), f32)    # the fire's light: [0..2] the fuel's three spots, [3] the embers' level, [4..6] + [12..15] the scene's seven places ([16..23]: lf_chain)
         self.sp = cp.zeros((NSPK, 8), f32)
         # (phi[8] the lift of what the fire lights (lf_meter); [9], [10] what it goes by: SURR_*)
-        self.phi[9] = cp.asarray(np.array([fp.get("typical", SURR_TYPICAL), SURR_BRIGHTEST, 0.0 if not fp["kind"] else 1.0 / SURR_KNEE,
+        self.phi[9] = cp.asarray(np.array([fp.get("typical", SURR_TYPICAL), fp.get("brightest", SURR_BRIGHTEST), 0.0 if not fp["kind"] else 1.0 / SURR_KNEE,
                                            fp.get("lift_max", SURR_LIFT_MAX)], np.float32))     # (the brick hearth: an even lift)
         self.phi[10] = cp.asarray(np.array([LIGHT_EASE_S / SURR_ADAPT_S, SURR_LIFT_START, SURR_LIGHT_REF, SURR_FOLLOW], np.float32))
         self.P = cp.zeros(P_LEN, f32)
