@@ -87,6 +87,20 @@ class Manta:
         head, up = self._lap()
         return head, up, 0.0, (self.t * .13 + self.level) % 1 < .3, False
 
+    def tell(self, do, arg=None):
+        """Asked by the world: it starts when it is next lapping."""
+        self.plan.insert(0, (0.0, do, arg))
+
+    def busy(self) -> bool:
+        return self.do != "lap" or bool(self.plan)
+
+    def record(self) -> dict:
+        """What the wire record carries of it (docs/AQUARIUM.md section 3; the material reads them as it likes): the stroke's phase in turns;
+        amp: its strength, 1 = 1.3 of a full stroke; bend: how much more the left wing beats than the right, 1 = 0.3; pamp: 0 beating .. 1 gliding;
+        pect: the tail's sideways curve, 0.5 straight, 0.25 and 0.75 = 0.9 rad a metre either way. Its curve upwards waits for the record's k."""
+        kx = np.clip(self.w * np.cos(self.bank) / max(self.speed, .3), -.9, .9)
+        return {"phase": self.phase, "amp": self.effort / 1.3, "bend": np.clip(self.w / .42, -1, 1) * .26 / .3, "pamp": self.held, "pect": .5 + kx / 3.6}
+
     # ------------------------------------------------------------------------------------------------ what it does
 
     def step(self, dt):
