@@ -46,7 +46,7 @@ capabilities:
   live: true
   show: true
   dot: true
-  aquarium: false
+  aquarium: true     # docs/AQUARIUM.md
   dmx: true
   hue: true
   rf: true
@@ -83,4 +83,9 @@ host:
   karaoke_careful_gpu: [1, 0]
   karaoke_careful_python: ~/.venvs/sm-karaoke-cu126/bin/python
   karaoke_js_runtime: node:/home/gjbm2/.nvm/versions/node/v22.21.0/bin/node   # yt-dlp's YouTube JS runtime
+  # The aquarium (docs/AQUARIUM.md, aquarium/README.md): the Windows-side working copy (built assets, renders, the
+  # Unreal project; outside git), its Python, and the Unreal engine install (5.9.0).
+  aquarium_workspace: /mnt/c/Users/Greg/sm-aquarium
+  aquarium_python: ~/.venvs/sm-aquarium/bin/python
+  unreal_engine: /mnt/c/Users/Greg/sm-aquarium/engines/UE_5.9   # copied from the laptop, 23 Dec
   piano_audition_dir: "/mnt/c/Users/Greg/Music/Piano audition"

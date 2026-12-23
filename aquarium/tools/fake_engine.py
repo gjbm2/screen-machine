@@ -108,7 +108,7 @@ def make(still: Path | None, w: int, h: int, fps: int) -> Path:
         win = src[y0:y0 + h + 1, x0:x0 + w + 1]
         win = win[:, :-1] * (1 - fx) + win[:, 1:] * fx
         rgb = win[:-1] * (1 - fy) + win[1:] * fy
-        luma = rgb @ cp.asarray([0.2126, 0.7152, 0.0722], cp.float32)
+        luma = 0.2126 * rgb[..., 0] + 0.7152 * rgb[..., 1] + 0.0722 * rgb[..., 2]     # not "@": that needs cuBLAS
         diff = cp.stack([(rgb[..., 2] - luma) / 1.8556, (rgb[..., 0] - luma) / 1.5748], -1)
         rows = (diff[0::2] + diff[1::2]) / 2                                    # left-sited: 1 2 1 across, centred on even x
         left = cp.concatenate([rows[:, :1], rows[:, 1:-1:2]], 1)
