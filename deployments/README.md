@@ -277,7 +277,7 @@ Run `check` after any edit to a deployment. The test suite runs it for every shi
 The repo is public. No key, token, password or pairing goes in git, and that includes `deployments/`. There are two
 kinds of secret:
 
-- **Keys in `.env`**: the API keys (OpenAI, Gemini, RunPod, AssemblyAI) and the Gmail alert sender. These work on any
+- **Keys in `.env`**: the API keys (OpenAI, Gemini, RunPod, AssemblyAI, fanart.tv, Brave, Sketchfab) and the Gmail alert sender. These work on any
   machine. Every process reads them from the repo's untracked `.env`, or from its environment.
 - **Files under `~/.config/screen-machine/`** (`smconfig.secret(...)`): the Hue bridge pairing, the Samsung TV tokens,
   the Dot. key, the Bloc hub key, the Cloudflare token and room_service's tokens. Each was made on one machine for
@@ -315,6 +315,8 @@ rm ~/screen-machine-keys.env /mnt/c/Users/<you>/OneDrive/Private/screen-machine-
 - `import` adds only the keys `.env` lacks; `--overwrite` replaces ones it has. It never prints values and leaves `.env`
   at 0600.
 - Restart the services that use the keys afterwards.
+- A new key that works on any machine goes in `.env`, `.env.example` and `NEEDS` (as shareable), never in a file of its own
+  under `~/.config/screen-machine/`: export carries only what `NEEDS` lists.
 - Each machine keeps its own copy, so nothing at run time depends on OneDrive.
 - Delete both copies (plain and encrypted) when you're done.
 

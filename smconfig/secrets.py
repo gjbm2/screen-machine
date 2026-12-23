@@ -7,7 +7,7 @@
 Values are never printed. There are two kinds of secret (deployments/README.md, "Secrets"):
 
 * **Keys in .env** (KEY=value lines in the repo's untracked .env; every process reads them from there or from its
-  environment). The API keys (LLM, RunPod, AssemblyAI, the Gmail alert sender) work on any machine: those are
+  environment). The API keys (LLM, RunPod, AssemblyAI, Sketchfab, the Gmail alert sender) work on any machine: those are
   SHAREABLE, and export/import carries them through a file the owner keeps somewhere private (not the repo).
 * **Files under ~/.config/screen-machine/** (smconfig.secret()): pairings and tokens made on one machine for its own
   devices (Hue bridge, Samsung TVs, the Dot. key, the Bloc hub key, Cloudflare). They stay with that machine; check
@@ -100,6 +100,12 @@ NEEDS: dict[str, tuple[Need, ...]] = {
         Need("env", "FANARTTV_API_KEY", "screen-shaped artist pictures for the photo scenes (fanart.tv)", shareable=True,
              optional=True),
         Need("env", "BRAVE_SEARCH_API_KEY", "web image search for the photo scenes' artist pictures (Brave)",
+             shareable=True, optional=True),
+        Need("file", "generation_api.key", "the singers' AI pictures (generation_api.yaml names the API it opens)",
+             optional=True),
+    ),
+    "aquarium": (
+        Need("env", "SKETCHFAB_API_TOKEN", "downloading the free scanned animals when the assets are built (Sketchfab)",
              shareable=True, optional=True),
     ),
 }
