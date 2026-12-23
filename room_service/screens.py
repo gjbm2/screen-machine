@@ -227,6 +227,7 @@ class ScreenController:
         self.phase = "idle"
         self.detail = ""
         self.layer = "art"
+        self._dropped: dict | None = None  # the session before this one (session's setter), for _stash_look
         self.session: dict | None = None   # {id, attach, profile, live, state, created_out}
         self.frozen_fid: str | None = None
         self.last_error: str | None = None
@@ -631,6 +632,17 @@ class ScreenController:
             self._stale_fid = fid
         self.mgr.mask.on_unfrozen(self.id)
 
+    @property
+    def session(self) -> dict | None:
+        return self._session
+
+    @session.setter
+    def session(self, value: dict | None) -> None:
+        old = getattr(self, "_session", None)
+        if old and old.get("id") != (value or {}).get("id"):
+            self._dropped = old
+        self._session = value
+
     async def _stash_look(self, sid: str) -> None:
         """Read the look of our live session before it is deleted while the screen should stay live."""
         try:
@@ -638,7 +650,9 @@ class ScreenController:
         except (StreamError, asyncio.TimeoutError):
             return
         if sess:
-            cur = self.session if (self.session or {}).get("id") == sid else None
+            # What it was showing, by its own record. Often it has just been dropped (a fallback, an exit cut hard) and
+            # a new mode is already wanted: 23 Dec, devtest-2 kept its old scene through a switch to the aquarium.
+            cur = next((s for s in (self.session, self._dropped) if s and s.get("id") == sid), None)
             live = (cur or {}).get("live") or (self.desired.get("live") if isinstance(self.desired, dict) else None)
             self._carry = {"at": self._now(), "live": copy.deepcopy(live), **carried_look(sess)}
 

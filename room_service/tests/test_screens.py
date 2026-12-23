@@ -656,8 +656,10 @@ async def test_kiosk_state_art_while_live_is_a_fallback(harness: Harness):
     await h.wait_phase("live")
     sid = c.session["id"]
     await page.kiosk_state(layer="art")
-    await h.wait(lambda: c.session is None or c.session["id"] != sid, 2)
-    assert h.stream.calls_of("DELETE", f"/api/sessions/{sid}") and len(c.fallbacks) == 1
+    await h.wait(lambda: len(c.fallbacks) == 1, 5, "the fallback counted")   # after the old session is ended
+    assert len(h.stream.calls_of("DELETE", f"/api/sessions/{sid}")) == 1
+    await h.wait(lambda: c.layer == "live" and c.session is not None and c.session["id"] != sid, 5, "live again")
+    assert len(c.fallbacks) == 1
 
 
 async def test_a_page_back_from_a_hidden_tab_in_art_is_offered_the_running_session(harness: Harness):
@@ -1157,6 +1159,24 @@ async def test_an_exit_still_that_fails_exits_at_once_to_the_last_still_or_black
     import base64
     exits = [b for m, path, b in h.stream.calls if m == "POST" and path.endswith("/exit")]
     assert base64.b64decode(exits[-1]["target"]["png_b64"]) == good
+
+
+async def test_a_new_mode_never_gets_the_old_scene_when_the_exit_is_cut_hard(harness: Harness):
+    """23 Dec, "Aquarium, two windows": a screen whose window never said it was back on art was cut hard, then its new
+    session was made with the scene it had before. The scene the mode names is the one that comes."""
+    h, c = harness, harness.screen()
+    page = await h.go_live(desired={"live": {"scene": "ink-storm", "auto": False, "profile": "h264-720p30"}})
+    await h.wait_phase("live")
+    first = c.session["id"]
+    h.stream.sessions[first]["current_scene"] = "ink-storm"  # (the real renderer says what it is on)
+    page.ack_art = False                                     # the exit runs out of time: the hard cut
+    st, _ = await h.api("PUT", "/api/v1/screens/devtest",
+                        {"desired": {"live": {"scene": "tunnel", "auto": False, "profile": "h264-1080p60"}}})
+    assert st == 202
+    await h.wait(lambda: c.session is not None and c.session["id"] != first, 8, "a new session")
+    assert any(ty == "live.abort" for ty in page.types()), "it was cut hard"
+    made = [b for m, path, b in h.stream.calls if m == "POST" and path == "/api/sessions"]
+    assert "tunnel" in json.dumps(made[-1]["scene"]), made[-1]["scene"]
 
 
 async def test_a_new_mode_does_not_carry_the_old_direction(harness: Harness):
