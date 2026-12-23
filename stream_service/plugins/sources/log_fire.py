@@ -5716,7 +5716,7 @@ FIREPLACES = {
     # 6 in tiles splayed each side; a quarry-tiled hearth; a painted mantel's jambs.  Small split logs.
     "victorian": {
         "label": "Victorian grate",
-        "view": {"cam": (0.0, 0.50, 2.2), "height": 0.95, "floor_at": 0.38},
+        "view": {"cam": (0.0, 0.50, 2.2), "height": 0.874, "floor_at": 0.322},   # (owner's framing, 23 Dec; was 0.95, 0.38)
         "drop": 0.16,
         "back": {"z": -0.15, "half_width": 0.20, "of": "firebrick", "soot": 1.04, "soot_reach": 1.3},
         "plate": {"z": 0.17, "half_width": 0.20, "height": 0.40, "arch": 0.06, "of": "cast_iron"},
@@ -6396,6 +6396,10 @@ class LogFire(Source):
     name = "log_fire"
     label = "Log fire"
     description = "A hearth fire: simulated flames over a pile of logs, with embers, sparks and its own light."
+    # It measures its own cost and fits its physics steps to the card (_fit_hz), so the renderer does not shrink
+    # its picture by the calibration table as well (sessions.fit_scene): 1920 x 1080 for 4K on any card.
+    fits_itself = True
+
     params = {
         "style": _enum(tuple(FIREPLACES), DEFAULT_STYLE, "Fireplace"),
         "fire_size": num(0.0, 1.0, 0.5, "Fire size", tier="regional", basic=True),

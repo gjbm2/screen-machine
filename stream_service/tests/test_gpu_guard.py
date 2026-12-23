@@ -581,6 +581,21 @@ async def test_fit_scale_becomes_render_scale_unless_the_cue_sets_it(client, har
     assert s3.scene_spec.params["render_scale"] == pytest.approx(0.3)
 
 
+async def test_a_scene_that_fits_itself_keeps_its_own_render_scale(client, harness):
+    """23 Dec: the log fire fits its physics to the card by measuring; the calibration's fit_scale (0.37 on the
+    P4000, from an older build) shrank its picture as well."""
+    sid, s, eng = await live(client, gpu=1, profile="hevc-2160p60")
+    mgr = s.mgr
+    spec = mgr.presets.resolve_scene("warp-cells")                     # preset render_scale 0.5, fit 0.3 at 4K
+    assert mgr.fit_scene(spec, 1).params["render_scale"] == pytest.approx(0.3)
+    cls = mgr.registry.sources[spec.source]
+    cls.fits_itself = True
+    try:
+        assert mgr.fit_scene(spec, 1).params["render_scale"] == pytest.approx(0.5)
+    finally:
+        del cls.fits_itself
+
+
 async def test_a_gpu_slower_than_calibrated_lowers_the_scale_by_what_it_measures(client, harness):
     """1 Dec: the P4000 ran 1202 MHz at 83 C, calibrated (15 Oct) at ~1550: every fit on it was ~1.3x optimistic.
     The live scenes' cost over their calibrated cost (median, at least SLOW_MIN_N samples) scales the calibration's
