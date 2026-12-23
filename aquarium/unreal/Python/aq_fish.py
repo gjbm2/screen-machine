@@ -39,6 +39,7 @@ class Play:
                 continue
             c = st.instanced("fish %d" % i, mesh, [[0, 0, 0, 0, 0, 0, 1] + [0] * 12], 12)
             setp(c, mobility=unreal.ComponentMobility.MOVABLE)
+            c.get_owner().root_component.set_mobility(unreal.ComponentMobility.MOVABLE)      # or nothing moves in play, with a warning each time
         self.show(st.acts.get_all_level_actors(), 0)
         log("placed", sum(str(a.get_actor_label()).startswith("fish ") for a in st.acts.get_all_level_actors()), "animals")
 

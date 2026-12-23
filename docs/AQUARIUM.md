@@ -118,18 +118,20 @@ Per-instance material values (12 floats, in this order): phase, prev phase, amp,
 | `view_close` | `view` |
 | `idr` | `view` |
 | `set` | `path`, `value`, `ramp_s` |
+| `get` | `path`; reply `value`, as `set` takes it |
 | `cvar` | `name`, `value` |
 | `stats` | reply: `fps, gt_ms, rt_ms, gpu_ms, feed_age_ms, late, encode_ms, views` |
 | `shot` | `view`, `path`: one still of the view's render target to a PNG |
 | `quit` | |
 
-`set` paths: `sun.intensity`, `sun.color`, `sun.dir`, `sky.intensity`, `fog.sigma`, `fog.albedo`, `fog.g`, `exposure.bias`, and `mpc.<Name>` for any
-scalar or vector of the material collection `/Game/Aquarium/MPC_Aquarium`. An unknown path is an error, never silence. Colours are linear RGB; `sun.dir` is a world-frame vector towards the sun.
+`set` paths: `sun.intensity`, `sun.color`, `sun.dir`, `sky.intensity`, `sky.color`, `water.color`, `fog.sigma`, `fog.albedo`, `fog.g`, `exposure.bias`, and `mpc.<Name>` for any
+scalar or vector of the material collection `/Game/Aquarium/MPC_Aquarium`. An unknown path is an error, never silence. Colours are linear RGB; `sun.dir` is a world-frame vector towards the sun
+**as it stands under water**, after refraction: never lower than 42 degrees above level. `water.color` (1 1 1 as built) multiplies the sky light's colour only as the water and the surface see it (`Sky` below): the reef's shadows can keep light while the water stays dark. The service asks every new engine once (`get`) for the light its level was built with, and sends the day in proportion to it.
 
 The plug-in also sends, unasked, `{"event":"error","error":..,"view":..}`; one with a view has closed that view. A new control connection starts with no view open, so the service sends species, settings and views again.
 
-**One light.** The material collection holds `Sun` (direction towards the sun in Unreal axes; w = the sun's level, 1 = the level's own) and `Sky` (rgb colour, w = level). The plug-in writes both from
-the level's lights every frame, and caustics, shafts, veil, surface and specks read only those two, so `sun.*` and `sky.*` move all of it at once. `fog.*` moves only the height fog. What differs by place (water
+**One light.** The material collection holds `Sun` (direction towards the sun in Unreal axes; w = the sun's level, 1 = the level's own), `SunColor` (rgb, linear: the sun's light, or the moon's) and `Sky` (rgb colour, w = level). The plug-in writes them from
+the level's lights every frame, and caustics, shafts, veil, surface and specks read only those three, so `sun.*` and `sky.*` move all of it at once. `fog.*` moves only the height fog. What differs by place (water
 coefficients, surface height, waves) is fixed per map. The plug-in also writes `Surge0` (direction x y, amplitude cm, wavenumber rad/cm), `Surge1` (the swell's angle now and in the last frame, current x y in cm/s),
 `Water` (x = the waves' clock, seconds, wrapped at 3000: every wave's frequency is a whole number of turns in 600 s) and `Drift` (cm the current has carried the specks, now and in the last frame, wrapped at 400).
 Nothing may multiply a changing current or frequency by the running time: after hours, every small change becomes a race.
@@ -155,6 +157,10 @@ viewer  -> {"op":"idr"} | {"op":"params","daylight":0.4}
 ```
 The size sent is the deployment's render size, not the viewer's: the scene scales it.
 
+`daylight` is the hour on the reef: 1 morning with the sun low on the left, 0.7 noon with it almost overhead, 0.45 golden with it low on the right, 0.2 dusk, 0.1 moonrise, 0 a moonlit
+midnight; or `"auto"`, the clock on the wall (`aquarium/scene/day.yaml`, read by `service/daylight.py`). At noon the light is the level's own but for its direction. A jump takes 6 to 8 s: the
+sun dims, turns while nobody can see it, and comes back, so that the caustics never sweep over the sand. There is one reef: the last viewer to send a `daylight` sets it for all.
+
 Engine command line: `UnrealEditor-Cmd.exe Aquarium.uproject /Game/Aquarium/Reef -game -RenderOffscreen -unattended -nosplash -nosound -NoVerifyGC -SMLink=127.0.0.1:8708 -SMRun=<id>`.
 
 ## 5. The scene's states (never black, never raise)
@@ -174,3 +180,7 @@ The window's edge (`_lib/portal.py`, layers from `tools/make_portal.py`) is draw
 
 Laptop (RTX PRO 1000, 8 GB): 28.7 ms of GPU a frame at 4K output with every feature on (23 Dec), so the laptop renders at **2560x1440** and the scene scales up. Render size, rate, resolution
 fraction and quality are per deployment (`services/sm-aquarium.env`), never in code. Anything that uses the GPU for a test holds the lock: `flock /tmp/aquarium-gpu.lock <command>`.
+
+**Long runs**: `python -m aquarium.tools.soak --minutes N --name X --screens <screen>` joins the running service as a viewer (which starts Unreal) and writes a line of numbers a minute, a picture a minute and
+a verdict to `<workspace>/renders/soak/X/`: exit code 0 pass, 1 fail, 3 too short to judge, so give it an hour or more. Its limits are at the top of the file.
+**Looking at an hour**: `python -m aquarium.tools.day_stills 0.7 0.1 --name X` renders the reef in the build session lit as the service would light it.

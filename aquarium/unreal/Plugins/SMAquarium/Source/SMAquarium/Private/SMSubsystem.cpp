@@ -409,6 +409,20 @@ void USMSubsystem::Handle(const FRequest& Request)
 	{
 		Error = Set(*Request);
 	}
+	else if (Op == TEXT("get"))
+	{
+		FString Path;
+		TSharedPtr<FJsonValue> Value;
+		if (!Request->TryGetStringField(TEXT("path"), Path))
+		{
+			Error = TEXT("get needs a path");
+		}
+		else if (Params.Get(Path, Value, Error))
+		{
+			Fields = MakeShared<FJsonObject>();
+			Fields->SetField(TEXT("value"), Value);
+		}
+	}
 	else if (Op == TEXT("cvar"))
 	{
 		Error = SetCvar(*Request);
