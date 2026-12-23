@@ -4018,7 +4018,7 @@ __device__ void fp_matl(const int mat, const float a, const float b, const float
         const BrkP m19 = {0.225f, 0.1085f, 0.5f, 0.06f, 0.0090f, 0.0032f, 0.0050f, 0.0016f, 0.0014f, 0.03f, 0.45f, 0.035f, 1.3f};
         const BrkP m2 = {0.23f, 0.076f, 0.5f, 0.03f, 0.0060f, 0.0028f, 0.0028f, 0.0009f, 0.0009f, 0.05f, 0.35f, 0.025f, 0.7f};
         const BrkP m26 = {0.225f, 0.075f, 0.5f, 0.06f, 0.0100f, 0.0045f, 0.0068f, 0.0020f, 0.0010f, 0.02f, 0.45f, 0.014f, 0.85f};
-        const BrkP m27 = {0.225f, 0.1085f, 0.5f, 0.06f, 0.0090f, 0.0014f, 0.0078f, 0.0016f, 0.0011f, 0.02f, 0.45f, 0.018f, 1.0f};
+        const BrkP m27 = {0.225f, 0.1085f, 0.5f, 0.06f, 0.0090f, 0.0040f, 0.0078f, 0.0016f, 0.0011f, 0.02f, 0.45f, 0.018f, 1.0f};
         // a pixel's size on this face (m): at the fire's distance it is the trace's own (FP_PXM: the picture's, or
         // the output's for the detail layer), and longer where the face is seen aslant (the mean of its two ways)
         float px = FP[FP_PXM];
@@ -6426,7 +6426,7 @@ FIREPLACES = {
     # where the brick hearth's pile keeps over half; the fuel model wants its logs in the embers.
     "great_hall": {
         "label": "Great hall",
-        "view": {"cam": (0.0, 0.80, 3.4), "height": 1.15, "floor_at": 0.20},
+        "view": {"cam": (0.0, 0.80, 3.4), "height": 1.278, "floor_at": 0.222},   # (owner, 23 Dec: zoom 0.9 as its 1; was 1.15, 0.20)
         "back": {"z": -0.50, "half_width": 0.83, "of": "ashlar", "soot": 1.0, "soot_reach": 2.3},
         "front": {"z": 0.40, "half_width": 1.0, "height": 1.5, "arch": 0.22, "of": "ashlar", "band": 0.5, "wall": "ashlar"},
         "cheeks": ("ashlar", "ashlar"),
@@ -6520,7 +6520,7 @@ FIREPLACES = {
     # take the whole of it in.
     "palace": {
         "label": "Marble chimneypiece",
-        "view": {"cam": (0.0, 0.50, 4.6), "height": 1.62, "floor_at": 0.36},
+        "view": {"cam": (0.0, 0.50, 4.6), "height": 1.35, "floor_at": 0.30},   # (owner, 23 Dec: zoom 1.2 as its 1; was 1.62, 0.36)
         "drop": 0.20,
         "back": {"z": -0.32, "half_width": 0.36, "of": "brick", "soot": 0.9, "soot_reach": 1.0},
         "front": {"z": 0.42, "half_width": 0.51, "height": 0.77, "reveal": 0.10, "of": "siena", "band": 0.09,

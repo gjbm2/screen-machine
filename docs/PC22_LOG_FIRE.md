@@ -81,6 +81,22 @@ Where this section and the ones below disagree, this one is right.
     Done 04:40: the joints set back 4.5 mm (was 1.6), the ragged smears halved, the mortar a quarter darker; each brick
     now stands as a brick. Not yet seen by the owner; next if he still calls it CGI: the arris's dark inner line can read
     as a bevelled tile.
+- **08:40, owner's look:** the palace opens at his zoom 1.2 and the great hall at 0.9 (built into their "view", as the
+  Victorian's; the slider shows 1.0 there). The brick hearth's floor joints set back 4 mm (were 1.4: the low light had no
+  edge to catch). "Zoom doesn't work until I change fireplace": no PATCH reached the room before the change (his page
+  had been open on the session from before a restart); every zoom after it applied.
+- **Next: the surround as real as the fire** (owner, 23 Dec: "It's like the fire is real and everything else is from a
+  video game 10 years ago"). A research pass found the root: the surround's light is seven baked pictures re-mixed per
+  frame, the live shadows only dim them per 4x4 cell, so no gradient, bump or highlight ever moves; the hearth bounce
+  is six fixed hard point lights (the palace column's still "spotlight" from front and below, room hook ~6184-6212,
+  `e *= 0.08f`); the ember light is three baked points (the Victorian floor's still stripes); the lift squeezes 4:1 to
+  2.5:1; the 4K detail layer (lf_gbuf_q) is a fixed colourless brightness ratio; generic brick (m0, the palace) has its
+  grit faded out at the palace's 1.3 mm pixel. Plan, by gain: (1) live direct light with GGX on the 12 live sources
+  (~0.3-0.5 ms) and a light-aware 4K detail layer (~0.2 ms); (2) baked bounce light (GI) per fireplace/zoom replacing
+  the hearth points, flat bounce, most fill and the lift (0 ms a frame); (3) scanned CC0 textures (Poly Haven,
+  ambientCG) for brick, stone and marble with real joint relief, procedural kept for layout, wear and soot; then live
+  ember strips (~0.07 ms) and camera grain (~0.05 ms). About 1 ms in all: fits but the great hall
+  (SHADOW_LIVE_TURNS 4 buys it).
 
 ## Laptop, 22 Dec, afternoon: what changed there (merged with PC22's morning commit)
 
