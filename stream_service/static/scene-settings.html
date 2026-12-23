@@ -42,6 +42,7 @@
   .tick { display:flex; gap:5px; align-items:center; white-space:nowrap; cursor:pointer; }
   .tick input { accent-color:var(--hot); margin:0; }
   #state.bad { color:#ff6b5a; }
+  @media (max-width:640px) { header { flex-wrap:wrap; } header h1 { flex:1 0 100%; } main { grid-template-columns:1fr; } }
 </style>
 </head>
 <body>
@@ -57,10 +58,11 @@
 <script>
 // The live settings of the scene playing on a screen, as sliders (owner, 21 Dec: "expose controls ... play with
 // params and see effect in real time").  Served by the renderer, opened through the room's door:
-//   http://<host>:8700/renderer/static/scene-settings.html?screen=<id>
+//   http://<host>:8700/renderer/static/scene-settings.html?screen=<id>   (the Room page's "All settings" opens it)
 // It reads the room's status for the screen's session, the renderer's catalogue for the scene's settings, and sends
 // each change to the room (PATCH /api/v1/screens/<id>/live), which is what the Room page's Scene settings does.
-const room = location.origin, rend = location.pathname.replace(/\/static\/.*$/, "");
+// Over https the room's door is under /rs, so both addresses come from this page's own path.
+const rend = location.pathname.replace(/\/static\/.*$/, ""), room = location.origin + rend.replace(/\/renderer$/, "");
 const q = new URLSearchParams(location.search);
 let screen = q.get("screen"), scene = null, source = null, schema = {}, preset = {}, values = {}, rows = {};
 let pending = {}, timer = null, busy = false, touched = 0, fold = null;

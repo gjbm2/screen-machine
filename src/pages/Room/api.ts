@@ -302,6 +302,11 @@ export class RoomApi {
     );
   }
 
+  /** Every setting of the scene on a live screen: the renderer's own page (stream_service/static/scene-settings.html). */
+  sceneSettingsUrl(screenId: string): string {
+    return `${this.baseUrl}/renderer/static/scene-settings.html?screen=${encodeURIComponent(screenId)}`;
+  }
+
   /** The PC's load and the live screens' frame rates, for the header's "PC busy" (GET /renderer/api/diag and
    *  /renderer/api/state through room_service's pass-through). */
   async pcLoad(signal?: AbortSignal): Promise<{ diag: RendererDiag; state: RendererState }> {

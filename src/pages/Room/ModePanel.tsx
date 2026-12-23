@@ -4,7 +4,7 @@
 // here; only a new block does (BLOCKS).
 
 import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from "react";
-import { Check, ChevronDown, RotateCcw } from "lucide-react";
+import { Check, ChevronDown, RotateCcw, SlidersHorizontal } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -42,6 +42,9 @@ interface Shared {
   addLog: (e: NewLogEntry) => void;
   reportError: (e: unknown) => void;
 }
+
+const FOOT_CLASS =
+  "flex min-h-11 items-center gap-1.5 rounded-xl px-2 text-sm text-muted-foreground hover:bg-stone-100 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60";
 
 const card = (...more: string[]) => cn(CARD_CLASS, "mt-3 px-3 py-2.5 empty:hidden sm:px-3.5", ...more);
 
@@ -194,15 +197,17 @@ function RoomScene({
         />
       )}
       {error && <Notice tone="bad">{error}</Notice>}
-      {rows && ss.differs.size > 0 && (
-        <button
-          type="button"
-          onClick={ss.reset}
-          disabled={!connected || pending !== null}
-          className="-mb-1 ml-auto flex min-h-11 items-center gap-1.5 rounded-xl px-2 text-sm text-muted-foreground hover:bg-stone-100 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
-        >
-          <RotateCcw className="h-3.5 w-3.5" aria-hidden /> Reset
-        </button>
+      {room.scene && (
+        <div className="-mx-2 -mb-1 flex items-center justify-between">
+          <a href={api.sceneSettingsUrl(room.members[0].id)} target="_blank" rel="noopener" data-testid="all-settings" className={FOOT_CLASS}>
+            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden /> All settings
+          </a>
+          {rows && ss.differs.size > 0 && (
+            <button type="button" onClick={ss.reset} disabled={!connected || pending !== null} className={FOOT_CLASS}>
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden /> Reset
+            </button>
+          )}
+        </div>
       )}
     </div>
   );
