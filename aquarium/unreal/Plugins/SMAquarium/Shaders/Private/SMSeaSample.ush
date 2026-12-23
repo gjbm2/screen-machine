@@ -10,9 +10,9 @@
 #define SM_SEA_TILE_X float3(1.0, 0.7986, 0.9336)
 #define SM_SEA_TILE_Y float3(0.0, 0.6018, -0.3584)
 // The caustic map repeats every so many metres of the surface; its seam lies outside the front of the reef.
-#define SM_SEA_CAUSTIC_TILE 12.0
-// and is drawn for these depths
-#define SM_SEA_CAUSTIC_DEPTH float4(0.8, 1.6, 2.8, 4.2)
+#define SM_SEA_CAUSTIC_TILE 8.0
+// and is drawn for these depths: the reef lies between 2.1 and 4.3 m down
+#define SM_SEA_CAUSTIC_DEPTH float3(2.0, 3.0, 4.3)
 
 struct FSMSeaPoint
 {
@@ -87,9 +87,9 @@ float3 SMSeaCaustic(Texture2DArray Caustic, SamplerState CausticSampler, float2 
 	float Width, Height, Slices;
 	Caustic.GetDimensions(Width, Height, Slices);
 	const float Lod = max(log2(max(Size, 1e-4) * Width / SM_SEA_CAUSTIC_TILE), 0);
-	const float4 D = SM_SEA_CAUSTIC_DEPTH;
-	const float Slice = saturate((Depth - D.x) / (D.y - D.x)) + saturate((Depth - D.y) / (D.z - D.y)) + saturate((Depth - D.z) / (D.w - D.z));
-	const float Below = min(floor(Slice), 2);
+	const float3 D = SM_SEA_CAUSTIC_DEPTH;
+	const float Slice = saturate((Depth - D.x) / (D.y - D.x)) + saturate((Depth - D.y) / (D.z - D.y));
+	const float Below = min(floor(Slice), 1);
 	const float2 UV = Foot / SM_SEA_CAUSTIC_TILE;
 	const float3 Light = lerp(Caustic.SampleLevel(CausticSampler, float3(UV, Below), Lod).rgb, Caustic.SampleLevel(CausticSampler, float3(UV, Below + 1), Lod).rgb, Slice - Below);
 	return lerp(1, Light, saturate(Depth / D.x));		// just under the surface nothing has gathered yet

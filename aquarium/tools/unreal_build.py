@@ -112,9 +112,10 @@ def build(dst: Path, config: str, jobs: int) -> bool:
         env["WSLENV"] = ":".join(["UE_SDKS_ROOT", *filter(None, [env.get("WSLENV")])])
     free_dlls(dst)
     t0 = time.time()
-    # start /belownormal would lose the exit code; UBT lowers its own compilers with -MaxParallelActions
-    p = subprocess.run(["cmd.exe", "/d", "/c", ue, "AquariumEditor", "Win64", config, f"-Project={win(dst / 'Aquarium.uproject')}",
-                        "-WaitMutex", "-NoHotReload", f"-MaxParallelActions={jobs}"],
+    # taskset and nice do not reach Windows' programs: the shell that starts the compiler takes our cores, and the compiler takes the shell's
+    cores = sum(1 << c for c in os.sched_getaffinity(0))
+    p = subprocess.run(["powershell.exe", "-NoProfile", "-Command", f"$me = Get-Process -Id $PID; $me.ProcessorAffinity = {cores}; $me.PriorityClass = 'BelowNormal'; "
+                        f"& '{ue}' AquariumEditor Win64 {config} '-Project={win(dst / 'Aquarium.uproject')}' -WaitMutex -NoHotReload -MaxParallelActions={jobs}; exit $LASTEXITCODE"],
                        cwd=workspace(), env=env, capture_output=True, text=True, errors="replace")
     log = p.stdout + p.stderr
     (dst / "build.log").write_text(log)

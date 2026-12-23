@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import csv
+import os
 import statistics
 import subprocess
 import sys
@@ -26,19 +27,20 @@ from aquarium.tools import unreal_run as ur
 from aquarium.tools.common import renders, win, workspace
 
 TILE, TILE_X = (23.0, 7.3, 2.4), ((1.0, 0.0), (0.7986, 0.6018), (0.9336, -0.3584))            # m, as in SMSeaSample.ush
-DEPTHS = (0.8, 1.6, 2.8, 4.2)
+DEPTHS, CAUSTIC_M, CAUSTIC_N = (2.0, 3.0, 4.3), 8, 640
 FULL_MIB, NEEDS_MIB, LIMIT_S = 7900, 650, 100
 WEEK = 604800
+ADAPTER = 0
 
 
-def on_card() -> int:
+def on_card() -> int:                                  # of the card that ADAPTER names
     p = subprocess.run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"], capture_output=True, text=True)
-    return int(p.stdout.split()[0])
+    return int(p.stdout.splitlines()[ADAPTER])
 
 
 def engine(project: str, cmds: list[str], cvars: list[str], extra: list[str], log: str, card: bool) -> str:
     """Run the empty map with these console commands; returns the log's text. Off the card, Windows' own software renderer
-    draws, on three cores at idle priority: the same maps, no memory of the card and no lock."""
+    draws, at idle priority: the same maps, no memory of the card and no lock."""
     proj = workspace() / "unreal" / project / "Aquarium.uproject"
     out = renders() / "sea" / f"{log}.log"
     out.unlink(missing_ok=True)
@@ -46,9 +48,10 @@ def engine(project: str, cmds: list[str], cvars: list[str], extra: list[str], lo
              "r.Streaming.PoolSize=100", f"t.MaxFPS={60 if card else 4}"]
     args = [win(proj), "/Engine/Maps/Entry", "-game", "-RenderOffscreen", "-ForceRes", "-ResX=320", "-ResY=180", "-unattended", "-nosplash", "-NoSound",
             "-NoVerifyGC", "-NoLiveCoding", "-NoP4", "-NoLoadingScreen", "-dpcvars=" + ",".join(light + cvars), '-ExecCmds="' + ",".join(cmds) + '"', f"-abslog={win(out)}", *extra]
-    args += [] if card else ["-warp", "-AllowSoftwareRendering"]
+    args += [f"-graphicsadapter={ADAPTER}"] if card else ["-warp", "-AllowSoftwareRendering"]
     quoted = ",".join("'" + a + "'" for a in args)
     limit = LIMIT_S if card else 420
+    cores = sum(1 << c for c in os.sched_getaffinity(0))         # taskset holds the engine to its cores too
     for _ in range(40):                                        # another engine may be about to leave
         if not card or on_card() < FULL_MIB - NEEDS_MIB:
             break
@@ -59,7 +62,7 @@ def engine(project: str, cmds: list[str], cvars: list[str], extra: list[str], lo
             sys.exit(f"the card has {used} MiB in use: no room for another engine (--warp needs none)")
         t0, most, why = time.time(), used, ""
         pid = subprocess.run(["powershell.exe", "-NoProfile", "-Command", f"(Start-Process -FilePath '{win(ur.engine(True))}' -ArgumentList {quoted} -WindowStyle Hidden "
-                              "-PassThru | % { $_.PriorityClass = '" + ("BelowNormal" if card else "Idle") + "'; $_.ProcessorAffinity = 7; $_.Id })"],
+                              "-PassThru | % { $_.PriorityClass = '" + ("BelowNormal" if card else "Idle") + "'; $_.ProcessorAffinity = " + str(cores) + "; $_.Id })"],
                              capture_output=True, text=True, check=True).stdout.strip()
         while pid in subprocess.run(["tasklist.exe", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True, errors="replace").stdout:
             most = max(most, on_card())
@@ -109,7 +112,7 @@ def grid(side: float, n: int, corner=(0.0, 0.0)) -> np.ndarray:
 
 
 def statistics_of(folder: Path) -> None:
-    move, slope, light = load(folder, "move", 0, 3), load(folder, "slope", 0, 3), load(folder, "caustic", 0, 4)
+    move, slope, light = load(folder, "move", 0, 3), load(folder, "slope", 0, 3), load(folder, "caustic", 0, len(DEPTHS))
     print(f"== {folder.name}: all finite: {all(np.isfinite(x).all() for x in (move, slope, light))}; swell {move[2, 0, 0, 3]:.3f} m")
     for i in range(3):
         s, h = slope[i, ..., :2], move[i, ..., 2]
@@ -150,12 +153,12 @@ def pictures(folder: Path) -> None:
     lit, h = shaded(folder, 0, n=1024)
     picture(lit, folder / "surface.png")
     picture(h, folder / "height.png")
-    light = load(folder, "caustic", 0, 4)[..., :3]
+    light = load(folder, "caustic", 0, len(DEPTHS))[..., :3]
     tone = lambda x: (x / 4) ** (1 / 2.2)
-    picture(np.concatenate([np.concatenate([tone(light[0]), tone(light[1])], 1), np.concatenate([tone(light[2]), tone(light[3])], 1)], 0), folder / "caustics.png")
+    picture(np.concatenate([tone(x) for x in light], 1), folder / "caustics.png")
     wrap = np.concatenate([light[1]] * 2, 1)
     picture(tone(np.concatenate([wrap] * 2, 0)[::2, ::2]), folder / "caustics_2x2.png")
-    print(f"   pictures in {folder}: surface.png (24 m, slope), height.png, caustics.png (12 m each: 0.8, 1.6 / 2.8, 4.2 m deep), caustics_2x2.png (the seam)")
+    print(f"   pictures in {folder}: surface.png (24 m, slope), height.png, caustics.png ({CAUSTIC_M} m each: {DEPTHS} m deep), caustics_2x2.png (the seam)")
 
 
 def film(folder: Path, frames: int, fps: int) -> None:
@@ -164,13 +167,13 @@ def film(folder: Path, frames: int, fps: int) -> None:
                           "-threads", "3", "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p", str(out)], stdin=subprocess.PIPE)
     for i in range(frames):
         lit, _ = shaded(folder, i)
-        a = np.fromfile(folder / f"caustic_{i:04d}.bin", np.float16).reshape(512, 512, 4)[..., :3].astype(np.float32)
+        a = np.fromfile(folder / f"caustic_{i:04d}.bin", np.float16).reshape(CAUSTIC_N // 2, CAUSTIC_N // 2, 4)[..., :3].astype(np.float32)
         a = np.asarray(Image.fromarray((np.clip((a / 4) ** (1 / 2.2), 0, 1) * 255).astype("u1")).resize((720, 720), Image.BILINEAR))
         left = np.repeat((np.clip(lit, 0, 1) * 255).astype("u1")[..., None], 3, -1)
         p.stdin.write(np.concatenate([left, a], 1).tobytes())
     p.stdin.close()
     p.wait()
-    print(f"{out}: left the surface, 24 m; right the caustics 1.6 m down, 12 m")
+    print(f"{out}: left the surface, 24 m; right the caustics {DEPTHS[1]} m down, {CAUSTIC_M} m")
 
 
 def main() -> None:
@@ -184,7 +187,10 @@ def main() -> None:
     ap.add_argument("--fps", type=int, default=30)
     ap.add_argument("--t", type=float, default=60)
     ap.add_argument("--name", default="")
+    ap.add_argument("--adapter", type=int, default=0, help="which graphics card, by its number in Unreal's log (and nvidia-smi's): not the one that draws the live picture")
     a = ap.parse_args()
+    global ADAPTER
+    ADAPTER = a.adapter
     root = renders() / "sea"
     root.mkdir(exist_ok=True)
     if a.bench:
