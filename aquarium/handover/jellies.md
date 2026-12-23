@@ -31,7 +31,7 @@ running out to a bright rim, a hair-like fringe, dim blue ghosts further back, s
 ## Resume here (23 Dec, 23:00; the VS Code window was about to be reloaded)
 
 **Done**
-- Three of the four research notes are written: `jellies-glow-reference.md`, `jellies-motion.md`, `jellies-mesh-prior-art.md` (all in `research_notes/Aquarium views/`).
+- All four research notes are written: `jellies-glow-reference.md`, `jellies-motion.md`, `jellies-mesh-prior-art.md`, `jellies-deformation.md` (all in `research_notes/Aquarium views/`).
 - **A moon jelly that moves and glows**, drawn on the processor: `research_notes/Aquarium views/prototypes/jelly-glow/` (`glow.py`; `bell.py`, `world.py`, `film.py` are a copy of the research prototype from 22:40 with
   two changes in `world.py`: the arms are rooted below the stomach, and `under()` keeps them from going up through the bell). One beat was looked at as eight stills, and a group of five as one still: dome, horseshoes, fringe and
   frilled arms read like the owner's picture. No film has been watched yet, and the owner has not seen any of it.
@@ -39,7 +39,7 @@ running out to a bright rim, a hair-like fringe, dim blue ghosts further back, s
 
 **Was running** (S = `/tmp/claude-1000/s/315004999854/scratchpad`)
 - The first film, 10 s at 60 a second: PIDs 517129, 517130, 517131, writing `S/clip/out/one-0.mp4` and `one-1.mp4`, joined into `S/clip/out/one.mp4`. If it died: `S/clip/film.sh one 10 one 60 1280x960 1.25`.
-- The last research agent (how bells deform), workflow run `wf_151100fa-d6a`: writes `jellies-deformation.md` and is still changing `prototypes/jelly-bell/`. It dies with the session; if the note is missing, finish it from that code and `S/jelly-deform/`.
+- Nothing else: the research finished at 23:00. Its final `prototypes/jelly-bell/` is newer than the copy in `jelly-glow/`; compare the two `world.py` before going on.
 
 **Next, in order**
 1. Look at frames of `one.mp4`, copy it to `C:\Users\Greg\Pictures`, open it with explorer.exe. The owner was promised a clip before anything goes into Unreal.
