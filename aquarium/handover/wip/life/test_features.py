@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from aquarium.service.protocol import heading
+from aquarium.service.world import features
 from aquarium.service.world.brain import DIVE, FEED, HIDE
 from aquarium.service.world.features import GRAZER, LODGER, OWNER, Colonies
 from aquarium.service.world.sim import World
@@ -110,3 +111,23 @@ def test_grazers_bite_the_coral_and_lodgers_have_a_roof(reef):
         L = a.L[b.groups[g]].max()
         up = np.linspace(0.33 * L, 0.33 * L + 0.65, 14)[:, None, None] * [0, 1.0, 0]
         assert (terrain.distance(beds + up) < 0.1).any(0).all()
+
+
+def test_only_a_hunter_that_is_seen_sends_a_colony_in_and_only_one_a_pass(reef, monkeypatch):
+    folder, terrain = reef
+    monkeypatch.setattr(features, "NERVOUS", 1.1)            # whenever it may
+    w = World(folder, 3, terrain=terrain)
+    a, b, f, s = w.animals, w.brain, w.features, w.school
+    one, two = [int(b.groups[g][0]) for g in list(f.head_of)[:2]]
+    j = w.cast.slots("reef_shark")[0]
+    s.hunter[:], s.close[:], w.t = j, 1.5, 1000.0
+    def passes(i, at):
+        a.base[j] = at
+        return f._passes_by(i)
+    over = f.c.top[f.head_of[w.cast.group[one]][0]] + [0, 0.9, 0]
+    assert not passes(one, [25.0, 0.5, -4.0]) and np.isinf(s.bolt_at).all()              # out of the frame: nothing to be seen
+    assert passes(one, over) and np.isfinite(s.bolt_at[b.groups[w.cast.group[one]]]).all()
+    over = f.c.top[f.head_of[w.cast.group[two]][0]] + [0, 0.9, 0]
+    assert not passes(two, over)                             # the same pass
+    w.t += features.PASS_S + 1
+    assert passes(two, over)

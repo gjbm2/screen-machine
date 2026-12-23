@@ -1,44 +1,22 @@
-# Reef life: animals that live with the corals. Where it stopped, 23 Dec
+# Reef life: animals that live with the corals. Where it stands
 
-Nothing of this is live or in `aquarium/service/`. No repo file outside this folder was changed.
+Nothing of this is live or in `aquarium/service/`; the lead lands it. Working copy: `/tmp/claude-1000/s/275215689325/scratchpad/life2` (`tree` = HEAD of 23 Dec 23:12 + the anemones' hooks + this;
+`base` = the same without this; `next` = a copy of scene_next). `save.sh` there copies the state into this folder.
 
-## What is here
-- `features.py`: behaviours 1 to 3. Goes to `aquarium/service/world/features.py`.
-  1. Dascyllus and chromis own branching heads, drop in together, come out one by one.
-  2. Parrotfish graze from boulder to boulder, mouth on the coral, a wrasse sometimes trailing (GUESS for our species).
-  3. Snappers, sweetlips and the grouper lodge under overhangs; the grouper comes out to look.
-- `features_456.py`: the same plus 4 to 6 (angelfish and bannerfish circling and pecking a colony; a short dascyllus rush at grazers; the cleaner on one big coral), `keep_off` and `passer_by`. **Never run.**
-- `brain_and_sim.patch`: my calls in brain.py and sim.py, against HEAD at the time of this commit. `tools/hooks.py <world dir>` makes the same change to a clean copy and stops if a line it needs has moved.
-- `test_features.py`: 3 tests, for `aquarium/service/tests/`.
-- `reef-life-draft.md`: draft of the note asked for at `aquarium/handover/reef-life.md`, with sources and guesses.
-- `tools/`: `go2.sh` (runs in the scratch tree; needs absolute script paths; its paths point at the old scratchpad), `smoke.py` who lives where, `scan.py` who is hiding and when, `near.py` how near a hunter comes to each colony, `measure.py` before/after, `clip.py` preview through one window.
+## Lay it into a tree (after `wip/anemones/hook.py`)
+`features.py` -> `service/world/`, `test_features.py` -> `service/tests/`, then `patch -p1 < brain_and_sim.patch` (brain.py, sim.py, programme.py: a few lines each).
 
-## What has been run
-- The 3 tests passed on an earlier version. **Not rerun** since: places judged by what the windows see, tighter clouds round their own head, and colonies reacting to a passing hunter.
-- Newest version, one headless run on the draft reef (scene_next, seed 1, shark sent at 30 s): right-hand chromis (40) dropped at about 34 s, dascyllus (8) at 58 s and chromis (100) at 60 s as the shark went by in view. Emptying out took about 90 s for each, one by one. No errors.
-  - The first drop came while the shark was out of the window's view, so its cause could not be seen. The lead wants a visible cause: make `_passes_by` also ask that the hunter is shown.
-  - Three colonies dropping on one pass may be too much. `WARY` (2.2) and `NERVOUS` (0.6) are guesses.
-- Without coral sizes in the scene file the world was byte-identical to before (that test, earlier version).
-- On scene_next `World.event("trevally")` returned False once: "no clear way through the tank for trevally". Cause not looked into.
+## Behaviours 1 to 3
+1. Dascyllus and chromis own branching heads, drop in together, come out one by one. **A drop needs a hunter that is shown in that colony's window**, by both ways in: the pass (`_passes_by`)
+   and the older bolt at close quarters (`watch` cuts the colony's reaction distance to 0.3 while the hunter is out of view). One colony a pass; the others draw in, and bolt only if it comes within
+   0.55 of their reaction distance. The unseen "startle" no longer picks a cloud that has a coral of its own. Tested.
+2. Parrotfish graze from boulder to boulder, a wrasse sometimes trailing.
+3. Snappers, sweetlips and the grouper lodge under overhangs. Snappers now shift a little all the time (`_shoal`).
 
-## Never watched
-- The newest version, in any clip. The tighter clouds, the drop and the coming out have only been seen as numbers.
-- The right window at all. The one clip watched (left, seed 1, 36 s, older version) showed: snappers and grouper resting under the overhang, a parrotfish feeding head down for about 5 s, a wrasse passing; humbugs and chromis too loose round their heads (hence the tightening); snappers rather still.
-- That clip was left out of git: /tmp/claude-1000/s/275215689325/scratchpad/life/left_calm.mp4 (may be gone).
+## Done / next
+- [x] 4 feature tests pass (377 s on a busy machine). Rerun after the last edits.
+- [ ] clips of both windows, [ ] world and night tests on the new reef, [ ] measure.py, [ ] 4 to 6 (`features_456.py` is the OLD file plus 4 to 6: carry its additions over), [ ] animals list
 
-## Before/after numbers
-**There are none.** `measure.py` has never run to the end; it was stopped to spare the PC, and the lead asked for it to wait until the sea was published.
-
-## New animals
-The list has not been worked out. The lead's examples to consider: hawkfish, shrimp and goby pair, porcelain crab or anemone shrimp, butterflyfish pairs.
-
-## Next steps
-1. Make a scratch copy of `aquarium/{service,scene,tools}` from HEAD, run `tools/hooks.py` on its world folder, add `features.py` and the test.
-2. Make a drop need a shown hunter, rerun `scan.py`, then the 3 tests.
-3. Clip with 1 to 3 in it, both windows, watch frame by frame, send the lead the path.
-4. World and night tests on the changed tree, on the present reef and scene_next (6 cm a tick, no fish in rock, step time).
-5. Before/after with `measure.py` (`old` and `new`, seeds 1 and 2, about 300 s each).
-6. Land 1 to 3 in one commit with the note and its link in `aquarium/handover/README.md`. Tell the anemone builder (a644189bbbfeabb02), who is waiting to lay theirs on top of brain.py, and the lead.
-7. Then 4 to 6: run, test, add the `keep_off` call in `brain._inside`, land separately. Then the new-animals list.
-
-What the lead asked for, 23 Dec: 1 to 3 first; a colony drops a few times an hour, 20 s to 2 min to come out; the rush at grazers mild and rare; no sizes in the scene file means animals behave as now; read sizes from the published scene's own file, never the workspace index; one process at a time until the sea was published.
+## Found on the way
+- **Trevally never come**, on the old reef or the new, without any of this: 0 of 25 calls (`tools/visits.py`). `streams.open_water` looks for room to circle at x -1.3 to 1.6, which the two windows do not show. For the schools builder.
+- The shark's route comes through in 1 draw of 7 on the new reef (5 of 8 on the old); an event has 12 draws and tries again 5 to 30 s later, so it is only a little late.

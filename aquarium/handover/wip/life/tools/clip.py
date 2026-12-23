@@ -64,7 +64,7 @@ if __name__=='__main__':
     if 'old' in rest: F.Colonies.load=classmethod(lambda cls,d: cls([]))
     crop=next((tuple(map(float,q.split(','))) for q in rest if q.count(',')==3),None); ev=next((q.split('@') for q in rest if '@' in q),None)
     w=windows(); W=World(scene,seed,[w['devtest-l'],w['devtest-r']]); size=(1280,720) if not crop else (1280,int(720*crop[3]/crop[2]/2)*2)
-    eye=V.Eye(view(screen,crop),size); key=hashlib.md5(f'{scene}{screen}{crop}{size}'.encode()).hexdigest()[:8]; cf=Path(f'/tmp/claude-1000/s/275215689325/scratchpad/life/back_{key}.npz')
+    eye=V.Eye(view(screen,crop),size); key=hashlib.md5(f'{scene}{screen}{crop}{size}'.encode()).hexdigest()[:8]; cf=Path(f'/tmp/claude-1000/s/275215689325/scratchpad/life2/back_{key}.npz')
     if cf.exists(): back,deep=(np.load(cf)[k] for k in('b','d'))
     else:
         b,d=V.backdrop(eye,W.terrain); back,deep=paint(scene,eye,b.astype(float),d.astype(float)); np.savez(cf,b=back,d=deep)

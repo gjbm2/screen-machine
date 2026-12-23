@@ -1,6 +1,6 @@
-diff -ru a/aquarium/service/world/brain.py b/aquarium/service/world/brain.py
---- a/aquarium/service/world/brain.py	2026-12-23 23:00:10.875803616 +0000
-+++ b/aquarium/service/world/brain.py	2026-12-23 23:00:10.885803422 +0000
+diff -ru -x __pycache__ -x features.py base/aquarium/service/world/brain.py tree/aquarium/service/world/brain.py
+--- a/aquarium/service/world/brain.py	2026-12-23 23:12:32.461411634 +0000
++++ b/aquarium/service/world/brain.py	2026-12-23 23:41:33.507703613 +0000
 @@ -21,6 +21,7 @@
  class Brain:
      def __init__(self, w):
@@ -9,7 +9,7 @@ diff -ru a/aquarium/service/world/brain.py b/aquarium/service/world/brain.py
          self.mode = np.zeros(n, np.int8)
          self.until = np.full(n, np.inf)
          self.alarm, self.leader = np.zeros(n, bool), np.full(n, -1)
-@@ -59,6 +60,7 @@
+@@ -60,6 +61,7 @@
                  self._settle(s, g, i, home)
                  if big:
                      used.append(home["pos"])
@@ -17,7 +17,7 @@ diff -ru a/aquarium/service/world/brain.py b/aquarium/service/world/brain.py
          k = np.flatnonzero(a.active)
          self.until[k] = rng.uniform(0, 4, len(k))
  
-@@ -66,7 +68,9 @@
+@@ -67,7 +69,9 @@
          w, a, rng = self.w, self.w.animals, self.w.rng
          lo, hi = s["height"]
          L = float(np.median(a.L[i]))
@@ -28,7 +28,7 @@ diff -ru a/aquarium/service/world/brain.py b/aquarium/service/world/brain.py
              reach = float(np.clip(1.15 * home["radius"], 0.65 * s["range"], s["range"]))
              m = int(len(i) * 1.25) + 1
              self.places[g] = w.terrain.cloud(rng, home["pos"], reach, m, lo + 0.25 * L, hi, s["spacing"] * L,
-@@ -106,7 +110,7 @@
+@@ -108,7 +112,7 @@
          if self.has_then[i]:                                # over the top of something, now down the other side
              self.has_then[i] = False
              return self._go(i, self.then[i], self.w.animals.pace[i], self.mode[i])
@@ -37,7 +37,7 @@ diff -ru a/aquarium/service/world/brain.py b/aquarium/service/world/brain.py
              return
          {"hover": self._hover, "cleaner": self._cleaner, "anemone": self._anemone}.get(s["controller"], self._resident)(i, s)
  
-@@ -161,9 +165,9 @@
+@@ -163,9 +167,9 @@
          if "under" in s:
              until, way, middle = self.shift.get(g, (0, 0, 0))
              return self.home[i] if until < w.t else middle + 0.8 * (self.home[i] - middle) + way
@@ -49,7 +49,15 @@ diff -ru a/aquarium/service/world/brain.py b/aquarium/service/world/brain.py
          d, n = w.terrain.sample(at)
          low = 0.5 * w.animals.L[i] + s["height"][0] * 0.5
          return at + n * (max(low, d * (1 - 0.33 * w.school.shy[i])) - d)
-@@ -188,7 +192,7 @@
+@@ -174,6 +178,7 @@
+         """Every half second: plankton eaters rise and spread while all is calm, a minute or so of it, and draw in at once, down
+         and together, when some of them are uneasy (Hobson)."""
+         w, a = self.w, self.w.animals
++        w.features.watch()
+         for g in self.places:
+             i = self.groups[g]
+             bold = max(0.0, 1 - 3.0 * float(a.alarm[i].mean()) - 0.7 * float(w.school.shy[i].mean()))
+@@ -190,7 +195,7 @@
              return self._hide(i)
          if m == HIDE:
              if w.school.close[i] < SAFE:
@@ -58,7 +66,7 @@ diff -ru a/aquarium/service/world/brain.py b/aquarium/service/world/brain.py
                  return
              self.peek[i] = True                             # out to the edge, a look round, and then up
              return self._go(i, a.base[i] + 0.4 * (spot - a.base[i]), L * rng.uniform(0.9, 1.6), MOVE)
-@@ -210,7 +214,7 @@
+@@ -212,7 +217,7 @@
                  self.place[i], self.home[i] = to, self.places[g][to]
                  spot = self._spot(i)
                  away = float(np.linalg.norm(spot - a.base[i]))
@@ -67,7 +75,7 @@ diff -ru a/aquarium/service/world/brain.py b/aquarium/service/world/brain.py
          if away > max(2.5 * L, 1.6 * roams) and w.terrain.clear(a.base[i], spot[None], 0.3 * L)[0]:
              if away > 6 * L or rng.random() < 0.4:
                  return self._go(i, spot, s["cruise"] * L * rng.uniform(0.6, 1.1), MOVE)
-@@ -426,7 +430,7 @@
+@@ -435,7 +440,7 @@
          self.until[k] = w.t + np.where(dart, 0.2, 0.0) + rng.uniform(0, 0.2, len(k))
          here, L = a.base[k], a.L[k]                         # into the coral, by the shortest way
          to = w.terrain.to_height(here + rng.normal(0, 0.06, (len(k), 3)), 0.4 * L + 0.01, 4) - here
@@ -76,7 +84,7 @@ diff -ru a/aquarium/service/world/brain.py b/aquarium/service/world/brain.py
          for g in np.unique(w.cast.group[k[~dart]]):         # snappers: the whole shoal a little further off, closer together
              i = self.groups[g]
              if len(i) > 4 and self.shift.get(g, (0,))[0] < w.t:
-@@ -444,7 +448,7 @@
+@@ -453,7 +458,7 @@
          company = min(4, int(((self.mode[mates] == HIDE) & (w.cast.group[mates] == w.cast.group[i])).sum()))
          size = a.L[i] / w.cast.species[w.cast.sp[i]]["length"]
          secs = min(60.0, max(4.0, size ** 2 * w.rng.lognormal(math.log(24) - 0.12 * company, 0.8)))
@@ -85,10 +93,23 @@ diff -ru a/aquarium/service/world/brain.py b/aquarium/service/world/brain.py
  
      def _flee(self, i, s) -> None:
          w, a, rng = self.w, self.w.animals, self.w.rng
-diff -ru a/aquarium/service/world/sim.py b/aquarium/service/world/sim.py
---- a/aquarium/service/world/sim.py	2026-12-23 23:00:10.885803422 +0000
-+++ b/aquarium/service/world/sim.py	2026-12-23 23:00:10.895803230 +0000
-@@ -10,6 +10,7 @@
+diff -ru -x __pycache__ -x features.py base/aquarium/service/world/programme.py tree/aquarium/service/world/programme.py
+--- a/aquarium/service/world/programme.py	2026-12-23 23:03:38.000000000 +0000
++++ b/aquarium/service/world/programme.py	2026-12-23 23:17:47.715287477 +0000
+@@ -74,7 +74,8 @@
+     def _startle(self) -> bool:
+         """Something unseen: one shoal dives into the coral, the fright running through it from one end."""
+         w, a = self.w, self.w.animals
+-        big = [g for s, g in ((s, g) for s in ("anthias", "chromis") for g in np.unique(w.cast.group[w.cast.slots(s)]))]
++        big = [g for s, g in ((s, g) for s in ("anthias", "chromis") for g in np.unique(w.cast.group[w.cast.slots(s)]))
++               if not w.features.owns(g)]                   # those with a coral of their own go in for what can be seen
+         k = w.brain.groups[self.rng.choice(big)]
+         k = k[a.active[k] & (self.rng.random(len(k)) < 0.9)]
+         k = k[~w.night.abed[k]]
+diff -ru -x __pycache__ -x features.py base/aquarium/service/world/sim.py tree/aquarium/service/world/sim.py
+--- a/aquarium/service/world/sim.py	2026-12-23 23:12:32.461411634 +0000
++++ b/aquarium/service/world/sim.py	2026-12-23 23:12:34.851365158 +0000
+@@ -11,6 +11,7 @@
  from aquarium.service.world.animals import Animals
  from aquarium.service.world.brain import Brain
  from aquarium.service.world.cast import Cast
@@ -96,10 +117,10 @@ diff -ru a/aquarium/service/world/sim.py b/aquarium/service/world/sim.py
  from aquarium.service.world.night import Night
  from aquarium.service.world.programme import Programme
  from aquarium.service.world.school import NEAR, School
-@@ -36,6 +37,7 @@
-         self.animals = Animals(self.cast, self.rng, self.terrain.surface_y)
-         self.passes: list = []
-         self.school = School(self)
+@@ -40,6 +41,7 @@
+         self.anemones = Anemones.load(scene_dir, seed, night)
+         self.guests = self.cast.column("controller") == "anemone"
+         self.sharks = self.cast.slots("reef_shark")
 +        self.features = Features(self, Colonies.load(scene_dir), seed)
          self.brain = Brain(self)
          self.night = Night(self, seed, night)
