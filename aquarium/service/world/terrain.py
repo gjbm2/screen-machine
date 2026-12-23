@@ -20,6 +20,7 @@ class Terrain:
         d = np.asarray(dist, np.float32)
         gx, gy, gz = np.gradient(d, cell)
         self.field = np.stack([d, gx, gy, gz], -1).reshape(-1, 4)
+        self.dist = d.reshape(-1).astype(float)
         self.shape, self.origin, self.cell = np.array(d.shape), np.asarray(origin, float).reshape(3), float(cell)
         self.stride = np.array([d.shape[1] * d.shape[2], d.shape[2], 1])
         self.corners = np.array([[i, j, k] for i in (0, 1) for j in (0, 1) for k in (0, 1)]) @ self.stride
@@ -37,20 +38,32 @@ class Terrain:
             log.warning("no reef in %s (%s: %s): the animals use the stand-in", scene_dir, type(e).__name__, e)
             return stand_in()
 
-    def sample(self, p: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """(metres to rock, unit direction out of it) at p (..., 3). Beyond the grid: open water over sand."""
+    def _cell(self, p):
+        """(the eight weights, where the eight corners are in the field, beyond the grid) of p (..., 3)."""
         q = (p - self.origin) / self.cell
         i = np.minimum(np.maximum(q, 0).astype(np.int64), self.shape - 2)
         f = q - i
-        x, y, z = np.moveaxis(np.stack([1 - f, f], -1), -2, 0)
-        w = (x[..., :, None, None] * y[..., None, :, None] * z[..., None, None, :]).reshape(*q.shape[:-1], 1, 8)
-        v = (w @ self.field.take((i @ self.stride)[..., None] + self.corners, axis=0).astype(float))[..., 0, :]
+        x, y, z = f[..., 0], f[..., 1], f[..., 2]
+        X, Y, Z = 1 - x, 1 - y, 1 - z
+        a, b, c, d = X * Y, X * y, x * Y, x * y
+        w = np.stack([a * Z, a * z, b * Z, b * z, c * Z, c * z, d * Z, d * z], -1)
+        return w, (i @ self.stride)[..., None] + self.corners, ((q < 0) | (q > self.shape - 1)).any(-1)
+
+    def sample(self, p: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """(metres to rock, unit direction out of it) at p (..., 3). Beyond the grid: open water over sand."""
+        w, at, out = self._cell(p)
+        v = (w[..., None, :] @ self.field.take(at, axis=0))[..., 0, :]
         d, n = v[..., 0], v[..., 1:]
-        out = ((q < 0) | (q > self.shape - 1)).any(-1)
         if out.any():
             d = np.where(out, p[..., 1] - SAND_Y, d)
             n = np.where(out[..., None], (0.0, 1.0, 0.0), n)
         return d, n / (np.sqrt((n * n).sum(-1, keepdims=True)) + 1e-6)
+
+    def distance(self, p: np.ndarray) -> np.ndarray:
+        """``sample`` without the direction, in a third to a half of the time: for whoever only asks how far."""
+        w, at, out = self._cell(p)
+        d = (w * self.dist.take(at)).sum(-1)
+        return np.where(out, p[..., 1] - SAND_Y, d) if out.any() else d
 
     def to_height(self, p: np.ndarray, h, steps: int = 5) -> np.ndarray:
         """Move points straight off or towards the rock until they are h from it."""
@@ -62,7 +75,7 @@ class Terrain:
     def clear(self, a: np.ndarray, b: np.ndarray, room: float, looks: int = 7) -> np.ndarray:
         """Whether the straight ways from a (3,) or (n, 1, 3) to each b (m, 3) keep room from the rock, the ends apart."""
         t = np.linspace(0.12, 0.9, looks).reshape(-1, *[1] * max(2, a.ndim))
-        return (self.sample(a + (b - a) * t)[0] > room).all(0)
+        return (self.distance(a + (b - a) * t) > room).all(0)
 
     def homes(self, kinds: list[str], n: int, seen, apart: float, used: list) -> list[dict]:
         """n places for groups of a species, apart if there are enough: the kinds in order of preference, those in the

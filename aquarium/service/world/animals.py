@@ -320,8 +320,8 @@ class Animals:
 
     def _stay_out(self, k, pos, terrain) -> None:
         """In a tight corner the way out of one wall is into the next. Whoever still touches keeps last tick's pose, if that was better."""
-        at = lambda p, yaw, pitch: terrain.sample(  # noqa: E731
-            p[k] + BODY[:, None, None] * (self.L[k, None] * heading(yaw[k], pitch[k])))[0].min(0)
+        at = lambda p, yaw, pitch: terrain.distance(  # noqa: E731
+            p[k] + BODY[:, None, None] * (self.L[k, None] * heading(yaw[k], pitch[k]))).min(0)
         if len(k):
             now = at(pos, self.yaw, self.pitch)
             k, now = k[now < TOUCH], now[now < TOUCH]

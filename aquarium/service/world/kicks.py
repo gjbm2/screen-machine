@@ -102,7 +102,7 @@ def start(a, k, flow, stream, terrain) -> None:
     tries = turn[:, None] + np.c_[np.zeros(n), 0.7 * r.normal(size=(n, 2)), r.uniform(-np.pi, np.pi, (n, 3))]
     ways = heading(yaw[:, None] + tries, np.broadcast_to(pitch[:, None], tries.shape)) * reach[..., None]
     here = a.pos[k][:, None]
-    d = terrain.sample(np.stack([here + 0.5 * ways, here + ways]))[0].min(0)
+    d = terrain.distance(np.stack([here + 0.5 * ways, here + ways])).min(0)
     end = here + ways
     ok = (d > room[:, None]) & (end[..., 2] < a.z_most[k][:, None]) & (end[..., 1] < a.y_most[k][:, None])
     rows, first = np.arange(n), ok.argmax(1)
