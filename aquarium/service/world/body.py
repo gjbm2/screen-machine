@@ -1,13 +1,17 @@
 """Turns that come out of the bend: a curvature pulse that runs from head to tail, and the heading as its integral.
 
-A fish does not turn and then look bent: it throws a bend down its body, and that turns it. ``turn_by`` starts one, ``step``
-says how far the noses came round in a tick, and ``K`` is the curvature (per body length, + = to the right) at 0.30, 0.55
+A fish does not turn and then look bent: it throws a bend down its body, and that turns it. ``turn_by`` starts one, ``bend``
+says how far a nose came round in a tick, and ``K`` is the curvature (per body length, + = to the right) at 0.30, 0.55
 and 0.80 of the way from snout to tail. Model and sources: research_notes/Aquarium animal motion/model.md section 6.
 """
 from __future__ import annotations
 
+import math
+
 import numpy as np
 from scipy.interpolate import PchipInterpolator
+
+from aquarium.service.world.compiled import part
 
 # one filmed turn of 156 degrees, peak 1 (Yawc, model.md 6.1)
 _AT = [0, .15, .28, .41, .51, .64, .82, 1]
@@ -83,36 +87,53 @@ class Bends:
         self._start(k, np.radians(10) * side, 2.0 * side, np.full(len(k), 0.17))
         self.later[k], self.stroke[k] = -np.radians(10) * side, True
 
-    def step(self, dt: float, rate, front, v, steady) -> np.ndarray:
-        """The turn of this tick, radians, out of the pulses. The ``steady`` ones turn at ``rate``, their noses ``front``."""
-        late = np.flatnonzero(self.later)
-        if len(late):
-            j = self.slot[late]
-            late = late[self.age[late, j] >= np.where(self.stroke[late], 0.5, NEXT) * self.T[late, j]]
-            turn, stroke = self.later[late], self.stroke[late]
-            self.later[late] = 0.0
-            self._pulse(late[~stroke], turn[~stroke])
-            k, turn = late[stroke], turn[stroke]
-            old = self.slot[k]
-            self._start(k, turn, -0.6 * self.peak[k, old], self.T[k, old])
-        k, j = np.nonzero(self.age < self.T)
-        T, age = self.T[k, j], self.age[k, j]
-        a, b = (np.minimum(x / T, 1) * ROWS + 0.5 for x in (age, age + dt))
-        a, b = a.astype(int), b.astype(int)
-        self.age[k, j] = age + dt
-        n = len(self.L)
-        turned = np.bincount(k, self.turn[k, j] * (YAW[b] - YAW[a]), n)
-        K = self.peak[k, j, None] * TABLE[b]
-        self.K = np.stack([np.bincount(k, K[:, c], n) for c in range(3)], 1)
-        # steady swimmers lie along the path they swim: each part bends as the nose did when it was there
-        self.now = (self.now + 1) % RING
-        self.ring[self.now] = rate
-        s = np.flatnonzero(steady)
-        if len(s):
-            slow = np.maximum(v[s], 0.9 * self.L[s])
-            back = self.L[s] / slow / dt
-            for c, share in enumerate((0.0, 0.17, 0.42)):
-                ago = np.minimum(share * back + 0.5, RING - 1).astype(int)
-                r = self.ring[self.now - ago, s] if c else front[s]
-                self.K[s, c] += np.clip(r * self.L[s] / slow, -2.7, 2.7)
-        return turned
+
+# ------------------------------------------------------------------ a tick of one animal, compiled
+@part
+def _begin(b, i, turn, peak, T):
+    j = 1 if b.p_age[i, 1] / b.p_T[i, 1] > b.p_age[i, 0] / b.p_T[i, 0] else 0        # as Bends._start
+    b.slot[i] = j
+    b.p_turn[i, j], b.p_peak[i, j], b.p_T[i, j], b.p_age[i, j] = turn, peak, T, 0.0
+
+
+@part
+def _more(b, i, turn):
+    if abs(turn) > SMALL:                                   # as Bends._pulse
+        deg = math.degrees(abs(turn))
+        bend = 1.223 * deg + 31.1 if deg >= 60 else 1.74 * deg
+        peak = min(6.27 / 202 * bend, b.most[i])
+        _begin(b, i, turn, peak if turn > 0 else -peak, max(b.quick[i], 2.3 * abs(turn) / b.top[i]))
+
+
+@part
+def bend(b, i, now, dt, v, steady):
+    """The turn of this tick, radians, out of the pulses. A ``steady`` one turns at its ``rate``, its nose at ``front``."""
+    if b.later[i] != 0:
+        j = b.slot[i]
+        if b.p_age[i, j] >= (0.5 if b.stroke[i] else NEXT) * b.p_T[i, j]:
+            turn, b.later[i] = b.later[i], 0.0
+            if b.stroke[i]:
+                _begin(b, i, turn, -0.6 * b.p_peak[i, j], b.p_T[i, j])
+            else:
+                _more(b, i, turn)
+    turned = k0 = k1 = k2 = 0.0
+    for j in (0, 1):
+        age, T = b.p_age[i, j], b.p_T[i, j]
+        if age < T:
+            was, at = int(age / T * ROWS + 0.5), int(min((age + dt) / T, 1.0) * ROWS + 0.5)
+            b.p_age[i, j] = age + dt
+            turned += b.p_turn[i, j] * (YAW[at] - YAW[was])
+            peak = b.p_peak[i, j]
+            k0, k1, k2 = k0 + peak * TABLE[at, 0], k1 + peak * TABLE[at, 1], k2 + peak * TABLE[at, 2]
+    # steady swimmers lie along the path they swim: each part bends as the nose did when it was there
+    b.ring[now, i] = b.rate[i]
+    if steady:
+        slow = max(v, 0.9 * b.L[i])
+        back, most = b.L[i] / slow / dt, 2.7
+        r1 = b.ring[(now - int(min(0.17 * back + 0.5, RING - 1.0))) % RING, i]
+        r2 = b.ring[(now - int(min(0.42 * back + 0.5, RING - 1.0))) % RING, i]
+        k0 += min(max(b.front[i] * b.L[i] / slow, -most), most)
+        k1 += min(max(r1 * b.L[i] / slow, -most), most)
+        k2 += min(max(r2 * b.L[i] / slow, -most), most)
+    b.K[i, 0], b.K[i, 1], b.K[i, 2] = k0, k1, k2
+    return turned
