@@ -38,7 +38,9 @@ Scene frame rate under GPU load (owner, 15 Oct 2026): a scene source whose measu
 in between, so a struggling GPU drops the scene's frame rate (e.g. 15 fps in a 30 fps stream) instead of falling
 behind or tripping; transitions, effects and the stream itself still run every frame.  The guard's budget for the
 scene scales with ``rate_div``: it trips only a scene that cannot keep up even at ``RATE_MAX_DIV``.  The rate comes
-back up once the cost has stayed low enough for ``RATE_UP_S``.
+back up once the cost has stayed low enough for ``RATE_UP_S``, or by a try: every ``RATE_PROBE_S`` (doubling while
+the tries fail) a slowed scene renders one step faster and stays there unless its cost puts it back.  A drop takes
+a smoothed cost over the line, not a pair of slow renders.
 
 The degradation controller (degrade.py, plan change 5) bounds it from below: ``FrameCtx.rate_floor`` (2 = new content
 every 2nd slot) is a floor under every scene's own ``rate_div``; the scene's own logic is unchanged.  ``FrameCtx.step``
@@ -61,6 +63,13 @@ RATE_TARGET = 0.7      # a scene may cost this share of a frame period per outpu
 RATE_MAX_DIV = 8       # render at most this many frames apart (3.75 fps in a 30 fps stream): degrade, never refuse
 RATE_UP_S = 3.0        # stream seconds the cost must stay low (with a 20% margin) before the rate comes back up
 RATE_EMA = 0.3
+# A slowed scene tries one step faster by itself (owner, 22 Dec: "if 2 frames fail then it sticks at 30 seems idiotic").
+# The cost that brings a rate back (RATE_UP_S) is measured at the slower rate, and a scene that steps its own
+# physics covers twice the time in each render there: its cost goes up, not down, and it never came back.
+RATE_PROBE_S = 10.0        # stream seconds at a slower rate before it tries the next faster one ...
+RATE_PROBE_MAX_S = 160.0   # ... and twice as long after each try that fails, up to this
+RATE_PROBE_OK_S = 5.0      # a try that lasts this long has worked
+RATE_PROBE_SKIP = 3        # samples left out after a try: they were measured at the slower rate
 RATE_HOLD_FRAMES = 2   # pooled frames held at once: a transition's outgoing and incoming scenes (the engine reserves)
 
 # notify(kind, phase, pts, tid, superseded)
@@ -160,6 +169,12 @@ class SourceLayer(Layer):
         self._low_since: Optional[float] = None
         self.div_now = 1                            # what it renders at: rate_div or the controller's floor
 
+    # (the try's state: on the class, so a layer made without __init__ has it)
+    _skip = 0                                   # samples still to leave out after a try
+    _held_since: Optional[float] = None         # when it was last slowed, or last tried
+    _probe_at: Optional[float] = None           # when the try now on trial began
+    _probe_wait = RATE_PROBE_S
+
     def _adapt_rate(self, fc: FrameCtx) -> None:
         """Pick rate_div from this scene's real cost (gpu_stat, read a frame or two late): the larger of its render
         call's own CPU on the host and its GPU span when that outlasted the host's submit (guard: gpu_bound_ms).  A
@@ -169,27 +184,50 @@ class SourceLayer(Layer):
         if st is None or st.samples == self._samples_seen:
             return
         self._samples_seen = st.samples
+        if self._skip > 0:
+            self._skip -= 1
+            return
         cost = max(float(getattr(st, "cpu_ms", 0.0) or 0.0), float(getattr(st, "gpu_bound_ms", 0.0) or 0.0))
-        ms, self._prev_ms = (cost if self._prev_ms is None else min(cost, self._prev_ms)), cost
-        # up at once on a costly render (two in a row: a lone spike is a busy host, not the scene), down smoothly
-        self.cost_ema = ms if self.cost_ema is None else max(ms, self.cost_ema + RATE_EMA * (ms - self.cost_ema))
+        if self._prev_ms is None:                   # a first sample (a scene's, a try's) decides nothing by itself
+            self._prev_ms = cost
+            return
+        ms, self._prev_ms = min(cost, self._prev_ms), cost
+        # the lesser of two in a row (a lone spike is a busy host, not the scene), smoothed both ways: a scene
+        # is slowed when its cost stays over the line, not by one pair of slow renders (it was up at once)
+        self.cost_ema = ms if self.cost_ema is None else self.cost_ema + RATE_EMA * (ms - self.cost_ema)
         per = RATE_TARGET * 1000.0 * max(1, getattr(fc, "step", 1)) / fc.fps   # of an output slot
         want = min(RATE_MAX_DIV, max(1, math.ceil(self.cost_ema / per)))
         if want > self.rate_div:
+            if self._probe_at is not None and fc.t - self._probe_at < RATE_PROBE_OK_S:
+                self._probe_wait = min(2.0 * self._probe_wait, RATE_PROBE_MAX_S)    # the try failed: wait longer
+            self._probe_at, self._held_since = None, fc.t
             self._set_rate(want, fc)
-        elif max(1, math.ceil(self.cost_ema / (0.8 * per))) < self.rate_div:
+            return
+        if self._probe_at is not None and fc.t - self._probe_at >= RATE_PROBE_OK_S:
+            self._probe_at, self._probe_wait = None, RATE_PROBE_S                  # the try worked
+        if max(1, math.ceil(self.cost_ema / (0.8 * per))) < self.rate_div:
             if self._low_since is None:
                 self._low_since = fc.t
             elif fc.t - self._low_since >= RATE_UP_S:
                 self._set_rate(max(1, math.ceil(self.cost_ema / (0.8 * per))), fc)
+                self._held_since = fc.t
         else:
             self._low_since = None
+            if self.rate_div > 1:
+                if self._held_since is None:
+                    self._held_since = fc.t
+                elif fc.t - self._held_since >= self._probe_wait:
+                    # the try: one step faster, judged on renders made at that rate alone
+                    self._set_rate(self.rate_div - 1, fc, why="trying a faster rate")
+                    self._probe_at = self._held_since = fc.t
+                    self.cost_ema = self._prev_ms = None
+                    self._skip = RATE_PROBE_SKIP
 
-    def _set_rate(self, div: int, fc: FrameCtx) -> None:
-        log.info("[%s] scene %s: %.1f ms per render (own CPU or real GPU): renders every %s (%.1f fps)",
+    def _set_rate(self, div: int, fc: FrameCtx, why: str = "") -> None:
+        log.info("[%s] scene %s: %.1f ms per render (own CPU or real GPU): renders every %s (%.1f fps)%s",
                  getattr(fc, "name", "") or "-", getattr(self.source, "name", type(self.source).__name__),
-                 self.cost_ema, "frame" if div == 1 else f"{div} frames",
-                 fc.fps / max(1, getattr(fc, "step", 1)) / div)
+                 self.cost_ema or 0.0, "frame" if div == 1 else f"{div} frames",
+                 fc.fps / max(1, getattr(fc, "step", 1)) / div, f" ({why})" if why else "")
         self.rate_div, self._low_since = div, None
 
     def render(self, fc: FrameCtx, out: Any) -> None:

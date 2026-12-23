@@ -651,6 +651,67 @@ def test_a_lone_slow_render_does_not_drop_the_frame_rate():
     assert lay.rate_div > 1                                          # two in a row: it is the scene
 
 
+def _rate_layer():
+    from types import SimpleNamespace
+
+    from stream_service.layers import SourceLayer
+    lay = SourceLayer.__new__(SourceLayer)
+    lay.cost_ema, lay._prev_ms, lay._samples_seen, lay.rate_div, lay._low_since = None, None, 0, 1, None
+    lay.source = SimpleNamespace(name="x")
+    return lay
+
+
+def _feed_rate(lay, cost_of, seconds, t0=0.0, n0=0, fps=60.0):
+    """One sample a render, a render every rate_div frames; cost_of(rate_div, t) in ms.  -> (t, samples, rates seen)"""
+    from types import SimpleNamespace
+    t, i, seen = t0, n0, []
+    while t < t0 + seconds:
+        i += 1
+        ms = cost_of(lay.rate_div, t)
+        lay.gpu_stat = SimpleNamespace(samples=i, last_ms=ms, cpu_ms=1.0, gpu_bound_ms=ms)
+        lay._adapt_rate(SimpleNamespace(fps=fps, t=t))
+        seen.append(lay.rate_div)
+        t += lay.rate_div / fps
+    return t, i, seen
+
+
+def test_a_scene_near_the_line_is_not_slowed_by_a_pair_of_slow_renders():
+    """22 Dec: the log fire at 10.5 ms a render (the line at 60 fps: 11.67) had one pair at 11.8 and was shown at
+    30 fps from then on."""
+    lay = _rate_layer()
+    costs = [10.5] * 30 + [11.9, 12.0] + [10.5] * 30 + [10.5, 11.9] * 30
+    t, i, seen = _feed_rate(lay, lambda div, t, it=iter(costs): next(it), len(costs) / 60.0 - 1e-6)
+    assert set(seen) == {1}
+    _feed_rate(lay, lambda div, t: 12.5, 2.0, t, i)                 # ... and a cost that stays over the line does
+    assert lay.rate_div == 2
+
+
+def test_a_slowed_scene_whose_renders_cost_more_at_a_slower_rate_comes_back_by_a_try():
+    """A scene that steps its own physics covers twice the time in a render at half the rate: slowed by a burst (a
+    kernel compile, another program on the card), its cost never fell to what brings a rate back (owner, 22 Dec:
+    "if 2 frames fail then it sticks at 30 ... idiotic")."""
+    from stream_service.layers import RATE_PROBE_OK_S, RATE_PROBE_S
+    lay = _rate_layer()
+    cost = lambda div, t: 30.0 if 2.0 <= t < 3.0 else 4.0 + 6.0 * div     # 10 ms at every frame, 16 at every second
+    t, i, seen = _feed_rate(lay, cost, 4.0)
+    assert seen[60] == 1 and lay.rate_div >= 2                       # the burst slowed it
+    slowed = lay.rate_div
+    t, i, seen = _feed_rate(lay, cost, RATE_PROBE_S - 2.0, t, i)
+    assert set(seen) == {slowed}                                     # ... and nothing brings it back before the try
+    t, i, seen = _feed_rate(lay, cost, slowed * (RATE_PROBE_S + RATE_PROBE_OK_S), t, i)
+    assert lay.rate_div == 1 and seen[-int(60 * RATE_PROBE_OK_S):] == [1] * int(60 * RATE_PROBE_OK_S)
+
+
+def test_a_scene_too_slow_for_every_frame_is_tried_less_and_less_often():
+    from stream_service.layers import RATE_PROBE_S
+    lay = _rate_layer()
+    t, i, seen = _feed_rate(lay, lambda div, t: 20.0, 100.0)         # 20 ms whatever its rate: every second frame
+    tries = sum(1 for a, b in zip(seen, seen[1:]) if a == 2 and b == 1)
+    assert lay.rate_div == 2 and 2 <= tries <= 100.0 / RATE_PROBE_S / 2
+    assert seen.count(1) < 0.02 * len(seen)                          # a few renders each try, no more
+    assert lay._probe_wait > 2 * RATE_PROBE_S
+
+
 def test_a_span_inflated_by_host_stalls_never_drops_the_frame_rate():
     """Diagnosis 18 Oct: spans of 8-107 ms against a calibrated 0.7-3.2 ms were the host's lock waits between
     launches (the GPU idle), and demoted scenes 513 times in 25 min.  Only own CPU or a span that outlasted the
