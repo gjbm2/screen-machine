@@ -6,6 +6,7 @@ Starts a RoomService in-process on the deployment's own room/room.yaml, modes.js
 publish-destinations.json, lights/patch.yaml and room/ device files, but every device is inert:
   * fake stream_service, fake Flask (overlay WS), fake snapshotter; state, tokens and output in a temp dir;
   * DMX off in the config (no Art-Net, no show bus, no Hue stream: the patched hue.* lamps are the placeholder);
+  * smart plugs are virtual, whatever driver plugs.json names;
   * RF devices are their placeholders (the rf capability read as off here), blinds the placeholder of blinds.json,
     Sonos the placeholder of sonos.json, the TVs tv.json's verify-only placeholder;
   * show_service is an unreachable address: the real ShowAdapter (its members and schema) and LightsAdapter, the
@@ -67,11 +68,15 @@ async def probe() -> dict:
     from room_service import config as rc
     from room_service.adapters import blinds as blinds_mod
     from room_service.adapters import broadlink_rf
+    from room_service.adapters import plug_drivers
     from room_service.service import RoomService
 
     from .fakes import FakeFlask, FakeSnapshotter, FakeStreamService
 
     broadlink_rf.rf_enabled = lambda: False              # every RF device file: its placeholder, nothing sent
+    # smart plugs: every driver is the virtual one. On 23 Dec this probe, going through the modes, switched the owner's
+    # real Tapo plugs, one of them a monitor's
+    plug_drivers.DRIVERS = {k: plug_drivers.VirtualDriver for k in plug_drivers.DRIVERS}
     tmp = Path(tempfile.mkdtemp(prefix="sm-golden-"))
     stream = FakeStreamService("s" * 64)
     flask = FakeFlask()
