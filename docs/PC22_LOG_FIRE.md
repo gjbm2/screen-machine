@@ -77,9 +77,10 @@ Where this section and the ones below disagree, this one is right.
     light fall-off for the big room.
   - The great hall fits at 120 steps, not 180: a step is 1.6 ms there (lf_scb_r 0.5 ms of it, already halved by its
     quiet-air short cut), so 180 would need ~15 ms live. 120 is a designed rate (the physics is rate-matched), not a cut.
-  - The hearth's new brick (mats 26/27) is not yet seen by the owner. At 1:1 the pale mortar reads as flat paint with
-    noise-ragged edges, flush with the faces; if he still calls it CGI, recess the joint (shadowed under the brick
-    above, lit on the lower lip by the low fire) and round the arrises.
+  - The hearth's brick: at 1:1 the pale flush mortar read as flat paint with noise-ragged edges, the wall as a print.
+    Done 04:40: the joints set back 4.5 mm (was 1.6), the ragged smears halved, the mortar a quarter darker; each brick
+    now stands as a brick. Not yet seen by the owner; next if he still calls it CGI: the arris's dark inner line can read
+    as a bevelled tile.
 
 ## Laptop, 22 Dec, afternoon: what changed there (merged with PC22's morning commit)
 

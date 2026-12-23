@@ -4017,7 +4017,7 @@ __device__ void fp_matl(const int mat, const float a, const float b, const float
         const BrkP m0 = {0.225f, 0.075f, 0.5f, 0.06f, 0.0105f, 0.0048f, 0.0034f, 0.0022f, 0.0017f, 0.08f, 0.50f, 0.040f, 1.0f};
         const BrkP m19 = {0.225f, 0.1085f, 0.5f, 0.06f, 0.0090f, 0.0032f, 0.0050f, 0.0016f, 0.0014f, 0.03f, 0.45f, 0.035f, 1.3f};
         const BrkP m2 = {0.23f, 0.076f, 0.5f, 0.03f, 0.0060f, 0.0028f, 0.0028f, 0.0009f, 0.0009f, 0.05f, 0.35f, 0.025f, 0.7f};
-        const BrkP m26 = {0.225f, 0.075f, 0.5f, 0.06f, 0.0100f, 0.0016f, 0.0068f, 0.0020f, 0.0010f, 0.02f, 0.45f, 0.014f, 0.85f};
+        const BrkP m26 = {0.225f, 0.075f, 0.5f, 0.06f, 0.0100f, 0.0045f, 0.0068f, 0.0020f, 0.0010f, 0.02f, 0.45f, 0.014f, 0.85f};
         const BrkP m27 = {0.225f, 0.1085f, 0.5f, 0.06f, 0.0090f, 0.0014f, 0.0078f, 0.0016f, 0.0011f, 0.02f, 0.45f, 0.018f, 1.0f};
         // a pixel's size on this face (m): at the fire's distance it is the trace's own (FP_PXM: the picture's, or
         // the output's for the detail layer), and longer where the face is seen aslant (the mean of its two ways)
@@ -4053,9 +4053,12 @@ __device__ void fp_matl(const int mat, const float a, const float b, const float
         c = mul3(c, 1.f - 0.40f * bk.pit);
         c = mix3(c, mul3(f3(0.215f, 0.098f, 0.060f), 0.75f + 0.5f * bk.g2), 0.15f * bk.raw);  // (a broken face: the clay under)
         // (the pointing is smeared up over the worn arris here and there: no two joints the same width, their edges ragged)
-        const float sm = fbm(a * 70.f + 3.f * id, b * 70.f, seed + 121u), th = 0.75f * smooth(0.42f, 0.78f, sm);
+        // (23 Dec, early: the joints set back 4.5 mm, not 1.6, the smears a half, the mortar a quarter darker.  At 1:1
+        // the flush pale pointing read as flat paint with ragged edges, the wall as a print of one; set back, each brick
+        // stands as a brick, its arrises catching the low firelight)
+        const float sm = fbm(a * 70.f + 3.f * id, b * 70.f, seed + 121u), th = 0.35f * smooth(0.42f, 0.78f, sm);
         const float mm = fmaxf(bk.mm, th > 0.04f ? smooth(th, th - 0.22f, bk.edge) * (1.f - bk.raw) : 0.f);
-        const float3 mc = mul3(mix3(f3(0.172f, 0.158f, 0.137f), f3(0.225f, 0.208f, 0.180f), bk.blot), 0.66f + 0.62f * bk.g2);
+        const float3 mc = mul3(mix3(f3(0.172f, 0.158f, 0.137f), f3(0.225f, 0.208f, 0.180f), bk.blot), 0.50f + 0.50f * bk.g2);
         c = mix3(c, mc, mm);
         cav = 1.f - 0.20f * mm - (1.f - mm) * (0.5f * bk.pit + 0.12f * (1.f - bk.edge));
         rough = 0.94f - 0.1f * bk.raw;
