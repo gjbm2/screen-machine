@@ -9,7 +9,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
-import { shortNames } from "@/components/room/TodayCard";
 import { explainError, type RoomApi } from "./api";
 import { Notice, Spinner } from "./bits";
 import { panelItems, type PanelItem, type PanelRoom } from "./panelData";
@@ -123,7 +122,7 @@ function SceneSelect({
 
 /** A live screen's frame rate drawn on it, on or off: the same setting as the switch in the screen's card
  *  (diag.<screen>, LiveDetails.tsx). */
-function FrameRateSwitch({ screen, name, label, api, status, connected, addLog, reportError }: Shared & { screen: string; name: string; label: string }) {
+function FrameRateSwitch({ screen, name, api, status, connected, addLog, reportError }: Shared & { screen: string; name: string }) {
   const [want, setWant] = useState<boolean | null>(null); // a tap the room hasn't shown yet
   const [error, setError] = useState<string | null>(null);
   const hud = status.screens?.[screen]?.hud;
@@ -152,23 +151,23 @@ function FrameRateSwitch({ screen, name, label, api, status, connected, addLog, 
     <div data-testid={`fps-${screen}`}>
       <div className="flex min-h-11 items-center gap-3">
         <Label htmlFor={id} className="flex min-h-11 min-w-0 flex-1 items-center text-[15px] font-medium leading-snug">
-          {label}
+          {name}
         </Label>
-        <Switch id={id} checked={want ?? on} disabled={!connected} onCheckedChange={toggle} />
+        <Switch id={id} aria-label={`Show frame rate on ${name}`} checked={want ?? on} disabled={!connected} onCheckedChange={toggle} />
       </div>
       {failed && <Notice tone="bad">{failed}</Notice>}
     </div>
   );
 }
 
-/** One for each live screen of a room, in sight in every live mode (owner, 23 Dec: "it can be per screen, but it needs
- *  to be visible"). */
+/** The live screens' frame rates: a box of its own, a switch for each screen by its name, whatever scene or mode is on
+ *  (owner, 23 Dec: "it needs to be visible"; "by screen not by scene"). */
 function FrameRates({ members, ...shared }: Shared & { members: LiveMember[] }) {
-  const short = shortNames(members.map((m) => m.name));
   return (
-    <div>
-      {members.map((m, i) => (
-        <FrameRateSwitch key={m.id} screen={m.id} name={m.name} label={members.length > 1 ? `Show FPS on ${short[i]}` : "Show FPS on the screen"} {...shared} />
+    <div className={card()} data-testid="frame-rates">
+      <Caption>Show frame rate (FPS)</Caption>
+      {members.map((m) => (
+        <FrameRateSwitch key={m.id} screen={m.id} name={m.name} {...shared} />
       ))}
     </div>
   );
@@ -228,6 +227,7 @@ function RoomScene({
 
   const rows = room.scene && settings && Object.keys(settings).length > 0;
   const error = refused ?? ss.error;
+  if (!room.strip.length && !rows) return null;
   return (
     <div className={card("space-y-2")} data-testid={`modepanel-${room.id}`}>
       {named && <Caption>{room.name}</Caption>}
@@ -247,7 +247,6 @@ function RoomScene({
         />
       )}
       {error && <Notice tone="bad">{error}</Notice>}
-      <FrameRates members={room.members} api={api} status={status} connected={connected} addLog={addLog} reportError={reportError} />
       {rows && ss.differs.size > 0 && (
         <button
           type="button"
@@ -358,8 +357,8 @@ export function ModePanel({
 }) {
   const items = panelItems(mode?.panel, describe?.targets, BLOCKS);
   const zoned = zones.filter((z) => Array.isArray(z.mode?.panel) && z.mode.panel.length > 0);
-  const others = live.filter((l) => l.members.length > 0 && !rooms.some((r) => r.id === l.room.id));
-  if (!rooms.length && !others.length && !items.length && !zoned.length) return null;
+  const screens = live.flatMap((l) => l.members);
+  if (!rooms.length && !screens.length && !items.length && !zoned.length) return null;
   return (
     <section aria-label="Mode settings" data-testid="mode-panel">
       {rooms.map((r) => (
@@ -374,14 +373,10 @@ export function ModePanel({
         />
       ))}
       <ModeItems items={items} describe={describe} {...shared} />
-      {others.map((l) => (
-        <div key={l.room.id} className={card()}>
-          <FrameRates members={l.members} {...shared} />
-        </div>
-      ))}
       {zoned.map((z) => (
         <ZoneItems key={z.zone.room} zone={z.zone} panel={z.mode?.panel} {...shared} />
       ))}
+      {screens.length > 0 && <FrameRates members={screens} {...shared} />}
     </section>
   );
 }

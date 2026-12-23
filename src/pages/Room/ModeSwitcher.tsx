@@ -462,7 +462,8 @@ export function ModeSwitcher({
         )}
       >
         {switching ? <Spinner className="h-6 w-6" /> : <Icon className="h-6 w-6 shrink-0" strokeWidth={isCurrent ? 2.25 : 1.75} aria-hidden />}
-        <span className="line-clamp-2 [overflow-wrap:anywhere]">{label}</span>
+        {/* a long name is set smaller, on up to three lines: never cut to "Aquarium , two…" (owner, 23 Dec: couldn't find it) */}
+        <span className={cn("line-clamp-3 max-w-full [overflow-wrap:break-word]", label.length > 18 && "text-xs leading-tight tracking-tight")}>{label}</span>
       </button>
     );
   };
