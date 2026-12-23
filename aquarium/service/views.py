@@ -22,7 +22,7 @@ WIDTH_M = 2.0                       # of a screen the room does not place
 BEZEL_M = 0.05                      # between two of those
 EYE_BACK = 2.9 / 3.2                # eye to glass, in pane widths: a horizontal field of 58 degrees
 EYE_DROP = 0.3 / 3.2                # and this far below the centre, so that the surface comes into frame
-EYE_POINT = "aquarium-eye"
+VIEWPOINT = "room-centre"           # the room's own named point (lights/space*.yaml, the Room map) that its screens are seen from
 NEAREST_M = 0.3                     # an eye in or behind the glass is moved out to here (room metres)
 
 
@@ -73,7 +73,7 @@ def windows(dep: smconfig.Deployment | None = None, strength: float = 0.5) -> di
         origin = np.mean([c for c, _, _ in panes.values()], 0)
         frame = next(iter(panes.values()))[1]
         local = {s: (frame @ (c - origin), ax @ frame.T, w) for s, (c, ax, w) in panes.items()}
-        shared = _shared_eye(local, points.get(EYE_POINT), frame, origin)
+        shared = _shared_eye(local, points.get(VIEWPOINT), frame, origin)
         for s, (c, ax, w) in local.items():
             own = c + ax[2] * w * EYE_BACK - ax[1] * w * EYE_DROP
             eye = own + strength * (shared - own)

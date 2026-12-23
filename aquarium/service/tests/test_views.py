@@ -50,7 +50,7 @@ def test_a_screen_on_any_wall_alone_is_the_same_window(tmp_path):
 
 
 def test_two_screens_share_one_world_and_with_strength_one_eye(tmp_path):
-    space = {**WEST, "points": {views.EYE_POINT: {"at": [3.0, 5.18, 1.6]}}}
+    space = {**WEST, "points": {views.VIEWPOINT: {"at": [3.0, 5.18, 1.6]}}}
     dep = deployment(tmp_path, ["n", "s"], space)
     w = views.windows(dep, 1.0)
     assert w["n"]["eye"] == w["s"]["eye"]
@@ -66,7 +66,7 @@ def test_two_screens_share_one_world_and_with_strength_one_eye(tmp_path):
 
 
 def test_an_eye_behind_the_glass_is_moved_out(tmp_path):
-    dep = deployment(tmp_path, ["n", "s"], {**WEST, "points": {views.EYE_POINT: {"at": [-1.0, 5.0, 1.6]}}})
+    dep = deployment(tmp_path, ["n", "s"], {**WEST, "points": {views.VIEWPOINT: {"at": [-1.0, 5.0, 1.6]}}})
     assert views.windows(dep, 1.0)["n"]["eye"][2] == pytest.approx(views.NEAREST_M * views.SCALE)
 
 

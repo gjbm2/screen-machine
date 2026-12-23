@@ -241,6 +241,10 @@ points:
     label: High on the rear wall
     at: [5.0, 5.0, 4.5]
     from: page
+  room-centre:
+    label: Room centre
+    at: [2.5, 5.0, 1.6]
+    from: page
 regions:
   piano:
     label: The piano
