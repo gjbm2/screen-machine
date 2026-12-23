@@ -19,6 +19,9 @@ running out to a bright rim, a hair-like fringe, dim blue ghosts further back, s
   - 9: "Crystal jelly - Aequorea victoria", CorruptKitten, BY-SA: https://www.flickr.com/photos/88025588@N00/2112559044
   - 11: "Green fluorescent jellyfish @ Georgia Aquarium", Lars Juhl Jensen, BY: https://www.flickr.com/photos/24302237@N06/6371309903
   - 12: https://www.pakutaso.com/en/20160105021post-6655.html
+- **The owner on them:** "the visual references are good. we could allow uv source to shift gradually (like it does with other live art scenes) to vary the colours we see. What's important is that any colour
+  changes etc. don't distract from the real art which is watching the jellyfish deform fluently at high resolution."
+  So: the light's colour drifts too slowly to be noticed happening, never a feature of its own; and pixels go to the animals. An unlit, dark scene needs none of the reef's lighting, so aim for full 4K inside the engine, not the reef's half.
 - **Proposed, for the owner to judge:** moon jellies as the heroes (1, 4, 5), with crystal jellies and their green rims among them (2, 9).
 
 **What follows from it**
