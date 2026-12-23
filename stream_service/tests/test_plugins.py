@@ -31,7 +31,7 @@ def test_catalog_entries_and_schemas_are_valid_json_schema():
             # every default validates against its own property
             jsonschema.validate(prop["default"], {k: v for k, v in prop.items() if not k.startswith("x-")})
             w = (prop.get("x-ui") or {}).get("widget")
-            assert w in (None, "slider", "number", "select", "checkbox", "color")
+            assert w in (None, "slider", "number", "select", "checkbox", "color", "button")
     for t in cat["transitions"]:
         props = t["schema"]["properties"]
         assert "duration_s" in props and "easing" in props
