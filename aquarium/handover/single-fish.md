@@ -1,6 +1,6 @@
 # Single fish: how each fish swims
 
-23 Dec 2026, 21:45, PC22. Model and sources: `research_notes/Aquarium animal motion/model.md`.
+23 Dec 2026, 22:35, PC22. Model and sources: `research_notes/Aquarium animal motion/model.md`.
 Files: `service/world/{animals,kicks,body,terrain,water,compiled}.py`, `scene/species.json`, `unreal/Shaders/fish_move.hlsl`, `fish()` in `unreal/Python/aq_materials.py`.
 
 **State.** The kick-based motion is live in the Lab. One close clip of six species has been watched (below). Tails beat and colours are right, **but bodies turn stiffly**:
@@ -58,12 +58,17 @@ Nothing is spare after `k`. The anemones (planned, not in the repo yet; two spec
 With it warm a world is up in under 3 s. A new compiled file must be added to `SOURCES`: numba itself sees only the file a function is in, and would go on running old code. Work in a scratch copy;
 the live world loads the working tree. numba adds about 210 MB to the environment.
 
-**Cost of a step.** Live now, two windows, 717 animals: median 5.6 ms, 99th percentile 27 (numpy, before: 17 and 38). The long steps come from sharing the processor. Same core, same minute, shark and fusiliers in: mean 6.7 against 11.5 ms.
-A steered fish costs about 1.3 microseconds. Target with 1,000 fusiliers in view: 10 ms at the 99th percentile, 5 median without them. **Not met**; the schools' own compiled core is what is meant to carry them.
+**Cost of a step** (shark in, 577 active, processor time): 4.2 ms on the ticks with the schools' neighbour search and 1.6 on the others, on a core that is not crowded; on a crowded one the same work
+takes two to three times as long. The 99th percentile seen live (27 ms, 21:30) was mostly waiting for a core: Windows stood at 100% with 70 threads queueing. The plug-in draws the world 150 ms behind
+(`DrawBehind`), so a slow step should not show; that is read from the code, not tested. What is left to gain is in `school.py`.
+
+**The surface** is where `reef.json` has it (`surface_y`, else 3.0): `Terrain.surface_y`. `python -m aquarium.tools.reef_ways <folder>` says whether the visitors' drawn routes get through a reef: at 2.0 m none do on
+the reef of 23 Dec. `way.py` searches for a way when no drawn one is clear; the schools' code is to call it.
 
 ## Measured on the built reef (seed 1, 60 s, startle and shark)
 
-- Rock: nobody touched, nobody hopped. Over a fast whole day, seed 11: none either. (Every animal is now looked at every tick, and one that touches is moved clear.)
+- Rock: nobody touched. Over a fast whole day, seed 11: none either. (Every animal is looked at every tick, and one that touches is moved clear.) In the test's three minutes on the reef nothing moves 4 cm in a tick:
+  the grouper did, 7 cm, until it braked for a wall.
 - Tail first at over 0.25 body lengths a second, % of the time: wrasse 0.22, surgeonfish 0.21, parrotfish 0.24, bannerfish 0.27, angelfish 0.05, all others 0.01 or less. Mostly backing off a bite, or pushed off a wall.
 - Clip `renders/clips/fish_before.mp4` in the workspace. Beats a second: anthias 5.6, chromis 3.0, wrasse 3.0, surgeonfish 1.6, parrotfish 1.4, snapper 1.3.
 
@@ -71,7 +76,7 @@ A steered fish costs about 1.3 microseconds. Target with 1,000 fusiliers in view
 
 1. **Bodies that bend.** Three curvatures along the spine (model.md 6.5), through record, plug-in and shader, so that the head swings too. Written; the plug-in part has never been compiled. Goes in after the sea's build.
    Plug-in and material must go live together: the new material on the old plug-in gives stiff fish.
-2. The snapper holds station all the time and looks like a still picture.
+2. The snapper holds station all the time and looks like a still picture. Written, not yet in the repo: one on the spot wanders about it (`ROVE`).
 3. The shark's vertex limit is raised in the source, but shows only after `unreal_server materials fish`.
 4. Banking, pitching and fins have not been judged in clips; nor have the shark, ray, grouper, sweetlips, fusilier, trevally and clownfish close to.
 5. At night about one parrotfish or wrasse sleeps in sight.
