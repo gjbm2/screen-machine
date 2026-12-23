@@ -15,26 +15,33 @@ export function useLiveStill(url: string | null, session: string | null, box: Re
     setSrc(null); // another session: the old one's picture says nothing about it
     if (!url || !session) return;
     let timer: number | undefined;
-    let loading: HTMLImageElement | null = null;
+    let loading: AbortController | null = null;
+    let shownNow: string | null = null;
     let onView = typeof IntersectionObserver === "undefined";
 
     const next = (ms: number) => {
       window.clearTimeout(timer);
       timer = window.setTimeout(load, ms);
     };
-    const load = () => {
+    const load = async () => {
       if (loading || !onView || document.hidden) return; // coming back on view starts it again
-      const img = new Image();
-      loading = img;
-      const done = (ok: boolean) => {
-        if (loading !== img) return;
-        loading = null;
-        if (ok) setSrc(img.src);
-        next(ok ? AGAIN_MS : AFTER_A_MISS_MS);
-      };
-      img.onload = () => done(true);
-      img.onerror = () => done(false);
-      img.src = `${url}?t=${Date.now()}`;
+      const mine = (loading = new AbortController());
+      let ok = false;
+      try {
+        const r = await fetch(`${url}?t=${Date.now()}`, { signal: mine.signal });
+        const pic = r.ok ? await r.blob() : null;
+        if (loading !== mine) return;
+        if (pic) {
+          const was = shownNow;
+          setSrc((shownNow = URL.createObjectURL(pic)));
+          if (was) window.setTimeout(() => URL.revokeObjectURL(was), 1000); // once the new one is up
+          ok = true;
+        }
+      } catch {
+        if (loading !== mine) return;
+      }
+      loading = null;
+      next(ok ? AGAIN_MS : AFTER_A_MISS_MS);
     };
     const shown = () => {
       if (!document.hidden) next(0);
@@ -52,7 +59,9 @@ export function useLiveStill(url: string | null, session: string | null, box: Re
       io.observe(box.current);
     }
     return () => {
+      loading?.abort();
       loading = null;
+      if (shownNow) URL.revokeObjectURL(shownNow);
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", shown);
       io?.disconnect();

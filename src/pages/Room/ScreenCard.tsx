@@ -26,7 +26,7 @@ import { Dot, Notice, Unroll } from "./bits";
 import { GoLiveNotices, LiveSettingsPanel, PrimaryAction, ScenePanel, type LiveBits } from "./LiveControls";
 import { hasFeature, LOOK_SCOPE_FEATURE, sceneInfo, type LookScope } from "./liveLib";
 import { ScreenDetails } from "./ScreenDetails";
-import { DetailsSwitch, LiveDetails, TransitionDetails } from "./LiveDetails";
+import { DetailsSwitch, FpsButton, LiveDetails, TransitionDetails } from "./LiveDetails";
 import { Snapshots } from "./Snapshots";
 import { CARD_CLASS } from "./theme";
 import { TEXT_CLASSES } from "./tones";
@@ -198,7 +198,10 @@ export const ScreenCard = memo(function ScreenCard({
           </a>
           <div className="flex min-w-0 flex-1 flex-col justify-between gap-1">
             <div className="min-w-0">
-              <p className="truncate text-base font-semibold leading-snug">{name}</p>
+              <div className="flex items-start gap-2">
+                <p className="min-w-0 flex-1 truncate text-base font-semibold leading-snug">{name}</p>
+                {sc.liveNow && <FpsButton api={api} screenId={screenId} screen={screen} name={name} onError={reportError} />}
+              </div>
               <p
                 className="flex min-w-0 items-center gap-1.5 text-[15px] leading-snug"
                 title={summary.hint ? `${summary.text} · ${summary.hint}` : summary.text}

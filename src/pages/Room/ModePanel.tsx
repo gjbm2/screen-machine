@@ -13,7 +13,7 @@ import { explainError, type RoomApi } from "./api";
 import { Notice, Spinner } from "./bits";
 import { panelItems, type PanelItem, type PanelRoom } from "./panelData";
 import { ParamForm } from "./ParamForm";
-import { eachOf, type LiveMember } from "./roomFx";
+import { eachOf } from "./roomFx";
 import { editable, Folded, inWords, ValueControl, type Schema } from "./SchemaControls";
 import { CARD_CLASS, THEME_CLASS } from "./theme";
 import { Thumb } from "./Thumb";
@@ -117,59 +117,6 @@ function SceneSelect({
         })}
       </DropdownMenuContent>
     </DropdownMenu>
-  );
-}
-
-/** A live screen's frame rate drawn on it, on or off: the same setting as the switch in the screen's card
- *  (diag.<screen>, LiveDetails.tsx). */
-function FrameRateSwitch({ screen, name, api, status, connected, addLog, reportError }: Shared & { screen: string; name: string }) {
-  const [want, setWant] = useState<boolean | null>(null); // a tap the room hasn't shown yet
-  const [error, setError] = useState<string | null>(null);
-  const hud = status.screens?.[screen]?.hud;
-  const on = hud?.wanted === "fps";
-  useEffect(() => {
-    if (want === null) return;
-    if (want === on) return setWant(null);
-    const t = setTimeout(() => setWant(null), PENDING_MS);
-    return () => clearTimeout(t);
-  }, [want, on]);
-  const id = `mp-fps-${screen}`;
-  const failed = error ?? (on ? hud?.failed : null);
-  const toggle = (v: boolean) => {
-    setWant(v);
-    setError(null);
-    api
-      .setTargets({ [`diag.${screen}`]: v ? "fps" : false })
-      .then(() => addLog({ type: "ui", summary: `${name}: frame rate on the screen ${v ? "on" : "off"}` }))
-      .catch((e) => {
-        setWant(null);
-        setError(explainError(e));
-        reportError(e);
-      });
-  };
-  return (
-    <div data-testid={`fps-${screen}`}>
-      <div className="flex min-h-11 items-center gap-3">
-        <Label htmlFor={id} className="flex min-h-11 min-w-0 flex-1 items-center text-[15px] font-medium leading-snug">
-          {name}
-        </Label>
-        <Switch id={id} aria-label={`Show frame rate on ${name}`} checked={want ?? on} disabled={!connected} onCheckedChange={toggle} />
-      </div>
-      {failed && <Notice tone="bad">{failed}</Notice>}
-    </div>
-  );
-}
-
-/** The live screens' frame rates: a box of its own, a switch for each screen by its name, whatever scene or mode is on
- *  (owner, 23 Dec: "it needs to be visible"; "by screen not by scene"). */
-function FrameRates({ members, ...shared }: Shared & { members: LiveMember[] }) {
-  return (
-    <div className={card()} data-testid="frame-rates">
-      <Caption>Show frame rate (FPS)</Caption>
-      {members.map((m) => (
-        <FrameRateSwitch key={m.id} screen={m.id} name={m.name} {...shared} />
-      ))}
-    </div>
   );
 }
 
@@ -336,7 +283,6 @@ function ZoneItems({ zone, panel, ...shared }: Shared & { zone: ZoneStatus; pane
 
 export function ModePanel({
   rooms,
-  live,
   refresh,
   catalog,
   describe,
@@ -345,8 +291,6 @@ export function ModePanel({
   ...shared
 }: Shared & {
   rooms: PanelRoom[];
-  /** Every room (or lone screen) with a live screen, whatever is on it. */
-  live: { room: { id: string; name: string }; members: LiveMember[] }[];
   refresh: (roomId: string) => void;
   catalog: Catalog | null;
   describe: RoomDescribe | null;
@@ -357,8 +301,7 @@ export function ModePanel({
 }) {
   const items = panelItems(mode?.panel, describe?.targets, BLOCKS);
   const zoned = zones.filter((z) => Array.isArray(z.mode?.panel) && z.mode.panel.length > 0);
-  const screens = live.flatMap((l) => l.members);
-  if (!rooms.length && !screens.length && !items.length && !zoned.length) return null;
+  if (!rooms.length && !items.length && !zoned.length) return null;
   return (
     <section aria-label="Mode settings" data-testid="mode-panel">
       {rooms.map((r) => (
@@ -376,7 +319,6 @@ export function ModePanel({
       {zoned.map((z) => (
         <ZoneItems key={z.zone.room} zone={z.zone} panel={z.mode?.panel} {...shared} />
       ))}
-      {screens.length > 0 && <FrameRates members={screens} {...shared} />}
     </section>
   );
 }

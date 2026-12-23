@@ -587,7 +587,6 @@ export default function RoomPage() {
                         <ModePanel
                           api={room.api}
                           rooms={held}
-                          live={liveSpecs}
                           refresh={(r) => slots[r]?.refresh()}
                           catalog={room.catalog}
                           describe={describe}
