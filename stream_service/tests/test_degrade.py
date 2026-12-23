@@ -178,7 +178,7 @@ def test_repeats_and_late_slots_count_as_overload():
     assert r.tick(5.0) is None and r.c.steps == []
 
 
-def test_steps_up_after_10_s_and_30_s_for_fps_when_the_projection_fits():
+def test_steps_up_after_10_s_and_15_s_for_fps_when_the_projection_fits():
     r = Run()
     for _ in range(4):
         r.tick(40.0)
@@ -187,21 +187,50 @@ def test_steps_up_after_10_s_and_30_s_for_fps_when_the_projection_fits():
     for _ in range(40):
         r.tick(3.0)                                                           # the load went: 3 ms a slot
     ups = [c for c in r.changes if not c[2]]
-    assert [u[1] for u in ups] == ["fps", "scene_rate"] and ups[0][0] == t_last + 30 and ups[1][0] == ups[0][0] + 10
+    assert [u[1] for u in ups] == ["fps", "scene_rate"] and ups[0][0] == t_last + 15 and ups[1][0] == ups[0][0] + 10
     for _ in range(12):
         r.tick(3.0)
     assert r.c.steps == [] and r.c.state()["text"] == "full rate, 60 fps" and r.c.state()["level"] == 0
 
 
-def test_no_step_up_while_the_projection_is_over_0_7():
+def test_no_step_up_while_the_work_would_not_fit_at_60():
     r = Run(has_fx=False, own_div=1)
     for _ in range(4):
         r.tick(40.0)
     assert r.c.steps == ["scene_rate", "fps"] and r.out_fps == 30
     for _ in range(60):
-        r.tick(25.5)                    # 13 ms a slot with the floor, in 33 ms (0.39) -> 0.78 at 60 fps: stays at 30
+        r.tick(32.0)                    # 16.2 ms a slot with the floor, in 33 ms (0.49) -> 0.97 at 60 fps: stays at 30
     assert r.c.steps == ["scene_rate", "fps"]
-    assert r.c.project("fps", window(second(0.0, 30, 13.0), 1000 / 30), r.ctx, 1000 / 30) == pytest.approx(0.78, 0.05)
+    assert r.c.project("fps", window(second(0.0, 30, 16.2), 1000 / 30), r.ctx, 1000 / 30) == pytest.approx(0.97, 0.05)
+
+
+def test_a_busy_start_does_not_hold_work_that_fits_at_30():
+    """Owner, 23 Dec: "why does it stick at 30fps rather than being more ambitous".  The log fire on the P4000 took
+    13.8 ms a frame: 0.83 of a 60 fps period, over the old line of 0.7, so one busy second at its start kept it at 30."""
+    r = Run(has_fx=False, own_div=1)
+    for _ in range(4):
+        r.tick(40.0)
+    assert "fps" in r.c.steps and r.out_fps == 30
+    t_last = r.t
+    w = window(second(0.0, 30, 13.8), 1000 / 30)
+    assert r.c.project("fps", w, r.ctx, 1000 / 30) == pytest.approx(0.83, 0.02)
+    while "fps" in r.c.steps and r.t < t_last + 60:
+        r.tick(13.8 * 2 - 0.4)          # (tick's ms are a full-rate slot's: 13.8 a slot, as measured, with the floor)
+    assert r.out_fps == 60 and r.t == t_last + 15
+
+
+def test_a_try_at_60_that_fails_waits_twice_as_long_up_to_four_minutes():
+    r = Run(has_fx=False, own_div=1)
+    c = r.c
+    waits = []
+    for _ in range(7):
+        while "fps" not in c.steps:
+            r.tick(80.0)                # far too much at 60
+        on = r.t
+        while "fps" in c.steps:
+            r.tick(3.0)                 # and nothing at 30: tried again
+        waits.append(r.t - on)
+    assert waits == pytest.approx([15, 30, 60, 120, 240, 240, 240], abs=1.0)
 
 
 def test_scene_rate_projection_uses_the_drawn_slots():

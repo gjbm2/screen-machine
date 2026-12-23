@@ -27,8 +27,12 @@ page) waits that long for all of them.  The why is the busiest stage, except tha
 in the run queue, or with NVENC itself under NVENC_BUSY (NVML, read once a second off the render thread), is the host's ("computer busy", 21 Oct: NVENC was 29-46% busy while the box ran at load 40-53 on
 20 vCPUs); the step taken is the same.  None left: it stays where it is (``floor``).  Down at most once a second: the window after a change starts at the
 change.  Up: the last step on comes off once its projection (the load without it, from the same numbers) has stayed
-under UP_LOAD for its UP_WAIT_S (fps 30 s) and as long since the last change.  A step that has to come back on within
-SETTLE_S of coming off doubles its wait (up to WAIT_MAX_X); one that stays off that long starts again from 1x.  Frozen
+under its UP_LOAD for its UP_WAIT_S and as long since the last change.  For the fps step that line is a try's: work that
+fits the period at all (owner, 23 Dec: "why does it stick at 30fps rather than being more ambitious": the log fire on
+the P4000, 13.8 ms a frame, was 0.82 of a 60 fps period, over the old 0.7, so one busy second at its start held it at 30
+for good; and a scene that steps its own time does less a frame at 60 than the projection says).  A step that has to come
+back on within SETTLE_S of coming off doubles its wait (up to WAIT_MAX_X); one that stays off that long starts again from
+1x.  Frozen
 (no change, windows restart) across the entry (until the master bus is fully open) and the exit.  It never stops a
 stream and never refuses: every step keeps the stream playing.
 
@@ -54,13 +58,13 @@ STEPS = ("scene_rate", "fps")
 WHY = {"host": "computer busy", "gpu": "GPU busy", "enc": "encoder busy", "fallback": "encoder fell back"}
 DECIDE_S = 1.0          # decisions per second, each over the last second
 DOWN_LOAD = 0.95        # a stage this busy in both halves of a second: one step down
-UP_LOAD = 0.7           # a step comes off only if the projection without it is under this share of the period
+UP_LOAD = {"scene_rate": 0.7, "fps": 0.92}   # a step comes off if the projection without it is under this share of the period
 REPEAT_SHARE = 0.05     # ... or this share of the slots repeated (at least 2)
 LATE_SHARE = 0.25       # ... or started more than a period late
 MIN_SLOTS = 3           # a half with fewer slots says nothing
-UP_WAIT_S = {"scene_rate": 10.0, "fps": 30.0}
+UP_WAIT_S = {"scene_rate": 10.0, "fps": 15.0}
 SETTLE_S = 60.0
-WAIT_MAX_X = 8
+WAIT_MAX_X = 16         # (a try at 60 that keeps failing: every 4 minutes)
 GPU_MARGIN_MS = 1.0     # as guard.GPU_BOUND_MARGIN_MS: a span this much over the host's submit is real GPU work
 ENC_RUNQ_SHARE = 0.5    # the encode stage busiest with this share of its thread's time runnable, not running: "host"
 NVENC_BUSY = 0.85       # ... or with NVENC itself (NVML) under this share busy: "host" too
@@ -271,7 +275,7 @@ class Controller:
             self.ok_since = None
             return None
         last = self.steps[-1]
-        if self.project(last, whole, ctx, period_ms) >= UP_LOAD:
+        if self.project(last, whole, ctx, period_ms) >= UP_LOAD[last]:
             self.ok_since = None
             return None
         if self.ok_since is None:

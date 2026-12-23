@@ -56,6 +56,7 @@
       "devtest-l",
       "devtest-r"
     ],
+    "screens_slow_together": false,
     "own_modes": true
   }
 }
