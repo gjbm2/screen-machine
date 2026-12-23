@@ -7,7 +7,59 @@ import numpy as np
 
 from aquarium.service.world.compiled import fast, part, rock
 
+CALM, ALERT, ESCAPE, REST = range(4)
 CLOSER = 0.30                       # how much an alarmed group closes up (Sosna 2019: 1.23 to 0.68 lengths)
+
+
+@fast
+def settle(dt, tick, safe, rest_s, active, flown, asleep, steered, alarm, dose, shy, since, state, close, due):
+    """Every tick: fear fades, the four states follow it, and whose turn it is to look about: a quarter of the visitors, those in
+    flight twice as often, an eighth of the rest."""
+    fade, forget, bold = math.exp(-dt / 4), math.exp(-dt), math.exp(-dt / 40)
+    for i in range(len(active)):
+        since[i] += dt
+        alarm[i] *= fade
+        dose[i] *= forget
+        shy[i] *= bold
+        st = state[i]
+        if st == ESCAPE and since[i] > 0.5 and close[i] > safe:
+            st = REST
+        if st == REST and since[i] > rest_s:
+            st = CALM
+        if st == CALM and alarm[i] > 0.1:
+            st = ALERT
+        if st == ALERT and alarm[i] <= 0.1:
+            st = CALM
+        state[i] = st
+        n = i + tick
+        due[i] = active[i] and not flown[i] and not asleep[i] and (n % 8 == 0 or (steered[i] and (n % 4 == 0 or (st == ESCAPE and n % 2 == 0))))
+
+
+@fast
+def look_out(m, h, pos, yaw, pitch, L, react, menace, mild, stalk, far_off, alarm, hunter, close, gap, away, bolt):
+    """How near the nearest hunter h is, in each fish's own measure, for each of m; ``bolt[q]``: near enough to flee."""
+    for q in range(len(m)):
+        i = m[q]
+        best, who, bx, by, bz, bd, nx, ny, nz = np.inf, h[0], 1.0, 0.0, 0.0, np.inf, 0.0, 0.0, 0.0
+        for j in h:
+            if j == i:
+                continue
+            c = math.cos(pitch[j])
+            sx, sy, sz = math.sin(yaw[j]) * c, math.sin(pitch[j]), -math.cos(yaw[j]) * c
+            x, y, z = pos[i, 0] - pos[j, 0], pos[i, 1] - pos[j, 1], pos[i, 2] - pos[j, 2]
+            along = min(max(x * sx + y * sy + z * sz, -0.4 * L[j]), 0.5 * L[j])     # from its body, not its middle
+            x, y, z = x - along * sx, y - along * sy, z - along * sz
+            d = math.sqrt(x * x + y * y + z * z) + 1e-6
+            near = d / max(react[i] * menace[j], 1e-6)
+            if near < best:
+                best, who, bx, by, bz, bd, nx, ny, nz = near, j, x / d, y / d, z / d, d, sx, sy, sz
+        hunter[i], close[i], gap[i], away[i, 0], away[i, 1], away[i, 2] = who, best, bd, bx, by, bz
+        if best < far_off:
+            alarm[i] = max(alarm[i], min(0.3 if mild[who] else 1.0, 0.8 * math.exp(-best)))
+        if stalk[who] > 0:
+            alarm[i] = max(alarm[i], min(max(1.3 - bd / 3.5, 0.0), 0.75))
+        # one that is coming is noticed sooner than one that leaves (Hein 2018)
+        bolt[q] = best < 1 + 0.3 * (bx * nx + by * ny + bz * nz) and not mild[who]
 
 
 @fast

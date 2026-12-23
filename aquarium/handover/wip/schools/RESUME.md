@@ -1,3 +1,10 @@
+# Schools: second round, in progress (started 23 Dec, 23:10)
+
+`changes.patch` is now against **HEAD 3b444094a + the anemones' hooks** (`wip/anemones/hook.py`), new files in `new/`. `scripts/` are the runners of `/tmp/.../scratchpad/schools2` (paths in them).
+Done: the shark finds its way (points were drawn into rock, routes doubled back, smoothing went by point and not by metre); a school hears a hunter more than once (the rest clock was not
+restarted: any fish that had ever shied was deaf); a step with the 1,000 in is p50 5.1 and p99 6.8 ms (best of 6, load 14; before: 7.4 and 16.9).
+To do: full world and night tests on scene_next, films, schools.md. What follows is the first round's note.
+
 # Schools: where it stopped, 23 Dec 2026, 23:03
 
 Stopped by the lead for a reload. **None of this is in the running code**, except `brain.py`'s clouds (450cf3dda). It replaces the laptop's files that were here; all of those are superseded by it.

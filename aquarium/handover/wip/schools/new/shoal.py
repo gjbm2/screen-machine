@@ -62,6 +62,7 @@ class Shoal:
         self.seed, self.phase = rng.uniform(0, 2 * math.pi, n), rng.random(n)
         self.s, self.round = np.zeros(n), np.zeros(n, bool)
         self.alarm, self.wait, self.rest, self.roll, self.beat = (np.zeros(n) for _ in range(5))
+        self.rest[:] = 9.0
         self.side, self.room = rng.choice([-1.0, 1.0], n), np.zeros(n)
         self.start, self.order, self.key = np.zeros(BOXES, np.int64), np.zeros(n, np.int64), np.zeros(n, np.int64)
         self.head, self.come, self.live = 0.4, 0, np.zeros(0, np.int64)
@@ -175,8 +176,7 @@ class Shoal:
         if not len(live):
             return
         threat = self._threats()
-        near = min((float(((self.p[live] - q[:3]) ** 2).sum(1).min()) ** 0.5 for q in threat), default=9.0)
-        fear = 0.35 if near < 3.0 else 0.0                  # they draw in a little when something is about
+        fear = 0.35 if core.closest(live, self.p, threat) < 3.0 else 0.0                  # they draw in a little when something is about
         spacing = SPACING * self.size * (APART + (CLOSE - APART) * fear)
         cell = core.REACH * spacing
         every = 4 if len(live) <= 1500 else 6
@@ -209,6 +209,7 @@ def warm(w) -> None:
     p, h, want, way = three() + [[0, 1, -5], [0.3, 1, -5]], three() + [0, 0, -1], three() + [0, 0, -1], np.zeros((8, 3)) + [0, 0, -1]
     start, order, key, v, room, L = np.zeros(BOXES, np.int64), whole(), whole(), one() + 0.5, one(), one() + 0.25
     lo, dim = core.grid(whole(), p, 0.5, start, order, key)
+    core.closest(whole(), p, np.zeros((0, 9)))
     core.think(whole(), 0, 4, 4 * w.dt, 0.0, p, h, v, want, one() + 0.5, one() + 0.5, one(), one(), np.zeros(n, bool), one(), one(), one() + 1, room, L,
                0.3, way * np.arange(8)[:, None], way, STEP, 0.7, 0.4, np.ones(3), 1.0, np.ones(7), np.zeros((0, 9)), np.ones(4), w.terrain.arrays, -0.5, 2.0,
                start, order, lo, dim, 0.5)

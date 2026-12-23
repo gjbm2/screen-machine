@@ -1,27 +1,27 @@
-"""plans.py draws surface sets [scene dir]"""
+"""plans.py draws sets kinds: share of draws that find a way on the new reef, and why not"""
 import sys,time,collections,numpy as np
-from pathlib import Path
-from aquarium.service import config,views
+import nextreef
+from aquarium.service import config
 from aquarium.service.world.sim import World
 from aquarium.service.world.terrain import Terrain
-from aquarium.service.world.streams import KINDS,planning,worth,Route
-v=views.windows(); sets={'both':[v['devtest-l'],v['devtest-r']],'l':[v['devtest-l']],'r':[v['devtest-r']],'default':None}
-N=int(sys.argv[1]); ter=Terrain.load(Path(sys.argv[4]) if len(sys.argv)>4 else config.built_scene())
-if sys.argv[2]!='-': ter.surface_y=float(sys.argv[2])
-print('surface',ter.surface_y)
-for name in sys.argv[3].split(','):
-    vs=sets[name]; vs=vs and [{k:q[k] for k in ('eye','ll','lr','ul')} for q in vs]
-    w=World('',1,vs,terrain=ter); rng=np.random.default_rng(3); print('==',name)
-    for kind,k in KINDS.items():
-        mood,ch,_=k.get('pause',(None,0,0)); size=float(w.animals.L[w.cast.slots(k['species'])].max())
-        for m in ([mood] if ch==1 else [None,mood] if ch else [None]):
-            ok=[];why=collections.Counter();pc=[];z=[];room=[]
-            for _ in range(N):
-                g=planning(rng,kind,w.terrain,w.windows,size,m,None,None,False)
-                try:
-                    while True: t=time.thread_time(); next(g); pc.append(time.thread_time()-t)
-                except StopIteration as d:
-                    if isinstance(d.value,Route):
-                        ok.append(worth(d.value,w.terrain,w.windows)); room.append(d.value.room); q=d.value.p; vis=w.windows.shows(q[::4],w.terrain); z+=list(-q[::4][vis,2])
-                    else: why[d.value]+=1
-            print('%-12s %-6s %3d%% found, worth %s, room %.2f, seen at z %s; %.0f ms a draw, piece p99 %.1f most %.1f; %s'%(kind,m,100*len(ok)/N,np.round(np.percentile(ok,[10,50,90]),1) if ok else None,np.mean(room or [0]),np.round(np.percentile(z or [0],[10,50,90]),1),1e3*sum(pc)/N,*(1e3*np.percentile(pc,[99,100])),dict(why)),flush=True)
+from aquarium.service.world.streams import KINDS,planning,worth,Route,tightest
+TWO=[{"eye": [-1.736, -0.176, 3.196], "ll": [-4.504, -0.7425, 0.0], "lr": [-1.864, -0.7425, 0.0], "ul": [-4.504, 0.7425, 0.0]},
+       {"eye": [1.448, -0.176, 3.196], "ll": [1.864, -0.7425, 0.0], "lr": [4.504, -0.7425, 0.0], "ul": [1.864, 0.7425, 0.0]}]
+sets={'one':None,'both':TWO,'l':TWO[:1],'r':TWO[1:]}
+if __name__=='__main__':
+    N=int(sys.argv[1]); T=Terrain.load(config.built_scene())
+    for name in sys.argv[2].split(','):
+        w=World('',1,sets[name],terrain=T); rng=np.random.default_rng(3); print('==',name,flush=True)
+        for kind in (sys.argv[3].split(',') if len(sys.argv)>3 else KINDS):
+            k=KINDS[kind]; mood,ch,_=k.get('pause',(None,0,0)); size=float(w.animals.L[w.cast.slots(k['species'])].max())
+            for m in ([mood] if ch==1 else [None,mood] if ch else [None]):
+                ok=[];why=collections.Counter();z=[];room=[];bend=[]
+                for _ in range(N):
+                    g=planning(rng,kind,w.terrain,w.windows,size,m,None,None,False)
+                    try:
+                        while True: next(g)
+                    except StopIteration as d:
+                        if isinstance(d.value,Route):
+                            ok.append(worth(d.value,w.terrain,w.windows)); room.append(d.value.room); bend.append(tightest(d.value.p)); q=d.value.p; vis=w.windows.shows(q[::4],w.terrain); z+=list(-q[::4][vis,2])
+                        else: why[d.value]+=1
+                print('%-12s %-6s %3d%% found, worth %s, room %.2f, bend %.2f, seen at z %s; %s'%(kind,m,100*len(ok)/N,np.round(np.percentile(ok,[10,50,90]),1) if ok else None,np.mean(room or [0]),np.median(bend or [0]),np.round(np.percentile(z or [0],[10,50,90]),1),dict(why)),flush=True)

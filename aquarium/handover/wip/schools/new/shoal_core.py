@@ -16,6 +16,7 @@ from aquarium.service.world.compiled import fast, part, rock
 REACH = 1.7                 # neighbours are those within so many spacings
 LATE_S = 0.084              # before a neighbour's roll is copied (Rosenthal 2015; shimmer, PLoS ONE 2023)
 ROLL_S = 0.38               # the roll and back: a whole flank, long enough to be seen
+AGAIN_S = 3.4               # before the same hunter makes the same fish shy again: waves come every 3 to 4 s (sulphur mollies)
 FAINT = 0.25                # an alarm weaker than this goes no further
 STRIDE = 0.65
 FASTEST = 6.0               # body lengths a second to aim for, in flight
@@ -47,6 +48,17 @@ def grid(live, p, cell, start, order, key):
         order[fill[key[i]]] = i
         fill[key[i]] += 1
     return lo, dim
+
+
+@fast
+def closest(live, p, threat):
+    """Metres from the nearest of them to the middle of the nearest hunter."""
+    best = 81.0
+    for i in live:
+        for n in range(len(threat)):
+            x, y, z = p[i, 0] - threat[n, 0], p[i, 1] - threat[n, 1], p[i, 2] - threat[n, 2]
+            best = min(best, x * x + y * y + z * z)
+    return math.sqrt(best)
 
 
 @part
@@ -148,8 +160,9 @@ def think(live, off, every, secs, t, p, h, v, want, pace, own, seed, s, round_, 
                 wy = wy * (1 - w) + w * (off * dy / d - 0.55 * T[4]) * 1.6
                 wz = wz * (1 - w) + w * (off * dz / d - 0.55 * T[5]) * 1.6
                 rush = max(rush, min(2.6, 1.4 + T[8]) * f)
-                if f > 0.4 and alarm[i] == 0:
+                if f > 0.4 and alarm[i] == 0 and rest[i] > AGAIN_S:
                     alarm[i], side[i] = min(0.45 + 0.35 * T[8], 1.0), 1.0 if dx * h[i, 2] - dz * h[i, 0] < 0 else -1.0
+                    rest[i] = 0.0
         own_pace = min(own_pace * (1 + rush), FASTEST * L[i])
         # each its own way a little
         wander = 1.25 * (1 - min(rush, 1.0)) * math.sin(seed[i] * 3.1 + 2 * x) * math.cos(seed[i] * 1.3 + 3 * y)
@@ -190,8 +203,8 @@ def move(live, rows, dt, p, h, v, want, pace, seed, alarm, wait, side, rest, rol
             if wait[i] > LATE_S:
                 alarm[i], wait[i] = -alarm[i], 0.0
                 rest[i] = 0.0
-        elif alarm[i] > 0:
-            rest[i] += dt
+        else:
+            rest[i] += dt                                   # since its last start
             if rest[i] > 1.6:                               # then it can be set off again
                 alarm[i] = 0.0
         on = alarm[i] > 0 and rest[i] < ROLL_S

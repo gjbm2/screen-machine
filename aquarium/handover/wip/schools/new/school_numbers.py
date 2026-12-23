@@ -57,7 +57,7 @@ def main() -> None:
     if o.kind == "core":
         return core(o.count)
     w = World(config.built_scene(), o.seed)
-    w.programme.next = {k: math.inf for k in w.programme.next}
+    w.programme.next = dict.fromkeys(w.programme.next, 1e9)
     for _ in range(30):
         w.step()
     a, t0 = w.animals, w.t
