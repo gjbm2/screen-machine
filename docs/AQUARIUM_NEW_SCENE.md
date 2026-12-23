@@ -14,7 +14,7 @@ Add your row before you start, and message the sessions whose rows you touch. A 
 |---|---|---|
 | Reef (`reef`) | "Acquarium core devtest deployment" (the lead) | live in the Lab |
 | Jellyfish (`jellies`) | "Next aquarium scene style picker" | started 23 Dec (owner: next, because it is hard). **Dark water, glowing animals, fine particles, no backdrop.** In work: research into meshes, deformation and swarming; then the motion as a clip, without Unreal. Notes: `aquarium/handover/jellies.md` |
-| **The switch between scenes** (section 3) | the jellyfish session, agreed with the lead first | not started; the design goes to the lead first. It must carry, per scene: map, scale, eye distance, world module, cast, water, day. The big tank uses it (scale 1.0, eye about 2.0 m) |
+| **The switch between scenes** (section 3) | the jellyfish session, agreed with the lead first | not started; the design goes to the lead first. The design is at the end of section 3. The big tank uses it (scale 1.0, eye 2.0 m back, 0.2 m down) |
 | Strands: many points per animal, sent to Unreal (`docs/AQUARIUM_VIEWS.md`, section 4, item 6) | the jellyfish session | not started |
 | The tank's shell: glass, rim, lamp, waterline | nobody yet | neither jellies (dark, no walls) nor the big tank needs it. Whoever builds a square tank first builds the full one: say so here |
 | Big tank (`big-tank`) | "AQUARIUM_NEW_SCENE ocean megafauna tank" | started 23 Dec (owner: an ocean tank in a large public aquarium: manta rays, sharks, turtles). First test: one manta in empty blue water, its motion first, without Unreal. Uses the jellyfish session's scene switch. Has no rim, lamp or waterline in view, so it doesn't build the tank's shell |
@@ -63,8 +63,10 @@ Steps 1 to 4 touch files that the reef's builders have open. Tell the lead first
 
 **The design (23 Dec, 22:00, from the jellyfish session; with the reef's lead for an OK, nothing built):**
 
-- `config.EXHIBITS[name]` becomes a record: `map`, `scale`, `eye_back` (None: the room's own eye), `world` ("module:Class"), `cast` ("module:Class"), `files` (what the world reads from the slot's `scene/`),
+- `config.EXHIBITS[name]` becomes a record: `map`, `scale`, `eye_back` and `eye_drop` (room metres from the glass, and below the pane's middle; None: as the reef has it), `world` ("module:Class"), `cast` ("module:Class"), `files` (what the world reads from the slot's `scene/`),
   `events`, `day` (a yaml, or None for a scene that sets no light). The reef's record holds today's values.
+- **The eye:** a scene that sets `eye_back` gets exactly that distance and drop; only the sideways place is blended with the room's shared eye. The reef's windows come out as they do today.
+- **Water is not in the record:** each scene compiles its own into its own materials, and doesn't touch the reef's `LOOK`.
 - **The last one asked for wins, on every screen.** The renderer sends when its scene was started, as `asked=`, with `exhibit=`. Only a newer one changes the scene, so a screen that merely reconnects can't pull it back.
   A viewer still on the old scene is told `off` and stays on its poster; it is never sent the other scene's picture.
 - **A change:** `Supervisor.change()` goes to STOPPING without blocking, so the next start follows by itself with the new map. The old world ends with its engine, the new one starts with the next. Light set for the old scene is forgotten.
