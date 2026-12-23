@@ -49,7 +49,7 @@ def test_a_new_link_is_told_everything_again():
         assert not svc.set_up and not svc.open
         svc.link.control = e = Engine()
         await svc._set_up()
-        assert svc.set_up and [a[0] for a in e.asked if a[0] != "cvar"] == ["species", "set"]
+        assert svc.set_up and [a[:2] for a in e.asked if a[0] != "cvar"] == [("species", None), ("set", "fog.g"), ("set", "sun.dir")]
         assert ("cvar", None, "2") in e.asked
     asyncio.run(go())
 
@@ -81,12 +81,12 @@ def test_the_day_reaches_the_engine_in_proportion_to_its_level(monkeypatch):
         svc.link.run, svc.link.control = "one", (e := Engine(built=level))
         await svc._set_up()
         await seconds(5)
-        assert [a[0] for a in e.asked] .count("set") == 0         # noon: the picture is left alone
+        assert [a[1] for a in e.asked if a[0] == "set"] == ["sun.dir"]        # noon: the rest of the picture is left alone
         svc._viewer_says(None, '{"op": "params", "daylight": 0.0}')
         await seconds(12)
         told = {p: v for op, p, v in e.asked if op == "set"}
         assert told["sun.intensity"] == round(40.0 * svc.day.spec["keys"][0]["sun"], 4) and told["sky.intensity"] < 1
-        assert len([a for a in e.asked if a[0] == "set"]) <= 7 * 4 and svc.status()["day"]["night"] == 1
+        assert len([a for a in e.asked if a[0] == "set"]) <= 8 * 4 and svc.status()["day"]["night"] == 1
 
         svc.sets["fog.g"] = (0.5, 0.0)
         svc.control_down()                                      # the same engine calls again: its level is no longer as built

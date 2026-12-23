@@ -6,11 +6,12 @@ import pytest
 
 import smconfig
 from aquarium.service import config
-from aquarium.service.daylight import LOWEST, STEP, Day, sun_outside
+from aquarium.service.daylight import CLOUD, LOWEST, MOST_SLIDE, STEP, Day, _slide, sun_outside
 
 SPEC = smconfig.read_data(config.SCENE_DIR / "day.yaml")
 LONDON = {"lat": 51.5074, "lon": -0.1278}
-LEVEL = {"sun.intensity": 31.0, "sun.color": [1.0, 0.9, 0.8], "sun.dir": [0.3, 0.9, -0.316], "sky.intensity": 0.7, "exposure.bias": 0.2,
+LEVEL = {"sun.intensity": 31.0, "sun.color": [1.0, 0.9, 0.8], "sun.dir": [0.3, 0.9, -0.316], "sky.intensity": 0.7,
+         "sky.color": [1.0, 0.95, 0.9], "exposure.bias": 0.2,
          "mpc.Caustics": 0.9, "mpc.Rays": 1.0}
 
 
@@ -27,15 +28,16 @@ def settle(d, t=0.0, seconds=60):
 def test_noon_is_the_level_as_built():
     d = Day(SPEC)
     d.engine(LEVEL)
-    assert d.hour == 12 and d.light(12.0) == LEVEL and d.night == 0
-    assert settle(d) == []                          # nothing is sent at all
+    noon = {**d.built, "sun.dir": d._sun(12.0)}
+    assert d.hour == 12 and d.light(12.0) == noon and d.night == 0
+    assert set(d.step(0.0, at_once=True)) == {"sun.dir"} and settle(d) == []        # nothing else is sent at all
     d.follow(0.0)
     assert settle(d)
     d.follow(0.7)
     settle(d, 100)
-    assert d.sent == LEVEL                          # and exactly the same again after a night
-    noon = next(k for k in SPEC["keys"] if k["hour"] == 12)
-    assert [noon[k] for k in ("sun", "sky", "caustics", "rays", "exposure", "turn", "lift", "night")] == [1, 1, 1, 1, 0, 0, 0, 0]
+    assert d.sent == noon                           # and exactly the same again after a night
+    key = next(k for k in SPEC["keys"] if k["hour"] == 12)
+    assert [key[k] for k in ("sun", "sky", "caustics", "rays", "exposure", "night")] == [1, 1, 1, 1, 0, 0]
 
 
 def test_the_day_is_continuous_and_the_sun_stays_in_its_window():
@@ -60,10 +62,24 @@ def test_the_slider_keeps_its_ends():
     for value, hour in SPEC["slider"]:
         d.follow(value)
         assert d.goal() == hour % 24
-    assert d.light(9.0)["exposure.bias"] == 0.4 and d.light(0.0)["exposure.bias"] < -0.8
+    assert d.light(8.0)["exposure.bias"] == 0.4 and d.light(0.0)["exposure.bias"] < -0.8
     for bad in (-0.1, 1.5, float("nan"), "noon", None):
         with pytest.raises((ValueError, TypeError)):
             d.follow(bad)
+
+
+def test_the_sun_crosses_from_left_to_right_and_the_moon_has_its_own_way():
+    d = Day(SPEC)
+
+    def lean(value):                                # of the shafts on the screen, degrees: - from the left
+        d.follow(value)
+        x, y, _ = d.light(d.goal())["sun.dir"]
+        return np.degrees(np.arctan2(x, y))
+    assert -45 <= lean(1.0) <= -38 and abs(lean(0.7)) < 10 and 28 < lean(0.45) < 38 and 40 < lean(0.3) <= 48
+    assert np.diff([lean(v) for v in np.arange(1.0, 0.29, -0.05)]).min() > 1        # every step of the slider shows
+    for value in (0.1, 0.0):
+        assert abs(lean(value)) <= 25 and d.light(d.goal())["sun.dir"][2] < -0.3    # high, and beyond the reef
+    assert lean(0.0) - lean(0.1) > 15
 
 
 def test_a_jump_takes_a_few_seconds_and_a_few_messages():
@@ -77,6 +93,36 @@ def test_a_jump_takes_a_few_seconds_and_a_few_messages():
     d.follow(1.0)                                   # from the night to the morning by way of the dawn
     d.step(200.0)
     assert 0 < d.hour < 9
+
+
+@pytest.mark.parametrize("way", [(0.7, 0.0), (0.45, 0.0), (0.45, 0.1), (0.0, 0.7), (1.0, 0.0), (0.0, 1.0), (0.7, 0.45), (0.7, 1.0), (0.7, "auto"), (0.0, "auto")])
+def test_the_light_never_swings_across_the_sand_in_full_view(way):
+    clock = [at(20)]
+    d = Day(SPEC, LONDON, now=lambda: clock[0])
+    d.follow(way[0])
+    d.step(0.0, at_once=True)
+    d.follow(way[1])
+    t, was, last = 0.0, dict(d.sent), 0.0
+    while t < 40:
+        t += 0.25
+        clock[0] += timedelta(seconds=0.25)
+        if d.step(t):
+            if _slide(was["sun.dir"], d.sent["sun.dir"]) > MOST_SLIDE:      # turned: out of sight before it and all through it
+                for look in (was, d.sent):
+                    assert all(look[p] <= d.built[p] * v + STEP[p] for p, v in CLOUD.items())
+            was, last = dict(d.sent), t
+            if way[1] != "auto":
+                assert t <= 8
+    goal = d.light(d.goal())
+    for p, step in STEP.items():
+        assert np.abs(np.subtract(goal[p], d.sent[p])).max() <= (1.01 * step if way[1] == "auto" else 0), p
+
+
+def test_a_small_move_of_the_slider_does_not_blink():
+    d = Day(SPEC)
+    d.step(-10.0, at_once=True)
+    d.follow(0.65)
+    assert all(r.get("mpc.Caustics", 1) == 1 for _, r in settle(d)) and d.sent == d.light(d.goal())
 
 
 def test_following_the_clock_sends_little():
