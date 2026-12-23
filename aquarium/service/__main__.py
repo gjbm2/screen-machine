@@ -26,6 +26,7 @@ from aiohttp import WSMsgType, web
 import smconfig
 
 from . import config, protocol as P, views
+from .breeze import Breeze
 from .daylight import RAMP_S, Day
 from .hub import Hub, View
 from .link import Link
@@ -56,6 +57,7 @@ class Service:
         self.sets: dict[str, tuple] = {}                        # path -> (value, ramp): applied again to every new engine
         self.day = Day(smconfig.read_data(config.SCENE_DIR / "day.yaml"), smconfig.deployment().location)
         self.day_run: str | None = None                         # the engine that the day knows
+        self.breeze = Breeze()
         self.set_up = False                                     # this engine has the species and the sets
         self.open: set[str] = set()                             # screens whose view the engine has open
         self.syncing = asyncio.Lock()
@@ -161,6 +163,9 @@ class Service:
                 species = self.world.species() if self.world else []
                 await self._ask("species", list=species, timeout=60.0)
                 await self._new_day(control)
+                self.breeze.new_engine()
+                for name, value in self.breeze.step(time.monotonic(), self.day.night, at_once=True).items():
+                    await self._ask("cvar", name=name, value=str(value))
                 sent: dict = {}
                 while late := {p: v for p, (v, _) in self.sets.items() if p not in sent or sent[p] != v}:    # they may change meanwhile
                     for path, value in late.items():
@@ -197,6 +202,13 @@ class Service:
             self.set_path(path, value, RAMP_S)
         if self.world and self.world.night != self.day.night:
             self.world.set_night(self.day.night)
+
+    def _follow_breeze(self) -> None:
+        if self.set_up:                     # an engine that is not up yet is told all of it in _set_up
+            for name, value in self.breeze.step(time.monotonic(), self.day.night).items():
+                self._spawn(self._ask("cvar", name=name, value=str(value)))
+        if hasattr(self.world, "set_swell") and abs(self.world.swell - self.breeze.swell) > 0.01:
+            self.world.set_swell(round(self.breeze.swell, 3))
 
     async def _sync_views(self) -> None:
         """Bring the engine's open views to the screens being watched."""
@@ -263,6 +275,7 @@ class Service:
         while not stop.is_set():
             self.sup.tick()
             self._follow_day()
+            self._follow_breeze()
             self.follow()
             if self.set_up and time.monotonic() >= next_stats:
                 next_stats = time.monotonic() + STATS_S
@@ -336,6 +349,8 @@ class Service:
             elif msg["op"] == "params":
                 if "daylight" in msg:
                     self.day.follow(msg["daylight"])
+                if "breeze" in msg:
+                    self.breeze.follow(msg["breeze"])
         except (ValueError, KeyError, TypeError, AttributeError) as e:
             log.warning("a viewer sent %.200r: %s", text, e)
 
@@ -354,7 +369,7 @@ class Service:
                       for v in self.hub.views.values()},
             "world": {**self.world.status(), "scene": str(config.built_scene()), "reef_missing": config.reef_missing()} if self.world else None,
             "states_skipped": self.link.states_skipped,
-            "day": self.day.status(),
+            "day": self.day.status(), "breeze": self.breeze.status(),
             "sets": {k: v for k, (v, _) in self.sets.items()},
             "render": {"size": "x".join(map(str, self.opts.size)), "fps": self.opts.fps, "resolution": self.opts.resolution,
                        "quality": self.opts.quality,

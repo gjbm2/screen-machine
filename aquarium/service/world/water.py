@@ -34,11 +34,12 @@ class Water:
         self._tide, self._veer = Drift(rng, 1500.0), Drift(rng, 1100.0)
         self._side = rng.choice([-1.0, 1.0])
         self.angle = rng.uniform(0, 2 * math.pi)                # of the swell, integrated
+        self.swell = 1.0                                        # the breeze's say in it (service/breeze.py), eased there
         self.move(0.0, 0.0)
 
     def move(self, t: float, dt: float) -> None:
         self.t = t
-        self.height = SWELL_M * (0.675 + 0.325 * max(-1.0, min(1.0, 1.4 * self._height(t))))
+        self.height = self.swell * SWELL_M * (0.675 + 0.325 * max(-1.0, min(1.0, 1.4 * self._height(t))))
         # the plug-in multiplies a 32-bit frequency by the time: use exactly that number, or the phase would creep
         self.w = float(np.float32(2 * math.pi / (7.2 + 1.2 * self._period(t))))
         self.angle = (self.angle + self.w * dt) % (2 * math.pi)
