@@ -26,6 +26,8 @@ export interface SceneChoice {
   /** The preset's own params ({} for a raw source). */
   presetParams: Params;
   schema?: ParamSchema;
+  /** The scene's own settings, kept per scene by the room (scene_settings); absent for a scene without them. */
+  settings?: Record<string, SchemaProperty>;
   description?: string;
 }
 
@@ -52,7 +54,8 @@ export function sceneChoices(catalog: Catalog | null): SceneChoice[] {
       label: p.label || name,
       source: p.source,
       presetParams: p.params ?? {},
-      schema: src?.schema,
+      schema: withSettings(src?.schema, p.settings),
+      settings: p.settings,
       description: src?.description,
     });
   }
@@ -70,6 +73,18 @@ export function sceneChoices(catalog: Catalog | null): SceneChoice[] {
     });
   }
   return out;
+}
+
+/** A plug-in's schema with a scene's own settings over it: theirs first and in their order, each keeping the plug-in's
+ *  own hints (its group) where the scene says nothing. */
+export function withSettings(schema: ParamSchema | undefined, settings?: Record<string, SchemaProperty>): ParamSchema | undefined {
+  if (!settings) return schema;
+  const props = schema?.properties ?? {};
+  const own = Object.fromEntries(
+    Object.entries(settings).map(([k, p]) => [k, { ...props[k], ...p, "x-ui": { ...props[k]?.["x-ui"], ...p["x-ui"] } }]),
+  );
+  const rest = Object.entries(props).filter(([k]) => !(k in own));
+  return { ...schema, properties: { ...own, ...Object.fromEntries(rest) } };
 }
 
 export function transitionChoices(catalog: Catalog | null): TransitionChoice[] {
@@ -152,6 +167,18 @@ export function profileLabel(name: string, p?: Profile): string {
 /** The fields to show, in schema order, minus any marked hidden. */
 export function visibleProperties(schema?: ParamSchema): Array<[string, SchemaProperty]> {
   return Object.entries(schema?.properties ?? {}).filter(([, p]) => !p["x-ui"]?.hidden);
+}
+
+/** A momentary setting ("Put a log on"): true sent once is one press; it never has a value. */
+export function isButton(prop: SchemaProperty | undefined): boolean {
+  return prop?.["x-ui"]?.widget === "button";
+}
+
+/** The fields to show for these values: not hidden, and every `when` met. */
+export function shownProperties(schema: ParamSchema | undefined, values: Params): Array<[string, SchemaProperty]> {
+  return visibleProperties(schema).filter(([, p]) =>
+    Object.entries(p["x-ui"]?.when ?? {}).every(([other, v]) => valuesEqual(values[other], v)),
+  );
 }
 
 export function valuesEqual(a: unknown, b: unknown): boolean {

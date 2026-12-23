@@ -1,9 +1,11 @@
 # auto: false: the art director never picks it for music. The Fireside mode names it.
 # No bindings: the fire burns on its own clock, not to the beat.
+# settings: what the Room page shows for each fire (scene_settings.py).
 log-fire:
   label: Log fire
   source: log_fire
   params: {energy: 0.45, fire_size: 0.5}
+  settings: {fire_size: {}, crackle: {}, add_log: {}}
   tags:
     auto: false
     modes: [fireside]
@@ -13,6 +15,7 @@ log-fire-great-hall:
   label: Log fire, great hall
   source: log_fire
   params: {energy: 0.45, fire_size: 0.5, style: great_hall}
+  settings: {fire_size: {}, crackle: {}, add_log: {}}
   tags:
     auto: false
     modes: [fireside]
@@ -21,6 +24,7 @@ log-fire-victorian:
   label: Log fire, Victorian grate
   source: log_fire
   params: {energy: 0.45, fire_size: 0.5, style: victorian}
+  settings: {fire_size: {}, crackle: {}, add_log: {}}
   tags:
     auto: false
     modes: [fireside]
@@ -29,6 +33,7 @@ log-fire-palace:
   label: Log fire, marble chimneypiece
   source: log_fire
   params: {energy: 0.45, fire_size: 0.5, style: palace}
+  settings: {fire_size: {}, crackle: {}, add_log: {}}
   tags:
     auto: false
     modes: [fireside]
@@ -37,6 +42,11 @@ log-fire-bonfire:
   label: Bonfire
   source: log_fire
   params: {energy: 0.45, fire_size: 0.5, style: bonfire}
+  settings:
+    fire_size: {}
+    draught: {label: Wind}
+    crackle: {}
+    add_log: {}
   tags:
     auto: false
     modes: [fireside]

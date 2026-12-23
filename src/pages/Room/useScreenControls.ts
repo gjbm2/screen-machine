@@ -11,6 +11,7 @@ import { explainError, RoomApi, RoomApiError, type LivePatch } from "./api";
 import {
   baseValues,
   buildSceneSpec,
+  isButton,
   parseSceneSpec,
   pruneOverrides,
   sceneChoices,
@@ -28,6 +29,7 @@ export interface SceneSwitch {
   at?: "now" | "beat";
 }
 import type { NewLogEntry } from "./useRoomConnection";
+import { useSceneSettings } from "./useSceneSettings";
 
 /** Live edits go out at most this often while a control is being dragged; the last value always goes. */
 const PATCH_INTERVAL_MS = 200;
@@ -70,13 +72,15 @@ export interface ScreenControlsArgs {
   screen: ScreenStatus;
   catalog: Catalog | null;
   api: RoomApi;
+  /** status.scene_settings: the values the room keeps for each scene. Absent: it keeps none. */
+  sceneSettings?: Record<string, Params>;
   /** False while the page has no fresh status from room_service. */
   connected: boolean;
   addLog: (e: NewLogEntry) => void;
   reportError: (e: unknown) => void;
 }
 
-export function useScreenControls({ screenId, screen, catalog, api, connected, addLog, reportError }: ScreenControlsArgs) {
+export function useScreenControls({ screenId, screen, catalog, api, sceneSettings, connected, addLog, reportError }: ScreenControlsArgs) {
   const scenes = useMemo(() => sceneChoices(catalog), [catalog]);
   const transitions = useMemo(() => transitionChoices(catalog), [catalog]);
   const profiles = useMemo(() => catalog?.profiles ?? {}, [catalog]);
@@ -132,9 +136,18 @@ export function useScreenControls({ screenId, screen, catalog, api, connected, a
 
   const choice = scenes.find((c) => c.key === form.sceneKey);
   const base = useMemo(() => baseValues(choice), [choice]);
-  const overrides = useMemo(() => pruneOverrides(form.overrides, base), [form.overrides, base]);
-  const values = useMemo(() => ({ ...base, ...form.overrides }), [base, form.overrides]);
-  const overridden = useMemo(() => new Set(Object.keys(overrides)), [overrides]);
+  // The scene's own settings are the room's (one set per scene, for every screen showing it), never this screen's params.
+  // (A room_service that keeps none says no scene_settings: they are this screen's params there, as ever.)
+  const own = sceneSettings ? choice?.settings : undefined;
+  const ownScene = own && choice ? choice.name : null;
+  const ss = useSceneSettings({ api, scene: ownScene, settings: own, stored: ownScene ? sceneSettings?.[ownScene] : undefined, addLog, reportError });
+  const overrides = useMemo(() => {
+    const out = pruneOverrides(form.overrides, base);
+    for (const k of Object.keys(out)) if (own && k in own) delete out[k];
+    return out;
+  }, [form.overrides, base, own]);
+  const values: Params = { ...base, ...form.overrides, ...ss.changed };
+  const overridden = new Set([...Object.keys(overrides), ...ss.differs]);
 
   const liveSceneKey = patchedSceneKey ?? parseSceneSpec(desiredLive?.scene)?.key ?? null;
   const editsGoLive = liveNow && !!form.sceneKey && form.sceneKey === liveSceneKey;
@@ -189,12 +202,16 @@ export function useScreenControls({ screenId, screen, catalog, api, connected, a
   };
 
   const onParamChange = (key: string, v: unknown) => {
+    const button = isButton(choice?.schema?.properties?.[key]);
+    if (own && key in own) return button ? ss.press(key) : ss.change(key, v);
+    if (button) return editsGoLive ? queueLiveParams({ [key]: true }) : undefined; // one press: never in the form
     touch();
     setForm((f) => ({ ...f, overrides: { ...f.overrides, [key]: v } }));
     if (editsGoLive) queueLiveParams({ [key]: v });
   };
 
   const onParamReset = (key: string) => {
+    if (own && key in own) return ss.back(key);
     touch();
     setForm((f) => {
       const { [key]: _gone, ...rest } = f.overrides;
@@ -205,6 +222,7 @@ export function useScreenControls({ screenId, screen, catalog, api, connected, a
   };
 
   const resetAll = () => {
+    if (ss.differs.size) ss.reset();
     touch();
     const keys = Object.keys(overrides);
     setForm((f) => ({ ...f, overrides: {} }));
@@ -320,6 +338,14 @@ export function useScreenControls({ screenId, screen, catalog, api, connected, a
   const canBackToArt =
     connected && !busy && (!!desiredLive || layer === "live" || phase === "failed" || BUSY_PHASES.has(phase ?? ""));
   const pickersDisabled = !catalog || !connected;
+  // The last edit's state, whichever way it went.
+  const edit: { state: LiveEditState; msg?: string } = ss.error
+    ? { state: "error", msg: ss.error }
+    : ss.busy
+      ? { state: "pending" }
+      : liveEdit.state === "idle" && ss.taken
+        ? { state: "ok" }
+        : liveEdit;
 
   return {
     scenes,
@@ -336,7 +362,7 @@ export function useScreenControls({ screenId, screen, catalog, api, connected, a
     alreadyLive,
     liveDisabled,
     clearRefused: () => setRefused(false),
-    liveEdit,
+    liveEdit: edit,
     busy,
     actionError,
     pickersDisabled,

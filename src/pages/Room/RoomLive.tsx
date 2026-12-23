@@ -52,6 +52,10 @@ export interface RoomLiveSlot {
   scenesByItself: boolean | null;
   /** The effects on top that repaint colour and so cover a picked palette (the renderer's palette_masked_by). */
   paletteMaskedBy: string[];
+  /** The scene on each live screen, by screen id, as the renderer says (absent until it is read). */
+  scenes: Record<string, string>;
+  /** Read the room's live screens again. */
+  refresh: () => void;
 }
 
 function useRoomLiveSlot({ room, members, total, named = false, api, lib, subscribe, addLog, reportError }: RoomLiveSpec & Shared): RoomLiveSlot {
@@ -80,6 +84,8 @@ function useRoomLiveSlot({ room, members, total, named = false, api, lib, subscr
     scopeFor: (id) => scopes[id] ?? null,
     scenesByItself: members.length > 0 && rl.look ? !!rl.look.auto?.enabled : null,
     paletteMaskedBy: members.length > 0 ? maskedBy(rl.look?.palette_masked_by) : [],
+    scenes: Object.fromEntries(members.flatMap((m) => (views[m.id]?.current_scene ? [[m.id, views[m.id].current_scene as string]] : []))),
+    refresh: rl.refresh,
   };
 }
 

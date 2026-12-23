@@ -73,6 +73,17 @@ def is_color_prop(prop: dict) -> bool:
     return prop.get("format") == "color" or (prop.get("x-ui") or {}).get("widget") == "color"
 
 
+def is_button(prop: dict) -> bool:
+    """A momentary boolean (``"x-ui": {"widget": "button"}``, Put a log on): true, sent once, is one press."""
+    return (prop.get("x-ui") or {}).get("widget") == "button"
+
+
+def release_buttons(props: dict[str, dict], params: dict) -> dict:
+    """``params`` with every button up: a press is never part of a scene's values.  The same dict when none is down."""
+    down = [k for k, v in params.items() if v is True and is_button(props.get(k) or {})]
+    return {**params, **dict.fromkeys(down, False)} if down else params
+
+
 def color_to_rgb(value: str) -> tuple[int, int, int]:
     v = value.lstrip("#")
     return int(v[0:2], 16), int(v[2:4], 16), int(v[4:6], 16)

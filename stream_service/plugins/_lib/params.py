@@ -31,15 +31,23 @@ def num(lo: float, hi: float, default: float, label: str, *, step: float = 0.01,
     return d
 
 
-def enum(values, default, label: str, *, tier: str = "structural", basic: bool = False) -> dict:
+def enum(values, default, label: str, *, tier: str = "structural", basic: bool = False, hidden: bool = False) -> dict:
+    """``hidden``: what tells sibling scenes apart (a fireplace's style): the Room page never shows it as a setting."""
     ui = {"label": label, "widget": "select"}
     if basic:
         ui["basic"] = True
+    if hidden:
+        ui["hidden"] = True
     return {"type": "string", "enum": list(values), "default": default, "x-ui": ui, "x-tier": tier}
 
 
 def flag(default: bool, label: str, *, tier: str = "regional") -> dict:
     return {"type": "boolean", "default": default, "x-ui": {"label": label}, "x-tier": tier}
+
+
+def button(label: str) -> dict:
+    """A momentary action (Put a log on): ``update()`` gets it true once per press; nothing ever stores it."""
+    return {"type": "boolean", "default": False, "x-ui": {"label": label, "widget": "button"}, "x-tier": "regional"}
 
 
 def palette_params(default: str = "neon", period: float = 1.0, drift: float = 0.03) -> dict:

@@ -78,7 +78,7 @@ from .upnext import EFFECTS_AHEAD, KINDS as UPNEXT_KINDS, SCENES_AHEAD, UpNext, 
 from .music_direction import BANDS, ROOM_STALE_S, MusicDirection, art_wish, effective_direction, music_fields, pick_key
 from .piano import PIANO_LEVELS, PianoSignals, envelopes as piano_envelopes
 from .plugins import Registry
-from .plugins.base import ParamError, repaints_colour
+from .plugins.base import ParamError, is_button, release_buttons, repaints_colour, validate_params
 from .plugins.sources.image import ImageSource, load_png
 from .presets import Presets, SceneSpec, TransitionSpec
 from .profiles import PROFILES, Profile, at_fps
@@ -796,8 +796,11 @@ class Session(EngineListener):
 
     def _room_go(self, cue: dict) -> None:
         """Leader: an auto cue just started here; the followers cut to the same scene.  With the ensemble, at the
-        room's moment (the leader's base photon time, before its own stagger) + each follower's own stagger."""
+        room's moment (the leader's base photon time, before its own stagger) + each follower's own stagger.  A
+        follower held on its scene (its director off) stays on it, unless a person pressed Next for the room."""
         for f in self.followers():
+            if not f.director.enabled and cue.get("reason") != "next":
+                continue
             f.follow_cue(cue["spec"], getattr(cue["trans"], "frozen_spec", None) or cue["trans_spec"], cue["at"],
                          f"{self.screen}: {cue.get('detail') or cue['scene']}",
                          cue.get("photon_base", cue.get("photon_at")), stagger=self._stagger_ok(cue),
@@ -829,7 +832,9 @@ class Session(EngineListener):
 
     async def _prepare_like(self, spec: SceneSpec, trans_spec: TransitionSpec) -> dict:
         """The leader's scene and transition, prepared on this session's GPU (with its own fit)."""
-        mine = self._fit(self.mgr.presets.resolve_scene(rooms.room_body(spec)), False)
+        ld = self.following()                      # (a held leader's scene comes as it is set there)
+        held = ld is not None and not ld.director.enabled
+        mine = self._fit(self.mgr.presets.resolve_scene(rooms.room_body(spec, self.mgr.presets if held else None)), False)
         src = await self._make_scene(mine)
         try:
             trans = await self._transition_ready(trans_spec)
@@ -996,7 +1001,7 @@ class Session(EngineListener):
             return
         if self._room_synced != ld.id and not self.inflight and self.pending is None:
             self._room_synced = ld.id
-            if ld.current_spec is not None and ld.current_name != self.current_name \
+            if self.director.enabled and ld.current_spec is not None and ld.current_name != self.current_name \
                     and ld.scene_cause in ("go", "auto") and ld.state == "live":
                 self.follow_cue(ld.current_spec, self.t_in, "now", f"joined {ld.screen}", room_t0=ld.scene_t0)
         self._fx_follow(now)
@@ -1096,11 +1101,21 @@ class Session(EngineListener):
             spec = self.mgr.presets.resolve_scene(body["scene"])
             spec = self._fit(spec, sets_render_scale(body["scene"]) or sets_render_scale(body))
         if body.get("params") is not None:
-            cls = self.mgr.registry.source(spec.source)
-            plain, bindings = split_bindings(cls.param_props(), body["params"], spec.bindings,
+            props = self._scene_props(spec)
+            plain, bindings = split_bindings(props, body["params"], spec.bindings,
                                              self.mgr.presets.scene_restore(spec))
-            spec = SceneSpec(spec.source, cls.validate(plain, base=spec.params), spec.preset, spec.label, bindings)
+            params = release_buttons(props, validate_params(props, plain, base=spec.params))
+            spec = SceneSpec(spec.source, params, spec.preset, spec.label, bindings)
         return spec
+
+    def _scene_props(self, spec: SceneSpec) -> dict:
+        """The params this scene takes: its plug-in's and its preset's own settings."""
+        return self.mgr.presets.scene_props(spec.preset, self.mgr.registry.source(spec.source))
+
+    def _presses(self, spec: SceneSpec, params: dict) -> dict:
+        """The buttons a PATCH's params press ({name: True}): sent to the scene once, never kept in a spec."""
+        props = self._scene_props(spec)
+        return {k: True for k, v in params.items() if v is True and is_button(props.get(k) or {})}
 
     async def patch(self, body: dict) -> None:
         if "hud" in body:                          # the details panel: its own branch, this screen only
@@ -1169,7 +1184,11 @@ class Session(EngineListener):
                 self._dispatch(self._new_cue("patch", spec, trans_spec, src, trans, "now"))
         else:
             if body.get("params") is not None and self.current_scene is not None:
-                self.engine.submit(UpdateParams(self.current_scene, spec.params, bindings=spec.bindings))
+                self.engine.submit(UpdateParams(self.current_scene, {**spec.params, **self._presses(spec, body["params"])},
+                                                bindings=spec.bindings))
+                cur = self.current_spec              # what _recover brings back: this scene, as it is set now (not
+                if cur is not None and (cur.name, cur.source) == (spec.name, spec.source):  # while a cue waits for another)
+                    self.current_spec = dataclasses.replace(cur, params=spec.params, bindings=spec.bindings)
             self.scene_spec = spec
         self._apply_look(look)
 
@@ -3636,10 +3655,14 @@ class SessionManager:
         together), else the director's weighted pick from the auto pool for this direction (vetted pool, ratings),
         falling back to the whole vetted pool when the auto pool has nothing that fits."""
         pixels = p["profile"].w * p["profile"].h / (3840 * 2160)
-        name = None
+        name, body = None, None
         if leader is not None and leader.screen != p["screen"]:
-            name = (leader.current_spec or leader.scene_spec).name
+            spec = leader.current_spec or leader.scene_spec
+            name = spec.name
+            if not leader.director.enabled and spec.preset:            # held on it: as it is set there
+                body = rooms.room_body(spec, self.presets)
         if name is None or name not in self.presets.scenes:
+            body = None
             budget = trip_budget_ms(p["profile"].fps) / max(1e-6, pixels)
             for auto in (look.get("auto"), None):
                 d = Director(auto, look.get("direction") or dict(DIRECTION_DEFAULTS, moods=[]))
@@ -3659,7 +3682,7 @@ class SessionManager:
         if name is None:
             raise ParamError("empty_pool", "scene \"auto\": no scene in the pool can run here")
         log.info("first scene (auto) for %s: %s", p["screen"], name)
-        return self.fit_scene(self.presets.resolve_scene(name), p["gpu"], pixels)
+        return self.fit_scene(self.presets.resolve_scene(body or name), p["gpu"], pixels)
 
     SLOW_N = 60             # samples kept per GPU (two minutes of one live screen)
     SLOW_MIN_N = 10

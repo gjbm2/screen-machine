@@ -288,7 +288,9 @@ export function ScenePanel({ screenId, sc, live }: { screenId: string; sc: Scree
               onChange={sc.onParamChange}
               onReset={sc.onParamReset}
               disabled={sc.pickersDisabled}
+              buttons={false}
             />
+            {sc.liveEdit.state === "error" && <Notice tone="bad">{sc.liveEdit.msg}</Notice>}
             {changed > 0 && (
               <Button variant="ghost" size="sm" onClick={sc.resetAll} className="h-11 rounded-xl text-[15px]">
                 <RotateCcw /> {sc.choice.kind === "source" ? "Reset to defaults" : "Reset to preset"}

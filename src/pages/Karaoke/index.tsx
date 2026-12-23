@@ -60,32 +60,24 @@ import {
   Coffee,
   PartyPopper,
   Replace,
-  Music,
   Gauge,
   GripVertical,
   History,
   Library as LibraryIcon,
   ListEnd,
   ListStart,
-  Pause,
   Play,
   Plus,
   RotateCcw,
   Search,
-  SkipBack,
-  SkipForward,
-  Square,
   Trash2,
   Users,
-  Volume2,
-  VolumeX,
   WandSparkles,
   MicVocal,
   X,
   MessageSquareText,
   MoreHorizontal,
   Check,
-  Shuffle,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -101,7 +93,6 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
-import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { Notice, Spinner, Unroll } from "@/pages/Room/bits";
@@ -125,7 +116,10 @@ import { roomApi } from "@/components/room/roomLink";
 import { SongPictures } from "./SongPictures";
 import { LoopbackToggle, RoomMicCheck } from "./RoomMic";
 import { SessionsDialog } from "./Sessions";
-import { Roster, SingerAsk, SingerTag, askSingers, setPhotos, setSingerFor } from "./Singer";
+import { NowPlaying, refineAsk } from "./NowPlaying";
+import { Cover, RowFace, mmss } from "./rows";
+import { Roster, SingerAsk, SingerTag, askSingers, setSingerFor } from "./Singer";
+import { useKaraoke, type Act } from "./useKaraoke";
 import { OutputTiming } from "@/components/sound/OutputTiming";
 import { OutputEq } from "@/components/sound/OutputEq";
 import { SoundOutputSelect } from "@/components/sound/SoundOutputSelect";
@@ -133,7 +127,6 @@ import { setKaraokeHere } from "@/components/player/KaraokeHere";
 import { myOutput } from "@/pages/Room/listenStream";
 import type { SoundOutput } from "@/shared/api/sound";
 
-const POLL_MS = 1500;
 const QUEUE_DROP = "queue-drop";
 /** A song moved within the queue lands on a row, never on the whole queue's drop (owner, 5 Dec: "dragged last item to
  *  position 3 ... didn't stick": on a short queue the card's centre is mid-list, so it won, read as "to the end", and
@@ -143,24 +136,6 @@ const collide: CollisionDetection = (args) =>
     ? closestCenter(args)
     : closestCenter({ ...args, droppableContainers: args.droppableContainers.filter((c) => c.id !== QUEUE_DROP) });
 const LIB = "lib:";
-
-const STATUS_WORDS: Record<KaraokeSong["status"], string> = {
-  queued: "Waiting to be prepared",
-  fetching: "Getting the song",
-  lyrics: "Finding the lyrics",
-  separating: "Removing the lead vocal",
-  ready: "Ready",
-  failed: "Didn't work",
-};
-/** How far along preparation is, for the ring. */
-const STAGE: Record<KaraokeSong["status"], number> = {
-  queued: 0.04,
-  fetching: 0.2,
-  lyrics: 0.4,
-  separating: 0.65,
-  ready: 1,
-  failed: 1,
-};
 
 const HIGHLIGHT_OPTIONS: ["words" | "dot" | "both", string][] = [
   ["words", "Turn yellow"],
@@ -174,31 +149,19 @@ const LIGHTS_FOLLOW_OPTIONS: ["room" | "song", string][] = [
   ["song", "The song itself"],
 ];
 
-const GUIDES: { label: string; value: number }[] = [
-  { label: "Off", value: 0 },
-  { label: "Quiet", value: 0.25 },
-  { label: "Full", value: 1 },
-];
-
-const mmss = (s: number | null | undefined) =>
-  s == null || !isFinite(s) ? "–:––" : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-
 const isLink = (s: string) => /^https?:\/\//i.test(s.trim());
 
-type Act = (fn: () => Promise<unknown>, ok?: string) => Promise<void>;
 /** Change song: the entry whose song is being replaced. */
 type Changing = { qid: string; title: string };
 
 export default function KaraokePage() {
-  const [st, setSt] = useState<KaraokeState | null>(null);
+  const { st, setSt, err, toast, act, skewRef, draggingRef } = useKaraoke();
   // One singer's songs only in the queue (owner, 28 Nov: from their chip in Singers), else null: everyone's.
   const [only, setOnly] = useState<string | null>(null);
   useEffect(() => {
     setSingerFor(only);
     return () => setSingerFor(null);
   }, [only]);
-  const [err, setErr] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   // Change song (owner, 6 Dec: "same group of people but assigned to a different track but same place in the
   // queue"): the entry whose song the search's next pick replaces, until the search closes.
@@ -291,50 +254,8 @@ export default function KaraokePage() {
   const findRef = useRef<HTMLInputElement>(null);
   const [artist, setArtist] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
-  const draggingRef = useRef(false);
-
-  // The server's clock minus this one (s), from the reply's midpoint: the scrub bar runs on it between polls.
-  const skewRef = useRef(0);
-  const refresh = useCallback(async () => {
-    if (draggingRef.current) return;
-    try {
-      const sent = Date.now();
-      const s = await karaoke.state();
-      skewRef.current = s.now - (sent + Date.now()) / 2000;
-      if (!draggingRef.current) setSt(s);
-      setPhotos(s.singer_photos, s.singer_riffs ?? {});
-      setErr(null);
-    } catch (e) {
-      setErr(String((e as Error).message || e));
-    }
-  }, []);
-
-  useEffect(() => {
-    void refresh();
-    const t = window.setInterval(refresh, POLL_MS);
-    return () => window.clearInterval(t);
-  }, [refresh]);
 
   const [sessionsOpen, setSessionsOpen] = useState(false);
-  const act: Act = useCallback(
-    async (fn, ok) => {
-      try {
-        await fn();
-        if (ok) setToast(ok);
-      } catch (e) {
-        setToast(String((e as Error).message || e));
-      }
-      void refresh();
-    },
-    [refresh],
-  );
-
-  useEffect(() => {
-    if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), 3500);
-    return () => window.clearTimeout(t);
-  }, [toast]);
-
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
     useSensor(TouchSensor, {
@@ -616,222 +537,6 @@ export default function KaraokePage() {
 
 // ---------------------------------------------------------------- now playing
 
-function NowPlaying({
-  st,
-  skew,
-  songs,
-  act,
-  part = "full",
-  onTop,
-  bare = false,
-}: {
-  st: KaraokeState;
-  skew: number;
-  songs: Map<string, KaraokeSong>;
-  act: Act;
-  /** The whole player, or its slim row, pinned on a phone (the song, play and next, a line for where it is). */
-  part?: "full" | "row";
-  /** The song row's song was tapped: back to the top of the page. */
-  onTop?: () => void;
-  /** Without the card's frame: inside the pinned card (PinnedPlayer), which is the frame. */
-  bare?: boolean;
-}) {
-  const p = st.player;
-  const song = p.song_id ? (songs.get(p.song_id) ?? null) : null;
-  const dur = song?.audio_s ?? song?.duration ?? 0;
-  // The scrub bar runs on between polls from the server's clock (skew: the server's minus this one); while a finger
-  // is on it, it shows the finger; once let go, it holds there until the server's player has moved (a new rev).
-  const [scrub, setScrub] = useState<number | null>(null);
-  const [held, setHeld] = useState<{ v: number; rev: number } | null>(null);
-  const [, setTick] = useState(0);
-  useEffect(() => {
-    if (!held) return;
-    if (p.rev !== held.rev) return setHeld(null);
-    const t = window.setTimeout(() => setHeld(null), 3000); // the seek failed: back to the server's position
-    return () => window.clearTimeout(t);
-  }, [p.rev, held]);
-  useEffect(() => {
-    if (p.state !== "playing") return;
-    let raf = 0;
-    const loop = () => {
-      setTick((x) => (x + 1) % 1_000_000);
-      raf = requestAnimationFrame(loop);
-    };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
-  }, [p.state]);
-  const live = p.state === "playing" ? p.pos_s + Math.max(0, Date.now() / 1000 + skew - p.at) : p.pos_s;
-  const pos = scrub ?? held?.v ?? Math.min(dur || Infinity, Math.max(0, live));
-  const playing = p.state === "playing";
-  const showing = !!song && p.state !== "stopped";
-  const anyReady = st.queue.some((e) => songs.get(e.song_id ?? "")?.status === "ready");
-  // stopped at a Pause or the End show in the queue
-  const halt = showing ? null : p.stop === "break" ? "Paused" : p.stop === "wrap" ? "Show over" : null;
-
-  // The singer's voice (the lead vocal under the backing) and the mute, at the heading's right.
-  const voice = (
-    <div className="flex items-center gap-2">
-      <button
-        type="button"
-        onClick={() => act(() => karaoke.settings({ muted: !st.settings.muted }))}
-        aria-label={st.settings.muted ? "Unmute" : "Mute"}
-        aria-pressed={!!st.settings.muted}
-        title={st.settings.muted ? "Unmute" : "Mute"}
-        className={cn(
-          "rounded-full p-1",
-          st.settings.muted ? "bg-red-100 text-red-700" : "text-muted-foreground hover:text-foreground",
-        )}
-      >
-        {st.settings.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-      </button>
-      <div className="flex items-center gap-1.5" role="group" aria-label="Singer's voice">
-        <span className="text-xs text-muted-foreground" title="The lead vocal under the backing track">
-          Voice
-        </span>
-        <div className="flex rounded-full border border-stone-200 p-0.5">
-          {GUIDES.map((g) => (
-            <button
-              key={g.label}
-              type="button"
-              onClick={() => act(() => karaoke.settings({ guide: g.value }))}
-              className={cn(
-                "rounded-full px-2.5 py-0.5 text-xs font-medium",
-                Math.abs(st.settings.guide - g.value) < 0.01
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {g.label}
-            </button>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-  const scrubBar = showing && (
-    <div className="flex items-center gap-2 text-xs tabular-nums text-muted-foreground">
-      <span className="w-9 text-right">{mmss(pos)}</span>
-      <Slider
-        value={[pos]}
-        min={0}
-        max={Math.max(1, dur)}
-        step={0.1}
-        onValueChange={([v]) => setScrub(v)}
-        onValueCommit={([v]) => {
-          setScrub(null);
-          setHeld({ v, rev: p.rev });
-          void act(() => karaoke.player("seek", { pos_s: v }));
-        }}
-        aria-label="Position in the song"
-        className="flex-1"
-      />
-      <span className="w-9">-{mmss(Math.max(0, dur - pos))}</span>
-    </div>
-  );
-
-  // Pinned on a phone (owner, 26 Nov: "the version of the player section that gets pinned may need to be
-  // vertically smaller"): one slim row, the song, play/pause and next, a thin line for where it is.
-  if (part === "row")
-    return (
-      <section className={cn(!bare && CARD_CLASS, "overflow-hidden p-2")}>
-        <div className="flex items-center gap-2.5">
-          {/* The song: back up to the top (owner, 26 Nov: "clicking current song should scroll to top"). */}
-          <button
-            type="button"
-            className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
-            onClick={onTop}
-            aria-label="Back to the top"
-          >
-            <Cover src={showing ? song?.art : null} />
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-semibold leading-tight">
-                {showing ? song!.title : (halt ?? (anyReady ? "Stopped" : "Nothing ready yet"))}
-              </div>
-              <div className="truncate text-xs text-muted-foreground">{showing ? song!.artist : ""}</div>
-            </div>
-          </button>
-          <RoundBtn
-            label={playing ? "Pause" : "Play"}
-            big
-            small
-            disabled={!playing && !anyReady && !showing}
-            onClick={() => act(() => karaoke.player(playing ? "pause" : "play"))}
-          >
-            {playing ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4" />}
-          </RoundBtn>
-          {!showing && (
-            <RoundBtn label="Skip background song" small onClick={() => act(() => karaoke.player("skip_bg"))}>
-              <Shuffle className="h-4 w-4" />
-            </RoundBtn>
-          )}
-          <RoundBtn
-            label="Next"
-            small
-            onClick={() => act(() => karaoke.player("next"))}
-            disabled={!showing && !anyReady}
-          >
-            <SkipForward className="h-4 w-4" />
-          </RoundBtn>
-        </div>
-        {showing && dur > 0 && (
-          <div className="-mx-2 -mb-2 mt-2 h-1 bg-stone-200">
-            <div className="h-full bg-primary" style={{ width: `${Math.min(100, (pos / dur) * 100).toFixed(2)}%` }} />
-          </div>
-        )}
-      </section>
-    );
-
-  return (
-    <section className={cn(!bare && CARD_CLASS, "p-3 sm:p-4")}>
-      {/* The heading, with the singer's voice at its right (it stays put while songs change). */}
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Now playing</h2>
-        {voice}
-      </div>
-      <div className="mt-2 flex min-h-[2.75rem] items-center gap-3">
-        {showing && <Cover src={song.art} big />}
-        {showing ? (
-          <div className="min-w-0">
-            <div className="truncate text-lg font-semibold leading-tight">{song.title}</div>
-            <div className="truncate text-sm text-muted-foreground">{song.artist}</div>
-          </div>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            {halt ?? (anyReady ? "Stopped. Play starts the queue." : "Nothing ready in the queue yet.")}
-          </p>
-        )}
-      </div>
-      {showing && song.status === "ready" && <RefineLine song={song} act={act} />}
-      {playing && p.held && <p className="mt-1 text-xs text-muted-foreground">Starting the sound…</p>}
-      {scrubBar && <div className="mt-2">{scrubBar}</div>}
-      <div className="mt-2 flex items-center justify-center gap-2">
-        <RoundBtn label="Previous" onClick={() => act(() => karaoke.player("prev"))} disabled={!showing}>
-          <SkipBack className="h-4 w-4" />
-        </RoundBtn>
-        <RoundBtn
-          label={playing ? "Pause" : "Play"}
-          big
-          disabled={!playing && !anyReady && !showing}
-          onClick={() => act(() => karaoke.player(playing ? "pause" : "play"))}
-        >
-          {playing ? <Pause className="h-5 w-5" /> : <Play className="ml-0.5 h-5 w-5" />}
-        </RoundBtn>
-        <RoundBtn label="Next" onClick={() => act(() => karaoke.player("next"))} disabled={!showing && !anyReady}>
-          <SkipForward className="h-4 w-4" />
-        </RoundBtn>
-        <RoundBtn label="Stop" onClick={() => act(() => karaoke.player("stop"))} disabled={!showing}>
-          <Square className="h-3.5 w-3.5" />
-        </RoundBtn>
-        {!showing && (
-          <RoundBtn label="Skip background song" onClick={() => act(() => karaoke.player("skip_bg"))}>
-            <Shuffle className="h-4 w-4" />
-          </RoundBtn>
-        )}
-      </div>
-    </section>
-  );
-}
-
 /** A phone's player (owner, 26 Nov: "player component should probably pin to top on mobile"; 28 Nov: "one ...
  *  component which squeezed, not two"): one card, pinned to the top of the scrolling part from the moment it gets
  *  there. From then the scroll squeezes it: its foot rises with the page under it until it is the slim row's height,
@@ -923,37 +628,6 @@ function PinnedPlayer({
       </div>
       <div ref={placeRef} aria-hidden className="mb-4" style={{ height: h.top + h.full }} data-testid="karaoke-player" />
     </>
-  );
-}
-
-function RoundBtn({
-  label,
-  onClick,
-  disabled,
-  big,
-  small,
-  children,
-}: {
-  label: string;
-  onClick: () => void;
-  disabled?: boolean;
-  big?: boolean;
-  /** The pinned player's size. */
-  small?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <Button
-      type="button"
-      variant={big ? "default" : "secondary"}
-      title={label}
-      aria-label={label}
-      disabled={disabled}
-      onClick={onClick}
-      className={cn("shrink-0 rounded-full p-0", small ? "h-9 w-9" : big ? "h-12 w-12" : "h-10 w-10")}
-    >
-      {children}
-    </Button>
   );
 }
 
@@ -1575,115 +1249,6 @@ function Grip({ setRef, listeners, attributes }: GripProps) {
     >
       <GripVertical className="h-4 w-4" />
     </button>
-  );
-}
-
-/** Preparation as a ring that fills stage by stage, turning while it works. */
-function Ring({ song }: { song: KaraokeSong }) {
-  const r = 9;
-  const c = 2 * Math.PI * r;
-  const f = STAGE[song.status];
-  return (
-    <svg viewBox="0 0 24 24" className="h-6 w-6 shrink-0" role="img" aria-label={STATUS_WORDS[song.status]}>
-      <circle cx="12" cy="12" r={r} fill="none" strokeWidth="3" className="stroke-stone-200" />
-      <circle
-        cx="12"
-        cy="12"
-        r={r}
-        fill="none"
-        strokeWidth="3"
-        strokeLinecap="round"
-        className="stroke-primary transition-[stroke-dasharray] duration-700"
-        strokeDasharray={`${f * c} ${c}`}
-        transform="rotate(-90 12 12)"
-      />
-      <circle
-        cx="12"
-        cy="12"
-        r={r}
-        fill="none"
-        strokeWidth="3"
-        strokeLinecap="round"
-        style={{ transformOrigin: "12px 12px" }}
-        className="stroke-primary/30 motion-safe:animate-spin"
-        strokeDasharray={`${0.12 * c} ${c}`}
-      />
-    </svg>
-  );
-}
-
-/** One song's row: grip, title, artist and state, then its buttons. Also the dragged copy (lifted). */
-function RowFace({
-  song,
-  hint,
-  grip,
-  lead,
-  lifted,
-  onArtist,
-  children,
-}: {
-  song: KaraokeSong;
-  hint?: string;
-  grip?: ReactNode;
-  lead?: ReactNode;
-  lifted?: boolean;
-  /** The artist's name opens their songs (ArtistSongs). */
-  onArtist?: (name: string) => void;
-  children?: ReactNode;
-}) {
-  const working = !["ready", "failed"].includes(song.status);
-  // The cover, else a plain tile of the same size (owner, 26 Nov: "use a placeholder for visual consistency").
-  const art = working || lead ? null : <Cover src={song.art} />;
-  return (
-    <div
-      className={cn(
-        "flex min-h-[3.25rem] items-center gap-2 py-1.5 pr-1",
-        !grip && "pl-1",
-        lifted && "rounded-xl bg-card px-3 shadow-lg ring-1 ring-stone-200",
-      )}
-    >
-      {grip ?? (lifted ? <GripVertical className="h-4 w-4 text-muted-foreground" /> : null)}
-      {working ? <Ring song={song} /> : (lead ?? art)}
-      <div className="min-w-0 flex-1">
-        {/* A notch smaller on a phone (owner, 27 Nov: "make fonts slightly smaller for mobile display"). */}
-        <div className="truncate text-[15px] font-medium sm:text-base">{song.title}</div>
-        <div
-          className={cn(
-            "truncate text-[13px] sm:text-sm",
-            song.status === "failed" ? "text-red-700" : "text-muted-foreground",
-          )}
-        >
-          {song.artist ? (
-            <>
-              {onArtist ? (
-                <button
-                  type="button"
-                  className="underline-offset-2 hover:text-foreground hover:underline"
-                  onClick={() => onArtist(song.artist)}
-                >
-                  {song.artist}
-                </button>
-              ) : (
-                song.artist
-              )}
-              {" · "}
-            </>
-          ) : (
-            ""
-          )}
-          {song.status === "failed"
-            ? song.error || STATUS_WORDS.failed
-            : song.status === "ready"
-              ? mmss(song.audio_s ?? song.duration)
-              : `${STATUS_WORDS[song.status]}…`}
-          {song.status === "ready" && song.year ? ` · ${song.year}` : ""}
-          {song.status === "ready" && song.lyrics?.kind !== "synced" ? " · no timed lyrics" : ""}
-          {song.status === "ready" && song.refine ? REFINE_WORDS[song.refine.state] : ""}
-          {hint ? ` · ${hint}` : ""}
-        </div>
-      </div>
-      {children && <div className="flex shrink-0 items-center">{children}</div>}
-    </div>
   );
 }
 
@@ -2689,21 +2254,6 @@ function SpotifyListRow({ url, act, onDone }: { url: string; act: Act; onDone: (
   );
 }
 
-/** A song's cover, or a placeholder tile of the same size (a note on a plain square) when the catalogues had none. */
-function Cover({ src, big }: { src?: string | null; big?: boolean }) {
-  const size = big ? "h-11 w-11" : "h-9 w-9";
-  return src ? (
-    <img src={src} alt="" loading="lazy" className={cn(size, "shrink-0 rounded-md object-cover")} />
-  ) : (
-    <div
-      aria-hidden
-      className={cn(size, "flex shrink-0 items-center justify-center rounded-md bg-stone-200/80 text-stone-500")}
-    >
-      <Music className={big ? "h-5 w-5" : "h-4 w-4"} />
-    </div>
-  );
-}
-
 function SectionWord({ children }: { children: ReactNode }) {
   return (
     <div className="px-1 pb-0.5 pt-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -3057,67 +2607,6 @@ function Card({ title, action, children }: { title: string; action?: ReactNode; 
       </div>
       {children}
     </section>
-  );
-}
-
-// ---------------------------------------------------------------- the careful pass over a song's lyrics
-
-/** What the careful pass is doing, in a song's line (RowFace). */
-const REFINE_WORDS: Record<NonNullable<KaraokeSong["refine"]>["state"], string> = {
-  waiting: " · lyrics: waiting for the careful pass",
-  working: " · lyrics: careful pass running…",
-  done: " · lyrics timed carefully",
-  no_better: "",
-  failed: "",
-  undone: "",
-  cancelled: "",
-};
-
-const refineAsk = (song: KaraokeSong, act: Act) =>
-  act(() => karaoke.refine(song.id), `“${song.title}”: the lyrics will be timed carefully (a few minutes)`);
-
-/** Lyrics off (owner, 27 Nov: "a way to refer a song for 2ndary processing -- e.g. more carefully time lyrics"): the
- *  careful pass in the background (every voice taken out, heard, the whole lyrics timed at once); the song plays on
- *  meanwhile and the new timing comes in by itself, even mid-song. */
-/** The playing song's line under its title: refer it, how it is going, Undo. */
-function RefineLine({ song, act }: { song: KaraokeSong; act: Act }) {
-  if (!song.lyrics || song.lyrics.kind === "none") return null;
-  const r = song.refine;
-  const link = "underline-offset-2 hover:text-foreground hover:underline";
-  return (
-    <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-      {r?.state === "waiting" ? (
-        <>
-          <span>Lyrics: waiting for the careful pass (after any song being prepared)</span>
-          <button type="button" className={link} onClick={() => act(() => karaoke.refine(song.id, { cancel: true }))}>
-            Cancel
-          </button>
-        </>
-      ) : r?.state === "working" ? (
-        <span className="flex items-center gap-1">
-          <WandSparkles className="h-3.5 w-3.5 animate-pulse text-primary" />
-          Timing the lyrics carefully… a few minutes; they change over by themselves
-        </span>
-      ) : (
-        <>
-          {r?.state === "done" && <span>Lyrics timed carefully.</span>}
-          {(r?.state === "no_better" || r?.state === "failed") && <span className="text-red-700">{r.error}</span>}
-          <button type="button" className={cn(link, "flex items-center gap-1")} onClick={() => refineAsk(song, act)}>
-            <WandSparkles className="h-3.5 w-3.5" />
-            {r?.state === "done" ? "Again" : "Lyrics off? Time them carefully"}
-          </button>
-          {r?.state === "done" && (
-            <button
-              type="button"
-              className={link}
-              onClick={() => act(() => karaoke.refine(song.id, { undo: true }), "The first lyrics timing is back")}
-            >
-              Undo
-            </button>
-          )}
-        </>
-      )}
-    </div>
   );
 }
 

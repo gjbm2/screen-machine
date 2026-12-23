@@ -66,7 +66,7 @@ from stream_service.plugins._lib.cuda import HELPERS, launch_2d
 from stream_service.plugins._lib.logpile import make_pile, where_to_lay
 from stream_service.plugins._lib.params import num, standard_scene_params
 from stream_service.plugins._lib.upsample import internal_size, present
-from stream_service.plugins._lib.params import flag as _flag
+from stream_service.plugins._lib.params import button as _button
 from stream_service.plugins._lib.params import enum as _enum
 
 log = logging.getLogger(__name__)
@@ -5887,7 +5887,7 @@ class LogFire(Source):
     label = "Log fire"
     description = "A hearth fire: simulated flames over a pile of logs, with embers, sparks and its own light."
     params = {
-        "style": _enum(tuple(FIREPLACES), DEFAULT_STYLE, "Fireplace"),
+        "style": _enum(tuple(FIREPLACES), DEFAULT_STYLE, "Fireplace", hidden=True),    # (each is a scene of its own)
         "fire_size": num(0.0, 1.0, 0.5, "Fire size", tier="regional", basic=True),
         "draught": num(0.0, 1.0, 0.15, "Draught", tier="regional"),
         "crackle": num(0.0, 1.0, 0.4, "Sparks", tier="regional", basic=True),
@@ -5899,7 +5899,7 @@ class LogFire(Source):
         "surround": num(0.0, 1.0, 0.6, "Hearth light", tier="regional"),
         **{k: num(lo, hi, TUNE[c], label, tier="regional") for k, (c, lo, hi, label) in KNOBS.items()},
         "burn_speed": num(0.0, 240.0, 1.0, "Burn speed (1 = real time)", step=0.5, tier="regional"),
-        "add_log": _flag(False, "Put a log on"),
+        "add_log": _button("Put a log on"),
         **standard_scene_params(palette=None, render_scale=0.5),
         # (-1: a new lay of logs, a new bed and new flames every time it is lit; a number: that fire again)
         "seed": num(-1, 2**31 - 1, -1, "Seed (-1 = a new lay every time)", tier="structural", integer=True),
@@ -5913,7 +5913,14 @@ class LogFire(Source):
                 params[_n]["x-ui"]["group"] = _g
 
     # ------------------------------------------------------------------ setup
+    def update(self, params: dict) -> None:
+        """Put a log on: one update() with it true is one press (_fuel_tick puts the log on when there is a place for
+        it); the settings themselves never hold it."""
+        self.add_req = self.add_req or params.get("add_log") is True
+        super().update({**params, "add_log": False})
+
     def setup(self, ctx, params: dict) -> None:
+        params = {**params, "add_log": False}            # (a fire is never lit with a press)
         super().setup(ctx, params)
         cp = ctx.cp
         f32 = cp.float32
@@ -6094,7 +6101,6 @@ class LogFire(Source):
         self.fuel_t = 0.0                                # the fuel's clock, s
         self.wood_full = float(sum(lx[j, 0] ** 2 * logs[j, 6] for j in range(MAX_LOGS)))
         self.last_add = 0.0
-        self.add_was = False
         self.drop_j = -1
         self.last_kindle = -1e9
         self.rt_rough = False
@@ -6952,6 +6958,16 @@ class LogFire(Source):
         c = (pts * w[:, None]).sum(0) / w.sum()
         return 2.0 * math.sqrt(2.0) * math.sqrt(float((w * ((pts - c) ** 2).sum(1)).sum() / w.sum()))
 
+    def _gov_resize(self) -> None:
+        """Fire size has moved: the heights the governor goes by (the level it holds, what it has summed towards
+        learning it, its running average) move with it, or it would bring the fire back to the size it learnt at."""
+        if self.size_rel != self.gov_size:
+            r = self.size_rel / self.gov_size
+            self.gov_f, self.gov_sum = self.gov_f * r, self.gov_sum * r
+            if self.gov_ref is not None:
+                self.gov_ref *= r
+            self.gov_size = self.size_rel
+
     def _fuel_tick(self, K: dict, add: bool) -> None:
         """About once a second: read what the logs are doing, and decide the slow things: how thin each has
         burnt, which is spent and falls into the bed, how the rest settle, whether a new log goes on."""
@@ -7105,7 +7121,9 @@ class LogFire(Source):
         over = max(ftop - ptop, 0.0)
         if getattr(self, "gov", None) is None or dtk is None:
             self.gov, self.gov_f, self.gov_ref, self.gov_sum, self.gov_n = 1.0, over, None, 0.0, 0
+            self.gov_size = self.size_rel
         else:
+            self._gov_resize()
             self.gov_f += (over - self.gov_f) * (1.0 - math.exp(-dtk / max(GOV_AVG_S, 3.0 * dtk)))
             if self.gov_ref is None:
                 if self.fuel_t >= 120.0:
@@ -7419,9 +7437,6 @@ class LogFire(Source):
         self.drop_j = -1
         if self.frame % 30 == 0:
             self._publish()
-        add = bool(p.get("add_log", False))
-        self.add_req = self.add_req or (add and not self.add_was)
-        self.add_was = add
         if self.pile.awake:                              # something in the pile is moving (else this costs nothing)
             self.pile.step(dt)
             self.tgt = self.pile.poses()
@@ -7490,7 +7505,9 @@ class LogFire(Source):
         if p.get("style", self.fp["name"]) != self.fp["name"]:
             self.fade = max(self.fade - fdt / FADE_OUT_S, 0.0)
             if self.fade <= 0.0:
+                add = self.add_req                       # (pressed while the picture was going dark: the new fire's)
                 self.setup(self.ctx, dict(self.easer.target))
+                self.add_req = add
                 p = self.step_params(0.0)
         elif self.fade < 1.0:
             self.fade = min(self.fade + fdt / FADE_IN_S, 1.0)

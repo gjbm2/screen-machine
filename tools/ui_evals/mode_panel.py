@@ -1,0 +1,98 @@
+"""mode_panel: the Room page's panel under the mode tiles (src/pages/Room/ModePanel.tsx) in a real browser, at a phone's
+360 px, against a made-up room_service and renderer catalogue (nothing real is called, no GPU).
+
+  npx vite --host 127.0.0.1 --port 5199 --strictPort &
+  python tools/ui_evals/mode_panel.py [--old] [out dir]        (a Python with playwright)
+
+It prints what it saw and sent, and leaves pictures 1-6.png in the out dir. --old: a room_service that keeps no scene
+settings: the panel offers the scenes only, and the screen's card writes to the screen as it always did.
+"""
+import copy, json, sys, tempfile
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+OLD = "--old" in sys.argv
+OUT = Path(next((a for a in sys.argv[1:] if not a.startswith("--")), None) or tempfile.mkdtemp(prefix="mode-panel-"))
+OUT.mkdir(parents=True, exist_ok=True)
+R = str(Path(__file__).resolve().parents[2] / "room_service/tests/golden") + "/"
+st=json.load(open(R+"laptop_status.json")); modes=json.load(open(R+"laptop_modes.json")); desc=json.load(open(R+"laptop_describe.json"))
+cur="fireside"
+if not OLD: modes["modes"]["fireside"]["panel"]=["ambience.fire","nope.x"]
+if not OLD: modes["modes"]["singalong"]["panel"]=[{"block":"karaoke"}]
+def num(l,d=.5,**x): return {"type":"number","minimum":0,"maximum":1,"default":d,"x-ui":{"label":l,"step":.01,"widget":"slider",**x}}
+plug={"fire_size":num("Fire size",group="Fire"),"crackle":num("Sparks",.4,group="Fire"),
+ "add_log":{"type":"boolean","default":False,"x-ui":{"label":"Put a log on","widget":"button","group":"Fire"}},
+ "style":{"type":"string","enum":["great_hall","brick"],"default":"brick","x-ui":{"label":"Fireplace","hidden":True}},
+ "exposure":{"type":"number","minimum":.2,"maximum":3,"default":1,"x-ui":{"label":"Exposure","group":"Picture"}},
+ "lift":num("Lift",group="Calibration/Flame motion"),"rim":num("Rim",group="Calibration/Colour"),"seed":{"type":"integer","default":-1,"x-ui":{"label":"Seed"}}}
+sett={"fire_size":num("Fire size",ends=["Embers","Roaring"]),"crackle":num("Sparks",.4),
+ "time":{"type":"string","enum":["follow","set"],"default":"follow","x-ui":{"label":"Changes by time of day","switch":{"on":"follow","off":"set"}}},
+ "hour":{"type":"number","minimum":0,"maximum":24,"default":12,"x-ui":{"label":"Hour","step":1,"when":{"time":"set"}}},
+ "wood":{"type":"string","enum":["oak","birch","apple_wood","ash","pine"],"default":"oak","x-ui":{"label":"Wood"}},
+ "smoke":{"type":"string","enum":["low","mid","high"],"default":"low","x-ui":{"label":"Smoke"}},
+ "add_log":{"type":"boolean","default":False,"x-ui":{"label":"Put a log on","widget":"button"}}}
+names=[("log-fire","Log fire"),("log-fire-great-hall","Log fire, great hall"),("log-fire-victorian","Log fire, Victorian grate"),("log-fire-palace","Log fire, marble chimneypiece"),("log-fire-bonfire","Bonfire")]
+tags={"auto":False,"modes":["fireside"]}
+cat={"sources":[{"name":"log_fire","label":"Log fire","schema":{"type":"object","properties":plug}}],"transitions":[],"profiles":{},
+ "presets":{"scenes":{n:{"label":l,"source":"log_fire","params":{},"tags":tags,"settings":(sett if n!="log-fire-bonfire" else {"fire_size":num("Bonfire size")})} for n,l in names},"transitions":{}}}
+lib={"rev":"1","features":[],"sources":{"log_fire":{"label":"Log fire","basic":{}}},"scenes":[{"name":n,"label":l,"source":"log_fire","tags":tags,"in_auto":False,"thumb":None} for n,l in names],"transitions":[],"effects":[],"palettes":[]}
+S={"scene":"log-fire","store":{},"log":[],"refuse":False}
+def status():
+    s=copy.deepcopy(st); s["mode"]["current"]=S.get("mode",cur); 
+    if not OLD: s["scene_settings"]=S["store"]
+    v=s["screens"]["vj"]; v["desired"]={"live":{"scene":S["scene"],"auto":False}}; v["observed"].update(layer="live",phase="live",session="s1")
+    return s
+def handle(route):
+    q=route.request; u=q.url; p=u.split("127.0.0.1:3999")[-1].split("?")[0]; m=q.method
+    J=lambda o,c=200: route.fulfill(status=c,content_type="application/json",headers={"access-control-allow-origin":"*","access-control-allow-headers":"*","access-control-allow-methods":"*"},body=json.dumps(o))
+    if m=="OPTIONS": return J({})
+    b=q.post_data_json if m!="GET" and q.post_data else None
+    if m!="GET": S["log"].append((m,p,b))
+    if p=="/api/v1/status": return J(status())
+    if p=="/api/v1/modes": return J(modes)
+    if p=="/api/v1/catalog": return J(cat)
+    if p=="/api/v1/library": return J(lib)
+    if p=="/api/v1/room/describe": return J(desc)
+    if p=="/healthz": return J({"ok":True})
+    if p.startswith("/api/v1/scenes/"):
+        if S["refuse"]: return J({"error":"bad_value","detail":"no"},400)
+        sc=p.split("/")[4]; cur_=S["store"].setdefault(sc,{})
+        if b.get("reset"): S["store"].pop(sc)
+        else: cur_.update({k:v for k,v in b["set"].items() if k!="add_log"})
+        return J({"scene":sc,"values":S["store"].get(sc,{})})
+    if p.endswith("/cue"): S["scene"]=b["to"]; return J({"cue_id":"c"})
+    if "/sessions/s1" in p or p.endswith("/look"): return J({"session":"s1","screen":"vj","current_scene":S["scene"],"room":{"id":"studio","role":"leader"},"auto":{"enabled":False},"fx":{"stack":[]},"direction":{}})
+    return J({"error":"not_found"},404)
+with sync_playwright() as pw:
+    b=pw.chromium.launch(args=["--disable-gpu"]); 
+    pg=b.new_page(viewport={"width":360,"height":780},device_scale_factor=2)
+    errs=[]; pg.on("pageerror",lambda e:errs.append(str(e))); 
+    pg.route(lambda u: "5199" not in u or ("/api/" in u and "/src/" not in u), handle)
+    pg.route_web_socket(lambda u:"5199" not in u,lambda w:w.close())
+    pg.goto("http://127.0.0.1:5199/room?room=http://127.0.0.1:3999",wait_until="domcontentloaded",timeout=120000)
+    P=pg.get_by_test_id("mode-panel"); P.wait_for(timeout=40000); pg.wait_for_timeout(1500)
+    if OLD:
+        pg.screenshot(path=OUT/"old.png",full_page=True); print("settings in the panel", P.locator("[data-param]").count(), "scenes", P.get_by_role("radio").count())
+        pg.locator("[data-testid=fold-screens] h2 button").click(); pg.get_by_test_id("more-vj").click(); pg.get_by_test_id("settings-vj").get_by_role("button").first.click(); pg.wait_for_timeout(2000)
+        c=pg.get_by_test_id("settings-vj"); S["log"].clear(); c.locator("[data-param=fire_size] [role=slider]").first.focus(); pg.keyboard.press("ArrowRight"); pg.wait_for_timeout(900)
+        print("the card sent", S["log"]); print("errors",errs, "pictures", OUT); b.close(); sys.exit(1 if errs else 0)
+    P.screenshot(path=OUT/"1.png")
+    print("overflow", pg.evaluate("document.documentElement.scrollWidth"), "look open", pg.locator("[data-testid=fold-look] h2 button").get_attribute("aria-expanded"))
+    print("small", pg.evaluate("""[...document.querySelectorAll('[data-testid=mode-panel] button, [data-testid=mode-panel] select')].map(e=>[e.textContent.slice(0,20),Math.round(e.getBoundingClientRect().height)]).filter(x=>x[1]<44)"""))
+    P.locator("[data-param=fire_size] [role=slider]").focus(); 
+    for _ in range(6): pg.keyboard.press("ArrowRight")
+    P.get_by_role("switch").click(); P.get_by_role("button",name="Put a log on").click()
+    pg.wait_for_timeout(700); P.locator("[data-target='ambience.fire'] button").first.click(); P.screenshot(path=OUT/"2.png")
+    print("hour row", P.locator("[data-param=hour]").count(), "log btn disabled", P.get_by_role("button",name="Put a log on").is_disabled()); print(S["log"]); S["log"].clear()
+    pg.wait_for_timeout(2800); print("rested", P.get_by_role("button",name="Put a log on").is_enabled())
+    S["refuse"]=True; P.locator("select").first.select_option("2"); pg.wait_for_timeout(600); P.screenshot(path=OUT/"3.png"); print("reverted to", P.locator("select").first.input_value()); S["refuse"]=False
+    P.get_by_role("button",name="Reset").click(); pg.wait_for_timeout(2500); print("reset", S["store"], P.get_by_role("button",name="Reset").count())
+    S["store"]["log-fire"]={"fire_size":.83}
+    # the screen card
+    f=pg.locator("[data-testid=fold-screens] h2 button"); f.click(); pg.get_by_test_id("more-vj").click(); pg.get_by_test_id("settings-vj").get_by_role("button").first.click(); pg.wait_for_timeout(2500)
+    c=pg.get_by_test_id("settings-vj"); c.screenshot(path=OUT/"4.png"); print("card params",[x.get_attribute("data-param") for x in c.locator("[data-param]").all()])
+    print("card size", c.locator("[data-param=fire_size] input").input_value())
+    S["log"].clear(); P.get_by_role("radio",name="Bonfire").click(); pg.wait_for_timeout(100); P.screenshot(path=OUT/"5.png"); pg.wait_for_timeout(3500); P.screenshot(path=OUT/"6.png"); print(S["log"], P.get_by_role("radio",checked=True).all_inner_texts())
+    S["mode"]="singalong"; pg.wait_for_timeout(3500); print("karaoke", P.count(), pg.get_by_test_id("karaoke-block").count()); 
+    print("errors",errs, "pictures", OUT); b.close()
+    sys.exit(1 if errs else 0)

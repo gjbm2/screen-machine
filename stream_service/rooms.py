@@ -229,7 +229,12 @@ def degrade_floor(peers: list) -> tuple[tuple, Optional[str]]:
     return steps, f"in step with {who[0]}" + (f" ({who[1]})" if who[1] else "")
 
 
-def room_body(spec: Any) -> Any:
-    """The leader's scene as a spec this screen resolves and fits for itself (its own GPU's render_scale)."""
+def room_body(spec: Any, presets: Any = None) -> Any:
+    """The leader's scene as a spec this screen resolves and fits for itself (its own GPU's render_scale).
+    ``presets``: the leader is held on it (its director off), so its settings come too, as they are set there."""
     from .sessions import spec_body
-    return {"preset": spec.preset} if spec.preset else spec_body(spec)
+    if not spec.preset:
+        return spec_body(spec)
+    settings = (presets.scenes.get(spec.preset) or {}).get("settings") if presets is not None else None
+    params = {k: spec.bindings.get(k, spec.params[k]) for k in settings or () if k in spec.params and k != "render_scale"}
+    return {"preset": spec.preset, "params": params} if params else {"preset": spec.preset}

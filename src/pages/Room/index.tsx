@@ -1,7 +1,7 @@
 // /room: the room's control panel (AV_PROGRAMME §5), used mostly from a phone on
 // the house Wi-Fi. Layout A (owner, 24 Oct: "too much going on today and not enough folded away"): the header (its
 // status line says what the room is doing: "Normal · art on all 3 screens · lights off · nothing playing"), the modes
-// with Auto above them, then the folds (Section.tsx), each one line with its summary while closed, so the closed page
+// with Auto above them, the mode's own panel (ModePanel.tsx: its scenes and their settings), then the folds (Section.tsx), each one line with its summary while closed, so the closed page
 // reads as an overview. From 1024 px two columns (owner, 25 Oct: space pass): the modes and Look on the left, the rest
 // on the right, the player under both:
 //   Look         who is choosing; Calmer · Wilder, Describe it, the palette (MusicCard.tsx DirectorControls) and, while
@@ -16,8 +16,8 @@
 // and the dock at the bottom (the app's player). Each fold ends with its "… settings ›" link (/settings#<group>).
 //
 // What is open (ia, 24 Oct): the person's taps are remembered per fold; on top of that, when the room changes mode
-// while the page is open, Look opens for a mode that puts the screens live, Lights for one where only the lamps
-// follow the music, and Piano for the mode Auto starts when the piano plays (each closes again on leaving); a
+// while the page is open, Look opens for a mode that puts the screens live (not one that holds a scene: its panel
+// leads), Lights for one where only the lamps follow the music, and Piano for the mode Auto starts when the piano plays (each closes again on leaving); a
 // recording starting anywhere opens Piano. Fold order never changes. Everything technical sits behind the menu
 // button or a screen's "More".
 //
@@ -55,6 +55,8 @@ import { SessionRecord, sessionSummary, useSession } from "./SessionRecord";
 import { Header } from "./Header";
 import { MenuSheet } from "./MenuSheet";
 import { ModeEditor } from "./ModeEditor";
+import { ModePanel } from "./ModePanel";
+import { modeHoldsScene, panelRooms, presetName } from "./panelData";
 import { ModeSwitcher } from "./ModeSwitcher";
 import { AutoRow, directorWords, DirectorControls, ListeningPanel, listeningWords, useShowFeed, useShowState } from "./MusicCard";
 import { DirectorWhy } from "./DirectorWhy";
@@ -382,10 +384,10 @@ export default function RoomPage() {
     if (seenMode.current === current) return;
     seenMode.current = current;
     const shows = modeShows(room.modes[current]);
-    setFold("look", shows.screens);
+    setFold("look", shows.screens && !modeHoldsScene(room.modes[current], room.library));
     setFold("lights", shows.lamps && !shows.screens);
     setFold("piano", pianoModes.has(current) || recorder.recording);
-  }, [current, room.modes, pianoModes, recorder.recording]);
+  }, [current, room.modes, room.library, pianoModes, recorder.recording]);
   const wasRecording = useRef(recorder.recording);
   useEffect(() => {
     if (recorder.recording && !wasRecording.current) setFold("piano", true);
@@ -405,6 +407,7 @@ export default function RoomPage() {
         library={room.library}
         subscribeStream={room.subscribeStream}
         api={room.api}
+        sceneSettings={status?.scene_settings}
         connected={connected}
         streamReachable={status?.stream_service?.reachable}
         inModeChange={modeBusy.has(id)}
@@ -501,6 +504,12 @@ export default function RoomPage() {
                 {(slots) => {
                   const cards = liveSpecs.map((sp) => slots[sp.room.id]?.card).filter(Boolean);
                   const byHand = liveSpecs.some((sp) => slots[sp.room.id]?.scenesByItself === false);
+                  // the renderer's word for what is on, else what the room asked for
+                  const held = panelRooms(
+                    liveSpecs,
+                    (r, id) => presetName(slots[r]?.scenes[id] ?? liveOf(status.screens?.[id] ?? {})?.scene),
+                    room.library,
+                  );
                   return (
                     <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-8">
                       <div data-testid="room-col-modes">
@@ -559,6 +568,19 @@ export default function RoomPage() {
                             </div>
                           ))}
                         </section>
+                        <ModePanel
+                          api={room.api}
+                          rooms={held}
+                          refresh={(r) => slots[r]?.refresh()}
+                          catalog={room.catalog}
+                          describe={describe}
+                          status={status}
+                          mode={current ? room.modes?.[current] : undefined}
+                          zones={zones.map((z) => ({ zone: z, mode: z.mode?.current ? zoneModes[z.room]?.[z.mode.current] : undefined }))}
+                          connected={connected}
+                          addLog={room.addLog}
+                          reportError={room.reportError}
+                        />
                         <div className="mt-5 border-t border-stone-200/80 lg:border-b">
                           <Section
                             id="look"
@@ -568,7 +590,7 @@ export default function RoomPage() {
                                 ? "Nothing follows the look right now"
                                 : [director.summary, byHand ? "scenes picked by you" : null].filter(Boolean).join(" · ")
                             }
-                            defaultOpen={anyLive}
+                            defaultOpen={anyLive && !held.length}
                             foot={
                               <>
                                 <Link to={settingsUrl("look")} className={FOOT_LINK}>

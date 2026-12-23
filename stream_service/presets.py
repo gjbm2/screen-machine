@@ -14,6 +14,8 @@ Scene params (preset or override) may hold bindings instead of values (modulatio
 ``effects``: a list of up to 4 effect specs attached to the scene (they transition with it); a spec's list
 replaces the preset's (``[]`` removes it).  When a spec names a bare plug-in (or a preset that does not set a
 param), the class's ``default_bindings`` apply (effects: ``pulse <- beat``).
+A scene preset may carry ``settings`` (scene_settings.py): its own settings, which patch the plug-in's params or add
+new ones for that scene alone.  The catalogue serves them resolved, for every scene a mode is held on.
 A preset may carry ``tags`` (tags.py): the director picks by them.  Invalid tags are dropped with a log line,
 and tag words outside config/live/vocab.yaml are listed in ``errors``; the preset itself stays usable by name.
 
@@ -34,12 +36,13 @@ from typing import Any, Optional
 import yaml
 
 from . import binding as binding_v2
+from . import scene_settings
 from .mappings import Mappings
 from .music_feed import ResponseFile
 from .modulation import parse_binding, split_bindings
 from .piano import PIANO_SIGNALS
 from .plugins import Registry
-from .plugins.base import ParamError, is_bindable, repaints_colour
+from .plugins.base import ParamError, is_bindable, release_buttons, repaints_colour, validate_params
 from .tag_overlay import TagOverlay
 from .tags import TagError, Vocab, unknown_words, validate_tags
 
@@ -220,9 +223,46 @@ class Presets:
         else:
             tags, p = ov.apply(kind, name, entry.get(KIND_KEY[kind]), entry.get("tags"), words, authored)
             out = entry if tags is entry.get("tags") else {**entry, "tags": tags}
+            if kind == "scene" and "settings" not in out and scene_settings.is_held(out):
+                out = {**out, "settings": self._basic_settings(out)}
         cache[(kind, name)] = (entry, authored, ov.plugins, ov.presets, words, out, p)
         probs += p
         return out
+
+    def _basic_settings(self, entry: dict) -> dict:
+        """The settings of a held scene that names none: its plug-in's basic params, at the scene's own values."""
+        cls = self.registry.sources.get(entry["source"])
+        if cls is None:
+            return {}
+        props = cls.param_props()
+        try:
+            base = cls.validate(split_bindings(props, entry["params"])[0])
+        except ParamError:           # (a kept preset, its file unreadable, of a plug-in that has since changed)
+            return {}
+        return scene_settings.resolve(props, base, scene_settings.basics(props))[0]
+
+    @staticmethod
+    def _own_settings(cls: type, params: dict, entry: dict, name: str, errs: list) -> tuple[dict, dict]:
+        """(params, {"settings": resolved} or {}) of a scene preset; raises ParamError for a bad plug-in param, as
+        ever.  A bad settings entry goes to ``errs`` and is left out, with any value the preset gives it."""
+        props, declared = cls.param_props(), entry.get("settings")
+        own = {k: v for k, v in params.items() if k not in props and isinstance(declared, dict) and k in declared}
+        params = {k: v for k, v in params.items() if k not in own}
+        base = cls.validate(split_bindings(props, params)[0])
+        if declared is None:
+            return params, {}
+        settings, bad = scene_settings.resolve(props, base, declared, own)
+        errs += [f"scene preset {name}: {b}" for b in bad]
+        if not isinstance(declared, dict):
+            return params, {}
+        return {**params, **{k: settings[k]["default"] for k in own if k in settings}}, {"settings": settings}
+
+    def scene_props(self, preset: Optional[str], cls: type) -> dict:
+        """The params a scene takes: its plug-in's, and for a preset with settings, its own (that scene only)."""
+        entry = self.scenes.get(preset) if preset else None
+        props = cls.param_props()
+        return props if entry is None or entry["source"] != cls.name else \
+            scene_settings.scene_props(props, entry.get("settings"))
 
     # -- plug-in presets: <id>.presets.yaml next to the plug-in, else an automatic one ----------------------
     _SIG_MAP = {"energy": "activity_slow", "activity": "activity", "beat": "beat", "pulse": "pulse", "level": "level",
@@ -351,11 +391,14 @@ class Presets:
                             continue
                         if self._generic(b):
                             generic.append(k)
+                extra: dict = {}
                 if kind == "transition":
                     cls.validate(params)
+                elif kind == "scene":
+                    params, extra = self._own_settings(cls, params, e, pname, errs)
                 else:
                     cls.validate(split_bindings(props, params)[0])
-                entry = {"label": str(e.get("label") or pname), key: name, "params": params, "auto": True,
+                entry = {"label": str(e.get("label") or pname), key: name, "params": params, "auto": True, **extra,
                          **({"generic": generic} if generic else {})}
                 if kind == "effect":
                     entry["stage"] = getattr(cls, "stage", "stylise")
@@ -371,7 +414,7 @@ class Presets:
         return out, errs
 
     # -- config/live files ------------------------------------------------------
-    def _validate_entry(self, kind: str, name: str, entry: Any) -> dict:
+    def _validate_entry(self, kind: str, name: str, entry: Any, errs: Optional[list] = None) -> dict:
         key = KIND_KEY[kind]
         if not isinstance(entry, dict) or not isinstance(entry.get(key), str):
             raise ParamError("bad_spec", f"needs a '{key}' name")
@@ -381,7 +424,8 @@ class Presets:
         out = {"label": str(entry.get("label") or name), key: entry[key], "params": params}
         if kind == "scene":
             cls = self.registry.source(entry[key])
-            cls.validate(split_bindings(cls.param_props(), params)[0])
+            out["params"], extra = self._own_settings(cls, params, entry, name, [] if errs is None else errs)
+            out.update(extra)
             if entry.get("effects") is not None:
                 fx = entry["effects"]
                 if not isinstance(fx, list):
@@ -417,7 +461,7 @@ class Presets:
         tag_errors: list[str] = []
         for name, entry in raw.items():
             try:
-                out[str(name)] = item = self._validate_entry(kind, str(name), entry)
+                out[str(name)] = item = self._validate_entry(kind, str(name), entry, tag_errors)
                 if entry.get("tags") is not None:
                     try:
                         item["tags"] = tags = validate_tags(entry["tags"])
@@ -455,11 +499,11 @@ class Presets:
         if entry is None or entry["source"] != spec.source:
             return {}, {}
         cls = self.registry.source(spec.source)
-        props = cls.param_props()
+        props = self.scene_props(spec.preset, cls)
         plain, bindings = split_bindings(props, entry["params"])
         bindings = self._layer("scene", cls, props, spec.preset, entry, bindings,
                                default_bindings_for(cls, props, set(entry["params"])))
-        return cls.validate(plain), bindings
+        return release_buttons(props, validate_params(props, plain)), bindings
 
     # -- the music mappings over a preset's own bindings (mappings.py) ----------------------------------------
     def _layer(self, kind: str, cls: type, props: dict, preset: Optional[str], entry: Optional[dict],
@@ -520,21 +564,21 @@ class Presets:
             if entry is None:
                 raise ParamError("unknown_preset", f"unknown scene preset {preset!r} (known: {sorted(self.scenes)})")
             cls = self.registry.source(entry["source"])
-            props = cls.param_props()
+            props = self.scene_props(preset, cls)
             plain, bindings = split_bindings(props, entry["params"])
-            base = cls.validate(plain)
+            base = validate_params(props, plain)
             bindings = self._layer("scene", cls, props, preset, entry, bindings,
                                    default_bindings_for(cls, props, set(entry["params"])))
             plain, bindings = split_bindings(props, overrides, bindings)
             fx = spec["effects"] if fx_given else entry.get("effects") or []
-            return SceneSpec(cls.name, cls.validate(plain, base=base), preset, entry["label"], bindings,
-                             self.resolve_effects(fx))
+            params = release_buttons(props, validate_params(props, plain, base=base))    # (never lit with a press)
+            return SceneSpec(cls.name, params, preset, entry["label"], bindings, self.resolve_effects(fx))
         cls = self.registry.source(source)
         props = cls.param_props()
         bindings = self._layer("scene", cls, props, None, None, {}, default_bindings_for(cls, props, set()))
         plain, bindings = split_bindings(props, overrides, bindings)
         fx = (spec.get("effects") or []) if fx_given else []
-        return SceneSpec(cls.name, cls.validate(plain), None, cls.label or cls.name, bindings,
+        return SceneSpec(cls.name, release_buttons(props, cls.validate(plain)), None, cls.label or cls.name, bindings,
                          self.resolve_effects(fx))
 
     def resolve_effects(self, specs: Any) -> tuple:
