@@ -62,6 +62,7 @@ import zlib
 
 import numpy as np
 
+import smconfig
 from stream_service.gpu import raw_module
 from stream_service.plugins.base import Source
 
@@ -6515,7 +6516,8 @@ void lf_comp(const h4* __restrict__ g0, const h4* __restrict__ g1, const h4* __r
         const float ex = P[P_AX0 + l] * X + P[P_BX0 + l], ey = P[P_AY0 + l] * Y + P[P_BY0 + l];
         if (ex <= 0.f || ex >= (float)EW || ey <= 0.f || ey >= (float)EH) continue;
         const float vis = slice_vis(gv, zl_of(l)) * smooth(0.f, P[P_EDGE] * EW, fminf(ex, EW - ex))
-                        * smooth(0.f, 0.05f * EH, ey);
+                        * smooth(0.f, 0.05f * EH, ey)
+                        * smooth(0.f, 0.022f / DOMH * EH, EH - ey);          // (thinning out to the ground, not cut off at it)
         if (vis <= 0.f) continue;
         // (no emission is read where nothing glows in the blocks the read would take: it is nought there)
         float4 e = make_float4(0.f, 0.f, 0.f, 0.f);
@@ -7569,6 +7571,62 @@ def _ring_pieces(r: dict) -> list:
 
 
 _CC_OPTS = ("--std=c++14", "--use_fast_math")
+
+
+def _across(screens: list[str]) -> list[str]:
+    """A room's screens from left to right as they are looked at: by where the Room map has them (a Lab screen stands
+    where its ``live.fixture`` does); if it does not say for every one, as rooms.json lists them."""
+    try:
+        def read(name: str) -> dict:
+            p = smconfig.path("lights", name)
+            return (smconfig.read_data(p) or {}) if p.is_file() else {}
+        put = smconfig.deep_merge(read("space.added.yaml"), read("space.yaml")).get("appliances") or {}
+        fix = smconfig.deep_merge(read("fixtures.added.yaml"), read("fixtures.yaml")).get("fixtures") or {}
+        tv = {f["screen"]: n for n, f in fix.items() if isinstance(f, dict) and f.get("type") == "sm-screen" and f.get("screen")}
+        at = {}
+        for d in smconfig.destinations():
+            pl = put.get((d.get("live") or {}).get("fixture") or tv.get(d["id"])) if d["id"] in screens else None
+            if pl:
+                right = np.cross(np.asarray(pl["plane"]["up"], float), np.asarray(pl["plane"]["normal"], float))
+                at[d["id"]] = float(right @ np.asarray(pl["at"], float))
+        if len(at) == len(screens):
+            return sorted(screens, key=at.get)
+    except Exception as e:  # noqa: BLE001 - the picture never waits on the Room map
+        log.warning("log_fire: the Room map does not say where the screens hang (%s)", e)
+    return list(screens)
+
+
+def mirrored(screen: str | None) -> bool:
+    """Two screens in one room (owner, 23 Dec: "the fireplaces probably need to be h-flipped ... one of them ... else the
+    set up looks too similar across the two screens"): the left one is drawn mirrored, so the two face each other."""
+    if not screen:
+        return False
+    try:
+        for r in smconfig.rooms().values():
+            row = [x for x in r.get("screens") or [] if isinstance(x, str)]
+            if screen in row and len(row) > 1:
+                return _across(row).index(screen) % 2 == 0
+    except Exception as e:  # noqa: BLE001
+        log.warning("log_fire: no rooms to go by (%s): not mirrored", e)
+    return False
+
+
+def _mirror_src() -> str:
+    """The three kernels that write the output, writing each row from its other end: the same text, a module of its own
+    (a second to build), so the mirrored picture costs nothing and the big kernels are the same ones."""
+    out = []
+    for name in ("lf_up2", "lf_fin2", "lf_fin"):
+        i = _SRC.index(f"void {name}(")
+        t = 'extern "C" __global__\n' + _SRC[i:_SRC.index("\n}\n", i) + 3]
+        for a, b, n in {"lf_up2": (("(2 * w) + 2 * x;", "(2 * w) + 2 * (w - 1 - x);", 1), ("o[0] =", "o[@] =", 2), ("o[1] =", "o[0] =", 2), ("o[@] =", "o[1] =", 2)),
+                        "lf_fin2": (("uchar4* o = dst + at;", "uchar4* o = dst + (size_t)(2 * y) * W2 + 2 * (w - 1 - x);", 1),
+                                    ("LF_FIN(o[0],", "LF_FIN(o[@],", 1), ("LF_FIN(o[1],", "LF_FIN(o[0],", 1), ("LF_FIN(o[@],", "LF_FIN(o[1],", 1),
+                                    ("LF_FIN(o[W2],", "LF_FIN(o[@],", 1), ("LF_FIN(o[W2 + 1],", "LF_FIN(o[W2],", 1), ("LF_FIN(o[@],", "LF_FIN(o[W2 + 1],", 1)),
+                        "lf_fin": (("    dst[at] = ", "    dst[(size_t)y * W + (W - 1 - x)] = ", 1),)}[name]:
+            assert t.count(a) == n, (name, a, t.count(a))
+            t = t.replace(a, b)
+        out.append(t)
+    return "\n".join(out)
 _AHEAD = {"started": False}
 
 
@@ -8078,6 +8136,10 @@ class LogFire(Source):
             self.k["lf_gbuf"] = mod.get_function("lf_gbuf_fp")
             self.k["lf_gbuf_r"] = mod.get_function("lf_gbuf_fp_r")
             self.k["lf_gbuf_q"] = mod.get_function("lf_gbuf_fp_q")
+        self.mirror = mirrored(getattr(ctx, "screen", None))
+        if self.mirror:
+            mm = raw_module(_mirror_src(), _CC_OPTS)
+            self.k.update({n: mm.get_function(n) for n in ("lf_up2", "lf_fin2", "lf_fin")})
         _build_ahead(ctx)                                # (the other fireplaces' kernels, in the background)
 
         self.va = cp.zeros((NL * VH, VW, 2), f32)
@@ -10136,5 +10198,7 @@ class LogFire(Source):
             launch_2d(k["lf_up2"], w, h, (self.buf, out, np.int32(w), np.int32(h)))
         else:
             present(self.ctx, self.buf, out)
+            if self.mirror:
+                out[...] = out[:, ::-1].copy()
         self._detail_step(dt)
         self._frame_times(True)

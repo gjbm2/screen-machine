@@ -44,6 +44,12 @@ shadow mapping doesn't map physical sense"; "great hall walls ... lit too evenly
 - **The stove and the great hall** (owner, 23 Dec: "the stove surround is a bit dark and the stone surround of the great
   hall is a bit cave-like"; the rest "ok"): a ceiling light stands before the stove, and its `room` has a `brightest` of
   its own; the hall is sawn limestone in courses (`floor_tiles_02`, its joints cut deeper: `DEEPER` in make_scans.py).
+- **Two screens in one room are a pair** (owner, 23 Dec: "the fireplaces probably need to be h-flipped ... one of them"):
+  the left one (`mirrored`: by the Room map, else rooms.json's order) is written out mirrored by the last kernel, at no
+  cost (`_mirror_src`: a small module of its own, so the big kernels stay the same ones).
+- **A slice of gas or smoke thins out over its last 2 cm to the ground** (it was cut off there: a hard pale line under
+  the front log). `lf_comp` is 3.2 ms on an idle P4000; reading its lights once a block, or leaving out the faint ones,
+  made it slower.
 - **Judge a still settled.** The exposure takes 20 s (`SURR_ADAPT_S`) to come up; a picture two seconds in is too dark.
 - **Loading.** A fireplace loads only the scans it shows (`_scans_for`; 45 MB each on the GPU), four at a time. All of
   them one after another took 6 s in the render loop, whose limit is 10 s.
