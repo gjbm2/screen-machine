@@ -439,6 +439,8 @@ async def main(opts) -> None:
 
 
 if __name__ == "__main__":
+    import smconfig.devices
+    smconfig.devices.real("aquarium")          # it may reach the house (smconfig/devices.py)
     options = config.parse()
     logging.basicConfig(stream=sys.stderr, level=options.log_level, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     asyncio.run(main(options))

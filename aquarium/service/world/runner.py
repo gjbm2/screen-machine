@@ -230,4 +230,6 @@ def child_main() -> None:
 
 
 if __name__ == "__main__":
+    import smconfig.devices
+    smconfig.devices.real("aquarium")          # started by the live service (smconfig/devices.py)
     child_main()
