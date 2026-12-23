@@ -1,0 +1,8 @@
+# ~/.venvs/sm-aquarium (Python 3.12): the service, the world simulation and most of aquarium/tools
+aiohttp
+numpy
+scipy
+pillow
+trimesh
+PyYAML
+pytest

@@ -30,7 +30,7 @@ import { DetailsSwitch, LiveDetails, TransitionDetails } from "./LiveDetails";
 import { Snapshots } from "./Snapshots";
 import { CARD_CLASS } from "./theme";
 import { TEXT_CLASSES } from "./tones";
-import type { Catalog, Library, ScreenStatus } from "./types";
+import type { Catalog, Library, Params, ScreenStatus } from "./types";
 import { useLiveLook } from "./useLiveLook";
 import type { NewLogEntry, StreamEvent } from "./useRoomConnection";
 import { liveOf, useScreenControls } from "./useScreenControls";
@@ -45,6 +45,8 @@ export interface ScreenCardProps {
   library: Library | null;
   subscribeStream: (fn: (e: StreamEvent) => void) => () => void;
   api: RoomApi;
+  /** status.scene_settings: the values the room keeps for each scene. */
+  sceneSettings?: Record<string, Params>;
   connected: boolean;
   streamReachable: boolean | undefined;
   /** A running mode change still has a step for this screen (it is the one taking it live or back). */
@@ -67,6 +69,7 @@ export const ScreenCard = memo(function ScreenCard({
   library,
   subscribeStream,
   api,
+  sceneSettings,
   connected,
   streamReachable,
   inModeChange = false,
@@ -76,7 +79,7 @@ export const ScreenCard = memo(function ScreenCard({
   addLog,
   reportError,
 }: ScreenCardProps) {
-  const sc = useScreenControls({ screenId, screen, catalog, api, connected, addLog, reportError });
+  const sc = useScreenControls({ screenId, screen, catalog, api, sceneSettings, connected, addLog, reportError });
   const [open, setOpen] = useState(focused);
   useEffect(() => {
     if (focused) setOpen(true);

@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dropIndex, insertIndex, moved, parts, playNextIndex, queuedCounts, whereOf, type QueueState } from "./queueView.ts";
+import { dropIndex, insertIndex, moved, parts, playNextIndex, queuedCounts, songsToCome, whereOf, type QueueState } from "./queueView.ts";
 
 const q = (names: string) => names.split("").map((c) => ({ qid: `q${c}`, song_id: `s${c.toLowerCase()}` }));
 const state = (names: string, sung: number | undefined, playerState: string, qid: string | null = null, stop?: string): QueueState =>
@@ -14,6 +14,17 @@ test("the three parts come from the server's count", () => {
   assert.deepEqual(parts(state("abcd", 2, "stopped")), { sung: 2, on: null, top: 2 });
   assert.deepEqual(parts(state("abcd", 4, "stopped")), { sung: 4, on: null, top: 4 });
   assert.deepEqual(parts(state("", 0, "stopped")), { sung: 0, on: null, top: 0 });
+});
+
+test("the songs to come leave out the sung, the one on, and the Pause and End show entries", () => {
+  const ids = (st: QueueState) => songsToCome(st).map((e) => e.qid);
+  assert.deepEqual(ids(state("abcd", 1, "playing")), ["qc", "qd"]);
+  assert.deepEqual(ids(state("abcd", 1, "stopped")), ["qb", "qc", "qd"]);
+  assert.deepEqual(ids(state("abcd", 4, "stopped")), []);
+  assert.deepEqual(ids(state("abcd", 3, "paused")), []);
+  const withPause = state("abc", 0, "playing");
+  withPause.queue.splice(1, 0, { qid: "pause", song_id: null });
+  assert.deepEqual(ids(withPause), ["qb", "qc"]);
 });
 
 test("a count that makes no sense is held inside the queue", () => {

@@ -1,0 +1,12 @@
+# auto: false: the art director never picks it for music. The Aquarium mode names it.
+# No bindings: the reef lives on its own clock, not to the beat.
+aquarium-reef:
+  label: Aquarium, coral reef
+  source: aquarium
+  params: {exhibit: reef}
+  settings:                      # what the Room page shows for this view, in order (CONVENTIONS.md)
+    time: {label: Changes by time of day, switch: {on: auto, off: set}}
+    daylight: {when: {time: set}}
+  tags:
+    auto: false
+    modes: [aquarium]

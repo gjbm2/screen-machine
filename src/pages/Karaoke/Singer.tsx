@@ -11,7 +11,7 @@
 //   unsung; closing it adds nothing. It remembers its names on this phone, so whoever adds from their own
 //   phone sets them once; whoever adds for others taps each song's names from tonight's. Every song added from this
 //   page carries them (singersNow()).
-// - SingerTag: a queue entry's singers, tapped to change them (NamePicker in a dialog).
+// - SingerTag: a queue entry's singers, tapped to change them (NamePicker in a dialog); without onChange, read only.
 // Small on a phone (owner, 27 Nov: "you may need to make fonts slightly smaller for mobile display"), sm: and up as
 // the rest of the panel.
 
@@ -746,19 +746,39 @@ export function SingerAsk({ names }: { names: string[] }) {
 
 export function SingerTag({
   singers,
-  names,
+  names = [],
   onChange,
 }: {
   singers: string[];
-  names: string[];
-  onChange: (names: string[]) => void;
+  names?: string[];
+  onChange?: (names: string[]) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<string[]>(singers);
   const close = (save: boolean) => {
     setOpen(false);
-    if (save && draft.join("\n") !== singers.join("\n")) onChange(draft);
+    if (save && draft.join("\n") !== singers.join("\n")) onChange?.(draft);
   };
+  const look = cn(
+    "mr-0.5 flex max-w-[5.5rem] items-center gap-1 rounded-full px-1.5 py-0.5 text-xs sm:mr-1 sm:max-w-[8rem] sm:px-2 sm:py-1 sm:text-sm",
+    singers.length
+      ? "bg-primary/10 font-medium text-foreground"
+      : "text-muted-foreground/70 hover:text-foreground",
+  );
+  const face = (
+    <>
+      <MicVocal className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden />
+      {singers.length > 0 && (
+        <span className="truncate">{namesText(singers)}</span>
+      )}
+    </>
+  );
+  if (!onChange)
+    return singers.length ? (
+      <span className={look} title={namesText(singers)}>
+        {face}
+      </span>
+    ) : null;
   return (
     <>
       <button
@@ -772,17 +792,9 @@ export function SingerTag({
             ? `Sung by ${namesText(singers)}: change`
             : "Who sings this?"
         }
-        className={cn(
-          "mr-0.5 flex max-w-[5.5rem] items-center gap-1 rounded-full px-1.5 py-0.5 text-xs sm:mr-1 sm:max-w-[8rem] sm:px-2 sm:py-1 sm:text-sm",
-          singers.length
-            ? "bg-primary/10 font-medium text-foreground"
-            : "text-muted-foreground/70 hover:text-foreground",
-        )}
+        className={look}
       >
-        <MicVocal className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden />
-        {singers.length > 0 && (
-          <span className="truncate">{namesText(singers)}</span>
-        )}
+        {face}
       </button>
       <Dialog open={open} onOpenChange={(v) => !v && close(true)}>
         <DialogContent

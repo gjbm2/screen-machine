@@ -5,6 +5,7 @@
 import {
   Clapperboard,
   Disc3,
+  Fish,
   Flame,
   FlaskConical,
   House,
@@ -40,6 +41,7 @@ export const MODE_ICONS: Record<string, LucideIcon> = {
   grid: LayoutGrid,
   flask: FlaskConical,
   flame: Flame,
+  fish: Fish,
 };
 
 /** A mode's icon: its own ("icon" in modes.json), else a fitting one guessed from its name and label. */
@@ -51,6 +53,7 @@ export function modeIcon(name: string, def?: { label?: string; icon?: unknown } 
 /** The guess, from words in the mode's name and label, else a neutral one. */
 function guessIcon(name: string, label?: string): LucideIcon {
   const s = `${name} ${label ?? ""}`.toLowerCase().replace(/[-_]/g, " ");
+  if (/\b(aquarium|fish|reef|ocean|sea)\b/.test(s)) return Fish;
   if (/\b(fire|fireside|hearth)\b/.test(s)) return Flame;
   if (/\b(disco|party|dance|club)\b/.test(s)) return PartyPopper;
   if (/\b(music|sonos|piano|tracks?|songs?|listen|radio)\b/.test(s)) return Music;

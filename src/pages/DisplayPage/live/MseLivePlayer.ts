@@ -8,6 +8,8 @@
 //   * play() at playbackRate 1.0 once >= target_buffer_ms is buffered; playbackRate is never changed;
 //   * latency is shed only by a hard jump: buffer > 2x target for 2 s -> currentTime = end - target;
 //   * a hole in the timeline (server drop-to-keyframe) is skipped by seeking to the next range;
+//   * a player that has run dry (REFILL_STALLS stalls in REFILL_WINDOW_MS) pauses once until its target is buffered
+//     again: a stream back at real time never refills it, so it would go on playing from hand to mouth, and jumping;
 //   * teardown frees the decoder: close socket, abort SourceBuffer, removeAttribute('src'), load(), remove.
 //     (Checked on the kiosk 1 Dec: after teardown no <video> is left in the page's heap, Runtime.queryObjects. The
 //     DevTools Media panel/CDP Media domain keeps listing ended players as history: that is not a decoder held.)
@@ -31,6 +33,12 @@ const STATS_MS = 1000;
 // never a playbackRate change. edge_jumps and stalls go out in the stats, so a stall-prone link (powerline) shows.
 const EDGE_HOLD_MS = 900;
 const EDGE_MARGIN_S = 0.07;
+// Run dry: this many stalls in the window -> one pause to refill, then not again for REFILL_EVERY_MS. The pause ends
+// at the target or after REFILL_MAX_MS (under LiveController's STALL_MS), whatever has come by then.
+const REFILL_STALLS = 4;
+const REFILL_WINDOW_MS = 3000;
+const REFILL_EVERY_MS = 10_000;
+const REFILL_MAX_MS = 1500;
 const NO_PROGRESS_MS = 3000;
 const EVICT_KEEP_S = 10;
 
@@ -104,6 +112,9 @@ export class MseLivePlayer {
   private lastAppendAt: number | null = null;
   private lastGrowthAt = performance.now();
   private lastEnd = -1;
+  private stallTimes: number[] = [];
+  private refillSince: number | null = null;
+  private lastRefillAt = -Infinity;
 
   /** play() has been called (the entry cut may happen on the next presented frame). */
   started = false;
@@ -113,6 +124,7 @@ export class MseLivePlayer {
   stalls = 0;
   edgeJumps = 0;
   gapSkips = 0;
+  refills = 0;
   framesReceived = 0;
   bytesReceived = 0;
 
@@ -396,9 +408,30 @@ export class MseLivePlayer {
       const i = b.length - 1;
       if (b.end(i) - b.start(i) >= this.targetS) this.begin(Math.max(b.start(i), b.end(i) - this.targetS));
     }
+    this.endRefill();
     this.evict(false);
     this.pump();
   };
+
+  /** Run dry again and again: hold the picture until the target is buffered (see the player rules). */
+  private maybeRefill(now: number): void {
+    this.stallTimes = this.stallTimes.filter((t) => now - t < REFILL_WINDOW_MS);
+    if (this.stallTimes.length < REFILL_STALLS || this.refillSince !== null || this.targetS <= 0) return;
+    if (now - this.lastRefillAt < REFILL_EVERY_MS) return;
+    this.refillSince = this.lastRefillAt = now;
+    this.stallTimes = [];
+    this.refills++;
+    this.video.pause();
+    this.events.log("live: refilling", { buffered_ms: Math.round(this.bufferedMs()) });
+  }
+
+  private endRefill(): void {
+    if (this.refillSince === null) return;
+    const full = this.bufferedMs() >= this.targetS * 1000;
+    if (!full && performance.now() - this.refillSince < REFILL_MAX_MS) return;
+    this.refillSince = null;
+    void this.video.play().catch(() => undefined);
+  }
 
   private begin(at: number): void {
     const v = this.video;
@@ -469,6 +502,7 @@ export class MseLivePlayer {
       return;
     }
     if (!this.started) return;
+    this.endRefill();
     const v = this.video;
     const b = this.sb.buffered;
     if (!b.length || v.seeking) return;
@@ -515,6 +549,7 @@ export class MseLivePlayer {
           buffered_ms: Math.round(this.bufferedMs()),
           edge_jumps: this.edgeJumps,
           stalls: this.stalls,
+          refills: this.refills,
           ...(this.role ? { role: this.role } : {}),
         }),
       );
@@ -525,7 +560,12 @@ export class MseLivePlayer {
 
   private onWaiting = (): void => {
     // Count stalls once frames are flowing (the start-up `waiting` before the first frame is not one).
-    if (this.started && this.lastPresentedAt !== null && !this.destroyed) this.stalls++;
+    if (this.started && this.lastPresentedAt !== null && !this.destroyed) {
+      this.stalls++;
+      const now = performance.now();
+      this.stallTimes.push(now);
+      this.maybeRefill(now);
+    }
   };
 
   private onVideoError = (): void => {

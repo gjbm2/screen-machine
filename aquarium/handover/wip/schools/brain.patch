@@ -1,0 +1,126 @@
+--- a/aquarium/service/world/brain.py
++++ b/aquarium/service/world/brain.py
+@@ -12,6 +12,7 @@
+ import numpy as np
+ 
+ from aquarium.service.protocol import heading
++from aquarium.service.world.school import SAFE
+ from aquarium.service.world.terrain import SURFACE_Y
+ from aquarium.service.world.water import Drift
+ 
+@@ -29,6 +30,8 @@
+         self.bites = np.zeros(n, int)
+         self.bold = rng.uniform(0.0, 0.4, n)
+         self.guest_until = np.full(n, np.inf)               # a visitor that has stopped to feed goes at this time
++        self.cover, self.peek = np.zeros((n, 3)), np.zeros(n, bool)     # where it dives to; on its way out again
++        self.shift: dict[int, tuple] = {}                   # a group that has slid off: (until when, which way, its middle)
+         self.client = -1                                    # who is at the cleaning station, or on the way
+         self.groups = [np.flatnonzero(w.cast.group == g) for g in range(w.cast.group.max() + 1)]
+         self.places: dict[int, np.ndarray] = {}             # a hovering group's spots over the coral, and which are taken
+@@ -107,10 +110,6 @@
+             return
+         {"hover": self._hover, "cleaner": self._cleaner, "anemone": self._anemone}.get(s["controller"], self._resident)(i, s)
+ 
+-    def alarm_in(self, k: np.ndarray, delay: np.ndarray) -> None:
+-        self.alarm[k] = True
+-        self.until[k] = np.minimum(self.until[k], self.w.t + delay)
+-
+     # ------------------------------------------------------------------ acts
+     def _hold(self, i, at, secs, face, mode=HOLD, tilt=0.0, reach=0.55) -> None:
+         a = self.w.animals
+@@ -150,23 +149,28 @@
+         w, g = self.w, self.w.cast.group[i]
+         s = w.cast.species[w.cast.sp[i]]
+         if "under" in s:
+-            return self.home[i]
+-        lift = (0.35 + 0.9 * self.lift[g](w.t)) * self.rise[i] ** 2 * 0.45 * s["height"][1] * (1 - 2 * w.fear[i])
++            until, way, middle = self.shift.get(g, (0, 0, 0))
++            return self.home[i] if until < w.t else middle + 0.8 * (self.home[i] - middle) + way
++        lift = (0.35 + 0.9 * self.lift[g](w.t)) * self.rise[i] ** 2 * 0.45 * s["height"][1]
+         at = self.home[i] + [0, lift, 0]
+         d, n = w.terrain.sample(at)
+         low = 0.5 * w.animals.L[i] + s["height"][0] * 0.5
+-        return at + n * max(0.0, low - d)
++        return at + n * (max(low, d * (1 - 0.33 * w.school.shy[i])) - d)
+ 
+     def _hover(self, i, s) -> None:
+         w, a, rng = self.w, self.w.animals, self.w.rng
+         L, m, spot = a.L[i], self.mode[i], self._spot(i)
+         if m == DIVE:
+-            return self._hold(i, a.base[i], rng.uniform(1.0, 3.0) + rng.exponential(3.5), a.yaw[i], HIDE)
++            return self._hide(i)
+         if m == HIDE:
+-            if w.fear[i] > 0.05:
++            if w.school.close[i] < SAFE:
+                 self.until[i] = w.t + rng.uniform(0.5, 2.5)
+                 return
+-            return self._go(i, spot, L * rng.uniform(0.7, 1.3), MOVE)
++            self.peek[i] = True                             # out to the edge, a look round, and then up
++            return self._go(i, a.base[i] + 0.4 * (spot - a.base[i]), L * rng.uniform(0.9, 1.6), MOVE)
++        if self.peek[i]:
++            self.peek[i] = False
++            return self._hold(i, a.base[i].copy(), rng.uniform(1.0, 5.0), a.yaw[i] + rng.normal(0, 0.8))
+         away = float(np.linalg.norm(spot - a.base[i]))
+         busy = 1 + 0.45 * self.mood[w.cast.group[i]](w.t)
+         r = rng.random()
+@@ -390,23 +394,50 @@
+         self._go(i, self._inside(i, to + n * max(0.0, 0.4 * L - d)), pace, MOVE)
+ 
+     # ------------------------------------------------------------------ fright
++    def hiding(self, k: np.ndarray) -> np.ndarray:
++        return (self.mode[k] == DIVE) | (self.mode[k] == HIDE)
++
++    def frightened(self, k: np.ndarray, away: np.ndarray, dart: np.ndarray) -> None:
++        """These have just bolted (school.py): when the start is over they make for cover, each as its kind does."""
++        w, a, rng = self.w, self.w.animals, self.w.rng
++        if self.client in k:
++            self.client = -1
++        self.has_then[k], self.peek[k], self.alarm[k] = False, False, True
++        self.until[k] = w.t + np.where(dart, 0.2, 0.0) + rng.uniform(0, 0.2, len(k))
++        here, L = a.base[k], a.L[k]                         # into the coral, by the shortest way
++        to = w.terrain.to_height(here + rng.normal(0, 0.06, (len(k), 3)), 0.4 * L + 0.01, 4) - here
++        self.cover[k] = here + to * np.minimum(1.0, 0.9 / (np.linalg.norm(to, axis=1) + 1e-6))[:, None]
++        for g in np.unique(w.cast.group[k[~dart]]):         # snappers: the whole shoal a little further off, closer together
++            i = self.groups[g]
++            if len(i) > 4 and self.shift.get(g, (0,))[0] < w.t:
++                way = away[w.cast.group[k] == g].mean(0) * [1, 0, 1] + rng.normal(0, 0.05, 3) * [1, 0, 1]
++                way *= 0.8 / (np.linalg.norm(way) + 1e-6)
++                middle = self.home[i].mean(0)
++                room = w.terrain.sample(middle + 0.8 * (self.home[i] - middle) + way)[0].min()
++                self.shift[g] = w.t + rng.uniform(20, 40), way if room > 0.4 * a.L[i].max() else 0 * way, middle
++                self.until[i], self.alarm[i] = np.minimum(self.until[i], w.t + rng.uniform(0, 0.8, len(i))), True
++
++    def _hide(self, i) -> None:
++        """24 s in the middle, 11% less for each mate that hides near by (Ashabranner 2026, a damselfish), small ones first."""
++        w, a = self.w, self.w.animals
++        mates = w.near[i, :6]
++        company = min(4, int(((self.mode[mates] == HIDE) & (w.cast.group[mates] == w.cast.group[i])).sum()))
++        size = a.L[i] / w.cast.species[w.cast.sp[i]]["length"]
++        secs = min(60.0, max(4.0, size ** 2 * w.rng.lognormal(math.log(24) - 0.12 * company, 0.8)))
++        self._hold(i, a.base[i].copy(), secs, a.yaw[i], HIDE)
++
+     def _flee(self, i, s) -> None:
+         w, a, rng = self.w, self.w.animals, self.w.rng
+         L, here, dash = a.L[i], a.base[i], s["dash"] * a.L[i]
+-        if self.mode[i] in (DIVE, HIDE):
+-            self.until[i] = w.t + rng.uniform(0.5, 2)
+-            return
+-        if i == self.client:
+-            self.client = -1
+-        self.has_then[i] = False
++        if s["name"] == "snapper" and s["controller"] == "hover":
++            return self._go(i, self._spot(i), 0.4 * dash, MOVE)
+         if s["controller"] == "anemone":
+             to = self.home[i] + self._dome(0.5 * s["range"], 1)[0]
+         elif s["controller"] == "resident":
+-            away = w.away[i] * [1, 0.2, 1] + rng.normal(0, 0.25, 3)
++            away = w.school.away[i] * [1, 0.2, 1] + rng.normal(0, 0.25, 3)
+             to = here + away / (np.linalg.norm(away) + 1e-6) * rng.uniform(0.4, 0.8) * (1 + L)
+             d, n = w.terrain.sample(to)
+             to = to + n * (max(0.45 * L, 0.5 * s["height"][1]) - d) * (1 if d < 0.45 * L else 0.5)
+-        else:                                               # into the coral, by the shortest way
+-            to = w.terrain.to_height((here + rng.normal(0, 0.06, 3))[None], 0.4 * L + 0.01, 4)[0]
+-            to = here + (to - here) * min(1.0, 0.9 / (np.linalg.norm(to - here) + 1e-6))
++        else:
++            to = self.cover[i]
+         self._go(i, self._inside(i, to), dash * rng.uniform(0.6, 1.0), DIVE, dive=True)

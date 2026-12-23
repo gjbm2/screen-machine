@@ -1040,7 +1040,7 @@ class ScreenController:
     def set_hud(self, value: Any) -> None:
         """diag.<screen>: show the diagnostics panel burned into this screen's live stream (now if live, else on the next
         session). Never blocks; the renderer's own words land in hud_failed."""
-        self.hud = bool(value)
+        self.hud = value if value == "fps" else bool(value)
         if not self.hud:
             self.hud_failed = None
         sess = self.session
@@ -1070,11 +1070,11 @@ class ScreenController:
         except StreamError as e:
             self._log("warning", f"brightness not applied to {sid}: {e}")
 
-    async def _hud_apply(self, sid: str, on: bool) -> None:
+    async def _hud_apply(self, sid: str, on: bool | str) -> None:
         try:
             summ = await self.mgr.stream.patch(sid, {"hud": on})
             h = (summ or {}).get("hud") if isinstance(summ, dict) else None
-            self.hud_applied = bool(h.get("on")) if isinstance(h, dict) else on
+            self.hud_applied = bool(h.get("on")) if isinstance(h, dict) else bool(on)
             self.hud_failed = (h or {}).get("failed") if isinstance(h, dict) else None
         except StreamError as e:
             self.hud_applied = False
@@ -1901,7 +1901,7 @@ class ScreenController:
             body = {
                 "screen": self.id, "gpu": self.cfg.gpu, "profile": profile, **self._render_size(profile),
                 "anchor": anchor,
-                **({"hud": True} if self.hud else {}),
+                **({"hud": self.hud} if self.hud else {}),
                 "scene": scene_with_params(live),
                 "ttl_s": self.mgr.cfg.session_ttl_s,
                 "idempotency_key": f"{self.id}-{self.mgr.epoch}-{self._attempt}",
@@ -1926,7 +1926,7 @@ class ScreenController:
                 raise self._create_failed(e) from None
             creating = False
             sid = str((resp or {}).get("session") or "")
-            self.hud_applied, self.hud_failed = self.hud, None
+            self.hud_applied, self.hud_failed = bool(self.hud), None
             attach = (resp or {}).get("attach") or {}
             if sid:
                 self.mgr.own(sid, self.id)
@@ -2091,7 +2091,7 @@ class ScreenController:
             profile = live.get("profile") or self.cfg.profile
             body: dict[str, Any] = {
                 "screen": self.id, "gpu": self.cfg.gpu, "profile": profile, **self._render_size(profile),
-                "anchor": anchor, **({"hud": True} if self.hud else {}),
+                "anchor": anchor, **({"hud": self.hud} if self.hud else {}),
                 "scene": scene_with_params(live), "ttl_s": self.mgr.cfg.session_ttl_s,
                 "idempotency_key": f"{self.id}-{self.mgr.epoch}-{self._attempt}",
             }
@@ -2110,7 +2110,7 @@ class ScreenController:
                     self.mgr.reclaim(body)
                 raise self._create_failed(e) from None
             sid = str((resp or {}).get("session") or "")
-            self.hud_applied, self.hud_failed = self.hud, None
+            self.hud_applied, self.hud_failed = bool(self.hud), None
             attach = (resp or {}).get("attach") or {}
             if sid:
                 self.mgr.own(sid, self.id)

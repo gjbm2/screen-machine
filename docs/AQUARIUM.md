@@ -1,0 +1,176 @@
+# The aquarium: a living tank seen through the room's screens
+
+A reef simulated in our own Python and drawn by Unreal Engine 5.9, shown as an ordinary scene of the renderer
+(`stream_service`) and a mode of the room. Each screen is an off-axis window into one shared world.
+
+This file is the contract between the parts. The reasoning behind it is in `research_notes/Aquarium build/`; where a note
+disagrees with this file, this file wins.
+
+## 1. The parts
+
+```
+Windows                               WSL
+Unreal 5.9, no window                 aquarium service  (scripts/ctl aquarium)              stream_service
+  SMAquarium plug-in ---TCP out--->     :8708 link     world simulation, 60 Hz                source "aquarium"
+    state, control  <-------------      :8707 API      supervisor: starts and stops Unreal     _lib/aquarium_feed.py
+    video (HEVC)    ------------->      view hub  ------ loopback WebSocket ------------->     NVDEC -> CuPy -> render()
+```
+
+- A screen showing the scene is what asks for the engine. The service starts Unreal for the first viewer, closes the views when
+  the last one leaves, and stops Unreal after `--idle-s` more.
+- WSL listens, Unreal connects out to `127.0.0.1`. No firewall rule.
+- Unreal only draws. Position, pose and swim phase of every animal come from Python.
+
+| Code | What |
+|---|---|
+| `aquarium/service/` | the service: `protocol.py` (wire formats), `link.py`, `hub.py`, `supervisor.py`, `views.py`, `world/` |
+| `aquarium/unreal/` | the Unreal project: `Source/`, `Plugins/SMAquarium/`, `Python/` (scene and material builder), `Shaders/`, `Config/` |
+| `aquarium/tools/` | assets, layout, build, bench, `fake_engine.py` |
+| `aquarium/scene/` | what is in the world: `species.json`, `reef.yaml`; what the tools make of it (`reef.json`, `reef_sdf.npz`) is in the workspace's `scene/` |
+| `stream_service/plugins/sources/aquarium.py` | the scene; `plugins/_lib/aquarium_feed.py` receives and decodes |
+
+Everything binary lives in the Windows workspace (`host.aquarium_workspace`), not in git.
+
+The tools build in `unreal/Aquarium`. The service runs the copy that `aquarium.tools.publish` last made, in `unreal/Live_a` or
+`Live_b` (`unreal/live.txt` names it), with the scene files its map was built with; until something is published it runs
+`unreal/Aquarium` itself. A running engine holds its map open, so the two must be apart.
+
+## 2. Space and time
+
+- **World frame**: metres, right-handed, x right, y up, the view looks along **-z**. The glass is the plane **z = 0**; water is
+  z < 0, the room is z > 0. y = 0 is the centre height of the main pane.
+- **Unreal frame**: centimetres, X = -z, Y = x, Z = y, each x100. Python converts once, when packing. A rotation matrix R becomes
+  C R C^T with C = [[0,0,-1],[1,0,0],[0,1,0]] (`aquarium/tools/layout.py`).
+- An animal's own axes in Unreal: +X nose, +Y its right side, +Z back (dorsal). Its mesh is 1 m (100 cm) long at scale 1, snout at
+  X = +50, tail at X = -50; discs (rays) are 1 m wide.
+- **World scale 1.6**: room metres times 1.6 are world metres.
+- **The place**: a sheltered Indo-Pacific reef. Water surface at y = +3.0, sand near y = -1.2, crests up to y = +0.9. The surface **is** seen,
+  in the upper part of the frame.
+- **Time**: world time is seconds since the service started, float64, from `CLOCK_MONOTONIC_RAW`. Unreal keeps its own estimate of it and draws
+  50 ms behind, interpolating between snapshots, so a late Python tick never shows.
+- **Surge**, one field for everything that floats: `u(x,t) = A cos(k.x - w t + phase)` along one horizontal direction, t the world time. w wanders, and phase with it,
+  so both always come from the same message, and w t is worked out in double precision. The service sends its parameters
+  in STATE (section 3); soft coral, specks and fish all use them.
+
+### Views
+
+A view is the glass rectangle of one screen and one eye, in world metres: `eye`, `ll`, `lr`, `ul` (lower left, lower right, upper left as
+the viewer sees them). `views.py` makes them from the deployment's `lights/space*.yaml`; the eye is `points.aquarium-eye` if it is there, else in front of the
+screens' mean centre. `strength` 0..1 blends from each screen straight on (0) to the true shared eye (1). Default: horizontal field
+about 58 degrees for a single screen, and an eye a little below the pane's centre so that the surface comes into frame.
+
+Unreal builds the off-axis matrix from those corners. **Near plane = the eye-to-glass distance**: the room holds air, not water. Fog starts there,
+and materials measure the water path from the near plane (`ResolvedView.NearPlane / dot(ray, ViewForward)`), so it is right for each screen.
+
+## 3. Wire formats (link port, 8708)
+
+`aquarium/service/protocol.py` is the definition; the C++ copy is `Plugins/SMAquarium/Source/SMAquarium/Private/SMProtocol.h`. Little-endian, packed.
+
+Unreal opens one TCP connection per role, each beginning with one JSON line:
+
+```
+{"v":1,"role":"state","pid":1234,"run":"<-SMRun value>"}
+{"v":1,"role":"control","pid":1234,"run":"..."}
+{"v":1,"role":"video","view":0,"screen":"vj","codec":"hevc","w":2560,"h":1440,"fps":60,"pixfmt":"nv12","matrix":"bt709","range":"limited","epoch":1,"run":"..."}
+```
+
+Binary messages have a 32-byte header `<IBBHIIdHHI`:
+
+| magic | version | type | flags | payload bytes | seq | world time | index | reserved | epoch |
+|---|---|---|---|---|---|---|---|---|---|
+| u32 `SMAQ` | u8 = 1 | u8 | u16 | u32 | u32 | f64 s | u16 | u16 | u32 |
+
+- **Type 1 STATE** (service to Unreal, 60 a second). `index` = number of groups. Payload: a 32-byte SURGE block `<8f`
+  (dir x, dir z, amplitude m, wavenumber rad/m, angular frequency rad/s, phase rad, current x, current z; world frame), then per group a 16-byte header `<HHIII`
+  (species, record stride = 32, count, first slot, flags = 0) and `count` records of `REC`. Every slot of a species' pool is sent every tick, in slot order.
+- **Type 2 ROSTER** (on connect, and whenever it changes; raises `epoch`). Payload: per animal 20 bytes `<IHHf4BI`: slot, species, variant, scale, tint RGBA, seed.
+  Unreal ignores STATE whose epoch it has no roster for. Slots run through the whole cast in species id order; an animal's instance is its slot less its species' first slot. Tint is not used.
+  Variant n is drawn with the mesh `<mesh>_v<n>` where that exists, else with the species' own.
+- **Type 3 VIDEO** (Unreal to service). `index` = view index; `seq` = frame number on the output rate's grid (a skipped number is a missed frame); `flags` bit 0 = key frame,
+  bit 1 = discontinuity; world time = the instant drawn; `epoch` = raised when size or codec changes. Payload: one HEVC access unit, Annex B, at most 16 MB.
+
+`REC`, 32 bytes, Unreal frame:
+
+| field | type | meaning |
+|---|---|---|
+| p | 3 x f32 | position, cm |
+| q | 4 x i16 | rotation quaternion x y z w, x 32767 |
+| phase | u16 | tail beat, turns x 65536; the service integrates it |
+| pect | u16 | pectoral beat, same |
+| amp | u8 | tail amplitude 0..1 x 255 |
+| pamp | u8 | pectoral amplitude 0..1 x 255 |
+| bend | i8 | body bend, x 127; +1 = 0.35 body-length offset at the tail, towards +Y |
+| flags | u8 | 1 hidden, 2 teleported (no interpolation, previous = current) |
+| speed | u16 | mm/s along the nose |
+| spare | u16 | 0 |
+
+A ray's wing beat is `phase` and `amp`; it has no pectorals (`pamp` 0).
+
+Per-instance material values (12 floats, in this order): phase, prev phase, amp, prev amp, bend, prev bend, pect, prev pect, pamp, prev pamp, seed 0..1, variant.
+"Previous" is the last frame Unreal drew. The fish material picks between the pairs with a PreviousFrameSwitch; without that, tails smear.
+
+**Control** is JSON lines both ways; every request carries `id`, every reply `{"id":..,"ok":true|false,"error":..}`:
+
+| op | fields |
+|---|---|
+| `species` | `list`: `[{id, name, mesh, capacity, wpo_cm}]`, `mesh` an Unreal asset path; sent before the first ROSTER |
+| `view_open` | `view` index, `screen`, `w`, `h`, `fps`, `eye`, `ll`, `lr`, `ul` (world **metres**; the plug-in converts), `resolution` (render fraction), `bitrate` (bits/s) |
+| `view_close` | `view` |
+| `idr` | `view` |
+| `set` | `path`, `value`, `ramp_s` |
+| `cvar` | `name`, `value` |
+| `stats` | reply: `fps, gt_ms, rt_ms, gpu_ms, feed_age_ms, late, encode_ms, views` |
+| `shot` | `view`, `path`: one still of the view's render target to a PNG |
+| `quit` | |
+
+`set` paths: `sun.intensity`, `sun.color`, `sun.dir`, `sky.intensity`, `fog.sigma`, `fog.albedo`, `fog.g`, `exposure.bias`, and `mpc.<Name>` for any
+scalar or vector of the material collection `/Game/Aquarium/MPC_Aquarium`. An unknown path is an error, never silence. Colours are linear RGB; `sun.dir` is a world-frame vector towards the sun.
+
+The plug-in also sends, unasked, `{"event":"error","error":..,"view":..}`; one with a view has closed that view. A new control connection starts with no view open, so the service sends species, settings and views again.
+
+**One light.** The material collection holds `Sun` (direction towards the sun in Unreal axes; w = the sun's level, 1 = the level's own) and `Sky` (rgb colour, w = level). The plug-in writes both from
+the level's lights every frame, and caustics, shafts, veil, surface and specks read only those two, so `sun.*` and `sky.*` move all of it at once. `fog.*` moves only the height fog. What differs by place (water
+coefficients, surface height, waves) is fixed per map. The plug-in also writes `Surge0` (direction x y, amplitude cm, wavenumber rad/cm), `Surge1` (the swell's angle now and in the last frame, current x y in cm/s),
+`Water` (x = the waves' clock, seconds, wrapped at 3000: every wave's frequency is a whole number of turns in 600 s) and `Drift` (cm the current has carried the specks, now and in the last frame, wrapped at 400).
+Nothing may multiply a changing current or frequency by the running time: after hours, every small change becomes a race.
+
+**Encoder**: HEVC Main, 8-bit NV12, P1 low latency, no B-frames, no AQ, no lookahead, 120 Mbit/s with a 150 ceiling, infinite GOP, key frame on request and for
+every new viewer, parameter sets on every key frame, BT.709 limited in the VUI. Our own shader converts to NV12 with **left-sited chroma** (what `clip_player`'s
+kernel expects). Queues never drop a single P-frame: they drop to the next key frame and ask for one.
+
+**Pace**: Unreal runs its own 60 Hz clock (an absolute deadline, not `t.MaxFPS`) and also waits for a free encoder slot.
+
+## 4. The service's own port (8707, loopback)
+
+`GET /healthz` is 200 whether or not Unreal runs. Events: shark, eagle_ray, trevally, fusiliers, surgeonfish, cleaning, startle (400 unknown, 409 when the world is not running).
+An unknown screen gets the first live screen's window; an unknown exhibit is HTTP 400. `GET /api/v1/status`. `POST /api/v1/engine/start|stop`. `POST /api/v1/event {"name":"shark"}`. `POST /api/v1/set {"path","value","ramp_s"}`.
+
+Viewer: `ws://127.0.0.1:8707/v1/view?screen=vj&w=3840&h=2160&fps=60&exhibit=reef`
+
+```
+service -> {"state":"starting","why":"engine loading","eta_s":40}            on every change
+service -> {"state":"off","why":".."}
+service -> {"state":"live","epoch":3,"w":2560,"h":1440,"fps":60,"codec":"hevc","pixfmt":"nv12"}   then binary: 32-byte header + access unit, from a key frame
+viewer  -> {"op":"idr"} | {"op":"params","daylight":0.4}
+```
+The size sent is the deployment's render size, not the viewer's: the scene scales it.
+
+Engine command line: `UnrealEditor-Cmd.exe Aquarium.uproject /Game/Aquarium/Reef -game -RenderOffscreen -unattended -nosplash -nosound -NoVerifyGC -SMLink=127.0.0.1:8708 -SMRun=<id>`.
+
+## 5. The scene's states (never black, never raise)
+
+| State | On screen |
+|---|---|
+| off, starting | the poster: this screen's last good frame of this exhibit with slow light over it, else a moving water-light gradient |
+| live | the due frame, two frames behind the newest; 2 s crossfade from the poster |
+| holding | the last frame, for up to 3 s without a new one |
+| lost | 3 s crossfade back to the poster |
+
+`setup` returns in under 2 s whatever the engine is doing. Without `ctx.screen` (thumbnails, fxtest) it stays on the poster and does not connect.
+
+The window's edge (`_lib/portal.py`, layers from `tools/make_portal.py`) is drawn last over every state, for outdoor exhibits, lit by the picture itself; `window` 0..1.
+
+## 6. Performance
+
+Laptop (RTX PRO 1000, 8 GB): 28.7 ms of GPU a frame at 4K output with every feature on (23 Dec), so the laptop renders at **2560x1440** and the scene scales up. Render size, rate, resolution
+fraction and quality are per deployment (`services/sm-aquarium.env`), never in code. Anything that uses the GPU for a test holds the lock: `flock /tmp/aquarium-gpu.lock <command>`.

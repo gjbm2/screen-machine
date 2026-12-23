@@ -20,6 +20,16 @@ export interface XUi {
   help?: string;
   /** Not in v1. Read if present: hides the field. */
   hidden?: boolean;
+  /** Words for a value: {"great_hall": "Great hall"}. */
+  labels?: Record<string, string>;
+  /** Words for a slider's two ends. */
+  ends?: [string, string] | { min: string; max: string };
+  /** Shown only while these other settings have these values. */
+  when?: Record<string, unknown>;
+  /** Two of its values drawn as a switch. */
+  switch?: { on: unknown; off: unknown };
+  /** The heading it sits under; "Calibration/<name>" is folded away. */
+  group?: string;
 }
 
 export interface SchemaProperty {
@@ -69,6 +79,8 @@ export interface ScenePreset {
   label?: string;
   source: string;
   params?: Params;
+  /** The scene's own settings, in order (a scene a mode holds: tags.auto false). Absent from an older renderer. */
+  settings?: Record<string, SchemaProperty>;
 }
 
 export interface TransitionPreset {
@@ -212,7 +224,7 @@ export interface ScreenStatus {
   /** The screen's name from the site config (publish-destinations.json), e.g. "North screen". */
   name?: string;
   /** Live diagnostics burned into the stream (diag.<screen>): wanted, on the live session now, and why it stopped. */
-  hud?: { wanted: boolean; applied: boolean; failed: string | null };
+  hud?: { wanted: boolean | "fps"; applied: boolean; failed: string | null };
   desired?: Desired;
   observed?: Observed;
   mask?: ScreenMask | null;
@@ -422,6 +434,8 @@ export interface RoomStatus {
   /** The modes config's revision: changes when modes.json is edited. */
   config?: { revision?: string };
   screens?: Record<string, ScreenStatus>;
+  /** Each scene's settings that differ from its own defaults (PATCH /scenes/{scene}/settings), for the whole site. */
+  scene_settings?: Record<string, Params>;
   /** The site's rooms; absent from an older room_service (the page then shows one flat list). */
   rooms?: SiteRoom[];
   stream_service?: { reachable?: boolean; url?: string };
@@ -518,6 +532,8 @@ export interface ModeDef {
   on_enter?: unknown;
   on_exit?: unknown;
   sequence?: unknown;
+  /** What the mode adds to the panel under the tiles: room targets by id, and {"block": <name>}. */
+  panel?: Array<string | { block: string }>;
 }
 
 // ── §3 events ──────────────────────────────────────────────────────────────

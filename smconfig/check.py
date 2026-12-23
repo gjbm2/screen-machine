@@ -23,6 +23,7 @@ REQUIRED: dict[str | None, tuple[str, ...]] = {
     "dot": ("dot.json", "services/sm-dot.env"),
     "show": ("services/sm-show.env",),
     "live": ("services/sm-stream.env",),
+    "aquarium": ("services/sm-aquarium.env",),
 }
 
 SHOW_BASE = CONFIG_DIR / "room" / "show.yaml"
@@ -328,6 +329,14 @@ def check(dep: Deployment) -> tuple[list[str], list[str]]:
         for rel in rels:
             if not dep.path(*rel.split("/")).exists():
                 problems.append(f"{rel}: missing (needed{' by ' + cap if cap else ''})")
+
+    if caps.get("aquarium"):
+        for key in ("unreal_engine", "aquarium_workspace"):
+            p = dep.host_path(key)
+            if p is None:
+                problems.append(f"deployment.yaml: host.{key} is not set (needed by aquarium)")
+            elif not p.is_dir():
+                notes.append(f"aquarium: host.{key} is not on this machine ({p}): its engine can't start")
 
     # Every file present must parse.
     for rel in known_files(dep):

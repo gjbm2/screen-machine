@@ -44,6 +44,11 @@ export function playNextIndex(i: number, p: Parts): number | undefined {
   return i > p.top ? p.top : undefined;
 }
 
+/** The songs to come, in order, without the one on and without the Pause and End show entries. */
+export function songsToCome<E extends QueueState["queue"][number]>(st: Omit<QueueState, "queue"> & { queue: E[] }): E[] {
+  return st.queue.slice(parts(st).top).filter((e) => e.song_id);
+}
+
 /** How many times each song is still to be sung (the one on counts). */
 export function queuedCounts(st: QueueState): Map<string, number> {
   const m = new Map<string, number>();

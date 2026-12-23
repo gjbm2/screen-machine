@@ -3,21 +3,29 @@
 // Widgets come from x-ui.widget (slider, number, select, checkbox, color).
 // Without a hint the type decides: boolean → switch, enum → select,
 // number with both bounds → slider, other numbers → number, string → text.
+// Choices are SchemaControls' (its words, its chips and dropdown). x-ui.when hides a field, x-ui.switch draws two of
+// its values as a switch, widget "button" is one press, and x-ui.group heads the full form's groups ("Calibration/…"
+// folded away under one line).
 // Nothing here is specific to a plug-in, so a new scene needs no UI code.
 
 import { useEffect, useRef, useState } from "react";
-import { RotateCcw } from "lucide-react";
+import { Check, RotateCcw } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
-import { coerceNumber, formatNumber, numberStep, visibleProperties } from "./catalog";
-import { THEME_CLASS } from "./theme";
+import { Unroll } from "./bits";
+import { coerceNumber, formatNumber, isButton, numberStep, shownProperties, valuesEqual } from "./catalog";
+import { Choices, endsOf } from "./SchemaControls";
 import type { ParamSchema, Params, SchemaProperty } from "./types";
+import { friendlyName } from "./words";
 
-type ResolvedWidget = "slider" | "number" | "select" | "checkbox" | "color" | "text" | "readonly";
+type ResolvedWidget = "slider" | "number" | "select" | "checkbox" | "switch" | "button" | "color" | "text" | "readonly";
+
+/** A pressed button rests this long. */
+const PRESS_REST_MS = 3000;
 
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
 
@@ -25,6 +33,8 @@ function resolveWidget(prop: SchemaProperty): ResolvedWidget {
   const hint = prop["x-ui"]?.widget;
   const isNum = prop.type === "number" || prop.type === "integer";
   const bounded = typeof prop.minimum === "number" && typeof prop.maximum === "number";
+  if (isButton(prop)) return "button";
+  if (prop["x-ui"]?.switch) return "switch";
   if (hint === "slider" && isNum) return bounded ? "slider" : "number";
   if (hint === "number" && isNum) return "number";
   if (hint === "select" && Array.isArray(prop.enum)) return "select";
@@ -54,6 +64,24 @@ export interface ParamFormProps {
    * (label beside the control), and a slider without its number box.
    */
   compact?: boolean;
+  /** false leaves the buttons out (nothing on screen for one to act on). */
+  buttons?: boolean;
+}
+
+/** The full form's groups, in order: the named ones, the rest ("Scene"), then the folded "<Fold>/<name>" ones. */
+function grouped(props: Array<[string, SchemaProperty]>) {
+  const by = new Map<string, Array<[string, SchemaProperty]>>();
+  for (const p of props) {
+    const g = p[1]["x-ui"]?.group ?? "";
+    by.set(g, [...(by.get(g) ?? []), p]);
+  }
+  const open = [...by.keys()].filter((g) => !g.includes("/")).sort((a, b) => Number(!a) - Number(!b));
+  const folds = new Map<string, Array<[string, Array<[string, SchemaProperty]>]>>();
+  for (const [g, items] of by) {
+    const [fold, ...name] = g.split("/");
+    if (name.length) folds.set(fold, [...(folds.get(fold) ?? []), [name.join("/"), items]]);
+  }
+  return { open: open.map((g) => [g || "Scene", by.get(g) ?? []] as const), folds: [...folds] };
 }
 
 export function ParamForm({
@@ -66,14 +94,15 @@ export function ParamForm({
   disabled,
   emptyText = "This scene has no settings.",
   compact = false,
+  buttons = true,
 }: ParamFormProps) {
-  const props = visibleProperties(schema);
+  const props = shownProperties(schema, values).filter(([, p]) => buttons || !isButton(p));
   if (!props.length) {
     return emptyText ? <p className="text-sm text-muted-foreground">{emptyText}</p> : null;
   }
-  return (
-    <div className={compact ? "space-y-2" : "space-y-4"}>
-      {props.map(([key, prop]) => (
+  const fields = (items: Array<[string, SchemaProperty]>) => (
+    <div className={compact ? "space-y-1" : "space-y-4"}>
+      {items.map(([key, prop]) => (
         <Field
           compact={compact}
           key={key}
@@ -87,6 +116,27 @@ export function ParamForm({
           disabled={disabled}
         />
       ))}
+    </div>
+  );
+  if (compact || !props.some(([, p]) => p["x-ui"]?.group)) return fields(props);
+  const { open, folds } = grouped(props);
+  const group = (name: string, items: Array<[string, SchemaProperty]>) => (
+    <div key={name} role="group" aria-label={name}>
+      <h4 className="mb-2 text-sm font-semibold text-stone-700">{name}</h4>
+      {fields(items)}
+    </div>
+  );
+  return (
+    <div className="space-y-5">
+      {open.map(([name, items]) => group(name, items))}
+      {folds.map(([fold, groups]) => {
+        const changed = groups.flatMap(([, items]) => items).filter(([k]) => overridden.has(k)).length;
+        return (
+          <Unroll key={fold} title={fold} hint={changed ? `${changed} changed` : undefined} contentClassName="space-y-5">
+            {groups.map(([name, items]) => group(name, items))}
+          </Unroll>
+        );
+      })}
     </div>
   );
 }
@@ -105,7 +155,7 @@ interface FieldProps {
 
 function Field({ id, name, prop, value, modified, onChange, onReset, disabled, compact }: FieldProps) {
   const ui = prop["x-ui"] ?? {};
-  const label = ui.label || prop.title || name;
+  const label = ui.label || prop.title || friendlyName(name);
   const help = ui.help || prop.description;
   const widget = resolveWidget(prop);
 
@@ -130,11 +180,31 @@ function Field({ id, name, prop, value, modified, onChange, onReset, disabled, c
     </Label>
   );
 
-  if (widget === "checkbox") {
+  if (widget === "button") {
+    return (
+      <div data-param={name}>
+        <PressButton label={label} onPress={() => onChange(true)} disabled={disabled} />
+      </div>
+    );
+  }
+
+  if (widget === "checkbox" || widget === "switch") {
+    const sw = (widget === "switch" && ui.switch) || { on: true, off: false };
+    const control = <Switch id={id} checked={valuesEqual(value, sw.on)} disabled={disabled} onCheckedChange={(c) => onChange(c ? sw.on : sw.off)} />;
+    if (compact)
+      return (
+        <div data-param={name} className="flex min-h-11 items-center gap-3">
+          {/* the whole row's label works the switch, so the target is 44 px tall */}
+          <Label htmlFor={id} className="flex min-h-11 min-w-0 flex-1 items-center text-[15px] font-medium leading-snug">
+            {label}
+          </Label>
+          {control}
+        </div>
+      );
     return (
       <div data-param={name} className="space-y-1">
         <div className="flex min-h-11 items-center gap-3">
-          <Switch id={id} checked={value === true} disabled={disabled} onCheckedChange={(c) => onChange(c === true)} />
+          {control}
           {labelEl}
           <span className="ml-auto">{resetBtn}</span>
         </div>
@@ -144,22 +214,30 @@ function Field({ id, name, prop, value, modified, onChange, onReset, disabled, c
   }
 
   if (compact && widget === "slider") {
-    // One row, like the compact selects: the label with its value under it, the slider beside.
+    // One row, like the compact selects: the label with its value under it, the slider beside. A slider whose ends
+    // have words shows those instead of the number.
     // Compact rows have no reset button (it would squeeze the label); "More" has it, and Reset all.
-    const step = numberStep(prop);
+    const ends = endsOf(prop);
     return (
       <div data-param={name} className="flex min-h-11 items-center gap-3">
         <div className="flex min-w-0 flex-1 items-center gap-1">
           <div className="min-w-0">
             {labelEl}
-            <span className="block truncate font-mono text-[13px] leading-tight tabular-nums text-muted-foreground">
-              {formatNumber(value, step)}
-              {ui.unit ? <span className="font-sans"> {ui.unit}</span> : null}
-            </span>
+            {!ends && (
+              <span className="block truncate text-[13px] leading-tight tabular-nums text-muted-foreground">{rowNumber(prop, value)}</span>
+            )}
           </div>
         </div>
-        <div className="flex w-[55%] max-w-[16rem] shrink-0">
-          <SliderControl id={id} label={label} prop={prop} value={value} onChange={onChange} disabled={disabled} bare />
+        <div className="w-[55%] max-w-[16rem] shrink-0">
+          <div className="flex">
+            <SliderControl id={id} label={label} prop={prop} value={value} onChange={onChange} disabled={disabled} bare />
+          </div>
+          {ends && (
+            <div aria-hidden className="-mt-1 flex justify-between gap-2 text-xs leading-tight text-muted-foreground">
+              <span>{ends.min}</span>
+              <span className="text-right">{ends.max}</span>
+            </div>
+          )}
         </div>
       </div>
     );
@@ -167,7 +245,7 @@ function Field({ id, name, prop, value, modified, onChange, onReset, disabled, c
   if (compact && widget !== "readonly") {
     const narrow =
       widget === "select" ? (
-        <SelectControl id={id} prop={prop} value={value} onChange={onChange} disabled={disabled} />
+        <Choices narrow id={id} label={label} schema={prop} value={value} onChange={onChange} disabled={disabled} />
       ) : widget === "color" ? (
         <ColorSwatch value={value} onChange={onChange} disabled={disabled} id={id} />
       ) : widget === "number" ? (
@@ -192,7 +270,7 @@ function Field({ id, name, prop, value, modified, onChange, onReset, disabled, c
       control = <NumberControl id={id} prop={prop} value={value} onChange={onChange} disabled={disabled} className="w-full" />;
       break;
     case "select":
-      control = <SelectControl id={id} prop={prop} value={value} onChange={onChange} disabled={disabled} />;
+      control = <Choices id={id} label={label} schema={prop} value={value} onChange={onChange} disabled={disabled} />;
       break;
     case "color":
       control = <ColorControl id={id} value={value} onChange={onChange} disabled={disabled} />;
@@ -215,6 +293,39 @@ function Field({ id, name, prop, value, modified, onChange, onReset, disabled, c
       {control}
       {help && <p className="text-sm leading-snug text-muted-foreground">{help}</p>}
     </div>
+  );
+}
+
+/** A number as a compact row says it: its own words, a share of 0-1 as a percentage, else the number and its unit. */
+function rowNumber(prop: SchemaProperty, value: unknown): string {
+  const ui = prop["x-ui"] ?? {};
+  const own = ui.labels?.[String(value)];
+  if (own) return own;
+  if (typeof value === "number" && !ui.unit && prop.minimum === 0 && prop.maximum === 1) return `${Math.round(value * 100)}%`;
+  return `${formatNumber(value, numberStep(prop))}${ui.unit ? ` ${ui.unit}` : ""}`;
+}
+
+/** A momentary setting ("Put a log on"): one press, then it rests. */
+function PressButton({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
+  const [resting, setResting] = useState(false);
+  useEffect(() => {
+    if (!resting) return;
+    const t = setTimeout(() => setResting(false), PRESS_REST_MS);
+    return () => clearTimeout(t);
+  }, [resting]);
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      disabled={disabled || resting}
+      onClick={() => {
+        setResting(true);
+        onPress();
+      }}
+      className="h-11 w-full rounded-xl bg-white text-[15px]"
+    >
+      {resting && <Check aria-hidden />} {label}
+    </Button>
   );
 }
 
@@ -354,30 +465,6 @@ function TextControl({ id, value, onChange, disabled }: ControlProps) {
         commit(e.currentTarget.value);
       }}
     />
-  );
-}
-
-function SelectControl({ id, prop, value, onChange, disabled }: ControlProps) {
-  const options = prop.enum ?? [];
-  return (
-    <Select
-      // "" (not undefined) keeps the Select controlled while showing the placeholder.
-      value={value === undefined ? "" : String(value)}
-      disabled={disabled}
-      // Map back to the enum's own value so numeric enums stay numbers.
-      onValueChange={(s) => onChange(options.find((o) => String(o) === s) ?? s)}
-    >
-      <SelectTrigger id={id} className={cn(INPUT, "text-[15px]")}>
-        <SelectValue placeholder="Choose…" />
-      </SelectTrigger>
-      <SelectContent className={cn(THEME_CLASS, "rounded-xl")}>
-        {options.map((o) => (
-          <SelectItem key={String(o)} value={String(o)} className="min-h-11 rounded-lg text-[15px]">
-            {String(o)}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
   );
 }
 

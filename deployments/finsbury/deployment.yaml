@@ -46,6 +46,7 @@ capabilities:
   live: true
   show: true
   dot: true
+  aquarium: false
   dmx: true
   hue: true
   rf: true
@@ -57,7 +58,7 @@ capabilities:
   phone_tunnel: false   # its own public HTTPS (Caddy)
 
 # Ports on this machine (these are the defaults; docs/PORTS.md is the register, Spectre mirrors it).
-ports: {flask: 5000, overlay_ws: 8765, room: 8700, show_bus: 8701, stream: 8702, show: 8703, dot: 8704}
+ports: {flask: 5000, overlay_ws: 8765, room: 8700, show_bus: 8701, stream: 8702, show: 8703, dot: 8704, aquarium: 8707, aquarium_link: 8708}
 
 # The kiosk mini-PC that drives the TVs (media-server/remote-scripts). SSH secrets stay in
 # media-server/local-scripts/.env (MEDIA_SERVER_*), which overrides host and user here.

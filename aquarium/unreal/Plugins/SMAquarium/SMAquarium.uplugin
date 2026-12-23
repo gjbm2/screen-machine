@@ -1,0 +1,20 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "1.0",
+	"FriendlyName": "Screen Machine aquarium link",
+	"Description": "Draws the world the aquarium service sends and sends the pictures back (docs/AQUARIUM.md). Does nothing without -SMLink.",
+	"Category": "Screen Machine",
+	"CreatedBy": "Screen Machine",
+	"EnabledByDefault": false,
+	"CanContainContent": false,
+	"Installed": false,
+	"Modules": [
+		{
+			"Name": "SMAquarium",
+			"Type": "Runtime",
+			"LoadingPhase": "PostConfigInit",
+			"PlatformAllowList": ["Win64"]
+		}
+	]
+}

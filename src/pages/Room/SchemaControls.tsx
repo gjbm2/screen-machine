@@ -35,7 +35,7 @@ export interface XUi {
   ordered?: boolean;
   placeholder?: string;
   /** A two-state device's on and off values (the glitterball: spinning, stopped). */
-  switch?: { on: string; off: string };
+  switch?: { on: unknown; off: unknown };
   /** An object's fields that rule each other out (a light's colour, white or xy): setting one clears the rest. */
   exclusive?: string[][] | string[];
 
@@ -137,7 +137,7 @@ function choicesOf(s: Schema): { v: unknown; words: string }[] | null {
   const u = ui(s);
   if (Array.isArray(s.enum)) {
     return s.enum
-      .map((v, i) => ({ v, words: u.enum_labels?.[i] ?? (typeof v === "string" ? (u.labels?.[v] ?? friendly(v)) : inWords({}, v)) }))
+      .map((v, i) => ({ v, words: u.enum_labels?.[i] ?? (typeof v === "string" ? (u.labels?.[v] ?? friendly(v)) : (u.labels?.[String(v)] ?? inWords({}, v))) }))
       .filter((o) => o.v !== null);
   }
   if (!s.type && !s.properties && u.labels && Object.keys(u.labels).length) {
@@ -219,7 +219,7 @@ export function inWords(schema: Schema | undefined, v: unknown): string {
   }
   if (v === null) return u.unset_label ?? "—";
   if (typeof v === "boolean") return v ? (u.labels?.true ?? "Yes") : (u.labels?.false ?? "No");
-  if (typeof v === "number") return numberWords(s, v);
+  if (typeof v === "number") return u.labels?.[String(v)] ?? numberWords(s, v);
   if (typeof v === "string") return Array.isArray(s.enum) ? friendly(v) : v;
   if (Array.isArray(v)) {
     if (!v.length) return "None";
@@ -245,6 +245,8 @@ export function editable(s: Schema | undefined): boolean {
 // ── controls ───────────────────────────────────────────────────────────────
 
 type ControlProps = { schema: Schema; value: unknown; onChange: (v: unknown) => void; disabled?: boolean };
+/** In a row beside its label: `narrow` keeps the choices to what fits there. */
+type ChoiceExtras = { narrow?: boolean; id?: string; label?: string };
 
 const chip = (on: boolean) =>
   cn(
@@ -256,17 +258,22 @@ function Words({ schema, value }: { schema: Schema; value: unknown }) {
   return <p className="text-base text-stone-700">{inWords(schema, value)}</p>;
 }
 
-/** Tap one of a few choices; a dropdown when there are more than four. A value that isn't a choice shows as "Now: …". */
-function ChoiceControl({ schema, value, onChange, disabled, options }: ControlProps & { options: { v: unknown; words: string }[] }) {
+/** Chips that fit a phone row's control column (about 165 px): every one as wide as the longest word needs. */
+const fitsRow = (options: { words: string }[]) =>
+  options.length * (Math.max(...options.map((o) => o.words.length)) * 8 + 26) <= 172;
+
+/** Tap one of a few choices; a dropdown when there are more than four (`narrow`: than fit the row). A value that isn't
+ *  a choice shows as "Now: …". */
+function ChoiceControl({ schema, value, onChange, disabled, options, narrow, id, label }: ControlProps & ChoiceExtras & { options: { v: unknown; words: string }[] }) {
   const picked = options.findIndex((o) => jsonKey(o.v) === jsonKey(value));
   const offList = picked < 0 && value !== undefined && value !== null;
-  if (options.length <= 4) {
+  if (narrow ? fitsRow(options) : options.length <= 4) {
     return (
-      <div className="space-y-2">
+      <div className="space-y-2" role="group" aria-label={label} id={id}>
         {offList && <p className="text-base text-stone-700">Now: {inWords(schema, value)}</p>}
         <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
           {options.map((o) => (
-            <button key={jsonKey(o.v)} type="button" disabled={disabled} onClick={() => onChange(clone(o.v))} className={chip(picked >= 0 && options[picked] === o)}>
+            <button key={jsonKey(o.v)} type="button" aria-pressed={picked >= 0 && options[picked] === o} disabled={disabled} onClick={() => onChange(clone(o.v))} className={chip(picked >= 0 && options[picked] === o)}>
               {o.words}
             </button>
           ))}
@@ -276,6 +283,8 @@ function ChoiceControl({ schema, value, onChange, disabled, options }: ControlPr
   }
   return (
     <select
+      id={id}
+      aria-label={label}
       className="h-11 w-full rounded-xl border border-stone-200 bg-white px-3 text-base"
       value={picked < 0 ? "" : String(picked)}
       disabled={disabled}
@@ -291,7 +300,12 @@ function ChoiceControl({ schema, value, onChange, disabled, options }: ControlPr
   );
 }
 
-function endsOf(s: Schema): { min: string; max: string } | null {
+/** The choice control by itself, in the schema's words, for a form with its own rows (ParamForm.tsx). */
+export function Choices(props: ControlProps & ChoiceExtras) {
+  return <ChoiceControl {...props} options={choicesOf(props.schema) ?? []} />;
+}
+
+export function endsOf(s: Schema): { min: string; max: string } | null {
   const e = ui(s).ends;
   if (!e) return null;
   return Array.isArray(e) ? { min: e[0], max: e[1] } : e;
@@ -600,7 +614,7 @@ function foldWords(s: Schema, v: unknown): string {
 }
 
 /** A control folded to its summary line; tap to open. */
-function Folded({ title, summary, children }: { title: string; summary: string; children: ReactNode }) {
+export function Folded({ title, summary, children }: { title: string; summary: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="rounded-xl border border-stone-200">

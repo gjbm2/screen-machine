@@ -9,6 +9,8 @@ latest edit failed to reload keeps working (``load: "stale"``) and shows the err
 
 Thumbnails: the sheet's first row holds the run; the tile shown is a scene's 2nd frame, a transition's middle
 frame or an effect's 2nd output (effect rows alternate input / output).  Served as small JPEGs, cached by mtime.
+A scene a mode is held on (scene_settings.is_held: each of the five fires) has a picture of its own once
+``out/<preset>/sheet.png`` is there (tools/make_thumbs.py <preset>); until then it takes its plug-in's.
 
 Vetting data for the directors' auto pools (sessions.py ``auto_ok``): :func:`vetting` = the plug-ins with a sheet
 (they rendered at least once) and the harness cost estimates (``est_ms_4k``), rescanned in the background at most
@@ -31,6 +33,7 @@ import time
 from typing import Any, Optional
 
 from .plugins.base import STAGES
+from .scene_settings import is_held
 
 log = logging.getLogger("stream_service.library")
 
@@ -361,7 +364,9 @@ class Library:
             "label": getattr(cls, "label", "") or name, "description": getattr(cls, "description", "") or None,
             "spec": first if first else bare, "bare": bare, "stage": stage,
             "presets": [{"name": n, "label": p.get("label") or n, "auto": bool(p.get("auto")),
-                         "energy": (p.get("tags") or {}).get("energy")} for n, p in plist],
+                         "energy": (p.get("tags") or {}).get("energy"),
+                         **({"thumb": self._thumb_url(n, _artifacts(n)) or self._thumb_url(name, art)}
+                            if kind == "scene" and is_held(p) else {})} for n, p in plist],
             "energy": energy, "weight": weight, "facets": facets,
             "thumb": self._thumb_url(name, art), "preview": f"/dev/preview/{name}.mp4?v={int(art['video'])}"
             if "video" in art else None,
@@ -407,9 +412,13 @@ class Library:
             return "scene"
 
     def thumb(self, name: str) -> Optional[bytes]:
-        """The JPEG thumbnail for a plug-in, or None (no sheet).  Cached by the sheet's mtime."""
+        """The JPEG thumbnail for a plug-in, or for a held scene preset (its own, else its plug-in's), or None (no
+        sheet).  Cached by the sheet's mtime."""
         if not NAME_RE.match(name):
             return None
+        held = self.presets.scenes.get(name)
+        if held is not None and is_held(held) and not (FXTEST_OUT / name / "sheet.png").exists():
+            name = held["source"]
         path = FXTEST_OUT / name / "sheet.png"
         try:
             mt = path.stat().st_mtime

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Smoke test for scripts/ctl: fake room/stream/show/dot services on 18700, 18702-18704 in screen sessions sm-*-test.
+# Smoke test for scripts/ctl: fake room/stream/show/dot/aquarium services on 18700, 18702-18704 and 18707 in screen
+# sessions sm-*-test.
 # Never touches the real sm-* sessions or deployments/*/services/*.env (CTL_ENV_DIR and CTL_PORT_* stand in for
 # the deployment's env files and ports; the deployment still decides which services are on).
 set -uo pipefail
@@ -8,11 +9,13 @@ CTL="$REPO/scripts/ctl"
 T="$(mktemp -d)" || exit 1
 export CTL_ENV_DIR="$T/env" CTL_LOG_DIR="$T/logs" CTL_RUN_DIR="$T/run" CTL_SESSION_SUFFIX=-test CTL_FAKE=1
 export SM_DEPLOYMENT=finsbury CTL_PORT_STREAM=18702 CTL_PORT_SHOW=18703 CTL_PORT_DOT=18704 CTL_PORT_ROOM=18700
+export CTL_PORT_AQUARIUM=18707
 export CTL_ROOM_LOG="$T/room_service.log"
 mkdir -p "$CTL_ENV_DIR"
 printf 'STREAM_PORT=18702\nSTREAM_ARGS=""\nCUDA_DEVICE_ORDER=PCI_BUS_ID\n' >"$CTL_ENV_DIR/sm-stream.env"
 printf 'SHOW_ARGS=""\n' >"$CTL_ENV_DIR/sm-show.env"
 printf 'DOT_ARGS=""\n' >"$CTL_ENV_DIR/sm-dot.env"
+printf 'AQUARIUM_ARGS="--idle-s 5"\n' >"$CTL_ENV_DIR/sm-aquarium.env"
 pass=0; fail=0
 ok()  { echo "ok - $1"; pass=$((pass + 1)); }
 bad() { echo "not ok - $1"; fail=$((fail + 1)); }
@@ -21,7 +24,7 @@ check() { local name="$1" want="$2"; shift 2; local out rc; out="$("$@" 2>&1)"; 
 cleanup() { "$CTL" stop all >/dev/null 2>&1; kill "${stray:-0}" 2>/dev/null; rm -rf "$T"; }
 trap cleanup EXIT
 
-for p in 18700 18702 18703 18704; do ss -Hltn "sport = :$p" | grep -q . && { echo "port $p busy, skipping"; exit 0; }; done
+for p in 18700 18702 18703 18704 18707; do ss -Hltn "sport = :$p" | grep -q . && { echo "port $p busy, skipping"; exit 0; }; done
 
 check "status before start = stopped (3)" 3 "$CTL" status all
 check "start all" 0 "$CTL" start all
@@ -82,6 +85,13 @@ out="$(SM_DEPLOYMENT=example "$CTL" start dot 2>&1)"; rc=$?
 out="$(SM_DEPLOYMENT=example "$CTL" status dot 2>&1)"; [[ "$out" == *"off (capability 'dot'"* ]] && ok "status says dot is off" || bad "status off"
 out="$(SM_DEPLOYMENT=example "$CTL" start all 2>&1)"; [[ "$out" == *"dot: skipped (capability 'dot' is off"* ]] && ok "start all skips dot" || bad "start all skip"
 "$CTL" stop all >/dev/null 2>&1
+[[ "$out" == *"aquarium: skipped (capability 'aquarium' is off"* ]] && ok "start all skips aquarium" || bad "start all skip aquarium"
+
+# aquarium runs where it is on (the laptop)
+check "start aquarium where it is on" 0 env SM_DEPLOYMENT=laptop "$CTL" start aquarium
+check "status aquarium healthy (0)" 0 env SM_DEPLOYMENT=laptop "$CTL" status aquarium
+screen -ls | grep -q "\.sm-aquarium-test" && ok "screen session sm-aquarium-test exists" || bad "aquarium session"
+check "stop aquarium" 0 env SM_DEPLOYMENT=laptop "$CTL" stop aquarium
 
 echo "# pass $pass fail $fail"
 [[ "$fail" == 0 ]]

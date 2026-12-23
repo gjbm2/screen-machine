@@ -6,16 +6,14 @@
 // brightness with "remember" (Event) takes the value it was left at when it next starts. Not shown where the room
 // has no such setting (an older room_service).
 
-import { useEffect, useRef, useState } from "react";
 import type { RoomApi } from "./api";
-import { ValueControl, inWords, jsonKey, type Schema } from "./SchemaControls";
+import { ValueControl, inWords, type Schema } from "./SchemaControls";
 import { CARD_CLASS } from "./theme";
 import type { RoomDescribe, RoomStatus } from "./types";
 import type { NewLogEntry } from "./useRoomConnection";
+import { useTargetValue } from "./useTargetValue";
 
 const TARGET = "sensor_mask.main";
-const REST_MS = 350;       // the slider has stopped: send
-const HOLD_MS = 6000;      // how long the page keeps showing what was sent before it trusts the room again
 
 export function ArtBrightnessRow({
   api,
@@ -34,40 +32,16 @@ export function ArtBrightnessRow({
 }) {
   const schema = describe?.targets?.[TARGET]?.schema as Schema | undefined;
   const now: unknown = status?.subsystems?.sensor_mask?.members?.main?.believed;
-  const [held, setHeld] = useState<{ v: unknown } | null>(null);
-  const send = useRef<number | null>(null);
-  const drop = useRef<number | null>(null);
-  useEffect(() => {
-    if (held && jsonKey(held.v) === jsonKey(now)) setHeld(null);
-  }, [now, held]);
-  useEffect(
-    () => () => {
-      if (send.current) window.clearTimeout(send.current);
-      if (drop.current) window.clearTimeout(drop.current);
-    },
-    [],
-  );
+  const { value, change } = useTargetValue(api, TARGET, now, {
+    onSent: (v) => addLog({ type: "effect", level: "info", summary: `Screens: ${inWords(schema, v)}` }),
+    onRefused: reportError,
+  });
   if (!schema?.oneOf?.length || now === undefined || now === null) return null;
-  const change = (v: unknown) => {
-    setHeld({ v });
-    if (send.current) window.clearTimeout(send.current);
-    if (drop.current) window.clearTimeout(drop.current);
-    send.current = window.setTimeout(() => {
-      api
-        .setTargets({ [TARGET]: v })
-        .then(() => addLog({ type: "effect", level: "info", summary: `Screens: ${inWords(schema, v)}` }))
-        .catch((e) => {
-          setHeld(null);
-          reportError(e);
-        });
-      drop.current = window.setTimeout(() => setHeld(null), HOLD_MS);
-    }, REST_MS);
-  };
   return (
     <div className={CARD_CLASS} data-testid="art-brightness-row">
       <div className="space-y-2 px-3 py-3 sm:px-4">
         <span className="text-base font-medium">Screens</span>
-        <ValueControl schema={schema} value={held ? held.v : now} onChange={change} disabled={!connected} />
+        <ValueControl schema={schema} value={value} onChange={change} disabled={!connected} />
       </div>
     </div>
   );

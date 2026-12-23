@@ -34,7 +34,7 @@ REPO = smconfig.REPO_ROOT
 SITE = "finsbury"                           # the site whose values must not be in code
 OTHERS = ("example", "laptop")              # a value one of these also has is generic
 
-SCAN_DIRS = ("room_service", "show_service", "stream_service", "dot_service", "piano_render", "routes", "lightmask",
+SCAN_DIRS = ("room_service", "show_service", "stream_service", "dot_service", "aquarium", "piano_render", "routes", "lightmask",
              "utils", "scripts", "smconfig", "src")
 SCAN_FILES = ("app.py", "config.py", "room_in_app.py", "overlay_ws_server.py", "connection_registry.py",
               "update_buckets.py", "start.sh", "restart-flask.sh", "index.html", "vite.config.ts")

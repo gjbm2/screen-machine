@@ -1,0 +1,180 @@
+"""The video hub: each view's access units from the engine, to everyone watching that view.
+
+The stream has key frames only on request, and every other frame needs the one before it. So, per viewer:
+
+1. It gets nothing until a key frame, then every frame. The first key frame of a source follows a ``live`` message.
+2. A viewer that falls ``MAX_QUEUE`` frames behind loses its whole queue and is back at rule 1. Single frames are never
+   dropped. The next key frame is marked DISCONTINUITY if the viewer had frames before.
+3. A new source (another connection from the engine, or its epoch changed) puts every viewer back at rule 1. The epoch
+   viewers see is the hub's own and only ever rises, across engine restarts too.
+4. While any viewer waits, a key frame is asked for: at once when the viewer joins or falls behind, then again each
+   ``ASK_AGAIN_S`` until one comes (never within ``ASK_GAP_S`` of the last). One key frame serves everyone. A viewer may also ask for itself, and keeps its frames.
+5. Messages keep their order with the frames and are never dropped.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+from collections import deque
+from typing import Callable
+
+from . import protocol as P
+
+MAX_QUEUE = 30
+ASK_AGAIN_S = 1.0
+ASK_GAP_S = 0.25          # after a key frame came, the soonest another is asked for
+
+
+class Viewer:
+    def __init__(self) -> None:
+        self.queue: deque[str | bytes] = deque()
+        self.frames = 0                 # of the queue
+        self.waiting, self.had_frames = True, False
+        self.live: dict | None = None   # the live message it was last told
+        self.sent = self.dropped = 0
+        self.wake = asyncio.Event()
+
+    def tell(self, msg: dict) -> None:
+        self.queue.append(json.dumps(msg))
+        self.wake.set()
+
+    def interrupt(self) -> None:
+        """Rule 1 again: whatever is queued is of no use without the frames after it."""
+        self.dropped += self.frames
+        self.queue = deque(x for x in self.queue if isinstance(x, str))
+        self.frames, self.waiting = 0, True
+
+    def offer(self, head: P.Header, frame: bytes, live: dict) -> None:
+        key = bool(head.flags & P.KEY)
+        if self.frames >= MAX_QUEUE:
+            self.interrupt()
+        if self.waiting:
+            if not key:
+                self.dropped += 1
+                return
+            if self.live != live:
+                self.live = live
+                self.tell(live)
+            if self.had_frames:
+                frame = P.HEADER.pack(P.MAGIC, P.VERSION, P.VIDEO, head.flags | P.DISCONTINUITY, head.size, head.seq,
+                                      head.time, head.index, 0, live["epoch"]) + frame[P.HEADER_BYTES:]
+            self.waiting, self.had_frames = False, True
+        self.queue.append(frame)
+        self.frames += 1
+        self.wake.set()
+
+    async def pump(self, ws) -> None:
+        """Send the queue to a WebSocket until it closes."""
+        while not ws.closed:
+            await self.wake.wait()
+            self.wake.clear()
+            while self.queue:
+                item = self.queue.popleft()
+                if isinstance(item, str):
+                    await ws.send_str(item)
+                else:
+                    self.frames -= 1
+                    self.sent += 1
+                    await ws.send_bytes(item)
+
+
+class View:
+    """One screen's window: its number on the link, its viewers and its source."""
+
+    def __init__(self, index: int, screen: str):
+        self.index, self.screen = index, screen
+        self.viewers: set[Viewer] = set()
+        self.hello: dict | None = None          # w, h, fps of the engine's connection
+        self.source: object = None
+        self.live: dict = {}
+        self.asked_at = float("-inf")
+        self.frames = self.bytes = self.missed = 0
+        self.last_seq = -1
+        self.arrivals: deque[tuple[float, int]] = deque(maxlen=120)
+
+    def rates(self, now: float) -> dict:
+        got = [(t, n) for t, n in self.arrivals if now - t < 2.0]
+        span = got[-1][0] - got[0][0] if len(got) > 1 else 0.0
+        return {"fps": round((len(got) - 1) / span, 1) if span else 0.0,
+                "mbps": round(sum(n for _, n in got[1:]) * 8 / span / 1e6, 1) if span else 0.0}
+
+
+class Hub:
+    def __init__(self, ask_key: Callable[[View], None], clock: Callable[[], float] = time.monotonic):
+        self.ask_key, self.clock = ask_key, clock
+        self.views: dict[str, View] = {}
+        self.epoch = 0
+
+    def view(self, screen: str) -> View:
+        if screen not in self.views:
+            self.views[screen] = View(len(self.views), screen)
+        return self.views[screen]
+
+    def by_index(self, index: int) -> View | None:
+        return next((v for v in self.views.values() if v.index == index), None)
+
+    def watched(self) -> set[str]:
+        return {s for s, v in self.views.items() if v.viewers}
+
+    @property
+    def viewers(self) -> int:
+        return sum(len(v.viewers) for v in self.views.values())
+
+    def join(self, screen: str) -> tuple[View, Viewer]:
+        view, viewer = self.view(screen), Viewer()
+        view.viewers.add(viewer)
+        self._ask(view)
+        return view, viewer
+
+    def leave(self, view: View, viewer: Viewer) -> None:
+        view.viewers.discard(viewer)
+
+    def want_key(self, view: View) -> None:
+        self._ask(view)
+
+    def tell_all(self, msg: dict) -> None:
+        """The engine is not live (any more): everyone hears why, and waits for a key frame."""
+        for view in self.views.values():
+            for v in view.viewers:
+                v.interrupt()
+                v.live = None
+                v.tell(msg)
+
+    def source_up(self, index: int, hello: dict) -> None:
+        if view := self.by_index(index):
+            view.hello, view.source, view.last_seq = hello, None, -1
+            view.asked_at = self.clock()        # a source begins with a key frame: no need to ask yet
+
+    def source_down(self, index: int) -> None:
+        if view := self.by_index(index):
+            view.hello = None
+
+    def frame(self, index: int, head: P.Header, au: bytes) -> None:
+        view, now = self.by_index(index), self.clock()
+        if view is None or view.hello is None:
+            return
+        if view.source != head.epoch:
+            view.source, view.last_seq = head.epoch, -1
+            self.epoch += 1
+            view.live = {"state": "live", "epoch": self.epoch, **view.hello, "codec": "hevc", "pixfmt": "nv12"}
+            for v in view.viewers:
+                v.interrupt()
+        if head.flags & P.KEY:
+            view.asked_at = min(view.asked_at, now - ASK_AGAIN_S + ASK_GAP_S)
+        view.missed += max(0, head.seq - view.last_seq - 1) if view.last_seq >= 0 else 0
+        view.last_seq = head.seq
+        view.frames, view.bytes = view.frames + 1, view.bytes + len(au)
+        view.arrivals.append((now, len(au)))
+        out = P.pack_header(P.VIDEO, len(au), flags=head.flags, seq=head.seq, time=head.time, index=index,
+                            epoch=view.live["epoch"]) + au
+        for v in view.viewers:
+            v.offer(head, out, view.live)
+        if any(v.waiting for v in view.viewers):
+            self._ask(view)
+
+    def _ask(self, view: View) -> None:
+        now = self.clock()
+        if view.hello is not None and now - view.asked_at >= ASK_AGAIN_S:
+            view.asked_at = now
+            self.ask_key(view)

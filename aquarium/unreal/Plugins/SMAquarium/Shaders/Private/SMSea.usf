@@ -1,0 +1,265 @@
+// The sea: a wind sea in three tiles by fast Fourier transform. Ported from GodotOceanWaves
+// (https://github.com/2Retr0/GodotOceanWaves: spectrum_compute, spectrum_modulate, fft_butterfly, fft_compute, fft_unpack).
+//
+// MIT License. Copyright (c) 2024 Ethan Truong. The full notice is in SMSea.LICENSE.txt beside this file.
+//
+// Changed here: each tile has a band of wavelengths of its own; the height is the spectrum's true height; the waves' phases are
+// counted in whole numbers of a day's turns, so that they are exact for ever; no transpose; gusts.
+
+#include "/Engine/Private/Common.ush"
+#include "SMSeaSample.ush"
+
+#define GRAVITY 9.81
+// The shortest and longest waves of each tile, rad/m: six waves or more across the finer tiles
+#define SM_SEA_FROM float3(0.2, 5.2, 16.0)
+#define SM_SEA_TO float3(5.2, 16.0, 300.0)
+
+uint MapSize;
+float DepthM;
+
+float2 Times(float2 A, float2 B)
+{
+	return float2(A.x * B.x - A.y * B.y, A.x * B.y + A.y * B.x);
+}
+
+/** 1 for deep water. Windows' software renderer gives no number for tanh above about 8. */
+float Tanh(float X)
+{
+	return X > 6 ? 1 : tanh(min(X, 6));
+}
+
+/** In the world's axes, so that all that is made of it is too. */
+float2 WaveVector(uint2 Id, uint Tile)
+{
+	const float2 K = (float2(Id) - MapSize * 0.5) * 2 * PI / SM_SEA_TILE[Tile], X = float2(SM_SEA_TILE_X[Tile], SM_SEA_TILE_Y[Tile]);
+	return K.x * X + K.y * float2(-X.y, X.x);
+}
+
+// ---------------------------------------------------------------- the spectrum: how high each wave is, and where it began
+
+#if SPECTRUM
+
+float WindSpeed;
+float WindAngle;
+float Alpha;
+float Peak;
+float Spread;
+float Elongation;
+float Detail;		// m: waves shorter than about four of these are smoothed away
+uint FirstTile;
+RWTexture2DArray<float4> OutSpectrum;
+
+// Source: https://www.shadertoy.com/view/Xt3cDn
+float2 Hash(uint2 X)
+{
+	uint H = X.y + 374761393U + X.x * 3266489917U;
+	H = 2246822519U * (H ^ (H >> 15));
+	H = 3266489917U * (H ^ (H >> 13));
+	const uint N = H ^ (H >> 16);
+	const uint2 RZ = uint2(N, N * 48271U);
+	return float2((RZ >> 1) & 0x7FFFFFFFU) / float(0x7FFFFFFF);
+}
+
+float2 Gaussian(float2 X)
+{
+	const float R = sqrt(abs(2 * log(max(X.x, 1e-9))));
+	return R * float2(cos(2 * PI * X.y), sin(2 * PI * X.y));
+}
+
+// Source: Christopher J. Horvath - Empirical Directional Wave Spectra for Computer Graphics
+float LonguetHiggins(float S, float Theta)
+{
+	const float A = sqrt(S);
+	const float Norm = S < 0.4 ? 0.5 / PI + S * (0.220636 + S * (-0.109 + S * 0.090)) : (A * 0.5 + 0.0625 / A) / sqrt(PI);
+	return Norm * pow(max(abs(cos(Theta * 0.5)), 1e-6), 2 * S);
+}
+
+float Hasselmann(float W, float Theta)
+{
+	const float P = W / Peak;
+	const float S = W <= Peak ? 6.97 * pow(P, 4.06) : 9.77 * pow(P, -2.33 - 1.45 * (WindSpeed * Peak / GRAVITY - 1.17));
+	return LonguetHiggins(S + 16 * tanh(Peak / W) * Elongation * Elongation, Theta - WindAngle);
+}
+
+float Tma(float W)
+{
+	const float Sigma = W <= Peak ? 0.07 : 0.09;
+	const float R = exp(-Square(W - Peak) / (2 * Square(Sigma * Peak)));
+	const float Jonswap = Alpha * GRAVITY * GRAVITY / pow(W, 5) * exp(-1.25 * pow(Peak / W, 4)) * pow(3.3, R);
+	const float H = min(W * sqrt(DepthM / GRAVITY), 2);
+	return Jonswap * (H <= 1 ? 0.5 * H * H : 1 - 0.5 * Square(2 - H));
+}
+
+float2 Amplitude(uint2 Id, uint Tile)
+{
+	const float2 KV = WaveVector(Id, Tile);
+	const float K = length(KV);
+	if (K < SM_SEA_FROM[Tile] || K >= min(SM_SEA_TO[Tile], 0.95 * PI * MapSize / SM_SEA_TILE[Tile]))
+	{
+		return 0;
+	}
+	const float A = K * DepthM, B = Tanh(A);
+	const float W = sqrt(GRAVITY * K * B);
+	const float Slowing = 0.5 * GRAVITY * (B + A * max(1 - B * B, 0)) / W;		// d W / d K
+	const float Cell = Square(2 * PI / SM_SEA_TILE[Tile]);
+	const float Way = lerp(Hasselmann(W, atan2(KV.y, KV.x)), 0.5 / PI, Spread);
+	const float Energy = Tma(W) * Way * Slowing / K * Cell * exp(-Square(Detail * K));
+	return Gaussian(Hash(Id + uint2(1237, 4391) * (Tile + 1))) * 0.5 * sqrt(Energy);
+}
+
+[numthreads(8, 8, 1)]
+void SpectrumCS(uint3 Id : SV_DispatchThreadID)
+{
+	const uint Tile = FirstTile + Id.z;
+	const uint2 Other = (MapSize - Id.xy) % MapSize;		// the wave that runs the other way
+	OutSpectrum[uint3(Id.xy, Tile)] = float4(Amplitude(Id.xy, Tile), Amplitude(Other, Tile) * float2(1, -1));
+}
+
+#endif
+
+// ---------------------------------------------------------------- the waves now, as eight fields packed in four transforms
+
+RWStructuredBuffer<float4> Field;		// two complex numbers; [tile, pair, y, x]
+
+uint At(uint X, uint Y, uint Pair, uint Tile)
+{
+	return ((Tile * 2 + Pair) * MapSize + Y) * MapSize + X;
+}
+
+#if MODULATE
+
+Texture2DArray<float4> Spectrum;
+uint DayTurn;		// the time of day in 1 / 2^32 of a day
+
+[numthreads(8, 8, 1)]
+void ModulateCS(uint3 Id : SV_DispatchThreadID)
+{
+	const float2 KV = WaveVector(Id.xy, Id.z);
+	const float K = length(KV) + 1e-6;
+	const float2 Unit = KV / K;
+	const float4 H0 = Spectrum[Id];
+	// a whole number of turns a day: the product wraps as an integer, so the phase is exact at any time. Tension speeds up the ripples
+	const uint Turns = uint(round(sqrt((GRAVITY * K + 7.4e-5 * K * K * K) * Tanh(K * DepthM)) * 86400.0 / (2 * PI)));
+	const float Phase = float(Turns * DayTurn) * (2 * PI / 4294967296.0);
+	float S, C;
+	sincos(Phase, S, C);
+	const float2 H = Times(H0.xy, float2(C, -S)) + Times(H0.zw, float2(C, S));
+	const float2 IH = float2(-H.y, H.x);
+
+	const float2 X = IH * Unit.x, Y = IH * Unit.y;						// towards the crests
+	const float2 HX = IH * KV.x, HY = IH * KV.y;
+	const float2 XX = -H * KV.x * Unit.x, YY = -H * KV.y * Unit.y, XY = -H * KV.x * Unit.y;
+	// all of them come out real, so two go in one: a + i b
+	Field[At(Id.x, Id.y, 0, Id.z)] = float4(X.x - H.y, X.y + H.x, Y.x - HX.y, Y.y + HX.x);
+	Field[At(Id.x, Id.y, 1, Id.z)] = float4(HY.x - XX.y, HY.y + XX.x, YY.x - XY.y, YY.y + XY.x);
+}
+
+#endif
+
+#if FFT
+
+// Coalesced decimation-in-time Stockham. Source: http://wwwa.pikara.ne.jp/okojisan/otfft-en/stockham3.html
+uint AlongY;
+groupshared float4 Line[2][SEA_SIZE];
+
+[numthreads(SEA_SIZE, 1, 1)]
+void FftCS(uint3 Group : SV_GroupID, uint Col : SV_GroupIndex)
+{
+	const uint Index = AlongY ? At(Group.x, Col, Group.y, Group.z) : At(Col, Group.x, Group.y, Group.z);
+	Line[0][Col] = Field[Index];
+	uint From = 0;
+	for (uint Stage = 0; (1u << Stage) < SEA_SIZE; ++Stage)
+	{
+		GroupMemoryBarrierWithGroupSync();
+		const uint Stride = 1u << Stage;
+		const uint I = Col >> (Stage + 1), J = Col & (Stride - 1);
+		const float4 Upper = Line[From][Stride * I + J];
+		const float4 Lower = Line[From][Stride * I + J + SEA_SIZE / 2];
+		float2 Twiddle;
+		sincos(PI * float(J) / float(Stride), Twiddle.y, Twiddle.x);
+		Twiddle *= (Col & Stride) ? -1 : 1;
+		Line[1 - From][Col] = Upper + float4(Times(Lower.xy, Twiddle), Times(Lower.zw, Twiddle));
+		From = 1 - From;
+	}
+	GroupMemoryBarrierWithGroupSync();
+	Field[Index] = Line[From][Col];
+}
+
+#endif
+
+// ---------------------------------------------------------------- the maps
+
+#if UNPACK
+
+float Chop;
+float GustStrength;
+float SwellAmplitude;
+float FoamKeep;
+float4 GustAt;		// how far the two layers of gusts have travelled, m; each wrapped at its tile
+RWTexture2DArray<float4> OutMove;
+RWTexture2DArray<float4> OutSlope;
+
+float Lattice(int2 C, int Cells, uint Seed)
+{
+	const uint2 U = uint2((C % Cells + Cells) % Cells);
+	uint N = (U.x * 1973u + U.y * 9277u + Seed * 26699u) | 1u;
+	N = (N ^ (N >> 15)) * 2246822519u;
+	N = (N ^ (N >> 13)) * 3266489917u;
+	return float((N ^ (N >> 16)) >> 8) / 16777215.0 * 2 - 1;
+}
+
+/** Smooth noise, -1 to 1, that repeats with the tile. */
+float Noise(float2 UV, int Cells, uint Seed)
+{
+	const float2 X = UV * Cells;
+	const int2 C = int2(floor(X));
+	float2 F = X - floor(X);
+	F = F * F * F * (F * (F * 6 - 15) + 10);
+	return lerp(lerp(Lattice(C, Cells, Seed), Lattice(C + int2(1, 0), Cells, Seed), F.x),
+		lerp(Lattice(C + int2(0, 1), Cells, Seed), Lattice(C + int2(1, 1), Cells, Seed), F.x), F.y);
+}
+
+[numthreads(8, 8, 1)]
+void UnpackCS(uint3 Id : SV_DispatchThreadID)
+{
+	const float Sign = ((Id.x ^ Id.y) & 1) ? -1 : 1;		// the spectrum's middle is wave 0
+	const float4 A = Field[At(Id.x, Id.y, 0, Id.z)] * Sign, B = Field[At(Id.x, Id.y, 1, Id.z)] * Sign;
+	const float2 Shift = A.xz * Chop;
+	const float Height = A.y;
+	const float2 Climb = float2(A.w, B.x);
+	const float XX = B.y * Chop, YY = B.z * Chop, XY = B.w * Chop;
+
+	const float2 UV = float2(Id.xy) / MapSize;
+	float Extra = SwellAmplitude;
+	if (Id.z == 0)
+	{
+		Extra = 1 + 0.60 * GustStrength * Noise(UV - GustAt.xy / SM_SEA_TILE.x, 5, 1);
+	}
+	else if (Id.z == 1)
+	{
+		Extra = 1 + 0.35 * GustStrength * Noise(UV - GustAt.zw / SM_SEA_TILE.y, 3, 2);
+	}
+	OutMove[Id] = float4(Shift, Height, Extra);
+
+	const float Fold = (1 + XX) * (1 + YY) - XY * XY;
+	const float2 Slope = float2(Climb.x * (1 + YY) - Climb.y * XY, Climb.y * (1 + XX) - Climb.x * XY) / max(Fold, 0.15);
+	const float Foam = max(saturate((0.42 - Fold) * 3), OutSlope[Id].w * FoamKeep);
+	OutSlope[Id] = float4(Slope, Fold, Foam);
+}
+
+#endif
+
+#if MIP
+
+Texture2DArray<float4> Finer;
+SamplerState FinerSampler;
+RWTexture2DArray<float4> Coarser;
+float InvSize;
+
+[numthreads(8, 8, 1)]
+void MipCS(uint3 Id : SV_DispatchThreadID)
+{
+	Coarser[Id] = Finer.SampleLevel(FinerSampler, float3((Id.xy + 0.5) * InvSize, Id.z), 0);
+}
+
+#endif

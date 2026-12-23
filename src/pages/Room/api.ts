@@ -346,6 +346,11 @@ export class RoomApi {
     return this.json<unknown>("PATCH", `/api/v1/screens/${encodeURIComponent(screen)}/live`, patch);
   }
 
+  /** A scene's own settings, for every screen showing it: {set} or {reset}. A button's name in set is one press. */
+  sceneSettings(scene: string, body: { set: Params } | { reset: true }) {
+    return this.json<{ scene: string; values: Params }>("PATCH", `/api/v1/scenes/${encodeURIComponent(scene)}/settings`, body);
+  }
+
   /** The Throttle GPU switch (stream_service throttle.py), through the /renderer pass-through. */
   throttleGpu(signal?: AbortSignal) {
     return this.json<ThrottleGpuView>("GET", "/renderer/api/throttle", undefined, signal, 8_000);

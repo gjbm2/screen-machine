@@ -66,7 +66,7 @@ deployments/<id>/
   live/
     stream_switches.json     per-screen encoder switches for the renderer
   services/
-    sm-stream.env  sm-show.env  sm-dot.env   scripts/ctl's flags per service
+    sm-stream.env  sm-show.env  sm-dot.env  sm-aquarium.env   scripts/ctl's flags per service
 ```
 
 A file the deployment does not have means the site has none of that thing. For example, a deployment with no
@@ -88,7 +88,8 @@ wording: {art_space: a living room, screen_device: TV, ...}  # see "Site wording
 capabilities:                      # on/off per feature; one left out is OFF
   generation: true
   ...
-ports: {flask: 5000, overlay_ws: 8765, room: 8700, show_bus: 8701, stream: 8702, show: 8703, dot: 8704}
+ports: {flask: 5000, overlay_ws: 8765, room: 8700, show_bus: 8701, stream: 8702, show: 8703, dot: 8704,
+        aquarium: 8707, aquarium_link: 8708}
 kiosk:                             # only a site with the kiosk mini-PC
   host: 192.168.1.92
   user: gjbm2
@@ -97,6 +98,9 @@ kiosk:                             # only a site with the kiosk mini-PC
 host:                              # machine paths some services need
   fonts_dir: /mnt/c/Windows/Fonts
   windows_python: /mnt/c/Windows/py.exe
+  unreal_engine: /mnt/c/Program Files/Epic Games/UE_5.9   # aquarium: the engine, and the Windows folder with its
+  aquarium_workspace: /mnt/c/Users/Greg/sm-aquarium       # project and built assets (outside git)
+  aquarium_python: ~/.venvs/sm-aquarium/bin/python
   piano_audition_dir: "/mnt/c/Users/Greg/Music/Piano audition"
 ```
 
@@ -150,6 +154,7 @@ fall back to the generic phrase. A new key goes in both places.
 | `live` | stream_service is not started by `scripts/ctl start all`; no screen can go live. |
 | `show` | show_service is not started by `scripts/ctl start all`. |
 | `dot` | dot_service is not started by `scripts/ctl start all`. |
+| `aquarium` | The aquarium service is not started by `scripts/ctl start all`; the aquarium scene stays on its poster (docs/AQUARIUM.md). On, it needs `host.unreal_engine`, `host.aquarium_workspace` and `services/sm-aquarium.env`. |
 | `dmx` | room_service's DMX stack (Art-Net in, show bus, Hue patch) and show_service's virtual Maestro are off. |
 | `hue` | No Hue lamps. |
 | `rf` | No RF devices (glitterball, pinspots): they become inert placeholders. |
@@ -277,7 +282,7 @@ Run `check` after any edit to a deployment. The test suite runs it for every shi
 The repo is public. No key, token, password or pairing goes in git, and that includes `deployments/`. There are two
 kinds of secret:
 
-- **Keys in `.env`**: the API keys (OpenAI, Gemini, RunPod, AssemblyAI) and the Gmail alert sender. These work on any
+- **Keys in `.env`**: the API keys (OpenAI, Gemini, RunPod, AssemblyAI, fanart.tv, Brave, Sketchfab) and the Gmail alert sender. These work on any
   machine. Every process reads them from the repo's untracked `.env`, or from its environment.
 - **Files under `~/.config/screen-machine/`** (`smconfig.secret(...)`): the Hue bridge pairing, the Samsung TV tokens,
   the Dot. key, the Bloc hub key, the Cloudflare token and room_service's tokens. Each was made on one machine for
@@ -315,6 +320,8 @@ rm ~/screen-machine-keys.env /mnt/c/Users/<you>/OneDrive/Private/screen-machine-
 - `import` adds only the keys `.env` lacks; `--overwrite` replaces ones it has. It never prints values and leaves `.env`
   at 0600.
 - Restart the services that use the keys afterwards.
+- A new key that works on any machine goes in `.env`, `.env.example` and `NEEDS` (as shareable), never in a file of its own
+  under `~/.config/screen-machine/`: export carries only what `NEEDS` lists.
 - Each machine keeps its own copy, so nothing at run time depends on OneDrive.
 - Delete both copies (plain and encrypted) when you're done.
 

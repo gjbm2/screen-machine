@@ -134,6 +134,12 @@ def test_machine_own_keys_never_exported():
     assert "MEDIA_SERVER_PASSWORD" not in keys and "NGROK_DOMAIN" not in keys and "ADMIN_API_TOKEN" not in keys
 
 
+def test_the_sketchfab_token_travels_and_the_generation_key_does_not():
+    keys = sec.shareable_keys()
+    assert "SKETCHFAB_API_TOKEN" in keys and "generation_api.key" not in keys
+    assert ("karaoke", "generation_api.key") in {(cap, n.name) for cap, ns in sec.NEEDS.items() for n in ns}
+
+
 def test_inventory_has_the_site_secrets():
     names = {(cap, n.name) for cap, ns in sec.NEEDS.items() for n in ns}
     assert {("kiosk_admin", "MEDIA_SERVER_PASSWORD"), ("blinds", "rf/bloc_hub.json"), ("room", "room_sensors.json"),

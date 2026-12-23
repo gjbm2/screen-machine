@@ -16,7 +16,7 @@ import smconfig
 from smconfig.legacy import MOVES
 
 REPO = smconfig.REPO_ROOT
-SCAN_DIRS = ["room_service", "show_service", "stream_service", "dot_service", "piano_render", "routes", "lightmask",
+SCAN_DIRS = ["room_service", "show_service", "stream_service", "dot_service", "aquarium", "piano_render", "routes", "lightmask",
              "utils", "tools", "scripts"]
 SCAN_FILES = ["app.py", "config.py", "room_in_app.py", "overlay_ws_server.py", "connection_registry.py"]
 EXEMPT_PARTS = {"tests", "__pycache__", "runs", "node_modules"}

@@ -452,6 +452,7 @@ export function useRoomConnection(baseUrl: string) {
             libraryTimer = setTimeout(() => {
               libraryTimer = null;
               void refreshLibrary();
+              void api.catalog(ac.signal).then((c) => alive && c && setCatalog(c), () => {}); // a scene's settings may have changed
             }, LIBRARY_REFRESH_MS);
           }
           for (const fn of streamSubs.current) {

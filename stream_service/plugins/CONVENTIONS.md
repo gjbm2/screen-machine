@@ -163,6 +163,10 @@ Maestro is coming out. show_service (docs/SHOW_ENGINE.md) now hears the room mic
 - Add one or two of the most expressive *regional* knobs per scene, e.g. symmetry, density or "trails".
 - Never mark realtime-bound macros (energy, pulse) basic.
 
+**Sibling scenes and buttons:** scenes tagged `auto: false` with the same `modes` word are siblings, and the Room page offers the choice between them.
+- A param that only tells siblings apart (a fireplace's style) is `enum(..., hidden=True)`: it is never shown as a setting.
+- A momentary action is `button("Put a log on")`. `update()` gets it `true` once per press. Act on it there and hand `false` to the easer: nothing stores it, and `setup()` never gets it.
+
 **Transitions:** style params are `regional` or `structural`. No realtime params needed.
 
 **Effects:** include `**standard_effect_params()` (`amount`: realtime level; `pulse`: trigger), plus regional style params.
@@ -221,6 +225,26 @@ Ported from GLSL by smfx (ideas/changes: ...)   (if ported)
     style: [lively]            # transitions only: gentle | lively | wild
     weight: 1.0
 ```
+
+**Scene settings** (scenes only): `settings` is an ordered mapping of what the Room page shows for this scene. They belong to the scene: a sibling never sees them.
+
+```yaml
+  settings:
+    fire_size: {}                                    # the plug-in's own param, as it is
+    draught: {label: Wind, max: 0.6}                 # patched: label, labels, min / max (only inwards), unit, ends, step, when, switch, widget
+    squid_visits: {label: Giant squid, min: 0, max: 10, default: 2, ends: [Never, Often]}   # new: a number
+    light: {choices: [day, night], labels: {day: Daylight, night: Moonlight}}               # new: a choice
+    bubbles: {default: true}                         # new: on / off
+    feed: {label: Feed them, widget: button}         # new: one press
+    daylight: {when: {time: set}}                    # shown only while `time` is `set`
+    time: {switch: {on: auto, off: set}}             # drawn as a switch
+```
+
+- A new setting reaches the plug-in in `params` like any other, for that scene only. Read it with `p.get(name, default)`: the other scenes do not have it. It is not eased.
+- The scene's own value of a param goes in `params`; a patched range must hold it.
+- An entry that makes no sense is left out and listed in the catalogue's `errors`.
+- A scene tagged `auto: false` with `modes` and no `settings` shows the plug-in's basic params.
+- `make_thumbs <preset>` gives such a scene a picture of its own; without one it uses the plug-in's.
 
 **Mood vocabulary** (`config/live/vocab.yaml`): calm, mellow, dreamy, warm, cool, dark, bright, euphoric, tense, aggressive, playful, hypnotic, cosmic, organic, geometric, retro, glitchy, elegant, liquid, fiery, icy.
 

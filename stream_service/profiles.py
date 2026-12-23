@@ -31,6 +31,8 @@ class Profile:
     # next frame: at 4K that caps the pipe+encode input at ~66 fps (P4000), too close to 60.  2 lets ffmpeg
     # read ahead while NVENC works (~94 fps) for +2 frames (33 ms) of latency.  See README "Performance".
     nvenc_delay: int = 0
+    patience_s: Optional[float] = None   # overload this long before 60 -> 30 fps (None: degrade.py's own rules)
+    slots: int = 6                  # finished frames that may wait for the encoder (each one is a frame of delay at most)
     color_primaries: str = "bt709"
     color_trc: str = "iec61966-2-1"
     colorspace: str = "bt709"
@@ -91,6 +93,9 @@ PROFILES: dict[str, Profile] = {p.name: p for p in (
     # 4K60 (plan change 5): 40M CBR with a 1 s buffer is HEVC Main tier level 5.1 (its 40 Mbit/s limit); 50M is not
     Profile("hevc-2160p60", "hevc", 3840, 2160, 60, "40M", preset="p4", nvenc_delay=2, extra=AQ,
             target_buffer_ms=LIVE_BUFFER_MS, vbv_s=1.0, level="5.1"),
+    # for a scene that is drawn at 1440p anyway, on a card whose one encoder is shared with what draws it (the aquarium)
+    Profile("hevc-1440p60", "hevc", 2560, 1440, 60, "25M", preset="p4", nvenc_delay=2, extra=AQ,
+            target_buffer_ms=500, vbv_s=1.0, slots=16, patience_s=4.0),   # nothing in it answers to people or music: steady beats early
     # nvenc_delay 1 (+33 ms): ffmpeg reads the next frame while NVENC works; interim until GPU-resident encode (W1.6)
     Profile("hevc-2160p30", "hevc", 3840, 2160, 30, "30M", preset="p5", nvenc_delay=1, extra=AQ,
             target_buffer_ms=LIVE_BUFFER_MS),

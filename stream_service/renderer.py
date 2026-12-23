@@ -105,8 +105,6 @@ from .stats import Ring, ThreadMeter, pct_sorted, set_thread_name, split_ms
 
 log = logging.getLogger("stream_service.renderer")
 
-N_SLOTS = 6
-MAX_PENDING_WRITES = 5
 POOL_BASE = 2        # gpu.RenderContext's preallocated frames (one transition level)
 RENDER_BOUND = 0.85   # repeats only when the recent render cost exceeds this fraction of a frame period
 RESYNC_S = 0.25
@@ -242,6 +240,7 @@ class _Rec:
     blocked_ms: Optional[float] = None     # host - cpu - runq (>= 0): GIL, locks, syscalls
     div: Optional[int] = None              # the scene's rate_div this frame
     held: Optional[bool] = None            # the scene's last frame was shown again (rate_div), nothing drawn
+    same: bool = False                     # drawn, but every scene in it had nothing new to show
     probe: bool = False                    # rendered after MAX_REPEAT_RUN repeats in a row
     planned: bool = False                  # a repeat of the fps step at an unchanged stream (_half), not a late slot
     enc_cpu_ms: Optional[float] = None     # the writer / encode thread's own CPU for this slot (pipe write or Encode)
@@ -467,7 +466,7 @@ class Engine:
             self.slots: list[_Slot] = []
             import numpy as np
 
-            for i in range(N_SLOTS):
+            for i in range(self.profile.slots):
                 if gpu_enc is not None:                  # NV12 surfaces on the GPU: NVENC reads them there
                     dev = cp.empty(self.nv12_bytes, cp.uint8)
                     self.slots.append(_Slot(i, None, None, cp.cuda.Event(), cp.cuda.Event(),
@@ -491,7 +490,7 @@ class Engine:
                 self.band = None
         self.root = SourceLayer(anchor, 0.0)
         self._gpu_enc = gpu_enc
-        self.degrade = Controller(self.fps) if self.degrade_mode != "off" else None
+        self.degrade = Controller(self.fps, patience_s=self.profile.patience_s) if self.degrade_mode != "off" else None
         self.pipeline = gpu_enc if gpu_enc is not None else self._ffmpeg_pipeline()
         self.encoder_active = "nvenc" if gpu_enc is not None else "ffmpeg"
         self.started_at = pace_clock()
@@ -1042,7 +1041,7 @@ class Engine:
     def _acquire_slot(self) -> Optional[_Slot]:
         with self._cv:
             while not self.stop_evt.is_set():
-                if len(self._pending) < MAX_PENDING_WRITES:
+                if len(self._pending) < self.profile.slots - 1:
                     for s in self.slots:
                         if s.refs == 0:
                             return s
@@ -1060,7 +1059,7 @@ class Engine:
         t0 = pace_clock()
         meter = self._meter
         m0 = meter.sample() if meter is not None else None
-        fc.drawn = fc.held = 0
+        fc.drawn = fc.held = fc.same = 0
         fc.div = 1
         if self.frame_hook is not None and not self._hook_failed:
             try:
@@ -1127,7 +1126,7 @@ class Engine:
         self.rendered += 1
         held = fc.held > 0 and fc.drawn == 0
         rec = _Rec(fc.n, False, slip * 1000, host_ms, wait_ms=(t0 - tw) * 1000, t_start=tw, div=fc.div, held=held,
-                   probe=probe)
+                   same=fc.drawn > 0 and fc.same == fc.drawn, probe=probe)
         if m0 is not None:
             rec.cpu_ms, rec.runq_ms, rec.blocked_ms = split_ms(host_ms, m0, meter.sample())
             self.cpu_ms.add(rec.cpu_ms)
@@ -1158,7 +1157,7 @@ class Engine:
         if step != 1:
             self._steps[n] = step
         with self._cv:
-            while len(self._pending) >= MAX_PENDING_WRITES and not self.stop_evt.is_set():
+            while len(self._pending) >= self.profile.slots - 1 and not self.stop_evt.is_set():
                 self._cv.wait(0.1)
                 self._poll_timer()
             rec.wait_ms = (pace_clock() - tw) * 1000
@@ -1536,11 +1535,11 @@ class Engine:
         return recs
 
     def _content_fps(self, recs: list, seconds: float) -> Optional[float]:
-        """Frames per second whose scene was actually drawn (not repeated, not held)."""
+        """Pictures per second: frames whose scene was drawn (not repeated, not held) and had something new to show."""
         if not recs:
             return None
         span = seconds if self.started_at is None else max(1.0 / self.fps, min(seconds, pace_clock() - self.started_at))
-        return round(sum(1 for r in recs if not r.repeat and not r.held) / span, 1)
+        return round(sum(1 for r in recs if not r.repeat and not r.held and not r.same) / span, 1)
 
     def window_stats(self, seconds: float = 2.0) -> dict:
         """Diagnostics over the last ``seconds`` (records whose slot started in the window; loop thread).  Render,

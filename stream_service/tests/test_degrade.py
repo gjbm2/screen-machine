@@ -132,6 +132,16 @@ def test_skips_steps_that_cannot_help_the_busy_stage():
     assert r.tick(2.0, enc=20.0) is None and r.c.state()["floor"] and r.c.steps == []
 
 
+def test_a_stream_with_frames_in_hand_waits_before_the_fps_step():
+    """23 Dec, the aquarium: one second of a shared card's encoder took it 60 -> 30 fps with no frame late."""
+    r = Run()
+    r.c.patience_s = 4.0
+    assert [r.tick(2.0, enc=20.0) for _ in range(3)] == [None] * 3 and r.out_fps == 60
+    assert r.tick(2.0, enc=5.0) is None                                       # it passed: the wait starts again
+    assert [r.tick(2.0, enc=20.0) for _ in range(3)] == [None] * 3
+    assert r.tick(2.0, enc=20.0).step == "fps" and r.c.state()["why"] == "encoder busy"
+
+
 def test_an_encoder_waiting_for_a_cpu_is_the_computer_busy():
     """21 Oct: both TVs went 60 -> 30 fps "encoder busy" with NVENC 29-46% busy; the encode thread was in the run
     queue.  At least half its time runnable-not-running: the same step, the why is the host's."""

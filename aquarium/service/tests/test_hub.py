@@ -1,0 +1,162 @@
+import json
+import random
+
+import pytest
+
+from aquarium.service import hub as H
+from aquarium.service import protocol as P
+
+
+class Source:
+    """An engine's encoder: key frames only when asked, every other frame on top of the one before."""
+
+    def __init__(self, hub, view):
+        self.hub, self.view, self.seq, self.epoch, self.key = hub, view, 0, 1, True
+
+    def connect(self):
+        self.seq, self.key = 0, True
+        self.hub.source_up(self.view.index, {"w": 4, "h": 2, "fps": 60})
+
+    def frame(self):
+        au, flags, seq = b"frame", P.KEY if self.key else 0, self.seq
+        self.key, self.seq = False, seq + 1             # (before the hub: it may ask for the next one)
+        self.hub.frame(self.view.index, P.Header(P.VIDEO, flags, len(au), seq, 0.0, self.view.index, self.epoch), au)
+
+
+class Decoder:
+    """What a viewer must be able to rely on."""
+
+    def __init__(self, viewer):
+        self.viewer, self.live, self.last, self.shown = viewer, None, None, 0
+
+    def take(self, n=10 ** 9):
+        while self.viewer.queue and n:
+            item, n = self.viewer.queue.popleft(), n - 1
+            if isinstance(item, str):
+                msg = json.loads(item)
+                if msg["state"] == "live":
+                    assert self.live is None or msg["epoch"] >= self.live["epoch"]
+                    self.live = msg
+                self.last = None
+                continue
+            self.viewer.frames -= 1
+            h = P.unpack_header(item[:P.HEADER_BYTES])
+            assert item[P.HEADER_BYTES:] == b"frame" and h.epoch == self.live["epoch"]
+            if not h.flags & P.KEY:
+                assert self.last is not None and self.last == h.seq - 1, "a frame without the one before it"
+            elif self.last is None and self.shown:
+                assert h.flags & P.DISCONTINUITY
+            self.last, self.shown = h.seq, self.shown + 1
+
+
+@pytest.fixture
+def rig():
+    now, asked = [0.0], []
+    hub = H.Hub(asked.append, lambda: now[0])
+    view, viewer = hub.join("vj")
+    src = Source(hub, view)
+    src.connect()
+    return hub, view, viewer, src, now, asked
+
+
+def test_live_message_then_key_then_every_frame(rig):
+    hub, view, viewer, src, now, asked = rig
+    for _ in range(5):
+        src.frame()
+    assert json.loads(viewer.queue[0]) == {"state": "live", "epoch": 1, "w": 4, "h": 2, "fps": 60, "codec": "hevc", "pixfmt": "nv12"}
+    d = Decoder(viewer)
+    d.take()
+    assert d.shown == 5 and not asked
+
+
+def test_a_late_viewer_waits_for_one_key_that_serves_both(rig):
+    hub, view, viewer, src, now, asked = rig
+    src.frame()
+    now[0] = 5.0
+    _, late = hub.join("vj")
+    _, later = hub.join("vj")
+    assert asked == [view]                          # one request for the two of them
+    src.frame()
+    assert not late.queue
+    src.key = True
+    src.frame()
+    assert late.frames == later.frames == 1 and viewer.frames == 3
+    assert not P.unpack_header(viewer.queue[-1][:32]).flags & P.DISCONTINUITY
+
+
+def test_a_key_that_never_comes_is_asked_for_again(rig):
+    hub, view, viewer, src, now, asked = rig
+    src.key = False
+    for i in range(180):
+        now[0] = i / 60
+        src.frame()
+    assert len(asked) == 2 and not viewer.queue     # at 1 s and 2 s
+
+
+def test_a_slow_viewer_drops_to_the_next_key_and_the_other_does_not_notice(rig):
+    hub, view, slow, src, now, asked = rig
+    _, fast = hub.join("vj")
+    df, ds = Decoder(fast), Decoder(slow)
+    for i in range(H.MAX_QUEUE + 1):
+        now[0] = 10 + i / 60
+        src.frame()
+        df.take()
+    assert slow.frames == 0 and slow.waiting and slow.dropped == H.MAX_QUEUE + 1 and asked
+    src.key = True
+    src.frame()
+    ds.take()
+    df.take()
+    assert ds.shown == 1 and df.shown == H.MAX_QUEUE + 2
+
+
+def test_epoch_rises_across_engines(rig):
+    hub, view, viewer, src, now, asked = rig
+    src.frame()
+    hub.tell_all({"state": "starting", "why": "crash"})
+    src.connect()
+    src.frame()
+    states = [json.loads(x) for x in viewer.queue if isinstance(x, str)]
+    assert [(s["state"], s.get("epoch")) for s in states] == [("live", 1), ("starting", None), ("live", 2)]
+
+
+@pytest.mark.parametrize("seed", range(30))
+def test_random_events_never_give_an_undecodable_frame(seed):
+    rnd = random.Random(seed)
+    now = [0.0]
+    src = {}
+    hub = H.Hub(lambda v: setattr(src[v.screen], "key", True) if rnd.random() < 0.8 else None, lambda: now[0])   # some asks are lost
+    watching = []
+    for s in ("a", "b"):
+        src[s] = Source(hub, hub.view(s))
+        src[s].connect()
+    for _ in range(6000):
+        now[0] += 1 / 60
+        for s in src.values():
+            s.frame()
+        for v in watching:
+            if rnd.random() < v[3]:
+                v[2].take()
+        e = rnd.random()
+        if e < 0.004 and len(watching) < 6:
+            view, viewer = hub.join(rnd.choice("ab"))
+            watching.append((view, viewer, Decoder(viewer), rnd.choice([1.0, 0.3, 0.02])))
+        elif e < 0.006 and watching:
+            view, viewer, _, _ = watching.pop(rnd.randrange(len(watching)))
+            hub.leave(view, viewer)
+        elif e < 0.007:
+            src[rnd.choice("ab")].connect()
+        elif e < 0.008:
+            s = src[rnd.choice("ab")]
+            s.epoch, s.key = s.epoch + 1, True
+        elif e < 0.009:
+            hub.tell_all({"state": "starting", "why": "x"})
+        elif e < 0.011 and watching:
+            hub.want_key(rnd.choice(watching)[0])
+        assert all(v[1].frames <= H.MAX_QUEUE for v in watching)
+    for _ in range(300):                            # and with every viewer keeping up, all of them see it again
+        now[0] += 1 / 60
+        for s in src.values():
+            s.frame()
+        for v in watching:
+            v[2].take()
+    assert all(not v[1].waiting and v[2].shown for v in watching)

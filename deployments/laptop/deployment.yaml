@@ -18,6 +18,7 @@ capabilities:
   live: true
   show: true
   dot: false
+  aquarium: true     # docs/AQUARIUM.md
   dmx: false
   hue: false
   rf: false
@@ -26,9 +27,16 @@ capabilities:
   plugs: false
   karaoke: true      # docs/KARAOKE.md (owner, 25 Nov: the birthday karaoke on 5 Dec)
   phone_tunnel: true   # routes/phone_door.py (owner, 28 Nov: venue Wi-Fi that keeps phones from the laptop)
-ports: {flask: 5000, overlay_ws: 8765, room: 8700, show_bus: 8701, stream: 8702, show: 8703, dot: 8704}
+ports: {flask: 5000, overlay_ws: 8765, room: 8700, show_bus: 8701, stream: 8702, show: 8703, dot: 8704, aquarium: 8707, aquarium_link: 8708}
 host:
   fonts_dir: /mnt/c/Windows/Fonts
   chrome: ~/.cache/ms-playwright/chromium-1200/chrome-linux64/chrome   # the snapshotter's headless Chromium
   karaoke_python: ~/.venvs/sm-karaoke/bin/python   # torch (cu128) + audio-separator + yt-dlp: docs/KARAOKE.md
   karaoke_js_runtime: node:/home/reg/.nvm/versions/node/v22.22.0/bin/node   # yt-dlp's YouTube JS runtime
+  # Aquarium renderer test (aquarium/README.md): the Windows-side working copy (engines, built assets, renders;
+  # outside git), the Godot binary and the Unreal engine install (Epic launcher, 5.9).
+  aquarium_workspace: /mnt/c/Users/Greg/sm-aquarium
+  aquarium_python: ~/.venvs/sm-aquarium/bin/python   # numpy, scipy, pillow, trimesh, pyyaml
+  godot: /mnt/c/Users/Greg/sm-aquarium/engines/godot-4.8/Godot_v4.8-stable_win64_console.exe
+  unreal_engine: /mnt/c/Program Files/Epic Games/UE_5.9
+  windows_python: /mnt/c/Users/Greg/AppData/Local/Programs/Python/Python312/python.exe   # talks to the running Unreal session

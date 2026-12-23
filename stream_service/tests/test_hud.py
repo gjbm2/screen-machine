@@ -59,6 +59,7 @@ def test_draw_gates_uploads_and_self_timing():
         @property
         def data(self):
             return SimpleNamespace(ptr=0)
+    d.big = False
     d.d_buf = [np.zeros(d.n, np.uint8).view(Buf), np.zeros(d.n, np.uint8).view(Buf)]
     nv12 = np.zeros(64 * 32 * 3 // 2, np.uint8)
     stream = SimpleNamespace(ptr=0)
@@ -91,7 +92,8 @@ async def test_api_create_patch_get_and_switch(client):
     assert len(body["lines"]) <= H.ROWS and all(len(H._ascii(x)) for x in body["lines"])
     assert (await client.patch(f"/api/sessions/{sid}", json={"hud": "yes"}, headers=AUTH)).status == 400
     summ = (await (await client.get(f"/api/sessions/{sid}", headers=AUTH)).json())["hud"]
-    assert set(summ) == {"on", "failed", "rate_hz"}
+    assert set(summ) == {"on", "fps", "failed", "rate_hz"} and summ["fps"] is False
+    assert (await client.patch(f"/api/sessions/{sid}", json={"hud": "fps"}, headers=AUTH)).status == 200 and s.hud_wanted == "fps"
     # a fake panel: the tick drives it; switched on, it shows (nothing turns it off but the switch)
     s.engine.hud = SimpleNamespace(on=False, fade=0.0, lamp=None, failed=None, ema_ms=None, set=lambda g, t: None)
     s._hud_sync(time.monotonic())

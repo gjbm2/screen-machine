@@ -1,0 +1,189 @@
+// The light that the sea focuses: a fine grid of the surface, each point carried down the refracted sunbeam to a plane, and drawn
+// there additively; the light is the grid's area before over its area after. The method of Evan Wallace's WebGL Water and of the
+// engine's own Water plug-in (Content/Caustics). Bicubic sampling from GodotOceanWaves (MIT, see SMSea.LICENSE.txt).
+
+#include "/Engine/Private/Common.ush"
+#include "SMSeaSample.ush"
+
+float2 Corner;			// m, of what is drawn
+float DrawnM;			// m, its side
+uint GridSize;			// quads a side
+float GridMargin;		// m of grid beyond each side: light comes in from there
+float DepthM;
+
+float2 GridPoint(uint2 Id)
+{
+	return Corner - GridMargin + float2(Id) / GridSize * (DrawnM + 2 * GridMargin);
+}
+
+#if BEND
+
+Texture2DArray Move;
+Texture2DArray Slope;
+SamplerState MapSampler;
+float3 ToSun;			// in the water
+float4 Surge0;
+float SwellPhase;
+RWTexture2D<float4> OutBent;		// xy: where the beam meets the mean surface's plane, less the grid point; zw: m aside for each m down
+RWTexture2D<float2> OutCame;		// where it would have met that plane in air, less the grid point: even light is even here
+
+float4 CubicWeights(float A)
+{
+	const float A2 = A * A, A3 = A2 * A;
+	return float4(-A3 + A2 * 3 - A * 3 + 1, A3 * 3 - A2 * 6 + 4, -A3 * 3 + A2 * 3 + A * 3 + 1, A3) / 6;
+}
+
+// Source: https://developer.nvidia.com/gpugems/gpugems2/part-iii-high-quality-rendering/chapter-20-fast-third-order-texture-filtering
+float4 Bicubic(Texture2DArray Map, float2 UV, float Tile, float Lod)
+{
+	float Width, Height, Slices, Levels;
+	Map.GetDimensions(uint(Lod), Width, Height, Slices, Levels);
+	const float2 X = UV * Width + 0.5;
+	const float2 F = frac(X);
+	const float4 WX = CubicWeights(F.x), WY = CubicWeights(F.y);
+	const float4 G = float4(WX.xz + WX.yw, WY.xz + WY.yw);
+	const float4 H = (float4(WX.yw, WY.yw) / G + float2(-1.5, 0.5).xyxy + floor(X).xxyy) / Width;
+	const float2 W = G.xz / (G.xz + G.yw);
+	return lerp(lerp(Map.SampleLevel(MapSampler, float3(H.yw, Tile), Lod), Map.SampleLevel(MapSampler, float3(H.xw, Tile), Lod), W.x),
+		lerp(Map.SampleLevel(MapSampler, float3(H.yz, Tile), Lod), Map.SampleLevel(MapSampler, float3(H.xz, Tile), Lod), W.x), W.y);
+}
+
+float2 Aside(float3 Down)
+{
+	return Down.xy / max(-Down.z, 0.05);
+}
+
+[numthreads(8, 8, 1)]
+void BendCS(uint3 Id : SV_DispatchThreadID)
+{
+	const float2 P = GridPoint(Id.xy);
+	const float Gust = SMSeaGust(Move, MapSampler, P);
+	// waves finer than the grid would only be noise: the last tile's coarser levels
+	const float3 Lod = float3(0, 0, 2);
+	const FSMSeaPoint S = SMSeaJoin(Bicubic(Slope, SMSeaUV(P, 0), 0, Lod.x), Bicubic(Slope, SMSeaUV(P, 1), 1, Lod.y),
+		Bicubic(Slope, SMSeaUV(P, 2), 2, Lod.z), Gust);
+	const float3 Swell = SMSeaSwell(Move, P, Surge0, SwellPhase);
+	const float3 Moved = Bicubic(Move, SMSeaUV(P, 0), 0, Lod.x).xyz + (Bicubic(Move, SMSeaUV(P, 1), 1, Lod.y).xyz
+		+ Bicubic(Move, SMSeaUV(P, 2), 2, Lod.z).xyz) * Gust + float3(0, 0, Swell.x);
+
+	const float2 Air = ToSun.xy * 1.333;
+	const float3 ToSunAir = normalize(float3(Air, sqrt(max(1 - dot(Air, Air), 0.04))));
+	const float2 Calm = Aside(refract(-ToSunAir, float3(0, 0, 1), 1 / 1.333));
+	const float2 Beam = Aside(refract(-ToSunAir, normalize(float3(-S.Slope - Swell.yz, 1)), 1 / 1.333));
+	OutBent[Id.xy] = float4(Moved.xy + Beam * Moved.z, Beam - Calm);
+	OutCame[Id.xy] = Moved.xy - ToSunAir.xy / ToSunAir.z * Moved.z;
+}
+
+#endif
+
+#if DRAW
+
+Texture2D<float4> Bent;
+Texture2D<float2> Came;
+float Colours;			// how much more blue is bent than green, and red less
+float PixelM;
+
+float Cross(float2 A, float2 B)
+{
+	return A.x * B.y - A.y * B.x;
+}
+
+/** How many pixels a parallelogram with these half sides touches wherever it falls: its area, and a pixel's width all round. */
+float Touched(float2 A, float2 B)
+{
+	const float2 Box = 2 * (abs(A) + abs(B));
+	return 4 * abs(Cross(A, B)) + Box.x + Box.y + 1;
+}
+
+/** Each cell of the grid lands as a parallelogram. One that is folded to a sliver would fall between the pixels, and the bright lines
+ *  would be dotted: it lights every pixel that it touches, evenly (Light.rgb). One that is still open lights each pixel by the part of it
+ *  that it covers, so that neighbours join without a seam (Open.rgb; Open.a: how open). Drawn as the box round it. */
+void DrawVS(uint Vertex : SV_VertexID, out nointerpolation float3 Light : TEXCOORD0, out nointerpolation float2 Middle : TEXCOORD1,
+	out nointerpolation float4 Half : TEXCOORD2, out nointerpolation float4 Open : TEXCOORD3, out float4 Position : SV_POSITION)
+{
+	const uint Cell = Vertex / 6, Corner6 = Vertex % 6;
+	const uint2 Id = uint2(Cell % GridSize, Cell / GridSize);
+	const float4 B00 = Bent[Id], B10 = Bent[Id + uint2(1, 0)], B01 = Bent[Id + uint2(0, 1)], B11 = Bent[Id + uint2(1, 1)];
+	const float2 C00 = Came[Id], C10 = Came[Id + uint2(1, 0)], C01 = Came[Id + uint2(0, 1)], C11 = Came[Id + uint2(1, 1)];
+	const float2 Cell2 = GridPoint(uint2(1, 1)) - GridPoint(uint2(0, 0));
+
+	// half sides, in pixels: of the light as it came, of what is bent for each metre, of where it lands
+	const float2 FromX = (float2(2 * Cell2.x, 0) + C10 + C11 - C00 - C01) / (4 * PixelM), FromY = (float2(0, 2 * Cell2.y) + C01 + C11 - C00 - C10) / (4 * PixelM);
+	const float4 BX = (B10 + B11 - B00 - B01) / (4 * PixelM), BY = (B01 + B11 - B00 - B10) / (4 * PixelM);
+	const float2 X = float2(0.5 * Cell2.x / PixelM, 0) + BX.xy + BX.zw * DepthM, Y = float2(0, 0.5 * Cell2.y / PixelM) + BY.xy + BY.zw * DepthM;
+	const float2 RX = BX.zw * DepthM * Colours, RY = BY.zw * DepthM * Colours;
+	const float Came4 = 4 * abs(Cross(FromX, FromY)), Area = abs(Cross(X, Y));
+	Light = Came4 / float3(Touched(X - RX, Y - RY), Touched(X, Y), Touched(X + RX, Y + RY));
+	Open.rgb = Came4 / max(4 * float3(abs(Cross(X - RX, Y - RY)), Area, abs(Cross(X + RX, Y + RY))), 0.2);
+	Open.a = smoothstep(0.7, 0.97, Area / max(length(X) * length(Y), 1e-6)) * smoothstep(0.15, 0.4, Area);
+
+	const float4 Mean = (B00 + B10 + B01 + B11) / 4;
+	Middle = (GridPoint(Id) - Corner + 0.5 * Cell2 + Mean.xy + Mean.zw * DepthM) / PixelM;
+	Half = float4(X, Y);
+	const float2 Way = float2(Corner6 == 1 || Corner6 == 4 || Corner6 == 5 ? 1 : -1, Corner6 == 2 || Corner6 == 3 || Corner6 == 5 ? 1 : -1);
+	Position = float4(float2(2, -2) * (Middle + Way * (abs(X) + abs(Y) + 0.5)) * PixelM / DrawnM + float2(-1, 1), 0.5, 1);
+}
+
+float4 DrawPS(nointerpolation float3 Light : TEXCOORD0, nointerpolation float2 Middle : TEXCOORD1, nointerpolation float4 Half : TEXCOORD2,
+	nointerpolation float4 Open : TEXCOORD3, float4 Position : SV_POSITION) : SV_Target0
+{
+	const float2 P = Position.xy - Middle;
+	const float Area = abs(Cross(Half.xy, Half.zw));
+	const float2 Off = abs(float2(Cross(Half.xy, P), Cross(Half.zw, P)));
+	const float2 Pixel = 0.5 * float2(abs(Half.x) + abs(Half.y), abs(Half.z) + abs(Half.w));
+	clip(Area + Pixel - Off);
+	const float2 Covered = saturate((min(Area, Off + Pixel) - max(-Area, Off - Pixel)) / (2 * Pixel));
+	return float4(lerp(Light, Open.rgb * Covered.x * Covered.y, Open.a), 1);
+}
+
+#endif
+
+#if RESOLVE
+
+Texture2DArray Drawn;
+SamplerState DrawnSampler;
+RWTexture2DArray<float4> OutCaustic;
+float PixelM;
+float SeamM;			// m over which the far side fades into the near one, so that the map repeats
+
+/** The sun is a disc and the water is not clear: a little wider with depth. X: m from the corner. */
+float3 Soft(float2 X, uint Slice)
+{
+	const float Sigma = 0.3 + 0.2 * SM_SEA_CAUSTIC_DEPTH[Slice];		// pixels
+	const float Side = exp(-0.5 * Square(1.2 / Sigma));
+	float3 Sum = 0;
+	for (int J = -1; J <= 1; ++J)
+	{
+		for (int I = -1; I <= 1; ++I)
+		{
+			Sum += Drawn.SampleLevel(DrawnSampler, float3((X + float2(I, J) * 1.2 * PixelM) / DrawnM, Slice), 0).rgb * (I ? Side : 1) * (J ? Side : 1);
+		}
+	}
+	return Sum / Square(1 + 2 * Side);
+}
+
+[numthreads(8, 8, 1)]
+void ResolveCS(uint3 Id : SV_DispatchThreadID)
+{
+	const float Edge = 8 * PixelM;
+	const float2 Q = (Id.xy + 0.5) * PixelM;							// a point of the surface that this pixel stands for
+	const float2 X = frac((Q - Corner - Edge) / SM_SEA_CAUSTIC_TILE) * SM_SEA_CAUSTIC_TILE;
+	const float2 W = smoothstep(0, 1, saturate(X / SeamM));				// 0 at the seam: there it is all the far side
+	float3 Light = Soft(X + Edge, Id.z) * W.x * W.y;
+	if (W.x < 1)
+	{
+		Light += Soft(X + Edge + float2(SM_SEA_CAUSTIC_TILE, 0), Id.z) * (1 - W.x) * W.y;
+	}
+	if (W.y < 1)
+	{
+		Light += Soft(X + Edge + float2(0, SM_SEA_CAUSTIC_TILE), Id.z) * W.x * (1 - W.y);
+	}
+	if (W.x < 1 && W.y < 1)
+	{
+		Light += Soft(X + Edge + SM_SEA_CAUSTIC_TILE, Id.z) * (1 - W.x) * (1 - W.y);
+	}
+	// what the drawing loses of each colour, more where more is folded
+	OutCaustic[Id] = float4(Light * exp(float3(-0.004, 0.006, 0.022) * SM_SEA_CAUSTIC_DEPTH[Id.z]), 1);
+}
+
+#endif

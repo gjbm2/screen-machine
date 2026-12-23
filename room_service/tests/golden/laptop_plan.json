@@ -1,11 +1,46 @@
 {
+ "aquarium": {
+  "body": {
+   "draft": false,
+   "from": "gallery",
+   "notes": {},
+   "reapply": false,
+   "revision": "c35ef8b1cb13",
+   "steps": [
+    {
+     "action": "set live:aquarium-reef",
+     "detail": "",
+     "id": "i0",
+     "kind": "set",
+     "status": "pending",
+     "step": 3,
+     "subsystem": "screens.vj",
+     "value": {
+      "live": {
+       "auto": false,
+       "profile": "hevc-1440p60",
+       "scene": "aquarium-reef",
+       "transitions": {
+        "in": "crossfade-3s",
+        "out": "crossfade-3s"
+       }
+      }
+     }
+    }
+   ],
+   "to": "aquarium",
+   "transition": 0,
+   "via": []
+  },
+  "status": 200
+ },
  "fireside": {
   "body": {
    "draft": false,
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "10ab3b422bfe",
+   "revision": "c35ef8b1cb13",
    "steps": [
     {
      "action": "set live:log-fire",
@@ -40,7 +75,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": true,
-   "revision": "10ab3b422bfe",
+   "revision": "c35ef8b1cb13",
    "steps": [],
    "to": "gallery",
    "transition": 0,
@@ -54,7 +89,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "10ab3b422bfe",
+   "revision": "c35ef8b1cb13",
    "steps": [
     {
      "action": "set live:director",
@@ -93,7 +128,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "10ab3b422bfe",
+   "revision": "c35ef8b1cb13",
    "steps": [
     {
      "action": "set live:director",

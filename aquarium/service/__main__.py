@@ -1,0 +1,441 @@
+"""The aquarium service (docs/AQUARIUM.md): the living tank's world, its Unreal renderer and the video to the screens.
+
+    :8708  link.py        Unreal connects here (state, control, video)
+    :8707  this file      /healthz, /api/v1/*, and the scene's WebSocket /v1/view
+
+    a screen connects -> supervisor.py starts Unreal and the world -> Unreal connects -> species, roster, sets, view_open
+    -> video -> hub.py -> every viewer of that screen. The last viewer leaves -> view_close, and --idle-s later Unreal ends.
+
+One asyncio loop does everything here; the world runs in its own process (world/runner.py). Started by scripts/ctl, which
+gives the port; the flags are in the deployment's services/sm-aquarium.env. Logs go to stderr.
+"""
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import logging
+import signal
+import sys
+import time
+import uuid
+
+import numpy as np
+from aiohttp import WSMsgType, web
+
+import smconfig
+
+from . import config, protocol as P, views
+from .daylight import RAMP_S, Day
+from .hub import Hub, View
+from .link import Link
+from .supervisor import FAILED, IDLE, LIVE, STARTING, EngineProcess, Supervisor
+from .world.runner import WorldRunner
+
+log = logging.getLogger("aquarium")
+
+TICK_S = 0.25
+STATS_S = 5.0
+STRANGER_S = 2.5            # an engine of another run called this recently: let it end before starting ours
+VIEW_RETRY_S = 5.0
+
+
+class Service:
+    def __init__(self, opts):
+        self.opts = opts
+        self.started = time.monotonic()
+        self.hub = Hub(self._ask_key)
+        self.link = Link(self)
+        self.link.stranger_at = self.started                    # a leftover engine calls within a second or so
+        self.proc = EngineProcess(self._command, smconfig.state("logs", "aquarium_engine.log"), on_quit=self._quit,
+                                  on_exit=self._exited)
+        self.sup = Supervisor(self.proc, self._missing, idle_s=opts.idle_s, start_s=opts.start_s)
+        self.world: WorldRunner | None = None
+        self.sent_epoch: int | None = None                      # the roster the engine has
+        self.sets: dict[str, tuple] = {}                        # path -> (value, ramp): applied again to every new engine
+        self.day = Day(smconfig.read_data(config.SCENE_DIR / "day.yaml"), smconfig.deployment().location)
+        self.day_run: str | None = None                         # the engine that the day knows
+        self.set_up = False                                     # this engine has the species and the sets
+        self.open: set[str] = set()                             # screens whose view the engine has open
+        self.syncing = asyncio.Lock()
+        self.sync_after = 0.0                                   # a view was refused: not again before this
+        self.stats: dict = {}
+        self.problems: dict[str, str] = {}                      # what the engine refused
+        self.said: tuple | None = None
+        self.tasks: set[asyncio.Task] = set()
+
+    def _spawn(self, coro) -> None:
+        t = asyncio.create_task(coro)
+        self.tasks.add(t)
+        t.add_done_callback(self._done)
+
+    def _done(self, t: asyncio.Task) -> None:
+        self.tasks.discard(t)
+        if not t.cancelled() and t.exception():
+            log.error("a task failed", exc_info=t.exception())
+
+    # -- the engine's process (the supervisor's hands)
+
+    def _missing(self) -> str | None:
+        if time.monotonic() - self.link.stranger_at < STRANGER_S:
+            return "making sure no earlier engine is still running"
+        return config.missing(self.opts)
+
+    def _command(self):
+        run = uuid.uuid4().hex[:12]
+        self.link.run, self.open, self.set_up, self.sent_epoch, self.stats, self.problems = run, set(), False, None, {}, {}
+        return *config.command(self.opts, run), run
+
+    def _quit(self) -> None:
+        if self.link.control:
+            self._spawn(self.link.control.request("quit", timeout=5))
+
+    def _exited(self, how: str) -> None:
+        self.link.drop()
+        self.set_up = False
+        self.sup.exited(how)
+        self.follow()
+
+    # -- the link
+
+    def control_up(self) -> None:
+        self._spawn(self._set_up())
+
+    def control_down(self) -> None:
+        self.set_up = False                 # a new link starts bare: species, views and settings are all sent again
+        self.open.clear()
+        self.sync_after = 0.0
+        self.sup.link_lost()
+
+    def told(self, msg: dict) -> None:
+        """The engine reports a fault of its own; one with a view has closed that view, so it is opened again."""
+        log.warning("the engine says: %s", msg.get("error"))
+        self.problems["engine"] = str(msg.get("error"))
+        view = self.hub.by_index(msg["view"]) if "view" in msg else None
+        if view:
+            self.open.discard(view.screen)
+            self.sync_after = time.monotonic() + VIEW_RETRY_S
+
+    def state_up(self) -> None:
+        self.sent_epoch = None
+
+    def video_up(self, index: int, hello: dict) -> None:
+        log.info("video for view %d: %s", index, hello)
+        self.hub.source_up(index, hello)
+
+    def video_down(self, index: int) -> None:
+        self.hub.source_down(index)
+
+    def video(self, index: int, head: P.Header, au: bytes) -> None:
+        self.hub.frame(index, head, au)
+        was = self.sup.state
+        self.sup.video()
+        if self.sup.state != was:
+            self.follow()
+
+    def _ask_key(self, view: View) -> None:
+        self._spawn(self._ask("idr", view=view.index))
+
+    async def _ask(self, op: str, **fields) -> bool:
+        """One control request; what the engine says no to is logged and kept for the status."""
+        control = self.link.control
+        reply = await control.request(op, **fields) if control else {"ok": False, "error": "no engine"}
+        what = f"{op} {fields.get('path') or fields.get('screen') or ''}".strip()
+        if reply.get("ok"):
+            self.problems.pop(what, None)
+        else:
+            log.warning("%s: %s", what, reply.get("error"))
+            self.problems[what] = str(reply.get("error"))
+        return bool(reply.get("ok"))
+
+    async def _set_up(self) -> None:
+        async with self.syncing:
+            control = self.link.control
+            if control is None:
+                return
+            if not self.set_up:
+                own = dict(c.split("=", 1) for c in self.opts.cvar)
+                for name, value in {**config.quality()[self.opts.quality], **own}.items():
+                    await self._ask("cvar", name=name, value=str(value))
+                species = self.world.species() if self.world else []
+                await self._ask("species", list=species, timeout=60.0)
+                await self._new_day(control)
+                sent: dict = {}
+                while late := {p: v for p, (v, _) in self.sets.items() if p not in sent or sent[p] != v}:    # they may change meanwhile
+                    for path, value in late.items():
+                        await self._ask("set", path=path, value=value, ramp_s=0.0)
+                    sent |= late
+                if self.link.control is not control:        # the link broke meanwhile: the new one has its own turn
+                    return
+                self.set_up = True
+        self.sup.engine_loaded()
+        self.follow()
+
+    async def _new_day(self, control) -> None:
+        """The day's light is in proportion to what this engine's level was built with: asked once, before anything is set."""
+        if self.day_run == self.link.run:
+            return
+        built = {}
+        for path in self.day.built:
+            reply = await control.request("get", path=path)
+            if not reply.get("ok") or "value" not in reply:
+                log.info("the engine does not say its own %s (%s): taking day.yaml's", path, reply.get("error"))
+                break
+            built[path] = reply["value"]
+        if self.link.control is not control:
+            return
+        self.day_run = self.link.run
+        for path, value in self.day.sent.items():       # what the day set for the last one; what the API set stays
+            if self.sets.get(path, (None,))[0] == value:
+                del self.sets[path]
+        self.day.engine(built)
+        self._follow_day()
+
+    def _follow_day(self) -> None:
+        for path, value in self.day.step(time.monotonic(), at_once=not self.set_up).items():
+            self.set_path(path, value, RAMP_S)
+        if self.world and self.world.night != self.day.night:
+            self.world.set_night(self.day.night)
+
+    async def _sync_views(self) -> None:
+        """Bring the engine's open views to the screens being watched."""
+        async with self.syncing:
+            if not self.set_up or not self.link.control:
+                return
+            for s in self.open - self.hub.watched():
+                await self._ask("view_close", view=self.hub.view(s).index)
+                self.open.discard(s)
+            for s in self.hub.watched() - self.open:
+                w, h = self.opts.size
+                if await self._ask("view_open", view=self.hub.view(s).index, screen=s, w=w, h=h, fps=self.opts.fps,
+                                   resolution=self.opts.resolution, bitrate=round(self.opts.bitrate_mbps * 1e6),
+                                   **views.windows(strength=self.opts.eye_strength)[s], timeout=60.0):
+                    self.open.add(s)
+                else:
+                    self.sync_after = time.monotonic() + VIEW_RETRY_S
+
+    # -- the world
+
+    def _state(self, msg: bytes) -> None:
+        """A STATE message, 60 a second. The engine gets its roster first, and again whenever the epoch changes."""
+        if not self.set_up or self.link.state is None:
+            return
+        epoch = int.from_bytes(msg[P.HEADER_BYTES - 4:P.HEADER_BYTES], "little")
+        if epoch != self.sent_epoch:
+            e, rows = self.world.roster()
+            self.link.state.write(P.pack_roster(np.asarray(rows), epoch=e))
+            self.sent_epoch = e
+            if e != epoch:
+                return
+        self.link.send_state(msg)
+
+    def _world_wanted(self, want: bool) -> None:
+        if want and self.world is None:
+            loop = asyncio.get_running_loop()
+            self.world = WorldRunner(config.built_scene(), self.opts.seed,
+                                     list(views.windows(strength=self.opts.eye_strength).values()), self.day.night)
+            self.world.on_state(lambda msg: loop.call_soon_threadsafe(self._state, msg))
+            self.world.start()
+        elif not want and self.world is not None:
+            world, self.world = self.world, None
+            self._spawn(asyncio.to_thread(world.stop))
+
+    # -- everything that follows from the supervisor's state
+
+    def follow(self) -> None:
+        sup = self.sup                      # the world lives on through a crash, so the same animals are there after it
+        self._world_wanted(sup.state in (STARTING, LIVE, IDLE) or sup.state == FAILED and sup.wanted and not sup.unavailable)
+        if (self.set_up and self.open != self.hub.watched() and not self.syncing.locked()
+                and time.monotonic() >= self.sync_after):
+            self._spawn(self._sync_views())
+        news = self.sup.news()
+        said = (news["state"], news["why"]) if news else None
+        if said != self.said:
+            self.said = said
+            if news:
+                self.hub.tell_all(news)
+
+    async def run(self, stop: asyncio.Event) -> None:
+        next_stats = 0.0
+        while not stop.is_set():
+            self.sup.tick()
+            self._follow_day()
+            self.follow()
+            if self.set_up and time.monotonic() >= next_stats:
+                next_stats = time.monotonic() + STATS_S
+                self._spawn(self._get_stats())
+            with contextlib.suppress(asyncio.TimeoutError):
+                await asyncio.wait_for(stop.wait(), TICK_S)
+        self.sup.close()
+        self._world_wanted(False)
+        while self.proc.alive:
+            await asyncio.sleep(0.1)
+            self.sup.tick()
+        await asyncio.gather(*self.tasks, return_exceptions=True)
+        await self.link.close()
+
+    async def _get_stats(self) -> None:
+        if self.link.control:
+            reply = await self.link.control.request("stats")
+            if reply.pop("ok", False):
+                reply.pop("id", None)
+                self.stats = reply
+
+    # -- the viewers and the API
+
+    def set_path(self, path: str, value, ramp_s: float) -> bool:
+        """Remembered for every later engine too. True if there is one to tell now."""
+        if self.sets.get(path, (None,))[0] == value:
+            return self.set_up
+        self.sets[path] = (value, ramp_s)
+        if self.set_up:
+            self._spawn(self._ask("set", path=path, value=value, ramp_s=ramp_s))
+        return self.set_up
+
+    async def view(self, request: web.Request) -> web.StreamResponse:
+        q = request.query
+        if q.get("exhibit", "reef") not in config.EXHIBITS:
+            raise web.HTTPBadRequest(text=f"no exhibit {q['exhibit']!r}: {', '.join(config.EXHIBITS)}\n")
+        screens = smconfig.live_screens()
+        if not screens:
+            raise web.HTTPConflict(text="this deployment has no live screen\n")
+        # a preview or test under another name looks through the first screen's window: no second picture to draw
+        screen = q.get("screen") if q.get("screen") in screens else screens[0]
+        ws = web.WebSocketResponse(heartbeat=20, compress=False, max_msg_size=1 << 16)
+        await ws.prepare(request)
+        view, viewer = self.hub.join(screen)
+        log.info("viewer for %s (%s): %d watching", screen, q.get("screen"), self.hub.viewers)
+        self.sup.set_viewers(self.hub.viewers)
+        self.follow()
+        if not viewer.queue:
+            viewer.tell(self.sup.news() or {"state": "starting", "why": "waiting for a key frame", "eta_s": 1})
+        pump = asyncio.create_task(viewer.pump(ws))
+        try:
+            async for msg in ws:
+                if msg.type == WSMsgType.TEXT:
+                    self._viewer_says(view, msg.data)
+        finally:
+            pump.cancel()
+            self.hub.leave(view, viewer)
+            log.info("viewer for %s left: %d watching, it got %d frames, %d dropped", screen, self.hub.viewers, viewer.sent,
+                     viewer.dropped)
+            self.sup.set_viewers(self.hub.viewers)
+            self.follow()
+            with contextlib.suppress(asyncio.CancelledError, ConnectionError):
+                await pump
+        return ws
+
+    def _viewer_says(self, view: View, text: str) -> None:
+        try:
+            msg = json.loads(text)
+            if msg["op"] == "idr":
+                self.hub.want_key(view)
+            elif msg["op"] == "params":
+                if "daylight" in msg:
+                    self.day.follow(msg["daylight"])
+        except (ValueError, KeyError, TypeError, AttributeError) as e:
+            log.warning("a viewer sent %.200r: %s", text, e)
+
+    def status(self) -> dict:
+        now = time.monotonic()
+        lacking = config.missing(self.opts)
+        return {
+            "service": "aquarium", "uptime_s": round(now - self.started),
+            "engine": {**self.sup.status(), "kind": self.opts.engine, "missing": lacking, "run": self.link.run or None,
+                       "pid": self.proc.pid, "stats": self.stats or None, "problems": self.problems or None,
+                       "log": str(self.proc.log_file)},
+            "viewers": self.hub.viewers,
+            "views": {v.screen: {"view": v.index, "viewers": len(v.viewers), "open": v.screen in self.open, **(v.hello or {}),
+                                 "epoch": v.live.get("epoch"), "live": v.rates(now), "frames": v.frames, "missed": v.missed,
+                                 "queued": [x.frames for x in v.viewers], "dropped": [x.dropped for x in v.viewers]}
+                      for v in self.hub.views.values()},
+            "world": {**self.world.status(), "scene": str(config.built_scene()), "reef_missing": config.reef_missing()} if self.world else None,
+            "states_skipped": self.link.states_skipped,
+            "day": self.day.status(),
+            "sets": {k: v for k, (v, _) in self.sets.items()},
+            "render": {"size": "x".join(map(str, self.opts.size)), "fps": self.opts.fps, "resolution": self.opts.resolution,
+                       "quality": self.opts.quality,
+                       "bitrate_mbps": self.opts.bitrate_mbps, "idle_s": self.opts.idle_s},
+        }
+
+
+def make_app(svc: Service) -> web.Application:
+    async def healthz(_: web.Request) -> web.Response:
+        return web.json_response({"ok": True, "engine": svc.sup.state})
+
+    async def status(_: web.Request) -> web.Response:
+        return web.json_response(svc.status())
+
+    async def start(_: web.Request) -> web.Response:
+        if lacking := config.missing(svc.opts):
+            return web.json_response({"ok": False, "error": lacking}, status=409)
+        svc.sup.start()
+        svc.follow()
+        return web.json_response({"ok": True, "engine": svc.sup.state})
+
+    async def stop(_: web.Request) -> web.Response:
+        svc.sup.stop()
+        svc.follow()
+        return web.json_response({"ok": True, "engine": svc.sup.state})
+
+    async def body(request: web.Request) -> dict:
+        try:
+            b = await request.json()
+        except ValueError:
+            b = None
+        if not isinstance(b, dict):
+            raise web.HTTPBadRequest(text="a JSON object is needed\n")
+        return b
+
+    async def event(request: web.Request) -> web.Response:
+        name = str((await body(request)).get("name"))
+        if svc.world is None:
+            return web.json_response({"ok": False, "error": "the tank is not running"}, status=409)
+        try:
+            svc.world.event(name)
+        except (ValueError, RuntimeError, OSError) as e:
+            return web.json_response({"ok": False, "error": str(e)}, status=400)
+        return web.json_response({"ok": True})
+
+    async def set_(request: web.Request) -> web.Response:
+        b = await body(request)
+        if not isinstance(b.get("path"), str) or not isinstance(b.get("value"), (int, float, list)):
+            return web.json_response({"ok": False, "error": "path and value are needed"}, status=400)
+        try:
+            ramp = float(b.get("ramp_s", 0.0))
+        except (TypeError, ValueError):
+            return web.json_response({"ok": False, "error": "ramp_s is a number of seconds"}, status=400)
+        return web.json_response({"ok": True, "applied": svc.set_path(b["path"], b["value"], ramp)})
+
+    app = web.Application()
+    app.router.add_get("/healthz", healthz)
+    app.router.add_get("/api/v1/status", status)
+    app.router.add_post("/api/v1/engine/start", start)
+    app.router.add_post("/api/v1/engine/stop", stop)
+    app.router.add_post("/api/v1/event", event)
+    app.router.add_post("/api/v1/set", set_)
+    app.router.add_get("/v1/view", svc.view)
+    return app
+
+
+async def main(opts) -> None:
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        loop.add_signal_handler(sig, stop.set)
+    svc = Service(opts)
+    await svc.link.start(opts.link_host, opts.link_port)
+    runner = web.AppRunner(make_app(svc), access_log=None, shutdown_timeout=1.0)
+    await runner.setup()
+    await web.TCPSite(runner, opts.host, opts.port).start()
+    log.info("aquarium on %s:%d, link on %s:%d, engine %s%s", opts.host, opts.port, opts.link_host, opts.link_port, opts.engine,
+             f" (cannot start: {lacking})" if (lacking := config.missing(opts)) else "")
+    await svc.run(stop)
+    await runner.cleanup()
+    log.info("stopped")
+
+
+if __name__ == "__main__":
+    options = config.parse()
+    logging.basicConfig(stream=sys.stderr, level=options.log_level, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    asyncio.run(main(options))
