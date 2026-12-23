@@ -52,6 +52,7 @@ class Service:
         self.sup = Supervisor(self.proc, self._missing, idle_s=opts.idle_s, start_s=opts.start_s)
         self.world: WorldRunner | None = None
         self.sent_epoch: int | None = None                      # the roster the engine has
+        self.view_size = opts.size                              # what the open views are drawn at
         self.sets: dict[str, tuple] = {}                        # path -> (value, ramp): applied again to every new engine
         self.day = Day(smconfig.read_data(config.SCENE_DIR / "day.yaml"), smconfig.deployment().location)
         self.day_run: str | None = None                         # the engine that the day knows
@@ -202,11 +203,13 @@ class Service:
         async with self.syncing:
             if not self.set_up or not self.link.control:
                 return
-            for s in self.open - self.hub.watched():
+            size = self.opts.size_shared if self.opts.size_shared and len(self.hub.watched()) > 1 else self.opts.size
+            for s in self.open - self.hub.watched() | (self.open if size != self.view_size else set()):
                 await self._ask("view_close", view=self.hub.view(s).index)
                 self.open.discard(s)
+            self.view_size = size
             for s in self.hub.watched() - self.open:
-                w, h = self.opts.size
+                w, h = size
                 if await self._ask("view_open", view=self.hub.view(s).index, screen=s, w=w, h=h, fps=self.opts.fps,
                                    resolution=self.opts.resolution, bitrate=round(self.opts.bitrate_mbps * 1e6),
                                    **views.windows(strength=self.opts.eye_strength)[s], timeout=60.0):

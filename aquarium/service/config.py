@@ -29,6 +29,7 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--link-host", default="127.0.0.1", help="where the link listens; Windows reaches WSL's loopback")
     ap.add_argument("--engine", choices=["unreal", "fake"], default="unreal", help="fake: aquarium/tools/fake_engine.py")
     ap.add_argument("--size", type=_size, default=(2560, 1440), help="render size of a view, WxH")
+    ap.add_argument("--size-shared", type=_size, default=None, help="... of each view when several are open; default: the same")
     ap.add_argument("--fps", type=int, default=60)
     ap.add_argument("--resolution", type=float, default=0.5, help="render fraction the upscaler starts from")
     ap.add_argument("--quality", choices=list(quality()), default="laptop", help="which settings of unreal/Python/aq_quality.py")

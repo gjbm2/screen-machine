@@ -75,6 +75,14 @@ def test_a_screen_the_room_does_not_place(tmp_path):
     assert views.windows(dep, 1.0)["lab"]["eye"] == [0.0, -0.3, 2.9]
 
 
+def test_a_room_s_unplaced_screens_stand_side_by_side(tmp_path):
+    dep = deployment(tmp_path, ["a", "b", "other"])
+    (tmp_path / "rooms.json").write_text(json.dumps({"lab": {"screens": ["a", "b"]}, "x": {"screens": ["other"]}}))
+    w = views.windows(dep, 1.0)
+    assert w["a"] == w["other"] and w["a"]["eye"] == [0.0, -0.3, 2.9]                  # the first as if it were alone
+    assert w["b"]["ll"][0] - w["a"]["lr"][0] == pytest.approx(views.BEZEL_M * views.SCALE) and w["b"]["eye"] == w["a"]["eye"]
+
+
 @pytest.mark.parametrize("name", smconfig.available())
 def test_every_deployment_has_its_windows(name):
     dep = smconfig.load(name)

@@ -20,6 +20,11 @@
       "workers": "proc",
       "encoder": "nvenc",
       "fps": 30
+    },
+    "devtest-2": {
+      "encoder": "nvenc",
+      "workers": "proc",
+      "fps": 60
     }
   }
 }

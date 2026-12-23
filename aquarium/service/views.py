@@ -2,7 +2,8 @@
 
 The room (docs/LIGHTS.md section 3) is in metres, x east, y north, z up; a screen is a place, a normal and a size. The world's
 frame is laid on the wall of screens: origin at their mean centre, x to the viewer's right, y up, the water behind the glass
-at z < 0; ``SCALE`` room metres to world metres. A screen the room does not place gets a window of its own, straight on.
+at z < 0; ``SCALE`` room metres to world metres. A screen the room does not place gets a window straight on; when a room (rooms.json)
+has several such, the first keeps that window and each next one stands to the right of the last, on the same wall.
 """
 from __future__ import annotations
 
@@ -17,6 +18,7 @@ log = logging.getLogger("aquarium.views")
 SCALE = 1.6
 ASPECT = 9 / 16                     # the recorded heights are not reliable; every screen is 16:9
 WIDTH_M = 2.0                       # of a screen the room does not place
+BEZEL_M = 0.05                      # between two of those
 EYE_BACK = 2.9 / 3.2                # eye to glass, in pane widths: a horizontal field of 58 degrees
 EYE_DROP = 0.3 / 3.2                # and this far below the centre, so that the surface comes into frame
 EYE_POINT = "aquarium-eye"
@@ -76,9 +78,22 @@ def windows(dep: smconfig.Deployment | None = None, strength: float = 0.5) -> di
             eye = own + strength * (shared - own)
             eye = eye + ax[2] * max(0.0, NEAREST_M - float((eye - c) @ ax[2]))
             out[s] = _window(c, ax, w, eye)
-    for s in ids:
-        if s not in out:
-            out[s] = _window(np.zeros(3), np.eye(3), WIDTH_M, np.array([0.0, -EYE_DROP, EYE_BACK]) * WIDTH_M)
+    straight = np.array([0.0, -EYE_DROP, EYE_BACK]) * WIDTH_M
+    for s, k in _side_by_side(dep, [s for s in ids if s not in out]).items():
+        c = np.array([k * (WIDTH_M + BEZEL_M), 0.0, 0.0])
+        out[s] = _window(c, np.eye(3), WIDTH_M, c * (1 - strength) + straight)
+    return out
+
+
+def _side_by_side(dep: smconfig.Deployment, ids: list[str]) -> dict[str, int]:
+    """Each screen's place, 0 the first, in the row of its room's unplaced screens."""
+    out = dict.fromkeys(ids, 0)
+    try:
+        rooms = smconfig.rooms(dep)
+    except (OSError, ValueError):
+        rooms = {}
+    for room in rooms.values():
+        out.update({s: k for k, s in enumerate(s for s in room.get("screens") or [] if s in ids)})
     return out
 
 
