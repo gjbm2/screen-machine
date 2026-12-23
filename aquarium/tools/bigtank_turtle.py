@@ -1,0 +1,231 @@
+"""The big tank's green turtle: its shape from curves, and its stroke as a closed form that a vertex shader can repeat.
+
+Lengths are in shell lengths (SL, straight); nose -Z, back +Y, right side +X, the origin in the middle of the shell. A rest point has a fourth number,
+its part: 0 shell, 1 front flipper (x = side * distance along it, z = across it), 2 hind flipper (x = side * (.5 + across), z = along), 3 head and neck.
+
+The front flipper's path is measured: the swimming curves of a wild green turtle (van der Geest et al. 2022) as printed in github.com/zpatty/drl-turtle,
+save_green_sea_turtle_swimming_coefficients.m. Here: the direction from elbow to tip, and the elbow, refitted with 4 and 2 harmonics (1.5 degrees off on
+average, 3.7 at worst), and the twist (72 degrees nose down going down, 28 nose up coming back). A beat is 4.2 s: down in 0-.31 of it, the rest is
+the slow way back. Sizes against the shell, the glide, the resting pose, the hind flippers and the neck are by eye from photographs: GUESS.
+"""
+from __future__ import annotations
+
+import numpy as np
+from scipy.interpolate import PchipInterpolator as Curve
+
+BEAT = 4.2                                    # seconds
+GLIDE_AT = .66                                # of the beat: where a glide begins and ends, the flipper level on its way back
+HALF, LENGTH = .75, 1.1                       # of the maps
+HEAD_MAP = 2.6                                # the head is drawn this much larger on its map
+
+# rows: 1, cos, sin, cos 2, sin 2 ... of the beat; columns: outwards, up, aft
+DIR = np.array([[.589, -.05, .207], [.095, .62, -.582], [-.23, -.392, .148], [-.108, .244, -.031], [.238, -.198, -.163], [-.125, .082, .057],
+                [.068, .14, -.015], [-.046, -.036, -.016], [-.031, .061, .003]])
+ELBOW = np.array([[0, 0, 0], [-.057, .1, -.018], [.023, -.147, -.008], [-.003, .033, -.013], [.032, -.017, -.016]])     # in forearm lengths, about its mean
+
+FRONT = 0.45                                  # from the origin to the shell's front edge
+SHOULDER = np.array([.150, -.018, -.315])
+UPPER = np.array([.175, .0, -.055])           # shoulder to elbow, on average
+ARM, FORE = float(np.linalg.norm(UPPER)), .53
+REACH = ARM + FORE
+HIP, HIND = np.array([.125, -.035, .375]), .31
+SNOUT = -(FRONT + .27)
+
+WIDE = Curve([0, .012, .04, .10, .20, .33, .47, .62, .76, .87, .94, .985, 1.0], [.085, .135, .205, .295, .372, .412, .406, .366, .288, .196, .120, .052, .016])
+DOME = Curve([0, .10, .25, .42, .60, .80, .93, 1.0], [.034, .118, .196, .224, .196, .110, .044, .012])
+KEEL = Curve([0, .10, .22, .45, .70, .86, .95, 1.0], [.020, .062, .088, .096, .084, .052, .024, .008])
+RIM = Curve([0, .15, .45, .8, 1.0], [.020, -.012, -.030, -.022, -.004])           # height of the shell's edge
+
+LEAD = Curve([0, .15, .26, .36, .44, .52, .62, .70, REACH], [-.058, -.062, -.078, -.092, -.088, -.064, -.012, .046, .092])
+TRAIL = Curve([0, .15, .26, .36, .46, .56, .64, .69, REACH], [.062, .066, .072, .070, .066, .070, .088, .101, .104])
+THICK = Curve([0, .14, .24, .36, .50, .65, REACH], [.030, .040, .036, .024, .015, .008, .002])
+
+# the head and neck along h, from the snout: half width, up, down, height of the middle
+HW = Curve([0, .0015, .006, .02, .045, .08, .12, .155, .19, .225, .28, .36, .50], [.0002, .011, .022, .034, .047, .061, .070, .072, .066, .064, .078, .105, .13])
+HU = Curve([0, .0015, .006, .02, .045, .08, .12, .155, .19, .225, .28, .36, .50], [.0002, .009, .020, .034, .050, .061, .063, .060, .053, .050, .056, .066, .07])
+HD = Curve([0, .0015, .006, .02, .045, .08, .12, .155, .19, .225, .28, .36, .50], [.0002, .011, .022, .034, .042, .049, .055, .057, .054, .054, .060, .052, .03])
+HY = Curve([0, .05, .12, .20, .30, .50], [.012, .018, .020, .012, .0, .010])
+EYE = (.066, np.radians(63))                  # along h, and round from the top
+
+
+def ramp(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+# ------------------------------------------------------------------------------------------------------------ stroke
+
+def beat(turns):
+    """The measured pose at a moment of the beat (turns; any shape): flipper direction, elbow, twist (radians, nose down)."""
+    a = 2 * np.pi * np.asarray(turns, float)[..., None]
+    rows = np.concatenate([np.ones_like(a)] + [f(k * a) for k in range(1, 5) for f in (np.cos, np.sin)], -1)
+    p = np.asarray(turns) % 1
+    return rows @ DIR, UPPER + FORE * (rows[..., :5] @ ELBOW), np.radians(72 - 100 * (ramp(.20, .417, p) - ramp(.86, 1.0, p)))
+
+
+GLIDING = np.array([.84, -.20, .50]), UPPER, np.radians(4)
+FOLDED = np.array([.40, -.20, .89]), UPPER + [-.01, -.02, .02], np.radians(12)      # along the shell: at rest, or passing close to the glass
+
+
+def _mix(a, b, t):
+    return [x + (y - x) * t for x, y in zip(a, b)]
+
+
+R = np.linspace(0, REACH, 33)
+
+
+def _flipper(phase, amp, fold):
+    """The flipper's line and frame at each R: place, across (towards the hind edge), out of its upper face; for the right side."""
+    late = .045 * np.clip((R - ARM) / FORE, 0, 1) ** 1.5            # the outer flipper follows a little behind: it bends (GUESS)
+    d, e, tw = beat(phase - late)
+    a = amp
+    d, e, tw = (g + (b - g) * a for g, b in zip(_mix(GLIDING, FOLDED, fold), (d, e, tw)))
+    d = d / np.linalg.norm(d, axis=-1, keepdims=True)
+    u = np.broadcast_to(e if np.ndim(e) == 1 else e[:1], (len(R), 3)) / ARM
+    b = ramp(.06, .36, R)[:, None]
+    D = u * (1 - b) + d * b
+    D = D / np.linalg.norm(D, axis=1, keepdims=True)
+    step = (D[1:] + D[:-1]) / 2 * R[1]
+    line = np.concatenate([np.zeros((1, 3)), np.cumsum(step, 0)]) + SHOULDER
+    h = np.maximum(np.hypot(D[:, 0], D[:, 1]), 1e-3)
+    co, si = D[:, 0] / h, D[:, 1] / h
+    C, N = np.stack([-D[:, 2] * co, -D[:, 2] * si, h], 1), np.stack([-si, co, 0 * h], 1)
+    t = (tw * ramp(.05, .34, R))[:, None]
+    return line, C * np.cos(t) + N * np.sin(t), N * np.cos(t) - C * np.sin(t)
+
+
+def stroke(P, phase, left=1.0, right=1.0, fold=(0.0, 0.0), look=(0.0, 0.0), rudder=0.0, lift=0.0, spread=.42):
+    """Rest points (n x 4) -> points now (n x 3). `left`, `right`: 0 gliding .. 1 the full beat; `fold`: each side's flipper laid back along the shell;
+    `look`: the head to the right and up (radians); `rudder`: the hind flippers to the right; `lift`: up."""
+    part, out = P[:, 3], P[:, :3].copy()
+    for side, amp, f in ((-1, left, fold[0]), (1, right, fold[1])):
+        m = (part == 1) & (P[:, 0] * side >= 0)
+        if m.any():
+            r, frame = np.abs(P[m, 0]), _flipper(phase, amp, f)
+            line, C, N = (np.stack([np.interp(r, R, q[:, k]) for k in range(3)], 1) for q in frame)
+            q = line + C * P[m, 2:3] + N * P[m, 1:2]
+            out[m] = q * [side, 1, 1]
+        m = (part == 2) & (P[:, 0] * side >= 0)
+        if m.any():
+            c, l = np.abs(P[m, 0]) - .5, P[m, 2]
+            a = side * (spread + .05 * np.sin(2 * np.pi * phase) * amp) + rudder
+            up = lift + .10 * np.cos(2 * np.pi * phase) * amp
+            y = P[m, 1] + up * l * l / HIND * .8 - .02 * l / HIND
+            out[m] = np.stack([side * HIP[0] + np.sin(a) * l + side * c * np.cos(a), HIP[1] + y, HIP[2] + np.cos(a) * l - side * c * np.sin(a)], 1)
+    m = part == 3
+    if m.any():                                                     # the neck bends as an arc, the head beyond it stays straight
+        base, bend = -FRONT + .10, .20
+        d = np.maximum(base - P[m, 2], 0)
+        k = max(float(np.hypot(*look)), 1e-6)
+        ux, uy = look[0] / k, look[1] / k
+        q = np.minimum(d / bend, 1)
+        th, rad, far = k * q, bend / k, np.maximum(d - bend, 0)
+        fwd, off = rad * np.sin(th) + far * np.cos(th), rad * (1 - np.cos(th)) + far * np.sin(th)
+        s = P[m, 0] * ux + (P[m, 1]) * uy                             # how far a point is to the side the neck bends to
+        x, y = P[m, 0] + ux * (off + s * (np.cos(th) - 1)), P[m, 1] + uy * (off + s * (np.cos(th) - 1))
+        z = np.where(d > 0, base - fwd + s * np.sin(th), P[m, 2])
+        out[m] = np.stack([x, y, z], 1)
+    return out
+
+
+# ------------------------------------------------------------------------------------------------------------- shape
+
+def _grid(nu, nv):
+    i = np.arange((nu - 1) * nv).reshape(nu - 1, nv)[:, :-1].ravel()
+    return np.concatenate([np.stack([i, i + nv, i + 1], 1), np.stack([i + 1, i + nv, i + nv + 1], 1)])
+
+
+def skull(h, a):
+    """The head's surface: h from the snout, a round from the top (radians, positive to the right)."""
+    h, a = np.broadcast_arrays(h, a)
+    c, s = np.cos(a), np.sin(a)
+    up = np.where(c > 0, HU(h), HD(h))
+    cheek = 1 + .06 * np.exp(-((np.abs(a) - 1.9) / .5) ** 2 - ((h - .14) / .05) ** 2)
+    brow = .0045 * np.exp(-((np.abs(a) - .72) / .22) ** 2 - ((h - .060) / .022) ** 2)
+    beak = -.0030 * np.exp(-((np.abs(a) - 1.85) / .10) ** 2) * ramp(.115, .09, h)      # the gape
+    k = 1 + (brow + beak) / .05
+    return np.stack([HW(h) * np.sign(s) * np.abs(s) ** .92 * cheek * k, HY(h) + up * np.sign(c) * np.abs(c) ** .92 * k, SNOUT + h], -1)
+
+
+def shape(fine=1.0):
+    """{points (n x 4), faces, colours, flat, skin: 0 shell above, 1 below, 2 flippers, 3 head above, 4 head's sides, -1 plain}"""
+    parts = []
+
+    def add(p, part, colour=None, flat=None, skin=-1):
+        n, m = p.shape[:2]
+        q = np.concatenate([p, np.full((n, m, 1), float(part))], -1).reshape(-1, 4)
+        parts.append((q, _grid(n, m), np.zeros((n * m, 3)) if colour is None else np.broadcast_to(colour, (n, m, 3)).reshape(-1, 3),
+                      np.zeros((n * m, 2)) if flat is None else np.stack(np.broadcast_arrays(*flat), -1).reshape(-1, 2), np.full(n * m, skin)))
+
+    # the shell
+    n, m = int(170 * fine), int(150 * fine)
+    v = ((1 - np.cos(np.linspace(0, np.pi, n))) / 2)[:, None]
+    s = np.sin(np.linspace(-1, 1, m) * np.pi / 2)[None]
+    x = WIDE(v) * s * (1 + .010 * ramp(.55, .9, v) * np.abs(np.sin(np.pi * 11 * v)) * np.abs(s) ** 8)
+    q = np.abs(s)
+    dome = DOME(v) * (.90 * np.sqrt(np.maximum(1 - (q / .955) ** 2.15, 0)) + .10 * np.maximum(1 - q * 1.6, 0)) + .012 * ramp(1, .9, q)
+    add(np.stack([x, RIM(v) + dome, np.broadcast_to(v, x.shape) - FRONT], -1), 0, None, (x, v), 0)
+    low = KEEL(v) * ramp(.93, .55, q) ** .7 + .012 * ramp(1, .93, q)
+    add(np.stack([x, RIM(v) - low, np.broadcast_to(v, x.shape) - FRONT], -1), 0, None, (x, v), 1)
+    # the flippers: upper and lower faces, meeting in a round leading edge and a thin hind one
+    n, m = int(110 * fine), int(34 * fine)
+    r = (REACH * np.sin(np.linspace(0, 1, n) * np.pi / 2) ** 1.0 * .9995)[:, None]
+    t = ((1 - np.cos(np.linspace(0, np.pi, m))) / 2)[None]
+    foil = np.maximum(t, 0) ** .5 * np.maximum(1 - t, 0) ** .8 / .47
+    c = LEAD(r) + (TRAIL(r) - LEAD(r)) * t
+    fan = np.sin(np.linspace(0, 1, int(60 * fine)) * np.pi / 2)[:, None]
+    hc = np.interp(fan, [0, .2, .45, .7, .88, .97, 1], [.066, .066, .078, .092, .084, .052, .004])
+    for side in (-1, 1):
+        for face in (1, -1):
+            add(np.stack(np.broadcast_arrays(side * r, face * THICK(r) * foil, c), -1), 1, None, (side * r, c + (.13 if face > 0 else .40)), 2)
+            w = hc * (2 * t - 1) + .012 * fan
+            y = face * .024 * (1 - fan * .85) * np.sqrt(np.maximum(1 - (2 * t - 1) ** 2, 0))
+            add(np.stack(np.broadcast_arrays(side * (.5 + w), y, fan * HIND), -1), 2, None, (side * (w + (.16 if face > 0 else .46)), .62 + fan * HIND), 2)
+        k = np.linspace(0, 1, 9)[:, None]                                # the claw on the leading edge
+        a = np.linspace(0, 2 * np.pi, 9)[None]
+        add(np.stack(np.broadcast_arrays(side * (.455 + .012 * k + .006 * (1 - k) * np.cos(a)), .005 * (1 - k) * np.sin(a), LEAD(.455) + .006 - .022 * k), -1), 1, [.30, .22, .12])
+    # the head and neck: the top, and each side on a map that runs upwards
+    h = np.concatenate([[0], .5 * np.linspace(0, 1, int(130 * fine)) ** 1.8 + .0002])[:, None]
+    cut = np.radians(30)
+    for a0, a1, skin in ((-cut, cut, 3), (cut, np.pi, 4), (-np.pi, -cut, 4)):
+        a = np.linspace(a0, a1, int(64 * fine))[None]
+        across = a if skin == 3 else -np.abs(a)
+        add(skull(h, a), 3, None, (across * .2 / np.pi * HEAD_MAP, np.minimum(h * HEAD_MAP, 1.09)), skin)
+    h0, w0 = EYE
+    for side in (-1, 1):
+        o = skull(np.array(h0), np.array(side * w0))
+        e1 = skull(np.array(h0 + .004), np.array(side * w0)) - skull(np.array(h0 - .004), np.array(side * w0))
+        e2 = skull(np.array(h0), np.array(side * (w0 - .06))) - skull(np.array(h0), np.array(side * (w0 + .06)))
+        e1, e2 = e1 / np.linalg.norm(e1), e2 / np.linalg.norm(e2)
+        out = np.cross(e1, e2)
+        out *= np.sign(out[0] * side)
+        g, b = np.meshgrid(np.linspace(0, np.pi, 22), np.linspace(0, 2 * np.pi, 30), indexing="ij")
+        ball = (np.cos(g)[..., None] * out + (np.sin(g) * np.cos(b))[..., None] * e1 + (np.sin(g) * np.sin(b))[..., None] * e2)
+        iris = ramp(.80, .92, np.cos(g))[..., None]
+        glint = ramp(.985, .995, ball @ (out * .80 + e2 * .55 - e1 * .24))[..., None]
+        add(o - out * .0125 + ball * .0215, 3, np.array([.045, .026, .012]) * (1 - iris) + .004 * iris + .55 * glint)
+        g, b = np.meshgrid(np.linspace(0, 2 * np.pi, 44), np.linspace(0, 2 * np.pi, 14), indexing="ij")      # the lids: an almond ring, heavier above
+        rx, ry = .0225, .0150 * (1 - .30 * np.abs(np.cos(g)) ** 3)
+        fat = .0044 + .0020 * np.maximum(np.sin(g), 0)
+        mid = o + (np.cos(g) * (rx + fat * np.cos(b)))[..., None] * e1 + (np.sin(g) * (ry + fat * np.cos(b)))[..., None] * e2 + (fat * np.sin(b) * .9 + .0012)[..., None] * out
+        plate = .60 * ramp(.10, .55, np.abs(np.sin(g * 5 + .4)))[..., None] * ramp(-.2, .7, np.cos(b))[..., None]
+        add(mid, 3, np.array([.30, .24, .15]) * (1 - plate) + np.array([.050, .034, .022]) * plate)
+    out = {k: [] for k in ("points", "faces", "colours", "flat", "skin")}
+    n = 0
+    for p, f, col, flat, skin in parts:
+        for k, val in zip(out, (p, f + n, col, flat, skin)):
+            out[k].append(val)
+        n += len(p)
+    out = {k: np.concatenate(val) for k, val in out.items()}
+    out["faces"] = out["faces"].astype(np.int32)
+    return out
+
+
+class Skin:
+    """What bigtank_film.picture asks of an animal."""
+    half, length, across = HALF, LENGTH, np.array([0, 0, 0, 0, 1])
+
+    def __init__(self, fine=1.0, px=2048):
+        from aquarium.tools.bigtank_turtle_skin import maps
+        self.mesh = shape(fine)
+        self.maps, self.relief = maps(px)

@@ -40,6 +40,35 @@ includes its heave. The roster's scale is metres to one unit of the mesh (a mant
 
 The wing's lag along the span (`LAG` = 0.25 of a beat) is by eye. The paper's model gives 0.355 for the wing's height, and an angle that produces that ripples like a sheet.
 
+## Handover, 23 Dec 23:15 (the session was stopped for a window reload)
+
+**Done and pushed** (last commit before this one `b80e124b8`): the manta (shape, stroke, both undersides, short rolled head fins), its three things at the glass
+(sweep, banked turn, climb), the tank and film tools, the scene's world and cast with tests (5 pass), the room's TV geometry. The green turtle is committed with this
+note: built and filmed by a helper, looked at in stills, not yet in the cast or the world.
+
+**On disk, not committed, unfinished** (two helpers were stopped mid-work; each was told to leave its own note beside this one):
+- sharks: `aquarium/tools/bigtank_shark.py`, `_shark_skin.py`, `_shark_behave.py`; note `aquarium/handover/big-tank-sharks.md` if it got written. Its clips and
+  simulation output were in the scratchpad's `shark/` (may be gone).
+- Unreal: `aquarium/unreal/Python/aq_bigtank.py`, `aquarium/unreal/Shaders/bigtank*.hlsl`, `aquarium/tools/bigtank_export.py`, `bigtank_still.py`,
+  `bigtank_move_check.py`; note `aquarium/handover/big-tank-unreal.md` if it got written. At 23:14 its `--steps materials` job was still waiting for
+  `/tmp/aquarium-unreal.lock` (never got the build session), so **assume nothing of the big tank is in Unreal's Content yet**: check before building on it.
+
+**Next steps, in order**
+1. Read the two helper notes; look at the sharks' stills; compile-check and commit what is sound (own paths only).
+2. Turtle into the film and the world. Film (`bigtank_film.py` `main()`): add
+   `UB.Turtle((-4, .1, -5), 1.2, floor=floor, plan=[(0, "glass", (panes["south-screen"]["mid"][0], 1))])` to the cast and build its skin with `U.Skin()`
+   (`from aquarium.tools import bigtank_turtle as U, bigtank_turtle_behave as UB`); other plan entries `(t, "breathe", None)`, `(t, "rest", (x, z, seconds))`.
+   World: a `turtle` row in `scene/big-tank.json` with `"controller": "bigtank_turtle_behave:Turtle"`; `Turtle` needs `tell()`, `busy()`, `record()`, `heave`, `bl`
+   and `speed` as `Manta` has them, and the world builds every animal with the manta's arguments today (`World.__init__`): make that per species.
+3. `bigtank_film.shade` flips the normal after the relief has tilted it, which leaves bright dots at grazing edges (seen on the turtle): decide the flip first.
+4. Unreal: one belly-on manta still (`bigtank_manta1`), under the lock, P4000 only, own level `/Game/Aquarium/BigTank/BigTank`. The reef's lead agreed (23 Dec),
+   with conditions: nothing outside the lock, never start a build session yourself, never leave Content half-written, unload large textures at the end of a job.
+5. Then: the manta's skin is too even close up; the trevally school; the scene switch (the jellies session has the big tank's module names).
+
+**To resume:** tests `PYTHONPATH=. ~/.venvs/sm-aquarium/bin/python -m pytest -q -p no:cacheprovider aquarium/service/tests/test_bigtank.py`; a film
+`aquarium/tools/bigtank_cpu.sh python -m aquarium.tools.bigtank_film tank OUT.mp4 south-screen 4 12` (one job at a time; first frame recompiles for over a minute on a
+busy PC). The owner's pictures are in `C:\Users\Greg\Pictures\Big tank\` (films of the mantas and the turtle, stills of the undersides and the banked turn).
+
 ## Open
 
 1. **Models:** Digital Life's manta `73e539c7ac5940e5aad4c58257df9725`, green turtle `c90a930f8b2a4cc8bc516742a0df01d9`, bronze whaler `0dcb30735efc4472a68bc4ae4f6b9ed8`, whale shark
