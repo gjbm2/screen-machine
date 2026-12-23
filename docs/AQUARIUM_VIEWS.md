@@ -49,7 +49,7 @@ Only the owner changes this section. It began as 14 views; the owner agreed the 
 |---|---|---|
 | Coral reef (`reef`), **in build** | Sunlit shallows, mixed reef fish, sun shafts; and the same reef at night, with an octopus and lionfish | Night reef |
 | Living-room reef tank (`home-reef`) | Live rock, corals glowing under blue-white LEDs, clownfish in an anemone, tangs, shrimps, seahorses, a mandarin fish | Macro reef |
-| Jellyfish (`jellies`) | Moon jellies drifting, lamps slowly changing colour | |
+| Jellyfish (`jellies`), **started 23 Dec** | Moon jellies drifting, lamps slowly changing colour | |
 | Planted tank (`planted`) | Driftwood, moss, a carpet of green, a shoal of neon tetras; and a second version with big discus or angelfish | Discus tank |
 | Big tank (`big-tank`) | A giant window onto rays, sharks and shoals, sharks passing overhead; now and then a bait ball and an attack | Public hall, shark tunnel, bait ball |
 | Kelp forest (`kelp`) | Tall swaying fronds, green-gold light from above, a seal now and then | |
@@ -59,7 +59,8 @@ Only the owner changes this section. It began as 14 views; the owner agreed the 
 | Terrarium (`terrarium`), the owner's idea, "perhaps" | A built enclosure, as in a good zoo, that visibly is a container: walls, lamps, a pool over about the bottom third, land and plants above. Turtles, snakes and the like. It should read as a window into a real space, not a screen. Inside, it can be dressed as a riverbank | |
 | Penguins (`penguins`), added by the owner 23 Dec | The underwater window of a zoo's penguin pool. The reference is London Zoo's: a big round window set deep in dark rock, a thick pale rim, bright turquoise water, a pale sloping floor, the rippling surface seen from below, a penguin gliding past. Nobody in front of it | |
 
-Order so far: coral reef, living-room reef tank, jellyfish, planted tank, big tank. The rest are not placed yet.
+Order: coral reef, then **jellyfish next** (owner, 23 Dec, evening: "they're harder, which is why I want to bottom that out"). Before that the order was reef, living-room reef tank,
+jellyfish, planted tank, big tank. A third scene is about to start in its own session; the owner has not yet said which. The rest are not placed.
 
 ### Which screen sees what (owner, 23 Dec 2026)
 

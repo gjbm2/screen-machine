@@ -6,6 +6,19 @@ For a session that builds another view (kelp, jellyfish, a tank ...) while the r
 `research_notes/Aquarium views/gaps-and-answers.md` and the view's own note there; `docs/AQUARIUM.md` (the contract: frames, wire formats, ports);
 `aquarium/README.md` (the push-and-look loop, and the things that cost time); `aquarium/handover/WORKING_ON_PC22.md` (rules for sharing this machine: **they bind you too**).
 
+## 0. Who is building what (keep this true)
+
+Add your row before you start, and message the sessions whose rows you touch. A row says who has it, not that it works.
+
+| What | Session | State |
+|---|---|---|
+| Reef (`reef`) | "Acquarium core devtest deployment" (the lead) | live in the Lab |
+| Jellyfish (`jellies`) | "Next aquarium scene style picker" | started 23 Dec (owner: next, because it is hard). First test: the animals' motion, without Unreal. Notes: `aquarium/handover/jellies.md` |
+| **The switch between scenes** (section 3) | the jellyfish session, agreed with the lead first | not started. A third scene uses it and doesn't build its own |
+| Strands: many points per animal, sent to Unreal (`docs/AQUARIUM_VIEWS.md`, section 4, item 6) | the jellyfish session | not started |
+| The tank's shell: glass, rim, lamp, waterline | nobody yet | jellies needs a simple one (lit panel, visible ends). Whoever builds a square tank first builds the full one: say so here |
+| Third scene | free | the owner is starting a session for it |
+
 ## 1. Where things stand
 
 - One scene exists: the reef. It is live on the Lab's two screens (`/display/devtest-l`, `/display/devtest-r`; Room page, Lab, Aquarium), not yet on the
