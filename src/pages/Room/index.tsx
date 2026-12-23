@@ -213,7 +213,7 @@ export default function RoomPage() {
   const [pianoCount, setPianoCount] = useState<number | null>(null);
   // "PC busy" in the header when other work overloads the PC (owner, 22 Oct).
   const pc = usePcLoad(room.api, !!status);
-  // "Throttle GPU": the first row of the Screens fold (owner, 4 Dec; ThrottleGpu.tsx).
+  // "Throttle GPU": with the director's controls in the Look fold (owner, 23 Dec; ThrottleGpu.tsx).
   const throttle = useThrottleGpu(room.api, !!status);
   const lampIds = useMemo(() => {
     if (fixtures.missing || (fixtures.view && !fixtures.view.enabled)) return [];
@@ -334,7 +334,7 @@ export default function RoomPage() {
       ? "No screens set up"
       : screenTexts.length > 1 && screenTexts.every((x) => x.text === screenTexts[0].text)
         ? `${screenTexts.map((x) => x.name).join(", ")}: ${screenTexts[0].text}`
-        : screenTexts.map((x) => `${x.name}: ${x.text}`).join(", ")) + (throttle.view && throttle.on ? " · Throttle GPU on" : "");
+        : screenTexts.map((x) => `${x.name}: ${x.text}`).join(", "));
   const noPiano = pianoCount === 0 && (pianoLine === null || pianoLine === NO_RECORDINGS);
   const pianoSummary = noPiano
     ? "No piano"
@@ -604,7 +604,7 @@ export default function RoomPage() {
                             summary={
                               nothingFollows
                                 ? "Nothing follows the look right now"
-                                : [director.summary, byHand ? "scenes picked by you" : null].filter(Boolean).join(" · ")
+                                : [director.summary, byHand ? "scenes picked by you" : null, throttle.view && throttle.on ? "Throttle GPU on" : null].filter(Boolean).join(" · ")
                             }
                             defaultOpen={anyLive && !held.length}
                             foot={
@@ -633,6 +633,7 @@ export default function RoomPage() {
                             <DirectorControls api={room.api} feed={show} addLog={room.addLog} coveredBy={coveredBy(slots)} />
                             {/* owner, 29 Oct: the art director's reasoning, to inspect it while live */}
                             <DirectorWhy feed={show} />
+                            <ThrottleGpuSwitch t={throttle} className="mt-3" />
                             {cards}
                           </Section>
                         </div>
@@ -661,7 +662,6 @@ export default function RoomPage() {
                               </Link>
                             }
                           >
-                            <ThrottleGpuSwitch t={throttle} />
                             {focusScreen && !unknownFocus && (
                               <p className="px-1 text-[15px] leading-snug text-stone-700" data-testid="screens-opened-for">
                                 Opened for {status.screens?.[focusScreen]?.name || artName(focusScreen)} ·{" "}
