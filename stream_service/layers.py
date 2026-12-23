@@ -63,8 +63,12 @@ RATE_TARGET = 0.7      # a scene may cost this share of a frame period per outpu
 # ... or more when the rest of the frame is not using its part (owner, 23 Dec: the log fire alone at 10.5 ms of a
 # 16.7 ms frame on the P4000 was one slow pair of renders from 30 fps, with a third of the frame idle).  What the
 # frame's other GPU work (another scene in a crossfade, a transition, effects) leaves of RATE_FRAME, up to RATE_ALONE.
-RATE_ALONE = 0.8       # the most a scene may cost, alone in its frame
-RATE_FRAME = 0.85      # the whole frame's GPU work (renderer.RENDER_BOUND: dearer than this is render-bound)
+# The two were 0.8 and 0.85 until the evening of 23 Dec (owner: "we should be opportunistic about frame rate.  Anything
+# that limits it is probably the wrong engineering approach"): work that fits its frame is drawn every frame, and what
+# in fact makes the stream late is degrade.py's to see.
+RATE_ALONE = 0.92      # the most a scene may cost, alone in its frame
+RATE_FRAME = 0.95      # the whole frame's GPU work
+RATE_FIT = 0.8         # what a scene that fits itself is told to aim at (allow_ms): under the line, not on it
 RATE_MAX_DIV = 8       # render at most this many frames apart (3.75 fps in a 30 fps stream): degrade, never refuse
 # A scene is slowed when its cost has stayed over the line for RATE_DOWN_S, or at once when it is far over it
 # (the last pair's lesser render RATE_FAR x the line).  It was slowed the moment the smoothed cost touched the line: the log fire at 180 physics
@@ -78,7 +82,7 @@ RATE_EMA = 0.3
 # A slowed scene tries one step faster by itself (owner, 22 Dec: "if 2 frames fail then it sticks at 30 seems idiotic").
 # The cost that brings a rate back (RATE_UP_S) is measured at the slower rate, and a scene that steps its own
 # physics covers twice the time in each render there: its cost goes up, not down, and it never came back.
-RATE_PROBE_S = 10.0        # stream seconds at a slower rate before it tries the next faster one ...
+RATE_PROBE_S = 5.0         # stream seconds at a slower rate before it tries the next faster one ...
 RATE_PROBE_MAX_S = 160.0   # ... and twice as long after each try that fails, up to this
 RATE_PROBE_OK_S = 5.0      # a try that lasts this long has worked
 RATE_PROBE_SKIP = 3        # samples left out after a try: they were measured at the slower rate
@@ -229,7 +233,7 @@ class SourceLayer(Layer):
             self._others = oth if self._others is None else self._others + RATE_EMA * (oth - self._others)
             per = min(max(RATE_FRAME * period - self._others, per), RATE_ALONE * period)
         try:                                        # the scene may fit itself to these (log_fire: its physics steps)
-            self.source.allow_ms, self.source.cost_ms = per, self.cost_ema
+            self.source.allow_ms, self.source.cost_ms = min(per, RATE_FIT * period), self.cost_ema
         except Exception:
             pass
         want = min(RATE_MAX_DIV, max(1, math.ceil(self.cost_ema / per)))

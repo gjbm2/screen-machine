@@ -178,7 +178,7 @@ def test_repeats_and_late_slots_count_as_overload():
     assert r.tick(5.0) is None and r.c.steps == []
 
 
-def test_steps_up_after_10_s_and_15_s_for_fps_when_the_projection_fits():
+def test_steps_up_after_5_s_and_10_s_for_fps_when_the_projection_fits():
     r = Run()
     for _ in range(4):
         r.tick(40.0)
@@ -187,7 +187,7 @@ def test_steps_up_after_10_s_and_15_s_for_fps_when_the_projection_fits():
     for _ in range(40):
         r.tick(3.0)                                                           # the load went: 3 ms a slot
     ups = [c for c in r.changes if not c[2]]
-    assert [u[1] for u in ups] == ["fps", "scene_rate"] and ups[0][0] == t_last + 15 and ups[1][0] == ups[0][0] + 10
+    assert [u[1] for u in ups] == ["fps", "scene_rate"] and ups[0][0] == t_last + 10 and ups[1][0] == ups[0][0] + 5
     for _ in range(12):
         r.tick(3.0)
     assert r.c.steps == [] and r.c.state()["text"] == "full rate, 60 fps" and r.c.state()["level"] == 0
@@ -216,10 +216,10 @@ def test_a_busy_start_does_not_hold_work_that_fits_at_30():
     assert r.c.project("fps", w, r.ctx, 1000 / 30) == pytest.approx(0.83, 0.02)
     while "fps" in r.c.steps and r.t < t_last + 60:
         r.tick(13.8 * 2 - 0.4)          # (tick's ms are a full-rate slot's: 13.8 a slot, as measured, with the floor)
-    assert r.out_fps == 60 and r.t == t_last + 15
+    assert r.out_fps == 60 and r.t == t_last + 10
 
 
-def test_a_try_at_60_that_fails_waits_twice_as_long_up_to_four_minutes():
+def test_a_try_at_60_that_fails_waits_twice_as_long_up_to_160_s():
     r = Run(has_fx=False, own_div=1)
     c = r.c
     waits = []
@@ -230,7 +230,7 @@ def test_a_try_at_60_that_fails_waits_twice_as_long_up_to_four_minutes():
         while "fps" in c.steps:
             r.tick(3.0)                 # and nothing at 30: tried again
         waits.append(r.t - on)
-    assert waits == pytest.approx([15, 30, 60, 120, 240, 240, 240], abs=1.0)
+    assert waits == pytest.approx([10, 20, 40, 80, 160, 160, 160], abs=1.0)
 
 
 def test_scene_rate_projection_uses_the_drawn_slots():
@@ -265,18 +265,18 @@ def test_a_failed_step_up_doubles_its_wait_and_a_settled_one_resets():
     assert r.c.steps == ["scene_rate"]
     for _ in range(10):
         r.tick(3.0)
-    assert r.c.steps == []                                                   # off after 10 s
+    assert r.c.steps == []                                                   # off after 5 s
     r.tick(25.0)                                                             # back on at once: failed
     assert r.c.steps == ["scene_rate"] and r.c.mult["scene_rate"] == 2 and r.c.failed_ups == 1
     on_at = r.t
     while r.c.steps:
         r.tick(3.0)
-    assert r.t - on_at == pytest.approx(20.0)                                # the wait doubled
+    assert r.t - on_at == pytest.approx(10.0)                                # the wait doubled
     for _ in range(int(dg.SETTLE_S) + 1):
         r.tick(3.0)
     r.tick(25.0)
     assert r.c.mult["scene_rate"] == 1                                       # it had stayed off: from 1x again
-    assert r.c.state()["up_wait_s"]["scene_rate"] == 10.0
+    assert r.c.state()["up_wait_s"]["scene_rate"] == 5.0
 
 
 def test_drop_and_the_off_state():

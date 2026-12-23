@@ -280,14 +280,14 @@ def test_slow_effects_stay_on_the_bus_and_the_scene_chain():
 def test_a_struggling_gpu_drops_the_scenes_frame_rate_instead_of_tripping():
     gpu = FakeGpu()
     timer = timer_for(gpu)
-    src = Heavy(gpu, [80.0] * 200 + [5.0] * 1000)      # 80 ms: 3.4 x RATE_TARGET's 23.3 ms -> every 4th frame
+    src = Heavy(gpu, [80.0] * 200 + [5.0] * 1000)      # 80 ms: 2.6 x RATE_ALONE's 30.7 ms -> every 3rd frame
     layer = SourceLayer(src, 0.0)
     _, vals, errors, _ = drive(layer, timer, gpu, 0, 120)
-    assert errors == [] and not layer.failed and layer.rate_div == 4 < RATE_MAX_DIV
+    assert errors == [] and not layer.failed and layer.rate_div == 3 < RATE_MAX_DIV
     r0 = src.renders
     _, vals, errors, repeats = drive(layer, timer, gpu, 120, 240)
-    assert errors == [] and src.renders - r0 <= 120 / 4 + 1                   # the scene at 7.5 fps ...
-    assert repeats <= 0.3 * 120          # the stream keeps up but for a frame queued behind each long render
+    assert errors == [] and src.renders - r0 <= 120 / 3 + 1                   # the scene at 10 fps ...
+    assert repeats <= src.renders - r0 + 1   # the stream keeps up but for a frame queued behind each long render
     n = 240
     while src.renders < 200 and n < 2000:                                       # the cost falls: back to every frame
         _, vals, errors, _ = drive(layer, timer, gpu, n, n + 1)
@@ -745,15 +745,15 @@ def test_a_scene_near_the_line_is_not_slowed_by_a_pair_of_slow_renders():
 
 def test_a_scene_a_little_over_the_line_for_a_moment_is_not_slowed():
     """23 Dec, night: the log fire at 180 physics steps (~11.5 ms, alone: the line 13.33) met a few dear renders as a
-    log was carried on and was shown at 30 fps for 10 s, twice in 9 minutes.  Over the line for less than
+    log was carried on and was shown at 30 fps for 10 s, twice in 9 minutes (the line is 15.33 since that evening).  Over the line for less than
     RATE_DOWN_S: still every frame; over it for longer, or far over it at once: slowed."""
     from stream_service.layers import RATE_DOWN_S
     lay = _rate_layer()
     t, i, seen = _feed_rate(lay, lambda div, t: 11.5, 2.0, others=0.0)
-    t, i, seen = _feed_rate(lay, lambda div, t: 14.9, 0.6 * RATE_DOWN_S, t, i, others=0.0)
+    t, i, seen = _feed_rate(lay, lambda div, t: 16.0, 0.6 * RATE_DOWN_S, t, i, others=0.0)
     t, i, seen2 = _feed_rate(lay, lambda div, t: 11.5, 2.0, t, i, others=0.0)
     assert set(seen + seen2) == {1}
-    _feed_rate(lay, lambda div, t: 14.9, RATE_DOWN_S + 0.5, t, i, others=0.0)
+    _feed_rate(lay, lambda div, t: 16.0, RATE_DOWN_S + 0.5, t, i, others=0.0)
     assert lay.rate_div == 2
     lay = _rate_layer()
     t, i, _ = _feed_rate(lay, lambda div, t: 11.5, 2.0, others=0.0)
@@ -764,16 +764,18 @@ def test_a_scene_a_little_over_the_line_for_a_moment_is_not_slowed():
 def test_a_scene_alone_in_its_frame_may_use_what_the_rest_of_the_frame_leaves():
     """23 Dec: the log fire alone at 10.5-12 ms of a 16.7 ms frame was held to the 70 % line (11.67 ms) with a
     third of the frame idle.  Alone, a scene may cost up to RATE_ALONE; beside other work, what that leaves of
-    RATE_FRAME; never less than RATE_TARGET."""
+    RATE_FRAME; never less than RATE_TARGET.  (That evening, owner: "we should be opportunistic about frame rate":
+    0.92 and 0.95, were 0.8 and 0.85.)  A scene that fits itself is still told to aim lower (RATE_FIT)."""
     lay = _rate_layer()
-    _, _, seen = _feed_rate(lay, lambda div, t: 12.5, 3.0, others=0.0)
+    _, _, seen = _feed_rate(lay, lambda div, t: 14.6, 3.0, others=0.0)
+    assert lay.source.allow_ms == pytest.approx(0.8 * 1000 / 60, 0.01)
     assert set(seen) == {1}                                          # over the old line, alone: every frame
     lay = _rate_layer()
-    _feed_rate(lay, lambda div, t: 13.8, 3.0, others=0.0)
-    assert lay.rate_div == 2                                         # over RATE_ALONE (13.33 ms)
+    _feed_rate(lay, lambda div, t: 15.8, 3.0, others=0.0)
+    assert lay.rate_div == 2                                         # over RATE_ALONE (15.33 ms)
     lay = _rate_layer()
     _feed_rate(lay, lambda div, t: 12.5, 3.0, others=4.0)
-    assert lay.rate_div == 2                                         # effects take 4 ms: 0.85 x 16.67 - 4 = 10.2 -> the 70 % line
+    assert lay.rate_div == 2                                         # effects take 4 ms: 0.95 x 16.67 - 4 = 11.8
     lay = _rate_layer()
     _, _, seen = _feed_rate(lay, lambda div, t: 11.0, 3.0, others=9.0)
     assert set(seen) == {1}                                          # ... which is never less than it was

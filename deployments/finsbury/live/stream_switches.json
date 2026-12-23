@@ -2,29 +2,25 @@
   "default": {
     "encoder": "ffmpeg",
     "workers": "proc",
-    "fps": 30,
+    "fps": 60,
     "degrade": "on"
   },
   "screens": {
     "south-screen": {
       "encoder": "nvenc",
-      "workers": "proc",
-      "fps": 30
+      "workers": "proc"
     },
     "devtest-l": {
       "encoder": "nvenc",
-      "workers": "proc",
-      "fps": 60
+      "workers": "proc"
     },
     "north-screen": {
       "workers": "proc",
-      "encoder": "nvenc",
-      "fps": 30
+      "encoder": "nvenc"
     },
     "devtest-r": {
       "encoder": "nvenc",
-      "workers": "proc",
-      "fps": 60
+      "workers": "proc"
     }
   }
 }
