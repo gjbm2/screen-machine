@@ -2,7 +2,7 @@
 // read-only status only, never a control (each switch lives once, on its page, next to what it changes). In order:
 //   You         who is signed in (Google; docs/ACCOUNTS.md), only once the deployment has sign-in set up
 //   Go to       Room · Music · Lights setup · Generator · Schedules · Settings ("Here" marks this page; Room, Music
-//               and Lights only while the room answers; Schedules, Settings, Tools and Developer for admins only)
+//               and Lights only while the room answers; beside the heading, which room, while one has its own modes; Schedules, Settings, Tools and Developer for admins only)
 //   <this page> whatever the page passes as children (the Room page: its connection, last mode change, activity log)
 //   Screens     folded ("7 screens"): each screen's live badge and its Room, Generator, Schedule and TV page links, and on
 //               a computer its Windows screensaver (a download: tools/screensaver/)
@@ -19,6 +19,7 @@ import { Unroll } from "@/pages/Room/bits";
 import { SidePanel } from "@/pages/Room/overlays";
 import { RoomThemeStyle } from "@/pages/Room/theme";
 import { liveStateOf, useRoomLink } from "@/components/room/roomLink";
+import { RoomSelect } from "@/components/room/RoomSelect";
 import { modeIcon } from "@/pages/Room/modeIcons";
 import type { ModeDef } from "@/pages/Room/types";
 import { modeLabel } from "@/pages/Room/words";
@@ -209,7 +210,10 @@ function MenuBody({
     <div className="space-y-5">
       <AccountRow />
       <nav aria-label="Go to" className="space-y-1 border-b border-stone-200/80 pb-4">
-        <Heading>Go to</Heading>
+        <div className="flex items-center justify-between gap-2">
+          <Heading>Go to</Heading>
+          <RoomSelect align="end" className="-my-2 px-1 text-[15px]" />
+        </div>
         {(room.onLan || current === "room") && (
           <NavRow href={roomPageUrl()} icon={<SlidersHorizontal className="h-5 w-5" />} label="Room" hint={<RoomHint />} current={current === "room"} onGo={close} />
         )}

@@ -208,8 +208,8 @@ room. The scheduler's `_room_mode` event gives a room's screens their room's mod
 art director checks each of its rooms by that room's own mode. The "turn Auto on" hints never show in such a room.
 With no such room, no request carries a `room`.
 
-The Room page and the mode menu in every page's header start with a room picker: the site's rooms ("Drawing room") and
-each such room, with the mode each is in. What is below it is the picked room's, on its own modes file, with no Auto row.
+The Room page's status line starts with the room as a drop-down (also beside "Go to" in the app menu): the site's rooms
+("Drawing room") and each such room, with the mode each is in. What is below it is the picked room's, on its own modes file, with no Auto row.
 A karaoke song switches the modes of the karaoke screen's own room, or, if that room has no karaoke mode, only the screen.
 Look says which rooms the show plays in. Settings › Room & modes gets a room picker. A
 room's e-ink tag (dot_service) shows that room's mode, and no Auto. Without such a room, none of this shows and the

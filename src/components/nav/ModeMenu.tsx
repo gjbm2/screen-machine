@@ -7,14 +7,15 @@
 //   - Modes kept off the Room page (on_room_page "more") come last, under a line.
 //   - Auto (it picks the mode by itself) is the menu's first row, with its switch (owner, 27 Oct: "auto mode change
 //     toggle should be shown in the mode drop down menu"). Its state is read only while the menu is open.
-//   - While a room has its own modes, the menu starts with the room picker (as the Room page; the pick is shared), and the
-//     modes are that room's (owner, 23 Dec: "live mode is per room (or per screen) not global"). Auto is the site's only.
+//   - While a room has its own modes, the modes are the picked room's (RoomSelect.tsx; the pick is shared), and the other
+//     rooms are a row each at the end, which moves the menu to that room (owner, 23 Dec: "live mode is per room (or per screen) not global"). Auto is the site's only.
 
 import { useEffect, useState } from "react";
 import { Switch } from "@/components/ui/switch";
-import { Check, ChevronDown, SlidersHorizontal } from "lucide-react";
+import { Check, ChevronDown, DoorOpen, SlidersHorizontal } from "lucide-react";
 import { roomApi } from "@/components/room/roomLink";
 import { pickRoom } from "@/components/room/roomPick";
+import { LiveDot, placeWords } from "@/components/room/RoomSelect";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,7 +28,6 @@ import { cn } from "@/lib/utils";
 import { explainError } from "@/pages/Room/api";
 import { Spinner } from "@/pages/Room/bits";
 import { modeIcon } from "@/pages/Room/modeIcons";
-import { RoomPicker } from "@/pages/Room/RoomPicker";
 import { THEME_CLASS } from "@/pages/Room/theme";
 import { modeLabel } from "@/pages/Room/words";
 import { autoWords, NoteLine, useSend, useShowFeed, useShowState } from "@/pages/Room/MusicCard";
@@ -172,8 +172,7 @@ export function ModeMenu({ iconOnly = false, className }: { iconOnly?: boolean; 
           {!iconOnly && <ChevronDown className="h-4 w-4 shrink-0 opacity-60" aria-hidden />}
         </span>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className={cn(THEME_CLASS, roomName ? "w-80" : "w-64", "rounded-2xl p-1.5")}>
-        <RoomPicker places={g.places} here={g.here} modeName={g.modeName} onPick={pickRoom} className="mb-1.5" />
+      <DropdownMenuContent align="end" className={cn(THEME_CLASS, "w-64 rounded-2xl p-1.5")}>
         <DropdownMenuLabel className="px-2 pb-1 pt-1.5 text-sm font-semibold text-muted-foreground">
           {`${roomName ?? "Room"} mode${live ? " · live" : ""}`}
         </DropdownMenuLabel>
@@ -188,6 +187,25 @@ export function ModeMenu({ iconOnly = false, className }: { iconOnly?: boolean; 
         {extra.length > 0 && <DropdownMenuSeparator />}
         {extra.map(item)}
         <DropdownMenuSeparator />
+        {g.places
+          .filter((p) => p !== g.here)
+          .map((p) => (
+            <DropdownMenuItem
+              key={p.room ?? "_site"}
+              data-room={p.room ?? "_site"}
+              onSelect={(e) => {
+                e.preventDefault();
+                pickRoom(p.room);
+              }}
+              className="min-h-11 gap-3 rounded-lg text-base"
+            >
+              <DoorOpen className="h-5 w-5 shrink-0 text-stone-500" aria-hidden />
+              <span className="min-w-0 flex-1 truncate">
+                {p.name} <span className="text-sm text-muted-foreground">· {placeWords(p, g.modeName)}</span>
+              </span>
+              {p.live.length > 0 && <LiveDot />}
+            </DropdownMenuItem>
+          ))}
         <DropdownMenuItem asChild className="min-h-11 gap-3 rounded-lg text-base text-teal-800">
           <AppLink href={`${roomPageUrl()}#modes`}>
             <SlidersHorizontal className="h-5 w-5 shrink-0" aria-hidden /> Room page

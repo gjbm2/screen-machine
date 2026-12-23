@@ -21,7 +21,7 @@
 // recording starting anywhere opens Piano. Fold order never changes. Everything technical sits behind the menu
 // button or a screen's "More".
 //
-// Mode zones (a room with "own_modes" in rooms.json; status.zones): a room picker at the top (RoomPicker.tsx; the pick is
+// Mode zones (a room with "own_modes" in rooms.json; status.zones): a room drop-down in the status line (RoomSelect.tsx; the pick is
 // shared with the header's mode menu, roomPick.ts), and what belongs to a room below it is the picked room's: its modes
 // (a zone's strip has no Auto, which switches the site's modes: ZoneModes.tsx), screens, look, lights, Sonos. Look says
 // which rooms the show plays in. Without zones there is no picker and the page shows every room.
@@ -38,6 +38,7 @@ import { useAppPlayer } from "@/components/player/appPlayer";
 import { PLAYER_BUSY } from "@/pages/Music/usePlayer";
 import { Button } from "@/components/ui/button";
 import { pickRoom, usePickedRoom } from "@/components/room/roomPick";
+import { RoomSelect } from "@/components/room/RoomSelect";
 import { shortNames } from "@/components/room/TodayCard";
 import { useDeployment } from "@/hooks/useDeployment";
 import { cn } from "@/lib/utils";
@@ -84,7 +85,6 @@ import { usePcLoad } from "./usePcLoad";
 import { useRoomConnection } from "./useRoomConnection";
 import { liveOf } from "./useScreenControls";
 import { friendlyName, summariseScreen } from "./words";
-import { RoomPicker } from "./RoomPicker";
 import { ZoneModes } from "./ZoneModes";
 import { placeOf, placesOf, showRoomsLine, zonesOf } from "./zones";
 
@@ -224,7 +224,7 @@ export default function RoomPage() {
   const { deployment } = useDeployment();
   const artOnly = useMemo(() => artOnlyScreens(deployment), [deployment]);
   const artName = useCallback((id: string) => artOnly.find((a) => a.id === id)?.name || friendlyName(id), [artOnly]);
-  // Which room the page is on, while one has its own modes (RoomPicker.tsx; owner, 23 Dec). Everything below that belongs
+  // Which room the page is on, while one has its own modes (RoomSelect.tsx; owner, 23 Dec). Everything below that belongs
   // to a room (modes, screens, look, lights, Sonos, today's art) is that room's; the rest is the house's. Without mode
   // zones: no picker, every room at once.
   const zones = zonesOf(status);
@@ -376,7 +376,6 @@ export default function RoomPage() {
           : "nothing playing";
   const target = modeHere?.target ?? null;
   const roomLine = [
-    place?.name,
     target && target !== modeHere?.current ? `Switching to ${modeLabel(target)}` : modeLabel(modeHere?.current),
     screensWord,
     zone && !lightGroups.length ? null : lampsWord(fixtures.view, status),
@@ -495,6 +494,7 @@ export default function RoomPage() {
           onDetails={openListening}
           pc={pc}
           line={status ? roomLine : null}
+          lead={status && <RoomSelect places={places} className="text-[15px] leading-snug max-sm:text-sm" />}
         />
 
         <main className="space-y-5 pt-1">
@@ -514,7 +514,6 @@ export default function RoomPage() {
 
           {status ? (
             <>
-              <RoomPicker places={places} here={place} modeName={modeName} onPick={pickRoom} />
               {/* one column up to 1024 px; from there two (owner, 25 Oct: "REASON THROUGH USE OF SPACE"): the modes and
                   Look on the left, everything else on the right, the player under both */}
               <RoomLives
