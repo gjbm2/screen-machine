@@ -6,6 +6,6 @@
   {"id": 0, "name": "manta", "latin": "Mobula alfredi", "mesh": "/Game/Aquarium/BigTank/manta", "capacity": 4, "count": 2,
    "length": [1.59, 1.27], "variants": ["reef", "oceanic"], "variant": [0, 1], "wpo_cm": 110,
    "controller": "bigtank_behave:Manta", "speed": [0.78, 0.70], "level": [0.35, 0.75], "sense": [1, -1],
-   "act": {"gap_s": [35, 90], "do": {"sweep": 0.7, "climb": 0.3}}}
+   "act": {"gap_s": [35, 90], "do": {"sweep": 0.45, "bank": 0.3, "climb": 0.25}}}
  ]
 }

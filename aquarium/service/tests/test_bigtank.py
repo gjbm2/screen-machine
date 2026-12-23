@@ -26,11 +26,18 @@ def test_cast_and_roster():
 
 @pytest.fixture(scope="module")
 def run():
-    """Four minutes of the tank, with how far each animal reached towards the glass and where it went."""
+    """Three minutes of the tank as it runs itself, then every event asked for in turn, with how far each animal reached towards the glass and
+    where it went."""
     w = B.World(None, 5, VIEWS)
     reach, low, high, far, seen = -9.0, 9.0, -9.0, 0.0, set()
-    for n in range(4 * 60 * 60):
+    ask = list(B.EVENTS) * 2
+    for n in range(12 * 60 * 60):
         w.step()
+        if n > 3 * 60 * 60 and n % 60 == 0:
+            if ask and not any(a.busy() for a in w.animals) and w.event(ask[0]):
+                ask.pop(0)
+            if not ask and not any(a.busy() for a in w.animals):
+                break
         if n % 6 == 0:
             for a in w.animals:
                 # the same bound the animals keep themselves to: half the span sideways, the raised or lowered wings, the body's length
@@ -49,7 +56,8 @@ def test_nothing_through_the_glass_or_out_of_the_tank(run):
 
 def test_they_come_to_the_glass(run):
     w, *_, seen = run
-    assert {"lap", "sweep", "climb"} <= seen, seen
+    assert {"lap", "sweep", "climb", "bank"} <= seen, seen
+    assert not any(a.busy() for a in w.animals), "an animal never finished what it was asked"
     assert len(w.history) >= 3
 
 

@@ -22,7 +22,7 @@ properly. it's a weird creature close up -- you'll need to research referecne im
 - Left wing, right wing and held angle travel in the record's new `k` (reef lead, 23 Dec): 3 x i8, read as -1..1, only for what changes slowly; the beat goes in `phase` and `amp`. After the bending bodies' build.
 - The wing needs its own movement limit in its material: a tip moves about 0.66 m each way.
 
-## Written (processor only; nothing in Unreal)
+## Written (the world is live code; the pictures so far are processor only)
 
 | File | What |
 |---|---|
@@ -30,7 +30,13 @@ properly. it's a weird creature close up -- you'll need to research referecne im
 | `aquarium/tools/bigtank_behave.py` | the mantas' behaviour: laps, the sweep along the glass, the climb up it and over backwards. Nothing passes through the glass (checked in simulation) |
 | `aquarium/tools/bigtank_tank.py` | the tank, and the windows and eye from the room's record |
 | `aquarium/tools/bigtank_film.py` | `tank OUT.mp4 south-screen from to`, `belly OUT.png reef`. A `.png` gives one still |
-| `aquarium/tools/bigtank_cpu.sh` | runs a job on the builders' cores, two at once at most. A frame costs about 2 s of processor; a changed source recompiles once |
+| `aquarium/service/world/bigtank.py`, `aquarium/scene/big-tank.json` | the scene's world and cast, to the scene switch's interface (`docs/AQUARIUM_NEW_SCENE.md`, section 3): `World`, `Cast`, `EVENTS`. A species row names its `controller` class and how often it goes to the glass (`act`); one animal is at the glass at a time. Tests: `aquarium/service/tests/test_bigtank.py` |
+| `aquarium/tools/bigtank_cpu.sh` | runs a job on the builders' cores, one at a time (the reef's lead, 23 Dec: the PC was overloaded). A frame costs about 2 s of processor; a changed source recompiles once |
+
+**What the wire record carries of a manta** (`Manta.record()`; the material must read the same): `phase` the stroke, in turns; `amp` its strength, 255 = 1.3 of a full
+stroke; `bend` how much more the left wing beats than the right, 127 = 0.3; `pamp` 0 beating, 255 gliding with the wings held up; `pect` the tail's sideways curve
+(0.5 straight; 0.25 and 0.75 = 0.9 rad a metre). The tail's upward curve waits for the record's `k`. `q` is the body's attitude without the stroke's nod, and `p`
+includes its heave. The roster's scale is metres to one unit of the mesh (a manta's mesh is one body length long, 1.89 across).
 
 The wing's lag along the span (`LAG` = 0.25 of a beat) is by eye. The paper's model gives 0.355 for the wing's height, and an angle that produces that ripples like a sheet.
 

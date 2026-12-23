@@ -17,7 +17,7 @@ from aquarium.service import protocol as P
 
 SCENE = Path(__file__).resolve().parents[2] / "scene" / "big-tank.json"
 DT = 1 / 60
-EVENTS = ("manta_sweep", "manta_climb")                 # "<species>_<what it does>"
+EVENTS = ("manta_sweep", "manta_climb", "manta_bank")                 # "<species>_<what it does>"
 
 
 class Cast:
@@ -99,8 +99,8 @@ class World:
             return False
         if do == "sweep":                                         # along the glass, towards the side it is not on
             a.tell("sweep", 1 if a.pos[0] < 0 else -1)
-        elif do == "climb":
-            a.tell("climb", float(self.rng.choice(self.windows)))
+        elif do in ("climb", "bank"):
+            a.tell(do, float(self.rng.choice(self.windows)))
         else:
             a.tell(do)
         self.history.append((round(self.t, 1), f"{self.kind[i]['name']}_{do}", i))

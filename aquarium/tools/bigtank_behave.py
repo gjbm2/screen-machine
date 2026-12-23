@@ -84,6 +84,22 @@ class Manta:
             if self.since > 5:
                 self.do = "lap"
             return self.yaw, 0.0, 0.0, self.since < 2.5, False
+        if self.do == "bank":                                        # arg: the window's middle x. Head on at the glass, then a steep banked turn
+            if self.stage == 0:                                      # away from it, belly to the viewer
+                head, up = self._to(self.arg, .0, -8.2)
+                if np.hypot(x - self.arg, z + 8.2) < 1.9:
+                    self.stage = 1
+                return head, up, 0.0, False, False
+            if self.stage == 1:
+                head, up = self._to(self.arg, -.05, .5)
+                if z > -(self.speed / .42 + .6 * self.bl + .7):     # room for the turn, and for its nose
+                    self.stage, self.since = 2, 0.0
+                return head, up, 0.0, False, False
+            if z < -3.0 and self.since > 3:
+                self.do = "lap"
+            # it turns the way its laps go, on to a heading along the glass and a little away; rolled further over than the turn alone would
+            away = wrap(np.pi + self.sense * 2.1 - self.yaw)
+            return self.yaw + away, .04, self.sense * (.40 if abs(away) > .5 else 0.0), False, False
         head, up = self._lap()
         return head, up, 0.0, (self.t * .13 + self.level) % 1 < .3, False
 
@@ -114,7 +130,7 @@ class Manta:
             self.pitch += self.q * dt
         else:
             self.pitch += (climb - self.pitch) * dt / 1.3
-        lean = 0.0 if loop else 1.75 * self.w + roll                 # into the turn, and over towards the glass
+        lean = 0.0 if loop else np.clip(1.75 * self.w + roll, -1.25, 1.25)      # into the turn, and over towards the glass; never past 72 degrees
         self.roll += (2.6 * (lean - self.bank) - 2.7 * self.roll) * dt
         self.bank += self.roll * dt
         self.yaw += self.w * dt
@@ -130,7 +146,7 @@ class Manta:
         self.pos -= A[:, 2] * self.speed * dt
         # the wings never touch the glass: how far this attitude reaches towards it
         reach = .5 * self.span * abs(A[2, 0]) + self.bl * (max(.51 * A[2, 1], -.33 * A[2, 1]) * (1 - .7 * self.held) + .60 * abs(A[2, 2]))
-        self.pos[2] -= np.clip(self.pos[2] + reach + .16, 0, .7 * dt)
+        self.pos[2] -= np.clip(self.pos[2] + reach + .16, 0, 1.1 * dt)
         self.A = A @ turn(0, np.radians(3) * down * (1 - self.held), 0)
         self.heave = -.030 * M._swing(self.phase - .10)[0] * (1 - self.held) * self.bl
 
