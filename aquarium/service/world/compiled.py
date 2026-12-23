@@ -13,7 +13,7 @@ from pathlib import Path
 import numba
 
 HERE = Path(__file__).resolve().parent
-SOURCES = "compiled.py", "body.py", "animals.py", "kicks.py", "terrain.py", "company.py"
+SOURCES = "compiled.py", "body.py", "animals.py", "kicks.py", "terrain.py", "company.py", "shoal_core.py"
 # numba looks only at the file a function is in, not at what it calls or the constants it took from elsewhere: a folder for
 # every state of all of them, or it would go on running the old ones
 numba.config.CACHE_DIR = str(HERE / "__pycache__" / (
@@ -115,5 +115,6 @@ def distance(p, reef, d):
 
 
 if __name__ == "__main__":
+    from aquarium.service import config
     from aquarium.service.world.sim import World
-    World("", 1).step()                                 # the stand-in reef will do: it calls every one of them
+    World(config.built_scene(), 1).step()                   # the reef as the service has it (the stand-in without one); it calls all of them
