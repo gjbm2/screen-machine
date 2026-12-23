@@ -56,6 +56,17 @@ Where this section and the ones below disagree, this one is right.
 - **The stove and the hanging fireplace** are the other PC22 session's ("Fire simulation fireplace types"), stacked
   last in the same file: piece shapes 7-9, materials 20-25, a closed firebox that shows its flames only inside, and the
   light a closed body hides given back to the wood. Their presets are that session's commit.
+  - **Round 2 (23 Dec, morning; owner: "I specified a CORNER installation", the wall "weirdly glowing", logs that "clip
+    through the firehood"):**
+    - **Framing:** the owner's zooms are folded into both entries' views (stove 2.15; hanging 1.6, shift −0.2).
+    - **Corner:** the back can be a room's corner (`back.corner` = left slope, right slope, x; FP VBK/VKR/VX/VWIN in
+      fp_place), with a window down the right wall.
+    - **Hood:** turned 0.40 rad (HANG_YAW), lens 0.27 m half height with its middle at 0.12 m, and the mouth up to 0.41 m.
+    - **Light and wall:** room fill 60 → 3, lift_max 2. Material 22 is now micro-cement.
+    - **New logs:** a closed fire is fed at its door (logpile `feed`: up from below in front, then in, taking the old
+      path's time so the burn is unchanged). The hanging fire's governor is held like the Victorian's (0.9, 1.6).
+    - **Stove:** its chamber is m26 brick, and the glass's specks are soot (m28).
+    - **Open:** stove seed 2 gate flaky (sag at 35-50 min), also at 267098e85; PC22 session investigating.
 - **Deploying a kernel change:** a first cue on a card with cold kernels fails over to art ("no answer from the render
   worker in 30 s": the great hall's and bonfire's builds take ~90 s). Build them first: every fireplace for 20 frames
   at 4K on the card (as `warm.py` did here), then restart stream, then cue.

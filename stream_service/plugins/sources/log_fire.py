@@ -186,7 +186,7 @@ EMBER_EASE_S = 1.0             # ... and the embers' light the fuel's glow: embe
 GOV_KEEP, GOV_BAND, GOV_UP_S, GOV_DOWN_S, GOV_AVG_S = 0.95, 0.08, 90.0, 240.0, 60.0
 # ... the Victorian grate held at 0.9 of its start and pushed at most 2x (owner: "the Victorian fire is sensibly sized?
 # that's important"): at the hearth's 0.95 and 2.5 it grew to 1.7x its start's flame by 35 min, filling the grate.
-GOV_KEEP_AT, GOV_MAX_AT = {"victorian": 0.9, "stove": 0.9}, {"victorian": 2.0, "stove": 2.0}
+GOV_KEEP_AT, GOV_MAX_AT = {"victorian": 0.9, "stove": 0.9, "hanging": 0.9}, {"victorian": 2.0, "stove": 2.0, "hanging": 1.6}
 GOV_REF_AT = {}     # m over the logs: a fireplace whose fire is held at a level of its own (else GOV_KEEP of its opening)
 ADD_WOOD_AT = {}    # the share of a full lay's wood under which a log goes on whatever the flames (a fireplace kept by its stock)
 DYING_AT = 0.25     # the logs' gas against the fire as laid: under this it is raked together and lit from its bed
@@ -526,7 +526,7 @@ _DEFS += f"#define BEDCELL {BED_CELL!r}f\n#define FS2 {FS2}\n"
 _FP = ("KIND", "HASBACK", "Z0", "W0", "Z1", "W1", "H1", "R1", "Z2", "W2", "H2", "R2", "FY", "BEDW", "BEDZ0", "BEDZ1",
        "FOOTX", "FOOTZ", "MBACK", "MCHA", "MCHB", "MPLATE", "MFRONT", "MFLOOR", "MHEARTH", "BAND1", "MWALL", "BOUNCE",
        "NBOX", "TINT", "TINT_G", "TINT_B", "SOOT", "SOOTR", "BAND2", "MSURR",
-       "CARVED", "NIN", "NVL", "ZF", "GRIDP", "GRIDW", "GRIDT", "GLOWH", "GLOWS", "FILL", "BREACH", "BEDR")
+       "CARVED", "NIN", "NVL", "ZF", "GRIDP", "GRIDW", "GRIDT", "GLOWH", "GLOWS", "FILL", "BREACH", "BEDR", "VBK", "VWIN", "VKR", "VX")
 # where they start in CP; where the hearth's light back (FP_NVL x {x y z, its share of each of the three places})
 # and the pieces (ironwork, stones, a chimneypiece's marble) start; how many of each there is room for
 FP_AT, FP_VL, MAXVL, FP_BOX, MAXBOX = 8, 56, 6, 96, 72
@@ -3312,12 +3312,15 @@ __device__ void voro(float x, float y, unsigned seed, float* f1, float* f2, floa
 // also in _hang_pieces.)
 #define HANG_RJ 0.832f
 #define HANG_PHI 1.396f
-#define HANG_YLO -0.325f
-#define HANG_H 1.20f
-#define HANG_P 0.75f
+#define HANG_YLO -0.40f
+#define HANG_H 1.48f
+#define HANG_P 0.5f
+#define HANG_YAW -0.40f        // (the mouth faces this far round from the camera, to its left: the entry's "feed")
 __device__ __forceinline__ bool hang_mouth(const float x, const float y, const float z, const float Bl) {
-    if (z <= 0.f) return false;
-    const float phi = fabsf(atan2f(x, z));
+    const float cy = cosf(HANG_YAW), sy = sinf(HANG_YAW);
+    const float zr = x * sy + z * cy, xr = x * cy - z * sy;     // (round to the way it faces)
+    if (zr <= 0.f) return false;
+    const float phi = fabsf(atan2f(xr, zr));
     if (phi >= HANG_PHI) return false;
     const float ylo = HANG_YLO * Bl;
     return y > ylo && y < ylo + HANG_H * Bl * __powf(fmaxf(cosf(1.5707963f * phi / HANG_PHI), 0.f), HANG_P);
@@ -4212,17 +4215,26 @@ __device__ void fp_matl(const int mat, const float a, const float b, const float
     } else if (mat == 21) {                                      // black steel, stove-enamelled: a satin sheen
         c = mul3(f3(0.026f, 0.026f, 0.028f), 0.9f + 0.2f * fbm(a * 9.f, b * 9.f, seed + 710u));
         gl = 0.06f; rough = 0.5f + 0.08f * (fbm(a * 60.f, b * 60.f, seed + 711u) - 0.5f); metal = 0.25f;
-    } else if (mat == 22) {                                      // board-formed concrete: 12 cm boards, tie holes, pinholes
-        const float bw = 0.12f, q = a / bw, bi = floorf(q), fq = q - bi;
-        const float tone = hash1((int)bi, 3, seed + 720u);
-        const float m1 = fbm(a * 3.f, b * 3.f, seed + 721u), m2 = fbm(a * 30.f, b * 1.2f + bi * 5.f, seed + 722u);
-        const float m3 = fbm(a * 140.f, b * 140.f, seed + 723u);
-        c = mul3(f3(0.36f, 0.355f, 0.34f), (0.78f + 0.3f * m1) * (0.92f + 0.10f * tone + 0.12f * (m2 - 0.5f)) * (0.9f + 0.2f * m3));
-        c = mul3(c, 0.82f + 0.18f * smooth(0.f, 0.004f, fminf(fq, 1.f - fq) * bw));
-        const float tx = a / 0.6f - floorf(a / 0.6f) - 0.5f, ty = b / 0.6f - floorf(b / 0.6f) - 0.5f;
-        c = mul3(c, 0.45f + 0.55f * smooth(0.010f, 0.014f, sqrtf(tx * tx + ty * ty) * 0.6f));
-        c = mul3(c, 1.f - 0.5f * smooth(0.78f, 0.86f, m3) * smooth(0.6f, 0.7f, fbm(a * 400.f, b * 400.f, seed + 724u)));
-        gl = 0.f; rough = 0.95f; metal = 0.f;
+    } else if (mat == 22) {                                      // micro-cement, trowelled: a warm dark grey
+        // (no boards, no grid, nothing that repeats inside a picture: clouds a metre and a hand across where the
+        // coats lie thicker, the trowel's sweeps, burnished where it was pressed hardest, and a fine grain; a shadow
+        // gap at the floor, where the wall stops short of it)
+        const float wa = a + 0.35f * fbm(a * 0.7f, b * 0.7f, seed + 725u), wb = b + 0.35f * fbm(a * 0.7f + 5.f, b * 0.7f, seed + 726u);
+        const float m1 = fbm(wa * 0.9f, wb * 0.9f, seed + 721u), m2 = fbm(wa * 3.1f, wb * 3.1f, seed + 722u);
+        float sw = 0.f;
+        for (int k = 0; k < 3; ++k) {                            // the sweeps: arcs, each patch its own way
+            const float th = 6.2832f * hash1((int)floorf(wa * 2.2f + 0.37f * k), (int)floorf(wb * 2.2f + 0.61f * k), seed + 727u + k);
+            const float pa = wa * cosf(th) + wb * sinf(th), pb = -wa * sinf(th) + wb * cosf(th);
+            sw += fbm(pa * 2.5f + 11.f * k, pb * 14.f, seed + 728u + k);
+        }
+        sw = sw / 3.f - 0.5f;
+        const float g = fbm(a * 260.f, b * 260.f, seed + 723u);
+        c = mul3(f3(0.265f, 0.245f, 0.225f), (0.82f + 0.26f * (m1 - 0.5f) + 0.12f * (m2 - 0.5f)) * (1.f + 0.07f * sw) * (0.96f + 0.08f * g));
+        const float burn = smooth(0.08f, 0.22f, sw + 0.1f * (m2 - 0.5f));
+        gl = 0.022f + 0.03f * burn; rough = 0.62f - 0.2f * burn; metal = 0.f;
+        if (b < 0.014f) { c = mul3(c, 0.08f); gl = 0.f; cav = 0.3f; }
+    } else if (mat == 28) {                                      // soot on glass: a brown-black film
+        c = f3(0.011f, 0.009f, 0.008f); gl = 0.f; rough = 1.f; metal = 0.f;
     } else if (mat == 25) {                                      // an old oak beam, adzed: grain and shakes along it (a)
         const float g = fbm(a * 1.6f, b * 38.f, seed + 740u), g2 = fbm(a * 7.f, b * 160.f, seed + 741u);
         const float shake = smooth(0.035f, 0.f, fabsf(sinf(b * 23.f + 2.5f * fbm(a * 0.8f, b * 2.f, seed + 742u)))) * smooth(0.45f, 0.7f, fbm(a * 2.f, b * 9.f, seed + 743u));
@@ -4693,7 +4705,17 @@ __device__ void fp_place(const float3 o, const float3 d, const float* __restrict
             }
         }
     }
-    if (in && FP[FP_HASBACK] > 0.5f && o.z - z0 < t) { t = o.z - z0; what = 0; }
+    if (in && FP[FP_HASBACK] > 0.5f) {
+        float tb = o.z - z0;
+        if (FP[FP_VBK] > 0.f) {                                  // a room's corner behind it, at x = VX: the wall to
+            const float kl = FP[FP_VBK], kr = FP[FP_VKR], xc = FP[FP_VX];   // its left z0 + kl (xc - x), to its right z0 + kr (x - xc)
+            const float tr = (o.z - z0 - kr * (o.x - xc)) / (1.f + kr * u), tl = (o.z - z0 - kl * (xc - o.x)) / (1.f - kl * u);
+            tb = 1e9f;
+            if (tr > 0.f && o.x + u * tr >= xc) tb = tr;
+            if (tl > 0.f && o.x + u * tl < xc && tl < tb) tb = tl;
+        }
+        if (tb < t) { t = tb; what = 0; }
+    }
     float3 P = add3(o, mul3(d, fminf(t, 60.f))), n = f3(0.f, 0.f, 1.f), alb = f3(0.f, 0.f, 0.f);
     float gl = 0.f;
     fx->rough = 1.f; fx->metal = 0.f; fx->cav = 1.f;
@@ -4744,6 +4766,7 @@ __device__ void fp_place(const float3 o, const float3 d, const float* __restrict
         const float b = P.y - fy, sr = FP[FP_SOOTR];
         float3 ta = f3(1.f, 0.f, 0.f);
         int mat = (int)FP[FP_MBACK];
+        float bwin = -1e9f;                                      // (a window's view: by the world's height)
         const int carved = (int)FP[FP_CARVED];                   // 1 a carved chimneypiece, 2 a cast register grate
         const float smudge = 0.4f * (fbm(P.x * 5.f + P.z * 3.f, P.y * 5.f, seed + 103u) - 0.5f);
         // (soot hangs in runs where the smoke has licked up the wall)
@@ -4752,6 +4775,21 @@ __device__ void fp_place(const float3 o, const float3 d, const float* __restrict
             const float sx = P.x / (0.5f * sr), sy = (P.y - 0.05f) / (0.75f * sr);
             soot = smooth(1.15f, 0.25f, sqrtf(sx * sx + sy * sy) + smudge + runs);
             if (built) shade = 0.5f + 0.5f * smooth(0.f, 0.09f, w0 - fabsf(P.x));          // (the corner with a cheek: shut in)
+            if (FP[FP_VBK] > 0.f) {                              // a room's corner: each wall its own, the window in one
+                const float sd = P.x >= FP[FP_VX] ? 1.f : -1.f, k = sd > 0.f ? FP[FP_VKR] : FP[FP_VBK], kn = rsqrtf(1.f + k * k);
+                const float al = fabsf(P.x - FP[FP_VX]) / kn;    // (along the wall from the corner)
+                n = f3(-sd * k * kn, 0.f, kn);
+                ta = f3(sd * kn, 0.f, k * kn);
+                a = al + (sd < 0.f ? 37.f : 0.f);
+                shade = 0.45f + 0.55f * smooth(0.f, 0.45f, al);  // (the corner itself: shut in)
+                const float aw = al - FP[FP_VWIN];
+                if (sd > 0.f && FP[FP_VWIN] > 0.f && aw > 0.f) { // the window, floor to ceiling: black steel framed
+                    const float fm = fminf(aw, fabsf(aw - 0.85f));
+                    if (fm < 0.028f || b < 0.035f) mat = 21;
+                    else { mat = 24; a = aw; bwin = P.y; }
+                    shade = 1.f;
+                }
+            }
         } else if (what <= 2) {
             const float k = rsqrtf(1.f + slope * slope);
             n = f3(-sgn * k, 0.f, slope * k);
@@ -4815,7 +4853,7 @@ __device__ void fp_place(const float3 o, const float3 d, const float* __restrict
                 }
             }
         }
-        fp_matl(mat, a, b, ta, f3(0.f, 1.f, 0.f), 0.5f, FP, seed, &alb, &n, &gl, fx);
+        fp_matl(mat, a, bwin > -1e8f ? bwin : b, ta, f3(0.f, 1.f, 0.f), 0.5f, FP, seed, &alb, &n, &gl, fx);
         soot *= FP[FP_SOOT];
         // (soot is black, but a wall under it is still a wall: it lies thickest in the joints and the hollows and
         // never quite hides a face, so the courses show wherever the fire's light reaches)
@@ -6397,7 +6435,7 @@ def _unit(v):
 MATS = {"brick": 0, "ashlar": 1, "firebrick": 2, "cast_iron": 3, "tile": 4, "marble": 5, "flagstone": 6, "earth": 7,
         "fieldstone": 8, "steel": 9, "brass": 10, "plaster": 11, "slate": 12, "quarry_tile": 13, "wrought_iron": 14,
         "painted_wood": 15, "siena": 16, "wallpaper": 17, "mahogany": 18, "brick_flat": 19, "oak": 20, "black_steel": 21,
-        "concrete": 22, "firewood": 23, "night_glass": 24, "oak_beam": 25}
+        "concrete": 22, "firewood": 23, "night_glass": 24, "oak_beam": 25, "hearth_brick": 26, "soot": 28}
 DEFAULT_STYLE = "hearth"
 BONFIRE_SCALE, BONFIRE_SLOTS, BONFIRE_LOGS = 1.5, 12, 1.25
 FIREPLACES = {
@@ -6595,11 +6633,11 @@ FIREPLACES = {
     # closes the fire in: its light leaves by the glass.
     "stove": {
         "label": "Wood stove",
-        "view": {"cam": (0.0, 0.28, 2.6), "height": 1.45, "floor_at": 0.40},
+        "view": {"cam": (0.0, 0.28, 2.6), "height": 0.674, "floor_at": 0.186},   # (owner's framing, 23 Dec: zoom 2.15 of 1.45, 0.40)
         "drop": 0.24,
-        "back": {"z": -0.42, "half_width": 0.50, "of": "brick", "soot": 0.5, "soot_reach": 1.6},
+        "back": {"z": -0.42, "half_width": 0.50, "of": "hearth_brick", "soot": 0.5, "soot_reach": 1.6},
         "front": {"z": 0.42, "half_width": 0.50, "height": 0.80, "of": "plaster", "wall": "plaster"},
-        "cheeks": ("brick", "brick"),
+        "cheeks": ("hearth_brick", "hearth_brick"),
         "floor": "slate", "hearth": "slate",
         "stove": {"half_width": 0.27, "top": 0.43, "bottom": -0.12, "face": 0.17, "back": -0.17,
                   "window": (0.165, 0.012, 0.25), "door": (0.215, -0.03, 0.30)},
@@ -6620,6 +6658,7 @@ FIREPLACES = {
         "fire": {"z": 0.02, "open_front": True, "scale": 0.7},
         "air": {"draught": (0.6, 0.0), "flue": 0.40, "under": 1.0},
         "room": {"bounce": 0.03, "hearth_bounce": 30.0, "fill": 8.0},
+        "feed": 0.0,       # (a log goes in at the door, from in front)
     },
     # A hanging fireplace (owner, 23 Dec: "a modern hanging fireplace ... in a luxury alpine environment e.g. a
     # luxury ski chalet"; "has it in the corner of a room"; "logs below, window outside, in a corner"): a lens of
@@ -6629,25 +6668,18 @@ FIREPLACES = {
     # the same lay: they hold for hours), laid on the dish's floor.
     "hanging": {
         "label": "Hanging fireplace",
-        "view": {"cam": (0.0, 0.18, 3.0), "height": 1.70, "floor_at": 0.80},
+        # (owner's framing, 23 Dec: zoom 1.6, shift -0.2 of 1.70, 0.80)
+        "view": {"cam": (0.0, 0.18, 3.0), "height": 1.0625, "floor_at": 0.2875},
         "drop": 0.62,
-        "back": {"z": -0.90, "of": "concrete", "soot": 0.0, "soot_reach": 0.01},
+        # a room's corner behind it (owner: "I specified a CORNER installation"), the window down the right wall
+        # (its corner off to the right of the hood, where it shows: the long wall behind it turned a little, the
+        # window wall coming round at a right angle, seen at a slant down the picture's right side)
+        "back": {"z": -1.5, "corner": (0.30, 3.33, 1.20), "window": 0.05, "of": "concrete", "soot": 0.0, "soot_reach": 0.01},
+        "feed": -0.40,     # (a log goes in at the mouth, which faces this far round: HANG_YAW)
         "floor": "oak", "hearth": "oak",
-        "hang": {"radius": 0.625, "half_height": 0.24, "centre": 0.09, "flue": 0.11, "ceiling": 3.0, "of": "black_steel",
+        "hang": {"radius": 0.625, "half_height": 0.27, "centre": 0.12, "flue": 0.11, "ceiling": 3.0, "of": "black_steel",
                  "plate": 0.62, "stack": {"rows": (4, 3, 2), "radius": (0.050, 0.060), "length": (0.32, 0.40)}},
-        "pieces": [
-            # the corner: a strip of the wall, then the window to the floor, its black steel frame
-            ("box", (1.225, 0.99, -0.80), (0.025, 1.61, 0.10), "concrete"),
-            ("box", (1.22, 0.99, 0.45), (0.01, 1.61, 1.15), "night_glass"),
-            ("box", (1.19, 0.99, -0.69), (0.03, 1.61, 0.02), "black_steel"),
-            ("box", (1.19, 0.99, 0.20), (0.03, 1.61, 0.02), "black_steel"),
-            ("box", (1.19, 0.99, 1.10), (0.03, 1.61, 0.02), "black_steel"),
-            ("box", (1.19, -0.60, 0.45), (0.03, 0.02, 1.15), "black_steel"),
-            ("box", (1.19, 1.62, 0.45), (0.03, 0.02, 1.15), "black_steel"),
-            # the skirting's shadow gap along the back wall
-            ("box", (0.0, -0.605, -0.897), (3.0, 0.015, 0.004), "black_steel"),
-        ],
-        "bed_r": 0.578,
+        "bed_r": 0.560,
         "planes": [(1.0, 0.0, 0.0, -0.42), (-1.0, 0.0, 0.0, -0.42), (0.0, 0.0, -1.0, -0.30)],
         "pile_back": -0.32,
         "logs": [
@@ -6661,7 +6693,7 @@ FIREPLACES = {
         "new_log": {"length": (0.34, 0.46), "radius": (0.042, 0.054)},
         "foot": (0.32, 0.19),
         "air": {"draught": (1.0, 0.0), "flue": 0.5},
-        "room": {"bounce": 0.03, "fill": 60.0},
+        "room": {"bounce": 0.03, "fill": 3.0, "lift_max": 2.0},   # (lit by what comes out of its mouth)
     },
 }
 
@@ -6682,7 +6714,7 @@ def _stove_pieces(s: dict, drop: float) -> list:
            _piece("box", ((dw + w) / 2, (d1 + d0) / 2, zd), ((dw - w) / 2, (d1 - d0) / 2, 0.008), "cast_iron"),
            _piece("box", (0.0, (d1 + y1) / 2, zd), (w, (d1 - y1) / 2, 0.008), "cast_iron"),
            _piece("box", (0.0, (y0 + d0) / 2, zd), (w, (y0 - d0) / 2, 0.008), "cast_iron"),
-           (0.0, (y0 + y1) / 2, fz - 0.002, w, (y1 - y0) / 2, 0.002, MATS["cast_iron"], 9),         # the glass
+           (0.0, (y0 + y1) / 2, fz - 0.002, w, (y1 - y0) / 2, 0.002, MATS["soot"], 9),              # the glass (its specks: soot)
            (0.0, 0.17, 0.012, 0.215, 0.17, 0.155, MATS["cast_iron"], 7),                         # the firebox: its flames
            _piece("box", (0.0, top + 0.012, 0.5 * (fz + zb)), (bw + 0.018, 0.012, 0.5 * (fz - zb) + 0.025), "cast_iron"),
            _piece("box", (-(bw - 0.006), (top + bot) / 2, 0.5 * (fz + zb)), (0.006, (top - bot) / 2, 0.5 * (fz - zb)), "cast_iron"),
@@ -6966,6 +6998,8 @@ def fireplace(name: str) -> dict:
     if st.get("bed"):                                    # (a firebox's floor: an oblong, not a grate)
         F["BEDW"], F["BEDZ0"], F["BEDZ1"] = st["bed"]
     F["BEDR"] = float(st.get("bed_r", 0.0))            # (a dish's floor: round)
+    F["VBK"], F["VKR"], F["VX"] = (back or {}).get("corner", (0.0, 0.0, 0.0))   # (a room's corner behind: its walls' slopes, where)
+    F["VWIN"] = float((back or {}).get("window", 0.0))    # (... the window down its right wall, from so far along)
     F["TINT"], F["TINT_G"], F["TINT_B"] = st.get("tile", (0.2, 0.2, 0.2))
     F["BOUNCE"] = st.get("room", {}).get("bounce", 0.0)
     br = st.get("room", {}).get("bounce_reach", 0.0)        # (m: where the room's return is half; 0: everywhere alike)
@@ -7025,6 +7059,7 @@ def fireplace(name: str) -> dict:
     return {"name": name, "kind": kind, "cam": tuple(st["view"]["cam"]), "view_h": st["view"]["height"],
             "floor_at": st["view"]["floor_at"], "block": block, "pile_back": pile_back,
             "closed": any(int(q[7]) % 10 in (7, 8) for q in pieces),
+            "feed": st.get("feed"),
             "planes": planes, "foot": tuple(st["foot"]), "new_log": st["new_log"],
             "bed": (grate["half_width"], grate["back"], grate["front"]) if grate else (tuple(st["bed"]) if st.get("bed") else None),
             "across": bool(dogs),
@@ -7459,7 +7494,7 @@ class LogFire(Source):
         if getattr(self, "pile", None) is not None:      # a change of fireplace sets up again: the old pile's process goes
             self.pile.close()
         # (in a process of its own: see logpile.py; the planes are a grate's sides and bars, the fire-dogs' height)
-        self.pile = make_pile(MAX_LOGS, back_z=fp["pile_back"], planes=fp["planes"])
+        self.pile = make_pile(MAX_LOGS, back_z=fp["pile_back"], planes=fp["planes"], feed=fp.get("feed"))
         for j in range(len(built)):
             self.pile.lay(j, built[j])
             self.pile.settle(6.0)
