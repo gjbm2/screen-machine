@@ -116,6 +116,11 @@ bool FSMParams::Access(const FString& Path, FVector4f& V, bool bWrite, int32& Ou
 			bWrite ? Sun->SetIntensity(V.X) : void(V.X = Sun->Intensity);
 			return true;
 		}
+		if (Path == TEXT("sun.shafts"))		// how strongly the water shows its beams, against what it does on the reef
+		{
+			bWrite ? Sun->SetVolumetricScatteringIntensity(V.X) : void(V.X = Sun->VolumetricScatteringIntensity);
+			return true;
+		}
 		OutSize = 3;
 		if (Path == TEXT("sun.color"))
 		{

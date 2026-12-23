@@ -125,7 +125,7 @@ Per-instance material values (12 floats, in this order): phase, prev phase, amp,
 | `shot` | `view`, `path`: one still of the view's render target to a PNG |
 | `quit` | |
 
-`set` paths: `sun.intensity`, `sun.color`, `sun.dir`, `sky.intensity`, `sky.color`, `water.color`, `fog.sigma`, `fog.albedo`, `fog.g`, `exposure.bias`, and `mpc.<Name>` for any
+`set` paths: `sun.intensity`, `sun.shafts` (how strongly the water shows the beams; 3.4 as built), `sun.color`, `sun.dir`, `sky.intensity`, `sky.color`, `water.color`, `fog.sigma`, `fog.albedo`, `fog.g`, `exposure.bias`, and `mpc.<Name>` for any
 scalar or vector of the material collection `/Game/Aquarium/MPC_Aquarium`. An unknown path is an error, never silence. Colours are linear RGB; `sun.dir` is a world-frame vector towards the sun
 **as it stands under water**, after refraction: never lower than 42 degrees above level. `water.color` (1 1 1 as built) multiplies the sky light's colour only as the water and the surface see it (`Sky` below): the reef's shadows can keep light while the water stays dark. The service asks every new engine once (`get`) for the light its level was built with, and sends the day in proportion to it.
 
