@@ -8,6 +8,19 @@ swarming/schooling) is what makes this compelling NOT any sort of backdrop etc."
 
 This replaces the lit blue tank of `research_notes/Aquarium views/jellies.md` and the changing lamps; that note's biology and engine facts still hold.
 
+**Pictures (23 Dec, 21:45).** The owner sent one ("one poss. visual reference. find others"): about fifteen moon jellies in blue-violet light on near-black, at every angle, some face-on; four bright rings, fine lines
+running out to a bright rim, a hair-like fringe, dim blue ghosts further back, small specks. A board of twelve is at `C:\Users\Greg\Pictures\jelly-references.jpg`; the pictures stay out of git.
+- **Boston, very likely found:** the New England Aquarium shows crystal jellies (*Aequorea*) under black light: faint violet bodies, a vivid green ring of dots at the rim, near-black water (2 and 3 on the board).
+  https://www.neaq.org/illumination-under-the-ocean-understanding-bioluminescence-and-biofluorescence/ and https://www.neaq.org/jelly-culturing-at-the-aquarium/
+- Others on the board:
+  - 4: "Jellyfish's blues", Céline DILIS, BY-NC-SA: https://www.flickr.com/photos/130985743@N06/22526758218
+  - 7: "Neon Blue Jellyfish", trindade.joao, BY: https://www.flickr.com/photos/11091003@N02/4765269237
+  - 8: "Jellyfish!", Sam Howzit, BY: https://www.flickr.com/photos/12508217@N08/4806542941
+  - 9: "Crystal jelly - Aequorea victoria", CorruptKitten, BY-SA: https://www.flickr.com/photos/88025588@N00/2112559044
+  - 11: "Green fluorescent jellyfish @ Georgia Aquarium", Lars Juhl Jensen, BY: https://www.flickr.com/photos/24302237@N06/6371309903
+  - 12: https://www.pakutaso.com/en/20160105021post-6655.html
+- **Proposed, for the owner to judge:** moon jellies as the heroes (1, 4, 5), with crystal jellies and their green rims among them (2, 9).
+
 **What follows from it**
 - Glow adds up along the line of sight, whichever bell is in front. So the bells can be drawn additively, with no sorting: the old note's biggest engine risk goes.
 - The effort goes into the mesh, the deformation, the trailing parts, the group and the particles that show the water moving. No tank, panel or lamps in view.
