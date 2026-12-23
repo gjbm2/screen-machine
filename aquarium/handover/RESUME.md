@@ -34,3 +34,5 @@ The lead session was "Acquarium core devtest deployment". Its builders were stop
 - A builder's restart must not interrupt a Lab screen that is showing the aquarium without a word first.
 
 - Breeze: `wip/breeze/runner.patch` (set_swell) is agreed in principle; apply it after the scene switch and the anemones have been in runner.py.
+- Order in brain.py, changed: the anemones go FIRST. Reef life (`wip/life/`) is not ready: no clip of the newest version, no before/after numbers, behaviours 4 to 6 never run, no list of new animals yet.
+- Trevally on the draft reef were once refused ("no clear way through"): the schools builder should look.
