@@ -1,8 +1,9 @@
 # The reef's day: aquarium/service/daylight.py turns the hour into light, aquarium/service/world/night.py into who is about.
 # The reef's own clock: the sun comes up at 6 and goes down at 18, whatever the season outside.
 
-# sun, sky, caustics, rays: times the level's own. color (the sun or moon), sky_color (the light from all round, and the water's
-# own colour, which is blue as it is): likewise, red green blue, linear (nothing goes over 1).
+# sun, sky, caustics, rays, shafts (how bright the water shows the beams that rays draws in it): times the level's own. color (the sun or
+# moon) and sky_color (the light from all round, on the reef): likewise, red green blue, linear; nothing goes over 1 in the end. water: the
+# water's own colour and light, times sky and sky_color, so that the night's reef keeps light in its shadows while the water behind it stays dark.
 # across, ahead: where the sun or the moon stands under water, degrees from straight overhead. across is the lean of the shafts on the
 # screen: - from the left, + from the right. ahead: + beyond the reef, - behind us. The sun comes up on the left, passes almost overhead
 # at noon and goes down on the right; the moon crosses high and beyond the reef, so that the surface glitters. Together never more than
@@ -10,19 +11,19 @@
 # exposure: stops, on top of the level's. night: 0 the animals' day, 1 their night. 12:00 is the level as built, but for where the sun stands.
 # Between 18:30 and 19:30, and again round 5:30, the light swings between the sun and the moon while there is next to none of it.
 keys:
-  - {hour: 0.0, sun: 0.80, color: [0.60, 0.79, 1.07], across: 10, ahead: 22, sky: 0.36, sky_color: [1.00, 0.84, 0.84], exposure: -0.9, caustics: 0.85, rays: 1.0, night: 1.0}
-  - {hour: 4.4, sun: 0.60, color: [0.60, 0.79, 1.07], across: 28, ahead: 18, sky: 0.36, sky_color: [1.00, 0.84, 0.84], exposure: -0.9, caustics: 0.8, rays: 1.0, night: 1.0}
-  - {hour: 5.4, sun: 0.08, color: [0.70, 0.84, 1.05], across: -10, ahead: 8, sky: 0.46, sky_color: [1.00, 0.80, 0.90], exposure: -0.75, caustics: 0.3, rays: 0.5, night: 0.75}
-  - {hour: 6.2, sun: 0.34, color: [1.00, 0.80, 0.62], across: -46, ahead: 0, sky: 0.62, sky_color: [1.00, 0.88, 0.92], exposure: -0.4, caustics: 0.7, rays: 1.0, night: 0.3}
-  - {hour: 7.0, sun: 0.78, color: [1.00, 0.91, 0.80], across: -45, ahead: 0, sky: 0.86, sky_color: [1.00, 0.97, 0.98], exposure: 0.1, caustics: 1.0, rays: 1.0, night: 0.0}
-  - {hour: 8.0, sun: 1.00, color: [1.00, 0.98, 0.95], across: -42, ahead: -3, sky: 1.00, sky_color: [1.00, 1.00, 1.00], exposure: 0.4, caustics: 1.0, rays: 1.0, night: 0.0}
-  - {hour: 12.0, sun: 1.00, color: [1.00, 1.00, 1.00], across: 4, ahead: -7, sky: 1.00, sky_color: [1.00, 1.00, 1.00], exposure: 0.0, caustics: 1.0, rays: 1.0, night: 0.0}
-  - {hour: 14.5, sun: 1.00, color: [1.00, 0.97, 0.92], across: 20, ahead: -6, sky: 0.95, sky_color: [1.00, 0.99, 0.96], exposure: 0.0, caustics: 1.0, rays: 1.0, night: 0.0}
-  - {hour: 16.5, sun: 0.86, color: [1.00, 0.82, 0.60], across: 33, ahead: -4, sky: 0.74, sky_color: [1.00, 0.94, 0.78], exposure: -0.1, caustics: 1.0, rays: 1.0, night: 0.0}
-  - {hour: 17.8, sun: 0.40, color: [1.00, 0.68, 0.46], across: 45, ahead: 0, sky: 0.56, sky_color: [1.00, 0.80, 0.74], exposure: -0.4, caustics: 0.8, rays: 1.0, night: 0.3}
-  - {hour: 18.6, sun: 0.10, color: [0.62, 0.80, 1.05], across: 47, ahead: 4, sky: 0.50, sky_color: [1.00, 0.74, 0.86], exposure: -0.75, caustics: 0.4, rays: 0.7, night: 0.7}
-  - {hour: 19.6, sun: 0.30, color: [0.60, 0.79, 1.07], across: -28, ahead: 18, sky: 0.38, sky_color: [1.00, 0.82, 0.85], exposure: -0.9, caustics: 0.7, rays: 1.0, night: 0.95}
-  - {hour: 20.6, sun: 0.80, color: [0.60, 0.79, 1.07], across: -20, ahead: 22, sky: 0.36, sky_color: [1.00, 0.84, 0.84], exposure: -0.9, caustics: 0.85, rays: 1.0, night: 1.0}
+  - {hour: 0.0, sun: 1.00, color: [0.28, 0.66, 1.18], across: 10, ahead: 22, sky: 1.70, sky_color: [0.58, 0.82, 1.00], water: [0.40, 0.080, 0.081], exposure: -0.9, caustics: 1.0, rays: 1.0, shafts: 0.55, night: 1.0}
+  - {hour: 4.4, sun: 0.75, color: [0.28, 0.66, 1.18], across: 28, ahead: 18, sky: 1.60, sky_color: [0.58, 0.82, 1.00], water: [0.40, 0.087, 0.090], exposure: -0.9, caustics: 0.9, rays: 1.0, shafts: 0.55, night: 1.0}
+  - {hour: 5.4, sun: 0.08, color: [0.60, 0.80, 1.10], across: -10, ahead: 8, sky: 0.95, sky_color: [0.86, 0.88, 1.00], water: [0.90, 0.40, 0.44], exposure: -0.75, caustics: 0.3, rays: 0.5, shafts: 0.8, night: 0.75}
+  - {hour: 6.2, sun: 0.50, color: [1.00, 0.76, 0.54], across: -46, ahead: 0, sky: 0.68, sky_color: [1.00, 0.93, 0.95], water: [1.80, 0.86, 0.84], exposure: -0.35, caustics: 0.9, rays: 1.0, shafts: 1.9, night: 0.3}
+  - {hour: 7.0, sun: 0.84, color: [1.00, 0.89, 0.76], across: -45, ahead: 0, sky: 0.88, sky_color: [1.00, 0.98, 0.97], water: [1.00, 0.97, 0.98], exposure: 0.1, caustics: 1.0, rays: 1.0, shafts: 1.5, night: 0.0}
+  - {hour: 8.0, sun: 1.00, color: [1.00, 0.97, 0.92], across: -42, ahead: -3, sky: 1.00, sky_color: [1.00, 1.00, 1.00], water: [1.00, 1.00, 1.00], exposure: 0.4, caustics: 1.0, rays: 1.0, shafts: 1.1, night: 0.0}
+  - {hour: 12.0, sun: 1.00, color: [1.00, 1.00, 1.00], across: 4, ahead: -7, sky: 1.00, sky_color: [1.00, 1.00, 1.00], water: [1.00, 1.00, 1.00], exposure: 0.0, caustics: 1.0, rays: 1.0, shafts: 1.0, night: 0.0}
+  - {hour: 14.5, sun: 1.00, color: [1.00, 0.97, 0.92], across: 20, ahead: -6, sky: 0.95, sky_color: [1.00, 0.99, 0.97], water: [1.00, 0.99, 0.97], exposure: 0.0, caustics: 1.0, rays: 1.0, shafts: 1.1, night: 0.0}
+  - {hour: 16.5, sun: 1.00, color: [1.00, 0.82, 0.58], across: 33, ahead: -2, sky: 0.76, sky_color: [1.00, 0.95, 0.88], water: [1.80, 0.97, 0.78], exposure: 0.0, caustics: 1.0, rays: 1.0, shafts: 1.5, night: 0.0}
+  - {hour: 17.8, sun: 0.95, color: [1.00, 0.66, 0.36], across: 45, ahead: 6, sky: 0.66, sky_color: [1.00, 0.90, 0.88], water: [1.90, 0.66, 0.52], exposure: -0.25, caustics: 1.0, rays: 1.0, shafts: 1.7, night: 0.3}
+  - {hour: 18.6, sun: 0.16, color: [0.90, 0.72, 0.80], across: 47, ahead: 6, sky: 0.60, sky_color: [0.92, 0.88, 1.00], water: [1.80, 0.66, 0.80], exposure: -0.65, caustics: 0.5, rays: 0.8, shafts: 1.4, night: 0.7}
+  - {hour: 19.6, sun: 0.35, color: [0.28, 0.66, 1.18], across: -28, ahead: 18, sky: 1.30, sky_color: [0.72, 0.86, 1.00], water: [0.60, 0.20, 0.23], exposure: -0.9, caustics: 0.7, rays: 1.0, shafts: 0.6, night: 0.95}
+  - {hour: 20.6, sun: 1.00, color: [0.28, 0.66, 1.18], across: -20, ahead: 22, sky: 1.70, sky_color: [0.58, 0.82, 1.00], water: [0.40, 0.080, 0.081], exposure: -0.9, caustics: 1.0, rays: 1.0, shafts: 0.55, night: 1.0}
 
 # The scene's daylight, 0 to 1, as an hour: down from a bright morning through noon, golden afternoon and dusk to midnight.
 slider: [[0.0, 24.0], [0.1, 20.6], [0.2, 18.6], [0.45, 16.5], [0.7, 12.0], [1.0, 8.0]]
@@ -36,10 +37,12 @@ clock:
 # What aq_level.py builds, for an engine that cannot say it itself (control op "get"). color is as the light has it (linear).
 built:
   sun.intensity: 28.9027
+  sun.shafts: 3.4
   sun.color: [1.0, 0.9301, 0.8469]
   sun.dir: [0.4997, 0.86603, 0.01745]
   sky.intensity: 0.65
   sky.color: [1.0, 1.0, 1.0]
+  water.color: [1.0, 1.0, 1.0]
   exposure.bias: 0.0
   mpc.Caustics: 1.0
   mpc.Rays: 1.0

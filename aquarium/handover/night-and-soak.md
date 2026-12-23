@@ -1,8 +1,8 @@
 # Day into night, and the long-run checker
 
 23 Dec 2026, evening, PC22. One value, the hour on the reef, carries the whole tank from morning through noon, golden afternoon and dusk to a moonlit night and back.
-**Live**: the sun's and the moon's paths, the clouded turn, the sleepers. **Not live yet**: `sun.shafts`, `sky.color` and `water.color` (they need the next published plug-in), and the numbers in
-`day.yaml` that use them. Measured, computed or seen is said each time.
+**Live**: the sun's and the moon's paths, the clouded turn, the sleepers. **In the tree, live with the next published plug-in**: `sun.shafts`, `sky.color`, `water.color` and the numbers in `day.yaml` that use
+them (an older plug-in gets a plainer night by itself). Measured, computed or seen is said each time.
 
 ## For another scene: what you can take, and what is this reef's own
 
@@ -25,10 +25,10 @@ The reef's own: every number in `day.yaml`, who sleeps and how, `visits`, and th
 | `sun`, `color` | level and colour of the one light: the sun, or the moon |
 | `across`, `ahead` | where it stands **under water**, degrees from overhead. `across` is the lean of the shafts on the screen, - from the left, + from the right; `ahead` is + beyond the reef, - behind us. Together at most 48 (Snell's window) |
 | `sky`, `sky_color` | the light from all round: what the reef's shadows get |
-| `water` (new) | the water's own colour and light, times the two above. Night: shadows keep light, the water behind stays dark |
+| `water` | the water's own colour and light, times the two above. Night: shadows keep light, the water behind stays dark |
 | `exposure` | stops |
 | `caustics`, `rays` | contrast of the pattern on the reef and of the beams in the water, 0 to 1 |
-| `shafts` (new) | how bright the water shows the beams |
+| `shafts` | how bright the water shows the beams |
 | `night` | 0 to 1, what the animals go by |
 
 - **`slider`**: the scene's daylight as an hour. 1.0 = 8:00, 0.7 = 12:00, 0.45 = 16:30, 0.2 = 18:36, 0.1 = 20:36, 0 = midnight. The reef's sun rises at 6 and sets at 18.
@@ -69,8 +69,9 @@ builders at work: the world's tick must stay within 14 ms at the 99th percentile
 
 ## Open
 
-1. **The new numbers of `day.yaml`** go in with the next plug-in, after stills on the new sea.
-2. **What the moving sun costs.** On auto every step of the sun redraws the shadows for 2 s, about every 20 s at dusk. Not measured; the target is 4K at 60 on the RTX 4060.
+1. **The new numbers of `day.yaml`** were judged in stills at 0.45, 0.3 and 0 through the left window (`renders/unreal/night_c_*`, `night_d_030`), before the last small steps (weaker beams at 0.45 and 0.3, lighter
+   shadows at night). Look again on the new layout, and at 0.1 and 0.2, which nobody has seen with them.
+2. **What the moving sun costs.** On auto the sun moves during 1.5% of the day (computed), in steps of 2 s; at the worst, round dusk, 6% of the hour. The cost of one such frame is not measured yet.
 3. **One reef, one hour, but every viewer sends its own `daylight`**: the last to speak wins. Two screens with different sliders fight. For the owner: one hour for the whole reef, or the first screen's?
 4. **Auto or noon?** The Aquarium mode opens at noon. `time: auto` in `aquarium.presets.yaml` makes it follow the evening. The owner's choice.
 5. Nobody has watched a dusk on auto, or looked for bands in the dark blue on a TV.

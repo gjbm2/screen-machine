@@ -85,19 +85,19 @@ def test_the_day_reaches_the_engine_in_proportion_to_its_level(monkeypatch):
         svc._viewer_says(None, '{"op": "params", "daylight": 0.0}')
         await seconds(12)
         told = {p: v for op, p, v in e.asked if op == "set"}
-        assert told["sun.intensity"] == round(40.0 * svc.day.spec["keys"][0]["sun"], 4) and told["sky.intensity"] < 1
-        assert len([a for a in e.asked if a[0] == "set"]) <= 8 * 4 and svc.status()["day"]["night"] == 1
+        assert told["sun.intensity"] == round(40.0 * svc.day.spec["keys"][0]["sun"], 4) and told["sky.intensity"] == round(2.0 * svc.day.spec["keys"][0]["sky"], 4)
+        assert len([a for a in e.asked if a[0] == "set"]) <= 9 * 4 and svc.status()["day"]["night"] == 1
 
         svc.sets["fog.g"] = (0.5, 0.0)
         svc.control_down()                                      # the same engine calls again: its level is no longer as built
         svc.link.control = e = Engine(built={p: 0 for p in level})
         await svc._set_up()
-        assert ("set", "sun.intensity", told["sun.intensity"]) in e.asked and svc.day.built == level
+        assert ("set", "sky.intensity", told["sky.intensity"]) in e.asked and svc.day.built == level
 
-        svc.control_down()                                      # another engine, lit twice as brightly, still at night
-        svc.link.run, svc.link.control = "two", (e := Engine(built={**level, "sun.intensity": 80.0}))
+        svc.control_down()                                      # another engine, its sky twice as bright, still at night
+        svc.link.run, svc.link.control = "two", (e := Engine(built={**level, "sky.intensity": 4.0}))
         await svc._set_up()
-        assert ("set", "sun.intensity", 2 * told["sun.intensity"]) in e.asked and ("set", "fog.g", 0.5) in e.asked
+        assert ("set", "sky.intensity", 2 * told["sky.intensity"]) in e.asked and ("set", "fog.g", 0.5) in e.asked
         svc._viewer_says(None, '{"op": "params", "daylight": "auto"}')
         assert svc.day.follows == "auto"
         svc._viewer_says(None, '{"op": "params", "daylight": "late"}')

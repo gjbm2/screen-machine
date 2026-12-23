@@ -26,9 +26,13 @@ NOON = 12.0
 DEPTH_M = 4.2                           # from the surface to the sand: how far a turn of the sun carries its pattern
 MOST_SLIDE = 0.5                        # metres the pattern may travel in one round in full view (0.25 m/s)
 CLOUD = {"sun.intensity": 0.06, "mpc.Caustics": 0.0, "mpc.Rays": 0.0}       # the sun while it turns, times the level's own
+# the engine's path -> the key in day.yaml that moves it, and the digits sent. A scene's day has the keys and the paths (`built`) it needs
+PATHS = {"sun.intensity": ("sun", 4), "sun.shafts": ("shafts", 3), "sun.color": ("color", 4), "sky.intensity": ("sky", 4), "sky.color": ("sky_color", 4),
+         "water.color": ("water", 4), "exposure.bias": ("exposure", 3), "mpc.Caustics": ("caustics", 3), "mpc.Rays": ("rays", 3)}
+LATER = ("sun.shafts", "sky.color", "water.color")
 # a change worth telling, in the path's own units
-STEP = {"sun.intensity": 0.3, "sun.color": 0.012, "sun.dir": 0.007, "sky.intensity": 0.008,
-        "sky.color": 0.012, "exposure.bias": 0.02,
+STEP = {"sun.intensity": 0.3, "sun.shafts": 0.05, "sun.color": 0.012, "sun.dir": 0.007, "sky.intensity": 0.008,
+        "sky.color": 0.012, "water.color": 0.012, "exposure.bias": 0.02,
         "mpc.Caustics": 0.02, "mpc.Rays": 0.02}
 
 
@@ -42,7 +46,7 @@ class Day:
         self.hour = self.goal()
         self.next = 0.0
         self.turning = False
-        self.engine({})
+        self.engine(spec["built"])
 
     def follow(self, value) -> None:
         if value != "auto":
@@ -52,7 +56,9 @@ class Day:
         self.follows = value
 
     def engine(self, built: dict) -> None:
+        """built: what it says of its own light. A plug-in from before Dec 2026 says nothing, and does not know the paths in LATER."""
         self.built = {**self.spec["built"], **built}
+        self.later = all(p in built for p in LATER if p in self.spec["built"])
         self.sent = dict(self.built)
 
     def goal(self) -> float:
@@ -80,11 +86,13 @@ class Day:
 
     def _turn(self, light: dict, at_once: bool) -> None:
         """A big turn of the sun, in ``light``: one round to dim it, one to turn it to where it is going in the end, then up."""
-        was, goal = self.sent["sun.dir"], self.light(self.goal())["sun.dir"]
-        if at_once or not (self.turning or _slide(was, light["sun.dir"]) > MOST_SLIDE):
+        if at_once or "across" not in self.keys:
+            return
+        was, goal = self.sent["sun.dir"], self._sun(self.goal())
+        if not (self.turning or _slide(was, light["sun.dir"]) > MOST_SLIDE):
             return
         self.turning = True
-        cloud = {p: round(self.built[p] * v, 4) for p, v in CLOUD.items()}
+        cloud = {p: round(self.built[p] * v, 4) for p, v in CLOUD.items() if p in self.built}
         if _slide(was, goal) <= MOST_SLIDE:                         # it is there: up again, whatever the hour is meanwhile
             light["sun.dir"] = goal
             self.turning = self.hour != self.goal() and self.follows != "auto"
@@ -109,18 +117,31 @@ class Day:
         return float(np.interp(hour, self.hours, v, period=24))
 
     def light(self, hour: float) -> dict:
-        """Every path's value. At noon the level's own, but for where the sun stands."""
-        b = self.built
-        if hour == NOON:
-            return {**b, "sun.dir": self._sun(hour)}
-        return {"sun.intensity": round(b["sun.intensity"] * self._at("sun", hour), 4),
-                "sun.color": [round(float(v), 4) for v in np.minimum(b["sun.color"] * self._at("color", hour), 1)],
-                "sun.dir": self._sun(hour),
-                "sky.color": [round(float(v), 4) for v in np.minimum(b["sky.color"] * self._at("sky_color", hour), 1)],
-                "sky.intensity": round(b["sky.intensity"] * self._at("sky", hour), 4),
-                "exposure.bias": round(b["exposure.bias"] + self._at("exposure", hour), 3),
-                "mpc.Caustics": round(b["mpc.Caustics"] * self._at("caustics", hour), 3),
-                "mpc.Rays": round(b["mpc.Rays"] * self._at("rays", hour), 3)}
+        """Every path's value, as far as the engine and this scene's day know them."""
+        light = self._light(hour)
+        if not self.later:                                  # one light for the water and the reef: half way between what each should have
+            level = np.sqrt(np.prod([self._at(k, hour)[1] for k in ("water", "sky_color") if k in self.keys]))
+            light = {p: v for p, v in light.items() if p not in LATER}
+            if "sky.intensity" in light:
+                light["sky.intensity"] = round(light["sky.intensity"] * level, 4)
+        return light
+
+    def _light(self, hour: float) -> dict:
+        """The level's own, times what the day has for each path. At noon exactly the level's own, but for where the sun stands."""
+        out = dict(self.built)
+        if "across" in self.keys:
+            out["sun.dir"] = self._sun(hour)
+        for path, (key, digits) in PATHS.items() if hour != NOON else ():
+            if path not in out or key not in self.keys:
+                continue
+            if path == "exposure.bias":
+                out[path] = round(out[path] + self._at(key, hour), digits)
+            elif isinstance(out[path], (int, float)):
+                out[path] = round(out[path] * self._at(key, hour), digits)
+            else:
+                v = out[path] * self._at(key, hour)
+                out[path] = [round(float(c), digits) for c in (v if path == "water.color" else np.minimum(v, 1))]    # a lamp's colour goes to 1
+        return out
 
     def _sun(self, hour: float) -> list[float]:
         """Towards the sun or the moon as it stands under water, world frame."""

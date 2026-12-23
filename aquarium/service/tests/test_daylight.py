@@ -6,12 +6,12 @@ import pytest
 
 import smconfig
 from aquarium.service import config
-from aquarium.service.daylight import CLOUD, LOWEST, MOST_SLIDE, STEP, Day, _slide, sun_outside
+from aquarium.service.daylight import CLOUD, LATER, LOWEST, MOST_SLIDE, STEP, Day, _slide, sun_outside
 
 SPEC = smconfig.read_data(config.SCENE_DIR / "day.yaml")
 LONDON = {"lat": 51.5074, "lon": -0.1278}
-LEVEL = {"sun.intensity": 31.0, "sun.color": [1.0, 0.9, 0.8], "sun.dir": [0.3, 0.9, -0.316], "sky.intensity": 0.7,
-         "sky.color": [1.0, 0.95, 0.9], "exposure.bias": 0.2,
+LEVEL = {"sun.intensity": 31.0, "sun.shafts": 3.0, "sun.color": [1.0, 0.9, 0.8], "sun.dir": [0.3, 0.9, -0.316], "sky.intensity": 0.7,
+         "sky.color": [1.0, 0.95, 0.9], "water.color": [1.0, 1.0, 1.0], "exposure.bias": 0.2,
          "mpc.Caustics": 0.9, "mpc.Rays": 1.0}
 
 
@@ -37,7 +37,7 @@ def test_noon_is_the_level_as_built():
     settle(d, 100)
     assert d.sent == noon                           # and exactly the same again after a night
     key = next(k for k in SPEC["keys"] if k["hour"] == 12)
-    assert [key[k] for k in ("sun", "sky", "caustics", "rays", "exposure", "night")] == [1, 1, 1, 1, 0, 0]
+    assert [key[k] for k in ("sun", "shafts", "sky", "caustics", "rays", "exposure", "night")] == [1, 1, 1, 1, 1, 0, 0]
 
 
 def test_the_day_is_continuous_and_the_sun_stays_in_its_window():
@@ -52,9 +52,32 @@ def test_the_day_is_continuous_and_the_sun_stays_in_its_window():
     assert np.allclose(np.linalg.norm(sun, axis=1), 1, atol=1e-4)
     assert np.degrees(np.arcsin(sun[:, 1])).min() >= LOWEST - 0.01 and np.hypot(sun[:, 0], sun[:, 2]).min() > 0.1
     assert np.array([k["sun.color"] for k in looks]).max() <= 1
-    # night is dark but not black, and never darker than it was as the slider's old end
-    dark = [k["exposure.bias"] + np.log2(k["sky.intensity"] / d.built["sky.intensity"]) for k in looks]
-    assert -2.6 < min(dark) < -1.8
+    # night is dark but not black: the water, and the reef's shadows, which keep more
+    dark = np.array([k["exposure.bias"] + np.log2(k["sky.intensity"] / d.built["sky.intensity"] * k["sky.color"][1]
+                                                  * np.array([1, k["water.color"][1]])) for k in looks]).min(0)
+    assert -1.9 < dark[0] < -0.3 and -4.8 < dark[1] < -3
+
+
+def test_an_older_plug_in_gets_a_night_it_can_draw():
+    d, old = Day(SPEC), Day(SPEC)
+    old.engine({})                                  # it cannot say what its light is
+    old.step(-10.0, at_once=True)
+    old.follow(0.0)
+    told = [p for _, r in settle(old) for p in r]
+    assert told and not set(told) & set(LATER)
+    new, was = d.light(0.0), old.light(0.0)
+    assert was["sky.intensity"] == pytest.approx(new["sky.intensity"] * (new["sky.color"][1] * new["water.color"][1]) ** .5, rel=1e-3)
+    assert old.light(12.0)["sky.intensity"] == d.light(12.0)["sky.intensity"]
+
+
+def test_another_scene_needs_only_the_keys_it_has():
+    spec = {"keys": [{"hour": 0, "sky": 0.2, "exposure": -1, "night": 1}, {"hour": 12, "sky": 1, "exposure": 0, "night": 0}],
+            "slider": [[0, 24], [1, 12]], "clock": SPEC["clock"], "built": {"sky.intensity": 2.0, "exposure.bias": 0.5}}
+    d = Day(spec)
+    d.engine({"sky.intensity": 3.0, "exposure.bias": 0.0})
+    d.follow(0.0)
+    settle(d)
+    assert d.sent == {"sky.intensity": 0.6, "exposure.bias": -1.0} and d.night == 1
 
 
 def test_the_slider_keeps_its_ends():
