@@ -103,8 +103,9 @@ RUMBLE_DB = -10.0                 # the rumble against the recording's (22 Dec: 
 # The roar: always there, gentle (its band under 1.2 kHz; its own crackles, over, ROAR_HI_DB down), growing with the
 # heat (owner, 22 Dec: "NOT ENOUGH gentle roaring").
 ROAR_GAIN = 0.4                   # the roar's level at heat 1, against the crackle's body
-ROAR_EXP = 0.8                    # ... x h ** this
-ROAR_MAX = 2.0                    # ... at most
+ROAR_EXP = 1.0                    # ... x h ** this: the roar is the fire's current size (owner, 23 Dec: "roar should be a
+                                  # function of current fire size")
+ROAR_MAX = 8.0                    # ... at most (it stopped at 2: a hearth at full size, the great hall as laid)
 ROAR_HI_DB = -15.0
 SPARKS_DB = (-4.0, 4.0)           # the crackle band at sparks 0 and 1 (0 dB at the scene's default 0.4)
 SPARKS_DEFAULT = 0.4
