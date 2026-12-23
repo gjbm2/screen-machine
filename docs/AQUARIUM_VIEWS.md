@@ -114,11 +114,13 @@ persuasively relaistic in order to include. tbd whether can meet that bar. each 
 **The rule:** each gets one test clip, seen by the owner beside real footage. It goes in only if they say so. Nothing below has been tried or researched yet.
 
 What the windows allow (computed 23 Dec from `views.windows()`; the surface is at y 3.0, 4.2 m above the sand): the top edge of the picture meets the surface 5 to 7 m behind the glass. A 6 m hull side-on fills about half the
-picture's width at 9 m, where a quarter of its green and blue contrast is left, and 40% at 13 m, where a sixth is. So a hull is a dark shape against bright water, never a detailed one. A person with fins is about a third as long.
+picture's width at 9 m, where a quarter of its green and blue contrast is left, and 40% at 13 m, where a sixth is. So a hull is a soft, shaded shape, never a detailed one. A person with fins is about a third as long.
 
-1. **Boat: try first.** A hard, dark shape, mostly outline, with nothing alive to get wrong. A fishing boat drifting over with a line going down is the quiet version; a motorboat crossing fast is the loud one. (A jetski is the same work for a smaller, less recognisable shape.)
-   What makes or breaks it is the water: the V of waves and the churned white trail that outlive the boat, bubbles going down and rising again, its shadow and a break in the sunbeams sweeping over the reef, fish ducking.
-   The new sea is made of repeating tiles, so a wake needs a map of its own, not repeating, added to the surface's height, slope and foam and to the caustics. *First test:* the wake alone, from below, no boat. If that isn't water, stop.
+1. **Boat: being tried** (owner, 23 Dec: "so let's try the boat. I think a fishing boat is less stressful (and this isn't meant to be a stressful scene). it can hang around for a bit, then potter off. the important thing is
+   that it's realistic and the water behaves as you'd expect"). A small displacement boat of 5 to 6 m that potters in, drifts and bobs for some minutes, and potters off. No speed boat, no jetski.
+   **The optics:** our windows see the surface at 13 to 22 degrees above level, and the sky shows only above 41 degrees (Snell's window). So nothing above the waterline is ever seen. What is seen is the wet hull, its upside-down double in the
+   mirror of the surface, broken by the waves, and its shade. What makes or breaks it is the water: small rings from the bobbing hull, then prop wash, a bubble trail and slow waves as it leaves (at 2 m/s, 2.6 m long), its shadow and a gap in the
+   sunbeams going over the reef. The new sea is made of repeating tiles, so this needs a map of its own, not repeating, added to the surface's height, slope and foam and to the caustics. *First test:* the disturbed water alone, from below, without the boat.
 2. **Scuba diver: second.** Mask, regulator and suit hide the face and skin, and bubbles carry much of the realism. The risk is the body: slow fin kicks, weight, trim, trailing hoses. Needs bones, which the plug-in cannot draw yet. Passing at 5 m or more, never close.
    *First test:* the bubbles, then a silhouette clip at 8 m, moving from real footage or motion capture.
 3. **Pearl fisher (a free diver): last.** The most beautiful of the three and the hardest: bare skin, hair, a face, and a swimmer's grace, which everyone can judge. Best chance: seen from below, coming down out of the light as a silhouette, and going up again.
