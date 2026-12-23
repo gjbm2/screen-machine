@@ -53,8 +53,8 @@
   "lab": {
     "name": "Lab",
     "screens": [
-      "devtest",
-      "devtest-2"
+      "devtest-l",
+      "devtest-r"
     ],
     "own_modes": true
   }

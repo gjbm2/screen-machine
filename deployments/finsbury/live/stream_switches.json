@@ -11,7 +11,7 @@
       "workers": "proc",
       "fps": 30
     },
-    "devtest": {
+    "devtest-l": {
       "encoder": "nvenc",
       "workers": "proc",
       "fps": 60
@@ -21,7 +21,7 @@
       "encoder": "nvenc",
       "fps": 30
     },
-    "devtest-2": {
+    "devtest-r": {
       "encoder": "nvenc",
       "workers": "proc",
       "fps": 60
