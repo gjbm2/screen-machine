@@ -23,6 +23,7 @@ class Play:
             self.data.frombytes(f.read())
         self.stride = 8 + FLOATS * len(self.who)
         self.last, self.handle, self.parts, self.start = None, None, None, None
+        self.mpc = eal.load_asset(MPC)              # now: in play the editor's library loads nothing
 
     def place(self):
         """One component an animal, in the open level."""
@@ -68,7 +69,7 @@ class Play:
                 c.set_custom_data_value(0, j, swim[j], j == new[-1])
             self.had[i] = swim
         if world:
-            m = eal.load_asset(MPC)
+            m = self.mpc
             s0 = unreal.LinearColor(-d[at + 1], d[at], d[at + 2] * 100, d[at + 3] / 100)        # world x z -> Unreal y -x
             s1 = unreal.LinearColor(d[at + 5], d[before + 5], -d[at + 7] * 100, d[at + 6] * 100)
             unreal.MaterialLibrary.set_vector_parameter_value(world, m, "Surge0", s0)

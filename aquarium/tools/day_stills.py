@@ -31,7 +31,10 @@ if getattr(unreal, "_aq_day", None):
     unreal.unregister_slate_pre_tick_callback(unreal._aq_day)
     unreal._aq_day = None
 
-def lit(dt, seen=dict(world=None)):
+m = unreal.load_asset("/Game/Aquarium/MPC_Aquarium")        # now: in play the editor's library loads nothing
+names = [str(p.get_editor_property("parameter_name")) for p in m.get_editor_property("vector_parameters")]
+
+def lit(dt, seen=dict(world=None), m=m, names=names):
     w = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_game_world()
     if not w:
         return
@@ -54,8 +57,6 @@ def lit(dt, seen=dict(world=None)):
         s.set_editor_property("auto_exposure_bias", LIGHT["exposure.bias"])
         grades[0].set_editor_property("settings", s)
         unreal.log("AQ: the light is set: %s" % LIGHT)
-    m = unreal.EditorAssetLibrary.load_asset("/Game/Aquarium/MPC_Aquarium")
-    names = [str(p.get_editor_property("parameter_name")) for p in m.get_editor_property("vector_parameters")]
     x, y, z = LIGHT["sun.dir"]
     vec = dict(Sun=(-z, x, y, LIGHT["sun.intensity"] / BUILT["sun.intensity"]), SunColor=(*LIGHT["sun.color"], 1.0),
                Sky=(*(a * b for a, b in zip(LIGHT.get("sky.color", (1, 1, 1)), LIGHT.get("water.color", (1, 1, 1)))), LIGHT["sky.intensity"] / BUILT["sky.intensity"]))
