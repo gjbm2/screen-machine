@@ -180,6 +180,45 @@ def test_a_frame_that_read_minutes_long_is_a_sleeping_machine_not_a_hang():
     assert fc.errors == [] and not layer.failed
 
 
+def test_a_long_frame_a_plugin_said_was_coming_is_not_a_hang_once():
+    # 23 Dec: the log fire lays another fireplace inside one frame (3.1-4.2 s for the Victorian on the P4000); the
+    # guard stopped it as a hang and it was cued again as the default hearth, three times over
+    from stream_service.guard import LONG_FRAME_MS
+
+    def one(src, ms_list):
+        gpu = FakeGpu()
+        src = src(gpu)
+        timer = timer_for(gpu)
+        layer = SourceLayer(src, 0.0)
+        out = []
+        for n, _ in enumerate(ms_list):
+            fc = FrameCtx(n, FPS, Pool(), timer=timer)
+            timer.frame_begin()
+            layer.render(fc, np.zeros((1, 1, 4)))
+            timer.frame_end()
+            gpu.now += 20.0
+            fc = FrameCtx(n + 1, FPS, Pool(), timer=timer)
+            timer.poll(fc)
+            out.append(bool(fc.errors) or layer.failed)
+        return src, out
+
+    def said(ms_list, allow):
+        def make(gpu):
+            src = Heavy(gpu, ms_list)
+            src.long_frame_ms = allow
+            return src
+        return make
+
+    src, stops = one(said([5.0, 4200.0, 5.0], 15_000.0), range(3))
+    assert stops == [False, False, False] and src.long_frame_ms == 0.0          # said, and spent
+    _, stops = one(said([5.0, 4200.0, 4200.0], 15_000.0), range(3))
+    assert stops == [False, False, True]                                        # one frame: the next is a hang
+    _, stops = one(said([5.0, LONG_FRAME_MS + 3000.0], 60_000.0), range(2))
+    assert stops == [False, True]                                               # ... and no longer than the guard's own limit
+    _, stops = one(said([5.0, 4200.0], 0.0), range(2))
+    assert stops == [False, True]                                               # unsaid: a hang, as before
+
+
 def test_fast_plugins_spikes_and_internal_stills_never_trip():
     gpu = FakeGpu()
     timer = timer_for(gpu)
@@ -542,6 +581,21 @@ async def test_fit_scale_becomes_render_scale_unless_the_cue_sets_it(client, har
     assert s3.scene_spec.params["render_scale"] == pytest.approx(0.3)
 
 
+async def test_a_scene_that_fits_itself_keeps_its_own_render_scale(client, harness):
+    """23 Dec: the log fire fits its physics to the card by measuring; the calibration's fit_scale (0.37 on the
+    P4000, from an older build) shrank its picture as well."""
+    sid, s, eng = await live(client, gpu=1, profile="hevc-2160p60")
+    mgr = s.mgr
+    spec = mgr.presets.resolve_scene("warp-cells")                     # preset render_scale 0.5, fit 0.3 at 4K
+    assert mgr.fit_scene(spec, 1).params["render_scale"] == pytest.approx(0.3)
+    cls = mgr.registry.sources[spec.source]
+    cls.fits_itself = True
+    try:
+        assert mgr.fit_scene(spec, 1).params["render_scale"] == pytest.approx(0.5)
+    finally:
+        del cls.fits_itself
+
+
 async def test_a_gpu_slower_than_calibrated_lowers_the_scale_by_what_it_measures(client, harness):
     """1 Dec: the P4000 ran 1202 MHz at 83 C, calibrated (15 Oct) at ~1550: every fit on it was ~1.3x optimistic.
     The live scenes' cost over their calibrated cost (median, at least SLOW_MIN_N samples) scales the calibration's
@@ -649,6 +703,124 @@ def test_a_lone_slow_render_does_not_drop_the_frame_rate():
         lay.gpu_stat = SimpleNamespace(samples=i, last_ms=ms, cpu_ms=1.0, gpu_bound_ms=ms)
         lay._adapt_rate(fc)
     assert lay.rate_div > 1                                          # two in a row: it is the scene
+
+
+def _rate_layer():
+    from types import SimpleNamespace
+
+    from stream_service.layers import SourceLayer
+    lay = SourceLayer.__new__(SourceLayer)
+    lay.cost_ema, lay._prev_ms, lay._samples_seen, lay.rate_div, lay._low_since = None, None, 0, 1, None
+    lay.source = SimpleNamespace(name="x")
+    return lay
+
+
+def _feed_rate(lay, cost_of, seconds, t0=0.0, n0=0, fps=60.0, others=None):
+    """One sample a render, a render every rate_div frames; cost_of(rate_div, t) in ms.  `others`: the frame's other
+    GPU work, ms (None: no timer, the frame's work unknown).  -> (t, samples, rates seen)"""
+    from types import SimpleNamespace
+    t, i, seen = t0, n0, []
+    while t < t0 + seconds:
+        i += 1
+        ms = cost_of(lay.rate_div, t)
+        lay.gpu_stat = SimpleNamespace(samples=i, last_ms=ms, cpu_ms=1.0, gpu_bound_ms=ms,
+                                       frame_total=None if others is None else ms + others)
+        fc = SimpleNamespace(fps=fps, t=t)
+        lay._adapt_rate(fc)
+        seen.append(lay.rate_div)
+        t += lay.rate_div / fps
+    return t, i, seen
+
+
+def test_a_scene_near_the_line_is_not_slowed_by_a_pair_of_slow_renders():
+    """22 Dec: the log fire at 10.5 ms a render (the line at 60 fps: 11.67) had one pair at 11.8 and was shown at
+    30 fps from then on."""
+    lay = _rate_layer()
+    costs = [10.5] * 30 + [11.9, 12.0] + [10.5] * 30 + [10.5, 11.9] * 30
+    t, i, seen = _feed_rate(lay, lambda div, t, it=iter(costs): next(it), len(costs) / 60.0 - 1e-6)
+    assert set(seen) == {1}
+    _feed_rate(lay, lambda div, t: 12.5, 2.0, t, i)                 # ... and a cost that stays over the line does
+    assert lay.rate_div == 2
+
+
+def test_a_scene_a_little_over_the_line_for_a_moment_is_not_slowed():
+    """23 Dec, night: the log fire at 180 physics steps (~11.5 ms, alone: the line 13.33) met a few dear renders as a
+    log was carried on and was shown at 30 fps for 10 s, twice in 9 minutes.  Over the line for less than
+    RATE_DOWN_S: still every frame; over it for longer, or far over it at once: slowed."""
+    from stream_service.layers import RATE_DOWN_S
+    lay = _rate_layer()
+    t, i, seen = _feed_rate(lay, lambda div, t: 11.5, 2.0, others=0.0)
+    t, i, seen = _feed_rate(lay, lambda div, t: 14.9, 0.6 * RATE_DOWN_S, t, i, others=0.0)
+    t, i, seen2 = _feed_rate(lay, lambda div, t: 11.5, 2.0, t, i, others=0.0)
+    assert set(seen + seen2) == {1}
+    _feed_rate(lay, lambda div, t: 14.9, RATE_DOWN_S + 0.5, t, i, others=0.0)
+    assert lay.rate_div == 2
+    lay = _rate_layer()
+    t, i, _ = _feed_rate(lay, lambda div, t: 11.5, 2.0, others=0.0)
+    _feed_rate(lay, lambda div, t: 30.0, 0.1, t, i, others=0.0)
+    assert lay.rate_div > 1                                          # far over: at once
+
+
+def test_a_scene_alone_in_its_frame_may_use_what_the_rest_of_the_frame_leaves():
+    """23 Dec: the log fire alone at 10.5-12 ms of a 16.7 ms frame was held to the 70 % line (11.67 ms) with a
+    third of the frame idle.  Alone, a scene may cost up to RATE_ALONE; beside other work, what that leaves of
+    RATE_FRAME; never less than RATE_TARGET."""
+    lay = _rate_layer()
+    _, _, seen = _feed_rate(lay, lambda div, t: 12.5, 3.0, others=0.0)
+    assert set(seen) == {1}                                          # over the old line, alone: every frame
+    lay = _rate_layer()
+    _feed_rate(lay, lambda div, t: 13.8, 3.0, others=0.0)
+    assert lay.rate_div == 2                                         # over RATE_ALONE (13.33 ms)
+    lay = _rate_layer()
+    _feed_rate(lay, lambda div, t: 12.5, 3.0, others=4.0)
+    assert lay.rate_div == 2                                         # effects take 4 ms: 0.85 x 16.67 - 4 = 10.2 -> the 70 % line
+    lay = _rate_layer()
+    _, _, seen = _feed_rate(lay, lambda div, t: 11.0, 3.0, others=9.0)
+    assert set(seen) == {1}                                          # ... which is never less than it was
+    lay = _rate_layer()
+    _feed_rate(lay, lambda div, t: 12.5, 3.0)
+    assert lay.rate_div == 2                                         # the frame's work unknown: the old line
+
+
+def test_a_scene_making_itself_again_is_not_judged_on_those_renders():
+    """23 Dec: each change of the log fire's zoom (a rebuild in one frame, then dear frames while its picture is
+    traced) left the scene at 20 fps.  While the plug-in says long_frames, its renders decide nothing."""
+    lay = _rate_layer()
+    t, i, _ = _feed_rate(lay, lambda div, t: 9.0, 2.0)
+    lay.source.long_frames = 60
+    t, i, seen = _feed_rate(lay, lambda div, t: 28.0, 1.0, t, i)
+    assert set(seen) == {1}
+    lay.source.long_frames = 0
+    t, i, seen = _feed_rate(lay, lambda div, t: 9.0, 2.0, t, i)
+    assert set(seen) == {1}
+    _feed_rate(lay, lambda div, t: 28.0, 2.0, t, i)                 # ... and unsaid, they do
+    assert lay.rate_div > 1
+
+
+def test_a_slowed_scene_whose_renders_cost_more_at_a_slower_rate_comes_back_by_a_try():
+    """A scene that steps its own physics covers twice the time in a render at half the rate: slowed by a burst (a
+    kernel compile, another program on the card), its cost never fell to what brings a rate back (owner, 22 Dec:
+    "if 2 frames fail then it sticks at 30 ... idiotic")."""
+    from stream_service.layers import RATE_PROBE_OK_S, RATE_PROBE_S
+    lay = _rate_layer()
+    cost = lambda div, t: 30.0 if 2.0 <= t < 3.0 else 4.0 + 6.0 * div     # 10 ms at every frame, 16 at every second
+    t, i, seen = _feed_rate(lay, cost, 4.0)
+    assert seen[60] == 1 and lay.rate_div >= 2                       # the burst slowed it
+    slowed = lay.rate_div
+    t, i, seen = _feed_rate(lay, cost, RATE_PROBE_S - 2.0, t, i)
+    assert set(seen) == {slowed}                                     # ... and nothing brings it back before the try
+    t, i, seen = _feed_rate(lay, cost, slowed * (RATE_PROBE_S + RATE_PROBE_OK_S), t, i)
+    assert lay.rate_div == 1 and seen[-int(60 * RATE_PROBE_OK_S):] == [1] * int(60 * RATE_PROBE_OK_S)
+
+
+def test_a_scene_too_slow_for_every_frame_is_tried_less_and_less_often():
+    from stream_service.layers import RATE_PROBE_S
+    lay = _rate_layer()
+    t, i, seen = _feed_rate(lay, lambda div, t: 20.0, 100.0)         # 20 ms whatever its rate: every second frame
+    tries = sum(1 for a, b in zip(seen, seen[1:]) if a == 2 and b == 1)
+    assert lay.rate_div == 2 and 2 <= tries <= 100.0 / RATE_PROBE_S / 2
+    assert seen.count(1) < 0.02 * len(seen)                          # a few renders each try, no more
+    assert lay._probe_wait > 2 * RATE_PROBE_S
 
 
 def test_a_span_inflated_by_host_stalls_never_drops_the_frame_rate():

@@ -141,8 +141,10 @@ def _slerp(a: np.ndarray, b: np.ndarray, t: float) -> np.ndarray:
 
 class Pile:
     def __init__(self, n: int, h: float = 1.0 / 120.0, rounds: int = 4, back_z: float | None = None,
-                 mu: float = MU, planes: list | None = None, bars: list | None = None) -> None:
+                 mu: float = MU, planes: list | None = None, bars: list | None = None,
+                 feed: float | None = None) -> None:
         self.n, self.h, self.rounds, self.back_z, self.mu = n, h, rounds, back_z, mu
+        self.feed = feed                                 # a closed fire: the way its door faces (radians round y)
         self.x = np.zeros((n, 3)); self.q = np.tile([1.0, 0.0, 0.0, 0.0], (n, 1))
         self.v = np.zeros((n, 3)); self.w = np.zeros((n, 3))
         self.L = np.zeros(n); self.R = np.zeros(n)
@@ -211,10 +213,15 @@ class Pile:
         x0 = x1 + lift * np.array([side * (0.25 + 0.30 * u[1]), 1.0, 0.30])
         ax = np.array([0.35 * side, 1.0, 0.45 * (2.0 * u[2] - 1.0)]); ax /= np.linalg.norm(ax)
         an = side * (0.55 + 0.55 * u[1])                 # held askew, half a radian to one: turned as it is set down
+        xT = x0.copy()                                   # (the time it takes is the path from above's: below)
+        if self.feed is not None:                        # a closed fire (a stove, a hanging one): in at its door,
+            f = float(self.feed)                         # brought up from below in front, then in, held near level
+            x0 = x1 + np.array([1.2 * np.sin(f) + 0.12 * side * u[1], -0.45, 1.2 * np.cos(f)])
+            ax, an = np.array([0.0, 1.0, 0.0]), side * (0.08 + 0.12 * u[1])
         q0 = _qmul(np.concatenate([[np.cos(0.5 * an)], np.sin(0.5 * an) * ax]), q1)
         self.x[j], self.q[j] = x0, q0
-        self.carry[j] = {"x0": x0, "q0": q0, "x1": x1, "q1": q1, "t": 0.0,
-                         "T": float(np.clip(np.linalg.norm(x1 - x0) / CARRY_V, CARRY_MIN_S, CARRY_MAX_S))}
+        self.carry[j] = {"x0": x0, "q0": q0, "x1": x1, "q1": q1, "t": 0.0, "door": self.feed is not None,
+                         "T": float(np.clip(np.linalg.norm(x1 - xT) / CARRY_V, CARRY_MIN_S, CARRY_MAX_S))}
 
     def _place(self, j: int, pose, lift: float):
         """Where to put a log asked for at `pose` -> the pose to bring it to, found by tries on copies of the pile:
@@ -294,6 +301,8 @@ class Pile:
             e = s * s * (3.0 - 2.0 * s)                  # it turns smoothly ...
             ey = 1.0 - (1.0 - s) ** 3                    # ... and comes quickly at first, slowing to set it down;
             ex = 1.0 - (1.0 - s) ** 6                    # it is over its place well before it is down on it
+            if c.get("door"):                            # (at a door: up to its height first, then in, slowly)
+                ex, ey = s * s * (3.0 - 2.0 * s), 1.0 - (1.0 - s) ** 6
             x = c["x0"] + ex * (c["x1"] - c["x0"])
             x[1] = c["x0"][1] + ey * (c["x1"][1] - c["x0"][1])
             self.x[j] = x

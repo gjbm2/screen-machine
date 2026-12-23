@@ -3773,6 +3773,11 @@ class SessionManager:
         prop = cls.param_props().get("render_scale") if cls is not None else None
         if prop is None:
             return spec
+        if getattr(cls, "fits_itself", False):
+            # a scene that measures its own cost and fits itself to the card (log_fire: its physics steps) keeps
+            # the picture size it asks for: shrinking it as well was the same budget taken twice (owner, 23 Dec:
+            # "1920 ... is what we should be drawing at"; the P4000 drew the fire at 1420 from an old entry)
+            return spec
         lo, hi = float(prop.get("minimum", 0.0)), float(prop.get("maximum", 1.0))
         r0 = float(spec.params["render_scale"])
         scale, why = r0, None

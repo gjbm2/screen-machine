@@ -50,3 +50,22 @@ log-fire-bonfire:
   tags:
     auto: false
     modes: [fireside]
+
+
+log-fire-stove:
+  label: Log fire, wood stove
+  source: log_fire
+  params: {energy: 0.45, fire_size: 0.5, style: stove}
+  settings: {fire_size: {}, crackle: {}, add_log: {}}
+  tags:
+    auto: false
+    modes: [fireside]
+
+log-fire-hanging:
+  label: Log fire, hanging fireplace
+  source: log_fire
+  params: {energy: 0.45, fire_size: 0.5, style: hanging}
+  settings: {fire_size: {}, crackle: {}, add_log: {}}
+  tags:
+    auto: false
+    modes: [fireside]

@@ -800,14 +800,18 @@
    },
    "groups": [],
    "kind": "level",
-   "label": "Fire sound",
+   "label": "Fire sound plays on",
    "member": "fire",
    "schema": {
-    "default": "off",
+    "default": "screen",
     "oneOf": [
      {
+      "const": "screen",
+      "title": "The screen showing the fire"
+     },
+     {
       "const": "off",
-      "title": "Off"
+      "title": "Nowhere"
      },
      {
       "additionalProperties": false,
@@ -844,7 +848,7 @@
     ],
     "x-ui": {
      "default_policy": "ignore",
-     "label": "Fire sound"
+     "label": "Fire sound plays on"
     }
    },
    "subsystem": "ambience",

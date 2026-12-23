@@ -324,7 +324,7 @@
   "subsystems": {
    "ambience": {
     "available": true,
-    "believed": "off",
+    "believed": "screen",
     "dry_run": false,
     "kind": "level",
     "last_error": null,
@@ -332,7 +332,7 @@
     "members": {
      "fire": {
       "age_s": "<scrubbed>",
-      "believed": "off",
+      "believed": "screen",
       "confidence": "confirmed",
       "desired": null,
       "drift": null,

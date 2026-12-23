@@ -13,6 +13,102 @@ left as written: where the two disagree, the PC22 section is right.** The job is
 judged the result. (He entered Fireside on north and south on 22 Dec, 07:58; what he said then, and what was done
 about it, is the first section below.)
 
+## PC22, 23 Dec, night: live shadows, hearth brick, the budget at 180, the stove and the hanging fireplace
+
+The owner left the console at about 01:00 and asked for the shadows, real brick and the budget ("go at it hammer and
+tongs. we don't want to compromise on the verisimilitude ... cut things that aren't relevant or visible"; "1920 I
+think is a fair compromise ... we need to get everything on the P4000 at that resolution -- incl. the new shadows").
+Where this section and the ones below disagree, this one is right.
+
+- **Live shadows.** The flames' light was seven fixed balls whose shadows were baked at set-up: no shadow edge moved,
+  and bars, posts and fire-dog feet cast almost nothing. Now `lf_chain` gathers the flame light into up to 12 live
+  sources in a box that fits itself to the flames; `lf_lvs`, `lf_lv0` and `lf_lv1` work out, per 4 x 4-pixel cell,
+  how much of it is seen past the logs and the fireplace's pieces (a third of the cells a frame: `SHADOW_LIVE_TURNS`);
+  `lf_comp` rebuilds each pixel as indirect light plus visibility x direct light (its new last argument `gi`, the
+  indirect picture; phi rows 24-99 are the sources, the cell map starts at row 100). The embers keep a baked shadow
+  and are 10 x brighter below a grate's bottom bars: the Victorian's ash pit glows through the fret and fans light
+  onto the hearth. `LogFire._lv_view` redoes the camera-dependent part on set-up and on a zoom / shift change.
+  `lv_fp` is a copy of `fp_soft`'s shape-6 sum: change both together. Costs +0.3 to +0.7 ms.
+- **Hearth brick** (materials 26 wall, 27 floor; the hearth's own, the other fireplaces' brick untouched). What read as
+  CGI against photos of real firebacks: black lines along every joint, no soot layer, an even noise-filter lumpiness,
+  bright pasted-on broken corners, rows of pits. Now: shallow worn joints with the pointing smeared over them, one
+  batch of pale lime mortar, colour varying within a face, ragged soot clouds at several scales (black above the fire,
+  burnt clean low behind it, ash on the lowest courses). +0.1 ms. References and before/after:
+  `C:\Users\Greg\Pictures\log-fire\bricks2\dec23_*`. Still wrong: the wall is lit almost evenly to its corners (real
+  ones fall to near black: the lift and room fill in lf_comp), the courses are perfectly regular, the soot is smooth at
+  1:1 where real soot is feathered.
+- **The budget.** At 1920 inside a 4K frame on the P4000 the fire was held to 120 steps a second (rate_check: 120 fails
+  on the Victorian, the palace and the bonfire; 180 passes all five). Two cuts, no physics given up:
+  `JACOBI` 20 -> 8 (the coarse grid already does the long wavelengths; measured with `ab.py`-style A/B at 180 steps,
+  fuel frozen, all five: every flame and gas statistic within run-to-run noise, the flow 1.4-1.5 x as divergent,
+  nothing to see side by side; 0.6-0.9 ms), and the room air's swirl worked out once a frame (`lf_rturb`), not at each
+  step (its inputs are constant through a frame; 0.15 ms). Not worth it, measured: skipping empty air in blocks (only
+  16-35 % of blocks are safely empty once the gas's travel is allowed for), the source path loop (0.03 ms).
+  Live on devtest with everything in, 03:15-03:22, render p50 / p95 ms, all at 60 fps: hearth 11.6 / 13.1, great hall
+  12.0 / 13.4, palace 11.8 / 13.0, bonfire 11.8 / 13.1, Victorian 11.4 / 12.5, stove 11.4 / 12.6, hanging 11.2 / 12.4.
+  The fire fits its own rate (`_fit_hz`): most picked 180; the hearth stepped back to 120 once when the rest of the
+  frame took more. The great hall is the tightest; `SHADOW_LIVE_TURNS = 4` is the cheapest cut if it needs room.
+- **Cross-card balancing: decided against, by measurement.** The RTX 4060 runs the whole fire at 240 steps in a median
+  6.3 ms (2.2 x the P4000, not more); two fires don't fit on it, so each card carries its own screen's fire.
+- **`scene_state.flames`** for the sound (room_service/scene_sound.py): the logs' gas now (smoothed over half a minute
+  of burning) against the brick hearth's at its default size burning well as laid (`HEARTH_GAS` 0.080). At their
+  defaults: Victorian about 0.75, palace 1.07, great hall 2.1, bonfire 1.2.
+- **The stove and the hanging fireplace** are the other PC22 session's ("Fire simulation fireplace types"), stacked
+  last in the same file: piece shapes 7-9, materials 20-25, a closed firebox that shows its flames only inside, and the
+  light a closed body hides given back to the wood. Their presets are that session's commit.
+  - **Round 2 (23 Dec, morning; owner: "I specified a CORNER installation", the wall "weirdly glowing", logs that "clip
+    through the firehood"):**
+    - **Framing:** the owner's zooms are folded into both entries' views (stove 2.15; hanging 1.6, shift −0.2).
+    - **Corner:** the back can be a room's corner (`back.corner` = left slope, right slope, x; FP VBK/VKR/VX/VWIN in
+      fp_place), with a window down the right wall.
+    - **Hood:** turned 0.40 rad (HANG_YAW), lens 0.27 m half height with its middle at 0.12 m, and the mouth up to 0.41 m.
+    - **Light and wall:** room fill 60 → 3, lift_max 2. Material 22 is now micro-cement.
+    - **New logs:** a closed fire is fed at its door (logpile `feed`: up from below in front, then in, taking the old
+      path's time so the burn is unchanged). The hanging fire's governor is held like the Victorian's (0.9, 1.6).
+    - **Stove:** its chamber is m26 brick, and the glass's specks are soot (m28).
+    - **Open:** stove seed 2 gate flaky (sag at 35-50 min), also at 267098e85; PC22 session investigating.
+- **Deploying a kernel change:** a first cue on a card with cold kernels fails over to art ("no answer from the render
+  worker in 30 s": the great hall's and bonfire's builds take ~90 s). Build them first: every fireplace for 20 frames
+  at 4K on the card (as `warm.py` did here), then restart stream, then cue.
+- `tools/fire/rate_check.py` takes the new `_fit_hz` signature.
+- **No more 10 s at 30 fps (6fd6ef39e).** Live, the scene dropped to every other frame for ~10 s at each start and twice in
+  9 minutes. Causes: the fire's own making (first two seconds) and its rate fitting were judged as running cost, and a
+  pair of renders a little over the line halved the rate at once. Now: a fire marks its first 120 frames and its
+  fitting as not its running cost (`long_frames`, `fitting`), and layers halves the rate only when a scene is over the
+  line for 1 s, or at once when far over it (1.4 x). Test: `test_a_scene_a_little_over_the_line_for_a_moment_is_not_slowed`.
+- **The shadows move more (02943152d).** `SHADOW_SWING` 2 -> 6. Measured with a still-free check (each surround pixel
+  against its own mean over 4 s, the flames' own pixels left out): the great hall's light had been an even pulse (its
+  level swinging 15 % together, 9 % about the room); at 6 the moving part is 12 %, the pulse the same; Victorian 11 -> 12 %;
+  bonfire and hearth already moved more than they pulsed. No cost (a number in phi).
+- **Still wrong, 23 Dec early morning:**
+  - The great hall's walls read lit evenly to the corners. Not the room's fill or bounce (both off: no change). The
+    fire's light does fall off (2 x from beside the fire to the top corner), but the soot ring round a point low behind
+    the fire makes the near wall half as light as the top, which undoes it. Moving the soot up over the fire (where smoke
+    goes) was tried and changed little at that ring's reach; the next try is a smaller, higher soot patch and a steeper
+    light fall-off for the big room.
+  - The great hall fits at 120 steps, not 180: a step is 1.6 ms there (lf_scb_r 0.5 ms of it, already halved by its
+    quiet-air short cut), so 180 would need ~15 ms live. 120 is a designed rate (the physics is rate-matched), not a cut.
+  - The hearth's brick: at 1:1 the pale flush mortar read as flat paint with noise-ragged edges, the wall as a print.
+    Done 04:40: the joints set back 4.5 mm (was 1.6), the ragged smears halved, the mortar a quarter darker; each brick
+    now stands as a brick. Not yet seen by the owner; next if he still calls it CGI: the arris's dark inner line can read
+    as a bevelled tile.
+- **08:40, owner's look:** the palace opens at his zoom 1.2 and the great hall at 0.9 (built into their "view", as the
+  Victorian's; the slider shows 1.0 there). The brick hearth's floor joints set back 4 mm (were 1.4: the low light had no
+  edge to catch). "Zoom doesn't work until I change fireplace": no PATCH reached the room before the change (his page
+  had been open on the session from before a restart); every zoom after it applied.
+- **Next: the surround as real as the fire** (owner, 23 Dec: "It's like the fire is real and everything else is from a
+  video game 10 years ago"). A research pass found the root: the surround's light is seven baked pictures re-mixed per
+  frame, the live shadows only dim them per 4x4 cell, so no gradient, bump or highlight ever moves; the hearth bounce
+  is six fixed hard point lights (the palace column's still "spotlight" from front and below, room hook ~6184-6212,
+  `e *= 0.08f`); the ember light is three baked points (the Victorian floor's still stripes); the lift squeezes 4:1 to
+  2.5:1; the 4K detail layer (lf_gbuf_q) is a fixed colourless brightness ratio; generic brick (m0, the palace) has its
+  grit faded out at the palace's 1.3 mm pixel. Plan, by gain: (1) live direct light with GGX on the 12 live sources
+  (~0.3-0.5 ms) and a light-aware 4K detail layer (~0.2 ms); (2) baked bounce light (GI) per fireplace/zoom replacing
+  the hearth points, flat bounce, most fill and the lift (0 ms a frame); (3) scanned CC0 textures (Poly Haven,
+  ambientCG) for brick, stone and marble with real joint relief, procedural kept for layout, wear and soot; then live
+  ember strips (~0.07 ms) and camera grain (~0.05 ms). About 1 ms in all: fits but the great hall
+  (SHADOW_LIVE_TURNS 4 buys it).
+
 ## Laptop, 22 Dec, afternoon: what changed there (merged with PC22's morning commit)
 
 **The owner moved the work back to PC22 on 22 Dec, evening** ("We are going to transfer the workload to PC22"). Read
@@ -395,14 +491,21 @@ within ±1.5 dB a 10 s block; a join's 5 ms level step (median 2.5 dB) is smalle
 joins can't be found in the signal. Size 0.15 -> 1.0 moves it -36 -> -21 dBFS; at full size with Sparks up its pops
 touch the limiter's knee in under 0.1 % of samples. It costs 2-4 % of a core per listener.
 
-**What is where.** `smsound/fire.py` (the recordings, fetched from the BBC once into the render cache; passages
-joined between crackles; the fireplaces' rooms as stereo reverbs; the mix following FireState),
-`room_service/fire_watch.py` (each fire's style, fire_size, Sparks and live `scene_state` power and flare, read from
-the renderer's sessions once a second while a fire's sound is sent; the scene publishes `scene_state`),
-`room_service/adapters/ambience.py` (the `ambience.fire` row: a standard sound output, docs/SOUND.md),
-`src/pages/DisplayPage/AmbienceSound.tsx` (a screen's page playing it). Fireside's row: `"ambience.fire": {"set":
-{"output": "sonos:drawing-room", "volume": 22}}`; to hear it on a screen instead, set the row's output to
-`screen:<id>` (the mode editor, or `PUT /api/v1/room/targets`).
+**What is where (22 Dec: the sound is made by the scene).** The owner heard the fire on devtest with art on the
+screen ("something weird about the architecture if it's even conceivably possible for it to play sound independently
+of the scene"; "the sound is originally generated as a function of what is playing, notwithstanding where it gets
+emitted ... like karaoke ... it must be TIED to the scene control"). The first build had the `ambience.fire` row
+switch the sound on, with nothing tying it to a fire. Now:
+- `room_service/scene_sound.py`: screen control makes a scene's sound. One per session it has live on a screen
+  showing `log-fire`, found from screen control's own change signal and the renderer's session events, following
+  that session's fire (style, fire_size, Sparks, and `scene_state` power and flare, which the scene publishes) once
+  a second while the sound exists. `/audio/scene/<session>.wav` answers 404 without one and ends with it.
+- `room_service/adapters/ambience.py`: the `ambience.fire` row says only where a fire is heard: `"screen"` (the
+  default: the screen showing it), a Sonos or a named screen, or `"off"`. It can place a sound and never make one.
+- `smsound/fire.py`: the recordings (fetched from the BBC once into the render cache), passages joined between
+  crackles, the fireplaces' rooms as stereo reverbs, the mix following FireState.
+- `src/pages/DisplayPage/AmbienceSound.tsx`: a screen's page playing it, only while that page is live.
+- Fireside's row: `"ambience.fire": {"set": {"output": "sonos:drawing-room", "volume": 22}}`.
 
 **Heard on devtest (21 Dec):** "bit too crackly for the fire depicted" (the crackle band now -6 dB); "sound vastly
 too large for e.g. victorian", "bonfire should roar (a bit) more": the sound now scales with each fireplace's own
@@ -411,4 +514,11 @@ fire_size x live power. At default size, against the hearth: Victorian -8.7 dB w
 and no roar; bonfire +3.9 dB, roar 0.40 (from 0.27); great hall +7.5 dB, full roar. Still reasoned, not yet tuned by
 ear: the per-fireplace rooms (STYLES). The Sonos volume 22 was set for
 the old fire (median -30 dBFS); the new one sits at -32 dBFS at size 0.5.
+
+**Heard on devtest (22 Dec):** "FAR FAR FAR too much crackling", "NOT ENOUGH gentle roaring". The open fire's pops
+are now lifted out of its recording into stems of their own: one in ten plays, the rest 30 dB down (the scene's
+Sparks brings them back); the roar is always there (its boom under 150 Hz and its own crackles turned down), growing
+with the fire. At the hearth's default size: pops 14 dB over the fire's level 7.1/s -> 1.5/s, the band over 1 kHz
+32 % -> 14 % of the sound, 250 Hz-1 kHz 16 % -> 26 %, the same level. Not yet heard by the owner as built (he was
+given before/after clips).
 

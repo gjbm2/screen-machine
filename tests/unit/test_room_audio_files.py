@@ -174,7 +174,7 @@ def test_a_live_mix_is_published_as_a_spec_its_gain_set_and_it_survives_a_restar
     _run_svc(tmp_path, monkeypatch, again, state)
 
 
-# ---- /audio/ambience/log-fire.wav (smsound/fire.py)
+# ---- /audio/scene/<session>.wav (smsound/fire.py; room_service/scene_sound.py)
 
 def _fire_bed(play_s=20.0):
     """A FireBed over made-up layers: noise with a click every 100 ms (the crackle's stems) and low noise (the roar)."""
@@ -218,9 +218,10 @@ def test_fire_follows_the_fire_on_the_screen():
     hall, bonfire = level(style="great_hall"), level(style="bonfire")
     assert hall > bonfire                                                # the hall's tail; the bonfire dry
     g = fire.mix_gains(fire.FireState(size=0.2))
-    assert g["roar"] == 0.0 and fire.mix_gains(fire.FireState(size=1.0))["roar"] > 0
+    assert 0 < g["roar"] < fire.mix_gains(fire.FireState(size=1.0))["roar"]   # a gentle roar always, growing
     vic, hearth = fire.mix_gains(fire.FireState(style="victorian")), fire.mix_gains(fire.FireState())
-    assert vic["roar"] == 0.0 and vic["low"] < hearth["low"] and vic["all"] < hearth["all"]
+    assert vic["roar"] < hearth["roar"] and vic["low"] < hearth["low"] and vic["all"] < hearth["all"]
+    assert hearth["pop2"] < hearth["pop"] / 10                               # most pops held well down
     assert fire.mix_gains(fire.FireState(style="bonfire"))["roar"] > hearth["roar"]
 
 
@@ -244,19 +245,54 @@ def test_fire_reader_streams_in_order_fades_and_stays_in_range():
     assert data[:4] == b"RIFF" and len(data) == 52
 
 
-def test_ambience_route(tmp_path, monkeypatch):
-    import numpy as np
+def test_a_scenes_sound_is_there_only_while_its_scene_is(tmp_path, monkeypatch):
+    """22 Dec: the sound is its session's own: no session showing a fire, no sound; it ends when the fire goes."""
+    from types import SimpleNamespace
+    from room_service.scene_sound import SceneSounds
     from smsound import fire
     _, src = _fire_bed(0.5)
     monkeypatch.setattr(fire, "source", lambda: src)
+    monkeypatch.setattr("smsound.files.cache_dir", lambda: tmp_path)
+    sounds = SceneSounds({}, None, None)
+    sounds.live = {"s-1": {"screen": "devtest", "sound": "fire", "state": fire.FireState()}}
 
-    async def fn(c):
-        r = await c.get("/audio/ambience/log-fire.wav?screen=devtest")
-        body = await r.read()
-        assert r.status == 200 and r.headers["Content-Type"] == "audio/wav" and len(body) == 44 + src.frames * 4
-        r = await c.get("/audio/ambience/log-fire.wav", headers={"Range": "bytes=44-143"})
-        assert r.status == 206 and len(await r.read()) == 100
-        r = await c.head("/audio/ambience/log-fire.wav")
-        assert r.status == 200 and int(r.headers["Content-Length"]) == 44 + src.frames * 4
-        assert (await c.get("/audio/ambience/other.wav")).status == 404
-    _run(tmp_path, monkeypatch, fn)
+    async def go():
+        app = web.Application()
+        audio_files.register(app, SimpleNamespace(cfg=SimpleNamespace(state_dir=tmp_path / "state"),
+                                                  scene_sounds=sounds))
+        async with TestClient(TestServer(app)) as c:
+            r = await c.get("/audio/scene/s-1.wav")
+            body = await r.read()
+            assert r.status == 200 and r.headers["Content-Type"] == "audio/wav" and len(body) == 44 + src.frames * 4
+            r = await c.get("/audio/scene/s-1.wav", headers={"Range": "bytes=44-143"})
+            assert r.status == 206 and len(await r.read()) == 100
+            assert (await c.get("/audio/scene/s-2.wav")).status == 404          # no such fire
+            sounds.live = {}                                                     # the fire has gone
+            assert (await c.get("/audio/scene/s-1.wav")).status == 404
+    asyncio.run(go())
+
+
+def test_a_scenes_sound_stream_ends_when_the_scene_goes(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from room_service.scene_sound import SceneSounds
+    from smsound import fire
+    _, src = _fire_bed(30.0)
+    monkeypatch.setattr(fire, "source", lambda: src)
+    monkeypatch.setattr("smsound.files.cache_dir", lambda: tmp_path)
+    sounds = SceneSounds({}, None, None)
+    sounds.live = {"s-1": {"screen": "devtest", "sound": "fire", "state": fire.FireState()}}
+
+    async def go():
+        app = web.Application()
+        audio_files.register(app, SimpleNamespace(cfg=SimpleNamespace(state_dir=tmp_path / "state"),
+                                                  scene_sounds=sounds))
+        async with TestClient(TestServer(app)) as c:
+            r = await c.get("/audio/scene/s-1.wav")
+            await r.content.readexactly(1000)
+            sounds.live = {}
+            try:
+                rest = await asyncio.wait_for(r.content.read(), 5)
+            except Exception:                                   # the server let go before the length it promised
+                rest = b""
+            assert len(rest) < 44 + src.frames * 4 - 1000
+    asyncio.run(go())

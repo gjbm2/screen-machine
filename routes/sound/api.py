@@ -48,7 +48,8 @@ sound_api = Blueprint("sound_api", __name__)
 CONSUMERS: dict[str, tuple[set[str], str]] = {
     "karaoke": ({"screen", "device", "sonos", "none"}, "Karaoke plays from a screen's page, a browser or a Sonos"),
     "music": ({"pc22", "sonos", "device", "none"}, "The piano plays on the PC, a Sonos or a phone"),
-    # the log fire (room_service/adapters/ambience.py KINDS; the room's ambience.fire row)
+    # the log fire's sound, made by the scene (room_service/scene_sound.py); where it is heard: the room's
+    # ambience.fire row (room_service/adapters/ambience.py KINDS)
     "fire": ({"screen", "sonos", "none"}, "The fire's sound plays on a screen's page or a Sonos"),
 }
 DEVICES_TIMEOUT_S = 0.8
