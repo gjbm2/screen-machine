@@ -6,12 +6,15 @@
 import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { Check, ChevronDown, RotateCcw } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
+import { shortNames } from "@/components/room/TodayCard";
 import { explainError, type RoomApi } from "./api";
 import { Notice, Spinner } from "./bits";
 import { panelItems, type PanelItem, type PanelRoom } from "./panelData";
 import { ParamForm } from "./ParamForm";
-import { eachOf } from "./roomFx";
+import { eachOf, type LiveMember } from "./roomFx";
 import { editable, Folded, inWords, ValueControl, type Schema } from "./SchemaControls";
 import { CARD_CLASS, THEME_CLASS } from "./theme";
 import { Thumb } from "./Thumb";
@@ -118,6 +121,59 @@ function SceneSelect({
   );
 }
 
+/** A live screen's frame rate drawn on it, on or off: the same setting as the switch in the screen's card
+ *  (diag.<screen>, LiveDetails.tsx). */
+function FrameRateSwitch({ screen, name, label, api, status, connected, addLog, reportError }: Shared & { screen: string; name: string; label: string }) {
+  const [want, setWant] = useState<boolean | null>(null); // a tap the room hasn't shown yet
+  const [error, setError] = useState<string | null>(null);
+  const hud = status.screens?.[screen]?.hud;
+  const on = hud?.wanted === "fps";
+  useEffect(() => {
+    if (want === null) return;
+    if (want === on) return setWant(null);
+    const t = setTimeout(() => setWant(null), PENDING_MS);
+    return () => clearTimeout(t);
+  }, [want, on]);
+  const id = `mp-fps-${screen}`;
+  const failed = error ?? (on ? hud?.failed : null);
+  const toggle = (v: boolean) => {
+    setWant(v);
+    setError(null);
+    api
+      .setTargets({ [`diag.${screen}`]: v ? "fps" : false })
+      .then(() => addLog({ type: "ui", summary: `${name}: frame rate on the screen ${v ? "on" : "off"}` }))
+      .catch((e) => {
+        setWant(null);
+        setError(explainError(e));
+        reportError(e);
+      });
+  };
+  return (
+    <div data-testid={`fps-${screen}`}>
+      <div className="flex min-h-11 items-center gap-3">
+        <Label htmlFor={id} className="flex min-h-11 min-w-0 flex-1 items-center text-[15px] font-medium leading-snug">
+          {label}
+        </Label>
+        <Switch id={id} checked={want ?? on} disabled={!connected} onCheckedChange={toggle} />
+      </div>
+      {failed && <Notice tone="bad">{failed}</Notice>}
+    </div>
+  );
+}
+
+/** One for each live screen of a room, in sight in every live mode (owner, 23 Dec: "it can be per screen, but it needs
+ *  to be visible"). */
+function FrameRates({ members, ...shared }: Shared & { members: LiveMember[] }) {
+  const short = shortNames(members.map((m) => m.name));
+  return (
+    <div>
+      {members.map((m, i) => (
+        <FrameRateSwitch key={m.id} screen={m.id} name={m.name} label={members.length > 1 ? `Show FPS on ${short[i]}` : "Show FPS on the screen"} {...shared} />
+      ))}
+    </div>
+  );
+}
+
 function RoomScene({
   room,
   named,
@@ -172,7 +228,6 @@ function RoomScene({
 
   const rows = room.scene && settings && Object.keys(settings).length > 0;
   const error = refused ?? ss.error;
-  if (!room.strip.length && !rows) return null;
   return (
     <div className={card("space-y-2")} data-testid={`modepanel-${room.id}`}>
       {named && <Caption>{room.name}</Caption>}
@@ -192,6 +247,7 @@ function RoomScene({
         />
       )}
       {error && <Notice tone="bad">{error}</Notice>}
+      <FrameRates members={room.members} api={api} status={status} connected={connected} addLog={addLog} reportError={reportError} />
       {rows && ss.differs.size > 0 && (
         <button
           type="button"
@@ -281,6 +337,7 @@ function ZoneItems({ zone, panel, ...shared }: Shared & { zone: ZoneStatus; pane
 
 export function ModePanel({
   rooms,
+  live,
   refresh,
   catalog,
   describe,
@@ -289,6 +346,8 @@ export function ModePanel({
   ...shared
 }: Shared & {
   rooms: PanelRoom[];
+  /** Every room (or lone screen) with a live screen, whatever is on it. */
+  live: { room: { id: string; name: string }; members: LiveMember[] }[];
   refresh: (roomId: string) => void;
   catalog: Catalog | null;
   describe: RoomDescribe | null;
@@ -299,7 +358,8 @@ export function ModePanel({
 }) {
   const items = panelItems(mode?.panel, describe?.targets, BLOCKS);
   const zoned = zones.filter((z) => Array.isArray(z.mode?.panel) && z.mode.panel.length > 0);
-  if (!rooms.length && !items.length && !zoned.length) return null;
+  const others = live.filter((l) => l.members.length > 0 && !rooms.some((r) => r.id === l.room.id));
+  if (!rooms.length && !others.length && !items.length && !zoned.length) return null;
   return (
     <section aria-label="Mode settings" data-testid="mode-panel">
       {rooms.map((r) => (
@@ -314,6 +374,11 @@ export function ModePanel({
         />
       ))}
       <ModeItems items={items} describe={describe} {...shared} />
+      {others.map((l) => (
+        <div key={l.room.id} className={card()}>
+          <FrameRates members={l.members} {...shared} />
+        </div>
+      ))}
       {zoned.map((z) => (
         <ZoneItems key={z.zone.room} zone={z.zone} panel={z.mode?.panel} {...shared} />
       ))}
