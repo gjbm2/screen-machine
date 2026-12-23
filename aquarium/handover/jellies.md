@@ -28,7 +28,29 @@ running out to a bright rim, a hair-like fringe, dim blue ghosts further back, s
 - Glow adds up along the line of sight, whichever bell is in front. So the bells can be drawn additively, with no sorting: the old note's biggest engine risk goes.
 - The effort goes into the mesh, the deformation, the trailing parts, the group and the particles that show the water moving. No tank, panel or lamps in view.
 
-**In work (23 Dec, 21:45)**
+## Resume here (23 Dec, 23:00; the VS Code window was about to be reloaded)
+
+**Done**
+- Three of the four research notes are written: `jellies-glow-reference.md`, `jellies-motion.md`, `jellies-mesh-prior-art.md` (all in `research_notes/Aquarium views/`).
+- **A moon jelly that moves and glows**, drawn on the processor: `research_notes/Aquarium views/prototypes/jelly-glow/` (`glow.py`; `bell.py`, `world.py`, `film.py` are a copy of the research prototype from 22:40 with
+  two changes in `world.py`: the arms are rooted below the stomach, and `under()` keeps them from going up through the bell). One beat was looked at as eight stills, and a group of five as one still: dome, horseshoes, fringe and
+  frilled arms read like the owner's picture. No film has been watched yet, and the owner has not seen any of it.
+- The scene switch is written and tested, **not committed**: `aquarium/handover/wip/switch/switch.patch` (untracked copy; the working folder is `S/switch/`).
+
+**Was running** (S = `/tmp/claude-1000/s/315004999854/scratchpad`)
+- The first film, 10 s at 60 a second: PIDs 517129, 517130, 517131, writing `S/clip/out/one-0.mp4` and `one-1.mp4`, joined into `S/clip/out/one.mp4`. If it died: `S/clip/film.sh one 10 one 60 1280x960 1.25`.
+- The last research agent (how bells deform), workflow run `wf_151100fa-d6a`: writes `jellies-deformation.md` and is still changing `prototypes/jelly-bell/`. It dies with the session; if the note is missing, finish it from that code and `S/jelly-deform/`.
+
+**Next, in order**
+1. Look at frames of `one.mp4`, copy it to `C:\Users\Greg\Pictures`, open it with explorer.exe. The owner was promised a clip before anything goes into Unreal.
+2. The switch: the reef's lead messages when to commit it, about half an hour after the new sea is live and steady. Before committing: check that the patch applies, run `test_service`, `test_link` and `test_the_runner` on the tree as it
+   is then, commit only the patch's paths, push. The lead restarts the service.
+3. A film of the group; the green-rimmed crystal jelly from the same bell; then the mesh, the glow material and the strands in Unreal.
+
+**The big tank's record** (4c4bc2dcc, for the switch's `EXHIBITS`): world `aquarium.service.world.bigtank:World`, cast `aquarium.service.world.bigtank:Cast`, events `bigtank.EVENTS`, files `aquarium/scene/big-tank.json`, scale 1.0,
+eye_back 2.5, eye_drop 0.2, map `/Game/Aquarium/BigTank/BigTank` (not built yet).
+
+**As it was at 21:45**
 - Research, four notes to come in `research_notes/Aquarium views/`: `jellies-glow-reference.md` (the Boston tank), `jellies-mesh-prior-art.md`, `jellies-deformation.md`, `jellies-motion.md`.
 - `aquarium/service/world/jellies.py`: a first simulation (bell as a bending curve, two-roll water, trailing strands). It runs but has not been judged; expect it to change with the research. Nothing uses it.
 
