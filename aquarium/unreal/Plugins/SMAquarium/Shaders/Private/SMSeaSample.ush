@@ -9,10 +9,10 @@
 #define SM_SEA_TILE float3(23.0, 7.3, 2.4)
 #define SM_SEA_TILE_X float3(1.0, 0.7986, 0.9336)
 #define SM_SEA_TILE_Y float3(0.0, 0.6018, -0.3584)
-// The caustic map repeats every so many metres of the surface; its seam lies outside the front of the reef.
+// The caustic map repeats every so many metres of the surface; its seam lies in front of the glass and between the two panes.
 #define SM_SEA_CAUSTIC_TILE 8.0
-// and is drawn for these depths: the reef lies between 2.1 and 4.3 m down
-#define SM_SEA_CAUSTIC_DEPTH float3(2.0, 3.0, 4.3)
+// and is drawn for these depths: the reef and the sand lie between 0.3 and 3.3 m down
+#define SM_SEA_CAUSTIC_DEPTH float3(1.2, 2.0, 3.3)
 
 struct FSMSeaPoint
 {

@@ -27,7 +27,7 @@ from aquarium.tools import unreal_run as ur
 from aquarium.tools.common import renders, win, workspace
 
 TILE, TILE_X = (23.0, 7.3, 2.4), ((1.0, 0.0), (0.7986, 0.6018), (0.9336, -0.3584))            # m, as in SMSeaSample.ush
-DEPTHS, CAUSTIC_M, CAUSTIC_N = (2.0, 3.0, 4.3), 8, 640
+DEPTHS, CAUSTIC_M, CAUSTIC_N = (1.2, 2.0, 3.3), 8, 640
 FULL_MIB, NEEDS_MIB, LIMIT_S = 7900, 650, 100
 WEEK = 604800
 ADAPTER = 0

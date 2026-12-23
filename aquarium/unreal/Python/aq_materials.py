@@ -2,6 +2,7 @@
 import os
 
 import unreal
+import aq_sea
 import aq_waves
 from aq_lib import MAT, MPC, PROJECT, ROOT, TEX, Graph, eal, ensure, instance, log, mel, save, setp
 
@@ -10,12 +11,15 @@ WHITE, FLAT = TEX + "/T_White", TEX + "/T_Flat"
 
 # The water. Colours are linear and in the picture's own light: 1.0 is a white card in the sun at the reef's crest.
 LOOK = {
-    "SURFACE_M": 3.0,
+    # SURFACE_M, the height of the calm surface, is the scene's surface_y (build)
     "SIGMA": (0.300, 0.150, 0.130), "SIGMA_FOG": 0.130,       # loss per metre, red green blue; the fog carries the smallest
     "VEIL_TOP": (0.026, 0.200, 0.42), "VEIL_MID": (0.013, 0.052, 0.185), "VEIL_LOW": (0.007, 0.028, 0.110),
     "SHAFT_ALBEDO": (0.08, 0.60, 0.95),
     "LF_GAIN": 4.0,
     "SKY": 1.7, "REEF_LIGHT": 0.9,
+    # the surface: how much lighter its mirror is than the water behind, how much steeper its waves look than they are, and the least spread of tilts within a glint;
+    # the caustics' share of the sun on the reef; how bright a line has to be to make a beam, and the beam's strength
+    "MIRROR": 1.25, "STEEP": 1.9, "GLINT_SOFT": 0.07, "CAUSTIC": 1.0, "RAY_FROM": 1.0, "RAY_GAIN": 1.6,
     "SNOW_BOX": (400.0, 400.0, 500.0), "SNOW_AT": (205.0, 0.0, 60.0), "SNOW_LIGHT": 0.9,
 }
 SURGE_DEFAULT = {"Surge0": (0.35, 0.94, 20.0, 0.001366), "Surge1": (0.0, 0.0, 0.0, 4.0)}
@@ -38,13 +42,14 @@ def code(names, look):
     return s
 
 
-def collection(to_sun):
+def collection(sun):
     """MPC_Aquarium. The plug-in writes Surge0 (direction x y, amplitude cm, wavenumber rad/cm), Surge1 (phase, previous
     phase, current x y cm/s), Drift (how far the current has carried the specks, cm x y, and last frame), Water (clock s, 1 = use it; by default the clock is the engine's own), and with the lights
-    themselves Sun (direction towards it under water, level 1 = clear) and Sky (colour, level)."""
+    themselves Sun (direction towards it under water, level 1 = clear), SunColor (the light's own, linear) and Sky (colour, level)."""
+    linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in sun["colour"]]        # as the level sets it
     m = ensure("MPC_Aquarium", ROOT, unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
     for prop, cls, want in (
-            ("vector_parameters", unreal.CollectionVectorParameter, {**SURGE_DEFAULT, "Water": (0, 0, 0, 0), "Drift": (0, 0, 0, 0), "Sun": (*to_sun, 1.0), "Sky": (1.0, 1.0, 1.0, 1.0)}),
+            ("vector_parameters", unreal.CollectionVectorParameter, {**SURGE_DEFAULT, "Water": (0, 0, 0, 0), "Drift": (0, 0, 0, 0), "Sun": (*sun["to_sun"], 1.0), "SunColor": (*linear, 1.0), "Sky": (1.0, 1.0, 1.0, 1.0)}),
             ("scalar_parameters", unreal.CollectionScalarParameter, {"Caustics": 1.0, "Rays": 1.0, "Snow": 1.0})):
         have = list(m.get_editor_property(prop))
         have = [p for p in have if str(p.get_editor_property("parameter_name")) in want]
@@ -62,6 +67,10 @@ class Aq(Graph):
     def shader(self, name, files, look, inputs, ret=3, outs=()):
         """A Custom node of ours: the shared code, then the files. All of them see the one sun and sky."""
         return self.custom(name, code(files, look), {"Sun": self.mpc("Sun"), "Sky": self.mpc("Sky"), **inputs}, ret, outs)
+
+    def sea(self, name, files, look, maps, inputs, ret=3, outs=()):
+        """The same, and it reads these maps of the sea."""
+        return aq_sea.include(self.shader(name, files, look, {**aq_sea.inputs(self, *maps), **inputs}, ret, outs))
 
     def place(self):
         return {"WP": self.once("WorldPosition"), "Cam": self.once("CameraPositionWS"),
@@ -115,7 +124,7 @@ def reef(name, shader, look, model=SM.MSM_DEFAULT_LIT, sway=False, two_sided=Fal
            "NoiseTex": g.texture("NoiseTex", TEX + "/T_Noise", "LINEAR_COLOR"), "Fringe": g.scalar("Fringe", 0.55)}
     for n, v in (("Tissue", (1, 1, 1, 1)), ("Tip", (0.45, 0.40, 0.28, 1)), ("Polyp", (12, 0.5, 0.35, 0)), ("Look", (1, 0.3, 0.1, 0.02))):
         ins[n] = g.vector(n, v)
-    c = g.shader(shader, ("reef_common", shader, "reef_end",), look, ins, 3,
+    c = g.sea(shader, ("reef_common", shader, "reef_end",), look, ("Caustic",), ins, 3,
                  [("Nrm", 3), ("Rough", 1), ("Spec", 1), ("Ao", 1), ("Sss", 3), ("Glow", 3)])
     for out, prop in (("return", "BASE_COLOR"), ("Nrm", "NORMAL"), ("Rough", "ROUGHNESS"), ("Spec", "SPECULAR"),
                       ("Ao", "AMBIENT_OCCLUSION"), ("Glow", "EMISSIVE_COLOR")):
@@ -170,7 +179,7 @@ def fish(look):
 
 def sun_light(look):
     g = Aq("L_Sun", material_domain=unreal.MaterialDomain.MD_LIGHT_FUNCTION)
-    c = g.shader("sun", ("sun_light",), look, {"WP": g.once("WorldPosition"), "Cam": g.once("CameraPositionWS"), "Time": g.clock(),
+    c = g.sea("sun", ("sun_light",), look, ("Caustic",), {"WP": g.once("WorldPosition"), "Cam": g.once("CameraPositionWS"),
                  "Caustics": g.mpc("Caustics"), "Rays": g.mpc("Rays")}, 3)
     g.to(c, "", "EMISSIVE_COLOR")
     return g.done()
@@ -178,7 +187,7 @@ def sun_light(look):
 
 def water(look):
     g = Aq("M_WaterVolume", material_domain=unreal.MaterialDomain.MD_VOLUME, blend_mode=unreal.BlendMode.BLEND_ADDITIVE)
-    c = g.shader("water", ("water_volume",), look, g.place(), 3, [("Albedo", 3)])
+    c = g.shader("water", ("water_volume",), look, {**g.place(), "SunColor": g.mpc("SunColor")}, 3, [("Albedo", 3)])
     g.to(c, "return", "EMISSIVE_COLOR")
     g.to(c, "Albedo", "BASE_COLOR")
     g.to(g.node("Constant", r=look["SIGMA_FOG"]), "", "SUBSURFACE_COLOR")
@@ -186,8 +195,14 @@ def water(look):
     g = Aq("M_Backdrop", shading_model=SM.MSM_UNLIT, two_sided=True)
     g.to(g.shader("backdrop", ("backdrop",), look, {"WP": g.once("WorldPosition"), "Cam": g.once("CameraPositionWS")}, 3), "", "EMISSIVE_COLOR")
     out["backdrop"] = g.done()
-    g = Aq("M_Surface", shading_model=SM.MSM_UNLIT, two_sided=True)
-    g.to(g.shader("surface", ("surface",), look, {**g.place(), "Time": g.clock()}, 3), "", "EMISSIVE_COLOR")
+    g = Aq("M_Surface", shading_model=SM.MSM_UNLIT, two_sided=True, has_pixel_animation=True)      # its glints move otherwise than it does
+    calm = g.node("WorldPosition", world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
+    wave = {"Calm": calm, "Hub": g.node("Constant3Vector", constant=unreal.LinearColor(*aq_sea.HUB)), "S0": g.mpc("Surge0"), "Phase": g.swell()}
+    now, before = (aq_sea.include(g.shader("waves " + m, ("surface_move",), look, {"SeaMove": aq_sea.inputs(g, m)["Sea" + m], **wave}, 3))
+                   for m in ("Move", "MoveBefore"))
+    g.to(g.was(now, before), "", "WORLD_POSITION_OFFSET")
+    g.to(g.sea("surface", ("surface",), look, ("Move", "Slope"),
+               {**g.place(), "Calm": calm, "S0": g.mpc("Surge0"), "Phase": g.swell(), "SunColor": g.mpc("SunColor")}, 3), "", "EMISSIVE_COLOR")
     out["surface"] = g.done()
     g = Aq("M_Snow", shading_model=SM.MSM_UNLIT, two_sided=True, blend_mode=unreal.BlendMode.BLEND_ADDITIVE)
     uv = g.node("TextureCoordinate")
@@ -200,7 +215,7 @@ def water(look):
     off = g.custom("offset", "return To - WP;", {"To": (m, "return"), "WP": g.node("WorldPosition",
                    world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)}, 3)
     g.to(off, "", "WORLD_POSITION_OFFSET")
-    lit = g.shader("speck", ("snow_light",), look, {**pl, "UV": uv, "Light": g.vertex(m, "Light"), "Time": g.clock(), "Snow": g.mpc("Snow")}, 3)
+    lit = g.sea("speck", ("snow_light",), look, ("Caustic",), {**pl, "UV": uv, "Light": g.vertex(m, "Light"), "Snow": g.mpc("Snow")}, 3)
     g.to(lit, "", "EMISSIVE_COLOR")
     out["snow"] = g.done()
     return out
@@ -208,9 +223,10 @@ def water(look):
 
 def build(sc, only=None):
     """Every master material (or those named in `only`), then an instance for each coral and fish the scene names."""
-    look = {**LOOK, **sc.get("look", {})}
+    look = {**LOOK, "SURFACE_M": sc["surface_y"], **sc.get("look", {})}
     look = {k: tuple(v) if isinstance(v, list) else v for k, v in look.items()}
-    collection(sc["sun"]["to_sun"])
+    collection(sc["sun"])
+    aq_sea.assets()
     want = lambda k: not only or k in only
     sand_tex = (TEX + "/T_SandColor", TEX + "/T_SandNormal", WHITE)
     if want("water"):

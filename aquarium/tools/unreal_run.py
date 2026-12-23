@@ -163,6 +163,15 @@ def make_common(out: Path) -> None:
         t = trimesh.Trimesh(v, f, process=False, visual=trimesh.visual.TextureVisuals(uv=uv))
         t.visual.vertex_attributes["color"] = col
         t.export(out / "SM_Snow.glb")
+    if not (out / "SM_Sea.glb").exists():
+        # the calm sea as a fan of quads, all about as long as wide (2.2 % of their distance), out to 80 m; the waves are the material's
+        import trimesh
+        r, a = 0.6 * 1.022 ** np.arange(226), np.linspace(-1.62, 1.62, 150)
+        p = np.stack([np.outer(r, np.sin(a)), np.zeros((len(r), len(a))), -np.outer(r, np.cos(a))], -1).reshape(-1, 3)
+        q = (np.arange(len(r) - 1)[:, None] * len(a) + np.arange(len(a) - 1)).reshape(-1, 1)
+        f = np.concatenate([q + (0, 1, len(a)), q + (1, len(a) + 1, len(a))])
+        t = trimesh.Trimesh(p, f, process=False, visual=trimesh.visual.TextureVisuals(uv=p[:, [0, 2]] / 160 + 0.5))
+        t.export(out / "SM_Sea.glb")
 
 
 def write_hdr(path: Path, img: np.ndarray) -> None:
@@ -297,6 +306,7 @@ def prepare(view: dict | None = None) -> dict:
         return {roles[r][0]: texture(f"T_{file.stem}_{r}", out / got[r], roles[r][1]) for r in roles if r in got}
 
     mesh("SM_Snow", "Mesh", out / "SM_Snow.glb", {"parent": "M_Snow"}, False)
+    mesh("SM_Sea", "Mesh", out / "SM_Sea.glb", {"parent": "M_Surface"}, False)
     groups: dict = {}
     reef = json.loads((ws / "scene" / "reef.json").read_text())
     for o in reef["objects"]:
@@ -329,7 +339,7 @@ def prepare(view: dict | None = None) -> dict:
                 wave = (*w["half_amp"], 1 / w["wavelengths_bl"]) if w["kind"] == "body" else (w["tip_half_amp"], w["tip_power"], w["waves_per_chord"], -1)
                 mesh(n, "Fish", f, {"parent": "M_Fish", "vectors": {"Wave": wave}, "textures": own_textures(f)}, True)
     sc = {"textures": tex, "meshes": meshes, "groups": groups, "camera": camera(view or default_view()),
-          "sun": {"to_sun": reef["sun"]["unreal_to_sun"], "colour": reef["sun"]["colour"]}}
+          "surface_y": reef["surface_y"], "sun": {"to_sun": reef["sun"]["unreal_to_sun"], "colour": reef["sun"]["colour"]}}
     p = ws / "unreal" / "scene.json"
     p.write_text(json.dumps(sc))
     print(f"scene.json: {len(meshes)} meshes, {len(tex)} textures, {sum(map(len, groups.values()))} instances")

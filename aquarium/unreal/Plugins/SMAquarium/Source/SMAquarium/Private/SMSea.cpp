@@ -45,13 +45,14 @@ static constexpr int32 CausticDepths = 3;
 static constexpr float CausticTile = 8.f;		// m
 static constexpr int32 CausticSize = 640;
 
-static constexpr float WaterDepth = 3.5f;		// m, over the reef
+static constexpr float WaterDepth = 2.5f;		// m, over the reef
 static constexpr int32 SeamPixels = 96, EdgePixels = 8;
 static constexpr int32 DrawnSize = CausticSize + SeamPixels + 2 * EdgePixels;
 static constexpr float PixelM = CausticTile / CausticSize;
-// the near left corner of the caustics' tile on the reef at this depth, outside the first pane's front (docs/AQUARIUM.md frames, m)
-static const FVector2f CausticCorner(-1.6f, -4.4f);
-static constexpr float CausticCornerDepth = 3.3f;
+// the near left corner of the caustics' tile on the reef at this depth: its seam runs in front of the glass and down the middle, where two
+// panes side by side have their gap (docs/AQUARIUM.md frames, m)
+static const FVector2f CausticCorner(-1.6f, -0.6f);
+static constexpr float CausticCornerDepth = 2.3f;
 
 namespace
 {
@@ -445,7 +446,7 @@ static void AddCaustics(FRDGBuilder& Graph, FGlobalShaderMap* Shaders, const FSt
 	}
 	const FRDGTextureRef Drawn = Graph.CreateTexture(FRDGTextureDesc::Create2DArray(FIntPoint(DrawnSize, DrawnSize), PF_FloatR11G11B10, FClearValueBinding::Black,
 		TexCreate_RenderTargetable | TexCreate_ShaderResource | TexCreate_TargetArraySlicesIndependently, CausticDepths), TEXT("SM.Sea.Drawn"));
-	constexpr float Depths[CausticDepths] = {2.f, 3.f, 4.3f};
+	constexpr float Depths[CausticDepths] = {1.2f, 2.f, 3.3f};		// SMSeaSample.ush has the same
 	for (int32 D = 0; D < CausticDepths; ++D)
 	{
 		RDG_EVENT_SCOPE_STAT(Graph, SMSeaDraw, "Draw");

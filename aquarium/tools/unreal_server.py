@@ -106,8 +106,8 @@ def session(body: str, timeout: int = 3600) -> bool:
     """Run Python in the session with the aquarium's build scripts freshly loaded."""
     head = f"""import sys, importlib, traceback
 sys.path.insert(0, r'{win(ur.proj_dir() / "Python")}') if r'{win(ur.proj_dir() / "Python")}' not in sys.path else None
-import aq_lib, aq_waves, aq_quality, aq_import, aq_materials, aq_level, aq_fish, aq_render
-for m in (aq_lib, aq_waves, aq_quality, aq_import, aq_materials, aq_level, aq_fish, aq_render): importlib.reload(m)
+import aq_lib, aq_waves, aq_sea, aq_quality, aq_import, aq_materials, aq_level, aq_fish, aq_render
+for m in (aq_lib, aq_waves, aq_sea, aq_quality, aq_import, aq_materials, aq_level, aq_fish, aq_render): importlib.reload(m)
 from aq_lib import log
 sc = aq_lib.scene()
 try:
@@ -121,8 +121,9 @@ try:
         lines = f.read().splitlines()
     bad: dict[str, list[str]] = {}
     for i, l in enumerate(lines):
-        if "Failed to compile Material for" in l:
-            bad[l.split("[AssetLog]")[-1].split(":")[0].strip()] = [x.strip() for x in lines[i + 1:i + 6] if x.startswith("\t") or "error" in x]
+        if "Failed to compile Material" in l:                   # "... Material for X" or "... Material /Game/... for platform X"
+            name = next((w for w in l.split("Failed to compile Material")[1].split() if w.startswith("/")), l.split("[AssetLog]")[-1].split(":")[0].strip())
+            bad[name] = [x.strip() for x in lines[i + 1:i + 14] if "error" in x]
     for name, why in bad.items():
         ok = False
         print("   DID NOT COMPILE", name, *(f"\n      {w[:300]}" for w in why))

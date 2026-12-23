@@ -7,6 +7,7 @@ import unreal
 from aq_lib import TEX, eal, ensure, save, setp
 
 MAPS = {"Move": "MOVE", "MoveBefore": "MOVE_BEFORE", "Slope": "SLOPE", "Caustic": "CAUSTIC"}
+HUB = (-150.0, 0.0, 0.0)            # cm: the middle of the fan that the surface's mesh is; its height is the scene's surface_y
 INCLUDE = "/Plugin/SMAquarium/Private/SMSeaSample.ush"
 
 

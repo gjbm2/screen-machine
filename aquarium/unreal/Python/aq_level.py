@@ -3,6 +3,7 @@ camera (a still's or a bench's: live, the plug-in brings its own)."""
 import math
 
 import unreal
+import aq_sea
 from aq_lib import MAT, ROOT, TEX, eal, log, setp
 
 LEVEL = ROOT + "/Reef"
@@ -74,7 +75,7 @@ def build(sc):
                      "shadow_cache_invalidation_behavior": unreal.ShadowCacheInvalidationBehavior.STATIC} if sways else {}))
         n += len(rows)
     log("placed", n, "instances of", len(sc["groups"]), "meshes")
-    water(st)
+    water(st, sc["surface_y"])
     light(st, sc["sun"])
     post(st)
     camera(st, sc["camera"])
@@ -82,10 +83,11 @@ def build(sc):
         log("FAILED to save the level: is another engine holding it open?")
 
 
-def water(st):
+def water(st, height):
     st.mesh("water volume", "/Engine/BasicShapes/Cube", "M_WaterVolume", (3000, 0, 40), (66, 90, 5.24))
     st.mesh("endless water", "/Engine/BasicShapes/Sphere", "M_Backdrop", (0, 0, 0), (110, 110, 110))
-    st.mesh("surface", "/Engine/BasicShapes/Plane", "M_Surface", (0, 0, 300), (108, 108, 1))
+    sea = st.mesh("surface", ROOT + "/Mesh/SM_Sea", "M_Surface", (*aq_sea.HUB[:2], 100 * height))
+    setp(sea, bounds_scale=1.05)                              # the mesh is flat; its waves are not
     snow = st.mesh("snow", ROOT + "/Mesh/SM_Snow", "M_Snow", (205, 0, 60))
     setp(snow, bounds_scale=3.0)
     f = st.actor(unreal.ExponentialHeightFog, "fog").get_component_by_class(unreal.ExponentialHeightFogComponent)
