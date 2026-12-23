@@ -41,7 +41,15 @@ only the tail bends. The cure is written, not yet in the repo (Open, 1).
 | (roster) seed, variant | | 10, 11 |
 | `speed`, `spare` | read by nobody. **Taken:** they become `k`, three spine curvatures, floats 12-17, with the next plug-in build | |
 
-The anemones come through as one more species, using these same fields; what each means there is in their own material. Nothing is spare after `k`.
+Nothing is spare after `k`. The anemones (planned, not in the repo yet; two species, one row each) use the same fields so:
+
+| Field | Anemone |
+|---|---|
+| `p`, `q`, roster scale | foot on the rock; the rock's normal as up; width of the open crown, metres |
+| `phase` | openness: 0 closed to 0.5 turns open, never wraps |
+| `pect` | a slow clock for the tentacles' curling, a turn in about 40 s |
+| `amp`, `bend`, `pamp` | a touch: strength; its direction from the middle, angle / pi; its distance, 1 = the rim |
+| `k` | a second touch, where a clownfish lies: x, y, strength. 0 until the bending bodies' build is in |
 
 ## The compiled loops
 
