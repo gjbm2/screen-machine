@@ -52,10 +52,10 @@ def test_the_day_is_continuous_and_the_sun_stays_in_its_window():
     assert np.allclose(np.linalg.norm(sun, axis=1), 1, atol=1e-4)
     assert np.degrees(np.arcsin(sun[:, 1])).min() >= LOWEST - 0.01 and np.hypot(sun[:, 0], sun[:, 2]).min() > 0.1
     assert np.array([k["sun.color"] for k in looks]).max() <= 1
-    # night is dark but not black: the water, and the reef's shadows, which keep more
+    # night is dark but not black: the reef's shadows, and the water, which keeps less. Brighter reads as a dull afternoon, not a moon (owner, 23 Dec)
     dark = np.array([k["exposure.bias"] + np.log2(k["sky.intensity"] / d.built["sky.intensity"] * k["sky.color"][1]
                                                   * np.array([1, k["water.color"][1]])) for k in looks]).min(0)
-    assert -1.9 < dark[0] < -0.3 and -4.8 < dark[1] < -3
+    assert -2.5 < dark[0] < -1.9 and -6.3 < dark[1] < -5.4
 
 
 def test_an_older_plug_in_gets_a_night_it_can_draw():
