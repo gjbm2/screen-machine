@@ -6,6 +6,17 @@ For a session that builds another view (kelp, jellyfish, a tank ...) while the r
 `research_notes/Aquarium views/gaps-and-answers.md` and the view's own note there; `docs/AQUARIUM.md` (the contract: frames, wire formats, ports);
 `aquarium/README.md` (the push-and-look loop, and the things that cost time); `aquarium/handover/WORKING_ON_PC22.md` (rules for sharing this machine: **they bind you too**).
 
+## The rule for every scene: nothing is staged (owner, 23 Dec)
+
+"Animals are animals. We may fudge it a bit by configuring them to exhibit certain behaviours a bit more frequently than they might in nature. But we don't
+want to stage things. The point is to configure and parametise a system and have the interactions emerge. For ALL scenes in this mode."
+
+- Each animal acts as its kind acts: its own habits, urges and reactions to what is near it. No director, no schedule, no turns, no "one at a time".
+- What a viewer sees (who comes to the glass, how often two meet) follows from the numbers in the scene's file. If it is too rare, change the numbers
+  (an urge a little more frequent than in nature is allowed), never the outcome.
+- Judge it by measuring: run the world and count what each TV would have seen. The big tank's is `aquarium/tools/bigtank_encounters.py`.
+- Rules that keep bodies out of each other, the glass and the sand are physics, not staging: they stay, and they act where the animals are.
+
 ## 0. Who is building what (keep this true)
 
 Add your row before you start, and message the sessions whose rows you touch. A row says who has it, not that it works.
