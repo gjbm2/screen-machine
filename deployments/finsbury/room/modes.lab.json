@@ -1,4 +1,5 @@
 {
+  "_note": "Every Lab mode drives the Lab's screens (rooms.json), whichever they are, never one by name (owner, 23 Dec: \"something odd if driving two screens is a function of the mode rather than the room config\").",
   "default": "gallery",
   "modes": {
     "gallery": {
@@ -10,7 +11,7 @@
       }
     },
     "live-test": {
-      "label": "Live test (devtest-l)",
+      "label": "Live test",
       "state": {
         "show.mic": {
           "set": true,
@@ -20,10 +21,9 @@
           "set": true,
           "restore": true
         },
-        "page": true,
-        "page.devtest-l.timed_reload": false,
+        "page": false,
         "sensor_mask": "follow",
-        "screens.devtest-l": {
+        "screens": {
           "live": {
             "auto": true,
             "transitions": {
@@ -31,18 +31,17 @@
               "out": "crossfade-3s"
             }
           }
-        },
-        "screens.devtest-r": "art"
+        }
       }
     },
     "fireside": {
       "label": "Fireside",
       "icon": "flame",
-      "_note": "A log fire on devtest-l and nothing else, as the drawing room's Fireside (owner, 23 Dec: \"live mode is per room (or per screen) not global\"). Its sound is wherever ambience.fire says, the screen itself unless the drawing room's mode has set it.",
+      "_note": "A log fire on the Lab's screens and nothing else, as the drawing room's Fireside (owner, 23 Dec: \"live mode is per room (or per screen) not global\"). Its sound is wherever ambience.fire says, the screen itself unless the drawing room's mode has set it.",
       "state": {
         "page": false,
         "sensor_mask": "suspended",
-        "screens.devtest-l": {
+        "screens": {
           "live": {
             "scene": "log-fire",
             "auto": false,
@@ -51,35 +50,13 @@
               "out": "crossfade-3s"
             }
           }
-        },
-        "screens.devtest-r": "art"
+        }
       }
     },
     "aquarium": {
       "label": "Aquarium",
       "icon": "fish",
-      "_note": "The renderer's aquarium scene on devtest-l and nothing else.",
-      "state": {
-        "page": false,
-        "sensor_mask": "suspended",
-        "screens.devtest-l": {
-          "live": {
-            "scene": "aquarium-reef",
-            "auto": false,
-            "transitions": {
-              "in": "crossfade-3s",
-              "out": "crossfade-3s"
-            },
-            "profile": "hevc-2160p60"
-          }
-        },
-        "screens.devtest-r": "art"
-      }
-    },
-    "aquarium-two": {
-      "label": "Aquarium, two windows",
-      "icon": "fish",
-      "_note": "devtest-l and devtest-r side by side, two windows onto one reef (owner, 23 Dec: \"so we can test 2x active portals onto the same world\"). Each is drawn smaller than one alone (sm-aquarium.env --size-shared).",
+      "_note": "The renderer's aquarium scene on the Lab's screens: side by side, windows onto one reef (owner, 23 Dec: \"so we can test 2x active portals onto the same world\"). Each is drawn smaller than one alone (sm-aquarium.env --size-shared).",
       "state": {
         "page": false,
         "sensor_mask": "suspended",
