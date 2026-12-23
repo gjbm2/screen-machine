@@ -2,8 +2,9 @@
 
 The room (docs/LIGHTS.md section 3) is in metres, x east, y north, z up; a screen is a place, a normal and a size. The world's
 frame is laid on the wall of screens: origin at their mean centre, x to the viewer's right, y up, the water behind the glass
-at z < 0; ``SCALE`` room metres to world metres. A screen the room does not place gets a window straight on; when a room (rooms.json)
-has several such, the first keeps that window and each next one stands to the right of the last, on the same wall.
+at z < 0; ``SCALE`` room metres to world metres. A screen the room does not place, but whose ``live.fixture`` is a screen that it does
+(a Lab screen standing in for a TV), looks through that one's window. Any other gets a window straight on; when a room
+(rooms.json) has several such, the first keeps that window and each next one stands to the right of the last, on the same wall.
 """
 from __future__ import annotations
 
@@ -25,18 +26,18 @@ EYE_POINT = "aquarium-eye"
 NEAREST_M = 0.3                     # an eye in or behind the glass is moved out to here (room metres)
 
 
-def _room(dep: smconfig.Deployment) -> tuple[dict, dict[str, dict]]:
-    """(the points, screen id -> its appliance entry). The hand-written file wins over the page's."""
+def _room(dep: smconfig.Deployment) -> tuple[dict, dict[str, dict], dict[str, str]]:
+    """(the points, screen id -> its appliance entry, fixture id -> screen id). The hand-written file wins over the page's."""
     def read(name: str) -> dict:
         p = dep.path("lights", name)
         return (smconfig.read_data(p) or {}) if p.is_file() else {}
     space = smconfig.deep_merge(read("space.added.yaml"), read("space.yaml"))
     fixtures = smconfig.deep_merge(read("fixtures.added.yaml"), read("fixtures.yaml")).get("fixtures") or {}
     places = space.get("appliances") or {}
-    screens = {f["screen"]: places[fid] for fid, f in fixtures.items()
-               if isinstance(f, dict) and f.get("screen") and f.get("type") == "sm-screen" and "plane" in (places.get(fid) or {})
-               and "at" in places[fid]}
-    return space.get("points") or {}, screens
+    of = {fid: f["screen"] for fid, f in fixtures.items()
+          if isinstance(f, dict) and f.get("screen") and f.get("type") == "sm-screen" and "plane" in (places.get(fid) or {})
+          and "at" in places[fid]}
+    return space.get("points") or {}, {s: places[fid] for fid, s in of.items()}, of
 
 
 def _axes(normal, up) -> np.ndarray:
@@ -58,10 +59,10 @@ def windows(dep: smconfig.Deployment | None = None, strength: float = 0.5) -> di
     dep = dep or smconfig.deployment()
     ids = smconfig.live_screens(dep)
     try:
-        points, placed = _room(dep)
+        points, placed, of = _room(dep)
     except (OSError, ValueError) as e:
         log.warning("the room's files don't read (%s): every screen gets a window straight on", e)
-        points, placed = {}, {}
+        points, placed, of = {}, {}, {}
     panes = {}
     for s in ids:
         if s in placed:
@@ -78,6 +79,9 @@ def windows(dep: smconfig.Deployment | None = None, strength: float = 0.5) -> di
             eye = own + strength * (shared - own)
             eye = eye + ax[2] * max(0.0, NEAREST_M - float((eye - c) @ ax[2]))
             out[s] = _window(c, ax, w, eye)
+        for d in smconfig.destinations(dep):
+            if d["id"] in ids and d["id"] not in out and (tv := of.get(d["live"].get("fixture"))) in out:
+                out[d["id"]] = dict(out[tv])
     straight = np.array([0.0, -EYE_DROP, EYE_BACK]) * WIDTH_M
     for s, k in _side_by_side(dep, [s for s in ids if s not in out]).items():
         c = np.array([k * (WIDTH_M + BEZEL_M), 0.0, 0.0])

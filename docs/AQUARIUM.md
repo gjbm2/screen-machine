@@ -56,7 +56,8 @@ The tools build in `unreal/Aquarium`. The service runs the copy that `aquarium.t
 
 A view is the glass rectangle of one screen and one eye, in world metres: `eye`, `ll`, `lr`, `ul` (lower left, lower right, upper left as
 the viewer sees them). `views.py` makes them from the deployment's `lights/space*.yaml`; the eye is `points.aquarium-eye` if it is there, else in front of the
-screens' mean centre. `strength` 0..1 blends from each screen straight on (0) to the true shared eye (1). Default: horizontal field
+screens' mean centre. A screen the room does not place, whose `live.fixture` is one that it does, looks through that one's window: the Lab's
+devtest-l stands in for the south TV and devtest-r for the north. `strength` 0..1 blends from each screen straight on (0) to the true shared eye (1). Default: horizontal field
 about 58 degrees for a single screen, and an eye a little below the pane's centre so that the surface comes into frame.
 
 Unreal builds the off-axis matrix from those corners. **Near plane = the eye-to-glass distance**: the room holds air, not water. Fog starts there,

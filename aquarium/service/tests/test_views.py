@@ -75,6 +75,17 @@ def test_a_screen_the_room_does_not_place(tmp_path):
     assert views.windows(dep, 1.0)["lab"]["eye"] == [0.0, -0.3, 2.9]
 
 
+def test_a_lab_screen_looks_through_the_window_of_the_tv_it_stands_for(tmp_path):
+    dep = deployment(tmp_path, ["n", "s", "left", "right", "other"], WEST)
+    for d in (ds := json.loads((tmp_path / "publish-destinations.json").read_text())):
+        d["live"] = {"left": {"fixture": "screen.s"}, "right": {"fixture": "screen.n"}}.get(d["id"], {})
+    alone = {k: v for k, v in views.windows(dep).items() if k in "ns"}
+    (tmp_path / "publish-destinations.json").write_text(json.dumps(ds))
+    w = views.windows(dep)
+    assert w["left"] == w["s"] and w["right"] == w["n"] and w["other"]["ll"] == [-1.6, -0.9, 0.0]
+    assert {k: w[k] for k in "ns"} == alone                             # and the TVs' own windows stay where they were
+
+
 def test_a_room_s_unplaced_screens_stand_side_by_side(tmp_path):
     dep = deployment(tmp_path, ["a", "b", "other"])
     (tmp_path / "rooms.json").write_text(json.dumps({"lab": {"screens": ["a", "b"]}, "x": {"screens": ["other"]}}))
