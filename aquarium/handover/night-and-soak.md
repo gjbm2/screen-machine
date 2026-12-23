@@ -69,8 +69,8 @@ builders at work: the world's tick must stay within 14 ms at the 99th percentile
 
 ## Open
 
-1. **The new numbers of `day.yaml`** were judged in stills at 0.45, 0.3 and 0 through the left window (`renders/unreal/night_c_*`, `night_d_030`), before the last small steps (weaker beams at 0.45 and 0.3, lighter
-   shadows at night). Look again on the new layout, and at 0.1 and 0.2, which nobody has seen with them.
+1. **The new numbers of `day.yaml`** were judged in stills through the left window: midnight and the golden afternoon are approved as in `renders/unreal/night_c_000_devtest-l` and `night_c_045_devtest-l`.
+   The low sun (0.3) was too brown and hazy in `night_d_030`; it now has bluer water and weaker beams. Look again on the new layout, and at 0.1 and 0.2, which nobody has seen with them.
 2. **What the moving sun costs.** On auto the sun moves during 1.5% of the day (computed), in steps of 2 s; at the worst, round dusk, 6% of the hour. The cost of one such frame is not measured yet.
 3. **One reef, one hour, but every viewer sends its own `daylight`**: the last to speak wins. Two screens with different sliders fight. For the owner: one hour for the whole reef, or the first screen's?
 4. **Auto or noon?** The Aquarium mode opens at noon. `time: auto` in `aquarium.presets.yaml` makes it follow the evening. The owner's choice.
