@@ -164,7 +164,7 @@ def fish(look):
     for out, prop in (("return", "BASE_COLOR"), ("Nrm", "NORMAL"), ("Rough", "ROUGHNESS"), ("Metal", "METALLIC"), ("Spec", "SPECULAR"),
                       ("Sss", "SUBSURFACE_COLOR")):
         g.to(c, out, prop)
-    setp(g.m, max_world_position_offset_displacement=60.0)
+    setp(g.m, max_world_position_offset_displacement=100.0)      # cm; no species may ask more (species.json wpo_cm: the shark's 95)
     return g.done()
 
 

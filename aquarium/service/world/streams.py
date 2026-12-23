@@ -1,8 +1,8 @@
 """Visitors: a shoal, a shark or a pair of rays that comes in from out of sight, crosses the tank and leaves.
 
-A Route is a curve through open water, new every time. Each animal follows it from where it is itself, so a turn runs
-down the shoal instead of happening to it. Between themselves shoaling fish follow Gautrais 2012 (attraction, alignment)
-with Katz 2011's speed changes, in the form measured in research_notes/Aquarium build/animals.md section 6.
+A Route is a curve through open water, new every time. In a shoal only the informed few steer for it all the time (Couzin
+2005); the rest keep company by the school rule (school.py) and look to the route when they have strayed. On the way a shoal
+may stop: to mill, to feed in a loose cloud, to graze the rock.
 """
 from __future__ import annotations
 
@@ -15,22 +15,27 @@ from aquarium.service.protocol import heading
 from aquarium.service.world.animals import wrap
 
 STEP = 0.1                  # metres between a route's points
-DECIDE = 0.1                # seconds between an animal's decisions
+DECIDE = 4 / 60             # seconds between a shoaling animal's decisions (school.py)
+LEADERS = 0.18              # of a shoal
+SLIDE_S = 3.0               # how long a shoal takes to change its mood
 
 # depth: metres behind the glass; clear: metres from rock; tube: half width and height of the shoal; look: metres ahead;
-# restless: rad/s of random turning, the dial between a drilled school and a loose one
+# pause: what they may stop for (MOODS), how often, for how many seconds
 KINDS = {
-    "fusiliers": dict(species="fusilier", depth=(3.8, 8.0), height=(0.1, 1.9), clear=0.55, tube=(0.85, 0.42), length=5.0,
-                      look=1.5, size=(55, 90), restless=0.8),
-    "trevally": dict(species="trevally", depth=(4.8, 8.5), height=(0.4, 1.7), clear=0.8, tube=(0.60, 0.42), length=3.2, look=1.3,
-                     size=(18, 26), wheel=1.9, restless=0.25),
+    "fusiliers": dict(species="fusilier", depth=(3.8, 8.0), height=(0.1, 1.9), clear=0.55, tube=(0.85, 0.42), length=3.6,
+                      look=1.5, size=(55, 90), pause=("feed", 0.35, (20, 45))),
+    "trevally": dict(species="trevally", depth=(4.8, 8.5), height=(0.4, 1.7), clear=0.8, tube=(0.90, 0.42), length=3.2, look=1.3,
+                     size=(18, 26), pause=("mill", 1.0, (25, 60))),
     "shark": dict(species="reef_shark", depth=(3.2, 8.5), height=(-0.1, 1.2), clear=0.62, tube=(0, 0), length=0, look=1.9,
                   size=(1, 1), over_crest=0.65),
     "eagle_ray": dict(species="eagle_ray", depth=(3.6, 8.0), height=(0.2, 1.35), clear=0.75, tube=(0.75, 0.25), length=1.8,
                       look=1.8, size=(1, 2)),
     "surgeonfish": dict(species="surgeonfish", depth=(3.0, 7.5), height=(0.1, 1.1), clear=0.3, tube=(0.40, 0.22), length=2.2,
-                        look=0.8, size=(15, 22), stop=(22, 42), restless=0.6),
+                        look=0.8, size=(15, 22), pause=("graze", 1.0, (22, 42))),
 }
+# a shoal that has stopped: the two dials (Filella 2018's cloud and mill), the pull round the middle, metres about the spot
+MOODS = {"mill": dict(noise=0.3, align=1.5, guide=0.6, room=1.6), "feed": dict(noise=0.7, align=1.0, guide=0.0, room=1.1),
+         "graze": {}}
 
 
 class Route:
@@ -52,8 +57,9 @@ class Route:
         return self.p[i] * (1 - f) + self.p[i + 1] * f + t * over, t, self.side[i]
 
 
-def plan(rng, kind: str, terrain, windows, size_m: float) -> Route | None:
-    """A new way through the tank, both ends out of sight; None if this draw would touch something."""
+def plan(rng, kind: str, terrain, windows, size_m: float, mood: str | None = None) -> Route | None:
+    """A new way through the tank, both ends out of sight, by a place to stop at if the shoal has a ``mood`` to. None if
+    this draw would touch something."""
     k = KINDS[kind]
     side = rng.choice([-1.0, 1.0])
     near, far = k["depth"]
@@ -72,7 +78,7 @@ def plan(rng, kind: str, terrain, windows, size_m: float) -> Route | None:
     start, end = wing(side, z[0], y[0]), wing(-side, z[3], y[3])
     stop_at, mids = None, []
     span = 0.28 * (near + far)
-    if k.get("stop"):                                       # graze somewhere on the way
+    if mood == "graze":                                     # somewhere on the way
         crests = [f for f in terrain.features if f["kind"] in ("bommie", "crest", "ledge")
                   and windows.sees(f["pos"][None], -0.3)[0]]
         if not crests:
@@ -81,12 +87,11 @@ def plan(rng, kind: str, terrain, windows, size_m: float) -> Route | None:
         q = c["pos"] + rng.uniform(-0.5, 0.5, 3) * c["radius"] * np.array([1, 0, 1])
         stop_at = terrain.to_height(q[None], 0.42, 8)[0]
         mids = [stop_at]
-    elif k.get("wheel"):                                    # a turn or two on the stage
-        r = k["wheel"] * rng.uniform(0.9, 1.2)
-        c = np.array([rng.uniform(-0.6, 1.6), 0, -rng.uniform(near + 0.6 * r, far)])
-        turns, way = rng.integers(1, 3) + 0.5 * rng.random(), rng.choice([-1.0, 1.0])
-        a = np.linspace(0, turns * 2 * math.pi, int(turns * 7))
-        mids = list(c + np.c_[side * r * np.cos(a), np.linspace(y[1], y[2], len(a)), way * r * np.sin(a)])
+    elif mood:                                              # in the open, with room to turn
+        stop_at = open_water(rng, k, terrain, windows, MOODS[mood]["room"])
+        if stop_at is None:
+            return None
+        mids = [stop_at]
     else:
         mids = [np.array([side * span * rng.uniform(0.2, 0.7), y[1], z[1]]), np.array([-side * span * rng.uniform(0.2, 0.7), y[2], z[2]])]
         crests = [f for f in terrain.features if f["kind"] == "crest" and windows.sees(f["pos"][None], -0.3)[0]]
@@ -117,40 +122,54 @@ def plan(rng, kind: str, terrain, windows, size_m: float) -> Route | None:
     return Route(p, stop)
 
 
+def open_water(rng, k: dict, terrain, windows, room: float) -> np.ndarray | None:
+    """A place in the picture where a shoal can turn round and round."""
+    m, (near, far) = 60, k["depth"]
+    p = np.c_[rng.uniform(-1.3, 1.6, m), rng.uniform(0.5, 1.5, m), -rng.uniform(max(near, room + 1.2), far, m)]
+    a = np.linspace(0, 2 * math.pi, 8, endpoint=False)
+    ring = p[:, None] + room * np.c_[np.cos(a), 0 * a, np.sin(a)]
+    ok = (terrain.sample(ring)[0].min(1) > 0.3) & (terrain.sample(p)[0] > 0.7) & windows.sees(p, -0.3)
+    return p[np.argmax(ok)] if ok.any() else None
+
+
 class Pass:
     """One visit: the animals on a route, from placing them offstage to hiding them there."""
 
-    def __init__(self, world, kind: str, slots: np.ndarray, route: Route):
+    def __init__(self, world, kind: str, slots: np.ndarray, route: Route, mood: str | None = None):
         rng, a = world.rng, world.animals
         self.kind, self.route, self.k = kind, route, KINDS[kind]
         lo, hi = self.k["size"]
         self.i = np.sort(rng.permutation(slots)[: rng.integers(min(lo, len(slots)), min(hi, len(slots)) + 1)])
         n = len(self.i)
         spec = world.cast.by_name[self.k["species"]]
-        self.spacing, self.social = spec["spacing"], n > 4
+        dials = spec["school"]
+        self.social, self.home_dials = n > 4, dict(noise=dials.get("noise", 0.0), align=dials.get("align", 0.0), guide=0.0)
+        self.dials = dict(self.home_dials)
         self.pace = spec["cruise"] * float(np.median(a.L[self.i])) * rng.uniform(0.88, 1.15)
-        self.own_pace = rng.normal(1, 0.05, n)
-        # denser at the head, a ragged tail; a disc across
-        self.behind = self.k["length"] * rng.beta(1.3, 1.9, n) if n > 1 else np.zeros(1)
+        self.own_pace = np.clip(rng.normal(1, 0.1 if self.social else 0.05, n), 0.8, 1.2)
+        # to begin with: denser at the head, a ragged tail; a disc across
+        behind = self.k["length"] * rng.beta(1.3, 1.9, n) if n > 1 else np.zeros(1)
         r, b = np.sqrt(rng.random(n)), rng.uniform(0, 2 * math.pi, n)
         self.lane = np.c_[r * np.cos(b) * self.k["tube"][0], r * np.sin(b) * self.k["tube"][1]]
-        self.wander_w, self.wander_p = 2 * math.pi / rng.uniform(5, 17, (n, 3)), rng.uniform(0, 2 * math.pi, (n, 3))
-        self.lead = rng.random(n) < 0.18
-        self.head = self.k["length"] + 0.2                  # where the front of the shoal should be by now
-        self.s = self.head - self.behind
-        self.along = np.full(a.n, np.inf)
+        self.level = np.clip(rng.normal(0, 0.5, n), -1, 1) * self.k["tube"][1]         # each keeps about to its own depth
+        self.lead = rng.random(n) < LEADERS
+        self.s = self.k["length"] + 0.2 - behind
         p, t, side = route.at(self.s)
         p = p + side_up(side, self.lane)
         room = 0.05 + 0.6 * a.L[self.i]                     # the outer lanes may run through rock where the route does not
         tight = world.terrain.sample(p)[0] < room
         p[tight] = world.terrain.to_height(p[tight], room[tight], 8)
         a.place(self.i, p, np.arctan2(t[:, 0], -t[:, 2]), self.pace)
+        world.school.forget(self.i)
         a.aim[self.i] = p
         a.steered[self.i] = True
-        a.rate_goal[self.i], a.pitch_goal[self.i] = 0, 0
-        a.pace[self.i], a.beating[self.i] = self.pace, rng.random(n) < 0.6
-        self.stay = rng.uniform(*self.k["stop"]) if route.stop is not None else 0.0
-        self.leave_at = None
+        a.rate_goal[self.i], a.pitch_goal[self.i], a.pace[self.i] = 0, 0, self.pace
+        # the stop on the way
+        self.mood, self.paused, self.leave_at = mood, False, None
+        self.stay = rng.uniform(*self.k["pause"][2]) if mood and "pause" in self.k else 0.0
+        self.centre = route.at(np.array([route.stop]))[0][0] if route.stop is not None else None
+        self.way = rng.choice([-1.0, 1.0])                  # round to the right or the left (no handedness: Tunstrom 2013)
+        self.next_wave = 0.0
         self.due = world.t + self.stay + 1.5 * (route.length + self.k["length"]) / self.pace      # after this, stragglers just leave
 
     def going(self, w) -> bool:
@@ -158,13 +177,11 @@ class Pass:
         return w.animals.active[self.i].sum() <= 0.1 * len(self.i)
 
     def steer(self, w) -> bool:
-        """A sixth of the animals decide each tick. False when the last has gone."""
-        a, dt = w.animals, w.dt
-        waiting = self.leave_at is not None and w.t < self.leave_at
-        if not waiting:
-            self.head += self.pace * dt
-        k = np.flatnonzero(((self.i + w.tick) % 6 == 0) & a.active[self.i])
+        """Those whose turn it is decide. False when the last has gone."""
+        a = w.animals
+        k = np.flatnonzero(w.school.due[self.i])
         if len(k):
+            self._pause(w)
             on = k[a.steered[self.i[k]]]
             if len(on):
                 self._decide(w, on)
@@ -173,91 +190,102 @@ class Pass:
             a.active[self.i[gone]] = False
         return bool(a.active[self.i].any())
 
+    # ------------------------------------------------------------------ the stop
+    def _pause(self, w) -> None:
+        """Arrive and leave, and let the dials slide: a school turns into a mill, or a mill into a school, by itself."""
+        here = w.animals.active[self.i]
+        if self.mood and not self.paused and self.leave_at is None and np.median(self.s[here]) > self.route.stop - 0.4:
+            self.paused, self.leave_at, self.since = True, w.t + self.stay, w.t
+        if self.paused and w.t > self.leave_at:
+            self.paused = False
+        to = {**self.home_dials, **{k: v for k, v in MOODS[self.mood].items() if k != "room"}} if self.paused else self.home_dials
+        for key, v in to.items():
+            self.dials[key] += (v - self.dials[key]) * 2 * w.dt / SLIDE_S
+
+    # ------------------------------------------------------------------ under way
     def _decide(self, w, k) -> None:
-        a, i, route = w.animals, self.i[k], self.route
+        a, i, route, S = w.animals, self.i[k], self.route, w.school
         p, yaw, v, L = a.pos[i], a.yaw[i], a.v[i], a.L[i]
         c, t, _ = route.at(self.s[k])
         # how far along: by dead reckoning, then the nearest point near there; never standing still, or an animal could circle
         # one point of the route for good
         least = self.s[k] + (1.0 if w.t > self.due else 0.35) * self.pace * DECIDE
         nose = heading(yaw, a.pitch[i])
-        self.s[k] += np.clip(v * DECIDE * (nose * t).sum(1), 0, None)
+        self.s[k] += np.maximum(v * DECIDE * (nose * t).sum(1), 0)
         c, t, _ = route.at(self.s[k])
-        self.s[k] = np.maximum(self.s[k] + np.clip(((p - c) * t).sum(1), -0.3, 0.3), least)
-        if route.stop is not None and self._arrive(w, k):
-            return
-        sway = 0.45 * np.sin(self.wander_w[k] * w.t + self.wander_p[k])
-        look = np.full(len(k), self.k["look"])
-        if not self.social:                                 # a big one does not cut a corner that it would not fit round
-            for m, to in enumerate(route.at(self.s[k] + look)[0]):
-                look[m] *= 1.0 if w.terrain.clear(p[m], to[None], 0.32 * L[m], 10)[0] else 0.4
-        ahead, t, side = route.at(self.s[k] + look)
-        lane = self.lane[k] * (1 + sway[:, :1]) + sway[:, 1:] * np.array(self.k["tube"]) * 0.6
-        want = ahead + side_up(side, lane) - p
-        level = np.hypot(want[:, 0], want[:, 2]) + 1e-6
-        err = wrap(np.arctan2(want[:, 0], -want[:, 2]) - yaw)
-        pitch = np.arctan2(want[:, 1], level)
-        gain = 0.45 / a.tau_turn[i]
-        rate, push = gain * (np.where(self.lead[k], 0.8, 0.42) if self.social else 0.7) * np.sin(np.clip(err, -1.57, 1.57)), 0.0
-        if self.social:
-            turn, lift, push = self._company(w, k, yaw, v, L)
-            rate, pitch = rate + turn, pitch + lift
-            rate = rate + w.rng.normal(0, self.k["restless"], len(k))
-        # rock ahead; a threat: round its flank and close up behind it
-        d, n = w.terrain.sample(p + nose * (0.7 * v + 0.6 * L)[:, None])
-        near = np.clip(1 - d / (0.25 + 0.7 * L), 0, 1)
-        right = np.c_[np.cos(yaw), np.sin(yaw)]
-        rate = rate + near * a.turn[i] * np.clip(2 * (n[:, [0, 2]] * right).sum(1), -1, 1)        # nothing for a floor
-        pitch = pitch + 0.6 * near * n[:, 1]
-        fear = w.fear[i]
-        if fear.any():
-            away = w.away[i]
-            rate = rate * (1 - fear) + 1.4 * fear * a.turn[i] * np.sign((away[:, [0, 2]] * right).sum(1))
-            pitch, push = pitch + 0.5 * fear * away[:, 1], push + 1.6 * fear
-        lag = self.head - self.behind[k] * (1 + 0.5 * sway[:, 0]) - self.s[k]
-        a.rate_goal[i] = a.turn[i] * np.tanh(rate / a.turn[i])
+        self.s[k] = np.maximum(self.s[k] + np.clip(((p - c) * t).sum(1), -0.2, 0.2), least)
+        if self.paused:
+            self.s[k] = np.minimum(self.s[k], route.stop + 0.2)
+            if self.mood == "graze":                        # each that is there drops out to feed; from leave_at they gather and go
+                there = self.s[k] > route.stop - 0.6
+                for m in k[there]:
+                    w.brain.graze_with(self.i[m], self.centre, self.leave_at + w.rng.gamma(2.0, 1.3))
+                k, p, yaw, v, L, nose = (x[~there] for x in (k, p, yaw, v, L, nose))
+                if not len(k):
+                    return
+                i = self.i[k]
+        rate, pitch, pace = self._school(w, k, p, yaw) if self.social else self._alone(w, k, p, yaw)
+        most = S.limit[i]
+        e, turn, speed, up = S.flight(i, self.pace)
+        if len(e):
+            rate[e], pitch[e], pace[e] = 0.35 * rate[e] + turn, up, speed
+            most = most.copy()
+            most[e] *= 3
+        # rock, glass and the surface ahead
+        look = p + nose * (0.7 * v + 0.6 * L)[:, None]
+        d, n = w.terrain.sample(look)
+        glass = a.z_most[i] - look[:, 2]
+        n = np.where((glass < d)[:, None], [0.0, 0.0, -1.0], n)
+        near = np.clip(1 - np.minimum(d, glass) / (0.25 + 0.7 * L), 0, 1.3)
+        right = n[:, 0] * np.cos(yaw) + n[:, 2] * np.sin(yaw)
+        head_on = near * np.maximum(-(n * nose).sum(1), 0) * (np.abs(right) < 0.3)            # neither side is better: the one it leans to
+        side = np.clip(2 * right, -1, 1) + head_on * np.where(right < 0, -1, 1)
+        rate = rate * (1 - 0.7 * np.minimum(near, 1)) + near * most * side
+        pitch = pitch + 0.6 * near * n[:, 1] - 0.8 * np.clip(1 - (a.y_most[i] - p[:, 1]) / 0.25, 0, 1)
+        a.rate_goal[i] = np.clip(rate, -most, most)
         a.pitch_goal[i] = np.clip(pitch, -a.pitch_most[i], a.pitch_most[i])
-        a.pace[i] = self.pace * self.own_pace[k] * np.clip(1 + push + np.clip(0.3 * lag, -0.4, 0.6), 0.45, 3)
+        a.pace[i] = pace
         # a flank rolled through the light now and then
-        if a.gait[i[0]] == 1:
-            flash = w.rng.random(len(k)) < 0.012
-            a.kick[i] = np.where(flash, w.rng.choice([-1, 1], len(k)) * w.rng.uniform(0.35, 0.7, len(k)), a.kick[i])
+        if self.social and a.gait[i[0]] == 1:
+            flash = np.flatnonzero(w.rng.random(len(k)) < 0.005)
+            a.kick[i[flash]] = w.rng.choice([-1, 1], len(flash)) * w.rng.uniform(0.35, 0.7, len(flash))
 
-    def _company(self, w, k, yaw, v, L):
-        """(turn rate, pitch, speed change) that the nearest seven ask for."""
-        a, i = w.animals, self.i[k]
-        j, d3 = w.near[i], w.near_d[i]
-        # in a wheel the far side swims the other way: company is only who is on the same stretch of the route
-        self.along[self.i] = self.s
-        ok = (np.abs(self.along[j] - self.s[k][:, None]) < 2.0) & (d3 < 6 * L[:, None])
-        D = a.pos[j] - a.pos[i][:, None]
-        s, c = np.sin(yaw)[:, None], np.cos(yaw)[:, None]
-        front, right = D[..., 0] * s - D[..., 2] * c, D[..., 0] * c + D[..., 2] * s
-        dh = np.hypot(front, right) + 1e-4
-        l, scale = L[:, None], L[:, None] / 0.2
-        body = d3 / (self.spacing * l)                          # 1 = the distance they like
-        attract = 0.41 / scale * np.minimum(dh, 5 * l) * right / dh
-        align = 1.8 * 2.7 / scale * np.minimum(v, 0.9)[:, None] * np.sin(a.yaw[j] - yaw[:, None])
-        n = np.maximum(ok.sum(1), 1)
-        turn = ((attract + align) * (1 + front / dh) * ok).sum(1) / n
-        close = np.clip(1 - body, 0, 1) * ok
-        turn -= (4.0 * close * np.sign(right)).sum(1)
-        lift = -(1.2 * close * D[..., 1] / (d3 + 1e-4)).sum(1)
-        behind = np.clip((np.abs(front) / l - 1.5) / 2.5, 0, 1) * (body > 1.3) * ok
-        push = (-1.5 * close * np.sign(front) + 0.4 * behind * np.sign(front)).sum(1) / n
-        return turn, lift, push
+    def _alone(self, w, k, p, yaw):
+        """A big one, or two: along the route, not cutting a corner that it would not fit round."""
+        a, i, route = w.animals, self.i[k], self.route
+        look = np.full(len(k), self.k["look"])
+        for m, to in enumerate(route.at(self.s[k] + look)[0]):
+            look[m] *= 1.0 if w.terrain.clear(p[m], to[None], 0.32 * a.L[i[m]], 10)[0] else 0.4
+        ahead, _, side = route.at(self.s[k] + look)
+        want = ahead + side_up(side, self.lane[k]) - p
+        err = wrap(np.arctan2(want[:, 0], -want[:, 2]) - yaw)
+        rate = 0.7 * 0.45 / a.tau_turn[i] * np.sin(np.clip(err, -1.57, 1.57))
+        return a.turn[i] * np.tanh(rate / a.turn[i]), np.arctan2(want[:, 1], np.hypot(want[:, 0], want[:, 2])), self.pace * self.own_pace[k]
 
-    def _arrive(self, w, k) -> bool:
-        """The grazers: at the stop each drops out to feed; from leave_at the shoal gathers and goes."""
-        if self.leave_at is None and (self.s[k] > self.route.stop - 0.3).any():
-            self.leave_at = w.t + self.stay
-            self.head = self.route.stop + 0.3
-        if self.leave_at is None or w.t > self.leave_at:
-            return False
-        at = k[self.s[k] > self.route.stop - 0.5 - 0.35 * self.behind[k]]
-        for m in at:
-            w.brain.graze_with(self.i[m], self.route.p[int(self.route.stop / STEP)], self.leave_at + w.rng.gamma(2.0, 1.3))
-        return len(at) == len(k)
+    def _school(self, w, k, p, yaw):
+        """The rule, and the way: the leaders steer for it, the rest when they have strayed from it."""
+        a, i, S, D = w.animals, self.i[k], w.school, self.dials
+        mates = self.i[a.active[self.i] & a.steered[self.i]]
+        turn, pace, up = S.rule(i, mates, D["noise"], D["align"], self.pace)
+        beat = self.pace / S.ell[i]
+        if self.paused and self.mood != "graze":
+            to, room = self.centre - p, MOODS[self.mood]["room"]
+            off = np.hypot(to[:, 0], to[:, 2])
+            bearing, climb, lead = np.arctan2(to[:, 0], -to[:, 2]), 0.0, False
+            middle = np.median(a.pos[mates], axis=0) - p
+            round_ = np.arctan2(middle[:, 0], -middle[:, 2]) + self.way * math.pi / 2
+            turn = turn + D["guide"] * beat * np.sin(round_ - yaw)
+        else:
+            c, t, _ = self.route.at(self.s[k])
+            to, room = self.route.at(self.s[k] + self.k["look"])[0] - p, self.k["tube"][0]
+            off = np.linalg.norm(np.cross(p - c, t), axis=1)
+            bearing, climb, lead = np.arctan2(to[:, 0], -to[:, 2]), np.arcsin(t[:, 1]), self.lead[k]
+        err = np.clip(wrap(bearing - yaw), -1.57, 1.57)
+        stray = np.clip(off / room - 0.7, 0, 1.5)
+        turn = turn + np.where(lead, np.maximum(2.5 * stray, 0.8), 2.5 * stray) * beat * np.sin(err)
+        height = (to[:, 1] + self.level[k]) / self.k["tube"][1]
+        up = 0.35 * (up + np.clip(height, -1.5, 1.5) * 0.6)
+        return turn, climb + np.clip(up, -0.5, 0.5), self.pace * self.own_pace[k] * np.clip(pace, 0.45, 3)
 
     def rejoin(self, w, i) -> None:
         a = w.animals

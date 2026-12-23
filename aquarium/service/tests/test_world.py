@@ -20,6 +20,7 @@ from aquarium.service.world.animals import wrap
 from aquarium.service.world.cast import Cast
 from aquarium.service.world.programme import GAPS_MIN, QUIET_S, Programme
 from aquarium.service.world.runner import WorldRunner
+from aquarium.service.world.school import ESCAPE
 from aquarium.service.world.sim import DT, World
 from aquarium.service.world.streams import KINDS
 from aquarium.service.world.terrain import Terrain, stand_in
@@ -90,7 +91,7 @@ def watch(w: World, seconds: float, events) -> dict:
             both = a.active & was["active"]
             for change in (a.active & ~was["active"], was["active"] & ~a.active):
                 seen["pops"] += int(w.windows.sees(a.pos[change], 0.4 * a.L[change]).sum())
-            seen["yaw"] = max(seen["yaw"], np.abs(wrap(a.yaw - was["yaw"]))[both].max())
+            seen["yaw"] = max(seen["yaw"], np.abs(wrap(a.yaw - was["yaw"]))[both & (a.state != ESCAPE) & ~a.dart].max())
             seen["hop"] = max(seen["hop"], np.linalg.norm(a.pos - was["pos"], axis=1)[both].max())
             seen["phase"] = max(seen["phase"], ((np.mod(a.phase - was["phase"], 1.0)) / (a.f_high * dt))[both].max())
         was = dict(active=a.active.copy(), yaw=a.yaw.copy(), pos=a.pos.copy(), phase=a.phase.copy())
@@ -159,7 +160,7 @@ def test_a_shoal_holds_together_but_not_in_step(flat, kind):
             gap = cKDTree(a.pos[k]).query(a.pos[k], k=2)[0][:, 1] / a.L[k]
             rows.append((np.median(gap), np.hypot(np.cos(a.yaw[k]).mean(), np.sin(a.yaw[k]).mean()), np.ptp(a.rate[k])))
     gap, together, turning = np.mean(rows, 0)
-    assert abs(gap / p.spacing - 1) < 0.25 and 0.75 < together < 0.999
+    assert 0.6 < gap < 1.3 and 0.6 < together < 0.999       # lengths to the nearest (Sosna 2019: 1.23 calm, 0.68 alarmed)
     assert turning > 0.05                           # at any moment some turn and some do not
 
 
@@ -169,7 +170,11 @@ def test_a_fright_sends_the_shoal_into_the_coral_and_it_comes_back_slowly(flat):
         w.step()
     before = w.terrain.sample(w.animals.pos)[0]
     assert w.event("startle")
-    k = np.flatnonzero(w.brain.alarm)
+    hit = np.zeros(w.cast.n, bool)
+    for n in range(90):                             # it runs through them from one end
+        w.step()
+        hit |= w.animals.state == ESCAPE
+    k = np.flatnonzero(hit)
     assert len(k) > 20
     high = []
     for n in range(60 * 45):
@@ -177,6 +182,33 @@ def test_a_fright_sends_the_shoal_into_the_coral_and_it_comes_back_slowly(flat):
         if n % 60 == 59:
             high.append(w.terrain.sample(w.animals.pos[k])[0].mean() / before[k].mean())
     assert min(high[:4]) < 0.5 and high[4] < 0.85 and max(high[25:]) > 0.75
+
+
+def test_a_school_opens_round_a_shark_and_closes_behind_it(flat):
+    """Nobody is told to: each flees the shark's body and copies its neighbours. A shark swum through the middle of a school."""
+    w = World("", 4, terrain=flat)
+    w.programme.next = {k: math.inf for k in EVENTS}
+    assert w.event("fusiliers")
+    p, a = w.passes[0], w.animals
+    for n in range(9 * 60):
+        w.step()
+    k = p.i[a.active[p.i]]
+    spread = lambda: np.percentile(np.linalg.norm(a.pos[k] - np.median(a.pos[k], axis=0), axis=1), 90)      # noqa: E731
+    shark, before, middle = w.cast.slots("reef_shark")[0], spread(), np.median(a.pos[k], axis=0)
+    way = np.array([1.0, 0.0, 0.0])
+    a.place(np.array([shark]), middle - 3.5 * way, math.pi / 2, 0.8)
+    a.steered[shark], a.pace[shark] = True, 0.8
+    fled, nearest, wide = np.zeros(w.cast.n, bool), 9.0, 0.0
+    for n in range(9 * 60):
+        w.step()
+        fled |= a.state == ESCAPE
+        nearest, wide = min(nearest, np.linalg.norm(a.pos[k] - a.pos[shark], axis=1).min()), max(wide, spread())
+    assert fled[k].mean() > 0.3 and nearest > 0.4 and wide > 1.15 * before
+    a.active[shark] = False
+    for n in range(15 * 60):
+        w.step()
+    k = k[a.active[k]]
+    assert (a.state[k] == ESCAPE).mean() < 0.05 and spread() < 1.5 * before
 
 
 def test_the_fish_ride_the_swell_that_is_sent():
@@ -206,7 +238,7 @@ class FakeWorld:
         self.night = SimpleNamespace(level=0.0, visits=dict.fromkeys(EVENTS, 1))
 
 
-@pytest.mark.parametrize("kind", ["shark", "surgeonfish", "fusiliers"])
+@pytest.mark.parametrize("kind", list(KINDS))
 def test_a_visit_ends(flat, kind):
     """One that circles a point of its route would keep every other visitor away for good."""
     w = World(None, 5, terrain=flat)
