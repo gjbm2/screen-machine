@@ -51,6 +51,8 @@ class World:
             self.programme.step()
             self.night.step()
         self.school.step()
+        if self.tick % 30 == 4:
+            b.clouds()
         self.passes = [p for p in self.passes if p.steer(self)]
         ways = a.aim - a.base
         there = a.go & ((ways ** 2).sum(1) < (0.02 + 0.25 * a.L + 0.04 * a.v) ** 2)

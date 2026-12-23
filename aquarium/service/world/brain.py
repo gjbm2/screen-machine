@@ -38,6 +38,7 @@ class Brain:
         self.place = np.zeros(n, int)
         self.lift = [Drift(rng, rng.uniform(240, 420)) for _ in self.groups]
         self.mood = [Drift(rng, rng.uniform(70, 150)) for _ in self.groups]
+        self.ease, self.middle = np.full(len(self.groups), 0.6), np.zeros((len(self.groups), 3))     # how bold each cloud is
         self._settle_everyone()
 
     # ------------------------------------------------------------------ at the start
@@ -73,7 +74,7 @@ class Brain:
             self.place[i] = rng.permutation(m)[: len(i)]
             self.taken[g] = np.isin(np.arange(m), self.place[i])
             at = self.places[g][self.place[i]]
-            self.home[i] = at
+            self.home[i], self.middle[g] = at, at.mean(0)
         elif s["controller"] == "anemone":
             self.home[i] = home["pos"]
             at = home["pos"] + self._dome(home["radius"], len(i))
@@ -160,11 +161,25 @@ class Brain:
         if "under" in s:
             until, way, middle = self.shift.get(g, (0, 0, 0))
             return self.home[i] if until < w.t else middle + 0.8 * (self.home[i] - middle) + way
-        lift = (0.35 + 0.9 * self.lift[g](w.t)) * self.rise[i] ** 2 * 0.45 * s["height"][1]
-        at = self.home[i] + [0, lift, 0]
+        ease = self.ease[g]
+        lift = (0.35 + 0.9 * self.lift[g](w.t)) * self.rise[i] ** 2 * 0.65 * s["height"][1] * ease
+        at = self.middle[g] + (self.home[i] - self.middle[g]) * [0.78 + 0.34 * ease, 1, 0.78 + 0.34 * ease] + [0, lift, 0]
         d, n = w.terrain.sample(at)
         low = 0.5 * w.animals.L[i] + s["height"][0] * 0.5
         return at + n * (max(low, d * (1 - 0.33 * w.school.shy[i])) - d)
+
+    def clouds(self) -> None:
+        """Every half second: plankton eaters rise and spread while all is calm, a minute or so of it, and draw in at once, down
+        and together, when some of them are uneasy (Hobson)."""
+        w, a = self.w, self.w.animals
+        for g in self.places:
+            i = self.groups[g]
+            bold = max(0.0, 1 - 3.0 * float(a.alarm[i].mean()) - 0.7 * float(w.school.shy[i].mean()))
+            was = self.ease[g]
+            self.ease[g] += (bold - was) * (0.25 if bold < was else 0.012)
+            if bold < was - 0.25 and "under" not in w.cast.species[w.cast.sp[i[0]]]:
+                k = i[(self.mode[i] == ROAM) | (self.mode[i] == HOLD)]             # they need not think about it for long
+                self.until[k] = np.minimum(self.until[k], w.t + w.rng.uniform(0, 1.5, len(k)))
 
     def _hover(self, i, s) -> None:
         w, a, rng = self.w, self.w.animals, self.w.rng
