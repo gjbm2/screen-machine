@@ -60,6 +60,26 @@ Where this section and the ones below disagree, this one is right.
   worker in 30 s": the great hall's and bonfire's builds take ~90 s). Build them first: every fireplace for 20 frames
   at 4K on the card (as `warm.py` did here), then restart stream, then cue.
 - `tools/fire/rate_check.py` takes the new `_fit_hz` signature.
+- **No more 10 s at 30 fps (6fd6ef39e).** Live, the scene dropped to every other frame for ~10 s at each start and twice in
+  9 minutes. Causes: the fire's own making (first two seconds) and its rate fitting were judged as running cost, and a
+  pair of renders a little over the line halved the rate at once. Now: a fire marks its first 120 frames and its
+  fitting as not its running cost (`long_frames`, `fitting`), and layers halves the rate only when a scene is over the
+  line for 1 s, or at once when far over it (1.4 x). Test: `test_a_scene_a_little_over_the_line_for_a_moment_is_not_slowed`.
+- **The shadows move more (02943152d).** `SHADOW_SWING` 2 -> 6. Measured with a still-free check (each surround pixel
+  against its own mean over 4 s, the flames' own pixels left out): the great hall's light had been an even pulse (its
+  level swinging 15 % together, 9 % about the room); at 6 the moving part is 12 %, the pulse the same; Victorian 11 -> 12 %;
+  bonfire and hearth already moved more than they pulsed. No cost (a number in phi).
+- **Still wrong, 23 Dec early morning:**
+  - The great hall's walls read lit evenly to the corners. Not the room's fill or bounce (both off: no change). The
+    fire's light does fall off (2 x from beside the fire to the top corner), but the soot ring round a point low behind
+    the fire makes the near wall half as light as the top, which undoes it. Moving the soot up over the fire (where smoke
+    goes) was tried and changed little at that ring's reach; the next try is a smaller, higher soot patch and a steeper
+    light fall-off for the big room.
+  - The great hall fits at 120 steps, not 180: a step is 1.6 ms there (lf_scb_r 0.5 ms of it, already halved by its
+    quiet-air short cut), so 180 would need ~15 ms live. 120 is a designed rate (the physics is rate-matched), not a cut.
+  - The hearth's new brick (mats 26/27) is not yet seen by the owner. At 1:1 the pale mortar reads as flat paint with
+    noise-ragged edges, flush with the faces; if he still calls it CGI, recess the joint (shadowed under the brick
+    above, lit on the lower lip by the low fire) and round the arrises.
 
 ## Laptop, 22 Dec, afternoon: what changed there (merged with PC22's morning commit)
 
