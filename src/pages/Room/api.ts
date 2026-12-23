@@ -302,9 +302,10 @@ export class RoomApi {
     );
   }
 
-  /** Every setting of the scene on a live screen: the renderer's own page (stream_service/static/scene-settings.html). */
-  sceneSettingsUrl(screenId: string): string {
-    return `${this.baseUrl}/renderer/static/scene-settings.html?screen=${encodeURIComponent(screenId)}`;
+  /** Every setting of the scene on these live screens, for all of them or one at a time: the renderer's own page
+   *  (stream_service/static/scene-settings.html). */
+  sceneSettingsUrl(screenIds: string[]): string {
+    return `${this.baseUrl}/renderer/static/scene-settings.html?screens=${screenIds.map(encodeURIComponent).join(",")}`;
   }
 
   /** The PC's load and the live screens' frame rates, for the header's "PC busy" (GET /renderer/api/diag and

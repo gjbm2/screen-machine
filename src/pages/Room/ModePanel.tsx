@@ -199,7 +199,7 @@ function RoomScene({
       {error && <Notice tone="bad">{error}</Notice>}
       {room.scene && (
         <div className="-mx-2 -mb-1 flex items-center justify-between">
-          <a href={api.sceneSettingsUrl(room.members[0].id)} target="_blank" rel="noopener" data-testid="all-settings" className={FOOT_CLASS}>
+          <a href={api.sceneSettingsUrl(room.members.map((m) => m.id))} target="_blank" rel="noopener" data-testid="all-settings" className={FOOT_CLASS}>
             <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden /> All settings
           </a>
           {rows && ss.differs.size > 0 && (

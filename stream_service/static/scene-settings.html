@@ -9,7 +9,7 @@
   :root { color-scheme: dark; --bg:#141210; --panel:#1d1a17; --line:#2e2925; --text:#ece6df; --dim:#9a9087; --hot:#ff9a3c; }
   * { box-sizing: border-box; }
   body { margin:0; background:var(--bg); color:var(--text); font:14px/1.35 system-ui, sans-serif; }
-  header { position:sticky; top:0; z-index:2; display:flex; gap:10px; align-items:center; padding:10px 14px;
+  header { position:sticky; top:0; z-index:2; display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:10px 14px;
            background:var(--bg); border-bottom:1px solid var(--line); }
   header h1 { font-size:15px; margin:0; font-weight:600; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   header h1 small { color:var(--dim); font-weight:400; margin-left:8px; }
@@ -42,29 +42,39 @@
   .tick { display:flex; gap:5px; align-items:center; white-space:nowrap; cursor:pointer; }
   .tick input { accent-color:var(--hot); margin:0; }
   #state.bad { color:#ff6b5a; }
-  @media (max-width:640px) { header { flex-wrap:wrap; } header h1 { flex:1 0 100%; } main { grid-template-columns:1fr; } }
+  nav { flex:1 0 100%; display:flex; gap:6px; }
+  nav[hidden] { display:none; }
+  nav button { flex:0 1 auto; min-height:36px; }
+  nav button[aria-pressed=true] { background:var(--hot); border-color:var(--hot); color:#141210; font-weight:600; }
+  .row.split label::before { content:"\2260\00a0"; color:var(--hot); }
+  @media (max-width:640px) { nav button { flex:1 1 0; padding:5px 4px; } header h1 { flex:1 0 100%; } main { grid-template-columns:1fr; } }
 </style>
 </head>
 <body>
 <header>
   <h1 id="title">Scene settings</h1>
   <span id="state"></span>
-  <select id="screens" hidden></select>
   <label class="tick"><input type="checkbox" id="fps"> FPS</label>
   <button id="copy">Copy changes</button>
   <button id="reset">Reset all</button>
+  <nav id="screens" aria-label="Which screen" hidden></nav>
 </header>
 <main id="main"></main>
 <script>
 // The live settings of the scene playing on a screen, as sliders (owner, 21 Dec: "expose controls ... play with
 // params and see effect in real time").  Served by the renderer, opened through the room's door:
-//   http://<host>:8700/renderer/static/scene-settings.html?screen=<id>   (the Room page's "All settings" opens it)
-// It reads the room's status for the screen's session, the renderer's catalogue for the scene's settings, and sends
+//   http://<host>:8700/renderer/static/scene-settings.html?screens=<id>,<id>   (the Room page's "All settings" opens it)
+// The buttons say which screen the sliders address (owner, 23 Dec: "you need a way to configure which I'm addressing"):
+// all of those showing the same scene, where it starts, or one. ?screen=<id> starts on that one, among every live screen.
+// It reads the room's status for the screens' sessions, the renderer's catalogue for the scene's settings, and sends
 // each change to the room (PATCH /api/v1/screens/<id>/live), which is what the Room page's Scene settings does.
 // Over https the room's door is under /rs, so both addresses come from this page's own path.
 const rend = location.pathname.replace(/\/static\/.*$/, ""), room = location.origin + rend.replace(/\/renderer$/, "");
 const q = new URLSearchParams(location.search);
-let screen = q.get("screen"), scene = null, source = null, schema = {}, preset = {}, values = {}, rows = {};
+const asked = (q.get("screens") || "").split(",").filter(Boolean), ALL = "*";
+let want = asked.length ? ALL : q.get("screen");        // the button pressed: ALL or a screen
+let targets = [], sessions = {}, vals = {};             // the screens addressed; screen -> its session; screen -> its settings
+let scene = null, source = null, schema = {}, preset = {}, values = {}, rows = {};
 let pending = {}, timer = null, busy = false, touched = 0, fold = null;
 const $ = id => document.getElementById(id);
 const j = async (url, opt) => { const r = await fetch(url, opt); if (!r.ok) throw new Error(r.status + " " + url); return r.json(); };
@@ -75,26 +85,39 @@ const fmt = (k, v) => { const st = schema[k]["x-ui"]?.step ?? 0.01, span = schem
 
 function send() {
   if (busy || !Object.keys(pending).length) return;
-  const params = pending; pending = {}; busy = true;
-  j(`${room}/api/v1/screens/${screen}/live`, { method: "PATCH", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ params }) })
+  const out = pending; pending = {}; busy = true;        // screen -> its changes
+  Promise.all(Object.entries(out).map(([id, params]) =>
+    j(`${room}/api/v1/screens/${id}/live`, { method: "PATCH", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ params }) })))
     .then(() => say(""), e => say(String(e.message || e), true))
     .finally(() => { busy = false; if (Object.keys(pending).length) timer = setTimeout(send, 120); });
+}
+const queue = (k, v) => { for (const id of targets) (pending[id] ??= {})[k] = v; };
+const held = (id, k) => vals[id]?.[k] ?? dflt(k);
+const alike = (k, a, b) => Array.isArray(schema[k].enum) ? a === b : Math.abs(a - b) <= 1e-6;
+/** Moved: not the scene's own on some screen addressed. Split: they differ from each other. */
+function paint(k) {
+  rows[k].row.classList.toggle("moved", targets.some(id => !same(k, held(id, k))));
+  const split = targets.some(id => !alike(k, held(id, k), held(targets[0], k)));
+  rows[k].row.classList.toggle("split", split);
+  rows[k].row.title = split ? "Different on each screen. Moving it sets them all" : "";
 }
 const same = (k, v) => Array.isArray(schema[k].enum) ? v === dflt(k) : Math.abs(v - dflt(k)) <= 1e-6;
 function set(k, v, quiet) {
   if (rows[k].sel) {
     values[k] = v; if (document.activeElement !== rows[k].sel) rows[k].sel.value = v;
-    rows[k].row.classList.toggle("moved", !same(k, v));
-    if (!quiet) { mark(); pending[k] = v; touched = Date.now(); clearTimeout(timer); timer = setTimeout(send, 120); }
+    if (!quiet) for (const id of targets) (vals[id] ??= {})[k] = v;
+    paint(k);
+    if (!quiet) { mark(); queue(k, v); touched = Date.now(); clearTimeout(timer); timer = setTimeout(send, 120); }
     return;
   }
   const p = schema[k]; v = Math.min(p.maximum, Math.max(p.minimum, Number(v)));
   values[k] = v; const r = rows[k];
   if (document.activeElement !== r.range) r.range.value = v;
   if (document.activeElement !== r.num) r.num.value = fmt(k, v);
-  r.row.classList.toggle("moved", Math.abs(v - dflt(k)) > 1e-6); if (!quiet) mark();
-  if (!quiet) { pending[k] = v; touched = Date.now(); clearTimeout(timer); timer = setTimeout(send, 120); }
+  if (!quiet) for (const id of targets) (vals[id] ??= {})[k] = v;
+  paint(k); if (!quiet) mark();
+  if (!quiet) { queue(k, v); touched = Date.now(); clearTimeout(timer); timer = setTimeout(send, 120); }
 }
 function build() {
   const groups = new Map();
@@ -121,7 +144,8 @@ function build() {
       const p = schema[k], row = document.createElement("div"); row.className = "row";
       if (p.type === "boolean") {          // a momentary action (put a log on): true, then false again
         const b = Object.assign(document.createElement("button"), { textContent: p["x-ui"]?.label || k, title: k });
-        b.onclick = () => { pending[k] = true; send(); setTimeout(() => { pending[k] = false; send(); }, 600); };
+        b.onclick = () => { queue(k, true); send(); const to = [...targets];
+          setTimeout(() => { for (const id of to) (pending[id] ??= {})[k] = false; send(); }, 600); };
         row.classList.add("act"); row.append(b); box.append(row); continue;
       }
       const lab = document.createElement("label"); lab.textContent = p["x-ui"]?.label || k; lab.title = k;
@@ -151,48 +175,72 @@ function mark() {
   fold.textContent = `${$("main").classList.contains("open") ? "▾" : "▸"} ${fold.dataset.name} · ${all}`;
   if (moved) fold.append(Object.assign(document.createElement("b"), { textContent: `${moved} changed` }));
 }
+const nameOf = ses => typeof ses.current_scene === "string" ? ses.current_scene : (ses.current_scene?.name || ses.scene);
+function buttons(st, ids, together) {
+  const nav = $("screens"), all = ids.length === 2 ? "Both screens" : `All ${ids.length} screens`;
+  const list = [...(together ? [[ALL, all]] : []), ...ids.map(id => [id, st.screens[id].name || id])];
+  const on = targets.length > 1 ? ALL : targets[0], key = JSON.stringify([list, on]);
+  nav.hidden = ids.length < 2;
+  if (nav.dataset.key === key) return;
+  nav.dataset.key = key; nav.textContent = "";
+  for (const [id, text] of list) {
+    const b = Object.assign(document.createElement("button"), { type: "button", textContent: text });
+    b.dataset.to = id; b.setAttribute("aria-pressed", id === on);
+    b.onclick = () => { want = id; turn++; apply(true); };            // at once, from what the last look read
+    nav.append(b);
+  }
+}
+let turn = 0, seen = null, cat = null;                   // seen: the last look: {st, ids, on: screen -> its session as read}
 async function load(first) {
+  const mine = ++turn;                                   // a later load (another button) overtakes this one
   try {
     const st = await j(`${room}/api/v1/status`);
-    const ids = Object.keys(st.screens || {}).filter(id => st.screens[id].observed?.session);
-    if (!screen || !st.screens[screen]) screen = ids[0];
-    const sel = $("screens"); sel.hidden = ids.length < 2;
-    if (sel.options.length !== ids.length) { sel.textContent = ""; for (const id of ids) sel.add(new Option(id, id)); }
-    sel.value = screen;
-    const sid = screen && st.screens[screen].observed?.session;
-    if (!sid) { say("no live scene on this screen", true); return; }
-    const ses = await j(`${rend}/api/sessions/${sid}`);
-    live = sid;
-    if (Date.now() - fpsT > 3000) $("fps").checked = !!ses.hud?.fps;
-    const now = typeof ses.current_scene === "string" ? ses.current_scene : (ses.current_scene?.name || ses.scene);
-    if (now !== scene || first) {
-      const cat = await j(`${rend}/api/catalog`);
-      const pre = cat.presets.scenes[now] || {};
-      const src = cat.sources.find(s => s.name === (pre.source || now));
-      if (!src) { say(`no settings known for ${now}`, true); return; }
-      const key = JSON.stringify(src.schema.properties);
-      if (key !== JSON.stringify(schema) || now !== scene) {
-        scene = now; source = src.name; schema = src.schema.properties; preset = pre.params || {}; values = {};
-        $("title").innerHTML = ""; $("title").append(pre.label || src.label || now);
-        const sm = document.createElement("small"); sm.textContent = `${screen} · ${now}`; $("title").append(sm);
-        build();
-      }
-    }
-    if (Date.now() - touched > 3000 && !busy)
-      for (const [k, v] of Object.entries(ses.scene_params || {})) if (rows[k] && typeof v === (rows[k].sel ? "string" : "number")) set(k, v, true);
-    if ($("state").className !== "bad") say("");
+    const ids = Object.keys(st.screens || {}).filter(id => st.screens[id].observed?.session && (!asked.length || asked.includes(id)));
+    const got = await Promise.all(ids.map(id => j(`${rend}/api/sessions/${st.screens[id].observed.session}`)));
+    if (mine !== turn) return;
+    if (!ids.length) { targets = []; say("no live scene on this screen", true); return; }
+    const on = Object.fromEntries(ids.map((id, i) => [id, got[i]]));
+    if (first || ids.some(id => !cat?.presets.scenes[nameOf(on[id])])) cat = await j(`${rend}/api/catalog`);
+    if (mine !== turn) return;
+    seen = { st, ids, on };
+    apply(first);
   } catch (e) { say(String(e.message || e), true); }
 }
-let live = null, fpsT = 0;
+function apply(first) {
+  const { st, ids, on } = seen;
+  const together = asked.length > 0 && ids.length > 1 && new Set(ids.map(id => nameOf(on[id]))).size === 1;
+  const next = want === ALL && together ? ids : [ids.includes(want) ? want : ids[0]];
+  const fresh = first || String(next) !== String(targets) || nameOf(on[next[0]]) !== scene;
+  targets = next;
+  sessions = Object.fromEntries(ids.map(id => [id, st.screens[id].observed.session]));
+  buttons(st, ids, together);
+  if (Date.now() - fpsT > 3000) $("fps").checked = targets.every(id => on[id].hud?.fps);
+  const recent = Date.now() - touched <= 3000 || busy;   // our own changes, which this look may not have read yet
+  if (fresh) {
+    const now = nameOf(on[targets[0]]), pre = cat.presets.scenes[now] || {};
+    const src = cat.sources.find(s => s.name === (pre.source || now));
+    if (!src) { say(`no settings known for ${now}`, true); return; }
+    if (now !== scene) vals = {};
+    scene = now; source = src.name; schema = src.schema.properties; preset = pre.params || {};
+    $("title").textContent = pre.label || src.label || now;
+    $("title").append(Object.assign(document.createElement("small"), { textContent: now }));
+  }
+  if (!recent) vals = {};
+  for (const id of ids) vals[id] ??= { ...on[id].scene_params };
+  const theirs = vals[targets[0]];
+  if (fresh) { values = Object.fromEntries(Object.entries(theirs).filter(([k]) => k in schema)); build(); say(""); return; }
+  if (!recent) for (const [k, v] of Object.entries(theirs)) if (rows[k] && typeof v === (rows[k].sel ? "string" : "number")) set(k, v, true);
+  mark();
+  if ($("state").className !== "bad") say("");
+}
+let fpsT = 0;
 $("fps").onchange = async e => {
-  fpsT = Date.now();
-  if (!live) return;
-  try { await j(`${rend}/api/sessions/${live}`, { method: "PATCH", headers: { "content-type": "application/json" },
-                                                  body: JSON.stringify({ hud: e.target.checked ? "fps" : false }) }); }
+  fpsT = Date.now(); const hud = e.target.checked ? "fps" : false;
+  try { await Promise.all(targets.map(id => j(`${rend}/api/sessions/${sessions[id]}`, { method: "PATCH",
+          headers: { "content-type": "application/json" }, body: JSON.stringify({ hud }) }))); }
   catch (err) { say(String(err.message || err), true); }
 };
-$("screens").onchange = e => { screen = e.target.value; scene = null; load(true); };
-$("reset").onclick = () => { for (const k of Object.keys(rows)) if (!same(k, values[k])) set(k, dflt(k)); };
+$("reset").onclick = () => { for (const k of Object.keys(rows)) if (targets.some(id => !same(k, held(id, k)))) set(k, dflt(k)); };
 $("copy").onclick = () => {
   const ch = Object.fromEntries(Object.keys(rows).filter(k => !same(k, values[k])).map(k => [k, rows[k].sel ? values[k] : Number(fmt(k, values[k]))]));
   navigator.clipboard.writeText(`${scene} ${JSON.stringify(ch)}`).then(() => say("copied"), () => say(JSON.stringify(ch)));
