@@ -12,6 +12,7 @@ import smconfig
 
 REPO = smconfig.REPO_ROOT
 SCENE_DIR = REPO / "aquarium" / "scene"
+PRIORITIES = ("BelowNormal", "Normal", "AboveNormal")
 EXHIBITS = {"reef": "/Game/Aquarium/Reef"}          # exhibit -> the engine's map
 
 
@@ -33,6 +34,7 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--quality", choices=list(quality()), default="laptop", help="which settings of unreal/Python/aq_quality.py")
     ap.add_argument("--bitrate-mbps", type=float, default=120.0)
     ap.add_argument("--idle-s", type=float, default=600.0, help="stop the engine this long after the last viewer")
+    ap.add_argument("--priority", choices=PRIORITIES, default="BelowNormal", help="the engine's, on Windows' processor")
     ap.add_argument("--start-s", type=float, default=300.0, help="give up on a start after this long")
     ap.add_argument("--eye-strength", type=float, default=0.5, help="0: each screen straight on; 1: the true shared eye")
     ap.add_argument("--cvar", action="append", default=[], metavar="NAME=VALUE", help="engine console variable, at start-up")

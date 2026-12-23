@@ -48,7 +48,7 @@ class Service:
         self.link = Link(self)
         self.link.stranger_at = self.started                    # a leftover engine calls within a second or so
         self.proc = EngineProcess(self._command, smconfig.state("logs", "aquarium_engine.log"), on_quit=self._quit,
-                                  on_exit=self._exited)
+                                  on_exit=self._exited, priority=opts.priority)
         self.sup = Supervisor(self.proc, self._missing, idle_s=opts.idle_s, start_s=opts.start_s)
         self.world: WorldRunner | None = None
         self.sent_epoch: int | None = None                      # the roster the engine has

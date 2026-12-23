@@ -6,7 +6,8 @@ builders work at once in one working tree. The goal, the owner's words: "really 
 **Live picture first.** The owner uses this PC and watches devtest.
 - Never restart or stop: the aquarium service, stream, room, Flask. Never run `aquarium.tools.publish`. Never change a screen or a mode. The lead does those.
 - Never use the RTX 4060 (nvidia-smi 0, Unreal adapter 0, CUDA 0). GPU work goes on the **P4000** (Unreal adapter 1, `CUDA_VISIBLE_DEVICES=1`).
-- Processor: `nice -n 19`, two processes at a time at most, `OMP_NUM_THREADS=1`. The live world has to finish a step every 16.7 ms.
+- Processor: start everything heavy with `taskset -c 14-19 nice -n 19`, `OMP_NUM_THREADS=1`, one process at a time (two at most). All the builders share those six cores;
+  the rest belong to the live picture, the house and the owner. The live world has to finish a step every 16.7 ms.
 - Before a render or other GPU job: `curl -s 127.0.0.1:8702/api/state`. If a session is live on north-screen or south-screen, don't start it; do code instead.
 - Memory is short (about 12 GB free with everything running): one Unreal build session, ever.
 - Never contact any device in the house. Tests are cut off from it by `smconfig/isolate.py`; don't work round that.

@@ -240,8 +240,9 @@ class EngineProcess:
     found by its -SMRun value, which only an engine we started has."""
 
     def __init__(self, command: Callable[[], tuple[list[str], Path, str]], log_file: Path, *,
-                 on_quit: Callable[[], None], on_exit: Callable[[str], None]):
+                 on_quit: Callable[[], None], on_exit: Callable[[str], None], priority: str = "BelowNormal"):
         self.command, self.log_file, self.on_quit, self.on_exit = command, log_file, on_quit, on_exit
+        self.priority = priority                        # Windows' word for it (PRIORITIES in config.py)
         self.alive, self.pid = False, None
         self.proc: asyncio.subprocess.Process | None = None
         self.task: asyncio.Task | None = None
@@ -276,7 +277,7 @@ class EngineProcess:
             self.pid = self.proc.pid
             log.info("engine started: run %s, pid %s, output in %s", run, self.pid, self.log_file)
             if on_windows:
-                helper = asyncio.create_task(self._lower_priority(run))
+                helper = asyncio.create_task(self._set_priority(run))
             code = await self.proc.wait()
             how = f"exit {code}"
             if on_windows and code != 0:
@@ -290,11 +291,11 @@ class EngineProcess:
         log.info("engine ended: %s", how)
         self.on_exit(how)
 
-    async def _lower_priority(self, run: str) -> None:
+    async def _set_priority(self, run: str) -> None:
         for wait in (1, 3, 10):
             await asyncio.sleep(wait)
-            if pid := await _windows(run, "(Get-Process -Id $_.ProcessId).PriorityClass = 'BelowNormal'"):
-                log.info("engine is Windows pid %s, below normal priority", pid)
+            if pid := await _windows(run, f"(Get-Process -Id $_.ProcessId).PriorityClass = '{self.priority}'"):
+                log.info("engine is Windows pid %s, priority %s", pid, self.priority)
                 return
         log.warning("the engine was not found on Windows: its priority is unchanged")
 
