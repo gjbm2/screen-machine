@@ -1,5 +1,7 @@
 # The aquarium: where it stands
 
+**Start here after a restart: [RESUME.md](RESUME.md)** (23 Dec, 23:00: what is live, what was half done, the order).
+
 23 Dec 2026, 21:30, PC22. The reef came from the laptop that evening and is live in the Lab. One lead session runs it, with several builders. When a builder's note
 is used up, delete it; when they all are, delete this folder and its line in CLAUDE.md.
 
