@@ -13,6 +13,54 @@ left as written: where the two disagree, the PC22 section is right.** The job is
 judged the result. (He entered Fireside on north and south on 22 Dec, 07:58; what he said then, and what was done
 about it, is the first section below.)
 
+## PC22, 23 Dec, night: live shadows, hearth brick, the budget at 180, the stove and the hanging fireplace
+
+The owner left the console at about 01:00 and asked for the shadows, real brick and the budget ("go at it hammer and
+tongs. we don't want to compromise on the verisimilitude ... cut things that aren't relevant or visible"; "1920 I
+think is a fair compromise ... we need to get everything on the P4000 at that resolution -- incl. the new shadows").
+Where this section and the ones below disagree, this one is right.
+
+- **Live shadows.** The flames' light was seven fixed balls whose shadows were baked at set-up: no shadow edge moved,
+  and bars, posts and fire-dog feet cast almost nothing. Now `lf_chain` gathers the flame light into up to 12 live
+  sources in a box that fits itself to the flames; `lf_lvs`, `lf_lv0` and `lf_lv1` work out, per 4 x 4-pixel cell,
+  how much of it is seen past the logs and the fireplace's pieces (a third of the cells a frame: `SHADOW_LIVE_TURNS`);
+  `lf_comp` rebuilds each pixel as indirect light plus visibility x direct light (its new last argument `gi`, the
+  indirect picture; phi rows 24-99 are the sources, the cell map starts at row 100). The embers keep a baked shadow
+  and are 10 x brighter below a grate's bottom bars: the Victorian's ash pit glows through the fret and fans light
+  onto the hearth. `LogFire._lv_view` redoes the camera-dependent part on set-up and on a zoom / shift change.
+  `lv_fp` is a copy of `fp_soft`'s shape-6 sum: change both together. Costs +0.3 to +0.7 ms.
+- **Hearth brick** (materials 26 wall, 27 floor; the hearth's own, the other fireplaces' brick untouched). What read as
+  CGI against photos of real firebacks: black lines along every joint, no soot layer, an even noise-filter lumpiness,
+  bright pasted-on broken corners, rows of pits. Now: shallow worn joints with the pointing smeared over them, one
+  batch of pale lime mortar, colour varying within a face, ragged soot clouds at several scales (black above the fire,
+  burnt clean low behind it, ash on the lowest courses). +0.1 ms. References and before/after:
+  `C:\Users\Greg\Pictures\log-fire\bricks2\dec23_*`. Still wrong: the wall is lit almost evenly to its corners (real
+  ones fall to near black: the lift and room fill in lf_comp), the courses are perfectly regular, the soot is smooth at
+  1:1 where real soot is feathered.
+- **The budget.** At 1920 inside a 4K frame on the P4000 the fire was held to 120 steps a second (rate_check: 120 fails
+  on the Victorian, the palace and the bonfire; 180 passes all five). Two cuts, no physics given up:
+  `JACOBI` 20 -> 8 (the coarse grid already does the long wavelengths; measured with `ab.py`-style A/B at 180 steps,
+  fuel frozen, all five: every flame and gas statistic within run-to-run noise, the flow 1.4-1.5 x as divergent,
+  nothing to see side by side; 0.6-0.9 ms), and the room air's swirl worked out once a frame (`lf_rturb`), not at each
+  step (its inputs are constant through a frame; 0.15 ms). Not worth it, measured: skipping empty air in blocks (only
+  16-35 % of blocks are safely empty once the gas's travel is allowed for), the source path loop (0.03 ms).
+  Live on devtest with everything in, 03:15-03:22, render p50 / p95 ms, all at 60 fps: hearth 11.6 / 13.1, great hall
+  12.0 / 13.4, palace 11.8 / 13.0, bonfire 11.8 / 13.1, Victorian 11.4 / 12.5, stove 11.4 / 12.6, hanging 11.2 / 12.4.
+  The fire fits its own rate (`_fit_hz`): most picked 180; the hearth stepped back to 120 once when the rest of the
+  frame took more. The great hall is the tightest; `SHADOW_LIVE_TURNS = 4` is the cheapest cut if it needs room.
+- **Cross-card balancing: decided against, by measurement.** The RTX 4060 runs the whole fire at 240 steps in a median
+  6.3 ms (2.2 x the P4000, not more); two fires don't fit on it, so each card carries its own screen's fire.
+- **`scene_state.flames`** for the sound (room_service/scene_sound.py): the logs' gas now (smoothed over half a minute
+  of burning) against the brick hearth's at its default size burning well as laid (`HEARTH_GAS` 0.080). At their
+  defaults: Victorian about 0.75, palace 1.07, great hall 2.1, bonfire 1.2.
+- **The stove and the hanging fireplace** are the other PC22 session's ("Fire simulation fireplace types"), stacked
+  last in the same file: piece shapes 7-9, materials 20-25, a closed firebox that shows its flames only inside, and the
+  light a closed body hides given back to the wood. Their presets are that session's commit.
+- **Deploying a kernel change:** a first cue on a card with cold kernels fails over to art ("no answer from the render
+  worker in 30 s": the great hall's and bonfire's builds take ~90 s). Build them first: every fireplace for 20 frames
+  at 4K on the card (as `warm.py` did here), then restart stream, then cue.
+- `tools/fire/rate_check.py` takes the new `_fit_hz` signature.
+
 ## Laptop, 22 Dec, afternoon: what changed there (merged with PC22's morning commit)
 
 **The owner moved the work back to PC22 on 22 Dec, evening** ("We are going to transfer the workload to PC22"). Read

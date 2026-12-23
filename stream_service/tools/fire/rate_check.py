@@ -126,7 +126,7 @@ def layer1(lf, ctx, style, seed, rates, fuel_min=30.0, settle_s=3.0, secs=20.0, 
     def frame(dt):
         s.render(clock[0], dt, o); clock[0] += dt
 
-    s._fit_hz = lambda hz, held, dt: 240.0                    # (the approved look, to the freeze)
+    s._fit_hz = lambda hz, held, dt, *k: 240.0                    # (the approved look, to the freeze)
     n = 0
     while s.fuel_t < fuel_min * 60.0 and n < 100000:
         frame(1.0 / 60.0); n += 1
@@ -180,7 +180,7 @@ def layer1(lf, ctx, style, seed, rates, fuel_min=30.0, settle_s=3.0, secs=20.0, 
     wins = []
     for wi, lab in enumerate(labels):
         R, held = window_spec(lab)
-        s._fit_hz = lambda hz, h_, dt, R=R: R
+        s._fit_hz = lambda hz, h_, dt, *k, R=R: R
         s.t = t_freeze
         dt = (2.0 if held else 1.0) / 60.0
         ev = max(1, every // 2) if held else every               # (as many samples a second either way)
@@ -256,7 +256,7 @@ class _Mod:
 
 def forced(lf, R, rec, inst, held=False):
     class Forced(lf.LogFire):
-        def _fit_hz(self, hz, held_, dt):
+        def _fit_hz(self, hz, held_, dt, *k):
             return float(R)
 
         def render(self, t_local, dt, out):
@@ -413,7 +413,7 @@ def golden(lf, ref, ctx, style, pre=1800, frames=16):
         for kk, v in snap.items():
             put(kk, v)
         s.fs_ev = None; s.pile = StubPile(poses); s.__class__ = m.LogFire; s.k = kernels(m, s.fp)
-        s._fit_hz = lambda hz, held, dt: 240.0
+        s._fit_hz = lambda hz, held, dt, *k: 240.0
         s.rt_timed = False                               # (the re-trace by the count, not by this card's timings now)
         spar = m.LogFire.step_params.__get__(s)          # (the fuel frozen: its bins sum with float atomics)
         s.step_params = lambda dt, spar=spar: dict(spar(dt), burn_speed=0.0)
@@ -533,7 +533,7 @@ def steps(lf, ctx, style="hearth", frames=240, seed=1):
         if R is None:
             s.__dict__.pop("_fit_hz", None)                    # (its own: 240 asked, nothing held)
         else:
-            s._fit_hz = lambda hz, held, dt, R=R: R
+            s._fit_hz = lambda hz, held, dt, *k, R=R: R
         for clk, dts in (("jitter", 1.0 / 60.0 + rng.normal(0.0, 200e-9, frames)), ("2 % fast", np.full(frames, 1.02 / 60.0))):
             got = []
             for dt in dts:

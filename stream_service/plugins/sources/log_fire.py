@@ -129,7 +129,8 @@ LIVE_CREEP = 1.0e-3            # a log under this far (m) from where it is shown
                                # second, is not drawn live: the whole trace brings it (0: every 0.25 mm, as before)
 LIVE_MS = 2.0                  # what is moving but not carried or falling is drawn so many ms a frame at most (by
                                # what a sample costs on this card): a log's boxes over a few frames, not all in one
-JACOBI = 20                    # (the long wavelengths are lf_coarse's: see "the pressure across the fire")
+HEARTH_GAS = 0.080             # the brick hearth's logs' gas, burning well as laid at its default size (scene_state.flames)
+JACOBI = 8                     # (the long wavelengths are lf_coarse's: see "the pressure across the fire"; 20 until 23 Dec)
 JK = 4                         # ... taken this many to a launch (lf_jacobik)
 assert VW % 16 == 0 and VH % 16 == 0 and JACOBI % JK == 0 and (VW // 8) * (VH // 8) <= 1024
 SUB_HZ = 120.0
@@ -165,7 +166,7 @@ LUT_N = 256
 # gave a wider view less per m2 of flame: its number here keeps its fresh fire's light on its room as it was
 # (measured the same way; 1 = as the brick hearth).
 SCENE_LIGHT_K = 34.0
-SCENE_LIGHT_STYLE = {"great_hall": 0.47, "victorian": 0.85, "palace": 0.47, "bonfire": 0.60}
+SCENE_LIGHT_STYLE = {"great_hall": 0.47, "victorian": 0.85, "palace": 0.47, "bonfire": 0.60, "stove": 0.85}
 LIGHT_EASE_S = 0.025            # the firelight on the scene follows the flames' this fast (s): no one frame pumps the room
 EMBER_EASE_S = 1.0             # ... and the embers' light the fuel's glow: embers are slow
 # The picture's exposure of what the fire lights (owner, 22 Dec: "the bricks would almost always be visible when a
@@ -185,12 +186,13 @@ EMBER_EASE_S = 1.0             # ... and the embers' light the fuel's glow: embe
 GOV_KEEP, GOV_BAND, GOV_UP_S, GOV_DOWN_S, GOV_AVG_S = 0.95, 0.08, 90.0, 240.0, 60.0
 # ... the Victorian grate held at 0.9 of its start and pushed at most 2x (owner: "the Victorian fire is sensibly sized?
 # that's important"): at the hearth's 0.95 and 2.5 it grew to 1.7x its start's flame by 35 min, filling the grate.
-GOV_KEEP_AT, GOV_MAX_AT = {"victorian": 0.9}, {"victorian": 2.0}
+GOV_KEEP_AT, GOV_MAX_AT = {"victorian": 0.9, "stove": 0.9}, {"victorian": 2.0, "stove": 2.0}
 GOV_REF_AT = {}     # m over the logs: a fireplace whose fire is held at a level of its own (else GOV_KEEP of its opening)
 ADD_WOOD_AT = {}    # the share of a full lay's wood under which a log goes on whatever the flames (a fireplace kept by its stock)
 DYING_AT = 0.25     # the logs' gas against the fire as laid: under this it is raked together and lit from its bed
 LAY_VARY = 1.0                 # how unlike two lays of the same fireplace are (0: as authored, to a few mm)
-GOV_FLOOR = {"hearth": 0.13, "victorian": 0.10, "palace": 0.11, "great_hall": 0.20, "bonfire": 0.22}   # m
+GOV_FLOOR = {"hearth": 0.13, "victorian": 0.10, "palace": 0.11, "great_hall": 0.20, "bonfire": 0.22, "stove": 0.10,
+             "hanging": 0.13}   # m
 SURR_TYPICAL = 0.009   
 SURR_FOLLOW = 0.42   
 SURR_BRIGHTEST = 0.14
@@ -213,9 +215,33 @@ SHADOW_SHARE = 0.5               # how sharply the flames' light is told apart b
 SHADOW_SWING = 2.0               # how far a place's share swings from its own usual share: 1 = as the flames do; 2: twice
 #                                  as far (the flames' own swings, 0.1 to 0.8 s long, made plain; the whole light is the same)
 SHADOW_SWING_S = 4.0             # ... the usual share: over so many seconds
+# LIVE SHADOWS (owner, 23 Dec: "shadows still aren't good enough ... they don't look real yet"; 22 Dec, by a real
+# fire: "the shadows duck and dive in a random wave, but ALSO they 'shimmer' in place").  The flames' own light casts
+# no baked shadow: every frame its shadows are worked out from where the flames' light is NOW (lf_chain's windows,
+# lf_lvs, lf_lv0, lf_lv1), a cell for SHADOW_LIVE_PX pixels of the picture each way, and lf_comp multiplies by them.
+SHADOW_LIVE = 1.0                # 1 = on; 0 = off (the pre-pass bakes the seven places' shadows, as before this)
+SHADOW_LIVE_PX = 4               # a cell of the live shadows: so many of the picture's pixels each way (the kernels' LSC)
+SHADOW_LIVE_GRID = (4, 3)        # the windows over the fire, across by up: each a source (not over the kernels' LSK = 16)
+SHADOW_LIVE_BOX = 2.1            # the windows' box at its widest: so many times as wide as the fire's three low places are spread
+SHADOW_LIVE_FIT = 2.0            # ... and it follows the flames: half across = so many spreads of their light (0: always the widest)
+SHADOW_LIVE_FIT_S = 1.5          # ... over so many seconds
+SHADOW_LIVE_REDO = 12            # the cells' lists of what can shadow them are made again every so many frames (the box moves)
+SHADOW_LIVE_FIT_MIN = 0.25       # ... never smaller than this of the widest
+SHADOW_LIVE_R = 0.7              # a source's radius as a caster of shadows: this x how spread its window's light is ...
+SHADOW_LIVE_RMIN, SHADOW_LIVE_RMAX = 0.012, 0.09     # ... within these (m)
+SHADOW_LIVE_DZ = 0.035           # the sources stand at different depths of the fire: so far before and behind its middle (m)
+SHADOW_LIVE_EASE = 1.0           # the sources follow the flames as fast as the places' light does (x LIGHT_EASE_S)
+SHADOW_LIVE_TURNS = 3            # the shadows are worked out in turns: a third of the cells a frame (each cell 20 times a second); 1: all, every frame
+SHADOW_LIVE_MIN = 0.05           # a source with less than this share of a cell's light takes the others' shadow (it is not traced)
+SHADOW_LIVE_SKIP = 0.01          # a cell whose light is all but this the room's return has no shadow worked out
+SHADOW_UNDER_GLOW = 10.0         # the bed's light under a grate's bottom bars, x this (its underside, fed by the air)
+SHADOW_EMBER_R = 0.02            # the embers' light as a caster of shadows (a fret's slots): a ball this big (m; it was 0.035)
+SHADOW_LIVE_GAIN = 1.0           # the live shadows' contrast (1 = as worked out)
+SHADOW_UNDER = 0.35              # of the flames' light that comes down through a grate's bottom bars: the bed lies on them
 # (the level of the seven places' light on what is built round the fire, against the three places' that the rooms
 # were tuned by: the typical brightness as lf_meter has it, same flames, measured)
-SHADOW_LEVEL = {"hearth": 1.115, "victorian": 1.152, "palace": 1.081, "great_hall": 1.130, "bonfire": 1.548}
+SHADOW_LEVEL = {"hearth": 1.115, "victorian": 1.152, "palace": 1.081, "great_hall": 1.130, "bonfire": 1.548,
+                "stove": 1.152, "hanging": 1.115}
 # The brick hearth is looked at as a camera exposed for its flames sees it (owner, 22 Dec, of the brick hearth: "too
 # much ambient lighting; too flat"; his reference, a filmed hearth fire: the bricks lit from below by the flames,
 # falling off fast, the edges of the box near black).  Its lift is even (no knee: dim light is not brought up more
@@ -497,7 +523,7 @@ _DEFS += f"#define BEDCELL {BED_CELL!r}f\n#define FS2 {FS2}\n"
 _FP = ("KIND", "HASBACK", "Z0", "W0", "Z1", "W1", "H1", "R1", "Z2", "W2", "H2", "R2", "FY", "BEDW", "BEDZ0", "BEDZ1",
        "FOOTX", "FOOTZ", "MBACK", "MCHA", "MCHB", "MPLATE", "MFRONT", "MFLOOR", "MHEARTH", "BAND1", "MWALL", "BOUNCE",
        "NBOX", "TINT", "TINT_G", "TINT_B", "SOOT", "SOOTR", "BAND2", "MSURR",
-       "CARVED", "NIN", "NVL", "ZF", "GRIDP", "GRIDW", "GRIDT", "GLOWH", "GLOWS", "FILL", "BREACH")
+       "CARVED", "NIN", "NVL", "ZF", "GRIDP", "GRIDW", "GRIDT", "GLOWH", "GLOWS", "FILL", "BREACH", "BEDR")
 # where they start in CP; where the hearth's light back (FP_NVL x {x y z, its share of each of the three places})
 # and the pieces (ironwork, stones, a chimneypiece's marble) start; how many of each there is room for
 FP_AT, FP_VL, MAXVL, FP_BOX, MAXBOX = 8, 56, 6, 96, 72
@@ -631,26 +657,15 @@ __device__ __forceinline__ float2 vgrad(float u, float w, float e, unsigned sd) 
     return make_float2(gx, gy);
 }
 // ------------------------------------------------------------------ velocity step
-// advect, buoyancy, draught, room turbulence, crack jets, damping
+// The room air's swirl (lf_vel's "curl of a potential"): it depends only on the place and the frame's clock, so it
+// is worked out once a frame, not at each of the frame's physics steps (23 Dec), and lf_vel adds it.
 extern "C" __global__
-void lf_vel(const float2* __restrict__ va, float2* __restrict__ vb, const h4* __restrict__ sc_,
-            const float2* __restrict__ geo, const float* __restrict__ P, const float* __restrict__ pw)
+void lf_rturb(float2* __restrict__ rt, const float* __restrict__ P)
 {
-    const HR sc{sc_};
     const int x = blockIdx.x * blockDim.x + threadIdx.x, yy = blockIdx.y * blockDim.y + threadIdx.y;
     if (x >= VW || yy >= VH * NL) return;
     const int l = yy / VH, y = yy - l * VH, i = yy * VW + x;
-    const float h = P[P_H];
-    const float2 v = va[i];
     const float cx = x + 0.5f, cy = y + 0.5f;
-    float2 vm = v;
-    if (P[P_RK2] > 0.5f) vm = vbil(va, l, cx - 0.5f * h * v.x, cy - 0.5f * h * v.y);
-    float2 r = vbil(va, l, cx - h * vm.x, cy - h * vm.y);
-    const int si = (l * GH + 2 * y) * GW + 2 * x;
-    const float T = 0.25f * (sc[si].z + sc[si + 1].z + sc[si + GW].z + sc[si + GW + 1].z);
-    const float W = pw[i];                                      // the plume's warmth (lf_smoke): 0 indoors
-    r.y -= P[P_BUOY] * (T + W) * h;                             // up is -y
-    r.x += P[P_GUST0 + l] * (0.35f + 0.65f * (1.f - cy / VH)) * h;
     {                                                           // curl of a potential that drifts up and churns
         const float k = P[P_TURBK], t = P[P_TIME];
         // one pattern through the depth of the fire, each sheet a cut a little further along it: sheets 7 cm
@@ -672,8 +687,32 @@ void lf_vel(const float2* __restrict__ va, float2* __restrict__ vb, const h4* __
         const float e = 0.5f;
         const float2 gp = vgrad(px, py, e, sd), gq = vgrad(qx, qy, e, sd + 5u);
         const float dy = gp.y + 0.6f * gq.y, dx = gp.x + 0.6f * gq.x;
-        r.x += P[P_TURB] * dy * h; r.y -= P[P_TURB] * dx * h;
+        rt[i] = make_float2(P[P_TURB] * dy, -P[P_TURB] * dx);
     }
+}
+
+// advect, buoyancy, draught, room turbulence, crack jets, damping
+extern "C" __global__
+void lf_vel(const float2* __restrict__ va, float2* __restrict__ vb, const h4* __restrict__ sc_,
+            const float2* __restrict__ geo, const float* __restrict__ P, const float* __restrict__ pw,
+            const float2* __restrict__ rt)
+{
+    const HR sc{sc_};
+    const int x = blockIdx.x * blockDim.x + threadIdx.x, yy = blockIdx.y * blockDim.y + threadIdx.y;
+    if (x >= VW || yy >= VH * NL) return;
+    const int l = yy / VH, y = yy - l * VH, i = yy * VW + x;
+    const float h = P[P_H];
+    const float2 v = va[i];
+    const float cx = x + 0.5f, cy = y + 0.5f;
+    float2 vm = v;
+    if (P[P_RK2] > 0.5f) vm = vbil(va, l, cx - 0.5f * h * v.x, cy - 0.5f * h * v.y);
+    float2 r = vbil(va, l, cx - h * vm.x, cy - h * vm.y);
+    const int si = (l * GH + 2 * y) * GW + 2 * x;
+    const float T = 0.25f * (sc[si].z + sc[si + 1].z + sc[si + GW].z + sc[si + GW + 1].z);
+    const float W = pw[i];                                      // the plume's warmth (lf_smoke): 0 indoors
+    r.y -= P[P_BUOY] * (T + W) * h;                             // up is -y
+    r.x += P[P_GUST0 + l] * (0.35f + 0.65f * (1.f - cy / VH)) * h;
+    { const float2 t2 = rt[i]; r.x += t2.x * h; r.y += t2.y * h; }   // the room air's swirl (lf_rturb)
     if (P[P_PULA] > 0.f && T > 0.02f && geo[si].y >= 0.f) {
         // Puffing.  A real flame's top is pinched off and goes up as a piece, over and over: a ring of swirl born at
         // the flame's foot rides up it and necks it (Cetegen & Ahmed 1993: ~1.5 / sqrt(width) Hz).  The flicker
@@ -2046,18 +2085,24 @@ void lf_fin(const uchar4* __restrict__ src, uchar4* __restrict__ dst, const int 
 extern "C" __global__
 void lf_pre(const h4* __restrict__ E, float4* __restrict__ b, const int W, const int H,
             const h4* __restrict__ g2, const int GWd, const int GHt, const float* __restrict__ P,
-            const unsigned char* __restrict__ zd)
+            const unsigned char* __restrict__ zd, float* __restrict__ os, const int clip)
 {
     const int x = blockIdx.x * blockDim.x + threadIdx.x, y = blockIdx.y * blockDim.y + threadIdx.y;
-    if (x >= W || y >= H) return;
+    const bool in_ = x < W && y < H;                            // (every lane runs: a row of 32 is summed, below)
     float4 m = make_float4(0.f, 0.f, 0.f, 0.f);
-    float vis[NL];                                              // what is hidden behind a log glows on nothing
-    for (int l = 0; l < NL; ++l) vis[l] = 0.f;
+    float vis[NL], vcl[NL];                                     // what is hidden behind a log glows on nothing
+    for (int l = 0; l < NL; ++l) { vis[l] = 0.f; vcl[l] = 0.f; }
+    float sv = 0.f, sc = 0.f;                                   // (seen; hidden only by a closed fire's body: os)
     for (int j = 0; j < 2; ++j) for (int i = 0; i < 2; ++i) {
         const int gx = min((int)((x + 0.25f + 0.5f * i) * GWd / W), GWd - 1);
         const int gy = min((int)((y + 0.25f + 0.5f * j) * GHt / H), GHt - 1);
         const float4 g = ld4(g2[gy * GWd + gx]);
         for (int l = 0; l < NL; ++l) vis[l] += 0.25f * SLW * slice_vis(g, zl_of(l));
+        if (clip) {
+            const float4 gc = make_float4(g.x > 1.99f ? -9.f : g.x, g.y > 1.99f ? -9.f : g.y,
+                                          g.z > 1.99f ? -9.f : g.z, g.w > 1.99f ? -9.f : g.w);
+            for (int l = 0; l < NL; ++l) vcl[l] += 0.25f * SLW * (slice_vis(gc, zl_of(l)) - slice_vis(g, zl_of(l)));
+        }
     }
     #pragma unroll
     for (int l = 0; l < NL; ++l) {
@@ -2074,10 +2119,16 @@ void lf_pre(const h4* __restrict__ E, float4* __restrict__ b, const int W, const
                         + ((int)fminf(fmaxf(fx - 0.5f, 0.f), EW - 1.001f) >> 5)]) continue;     // (all nought there)
                 const float4 a = bil4(E + l * EH * EW, fx, fy, EW, EH);
                 m.x += vis[l] * a.x; m.y += vis[l] * a.y; m.z += vis[l] * a.z; m.w += vis[l] * a.w;
+                if (clip) { const float ya = 0.2126f * a.x + 0.7152f * a.y + 0.0722f * a.z; sv += vis[l] * ya; sc += vcl[l] * ya; }
             }
         }
     }
-    b[y * W + x] = make_float4(0.25f * m.x, 0.25f * m.y, 0.25f * m.z, 0.25f * m.w);
+    if (in_) b[y * W + x] = make_float4(0.25f * m.x, 0.25f * m.y, 0.25f * m.z, 0.25f * m.w);
+    if (clip) {
+        if (!in_) { sv = 0.f; sc = 0.f; }
+        for (int o = 16; o > 0; o >>= 1) { sv += __shfl_down_sync(0xffffffffu, sv, o); sc += __shfl_down_sync(0xffffffffu, sc, o); }
+        if ((threadIdx.x & 31) == 0) { atomicAdd(os, sv); atomicAdd(os + 1, sc); }
+    }
 }
 __device__ __forceinline__ void blur_cell(const float4* src, int sw, int sh, float4* dst, int W, int H, float add, int x, int y) {
     {
@@ -2104,14 +2155,34 @@ void lf_blur(const float4* src, const int sw, const int sh, float4* dst, const i
     if (x >= W || y >= H) return;
     blur_cell(src, sw, sh, dst, W, H, add, x, y);
 }
+// LIVE SHADOWS: a cell of their map is LSC x LSC pixels (the host's SHADOW_LIVE_PX); room for LSK sources; in phi:
+// LV_PAR + 0 = the windows' box in b2's cells (first column, first row, columns, rows: not whole numbers; lf_chain
+// fits it to the flames' light, slowly); + 1 = (windows across, up, the ease's ratio, 1 = on, 2 = on and gi is
+// there); + 2 = (the fire's depth, radius x spread, least radius, most); + 3 = (what of the flames' light comes
+// down through a grate's bars, the contrast, the least share that casts, 1 once eased); + 4 = the widest the box may
+// be (the host's); + 5 = (how fast the box follows, a frame; how many of the light's own spreads it is half
+// across; the least of the widest it may be; -).  LV_ST + k: a window's light, eased (x its place across the
+// screen, in screen heights; x its place down; itself; x its spread squared).  LV_SRC + 3k: a source in the scene
+// (x y z, radius), (its light, its shares of places 0 1 2), (of places 3 4 5 6).  LV_QC: 8 floats each of the
+// places' light over the sources' share of it, of a place's light no source has, and of the places' light.
+// LV_MAP: the map, a cell 4 half floats (V, the spot's depth, M, 1 if worked out).
+#define LSC 4
+#define LSK 16
+#define LV_PAR 24
+#define LV_ST 30
+#define LV_SRC 46
+#define LV_QC 94
+#define LV_MAP 100
 #define NCH 7                    // the places in the flames that light the scene (LIGHT_NCH)
 // down the mips and back up in ONE block (they are tiny); each level ends as itself plus every coarser one,
 // which is an inverse-square pool of light.  Then the fire's light: at three places for the fuel, and all of it
 // for the scene.
 extern "C" __global__ void __launch_bounds__(1024)
 lf_chain(float4* b0, float4* b1, float4* b2, float4* b3, float4* b4, float4* b5, const int* __restrict__ sz,
-         float4* phi, const float* __restrict__ P, const float* __restrict__ hs)
+         float4* phi, const float* __restrict__ P, const float* __restrict__ hs, const float* __restrict__ os)
 {
+    // (what a closed fire's body hides from the camera still heats its wood: lf_pre's os; 1 for an open fire)
+    const float ho = os[0] > 1e-9f ? fminf(1.f + os[1] / os[0], 8.f) : 1.f;
     // (the flames' light, whole over as drawn: what the picture's hollow flames lack, the wood and the room get)
     const float hr = hs[1] > 1e-6f ? fminf(fmaxf(hs[0] / hs[1], 1.f), 4.f) : 1.f;
     // (b0 > b1 > b2 were done before this, and b3 > b2 > b1 on the way back up come after it: lf_blur)
@@ -2145,12 +2216,104 @@ lf_chain(float4* b0, float4* b1, float4* b2, float4* b3, float4* b4, float4* b5,
         msh[c] = phi[16 + c].w > 0.5f ? phi[16 + c].z : -1.f;
     }
     __syncthreads();
+    // LIVE SHADOWS' sources: the flames' light in b2's cells (as lf_pre drew it and lf_blur brought it down: nothing
+    // pooled into it yet), gathered by windows over a box that overlap as tents do (every cell's light is shared
+    // among the windows round it, the shares making one): what is in each, where its middle is, how spread.  The
+    // box follows the flames: the middle of all the light in the widest box the host allows and so many of its own
+    // spreads each way, eased over most of a second, so the windows are all on the fire whatever its size.
+    // A column of the block's threads a window, each thread its own rows of the box (one thread for a window was
+    // half a millisecond on the P4000: a thread alone is slow), then the window's thread in row 1 sums them; the
+    // other sixteen columns the same for the whole light.
+    __shared__ float4 lvp[32][LSK], lvf[32][16], lvc[16];
+    __shared__ float lvg[32][16], lvd[16];
+    const bool lvon = phi[LV_PAR + 1].w > 0.5f && blockDim.y <= 32 && blockDim.x >= 32;
+    const float4 lbx = phi[LV_PAR], lgp = phi[LV_PAR + 1], lwd = phi[LV_PAR + 4];
+    const int lw2 = sz[4], lh2 = sz[5];
+    const float lasp = (float)sz[0] / (float)sz[1];
+    float luc = 0.f, lvm = 0.f;                                  // (a window's own middle: across in screen heights, down)
+    if (lvon && (int)threadIdx.x < LSK) {
+        const int k = threadIdx.x, gx = (int)lgp.x, gy = (int)lgp.y;
+        float ys = 0.f, us = 0.f, vs = 0.f, rr = 0.f;
+        if (k < gx * gy) {
+            const int kx = k % gx, ky = k / gx;
+            luc = (lbx.x + (kx + 0.5f) * lbx.z / gx) / lw2 * lasp; lvm = (lbx.y + (ky + 0.5f) * lbx.w / gy) / lh2;
+            const int i0 = max((int)floorf(lbx.x), 0), i1 = min((int)ceilf(lbx.x + lbx.z), lw2);
+            const int j0 = max((int)floorf(lbx.y), 0), j1 = min((int)ceilf(lbx.y + lbx.w), lh2);
+            for (int j = j0 + threadIdx.y; j < j1; j += blockDim.y) {
+                const float ty = fminf(fmaxf((j + 0.5f - lbx.y) * gy / lbx.w - 0.5f, 0.f), gy - 1.f);
+                const float wy = 1.f - fabsf(ty - ky);
+                if (wy <= 0.f) continue;
+                const float dv = (j + 0.5f) / lh2 - lvm;
+                for (int i = i0; i < i1; ++i) {
+                    const float tx = fminf(fmaxf((i + 0.5f - lbx.x) * gx / lbx.z - 0.5f, 0.f), gx - 1.f);
+                    const float wx = 1.f - fabsf(tx - kx);
+                    if (wx <= 0.f) continue;
+                    const float4 e = b2[j * lw2 + i];
+                    const float ye = wx * wy * fmaxf(0.2126f * e.x + 0.7152f * e.y + 0.0722f * e.z, 0.f);
+                    const float du = (i + 0.5f) / lw2 * lasp - luc;
+                    ys += ye; us += ye * du; vs += ye * dv; rr += ye * (du * du + dv * dv);
+                }
+            }
+        }
+        lvp[threadIdx.y][k] = make_float4(us, vs, ys, rr);
+    } else if (lvon && (int)threadIdx.x < 32) {
+        const int c = threadIdx.x - 16;
+        const int i0 = max((int)lwd.x, 0), i1 = min((int)ceilf(lwd.x + lwd.z), lw2);
+        const int j0 = max((int)lwd.y, 0), j1 = min((int)ceilf(lwd.y + lwd.w), lh2);
+        float s0 = 0.f, sx = 0.f, sy = 0.f, sxx = 0.f, syy = 0.f;
+        for (int j = j0 + threadIdx.y; j < j1; j += blockDim.y)
+            for (int i = i0 + c; i < i1; i += 16) {
+                const float4 e = b2[j * lw2 + i];
+                const float ye = fmaxf(0.2126f * e.x + 0.7152f * e.y + 0.0722f * e.z, 0.f);
+                const float X = i + 0.5f - i0, Y = j + 0.5f - j0;    // (cells from the widest box's corner)
+                s0 += ye; sx += ye * X; sy += ye * Y; sxx += ye * X * X; syy += ye * Y * Y;
+            }
+        lvf[threadIdx.y][c] = make_float4(s0, sx, sy, sxx); lvg[threadIdx.y][c] = syy;
+    }
+    __syncthreads();
+    if (lvon && threadIdx.y == 1 && (int)threadIdx.x < LSK) {
+        const int k = threadIdx.x;
+        if (k < (int)lgp.x * (int)lgp.y) {
+            float ys = 0.f, us = 0.f, vs = 0.f, rr = 0.f;
+            for (int r = 0; r < (int)blockDim.y; ++r) { const float4 q = lvp[r][k]; us += q.x; vs += q.y; ys += q.z; rr += q.w; }
+            if (ys > 1e-12f) rr = fmaxf(rr - (us * us + vs * vs) / ys, 0.f);      // (the spread about the light's middle)
+            // (kept as sums about the screen's own corner: the box may move under them)
+            const float4 nw = make_float4(us + ys * luc, vs + ys * lvm, ys, rr);
+            float4 st = phi[LV_ST + k];
+            const float a = 1.f - __powf(1.f - P[P_LEASE], lgp.z);
+            if (phi[LV_PAR + 3].w < 0.5f) st = nw;
+            else { st.x += a * (nw.x - st.x); st.y += a * (nw.y - st.y); st.z += a * (nw.z - st.z); st.w += a * (nw.w - st.w); }
+            phi[LV_ST + k] = st;
+        }
+    } else if (lvon && threadIdx.y == 1 && (int)threadIdx.x < 32) {
+        const int c = threadIdx.x - 16;
+        float4 f = make_float4(0.f, 0.f, 0.f, 0.f);
+        float g = 0.f;
+        for (int r = 0; r < (int)blockDim.y; ++r) { const float4 q = lvf[r][c]; f.x += q.x; f.y += q.y; f.z += q.z; f.w += q.w; g += lvg[r][c]; }
+        lvc[c] = f; lvd[c] = g;
+    }
+    __syncthreads();
+    if (lvon && threadIdx.y == 1 && threadIdx.x == 16) {
+        const float4 fq = phi[LV_PAR + 5];
+        float s0 = 0.f, sx = 0.f, sy = 0.f, sxx = 0.f, syy = 0.f;
+        for (int c = 0; c < 16; ++c) { s0 += lvc[c].x; sx += lvc[c].y; sy += lvc[c].z; sxx += lvc[c].w; syy += lvd[c]; }
+        float4 tg = lwd;
+        if (fq.y > 0.f && s0 > 1e-9f) {
+            const float mx = sx / s0, my = sy / s0;
+            const float hx = fminf(fmaxf(fq.y * sqrtf(fmaxf(sxx / s0 - mx * mx, 0.f)), 0.5f * fq.z * lwd.z), 0.5f * lwd.z);
+            const float hy = fminf(fmaxf(fq.y * sqrtf(fmaxf(syy / s0 - my * my, 0.f)), 0.5f * fq.z * lwd.w), 0.5f * lwd.w);
+            const float cx = fminf(fmaxf(mx, hx), lwd.z - hx), cy = fminf(fmaxf(my, hy), lwd.w - hy);
+            tg = make_float4(max((int)lwd.x, 0) + cx - hx, max((int)lwd.y, 0) + cy - hy, 2.f * hx, 2.f * hy);
+        }
+        const float a = phi[LV_PAR + 3].w < 0.5f ? 1.f : fq.x;
+        phi[LV_PAR] = make_float4(lbx.x + a * (tg.x - lbx.x), lbx.y + a * (tg.y - lbx.y), lbx.z + a * (tg.z - lbx.z), lbx.w + a * (tg.w - lbx.w));
+    }
     blur_level(b5, sz[10], sz[11], b4, sz[8], sz[9], 1.f); __syncthreads();
     blur_level(b4, sz[8], sz[9], b3, sz[6], sz[7], 1.f); __syncthreads();
     if (threadIdx.x < 3 && threadIdx.y == 0)
     {
         const float4 f_ = bil4(b3, P[P_CU0 + 2 * threadIdx.x] * sz[6], P[P_CV0 + 2 * threadIdx.x] * sz[7], sz[6], sz[7]);
-        phi[threadIdx.x] = make_float4(hr * f_.x, hr * f_.y, hr * f_.z, f_.w);
+        phi[threadIdx.x] = make_float4(hr * ho * f_.x, hr * ho * f_.y, hr * ho * f_.z, f_.w);
     }     // (the fuel's radiant heat reads these)
     // What the picture is lit by: ALL the flames' light, wherever on the screen they are now, shared among NCH
     // places in the flames (phi[4..6] and phi[12..15]; where on the screen each is: phi[16 + c].xy, setup).  b4 (as
@@ -3135,10 +3298,88 @@ __device__ void voro(float x, float y, unsigned seed, float* f1, float* f2, floa
 // its radius at the foot, half its length, its radius at the top), 6 a plate standing across with upright slots
 // cut through it (an ash-pan cover's)}.  The shape's number carries what is carved on the piece, x 10 (fp_carve);
 // for a slotted plate, its slots: their pitch in mm x 100 + their width in mm.
+// The hanging fireplace's body (piece shape 8; owner, 23 Dec: "a modern hanging fireplace"): black steel turned
+// about an upright axis through (B0, B2): a lens (an ellipsoid of revolution, its middle at B1, radius B3, half
+// height B4) and a flare that leaves it without a crease and becomes the flue (radius B5) without one, upright where
+// it does (a hyperboloid's lower half: the flare's height and waist are solved from the lens's slope at the join,
+// HANG_RJ x B3 out).  Each is r^2 = c0 + c1 y + c2 y^2, so a ray meets it in a quadratic.  Its mouth, round the
+// front: HANG_PHI each side of +z, from a sill HANG_YLO x B4 under the lens's middle, HANG_H x B4 high at the
+// middle, its ends closing as cos^HANG_P.  Inside, the plane the fire lies on (y = 0) is its floor: the bed (fp_place,
+// FP_BEDR) is drawn there, and it stops light.  The flue above the waist is a plain bar of its own.  (HANG_RJ is
+// also in _hang_pieces.)
+#define HANG_RJ 0.832f
+#define HANG_PHI 1.396f
+#define HANG_YLO -0.325f
+#define HANG_H 1.20f
+#define HANG_P 0.75f
+__device__ __forceinline__ bool hang_mouth(const float x, const float y, const float z, const float Bl) {
+    if (z <= 0.f) return false;
+    const float phi = fabsf(atan2f(x, z));
+    if (phi >= HANG_PHI) return false;
+    const float ylo = HANG_YLO * Bl;
+    return y > ylo && y < ylo + HANG_H * Bl * __powf(fmaxf(cosf(1.5707963f * phi / HANG_PHI), 0.f), HANG_P);
+}
+__device__ bool fp_hang_hit(const float* __restrict__ B, const float3 o, const float3 d, const float tmax,
+                            float* tt, float3* nn)
+{
+    const float A = B[3], Bl = B[4], a = B[5];
+    const float ox = o.x - B[0], oy = o.y - B[1], oz = o.z - B[2];
+    const float rj = HANG_RJ * A, yj = Bl * sqrtf(1.f - HANG_RJ * HANG_RJ);
+    const float S = A * A * yj / (Bl * Bl), D = (rj * rj - a * a) / S, k2 = S / D, y0 = yj + D, q = A * A / (Bl * Bl);
+    const float sc[2][5] = {{A * A, 0.f, -q, -Bl, yj}, {a * a + k2 * y0 * y0, -2.f * k2 * y0, k2, yj, y0}};
+    float best = tmax;
+    float3 bn = f3(0.f, 1.f, 0.f);
+    bool hit = false;
+    #pragma unroll
+    for (int s = 0; s < 2; ++s) {
+        const float c0 = sc[s][0], c1 = sc[s][1], c2 = sc[s][2];
+        const float Aq = d.x * d.x + d.z * d.z - c2 * d.y * d.y;
+        const float Bq = ox * d.x + oz * d.z - 0.5f * c1 * d.y - c2 * oy * d.y;
+        const float Cq = ox * ox + oz * oz - c0 - c1 * oy - c2 * oy * oy;
+        const float disc = Bq * Bq - Aq * Cq;
+        if (disc < 0.f || fabsf(Aq) < 1e-12f) continue;
+        const float sq = sqrtf(disc);
+        #pragma unroll
+        for (int k = 0; k < 2; ++k) {
+            const float t = (-Bq + (k == 0 ? -sq : sq)) / Aq;
+            if (t <= 1e-4f || t >= best) continue;
+            const float y = oy + t * d.y;
+            if (y < sc[s][3] || y > sc[s][4]) continue;
+            const float x = ox + t * d.x, z = oz + t * d.z;
+            if (hang_mouth(x, y, z, Bl)) continue;
+            best = t; hit = true; bn = f3(x, -(0.5f * c1 + c2 * y), z);
+        }
+    }
+    if (fabsf(d.y) > 1e-9f) {                                    // its floor, under the fire
+        const float yf = -B[1], t = (yf - oy) / d.y;
+        if (t > 1e-4f && t < best) {
+            const float x = ox + t * d.x, z = oz + t * d.z;
+            if (x * x + z * z < A * A * (1.f - yf * yf / (Bl * Bl))) { best = t; hit = true; bn = f3(0.f, d.y < 0.f ? 1.f : -1.f, 0.f); }
+        }
+    }
+    if (!hit) return false;
+    bn = norm3(bn);
+    if (dot3(bn, d) > 0.f) bn = mul3(bn, -1.f);
+    *tt = best; *nn = bn;
+    return true;
+}
+// Is p inside the hanging body (piece shape 8)?
+__device__ bool hang_inside(const float* __restrict__ B, const float3 p)
+{
+    const float A = B[3], Bl = B[4], a = B[5], x = p.x - B[0], y = p.y - B[1], z = p.z - B[2];
+    const float rj = HANG_RJ * A, yj = Bl * sqrtf(1.f - HANG_RJ * HANG_RJ);
+    const float S = A * A * yj / (Bl * Bl), D = (rj * rj - a * a) / S, k2 = S / D, y0 = yj + D;
+    if (y < -Bl || y > y0) return false;
+    const float r2 = y <= yj ? A * A * (1.f - y * y / (Bl * Bl)) : a * a + k2 * (y - y0) * (y - y0);
+    return x * x + z * z < r2;
+}
 __device__ bool fp_piece_hit(const float* __restrict__ B, const float3 o, const float3 d, const float tmax,
                              float* tt, float3* nn)
 {
     const int shape = (int)B[7] % 10;
+    if (shape == 9 || shape == 7) return false;                  // (sooty glass: the camera's own test, in the pieces' hook;
+                                                                 // a clip box: not a thing at all)
+    if (shape == 8) return fp_hang_hit(B, o, d, tmax, tt, nn);   // (the hanging fireplace's body)
     const float oc[3] = {o.x - B[0], o.y - B[1], o.z - B[2]}, dv[3] = {d.x, d.y, d.z};
     if (shape == 5) {                                            // a tapering shaft (its ends are in its base and capital)
         const float hl = B[4], k = (B[5] - B[3]) / (2.f * hl), rr = 0.5f * (B[3] + B[5]) + k * oc[1];
@@ -3766,12 +4007,15 @@ __device__ void fp_matl(const int mat, const float a, const float b, const float
 {
     float3 c = f3(0.05f, 0.05f, 0.05f);
     float gl = 0.f, rough = 1.f, metal = 0.f, cav = 1.f, id, jm, fa, fb, ba, bb, sp;
-    const bool brick = mat == 0 || mat == 19 || mat == 2;        // (0 brick, 19 the same laid flat, 2 firebrick: tight joints)
+    const bool hb = mat == 26 || mat == 27;                      // (the brick hearth's own: its wall, its floor)
+    const bool brick = mat == 0 || mat == 19 || mat == 2 || hb;  // (0 brick, 19 the same laid flat, 2 firebrick: tight joints)
     Brk bk; bk.D = 0.f; bk.mm = 0.f; bk.raw = 0.f;
     if (brick) {
         const BrkP m0 = {0.225f, 0.075f, 0.5f, 0.06f, 0.0105f, 0.0048f, 0.0034f, 0.0022f, 0.0017f, 0.08f, 0.50f, 0.040f, 1.0f};
         const BrkP m19 = {0.225f, 0.1085f, 0.5f, 0.06f, 0.0090f, 0.0032f, 0.0050f, 0.0016f, 0.0014f, 0.03f, 0.45f, 0.035f, 1.3f};
         const BrkP m2 = {0.23f, 0.076f, 0.5f, 0.03f, 0.0060f, 0.0028f, 0.0028f, 0.0009f, 0.0009f, 0.05f, 0.35f, 0.025f, 0.7f};
+        const BrkP m26 = {0.225f, 0.075f, 0.5f, 0.06f, 0.0100f, 0.0016f, 0.0068f, 0.0020f, 0.0010f, 0.02f, 0.45f, 0.014f, 0.85f};
+        const BrkP m27 = {0.225f, 0.1085f, 0.5f, 0.06f, 0.0090f, 0.0014f, 0.0078f, 0.0016f, 0.0011f, 0.02f, 0.45f, 0.018f, 1.0f};
         // a pixel's size on this face (m): at the fire's distance it is the trace's own (FP_PXM: the picture's, or
         // the output's for the detail layer), and longer where the face is seen aslant (the mean of its two ways)
         float px = FP[FP_PXM];
@@ -3780,14 +4024,39 @@ __device__ void fp_matl(const int mat, const float a, const float b, const float
             const float3 vd = norm3(f3(-C[0], FP[FP_FY] - C[1], -C[2]));
             px *= rsqrtf(fmaxf(fabsf(dot3(norm3(cross3(ta, tb)), vd)), 0.45f));
         }
-        fp_brick(a, b, mat == 0 ? m0 : mat == 19 ? m19 : m2, seed + (mat == 2 ? 213u : 101u), &id, &fa, &fb, &ba, &bb, &bk, px);
+        fp_brick(a, b, mat == 0 ? m0 : mat == 19 ? m19 : mat == 26 ? m26 : mat == 27 ? m27 : m2, seed + (mat == 2 ? 213u : 101u), &id, &fa, &fb, &ba, &bb, &bk, px);
         jm = bk.mm; sp = bk.raw;
     } else fp_height(mat, a, b, var, seed, &id, &jm, &fa, &fb, &ba, &bb, &sp);
     const float tex = brick ? 0.5f : fbm(a * 40.f, b * 40.f, seed + 102u);
     const float big = 0.25f + 0.5f * vnoise(a * 2.3f, b * 2.3f, seed + 105u);         // the wall's own patches, over many blocks
     const unsigned ib = (unsigned)(id * 65535.f);
     const float i2 = hash1(ib, seed + 14u);
-    if (brick) {                                                 // brick: no two alike
+    if (hb) {
+        // The brick hearth's own brick (owner, 23 Dec: "they just look utterly cgi"; 22 Dec: "fairly chromatically
+        // homogenous", "not variation for the sake of it").  Photographs of fireboxes lit by their own fire: one
+        // batch, so a brick differs from the next by a few per cent; within its face the clay is mottled, sanded and
+        // specked, and that is what the eye finds.  The lime mortar is paler than the brick and lies nearly flush: a
+        // joint is a soft change of tone, never a dark line round each brick.  Soot and ash over both: the hearth's
+        // own branch in pile_sample.
+        const float h1 = hash1(ib, seed + 15u), h3 = hash1(ib, seed + 17u);
+        float3 b0 = mix3(f3(0.200f, 0.084f, 0.053f), f3(0.178f, 0.080f, 0.058f), i2);
+        b0 = mix3(b0, f3(0.118f, 0.062f, 0.050f), 0.75f * smooth(0.90f, 0.985f, h1));       // (the odd one fired darker)
+        b0 = mul3(b0, 0.91f + 0.18f * h3);
+        const float mot = fbm(a * 34.f + 7.f * id, b * 34.f, seed + 120u);                    // (its mottle, 3 cm)
+        const float mv = (0.68f + 0.64f * mot) * (0.75f + 0.26f * bk.g1 + 0.24f * bk.g2) * (0.90f + 0.20f * big);
+        c = f3(b0.x * mv * (0.92f + 0.16f * mot), b0.y * mv, b0.z * mv * (1.08f - 0.16f * mot));    // (yellower where it fired paler)
+        c = mix3(c, f3(0.028f, 0.025f, 0.025f), 0.65f * fmaxf(-bk.spk, 0.f));
+        c = mix3(c, f3(0.34f, 0.30f, 0.24f), 0.45f * fmaxf(bk.spk, 0.f));
+        c = mul3(c, 1.f - 0.40f * bk.pit);
+        c = mix3(c, mul3(f3(0.215f, 0.098f, 0.060f), 0.75f + 0.5f * bk.g2), 0.15f * bk.raw);  // (a broken face: the clay under)
+        // (the pointing is smeared up over the worn arris here and there: no two joints the same width, their edges ragged)
+        const float sm = fbm(a * 70.f + 3.f * id, b * 70.f, seed + 121u), th = 0.75f * smooth(0.42f, 0.78f, sm);
+        const float mm = fmaxf(bk.mm, th > 0.04f ? smooth(th, th - 0.22f, bk.edge) * (1.f - bk.raw) : 0.f);
+        const float3 mc = mul3(mix3(f3(0.172f, 0.158f, 0.137f), f3(0.225f, 0.208f, 0.180f), bk.blot), 0.66f + 0.62f * bk.g2);
+        c = mix3(c, mc, mm);
+        cav = 1.f - 0.20f * mm - (1.f - mm) * (0.5f * bk.pit + 0.12f * (1.f - bk.edge));
+        rough = 0.94f - 0.1f * bk.raw;
+    } else if (brick) {                                          // brick: no two alike
         const float h1 = hash1(ib, seed + 15u), h2 = hash1(ib, seed + 16u), h3 = hash1(ib, seed + 17u);
         float3 b0, rawc;
         if (mat == 2) {                                          // firebrick: buff, some burnt browner
@@ -3922,6 +4191,61 @@ __device__ void fp_matl(const int mat, const float a, const float b, const float
         const float pore = fbm(a * 420.f, b * 12.f, seed + 361u);
         c = mul3(mix3(f3(0.095f, 0.034f, 0.015f), f3(0.165f, 0.064f, 0.026f), 0.25f + 0.75f * fig * (0.5f + 0.5f * gr)), 0.82f + 0.36f * pore);
         gl = 0.05f; rough = 0.30f + 0.12f * (wv - 0.5f);
+    }
+    if (mat == 20) {                                             // oak boards, oiled: running with b, 19 cm wide
+        const float bw = 0.19f, q = a / bw, bi = floorf(q), fq = q - bi;
+        const float off = hash1((int)bi, 7, seed + 700u) * 3.1f, bl = 1.4f + 1.2f * hash1((int)bi, 8, seed + 701u);
+        const float qb = (b + off) / bl, bj = floorf(qb), fb2 = qb - bj;
+        const float tone = hash1((int)bi, (int)bj, seed + 702u);
+        const float g1 = fbm(a * 40.f + 3.f * tone, b * 2.4f, seed + 703u), g2 = fbm(a * 160.f, b * 7.f, seed + 704u);
+        c = mul3(mix3(f3(0.20f, 0.12f, 0.062f), f3(0.33f, 0.215f, 0.12f), 0.3f + 0.5f * tone), 0.62f + 0.55f * g1 + 0.18f * (g2 - 0.5f));
+        const float seam = fminf(fminf(fq, 1.f - fq) * bw, fminf(fb2, 1.f - fb2) * bl);
+        c = mul3(c, 0.35f + 0.65f * smooth(0.0006f, 0.0022f, seam));
+        cav = 0.5f + 0.5f * smooth(0.0006f, 0.0022f, seam);
+        gl = 0.06f; rough = 0.42f + 0.15f * g1; metal = 0.f;
+    } else if (mat == 21) {                                      // black steel, stove-enamelled: a satin sheen
+        c = mul3(f3(0.026f, 0.026f, 0.028f), 0.9f + 0.2f * fbm(a * 9.f, b * 9.f, seed + 710u));
+        gl = 0.06f; rough = 0.5f + 0.08f * (fbm(a * 60.f, b * 60.f, seed + 711u) - 0.5f); metal = 0.25f;
+    } else if (mat == 22) {                                      // board-formed concrete: 12 cm boards, tie holes, pinholes
+        const float bw = 0.12f, q = a / bw, bi = floorf(q), fq = q - bi;
+        const float tone = hash1((int)bi, 3, seed + 720u);
+        const float m1 = fbm(a * 3.f, b * 3.f, seed + 721u), m2 = fbm(a * 30.f, b * 1.2f + bi * 5.f, seed + 722u);
+        const float m3 = fbm(a * 140.f, b * 140.f, seed + 723u);
+        c = mul3(f3(0.36f, 0.355f, 0.34f), (0.78f + 0.3f * m1) * (0.92f + 0.10f * tone + 0.12f * (m2 - 0.5f)) * (0.9f + 0.2f * m3));
+        c = mul3(c, 0.82f + 0.18f * smooth(0.f, 0.004f, fminf(fq, 1.f - fq) * bw));
+        const float tx = a / 0.6f - floorf(a / 0.6f) - 0.5f, ty = b / 0.6f - floorf(b / 0.6f) - 0.5f;
+        c = mul3(c, 0.45f + 0.55f * smooth(0.010f, 0.014f, sqrtf(tx * tx + ty * ty) * 0.6f));
+        c = mul3(c, 1.f - 0.5f * smooth(0.78f, 0.86f, m3) * smooth(0.6f, 0.7f, fbm(a * 400.f, b * 400.f, seed + 724u)));
+        gl = 0.f; rough = 0.95f; metal = 0.f;
+    } else if (mat == 25) {                                      // an old oak beam, adzed: grain and shakes along it (a)
+        const float g = fbm(a * 1.6f, b * 38.f, seed + 740u), g2 = fbm(a * 7.f, b * 160.f, seed + 741u);
+        const float shake = smooth(0.035f, 0.f, fabsf(sinf(b * 23.f + 2.5f * fbm(a * 0.8f, b * 2.f, seed + 742u)))) * smooth(0.45f, 0.7f, fbm(a * 2.f, b * 9.f, seed + 743u));
+        const float adze = 0.5f + 0.5f * cosf(a * 26.f + 4.f * fbm(a * 3.f, b * 5.f, seed + 744u));
+        c = mul3(f3(0.15f, 0.10f, 0.062f), (0.55f + 0.6f * g + 0.25f * (g2 - 0.5f)) * (0.85f + 0.15f * adze) * (1.f - 0.75f * shake));
+        cav = 1.f - 0.6f * shake;
+        gl = 0.02f; rough = 0.8f; metal = 0.f;
+    } else if (mat == 24) {                                      // a window at nightfall: the snow's blue under a dark sky
+        // (a along the glass, b up it: snow falling away to a line of spruce, the blue hour's sky over them)
+        const float hor = -0.05f + 0.10f * (fbm(a * 1.3f, 0.f, seed + 730u) - 0.5f) - 0.06f * a;
+        const float3 sky = mix3(f3(0.20f, 0.27f, 0.45f), f3(0.05f, 0.07f, 0.16f), smooth(0.2f, 1.6f, b));
+        const float3 snow = mul3(f3(0.52f, 0.62f, 0.82f), 0.75f + 0.25f * fbm(a * 6.f, b * 18.f, seed + 731u));
+        // (a far ridge, pale in the haze; then two rows of spruce, ragged, snow caught in them: the far row small and grey)
+        const float ridge = hor + 0.30f + 0.22f * fbm(a * 0.9f + 3.f, 0.f, seed + 734u) + 0.10f * fbm(a * 3.f, 1.f, seed + 735u);
+        c = b < hor ? snow : sky;
+        if (b >= hor && b < ridge) c = mix3(f3(0.30f, 0.37f, 0.55f), sky, 0.45f * smooth(hor, ridge, b));
+        for (int layer = 0; layer < 2; ++layer) {
+            const float sc = layer == 0 ? 6.f : 2.8f;
+            const float ta_ = a * sc + 17.f * layer, ti = floorf(ta_), tf = (ta_ - ti - 0.5f) / sc;
+            const float hh = (layer == 0 ? 0.30f : 0.80f) * (0.6f + 0.6f * hash1((int)ti, 5 + layer, seed + 732u));
+            const float q = (b - hor + (layer == 0 ? -0.03f : 0.06f)) / hh;
+            if (q > 0.f && q < 1.f && hash1((int)ti, 9 + layer, seed + 733u) < 0.85f) {
+                const float wdt = (layer == 0 ? 0.055f : 0.15f) * (1.f - q) * (0.7f + 0.5f * fbm(b * 70.f, ti * 3.1f, seed + 736u + layer));
+                if (fabsf(tf) < wdt)
+                    c = fbm(a * 110.f, b * 80.f, seed + 737u) > 0.68f ? mul3(snow, layer == 0 ? 0.5f : 0.42f)
+                      : (layer == 0 ? f3(0.06f, 0.075f, 0.11f) : f3(0.012f, 0.018f, 0.022f));
+            }
+        }
+        gl = 0.04f; rough = 0.04f; metal = 0.f;
     }
     *alb = c; *gloss = gl;
     fx->rough = fminf(fmaxf(rough, 0.04f), 1.f); fx->metal = metal; fx->cav = fminf(fmaxf(cav, 0.f), 1.f);
@@ -4084,6 +4408,16 @@ __device__ __forceinline__ float fp_shadow(const float* __restrict__ FP, const f
 __device__ float fp_piece_soft(const float* __restrict__ B, const float3 p, const float3 d, const float R, const float len)
 {
     const int shape = (int)B[7] % 10;
+    if (shape == 9 || shape == 7) return 1.f;                    // (glass lets the light through)
+    if (shape == 8) {                                            // (the hanging body: four rays, to the flame's middle and
+        float th, v = 0.f; float3 nh;                            // its edge: the mouth's shadow has an edge as soft as it)
+        #pragma unroll
+        for (int k = 0; k < 4; ++k) {
+            const float ox = (k & 1 ? 0.7f : -0.7f) * R, oy = (k & 2 ? 0.7f : -0.7f) * R;
+            v += fp_hang_hit(B, p, f3(d.x + ox, d.y + oy, d.z), 1.f, &th, &nh) ? 0.f : 0.25f;
+        }
+        return v;
+    }
     float t, u, c;
     if (shape == 5) {                                            // a tapering shaft
         const float dist = seg_near(p, d, f3(B[0], B[1] - B[4], B[2]), f3(0.f, 2.f * B[4], 0.f), &t, &u);
@@ -4232,6 +4566,12 @@ __device__ float fp_near(const float* __restrict__ FP, const float3 p, const flo
     float d2 = far * far;
     for (int b = 0, nb = (int)FP[FP_NBOX]; b < nb; ++b) {
         const float* B = FP + FP_BOX + 8 * b;
+        if ((int)B[7] % 10 == 9 || (int)B[7] % 10 == 7) continue;    // (glass, a clip box)
+        if ((int)B[7] % 10 == 8) {                               // (the hanging body: its lens's box)
+            const float hx = fmaxf(fabsf(p.x - B[0]) - B[3], 0.f), hy = fmaxf(fabsf(p.y - B[1]) - B[4], 0.f), hz = fmaxf(fabsf(p.z - B[2]) - B[3], 0.f);
+            d2 = fminf(d2, hx * hx + hy * hy + hz * hz);
+            continue;
+        }
         const bool shaft = (int)B[7] % 10 == 5;
         if ((int)B[7] % 10 == 4) {                               // (a lump: as far as it is outside it, nearly)
             const float qx = (p.x - B[0]) / B[3], qy = (p.y - B[1]) / B[4], qz = (p.z - B[2]) / B[5], q2 = qx * qx + qy * qy + qz * qz;
@@ -4285,6 +4625,31 @@ __device__ float fp_cast_plate(const float e, const float th, const float R)
     h += 0.0025f * smooth(0.0035f, 0.0015f, fabsf(e - 0.142f));
     return h;
 }
+// Firewood stacked as a piece (material 23, a bar along z): split ends, pale and ringed, a dark band of bark round
+// them, cracks out from the heart; along its length, bark in furrows.
+__device__ void fp_firewood(const float* __restrict__ B, const float3 P, const float3 n, const float var,
+                            const unsigned seed, float3* alb, float* gloss, FpX* fx)
+{
+    const float r = B[3], rx = P.x - B[0], ry = P.y - B[1], rr = sqrtf(rx * rx + ry * ry) / r;
+    const float th = atan2f(ry, rx);
+    if (fabsf(n.z) > 0.9f) {                                     // an end
+        const float wob = 0.06f * (fbm(rx * 30.f + 9.f * var, ry * 30.f, seed + 801u) - 0.5f);
+        const float ring = 0.5f + 0.5f * sinf((rr + wob) * (34.f + 20.f * var));
+        const float crack = smooth(0.06f, 0.0f, fabsf(sinf(th * 3.f + 5.f * var + 1.5f * (fbm(rr * 4.f, th, seed + 802u) - 0.5f)))) * smooth(0.15f, 0.5f, rr);
+        float3 c = mix3(f3(0.42f, 0.30f, 0.17f), f3(0.33f, 0.22f, 0.12f), 0.45f * ring);
+        c = mix3(c, f3(0.22f, 0.14f, 0.075f), smooth(0.55f, 0.f, rr) * 0.35f);              // (heartwood)
+        c = mul3(c, (0.85f + 0.3f * fbm(rx * 140.f, ry * 140.f, seed + 803u)) * (1.f - 0.7f * crack));
+        c = mul3(c, 0.75f + 0.25f * var);
+        *alb = mix3(c, f3(0.06f, 0.045f, 0.035f), smooth(0.86f, 0.93f, rr));               // (the bark's edge)
+        fx->rough = 0.95f; fx->cav = 1.f - 0.6f * crack;
+    } else {                                                     // the bark
+        const float fur = fbm(th * r * 55.f + 7.f * var, P.z * 4.f, seed + 804u), fine = fbm(th * r * 300.f, P.z * 30.f, seed + 805u);
+        const float ridge = smooth(0.35f, 0.65f, fur);
+        *alb = mul3(f3(0.085f, 0.065f, 0.050f), (0.5f + 0.8f * ridge) * (0.8f + 0.4f * fine) * (0.8f + 0.4f * var));
+        fx->rough = 1.f; fx->cav = 0.55f + 0.45f * ridge;
+    }
+    fx->metal = 0.f; *gloss = 0.f;
+}
 // What a ray that has missed the logs, the embers and the ironwork comes to: the bed, the hearth, a cheek, the
 // plate, the surround's front, the fireback; outdoors, the ground or the night.
 __device__ void fp_place(const float3 o, const float3 d, const float* __restrict__ FP, const unsigned seed,
@@ -4299,7 +4664,8 @@ __device__ void fp_place(const float3 o, const float3 d, const float* __restrict
     int what = -1;                    // 0 fireback, 1 2 a cheek (behind, before the plate), 3 plate, 4 front, 5 hearth, 6 bed
     if (v < 0.f) {
         const float tb = -o.y / v, bx = o.x + u * tb, bz = o.z - tb;
-        if (fy > -1e-4f || (fabsf(bx) < FP[FP_BEDW] && bz > FP[FP_BEDZ0] && bz < FP[FP_BEDZ1])) { t = tb; what = 6; }
+        if (fy > -1e-4f || (fabsf(bx) < FP[FP_BEDW] && bz > FP[FP_BEDZ0] && bz < FP[FP_BEDZ1])
+            || bx * bx + bz * bz < FP[FP_BEDR] * FP[FP_BEDR]) { t = tb; what = 6; }
         else { t = (fy - o.y) / v; what = 5; }
     }
     bool in = true;                   // the ray is still on its way in
@@ -4676,7 +5042,7 @@ __device__ void pile_sample(const float u, const float v, const float* __restric
             FpX fxp;
             if (ashy < 0.995f) {                                   // (where the ash is not all there is to see)
                 float glp;
-                fp_matl(19, P.x + 0.31f, P.z + 0.02f, f3(1.f, 0.f, 0.f), f3(0.f, 0.f, 1.f), 0.5f, CP + FP_AT, seed, &stone, &pn, &glp, &fxp);
+                fp_matl(27, P.x + 0.31f, P.z + 0.02f, f3(1.f, 0.f, 0.f), f3(0.f, 0.f, 1.f), 0.5f, CP + FP_AT, seed, &stone, &pn, &glp, &fxp);
                 // (a hearth is swept, not scrubbed: dulled grey, sooty towards the wall; ash lies on in the joints and in drifts)
                 stone = mul3(mix3(stone, f3(0.125f, 0.115f, 0.105f), 0.35f), (0.7f + 0.5f * m0) * (0.55f + 0.45f * smooth(0.f, 0.14f, P.z - ZWALL)));
                 drift = 0.7f * smooth(0.50f, 0.74f, 0.55f * m1 + 0.45f * m0 + 0.5f * (1.f - fxp.cav));
@@ -4696,19 +5062,34 @@ __device__ void pile_sample(const float u, const float v, const float* __restric
             const float* FPh = CP + FP_AT;
             float glb; FpX fxb;
             n = f3(0.f, 0.f, 1.f);
-            fp_matl(0, P.x, P.y, f3(1.f, 0.f, 0.f), f3(0.f, 1.f, 0.f), 0.5f, FPh, seed, &alb, &n, &glb, &fxb);
+            fp_matl(26, P.x, P.y, f3(1.f, 0.f, 0.f), f3(0.f, 1.f, 0.f), 0.5f, FPh, seed, &alb, &n, &glb, &fxb);
             jD = fxb.jD; j1 = fxb.j1; j2 = fxb.j2; jax = f3(fxb.jx, fxb.jy, fxb.jz);
-            // Soot: the smoke's own fan up the wall from behind the fire, thick over it and thinning to the sides, run
-            // in streaks; low down, where the flames wash the brick, it burns off and the brick is baked paler; a
-            // veil of it everywhere.  It lies thickest in the joints and the pits, and a broken face is newer than it.
-            const float n1 = fbm(P.x * 5.f, P.y * 5.f, seed + 103u), n2 = fbm(P.x * 26.f, P.y * 2.2f, seed + 104u);
+            // Soot and ash (owner, 23 Dec: "they just look utterly cgi").  In photographs of fireboxes lit by their own
+            // fire what the eye reads first on the brick is the soot: not a smooth fan but clouds with ragged, feathered
+            // edges, run in streaks up the wall, thick over the fire and thinner to the sides, over brick and joint
+            // alike.  Low down behind the flames it is burnt off: the brick there is clean and baked paler, its edge
+            // ragged too.  Ash dusts the lowest courses in drifts.  Thin soot browns the brick, thick soot
+            // blackens it; a pit holds more, a broken face is sooted as the rest (years of fires since).
+            const float wx = P.x + 0.09f * (fbm(P.x * 3.3f, P.y * 3.3f, seed + 130u) - 0.5f);
+            const float wy = P.y + 0.09f * (fbm(P.x * 3.3f + 5.f, P.y * 3.3f + 2.f, seed + 131u) - 0.5f);
+            const float n1 = fbm(wx * 5.f, wy * 5.f, seed + 103u), n2 = fbm(wx * 24.f, wy * 2.4f, seed + 104u);
+            const float n3 = fbm(wx * 15.f, wy * 12.f, seed + 132u), n4 = fbm(P.x * 62.f, P.y * 50.f, seed + 133u);
             const float xx = (P.x - 0.02f + 0.16f * (n1 - 0.5f)) / (0.26f + 0.36f * fmaxf(P.y, 0.f));
-            const float wash = smooth(0.34f, 0.04f, P.y + 0.1f * (n1 - 0.5f)) * smooth(0.34f, 0.10f, fabsf(P.x - 0.02f));
-            const float soot = fminf(fmaxf((0.15f + 0.85f * expf(-0.5f * xx * xx) * smooth(-0.02f, 0.30f, P.y + 0.14f * (n1 - 0.5f))
-                                            * (1.f - 0.5f * wash)) * (0.55f + 0.9f * n2) + 0.12f * (n1 - 0.45f), 0.f), 1.f);
-            alb = mix3(alb, mul3(f3(0.21f, 0.185f, 0.16f), 0.6f + 0.5f * n2), 0.22f * wash * (1.f - fxb.mm));
-            alb = mix3(alb, f3(0.034f, 0.031f, 0.030f),
-                       fminf(soot * (0.80f + 0.6f * (1.f - fxb.cav)) * (1.f - 0.35f * fxb.raw), 0.93f));
+            const float fan = expf(-0.5f * xx * xx) * smooth(-0.02f, 0.30f, P.y + 0.14f * (n1 - 0.5f));
+            const float wash = smooth(0.30f, 0.03f, P.y + 0.14f * (n1 - 0.5f) + 0.07f * (n3 - 0.5f))
+                             * smooth(0.36f, 0.12f, fabsf(P.x - 0.02f) + 0.09f * (n3 - 0.5f));
+            const float n0 = fbm(wx * 1.6f, wy * 1.3f, seed + 135u);                 // (and over the whole wall, by the metre)
+            // (fbm keeps near its middle: its terms are weighted up so that the clouds have edges at the sides too)
+            const float dens = (0.14f + 0.85f * fan + 1.30f * (n0 - 0.5f) + 1.50f * (n1 - 0.5f) + 0.35f * (n2 - 0.5f)
+                                + 0.80f * (n3 - 0.5f) + 0.30f * (n4 - 0.5f) + 0.25f * (1.f - fxb.cav)) * (1.f - 0.1f * fxb.raw) - 0.9f * wash;
+            const float thin = smooth(-0.04f, 0.50f, dens), thick = smooth(0.55f, 0.95f, dens), bt = 1.f - 0.50f * thin;
+            alb = f3(alb.x * bt * (1.f - 0.06f * thin), alb.y * bt, alb.z * bt * (1.f + 0.04f * thin));      // (thin: browned)
+            alb = mix3(alb, mul3(f3(0.030f, 0.027f, 0.026f), 0.75f + 0.5f * n4), 0.92f * thick);         // (thick: black)
+            alb = mix3(alb, mul3(f3(0.235f, 0.150f, 0.105f), 0.8f + 0.4f * n4), 0.30f * wash * (1.f - fxb.mm));   // (burnt clean, baked)
+            {                                                      // ash: a dusting on the lowest courses, in drifts
+                const float dust = smooth(0.22f, 0.02f, P.y + 0.10f * (n1 - 0.5f)) * smooth(0.42f, 0.66f, 0.6f * n3 + 0.4f * n4);
+                alb = mix3(alb, mul3(f3(0.27f, 0.25f, 0.23f), 0.7f + 0.5f * n4), 0.55f * dust);
+            }
             alb = mul3(alb, 0.55f + 0.45f * smooth(0.0f, 0.12f, P.y));
             // (the room's own dim light on it, as on any place's walls: the fireplaces' room hook)
             const float3 Lr = norm3(f3(-0.45f, 0.6f, 0.62f));
@@ -4771,7 +5152,7 @@ __device__ void pile_sample(const float u, const float v, const float* __restric
             const float lt = dot3(dl, jax), ln = dot3(dl, jnz);
             e *= 0.14f + 0.86f * smooth(-0.0008f, 0.0012f, (ln * (lt > 0.f ? j1 : j2) - jD * fabsf(lt)) * rsqrtf(r2 + 1e-9f));
         }
-        if (e > 1e-4f && k < NCH) {
+        if (e > 1e-4f && k < NCH && Rsh > 0.f) {                   // (Rsh < 0: the flames' shadows are worked out live, lf_lv1)
             const float len = sqrtf(r2);
             float v = 1.f;
             for (int j = 0; j < nl && v > 0.003f; ++j) if (LG[8 * j + 7] > 0.f) v *= log_soft(LG + 8 * j, Ps, dl, Rsh, len);
@@ -4971,6 +5352,292 @@ __device__ __forceinline__ float shoulder(float x, float p) {
     const float t = (x - 0.5f) * 2.f;
     return 0.5f + 0.5f * t * __powf(1.f + __powf(t, p), -1.f / p);
 }
+// LIVE SHADOWS.  fp_soft with the pieces from a cell's own list (pm: lf_lv0), and what of the flames' light comes
+// down through a grate's bottom bars (ub: the bed of embers lies on them).
+__device__ float lv_fp(const float* __restrict__ FP, const float3 p, const float3 L, const float R, const unsigned* pm, const float ub)
+{
+    const float3 dl = sub3(L, p);
+    const float len = sqrtf(dot3(dl, dl));
+    float share = 1.f;
+    if (FP[FP_W2] < 1e3f) {
+        const float z2 = FP[FP_Z2], z1 = FP[FP_Z1];
+        if ((p.z - z2) * (L.z - z2) < 0.f) {
+            const float s = (z2 - p.z) / dl.z, w = R * s + 0.004f;
+            share *= smooth(-w, w, fp_open_d(p.x + s * dl.x, p.y + s * dl.y, FP[FP_W2], FP[FP_H2], FP[FP_R2]));
+        }
+        if ((p.z - z1) * (L.z - z1) < 0.f) {
+            const float s = (z1 - p.z) / dl.z, w = R * s + 0.004f;
+            share *= smooth(-w, w, fp_open_d(p.x + s * dl.x, p.y + s * dl.y, FP[FP_W1], FP[FP_H1], FP[FP_R1]));
+        }
+        if (share < 1e-4f) return 0.f;
+    }
+    if (FP[FP_FY] < -1e-4f && p.y * L.y < 0.f) {
+        const float s = -p.y / dl.y, x = p.x + s * dl.x, z = p.z + s * dl.z;
+        if (fabsf(x) < FP[FP_BEDW] && z > FP[FP_BEDZ0] && z < FP[FP_BEDZ1]) {
+            const float pch = FP[FP_GRIDP], gap = pch - FP[FP_GRIDW];
+            if (pch < 1e-4f) return 0.f;
+            const float open = fmaxf(gap - FP[FP_GRIDT] * fabsf(dl.x / dl.y), 0.f) / pch;
+            const float q = x / pch, fx = fabsf(q - floorf(q) - 0.5f) * pch;
+            const float sharp = fminf(fmaxf(1.f - FP[FP_GLOWS] * fminf(fabsf(p.y), fabsf(L.y)) / (FP[FP_GLOWH] * gap), 0.f), 1.f);
+            share *= ub * (open * (1.f - sharp) + sharp * (fx < 0.5f * gap && open > 0.f ? 1.f : 0.f));
+            if (share < 1e-4f) return 0.f;
+        }
+    }
+    const int nb = (int)FP[(p.z < FP[FP_Z2] && L.z < FP[FP_Z2]) ? FP_NIN : FP_NBOX];
+    const float il = 1.f / fmaxf(len * len, 1e-12f);
+    float vis = 1.f;
+    for (int w = 0; w < 3 && vis > 0.003f; ++w) {
+        unsigned m = pm[w];
+        while (m && vis > 0.003f) {
+            const int b = 32 * w + __ffs((int)m) - 1;
+            m &= m - 1u;
+            if (b >= nb) { w = 3; break; }
+            const float* B = FP + FP_BOX + 8 * b;
+            const float3 oc = f3(B[0] - p.x, B[1] - p.y, B[2] - p.z);
+            const float tq = fminf(fmaxf(dot3(oc, dl) * il, 0.f), 1.f);
+            const float3 qv = sub3(oc, mul3(dl, tq));
+            const float mm = R * tq + 0.004f;
+            if (dot3(qv, qv) > 2.f * (B[3] * B[3] + B[4] * B[4] + B[5] * B[5] + mm * mm)) continue;
+            const int sc = (int)B[7];
+            if (sc % 10 == 6) {                                  // a slotted plate (fp_soft's own sum)
+                if ((p.z - B[2]) * (L.z - B[2]) < 0.f) {
+                    const float s = (B[2] - p.z) / dl.z, x = p.x + s * dl.x - B[0], y = p.y + s * dl.y - B[1];
+                    const float a = R * s + 0.002f;
+                    const float in = smooth(-a, a, B[3] - fabsf(x)) * smooth(-a, a, B[4] - fabsf(y));
+                    if (in > 0.f) {
+                        const float pch = 0.001f * (sc / 1000);
+                        const float sl = fmaxf(0.001f * ((sc / 10) % 100) - 2.f * B[5] * fabsf(dl.x / dl.z), 0.f);
+                        const float q1 = (x + a) / pch + 0.5f, n1 = floorf(q1), q0 = (x - a) / pch + 0.5f, n0 = floorf(q0);
+                        const float i1 = n1 * sl + fminf(fmaxf((q1 - n1 - 0.5f) * pch, -0.5f * sl), 0.5f * sl);
+                        const float i0 = n0 * sl + fminf(fmaxf((q0 - n0 - 0.5f) * pch, -0.5f * sl), 0.5f * sl);
+                        const float rim = smooth(-a, a, B[4] - 0.014f - fabsf(y));
+                        const float T = rim * (i1 - i0) / (2.f * a) + (1.f - rim) * 0.1f;
+                        share *= 1.f - in * (1.f - T);
+                    }
+                }
+                continue;
+            }
+            vis *= fp_piece_soft(B, p, dl, R, len);
+        }
+    }
+    return share * (0.1f + 0.9f * vis);
+}
+// How much of a ball of flame (radius R, at L) shows from p past the logs of the list lm and the place (pm).
+__device__ float lv_vis(const float* __restrict__ LG, const float* __restrict__ FP, const bool fpk, const float3 p,
+                        const float3 L, const float R, unsigned lm, const unsigned* pm, const float ub)
+{
+    const float3 dl = sub3(L, p);
+    const float len = sqrtf(dot3(dl, dl));
+    float v = 1.f;
+    while (lm && v > 0.003f) {
+        const int j = __ffs((int)lm) - 1;
+        lm &= lm - 1u;
+        v *= log_soft(LG + 8 * j, p, dl, R, len);
+    }
+    float e = 0.12f + 0.88f * v;
+    if (fpk) e *= lv_fp(FP, p, L, R, pm, ub);
+    return e;
+}
+// lf_lvs (every frame; one block of LSK threads): each window's light (lf_chain: phi[LV_ST + k]) made a source in
+// the scene: in the fire's depth, never inside a log (the flame is round the wood: out, and rather up), nor in the
+// floor; as big as its light is spread; and its shares of the seven places, by where on the screen it is
+// (lf_chain's own rule).  Then, a place a thread: the place's light over what the sources hold of it.
+extern "C" __global__
+void lf_lvs(float4* phi, const float* __restrict__ LG, const int nl, const float* __restrict__ CP, const int w2, const int h2,
+            const float dz)
+{
+    __shared__ float sl[LSK], sq[LSK][NCH];
+    const int k = threadIdx.x;
+    const float4 gp = phi[LV_PAR + 1], zp = phi[LV_PAR + 2];
+    const int ns = min((int)gp.x * (int)gp.y, LSK);
+    float l = 0.f, q[NCH];
+    for (int j = 0; j < NCH; ++j) q[j] = 0.f;
+    if (k < ns) {
+        const float4 st = phi[LV_ST + k];
+        const float4 bx = phi[LV_PAR];
+        const int gx = (int)gp.x, gy = (int)gp.y;
+        const float asp = CP[4];
+        float u = (bx.x + (k % gx + 0.5f) * bx.z / gx) / w2, v = (bx.y + (k / gx + 0.5f) * bx.w / gy) / h2, r2 = 0.f;
+        l = fmaxf(st.z, 0.f);
+        if (l > 1e-12f) { u = st.x / (l * asp); v = st.y / l; r2 = fmaxf(st.w / l, 0.f); }
+        // (the flames are a depth of fire, not a sheet: the windows stand at different depths of it, each at its own)
+        const float zs = zp.x + dz * 0.5f * (float)((k * 7 + 3) % 5 - 2);
+        const float t = CP[2] - zs;
+        float3 L = f3(CP[0] + (u * 2.f - 1.f) * CP[3] * CP[4] * t, CP[1] + ((1.f - v * 2.f) * CP[3] + CP[5]) * t, zs);
+        const float R = fminf(fmaxf(zp.y * 2.f * CP[3] * t * sqrtf(r2), zp.z), zp.w);
+        for (int j = 0; j < nl; ++j) if (LG[8 * j + 7] > 0.f) {
+            const float* G = LG + 8 * j;
+            const float3 a = f3(G[0], G[1], G[2]), w = f3(G[3], G[4], G[5]);
+            const float sa = fminf(fmaxf(dot3(sub3(L, a), w), 0.f), G[6]);
+            const float3 c0 = add3(a, mul3(w, sa));
+            float3 dq = sub3(L, c0);
+            const float need = G[7] + 0.5f * R;
+            if (dot3(dq, dq) < need * need) {
+                dq.y += 0.5f * need;
+                L = add3(c0, mul3(dq, need * rsqrtf(dot3(dq, dq) + 1e-12f)));
+            }
+        }
+        L.y = fmaxf(L.y, 0.5f * R);
+        phi[LV_SRC + 3 * k] = make_float4(L.x, L.y, L.z, R);
+        const float s2 = phi[23].x;
+        float qs = 0.f;
+        for (int j = 0; j < NCH; ++j) {
+            const float du = (u - phi[16 + j].x) * asp, dv = v - phi[16 + j].y;
+            const float tt = 1.f / (du * du + dv * dv + s2);
+            q[j] = tt * tt; qs += q[j];
+        }
+        for (int j = 0; j < NCH; ++j) q[j] /= qs;
+        phi[LV_SRC + 3 * k + 1] = make_float4(l, q[0], q[1], q[2]);
+        phi[LV_SRC + 3 * k + 2] = make_float4(q[3], q[4], q[5], q[6]);
+    }
+    sl[k] = l;
+    for (int j = 0; j < NCH; ++j) sq[k][j] = q[j];
+    __syncthreads();
+    if (k < NCH) {
+        float S = 0.f, T = 0.f;
+        for (int j = 0; j < ns; ++j) { S += sl[j] * sq[j][k]; T += sl[j]; }
+        const float4 pc = phi[k < 3 ? 4 + k : 9 + k];
+        const float ph = fmaxf(0.2126f * pc.x + 0.7152f * pc.y + 0.0722f * pc.z, 0.f);
+        float* qc = (float*)(phi + LV_QC);
+        const bool has = S > 1e-4f * T && T > 1e-12f;
+        qc[k] = has ? ph / S : 0.f;                              // (the place's light a unit of the sources' share of it)
+        qc[8 + k] = has ? 0.f : ph;                              // (a place no source is near: its light, unshadowed)
+        qc[16 + k] = ph;
+    }
+    if (k == 0) phi[LV_PAR + 3].w = 1.f;                         // (the windows' light has been eased from: lf_chain)
+}
+// lf_lv0 (after a trace): a cell of LSC x LSC pixels: the spot its pixel shows, moved a little towards the eye (off
+// the surface it is on: no normal is kept), what it is (g3's code), and which logs and which of the place's pieces
+// can come between it and any of the flames: a log as three balls along it, a piece by fp_between, with the ball
+// round the windows' box as it is now and as far as it can have grown before the cells are found again (BX: the
+// fire's depth; what to add to the ball's radius: a source's own, and its being pushed out of a log; the depth the
+// sources stand through; how far towards its widest the box can have got).  And the cell's baked light:
+// ld = the seven places' (g1, g5), li = what of it is not the flames' own (gi: the same pre-pass with the places
+// out of reach and no logs, hi = there is one), both over the same pixels of the cell: every second one, those at
+// the spot's own depth.
+extern "C" __global__
+void lf_lv0(const h4* __restrict__ g2, const h4* __restrict__ g3, const float* __restrict__ LG, const int nl,
+            const float* __restrict__ CP, float4* __restrict__ s0, unsigned* __restrict__ mk,
+            const int W, const int H, const float* __restrict__ BX, const float4* __restrict__ phi, const int w2, const int h2,
+            const h4* __restrict__ g1, const h4* __restrict__ g5, const h4* __restrict__ gi, const int hi,
+            h4* __restrict__ ld, h4* __restrict__ li)
+{
+    const int ws = (W + LSC - 1) / LSC, hs = (H + LSC - 1) / LSC;
+    const int cx = blockIdx.x * blockDim.x + threadIdx.x, cy = blockIdx.y * blockDim.y + threadIdx.y;
+    if (cx >= ws || cy >= hs) return;
+    const int px = min(cx * LSC + LSC / 2, W - 1), py = min(cy * LSC + LSC / 2, H - 1);
+    const float z = ld4(g2[py * W + px]).x, t = CP[2] - z;
+    const float u = ((px + 0.5f) / W * 2.f - 1.f) * CP[3] * CP[4], v = (1.f - (py + 0.5f) / H * 2.f) * CP[3] + CP[5];
+    float3 p = f3(CP[0] + u * t, CP[1] + v * t, z);
+    p = add3(p, mul3(norm3(f3(-u, -v, 1.f)), 0.006f));
+    const float* FP = CP + FP_AT;
+    const float4 bf = phi[LV_PAR], bw = phi[LV_PAR + 4];
+    const float bx0 = bf.x + BX[3] * (bw.x - bf.x), bx1 = bf.x + bf.z + BX[3] * (bw.x + bw.z - bf.x - bf.z);
+    const float by0 = bf.y + BX[3] * (bw.y - bf.y), by1 = bf.y + bf.w + BX[3] * (bw.y + bw.w - bf.y - bf.w);
+    const float tb = CP[2] - BX[0];
+    const float sx0 = CP[0] + (bx0 / w2 * 2.f - 1.f) * CP[3] * CP[4] * tb, sx1 = CP[0] + (bx1 / w2 * 2.f - 1.f) * CP[3] * CP[4] * tb;
+    const float sy1 = CP[1] + ((1.f - by0 / h2 * 2.f) * CP[3] + CP[5]) * tb, sy0 = CP[1] + ((1.f - by1 / h2 * 2.f) * CP[3] + CP[5]) * tb;
+    const float3 C = f3(0.5f * (sx0 + sx1), 0.5f * (sy0 + sy1), BX[0]);
+    const float Rb = sqrtf(0.25f * ((sx1 - sx0) * (sx1 - sx0) + (sy1 - sy0) * (sy1 - sy0)) + BX[2] * BX[2]) + BX[1];
+    unsigned pm[3] = {0u, 0u, 0u}, lm = 0u;
+    if (FP[FP_KIND] > 0.5f) fp_between(FP, p, C, Rb, pm);
+    const float3 pc = sub3(C, p);
+    const float pc2 = fmaxf(dot3(pc, pc), 1e-12f), il = 1.f / pc2, kq = Rb * rsqrtf(pc2);
+    const float kk = kq < 0.98f ? kq * rsqrtf(1.f - kq * kq) * rsqrtf(pc2) : 0.f;
+    for (int j = 0; j < nl && j < 32; ++j) if (LG[8 * j + 7] > 0.f) {
+        const float* G = LG + 8 * j;
+        if (kq >= 0.98f) { lm |= 1u << j; continue; }            // (the spot is in among the flames: any of them)
+        const float rb = sqrtf(G[6] * G[6] * (1.f / 36.f) + G[7] * G[7]);
+        for (int n = 0; n < 3; ++n) {
+            const float sa = G[6] * (2 * n + 1) * (1.f / 6.f);
+            const float3 oc = f3(G[0] + G[3] * sa - p.x, G[1] + G[4] * sa - p.y, G[2] + G[5] * sa - p.z);
+            const float t0 = dot3(oc, pc) * il, h = sqrtf(fmaxf(dot3(oc, oc) - t0 * t0 * pc2, 0.f));
+            const float sq = fminf(fmaxf(t0 + h * kk, 0.f), 1.f);
+            const float3 qv = sub3(oc, mul3(pc, sq));
+            const float rr = rb + Rb * sq + 0.01f;
+            if (dot3(qv, qv) <= rr * rr) { lm |= 1u << j; break; }
+        }
+    }
+    const int i = cy * ws + cx;
+    const float code = ld4(g3[py * W + px]).x;
+    s0[i] = make_float4(p.x, p.y, p.z, code);
+    mk[4 * i] = lm; mk[4 * i + 1] = pm[0]; mk[4 * i + 2] = pm[1]; mk[4 * i + 3] = pm[2];
+    float d[NCH] = {0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f}, ii[3] = {0.f, 0.f, 0.f}, wn = 0.f;
+    const bool built = hi && code > -0.5f && code < 0.5f;         // (what is built round the fire: the room's return is on it)
+    for (int n = 0; n < LSC * LSC / 2; ++n) {
+        const int oy = n / (LSC / 2), ox = 2 * (n % (LSC / 2)) + (oy & 1);
+        const int q = min(cy * LSC + oy, H - 1) * W + min(cx * LSC + ox, W - 1);
+        if (fabsf(ld4(g2[q]).x - z) > 0.03f) continue;
+        const float4 B = ld4(g1[q]), B2 = ld4(g5[q]);
+        d[0] += B.x; d[1] += B.y; d[2] += B.z; d[3] += B2.x; d[4] += B2.y; d[5] += B2.z; d[6] += B2.w;
+        if (built) { const float4 I = ld4(gi[q]); ii[0] += I.x; ii[1] += I.y; ii[2] += I.z; }
+        wn += 1.f;
+    }
+    wn = 1.f / fmaxf(wn, 1.f);
+    ld[2 * i] = pk4(make_float4(d[0] * wn, d[1] * wn, d[2] * wn, d[3] * wn));
+    ld[2 * i + 1] = pk4(make_float4(d[4] * wn, d[5] * wn, d[6] * wn, 0.f));
+    li[i] = pk4(make_float4(ii[0] * wn, ii[1] * wn, ii[2] * wn, 0.f));
+}
+// lf_lv1 (every frame): a cell's M.  Its baked light of each place (ld; less what is not the flames' own, li: no
+// shadow of theirs falls on that) is shared among the sources by the places' shares; each source that
+// has more than the least share of it is looked for from the spot (lv_vis), the rest take the others' answer.
+// V = what shows of the flames' own, over all of the flames' own (lf_comp); M = the same of all the light (lf_meter).  turns > 1: only every turns-th cell, those of this phase (the
+// launch 1 / turns as high).  skip: a cell whose flames' own light is less than this x the room's return on it: M = 1.
+extern "C" __global__
+void lf_lv1(const float4* __restrict__ s0, const unsigned* __restrict__ mk, const h4* __restrict__ li,
+            const h4* __restrict__ ld, const float* __restrict__ LG,
+            const float* __restrict__ CP, float4* phi, const int W, const int H, const int turns, const int phase, const float skip)
+{
+    const int ws = (W + LSC - 1) / LSC, hs = (H + LSC - 1) / LSC;
+    const int cx = blockIdx.x * blockDim.x + threadIdx.x, ty = blockIdx.y * blockDim.y + threadIdx.y;
+    // (in turns: the launch is 1 / turns as high, and a thread's cell is every turns-th one of its COLUMN, a column on
+    // one further down: each frame's cells lie on slanting lines, every cell has its turn, and the 32 threads that
+    // run as one are 32 cells side by side, with the same work to do: every turns-th of a ROW was 32 cells spread
+    // three times as wide, most of them waiting for the few with work, and a third of the cells cost over half)
+    const int cy = turns <= 1 ? ty : turns * ty + (cx + phase) % turns;
+    if (cx >= ws || cy >= hs) return;
+    const int i = cy * ws + cx;
+    h4* mh = (h4*)(phi + LV_MAP);
+    const float4 pp = s0[i];
+    const float4 D0 = ld4(ld[2 * i]), D1 = ld4(ld[2 * i + 1]);
+    float d[NCH] = {D0.x, D0.y, D0.z, D0.w, D1.x, D1.y, D1.z};
+    const float* qc = (const float*)(phi + LV_QC);
+    const float4 pq = phi[LV_PAR + 3];
+    const float4 gp = phi[LV_PAR + 1];
+    float ind = 0.f;
+    {   // (the room's return and the hearth's, as the pre-pass's room hook shares them among the places)
+        const float4 I = ld4(li[i]);
+        const float ic[NCH] = {I.x, I.y, I.z, I.x, I.y, I.z, I.y};
+        for (int c = 0; c < NCH; ++c) { const float ii = fminf(ic[c], d[c]); d[c] -= ii; ind += ii * qc[16 + c]; }
+    }
+    float g[NCH], tot = 0.f, lit = 0.f;
+    for (int c = 0; c < NCH; ++c) { g[c] = d[c] * qc[c]; const float f = d[c] * qc[8 + c]; tot += f; lit += f; }
+    const int ns = min((int)gp.x * (int)gp.y, LSK);
+    float a[LSK], sa = 0.f;
+    for (int k = 0; k < ns; ++k) {
+        const float4 wa = phi[LV_SRC + 3 * k + 1], wb = phi[LV_SRC + 3 * k + 2];
+        a[k] = wa.x * (g[0] * wa.y + g[1] * wa.z + g[2] * wa.w + g[3] * wb.x + g[4] * wb.y + g[5] * wb.z + g[6] * wb.w);
+        sa += a[k];
+    }
+    if (tot + sa < 1e-7f || tot + sa < skip * ind) { mh[i] = pk4(make_float4(1.f, pp.z, 1.f, 0.f)); return; }   // (.w 0: not worked out)
+    const float* FP = CP + FP_AT;
+    const bool fpk = FP[FP_KIND] > 0.5f;
+    const float3 p = f3(pp.x, pp.y, pp.z);
+    const unsigned lm = mk[4 * i], pm[3] = {mk[4 * i + 1], mk[4 * i + 2], mk[4 * i + 3]};
+    const float thr = pq.z * sa;
+    float se = 0.f, sv = 0.f, rest = 0.f;
+    for (int k = 0; k < ns; ++k) {
+        if (a[k] <= thr) { rest += a[k]; continue; }
+        const float4 Ls = phi[LV_SRC + 3 * k];
+        const float v = lv_vis(LG, FP, fpk, p, f3(Ls.x, Ls.y, Ls.z), Ls.w, lm, pm, pq.x);
+        se += a[k]; sv += a[k] * v;
+    }
+    const float mv = se > 1e-12f ? sv / se : 1.f, den = tot + sa;
+    float V = den > 1e-9f ? (lit + sv + rest * mv) / den : 1.f;
+    if (pq.y != 1.f) V = __powf(fmaxf(V, 0.f), pq.y);
+    V = fminf(V, 1.f);
+    mh[i] = pk4(make_float4(V, pp.z, (V * den + ind) / fmaxf(den + ind, 1e-9f), 1.f));
+}
 // The picture's exposure of what the fire lights (owner, 22 Dec: "the bricks would almost always be visible when a
 // real flame was showing").  The fire's light is right for a camera exposed for the flames, and by it a sooty brick
 // a metre off is black; an eye opens up to it.  lf_comp lifts the fire's light on things where it is dim (x L) and
@@ -5005,6 +5672,8 @@ void lf_meter(const h4* __restrict__ g0, const h4* __restrict__ g1, const h4* __
             const float b[NCH] = {B.x, B.y, B.z, B2.x, B2.y, B2.z, B2.w};
             float yl = 0.f;
             for (int j = 0; j < NCH; ++j) { const float4 q = phi[j < 3 ? 4 + j : 9 + j]; yl += b[j] * (0.2126f * q.x + 0.7152f * q.y + 0.0722f * q.z); }
+            if (phi[LV_PAR + 1].w > 0.5f)                         // (live shadows: the flames' light as lf_comp shows it)
+                yl *= ld4(((const h4*)(phi + LV_MAP))[min(y / LSC, (H + LSC - 1) / LSC - 1) * ((W + LSC - 1) / LSC) + min(x / LSC, (W + LSC - 1) / LSC - 1)]).z;
             {   // (and the embers' light, as lf_comp has it)
                 const float3 el = lut(L, P[P_EMBT]);
                 const float ye = fmaxf(0.2126f * el.x + 0.7152f * el.y + 0.0722f * el.z, 1e-6f);
@@ -5071,7 +5740,7 @@ void lf_comp(const h4* __restrict__ g0, const h4* __restrict__ g1, const h4* __r
              const float* __restrict__ P, const float2* __restrict__ M, const h4* __restrict__ g3,
              const h4* __restrict__ g4, const float4* __restrict__ FA, const float4* __restrict__ FB,
              const float4* __restrict__ bed, const unsigned char* __restrict__ dil,
-             const unsigned char* __restrict__ smd, const h4* __restrict__ g5)
+             const unsigned char* __restrict__ smd, const h4* __restrict__ g5, const h4* __restrict__ gi)
 {
     const int x = blockIdx.x * blockDim.x + threadIdx.x, y = blockIdx.y * blockDim.y + threadIdx.y;
     if (x >= W || y >= H) return;
@@ -5096,6 +5765,28 @@ void lf_comp(const h4* __restrict__ g0, const h4* __restrict__ g1, const h4* __r
             B2 = bil4(g5, x + 0.5f + ox, y + 0.5f + oy, W, H);
             kx = min(max((int)(x + 0.5f + ox), 0), W - 1); ky = min(max((int)(y + 0.5f + oy), 0), H - 1);
         }
+    }
+    if (phi[LV_PAR + 1].w > 0.5f) {   // live shadows: what shows of the flames from here now (lf_lv1) x the flames' own light
+        const int ws = (W + LSC - 1) / LSC, hs = (H + LSC - 1) / LSC;
+        const float fx = fminf(fmaxf((kx - LSC / 2) * (1.f / LSC), 0.f), ws - 1.001f), fy = fminf(fmaxf((ky - LSC / 2) * (1.f / LSC), 0.f), hs - 1.001f);
+        const int lx = (int)fx, ly = (int)fy;
+        const float tx = fx - lx, ty = fy - ly;
+        const h4* mh = (const h4*)(phi + LV_MAP) + (ly * ws + lx);
+        const float4 a00 = ld4(mh[0]), a10 = ld4(mh[1]), a01 = ld4(mh[ws]), a11 = ld4(mh[ws + 1]);
+        // (the cells at the pixel's own depth: the others are of something else, in front or behind; and those
+        // that were worked out, .w: one with no light of the flames to speak of was not, and says nothing)
+        const float w00 = (1.f - tx) * (1.f - ty) * (fabsf(a00.y - gv.x) < 0.03f ? 1.f : 0.02f) * (0.02f + 0.98f * a00.w);
+        const float w10 = tx * (1.f - ty) * (fabsf(a10.y - gv.x) < 0.03f ? 1.f : 0.02f) * (0.02f + 0.98f * a10.w);
+        const float w01 = (1.f - tx) * ty * (fabsf(a01.y - gv.x) < 0.03f ? 1.f : 0.02f) * (0.02f + 0.98f * a01.w);
+        const float w11 = tx * ty * (fabsf(a11.y - gv.x) < 0.03f ? 1.f : 0.02f) * (0.02f + 0.98f * a11.w);
+        const float Vv = (w00 * a00.x + w10 * a10.x + w01 * a01.x + w11 * a11.x) / fmaxf(w00 + w10 + w01 + w11, 1e-6f);
+        // (what of the pixel's light is not the flames' own, the room's return and the hearth's, is not shadowed:
+        // gi has it, sample for sample, for what is built round the fire; it is shared as the room hook shares it)
+        float4 I = make_float4(0.f, 0.f, 0.f, 0.f);
+        if (phi[LV_PAR + 1].w > 1.5f && fabsf(ld4(g3[ky * W + kx]).x) < 0.5f) I = ld4(gi[ky * W + kx]);
+#define LVM(b, i) { const float i_ = fminf(i, b); b = i_ + Vv * (b - i_); }
+        LVM(B.x, I.x) LVM(B.y, I.y) LVM(B.z, I.z) LVM(B2.x, I.x) LVM(B2.y, I.y) LVM(B2.z, I.z) LVM(B2.w, I.y)
+#undef LVM
     }
     const float4 p0 = phi[4], p1 = phi[5], p2 = phi[6];        // (all the flames' light, shared among the NCH places)
     const float4 p3 = phi[12], p4 = phi[13], p5 = phi[14], p6 = phi[15];
@@ -5329,10 +6020,31 @@ _FP_HOOKS = {
             if (dot3(qv, qv) > 1.17f * (Bx[3] * Bx[3] + Bx[4] * Bx[4] + Bx[5] * Bx[5])) continue;
         }
         if (fp_piece_hit(Bx, o, db, best.t, &tt, &nn)) {
+            // (the hanging body's floor is where the bed is drawn: fp_place)
+            if ((int)Bx[7] % 10 == 8 && fabsf(nn.y) > 0.9999f && fabsf(o.y + db.y * tt) < 1e-3f) continue;
             // (what of it is under the ground there is not seen: a stone half sunk, a bar lying in the ash)
             const float hx = o.x + db.x * tt, hy = o.y + db.y * tt, hz = o.z - tt;
             const float gy = FP[FP_FY] > -1e-4f || (fabsf(hx) < FP[FP_BEDW] && hz > FP[FP_BEDZ0] && hz < FP[FP_BEDZ1]) ? 0.f : FP[FP_FY];
             if (hy > gy - 1e-4f) { best.t = tt; piece = b; pn = nn; }
+        }
+    }
+    // A stove's glass (piece shape 9, its front face at B2 + B5): seen through but for its soot, a film of specks
+    // (each sample meets one or not) that thickens from the airwash's clean middle to the frame, most in the bottom
+    // corners, where the air that washes it does not reach.
+    for (int b = 0; b < nb; ++b) {
+        const float* Bx = FP + FP_BOX + 8 * b;
+        if ((int)Bx[7] % 10 != 9) continue;
+        const float tg = o.z - (Bx[2] + Bx[5]);
+        if (tg <= 1e-4f || tg >= best.t) continue;
+        const float gx = o.x + u * tg - Bx[0], gy = o.y + v * tg - Bx[1];
+        if (fabsf(gx) >= Bx[3] || fabsf(gy) >= Bx[4]) continue;
+        const float ex = (Bx[3] - fabsf(gx)) / Bx[3], ey = (gy + Bx[4]) / (2.f * Bx[4]);
+        const float eb = fminf(ex * 1.2f, fminf(ey, 1.f - ey) * 2.2f);
+        const float cx = fmaxf(1.f - 2.f * ex, 0.f), cy = fmaxf(1.f - 3.f * ey, 0.f);
+        const float soot = fminf(fmaxf(0.55f * smooth(0.22f, 0.f, eb) + smooth(0.45f, 1.2f, sqrtf(cx * cx + cy * cy))
+                                       + 0.5f * (fbm(gx * 60.f, gy * 60.f, seed + 610u) - 0.5f) * smooth(0.5f, 0.f, eb), 0.f), 0.97f);
+        if (hash1((int)floorf((gx + 1.f) * 2400.f), (int)floorf((gy + 1.f) * 2400.f), seed + 611u) < soot) {
+            best.t = tg; piece = b; pn = f3(0.f, 0.f, 1.f);
         }
     }
     if (piece >= 0) {
@@ -5355,7 +6067,8 @@ _FP_HOOKS = {
             if (d2 < er) tv[i2] = (rc[i2] > 0.f ? 1.f : -1.f) * (1.f - d2 / er);
             n = norm3(add3(n, f3(tv[0], tv[1], tv[2])));
         }
-        if ((int)Bx[6] == 18 && shape == 0 && Bx[3] > 1.5f * Bx[4])     // (a board lying along: its grain runs along it)
+        if ((int)Bx[6] == 23) fp_firewood(Bx, P, n, var, seed, &alb, &gloss, &fx);
+        else if ((int)Bx[6] == 18 && shape == 0 && Bx[3] > 1.5f * Bx[4])     // (a board lying along: its grain runs along it)
             fp_matl(18, dot3(P, tb) + 3.f * var, dot3(P, ta), tb, ta, var, FP, seed, &alb, &n, &gloss, &fx);
         else
         fp_matl((int)Bx[6], (lump ? P.x : dot3(P, ta)) + 3.f * var, lump ? 0.97f * P.y - 0.24f * P.z : dot3(P, tb), ta, tb, var, FP, seed, &alb, &n, &gloss, &fx);
@@ -5396,8 +6109,11 @@ _FP_HOOKS = {
                     e += fminf(gloss * (sh + 8.f) * 0.125f * powf(nh, sh) * cs * 0.0625f / (r2 + 0.0045f)
                                / fmaxf(0.2126f * alb.x + 0.7152f * alb.y + 0.0722f * alb.z, 0.01f), 6.f);
             }
-            if (e > 1e-4f) {
-                e *= fp_soft(FP, Ps, Lp, k < NCH ? Rsh : 0.035f);
+            if (e > 1e-4f && (k >= NCH || Rsh > 0.f)) {             // (Rsh < 0: the flames' shadows are worked out live, lf_lv1)
+                e *= fp_soft(FP, Ps, Lp, k < NCH ? fabsf(Rsh) : LT[3 * (NCH + 4) + 1]);
+                // (under a grate's bottom bars the light is the bed's underside's, which the air coming up through
+                // it keeps at its hottest: an ash pit and the hearth before a fret are lit by it.  SHADOW_UNDER_GLOW)
+                if (k >= NCH && FP[FP_GRIDP] > 1e-4f && Ps.y < 0.f) e *= LT[3 * (NCH + 4)];
             }
         }
 """,
@@ -5488,6 +6204,20 @@ _FP_HOOKS = {
             }
         }
     }
+    {   // A fire closed in a body (a stove: its clip box, piece shape 7; a hanging fireplace: its body, 8): its flames
+        // and its smoke are seen only by a ray that has gone into it.  What a ray meets outside it is taken to be in
+        // front of every sheet (the depth lf_comp hides them by).
+        int nclip = 0;
+        bool inside = false;
+        const float3 Pq = sub3(P, mul3(norm3(d), 0.01f));
+        for (int b = 0, nbc = (int)FP[FP_NBOX]; b < nbc && !inside; ++b) {
+            const float* Bc = FP + FP_BOX + 8 * b;
+            const int sh = (int)Bc[7] % 10;
+            if (sh == 7) { ++nclip; inside = fabsf(Pq.x - Bc[0]) < Bc[3] && fabsf(Pq.y - Bc[1]) < Bc[4] && fabsf(Pq.z - Bc[2]) < Bc[5]; }
+            else if (sh == 8) { ++nclip; inside = hang_inside(Bc, Pq); }
+        }
+        if (nclip > 0 && !inside) P.z = 2.f;
+    }
 """,
 }
 
@@ -5554,8 +6284,8 @@ def _src_for(scale: float, slots: int, zoff: float = 0.0, open_front: bool = Fal
         src = src.replace(old, new)
     return src
 
-_KERNELS = ("lf_vel", "lf_conf", "lf_div", "lf_jacobi", "lf_coarse", "lf_jacobik", "lf_proj", "lf_depth", "lf_sca", "lf_scb", "lf_emit", "lf_sparks",
-            "lf_pre", "lf_chain", "lf_meter", "lf_gbuf", "lf_comp", "lf_shut", "lf_smoke", "lf_smup", "lf_fuel", "lf_bed",
+_KERNELS = ("lf_vel", "lf_rturb", "lf_conf", "lf_div", "lf_jacobi", "lf_coarse", "lf_jacobik", "lf_proj", "lf_depth", "lf_sca", "lf_scb", "lf_emit", "lf_sparks",
+            "lf_pre", "lf_chain", "lf_meter", "lf_lvs", "lf_lv0", "lf_lv1", "lf_gbuf", "lf_comp", "lf_shut", "lf_smoke", "lf_smup", "lf_fuel", "lf_bed",
             "lf_fsum", "lf_src", "lf_blur", "lf_up2", "lf_el", "lf_dil", "lf_near", "lf_gbuf_r", "lf_conf_r", "lf_scb_r", "lf_bark",
             "lf_gbuf_q", "lf_fin2", "lf_fin")
 
@@ -5660,7 +6390,8 @@ def _unit(v):
 # 15-29 in high and run 27 in back; a great hall's hearth is two to three metres wide.
 MATS = {"brick": 0, "ashlar": 1, "firebrick": 2, "cast_iron": 3, "tile": 4, "marble": 5, "flagstone": 6, "earth": 7,
         "fieldstone": 8, "steel": 9, "brass": 10, "plaster": 11, "slate": 12, "quarry_tile": 13, "wrought_iron": 14,
-        "painted_wood": 15, "siena": 16, "wallpaper": 17, "mahogany": 18}
+        "painted_wood": 15, "siena": 16, "wallpaper": 17, "mahogany": 18, "brick_flat": 19, "oak": 20, "black_steel": 21,
+        "concrete": 22, "firewood": 23, "night_glass": 24, "oak_beam": 25}
 DEFAULT_STYLE = "hearth"
 BONFIRE_SCALE, BONFIRE_SLOTS, BONFIRE_LOGS = 1.5, 12, 1.25
 FIREPLACES = {
@@ -5850,7 +6581,152 @@ FIREPLACES = {
                 "smoke_spread": 3.0},   # (owner, 22 Dec: "outdoor smoke not thick enough")
         "room": {"bounce": 0.0, "fill": 6.0},
     },
+    # A wood stove (owner, 23 Dec: "a more conventional wood stove (where you can see the fire a bit through a
+    # window)"): a cast-iron box stove, 0.54 m wide and 0.68 m high on its legs, standing on a slate hearth in a
+    # brick inglenook a metre wide under an oak beam.  Its fire is a Victorian grate's (a firebox 0.4 m wide behind
+    # firebrick, air up through the bed: the same gas box and the same lay, which hold for hours: gate.py); it is
+    # seen through the door's glass, whose soot thickens from the airwash's clean middle to the frame.  The stove
+    # closes the fire in: its light leaves by the glass.
+    "stove": {
+        "label": "Wood stove",
+        "view": {"cam": (0.0, 0.28, 2.6), "height": 1.45, "floor_at": 0.40},
+        "drop": 0.24,
+        "back": {"z": -0.42, "half_width": 0.50, "of": "brick", "soot": 0.5, "soot_reach": 1.6},
+        "front": {"z": 0.42, "half_width": 0.50, "height": 0.80, "of": "plaster", "wall": "plaster"},
+        "cheeks": ("brick", "brick"),
+        "floor": "slate", "hearth": "slate",
+        "stove": {"half_width": 0.27, "top": 0.43, "bottom": -0.12, "face": 0.17, "back": -0.17,
+                  "window": (0.165, 0.012, 0.25), "door": (0.215, -0.03, 0.30)},
+        "front_pieces": [("box", (0.0, 0.90, 0.445), (0.68, 0.10, 0.035), "oak_beam")],
+        "bed": (0.20, -0.138, 0.15),
+        "planes": [(1.0, 0.0, 0.0, -0.195), (-1.0, 0.0, 0.0, -0.195), (0.0, 0.0, -1.0, -0.15)],
+        "pile_back": -0.135,
+        "logs": [
+            ((0.0, 0.006), 0.038, (-0.090, 0.003), ("yaw", 1, 1.5, 0.0), (0.160, 0.008), 0.038),
+            ((0.008, 0.006), 0.036, (-0.012, 0.003), ("yaw", -1.5, 1.5, 0.0), (0.150, 0.008), 0.036),
+            ((-0.008, 0.006), 0.034, (0.090, 0.003), ("yaw", 1, 1.5, 0.0), (0.155, 0.008), 0.034),
+            ((0.01, 0.008), 0.11, (-0.052, 0.004), ("yaw", -3, 2.5, 0.0), (0.140, 0.008), 0.032),
+            ((-0.015, 0.008), 0.10, (0.040, 0.004), ("yaw", 5, 3, 0.0), (0.125, 0.008), 0.029),
+        ],
+        "mirror": True,
+        "new_log": {"length": (0.24, 0.30), "radius": (0.028, 0.036)},
+        "foot": (0.20, 0.13),
+        "fire": {"z": 0.02, "open_front": True, "scale": 0.7},
+        "air": {"draught": (0.6, 0.0), "flue": 0.40, "under": 1.0},
+        "room": {"bounce": 0.03, "hearth_bounce": 30.0, "fill": 8.0},
+    },
+    # A hanging fireplace (owner, 23 Dec: "a modern hanging fireplace ... in a luxury alpine environment e.g. a
+    # luxury ski chalet"; "has it in the corner of a room"; "logs below, window outside, in a corner"): a lens of
+    # black steel 1.25 m across, hung from its flue 0.47 m over an oak floor, its mouth round the front; under it a
+    # stack of split logs on a round steel plate.  A board-formed concrete wall behind it, and at the corner, a window
+    # from floor to ceiling on the night (the fire shows in it).  Its fire is the brick hearth's (the same gas box and
+    # the same lay: they hold for hours), laid on the dish's floor.
+    "hanging": {
+        "label": "Hanging fireplace",
+        "view": {"cam": (0.0, 0.18, 3.0), "height": 1.70, "floor_at": 0.80},
+        "drop": 0.62,
+        "back": {"z": -0.90, "of": "concrete", "soot": 0.0, "soot_reach": 0.01},
+        "floor": "oak", "hearth": "oak",
+        "hang": {"radius": 0.625, "half_height": 0.24, "centre": 0.09, "flue": 0.11, "ceiling": 3.0, "of": "black_steel",
+                 "plate": 0.62, "stack": {"rows": (4, 3, 2), "radius": (0.050, 0.060), "length": (0.32, 0.40)}},
+        "pieces": [
+            # the corner: a strip of the wall, then the window to the floor, its black steel frame
+            ("box", (1.225, 0.99, -0.80), (0.025, 1.61, 0.10), "concrete"),
+            ("box", (1.22, 0.99, 0.45), (0.01, 1.61, 1.15), "night_glass"),
+            ("box", (1.19, 0.99, -0.69), (0.03, 1.61, 0.02), "black_steel"),
+            ("box", (1.19, 0.99, 0.20), (0.03, 1.61, 0.02), "black_steel"),
+            ("box", (1.19, 0.99, 1.10), (0.03, 1.61, 0.02), "black_steel"),
+            ("box", (1.19, -0.60, 0.45), (0.03, 0.02, 1.15), "black_steel"),
+            ("box", (1.19, 1.62, 0.45), (0.03, 0.02, 1.15), "black_steel"),
+            # the skirting's shadow gap along the back wall
+            ("box", (0.0, -0.605, -0.897), (3.0, 0.015, 0.004), "black_steel"),
+        ],
+        "bed_r": 0.578,
+        "planes": [(1.0, 0.0, 0.0, -0.42), (-1.0, 0.0, 0.0, -0.42), (0.0, 0.0, -1.0, -0.30)],
+        "pile_back": -0.32,
+        "logs": [
+            ((-0.02, 0.015), 0.060, (-0.110, 0.008), ("yaw", 6, 5, 0.0), (0.265, 0.02), 0.060),
+            ((0.085, 0.015), 0.050, (0.108, 0.008), ("yaw", -5, 5, 0.0), (0.170, 0.015), 0.050),
+            ((-0.03, 0.02), 0.164, (0.0, 0.0), ("yaw", 62, 7, 0.0), (0.20, 0.015), 0.048),
+            ((-0.185, 0.01), 0.128, (-0.02, 0.0), ("axis", (0.816, 0.527, -0.238)), (0.175, 0.0), 0.044),
+            ((0.215, 0.015), 0.036, (0.165, 0.01), ("yaw", -28, 8, 0.0), (0.105, 0.0), 0.036),
+        ],
+        "mirror": True,
+        "new_log": {"length": (0.34, 0.46), "radius": (0.042, 0.054)},
+        "foot": (0.32, 0.19),
+        "air": {"draught": (1.0, 0.0), "flue": 0.5},
+        "room": {"bounce": 0.03, "fill": 60.0},
+    },
 }
+
+
+def _stove_pieces(s: dict, drop: float) -> list:
+    """A box stove: the front casting round its window, the door standing proud of it with the window's glass, the top
+    plate, sides, back and ash pan, a firebrick liner and the baffle over the fire, legs, the ash lip, the handle,
+    the air control, the flue."""
+    bw, top, bot, fz, zb = s["half_width"], s["top"], s["bottom"], s["face"], s["back"]
+    w, y0, y1 = s["window"]
+    dw, d0, d1 = s["door"]
+    zf, zd = fz - 0.01, fz + 0.008
+    out = [_piece("box", (-(bw + w) / 2, (top + bot) / 2, zf), ((bw - w) / 2, (top - bot) / 2, 0.01), "cast_iron"),
+           _piece("box", ((bw + w) / 2, (top + bot) / 2, zf), ((bw - w) / 2, (top - bot) / 2, 0.01), "cast_iron"),
+           _piece("box", (0.0, (top + y1) / 2, zf), (w, (top - y1) / 2, 0.01), "cast_iron"),
+           _piece("box", (0.0, (y0 + bot) / 2, zf), (w, (y0 - bot) / 2, 0.01), "cast_iron"),
+           _piece("box", (-(dw + w) / 2, (d1 + d0) / 2, zd), ((dw - w) / 2, (d1 - d0) / 2, 0.008), "cast_iron"),
+           _piece("box", ((dw + w) / 2, (d1 + d0) / 2, zd), ((dw - w) / 2, (d1 - d0) / 2, 0.008), "cast_iron"),
+           _piece("box", (0.0, (d1 + y1) / 2, zd), (w, (d1 - y1) / 2, 0.008), "cast_iron"),
+           _piece("box", (0.0, (y0 + d0) / 2, zd), (w, (y0 - d0) / 2, 0.008), "cast_iron"),
+           (0.0, (y0 + y1) / 2, fz - 0.002, w, (y1 - y0) / 2, 0.002, MATS["cast_iron"], 9),         # the glass
+           (0.0, 0.17, 0.012, 0.215, 0.17, 0.155, MATS["cast_iron"], 7),                         # the firebox: its flames
+           _piece("box", (0.0, top + 0.012, 0.5 * (fz + zb)), (bw + 0.018, 0.012, 0.5 * (fz - zb) + 0.025), "cast_iron"),
+           _piece("box", (-(bw - 0.006), (top + bot) / 2, 0.5 * (fz + zb)), (0.006, (top - bot) / 2, 0.5 * (fz - zb)), "cast_iron"),
+           _piece("box", ((bw - 0.006), (top + bot) / 2, 0.5 * (fz + zb)), (0.006, (top - bot) / 2, 0.5 * (fz - zb)), "cast_iron"),
+           _piece("box", (0.0, (top + bot) / 2, zb), (bw, (top - bot) / 2, 0.006), "cast_iron"),
+           _piece("box", (0.0, (bot - 0.004) / 2, 0.0), (bw - 0.012, (-0.004 - bot) / 2, fz - 0.02), "cast_iron"),
+           _piece("box", (0.0, 0.17, zb + 0.020), (0.21, 0.18, 0.012), "firebrick"),
+           _piece("box", (-0.212, 0.17, 0.0), (0.012, 0.18, fz - 0.02), "firebrick"),
+           _piece("box", (0.212, 0.17, 0.0), (0.012, 0.18, fz - 0.02), "firebrick"),
+           _piece("box", (0.0, 0.335, -0.02), (0.21, 0.008, 0.125), "cast_iron"),
+           _piece("box", (0.0, -0.045, fz + 0.03), (0.20, 0.006, 0.03), "cast_iron"),
+           _piece("box", (0.19, 0.135, fz + 0.034), (0.007, 0.05, 0.007), "steel"),
+           _piece("box", (0.0, -0.085, fz + 0.012), (0.018, 0.018, 0.010), "steel"),
+           _piece("bar", 1, (0.0, top + 0.024 + 0.6, -0.03), 0.6, 0.0625, "cast_iron")]
+    for sx in (-1.0, 1.0):
+        out.append(_piece("box", (sx * 0.225, (bot - drop) / 2, 0.5 * (fz + zb) + 0.10), (0.022, (bot + drop) / 2, 0.022), "cast_iron"))
+    return out
+
+
+def _hang_pieces(h: dict, drop: float) -> list:
+    """A hanging fireplace: its body (piece shape 8: fp_hang_hit), the flue from the flare's waist to the ceiling,
+    the round plate on the floor under it, and a stack of split logs on the plate."""
+    A, Bl, yc, a, of = h["radius"], h["half_height"], h["centre"], h["flue"], h["of"]
+    rj = 0.832 * A                                       # (HANG_RJ: the kernel's)
+    yj = Bl * math.sqrt(1.0 - 0.832 ** 2)
+    S = A * A * yj / (Bl * Bl)
+    y0 = yc + yj + (rj * rj - a * a) / S                 # the flare's waist: the flue starts here
+    top = h["ceiling"]
+    out = [(0.0, yc, 0.0, A, Bl, a, MATS[of], 8),
+           _piece("bar", 1, (0.0, 0.5 * (y0 + top), 0.0), 0.5 * (top - y0), a, of)]
+    fy = -drop
+    if h.get("plate"):
+        out.append(_piece("bar", 1, (0.0, fy + 0.003, 0.0), 0.003, h["plate"], of))          # (a disc)
+    st = h.get("stack")
+    if st:
+        rng = np.random.default_rng(23)
+        r0, r1 = st["radius"]
+        l0, l1 = st["length"]
+        y = fy + 0.006
+        rows = st["rows"]
+        pitch = 2.0 * r1 + 0.004
+        for i, n in enumerate(rows):
+            rr = [float(rng.uniform(r0, r1)) for _ in range(n)]
+            yrow = y + (r1 if i == 0 else r1 + i * pitch * 0.87)
+            for j in range(n):
+                x = (j - 0.5 * (n - 1)) * pitch + float(rng.uniform(-0.006, 0.006))
+                hl = 0.5 * float(rng.uniform(l0, l1))
+                z = float(rng.uniform(-0.03, 0.03)) + 0.05
+                out.append(_piece("bar", 2, (x, yrow - (r1 - rr[j]), z), hl, rr[j], "firewood"))
+    return out
 
 
 def _piece(kind: str, *a, carve: int = 0) -> tuple:
@@ -6042,6 +6918,10 @@ def fireplace(name: str) -> dict:
         pieces += _dog_pieces(dogs)
     if st.get("ring"):
         pieces += _ring_pieces(st["ring"])
+    if st.get("stove"):
+        pieces += _stove_pieces(st["stove"], drop)
+    if st.get("hang"):
+        pieces += _hang_pieces(st["hang"], drop)
     def tabled(p):                                       # (a piece in a style's entry: a last {"carve": n} is what is cut on it)
         return _piece(*[x for x in p if not isinstance(x, dict)], **next((x for x in p if isinstance(x, dict)), {}))
     pieces += [tabled(p) for p in st.get("pieces", ())]
@@ -6077,6 +6957,9 @@ def fireplace(name: str) -> dict:
     F["MHEARTH"] = MATS[st.get("hearth", st.get("floor", "brick"))]
     if grate:
         F["BEDW"], F["BEDZ0"], F["BEDZ1"] = grate["half_width"], grate["back"], grate["front"]
+    if st.get("bed"):                                    # (a firebox's floor: an oblong, not a grate)
+        F["BEDW"], F["BEDZ0"], F["BEDZ1"] = st["bed"]
+    F["BEDR"] = float(st.get("bed_r", 0.0))            # (a dish's floor: round)
     F["TINT"], F["TINT_G"], F["TINT_B"] = st.get("tile", (0.2, 0.2, 0.2))
     F["BOUNCE"] = st.get("room", {}).get("bounce", 0.0)
     br = st.get("room", {}).get("bounce_reach", 0.0)        # (m: where the room's return is half; 0: everywhere alike)
@@ -6128,11 +7011,17 @@ def fireplace(name: str) -> dict:
         # (until the pile has bodies that stay put: a level plane at the height of the fire-dogs' bars; and
         # the uprights stop a log rolling out)
         planes = [(0.0, 1.0, 0.0, float(dogs["top"])), (0.0, 0.0, -1.0, -(dogs["front"] - 0.002))]
+    if "planes" in st:                                  # (a firebox's walls, a dish's rim, as the entry has them)
+        planes = [tuple(float(v) for v in p) for p in st["planes"]]
+    if "pile_back" in st:
+        pile_back = float(st["pile_back"])
     air = st.get("air", {})
     return {"name": name, "kind": kind, "cam": tuple(st["view"]["cam"]), "view_h": st["view"]["height"],
             "floor_at": st["view"]["floor_at"], "block": block, "pile_back": pile_back,
+            "closed": any(int(q[7]) % 10 in (7, 8) for q in pieces),
             "planes": planes, "foot": tuple(st["foot"]), "new_log": st["new_log"],
-            "bed": (grate["half_width"], grate["back"], grate["front"]) if grate else None, "across": bool(dogs),
+            "bed": (grate["half_width"], grate["back"], grate["front"]) if grate else (tuple(st["bed"]) if st.get("bed") else None),
+            "across": bool(dogs),
             "draught": tuple(air.get("draught", (1.0, 0.0))),
             "tune": {**({"SMOKE_FLUE": float(air["flue"])} if "flue" in air else {}),
                      **({"PLUME": float(air["plume"])} if "plume" in air else {}),
@@ -6482,6 +7371,7 @@ class LogFire(Source):
         self.dv = cp.zeros((NL * VH, VW), f32)
         self.pc = cp.zeros(NL * (VH // 8) * (VW // 8), f32)      # the pressure's long wavelengths (lf_coarse)
         self.dmap = cp.ones(DMW * DMH, f32)              # the fire's depth, in sheets (lf_depth)
+        self.rturb = cp.zeros((NL * VH, VW, 2), f32)                                  # the room air's swirl (lf_rturb)
         self.pw = [cp.zeros((NL * VH, VW), f32), cp.zeros((NL * VH, VW), f32)]     # the plume's warmth (lf_smoke)
         air = np.zeros((NL * GH, GW, 4), np.float32)
         air[..., 1] = 1.0
@@ -6498,6 +7388,7 @@ class LogFire(Source):
         self.smd = cp.zeros((NL * GH // 8, GW // 32), cp.uint8)      # ... or the next one has (lf_dil; lf_comp reads it)
         self.hacc = cp.zeros((NL * EH // 8 * (EW // 32), 2), f32)    # a block's light, whole and as drawn (lf_emit; lf_chain: hsum)
         self.hsum = cp.zeros(2, f32)
+        self.osum = cp.zeros(2, f32)                                 # the light seen, and hidden by a closed fire's body (lf_pre; lf_chain)
         self.elit = cp.zeros((NL * EH // 8, EW // 32), cp.uint8)     # a block of the emission glows (lf_shut, lf_sparks)
         self.edil = cp.zeros((NL * EH // 8, EW // 32), cp.uint8)     # ... or the next one does (lf_dil; lf_comp reads it)
         self.zdil = cp.zeros((NL * EH // 8, EW // 32), cp.uint8)     # a block or the next is not all nought (lf_pre reads it)
@@ -6521,7 +7412,16 @@ class LogFire(Source):
             bw, bh = max(2, bw // 2), max(2, bh // 2)
         self.mip_sz = sz
         self.sz = cp.asarray(np.array(sz, np.int32))
-        self.phi = cp.zeros((24, 4), f32)    # the fire's light: [0..2] the fuel's three spots, [3] the embers' level, [4..6] + [12..15] the scene's seven places ([16..23]: lf_chain)
+        # (live shadows: phi[24..99] their sources, and from phi[100] their map, a cell 4 half floats: the kernels' LV_*)
+        self.lv_ws, self.lv_hs = (w + SHADOW_LIVE_PX - 1) // SHADOW_LIVE_PX, (h + SHADOW_LIVE_PX - 1) // SHADOW_LIVE_PX
+        self.lv_n = self.lv_ws * self.lv_hs
+        self.lv_s0 = cp.zeros((self.lv_n, 4), f32)                       # a cell's spot and what it is (lf_lv0)
+        self.lv_mk = cp.zeros((self.lv_n, 4), cp.uint32)                 # ... and what can come between it and the flames
+        self.lv_ld = cp.zeros((self.lv_n, 8), f16)                       # ... its baked light of the seven places
+        self.lv_li = cp.zeros((self.lv_n, 4), f16)                       # ... and what of that is not the flames' own
+        self.lv_gi = None                                                # (the picture's: _lv_view)
+        self.lv_dirty, self.lv_f, self.lv_at, self.lv_ph, self.lv_box = True, 0, -99, 0, None
+        self.phi = cp.zeros((100 + (self.lv_n + 1) // 2 + 1, 4), f32)    # the fire's light: [0..2] the fuel's three spots, [3] the embers' level, [4..6] + [12..15] the scene's seven places ([16..23]: lf_chain)
         self.sp = cp.zeros((NSPK, 8), f32)
         # (phi[8] the lift of what the fire lights (lf_meter); [9], [10] what it goes by: SURR_*)
         self.phi[9] = cp.asarray(np.array([fp.get("typical", SURR_TYPICAL), SURR_BRIGHTEST, 0.0 if not fp["kind"] else 1.0 / SURR_KNEE,
@@ -6569,7 +7469,10 @@ class LogFire(Source):
         for _ in range(12):
             self.rng.normal(0.0, 0.045, 3)               # (drawn as they were for the three places' points: the same fire)
         src, rsh = fire_sources(logs, places)
-        lights = [*src, *embers, (rsh, (LIGHT_SRC * rsh) ** 2, SHADOW_LEVEL.get(fp["name"], 1.0))]
+        # (the places' radius as casters of shadow, handed over negative: the pre-pass bakes no shadow of theirs, lf_lv1 has them)
+        # (and after them: the bed's light under a grate's bars x this; the embers' radius as casters of shadow)
+        lights = [*src, *embers, (-rsh if SHADOW_LIVE > 0 else rsh, (LIGHT_SRC * rsh) ** 2, SHADOW_LEVEL.get(fp["name"], 1.0)),
+                  (SHADOW_UNDER_GLOW, SHADOW_EMBER_R, 0.0)]
         for c, (px, py, pz) in enumerate(src):           # (where on the screen each is: lf_chain)
             t = CAM[2] - pz
             self.phi[16 + c] = cp.asarray(np.array([((px - CAM[0]) / (t * tanh * asp) + 1.0) * 0.5,
@@ -6694,6 +7597,7 @@ class LogFire(Source):
         # (a tile's cost a sample, by height: a whole band of 8 rows' to begin with, then what tiles there take)
         self.rt_k = (self.rt_lat + RT_MIN_ROWS * self.rt_row) / (RT_MIN_ROWS * w)
         self._swap_trace(logs)
+        self._lv_view()                                  # (live shadows: what goes by the camera)
         self._detail_begin(self.fade <= 0.0)             # (fade 0: a change of fireplace, inside the render loop)
         self._find_cracks(self.logs_h[self.logs_h[:, 7] > 0])    # (at once, the first time: nothing is on screen yet)
         self.crack_job = None
@@ -6713,6 +7617,50 @@ class LogFire(Source):
         pre["speed"] = 1.0
         for _ in range(100):                             # 1.7 s: the first frame is already a burning fire
             self._advance(pre, 1.0 / 60.0, draw=False)
+
+    def _lv_view(self) -> None:
+        """Live shadows: what goes by the camera, set at setup and again when the camera moves (_review), after the
+        picture has been traced.  The fire's box on the screen (the pile's width and a little over; from the bed to
+        over the top place) in the cells of the mip lf_chain reads the flames' light from (b2), and the same box in
+        the scene; and what of the picture's baked light is not the flames' own (the room's return of the fire's
+        light, the hearth's): the pre-pass again, whole, with the places out of reach and no logs or lumps, so
+        sample for sample what the picture has of it.  (The brick hearth has none.)"""
+        cp, w, h = self.ctx.cp, self.w, self.h
+        CAM, (tanh, asp, shift), src = self.fp["cam"], self.proj, self._view_pts[0]
+        us = [((px - CAM[0]) / ((CAM[2] - pz) * tanh * asp) + 1.0) * 0.5 for px, py, pz in src]
+        vof = lambda y_, z_: (1.0 - ((y_ - CAM[1]) / (CAM[2] - z_) - shift) / tanh) * 0.5  # noqa: E731
+        zc_ = float(src[4][2])
+        y0_, y1_ = -0.02, float(src[6][1]) + 0.12
+        w2_, h2_ = self.mip_sz[4], self.mip_sz[5]
+        hu_ = SHADOW_LIVE_BOX * 0.5 * (us[2] - us[0])
+        i0 = min(max(int((us[1] - hu_) * w2_), 0), w2_ - 1)
+        i1 = min(int(math.ceil((us[1] + hu_) * w2_)), w2_)
+        j0 = min(max(int(vof(y1_, zc_) * h2_), 0), h2_ - 1)
+        j1 = min(int(math.ceil(vof(y0_, zc_) * h2_)), h2_)
+        gx_, gy_ = SHADOW_LIVE_GRID
+        assert gx_ * gy_ <= 16
+        # (lf_lv0's ball round the flames: see there.  The box gets this far towards its widest between two findings)
+        fit_a = min((1.0 / 60.0) / max(SHADOW_LIVE_FIT_S, 1e-3), 1.0)
+        self.lv_box = cp.asarray(np.array([zc_, SHADOW_LIVE_RMAX + 0.07, SHADOW_LIVE_DZ,
+                                           (1.0 - (1.0 - fit_a) ** (SHADOW_LIVE_REDO + 6)) if SHADOW_LIVE_FIT > 0 else 1.0], np.float32))
+        self.phi[24] = cp.asarray(np.array([i0, j0, max(i1 - i0, 1), max(j1 - j0, 1)], np.float32))
+        self.phi[28] = self.phi[24]                      # (the widest the windows' box may be; lf_chain fits [24] to the flames)
+        self.phi[29] = cp.asarray(np.array([fit_a, SHADOW_LIVE_FIT,
+                                            SHADOW_LIVE_FIT_MIN, 0.0], np.float32))
+        self.phi[25] = cp.asarray(np.array([gx_, gy_, SHADOW_LIVE_EASE, 1.0 if SHADOW_LIVE > 0 else 0.0], np.float32))
+        self.phi[26] = cp.asarray(np.array([zc_, SHADOW_LIVE_R, SHADOW_LIVE_RMIN, SHADOW_LIVE_RMAX], np.float32))
+        self.phi[27] = cp.asarray(np.array([SHADOW_UNDER, SHADOW_LIVE_GAIN, SHADOW_LIVE_MIN, 0.0], np.float32))
+        self.phi[100:].reshape(-1).view(cp.float16).reshape(-1, 4)[:, 0:3:2] = 1.0    # (V = M = 1 till lf_lv1 has run)
+        self.lv_dirty, self.lv_at, self.lv_gi = True, -99, None
+        if SHADOW_LIVE > 0 and self.fp["kind"]:
+            g = [cp.zeros((h, w, 4), cp.float16) for _ in range(6)]
+            keep = (self.lights, self.ncoal)
+            self.lights, self.ncoal = self.lights.copy(), 0
+            self.lights[1:3 * LIGHT_NCH:3] = 1.0e4
+            self._trace(g, cp.zeros_like(self.logs), 0, h)
+            self.lights, self.ncoal = keep
+            self.lv_gi = g[1]
+            self.phi[25, 3] = 2.0                        # (lf_comp: gi is there)
 
     def _review(self, zoom: float, vshift: float) -> None:
         """The camera looks closer or further, higher or lower (the zoom and vertical shift settings), and nothing
@@ -6765,6 +7713,7 @@ class LogFire(Source):
         self.long_frame_ms, self.long_frames = 15000.0, 90      # (a long frame, said: guard.py, layers.py)
         self._trace(self.gback, cp.asarray(G.reshape(-1)), 0, h)
         self._swap_trace(G)
+        self._lv_view()                                  # (live shadows: what goes by the camera, as setup)
         self.rt_fuel_t, self.shape_dirty, self.shape_mark = self.fuel_t, False, True
         self.live_until, self.live_job = {}, None
         self._detail_begin(True)
@@ -6778,6 +7727,7 @@ class LogFire(Source):
         self.va = self.vb = self.pa = self.pb = self.dv = self.s = self.q = self.geo = self.E = self.E0 = self.m = self.mu = None
         self.g0 = self.g1 = self.g2 = self.buf = self.mip = None
         self.det = self.det_q = self.det_job = None
+        self.lv_s0 = self.lv_mk = self.lv_li = self.lv_ld = self.lv_gi = self.lv_box = None
         self.g3 = self.g4 = self.g5 = self.gback = self.gsm = self.fA = self.fA1 = self.fB = self.fC = self.bed = self.bed1 = None
 
     # ------------------------------------------------------------------ helpers
@@ -6824,6 +7774,8 @@ class LogFire(Source):
         """Trace rows y0 .. y0 + rows of the picture's pre-pass into bufs, for the pile logs_gpu (all of each row,
         or `cols` columns of it from x0).  `keep`: only these logs are drawn again (bit j = log j), the rest of
         what is there is left as it is."""
+        if bufs[1] is self.g1:
+            self.lv_dirty = True                         # (the picture itself is traced into: live shadows' cells)
         camp = self.camp
         if keep:
             if keep != self.keep_set:
@@ -7312,6 +8264,7 @@ class LogFire(Source):
         front = [self.g0, self.g1, self.g2, self.g3, self.g4, self.g5]
         self.g0, self.g1, self.g2, self.g3, self.g4, self.g5 = self.gback
         self.gback = front
+        self.lv_dirty = True
         self.logs_h = np.asarray(logs, np.float32).copy()
         self.logs.set(self.logs_h.reshape(-1))
         for j in range(MAX_LOGS):
@@ -7553,7 +8506,9 @@ class LogFire(Source):
         """What the fire is doing now, for whoever follows it (its sound): the renderer carries live_state in the
         session's summary as scene_state.  power: the flames against this fire burning well as it was laid
         (0 to about 1.2; smoothed over half a minute of burning); flare: 1 when a log goes on or one breaks in
-        two, dying away over about ten seconds; logs: how many are on."""
+        two, dying away over about ten seconds; logs: how many are on; flames: the gas the logs give off now (what the
+        flames are made of, smoothed over half a minute of burning) against the brick hearth's at its default size
+        burning well as laid (HEARTH_GAS): the fire's size as the sound should follow it, whatever the fireplace."""
         now = time.monotonic()
         n = int((np.asarray(self.tgt)[:, 7] > 0).sum()) if self.tgt is not None else 0
         was = getattr(self, "_pub_n", None)
@@ -7563,7 +8518,8 @@ class LogFire(Source):
         at = getattr(self, "_flare_at", None)
         flare = 0.0 if at is None else math.exp(-(now - at) / 3.5)
         self.live_state = {"power": round(float(min(max(getattr(self, "flame_level", 1.0), 0.0), 1.2)), 3),
-                           "flare": round(flare if flare > 0.02 else 0.0, 3), "logs": n}
+                           "flare": round(flare if flare > 0.02 else 0.0, 3), "logs": n,
+                           "flames": round(float(getattr(self, "flame_now", 0.0)) / HEARTH_GAS, 3)}
 
     def _fit_hz(self, hz: float, held: bool, dt: float, k: float = 1.0) -> float:
         """Physics steps a second: as many as asked for (`hz`), or as many as this card affords, by measuring.
@@ -8255,9 +9211,10 @@ class LogFire(Source):
             self.fs_ev = self.ctx.cp.cuda.Event()
             self.fs_ev.record()
         k["lf_depth"]((1, 1, 1), (DMW, DMH, 1), (self.s[0], self.dmap, Pg))
+        launch_2d(k["lf_rturb"], VW, VH * NL, (self.rturb, Pg))
         for _ in range(nsub):
             sa, sb, so = self.s
-            launch_2d(k["lf_vel"], VW, VH * NL, (self.va, self.vb, sa, self.geo, Pg, self.pw[0]))
+            launch_2d(k["lf_vel"], VW, VH * NL, (self.va, self.vb, sa, self.geo, Pg, self.pw[0], self.rturb))
             launch_2d(k["lf_conf_r" if self.nref > 1.01 else "lf_conf"], VW, VH * NL, (self.vb, self.va, sa, Pg))
             launch_2d(k["lf_div"], VW, VH * NL, (self.va, self.dv, sa, self.q, Pg))
             k["lf_coarse"]((NL, 1, 1), (VW // 8, VH // 8, 1), (self.pa, self.dv, self.pc))
@@ -8377,14 +9334,40 @@ class LogFire(Source):
         launch_2d(k["lf_dil"], EW // 32, NL * EH // 8, (self.elit, self.edil, np.int32(EW // 32), np.int32(NL * EH // 8), np.int32(0)))
         launch_2d(k["lf_dil"], EW // 32, NL * EH // 8, (self.xz[0], self.zdil, np.int32(EW // 32), np.int32(NL * EH // 8), np.int32(1)))
         sz = self.mip_sz
+        clip = int(self.fp.get("closed", False))
+        if clip:
+            self.osum.fill(0.0)
         launch_2d(k["lf_pre"], sz[0], sz[1], (self.E, self.mip[0], np.int32(sz[0]), np.int32(sz[1]), self.g2,
-                                             np.int32(w), np.int32(h), self.P, self.zdil))
+                                             np.int32(w), np.int32(h), self.P, self.zdil, self.osum, np.int32(clip)))
         i32, m, zero, one = np.int32, self.mip, np.float32(0.0), np.float32(1.0)
         launch_2d(k["lf_blur"], sz[2], sz[3], (m[0], i32(sz[0]), i32(sz[1]), m[1], i32(sz[2]), i32(sz[3]), zero))
         launch_2d(k["lf_blur"], sz[4], sz[5], (m[1], i32(sz[2]), i32(sz[3]), m[2], i32(sz[4]), i32(sz[5]), zero))
-        k["lf_chain"]((1, 1, 1), (32, 32, 1), (*self.mip, self.sz, self.phi, self.P, self.hsum))
+        k["lf_chain"]((1, 1, 1), (32, 32, 1), (*self.mip, self.sz, self.phi, self.P, self.hsum, self.osum))
         launch_2d(k["lf_blur"], sz[4], sz[5], (m[3], i32(sz[6]), i32(sz[7]), m[2], i32(sz[4]), i32(sz[5]), one))
         launch_2d(k["lf_blur"], sz[2], sz[3], (m[2], i32(sz[4]), i32(sz[5]), m[1], i32(sz[2]), i32(sz[3]), one))
+        # live shadows: the sources where the flames are now; the cells' spots and what can shadow them, again after
+        # a trace (not more than 15 times a second); and every frame the shadows (lf_comp and lf_meter read them)
+        if SHADOW_LIVE > 0:
+            self.lv_f += 1
+            first = self.lv_at < 0
+            k["lf_lvs"]((1,), (16,), (self.phi, self.logs, np.int32(self.nslot), self.camp,
+                                      np.int32(self.mip_sz[4]), np.int32(self.mip_sz[5]), np.float32(SHADOW_LIVE_DZ)))
+            turns, cells = (1 if first else max(int(SHADOW_LIVE_TURNS), 1)), False
+            # (the cells again: after a trace, and every so often, as the windows' box follows the flames)
+            if self.lv_f - self.lv_at >= (4 if self.lv_dirty else SHADOW_LIVE_REDO):
+                gi = self.lv_gi
+                launch_2d(k["lf_lv0"], self.lv_ws, self.lv_hs, (self.g2, self.g3, self.logs, np.int32(self.nslot), self.camp,
+                                                                self.lv_s0, self.lv_mk, np.int32(w), np.int32(h), self.lv_box,
+                                                                self.phi, np.int32(self.mip_sz[4]), np.int32(self.mip_sz[5]),
+                                                                self.g1, self.g5, self.g1 if gi is None else gi,
+                                                                np.int32(gi is not None), self.lv_ld, self.lv_li))
+                self.lv_dirty, self.lv_at, cells = False, self.lv_f, True
+            # (in turns: a part of the cells a frame, and a frame that has found the cells again leaves the shadows to the next)
+            if turns == 1 or not cells:
+                self.lv_ph = (self.lv_ph + 1) % turns
+                launch_2d(k["lf_lv1"], self.lv_ws, -(-self.lv_hs // turns),
+                          (self.lv_s0, self.lv_mk, self.lv_li, self.lv_ld, self.logs, self.camp, self.phi, np.int32(w),
+                           np.int32(h), np.int32(turns), np.int32(self.lv_ph), np.float32(SHADOW_LIVE_SKIP)))
         k["lf_meter"]((1, 1, 1), (32, 32, 1), (self.g0, self.g1, self.g3, self.phi, self.P, self.lut, np.int32(w), np.int32(h),
                                                self.g5))
         launch_2d(k["lf_smup"], GW, GH * NL, (self.m[0], self.mu, self.smk))
@@ -8393,7 +9376,8 @@ class LogFire(Source):
         launch_2d(k["lf_comp"], w, h, (self.g0, self.g1, self.g2, self.E, self.mip[0], self.mip[1], self.phi, self.lut,
                                       self.buf, np.int32(w), np.int32(h), np.int32(sz[0]), np.int32(sz[1]),
                                       np.int32(sz[2]), np.int32(sz[3]), self.P, self.mu, self.g3, self.g4,
-                                      self.fA, self.fB, self.bed, self.edil, self.smd, self.g5))
+                                      self.fA, self.fB, self.bed, self.edil, self.smd, self.g5,
+                                      self.g1 if self.lv_gi is None else self.lv_gi))   # (live shadows: _lv_view)
         W, H = self.ctx.width, self.ctx.height
         if self.det is not None and self.det_k > 0.0:    # (what is built, at the output's own pixels: the detail layer)
             kd = np.float32(self.det_k * self.det_k * (3.0 - 2.0 * self.det_k))
