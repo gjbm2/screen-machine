@@ -1,0 +1,4 @@
+a70 --sun 70 --at 5.2,-1.05,-3.6 --frames 60
+a70n --sun 70 --at 5.2,-1.05,-3.6 --frames 60 --none
+a45 --sun 45 --at 5.2,-1.05,-3.6 --frames 2
+a45n --sun 45 --at 5.2,-1.05,-3.6 --frames 2 --none

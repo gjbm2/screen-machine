@@ -1,0 +1,6 @@
+t --sun 70 --at 5.2,-1.05,-3.6 --frames 4 --turn
+tr --sun 70 --at 5.2,-1.05,-3.6 --frames 4 --turn --cvar r.Shadow.RadiusThreshold=0.003
+tn --sun 70 --at 5.2,-1.05,-3.6 --frames 4 --turn --none
+b --sun 60 --at 5.2,-1.05,-3.6 --view beam --frames 60
+bn --sun 60 --at 5.2,-1.05,-3.6 --view beam --frames 60 --none
+bc --sun 60 --at 5.2,-1.05,-3.6 --view beam --frames 60 --cvar r.Shadow.Virtual.MarkCoarsePagesDirectional=1
