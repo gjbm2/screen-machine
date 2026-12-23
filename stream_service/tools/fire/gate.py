@@ -12,7 +12,8 @@ process, one after another, at the lowest priority on four cores (the laptop is 
 Exit 0 only if everything passed.  long_burn's own "no sag (flame %)" (max/min under 2 and so on) is shown but not
 gated: the share of the picture that is flame swings with every thin tongue.  What is gated of it is "flame area":
 its weakest 20 minutes at least half its median (a hearth's flames stood over its logs for 20 minutes while
-covering a sixth of their usual area: seen as the fire dying down).
+covering a sixth of their usual area: seen as the fire dying down).  Then each fireplace's first five minutes, over
+four lays (openings.py; owner, 23 Dec: a new fire sank within three minutes, before anything here looked at it).
 """
 from __future__ import annotations
 
@@ -26,7 +27,7 @@ import time
 GATED = ("never out", "never a blaze", "flames stand", "no sag (flames over logs", "flame area")
 SHOWN = GATED + ("no sag (flame %",)
 AREA_MIN = 0.5      # the weakest 20 minutes' flame area against its median: under half is a fire seen dying down
-STYLES = ("hearth", "victorian", "palace", "great_hall", "bonfire")
+STYLES = ("hearth", "victorian", "palace", "great_hall", "bonfire", "stove", "hanging")
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 
@@ -76,6 +77,11 @@ def main() -> int:
                         print(f"      FAIL {name}: {why[:150]}{gate}", flush=True)
             if not r["checks"]:
                 print("      no result (the run failed)", flush=True)
+        o = subprocess.run(["nice", "-n", "19", "taskset", "-c", "0-3", sys.executable, "-m", "stream_service.tools.fire.openings",
+                            "--src", os.path.abspath(a.src), "--styles", style], capture_output=True, text=True, cwd=REPO)
+        ok_all &= o.returncode == 0
+        print("\n".join(x for x in o.stdout.splitlines() if x.startswith(("PASS", "FAIL")) or "SINKS" in x)
+              or f"FAIL  {style:10s} the opening: no result: {o.stderr.strip()[-200:]}", flush=True)
     print("GATE PASSED" if ok_all else "GATE FAILED", flush=True)
     return 0 if ok_all else 1
 
