@@ -40,21 +40,25 @@ includes its heave. The roster's scale is metres to one unit of the mesh (a mant
 
 The wing's lag along the span (`LAG` = 0.25 of a beat) is by eye. The paper's model gives 0.355 for the wing's height, and an angle that produces that ripples like a sheet.
 
-## Handover, 23 Dec 23:15 (the session was stopped for a window reload)
+## Handover, 23 Dec 23:03 (the session was stopped for a window reload)
 
 **Done and pushed** (last commit before this one `b80e124b8`): the manta (shape, stroke, both undersides, short rolled head fins), its three things at the glass
 (sweep, banked turn, climb), the tank and film tools, the scene's world and cast with tests (5 pass), the room's TV geometry. The green turtle is committed with this
 note: built and filmed by a helper, looked at in stills, not yet in the cast or the world.
 
-**On disk, not committed, unfinished** (two helpers were stopped mid-work; each was told to leave its own note beside this one):
-- sharks: `aquarium/tools/bigtank_shark.py`, `_shark_skin.py`, `_shark_behave.py`; note `aquarium/handover/big-tank-sharks.md` if it got written. Its clips and
-  simulation output were in the scratchpad's `shark/` (may be gone).
-- Unreal: `aquarium/unreal/Python/aq_bigtank.py`, `aquarium/unreal/Shaders/bigtank*.hlsl`, `aquarium/tools/bigtank_export.py`, `bigtank_still.py`,
-  `bigtank_move_check.py`; note `aquarium/handover/big-tank-unreal.md` (written; committed with these files). Only the import has run in Unreal:
-  `/Game/Aquarium/BigTank/` has 3 meshes and 9 textures. The materials, the level and the still have not run, and no job is left running.
+**The three helpers** (forks of this session; all stopped by 23:02, none running, all their files now committed):
+
+| Helper | Did | Got to | Output | To restart |
+|---|---|---|---|---|
+| turtle | a life-size green turtle for the films | finished: shape, measured stroke, skin, glass visit, breathing, resting. Not in the cast or world | `aquarium/tools/bigtank_turtle*.py`; pictures in `Pictures\Big tank` | nothing to restart; step 2 below |
+| sharks | a sand tiger (2.3 m) and a blacktip (1.4 m) | stopped early: both built and seen in stills; a fix for the sand tiger touching a manta is untested; teeth and jaw not re-rendered; no film watched | `aquarium/tools/bigtank_shark*.py`, note `aquarium/handover/big-tank-sharks.md`; stills and clips in the scratchpad's `shark/` | "Read aquarium/handover/big-tank-sharks.md and carry on from its 'Next step': prove the sand tiger no longer touches a manta, check the teeth and jaw in stills, film the glass pass through south-screen and look at it. Own files only (`bigtank_shark*`), jobs through `aquarium/tools/bigtank_cpu.sh`." |
+| Unreal | one manta still in Unreal | stopped early: export, level builder, six shaders and the still driver written and checked without Unreal; only the import has run (`/Game/Aquarium/BigTank/`: 3 meshes, 9 textures). Materials, level and still have NOT run | `aquarium/unreal/Python/aq_bigtank.py`, `aquarium/unreal/Shaders/bigtank*.hlsl`, `aquarium/tools/bigtank_export.py`, `_still.py`, `_move_check.py`, note `aquarium/handover/big-tank-unreal.md` | "Read aquarium/handover/big-tank-unreal.md and run its two next commands, one lock hold each (`bigtank_still --steps materials`, then `--steps level,still --name bigtank_manta1`), P4000 only, under `/tmp/aquarium-unreal.lock`; look at the still and fix exposure, fog and gloss until a belly-on manta reads as in the processor still." |
+
+Two detached jobs of the sharks helper were left running at 23:02 (PIDs 528850 and 528852; each ends itself within 25 minutes; they re-test the manta contact into the
+scratchpad's `shark/sim2.out` and re-film the glass pass as `d1.mp4` and `d2.mp4`). Nothing else of this session is running, and nothing holds the build session.
 
 **Next steps, in order**
-1. Read the two helper notes; look at the sharks' stills; compile-check and commit what is sound (own paths only).
+1. Read the two helper notes; look at the sharks' stills and `shark/sim2.out` if the scratchpad survived.
 2. Turtle into the film and the world. Film (`bigtank_film.py` `main()`): add
    `UB.Turtle((-4, .1, -5), 1.2, floor=floor, plan=[(0, "glass", (panes["south-screen"]["mid"][0], 1))])` to the cast and build its skin with `U.Skin()`
    (`from aquarium.tools import bigtank_turtle as U, bigtank_turtle_behave as UB`); other plan entries `(t, "breathe", None)`, `(t, "rest", (x, z, seconds))`.
