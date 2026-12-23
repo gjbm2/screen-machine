@@ -43,6 +43,10 @@
           "pinspots.level",
           "pinspots.flash"
         ]
+      },
+      {
+        "power": "plug.smart-plug-a-xmas-lights",
+        "settings": []
       }
     ]
   },

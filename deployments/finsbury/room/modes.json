@@ -28,7 +28,8 @@
         "show.ai": {
           "set": false
         },
-        "light": "off"
+        "light": "off",
+        "plug.smart-plug-a-xmas-lights": "on"
       }
     },
     "event": {
@@ -102,7 +103,8 @@
             "spotify_link": "https://open.spotify.com/playlist/3FGA5lwsZWBGJfc9boTzPb"
           },
           "policy": "ignore"
-        }
+        },
+        "plug.smart-plug-a-xmas-lights": "on"
       },
       "on_enter": [
         {
@@ -206,7 +208,8 @@
         "show.ai": {
           "set": true,
           "restore": true
-        }
+        },
+        "plug.smart-plug-a-xmas-lights": "on"
       },
       "on_enter": [
         {
@@ -272,7 +275,8 @@
         "show.ai": {
           "set": false
         },
-        "light": "off"
+        "light": "off",
+        "plug.smart-plug-a-xmas-lights": "off"
       }
     },
     "lights-only": {
@@ -367,7 +371,8 @@
             "smooth_s": 10
           },
           "restore": true
-        }
+        },
+        "plug.smart-plug-a-xmas-lights": "on"
       },
       "autopilot": {
         "enter_when": {
@@ -561,7 +566,8 @@
         "pinspots.flash": {
           "set": "off",
           "restore": true
-        }
+        },
+        "plug.smart-plug-a-xmas-lights": "on"
       },
       "on_enter": [
         {
@@ -726,7 +732,8 @@
         "pinspots.flash": {
           "set": "off",
           "restore": true
-        }
+        },
+        "plug.smart-plug-a-xmas-lights": "on"
       },
       "on_enter": [
         {
@@ -875,7 +882,8 @@
             ]
           },
           "restore": true
-        }
+        },
+        "plug.smart-plug-a-xmas-lights": "on"
       },
       "on_enter": [
         {
@@ -1002,7 +1010,8 @@
             ]
           },
           "restore": true
-        }
+        },
+        "plug.smart-plug-a-xmas-lights": "on"
       },
       "karaoke": true,
       "on_enter": [
