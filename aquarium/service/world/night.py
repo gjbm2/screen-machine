@@ -32,6 +32,7 @@ class Night:
         self.sleeps, self.dark, self.back = np.zeros(n, bool), np.zeros(n, bool), np.zeros(n, bool)
         self.hub, self.via, self.bed, self.yaw = np.zeros((n, 3)), np.zeros((n, 3)), np.zeros((n, 3)), np.zeros(n)
         self.tries = np.zeros(n, int)
+        self.hides = np.zeros(n, bool)                      # sleeps out of sight, or tries again
         self.by_night: dict[int, dict] = {}                 # species id -> its settings at night
         for name, h in spec["animals"].items():
             s = w.cast.by_name[name]
@@ -43,13 +44,14 @@ class Night:
                 if "as" in h:
                     self.by_night[s["id"]] = {**{k: v for k, v in s.items() if k != "under"}, **h["as"]}
                 else:
-                    self.sleeps[i] = True
+                    self.sleeps[i], self.hides[i] = True, h["in"] == "ledge"
                     self._make_beds(i, h["in"])
         self.own = self.bed.copy(), self.yaw.copy()         # bed and yaw may turn out another, for that night
         self.dark = self.at <= level
         k = np.flatnonzero(self.abed)
         w.animals.place(k, self.bed[k], self.yaw[k])
-        w.brain.until[k] = self.rng.uniform(0, 5, len(k))
+        for i in k:
+            w.brain._hold(i, self.bed[i], self.rng.uniform(5, 60), self.yaw[i], SLEEP)
 
     @property
     def abed(self) -> np.ndarray:
@@ -84,6 +86,8 @@ class Night:
         w, a, b = self.w, self.w.animals, self.w.brain
         L, here = a.L[i], a.base[i].copy()
         if self.dark[i] and self.sleeps[i]:
+            if self.hides[i] and b.mode[i] == SLEEP and np.linalg.norm(self.bed[i] - self.own[0][i]) > 0.01:
+                self.bed[i], self.yaw[i], self.tries[i] = self.own[0][i], self.own[1][i], 0      # it had given up: on, after a rest
             if np.linalg.norm(here - self.bed[i]) < 0.03 + 0.35 * L or self.tries[i] > TRIES:
                 if self.tries[i] > TRIES:
                     self.bed[i], self.yaw[i], self.tries[i] = w.terrain.to_height(here[None], _off(L))[0], a.yaw[i], 0
