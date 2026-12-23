@@ -194,7 +194,7 @@ flap = -3 + 38 cos(360t + 156); sweep = 37 + 13 cos(360t - 15); twist = -10 + 21
 The owner's rule: make our own first. No third-party model was opened; all were judged from listing pictures, two of them also turned round in Sketchfab's viewer.
 
 ### The bird: our own
-A trial from curves alone, one script, rendered in Blender. **Verdict (V, looked at): plainly a banded penguin side-on, not near-photoreal.** Worst first:
+A trial from curves alone, one script, rendered in Blender (`prototypes/penguin/`). **Verdict (V, looked at): plainly a banded penguin side-on, not near-photoreal.** Worst first:
 1. The flipper is stuck on. Build the shoulder as one skin with the body, wing half raised.
 2. The eye is an orange bead in black skin. It should be small and dark, with lids, in pink skin that joins the bill.
 3. The white patches are cotton wool with one ragged edge everywhere. The real flank line is narrow and clean.

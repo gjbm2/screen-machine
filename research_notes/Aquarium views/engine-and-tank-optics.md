@@ -443,7 +443,7 @@ It fits only while one exhibit is loaded and nothing else heavy (image generatio
 4. **Life size exposes assets.** At 25 degrees across, a 10 cm coral covers 231 px at 4K. These optics make a tank believable, and also make a poor model obvious.
 5. **The 16 ms figure leaves out a finished scene.** Coral, plants and masked leaves cost more than the test scene did.
 
-**Working files** (temporary): `/tmp/claude-1000/s/149038344333/scratchpad/optics/snell166.py`, `/tmp/claude-1000/s/149038344333/scratchpad/optics/chain.py`, `/tmp/claude-1000/s/149038344333/scratchpad/optics/chain2.py` and `/tmp/claude-1000/s/149038344333/scratchpad/optics/floor.py`, with results beside them.
+**Working files:** `prototypes/optics/` (`snell166.py`, `chain.py`, `chain2.py`, `floor.py`).
 
 # Independent check, 23 Dec 2026
 

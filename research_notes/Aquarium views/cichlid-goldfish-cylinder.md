@@ -122,7 +122,7 @@ rank swap   allowed, a few a week
 | Cichlid (JHigh) | Sketchfab 1fdeea9e..., untextured (V) | | No |
 | Rounded Cobble; Icelandic Porous Rocks | Fab Megascans b10d4cdf-4438-4309-bb60-23685512cb98; 559ccca3-e4ac-4fbc-8612-4c8ad977cad7, free, no token | One scan each, static | **Not the right shapes** (corrected). The cobble is a single speckled brown-grey stone, listed at 9 cm long. The other is dark, angular, pitted lava. Rounded pale boulders have to be found or made |
 
-**The test** (V: built, rendered on the CPU, looked at; pictures in `/tmp/claude-1000/s/149038344333/scratchpad/cgc/mb1.png` and `truesize.png`, temporary). Yellow lab and demasoni are recognisable at once.
+**The test** (V: built, rendered on the CPU, looked at; `prototypes/cichlid/mbuna.py`, picture `mbuna.jpg` beside it). Yellow lab and demasoni are recognisable at once.
 - **At 140 px, beside photos at the same size, both are recognisable and promising, not yet convincing** (corrected). I could pick them out at once: a flat grey-blue patch where the side fin is, and fins under the belly like sticks.
 - **Enlarged to 600 px they look like toys.** Faults: scales too big and shiny, snout too pointed (mbuna are blunt), bars too hard-edged, pelvic fins like wire, chest too smooth.
 - All of those are edits to an outline or a painting step. No new method is needed.
@@ -421,7 +421,7 @@ The middle of a big round tank, its two bright acrylic edges just inside the pic
 
 - **Aim for this** (V, looked at): blue cylinder with about eight moon jellies, https://www.flickr.com/photos/21397669@N02/7785778348 (CC BY-SA). Moon jellies under orange light, California Academy: https://www.flickr.com/photos/30674850@N00/5182853289 (CC BY-NC-SA, look only).
 - Built example: Aquarium Inbursa, Mexico City, 7.5 ft jelly cylinder with changing light (R, https://www.reynoldspolymer.com/projects/aquarium-inbursa/ ). A cylinder is a recognised jelly enclosure giving a view all round (V, AZA jelly care manual).
-- My sketch of four compositions: `/tmp/claude-1000/s/149038344333/scratchpad/cgc/cylpic.png` (temporary, CPU, true refraction, stand-in jellies).
+- My sketch of four compositions: drawn by `prototypes/jelly/cylpic.py` (CPU, true refraction, stand-in jellies).
 
 ## D2 Setting and composition
 

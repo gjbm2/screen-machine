@@ -15,6 +15,31 @@ tank, big tank, goldfish, cichlids, terrarium and penguins.
 forest and deep sea are seen from inside. Keep it light (owner): a hint of a window, not a piece of scenery.
 The deep sea is the exception: it is a bathosphere, so its thick glass should show.
 
+## Handover from the laptop, 23 Dec 2026
+
+The owner is moving this work to PC22. This covers the list of views and its research; the reef and the machinery have their own handover from the session that
+built them.
+
+**Where it stands**
+- Eleven views agreed, each with a brief in section 3 and a full note in `research_notes/Aquarium views/`. Read `gaps-and-answers.md` there first: it settles
+  where the older notes disagree. The terrarium and penguin notes came after it.
+- Nothing but the reef has been drawn in Unreal. Success rates and frame times in the notes are estimates, and most models were judged from their listing pictures.
+- The small proofs worth keeping are in `research_notes/Aquarium views/prototypes/`, with a README.
+- No research is running and nothing is half finished.
+
+**Not in git**
+- The owner's penguin picture: `OneDrive\Private\penguins-london-zoo-window.png`. It has somebody's child in it, so never commit it.
+- The keys and Unreal: `docs/PC22_AQUARIUM.md`.
+
+**How the owner wants this done**
+- They decide what is on the list and in what order. Recommend, mark it undecided, and don't act on it as if it were settled.
+- Each view must be seriously good. Make our own models from references first; propose a purchase only with our best attempt, the bought one and a real photo side by side.
+- Short, plain replies. If a step needs them, do all you can first, then ask once, completely. Don't open browser windows on their desktop.
+
+**Waiting for the owner:** section 2, and the penguins' two choices in their brief. Not urgent.
+
+**Next,** once PC22 can draw the reef: the first two items of section 4, at the real TVs and on PC22's own cards. Both were impossible from the laptop.
+
 ## 1. The list, as agreed with the owner on 23 Dec 2026
 
 Only the owner changes this section. It began as 14 views; the owner agreed the merges the same day.

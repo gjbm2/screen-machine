@@ -475,7 +475,7 @@ No neighbours, no swimming, almost no cost. Each eel has a fixed hole and four s
 - Blade flutter rates, eel flight distances, event gaps and brightness targets are design choices.
 - The Megascans seaweed atlases were not looked at closely.
 
-**Scratch files,** kept until the scratch folder is cleared: `/tmp/claude-1000/s/149038344333/scratchpad/kb/proto/school.py`, `view.py`, `enc.py`, `kelp.py`; pictures `/tmp/claude-1000/s/149038344333/scratchpad/kb/proto/out/four2.png` (1,500, 3,000, 5,000 and the wave) and `/tmp/claude-1000/s/149038344333/scratchpad/kb/proto/out/cmp.png` (upscaler and encode).
+**Prototypes:** `prototypes/school-and-kelp/`: `school.py`, `view.py`, `kelp.py` and `school.jpg` (1,500, 3,000, 5,000 and the wave). The upscaler and encode comparison was not kept.
 
 # Independent check, 23 Dec 2026
 

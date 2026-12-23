@@ -136,7 +136,7 @@ This corrects the brief: paid nettle models do exist. I would still not buy one.
 **Best route: script it.** Tested here with a throwaway Blender script (CPU, about 90 lines, first working version; static):
 - *Good:* recognisable at once as a sea nettle. Scalloped rim, darker edge, frilled cream arms inside and above the bell, dark threads, right colours against the blue.
 - *Wrong:* tentacles too evenly spaced and too smoothly curved; bell too brown and too see-through, so blue muddies the amber; a hard line where the inner wall shows through; frills too regular, like ribbon.
-- *What it proves:* the form can be made without an artist. *What it does not:* motion, or Unreal's look. The pictures are `/tmp/claude-1000/s/149038344333/scratchpad/jelly/vid/nettle0.png` and `nettle1.png`, with the script in `../py/nettle_bpy.py`. They are temporary and will be lost.
+- *What it proves:* the form can be made without an artist. *What it does not:* motion, or Unreal's look. The script and a picture are in `prototypes/jelly/` (`nettle_bpy.py`, `nettle.jpg`).
 
 **Parts to generate:**
 - **Bell:** a surface of revolution with 32 lappets and 8 sense-organ notches; outer and inner wall. Colour from a painted-by-code map: golden top, faint star of radial streaks, dark rim, fine freckles.

@@ -486,7 +486,7 @@ Two results matter (computed: `cyl.py` with acrylic; a second script for the lon
 
 N = needed, w = would help. **If all three stay:** big tank, then the hall (shares the most), then the bait ball, then the tunnel. The tunnel's CPU still can be tested at any time.
 
-**Working files** (temporary): `/tmp/claude-1000/s/149038344333/scratchpad/htb/own/` holds the size, tunnel-refraction and sketch scripts and `sheet.png`, `sheet2.png`; `/tmp/claude-1000/s/149038344333/scratchpad/hall/cyl.py` is the curved-glass check.
+**Working files:** `prototypes/big-tank/` holds the size, tunnel-refraction and sketch scripts; `cyl.py` there is the curved-glass check.
 
 ---
 

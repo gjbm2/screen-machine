@@ -152,7 +152,7 @@ The 32-byte record lacks shape. The notes offer: a strands message (`jellies.md`
 
 **Money and accounts**
 - Several notes call an Epic account a blocker. Unreal is already installed under the owner's account (`aquarium/README.md`). Free Fab items are not blocked.
-- A Sketchfab token is the one real blocker. None was found in `~/.config/screen-machine` (names listed, contents not read). It gates the big tank's best models, some goldfish and free deep-sea models.
+- A Sketchfab token is the one real blocker. It is now in `.env` (`SKETCHFAB_API_TOKEN`). It gates the big tank's best models, some goldfish and free deep-sea models.
 - `deep-sea.md` asks for £142.16 at once. **Don't buy the set first.** Its first test needs one anglerfish (£39.06, or the free pack's).
 
 ## 8. Assumptions many views share and nobody tested

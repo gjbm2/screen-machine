@@ -43,7 +43,7 @@ I looked at frames and thumbnails, not whole films.
 
 ## 2. Lamps and water
 
-**The sum.** I computed single-scattered lamplight on the CPU: water absorption about 0.22, 0.05 and 0.012 per metre for red, green, blue; scattering 0.10 per metre; the picture exposed so that a white card at 3 m sits at 30% (V as arithmetic; the water figures are G). Pictures: `/tmp/claude-1000/s/149038344333/scratchpad/deep/ref/lamps2.png` (temporary).
+**The sum.** I computed single-scattered lamplight on the CPU: water absorption about 0.22, 0.05 and 0.012 per metre for red, green, blue; scattering 0.10 per metre; the picture exposed so that a white card at 3 m sits at 30% (V as arithmetic; the water figures are G). Script: `prototypes/deep-sea/lamp2.py`, which draws the pictures again.
 
 | Set-up | Water, mid-right of frame | Verdict |
 |---|---|---|

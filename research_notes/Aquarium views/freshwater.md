@@ -262,7 +262,7 @@ UE-only packs probably need an Epic sign-in to fetch (G). Avoid the AI-made pack
 
 **Method.** Python simulates each long fin as an inextensible strip and Unreal only bends the mesh to it. Drag is far larger across the fin than along it; stiffness falls to the tip; the fin is very slightly heavier than water.
 
-**CPU model** (V as a computation; stiffness and drag are G; plan view only; one run per case; temporary script `/tmp/claude-1000/s/149038344333/scratchpad/fin/fin.py`: 14 rigid links, 50 mm wide, drag coefficient 1.6 across and 0.03 along, stiffness falling to 1 % at the tip, reduced added mass, tail beating at 1.6 Hz). A fish swims, turns 90 degrees in 0.7 s, stops.
+**CPU model** (V as a computation; stiffness and drag are G; plan view only; one run per case; script `prototypes/fins/fin_strip.py`: 14 rigid links, 50 mm wide, drag coefficient 1.6 across and 0.03 along, stiffness falling to 1 % at the tip, reduced added mass, tail beating at 1.6 Hz). A fish swims, turns 90 degrees in 0.7 s, stops.
 
 | Fin | Stiffness at root | What it did | Tip error against the strip, rms / worst |
 |---|---|---|---|
