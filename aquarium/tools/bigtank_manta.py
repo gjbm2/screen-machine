@@ -150,14 +150,14 @@ def shape(nu=301, nv=100, kind="reef"):
     if kind == "oceanic":
         shade = shade * .15
     parts.append((hollow, _grid(14, len(i), False), np.repeat(shade[..., None], 3, -1), None, -1))
-    # the head fins, rolled up: broad where they leave the corner of the mouth, twisted to a point, a pale seam round them
+    # the head fins, rolled up: paddles rolled into thick blunt rolls, deeper than wide, two thirds of the mouth's width long, a pale seam round them
     t = np.linspace(0, 1, 40)
     for side in (-1, 1):
-        L = np.stack([side * (MOUTH + .018 + .020 * np.sin(np.pi * t * .9) - .030 * t ** 2), -.004 - .030 * t, .115 - .265 * t - CENTRE], 1)
-        w = np.sqrt(np.maximum(1 - t ** 5, 0)) * (1 - .50 * t) * (1 + .35 * np.exp(-(t / .16) ** 2))
-        p, f = _tube(L, .027 * w, .050 * w, 28)
+        L = np.stack([side * (MOUTH + .020 + .010 * np.sin(np.pi * t * .9) - .012 * t ** 2), -.006 - .016 * t, .115 - .180 * t - CENTRE], 1)
+        w = np.maximum(1 - t ** 8, 0) ** .5 * (1 - .22 * t) * (1 + .25 * np.exp(-(t / .16) ** 2))
+        p, f = _tube(L, .025 * w, .050 * w, 28)
         a = np.tile(np.linspace(0, 2 * np.pi, 28), 40)
-        seam = np.exp(-((np.angle(np.exp(1j * (a - 1.0 - 4.2 * np.repeat(t, 28))))) / .28) ** 2)
+        seam = np.exp(-((np.angle(np.exp(1j * (a - 1.0 - 3.0 * np.repeat(t, 28))))) / .28) ** 2)
         under = np.clip(-np.sin(a), 0, 1)
         c = (.05 + .38 * under * np.repeat(1 - .6 * t, 28) - .20 * seam).clip(.03) if kind == "reef" else .025 + .34 * seam * np.repeat(_step(.35, .7, t), 28)
         parts.append((p, f, np.repeat(c[:, None], 3, 1), None, -1))
