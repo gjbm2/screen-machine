@@ -1,0 +1,664 @@
+diff --git a/aquarium/handover/sea.md b/aquarium/handover/sea.md
+index 00ac355..e8ecd2e 100644
+--- a/aquarium/handover/sea.md
++++ b/aquarium/handover/sea.md
+@@ -40,6 +40,11 @@ Everything takes the sun's direction and colour from `MPC_Aquarium` (`Sun`, `Sun
+ | Look of the ceiling and the light | `LOOK`: `STEEP`, `MIRROR`, `GLINT_SOFT`, `CAUSTIC`, `RAY_FROM`, `RAY_GAIN` |
+ | Cost | `sm.Sea.Size` (128 or 256), `sm.Sea.Grid` (128 to 512) |
+ 
++**Breeze** (`service/breeze.py`; the Room page's "Breeze"): one value, 0 glassy (1 m/s), 0.5 as the sea was tuned (7 m/s), 1 steep and peaked (11 m/s), or `auto`. It sets Wind, Fetch, Chop and Gust, and
++the height of the swell that moves fish and corals (`Water.swell`, 0.35 to 1.6), so the ceiling, glints, caustics, beams and the surge all come from one number. By itself it changes over hours, as wind does; the gusts of
++a minute or two are the plug-in's own (`sm.Sea.Wander`). In a calm the waves carry next to no energy (`Roused` in `SMSea.cpp`), and the ceiling reads how steep they are from the map (`SeaMove`, point 1 of the third tile) to draw
++sharper glints. In a stiff breeze crests that fold over carry foam. Stills: `day_stills 0.7 --breeze 0 0.5 1`.
++
+ `sm.Sea 0` gives calm water; `sm.Sea.Time 60` holds it still at 60 s.
+ 
+ A plug-in change needs a build and a new session; `LOOK` and the shaders only need `unreal_server materials water,sun`. The control link's `cvar` op sets any `sm.Sea.*` in the
+@@ -59,8 +64,7 @@ running engine.
+ 
+ ## Open
+ 
+-- **A setting for the wind** ("Breeze", 0 to 1 or auto; owner, 23 Dec): glassy calm to steep crests, and the surge below following it. The physics is there; the way from the page is not.
+-- Foam and bubbles at the top end of the wind: the foam is in `T_SeaSlope`, and nothing draws it.
++- Bubbles under the crests at the top end of the wind.
+ - The reef's own materials still take their coloured fringes from the old sines until they are next built (`materials reef,soft`); then `aq_waves.py` and `aq.slope`, `aq.caustic` can go.
+ - Caustics on the pale sand near the glass are burnt out by its brightness rather than weak.
+ 
+diff --git a/aquarium/handover/single-fish.md b/aquarium/handover/single-fish.md
+index b23bc8b..a3b4853 100644
+--- a/aquarium/handover/single-fish.md
++++ b/aquarium/handover/single-fish.md
+@@ -36,12 +36,12 @@ only the tail bends. The cure is written, not yet in the repo (Open, 1).
+ |---|---|---|
+ | `p`, `q`, `flags` | place, attitude, hidden or teleported | the instance's transform |
+ | `phase`, `amp` | tail beat (a ray's wings) | 0-1, 2-3 |
+-| `bend` | bend of the whole body | 4-5 |
++| `bend` | the three of `k` together; the fish's material does not read it | 4-5 |
++| `k` | the spine's curvature at 0.30, 0.55 and 0.80 of the way from snout to tail | 12-17 |
+ | `pect`, `pamp` | pectoral fins' beat (a ray sends 0) | 6-7, 8-9 |
+ | (roster) seed, variant | | 10, 11 |
+-| `speed`, `spare` | read by nobody. **Taken:** they become `k`, three spine curvatures, floats 12-17, with the next plug-in build | |
+ 
+-Nothing is spare after `k`. The anemones (planned, not in the repo yet; two species, one row each) use the same fields so:
++One byte is spare after `k`. The anemones (two species, one row each) use the same fields so:
+ 
+ | Field | Anemone |
+ |---|---|
+@@ -49,7 +49,7 @@ Nothing is spare after `k`. The anemones (planned, not in the repo yet; two spec
+ | `phase` | openness: 0 closed to 0.5 turns open, never wraps |
+ | `pect` | a slow clock for the tentacles' curling, a turn in about 40 s |
+ | `amp`, `bend`, `pamp` | a touch: strength; its direction from the middle, angle / pi; its distance, 1 = the rim |
+-| `k` | a second touch, where a clownfish lies: x, y, strength. 0 until the bending bodies' build is in |
++| `k` | a second touch, where a clownfish lies: x, y, strength |
+ 
+ ## The compiled loops
+ 
+diff --git a/aquarium/service/__main__.py b/aquarium/service/__main__.py
+index 124d982..a141d0c 100644
+--- a/aquarium/service/__main__.py
++++ b/aquarium/service/__main__.py
+@@ -207,7 +207,7 @@ class Service:
+         if self.set_up:                     # an engine that is not up yet is told all of it in _set_up
+             for name, value in self.breeze.step(time.monotonic(), self.day.night).items():
+                 self._spawn(self._ask("cvar", name=name, value=str(value)))
+-        if hasattr(self.world, "set_swell") and abs(self.world.swell - self.breeze.swell) > 0.01:
++        if self.world and abs(self.world.swell - self.breeze.swell) > 0.01:
+             self.world.set_swell(round(self.breeze.swell, 3))
+ 
+     async def _sync_views(self) -> None:
+diff --git a/aquarium/service/breeze.py b/aquarium/service/breeze.py
+index 0af654d..030173b 100644
+--- a/aquarium/service/breeze.py
++++ b/aquarium/service/breeze.py
+@@ -26,10 +26,20 @@ SWELL = (0.35, 1.0, 1.6)
+ NIGHT_CALM = 0.35                       # how much of the wind goes at night when it wanders by itself
+ 
+ 
++def settings(level: float) -> tuple[dict[str, float], float]:
++    """(the sea's console variables, the swell) at a level."""
++    return {n: round(float(np.interp(level, AT, v)), 3) for n, (v, _) in SEA.items()}, float(np.interp(level, AT, SWELL))
++
++
+ def wander(clock: float) -> float:
+     """The breeze by itself at a time (s since 1970): mostly 0.15 to 0.45 (3 to 6 m/s), now and then a calm or a lively spell.
+-    Sines that never line up again, the quickest a quarter of an hour long."""
+-    x = sum(a * math.sin(2 * math.pi * (clock / (2400.0 * r) % 1.0) + p)
++
++    Real wind changes at two paces and hardly between them (Van der Hoven 1957: gusts of about a minute, then hours to days). The
++    gusts are the plug-in's (sm.Sea.Wander); this is the other pace: sines that never line up again, 2.3 to 10.5 hours long. In the
++    lagoon of Kaneohe Bay (NOAA station 1612480, three months of 6-minute winds) it blows 4.2 m/s, 0.7 to 8.0 nine times in ten, a
++    quarter less at night, and one hour differs from the next by 0.4 m/s, seldom 1.6. This has the same range and about three times
++    that pace, so that an evening shows it."""
++    x = sum(a * math.sin(2 * math.pi * (clock / (21600.0 * r) % 1.0) + p)
+             for a, r, p in ((0.42, 1.0, 0.7), (0.26, 0.618, 2.9), (0.20, 1.759, 4.4), (0.12, 0.387, 1.8)))
+     return min(1.0, max(0.0, 0.3 + 0.3 * x + 0.5 * x ** 3))
+ 
+@@ -39,7 +49,7 @@ class Breeze:
+         self.clock = clock
+         self.follows: float | str = 0.5          # until a scene says otherwise
+         self.level = self.goal(0.0)
+-        self.swell = float(np.interp(self.level, AT, SWELL))
++        self.swell = settings(self.level)[1]
+         self.sent: dict[str, float] = {}
+         self.was: float | None = None
+         self.next = 0.0
+@@ -63,15 +73,11 @@ class Breeze:
+         dt, self.was = 0.0 if self.was is None else max(0.0, now - self.was), now
+         to = self.goal(night)
+         self.level = to if at_once else _ease(self.level, to, dt, RISE_S, FALL_S)
+-        below = float(np.interp(self.level, AT, SWELL))
++        sea, below = settings(self.level)
+         self.swell = below if at_once else _ease(self.swell, below, dt, SWELL_RISE_S, SWELL_FALL_S)
+         if now < self.next and not at_once:
+             return {}
+-        out = {}
+-        for name, (values, step) in SEA.items():
+-            v = round(float(np.interp(self.level, AT, values)), 3)
+-            if name not in self.sent or abs(v - self.sent[name]) >= step:
+-                out[name] = v
++        out = {name: v for name, v in sea.items() if name not in self.sent or abs(v - self.sent[name]) >= SEA[name][1]}
+         self.sent |= out
+         if out:
+             self.next = now + EVERY_S
+diff --git a/aquarium/service/protocol.py b/aquarium/service/protocol.py
+index f371f71..cc6ffc5 100644
+--- a/aquarium/service/protocol.py
++++ b/aquarium/service/protocol.py
+@@ -21,9 +21,10 @@ MAX_PAYLOAD = 16 << 20
+ SURGE = struct.Struct("<8f")              # dir x, dir z, amplitude, wavenumber, angular frequency, phase, current x, current z
+ GROUP = struct.Struct("<HHIII")           # species, stride, count, first slot, flags
+ REC = np.dtype([("p", "<f4", 3), ("q", "<i2", 4), ("phase", "<u2"), ("pect", "<u2"), ("amp", "u1"), ("pamp", "u1"),
+-                ("bend", "i1"), ("flags", "u1"), ("speed", "<u2"), ("spare", "<u2")])
++                ("bend", "i1"), ("flags", "u1"), ("k", "i1", 3), ("spare", "u1")])
+ ROST = np.dtype([("slot", "<u4"), ("species", "<u2"), ("variant", "<u2"), ("scale", "<f4"), ("tint", "u1", 4),
+                  ("seed", "<u4")])
++FULL_K = 7.0                              # curvature that fills a byte, per body length
+ assert HEADER.size == HEADER_BYTES and SURGE.size == 32 and GROUP.size == 16 and REC.itemsize == 32 and ROST.itemsize == 20
+ 
+ # world (x right, y up, view along -z, metres) -> Unreal (X = -z, Y = x, Z = y, centimetres)
+@@ -82,8 +83,8 @@ def heading(yaw: np.ndarray, pitch: np.ndarray) -> np.ndarray:
+     return np.stack([np.sin(yaw) * cp, np.sin(pitch), -np.cos(yaw) * cp], -1)
+ 
+ 
+-def records(pos_m, yaw, pitch, roll, phase, pect, amp, pamp, bend, speed_mps, flags) -> np.ndarray:
+-    """Pack the world's arrays (world frame, SI, radians, phases in turns) into REC."""
++def records(pos_m, yaw, pitch, roll, phase, pect, amp, pamp, bend, spine, flags) -> np.ndarray:
++    """Pack the world's arrays (world frame, SI, radians, phases in turns) into REC. ``spine`` (n, 3): curvature per body length."""
+     r = np.zeros(len(pos_m), REC)
+     r["p"] = unreal_pos(pos_m)
+     r["q"] = np.rint(unreal_quat(yaw, pitch, roll) * 32767)
+@@ -92,7 +93,7 @@ def records(pos_m, yaw, pitch, roll, phase, pect, amp, pamp, bend, speed_mps, fl
+     r["amp"] = np.rint(np.clip(amp, 0, 1) * 255)
+     r["pamp"] = np.rint(np.clip(pamp, 0, 1) * 255)
+     r["bend"] = np.rint(np.clip(bend, -1, 1) * 127)
+-    r["speed"] = np.rint(np.clip(speed_mps, 0, 65.0) * 1000)
++    r["k"] = np.rint(np.clip(np.asarray(spine) / FULL_K, -1, 1) * 127)
+     r["flags"] = flags
+     return r
+ 
+diff --git a/aquarium/service/tests/test_breeze.py b/aquarium/service/tests/test_breeze.py
+index 21b9a63..45cbc11 100644
+--- a/aquarium/service/tests/test_breeze.py
++++ b/aquarium/service/tests/test_breeze.py
+@@ -1,7 +1,7 @@
+ import numpy as np
+ import pytest
+ 
+-from aquarium.service.breeze import SEA, Breeze, wander
++from aquarium.service.breeze import AT, SEA, SWELL, Breeze, wander
+ 
+ 
+ def run(b, seconds, start=0.0, dt=0.25):
+@@ -48,16 +48,35 @@ def test_the_swell_below_is_slower_than_the_waves():
+ 
+ 
+ def test_by_itself_it_is_mostly_light_with_rare_calms_and_blows_and_too_slow_to_see():
+-    v = np.array([wander(1.8e9 + 10 * i) for i in range(200_000)])          # 23 days
++    v = np.array([wander(1.8e9 + 100 * i) for i in range(200_000)])         # 231 days
+     wind = np.interp(v, (0, 0.5, 1), (1, 7, 11))
+     assert ((wind > 2) & (wind < 7)).mean() > 0.75
+     assert 0.01 < (wind < 1.5).mean() < 0.15 and 0.005 < (wind > 8.5).mean() < 0.12
+-    assert np.abs(np.diff(v)).max() < 0.05                                  # in 10 s
++    assert np.abs(np.diff(v)).max() < 0.05                                  # in 100 s
++    hour = np.abs(wind[36:] - wind[:-36])
++    assert 0.5 < np.median(hour) < 2.5                                      # an evening shows it
+     b = Breeze(clock=lambda: 1.8e9)
+     b.follow("auto")
+     assert b.goal(1.0) < b.goal(0.0)
+ 
+ 
++def test_by_itself_the_waves_the_gusts_and_the_swell_below_go_together():
++    now = [1.8e9]
++    b = Breeze(clock=lambda: now[0])
++    b.follow("auto")
++    told, off, most = b.step(0.0, at_once=True), [], 0.0
++    for t in np.arange(2.0, 86400.0, 2.0):
++        now[0] = 1.8e9 + t
++        out = b.step(float(t))
++        most = max(most, abs(out.get("sm.Sea.Wind", told["sm.Sea.Wind"]) - told["sm.Sea.Wind"]))
++        told |= out
++        off.append([told[n] - np.interp(b.level, AT, SEA[n][0]) for n in SEA] + [b.swell - np.interp(b.level, AT, SWELL)])
++    off = np.abs(off).max(0)
++    assert off[0] < 0.05 and off[1] < 0.04 and off[2] < 0.011 and off[3] < 0.011      # wind, fetch, chop, gusts: what the engine has
++    assert off[4] < 0.06                                                              # the swell: a minute behind, no more
++    assert most < 0.06                                                                # m/s a step
++
++
+ def test_only_a_level_or_auto():
+     b = Breeze()
+     for bad in (1.5, -0.1, "windy"):
+diff --git a/aquarium/service/tests/test_protocol.py b/aquarium/service/tests/test_protocol.py
+index ca9b417..d77213b 100644
+--- a/aquarium/service/tests/test_protocol.py
++++ b/aquarium/service/tests/test_protocol.py
+@@ -41,9 +41,9 @@ def test_state_round_trip():
+     n = 4
+     z = np.zeros(n)
+     rec = P.records(np.array([[1.0, 2.0, -3.0]] * n), z + math.pi / 2, z, z, z + 1.25, z + 0.9999999, z + 1, z + 0.5, z - 1,
+-                    z + 0.5, np.array([0, 1, 2, 3]))
++                    np.array([[9.0, -3.5, 0.0]] * n), np.array([0, 1, 2, 3]))
+     assert np.allclose(rec["p"][0], [300, 100, 200]) and rec["phase"][0] == 16384 and rec["pect"][0] == 65535
+-    assert rec["bend"][0] == -127 and rec["speed"][0] == 500
++    assert rec["bend"][0] == -127 and rec["k"][0].tolist() == [127, -64, 0]
+     m = P.pack_state([(3, 10, rec), (4, 14, rec[:0])], tuple(range(8)), seq=5, time=2.0, epoch=1)
+     h = P.unpack_header(m[:32])
+     surge, groups = P.unpack_state(h, m[32:])
+diff --git a/aquarium/service/tests/test_service.py b/aquarium/service/tests/test_service.py
+index a818def..43b5b69 100644
+--- a/aquarium/service/tests/test_service.py
++++ b/aquarium/service/tests/test_service.py
+@@ -1,5 +1,6 @@
+ """What the service tells an engine, and tells it again after the link breaks."""
+ import asyncio
++from types import SimpleNamespace
+ 
+ from aquarium.service import config
+ from aquarium.service.__main__ import Service
+@@ -103,3 +104,19 @@ def test_the_day_reaches_the_engine_in_proportion_to_its_level(monkeypatch):
+         svc._viewer_says(None, '{"op": "params", "daylight": "late"}')
+         assert svc.day.follows == "auto"
+     asyncio.run(go())
++
++
++def test_the_breeze_reaches_the_sea_and_the_water_below():
++    async def go():
++        svc = service()
++        svc.link.control = e = Engine()
++        svc.world = SimpleNamespace(species=lambda: [], swell=1.0, night=svc.day.night, set_swell=lambda v: setattr(svc.world, "swell", v))
++        await svc._set_up()
++        svc._viewer_says(None, '{"op": "params", "breeze": 1.0}')
++        svc.breeze.step(0.0, at_once=True)                      # as if a minute had gone
++        svc.breeze.sent = {}
++        svc._follow_breeze()
++        await asyncio.gather(*svc.tasks)
++        assert svc.world.swell == 1.6
++        assert ("cvar", None, "11.0") in e.asked                # sm.Sea.Wind
++    asyncio.run(go())
+diff --git a/aquarium/service/world/animals.py b/aquarium/service/world/animals.py
+index c1d0a42..132b912 100644
+--- a/aquarium/service/world/animals.py
++++ b/aquarium/service/world/animals.py
+@@ -33,6 +33,7 @@ GLASS_M = 0.3
+ BODY = (0.47, 0.25, 0.0, -0.25, -0.45)        # where along itself an animal must not touch rock, body lengths
+ TOUCH = 0.002
+ FAST = 1.34                     # tail strength while speeding up, in steady beats (Akanyeti 2017)
++ROVE = 0.35                     # body lengths a second, at most, that one on the spot wanders about it
+ SOON = 0.15                     # seconds an animal feels the water ahead of time
+ 
+ # what the compiled tick reads and writes, one row per animal: these of Animals, and those of its Bends
+@@ -162,7 +163,7 @@ def _move(a, rng, current, swell, reef, now, t, dt, even):
+     hold = np.empty(n, np.bool_)
+     for i in range(n):
+         hold[i] = not a.go[i] and not a.steered[i] and a.roam[i] <= 0
+-    _look(a, hold, current, swell, dt, soon, stream, through, surge, far)
++    _look(a, hold, current, swell, t, dt, soon, stream, through, surge, far)
+     for i in range(n):                                      # when the swell turns, some turn round with it
+         if (surge[i] > 0) != (a.surge[i] > 0) and a.roam[i] > 0 and not a.dart[i] and rng.random() < a.swing[i]:
+             a.age[i] = 9.0
+@@ -209,7 +210,7 @@ def _shift(a, rng, due, through, far):
+ 
+ 
+ @part
+-def _look(a, hold, current, swell, dt, soon, stream, through, surge, far):
++def _look(a, hold, current, swell, t, dt, soon, stream, through, surge, far):
+     """The water that carries each animal, and what one that holds its place makes of it: swim against it, facing it; the
+     fins do what little is left over. Fills in: that water in a moment, its steady part, the way wanted through it, the swell's
+     share of it, metres to go."""
+@@ -228,6 +229,11 @@ def _look(a, hold, current, swell, dt, soon, stream, through, surge, far):
+             stream[i, c] = current[c] * s
+         soon[i, 0], soon[i, 1], soon[i, 2] = stream[i, 0] + surge[i] * dirx, stream[i, 1], stream[i, 2] + surge[i] * dirz
+         px, py, pz = 0.8 * (a.aim[i, 0] - x), 0.8 * (a.aim[i, 1] - y), 0.8 * (a.aim[i, 2] - z)
++        if hold[i] and not a.keep[i] and not a.asleep[i]:   # nobody hangs from a nail: it wanders about its place, in its own time
++            r = ROVE * L * a.drift[i]
++            px += r * math.sin(0.5 * a.wob_w[i, 0] * t + a.wob_p[i, 0])
++            py += 0.4 * r * math.sin(0.5 * a.wob_w[i, 1] * t + a.wob_p[i, 2])
++            pz += r * math.sin(0.5 * a.wob_w[i, 2] * t + a.wob_p[i, 1])
+         far[i] = math.sqrt(px * px + py * py + pz * pz)
+         most = min(1.0, a.reach[i] * L / (far[i] + 1e-9))
+         px, py, pz = px * most - stream[i, 0] - now * dirx, py * most - stream[i, 1], pz * most - stream[i, 2] - now * dirz
+diff --git a/aquarium/service/world/bigtank.py b/aquarium/service/world/bigtank.py
+index 569c8bb..eab9e19 100644
+--- a/aquarium/service/world/bigtank.py
++++ b/aquarium/service/world/bigtank.py
+@@ -158,7 +158,7 @@ class World:
+             rec[i]["phase"], rec[i]["pect"] = (int(r.get(k, 0.0) % 1.0 * 65536) & 0xFFFF for k in ("phase", "pect"))
+             rec[i]["amp"], rec[i]["pamp"] = (int(round(min(max(r.get(k, 0.0), 0.0), 1.0) * 255)) for k in ("amp", "pamp"))
+             rec[i]["bend"] = int(round(min(max(r.get("bend", 0.0), -1.0), 1.0) * 127))
+-            rec[i]["speed"] = int(round(min(max(a.speed, 0.0), 65.0) * 1000))
++            rec[i]["k"] = 127, 127, int(round(min(max(r.get("pamp", 0.0), 0.0), 1.0) * 127))     # the manta's: each wing's share, and gliding
+             rec[i]["flags"] = P.TELEPORT if self.teleported[i] else 0
+         self.teleported[:] = False
+         first = self.cast.first
+diff --git a/aquarium/service/world/body.py b/aquarium/service/world/body.py
+index 9146688..3bba303 100644
+--- a/aquarium/service/world/body.py
++++ b/aquarium/service/world/body.py
+@@ -74,6 +74,7 @@ class Bends:
+     def _begin(self, k, turn, peak, T, back) -> None:
+         _begin_all(self._rows(), k, *(np.ascontiguousarray(np.broadcast_to(x, k.shape), float) for x in (turn, peak, T, back)))
+ 
++
+ # ------------------------------------------------------------------ compiled: ``b`` is Spines, or animals.Rows, which has them all
+ @part
+ def _begin(b, i, turn, peak, T):
+diff --git a/aquarium/service/world/compiled.py b/aquarium/service/world/compiled.py
+index 649ef67..2f01c77 100644
+--- a/aquarium/service/world/compiled.py
++++ b/aquarium/service/world/compiled.py
+@@ -11,6 +11,9 @@ import math
+ from pathlib import Path
+ 
+ import numba
++import numpy as np
++
++from aquarium.service import protocol as P
+ 
+ HERE = Path(__file__).resolve().parent
+ SOURCES = "compiled.py", "body.py", "animals.py", "kicks.py", "terrain.py", "company.py", "shoal_core.py"
+@@ -114,7 +117,41 @@ def distance(p, reef, d):
+         d[i] = gap(p[i, 0], p[i, 1], p[i, 2], reef)
+ 
+ 
++# ------------------------------------------------------------------ what is sent
++def records(a) -> np.ndarray:
++    """protocol.records of all the ``a``nimals: nothing is worked out for those that are not there."""
++    rec = np.zeros(a.n, P.REC)
++    flags = np.where(a.active, 0, P.HIDDEN) | np.where(a.teleported, P.TELEPORT, 0)
++    _records(a.active, a.pos, a.yaw, a.pitch, a.roll, a.phase, a.pect, a.amp, a.pamp, a.bend, a.bends.K, flags, P.FULL_K,
++             rec.view("<f4").reshape(-1, 8), rec.view("<i2").reshape(-1, 16), rec.view("<u2").reshape(-1, 16),
++             rec.view("u1").reshape(-1, 32), rec.view("i1").reshape(-1, 32))
++    return rec
++
++
++@fast
++def _records(active, pos, yaw, pitch, roll, phase, pect, amp, pamp, bend, K, flags, full_k, f4, i2, u2, u1, i1):
++    """The fields by where they are in protocol.REC: p at 0, q 12, phase 20, pect 22, amp 24, pamp 25, bend 26, flags 27, k 28."""
++    for i in range(len(yaw)):
++        u1[i, 27] = flags[i]
++        if not active[i]:
++            i2[i, 9] = 32767
++            continue
++        f4[i, 0], f4[i, 1], f4[i, 2] = -100 * pos[i, 2], 100 * pos[i, 0], 100 * pos[i, 1]
++        sp, cp, sy, cy = math.sin(pitch[i] / 2), math.cos(pitch[i] / 2), math.sin(yaw[i] / 2), math.cos(yaw[i] / 2)
++        sr, cr = math.sin(roll[i] / 2), math.cos(roll[i] / 2)
++        i2[i, 6] = round((cr * sp * sy - sr * cp * cy) * 32767)
++        i2[i, 7] = round((-cr * sp * cy - sr * cp * sy) * 32767)
++        i2[i, 8] = round((cr * cp * sy - sr * sp * cy) * 32767)
++        i2[i, 9] = round((cr * cp * cy + sr * sp * sy) * 32767)
++        u2[i, 10], u2[i, 11] = int(phase[i] % 1.0 * 65536) & 0xFFFF, int(pect[i] % 1.0 * 65536) & 0xFFFF
++        u1[i, 24], u1[i, 25] = round(clip(amp[i], 0.0, 1.0) * 255), round(clip(pamp[i], 0.0, 1.0) * 255)
++        i1[i, 26] = round(clip(bend[i], -1.0, 1.0) * 127)
++        for c in range(3):
++            i1[i, 28 + c] = round(clip(K[i, c] / full_k, -1.0, 1.0) * 127)
++
++
+ if __name__ == "__main__":
+     from aquarium.service import config
+     from aquarium.service.world.sim import World
+-    World(config.built_scene(), 1).step()                   # the reef as the service has it (the stand-in without one); it calls all of them
++    w = World(config.built_scene(), 1)
++    w.step(), w.message(0, 0.0)                             # the reef as the service has it (the stand-in without one); it calls all of them
+diff --git a/aquarium/service/world/runner.py b/aquarium/service/world/runner.py
+index e3dbff9..7d77a58 100644
+--- a/aquarium/service/world/runner.py
++++ b/aquarium/service/world/runner.py
+@@ -56,6 +56,7 @@ class WorldRunner:
+         self.cast = Cast(self.seed)
+         self.anemones = Anemones.load(self.scene_dir, self.seed)
+         self.night = night
++        self.swell = 1.0                    # times the swell's own height, as set_swell()
+         self.epoch = 1
+         self.t0 = 0.0
+         self._callbacks: list = []
+@@ -100,6 +101,14 @@ class WorldRunner:
+         except (RuntimeError, OSError):
+             pass
+ 
++    def set_swell(self, swell: float) -> None:
++        """How much of the usual swell reaches the reef (service/breeze.py). A new child starts with it, like the night."""
++        self.swell = swell
++        try:
++            self._send({"swell": swell})
++        except (RuntimeError, OSError):
++            pass
++
+     def status(self) -> dict:
+         child = self._child
+         return {"running": bool(child and child.poll() is None), "pid": child.pid if child else None,
+@@ -133,7 +142,7 @@ class WorldRunner:
+         while not self._stopping.is_set():
+             cmd = [sys.executable, "-m", "aquarium.service.world.runner", "--scene", str(self.scene_dir),
+                    "--seed", str(self.seed), "--t0", repr(self.t0), "--views", json.dumps(self.views),
+-                   "--night", repr(self.night)]
++                   "--night", repr(self.night), "--swell", repr(self.swell)]
+             env = {**os.environ, "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1"}
+             with self._lock:
+                 self._child = subprocess.Popen(cmd, cwd=REPO, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+@@ -179,6 +188,7 @@ def child_main() -> None:
+     ap.add_argument("--t0", type=float, required=True)
+     ap.add_argument("--views", type=json.loads, default=None)
+     ap.add_argument("--night", type=float, default=0.0)
++    ap.add_argument("--swell", type=float, default=1.0)
+     a = ap.parse_args()
+     # whatever else prints must not land in the message stream
+     out = os.fdopen(os.dup(1), "wb", buffering=0)
+@@ -190,6 +200,7 @@ def child_main() -> None:
+             view = view[out.write(view):]
+ 
+     world = World(a.scene, a.seed, a.views, night=a.night)
++    world.water.swell = a.swell
+     asked: deque = deque()
+ 
+     def listen() -> None:
+@@ -218,7 +229,12 @@ def child_main() -> None:
+             t = time.perf_counter()
+             while asked:
+                 ask = asked.popleft()
+-                world.event(ask["event"]) if "event" in ask else world.set_night(ask["night"])
++                if "event" in ask:
++                    world.event(ask["event"])
++                elif "night" in ask:
++                    world.set_night(ask["night"])
++                else:
++                    world.water.swell = ask["swell"]
+             world.step()
+             message = world.message(seq=n, time=due)
+             times.append((time.perf_counter() - t) * 1000)
+diff --git a/aquarium/service/world/sim.py b/aquarium/service/world/sim.py
+index 0eb1519..642d483 100644
+--- a/aquarium/service/world/sim.py
++++ b/aquarium/service/world/sim.py
+@@ -11,6 +11,7 @@ from aquarium.service.world.anemones import Anemones
+ from aquarium.service.world.animals import Animals
+ from aquarium.service.world.brain import Brain
+ from aquarium.service.world.cast import Cast
++from aquarium.service.world.compiled import records
+ from aquarium.service.world.night import Night
+ from aquarium.service.world.programme import Programme
+ from aquarium.service.world.school import NEAR, School
+@@ -83,8 +84,7 @@ class World:
+ 
+     def message(self, seq: int, time: float, epoch: int = 1) -> bytes:
+         a = self.animals
+-        rec = P.records(a.pos, a.yaw, a.pitch, a.roll, a.phase, a.pect, a.amp, a.pamp, a.bend, np.maximum(a.v, 0),
+-                        np.where(a.active, 0, P.HIDDEN) | np.where(a.teleported, P.TELEPORT, 0))
++        rec = records(a)
+         a.teleported[:] = False
+         first = self.cast.first
+         groups = [(s["id"], first[s["id"]], rec[first[s["id"]]:first[s["id"]] + s["count"]]) for s in self.cast.species]
+diff --git a/aquarium/tools/day_stills.py b/aquarium/tools/day_stills.py
+index 087931e..2576ad0 100644
+--- a/aquarium/tools/day_stills.py
++++ b/aquarium/tools/day_stills.py
+@@ -5,6 +5,7 @@
+     ... day_stills --hour 18.6 6.2                              # by the reef's own clock instead: night_h1860
+     ... day_stills 0.7 --screen devtest-l                       # what that screen shows: night_070_devtest-l
+     ... day_stills 0.45 --frames 120 --mp4                      # a clip, in renders/clips
++    ... day_stills 0.7 --breeze 0 0.5 1                         # in a calm, as usual, in a stiff breeze: night_070_b100
+ 
+ The light is what daylight.py makes of day.yaml, put into the play world of the render only: the level and the map are not
+ touched. The animals are the service's own, in their night if it is one. Needs the running session (unreal_server start).
+@@ -16,7 +17,7 @@ import json
+ 
+ import yaml
+ 
+-from aquarium.service import views
++from aquarium.service import breeze, views
+ from aquarium.service.daylight import Day
+ from aquarium.tools import unreal_run as ur
+ from aquarium.tools import unreal_server as us
+@@ -80,6 +81,7 @@ actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+ actors.destroy_actors([a for a in actors.get_all_level_actors() if isinstance(a, unreal.CineCameraActor)])
+ aq_level.camera(aq_level.Stage(), {cam!r})
+ '''
++SEA = "import unreal\nfor k, v in {cvars!r}.items():\n    unreal.SystemLibrary.execute_console_command(None, '%s %s' % (k, v))"
+ DARK = '''
+ import unreal
+ if getattr(unreal, "_aq_day", None):
+@@ -102,6 +104,7 @@ def main() -> None:
+     ap.add_argument("--t", type=float, default=30, help="how long the animals have been swimming, seconds")
+     ap.add_argument("--no-fish", action="store_true")
+     ap.add_argument("--mp4", action="store_true")
++    ap.add_argument("--breeze", type=float, nargs="*", default=[], help="0 glassy calm to 1 steep waves (service/breeze.py)")
+     ap.add_argument("--day", default=str(AQ / "scene" / "day.yaml"), help="another day.yaml, to try numbers")
+     a = ap.parse_args()
+     if not us.running():
+@@ -121,20 +124,25 @@ def main() -> None:
+         view = ur.default_view()
+     if not us.session(VIEW.format(cam=json.loads(json.dumps(ur.camera(view), default=float)))):
+         raise SystemExit(1)
+-    for tag, hour in wanted:
++    for (tag, hour), wind in ((w, b) for w in wanted for b in a.breeze or [None]):
+         day = Day(yaml.safe_load(open(a.day)))
+         day.hour = hour
+         light = day.light(hour)
+-        name = "night_" + (a.name + "_" if a.name else "") + tag + (f"_{a.screen}" if a.screen else "")
++        name = "night_" + (a.name + "_" if a.name else "") + tag + ("" if wind is None else f"_b{round(wind * 100):03d}") + (f"_{a.screen}" if a.screen else "")
++        cvars, swell = breeze.settings(0.5 if wind is None else wind)
+         print(f"{name}: hour {hour:g}, night {day.night}, {light}", flush=True)
+         if not a.no_fish:
+-            ur.record_fish(a.frames + 2 * a.warmup + 30, a.t, view=view, night=day.night)
++            ur.record_fish(a.frames + 2 * a.warmup + 30, a.t, view=view, night=day.night, swell=swell)
+         if not us.show(us.call(LIGHT.format(light=light, built=day.built))):
+             raise SystemExit(1)
+         try:
++            if wind is not None:                                # before the play world begins: a sea that begins goes straight to its wind
++                us.call(SEA.format(cvars=cvars))
+             out = us.render(name, tuple(int(x) for x in a.size.split("x")), a.frames, a.percent, a.quality, a.warmup, {}, not a.no_fish)
+         finally:
+             us.call(DARK)
++            if wind is not None:
++                us.call(SEA.format(cvars=breeze.settings(0.5)[0]))
+         if a.mp4:
+             us.film(out, renders() / "clips" / f"{name}.mp4")
+ 
+diff --git a/aquarium/tools/fake_world.py b/aquarium/tools/fake_world.py
+index 8e0a482..9a720f8 100644
+--- a/aquarium/tools/fake_world.py
++++ b/aquarium/tools/fake_world.py
+@@ -60,7 +60,7 @@ class School:
+         pos = np.stack([self.r * np.sin(a), self.y, -4.0 - self.r * np.cos(a)], -1)
+         yaw = np.arctan2(np.cos(a), -np.sin(a))         # along the ring: (cos a, sin a) in x, -z ... heading() agrees
+         o = np.ones(self.n)
+-        return P.records(pos, yaw, 0 * o, 0 * o, t * 2 + self.at, 0 * o, 0.5 * o, 0 * o, 0 * o, self.speed, 0)
++        return P.records(pos, yaw, 0 * o, 0 * o, t * 2 + self.at, 0 * o, 0.5 * o, 0 * o, 0 * o, 0 * pos, 0)
+ 
+ 
+ class FakeWorld:
+diff --git a/aquarium/tools/fish_clip.py b/aquarium/tools/fish_clip.py
+index 9ae8280..96e2368 100644
+--- a/aquarium/tools/fish_clip.py
++++ b/aquarium/tools/fish_clip.py
+@@ -31,11 +31,11 @@ def record(kinds: list[str], frames: int, seed: int, start_s: float, events: lis
+     here, rows, turns = a.active.copy(), [], np.zeros(a.n)
+     for i in range(n):
+         w.step()
+-        rec = P.records(a.pos, a.yaw, a.pitch, a.roll, a.phase, a.pect, a.amp, a.pamp, a.bend, a.v, np.zeros(a.n))
++        rec = P.records(a.pos, a.yaw, a.pitch, a.roll, a.phase, a.pect, a.amp, a.pamp, a.bend, a.bends.K, np.zeros(a.n))
+         rows.append((a.pos.copy(), a.yaw.copy(), rec))
+         here &= a.active
+         turns += np.abs(a.turning) * (LEAD <= i < LEAD + frames)
+-    taken, out, who = set(), np.zeros((n, len(kinds), 13), "<f4"), []
++    taken, out, who = set(), np.zeros((n, len(kinds), 16), "<f4"), []
+     roster = w.cast.roster()
+     for c, kind in enumerate(kinds):
+         k = [j for j in w.cast.slots(kind)[np.argsort(-turns[w.cast.slots(kind)])] if here[j] and j not in taken]
+@@ -60,12 +60,13 @@ def record(kinds: list[str], frames: int, seed: int, start_s: float, events: lis
+         out[:, c, 3:7] = np.stack([turn[0] * x - turn[1] * y, turn[0] * y + turn[1] * x, turn[0] * z + turn[1] * s, turn[0] * s - turn[1] * z], 1)
+         for m, (name, div) in enumerate((("phase", 65536), ("amp", 255), ("bend", 127), ("pect", 65536), ("pamp", 255)), 7):
+             out[:, c, m] = q[name] / div
++        out[:, c, 12:15] = q["k"] / 127
+         who.append({"mesh": w.cast.species[w.cast.sp[j]]["mesh"], "scale": show_m, "variant": int(roster["variant"][j]),
+                     "seed": (int(roster["seed"][j]) % 4096) / 4096})
+         s = slice(LEAD, LEAD + frames)
+         beats = np.diff(np.unwrap(q["phase"][s] / 65536 * 2 * np.pi)).sum() / (2 * np.pi) / (frames / 60)
+         print(f"{c}: {kind} {j}, {100 * L:.0f} cm, turns {np.degrees(np.abs(np.diff(yaw[s])).sum()):.0f} deg, {beats:.1f} tail beats a second, "
+-              f"bend up to {np.abs(q['bend'][s]).max() / 127:.2f}")
++              f"bend up to {np.abs(q['bend'][s]).max() / 127:.2f}, spine {np.round(np.abs(q['k'][s]).max(0) / 127 * P.FULL_K, 1)}")
+     surge = np.array([*w.water.params(w.t)], "<f4")
+     with open(workspace() / "unreal" / "swim.bin", "wb") as f:
+         for i in range(n):
+diff --git a/aquarium/tools/sea_check.py b/aquarium/tools/sea_check.py
+index 828767d..a544163 100644
+--- a/aquarium/tools/sea_check.py
++++ b/aquarium/tools/sea_check.py
+@@ -113,7 +113,7 @@ def grid(side: float, n: int, corner=(0.0, 0.0)) -> np.ndarray:
+ 
+ def statistics_of(folder: Path) -> None:
+     move, slope, light = load(folder, "move", 0, 3), load(folder, "slope", 0, 3), load(folder, "caustic", 0, len(DEPTHS))
+-    print(f"== {folder.name}: all finite: {all(np.isfinite(x).all() for x in (move, slope, light))}; swell {move[2, 0, 0, 3]:.3f} m")
++    print(f"== {folder.name}: all finite: {all(np.isfinite(x).all() for x in (move, slope, light))}; swell {move[2, 0, 0, 3]:.3f} m; steepness {move[2, 0, 1, 3]:.3f} (1 = in a wind of 7 m/s)")
+     for i in range(3):
+         s, h = slope[i, ..., :2], move[i, ..., 2]
+         print(f"   tile {TILE[i]:4.1f} m: height rms {h.std():.4f} ({h.min():+.3f} to {h.max():+.3f}) m, slope rms {np.sqrt((s ** 2).sum(-1).mean()):.3f},"
+diff --git a/aquarium/tools/unreal_run.py b/aquarium/tools/unreal_run.py
+index 381d7ab..93edfce 100644
+--- a/aquarium/tools/unreal_run.py
++++ b/aquarium/tools/unreal_run.py
+@@ -372,13 +372,14 @@ def prepare(view: dict | None = None) -> dict:
+ 
+ 
+ def record_fish(frames: int, start_s: float, seed: int = 3, view: dict | None = None, events: tuple[str, ...] = (),
+-                night: float = 0.0) -> None:
++                night: float = 0.0, swell: float = 1.0) -> None:
+     """The world service's own animals for a still or a clip: runs its simulation and writes swim.json (who) and swim.bin
+-    (per frame the surge's 8 floats, then per animal x y z cm, quaternion, phase, amp, bend, pect, pamp, hidden)."""
++    (per frame the surge's 8 floats, then per animal x y z cm, quaternion, phase, amp, bend, pect, pamp, the spine's three curvatures, hidden)."""
+     from aquarium.service import protocol as P
+     from aquarium.service.world.sim import World
+     ws = workspace()
+     w = World(ws / draft("scene"), seed, [view or default_view()], night=night)
++    w.water.swell = swell
+     lead = round(start_s * 60)
+     for i in range(lead):
+         if events and i == max(lead - 60 * 12, 0):
+@@ -395,11 +396,11 @@ def record_fish(frames: int, start_s: float, seed: int = 3, view: dict | None =
+             m = w.message(i, w.t)
+             surge, groups = P.unpack_state(P.unpack_header(m[:32]), m[32:])
+             rec = np.concatenate([g[2] for g in groups])
+-            row = np.zeros((len(rec), 13), "<f4")
++            row = np.zeros((len(rec), 16), "<f4")
+             row[:, 0:3], row[:, 3:7] = rec["p"], rec["q"] / 32767
+             for k, (n, div) in enumerate((("phase", 65536), ("amp", 255), ("bend", 127), ("pect", 65536), ("pamp", 255)), 7):
+                 row[:, k] = rec[n] / div
+-            row[:, 12] = rec["flags"] & P.HIDDEN
++            row[:, 12:15], row[:, 15] = rec["k"] / 127, rec["flags"] & P.HIDDEN
+             np.array([*surge[:5], (surge[4] * w.t - surge[5]), *surge[6:]], "<f4").tofile(f)
+             row.tofile(f)
+     (ws / "unreal" / "swim.json").write_text(json.dumps({"frames": frames, "who": who}))
+diff --git a/aquarium/tools/world_view.py b/aquarium/tools/world_view.py
+index ce63808..a53d6db 100644
+--- a/aquarium/tools/world_view.py
++++ b/aquarium/tools/world_view.py
+@@ -90,7 +90,7 @@ def unpack(message: bytes, scale: np.ndarray) -> dict:
+                      2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y)], -1).reshape(-1, 3, 3)
+     return dict(time=h.time, sp=sp, L=scale, pos=np.stack([p[:, 1], p[:, 2], -p[:, 0]], -1), axes=axes @ P.C,
+                 phase=r["phase"] / 65536, pect=r["pect"] / 65536, amp=r["amp"] / 255, pamp=r["pamp"] / 255,
+-                bend=r["bend"] / 127, flags=r["flags"], speed=r["speed"] / 1000, surge=surge)
++                bend=r["bend"] / 127, flags=r["flags"], surge=surge)
+ 
+ 
+ def outlines(s: dict, k: np.ndarray, sample=S) -> tuple[np.ndarray, np.ndarray]:
+diff --git a/docs/AQUARIUM.md b/docs/AQUARIUM.md
+index 79ecc28..a677cd1 100644
+--- a/docs/AQUARIUM.md
++++ b/docs/AQUARIUM.md
+@@ -100,14 +100,14 @@ Binary messages have a 32-byte header `<IBBHIIdHHI`:
+ | pect | u16 | pectoral beat, same |
+ | amp | u8 | tail amplitude 0..1 x 255 |
+ | pamp | u8 | pectoral amplitude 0..1 x 255 |
+-| bend | i8 | body bend, x 127; +1 = 0.35 body-length offset at the tail, towards +Y |
++| bend | i8 | the three curvatures of `k` together, x 127. The fish's material does not read it any more |
+ | flags | u8 | 1 hidden, 2 teleported (no interpolation, previous = current) |
+-| speed | u16 | mm/s along the nose |
+-| spare | u16 | 0 |
++| k | 3 x i8 | curvature of the spine to the right at 0.30, 0.55 and 0.80 of the way from snout to tail, x 127; 1 = 7 per body length |
++| spare | u8 | 0 |
+ 
+ A ray's wing beat is `phase` and `amp`; it has no pectorals (`pamp` 0).
+ 
+-Per-instance material values (12 floats, in this order): phase, prev phase, amp, prev amp, bend, prev bend, pect, prev pect, pamp, prev pamp, seed 0..1, variant.
++Per-instance material values (18 floats, in this order): phase, prev phase, amp, prev amp, bend, prev bend, pect, prev pect, pamp, prev pamp, seed 0..1, variant, k1, prev k1, k2, prev k2, k3, prev k3 (-1..1).
+ "Previous" is the last frame Unreal drew. The fish material picks between the pairs with a PreviousFrameSwitch; without that, tails smear.
+ 
+ **Control** is JSON lines both ways; every request carries `id`, every reply `{"id":..,"ok":true|false,"error":..}`:
