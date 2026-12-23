@@ -1,44 +1,71 @@
 # Single fish: how each fish swims
 
-Stopped 23 Dec 2026, 18:36. Model and sources: `research_notes/Aquarium animal motion/model.md`.
+23 Dec 2026, 21:45, PC22. Model and sources: `research_notes/Aquarium animal motion/model.md`.
+Files: `service/world/{animals,kicks,body,terrain,water,compiled}.py`, `scene/species.json`, `unreal/Shaders/fish_move.hlsl`, `fish()` in `unreal/Python/aq_materials.py`.
 
-**State:** the new kick-based motion is whole in the repo and runs. It has **never been seen in Unreal or live**. The build last published on the laptop has the old stopgap.
-Files: `service/world/{animals,kicks,body,water,brain}.py`, `scene/species.json`.
+**State.** The kick-based motion is live in the Lab. One close clip of six species has been watched (below). Tails beat and colours are right, **but bodies turn stiffly**:
+only the tail bends. The cure is written, not yet in the repo (Open, 1).
 
-## Checked
-- `test_world.py`: 20 passed (178 s). `test_night.py`: one test passed in its last run, which was then stopped. **Run the whole file again**; an earlier run failed at line 47.
-- World tick: mean 2.13 ms, p99 3.69 ms, one core.
-- Tail-first travel, % of time over 0.25 / over 0.10 body lengths a second. "Before" is the stopgap.
+## Add a species
 
-| | before | now |
+1. **Mesh.** `tools/assets_fish_cast.py` (outline and colours), then `python -m aquarium.tools.assets_fish <name>`. Nose -Z, back +Y, 1 m long; vertex colour red = pectoral fin, root to tip.
+   A scan can replace it (`assets_sketchfab.py`). Then `unreal_server import`, and `level`: ask the lead first, both touch the whole reef.
+2. **An entry in `scene/species.json`**, with the next `id` (they run without gaps). Changing any `count` re-deals the random numbers, so every animal in the tank moves.
+3. **Behaviour** is chosen by `controller` in `brain.py`. A `visitor` also needs its route in `KINDS` (`streams.py`) and its timing in `GAPS_MIN` (`programme.py`); where a species sleeps is in `night.py`.
+4. Tests: `test_world.py` and `test_night.py`. Look at it: `python -m aquarium.tools.fish_clip fish_<name> <species>` (a render: P4000, under the Unreal lock).
+
+| Field | What it does |
+|---|---|
+| `mesh`, `capacity`, `count`, `shares` | Unreal asset; size of the pool; how many live; how they split into groups, each with its own home |
+| `length`, `variants`, `variant_length` | metres (spread 8%, a ray's is its width); shares of the colour forms; their size against the first |
+| `controller` | `hover` (picks plankton over a place), `resident` (swims between spots, grazes, rests), `cleaner`, `anemone` (lives in one), `visitor` (only comes through when `programme.py` calls) |
+| `gait` | what drives it: `tail`, `fins` (pectorals, tail only when fast), `waggle` (clownfish), `shark`, `wings` (rays) |
+| `cruise`, `dash`, `fold` | body lengths a second: usual, fastest, and where the tail takes over from the fins |
+| `turn`, `pitch`, `roll`, `joints`, `sharp` | fastest turn rad/s; steepest pitch and bank in degrees; vertebrae, which sets how tightly it bends; sharp turns a second |
+| `home`, `height`, `range`, `under`, `roam`, `spacing` | which features it lives by; metres above them and around them; below instead of above; metres about its own place; body lengths apart |
+| `rest`, `p_rest`, `p_graze`, `bout`, `together` | seconds of rest; chances at each decision to rest, to graze, and that a group-mate follows |
+| `pick`, `strike`, `scatter`, `ride`, `swing` | plankton strikes, how it faces the stream, and how much of the swell carries it |
+| `school`, `scare` | the schools' dials (`service/world/school.py`); metres at which others fear it |
+| `wave`, `wpo_cm` | the tail-beat's shape for the shader; the most a vertex moves (the material's limit is 100) |
+
+## The state record: 32 bytes an animal, 60 a second
+
+`service/protocol.py` `REC`; full table in `docs/AQUARIUM.md` section 3. An animal of another kind may use the swimming fields for anything: its own material reads them.
+
+| Field | Fish | Material floats (now, before) |
 |---|---|---|
-| anthias | 1.14 / 6.36 | 0.01 / 0.14 |
-| chromis | 1.05 / 6.15 | 0.01 / 1.40 |
-| dascyllus | 1.23 / 4.94 | 0 / 0.09 |
-| surgeonfish | 0.23 / 4.61 | **0.59** / 1.04 (worse at 0.25) |
-| bannerfish | 1.42 / 6.05 | 0 / 0.01 |
-| angelfish | 0 / 1.31 | **0.11** / 0.22 (worse at 0.25) |
-| snapper | 0.73 / 2.88 | 0 / 0 |
-| parrotfish | 0.88 / 2.93 | 0.23 / **3.05** |
-| wrasse | 0.65 / 2.07 | 0.19 / 0.58 |
-| sweetlips | 0.47 / 0.91 | 0 / 0 |
-| grouper | 0 / 2.58 | 0 / 0 |
-| cleaner wrasse | 0.79 / 2.89 | 0 / 0 |
-| clownfish | 2.32 / 12.12 | 0 / 0 |
+| `p`, `q`, `flags` | place, attitude, hidden or teleported | the instance's transform |
+| `phase`, `amp` | tail beat (a ray's wings) | 0-1, 2-3 |
+| `bend` | bend of the whole body | 4-5 |
+| `pect`, `pamp` | pectoral fins' beat (a ray sends 0) | 6-7, 8-9 |
+| (roster) seed, variant | | 10, 11 |
+| `speed`, `spare` | read by nobody. **Taken:** they become `k`, three spine curvatures, floats 12-17, with the next plug-in build | |
 
-- Tail swing from the beat alone, median: 0.036 to 0.20 body lengths (most were 0.01 to 0.02). With the body's bend it passes 0.05 in 97 to 100% of seconds. That the bend is *visible* is reasoned, not seen.
+The anemones come through as one more species, using these same fields; what each means there is in their own material. Nothing is spare after `k`.
+
+## The compiled loops
+
+`service/world/compiled.py` (numba): one animal at a time in plain arithmetic; body step, kicks, turns and rock lookup. A loop is marked `@fast` if Python calls it and `@part` if another loop does.
+**After any change to a file in its `SOURCES`, and before a restart: `python -m aquarium.service.world.compiled`** (1 to 2 minutes on a busy PC). Otherwise the world's first start waits for that.
+With it warm a world is up in under 3 s. A new compiled file must be added to `SOURCES`: numba itself sees only the file a function is in, and would go on running old code. Work in a scratch copy;
+the live world loads the working tree. numba adds about 210 MB to the environment.
+
+**Cost of a step.** Live now, two windows, 717 animals: median 5.6 ms, 99th percentile 27 (numpy, before: 17 and 38). The long steps come from sharing the processor. Same core, same minute, shark and fusiliers in: mean 6.7 against 11.5 ms.
+A steered fish costs about 1.3 microseconds. Target with 1,000 fusiliers in view: 10 ms at the 99th percentile, 5 median without them. **Not met**; the schools' own compiled core is what is meant to carry them.
+
+## Measured on the built reef (seed 1, 60 s, startle and shark)
+
+- Rock: nobody touched, nobody hopped. Over a fast whole day, seed 11: none either. (Every animal is now looked at every tick, and one that touches is moved clear.)
+- Tail first at over 0.25 body lengths a second, % of the time: wrasse 0.22, surgeonfish 0.21, parrotfish 0.24, bannerfish 0.27, angelfish 0.05, all others 0.01 or less. Mostly backing off a bite, or pushed off a wall.
+- Clip `renders/clips/fish_before.mp4` in the workspace. Beats a second: anthias 5.6, chromis 3.0, wrasse 3.0, surgeonfish 1.6, parrotfish 1.4, snapper 1.3.
 
 ## Open
-1. Snapper's course is 89 degrees off its nose while holding, and it holds 100% of the time.
-2. Rare 3 to 5 mm touches of rock. `_stay_out` now looks at `least < 0.22 * L + TOUCH`; not measured since.
-3. At night about one ledge fish (parrotfish or wrasse) sleeps in sight, in 5 of 6 seeds.
-4. A grouper hop moves 6 cm in a tick (about 8 body lengths a second).
-5. `fish()` in `unreal/Python/aq_materials.py` caps vertex movement at 60 cm; `species.json` asks 95 for the shark.
-6. Check the ray branch of `fish_move.hlsl`: it read `Pect/Pamp` where the world sends `phase/amp`, so rays glide with still wings.
 
-## Next
-Run `test_night.py`; import, materials, level; render a clip and **watch it**; publish.
-Measuring scripts: `wip/single-fish/` (`gait_check.py`, `tail_swing.py`, `spine.py`, `touch_and_turn.py`).
-For the schools: `animals.py` already offers `social_turn, social_pace, social_pitch, state, alarm, roam` and `escape(k, yaw, pitch, top)`.
+1. **Bodies that bend.** Three curvatures along the spine (model.md 6.5), through record, plug-in and shader, so that the head swings too. Written; the plug-in part has never been compiled. Goes in after the sea's build.
+   Plug-in and material must go live together: the new material on the old plug-in gives stiff fish.
+2. The snapper holds station all the time and looks like a still picture.
+3. The shark's vertex limit is raised in the source, but shows only after `unreal_server materials fish`.
+4. Banking, pitching and fins have not been judged in clips; nor have the shark, ray, grouper, sweetlips, fusilier, trevally and clownfish close to.
+5. At night about one parrotfish or wrasse sleeps in sight.
 
-The owner's complaints this answers: fish swimming backwards, and bodies that do not bend.
+Measuring scripts: `wip/single-fish/` (`gait_check`, `touch_and_turn`, `tail_swing`, and `spine`, the bending midline in numpy). The owner's complaints this answers: fish swimming backwards, and bodies that do not bend.
