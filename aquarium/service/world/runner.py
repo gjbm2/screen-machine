@@ -28,6 +28,8 @@ import time
 from collections import deque
 from pathlib import Path
 
+import numpy as np
+
 from aquarium.service.world import EVENTS
 
 HZ = 60
@@ -48,9 +50,11 @@ class WorldRunner:
         """scene_dir: where the reef builder's reef_sdf.npz and reef.json are (<workspace>/scene).
         views: the glass rectangles in use ({"eye", "ll", "lr", "ul"}, world metres); visitors come and go outside
         all of them. Without any, one plain window. night: 0 day .. 1 night, as set_night()."""
+        from aquarium.service.world.anemones import Anemones
         from aquarium.service.world.cast import Cast
         self.scene_dir, self.seed, self.views = Path(scene_dir), int(seed), views
         self.cast = Cast(self.seed)
+        self.anemones = Anemones.load(self.scene_dir, self.seed)
         self.night = night
         self.epoch = 1
         self.t0 = 0.0
@@ -74,10 +78,10 @@ class WorldRunner:
         return raw_clock() - self.t0
 
     def roster(self):
-        return self.epoch, self.cast.roster()
+        return self.epoch, np.concatenate([self.cast.roster(), self.anemones.rows(self.cast.n)])
 
     def species(self) -> list[dict]:
-        return self.cast.control_list()
+        return self.cast.control_list() + self.anemones.control_list()
 
     def on_state(self, callback) -> None:
         self._callbacks.append(callback)

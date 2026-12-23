@@ -24,6 +24,7 @@ class Brain:
         self.mode = np.zeros(n, np.int8)
         self.until = np.full(n, np.inf)
         self.alarm, self.leader = np.zeros(n, bool), np.full(n, -1)
+        self.host = np.full(n, -1)                          # which anemone it lives in (anemones.py)
         self.home, self.then, self.has_then = np.zeros((n, 3)), np.zeros((n, 3)), np.zeros(n, bool)
         self.offset, self.rise = rng.normal(0, 0.45, n), rng.uniform(0.0, 1.0, n)
         self.bites = np.zeros(n, int)
@@ -76,8 +77,9 @@ class Brain:
             at = self.places[g][self.place[i]]
             self.home[i], self.middle[g] = at, at.mean(0)
         elif s["controller"] == "anemone":
-            self.home[i] = home["pos"]
-            at = home["pos"] + self._dome(home["radius"], len(i))
+            self.home[i], self.host[i] = home["pos"], w.anemones.nearest(home["pos"])
+            middle, wide = self._crown(i[0], s)
+            at = middle + self._dome(wide, len(i))
         else:
             down = 0.3 + 0.5 * L if "under" in s else 0.0
             self.home[i] = w.terrain.to_height(home["pos"][None] - [0, down, 0], 0.3 + 0.6 * L, 8)[0]
@@ -399,14 +401,21 @@ class Brain:
         out = r * np.sqrt(rng.random(n)) * 1.05
         return np.c_[out * np.cos(a), h, out * np.sin(a)]
 
+    def _crown(self, i, s):
+        """(where the middle of its anemone is, how far it goes from there): both shrink when that one closes."""
+        k = self.host[i]
+        return self.w.anemones.bed(k) if k >= 0 else (self.home[i], s["range"])
+
     def _anemone(self, i, s) -> None:
         w, a, rng = self.w, self.w.animals, self.w.rng
-        L, home = a.L[i], self.home[i]
+        L, (home, wide) = a.L[i], self._crown(i, s)
         if self.mode[i] == DIVE:
             return self._hold(i, a.base[i], rng.uniform(1.0, 4.0), a.yaw[i], HIDE)
         if self.mode[i] != ROAM or rng.random() < 0.6:      # waggling about in it, never still
+            if self.host[i] >= 0:
+                return self._roam(i, w.anemones.lie(self.host[i], rng), 0.4 * s["roam"], rng.uniform(2, 7))
             return self._roam(i, home + self._dome(s["range"] * 0.6, 1)[0] + [0, 0.5 * L, 0], s["roam"], rng.uniform(2, 7))
-        to = home + self._dome(s["range"] * 0.8, 1)[0]
+        to = home + self._dome(wide * 0.8, 1)[0]
         pace = s["cruise"] * L * rng.uniform(0.8, 1.6)
         if rng.random() < 0.1:                              # out to see somebody off, or for a morsel
             to, pace = to + rng.uniform(0.15, 0.35) * np.array([rng.normal(0, 1), 0.7, rng.normal(0, 1)]), 3.5 * L
@@ -452,7 +461,8 @@ class Brain:
         if s["name"] == "snapper" and s["controller"] == "hover":
             return self._go(i, self._spot(i), 0.4 * dash, MOVE)
         if s["controller"] == "anemone":
-            to = self.home[i] + self._dome(0.5 * s["range"], 1)[0]
+            middle, wide = self._crown(i, s)
+            to = middle + self._dome(0.5 * wide, 1)[0]
         elif s["controller"] == "resident":
             away = w.school.away[i] * [1, 0.2, 1] + rng.normal(0, 0.25, 3)
             to = here + away / (np.linalg.norm(away) + 1e-6) * rng.uniform(0.4, 0.8) * (1 + L)

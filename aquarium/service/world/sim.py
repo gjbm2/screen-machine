@@ -7,6 +7,7 @@ from __future__ import annotations
 import numpy as np
 
 from aquarium.service import protocol as P
+from aquarium.service.world.anemones import Anemones
 from aquarium.service.world.animals import Animals
 from aquarium.service.world.brain import Brain
 from aquarium.service.world.cast import Cast
@@ -36,6 +37,9 @@ class World:
         self.animals = Animals(self.cast, self.rng, self.terrain.surface_y)
         self.passes: list = []
         self.school = School(self)
+        self.anemones = Anemones.load(scene_dir, seed, night)
+        self.guests = self.cast.column("controller") == "anemone"
+        self.sharks = self.cast.slots("reef_shark")
         self.brain = Brain(self)
         self.night = Night(self, seed, night)
         self.programme = Programme(self)
@@ -59,6 +63,17 @@ class World:
         for i in np.flatnonzero(a.active & ~a.steered & (there | (b.until <= self.t))):
             b.decide(int(i))
         a.move(self.water, self.terrain, self.t, DT)
+        self._anemones()
+
+    def _anemones(self) -> None:
+        a, e = self.animals, self.anemones
+        if not e.n:
+            return
+        if self.tick % 2:
+            e.step(2 * DT, self.night.level)                # 30 a second: Unreal draws what is between
+        else:
+            about = np.flatnonzero(a.active)
+            e.look(a.pos[about], a.L[about], self.guests[about], a.pos[self.sharks[a.active[self.sharks]]])
 
     def event(self, name: str) -> bool:
         return self.programme.start(name)
@@ -73,6 +88,7 @@ class World:
         a.teleported[:] = False
         first = self.cast.first
         groups = [(s["id"], first[s["id"]], rec[first[s["id"]]:first[s["id"]] + s["count"]]) for s in self.cast.species]
+        groups += self.anemones.groups(self.cast.n)
         return P.pack_state(groups, self.water.params(time), seq=seq, time=time, epoch=epoch)
 
     def report(self) -> dict:
@@ -80,5 +96,6 @@ class World:
         return {"in_view": int((a.active & self.windows.sees(a.pos, 0.0)).sum()), "active": int(a.active.sum()),
                 "on": [p.kind for p in self.passes] + (["cleaning"] if self.brain.client >= 0 else []),
                 "night": self.night.level, "asleep": int(a.asleep.sum()),
+                "anemones_open": [round(float(o), 2) for o in self.anemones.open],
                 "events": self.programme.history[-5:],
                 "next_s": {k: round(v - self.t) for k, v in self.programme.next.items()}}
