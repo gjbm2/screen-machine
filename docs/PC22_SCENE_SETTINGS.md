@@ -81,3 +81,5 @@ with no code per mode. The owner decided:
   real slowdown since 1 Dec isn't ruled out. The tests that need a GPU haven't been run behind the block.
 - **Waiting for the owner's answer:** may old tests' leftovers be deleted? They are the fake piano recording
   `20261203-012424-593b` (`.json` and `.mid`), and `testbucket*` and `_uitest/` in `output/`. Don't delete them without it.
+
+**Subagents and workflows (23 Dec, 23:00):** none running, none to restart. The one workflow (`wf_d9bb3c78-682`, the test block) finished all 8 of its agents, and its work is in `3ff31a4df`.
