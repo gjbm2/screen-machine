@@ -68,7 +68,7 @@
               "in": "crossfade-3s",
               "out": "crossfade-3s"
             },
-            "profile": "hevc-1440p60"
+            "profile": "hevc-2160p60"
           }
         }
       }
