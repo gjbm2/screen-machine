@@ -180,6 +180,45 @@ def test_a_frame_that_read_minutes_long_is_a_sleeping_machine_not_a_hang():
     assert fc.errors == [] and not layer.failed
 
 
+def test_a_long_frame_a_plugin_said_was_coming_is_not_a_hang_once():
+    # 23 Dec: the log fire lays another fireplace inside one frame (3.1-4.2 s for the Victorian on the P4000); the
+    # guard stopped it as a hang and it was cued again as the default hearth, three times over
+    from stream_service.guard import LONG_FRAME_MS
+
+    def one(src, ms_list):
+        gpu = FakeGpu()
+        src = src(gpu)
+        timer = timer_for(gpu)
+        layer = SourceLayer(src, 0.0)
+        out = []
+        for n, _ in enumerate(ms_list):
+            fc = FrameCtx(n, FPS, Pool(), timer=timer)
+            timer.frame_begin()
+            layer.render(fc, np.zeros((1, 1, 4)))
+            timer.frame_end()
+            gpu.now += 20.0
+            fc = FrameCtx(n + 1, FPS, Pool(), timer=timer)
+            timer.poll(fc)
+            out.append(bool(fc.errors) or layer.failed)
+        return src, out
+
+    def said(ms_list, allow):
+        def make(gpu):
+            src = Heavy(gpu, ms_list)
+            src.long_frame_ms = allow
+            return src
+        return make
+
+    src, stops = one(said([5.0, 4200.0, 5.0], 15_000.0), range(3))
+    assert stops == [False, False, False] and src.long_frame_ms == 0.0          # said, and spent
+    _, stops = one(said([5.0, 4200.0, 4200.0], 15_000.0), range(3))
+    assert stops == [False, False, True]                                        # one frame: the next is a hang
+    _, stops = one(said([5.0, LONG_FRAME_MS + 3000.0], 60_000.0), range(2))
+    assert stops == [False, True]                                               # ... and no longer than the guard's own limit
+    _, stops = one(said([5.0, 4200.0], 0.0), range(2))
+    assert stops == [False, True]                                               # unsaid: a hang, as before
+
+
 def test_fast_plugins_spikes_and_internal_stills_never_trip():
     gpu = FakeGpu()
     timer = timer_for(gpu)
@@ -661,15 +700,18 @@ def _rate_layer():
     return lay
 
 
-def _feed_rate(lay, cost_of, seconds, t0=0.0, n0=0, fps=60.0):
-    """One sample a render, a render every rate_div frames; cost_of(rate_div, t) in ms.  -> (t, samples, rates seen)"""
+def _feed_rate(lay, cost_of, seconds, t0=0.0, n0=0, fps=60.0, others=None):
+    """One sample a render, a render every rate_div frames; cost_of(rate_div, t) in ms.  `others`: the frame's other
+    GPU work, ms (None: no timer, the frame's work unknown).  -> (t, samples, rates seen)"""
     from types import SimpleNamespace
     t, i, seen = t0, n0, []
     while t < t0 + seconds:
         i += 1
         ms = cost_of(lay.rate_div, t)
-        lay.gpu_stat = SimpleNamespace(samples=i, last_ms=ms, cpu_ms=1.0, gpu_bound_ms=ms)
-        lay._adapt_rate(SimpleNamespace(fps=fps, t=t))
+        lay.gpu_stat = SimpleNamespace(samples=i, last_ms=ms, cpu_ms=1.0, gpu_bound_ms=ms,
+                                       frame_total=None if others is None else ms + others)
+        fc = SimpleNamespace(fps=fps, t=t)
+        lay._adapt_rate(fc)
         seen.append(lay.rate_div)
         t += lay.rate_div / fps
     return t, i, seen
@@ -684,6 +726,42 @@ def test_a_scene_near_the_line_is_not_slowed_by_a_pair_of_slow_renders():
     assert set(seen) == {1}
     _feed_rate(lay, lambda div, t: 12.5, 2.0, t, i)                 # ... and a cost that stays over the line does
     assert lay.rate_div == 2
+
+
+def test_a_scene_alone_in_its_frame_may_use_what_the_rest_of_the_frame_leaves():
+    """23 Dec: the log fire alone at 10.5-12 ms of a 16.7 ms frame was held to the 70 % line (11.67 ms) with a
+    third of the frame idle.  Alone, a scene may cost up to RATE_ALONE; beside other work, what that leaves of
+    RATE_FRAME; never less than RATE_TARGET."""
+    lay = _rate_layer()
+    _, _, seen = _feed_rate(lay, lambda div, t: 12.5, 3.0, others=0.0)
+    assert set(seen) == {1}                                          # over the old line, alone: every frame
+    lay = _rate_layer()
+    _feed_rate(lay, lambda div, t: 13.8, 3.0, others=0.0)
+    assert lay.rate_div == 2                                         # over RATE_ALONE (13.33 ms)
+    lay = _rate_layer()
+    _feed_rate(lay, lambda div, t: 12.5, 3.0, others=4.0)
+    assert lay.rate_div == 2                                         # effects take 4 ms: 0.85 x 16.67 - 4 = 10.2 -> the 70 % line
+    lay = _rate_layer()
+    _, _, seen = _feed_rate(lay, lambda div, t: 11.0, 3.0, others=9.0)
+    assert set(seen) == {1}                                          # ... which is never less than it was
+    lay = _rate_layer()
+    _feed_rate(lay, lambda div, t: 12.5, 3.0)
+    assert lay.rate_div == 2                                         # the frame's work unknown: the old line
+
+
+def test_a_scene_making_itself_again_is_not_judged_on_those_renders():
+    """23 Dec: each change of the log fire's zoom (a rebuild in one frame, then dear frames while its picture is
+    traced) left the scene at 20 fps.  While the plug-in says long_frames, its renders decide nothing."""
+    lay = _rate_layer()
+    t, i, _ = _feed_rate(lay, lambda div, t: 9.0, 2.0)
+    lay.source.long_frames = 60
+    t, i, seen = _feed_rate(lay, lambda div, t: 28.0, 1.0, t, i)
+    assert set(seen) == {1}
+    lay.source.long_frames = 0
+    t, i, seen = _feed_rate(lay, lambda div, t: 9.0, 2.0, t, i)
+    assert set(seen) == {1}
+    _feed_rate(lay, lambda div, t: 28.0, 2.0, t, i)                 # ... and unsaid, they do
+    assert lay.rate_div > 1
 
 
 def test_a_slowed_scene_whose_renders_cost_more_at_a_slower_rate_comes_back_by_a_try():

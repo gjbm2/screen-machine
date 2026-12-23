@@ -49,6 +49,7 @@ def trip_budget_ms(fps: float) -> float:
     return TRIP_BUDGET_X * 1000.0 / fps
 
 
+LONG_FRAME_MS = 15_000.0  # the longest single frame a plug-in may say ahead that it will take (its long_frame_ms)
 ASLEEP_MS = 30_000.0      # a single frame longer than this was never rendering: the machine slept (see _sample)
 
 
@@ -63,13 +64,14 @@ class SlowPlugin(RuntimeError):
 
 class Stat:
     """Per call-site timing state, kept on the owner (``owner.gpu_stat``)."""
-    __slots__ = ("samples", "last_ms", "n_over", "sum_over", "tripped", "probation", "cpu_ms", "gpu_bound_ms")
+    __slots__ = ("samples", "last_ms", "n_over", "sum_over", "tripped", "probation", "cpu_ms", "gpu_bound_ms", "frame_total")
 
     def __init__(self) -> None:
         self.samples = 0
         self.last_ms = 0.0              # the GPU span (event to event): includes the host's stalls between launches
         self.cpu_ms = 0.0               # that call's own CPU on the host (thread time: no lock or run-queue waits)
         self.gpu_bound_ms = 0.0         # the span when it outlasted the host's submit (real GPU work), else 0
+        self.frame_total = None         # all the GPU work of the frame its last span was in, ms (layers: the rest)
         self.n_over = 0
         self.sum_over = 0.0
         self.tripped = False
@@ -230,6 +232,8 @@ class GpuTimer:
                     fr.i += 1
                 self.total_ema = fr.total if self.total_ema is None else \
                     self.total_ema + TOTAL_EMA * (fr.total - self.total_ema)
+                for r in fr.recs:
+                    r.owner.gpu_stat.frame_total = fr.total
                 self.fifo.popleft()
                 self._free.append(fr.end)
                 continue
@@ -281,6 +285,21 @@ class GpuTimer:
             log.info("GPU guard: %s %s's frame read %.0f s: the machine was asleep or paused, not a GPU hang: kept",
                      rec.kind, plugin_name(rec.kind, rec.owner, rec.obj), ms / 1000.0)
             why = None
+        if why == "frame":
+            # A frame the plug-in said ahead would be long is its work, not a hang (the log fire lays another
+            # fireplace inside one frame, in the dark: 3.1-4.2 s for the Victorian on the P4000, and the fire was
+            # stopped and cued again as the default hearth; owner, 23 Dec: "victorian failing?").  One frame, up to
+            # LONG_FRAME_MS: the plug-in sets long_frame_ms just before, and it is spent here.
+            ok = min(float(getattr(rec.obj, "long_frame_ms", 0.0) or 0.0), LONG_FRAME_MS)
+            if ok > 0.0:
+                try:
+                    rec.obj.long_frame_ms = 0.0
+                except Exception:
+                    pass
+                if ms <= ok:
+                    log.info("GPU guard: %s %s's frame took %.0f ms, as it said it would (up to %.0f): kept",
+                             rec.kind, plugin_name(rec.kind, rec.owner, rec.obj), ms, ok)
+                    why = None
         if why is not None:
             self._trip(fc, rec, ms, why)
 

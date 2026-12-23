@@ -852,6 +852,9 @@ class Engine:
         lay = _first_source_layer(self.root) if self.root is not None else None   # the scene, as the panel shows it
         own = int(getattr(lay, "rate_div", 1) or 1)
         frozen = self._out_applied or not bus.is_open or bus.level < 1.0
+        # ... or the scene is making itself again and said so (long_frames, as layers._adapt_rate reads it): its
+        # long frame and the dear ones after it are not the stream's load
+        frozen = frozen or int(getattr(getattr(lay, "source", None), "long_frames", 0) or 0) > 0
         return Ctx(frozen=frozen, has_fx=bool(live), fx_host_ms=fh, fx_gpu_ms=fg, own_div=own,
                    can_fps=self._can_fps(),
                    nvenc_busy=self._nvenc_busy())

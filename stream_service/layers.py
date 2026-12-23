@@ -59,7 +59,12 @@ from .ensemble import CLOCK_FAST, CLOCK_SLOW
 
 log = logging.getLogger("stream_service.layers")
 
-RATE_TARGET = 0.7      # a scene may cost this share of a frame period per output frame
+RATE_TARGET = 0.7      # a scene may cost this share of a frame period per output frame ...
+# ... or more when the rest of the frame is not using its part (owner, 23 Dec: the log fire alone at 10.5 ms of a
+# 16.7 ms frame on the P4000 was one slow pair of renders from 30 fps, with a third of the frame idle).  What the
+# frame's other GPU work (another scene in a crossfade, a transition, effects) leaves of RATE_FRAME, up to RATE_ALONE.
+RATE_ALONE = 0.8       # the most a scene may cost, alone in its frame
+RATE_FRAME = 0.85      # the whole frame's GPU work (renderer.RENDER_BOUND: dearer than this is render-bound)
 RATE_MAX_DIV = 8       # render at most this many frames apart (3.75 fps in a 30 fps stream): degrade, never refuse
 RATE_UP_S = 3.0        # stream seconds the cost must stay low (with a 20% margin) before the rate comes back up
 RATE_EMA = 0.3
@@ -174,6 +179,7 @@ class SourceLayer(Layer):
     _held_since: Optional[float] = None         # when it was last slowed, or last tried
     _probe_at: Optional[float] = None           # when the try now on trial began
     _probe_wait = RATE_PROBE_S
+    _others: Optional[float] = None             # the rest of the frame's GPU work, ms (smoothed)
 
     def _adapt_rate(self, fc: FrameCtx) -> None:
         """Pick rate_div from this scene's real cost (gpu_stat, read a frame or two late): the larger of its render
@@ -184,6 +190,12 @@ class SourceLayer(Layer):
         if st is None or st.samples == self._samples_seen:
             return
         self._samples_seen = st.samples
+        if getattr(self.source, "long_frames", 0) > 0:
+            # the scene said it is making itself again (a change of fireplace: one long frame, then some dear
+            # ones while its picture is traced; guard.py takes the long one): none of that is its running cost.
+            # 23 Dec: each change of the fire's zoom left the scene at 20 fps and the stream at 30.
+            self._prev_ms = None
+            return
         if self._skip > 0:
             self._skip -= 1
             return
@@ -195,7 +207,20 @@ class SourceLayer(Layer):
         # the lesser of two in a row (a lone spike is a busy host, not the scene), smoothed both ways: a scene
         # is slowed when its cost stays over the line, not by one pair of slow renders (it was up at once)
         self.cost_ema = ms if self.cost_ema is None else self.cost_ema + RATE_EMA * (ms - self.cost_ema)
-        per = RATE_TARGET * 1000.0 * max(1, getattr(fc, "step", 1)) / fc.fps   # of an output slot
+        period = 1000.0 * max(1, getattr(fc, "step", 1)) / fc.fps               # an output slot
+        per = RATE_TARGET * period
+        tot = getattr(st, "frame_total", None)      # all the GPU work of the frame this render was in ...
+        if tot is not None:
+            # ... less this render's own span in it: the rest of that frame.  (It was the smoothed total less
+            # the smoothed cost: two measures that move at different times, so the allowance jumped when the
+            # scene's own rate or cost changed, 23 Dec.)
+            oth = max(float(tot) - float(getattr(st, "last_ms", 0.0) or 0.0), 0.0)
+            self._others = oth if self._others is None else self._others + RATE_EMA * (oth - self._others)
+            per = min(max(RATE_FRAME * period - self._others, per), RATE_ALONE * period)
+        try:                                        # the scene may fit itself to these (log_fire: its physics steps)
+            self.source.allow_ms, self.source.cost_ms = per, self.cost_ema
+        except Exception:
+            pass
         want = min(RATE_MAX_DIV, max(1, math.ceil(self.cost_ema / per)))
         if want > self.rate_div:
             if self._probe_at is not None and fc.t - self._probe_at < RATE_PROBE_OK_S:
