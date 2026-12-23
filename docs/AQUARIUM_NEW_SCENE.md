@@ -80,6 +80,7 @@ Steps 1 to 4 touch files that the reef's builders have open. Tell the lead first
   renders named `<view>_...`. Unreal names too: `/Game/Aquarium/<View>`, `M_<View>...`. Don't change the reef's materials, `LOOK`, `species.json` or the material collection for your scene.
 - **There is one Unreal build session, and it is the bottleneck.** With everything running, Windows had 7 GB of memory free and the two cards 1.2 and 1.9 GB (23 Dec, 21:25), so a second session is not an option. Ask the lead for a place in the queue;
   tonight it is the sea, the reef's new layout, day and night, anemones. Hold the lock for single short jobs. A still takes about 4 minutes on the P4000.
+- **Load your own map at the start of every job.** Whoever had the lock last leaves theirs open (the big tank's is `/Game/Aquarium/BigTank/BigTank`, built by `aq_bigtank.py`; the reef's is `/Game/Aquarium/Reef`).
 - **So start with what needs no Unreal,** which is most of the first test: the animal's motion as a cheap clip, meshes and textures, the layout seen through the real windows, the world's logic with its tests.
 - The service loads the working tree, also after a crash. Work in a scratch copy, and copy in only what runs.
 - Unreal's project is shared: whatever is in it when the reef is published goes live with it. Leave your materials compiling.
