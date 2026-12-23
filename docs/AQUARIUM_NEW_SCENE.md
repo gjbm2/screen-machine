@@ -61,6 +61,16 @@ Today `GET /v1/view?exhibit=X` only checks that X is in `config.EXHIBITS`. After
 
 Steps 1 to 4 touch files that the reef's builders have open. Tell the lead first, make it one small commit that leaves the reef as it was, and let the lead restart the service.
 
+**The design (23 Dec, 22:00, from the jellyfish session; with the reef's lead for an OK, nothing built):**
+
+- `config.EXHIBITS[name]` becomes a record: `map`, `scale`, `eye_back` (None: the room's own eye), `world` ("module:Class"), `cast` ("module:Class"), `files` (what the world reads from the slot's `scene/`),
+  `events`, `day` (a yaml, or None for a scene that sets no light). The reef's record holds today's values.
+- **The last one asked for wins, on every screen.** The renderer sends when its scene was started, as `asked=`, with `exhibit=`. Only a newer one changes the scene, so a screen that merely reconnects can't pull it back.
+  A viewer still on the old scene is told `off` and stays on its poster; it is never sent the other scene's picture.
+- **A change:** `Supervisor.change()` goes to STOPPING without blocking, so the next start follows by itself with the new map. The old world ends with its engine, the new one starts with the next. Light set for the old scene is forgotten.
+- `runner.py` takes the record's world and cast. `publish.py` copies every record's `files`.
+- With one record in the table, nothing about the reef changes.
+
 ## 4. How to work beside the reef
 
 - **Your own files, from the start:** `aquarium/scene/<view>.yaml`, `aquarium/unreal/Python/aq_<view>.py`, `Shaders/<view>_*.hlsl`, `aquarium/tools/<view>_*.py`, a world module of your own, assets in `<workspace>/assets/<view>/`,
