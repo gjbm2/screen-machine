@@ -64,7 +64,7 @@ Unreal (Windows, HEVC over a socket) → aquarium service :8707 → stream_servi
 → encoder → the page. What has made it halt so far:
 
 - **The encoder pipe.** With `encoder: ffmpeg` every frame leaves the card, goes through a pipe and back: at 2560 x 1440 the write alone took
-  18 ms (p95 47) of the 16.7 ms a frame has. `"encoder": "nvenc", "workers": "proc"` keeps frames on the card. All of finsbury's screens have both (`deployments/finsbury/stream_switches.json`); the `default` is still `ffmpeg`, so a new screen
+  18 ms (p95 47) of the 16.7 ms a frame has. `"encoder": "nvenc", "workers": "proc"` keeps frames on the card. All of finsbury's screens have both (`deployments/finsbury/live/stream_switches.json`); the `default` is still `ffmpeg`, so a new screen
   would get the slow path.
 - **An empty page buffer.** `MseLivePlayer.ts` pauses once to refill (4 stalls in 3 s, at most every 10 s).
 - **A busy PC.** The renderer halves the rate of a screen it can't keep up with ("60 -> 30 fps: computer busy"). `out_fps` still says 60; the true rate is `content_fps`.
