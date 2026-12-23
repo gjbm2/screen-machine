@@ -2,6 +2,7 @@
 import os
 
 import unreal
+import aq_anemone
 import aq_sea
 import aq_waves
 from aq_lib import MAT, MPC, PROJECT, ROOT, TEX, Graph, eal, ensure, instance, log, mel, save, setp
@@ -112,19 +113,22 @@ class Aq(Graph):
         return self.once("PerInstanceCustomData", data_index=i, const_default_value=default)
 
 
-def reef(name, shader, look, model=SM.MSM_DEFAULT_LIT, sway=False, two_sided=False, extra=(), tex=(WHITE, FLAT, WHITE), detail="T_Polyps"):
+def reef(name, shader, look, model=SM.MSM_DEFAULT_LIT, sway=False, two_sided=False, tex=None, detail="T_Polyps"):
+    """One reef material. tex: its colour and normal textures; none given = a scanned coral, which has one map for both (coral_maps.py)."""
     g = Aq(name, shading_model=model, two_sided=two_sided, tangent_space_normal=False, used_with_instanced_static_meshes=True,
            used_with_nanite=True)
     wp = g.node("WorldPosition", world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
     rand = g.vertex(g.node("PerInstanceRandom"))
-    tint = g.vertex(g.custom("instance tint", "return float3(R, G, B);", {"R": g.own(0, 1.0), "G": g.own(1, 1.0), "B": g.own(2, 1.0)}, 3))
-    ins = {**g.place(), "WP": wp, "Time": g.clock(), "Rand": rand, "Own": tint, "VC": g.vertex_colour(), "UV": g.node("TextureCoordinate"),
-           "BaseTex": g.texture("BaseTex", tex[0]), "NormalTex": g.texture("NormalTex", tex[1], "NORMAL"),
-           "OrmTex": g.texture("OrmTex", tex[2], "LINEAR_COLOR"), "DetailTex": g.texture("DetailTex", TEX + "/" + detail, "LINEAR_COLOR"),
+    own = g.vertex(g.custom("instance tissue", "return float4(R, G, B, D);", {"R": g.own(0, 1.0), "G": g.own(1, 1.0), "B": g.own(2, 1.0), "D": g.own(6)}, 4))
+    accent = g.vertex(g.custom("instance accent", "return float4(R, G, B, 0);", {"R": g.own(3, 0.4), "G": g.own(4, 0.35), "B": g.own(5, 0.25)}, 4))
+    ins = {**g.place(), "WP": wp, "Time": g.clock(), "Rand": rand, "Own": own, "Accent": accent, "VC": g.vertex_colour(), "UV": g.node("TextureCoordinate"),
+           **({"BaseTex": g.texture("BaseTex", tex[0]), "NormalTex": g.texture("NormalTex", tex[1], "NORMAL")} if tex
+              else {"MapTex": g.texture("MapTex", TEX + "/T_Plain", "LINEAR_COLOR")}),
+           "DetailTex": g.texture("DetailTex", TEX + "/" + detail, "LINEAR_COLOR"),
            "NoiseTex": g.texture("NoiseTex", TEX + "/T_Noise", "LINEAR_COLOR"), "Fringe": g.scalar("Fringe", 0.55)}
-    for n, v in (("Tissue", (1, 1, 1, 1)), ("Tip", (0.45, 0.40, 0.28, 1)), ("Polyp", (12, 0.5, 0.35, 0)), ("Look", (1, 0.3, 0.1, 0.02))):
+    for n, v in (("Tissue", (1, 1, 1, 1)), ("Polyp", (12, 0.5, 0.35, 0)), ("Look", (1, 0.3, 0.1, 0.02))):
         ins[n] = g.vector(n, v)
-    c = g.sea(shader, ("reef_common", shader, "reef_end",), look, ("Caustic",), ins, 3,
+    c = g.sea(shader, ("reef_common",) + ((("coral_model" if tex else "coral_scan"),) if shader == "coral" else ()) + (shader, "reef_end"), look, ("Caustic",), ins, 3,
                  [("Nrm", 3), ("Rough", 1), ("Spec", 1), ("Ao", 1), ("Sss", 3), ("Glow", 3)])
     for out, prop in (("return", "BASE_COLOR"), ("Nrm", "NORMAL"), ("Rough", "ROUGHNESS"), ("Spec", "SPECULAR"),
                       ("Ao", "AMBIENT_OCCLUSION"), ("Glow", "EMISSIVE_COLOR")):
@@ -168,9 +172,9 @@ def fish(look):
     c = g.shader("skin", ("fish_skin",), look,
                  {**g.place(), "UV": g.node("TextureCoordinate"), "VC": (vc, "RGB"), "BaseTex": g.texture("BaseTex", WHITE),
                   "NormalTex": g.texture("NormalTex", FLAT, "NORMAL"), "OrmTex": g.texture("OrmTex", WHITE, "LINEAR_COLOR"),
-                  "UpTurn": g.vertex(turned), "Seed": g.vertex(g.own(10)), "Sheen": g.vector("Sheen", (1.0, 0.22, 0.6, 1.0))}, 3,
-                 [("Nrm", 3), ("Rough", 1), ("Metal", 1), ("Spec", 1), ("Sss", 3)])
-    for out, prop in (("return", "BASE_COLOR"), ("Nrm", "NORMAL"), ("Rough", "ROUGHNESS"), ("Metal", "METALLIC"), ("Spec", "SPECULAR"),
+                  "UpTurn": g.vertex(turned), "LP": g.vertex(g.node("LocalPosition")), "Seed": g.vertex(g.own(10)), "Sheen": g.vector("Sheen", (1.0, 0.22, 0.6, 1.0))}, 3,
+                 [("Nrm", 3), ("Rough", 1), ("Metal", 1), ("Spec", 1), ("Sss", 3), ("Glow", 3)])
+    for out, prop in (("return", "BASE_COLOR"), ("Nrm", "NORMAL"), ("Rough", "ROUGHNESS"), ("Metal", "METALLIC"), ("Spec", "SPECULAR"), ("Glow", "EMISSIVE_COLOR"),
                       ("Sss", "SUBSURFACE_COLOR")):
         g.to(c, out, prop)
     setp(g.m, max_world_position_offset_displacement=100.0)      # cm; no species may ask more (species.json wpo_cm: the shark's 95)
@@ -228,20 +232,22 @@ def build(sc, only=None):
     collection(sc["sun"])
     aq_sea.assets()
     want = lambda k: not only or k in only
-    sand_tex = (TEX + "/T_SandColor", TEX + "/T_SandNormal", WHITE)
+    ground = lambda k: (TEX + "/T_%sColor" % k, TEX + "/T_%sNormal" % k)
     if want("water"):
         water(look)
     if want("sun"):
         sun_light(look)
     if want("reef"):
-        reef("M_Rock", "rock", look, detail="T_Rough")
-        reef("M_Sand", "sand", look, tex=sand_tex)
+        reef("M_Rock", "rock", look, tex=ground("Rock"), detail="T_Rough")
+        reef("M_Sand", "sand", look, tex=ground("Sand"))
         reef("M_Coral", "coral", look, model=SM.MSM_SUBSURFACE)
     if want("reef") or want("soft"):
-        reef("M_CoralSoft", "coral", look, model=SM.MSM_SUBSURFACE, sway=True)
-        reef("M_CoralThin", "coral", look, model=SM.MSM_TWO_SIDED_FOLIAGE, sway=True, two_sided=True)
+        reef("M_CoralSoft", "coral", look, model=SM.MSM_SUBSURFACE, sway=True, tex=(WHITE, FLAT))
+        reef("M_CoralThin", "coral", look, model=SM.MSM_TWO_SIDED_FOLIAGE, sway=True, two_sided=True, tex=(WHITE, FLAT))
     if want("fish"):
         fish(look)
+    if want("anemone"):
+        aq_anemone.anemone(Aq, look)
     if want("instances") or not only:
         instances(sc)
     log("materials built", sorted(only) if only else "all")
@@ -255,8 +261,13 @@ def instances(sc):
             continue
         mat = m["material"]
         parent = eal.load_asset(MAT + "/" + mat["parent"])
+        if parent is None:
+            log("no material", mat["parent"], "yet, for", name)
+            continue
         mi = parent
         if mat.get("textures") or mat.get("vectors") or mat.get("scalars"):
+            if eal.does_asset_exist(MAT + "/Inst/MI_" + name):       # a texture it no longer uses would stay in memory
+                mel.clear_all_material_instance_parameters(eal.load_asset(MAT + "/Inst/MI_" + name))
             mi = instance("MI_" + name, parent, mat.get("scalars"), mat.get("vectors"),
                           {k: TEX + "/" + v for k, v in mat.get("textures", {}).items()})
         slots = [i for i in range(len(sm.static_materials)) if sm.get_material(i) != mi]

@@ -23,7 +23,9 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from aquarium.tools.common import AQ, assets, host_tool, renders, win, workspace
+from aquarium.tools import anemone_shape
+from aquarium.tools.coral_maps import bake, pad, write
+from aquarium.tools.common import AQ, assets, draft, host_tool, renders, win, workspace
 
 C = np.array([[0, 0, -1], [1, 0, 0], [0, 1, 0]], dtype=np.float64)     # world frame -> Unreal frame (docs/AQUARIUM.md)
 GPU_LOCK = "/tmp/aquarium-gpu.lock"
@@ -84,7 +86,7 @@ def glb_textures(path: Path, out: Path) -> dict:
             raw = (path.parent / img["uri"]).read_bytes()
         im = Image.open(io.BytesIO(raw)).convert("RGB")
         f = out / f"{path.stem}_{role}.png"
-        im.save(f)
+        write(im, f)
         found[role] = f.name
         if role == "base":
             a = np.asarray(im.resize((64, 64)), np.float32) / 255
@@ -150,6 +152,7 @@ def make_common(out: Path) -> None:
         Image.fromarray((rgba * 255).round().astype("u1"), "RGBA").save(out / "T_Noise.png")
     Image.new("RGB", (8, 8), (255, 255, 255)).save(out / "T_White.png")
     Image.new("RGB", (8, 8), (128, 128, 255)).save(out / "T_Flat.png")
+    Image.new("RGB", (8, 8), (128, 128, 128)).save(out / "T_Plain.png")
     if not (out / "SM_Snow.glb").exists():
         import trimesh
         m = 5000
@@ -215,40 +218,38 @@ def placed(M: np.ndarray, t) -> list[float]:
 
 # ---------------------------------------------------------------- the scene file
 
-# Which master material a kind of coral wears, and its numbers. Tissue multiplies the asset's own colour; Polyp is
-# (corallites 1/m, relief, how dark the pits are, 0); Look is (share of the texture, light through the flesh, dead share, glow);
+# Which master material a kind of coral wears, and its numbers. The colony's own colours come with each instance (layout.py, `paint`); Polyp is
+# (tiles of 24 corallites a metre, relief, how dark the pits are, flesh of the open polyps); Look is (pale tips, light through the flesh, dead share, glow);
 # Bend is (tip angle at full surge rad, lag rad, own ripple).
 CORAL = {
-    "table": ("M_Coral", (9.24, 0.55, 0.40, 0), (1, 0.10, 0.03, 0.010), None),
-    "staghorn": ("M_Coral", (9.24, 0.60, 0.40, 0), (1, 0.12, 0.10, 0.012), None),
-    "bushy": ("M_Coral", (9.24, 0.60, 0.40, 0), (1, 0.12, 0.06, 0.014), None),
-    "pocillopora": ("M_Coral", (10.9, 0.45, 0.35, 0), (1, 0.16, 0.05, 0.012), None),
-    "massive": ("M_Coral", (12.6, 0.35, 0.35, 0), (1, 0.10, 0.15, 0.010), None),
-    "finger": ("M_Coral", (12.6, 0.35, 0.35, 0), (1, 0.12, 0.10, 0.010), None),
-    "brain": ("M_Coral", (9, 0.35, 0.30, 0), (1, 0.18, 0.08, 0.018), None),
-    "plate": ("M_Coral", (8.4, 0.40, 0.35, 0), (1, 0.12, 0.06, 0.010), None),
-    "encrusting": ("M_Coral", (7.56, 0.45, 0.35, 0), (1, 0.12, 0.06, 0.014), None),
-    "fire": ("M_Coral", (16.8, 0.12, 0.15, 0), (1, 0.18, 0.03, 0.012), None),
-    "mushroom": ("M_Coral", (8, 0.20, 0.20, 0), (1, 0.15, 0.0, 0.015), None),
-    "sponge": ("M_Coral", (10, 0.50, 0.55, 0), (1, 0.10, 0.0, 0.0), None),
-    "clam": ("M_Coral", (12, 0.20, 0.20, 0), (1, 0.20, 0.0, 0.02), None),
-    "goniopora": ("M_CoralSoft", (12, 0.15, 0.20, 0), (1, 0.35, 0.0, 0.020), (0.45, 1.05, 0.6)),
-    "leather": ("M_CoralSoft", (14.3, 0.25, 0.25, 0), (1, 0.35, 0.0, 0.010), (0.24, 0.78, 0.35)),
-    "softtree": ("M_CoralSoft", (16.8, 0.20, 0.15, 0), (1, 0.55, 0.0, 0.012), (0.28, 0.78, 0.4)),
-    "anemone": ("M_CoralSoft", (40, 0.05, 0.05, 0), (1, 0.50, 0.0, 0.020), (0.55, 1.05, 0.8)),
-    "fan": ("M_CoralThin", (19.3, 0.25, 0.25, 0), (1, 0.55, 0.0, 0.006), (0.15, 0.35, 0.2)),
-    "featherstar": ("M_CoralThin", (40, 0.10, 0.10, 0), (1, 0.35, 0.0, 0.0), (0.22, 0.70, 0.5)),
-    "rubble": ("M_Coral", (9.24, 0.50, 0.40, 0), (1, 0.0, 0.55, 0), None),
-    "recruit": ("M_Coral", (10.9, 0.40, 0.35, 0), (1, 0.15, 0.0, 0.015), None),
+    "table": ("M_Coral", (6.2, 0.60, 0.45, 0.55), (0.80, 0.45, 0.03, 0.012), None),
+    "staghorn": ("M_Coral", (6.0, 0.65, 0.45, 0.55), (1, 0.50, 0.08, 0.014), None),
+    "bushy": ("M_Coral", (6.6, 0.65, 0.45, 0.55), (0.9, 0.50, 0.05, 0.016), None),
+    "pocillopora": ("M_Coral", (8.5, 0.50, 0.40, 0.65), (0.7, 0.50, 0.03, 0.014), None),
+    "massive": ("M_Coral", (7.5, 0.50, 0.45, 0.60), (1, 0.30, 0.10, 0.012), None),
+    "finger": ("M_Coral", (8.0, 0.45, 0.40, 0.60), (0.8, 0.40, 0.06, 0.012), None),
+    "brain": ("M_Coral", (7.5, 0.35, 0.30, 0.45), (0.8, 0.40, 0.04, 0.020), None),
+    "plate": ("M_Coral", (6.8, 0.45, 0.40, 0.50), (1, 0.60, 0.05, 0.012), None),
+    "encrusting": ("M_Coral", (6.4, 0.50, 0.40, 0.55), (0.8, 0.35, 0.05, 0.016), None),
+    "fire": ("M_Coral", (12, 0.20, 0.20, 0.20), (1, 0.55, 0.03, 0.014), None),
+    "mushroom": ("M_Coral", (6, 0.25, 0.25, 0.40), (0.8, 0.40, 0.0, 0.018), None),
+    "sponge": ("M_Coral", (9, 0.55, 0.60, 0.10), (0.6, 0.30, 0.0, 0.0), None),
+    "clam": ("M_Coral", (10, 0.15, 0.20, 0.25), (1, 0.50, 0.0, 0.03), None),
+    "goniopora": ("M_CoralSoft", (12, 0.15, 0.20, 0.20), (0.6, 0.55, 0.0, 0.020), (0.45, 1.05, 0.6)),
+    "leather": ("M_CoralSoft", (10, 0.25, 0.20, 0.35), (0.6, 0.55, 0.0, 0.010), (0.24, 0.78, 0.35)),
+    "softtree": ("M_CoralSoft", (16.8, 0.20, 0.15, 0.20), (0.5, 0.75, 0.0, 0.014), (0.28, 0.78, 0.4)),
+    "anemone": ("M_CoralSoft", (40, 0.05, 0.05, 0), (0.8, 0.70, 0.0, 0.020), (0.55, 1.05, 0.8)),
+    "fan": ("M_CoralThin", (19.3, 0.25, 0.25, 0.30), (0.5, 0.70, 0.0, 0.008), (0.15, 0.35, 0.2)),
+    "featherstar": ("M_CoralThin", (40, 0.10, 0.10, 0), (0.3, 0.45, 0.0, 0.0), (0.22, 0.70, 0.5)),
+    "rubble": ("M_Coral", (6.2, 0.50, 0.40, 0), (0.8, 0.0, 0.45, 0), None),
+    "recruit": ("M_Coral", (9, 0.40, 0.35, 0.5), (0.7, 0.45, 0.0, 0.016), None),
 }
-# Living tissue, linear, for a piece that carries no texture of its own (art-direction.md section 4: corals are dark brown).
-PLAIN = {"table": (0.15, 0.095, 0.032), "staghorn": (0.15, 0.095, 0.032), "bushy": (0.15, 0.10, 0.034), "pocillopora": (0.17, 0.085, 0.085),
-         "massive": (0.21, 0.15, 0.065), "finger": (0.21, 0.15, 0.065), "brain": (0.15, 0.105, 0.045), "plate": (0.13, 0.075, 0.035),
-         "encrusting": (0.13, 0.075, 0.035), "fire": (0.26, 0.17, 0.035), "goniopora": (0.13, 0.12, 0.05), "mushroom": (0.15, 0.09, 0.05),
-         "leather": (0.24, 0.19, 0.11), "softtree": (0.42, 0.09, 0.12), "fan": (0.20, 0.06, 0.09), "sponge": (0.11, 0.07, 0.05),
-         "clam": (0.10, 0.12, 0.14), "anemone": (0.20, 0.15, 0.08), "featherstar": (0.05, 0.035, 0.02), "rubble": (0.26, 0.20, 0.125),
-         "recruit": (0.15, 0.095, 0.036)}
-RED = (0.24, 0.085, 0.095)
+
+
+def fish_top(length: float) -> int:
+    """How large a fish's textures need be: a 4K screen shows about 900 pixels a metre just behind the glass, and a body's side
+    takes up about half its sheet."""
+    return next(n for n in (512, 1024, 2048) if n >= min(length * 900 * 2 * 1.4, 2048))
 
 
 def stamp(p: Path) -> str:
@@ -285,30 +286,55 @@ def prepare(view: dict | None = None) -> dict:
     meshes: dict = {}
 
     def texture(name: str, file: Path, kind: str) -> str:
+        """Files are written at the size they are used at: the 4060 has 8 GB for everything, and what does not fit is drawn from a
+        texture's smaller copies, blurred and in blocks."""
         tex[name] = {"file": win(file), "kind": kind, "stamp": stamp(file)}
         return name
 
-    for n, kind in (("T_Polyps", "mask"), ("T_Rough", "mask"), ("T_Noise", "mask"), ("T_White", "linear"), ("T_Flat", "normal")):
+    for n, kind in (("T_Polyps", "mask"), ("T_Rough", "mask"), ("T_Noise", "mask"), ("T_White", "linear"), ("T_Flat", "normal"), ("T_Plain", "mask")):
         texture(n, out / f"{n}.png", kind)
     texture("T_Sky", out / "T_Sky.hdr", "hdr")
-    texture("T_SandColor", a / "sand" / "coast_sand_01_diff_2k.jpg", "color")
-    texture("T_SandNormal", a / "sand" / "coast_sand_01_nor_gl_2k.jpg", "normal")
+    for n, f in (("T_Sand", "reef_sand"), ("T_Rock", "live_rock")):              # 2 m tiles (make_environment.py)
+        texture(n + "Color", a / "environment" / f"{f}_base.jpg", "color")
+        texture(n + "Normal", a / "environment" / f"{f}_normal.jpg", "normal")
 
     def mesh(name: str, folder: str, file: Path, material: dict, nanite: bool) -> None:
         meshes[name] = {"folder": folder, "file": win(file), "stamp": stamp(file), "nanite": nanite, "material": material}
 
-    def own_textures(file: Path) -> dict:
+    def own_textures(file: Path, roles: tuple[str, ...], top: int = 0) -> dict:                 # top: padded and at most that large
         got = json.loads(cache.read_text()) if (cache := out / f"{file.stem}.json").exists() else {}
         if got.get("stamp") != stamp(file):
             got = {"stamp": stamp(file), **glb_textures(file, out)}
             cache.write_text(json.dumps(got))
-        roles = {"base": ("BaseTex", "color"), "normal": ("NormalTex", "normal"), "orm": ("OrmTex", "linear")}
-        return {roles[r][0]: texture(f"T_{file.stem}_{r}", out / got[r], roles[r][1]) for r in roles if r in got}
+        as_ = {"base": ("BaseTex", "color"), "normal": ("NormalTex", "normal"), "orm": ("OrmTex", "linear")}
+        roles = tuple(r for r in roles if r in got)
+        if not top:
+            return {as_[r][0]: texture(f"T_{file.stem}_{r}", out / got[r], as_[r][1]) for r in roles}
+        if got.get("padded") != top or not all((out / f"{file.stem}_{r}_{top}.png").exists() for r in roles):
+            js, data = glb_parts(file)
+            for r in roles:
+                write(pad(js, data, Image.open(out / got[r]), top), out / f"{file.stem}_{r}_{top}.png")
+            cache.write_text(json.dumps({**got, "padded": top}))
+        return {as_[r][0]: texture(f"T_{file.stem}_{r}", out / f"{file.stem}_{r}_{top}.png", as_[r][1]) for r in roles}
+
+    def own_map(file: Path) -> dict:
+        """A scan's relief and detail in one texture (coral_maps.py). A 1024 sheet has a texel for every pixel of a 4K screen half a metre in."""
+        size = {"table": 2048, "rubble": 256, "mushroom": 512}.get(file.stem.rsplit("_", 1)[0], 1024)
+        mark, f = f"{stamp(file)}:{size}:1", out / f"{file.stem}_map.png"
+        cache = out / f"{file.stem}_map.json"
+        if not f.exists() or not cache.exists() or json.loads(cache.read_text()) != mark:
+            js, data = glb_parts(file)
+            got = glb_textures(file, out)
+            if "base" not in got:
+                return {}
+            bake(js, data, Image.open(out / got["base"]), Image.open(out / got["normal"]) if "normal" in got else None, f, size)
+            cache.write_text(json.dumps(mark))
+        return {"MapTex": texture(f"T_{file.stem}_map", f, "mask")}
 
     mesh("SM_Snow", "Mesh", out / "SM_Snow.glb", {"parent": "M_Snow"}, False)
     mesh("SM_Sea", "Mesh", out / "SM_Sea.glb", {"parent": "M_Surface"}, False)
     groups: dict = {}
-    reef = json.loads((ws / "scene" / "reef.json").read_text())
+    reef = json.loads((ws / draft("scene") / "reef.json").read_text())
     for o in reef["objects"]:
         file = a / o["asset"]
         name, role, kind = file.stem, o["role"], o["kind"]
@@ -317,15 +343,12 @@ def prepare(view: dict | None = None) -> dict:
                 mesh(name, "Mesh", file, {"parent": "M_Rock" if role == "rock" else "M_Sand"}, True)
             else:
                 parent, polyp, look, bend = CORAL.get(kind, CORAL["massive"])
-                own = own_textures(file)
-                v = {"Polyp": polyp, "Look": look, "Tissue": (*((1, 1, 1) if "BaseTex" in own else PLAIN[kind]), 1)}
-                if kind == "rubble":
-                    v["Tip"] = (*RED, 1)
-                if bend:
-                    v["Bend"] = bend
+                own = own_map(file) if parent == "M_Coral" else own_textures(file, ("base", "normal"))
+                v = {"Polyp": polyp, "Look": look, **({"Bend": bend} if bend else {})}
                 mesh(name, "Coral", file, {"parent": parent, "vectors": v, "textures": own}, True)
         u, r = o["unreal"], o["unreal"]["rotator_deg"]
-        groups.setdefault(name, []).append([*u["location_cm"], r["pitch"], r["yaw"], r["roll"], u["scale"], *o.get("tint", (1, 1, 1))])
+        colours = (*o["tint"], *o["accent"], o.get("dead", CORAL.get(kind, CORAL["massive"])[2][2])) if "accent" in o else (1, 1, 1, .4, .35, .25, 0)
+        groups.setdefault(name, []).append([*u["location_cm"], r["pitch"], r["yaw"], r["roll"], u["scale"], *colours])
     cast = json.loads((AQ / "scene" / "species.json").read_text())["species"]
     for s in cast:
         name = s["mesh"].rsplit("/", 1)[1]
@@ -337,7 +360,9 @@ def prepare(view: dict | None = None) -> dict:
             if f.exists():
                 w = s["wave"]
                 wave = (*w["half_amp"], 1 / w["wavelengths_bl"]) if w["kind"] == "body" else (w["tip_half_amp"], w["tip_power"], w["waves_per_chord"], -1)
-                mesh(n, "Fish", f, {"parent": "M_Fish", "vectors": {"Wave": wave}, "textures": own_textures(f)}, True)
+                mesh(n, "Fish", f, {"parent": "M_Fish", "vectors": {"Wave": wave}, "textures": own_textures(f, ("base", "normal", "orm"), fish_top(s["length"]))}, True)
+    for n, f, vectors in anemone_shape.unreal_meshes(a / "fish"):
+        mesh(n, "Fish", f, {"parent": "M_Anemone", "vectors": vectors}, True)
     sc = {"textures": tex, "meshes": meshes, "groups": groups, "camera": camera(view or default_view()),
           "surface_y": reef["surface_y"], "sun": {"to_sun": reef["sun"]["unreal_to_sun"], "colour": reef["sun"]["colour"]}}
     p = ws / "unreal" / "scene.json"
@@ -346,13 +371,14 @@ def prepare(view: dict | None = None) -> dict:
     return sc
 
 
-def record_fish(frames: int, start_s: float, seed: int = 3, view: dict | None = None, events: tuple[str, ...] = ()) -> None:
+def record_fish(frames: int, start_s: float, seed: int = 3, view: dict | None = None, events: tuple[str, ...] = (),
+                night: float = 0.0) -> None:
     """The world service's own animals for a still or a clip: runs its simulation and writes swim.json (who) and swim.bin
     (per frame the surge's 8 floats, then per animal x y z cm, quaternion, phase, amp, bend, pect, pamp, hidden)."""
     from aquarium.service import protocol as P
     from aquarium.service.world.sim import World
     ws = workspace()
-    w = World(ws / "scene", seed, [view or default_view()])
+    w = World(ws / draft("scene"), seed, [view or default_view()], night=night)
     lead = round(start_s * 60)
     for i in range(lead):
         if events and i == max(lead - 60 * 12, 0):
@@ -362,6 +388,7 @@ def record_fish(frames: int, start_s: float, seed: int = 3, view: dict | None = 
     roster = {int(r["slot"]): r for r in w.cast.roster()}
     who = [{"mesh": s["mesh"], "scale": float(r["scale"]), "variant": int(r["variant"]), "seed": (int(r["seed"]) % 4096) / 4096}
            for s in w.cast.species for r in (roster[k] for k in range(w.cast.first[s["id"]], w.cast.first[s["id"]] + s["count"]))]
+    who += w.anemones.who() if hasattr(w, "anemones") else []
     with open(ws / "unreal" / "swim.bin", "wb") as f:
         for i in range(frames):
             w.step()

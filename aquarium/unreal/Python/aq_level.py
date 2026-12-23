@@ -71,7 +71,7 @@ def build(sc):
             continue
         # what sways has to be movable to report its motion (or it smears); its shadow need not be drawn again for it
         sways = "Bend" in m["material"].get("vectors", {})
-        st.instanced("reef " + name, mesh, rows, 3, **({"mobility": unreal.ComponentMobility.MOVABLE, "world_position_offset_disable_distance": 1400,
+        st.instanced("reef " + name, mesh, rows, len(rows[0]) - 7, **({"mobility": unreal.ComponentMobility.MOVABLE, "world_position_offset_disable_distance": 1400,
                      "shadow_cache_invalidation_behavior": unreal.ShadowCacheInvalidationBehavior.STATIC} if sways else {}))
         n += len(rows)
     log("placed", n, "instances of", len(sc["groups"]), "meshes")
