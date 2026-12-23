@@ -20,11 +20,10 @@ from collections import namedtuple
 
 import numpy as np
 
-from aquarium.service.world import kicks
-from aquarium.service.world.body import FIELDS, RING, Bends, bend
+from aquarium.service.world.body import FIELDS, RING, Bends, bend, turn_one, turning
 from aquarium.service.world.compiled import clip, ease, fast, heading, part, rock, smooth
 from aquarium.service.world.compiled import wrap as wrap1
-from aquarium.service.world.kicks import STRIDE, bearing
+from aquarium.service.world.kicks import STRIDE, start
 from aquarium.service.world.terrain import SURFACE_Y
 
 GAITS = FINS, TAIL, WAGGLE, SHARK, WINGS = range(5)
@@ -41,7 +40,8 @@ SOON = 0.15                     # seconds an animal feels the water ahead of tim
 OWN = """L gait turn pitch_most roll_most active flown base pos scull yaw rate front pitch roll pitch_lag roll_lag kick bend v phase pect
 freq pfreq amp pamp beating shelter room age T beat v0 peak want pitch_to tail dart turning go steered keep asleep aim pace tilt
 reach rate_goal pitch_goal social_turn social_pace social_pitch tempo tau_turn tau_tilt tau_kick tau_fins tau_hold f_hover f_high
-f_fins ride drift girth depth z_most y_most wob_w wob_p kick_time dive alarm roam cruise sharp pick scatter strike dash fold""".split()
+f_fins ride drift girth depth z_most y_most wob_w wob_p kick_time dive alarm roam cruise sharp pick scatter strike dash fold
+stance surge swing face""".split()
 Rows = namedtuple("Rows", OWN + FIELDS)
 
 
@@ -146,54 +146,70 @@ class Animals:
     # ------------------------------------------------------------------ a tick
     def move(self, water, terrain, t: float, dt: float) -> None:
         self.even = not self.even
-        b, rows = self.bends, self._rows()
-        hold = ~self.go & ~self.steered & (self.roam <= 0)
-        swell = (water.dir[0], water.dir[1], water.k, water.height, water.w, water.angle)
-        n = self.n
-        soon, stream, through, surge, far = np.zeros((n, 3)), np.zeros((n, 3)), np.zeros((n, 3)), self.surge.copy(), np.zeros(n)
-        _look(rows, hold, water.current, swell, dt, soon, stream, through, surge, far)
-        # when the swell turns, some turn round with it
-        back = np.flatnonzero((surge > 0) != (self.surge > 0))
-        self.surge = surge
-        if len(back):
-            back = back[(self.roam[back] > 0) & ~self.dart[back]]
-            self.age[back[self.rng.random(len(back)) < self.swing[back]]] = 9.0
-
-        self.dart &= self.age < self.T
-        due = self.active & ~self.flown & (self.age >= self.T) & ~self.steered & ~b.turning()
-        k = np.flatnonzero(due & ~hold)
-        if self.even:                                       # also for nobody: compiled at the start, not at the first kick
-            kicks.start(rows, self.rng, k[:max(40, self.n // 3)], soon, stream, terrain.arrays)
-        k = np.flatnonzero(due & hold)
-        if len(k):
-            self._shift(k, through[k], far[k])
+        b = self.bends
         b.now = (b.now + 1) % RING
-        _tick(rows, hold, through, soon, stream, swell, terrain.arrays, b.now, t, dt)
+        swell = (water.dir[0], water.dir[1], water.k, water.height, water.w, water.angle)
+        _move(self._rows(), self.rng, water.current, swell, terrain.arrays, b.now, t, dt, self.even)
 
     def _rows(self) -> Rows:
         return Rows(*[getattr(self, f) for f in OWN], *[getattr(self.bends, f) for f in FIELDS])
 
-    def _shift(self, due, through, far) -> None:
-        """Those on the spot whose moment has come: round to face the water, or what they are to face."""
-        L, yaw, keep = self.L[due], self.yaw[due], self.keep[due]
-        level = np.hypot(through[:, 0], through[:, 2])
-        with_water = (level > 0.06 * L) & ~keep & ~self.asleep[due]
-        g, u = self.rng.normal(size=(len(due), 2)), self.rng.random(len(due))
-        cm = np.clip(100 * level, 3, 21)
-        spread = np.radians(np.sqrt(np.maximum(self.scatter[due, 0] - self.scatter[due, 1] * np.log(cm), 100)))
-        to = np.where(with_water, bearing(through) + self.stance[due], self.face[due])
-        off = wrap(to - yaw)
-        shift = (np.abs(off) > 0.35) | (keep & (np.abs(off) > 0.12)) | ((far > 0.5 * L) & (np.abs(off) > 0.17))
-        off += np.where(with_water, spread * g[:, 0] - self.stance[due], 0)
-        self.stance[due] = np.where(shift & with_water, spread * g[:, 0], self.stance[due])
-        off = np.clip(wrap(off), -1.3, 1.3) + np.where(keep, 0, 0.12 * g[:, 1])
-        self.bends.turn_by(due, np.where(shift, off, 0))
-        self.age[due], self.T[due] = 0.0, np.where(keep, 0.4, 0.8 + 1.7 * u)
-        self.tail[due] = False
-
 
 # ------------------------------------------------------------------ a tick, compiled: one animal after another
 @fast
+def _move(a, rng, current, swell, reef, now, t, dt, even):
+    n = len(a.L)
+    soon, stream, through, surge, far = np.zeros((n, 3)), np.zeros((n, 3)), np.zeros((n, 3)), a.surge.copy(), np.zeros(n)
+    hold = np.empty(n, np.bool_)
+    for i in range(n):
+        hold[i] = not a.go[i] and not a.steered[i] and a.roam[i] <= 0
+    _look(a, hold, current, swell, dt, soon, stream, through, surge, far)
+    for i in range(n):                                      # when the swell turns, some turn round with it
+        if (surge[i] > 0) != (a.surge[i] > 0) and a.roam[i] > 0 and not a.dart[i] and rng.random() < a.swing[i]:
+            a.age[i] = 9.0
+        a.surge[i] = surge[i]
+    kick, shift = np.empty(n, np.int64), np.empty(n, np.int64)
+    kicks, shifts, most = 0, 0, max(40, n // 3)
+    for i in range(n):
+        a.dart[i] = a.dart[i] and a.age[i] < a.T[i]
+        if a.active[i] and not a.flown[i] and a.age[i] >= a.T[i] and not a.steered[i] and not turning(a, i):
+            if hold[i]:
+                shift[shifts] = i
+                shifts += 1
+            elif even and kicks < most:
+                kick[kicks] = i
+                kicks += 1
+    start(a, rng, kick[:kicks], soon, stream, reef)
+    if shifts:
+        _shift(a, rng, shift[:shifts], through, far)
+    _tick(a, hold, through, soon, stream, swell, reef, now, t, dt)
+
+
+@part
+def _shift(a, rng, due, through, far):
+    """Those on the spot whose moment has come: round to face the water, or what they are to face."""
+    n = len(due)
+    g, u = rng.normal(0.0, 1.0, (n, 2)), rng.random(n)
+    for m in range(n):
+        i = due[m]
+        L, yaw, keep = a.L[i], a.yaw[i], a.keep[i]
+        level = math.hypot(through[i, 0], through[i, 2])
+        with_water = level > 0.06 * L and not keep and not a.asleep[i]
+        spread = math.radians(math.sqrt(max(a.scatter[i, 0] - a.scatter[i, 1] * math.log(clip(100 * level, 3.0, 21.0)), 100.0)))
+        off = wrap1((math.atan2(through[i, 0], -through[i, 2]) + a.stance[i] if with_water else a.face[i]) - yaw)
+        big = abs(off)
+        shift = big > 0.35 or (keep and big > 0.12) or (far[i] > 0.5 * L and big > 0.17)
+        if with_water:
+            off += spread * g[m, 0] - a.stance[i]
+            if shift:
+                a.stance[i] = spread * g[m, 0]
+        off = clip(wrap1(off), -1.3, 1.3) + (0.0 if keep else 0.12 * g[m, 1])
+        turn_one(a, i, off if shift else 0.0, 0.0)
+        a.age[i], a.T[i] = 0.0, 0.4 if keep else 0.8 + 1.7 * u[m]
+        a.tail[i] = False
+
+
+@part
 def _look(a, hold, current, swell, dt, soon, stream, through, surge, far):
     """The water that carries each animal, and what one that holds its place makes of it: swim against it, facing it; the
     fins do what little is left over. Fills in: that water in a moment, its steady part, the way wanted through it, the swell's
@@ -234,7 +250,7 @@ def _look(a, hold, current, swell, dt, soon, stream, through, surge, far):
             a.scull[i, 2] += (fz * f + back * nz - a.scull[i, 2]) * trim
 
 
-@fast
+@part
 def _tick(a, hold, through, soon, stream, swell, reef, now, t, dt):
     e_still, e_need, e_wing, e_freq, e_pect, fade = (ease(dt, 1.5), ease(dt, 0.05), ease(dt, 3.0), ease(dt, 0.03),
                                                      ease(dt, 0.15), math.exp(-dt / 0.3))
@@ -356,7 +372,13 @@ def _tick(a, hold, through, soon, stream, swell, reef, now, t, dt):
         x, z = x + cx, z + cz
         d, ox, oy, oz = rock(x, y, z, reef)
         a.room[i] = d
-        out = clip(L * (a.girth[i] + (a.depth[i] - a.girth[i]) * abs(oy)) - d, 0.0, 1.5 * dt)          # now, but at 1.5 m/s at most
+        if kicking and not asleep:                          # it brakes for a wall: 1 L/s at the rock, more the further off
+            into = -speed * (nx * ox + ny * oy + nz * oz) - L - 4 * max(d - a.girth[i] * L, 0.0)
+            if into > 0:
+                a.v[i] = max(speed - into * e_need, 0.0)
+        # off the wall no faster than it might swim: only what touches is moved at once (_clear)
+        shove = (0.5 * L + 0.02) * dt
+        out = clip(L * (a.girth[i] + (a.depth[i] - a.girth[i]) * abs(oy)) - d, 0.0, shove)
         x, y, z = x + out * ox, y + out * oy, z + out * oz
         if d < 0.75 * L + 0.05:
             least = d
@@ -364,7 +386,7 @@ def _tick(a, hold, through, soon, stream, swell, reef, now, t, dt):
                 r = end * L
                 d, ox, oy, oz = rock(x + r * nx, y + r * ny, z + r * nz, reef)
                 least = min(least, d)
-                out = clip(0.004 + 0.04 * L - d, 0.0, 0.75 * dt)
+                out = clip(0.004 + 0.04 * L - d, 0.0, shove)
                 x, y, z = x + out * ox, y + out * oy, z + out * oz
             if least < 0.22 * L + TOUCH:                # a spur may stand between the points looked at
                 x, y, z, least = _clear(x, y, z, L, nx, ny, nz, reef)

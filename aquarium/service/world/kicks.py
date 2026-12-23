@@ -11,7 +11,7 @@ import math
 import numpy as np
 
 from aquarium.service.world.body import turn_one
-from aquarium.service.world.compiled import clip, fast, gap, part, rock, smooth, wrap
+from aquarium.service.world.compiled import clip, gap, part, rock, smooth, wrap
 
 STRIDE = 0.7                        # body lengths a tail beat carries a fish
 SHARP = math.radians(45), math.radians(120)
@@ -21,22 +21,21 @@ _X = np.linspace(STRIDE, 40, 400)
 _COVERS = 0.35 * (1 + 1 / (1 + 0.5 * (_X - STRIDE))) + 2 * np.log(1 + 0.5 * (_X - STRIDE))
 
 
-def bearing(p):
-    return np.arctan2(p[..., 0], -p[..., 2])
-
-
-def start(a, rng, k, flow, stream, reef) -> None:
+@part
+def start(a, rng, k, flow, stream, reef):
     """The next kick of animals k of ``a`` (animals.Rows). ``flow``: the water that will carry each, m/s; ``stream``: the
     steady part of it; ``reef``: Terrain.arrays."""
     n = len(k)
-    g, chance = rng.normal(size=(n, 5)), rng.random((n, 3))
+    g, chance = rng.normal(0.0, 1.0, (n, 5)), rng.random((n, 3))
     faces = np.ones(n)                                      # who looks up the stream: only those with a place draw for it
-    m = np.flatnonzero(~a.go[k])
-    faces[m] = rng.random(len(m))
-    _start(a, k, flow, stream, reef, g, chance, faces, 0.7 * rng.normal(size=(n, 2)), rng.uniform(-np.pi, np.pi, (n, 3)))
+    for m in range(n):
+        if not a.go[k[m]]:
+            faces[m] = rng.random()
+    near, anywhere = 0.7 * rng.normal(0.0, 1.0, (n, 2)), rng.uniform(-np.pi, np.pi, (n, 3))
+    _start(a, k, flow, stream, reef, g, chance, faces, near, anywhere)
 
 
-@fast
+@part
 def _start(a, ks, flow, stream, reef, g, chance, faces, near, anywhere):
     for n in range(len(ks)):
         i = ks[n]

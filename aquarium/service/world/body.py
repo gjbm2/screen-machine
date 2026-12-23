@@ -74,11 +74,6 @@ class Bends:
     def _begin(self, k, turn, peak, T, back) -> None:
         _begin_all(self._rows(), k, *(np.ascontiguousarray(np.broadcast_to(x, k.shape), float) for x in (turn, peak, T, back)))
 
-    def turning(self) -> np.ndarray:
-        """Who is still in the first part of a turn: a fish does not kick again before it is through that."""
-        return (self.p_age < NEXT * self.p_T).any(1)
-
-
 # ------------------------------------------------------------------ compiled: ``b`` is Spines, or animals.Rows, which has them all
 @part
 def _begin(b, i, turn, peak, T):
@@ -94,6 +89,12 @@ def _more(b, i, turn):
         bend = 1.223 * deg + 31.1 if deg >= 60 else 1.74 * deg
         peak = min(6.27 / 202 * bend, b.most[i])
         _begin(b, i, turn, peak if turn > 0 else -peak, max(b.quick[i], 2.3 * abs(turn) / b.top[i]))
+
+
+@part
+def turning(b, i):
+    """Still in the first part of a turn: a fish does not kick again before it is through that."""
+    return b.p_age[i, 0] < NEXT * b.p_T[i, 0] or b.p_age[i, 1] < NEXT * b.p_T[i, 1]
 
 
 @part
