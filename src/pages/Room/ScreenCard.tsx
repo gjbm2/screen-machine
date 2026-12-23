@@ -1,5 +1,5 @@
 // One screen, compact (space pass, owner 25 Oct: "vertical space is at a HIGH PREMIUM"): the picture of what's on it
-// (the art's thumbnail, or the live scene), which opens its live page; its name; what it's doing in one line
+// (the art's thumbnail, or a small picture of the live output every few seconds, useLiveStill.ts), which opens its live page; its name; what it's doing in one line
 // ("Showing art", "Live · Gallery"); and one action (Go live / Back to art / Cancel) beside More. Under them, the
 // Generator's picture controls (owner, 28 Oct: "the same sort of image control stuff as I can on Generator page --
 // prob. using same component"): its screen strip's controls row (ScreenStrip variant "controls"): the schedule (its
@@ -32,6 +32,7 @@ import { CARD_CLASS } from "./theme";
 import { TEXT_CLASSES } from "./tones";
 import type { Catalog, Library, Params, ScreenStatus } from "./types";
 import { useLiveLook } from "./useLiveLook";
+import { useLiveStill } from "./useLiveStill";
 import type { NewLogEntry, StreamEvent } from "./useRoomConnection";
 import { liveOf, useScreenControls } from "./useScreenControls";
 import { friendlyName, problemWords, summariseScreen } from "./words";
@@ -116,6 +117,10 @@ export const ScreenCard = memo(function ScreenCard({
   // What's on the TV: the art it reports (re-read when it changes), or the scene while live.
   const art = usePublishedArt(screenId, obs.kiosk_state?.base_url);
 
+  // While live, what is on the glass now; until the first one comes, the scene's own picture.
+  const picture = useRef<HTMLAnchorElement>(null);
+  const still = useLiveStill(summary.live ? api.stillUrl(screenId) : null, obs.session ?? null, picture);
+
   const phase = obs.phase ?? null;
   const desiredLive = liveOf(screen);
 
@@ -172,6 +177,7 @@ export const ScreenCard = memo(function ScreenCard({
               the TV shows right now, in a new tab (owner, 25 Oct: "you have a TRIVIAL way to show user current live
               view -- the ACTUAL LIVE HTML PAGE ... should be easily retrievable"). */}
           <a
+            ref={picture}
             href={displayUrl(screenId)}
             target="_blank"
             rel="noreferrer"
@@ -181,7 +187,7 @@ export const ScreenCard = memo(function ScreenCard({
             className="group relative shrink-0 self-start rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <ArtThumb
-              src={summary.live ? onGlass?.thumb : art?.thumb}
+              src={summary.live ? still ?? onGlass?.thumb : art?.thumb}
               live={summary.live}
               problem={summary.problem}
               className={cn("aspect-video h-auto w-40", summary.busy && "ring-2 ring-amber-300")}

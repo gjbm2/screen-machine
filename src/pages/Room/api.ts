@@ -416,6 +416,11 @@ export class RoomApi {
     return path && path.startsWith("/api/v1/thumb/") ? `${this.baseUrl}${path}` : null;
   }
 
+  /** A small picture of what a live screen is showing now (useLiveStill). */
+  stillUrl(screen: string): string {
+    return `${this.baseUrl}/api/v1/screens/${encodeURIComponent(screen)}/still.jpg`;
+  }
+
   look(screen: string, signal?: AbortSignal) {
     return this.json<Look>("GET", `/api/v1/screens/${encodeURIComponent(screen)}/look`, undefined, signal);
   }

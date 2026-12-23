@@ -6,6 +6,7 @@ api.py's Host / Origin / CORS middlewares apply to them as to every route on the
 
   GET   /api/v1/library                 UI-ready catalog summary (scenes, transitions, effects, palettes, vocab)
   GET   /api/v1/thumb/{name}.png        a plug-in's thumbnail (stream_service /dev/thumb), small LRU, max-age 300
+  GET   /api/v1/screens/{id}/still.jpg  a small picture of what the live screen shows now (live_still.py)
   GET   /api/v1/screens/{id}/look       the live session's look: scene, auto, direction, palette, fx, cue
   PATCH /api/v1/screens/{id}/look       {auto?, direction?, palette?, palette_transition_s?, direction_ease_s?,
                                          beat_follow?} -> PATCH /api/sessions/{sid}; `direction` is merged over the
@@ -39,6 +40,7 @@ import aiohttp
 from aiohttp import web
 
 from .scene_settings import canonical_scene
+from .live_still import NoStill, Stills
 from .screens import spec_name
 from .stream_client import StreamError, StreamUnreachable
 
@@ -483,6 +485,19 @@ def register(app: web.Application, svc: "RoomService") -> None:
         return data, ctype
 
     # -- the live session ---------------------------------------------------------------------
+    stills = Stills(lambda: svc.stream.http, lambda: svc.stream.url,
+                    getattr(getattr(getattr(svc, "cfg", None), "snapshot", None), "ffmpeg", None) or "ffmpeg")
+
+    @handler
+    async def get_still(request: web.Request) -> web.StreamResponse:
+        c = controller(request)
+        live_session(c, strict=False)
+        try:
+            jpg = await stills.get(c.id, c.session)
+        except (NoStill, aiohttp.ClientError, asyncio.TimeoutError, OSError) as e:
+            raise _Fail(502, "no_still", str(e)[:160] or type(e).__name__) from None
+        return web.Response(body=jpg, content_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
     @handler
     async def get_look(request: web.Request) -> web.StreamResponse:
         c = controller(request)
@@ -577,6 +592,7 @@ def register(app: web.Application, svc: "RoomService") -> None:
     r = app.router
     r.add_get("/api/v1/library", library)
     r.add_get("/api/v1/thumb/{name}.png", thumb)
+    r.add_get("/api/v1/screens/{id}/still.jpg", get_still)
     r.add_get("/api/v1/screens/{id}/look", get_look)
     r.add_patch("/api/v1/screens/{id}/look", patch_look)
     r.add_post("/api/v1/screens/{id}/cue", cue)
