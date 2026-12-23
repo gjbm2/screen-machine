@@ -122,7 +122,8 @@ def command(opts: argparse.Namespace, run: str, exhibit: str = "reef") -> tuple[
     logs.mkdir(exist_ok=True)
     args = [str(exe), _win(proj / "Aquarium.uproject"), EXHIBITS[exhibit], "-game", "-RenderOffscreen", "-unattended",
             "-nosplash", "-nosound", "-NoVerifyGC", "-NoLiveCoding", "-NoP4", f"-AbsLog={_win(logs / 'aquarium.log')}",
-            f"-SMLink={link}", f"-SMRun={run}"]
+            f"-SMLink={link}", f"-SMRun={run}",
+            "-ExecCmds=DisableAllScreenMessages"]             # its red warnings (memory, shaders) would be on the TV
     if opts.adapter is not None:
         args.append(f"-graphicsadapter={opts.adapter}")
     if opts.cvar:
