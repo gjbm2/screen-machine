@@ -11,7 +11,7 @@ the Koogeek plugs (owner: "modes which switch plugs off and on"); Tapo plugs and
 | The plugs | `deployments/<id>/room/plugs.json` | Each plug's id, name, driver and address. Light setup writes it; you can also edit it by hand (room_service reads it when a plug is added or removed, and on start). |
 | Their secrets | `~/.config/screen-machine/plugs/<id>.json` (0600) | A Tuya local key, or a HomeKit pairing. Never in git. Stays on the machine that made it. Shared ones start with `_`: `_tapo.json` (the Tapo account, once for every Tapo plug), `_tuya_keys.json` (Smart Life's keys by device id). |
 | The adapter | `room_service/adapters/plugs.py` | The `plug` subsystem: one member per plug, read every 10 s, switched and read back. |
-| The drivers | `room_service/adapters/plug_drivers.py` | One per protocol: `virtual`, `tuya`, `tapo`, `homekit` (§3). |
+| The drivers | `room_service/adapters/plug_drivers.py` | One per protocol: `virtual`, `tuya`, `tapo`, `homekit` (§3). Only the house's own room_service (the one on the machine's own state dir) gets a real one; a test, a probe or a trial copy always gets the virtual one (`make()`, 23 Dec). |
 | Smart Life keys | `room_service/adapters/smartlife.py` | Get keys from Smart Life: every Tuya plug's local key by the app's QR login (§3.1). |
 | The API | `room_service/plugs_api.py` | List, add, remove, Find plugs (§7). |
 | The scanner | `tools/plugs/scan.py` | Finds HomeKit, Tuya and Tapo/Kasa plugs on the LAN. It runs as **Windows** Python, because WSL (NAT) never sees their mDNS or broadcasts. |

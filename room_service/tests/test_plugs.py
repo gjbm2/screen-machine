@@ -65,7 +65,8 @@ async def test_one_plug_down_leaves_only_it_unknown(tmp_path, monkeypatch):
     assert out.status == "failed" and out.members["ok"].status == "ok" and out.members["down"].status == "failed"
 
 
-async def test_a_driver_this_machine_cant_run_refuses_without_retry(tmp_path):
+async def test_a_driver_this_machine_cant_run_refuses_without_retry(tmp_path, monkeypatch):
+    monkeypatch.setattr(plug_drivers, "in_the_house", lambda state_dir: True)          # homekit: contacts nothing
     a = plugs_mod.PlugAdapter({"hk": {"driver": "homekit"}, "typo": {"driver": "nope"}}, tmp_path)
     assert (await a.apply({"hk": "on"}, {})).members["hk"].retry is False
     assert "no driver" in a.errors["typo"] and (await a.apply({"typo": "on"}, {})).status == "failed"
@@ -230,6 +231,7 @@ def _fake_libs(monkeypatch, plug: FakeTapoPlug, tapo_installed=True):
                         lambda name, *a: (tapo.__spec__ if tapo_installed else None) if name == "tapo" else
                         kasa if name == "kasa" else real(name, *a))
     monkeypatch.setattr(plug_drivers, "read_shared", lambda name: {"username": "a@b.c", "password": "pw"})
+    monkeypatch.setattr(plug_drivers, "in_the_house", lambda state_dir: True)          # the libraries are fakes
 
 
 async def test_tapo_a_stale_session_is_reconnected_inside_the_same_call(tmp_path, monkeypatch):
@@ -275,3 +277,17 @@ async def test_tapo_tpap_without_the_tapo_library_says_what_to_do_and_logs_each_
         assert await a._get("bar") == "off"
     said = [r.message for r in caplog.records]
     assert sum("Third-Party Compatibility" in m for m in said) == 1 and sum("answering again" in m for m in said) == 1
+
+
+@pytest.mark.parametrize("driver", [k for k, d in plug_drivers.DRIVERS.items() if d.REAL])
+def test_only_the_houses_own_room_service_gets_a_real_plug(tmp_path, driver):
+    """23 Dec: a test that went through every mode switched the owner's real plugs, a monitor's among them."""
+    raw = {"label": "Bar", "driver": driver, "host": "127.0.0.9", "device_id": "x"}
+    for elsewhere in (tmp_path, tmp_path / "room", None):
+        assert type(plug_drivers.make("bar", raw, elsewhere)) is plug_drivers.VirtualDriver
+        assert type(plugs_mod.PlugAdapter({"bar": raw}, elsewhere).drivers["bar"]) is plug_drivers.VirtualDriver
+    assert type(plug_drivers.make("bar", raw, smconfig.state("room"))) is plug_drivers.DRIVERS[driver]
+
+
+def test_every_driver_but_the_virtual_one_is_marked_real():
+    assert [k for k, d in plug_drivers.DRIVERS.items() if not d.REAL] == ["virtual"]

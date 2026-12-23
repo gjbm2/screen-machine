@@ -25,6 +25,7 @@ import importlib.util
 import json
 import logging
 import os
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -92,6 +93,8 @@ class Driver:
     #: "account"?: True (one value for every plug of this driver, kept in the shared file _<ACCOUNT>.json)}
     FIELDS: list[dict] = []
     ACCOUNT: str | None = None
+    #: it switches a real plug: only the house's own room_service gets one (make())
+    REAL = False
 
     def __init__(self, pid: str, raw: dict, secret: dict, state_dir: Path | None = None) -> None:
         self.pid, self.raw, self.secret, self.state_dir = pid, raw, secret, state_dir
@@ -164,6 +167,7 @@ class VirtualDriver(Driver):
 
 
 class TuyaDriver(Driver):
+    REAL = True
     id = "tuya"
     label = "Tuya Wi-Fi plug"
     description = "Koogeek Life, Smart Life and other Tuya plugs, worked on the house network (no cloud)."
@@ -221,6 +225,7 @@ class TuyaDriver(Driver):
 
 
 class TapoDriver(Driver):
+    REAL = True
     id = "tapo"
     label = "Tapo Wi-Fi plug"
     description = "TP-Link Tapo (P100, P110…) and Kasa plugs, worked on the house network with the Tapo app's account."
@@ -367,6 +372,7 @@ class TapoDriver(Driver):
 
 
 class HomeKitDriver(Driver):
+    REAL = True
     id = "homekit"
     label = "HomeKit Wi-Fi plug"
     description = "Koogeek P1/P2 and other HomeKit plugs, paired with the room (no iPhone needed after pairing)."
@@ -392,10 +398,21 @@ class HomeKitDriver(Driver):
 DRIVERS: dict[str, type[Driver]] = {d.id: d for d in (VirtualDriver, TuyaDriver, TapoDriver, HomeKitDriver)}
 
 
+def in_the_house(state_dir: Path | None) -> bool:
+    """Is this the room_service that runs the house? Its state dir is the machine's own, and room.lock lets only one
+    process hold that. A test, a probe or a trial copy keeps its state elsewhere."""
+    return state_dir is not None and Path(state_dir).resolve() == Path(smconfig.state("room")).resolve()
+
+
 def make(pid: str, raw: dict, state_dir: Path | None = None) -> Driver:
+    """The plug's driver; the virtual one in any process but the house's own room_service, whatever the files say (23 Dec:
+    a test that went through the modes switched the owner's monitor off and on during a live interview)."""
     cls = DRIVERS.get(str(raw.get("driver") or ""))
     if cls is None:
         raise ValueError(f"plug {pid!r}: no driver {raw.get('driver')!r} (one of {', '.join(DRIVERS)})")
+    if cls.REAL and not in_the_house(state_dir):
+        log.info("plug %s: virtual here (%s is only for the house's own room_service)", pid, cls.id)
+        return VirtualDriver(pid, raw, {}, state_dir or tempfile.mkdtemp(prefix="sm-plugs-"))
     return cls(pid, raw, read_secret(pid), state_dir)
 
 
