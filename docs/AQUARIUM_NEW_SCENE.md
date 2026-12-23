@@ -13,10 +13,10 @@ Add your row before you start, and message the sessions whose rows you touch. A 
 | What | Session | State |
 |---|---|---|
 | Reef (`reef`) | "Acquarium core devtest deployment" (the lead) | live in the Lab |
-| Jellyfish (`jellies`) | "Next aquarium scene style picker" | started 23 Dec (owner: next, because it is hard). First test: the animals' motion, without Unreal. Notes: `aquarium/handover/jellies.md` |
-| **The switch between scenes** (section 3) | the jellyfish session, agreed with the lead first | not started. A third scene uses it and doesn't build its own |
+| Jellyfish (`jellies`) | "Next aquarium scene style picker" | started 23 Dec (owner: next, because it is hard). **Dark water, glowing animals, fine particles, no backdrop.** In work: research into meshes, deformation and swarming; then the motion as a clip, without Unreal. Notes: `aquarium/handover/jellies.md` |
+| **The switch between scenes** (section 3) | the jellyfish session, agreed with the lead first | not started; the design goes to the lead first. It must carry, per scene: map, scale, eye distance, world module, cast, water, day. The big tank uses it (scale 1.0, eye about 2.0 m) |
 | Strands: many points per animal, sent to Unreal (`docs/AQUARIUM_VIEWS.md`, section 4, item 6) | the jellyfish session | not started |
-| The tank's shell: glass, rim, lamp, waterline | nobody yet | jellies needs a simple one (lit panel, visible ends). Whoever builds a square tank first builds the full one: say so here |
+| The tank's shell: glass, rim, lamp, waterline | nobody yet | neither jellies (dark, no walls) nor the big tank needs it. Whoever builds a square tank first builds the full one: say so here |
 | Big tank (`big-tank`) | "AQUARIUM_NEW_SCENE ocean megafauna tank" | started 23 Dec (owner: an ocean tank in a large public aquarium: manta rays, sharks, turtles). First test: one manta in empty blue water, its motion first, without Unreal. Uses the jellyfish session's scene switch. Has no rim, lamp or waterline in view, so it doesn't build the tank's shell |
 
 ## 1. Where things stand

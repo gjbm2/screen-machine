@@ -49,7 +49,7 @@ Only the owner changes this section. It began as 14 views; the owner agreed the 
 |---|---|---|
 | Coral reef (`reef`), **in build** | Sunlit shallows, mixed reef fish, sun shafts; and the same reef at night, with an octopus and lionfish | Night reef |
 | Living-room reef tank (`home-reef`) | Live rock, corals glowing under blue-white LEDs, clownfish in an anemone, tangs, shrimps, seahorses, a mandarin fish | Macro reef |
-| Jellyfish (`jellies`), **started 23 Dec** | Moon jellies drifting, lamps slowly changing colour | |
+| Jellyfish (`jellies`), **started 23 Dec** | Dark water and black light: glowing jellies moving through it with tiny bright particles, no backdrop (owner, 23 Dec, evening; it was "moon jellies drifting, lamps slowly changing colour") | |
 | Planted tank (`planted`) | Driftwood, moss, a carpet of green, a shoal of neon tetras; and a second version with big discus or angelfish | Discus tank |
 | Big tank (`big-tank`) | A giant window onto rays, sharks and shoals, sharks passing overhead; now and then a bait ball and an attack | Public hall, shark tunnel, bait ball |
 | Kelp forest (`kelp`) | Tall swaying fronds, green-gold light from above, a seal now and then | |
@@ -71,7 +71,7 @@ animal leaves one screen and arrives on the next. This already works from the ro
 ever show the same layout**; two variations on one theme are fine.
 
 Proposed, to be confirmed as each is built:
-- The big tank is one space with several windows, and so is the penguin pool. The jellyfish are a tank per screen.
+- The big tank is one space with several windows, and so is the penguin pool. The jellyfish, now dark and without walls, would be one space too.
 - A tank view is a theme (materials, lamps, species) plus one layout per enclosure (rocks, wood, planting, which animals and how many, its own events).
   For example: planted with tetras on one screen, discus among roots on the other.
 - A screen keeps its enclosure for good, so the north tank is always the north tank and its animals live there. Which screen has which is set in the deployment;
@@ -89,7 +89,6 @@ From the review and the research of 23 Dec 2026.
 - **Cichlids: keep.** The review said drop, for want of models and too much chasing. The research found our own fish generator makes promising ones (recognisable, not yet convincing), and that real
   chasing scales to about 7 a minute across 30 fish, with grazing the rest of the time.
 - **Kelp seal: keep, as a shape passing at 4 m or more,** added after the forest works. Close to the glass is much harder.
-- **Jellyfish:** a flat front about 1.5 m wide with rounded ends in view, not a column.
 - **Living-room reef tank:** two layouts, one for each screen. Anemone, clownfish, tangs and shrimps in one; seahorses and the mandarin fish in the other, because
   seahorses are not kept with anemones.
 - **Big tank:** the TV close to the glass, with one acrylic joint and a strip of floor in view, and no people.
@@ -134,12 +133,13 @@ Then, as with the shark: minutes to hours apart, never announced, and the fish r
 - **Hardest:** an anemone that looks like flesh.
 - **First test:** one bubble-tip anemone and one clownfish, moving, in plain white light, beside the real clip named in the note.
 
-### `jellies` (`jellies.md`; glass and lamps in `cichlid-goldfish-cylinder.md` part D)
-- **Assets:** none good enough, so the jellies are made in code. That suits them: a bell is a simple shape with one slow pulse.
-- **Logic:** published bell pulses, a slow circulating flow, arms that trail with weight, a rule that keeps animals off the floor.
-- **Engine:** see-through bodies drawn in the right order (sorted in the plug-in), strands, lamps that change colour slowly.
-- **Hardest:** arms with real weight, and clear bells overlapping. The note's lead animal is the orange sea nettle; the agreed one is the moon jelly, which is clearer and harder to layer.
-- **First test:** the arms as plain lines in Python for a minute, then three overlapping bells in Unreal on a real TV.
+### `jellies` (job note: `aquarium/handover/jellies.md`)
+- **The owner's brief (23 Dec, evening; replaces the lit blue tank in `jellies.md`):** "the most compelling jelly tank I've ever seen was I think at the Boston Aquarium. It was quite dark, with
+  some black light (I think) and phosphorescent jellyfish were moving within it, along with tiny particles ... it was arresting ... The models and the deformations and the fluency of the movements (and then the
+  swarming/schooling) is what makes this compelling NOT any sort of backdrop". And: "real research into the jellyfish mesh ... There is lots of prior art I'm sure. We should use it."
+- **What follows from it:** glowing bodies add up where they overlap, so clear bells need no sorting. No tank shell, no lit panel. Species is open until the research says.
+- **Hardest:** bells and trailing arms that deform like living tissue, and a group that is worth watching.
+- **First test:** the motion alone, as a clip; then a few glowing animals in Unreal on a real TV.
 
 ### `planted` (`freshwater.md`)
 - **Assets:** discus from our own generator first (a paid pack with ten skins is £7.80); free roots and leaf litter; tetras from our own generator. The green version needs moss, wood and plants: generated first (paid sets are £31.25 and £69.54).
