@@ -1,22 +1,33 @@
 """Rays against the boat's mesh: a plain bounding-box tree in numba. Baked light: what each vertex sees of the water, the reef and the ceiling."""
 import numpy as np, os
 from numba import njit
-F=dict(fastmath=False,cache=True)
-def build(V,Fc,leaf=4):
+F=dict(fastmath=True,cache=True)
+def _split(lo,hi,c,order,a,b,q):
+    """Where to cut: the least area times triangles over sixteen cuts on each axis."""
+    best=(np.inf,0,0.0); n=len(q)
+    for ax in range(3):
+        l,h=c[:,ax].min(),c[:,ax].max()
+        if h-l<1e-9: continue
+        k=np.minimum((16*(c[:,ax]-l)/(h-l)).astype(int),15); L=np.full((16,3),1e9);H=np.full((16,3),-1e9); np.minimum.at(L,k,lo);np.maximum.at(H,k,hi); N=np.bincount(k,minlength=16)
+        area=lambda L,H:(lambda e:e[:,0]*e[:,1]+e[:,1]*e[:,2]+e[:,2]*e[:,0])(np.maximum(H-L,0)); al=area(np.minimum.accumulate(L),np.maximum.accumulate(H));ar=area(np.minimum.accumulate(L[::-1])[::-1],np.maximum.accumulate(H[::-1])[::-1]); nl=np.cumsum(N); cost=al[:-1]*nl[:-1]+ar[1:]*(n-nl[:-1]); cost[(nl[:-1]==0)|(nl[:-1]==n)]=np.inf; i=int(np.argmin(cost))
+        if cost[i]<best[0]: best=(cost[i],ax,l+(i+1)*(h-l)/16)
+    if best[0]==np.inf: return n//2
+    left=np.minimum((16*(c[:,best[1]]-c[:,best[1]].min())/(np.ptp(c[:,best[1]]))).astype(int),15)<round((best[2]-c[:,best[1]].min())/np.ptp(c[:,best[1]])*16); order[a:b]=np.r_[q[left],q[~left]]; return int(left.sum())
+def build(V,Fc,leaf=3):
     T=V[Fc]; lo=T.min(1);hi=T.max(1);c=(lo+hi)/2; order=np.arange(len(Fc)); nodes=[]; stack=[(0,len(Fc),-1,0)]
     while stack:
         a,b,par,side=stack.pop(); q=order[a:b]; i=len(nodes); nodes.append([*lo[q].min(0),*hi[q].max(0),a,b,-1])
         if par>=0 and side: nodes[par][8]=i
         if b-a>leaf:
-            e=c[q].max(0)-c[q].min(0); ax=int(np.argmax(e)); m=(b-a)//2; order[a:b]=q[np.argpartition(c[q,ax],m)]; nodes[i][7]=-1
+            e=c[q].max(0)-c[q].min(0); m=_split(lo[q],hi[q],c[q],order,a,b,q); nodes[i][7]=-1
             stack.append((a+m,b,i,1)); stack.append((a,a+m,i,0))
     N=np.array(nodes); t=T[order]; return N[:,:6].astype(np.float32),N[:,6:].astype(np.int32),np.concatenate([t[:,0],t[:,1]-t[:,0],t[:,2]-t[:,0]],1).astype(np.float32),order.astype(np.int32)
 # node i: left child i+1, right child I[i,2]; leaf when I[i,1] >= 0
 @njit(**F)
-def hit(N,I,T,ox,oy,oz,dx,dy,dz,tmax,anyhit):
+def hit(N,I,T,ox,oy,oz,dx,dy,dz,tmax,anyhit,st):
     """Nearest triangle: t, number in the tree's own order (-1 none), u, v."""
     ix=1/dx if abs(dx)>1e-9 else 1e9; iy=1/dy if abs(dy)>1e-9 else 1e9; iz=1/dz if abs(dz)>1e-9 else 1e9
-    st=np.empty(48,np.int32); n=1; st[0]=0; best=tmax; k=-1; bu=0.0;bv=0.0
+    n=1; st[0]=0; best=tmax; k=-1; bu=0.0;bv=0.0
     while n:
         n-=1; i=st[n]
         a=(N[i,0]-ox)*ix;b=(N[i,3]-ox)*ix; t0=min(a,b);t1=max(a,b); a=(N[i,1]-oy)*iy;b=(N[i,4]-oy)*iy; t0=max(t0,min(a,b));t1=min(t1,max(a,b)); a=(N[i,2]-oz)*iz;b=(N[i,5]-oz)*iz; t0=max(t0,min(a,b));t1=min(t1,max(a,b))
@@ -53,7 +64,7 @@ def around(dz,z,o):
 @njit(**F)
 def bake(P,Nn,N,I,T,n,off):
     """Mean of what comes in over each vertex's half of the world, weighed by the cosine; the hull stops it."""
-    E=np.zeros((len(P),3),np.float32); o=np.empty(3); ga=2.399963
+    E=np.zeros((len(P),3),np.float32); o=np.empty(3); st=np.empty(96,np.int32); ga=2.399963
     for i in range(len(P)):
         nx,ny,nz=Nn[i]; l=np.sqrt(nx*nx+ny*ny+nz*nz)+1e-9; nx/=l;ny/=l;nz/=l
         ux,uy,uz=(0.0,nz,-ny) if abs(nx)<0.9 else (-nz,0.0,nx); l=np.sqrt(ux*ux+uy*uy+uz*uz); ux/=l;uy/=l;uz/=l; wx=ny*uz-nz*uy;wy=nz*ux-nx*uz;wz=nx*uy-ny*ux
@@ -63,7 +74,7 @@ def bake(P,Nn,N,I,T,n,off):
             tm=30.0
             if dz>0: tm=min(30.0,max((0.02-pz)/dz,0.0))
             if tm>0.004:
-                t,k,u,v=hit(N,I,T,px,py,pz,dx,dy,dz,tm,True)
+                t,k,u,v=hit(N,I,T,px,py,pz,dx,dy,dz,tm,True,st)
                 if k>=0: 
                     for m in range(3): E[i,m]+=0.05*(0.03,0.10,0.2)[m]
                     continue
@@ -95,12 +106,12 @@ if __name__=='__main__':
     M=scene(1); N,I,T,A,mt,pN,pI,pT,pA,pm,tex=M
     @njit(**F)
     def look(W,H,eye,at_,fov,M_N,M_I,M_T,A,pN,pI,pT,pA,tex,flat):
-        img=np.zeros((H,W,3)); f=at_-eye;f=f/np.sqrt((f*f).sum()); r=np.array((f[1],-f[0],0.0));r/=np.sqrt((r*r).sum()); u=np.cross(r,f); k=np.tan(fov/2)
+        st=np.empty(96,np.int32); img=np.zeros((H,W,3)); f=at_-eye;f=f/np.sqrt((f*f).sum()); r=np.array((f[1],-f[0],0.0));r/=np.sqrt((r*r).sum()); u=np.cross(r,f); k=np.tan(fov/2)
         for y in range(H):
             for x in range(W):
                 for s in range(4):
-                    a=(2*(x+(s%2)*.5+.25)/W-1)*k;b=(1-2*(y+(s//2)*.5+.25)/H)*k*H/W; d=f+r*a+u*b; d=d/np.sqrt((d*d).sum()); t,q,uu,vv=hit(M_N,M_I,M_T,eye[0],eye[1],eye[2],d[0],d[1],d[2],50.,False); B=A
-                    t2,q2,u2,v2=hit(pN,pI,pT,eye[0]+2.68,eye[1],eye[2]+.37,d[0],d[1],d[2],t,False)
+                    a=(2*(x+(s%2)*.5+.25)/W-1)*k;b=(1-2*(y+(s//2)*.5+.25)/H)*k*H/W; d=f+r*a+u*b; d=d/np.sqrt((d*d).sum()); t,q,uu,vv=hit(M_N,M_I,M_T,eye[0],eye[1],eye[2],d[0],d[1],d[2],50.,False,st); B=A
+                    t2,q2,u2,v2=hit(pN,pI,pT,eye[0]+2.68,eye[1],eye[2]+.37,d[0],d[1],d[2],t,False,st)
                     if q2>=0: q=q2;uu=u2;vv=v2;B=pA
                     if q<0:
                         for c in range(3): img[y,x,c]+=(.10,.28,.42)[c]/4

@@ -62,13 +62,22 @@ def veil(dx,dy,dz,sun,sky,o):
     for c in range(3):
         v=VL[c]+(VM[c]-VL[c])*a; o[c]=(v+(VT[c]-v)*b)*sky*s
 @njit(**F)
-def hull_hit(ox,oy,oz,dx,dy,dz,tmax,B,M,turn):
+def hull_hit(ox,oy,oz,dx,dy,dz,tmax,B,M,turn,st):
     """Nearest of the boat's triangles along a ray. B: x y c s heave pitch roll prop rps. Returns t, 0 nothing 1 boat 2 propeller, triangle, u, v."""
     c,s=B[2],B[3]; X=ox-B[0];Y=oy-B[1]; a0=X*c+Y*s;b0=-X*s+Y*c; a1=dx*c+dy*s;b1=-dx*s+dy*c
     z0=oz-SURF-(B[4]+B[5]*a0+B[6]*b0); z1=dz-B[5]*a1-B[6]*b1
-    t,k,u,v=hit(M[0],M[1],M[2],a0,b0,z0,a1,b1,z1,tmax,False); w=1 if k>=0 else 0
+    t0,t1=0.0,tmax
+    for o,d,lo,hi in ((a0,a1,-3.25,3.05),(b0,b1,-1.12,1.12),(z0,z1,-0.75,0.75)):
+        if abs(d)<1e-9:
+            if o<lo or o>hi: return tmax,0,-1,0.0,0.0
+            continue
+        p=(lo-o)/d;q=(hi-o)/d; t0=max(t0,min(p,q));t1=min(t1,max(p,q))
+    if t1<=t0: return tmax,0,-1,0.0,0.0
+    t,k,u,v=hit(M[0],M[1],M[2],a0,b0,z0,a1,b1,z1,tmax,False,st); w=1 if k>=0 else 0
+    s0=a0+a1*t0;s1=a0+a1*min(t1,t)
+    if min(s0,s1)>-2.55 or max(s0,s1)<-2.85: return t,w,k,u,v
     g=B[7]-turn*6.2832*B[8]/60; cg,sg=np.cos(g),np.sin(g); bb=b0;zz=z0+0.37            # the propeller, blurred over a sixtieth of a second
-    t2,k2,u2,v2=hit(M[5],M[6],M[7],a0+2.68,bb*cg+zz*sg,-bb*sg+zz*cg,a1,b1*cg+z1*sg,-b1*sg+z1*cg,t,False)
+    t2,k2,u2,v2=hit(M[5],M[6],M[7],a0+2.68,bb*cg+zz*sg,-bb*sg+zz*cg,a1,b1*cg+z1*sg,-b1*sg+z1*cg,t,False,st)
     if k2>=0: return t2,2,k2,u2,v2
     return t,w,k,u,v
 @njit(**F)
@@ -82,7 +91,7 @@ def noise2(x,y):
     h=lambda i,j:(np.sin(i*127.1+j*311.7)*43758.5453)%1.0
     return (h(a,b)*(1-fx)+h(a+1,b)*fx)*(1-fy)+(h(a,b+1)*(1-fx)+h(a+1,b+1)*fx)*fy
 @njit(**F)
-def hull_light(px,py,pz,w,tri,u,v,dirx,diry,dirz,B,sun,sunl,sky,G1,g1,tmp,M,o):
+def hull_light(px,py,pz,w,tri,u,v,dirx,diry,dirz,B,sun,sunl,sky,G1,g1,tmp,M,o,st):
     """The light that leaves the boat at p: its painted colour times what falls there."""
     c,s=B[2],B[3]; X=px-B[0];Y=py-B[1];sa=X*c+Y*s;ra=-X*s+Y*c;za=pz-SURF-(B[4]+B[5]*sa+B[6]*ra); q=1-u-v
     A=M[3][tri] if w==1 else M[8][tri]; mt=M[4][tri] if w==1 else 3
@@ -94,7 +103,7 @@ def hull_light(px,py,pz,w,tri,u,v,dirx,diry,dirz,B,sun,sunl,sky,G1,g1,tmp,M,o):
     rs=(max(abs(ra),halfbeam(min(max(sa,-2.79),2.75)))+0.10)*(1.0 if ra>0 else -1.0); at(G1,g1[0],g1[1],g1[2],B[0]+sa*c-rs*s,B[1]+sa*s+rs*c,tmp); dep=max(tmp[0]-(pz-SURF),0.0)          # below the water as it is here now
     nl=max(nx*sun[0]+ny*sun[1]+nz*sun[2],0.0); lit=0.0
     if nl>0.01:
-        t,k,uu,vv=hit(M[0],M[1],M[2],sa+ns*.004,ra+nr*.004,za+nz*.004,sun[0]*c+sun[1]*s,-sun[0]*s+sun[1]*c,sun[2],1.2,True)
+        t,k,uu,vv=hit(M[0],M[1],M[2],sa+ns*.004,ra+nr*.004,za+nz*.004,sun[0]*c+sun[1]*s,-sun[0]*s+sun[1]*c,sun[2],1.2,True,st)
         if k<0:
             fx=px+sun[0]*dep;fy=py+sun[1]*dep;e=0.045; at(G1,g1[0],g1[1],g1[2],fx+e,fy,tmp);a1=tmp[1];at(G1,g1[0],g1[1],g1[2],fx-e,fy,tmp);a2=tmp[1];at(G1,g1[0],g1[1],g1[2],fx,fy+e,tmp);a3=tmp[2];at(G1,g1[0],g1[1],g1[2],fx,fy-e,tmp);a4=tmp[2]
             lit=1.15*nl*min(1/max(abs(1+0.25*dep*(a1-a2+a3-a4)/(2*e)),0.22),4.0)            # the sun, gathered and spread by the waves above
@@ -143,11 +152,12 @@ def plume(W,H,eye,ll,lr,ul,B,O,D0,sun):
 @njit(**F)
 def pixels(FAR,W,H,spp,seed,eye,ll,lr,ul,G1,g1,G2,g2,B,show,sun,sunl,sky,K,mir,steep,soft,hmin,hmax,M):
     np.random.seed(seed)
-    img=np.zeros((H,W,4),np.float32); v=np.empty(3);r3=np.empty(3);o=np.empty(4,np.float32);tmp=np.empty(4,np.float32); L=np.empty(3)
+    sk=np.empty(96,np.int32); img=np.zeros((H,W,4),np.float32); v=np.empty(3);r3=np.empty(3);o=np.empty(4,np.float32);tmp=np.empty(4,np.float32); L=np.empty(3)
     for iy in range(H):
         for ix in range(W):
+            done=0; p0=0.0;p1=0.0;p2=0.0
             for q in range(spp):
-                u=(ix+(q+np.random.random())/spp)/W; w=1-(iy+np.random.random())/H
+                u=(ix+((q*2+q//2)%spp+np.random.random())/spp)/W; w=1-(iy+(q%2+np.random.random())*0.5)/H
                 gx=ll[0]+(lr[0]-ll[0])*u+(ul[0]-ll[0])*w;gy=ll[1]+(lr[1]-ll[1])*u+(ul[1]-ll[1])*w;gz=ll[2]+(lr[2]-ll[2])*u+(ul[2]-ll[2])*w
                 dx=gx-eye[0];dy=gy-eye[1];dz=gz-eye[2];l=np.sqrt(dx*dx+dy*dy+dz*dz);dx/=l;dy/=l;dz/=l
                 hit=0;t=60.0; T=60.0; rock=K[iy,ix,3]; top=(SURF+hmin-gz)/max(dz,1e-6) if dz>0 else 60.0
@@ -170,10 +180,10 @@ def pixels(FAR,W,H,spp,seed,eye,ll,lr,ul,G1,g1,G2,g2,B,show,sun,sunl,sky,K,mir,s
                         prev=t;t+=st
                 what=0
                 if show and rock>2.5:
-                    turn=np.random.random(); th,what,ti,tu,tv=hull_hit(gx,gy,gz,dx,dy,dz,T,B,M,turn)
+                    turn=np.random.random(); th,what,ti,tu,tv=hull_hit(gx,gy,gz,dx,dy,dz,T,B,M,turn,sk)
                     if what: T=th
                 if what:
-                    hull_light(gx+dx*T,gy+dy*T,gz+dz*T,what,ti,tu,tv,dx,dy,dz,B,sun,sunl,sky,G1,g1,tmp,M,L)
+                    hull_light(gx+dx*T,gy+dy*T,gz+dz*T,what,ti,tu,tv,dx,dy,dz,B,sun,sunl,sky,G1,g1,tmp,M,L,sk)
                 elif hit:
                     x=gx+dx*T;y=gy+dy*T;sx=o[1]*steep;sy=o[2]*steep;n=1/np.sqrt(1+sx*sx+sy*sy);nx=-sx*n;ny=-sy*n;nz=n
                     ci=max(dx*nx+dy*ny+dz*nz,0.0); side=np.sqrt(max(1-ci*ci,1e-6)); rx=dx-2*ci*nx;ry_=dy-2*ci*ny;rz=min(dz-2*ci*nz,-0.03)
@@ -183,8 +193,8 @@ def pixels(FAR,W,H,spp,seed,eye,ll,lr,ul,G1,g1,G2,g2,B,show,sun,sunl,sky,K,mir,s
                     hw=0
                     if show:
                         hz=o[0]+SURF; q1=o[1]*1.15;q2=o[2]*1.15;m1=1/np.sqrt(1+q1*q1+q2*q2);cj=(-dx*q1-dy*q2+dz)*m1;hx=dx+2*cj*q1*m1;hy=dy+2*cj*q2*m1;hw_=min(dz-2*cj*m1,-0.02)
-                        ht,hw,ti,tu,tv=hull_hit(x,y,min(hz,SURF+0.3)-0.004,hx,hy,hw_,14.0,B,M,np.random.random())
-                    if hw: hull_light(x+hx*ht,y+hy*ht,hz+hw_*ht,hw,ti,tu,tv,hx,hy,hw_,B,sun,sunl,sky,G1,g1,tmp,M,r3); dist=ht
+                        ht,hw,ti,tu,tv=hull_hit(x,y,min(hz,SURF+0.3)-0.004,hx,hy,hw_,14.0,B,M,np.random.random(),sk)
+                    if hw: hull_light(x+hx*ht,y+hy*ht,hz+hw_*ht,hw,ti,tu,tv,hx,hy,hw_,B,sun,sunl,sky,G1,g1,tmp,M,r3,sk); dist=ht
                     veil(rx,ry_,rz,sun,sky,v)
                     pt=3.4/-rz; hx=x+rx*pt;hy=y+ry_*pt; pa=0.5+0.5*np.sin(hx*2.1+1.7*np.sin(hy*1.3))*np.sin(hy*2.7+1.3*np.sin(hx*0.9));pa*=pa
                     c2=min(max(ci,0.6613),1.0); ct=np.sqrt(max(1-1.777*(1-c2*c2),0))
@@ -197,10 +207,16 @@ def pixels(FAR,W,H,spp,seed,eye,ll,lr,ul,G1,g1,G2,g2,B,show,sun,sunl,sky,K,mir,s
                         L[k]=mr+(ab+ds-mr)*thr
                 else:
                     for k in range(3): L[k]=0
-                img[iy,ix,3]+=min(T,60.0)/spp
+                img[iy,ix,3]+=min(T,60.0); done+=1; e0=0.0;e1=0.0;e2=0.0
                 veil(dx,dy,dz,sun,sky,v)
                 for k in range(3):
-                    TT=np.exp(-SIG[k]*T); img[iy,ix,k]+=(L[k]*TT+v[k]*(1-TT+FAR*max(np.exp(-SIG[k]*NEAR_M)-TT,0.0)))/spp
+                    TT=np.exp(-SIG[k]*T); e=L[k]*TT+v[k]*(1-TT+FAR*max(np.exp(-SIG[k]*NEAR_M)-TT,0.0)); img[iy,ix,k]+=e
+                    if k==0: e0=e
+                    elif k==1: e1=e
+                    else: e2=e
+                if q==1 and abs(e1-p1)<0.02*(e1+p1) and abs(e2-p2)<0.02*(e2+p2): break        # two looks agree: enough
+                p0=e0;p1=e1;p2=e2
+            for k in range(4): img[iy,ix,k]/=done
     return img
 
 class Wash:

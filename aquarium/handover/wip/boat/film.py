@@ -15,5 +15,5 @@ for i,f in enumerate(fs):
     ws.p,ws.a,ws.c,ws.w,ws.up=[z[k].astype(float) if k!='c' else z[k].astype(int) for k in ('p','a','c','w','up')]; t=float(z['t'])
     im=D.draw(sea,wk,b,sea.maps(t),t,W,g('spp',2),bool(g('hull',1)),ws,g('win','r'))
     if g('reef',0): im=np.uint8(im*(1-R[...,3:])+R[...,:3]*R[...,3:]+0.5)
-    Image.fromarray(im).save(o)
+    Image.fromarray(im).save(o,compress_level=1)
     if i%30==0: print(i,len(fs),'%.0fs'%(time.time()-t0),flush=True)
