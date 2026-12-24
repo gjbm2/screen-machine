@@ -164,7 +164,8 @@ class Programme:
     def _startle(self) -> bool:
         """Something unseen: one shoal dives into the coral, the fright running through it from one end."""
         w, a = self.w, self.w.animals
-        big = [g for s, g in ((s, g) for s in ("anthias", "chromis") for g in np.unique(w.cast.group[w.cast.slots(s)]))]
+        big = [g for s, g in ((s, g) for s in ("anthias", "chromis") for g in np.unique(w.cast.group[w.cast.slots(s)]))
+               if not w.features.owns(g)]                   # those with a coral of their own go in for what can be seen
         k = w.brain.groups[self.rng.choice(big)]
         k = k[a.active[k] & (self.rng.random(len(k)) < 0.9)]
         k = k[~w.night.abed[k]]

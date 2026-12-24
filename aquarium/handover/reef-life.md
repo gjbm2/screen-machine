@@ -1,7 +1,7 @@
 # Reef life: animals that live with the corals
 
 23 Dec 2026, PC22. The owner: "shouldn't more of the sealife engage with the anemones and other coral features?"
-Code: `aquarium/service/world/features.py`, called from `brain.py` (search it for `features.`). Test: `service/tests/test_features.py`.
+Code: `aquarium/service/world/features.py`, called from `brain.py` (search it for `features.`). Tests: `service/tests/test_features.py`, `test_features_more.py`.
 
 ## How it works
 
@@ -29,6 +29,18 @@ The "startle" event (programme.py), a fright with no cause, no longer picks a cl
 | cleaner wrasses | their station is beside the top of a big massive, brain, finger or fire coral | GUESS which coral; a fixed station is well known |
 | everybody but the clownfish | no goal lies within the tentacles of an anemone (`keep_off`) | clownfish alone live there |
 
+## Outings: the reef's own fish come close to the glass
+
+24 Dec 2026. The owner: "why dont the fish sometimes swim closer to the screen?" Those that live here stayed over their corals, 2 to 7 m in. Now each free swimmer
+now and then goes further afield (`Brain._on_an_outing`, numbers `OUTING_*` in brain.py, all GUESS): about every 100 s, for 20 to 40 s, up to 2.5 times its usual range, a little higher,
+in longer and straighter runs, and then home. It does not know where the glass is: some outings go to the front, some to the back. Nearest approach in a simulated run, before and after: parrotfish 1.6 and
+0.7 m, wrasse 2.7 and 0.9, grouper 7.3 and 1.1, surgeonfish 2.8 and 1.2, angelfish 1.4 and 0.95, bannerfish 2.8 and 1.5. No jumps; the step takes as long as before. Visitors: `schools.md`, "How near".
+
+## Start-up
+
+The places are worked out when the world starts, 3 to 4 s of processor time in all (2.7 before the corals were places). `terrain.clear` with pairs (`a` and `b` both (n, 3)) looks at n ways, with `a[:, None]` at n x n:
+that one slip had cost 3 s.
+
 ## Finding a mouthful
 
 The animals' distance grid has a coral as a ball of 0.78 of its radius, 12.5 cm to a cell, so a mouth put on *its* surface is inside the coral. Measured on the meshes, a massive or
@@ -37,7 +49,7 @@ the ball they are among the branch tips.
 
 ## Looking at it
 
-`tools/` beside this: `measure.py` counts what is seen to be about a coral; `clip.py` draws one real window on the processor, with the corals' own meshes; `drops.py` lists every drop, and whether the hunter was in the picture.
+`wip/life/tools/`: `measure.py` counts what is seen to be about a coral; `clip.py` draws one real window on the processor, with the corals' own meshes; `drops.py` lists every drop, and whether the hunter was in the picture.
 
 ## Sources
 

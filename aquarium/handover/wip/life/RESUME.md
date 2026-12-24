@@ -1,6 +1,6 @@
 # Reef life: animals that live with the corals. Where it stands
 
-Nothing of this is live or in `aquarium/service/`; the lead lands it. What and why: `reef-life-draft.md` (becomes `aquarium/handover/reef-life.md`).
+**Landed 24 Dec, 05:22**, with the outings: `aquarium/handover/reef-life.md`. This file is the record of the checks; paths to the patch below are history. `new-animals.md`: six of its list are being built.
 
 **One patch, all six behaviours: `reef-life.patch`**, against e3a94f510 (24 Dec, 03:22): `patch -p1 < aquarium/handover/wip/life/reef-life.patch`.
 New: `world/features.py`, `tests/test_features.py`, `tests/test_features_more.py`; a few lines each in brain.py, programme.py, sim.py. No compiled loops in it.

@@ -20,6 +20,7 @@ from aquarium.service.world.shoal import Shoal
 from aquarium.service.world.terrain import Terrain
 from aquarium.service.world.water import Water
 from aquarium.service.world.window import Windows
+from aquarium.service.world.features import Colonies, Features
 
 DT = 1.0 / 60
 
@@ -43,6 +44,7 @@ class World:
         self.anemones = Anemones.load(scene_dir, seed, night)
         self.guests = self.cast.column("controller") == "anemone"
         self.sharks = self.cast.slots("reef_shark")
+        self.features = Features(self, Colonies.load(scene_dir), seed)
         self.brain = Brain(self)
         self.night = Night(self, seed, night)
         self.programme = Programme(self)

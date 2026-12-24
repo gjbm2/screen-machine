@@ -17,6 +17,7 @@ from scipy.spatial import cKDTree
 from aquarium.service import protocol as P
 from aquarium.service.world import EVENTS
 from aquarium.service.world.animals import wrap
+from aquarium.service.world.brain import OUTING_REACH
 from aquarium.service.world.cast import Cast
 from aquarium.service.world.programme import ALWAYS_ABOUT, GAPS_MIN, QUIET_S, SIZES, Programme
 from aquarium.service.world.runner import WorldRunner
@@ -92,10 +93,9 @@ def watch(w: World, seconds: float, events) -> dict:
             name = events.pop(0)
             if not w.event(name) and name != "cleaning":    # those who would come are on already: later
                 events.append(name)
-        if not events:
-            w.programme.next = dict.fromkeys(w.programme.next, 1e9)     # and nothing more of its own accord
-            if n > last and not w.passes:
-                break
+        w.programme.next = dict.fromkeys(w.programme.next, 1e9)         # nobody comes of its own accord, or it is never empty
+        if not events and n > last and not w.passes:
+            break
         t = time.thread_time()               # the machine may be busy with something else
         w.step()
         message = w.message(n, w.t)
@@ -159,7 +159,7 @@ def test_the_tank_is_full_and_mostly_at_ease(long_run):
         if s["controller"] == "resident":
             k = w.cast.slots(s["name"])
             k = k[a.active[k] & np.isinf(b.guest_until[k]) & ~a.steered[k] & (k != b.client)]
-            assert np.linalg.norm((a.base - b.home)[k][:, [0, 2]], axis=1).max() < 2 * s["range"] + 0.5, s["name"]
+            assert np.linalg.norm((a.base - b.home)[k][:, [0, 2]], axis=1).max() < 1.15 * OUTING_REACH * s["range"] + 0.5, s["name"]
 
 
 def quick(seen) -> tuple[float, float]:
