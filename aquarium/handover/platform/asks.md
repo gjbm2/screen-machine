@@ -11,3 +11,9 @@ One line each: date, scene, part, what is missing, what you did meanwhile. The p
 
 ## Frame budgets, 24 Dec, 11:30 (all parts, and the open ocean)
 The machine is full and shared: a time read today compares two things that take turns in one job (5,000 then 10,000 then 5,000 again), and is not a cost. Say so beside every figure. No testing programme now: proper tests come later on a quiet machine. A short comparison may hold the extra slots shut: `touch /tmp/aquarium-room.hold` (10 minutes; remove it after).
+
+## The big tank's grouper, for fins.md, 24 Dec, 11:25
+Its hover motor is committed: `aquarium/tools/bigtank_grouper_swim.py`. A reference, not something to build on or import yet.
+- **Worth reading:** how each fin lies broadside on the half of the sweep that pushes and feathers on the way back (top of the file; sources in `bigtank_grouper.py`).
+- **Its figures,** on a 1.6 m, 84 kg fish, from just before its last steering changes: holds within 0.3 m of its place with the tail still; cruises at 0.32 m/s at 0.40 beats a second; chatter at most 0.035 swimming, 0.123 on its fins; 0.087 ms a step on a shared machine.
+- **Don't copy:** turning on its fins at only 1.8 degrees a second (it swims round in a bend instead), and being pushed off by larger animals at up to 1.2 m/s. Both are in its next round.
