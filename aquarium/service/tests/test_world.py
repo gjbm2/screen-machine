@@ -18,15 +18,19 @@ from aquarium.service import protocol as P
 from aquarium.service.world import EVENTS
 from aquarium.service.world.animals import wrap
 from aquarium.service.world.cast import Cast
-from aquarium.service.world.programme import GAPS_MIN, QUIET_S, Programme
+from aquarium.service.world.programme import GAPS_MIN, QUIET_S, SIZES, Programme
 from aquarium.service.world.runner import WorldRunner
 from aquarium.service.world.school import ESCAPE
 from aquarium.service.world.sim import DT, World
-from aquarium.service.world.streams import KINDS
+from aquarium.service.world.streams import KINDS, plan
 from aquarium.service.world.terrain import Terrain, stand_in
 from aquarium.service.world.water import Water
 
+VISITS = tuple(k for k in GAPS_MIN if k in KINDS)
 BODY = np.array([0.47, 0.25, 0.0, -0.25, -0.45])
+# two televisions on one wall, seen from the middle of the room
+TWO = [{"eye": [-1.736, -0.176, 3.196], "ll": [-4.504, -0.7425, 0.0], "lr": [-1.864, -0.7425, 0.0], "ul": [-4.504, 0.7425, 0.0]},
+       {"eye": [1.448, -0.176, 3.196], "ll": [1.864, -0.7425, 0.0], "lr": [4.504, -0.7425, 0.0], "ul": [1.864, 0.7425, 0.0]}]
 CYCLE = 12                              # ticks after which the step does the same work again
 
 
@@ -82,10 +86,16 @@ def watch(w: World, seconds: float, events) -> dict:
     """Every tick checked; what is only judged at the end is collected."""
     a, dt = w.animals, DT
     seen = dict(top=-9.0, rock=9.0, glass=-9.0, yaw=0.0, hop=0.0, phase=0.0, quiet=[], in_view=[], heading_at_rest=[], pops=0, ms=[], searched=[])
-    events, was = list(events), None
-    for n in range(int(seconds / dt)):
+    events, was, last = list(events), None, int(seconds / dt)
+    for n in range(12 * 60 * 60):
         if events and n % (25 * 60) == 60:
-            w.event(events.pop(0))
+            name = events.pop(0)
+            if not w.event(name) and name != "cleaning":    # those who would come are on already: later
+                events.append(name)
+        if not events:
+            w.programme.next = dict.fromkeys(w.programme.next, 1e9)     # and nothing more of its own accord
+            if n > last and not w.passes:
+                break
         t = time.thread_time()               # the machine may be busy with something else
         w.step()
         message = w.message(n, w.t)
@@ -109,7 +119,7 @@ def watch(w: World, seconds: float, events) -> dict:
             _, groups = P.unpack_state(P.unpack_header(message[:32]), message[32:])
             assert sum(len(g[2]) for g in groups) == w.cast.n + w.anemones.n
             assert all(np.isfinite(getattr(a, k)).all() for k in ("pos", "yaw", "pitch", "roll", "bend", "amp", "v"))
-            small = on[a.L[on] < 0.3]
+            small = on[(a.L[on] < 0.3) & ~a.steered[on]]    # those who live here: a school that swims by is on its way
             seen["quiet"].append(float((a.v[small] < 1.2 * a.L[small]).mean()))
             seen["in_view"].append(w.report()["in_view"])
     return seen
@@ -120,13 +130,13 @@ def long_run(request, flat):
     scene = real_reef()
     if request.param == "reef" and scene is None:
         pytest.skip("the reef has not been built here")
-    w = World(scene or "", 11, terrain=None if request.param == "reef" else flat)
+    w = World(scene or "", 11, TWO if request.param == "reef" else None, terrain=None if request.param == "reef" else flat)
     return w, watch(w, 25 * len(EVENTS) + 5, EVENTS)
 
 
 def test_nothing_touches_rock_or_glass_and_nothing_pops(long_run):
     w, seen = long_run
-    assert {name for _, name in w.programme.history} >= set(EVENTS) - {"cleaning"}
+    assert {name for _, name in w.programme.history} >= set(EVENTS) - {"cleaning"} and not w.passes
     assert seen["rock"] > 0
     assert seen["glass"] <= -0.3 + 1e-6
     assert seen["top"] < w.terrain.surface_y
@@ -142,7 +152,7 @@ def test_motion_is_continuous(long_run):
 
 def test_the_tank_is_full_and_mostly_at_ease(long_run):
     w, seen = long_run
-    assert 480 <= min(seen["in_view"]) and max(seen["in_view"]) <= 720
+    assert 480 <= min(seen["in_view"]) and max(seen["in_view"]) <= 1720
     assert np.mean(seen["quiet"]) > 0.4
     a, b = w.animals, w.brain
     for s in w.cast.species:
@@ -173,7 +183,7 @@ def test_a_tick_fits_in_its_sixtieth(long_run):
 @pytest.mark.parametrize("kind", ["fusiliers", "trevally"])
 def test_a_shoal_holds_together_but_not_in_step(flat, kind):
     w = World("", 2, terrain=flat)
-    assert w.event(kind)
+    assert w.programme._visit(kind)
     p, a, rows = w.passes[0], w.animals, []
     for n in range(24 * 60):
         w.step()
@@ -199,7 +209,7 @@ def test_a_fright_sends_the_shoal_into_the_coral_and_it_comes_back_slowly(flat):
     k = np.flatnonzero(hit)
     assert len(k) > 20
     high = []
-    for n in range(60 * 45):
+    for n in range(60 * 60):                        # a frightened cloud stays low for about a minute
         w.step()
         if n % 60 == 59:
             high.append(w.terrain.sample(w.animals.pos[k])[0].mean() / before[k].mean())
@@ -210,7 +220,7 @@ def test_a_school_opens_round_a_shark_and_closes_behind_it(flat):
     """Nobody is told to: each flees the shark's body and copies its neighbours. A shark swum through the middle of a school."""
     w = World("", 4, terrain=flat)
     w.programme.next = {k: math.inf for k in EVENTS}
-    assert w.event("fusiliers")
+    assert w.programme._visit("fusiliers")
     p, a = w.passes[0], w.animals
     for n in range(9 * 60):
         w.step()
@@ -227,10 +237,123 @@ def test_a_school_opens_round_a_shark_and_closes_behind_it(flat):
         nearest, wide = min(nearest, np.linalg.norm(a.pos[k] - a.pos[shark], axis=1).min()), max(wide, spread())
     assert fled[k].mean() > 0.3 and nearest > 0.4 and wide > 1.15 * before
     a.active[shark] = False
-    for n in range(15 * 60):
+    for n in range(19 * 60):                        # Bartashevich: 5 to 18 s
         w.step()
     k = k[a.active[k]]
     assert (a.state[k] == ESCAPE).mean() < 0.05 and spread() < 1.5 * before
+
+
+@pytest.mark.parametrize("views", [None, TWO, TWO[:1], TWO[1:]], ids=["one", "two", "left", "right"])
+def test_there_is_a_way_through_for_everybody_whatever_the_windows(views):
+    scene = real_reef()
+    if scene is None:
+        pytest.skip("the reef has not been built here")
+    w = World(scene, 1, views)
+    for kind, k in KINDS.items():
+        size, stops = float(w.animals.L[w.cast.slots(k["species"])].max()), k.get("pause", (None, 0, 0))
+        for mood in {None if stops[1] < 1 else stops[0], stops[0] if stops[1] else None}:
+            found = [plan(w.rng, kind, w.terrain, w.windows, size, mood) for _ in range(12)]
+            assert any(found), (kind, mood)
+
+
+@pytest.mark.parametrize("count", [130, 300, 1000])
+def test_a_big_school_keeps_its_spacing_whatever_its_size(flat, count):
+    w = World("", 5, terrain=flat)
+    w.programme.next = {k: math.inf for k in EVENTS}
+    p, a, rows, was, rock = w.programme._visit("river", count=count), w.animals, [], None, 9.0
+    assert p.n == count
+    while w.passes:
+        w.step()
+        assert w.t < p.due + 25, f"{a.active[p.i].sum()} still here"
+        now = a.active[p.i].copy(), a.pos[p.i].copy()
+        if was is not None:
+            for change in (now[0] & ~was[0], was[0] & ~now[0]):
+                assert not change.any() or not w.windows.sees(a.pos[p.i][change], 0.4 * a.L[p.i][change]).any()     # nobody pops
+            both = now[0] & was[0]
+            assert not both.any() or np.linalg.norm(now[1] - was[1], axis=1)[both].max() < 0.06
+        was = now
+        k = p.i[now[0]]
+        if w.tick % 30 == 0 and len(k) > 0.6 * count:
+            nose = P.heading(a.yaw[k], a.pitch[k])
+            rock = min(rock, w.terrain.distance(a.pos[k, None] + BODY[:, None] * (a.L[k, None] * nose)[:, None]).min())
+            d = cKDTree(a.pos[k]).query(a.pos[k], k=2)[0][:, 1] / a.L[k]
+            near = cKDTree(a.pos[k]).query(a.pos[k], k=20)[1]
+            rows.append((np.median(d), np.percentile(d, 1), np.linalg.norm(nose[near].mean(1), axis=1).mean(), np.linalg.norm(nose.mean(0))))
+    space, tight, local, order = np.mean(rows, 0)
+    print(count, "spacing %.2f, 1%% %.2f, order among neighbours %.2f, of all %.2f, rock %.3f" % (space, tight, local, order, rock))
+    assert rock > 0 and 1.0 < space < 1.4 and tight > 0.4 and 0.85 < local < 0.995 and order > 0.7
+
+
+def test_a_big_school_opens_for_a_shark(flat):
+    w = World("", 5, terrain=flat)
+    w.programme.next = {k: math.inf for k in EVENTS}
+    p, a = w.programme._visit("river", count=1000), w.animals
+    for _ in range(int((p.route.length * 0.55 + 4) / p.pace * 60)):
+        w.step()
+    k = p.i[p.live]
+    middle = np.median(a.pos[k], axis=0)
+    shark = w.cast.slots("reef_shark")
+    a.place(shark, middle + [0, 0, -4.0], math.pi, 0.8)      # towards the glass, through its side
+    a.steered[shark], a.pace[shark] = True, 0.8
+    nearest, lit = 9.0, 0
+    for _ in range(7 * 60):
+        w.step()
+        k = p.i[p.live]
+        nose = P.heading(a.yaw[shark], a.pitch[shark])
+        body = a.pos[shark] + np.linspace(-0.45, 0.45, 9)[:, None] * a.L[shark] * nose
+        nearest, lit = min(nearest, np.linalg.norm(a.pos[k][:, None] - body, axis=-1).min()), max(lit, int((p.alarm > 0).sum()))
+    print("nearest %.2f m, alarmed at once %d" % (nearest, lit))
+    assert nearest > 0.35 and lit > 60
+    a.active[shark] = False
+
+
+def test_a_crowd_of_hunters_does_not_fling_a_big_school_away(flat):
+    """Each trevally of a passing shoal once made the fish near it so many times faster: sixty of them, and one left for the stars."""
+    w = World("", 5, terrain=flat)
+    w.programme.next = {k: math.inf for k in EVENTS}
+    p, a = w.programme._visit("river", count=300), w.animals
+    for _ in range(int((p.route.length * 0.5 + 3) / p.pace * 60)):
+        w.step()
+    k, many = p.i[p.live], w.cast.slots("trevally")[:60]
+    at = np.median(a.pos[k], axis=0) + w.rng.normal(0, 0.4, (60, 3))
+    a.place(many, np.minimum(at, [99, w.terrain.surface_y - 0.5, -1]), math.pi, 1.0)
+    a.steered[many], a.pace[many], w.school.menace[many] = True, 1.0, 1.0
+    for _ in range(4 * 60):
+        w.step()
+        k = p.i[p.live]
+        assert a.v[k].max() < 8 * a.L[k].max() and np.isfinite(a.pos[k]).all()
+
+
+def test_a_school_hangs_in_the_open_and_goes(flat):
+    w = World("", 5, terrain=flat)
+    w.programme.next = {k: math.inf for k in EVENTS}
+    p = w.programme._visit("far school", count=400)
+    p.stay, most = 60.0, 0
+    while w.passes:
+        w.step()
+        most = max(most, int(p.round.sum()))
+        assert w.t < p.due + 25
+    assert most > 0.85 * p.n
+
+
+def test_a_way_for_every_kind_is_waiting(flat):
+    w = World("", 7, terrain=flat)
+    for _ in range(6000):
+        w.programme.ways.step()
+    assert set(w.programme.ways.ready) == set(KINDS) and not w.programme.ways.missing()
+
+
+def test_a_cloud_draws_in_when_it_is_uneasy(flat):
+    w = World("", 6, terrain=flat)
+    w.programme.next = {k: math.inf for k in EVENTS}
+    g = w.cast.group[w.cast.slots("anthias")[0]]
+    for _ in range(40):
+        w.brain.clouds()
+    bold = w.brain.ease[g]
+    w.school.shy[w.brain.groups[g]] = 1.0
+    for _ in range(10):
+        w.brain.clouds()
+    assert bold > 0.65 and w.brain.ease[g] < 0.4
 
 
 def test_the_fish_ride_the_swell_that_is_sent():
@@ -266,7 +389,7 @@ def test_a_visit_ends(flat, kind):
     w = World(None, 5, terrain=flat)
     w.programme.next = {k: math.inf for k in EVENTS}
     for _ in range(3):
-        while not w.programme.start(kind):
+        while not w.programme.start(kind, by_hand=True):
             pass
         w.programme.next[kind], p = math.inf, w.passes[-1]
         while w.passes:
@@ -277,10 +400,11 @@ def test_a_visit_ends(flat, kind):
 def test_a_day_of_events_is_mostly_quiet():
     w = FakeWorld(3)
     p = Programme(w)
+    p.ways.step = lambda: None
 
     def start(name):
         w.log.append((w.t, name))
-        if name in KINDS:
+        if name in VISITS:
             w.passes = [FakePass(w.t)]
         lo, hi = GAPS_MIN[name]
         p.next[name] = w.t + 60 * w.rng.uniform(lo, hi)
@@ -290,11 +414,11 @@ def test_a_day_of_events_is_mostly_quiet():
         w.t = float(s)
         w.passes = [e for e in w.passes if e.ends > w.t]
         p.step()
-    visits = [(t, n) for t, n in w.log if n in KINDS]
+    visits = [(t, n) for t, n in w.log if n in VISITS]
     gaps = np.diff([t for t, _ in visits])
     assert gaps.min() >= 40 + QUIET_S - 1
     assert 1 - 40 * len(visits) / 86400 > 0.6
-    count = {k: sum(n == k for _, n in visits) for k in KINDS}
+    count = {k: sum(n == k for _, n in visits) for k in VISITS}
     assert all(count.values()) and count["shark"] < count["trevally"] < count["fusiliers"]
 
 

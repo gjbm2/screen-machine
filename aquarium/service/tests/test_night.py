@@ -108,7 +108,7 @@ def test_a_whole_day_at_speed(flat):
     day, step, seconds = Day(SPEC), w.step, 170
 
     def on():
-        w.set_night(float(day._at("night", (12 + 24 * w.t / seconds) % 24)))
+        w.set_night(float(day._at("night", (12 + 24 * min(w.t / seconds, 1)) % 24)))        # and noon it stays, until the last have left
         step()
     w.step = on
     seen = watch(w, seconds, ["shark", "fusiliers", "trevally", "shark", "startle", "surgeonfish"])

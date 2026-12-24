@@ -80,8 +80,8 @@ def unpack(message: bytes, scale: np.ndarray) -> dict:
     """A STATE message as Unreal would read it, back in the world's frame."""
     h = P.unpack_header(message[:32])
     surge, groups = P.unpack_state(h, message[32:])
-    r = np.concatenate([g[2] for g in groups])
-    sp = np.concatenate([np.full(len(g[2]), g[0]) for g in groups])
+    r = np.concatenate([g[2] for g in groups])[:len(scale)]                         # the animals; anemones come after them
+    sp = np.concatenate([np.full(len(g[2]), g[0]) for g in groups])[:len(scale)]
     p = r["p"].astype(float) / 100
     q = r["q"].astype(float) / 32767
     x, y, z, w = q.T

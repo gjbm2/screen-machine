@@ -14,14 +14,12 @@ from __future__ import annotations
 import math
 
 import numpy as np
-from scipy.spatial import cKDTree
 
-from aquarium.service.protocol import heading
+from aquarium.service.world import company
 from aquarium.service.world.animals import wrap
+from aquarium.service.world.company import ALERT, CALM, ESCAPE, REST  # noqa: F401
 
-CALM, ALERT, ESCAPE, REST = range(4)
 NEAR, WITH, FAR = 12, 7, 4          # neighbours known; those a fish swims with; and mates further off, which keep it from splitting
-CLOSER = 0.30                       # how much an alarmed group closes up (Sosna 2019: 1.23 to 0.68 lengths)
 SEEN_S = (0.084, 0.584)             # how long ago a neighbour must have started for it to be copied (Rosenthal, shimmer)
 FAR_OFF, SAFE = 3.0, 1.6            # reaction distances: alert within the first, fleeing until the second
 REST_S = 2.5
@@ -51,46 +49,28 @@ class School:
         self.hunter, self.gap, self.away = np.zeros(n, int), np.full(n, np.inf), np.zeros((n, 3))
         self.dose, self.nerve = np.zeros(n), rng.random(n)
         self.bolt_at, self.bolt_way = np.full(n, np.inf), np.zeros(n)
-        self.waved = np.full(n, -9.0)                       # when it last did the zigzag that runs through a school
         self.back_at = np.full(n, np.inf)
         self.shy = np.zeros(n)                              # after a fright a cloud keeps low for a minute
         self.shelter = np.zeros((n, 3))
         self.due = np.zeros(n, bool)                        # who decides on this tick
         self.members = [np.flatnonzero(cast.group == g) for g in range(cast.group.max() + 1)]
-        self.order = np.arange(n)
 
     # ------------------------------------------------------------------ every tick
     def step(self) -> None:
         w, a, dt = self.w, self.w.animals, self.w.dt
-        self.since += dt
-        a.alarm *= math.exp(-dt / 4)
-        self.dose *= math.exp(-dt)
-        self.shy *= math.exp(-dt / 40)
         k = np.flatnonzero(self.bolt_at <= w.t)
         if len(k):
             self.bolt_at[k] = np.inf
             self.start(k, self.bolt_way[k])
-        self.due[:] = False
-        if w.tick % 2 == 0:                                 # the kicks have the even ticks
-            return
-        self._states()
-        n = self.order + w.tick // 2
-        self.due = a.active & ~a.asleep & np.where(a.steered, (n % 2 == 0) | (a.state == ESCAPE), n % 4 == 0)
-        live, m = np.flatnonzero(a.active), np.flatnonzero(self.due)
+        company.settle(dt, w.tick, SAFE, REST_S, a.active, a.flown, a.asleep, a.steered, a.alarm, self.dose, self.shy, self.since,
+                       a.state, self.close, self.due)       # those of a big school have their own (shoal.py)
+        live, m = np.flatnonzero(a.active & ~a.flown), np.flatnonzero(self.due)
         if len(live) <= NEAR or not len(m):
             return
-        d, j = cKDTree(a.pos[live], balanced_tree=False, compact_nodes=False).query(a.pos[m], k=NEAR + 1)
-        w.near[m], w.near_d[m] = live[j[:, 1:]], d[:, 1:]
+        company.nearest(m, live[np.argsort(a.pos[live, 0])], a.pos, w.near, w.near_d)
         self._look_out(m)
         self._copy(m)
         self._space(m[~a.steered[m]])
-
-    def _states(self) -> None:
-        a, st = self.w.animals, self.w.animals.state
-        st[(st == ESCAPE) & (self.since > 0.5) & (self.close > SAFE)] = REST
-        st[(st == REST) & (self.since > REST_S)] = CALM
-        st[(st == CALM) & (a.alarm > 0.1)] = ALERT
-        st[(st == ALERT) & (a.alarm <= 0.1)] = CALM
 
     def _look_out(self, m) -> None:
         """How near the nearest hunter is, for each of m, and whether that is near enough."""
@@ -99,21 +79,10 @@ class School:
         if not len(h):
             self.close[m] = self.gap[m] = np.inf
             return
-        nose, L = heading(a.yaw[h], a.pitch[h]), a.L[h]
-        gap = a.pos[m][:, None] - a.pos[h]
-        along = (gap * nose).sum(-1)
-        gap = gap - np.minimum(np.maximum(along, -0.4 * L), 0.5 * L)[..., None] * nose      # from its body, not its middle
-        d = np.sqrt((gap ** 2).sum(-1)) + 1e-6
-        react = np.maximum(self.react[m][:, None] * self.menace[h], 1e-6)
-        near = np.where(m[:, None] == h, np.inf, d / react)
-        rows, k = np.arange(len(m)), np.argmin(near, axis=1)
-        d, near, gap, k_ = d[rows, k], near[rows, k], gap[rows, k], h[k]
-        self.hunter[m], self.close[m], self.gap[m], self.away[m] = k_, near, d, gap / d[:, None]
-        mild = self.mild[k_]
-        see = near < FAR_OFF
-        a.alarm[m] = np.maximum(a.alarm[m], np.where(see, np.minimum(np.where(mild, 0.3, 1), 0.8 * np.exp(-near)), 0))
-        ahead = (self.away[m] * nose[k]).sum(1)             # one that is coming is noticed sooner than one that leaves (Hein 2018)
-        self.start(m[(near < 1 + 0.3 * ahead) & ~mild])
+        bolt = np.empty(len(m), bool)
+        company.look_out(m, h, a.pos, a.yaw, a.pitch, a.L, self.react, self.menace, self.mild, FAR_OFF, a.alarm,
+                         self.hunter, self.close, self.gap, self.away, bolt)
+        self.start(m[bolt])
 
     def _copy(self, m) -> None:
         """A mate that has just bolted: the nearer, the more it counts; each has its own nerve (Rosenthal 2015)."""
@@ -154,49 +123,25 @@ class School:
 
     def _press(self, m):
         """Personal space, from the nearest one only: turn off it, brake or push on, up or down. In units of v / L."""
-        w, a = self.w, self.w.animals
-        j, d = w.near[m, 0], w.near_d[m, 0]
-        close = np.where(self.w.cast.group[j] == self.w.cast.group[m], 1 - CLOSER * a.alarm[m], 1)
-        press = np.maximum(1 - d / (self.sep[m] * (a.L[m] + a.L[j]) * close), 0)
-        c = w.brain.client
-        if c >= 0:                                          # the cleaner and her client
-            press = np.where((j == c) | (m == c), 0, press)
-        off = a.pos[j] - a.pos[m]
-        th = np.arctan2(off[:, 0], -off[:, 2]) - a.yaw[m]
-        s = np.sin(th)
-        return -2 * press * np.sqrt(np.abs(s)) * np.sign(s), -0.5 * press * np.cos(th), -0.8 * press * np.sign(off[:, 1])
+        w, a, out = self.w, self.w.animals, np.empty((3, len(m)))
+        company.press(m, w.near[m, 0], w.near_d[m, 0], w.cast.group, a.pos, a.yaw, a.alarm, self.sep, a.L, w.brain.client, *out)
+        return out
 
     def _company(self, m, mates, align):
         """(turn rate, how far ahead the others are, how far above) of fish m's own kind. ``mates``: the whole group, for the
         ones further off; without, the group as cast."""
         w, a, cast = self.w, self.w.animals, self.w.cast
-        n = len(m)
         if mates is None:
-            far = np.empty((n, FAR), int)
+            far = np.empty((len(m), FAR), int)
             for g in np.unique(cast.group[m]):
                 k = cast.group[m] == g
                 far[k] = w.rng.choice(self.members[g], (int(k.sum()), FAR))
         else:
-            far = mates[w.rng.integers(len(mates), size=(n, FAR))]
-        near = w.near[m]
-        same = cast.group[near] == cast.group[m][:, None]
-        same &= np.cumsum(same, axis=1) <= WITH
-        j = np.concatenate([near, far], axis=1)
-        ok = np.concatenate([same, (far != m[:, None]) & a.active[far]], axis=1)
-        off = a.pos[j] - a.pos[m][:, None]
-        dh = np.sqrt(off[..., 0] ** 2 + off[..., 2] ** 2) + 1e-6
-        sy, cy = np.sin(a.yaw[m])[:, None], np.cos(a.yaw[m])[:, None]
-        front, right = (off[..., 0] * sy - off[..., 2] * cy) / dh, (off[..., 0] * cy + off[..., 2] * sy) / dh
-        f = (1 + front) * ok
-        total = f.sum(1) + 1e-6
-        ell = self.ell[m]
-        tight = (1 - CLOSER * a.alarm[m]) * ell
-        turn = (f * np.minimum(dh / tight[:, None], 4) * right).sum(1) / total
-        fn = f[:, :NEAR]
-        turn += align * (fn * np.sin(a.yaw[near] - a.yaw[m][:, None])).sum(1) / (fn.sum(1) + 1e-6)
-        x = dh * front / (4 * ell[:, None])
-        ahead = (f * np.minimum(np.maximum(x, -1), 1)).sum(1) / total
-        return a.v[m] / ell * turn, np.minimum(np.maximum(ahead, -0.8), 1.2), (off[..., 1] * ok).sum(1) / (ok.sum(1) + 1e-6)
+            far = mates[w.rng.integers(len(mates), size=(len(m), FAR))]
+        out = np.empty((3, len(m)))
+        company.company(m, w.near[m], far, (far != m[:, None]) & a.active[far], WITH, align, cast.group, a.pos, a.yaw, a.v,
+                        a.alarm, self.ell, *out)
+        return out
 
     # ------------------------------------------------------------------ in a school on its way
     def rule(self, m, mates, noise: float, align: float, v0: float):

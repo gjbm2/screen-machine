@@ -15,6 +15,8 @@ from aquarium.service.world.compiled import records
 from aquarium.service.world.night import Night
 from aquarium.service.world.programme import Programme
 from aquarium.service.world.school import NEAR, School
+from aquarium.service.world import shoal, way
+from aquarium.service.world.shoal import Shoal
 from aquarium.service.world.terrain import Terrain
 from aquarium.service.world.water import Water
 from aquarium.service.world.window import Windows
@@ -44,6 +46,8 @@ class World:
         self.brain = Brain(self)
         self.night = Night(self, seed, night)
         self.programme = Programme(self)
+        shoal.warm(self)
+        way.ready()
         for _ in range(20):                                 # nobody starts with a nose in the rock
             self.animals.move(self.water, self.terrain, 0.0, DT)
 
@@ -55,6 +59,8 @@ class World:
         if self.tick % 6 == 0:
             self.programme.step()
             self.night.step()
+        if self.tick % 3 == 1:
+            self.programme.ways.step()
         self.school.step()
         if self.tick % 30 == 4:
             b.clouds()
@@ -64,6 +70,9 @@ class World:
         for i in np.flatnonzero(a.active & ~a.steered & (there | (b.until <= self.t))):
             b.decide(int(i))
         a.move(self.water, self.terrain, self.t, DT)
+        for p in self.passes:
+            if isinstance(p, Shoal):
+                p.step()
         self._anemones()
 
     def _anemones(self) -> None:
@@ -77,7 +86,7 @@ class World:
             e.look(a.pos[about], a.L[about], self.guests[about], a.pos[self.sharks[a.active[self.sharks]]])
 
     def event(self, name: str) -> bool:
-        return self.programme.start(name)
+        return bool(self.programme.start(name, by_hand=True))
 
     def set_night(self, level: float) -> None:
         self.night.set(level)
@@ -97,5 +106,5 @@ class World:
                 "on": [p.kind for p in self.passes] + (["cleaning"] if self.brain.client >= 0 else []),
                 "night": self.night.level, "asleep": int(a.asleep.sum()),
                 "anemones_open": [round(float(o), 2) for o in self.anemones.open],
-                "events": self.programme.history[-5:],
+                "events": self.programme.history[-5:], "no_way": self.programme.ways.missing(),
                 "next_s": {k: round(v - self.t) for k, v in self.programme.next.items()}}

@@ -1,44 +1,120 @@
 """When things happen. Every kind has its own random clock with a long minimum gap; nothing follows a timetable.
 
 One headline at a time and a quiet minute after it, so most of an hour is only the reef going about its day
-(art-direction.md section 8).
+(art-direction.md section 8). How many come is drawn too: mostly a shoal, now and then a school that fills the picture.
 """
 from __future__ import annotations
 
 import logging
+import math
 
 import numpy as np
 
 from aquarium.service.world import EVENTS
-from aquarium.service.world.streams import KINDS, Pass, plan
+from aquarium.service.world.shoal import Shoal
+from aquarium.service.world.streams import KINDS, Pass, planning
 
-GAPS_MIN = {                # minutes between, shortest and longest
+GAPS_MIN = {                # minutes between, shortest and longest; big_school has no clock of its own: it is there to be asked for
     "fusiliers": (4, 10), "surgeonfish": (12, 25), "trevally": (18, 45), "shark": (35, 80), "eagle_ray": (35, 80),
     "cleaning": (2.5, 7), "startle": (10, 22),
 }
 FIRST_MIN = {"fusiliers": (0.6, 2.0), "surgeonfish": (4, 12), "trevally": (9, 25), "shark": (12, 40), "eagle_ray": (12, 40),
              "cleaning": (0.8, 3), "startle": (6, 14)}
+SIZES = {"fusiliers": (40, 1000), "trevally": (16, 80)}    # fewest and most: as many schools of 50 to 100 as of 500 to 1,000
+RIVER, FAR, FAR_SHARE = 120, 200, 0.35                      # fish from which they come as a river; as a far school, and how often
 FULL_AT = 0.5               # by this much darkness things happen as often as at night (day.yaml, visits)
 QUIET_S = 60.0
 log = logging.getLogger("aquarium.world")
 
 
+class Ways:
+    """A way through the tank for every kind of visitor, worked out beforehand and a little at a time: the first drawn that there is
+    room for."""
+    DRAWS = 16
+
+    def __init__(self, w, clocks: dict):
+        self.w, self.clocks, self.rng = w, clocks, np.random.default_rng(w.rng.integers(2**32))
+        self.ready: dict[str, tuple] = {}                   # kind -> (route, mood)
+        self.none: dict[str, tuple] = {}                    # kind -> (how often no way was found, running; why)
+        self.key, self.work = None, None
+
+    def job(self, kind: str) -> tuple:
+        mood, chance, _ = KINDS[kind].get("pause", (None, 0, 0))
+        return kind, mood if self.rng.random() < chance else None
+
+    def step(self) -> None:
+        """One small piece of the work."""
+        if self.work is None:
+            wanted = sorted((k for k in KINDS if k not in self.ready), key=lambda k: (self.none.get(k, (0,))[0], self.clocks.get(k, 0)))
+            if not wanted:
+                return
+            self.key = wanted[0]
+            self.work = self._find(self.job(self.key), self.DRAWS)
+        try:
+            next(self.work)
+        except StopIteration as done:
+            self.work = None
+            self._done(self.key, done.value)
+
+    def _done(self, key: str, found) -> None:
+        if not isinstance(found, str):
+            self.ready[key] = found
+            self.none.pop(key, None)
+            return
+        times = self.none.get(key, (0,))[0] + 1             # the others go first, then it is tried again
+        self.none[key] = times, found
+        if times == 1:
+            log.warning("no clear way through the tank for %s: %s", key, found)
+
+    def _find(self, job, draws: int):
+        w, (kind, mood) = self.w, job
+        size, why = float(w.animals.L[w.cast.slots(KINDS[kind]["species"])].max()), "rock"
+        for _ in range(draws):
+            route = yield from planning(self.rng, kind, w.terrain, w.windows, size, mood)
+            if not isinstance(route, str):
+                return route, mood
+            why = route
+            yield
+        return why
+
+    def take(self, key: str, wait: bool):
+        """The one that is ready, or None. By hand (not ``wait``), at once."""
+        if key not in self.ready:
+            if wait:
+                return None
+            work = self._find(self.job(key), 6)
+            while True:
+                try:
+                    next(work)
+                except StopIteration as done:
+                    self._done(key, done.value)
+                    break
+        if self.key == key:
+            self.work = None
+        return self.ready.pop(key, None)
+
+    def missing(self) -> dict:
+        """The kinds that have had no way three times running, and why."""
+        return {k: {"tries": n, "why": why} for k, (n, why) in self.none.items() if n >= 3}
+
+
 class Programme:
     def __init__(self, world):
         self.w, self.rng = world, world.rng
-        self.next = {k: 60 * self.rng.uniform(*FIRST_MIN[k]) for k in EVENTS}
+        self.next = {k: 60 * self.rng.uniform(*FIRST_MIN[k]) for k in GAPS_MIN}
         self.quiet_from, self.at = -QUIET_S, world.t
         self.history: list[tuple[float, str]] = []
+        self.ways = Ways(world, self.next)
 
     def step(self) -> None:
         w = self.w
         dt, self.at, dark = w.t - self.at, w.t, min(1.0, w.night.level / FULL_AT)
         if dark:                                            # the clocks run faster or slower than by day
-            for name in EVENTS:
+            for name in self.next:
                 self.next[name] += dt * dark * (1 - w.night.visits[name])
         if any(not p.going(w) for p in w.passes):
             self.quiet_from = w.t
-        for name in EVENTS:
+        for name in self.next:
             if w.t < self.next[name]:
                 continue
             if name in KINDS and w.t < self.quiet_from + QUIET_S:
@@ -46,30 +122,43 @@ class Programme:
             elif not self.start(name):
                 self.next[name] = w.t + self.rng.uniform(5, 30)
 
-    def start(self, name: str) -> bool:
-        """Now, if there is anyone to do it."""
-        w = self.w
-        done = self._visit(name) if name in KINDS else w.brain.call_client() if name == "cleaning" else self._startle()
+    def start(self, name: str, by_hand: bool = False) -> bool:
+        """Now, if there is anyone to do it. By hand, without waiting for a way that is still being worked out."""
+        if name == "cleaning":
+            done = self.w.brain.call_client()
+        elif name == "startle":
+            done = self._startle()
+        else:
+            count = SIZES["fusiliers"][1] if name == "big_school" else self._size(name)
+            done = self._visit(self._as(name, count), count, wait=not by_hand)
         if done:
-            self.history = [*self.history[-199:], (round(w.t, 1), name)]
-            self.next[name] = w.t + 60 * self.rng.uniform(*GAPS_MIN[name])
-        return done
+            self.history = [*self.history[-199:], (round(self.w.t, 1), name)]
+            if name in GAPS_MIN:
+                self.next[name] = self.w.t + 60 * self.rng.uniform(*GAPS_MIN[name])
+        return bool(done)
 
-    def _visit(self, kind: str) -> bool:
-        w = self.w
-        slots = w.cast.slots(KINDS[kind]["species"])
+    def _size(self, name: str) -> int | None:
+        return round(math.exp(self.rng.uniform(*np.log(SIZES[name])))) if name in SIZES else None
+
+    def _as(self, name: str, count: int | None) -> str:
+        """The way in which so many come."""
+        if name == "big_school":
+            return "river"
+        if name != "fusiliers" or count <= RIVER:
+            return name
+        return "far school" if count > FAR and self.rng.random() < FAR_SHARE else "river"
+
+    def _visit(self, kind: str, count: int | None = None, wait: bool = False):
+        w, species = self.w, KINDS[kind]["species"]
+        slots = w.cast.slots(species)
         slots = slots[~w.animals.active[slots]]
-        if any(p.kind == kind for p in w.passes) or not len(slots):
-            return False
-        mood, chance, _ = KINDS[kind].get("pause", (None, 0, 0))
-        for _ in range(12):
-            stops = mood if self.rng.random() < chance else None
-            route = plan(self.rng, kind, w.terrain, w.windows, float(w.animals.L[slots].max()), stops)
-            if route:
-                w.passes.append(Pass(w, kind, slots, route, stops))
-                return True
-        log.warning("no clear way through the tank for %s", kind)
-        return False
+        if any(p.k["species"] == species for p in w.passes) or not len(slots):
+            return None
+        found = self.ways.take(kind, wait)
+        if not found:
+            return None
+        w.passes.append((Shoal if KINDS[kind].get("big") else Pass)(w, kind, slots, *found, count=count))
+        return w.passes[-1]
 
     def _startle(self) -> bool:
         """Something unseen: one shoal dives into the coral, the fright running through it from one end."""

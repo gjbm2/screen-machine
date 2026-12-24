@@ -16,13 +16,20 @@ import numpy as np
 from aquarium.service import protocol as P
 
 HERE = Path(__file__).resolve().parent
-SOURCES = "compiled.py", "body.py", "animals.py", "kicks.py", "terrain.py", "company.py", "shoal_core.py"
+SOURCES = "compiled.py", "body.py", "animals.py", "kicks.py", "terrain.py"         # company, shoal_core, way: nobody calls into them
 # numba looks only at the file a function is in, not at what it calls or the constants it took from elsewhere: a folder for
 # every state of all of them, or it would go on running the old ones
 numba.config.CACHE_DIR = str(HERE / "__pycache__" / (
     "compiled-" + hashlib.sha1(b"".join((HERE / f).read_bytes() for f in SOURCES if (HERE / f).is_file())).hexdigest()[:12]))
 
-fast = numba.njit(cache=True, error_model="numpy")
+LOOPS = []                                              # all that is compiled by itself: what the run at the foot has to reach
+
+
+def fast(f):
+    LOOPS.append(numba.njit(cache=True, error_model="numpy")(f))
+    return LOOPS[-1]
+
+
 part = numba.njit(error_model="numpy")                  # a piece of a loop: compiled into whatever calls it
 
 
@@ -152,6 +159,16 @@ def _records(active, pos, yaw, pitch, roll, phase, pect, amp, pamp, bend, K, fla
 
 if __name__ == "__main__":
     from aquarium.service import config
+    from aquarium.service.world.compiled import LOOPS as loops      # the ones the world uses, not this run's own
     from aquarium.service.world.sim import World
-    w = World(config.built_scene(), 1)
-    w.step(), w.message(0, 0.0)                             # the reef as the service has it (the stand-in without one); it calls all of them
+    w = World(config.built_scene(), 1)                      # the reef as the service has it (the stand-in without one)
+    w.message(0, 0.0)
+    # some loops wait for somebody on a way or in company: a tank with visitors in it, until all have been called. One left out
+    # would be compiled in the running tank, which stands still for seconds
+    for n in range(3600):
+        if n % 600 == 0:
+            w.event(("trevally", "shark", "eagle_ray")[n // 600 % 3])
+        w.step()
+        if all(f.signatures for f in loops):
+            break
+    print("not reached:", ", ".join(f.__name__ for f in loops if not f.signatures) or "none", f"({n + 1} steps)")

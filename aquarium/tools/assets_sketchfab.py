@@ -43,6 +43,7 @@ class Pick:
     backwards: bool = False                     # where the guess at which end is the head is wrong
     upside: bool = False                        # the same for which side is the back
     grey: float = 0.0                           # how much hue to take out: the shark's fins were bruised red
+    alive: float = 0.0                          # how far to bring back a living skin's blue and yellow and take out a dead one's red flush
     fold: bool = True                           # its pectorals were pinned out and swing back
 
 
@@ -51,7 +52,7 @@ PICKS = {
     "bannerfish": Pick("27f435f82a0443ef8980b42e4bd9105e", (.150, .044, .027), upside=True),
     "angelfish": Pick("a5c0bb6877184e698c1992e5ce1a69d0", (.112, .067, .024)),
     "snapper": Pick("fcd035d681c74e1ea597cefb5caec202", (.118, .070, .026), .35),
-    "fusilier": Pick("e7a0627d230d48a587d45a359f61e96f", (.079, .005, .026), .6),
+    "fusilier": Pick("e7a0627d230d48a587d45a359f61e96f", (.079, .005, .026), .35, alive=1.0),
     "trevally": Pick("cad0abfc668e4e3486e930491ac0d840", (.105, .054, .027), .8),
     "parrotfish": Pick("9026105871bd49069936b6ac569e5c85", (.136, .034, .014)),
     "wrasse": Pick("a1fa2be4f363454baadf35fafa403e6b", (.147, .052, .022)),
@@ -306,7 +307,20 @@ def eye_texels(v, f, uv, eye, size: int) -> np.ndarray:
     return out
 
 
-def clean(colour, silver: float, eye=None, grey_out: float = 0.0):
+def living(lin, how: float, eye=None):
+    """A preserved skin's colours as they are in life: its blue and yellow clear again, the red flush gone from the pale parts."""
+    y = lin @ np.array([.2126, .7152, .0722])
+    red, green, blue = (np.maximum(gaussian_filter(lin[..., k], 9), 1e-3) for k in range(3))     # by the patch: scale by scale it is blotchy
+    cold = N.smoothstep(.86, 1.12, blue / red)
+    gold = N.smoothstep(1.5, 2.6, green / blue) * N.smoothstep(.75, .95, green / red)
+    flush = N.smoothstep(1.02, 1.25, red / green) * N.smoothstep(.08, .25, y)
+    how = how if eye is None else how * N.smoothstep(1.0, 1.15, eye)                 # the eye keeps its own
+    for share, tint in ((.8 * cold * N.smoothstep(.62, .40, y), (.5, 1.3, 2.7)), (.7 * gold, (1.7, 1.35, .08)), (.8 * flush, (.93, 1.0, 1.10))):
+        lin = lin + (y[..., None] * tint - lin) * (share * how)[..., None]
+    return np.clip(lin, 0, .9)
+
+
+def clean(colour, silver: float, eye=None, grey_out: float = 0.0, alive: float = 0.0):
     """Even exposure, no backdrop bleeding into the seams; relief and guanine read from the skin itself; clear eyes again."""
     from aquarium.tools.assets_gltf import image, linear_to_srgb, srgb_to_linear
     lin = srgb_to_linear(np.asarray(colour.convert("RGB"), np.float32) / 255)
@@ -320,6 +334,9 @@ def clean(colour, silver: float, eye=None, grey_out: float = 0.0):
     lin = np.clip(lin * 0.72 / max(np.percentile(y[~void], 98.5) if (~void).any() else 1, 1e-3), 0, 0.9)
     y = lin @ np.array([.2126, .7152, .0722])
     lin = lin + (y[..., None] * [1.0, 0.97, 0.93] - lin) * grey_out
+    if alive:
+        lin = living(lin, alive, eye)
+        y = lin @ np.array([.2126, .7152, .0722])
     detail = np.clip(y / np.maximum(gaussian_filter(y, 10), .01), .4, 1.8)
     gy, gx = np.gradient(gaussian_filter(detail, .8))
     wet = np.zeros_like(y) if eye is None else N.smoothstep(1.02, .92, eye)             # the cornea: smooth and glossy
@@ -400,7 +417,7 @@ def convert(name: str, to: Path | None = None) -> dict:
     look = eyes(v, pick.eye)
     masks = np.stack([wing, (sheet & (look == 0) & (not pick.flat)).astype(float), look, np.ones(len(v))], -1)
     V, F, UV, (NV, C) = split_corners(v, f, uv, n, masks)
-    base, normal, orm = (m.resize((TEXTURE, TEXTURE), 1) for m in clean(colour, pick.silver, eye_texels(v, f, uv, pick.eye, colour.size[0]), pick.grey))
+    base, normal, orm = (m.resize((TEXTURE, TEXTURE), 1) for m in clean(colour, pick.silver, eye_texels(v, f, uv, pick.eye, colour.size[0]), pick.grey, pick.alive))
     out = to / f"{name}.glb" if to else assets() / "fish" / name / f"{name}.glb"
     size = write_glb(out, name, V, F, NV, UV, C, base=base, normal=normal, orm=orm)
     line = sources()["sketchfab"][name]
