@@ -7,3 +7,7 @@ To correct on the way to the shared parts, the first one first:
 2. **They keep level too much.** The film's fish swim tipped up and down by 20 to 50 degrees as they work round the stones, and graze nearly upright.
 3. **The large one turns round slowly close to the glass and the small one slides past it with no notice taken.** At that distance one of them gives way or is chased.
 The next card: one clip of 15 to 20 s of the busiest ordinary view of ONE TV at its real framing, on the shared parts.
+
+## 24 Dec, 20:50: this scene goes into the app soon
+
+The owner wants another couple of scenes in the app soon; this is the second of them, after the open ocean. A builder of its own now puts it together in Unreal (`aq_cichlid.py`, the `cichlid_*.hlsl` shaders, `engine.md`). For the builder of the world and shapes: those files are no longer yours; keep the names of the meshes, maps and roster as exported; get the world's tests green and its step under 6 ms first, polish after; read "For the world's builder" in `engine.md`.

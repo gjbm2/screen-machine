@@ -1,5 +1,7 @@
 # Picking the scenes up again (the keeper's note; newest first)
 
+**First in line since 20:40, 24 Dec (the owner):** two more scenes in the app soon: `open-ocean`, then `cichlid`. Each has a builder putting it together in Unreal; they write "READY FOR A FIRST PUBLISH" in the scene's `engine.md`. Then: the keeper looks at the stills and the clip, puts the record, preset and chooser picture in place, and gives the reef's lead the list for `publish --only`.
+
 **24 Dec, 19:50, running again after the restart.** One builder a scene: `keep/run3.js`, run `wf_bafe1985-7ce` (stages in the script's VIEWS; each builder reads its own notes, so after another stop start the same script again without the finished views). Outside it, taken up again by their ids: open ocean's world `a4100cf9175fd6a0a`, open ocean in Unreal `a4f36a045f1d5b1b0`, bubbles `ad8453066920eafad`. Watchers: `cardwatch.sh`, `memguard.sh <pid of the keeper's claude>`.
 Everything below is how it stood at the restart.
 
