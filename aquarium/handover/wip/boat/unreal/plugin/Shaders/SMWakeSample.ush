@@ -127,43 +127,42 @@ float SMHullBottom(float2 S)
 	return Beam <= 1e-3 || Q >= 1 ? 0 : SMHullDraught(S.x) * pow(max(1 - pow(Q, 2.3), 0), 0.62);
 }
 
-/** Is this point (along, right, up) in the hull, its keel or its rudder? */
-bool SMHullHolds(float3 P)
+/** What a ray sees of the boat. From, Way: in the boat's axes (along, right, up). Soft: how much the picture spreads for each metre, by the
+ *  waves too fine to draw. x: how much of it the hull covers, 0..1; y: metres to it. For the torn double in the surface.
+ *  Keel and rudder are thinner than any step along the ray would be, so they are plates in the middle plane, met exactly. */
+float2 SMHullSeen(float3 From, float3 Way, float Soft)
 {
-	if (P.z > 0)
+	float2 Out = 0;
+	const float T = -From.y / (abs(Way.y) > 1e-4 ? Way.y : 1e-4);
+	if (T > 0 && T < 12)
 	{
-		return abs(P.y) < SMHullBeam(P.x) * (1 + 0.12 * P.z);
+		const float3 P = From + Way * T;
+		const float B = 0.5 / (0.012 + Soft * T);			// one over twice the width of an edge
+		const float2 Keel = saturate(0.5 + B * float2(min(P.x + 2.85, 2.3 - P.x), P.z + 0.30 + 0.30 * (2.3 - P.x) / 4.85));
+		const float2 Rudder = saturate(0.5 + B * float2(min(P.x + 3.12, -2.76 - P.x), P.z + 0.60));
+		Out = float2(max(Keel.x * Keel.y, Rudder.x * Rudder.y) * saturate(0.5 - B * (P.z - 0.30)), T);
 	}
-	if (-P.z < SMHullBottom(P.xy))
-	{
-		return true;
-	}
-	const bool Keel = abs(P.y) < 0.045 && P.x > -2.52 && P.x < 2.3 && -P.z < 0.30 + 0.30 * (2.3 - P.x) / 4.85;
-	const bool Rudder = abs(P.y) < 0.03 && P.x > -3.10 && P.x < -2.76 && P.z > -0.60;
-	return Keel || Rudder;
-}
-
-/** Metres along a ray to the hull, or -1. From, Way: in the boat's axes. Coarse: it is for the torn double in the surface. */
-float SMHullHit(float3 From, float3 Way)
-{
-	const float3 Lo = float3(-3.12, -0.95, -0.62), Hi = float3(2.82, 0.95, 0.30);
+	// the hull's body: how deep the ray gets into it, at the deepest
+	const float3 Lo = float3(-2.8, -0.95, -0.36), Hi = float3(2.8, 0.95, 0.30);
 	const float3 In = 1 / select(abs(Way) > 1e-5, Way, 1e-5);
-	const float3 A = (Lo - From) * In, B = (Hi - From) * In;
-	const float T0 = max(max(min(A.x, B.x), max(min(A.y, B.y), min(A.z, B.z))), 0), T1 = min(max(A.x, B.x), min(max(A.y, B.y), max(A.z, B.z)));
-	if (T1 <= T0)
+	const float3 A = (Lo - From) * In, C = (Hi - From) * In;
+	const float T0 = max(max(min(A.x, C.x), max(min(A.y, C.y), min(A.z, C.z))), 0), T1 = min(max(A.x, C.x), min(max(A.y, C.y), max(A.z, C.z)));
+	if (T1 > T0)
 	{
-		return -1;
-	}
-	const int Steps = 20;
-	for (int I = 0; I < Steps; ++I)
-	{
-		const float T = lerp(T0, T1, (I + 0.5) / Steps);
-		if (SMHullHolds(From + Way * T))
+		float Deep = -1, At = T1;
+		for (int I = 0; I < 14; ++I)
 		{
-			return T;
+			const float S = lerp(T0, T1, (I + 0.5) / 14);
+			const float3 P = From + Way * S;
+			const float In2 = min(SMHullBottom(P.xy) + P.z, 0.95 - abs(P.y));
+			At = Deep <= 0 && In2 > 0 ? S : At;
+			Deep = max(Deep, SMHullBottom(P.xy) > 0 ? In2 : -1);
 		}
+		const float B = 0.5 / (0.012 + Soft * At), End = From.x + Way.x * At;
+		const float Body = saturate(0.5 + B * Deep) * saturate(B * min(End + 2.8, 2.8 - End));
+		Out = Body > Out.x ? float2(Body, At) : Out;
 	}
-	return -1;
+	return Out;
 }
 
 /** The share of the daylight from above that the boat keeps off a point in the water: half of it the sun, half the sky's window.

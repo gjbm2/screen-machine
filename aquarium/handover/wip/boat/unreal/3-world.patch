@@ -20,7 +20,7 @@
          def start(name):
 --- a/aquarium/service/tests/test_small_animals.py
 +++ b/aquarium/service/tests/test_small_animals.py
-@@ -33,7 +33,7 @@
+@@ -34,7 +34,7 @@
  
  def test_a_scene_without_them_has_none():
      for s in (settled.load("", 1), settled.nobody(1)):
@@ -40,7 +40,7 @@
      assert seen["rock"] > 0
      assert seen["glass"] <= -0.3 + 1e-6
      assert seen["top"] < w.terrain.surface_y
-@@ -396,6 +396,7 @@
+@@ -413,6 +413,7 @@
      def __init__(self, seed):
          self.t, self.rng, self.passes, self.log = 0.0, np.random.default_rng(seed), [], []
          self.night = SimpleNamespace(level=0.0, visits=dict.fromkeys(EVENTS, 1))
@@ -143,7 +143,7 @@
  from aquarium.service.world.firegoby import FireGobies
  from aquarium.service.world.moray import Moray
  from aquarium.service.world.treeworm import Treeworms
-@@ -94,12 +95,14 @@
+@@ -96,12 +97,14 @@
      taken = spots([moray, worms])
      watchmen = Watchmen.load(scene_dir, seed, night, windows if w else None, ground, taken)
      gobies = FireGobies.load(scene_dir, seed, night, w, np.concatenate([taken, watchmen.spots()]))
@@ -190,7 +190,7 @@
          self.spots = settled.spots(self.settled[1:])        # taken, besides the anemones' places
          self.guests = self.cast.column("controller") == "anemone"
          self.sharks = self.cast.slots("reef_shark")
-@@ -104,7 +104,8 @@
+@@ -108,7 +108,8 @@
      def report(self) -> dict:
          a = self.animals
          return {"in_view": int((a.active & self.windows.sees(a.pos, 0.0)).sum()), "active": int(a.active.sum()),

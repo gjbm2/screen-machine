@@ -19,9 +19,10 @@ static TAutoConsoleVariable<int32> CVarWake(TEXT("sm.Wake"), 1, TEXT("0: a boat 
 
 static TAutoConsoleVariable<FString> CVarBoat(TEXT("sm.Wake.Boat"), TEXT(""), TEXT("x y yaw rps: a boat there (m into the scene, m to the right, degrees, propeller's turns a second) without the service, for tests; colons do for the spaces. Empty: none"));
 
-static constexpr int32 ParcelCount = 131072;		// a power of two; some 9000 a second at first and half that later; the oldest go first, after 20 s or more
+static constexpr int32 ParcelCount = 262144;		// a power of two; some 14,000 a second at first and 10,000 later; the oldest go first, after 20 s or more
 static constexpr int32 WashLevels = 5, WashSlices = 4, WashModes = 24;
-static constexpr int32 ShadeWidth = SMWake::WashWidth / 4, ShadeRows = SMWake::WashHeight / 4 + 1;
+static constexpr int32 BodyWidth = SMWake::WashWidth / 2, BodyHeight = SMWake::WashHeight / 2;	// the parcels are gathered at half the picture's size; the grain is not
+static constexpr int32 ShadeWidth = BodyWidth / 4, ShadeRows = BodyHeight / 4 + 1;
 static constexpr float MapM = 25.6f;			// SMWakeSample.ush
 static constexpr float LingersFor = 50.f;		// s after the boat has gone: its last waves and bubbles
 
@@ -214,6 +215,7 @@ class FSMWakeParcelsCS : public FWakeShader
 		SHADER_PARAMETER_RDG_BUFFER_SRV(StructuredBuffer<float4>, Ride)
 		SHADER_PARAMETER_RDG_BUFFER_UAV(RWStructuredBuffer<FParcel>, Parcels)
 		SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<uint>, Splat)
+		SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<uint>, Grain)
 	END_SHADER_PARAMETER_STRUCT()
 };
 IMPLEMENT_GLOBAL_SHADER(FSMWakeParcelsCS, "/Plugin/SMAquarium/Private/SMWake.usf", "ParcelsCS", SF_Compute);
@@ -253,6 +255,7 @@ class FSMWakeMarchCS : public FWakeShader
 	WAKE_PASS(MARCH)
 	BEGIN_SHADER_PARAMETER_STRUCT(FParameters, )
 		SHADER_PARAMETER_RDG_TEXTURE(Texture2DArray<float>, Gathered)
+		SHADER_PARAMETER_RDG_TEXTURE(Texture2D<uint>, Grain)
 		SHADER_PARAMETER_RDG_TEXTURE(Texture2DArray<float>, Shade)
 		SHADER_PARAMETER_SAMPLER(SamplerState, ShadeSampler)
 		SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2DArray<float4>, OutWash)
@@ -384,8 +387,8 @@ SMWake::FMoment SMWake::Move(float Dt, bool bJump)
 		Helm.Gust = FMath::Clamp(Helm.Gust, -2.f, 2.f);
 		const FVector3f Push3(Helm.Normal(), Helm.Normal(), Helm.Normal());
 		M.JetGust = M.JetGust * (1.f - FMath::Min(All / 0.35f, 1.f)) + Push3 * FMath::Sqrt(2.f * All / 0.35f);
-		const float Settled = M.OnFor < 4.f ? 1.f : FMath::Max(0.5f, 1.f - (M.OnFor - 4.f) / 8.f);
-		Helm.Owed += 9000.f * FMath::Min(M.OnFor / 1.2f, 1.f) * Settled * FMath::Exp(Helm.Gust - 0.15f) * All;
+		const float Settled = M.OnFor < 4.f ? 1.f : FMath::Max(0.7f, 1.f - (M.OnFor - 4.f) / 12.f);
+		Helm.Owed += 14000.f * FMath::Min(M.OnFor / 1.2f, 1.f) * Settled * FMath::Exp(Helm.Gust - 0.15f) * All;
 		M.EmitFrom = (M.EmitFrom + Helm.Last.EmitCount) % ParcelCount;
 		M.EmitCount = uint32(FMath::Clamp(FMath::FloorToInt(Helm.Owed), 0, 4096));
 		Helm.Owed -= FMath::FloorToFloat(Helm.Owed);
@@ -473,12 +476,14 @@ static void AddWakeFft(FRDGBuilder& Graph, FGlobalShaderMap* Shaders, FRDGBuffer
 static FRDGTextureRef AddWash(FRDGBuilder& Graph, FGlobalShaderMap* Shaders, const SMWake::FMoment& M, const FSMWakeBoat& Boat, FRDGBufferRef Ride, FRDGTextureRef Wash)
 {
 	RDG_EVENT_SCOPE_STAT(Graph, SMWakeWash, "Wash");
-	const FIntPoint Size(SMWake::WashWidth, SMWake::WashHeight);
+	const FIntPoint Size(BodyWidth, BodyHeight), Picture(SMWake::WashWidth, SMWake::WashHeight);
 	const FRDGBufferRef Parcels = Take(Graph, Kept.Parcels, M.bFresh, 48, ParcelCount, TEXT("SM.Wake.Parcels"));
 	const FRDGTextureRef Splat = Graph.CreateTexture(FRDGTextureDesc::Create2D(FIntPoint(Size.X, (Size.Y + Size.Y / 2) * WashSlices), PF_R32_UINT, FClearValueBinding::None,
 		TexCreate_UAV | TexCreate_ShaderResource), TEXT("SM.Wake.Splat"));
-	const FRDGTextureUAVRef SplatUAV = Graph.CreateUAV(Splat);
+	const FRDGTextureRef Grain = Graph.CreateTexture(FRDGTextureDesc::Create2D(Picture, PF_R32_UINT, FClearValueBinding::None, TexCreate_UAV | TexCreate_ShaderResource), TEXT("SM.Wake.Grain"));
+	const FRDGTextureUAVRef SplatUAV = Graph.CreateUAV(Splat), GrainUAV = Graph.CreateUAV(Grain);
 	AddClearUAVPass(Graph, SplatUAV, 0u);
+	AddClearUAVPass(Graph, GrainUAV, 0u);
 	{
 		auto* Pass = Graph.AllocParameters<FSMWakeParcelsCS::FParameters>();
 		Pass->Boat = Boat;
@@ -502,6 +507,7 @@ static FRDGTextureRef AddWash(FRDGBuilder& Graph, FGlobalShaderMap* Shaders, con
 		Pass->Ride = Graph.CreateSRV(Ride);
 		Pass->Parcels = Graph.CreateUAV(Parcels);
 		Pass->Splat = SplatUAV;
+		Pass->Grain = GrainUAV;
 		FComputeShaderUtils::AddPass(Graph, RDG_EVENT_NAME("Parcels"), TShaderMapRef<FSMWakeParcelsCS>(Shaders), Pass, FIntVector(ParcelCount / 64, 1, 1));
 	}
 	const auto Smooth = TStaticSamplerState<SF_Bilinear, AM_Clamp, AM_Clamp, AM_Clamp>::GetRHI();
@@ -534,10 +540,11 @@ static FRDGTextureRef AddWash(FRDGBuilder& Graph, FGlobalShaderMap* Shaders, con
 	}
 	auto* Pass = Graph.AllocParameters<FSMWakeMarchCS::FParameters>();
 	Pass->Gathered = Wider;
+	Pass->Grain = Grain;
 	Pass->Shade = Shade;
 	Pass->ShadeSampler = Smooth;
 	Pass->OutWash = Graph.CreateUAV(Wash);
-	FComputeShaderUtils::AddPass(Graph, RDG_EVENT_NAME("March"), TShaderMapRef<FSMWakeMarchCS>(Shaders), Pass, FIntVector(Size.X / 8, Size.Y / 8, 1));
+	FComputeShaderUtils::AddPass(Graph, RDG_EVENT_NAME("March"), TShaderMapRef<FSMWakeMarchCS>(Shaders), Pass, FIntVector(Picture.X / 8, Picture.Y / 8, 1));
 	AddWakeMips(Graph, Shaders, Wash, 1);
 	return Shade;
 }

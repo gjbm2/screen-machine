@@ -13,9 +13,9 @@ S.ADAPTER=1
 log=S.engine('AquariumBoat',[f'sm.Sea.Dump {win(out)} 60 0.033333 {round(secs*30)} last','quit'],['sm.Wake.Boat=6.1:5:84:9'],[],'boat',card)
 for l in log.splitlines():
     if 'SM.Wake' in l or 'SMWake' in l or 'Assertion' in l or 'Unable to' in l: print('  ',l[-300:])
-k=np.fromfile(out/'wake.bin',np.float16).astype(np.float32).reshape(3,256,256,4); w=np.fromfile(out/'wash.bin',np.float16).astype(np.float32).reshape(192,2048,4)
+k=np.fromfile(out/'wake.bin',np.float16).astype(np.float32).reshape(3,256,256,4); w=np.fromfile(out/'wash.bin',np.float16).astype(np.float32).reshape(384,4096,4)
 print('finite',np.isfinite(k).all(),np.isfinite(w).all()); print('pose rows',k[2,0,:5].round(3).tolist())
 print('wave height %.3f to %.3f m, smoothness up to %.2f, bubbles over a cell up to %.2f'%(k[0,...,0].min(),k[0,...,0].max(),k[0,...,3].max(),k[1,...,2].max()))
 print('wash cover: mean %.4f, most %.2f; rows with any %d'%(w[...,0].mean(),w[...,0].max(),(w[...,0].max(1)>.02).sum()))
 np.save(out/'wash.npy',w); np.save(out/'wake.npy',k)
-Image.fromarray(np.uint8(np.clip(w[:,:900,:3],0,1)*255)).save(out/'wash.png'); Image.fromarray(np.uint8(np.clip(np.stack([k[0,...,0]*4+.5,k[0,...,3],k[1,...,2]/3],-1),0,1)*255)).save(out/'wake.png')
+Image.fromarray(np.uint8(np.clip(w[:,:1800,:3],0,1)*255)).save(out/'wash.png'); Image.fromarray(np.uint8(np.clip(np.stack([k[0,...,0]*4+.5,k[0,...,3],k[1,...,2]/3],-1),0,1)*255)).save(out/'wake.png')

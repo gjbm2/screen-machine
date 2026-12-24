@@ -1,4 +1,6 @@
 """The fishing boat (world/boat.py): nothing passes through its wood, whoever steers the fish, and nobody is flung about for it."""
+import pickle
+
 import numpy as np
 import pytest
 
@@ -90,3 +92,18 @@ def test_a_push_is_not_forgotten():
 def test_no_boat_nothing_moves():
     w = World(None, 5, terrain=stand_in())
     assert w.boat.state == AWAY and not w.event("boat") and len(w.boat.threat()) == 0 and ROOM_M > 0
+
+
+def test_a_world_read_back_in_the_middle_of_a_visit_goes_on_the_same():
+    """world/saved.py: the boat is one of settled.py's and w.boat too, and stays one and the same."""
+    w = World(None, 5, terrain=stand_in())
+    moor(w, np.array([0.0, w.terrain.surface_y, -6.2]), LEAVING)
+    for _ in range(60):
+        w.step()
+    a, b = (pickle.loads(pickle.dumps(w, 5)) for _ in range(2))
+    assert a.boat is not w.boat and any(s is a.boat for s in a.settled)
+    b.warm()                                                # moves nothing
+    for k in range(120):
+        a.step(), b.step(), w.step()
+        assert a.message(k, k * DT) == b.message(k, k * DT) == w.message(k, k * DT)
+    assert a.boat.v > 0.5

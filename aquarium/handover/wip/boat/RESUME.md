@@ -6,6 +6,13 @@ Offline: `wash.py` (the shader's arithmetic, line for line), `wtest.py` (the was
 
 `S` = `/tmp/claude-1000/s/275215689325/scratchpad/boat2` (a reboot clears it; the scripts here are the copy that counts, the rest can be made again; the approved clip is in `S/../boat/`).
 
+## Evening of 24 Dec, from 18:20 (the lead's word: carry on; the driver is healthy)
+Patches refitted to the tree of 18:20 (World.warm, saved.py). Without an engine, done 18:45:
+- **Fault 2 (dark blocky patch over the stern)**: its double was looked for in steps of 10 to 15 cm, but keel and rudder are 6 to 9 cm thick, so it was hit or miss. They are plates met exactly now, the body by its depth, all edges as soft as the unseen ripples make them (`SMHullSeen`).
+- **Fault 3 (dark gap, dotted line)**: the line was a slit one pixel wide between sternpost and rudder, with bright water behind: closed in `mesh.py`, new `boat.glb`. The gap was a trough between two lumps of wash: they form later now.
+- **Fault 4 (puffs)**: `churn.md`, version R.
+All shaders compile. **Not seen in the engine yet.** Jobs that take over 15 minutes when the PC is full: the C++ build (`build5.sh`; 1 to 25 min).
+
 ## Now (24 Dec, 17:45): stopped on the lead's word, no engine on either card until the lead says so
 The engine has drawn the boat, in a project of its own (`AquariumBoat`, P4000). Nothing of it is in the working tree, the shared project or the live service. The owner has not seen it. `stills/` has what there is, 11 stills of one run in small.
 

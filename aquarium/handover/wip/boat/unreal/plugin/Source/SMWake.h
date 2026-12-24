@@ -10,7 +10,7 @@ class FGlobalShaderMap;
 namespace SMWake
 {
 	constexpr int32 Size = 256;							// points a side of the wave map (SMWake.usf)
-	constexpr int32 WashWidth = 2048, WashHeight = 192;	// pixels of the wash's picture, 1.4 cm each
+	constexpr int32 WashWidth = 4096, WashHeight = 384;	// pixels of the wash's picture, 7 mm each
 
 	/** Where the service has it now, in Unreal's axes, metres. Rps: the propeller's turns a second. */
 	struct FBoat

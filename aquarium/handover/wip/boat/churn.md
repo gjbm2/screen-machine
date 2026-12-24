@@ -34,4 +34,11 @@ The owner on the offline clip (24 Dec, 09:24): "Propellers cause more turbulence
 - `rate.py` (on the third version): how much of the wash's brightness is still the same a moment later, coarse detail measured in propeller widths. Film: 0.46 after 0.2 s, about one turn of its propeller (15.75 blades a second pass; read as 4 or 5 turns a second, if the camera does not deceive).
   Ours: about 0.25 after a turn (0.11 s). So ours is livelier than the film, turn for turn. The film's boat goes astern and its scale is unknown: a check that the pace is right within a factor of two, no more.
 
+- **Evening, version R** (`wtest.py`; the engine's first stills had read as round puffs). The cause was the drawing, not the motion: one point of the wash's picture was 1.4 cm, three and a half pixels of a 1080 screen, with a blur on top, and parcels were discs up to 20 cm wide.
+  Nothing finer than about 14 pixels could show, and what makes the films violent is fine: single bubbles, shreds, streaks. Now:
+  - **grain**: every parcel also leaves a point of 7 mm, drawn out over its own way in half a sixtieth of a second, in a layer twice as fine; single bubbles are nothing but that;
+  - parcels a quarter narrower, half as many again (14,000 a second, 262,144 kept), eddies a tenth stronger; **what is thin counts as clear water**, so folds have edges;
+  - **each fold has its own light**: brighter where there is less bubble 4 cm above it, duller where there is more; bubbles in front catch the light;
+  - **at the blades it is solid**, lumps form over the first 80 cm (a trough between two lumps right at the rudder was the dark gap in the engine's still); the blades' coil is irregular.
+
 Clip, 10 s from half a second after the engine starts, 960 x 540, 15 frames a second: `C:\Users\Greg\sm-aquarium\renders\clips\boat_wash3.mp4` (the approved one is `boat_clip2.mp4` beside it).

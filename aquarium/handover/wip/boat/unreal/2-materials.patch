@@ -248,7 +248,7 @@
 +	if (t > 0 && t < 14) {
 +		float3 at = from + td * t;
 +		float along = dot(at.xy - boat.TrailAt, boat.TrailAhead);
-+		float3 wash = SMWashAt(SeaWash, SeaWashSampler, float2(along, at.z), 1);
++		float3 wash = SMWashAt(SeaWash, SeaWashSampler, float2(along, at.z), 2);
 +		wash *= smoothstep(0.1, 1.0, dot(boat.At - boat.TrailAt, boat.TrailAhead) + SM_BOAT_SHAFT.x - along);          // its double comes up behind the stern, not on a line
 +		mirror = lerp(mirror, lerp(aq.veil(td), SMWashLight(wash, SunColor.rgb * Sun.w, Sky.rgb * Sky.w), exp(-float3(@SIGMA@) * t)), 0.8 * wash.x);
 +	}
@@ -256,9 +256,9 @@
 +		float2 at = SMWakeLocal(boat, from.xy);
 +		float3 bd = float3(dot(td.xy, boat.Ahead), dot(td.xy, float2(-boat.Ahead.y, boat.Ahead.x)), 0);
 +		bd.z = td.z - boat.Pitch * bd.x - boat.Roll * bd.y;
-+		float hull = SMHullHit(float3(at, min(from.z, 0.3) - 0.004 - SMWakeDeck(boat, at)), bd);
++		float2 hull = SMHullSeen(float3(at, min(from.z, 0.3) - 0.004 - SMWakeDeck(boat, at)), bd, 0.03 + min(sigma, 0.15));
 +		// its paint in its own shade, on average (wip/boat: the baked light times the texture)
-+		mirror = hull < 0 ? mirror : lerp(aq.veil(td), float3(0.018, 0.038, 0.050) * Sky.rgb * Sky.w, exp(-float3(@SIGMA@) * hull));
++		mirror = lerp(mirror, lerp(aq.veil(td), float3(0.018, 0.038, 0.050) * Sky.rgb * Sky.w, exp(-float3(@SIGMA@) * hull.y)), hull.x);
 +	}
 +}
  

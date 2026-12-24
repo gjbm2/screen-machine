@@ -87,7 +87,7 @@ for t in np.linspace(0,1,22)[1:]:
 for t in np.linspace(0,1,8)[1:]: loops.append(bar((2.875+0.13*t,0.02+0.68*t),(-1,0.19),0.048,0.13,0.014))
 loft(loops,'keel',keeluv)
 box=lambda s0,s1,z0,z1,w,n=6:[bar((s,z0),(0,1),w,z1-z0,0.008) for s in np.linspace(s0,s1,n)]
-loft([bar((-2.803,z),(1,0),0.070,0.052,0.012) for z in np.linspace(-0.625,0.45,24)],'keel',keeluv)       # sternpost
+loft([bar((-2.824,z),(1,0),0.070,0.073,0.012) for z in np.linspace(-0.625,0.45,24)],'keel',keeluv)       # sternpost: into the rudder's edge, or a slit of bright water shows between them
 loft(box(-2.76,-2.50,-0.625,-0.578,0.066),'keel',keeluv)                                                # the heel under the propeller
 loft([bar((s,-0.15-0.9*max(0,s+2.66)**1.0+0.0),(0,1),0.070,0.10,0.010) for s in np.linspace(-2.77,-2.50,8)],'keel',keeluv)
 ring=lambda s,R,z=-0.37,n=14:np.stack([np.full(n,s),R*np.cos(np.arange(n)*2*np.pi/n),z+R*np.sin(np.arange(n)*2*np.pi/n)],-1)
