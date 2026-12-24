@@ -517,7 +517,7 @@ class TransitionLayer(Layer):
 
 DIP_OUT_S = 0.6             # the old scene's fade to black
 DIP_UP_S = 1.2              # the new scene's fade up
-DIP_SETTLE_S = (0.25, 2.5)  # the new scene runs unseen at least / at most this long before it fades up
+DIP_SETTLE_S = (0.25, 1.5)  # the new scene runs unseen at least / at most this long before it fades up
 
 
 class BlackoutLayer(Layer):

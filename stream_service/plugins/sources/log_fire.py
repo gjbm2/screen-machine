@@ -7681,6 +7681,66 @@ def _build_ahead(ctx) -> None:
     threading.Thread(target=run, name="log_fire-build", daemon=True).start()
 
 
+# Piles laid beforehand: fireplace -> [(seed, its logs at rest)].  Laying a fire (each log lowered on and left to roll
+# to rest) is 3-8 s of the 5-10 s a fire takes to set up, and between two fires the screen is black for all of it
+# (layers.DarkSwitchLayer).  So once a fire is burning, one lay of each fireplace is made ready in the background,
+# one at a time at the lowest priority; each is used once, so a fire is still laid anew every time it is lit.
+_LAID: dict[str, list] = {}
+_LAYING = threading.Lock()
+LAY_AHEAD_WAIT_S = 12.0     # after a fire is set up: its switch is over and its first seconds are done
+LAY_STILL_M = 0.004         # put back as it lay, no log of it moves more than this: at rest
+
+
+def _new_pile(fp: dict):
+    return make_pile(fp["slots"], back_z=fp["pile_back"], planes=fp["planes"], feed=fp.get("feed"))
+
+
+def _lay_pile(fp: dict, seed: int, laid: Any = None, low: bool = False):
+    """The fireplace's pile, laid by `seed` and come to rest; or put back as it lay (`laid`: its logs at rest)."""
+    pile = _new_pile(fp)
+    if low and getattr(pile, "_p", None) is not None:
+        os.setpriority(os.PRIO_PROCESS, pile._p.pid, 19)
+    if laid is None:
+        for j, g in enumerate(build_pile(seed, fp["name"])):
+            pile.lay(j, g)
+            pile.settle(6.0)
+        return pile
+    for j, g in enumerate(laid):
+        if g[7] > 0:
+            pile.put(j, g)
+    pile.settle(6.0 if low else 0.0)
+    return pile
+
+
+def _lay_ahead() -> None:
+    def run():
+        if not _LAYING.acquire(blocking=False):
+            return
+        try:
+            time.sleep(LAY_AHEAD_WAIT_S)
+            for name in FIREPLACES:
+                if _LAID.get(name):
+                    continue
+                fp, seed = fireplace(name), secrets.randbits(30)
+                pile = _lay_pile(fp, seed, low=True)
+                rest = pile.poses()
+                pile.close()
+                for _ in range(4):                       # (put back it wakes, and may creep: until it does not)
+                    pile = _lay_pile(fp, seed, rest, low=True)
+                    was, rest = rest, pile.poses()
+                    pile.close()
+                    if np.abs(rest[:, :3] - was[:, :3]).max() < LAY_STILL_M:
+                        break
+                _LAID.setdefault(name, []).append((seed, rest))
+                time.sleep(1.0)
+        except Exception:
+            log.exception("log_fire: laying the next fires ahead failed (they are laid when lit)")
+        finally:
+            _LAYING.release()
+
+    threading.Thread(target=run, name="log_fire-lay", daemon=True).start()
+
+
 def fireplace(name: str) -> dict:
     """A style's entry made ready for the scene: its framing, what the pile rests on and against, what follows
     for the air, and the block of numbers the kernels draw the place from (CP[FP_AT:])."""
@@ -8121,8 +8181,13 @@ class LogFire(Source):
         w, h = self.w, self.h
         seed = int(params["seed"])
         screen = getattr(ctx, "screen", None)
+        laid = None
         if seed < 0:                                 # a new fire every time it is lit (owner, 22 Dec)
             seed = secrets.randbits(30)
+            ready = _LAID.get(fireplace(params.get("style", DEFAULT_STYLE))["name"])
+            if ready:                                # (one laid beforehand: _lay_ahead)
+                seed, laid = ready.pop()
+            _lay_ahead()
         elif screen:                                 # two TVs in one room: each its own pile and its own flames
             seed = (seed + zlib.crc32(str(screen).encode())) % (1 << 30)
         self.seed = seed
@@ -8252,14 +8317,10 @@ class LogFire(Source):
         # The pile is rigid bodies (plugins/_lib/logpile.py): laid as a person lays a fire, each log lowered onto
         # the last and left to find its rest, and from then on whatever the fire does to it (a log thins, one is
         # spent and gone, a new one goes on) the rest sink, tip, roll and come to rest as wood does.
-        built = build_pile(seed, fp["name"])
         if getattr(self, "pile", None) is not None:      # a change of fireplace sets up again: the old pile's process goes
             self.pile.close()
         # (in a process of its own: see logpile.py; the planes are a grate's sides and bars, the fire-dogs' height)
-        self.pile = make_pile(MAX_LOGS, back_z=fp["pile_back"], planes=fp["planes"], feed=fp.get("feed"))
-        for j in range(len(built)):
-            self.pile.lay(j, built[j])
-            self.pile.settle(6.0)
+        self.pile = _lay_pile(fp, seed, laid)
         logs = self.pile.poses().astype(np.float32)      # every slot, the empty ones with no radius
         self.logs_h = logs
         self.logs = cp.asarray(logs.reshape(-1))
