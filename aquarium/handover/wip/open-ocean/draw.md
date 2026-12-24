@@ -1,10 +1,10 @@
 # The open ocean: the fish and what thousands of them cost to draw (part "draw")
 
-**10,000 sardines of 18 cm, filling the window as in the owner's picture, cost 1.4 ms of the Quadro P4000 at 1920 x 1080 and 1.7 ms at 2560 x 1440 (drawn at 50 per cent); 20,000 cost 2.8 and 3.2 ms.** At 67 per cent: 1.9 and 2.3; 3.7 and 4.3.
-On the RTX 4060 that shows it live that should be a half to a quarter of it (the only pairs of times we have are the log fire's: 2.2 to 4 times faster): **about 0.5 to 0.8 ms a window for 10,000.** Not measured there.
+**10,000 sardines of 18 cm, filling the window as in the owner's picture, cost 0.6 ms of the Quadro P4000, at 1920 x 1080 and at 2560 x 1440 alike (drawn at 50 per cent); 20,000 cost 1.2 ms.** (Without the levels of detail, or with a mesh a metre long: 1.4 to 1.9 and 2.8 to 3.6.)
+On the RTX 4060 that shows it live it should be less than half of that (the only pairs of times we have are the log fire's: 2.2 to 4 times faster): **some 0.2 to 0.3 ms a window for 10,000.** Not measured there.
 **The card is not the limit; the processor is.** 10,000 moving fish take about 2.3 ms of Unreal's main thread each frame, 20,000 about 4, once for both windows (below). So: draw 10,000 without a second thought; 20,000 fits a frame of 16.7 ms, but split the plug-in's loop first.
-Quality: near (221 triangles) and far look the same school; the flash is a whole flank, five times brighter, about 0.3 s long. Seen in two stills of 10,000 at 2560 x 1440 beside the owner's picture: the same kind of picture.
-The machine was full while this was timed (the owner's rule of 24 Dec): these are comparisons within one run, put to one clock, not a benchmark. They came out the same twice (1.39 and 1.37).
+Quality: 221, 48 and 14 triangles by distance, and the change cannot be seen side by side; the flash is a whole flank, five times brighter, about 0.3 s long. Seen in three stills of 10,000 at 2560 x 1440 beside the owner's picture: the same kind of picture.
+The machine was full while this was timed (the owner's rule of 24 Dec): these are comparisons within one run, put to one clock, not a benchmark. They came out the same twice (0.61 and 0.54; 1.39 and 1.37).
 
 Begun 24 Dec 2026, 10:55, by the "draw" builder of "Aquarium scenes grind planning". How a world uses it: `aquarium/handover/platform/open-ocean-draw.md`.
 Files: `tools/open_ocean_fish.py` (shape, look, pictures without Unreal), `tools/open_ocean_cost.py` (dry run, the timing, the plug-in's loop imitated),
@@ -39,22 +39,26 @@ A flash is broad: rolling 28 degrees takes a whole flank from 0.24 to 1.2 of a w
 ## The graphics card
 
 The build session draws on the **Quadro P4000** (adapter 1). Each trial is the same picture with and without fish, in one run, 30 frames after 14 to settle, the engine's own profiler (`open_ocean_cost`, tables by `read`). A plain sea, no Lumen, no lamps, no shadow.
-The card's clock wandered by up to 1.7 between trials, so all are put to one clock by the upscaler's own time. ms for the fish alone:
+The card's clock wandered by up to 2.5 between trials, so all are put to one clock by the upscaler's own time. ms for the fish alone:
 
 | Fish | 1080, 50 % | 1080, 67 % | 1440, 50 % | 1440, 67 % |
 |---|---|---|---|---|
-| 5,000 | 0.6 | 1.0 | 1.0 | 1.2 |
-| 10,000 | 1.4 | 1.9 | 1.7 | 2.3 |
-| 20,000 | 2.8 | 3.7 | 3.2 | 4.3 |
+| **5,000, three levels** | 0.3 | 0.4 | | |
+| **10,000, three levels** | 0.6 | 0.7 | 0.65 | |
+| **20,000, three levels** | 1.15 | 1.1 | 1.25 | |
+| 5,000, all at the finest | 0.6 | 1.0 | 1.0 | 1.2 |
+| 10,000, all at the finest | 1.4 to 1.7 | 1.9 | 1.7 to 1.9 | 2.3 |
+| 20,000, all at the finest | 2.8 to 3.2 | 3.7 | 3.2 to 3.6 | 4.3 |
 | 10,000 as Nanite | 1.4 | 2.4 | | |
 | 20,000 as Nanite | 2.2 | 3.4 | 3.5 | 5.7 |
-| the picture without fish, all of it | 6.2 | 8.9 | 10.3 | 13.7 |
+| the picture without fish, all of it | 6.2 to 7.5 | 8.9 | 10.9 | 14.0 |
 
-- Four times the pixels (1080 at 50 to 1440 at 67: 3.2 times) cost only half as much again: most of it is the fish themselves, their corners and triangles, not their pixels.
-- Four tenths of it is the engine's second drawing of everything that moves (its velocity, for the upscaler). `r.VelocityOutputPass=1` would write it while drawing the colour; that is a setting of the whole project and was not tried.
+- **Levels of detail save two thirds, but only on a mesh of true size.** The engine offers a school the levels that an instance of scale 1 would need (SceneManagement.cpp:1167, "todo: ... take into account maximum and minimum instance scale"), and then the card picks among those for each fish.
+  Our fish are metre-long meshes made small, so it offers them nothing but the finest: the first two runs showed levels and no levels at the same price. `SM_OpenOcean_Sardine18` is 18 cm long and is worn at a scale near 1. (A film also forces the finest unless `use_lod_zero` is off.)
+- Three times the pixels cost only half as much again at the finest, and almost nothing with levels: the price is in the triangles, not in the pixels.
+- Nearly half of it is the engine's second drawing of everything that moves (its velocity, for the upscaler). `r.VelocityOutputPass=1` would write it while drawing the colour; that is a setting of the whole project and was not tried.
 - One mesh, one component. Three meshes for three distances would need the plug-in to move fish between them, and gains nothing: the engine picks the level for each fish on the card.
-- Nanite is no better at these sizes, and worse the more pixels there are. Plain triangles.
-- **Levels of detail: LEVELS**
+- Nanite costs two to five times the plain mesh with levels. Plain triangles.
 
 ## The processor: what the plug-in's way costs
 
@@ -68,7 +72,7 @@ and `SetCustomData` for all; the renderer then copies all of it to the card. Imi
 | 20,000 | 1.08 | 0.52 | 1.18 | 2.8 |
 | 40,000 | 2.84 | 2.16 | 3.77 | 8.8 |
 
-It is an imitation, and it leaves out the engine's own bookkeeping. **The engine itself, measured** in the same runs (every fish placed again each frame through `BatchUpdateInstancesTransforms`, less the same school standing still), ms a frame:
+It is an imitation, and it leaves out the engine's own bookkeeping. **The engine itself, measured** in the same runs (every fish placed again each frame through `BatchUpdateInstancesTransforms`, less the same school standing still), ms a frame; "with our loop" adds the imitation's 0.56 and 1.08:
 
 | Moving fish | Main thread: the call | Main thread: end of frame (gathering the changes) | Main thread with our loop | Other threads: culling |
 |---|---|---|---|---|
@@ -80,11 +84,11 @@ All of it is done once for both windows of one process.
 
 **Proposal for the plug-in (nothing there has been changed).** Up to about 10,000 fish: leave it. Beyond, in this order:
 
-1. **Split our loop over cores**: `ParallelFor` over I in blocks of 1,024. Every fish touches only its own row of Now, Before and Floats; `Passed` is only read. The seed's skip in `Keep` and the cut at the end stay as they are. Ten lines; takes about 0.4 ms off 10,000 and 0.9 off 20,000.
+1. **Split our loop over cores**: `ParallelFor` over I in blocks of 1,024. Every fish touches only its own row of Now, Before and Floats; `Passed` is only read. The seed's skip in `Keep` and the cut at the end stay as they are. Ten lines; should take about 0.4 ms off 10,000 and 0.9 off 20,000 (by the imitation; not tried).
    While there: `Passed.ContainsByPredicate` for each fish reads another record per tick passed; ask it once a snapshot instead (does any fish of this pool jump?) and skip the loop when none does.
-2. **Several components, one a block of 5,000**, each posed by its own task: the engine gathers each component's changes as a job of its own, so its end-of-frame part is spread too (to be measured: the trials here had 2 components for 10,000 and 3 for 20,000). The roster already splits by variant (`_v1` ...); this would be the same split by index. More draw calls (three a component), nothing else.
+2. **Several components, one a block of 5,000**, each posed by its own task: the engine should then gather each component's changes separately, so that its end-of-frame part can be spread too (I have not checked that in its source nor measured it: the trials here had 2 components for 10,000 and 3 for 20,000). The roster already splits by variant (`_v1` ...); this would be the same split by index. More draw calls (three a component), nothing else.
 3. **A compute shader writes the instances.** The engine has the way in: `FSceneInterface::UpdatePrimitiveInstancesFromCompute(Primitive, FGPUSceneWriteDelegate&&)` (SceneInterface.h:610, Renderer/Public/GPUSceneWriter.h), which hands over the read-write buffers of instance data and custom data.
-   Upload the two last 32-byte records of each fish (20,000: 1.3 MB a tick, not a frame) and let the shader blend them, now and before. Then neither our loop nor the engine's end of frame touches a fish. Two or three days of care: the bounds must be given by hand and Before must be right, or the smoothing smears. Worth it past 20,000 fish, or if the main thread runs short.
+   Upload the two last 32-byte records of each fish (20,000: 1.3 MB a tick, not a frame) and let the shader blend them, now and before. Then neither our loop nor the engine's end of frame touches a fish. By far the most work: the bounds must be given by hand and Before must be right, or the smoothing smears. Worth it past 20,000 fish, or if the main thread runs short.
 
 The wire is not the limit: 32 bytes a fish, 20,000 fish at 60 a second = 38 MB/s on this machine's own loopback. The world's thinking is (see `school.md`), and it is a different budget.
 
@@ -95,5 +99,8 @@ The wire is not the limit: 32 bytes a fish, 20,000 fish at 60 a second = 38 MB/s
   A start given to one fish showed no wave in it.
 - Judged in the trial's own plain light. In the water builder's sea it has been drawn only without Unreal.
 - The owner's ball is denser and more solid than 10,000 fish spread over seven metres: that is a matter of how close they swim, or of 15,000 to 20,000 of them.
-- The near fish is a fish of fourteen rings of ten, without scales, gill cover or a mouth that opens: right from 3 m on; a face against the glass at 1 m would show it.
+- The near fish is a body of eleven rings of ten points, without scales, gill cover or a mouth that opens: right from 3 m on; a face against the glass at 1 m would show it.
 - Not tried live: no screen was used.
+- Levels at 2560 x 1440 and 67 per cent were not timed. Four of the ten jobs allowed in the build session were used.
+
+Stills: `<workspace>/renders/unreal/oo_first`, `oo_second` (67 per cent, all at the finest), `oo_third` (50 per cent, three levels); timings `oo_cost_1080`, `oo_cost_1440`, `oo_cost_1080b`, `oo_cost_1440b` (`open_ocean_cost read <folder>`). Last touched 15:33.

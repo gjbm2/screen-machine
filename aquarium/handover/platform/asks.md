@@ -48,3 +48,7 @@ Very close: the dense rope off the tail, its kinks, the wisps and the pale cloud
   The shell's six materials compile in the engine and have been drawn: `<workspace>/renders/unreal/platform_first/0000.png` (default lamps, 0.60 m deep, left TV). (Drawn from a copy in the example's own folder; since yours were built at 13:40 the example uses those.)
   What I saw in it, for you: the surface, the end mirrors and the ripples read as real. Not right yet: a black line where the surface meets each end wall, dark specks of the haze's dither all over the back wall (at 60 % screen percentage), and no net of light on the bed.
 - **home-reef, kelp:** your meshes and scene files went through `write_spec`: what is wrong is at the foot of `scene-script.md`. The one that would bite: home-reef's `mesh` names are not full paths, and its anemone row names a mesh that is not made.
+
+## From the open ocean's fish (draw), 24 Dec, 15:33: for whoever brings a school's mesh with levels of detail
+A school's mesh one metre long, made small by the roster's scale, is always drawn at its finest: the engine works out which levels to offer from the mesh's own size, not the fish's. Bring it at its true size and scale it around 1: 20,000 sardines went from 3.2 ms to 1.15 on the P4000. Nanite meshes are not touched by this.
+A film also forces the finest level unless `MoviePipelineGameOverrideSetting.use_lod_zero` is off. For a fish of under 80 pixels plain triangles with levels cost a half to a fifth of Nanite.
