@@ -28,3 +28,18 @@ The sharks are the big tank's, and swim by their own bodies.
 - 5,000 fish are 160 kB a step on the wire.
 
 **Not known:** what 5,000, 10,000 and 20,000 instances cost to update and draw on the RTX 4060, with two windows.
+
+## Live since 24 Dec 2026, 22:57 (`aquarium-open-ocean`)
+
+Seen on both Lab screens, from 15 seconds of what Unreal sent to each (23:00): the ball, the sharks, the bright broken surface and the shafts are all there and hold.
+
+Readings, one run on a shared machine, not a controlled test. Two windows on the RTX 4060: 29 to 33 frames a second, graphics time 30.6 to 34.4 ms, the card at 98 % (the lead). Frames came 31 ms apart in the middle, 99 in 100 under 49, worst 55 (mine). The world's step: 4.8 ms, never late.
+**Graphics time is the limit.**
+
+For the next version, in this order:
+
+1. **Ragged edges on fast fish.** Worse live than in our films at 60: at 32 frames a second a fish goes twice as far between two pictures, so more of the edge is newly uncovered and drawn at 60 %. Judge it on a film made at 30 frames a second, not 60.
+2. **Graphics time.** Base pass 5.9 and velocities 4.9 ms a window (P4000) are the 45,000 drawn fish. The lead's advice: fewer triangles for the far ones, and followers left out where the crowd already hides them, before anything that touches the look. Every reading old and new in turns on the same card.
+3. **Steep fish** at the ball's top, and the ball's uneven turning (the world's).
+
+The scene is live, and the service reads the world, the scene file and the record from this repo: a half-done edit to them can go live. Try changes in copies and in `OpenOcean/Trial`, and hand them over whole.
