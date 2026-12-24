@@ -47,12 +47,11 @@ Nrm = n;
 // physical figure, or the unlit back is flat black with no form) and, on the dark skin, a tight one (roughness about 0.27: `dark` is 1 on
 // the black ground and 0 on anything pale, which keeps the sheet's own roughness less 0.04). The eye's cornea is barely brighter.
 // Round three (24 Dec): the tight lobe drew nothing: the lamp's mirror normals on a back turned to the room are a thin line, and the
-// relief breaks it up. Satin instead: on the dark skin roughness about 0.50 and specular 0.18. Worked out for the back at the glass
-// (scratch sheen.py): a soft light two to five times the ground's on the leading edges and the up-turned flanks, a fifth of the lit
-// back over half the ground's own light, and at a glancing view of a level back under the ground's. At 0.62 and 0.30 it veiled it all.
+// relief breaks it up. Satin instead: on the dark skin roughness about 0.40 and specular 0.15. At 0.50 and 0.18 the still showed a veil,
+// not a ridge light: the whole lit back half as bright again to twice as bright (0.016 to 0.025 and 0.036 beside water at 0.13).
 float dark = saturate(1.0 - dot(base, float3(0.3333, 0.3333, 0.3333)) / 0.12) * (1.0 - plain);
-Rough = eye > 0.5 ? 0.18 : saturate(lerp(surf.r, 0.45, plain) - 0.04 + 0.12 * dark + 0.25 * mott);
-Spec = (eye > 0.5 ? 0.12 : lerp(0.07, 0.18, dark)) * loss.g;
+Rough = eye > 0.5 ? 0.18 : saturate(lerp(surf.r, 0.45, plain) - 0.04 + 0.02 * dark + 0.25 * mott);
+Spec = (eye > 0.5 ? 0.12 : lerp(0.07, 0.15, dark)) * loss.g;
 Ao = lerp(surf.g, 1.0, plain);
 Sss = saturate(base * surf.b * (1.0 - plain) * Skin.z * loss);
 return saturate(base * loss);
