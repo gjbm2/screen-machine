@@ -1,5 +1,5 @@
 """Do the animals cast shadows? Fixed poses in pools built like the live ones (one component a species), rendered with and without them.
-    shadow.py NAME [--sun ELEV | --night] [--view sand|beam] [--frames N] [--none] [--turn] [--school N] [--off] [--cvar k=v] [--calm]
+    shadow.py NAME [--sun ELEV | --night] [--view sand|beam] [--frames N] [--none] [--turn [FROM:TO]] [--school N] [--off] [--cvar k=v] [--calm]
 Under the lock. Nothing stays in the level."""
 import sys, time, json, argparse, csv, statistics as st
 from pathlib import Path
@@ -11,7 +11,7 @@ from aquarium.tools.common import renders, workspace, win
 
 ap = argparse.ArgumentParser(); A = ap.add_argument
 A("name"); A("--sun", type=float, default=70); A("--night", action="store_true"); A("--view", default="sand"); A("--frames", type=int, default=1)
-A("--none", action="store_true"); A("--turn", action="store_true"); A("--school", type=int, default=0); A("--off", action="store_true")
+A("--none", action="store_true"); A("--turn", nargs="?", const="0:100000"); A("--school", type=int, default=0); A("--off", action="store_true")
 A("--cvar", action="append", default=[]); A("--calm", action="store_true"); A("--at", default="4.0,-1.2,-2.6"); A("--size", default="1280x720"); A("--warmup", type=int, default=40)
 A("--percent", type=float, default=100); A("--scales", default="")
 a = ap.parse_args()
@@ -84,9 +84,11 @@ class Pools(aq_fish.Play):
         self.start += 1
         for m, c in self.parts.items():
             c.batch_update_instances_transforms(0, self.rows(m, self.start - {warm}), True, True, True)
-        if TURN and self.start > 5:
+        lo, hi = TURN or (0, 0)                             # frames of the film
+        k = min(self.start - {warm}, hi) - lo
+        if k > 0 and self.start - {warm} <= hi:
             x, y, z = SUN
-            self.suns[0].set_actor_rotation(unreal.MathLibrary.make_rot_from_x(unreal.Vector(z, -x + 0.0002 * self.start, -y)), False)
+            self.suns[0].set_actor_rotation(unreal.MathLibrary.make_rot_from_x(unreal.Vector(z, -x + 0.0002 * k, -y)), False)
 aq_render.Play = Pools
 aq_render.render(r'{out}', {w}, {h}, {frames}, 60, {warmup}, {percent}, 'laptop', {cvars!r}, True)
 '''
@@ -115,7 +117,7 @@ had = {f for p in CSV for f in p.glob("*.csv")}
 if a.school:
     us.call(CMD % (["r.GPUCsvStatsEnabled 1", "csvprofile start"],))
 try:
-    code = PLAY.format(pools=pools, scale=SCALE, off=a.off, turn=a.turn, sun=light["sun.dir"], warm=a.warmup, out=win(out), w=w, h=h, frames=a.frames,
+    code = PLAY.format(pools=pools, scale=SCALE, off=a.off, turn=[int(v) for v in a.turn.split(':')] if a.turn else None, sun=light["sun.dir"], warm=a.warmup, out=win(out), w=w, h=h, frames=a.frames,
                        warmup=a.warmup, percent=a.percent, cvars={k: float(v) for k, v in (c.split("=") for c in a.cvar)})
     if not us.session(code):
         sys.exit(1)

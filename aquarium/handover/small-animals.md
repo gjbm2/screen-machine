@@ -39,7 +39,7 @@ Through the Lab windows: the hawkfish, the worms, the gobies at their burrow and
 ## Known faults
 
 - Butterflyfish and fire goby: pectoral fins are opaque, clear in life. Watchman goby: back fins always up, gills and mouth still. Hawkfish: eyes and gill covers do not move.
-- Fish do not know that the moray is there (a parrotfish was seen to pass through its head), and it never catches anything. Between holes it is simply absent.
+- Fish go round the moray's head (`school.py`, `_round_the_moray`; goals before its face are moved, `features.py`, `keep_off`): sent straight at it, 0 of 89 swam through, 19 of 89 before. It never catches anything. Between holes it is simply absent.
 - Passing fish come within millimetres of a sitting hawkfish now and then. It can hop through a coral recruit or rubble: those are not in its height maps.
 - Watchmen are 2.3 m behind the glass: no smooth sand nearer. The goby is about 70 pixels long there, the shrimp 30.
 - Tree worms look like paper from nearer than a metre; the right window's nearest are over 2 m off.

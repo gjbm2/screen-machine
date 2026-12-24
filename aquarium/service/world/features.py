@@ -852,8 +852,13 @@ class Features:
 
     # ---- anemones
     def keep_off(self, i: int, p: np.ndarray) -> np.ndarray:
-        """A goal of i's, moved out of any anemone's tentacles; clownfish go where they like."""
-        an = getattr(self.w, "anemones", None)
+        """A goal of i's, moved out of any anemone's tentacles and from before the moray's face; clownfish go where they like."""
+        an, mo, L = getattr(self.w, "anemones", None), getattr(self.w, "moray", None), self.w.animals.L[i]
+        if mo is not None and mo.n and not mo.gone:
+            off = p - mo.head
+            d, least = float(np.linalg.norm(off)), 0.12 + 0.6 * L
+            if d < least:
+                p = p + unit(off / (d + 1e-6) + mo.facing) * (least - d)
         if an is None or not an.n or not self.c.n or self.at_home[i]:
             return p
         off = p - (an.foot + an.up * 0.8 * an.R[:, None])

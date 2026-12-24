@@ -7,7 +7,7 @@ import pytest
 from aquarium.service import config
 from aquarium.service import protocol as P
 from aquarium.service.views import windows
-from aquarium.service.world import settled
+from aquarium.service.world import brain, settled
 from aquarium.service.world.runner import WorldRunner
 from aquarium.service.world.sim import World
 
@@ -123,3 +123,38 @@ def test_two_minutes_together(w):
     assert worst > 0.4 * a.L[h].min()
     assert 0 < frights < 0.6 * t.n
     assert all(p.state is not None for p in w.watchmen.pairs) and np.isfinite(w.moray.x).all()
+
+
+def test_fish_go_round_the_morays_head():
+    """Sent straight at its face, none swims through it (a quarter did before school.py knew of it)."""
+    if not (config.built_scene() / "reef.json").exists():
+        pytest.skip("no reef built here")
+    w = World(config.built_scene(), 2, two())
+    a, m, rng, sent = w.animals, w.moray, np.random.default_rng(2), 0
+    for _ in range(300):
+        w.step()
+    if not m.n or m.gone:
+        pytest.skip("no moray looks out of this reef")
+    for name in ("anthias", "bannerfish", "surgeonfish", "snapper"):
+        s = w.cast.by_name[name]
+        for i in range(w.cast.first[s["id"]], w.cast.first[s["id"]] + min(3, s["count"])):
+            for _ in range(80):                             # a way past its face with clear water at both ends
+                u = rng.normal(size=3) * [1, 0.3, 1]
+                u -= m.h.f * (u @ m.h.f) * rng.uniform(0.3, 1)
+                u *= 0.7 / np.linalg.norm(u)
+                p, q = m.head - u, m.head + u
+                if w.terrain.clear(p, (m.head + 0.06 * m.h.f)[None], 0.1 * a.L[i])[0] and min(w.terrain.distance(p), w.terrain.distance(q)) > 0.3 * a.L[i]:
+                    break
+            else:
+                continue
+            a.base[i], a.pos[i], a.yaw[i], a.pitch[i] = p, p, np.arctan2(u[0], -u[2]), 0.0
+            w.brain._go(i, q, max(0.12, s["cruise"] * a.L[i]), brain.MOVE)
+            w.brain.until[i], sent = w.t + 20, sent + 1
+            for _ in range(300):
+                w.step()
+                if m.gone:
+                    return
+                way = np.array([np.sin(a.yaw[i]) * np.cos(a.pitch[i]), np.sin(a.pitch[i]), -np.cos(a.yaw[i]) * np.cos(a.pitch[i])])
+                off = m.head - a.pos[i]
+                assert np.linalg.norm(off - np.clip(off @ way, -0.45 * a.L[i], 0.45 * a.L[i]) * way) > 0.025 + 0.13 * a.L[i], name
+    assert sent > 6

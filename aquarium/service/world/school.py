@@ -114,6 +114,7 @@ class School:
         if not len(m):
             return
         turn, pace, up = self._press(m)
+        self._round_the_moray(m, turn, pace, up)
         turn, pace, up = turn * a.v[m] / a.L[m], 1 + pace, 0.35 * up
         k = np.flatnonzero((a.alarm[m] > 0.15) & (self.ell[m] > 0))
         if len(k):
@@ -127,6 +128,29 @@ class School:
         w, a, out = self.w, self.w.animals, np.empty((3, len(m)))
         company.press(m, w.near[m, 0], w.near_d[m, 0], w.cast.group, a.pos, a.yaw, a.alarm, self.sep, a.L, w.brain.client, *out)
         return out
+
+    def _round_the_moray(self, m, turn, pace, up) -> None:
+        """Nobody swims into the moray: off its head and neck, out into the water it looks at, slower while it is ahead. Adds to all three."""
+        mo, a = getattr(self.w, "moray", None), self.w.animals
+        if mo is None or not mo.n or mo.gone:
+            return
+        o = mo.head - a.pos[m]
+        q = np.flatnonzero((o * o).sum(1) < (0.35 + 1.5 * a.L[m]) ** 2)
+        if not len(q):
+            return
+        m, o = m[q], o[q]
+        L, yaw = a.L[m], a.yaw[m]
+        ahead = o[:, 0] * np.sin(yaw) - o[:, 2] * np.cos(yaw)
+        side = o[:, 0] * np.cos(yaw) + o[:, 2] * np.sin(yaw)                     # to its right
+        beyond = ahead - np.clip(ahead, -0.45 * L, 0.45 * L + np.minimum(1.2 * a.v[m], 0.3 + L))        # the body, and where it is about to be
+        p = 1 - np.sqrt(beyond ** 2 + side ** 2 + o[:, 1] ** 2) / (0.10 + 0.35 * L)
+        k = p > 0
+        q, p, L, yaw, ahead, side, dy = q[k], p[k], L[k], yaw[k], ahead[k], side[k], o[k, 1]
+        f = mo.facing
+        away = f[0] * np.cos(yaw) + f[2] * np.sin(yaw) - 6 * side                # the way out, unless it is by on the other side already
+        turn[q] += 3 * p * np.sign(away) * np.where(ahead > -0.2 * L, 1.0, 0.0)
+        pace[q] -= 0.5 * p * (ahead > 0.3 * L)
+        up[q] += np.where(dy > 0.05, -1.0, 1.0) * p
 
     def _company(self, m, mates, align):
         """(turn rate, how far ahead the others are, how far above) of fish m's own kind. ``mates``: the whole group, for the
