@@ -66,7 +66,7 @@ A view that gets there early goes on to the rest of its brief. A view that does 
 - **The plug-in list for the lead:** one list, with bytes an instance and the number of instances for each view. The build must not cost the reef a frame (about 46 a second now).
 
 **How animals move (owner to the big tank, 24 Dec, for all animals if the cost allows):** "sharks do not 'translate' -- they ONLY propel from body movements / sail effects and currents." An animal's own shape pushes on the water and the sum moves it;
-no animal follows a path. The start of that is `aquarium/service/world/swim.py` (a few hours old and still changing: the keeper asks the big tank session before a view depends on it). Do not copy `bigtank_*_behave.py`.
+no animal follows a path. The physics for it is one shared module, `aquarium/service/world/swim.py` (the big tank session's). **Import it; never copy or edit it** (its owner, 24 Dec, 05:27). Settled, names and arguments: `Pieces(owner)` and its per-piece fields; `Swim(pieces, X, R, sink=None, righting=None)` with `start(velocity)` and `step(dt, water=None, push=None)`; for fish-shaped bodies `Spine(...)` and `Motor(...)` (their insides are being made faster, same interface). One `Pieces` and one `Swim` hold every body of a view. A body that is not a spine gets the view's own adapter that fills its slice of `Pieces` each step (examples, still in work: `aquarium/tools/bigtank_turtle_swim.py`, `bigtank_manta_swim.py`); how an animal sits in a world on it: `aquarium/tools/bigtank_shark_swim.py`. Notes: the module's header, and `aquarium/handover/big-tank.md`, "Motion by the body only, and the new look". About 1.5 ms a step for a spine kind. What it lacks goes to its owner through the keeper, never into a fork. Do not copy `bigtank_*_behave.py`.
 
 **A second Unreal session** on the RTX 4060 would double the first row. The card has room. Windows' memory has too, without restarting WSL (measured 24 Dec, 00:20: WSL's reserve fell from 32.8 to 23.2 GB
 in three minutes, with nothing stopped). The lead runs this just before starting the second session, and nobody else without asking the lead (a running Unreal job re-reads its files afterwards); the hand-back lags a minute or two, and a second compaction helps:
@@ -155,7 +155,7 @@ All notes are in `research_notes/Aquarium views/`; read `gaps-and-answers.md` fi
 | `aquarium/tools/unreal_dry.py` | a scene's Unreal builder run against a stand-in `unreal`, no engine, no lock: `aq_<scene> "bring()" "materials()" "level('south-screen', 'none')"`. A clean dry run is not a build |
 | `aquarium/tools/scene_still.py` | the still driver: `--module aq_<scene> --shaders '<scene>*.hlsl' --name NAME --steps bring,materials,level,still`, under the locks. The module needs `bring()`, `materials()`, `level()`, `still()`, `leave()`, `live()`. Only run against a fake session so far: the first real hold is its test |
 
-Not there yet: a scene object in `aq_lib`, `aq_level`, `aq_import` (the reef lead's files; `imported.json` is still shared by every scene), and `swim.py`'s interface (do not build on it until the big tank session names its note).
+Not there yet: a scene object in `aq_lib`, `aq_level`, `aq_import` (the reef lead's files; `imported.json` is still shared by every scene). (`swim.py`'s interface is settled: see "How animals move" above.)
 
 ## Extra numbers for an animal's material (the reef's lead, 24 Dec, 05:20)
 
