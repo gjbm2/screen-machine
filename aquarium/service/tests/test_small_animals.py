@@ -1,4 +1,5 @@
 """The small animals together, on the built reef through the owner's two windows: one list of slots, room for each, and they mind each other."""
+import pickle
 from types import SimpleNamespace as NS
 
 import numpy as np
@@ -106,6 +107,20 @@ def test_one_that_swims_low_over_the_worms_sends_them_in(w, name):
         return most
     assert not pass_by(1.5, 2.0), "one that passes far overhead is nothing to them"
     assert pass_by(0.02, 3.0) >= 0.7 * len(mine)
+
+
+def test_a_world_that_is_read_back_goes_on_the_same(w):
+    """What world/saved.py does with it, and the order of the ticks and the messages the same as in the running tank."""
+    data = pickle.dumps(w, 5)
+    a, b, c = (pickle.loads(data) for _ in range(3))
+    c.warm()
+    for k in range(90):
+        for x in (a, b):
+            x.step()
+        if k == 20:
+            a.event("near_school"), b.event("near_school")
+        assert a.message(k, k * DT) == b.message(k, k * DT)
+    assert c.t == w.t
 
 
 def test_two_minutes_together(w):

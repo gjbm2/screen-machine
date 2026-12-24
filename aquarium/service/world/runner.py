@@ -62,15 +62,14 @@ class WorldRunner:
         views: the glass rectangles in use ({"eye", "ll", "lr", "ul"}, world metres); visitors come and go outside
         all of them. Without any, one plain window. night: 0 day .. 1 night, as set_night().
         world, cast: "module:Class" of the scene (config.Exhibit)."""
-        from aquarium.service.world import settled
-        from aquarium.service.world.window import Windows
+        from aquarium.service.world import saved, settled
         self.scene_dir, self.seed, self.views = Path(scene_dir), int(seed), views
         self.world, self.events = world, events
         self.cast = load(cast)(self.seed)
         # they are the reef's own; the other scenes are built in the same folder, beside its file
         # Finding out who there is takes seconds (each tree worm's place): beside the service, not before it. The child is longer about it.
         pool = ThreadPoolExecutor(1, "aquarium-settled")
-        self._settled = (pool.submit(settled.load, self.scene_dir, self.seed, windows=Windows(views)) if world == REEF
+        self._settled = (pool.submit(saved.small, self.scene_dir, self.seed, views) if world == REEF
                          else pool.submit(settled.nobody, self.seed))
         pool.shutdown(wait=False)
         self.night = night
@@ -227,6 +226,7 @@ def child_main() -> None:
     ap.add_argument("--epoch", type=int, default=1)
     ap.add_argument("--settings", type=json.loads, default={})
     a = ap.parse_args()
+    from aquarium.service.world import saved
     # whatever else prints must not land in the message stream
     out = os.fdopen(os.dup(1), "wb", buffering=0)
     os.dup2(2, 1)
@@ -236,7 +236,8 @@ def child_main() -> None:
         while view:
             view = view[out.write(view):]
 
-    world = load(a.world)(a.scene, a.seed, a.views, night=a.night)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    world = saved.world(a.world, load(a.world), a.scene, a.seed, a.views, a.night)
     if water := getattr(world, "water", None):              # a scene without the reef's sea has no swell
         water.swell = a.swell
 

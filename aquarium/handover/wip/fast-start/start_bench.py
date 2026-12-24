@@ -48,7 +48,7 @@ SHOT_AT = 25.0                              # seconds of world time after the st
 VARIANTS = json.loads((Path(__file__).parent / "variants.json").read_text())
 
 
-def busy(seconds: int) -> subprocess.Popen:
+def processor(seconds: int) -> subprocess.Popen:
     """Windows' processor over the next ``seconds``: one sample, so it costs nothing itself."""
     return subprocess.Popen(["powershell.exe", "-NoProfile", "-Command", "(Get-Counter '\\Hyper-V Hypervisor Logical Processor(_Total)\\% Total Run Time' "
                              f"-SampleInterval {seconds}).CounterSamples[0].CookedValue"], stdout=subprocess.PIPE, text=True, cwd="/mnt/c")
@@ -214,7 +214,7 @@ class Run:
         host = os.environ["BENCH_HOST"]
         server = await asyncio.start_server(self.serve, host, PORT, limit=4 << 20)
         argv = self.command(host)
-        cpu = busy(12)
+        cpu = processor(12)
         self.t0 = time.monotonic()
         session = workspace() / "unreal" / "session.log"
         was = session.stat().st_size if session.exists() else 0

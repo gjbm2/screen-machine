@@ -53,10 +53,14 @@ class World:
         self.night = Night(self, seed, night)
         self.hawkfish = Hawkfish(self, scene_dir, seed)
         self.programme = Programme(self)
-        shoal.warm(self)
-        way.ready()
+        self.warm()
         for _ in range(20):                                 # nobody starts with a nose in the rock
             self.animals.move(self.water, self.terrain, 0.0, DT)
+
+    def warm(self) -> None:
+        """What would hold up a running tank the first time: compiled now, or read (also after saved.py)."""
+        shoal.warm(self)
+        way.ready()
 
     def step(self) -> None:
         self.tick += 1

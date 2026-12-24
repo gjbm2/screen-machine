@@ -36,6 +36,7 @@ from .daylight import RAMP_S, Day
 from .hub import Hub, View
 from .link import Link
 from .supervisor import CHANGING, FAILED, IDLE, LIVE, OFF, STARTING, EngineProcess, Supervisor
+from .world import saved
 from .world.runner import WorldRunner, load
 
 log = logging.getLogger("aquarium")
@@ -48,6 +49,8 @@ STRANGER_S = 2.5            # an engine of another run called this recently: let
 VIEW_RETRY_S = 5.0
 CHANGE_AFTER_S = 1.5        # another scene is wanted: for this long, since a mode brings its screens one after another
 SETTLE_S = 0.6              # a level's first pictures are coarse blocks while the detail streams in (0.25 to 0.5 s, 24 Dec): not shown
+AHEAD_S = 120.0             # while nobody is watching: is the next start's world still the one that is kept? (world/saved.py)
+WORLD_S = 60.0              # nor is a scene whose animals are not there yet and whose water stands still; after so long it is, whatever is wrong
 MAP_REPLY_S = 5.0           # the engine says yes or no to "map" at once; the map itself comes later, on a new link
 LINK_LOST = "the link was lost"     # link.py's answer for a request whose link went first: here, the engine left before its yes arrived
 
@@ -86,6 +89,7 @@ class Service:
         self.world_of: str | None = None                        # the scene it is the world of
         self.worlds = 0                                         # made so far: each one's roster has the next number
         self.sent_epoch: int | None = None                      # the roster the engine has
+        self.moving: float | None = None                        # when this engine got its level's first state: from there things move
         self.view_size = opts.size                              # what the open views are drawn at
         self.viewpoint: float | None = None                     # where the viewers say they stand (0: in front of each screen, 1: the room's one eye); None: the scene's own
         self.seen_from: dict[str, float] = {}                   # the same, as each open view was last told it
@@ -102,6 +106,7 @@ class Service:
         self.problems: dict[str, str] = {}                      # what the engine refused
         self.said: tuple | None = None
         self.tasks: set[asyncio.Task] = set()
+        self.builder = None                                     # the process that builds the next start's world ahead
         self.disk, self.disk_at, self.looking = self._look(), time.monotonic(), False
 
     def _look(self) -> dict:
@@ -138,6 +143,7 @@ class Service:
         self.link.run, self.open, self.set_up, self.sent_epoch, self.stats, self.problems = run, set(), False, None, {}, {}
         self.leaving, self.swap = False, None
         self.first.clear()
+        self.moving = None
         return *config.command(self.opts, run, self.exhibit.name), run
 
     def _quit(self) -> None:
@@ -202,7 +208,8 @@ class Service:
         if self.leaving:
             return
         now = time.monotonic()
-        if now - self.first.setdefault(index, now) >= SETTLE_S:
+        first = self.first.setdefault(index, now)
+        if now - first >= WORLD_S or self.moving is not None and now - max(first, self.moving) >= SETTLE_S:
             self.hub.frame(index, head, au)
         was = self.sup.state
         self.sup.video()
@@ -243,13 +250,14 @@ class Service:
                     return
                 self.swap, self.leaving = None, False
                 self.first.clear()
+                self.moving = None
                 self.open.clear()               # a new level has no view open, whichever of the two links went first
                 self.problems.pop("map", None)
             if not self.set_up:
                 own = dict(c.split("=", 1) for c in self.opts.cvar)
                 for name, value in {**config.quality()[self.opts.quality], **own}.items():
                     await self._ask("cvar", name=name, value=str(value))
-                species = self.world.species() if self.world else []
+                species = await asyncio.to_thread(self.world.species) if self.world else []      # it waits for them to be placed
                 await self._ask("species", list=species, timeout=60.0)
                 await self._new_day(control)
                 self.breeze.new_engine()
@@ -398,6 +406,8 @@ class Service:
             if e != epoch:
                 return
         self.link.send_state(msg)
+        if self.moving is None:
+            self.moving = time.monotonic()
 
     def _world_wanted(self, want: bool) -> None:
         if self.world is not None and not (want and self.world_of == self.exhibit.name):
@@ -411,6 +421,19 @@ class Service:
             self.world_of = e.name
             world.on_state(lambda msg: loop.call_soon_threadsafe(self._state, world, msg))
             world.start()
+
+    async def _ahead(self) -> None:
+        """The default scene's world is built while nobody is watching: at a start it takes 40 s on a full PC, and half a second is wanted."""
+        e, night = self.exhibit, self.day.night         # dusk and dawn never come twice the same: those are built when they are wanted
+        if self.world is not None or e.name != config.DEFAULT or night not in (0.0, 1.0):
+            return
+        made = (e.world, config.built_scene(), self.opts.seed, list(self._windows().values()), night)
+        if not await asyncio.to_thread(saved.lacking, *made):
+            return
+        log.info("building the next start's world")
+        self.builder = child = await asyncio.create_subprocess_exec("nice", "-n", "10", *saved.command(*made), cwd=saved.REPO, stdin=asyncio.subprocess.DEVNULL)
+        await child.wait()
+        self.builder = None
 
     # -- everything that follows from the supervisor's state
 
@@ -429,6 +452,7 @@ class Service:
 
     async def run(self, stop: asyncio.Event) -> None:
         next_stats, last = 0.0, time.monotonic()
+        next_ahead = last + 5.0
         while not stop.is_set():
             if (held := time.monotonic() - last - TICK_S) > HELD_S:
                 log.warning("the loop was held for %.1f s: no picture went out meanwhile", held)
@@ -442,8 +466,13 @@ class Service:
             if self.set_up and time.monotonic() >= next_stats:
                 next_stats = time.monotonic() + STATS_S
                 self._spawn(self._get_stats())
+            if self.builder is None and self.opts.engine == "unreal" and time.monotonic() >= next_ahead:
+                next_ahead = time.monotonic() + AHEAD_S
+                self._spawn(self._ahead())
             with contextlib.suppress(asyncio.TimeoutError):
                 await asyncio.wait_for(stop.wait(), TICK_S)
+        if self.builder and self.builder.returncode is None:
+            self.builder.terminate()
         self.sup.close()
         self._world_wanted(False)
         while self.proc.alive:

@@ -427,6 +427,7 @@ def test_nobody_gets_the_other_scenes_picture_or_light(monkeypatch):
         svc._viewer_says(view, jelly, '{"op": "params", "daylight": 0.9}')
         assert svc.day.follows == 0.2
         frame = lambda n: svc.video(view.index, P.Header(P.VIDEO, P.KEY, 2, n, 0.0, view.index, 1), b"au")
+        svc.moving = r.now
         frame(0)
         assert reef.frames == 0                                 # the first of a level are coarse: kept back
         r.now += M.SETTLE_S
@@ -511,6 +512,34 @@ async def reef_then_jellies(r, says=None):
     await asyncio.gather(*svc.tasks)
     assert svc.exhibit.name == "jellies" and old.asked[-1] == ("map", JELLIES, None)
     return tv, lab, old
+
+
+@pytest.mark.parametrize("comes", [True, False])
+def test_no_picture_is_shown_before_its_animals_are_there(monkeypatch, comes):
+    """24 Dec 2026: the reef came up with still water and not one fish, for 20 s."""
+    async def go(r):
+        svc = r.svc
+        view, tv = r.join("a", "reef", 1.0)
+        svc.hub.source_up(view.index, {"w": 4, "h": 2, "fps": 60})
+        r.live()
+        frame = lambda n: svc.video(view.index, P.Header(P.VIDEO, P.KEY, 2, n, 0.0, view.index, 1), b"au")
+        svc.set_up = True
+        for n in range(int(M.WORLD_S) - 1):
+            frame(n)
+            r.now += 1.0
+        assert tv.frames == 0 and svc.sup.state == S.LIVE       # the engine is well: it is not started again for it
+        if comes:
+            svc.link.state, svc.link.send_state = SimpleNamespace(write=lambda m: None), lambda m: None
+            svc.world.roster = lambda: (1, np.zeros(0, P.ROST))
+            svc._state(svc.world, bytes(P.HEADER_BYTES - 4) + (1).to_bytes(4, "little"))
+            frame(98)
+            assert tv.frames == 0
+            r.now += M.SETTLE_S + 0.01
+        else:
+            r.now += 1.0                                        # they never come: better the reef without them than nothing
+        frame(99)
+        assert tv.frames == 1
+    run(monkeypatch, go)
 
 
 def test_the_running_engine_opens_the_other_scene(monkeypatch):
@@ -751,6 +780,7 @@ def test_a_change_over_the_real_link_with_the_stand_in_engine(monkeypatch):
     monkeypatch.setattr(M, "WorldRunner", World)
     monkeypatch.setattr(M, "CHANGE_AFTER_S", 0.1)
     monkeypatch.setattr(M, "TICK_S", 0.02)
+    monkeypatch.setattr(M, "WORLD_S", 0.7)              # the world in this test never sends an animal
 
     async def until(what, s=60.0):
         end = asyncio.get_running_loop().time() + s

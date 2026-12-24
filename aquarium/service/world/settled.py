@@ -68,6 +68,8 @@ class Half:
         halfway(np.zeros(1, P.REC), np.zeros(1, P.REC))     # compiled now, not in the running tank
 
     def __getattr__(self, name):
+        if name == "inner":                                 # not there yet: one being read back from a file (saved.py)
+            raise AttributeError(name)
         return getattr(self.inner, name)
 
     def live(self, w) -> None:
