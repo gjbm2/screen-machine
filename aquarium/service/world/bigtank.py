@@ -1,9 +1,10 @@
-"""The big tank's world: a few large animals, each steering itself, and a programme that sends one to the glass now and then
-(aquarium/handover/big-tank.md). Written to the scene switch's interface (docs/AQUARIUM_NEW_SCENE.md, section 3): World and Cast.
+"""The big tank's world: a few large animals, each with its own habits and urges, and what happens when they meet. Nothing is scheduled:
+no animal is given a turn, and how often they come to the glass or cross each other follows from the scene file's numbers
+(aquarium/tools/bigtank_encounters.py measures it; aquarium/handover/big-tank.md). Written to the scene switch's interface (docs/AQUARIUM_NEW_SCENE.md, section 3): World and Cast.
 
 Frame: the scene's, at scale 1.0, so room metres: glass at z = 0, water at z < 0, x along the wall, y = 0 the TVs' middle.
-An animal is an object of its species' `controller` class with pos, A (body axes as columns: right, up, tail), heave, bl, do,
-step(dt), tell(do, arg), busy() and record() (aquarium/tools/bigtank_behave.py is the pattern).
+An animal is an object with pos, A (body axes as columns: right, up, tail), heave, bl, span, speed, do, idle (what it does when nothing is asked of
+it), rank, step(dt), tell(do, arg), busy(), record() and hull() (aquarium/tools/bigtank_behave.py is the pattern). MAKE builds each species' own.
 """
 from __future__ import annotations
 
@@ -12,12 +13,44 @@ import json
 from pathlib import Path
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 from aquarium.service import protocol as P
 
 SCENE = Path(__file__).resolve().parents[2] / "scene" / "big-tank.json"
 DT = 1 / 60
-EVENTS = ("manta_sweep", "manta_climb", "manta_bank")                 # "<species>_<what it does>"
+GLASS = ("sweep", "climb", "bank", "pass", "glass")     # what brings an animal to the glass
+EVENTS = ("manta_sweep", "manta_climb", "manta_bank", "sandtiger_pass", "blacktip_pass", "turtle_glass", "turtle_breathe", "turtle_rest")
+
+
+def _on_ring(ring, scale, angle, sense, level):
+    """A place on an animal's round, and the heading that follows it."""
+    cx, cz, a, b = ring
+    a, b = a * scale, b * scale
+    return (cx + a * np.cos(angle), level, cz + b * np.sin(angle)), np.arctan2(-sense * a * np.sin(angle), -sense * b * np.cos(angle))
+
+
+def _manta(s, k, angle, tank, seed):
+    from aquarium.tools import bigtank_behave as B
+    pos, yaw = _on_ring(B.RING, 1.0, angle, s["sense"][k], s["level"][k])
+    return B.Manta(pos, yaw, s["length"][k] * 1.89, s["sense"][k], s["level"][k], s["speed"][k], s["variants"][s["variant"][k]])
+
+
+def _shark(s, k, angle, tank, seed):
+    from aquarium.tools import bigtank_shark_behave as B
+    pos, yaw = _on_ring(B.RING, s["ring"][k], angle, s["sense"][k], s["level"][k])
+    return B.Shark(pos, yaw, s["variants"][s["variant"][k]], s["sense"][k], s["level"][k], s["ring"][k])
+
+
+def _turtle(s, k, angle, tank, seed):
+    from aquarium.tools import bigtank_turtle_behave as B
+    pos, yaw = _on_ring(B.RING, 1.0, angle, s["sense"][k], s["level"][k])
+    t = B.Turtle(pos, yaw, s["length"][k], s["sense"][k], s["level"][k], tank["floor"], tank["surface"], seed=seed)
+    t.every = 4                                               # its outline every fourth step: 15 times a second
+    return t
+
+
+MAKE = {"manta": _manta, "shark": _shark, "turtle": _turtle}
 
 
 class Cast:
@@ -70,65 +103,190 @@ class World:
     def __init__(self, scene_dir=None, seed: int = 0, views: list[dict] | None = None, night: float = 0.0, scene: Path = SCENE):
         self.cast = Cast(seed, scene)
         self.rng = np.random.default_rng([seed, 2])
-        self.tank = self.cast.tank
+        self.tank = dict(self.cast.tank)
+        if "floor" not in self.tank:                              # the room's own floor, below the middle of the TVs
+            from aquarium.tools import bigtank_tank
+            self.tank["floor"] = bigtank_tank.panes()[1]
         views = views or [{"ll": [-.825, -.464, 0], "lr": [.825, -.464, 0], "ul": [-.825, .464, 0]}]        # one plain 75-inch pane
         self.windows = sorted((v["ll"][0] + v["lr"][0]) / 2 for v in views)
         self.tick, self.t, self.night = 0, 0.0, float(night)
-        self.animals, self.kind, self.next, self.history = [], [], {}, []
-        self.teleported = np.ones(self.cast.n, bool)
-        for slot, s, k in self.cast.rows():
-            module, cls = s["controller"].split(":")
-            make = getattr(importlib.import_module(f"aquarium.tools.{module}"), cls)
-            a = self.rng.uniform(0, 2 * np.pi)                    # somewhere on its laps, heading along them
-            sense = s["sense"][k]
-            half, back = self.tank["half_length"] - 1, self.tank["back"] / 2
-            pos = (half * .85 * np.cos(a), s["level"][k], -back - .5 * back * np.sin(a))
-            yaw = np.arctan2(-sense * np.sin(a) * half, -sense * np.cos(a) * back * .5)
-            self.animals.append(make(pos, yaw, s["length"][k] * 1.89 if s["name"] == "manta" else s["length"][k], sense, s["level"][k],
-                                     s["speed"][k], s["variants"][s["variant"][k]]))
+        self.animals, self.kind, self.place, self.next, self.asked, self.history = [], [], [], {}, {}, []
+        self.teleported, self.shove = np.ones(self.cast.n, bool), {}
+        for slot, s, k in self.cast.rows():                       # each begins on its round, where it is furthest from those before it
+            tries = [MAKE[s["make"]](s, k, q, self.tank, int(self.cast.seed[slot])) for q in self.rng.uniform(0, 2 * np.pi, 16)]
+            a = max(tries, key=lambda t: min([np.linalg.norm(t.pos - o.pos) for o in self.animals] or [0.0]))
+            a.rank = s["rank"][k]
+            if "levels" in s and hasattr(a, "managed"):
+                a.managed = True
+            self.animals.append(a)
             self.kind.append(s)
-            self.next[slot] = self.rng.uniform(8, s["act"]["gap_s"][0])     # the first visit to the glass comes soon
+            self.place.append(k)
+            self.next[slot] = self.rng.uniform(0, s["act"]["gap_s"][1])     # it begins somewhere in the middle of its day
+        self.home = [a.level for a in self.animals]
+        self.habit = [[a.shift, a.back, a.ring, a.level] for a in self.animals]
         for _ in range(30):
             self._move()
 
     # ------------------------------------------------------------------------------------------------ the programme
 
     def _ask(self, i: int, do: str) -> bool:
-        a = self.animals[i]
-        if a.busy():
+        a, s = self.animals[i], self.kind[i]
+        if a.busy() or do not in s["act"]["do"]:
             return False
         if do == "sweep":                                         # along the glass, towards the side it is not on
-            a.tell("sweep", 1 if a.pos[0] < 0 else -1)
+            arg = 1 if a.pos[0] < 0 else -1
         elif do in ("climb", "bank"):
-            a.tell(do, float(self.rng.choice(self.windows)))
+            arg = self._spot(s)
+        elif do == "pass":                                        # a shark, along the glass at this height
+            arg = float(self.rng.uniform(*s["act"]["pass_height"]))
+        elif do == "glass":                                       # the turtle: at a window, and on the way it was going
+            at = self._spot(s)
+            arg = (at, 1 if a.pos[0] < at else -1)
+        elif do == "rest":
+            r = s["act"]["rest"]
+            arg = tuple(float(self.rng.uniform(*r[k])) for k in ("x", "z", "seconds"))
         else:
-            a.tell(do)
-        self.history.append((round(self.t, 1), f"{self.kind[i]['name']}_{do}", i))
+            arg = None
+        a.tell(do, arg)
+        self.asked[i] = do
+        self.history.append((round(self.t, 1), f"{s['name']}_{do}", i))
         return True
 
-    def _programme(self) -> None:
-        at_glass = sum(a.busy() for a in self.animals)
-        for i, a in enumerate(self.animals):
-            if self.t < self.next[i] or a.busy():
+    def _spot(self, s: dict) -> float:
+        """Where along the glass it goes: anywhere, but a kind may be drawn to the windows, where the people are (`window_pull`, 0 to 1)."""
+        if self.rng.uniform() < s["act"].get("window_pull", 0.0):
+            return float(self.rng.choice(self.windows) + self.rng.normal(0, .5))
+        return float(self.rng.uniform(*self.tank["glass"]))
+
+    def _way_clear(self, i: int, do: str) -> bool:
+        """What the animal sees before it goes to the glass: whether another is already where it means to be. A shark judges that for itself
+        (bigtank_shark_behave); a sweep takes the whole length of the glass, the rest the stretch in front of them."""
+        a = self.animals[i]
+        if do not in GLASS or do == "pass":
+            return True
+        for o in self.animals:
+            if o is a or o.pos[2] < -4.0:
                 continue
-            if at_glass:                                          # one at the glass at a time: the next waits a little
-                self.next[i] = self.t + self.rng.uniform(6, 15)
+            if do == "sweep" or abs(o.pos[0] - a.pos[0]) < 3.0 + .5 * (o.span + a.span):
+                return False
+        return True
+
+    def _urges(self) -> None:
+        """Each animal on its own clock: when the urge comes it looks, and goes if its way is clear; if not it looks again in a few seconds.
+        Nobody is given a turn, and several may be at the glass at once."""
+        for i, a in enumerate(self.animals):
+            if not a.busy():
+                self.asked.pop(i, None)
+            a.rank = self.kind[i]["rank"][self.place[i]] + (10 if a.do != a.idle else 0)      # one committed to a manoeuvre cannot give way: the rest keep clear of it
+            if self.t < self.next[i] or a.busy():
                 continue
             act = self.kind[i]["act"]
             names = list(act["do"])
-            if self._ask(i, str(self.rng.choice(names, p=np.array([act["do"][k] for k in names]) / sum(act["do"].values())))):
-                at_glass += 1
+            do = str(self.rng.choice(names, p=np.array([act["do"][k] for k in names]) / sum(act["do"].values())))
+            if not self._way_clear(i, do):
+                self.next[i] = self.t + self.rng.uniform(5, 12)
+            elif self._ask(i, do):
                 self.next[i] = self.t + self.rng.uniform(*act["gap_s"])
-        # two that lap at one level move apart before they meet
+        # two that are committed and about to meet: the one of lower rank breaks off, if it still can
         for i, a in enumerate(self.animals):
-            for b in self.animals[i + 1:]:
-                if a.do == b.do == "lap" and np.linalg.norm(a.pos - b.pos) < 3.5 and abs(a.level - b.level) < .9:
-                    low, high = (a, b) if a.level <= b.level else (b, a)
-                    low.level, high.level = max(low.level - .15, -.6), min(high.level + .15, 1.6)
+            if a.do == a.idle:
+                continue
+            for o in self.animals[i + 1:]:
+                if o.do != o.idle and np.linalg.norm(a.pos - o.pos) < .7 * (a.span + o.span) + 1.0:
+                    low, high = (a, o) if a.rank < o.rank else (o, a)
+                    if not low.break_off():
+                        high.break_off()
+
+    def _wander(self, dt: float) -> None:
+        """Habits drift: where each one's rounds lie, how wide they are and the level it favours wander slowly inside the species' own limits
+        (`wander` in the scene file), so that paths cross differently every time."""
+        for i, a in enumerate(self.animals):
+            w = self.kind[i].get("wander")
+            if not w:
+                continue
+            for k, name in enumerate(("shift", "back", "ring", "level")):
+                lo, hi = w[name]
+                mid, sd = (lo + hi) / 2, (hi - lo) / 4
+                x = self.habit[i][k]
+                x += (mid - x) * dt / w["tau_s"] + sd * np.sqrt(2 * dt / w["tau_s"]) * self.rng.standard_normal()
+                self.habit[i][k] = float(np.clip(x, lo, hi))
+            a.shift, a.back, a.ring = self.habit[i][:3]
+            self.home[i] = self.habit[i][3]
+
+    def _give_way(self, dt: float) -> None:
+        """An animal that is only going round keeps clear, above or below, of any of a higher rank that is within reach: the nearer and the faster
+        they close, the sooner. It takes the side it is already on if there is room there, and drifts back to its own level when it is alone."""
+        for i, a in enumerate(self.animals):
+            band = self.kind[i].get("levels")
+            if not band or a.do != a.idle:
+                continue
+            most, target, aside = 0.0, None, 0.0
+            for o in self.animals:
+                if o is a or o.rank <= a.rank:
+                    continue
+                gap, drift = (o.pos - a.pos)[[0, 2]], (-o.A[:, 2] * o.speed + a.A[:, 2] * a.speed)[[0, 2]]
+                far = max(float(np.hypot(*gap)), .1)
+                reach = .6 * (o.span + a.span) + 1.0 + 8.0 * max(-(gap @ drift) / far, 0.0)
+                if 1 - far / reach > most:
+                    need = o.thick + a.thick + .25
+                    up, down = min(o.pos[1] + need, band[1]), max(o.pos[1] - need, band[0])
+                    above = a.pos[1] > o.pos[1] if abs(a.pos[1] - o.pos[1]) > .05 else self.home[i] >= getattr(o, "level", 0.0)
+                    if far > .6 * (o.span + a.span) + 1.0 or abs(a.pos[1] - o.pos[1]) < .3:      # not yet alongside: the side with more room.
+                        if above and up - o.pos[1] < .8 * need and o.pos[1] - down > up - o.pos[1]:    # Alongside, it never crosses the other's level
+                            above = False
+                        elif not above and o.pos[1] - down < .8 * need and up - o.pos[1] > o.pos[1] - down:
+                            above = True
+                    most, target = 1 - far / reach, (up if above else down)
+                    right = gap @ a.A[[0, 2], 0]                  # the other is on this side of it: it turns to the other side
+                    aside = -(np.sign(right) if abs(right) > .3 else (np.sign(a.dodge) or 1.0)) * .7 * min(2 * most, 1.0)
+                    if o.do != o.idle:                            # round one that is performing, only ever away from the glass
+                        aside = -(np.sign(np.sin(a.yaw)) or 1.0) * abs(aside)
+            if target is not None:
+                a.level = float(target)
+            else:
+                a.level += float(np.clip(self.home[i] - a.level, -.1 * dt, .1 * dt))
+            if hasattr(a, "dodge") and not getattr(a, "sees_others", False):
+                a.dodge += float(np.clip(aside - a.dodge, -.5 * dt, .5 * dt))
 
     def _move(self) -> None:
+        floor, surface = self.tank["floor"] + .06, self.tank["surface"] - .06
         for a in self.animals:
-            a.step(DT)
+            if getattr(a, "sees_others", False):
+                a.step(DT, self.animals)
+            else:
+                a.step(DT)
+            if hasattr(a, "extent"):                              # nothing goes into the sand or out of the water (the turtle sees to itself)
+                side, along, up, down = a.extent()
+                flat = side * abs(a.A[1, 0]) + along * abs(a.A[1, 2])
+                low = a.pos[1] - flat - (down if a.A[1, 1] > 0 else up) * abs(a.A[1, 1])
+                high = a.pos[1] + flat + (up if a.A[1, 1] > 0 else down) * abs(a.A[1, 1])
+                a.pos[1] += np.clip(floor - low, 0, .6 * DT) - np.clip(high - surface, 0, .6 * DT)
+
+    def _apart(self) -> None:
+        """The last resort, four times a second: two whose skins are within a third of a metre all the same. The one of lower rank is eased away
+        from the nearest point of the other, never towards the glass, until the next look."""
+        self.shove = {}
+        hull, tree = {}, {}
+        for i, a in enumerate(self.animals):
+            for j in range(i + 1, len(self.animals)):
+                o = self.animals[j]
+                if np.linalg.norm(a.pos - o.pos) > .6 * (a.span + o.span) + .6:
+                    continue
+                lo, hi = (i, j) if (a.rank, -i) < (o.rank, -j) else (j, i)
+                for k in (lo, hi):
+                    if k not in hull:
+                        hull[k] = self.animals[k].hull()[:, :3]
+                if hi not in tree:
+                    tree[hi] = cKDTree(hull[hi])
+                d, at = tree[hi].query(hull[lo])
+                n = int(np.argmin(d))
+                if d[n] < .35:
+                    way = hull[lo][n] - hull[hi][at[n]]
+                    if d[n] < .02:                                # touching: straight up or down, to the side it is on
+                        way = np.array([0.0, 1.0 if self.animals[lo].pos[1] >= self.animals[hi].pos[1] else -1.0, 0.0])
+                    way = way / max(np.linalg.norm(way), 1e-6)
+                    way[2] = min(way[2], 0.0)
+                    self.shove[lo] = self.shove.get(lo, 0.0) + way * min(5.0 * (.35 - d[n]), 1.0)
 
     # ------------------------------------------------------------------------------------------------ the interface
 
@@ -136,8 +294,14 @@ class World:
         self.tick += 1
         self.t = self.tick * DT
         if self.tick % 30 == 0:
-            self._programme()
+            self._urges()
+            self._wander(.5)
+            self._give_way(.5)
         self._move()
+        if self.tick % 15 == 0:
+            self._apart()
+        for i, v in self.shove.items():
+            self.animals[i].pos += v * DT
 
     def event(self, name: str) -> bool:
         """`<species>_<what>`: the first free animal of that species does it now."""
@@ -166,5 +330,5 @@ class World:
         return P.pack_state(groups, (0.0,) * 8, seq=seq, time=time, epoch=epoch)
 
     def report(self) -> dict:
-        return {"active": self.cast.n, "on": [f"{s['name']}_{a.do}" for a, s in zip(self.animals, self.kind) if a.do != "lap"],
+        return {"active": self.cast.n, "on": [f"{s['name']}_{a.do}" for a, s in zip(self.animals, self.kind) if a.do != a.idle],
                 "night": self.night, "events": self.history[-5:], "next_s": {str(k): round(v - self.t) for k, v in self.next.items()}}

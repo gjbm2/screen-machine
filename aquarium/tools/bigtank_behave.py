@@ -6,6 +6,8 @@ Speeds, turning and beat: Fish 2016 and 2018 (research_notes/Aquarium views/open
 """
 from __future__ import annotations
 
+import functools
+
 import numpy as np
 
 from aquarium.tools import bigtank_manta as M
@@ -22,6 +24,11 @@ def turn(yaw, pitch, bank):
 
 def wrap(a):
     return (a + np.pi) % (2 * np.pi) - np.pi
+
+
+@functools.lru_cache(1)
+def _coarse():
+    return M.shape(31, 14, "reef")["points"][::9]
 
 
 class Manta:
@@ -42,8 +49,10 @@ class Manta:
 
     def _lap(self):
         cx, cz, a, b = RING
+        cx, cz, a, b = cx + self.shift, cz - self.back, a * self.ring, b * self.ring
         s = np.arctan2((self.pos[2] - cz) / b, (self.pos[0] - cx) / a) + self.sense * .55
-        return self._to(cx + a * np.cos(s), self.level, cz + b * np.sin(s))
+        head, _ = self._to(cx + a * np.cos(s), self.level, cz + b * np.sin(s))
+        return head, np.clip(.5 * (self.level - self.pos[1]), -.3, .3)       # it takes a new level in a few seconds
 
     def think(self):
         """(heading, climb, roll towards the glass, glide, loop)"""
@@ -102,7 +111,34 @@ class Manta:
             away = wrap(np.pi + self.sense * 2.1 - self.yaw)
             return self.yaw + away, .04, self.sense * (.40 if abs(away) > .5 else 0.0), False, False
         head, up = self._lap()
-        return head, up, 0.0, (self.t * .13 + self.level) % 1 < .3, False
+        return head + self.dodge, up, 0.0, (self.t * .13 + self.level) % 1 < .3, False
+
+    dodge = 0.0                                     # radians its heading is turned aside while it laps, to keep clear of another
+    idle, rank = "lap", 4.0
+    shift, back, ring = 0.0, 0.0, 1.0               # where its laps lie just now: metres along the glass and away from it, and their size
+
+    def break_off(self) -> bool:
+        """Its way is blocked: it gives up what it was about to do, if it still can."""
+        if self.do in ("climb", "bank") and self.stage <= 1:
+            self.do = "lap"
+            return True
+        if self.do == "sweep" and self.stage == 0:
+            self.stage = 1                                           # it peels away
+            return True
+        return False
+
+    def extent(self):
+        """How far it reaches from its middle, in metres: sideways, along, up and down in its own frame."""
+        return .5 * self.span, .60 * self.bl, .51 * self.bl * (1 - .7 * self.held), .33 * self.bl * (1 - .7 * self.held)
+
+    @property
+    def thick(self):                                                 # how far above and below its middle it reaches, wings and all:
+        A = getattr(self, "A", None)                                 # more when it is banked or stands on its tail
+        return .5 * self.bl if A is None else max(.5 * self.bl, .5 * self.span * abs(A[1, 0]) + .6 * self.bl * abs(A[1, 2]))
+
+    def hull(self):
+        """A few hundred points of it, where they are now: for checks of what it touches."""
+        return self.body(_coarse())
 
     def tell(self, do, arg=None):
         """Asked by the world: it starts when it is next lapping."""

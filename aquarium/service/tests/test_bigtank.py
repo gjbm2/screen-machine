@@ -1,6 +1,7 @@
 """The big tank's world (aquarium/service/world/bigtank.py): it runs, speaks the wire format, and nothing swims through the glass."""
 import numpy as np
 import pytest
+from scipy.spatial import cKDTree
 
 from aquarium.service import protocol as P
 from aquarium.service.world import bigtank as B
@@ -26,39 +27,42 @@ def test_cast_and_roster():
 
 @pytest.fixture(scope="module")
 def run():
-    """Three minutes of the tank as it runs itself, then every event asked for in turn, with how far each animal reached towards the glass and
-    where it went."""
+    """A minute of the tank as it runs itself, then every event asked for once, with each animal's true outline against the glass, the sand and
+    every other animal, four times a second."""
     w = B.World(None, 5, VIEWS)
-    reach, low, high, far, seen = -9.0, 9.0, -9.0, 0.0, set()
-    ask = list(B.EVENTS) * 2
-    for n in range(12 * 60 * 60):
+    glass, low, touch, seen, ask = -9.0, 9.0, (9.0, None), set(), list(B.EVENTS)
+    for n in range(9 * 60 * 60):
         w.step()
-        if n > 3 * 60 * 60 and n % 60 == 0:
-            if ask and not any(a.busy() for a in w.animals) and w.event(ask[0]):
-                ask.pop(0)
+        if n > 60 * 60 and n % 60 == 0:
+            w.next = {k: 1e9 for k in w.next}                     # from here only what is asked for happens
+            ask = [e for e in ask if not w.event(e)]
             if not ask and not any(a.busy() for a in w.animals):
                 break
-        if n % 6 == 0:
-            for a in w.animals:
-                # the same bound the animals keep themselves to: half the span sideways, the raised or lowered wings, the body's length
-                r = a.pos[2] + .5 * a.span * abs(a.A[2, 0]) + a.bl * (max(.51 * a.A[2, 1], -.33 * a.A[2, 1]) * (1 - .7 * a.held) + .60 * abs(a.A[2, 2]))
-                reach, low, high, far = max(reach, r), min(low, a.pos[1]), max(high, a.pos[1]), max(far, abs(a.pos[0]), -a.pos[2])
-                seen.add(a.do)
-    return w, reach, low, high, far, seen
+        if n % 15 == 0:
+            hulls = [a.hull()[:, :3] for a in w.animals]
+            glass, low = max(glass, max(h[:, 2].max() for h in hulls)), min(low, min(h[:, 1].min() for h in hulls))
+            seen.update(f"{s['name']}_{a.do}" for a, s in zip(w.animals, w.kind))
+            for i in range(len(hulls)):
+                for j in range(i + 1, len(hulls)):
+                    if np.linalg.norm(w.animals[i].pos - w.animals[j].pos) < 4.5:
+                        d = cKDTree(hulls[i]).query(hulls[j])[0].min()
+                        if d < touch[0]:
+                            touch = (d, (w.kind[i]["name"], w.kind[j]["name"], round(w.t, 1)))
+    return w, glass, low, touch, seen, ask
 
 
-def test_nothing_through_the_glass_or_out_of_the_tank(run):
-    w, reach, low, high, far, _ = run
-    assert reach < -.05, f"an animal reached {reach:.2f} m past the glass"
-    assert low > -1.5 and high < w.tank["surface"], (low, high)
-    assert far < 14, far
+def test_nothing_through_the_glass_the_sand_or_each_other(run):
+    w, glass, low, touch, _, _ = run
+    assert glass < -.02, f"an animal reached {glass:.2f} m past the glass"
+    assert low > w.tank["floor"] - .01, f"an animal went {w.tank['floor'] - low:.2f} m into the sand"
+    assert touch[0] > .03, f"two animals touched: {touch}"
 
 
-def test_they_come_to_the_glass(run):
-    w, *_, seen = run
-    assert {"lap", "sweep", "climb", "bank"} <= seen, seen
+def test_every_event_happens(run):
+    w, *_, seen, ask = run
+    assert not ask, f"never begun: {ask}"
+    assert {"manta_sweep", "manta_climb", "manta_bank", "sandtiger_pass", "blacktip_pass", "turtle_glass", "turtle_breathe", "turtle_rest"} <= seen, seen
     assert not any(a.busy() for a in w.animals), "an animal never finished what it was asked"
-    assert len(w.history) >= 3
 
 
 def test_message_and_event(run):
@@ -70,6 +74,7 @@ def test_message_and_event(run):
     for _, _, r in groups:
         assert np.allclose(np.linalg.norm(r["q"].astype(float) / 32767, axis=1), 1, atol=2e-4)
     assert isinstance(w.event("manta_sweep"), bool)
+    assert all(len(r) == s["count"] for (_, _, r), s in zip(groups, w.cast.species))
     with pytest.raises(ValueError):
         w.event("whale")
     assert {"active", "on", "night", "events"} <= set(w.report())

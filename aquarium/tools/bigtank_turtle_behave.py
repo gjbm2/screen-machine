@@ -36,6 +36,44 @@ class Turtle:
         self.far = _outline()
         self.A = turn(yaw, 0, 0)
 
+    dodge = 0.0
+    shift, back, ring = 0.0, 0.0, 1.0               # where its rounds lie just now: metres along the glass and away from it, and their size
+
+    def break_off(self) -> bool:
+        if self.do == "glass" and self.stage <= 1:
+            self.do = "cruise"
+            return True
+        return False
+
+    @property
+    def thick(self):
+        return .45 * self.shell
+    idle, rank, every = "cruise", 3.0, 1         # every: set to 4 by a caller that steps it 60 times a second
+
+    @property
+    def span(self):                                                  # across the flippers, and its length: what others keep clear of
+        return 1.5 * self.shell
+
+    bl = span
+
+    def tell(self, do, arg=None):
+        """Asked by the world: it starts when it is next cruising."""
+        self.plan.insert(0, (0.0, do, arg))
+
+    def busy(self) -> bool:
+        return self.do != "cruise" or bool(self.plan)
+
+    def hull(self):
+        return self.body(self.far)
+
+    def record(self) -> dict:
+        """What the wire record carries of it: the beat's phase in turns; amp: both flippers' strength, 1 = a full beat; bend: how much more the left
+        does than the right; pamp: 0 beating .. 1 gliding; pect: how far the flippers are folded, 0 .. 0.99. Each side's fold, the head's look, the
+        hind flippers' rudder and lift wait for the record's k."""
+        g = 1 - self.held
+        return {"phase": self.phase, "amp": self.effort.mean() * g, "bend": (self.effort[0] - self.effort[1]) * g, "pamp": self.held,
+                "pect": min(self.fold.mean(), .99)}
+
     # ------------------------------------------------------------------------------------------------ what it wants
 
     def _to(self, x, y, z, steep=.42):
@@ -44,6 +82,7 @@ class Turtle:
 
     def _round(self, level=None):
         cx, cz, a, b = RING
+        cx, cz, a, b = cx + self.shift, cz - self.back, a * self.ring, b * self.ring
         s = np.arctan2((self.pos[2] - cz) / b, (self.pos[0] - cx) / a) + self.sense * .6
         return self._to(cx + a * np.cos(s), self.level if level is None else level, cz + b * np.sin(s))
 
@@ -117,7 +156,7 @@ class Turtle:
                 self.do = "cruise"
             return out | {"head": self.land, "climb": .30, "glide": False}
         head, up = self._round()
-        return out | {"head": head, "climb": up}
+        return out | {"head": head + self.dodge, "climb": up}
 
     # ------------------------------------------------------------------------------------------------ what it does
 
@@ -167,15 +206,19 @@ class Turtle:
             self.pos[1] += .16 * (1 - room) * min(self.since / 2, 1) * dt
         self.heave = .022 * self.shell * np.cos(2 * np.pi * (p - .42)) * (1 - self.held)               # the body answers the flippers: down as they rise
         self.A = A @ turn(0, np.radians(3.5) * np.sin(2 * np.pi * (p - .05)) * (1 - self.held), 0)
-        # no part of it goes through the glass, the sand or (but for the head, to breathe) the surface
-        Q = self.body(self.far)
-        over = Q[:, 2].max() + CLEAR
-        self.pos[2] -= np.clip(over * 4, 0, .9) * dt
-        low = self.floor + .004 - Q[:, 1].min()
+        # no part of it goes through the glass, the sand or (but for the head, to breathe) the surface. Its outline is found every `every` steps
+        # (it is the dear part of a step), and the push it calls for is spread over them
+        self.n = getattr(self, "n", -1) + 1
+        if self.n % self.every == 0:
+            Q = self.body(self.far)
+            self.over = Q[:, 2].max() + CLEAR - self.pos[2]
+            self.under = self.floor + .004 - Q[:, 1].min() + self.pos[1]
+            self.above = Q[self.far[:, 3] == 0, 1].max() - self.surface + .01 - self.pos[1]
+        self.pos[2] -= np.clip((self.over + self.pos[2]) * 4, 0, .9) * dt
+        low = self.under - self.pos[1]
         self.pos[1] += np.clip(low * 5, 0, .5) * dt
         self.down = low > -.006
-        high = Q[self.far[:, 3] == 0, 1].max() - self.surface + .01
-        self.pos[1] -= np.clip(high * 3, 0, .5) * dt
+        self.pos[1] -= np.clip((self.above + self.pos[1]) * 3, 0, .5) * dt
 
     def body(self, P):
         g = 1 - self.held

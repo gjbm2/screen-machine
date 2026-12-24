@@ -40,38 +40,40 @@ includes its heave. The roster's scale is metres to one unit of the mesh (a mant
 
 The wing's lag along the span (`LAG` = 0.25 of a beat) is by eye. The paper's model gives 0.355 for the wing's height, and an angle that produces that ripples like a sheet.
 
-## Handover, 23 Dec 23:03 (the session was stopped for a window reload)
+## State, 23 Dec late evening (after the window reload)
 
-**Done and pushed** (last commit before this one `b80e124b8`): the manta (shape, stroke, both undersides, short rolled head fins), its three things at the glass
-(sweep, banked turn, climb), the tank and film tools, the scene's world and cast with tests (5 pass), the room's TV geometry. The green turtle is committed with this
-note: built and filmed by a helper, looked at in stills, not yet in the cast or the world.
+**The world has the whole cast** (`aquarium/service/world/bigtank.py`, `aquarium/scene/big-tank.json`): two mantas, a sand tiger, two blacktips, a green turtle.
+- **Nothing is staged** (owner, 23 Dec; `docs/AQUARIUM_NEW_SCENE.md`, top). There is no programme and no turns. Each animal has its own habits (which way round
+  it goes, where its rounds lie, how wide, at what height: `wander` in the scene file lets them drift) and its own urges on its own clock (`act`: a manta's sweep,
+  banked turn or climb at the glass; a shark's pass; the turtle's visit, breath and rest). When an urge comes it looks whether its way is clear and goes; several
+  may be at the glass at once. Where along the glass is anywhere, except that a kind may be drawn to the windows (`window_pull`). A first version had a programme
+  that sent one at a time, moved the others back and made all circulate one way: the owner rejected it ("a story about creatures taking turns").
+- What a TV would have seen is measured, not arranged: `aquarium/tools/bigtank_cpu.sh --sim python -m aquarium.tools.bigtank_encounters [minutes] [seed] [--touch]`.
+  First run (6 minutes, seed 1): something in the picture 96-97% of the time, something close 20-28%, two or more 77-81%, longest empty 4-8 s. Tune the scene
+  file's numbers against it, never the outcome. **The owner has not yet said what rates he wants.**
+- Keeping clear is local: (1) the lower in `rank` takes a level above or below any higher one within reach, and never crosses its level once alongside
+  (`_give_way`; mantas and the turtle also steer aside, sharks have their own sideways dodge; round one that is committed to a manoeuvre they only turn away
+  from the glass); (2) one committed to a manoeuvre cannot give way, so the rest keep clear of it, and of two committed ones about to meet the lower breaks
+  off (`break_off`); (3) the last resort, four times a second: true skin distance between near pairs, and the lower is eased away under 35 cm (`_apart`).
+- Nothing goes into the sand or out of the water (`_move`); the glass is each animal's own business (`step`).
+- A step of the whole cast costs about 3 ms on a quiet core (the turtle checks its outline every fourth step).
+- Events: `bigtank.EVENTS`. Tests: `aquarium/service/tests/test_bigtank.py` (true outlines against glass, sand and each other; every event asked once; about 2 minutes).
 
-**The three helpers** (forks of this session; all stopped by 23:02, none running, all their files now committed):
+**Helpers at work** (forks of this session; each owns the files named, nobody else edits them; none commits):
 
-| Helper | Did | Got to | Output | To restart |
-|---|---|---|---|---|
-| turtle | a life-size green turtle for the films | finished: shape, measured stroke, skin, glass visit, breathing, resting. Not in the cast or world | `aquarium/tools/bigtank_turtle*.py`; pictures in `Pictures\Big tank` | nothing to restart; step 2 below |
-| sharks | a sand tiger (2.3 m) and a blacktip (1.4 m) | stopped early: both built and seen in stills; a fix for the sand tiger touching a manta is untested; teeth and jaw not re-rendered; no film watched | `aquarium/tools/bigtank_shark*.py`, note `aquarium/handover/big-tank-sharks.md`; stills and clips in the scratchpad's `shark/` | "Read aquarium/handover/big-tank-sharks.md and carry on from its 'Next step': prove the sand tiger no longer touches a manta, check the teeth and jaw in stills, film the glass pass through south-screen and look at it. Own files only (`bigtank_shark*`), jobs through `aquarium/tools/bigtank_cpu.sh`." |
-| Unreal | one manta still in Unreal | stopped early: export, level builder, six shaders and the still driver written and checked without Unreal; only the import has run (`/Game/Aquarium/BigTank/`: 3 meshes, 9 textures). Materials, level and still have NOT run | `aquarium/unreal/Python/aq_bigtank.py`, `aquarium/unreal/Shaders/bigtank*.hlsl`, `aquarium/tools/bigtank_export.py`, `_still.py`, `_move_check.py`, note `aquarium/handover/big-tank-unreal.md` | "Read aquarium/handover/big-tank-unreal.md and run its two next commands, one lock hold each (`bigtank_still --steps materials`, then `--steps level,still --name bigtank_manta1`), P4000 only, under `/tmp/aquarium-unreal.lock`; look at the still and fix exposure, fog and gloss until a belly-on manta reads as in the processor still." |
+| Helper | Owns | Doing |
+|---|---|---|
+| Unreal | `aq_bigtank.py`, `bigtank*.hlsl` of the manta and the set, `bigtank_export.py`, `bigtank_still.py`, `bigtank_move_check.py`, `big-tank-unreal.md` | materials, level, the first manta still. Off the lock until the reef's lead says (the owner is waiting on the reef); 30-minute cap |
+| film | `bigtank_film.py`, `bigtank_tank.py` | films the world itself, every species; the normal-flip fault in `shade`; a contact sheet and a film |
+| sharks | `bigtank_shark.py`, `_shark_skin.py`, new `bigtank_export_shark.py`, `bigtank_shark_check.py`, `bigtank_shark_*.hlsl`, `big-tank-sharks.md` | teeth and jaw; swim shader and its check; export |
+| turtle | `bigtank_turtle.py`, `_turtle_skin.py`, new `bigtank_export_turtle.py`, `bigtank_turtle_check.py`, `bigtank_turtle_*.hlsl`, `big-tank-turtle.md` | what the wire record must carry of a turtle; stroke shader and its check; export |
+| manta skin | `bigtank_manta_skin.py`, `bigtank_manta.py` (shape only) | the close-up look, against the photographs |
 
-Two detached jobs of the sharks helper were left running at 23:02 (PIDs 528850 and 528852; each ends itself within 25 minutes; they re-test the manta contact into the
-scratchpad's `shark/sim2.out` and re-film the glass pass as `d1.mp4` and `d2.mp4`). Nothing else of this session is running, and nothing holds the build session.
+Mine: the world, the json, the three `*_behave.py`, the tests, this note. **Processor:** through `aquarium/tools/bigtank_cpu.sh` always, cores 14-19: one render at a time, and one single-thread simulation beside it (`--sim`),
+always (the live reef lost frames when a job of mine ran unpinned, 23 Dec).
 
-**Next steps, in order**
-1. Read the two helper notes; look at the sharks' stills and `shark/sim2.out` if the scratchpad survived.
-2. Turtle into the film and the world. Film (`bigtank_film.py` `main()`): add
-   `UB.Turtle((-4, .1, -5), 1.2, floor=floor, plan=[(0, "glass", (panes["south-screen"]["mid"][0], 1))])` to the cast and build its skin with `U.Skin()`
-   (`from aquarium.tools import bigtank_turtle as U, bigtank_turtle_behave as UB`); other plan entries `(t, "breathe", None)`, `(t, "rest", (x, z, seconds))`.
-   World: a `turtle` row in `scene/big-tank.json` with `"controller": "bigtank_turtle_behave:Turtle"`; `Turtle` needs `tell()`, `busy()`, `record()`, `heave`, `bl`
-   and `speed` as `Manta` has them, and the world builds every animal with the manta's arguments today (`World.__init__`): make that per species.
-3. `bigtank_film.shade` flips the normal after the relief has tilted it, which leaves bright dots at grazing edges (seen on the turtle): decide the flip first.
-4. Unreal: the next two commands are in `big-tank-unreal.md` (`bigtank_still --steps materials`, then `--steps level,still`). One belly-on manta still (`bigtank_manta1`), under the lock, P4000 only, own level `/Game/Aquarium/BigTank/BigTank`. The reef's lead agreed (23 Dec),
-   with conditions: nothing outside the lock, never start a build session yourself, never leave Content half-written, unload large textures at the end of a job.
-5. Then: the manta's skin is too even close up; the trevally school; the scene switch (the jellies session has the big tank's module names).
-
-**To resume:** tests `PYTHONPATH=. ~/.venvs/sm-aquarium/bin/python -m pytest -q -p no:cacheprovider aquarium/service/tests/test_bigtank.py`; a film
-`aquarium/tools/bigtank_cpu.sh python -m aquarium.tools.bigtank_film tank OUT.mp4 south-screen 4 12` (one job at a time; first frame recompiles for over a minute on a
-busy PC). The owner's pictures are in `C:\Users\Greg\Pictures\Big tank\` (films of the mantas and the turtle, stills of the undersides and the banked turn).
+**Next, in order:** helpers' reports in and committed; the first Unreal still; sharks and turtle imported and built in Unreal; the scene switch (the jellies
+session builds it; it has the big tank's module names); then the trevally school and more of the set.
 
 ## Open
 
@@ -80,4 +82,4 @@ busy PC). The owner's pictures are in `C:\Users\Greg\Pictures\Big tank\` (films 
    `assets_sketchfab.py` refuses non-commercial licences, so these need a fetch of their own.
 2. **Turtle's stroke:** measured in van der Geest 2022 (doi 10.1038/s41598-022-21459-y) and its robot (doi 10.1038/s41598-023-37904-5: 0.23 beats a second, three tenths of it stroke, the rest glide;
    read only as search extracts). Both pages refused automated reading. arXiv 2602.21389 gives no angles; its code, github.com/zpatty/drl-turtle, may.
-3. Shark, whale shark, the trevally school, then the look in Unreal: one manta still first, when the reef's lead has room in the queue.
+3. The trevally school; a whale shark does not fit a tank this size (12 m deep from the glass).
