@@ -1,0 +1,245 @@
+diff -ruN a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSchool.cpp b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSchool.cpp
+--- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSchool.cpp	2026-12-24 01:14:22.972391407 +0000
++++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSchool.cpp	2026-12-24 01:18:03.468280642 +0000
+@@ -47,6 +47,17 @@
+ 	}
+ }
+ 
++bool USMSchoolComponent::Find(int32 Index, FTransform& Out, float& OutAmp) const
++{
++	if (!Now.IsValidIndex(Index) || Now[Index].GetScale3D().X == 0.0)
++	{
++		return false;
++	}
++	Out = Now[Index];
++	OutAmp = Floats[Index * NumFloats + Amp];
++	return true;
++}
++
+ /** Turns as u16, the short way round from A to B. */
+ static float Turns(uint16 A, uint16 B, float Alpha)
+ {
+diff -ruN a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSchool.h b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSchool.h
+--- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSchool.h	2026-12-24 01:14:22.982391225 +0000
++++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSchool.h	2026-12-24 01:18:03.468280642 +0000
+@@ -22,6 +22,9 @@
+ 	/** Moves every animal to that moment. bSnap: the frame before is no use as "previous" (a new link, a long gap). */
+ 	void Pose(const FSMMoment& Moment, bool bSnap);
+ 
++	/** Where an animal of the pool was last put, and its Amp. False when it is not there. */
++	bool Find(int32 Index, FTransform& Out, float& OutAmp) const;
++
+ 	uint16 Species = 0;
+ 
+ private:
+diff -ruN a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSea.cpp b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSea.cpp
+--- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSea.cpp	2026-12-24 01:14:22.922392341 +0000
++++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSea.cpp	2026-12-24 01:18:03.468280642 +0000
+@@ -18,6 +18,7 @@
+ #include "ShaderParameterStruct.h"
+ #include "SMProtocol.h"
+ #include "SMSubsystem.h"
++#include "SMWake.h"
+ #include "UObject/UObjectIterator.h"
+ 
+ DECLARE_GPU_STAT_NAMED(SMSea, TEXT("SMSea"));
+@@ -72,6 +73,7 @@
+ 		FVector3f ToSun = FVector3f(0, 0, 1);
+ 		FVector4f Surge0 = FVector4f(1, 0, 0, 0);
+ 		float SwellPhase = 0.f;
++		SMWake::FMoment Boat;
+ 	};
+ 
+ 	class FSeaShader : public FGlobalShader
+@@ -270,14 +272,30 @@
+ 	};
+ 	TGlobalResource<FMaps> Maps;
+ 	std::atomic<int32> SizeNow = 128;
+-	const TCHAR* const MapNames[] = {TEXT("SM.Sea.Move"), TEXT("SM.Sea.MoveBefore"), TEXT("SM.Sea.Slope"), TEXT("SM.Sea.Caustic")};
++	const TCHAR* const MapNames[] = {TEXT("SM.Sea.Move"), TEXT("SM.Sea.MoveBefore"), TEXT("SM.Sea.Slope"), TEXT("SM.Sea.Caustic"),
++		TEXT("SM.Wake"), TEXT("SM.WakeBefore"), TEXT("SM.Wash")};
+ }
+ 
+ FIntVector SMSea::GetSize(ESMSeaMap Map)
+ {
++	switch (Map)
++	{
++	case ESMSeaMap::Wake:
++	case ESMSeaMap::WakeBefore:
++		return FIntVector(SMWake::Size, 3, FMath::FloorLog2(SMWake::Size) + 1);
++	case ESMSeaMap::Wash:
++		return FIntVector(SMWake::WashWidth, 1, 5);
++	default:
++		break;
++	}
+ 	return Map == ESMSeaMap::Caustic ? FIntVector(CausticSize, CausticDepths, 7) : FIntVector(SizeNow, Tiles, FMath::FloorLog2(SizeNow) + 1);
+ }
+ 
++int32 SMSea::GetHeight(ESMSeaMap Map)
++{
++	return Map == ESMSeaMap::Wash ? SMWake::WashHeight : GetSize(Map).X;
++}
++
+ FRHITexture* SMSea::GetMap(ESMSeaMap Map)
+ {
+ 	return Maps.Map[int32(Map)]->GetRHI();
+@@ -302,7 +320,8 @@
+ 				FRDGTextureUAVDesc Desc(Texture, uint8(Mip));
+ 				Desc.FirstArraySlice = uint16(Slice);
+ 				Desc.NumArraySlices = 1;
+-				AddClearUAVPass(Graph, Graph.CreateUAV(Desc), M == int32(ESMSeaMap::Caustic) ? FLinearColor::White : M == int32(ESMSeaMap::Slope) ? Slope : Move);
++				AddClearUAVPass(Graph, Graph.CreateUAV(Desc), M == int32(ESMSeaMap::Caustic) ? FLinearColor::White
++					: M > int32(ESMSeaMap::Caustic) ? FLinearColor(0.f, 0.f, 0.f, 0.f) : M == int32(ESMSeaMap::Slope) ? Slope : Move);
+ 			}
+ 		}
+ 	}
+@@ -321,7 +340,7 @@
+ 		for (int32 M = 0; M < int32(ESMSeaMap::Count); ++M)
+ 		{
+ 			const FIntVector Shape = GetSize(ESMSeaMap(M));
+-			Maps.Map[M] = CreateRenderTarget(RHICmdList.CreateTexture(FRHITextureCreateDesc::Create2DArray(MapNames[M], Shape.X, Shape.X, uint16(Shape.Y), PF_FloatRGBA)
++			Maps.Map[M] = CreateRenderTarget(RHICmdList.CreateTexture(FRHITextureCreateDesc::Create2DArray(MapNames[M], Shape.X, GetHeight(ESMSeaMap(M)), uint16(Shape.Y), PF_FloatRGBA)
+ 				.SetNumMips(uint8(Shape.Z)).SetFlags(ETextureCreateFlags::ShaderResource | ETextureCreateFlags::UAV).SetInitialState(ERHIAccess::SRVMask)), MapNames[M]);
+ 		}
+ 		Maps.Spectrum.SafeRelease();
+@@ -537,6 +556,7 @@
+ 			{
+ 				AddCopyTexturePass(Graph, Move, Before, Whole);		// it was always so: nothing moved
+ 			}
++			SMWake::Draw(Graph, Shaders, S.Boat, Move, S.Surge0, S.SwellPhase, Map[int32(ESMSeaMap::Wake)], Map[int32(ESMSeaMap::WakeBefore)], Map[int32(ESMSeaMap::Wash)]);
+ 			AddCaustics(Graph, Shaders, S, Move, Slope, Map[int32(ESMSeaMap::Caustic)]);
+ 		}
+ 	}
+@@ -672,6 +692,7 @@
+ 	const float Hold = CVarTime.GetValueOnGameThread();
+ 	Move(Hold >= 0.f ? Hold : (Aquarium ? Aquarium->GetWorldTime() : Playing->GetTimeSeconds()) + FMath::Max(CVarFrom.GetValueOnGameThread(), 0.f));
+ 	ReadWorld(Playing);
++	State.Boat = SMWake::Move(State.Dt, State.bJump);
+ 	State.Size = Size;
+ 	State.Grid = FMath::Clamp(CVarGrid.GetValueOnGameThread(), 128, 512);
+ 	State.bOn = Wanted > 0;
+@@ -715,7 +736,7 @@
+ 			Draw_RenderThread(RHICmdList, S);
+ 			const TCHAR* const Names[] = {TEXT("move"), TEXT("before"), TEXT("slope"), TEXT("caustic")};
+ 			const int32 Mip = bFilm ? 1 : 0;
+-			for (int32 M = 0; M < int32(ESMSeaMap::Count); ++M)
++			for (int32 M = 0; M <= int32(ESMSeaMap::Caustic); ++M)
+ 			{
+ 				const FIntVector Shape = SMSea::GetSize(ESMSeaMap(M));
+ 				TArray<FFloat16Color> All, Slice;
+diff -ruN a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSea.h b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSea.h
+--- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSea.h	2026-12-24 01:14:22.932392160 +0000
++++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSea.h	2026-12-24 01:18:03.468280642 +0000
+@@ -15,6 +15,8 @@
+ 
+ 	/** Any thread. Width, slices, mips. */
+ 	FIntVector GetSize(ESMSeaMap Map);
++	/** All are square but the wash. */
++	int32 GetHeight(ESMSeaMap Map);
+ 	/** Game thread: the maps exist, and are calm water until the first frame. */
+ 	void MakeMaps();
+ 	/** Render thread. */
+diff -ruN a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSeaTexture.cpp b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSeaTexture.cpp
+--- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSeaTexture.cpp	2026-12-24 01:14:22.932392160 +0000
++++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSeaTexture.cpp	2026-12-24 01:18:03.468280642 +0000
+@@ -42,7 +42,7 @@
+ 	}
+ 
+ 	virtual uint32 GetSizeX() const override { return TextureRHI ? TextureRHI->GetSizeX() : 1; }
+-	virtual uint32 GetSizeY() const override { return GetSizeX(); }
++	virtual uint32 GetSizeY() const override { return TextureRHI ? TextureRHI->GetSizeY() : 1; }
+ 
+ private:
+ 	ESMSeaMap Map;
+@@ -68,6 +68,11 @@
+ 	return float(SMSea::GetSize(Map).X);
+ }
+ 
++float USMSeaTexture::GetSurfaceHeight() const
++{
++	return float(SMSea::GetHeight(Map));
++}
++
+ uint32 USMSeaTexture::GetSurfaceArraySize() const
+ {
+ 	return uint32(SMSea::GetSize(Map).Y);
+diff -ruN a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSeaTexture.h b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSeaTexture.h
+--- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSeaTexture.h	2026-12-24 01:14:22.952391785 +0000
++++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSeaTexture.h	2026-12-24 01:18:03.468280642 +0000
+@@ -11,6 +11,9 @@
+ 	MoveBefore,		// the same in the last frame
+ 	Slope,			// xy: slope, z: spread or pinched, w: foam
+ 	Caustic,		// rgb: refracted sunlight, 1 = calm water. One slice a depth
++	Wake,			// a boat's waves (SMWake.h): height, slopes, smoothness; how the surface curves; numbers about the boat
++	WakeBefore,		// the same in the last frame
++	Wash,			// r: the bubbles its propeller leaves, from the side
+ 	Count UMETA(Hidden)
+ };
+ 
+@@ -31,7 +34,7 @@
+ 	virtual EMaterialValueType GetMaterialType() const override { return MCT_Texture2DArray; }
+ 	virtual ETextureClass GetTextureClass() const override { return ETextureClass::Other2DNoSource; }
+ 	virtual float GetSurfaceWidth() const override;
+-	virtual float GetSurfaceHeight() const override { return GetSurfaceWidth(); }
++	virtual float GetSurfaceHeight() const override;
+ 	virtual float GetSurfaceDepth() const override { return 0.f; }
+ 	virtual uint32 GetSurfaceArraySize() const override;
+ };
+diff -ruN a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSubsystem.cpp b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSubsystem.cpp
+--- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSubsystem.cpp	2026-12-24 01:14:22.952391785 +0000
++++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSubsystem.cpp	2026-12-24 01:18:03.468280642 +0000
+@@ -21,6 +21,7 @@
+ #include "Serialization/JsonSerializer.h"
+ #include "SMSchool.h"
+ #include "SMTimeStep.h"
++#include "SMWake.h"
+ #include "SMViewportClient.h"
+ #include "TextureResource.h"
+ 
+@@ -218,6 +219,15 @@
+ 	for (USMSchoolComponent* School : Schools)
+ 	{
+ 		School->Pose(Moment, bSnap);
++		FTransform At;
++		float Engine = 0.f;
++		if (School->Species == BoatSpecies)
++		{
++			const bool bHere = School->Find(0, At, Engine);
++			const SMWake::FBoat Boat{FVector2f(float(At.GetTranslation().X), float(At.GetTranslation().Y)) / 100.f,
++				float(FMath::DegreesToRadians(At.Rotator().Yaw)), Engine * 9.f};
++			SMWake::SetBoat(bHere ? &Boat : nullptr);
++		}
+ 	}
+ 	LastTick = Moment.B->Time;
+ 	LastPosed = WorldTime;
+@@ -477,6 +487,8 @@
+ 		Animals->Destroy();
+ 	}
+ 	Schools.Reset();
++	BoatSpecies = -1;
++	SMWake::SetBoat(nullptr);
+ 	SpeciesNow = Asked;
+ 	LastPosed = -1.0;
+ 	Animals = GetWorld()->SpawnActor<AActor>();
+@@ -494,6 +506,10 @@
+ 			continue;
+ 		}
+ 		(*Row)->TryGetStringField(TEXT("name"), Name);
++		if (Name == TEXT("boat"))
++		{
++			BoatSpecies = Species;
++		}
+ 		double WpoCm = 0.0;
+ 		(*Row)->TryGetNumberField(TEXT("wpo_cm"), WpoCm);
+ 		TArray<int32> Looks;
+diff -ruN a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSubsystem.h b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSubsystem.h
+--- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSubsystem.h	2026-12-24 01:14:22.962391592 +0000
++++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSubsystem.h	2026-12-24 01:18:03.468280642 +0000
+@@ -74,6 +74,7 @@
+ 	UPROPERTY()
+ 	TArray<TObjectPtr<USMSchoolComponent>> Schools;
+ 	FString SpeciesNow;		// the list they were made from
++	int32 BoatSpecies = -1;	// the one that floats: it makes waves (SMWake.h)
+ 
+ 	TMap<int32, TUniquePtr<FSMView>> Views;
+ 	TMap<int32, uint32> Epochs;

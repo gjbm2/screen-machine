@@ -1,0 +1,325 @@
+diff -ruN a/aquarium/unreal/Shaders/sun_light.hlsl b/aquarium/unreal/Shaders/sun_light.hlsl
+--- a/aquarium/unreal/Shaders/sun_light.hlsl	2026-12-24 01:14:23.012390665 +0000
++++ b/aquarium/unreal/Shaders/sun_light.hlsl	2026-12-24 01:18:03.518279709 +0000
+@@ -1,17 +1,22 @@
+ // The sun's light function: the caustics on every surface, and the shafts in the fog. The engine draws the fog's copy
+ // on one plane tens of metres down the light, which is how the two are told apart. Carried at a fraction, being clamped to 0..1.
+-// Inputs: WP (cm), Cam (cm), Caustics, Rays; SeaCaustic.
++// Inputs: WP (cm), Cam (cm), Caustics, Rays; SeaCaustic, SeaWake.
+ float3 p = WP * 0.01;
+ float depth = @SURFACE_M@ - p.z;
+ float2 q = aq.sun_foot(p);
+ float v;
++// What a boat's waves gather and spread besides: they are not in the caustic map, which repeats every 8 m and would show them again elsewhere.
++// A long wave bends the light evenly, so how the surface curves above the point is enough. The boat's shadow is its mesh's.
++float2 lens = SMWakeLens(SeaWake, SeaWakeSampler, q, 1.0);
++float gathered = clamp(1.0 / max(abs(1.0 + 0.25 * clamp(depth > 14.0 ? 3.0 : depth, 0.3, 4.0) * lens.x), 0.3), 0.3, 3.0);
+ if (depth > 14.0) {
+ 	// the beams are the caustics' own bright lines, a hand wide, where a broader patch of the sea is gathering light too
+ 	float s = SMSeaCaustic(SeaCaustic, SeaCausticSampler, q, 3.0, 0.09).g, wide = SMSeaCaustic(SeaCaustic, SeaCausticSampler, q, 3.0, 0.6).g;
+-	v = lerp(1.0, min(max(s * wide - @RAY_FROM@, 0.0) * @RAY_GAIN@, 4.0), Rays);
++	v = lerp(1.0, min(max(s * wide * gathered - @RAY_FROM@, 0.0) * @RAY_GAIN@, 4.0), Rays);
+ } else {
+ 	depth = max(depth, 0.3);
+ 	float c = dot(SMSeaCaustic(SeaCaustic, SeaCausticSampler, q, depth, length(WP - Cam) * 0.01 * 0.0007), 1.0 / 3.0);
++	c = lerp(c, 1.0, 0.6 * lens.y) * gathered;
+ 	c = c < 2.0 ? c : 2.0 + 2.0 * (1.0 - exp(-0.5 * (c - 2.0)));                 // the brightest hearts keep their shape under the clamp
+ 	v = lerp(1.0, lerp(1.0, c, @CAUSTIC@), Caustics) * exp(-0.06 * (depth * 0.866 / aq.to_sun().z - 3.0));      // the way down is longer under a low sun
+ }
+diff -ruN a/aquarium/unreal/Shaders/surface.hlsl b/aquarium/unreal/Shaders/surface.hlsl
+--- a/aquarium/unreal/Shaders/surface.hlsl	2026-12-24 01:14:22.992391032 +0000
++++ b/aquarium/unreal/Shaders/surface.hlsl	2026-12-24 01:18:03.518279709 +0000
+@@ -1,18 +1,24 @@
+ // The underside of the water surface, unlit: no reflection pass. Outside Snell's window a facet mirrors the water and reef
+ // below; inside it the sky and the sun come through. The waves are the plug-in's sea (SMSeaSample.ush).
+-// Inputs: WP, Calm (where this point was before the waves moved it), Cam, Fwd, Near, S0, Phase, SunColor; SeaMove, SeaSlope.
++// Inputs: WP, Calm (where this point was before the waves moved it), Cam, Fwd, Near, S0, Phase, SunColor; SeaMove, SeaSlope,
++// SeaWake and SeaWash: a boat's (SMWakeSample.ush).
+ float2 p = Calm.xy * 0.01;
+ float3 dir = normalize(WP - Cam);
+ float path = aq.water_path(WP, Cam, Fwd, Near);
+ float2 dx = ddx(p), dy = ddy(p);
+-FSMSeaPoint s = SMSeaSlope(SeaSlope, SeaSlopeSampler, SeaMove, SeaMoveSampler, p, dx, dy);
+-float2 sl = s.Slope * @STEEP@ + SMSeaSwell(SeaMove, p, S0, Phase).yz;      // steeper than it is: at this angle a true sea shows few glints
++FSMBoat boat = SMWakeBoat(SeaWake);
++float2 now = WP.xy * 0.01;
++float4 wake = SMWakeAt(SeaWake, SeaWakeSampler, boat, now, ddx(now), ddy(now));      // height, slopes, how smooth
++FSMSeaPoint s = SMWakeSeaSlope(SeaSlope, SeaSlopeSampler, SeaMove, SeaMoveSampler, p, dx, dy, wake.w);
++float2 swell = SMSeaSwell(SeaMove, p, S0, Phase).yz;
++float2 sl = (s.Slope + wake.yz) * @STEEP@ + swell;      // steeper than it is: at this angle a true sea shows few glints
+ float3 n = normalize(float3(-sl, 1.0));                        // out of the water
+ // The waves too fine for this pixel have not gone: they spread its facets over a range of tilts, and the edge of the window
+ // with them. Without that every glint is a flake with a hard edge. Slope variances of the tiles, and their typical wavenumbers.
+ float reach = max(length(dx), length(dy)), across = min(length(dx), length(dy));
+ float f = max(reach / 8.0, across);                            // what the 8-fold anisotropic filter leaves blurred, m
+ float3 lost = 1 - exp(-f * f * float3(6.0, 90.0, 1400.0));
++lost *= float3(1, (1 - 0.65 * wake.w) * (1 - 0.65 * wake.w), (1 - wake.w) * (1 - wake.w));
+ // How steep the waves are now, mean square, 1 = in a wind of 7 m/s; near 0 in a calm: a clear mirror with the reef in it, and a sharp window.
+ // (SMSea.usf puts it there. Read here and not in SMSeaSample.ush: a change to that file makes every material of the reef compile again.)
+ float rough = SeaMove.Load(int4(1, 0, 2, 0)).a;
+@@ -32,6 +38,28 @@
+ // a facet lying nearly flat along the view shows the lit water far off, one that leans to us the dark below: that is what draws the waves
+ float down = smoothstep(0.02, 0.62, -r.z);
+ float3 mirror = lerp(aq.veil(r) * @MIRROR@ * lerp(2.5, 0.2, sqrt(down)), reef, T);
++// A boat hangs upside down in it, torn by the waves, and so does its wash. The slopes are nearly the true ones here: how far a shape is torn shows.
++if (boat.On > 0) {
++	float2 ts = (s.Slope + wake.yz) * 1.15 + swell;
++	float3 tn = normalize(float3(-ts, 1)), td = dir - 2 * max(dot(dir, tn), 0) * tn;
++	td = normalize(float3(td.xy, min(td.z, -0.02)));
++	float3 from = float3(now, WP.z * 0.01 - @SURFACE_M@);
++	float3 across = float3(-boat.TrailAhead.y, boat.TrailAhead.x, 0);
++	float way = dot(td, across), t = dot(boat.TrailAt - from.xy, across.xy) / (abs(way) > 1e-4 ? way : 1e-4);
++	if (t > 0 && t < 14) {
++		float3 at = from + td * t;
++		float thick = SMWashAt(SeaWash, SeaWashSampler, float2(dot(at.xy - boat.TrailAt, boat.TrailAhead), at.z), 1);
++		mirror = lerp(mirror, lerp(aq.veil(td), float3(0.94, 1.24, 1.30) * Sky.rgb * Sky.w, exp(-float3(@SIGMA@) * t)), 1 - exp(-0.8 * thick));
++	}
++	if (boat.Here > 0) {
++		float2 at = SMWakeLocal(boat, from.xy);
++		float3 bd = float3(dot(td.xy, boat.Ahead), dot(td.xy, float2(-boat.Ahead.y, boat.Ahead.x)), 0);
++		bd.z = td.z - boat.Pitch * bd.x - boat.Roll * bd.y;
++		float hull = SMHullHit(float3(at, min(from.z, 0.3) - 0.004 - SMWakeDeck(boat, at)), bd);
++		// its paint in its own shade, on average (wip/boat: the baked light times the texture)
++		mirror = hull < 0 ? mirror : lerp(aq.veil(td), float3(0.018, 0.038, 0.050) * Sky.rgb * Sky.w, exp(-float3(@SIGMA@) * hull));
++	}
++}
+ 
+ // the window: the share of the pixel's facets that are inside it, and the mean cosine of those (critical angle: cos 0.6613)
+ float w = sigma * side, z = (ci - 0.6613) / w;
+diff -ruN a/aquarium/unreal/Shaders/surface_move.hlsl b/aquarium/unreal/Shaders/surface_move.hlsl
+--- a/aquarium/unreal/Shaders/surface_move.hlsl	2026-12-24 01:14:23.002390847 +0000
++++ b/aquarium/unreal/Shaders/surface_move.hlsl	2026-12-24 01:18:03.518279709 +0000
+@@ -1,6 +1,18 @@
+ // How far the waves move a point of the surface's mesh (cm): sideways towards the crests, and up. Inputs: Calm, Hub (the middle of the
+-// mesh's fan, cm), S0, Phase, SeaMove (of this frame or the last).
++// mesh's fan, cm), Own (where the mesh has the point; the boat's own piece of sea is laid about the boat), S0, Phase, SeaMove and SeaWake
++// (of this frame or the last).
+ float2 p = Calm.xy * 0.01;
+-float3 m = SMSeaMove(SeaMove, SeaMoveSampler, p, length(Calm.xy - Hub.xy) * 0.01 * 0.022);
++float spacing = @FINE@ > 0 ? 0.04 : length(Calm.xy - Hub.xy) * 0.01 * 0.022;
++FSMBoat boat = SMWakeBoat(SeaWake);
++float3 m;
++if (SMWakeHolds(boat, p)) {
++	m = SMWakeSeaMove(SeaMove, SeaMoveSampler, p, spacing, SeaWake.SampleLevel(SeaWakeSampler, float3(p / SM_WAKE_M, 0), 0).w);
++	m.z += SeaWake.SampleLevel(SeaWakeSampler, float3((p + m.xy) / SM_WAKE_M, 0), max(log2(spacing * 10), 0)).x;
++	// round the boat a finer sheet shows its waterline (M_SurfaceNear): this one steps back behind it
++	float2 at = abs(SMWakeLocal(boat, p));
++	m.z += @FINE@ > 0 ? 0 : 0.04 * boat.Here * saturate((3.5 - at.x) / 0.3) * saturate((1.7 - at.y) / 0.3);
++} else {
++	m = SMSeaMove(SeaMove, SeaMoveSampler, p, spacing);
++}
+ m.z += SMSeaSwell(SeaMove, p, S0, Phase).x;
+-return m * 100.0;
++return m * 100.0 + Calm - Own;
+diff -ruN a/aquarium/unreal/Shaders/water_volume.hlsl b/aquarium/unreal/Shaders/water_volume.hlsl
+--- a/aquarium/unreal/Shaders/water_volume.hlsl	2026-12-24 01:14:23.012390665 +0000
++++ b/aquarium/unreal/Shaders/water_volume.hlsl	2026-12-24 01:18:03.518279709 +0000
+@@ -1,6 +1,6 @@
+ // The water as a volume in the engine's fog (one extinction for all colours): light scattered at distance d is dimmed
+ // here by the extra loss of its colour over d, which makes the result exact for three extinctions.
+-// Inputs: WP, Cam, Fwd, Near, SunColor. Returns the scattered daylight (rgb per metre); albedo for the sun's shafts in Albedo.
++// Inputs: WP, Cam, Fwd, Near, SunColor, SeaWake. Returns the scattered daylight (rgb per metre); albedo for the sun's shafts in Albedo.
+ float path = aq.water_path(WP, Cam, Fwd, Near);
+ float3 extra = exp(-(float3(@SIGMA@) - @SIGMA_FOG@) * path);
+ float3 dir = normalize(WP - Cam);
+@@ -8,4 +8,11 @@
+ // the beams of a low, red sun are gold: water alone would have taken all the red out of them. It fades within a few metres; none of it at noon or by the moon
+ float3 beam = float3(@SHAFT_ALBEDO@) + float3(0.9, 0.0, -0.35) * exp(-0.35 * path) * saturate(SunColor.r - SunColor.b - 0.153);
+ Albedo = saturate(beam * exp(-depth * float3(0.42, 0.34, 0.32)) * extra);
+-return aq.veil(dir) * float3(@SIGMA@) * extra;
++// under a boat the water stands in its shade: that is most of how solid it looks from below. (Its gap in the sun's shafts is the engine's own shadow.)
++FSMBoat boat = SMWakeBoat(SeaWake);
++float shade = 0;
++if (boat.Here > 0) {
++	float2 at = SMWakeLocal(boat, WP.xy * 0.01);
++	shade = max(abs(at.x) - 1.5, abs(at.y)) < 4.0 ? SMHullShade(at, depth) : 0;
++}
++return aq.veil(dir) * float3(@SIGMA@) * extra * (1 - 0.6 * shade);
+diff -ruN a/aquarium/unreal/Python/aq_level.py b/aquarium/unreal/Python/aq_level.py
+--- a/aquarium/unreal/Python/aq_level.py	2026-12-24 01:14:23.042390106 +0000
++++ b/aquarium/unreal/Python/aq_level.py	2026-12-24 01:18:03.518279709 +0000
+@@ -88,6 +88,11 @@
+     st.mesh("endless water", "/Engine/BasicShapes/Sphere", "M_Backdrop", (0, 0, 0), (110, 110, 110))
+     sea = st.mesh("surface", ROOT + "/Mesh/SM_Sea", "M_Surface", (*aq_sea.HUB[:2], 100 * height))
+     setp(sea, bounds_scale=1.05)                              # the mesh is flat; its waves are not
++    # a boat's: the close-meshed sea about it, and the sheet its wash is drawn on. The materials put them where the boat is, or nowhere
++    near = st.mesh("sea by the boat", ROOT + "/Mesh/SM_BoatSea", "M_SurfaceNear", (0, 0, 100 * height))
++    trail = st.mesh("wash", "/Engine/BasicShapes/Plane", "M_Wash", (0, 0, 100 * height))
++    for c in (near, trail):
++        setp(c, bounds_scale=12.0)
+     snow = st.mesh("snow", ROOT + "/Mesh/SM_Snow", "M_Snow", (205, 0, 60))
+     setp(snow, bounds_scale=3.0)
+     f = st.actor(unreal.ExponentialHeightFog, "fog").get_component_by_class(unreal.ExponentialHeightFogComponent)
+diff -ruN a/aquarium/unreal/Python/aq_materials.py b/aquarium/unreal/Python/aq_materials.py
+--- a/aquarium/unreal/Python/aq_materials.py	2026-12-24 01:14:23.022390472 +0000
++++ b/aquarium/unreal/Python/aq_materials.py	2026-12-24 01:18:03.518279709 +0000
+@@ -71,7 +71,7 @@
+ 
+     def sea(self, name, files, look, maps, inputs, ret=3, outs=()):
+         """The same, and it reads these maps of the sea."""
+-        return aq_sea.include(self.shader(name, files, look, {**aq_sea.inputs(self, *maps), **inputs}, ret, outs))
++        return aq_sea.include(self.shader(name, files, look, {**aq_sea.inputs(self, *maps), **inputs}, ret, outs), any(m.startswith("Wa") for m in maps))
+ 
+     def place(self):
+         return {"WP": self.once("WorldPosition"), "Cam": self.once("CameraPositionWS"),
+@@ -184,15 +184,70 @@
+ 
+ def sun_light(look):
+     g = Aq("L_Sun", material_domain=unreal.MaterialDomain.MD_LIGHT_FUNCTION)
+-    c = g.sea("sun", ("sun_light",), look, ("Caustic",), {"WP": g.once("WorldPosition"), "Cam": g.once("CameraPositionWS"),
++    c = g.sea("sun", ("sun_light",), look, ("Caustic", "Wake"), {"WP": g.once("WorldPosition"), "Cam": g.once("CameraPositionWS"),
+                  "Caustics": g.mpc("Caustics"), "Rays": g.mpc("Rays")}, 3)
+     g.to(c, "", "EMISSIVE_COLOR")
+     return g.done()
+ 
+ 
++def surface(look, name, fine):
++    """The sea seen from below. fine: the close-meshed sheet that lies about a boat, for its waterline; a point when there is no boat."""
++    look = {**look, "FINE": fine}
++    g = Aq(name, shading_model=SM.MSM_UNLIT, two_sided=True, has_pixel_animation=True)             # its glints move otherwise than it does
++    own = g.node("WorldPosition", world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
++    wave = {"Own": own, "Hub": g.node("Constant3Vector", constant=unreal.LinearColor(*aq_sea.HUB)), "S0": g.mpc("Surge0"), "Phase": g.swell()}
++    moves, calms = [], []
++    for m, w in (("Move", "Wake"), ("MoveBefore", "WakeBefore")):
++        maps = {"SeaMove": aq_sea.inputs(g, m)["Sea" + m], "SeaWake": aq_sea.inputs(g, w)["Sea" + w]}
++        calm = aq_sea.include(g.custom("about the boat " + w, "FSMBoat b = SMWakeBoat(SeaWake); float2 q = Own.xy * 0.01 * b.Here;\n"
++                                       "return float3((b.At + q.x * b.Ahead + q.y * float2(-b.Ahead.y, b.Ahead.x)) * 100, Own.z);",
++                                       {"Own": own, "SeaWake": maps["SeaWake"]}, 3), True) if fine else own
++        calms.append(calm)
++        moves.append(aq_sea.include(g.shader("waves " + m, ("surface_move",), look, {**maps, "Calm": calm, **wave}, 3), True))
++    g.to(g.was(*moves), "", "WORLD_POSITION_OFFSET")
++    g.to(g.sea("surface", ("surface",), look, ("Move", "Slope", "Wake", "Wash"),
++               {**g.place(), "Calm": g.vertex(calms[0]) if fine else own, "S0": g.mpc("Surge0"), "Phase": g.swell(), "SunColor": g.mpc("SunColor")}, 3), "", "EMISSIVE_COLOR")
++    return g.done()
++
++
++def wash(look):
++    """The bubbles that a boat's propeller leaves, as one upright sheet along its trail."""
++    g = Aq("M_Wash", shading_model=SM.MSM_UNLIT, two_sided=True, blend_mode=unreal.BlendMode.BLEND_TRANSLUCENT, has_pixel_animation=True,
++           compute_fog_per_pixel=True)
++    own = g.node("WorldPosition", world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
++    m = g.sea("stand", ("wash_move",), look, ("Wake",), {"Own": own}, 3, [("At", 2)])
++    g.to(g.custom("offset", "return To - Own;", {"To": (m, "return"), "Own": own}, 3), "", "WORLD_POSITION_OFFSET")
++    c = g.sea("bubbles", ("wash",), look, ("Wash",), {**g.place(), "At": g.vertex(m, "At")}, 3, [("Cover", 1)])
++    g.to(c, "return", "EMISSIVE_COLOR")
++    g.to(c, "Cover", "OPACITY")
++    return g.done()
++
++
++def boat(look):
++    g = Aq("M_Boat", tangent_space_normal=False, two_sided=True, used_with_instanced_static_meshes=True)
++    vc = (g.once("VertexColor"), "RGB")
++    now = aq_sea.inputs(g, "Wake")["SeaWake"]
++    moves = [aq_sea.include(g.shader("ride " + m, ("boat_move",), look, {"LP": g.node("LocalPosition"), "VC": vc, "Clock": g.clock(),
++                                     "SeaWake": aq_sea.inputs(g, m)["Sea" + m], "NowWake": now}, 3), True) for m in ("Wake", "WakeBefore")]
++    tr = g.node("Transform", transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_INSTANCE,
++                transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
++    g.wire(g.was(*moves), "", tr, "")
++    g.to(tr, "", "WORLD_POSITION_OFFSET")
++    c = g.sea("skin", ("boat",), look, ("Move", "Wake"),
++              {**g.place(), "UV": g.node("TextureCoordinate"), "VC": vc, "BaseTex": g.texture("BaseTex", WHITE),
++               "NormalTex": g.texture("NormalTex", FLAT, "NORMAL"), "OrmTex": g.texture("OrmTex", WHITE, "LINEAR_COLOR"),
++               "S0": g.mpc("Surge0"), "Phase": g.swell(), "Bright": g.vector("Bright", (1.0, 0.0, 0, 0))}, 3,
++              [("Nrm", 3), ("Rough", 1), ("Spec", 1), ("Ao", 1), ("Glow", 3)])
++    for out, prop in (("return", "BASE_COLOR"), ("Nrm", "NORMAL"), ("Rough", "ROUGHNESS"), ("Spec", "SPECULAR"), ("Ao", "AMBIENT_OCCLUSION"),
++                      ("Glow", "EMISSIVE_COLOR")):
++        g.to(c, out, prop)
++    setp(g.m, max_world_position_offset_displacement=100.0)
++    return g.done()
++
++
+ def water(look):
+     g = Aq("M_WaterVolume", material_domain=unreal.MaterialDomain.MD_VOLUME, blend_mode=unreal.BlendMode.BLEND_ADDITIVE)
+-    c = g.shader("water", ("water_volume",), look, {**g.place(), "SunColor": g.mpc("SunColor")}, 3, [("Albedo", 3)])
++    c = g.sea("water", ("water_volume",), look, ("Wake",), {**g.place(), "SunColor": g.mpc("SunColor")}, 3, [("Albedo", 3)])
+     g.to(c, "return", "EMISSIVE_COLOR")
+     g.to(c, "Albedo", "BASE_COLOR")
+     g.to(g.node("Constant", r=look["SIGMA_FOG"]), "", "SUBSURFACE_COLOR")
+@@ -200,15 +255,8 @@
+     g = Aq("M_Backdrop", shading_model=SM.MSM_UNLIT, two_sided=True)
+     g.to(g.shader("backdrop", ("backdrop",), look, {"WP": g.once("WorldPosition"), "Cam": g.once("CameraPositionWS")}, 3), "", "EMISSIVE_COLOR")
+     out["backdrop"] = g.done()
+-    g = Aq("M_Surface", shading_model=SM.MSM_UNLIT, two_sided=True, has_pixel_animation=True)      # its glints move otherwise than it does
+-    calm = g.node("WorldPosition", world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
+-    wave = {"Calm": calm, "Hub": g.node("Constant3Vector", constant=unreal.LinearColor(*aq_sea.HUB)), "S0": g.mpc("Surge0"), "Phase": g.swell()}
+-    now, before = (aq_sea.include(g.shader("waves " + m, ("surface_move",), look, {"SeaMove": aq_sea.inputs(g, m)["Sea" + m], **wave}, 3))
+-                   for m in ("Move", "MoveBefore"))
+-    g.to(g.was(now, before), "", "WORLD_POSITION_OFFSET")
+-    g.to(g.sea("surface", ("surface",), look, ("Move", "Slope"),
+-               {**g.place(), "Calm": calm, "S0": g.mpc("Surge0"), "Phase": g.swell(), "SunColor": g.mpc("SunColor")}, 3), "", "EMISSIVE_COLOR")
+-    out["surface"] = g.done()
++    out["surface"], out["near"] = surface(look, "M_Surface", 0), surface(look, "M_SurfaceNear", 1)
++    out["wash"] = wash(look)
+     g = Aq("M_Snow", shading_model=SM.MSM_UNLIT, two_sided=True, blend_mode=unreal.BlendMode.BLEND_ADDITIVE)
+     uv = g.node("TextureCoordinate")
+     pl = g.place()
+@@ -247,6 +295,8 @@
+         reef("M_CoralThin", "coral", look, model=SM.MSM_TWO_SIDED_FOLIAGE, sway=True, two_sided=True, tex=(WHITE, FLAT))
+     if want("fish"):
+         fish(look)
++    if want("boat"):
++        boat(look)
+     if want("anemone"):
+         aq_anemone.anemone(Aq, look)
+     if want("instances") or not only:
+diff -ruN a/aquarium/unreal/Python/aq_sea.py b/aquarium/unreal/Python/aq_sea.py
+--- a/aquarium/unreal/Python/aq_sea.py	2026-12-24 01:14:23.032390287 +0000
++++ b/aquarium/unreal/Python/aq_sea.py	2026-12-24 01:18:03.518279709 +0000
+@@ -6,9 +6,11 @@
+ import unreal
+ from aq_lib import TEX, eal, ensure, save, setp
+ 
+-MAPS = {"Move": "MOVE", "MoveBefore": "MOVE_BEFORE", "Slope": "SLOPE", "Caustic": "CAUSTIC"}
++MAPS = {"Move": "MOVE", "MoveBefore": "MOVE_BEFORE", "Slope": "SLOPE", "Caustic": "CAUSTIC",
++        "Wake": "WAKE", "WakeBefore": "WAKE_BEFORE", "Wash": "WASH"}            # a boat's (SMWake.h)
+ HUB = (-150.0, 0.0, 0.0)            # cm: the middle of the fan that the surface's mesh is; its height is the scene's surface_y
+ INCLUDE = "/Plugin/SMAquarium/Private/SMSeaSample.ush"
++BOAT = "/Plugin/SMAquarium/Private/SMWakeSample.ush"          # only for those that read a boat's maps
+ 
+ 
+ def assets():
+@@ -29,5 +31,5 @@
+                               sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR) for n in names}
+ 
+ 
+-def include(node):
+-    return setp(node, include_file_paths=[INCLUDE])
++def include(node, boat=False):
++    return setp(node, include_file_paths=[INCLUDE, BOAT] if boat else [INCLUDE])
+diff -ruN a/aquarium/tools/unreal_run.py b/aquarium/tools/unreal_run.py
+--- a/aquarium/tools/unreal_run.py	2026-12-24 01:14:23.052389912 +0000
++++ b/aquarium/tools/unreal_run.py	2026-12-24 01:18:03.518279709 +0000
+@@ -175,6 +175,15 @@
+         f = np.concatenate([q + (0, 1, len(a)), q + (1, len(a) + 1, len(a))])
+         t = trimesh.Trimesh(p, f, process=False, visual=trimesh.visual.TextureVisuals(uv=p[:, [0, 2]] / 160 + 0.5))
+         t.export(out / "SM_Sea.glb")
++    if not (out / "SM_BoatSea.glb").exists():
++        # the sea close about a boat, 8 m by 4.4 m in 4 cm cells: the meeting of water and hull is what makes it float. Along x to the bow (Unreal's
++        # X is glTF's -z here)
++        import trimesh
++        s, r = np.linspace(4, -4, 201), np.linspace(-2.2, 2.2, 111)
++        p = np.stack([np.tile(r, len(s)), np.zeros(len(s) * len(r)), -np.repeat(s, len(r))], -1)
++        q = (np.arange(len(s) - 1)[:, None] * len(r) + np.arange(len(r) - 1)).reshape(-1, 1)
++        f = np.concatenate([q + (0, 1, len(r)), q + (1, len(r) + 1, len(r))])
++        trimesh.Trimesh(p, f, process=False, visual=trimesh.visual.TextureVisuals(uv=p[:, [0, 2]] / 8 + 0.5)).export(out / "SM_BoatSea.glb")
+ 
+ 
+ def write_hdr(path: Path, img: np.ndarray) -> None:
+@@ -333,6 +342,9 @@
+ 
+     mesh("SM_Snow", "Mesh", out / "SM_Snow.glb", {"parent": "M_Snow"}, False)
+     mesh("SM_Sea", "Mesh", out / "SM_Sea.glb", {"parent": "M_Surface"}, False)
++    mesh("SM_BoatSea", "Mesh", out / "SM_BoatSea.glb", {"parent": "M_SurfaceNear"}, False)
++    if (hull := a / "boat" / "boat.glb").exists():
++        mesh("boat", "Mesh", hull, {"parent": "M_Boat", "textures": own_textures(hull, ("base", "normal", "orm"))}, False)
+     groups: dict = {}
+     reef = json.loads((ws / draft("scene") / "reef.json").read_text())
+     for o in reef["objects"]:
+@@ -390,6 +402,7 @@
+     who = [{"mesh": s["mesh"], "scale": float(r["scale"]), "variant": int(r["variant"]), "seed": (int(r["seed"]) % 4096) / 4096}
+            for s in w.cast.species for r in (roster[k] for k in range(w.cast.first[s["id"]], w.cast.first[s["id"]] + s["count"]))]
+     who += w.anemones.who() if hasattr(w, "anemones") else []
++    who += w.boat.who() if hasattr(w, "boat") else []
+     with open(ws / "unreal" / "swim.bin", "wb") as f:
+         for i in range(frames):
+             w.step()

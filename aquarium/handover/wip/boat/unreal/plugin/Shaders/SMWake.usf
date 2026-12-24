@@ -1,0 +1,514 @@
+// A small boat on the plug-in's sea: the waves it makes, how it rides, and the wash of its propeller. The offline model that the owner
+// approved (aquarium/handover/wip/boat: sim.py, sea.py Wake, draw.py Wash), at 256 points and the engine's own step.
+//
+// The waves: height and potential on a square that wraps round, fixed to the world (Tessendorf's eWave, https://people.computing.clemson.edu/~jtessen/).
+// The two are the parts of one complex number, so one transform there and one back carry both; between them every wave moves exactly.
+
+#include "/Engine/Private/Common.ush"
+#include "SMSeaSample.ush"
+#include "SMWakeSample.ush"
+
+#define GRAVITY 9.81
+#define WAKE_SIZE 256
+#define WAKE_CELL (SM_WAKE_M / WAKE_SIZE)
+#define WAKE_DEPTH 3.2
+
+float2 BoatAt;			// m
+float2 BoatAhead;
+float2 Mid;
+float Dt;
+float OnFor;			// s since the engine started; 0: it is off
+float Rps;
+float Turn;
+float Push;				// how much of the hull is on the map, 0..1
+float Grow;				// 0..1 as the boat comes to be: it does not drop into the water
+
+/** From one point of the square to another, the short way round. */
+float2 Around(float2 D)
+{
+	return D - SM_WAKE_M * round(D / SM_WAKE_M);
+}
+
+float2 CellAt(uint2 Id)
+{
+	return (float2(Id) + 0.5) * WAKE_CELL;
+}
+
+float2 ToBoat(float2 D)
+{
+	return float2(dot(D, BoatAhead), dot(D, float2(-BoatAhead.y, BoatAhead.x)));
+}
+
+float Engine()
+{
+	return saturate(OnFor / 2.5);
+}
+
+#if RIDE || PRESS
+
+Texture2DArray SeaMove;
+SamplerState MapSampler;
+float4 Surge0;
+float SwellPhase;
+
+/** The sea's height without the boat. */
+float SeaHeight(float2 P)
+{
+	const float4 A = SeaMove.SampleLevel(MapSampler, float3(SMSeaUV(P, 0), 0), 0), B = SeaMove.SampleLevel(MapSampler, float3(SMSeaUV(P, 1), 1), 0);
+	return A.z + B.z * A.a * B.a + SMSeaSwell(SeaMove, P, Surge0, SwellPhase).x;
+}
+
+#endif
+
+// ---------------------------------------------------------------- how it rides: heave, pitch and roll, each a spring that the sea under the hull pulls
+
+#if RIDE
+
+RWStructuredBuffer<float4> Ride;		// heave, its speed, pitch, its speed; roll, its speed
+
+void Spring(inout float X, inout float V, float Wanted, float Period, float Damping)
+{
+	const float W = 2 * PI / Period;
+	V += (W * W * (Wanted - X) - 2 * Damping * W * V) * Dt;
+	X += V * Dt;
+}
+
+[numthreads(1, 1, 1)]
+void RideCS()
+{
+	const int2 Points = int2(28, 10);
+	float N = 0, Sum = 0, SumS = 0, SumR = 0, SS = 0, RR = 0;
+	for (int I = 0; I < Points.x * Points.y; ++I)
+	{
+		const float2 S = lerp(float2(-2.7, -0.85), float2(2.7, 0.85), float2(I % Points.x, I / Points.x) / float2(Points - 1));
+		if (SMHullBottom(S) > 0)
+		{
+			const float H = SeaHeight(BoatAt + S.x * BoatAhead + S.y * float2(-BoatAhead.y, BoatAhead.x));
+			N += 1;
+			Sum += H;
+			SumS += H * S.x;
+			SumR += H * S.y;
+			SS += S.x * S.x;
+			RR += S.y * S.y;
+		}
+	}
+	float4 A = Ride[0], B = Ride[1];
+	Spring(A.x, A.y, Sum / N, 1.7, 0.28);
+	Spring(A.z, A.w, SumS / SS, 1.6, 0.30);
+	Spring(B.x, B.y, 0.9 * SumR / RR, 2.4, 0.10);
+	Ride[0] = A;
+	Ride[1] = B;
+}
+
+#endif
+
+// ---------------------------------------------------------------- what the hull and its wash do to the water in this step
+
+#if PRESS
+
+StructuredBuffer<float4> Ride;
+RWStructuredBuffer<float4> State;		// height, potential, smoothness, the height a step ago
+RWStructuredBuffer<float2> Field;
+uint Boils;
+float4 Boil[8];							// where the wash wells up (from the cell nearest to Mid's frame), how wide, how strong
+
+[numthreads(8, 8, 1)]
+void PressCS(uint3 Id : SV_DispatchThreadID)
+{
+	const uint I = Id.y * WAKE_SIZE + Id.x;
+	float4 S = State[I];
+	const float2 P = CellAt(Id.xy), D = Around(P - BoatAt), B = ToBoat(D), M = abs(Around(P - Mid));
+	const float Keep = 1 - 0.08 * Square(saturate((max(M.x, M.y) - 10.6) / 2.2));		// the map's rim swallows what comes to it
+	S.xyz *= float3(Keep, Keep, (1 - Dt / 45) * sqrt(Keep));
+
+	const float Before = S.w;
+	float Press = 0;
+	const float Under = Push > 0 && max(abs(D.x), abs(D.y)) < 3.4 ? SMHullBottom(B) : 0;
+	if (Under > 0)
+	{
+		const float4 R0 = Ride[0], R1 = Ride[1];
+		// where the hull wants the water to lie, and how much it holds against it: a spring, and a damper on what still moves there
+		const float Wanted = (0.5 * (R0.x + R0.z * B.x + R1.x * B.y - SeaHeight(BoatAt + D)) - 0.7 * Under) * Grow;
+		Press = saturate(Under / 0.12) * Push * (-Wanted + 0.4 * (S.x - Wanted) + 0.8 / GRAVITY * (S.x - Before) / Dt);
+	}
+	if (Push > 0)
+	{
+		const float2 Out = max(abs(B) - float2(2.0, 0.8), 0) / float2(0.7, 1.2);
+		S.z += (max(0.75 * Push * exp(-dot(Out, Out)), S.z) - S.z) * min(Dt / 0.6, 1);
+	}
+	if (OnFor > 0)
+	{
+		for (int J = 0; J < 2; ++J)
+		{
+			const float2 Q = Around(P - (BoatAt - BoatAhead * (J ? 3.4 : 2.6)));
+			S.z += (max(0.88 * Engine() * Push * exp(-dot(Q, Q) / (0.55 * 0.55)), S.z) - S.z) * min(Dt * 8, 1);
+		}
+		for (uint K = 0; K < Boils; ++K)
+		{
+			const float2 Q = Around(P - Boil[K].xy);
+			S.y += Boil[K].w * exp(-dot(Q, Q) / (2 * Boil[K].z * Boil[K].z));
+		}
+	}
+	S.y -= Dt * GRAVITY * Press;
+	State[I] = S;
+	Field[I] = float2(S.x, -S.y);		// FftCS turns the other way: forwards is the transform of the conjugate
+}
+
+#endif
+
+// ---------------------------------------------------------------- the transform, two lines at once (as in SMSea.usf; see there for its source)
+
+#if FFT
+
+RWStructuredBuffer<float2> Field;
+uint AlongY;
+groupshared float4 Line[2][WAKE_SIZE];
+
+float2 Times(float2 A, float2 B)
+{
+	return float2(A.x * B.x - A.y * B.y, A.x * B.y + A.y * B.x);
+}
+
+[numthreads(WAKE_SIZE, 1, 1)]
+void FftCS(uint3 Group : SV_GroupID, uint Col : SV_GroupIndex)
+{
+	const uint First = AlongY ? Col * WAKE_SIZE + 2 * Group.x : 2 * Group.x * WAKE_SIZE + Col;
+	const uint Second = First + (AlongY ? 1 : WAKE_SIZE);
+	Line[0][Col] = float4(Field[First], Field[Second]);
+	uint From = 0;
+	for (uint Stage = 0; (1u << Stage) < WAKE_SIZE; ++Stage)
+	{
+		GroupMemoryBarrierWithGroupSync();
+		const uint Stride = 1u << Stage;
+		const uint I = Col >> (Stage + 1), J = Col & (Stride - 1);
+		const float4 Upper = Line[From][Stride * I + J];
+		const float4 Lower = Line[From][Stride * I + J + WAKE_SIZE / 2];
+		float2 Twiddle;
+		sincos(PI * float(J) / float(Stride), Twiddle.y, Twiddle.x);
+		Twiddle *= (Col & Stride) ? -1 : 1;
+		Line[1 - From][Col] = Upper + float4(Times(Lower.xy, Twiddle), Times(Lower.zw, Twiddle));
+		From = 1 - From;
+	}
+	GroupMemoryBarrierWithGroupSync();
+	Field[First] = Line[From][Col].xy;
+	Field[Second] = Line[From][Col].zw;
+}
+
+#endif
+
+#if TRAVEL
+
+StructuredBuffer<float2> Was;
+RWStructuredBuffer<float2> Field;
+
+[numthreads(8, 8, 1)]
+void TravelCS(uint3 Id : SV_DispatchThreadID)
+{
+	const uint2 Other = (WAKE_SIZE - Id.xy) % WAKE_SIZE;
+	const float2 Z = Was[Id.y * WAKE_SIZE + Id.x] * float2(1, -1), O = Was[Other.y * WAKE_SIZE + Other.x];		// O: the conjugate of the wave that runs the other way
+	const float2 E = 0.5 * (Z + O), Half = 0.5 * (Z - O), P = float2(Half.y, -Half.x);
+	const float2 KV = (float2(Id.xy) - WAKE_SIZE * float2(Id.xy >= WAKE_SIZE / 2)) * (2 * PI / SM_WAKE_M);
+	const float K = length(KV);
+	float2 E1 = E, P1 = 0;
+	if (K > 0)
+	{
+		const float Th = tanh(min(K * WAKE_DEPTH, 6)), W = sqrt((GRAVITY * K + 7.4e-5 * K * K * K) * Th);
+		float S, C;
+		sincos(W * Dt, S, C);
+		E1 = C * E + (K * Th / W * S) * P;
+		P1 = C * P - (W / (K * Th) * S) * E;
+	}
+	const float X = K * WAKE_CELL / 1.6, X2 = X * X;
+	const float Fine = exp(-Dt * 2 * X2 * X2 * X2) / (WAKE_SIZE * WAKE_SIZE);		// only what the grid cannot carry is taken out
+	Field[Id.y * WAKE_SIZE + Id.x] = (E1 + float2(-P1.y, P1.x)) * Fine;
+}
+
+#endif
+
+#if LAND
+
+StructuredBuffer<float2> Field;
+RWStructuredBuffer<float4> State;
+
+[numthreads(8, 8, 1)]
+void LandCS(uint3 Id : SV_DispatchThreadID)
+{
+	const uint I = Id.y * WAKE_SIZE + Id.x;
+	const float4 S = State[I];
+	State[I] = float4(Field[I], S.z, S.x);
+}
+
+#endif
+
+// ---------------------------------------------------------------- the maps that materials read
+
+#if UNPACK
+
+StructuredBuffer<float4> State;
+StructuredBuffer<float4> Ride;
+float Here;
+float2 TrailAt;
+float2 TrailAhead;
+RWTexture2DArray<float4> OutWake;
+
+float Height(int2 C)
+{
+	const uint2 U = uint2(C) & (WAKE_SIZE - 1);
+	return State[U.y * WAKE_SIZE + U.x].x;
+}
+
+float HeightAt(float2 P)
+{
+	const float2 X = P / WAKE_CELL - 0.5, F = X - floor(X);
+	const int2 C = int2(floor(X));
+	return lerp(lerp(Height(C), Height(C + int2(1, 0)), F.x), lerp(Height(C + int2(0, 1)), Height(C + int2(1, 1)), F.x), F.y);
+}
+
+/** The height; under the hull, where the map holds the dent that carries the boat, what stands at its sides: the surface meets the hull
+ *  at its waterline, and the slopes there are the water's own. */
+float Outside(int2 C)
+{
+	if (Here > 0)
+	{
+		const float2 D = Around(CellAt(uint2(C) & (WAKE_SIZE - 1)) - BoatAt), B = ToBoat(D);
+		const float Beam = SMHullBeam(clamp(B.x, -2.79, 2.7)) + 0.10;
+		if (abs(B.x) < 2.8 && abs(B.y) < Beam)
+		{
+			const float2 Right = float2(-BoatAhead.y, BoatAhead.x), Middle = BoatAt + B.x * BoatAhead;
+			return lerp(HeightAt(Middle - Beam * Right), HeightAt(Middle + Beam * Right), 0.5 + 0.5 * B.y / Beam);
+		}
+	}
+	return Height(C);
+}
+
+float4 Pose(uint I)
+{
+	const float4 R0 = Ride[0], R1 = Ride[1];
+	const float2 Whole = round(BoatAt * 4) / 4;
+	switch (I)
+	{
+	case 0: return float4(Whole.x, BoatAt.x - Whole.x, Whole.y, BoatAt.y - Whole.y);
+	case 1: return float4(BoatAhead, R0.x, R0.z);
+	case 2: return float4(R1.x, Turn, Rps, Here);
+	case 3: return float4(Mid, 1, OnFor);
+	case 4: return float4(TrailAt, TrailAhead);
+	}
+	return 0;
+}
+
+[numthreads(8, 8, 1)]
+void UnpackCS(uint3 Id : SV_DispatchThreadID)
+{
+	const int2 C = int2(Id.xy);
+	const float H = Outside(C), L = Outside(C - int2(1, 0)), R = Outside(C + int2(1, 0)), U = Outside(C - int2(0, 1)), D = Outside(C + int2(0, 1));
+	const float2 M = abs(Around(CellAt(Id.xy) - Mid));
+	const float Far = saturate((11 - max(M.x, M.y)) / 1.5), Calm = saturate(State[Id.y * WAKE_SIZE + Id.x].z);
+	OutWake[uint3(Id.xy, 0)] = float4(H, (R - L) / (2 * WAKE_CELL), (D - U) / (2 * WAKE_CELL), Calm) * Far;
+	OutWake[uint3(Id.xy, 1)] = float4((L + R + U + D - 4 * H) / (WAKE_CELL * WAKE_CELL), Calm, 0, 0) * Far;
+	OutWake[uint3(Id.xy, 2)] = Id.y == 0 ? Pose(Id.x) : 0;
+}
+
+#endif
+
+#if MIP
+
+Texture2DArray<float4> Finer;
+SamplerState FinerSampler;
+RWTexture2DArray<float4> Coarser;
+float2 InvSize;
+
+[numthreads(8, 8, 1)]
+void MipCS(uint3 Id : SV_DispatchThreadID)
+{
+	Coarser[Id] = Finer.SampleLevel(FinerSampler, float3((Id.xy + 0.5) * InvSize, Id.z), 0);
+}
+
+#endif
+
+// ---------------------------------------------------------------- the wash: parcels of bubbles that the propeller throws, each with its size
+
+#define WASH_LEVELS 5
+#define WASH_PIXEL 0.014				// m, of level 0; each level is twice as coarse as the one before
+static const int2 WashCorner[WASH_LEVELS] = {int2(0, 0), int2(0, 256), int2(1024, 256), int2(1536, 256), int2(1792, 256)};
+static const int2 WashSize = int2(2048, 256);
+#define WASH_FIXED 65536.0
+
+#if PARCELS
+
+struct FParcel
+{
+	float4 At;			// place (m, over the calm surface), age (s; 0: none)
+	float4 Going;		// velocity, seconds spent at the surface
+	float2 Kind;		// size of its bubbles, weight
+};
+RWStructuredBuffer<FParcel> Parcels;
+RWTexture2D<uint> Splat;
+StructuredBuffer<float4> Ride;
+uint ParcelCount;
+uint EmitFrom;
+uint EmitCount;
+uint Seed;
+float3 JetGust;
+float Speed;
+float2 TrailAt;
+float2 TrailAhead;
+
+static const float Rise[4] = {0.02, 0.06, 0.11, 0.21}, Life[4] = {40, 18, 60, 60}, Bright[4] = {0.9, 0.8, 0.5, 0.35};
+
+uint Pcg(inout uint S)
+{
+	S = S * 747796405u + 2891336453u;
+	const uint W = ((S >> ((S >> 28) + 4)) ^ S) * 277803737u;
+	return (W >> 22) ^ W;
+}
+
+float Random(inout uint S)
+{
+	return float(Pcg(S) >> 8) / 16777216.0;
+}
+
+float2 Gauss(inout uint S)
+{
+	const float R = sqrt(-2 * log(max(Random(S), 1e-7))), A = 2 * PI * Random(S);
+	return R * float2(cos(A), sin(A));
+}
+
+FParcel Thrown(uint I)
+{
+	uint S = Seed ^ (I * 2654435761u);
+	Pcg(S);
+	FParcel Out;
+	const float2 G0 = Gauss(S), G1 = Gauss(S);
+	const float A = floor(Random(S) * 3) * (2 * PI / 3) - Turn + 0.35 * G0.x, R = 0.19 * sqrt(lerp(0.25, 1, Random(S)));
+	const float2 Right = float2(-BoatAhead.y, BoatAhead.x);
+	const float Side = R * cos(A), Back = 2.8 + 0.1 * Random(S);
+	Out.At = float4(BoatAt - Back * BoatAhead + Side * Right, -0.36 + R * sin(A) + Ride[0].x - 2.7 * Ride[0].z, 1e-3);
+	const float Jet = (0.55 + 0.55 * saturate(OnFor / 4)) * (1.15 - 0.5 * R / 0.17) - 0.35 * Speed, Swirl = 0.28;
+	Out.Going = float4(-Jet * BoatAhead - Swirl * sin(A) * Right, Swirl * cos(A) - 0.06, 0);
+	Out.Going.xyz += 0.05 * float3(G0.y, G1) + 0.07 * JetGust;
+	const float K = Random(S);
+	Out.Kind = float2(K < 0.34 ? 0 : K < 0.70 ? 1 : K < 0.92 ? 2 : 3, 0.5 + Random(S));
+	return Out;
+}
+
+/** Eddies that stand in the water and fade: a few sines, each across its own direction. */
+float3 Stir(float3 P, float Age)
+{
+	float3 Out = 0;
+	for (uint I = 0; I < 16; ++I)
+	{
+		uint S = I * 9781u + 7u;
+		Pcg(S);
+		const float4 G = float4(Gauss(S), Gauss(S));
+		const float Wave = 3 * pow(15, I / 15.0);
+		const float3 K = normalize(G.xyz) * Wave;
+		Out += normalize(cross(float3(G.w, Gauss(S)), K)) * (pow(3 / Wave, 0.33) * sin(dot(P, K) + 6.28 * Random(S) - 0.8 * Age));
+	}
+	return Out * 0.98;
+}
+
+void Put(float2 At, uint Level, float Amount)
+{
+	const float2 X = At / exp2(float(Level)) - 0.5, F = X - floor(X);
+	const int2 C = int2(floor(X)), Size = WashSize >> Level;
+	const float Area = Square(WASH_PIXEL * exp2(float(Level)));
+	for (int J = 0; J < 4; ++J)
+	{
+		const int2 O = int2(J & 1, J >> 1), T = C + O;
+		if (all(T >= 0) && all(T < Size))
+		{
+			const float2 W = select(O != 0, F, 1 - F);
+			InterlockedAdd(Splat[WashCorner[Level] + T], uint(Amount / Area * W.x * W.y * WASH_FIXED + 0.5));
+		}
+	}
+}
+
+[numthreads(64, 1, 1)]
+void ParcelsCS(uint Id : SV_DispatchThreadID)
+{
+	FParcel P = Parcels[Id];
+	if ((Id - EmitFrom + ParcelCount) % ParcelCount < EmitCount)
+	{
+		P = Thrown(Id);
+	}
+	else if (P.At.w <= 0)
+	{
+		return;
+	}
+	const uint Kind = uint(P.Kind.x);
+	P.At.w += Dt;
+	const float Age = P.At.w;
+	P.Going.xyz *= exp(-Dt / (0.9 + 0.5 * Age));
+	P.At.xyz += (P.Going.xyz + Stir(P.At.xyz, Age) * (0.15 / (1 + Age / 2))) * Dt;
+	P.At.z += Rise[Kind] * Dt * saturate(Age / 0.5);
+	if (P.At.z > -0.03)
+	{
+		P.At.z = -0.03;
+		P.Going.w += Dt;
+	}
+	if (Age > 1.2 * Life[Kind] || P.Going.w > 4)
+	{
+		P.At.w = 0;
+	}
+	Parcels[Id] = P;
+	if (P.At.w <= 0)
+	{
+		return;
+	}
+	const float Wide = Id % 3 == 0 ? 0.010 + 0.010 * sqrt(Age) : 0.030 + 0.036 * sqrt(Age);
+	const float Amount = 0.00015 * P.Kind.y * exp(-Age / Life[Kind]) * saturate(1 - P.Going.w / 4) * Bright[Kind] * clamp(Age / 0.15, 0.2, 1);
+	const float2 Q = float2(dot(P.At.xy - TrailAt, TrailAhead) - SM_WASH_FROM.x, SM_WASH_FROM.y - P.At.z) / WASH_PIXEL;
+	const float Level = clamp(log2(Wide / WASH_PIXEL), 0, WASH_LEVELS - 1.001);
+	Put(Q, uint(Level), Amount * (1 - frac(Level)));
+	Put(Q, uint(Level) + 1, Amount * frac(Level));
+}
+
+#endif
+
+#if GATHER
+
+Texture2D<uint> Splat;
+Texture2D<float> Wider;				// the level below, twice as coarse
+SamplerState WiderSampler;
+uint Level;
+RWTexture2D<float> OutHere;
+
+float Dropped(int2 T)
+{
+	const int2 Size = WashSize >> Level;
+	return all(T >= 0) && all(T < Size) ? Splat[WashCorner[Level] + T] / WASH_FIXED : 0;
+}
+
+[numthreads(8, 8, 1)]
+void GatherCS(uint3 Id : SV_DispatchThreadID)
+{
+	const int2 C = int2(Id.xy);
+	float Sum = 0;
+	for (int J = -1; J <= 1; ++J)
+	{
+		for (int I = -1; I <= 1; ++I)
+		{
+			Sum += Dropped(C + int2(I, J)) * (I ? 1 : 2) * (J ? 1 : 2) / 16;
+		}
+	}
+	if (Level + 1 < WASH_LEVELS)
+	{
+		Sum += Wider.SampleLevel(WiderSampler, (Id.xy + 0.5) / float2(WashSize >> Level), 0);
+	}
+	OutHere[Id.xy] = Sum;
+}
+
+#endif
+
+#if KEEP
+
+Texture2D<float> Gathered;
+RWTexture2DArray<float4> OutWash;
+
+[numthreads(8, 8, 1)]
+void KeepCS(uint3 Id : SV_DispatchThreadID)
+{
+	OutWash[uint3(Id.xy, 0)] = float4(Gathered[Id.xy], 0, 0, 0);
+}
+
+#endif

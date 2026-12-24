@@ -1,0 +1,157 @@
+diff -ruN a/aquarium/service/world/__init__.py b/aquarium/service/world/__init__.py
+--- a/aquarium/service/world/__init__.py	2026-12-24 01:14:23.072389538 +0000
++++ b/aquarium/service/world/__init__.py	2026-12-24 01:18:03.578278599 +0000
+@@ -3,4 +3,4 @@
+ runner.py is what the service uses; the rest runs in its child process.
+ """
+ # what WorldRunner.event() and the service's /api/v1/event accept
+-EVENTS = ("shark", "eagle_ray", "trevally", "fusiliers", "surgeonfish", "cleaning", "startle")
++EVENTS = ("shark", "eagle_ray", "trevally", "fusiliers", "surgeonfish", "cleaning", "startle", "boat")
+diff -ruN a/aquarium/service/world/programme.py b/aquarium/service/world/programme.py
+--- a/aquarium/service/world/programme.py	2026-12-24 01:14:23.082389353 +0000
++++ b/aquarium/service/world/programme.py	2026-12-24 01:18:03.578278599 +0000
+@@ -14,10 +14,10 @@
+ 
+ GAPS_MIN = {                # minutes between, shortest and longest
+     "fusiliers": (4, 10), "surgeonfish": (12, 25), "trevally": (18, 45), "shark": (35, 80), "eagle_ray": (35, 80),
+-    "cleaning": (2.5, 7), "startle": (10, 22),
++    "cleaning": (2.5, 7), "startle": (10, 22), "boat": (90, 240),
+ }
+ FIRST_MIN = {"fusiliers": (0.6, 2.0), "surgeonfish": (4, 12), "trevally": (9, 25), "shark": (12, 40), "eagle_ray": (12, 40),
+-             "cleaning": (0.8, 3), "startle": (6, 14)}
++             "cleaning": (0.8, 3), "startle": (6, 14), "boat": (30, 120)}
+ FULL_AT = 0.5               # by this much darkness things happen as often as at night (day.yaml, visits)
+ QUIET_S = 60.0
+ log = logging.getLogger("aquarium.world")
+@@ -36,12 +36,12 @@
+         if dark:                                            # the clocks run faster or slower than by day
+             for name in EVENTS:
+                 self.next[name] += dt * dark * (1 - w.night.visits[name])
+-        if any(not p.going(w) for p in w.passes):
++        if any(not p.going(w) for p in w.passes) or w.boat.headline:
+             self.quiet_from = w.t
+         for name in EVENTS:
+             if w.t < self.next[name]:
+                 continue
+-            if name in KINDS and w.t < self.quiet_from + QUIET_S:
++            if (name in KINDS or name == "boat") and w.t < self.quiet_from + QUIET_S:
+                 self.next[name] = self.quiet_from + QUIET_S + self.rng.uniform(1, 60)
+             elif not self.start(name):
+                 self.next[name] = w.t + self.rng.uniform(5, 30)
+@@ -49,7 +49,7 @@
+     def start(self, name: str) -> bool:
+         """Now, if there is anyone to do it."""
+         w = self.w
+-        done = self._visit(name) if name in KINDS else w.brain.call_client() if name == "cleaning" else self._startle()
++        done = self._visit(name) if name in KINDS else w.brain.call_client() if name == "cleaning" else w.boat.call(w) if name == "boat" else self._startle()
+         if done:
+             self.history = [*self.history[-199:], (round(w.t, 1), name)]
+             self.next[name] = w.t + 60 * self.rng.uniform(*GAPS_MIN[name])
+diff -ruN a/aquarium/service/world/runner.py b/aquarium/service/world/runner.py
+--- a/aquarium/service/world/runner.py	2026-12-24 01:14:23.102388978 +0000
++++ b/aquarium/service/world/runner.py	2026-12-24 01:18:03.578278599 +0000
+@@ -67,6 +67,8 @@
+         self.cast = load(cast)(self.seed)
+         # they are the reef's own; the other scenes are built in the same folder, beside its file
+         self.anemones = Anemones.load(self.scene_dir, self.seed) if world == REEF else Anemones([], self.seed)
++        from aquarium.service.world.boat import Boat
++        self.boat = Boat.load(self.scene_dir, np.random.default_rng([self.seed, 60]), 0.0) if world == REEF else None
+         self.night = night
+         self.swell = 1.0                    # times the swell's own height, as set_swell()
+         self.epoch = 1
+@@ -91,10 +93,11 @@
+         return raw_clock() - self.t0
+ 
+     def roster(self):
+-        return self.epoch, np.concatenate([self.cast.roster(), self.anemones.rows(self.cast.n)])
++        rows = [self.cast.roster(), self.anemones.rows(self.cast.n)]
++        return self.epoch, np.concatenate(rows + ([self.boat.rows(self.cast.n + self.anemones.n)] if self.boat else []))
+ 
+     def species(self) -> list[dict]:
+-        return self.cast.control_list() + self.anemones.control_list()
++        return self.cast.control_list() + self.anemones.control_list() + (self.boat.control_list() if self.boat else [])
+ 
+     def on_state(self, callback) -> None:
+         self._callbacks.append(callback)
+diff -ruN a/aquarium/service/world/school.py b/aquarium/service/world/school.py
+--- a/aquarium/service/world/school.py	2026-12-24 01:14:23.092389171 +0000
++++ b/aquarium/service/world/school.py	2026-12-24 01:18:03.578278599 +0000
+@@ -82,6 +82,7 @@
+         d, j = cKDTree(a.pos[live], balanced_tree=False, compact_nodes=False).query(a.pos[m], k=NEAR + 1)
+         w.near[m], w.near_d[m] = live[j[:, 1:]], d[:, 1:]
+         self._look_out(m)
++        self._overhead(m)
+         self._copy(m)
+         self._space(m[~a.steered[m]])
+ 
+@@ -115,6 +116,18 @@
+         ahead = (self.away[m] * nose[k]).sum(1)             # one that is coming is noticed sooner than one that leaves (Hein 2018)
+         self.start(m[(near < 1 + 0.3 * ahead) & ~mild])
+ 
++    def _overhead(self, m) -> None:
++        """A boat above: those near enough for its size, or later its noise, are uneasy; the nearest bolt, away from it and down."""
++        boat = self.w.boat
++        if not boat.loud:
++            return
++        a = self.w.animals
++        gap = boat.off(a.pos[m])
++        near = np.sqrt((gap ** 2).sum(1)) / np.maximum(self.react[m] * boat.loud, 1e-6)
++        a.alarm[m] = np.maximum(a.alarm[m], np.where(near < FAR_OFF, 0.8 * boat.loud * np.exp(-near), 0))
++        k = near < 1
++        self.start(m[k], np.arctan2(gap[k, 0], -gap[k, 2]))
++
+     def _copy(self, m) -> None:
+         """A mate that has just bolted: the nearer, the more it counts; each has its own nerve (Rosenthal 2015)."""
+         w, a = self.w, self.w.animals
+diff -ruN a/aquarium/service/world/sim.py b/aquarium/service/world/sim.py
+--- a/aquarium/service/world/sim.py	2026-12-24 01:14:23.062389731 +0000
++++ b/aquarium/service/world/sim.py	2026-12-24 01:18:03.578278599 +0000
+@@ -9,6 +9,7 @@
+ from aquarium.service import protocol as P
+ from aquarium.service.world.anemones import Anemones
+ from aquarium.service.world.animals import Animals
++from aquarium.service.world.boat import Boat
+ from aquarium.service.world.brain import Brain
+ from aquarium.service.world.cast import Cast
+ from aquarium.service.world.compiled import records
+@@ -39,6 +40,7 @@
+         self.passes: list = []
+         self.school = School(self)
+         self.anemones = Anemones.load(scene_dir, seed, night)
++        self.boat = Boat.load(scene_dir, np.random.default_rng([seed, 60]), self.terrain.surface_y)      # dice of its own: the animals keep theirs
+         self.guests = self.cast.column("controller") == "anemone"
+         self.sharks = self.cast.slots("reef_shark")
+         self.brain = Brain(self)
+@@ -55,6 +57,7 @@
+         if self.tick % 6 == 0:
+             self.programme.step()
+             self.night.step()
++        self.boat.step(self, DT)
+         self.school.step()
+         if self.tick % 30 == 4:
+             b.clouds()
+@@ -89,12 +92,14 @@
+         first = self.cast.first
+         groups = [(s["id"], first[s["id"]], rec[first[s["id"]]:first[s["id"]] + s["count"]]) for s in self.cast.species]
+         groups += self.anemones.groups(self.cast.n)
++        groups += self.boat.groups(self.cast.n + self.anemones.n)
+         return P.pack_state(groups, self.water.params(time), seq=seq, time=time, epoch=epoch)
+ 
+     def report(self) -> dict:
+         a = self.animals
+         return {"in_view": int((a.active & self.windows.sees(a.pos, 0.0)).sum()), "active": int(a.active.sum()),
+-                "on": [p.kind for p in self.passes] + (["cleaning"] if self.brain.client >= 0 else []),
++                "on": [p.kind for p in self.passes] + (["cleaning"] if self.brain.client >= 0 else [])
++                + (["boat"] if self.boat.state else []),
+                 "night": self.night.level, "asleep": int(a.asleep.sum()),
+                 "anemones_open": [round(float(o), 2) for o in self.anemones.open],
+                 "events": self.programme.history[-5:],
+diff -ruN a/aquarium/scene/day.yaml b/aquarium/scene/day.yaml
+--- a/aquarium/scene/day.yaml	2026-12-24 01:14:23.112388793 +0000
++++ b/aquarium/scene/day.yaml	2026-12-24 01:18:03.578278599 +0000
+@@ -64,4 +64,4 @@
+   snapper:   {from: 0.35, to: 0.85, as: {controller: resident, height: [0.15, 0.9], range: 2.6, bout: 0.9, cruise: 1.1, rest: [1, 6], p_rest: 0.35, p_graze: 0.12, together: 0.08}}
+   sweetlips: {from: 0.40, to: 0.80, as: {height: [0.15, 0.6], range: 2.0, bout: 0.9, rest: [4, 18], p_rest: 0.6, p_graze: 0.12, together: 0.1}}
+ # How often each thing happens at dusk and night, times the day's.
+-visits: {shark: 3.0, trevally: 0.6, eagle_ray: 0.3, fusiliers: 0.1, hunt: 0.1, big_school: 0.1, surgeonfish: 0, cleaning: 0, startle: 0.4}
++visits: {shark: 3.0, trevally: 0.6, eagle_ray: 0.3, fusiliers: 0.1, hunt: 0.1, big_school: 0.1, surgeonfish: 0, cleaning: 0, startle: 0.4, boat: 0}

@@ -1,0 +1,69 @@
+# The fishing boat in Unreal: plan and code (24 Dec 2026)
+
+**Written, not compiled, and nothing is in the working tree.** The owner judges the new clip first; the lead says when to compile. The patches are made against the
+working tree of 24 Dec 01:15, which already holds the plug-in round (`../../plugin-round/unreal.patch` and `world.patch`: the record's `k`, the breeze). If the
+files move on, `python apply.py --to DIR` says at once which patch no longer fits; it changes nothing then.
+
+| File | What |
+|---|---|
+| `plugin/Shaders/SMWake.usf`, `SMWakeSample.ush` | the wave map, the ride, the wash; what materials read. `SMSeaSample.ush` is left alone (every reef material includes it) |
+| `plugin/Source/SMWake.cpp`, `.h` | the passes beside SMSea, and the boat between frames |
+| `1-plugin.patch` | three more maps in `SMSeaTexture`; SMSea calls SMWake between its waves and its caustics; the school tells it where the boat is |
+| `shaders/`, `2-materials.patch` | the hull, the wash's sheet, the fine sea round the boat; hooks in `surface.hlsl`, `surface_move.hlsl`, `sun_light.hlsl`, `water_volume.hlsl`; level, import |
+| `world/boat.py`, `3-world.patch` | when it comes and what it does; the fish |
+| `python/boat_export.py` | the hull as `boat.glb` (9.5 MB, 75,000 triangles, 4096x2048 paint; our own work). Not in git: it takes a second to make |
+| `check_wake.py` | the shader's arithmetic in numpy against the approved model. **Run, passes** |
+| `shadercheck.py`, `apply.py` | all shaders through dxc in a patched copy (**not run**); making that copy (run) |
+
+## How it works
+1. **Wave map** (256 x 256 over 25.6 m, fixed to the world). Height and potential are one complex number: one transform there, the waves move exactly, one back.
+   The hull presses on it by its own shape and by how it rides (heave, pitch, roll, driven by our sea under it); the wash wells up in it and smooths the ripples.
+2. **Surface.** `surface_move` adds the height, `surface` the slopes, and both flatten the short waves where the water is slick. The sea's mesh has 20 cm cells out
+   there, too coarse for a waterline, so a second sheet with 4 cm cells lies about the boat. The boat's torn double and the wash's are found in `surface` by following the mirrored ray to the hull's formula.
+3. **Light. `SMSeaCaustic.usf` is not touched, on purpose:** its map repeats every 8 m, so a boat drawn into it would throw ghost shadows and ghost wakes on the front
+   reef. Instead the hull casts the engine's own shadow (on the reef and in the beams), the wake's gathering of light is a factor in `sun_light`, and `water_volume` darkens the water under the hull.
+4. **Wash.** Up to 32,768 parcels of bubbles, the offline model's rules, drawn from the side into a 2048 x 256 picture that hangs in the plane of the trail.
+5. **Hull.** A pool of one, like the anemones: it adds no animal to the cast, so nobody's dice change. The material makes it ride and turns the propeller.
+6. **World.** Every 90 to 240 minutes by day, never in a strong breeze, and only where the keel has room. It glides in from out of sight (30 to 90 s), lies there 2.5 to 7 minutes,
+   starts, is gone 15 to 25 s later. Fish take fright by distance alone: a shape overhead counts little, the engine more. In the rehearsal nobody was within 1.5 m of it, so nobody bolted.
+
+## Checked so far (no engine, no compiler)
+- Shader arithmetic against the approved model: free waves after a second differ by 0.01 mm; the hull's formula is exact; the shade formula is 0.04 off; a parcel's bubbles are all in the picture, at the right place and width.
+- 256 points at 30 steps a second against the approved 384 at 60: same wake (correlation 0.98 to 0.99), slopes about 10% gentler, the ride the same to 2 mm.
+- A whole visit in the world service with the patches in: comes, lies, starts, leaves unseen; 0.56 m of room under the keel at the least.
+- The render graph's calls (clear, copy, extraction, fallback texture) were looked up in UE 5.9's headers; the rest is written as SMSea.cpp is. That is not a compile.
+
+## What it should cost (estimates, nothing measured)
+| | GPU, RTX 4060 | Memory |
+|---|---|---|
+| Wave map, a step | 0.15 to 0.3 ms (three quarters of the sea's own transform work, plus six light passes) | 7 MB |
+| Wash, after the engine has started | 0.15 to 0.3 ms | 13 MB |
+| Surface: map reads, the two doubles | 0.1 to 0.3 ms a window, most while the boat is there | 0 |
+| Hull, its shadow, the fine sheet, the wash's sheet | 0.2 to 0.5 ms a window | 30 MB (12 with 2048 paint) |
+| **No boat there** | under 0.1 ms: a few reads in `sun_light`, `water_volume` and `surface` | the same |
+
+Two windows and a boat: about 1.0 to 2.2 ms on a card that needs 14 to 18 ms for two windows. The 4060 has under 1 GB free: 50 MB fits.
+
+**How to measure**, on the P4000 first, never while a TV is live: `sm.Wake.Boat "7.8 5 84 9"` puts a boat there without the service.
+1. The passes: `sea_check --bench` with `--cvar "sm.Wake.Boat=7.8 5 84 9"`, reading the stats SMWake, SMWakeWaves and SMWakeWash as it does SMSea's.
+2. The whole frame: the same still in both windows with `sm.Wake 0` and `1`, in turns, five times each (the last round's before and after could not be compared: the card was busy in one of them).
+3. Live: `aquarium/handover/tools/pace.py` over one visit, against the ten minutes before it.
+Too dear? In this order: 2048 paint, `SM_BoatSea` at 6 cm, half as many parcels, every second frame for the wash.
+
+## What can be compiled without the shared session
+- **Shaders of the plug-in and all material HLSL**: `apply.py --to DIR`, then `shadercheck.py DIR`. Off the card, a minute. First.
+- **The plug-in's C++**: from that copy, `python -m aquarium.tools.unreal_build --project AquariumDev --jobs 2` (last time 1118 s and 2.4 GB of Windows' memory). It writes only to AquariumDev.
+- **The plug-in's shaders for real**: `sea_check --project AquariumDev --warp`, Windows' software renderer: no card, no lock.
+- **Not without it**: importing the hull, building the materials, placing the level again. `sun_light` and `water_volume` are read by everything lit, and the reef has to be looked at again after them.
+
+## Order of the round
+shadercheck, C++, warp run, then in the session: textures and meshes (`boat`, `SM_BoatSea`), materials `boat`, `water`, `sun`, the level; a still at rest beside the offline one; under way; the bench;
+then the world part (`boat.json` beside `reef.json` switches it on: without the file nothing comes) and `/api/v1/event` `boat`.
+
+## Look at first
+- **The hull's brightness from below.** Offline its underside is lit by (0.07, 0.11, 0.14) at the bottom and (0.16, 0.24, 0.32) near the waterline, worked out from the water's light. The engine's ambient may be more: compare, then `Bright` in `M_Boat`.
+- The green channel of the hull's normal map, and which way its triangles face (99.9% agree with the normals in the file).
+- The step where the fine sheet ends, and the waterline itself.
+- The shadow in the beams: the engine blurs its fog over frames, and may soften it.
+- The propeller: spread over a sixtieth of a second by a new angle each frame, which the antialiasing has to add up.
+- An engine that restarts in the middle of a visit starts the wake from still water.
