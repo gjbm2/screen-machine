@@ -6,6 +6,14 @@ Offline: `wash.py` (the shader's arithmetic, line for line), `wtest.py` (the was
 
 `S` = `/tmp/claude-1000/s/275215689325/scratchpad/boat2` (a reboot clears it; the scripts here are the copy that counts, the rest can be made again; the approved clip is in `S/../boat/`).
 
+## Now (24 Dec, 15:00)
+- **The new wash is done offline and in the plug-in**: judged by eye beside the inboard film, in motion (`churn.md`); clip `renders\clips\boat_wash3.mp4`. The owner has not seen it.
+- **Built to AquariumDev and run on the software renderer** (`boat_check.py`): all values finite, the engine's own wash looks like the offline one. No graphics card has drawn anything of the boat; no cost is measured.
+- **World part, in a copy of the afternoon's tree**: without `boat.json` the messages are the same to the last bit; a visit runs. In that one a school of several hundred crossed under the boat and a fish came to 2 cm from the keel line: look at that in the picture.
+- **Tests, all pass.** On the afternoon's tree: small_animals 8, settled 2, night 7, exhibits 4, service 31, world 40. On the morning's tree only: hub 35, protocol 4, views 11, link 5, anemones 9, features 5 and 3, way 4, breeze 6, swim 15, watchman 13, butterfly 7.
+  The copy needs the repo's `conftest.py`, `exhibits` and `stream_service` linked in, else tests fail for that reason alone.
+- **Next, only after the lead's go**: the session through `unreal_jobs.py` (PLAN.md, order of the round), P4000 only; no engine on the RTX 4060. The lead's own queue slot for the boat: `BUILDER_SLOTS=8 aquarium/tools/builder_cpu.sh ...`.
+
 ## What was wrong with the ghostly boat, and what is done
 1. **The offline haze was wrong.** At 8.2 m the engine (`sea_e_070`, right window) shows a shaded coral at (10, 125, 171) beside water at (46, 159, 199); the offline picture could get no darker than (39, 141, 190). It gave the sunbeams a constant floor
    that `sun_light.hlsl` does not have. Fitted again (`fit2.py`): 3.6 of 255 off on average (it was 7.5), the shaded coral within 3. The extra green belongs to the water (`TINT`), not to the film curve.
