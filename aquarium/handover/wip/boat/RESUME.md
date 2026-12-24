@@ -1,11 +1,10 @@
-# The fishing boat: where it stands (24 Dec 2026, 02:15)
+# The fishing boat: where it stands (24 Dec 2026)
 
-The owner has seen the first clip (23 Dec): **the water is approved** ("boat water physics are good enough I think"). Keep the simulation as it is. He judges the new clip, with a real hull, before anything goes into Unreal.
-**Nothing is in Unreal or in the live reef.** Offline only: no Unreal lock, no graphics card. What real footage shows, and the method: `research_notes/Aquarium views/fishing-boat.md`.
+**The owner, 24 Dec 09:24, on `boat_clip2.mp4`: "Propellers cause more turbulence and churn underwater than this depicts. Otherwise, boat is fine".** So it goes into Unreal, with a new wash; hull, sea, ride, place and timing stay.
+`churn.md`: what real footage shows, and the new wash. `unreal/PLAN.md`: the code, what is proven, the order of the round. **Nothing is in the working tree or the live reef**; the lead's go comes before anything is copied there.
+Offline: `wash.py` (the shader's arithmetic, line for line), `wtest.py` (the wash alone, two minutes), then `sim.py`, `draw.py`, `film.py`. `G` = `/tmp/claude-1000/s/275215689325/scratchpad/boatgo` (a reboot clears it): `tree` the patched copy, `w` the offline pictures, `dev_before` AquariumDev's plug-in as it was before my build.
 
 `S` = `/tmp/claude-1000/s/275215689325/scratchpad/boat2` (a reboot clears it; the scripts here are the copy that counts, the rest can be made again; the approved clip is in `S/../boat/`).
-
-**Done, 04:30: waiting for the owner to judge `C:\Users\Greg\sm-aquarium\renders\clips\boat_clip2.mp4`** (20 s: at rest 8 s, starts, leaves, the wash thins; stills in `boat_stills` beside it). Next, if he says yes and the lead says go: `unreal/PLAN.md`, order of the round.
 
 ## What was wrong with the ghostly boat, and what is done
 1. **The offline haze was wrong.** At 8.2 m the engine (`sea_e_070`, right window) shows a shaded coral at (10, 125, 171) beside water at (46, 159, 199); the offline picture could get no darker than (39, 141, 190). It gave the sunbeams a constant floor
@@ -37,4 +36,4 @@ Clip: `cd c2; ffmpeg -framerate 30 -start_number 110 -i %04d.png -c:v libx264 -t
 The clip has the boat 6.1 m behind the glass. Rock at 7 to 9 m stays under y 0.6 in both windows and the keel is at y 1.4; rock at 3 to 4 m reaches y 1.4: the boat keeps off it.
 
 ## Unreal
-`unreal/`: the plan and the code, not compiled. Only after the owner has judged the clip and the lead says so.
+`unreal/`: the plan and the code.

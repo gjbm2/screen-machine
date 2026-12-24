@@ -17,12 +17,41 @@ DECLARE_GPU_STAT_NAMED(SMWakeWash, TEXT("SMWakeWash"));
 
 static TAutoConsoleVariable<int32> CVarWake(TEXT("sm.Wake"), 1, TEXT("0: a boat makes no waves and no wash"));
 
-static TAutoConsoleVariable<FString> CVarBoat(TEXT("sm.Wake.Boat"), TEXT(""), TEXT("x y yaw rps: a boat there (m into the scene, m to the right, degrees, propeller's turns a second) without the service, for tests. Empty: none"));
+static TAutoConsoleVariable<FString> CVarBoat(TEXT("sm.Wake.Boat"), TEXT(""), TEXT("x y yaw rps: a boat there (m into the scene, m to the right, degrees, propeller's turns a second) without the service, for tests; colons do for the spaces. Empty: none"));
 
-static constexpr int32 ParcelCount = 32768;		// a power of two; at most some 1500 a second for 20 s, and the oldest are long gone
-static constexpr int32 WashLevels = 5;
+static constexpr int32 ParcelCount = 65536;		// a power of two; some 5000 a second at first and half that later, for 15 s; the oldest go first
+static constexpr int32 WashLevels = 5, WashSlices = 4, WashModes = 24;
+static constexpr int32 ShadeWidth = SMWake::WashWidth / 4, ShadeRows = SMWake::WashHeight / 4 + 1;
 static constexpr float MapM = 25.6f;			// SMWakeSample.ush
 static constexpr float LingersFor = 50.f;		// s after the boat has gone: its last waves and bubbles
+
+/** The eddies: wave vector (1/m), phase, and the way each one blows, across it. wash.py modes() made them (wip/boat); a longer list than a rule. */
+static const float Eddies[WashModes][7] = {
+	{0.0073f, 1.7683f, -1.6227f, 5.7977f, -0.8817f, -0.3170f, -0.3494f},
+	{-1.7482f, -0.8925f, -1.9466f, 0.4317f, 0.1319f, 0.8508f, -0.5086f},
+	{0.1340f, 2.9864f, -1.0968f, 2.7017f, -0.3632f, -0.3068f, -0.8798f},
+	{-2.6238f, 2.0714f, 1.5092f, 3.2641f, 0.6860f, 0.6797f, 0.2596f},
+	{0.4754f, -4.1959f, -0.1319f, 5.9747f, 0.0724f, -0.0231f, 0.9971f},
+	{2.1401f, -4.1374f, -1.4085f, 1.5770f, 0.7216f, 0.5264f, -0.4497f},
+	{-3.6194f, -2.4549f, -3.5062f, 5.0643f, -0.7585f, 0.2734f, 0.5916f},
+	{-1.1523f, -6.2123f, 1.3296f, 4.2503f, 0.4663f, -0.2670f, -0.8434f},
+	{0.4610f, -0.5498f, -7.4024f, 4.5055f, -0.3199f, -0.9461f, 0.0503f},
+	{-8.3507f, -0.7519f, 1.7565f, 3.9559f, -0.1081f, 0.9900f, -0.0904f},
+	{-8.0394f, -2.5102f, -5.1412f, 6.1043f, -0.5793f, 0.3201f, 0.7496f},
+	{-5.8952f, 7.7323f, -5.8857f, 2.0902f, -0.5560f, -0.7285f, -0.4002f},
+	{-0.4016f, 10.9220f, -7.2073f, 2.5024f, -0.9251f, -0.2323f, -0.3004f},
+	{-9.9348f, 9.8247f, 5.6728f, 1.2749f, -0.6726f, -0.2860f, -0.6825f},
+	{-11.6209f, 0.7223f, 12.8899f, 0.3186f, -0.7350f, -0.1853f, -0.6523f},
+	{-17.4510f, 9.6934f, 1.3463f, 1.3377f, -0.0626f, -0.2470f, 0.9670f},
+	{-6.6152f, 20.6293f, 7.8608f, 5.7519f, -0.7283f, 0.0274f, -0.6847f},
+	{-23.8863f, 1.4841f, 11.4859f, 5.2788f, -0.3773f, 0.3981f, -0.8361f},
+	{-8.1114f, 29.3427f, -2.8581f, 0.7062f, 0.6559f, 0.1086f, -0.7470f},
+	{13.6340f, 29.3937f, -13.8060f, 3.7935f, -0.2714f, 0.5094f, 0.8166f},
+	{15.7983f, -36.0318f, 9.8978f, 3.0108f, 0.7425f, 0.4594f, 0.4874f},
+	{-41.5410f, -20.2703f, -6.8651f, 3.7364f, -0.1317f, 0.5494f, -0.8251f},
+	{24.5881f, 31.3306f, -36.2086f, 4.1422f, 0.0312f, 0.7452f, 0.6661f},
+	{-21.9900f, 17.9017f, -55.1359f, 1.9267f, 0.7172f, -0.5261f, -0.4569f},
+};
 
 namespace
 {
@@ -140,6 +169,9 @@ class FSMWakeUnpackCS : public FWakeShader
 		SHADER_PARAMETER(float, Here)
 		SHADER_PARAMETER(FVector2f, TrailAt)
 		SHADER_PARAMETER(FVector2f, TrailAhead)
+		SHADER_PARAMETER(float, Side)
+		SHADER_PARAMETER_RDG_TEXTURE(Texture2DArray<float>, Shade)
+		SHADER_PARAMETER_SAMPLER(SamplerState, ShadeSampler)
 		SHADER_PARAMETER_RDG_BUFFER_SRV(StructuredBuffer<float4>, State)
 		SHADER_PARAMETER_RDG_BUFFER_SRV(StructuredBuffer<float4>, Ride)
 		SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2DArray<float4>, OutWake)
@@ -176,6 +208,9 @@ class FSMWakeParcelsCS : public FWakeShader
 		SHADER_PARAMETER(float, Speed)
 		SHADER_PARAMETER(FVector2f, TrailAt)
 		SHADER_PARAMETER(FVector2f, TrailAhead)
+		SHADER_PARAMETER(float, Side)
+		SHADER_PARAMETER_ARRAY(FVector4f, EddyWave, [WashModes])
+		SHADER_PARAMETER_ARRAY(FVector4f, EddyWay, [WashModes])
 		SHADER_PARAMETER_RDG_BUFFER_SRV(StructuredBuffer<float4>, Ride)
 		SHADER_PARAMETER_RDG_BUFFER_UAV(RWStructuredBuffer<FParcel>, Parcels)
 		SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<uint>, Splat)
@@ -190,25 +225,40 @@ class FSMWakeGatherCS : public FWakeShader
 	WAKE_PASS(GATHER)
 	BEGIN_SHADER_PARAMETER_STRUCT(FParameters, )
 		SHADER_PARAMETER_RDG_TEXTURE(Texture2D<uint>, Splat)
-		SHADER_PARAMETER_RDG_TEXTURE(Texture2D<float>, Wider)
+		SHADER_PARAMETER_RDG_TEXTURE(Texture2DArray<float>, Wider)
 		SHADER_PARAMETER_SAMPLER(SamplerState, WiderSampler)
 		SHADER_PARAMETER(uint32, Level)
-		SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float>, OutHere)
+		SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2DArray<float>, OutHere)
 	END_SHADER_PARAMETER_STRUCT()
 };
 IMPLEMENT_GLOBAL_SHADER(FSMWakeGatherCS, "/Plugin/SMAquarium/Private/SMWake.usf", "GatherCS", SF_Compute);
 
-class FSMWakeKeepCS : public FWakeShader
+class FSMWakeShadeCS : public FWakeShader
 {
-	DECLARE_GLOBAL_SHADER(FSMWakeKeepCS);
-	SHADER_USE_PARAMETER_STRUCT(FSMWakeKeepCS, FWakeShader);
-	WAKE_PASS(KEEP)
+	DECLARE_GLOBAL_SHADER(FSMWakeShadeCS);
+	SHADER_USE_PARAMETER_STRUCT(FSMWakeShadeCS, FWakeShader);
+	WAKE_PASS(SHADE)
 	BEGIN_SHADER_PARAMETER_STRUCT(FParameters, )
-		SHADER_PARAMETER_RDG_TEXTURE(Texture2D<float>, Gathered)
+		SHADER_PARAMETER_RDG_TEXTURE(Texture2DArray<float>, Gathered)
+		SHADER_PARAMETER_SAMPLER(SamplerState, GatheredSampler)
+		SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2DArray<float>, OutShade)
+	END_SHADER_PARAMETER_STRUCT()
+};
+IMPLEMENT_GLOBAL_SHADER(FSMWakeShadeCS, "/Plugin/SMAquarium/Private/SMWake.usf", "ShadeCS", SF_Compute);
+
+class FSMWakeMarchCS : public FWakeShader
+{
+	DECLARE_GLOBAL_SHADER(FSMWakeMarchCS);
+	SHADER_USE_PARAMETER_STRUCT(FSMWakeMarchCS, FWakeShader);
+	WAKE_PASS(MARCH)
+	BEGIN_SHADER_PARAMETER_STRUCT(FParameters, )
+		SHADER_PARAMETER_RDG_TEXTURE(Texture2DArray<float>, Gathered)
+		SHADER_PARAMETER_RDG_TEXTURE(Texture2DArray<float>, Shade)
+		SHADER_PARAMETER_SAMPLER(SamplerState, ShadeSampler)
 		SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2DArray<float4>, OutWash)
 	END_SHADER_PARAMETER_STRUCT()
 };
-IMPLEMENT_GLOBAL_SHADER(FSMWakeKeepCS, "/Plugin/SMAquarium/Private/SMWake.usf", "KeepCS", SF_Compute);
+IMPLEMENT_GLOBAL_SHADER(FSMWakeMarchCS, "/Plugin/SMAquarium/Private/SMWake.usf", "MarchCS", SF_Compute);
 
 // ---------------------------------------------------------------- the game thread's side
 
@@ -243,7 +293,9 @@ void SMWake::SetBoat(const FBoat* Boat)
 SMWake::FMoment SMWake::Move(float Dt, bool bJump)
 {
 	TArray<FString> Test;
-	if (CVarBoat.GetValueOnGameThread().ParseIntoArrayWS(Test) == 4)
+	FString Asked = CVarBoat.GetValueOnGameThread();
+	Asked.ReplaceCharInline(TEXT(':'), TEXT(' '));
+	if (Asked.ParseIntoArrayWS(Test) == 4)
 	{
 		Helm.Boat = FBoat{FVector2f(FCString::Atof(*Test[0]), FCString::Atof(*Test[1])), FMath::DegreesToRadians(FCString::Atof(*Test[2])), FCString::Atof(*Test[3])};
 		Helm.bTest = true;
@@ -281,7 +333,7 @@ SMWake::FMoment SMWake::Move(float Dt, bool bJump)
 		M.Ahead = FVector2f(FMath::Cos(B.Yaw), FMath::Sin(B.Yaw));
 		M.Speed = M.bFresh ? 0.f : FMath::Lerp(M.Speed, FMath::Clamp(FVector2f::DotProduct(M.At - Was, M.Ahead) / All, 0.f, 3.f), 0.1f);
 		M.Rps = B.Rps;
-		M.Turn = FMath::Fmod(M.Turn + UE_TWO_PI * M.Rps * All, UE_TWO_PI);
+		M.Turn = FMath::Fmod(M.Turn + UE_TWO_PI * M.Rps * All, 100 * UE_TWO_PI);	// a hundred turns: the wash's clumps repeat after that and no sooner
 		if (M.Rps > 0.05f)
 		{
 			if (M.OnFor == 0.f)
@@ -289,6 +341,7 @@ SMWake::FMoment SMWake::Move(float Dt, bool bJump)
 				// its wash hangs in one upright plane, from here along its way; these numbers must be exact as 16 bit floats
 				M.TrailAt = FVector2f(FMath::RoundToFloat(M.At.X * 64.f), FMath::RoundToFloat(M.At.Y * 64.f)) / 64.f;
 				M.TrailAhead = M.Ahead;
+				M.Side = M.Ahead.Y > 0.f ? 1.f : -1.f;		// the windows look along +X
 				M.bWash = true;
 			}
 			M.OnFor += All;
@@ -304,6 +357,7 @@ SMWake::FMoment SMWake::Move(float Dt, bool bJump)
 	{
 		M.OnFor = M.Rps = 0.f;
 	}
+	M.Stirred += All;
 	M.Grow = FMath::Min(1.f, M.Grow + All / 4.f);
 	M.Push = M.bHere ? FMath::Clamp((20.f - FMath::Abs(M.At.Y)) / 2.f, 0.f, 1.f) : 0.f;
 
@@ -324,12 +378,12 @@ SMWake::FMoment SMWake::Move(float Dt, bool bJump)
 	}
 	if (Engine > 0.f && FMath::Abs(M.At.Y) < 17.f)
 	{
-		Helm.Gust += -Helm.Gust * All / 0.12f + Helm.Normal() * FMath::Sqrt(2.f * All / 0.12f) * 0.9f;
-		Helm.Gust = FMath::Clamp(Helm.Gust, -3.f, 3.f);
+		Helm.Gust += -Helm.Gust * All / 0.18f + Helm.Normal() * FMath::Sqrt(2.f * All / 0.18f) * 0.55f;
+		Helm.Gust = FMath::Clamp(Helm.Gust, -2.f, 2.f);
 		const FVector3f Push3(Helm.Normal(), Helm.Normal(), Helm.Normal());
 		M.JetGust = M.JetGust * (1.f - FMath::Min(All / 0.35f, 1.f)) + Push3 * FMath::Sqrt(2.f * All / 0.35f);
-		const float Settled = M.OnFor < 4.f ? 1.f : FMath::Max(0.45f, 1.f - (M.OnFor - 4.f) / 8.f);
-		Helm.Owed += 2000.f * Engine * Settled * FMath::Exp(Helm.Gust - 0.4f) * All;
+		const float Settled = M.OnFor < 4.f ? 1.f : FMath::Max(0.5f, 1.f - (M.OnFor - 4.f) / 8.f);
+		Helm.Owed += 5200.f * FMath::Min(M.OnFor / 1.2f, 1.f) * Settled * FMath::Exp(Helm.Gust - 0.15f) * All;
 		M.EmitFrom = (M.EmitFrom + Helm.Last.EmitCount) % ParcelCount;
 		M.EmitCount = uint32(FMath::Clamp(FMath::FloorToInt(Helm.Owed), 0, 4096));
 		Helm.Owed -= FMath::FloorToFloat(Helm.Owed);
@@ -374,12 +428,14 @@ static FRDGBufferRef Take(FRDGBuilder& Graph, TRefCountPtr<FRDGPooledBuffer>& Fr
 	else
 	{
 		Buffer = Graph.CreateBuffer(FRDGBufferDesc::CreateStructuredDesc(Stride, Count), Name);
-		Graph.QueueBufferExtraction(Buffer, &From);
-		bFresh = true;
 	}
-	if (bFresh)
+	if (bFresh || !From.IsValid())
 	{
 		AddClearUAVPass(Graph, Graph.CreateUAV(Buffer), 0u);
+	}
+	if (!From.IsValid())
+	{
+		Graph.QueueBufferExtraction(Buffer, &From);			// only now: something has been written to it
 	}
 	return Buffer;
 }
@@ -410,14 +466,14 @@ static void AddWakeFft(FRDGBuilder& Graph, FGlobalShaderMap* Shaders, FRDGBuffer
 	}
 }
 
-/** The parcels move on, and what they are in the light's way is drawn from the side: each into the level its size belongs to, then the
- *  levels one into the next, coarse to fine. */
-static void AddWash(FRDGBuilder& Graph, FGlobalShaderMap* Shaders, const SMWake::FMoment& M, const FSMWakeBoat& Boat, FRDGBufferRef Ride, FRDGTextureRef Wash)
+/** The parcels move on, and are drawn from the side into slices across the trail: each into the level its size belongs to, then the levels one
+ *  into the next, coarse to fine. The slices are lit from above and laid over each other. Returns how much bubble the light has come through. */
+static FRDGTextureRef AddWash(FRDGBuilder& Graph, FGlobalShaderMap* Shaders, const SMWake::FMoment& M, const FSMWakeBoat& Boat, FRDGBufferRef Ride, FRDGTextureRef Wash)
 {
 	RDG_EVENT_SCOPE_STAT(Graph, SMWakeWash, "Wash");
 	const FIntPoint Size(SMWake::WashWidth, SMWake::WashHeight);
-	const FRDGBufferRef Parcels = Take(Graph, Kept.Parcels, M.bFresh, 40, ParcelCount, TEXT("SM.Wake.Parcels"));
-	const FRDGTextureRef Splat = Graph.CreateTexture(FRDGTextureDesc::Create2D(FIntPoint(Size.X, Size.Y + Size.Y / 2), PF_R32_UINT, FClearValueBinding::None,
+	const FRDGBufferRef Parcels = Take(Graph, Kept.Parcels, M.bFresh, 48, ParcelCount, TEXT("SM.Wake.Parcels"));
+	const FRDGTextureRef Splat = Graph.CreateTexture(FRDGTextureDesc::Create2D(FIntPoint(Size.X, (Size.Y + Size.Y / 2) * WashSlices), PF_R32_UINT, FClearValueBinding::None,
 		TexCreate_UAV | TexCreate_ShaderResource), TEXT("SM.Wake.Splat"));
 	const FRDGTextureUAVRef SplatUAV = Graph.CreateUAV(Splat);
 	AddClearUAVPass(Graph, SplatUAV, 0u);
@@ -433,30 +489,55 @@ static void AddWash(FRDGBuilder& Graph, FGlobalShaderMap* Shaders, const SMWake:
 		Pass->Speed = M.Speed;
 		Pass->TrailAt = M.TrailAt;
 		Pass->TrailAhead = M.TrailAhead;
+		Pass->Side = M.Side;
+		for (int32 I = 0; I < WashModes; ++I)
+		{
+			const float* E = Eddies[I];
+			const float K = FVector3f(E[0], E[1], E[2]).Size();
+			Pass->EddyWave[I] = FVector4f(E[0], E[1], E[2], FMath::Fmod(E[3] + 1.1f * FMath::Pow(K, 0.67f) * M.Stirred, UE_TWO_PI));
+			Pass->EddyWay[I] = FVector4f(E[4], E[5], E[6], K);
+		}
 		Pass->Ride = Graph.CreateSRV(Ride);
 		Pass->Parcels = Graph.CreateUAV(Parcels);
 		Pass->Splat = SplatUAV;
 		FComputeShaderUtils::AddPass(Graph, RDG_EVENT_NAME("Parcels"), TShaderMapRef<FSMWakeParcelsCS>(Shaders), Pass, FIntVector(ParcelCount / 64, 1, 1));
 	}
-	FRDGTextureRef Wider = GSystemTextures.GetBlackDummy(Graph);
+	const auto Smooth = TStaticSamplerState<SF_Bilinear, AM_Clamp, AM_Clamp, AM_Clamp>::GetRHI();
+	const auto Sheets = [&Graph](FIntPoint Extent, const TCHAR* Name)
+	{
+		return Graph.CreateTexture(FRDGTextureDesc::Create2DArray(Extent, PF_R16F, FClearValueBinding::None, TexCreate_UAV | TexCreate_ShaderResource, WashSlices), Name);
+	};
+	FRDGTextureRef Wider = GSystemTextures.GetBlackArrayDummy(Graph);
 	for (int32 Level = WashLevels - 1; Level >= 0; --Level)
 	{
 		const FIntPoint Here(Size.X >> Level, Size.Y >> Level);
-		const FRDGTextureRef Out = Graph.CreateTexture(FRDGTextureDesc::Create2D(Here, PF_R16F, FClearValueBinding::None, TexCreate_UAV | TexCreate_ShaderResource), TEXT("SM.Wake.Gathered"));
+		const FRDGTextureRef Out = Sheets(Here, TEXT("SM.Wake.Gathered"));
 		auto* Pass = Graph.AllocParameters<FSMWakeGatherCS::FParameters>();
 		Pass->Splat = Splat;
 		Pass->Wider = Wider;
-		Pass->WiderSampler = TStaticSamplerState<SF_Bilinear, AM_Clamp, AM_Clamp, AM_Clamp>::GetRHI();
+		Pass->WiderSampler = Smooth;
 		Pass->Level = uint32(Level);
 		Pass->OutHere = Graph.CreateUAV(Out);
-		FComputeShaderUtils::AddPass(Graph, RDG_EVENT_NAME("Gather %d", Level), TShaderMapRef<FSMWakeGatherCS>(Shaders), Pass, FComputeShaderUtils::GetGroupCount(Here, 8));
+		FComputeShaderUtils::AddPass(Graph, RDG_EVENT_NAME("Gather %d", Level), TShaderMapRef<FSMWakeGatherCS>(Shaders), Pass,
+			FIntVector(FMath::DivideAndRoundUp(Here.X, 8), FMath::DivideAndRoundUp(Here.Y, 8), WashSlices));
 		Wider = Out;
 	}
-	auto* Pass = Graph.AllocParameters<FSMWakeKeepCS::FParameters>();
+	const FRDGTextureRef Shade = Sheets(FIntPoint(ShadeWidth, ShadeRows), TEXT("SM.Wake.Shade"));
+	{
+		auto* Pass = Graph.AllocParameters<FSMWakeShadeCS::FParameters>();
+		Pass->Gathered = Wider;
+		Pass->GatheredSampler = Smooth;
+		Pass->OutShade = Graph.CreateUAV(Shade);
+		FComputeShaderUtils::AddPass(Graph, RDG_EVENT_NAME("Shade"), TShaderMapRef<FSMWakeShadeCS>(Shaders), Pass, FIntVector(1, 1, 1));
+	}
+	auto* Pass = Graph.AllocParameters<FSMWakeMarchCS::FParameters>();
 	Pass->Gathered = Wider;
+	Pass->Shade = Shade;
+	Pass->ShadeSampler = Smooth;
 	Pass->OutWash = Graph.CreateUAV(Wash);
-	FComputeShaderUtils::AddPass(Graph, RDG_EVENT_NAME("Keep"), TShaderMapRef<FSMWakeKeepCS>(Shaders), Pass, FIntVector(Size.X / 8, Size.Y / 8, 1));
+	FComputeShaderUtils::AddPass(Graph, RDG_EVENT_NAME("March"), TShaderMapRef<FSMWakeMarchCS>(Shaders), Pass, FIntVector(Size.X / 8, Size.Y / 8, 1));
 	AddWakeMips(Graph, Shaders, Wash, 1);
+	return Shade;
 }
 
 void SMWake::Draw(FRDGBuilder& Graph, FGlobalShaderMap* Shaders, const FMoment& M, FRDGTextureRef SeaMove, const FVector4f& Surge0, float SwellPhase,
@@ -554,23 +635,26 @@ void SMWake::Draw(FRDGBuilder& Graph, FGlobalShaderMap* Shaders, const FMoment& 
 				FComputeShaderUtils::AddPass(Graph, RDG_EVENT_NAME("Land"), TShaderMapRef<FSMWakeLandCS>(Shaders), Pass, Groups);
 			}
 		}
+	}
+	const FRDGTextureRef Shade = M.bWash ? AddWash(Graph, Shaders, M, Boat, Ride, Wash) : GSystemTextures.GetBlackArrayDummy(Graph);
+	{
+		RDG_EVENT_SCOPE_STAT(Graph, SMWakeWaves, "Maps");
 		auto* Pass = Graph.AllocParameters<FSMWakeUnpackCS::FParameters>();
 		Pass->Boat = Boat;
 		Pass->Here = M.bHere ? 1.f : 0.f;
 		Pass->TrailAt = M.TrailAt;
 		Pass->TrailAhead = M.TrailAhead;
+		Pass->Side = M.Side;
+		Pass->Shade = Shade;
+		Pass->ShadeSampler = TStaticSamplerState<SF_Bilinear, AM_Clamp, AM_Clamp, AM_Clamp>::GetRHI();
 		Pass->State = Graph.CreateSRV(State);
 		Pass->Ride = Graph.CreateSRV(Ride);
 		Pass->OutWake = Graph.CreateUAV(Wake);
-		FComputeShaderUtils::AddPass(Graph, RDG_EVENT_NAME("Unpack"), TShaderMapRef<FSMWakeUnpackCS>(Shaders), Pass, Groups);
+		FComputeShaderUtils::AddPass(Graph, RDG_EVENT_NAME("Unpack"), TShaderMapRef<FSMWakeUnpackCS>(Shaders), Pass, FIntVector(Size / 8, Size / 8, 1));
 		AddWakeMips(Graph, Shaders, Wake, 2);		// the third slice is numbers, not a picture
 	}
 	if (M.bFresh)
 	{
 		AddCopyTexturePass(Graph, Wake, WakeBefore, Whole);
-	}
-	if (M.bWash)
-	{
-		AddWash(Graph, Shaders, M, Boat, Ride, Wash);
 	}
 }

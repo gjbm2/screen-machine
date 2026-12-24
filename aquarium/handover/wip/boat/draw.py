@@ -286,17 +286,18 @@ def near3(g,h,w,q):
             x=min(max((j+0.5)/q-0.5,0.0),W-1.0); b=min(int(x),W-2); e=x-b
             for k in range(3): o[i,j,k]=(g[a,b,k]*(1-e)+g[a,b+1,k]*e)*(1-f)+(g[a+1,b,k]*(1-e)+g[a+1,b+1,k]*e)*f
     return o
-def beams(G1,g1,B,show):
+def beams(G1,g1,B,show,wash=None):
     """The light that the surface focuses, 3 m down, on G1's grid of surface feet, as sun_light.hlsl makes shafts of it; the hull stops it."""
     nx,ny=G1.shape[:2]; i,j=np.mgrid[0:nx,0:ny]; k=0.25*3.0/g1[2]
     a=np.rint(i-G1[...,1]*k).astype(int);b=np.rint(j-G1[...,2]*k).astype(int); ok=(a>=0)&(a<nx)&(b>=0)&(b<ny)
     lit=np.ones((nx,ny)); 
     if show:
         X=g1[0]+i*g1[2]-B[0];Y=g1[1]+j*g1[2]-B[1]; lit=(hull.bottoms(X*B[2]+Y*B[3],-X*B[3]+Y*B[2])<=0).astype(float)
+    thr=under_bubbles(g1[0]+i*g1[2],g1[1]+j*g1[2],wash)
     m=np.bincount((a*ny+b)[ok],lit[ok],nx*ny).reshape(nx,ny)
     s=gaussian_filter(m,0.17/g1[2]);w=gaussian_filter(m,0.28/g1[2])
     sh=gaussian_filter(lit,0.08/g1[2])                                       # the hull's shadow keeps its edge; the light bends a little into it
-    return (np.clip((s*w-1.0)*1.6,0,4)*sh+BASE*sh).astype(np.float32), m.astype(np.float32)
+    return (np.clip((s*w-1.0)*1.6,0,4)*sh*thr+BASE*sh).astype(np.float32), m.astype(np.float32)
 NEAR_M=8.5; FAR_GAIN=1.738       # open water beyond this many metres is a little brighter in the engine than the plain sum says (fit2.py)
 BASE=0.0; REEF=int(os.environ.get('REEF','1'))
 @njit(**F)
@@ -325,7 +326,7 @@ def shafts(W,H,eye,ll,lr,ul,R,g,sun,n,D0):
                 for k in range(3): o[iy,ix,k]+=A[k]*np.exp(-dep*D[k]-SIG[k]*t)*SIG[2]*v*dt
     return o
 def reef_dist():
-    z=np.load('../reefnew/reef_sdf.npz'); return z['dist'].astype(np.float32),z['origin'].astype(float),float(z['cell'])
+    z=np.load('/tmp/claude-1000/s/275215689325/scratchpad/boat2/reefnew/reef_sdf.npz'); return z['dist'].astype(np.float32),z['origin'].astype(float),float(z['cell'])
 RD,RO,RC=reef_dist()
 @njit(**F)
 def sd(D,O,c,X,Y,Z):
@@ -402,33 +403,54 @@ def draw(sea,wk,b,ms,t,W,spp,show,wash,win,raw=False):
     if win not in _RC: _RC[win]=rocks(W,H,eye,ll,lr,ul,RD,RO,RC,SUN)
     K=_RC[win]; gap=np.clip((dist-K[...,3])/0.05,0,1)[...,None] if REEF else 0; vv=img[int(H*0.62):int(H*0.66)].mean((0,1)) 
     if REEF:
-        T_=np.exp(-SIG*np.minimum(K[...,3:],60)); img=img*(1-gap)+gap*(K[...,:3]*under(W,H,eye,ll,lr,ul,K,B,show)*T_+clk("veils",veils,W,H,eye,ll,lr,ul,SUN)*(1-T_+FAR_GAIN*np.maximum(np.exp(-SIG*NEAR_M)-T_,0))); dist=np.minimum(dist,K[...,3])
-    R,_=clk("beams",beams,G1,g1,B,bool(show)); q=4; S=clk("shafts",shafts,W//q,H//q,eye,ll,lr,ul,R,g1,SUN,36,dist[q//2::q,q//2::q]); S=gaussian_filter(S,(0.8,0.8,0)); 
+        T_=np.exp(-SIG*np.minimum(K[...,3:],60)); img=img*(1-gap)+gap*(K[...,:3]*under(W,H,eye,ll,lr,ul,K,B,show,wash)*T_+clk("veils",veils,W,H,eye,ll,lr,ul,SUN)*(1-T_+FAR_GAIN*np.maximum(np.exp(-SIG*NEAR_M)-T_,0))); dist=np.minimum(dist,K[...,3])
+    R,_=clk("beams",beams,G1,g1,B,bool(show),wash); q=4; S=clk("shafts",shafts,W//q,H//q,eye,ll,lr,ul,R,g1,SUN,36,dist[q//2::q,q//2::q]); S=gaussian_filter(S,(0.8,0.8,0)); 
     S=clk('big',near3,S.astype(np.float32),H,W,q)
     if show:
         P=gaussian_filter(clk('plume',plume,W//q,H//q,eye,ll,lr,ul,B,_O,dist[q//2::q,q//2::q],SUN),(0.8,0.8,0)); img=img-DIM*clk('big',near3,P.astype(np.float32),H,W,q)
     if raw: return img,S
     img=img+LUT['sun']*S*TINT
-    if len(wash.p):
-        L=clk('layers',wash.layers,eye,ll,lr,ul,W,H,0.0)
-        path=np.linalg.norm(cv_pt(b,wash)-eye)-3.6
-        tt=np.exp(-SIG*path); lit=np.array((0.72,0.95,1.0))*1.3
+    if wash is not None:
+        import wash as WA
+        P,TR=wash['pic'],wash['trail']; o=wash_layers(P,TR,WA.FROM,WA.PIXEL,W,H,eye,ll,lr,ul,SURF)       # direct, mirrored: cover, sun, sky, way
         gz_=ll[2]+(ul[2]-ll[2])*(1-(np.arange(H)+0.5)/H); hor=int((gz_-eye[2]>0.01).sum()); yy,xx=np.mgrid[0:hor,0:W].astype(np.float32); off=clk('shift',surface_shift,G1,g1,eye,ll,lr,ul,W,H,hor)
-        mirr=np.zeros((H,W),np.float32); mirr[:hor]=map_coordinates(L[1],[yy+off[0],xx+off[1]],order=1,mode='nearest')*off[2]
-        D_=dist; far_=np.linalg.norm(np.array([wash.p.mean(0)-eye]))-3.6
-        vis=np.zeros((H,W),np.float32); vis[:hor]=(D_[:hor]>np.maximum(off[3]-0.7,0)).astype(np.float32)              # what is drawn here is the surface itself, not hull or rock before it
-        front=(K[...,3]>far_-0.3).astype(np.float32) if REEF else 1.0
-        for lay,k in ((mirr*vis,0.8),(L[0]*front,1.0)):
-            ro=np.flatnonzero(lay.any(1))
-            if not len(ro): continue
-            z_=slice(ro[0],ro[-1]+1); a=(1-np.exp(-lay[z_]*k))[...,None]; q_=img[z_]; img[z_]=q_*(1-a)+a*(lit*tt+q_*(1-tt))
+        m=np.zeros((H,W,3),np.float32)
+        for k in range(3): m[:hor,:,k]=map_coordinates(o[:hor,:,4+k],[yy+off[0],xx+off[1]],order=1,mode='nearest')*off[2]
+        vis=np.zeros((H,W),np.float32); vis[:hor]=(dist[:hor]>np.maximum(off[3]-0.7,0))           # what is drawn here is the surface itself, not hull or rock before it
+        for q_,way,see,k in ((m,o[...,7],vis,0.8),(o[...,:3],o[...,3],(dist>o[...,3]).astype(np.float32),1.0)):
+            c=(q_[...,0]*see*k)[...,None]; tt=np.exp(-SIG*way[...,None]); lit=(q_[...,1:2]*LSUN+q_[...,2:3]*LSKY)/np.maximum(q_[...,:1],1e-4); img=img*(1-c)+c*(lit*tt+img*(1-tt))
     img=img.astype(np.float64)
     return img if raw else tone(img)
-def under(W,H,eye,ll,lr,ul,K,B,show):
+def under(W,H,eye,ll,lr,ul,K,B,show,wash=None):
     """How much of its daylight each rock or patch of sand keeps when the boat is above."""
     if not show: return 1.0
     yy,xx=np.mgrid[0:H,0:W]; dy=ll[1]+(lr[1]-ll[1])*(xx+.5)/W-eye[1]; dz=ll[2]+(ul[2]-ll[2])*(1-(yy+.5)/H)-eye[2]; dx=ll[0]-eye[0]; l=np.sqrt(dx*dx+dy*dy+dz*dz); t=K[...,3]; X=ll[0]+dx/l*t-B[0];Y=eye[1]+dy+dy/l*t-B[1];Z=SURF-(eye[2]+dz+dz/l*t)
-    X=X+SUN[0]*Z;Y=Y+SUN[1]*Z; q=map_coordinates(_O,[(X*B[2]+Y*B[3]+5)*4,np.abs(-X*B[3]+Y*B[2])*4,np.clip(Z,0,3.7)*5],order=1,mode='constant'); return (1-0.9*np.where(t<40,q,0))[...,None]
+    X=X+SUN[0]*Z;Y=Y+SUN[1]*Z; q=map_coordinates(_O,[(X*B[2]+Y*B[3]+5)*4,np.abs(-X*B[3]+Y*B[2])*4,np.clip(Z,0,3.7)*5],order=1,mode='constant'); return ((1-0.9*np.where(t<40,q,0))*np.where(t<40,under_bubbles(X+B[0],Y+B[1],wash),1))[...,None]
+LSUN=np.array((1.05,1.42,1.56))*np.array((1.0,0.94,0.85));LSKY=np.array((0.20,0.52,0.64))         # SMWakeSample.ush SMWashLight
+@njit(**F)
+def wash_layers(P,TR,FR,px,W,H,eye,ll,lr,ul,surf):
+    """The sheet that the wash hangs in (TR: a point of it, its way), seen straight and in the level mirror over it."""
+    o=np.zeros((H,W,8),np.float32); ax,ay=TR[2],TR[3]; nx,ny=-ay,ax
+    if nx>0: nx,ny=-nx,-ny
+    qx=TR[0]+0.25*nx;qy=TR[1]+0.25*ny; h_,w_=P.shape[:2]
+    for i in range(H):
+        for j in range(W):
+            dx=ll[0]-eye[0];dy=ll[1]+(lr[1]-ll[1])*(j+0.5)/W-eye[1];dz=ll[2]+(ul[2]-ll[2])*(1-(i+0.5)/H)-eye[2]; den=dx*nx+dy*ny
+            f=((qx-eye[0])*nx+(qy-eye[1])*ny)/den
+            if f<1: continue
+            l=np.sqrt(dx*dx+dy*dy+dz*dz)*(f-1); X=eye[0]+dx*f;Y=eye[1]+dy*f;Z=eye[2]+dz*f-surf; u=((X-TR[0])*ax+(Y-TR[1])*ay-FR[0])/px-0.5
+            for m in range(2):
+                z=-Z if m else Z; v=(FR[1]-z)/px-0.5; o[i,j,4*m+3]=l
+                if u<0 or v<0 or u>=w_-1 or v>=h_-1: continue
+                a=int(u);b=int(v);p=u-a;q=v-b
+                for k in range(3): o[i,j,4*m+k]=(P[b,a,k]*(1-p)+P[b,a+1,k]*p)*(1-q)+(P[b+1,a,k]*(1-p)+P[b+1,a+1,k]*p)*q
+    return o
+def under_bubbles(x,y,wash):
+    """The share of the sun that comes through the wash above (x, y): sun_light.hlsl."""
+    import wash as WA
+    if wash is None: return np.ones(np.shape(x))
+    T=wash['trail']; a=(x-T[0])*T[2]+(y-T[1])*T[3]; c=-(x-T[0])*T[3]+(y-T[1])*T[2]; q=map_coordinates(wash['all'],[1.5-wash['side']*c/WA.DEEP,(a-WA.FROM[0])/WA.PIXEL/4-0.5],order=1,mode='constant')
+    return 0.25+0.75*np.exp(-0.6*q)
 def cv_pt(b,wash): return wash.p.mean(0)
 def surface_shift(G1,g1,eye,ll,lr,ul,W,H,hor=None):
     """For pixels that see the surface: how far aside the mirrored picture is thrown by the slope there."""

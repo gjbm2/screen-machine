@@ -1,24 +1,32 @@
-diff -ruN a/aquarium/scene/day.yaml b/aquarium/scene/day.yaml
---- a/aquarium/scene/day.yaml	2026-12-24 04:24:29.873411153 +0000
-+++ b/aquarium/scene/day.yaml	2026-12-24 04:24:30.043407812 +0000
-@@ -64,4 +64,4 @@
+--- a/aquarium/scene/day.yaml
++++ b/aquarium/scene/day.yaml
+@@ -65,4 +65,4 @@
    snapper:   {from: 0.35, to: 0.85, as: {controller: resident, height: [0.15, 0.9], range: 2.6, bout: 0.9, cruise: 1.1, rest: [1, 6], p_rest: 0.35, p_graze: 0.12, together: 0.08}}
    sweetlips: {from: 0.40, to: 0.80, as: {height: [0.15, 0.6], range: 2.0, bout: 0.9, rest: [4, 18], p_rest: 0.6, p_graze: 0.12, together: 0.1}}
  # How often each thing happens at dusk and night, times the day's.
 -visits: {shark: 3.0, trevally: 0.6, eagle_ray: 0.3, fusiliers: 0.1, hunt: 0.1, big_school: 0.1, surgeonfish: 0, cleaning: 0, startle: 0.4}
 +visits: {shark: 3.0, trevally: 0.6, eagle_ray: 0.3, fusiliers: 0.1, hunt: 0.1, big_school: 0.1, surgeonfish: 0, cleaning: 0, startle: 0.4, boat: 0}
-diff -ruN a/aquarium/service/world/__init__.py b/aquarium/service/world/__init__.py
---- a/aquarium/service/world/__init__.py	2026-12-24 04:24:29.573417042 +0000
-+++ b/aquarium/service/world/__init__.py	2026-12-24 04:24:30.043407812 +0000
+--- a/aquarium/service/tests/test_small_animals.py
++++ b/aquarium/service/tests/test_small_animals.py
+@@ -33,7 +33,7 @@
+ 
+ def test_a_scene_without_them_has_none():
+     for s in (settled.load("", 1), settled.nobody(1)):
+-        assert len(s) == 5 and not len(settled.rows(s, 9)) and not settled.groups(s, 9) and not len(settled.spots(s))
++        assert len(s) == 6 and not len(settled.rows(s, 9)) and not settled.groups(s, 9) and not len(settled.spots(s))
+         assert not [row for k in s for row in k.who() + k.control_list()]
+ 
+ 
+--- a/aquarium/service/world/__init__.py
++++ b/aquarium/service/world/__init__.py
 @@ -3,4 +3,4 @@
  runner.py is what the service uses; the rest runs in its child process.
  """
  # what WorldRunner.event() and the service's /api/v1/event accept
 -EVENTS = ("shark", "eagle_ray", "trevally", "fusiliers", "big_school", "surgeonfish", "cleaning", "startle")
 +EVENTS = ("shark", "eagle_ray", "trevally", "fusiliers", "big_school", "surgeonfish", "cleaning", "startle", "boat")
-diff -ruN a/aquarium/service/world/programme.py b/aquarium/service/world/programme.py
---- a/aquarium/service/world/programme.py	2026-12-24 04:24:29.863411344 +0000
-+++ b/aquarium/service/world/programme.py	2026-12-24 04:24:30.043407812 +0000
+--- a/aquarium/service/world/programme.py
++++ b/aquarium/service/world/programme.py
 @@ -16,10 +16,10 @@
  
  GAPS_MIN = {                # minutes between, shortest and longest; big_school has no clock of its own: it is there to be asked for
@@ -32,6 +40,15 @@ diff -ruN a/aquarium/service/world/programme.py b/aquarium/service/world/program
  SIZES = {"fusiliers": (250, 1000), "trevally": (16, 80)}   # fewest and most: as many schools of 250 to 500 as of 500 to 1,000
  RIVER, FAR, FAR_SHARE = 120, 200, 0.35                      # fish from which they come as a river; as a far school, and how often
  FULL_AT = 0.5               # by this much darkness things happen as often as at night (day.yaml, visits)
+@@ -102,7 +102,7 @@
+ class Programme:
+     def __init__(self, world):
+         self.w, self.rng = world, world.rng
+-        self.next = {k: 60 * self.rng.uniform(*FIRST_MIN[k]) for k in GAPS_MIN}
++        self.next = {k: 60 * self.rng.uniform(*FIRST_MIN[k]) for k in GAPS_MIN if k != "boat" or world.boat.there}      # no boat: no dice for it
+         self.quiet_from, self.at = -QUIET_S, world.t
+         self.history: list[tuple[float, str]] = []
+         self.ways = Ways(world, self.next)
 @@ -113,12 +113,12 @@
          if dark:                                            # the clocks run faster or slower than by day
              for name in self.next:
@@ -56,36 +73,9 @@ diff -ruN a/aquarium/service/world/programme.py b/aquarium/service/world/program
          else:
              count = SIZES["fusiliers"][1] if name == "big_school" else self._size(name)
              done = self._visit(self._as(name, count), count, wait=not by_hand)
-diff -ruN a/aquarium/service/world/runner.py b/aquarium/service/world/runner.py
---- a/aquarium/service/world/runner.py	2026-12-24 04:24:29.863411344 +0000
-+++ b/aquarium/service/world/runner.py	2026-12-24 04:24:30.113406437 +0000
-@@ -67,6 +67,8 @@
-         self.cast = load(cast)(self.seed)
-         # they are the reef's own; the other scenes are built in the same folder, beside its file
-         self.anemones = Anemones.load(self.scene_dir, self.seed) if world == REEF else Anemones([], self.seed)
-+        from aquarium.service.world.boat import Boat
-+        self.boat = Boat.load(self.scene_dir, np.random.default_rng([self.seed, 60]), 0.0) if world == REEF else None
-         self.night = night
-         self.swell = 1.0                    # times the swell's own height, as set_swell()
-         self.epoch = epoch                  # of its roster and of every message: the service gives each world it makes the next
-@@ -91,10 +93,11 @@
-         return raw_clock() - self.t0
- 
-     def roster(self):
--        return self.epoch, np.concatenate([self.cast.roster(), self.anemones.rows(self.cast.n)])
-+        rows = [self.cast.roster(), self.anemones.rows(self.cast.n)]
-+        return self.epoch, np.concatenate(rows + ([self.boat.rows(self.cast.n + self.anemones.n)] if self.boat else []))
- 
-     def species(self) -> list[dict]:
--        return self.cast.control_list() + self.anemones.control_list()
-+        return self.cast.control_list() + self.anemones.control_list() + (self.boat.control_list() if self.boat else [])
- 
-     def on_state(self, callback) -> None:
-         self._callbacks.append(callback)
-diff -ruN a/aquarium/service/world/school.py b/aquarium/service/world/school.py
---- a/aquarium/service/world/school.py	2026-12-24 04:24:29.863411344 +0000
-+++ b/aquarium/service/world/school.py	2026-12-24 04:24:30.113406437 +0000
-@@ -69,6 +69,7 @@
+--- a/aquarium/service/world/school.py
++++ b/aquarium/service/world/school.py
+@@ -70,6 +70,7 @@
              return
          company.nearest(m, live[np.argsort(a.pos[live, 0])], a.pos, w.near, w.near_d)
          self._look_out(m)
@@ -93,7 +83,7 @@ diff -ruN a/aquarium/service/world/school.py b/aquarium/service/world/school.py
          self._copy(m)
          self._space(m[~a.steered[m]])
  
-@@ -84,6 +85,18 @@
+@@ -85,6 +86,18 @@
                           self.hunter, self.close, self.gap, self.away, bolt)
          self.start(m[bolt])
  
@@ -112,40 +102,45 @@ diff -ruN a/aquarium/service/world/school.py b/aquarium/service/world/school.py
      def _copy(self, m) -> None:
          """A mate that has just bolted: the nearer, the more it counts; each has its own nerve (Rosenthal 2015)."""
          w, a = self.w, self.w.animals
-diff -ruN a/aquarium/service/world/sim.py b/aquarium/service/world/sim.py
---- a/aquarium/service/world/sim.py	2026-12-24 04:24:29.863411344 +0000
-+++ b/aquarium/service/world/sim.py	2026-12-24 04:24:30.173405253 +0000
-@@ -9,6 +9,7 @@
+--- a/aquarium/service/world/settled.py
++++ b/aquarium/service/world/settled.py
+@@ -16,6 +16,7 @@
  from aquarium.service import protocol as P
+ from aquarium.service.world import compiled
  from aquarium.service.world.anemones import Anemones
- from aquarium.service.world.animals import Animals
 +from aquarium.service.world.boat import Boat
- from aquarium.service.world.brain import Brain
- from aquarium.service.world.cast import Cast
- from aquarium.service.world.compiled import records
-@@ -41,6 +42,7 @@
+ from aquarium.service.world.firegoby import FireGobies
+ from aquarium.service.world.moray import Moray
+ from aquarium.service.world.treeworm import Treeworms
+@@ -94,12 +95,14 @@
+     taken = spots([moray, worms])
+     watchmen = Watchmen.load(scene_dir, seed, night, windows if w else None, ground, taken)
+     gobies = FireGobies.load(scene_dir, seed, night, w, np.concatenate([taken, watchmen.spots()]))
+-    return [anemones, Half(gobies, 0), Half(moray, 1), worms, Half(watchmen, 1)]
++    boat = Boat.load(scene_dir, seed, ground.surface_y if ground else 0.0)
++    return [anemones, Half(gobies, 0), Half(moray, 1), worms, Half(watchmen, 1), boat]
+ 
+ 
+ def nobody(seed: int) -> list:
+     """The same list for a scene that has none of them."""
+-    return [Anemones([], seed), FireGobies([], seed, pairs=0), Moray([], seed), Treeworms.load("", seed), Watchmen([], seed, there=False)]
++    return [Anemones([], seed), FireGobies([], seed, pairs=0), Moray([], seed), Treeworms.load("", seed), Watchmen([], seed, there=False),
++            Boat(seed)]
+ 
+ 
+ def spots(settled: list) -> np.ndarray:
+--- a/aquarium/service/world/sim.py
++++ b/aquarium/service/world/sim.py
+@@ -43,7 +43,7 @@
          self.passes: list = []
          self.school = School(self)
-         self.anemones = Anemones.load(scene_dir, seed, night)
-+        self.boat = Boat.load(scene_dir, np.random.default_rng([seed, 60]), self.terrain.surface_y)      # dice of its own: the animals keep theirs
+         self.settled = settled.load(scene_dir, seed, night, self.windows, self)
+-        self.anemones, self.gobies, self.moray, self.treeworms, self.watchmen = self.settled
++        self.anemones, self.gobies, self.moray, self.treeworms, self.watchmen, self.boat = self.settled
+         self.spots = settled.spots(self.settled[1:])        # taken, besides the anemones' places
          self.guests = self.cast.column("controller") == "anemone"
          self.sharks = self.cast.slots("reef_shark")
-         self.brain = Brain(self)
-@@ -61,6 +63,7 @@
-             self.night.step()
-         if self.tick % 3 == 1:
-             self.programme.ways.step()
-+        self.boat.step(self, DT)
-         self.school.step()
-         if self.tick % 30 == 4:
-             b.clouds()
-@@ -98,12 +101,14 @@
-         first = self.cast.first
-         groups = [(s["id"], first[s["id"]], rec[first[s["id"]]:first[s["id"]] + s["count"]]) for s in self.cast.species]
-         groups += self.anemones.groups(self.cast.n)
-+        groups += self.boat.groups(self.cast.n + self.anemones.n)
-         return P.pack_state(groups, self.water.params(time), seq=seq, time=time, epoch=epoch)
- 
+@@ -104,7 +104,8 @@
      def report(self) -> dict:
          a = self.animals
          return {"in_view": int((a.active & self.windows.sees(a.pos, 0.0)).sum()), "active": int(a.active.sum()),
@@ -154,4 +149,4 @@ diff -ruN a/aquarium/service/world/sim.py b/aquarium/service/world/sim.py
 +                + (["boat"] if self.boat.state else []),
                  "night": self.night.level, "asleep": int(a.asleep.sum()),
                  "anemones_open": [round(float(o), 2) for o in self.anemones.open],
-                 "events": self.programme.history[-5:], "no_way": self.programme.ways.missing(),
+                 "tree_worms": [self.treeworms.n, int((self.treeworms.hid > 0.5).sum())], "watchmen": self.watchmen.report(),

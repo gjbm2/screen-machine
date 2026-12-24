@@ -24,16 +24,17 @@ AWAY, COMING, LYING, LEAVING = range(4)
 
 
 class Boat:
-    def __init__(self, rng, surface_y: float, there: bool = True):
-        self.rng, self.surface_y, self.there = rng, surface_y, there          # there: the build has its mesh
+    def __init__(self, seed: int, surface_y: float = 0.0, there: bool = False):
+        self.rng = rng = np.random.default_rng([seed, 60])          # dice of its own: the animals keep theirs
+        self.surface_y, self.there = surface_y, there               # there: the build has its mesh
         self.state, self.side, self.stop, self.until = AWAY, 1.0, 0.0, 0.0
         self.pos, self.yaw, self.v, self.rps, self.on = np.zeros(3), 0.0, 0.0, 0.0, 0.0
         self.seed = int(rng.integers(1, 2**32))
         self.new = False
 
     @classmethod
-    def load(cls, scene_dir, rng, surface_y: float) -> "Boat":
-        return cls(rng, surface_y, (Path(scene_dir) / "boat.json").exists())
+    def load(cls, scene_dir, seed: int, surface_y: float = 0.0) -> "Boat":
+        return cls(seed, surface_y, bool(scene_dir) and (Path(scene_dir) / "boat.json").exists())
 
     # ------------------------------------------------------------------ when, and where
     def call(self, w) -> bool:
@@ -66,7 +67,8 @@ class Boat:
         return float(x[min(seen[-1] + 1, len(x) - 1)]) if len(seen) else 12.0
 
     # ------------------------------------------------------------------ a tick
-    def step(self, w, dt: float) -> None:
+    def live(self, w) -> None:
+        dt = w.dt
         if self.state == AWAY:
             return
         if self.state == COMING:                            # the engine was cut out of sight: it loses its way slowly
@@ -122,7 +124,10 @@ class Boat:
         d = p - (self.pos - [0, 0.35, 0])
         return d - np.clip(d @ nose, -0.5 * LENGTH_M, 0.45 * LENGTH_M)[:, None] * nose
 
-    # ------------------------------------------------------------------ the messages, as the anemones do it (slots count on from theirs)
+    # ------------------------------------------------------------------ the messages, and what else settled.py asks
+    def spots(self) -> np.ndarray:
+        return np.zeros((0, 4))                             # nobody lives where it floats
+
     def rows(self, first: int) -> np.ndarray:
         r = np.zeros(int(self.there), P.ROST)
         r["slot"], r["species"], r["scale"], r["tint"], r["seed"] = first, ID, LENGTH_M, 255, self.seed

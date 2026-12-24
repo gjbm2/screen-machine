@@ -10,7 +10,7 @@ class FGlobalShaderMap;
 namespace SMWake
 {
 	constexpr int32 Size = 256;							// points a side of the wave map (SMWake.usf)
-	constexpr int32 WashWidth = 2048, WashHeight = 256;	// pixels of the wash's picture, 1.4 cm each
+	constexpr int32 WashWidth = 2048, WashHeight = 192;	// pixels of the wash's picture, 1.4 cm each
 
 	/** Where the service has it now, in Unreal's axes, metres. Rps: the propeller's turns a second. */
 	struct FBoat
@@ -34,6 +34,8 @@ namespace SMWake
 		TArray<FVector4f, TInlineAllocator<8>> Boils;
 		uint32 EmitFrom = 0, EmitCount = 0, Seed = 0;
 		FVector3f JetGust = FVector3f::ZeroVector;
+		float Side = 1.f;				// 1: it is seen from the trail's right
+		float Stirred = 0.f;			// s: the eddies' own clock
 		bool bWash = false;
 	};
 

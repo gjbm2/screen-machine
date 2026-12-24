@@ -1,8 +1,8 @@
 # The fishing boat in Unreal: plan and code (24 Dec 2026)
 
-**Written, not compiled, and nothing is in the working tree.** The owner judges the new clip first; the lead says when to compile. The patches are made against the
-working tree of 24 Dec 01:15, which already holds the plug-in round (`../../plugin-round/unreal.patch` and `world.patch`: the record's `k`, the breeze). If the
-files move on, `python apply.py --to DIR` says at once which patch no longer fits; it changes nothing then.
+**Go given 24 Dec, 09:24, with more churn from the propeller (`../churn.md`).** Nothing is in the working tree. The patches fit the tree of 24 Dec 09:40 and are remade with
+`python mkpatch.py A B` (A: a clean copy, B: the same with the boat in it). If the files move on, `python apply.py --to DIR` says at once which patch no longer fits; it changes nothing then.
+What is proven and what is not: "Checked so far".
 
 | File | What |
 |---|---|
@@ -13,7 +13,7 @@ files move on, `python apply.py --to DIR` says at once which patch no longer fit
 | `world/boat.py`, `3-world.patch` | when it comes and what it does; the fish |
 | `python/boat_export.py` | the hull as `boat.glb` (9.5 MB, 75,000 triangles, 4096x2048 paint; our own work). Not in git: it takes a second to make |
 | `check_wake.py` | the shader's arithmetic in numpy against the approved model. **Run, passes** |
-| `shadercheck.py`, `apply.py` | all shaders through dxc in a patched copy (**not run**); making that copy (run) |
+| `shadercheck.py`, `apply.py` | all shaders through dxc in a patched copy (passes); making that copy (run) |
 
 ## How it works
 1. **Wave map** (256 x 256 over 25.6 m, fixed to the world). Height and potential are one complex number: one transform there, the waves move exactly, one back.
@@ -22,9 +22,11 @@ files move on, `python apply.py --to DIR` says at once which patch no longer fit
    there, too coarse for a waterline, so a second sheet with 4 cm cells lies about the boat. The boat's torn double and the wash's are found in `surface` by following the mirrored ray to the hull's formula.
 3. **Light. `SMSeaCaustic.usf` is not touched, on purpose:** its map repeats every 8 m, so a boat drawn into it would throw ghost shadows and ghost wakes on the front
    reef. Instead the hull casts the engine's own shadow (on the reef and in the beams), the wake's gathering of light is a factor in `sun_light`, and `water_volume` darkens the water under the hull.
-4. **Wash.** Up to 32,768 parcels of bubbles, the offline model's rules, drawn from the side into a 2048 x 256 picture that hangs in the plane of the trail.
+4. **Wash** (new, 24 Dec; `../churn.md`). Up to 65,536 parcels of bubbles in a jet of true speed (3.2 m/s at 9 turns a second) with its own eddies and the blades' tip vortices; dropped into four slices across the trail
+   (2048 x 192, 1.4 cm), the sun's way down through them worked out, then laid over each other into one picture that hangs in the plane of the trail, 0.25 m nearer than the shaft. The same arithmetic as `../wash.py`.
+   What hangs under each spot of the surface goes into the wave map's second slice: `sun_light` dims beams and the bright net on the sand under it.
 5. **Hull.** A pool of one, like the anemones: it adds no animal to the cast, so nobody's dice change. The material makes it ride and turns the propeller.
-6. **World.** Every 90 to 240 minutes by day, never in a strong breeze, and only where the keel has room, 6.0 to 6.6 m behind the glass (at 8 m the water leaves a quarter of its contrast and the hull melts into the ceiling; nearer than 6 the waterline leaves the top of the picture). It glides in from out of sight (30 to 90 s), lies there 2.5 to 7 minutes,
+6. **World.** `Boat` is one of `settled.py`'s list; without `boat.json` it is nobody. Every 90 to 240 minutes by day, never in a strong breeze, and only where the keel has room, 6.0 to 6.6 m behind the glass (at 8 m the water leaves a quarter of its contrast and the hull melts into the ceiling; nearer than 6 the waterline leaves the top of the picture). It glides in from out of sight (30 to 90 s), lies there 2.5 to 7 minutes,
    starts, is gone 15 to 25 s later. Fish take fright by distance alone: a shape overhead counts little, the engine more. This near, fish do gather under it (70 to 130 within 1.5 m in the rehearsal) and 30 to 40 bolt when the engine starts. It is solid to them: `_solid` eases aside whatever comes within 35 cm of the wood.
 
 ## Checked so far (no engine, no compiler)
@@ -37,23 +39,24 @@ files move on, `python apply.py --to DIR` says at once which patch no longer fit
 | | GPU, RTX 4060 | Memory |
 |---|---|---|
 | Wave map, a step | 0.15 to 0.3 ms (three quarters of the sea's own transform work, plus six light passes) | 7 MB |
-| Wash, after the engine has started | 0.15 to 0.3 ms | 13 MB |
+| Wash, after the engine has started | 0.4 to 0.8 ms (twice the parcels, four slices, two passes for the light) | 24 MB, of it 18 only within a frame |
 | Surface: map reads, the two doubles | 0.1 to 0.3 ms a window, most while the boat is there | 0 |
 | Hull, its shadow, the fine sheet, the wash's sheet | 0.2 to 0.5 ms a window | 30 MB (12 with 2048 paint) |
 | **No boat there** | under 0.1 ms: a few reads in `sun_light`, `water_volume` and `surface` | the same |
 
-Two windows and a boat: about 1.0 to 2.2 ms on a card that needs 14 to 18 ms for two windows. The 4060 has under 1 GB free: 50 MB fits.
+Two windows and a boat: about 1.2 to 2.7 ms on a card that needs 14 to 18 ms for two windows. The 4060 has under 1 GB free: 60 MB fits.
 
 **How to measure**, on the P4000 first, never while a TV is live: `sm.Wake.Boat "6.1 5 84 9"` puts a boat there without the service.
-1. The passes: `sea_check --bench` with `--cvar "sm.Wake.Boat=6.1 5 84 9"`, reading the stats SMWake, SMWakeWaves and SMWakeWash as it does SMSea's.
+1. The passes: `sea_check --bench` with `--cvar "sm.Wake.Boat=6.1:5:84:9"` (colons: a space ends the argument there), reading the stats SMWake, SMWakeWaves and SMWakeWash as it does SMSea's.
 2. The whole frame: the same still in both windows with `sm.Wake 0` and `1`, in turns, five times each (the last round's before and after could not be compared: the card was busy in one of them).
 3. Live: `aquarium/handover/tools/pace.py` over one visit, against the ten minutes before it.
 Too dear? In this order: 2048 paint, `SM_BoatSea` at 6 cm, half as many parcels, every second frame for the wash.
 
 ## What can be compiled without the shared session
 - **Shaders of the plug-in and all material HLSL**: `apply.py --to DIR`, then `shadercheck.py DIR`. Off the card, a minute. First.
-- **The plug-in's C++**: from that copy, `python -m aquarium.tools.unreal_build --project AquariumDev --jobs 2` (last time 1118 s and 2.4 GB of Windows' memory). It writes only to AquariumDev.
-- **The plug-in's shaders for real**: `sea_check --project AquariumDev --warp`, Windows' software renderer: no card, no lock.
+- **The plug-in's C++**: from that copy, `python -m aquarium.tools.unreal_build --project AquariumDev --jobs 2` (192 s on 24 Dec). It writes only to AquariumDev.
+- **The plug-in's shaders for real**: `boat_check.py DIR 5` (`sea_check --project AquariumDev --warp` with a boat that lies there and starts), Windows' software renderer: no card, no lock. It writes the wave map and the wash as pictures to `sm-aquarium/renders/sea/boat`.
+- **The world part**: `rehearse.py`: without `boat.json` every message of 40 s must be the same as before; with it, a whole visit.
 - **Not without it**: importing the hull, building the materials, placing the level again. `sun_light` and `water_volume` are read by everything lit, and the reef has to be looked at again after them.
 
 ## Order of the round

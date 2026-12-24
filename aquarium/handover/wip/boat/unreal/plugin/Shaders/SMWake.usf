@@ -249,6 +249,9 @@ StructuredBuffer<float4> Ride;
 float Here;
 float2 TrailAt;
 float2 TrailAhead;
+float Side;
+Texture2DArray<float> Shade;			// its last row: all the bubbles of a column (ShadeCS)
+SamplerState ShadeSampler;
 RWTexture2DArray<float4> OutWake;
 
 float Height(int2 C)
@@ -289,11 +292,24 @@ float4 Pose(uint I)
 	{
 	case 0: return float4(Whole.x, BoatAt.x - Whole.x, Whole.y, BoatAt.y - Whole.y);
 	case 1: return float4(BoatAhead, R0.x, R0.z);
-	case 2: return float4(R1.x, Turn, Rps, Here);
+	case 2: return float4(R1.x, fmod(Turn, 2 * PI), Rps, Here);
 	case 3: return float4(Mid, 1, OnFor);
 	case 4: return float4(TrailAt, TrailAhead);
 	}
 	return 0;
+}
+
+/** How much of the wash hangs under a point of the surface, an optical depth. */
+float Bubbles(float2 P)
+{
+	const float2 D = Mid + Around(P - Mid) - TrailAt, Q = float2(dot(D, TrailAhead), dot(D, float2(-TrailAhead.y, TrailAhead.x)));
+	const float U = (Q.x - SM_WASH_FROM.x) / SM_WASH_M.x, S = 1.5 - Side * Q.y / 0.42, F = floor(S);		// WASH_DEEP, four slices
+	if (U != saturate(U) || S < -1 || S > 4)
+	{
+		return 0;
+	}
+	const float A = F >= 0 ? Shade.SampleLevel(ShadeSampler, float3(U, 48.5 / 49, F), 0) : 0, B = F < 3 ? Shade.SampleLevel(ShadeSampler, float3(U, 48.5 / 49, F + 1), 0) : 0;
+	return lerp(A, B, S - F);
 }
 
 [numthreads(8, 8, 1)]
@@ -304,7 +320,7 @@ void UnpackCS(uint3 Id : SV_DispatchThreadID)
 	const float2 M = abs(Around(CellAt(Id.xy) - Mid));
 	const float Far = saturate((11 - max(M.x, M.y)) / 1.5), Calm = saturate(State[Id.y * WAKE_SIZE + Id.x].z);
 	OutWake[uint3(Id.xy, 0)] = float4(H, (R - L) / (2 * WAKE_CELL), (D - U) / (2 * WAKE_CELL), Calm) * Far;
-	OutWake[uint3(Id.xy, 1)] = float4((L + R + U + D - 4 * H) / (WAKE_CELL * WAKE_CELL), Calm, 0, 0) * Far;
+	OutWake[uint3(Id.xy, 1)] = float4((L + R + U + D - 4 * H) / (WAKE_CELL * WAKE_CELL), Calm, Bubbles(CellAt(Id.xy)), 0) * Far;
 	OutWake[uint3(Id.xy, 2)] = Id.y == 0 ? Pose(Id.x) : 0;
 }
 
@@ -326,20 +342,29 @@ void MipCS(uint3 Id : SV_DispatchThreadID)
 #endif
 
 // ---------------------------------------------------------------- the wash: parcels of bubbles that the propeller throws, each with its size
+//
+// Drawn from the side into slices across the trail, then lit from above through one another and laid over each other from the viewer's side: what
+// makes it read as churned water is that its lobes shade each other. aquarium/handover/wip/boat/wash.py is the same, line for line, off the card.
 
 #define WASH_LEVELS 5
+#define WASH_SLICES 4
+#define WASH_DEEP 0.42					// m, a slice
 #define WASH_PIXEL 0.014				// m, of level 0; each level is twice as coarse as the one before
-static const int2 WashCorner[WASH_LEVELS] = {int2(0, 0), int2(0, 256), int2(1024, 256), int2(1536, 256), int2(1792, 256)};
-static const int2 WashSize = int2(2048, 256);
+#define WASH_ROWS 288					// of one slice's levels, packed
+static const int2 WashCorner[WASH_LEVELS] = {int2(0, 0), int2(0, 192), int2(1024, 192), int2(1536, 192), int2(1792, 192)};
+static const int2 WashSize = int2(2048, 192);
 #define WASH_FIXED 65536.0
 
 #if PARCELS
 
+#define WASH_MODES 24
+#define JET_SLOWS 2.4					// m2/s: speed times distance in the jet, once it is one
+
 struct FParcel
 {
-	float4 At;			// place (m, over the calm surface), age (s; 0: none)
-	float4 Going;		// velocity, seconds spent at the surface
-	float2 Kind;		// size of its bubbles, weight
+	float4 At;			// in the trail's axes: along, to the right, up (m, over the calm surface); age (s; 0: none)
+	float4 Going;		// velocity; how much of it has gone at the surface, 0..1
+	float4 Kind;		// which size of bubble, weight, how far the jet has carried it, a number of its own
 };
 RWStructuredBuffer<FParcel> Parcels;
 RWTexture2D<uint> Splat;
@@ -352,8 +377,11 @@ float3 JetGust;
 float Speed;
 float2 TrailAt;
 float2 TrailAhead;
+float Side;								// 1: the viewer is to the trail's right, else -1
+float4 EddyWave[WASH_MODES];			// wave vector (1/m), its phase now
+float4 EddyWay[WASH_MODES];				// across it, unit; its wavenumber
 
-static const float Rise[4] = {0.02, 0.06, 0.11, 0.21}, Life[4] = {40, 18, 60, 60}, Bright[4] = {0.9, 0.8, 0.5, 0.35};
+static const float Rise[4] = {0.012, 0.035, 0.10, 0.21}, Life[4] = {24, 14, 30, 30}, Bright[4] = {1.0, 0.9, 0.55, 0.5};
 
 uint Pcg(inout uint S)
 {
@@ -379,48 +407,25 @@ FParcel Thrown(uint I)
 	Pcg(S);
 	FParcel Out;
 	const float2 G0 = Gauss(S), G1 = Gauss(S);
-	const float A = floor(Random(S) * 3) * (2 * PI / 3) - Turn + 0.35 * G0.x, R = 0.19 * sqrt(lerp(0.25, 1, Random(S)));
-	const float2 Right = float2(-BoatAhead.y, BoatAhead.x);
-	const float Side = R * cos(A), Back = 2.8 + 0.1 * Random(S);
-	Out.At = float4(BoatAt - Back * BoatAhead + Side * Right, -0.36 + R * sin(A) + Ride[0].x - 2.7 * Ride[0].z, 1e-3);
-	const float Jet = (0.55 + 0.55 * saturate(OnFor / 4)) * (1.15 - 0.5 * R / 0.17) - 0.35 * Speed, Swirl = 0.28;
-	Out.Going = float4(-Jet * BoatAhead - Swirl * sin(A) * Right, Swirl * cos(A) - 0.06, 0);
-	Out.Going.xyz += 0.05 * float3(G0.y, G1) + 0.07 * JetGust;
+	const float Since = Dt * Random(S), What = Random(S);			// the blades turn a sixth of a turn in a frame: each parcel leaves at its own moment
+	const bool Tip = What < 0.22, Hub = What > 0.93;				// the vortices off the blades' tips and off the hub; the rest from all over the blades
+	const float Then = Turn - 2 * PI * Rps * Since;
+	const float A = floor(Random(S) * 3) * (2 * PI / 3) - Then + (Tip ? 0.05 : 0.4) * G0.x;
+	const float R = 0.19 * (Tip ? 0.99 + 0.02 * G0.y : Hub ? 0.15 : sqrt(lerp(0.12, 1, Random(S))));
+	// Fuehrer and Roemisch: 1.59 n D sqrt(Kt) behind a propeller that holds a boat fast; the boat's own way takes from it
+	const float Jet = max(0.357 * Rps - 1.1 * Speed, 0.45) * (1.12 - 0.35 * R / 0.19), Swirl = 0.22 * Jet;
+	Out.At = float4(dot(BoatAt - TrailAt, TrailAhead) + SM_BOAT_SHAFT.x - 0.05 - Jet * Since, R * cos(A), SM_BOAT_SHAFT.y + R * sin(A) + Ride[0].x + SM_BOAT_SHAFT.x * Ride[0].z, 1e-3 + Since);
+	Out.Going = float4(-Jet, -Swirl * sin(A) * R / 0.19, Swirl * cos(A) * R / 0.19 - 0.13 * Jet, 0);
+	Out.Going.xyz += (Tip ? 0.01 : 0.03) * Jet * float3(G0.y, G1) + 0.10 * Jet * JetGust;
 	const float K = Random(S);
-	Out.Kind = float2(K < 0.34 ? 0 : K < 0.70 ? 1 : K < 0.92 ? 2 : 3, 0.5 + Random(S));
+	// the blades shed their bubbles in clumps, 20 and 50 cm apart in the jet: the eddies draw them out into the folds one sees
+	const float Clump = Tip ? 0.8 : max(1 + 0.7 * sin(0.61 * Then + A) + 0.8 * sin(1.37 * Then - 2 * A), 0.05);
+	Out.Kind = float4(Tip || K < 0.52 ? 0 : K < 0.80 ? 1 : K < 0.93 ? 2 : 3, (0.5 + Random(S)) * Clump, 0, Random(S) * (Tip ? 0.4 : 1));
+	if (Out.Kind.x == 3)
+	{
+		Out.Going.xyz += 0.25 * Jet * float3(Gauss(S), Gauss(S).x);	// single bubbles fly out of the cloud
+	}
 	return Out;
-}
-
-/** Eddies that stand in the water and fade: a few sines, each across its own direction. */
-float3 Stir(float3 P, float Age)
-{
-	float3 Out = 0;
-	for (uint I = 0; I < 16; ++I)
-	{
-		uint S = I * 9781u + 7u;
-		Pcg(S);
-		const float4 G = float4(Gauss(S), Gauss(S));
-		const float Wave = 3 * pow(15, I / 15.0);
-		const float3 K = normalize(G.xyz) * Wave;
-		Out += normalize(cross(float3(G.w, Gauss(S)), K)) * (pow(3 / Wave, 0.33) * sin(dot(P, K) + 6.28 * Random(S) - 0.8 * Age));
-	}
-	return Out * 0.98;
-}
-
-void Put(float2 At, uint Level, float Amount)
-{
-	const float2 X = At / exp2(float(Level)) - 0.5, F = X - floor(X);
-	const int2 C = int2(floor(X)), Size = WashSize >> Level;
-	const float Area = Square(WASH_PIXEL * exp2(float(Level)));
-	for (int J = 0; J < 4; ++J)
-	{
-		const int2 O = int2(J & 1, J >> 1), T = C + O;
-		if (all(T >= 0) && all(T < Size))
-		{
-			const float2 W = select(O != 0, F, 1 - F);
-			InterlockedAdd(Splat[WashCorner[Level] + T], uint(Amount / Area * W.x * W.y * WASH_FIXED + 0.5));
-		}
-	}
 }
 
 [numthreads(64, 1, 1)]
@@ -438,15 +443,32 @@ void ParcelsCS(uint Id : SV_DispatchThreadID)
 	const uint Kind = uint(P.Kind.x);
 	P.At.w += Dt;
 	const float Age = P.At.w;
-	P.Going.xyz *= exp(-Dt / (0.9 + 0.5 * Age));
-	P.At.xyz += (P.Going.xyz + Stir(P.At.xyz, Age) * (0.15 / (1 + Age / 2))) * Dt;
-	P.At.z += Rise[Kind] * Dt * saturate(Age / 0.5);
+	// a jet's speed falls as one over how far it has come
+	float V = length(P.Going.xyz) + 1e-6;
+	const float Slow = 1 / sqrt(1 + 2 * V * V * Dt / JET_SLOWS);
+	P.Going.xyz *= Slow;
+	V *= Slow;
+	// its eddies are about as wide as it is, and go along with it at half its speed; the small ones have less in them, and die first
+	const float Size = min(0.10 + 0.12 * JET_SLOWS / max(V, 0.05), 0.9);
+	float3 Eddy = 0;
+	float All = 1e-6;
+	for (uint M = 0; M < WASH_MODES; ++M)
+	{
+		const float Q = EddyWay[M].w * Size * 0.45, W = Q * Q / (1 + Q * Q) * pow(Q, -0.45);
+		All += W * W;
+		Eddy += EddyWay[M].xyz * (W * sin(dot(EddyWave[M].xyz, P.At.xyz + float3(0.55 * P.Kind.z, 0, 0)) + EddyWave[M].w));
+	}
+	Eddy *= (0.65 * V + 0.025) * min(Age / 0.12, 1) * 1.41 / sqrt(All);
+	P.At.xyz += (P.Going.xyz + Eddy + float3(0, 0, Rise[Kind] * min(Age / 0.5, 1))) * Dt;
+	P.Kind.z -= P.Going.x * Dt;
 	if (P.At.z > -0.03)
 	{
-		P.At.z = -0.03;
-		P.Going.w += Dt;
+		// the water turns round under the surface and takes the fine ones down again; the big ones break out
+		P.At.z = -0.06 - P.At.z;
+		P.Going.z = -0.5 * abs(P.Going.z);
+		P.Going.w += Kind >= 2 ? 0.25 : 0.02;
 	}
-	if (Age > 1.2 * Life[Kind] || P.Going.w > 4)
+	if (Age > 1.2 * Life[Kind] || P.Going.w >= 1)
 	{
 		P.At.w = 0;
 	}
@@ -455,12 +477,26 @@ void ParcelsCS(uint Id : SV_DispatchThreadID)
 	{
 		return;
 	}
-	const float Wide = Id % 3 == 0 ? 0.010 + 0.010 * sqrt(Age) : 0.030 + 0.036 * sqrt(Age);
-	const float Amount = 0.00015 * P.Kind.y * exp(-Age / Life[Kind]) * saturate(1 - P.Going.w / 4) * Bright[Kind] * clamp(Age / 0.15, 0.2, 1);
-	const float2 Q = float2(dot(P.At.xy - TrailAt, TrailAhead) - SM_WASH_FROM.x, SM_WASH_FROM.y - P.At.z) / WASH_PIXEL;
-	const float Level = clamp(log2(Wide / WASH_PIXEL), 0, WASH_LEVELS - 1.001);
-	Put(Q, uint(Level), Amount * (1 - frac(Level)));
-	Put(Q, uint(Level) + 1, Amount * frac(Level));
+	const float Own = P.Kind.w;
+	const bool Small = Own < 0.35;
+	const float Wide = Kind == 3 ? 0.008 : Small ? 0.012 + 0.016 * sqrt(Age) : 0.020 + 0.030 * sqrt(Age);
+	float Amount = 0.0011 * P.Kind.y * exp(-Age / Life[Kind]) * (1 - P.Going.w) * Bright[Kind] * min(Age / (Small ? 0.05 : 0.14), 1) * (Kind == 3 ? 0.12 : Small ? 0.32 : 1.35);
+	// one level and one slice each, chosen by its own number: it is one of thousands, and nobody sees it change from one to the next
+	const uint Level = uint(clamp(floor(log2(Wide / WASH_PIXEL) + frac(Own * 7919)), 0, WASH_LEVELS - 1));
+	const int Slice = int(clamp(floor(-Side * P.At.y / WASH_DEEP + 0.5 * WASH_SLICES - 0.5 + Own), 0, WASH_SLICES - 1));
+	const float Pixel = WASH_PIXEL * float(1u << Level);
+	const float2 X = float2(P.At.x - SM_WASH_FROM.x, SM_WASH_FROM.y - P.At.z) / Pixel - 0.5, F = X - floor(X);
+	const int2 C = int2(floor(X)), Size2 = WashSize >> Level, Corner = WashCorner[Level] + int2(0, WASH_ROWS * Slice);
+	Amount *= WASH_FIXED / (Pixel * Pixel);
+	for (int J = 0; J < 4; ++J)
+	{
+		const int2 O = int2(J & 1, J >> 1), T = C + O;
+		if (all(T >= 0) && all(T < Size2))
+		{
+			const float2 W = select(O != 0, F, 1 - F);
+			InterlockedAdd(Splat[Corner + T], uint(Amount * W.x * W.y + 0.5));
+		}
+	}
 }
 
 #endif
@@ -468,15 +504,15 @@ void ParcelsCS(uint Id : SV_DispatchThreadID)
 #if GATHER
 
 Texture2D<uint> Splat;
-Texture2D<float> Wider;				// the level below, twice as coarse
+Texture2DArray<float> Wider;			// the level below, twice as coarse
 SamplerState WiderSampler;
 uint Level;
-RWTexture2D<float> OutHere;
+RWTexture2DArray<float> OutHere;
 
-float Dropped(int2 T)
+float Dropped(int2 T, int Slice)
 {
 	const int2 Size = WashSize >> Level;
-	return all(T >= 0) && all(T < Size) ? Splat[WashCorner[Level] + T] / WASH_FIXED : 0;
+	return all(T >= 0) && all(T < Size) ? Splat[WashCorner[Level] + T + int2(0, WASH_ROWS * Slice)] / WASH_FIXED : 0;
 }
 
 [numthreads(8, 8, 1)]
@@ -488,27 +524,93 @@ void GatherCS(uint3 Id : SV_DispatchThreadID)
 	{
 		for (int I = -1; I <= 1; ++I)
 		{
-			Sum += Dropped(C + int2(I, J)) * (I ? 1 : 2) * (J ? 1 : 2) / 16;
+			Sum += Dropped(C + int2(I, J), int(Id.z)) * (I ? 1 : 2) * (J ? 1 : 2) / 16;
 		}
 	}
 	if (Level + 1 < WASH_LEVELS)
 	{
-		Sum += Wider.SampleLevel(WiderSampler, (Id.xy + 0.5) / float2(WashSize >> Level), 0);
+		Sum += Wider.SampleLevel(WiderSampler, float3((Id.xy + 0.5) / float2(WashSize >> Level), Id.z), 0);
 	}
-	OutHere[Id.xy] = Sum;
+	OutHere[Id] = Sum;
 }
 
 #endif
 
-#if KEEP
+#if SHADE
 
-Texture2D<float> Gathered;
+// Down from the surface, a row at a time, at a quarter of the size: how much bubble the light has come through. It spreads on its way, so each
+// row takes a little from beside it, and from the slices before and behind. What a row hands on fades: bubbles scatter, and light comes in from
+// all round, so a lobe is shaded by the 30 cm above it and not by the whole cloud. One group does the whole width.
+
+#define SHADE_WIDTH 512
+#define SHADE_ROWS 48
+#define SHADE_KEPT 0.86
+Texture2DArray<float> Gathered;
+SamplerState GatheredSampler;
+RWTexture2DArray<float> OutShade;		// the last row: all of the column, for the light on what lies below
+groupshared float4 Through[2][SHADE_WIDTH];
+
+float4 Four(uint X, uint Row)
+{
+	const float2 UV = (float2(X, Row) + 0.5) / float2(SHADE_WIDTH, SHADE_ROWS);
+	float4 Out = 0;
+	for (int S = 0; S < WASH_SLICES; ++S)
+	{
+		for (int I = 0; I < 4; ++I)		// four bilinear taps are the sixteen
+		{
+			Out[S] += 0.25 * Gathered.SampleLevel(GatheredSampler, float3(UV + (float2(I & 1, I >> 1) * 2 - 1) / float2(WashSize), S), 0);
+		}
+	}
+	return Out * (4 * WASH_PIXEL / WASH_DEEP);
+}
+
+[numthreads(SHADE_WIDTH, 1, 1)]
+void ShadeCS(uint X : SV_GroupIndex)
+{
+	Through[0][X] = 0;
+	float4 Column = 0;
+	for (uint Row = 0; Row <= SHADE_ROWS; ++Row)
+	{
+		GroupMemoryBarrierWithGroupSync();
+		const uint From = Row & 1;
+		const float4 Here = Through[From][X], Beside = Through[From][X > 0 ? X - 1 : 0] + Through[From][min(X + 1, SHADE_WIDTH - 1)];
+		const float4 Came = SHADE_KEPT * (0.60 * Here + 0.15 * Beside + 0.05 * (Here.xxyz + Here.yzww));
+		const float4 D = Row < SHADE_ROWS ? Four(X, Row) : 0;
+		for (uint S = 0; S < WASH_SLICES; ++S)
+		{
+			OutShade[uint3(X, Row, S)] = Row < SHADE_ROWS ? Came[S] + 0.5 * D[S] : Column[S];
+		}
+		Column += D;
+		Through[1 - From][X] = Came + D;
+	}
+}
+
+#endif
+
+#if MARCH
+
+Texture2DArray<float> Gathered;
+Texture2DArray<float> Shade;
+SamplerState ShadeSampler;
 RWTexture2DArray<float4> OutWash;
 
 [numthreads(8, 8, 1)]
-void KeepCS(uint3 Id : SV_DispatchThreadID)
+void MarchCS(uint3 Id : SV_DispatchThreadID)
 {
-	OutWash[uint3(Id.xy, 0)] = float4(Gathered[Id.xy], 0, 0, 0);
+	const float2 UV = float2((Id.x + 0.5) / WashSize.x, min((Id.y + 0.5) / 4, 47.5) / 49.0);		// ShadeCS puts a row of its own under the picture's 48
+	float3 Out = 0;																		// cover; lit by the sun, by the sky, both times cover
+	float Clear = 1;
+	for (int S = 0; S < WASH_SLICES; ++S)
+	{
+		const float D = Gathered[uint3(Id.xy, S)];
+		if (D > 1e-4)
+		{
+			const float Q = Shade.SampleLevel(ShadeSampler, float3(UV, S), 0), E = exp(-D), C = Clear * (1 - E);
+			Out += C * float3(1, 0.7 * exp(-1.1 * Q) + 0.3 * exp(-0.2 * Q), 0.55 + 0.45 * exp(-0.25 * Q));
+			Clear *= E;
+		}
+	}
+	OutWash[uint3(Id.xy, 0)] = float4(Out, 0);
 }
 
 #endif

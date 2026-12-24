@@ -1,5 +1,5 @@
-"""NOT RUN YET (the lead says when). Every shader of the boat through Microsoft's compiler, off the card and without an engine, in the shape that the
-engine gives it. After: python apply.py --to DIR.     python shadercheck.py DIR"""
+"""Every shader of the boat through Microsoft's compiler, off the card and without an engine, in the shape that the
+engine gives it. After: python apply.py --to DIR.     python shadercheck.py DIR [names that hold this]"""
 import subprocess, sys, tempfile
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -9,11 +9,13 @@ M.PROJECT=str(R/'aquarium/unreal'); LOOK={**M.LOOK,'SURFACE_M':2.0,'FINE':0}; pr
 dxc=str(sorted(Path('/mnt/c/Program Files (x86)/Windows Kits/10/bin').glob('*/x64/dxc.exe'))[-1]); T=Path(tempfile.mkdtemp(dir=R)); bad=0
 win=lambda p: subprocess.run(['wslpath','-w',str(p)],capture_output=True,text=True).stdout.strip()
 COMMON='#define PI 3.14159265358979\nfloat Square(float x){return x*x;}\n'; sea=(priv/'SMSeaSample.ush').read_text().replace('#pragma once',''); wake=(priv/'SMWakeSample.ush').read_text().replace('#pragma once','')
+ONLY=sys.argv[2:]
 def dx(name,text,*args):
     global bad
+    if ONLY and not any(o in name for o in ONLY): return
     f=T/(name+'.hlsl'); f.write_text(text); p=subprocess.run([dxc,*args,'-HV','2021','-Fo',win(T)+'\\'+name+'.dxil',win(f)],capture_output=True,text=True,errors='replace')
     bad+=p.returncode!=0; print(name,'compiles' if p.returncode==0 else 'DOES NOT COMPILE',(p.stdout+p.stderr).strip()[:1500])
-usf=(priv/'SMWake.usf').read_text(); passes=dict(RIDE='RideCS',PRESS='PressCS',FFT='FftCS',TRAVEL='TravelCS',LAND='LandCS',UNPACK='UnpackCS',MIP='MipCS',PARCELS='ParcelsCS',GATHER='GatherCS',KEEP='KeepCS')
+usf=(priv/'SMWake.usf').read_text(); passes=dict(RIDE='RideCS',PRESS='PressCS',FFT='FftCS',TRAVEL='TravelCS',LAND='LandCS',UNPACK='UnpackCS',MIP='MipCS',PARCELS='ParcelsCS',GATHER='GatherCS',SHADE='ShadeCS',MARCH='MarchCS')
 for inc,by in (('"/Engine/Private/Common.ush"',COMMON),('"SMSeaSample.ush"',sea),('"SMWakeSample.ush"',wake)): usf=usf.replace('#include '+inc,by)
 for d,e in passes.items(): dx(e,''.join(f'#define {x} {int(x==d)}\n' for x in passes)+usf,'-T','cs_6_6','-E',e)
 ENGINE='struct FP{float3x3 TangentToWorld;float TwoSidedSign;}; static FP Parameters; struct FV{uint StateFrameIndex;}; static FV View; float3 UnpackNormalMap(float4 t){return float3(t.xy*2-1,1);}\n'
@@ -33,5 +35,5 @@ node('sun_light',('sun_light',),f"{S2}{tex('Caustic','Wake')}, float3 WP, float3
 node('water_volume',('water_volume',),f"{S2}{tex('Wake')}, {at}, float4 SunColor",'float3 Albedo')
 node('boat_move',('boat_move',),f"{S2}float3 LP, float3 VC, {tex('Wake')}, Texture2DArray NowWake, SamplerState NowWakeSampler, float Clock")
 node('boat',('boat',),f"{S2}{tex('Wake','Move')}, {t2('BaseTex','NormalTex','OrmTex')}, {at}, float2 UV, float3 VC, float3 LP, float4 S0, float Phase, float4 Bright",'float3 Nrm, float Rough, float Spec, float Ao, float3 Glow')
-node('wash_move',('wash_move',),f"{S2}{tex('Wake')}, float3 Own",'float2 At'); node('wash',('wash',),f"{S2}{tex('Wash')}, {at}, float2 At",'float Cover')
+node('wash_move',('wash_move',),f"{S2}{tex('Wake')}, float3 Own",'float2 At'); node('wash',('wash',),f"{S2}{tex('Wash')}, {at}, float4 SunColor, float2 At",'float Cover')
 sys.exit(bad)

@@ -4,8 +4,8 @@
 // here does not make every material of the reef compile again. Metres in Unreal's axes; heights are over the calm surface.
 
 #define SM_WAKE_M 25.6					// the wave map's side. It wraps round, fixed to the world, and holds what is near Mid
-#define SM_WASH_FROM float2(-4.5, 0.10)	// m along the trail from where the engine started, and up: the near top corner of the wash's picture
-#define SM_WASH_M float2(28.672, 3.584)
+#define SM_WASH_FROM float2(-9.0, 0.10)	// m along the trail from where the engine started, and up: the near top corner of the wash's picture
+#define SM_WASH_M float2(28.672, 2.688)
 #define SM_BOAT_SHAFT float2(-2.68, -0.37)	// the propeller: along the boat, up
 
 struct FSMBoat
@@ -65,11 +65,12 @@ float4 SMWakeAt(Texture2DArray Wake, SamplerState WakeSampler, FSMBoat B, float2
 	return SMWakeHolds(B, P) ? Wake.SampleGrad(WakeSampler, float3(P / SM_WAKE_M, 0), DX / SM_WAKE_M, DY / SM_WAKE_M) : 0;
 }
 
-/** x: how the surface curves (its slopes' divergence, 1/m), y: how smooth it is. For the light that it bends. */
-float2 SMWakeLens(Texture2DArray Wake, SamplerState WakeSampler, float2 P, float Lod)
+/** x: how the surface curves (its slopes' divergence, 1/m), y: how smooth it is, z: how much of the wash's bubbles hangs under it (an optical
+ *  depth). For the light that it bends, and that they keep. */
+float3 SMWakeLens(Texture2DArray Wake, SamplerState WakeSampler, float2 P, float Lod)
 {
 	const FSMBoat B = SMWakeBoat(Wake);
-	return SMWakeHolds(B, P) ? Wake.SampleLevel(WakeSampler, float3(P / SM_WAKE_M, 1), Lod).xy : 0;
+	return SMWakeHolds(B, P) ? Wake.SampleLevel(WakeSampler, float3(P / SM_WAKE_M, 1), Lod).xyz : 0;
 }
 
 /** SMSeaMove, with the short waves flattened where the water is smooth. */
@@ -177,9 +178,24 @@ float SMHullShade(float2 S, float Depth)
 
 // ---------------------------------------------------------------- the wash
 
-/** How much bubble stands in the way at a point of the wash's plane (an optical depth). Along the trail and up, m. */
-float SMWashAt(Texture2DArray Wash, SamplerState WashSampler, float2 At, float Lod)
+/** The wash's bubbles at a point of its plane (along the trail and up, m). x: how much they cover, 0..1; y, z: that times how much of the sun's
+ *  and of the sky's light gets to them through the others. */
+float3 SMWashAt(Texture2DArray Wash, SamplerState WashSampler, float2 At, float Lod)
 {
 	const float2 UV = float2(At.x - SM_WASH_FROM.x, SM_WASH_FROM.y - At.y) / SM_WASH_M;
-	return any(UV != saturate(UV)) ? 0 : Wash.SampleLevel(WashSampler, float3(UV, 0), Lod).r;
+	return any(UV != saturate(UV)) ? 0 : Wash.SampleLevel(WashSampler, float3(UV, 0), Lod).rgb;
 }
+
+/** Their light: white bubbles, the sun's part and the sky's. */
+float3 SMWashLight(float3 Wash, float3 Sun, float3 Sky)
+{
+	return (Wash.y * float3(1.05, 1.42, 1.56) * Sun + Wash.z * float3(0.20, 0.52, 0.64) * Sky) / max(Wash.x, 1e-4);
+}
+
+/** Level, across the trail, to the side it is seen from (the windows look along +X). */
+float2 SMWashNear(FSMBoat B)
+{
+	const float2 Right = float2(-B.TrailAhead.y, B.TrailAhead.x);
+	return Right.x > 0 ? -Right : Right;
+}
+#define SM_WASH_FORE 0.25				// m: the sheet hangs this much nearer than the shaft, so that the cloud hides the blades it comes from
