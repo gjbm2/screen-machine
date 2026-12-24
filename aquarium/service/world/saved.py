@@ -2,7 +2,8 @@
 
 Building the reef's took 40 s on a full PC (24 Dec 2026): it reads its shape from C: some twenty times and finds a place for everyone.
 The same numbers give the same world, so the finished one is kept, 60 MB, and read back in 0.2 s. It is known by everything it was made
-from: the code it imports, aquarium/scene, the level's own files, the seed, the windows and the night. Any trouble: it is built as before.
+from: the code it imports, the files of aquarium/scene that this code names (not another scene's: somebody is always at work on one), the level's
+own files, the seed, the windows and the night. Any trouble: it is built as before.
 
 Only for a class with ``warm()``: what its first ticks need compiled or read, which a world that is read back has not done.
 
@@ -57,15 +58,20 @@ def sources(module: str) -> list[Path]:
     return sorted(found.values())
 
 
+def scene_files(code: list[Path]) -> list[Path]:
+    """The files of aquarium/scene that these sources name, "species.json" or 'species'. What a real build opens: test_small_animals.py."""
+    text = "\n".join(f.read_text() for f in code)
+    return [f for f in sorted(SCENES.iterdir()) if f.is_file() and (f.name in text or re.search(rf"""["']{re.escape(f.stem)}["']""", text))]
+
+
 def key(module: str, scene_dir, *rest) -> str:
     h = hashlib.sha1(repr((sys.version, np.__version__)).encode())
-    for f in sources(module):
+    code = sources(module)
+    for f in code:
         h.update(f.name.encode() + f.read_bytes())
-    for folder in (SCENES, Path(scene_dir)):
-        for f in sorted(folder.iterdir()):
-            if f.is_file():
-                s = f.stat()
-                h.update(repr((f.name, s.st_size, s.st_mtime_ns)).encode())
+    for f in [*scene_files(code), *(f for f in sorted(Path(scene_dir).iterdir()) if f.is_file())]:
+        s = f.stat()
+        h.update(repr((f.name, s.st_size, s.st_mtime_ns)).encode())
     h.update(json.dumps(rest, sort_keys=True).encode())
     return h.hexdigest()[:20]
 

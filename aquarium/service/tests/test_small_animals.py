@@ -1,5 +1,7 @@
 """The small animals together, on the built reef through the owner's two windows: one list of slots, room for each, and they mind each other."""
 import pickle
+import subprocess
+import sys
 from types import SimpleNamespace as NS
 
 import numpy as np
@@ -36,6 +38,23 @@ def test_a_scene_without_them_has_none():
     for s in (settled.load("", 1), settled.nobody(1)):
         assert len(s) == 5 and not len(settled.rows(s, 9)) and not settled.groups(s, 9) and not len(settled.spots(s))
         assert not [row for k in s for row in k.who() + k.control_list()]
+
+
+def test_every_scene_file_that_a_build_opens_is_in_the_kept_worlds_key(w):
+    """A process of its own: what is read while the modules load counts too. A file missing here would let an old world be read back after an edit."""
+    from aquarium.service.world import saved
+    code = f"""
+import sys
+seen = set()
+sys.addaudithook(lambda e, a: e == "open" and seen.add(str(a[0])))
+from aquarium.service.world.sim import World
+w = World({str(config.built_scene())!r}, 1, {two()!r}); w.warm()
+print("OPENED", *sorted({{s.rpartition("/")[2] for s in seen if s.rpartition("/")[0] == {str(saved.SCENES)!r}}}))
+"""
+    out = subprocess.run([sys.executable, "-c", code], cwd=saved.REPO, capture_output=True, text=True, timeout=300)
+    opened = set(next((l for l in out.stdout.splitlines() if l.startswith("OPENED")), "").split()[1:])
+    assert len(opened) >= 3, out.stderr[-2000:]
+    assert opened <= {f.name for f in saved.scene_files(saved.sources("aquarium.service.world.sim"))}
 
 
 def test_the_runner_and_the_world_name_the_same_animals(w):

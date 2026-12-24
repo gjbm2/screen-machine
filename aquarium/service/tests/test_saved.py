@@ -78,3 +78,6 @@ def test_the_code_it_was_made_from():
     names = {f.stem for f in saved.sources("aquarium.service.world.sim")}
     assert {"sim", "settled", "shoal", "shoal_core", "watchman", "hawkfish", "perches", "kicks", "protocol", "window"} <= names
     assert not {"jellies", "kelp", "bigtank", "home_reef"} & names      # somebody at work on another scene does not cost this one its start
+    files = {f.name for f in saved.scene_files(saved.sources("aquarium.service.world.sim"))}
+    assert {"species.json", "day.yaml", "moray.json", "coral_tops.npz"} <= files
+    assert not {"kelp.json", "big-tank.json", "home-reef.json", "open-ocean.json"} & files

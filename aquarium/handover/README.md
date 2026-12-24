@@ -23,7 +23,7 @@ is used up, delete it; when they all are, delete this folder and its line in CLA
 ## Live now
 
 - Two windows onto one reef, `devtest-l` and `devtest-r` (Room page, Lab, Aquarium), at 2560 x 1440 each, 33 to 46 fps. One window alone is drawn at 3840 x 2160 and held 59.9 fps.
-- The windows are the drawing room's two TVs' (`devtest-l` the south one, `devtest-r` the north), seen from the room's point "Room centre". The TVs themselves do not show the aquarium yet.
+- The windows are the drawing room's two TVs' (`devtest-l` the south one, `devtest-r` the north), seen from the room's point "Room centre". Since 24 Dec, 22:11 the TVs show the aquarium too, in the drawing room's Aquarium mode: **before any restart or publish, `/healthz` must say 0 viewers**, for the owner may be sitting in front of it.
 - The sun crosses the sky with the daylight setting, and the moon has its own way at night. Fish swim by kicks, scatter from the shark and form up again.
 
 ## In work (see the git log for what has landed)

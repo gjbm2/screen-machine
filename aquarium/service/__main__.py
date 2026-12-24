@@ -352,15 +352,15 @@ class Service:
         stand = self._strength()
         return {s for s in self.hub.watched() if s not in self.open or self.seen_from.get(s) != stand}
 
-    def _strength(self) -> float:
+    def _strength(self, exhibit=None) -> float:
         if self.viewpoint is not None:
             return self.viewpoint
-        own = self.exhibit.eye_strength
+        own = (exhibit or self.exhibit).eye_strength
         return self.opts.eye_strength if own is None else own
 
-    def _windows(self) -> dict[str, dict]:
-        e = self.exhibit
-        return views.windows(strength=self._strength(), scale=e.scale, eye_back=e.eye_back, eye_drop=e.eye_drop)
+    def _windows(self, exhibit=None) -> dict[str, dict]:
+        e = exhibit or self.exhibit
+        return views.windows(strength=self._strength(e), scale=e.scale, eye_back=e.eye_back, eye_drop=e.eye_drop)
 
     # -- which scene
 
@@ -436,13 +436,16 @@ class Service:
 
     async def _ahead(self) -> None:
         """The default scene's world is built while nobody is watching: at a start it takes 40 s on a full PC, and half a second is wanted."""
-        e, night = self.exhibit, self.day.night         # dusk and dawn never come twice the same: those are built when they are wanted
-        if self.world is not None or e.name != config.DEFAULT or night not in (0.0, 1.0):
+        if self.world is not None:
             return
-        made = (e.world, config.built_scene(), self.opts.seed, list(self._windows().values()), night)
-        if not await asyncio.to_thread(saved.lacking, *made):
+        e = config.EXHIBITS[config.DEFAULT]             # whatever was shown last
+        for night in sorted((0.0, 1.0), key=lambda n: abs(n - self.day.night)):     # day and night both; dusk and dawn never come twice the same
+            made = (e.world, config.built_scene(), self.opts.seed, list(self._windows(e).values()), night)
+            if await asyncio.to_thread(saved.lacking, *made):
+                break
+        else:
             return
-        log.info("building the next start's world")
+        log.info("building the next start's world, %s", "night" if night else "day")
         self.builder = child = await asyncio.create_subprocess_exec("nice", "-n", "10", *saved.command(*made), cwd=saved.REPO, stdin=asyncio.subprocess.DEVNULL)
         await child.wait()
         self.builder = None
