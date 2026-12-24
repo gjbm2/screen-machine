@@ -27,7 +27,7 @@ NODES = {
     "bigtank_grouper_move": (("bigtank_grouper_move",), INS, "float3 V0, float3 V1, float3 V2"),
     "bigtank_grouper_skin": (("bigtank", "bigtank_grouper_skin"),
                              f"{C.PLACE}, float2 UV, float2 Kind, float4 VC, {C.TEX('ColourTex', 'NormalTex', 'SurfTex', 'GrainTex')}, float3 V0, float3 V1, float3 V2, "
-                             "float4 Skin, float3 LP, float4 Detail, float4 Wet", "float3 Nrm, float Rough, float Spec, float Ao, float3 Sss"),
+                             "float4 Skin, float3 LP, float4 Detail, float4 Wet, float Clock, float Seed, float Turn", "float3 Nrm, float Rough, float Spec, float Ao, float3 Sss"),
 }
 
 
@@ -43,7 +43,10 @@ def filled(name: str) -> str:
 
 
 def library(folder: Path):
-    code = C.SHIM + "#define atan atanf\n#define exp expf\n#define tanh tanhf\n" + f"""
+    code = C.SHIM + "#define atan atanf\n#define exp expf\n#define tanh tanhf\n" + """
+static float smoothstep(float a, float b, float x) { float t = (x - a) / (b - a); t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); }
+static float3 normalize(float3 v) { return v * (1.0f / sqrtf(v.x * v.x + v.y * v.y + v.z * v.z)); }
+""" + f"""
 static float3 vertex({INS}, float3 &V0, float3 &V1, float3 &V2) {{
 """ + filled("bigtank_grouper_move") + """
 }
@@ -88,7 +91,7 @@ def move() -> bool:
     whole = (part != 3) & ((m["jaw"] < .02) | (m["jaw"] > .98)) & (P[:, 2] + S.PIVOT > .02) & (P[:, 2] + S.PIVOT < .98)
     with tempfile.TemporaryDirectory() as d:
         run = library(Path(d))
-        cases = [(1, 0, (0, 0), 0, 0), (1, .5, (0, 0), .6, 0), (1, -S.BEND, (0, 0), -1, 0), (.6, S.BEND, (.5, .5), 0, 0), (0, 0, (1, 1), 0, 0), (0, .3, (-1, 1), 0, 0),
+        cases = [(1, 0, (0, 0), 0, 0), (1, .5, (0, 0), .6, 0), (1, -S.BEND, (0, 0), -1, 0), (.6, S.BEND, (.5, .5), 0, 0), (0, 0, (1, 1), 0, 0), (0, .3, (-1, 1), 0, .12),
                  (0, 0, (0, 0), 1, 0), (0, -.4, (0, 0), -1, 1), (.3, 0, (.7, -.2), 0, .5), (0, 0, (-.6, -.9), 0, 1)]
         for phase in np.linspace(0, 1, 8, False) + .013:
             for amp, bend, rows_, flap, yawn in cases:

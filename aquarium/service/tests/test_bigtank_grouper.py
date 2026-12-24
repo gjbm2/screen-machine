@@ -1,5 +1,5 @@
 """The big tank's giant grouper (aquarium/tools/bigtank_grouper_swim.py): it moves only by its own body. Its tail drives it at the book's speed;
-its side fins hold it at a hover, turn it and lift it; a world with its row runs inside the tank. The row is the one waiting in
+its side fins hold it where it hangs, turn it on the spot and lift it; it hangs most of its life; nobody shoves it, and the others see it. The row is the one waiting in
 aquarium/handover/wip/grouper/row.json, put into a scratch copy of the scene: the live scene file is not touched, and nothing here reaches the house."""
 import json
 from pathlib import Path
@@ -63,10 +63,10 @@ def test_its_fins_alone_move_it(rows, flap, what):
     o, chatter = alone(12, lambda t: (0.0, -1.0, 0.0, rows, flap))
     fwd, rise, yaw = o[-1, 4], o[-1, 2] - o[0, 2], np.unwrap(o[:, 5])[-1] - o[0, 5]
     got = {"forward": fwd, "back": -fwd, "right": yaw, "left": -yaw, "up": rise, "down": -rise}[what]
-    least = {"forward": .08, "back": .08, "right": .15, "left": .15, "up": .3, "down": .3}[what]
+    least = {"forward": .08, "back": .08, "right": .5, "left": .5, "up": .3, "down": .3}[what]
     assert got > least and chatter < .3, (what, got, chatter)
     if what in ("right", "left"):
-        assert np.hypot(o[-1, 1], o[-1, 3]) < .7   # a turn nearly on the spot (rowing flat out for 12 s it slides half a metre to the side)
+        assert np.hypot(o[-1, 1], o[-1, 3]) < 1.0  # a turn nearly on the spot (rowing flat out for 12 s, with no eye to where it is)
 
 
 def test_the_compiled_fin_strips_are_the_fins_of_the_mesh():
@@ -85,48 +85,107 @@ def test_the_compiled_fin_strips_are_the_fins_of_the_mesh():
                 k += 1
 
 
-def scratch(tmp_path, only_the_grouper):
+def scratch(tmp_path, only_the_grouper, room=None, **act):
     scene = json.loads(B.SCENE.read_text())
     row = json.loads(ROW.read_text())
+    row["act"].update(act)
     rest = [] if only_the_grouper else [s for s in scene["species"] if s["make"] != "school" and s["name"] != "grouper"]
     scene["species"] = rest + [dict(row, id=len(rest))]
+    if room:
+        scene["tank"]["room"] = room
     f = tmp_path / "scene.json"
     f.write_text(json.dumps(scene))
     return f
 
 
-def test_it_holds_its_place_on_its_fins_and_comes_back_after_a_shove(tmp_path):
-    w = B.World(None, 2, VIEWS, scene=scratch(tmp_path, True))
-    w.next = {k: 1e9 for k in w.next}              # nothing is asked of it: it hovers
+def watched(w, g, seconds, every=None):
+    """Runs a world and says of its grouper: the shares of time it hangs, turns and goes; its fastest sideways; its turning (deg/s over a second)
+    while it turns on the spot; whether its skin ever left the water."""
+    water = next(x for x in w.waters if any(a is g for a in getattr(x, "animals", ())))
+    mine = next(i for i, a in enumerate(water.animals) if a is g)
+    stage, side, yaw, out = [], [], [], 0
+    for n in range(int(seconds * 60)):
+        w.step()
+        stage.append(g.stage), side.append(abs(water.swim.xi[mine, :3] @ g.A[:, 0])), yaw.append(g.yaw)
+        if n % 15 == 0:
+            P, (x0, x1, back) = g.hull()[:, :3], g.room
+            out += bool(P[:, 2].max() > 0 or P[:, 1].min() < w.tank["floor"] - .02 or P[:, 1].max() > w.tank["surface"] + .02
+                        or P[:, 0].min() < x0 or P[:, 0].max() > x1 or P[:, 2].min() < back)
+        if every:
+            every(n)
+    stage, yaw = np.array(stage), np.degrees(np.unwrap(yaw))
+    rate = np.abs(yaw[60:] - yaw[:-60])[stage[60:] == "turn"]
+    return {k: float((stage == k).mean()) for k in ("hang", "turn", "go")}, max(side), rate, out
+
+
+def test_it_hangs_turns_on_the_spot_and_stays_in_the_tank(tmp_path):
+    """Four minutes alone: at rest most of the time, turning where it is with its fins, never slid sideways, never out of the water."""
+    w = B.World(None, 1, VIEWS, scene=scratch(tmp_path, True))
+    share, side, rate, out = watched(w, w.animals[0], 240)
+    assert share["hang"] > .75 and .01 < share["go"] < .2, share
+    assert side < .2 and out == 0, (side, out)
+    assert 5 < np.median(rate) < 20, np.median(rate)
+
+
+def test_it_keeps_its_place_where_it_hangs(tmp_path):
+    w = B.World(None, 2, VIEWS, scene=scratch(tmp_path, True, hang_s=[900, 901], look_s=[900, 901]))
     g = w.animals[0]
-    water = next(x for x in w.waters if isinstance(x, GS.Water))
+    g.leave = g.look = 1e9
     off, amps = [], []
     for n in range(60 * 60):
         w.step()
         if n > 20 * 60:
             off.append(np.linalg.norm(g.pos - g.at))
             amps.append(g.amp)
-    assert max(off) < .3 and max(amps) < .05 and not g.travel, (max(off), max(amps))
-    water.swim.xi[0, :3] += g.A[:, 0] * .25        # a shove, sideways: a current's push
-    far, back = 0.0, None
-    for n in range(90 * 60):
+    assert g.stage == "hang" and max(off) < .35 and max(amps) < .05, (max(off), max(amps))
+    assert max(abs(v) for v in g.rows) > .02       # and its side fins are never quite still
+
+
+def test_it_takes_the_walls_as_they_are_now(tmp_path):
+    """The tank made larger and smaller while it lives there: it swims back in from outside, and is not thrown."""
+    w = B.World(None, 3, VIEWS, scene=scratch(tmp_path, True, room={"x": [-10.5, 10.5], "z": -22.5}, hang_s=[5, 10]))
+    g = w.animals[0]
+    assert g.room[2] == -22.5
+    w.set_size = None
+    small = (-3.0, 3.0, -6.0)
+    g.pos = next(x for x in w.waters if g in x.animals).swim.X[0] = np.array([4.5, w.tank["floor"] + 1, -5.0])
+    g.at = g.goal = g.pos.copy()
+    g.room = small
+    fastest = 0.0
+    for n in range(120 * 60):
         w.step()
-        d = float(np.linalg.norm(g.pos - g.at))
-        far = max(far, d)
-        if back is None and n > 5 * 60 and d < .3:
-            back = n / 60
-    assert far < 2.0 and back is not None and d < .3, (far, back, d)
+        fastest = max(fastest, float(np.linalg.norm(w.waters[0].swim.xi[0, :3])))
+        if small[0] < g.pos[0] < small[1] - .3 and g.pos[2] > small[2]:
+            break
+    assert small[0] < g.pos[0] < small[1] and fastest < .45, (g.pos, fastest)
 
 
-def test_a_world_with_its_row_runs_a_minute_inside_the_tank(tmp_path):
+def test_contact_moves_it_slowly(tmp_path):
+    """Something large against its flank for a second: it gives, and never faster than a tenth of a metre a second or so."""
+    w = B.World(None, 2, VIEWS, scene=scratch(tmp_path, True, hang_s=[900, 901]))
+    g, fastest = w.animals[0], 0.0
+    g.leave = 1e9
+    for n in range(8 * 60):
+        if n < 120:
+            g.bump(g.A[:, 0], 0.0)
+        w.step()
+        fastest = max(fastest, abs(float(w.waters[0].swim.xi[0, :3] @ g.A[:, 0])))
+    assert .03 < fastest < .2, fastest
+
+
+def test_the_others_see_it_and_nobody_shoves_it(tmp_path):
     w = B.World(None, 4, VIEWS, scene=scratch(tmp_path, False))
     g = next(a for a in w.animals if getattr(a, "kind", "") == "grouper")
-    assert {"grouper_cruise", "grouper_glass", "grouper_rise", "grouper_yawn"} <= set(w.events)      # its events exist where its row does
-    floor, surface = w.tank["floor"], w.tank["surface"]
-    for n in range(60 * 60):
-        w.step()
-        if n % 15 == 0:
-            P = g.hull()[:, :3]
-            assert P[:, 2].max() < 0 and P[:, 1].min() > floor - .02 and P[:, 1].max() < surface + .02 and abs(P[:, 0]).max() < 9.7 and P[:, 2].min() > -12.7, (n, g.pos)
+    assert g in w.ahead.animals and {"grouper_cruise", "grouper_glass", "grouper_rise", "grouper_yawn"} <= set(w.events)
+    share, side, _, out = watched(w, g, 90)
+    assert side < .2 and out == 0 and share["go"] < .4, (share, side, out)
     rec = g.record()
-    assert set(rec) >= {"phase", "amp", "bend", "pect", "pamp", "k"} and len(rec["k"]) == 3 and all(abs(v) <= 1 for v in rec["k"])
+    assert set(rec) >= {"phase", "amp", "bend", "pect", "pamp", "k"} and len(rec["k"]) == 3 and all(abs(v) <= 1 for v in rec["k"]) and 0 <= rec["pamp"] <= 1
+    assert w.event("grouper_yawn")
+    wide = 0.0
+    for _ in range(60 * 60):
+        w.step()
+        wide = max(wide, g.record()["pamp"])
+        if wide > .9 and not g.busy():
+            break
+    assert wide > .9 and not g.busy()

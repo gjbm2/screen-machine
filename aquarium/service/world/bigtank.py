@@ -91,8 +91,8 @@ def _turtle(s, k, angle, tank, seed):
 
 def _grouper(s, k, angle, tank, seed):
     from aquarium.tools import bigtank_grouper_swim as GS         # it has no other way to move than by its own body
-    p = s["places"][int(angle / (2 * np.pi) * len(s["places"])) % len(s["places"])]
-    return GS.SwimGrouper((p[0], tank["floor"] + p[1], p[2]), angle, s["length"][k], s["places"], act=s["act"], tank=tank, seed=seed)
+    x, z = 5.0 * np.cos(angle), -4.5 + 2.5 * np.sin(angle)        # it begins somewhere in the front half of the tank; from there it goes as it likes
+    return GS.SwimGrouper((x, tank["floor"] + 1.0, z), 2.4 * angle, s["length"][k], act=s["act"], tank=tank, seed=seed)
 
 
 MAKE = {"manta": _manta, "shark": _shark, "turtle": _turtle, "grouper": _grouper}

@@ -19,7 +19,7 @@ The record that moves it (bigtank_grouper_swim.SwimGrouper.record; the shader: b
   pect     the side fins' sculling beat, in turns
   k        the left fin's rowing, the right fin's rowing, both fins' flapping, each -1..1 (rowing: forward thrust positive; flapping: lifting
            positive, and travelling the tilt of the swept fins as planes)
-  pamp     the yawn: 0 the mouth shut .. 1 wide
+  pamp     0 .. BREATH a breath: 0 the mouth a little open, BREATH shut and the gill covers lifted; above that the yawn, 1 wide
 """
 from __future__ import annotations
 
@@ -58,7 +58,8 @@ def numbers() -> dict:
             "BT_GR_HINGE": [S.HINGE[1], S.HINGE[0] - S.PIVOT], "BT_GR_GAPE": S.GAPE,
             "BT_GR_BASE": [float(v) for v in base], "BT_GR_HOVER": list(k["hover"]), "BT_GR_FOLD": list(k["fold"]),
             "BT_GR_SWING": k["swing"], "BT_GR_LAG": k["lag"], "BT_GR_FEATHER": k["feather"], "BT_GR_FLUTTER": k["flutter"], "BT_GR_PLANE": k["plane"],
-            "BT_GR_MOUTH": [S.MOUTH[1][0], S.MOUTH[0][1], S.MOUTH[1][1]], "BT_GR_JOINT": S.HINGE[0]}
+            "BT_GR_BREATH": S.BREATH, "BT_GR_AJAR": S.AJAR, "BT_GR_FLARE": S.FLARE, "BT_GR_COVER": S.COVER[0], "BT_GR_COVERK": S.COVER[1], "BT_GR_COVERY": S.COVER[2],
+            "BT_GR_PALE": [float(v) for v in K.PALE]}
 
 
 def sheet_uv(flat, skin, px):
@@ -142,19 +143,19 @@ def maps():
     print("steepest relief (99.9 %):", [round(float(np.percentile(np.abs(q[::4, ::4]), 99.9)), 2) for q in g], flush=True)
     save(slopes(*g), "bigtank_grouper_normal.png")
     surf = []
-    for r in relief:                                                    # r how rough, g how open; a grouper's skin is slimy: smoother than a shark's
+    for r in relief:                                                    # r how rough, g how open; a grouper's skin is slimy: duller
         cavity = np.clip(1 + (r - gaussian_filter(r[::2, ::2], .016 * per / 2).repeat(2, 0).repeat(2, 1)[:r.shape[0], :r.shape[1]]) * 90, .35, 1)
         fine = r - gaussian_filter(r, 3)
-        surf.append(np.stack([np.clip(.34 + 220 * np.abs(fine) + .30 * (1 - cavity), .26, .9), cavity, np.ones_like(r)], -1))
+        surf.append(np.stack([np.clip(.70 + 90 * np.abs(fine) + .20 * (1 - cavity), .66, .95), cavity, np.ones_like(r)], -1))
     save(sheet(surf, px), "bigtank_grouper_surf.png")
     print(f"grouper: textures done in {time.time() - t0:.0f}s", flush=True)
 
 
-def floats(phase=0.0, amp=0.0, bend=0.0, pect=0.0, rows=(0.0, 0.0), flap=0.0, yawn=0.0) -> list:
+def floats(phase=0.0, amp=0.0, bend=0.0, pect=0.0, rows=(0.0, 0.0), flap=0.0, pamp=0.0) -> list:
     """A record as the instance's floats for a still: now and before the same. 0-1 phase, 2-3 amp, 4-5 bend, 6-7 pect, 8-9 pamp, 10 seed,
     11 variant, 12-17 k (the left fin's rowing, the right's, both fins' flapping)."""
     pair = lambda v: [round(float(v), 5)] * 2                             # noqa: E731
-    return [*pair(phase), *pair(amp), *pair(bend / S.BEND), *pair(pect), *pair(yawn), .3, 0, *pair(rows[0]), *pair(rows[1]), *pair(flap)]
+    return [*pair(phase), *pair(amp), *pair(bend / S.BEND), *pair(pect), *pair(pamp), .3, 0, *pair(rows[0]), *pair(rows[1]), *pair(flap)]
 
 
 def spec():
@@ -184,17 +185,15 @@ def spec():
     # through the south TV: side on at the glass, hovering (the photographs' view); its head, three quarters; a yawn; travelling, in a turn
     poses = {"side": [*ur.placed(along(), through(0, -.02, -.62)), *floats(pect=.20, rows=(.25, .25))],
              "head": [*ur.placed(along(.95), through(.10, -.02, -.80)), *floats(pect=.30, rows=(.6, -.6))],
-             "yawn": [*ur.placed(along(.60), through(.05, -.02, -.85)), *floats(pect=.10, yawn=1.0)],
+             "yawn": [*ur.placed(along(.60), through(.05, -.02, -.85)), *floats(pect=.10, pamp=1.0)],
              "swim": [*ur.placed(along(.25), through(0, 0, -1.3)), *floats(.20, 1.0, .5, flap=.4)],
              "far": [*ur.placed(along(-.3), through(-.1, -.1, -4.5)), *floats(pect=.6, flap=.7)]}
     far = S.reach()
     kind = {"name": "Grouper", "metres": m, "wave": S.WAVE, "hertz": S.HERTZ, "speed": S.SPEED, "wpo_cm": math.ceil(far * m * 100 + 2),
             "mesh": "SM_BigTankGrouper", "material": "M_BigTankGrouper", "poses": poses,
-            # the look (bigtank_grouper_skin.hlsl): Skin relief, grain, the plain parts' roughness, gain; Detail flecks, mottle, fin rays, how much
-            # darker the back; Wet the skin's specular, the eye's, the eye's roughness, the slime's sheen
-            # (second still, 24 Dec: under the lamps the sheet's own colours came out a black fish, and the side fin, a flat plate held at 45
-            # degrees, mirrored the lamps white: so the gain, rougher fins, and no extra darkening of the back, which the light already does)
-            "skin": (1.0, 0.30, 0.62, 1.35), "detail": (0.30, 0.50, 0.9, 0.0), "wet": (0.10, 0.30, 0.16, 0.25)}
+            # the look: Skin, Detail and Wet as bigtank_grouper_skin.hlsl says
+            # (a sheen of any kind was plastic: 24 Dec, three rounds of stills)
+            "skin": (1.0, 0.45, 0.80, 1.35), "detail": (0.50, 0.55, 0.55, 0.0), "wet": (0.055, 0.35, 0.10, 0.16)}
     print(f"grouper: movement limit {kind['wpo_cm']} cm at {m} m (reach {far:.3f} body lengths); {S.HERTZ:.2f} beats a second at {S.SPEED} m/s", flush=True)
     d = {"numbers": numbers(), "bend": S.BEND, "textures": textures, "meshes": meshes, "kinds": {"grouper": kind}}
     (OUT / "bigtank_grouper.json").write_text(json.dumps(d, indent=1, default=float))

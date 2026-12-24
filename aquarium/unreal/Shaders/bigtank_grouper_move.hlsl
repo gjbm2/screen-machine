@@ -7,7 +7,7 @@
 // root to tip, y 1 the right fin, -1 the left, 0 not a side fin), Jaw (the colour's alpha: how much of the jaw's swing the point takes),
 // Ex Ey Ez (the instance's axes in the world, as long as its scale);
 // Phase (tail beats, turns), Amp (the tail's strength: the side fins are swept back by as much), Bend (the record's: 1 = @BT_GR_BEND@ rad between
-// snout and tail tip, to the right), Pect (the fins' sculling beat, turns), Yawn (0..1), K (the left fin's rowing, the right's, both fins'
+// snout and tail tip, to the right), Pect (the fins' sculling beat, turns), Yawn (0..1: up to @BT_GR_BREATH@ a breath, above it the yawn), K (the left fin's rowing, the right's, both fins'
 // flapping, each -1..1), each by was(now, before).
 // Returns the offset in the world, cm. Outputs for the skin: V0 the normal now, V1 and V2 what a slope of the relief across and along the
 // sheet's map takes off it; V2 is as long as the animal is in metres. Body frame inside: x its right, y its back, z towards the tail; body
@@ -43,7 +43,8 @@ float size = max(length(Ez), 1e-6);
 float3 nb = float3(dot(Nl, Ey), dot(Nl, Ez), -dot(Nl, Ex)) / size;        // the normal in the body's frame
 float3 bx = float3(1, 0, 0), by = float3(0, 1, 0), bz = float3(0, 0, 1);  // what the body's own axes have become at this point, before the spine
 // the jaw
-float a = Jaw * Yawn * @BT_GR_GAPE@;
+float breath = min(Yawn / @BT_GR_BREATH@, 1.0), wide = max((Yawn - @BT_GR_BREATH@) / (1.0 - @BT_GR_BREATH@), 0.0);      // the record's pamp: a breath, then the yawn
+float a = Jaw * (wide + @BT_GR_AJAR@ * (1.0 - breath)) * @BT_GR_GAPE@;
 if (a > 0.0) {
 	float2 hinge = float2(@BT_GR_HINGE@);
 	float y = p.y - hinge.x, z = p.z - hinge.y, sa = sin(a), ca = cos(a);
@@ -52,16 +53,19 @@ if (a > 0.0) {
 	by = float3(0.0, ca, -sa);
 	bz = float3(0.0, sa, ca);
 }
-// the gill covers flare and the throat drops as the mouth fills (not the side fins, not the eyeballs)
-float3 sw = float3(1.0, 0.0, 0.0);                                         // what the swelling does to a normal: x by this, z less these times x and y
-if (Yawn > 0.0 && abs(Fin.y) < 0.5 && Kind.x < 1.5) {
-	float q = (p.z + @BT_GR_PIVOT@ - 0.22) / 0.09;
-	float swell = Yawn * exp(-q * q), steep = swell * -2.0 * q / 0.09;
+// a breath lifts the gill covers' hind edges; a yawn flares them and drops the throat (the skin only: not the fins, the eyes or the mouth's lining)
+float3 sw = float3(1.0, 0.0, 0.0);                                         // what the swelling does to a normal: x by this, y and z less these
+if (Yawn > 0.0 && Kind.x < 0.5) {
+	float s0 = p.z + @BT_GR_PIVOT@, h0 = p.y - @BT_GR_COVERY@, hind = @BT_GR_COVER@ - 0.012 - @BT_GR_COVERK@ * h0 * h0;
+	float q = (s0 - 0.22) / 0.09, swell = wide * exp(-q * q), steep = swell * -2.0 * q / 0.09;
+	float far = (s0 - hind) / (s0 < hind ? 0.055 : 0.012);
+	float lift = breath * @BT_GR_FLARE@ * exp(-far * far) * smoothstep(-0.150, -0.110, p.y) * (1.0 - smoothstep(0.060, 0.100, p.y)) * tanh(p.x / 0.02);
+	float slope = lift * -2.0 * far / (s0 < hind ? 0.055 : 0.012);
 	float t = saturate((p.y - 0.02) / -0.08);
 	t = t * t * (3.0 - 2.0 * t);
-	sw = float3(1.0 / (1.0 + 0.10 * swell), 0.10 * steep * p.x, -0.012 * steep * t);
-	p.x *= 1.0 + 0.10 * swell;
 	p.y -= 0.012 * swell * t;
+	sw = float3(1.0 / (1.0 + 0.10 * swell), slope * 2.0 * @BT_GR_COVERK@ * h0, 0.10 * steep * p.x + slope);
+	p.x = p.x * (1.0 + 0.10 * swell) + lift;
 }
 // a side fin
 if (abs(Fin.y) > 0.5) {
@@ -80,7 +84,9 @@ if (abs(Fin.y) > 0.5) {
 }
 nb = bx * nb.x + by * nb.y + bz * nb.z;
 nb.x *= sw.x;
-nb.z -= sw.y * nb.x + sw.z * nb.y;
+nb.y -= sw.y * nb.x;
+nb.z -= sw.z * nb.x;
+nb = normalize(nb);
 // the spine: the line from the place it turns about to here, by Gauss's eight points (unrolled: a constant array is all zeros in a Custom node)
 float s = saturate(p.z + @BT_GR_PIVOT@);
 f.phase = Phase;

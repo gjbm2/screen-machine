@@ -31,13 +31,19 @@ METRES, SPEED, HERTZ, WAVE = 1.6, 0.30, 0.42, 1.0      # its length; m/s travell
 BEND = 1.3                                    # radians between snout and tail when the record's bend is 1 (the sharks' own)
 
 AT = (0, .006, .015, .03, .06, .10, .15, .20, .26, .33, .40, .47, .54, .61, .68, .74, .79, .83)
-UP = (.004, .018, .030, .044, .066, .090, .112, .129, .142, .150, .149, .141, .127, .109, .089, .071, .059, .056)
-DOWN = (.010, .026, .038, .052, .074, .098, .121, .138, .149, .154, .152, .144, .129, .108, .083, .064, .054, .052)
-WIDE = (.008, .024, .036, .048, .064, .078, .087, .091, .092, .089, .082, .072, .060, .047, .035, .026, .020, .017)
-EYE = (.090, .064, .0135)                     # along, up, radius: small, high on the head, standing proud of it
-MOUTH = ((.000, -.006), (.135, -.060))        # the gape: from the snout's tip back and down to its corner, under and behind the eye
-HINGE = (.150, -.066)                         # the jaw's joint: along, up
-GAPE = 0.70                                   # radians the lower jaw drops in a full yawn
+UP = (.010, .018, .027, .039, .060, .086, .110, .128, .142, .150, .149, .141, .127, .109, .089, .071, .059, .056)
+DOWN = (.018, .031, .041, .054, .075, .098, .121, .138, .149, .154, .152, .144, .129, .108, .083, .064, .054, .052)
+WIDE = (.016, .031, .042, .054, .069, .081, .089, .092, .093, .090, .083, .073, .061, .048, .036, .027, .021, .018)
+EYE = (.094, .064, .0108)                     # along, up, radius: small, high on the head, each in a turret of skin
+TURRET = (.0078, 1.75)                        # how high the turret stands off the head, and how wide it is in eye radii
+MOUTH = ((.000, -.004), (.158, -.078))        # the gape: from the snout's tip back and down to its corner, turned down, behind the eye
+HINGE = (.172, -.080)                         # the jaw's joint: along, up
+GAPE = 0.62                                   # radians the lower jaw drops in a full yawn
+BREATH = .2                                   # the record's pamp up to here is breathing, above it the yawn (pose)
+AJAR, FLARE = .055, .020                      # breathing: how far the mouth stands open between breaths (a share of GAPE's swing), how far the gill covers' hind edge lifts
+PLATE = ((.036, .017, .0085), (.150, .008, .0215))      # the upper jaw's broad plate: (along, above the gape, half as wide) at its front end and its hind one
+NOSE, CHIN = .012, .034                       # over how much of the length the upper and the lower jaw's tips round off
+JUT = .022                                    # how far the lower jaw stands out before the upper
 COVER = (.345, 7.0, .010)                     # the gill cover's hind edge: furthest back, how fast it leans forward above and below, at which height
 
 # The fins that stand in the body's middle plane: (which way, along the root, along the free edge, the edge's height off the body), front to back.
@@ -48,17 +54,18 @@ MEDIAN = {
     "anal": (-1, (.600, .630, .670, .710, .750, .775), (.605, .655, .705, .745, .785, .795), (.000, .055, .075, .070, .040, .000)),
 }
 SPINES = (.335, .600, 11)                     # the dorsal's spines: from, to along its root, and how many
-TAIL = (.815, .052, .185, .126)               # the tail fin, rounded: its root along and half as high; how far it reaches back; half its height
+TAIL = (.815, .052, .185, .122)               # the tail fin, a rounded paddle: its root along and half as high; how far it reaches back; half its height
 
 # The side fins: broad rounded fans. `base`: where the root's middle is (along, up as a share of the body's half height there, out as a share of its
 # width at that height); `long`: its longest ray; `root`: half the root's height; `fan`: how far the outer rays lean from the middle one.
-PECT = {"base": (.335, -.42, .96), "long": .170, "root": .030, "fan": .62}
-PELVIC = {"base": (.350, -.90, .45), "long": .110, "root": .014, "fan": .40, "out": .30, "down": .55}
+PECT = {"base": (.335, -.42, .96), "long": .175, "root": .036, "fan": .66}
+PELVIC = {"base": (.350, -.90, .45), "long": .110, "root": .018, "fan": .44, "out": .30, "down": .55}
 # How the side fins are held and moved (radians). `hover`, `fold`: the fin's (angle out from the flank, angle up) when it sculls and when it is
 # swept back flat for travelling, a plane to steer its height with (`plane`: how far that plane tilts either way); `swing`: the stroke's half sweep at full strength; `lag`: how many beats the tip is behind the root; `feather`: how far
 # the blade turns either way from 45 degrees; `flutter`: the rays' own ripple when it does nothing.
-RIDGE = .0009                                 # how high a fin's rays stand from its membrane, body lengths (1.4 mm on this fish)
-SCULL = {"hover": (.73, -.17), "fold": (.55, -.12), "swing": .55, "lag": .10, "feather": .70, "flutter": .12, "plane": .80}
+RIDGE = .0004                                 # how high a fin's rays stand from its membrane, body lengths (1.4 mm on this fish)
+# (held 65 degrees out the strokes go fore and aft and turn it on the spot; at 40 degrees, as first drawn, they mostly pushed it sideways)
+SCULL = {"hover": (1.14, -.17), "fold": (.55, -.12), "swing": .85, "lag": .10, "feather": .78, "flutter": .12, "plane": .80}
 
 
 class Form:
@@ -94,14 +101,31 @@ class Form:
     def gape(s):
         """The mouth's line: its height at a place along the head."""
         (a0, b0), (a1, b1) = MOUTH
-        return b0 + (b1 - b0) * np.clip((s - a0) / (a1 - a0), 0, 1) ** 1.25
+        t = np.clip((s - a0) / (a1 - a0), 0, 1)
+        return b0 + (b1 - b0) * (.80 * t ** 1.10 + .20 * t ** 5)        # the corner turned down
 
 
-def jaw_weight(y, s):
-    """How much of the lower jaw's swing a point of the head takes (0..1), from where it is at rest: all of it below the mouth's line in front
-    of the joint, none above the line, behind the joint or deep in the throat (whose skin stretches)."""
-    d = y - Form.gape(s)
-    return step(.004, -.004, d) * step(HINGE[0], HINGE[0] - .05, s) * step(HINGE[1] - .075, HINGE[1] - .020, y)
+def plate(y, s):
+    """How far a point of the head is inside (below nought) or outside the outline of the upper jaw's plate: a paddle, broad and round behind."""
+    (s0, d0, r0), (s1, d1, r1) = PLATE
+    t = np.clip((s - s0) / (s1 - s0), 0, 1)
+    mid = d0 + (d1 - d0) * t + Form.gape(s0 + (s1 - s0) * t)
+    return np.hypot(s - (s0 + (s1 - s0) * t), y - mid) - (r0 + (r1 - r0) * t)
+
+
+def tip(s, up):
+    """How far out from the gape the skin is near the end of the snout: the tips of the two jaws are round and shut, the chin the blunter."""
+    close = np.clip(s / (CHIN + (NOSE - CHIN) * up), 0, 1)
+    return np.sqrt(close * (2 - close))
+
+
+def jaw_weight(y, s, lower=None):
+    """How much of the lower jaw's swing a point of the head takes (0..1), from where it is at rest: all of it below the gape in front of its
+    corner, none above the gape, on the upper jaw's plate, behind the joint or deep in the throat (whose skin stretches). `lower`: on the mesh the
+    two lips are cut apart, and a point says itself which it is on."""
+    under = step(.0004, -.0004, y - Form.gape(s)) if lower is None else lower
+    free = step(0, .012, np.where(s > MOUTH[1][0] - .045, plate(y, s) + .004, 1.0))          # the plate's hind end hangs over the lower jaw and stays with the head
+    return under * free * step(HINGE[0] - .004, HINGE[0] - .055, s) * step(HINGE[1] - .080, HINGE[1] - .022, y)
 
 
 def mass(metres: float = METRES) -> float:
@@ -161,20 +185,23 @@ def fin_frame(side, u, pect, row, heave, fold):
 REST = {side: fin_frame(side, 0.0, 0.0, 0.0, 0.0, 0.0) for side in (1, -1)}     # as the mesh holds them: out to scull, the blade at 45 degrees
 
 
-def pose(m, phase=0.0, amp=0.0, bend=0.0, pect=0.0, rows=(0.0, 0.0), heave=0.0, yawn=0.0):
+def pose(m, phase=0.0, amp=0.0, bend=0.0, pect=0.0, rows=(0.0, 0.0), heave=0.0, pamp=0.0):
     """A mesh's points (`shape()`, or any part of it with the same keys) as the animal holds itself now: the jaw, the side fins, then the spine.
-    `rows`: (the left fin's rowing, the right's). Body lengths, the body's own frame."""
+    `rows`: (the left fin's rowing, the right's). `pamp`: up to BREATH a breath (0 the mouth a little open, BREATH shut and the gill covers out),
+    above it the yawn, 0 to 1. Body lengths, the body's own frame."""
     P = m["points"].copy()
-    w = m["jaw"] * yawn
+    breath, yawn = min(pamp / BREATH, 1.0), max((pamp - BREATH) / (1 - BREATH), 0.0)
+    w = m["jaw"] * (yawn + AJAR * (1 - breath))
     if np.any(w > 0):                                                   # the lower jaw swings down about its joint; the throat fills
         a = w * GAPE
         y, z = P[:, 1] - HINGE[1], P[:, 2] - (HINGE[0] - PIVOT)
         P[:, 1], P[:, 2] = HINGE[1] + y * np.cos(a) + z * np.sin(a), HINGE[0] - PIVOT + z * np.cos(a) - y * np.sin(a)
-    if yawn:                                                            # the gill covers flare and the throat drops as the mouth fills
-        s, body = P[:, 2] + PIVOT, m["part"] == 0
-        swell = yawn * np.exp(-((s - .22) / .09) ** 2) * body
-        P[:, 0] *= 1 + .10 * swell
-        P[:, 1] -= .012 * swell * step(.02, -.06, P[:, 1])
+    s, body = P[:, 2] + PIVOT, (m["part"] == 0) & (m["skin"] >= 0)     # a breath lifts the gill covers' hind edges; a yawn flares them and drops the throat
+    hind = COVER[0] - .012 - COVER[1] * (P[:, 1] - COVER[2]) ** 2
+    lift = breath * FLARE * np.exp(-((s - hind) / np.where(s < hind, .055, .012)) ** 2) * step(-.150, -.110, P[:, 1]) * step(.100, .060, P[:, 1]) * body
+    swell = yawn * np.exp(-((s - .22) / .09) ** 2) * body
+    P[:, 1] -= .012 * swell * step(.02, -.06, P[:, 1])
+    P[:, 0] = P[:, 0] * (1 + .10 * swell) + lift * np.tanh(P[:, 0] / .02)
     fold = float(np.clip(amp, 0, 1))
     for side, part, row in ((1, 1, rows[1]), (-1, 2, rows[0])):
         on = m["part"] == part
@@ -192,10 +219,10 @@ def reach() -> float:
     """The furthest any point moves from rest, in body lengths: every beat of tail and fin, the hardest turn, the fins folded and rowing, a yawn."""
     m = shape(90, 8)
     far = 0.0
-    for amp, row, heave, yawn in ((1, 0, 0, 0), (0, 1, 0, 0), (0, -1, 0, 1), (0, 0, 1, 0), (0, 0, -1, 1), (.5, 1, 0, 0)):
+    for amp, row, heave, pamp in ((1, 0, 0, 0), (0, 1, 0, 0), (0, -1, 0, 1), (0, 0, 1, 0), (0, 0, -1, 1), (.5, 1, 0, 0)):
         for q in np.linspace(0, 1, 12, False):
             for b in (-BEND, 0, BEND):
-                far = max(far, float(np.linalg.norm(pose(m, q, amp, b, q, (row, -row), heave, yawn) - m["points"], axis=1).max()))
+                far = max(far, float(np.linalg.norm(pose(m, q, amp, b, q, (row, -row), heave, pamp) - m["points"], axis=1).max()))
     return far
 
 
@@ -213,50 +240,132 @@ def _fan(spec, nu, nv):
     v = np.linspace(0, 1, nv)[None]
     lean = spec["fan"] * (1 - 2 * v)
     rng = np.random.default_rng(int(spec["long"] * 1e4))
-    ragged = 1 + .035 * np.interp(v[0], np.linspace(0, 1, 23), rng.uniform(-1, 1, 23))[None]
-    long = spec["long"] * (1 - .30 * np.abs(1 - 2 * v) ** 2.2) * ragged
+    ragged = 1 + .018 * np.interp(v[0], np.linspace(0, 1, 23), rng.uniform(-1, 1, 23))[None]
+    long = spec["long"] * (1 - .46 * np.abs(1 - 2 * v) ** 2.6) * ragged
     root = spec["root"] * (1 - 2 * v)
     return u * long * np.cos(lean), root * (1 - .6 * u) + u * long * np.sin(lean), u * np.ones_like(v), v * np.ones_like(u)
+
+
+def _skin_at(form, s, a, skin, lip):
+    """The body's skin at angles `a` round slices `s`: (x, y, z, its place on its map). `lip`: 1 above the gape, -1 below it: the edge there is a lip."""
+    wide, mid, high, n = form.wide(s), form.mid(s), form.high(s), form.square(s)
+    up = 1.0 * (lip > 0) + (lip == 0) * (skin == 2)
+    shut = tip(s, up)
+    c, e = np.cos(a), np.sin(a)
+    x0, y0 = np.sign(c) * np.abs(c) ** (2 / n), np.sign(e) * np.abs(e) ** (2 / n)
+    y, z = mid + high * y0, s * np.ones_like(a)
+    flat = np.stack([y if skin == 0 else wide * x0, z], -1)
+    gape = form.gape(s)
+    x, yy = wide * shut * x0, gape * (1 - shut) + shut * y + 0 * a
+    # which way is out, near enough: round the slice, and ahead at the snout
+    nx, ny = np.sign(c) * np.abs(c) ** (2 - 2 / n) / wide, np.sign(e) * np.abs(e) ** (2 - 2 / n) / high
+    ln = np.hypot(nx, ny) + 1e-12
+    nx, ny = nx / ln, ny / ln
+    fore = np.clip(1 - s / .05, 0, 1) ** 1.5 * np.ones_like(a)
+    d = y - gape
+    here = step(MOUTH[1][0] + .003, MOUTH[1][0] - .012, z)
+    h = 0 * x
+    # the lips: heavy rolls either side of the gape, turned in at their edge
+    edge = np.abs(d)
+    h = h + here * (.0088 * np.exp(-((d + .0150) / .0105) ** 2) * (1 - up) + .0058 * np.exp(-((d - .0110) / .0080) ** 2) * up)
+    h = (h - here * (.0100 * np.exp(-(edge / .0036) ** 1.5)) * (lip != 0)) * step(-.004, .026, z)      # in front the jaws' own round tips are the lips
+    # under the lower lip the chin's groove, and a second fold below it, back to under the cheek
+    under = (1 - up) * step(.016, .055, z)
+    h = h - .0042 * np.exp(-((d + .0335 + .05 * z) / .0030) ** 2) * under * step(.225, .180, z)
+    h = h - .0030 * np.exp(-((d + .0560 + .10 * z) / .0032) ** 2) * under * step(.260, .200, z) * step(.03, .07, z)
+    # the upper jaw's plate: a slab laid over the cheek, its rim proud, a crease all round it, its round hind end over the mouth's corner
+    q = plate(y, z)
+    side = step(.020, .040, z) * (skin == 0)
+    h = h + side * (.0062 * step(.0012, -.0018, q) + .0022 * np.exp(-((q + .0035) / .0028) ** 2) - .0040 * np.exp(-((q - .0032) / .0024) ** 2))
+    # between it and the eye two creases run back and down over the cheek
+    for k, (off, deep) in enumerate(((.0135, .0026), (.0255, .0018))):
+        h = h - side * deep * np.exp(-((q - off) / .0024) ** 2) * step(-.004, .012, d - .010) * step(.045, .075, z) * step(.215, .175, z)
+    # the eye's turret: a round hill of skin, a thick lid round the eye, and the hollow the eye sits in
+    mid_e, n_e, t_e, u_e = eye_frame(form)
+    P = np.stack([np.abs(x), yy, z - PIVOT], -1) - mid_e
+    r_e = np.hypot(P @ t_e, P @ u_e) / EYE[2]
+    face = step(.030, .015, np.abs(P @ n_e))
+    hill = TURRET[0] * step(TURRET[1] + .95, .95, r_e) + .0016 * np.exp(-((r_e - 1.16) / .16) ** 2) - (TURRET[0] + .0055) * step(1.04, .86, r_e)
+    # the gill cover: its hind edge stands off the body, soft folds behind it down to the side fin's root; the cheek's plate a fainter step
+    band = step(-.152, -.125, y) * step(.105, .080, y) * (skin == 0)
+    dc = z - form.cover(y)
+    h = h + band * .0062 * np.where(dc < 0, np.exp(dc / .034), np.exp(-dc / .0022))
+    for off, deep in ((.0085, .0040), (.0185, .0030), (.0300, .0020)):
+        h = h - deep * np.exp(-((dc - off - .10 * (y + .06)) / .0030) ** 2) * step(-.150, -.115, y) * step(.045, -.010, y) * (skin == 0)
+    dp = z - (form.cover(y) - .092 - 1.7 * (y + .02) ** 2)
+    h = h + .0030 * np.where(dp < 0, np.exp(dp / .022), np.exp(-dp / .0024)) * step(-.128, -.100, y) * step(.062, .044, y) * (skin == 0)
+    # and the hide is not smooth: broad low lumps and slack folds, most on the head and the nape
+    from aquarium.tools.bigtank_shark_skin import fbm
+    p3 = np.stack([np.abs(x), yy, z], -1)
+    slack = .4 + .6 * step(.50, .30, z)
+    h = h + slack * (.0016 * fbm(p3 * 16, 2, 71) + .0010 * fbm(p3 * [40, 40, 24], 2, 72)) * step(.004, .03, z) * step(END, END - .1, z)
+    out = np.stack([nx * np.sqrt(1 - fore ** 2), ny * np.sqrt(1 - fore ** 2), -fore], -1)
+    P = np.stack([x, yy, z], -1) + h[..., None] * out + (hill * face)[..., None] * (n_e * np.stack([np.sign(x) + (x == 0), np.ones_like(x), np.ones_like(x)], -1))
+    # the lower jaw stands out before the upper, its chin thick, its lip a little raised in front
+    j = (1 - up) * np.exp(-(z / .055) ** 2)
+    P[..., 2] -= JUT * j
+    P[..., 1] += .0045 * j * np.exp(-((d + .010) / .014) ** 2)
+    return P[..., 0], P[..., 1], P[..., 2], flat
+
+
+def _inside(parts, lips, s):
+    """The mouth's lining: a palate from the upper lips' edge and a floor from the lower ones', each drawn in and back to the same line across
+    the throat, where they meet: whatever opens, one looks into a closed dark mouth. The floor goes with the jaw, less and less toward the throat."""
+    k = np.flatnonzero(s < MOUTH[1][0] + .012)
+    pick = np.unique(np.r_[k[::3], k[-1]])
+    for name, arch in (("up", .020), ("low", -.016)):
+        (r, wr), (l, wl) = lips["right " + name], lips["left " + name]
+        edge = np.concatenate([r[pick[::-1]], l[pick]])                   # from the right corner round the snout to the left one
+        w = np.concatenate([wr[pick[::-1]], wl[pick]])
+        n = len(edge)
+        across = np.linspace(.052, -.052, n)
+        throat = np.stack([across, np.full(n, -.050) - .10 * across ** 2, np.full(n, .195 - PIVOT)], -1)
+        t = np.linspace(0, 1, 26)[None]
+        q = t ** 1.15
+        p = edge[:, None] * (1 - q[..., None]) + throat[:, None] * q[..., None]
+        round_ = np.sin(np.linspace(0, np.pi, n))[:, None] ** .7
+        p[..., 1] += arch * np.sin(np.pi * t ** .7) * round_
+        p[..., 0] *= 1 - .05 * np.sin(np.pi * np.clip(t * 3, 0, 1))
+        pale, deep = np.array([.150, .105, .082]), np.array([.016, .008, .007])
+        c = deep + (pale - deep) * step(.30, .02, t)[..., None] * np.ones((n, 1, 1))
+        parts.append(dict(p=p, f=_grid(n, 26), skin=-1, c=c, part=4, jaw=w[:, None] * (1 - t) ** 1.3 * np.ones_like(p[..., 0]),
+                          away=np.array([0, -1.0 if name == "up" else 1.0, 0]) * np.ones(p.shape)))
 
 
 def shape(ns=300, na=22):
     """{points, faces, colours, flat, skin, hint, part, fu, jaw}: skin 0 the flanks (flat: up, along), 1 the belly and 2 the back (flat: right,
     along), -1 a plain part with its own colour (the fins, the eyes; a fin's flat is its own place plus one: root to edge, front to back).
-    part: 1 the right side fin, 2 the left, 3 an eyeball (its flat: its own place, towards the tail and up, 1 at its rim), else 0; fu: on a side fin, how far from its root (0..1); jaw: bigtank_grouper.jaw_weight;
+    part: 1 the right side fin, 2 the left, 3 an eyeball (its flat: its own place, towards the tail and up, 1 at its rim), 4 the mouth's lining, else 0; fu: on a side fin, how far from its root (0..1); jaw: bigtank_grouper.jaw_weight;
     hint: on a plain part, which way its face looks."""
     from aquarium.tools.bigtank_grouper_skin import fin_colour
     form, parts = Form(), []
-    # rows close together on the head, where the mouth, the eye and the gill cover are
-    s = np.interp(np.linspace(0, 1, ns), [0, .10, .46, .62, 1], [.0005, .012, .17, .36, END])[:, None]
-    wide, mid, high, n = form.wide(s), form.mid(s), form.high(s), form.square(s)
-    close = np.concatenate([[.01, .5, .85], np.ones(ns - 3)])[:, None]              # the snout's tip is shut
-    wide, high = wide * close, high * close
-    (a0, b0), (a1, b1) = MOUTH
-    ex, ey, er = EYE
-    for q0, q1, skin, count in ((-58, 58, 0, 3 * na), (122, 238, 0, 3 * na), (238, 302, 1, na), (58, 122, 2, na)):
-        a = np.radians(np.linspace(q0, q1, count))[None]
-        c, e = np.cos(a), np.sin(a)
-        x, y = wide * np.sign(c) * np.abs(c) ** (2 / n), mid + high * np.sign(e) * np.abs(e) ** (2 / n)
-        z = s * np.ones_like(a)
-        flat = np.stack([y if skin == 0 else x, z], -1)
-        jaw = jaw_weight(y, z)
-        # the mouth: a deep cleft from the snout's tip to its corner, thick lips above and below it, the lower jaw standing out beyond the upper
-        d = y - form.gape(z)
-        on = step(a1 + .004, a1 - .014, z)
-        cut = np.exp(-(d / .0042) ** 2) * on
-        lips = (np.exp(-((d - .0125) / .0085) ** 2) + 1.15 * np.exp(-((d + .0120) / .0085) ** 2)) * on
-        front = np.exp(-z / .022)
-        x = x * (1 - .30 * cut + .085 * lips * (1 - cut))
-        z = z + .024 * cut * front - .010 * step(0, -.012, d) * front * on - .004 * lips * front
-        # the upper jaw's plate behind the lip, ending under the eye; the eye's socket stands proud; the gill cover lies over the body behind it
-        plate = step(.006, .020, d) * step(.050, .030, d) * step(.045, .060, z) * step(a1 + .020, a1 + .008, z)
-        x = x * (1 + .030 * plate)
-        x = x * (1 + .13 * np.exp(-(np.hypot(z - ex, y - ey) / (1.7 * er)) ** 2))
-        dc = z - form.cover(y)
-        x = x * (1 + .050 * np.where(dc < 0, np.exp(dc / .030), np.exp(-dc / .004)) * step(-.150, -.120, y) * step(.105, .080, y))
-        dp = z - (form.cover(y) - .085 - 1.5 * (y + .02) ** 2)             # the cheek's plate, a fainter step in front of it
-        x = x * (1 + .018 * np.where(dp < 0, np.exp(dp / .020), np.exp(-dp / .004)) * step(-.130, -.100, y) * step(.070, .050, y))
-        parts.append(dict(p=np.stack([x, y, z - PIVOT], -1), f=_grid(ns, count, True), flat=flat, skin=skin, jaw=jaw))
+    # rows close together on the head, where the mouth, the eyes and the gill covers are
+    s = np.interp(np.linspace(0, 1, ns), [0, .06, .50, .66, 1], [.0004, .006, .20, .37, END])[:, None]
+    n = form.square(s)
+    cover = lambda q: (np.degrees(np.arcsin(np.clip(np.sign(q) * np.abs(q) ** (n[:, 0] / 2), -1, 1))))      # noqa: E731: the angle round the body of a height
+    cut = cover(np.clip((form.gape(s) - form.mid(s)) / form.high(s), -.98, .98)[:, 0])[:, None]
+    cut = np.clip(cut, -57, 57)                                          # where, round the body, the gape runs; behind its corner the same two parts just meet
+    lo, hi = np.full_like(s, -58.0), np.full_like(s, 58.0)
+    lips = {}
+    # (from, to: degrees round the body; which map; points across; the right side's lower lip is -1, upper 1, else 0)
+    flank = 3 * na
+    for name, q0, q1, skin, count, lip in (("right low", lo, cut, 0, flank, -1), ("right up", cut, hi, 0, flank, 1), ("left up", 180 - hi, 180 - cut, 0, flank, 1),
+                                           ("left low", 180 - cut, 180 - lo, 0, flank, -1), ("belly", 180 - lo, 360 + lo, 1, na, 0), ("back", hi, 180 - hi, 2, na, 0)):
+        t = np.linspace(0, 1, count)[None]
+        if lip:                                                          # the points crowd at the lip
+            near = t if (name in ("right up", "left low")) else 1 - t
+            near = .35 * near + .65 * near ** 2
+            t = near if (name in ("right up", "left low")) else 1 - near
+        a = np.radians(q0 + (q1 - q0) * t)
+        x, y, z, flat = _skin_at(form, s, a, skin, lip)
+        rest = form.mid(s) + form.high(s) * np.sign(np.sin(a)) * np.abs(np.sin(a)) ** (2 / n)
+        jaw = jaw_weight(rest, s * np.ones_like(a), 1.0 if lip < 0 or skin == 1 else 0.0)
+        p = np.stack([x, y, z - PIVOT], -1)
+        parts.append(dict(p=p, f=_grid(ns, count, True), flat=flat, skin=skin, jaw=jaw))
+        if lip:
+            edge = 0 if name in ("right up", "left low") else -1
+            lips[name] = p[:, edge], jaw[:, edge]
+    _inside(parts, lips, s[:, 0])
 
     def sheet(at, normal, thick, name, u, v, part=0, rays=1):
         """Both faces of a thin fin (bigtank_shark._sheet, with the grouper's own marks on each point). Its rays stand as low ridges of the
@@ -275,29 +384,29 @@ def shape(ns=300, na=22):
             k = np.clip((rs - a) / (b - a), 0, 1) * count
             eh = eh * (1 - .30 * np.abs(np.sin(np.pi * k)) ** .7 * step(b + .01, b - .02, rs))
         line = lambda q: form.up(q) if way > 0 else -form.down(q)                     # noqa: E731
-        r = np.stack([rs, line(rs) * .93], -1)[:, None]
+        r = np.stack([rs, line(rs) * .92], -1)[:, None]
         e = np.stack([es, line(np.minimum(es, END)) * .93 + way * eh], -1)[:, None]
         m = r + (e - r) * v[..., None]
-        thick = np.maximum(.0050 * (1 - .75 * v) * np.sin(np.pi * np.clip(t, .03, .97))[:, None] ** .5, 2.5e-4)
+        thick = np.maximum((.0042 * (1 - .75 * v) + .0070 * step(.45, 0, v)) * np.sin(np.pi * np.clip(t, .03, .97))[:, None] ** .5, 2.5e-4)
         sheet(np.stack([0 * m[..., 0], m[..., 1], m[..., 0] - PIVOT], -1), np.array([1.0, 0, 0]), thick, name, v * np.ones_like(m[..., 0]), t[:, None] * np.ones_like(v), rays=0)
-    # the tail: a rounded fan from the stalk
+    # the tail: a rounded paddle from the stalk, thick and fleshy at its root
     at, half, back, tall = TAIL
-    t = np.linspace(0, 1, 40)[:, None]
-    w = np.linspace(-1, 1, 44)[None]
-    lean = np.radians(66) * w
-    edge_s, edge_y = at + back * np.cos(lean) ** .75 * (1 + .012 * np.sin(23 * w)), tall * np.sin(lean) / np.sin(np.radians(66))
-    ms, my = at + (edge_s - at) * t, half * w * (1 - t) + edge_y * t
-    # at its root the fin is as thick as the stalk it leaves and has the stalk's section, and thins out over its first third: no step, no line
+    t = np.linspace(0, 1, 44)[:, None]
+    w = np.linspace(-1, 1, 60)[None]
+    lean = np.pi / 2 * w
+    edge_s, edge_y = at + .075 + (back - .075) * np.cos(lean) ** .80 * (1 + .008 * np.sin(23 * w)), tall * np.sign(w) * np.abs(np.sin(lean)) ** .90
+    ms, my = at + (edge_s - at) * t, half * w * (1 - t) + edge_y * t + .012 * w * np.sin(np.pi * t)      # its upper and lower edges bow out
+    # at its root the fin is as thick as the stalk it leaves and has the stalk's section, and thins out over its first half: no step, no line
     n_end = float(form.square(END))
-    stalk = float(form.wide(END)) * np.maximum(1 - np.abs(w) ** n_end, 0) ** (1 / n_end) * step(.42, .05, t) ** 1.5
-    thick = np.maximum(np.maximum(.0060 * (1 - t) ** .7 * (1 - .5 * np.abs(w)), stalk) * np.ones_like(ms), 2.5e-4)
+    stalk = float(form.wide(END)) * np.maximum(1 - np.abs(w) ** n_end, 0) ** (1 / n_end) * step(.60, .03, t) ** 1.3
+    thick = np.maximum(np.maximum(.0075 * (1 - t) ** .8 * (1 - .5 * np.abs(w)), stalk) * np.ones_like(ms), 3.5e-4)
     sheet(np.stack([0 * ms, my + float(form.mid(END)), ms - PIVOT], -1), np.array([1.0, 0, 0]), thick, "tail", t * np.ones_like(w), (w * .5 + .5) * np.ones_like(t))
     # the side fins, as they are held to scull (REST): the blade's axes carry the fan
     for side, part in ((1, 1), (-1, 2)):
         le, lc, u, vv = _fan(PECT, 34, 30)
         e0, c0, n0 = REST[side]
         p = fin_base(side) + le[..., None] * e0 + lc[..., None] * c0
-        thick = np.maximum(.0042 * (1 - .8 * u), 2.5e-4)
+        thick = np.maximum((.0036 * (1 - .8 * u) + .0115 * step(.38, 0, u) ** 1.4) * (1 - .75 * np.abs(1 - 2 * vv) ** 4), 3e-4)      # a fleshy root
         sheet(p, n0, thick, "pectoral", u, vv, part)
     # the belly fins: small, under the body behind the side fins' roots, trailing back and down; they do not move by themselves
     for side in (1, -1):
@@ -310,7 +419,7 @@ def shape(ns=300, na=22):
         c0 = np.cross(e0, [0, 1.0, 0])
         c0 = c0 / np.linalg.norm(c0) * side
         n0 = np.cross(e0, c0)
-        sheet(b + le[..., None] * e0 + lc[..., None] * c0, n0, np.maximum(.0036 * (1 - .8 * u), 2.5e-4), "pelvic", u, vv)
+        sheet(b + le[..., None] * e0 + lc[..., None] * c0, n0, np.maximum((.0032 * (1 - .8 * u) + .0070 * step(.38, 0, u) ** 1.4) * (1 - .75 * np.abs(1 - 2 * vv) ** 4), 3e-4), "pelvic", u, vv)
     _eyes(parts, form)
     keys = ("points", "faces", "colours", "flat", "skin", "hint", "part", "fu", "jaw")
     out, count = {q: [] for q in keys}, 0
@@ -332,21 +441,38 @@ def shape(ns=300, na=22):
     return out
 
 
+def eye_frame(form, side=1):
+    """Where an eyeball sits: (its middle, outward, tailward, up), rest frame: on the head's own slope there (it faces out, up and a little ahead)."""
+    at, up, _ = EYE
+    f = lambda y, s: np.array([float(form.out(y, s)), y, s - PIVOT])       # noqa: E731
+    c, e = f(up, at), .010
+    along, high = f(up, at + e) - f(up, at - e), f(up + e / 2, at) - f(up - e / 2, at)
+    n = np.cross(high, along)                                             # outward on the right side
+    n *= np.sign(n[0]) / np.linalg.norm(n)
+    n = n * [1, .55, .8]                                                  # the eyes look out sideways more than the skin they sit in slopes
+    n /= np.linalg.norm(n)
+    t = np.array([0, 0, 1.0]) - n[2] * n
+    t /= np.linalg.norm(t)
+    u = np.cross(t, n)
+    u *= np.sign(u[1])
+    flip = np.array([side, 1, 1])
+    return c * flip, n * flip, t * flip, u * flip
+
+
 def _eyes(parts, form):
-    """An eyeball each side: small, golden brown, a round dark pupil. Its colours here are for the processor's films; Unreal's shader draws the eye
-    from the point's own place on it (bigtank_grouper_skin.hlsl)."""
-    at, up, r = EYE
+    """An eyeball each side, sunk in its turret: mostly pupil. Its colours here are for the processor's films; Unreal's shader draws the eye from
+    the point's own place on it (bigtank_grouper_skin.hlsl)."""
+    r = EYE[2]
     q, a = np.meshgrid(np.linspace(0, 1, 26), np.linspace(0, 2 * np.pi, 48), indexing="ij")
     b, c = q * np.cos(a), q * np.sin(a)                                # along (tailward) and up, in radii
-    col = np.array([.30, .21, .07]) * (1 - .40 * step(.50, .95, q))[..., None]
-    col = col * (1 - .97 * step(.46, .36, q))[..., None] + .012
-    col = col + .6 * step(1.0, .5, np.hypot(b + .22, c - .36) / .12)[..., None]
-    x0 = form.out(up, at) * 1.13
+    col = np.array([.20, .14, .05]) * (1 - .50 * step(.62, .95, q))[..., None]
+    col = col * (1 - .97 * step(.62, .54, q))[..., None] + .008
+    col = col + .6 * step(1.0, .5, np.hypot(b + .22, c - .36) / .10)[..., None]
     for side in (1, -1):
-        x = x0 + r * (.55 * np.sqrt(np.maximum(1 - q ** 2, 0)) - .10)
-        parts.append(dict(p=np.stack([side * x, up + c * r, at + b * r - PIVOT], -1), f=_grid(26, 48, side > 0), skin=-1, c=col,
-                          away=np.array([side, 0.0, 0.0]) * np.ones(q.shape + (3,)), part=3,
-                          flat=np.stack([b, c], -1)))
+        mid, n, t, u = eye_frame(form, side)
+        out = TURRET[0] - .30 * r + r * .62 * np.sqrt(np.maximum(1 - q ** 2 * .96, 0))
+        parts.append(dict(p=mid + out[..., None] * n + (b * r)[..., None] * t + (c * r)[..., None] * u, f=_grid(26, 48, side > 0), skin=-1, c=col,
+                          away=n * np.ones(q.shape + (3,)), part=3, flat=np.stack([b, c], -1)))
 
 
 def coarse(n=700):
