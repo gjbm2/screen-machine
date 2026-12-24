@@ -57,14 +57,14 @@ Moon jelly profile: no side-on moon jelly film clean enough for a 20 point curve
 ## 2. Papers against the film
 | | value | mark |
 |---|---|---|
-| Moon jelly rate | 4-6 cm 0.6-1.2 Hz; 8-10 cm 0.26-0.40 Hz; grown 0.16-0.24 Hz and irregular | V |
+| Moon jelly rate | 4-6 cm 0.6-1.2 Hz; 8-10 cm 0.26-0.40 Hz; grown about 0.24 Hz and irregular (the 0.16 once given here was animals lying in a plate without water) | V |
 | Moon jelly speed | 8-10 cm: mean 0.9-1.15 cm/s, lulls under 0.6, bursts over 1.8 | V |
 | Distance a beat | moon ~1 cm, nettle and Pelagia ~1.5, rhizostomes over 6 cm: over 2 | V |
 | Bell height | 0.81 × diameter^0.72 (cm) | V |
 | Closing amplitude | 0.25 × diameter^0.9 cm, so 18-25 % | V |
 | Rate against current or tilt | no change | V |
 | Mastigias | 4.4-6.5 cm/s at any size; 1.05-1.64 Hz at 11.5-13.5 cm; turns average 25-39° | V |
-| Time spent swimming | moon jelly 93-100 % | V |
+| Time spent swimming | moon jelly: two animals over 90 %, two only 50-75 % (corrected 24 Dec, Matanoski ch. 2) | V |
 
 - *Agree:* 18 % width loss; size slows the beat; irregular timing.
 - *Disagree:* Monterey's moon jellies beat at 0.75 Hz, quicker than Matanoski's at 8-10 cm. Tank animals may be small, warm or lit; not resolved. Use rate = 0.40 Hz × (diameter / 15 cm)^-0.5, ±12 % between animals (G, sits between them).
@@ -113,6 +113,13 @@ Our older notes held the arms and threads at a fixed length. That was an assumpt
 - **Not found:** any measurement of how far an oral arm or tentacle stretches in a beat. The amount here is set by eye against film.
 - **On film** (Pacific sea nettle, the clip of table 1): as the bell closes the tentacles loop and bunch at the rim; as it opens they are drawn out long and thin behind it.
 - **In the owner's film, 0:50-0:58:** the arms are torn streamers, each drifting its own way, with loose threads; never one rope.
+
+## 4c. Quick runs, glides and rests (24 Dec)
+- **Two ways of swimming, one moon jelly, about 3 s of each** ([Gemmell 2018](https://www.biorxiv.org/content/10.1101/178467v1.full.pdf), read; numbers off its figure): cruising, a stroke then about 1.4 s of glide, 2.05 s in all; fast, strokes back to back every 0.75 s. Fast covers ground about twice as quickly. What goes is the *pause*; the strokes are no bigger, and the first is the weakest.
+- **After a burst** (Horridge 1959, one nerve centre in a piece of bell, not a whole animal): about ten quick beats, then a slowing or a sudden long pause, then slower and more uneven than normal for over a minute.
+- **Spread:** 20-30 % beat to beat for one nerve centre, a long gap tending to follow a short one; about 15 % reckoned for all eight together.
+- **Never quicker than about 0.7 s** between strokes ([Xu & Dabiri](https://pmc.ncbi.nlm.nih.gov/articles/PMC6989144/)).
+- **Not known:** how often an undisturbed moon jelly bursts, or how many beats. Horridge never saw burst and pause alternate in the sea. How often ours do it is our choice.
 
 ## 5. What must never happen
 All beating together. A sine in and out, or a bell that scales as a whole. Constant speed, or sliding sideways with no current to explain it. Fish-like flocking, alignment or avoidance swerves. A bounce. Animals resting on floor or wall. Everyone upright, evenly spaced or the same size. Popping in or out at a window's edge. A visible loop. An empty window for longer than about a minute.
