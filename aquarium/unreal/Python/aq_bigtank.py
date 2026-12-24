@@ -166,11 +166,12 @@ def manta(sp):
                      "Ex": g.axis(1, 0, 0), "Ey": g.axis(0, 1, 0), "Ez": g.axis(0, 0, 1), "Phase": g.pair(0), "Amp": amp,
                      "Bend": g.pair(4), "Held": g.pair(8), "TailX": g.pair(12), "TailY": g.pair(14)}, 3, [("V0", 3), ("V1", 3), ("V2", 3)])
     g.to(move, "return", "WORLD_POSITION_OFFSET")
+    span = g.custom("span", "return length(E);", {"E": g.axis(0, 1, 0)}, 1)      # the instance's scale: the mesh is 1 m of span
     skin = g.custom("manta skin", code(sp, "bigtank", "bigtank_manta_skin"),
                     {**g.place(), "UV": g.node("TextureCoordinate", coordinate_index=0), "VC": g.vertex_colour(),
                      "ColourTex": g.texture("ColourTex", TEX + "/T_BigTankMantaColour"), "NormalTex": g.texture("NormalTex", TEX + "/T_BigTankMantaNormal", "NORMAL"),
                      "SurfTex": g.texture("SurfTex", TEX + "/T_BigTankMantaSurf", "LINEAR_COLOR"), "GrainTex": g.texture("GrainTex", TEX + "/T_BigTankGrain", "NORMAL"),
-                     **{v: g.vertex(move, v) for v in ("V0", "V1", "V2")}, "Skin": g.vector("Skin", (1.0, 0.35, 0.35, 1.0))}, 3,
+                     **{v: g.vertex(move, v) for v in ("V0", "V1", "V2")}, "Span": g.vertex(span), "Skin": g.vector("Skin", (1.0, 0.35, 0.35, 1.0))}, 3,
                     [("Nrm", 3), ("Rough", 1), ("Spec", 1), ("Ao", 1), ("Sss", 3)])
     for out, prop in (("return", "BASE_COLOR"), ("Nrm", "NORMAL"), ("Rough", "ROUGHNESS"), ("Spec", "SPECULAR"), ("Ao", "AMBIENT_OCCLUSION"), ("Sss", "SUBSURFACE_COLOR")):
         g.to(skin, out, prop)

@@ -142,7 +142,7 @@ TEX = lambda *n: ", ".join(f"Texture2D {t}, SamplerState {t}Sampler" for t in n)
 NODES = {
     "bigtank_manta_move": (("bigtank_manta_move",), "float3 LP, float3 Nl, float2 Line, float3 Ex, float3 Ey, float3 Ez, float Phase, float Amp, float Bend, float Held, float TailX, float TailY",
                            "float3 V0, float3 V1, float3 V2"),
-    "bigtank_manta_skin": (("bigtank", "bigtank_manta_skin"), f"{PLACE}, float2 UV, float4 VC, {TEX('ColourTex', 'NormalTex', 'SurfTex', 'GrainTex')}, float3 V0, float3 V1, float3 V2, float4 Skin",
+    "bigtank_manta_skin": (("bigtank", "bigtank_manta_skin"), f"{PLACE}, float2 UV, float4 VC, {TEX('ColourTex', 'NormalTex', 'SurfTex', 'GrainTex')}, float3 V0, float3 V1, float3 V2, float Span, float4 Skin",
                            "float3 Nrm, float Rough, float Spec, float Ao, float3 Sss"),
     "bigtank_ground": (("bigtank", "bigtank_ground"), f"{PLACE}, {TEX('ColourTex', 'NormalTex')}, float4 VC, float4 Tint, float4 Face", "float3 Nrm, float Rough, float Spec, float Ao"),
     "bigtank_water": (("bigtank", "bigtank_water"), PLACE, "float3 Albedo"),

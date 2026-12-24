@@ -1,4 +1,4 @@
-# The big tank in Unreal: where it stands (24 Dec 2026, 01:27)
+# The big tank in Unreal: where it stands (24 Dec 2026, 01:52)
 
 One manta, life size, in its own level: import, materials, level and a first still have run, and the still is sound. Since then the manta's shape, skin,
 tail and material inputs have changed, and the sharks and the turtle are ready: all of that is "Round two" below, prepared and dry-run, none of it run in
@@ -167,8 +167,26 @@ exist, each drawn with the mesh's OWN material slots; a warning when a slot's ma
   margin, black mouth and head fins, its own spots). Same span and stroke as the reef kind.
 - **Units, at instance scale 1.0**: manta 1 m of SPAN (both kinds; the scene's `length` is body length, so scale = length x 1.89: 3.005 and 2.40);
   sharks 1 m of length, snout to tail tip (2.3, 1.4); turtle 1 m of shell (1.39 m long, 1.51 m across the flippers).
-- Not done, not asked: nothing has been run with `-game` or through the service; the sharks' meshes in Unreal are still the ones with the seam and the
-  pale eye (their re-import waits for the mended export; `live` need not run again after it unless a mesh asset is made anew).
+- Not done, not asked: nothing has been run with `-game` or through the service; the sharks were re-imported at 01:27 (next section).
+
+## The sharks again, and the manta's rim (24 Dec, 01:27 to 01:51; all holds ended on the reef's level)
+
+- **Sharks re-imported after the mended export** (commit ccf279f29): `bring --only sandtiger,blacktip` (173 s hold: the sand tiger's maps are 4096 now;
+  bring one kind a hold next time), `materials --only sandtiger,blacktip` (68 s; both built, nothing failed over `ddx`). Four stills, each looked at:
+  `sandtiger_turn` (as `bigtank_sandtiger_turn2`, the faulty one kept beside it), `sandtiger_side`, `blacktip_side`, `blacktip_turn`. All sound: no
+  dashes where the sheet's bands join (the faint smooth line along the flank is the painted lateral line), the sand tiger's eye pale with a pinprick
+  pupil, the blacktip's ringed with an upright slit, teeth showing. `aq_bigtank.py` needed no change.
+- **The manta's skin reads its sheet with the sharks' rule** (`bigtank_manta_skin.hlsl`: `SampleGrad`, the screen's own steps unless over four times
+  what unbroken skin makes; new input `Span`, the instance's scale through a vertex interpolator; new number `BT_SHEET`, 1.0, from `bigtank_export
+  spec`). Built, and `raised` and `curled` taken again: **no visible change**. Pale specks counted round the animal: curled 741 before, 730 after;
+  raised 2,394 and 2,214. The rule is kept (it is right in principle and costs nothing); it was not the rim's fault.
+- **What the rim's fault is:** regular pale teeth, 6 to 7 points apart and 2 to 3 deep, cut into the dark back along the wing's edge: the pale belly
+  showing past the back's edge. **At `--percent 100` they are gone** (`bigtank_raised_100`), so they come from drawing at 60 % of the picture's size
+  and scaling up, not from the maps, the sampler or Nanite's position step. Whether live shows them depends on the size the service draws at.
+- **The turtle's shader is unchanged**: `turtle_beat` and `turtle_along` at full size show no one-point line at the shell's rim, the neck or the
+  flippers' roots. It still reads its sheet with plain `Sample`.
+- `live` run again after the sharks' re-import (01:50, 43 s): every mesh still wears its material, the level saved empty at 01:50:47.
+- The build session was slow from about 01:34 (load average 15; one still's hold took 176 s where 40 to 70 is usual).
 
 ## What the manta's material reads from the record (instance floats, now/before pairs)
 0-1 phase (turns, 0 = top of stroke); 2-3 amp, where 1 = 1.3 times the full stroke (`Full`); 4-5 bend, how much more the left wing beats than the right (1 = 0.3 of a stroke); 8-9 held, 0 beating to 1 gliding (the record's `pamp`); 12-13 and 14-15 the towed tail's curve to the animal's right and upwards, 1 = 3 rad a body length (the record's `k`). 6-7 and 16-17 unused.
