@@ -13,6 +13,27 @@ left as written: where the two disagree, the PC22 section is right.** The job is
 judged the result. (He entered Fireside on north and south on 22 Dec, 07:58; what he said then, and what was done
 about it, is the first section below.)
 
+## PC22, 24 Dec: the frame rate, and switching between heavy scenes (state at the PC's restart, 19:20)
+
+Done, pushed and live; nothing half finished.
+- **Switching heavy scenes** goes through black: fade out, build the new one alone, fade up (e117a2b6a). A scene is heavy
+  if it says so (`heavy = True`) or takes over half a frame on its card. The next fire's logs are laid beforehand
+  (6fdc8ccb5).
+- **60 fps on the P4000.** The bonfire was at 15-30 because two controllers (`layers.py` the scene's own rate,
+  `degrade.py` the stream's) each took the busy PC's stalls for the scene's cost. Both now go by what a frame typically
+  takes. Bonfire 20 -> 58.7 new frames a second; victorian, palace, stove and hanging 58-59; two bonfires at once, one a
+  card, 57-60 for a minute.
+- `guard.py`: one frame the PC itself held up (swapping: 4.6-9.6 s) no longer stops the fire; two in a row do. Tested in
+  pytest, not yet seen live.
+
+Known limit: the fire takes about 14 of the 16.7 ms on the P4000, so another program on that card (Unreal, 15-31 % in
+bursts) puts it to 30 until it stops.
+
+Next, if picked up: the hearth (`log-fire`) has no reading by itself (56.5 seen beside a bonfire on the other card);
+then the fire's cost on the P4000, for some room to spare (64 kernel launches and about 3 ms of Python a frame).
+Measuring tools: `~/.local/state/screen-machine/log-fire-wip/tools-24dec/` (`fpswatch.py <screen> <seconds>`,
+`watch2.py`, `seeds.py`, `kab.py`).
+
 ## PC22, 23-24 Dec, midnight: flames that sank in the first minutes
 
 The owner: "devtest-r is dipping down rather tha lot... weird". It was neither the card nor the physics rate (120 and
