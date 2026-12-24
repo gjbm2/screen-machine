@@ -17,7 +17,7 @@ from aquarium.tools.bigtank_jack import END, HALF, KINDS, LENGTH, Form, step
 from aquarium.tools.bigtank_shark_skin import _line, _mix, cells, fbm
 
 LOOKS = ("bigeye", "golden")
-BACK = {"bigeye": np.array([.085, .125, .150]), "golden": np.array([.250, .220, .070])}
+BACK = {"bigeye": np.array([.070, .110, .078]), "golden": np.array([.250, .220, .070])}
 FLANK = {"bigeye": np.array([.470, .510, .520]), "golden": np.array([.600, .500, .170])}
 UNDER = {"bigeye": np.array([.700, .710, .690]), "golden": np.array([.720, .670, .400])}
 FIN = {"bigeye": np.array([.150, .170, .170]), "golden": np.array([.760, .540, .050])}
@@ -71,8 +71,9 @@ def _paint(look, form, x, y, s):
     ex, ey, er = k.eye
     q = np.hypot(s - ex, y - ey) / er
     eye = step(1.04, .96, q) * (np.abs(x) > .3 * form.wide(s))
-    iris = (np.array([.52, .52, .44]) if not gold else np.array([.50, .42, .16]))      # (24 Dec: a pale ring round the dark eye, as its name has it; dark, the eye was a dot) * (1 - .40 * step(.70, .98, q) - .30 * step(.0, .5, (y - ey) / er))[..., None]
-    iris = iris * (1 - .97 * step(.72, .62, q))[..., None] + .012
+    iris = (np.array([.62, .58, .42]) if not gold else np.array([.50, .42, .16]))      # (24 Dec: a pale ring round the dark eye, as its name has it; dark, the eye was a dot) * (1 - .40 * step(.70, .98, q) - .30 * step(.0, .5, (y - ey) / er))[..., None]
+    iris = iris * (1 - .97 * step(.80, .70, q))[..., None] + .012
+    iris = _mix(iris, np.array([.85, .88, .90]), .9 * step(1.0, .4, np.hypot(s - ex + .30 * er, y - ey - .32 * er) / (.17 * er)))       # a wet glint
     c = _mix(c, iris, eye) * (1 - .35 * _line(q - 1.04, .08))[..., None]
     relief = relief + .0006 * eye * np.sqrt(np.maximum(1 - np.minimum(q, 1) ** 2, 0)) - .0003 * _line(q - 1.05, .05)
     # the mouth: a slanting slit from the snout's tip to under the eye's front edge, the lips paler
@@ -133,5 +134,5 @@ def fin_colour(look, name, u, v, side):
         c = _mix(c, np.array([.24, .225, .09]), .6 * step(.2, .7, u))            # yellowish olive towards the tips
         c = _mix(c, INK * 2, .85 * step(.86, .97, v + .04 * mid) * step(.25, .40, u))        # the hind edge is black
     elif name in ("pectoral", "pelvic"):
-        c = _mix(c, np.array([.13, .15, .16]), .75 + 0 * u) * (1 - .25 * step(.5, 1.0, u))[..., None]     # thin and clear: darker than the flank it lies on
+        c = _mix(c, np.array([.065, .075, .080]), .92 + 0 * u) * (1 - .25 * step(.5, 1.0, u))[..., None]     # thin and clear: darker than the flank it lies on
     return np.clip(c, .006, .85)

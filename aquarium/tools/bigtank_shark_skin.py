@@ -227,6 +227,8 @@ def fin_colour(kind, name, u, v, side):
             hem = step(.80, 1.0, np.maximum(v, u) + .10 * mid + .16 * small)
             return np.clip(_mix(c, np.array([.055, .045, .038]), .85 * hem), .006, .8)
         c = back * 1.05 if name != "anal" else _mix(under, back, .80 + 0 * u)
+        if paired:
+            c = back * .74          # (fourth round) dark above like the back: the back is darkened in the shader, a fin is not, and paler it read as a pale blade
         if name == "tail":
             c = _mix(c, under * .75, .55 * step(.45, .85, v) * step(.55, .15, u))
         spot = step(.30, .19, cells(p * [13, 15, 1], 40 + seed)) * (name in ("tail", "dorsal2", "anal", "dorsal"))
@@ -237,7 +239,7 @@ def fin_colour(kind, name, u, v, side):
         c = under
         ink = np.maximum(step(.80, .87, u + .05 * v + .03 * mid), .8 * step(.93, .99, v + .02 * mid) * step(.3, .5, u))
         return np.clip(_mix(c, INK, ink), .006, .8)
-    c = back
+    c = back * (.78 if paired else 1.0)
     if name in ("dorsal", "dorsal2"):
         # (third round: the black tip larger, a clear pale band under it, as every photograph has it)
         c = _mix(back, under * .95, .88 * step(.24, .42, u + .04 * mid))

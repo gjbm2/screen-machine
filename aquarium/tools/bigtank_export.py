@@ -329,7 +329,7 @@ def numbers():
             # the look of the set (owner, 24 Dec): BT_VEIL the water's own light by sight line: how fast it darkens below level, brightens above it, and the
             # pool of lamplight ahead; BT_NET the net of light on things: how strong (it was .65), how much larger than the waves make it, how soft;
             # BT_FALL the lamps' light just under the surface and what a metre of depth takes; BT_BACK the painted wall
-            "BT_VEIL": [3.8, 1.3, .20], "BT_NET": [.16, 1.7, .6], "BT_FALL": [1.05, .09], "BT_BACK": T.BACK,
+            "BT_VEIL": [3.8, 1.3, .20], "BT_NET": [.16, 1.7, .6], "BT_DAPPLE": [.90, .45, 14.0], "BT_DAPPLE_DEPTH": [0.8, 2.8], "BT_FALL": [1.05, .09], "BT_BACK": T.BACK,
             # lit as the big tanks are (aquarium/handover/big-tank-rendering.md, section 3): spots over the front, a weak flood behind. BT_FRONT: metres in
             # from the glass where the spots end and where only the flood is left; BT_FLOOD: the flood against a spot's 2; BT_DIM: the light that comes
             # through the surface behind the spots against in front of them (the water's own light behind them is BT_BEHIND, below)
@@ -337,17 +337,19 @@ def numbers():
             # Live (24 Dec) the far floor and the wall's foot were a dark stripe with edges: the spots ended over 8 to 13 m, which the eye sees as
             # a twelfth of the picture's height, and the wall's foot rose over 2 m. BT_FRONT is 6 to 18 m and the foot 3.5 m for that, and BT_VEIL's
             # first number 3.8 (it was 4.8). BT_BEAM's red follows the water's loss and the lamps' colour (bigtank_tank.py), so the far water keeps its colour
-            # The foot's share goes with the far sand's own darkening (bigtank_ground.hlsl): .08 with that at .35, .5 with it at .6
+            # The foot's share goes with the far sand's own darkening (bigtank_ground.hlsl): .08 with that at .35; with it at .6, .08 left the wall
+            # 18% under the floor's edge and .5 12% over it. BT_DAPPLE (first try .70, .45, 6 over 1 to 3.5 m): a plate .5 m down carried 1.48 from
+            # brightest to darkest and one 2 m down 2.07, the wrong way round
             # BT_BEHIND (24 Dec, the black cards of bigtank_look): the water's own light behind the spots against in front of them, by colour, and
             # BT_SHARE with it. The blue flood lights the far water and the wall; the water at the glass is clear. Before (.30 behind, share .56)
             # most of the water's light lay in the first 8 m, in front of every animal: a black card 10 m in stood at .76 of the water beside it
             # and a manta's lit back passed it. Tried at 3 with share .243: the cards .07 .13 .29 .40, but the open water half as bright again; at 2 with .207: .08 .15 .35 .45 and the water as it was. BT_FOOT (at .5 the wall stood 15% over the floor's edge, a line): the wall's light at its foot and how high that reaches (m), so the floor's far edge is lost
-            "BT_BEHIND": [2.0, 2.0, 1.68], "BT_FOOT": [floor_m(), .5, 3.5],
+            "BT_BEHIND": [2.0, 2.0, 1.68], "BT_FOOT": [floor_m(), .33, 3.5],
             # look, round two (24 Dec). BT_SHAFT, the shafts of light in the water (bigtank_shafts.hlsl): strength (0: none, and the level leaves the
             # sheet out), how far in they are walked (m), the broad ones a radian, what a metre of depth takes from them. BT_MOTE, the specks that
             # hang in the water (bigtank_motes*.hlsl): light (0: none), their drift along the glass cm/s, size; their box and its middle, cm
             # BT_SHAFT_FROM: where the shafts fan from (a direction: into the tank, across, up); BT_SHAFT_LOW: the floor (m) and how far above it they fade out
-            "BT_SHAFT": [.095, 13.0, 14.0, .55], "BT_SHAFT_FROM": [.40, .18, .90], "BT_SHAFT_LOW": [floor_m(), 2.4], "BT_MOTE": [1.1, 2.5, 1.0],
+            "BT_SHAFT": [.095, 13.0, 14.0, .55], "BT_SHAFT_FROM": [.40, .18, .90], "BT_SHAFT_LOW": [floor_m(), 3.6], "BT_MOTE": [1.1, 2.5, 1.0],
             "BT_MOTE_BOX": [MOTE_BOX[0] * 100, MOTE_BOX[1] * 100, (T.DEEP - floor_m()) * 100 - 10],
             "BT_MOTE_AT": [MOTE_BOX[0] * 50 + 15, 0.0, (T.DEEP + floor_m()) * 50],
             # the most of the sheet that a metre of a manta of 1 m span can take, across (all of it) or along (its half less the gutters, for K.LENGTH)
@@ -413,7 +415,9 @@ def spec():
              # the same from below; and ten metres off
              "back_near": [*ur.placed(B.turn(np.pi / 2 + .15, 0, 1.25) * wide, through(.10, -.02, -1.5)), *floats(.10, 1, 0)],
              "belly_near": [*ur.placed(B.turn(np.pi / 2 + .15, 0, -1.25) * wide, through(.10, .02, -1.5)), *floats(.10, 1, 0)],
-             "far": [*ur.placed(B.turn(np.pi / 2 - .35, .05, .55) * wide, through(-.10, .08, -10.0)), *floats(.30, 1, 0)]}
+             "far": [*ur.placed(B.turn(np.pi / 2 - .35, .05, .55) * wide, through(-.10, .08, -10.0)), *floats(.30, 1, 0)],
+             # three quarters from below and in front: as it sweeps up the glass, nose up and coming over the eye
+             "up_glass": [*ur.placed(B.turn(np.pi - .45, np.radians(55), .12) * wide, through(.0, -.10, -2.2)), *floats(.20, 1, 0)]}
     # three alike, backs to the room, 2, 6 and 12 m in: what distance does to a dark thing (bigtank_look.py puts numbers on a still of them)
     for n, (x, z) in {"back2": (-.30, -2.0), "back6": (.02, -6.0), "back12": (.32, -12.0)}.items():
         poses[n] = [*ur.placed(B.turn(np.pi / 2, 0, .9) * wide, through(x, .10, z)), *floats(.15, 1, 0)]

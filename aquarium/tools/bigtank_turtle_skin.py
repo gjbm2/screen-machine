@@ -129,6 +129,13 @@ def _shell(X, z, f, rng, px):
         ring, disc = np.exp(-((q - br) / .0013) ** 2) * inside, ramp(br, br * .5, q) * inside
         c = c * (1 - .55 * ring - .22 * disc)[..., None] + np.array([.34, .31, .24]) * (.55 * ring + .22 * disc)[..., None]
         relief = relief + .0005 * ring - .0003 * disc
+    # scratches: fine pale lines every way across the horn, each a little sunk (fourth round: with none the shell read as lacquer)
+    rs = np.random.default_rng(77)
+    for _ in range(45):
+        x0, z0, ang, ln = rs.uniform(-.30, .30), rs.uniform(.08, .90), rs.uniform(0, np.pi), rs.uniform(.02, .07)
+        u, w = (xx - x0) * np.cos(ang) + (zz - z0) * np.sin(ang), -(xx - x0) * np.sin(ang) + (zz - z0) * np.cos(ang)
+        on = np.exp(-(w / .0007) ** 2) * (np.abs(u) < ln)
+        c, relief = c * (1 + .5 * on)[..., None], relief - .00025 * on
     return c, relief
 
 
@@ -172,7 +179,7 @@ def _below(X, z, f, rng, px):
     return c, relief
 
 
-def _plates(p, seeds, seam, dark, pale, rng, f, warm=.35, f2=None):
+def _plates(p, seeds, seam, dark, pale, rng, f, warm=.35, f2=None, centre=1.0):
     """Horny plates parted by seams. No two plates alike (24 Dec, beside photographs: flat colour between even lines read as a drawing): each is
     dark, olive, brown or ochre by its own amount, and mottled within by `f` and the finer `f2`."""
     i, d = _cells(p, seeds)
@@ -186,7 +193,7 @@ def _plates(p, seeds, seam, dark, pale, rng, f, warm=.35, f2=None):
     own = rng.uniform(.55, 1.15, n)[i]
     wide = seam * own * (.80 + .30 * f.clip(-1, 1))
     line = ramp(wide * 1.25, wide * .55, d) * (.62 + .30 * rng.uniform(0, 1, n)[i])
-    c = c * (1 + .35 * ramp(.002, .009, d) * rng.uniform(-.6, 1, n)[i])[..., None]        # a plate is paler in its own middle, by its own amount
+    c = c * (1 + centre * .35 * ramp(.002, .009, d) * rng.uniform(-.6, 1, n)[i]).clip(.25)[..., None]        # a plate is paler in its own middle, by its own amount (centre -1: darker)
     stain = (pale * (.80 + .22 * f.clip(-1, 1))[..., None]) * [1.0, .93, .80]
     return c * (1 - line[..., None]) + stain * line[..., None], d, line
 
@@ -217,7 +224,7 @@ def _flippers(X, z, f, rng, px):
         root = ramp(.30, .14, r)
         dark = np.array([.030, .022, .016]) if top else np.array([.085, .066, .045])
         uu = ((q - lead) / np.maximum(trail - lead, 1e-4))[m].clip(0, 1)       # pale skin shows between the scales, more of it towards the trailing edge
-        pc, d, line = _plates(np.stack([r + wob, q], -1)[m], seeds, (.0018 + .0020 * uu) if top else .0026, dark, (CREAM * .46 if top else BONE * .50), rng, f[.04][m], .28 if top else .1, f[.014][m])
+        pc, d, line = _plates(np.stack([r + wob, q], -1)[m], seeds, (.0024 + .0018 * uu) if top else .0026, dark, (CREAM * .64 if top else BONE * .50), rng, f[.04][m], .08 if top else .1, f[.014][m], centre=-1.0 if top else 1.0)
         if not top:                                                       # below: pale, with grey plates only in the outer half
             out = (ramp(.26, .50, r[m] + .03 * f[.12][m]) * .85)[..., None]
             pc = BONE * [.92, .86, .70] * (1 - .16 * ramp(.004, .0, d) + .07 * f[.12][m] + .05 * f[.014][m])[..., None] * (1 - out) + pc * out
@@ -261,12 +268,12 @@ def _head(X, z, f, rng, px):
     m = i < n
     crown = ramp(.052, .040, seeds[:, 0])[np.minimum(i, n - 1)]
     tone = rng.uniform(.7, 1.4, n)[np.minimum(i, n - 1)][..., None]
-    red, black = np.array([.170, .058, .022]), np.array([.024, .017, .013])
+    red, black = np.array([.085, .036, .016]), np.array([.022, .015, .011])      # (fourth round: each plate dark brown-black in its middle)
     core = ramp(.0, .011, d + .0012 * f[.04])[..., None]
-    plate = (red * (.65 + .7 * core) * crown[..., None] + black * (1 - crown[..., None])) * tone * (1 + .30 * f[.04] + .22 * f[.014]).clip(.35)[..., None]
-    wide = .0011 + .0019 * (1 - crown)
+    plate = (red * (1.40 - .80 * core) * crown[..., None] + black * (1 - crown[..., None])) * tone * (1 + .30 * f[.04] + .22 * f[.014]).clip(.35)[..., None]
+    wide = .0017 + .0016 * (1 - crown)
     seam = ramp(wide * 1.3, wide * .6, d)[..., None]
-    c = plate * (1 - seam) + CREAM * (.36 + .10 * f[.04]).clip(.2)[..., None] * [1, .93, .82] * seam       # flesh, not white
+    c = plate * (1 - seam) + CREAM * (.80 + .12 * f[.04]).clip(.4)[..., None] * [1, .95, .74] * seam       # cream-yellow seams: the head's whole character in the photographs
     # the neck and throat: small wrinkled scales, pale below, browner above
     skin = (BONE * .88 * (1 - .62 * ramp(.10, .02, a + .012 * f[.12]))[..., None]) * (1 - .45 * ramp(.0016, .0004, d)[..., None]) * (1 - .22 * ramp(0, 1.4, f[.12] + .4 * f[.04]))[..., None]
     fold = np.sin(2 * np.pi * (h * 62 + .9 * f[.35] + .5 * f[.12]))
@@ -277,7 +284,7 @@ def _head(X, z, f, rng, px):
     horn = ramp(.027, .019, h + .10 * np.maximum(a - .055, 0) - .35 * np.maximum(a - .098, 0) * (a < gape)) * ramp(.0, .012, a + (h < .020) * .02)
     # (faded out towards the snout's tip: the map closes to a point there and the streaks drew a fan round it)
     streak = ramp(.2, 1.4, np.abs(f[.04]) + .5 * f[.12]) * ramp(.004, .014, h)
-    tan = np.array([.25, .175, .10]) * (1 - .55 * streak)[..., None] * (1 + .15 * f[.12])[..., None]
+    tan = np.array([.40, .31, .19]) * (1 - .55 * streak)[..., None] * (1 + .15 * f[.12])[..., None]
     c = c * (1 - horn[..., None] * (a < gape)[..., None]) + tan * (horn * (a < gape))[..., None]
     low = ramp(gape - .001, gape + .001, a) * ramp(.075, .060, h + .35 * np.maximum(a - gape, 0))
     c = c * (1 - low[..., None]) + BONE * [.80, .74, .62] * (.98 - .22 * streak * ramp(.03, .0, a - gape) + .10 * f[.12])[..., None] * low[..., None]

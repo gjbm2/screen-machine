@@ -185,12 +185,18 @@ def spec():
              "c": [*ur.placed(B.turn(np.pi / 2 - .06, -.03, 0) * k.metres, through(.02, -.10, -1.10)), *floats(.85, -.1)],
              "d": [*ur.placed(B.turn(np.pi / 2 + .03, 0, 0) * k.metres, through(-.30, -.22, -1.55)), *floats(.40, 0, .7)],
              "turn": [*ur.placed(B.turn(np.pi / 2 + .75, 0, .25) * k.metres, through(.32, -.20, -.85)), *floats(.60, .9)]}
+    # a school of forty at mixed headings and rolls, 3 to 6 m behind the glass: the still that measures how far the flanks differ (s00 .. s39)
+    rng = np.random.default_rng(40)
+    for i in range(40):
+        yaw = (np.pi / 2 if rng.random() < .65 else -np.pi / 2) + rng.uniform(-1.0, 1.0)
+        poses[f"s{i:02d}"] = [*ur.placed(B.turn(yaw, rng.uniform(-.12, .12), rng.uniform(-.32, .32)) * k.metres,
+                                         through(rng.uniform(-.46, .46), rng.uniform(-.36, .36), rng.uniform(-6.0, -3.0))), *floats(rng.random(), rng.uniform(-.3, .3))]
     far = reach()
     kind = {"name": "Jack", "metres": k.metres, "wave": k.wave, "hertz": k.hertz, "speed": k.speed, "wpo_cm": math.ceil(far * k.metres * 100 + 2),
             "mesh": "SM_BigTankJack", "material": "M_BigTankJack", "looks": looks, "poses": poses,
             # the look (bigtank_shark_skin.hlsl; 24 Dec, beside photographs of schools: white paint read as white fish): under water the skin's own
             # shine is small; the flank is a mirror (how much, its roughness, the map's brightness from which it is silver)
-            "wet": (0.12, 0.5, 0.2, 0.0), "sheen": (0.90, 0.22, 0.18, 0.42), "detail": (0.0, 0.0, 0.0, 0.35)}
+            "wet": (0.12, 0.5, 0.2, 0.0), "sheen": (0.90, 0.16, 0.18, 0.42), "detail": (0.0, 0.0, 0.0, 0.35)}
     print(f"trevally: movement limit {kind['wpo_cm']} cm at {k.metres} m (at the record's hardest turn; {reach(bend=0) * k.metres * 100:.0f} cm swimming straight); "
           f"{k.hertz:.2f} beats a second at {k.speed} m/s", flush=True)
     d = {"numbers": numbers(), "bend": BEND, "textures": textures, "meshes": meshes, "kinds": {"jack": kind}}

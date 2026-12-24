@@ -118,6 +118,23 @@ Ao = lerp(surf.g, 1.0, plain);
 // picture): its flank is a mirror, not paint. White paint under the lamps read as white fish; a mirror takes the water's colour and flashes
 // when it turns to the lamps. Where the map is pale it is metal with its own tight roughness; the dark back stays pigment.
 float silver = Sheen.x * smoothstep(Sheen.z, Sheen.w, dot(base, float3(0.3, 0.6, 0.1))) * (1.0 - plain) * (1.0 - eye);
-Metal = silver;
+Metal = 0.75 * silver;
+Glow = 0.0;
 Rough = lerp(Rough, Sheen.y, saturate(silver / max(Sheen.x, 0.001)));
+if (silver > 0.0) {
+	// A mirror needs something to mirror (fourth round: metal with only the scene's dim reflections read as flat grey toys). What a mirror
+	// scale returns from this tank by where it faces, as the reef's fish have it (fish_skin.hlsl): level, the water's blue, so the flank melts
+	// into it; rolled up a little, the lit water under the lamps and the surface; rolled down, the dark below. The lamps' own flash stays the
+	// lit specular's, so it carries the lamps' moving light.
+	// The mirror's plates stand upright in the fish's OWN frame (Up: its back's direction in the world), whatever the body's curve: so a level
+	// fish shows the water beside it over its whole flank, and one that rolls a few degrees shows the lit water above, or the dark below, the
+	// whole side at once. (Flattened against the world's up, as the reef's, a roll changed nothing; not flattened, every fish wore the same
+	// pale band: 2 between the 10th and 90th fish of forty where the photographs have 9.)
+	float3 v = normalize(Cam - WP), up = normalize(Up);
+	float3 r = reflect(-v, normalize(n - up * dot(n, up) * 0.85));
+	float3 room = bt.veil(r) + float3(0.55, 0.85, 1.0) * (6.0 * smoothstep(0.04, 0.42, r.z) * (0.35 + 0.65 * bt.lamps(WP.xy * 0.01)) * bt.front(WP.x * 0.01));
+	float3 stain = saturate(base * 1.5 / max(dot(base, float3(0.2126, 0.7152, 0.0722)) * 1.5, 0.05));
+	Glow = room * lerp(1.0, stain, 0.5) * (0.85 * silver) * loss;
+	base *= 1.0 - 0.70 * silver;      // (at 0.55 the lamps on the pale paint evened the school out: 2.7 between the 10th and 90th fish, the photographs' 9)
+}
 return saturate(base * loss);

@@ -24,7 +24,7 @@ from aquarium.tools import bigtank_shark as SH
 from aquarium.tools.bigtank_shark import _grid, _sheet, step
 
 HALF, LENGTH, PIVOT = 0.158, 1.0, 0.38        # the maps' reach across and along; what the animal turns about, aft of the snout
-AMP = (0.020, -0.0983, 0.1943)                # half the sideways travel along the body: 0.020 at the snout, 0.008 at a quarter, 0.116 at the tail's tip
+AMP = (0.028, -0.13762, 0.27202)              # (24 Dec: 1.4 times what was drawn, the shape the same: a fish moved by its own body recoils against its tail)  # half the sideways travel along the body: 0.020 at the snout, 0.008 at a quarter, 0.116 at the tail's tip
 END = 0.835                                   # where the body ends and the tail fin begins
 
 
@@ -56,10 +56,12 @@ KINDS = {
     "bigeye": Kind(
         .55, .50, hertz(.50, .55), 1.0,
         (0, .004, .012, .041, .099, .156, .212, .268, .322, .375, .428, .490, .538, .600, .655, .705, .755, .800, .835, .860, 1),
-        (.003, .011, .021, .061, .092, .120, .142, .155, .161, .161, .159, .147, .133, .105, .075, .053, .034, .019, .018, .004, .002),
-        (.004, .022, .032, .052, .083, .100, .112, .119, .125, .130, .135, .139, .140, .113, .086, .061, .037, .019, .018, .004, .002),
+        # (24 Dec, re-cut beside photographs of schools: the forehead steep and blunt, the belly's line flatter than the back's: with the two
+        # alike it read as a toy tuna. The stalk, the tail and the width are as they were)
+        (.003, .014, .030, .074, .106, .130, .147, .157, .161, .161, .159, .147, .133, .105, .075, .053, .034, .019, .018, .004, .002),
+        (.004, .020, .028, .046, .072, .088, .100, .108, .114, .119, .123, .126, .126, .104, .080, .058, .036, .019, .018, .004, .002),
         (.003, .010, .015, .025, .036, .045, .052, .057, .060, .060, .058, .053, .047, .038, .030, .023, .016, .011, .010, .002, .001),
-        (.088, .018, .026), (.228, .22, .30), (.212, .053, .0075), ((.008, -.008), (.052, -.031)),
+        (.084, .022, .026), (.228, .22, .30), (.212, .056, .011), ((.008, -.008), (.052, -.031)),
         ((.212, .300, .340, .400, .460, .490, .650, .800, .835), (.053, .075, .081, .061, .020, .015, .009, .000, .000)), .47),
 }
 
