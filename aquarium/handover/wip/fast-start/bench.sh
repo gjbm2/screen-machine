@@ -3,6 +3,7 @@
 # screen show a live picture? Asked here, read only, every 2 s; the answer is a file that the bench reads. No answer or an old one counts as yes.
 #   aquarium/handover/wip/fast-start/bench.sh run before,after reef --times 3
 cd "$(dirname "$0")/../../../.." || exit 1
+if [ -e /tmp/aquarium-bench.hold ]; then cat /tmp/aquarium-bench.hold; exit 3; fi      # the lead's: no timing runs while this file is there
 export BENCH_WATCH; BENCH_WATCH=$(mktemp /tmp/aquarium-bench-watch.XXXXXX)
 export BENCH_HOST; BENCH_HOST=$(hostname -I | awk '{print $1}')       # this Linux's own address, as aquarium/service/config.py _own_address
 # The screens' answer now and then takes 20 s when the PC is full (24 Dec): it is asked beside the other one, and holds for 40 s.
