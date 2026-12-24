@@ -54,13 +54,18 @@ float kind = floor(Kind * 7.0 + 0.5);
 float side = Par.x < 0.0 ? -1.0 : 1.0;
 // the record, read back
 float left = Amp * (1.0 - max(Bend, 0.0)), right = Amp * (1.0 + min(Bend, 0.0));
-float bal = clamp((Pect - 0.5) * 4.0, -1.0, 1.0);
+// a turtle that swims by its own flippers says so in the half of Pect's circle the other never uses (bigtank_turtle.record)
+float pect = Pect - floor(Pect), turned = Pect + 0.5 - floor(Pect + 0.5);
+float own = abs(pect - 0.5) > 0.3125 ? 1.0 : 0.0;
+float bal = clamp(own > 0.5 ? (turned - 0.5) * 8.0 : (Pect - 0.5) * 4.0, -1.0, 1.0);
 float foldL = PAmp * (1.0 - max(bal, 0.0)), foldR = PAmp * (1.0 + min(bal, 0.0));
 float flat_ = pow(max(min(foldL, foldR), 1e-9), 1.5);                 // lying on the sand: both flippers folded
 float lookx = K.x * 0.55, looky = K.y * 0.5;
 float rudder = HasK > 0.5 ? K.z * 0.75 : clamp(1.974 * Bend * (1.0 - PAmp) * (1.0 - PAmp), -0.75, 0.75) * (1.0 - flat_);
 float lift = 0.45 * looky * (1.0 - flat_) - 0.06 * flat_;
 float spread = 0.42 + 0.30 * flat_;
+// its front flippers then follow the head (bigtank_turtle.TRIM): their leading edges turn up with its look up, and apart with its look aside
+float trimUp = own * 0.70 * looky * (1.0 - flat_), trimSide = own * 0.45 * lookx * (1.0 - flat_);
 float mine = side < 0.0 ? left : right;
 float3 now = p, v0 = n, v1 = float3(1.0, 0.0, 0.0), v2 = float3(0.0, 0.0, 1.0);
 if (kind == 1.0 || kind == 6.0) {
@@ -81,7 +86,10 @@ if (kind == 1.0 || kind == 6.0) {
 	STRETCH(1.0)
 #undef STRETCH
 	float3 D = m.dir(r);
-	m.frame(D, (m.gt + (m.bt - m.gt) * mine) * m.ramp(0.05, 0.34, r));
+	// turned down, the trim is left out of the down stroke (bigtank_turtle._flipper): 1.2566371 and 1.7453293 are the beat's 72 and 100 degrees
+	float trim = trimUp - side * trimSide;
+	if (trim < 0.0) trim *= 1.0 - mine * (1.0 - (1.2566371 - m.bt) / 1.7453293);
+	m.frame(D, (m.gt + (m.bt - m.gt) * mine - trim) * m.ramp(0.05, 0.34, r));
 	float3 C1 = m.fC, N1 = m.fN;
 	float3 q = line_ + C1 * Par.y + N1 * Par2.x;
 	now = float3(side * q.x, q.y, q.z);

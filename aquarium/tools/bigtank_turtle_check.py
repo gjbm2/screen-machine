@@ -110,7 +110,7 @@ def move() -> bool:
     did = sorted({d for d, _, _ in poses})
     err = {m: {name: [] for name in PARTS} for m in ("maths", "wire", "no k")}
     tilt, far, doing, guess, along = [], 0.0, {}, {"flat": 0.0, "lift": 0.0}, ([], [])
-    slip = 0.0
+    slip = self_swum = turned = 0.0
     with tempfile.TemporaryDirectory() as d:
         run = library(Path(d))
 
@@ -132,6 +132,12 @@ def move() -> bool:
             for name, alt in (("flat", dict(spread=true["spread"])), ("lift", dict(lift=true["lift"]))):      # which guess costs what
                 e = np.linalg.norm(T.stroke(P, rec["phase"], **(T.posed(rec, True) | alt)) - want, axis=1)[which["hind flippers"]].max() * 1000
                 guess[name] = max(guess[name], e)
+            if n % 4 == 0:                                                   # the same pose from a turtle on its own flippers: the trim
+                mine = rec | {"pect": (1 + (rec["pect"] - .5) / 2) % 1.0}
+                for r in (mine, rounded(mine)):
+                    e = np.linalg.norm(shader(r, True)[0] - T.stroke(P, r["phase"], **T.posed(r, True)), axis=1)
+                    self_swum = max(self_swum, float(e.max()) * 1000)
+                    turned = max(turned, float(np.abs(T.posed(mine, True)["trim"]).max()))
             if n % 4 == 0:
                 twin = T.stroke(P, rec["phase"], **T.posed(rec, False))
                 slip = max(slip, float(np.linalg.norm(shader(rec, False)[0] - twin, axis=1).max()) * 1000)
@@ -180,14 +186,15 @@ def move() -> bool:
     every = X.moved()
     print(f"  furthest from the mesh's glide: {far * 100:.1f} cm in this run, {every * 100:.1f} cm over every pose the record can ask for")
     print(f"  with no k, the shader against its own twin in Python (bigtank_turtle.posed): worst {slip:.1f} mm")
-    ok = worst < 2.0 and slip < 2.0
+    print(f"  as a turtle on its own flippers (they follow its head, by up to {np.degrees(turned):.0f} degrees in this run), the shader against its twin: worst {self_swum:.1f} mm")
+    ok = worst < 2.0 and slip < 2.0 and self_swum < 2.0
     print("  the shader is the film's stroke" if ok else "  THE SHADER IS NOT THE FILM'S STROKE")
     return ok
 
 
 NODES = {
     "bigtank_turtle_move": (("bigtank_turtle_move",), INPUTS, "float3 V0, float3 V1, float3 V2"),
-    "bigtank_turtle_skin": (("bigtank", "bigtank_turtle_skin"), f"{MC.PLACE}, float2 UV, float4 VC, {MC.TEX('ColourTex', 'NormalTex', 'SurfTex', 'GrainTex')}, float3 V0, float3 V1, float3 V2, float4 Skin, float4 Wet",
+    "bigtank_turtle_skin": (("bigtank", "bigtank_turtle_skin"), f"{MC.PLACE}, float2 UV, float4 VC, {MC.TEX('ColourTex', 'NormalTex', 'SurfTex', 'GrainTex')}, float3 V0, float3 V1, float3 V2, float4 Skin, float3 LP, float4 Wet",
                             "float3 Nrm, float Rough, float Spec, float Ao, float3 Sss"),
 }
 

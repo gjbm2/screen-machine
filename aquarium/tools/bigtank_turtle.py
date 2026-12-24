@@ -74,12 +74,16 @@ def _mix(a, b, t):
 R = np.linspace(0, REACH, 33)
 
 
-def _flipper(phase, amp, fold):
-    """The flipper's line and frame at each R: place, across (towards the hind edge), out of its upper face; for the right side."""
+def _flipper(phase, amp, fold, trim=0.0):
+    """The flipper's line and frame at each R: place, across (towards the hind edge), out of its upper face; for the right side.
+    `trim`: its leading edge turned up by this much (radians): how it steers up and down, and rolls. Turned down, it is left alone through
+    the down stroke of a beat: there the flipper already meets the water edge on, and turning it further only brakes (free-swimming check)."""
     late = .045 * np.clip((R - ARM) / FORE, 0, 1) ** 1.5            # the outer flipper follows a little behind: it bends (GUESS)
     d, e, tw = beat(phase - late)
     a = amp
+    back = (np.radians(72) - tw) / np.radians(100)                  # 0 through the down stroke, 1 on the way back up
     d, e, tw = (g + (b - g) * a for g, b in zip(_mix(GLIDING, FOLDED, fold), (d, e, tw)))
+    tw = tw - trim * (1.0 if trim >= 0 else 1 - a * (1 - back))
     d = d / np.linalg.norm(d, axis=-1, keepdims=True)
     u = np.broadcast_to(e if np.ndim(e) == 1 else e[:1], (len(R), 3)) / ARM
     b = ramp(.06, .36, R)[:, None]
@@ -94,14 +98,22 @@ def _flipper(phase, amp, fold):
     return line, C * np.cos(t) + N * np.sin(t), N * np.cos(t) - C * np.sin(t)
 
 
-def stroke(P, phase, left=1.0, right=1.0, fold=(0.0, 0.0), look=(0.0, 0.0), rudder=0.0, lift=0.0, spread=.42):
+def trim_of(look, fold):
+    """Each front flipper's leading edge turned up (radians; left, right), from where the head looks: see TRIM. None when it lies folded on the sand."""
+    free = 1 - min(fold) ** 1.5
+    up, aside = TRIM[1] * look[1] * free, TRIM[0] * look[0] * free
+    return up + aside, up - aside
+
+
+def stroke(P, phase, left=1.0, right=1.0, fold=(0.0, 0.0), look=(0.0, 0.0), rudder=0.0, lift=0.0, spread=.42, trim=(0.0, 0.0)):
     """Rest points (n x 4) -> points now (n x 3). `left`, `right`: 0 gliding .. 1 the full beat; `fold`: each side's flipper laid back along the shell;
-    `look`: the head to the right and up (radians); `rudder`: the hind flippers to the right; `lift`: up."""
+    `look`: the head to the right and up (radians); `rudder`: the hind flippers to the right; `lift`: up; `trim`: each front flipper's leading
+    edge turned up (radians): for a turtle that swims by its own flippers, trim_of(look, fold)."""
     part, out = P[:, 3], P[:, :3].copy()
-    for side, amp, f in ((-1, left, fold[0]), (1, right, fold[1])):
+    for side, amp, f, tr in ((-1, left, fold[0], trim[0]), (1, right, fold[1], trim[1])):
         m = (part == 1) & (P[:, 0] * side >= 0)
         if m.any():
-            r, frame = np.abs(P[m, 0]), _flipper(phase, amp, f)
+            r, frame = np.abs(P[m, 0]), _flipper(phase, amp, f, tr)
             line, C, N = (np.stack([np.interp(r, R, q[:, k]) for k in range(3)], 1) for q in frame)
             q = line + C * P[m, 2:3] + N * P[m, 1:2]
             out[m] = q * [side, 1, 1]
@@ -131,16 +143,22 @@ def stroke(P, phase, left=1.0, right=1.0, fold=(0.0, 0.0), look=(0.0, 0.0), rudd
 # ------------------------------------------------------------------------------------------------------------ the wire
 
 LOOK, RUDDER = (.55, .5), .75                 # what a k of 1 stands for: the head's look to the right and up, the hind flippers' rudder (radians)
+TRIM = (.45, .70)                             # a turtle on its own flippers (record's `own`): they follow the head. Their leading edges turn apart by this much of its look aside (it
+                                              # rolls into the turn it looks into), and up by this much of its look up (it climbs where it looks).
+                                              # It swims by its own flippers (bigtank_turtle_swim.py): without this it can neither bank nor climb
 
 
-def record(phase, effort, held, fold, look=(0.0, 0.0), rudder=0.0) -> dict:
+def record(phase, effort, held, fold, look=(0.0, 0.0), rudder=0.0, own=False) -> dict:
     """The pose as the wire record carries it (docs/AQUARIUM.md section 3; aquarium/handover/big-tank-turtle.md has the table). `effort`, `fold`:
     left and right. phase: the beat, turns. amp: the stronger front flipper's share of the beat, 0 gliding .. 1. bend: (right - left) / the stronger
     one. pamp: the more folded flipper's fold. pect: 0.5 + 0.25 x (right fold - left fold) / the larger; it stays between 0.25 and 0.75, so that
-    the plug-in, which reads it as an angle, never takes it the short way round. k: three slow values, each -1 .. 1, for when the record has them."""
+    the plug-in, which reads it as an angle, never takes it the short way round. k: three slow values, each -1 .. 1, for when the record has them.
+    `own`: a turtle that swims by its own flippers (bigtank_turtle_swim.py), whose front flippers follow its head (TRIM). It says so in pect, in
+    the half of the circle the other never uses: 0 + 0.125 x the same balance, so between 0.875 and 0.125 through 0."""
     top, most = float(max(effort)), float(max(fold))
+    bal = float(fold[1] - fold[0]) / most if most > .02 else 0.0
     return {"phase": float(phase), "amp": top * (1 - float(held)), "bend": float(effort[1] - effort[0]) / max(top, 1e-4), "pamp": most,
-            "pect": .5 + (.25 * float(fold[1] - fold[0]) / most if most > .02 else 0.0),
+            "pect": (1 + .125 * bal) % 1.0 if own else .5 + .25 * bal,
             "k": (float(look[0]) / LOOK[0], float(look[1]) / LOOK[1], float(rudder) / RUDDER)}
 
 
@@ -148,14 +166,15 @@ def posed(rec, has_k=True) -> dict:
     """The record read back as bigtank_turtle_move.hlsl reads it: stroke()'s arguments. What the record does not carry is made up here as there:
     lying flat from both flippers being folded, the hind flippers' lift from the head's look up, and with no k the rudder from the bend."""
     amp, bend, most = rec["amp"], rec["bend"], rec["pamp"]
-    bal = float(np.clip((rec["pect"] - .5) * 4, -1, 1))
+    own = abs(rec["pect"] % 1.0 - .5) > .3125                    # it swims by its own flippers (record): they follow its head
+    bal = float(np.clip(((rec["pect"] + .5) % 1.0 - .5) * 8 if own else (rec["pect"] - .5) * 4, -1, 1))
     fold = most * (1 - max(bal, 0)), most * (1 + min(bal, 0))
     flat = min(fold) ** 1.5
     k = rec.get("k", (0, 0, 0)) if has_k else (0, 0, 0)
     look = k[0] * LOOK[0], k[1] * LOOK[1]
     rudder = k[2] * RUDDER if has_k else float(np.clip(1.974 * bend * (1 - most) ** 2, -RUDDER, RUDDER)) * (1 - flat)
     return {"left": amp * (1 - max(bend, 0)), "right": amp * (1 + min(bend, 0)), "fold": fold, "look": look, "rudder": rudder,
-            "lift": .45 * look[1] * (1 - flat) - .06 * flat, "spread": .42 + .30 * flat}
+            "lift": .45 * look[1] * (1 - flat) - .06 * flat, "spread": .42 + .30 * flat, "trim": trim_of(look, fold) if own else (0.0, 0.0)}
 
 
 # ------------------------------------------------------------------------------------------------------------- shape

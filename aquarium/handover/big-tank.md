@@ -160,17 +160,37 @@ goes. Nothing sets a position or a speed.
 - Other scenes import `swim.py` (docs/AQUARIUM_DAY.md, "How animals move"): its names and arguments are settled; do not change them.
 - Not done: the arch of the spine and the roll are not drawn (the record has no room; small); the tests in `test_bigtank.py` run the old motion.
 
-**Look.** Committed e0afbb37c; target numbers and the reference photographs' measures in `big-tank-rendering.md`; measuring tool
-`aquarium/tools/bigtank_look.py`. Spot-lit front pools with a weak flood behind, the water's light falling with depth, an unlit back wall that
-fades into blue at 20 m, the surface 16% of the picture's height (it was 5%), caustics at a quarter of their strength. Range 3.2 to 5.3 stops
-(was 1.7). Before and after: `C:\Users\Greg\Pictures\Big tank\Look - before and now.jpg`. Not yet published. Round two (shafts, particles in
-the water, the last of the range) is in hand.
+**Live since 24 Dec 05:56** (the lead published the whole `/Game/Aquarium/BigTank` folder and `BigTank.umap`; nothing else was needed): the new
+light and water, the new skins, the trevally. On the Lab's two screens at 2560x1440: 60 frames a second, render thread 13.3 ms, card 9.1 ms
+(about 5 ms to spare); from the reef to the big tank about 8 s; the world p50 3.8 to 4.5 ms, none late. Live frames:
+`C:\Users\Greg\Pictures\Big tank\Live on the Lab - *.jpg`. The engine draws both windows as one view family (`sm.OneFamily=1`): if a still
+and the live picture differ, try 0 first.
 
-**More fish.** The trevally's model is built and in the project (`bigtank_jack*.py`, `SM_BigTankJack`); its school's behaviour is being written
-(`aquarium/service/world/bigtank_school.py`). No scene row yet.
+**Look.** Round one e0afbb37c; round two (shafts as one additive sheet, specks in the water, the water's own light moved behind the lamps so a
+far animal is darker than the water behind it, range 4.07 stops) is in the working tree and the project, published, not yet committed. Target
+numbers and the photographs' measures: `big-tank-rendering.md`; measuring tool `aquarium/tools/bigtank_look.py`. Switches if a screen drops
+frames: the first number of `BT_SHAFT` or of `BT_MOTE` in `bigtank_export.py` to 0, then `bigtank_export spec` and a queue job (`level`, `live`).
+Seen live and in hand (24 Dec 06:10): a hard level line where the surface meets the far water; a thin dark strip at the right edge of the right
+window; a hard dark band above the far sand; hard-edged shadows; the set's textures stream in over the first seconds; red is lost too early
+(a sand tiger at the glass is grey-green, a real one warm tan).
 
-**Scene change.** The quick change (the engine opens the other level itself) is written as a patch for the reef's lead, uncompiled:
-`aquarium/handover/wip/quick-change/` (127515f64).
+**Skins.** Round one c48682aef; round two (sharks, turtle, manta with new head fins, all judged beside photographs:
+`Real or engine 2 - *.jpg`, `Manta * - photo left, engine right.jpg`) published, not yet committed. In hand: eyes, colour at the glass, the
+trevally (too pale and flat live).
+
+**More fish.** 48 trevally live since 24 Dec 06:00 (row in `aquarium/scene/big-tank.json`, e5ecaf1b9; world `bigtank_school.py`). Live they
+scatter too much (headings 60 to 180 degrees apart) and some pitch steeply: in hand. Their bodies on the swim core (`propel` "school"): in hand.
+
+**Keeping apart, for animals that move by their bodies** (`bigtank_shark_swim.py`): the world's last resort reaches such an animal as a wish
+(`nudge`) and as the gap to the nearest skin (`bump`). The shark gets clear by itself: it holds the way out for about a second, that comes
+before its lap, and it may turn 2.5 times harder and climb steeper than it cruises (`BERTH` 1 m, `HOLD`, `SHARP`, `STEEP`). Inside `BUMP`
+(25 cm) two bodies are pressed apart by a force, as the glass presses. Before this a blacktip slid along the rising turtle 1 to 3 cm off for
+three seconds, turning to and fro. After: nearest skins over 150 s, 19 cm and more.
+
+**Unreal jobs** go through the lead's queue (`aquarium.tools.unreal_jobs add big-tank ...`, `aquarium/handover/WORKING_ON_PC22.md`); nobody
+takes the lock. Every job leaves the project whole and the level in live form, so a publish can be taken between any two.
+
+**Scene change.** Quick change is live (the engine opens the other level itself): about 8 s to the big tank, 7 s back.
 
 ## Open
 

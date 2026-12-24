@@ -36,6 +36,8 @@ The pose has ten numbers (beat, two efforts, two folds, the head's look right an
 
 `pect` stays between 0.25 and 0.75 because the plug-in blends it as an angle that wraps: within half a turn it always takes the short way.
 
+**A turtle that swims by its own flippers** (`bigtank_turtle_swim.py`, the tank's `propel` naming `turtle`; 24 Dec) says so in the other half of that circle: `pect` = 0 + 0.125 x the same balance, so between 0.875 and 0.125 through 0, and the shader reads b = clamp((frac(pect + 0.5) - 0.5) x 8, -1, 1); it takes a turtle for one of these when pect is more than 0.3125 from 0.5. For that turtle only, the front flippers follow the head (`bigtank_turtle.TRIM`): each leading edge turns up by 0.70 x the look up, and the two turn apart by 0.45 x the look aside, which is how it climbs, dives and banks. A down-turned trim is left out of the down stroke. The path-moved turtle's record and picture are unchanged.
+
 Worked out in the shader, not sent:
 - **flat** (lying on the sand) = min(left fold, right fold) ^ 1.5. The behaviour's own value settles over 1.5 s, so the guess runs a little ahead or behind while it lies down or gets up.
 - **spread** of the hind flippers = 0.42 + 0.30 x flat.

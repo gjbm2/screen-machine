@@ -48,7 +48,8 @@ def _on_ring(ring, scale, angle, sense, level):
 
 
 def _own_body(tank, make) -> bool:
-    """Does this kind move only by its own body here? The tank's "propel": "body" (every kind that can) or kinds by name ("shark", "shark,manta")."""
+    """Does this kind move only by its own body here? The tank's "propel": "body" (every kind that can) or kinds by name ("shark", "shark,manta",
+    "school")."""
     p = str(tank.get("propel") or "")
     return p == "body" or make in p.split(",")
 
@@ -75,6 +76,9 @@ def _shark(s, k, angle, tank, seed):
 def _turtle(s, k, angle, tank, seed):
     from aquarium.tools import bigtank_turtle_behave as B
     pos, yaw = _on_ring(B.RING, 1.0, angle, s["sense"][k], s["level"][k])
+    if _own_body(tank, "turtle"):                                # it moves only by its own flippers and lungs (aquarium/tools/bigtank_turtle_swim.py)
+        from aquarium.tools import bigtank_turtle_swim as TS
+        return TS.SwimTurtle(pos, yaw, s["length"][k], s["sense"][k], s["level"][k], tank["floor"], tank["surface"], seed=seed)
     t = B.Turtle(pos, yaw, s["length"][k], s["sense"][k], s["level"][k], tank["floor"], tank["surface"], seed=seed)
     t.every = 4                                               # its outline every fourth step: 15 times a second
     return t
@@ -150,7 +154,7 @@ class World:
         self.windows = sorted((v["ll"][0] + v["lr"][0]) / 2 for v in views)
         self.tick, self.t, self.night = 0, 0.0, float(night)
         self.animals, self.kind, self.place, self.next, self.asked, self.history = [], [], [], {}, {}, []
-        self.teleported, self.shove = np.ones(self.cast.n, bool), {}
+        self.teleported, self.shove, self.met = np.ones(self.cast.n, bool), {}, {}
         for slot, s, k in self.cast.rows():                       # each begins on its round, where it is furthest from those before it
             tries = [MAKE[s["make"]](s, k, q, self.tank, int(self.cast.seed[slot])) for q in self.rng.uniform(0, 2 * np.pi, 16)]
             a = max(tries, key=lambda t: min([np.linalg.norm(t.pos - o.pos) for o in self.animals] or [0.0]))
@@ -172,7 +176,8 @@ class World:
             self._move()
         for a in self.animals:                                    # each outline is built the first time it is asked for (1.7 s together): now,
             a.hull()                                              # not in the step in which two first come near
-        self.schools = [(self.cast.first[s["id"]], bigtank_school.School(s, self.tank, seed, [k["name"] for k in self.kind])) for s in self.cast.schools]
+        self.schools = [(self.cast.first[s["id"]], bigtank_school.School(s, self.tank, seed, [k["name"] for k in self.kind], body=_own_body(self.tank, "school")))
+                        for s in self.cast.schools]
 
     # ------------------------------------------------------------------------------------------------ the programme
 
@@ -342,16 +347,18 @@ class World:
             water.step(DT)
 
     def _apart(self) -> None:
-        """The last resort, six times a second: two whose skins are within 60 cm all the same. The one of lower rank is eased away
-        from the nearest point of the other, never towards the glass, until the next look."""
-        self.shove = {}
+        """The last resort, six times a second: two whose skins are within 60 cm all the same (or within the lower one's own `berth`: an
+        animal that moves by its body needs the water to turn in). The one of lower rank is eased away from the nearest point of the other,
+        never towards the glass, until the next look; one that moves by its body is told instead (`nudge`), and gets clear by itself."""
+        self.shove, self.met = {}, {}
         hull, tree = {}, {}
         for i, a in enumerate(self.animals):
             for j in range(i + 1, len(self.animals)):
                 o = self.animals[j]
-                if np.linalg.norm(a.pos - o.pos) > .6 * (a.span + o.span) + .6:
-                    continue
                 lo, hi = (i, j) if (a.rank, -i) < (o.rank, -j) else (j, i)
+                reach = getattr(self.animals[lo], "berth", .6)
+                if np.linalg.norm(a.pos - o.pos) > .6 * (a.span + o.span) + reach:
+                    continue
                 for k in (lo, hi):
                     if k not in hull:
                         hull[k] = self.animals[k].hull()[:, :3]
@@ -359,13 +366,15 @@ class World:
                     tree[hi] = cKDTree(hull[hi])
                 d, at = tree[hi].query(hull[lo])
                 n = int(np.argmin(d))
-                if d[n] < .6:
+                if d[n] < reach:
                     way = hull[lo][n] - hull[hi][at[n]]
                     if d[n] < .02:                                # touching: straight up or down, to the side it is on
                         way = np.array([0.0, 1.0 if self.animals[lo].pos[1] >= self.animals[hi].pos[1] else -1.0, 0.0])
                     way = way / max(np.linalg.norm(way), 1e-6)
                     way[2] = min(way[2], 0.0)
-                    self.shove[lo] = self.shove.get(lo, 0.0) + way * min(5.0 * (.6 - d[n]), 2.0)
+                    self.shove[lo] = self.shove.get(lo, 0.0) + way * min(5.0 * (reach - d[n]), 2.0)
+                    if d[n] < self.met.get(lo, (0, 9.0))[1]:
+                        self.met[lo] = way, float(d[n])
 
     # ------------------------------------------------------------------------------------------------ the interface
 
@@ -382,6 +391,8 @@ class World:
         for i, v in self.shove.items():
             if hasattr(self.animals[i], "nudge"):
                 self.animals[i].nudge(v)
+                if hasattr(self.animals[i], "bump"):               # and how near the nearest skin is: a body is pressed off it
+                    self.animals[i].bump(*self.met[i])
             else:
                 self.animals[i].pos += v * DT
         for _, school in self.schools:
