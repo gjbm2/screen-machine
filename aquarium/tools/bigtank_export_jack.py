@@ -48,7 +48,11 @@ def numbers() -> dict:
     """What the sharks' stroke and the trevally's own skin are filled in with, beside bigtank_export.numbers()."""
     px, k = SHEET["bigeye"], S.KINDS["bigeye"]
     o, e = sheet_uv(np.array([[0., 0.], [.1, S.LENGTH]]), np.zeros(2), px)            # where a place on the flank is on the sheet: along 0 and LENGTH, up 0 and .1
-    return {"BT_JK_FLANK": [round(float(v), 6) for v in (o[0], (e[0] - o[0]) / S.LENGTH, o[1], (e[1] - o[1]) / .1)],
+    form = S.Form("bigeye")                                              # how the flank behind the side fin leans: its normal's tip up, a straight line through it
+    s, y = (v.ravel() for v in np.meshgrid(np.linspace(.29, .48, 12), np.linspace(-.06, .01, 15)))
+    tip = -(form.out(y + 1e-3, s) - form.out(y - 1e-3, s)) / 2e-3
+    k1, k0 = np.polyfit(y, tip, 1)
+    return {"BT_JK_LEAN": [round(float(k0), 4), round(float(k1), 4)], "BT_JK_FLANK": [round(float(v), 6) for v in (o[0], (e[0] - o[0]) / S.LENGTH, o[1], (e[1] - o[1]) / .1)],
             "BT_JK_EYE": list(k.eye), "BT_JK_PUPIL": list(k.pupil),
             "BT_SK_A0": S.AMP[0], "BT_SK_A1": S.AMP[1], "BT_SK_A2": S.AMP[2], "BT_SK_PIVOT": S.PIVOT, "BT_SK_BEND": BEND, "BT_SK_GRAIN": [GRAIN, GRAIN],
             "BT_SK_SHEET": (px - 2 * bands(px)[1]) / px}
@@ -131,7 +135,7 @@ def maps(kind="bigeye"):
     t0, px = time.time(), SHEET[kind]
     per = px / S.LENGTH                                                 # texels to a body length: the relief is in body lengths
     for look in K.LOOKS:
-        m = kept(f"jack6-{look}-{px}", lambda: dict(zip(("maps", "relief", "mirror"), K.maps(look, px))), K.__file__, S.__file__)
+        m = kept(f"jack7-{look}-{px}", lambda: dict(zip(("maps", "relief", "mirror"), K.maps(look, px))), K.__file__, S.__file__)
         colour, relief = m["maps"], m["relief"]
         save(linear_to_srgb(sheet(colour, px)), "bigtank_jack_colour.png" if look == "bigeye" else f"bigtank_jack_{look}_colour.png")
         if look != "bigeye":                                            # the relief is the body's, whatever its colours
@@ -206,7 +210,7 @@ def spec():
             "mesh": "SM_BigTankJack", "material": "M_BigTankJack", "looks": looks, "poses": poses,
             # the look (bigtank_jack_skin.hlsl, whose head says what each number is): under water the skin's own shine is small and the eye's
             # front is wet; the flank is a mirror whose plates stand upright in the fish's own frame
-            "skin": (1.0, 0.05, 0.45, 1.0), "wet": (0.06, 0.20, 0.16, 0.0), "sheen": (0.90, 0.22, 1.0, 0.90), "mirror": (0.94, 2.5, 1.9, 3.2),
+            "skin": (1.0, 0.05, 0.45, 1.0), "wet": (0.06, 0.20, 0.16, 0.0), "sheen": (0.90, 0.22, 1.0, 0.90), "mirror": (0.94, 3.1, 1.9, 4.1),
             "fin": (0.60, 0.0, 0.6, 0.0), "eye": (*K.IRIS["bigeye"], 0.10)}
     print(f"trevally: movement limit {kind['wpo_cm']} cm at {k.metres} m (at the record's hardest turn; {reach(bend=0) * k.metres * 100:.0f} cm swimming straight); "
           f"{k.hertz:.2f} beats a second at {k.speed} m/s", flush=True)

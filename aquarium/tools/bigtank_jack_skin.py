@@ -23,7 +23,7 @@ from aquarium.tools.bigtank_jack import END, HALF, KINDS, LENGTH, Form, step
 from aquarium.tools.bigtank_shark_skin import _line, _mix, cells, fbm
 
 LOOKS = ("bigeye", "golden")
-BACK = {"bigeye": np.array([.014, .038, .041]), "golden": np.array([.250, .220, .070])}
+BACK = {"bigeye": np.array([.016, .031, .034]), "golden": np.array([.250, .220, .070])}
 FLANK = {"bigeye": np.array([.500, .530, .530]), "golden": np.array([.600, .500, .170])}
 UNDER = {"bigeye": np.array([.720, .725, .700]), "golden": np.array([.720, .670, .400])}
 FIN = {"bigeye": np.array([.105, .120, .118]), "golden": np.array([.760, .540, .050])}
@@ -79,7 +79,7 @@ def _paint(look, form, x, y, s):
     # the head has no scales: its silver is thin skin over bone, dented like foil, and it breaks the light up in small bright creases
     foil = step(.006, -.012, d) * step(.012, .04, s) * step(1.25, 1.7, np.hypot(s - k.eye[0], y - k.eye[1]) / k.eye[2])
     relief = relief + foil * (.0024 * fbm(p * [22, 34, 30], 2, 7) + .0019 * fbm(np.stack([p[..., 0] * 30, (y + .55 * s) * 95, (s - .55 * y) * 26], -1), 3, 11) * (.35 + .65 * step(.012, -.030, y - form.lips(s))))
-    mirror = mirror * (1 - foil * np.clip(.14 + .40 * fbm(p * [30, 60, 48], 3, 9), 0, .45))                  # and is dull and bright by turns, a finger wide
+    mirror = mirror * (1 - foil * np.clip(.10 + .24 * fbm(p * [30, 60, 48], 3, 9), 0, .30))                  # and is dull and bright by turns, a finger wide
     c = c * (1 - .30 * step(1.2, .5, np.hypot((s - k_root(form)[0]) / .012, (y - k_root(form)[1]) / .018)) * (np.abs(x) > .5 * form.wide(s)))[..., None]     # the side fin's root
     if gold:
         # dark bars down the flank, broad and narrow by turns, fading towards the belly: faint on a grown fish

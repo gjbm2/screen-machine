@@ -85,9 +85,14 @@ ts.xy -= clamp(ts.xy, -0.035, 0.035);
 float2 slope = -ts.xy / max(ts.z, 0.2) * Skin.x - gr.xy * Skin.y * saturate(1.5 - path / 3.0);
 slope *= 1.0 - ink;
 float3 back = V2 / metres;
-float3 n = normalize(V0 - back * slope.x - V1 * slope.y) * Parameters.TwoSidedSign;
+// a side fin shows the flank behind it, so it is lit as that flank is, which leans down there (the fin's own plane stands upright: it returned
+// brighter water and was a pale leaf on the fish). BT_JK_LEAN: how far the flank's normal tips up, at the middle line and for each body length above it
+float3 upAxis = normalize(Up);
+float2 leaning = float2(@BT_JK_LEAN@);
+float3 N0 = normalize(lerp(V0, V0 - upAxis * dot(V0, upAxis) + upAxis * (leaning.x + leaning.y * pb.y), side * (1.0 - ink)));
+float3 n = normalize(N0 - back * slope.x - V1 * slope.y) * Parameters.TwoSidedSign;
 float2 plate = (slope + gr.xy * Skin.y * saturate(1.5 - path / 3.0)) * (1.0 - ink);              // the mirror's own: the relief without the grain (with it, the flank was salt and pepper)
-float3 nm = normalize(V0 - back * plate.x - V1 * plate.y) * Parameters.TwoSidedSign;
+float3 nm = normalize(N0 - back * plate.x - V1 * plate.y) * Parameters.TwoSidedSign;
 float3 loss = bt.tint(path);
 float mirror = surf.b * (1.0 - ink) * (1.0 - 0.22 * side);
 // the eye: e towards the tail and up, 1 at the iris's rim
@@ -150,7 +155,7 @@ float3 room = water * Sheen.z + float3(0.42, 0.86, 1.0) * (Mirror.y * gain * lam
 // The flank from above to below: the plates lean a little with the body's curve, so along the shoulder they find the lit water and the lamps,
 // under the scutes the dim water below. (With the plates bolt upright all over, the side was one flat grey.) And the lit water is not even:
 // waves break it into patches a hand wide that lie across the fish, and rows of scales return it unequally.
-float high = smoothstep(-0.105, 0.085, pb.y + 0.045 * dot(V0, up));
+float high = smoothstep(-0.105, 0.085, pb.y + 0.045 * dot(N0, up));
 float patches = smoothstep(0.30, 0.80, jk.n3(float3(WP.x * 0.055, WP.y * 0.055 + WP.z * 0.02, 5.0 + pm.y * 5.0))) - 0.42;
 float rowsOf = jk.n3(float3(pm.z * 34.0, pm.y * 150.0, 8.1)) - 0.5;
 room *= lerp(0.44, 1.50, high) * (1.0 + 1.0 * patches * high + 0.03 * rowsOf);
