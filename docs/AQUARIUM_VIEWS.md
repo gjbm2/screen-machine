@@ -14,9 +14,13 @@ tank, big tank, goldfish, cichlids, terrarium and penguins.
 **The screen IS the front glass of the tank (owner, 24 Dec 2026).** "We shouldn't show a PICTURE OF A TANK, the face of the screen should BE the
 front face of the tank." The tank's front pane and the TV's picture are the same rectangle, edge to edge: 1.65 x 0.93 m at life size. Nothing in front of or around the glass is ever
 drawn: no rim, frame, hood, stand, shelf, lamp hanging above, wall behind the tank or drawn green glass edge. What makes it a container is what is
-*behind* the glass: the end wall running back from the screen's edge, the back wall and its corners, the bed meeting the glass at the bottom, the
+*behind* the glass: the two end walls running back from the screen's edges, the back wall and its corners, the bed meeting the glass at the bottom, the
 underside of the water's surface along the top, and the lamps' light coming down through it. (An earlier reading, "a tank must be smaller than the TV for its walls
-to show", was wrong: from the room's eye the far end wall fills about a fifth of the picture's width.)
+to show", was wrong: see the next rule's numbers.)
+
+**Indoor tanks are seen by somebody standing in front of the screen, not from the room's centre (owner, 24 Dec 2026).** Each TV has its own eye: square to the middle of its glass, 1.5 m
+back, at a standing eye's 1.6 m (the TVs' middles hang at 1.665 m): `panes.panes(scale=1.0, eye_back=1.5, eye_drop=0.065, strength=0.0)`. In a tank 0.6 m deep both end walls then show alike, about 12 % of the
+picture each, the surface from below about 13 % and the bed about 10 %. (1.5 m is our choice; "standing in front of the screen" is the owner's.) Outdoor views keep the room's eye.
 
 **Outdoor views look out of a secret underwater house (owner, 23 Dec 2026).** The room is under the sea and the TV is its portal window: the reef, kelp
 forest and deep sea are seen from inside. Keep it light (owner): a hint of a window, not a piece of scenery.
