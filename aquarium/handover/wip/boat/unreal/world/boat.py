@@ -12,10 +12,11 @@ from pathlib import Path
 import numpy as np
 
 from aquarium.service import protocol as P
+from aquarium.service.world.shoal import Shoal
 
 ID, MESH = 70, "/Game/Aquarium/Mesh/boat"
 LENGTH_M, KEEL_M, BEAM_M = 5.6, 0.62, 0.95          # the beam is half of it
-ROOM_M = 0.35
+ROOM_M, TOUCH_M, PRESS_M_S = 0.35, 0.03, 1.3          # the water it wants about it; the least to the wood; how hard it presses a fish off
 DEPTH_M = (6.0, 6.6)                # behind the glass: at 8 m the water has taken all but a quarter of its contrast
 STAYS_S = (150.0, 420.0)
 RPS_MOST = 9.0                      # the propeller's; the record's amp is the share of it
@@ -91,22 +92,45 @@ class Boat:
         if self.state != LEAVING:
             self.yaw += dt * math.radians(0.5) * math.sin(0.21 * w.t)
         self.pos += self.v * dt * P.heading(self.yaw, 0.0)
-        self._solid(w.animals, dt)
+        self._solid(w, dt)
 
-    def _solid(self, a, dt: float) -> None:
-        """Nothing swims through it: what comes within ROOM_M of the wood is eased under it or aside, the harder the nearer, at a fish's own pace."""
-        i = np.flatnonzero(a.active & (a.pos[:, 1] > self.surface_y - 1.6))
-        d = a.pos[i] - self.pos
+    def wood(self, d: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """For points d (n, 3) from its middle: the way out of it across its length, and how far off the wood they are that way (inside: less than 0).
+        The hull is taken a little fuller than it is: half an ellipse in section, a point at the bow, a transom and the rudder at the stern."""
         nose = P.heading(self.yaw, 0.0)
         along = d @ nose
-        full = np.sqrt(np.clip(1 - (along / (0.5 * LENGTH_M + 0.3)) ** 2, 0, 1))           # how much of its section is there
+        full = np.where(along > 0, 1 - np.clip(along / 3.1, 0, 1) ** 3, np.clip((along + 3.15) / 0.5, 0, 1))
         out = d - along[:, None] * nose
-        out[:, 1] = np.minimum(out[:, 1], -0.05)
+        out[:, 1] = np.minimum(out[:, 1], -0.05)                          # never up
         r = np.linalg.norm(out, axis=1)
         out /= r[:, None]
-        wood = full / np.sqrt((np.hypot(out[:, 0], out[:, 2]) / BEAM_M) ** 2 + (out[:, 1] / KEEL_M) ** 2)          # its section: half an ellipse
-        push = np.clip((wood - r) / ROOM_M + 1, 0, 2) * (full > 0)
-        a.pos[i] += (0.45 * push ** 2 * dt)[:, None] * out
+        return out, np.where(full > 0, r - full / np.sqrt((np.hypot(out[:, 0], out[:, 2]) / BEAM_M) ** 2 + (out[:, 1] / KEEL_M) ** 2), np.inf)
+
+    def _solid(self, w, dt: float) -> None:
+        """Nothing swims through it. What comes within ROOM_M of the wood, nose and tail counted, is pressed off it, the harder the nearer; what
+        would touch it is put beside it. It has to be told to a fish's own place (base) and to a big school's (p): pos is made from them each tick."""
+        a = w.animals
+        i = np.flatnonzero(a.active & (a.pos[:, 1] > self.surface_y - 1.6))
+        i = i[((a.pos[i] - self.pos) ** 2).sum(1) < (0.5 * LENGTH_M + 1.6) ** 2]
+        if not len(i):
+            return
+        out, gap = self.wood(a.pos[i] - self.pos)
+        body = P.heading(a.yaw[i], a.pitch[i])
+        gap = gap - a.L[i] * (0.10 + 0.5 * np.abs((body * out).sum(1)))
+        by = np.maximum(PRESS_M_S * np.clip(1 - gap / ROOM_M, 0, 1) * dt, TOUCH_M - gap) * np.isfinite(gap)
+        k = by > 0
+        i, move = i[k], by[k, None] * out[k]
+        a.pos[i] += move
+        a.base[i] += move
+        for s in w.passes:
+            if isinstance(s, Shoal) and len(s.live):
+                s.p[s.live] = a.pos[s.i[s.live]]
+
+    def threat(self) -> np.ndarray:
+        """What a big school parts for (shoal.py _threats): its body, and how much room they give it, more when the engine runs."""
+        if self.state == AWAY:
+            return np.zeros((0, 9))
+        return np.r_[self.pos - [0, 0.3, 0], P.heading(self.yaw, 0.0), 0.5 * LENGTH_M, 0.9 + 0.9 * self.rps / RPS_MOST, 0.0][None]
 
     @property
     def headline(self) -> bool:

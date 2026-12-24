@@ -19,7 +19,7 @@ static TAutoConsoleVariable<int32> CVarWake(TEXT("sm.Wake"), 1, TEXT("0: a boat 
 
 static TAutoConsoleVariable<FString> CVarBoat(TEXT("sm.Wake.Boat"), TEXT(""), TEXT("x y yaw rps: a boat there (m into the scene, m to the right, degrees, propeller's turns a second) without the service, for tests; colons do for the spaces. Empty: none"));
 
-static constexpr int32 ParcelCount = 65536;		// a power of two; some 5000 a second at first and half that later, for 15 s; the oldest go first
+static constexpr int32 ParcelCount = 131072;		// a power of two; some 9000 a second at first and half that later; the oldest go first, after 20 s or more
 static constexpr int32 WashLevels = 5, WashSlices = 4, WashModes = 24;
 static constexpr int32 ShadeWidth = SMWake::WashWidth / 4, ShadeRows = SMWake::WashHeight / 4 + 1;
 static constexpr float MapM = 25.6f;			// SMWakeSample.ush
@@ -310,6 +310,8 @@ SMWake::FMoment SMWake::Move(float Dt, bool bJump)
 	M.Boils.Reset();
 	M.EmitCount = 0;
 	M.bHere = Helm.Boat.IsSet() && CVarWake.GetValueOnGameThread() > 0;
+	// a picture that stood still for some seconds goes on where it was: a wash that vanishes is seen. Only a boat that is somewhere else starts afresh
+	bJump = bJump && (Dt <= 0.f || Dt > 30.f || (M.bOn && M.bHere && FVector2f::Distance(Helm.Boat->At, M.At) > 3.f));
 	Helm.Gone = M.bHere ? 0.f : Helm.Gone + Dt;
 	if (!M.bHere && (!M.bOn || bJump || Helm.Gone > LingersFor || CVarWake.GetValueOnGameThread() <= 0))
 	{
@@ -383,7 +385,7 @@ SMWake::FMoment SMWake::Move(float Dt, bool bJump)
 		const FVector3f Push3(Helm.Normal(), Helm.Normal(), Helm.Normal());
 		M.JetGust = M.JetGust * (1.f - FMath::Min(All / 0.35f, 1.f)) + Push3 * FMath::Sqrt(2.f * All / 0.35f);
 		const float Settled = M.OnFor < 4.f ? 1.f : FMath::Max(0.5f, 1.f - (M.OnFor - 4.f) / 8.f);
-		Helm.Owed += 5200.f * FMath::Min(M.OnFor / 1.2f, 1.f) * Settled * FMath::Exp(Helm.Gust - 0.15f) * All;
+		Helm.Owed += 9000.f * FMath::Min(M.OnFor / 1.2f, 1.f) * Settled * FMath::Exp(Helm.Gust - 0.15f) * All;
 		M.EmitFrom = (M.EmitFrom + Helm.Last.EmitCount) % ParcelCount;
 		M.EmitCount = uint32(FMath::Clamp(FMath::FloorToInt(Helm.Owed), 0, 4096));
 		Helm.Owed -= FMath::FloorToFloat(Helm.Owed);

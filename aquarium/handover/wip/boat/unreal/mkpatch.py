@@ -2,7 +2,7 @@
 them; they are copied from here (apply.py)."""
 import subprocess,sys
 from pathlib import Path
-H=Path(__file__).resolve().parent; A,B=map(Path,sys.argv[1:3]); OWN={'SMWake.cpp','SMWake.h','SMWake.usf','SMWakeSample.ush','boat.hlsl','boat_move.hlsl','wash.hlsl','wash_move.hlsl','boat.py'}
+H=Path(__file__).resolve().parent; A,B=map(Path,sys.argv[1:3]); OWN={'SMWake.cpp','SMWake.h','SMWake.usf','SMWakeSample.ush','boat.hlsl','boat_move.hlsl','wash.hlsl','wash_move.hlsl','boat.py','test_boat.py'}
 out={'1-plugin.patch':'','2-materials.patch':'','3-world.patch':''}
 names=lambda R: {p.relative_to(R) for p in (R/'aquarium').rglob('*') if p.is_file() and '__pycache__' not in p.parts and p.suffix not in ('.rej','.orig')}
 for f in sorted(names(A)|names(B)):

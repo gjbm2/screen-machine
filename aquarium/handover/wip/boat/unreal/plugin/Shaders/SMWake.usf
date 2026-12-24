@@ -364,7 +364,7 @@ struct FParcel
 {
 	float4 At;			// in the trail's axes: along, to the right, up (m, over the calm surface); age (s; 0: none)
 	float4 Going;		// velocity; how much of it has gone at the surface, 0..1
-	float4 Kind;		// which size of bubble, weight, how far the jet has carried it, a number of its own
+	float4 Kind;		// which size of bubble, and in the fraction how long its lump lasts; weight; how far the jet has carried it; a number of its own
 };
 RWStructuredBuffer<FParcel> Parcels;
 RWTexture2D<uint> Splat;
@@ -381,7 +381,7 @@ float Side;								// 1: the viewer is to the trail's right, else -1
 float4 EddyWave[WASH_MODES];			// wave vector (1/m), its phase now
 float4 EddyWay[WASH_MODES];				// across it, unit; its wavenumber
 
-static const float Rise[4] = {0.012, 0.035, 0.10, 0.21}, Life[4] = {24, 14, 30, 30}, Bright[4] = {1.0, 0.9, 0.55, 0.5};
+static const float Rise[4] = {0.012, 0.035, 0.10, 0.21}, Life[4] = {13, 10, 30, 30}, Bright[4] = {1.0, 0.9, 0.55, 0.5};
 
 uint Pcg(inout uint S)
 {
@@ -411,17 +411,19 @@ FParcel Thrown(uint I)
 	const bool Tip = What < 0.22, Hub = What > 0.93;				// the vortices off the blades' tips and off the hub; the rest from all over the blades
 	const float Then = Turn - 2 * PI * Rps * Since;
 	const float A = floor(Random(S) * 3) * (2 * PI / 3) - Then + (Tip ? 0.05 : 0.4) * G0.x;
-	const float R = 0.19 * (Tip ? 0.99 + 0.02 * G0.y : Hub ? 0.15 : sqrt(lerp(0.12, 1, Random(S))));
+	const float R = 0.19 * (Tip ? 0.99 + 0.02 * G0.y : Hub ? 0.15 : 0.42 * sqrt(lerp(0.02, 1, Random(S))));		// it leaves narrow, and widens (Fan)
 	// Fuehrer and Roemisch: 1.59 n D sqrt(Kt) behind a propeller that holds a boat fast; the boat's own way takes from it
-	const float Jet = max(0.357 * Rps - 1.1 * Speed, 0.45) * (1.12 - 0.35 * R / 0.19), Swirl = 0.22 * Jet;
+	const float Jet = max(0.357 * Rps - 1.1 * Speed, 0.45) * (1.12 - 0.35 * R / 0.19), Swirl = 0.22 * Jet, Fan = Tip ? 0 : 0.33 * Jet;
 	Out.At = float4(dot(BoatAt - TrailAt, TrailAhead) + SM_BOAT_SHAFT.x - 0.05 - Jet * Since, R * cos(A), SM_BOAT_SHAFT.y + R * sin(A) + Ride[0].x + SM_BOAT_SHAFT.x * Ride[0].z, 1e-3 + Since);
-	Out.Going = float4(-Jet, -Swirl * sin(A) * R / 0.19, Swirl * cos(A) * R / 0.19 - 0.13 * Jet, 0);
+	Out.Going = float4(-Jet, (Fan * cos(A) - Swirl * sin(A)) * R / 0.19, (Fan * sin(A) + Swirl * cos(A)) * R / 0.19 - 0.13 * Jet, 0);
 	Out.Going.xyz += (Tip ? 0.01 : 0.03) * Jet * float3(G0.y, G1) + 0.10 * Jet * JetGust;
 	const float K = Random(S);
 	// the blades shed their bubbles in clumps, 20 and 50 cm apart in the jet: the eddies draw them out into the folds one sees
-	const float Clump = Tip ? 0.8 : max(1 + 0.7 * sin(0.61 * Then + A) + 0.8 * sin(1.37 * Then - 2 * A), 0.05);
-	Out.Kind = float4(Tip || K < 0.52 ? 0 : K < 0.80 ? 1 : K < 0.93 ? 2 : 3, (0.5 + Random(S)) * Clump, 0, Random(S) * (Tip ? 0.4 : 1));
-	if (Out.Kind.x == 3)
+	const float Clump = Tip ? 0.6 : max(1 + 0.7 * sin(0.61 * Then + A) + 0.8 * sin(1.37 * Then - 2 * A), 0.05);
+	// lumps of a metre or three last long or go soon: the trail opens unevenly
+	const float Lasts = clamp(0.5 + 0.30 * sin(0.23 * Then) + 0.24 * sin(0.07 * Then + 1) + 0.16 * sin(0.61 * Then + A + 1) + 0.06 * G1.y, 0, 0.98);
+	Out.Kind = float4((Tip || K < 0.52 ? 0 : K < 0.80 ? 1 : K < 0.93 ? 2 : 3) + Lasts, (0.5 + Random(S)) * Clump, Jet * Since, Random(S) * (Tip ? 0.08 : 1));
+	if (Out.Kind.x >= 3)
 	{
 		Out.Going.xyz += 0.25 * Jet * float3(Gauss(S), Gauss(S).x);	// single bubbles fly out of the cloud
 	}
@@ -458,7 +460,7 @@ void ParcelsCS(uint Id : SV_DispatchThreadID)
 		All += W * W;
 		Eddy += EddyWay[M].xyz * (W * sin(dot(EddyWave[M].xyz, P.At.xyz + float3(0.55 * P.Kind.z, 0, 0)) + EddyWave[M].w));
 	}
-	Eddy *= (0.90 * V + 0.025) * min(Age / 0.12, 1) * 1.41 / sqrt(All);
+	Eddy *= (0.90 * V + 0.025) * min(0.12 + P.Kind.z / 0.55, 1) * 1.41 / sqrt(All);		// they grow along the jet, as its rim tears: it leaves the blades as a cone
 	P.At.xyz += (P.Going.xyz + Eddy + float3(0, 0, Rise[Kind] * min(Age / 0.5, 1))) * Dt;
 	P.Kind.z -= P.Going.x * Dt;
 	if (P.At.z > -0.03)
@@ -468,7 +470,8 @@ void ParcelsCS(uint Id : SV_DispatchThreadID)
 		P.Going.z = -0.5 * abs(P.Going.z);
 		P.Going.w += Kind >= 2 ? 0.25 : 0.02;
 	}
-	if (Age > 1.2 * Life[Kind] || P.Going.w >= 1)
+	const float Lasting = Life[Kind] * 0.12 * exp(2.6 * frac(P.Kind.x));
+	if (Age > 2 * Lasting || P.Going.w >= 1)
 	{
 		P.At.w = 0;
 	}
@@ -478,9 +481,10 @@ void ParcelsCS(uint Id : SV_DispatchThreadID)
 		return;
 	}
 	const float Own = P.Kind.w;
-	const bool Small = Own < 0.35;
-	const float Wide = 1.3 * (Kind == 3 ? 0.008 : Small ? 0.012 + 0.016 * sqrt(Age) : 0.020 + 0.030 * sqrt(Age));
-	float Amount = 0.0011 * P.Kind.y * exp(-Age / Life[Kind]) * (1 - P.Going.w) * Bright[Kind] * min(Age / (Small ? 0.05 : 0.14), 1) * (Kind == 3 ? 0.12 : Small ? 0.32 : 1.35);
+	// from fine shreds to rolls, many small ones and few big; and nothing is white at the blades: each comes up over a stretch of its own
+	const float Size1 = 0.4 * pow(6, pow(Own, 1.8)), Wide = 1.3 * (Kind == 3 ? 0.008 : (0.018 + 0.015 * sqrt(Age)) * Size1 * (Own < 0.08 ? 1.7 : 1));
+	const float Up = smoothstep(0, Own < 0.08 ? 0.20 : 0.35 + 0.85 * frac(Own * 131.7), P.Kind.z);
+	float Amount = 0.00085 * P.Kind.y * exp(-Age / Lasting) * (1 - P.Going.w) * Bright[Kind] * Up * (Kind == 3 ? 0.12 : 1.024 * pow(Size1, 1.7));
 	// one level and one slice each, chosen by its own number: it is one of thousands, and nobody sees it change from one to the next
 	const uint Level = uint(clamp(floor(log2(Wide / WASH_PIXEL) + frac(Own * 7919)), 0, WASH_LEVELS - 1));
 	const int Slice = int(clamp(floor(-Side * P.At.y / WASH_DEEP + 0.5 * WASH_SLICES - 0.5 + Own), 0, WASH_SLICES - 1));

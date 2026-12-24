@@ -12,6 +12,7 @@ What is proven and what is not: "Checked so far".
 | `shaders/`, `2-materials.patch` | the hull, the wash's sheet, the fine sea round the boat; hooks in `surface.hlsl`, `surface_move.hlsl`, `sun_light.hlsl`, `water_volume.hlsl`; level, import |
 | `world/boat.py`, `3-world.patch` | when it comes and what it does; the fish |
 | `python/boat_export.py` | the hull as `boat.glb` (9.5 MB, 75,000 triangles, 4096x2048 paint; our own work). Not in git: it takes a second to make |
+| `mkrun.py`, `session.sh`, `engine.sh` + `engine.py`, `engine_record.py`, `same.py`, `steptime.py`, `quiet.py` | the round in a project of its own (below) |
 | `check_wake.py` | the shader's arithmetic in numpy against the approved model. **Run, passes** |
 | `shadercheck.py`, `apply.py` | all shaders through dxc in a patched copy (passes); making that copy (run) |
 
@@ -22,12 +23,14 @@ What is proven and what is not: "Checked so far".
    there, too coarse for a waterline, so a second sheet with 4 cm cells lies about the boat. The boat's torn double and the wash's are found in `surface` by following the mirrored ray to the hull's formula.
 3. **Light. `SMSeaCaustic.usf` is not touched, on purpose:** its map repeats every 8 m, so a boat drawn into it would throw ghost shadows and ghost wakes on the front
    reef. Instead the hull casts the engine's own shadow (on the reef and in the beams), the wake's gathering of light is a factor in `sun_light`, and `water_volume` darkens the water under the hull.
-4. **Wash** (new, 24 Dec; `../churn.md`). Up to 65,536 parcels of bubbles in a jet of true speed (3.2 m/s at 9 turns a second) with its own eddies and the blades' tip vortices; dropped into four slices across the trail
+4. **Wash** (new, 24 Dec; `../churn.md`). Up to 131,072 parcels of bubbles in a jet of true speed (3.2 m/s at 9 turns a second) with its own eddies and the blades' tip vortices; dropped into four slices across the trail
    (2048 x 192, 1.4 cm), the sun's way down through them worked out, then laid over each other into one picture that hangs in the plane of the trail, 0.25 m nearer than the shaft. The same arithmetic as `../wash.py`.
    What hangs under each spot of the surface goes into the wave map's second slice: `sun_light` dims beams and the bright net on the sand under it.
 5. **Hull.** A pool of one, like the anemones: it adds no animal to the cast, so nobody's dice change. The material makes it ride and turns the propeller.
 6. **World.** `Boat` is one of `settled.py`'s list; without `boat.json` it is nobody. Every 90 to 240 minutes by day, never in a strong breeze, and only where the keel has room, 6.0 to 6.6 m behind the glass (at 8 m the water leaves a quarter of its contrast and the hull melts into the ceiling; nearer than 6 the waterline leaves the top of the picture). It glides in from out of sight (30 to 90 s), lies there 2.5 to 7 minutes,
-   starts, is gone 15 to 25 s later. Fish take fright by distance alone: a shape overhead counts little, the engine more. This near, fish do gather under it (70 to 130 within 1.5 m in the rehearsal) and 30 to 40 bolt when the engine starts. It is solid to them: `_solid` eases aside whatever comes within 35 cm of the wood.
+   starts, is gone 15 to 25 s later. Fish take fright by distance alone: a shape overhead counts little, the engine more. This near, fish do gather under it (70 to 130 within 1.5 m in the rehearsal) and 30 to 40 bolt when the engine starts. It is solid to them: `_solid` presses off whatever comes within 35 cm of the wood, nose and tail counted, and puts beside it what would touch it.
+   **It has to write to `base` (and to a big school's own `p`)**: `pos` is made from them again each tick, so a push on `pos` alone was forgotten, and a fish came to 2 cm from the keel (24 Dec). A big school also parts for it as it does for a shark (`shoal.py _threats`).
+7. **A picture that stands still for some seconds goes on where it was** (SMWake.cpp, `Move`): any gap over half a second used to throw the wake and the wash away, and the driver does stand still here. Only time running back, 30 s missing or a boat over 3 m from where it was starts afresh.
 
 ## Checked so far
 **Done and passed, 24 Dec**
@@ -63,8 +66,16 @@ Too dear? In this order: 2048 paint, `SM_BoatSea` at 6 cm, half as many parcels,
 - **The world part**: `rehearse.py`: without `boat.json` every message of 40 s must be the same as before; with it, a whole visit.
 - **Not without it**: importing the hull, building the materials, placing the level again. `sun_light` and `water_volume` are read by everything lit, and the reef has to be looked at again after them.
 
+## The round in a project of its own (24 Dec, the lead's order)
+`unreal/AquariumBoat` in the workspace: a real copy of Aquarium/Content (no links), with its own `work/` (scene.json, import stamps, textures made, session log). `G` holds `tree2` (the patched copy) and `run`.
+1. `python mkrun.py G`: `run` = `tree2` with every tool pointed at AquariumBoat, and the encoder's patience at 90 s for today's driver. Never make patches from `run`.
+2. `unreal_build --project AquariumBoat` in `run`; the hull `boat.glb` lies in `AquariumBoat/work/`.
+3. `./session.sh RUN import "materials water,sun,boat,instances" level`: an editor session of its own on the P4000, 4 to 6 minutes, ended when done. **`instances` is needed**, or the hull wears the grey grid.
+4. `engine_record.py SCENE visit.pkl` (one visit as the service sends it), then `./engine.sh RUN visit.pkl NAME win=devtest-l from=3 secs=29`: the engine as it runs live, its video in `AquariumBoat/out/NAME.h265`. `shots=..` takes stills, but each stops the picture for 2 to 4 s; `bench=1` turns sm.Wake off and on, five times each.
+Both scripts wait for the shared session's lock between two of its jobs, for a quiet house, and refuse if the card is over 5.2 GB. The copy, the session and an engine each fitted beside the resident session (6.9 of 8.2 GB at most).
+
 ## Order of the round
-shadercheck, C++, warp run, then in the session: textures and meshes (`boat`, `SM_BoatSea`), materials `boat`, `water`, `sun`, the level; a still at rest beside the offline one; under way; the bench;
+shadercheck, C++, warp run, then in the session: textures and meshes (`boat`, `SM_BoatSea`), materials `water,sun,boat,instances`, the level; a still at rest beside the offline one; under way; the bench;
 then the world part (`boat.json` beside `reef.json` switches it on: without the file nothing comes) and `/api/v1/event` `boat`.
 
 ## Look at first

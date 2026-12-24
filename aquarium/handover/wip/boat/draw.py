@@ -412,7 +412,7 @@ def draw(sea,wk,b,ms,t,W,spp,show,wash,win,raw=False):
     img=img+LUT['sun']*S*TINT
     if wash is not None:
         import wash as WA
-        P,TR=wash['pic'],wash['trail']; o=wash_layers(P,TR,WA.FROM,WA.PIXEL,W,H,eye,ll,lr,ul,SURF)       # direct, mirrored: cover, sun, sky, way
+        P,TR=wash['pic'],wash['trail']; o=wash_layers(P,TR,WA.FROM,WA.PIXEL,W,H,eye,ll,lr,ul,SURF,(b.x-TR[0])*TR[2]+(b.y-TR[1])*TR[3]+WA.HUB[0])       # direct, mirrored: cover, sun, sky, way
         gz_=ll[2]+(ul[2]-ll[2])*(1-(np.arange(H)+0.5)/H); hor=int((gz_-eye[2]>0.01).sum()); yy,xx=np.mgrid[0:hor,0:W].astype(np.float32); off=clk('shift',surface_shift,G1,g1,eye,ll,lr,ul,W,H,hor)
         m=np.zeros((H,W,3),np.float32)
         for k in range(3): m[:hor,:,k]=map_coordinates(o[:hor,:,4+k],[yy+off[0],xx+off[1]],order=1,mode='nearest')*off[2]
@@ -428,7 +428,7 @@ def under(W,H,eye,ll,lr,ul,K,B,show,wash=None):
     X=X+SUN[0]*Z;Y=Y+SUN[1]*Z; q=map_coordinates(_O,[(X*B[2]+Y*B[3]+5)*4,np.abs(-X*B[3]+Y*B[2])*4,np.clip(Z,0,3.7)*5],order=1,mode='constant'); return ((1-0.9*np.where(t<40,q,0))*np.where(t<40,under_bubbles(X+B[0],Y+B[1],wash),1))[...,None]
 LSUN=np.array((0.74,0.99,1.09))*np.array((1.0,0.94,0.85));LSKY=np.array((0.08,0.21,0.26))         # SMWakeSample.ush SMWashLight
 @njit(**F)
-def wash_layers(P,TR,FR,px,W,H,eye,ll,lr,ul,surf):
+def wash_layers(P,TR,FR,px,W,H,eye,ll,lr,ul,surf,stern):
     """The sheet that the wash hangs in (TR: a point of it, its way), seen straight and in the level mirror over it."""
     o=np.zeros((H,W,8),np.float32); ax,ay=TR[2],TR[3]; nx,ny=-ay,ax
     if nx>0: nx,ny=-nx,-ny
@@ -443,7 +443,8 @@ def wash_layers(P,TR,FR,px,W,H,eye,ll,lr,ul,surf):
                 z=-Z if m else Z; v=(FR[1]-z)/px-0.5; o[i,j,4*m+3]=l
                 if u<0 or v<0 or u>=w_-1 or v>=h_-1: continue
                 a=int(u);b=int(v);p=u-a;q=v-b
-                for k in range(3): o[i,j,4*m+k]=(P[b,a,k]*(1-p)+P[b,a+1,k]*p)*(1-q)+(P[b+1,a,k]*(1-p)+P[b+1,a+1,k]*p)*q
+                e=min(max((stern-0.1-(u+0.5)*px-FR[0])/0.9,0.0),1.0) if m else 1.0; e=e*e*(3-2*e)          # its double comes up behind the stern, not on a line
+                for k in range(3): o[i,j,4*m+k]=e*((P[b,a,k]*(1-p)+P[b,a+1,k]*p)*(1-q)+(P[b+1,a,k]*(1-p)+P[b+1,a+1,k]*p)*q)
     return o
 def under_bubbles(x,y,wash):
     """The share of the sun that comes through the wash above (x, y): sun_light.hlsl."""

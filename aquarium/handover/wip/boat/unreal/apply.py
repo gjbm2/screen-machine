@@ -1,4 +1,4 @@
-"""Put the boat into a copy of the tree (default) or the working tree, for whoever does the round. Nothing here has been compiled.
+"""Put the boat into a copy of the tree (default) or the working tree, for whoever does the round. It builds and runs in a project of its own (PLAN.md).
 
     python apply.py --to DIR        # a copy of aquarium/ is made in DIR and patched there: what to build from while it is not decided
     python apply.py --working-tree  # the real one; only the lead"""
@@ -17,4 +17,4 @@ A=R/'aquarium'; pl=A/'unreal/Plugins/SMAquarium'
 for f in (H/'plugin/Source').iterdir(): shutil.copy(f,pl/'Source/SMAquarium/Private'/f.name)
 for f in (H/'plugin/Shaders').iterdir(): shutil.copy(f,pl/'Shaders/Private'/f.name)
 for f in (H/'shaders').iterdir(): shutil.copy(f,A/'unreal/Shaders'/f.name)
-shutil.copy(H/'world/boat.py',A/'service/world/boat.py'); print('in',R)
+shutil.copy(H/'world/boat.py',A/'service/world/boat.py'); shutil.copy(H/'world/test_boat.py',A/'service/tests/test_boat.py'); print('in',R)

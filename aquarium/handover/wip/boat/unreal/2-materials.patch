@@ -108,7 +108,7 @@
 +    c = g.sea("skin", ("boat",), look, ("Move", "Wake"),
 +              {**g.place(), "UV": g.node("TextureCoordinate"), "VC": vc, "BaseTex": g.texture("BaseTex", WHITE),
 +               "NormalTex": g.texture("NormalTex", FLAT, "NORMAL"), "OrmTex": g.texture("OrmTex", WHITE, "LINEAR_COLOR"),
-+               "S0": g.mpc("Surge0"), "Phase": g.swell(), "Bright": g.vector("Bright", (1.0, 0.0, 0, 0))}, 3,
++               "S0": g.mpc("Surge0"), "Phase": g.swell(), "Bright": g.vector("Bright", (0.4, 0.0, 0, 0))}, 3,
 +              [("Nrm", 3), ("Rough", 1), ("Spec", 1), ("Ao", 1), ("Glow", 3)])
 +    for out, prop in (("return", "BASE_COLOR"), ("Nrm", "NORMAL"), ("Rough", "ROUGHNESS"), ("Spec", "SPECULAR"), ("Ao", "AMBIENT_OCCLUSION"),
 +                      ("Glow", "EMISSIVE_COLOR")):
@@ -233,7 +233,7 @@
  // How steep the waves are now, mean square, 1 = in a wind of 7 m/s; near 0 in a calm: a clear mirror with the reef in it, and a sharp window.
  // (SMSea.usf puts it there. Read here and not in SMSeaSample.ush: a change to that file makes every material of the reef compile again.)
  float rough = SeaMove.Load(int4(1, 0, 2, 0)).a;
-@@ -32,6 +38,28 @@
+@@ -32,6 +38,30 @@
  // a facet lying nearly flat along the view shows the lit water far off, one that leans to us the dark below: that is what draws the waves
  float down = smoothstep(0.02, 0.62, -r.z);
  float3 mirror = lerp(aq.veil(r) * @MIRROR@ * lerp(2.5, 0.2, sqrt(down)), reef, T);
@@ -247,7 +247,9 @@
 +	float way = dot(td.xy, across), t = (dot(boat.TrailAt - from.xy, across) + SM_WASH_FORE) / (abs(way) > 1e-4 ? way : 1e-4);
 +	if (t > 0 && t < 14) {
 +		float3 at = from + td * t;
-+		float3 wash = SMWashAt(SeaWash, SeaWashSampler, float2(dot(at.xy - boat.TrailAt, boat.TrailAhead), at.z), 1);
++		float along = dot(at.xy - boat.TrailAt, boat.TrailAhead);
++		float3 wash = SMWashAt(SeaWash, SeaWashSampler, float2(along, at.z), 1);
++		wash *= smoothstep(0.1, 1.0, dot(boat.At - boat.TrailAt, boat.TrailAhead) + SM_BOAT_SHAFT.x - along);          // its double comes up behind the stern, not on a line
 +		mirror = lerp(mirror, lerp(aq.veil(td), SMWashLight(wash, SunColor.rgb * Sun.w, Sky.rgb * Sky.w), exp(-float3(@SIGMA@) * t)), 0.8 * wash.x);
 +	}
 +	if (boat.Here > 0) {

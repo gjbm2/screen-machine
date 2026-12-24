@@ -1,5 +1,5 @@
 """The boat's passes in the engine itself, on the empty map, beside the same arithmetic off the card (wip/boat/wash.py). From the patched copy, built to
-AquariumDev:   PYTHONPATH=DIR python boat_check.py DIR [seconds] [card]     Without "card" Windows' software renderer draws: no graphics card, no lock."""
+AquariumBoat (mkrun.py):   PYTHONPATH=DIR python boat_check.py DIR [seconds] [card]     Without "card" Windows' software renderer draws: no graphics card, no lock."""
 import sys
 from pathlib import Path
 import numpy as np
@@ -10,7 +10,7 @@ from aquarium.tools.common import renders,win
 secs=float(sys.argv[2]) if len(sys.argv)>2 else 5; card='card' in sys.argv; out=renders()/'sea'/'boat'; out.mkdir(parents=True,exist_ok=True)
 for f in out.glob('*.bin'): f.unlink()
 S.ADAPTER=1
-log=S.engine('AquariumDev',[f'sm.Sea.Dump {win(out)} 60 0.033333 {round(secs*30)} last','quit'],['sm.Wake.Boat=6.1:5:84:9'],[],'boat',card)
+log=S.engine('AquariumBoat',[f'sm.Sea.Dump {win(out)} 60 0.033333 {round(secs*30)} last','quit'],['sm.Wake.Boat=6.1:5:84:9'],[],'boat',card)
 for l in log.splitlines():
     if 'SM.Wake' in l or 'SMWake' in l or 'Assertion' in l or 'Unable to' in l: print('  ',l[-300:])
 k=np.fromfile(out/'wake.bin',np.float16).astype(np.float32).reshape(3,256,256,4); w=np.fromfile(out/'wash.bin',np.float16).astype(np.float32).reshape(192,2048,4)
