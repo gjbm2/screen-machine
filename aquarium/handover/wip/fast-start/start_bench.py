@@ -19,6 +19,7 @@ import json
 import os
 import pickle
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -33,8 +34,12 @@ import numpy as np  # noqa: E402
 from aquarium.service import config, protocol as P, views  # noqa: E402
 from aquarium.tools.common import win, workspace  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).parent))
+import slot_lean  # noqa: E402  (beside this file)
+
 COPY = workspace() / "unreal" / "FastStart"
 OUT = COPY / "bench"
+LIVE = workspace() / "unreal" / "Live_b"          # only read
 PORT = 18708
 CVARS = ["sm.OneFamily=1", "r.AllowOcclusionQueries=0", "r.RDG.Validation=0"]       # as deployments/finsbury/services/sm-aquarium.env
 SHOT_AT = 25.0                              # seconds of world time after the state link is up
@@ -117,6 +122,17 @@ class Run:
             d["DisableEnginePluginsByDefault"] = True
             d["Plugins"] = [{"Name": n, "Enabled": True} for n in self.v["plugins"]]
         (COPY / "Aquarium.uproject").write_text(json.dumps(d, indent="\t") + "\n")
+        (COPY / "Config").mkdir(exist_ok=True)
+        for f in (LIVE / "Config").iterdir():               # the live slot's settings, and the variant's after them
+            shutil.copyfile(f, COPY / "Config" / f.name)
+        for f in (COPY / "Config").iterdir():
+            if not (LIVE / "Config" / f.name).exists():
+                f.unlink()
+        for name, lines in self.v.get("ini", {}).items():
+            with (COPY / "Config" / name).open("a") as f:
+                f.write("\n; faster start (aquarium/handover/wip/fast-start)\n" + "\n".join(lines) + "\n")
+        if self.v.get("lean"):                              # what publish would do to a slot
+            slot_lean.apply(COPY)
         drop = self.v.get("drop", [])
         return [a for a in argv if a not in drop] + [f"-AbsLog={win(OUT)}\\{self.name}.log"] + self.v.get("add", [])
 
@@ -172,8 +188,12 @@ class Run:
 
     async def setup(self) -> None:
         own = dict(c.split("=", 1) for c in CVARS)
-        for name, value in {**config.quality()["laptop"], **own}.items():
-            await self.ask("cvar", name=name, value=str(value))
+        asks = [self.ask("cvar", name=name, value=str(value)) for name, value in {**config.quality()["laptop"], **own}.items()]
+        if self.v.get("at_once"):                           # one frame for all of them instead of one each
+            await asyncio.gather(*asks)
+        else:
+            for a in asks:
+                await a
         await self.ask("species", list=self.d["species"])
         self.mark("species")
         self.set_up.set()

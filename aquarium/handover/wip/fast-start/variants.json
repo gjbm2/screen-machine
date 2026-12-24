@@ -4,13 +4,20 @@
   "plugins": [
    "SMAquarium"
   ],
-  "add": [
-   "-ini:Input:[/Script/Engine.InputSettings]:DefaultPlayerInputClass=/Script/Engine.PlayerInput,[/Script/Engine.InputSettings]:DefaultInputComponentClass=/Script/Engine.InputComponent"
-  ]
+  "ini": {
+   "DefaultInput.ini": [
+    "[/Script/Engine.InputSettings]",
+    "DefaultPlayerInputClass=/Script/Engine.PlayerInput",
+    "DefaultInputComponentClass=/Script/Engine.InputComponent"
+   ]
+  }
  },
- "own_noinput": {
-  "plugins": [
-   "SMAquarium"
-  ]
+ "after": {
+  "lean": true,
+  "add": [
+   "-notraceserver",
+   "-DDC=(ZenLocal)"
+  ],
+  "at_once": true
  }
 }
