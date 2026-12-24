@@ -152,3 +152,4 @@ def test_nobody_is_given_a_place_in_an_anemone(reef, monkeypatch):
     assert f.nooks and f.meals and f.beds
     places = [*(w.brain.places[g] for g in f.nooks), *f.nooks.values(), *(m["mouth"] for m in f.meals.values()), *f.beds.values()]
     assert not f._stung(np.vstack(places), 0.0).any()
+    assert all((~t).any() for t in w.brain.taken.values())    # a cloud without a free place stops the world

@@ -1,6 +1,6 @@
 diff -ru a/aquarium/service/world/brain.py b/aquarium/service/world/brain.py
---- a/aquarium/service/world/brain.py	2026-12-24 01:12:18.134719759 +0000
-+++ b/aquarium/service/world/brain.py	2026-12-24 01:12:18.134719759 +0000
+--- a/aquarium/service/world/brain.py	2026-12-24 01:32:52.561620252 +0000
++++ b/aquarium/service/world/brain.py	2026-12-24 01:32:52.561620252 +0000
 @@ -271,7 +271,7 @@
          self._bout(i, s)
  
@@ -11,8 +11,8 @@ diff -ru a/aquarium/service/world/brain.py b/aquarium/service/world/brain.py
  
      def _bout(self, i, s) -> None:
 diff -ru a/aquarium/service/world/features.py b/aquarium/service/world/features.py
---- a/aquarium/service/world/features.py	2026-12-24 01:12:18.134719759 +0000
-+++ b/aquarium/service/world/features.py	2026-12-24 01:12:18.134719759 +0000
+--- a/aquarium/service/world/features.py	2026-12-24 01:32:52.551620446 +0000
++++ b/aquarium/service/world/features.py	2026-12-24 01:32:52.551620446 +0000
 @@ -8,6 +8,8 @@
    place of its own, and they come out one at a time.
  - Grazers (parrotfish): from boulder to boulder, head down for a run of bites on each; now and then a wrasse trails one.
@@ -34,9 +34,9 @@ diff -ru a/aquarium/service/world/features.py b/aquarium/service/world/features.
 +FREE, OWNER, GRAZER, LODGER, SHOAL, LOOKER = range(6)
 +RUSH_S = (240.0, 600.0)                     # GUESS: a colony rushes at somebody no more often than this
  AT_EASE = brain.HOLD, brain.ROAM
+ SPARE = 2                                   # places more than fish, always: the brain moves them about among the free ones
  ROOM_M = {"dascyllus": 0.4, "chromis": 0.7}       # how far from the edge of the picture they get a coral, if that window has such
- HEADS = {"dascyllus": 1, "chromis": 4}      # how many heads a group has at most
-@@ -87,6 +94,12 @@
+@@ -88,6 +95,12 @@
          self.wary: dict[int, float] = {}
          self.used: list[np.ndarray] = []                    # the heads that have been given away
          self.lodged, self.lodged_in = np.zeros((0, 3)), []  # places under roofs that are taken, and the window of each group there
@@ -49,7 +49,7 @@ diff -ru a/aquarium/service/world/features.py b/aquarium/service/world/features.
          self.wrasses = w.cast.slots("wrasse")
          if not self.c.n:
              return
-@@ -122,8 +135,27 @@
+@@ -123,8 +136,27 @@
              return self.dens[g]
          if s["name"] in GRAZERS:
              return self._beat(s, i)
@@ -77,7 +77,7 @@ diff -ru a/aquarium/service/world/features.py b/aquarium/service/world/features.
      def _stung(self, p: np.ndarray, room) -> np.ndarray:
          """Which of p are in an anemone's tentacles, or within ``room`` metres of them: the clownfish's place, nobody else's."""
          an = getattr(self.w, "anemones", None)
-@@ -366,6 +398,13 @@
+@@ -367,6 +399,13 @@
                  if meals and len(np.unique(meals["head"])) >= 3:
                      self.meals[g], self.role[i] = meals, GRAZER
          self.owners = np.flatnonzero(self.role == OWNER)
@@ -91,7 +91,7 @@ diff -ru a/aquarium/service/world/features.py b/aquarium/service/world/features.
          log.info("the corals: %d places, %d groups live by them", self.c.n, len(self.used) + len(self.meals))
  
      # ------------------------------------------------------------------ decisions (brain.decide)
-@@ -376,7 +415,7 @@
+@@ -377,7 +416,7 @@
              return self._trail(i, s)
          if r == FREE or self.w.night.dark[i] or not np.isinf(self.w.brain.guest_until[i]):
              return False
@@ -100,7 +100,7 @@ diff -ru a/aquarium/service/world/features.py b/aquarium/service/world/features.
  
      # ---- the cloud and its coral
      def owns(self, g: int) -> bool:
-@@ -426,6 +465,8 @@
+@@ -427,6 +466,8 @@
              self.visit[i] = False
              b._hold(i, a.base[i].copy(), rng.uniform(1.5, 7), a.yaw[i] + rng.normal(0, 0.5))
              return True
@@ -109,7 +109,7 @@ diff -ru a/aquarium/service/world/features.py b/aquarium/service/world/features.
          if b.mode[i] in AT_EASE and self._passes_by(i):
              return False
          if b.mode[i] not in AT_EASE or b.peek[i] or rng.random() > (0.07 if s["name"] == "dascyllus" else 0.025):
-@@ -437,6 +478,36 @@
+@@ -438,6 +479,36 @@
          self.visit[i] = True
          return True
  
@@ -146,7 +146,7 @@ diff -ru a/aquarium/service/world/features.py b/aquarium/service/world/features.
      def grouper_out(self, i: int) -> None:
          """A grouper comes out from under its table: the cloud next to it goes in."""
          w, b, a = self.w, self.w.brain, self.w.animals
-@@ -633,58 +704,108 @@
+@@ -635,58 +706,108 @@
          self.trail[j] = -1
          return False
  

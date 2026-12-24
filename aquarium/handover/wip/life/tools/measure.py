@@ -36,8 +36,8 @@ for n in range(secs*60):
     k=np.flatnonzero(par&see); row['feed']=int(np.isin(now[k],[FEED]).sum())
     k=np.flatnonzero(und&see)
     if len(k):
-        o=a.pos[k][:,None]-C.at[tb]; al=(o*C.up[tb]).sum(-1); rad=np.linalg.norm(o-al[...,None]*C.up[tb],axis=-1)
-        row['under']=int(((rad<1.1*C.R[tb])&(al<.85*C.H[tb])&(al>-.6*C.H[tb]-.2)).any(1).sum())
+        L=a.L[k]; up=np.linspace(0,.65,9)[:,None]; q=a.pos[k]+(.33*L+up)[...,None]*[0,1.,0]      # rock or coral over its back, not far up
+        row['under']=int((w.terrain.distance(q.reshape(-1,3)).reshape(9,-1)<.09).any(0).sum())
     row['hide']=int((np.isin(now,[HIDE])&see).sum())
     P=np.flatnonzero(par&a.active); dd=np.linalg.norm(a.pos[wr][:,None]-a.pos[P],axis=-1).min(1)<.55
     trailing[wr]=np.where(dd,trailing[wr]+.5,0); trails+=int((see[wr]&(trailing[wr]==6)).sum()); row['trail']=int((see[wr]&(trailing[wr]>=3)).sum())

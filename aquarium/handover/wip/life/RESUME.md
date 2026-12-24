@@ -10,11 +10,12 @@ anemones' rows too, without which the world tests fail on the new reef with or w
 What and why: `reef-life-draft.md`. Nothing is timed for the viewer: a colony goes in for a hunter it can see and that comes nearer than it likes; no limit across colonies.
 
 ## Done / next
-- [x] 4 feature tests pass
-- [x] `tools/drops.py`, seeds 1 and 2, ten shark passes: nine drops, each with its shark in that window's picture at the moment (a colony now gets a coral 0.7 m or more inside the picture; distance is judged at the coral)
-- [x] 38 of 40 world, night and anemone tests on the new reef (version before the last two edits); the two that fail are the speed checks, on a busy machine: compare `ab_base.txt` and `ab_tree.txt`
-- [ ] the same tests on the last version (`tools/safe.py` before/after), [ ] clips of both windows (an earlier version watched: the drop, the grazing, the grouper's look and the snappers looked right; humbugs lowered since)
-- [ ] measure.py before/after, [ ] 4 to 6: `test_features_more.py`, clip, patch, [ ] animals list
+Running since 01:32 in the working copy: `laneA.sh` (feature tests to `tf.txt`, then world, night, anemone tests to `tw_tree.txt`), `laneB.sh` (20 seeds started: `starts.txt`; drops: `out_drops_*`; before/after: `me_old*`, `me_new*`; tests of 4 to 6: `tf456.txt`).
+- [x] clips of both windows watched (`clips/left_123.mp4`, `clips/right_123.mp4`, before the humbugs moved out of an anemone): drop, coming out, grazing, the grouper's look, the snappers all looked right
+- [x] fixed on the way: a colony that lived in an anemone; a cloud with no free place, which stopped the world (seed 2)
+- [x] step cost on the new reef, side by side: 3.19 ms before, 3.08 after (quickest quarter), 10.6 and 10.3 at the 99th percentile. The two speed checks in test_world fail here on a busy machine, also on the reef without corals, where this does nothing
+- [ ] last full run of the tests on the final version, before/after numbers, a last clip, 4 to 6
+- [x] list of possible new animals: `new-animals.md`
 
 ## Found on the way
 - **Trevally never come**, on the old reef or the new, without any of this: 0 of 25 calls (`tools/visits.py`). `streams.open_water` looks for room to circle at x -1.3 to 1.6, which the two windows do not show. For the schools builder.

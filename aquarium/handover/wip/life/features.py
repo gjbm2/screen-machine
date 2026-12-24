@@ -27,6 +27,7 @@ BRANCHING, BOULDERS = ("staghorn", "bushy", "pocillopora", "finger"), ("massive"
 OWNERS, GRAZERS, UNDER = ("dascyllus", "chromis"), ("parrotfish",), ("grouper", "snapper", "sweetlips")
 FREE, OWNER, GRAZER, LODGER, SHOAL = range(5)
 AT_EASE = brain.HOLD, brain.ROAM
+SPARE = 2                                   # places more than fish, always: the brain moves them about among the free ones
 ROOM_M = {"dascyllus": 0.4, "chromis": 0.7}       # how far from the edge of the picture they get a coral, if that window has such
 HEADS = {"dascyllus": 1, "chromis": 4}      # how many heads a group has at most
 NEAREST_M, FURTHEST_M = 1.1, 6.0            # from the glass: an animal further off is too small to be seen with its coral
@@ -181,7 +182,7 @@ class Features:
                     q = int(np.argmin(near_by[a] + 0.12 * full))
                     full[q] += 1
                     spots.append(p[a]); nooks.append(nook[q]); whose.append(h)
-            if len(spots) < len(i):
+            if len(spots) < len(i) + SPARE:
                 continue
             shown = float(w.windows.shows(np.array(spots), w.terrain).mean())
             if shown > most:
@@ -272,7 +273,7 @@ class Features:
                 if len(p) < want and np.linalg.norm(roofs[q][0] - roofs[m][0]) < 2.5:
                     more, _ = self._under(roofs[q], L, want - len(p), gap, p)
                     p = np.vstack([p, more])
-        if hover and len(p) < len(i):
+        if hover and len(p) < len(i) + SPARE:
             return None
         self.lodged_in.append(window)
         self.lodged = np.vstack([self.lodged, p])
@@ -507,7 +508,8 @@ class Features:
             nose = heading(face, tilt)
             at = p - 0.47 * L * nose
             stand = at - 0.55 * L * nose + [0, 0.05, 0]
-            ok = ~self._stung(at, 0.45 * L) & ~self._stung(stand, 0.45 * L) & (np.abs(d) < 0.12) & (w.terrain.distance(p) > 0.045 * L) & (w.terrain.distance(at) > 0.22 * L)
+            ok = ~(self._stung(p, 0.02) | self._stung(at, 0.45 * L) | self._stung(stand, 0.45 * L))
+            ok &= (np.abs(d) < 0.12) & (w.terrain.distance(p) > 0.045 * L) & (w.terrain.distance(at) > 0.22 * L)
             ok &= (w.terrain.distance(p - 0.92 * L * nose) > 0.15 * L) & (w.terrain.distance(stand) > 0.35 * L)
             ok &= (stand[:, 2] < -0.35 - 0.6 * L) & w.terrain.clear(stand[:, None], at, 0.17 * L).diagonal() if ok.any() else ok
             q = np.flatnonzero(ok)
