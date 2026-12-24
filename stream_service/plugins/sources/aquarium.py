@@ -381,9 +381,6 @@ class Aquarium(Source):
         self.kernel = raw_module(_SRC).get_function("aquarium_draw")
         self.playout = af.Playout()
         self.portal: Optional[Portal] = None
-        if params["exhibit"] in OUTDOOR:
-            ws = smconfig.load().host_path("aquarium_workspace")
-            self.portal = Portal(cp, ws and ws / "assets" / "portal", self.W, self.H, ctx.gpu)
         self.front: Optional[af.Slot] = None         # the live picture on screen
         self.back: Optional[af.Slot] = None          # the poster, or a held picture (None: open water)
         self.t = float(np.random.default_rng().uniform(0.0, 600.0))
@@ -408,6 +405,10 @@ class Aquarium(Source):
             until = time.monotonic() + SETUP_WAIT_S
             self.write = raw_module(_SRC).get_function("aquarium_label")
             threading.Thread(target=self._bake, args=(exhibit,), name=f"aq-words-{screen}", daemon=True).start()
+        if params["exhibit"] in OUTDOOR:             # about a second of work: while the feed connects, not before it
+            ws = smconfig.load().host_path("aquarium_workspace")
+            self.portal = Portal(cp, ws and ws / "assets" / "portal", self.W, self.H, ctx.gpu)
+        if self.feed is not None:
             while len(self.reader.ready()) < af.START_FRAMES and time.monotonic() < until:
                 if (self.feed.eta_s or 0) > 3:       # the engine is still loading: do not wait for it
                     break
