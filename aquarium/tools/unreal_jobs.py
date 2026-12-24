@@ -37,6 +37,8 @@ from aquarium.tools.common import workspace
 LOCK = Path("/tmp/aquarium-unreal.lock")
 REPO = Path(__file__).resolve().parents[2]
 IN_A_ROW = 3
+AGAIN_S = 900.0                  # a session that dies again sooner than this after a new start is left for the lead to look at
+STUCK = "FAILED: Unreal still plays a render"      # scene_still.py's own words
 NARROW = 2                      # logical processors for the build session while somebody watches
 
 
@@ -149,6 +151,23 @@ def session() -> bool:
         return True
 
 
+def new_session(why: str, adapter: int, end: bool = False) -> bool:
+    """A build session in place of one that died or is stuck. The lock is held. ``end``: the old one is still there and has to go first."""
+    from aquarium.tools import unreal_server
+    print(f"{time.strftime('%T')} a new build session: {why}", flush=True)
+    try:
+        if end:
+            pid = int((unreal_server.workspace() / "unreal" / "session.pid").read_text())
+            subprocess.run(["powershell.exe", "-NoProfile", "-Command",
+                            f"Get-Process -Id {pid} -ErrorAction SilentlyContinue | Where-Object ProcessName -like 'UnrealEditor*' | Stop-Process -Force"], timeout=120)
+            time.sleep(5)
+        unreal_server.start(timeout=900, spare=22, adapter=adapter)
+        return True
+    except (SystemExit, OSError, ValueError, subprocess.SubprocessError) as e:
+        print(f"{time.strftime('%T')} it did not come up: {e}", flush=True)
+        return False
+
+
 def run_job(job: dict) -> dict:
     """Every step, one after the other, its output in done/<id>.txt. The lock is held."""
     d, job["began"] = folder(), time.time()
@@ -174,7 +193,7 @@ def run_job(job: dict) -> dict:
     return job
 
 
-def runner(screens: list[str]) -> None:
+def runner(screens: list[str], adapter: int | None = None) -> None:
     d = folder()
     mine = open(d / "runner.lock", "a")
     try:
@@ -186,6 +205,7 @@ def runner(screens: list[str]) -> None:
     ran: list[str] = []
     last: dict | None = None
     rests = gone = False
+    tried = 0.0
     if screens:
         threading.Thread(target=make_way, args=(screens,), daemon=True).start()
     while True:
@@ -198,7 +218,12 @@ def runner(screens: list[str]) -> None:
         if not next_ones or rests:
             time.sleep(min(5.0, rest) if rests else 1)
             continue
-        there = session()                                   # it can die (24 Dec 17:07, a graphics crash): the jobs wait for the next one, none is lost
+        there = session()                                   # it can die (24 Dec 17:07, a graphics crash): no job is lost, and it is started again
+        if not there and adapter is not None and time.time() - tried > AGAIN_S:     # not again and again: a second death soon after is for the reef's lead to look at
+            tried = time.time()
+            with open(LOCK, "a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                there = session() or new_session("the last one is gone", adapter)
         if not there and not gone:
             print(f"{time.strftime('%T')} no build session: the jobs wait until the reef's lead has started one", flush=True)
         gone = not there
@@ -222,7 +247,10 @@ def runner(screens: list[str]) -> None:
             here.unlink(missing_ok=True)
             ran.append(job["scene"])
             print(f"{time.strftime('%T')} {job['id']}: {job.get('failed') or 'ok'}, {(job['ended'] - job['began']) / 60:.1f} min", flush=True)
-            if "stopped" in job.get("failed", ""):          # Unreal is still at it
+            if adapter is not None and job.get("failed") and STUCK in (d / "done" / f"{job['id']}.txt").read_text(errors="replace"):    # no level can be opened in it again
+                tried = time.time()
+                new_session("the old one is stuck in a render that never started", adapter, end=True)
+            elif "stopped" in job.get("failed", ""):        # Unreal is still at it
                 from aquarium.tools import unreal_server
                 while unreal_server.alive() and not unreal_server.call("pass", wait=60).get("success"):
                     time.sleep(5)
@@ -263,7 +291,9 @@ def main() -> None:
     for name in ("wait", "drop"):
         sub.add_parser(name).add_argument("id")
     sub.add_parser("list")
-    sub.add_parser("run").add_argument("--make-way-for", default="", help="screens beside whose live picture it works slower, with commas")
+    run = sub.add_parser("run")
+    run.add_argument("--make-way-for", default="", help="screens beside whose live picture it works slower, with commas")
+    run.add_argument("--adapter", type=int, help="the graphics card on which it starts a new build session when the last one died or is stuck; without it the jobs wait for one")
     o = ap.parse_args()
     if o.do == "add":
         print(add(o.scene, o.steps, o.minutes, o.who))
@@ -277,7 +307,7 @@ def main() -> None:
     elif o.do == "list":
         show()
     else:
-        runner([s for s in o.make_way_for.split(",") if s])
+        runner([s for s in o.make_way_for.split(",") if s], o.adapter)
 
 
 if __name__ == "__main__":

@@ -3,9 +3,10 @@
 For whoever leads the reef next. Rules for sharing PC22: `WORKING_ON_PC22.md`. Each job's own note: `wip/<area>/RESUME.md`. Scripts named below: `wip/lead/`.
 
 ## After the PC's restart (24 Dec, 19:35)
-- Up again: services, build session (P4000, 44 s to come up), queue runner (commands: `WORKING_ON_PC22.md`; runner: `screen -dmS aquarium-jobs bash -c 'exec taskset -c 14-19 nice -n 10 ~/.venvs/sm-aquarium/bin/python -m aquarium.tools.unreal_jobs run --make-way-for north-screen,south-screen,devtest-l,devtest-r >> logs/aquarium_jobs.log 2>&1'`). `driver_stall.py`: healthy, nothing over 1.3 s.
+- Up again: services, build session (P4000, 44 s to come up), queue runner (commands: `WORKING_ON_PC22.md`; runner: `screen -dmS aquarium-jobs bash -c 'exec taskset -c 14-19 nice -n 10 ~/.venvs/sm-aquarium/bin/python -m aquarium.tools.unreal_jobs run --adapter 1 --make-way-for north-screen,south-screen,devtest-l,devtest-r >> logs/aquarium_jobs.log 2>&1'`). `driver_stall.py`: healthy, nothing over 1.3 s.
 - **Starts of the reef on both Lab screens, one run each** (`tools/lab_start.py OUTDIR aquarium-reef 75`): the first after the reboot, engine live at 93 s (37 s of it before the engine's log begins); the next from engine off, **fish and moving water on both at 22 s**; with the engine still loaded, 6 s. Loading picture at 5 to 6 s each time.
 - Two windows then draw at 36 to 42 frames a second, the world at 3 to 5 ms a step and never late.
+- **The build session died at 21:57** (a level opened while a failed render was still in play; mended in `scene_still.py`). Since then the runner starts a new session itself when the last one is dead or stuck, on the card given with `--adapter`; a second death within 15 minutes waits for the lead.
 - **Published since**: jellies (19:35), big tank (af86a56ff, 20:26: slot `Live_b`; from off to animals on both Lab screens 25 s, 55 to 59 frames a second). `publish --back` returns to `Live_a`, which has the jellies and the OLD tank's level: take the tank's three files back with it.
 - **The boat**: `wip/boat/RESUME.md`, its agent is at work. Its editor holds the Unreal lock while it works, and a start of the build session then waits. A spare copy of its folder is in `~/.local/state/screen-machine/parked-24-dec`: delete it when the boat is done.
 
@@ -42,7 +43,7 @@ Both windows from nothing, one run, 18:20: loading screens at 13 and 18 s, engin
 | Job | State | Notes |
 |---|---|---|
 | Fishing boat | the water is approved; the hull's clip waits for the owner's answer on the review page. If yes: `wip/boat/unreal/PLAN.md` | `wip/boat/` |
-| The Unreal queue | running (`screen` session `aquarium-jobs`, log `logs/aquarium_jobs.log`). Start again: `screen -dmS aquarium-jobs bash -c 'exec taskset -c 14-19 nice -n 10 ~/.venvs/sm-aquarium/bin/python -m aquarium.tools.unreal_jobs run --make-way-for north-screen,south-screen,devtest-l,devtest-r >> logs/aquarium_jobs.log 2>&1'` | `WORKING_ON_PC22.md` |
+| The Unreal queue | running (`screen` session `aquarium-jobs`, log `logs/aquarium_jobs.log`). Start again: `screen -dmS aquarium-jobs bash -c 'exec taskset -c 14-19 nice -n 10 ~/.venvs/sm-aquarium/bin/python -m aquarium.tools.unreal_jobs run --adapter 1 --make-way-for north-screen,south-screen,devtest-l,devtest-r >> logs/aquarium_jobs.log 2>&1'` | `WORKING_ON_PC22.md` |
 
 ## Next, in order
 1. The 21 s of a start are the editor starting (14 s of it; 317 plug-ins): a short plug-in list, then a cooked stand-alone program, are being tried in the private copy `unreal/FastStart` (`wip/fast-start/RESUME.md`).

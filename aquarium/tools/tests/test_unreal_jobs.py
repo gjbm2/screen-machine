@@ -20,6 +20,7 @@ def queue(tmp_path, monkeypatch):
     monkeypatch.setattr(J, "REPO", tmp_path / "repo")
     monkeypatch.setattr(J, "LOCK", tmp_path / "lock")
     monkeypatch.setattr(J, "workspace", lambda: tmp_path)
+    monkeypatch.setattr(J, "session", lambda: True)          # no Windows from a test
     monkeypatch.delenv("PYTHONPATH", raising=False)
     return tmp_path
 
