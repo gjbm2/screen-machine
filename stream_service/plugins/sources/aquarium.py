@@ -8,16 +8,16 @@ license_class: permissive
 
 docs/AQUARIUM.md is the whole of it: sections 4 (the service's socket) and 5 (what is on screen when) are the ones
 that bind here. ``_lib/aquarium_feed.py`` receives and decodes; a screen showing this scene is what starts the engine,
-which takes about a minute, so the scene opens on its **poster**: this screen's last good frame with
-sunlight wandering over it; or, before there has ever been one, open water under a bright surface. The
-live picture fades in over it. If the pictures stop, the last one holds for a while and then itself becomes the
-poster: the light starts to move over it.
+which takes a while, so the scene opens on a **loading** state (owner, 24 Dec 2026: never an empty, motionless picture): dim
+moving water, what is loading, and how far it is. The tank fades up only when its pictures are really going: a good second
+of them without a gap. If the pictures stop, the last one holds for three seconds and then sinks back into the loading state.
+A picture made for no screen (a thumbnail) shows the **poster**, a screen's last good frame.
 
 One kernel draws a frame straight from the NV12 pictures: a cubic upscale (the engine draws smaller than the screen)
-with adaptive sharpening, the poster's water light, the crossfade and a static dither.
+with adaptive sharpening, the loading water, the crossfade and a static dither.
 
-Macros: the tank does not follow the music. ``energy`` and ``speed`` are how strongly and how fast the light moves on
-the poster. ``daylight`` is the time of day on the reef and goes to the service: 1 a bright morning, 0.7 noon, then golden
+Macros: the tank does not follow the music. ``energy`` and ``speed`` are how strongly and how fast the light moves
+while it loads. ``daylight`` is the time of day on the reef and goes to the service: 1 a bright morning, 0.7 noon, then golden
 afternoon and dusk to 0, a moonlit night; with ``time`` on auto it follows the clock on the wall instead. A picture made for no screen (a thumbnail) never
 connects.
 """
@@ -25,6 +25,8 @@ from __future__ import annotations
 
 import logging
 import math
+import pathlib
+import threading
 import time
 from typing import Any, Optional
 
@@ -43,10 +45,15 @@ log = logging.getLogger("stream_service.plugins.aquarium")
 SETUP_WAIT_S = 1.0          # a warm engine: the first frame on screen is live
 STALE_S = 0.25              # no new picture for this long: holding
 HOLD_S = 3.0                # ... and for this long: lost
-FADE_LIVE_S, FADE_BACK_S = 2.0, 0.5    # poster to live; a held picture to live again
-LIGHT_S = 3.0               # the water starting to move over a held picture
+FADE_LIVE_S, FADE_BACK_S = 2.0, 0.5    # loading to live; a held picture to live again
+FADE_LOST_S = 1.5           # a held picture sinking into the loading state
+UNEVEN_S = 6.0              # pictures that come, but never evenly for a whole second, are shown after this long
+LABEL_AFTER_S, LABEL_IN_S = 0.8, 0.8   # a tank that is there at once never says that it is loading
+DIM = 0.36                  # the loading water beside the poster's: the tank comes up out of the dark, by day and by night
+TEXT_W = 0.0104             # the words' size, of the picture's width (the size of the art's own captions)
 SHARPEN = 0.6               # at 1.5x and more; none at 1:1
 FALLBACK_RGB = (6, 62, 96)
+EXHIBITS = pathlib.Path(af.protocol.__file__).resolve().parents[1] / "exhibits"
 OUTDOOR = {"reef"}          # seen from a house under the sea: a window's edge is drawn round these
 
 _SRC = HELPERS + r"""
@@ -200,12 +207,12 @@ __device__ __forceinline__ unsigned char put(const float v, const float d) {
 }
 
 // back: the poster or a held picture (null: open water), `light` of moving water over it; front: live, `mix` of it.
-// e: energy, t: the light's clock.
+// e: energy, t: the light's clock, dim: how bright the open water is.
 extern "C" __global__
 void aquarium_draw(const unsigned char* back, const int bw, const int bh, const int bp,
                    const unsigned char* front, const int fw, const int fh, const int fp,
                    uchar4* __restrict__ out, const int W, const int H, const float mix, const float light,
-                   const float t, const float e, const float gain, const float sharpen)
+                   const float t, const float e, const float gain, const float sharpen, const float dim)
 {
     const int x = blockIdx.x * blockDim.x + threadIdx.x, y = blockIdx.y * blockDim.y + threadIdx.y;
     if (x >= W || y >= H) return;
@@ -227,6 +234,7 @@ void aquarium_draw(const unsigned char* back, const int bw, const int bh, const 
             c.y = c.y * k + a * (52.f * ray + 58.f * s);
             c.z = c.z * k + a * (50.f * ray + 56.f * s);
         }
+        if (!back) { c.x *= dim * dim; c.y *= dim * (0.45f + 0.55f * dim); c.z *= dim; }     // less light is also bluer
     }
     if (mix > 0.f) {
         const Img m = {front, fw, fh, fp};
@@ -236,43 +244,114 @@ void aquarium_draw(const unsigned char* back, const int bw, const int bh, const 
     const float d = hash1(x, y, 7u);                     // rounding, spread: smooth blue water shows no steps
     out[y * W + x] = make_uchar4(put(c.x * gain, d), put(c.y * gain, d), put(c.z * gain, d), 255);
 }
+
+// The words and the line under them, over a box of the picture at (x0, y0). done: how far, 0..1; at: where the glint is.
+extern "C" __global__
+void aquarium_label(uchar4* __restrict__ out, const int W, const int H, const int x0, const int y0,
+                    const unsigned char* __restrict__ ink, const int w, const int h, const int text_h, const float line,
+                    const float done, const float at, const float alpha)
+{
+    const int x = blockIdx.x * blockDim.x + threadIdx.x, y = blockIdx.y * blockDim.y + threadIdx.y;
+    if (x >= w || y >= h || x + x0 < 0 || y + y0 < 0 || x + x0 >= W || y + y0 >= H) return;
+    float a = 0.f;
+    if (y < text_h) a = 0.86f * ink[y * w + x] / 255.f;
+    else {
+        // a rounded line, `line` thick, along the bottom of the box
+        const float r = 0.5f * line, px = x + 0.5f, py = y + 0.5f - (h - r - 1.f);
+        const float dx = px - fminf(fmaxf(px, r), w - r), in = clamp01(r + 0.5f - sqrtf(dx * dx + py * py));
+        const float g = (px / w - at) * 9.f, full = clamp01(done * w - px + 0.5f);
+        a = in * (0.20f + 0.60f * full + 0.22f * expf(-g * g));
+    }
+    a *= alpha;
+    uchar4* p = &out[(y + y0) * W + x + x0];
+    p->x = (unsigned char)(p->x + (236.f - p->x) * a + 0.5f);
+    p->y = (unsigned char)(p->y + (246.f - p->y) * a + 0.5f);
+    p->z = (unsigned char)(p->z + (250.f - p->z) * a + 0.5f);
+}
 """
 
 
 class Fade:
-    """What is on screen, from how long ago the last new picture came (section 5's table). ``mix``: 0 the back (the
-    poster), 1 the live picture; ``light``: how much the water moves over the back."""
+    """What is on screen, from how long ago the last new picture came (section 5's table). ``mix``: 0 the back (the loading
+    state, or a held picture), 1 the live picture; ``light``: how much the water moves over a poster."""
 
-    def __init__(self) -> None:
-        self.state = "poster"            # poster | live | holding | lost
+    def __init__(self, state: str = "loading") -> None:
+        self.state = state               # loading | live | holding | lost; poster: a picture for no screen
         self.mix, self.light = 0.0, 1.0
         self.over = FADE_LIVE_S          # the length of the crossfade that is running
+        self.coming = 0.0                # for how long pictures have been coming, evenly or not
 
-    def tick(self, dt: float, age: float, picture: bool) -> bool:
-        """One frame on. ``age``: seconds since a new picture was ready; ``picture``: there is one to show. True: the
-        live picture on screen has just become the back."""
+    def tick(self, dt: float, age: float, picture: bool, steady: bool = True) -> bool:
+        """One frame on. ``age``: seconds since a new picture was ready; ``picture``: there is one to show; ``steady``: they
+        come evenly. True: the live picture on screen has just become the back."""
         dt, taken = max(0.0, dt), False
         fresh = picture and age < STALE_S
-        if self.state in ("poster", "lost"):
-            if fresh:
-                self.state, self.mix, self.over = "live", 0.0, FADE_LIVE_S
+        self.coming = self.coming + dt if fresh else 0.0
+        if self.state in ("loading", "lost", "poster"):
+            if fresh and (steady or self.coming >= UNEVEN_S):
+                self.state, self.over = "live", FADE_LIVE_S
         elif fresh:
             if self.state == "holding" and self.mix >= 1.0:
                 self.mix, self.light, self.over, taken = 0.0, 0.0, FADE_BACK_S, True
             self.state = "live"
-        elif age < HOLD_S:
-            self.state = "holding"
         else:
-            self.state, self.mix, self.light, taken = "lost", 0.0, 0.0, True
+            self.state = "holding" if age < HOLD_S else "lost"
         if self.state in ("live", "holding"):
             self.mix = min(1.0, self.mix + dt / self.over)
-        else:
-            self.light = min(1.0, self.light + dt / LIGHT_S)
+        elif self.state == "lost":
+            self.mix = max(0.0, self.mix - dt / FADE_LOST_S)
+            if self.mix <= 0.0:
+                self.state, self.light = "loading", 1.0
         return taken
 
     def show(self) -> None:
         """Live from the first frame."""
         self.state, self.mix = "live", 1.0
+
+
+class Loading:
+    """The words and the line of the loading state: when they show, and how far the line is. It only ever goes forward, and it
+    never says done before the pictures come."""
+
+    def __init__(self) -> None:
+        self.waited, self.done, self.alpha, self.at = 0.0, 0.0, 0.0, 0.0
+
+    def tick(self, dt: float, left: Optional[float], going: bool) -> None:
+        """``left``: the service's own estimate, seconds (None: it has none); ``going``: pictures have begun to come."""
+        dt = max(0.0, dt)
+        self.waited += dt
+        self.at = math.fmod(self.at + dt / 2.6, 1.0)
+        to = 1.0 if going else 0.0 if left is None else min(0.96, self.waited / (self.waited + left + 0.8))
+        self.done = max(self.done, self.done + (to - self.done) * (1.0 - math.exp(-dt / 0.35)))
+        if self.waited > LABEL_AFTER_S:
+            self.alpha = min(1.0, self.alpha + dt / LABEL_IN_S)
+
+
+def words(exhibit: str) -> str:
+    """What the loading state says: the scene's own name, from its record."""
+    try:
+        import yaml
+        label = (yaml.safe_load((EXHIBITS / f"{exhibit}.yaml").read_text()) or {}).get("label")
+    except (OSError, ValueError, AttributeError, ImportError) as e:
+        log.warning("aquarium: no name for %s: %s", exhibit, e)
+        label = None
+    return f"Loading {label or 'the aquarium'}"
+
+
+def ink(text: str, width: int) -> tuple[np.ndarray, int]:
+    """(the box's alpha, rows of it that are words): the words, then room for the line, for a picture ``width`` wide."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    from stream_service.plugins._lib.lyric_text import font_path
+    px = max(9, round(width * TEXT_W * 1.33))          # (an em is a third more than the letters' height)
+    font = ImageFont.truetype(font_path("bold"), px)
+    x0, y0, x1, y1 = font.getbbox(text)
+    w, rows = x1 - x0 + 2, round(1.5 * px)
+    im = Image.new("L", (w, rows), 0)
+    ImageDraw.Draw(im).text((1 - x0, 0), text, fill=255, font=font)
+    a = np.zeros((rows + round(0.8 * px), w), np.uint8)
+    a[:rows] = np.asarray(im)
+    return a, rows
 
 
 def hidden(prop: dict) -> dict:
@@ -299,30 +378,35 @@ class Aquarium(Source):
         cp = ctx.cp
         self.W, self.H = ctx.width, ctx.height
         self.kernel = raw_module(_SRC).get_function("aquarium_draw")
-        self.fade, self.playout = Fade(), af.Playout()
+        self.playout = af.Playout()
         self.portal: Optional[Portal] = None
         if params["exhibit"] in OUTDOOR:
             ws = smconfig.load().host_path("aquarium_workspace")
             self.portal = Portal(cp, ws and ws / "assets" / "portal", self.W, self.H, ctx.gpu)
         self.front: Optional[af.Slot] = None         # the live picture on screen
-        self.back: Optional[af.Slot] = None          # the poster (None: open water)
+        self.back: Optional[af.Slot] = None          # the poster, or a held picture (None: open water)
         self.t = float(np.random.default_rng().uniform(0.0, 600.0))
         self.told = 0.0                              # when live_state was last replaced
         self.poster, self.broken = None, False
         self.feed: Optional[af.AquariumFeed] = None
         self.reader: Optional[af.Reader] = None
         screen, exhibit = getattr(ctx, "screen", None) or None, params["exhibit"]
-        file = af.load_poster(af.poster_path(exhibit, screen) if screen else af.newest_poster(exhibit))
+        url = af.service_url() if screen else None
+        self.fade, self.loading = Fade("loading" if url else "poster"), Loading()
+        self.label: Any = None                       # the loading words on the GPU
+        self.baked: Any = None                       # ... and as they come from their thread
+        file = None if url else af.load_poster(af.poster_path(exhibit, screen) if screen else af.newest_poster(exhibit))
         if file is not None:
             h, w = file.shape[0] * 2 // 3, file.shape[1]
             self.poster = self.back = af.Slot(-1, cp.asarray(file), w, h, w)    # (kept: a kernel may still read it)
-        url = af.service_url() if screen else None
         if url:
             events = [cp.cuda.Event(block=False, disable_timing=True) for _ in range(af.N_SLOTS)]
             self.feed = af.acquire(ctx.gpu, screen, exhibit, url, self.W, self.H, ctx.fps)
             self.reader = af.Reader(self.feed, events)
             self.feed.set_params(**self._asked(params))
             until = time.monotonic() + SETUP_WAIT_S
+            self.write = raw_module(_SRC).get_function("aquarium_label")
+            threading.Thread(target=self._bake, args=(exhibit,), name=f"aq-words-{screen}", daemon=True).start()
             while len(self.reader.ready()) < af.START_FRAMES and time.monotonic() < until:
                 if (self.feed.eta_s or 0) > 3:       # the engine is still loading: do not wait for it
                     break
@@ -356,12 +440,18 @@ class Aquarium(Source):
     def _follow(self, dt: float) -> None:
         """The live side of one frame: which picture, and how much of it."""
         was, shown = self.front, self._due(dt)
-        self.fresh = self.front is not was or 0.0 < self.fade.mix < 1.0         # else this frame repeats the last one
-        if self.fade.tick(dt, time.monotonic() - self.feed.arrived, shown):
+        before = self.fade.state
+        if self.fade.tick(dt, time.monotonic() - self.feed.arrived, shown, self.feed.steady()):
             self.back = was
-            if self.fade.state == "lost":
-                self.front = None
+        self.fresh = self.front is not was or self.fade.mix < 1.0               # else this frame repeats the last one
+        if self.fade.state == "loading":
+            if before != "loading":                  # sunk: whatever comes next is new
+                self.front = self.back = None
+                self.loading = Loading()
                 self.playout.reset()
+            self.loading.tick(dt, self.feed.left_s(), self.fade.coming > 0.0)
+        elif self.fade.state == "live" and self.fade.mix < 1.0:
+            self.loading.tick(dt, None, True)
 
     def _tell(self) -> None:
         """``live_state``: what the scene is doing, for whoever follows it (the renderer shows it as scene_state)."""
@@ -397,7 +487,9 @@ class Aquarium(Source):
         launch_2d(self.kernel, self.W, self.H,
                   (*img(self.back), *img(self.front), out, np.int32(self.W), np.int32(self.H), np.float32(k),
                    np.float32(f.light), np.float32(math.fmod(self.t, 36000.0)), np.float32(p["energy"]),
-                   np.float32(gain), np.float32(SHARPEN)))
+                   np.float32(gain), np.float32(SHARPEN), np.float32(1.0 if f.state == "poster" else DIM)))
+        if self.reader is not None and k < 1.0 and self.back is None:
+            self._write(out, self.loading.alpha * max(0.0, 1.0 - 2.5 * k) * min(1.0, gain))
         if self.portal is not None:                  # last, and over the poster too: the window stays put
             self.portal.strength = float(p["window"])
             self.portal.apply(out, dt / master if master > 1e-3 else 1.0 / self.ctx.fps)
@@ -408,6 +500,26 @@ class Aquarium(Source):
         if time.monotonic() - self.told > 0.5:
             self._tell()
 
+    def _bake(self, exhibit: str) -> None:
+        """The words, off the render thread: their font is a file on what may be a busy disk."""
+        try:
+            self.baked = ink(words(exhibit), self.W)
+        except Exception:                            # no font: the water alone
+            log.exception("aquarium: the loading words failed")
+
+    def _write(self, out, alpha: float) -> None:
+        """What is loading, and how far it is."""
+        if self.label is None and self.baked is not None:
+            a, rows = self.baked
+            self.label = (self.ctx.cp.asarray(np.ascontiguousarray(a)), a.shape[1], a.shape[0], rows)
+        if alpha <= 0.0 or self.label is None:
+            return
+        i, (a, w, h, rows) = np.int32, self.label
+        launch_2d(self.write, w, h,
+                  (out, i(self.W), i(self.H), i((self.W - w) // 2), i(round(0.80 * self.H)), a, i(w), i(h), i(rows),
+                   np.float32(max(2.0, self.W / 960.0)), np.float32(self.loading.done),
+                   np.float32(1.4 * self.loading.at - 0.2), np.float32(alpha)))
+
     def close(self) -> None:
         if self.portal is not None:
             self.portal.close()
@@ -417,4 +529,4 @@ class Aquarium(Source):
                     self.reader.close()
             except Exception:
                 log.exception("aquarium: releasing its pictures failed")
-        self.feed = self.reader = self.front = self.back = self.poster = None
+        self.feed = self.reader = self.front = self.back = self.poster = self.label = None

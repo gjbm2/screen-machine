@@ -38,3 +38,27 @@ def test_a_scene_built_again_is_not_a_new_wish(clock):
     get("reef")
     af.release(reef)
     assert reef._asked_at() == 1000             # someone still uses it
+
+
+def test_steady_is_a_good_second_without_a_gap(monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr(af.time, "monotonic", lambda: now[0])
+    f = af.AquariumFeed((0, "s", "reef"), "ws://127.0.0.1:9")
+    def come(t):                                     # what the decode thread does with one picture
+        now[0] = t
+        if t - f.arrived > af.STEADY_GAP_S:
+            f.unbroken = t
+        f.arrived = t
+    assert not f.steady()
+    for k in range(50):
+        come(100 + k / 60)
+    assert not f.steady()                            # under a second so far
+    come(101.3)                                      # a gap: from the beginning
+    for k in range(1, 63):
+        come(101.3 + k / 60)
+        assert f.steady() == (k >= 60)
+    now[0] += 0.2
+    assert not f.steady()
+    f.hear({"state": "starting", "eta_s": 20})
+    now[0] += 5
+    assert f.left_s() == 15 and (now.__setitem__(0, now[0] + 60) or f.left_s() == 0)

@@ -84,7 +84,7 @@ class Supervisor:
         self.steady = False             # this engine has shown a picture for STEADY_S on end: its materials are built
         self.failures, self.retry_at = 0, 0.0
         self.starts = 0
-        self.load_s = 60.0              # how long the last start took, for the next one's estimate
+        self.load_s = 22.0              # how long the last start took, for the next one's estimate
         self.killed_at = float("-inf")
         self.terminated_at: float | None = None
 

@@ -145,21 +145,66 @@ def run(f: aq.Fade, seconds: float, age, picture=True):
     return taken
 
 
-def test_poster_to_live_to_held_to_the_poster_again():
+def test_loading_to_live_to_held_and_back_to_loading():
     f = aq.Fade()
     run(f, 5, math.inf, False)
-    assert (f.state, f.mix, f.light) == ("poster", 0.0, 1.0)
+    assert (f.state, f.mix, f.light) == ("loading", 0.0, 1.0)
     run(f, 1, 0.01)
     assert f.state == "live" and f.mix == pytest.approx(0.5, abs=0.02)
     run(f, 1.1, 0.01)
     assert f.mix == 1.0
     assert run(f, 2.7, lambda t: t) == 0 and (f.state, f.mix) == ("holding", 1.0)
-    assert run(f, 0.5, lambda t: 2.7 + t) == 1                       # the held picture is the back, its water starting
-    assert f.state == "lost" and f.mix == 0.0 and f.light < 0.2
-    run(f, 3, 9.0)
-    assert f.light == 1.0
+    assert run(f, 0.8, lambda t: 2.7 + t) == 0 and f.state == "lost" and 0.5 < f.mix < 1.0       # sinking, not cut
+    run(f, 1.5, 9.0)
+    assert (f.state, f.mix) == ("loading", 0.0)
     run(f, 2.1, 0.01)
     assert (f.state, f.mix) == ("live", 1.0)
+
+
+def test_it_fades_up_only_when_the_pictures_are_really_going():
+    f = aq.Fade()
+    for _ in range(round((aq.UNEVEN_S - 0.1) / DT)):
+        f.tick(DT, 0.01, True, steady=False)
+    assert (f.state, f.mix) == ("loading", 0.0)                       # the first pictures, stuttering
+    f.tick(DT, 0.01, True, steady=True)
+    assert f.state == "live"
+    f = aq.Fade()                                                    # never even, on a busy PC: shown all the same, later
+    for _ in range(round((aq.UNEVEN_S + 0.1) / DT)):
+        f.tick(DT, 0.01, True, steady=False)
+    assert f.state == "live"
+
+
+def test_pictures_that_come_back_while_it_sinks_bring_it_up_again():
+    f = aq.Fade()
+    f.show()
+    run(f, aq.HOLD_S + 0.5, lambda t: t)
+    was = f.mix
+    assert f.state == "lost" and 0 < was < 1
+    f.tick(DT, 0.0, True)
+    assert f.state == "live" and f.mix == pytest.approx(was, abs=0.02)
+
+
+def test_the_line_goes_forward_and_never_says_done_too_soon():
+    for left0, real in ((21.0, 21.0), (5.0, 30.0), (60.0, 21.0), (None, 10.0)):
+        b, seen = aq.Loading(), [0.0]
+        for k in range(round(real / DT)):
+            b.tick(DT, None if left0 is None else max(0.0, left0 - k * DT), False)
+            seen.append(b.done)
+        assert all(y >= x for x, y in zip(seen, seen[1:])) and seen[-1] < 0.97
+        assert left0 is None or left0 > real or seen[len(seen) // 2] > 0.25
+        for _ in range(120):
+            b.tick(DT, None, True)
+        assert b.done > 0.98 and b.alpha == 1.0
+    b = aq.Loading()
+    b.tick(0.5, 1.0, False)
+    assert b.alpha == 0.0                                            # there at once: nothing is said
+
+
+def test_the_words_are_the_scenes_own_name():
+    assert aq.words("reef") == "Loading the coral reef" and aq.words("big-tank") == "Loading the big tank"
+    assert aq.words("no-such-scene") == "Loading the aquarium"
+    a, rows = aq.ink("Loading the coral reef", 1920)
+    assert a[:rows].max() > 200 and a[rows:].max() == 0 and 150 < a.shape[1] < 420
 
 
 def test_a_short_stall_comes_back_through_a_short_fade():
@@ -172,23 +217,20 @@ def test_a_short_stall_comes_back_through_a_short_fade():
 
 
 def test_any_sequence_moves_smoothly():
-    """What is on screen never jumps: mix and light move at most a step a frame, except where the back takes over the
-    same picture."""
+    """What is on screen never jumps: mix moves at most a step a frame, except where the back takes over the same picture."""
     for seed in range(200):
-        rng, f, age, live = random.Random(seed), aq.Fade(), math.inf, False
+        rng, f, age, live, even = random.Random(seed), aq.Fade(), math.inf, False, True
         for _ in range(1500):
             if rng.random() < 0.01:
                 live = not live
-            age, was = (0.0 if live else age + DT), (f.mix, f.light, f.state)
-            taken = f.tick(DT, age, age < math.inf)
-            if taken:
-                assert was[0] == 1.0 or f.state == "lost"
-                assert f.mix <= DT / aq.FADE_BACK_S + 1e-9 and f.light <= DT / aq.LIGHT_S + 1e-9
-                assert was[0] == pytest.approx(1.0)
+            if rng.random() < 0.02:
+                even = not even
+            age, was = (0.0 if live else age + DT), f.mix
+            if f.tick(DT, age, age < math.inf, even):
+                assert was == pytest.approx(1.0) and f.mix <= DT / aq.FADE_BACK_S + 1e-9 and f.light == 0.0
             else:
-                assert abs(f.mix - was[0]) <= DT / aq.FADE_BACK_S + 1e-9
-                assert 0 <= f.light - was[1] <= DT / aq.LIGHT_S + 1e-9
-            assert 0 <= f.mix <= 1 and f.state in ("poster", "live", "holding", "lost")
+                assert abs(f.mix - was) <= DT / aq.FADE_BACK_S + 1e-9
+            assert 0 <= f.mix <= 1 and f.state in ("loading", "live", "holding", "lost")
 
 
 # -- the feed --------------------------------------------------------------------------------------------------------
@@ -307,7 +349,7 @@ def test_without_a_screen_it_never_connects(monkeypatch, drawn):
     s.close()
 
 
-def test_with_nothing_listening_set_up_is_quick_and_it_stays_on_the_poster(monkeypatch, drawn):
+def test_with_nothing_listening_set_up_is_quick_and_it_stays_on_loading(monkeypatch, drawn):
     monkeypatch.setenv("SM_AQUARIUM_URL", "ws://127.0.0.1:9")
     monkeypatch.setattr(af.AquariumFeed, "_decode", lambda self: None)
     s, t = aq.Aquarium(), time.monotonic()
@@ -315,7 +357,7 @@ def test_with_nothing_listening_set_up_is_quick_and_it_stays_on_the_poster(monke
     assert time.monotonic() - t < 2.0
     for k in range(30):
         s.render(k / 60, 1 / 60, None)
-    assert len(drawn) == 30 and s.fade.state == "poster" and not s.broken
+    assert len(drawn) == 30 and s.fade.state == "loading" and s.back is None and not s.broken
     s._tell()
     assert s.live_state["engine"] == "off" and "no aquarium service" in s.live_state["why"]
     feed = s.feed
@@ -350,6 +392,6 @@ def test_the_picture_comes_through_true_at_its_own_size_and_larger():
             i, f = np.int32, np.float32
             launch_2d(raw_module(aq._SRC).get_function("aquarium_draw"), w * k, h * k,
                       (np.uint64(0), i(0), i(0), i(0), src, i(w), i(h), i(w), out, i(w * k), i(h * k),
-                       f(1), f(0), f(0), f(0), f(1), f(aq.SHARPEN)))
+                       f(1), f(0), f(0), f(0), f(1), f(aq.SHARPEN), f(1)))
             got = cp.asnumpy(out)[..., :3].reshape(h, k, w, k, 3).mean((1, 3))
         assert np.abs(got[4:-4, 4:-4] - rgb[4:-4, 4:-4]).mean() < 1.2

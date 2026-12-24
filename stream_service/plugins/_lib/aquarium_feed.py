@@ -54,6 +54,7 @@ WATCH_LOW_S, WATCH_HIGH_S = 1.0, 0.1
 DEPTH_LOST = 15             # further behind than this: jump back to DELAY
 EXTRA_MAX, EXTRA_S = 2, 30.0    # a feed that keeps running dry may wait this much deeper, until even this long
 START_FRAMES = 10
+STEADY_GAP_S, STEADY_S = 0.1, 1.0    # pictures are "going" once they have come this long without a longer gap than that
 
 _SRC = r"""
 // rows of w bytes, 16 to a thread
@@ -314,6 +315,8 @@ class AquariumFeed:
         self.newest = -1                             # its number
         self.engine, self.why = "off", "connecting"  # what the service says
         self.eta_s: Optional[float] = None
+        self.eta_at = 0.0                            # when it said so (monotonic)
+        self.unbroken = math.inf                     # since when pictures have come without a gap
         self.fmt: Optional[Format] = None
         self.fps = 0.0                               # decoded, over the last second
         self.decode_ms = 0.0
@@ -361,6 +364,14 @@ class AquariumFeed:
 
     def _asked_at(self) -> float:
         return round(self.asked, 3) if self.in_use else 0.0
+
+    def steady(self) -> bool:
+        """The pictures are really going: a good second of them, one after another, up to now."""
+        return time.monotonic() - self.arrived < STEADY_GAP_S and self.arrived - self.unbroken >= STEADY_S
+
+    def left_s(self) -> Optional[float]:
+        """How long the service thinks it will still be; None: it has not said."""
+        return None if self.eta_s is None else max(0.0, self.eta_s - (time.monotonic() - self.eta_at))
 
     def status(self) -> dict:
         return {"engine": self.engine, "why": self.why, "eta_s": self.eta_s, "fps": round(self.fps, 1),
@@ -463,6 +474,7 @@ class AquariumFeed:
             if fmt != self.fmt:
                 self.fmt, self._base, self._broken = fmt, None, True
         self.engine, self.why, self.eta_s = state, str(m.get("why") or ""), m.get("eta_s")
+        self.eta_at = time.monotonic()
         self._say(f"engine {state}" + (f" ({self.why})" if self.why else ""))
 
     def take(self, data: bytes) -> None:
@@ -564,7 +576,10 @@ class AquariumFeed:
                     continue
                 with self.lock:
                     slot.no, slot.ready = p.no, True
-                    self.newest, self.arrived = p.no, time.monotonic()
+                    now_in = time.monotonic()
+                    if now_in - self.arrived > STEADY_GAP_S:
+                        self.unbroken = now_in
+                    self.newest, self.arrived = p.no, now_in
                 count += 1
                 if old and not any(s.holders for s in old) and all(ev.done for s in old for ev in s.waits):
                     old = []
