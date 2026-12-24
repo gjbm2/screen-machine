@@ -24,7 +24,7 @@ For whoever leads the reef next. Rules for sharing PC22: `WORKING_ON_PC22.md`. E
 ## Next, in order
 1. In the first minute after an engine start the picture stops once or twice for up to a second, then runs at 60 without a gap.
 2. The boat, once the owner has answered.
-3. A Spectre card for the service, a long soak, `test_the_runner` on a quiet PC, a parrotfish that took 160 s to reach its bed.
+3. A long soak, `test_the_runner` on a quiet PC, a parrotfish that took 160 s to reach its bed.
 
 ## Known red tests
 - `test_a_tick_fits_in_its_sixtieth` fails now and then while other jobs run on this PC (4.7 to 6.5 ms against 5); it passed on 24 Dec, 07:50, with everything in.
