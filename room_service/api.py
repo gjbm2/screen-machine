@@ -55,6 +55,17 @@ def err(status: int, code: str, detail: str = "") -> web.Response:
     return web.json_response({"error": code, "detail": detail}, status=status)
 
 
+def starting_on(state: dict[str, Any], scene: str) -> dict[str, Any]:
+    """A mode's live screens started on this scene: {target: its own value with the scene in it}. The rest of the value
+    stands (the director's pool and steer, transitions, profile); `params` were the mode's own scene's."""
+    out = {}
+    for t, e in state.items():
+        if t.startswith("screens.") and e.sets and isinstance(e.set, dict) and e.set.get("live"):
+            live = normalize_desired(e.set)["live"]             # (a mode may write the short form)
+            out[t] = {"live": {**{k: v for k, v in live.items() if k != "params"}, "scene": scene}}
+    return out
+
+
 class SafeAccessLogger(AbstractAccessLogger):
     """Access log without query strings (they can carry ?token=)."""
 
@@ -188,9 +199,19 @@ def build_app(svc: "RoomService") -> web.Application:
                 expect is not None and not isinstance(expect, dict)):
             return err(400, "bad_request", 'skip is a list of selectors or {selector: {"from": value}}; '
                                            "expect is {current?, last_transition_id?}")
+        instead, scene = None, body.get("scene")
+        if scene is not None:                      # the mode, started on this scene (a hold on its tile)
+            if not isinstance(scene, str) or not scene:
+                return err(400, "bad_request", "scene is a scene preset's name")
+            known = ((svc.stream.cached_catalog() or {}).get("presets") or {}).get("scenes")
+            if known and scene not in known:
+                return err(404, "unknown_scene", scene)
+            m = zone.coordinator.cfg.modes.get(name)
+            instead = starting_on(m.state, scene) if m is not None else None
         try:
             tid = await zone.coordinator.request_mode(name, source=str(body.get("source", "web")),
-                                                      reason=body.get("reason"), expect=expect, skip=skip)
+                                                      reason=body.get("reason"), expect=expect, skip=skip,
+                                                      instead=instead)
         except ConfigError:
             return err(404, "unknown_mode", name)
         except ValueError as e:

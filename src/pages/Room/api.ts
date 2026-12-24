@@ -335,12 +335,13 @@ export class RoomApi {
   }
 
   /** ``via``: which control asked (room_service logs it as the switch's source, "web:<via>"), so a switch nobody
-   *  remembers making can be traced to the button that sent it. */
-  setMode(mode: string, via: string, room: string | null = this.room) {
+   *  remembers making can be traced to the button that sent it. ``scene``: start on this one, not the mode's own. */
+  setMode(mode: string, via: string, room: string | null = this.room, scene?: string) {
     return this.json<{ transition_id?: string; room?: string }>("PUT", "/api/v1/mode", {
       mode,
       source: `web:${via}`,
       ...(room ? { room } : {}),
+      ...(scene ? { scene } : {}),
     });
   }
 

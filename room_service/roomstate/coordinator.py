@@ -233,14 +233,17 @@ class Coordinator:
 
     # requesting a mode (§4.2) ----------------------------------------------------------------------------------
     async def request_mode(self, name: str, source: str = "web", reason: str | None = None,
-                           expect: dict | None = None, skip: list[str | dict] | None = None) -> str:
+                           expect: dict | None = None, skip: list[str | dict] | None = None,
+                           instead: dict[str, Any] | None = None) -> str:
         """PUT /mode: start the transition to `name` and return its id. The last request wins: it cancels whatever ran
         before it. ConfigError for an unknown or abstract mode (404 unknown_mode); Refused bad_source for a reserved source.
         Auto (show_brain, source "autopilot") adds: `reason` (kept on the transition and its started event); `expect`
         {current?, last_transition_id?}: Refused "stale" (409) if the room has moved on; `skip`: what this
         transition leaves alone (not stored, not set): selectors, or {selector: {"from": pattern or [patterns]}} for
         the targets whose believed value matches now (music that's playing); ValueError for a selector that names
-        nothing (400)."""
+        nothing (400).
+        `instead`: {target: value} this switch sets in place of the mode's own (a scene chosen to start on); a target
+        the mode doesn't set is ignored."""
         if source in RESERVED_SOURCES:
             raise Refused("bad_source", f"{source!r} is set only by room_service")
         targets: list[str] = []
@@ -258,10 +261,10 @@ class Coordinator:
                     ts = [t for t in ts if (b := self.s["believed"].get(t)) and b.get("confidence") != "unknown"
                           and any(value_matches(p, b["value"]) for p in pats)]
                 targets += ts
-        return await self._request(name, source, reason=reason, expect=expect, skip=sorted(set(targets)))
+        return await self._request(name, source, reason=reason, expect=expect, skip=sorted(set(targets)), instead=instead)
 
     async def _request(self, name: str, source: str, reason: str | None = None, expect: dict | None = None,
-                       skip: list[str] | None = None) -> str:
+                       skip: list[str] | None = None, instead: dict[str, Any] | None = None) -> str:
         self.cfg.mode(name)
         self._gen += 1                            # a reconcile tick reading right now drops its result (R5)
         async with self._req:                     # F2: one request at a time
@@ -292,6 +295,8 @@ class Coordinator:
                 tr["reason"] = str(reason)
             if skip or (resuming and prev.get("skip")):
                 tr["skip"] = list(skip or prev.get("skip", []))
+            if instead or (resuming and prev.get("instead")):
+                tr["instead"] = dict(instead or prev["instead"])
             if prev:
                 self.s["last_transition"] = prev
             m["target"] = name
@@ -316,6 +321,9 @@ class Coordinator:
             full = to = self._remembered(self._with_restores(cfg.mode(tr["to"])))   # inside the try: a vanished mode fails cleanly
             if tr.get("skip"):                    # Auto: these targets are left alone this time (not stored, not set)
                 to = replace(to, state={t: e for t, e in to.state.items() if t not in set(tr["skip"])})
+            if chosen := tr.get("instead"):       # a scene chosen to start on: this time only
+                to = replace(to, state={t: replace(e, set=chosen[t]) if t in chosen and e.sets else e
+                                        for t, e in to.state.items()})
             async with self._work:
                 # 1. Read every readable target the destination names, plus anything still in flight, plus what its
                 #    rows' "Leave it as it is while" (skip_if) look at.

@@ -550,6 +550,7 @@ export default function RoomPage() {
                             mode={status.mode}
                             transition={room.transition}
                             catalog={room.catalog}
+                            library={room.library}
                             connected={connected}
                             now={now}
                             addLog={room.addLog}
@@ -574,6 +575,7 @@ export default function RoomPage() {
                                 transition={zoneTransitions[zone.room] ?? null}
                                 status={status}
                                 catalog={room.catalog}
+                                library={room.library}
                                 connected={connected}
                                 now={now}
                                 addLog={room.addLog}

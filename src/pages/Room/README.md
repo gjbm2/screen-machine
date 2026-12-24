@@ -234,7 +234,7 @@ Use it from the LAN address. room_service is not exposed through ngrok. Over HTT
 
 | Action | Call |
 |---|---|
-| Mode button | `PUT /api/v1/mode {mode}`; the newest tap wins, and one the room doesn't answer is sent again every 2 s for a minute. Tapping the current mode applies it again. |
+| Mode button | `PUT /api/v1/mode {mode}`; the newest tap wins, and one the room doesn't answer is sent again every 2 s for a minute. Tapping the current mode applies it again. A hold on a tile lists the mode's scenes; a pick adds `scene`: this switch starts on it instead of the mode's own. |
 | Add, duplicate, move, delete a mode | `GET /api/v1/room/config`, then `PUT /api/v1/room/config {config, base_revision, note}`; undo of a delete puts the previous file back with the delete's revision |
 | Go live | `PUT /api/v1/screens/{id} {desired: {live: {scene, transitions: {in, out}, profile?}}}` |
 | Back to art | `PUT /api/v1/screens/{id} {desired: "art"}` |

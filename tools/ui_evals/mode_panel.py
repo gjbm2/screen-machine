@@ -75,6 +75,7 @@ def handle(route):
     if m!="GET": S["log"].append((m,p,b))
     if p=="/api/v1/status": return J(status())
     if p=="/api/v1/modes": return J(modes)
+    if p=="/api/v1/mode": return J({"transition_id":"t-1"},202)
     if p=="/api/v1/catalog": return J(cat)
     if p=="/api/v1/library": return J(lib)
     if p=="/api/v1/room/describe": return J(desc)
@@ -92,7 +93,7 @@ def scenes(pg):
     pg.get_by_test_id("scene-select").click(); n=pg.locator("[role=menuitem][data-scene]").count(); pg.keyboard.press("Escape"); return n
 with sync_playwright() as pw:
     b=pw.chromium.launch(args=["--disable-gpu"]); 
-    pg=b.new_page(viewport={"width":360,"height":780},device_scale_factor=2)
+    pg=b.new_page(viewport={"width":360,"height":780},device_scale_factor=2,has_touch=True)
     errs=[]; pg.on("pageerror",lambda e:errs.append(str(e))); 
     pg.route(lambda u: "5199" not in u or ("/api/" in u and "/src/" not in u), handle)
     pg.goto("http://127.0.0.1:5199/room?room=http://127.0.0.1:3999",wait_until="domcontentloaded",timeout=120000)
@@ -120,5 +121,23 @@ with sync_playwright() as pw:
     print("card size", c.locator("[data-param=fire_size] input").input_value())
     S["log"].clear(); P.get_by_test_id("scene-select").click(); pg.locator("[role=menuitem][data-scene=log-fire-bonfire]").click(); pg.wait_for_timeout(100); P.screenshot(path=OUT/"5.png"); pg.wait_for_timeout(3500); P.screenshot(path=OUT/"6.png"); print(S["log"], P.get_by_test_id("scene-select").get_attribute("data-scene-on"))
     S["mode"]="singalong"; pg.wait_for_timeout(3500); print("karaoke", P.count(), pg.get_by_test_id("karaoke-block").count()); 
+    # a hold on a tile lists the mode's scenes; its release picks nothing; a pick starts the mode on that scene; a tap is a tap
+    pg.evaluate("scrollTo(0,0)"); cdp=pg.context.new_cdp_session(pg); T=pg.locator("[data-testid=mode-strip] [data-mode=fireside]"); L=pg.get_by_test_id("mode-scenes")
+    sent=lambda: [x[2] for x in S["log"] if x[1]=="/api/v1/mode"]
+    def finger(ms):
+        r=T.bounding_box(); at=[{"x":r["x"]+r["width"]/2,"y":r["y"]+r["height"]/2}]
+        cdp.send("Input.dispatchTouchEvent",{"type":"touchStart","touchPoints":at}); pg.wait_for_timeout(ms); cdp.send("Input.dispatchTouchEvent",{"type":"touchEnd","touchPoints":[]}); pg.wait_for_timeout(500)
+    def mouse(ms): T.hover(); pg.mouse.down(); pg.wait_for_timeout(ms); pg.mouse.up(); pg.wait_for_timeout(500)
+    bad=[]
+    for how in (finger, mouse):
+        S["log"].clear(); how(900)
+        if L.count()!=1 or sent(): bad.append(f"{how.__name__} hold: list {L.count()}, sent {sent()}"); break
+        pg.screenshot(path=OUT/f"hold-{how.__name__}.png"); n=L.locator("[data-scene]").count()
+        L.locator("[data-scene=log-fire-bonfire]").click(); pg.wait_for_timeout(600)
+        print(how.__name__, "hold: scenes", n, "sent", sent(), "list left", L.count())
+        if L.count() or [x.get("scene") for x in sent()]!=["log-fire-bonfire"]: bad.append(f"{how.__name__} pick: {sent()}")
+        S["log"].clear(); how(80); print(how.__name__, "tap: sent", sent())
+        if L.count() or len(sent())!=1 or "scene" in sent()[0]: bad.append(f"{how.__name__} tap: {sent()}")
+    if bad: print("HOLD FAILED", bad)
     print("errors",errs, "pictures", OUT); b.close()
-    sys.exit(1 if errs else 0)
+    sys.exit(1 if errs or bad else 0)

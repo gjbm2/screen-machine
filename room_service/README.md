@@ -324,8 +324,9 @@ exactly the objects it always did. `room_service/tests/test_golden.py` checks th
 - **Show claims.** Every claim member, the site's included, reads its own want, kept in `show_claims.json`.
   show_service's `/api/v1/mic` and `/api/v1/listening` get the OR of the wants. A read that finds show_service holding
   something else (a restart, a failed PUT) puts the OR back.
-- **API.** `PUT /api/v1/mode` takes `room`: an `own_modes` room's zone; no room, or another room, means the site; a
-  room rooms.json lacks is 404 `unknown_room`. The 202 echoes `room` when one was sent. `GET /api/v1/modes`,
+- **API.** `PUT /api/v1/mode` takes `scene`: every screen the mode sets live starts on that preset instead of the mode's
+  own, this time only (one the catalogue lacks is 404 `unknown_scene`; ignored by a mode with nothing live). It takes `room`:
+  an `own_modes` room's zone; no room, or another room, means the site; a room rooms.json lacks is 404 `unknown_room`. The 202 echoes `room` when one was sent. `GET /api/v1/modes`,
   `/room/describe` and `/room/config` (GET, PUT, validate) take `?room=`, and `/room/plan` takes it in the body.
   `PUT /screens/{id}`, `/room/targets`, `/room/assume` and `/room/stored/{slot}/{target}` go to the target's owner.
   `DELETE /room/stored/{slot}` clears that slot in every zone.

@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { baseValues, isButton, sceneChoices, settingRows, shownProperties } from "./catalog.ts";
-import { changedValues, modeHoldsScene, panelItems, panelRooms, presetName, settingDefaults, siblingsOf } from "./panelData.ts";
+import { changedValues, modeHoldsScene, panelItems, panelRooms, presetName, scenesOfMode, settingDefaults, siblingsOf } from "./panelData.ts";
 import { SettingsWriter, type SettingsBody } from "./settingsWriter.ts";
 import type { Catalog, Library, ModeDef, SchemaProperty } from "./types.ts";
 
@@ -17,6 +17,9 @@ const LIB = {
     scene("reef", { auto: false, modes: ["aquarium"] }),
     scene("cal-flash", { auto: false }),
     scene("clouds", { modes: ["ambient"] }),
+    scene("smoke", { modes: ["ambient"] }),
+    scene("lyrics", { modes: ["karaoke"] }),
+    scene("stage", { modes: ["karaoke"] }),
   ],
 } as unknown as Library;
 
@@ -30,6 +33,18 @@ const SETTINGS: Record<string, SchemaProperty> = {
 
 const names = (xs: { name: string }[]) => xs.map((x) => x.name);
 const room = (id: string, ...screens: string[]) => ({ room: { id, name: id }, members: screens.map((s) => ({ id: s, name: s, session: `s-${s}` })) });
+
+test("a mode's scenes: its held scene's siblings, its tags' pool, or the ones made for it", () => {
+  const mode = (live: unknown) => ({ targets: { "screens.a": { value: { live } }, "hue.ne": { value: "off" } } }) as ModeDef;
+  assert.deepEqual(names(scenesOfMode("fireside", mode({ scene: "hearth", auto: false }), LIB)), ["hearth", "bonfire"]);
+  assert.deepEqual(names(scenesOfMode("fireside", mode("hearth"), LIB)), ["hearth", "bonfire"]);
+  assert.deepEqual(names(scenesOfMode("quiet", mode({ scene_tags: ["modes:ambient"] }), LIB)), ["clouds", "smoke"]);
+  assert.deepEqual(names(scenesOfMode("karaoke", mode({ auto: true }), LIB)), ["lyrics", "stage"]);
+  assert.deepEqual(scenesOfMode("party", mode({ auto: true }), LIB), [], "the whole library: no list");
+  assert.deepEqual(scenesOfMode("aquarium", mode({ scene: "reef" }), LIB), [], "only the one");
+  assert.deepEqual(scenesOfMode("gallery", { targets: { "screens.a": { value: "art" } } } as ModeDef, LIB), []);
+  assert.deepEqual(scenesOfMode("fireside", mode({ scene: "hearth" }), null), []);
+});
 
 test("siblings share a mode's word, and only held scenes have any", () => {
   assert.deepEqual(names(siblingsOf("hearth", LIB)), ["hearth", "bonfire"]);

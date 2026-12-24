@@ -5,6 +5,7 @@
 //     unless the room is in one, and "Edit modes". With no such modes it is "Edit". Edit modes (EditModesSheet) edits,
 //     copies, makes the start mode ("Start here"), moves or deletes any mode, and adds one (owner, 15 Oct: "modes
 //     editable via ⋯").
+//   - A hold on a tile lists that mode's scenes, to start it on one of them (ModeScenes.tsx).
 //   - A mode's icon is its modes.json "icon" (picked in the editor), else a guess from its name.
 //   - While a switch runs, after a problem, or after Auto switched (with its reason), one plain line says so
 //     ("Switching to Disco · glitterball starting"), with the steps behind "Details". A clean switch by hand needs no
@@ -41,11 +42,14 @@ import { Notice, Spinner } from "./bits";
 import { sceneChoices, type SceneChoice } from "./catalog";
 import { EditModesSheet, type EditModesRow } from "./EditModesSheet";
 import { modeIcon } from "./modeIcons";
+import { ModeScenes, ModeTile } from "./ModeScenes";
+import { modeHoldsScene, scenesOfMode } from "./panelData";
 export { MODE_ICONS, modeIcon } from "./modeIcons";
 import { THEME_CLASS } from "./theme";
 import { TEXT_CLASSES, TONE_CLASSES, stepTone, type Tone } from "./tones";
 import type {
   Catalog,
+  Library,
   ModeDef,
   ModeStatus,
   RawMode,
@@ -288,6 +292,7 @@ export function ModeSwitcher({
   mode,
   transition,
   catalog,
+  library,
   connected,
   now,
   addLog,
@@ -308,6 +313,8 @@ export function ModeSwitcher({
   mode: ModeStatus | undefined;
   transition: TrackedTransition | null;
   catalog: Catalog | null;
+  /** The scene library: what a hold on a tile lists. */
+  library: Library | null;
   connected: boolean;
   now: number;
   addLog: (e: NewLogEntry) => void;
@@ -435,23 +442,41 @@ export function ModeSwitcher({
   const gridRef = useRef<HTMLDivElement | null>(null);
   const cols = useTileColumns(gridRef, main.length + (extra.length || onEdit ? 1 : 0));
 
+  // A hold on a tile: that mode's scenes (the last list stays drawn while the sheet closes).
+  const [holding, setHolding] = useState<{ mode: string; open: boolean } | null>(null);
+  const modeScenes = useMemo(
+    () => new Map(Object.entries(modes ?? {}).map(([name, def]) => [name, scenesOfMode(name, def, library)])),
+    [modes, library],
+  );
+
   const tile = ([name, def]: [string, ModeDef]) => {
     const isCurrent = name === current;
     const isTarget = name === target && target !== current;
     const label = def.label || modeLabel(name, modes);
     const Icon = modeIcon(name, def as ModeDef & { icon?: unknown });
     const switching = !isCurrent && (isTarget || busy === name);
+    const hasScenes = !!modeScenes.get(name)?.length;
     return (
-      <button
+      <ModeTile
         key={name}
-        type="button"
         data-mode={name}
         aria-pressed={isCurrent}
-        title={isCurrent ? `${label} (on now)${lineText ? `: ${lineText}` : ""}` : `Switch to ${label}`}
-        onClick={() => {
+        title={
+          (isCurrent ? `${label} (on now)${lineText ? `: ${lineText}` : ""}` : `Switch to ${label}`) +
+          (hasScenes ? " (hold to choose its scene)" : "")
+        }
+        onTap={() => {
           setShowMore(false);
           void choose(name);
         }}
+        onHold={
+          hasScenes
+            ? () => {
+                setShowMore(false);
+                setHolding({ mode: name, open: true });
+              }
+            : undefined
+        }
         className={cn(
           TILE_CLASS,
           isCurrent
@@ -464,7 +489,7 @@ export function ModeSwitcher({
         {switching ? <Spinner className="h-6 w-6" /> : <Icon className="h-6 w-6 shrink-0" strokeWidth={isCurrent ? 2.25 : 1.75} aria-hidden />}
         {/* a long name is set smaller, on up to three lines: never cut to "Aquarium , two…" (owner, 23 Dec: couldn't find it) */}
         <span className={cn("line-clamp-3 max-w-full [overflow-wrap:break-word]", label.length > 18 && "text-xs leading-tight tracking-tight")}>{label}</span>
-      </button>
+      </ModeTile>
     );
   };
 
@@ -551,7 +576,7 @@ export function ModeSwitcher({
 
   // The newest tap wins: an older tap's answer (or its retries) never overwrites a newer one's. A tap the room doesn't
   // answer is sent again every 2 s for a minute.
-  const choose = async (name: string) => {
+  const choose = async (name: string, scene?: string) => {
     const mine = ++tap.current;
     const started = Date.now();
     setBusy(name);
@@ -559,9 +584,9 @@ export function ModeSwitcher({
     setTrying(!connected);
     for (;;) {
       try {
-        const r = await api.setMode(name, "mode-tile");
+        const r = await api.setMode(name, scene ? "mode-tile-hold" : "mode-tile", undefined, scene);
         if (mine !== tap.current) return;
-        addLog({ type: "ui", summary: `mode → ${name} accepted${r?.transition_id ? ` (${r.transition_id})` : ""}` });
+        addLog({ type: "ui", summary: `mode → ${name}${scene ? ` on ${scene}` : ""} accepted${r?.transition_id ? ` (${r.transition_id})` : ""}` });
         break;
       } catch (e) {
         if (mine !== tap.current) return;
@@ -655,6 +680,21 @@ export function ModeSwitcher({
             )}
           </div>
         </>
+      )}
+
+      {holding && (
+        <ModeScenes
+          open={holding.open}
+          label={modeLabel(holding.mode, modes)}
+          scenes={modeScenes.get(holding.mode) ?? []}
+          held={modeHoldsScene(modes?.[holding.mode], library)}
+          api={api}
+          onPick={(scene) => {
+            setHolding({ ...holding, open: false });
+            void choose(holding.mode, scene);
+          }}
+          onClose={() => setHolding({ ...holding, open: false })}
+        />
       )}
 
       {onEdit && (

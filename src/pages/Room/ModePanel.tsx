@@ -68,7 +68,7 @@ function Caption({ children }: { children: ReactNode }) {
 const ownThumb = (s: LibraryScene) => (s.thumb?.includes(`/${s.name}.png`) ? s.thumb : null);
 
 /** A scene in the drop-down: its picture and name. With no picture of its own, the name alone. */
-function SceneLine({ scene, label, api, busy }: { scene: LibraryScene | undefined; label: string; api: RoomApi; busy?: boolean }) {
+export function SceneLine({ scene, label, api, busy }: { scene: LibraryScene | undefined; label: string; api: RoomApi; busy?: boolean }) {
   const thumb = scene && ownThumb(scene);
   return (
     <>
