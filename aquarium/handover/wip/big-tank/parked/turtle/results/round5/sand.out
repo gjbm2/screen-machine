@@ -1,0 +1,7 @@
+ 34.1 turtle rest1 9.7 mm (less radius 9.7) at [ 0.26 -0.08  0.66] pitch 4
+ 34.2 turtle rest1 5.3 mm (less radius 5.3) at [-0.21 -0.07  0.67] pitch 4
+ 34.3 turtle rest1 3.4 mm (less radius 3.4) at [ 0.25 -0.08  0.66] pitch 5
+ 35.6 turtle rest1 0.8 mm (less radius 0.8) at [ 0.6  -0.13 -0.22] pitch -0
+ 35.7 turtle rest1 -0.8 mm (less radius -0.8) at [-0.6  -0.13 -0.22] pitch -1
+ 37.0 turtle rest1 -1.4 mm (less radius -1.4) at [ 0.6  -0.13 -0.22] pitch -5
+done

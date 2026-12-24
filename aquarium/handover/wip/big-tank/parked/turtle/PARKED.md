@@ -1,3 +1,5 @@
+**Finished 24 Dec, 22:06. The figures and the state are in `aquarium/handover/big-tank-turtle.md`, section 9; below is how it stood at the restart.**
+
 # Turtle propulsion helper, parked 24 Dec about 19:30 (PC restart)
 
 Task: round four, the green turtle on its own flippers. Not switched on live. Nothing committed by me. No job of mine is running.

@@ -1,0 +1,51 @@
+..F...FF..                                                               [100%]
+=================================== FAILURES ===================================
+____________ test_nothing_through_the_glass_the_sand_or_each_other _____________
+
+run = (<aquarium.service.world.bigtank.World object at 0x7fb1690d0ad0>, np.float64(-0.10034190337169346), np.float64(-1.6658... 'manta', 49.0)), {'blacktip_pass', 'blacktip_roam', 'manta_bank', 'manta_climb', 'manta_lap', 'manta_sweep', ...}, [])
+
+    def test_nothing_through_the_glass_the_sand_or_each_other(run):
+        w, glass, low, touch, _, _ = run
+        assert glass < -.02, f"an animal reached {glass:.2f} m past the glass"
+        assert low > w.tank["floor"] - .01, f"an animal went {w.tank['floor'] - low:.2f} m into the sand"
+>       assert touch[0] > .03, f"two animals touched: {touch}"
+E       AssertionError: two animals touched: (np.float64(0.024462670505863968), ('manta', 'manta', 49.0))
+E       assert np.float64(0.024462670505863968) > 0.03
+
+aquarium/service/tests/test_bigtank.py:66: AssertionError
+_______________________ test_school_goes_through_nothing _______________________
+
+schooled = (<aquarium.service.world.bigtank.World object at 0x7fb15f8ecda0>, [namespace(name='trevally', at=6, sc=<aquarium.servi...oat64(1.5748164324113363), np.float64(1.5385597915995832), np.float64(1.3978244331859977)], body=0.04810077908575482)])
+
+    def test_school_goes_through_nothing(schooled):
+        w, seen = schooled
+        for o in seen:
+            assert o.glass < -.02, f"{o.name}: a fish reached {o.glass:.2f} m past the glass"
+            assert o.low > w.tank["floor"] + .01 and o.high < w.tank["surface"] - .01, f"{o.name}: a fish left the water: lowest {o.low:.2f}, highest {o.high:.2f}"
+>           assert o.skin[0] > .05, f"{o.name}: a fish was in a big animal's outline: {o.skin}"
+E           AssertionError: fusilier: a fish was in a big animal's outline: (np.float64(0.020141688493432102), ('manta', 'lap', 0.2))
+E           assert np.float64(0.020141688493432102) > 0.05
+
+aquarium/service/tests/test_bigtank.py:159: AssertionError
+________________ test_school_stays_a_school_and_its_fish_apart _________________
+
+schooled = (<aquarium.service.world.bigtank.World object at 0x7fb15f8ecda0>, [namespace(name='trevally', at=6, sc=<aquarium.servi...oat64(1.5748164324113363), np.float64(1.5385597915995832), np.float64(1.3978244331859977)], body=0.04810077908575482)])
+
+    def test_school_stays_a_school_and_its_fish_apart(schooled):
+        for o in schooled[1]:
+            spread, alone = np.array(o.spread), np.array(o.alone)
+            assert spread.max() < 6.0 and np.median(spread) > 1.0, \
+                f"{o.name}: the school's fish lie {np.median(spread):.1f} m from its middle as a rule, {spread.max():.1f} at most"
+            assert (alone > 4.0).mean() < .10 and alone.max() < 8.0, \
+                f"{o.name}: a fish that is no pilot was more than 4 m from any other {(alone > 4.0).mean():.0%} of the time, {alone.max():.1f} m at most"      # a loose school, not a ball
+>           assert o.body > .03, f"{o.name}: two fish's bodies came within {o.body:.3f} m"
+E           AssertionError: trevally: two fish's bodies came within 0.029 m
+E           assert 0.028790279837686117 > 0.03
+E            +  where 0.028790279837686117 = namespace(name='trevally', at=6, sc=<aquarium.service.world.bigtank_school.School object at 0x7fb15d6365a0>, glass=np....float64(2.155862683264523), np.float64(2.2422513855640718), np.float64(2.3704043812462094)], body=0.028790279837686117).body
+
+aquarium/service/tests/test_bigtank.py:169: AssertionError
+=========================== short test summary info ============================
+FAILED aquarium/service/tests/test_bigtank.py::test_nothing_through_the_glass_the_sand_or_each_other
+FAILED aquarium/service/tests/test_bigtank.py::test_school_goes_through_nothing
+FAILED aquarium/service/tests/test_bigtank.py::test_school_stays_a_school_and_its_fish_apart
+3 failed, 7 passed in 342.73s (0:05:42)

@@ -1,0 +1,8 @@
+1 0:cruise0(z-9) 1:glass0(z-9) 58:cruise0(z-1) 83:breathe0(z-2) 97:breathe1(z-9) 99:breathe2(z-10) 104:cruise0(z-13) 159:rest0(z-5) 176:rest1(z-10) 188:rest2(z-12)
+2 0:cruise0(z-10) 123:breathe0(z-3) 128:breathe1(z-5) 130:breathe2(z-6) 134:cruise0(z-9) 137:glass0(z-11) 205:cruise0(z-2)
+3 0:cruise0(z-2) 18:breathe0(z-5) 32:breathe1(z-12) 36:breathe2(z-14) 43:cruise0(z-14) 72:glass0(z-4) 132:cruise0(z-6) 181:breathe0(z-13) 192:breathe1(z-12) 194:breathe2(z-12) 199:cruise0(z-13) 199:rest0(z-13)
+4 0:cruise0(z-2) 79:breathe0(z-9) 99:breathe1(z-2) 104:breathe2(z-2) 114:cruise0(z-6)
+5 0:cruise0(z-7) 102:glass0(z-13) 159:cruise0(z-1) 159:breathe0(z-1) 175:breathe1(z-5) 177:breathe2(z-5) 182:cruise0(z-7) 182:rest0(z-7) 215:rest1(z-13) 227:rest2(z-14)
+6 0:cruise0(z-11) 75:breathe0(z-13) 90:breathe1(z-8) 93:breathe2(z-7) 99:cruise0(z-3) 133:rest0(z-2) 174:rest1(z-13) 184:rest2(z-13)
+7 0:cruise0(z-4) 8:breathe0(z-1) 16:breathe1(z-4) 19:breathe2(z-5) 23:cruise0(z-9) 150:glass0(z-6) 220:breathe0(z-3) 231:breathe1(z-2) 234:breathe2(z-2) 240:cruise0(z-3) 240:rest0(z-3)
+8 0:cruise0(z-5) 92:glass0(z-3) 142:cruise0(z-1) 142:breathe0(z-1) 154:breathe1(z-2) 159:breathe2(z-2) 164:cruise0(z-4) 190:rest0(z-9) 229:rest1(z-4)

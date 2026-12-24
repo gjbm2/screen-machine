@@ -1,0 +1,17 @@
+rate
+   1.0
+   seed 3 2.02 cm (31.1, 'breathe', 2, 3.8, -14)
+   seed 4 2.24 cm (38.8, 'breathe', 2, 3.9, -14)
+   seed 5 2.17 cm (30.6, 'breathe', 2, 3.9, -15)
+   seed 6 2.22 cm (32.5, 'breathe', 2, 3.9, -16)
+   seed 7 2.10 cm (31.4, 'breathe', 2, 3.9, -15)
+   seed 8 2.09 cm (37.5, 'breathe', 2, 4.2, -18)
+rate
+   1.1
+   seed 3 2.12 cm (30.8, 'breathe', 2, 3.7, -11)
+   seed 4 2.41 cm (38.4, 'breathe', 2, 3.6, -9)
+   seed 5 2.29 cm (30.3, 'breathe', 2, 3.6, -10)
+   seed 6 2.39 cm (32.1, 'breathe', 2, 3.6, -10)
+   seed 7 2.24 cm (31.1, 'breathe', 2, 3.6, -10)
+   seed 8 2.44 cm (37.1, 'breathe', 2, 3.8, -14)
+done

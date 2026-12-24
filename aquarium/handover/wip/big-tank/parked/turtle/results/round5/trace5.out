@@ -1,0 +1,75 @@
+seed 11
+ 5.00 st0 pos [ 3.32  0.64 -5.02] yaw +308 pitch  -5 lean -12 v 0.42 | ph 0.17 held 0.00 eff 0.99 0.99 look +0.09 -0.08 fold 0.00 room 1.00 plunge 0 | asks turn +0.10 climb -0.03 | pressed 0 air 0.23
+ 6.00 st0 pos [ 2.87  0.74 -5.42] yaw +312 pitch  +6 lean -11 v 0.51 | ph 0.47 held 0.00 eff 1.00 1.00 look +0.18 +0.13 fold 0.00 room 1.00 plunge 0 | asks turn +0.10 climb +0.28 | pressed 0 air 0.22
+ 7.00 st0 pos [ 2.47  0.86 -5.77] yaw +314 pitch  +8 lean -18 v 0.53 | ph 0.80 held 0.00 eff 1.00 1.00 look +0.12 +0.42 fold 0.00 room 1.00 plunge 0 | asks turn +0.09 climb +0.32 | pressed 0 air 0.22
+ 8.00 st0 pos [ 2.08  1.   -6.14] yaw +316 pitch +10 lean -22 v 0.54 | ph 0.14 held 0.00 eff 1.00 1.00 look +0.00 +0.17 fold 0.00 room 1.00 plunge 0 | asks turn +0.12 climb +0.33 | pressed 0 air 0.21
+ 9.00 st0 pos [ 1.69  1.33 -6.66] yaw +323 pitch +20 lean -19 v 0.63 | ph 0.47 held 0.00 eff 1.00 1.00 look +0.16 +0.14 fold 0.00 room 1.00 plunge 0 | asks turn +0.13 climb +0.33 | pressed 0 air 0.21
+10.00 st0 pos [ 1.34  1.63 -7.11] yaw +325 pitch +21 lean -28 v 0.63 | ph 0.82 held 0.00 eff 1.00 0.88 look +0.17 +0.44 fold 0.00 room 1.00 plunge 0 | asks turn +0.14 climb +0.33 | pressed 0 air 0.20
+11.00 st0 pos [ 1.05  1.91 -7.57] yaw +330 pitch +21 lean -34 v 0.63 | ph 0.18 held 0.00 eff 0.98 0.91 look -0.16 +0.00 fold 0.00 room 1.00 plunge 0 | asks turn +0.15 climb +0.33 | pressed 0 air 0.20
+12.00 st0 pos [ 0.88  2.29 -8.19] yaw +343 pitch +24 lean -26 v 0.68 | ph 0.60 held 0.00 eff 0.82 0.98 look +0.13 +0.27 fold 0.00 room 1.00 plunge 0 | asks turn +0.13 climb +0.33 | pressed 0 air 0.19
+13.00 st0 pos [ 0.7   2.56 -8.74] yaw +344 pitch +22 lean -35 v 0.66 | ph 0.99 held 0.00 eff 0.95 0.87 look +0.06 +0.34 fold 0.00 room 1.00 plunge 0 | asks turn +0.14 climb +0.33 | pressed 0 air 0.19
+14.00 st1 pos [ 0.66  2.92 -9.36] yaw +355 pitch +26 lean -32 v 0.70 | ph 0.37 held 0.00 eff 0.83 0.90 look -0.22 -0.20 fold 0.00 room 0.56 plunge 0 | asks turn +0.11 climb +0.34 | pressed 0 air 0.18
+15.00 st1 pos [ 0.68  3.18 -9.95] yaw   +0 pitch +23 lean -23 v 0.67 | ph 0.60 held 0.84 eff 0.51 0.56 look -0.17 +0.39 fold 0.00 room 0.50 plunge 0 | asks turn -0.06 climb +0.35 | pressed 58 air 0.65
+16.00 st1 pos [  0.76   3.12 -10.41] yaw   +5 pitch  +8 lean -13 v 0.56 | ph 0.61 held 0.99 eff 0.25 0.40 look -0.08 +0.48 fold 0.00 room 0.50 plunge 0 | asks turn -0.10 climb +0.35 | pressed 2 air 0.90
+16.50 st2 pos [  0.8    3.14 -10.63] yaw   +7 pitch  +7 lean  -9 v 0.53 | ph 0.50 held 0.94 eff 0.34 0.45 look -0.20 +0.32 fold 0.00 room 0.80 plunge 1 | asks turn -0.10 climb +0.24 | pressed 2 air 1.00
+16.75 st2 pos [  0.82   3.16 -10.74] yaw   +8 pitch  +7 lean  -7 v 0.52 | ph 0.56 held 0.59 eff 0.61 0.70 look -0.41 -0.19 fold 0.00 room 0.80 plunge 1 | asks turn -0.11 climb +0.00 | pressed 27 air 1.00
+17.00 st2 pos [  0.84   3.17 -10.84] yaw   +8 pitch  +8 lean  -5 v 0.50 | ph 0.73 held 0.31 eff 0.75 0.77 look -0.38 -0.39 fold 0.00 room 0.80 plunge 1 | asks turn -0.12 climb -0.14 | pressed 38 air 1.00
+17.25 st2 pos [  0.85   3.15 -10.93] yaw   +6 pitch  +7 lean  -4 v 0.48 | ph 0.98 held 0.15 eff 0.77 0.59 look -0.08 -0.46 fold 0.00 room 0.80 plunge 1 | asks turn -0.13 climb -0.23 | pressed 9 air 0.99
+17.50 st2 pos [  0.87   3.17 -11.1 ] yaw   +5 pitch  +6 lean  -6 v 0.51 | ph 0.28 held 0.07 eff 0.42 0.40 look -0.22 -0.49 fold 0.00 room 0.80 plunge 1 | asks turn -0.15 climb -0.28 | pressed 30 air 0.99
+17.75 st2 pos [  0.91   3.19 -11.26] yaw   +5 pitch  +7 lean  -7 v 0.53 | ph 0.60 held 0.03 eff 0.13 0.53 look -0.32 -0.50 fold 0.00 room 0.80 plunge 1 | asks turn -0.17 climb -0.31 | pressed 48 air 0.99
+18.00 st2 pos [  0.94   3.16 -11.41] yaw   +5 pitch  +6 lean -13 v 0.54 | ph 0.93 held 0.02 eff 0.48 0.66 look -0.46 -0.50 fold 0.00 room 0.80 plunge 1 | asks turn -0.20 climb -0.33 | pressed 19 air 0.99
+18.25 st2 pos [  0.95   3.16 -11.6 ] yaw   +2 pitch  +5 lean -11 v 0.58 | ph 0.27 held 0.01 eff 0.47 0.32 look -0.37 -0.50 fold 0.00 room 0.80 plunge 1 | asks turn -0.24 climb -0.34 | pressed 25 air 0.98
+18.50 st2 pos [  0.97   3.18 -11.81] yaw   +0 pitch  +7 lean -11 v 0.61 | ph 0.60 held 0.00 eff 0.40 0.48 look -0.49 -0.50 fold 0.00 room 0.80 plunge 1 | asks turn -0.27 climb -0.35 | pressed 47 air 0.98
+18.75 st2 pos [  0.97   3.15 -11.99] yaw +357 pitch  +7 lean -10 v 0.63 | ph 0.94 held 0.00 eff 0.67 0.50 look -0.39 -0.50 fold 0.00 room 0.80 plunge 1 | asks turn -0.31 climb -0.35 | pressed 17 air 0.98
+19.00 st2 pos [  0.95   3.16 -12.21] yaw +353 pitch  +7 lean -13 v 0.66 | ph 0.28 held 0.00 eff 0.43 0.29 look -0.36 -0.50 fold 0.00 room 0.80 plunge 1 | asks turn -0.34 climb -0.36 | pressed 24 air 0.98
+19.25 st2 pos [  0.95   3.17 -12.44] yaw +352 pitch  +8 lean -14 v 0.70 | ph 0.61 held 0.00 eff 0.12 0.50 look -0.43 -0.50 fold 0.00 room 0.80 plunge 1 | asks turn -0.37 climb -0.36 | pressed 38 air 0.98
+19.50 st2 pos [  0.95   3.15 -12.64] yaw +350 pitch  +8 lean -21 v 0.71 | ph 0.95 held 0.00 eff 0.40 0.67 look -0.50 -0.50 fold 0.00 room 0.80 plunge 1 | asks turn -0.41 climb -0.36 | pressed 11 air 0.97
+19.75 st2 pos [  0.9    3.17 -12.88] yaw +346 pitch  +9 lean -16 v 0.75 | ph 0.29 held 0.00 eff 0.43 0.35 look -0.51 -0.50 fold 0.00 room 0.80 plunge 1 | asks turn -0.44 climb -0.36 | pressed 39 air 0.97
+20.00 st2 pos [  0.85   3.19 -13.1 ] yaw +342 pitch +11 lean -13 v 0.77 | ph 0.62 held 0.00 eff 0.32 0.50 look -0.53 -0.50 fold 0.00 room 0.80 plunge 0 | asks turn -0.46 climb -0.36 | pressed 69 air 0.97
+20.25 st2 pos [  0.79   3.17 -13.29] yaw +337 pitch +11 lean -15 v 0.76 | ph 0.92 held 0.00 eff 0.40 0.67 look -0.54 -0.40 fold 0.00 room 0.80 plunge 0 | asks turn -0.47 climb -0.36 | pressed 37 air 0.97
+20.50 st2 pos [  0.7    3.16 -13.48] yaw +330 pitch +11 lean -10 v 0.77 | ph 0.17 held 0.00 eff 0.49 0.69 look -0.54 -0.40 fold 0.00 room 0.80 plunge 0 | asks turn -0.48 climb -0.36 | pressed 31 air 0.97
+20.75 st2 pos [  0.57   3.2  -13.65] yaw +324 pitch +14 lean  -2 v 0.78 | ph 0.38 held 0.00 eff 0.56 0.71 look -0.49 -0.44 fold 0.00 room 0.80 plunge 0 | asks turn -0.48 climb -0.36 | pressed 99 air 1.00
+21.00 st2 pos [  0.46   3.2  -13.78] yaw +317 pitch +17 lean  +4 v 0.75 | ph 0.57 held 0.00 eff 0.59 0.72 look -0.43 -0.43 fold 0.00 room 0.80 plunge 0 | asks turn -0.48 climb -0.36 | pressed 91 air 1.00
+21.25 st2 pos [  0.36   3.16 -13.88] yaw +310 pitch +16 lean  +9 v 0.71 | ph 0.75 held 0.00 eff 0.56 0.74 look -0.35 -0.17 fold 0.00 room 0.80 plunge 0 | asks turn -0.48 climb -0.36 | pressed 30 air 1.00
+21.50 st2 pos [  0.24   3.11 -13.97] yaw +304 pitch +14 lean +11 v 0.69 | ph 0.90 held 0.00 eff 0.56 0.76 look -0.41 -0.04 fold 0.00 room 0.80 plunge 0 | asks turn -0.48 climb -0.36 | pressed 2 air 1.00
+21.75 st2 pos [  0.12   3.07 -14.04] yaw +297 pitch +11 lean +14 v 0.66 | ph 0.04 held 0.00 eff 0.59 0.77 look -0.43 -0.18 fold 0.00 room 0.80 plunge 0 | asks turn -0.49 climb -0.36 | pressed 2 air 1.00
+22.00 st2 pos [ -0.03   3.07 -14.08] yaw +289 pitch +11 lean +17 v 0.65 | ph 0.17 held 0.00 eff 0.64 0.78 look -0.41 -0.31 fold 0.00 room 0.80 plunge 0 | asks turn -0.49 climb -0.36 | pressed 0 air 0.99
+22.25 st2 pos [ -0.19   3.11 -14.1 ] yaw +282 pitch +14 lean +21 v 0.65 | ph 0.29 held 0.00 eff 0.68 0.79 look -0.35 -0.39 fold 0.00 room 0.80 plunge 0 | asks turn -0.49 climb -0.36 | pressed 9 air 0.99
+seed 7
+ 5.00 st0 pos [-3.05  0.7  -4.99] yaw +186 pitch  -8 lean  -3 v 0.45 | ph 0.20 held 0.00 eff 0.99 0.99 look +0.14 -0.29 fold 0.00 room 1.00 plunge 0 | asks turn +0.06 climb -0.16 | pressed 0 air 0.23
+ 6.00 st0 pos [-3.14  0.75 -4.38] yaw +189 pitch  +1 lean  -1 v 0.53 | ph 0.52 held 0.00 eff 1.00 1.00 look -0.09 +0.03 fold 0.00 room 1.00 plunge 0 | asks turn -0.05 climb +0.27 | pressed 0 air 0.22
+ 7.00 st0 pos [-3.25  0.78 -3.81] yaw +189 pitch  +2 lean +10 v 0.56 | ph 0.86 held 0.00 eff 1.00 1.00 look -0.22 +0.41 fold 0.00 room 1.00 plunge 0 | asks turn -0.16 climb +0.32 | pressed 0 air 0.22
+ 8.00 st0 pos [-3.32  0.9  -3.23] yaw +186 pitch  +8 lean +24 v 0.58 | ph 0.20 held 0.00 eff 0.97 1.00 look -0.20 +0.12 fold 0.00 room 1.00 plunge 0 | asks turn -0.26 climb +0.33 | pressed 0 air 0.21
+ 9.00 st0 pos [-3.35  1.25 -2.6 ] yaw +181 pitch +21 lean +31 v 0.64 | ph 0.63 held 0.00 eff 0.58 1.00 look +0.01 +0.38 fold 0.00 room 1.00 plunge 0 | asks turn -0.38 climb +0.33 | pressed 0 air 0.21
+10.00 st0 pos [-3.31  1.55 -2.01] yaw +170 pitch +19 lean +40 v 0.65 | ph 0.14 held 0.00 eff 0.53 1.00 look -0.13 +0.40 fold 0.00 room 1.00 plunge 0 | asks turn -0.46 climb +0.33 | pressed 0 air 0.20
+11.00 st0 pos [-2.89  1.87 -1.51] yaw +141 pitch +15 lean +49 v 0.68 | ph 0.58 held 0.00 eff 0.86 0.93 look -0.13 +0.40 fold 0.00 room 1.00 plunge 0 | asks turn -0.30 climb +0.33 | pressed 0 air 0.20
+12.00 st0 pos [-2.47  2.11 -1.15] yaw +129 pitch +12 lean +49 v 0.63 | ph 0.83 held 0.83 eff 0.97 0.98 look -0.04 +0.46 fold 0.00 room 1.00 plunge 0 | asks turn -0.17 climb +0.33 | pressed 0 air 0.19
+13.00 st0 pos [-2.06  2.32 -0.89] yaw +122 pitch +14 lean +42 v 0.58 | ph 0.85 held 0.99 eff 0.94 0.94 look -0.05 +0.46 fold 0.13 room 1.00 plunge 0 | asks turn -0.15 climb +0.33 | pressed 0 air 0.19
+14.00 st0 pos [-1.67  2.51 -0.65] yaw +119 pitch +16 lean +36 v 0.53 | ph 0.87 held 0.57 eff 0.64 0.64 look -0.12 +0.48 fold 0.45 room 1.00 plunge 0 | asks turn -0.15 climb +0.33 | pressed 0 air 0.19
+15.00 st0 pos [-1.32  2.63 -0.56] yaw +114 pitch +18 lean +51 v 0.46 | ph 0.15 held 0.03 eff 0.50 0.50 look +0.28 +0.02 fold 0.56 room 1.00 plunge 0 | asks turn -0.15 climb +0.33 | pressed 0 air 0.19
+16.00 st1 pos [-0.99  2.82 -0.66] yaw +106 pitch +43 lean +31 v 0.40 | ph 0.62 held 0.04 eff 0.24 0.45 look +0.47 +0.31 fold 0.59 room 0.77 plunge 0 | asks turn -0.15 climb +0.33 | pressed 13 air 0.36
+17.00 st1 pos [-0.77  2.91 -0.69] yaw +124 pitch +63 lean +18 v 0.27 | ph 0.86 held 0.92 eff 0.06 0.35 look +0.38 +0.22 fold 0.60 room 0.58 plunge 0 | asks turn -0.15 climb +0.35 | pressed 33 air 0.91
+17.25 st2 pos [-0.73  2.9  -0.7 ] yaw +135 pitch +64 lean +18 v 0.23 | ph 0.88 held 0.83 eff 0.03 0.35 look +0.28 -0.11 fold 0.60 room 0.80 plunge 1 | asks turn -0.24 climb +0.16 | pressed 33 air 1.00
+17.50 st2 pos [-0.69  2.88 -0.71] yaw +145 pitch +63 lean +19 v 0.18 | ph 0.98 held 0.49 eff 0.01 0.35 look +0.19 -0.36 fold 0.60 room 0.80 plunge 1 | asks turn -0.34 climb -0.05 | pressed 23 air 1.00
+17.75 st2 pos [-0.66  2.87 -0.72] yaw +154 pitch +60 lean +23 v 0.15 | ph 0.18 held 0.25 eff 0.00 0.24 look +0.21 -0.45 fold 0.60 room 0.80 plunge 1 | asks turn -0.40 climb -0.17 | pressed 5 air 1.00
+18.00 st2 pos [-0.63  2.85 -0.73] yaw +160 pitch +56 lean +28 v 0.12 | ph 0.45 held 0.12 eff 0.00 0.20 look +0.30 -0.48 fold 0.60 room 0.80 plunge 1 | asks turn -0.43 climb -0.25 | pressed 0 air 1.00
+18.25 st2 pos [-0.6   2.84 -0.74] yaw +164 pitch +50 lean +30 v 0.09 | ph 0.76 held 0.06 eff 0.00 0.31 look +0.27 -0.49 fold 0.60 room 0.80 plunge 1 | asks turn -0.45 climb -0.29 | pressed 0 air 1.00
+18.50 st2 pos [-0.57  2.82 -0.75] yaw +168 pitch +44 lean +30 v 0.07 | ph 0.08 held 0.03 eff 0.00 0.30 look +0.16 -0.50 fold 0.60 room 0.80 plunge 1 | asks turn -0.47 climb -0.32 | pressed 0 air 1.00
+18.75 st2 pos [-0.54  2.83 -0.76] yaw +169 pitch +37 lean +39 v 0.06 | ph 0.41 held 0.01 eff 0.00 0.22 look +0.39 -0.50 fold 0.60 room 0.80 plunge 1 | asks turn -0.47 climb -0.34 | pressed 0 air 1.00
+19.00 st2 pos [-0.52  2.82 -0.76] yaw +168 pitch +30 lean +43 v 0.04 | ph 0.75 held 0.01 eff 0.00 0.30 look +0.46 -0.50 fold 0.60 room 0.80 plunge 1 | asks turn -0.48 climb -0.35 | pressed 0 air 1.00
+19.25 st2 pos [-0.5   2.81 -0.77] yaw +168 pitch +24 lean +42 v 0.03 | ph 0.09 held 0.00 eff 0.00 0.30 look +0.33 -0.50 fold 0.60 room 0.80 plunge 1 | asks turn -0.48 climb -0.35 | pressed 0 air 0.99
+19.50 st2 pos [-0.48  2.82 -0.77] yaw +167 pitch +17 lean +49 v 0.03 | ph 0.42 held 0.00 eff 0.00 0.22 look +0.47 -0.50 fold 0.60 room 0.80 plunge 1 | asks turn -0.48 climb -0.35 | pressed 0 air 0.99
+19.75 st2 pos [-0.46  2.82 -0.77] yaw +165 pitch  +9 lean +48 v 0.03 | ph 0.76 held 0.00 eff 0.00 0.30 look +0.49 -0.50 fold 0.60 room 0.80 plunge 1 | asks turn -0.48 climb -0.36 | pressed 0 air 0.99
+20.00 st2 pos [-0.44  2.82 -0.77] yaw +163 pitch  +3 lean +44 v 0.03 | ph 0.10 held 0.00 eff 0.00 0.30 look +0.35 -0.50 fold 0.60 room 0.80 plunge 1 | asks turn -0.48 climb -0.36 | pressed 0 air 0.99
+20.25 st2 pos [-0.42  2.82 -0.76] yaw +160 pitch  -4 lean +45 v 0.04 | ph 0.43 held 0.00 eff 0.02 0.22 look +0.40 -0.50 fold 0.60 room 0.80 plunge 1 | asks turn -0.48 climb -0.36 | pressed 0 air 0.99
+20.50 st2 pos [-0.41  2.82 -0.75] yaw +157 pitch -11 lean +41 v 0.04 | ph 0.77 held 0.00 eff 0.06 0.31 look +0.31 -0.50 fold 0.60 room 0.80 plunge 1 | asks turn -0.48 climb -0.36 | pressed 0 air 0.99
+20.75 st2 pos [-0.39  2.82 -0.76] yaw +153 pitch -17 lean +36 v 0.04 | ph 0.10 held 0.00 eff 0.02 0.36 look +0.22 -0.29 fold 0.60 room 0.80 plunge 0 | asks turn -0.48 climb -0.36 | pressed 350 air 0.99
+21.00 st2 pos [-0.38  2.83 -0.84] yaw +151 pitch -20 lean +51 v 0.00 | ph 0.42 held 0.00 eff 0.00 0.37 look +0.35 +0.02 fold 0.60 room 0.80 plunge 0 | asks turn -0.48 climb -0.36 | pressed 0 air 0.99
+21.25 st2 pos [-0.38  2.82 -0.93] yaw +152 pitch -19 lean +59 v 0.00 | ph 0.71 held 0.00 eff 0.00 0.39 look +0.43 +0.21 fold 0.54 room 0.80 plunge 0 | asks turn -0.48 climb -0.36 | pressed 0 air 0.99
+21.50 st2 pos [-0.38  2.81 -1.01] yaw +152 pitch -15 lean +57 v 0.00 | ph 0.98 held 0.00 eff 0.00 0.43 look +0.41 +0.33 fold 0.45 room 0.80 plunge 0 | asks turn -0.47 climb -0.36 | pressed 1 air 0.99
+21.75 st2 pos [-0.37  2.81 -1.08] yaw +153 pitch -11 lean +65 v 0.00 | ph 0.25 held 0.00 eff 0.00 0.49 look +0.44 +0.23 fold 0.33 room 0.80 plunge 0 | asks turn -0.45 climb -0.36 | pressed 0 air 0.98
+22.00 st2 pos [-0.37  2.81 -1.14] yaw +151 pitch  -8 lean +72 v 0.00 | ph 0.50 held 0.00 eff 0.02 0.55 look +0.48 +0.00 fold 0.24 room 0.80 plunge 0 | asks turn -0.44 climb -0.36 | pressed 0 air 0.98
+22.25 st2 pos [-0.37  2.8  -1.18] yaw +149 pitch  -6 lean +71 v 0.00 | ph 0.73 held 0.00 eff 0.04 0.60 look +0.51 -0.00 fold 0.18 room 0.80 plunge 0 | asks turn -0.43 climb -0.36 | pressed 1 air 0.98
+22.50 st2 pos [-0.38  2.79 -1.23] yaw +146 pitch  -4 lean +62 v 0.00 | ph 0.96 held 0.00 eff 0.05 0.65 look +0.37 +0.15 fold 0.13 room 0.82 plunge 0 | asks turn -0.42 climb -0.36 | pressed 1 air 0.98
+22.75 st2 pos [-0.36  2.78 -1.26] yaw +143 pitch  -3 lean +63 v 0.00 | ph 0.19 held 0.00 eff 0.05 0.69 look +0.32 +0.02 fold 0.09 room 0.84 plunge 0 | asks turn -0.41 climb -0.36 | pressed 0 air 0.98
+23.00 st2 pos [-0.32  2.79 -1.27] yaw +137 pitch  -5 lean +69 v 0.00 | ph 0.39 held 0.00 eff 0.09 0.67 look +0.41 -0.19 fold 0.07 room 0.83 plunge 0 | asks turn -0.40 climb -0.36 | pressed 0 air 0.98
