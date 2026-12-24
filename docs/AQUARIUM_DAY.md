@@ -1,0 +1,143 @@
+# The aquarium, 24 Dec 2026: the groundwork for every remaining view, in one day
+
+Written 24 Dec, 00:40, by the session "Aquarium scenes grind planning", which keeps this file and the review queue ("the keeper").
+It rests on what the three scenes in work learned on 23 Dec: `aquarium/handover/wip/tomorrow/reef.md`, `jellies.md` and `big-tank.md`. They are short and worth reading whole.
+
+This adds to `docs/AQUARIUM_NEW_SCENE.md` and `aquarium/handover/WORKING_ON_PC22.md`. Where it differs from them, this file holds for the day.
+
+**To start a session:** one window each, with the line "Aquarium day: `<job>`. Read docs/AQUARIUM_DAY.md and do your part." The jobs: `cichlid`, `goldfish`, `planted`, `home-reef`, `kelp`,
+`deep-sea`, `terrarium`, `penguins`, `tank shell`. The reef's lead, the jellies and the big tank carry on from their own notes. Add your row to section 0 of `docs/AQUARIUM_NEW_SCENE.md`.
+
+## What the owner decided (23 Dec, midnight)
+
+1. "we don't need anything running on the live screens tomorrow." The aquarium is not live in the Lab for the day. Its card, its memory and its cores go to building.
+2. "whatever requires my review needs to be pipelined and cueed up -- but we don't want to stall the day's work on my input."
+3. "I don't care what order we build things in -- we could do all the groundwork for all the remaining scenes in parallel tomorrow during the day, and then you could
+   cue up actual review stages for me TO the ednt that is reuqired."
+
+## The day's aim
+
+By the evening, each of the eight views not yet started has its groundwork done, and is in the queue for the owner to look at:
+
+| Done means | |
+|---|---|
+| Reference | a film of the real thing and three photographs to judge against |
+| Layout | through both real windows, with what each window sees measured |
+| Animals and set | meshes and skins, our own or from free scans. No purchases |
+| World | the view's own world module, to the scene switch's interface, with its tests. Nothing staged: habits and numbers, and a count of what each screen would have seen |
+| Motion | a clip drawn on the processor, looked at beside the film by the session |
+| In Unreal | its own level and materials; the brief's first test as a still through both windows, and the animals seen in the running engine |
+| Switch | its record file, so the Lab can show it |
+| Review | its cards in the queue (below) |
+
+A view that gets there early goes on to the rest of its brief. A view that does not get there says how far it got, on its card.
+
+## What limits the day, and what that means for you
+
+| Limit | Measured 23 Dec | So |
+|---|---|---|
+| **One Unreal build session** | busy 70 % of the evening with three scenes; waits of up to 32 minutes | **No view needs Unreal before noon.** Jobs go through the lead's job runner, never straight at the lock. About 10 jobs an hour if they are small. A view's first test goes before an older scene's polish |
+| A job that fails in Unreal | the big tank checked its shaders (dxc, and the stroke against the Python) and its level module (a dry run against a stand-in `unreal`) offline: its first still was right at the first attempt, in one hold of 25 s | Hand the runner only what has passed those checks. Have the import ready early: the queue is the longest wait of the day |
+| Stills | 2560x1440 with fish: 5 to 11 minutes. 1280x720 without fish: about 35 s | Judge light and layout from 1280x720 without fish. Judge animals only in the running engine. Build materials by name, never all |
+| The processor | one job slot, load 16 to 30; a frame of 2 s took 4 to 8 | Builders have cores 6 to 19. Every heavy job goes through one wrapper with a fixed number of slots for the whole machine, niced, one thread. Never unpinned, not even a quick trace. Stills before films: find the moment by stepping the world without drawing. Cache what is slow to make |
+| Helpers | the owner, twice: "fan out to accelerate your work". Helpers never collided in files, only on the processor and the lock | Start them at minute 20: one an animal, end to end; one on layout and look; one on films and the count of what each TV sees. Each owns named files, and only the session's lead commits. None runs Unreal: jobs go to the runner |
+| Shared files | `brain.py`, `sim.py`, `runner.py`, `aq_materials.py`, `aq_level.py` were refitted again and again | **A view only adds files.** It never edits a shared one: it asks the owner of that file |
+| The plug-in | 18.6 minutes from nothing; the record's layout is where scenes collide | One build for the day. Say what your animals need of it by 11:00 (below) |
+
+**A second Unreal session** on the RTX 4060 would double the first row. The card has room; Windows' memory does not, unless WSL is restarted before the day starts (the owner's to do, because it ends every session).
+`unreal_server` also has to learn to run two: about two hours of the lead's morning, untried. Plan for one session; a second is a gain if it comes.
+
+## The order inside a view
+
+From the jellies and the reef. The jellies' first movement came from papers and was judged as stills: the owner found it "plausible", not graceful, and the meshes and world built on it need redoing.
+The reef's corrections were nearly all things nobody had looked for: no sand in the windows, light always at one angle, schools too small.
+
+1. **First hour: ask nothing. A real film, and photographs of every side the glass will show.** A film that is a pleasure to watch. Name its three or four telling seconds and lay twelve frames of them out in time. Write down:
+   what must be seen in the first ten seconds; what moves and what does not; what kind of thing it is (the jelly was a limp sheet in moving water, not an umbrella that opens and shuts);
+   what each animal does all day, not only how it moves; and, in one line, what the TV is (a pane at life size, a porthole, a tank smaller than the screen). **Card 1: the film and that list.**
+   The big tank lost 25 minutes to a hall built from a picture that was meant as mood.
+2. **Second hour: the layout, grey,** as seen through both real windows (`views.windows()`), with each window's shares measured: floor, open water, surface, set. `aquarium/tools/reef_sketch.py` does this for any grid.
+3. **Third hour: the roughest model of the one thing that matters,** one file, moving in that grey layout. Lay its frames out beside the film's. If the kind of motion is wrong, change the model, not its numbers.
+4. **Noon: a 20-second grey clip through both windows. Card 2.** The session judges it beside the film and goes on; it does not wait.
+5. **Meshes and the finished world follow the movement,** not the other way round. What does not depend on it starts at minute 20: the animals' shapes and skins from photographs, the layout, the light, the level's plain parts, the import.
+   **The world starts from the scene's file** (each kind's habits, its urges with their own clocks and weights, who gives way) **and the tool that counts what each TV sees.** No state about the viewer or about whose turn it is.
+   **Hero animals are built from open photographs and papers** (45 to 60 minutes each with a helper on the big tank), not from scans: one whose motion needs its own data is rebuilt anyway.
+6. **Research is one helper for 30 minutes,** asked for films first with the seconds named, then sizes and rates. Search every note in `research_notes/Aquarium views/`, not only your view's:
+   the reef needed the big schools' numbers, and they were in the kelp note. Trust the notes' sizes and rates, not their picture of the movement.
+7. Offline work settles layout, behaviour and movement. Colour, brightness and how it reads are only seen in Unreal: get a plain still early in the afternoon.
+8. **Nothing is "nearly done" for more than an hour.** Queue the part that is finished.
+
+## Nothing waits for the owner
+
+- **A review is never a stop.** The session judges its own work by eye against the film, decides, and goes on. The card says what it went on with.
+- **Where the owner has an open choice** (the penguins' dome and ring, a tank's second layout, anything in `docs/AQUARIUM_VIEWS.md` section 2), build the recommended one, keep the other cheap, and queue the choice.
+- **If the owner's "no" would undo more than about two hours,** turn to work that survives either answer until they have looked.
+- "If it fails twice, stop and rethink" stays: the session applies it to itself, against the film, and writes the rethink on a card.
+- No session asks the owner anything during the day except through the queue. A true blocker (a passphrase, a purchase) goes on a card marked **blocks**, and the keeper tells the owner at once.
+
+## The review queue
+
+One place, in the order the keeper recommends: `C:\Users\Greg\Pictures\aquarium-review\`. Nothing opens by itself, and no browser window.
+
+A card is one numbered folder, `NN-<view>-<what>/`:
+- `ours.mp4` or `ours.jpg`: at the size it has on the TV. For a still, the real photograph beside it in the same picture.
+- `card.txt`, at most six lines: what this is; the film or photo to hold it against (a link and the seconds); **the one question**; what the session went on with meanwhile; what a "no" costs.
+
+A session makes a card with `aquarium/tools/review.py` (the keeper builds it in the first hour) and messages the keeper. The keeper orders them, and drops cards that need no decision.
+**When the owner looks,** they answer the keeper by number, in their own words. The keeper passes each answer word for word to its session and writes it on the card.
+
+What goes in the queue, and nothing else: each view's film, its noon clip and its first test in Unreal; a choice that is the owner's; a rethink; a blocker.
+In the evening the Lab's two screens can also show any view that reached the switch.
+
+## Who does what
+
+One session a view. Each owns its files by name from the start (`docs/AQUARIUM_NEW_SCENE.md`, section 4).
+
+| View | Brief and notes | Needs from the shared work | First test in Unreal (queued, not waited for) |
+|---|---|---|---|
+| `cichlid` | VIEWS section 3; `cichlid-goldfish-cylinder.md` A | the tank shell | a rock pile, one lamp, sixteen fish, ten minutes |
+| `goldfish` | `cichlid-goldfish-cylinder.md` B, `freshwater.md` | the shell; the jellies' sheets for long tails | one ryukin browsing, turning, stopping |
+| `planted` | `freshwater.md` | the shell; leaves bent in the shader | two roots, leaf litter, three discus, thirty tetras |
+| `home-reef` | `home-reef-and-night.md`, `night-macro-deep-and-seal.md` | the shell; the reef's anemones (`world/anemones.py`, `anemone*.hlsl`) | one anemone and one clownfish in white light |
+| `kelp` | `kelp-and-school.md` | the window's edge; the reef's sea, sun and big schools; fronds bent in the shader | one plant at 3 m, one frond at 1.2 m, sun behind |
+| `deep-sea` | `deep-sea.md` | the jellies' strands and specks; thick glass at the rim | three lamps, haze, specks, one anglerfish |
+| `terrarium` | `terrarium.md` | the shell with air above water; the big tank's turtle | the empty enclosure, one log through the waterline, a lamp, a drip |
+| `penguins` | `penguins.md` | the reef's surface from below; a wing bent in the shader, as the manta's | the empty window beside the owner's picture, three rings, two domes |
+
+All notes are in `research_notes/Aquarium views/`; read `gaps-and-answers.md` first. What the reef already has for any scene (daylight, the supervisor, windows, swimming, ways through rock, sand and rock shaders): `reef.md`, answer 3.
+
+**The shared work starts with the views. No view waits for it:** the morning needs none of it, and a tank view builds in a plain lit box until the shell lands.
+
+| Piece | Who | When |
+|---|---|---|
+| Stop the live aquarium; land the scene switch (half an hour) | the lead, with the jellies session's patch | first thing |
+| A record file for each scene, in place of an entry in the shared `config.py` | the jellies session, with the switch | by noon |
+| **The tank shell:** glass, rim, lamp, lit wall, waterline, end walls, a flat ruffled surface; one set of settings a view; the terrarium's variant with air above water | a session of its own, `tank shell` | a plain box by noon, the full shell in the afternoon. Five views need it: built once |
+| The job runner for Unreal: a folder of job files, taken in the lead's order, one scene's jobs together, logged. The level and still tools with the scene as an argument | the lead (about two hours) | by noon |
+| The same tools for any view, from the big tank's: the processor wrapper for the whole machine (`bigtank_cpu.sh`), the still driver, the `.glb` writer, the dry run against a stand-in `unreal`, the shader check, the photograph gatherer, the count of what each TV sees. A scene object in place of the globals in `aq_lib`, `aq_level`, `aq_import` | the big tank session, if it agrees; the lead for `aq_lib` | the wrapper first thing, the rest by noon |
+| The plug-in, one build: Breeze, bending bodies, `k`, the jellies' points, and what the views ask for | the lead. **Each view tells the lead by 11:00** what its animals need for each instance beyond the record (bones, flippers, a tail); patches, not edits | built early afternoon |
+| Soft thin things: a few dozen simulated animals use the jellies' SHAPE message and sheet solver (`silk.py`); hundreds of plants bend in the shader from a few numbers each, as the anemones do | the jellies session for SHAPE; each view its own shader | as they come |
+| The review queue and its tool | the keeper | first hour |
+
+## The shape of the day
+
+1. **Morning:** every view on its film, layout and rough motion. The shared pieces above. No view in Unreal.
+2. **Noon:** every view's grey clip in the queue. The switch, the runner and the plain box are in.
+3. **Afternoon:** views go through the runner into Unreal: import, materials by name, level, a 1280x720 still, then animals in the running engine.
+4. **About 18:00:** each view's record is in the switch; the lead publishes once and warms each scene on the card.
+5. **Evening:** the queue is in order for the owner, and the Lab can show each view.
+
+## For the owner, before the day or in it
+
+- **Restart WSL before the sessions start** (optional): it frees the memory a second Unreal session needs.
+- **The Sketchfab token on PC22** needs the passphrase (`docs/PC22_AQUARIUM.md`, section 1). Goldfish, kelp and the terrarium count on free scans.
+- **Models under a non-commercial licence (CC BY-NC)** for a private installation: `assets_sketchfab.py` refuses them today.
+- **The room's record** now has both TVs at 1.65 x 0.93 m (the big tank corrected it). Whoever changes it again changes every scene's picture: tell the others first.
+
+## Still off limits
+
+- North and south, and whatever is live on them: no job starts on a card while a session is live there (`curl -s 127.0.0.1:8702/api/state`). No device in the house is contacted.
+- The owner works on this PC, and its desktop is on the RTX 4060: keep 1.5 GB of that card free, and no job that fills it for minutes.
+- Cores 0 to 5 belong to the house, the app and Windows.
+- room_service, Flask and stream are not restarted. Only the lead restarts or publishes the aquarium, and only the lead starts or stops an Unreal session.
+- One working tree: own files, small edits, `git commit -- <paths>`, no stash, checkout, reset, clean, worktrees or branches.
