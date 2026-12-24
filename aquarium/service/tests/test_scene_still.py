@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-from aquarium.tools import scene_still, unreal_dry
+from aquarium.tools import scene_still, unreal_dry, unreal_jobs
 
 
 TRIAL = "/Game/Aquarium/OpenOcean/SomeTrial"                      # a level whose name is not its scene's
@@ -42,9 +42,10 @@ def test_no_render_begins_in_a_level_of_another_name(ocean):
     assert not u.MoviePipelinePIEExecutor.called
 
 
-def test_no_level_is_opened_while_unreal_plays(monkeypatch):
+def test_no_level_is_opened_while_unreal_plays(monkeypatch, capsys):
     says = [False, False, True]
     monkeypatch.setattr(scene_still.us, "session", lambda body: says.pop(0))
     assert scene_still.at_rest(wait=0) and not says
     monkeypatch.setattr(scene_still.us, "session", lambda body: False)
     assert not scene_still.at_rest(tries=3, wait=0)
+    assert unreal_jobs.STUCK in capsys.readouterr().out                      # by this line the queue's runner knows that the session must be started again
