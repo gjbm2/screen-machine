@@ -77,3 +77,11 @@ On the real files: `test_open_ocean_school.py` 10 of 10, `test_scenes.py -k open
 Its behaviour at 9,000 (`scan.py`, 60 ticks a second, five seeds, 26 minutes in all): milling 47, 7, 61, 1, 41 %, by minutes **30 % milling, 10 % polarised, 20 % loose, 40 % between**; drums of a minute and more: 98, 59, 132, 94 s; three rushes in each five minutes; 65 touches (fish times ticks) in all.
 Of the straight sight lines through its thick 12 to 15 % meet no fish with one fish for each: it needs its followers to be a wall.
 Sha1: open_ocean.py 49069f7b, open_ocean_school.py 5b1c635e, open_ocean_sharks.py e77a1c01, scene/open-ocean.json 5a5d92c0.
+- 21:49, **round 7** (the frozen scene, three drawn for one, both windows; seed 1, seconds 118 to 136: a drum met by a rush), beside the first clip, the owner's picture and four frames of the Monterey film. The first was a net with holes; this is a turning ball with a lit crown and a dark belly. The south TV keeps a third of it all the time.
+  Not good: **strays at the edge show in twos and threes**, parallel, a hand apart: the followers give themselves away where a fish is alone (for the engine: let the followers of a fish with few about it shrink to nothing, or spread them there); near neighbours cross more than in the real film, where they lie almost alike;
+  the ball fills half to two thirds of one window, his nine tenths.
+- 22:07. The film: `review/open-ocean-2-ball/the-bait-ball.mp4`, 16.5 s, 1280 x 720, 30 a second, 27 MB, north TV, the scene's own eye, drawn on the processor; card written.
+- `open_ocean_film.py --times 3` draws the followers by the engine's rule. The tape of a rush upon a drum: `world-tools/hunt.py`.
+
+**Next, after the publish (in copies until then):** neighbours that lie more alike at the near side (`align`, or less room between wishes); a drum in every seed (two of five hardly milled); the sharks' .65 ms; how `asks.md` stands for the ocean: nothing open at 22:07.
+- 22:10. Of straight sight lines through the thick of the filmed ball, those that meet no fish (six moments, both windows): one fish for each 8 to 13 %, two .3 to 2.4 %, **three .1 to .7 %**. (By the picture's colours the owner's own reads 6.6 or 12.7 % by the two versions of the rule, all of it flanks of the water's colour; ours by colours was last read at round 3, 24 to 30 %, and not again.)
