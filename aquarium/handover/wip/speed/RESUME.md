@@ -1,13 +1,13 @@
 # Two windows at 60 fps: what limits them, and the changes to try
 
-24 Dec, 02:50. From code, engine source, old profiles and read-only readings of the live card. Nothing here has been built or run. "est." = not measured.
+24 Dec, 02:35. From code, engine source, old profiles and read-only readings of the live card. Nothing here has been built or run. "est." = not measured.
 
 ## What limits it
 
 1. **The render thread mostly waits for the card.** In the only two-window profiles we have (P4000, 23 Dec 22:46) its 93.7 ms were 21.4 ms of work and 72.4 ms waiting on the
    last frame's occlusion queries. `rt_ms` counts that wait. The split on the live card has not been measured.
-2. **The 4060 is full, and not only with Unreal.** Windows' own counters, live, two windows, two 10 s readings (3D engine):
-   Unreal 50 and 55 %, the desktop (dwm) 14 and 11 %, the stream renderer (WSL, draws devtest-l there) 11 and 9 %, Brave 2 %. `nvidia-smi`: 97 % busy, 7.3 of 8.2 GB used.
+2. **The 4060 is full, and not only with Unreal.** Windows' own counters, live, two windows, three 10 s readings (3D engine):
+   Unreal 50 to 55 %, the desktop (dwm) 10 to 14 %, the stream renderer (WSL, draws devtest-l there) 9 to 12 %, Brave 2 %. `nvidia-smi`: 97 % busy, 7.3 of 8.2 GB used.
    At about 35 fps, 55 % is **about 16 ms of Unreal a frame** (est.). With 22 % going to others, 60 fps leaves it about **13 ms**: roughly 20 % less than now.
    So `gpu_ms` (18 to 41 in those minutes) probably includes waiting for the others.
 3. **It is drawn at 50 %, not 66 %** (`--resolution 0.5`; the plug-in uses it as it is), the lowest Unreal's upscaler accepts. Two windows are 11 % fewer pixels than one at 4K yet
@@ -16,7 +16,7 @@
 **Will this make 60?** Not shown. Patches 1 and 2 should free the render thread. Patches 3 to 7 add up to about 2 ms of GPU (est.), and about 3 are needed. The rest has to come from
 patch 8, from moving other work off the 4060, or from a smaller `--size-shared`.
 
-Live before any change: 02:18, 30 readings: fps 44.2, rt 21.2, gpu 20.6, gt 4.8, encode 6.3. 02:35, after a restart: fps 24 to 35. The spread is large, so take every comparison back to back.
+Live before any change: 02:18, 30 readings: fps 44.2, rt 21.2, gpu 20.6, gt 4.8, encode 6.3. About 02:30, just after a restart: fps 24 to 35. The spread is large, so take every comparison back to back.
 
 ## The changes, by expected gain
 
