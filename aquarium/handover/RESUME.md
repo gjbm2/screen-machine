@@ -11,7 +11,8 @@ For whoever leads the reef next. Rules for sharing PC22: `WORKING_ON_PC22.md`. E
    Order: jellies first until its session says its still is good; then `publish --only Content/Aquarium/Jellies`.
 4. **The big tank: tried live 19:14 (4f0036a40), put back 19:23.** Its session is mending two things in the new files: an animal reaches 0.13 m past the glass, and trevally stray from their school (both tests pass on the old files). On the Lab the world took p50 15 ms, p99 31 ms, `late` 1670 after 90 s, engine picture after 92 s, on a PC at 100 %: the old files were not measured in the same minutes, so what is the tank and what is the PC is not known.
    To go live again after the mend: its new level is still in `Live_a`; copy the three files of `wip/big-tank/publish`, update the eye line in `test_exhibits.py` (see 4f0036a40), point `live.txt` at `Live_a` with `publish --back` (if nothing else was published since), restart aquarium and stream.
-5. **The boat**: `wip/boat` or its own RESUME, by the agent that builds it.
+5. **The boat**: `wip/boat/RESUME.md`. Its two running jobs (`eng6.sh`: import, level and clip in its private Unreal project; `world5.sh`: tests) were stopped for the restart: run both again. Its whole working folder, 4.7 GB, is kept in `~/.local/state/screen-machine/parked-24-dec/boatgo` in case `/tmp` is cleared; delete that copy when the boat is done.
+   Its editor holds the Unreal lock while it works: that is why a start of the build session waited in vain.
 6. `tools/lab_start.py OUTDIR aquarium-reef 90` starts both Lab screens and writes what happens.
 
 ## The start (24 Dec, 18:20): what was wrong and what is still slow
