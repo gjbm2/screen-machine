@@ -6,8 +6,9 @@ Code: `aquarium/service/world/features.py`, called from `brain.py` (search it fo
 ## How it works
 
 `reef.json` gives each coral its foot (`at`), the way it grows (`up`), its `radius` and `height` in metres (`tools/layout.py`). `Colonies` reads them. At the start each
-group that lives by corals chooses its own from those a window really shows (in the frame, no rock before them, 1.1 to 6 m behind the glass), the windows taking turns. So a new
-layout needs no change here. Everything about places is worked out then; later there is only a small decision when one animal's time is up.
+group that lives by corals chooses its own from those a window really shows (in the frame, no rock before them, 1.1 to 6 m behind the glass), the windows taking turns. A humbug
+colony's coral stands at least 0.4 m inside the picture and a chromis cloud's 0.7 m, so that what frightens them is in the picture too. No place, mouthful or resting spot lies in an anemone
+(`_stung`): those are for its guests. A cloud always has at least two more places than fish. So a new layout needs no change here. Everything about places is worked out then; later there is only a small decision when one animal's time is up.
 
 **Nothing is timed for the viewer** (the owner's rule for every scene, `docs/AQUARIUM_NEW_SCENE.md`). The windows are asked once, at the start: who gets which coral, and which mouthfuls are preferred.
 After that a colony goes in because a hunter that it can see comes nearer than it likes. No director, no turns: how many go in on one pass comes out of where the hunter swims.
