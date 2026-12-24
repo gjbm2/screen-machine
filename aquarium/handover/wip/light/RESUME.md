@@ -3,14 +3,9 @@
 All from the repo root, with the lead's go for the lock. Never kill a render half way. No shadow test and no `turn.py` has run yet: these copies are compiled, not run.
 Pictures land in `<workspace>/renders/unreal/`.
 
-## 1. First: three hours on the new beams and the new reef
-```
-flock /tmp/aquarium-unreal.lock bash aquarium/handover/wip/light/turn1.sh f devtest-l
-```
-The sea's beams became half as bright (`RAY_FROM` 1.0, `RAY_GAIN` 1.6). `shafts` in `day.yaml` was raised by calculation to match and **has not been seen on them**. Judge against:
-- midnight and golden afternoon: approved as in `night_c_000_devtest-l`, `night_c_045_devtest-l`;
-- low sun (0.3): `night_e_030_devtest-l` (old beams, shafts 1.7) has the right colours: blue to teal water, the surface visible, gold only on the corals and the near beam. `night_d_030` was too brown.
-If only the beams are too weak or strong, change `shafts` at that hour. 0.1 and 0.2 have not been seen with the new numbers. Tests: `aquarium/service/tests/test_daylight.py`, `test_service.py` (25 pass).
+## 1. Done live (24 Dec, the lead)
+Both Lab windows photographed on the running reef at daylight 0.95, 0.7, 0.45, 0.35, 0.28, night, and wind at 100%. The beams (`shafts`) at a low sun washed the right window out: now about 1.0 all day
+(were up to 2.8), and the water at 16.5 is less red. Midnight is unchanged. Tests: `aquarium/service/tests/test_daylight.py`, `test_breeze.py` (27 pass).
 
 ## 2. Do the animals cast shadows? (the owner's question; unproven)
 ```
