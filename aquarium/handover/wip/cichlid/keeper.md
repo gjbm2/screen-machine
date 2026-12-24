@@ -11,3 +11,5 @@ The next card: one clip of 15 to 20 s of the busiest ordinary view of ONE TV at 
 ## 24 Dec, 20:50: this scene goes into the app soon
 
 The owner wants another couple of scenes in the app soon; this is the second of them, after the open ocean. A builder of its own now puts it together in Unreal (`aq_cichlid.py`, the `cichlid_*.hlsl` shaders, `engine.md`). For the builder of the world and shapes: those files are no longer yours; keep the names of the meshes, maps and roster as exported; get the world's tests green and its step under 6 ms first, polish after; read "For the world's builder" in `engine.md`.
+
+Your processor jobs may use two more places in the queue: `BUILDER_SLOTS="6 5 1 2 3 4" aquarium/tools/builder_cpu.sh ...`. What must be true before the scene is published: `../platform/publish-list.md`.
