@@ -75,9 +75,27 @@ The wing's lag along the span (`LAG` = 0.25 of a beat) is by eye. The paper's mo
 Processor: through `aquarium/tools/bigtank_cpu.sh` always, cores 14-19: one render at a time, and one single-thread simulation beside it (`--sim`)
 (the live reef lost frames when a job of mine ran unpinned, 23 Dec).
 
-**Next, in order:** when the reef's lead says the Unreal session is free: manta again (import, material, belly still, wings-raised still, a tail-curled
-still), then sharks (`big-tank-sharks.md`), then turtle (`big-tank-turtle.md` section 6); the scene switch (the jellies session builds it; it has the
-big tank's module names); then the trevally school and more of the set.
+**To go live (24 Dec 01:35): what is done and what is left.**
+- Done: the big tank is in `config.EXHIBITS` (`ec4bffb71`: its world, cast, events, scale 1, the eye from the room's geometry: 2.5 m back, 6.5 cm below the TVs' middle;
+  no day file, so the service sends it no light). Its species name the imported meshes; the roster's scale is each mesh's unit (manta 1 m of span, sharks 1 m long,
+  turtle 1 m of shell). In Unreal the meshes wear their own materials, the level `/Game/Aquarium/BigTank` is saved with the set only, the oceanic manta is `_v1`
+  (`bigtank_still --steps live`; `big-tank-unreal.md`, "Ready to run live").
+- Left, in order: (1) the sharks imported again with their mended skin; (2) the reef's lead publishes and restarts the aquarium service (only the lead does; asked 01:20);
+  (3) then, and not before, the renderer's side: add `"big-tank"` to the `exhibit` enum in `stream_service/plugins/sources/aquarium.py` and this preset to
+  `aquarium.presets.yaml` (both go live the moment they are saved, and the preset shows on the Room page in Aquarium mode):
+
+      aquarium-big-tank:
+        label: Aquarium, big tank
+        source: aquarium
+        params: {exhibit: big-tank}
+        settings: {}
+        tags: {auto: false, modes: [aquarium]}
+
+  (4) try it on a Lab screen at a time the lead says is clear: all screens change scene together (one engine), and the reef comes back when nobody asks for the tank.
+  It has no poster yet: open water shows while the engine loads. Never run with `-game` so far: expect first faults there (the plug-in's light, the world's cost
+  in the runner's child, about 3 ms a step).
+
+**After that:** the set (a rock shelf in view for the turtle's rest, a back wall and sand that are not bare), then stocking if the windows are empty too long.
 
 **Seen in the films, not yet acted on** (all follow from a true window: sill 1.2 m above the tank's floor, eye 2.5 m back, so the sand shows only beyond 7.4 m):
 - The turtle's resting place (`rest` in the scene file, 2.6 to 7 m back) is under the sill: its rest is never seen. A zoo would give it a ledge in view; that is set work (a raised rock shelf), not steering.
