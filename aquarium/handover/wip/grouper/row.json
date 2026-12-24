@@ -1,5 +1,5 @@
 {"id": 4,
- "id_about": "the grouper takes 4, the fusiliers have 5 and the trevallies' row moves from 4 to 6, at the publish that adds it",
+ "id_about": "a school's row must come after every big animal's (bigtank.Cast refuses it otherwise), so at the publish that adds it the trevallies move from 4 to 5 and the fusiliers from 5 to 6 (publish/big-tank.json as it was on 24 Dec, 21:00)",
  "name": "grouper",
  "latin": "Epinephelus lanceolatus",
  "mesh": "/Game/Aquarium/BigTank/SM_BigTankGrouper",

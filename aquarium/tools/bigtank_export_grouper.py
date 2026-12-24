@@ -7,11 +7,11 @@ bigtank_grouper.py and bigtank_grouper_skin.py, never copied.
 The mesh follows docs/AQUARIUM.md: nose -Z, back +Y, 1 m from snout to tail tip at scale 1, so an instance's scale is its length in metres. Its
 origin is the place the animal turns about (bigtank_grouper.PIVOT). Vertex data:
   UV0      where it is on the sheet, as the sharks': along the body from left to right; three bands down it: the flanks' map (both flanks share
-           it), the belly's, the back's. On a fin its own place: x from root to edge, y from the front (or upper) edge to the hind one, under
-           0.99. On an eyeball its own place: towards the tail and up, 1 at its rim
+           it), the belly's, the back's. The body ends at bigtank_grouper.END of the sheet's width; the strip beyond it holds a map for every fin,
+           at one scale whatever its size (bigtank_grouper_fins.PLACE). On an eyeball its own place: towards the tail and up, 1 at its rim
   UV1      x: 0 skin from the sheet, 1 a plain part (every fin), 2 an eyeball; y: 1 on the flanks, whose map runs up the body, else 0
   UV2      on a side fin only: x how far the point is from the fin's root to its tip (0..1), y which fin: 1 the right, -1 the left. Else 0, 0
-  colour   rgb a plain part's colour, as its square root; alpha how much of the lower jaw's swing the point takes (bigtank_grouper.jaw_weight)
+  colour   rgb a plain part's colour, as its square root; on a fin r how far from its root to its edge, likewise; alpha how much of the lower jaw's swing the point takes (bigtank_grouper.jaw_weight)
 
 The record that moves it (bigtank_grouper_swim.SwimGrouper.record; the shader: bigtank_grouper_move.hlsl, which is bigtank_grouper.pose):
   phase    the tail's beat, in turns          amp   its strength, 0..1: 1 travelling; the side fins are swept back flat by as much
@@ -35,6 +35,7 @@ from PIL import Image
 from scipy.sparse.csgraph import connected_components
 
 from aquarium.tools import bigtank_grouper as S
+from aquarium.tools import bigtank_grouper_fins as R
 from aquarium.tools import bigtank_grouper_skin as K
 from aquarium.tools.assets_gltf import linear_to_srgb
 
@@ -53,6 +54,12 @@ def bands(px: int):
     return g, np.r_[0, np.cumsum([q + 2 * g for q in w])], w
 
 
+def strip(px: int) -> int:
+    """The first texel of the free strip beyond the body's end, clear of what the sheet's smaller copies mix in."""
+    g = bands(px)[0]
+    return int(math.ceil(g + S.END * (px - 2 * g))) + 24
+
+
 def numbers() -> dict:
     """What the grouper's two shaders are filled in with, beside bigtank_export.numbers()."""
     k, px = S.SCULL, SHEET
@@ -64,8 +71,7 @@ def numbers() -> dict:
             "BT_GR_SWING": k["swing"], "BT_GR_LAG": k["lag"], "BT_GR_FEATHER": k["feather"], "BT_GR_FLUTTER": k["flutter"], "BT_GR_PLANE": k["plane"],
             "BT_GR_BREATH": S.BREATH, "BT_GR_AJAR": S.AJAR, "BT_GR_FLARE": S.FLARE, "BT_GR_COVER": S.COVER[0], "BT_GR_COVERK": S.COVER[1], "BT_GR_COVERY": S.COVER[2],
             "BT_GR_SWAY": list(S.RIPPLE), "BT_GR_BELLY": list(S.BELLY_WAY),
-            "BT_GR_LIGHT": [3.2, 3.2, 3.0],                              # a fin's pale marks, as a multiple of its own dark
-            **{f"BT_GR_FIN{k}": [out, across] for k, out, across in S.FINS.values()}}
+            "BT_GR_FINPER": 100 * px / R.PER / S.METRES}                  # a step of 1 on the sheet, in cm of fin on a fish 1 m long
 
 
 def sheet_uv(flat, skin, px):
@@ -139,13 +145,16 @@ def mesh():
     uv = sheet_uv(s["flat"], skin, SHEET)
     uv[plain] = (.5, .999)                                              # nothing is read there
     fin = plain & ~eye & (s["flat"][:, 0] >= 1)
-    uv[fin] = (s["flat"][fin] - 1) * (1, .98)
+    for name in R.FINS:
+        q = fin & (s["fin"] == list(S.FINS).index(name))
+        uv[q] = R.sheet_uv(name, *(s["flat"][q] - 1).T, strip(SHEET), SHEET)
     uv[eye] = s["flat"][eye]
     if np.abs(uv[eye]).max() > 1.001:
         raise SystemExit("an eyeball's points are not in its own place")
     what = kind_of(s)
     fins = fins_of(s)
-    colour = np.concatenate([np.where(plain[:, None], np.sqrt(s["colours"]), 1.0), np.clip(s["jaw"], 0, 1)[:, None]], 1)
+    own = np.where(fin[:, None], np.stack([s["fu"], 0 * s["fu"], 0 * s["fu"]], -1), s["colours"])
+    colour = np.concatenate([np.where(plain[:, None], np.sqrt(own), 1.0), np.clip(s["jaw"], 0, 1)[:, None]], 1)
     n = smooth(P, F)
     fn = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])
     agree = (fn * n[F[:, 0]]).sum(1) > 0
@@ -162,16 +171,20 @@ def maps():
     print(f"grouper: maps {time.time() - t0:.0f}s", flush=True)
     colour, relief = m["maps"], m["relief"]
     per = px / S.LENGTH                                                 # texels to a body length: the relief is in body lengths
-    save(linear_to_srgb(sheet(colour, px)), "bigtank_grouper_colour.png")
+    first = strip(px)
+    save(linear_to_srgb(R.lay(sheet(colour, px), "colour", first, R.WEB)), "bigtank_grouper_colour.png")
     g = [sheet([np.clip(np.gradient(r, axis=a) * per, -2, 2) for r in relief], px) for a in (0, 1)]
+    for a in (0, 1):
+        R.lay(g[a], "relief", first, 0, lambda name, a=a: np.clip(np.gradient(R.paint(name)["relief"], axis=a) * R.PER, -2, 2))
     print("steepest relief (99.9 %):", [round(float(np.percentile(np.abs(q[::4, ::4]), 99.9)), 2) for q in g], flush=True)
     save(slopes(*g), "bigtank_grouper_normal.png")
     surf = []
-    for r in relief:                                                    # r how rough, g how open; a grouper's skin is slimy: duller
+    for r in relief:                                                    # r how rough, g how open, b (fins) how much light comes through; a grouper's skin is slimy: duller
         cavity = np.clip(1 + (r - gaussian_filter(r[::2, ::2], .016 * per / 2).repeat(2, 0).repeat(2, 1)[:r.shape[0], :r.shape[1]]) * 90, .35, 1)
         fine = r - gaussian_filter(r, 3)
-        surf.append(np.stack([np.clip(.70 + 90 * np.abs(fine) + .20 * (1 - cavity), .66, .95), cavity, np.ones_like(r)], -1))
-    save(sheet(surf, px), "bigtank_grouper_surf.png")
+        surf.append(np.stack([np.clip(.70 + 90 * np.abs(fine) + .20 * (1 - cavity), .66, .95), cavity, np.zeros_like(r)], -1))
+    fins = lambda name: np.stack([np.full(R.size(name), .84), .72 + .28 * R.ridge(name, *R.places(name)), R.paint(name)["through"]], -1)      # noqa: E731
+    save(R.lay(sheet(surf, px), "", first, (.84, 1, 0), fins), "bigtank_grouper_surf.png")
     print(f"grouper: textures done in {time.time() - t0:.0f}s", flush=True)
 
 
@@ -217,7 +230,7 @@ def spec():
             "mesh": "SM_BigTankGrouper", "material": "M_BigTankGrouper", "poses": poses,
             # the look: Skin, Detail and Wet as bigtank_grouper_skin.hlsl says
             # (a sheen of any kind was plastic: 24 Dec, three rounds of stills)
-            "skin": (1.0, 0.45, 0.80, 1.35), "detail": (0.53, 0.55, 0.55, 0.0), "wet": (0.055, 0.35, 0.10, 0.16)}
+            "skin": (1.0, 0.45, 0.80, 1.35), "detail": (0.0, 0.55, 1.0, 0.0), "wet": (0.055, 0.35, 0.10, 0.16)}
     print(f"grouper: movement limit {kind['wpo_cm']} cm at {m} m (reach {far:.3f} body lengths); {S.HERTZ:.2f} beats a second at {S.SPEED} m/s", flush=True)
     d = {"numbers": numbers(), "bend": S.BEND, "textures": textures, "meshes": meshes, "kinds": {"grouper": kind}}
     (OUT / "bigtank_grouper.json").write_text(json.dumps(d, indent=1, default=float))

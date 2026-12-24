@@ -1,4 +1,4 @@
-"""The giant grouper's skin as maps, and the colours of its fins. Colours and markings are read by eye off the photographs named in
+"""The giant grouper's skin as maps (its fins have their own: bigtank_grouper_fins.py). Colours and markings are read by eye off the photographs named in
 bigtank_grouper.py: a dull dark grey-brown fish densely mottled with pale patches whose edges are hard and ragged, from a hand's breadth down to
 a centimetre, over head, body, lips and fins alike; rounder, single spots on the forehead and the nape; dark pores on the head; small rough
 scales; old scars and scuffs. It does not shine.
@@ -13,6 +13,7 @@ import functools
 import numpy as np
 
 from aquarium.tools.bigtank_grouper import END, EYE, HALF, LENGTH, MOUTH, SPINES, Form, plate, step, tip
+from aquarium.tools.bigtank_grouper_fins import ROOT
 from aquarium.tools.bigtank_shark_skin import _line, _mix, cells, fbm
 
 # (24 Dec, three rounds of stills: pale at four times the ground in soft round dabs was white paint; at twice the ground in soft clouds it was smooth
@@ -20,8 +21,6 @@ from aquarium.tools.bigtank_shark_skin import _line, _mix, cells, fbm
 DARK = np.array([.062, .052, .041])           # the ground colour
 PALE = np.array([.235, .208, .165])           # the patches
 UNDER = np.array([.190, .170, .138])          # the belly between its markings
-ROOT = DARK * 1.35                            # a fin where it leaves the body (its mottling is the shader's: bigtank_grouper_skin.hlsl)
-FIN = np.array([.070, .058, .036])            # the fins: as dark as the body, a little yellower
 INK = np.array([.012, .011, .010])
 
 
@@ -122,7 +121,7 @@ def _paint(form, x, y, s):
     side = np.abs(x) > .4 * form.wide(s)
     c = c * (1 - .50 * step(1.7, 1.02, q) * side)[..., None]
     c = _mix(c, PALE * .75, .35 * _line(q - 1.24, .09) * step(-.2, .3, mid + .2) * side)
-    # the tail's stalk goes over toward the colour the fin's root has (ROOT); the mottling runs on across the join in the shader
+    # the tail's stalk goes over toward the colour the fin's root has (ROOT); so the join does not show
     c = _mix(c, c * .5 + ROOT * .5 * (1 + .30 * mid)[..., None], step(END - .045, END - .004, s))
     # the snout's very tip is one colour all the way round: the body there is only a few texels across on any map
     c = _mix(c, DARK * 1.6 + 0 * c, step(.0035, .0010, s))
@@ -147,18 +146,3 @@ def maps(px=2048):
         out.append(_paint(form, x, y, s))
     return np.stack([o[0] for o in out]).astype(np.float32), np.stack([o[1] for o in out]).astype(np.float32)
 
-
-def fin_colour(name, u, v, side):
-    """A fin's ground colour, a value to a point of the mesh: dark, a little yellower than the body, the root the body's own. Its mottling is finer than
-    the mesh and is the shader's (bigtank_grouper_skin.hlsl). u from the root to the edge, v from the front (or upper) edge to the hind one."""
-    seed = {"dorsal": 2, "anal": 3, "pectoral": 4, "pelvic": 5, "tail": 6}[name]
-    u, v = np.broadcast_arrays(np.asarray(u, float), np.asarray(v, float))
-    wide = {"dorsal": 5.0, "anal": 2.2, "pectoral": 1.3, "pelvic": .9, "tail": 1.6}[name]      # how much longer the fin is across than out
-    p = np.stack([u * 1.0, v * wide, np.full(u.shape, seed * 3.7)], -1)
-    mid, small = fbm(p * 5, 3, 20 + seed), fbm(p * 26, 2, 30 + seed)
-    c = _mix(FIN + 0 * p, ROOT + 0 * p, step(.55, .10, u)) * (1 + .22 * mid + .10 * small)[..., None]
-    if name == "dorsal":                                                # its spiny part is the body's colour
-        c = _mix(c, ROOT + 0 * c, step(.52, .40, v))
-    if name in ("pectoral", "pelvic"):                                  # held out flat, they are the fins the lamps fall square on: in the photographs
-        c = c * (.40 if name == "pectoral" else .55)                    # a side fin is half as bright as the cheek beside it (first still in the engine: 4.6 times the flank)
-    return np.clip(c * (1 - .25 * step(.92, 1.0, u))[..., None], .006, .85)

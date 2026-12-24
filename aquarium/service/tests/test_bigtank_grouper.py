@@ -145,7 +145,7 @@ def test_it_takes_the_walls_as_they_are_now(tmp_path):
     """The tank made larger and smaller while it lives there: it swims back in from outside, and is not thrown."""
     w = B.World(None, 3, VIEWS, scene=scratch(tmp_path, True, room={"x": [-10.5, 10.5], "z": -22.5}, hang_s=[5, 10]))
     g = w.animals[0]
-    assert g.room[2] == -22.5
+    assert g.room == w.room and g.room[2] <= -22.5             # the world's walls, wherever its size has put them
     w.set_size = None
     small = (-3.0, 3.0, -6.0)
     g.pos = next(x for x in w.waters if g in x.animals).swim.X[0] = np.array([4.5, w.tank["floor"] + 1, -5.0])

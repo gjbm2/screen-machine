@@ -164,9 +164,45 @@ def alone(metres=G.METRES):
     return p, b, w
 
 
-def _smooth(a, b, x):
-    t = np.clip((x - a) / (b - a), 0, 1)
+def _clip(x, a, b):
+    """np.clip, the smooth step and the sign, of one number: numpy takes several microseconds over each, and there are thirty a step."""
+    return a if x < a else b if x > b else x
+
+
+def _ease(a, b, x):
+    t = _clip((x - a) / (b - a), 0.0, 1.0)
     return t * t * (3 - 2 * t)
+
+
+def _sign(x):
+    return (x > 0) - (x < 0)
+
+
+@njit(cache=True)
+def _press(past, off, stiff, damp):
+    """How hard a wall presses a piece `past` metres into it that moves off it at `off` metres a second: a spring, and never a pull."""
+    return max(stiff * past - damp * off, 0.0) if past > 0 else 0.0
+
+
+@njit(cache=True)
+def _walls(push, X, R, r, xi, room, per, side, vert, stiff, damp, glass, floor, surface):
+    """What the glass, the walls, the sand and the surface press on each piece (one left outside when the tank was made smaller is not thrown in: it
+    swims in). Gives the hardest."""
+    most = 0.0
+    for i in range(r.shape[0]):
+        e = i // per
+        x0, x1, back = room[e]
+        x = X[e, 0] + R[e, 0, 0] * r[i, 0] + R[e, 0, 1] * r[i, 1] + R[e, 0, 2] * r[i, 2]
+        y = X[e, 1] + R[e, 1, 0] * r[i, 0] + R[e, 1, 1] * r[i, 1] + R[e, 1, 2] * r[i, 2]
+        z = X[e, 2] + R[e, 2, 0] * r[i, 0] + R[e, 2, 1] * r[i, 1] + R[e, 2, 2] * r[i, 2]
+        k, c = stiff[i], damp[i]
+        push[i, 0] += _press(x0 - (x - side[i]), xi[e, 0], k, c) if X[e, 0] > x0 + .3 else 0.0
+        push[i, 0] -= _press(x + side[i] - x1, -xi[e, 0], k, c) if X[e, 0] < x1 - .3 else 0.0
+        push[i, 1] += _press(floor - (y - vert[i]), xi[e, 1], k, c) - _press(y + vert[i] - surface, -xi[e, 1], k, c)
+        push[i, 2] += _press(back - (z - side[i]), xi[e, 2], k, c) if X[e, 2] > back + .3 else 0.0
+        push[i, 2] -= _press(z + side[i] - glass, -xi[e, 2], k, c)
+        most = max(most, abs(push[i, 0]), abs(push[i, 1]), abs(push[i, 2]))
+    return most
 
 
 # ------------------------------------------------------------------------------------------------------- in the tank
@@ -354,7 +390,7 @@ class SwimGrouper:
 
     def think(self, dt, others):
         since = self.t - self.gaped
-        self.yawn = float(np.clip(min(since / YAWN[0], (sum(YAWN) - since) / YAWN[2]), 0, 1) ** 1.5) if since < sum(YAWN) else 0.0
+        self.yawn = float(_clip(min(since / YAWN[0], (sum(YAWN) - since) / YAWN[2]), 0, 1) ** 1.5) if since < sum(YAWN) else 0.0
         if self.do == "yawn" and since >= sum(YAWN):
             self.do = "hover"
         self.wary += (self._coming(others) - self.wary) * min(dt * 6 / .8, 1.0) if int(self.t / dt + .5) % 6 == 0 else 0.0
@@ -369,7 +405,7 @@ class SwimGrouper:
                 self.goal, self.stage, self.since = self._look_about(self.do, arg, others), "turn", self.t
             elif self.t > self.look:                                      # it looks another way: a small turn, more often than a large one
                 self.look = self.t + float(self.rng.uniform(*self.act["look_s"]))
-                self.face, self.way = self._swing(self.yaw + float(np.clip(self.rng.normal(0, .7), -1.6, 1.6)))
+                self.face, self.way = self._swing(self.yaw + float(_clip(self.rng.normal(0, .7), -1.6, 1.6)))
         if self.stage == "turn":
             gap = self.goal - self.pos
             head = float(np.arctan2(gap[0], -gap[2]))
@@ -401,19 +437,19 @@ class SwimGrouper:
         self.t += dt
         self.think(dt, others)
         fwd = np.array([np.sin(self.yaw), 0.0, -np.cos(self.yaw)])
-        work = max(float(np.abs(self.rows).max()), abs(self.flap), self.amp)
+        work = max(abs(float(self.rows[0])), abs(float(self.rows[1])), abs(self.flap), self.amp)
         self.air = (self.air + (BREATHS[0] + BREATHS[1] * work) * dt) % 1.0
         if self.stage == "go":
             gap = self.goal - self.pos
             flat = max(float(np.hypot(gap[0], gap[2])), .3)
-            turn = float(np.clip(.8 * wrap(float(np.arctan2(gap[0], -gap[2])) - self.yaw), -self.hardest, self.hardest))
-            climb = float(np.clip(gap[1] / flat, -.22, .22))
+            turn = float(_clip(.8 * wrap(float(np.arctan2(gap[0], -gap[2])) - self.yaw), -self.hardest, self.hardest))
+            climb = float(_clip(gap[1] / flat, -.22, .22))
             if self.ahead is not None:
                 turn, climb = self.ahead.steer(self, turn, climb)
             self.steering = turn, climb
-            speed = G.SPEED * float(np.clip(1 - .7 * self.wary, .4, 1.0))
+            speed = G.SPEED * float(_clip(1 - .7 * self.wary, .4, 1.0))
             self.want, self.curl = (turn, speed, climb), 1.3
-            S, N, H = 0.0, 0.0, float(np.clip((np.clip(.6 * gap[1], -.08, .08) - self.vy) / .05, -1, 1))      # its fins, laid back, are planes
+            S, N, H = 0.0, 0.0, float(_clip((_clip(.6 * gap[1], -.08, .08) - self.vy) / .05, -1, 1))      # its fins, laid back, are planes
         else:
             if self.stage == "hang" and self.wary > .3 and self._fits(self.yaw, self.pos - .3 * fwd) and (self.at - self.pos) @ fwd > -.25:
                 self.at = self.at - fwd * .06 * self.wary * dt            # somebody passes close ahead: it backs a little
@@ -422,37 +458,37 @@ class SwimGrouper:
             ahead = float(gap @ fwd)
             if self.stage == "hang" and abs(self.u) < .03 and np.hypot(gap[0], gap[2]) > .5:      # drifted off: here is as good
                 self.at[[0, 2]] = self.pos[[0, 2]]
-            ahead = np.sign(ahead) * max(abs(ahead) - HOLD, 0.0)
-            u_want = float(np.sign(ahead) * min(.08, np.sqrt(BRAKE * abs(ahead))))
+            ahead = _sign(ahead) * max(abs(ahead) - HOLD, 0.0)
+            u_want = float(_sign(ahead) * min(.08, np.sqrt(BRAKE * abs(ahead))))
             off = (self.face - self.yaw) % (2 * np.pi) if self.way > 0 else -((self.yaw - self.face) % (2 * np.pi))      # the way round it chose
             if abs(off) > 2 * np.pi - .6 or abs(wrap(off)) < .25:         # there, or a little past it
                 off = wrap(off)
             quiet = self.stage == "hang" and abs(off) < .10
-            w_want = 0.0 if quiet else float(np.clip(.7 * off, -TURN, TURN))
-            idle = .16 * np.sin(2 * np.pi * self.t / 6.3) * _smooth(.10, .02, abs(self.u))      # it sculls as it hangs, a little forward, a little back
-            S = float(np.clip((u_want - self.u) / .06 + idle, -1, 1))
-            N = float(np.clip((w_want - self.w) / .10, -1, 1))
-            H = float(np.clip((float(np.clip(.6 * gap[1], -.08, .08)) - self.vy) / .05, -1, 1)) if abs(gap[1]) > .06 or abs(self.vy) > .02 else 0.0
-            curling = float(np.clip(2.5 * off, -1, 1)) if not quiet and abs(off) > .12 else 0.0
-            self.want, self.curl = (.2 * np.sign(curling), -1.0, 0.0), max(CURL * abs(curling), 1e-3)      # the tail does not beat: it is curled to the inside
+            w_want = 0.0 if quiet else float(_clip(.7 * off, -TURN, TURN))
+            idle = .16 * np.sin(2 * np.pi * self.t / 6.3) * _ease(.10, .02, abs(self.u))      # it sculls as it hangs, a little forward, a little back
+            S = float(_clip((u_want - self.u) / .06 + idle, -1, 1))
+            N = float(_clip((w_want - self.w) / .10, -1, 1))
+            H = float(_clip((float(_clip(.6 * gap[1], -.08, .08)) - self.vy) / .05, -1, 1)) if abs(gap[1]) > .06 or abs(self.vy) > .02 else 0.0
+            curling = float(_clip(2.5 * off, -1, 1)) if not quiet and abs(off) > .12 else 0.0
+            self.want, self.curl = (.2 * _sign(curling), -1.0, 0.0), max(CURL * abs(curling), 1e-3)      # the tail does not beat: it is curled to the inside
             self.steering = self.w, 0.0
         # the fins: rowing (the same way: forward or back; against each other: a turn) or flapping (up or down), one at a time
-        row = np.array([float(np.clip(S + N, -1, 1)), float(np.clip(S - N, -1, 1))])
-        row = row * _smooth(.03, .10, np.abs(row))                        # a fish does not answer every hair's breadth
-        H = H * _smooth(.05, .15, abs(H))
-        flap = 1.0 if abs(H) > 1.2 * np.abs(row).max() + .05 else 0.0
-        self.mode += float(np.clip(flap - self.mode, -dt / SWITCH, dt / SWITCH))
+        row = np.array([float(_clip(S + N, -1, 1)), float(_clip(S - N, -1, 1))])
+        row = row * np.array([_ease(.03, .10, abs(q)) for q in row])                        # a fish does not answer every hair's breadth
+        H = H * _ease(.05, .15, abs(H))
+        flap = 1.0 if abs(H) > 1.2 * max(abs(float(row[0])), abs(float(row[1]))) + .05 else 0.0
+        self.mode += float(_clip(flap - self.mode, -dt / SWITCH, dt / SWITCH))
         k = min(dt / TAKE_UP, 1.0)
         self.rows += (row * (1 - self.mode) - self.rows) * k
         self.flap += (H * self.mode - self.flap) * k
-        self.pect = (self.pect + (SCULL_HZ[0] + SCULL_HZ[1] * max(float(np.abs(self.rows).max()), abs(self.flap))) * dt) % 1.0
+        self.pect = (self.pect + (SCULL_HZ[0] + SCULL_HZ[1] * max(abs(float(self.rows[0])), abs(float(self.rows[1])), abs(self.flap))) * dt) % 1.0
 
 
 class Water:
     """All the groupers of a tank as one set of bodies, stepped together once a tick. The glass, the walls, the sand and the surface are what a
     body meets if its steering failed: a springy wall on each piece of it, never a move."""
 
-    GLASS, WALL = -.10, 5.0                        # metres: where the glass begins to press; how stiff a wall is (radians a second, critically damped)
+    GLASS, WALL = -.10, 9.0                        # metres: where the glass begins to press; how stiff a wall is (radians a second, critically damped)
 
     def __init__(self, animals, tank, seed=0):
         self.animals = list(animals)
@@ -483,19 +519,9 @@ class Water:
             m.sense(sw, who, dt)
             m.act(dt)
             b.scull(a.pect, a.rows, a.flap)
-        o = p.owner
-        at = sw.X[o] + np.einsum("eij,ej->ei", sw.R[o], p.r)
-        v = sw.xi[o, :3]
-        push = np.zeros_like(at)
-        x0, x1, back = (np.array([a.room[k] for a in self.animals])[o] for k in range(3))
-        X = sw.X[o]                                              # (one left outside when the tank was made smaller is not thrown in: it swims in)
-        for axis, way, past in ((2, -1.0, at[:, 2] + self.side - self.GLASS),
-                                (2, 1.0, np.where(X[:, 2] > back + .3, back - (at[:, 2] - self.side), 0)),
-                                (0, -1.0, np.where(X[:, 0] < x1 - .3, at[:, 0] + self.side - x1, 0)),
-                                (0, 1.0, np.where(X[:, 0] > x0 + .3, x0 - (at[:, 0] - self.side), 0)),
-                                (1, 1.0, self.floor - (at[:, 1] - self.vert)), (1, -1.0, at[:, 1] + self.vert - self.surface)):
-            push[:, axis] += way * np.where(past > 0, np.maximum(self.stiff * past - self.damp * way * v[:, axis], 0), 0)
-        self.pressed = float(np.abs(push).max())
+        push = np.zeros_like(p.r)
+        room = np.array([a.room for a in self.animals], float)
+        self.pressed = _walls(push, sw.X, sw.R, p.r, sw.xi, room, PER, self.side, self.vert, self.stiff, self.damp, self.GLASS, self.floor, self.surface)
         for j, a in enumerate(self.animals):                     # contact: another's skin on its own. It gives, slowly, and no faster than OFF
             if a.met is None:
                 continue
@@ -504,7 +530,7 @@ class Water:
                 continue
             way, gap = a.met
             e = slice(j * PER, (j + 1) * PER)
-            slow = OFF * (1 - max(gap, 0) / TOUCH) - float(v[e.start] @ way)
+            slow = OFF * (1 - max(gap, 0) / TOUCH) - float(sw.xi[j, :3] @ way)
             push[e] += way * (1.8 * self.heft[e] * max(slow, 0.0) / .5)[:, None]
         sw.step(dt, push=push)
         k = min(dt / .25, 1.0)
