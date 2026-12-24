@@ -205,8 +205,13 @@ def _flippers(X, z, f, rng, px):
     p = np.stack([r, z * np.ones_like(X)], -1)[m]
     seeds = _scatter(rng, lambda a: a[:, 0] > 0, lambda a: .015 + .012 * np.exp(-(((a[:, 0] % .30) - .235) / .03) ** 2), (.02, .62, .60, .96), 6000)
     pc, d, line = _plates(p, seeds, .0024, np.array([.034, .026, .018]), CREAM * .9, rng, f[.04][m], .25)
-    low = ((r[m] > .32) * .72)[..., None]
-    c[m] = pc * (1 - low) + BONE * (1 - .30 * ramp(.004, 0, d))[..., None] * low
+    # their undersides as the front flippers': pale at the root with faint seams, grey plates parted by bone towards the tip and the edges
+    under = (r[m] > .32)[..., None]
+    grey = (pc - CREAM * .9 * line[..., None]) * 2.6 + BONE * line[..., None]
+    zz, mid = (z * np.ones_like(X))[m], np.abs(r[m] - .46)
+    out = (np.maximum(ramp(.62 + .28 * T.HIND, .62 + .78 * T.HIND, zz + .03 * f[.12][m]), ramp(.045, .085, mid + .012 * f[.04][m])) * .85)[..., None]
+    pale = BONE * (1 - .22 * ramp(.004, 0, d))[..., None]
+    c[m] = np.where(under, pale * (1 - out) + grey * out, pc)
     relief[m] = .0006 * ramp(0, .005, d)
     return c, relief
 

@@ -331,7 +331,7 @@ class World:
             rec[i]["phase"], rec[i]["pect"] = (int(r.get(k, 0.0) % 1.0 * 65536) & 0xFFFF for k in ("phase", "pect"))
             rec[i]["amp"], rec[i]["pamp"] = (int(round(min(max(r.get(k, 0.0), 0.0), 1.0) * 255)) for k in ("amp", "pamp"))
             rec[i]["bend"] = int(round(min(max(r.get("bend", 0.0), -1.0), 1.0) * 127))
-            rec[i]["k"] = 127, 127, int(round(min(max(r.get("pamp", 0.0), 0.0), 1.0) * 127))     # the manta's: each wing's share, and gliding
+            rec[i]["k"] = [int(round(min(max(v, -1.0), 1.0) * 127)) for v in r.get("k", (0.0, 0.0, 0.0))]      # slow values, each animal's own
             rec[i]["flags"] = P.TELEPORT if self.teleported[i] else 0
         self.teleported[:] = False
         first = self.cast.first

@@ -100,14 +100,15 @@ class Tank(Graph):
 
 
 def manta(sp):
-    """Instance floats, as the plug-in lays them out: 0-1 phase, 2-3 amp (1 = `full` times the stroke), 12-13 left and 14-15 right wing's share, 16-17 held."""
+    """Instance floats, as the plug-in lays them out: 0-1 phase, 2-3 amp (1 = `full` times the stroke), 4-5 bend (the left wing's more than the right's),
+    8-9 held (the record's pamp), 12-13 and 14-15 the towed tail's curve to its right and upwards (the record's k)."""
     g = Tank("M_BigTankManta", shading_model=SM.MSM_TWO_SIDED_FOLIAGE, two_sided=True, tangent_space_normal=False,
              used_with_instanced_static_meshes=True, used_with_nanite=True)
     amp = g.custom("amp", "return A * Full;", {"A": g.pair(2, 1 / sp["full"]), "Full": g.scalar("Full", sp["full"])}, 1)
     move = g.custom("manta stroke", code(sp, "bigtank_manta_move"),
                     {"LP": g.node("LocalPosition"), "Nl": g.node("VertexNormalWS"), "Line": g.node("TextureCoordinate", coordinate_index=1),
                      "Ex": g.axis(1, 0, 0), "Ey": g.axis(0, 1, 0), "Ez": g.axis(0, 0, 1), "Phase": g.pair(0), "Amp": amp,
-                     "Left": g.pair(12, 1.0), "Right": g.pair(14, 1.0), "Held": g.pair(16)}, 3, [("V0", 3), ("V1", 3), ("V2", 3)])
+                     "Bend": g.pair(4), "Held": g.pair(8), "TailX": g.pair(12), "TailY": g.pair(14)}, 3, [("V0", 3), ("V1", 3), ("V2", 3)])
     g.to(move, "return", "WORLD_POSITION_OFFSET")
     skin = g.custom("manta skin", code(sp, "bigtank", "bigtank_manta_skin"),
                     {**g.place(), "UV": g.node("TextureCoordinate", coordinate_index=0), "VC": g.vertex_colour(),

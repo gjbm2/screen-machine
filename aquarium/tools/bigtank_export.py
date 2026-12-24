@@ -283,21 +283,21 @@ def pose(panes, floor):
             off = abs(who.pos[0] - mid)
             if best is None or off < best[0]:
                 lean = np.clip(who.w / .42, -1, 1) * .26
-                best = (off, who.t, who.pos + who.A[:, 1] * who.heave, who.A.copy(), who.phase % 1, who.effort + lean, who.effort - lean, who.held, who.span)
+                best = (off, who.t, who.pos + who.A[:, 1] * who.heave, who.A.copy(), who.phase % 1, who.effort, lean / .3, who.held, who.span, who.tail_k.copy())
     if best is None:
         raise SystemExit("the first manta never swept past the south TV")
-    _, t, at, A, phase, left, right, held, span = best
-    top = max(left, right, 1e-3)
-    print(f"pose at {t:.1f}s: at {at.round(2)}, belly towards the room {-A[2, 1]:.2f}, held {held:.2f}, shares {left:.2f} {right:.2f}")
+    _, t, at, A, phase, effort, bend, held, span, tail = best
+    print(f"pose at {t:.1f}s: at {at.round(2)}, belly towards the room {-A[2, 1]:.2f}, held {held:.2f}, effort {effort:.2f}, bend {bend:.2f}, tail {tail.round(2)}")
     pair = lambda v: [round(float(v), 5)] * 2                           # a still: the last frame is this one
-    floats = [*pair(phase), *pair(top / FULL), 0, 0, 0, 0, 0, 0, .3, 0, *pair(left / top), *pair(right / top), *pair(held)]
+    # the plug-in's layout: phase, amp, bend, pect, pamp (held), seed, variant, k1 k2 k3 (the tail's curve right and up, spare); all but two as now, before
+    floats = [*pair(phase), *pair(effort / FULL), *pair(bend), 0, 0, *pair(held), .3, 0, *pair(tail[0]), *pair(tail[1]), 0, 0]
     return [*ur.placed(A * span, at), *floats], span
 
 
 def numbers():
     """What the shaders are filled in with."""
     return {"BT_HALF": M.HALF, "BT_ROOT": M.ROOT, "BT_LAG": M.LAG, "BT_SKEW": float(M.SKEW), "BT_TWIST": float(M.TWIST), "BT_K0": float(M.K[0]), "BT_K1": float(M.K[1]),
-            "BT_BL_CM": 2 * M.HALF / 100, "BT_LOSS": T.LOSS.tolist(), "BT_LOSS_FOG": float(T.LOSS.min()), "BT_WATER": T.WATER.tolist(),
+            "BT_BL_CM": 2 * M.HALF / 100, "BT_TAILZ": M.TAIL_Z, "BT_TAILK": M.TAIL_K, "BT_LOSS": T.LOSS.tolist(), "BT_LOSS_FOG": float(T.LOSS.min()), "BT_WATER": T.WATER.tolist(),
             "BT_DEEP": T.DEEP, "BT_TO_LAMP": (ur.C @ LAMP).tolist(), "BT_GAIN": 3.5, "BT_BEAM": [.10, .55, .80], "BT_GRAIN": [25.0, 28.0]}
 
 
@@ -318,6 +318,7 @@ def spec():
             for n in ("SM_BigTankManta", "SM_BigTankSand", "SM_BigTankRock")}
     P = M.shape(121, 40)["points"]
     move = max(float(np.linalg.norm(M.stroke(P, q, FULL, FULL) - P, axis=1).max()) for q in np.linspace(0, 1, 48, False))
+    move = max(move, float(np.linalg.norm(M.tail(P.copy(), P, (M.TAIL_MOST / M.TAIL_LEN / M.TAIL_K, 0)) - P, axis=1).max()))       # the tail curled as far as it goes
     cams = {}
     for name, w in panes.items():
         half, high = w["width"] / 2, w["width"] * 9 / 32
@@ -326,7 +327,7 @@ def spec():
     # two more poses for stills: the processor's own belly still (bigtank_film `belly`: face on, gliding, through a window straight ahead of the eye),
     # and head on through the south TV with the wings at the top of an ordinary stroke (effort 1), which shows that the engine's stroke is the film's
     still = lambda v: [round(float(v), 5)] * 2
-    floats = lambda phase, amp, held: [*still(phase), *still(amp / FULL), 0, 0, 0, 0, 0, 0, .3, 0, *still(1), *still(1), *still(held)]
+    floats = lambda phase, amp, held: [*still(phase), *still(amp / FULL), 0, 0, 0, 0, *still(held), .3, 0, 0, 0, 0, 0, 0, 0]
     wide, south = 1.59 * 2 * M.HALF, panes["south-screen"]["mid"][0]
     poses = {"sweep": row,
              "belly": [*ur.placed(B.turn(np.pi + .07, np.radians(82), 0) * wide, [0, -.05, -2.6]), *floats(0, 1, 1)],

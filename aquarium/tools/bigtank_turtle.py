@@ -128,6 +128,36 @@ def stroke(P, phase, left=1.0, right=1.0, fold=(0.0, 0.0), look=(0.0, 0.0), rudd
     return out
 
 
+# ------------------------------------------------------------------------------------------------------------ the wire
+
+LOOK, RUDDER = (.55, .5), .75                 # what a k of 1 stands for: the head's look to the right and up, the hind flippers' rudder (radians)
+
+
+def record(phase, effort, held, fold, look=(0.0, 0.0), rudder=0.0) -> dict:
+    """The pose as the wire record carries it (docs/AQUARIUM.md section 3; aquarium/handover/big-tank-turtle.md has the table). `effort`, `fold`:
+    left and right. phase: the beat, turns. amp: the stronger front flipper's share of the beat, 0 gliding .. 1. bend: (right - left) / the stronger
+    one. pamp: the more folded flipper's fold. pect: 0.5 + 0.25 x (right fold - left fold) / the larger; it stays between 0.25 and 0.75, so that
+    the plug-in, which reads it as an angle, never takes it the short way round. k: three slow values, each -1 .. 1, for when the record has them."""
+    top, most = float(max(effort)), float(max(fold))
+    return {"phase": float(phase), "amp": top * (1 - float(held)), "bend": float(effort[1] - effort[0]) / max(top, 1e-4), "pamp": most,
+            "pect": .5 + (.25 * float(fold[1] - fold[0]) / most if most > .02 else 0.0),
+            "k": (float(look[0]) / LOOK[0], float(look[1]) / LOOK[1], float(rudder) / RUDDER)}
+
+
+def posed(rec, has_k=True) -> dict:
+    """The record read back as bigtank_turtle_move.hlsl reads it: stroke()'s arguments. What the record does not carry is made up here as there:
+    lying flat from both flippers being folded, the hind flippers' lift from the head's look up, and with no k the rudder from the bend."""
+    amp, bend, most = rec["amp"], rec["bend"], rec["pamp"]
+    bal = float(np.clip((rec["pect"] - .5) * 4, -1, 1))
+    fold = most * (1 - max(bal, 0)), most * (1 + min(bal, 0))
+    flat = min(fold) ** 1.5
+    k = rec.get("k", (0, 0, 0)) if has_k else (0, 0, 0)
+    look = k[0] * LOOK[0], k[1] * LOOK[1]
+    rudder = k[2] * RUDDER if has_k else float(np.clip(1.974 * bend * (1 - most) ** 2, -RUDDER, RUDDER)) * (1 - flat)
+    return {"left": amp * (1 - max(bend, 0)), "right": amp * (1 + min(bend, 0)), "fold": fold, "look": look, "rudder": rudder,
+            "lift": .45 * look[1] * (1 - flat) - .06 * flat, "spread": .42 + .30 * flat}
+
+
 # ------------------------------------------------------------------------------------------------------------- shape
 
 def _grid(nu, nv):

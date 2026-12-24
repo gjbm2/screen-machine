@@ -67,14 +67,8 @@ class Turtle:
         return self.body(self.far)
 
     def record(self) -> dict:
-        """What the wire record carries of it: the beat's phase in turns; amp: both flippers' strength, 1 = a full beat; bend: how much more the left
-        does than the right; pamp: 0 beating .. 1 gliding; pect: how far the flippers are folded, 0 .. 0.99. Each side's fold, the head's look, the
-        hind flippers' rudder and lift wait for the record's k."""
-        g = 1 - self.held
-        return {"phase": self.phase, "amp": self.effort.mean() * g, "bend": (self.effort[0] - self.effort[1]) * g, "pamp": self.held,
-                "pect": min(self.fold.mean(), .99)}
-
-    # ------------------------------------------------------------------------------------------------ what it wants
+        """What the wire record carries of it: bigtank_turtle.record has the mapping (aquarium/handover/big-tank-turtle.md)."""
+        return T.record(self.phase, self.effort, self.held, self.fold, self.look, -.75 * np.clip(self.w / .36, -1, 1) * (1 - self.flat))
 
     def _to(self, x, y, z, steep=.42):
         dx, dy, dz = x - self.pos[0], y - self.pos[1], z - self.pos[2]

@@ -22,6 +22,10 @@ LEAD = PchipInterpolator([0, .08, .15, .19, .24, .32, .45, .60, .75, .87, HALF],
 TRAIL = PchipInterpolator([0, .05, .10, .16, .24, .35, .50, .65, .78, .88, HALF], [1.0, .985, .945, .880, .800, .720, .655, .625, .620, .632, .660])
 THICK = PchipInterpolator([0, .06, .13, .20, .30, .45, .65, .85, HALF], [.105, .100, .080, .056, .034, .019, .010, .005, .001])
 CENTRE = 0.42                                 # the origin, aft of the snout
+TAIL_Z = 0.53                                 # where the tail leaves the body, behind the origin
+TAIL_LEN = 1.05                               # the tail, root to tip
+TAIL_K = 3.0                                  # the tail's curvature, rad a body length, that fills the wire record's byte
+TAIL_MOST = 2.4                               # rad: the furthest its tip is ever turned round from straight behind
 
 
 def beat_hz(speed_bl: float) -> float:
@@ -205,3 +209,20 @@ def shape(nu=301, nv=100, kind="reef"):
     out = {k: np.concatenate(v) for k, v in out.items()}
     out["faces"] = out["faces"].astype(np.int32)
     return out
+
+
+def tail(Q, P, k):
+    """The towed tail as one arc from its root. P: rest points, Q: the same points now (changed and returned); k: its curvature to the animal's right
+    and upwards, 1 = TAIL_K a body length. aquarium/unreal/Shaders/bigtank_manta_move.hlsl does the same (bigtank_move_check.py compares them)."""
+    kx, ky = float(k[0]) * TAIL_K, float(k[1]) * TAIL_K
+    c = float(np.hypot(kx, ky))
+    far = (P[:, 2] > TAIL_Z) & (np.abs(P[:, 0]) < .03)
+    if c < 1e-5 or not far.any():
+        return Q
+    e = np.array([kx, ky]) / c
+    th = c * (P[far, 2] - TAIL_Z)
+    oe = Q[far, :2] @ e                                  # each point's place across the tail, in the plane of the bend: it turns with the tail
+    lift = (1 - np.cos(th)) / c - oe * (1 - np.cos(th))
+    Q[far, :2] += lift[:, None] * e
+    Q[far, 2] = TAIL_Z + np.sin(th) / c - oe * np.sin(th)
+    return Q

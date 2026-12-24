@@ -59,8 +59,9 @@ written but not run (see "Since the reload"). Nothing of this is committed by th
 Unknown still: whether Nanite copes with the 115 cm movement limit when the wings really move (`raised`), Lumen on the rock, the beams' look in motion.
 
 ## What the manta's material reads from the record (instance floats, now/before pairs)
-0-1 phase (turns, 0 = top of stroke); 2-3 amp, where 1 = 1.3 times the full stroke (`Full`); 12-13 left and 14-15 right wing's share, 0..1; 16-17 held, 0 beating to 1 gliding. 4-11 unused. 12-17 are the plug-in's coming `k`: until it is built only stills set them. Encode: top = max(left, right); amp = top / 1.3, left / top, right / top.
-Scale = span in metres. The origin is the point the behaviour turns it about, not the middle. The tail's trailing bend (`Manta.body`) is not in the shader.
+0-1 phase (turns, 0 = top of stroke); 2-3 amp, where 1 = 1.3 times the full stroke (`Full`); 4-5 bend, how much more the left wing beats than the right (1 = 0.3 of a stroke); 8-9 held, 0 beating to 1 gliding (the record's `pamp`); 12-13 and 14-15 the towed tail's curve to the animal's right and upwards, 1 = 3 rad a body length (the record's `k`). 6-7 and 16-17 unused.
+Scale = span in metres. The origin is the point the behaviour turns it about, not the middle.
+**The tail (24 Dec):** one arc from its root. The world fits it to the way the root came (`Manta._towed`), the films draw it with `bigtank_manta.tail()` and the shader repeats that; `bigtank_move_check` has them 0.4 mm apart at worst. The movement limit is now the tail's, 173 cm on the 3 m manta (it was the wing's 115). The Unreal copy is the old shader until `materials --only manta` runs again, after `bigtank_export manta spec`.
 
 ## Agreed with the reef's lead (through the coordinator)
 - Reef layout needs the session 20 to 25 min from about 23:15. Short holds, release between commands, never leave Content half written, unload at the end, textures 4096 at most.

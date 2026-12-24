@@ -2,7 +2,8 @@
 // file beside it. The wing is a line whose angle is given at every part of the span and whose length is kept, and it twists about that line.
 // Inputs: LP (cm, the mesh's own place), Nl (its normal, in the world), Line (UV1: where the wing's axis lies along the body there, and its
 // slope across the span; body lengths), Ex Ey Ez (the instance's axes in the world, as long as its scale);
-// Phase (turns, 0 the top of the stroke), Amp, Left, Right (each wing's share of it), Held (0 beating .. 1 gliding), each by was(now, before).
+// Phase (turns, 0 the top of the stroke), Amp, Bend (how much more the left wing beats than the right, 1 = 0.3), Held (0 beating .. 1 gliding),
+// TailX TailY (the towed tail's curvature to the animal's right and upwards, 1 = @BT_TAILK@ a body length), each by was(now, before).
 // Returns the offset in the world, cm. Outputs for the skin: V0 the normal now, V1 and V2 what a slope of the relief across and along the body
 // takes off it. Body frame inside: x its right, y its back, z towards the tail; body lengths. Constants come from bigtank_manta.py (aq_bigtank.py).
 struct MANTA {
@@ -29,7 +30,7 @@ float3 p = float3(LP.y, LP.z, -LP.x) * @BT_BL_CM@;
 float side = p.x < 0.0 ? -1.0 : 1.0;
 float s = abs(p.x), r = min(s / @BT_HALF@, 1.0);
 m.phase = Phase;
-m.beat = Amp * (p.x < 0.0 ? Left : Right) * (1.0 - Held);
+m.beat = (Amp + (p.x < 0.0 ? 0.3 : -0.3) * Bend) * (1.0 - Held);
 m.glide = Held;
 // the line from the root to here, by Gauss's eight points (unrolled: a constant array is all zeros in a Custom node)
 float X = s, Y = 0.0, half_ = 0.5 * (r - @BT_ROOT@);
@@ -63,6 +64,18 @@ v0.x *= side;
 float3 v1 = cx * side, v2 = cz;
 v1.x *= side;
 v2.x *= side;
+// the towed tail: one arc from its root (bigtank_manta.tail()); its skin turns with it
+float tk = sqrt(TailX * TailX + TailY * TailY) * @BT_TAILK@;
+if (p.z > @BT_TAILZ@ && s < 0.03 && tk > 1e-5) {
+	float ex = TailX * @BT_TAILK@ / tk, ey = TailY * @BT_TAILK@ / tk, th = tk * (p.z - @BT_TAILZ@), sn = sin(th), cs = cos(th);
+	float oe = now.x * ex + now.y * ey, lift = (1.0 - cs) / tk - oe * (1.0 - cs);
+	now = float3(now.x + ex * lift, now.y + ey * lift, @BT_TAILZ@ + sn / tk - oe * sn);
+#define SWING(v) { float a_ = v.x * ex + v.y * ey, b_ = v.z, c_ = a_ * (cs - 1.0) + b_ * sn; v = float3(v.x + ex * c_, v.y + ey * c_, b_ * cs - a_ * sn); }
+	SWING(v0)
+	SWING(v1)
+	SWING(v2)
+#undef SWING
+}
 V0 = (Ey * v0.x + Ez * v0.y - Ex * v0.z) / size;
 V1 = (Ey * v1.x + Ez * v1.y - Ex * v1.z) / size;
 V2 = (Ey * v2.x + Ez * v2.y - Ex * v2.z) / size;
