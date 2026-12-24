@@ -4,12 +4,12 @@
 
 struct FSMMoment;
 
-/** The SHAPE message: the points that the jellies are drawn from (aquarium/service/shapes.py). It follows its tick's STATE. */
+/** The SHAPE message: points that soft things are drawn from, a row an animal or a batch of specks (aquarium/service/shapes.py).
+ *  It follows its tick's STATE. Every row of a message has as many points as the header's Flags say: each scene picks its own. */
 namespace SM
 {
-	constexpr int32 ShapeWidth = 576;	// points in a row
+	constexpr int32 ShapeMaxWidth = 2048;	// the most points a row can have
 	constexpr int32 ShapeRows = 80;
-	constexpr int32 ShapeAnimals = 64;	// rows from here on are specks
 	enum EShapeFlags : uint16 { Jumped = 1 };
 
 #pragma pack(push, 1)
@@ -28,6 +28,7 @@ struct FSMShape
 {
 	double Time = 0.0;
 	uint32 Epoch = 0;
+	int32 Width = 0;				// points in each row
 	int32 At[SM::ShapeRows];		// a row's first value in Values; -1: not sent
 	float Range[SM::ShapeRows];
 	bool bJumped[SM::ShapeRows];

@@ -5,7 +5,13 @@ jellies ("Next aquarium scene style picker"); everybody builds against it at onc
 The picture to match: soft clear dome, four bright horseshoes, thin bright rim, hair-fine fringe, gauzy frilled arms, near-black water, small specks (`prototypes/jelly-glow/glow.py` draws it on the processor).
 
 ## 1 Points: the texture `T_JellyPoints`
-RGBA32F, **576 wide, 160 high**, no filtering, read with `.Load(int3(x, y, 0))`. Rows 0-79: this frame. Rows 80-159: the same rows as they were in the frame drawn before (`PreviousFrameSwitch` adds 80).
+**24 Dec: the texture is now 2,048 wide, and a row holds as many points as its message says (section 2).** The layout below is the first
+animal's (576 points). The soft-sheet animal of the live page replaces it when it is carried over: 1,232 points a row, in the page's own
+order: bell 0-319 (meridian m of 32 x ring q of 10: m*10 + q, 0 = crown), four arms 320-879 (arm a, along i of 28, across j of 5:
+320 + (a*28 + i)*5 + j), rim threads 880-1231 (strand m of 32, point k of 11 from the rim: 880 + m*11 + k). An angle is never sent in
+`w`: send its sine and cosine (the plug-in blends every value straight across).
+
+RGBA32F, **576 wide, 160 high** (the first animal), no filtering, read with `.Load(int3(x, y, 0))`. Rows 0-79: this frame. Rows 80-159: the same rows as they were in the frame drawn before (`PreviousFrameSwitch` adds 80).
 Values are **centimetres in Unreal's axes** (`protocol.unreal_pos`: X = -z, Y = x, Z = y). The plug-in blends the two world ticks round the picture's time before it writes them, so the shader only reads.
 
 **Rows 0-63: one animal each, relative to that animal's centre** (the instance's position, `REC.p`; the instance's rotation is identity and its scale 1). The row is the instance's float `Variant` (custom data 11).
@@ -21,8 +27,11 @@ Values are **centimetres in Unreal's axes** (`protocol.unreal_pos`: X = -z, Y = 
 
 ## 2 The message `SHAPE` (type 4), right after STATE in the same bytes
 The common 32-byte header (`time`, `epoch` as the STATE before it; `index` = number of rows sent). Then for each row `<HHf`: row number, flags (1 = do not blend: it jumped), range R in cm. Then the rows' data in the same order:
-576 x 4 int16 little-endian, value = i / 32767 * R. About 0.3 MB a tick. Rows not sent are zero. An engine that gets no SHAPE behaves exactly as today.
-Python: `aquarium/service/shapes.py`, `pack_shapes(rows, *, seq, time, epoch) -> bytes`, `unpack_shapes(header, body)`; rows = list of (row, flags, range_cm, float array [576, 4] in cm).
+W x 4 int16 little-endian, value = i / 32767 * R. **W, the points in every row of the message, is the header's `flags`** (1 to 2,048; 24 Dec:
+any scene's soft things can use the message with their own width: a tail, a frond, a batch of specks). A row costs 8 + 8 W bytes a tick:
+4.6 kB at 576, 9.9 kB at 1,232. Rows not sent are zero. An engine that gets no SHAPE behaves exactly as today. The plug-in uploads only
+the rows in use and only W points of each; when W changes (another scene) nothing is blended across the change.
+Python: `aquarium/service/shapes.py`, `pack_shapes(rows, *, seq, time, epoch, width=None) -> bytes`, `unpack_shapes(header, body)`; rows = list of (row, flags, range_cm, float array [W, 4] in cm).
 C++: `SMShape.h/.cpp` and `USMPointsTexture` (like `USMSeaTexture`), smallest possible hooks in `SMProtocol.h`, `SMStateLink`, `SMSubsystem`.
 
 ## 3 The meshes (`/Game/Aquarium/Jellies/`): `SM_JellyMoon`, `SM_JellyCrystal`, `SM_JellySpecks`

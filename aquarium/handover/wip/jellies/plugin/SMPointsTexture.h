@@ -6,8 +6,9 @@
 class FSMShapeRing;
 struct FSMMoment;
 
-/** The points that the jellies' vertices are placed from (SMShape.h; aquarium/handover/jellies-contract.md section 1): 576 x 160, four
+/** The points that soft things' vertices are placed from (SMShape.h; aquarium/handover/jellies-contract.md section 1): 2048 x 160, four
  *  floats each, Unreal's centimetres. Rows 0-79: the frame being drawn. Rows 80-159: what they were in the frame drawn before.
+ *  A row holds as many points as its message said, from the left; what lies beyond them is not kept current, and a material never reads it.
  *  Nothing is made, blended or sent to the GPU unless a material that is loaded reads it. */
 namespace SMPoints
 {

@@ -11,10 +11,11 @@ void FSMShapeRing::Clear()
 
 bool FSMShapeRing::Take(const SM::FHeader& Header, const TArray<uint8>& Payload)
 {
-	constexpr int32 RowValues = SM::ShapeWidth * 4;
+	const int32 Width = Header.Flags;
+	const int32 RowValues = Width * 4;
 	const int32 Rows = Header.Index;
 	const int32 HeadBytes = Rows * sizeof(SM::FShapeRow);
-	if (Rows > SM::ShapeRows || Payload.Num() != HeadBytes + Rows * RowValues * int32(sizeof(int16)))
+	if (Width < 1 || Width > SM::ShapeMaxWidth || Rows > SM::ShapeRows || Payload.Num() != HeadBytes + Rows * RowValues * int32(sizeof(int16)))
 	{
 		return false;
 	}
@@ -34,6 +35,7 @@ bool FSMShapeRing::Take(const SM::FHeader& Header, const TArray<uint8>& Payload)
 	}
 	Shape->Time = Header.Time;
 	Shape->Epoch = Header.Epoch;
+	Shape->Width = Width;
 	for (int32 Row = 0; Row < SM::ShapeRows; ++Row)
 	{
 		Shape->At[Row] = -1;

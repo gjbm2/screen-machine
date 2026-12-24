@@ -1,8 +1,6 @@
-diff --git a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMProtocol.h b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMProtocol.h
-index c61e712..1550b96 100644
 --- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMProtocol.h
 +++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMProtocol.h
-@@ -9,7 +9,7 @@ namespace SM
+@@ -9,7 +9,7 @@
  	constexpr uint8 Version = 1;
  	constexpr uint32 MaxPayload = 16u << 20;
  
@@ -11,11 +9,9 @@ index c61e712..1550b96 100644
  	enum EVideoFlags : uint16 { Key = 1, Discontinuity = 2 };
  	enum ERecFlags : uint8 { Hidden = 1, Teleport = 2 };
  
-diff --git a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMStateLink.cpp b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMStateLink.cpp
-index bd40c02..a3eaa36 100644
 --- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMStateLink.cpp
 +++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMStateLink.cpp
-@@ -23,6 +23,7 @@ void FSMStateLink::Serve()
+@@ -23,6 +23,7 @@
  		OffsetCount = 0;
  		++Session;
  	}
@@ -23,7 +19,7 @@ index bd40c02..a3eaa36 100644
  	SM::FHeader Header;
  	while (ReceiveAll(&Header, sizeof(Header)))
  	{
-@@ -38,7 +39,8 @@ void FSMStateLink::Serve()
+@@ -38,7 +39,8 @@
  		{
  			return;
  		}
@@ -33,8 +29,6 @@ index bd40c02..a3eaa36 100644
  		if (!bGood)
  		{
  			UE_LOG(LogSMAquarium, Error, TEXT("state: message of type %d, %u bytes, does not add up: dropping the link"), Header.Type, Header.Size);
-diff --git a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMStateLink.h b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMStateLink.h
-index bf60749..6a3bca2 100644
 --- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMStateLink.h
 +++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMStateLink.h
 @@ -1,6 +1,7 @@
@@ -45,7 +39,7 @@ index bf60749..6a3bca2 100644
  #include "SMSocket.h"
  
  /** The world at one tick of the service. */
-@@ -41,7 +42,7 @@ struct FSMMoment
+@@ -41,7 +42,7 @@
  	double SurgePhase(double Time) const { return double(B->Surge.Omega) * Time - B->Surge.Phase; }
  };
  
@@ -54,7 +48,7 @@ index bf60749..6a3bca2 100644
  class FSMStateLink : public FSMLinkThread
  {
  public:
-@@ -55,6 +56,9 @@ public:
+@@ -55,6 +56,9 @@
  	/** False when there is nothing to draw yet. LastTick is the time of the last moment's B. */
  	bool GetMoment(double WorldTime, double LastTick, FSMMoment& Out) const;
  
@@ -64,7 +58,7 @@ index bf60749..6a3bca2 100644
  	double FeedAgeMs() const;
  
  protected:
-@@ -71,6 +75,7 @@ private:
+@@ -71,6 +75,7 @@
  	mutable FCriticalSection Lock;
  	TArray<TSharedPtr<FSMSnapshot, ESPMode::ThreadSafe>> Ring;	// oldest first
  	TArray<TSharedPtr<FSMSnapshot, ESPMode::ThreadSafe>> Spare;
@@ -72,19 +66,17 @@ index bf60749..6a3bca2 100644
  	FSMRosterPtr Roster;
  	double Offsets[DelayWindow];
  	int32 OffsetCount = 0;
-diff --git a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSubsystem.cpp b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSubsystem.cpp
-index 032f7ad..0c0ba2c 100644
 --- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSubsystem.cpp
 +++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSubsystem.cpp
-@@ -19,6 +19,7 @@
- #include "Policies/CondensedJsonPrintPolicy.h"
+@@ -20,6 +20,7 @@
  #include "RenderTimer.h"
  #include "Serialization/JsonSerializer.h"
+ #include "SMMemory.h"
 +#include "SMPointsTexture.h"
  #include "SMSchool.h"
  #include "SMTimeStep.h"
  #include "SMViewportClient.h"
-@@ -219,6 +220,7 @@ void USMSubsystem::MoveWorld()
+@@ -232,6 +233,7 @@
  	{
  		School->Pose(Moment, bSnap);
  	}
@@ -92,3 +84,65 @@ index 032f7ad..0c0ba2c 100644
  	LastTick = Moment.B->Time;
  	LastPosed = WorldTime;
  
+--- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMParams.cpp
++++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMParams.cpp
+@@ -78,15 +78,35 @@
+ 	const FLinearColor Colour(V.X, V.Y, V.Z);
+ 	OutSize = 1;
+ 
+-	if (Path.StartsWith(TEXT("mpc.")))
++	if (Path.StartsWith(TEXT("mpc.")) || Path.StartsWith(TEXT("mpc:")))
+ 	{
+-		UMaterialParameterCollectionInstance* Mpc = Collection.IsValid() ? W->GetParameterCollectionInstance(Collection.Get()) : nullptr;
+-		const FName Name(*Path.RightChop(4));
+-		if (Mpc && Collection->GetScalarParameterNames().Contains(Name))
++		// mpc.Name: the shared collection. mpc:View.Name: that view's own, /Game/Aquarium/View/MPC_View
++		UMaterialParameterCollection* Of = Collection.Get();
++		FString Rest = Path.RightChop(4), Label = TEXT("MPC_Aquarium");
++		if (Path[3] == TEXT(':'))
++		{
++			FString View;
++			if (!Rest.Split(TEXT("."), &View, &Rest) || View.IsEmpty() || Rest.IsEmpty()
++				|| View.FindLastCharByPredicate([](TCHAR C) { return !FChar::IsAlnum(C) && C != TEXT('_'); }) != INDEX_NONE)
++			{
++				OutError = FString::Printf(TEXT("'%s' is not mpc:View.Name"), *Path);
++				return false;
++			}
++			Label = TEXT("MPC_") + View;
++			TWeakObjectPtr<UMaterialParameterCollection>& Held = Own.FindOrAdd(View);
++			if (!Held.IsValid())
++			{
++				Held = LoadObject<UMaterialParameterCollection>(nullptr, *FString::Printf(TEXT("/Game/Aquarium/%s/%s"), *View, *Label), nullptr, LOAD_NoWarn | LOAD_Quiet);
++			}
++			Of = Held.Get();
++		}
++		UMaterialParameterCollectionInstance* Mpc = Of ? W->GetParameterCollectionInstance(Of) : nullptr;
++		const FName Name(*Rest);
++		if (Mpc && Of->GetScalarParameterNames().Contains(Name))
+ 		{
+ 			return bWrite ? Mpc->SetScalarParameterValue(Name, V.X) : Mpc->GetScalarParameterValue(Name, V.X);
+ 		}
+-		if (Mpc && Collection->GetVectorParameterNames().Contains(Name))
++		if (Mpc && Of->GetVectorParameterNames().Contains(Name))
+ 		{
+ 			OutSize = 4;
+ 			if (bWrite)
+@@ -98,7 +118,7 @@
+ 			V = FVector4f(Is.R, Is.G, Is.B, Is.A);
+ 			return true;
+ 		}
+-		OutError = Mpc ? FString::Printf(TEXT("MPC_Aquarium has no parameter '%s'"), *Name.ToString()) : FString(TEXT("the project has no MPC_Aquarium"));
++		OutError = Mpc ? FString::Printf(TEXT("%s has no parameter '%s'"), *Label, *Name.ToString()) : FString::Printf(TEXT("the project has no %s"), *Label);
+ 		return false;
+ 	}
+ 
+--- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMParams.h
++++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMParams.h
+@@ -44,6 +44,7 @@
+ 	TMap<FString, FRamp> Ramps;
+ 	TWeakObjectPtr<UWorld> World;
+ 	TWeakObjectPtr<UMaterialParameterCollection> Collection;
++	TMap<FString, TWeakObjectPtr<UMaterialParameterCollection>> Own;		// a view's own, by the view's name: mpc:View.Name
+ 	bool bHasSurge = false;
+ 	bool bHasDrift = false;
+ 	FVector2D Drift = FVector2D::ZeroVector;		// cm, how far the current has carried the specks
