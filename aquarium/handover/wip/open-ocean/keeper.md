@@ -12,3 +12,12 @@ Put together: the school's world (`open_ocean_school.py`), the fish (`aq_open_oc
 ## 24 Dec, 15:35, the shark is ours to make
 The big tank's session asks us to make the whaler (bronze whaler or dusky, 2.3 to 2.8 m) as a kind of our own, importing what we need from `bigtank_shark.py`. Its shape, skin and traced fins were redone today (dc0d143b2): anything borrowed before that is looked at again.
 Files: `aquarium/tools/open_ocean_whaler.py` (outline, fins and skin from photographs of the real animal: a plain bronze-grey back, pale belly, no black tips, a blunt nose, long side fins). Not begun: it starts when the school's world is finished. If it turns out well, the big tank would borrow it.
+
+## 24 Dec, 20:10, on Unreal's ocean_c3b (45,000 fish) and ocean_clip1
+The best picture any of these scenes has yet, and close to the owner's: the solid wall, lit above and dark below, the broken bright surface behind its edge.
+To correct, the first one first:
+1. **The frayed, sawtooth edge on every bright flank** (whole and in crops). It is what gives the picture away as computer-made.
+2. **Everything is one hue.** In his picture the bright flanks are silver to white against the teal; ours are teal all through. The flash takes the sun's colour, not the water's.
+3. **One flat shape with a lit back:** near fish need an eye, a gill line, a dark back over a silver side, the spots; only the nearest hundred or two.
+4. In the clip the rear of the school at the picture's edge falls apart into dark crumbs (seconds 1 to 3): fish seen from behind.
+The next card for the owner: 10 to 15 s from Unreal with a shark going through.
