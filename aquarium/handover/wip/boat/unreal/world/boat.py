@@ -14,8 +14,9 @@ import numpy as np
 from aquarium.service import protocol as P
 
 ID, MESH = 70, "/Game/Aquarium/Mesh/boat"
-LENGTH_M, KEEL_M = 5.6, 0.62
-DEPTH_M = (7.4, 8.6)                # behind the glass
+LENGTH_M, KEEL_M, BEAM_M = 5.6, 0.62, 0.95          # the beam is half of it
+ROOM_M = 0.35
+DEPTH_M = (6.0, 6.6)                # behind the glass: at 8 m the water has taken all but a quarter of its contrast
 STAYS_S = (150.0, 420.0)
 RPS_MOST = 9.0                      # the propeller's; the record's amp is the share of it
 WAY_M_S, HEAD = 1.8, math.radians(84)          # its speed when it has got going; its course, a little into the scene
@@ -39,10 +40,10 @@ class Boat:
         """One comes now, if it may: by day, in no more than a breeze, over water that is deep enough all the way."""
         if not self.there or self.state != AWAY or w.night.level > 0.15 or w.water.swell > 1.25:
             return False
-        for _ in range(12):
+        for _ in range(30):
             side, z = self.rng.choice([-1.0, 1.0]), -self.rng.uniform(*DEPTH_M)
             x = np.arange(-16, 16, 0.25)
-            seen = w.windows.sees(np.c_[x, np.full(len(x), self.surface_y - 0.3), np.full(len(x), z)], -1.6)
+            seen = np.logical_and(*(w.windows.sees(np.c_[x + o, np.full(len(x), self.surface_y - 0.3), np.full(len(x), z)], 0.0) for o in (-1.6, 1.6)))
             if not seen.any():
                 continue
             stop = float(self.rng.choice(x[seen]))
@@ -88,6 +89,22 @@ class Boat:
         if self.state != LEAVING:
             self.yaw += dt * math.radians(0.5) * math.sin(0.21 * w.t)
         self.pos += self.v * dt * P.heading(self.yaw, 0.0)
+        self._solid(w.animals, dt)
+
+    def _solid(self, a, dt: float) -> None:
+        """Nothing swims through it: what comes within ROOM_M of the wood is eased under it or aside, the harder the nearer, at a fish's own pace."""
+        i = np.flatnonzero(a.active & (a.pos[:, 1] > self.surface_y - 1.6))
+        d = a.pos[i] - self.pos
+        nose = P.heading(self.yaw, 0.0)
+        along = d @ nose
+        full = np.sqrt(np.clip(1 - (along / (0.5 * LENGTH_M + 0.3)) ** 2, 0, 1))           # how much of its section is there
+        out = d - along[:, None] * nose
+        out[:, 1] = np.minimum(out[:, 1], -0.05)
+        r = np.linalg.norm(out, axis=1)
+        out /= r[:, None]
+        wood = full / np.sqrt((np.hypot(out[:, 0], out[:, 2]) / BEAM_M) ** 2 + (out[:, 1] / KEEL_M) ** 2)          # its section: half an ellipse
+        push = np.clip((wood - r) / ROOM_M + 1, 0, 2) * (full > 0)
+        a.pos[i] += (0.45 * push ** 2 * dt)[:, None] * out
 
     @property
     def headline(self) -> bool:

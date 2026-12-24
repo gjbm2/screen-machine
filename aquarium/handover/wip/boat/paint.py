@@ -40,17 +40,18 @@ def paint(p,n,mat,a):
     big=fbm(Q*(1.3,1,3.2)+7,4); mid=fbm(Q*(6,1,14)+31,4); fin=fbm(Q*(30,1,60)+3,3); grain=fbm(Q*(9,1,150)+77,3); run=fbm(Q*(14,1,2.2)+51,4)
     sh=mat==0; k=np.floor(a[:,0]); v=a[:,0]-k; tone_=np.array([_h(int(i),int(q>0),9) for i,q in zip(k,r)]) if N<5e4 else _tone(k,r)
     # the paint: blue antifouling gone chalky, red primer and bare wood where it has worn
-    c=np.repeat([[.060,.135,.190]],N,0); c=mix(c,(.170,.290,.330),S(.40,.62,big)*.85); c*=(.62+.76*tone_)[:,None]; c*=(.80+.4*fin)[:,None]
+    c=np.repeat([[.022,.060,.092]],N,0); c=mix(c,(.26,.36,.37),S(.515,.555,.5*big+.3*mid+.2*run)*.85); c*=(.35+1.30*tone_)[:,None]; c*=(.80+.4*fin)[:,None]
     wear=.5*mid+.3*big+.2*grain; edge=np.where(sh,np.exp(-(v/.07)**2)*.13+np.exp(-((1-v)/.05)**2)*.05,0); edge=np.where(mat==1,.10,edge); edge=np.where(mat==2,.09,edge); w=wear+edge
-    c=mix(c,(.150,.042,.028),S(.535,.565,w)); c=mix(c,np.c_[.20*(.6+.8*grain),.150*(.6+.8*grain),.105*(.6+.8*grain)],S(.60,.625,w)); h+=-.5*S(.545,.575,w)-.5*S(.60,.625,w)+.35*grain*S(.60,.625,w)
+    c=mix(c,(.115,.026,.016),S(.535,.565,w)); c=mix(c,np.c_[.20*(.6+.8*grain),.150*(.6+.8*grain),.105*(.6+.8*grain)],S(.60,.625,w)); h+=-.5*S(.545,.575,w)-.5*S(.60,.625,w)+.35*grain*S(.60,.625,w)
     # butts and nail heads, the dark line under each lap
     if sh.any():
         butt=np.abs((s+_off(k,r))%1.9-.95); c*=(1-.6*np.exp(-(butt/.003)**2)*sh)[:,None]; h-=1.0*np.exp(-(butt/.003)**2)*sh
         nx=(s%.14)-.07; nv=(v-.06)*.14; nail=np.exp(-((nx**2+nv**2)/.0045**2))*sh; c=mix(c,(.16,.075,.03),nail*.7); streak=np.exp(-(nx/.006)**2)*S(.55,.7,run)*sh*(v<.5)*.35; c=mix(c,(.13,.055,.02),streak)
-        c*=(1-.55*np.exp(-((1-v)/.055)**2)*sh)[:,None]
+        c*=(1-.80*np.exp(-((1-v)/.085)**2)*sh)[:,None]
+        lip=np.exp(-((v-.10)/.045)**2)*sh*S(.44,.56,.6*mid+.4*run); c=mix(c,(.36,.38,.34),lip*.8)
     # slime: a brown film, streaked aft and down, thickest near the light
-    film=S(.40,.66,.55*fbm(Q*(2.2,1,7)+19,4)+.30*run+.25*np.exp(z/.22)-.02); film*=np.where(z<.02,1,0); c=mix(c,np.c_[.060+.03*mid,.056+.03*mid,.024+.01*mid],film*.72); ro+=-.25*film
-    pale=S(.53,.63,.7*fbm(Q*(1.5,1,6)+90,4)+.3*run)*(z<-.03); c=mix(c,np.c_[.36,.43,.41]*(.6+.8*fin)[:,None],pale*.70)            # silt and coralline crust
+    film=S(.40,.66,.55*fbm(Q*(2.2,1,7)+19,4)+.30*run+.25*np.exp(z/.22)-.02); film*=np.where(z<.02,1,0); c=mix(c,np.c_[.034+.02*mid,.034+.02*mid,.014+.008*mid],film*.72); ro+=-.25*film
+    pale=S(.53,.63,.7*fbm(Q*(1.5,1,6)+90,4)+.3*run)*(z<-.03); c=mix(c,np.c_[.25,.29,.26]*(.5+.9*fin)[:,None],pale*.45)            # silt and coralline crust
     # the green belt at the waterline and the boot-top above
     belt=np.exp(-((z+.055)/.055)**2)*S(.30,.55,fbm(Q*(4,1,6)+5,4)+.15*np.exp(-((z+.05)/.04)**2)); boot=S(-.032,-.020,z+.030*(mid-.5))
     c=mix(c,np.c_[.52,.57,.55]*(.72+.5*fin)[:,None],boot); c=mix(c,(.045,.085,.020),belt*.92*np.where(boot>.5,S(.52,.66,fbm(Q*(5,1,5)+40,4)),1)); h+=1.2*belt*fin

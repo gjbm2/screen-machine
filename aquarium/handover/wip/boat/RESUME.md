@@ -1,4 +1,4 @@
-# The fishing boat: where it stands (24 Dec 2026, 01:00)
+# The fishing boat: where it stands (24 Dec 2026, 02:15)
 
 The owner has seen the first clip (23 Dec): **the water is approved** ("boat water physics are good enough I think"). Keep the simulation as it is. He judges the new clip, with a real hull, before anything goes into Unreal.
 **Nothing is in Unreal or in the live reef.** Offline only: no Unreal lock, no graphics card. What real footage shows, and the method: `research_notes/Aquarium views/fishing-boat.md`.
@@ -13,11 +13,15 @@ The owner has seen the first clip (23 Dec): **the water is approved** ("boat wat
 3. **Its light** (`trace.py`): what each point sees of sand, water and ceiling, baked; the sun by a shadow ray, gathered by the waves above; the approved bright line at the water's edge.
 4. **Its shade** (`draw.py`: `shade_table`, `plume`, `under`): the water below stands in it (4 to 9 of 255 darker) and so does the sand. The gap in the beams was there already.
 
+5. **It lies nearer: 6.1 m behind the glass, not 7.8** (24 Dec, 02:00). At 7.8 m the engine's own haze makes the hull (19, 130, 172) against water at (39, 147, 196): it melted into the ceiling in half the frames.
+   A hull painted dead black at 6 m is still (9, 124, 162), so the paleness left is water, not paint. The paint is darker now, with pale worn patches, because pale on dark is what survives. Its detail is worth about 5 of 255 there.
+   Nearer than 6 m the waterline leaves the top of the picture. Keel over rock: 0.29 m or more in the right window.
+
 ## Run it again
-`cd S/w; ../go.sh sim.py s3 t0=8 t1=36 engine=20` (2 min) or `S/w/s3`; `../go.sh mesh.py; ../go.sh paint.py 1` (2 min); `../go.sh trace.py` (bakes the light; dry pictures `S/d1..d3.png`);
-`../go.sh film.py s3 c1 a=60 b=780 w=1280 spp=4` (skips frames that exist; delete the last one after a stop). Two processes at most, one while a Lab screen is live: `guard.sh <pid of the second>`.
-Left window: `sim.py l1 t0=16 t1=27 step=0.5 engine=20 y=-7.4`, then `film.py l1 lt win=l`. `draw.py` reads `../reefnew/reef_sdf.npz`; `fit2.py`, `haze.py`, `pillar.py` read `../reefold/` (`sm-aquarium/scene_before_24dec`) and the stills in `S/ref`.
-Clip: `cd c1; ffmpeg -framerate 30 -start_number 60 -i %04d.png -c:v libx264 -threads 2 -crf 14 -pix_fmt yuv420p ../../boat_clip2.mp4`.
+`cd S/w; ../go.sh sim.py s4 t0=8 t1=36 engine=20 fps=30 x=6.1 y=5.75` (3 min) or `S/w/s4`; `../go.sh mesh.py; ../go.sh paint.py 1` (2 min); `../go.sh trace.py` (bakes the light; dry pictures `S/d1..d3.png`);
+`run.sh` (= `S/run4.sh`) films s4 into `S/w/c2`, frames 0110 to 0709, two processes, one while a Lab screen is live (`guard.sh`); frames that exist are skipped, so just start it again (delete the last one after a stop). 8 s a frame.
+Left window: `sim.py l4 t0=16 t1=28 step=0.5 engine=20 x=6.1 y=-7.0`, then `film.py l4 lt4 win=l a=4 b=20 step=7`. `draw.py` reads `../reefnew/reef_sdf.npz`; `fit2.py`, `haze.py`, `pillar.py` read `../reefold/` (`sm-aquarium/scene_before_24dec`) and the stills in `S/ref`.
+Clip: `cd c2; ffmpeg -framerate 30 -start_number 110 -i %04d.png -c:v libx264 -threads 2 -crf 14 -pix_fmt yuv420p ../../boat_clip2.mp4`.
 
 ## Numbers (surface y 2.0, right window)
 | metres behind the glass | waterline, % of picture height | top of the double | hull, % of width | green, blue contrast left |
@@ -28,7 +32,7 @@ Clip: `cd c1; ffmpeg -framerate 30 -start_number 60 -i %04d.png -c:v libx264 -th
 | 8 | 80 | 92 | 61 | 25, 30 |
 | 9 | 77 | 87 | 56 | 21, 26 |
 
-The clip has the boat 7.8 m behind the glass. Rock at 7 to 9 m stays under y 0.6 in both windows and the keel is at y 1.4; rock at 3 to 4 m reaches y 1.4: the boat keeps off it.
+The clip has the boat 6.1 m behind the glass. Rock at 7 to 9 m stays under y 0.6 in both windows and the keel is at y 1.4; rock at 3 to 4 m reaches y 1.4: the boat keeps off it.
 
 ## Unreal
 `unreal/`: the plan and the code, not compiled. Only after the owner has judged the clip and the lead says so.

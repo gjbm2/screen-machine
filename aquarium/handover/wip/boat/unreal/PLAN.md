@@ -24,13 +24,13 @@ files move on, `python apply.py --to DIR` says at once which patch no longer fit
    reef. Instead the hull casts the engine's own shadow (on the reef and in the beams), the wake's gathering of light is a factor in `sun_light`, and `water_volume` darkens the water under the hull.
 4. **Wash.** Up to 32,768 parcels of bubbles, the offline model's rules, drawn from the side into a 2048 x 256 picture that hangs in the plane of the trail.
 5. **Hull.** A pool of one, like the anemones: it adds no animal to the cast, so nobody's dice change. The material makes it ride and turns the propeller.
-6. **World.** Every 90 to 240 minutes by day, never in a strong breeze, and only where the keel has room. It glides in from out of sight (30 to 90 s), lies there 2.5 to 7 minutes,
-   starts, is gone 15 to 25 s later. Fish take fright by distance alone: a shape overhead counts little, the engine more. In the rehearsal nobody was within 1.5 m of it, so nobody bolted.
+6. **World.** Every 90 to 240 minutes by day, never in a strong breeze, and only where the keel has room, 6.0 to 6.6 m behind the glass (at 8 m the water leaves a quarter of its contrast and the hull melts into the ceiling; nearer than 6 the waterline leaves the top of the picture). It glides in from out of sight (30 to 90 s), lies there 2.5 to 7 minutes,
+   starts, is gone 15 to 25 s later. Fish take fright by distance alone: a shape overhead counts little, the engine more. This near, fish do gather under it (about 75 within 1.5 m in the rehearsal) and some 40 bolt when the engine starts. It is solid to them: `_solid` eases aside whatever comes within 35 cm of the wood.
 
 ## Checked so far (no engine, no compiler)
 - Shader arithmetic against the approved model: free waves after a second differ by 0.01 mm; the hull's formula is exact; the shade formula is 0.04 off; a parcel's bubbles are all in the picture, at the right place and width.
 - 256 points at 30 steps a second against the approved 384 at 60: same wake (correlation 0.98 to 0.99), slopes about 10% gentler, the ride the same to 2 mm.
-- A whole visit in the world service with the patches in: comes, lies, starts, leaves unseen; 0.56 m of room under the keel at the least.
+- A whole visit in the world service with the patches in: comes, lies, starts, leaves unseen; 0.69 m of room under the keel, and no fish in the wood.
 - The render graph's calls (clear, copy, extraction, fallback texture) were looked up in UE 5.9's headers; the rest is written as SMSea.cpp is. That is not a compile.
 
 ## What it should cost (estimates, nothing measured)
@@ -44,8 +44,8 @@ files move on, `python apply.py --to DIR` says at once which patch no longer fit
 
 Two windows and a boat: about 1.0 to 2.2 ms on a card that needs 14 to 18 ms for two windows. The 4060 has under 1 GB free: 50 MB fits.
 
-**How to measure**, on the P4000 first, never while a TV is live: `sm.Wake.Boat "7.8 5 84 9"` puts a boat there without the service.
-1. The passes: `sea_check --bench` with `--cvar "sm.Wake.Boat=7.8 5 84 9"`, reading the stats SMWake, SMWakeWaves and SMWakeWash as it does SMSea's.
+**How to measure**, on the P4000 first, never while a TV is live: `sm.Wake.Boat "6.1 5 84 9"` puts a boat there without the service.
+1. The passes: `sea_check --bench` with `--cvar "sm.Wake.Boat=6.1 5 84 9"`, reading the stats SMWake, SMWakeWaves and SMWakeWash as it does SMSea's.
 2. The whole frame: the same still in both windows with `sm.Wake 0` and `1`, in turns, five times each (the last round's before and after could not be compared: the card was busy in one of them).
 3. Live: `aquarium/handover/tools/pace.py` over one visit, against the ten minutes before it.
 Too dear? In this order: 2048 paint, `SM_BoatSea` at 6 cm, half as many parcels, every second frame for the wash.
