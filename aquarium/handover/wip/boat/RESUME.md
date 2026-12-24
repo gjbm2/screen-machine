@@ -5,6 +5,8 @@ The owner has seen the first clip (23 Dec): **the water is approved** ("boat wat
 
 `S` = `/tmp/claude-1000/s/275215689325/scratchpad/boat2` (a reboot clears it; the scripts here are the copy that counts, the rest can be made again; the approved clip is in `S/../boat/`).
 
+**Done, 04:30: waiting for the owner to judge `C:\Users\Greg\sm-aquarium\renders\clips\boat_clip2.mp4`** (20 s: at rest 8 s, starts, leaves, the wash thins; stills in `boat_stills` beside it). Next, if he says yes and the lead says go: `unreal/PLAN.md`, order of the round.
+
 ## What was wrong with the ghostly boat, and what is done
 1. **The offline haze was wrong.** At 8.2 m the engine (`sea_e_070`, right window) shows a shaded coral at (10, 125, 171) beside water at (46, 159, 199); the offline picture could get no darker than (39, 141, 190). It gave the sunbeams a constant floor
    that `sun_light.hlsl` does not have. Fitted again (`fit2.py`): 3.6 of 255 off on average (it was 7.5), the shaded coral within 3. The extra green belongs to the water (`TINT`), not to the film curve.
