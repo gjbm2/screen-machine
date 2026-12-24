@@ -144,6 +144,19 @@ All notes are in `research_notes/Aquarium views/`; read `gaps-and-answers.md` fi
 | Soft thin things: a few dozen simulated animals use the jellies' SHAPE message and sheet solver (`silk.py`); hundreds of plants bend in the shader from a few numbers each, as the anemones do | the jellies session for SHAPE; each view its own shader | as they come |
 | The review page | the keeper | made 24 Dec, 03:30 |
 
+## The common tools (the big tank session, 24 Dec; all through `aquarium/tools/builder_cpu.sh`)
+
+| Tool | For |
+|---|---|
+| `aquarium/service/panes.py` | the room's screens as panes for any scene: `panes.panes(scale=, eye_back=, eye_drop=)`, `panes.as_views(p)` for a world's `views`, `panes.floor(scene)` |
+| `aquarium/tools/scene_film.py` | a plain film of bodies through a pane (motion, shape, markings; not the look): `F.film("OUT.mp4", pane, things, first, last)`; `things(t)` steps your own world and returns `[(skin, points, axes)]`; `F.Plain(points, faces)` is a grey skin |
+| `aquarium/tools/reference_photos.py` | openly licensed photographs into contact sheets with credits: `FOLDER --commons "words" --inat "Taxon name"`; it refuses to write inside the repo |
+| `aquarium/tools/scene_glb.py` | the mesh writer: `G.glb(G.folder("<scene>") / "SM_X.glb", "SM_X", points, faces, G.smooth(points, faces), [uv0, uv1], colours)`; `G.check(path)` |
+| `aquarium/tools/unreal_dry.py` | a scene's Unreal builder run against a stand-in `unreal`, no engine, no lock: `aq_<scene> "bring()" "materials()" "level('south-screen', 'none')"`. A clean dry run is not a build |
+| `aquarium/tools/scene_still.py` | the still driver: `--module aq_<scene> --shaders '<scene>*.hlsl' --name NAME --steps bring,materials,level,still`, under the locks. The module needs `bring()`, `materials()`, `level()`, `still()`, `leave()`, `live()`. Only run against a fake session so far: the first real hold is its test |
+
+Not there yet: a scene object in `aq_lib`, `aq_level`, `aq_import` (the reef lead's files; `imported.json` is still shared by every scene), and `swim.py`'s interface (do not build on it until the big tank session names its note).
+
 ## The shape of the day
 
 1. **Morning:** every view on its film, layout and rough motion. The shared pieces above. No view in Unreal.
