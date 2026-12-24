@@ -1,17 +1,18 @@
-"""The planted view's two tanks as plain grey solids, through both real TVs from the room's eye, without Unreal: for composing them.
+"""The planted view's two tanks as plain grey solids, through both real TVs, without Unreal: for composing them.
 
-    PYTHONPATH=. chrt -i 0 taskset -c 14-19 nice -n 19 env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
-        ~/.venvs/sm-aquarium/bin/python -m aquarium.tools.planted_sketch [--width 960] [--fish] [--eye own] [--lower 0.5] [--out file.jpg]
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.planted_sketch [--width 960] [--fish] [--lower 0.5] [--out file.jpg]
 
-A tank per screen (docs/AQUARIUM_VIEWS.md): discus among roots and leaf litter behind one TV, the green planted tank with tetras behind
-the other. Each is a glass box at life size, smaller than the TV, so that its ends, its waterline and its lamp are in the picture.
+The TV's picture IS the front glass of the tank (owner, 24 Dec), 1.65 x 0.93 m, edge to edge, and it is seen by somebody standing in front of
+that TV. Nothing in front of or around the glass is drawn. What shows that it is a tank is behind the glass: both end walls from the
+picture's edges, the back wall and its corners, the bed meeting the glass, the surface from below, the lamp's light coming through it.
+Discus among roots and leaf litter behind the left TV, the green planted tank with tetras behind the right one.
+
 Rays from the eye bend at the front glass as they do in a real tank (water 1.333), then meet a few capsules, ellipsoids and a sloping floor.
 The surface from below and the end walls are mirrors, as in a real tank at these angles. Water by distance.
 
-Prints, for each window, what share of the picture is floor, open water, water surface, set, and walls or rim.
---fish adds life-size stand-ins (discus 15 cm, tetras 3 cm) to show size: they are placed by hand, mean nothing, and are left out of the shares.
---eye own looks at each tank from straight in front of its own pane instead of from the room's eye (the owner's other choice).
---lower 0.5 puts the eye that far below the room's recorded point: somebody sitting. Then the surface grows and the floor shrinks.
+Prints, for each window, what share of the picture is floor, open water, water surface, set, and end walls.
+--fish adds life-size stand-ins (discus 16 cm, tetras 3 cm) to show size: they are placed by hand, mean nothing, and are left out of the shares.
+--lower 0.5 puts the eye that far lower: somebody sitting. Then the surface grows and the floor shrinks.
 
 This is the view's own plain box until the tank shell lands; the numbers below are the layout, to be moved into the scene's file.
 Metres. A tank's own frame: u from its left end to its right, v up from its base, w back from its front glass.
@@ -24,46 +25,36 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-import smconfig
-from aquarium.service import views
+from aquarium.service import panes as PN
 from aquarium.tools.common import renders
 
 N_WATER = 1.333                    # air to water at the front glass
-GLASS = 0.012                      # the panes' thickness: what shows of their edges
-WALL_GAP = 0.08                    # from the tank's back pane to the lit wall of the room behind it
+EYE = dict(scale=1.0, eye_back=1.5, eye_drop=0.065, strength=0.0)     # somebody standing in front of each TV (owner, 24 Dec, 09:35). Written here only, until aquarium/scene/planted.json exists
 ASPECT = 9 / 16
+WIDE, HIGH, DEEP = 1.65, 1.65 * ASPECT, 0.60                          # the glass is the whole of the TV's picture; front to back is ours
 SAND, LITTER, CARPET, WOOD, STONE, PLANT, FISH = range(7)
 GREY = {SAND: .66, LITTER: .40, CARPET: .50, WOOD: .30, STONE: .56, PLANT: .44, FISH: .12}
 SCREENS = {"south-screen": "LEFT TV (south)", "north-screen": "RIGHT TV (north)"}
 
-# Which tank stands behind which TV, and its glass: width, height, depth (front to back). `foot`: its base above the pane's lower edge (a strip
-# of the stand shows); `air`: from the rim down to the waterline; `sand`: the floor's height at the front glass and at the back.
-# `loss`: of a thing's own light per metre of water; `veil`: what the water itself looks like; `back`: the tank's back pane.
+# Which tank is behind which TV. `sand`: the floor's height at the front glass and at the back. `loss`: of a thing's own light per metre of
+# water; `veil`: what the water itself looks like; `back`: the tank's back pane. The lamp is above the water and never in the picture: only
+# its light is. The water stands at the picture's top edge (`air` 0), so the surface shows from below.
 TANKS = {
-    "south-screen": dict(key="discus", name="discus among roots and leaf litter", width=1.56, height=0.70, depth=0.60, foot=0.02, air=0.03,
-                         sand=(0.04, 0.17), loss=1.15, veil=(.37, .33, .26), back=(.33, .29, .23),
-                         lamp=dict(u=(0.22, 0.96), w=(0.14, 0.34), above=0.09, thick=0.04, point=True)),
-    "north-screen": dict(key="green", name="the green planted tank with tetras", width=1.54, height=0.65, depth=0.55, foot=0.02, air=0.025,
-                         sand=(0.05, 0.24), loss=0.30, veil=(.66, .70, .66), back=(.80, .84, .82),
-                         lamp=dict(u=(0.17, 1.37), w=(0.10, 0.45), above=0.15, thick=0.03, point=False)),
+    "south-screen": dict(key="discus", name="discus among roots and leaf litter", width=WIDE, height=HIGH, depth=DEEP, air=0.0,
+                         sand=(0.05, 0.19), loss=1.15, veil=(.37, .33, .26), back=(.33, .29, .23),
+                         lamp=dict(u=(0.35, 1.25), w=(0.14, 0.34), above=0.09, point=True)),
+    "north-screen": dict(key="green", name="the green planted tank with tetras", width=WIDE, height=HIGH, depth=DEEP, air=0.0,
+                         sand=(0.06, 0.29), loss=0.30, veil=(.66, .70, .66), back=(.80, .84, .82),
+                         lamp=dict(u=(0.17, 1.48), w=(0.10, 0.50), above=0.15, point=False)),
 }
 
 
 def panes() -> dict[str, dict]:
-    """Each TV at life size: the middle of its glass, its width, and the room's eye for it. As aquarium/tools/bigtank_tank.py panes()."""
-    room = smconfig.deep_merge(*(smconfig.read_data(smconfig.path("lights", n)) or {} for n in ("space.added.yaml", "space.yaml")))
-    point = room["points"][views.VIEWPOINT]["at"]
-    tv = {f: a for f, a in room["appliances"].items() if a.get("plane")}
-    height = float(np.mean([a["at"][2] for a in tv.values()]))
-    back = abs(point[0] - next(iter(tv.values()))["at"][0])                      # the TVs hang on the west wall: x is the way to it
-    out = {}
-    for s, w in views.windows().items():
-        if s not in SCREENS:
-            continue
-        w = {k: np.array(v) / views.SCALE for k, v in w.items()}
-        mid = (w["lr"] + w["ul"]) / 2
-        out[s] = {"mid": mid, "width": float(w["lr"][0] - w["ll"][0]), "eye": np.array([w["eye"][0], point[2] - height, back])}
-    return out
+    """Each TV at life size with its own standing eye: aquarium/service/panes.py's, and nothing else."""
+    p = PN.panes(**EYE)
+    for s in SCREENS:
+        assert abs(p[s]["width"] - WIDE) < 1e-3 and abs(p[s]["height"] - HIGH) < 1e-3, "the glass is not the TV's picture"
+    return {s: p[s] for s in SCREENS}
 
 
 # ---------------------------------------------------------------------------------------------------------------- the two sets
@@ -77,14 +68,15 @@ class Set:
         self.ell: list[tuple] = []
         self.mounds: list[tuple] = []
         self.water = tank["height"] - tank["air"]
+        self.grow, self.fat = np.ones(3), 1.0                       # what limb() and ball() enlarge their places and thicknesses by
 
     def limb(self, points, r0, r1, kind=WOOD):
-        p = np.asarray(points, float)
-        r = np.linspace(r0, r1, len(p))
+        p = np.asarray(points, float) * self.grow
+        r = np.linspace(r0, r1, len(p)) * self.fat
         self.cap += [(p[i], p[i + 1], r[i], r[i + 1], kind) for i in range(len(p) - 1)]
 
     def ball(self, c, r, kind, yaw=0.0):
-        self.ell.append((np.asarray(c, float), np.asarray(r, float), np.radians(yaw), kind))
+        self.ell.append((np.asarray(c, float) * self.grow, np.asarray(r, float) * self.grow, np.radians(yaw), kind))
 
     def freeze(self):
         c = self.cap
@@ -109,10 +101,10 @@ class Set:
     def ground(self, u, w):
         """What lies on the floor there: SAND, LITTER or CARPET."""
         if self.t["key"] == "discus":                       # leaves over nearly all of it; a patch of open sand at the front right
-            bare = ((u - 1.16) / 0.30) ** 2 + ((w - 0.02) / 0.15) ** 2 < 1
+            bare = ((u - 1.23) / 0.32) ** 2 + ((w - 0.02) / 0.15) ** 2 < 1
             return np.where(bare, SAND, LITTER)
         k = np.clip(w / self.t["depth"], 0, 1)              # a sand path up the valley, narrowing as it climbs; carpet everywhere else
-        path = np.abs(u - (0.60 + 0.12 * k)) < 0.13 - 0.09 * k
+        path = np.abs(u - (0.64 + 0.13 * k)) < 0.14 - 0.095 * k
         return np.where(path, SAND, CARPET)
 
     def dist(self, p, kinds=False):
@@ -140,9 +132,9 @@ class Set:
 
 
 def discus_set(tank: dict, fish: bool) -> Set:
-    """Seen from the right (the room's middle): the root mass in the left third, in front of the end wall that shows; one root arching over
-    to the sand right of the middle; thin roots hanging from the surface at the back; the right half open water for the discus."""
+    """The root mass in the left third, hiding most of that end wall; one root arching over to the sand right of the middle; thin roots hanging from the surface at the back; the right half open water for the discus."""
     s = Set(tank)
+    s.grow, s.fat = np.array([1.06, 1.33, 1.0]), 1.22                       # composed in a tank 1.56 x 0.70: grown to this glass
     crown = (0.36, 0.56, 0.36)
     s.limb([(0.30, 0.74, 0.40), crown], .052, .046)                                                    # the stump, coming down through the surface
     s.limb([crown, (0.60, 0.55, 0.31), (0.84, 0.44, 0.27), (1.00, 0.26, 0.24), (1.07, 0.05, 0.22)], .046, .020)   # the arch
@@ -153,33 +145,40 @@ def discus_set(tank: dict, fish: bool) -> Set:
     s.limb([(0.13, 0.46, 0.48), (0.03, 0.22, 0.40), (0.02, 0.08, 0.34)], .026, .012)
     s.limb([(0.13, 0.46, 0.48), (0.26, 0.24, 0.54), (0.32, 0.12, 0.56)], .024, .012)
     s.limb([(0.84, 0.44, 0.27), (0.90, 0.24, 0.40), (0.93, 0.09, 0.46)], .018, .010)
-    s.limb([crown, (0.22, 0.36, 0.24), (0.14, 0.16, 0.15), (0.10, 0.03, 0.12)], .030, .014)
+    s.limb([crown, (0.25, 0.44, 0.27), (0.22, 0.27, 0.17), (0.09, 0.15, 0.16), (0.05, 0.03, 0.10)], .030, .012)
     s.limb([crown, (0.16, 0.40, 0.46), (0.06, 0.16, 0.52)], .028, .014)
     s.limb([crown, (0.46, 0.34, 0.44), (0.58, 0.12, 0.50)], .026, .012)
-    s.limb([crown, (0.38, 0.30, 0.30), (0.42, 0.05, 0.26)], .020, .010)
+    s.limb([crown, (0.41, 0.36, 0.27), (0.35, 0.21, 0.24), (0.43, 0.05, 0.19)], .020, .009)
+    s.limb([(0.22, 0.27, 0.17), (0.33, 0.17, 0.11), (0.52, 0.12, 0.13)], .015, .006)                      # a tangle, not a trestle: roots that leave the big ones and cross
+    s.limb([(0.25, 0.44, 0.27), (0.10, 0.41, 0.20), (0.02, 0.50, 0.16)], .014, .006)
+    s.limb([(0.35, 0.21, 0.24), (0.22, 0.14, 0.30), (0.16, 0.05, 0.24)], .013, .007)
+    s.limb([(0.41, 0.36, 0.27), (0.54, 0.31, 0.20), (0.62, 0.36, 0.13)], .012, .004)
+    s.limb([(0.60, 0.55, 0.31), (0.55, 0.38, 0.38), (0.68, 0.24, 0.40), (0.70, 0.08, 0.44)], .016, .008)
+    s.limb([crown, (0.28, 0.64, 0.24), (0.12, 0.66, 0.18), (0.03, 0.62, 0.20)], .017, .006)
     for u, w, low, r in ((0.74, 0.56, 0.38, .008), (1.12, 0.56, 0.42, .007), (1.24, 0.52, 0.30, .009), (1.33, 0.47, 0.12, .011), (1.43, 0.55, 0.36, .008)):
         s.limb([(u, 0.74, w), (u - 0.015, (0.74 + low) / 2, w - 0.01), (u + 0.01, low, w - 0.02)], r, r * 0.55)   # roots hanging from above
     s.limb([(0.92, 0.075, 0.11), (1.20, 0.10, 0.16), (1.44, 0.14, 0.21)], .022, .010)                   # a fallen branch on the sand
     s.limb([(1.20, 0.10, 0.16), (1.30, 0.20, 0.10)], .008, .004)
-    s.mounds += [(0.20, 0.42, 0.26, 0.16, 0.05)]
+    s.mounds += [(0.21, 0.42, 0.28, 0.16, 0.06)]
+    s.grow, s.fat = np.ones(3), 1.0
     rng = np.random.default_rng(3)
-    for _ in range(16):                                                                              # big leaves lying loose on top
-        u, w = rng.uniform(0.05, 1.50), rng.uniform(0.03, 0.50)
+    for _ in range(18):                                                                              # big leaves lying loose on top
+        u, w = rng.uniform(0.05, 1.60), rng.uniform(0.03, 0.50)
         s.ball((u, float(s.floor(u, w)) + 0.004, w), (rng.uniform(.04, .07), .005, rng.uniform(.022, .038)), LITTER, rng.uniform(0, 180))
     if fish:
-        for u, v, w, yaw in ((0.72, 0.33, 0.22, 10), (0.95, 0.44, 0.38, 172), (1.18, 0.36, 0.28, -20), (1.30, 0.50, 0.40, 200),
-                             (0.56, 0.24, 0.40, 35), (1.42, 0.30, 0.20, 160), (0.88, 0.20, 0.15, -70)):
-            s.ball((u, v, w), (.075, .070, .013), FISH, yaw)                                          # a discus: 15 cm long, 14 tall, 2.6 thick
+        for u, v, w, yaw in ((0.76, 0.44, 0.22, 10), (1.01, 0.58, 0.38, 172), (1.25, 0.48, 0.28, -20), (1.36, 0.64, 0.40, 200),
+                             (0.60, 0.33, 0.40, 35), (1.48, 0.40, 0.20, 160), (0.95, 0.30, 0.15, -70)):
+            s.ball((u, v, w), (.081, .076, .014), FISH, yaw)                                          # a discus: 16 cm long, 15 tall, 2.8 thick
         for _ in range(40):                                                                          # cardinals, a loose cloud low among the back roots
-            s.ball((1.08, 0.27, 0.42) + rng.normal(0, 1, 3) * (.24, .05, .05), (.016, .0055, .0035), FISH, rng.normal(0, 40) + rng.choice((0, 180)))
+            s.ball((1.14, 0.36, 0.42) + rng.normal(0, 1, 3) * (.24, .05, .05), (.016, .0055, .0035), FISH, rng.normal(0, 40) + rng.choice((0, 180)))
     return s.freeze()
 
 
 def green_set(tank: dict, fish: bool) -> Set:
-    """Seen from the left (the room's middle): two planted mounds of stone and wood, the larger at the right in front of the end wall that
-    shows, a path of pale sand climbing the valley between them to a bright back, stems behind, a carpet falling to the glass."""
+    """Two planted mounds of stone and wood, the larger at the right, a path of pale sand climbing the valley between them to a bright back, stems behind, a carpet falling to the glass."""
     s = Set(tank)
-    s.mounds += [(1.08, 0.34, 0.26, 0.16, 0.09), (0.22, 0.40, 0.20, 0.14, 0.06), (0.62, 0.20, 0.14, 0.30, -0.02)]
+    s.grow, s.fat = np.array([1.07, 1.33, 1.09]), 1.2                       # composed in a tank 1.54 x 0.65 x 0.55: grown to this glass
+    s.mounds += [(1.155, 0.37, 0.28, 0.17, 0.12), (0.235, 0.435, 0.21, 0.15, 0.08), (0.66, 0.22, 0.15, 0.33, -0.025)]
     for c, r in (((1.06, 0.25, 0.32), (.17, .15, .12)), ((1.26, 0.20, 0.26), (.11, .10, .09)), ((0.90, 0.16, 0.24), (.09, .07, .07)),
                  ((1.18, 0.13, 0.13), (.06, .045, .05)), ((0.24, 0.18, 0.36), (.12, .10, .09)), ((0.38, 0.13, 0.26), (.07, .055, .06)),
                  ((0.50, 0.075, 0.10), (.035, .025, .03)), ((0.75, 0.085, 0.13), (.03, .022, .028))):
@@ -202,20 +201,21 @@ def green_set(tank: dict, fish: bool) -> Set:
     for c, r in (((0.80, 0.15, 0.31), (.08, .06, .06)), ((1.37, 0.21, 0.36), (.09, .08, .07)), ((0.11, 0.16, 0.28), (.08, .06, .06)),
                  ((0.46, 0.13, 0.39), (.07, .05, .05))):
         s.ball(c, r, PLANT)                                                                          # low bushes in the middle ground
-    for u in np.arange(0.03, 1.48, 0.042):                                                           # stems behind: tall at both ends, low in the valley
-        w = rng.uniform(0.43, 0.52)
-        edge = min(abs(u - 0.66) / 0.5, 1.0)
+    s.grow, s.fat = np.ones(3), 1.0
+    for u in np.arange(0.03, 1.60, 0.044):                                                           # stems behind: tall at both ends, low in the valley
+        w = rng.uniform(0.47, 0.57)
+        edge = min(abs(u - 0.71) / 0.55, 1.0)
         if edge < 0.30:                                                                              # nothing tall at the head of the valley: the bright back shows
             continue
-        top = 0.27 + 0.28 * edge ** 1.5 + rng.uniform(-0.03, 0.03)
+        top = 0.36 + 0.38 * edge ** 1.5 + rng.uniform(-0.04, 0.04)
         base = float(s.floor(u, w))
-        s.ball((u, (base + top) / 2, w), (.032, (top - base) / 2 + 0.02, .032), PLANT)
+        s.ball((u, (base + top) / 2, w), (.034, (top - base) / 2 + 0.02, .034), PLANT)
     for k in range(6):                                                                               # ribbons to the surface, folding over along it
-        u, w = 1.38 + 0.02 * k, 0.50 - 0.012 * k
-        s.limb([(u, 0.20, w), (u + 0.01, s.water - 0.01, w), (u - 0.10 - 0.03 * k, s.water - 0.004, w - 0.05)], .006, .005, PLANT)
+        u, w = 1.48 + 0.02 * k, 0.54 - 0.012 * k
+        s.limb([(u, 0.27, w), (u + 0.01, s.water - 0.01, w), (u - 0.10 - 0.03 * k, s.water - 0.004, w - 0.05)], .006, .005, PLANT)
     if fish:
         for _ in range(60):                                                                          # tetras: one shoal over the path, all much one way
-            s.ball((0.64, 0.34, 0.24) + rng.normal(0, 1, 3) * (.20, .05, .06), (.016, .0055, .0035), FISH, rng.normal(15, 14))
+            s.ball((0.70, 0.50, 0.26) + rng.normal(0, 1, 3) * (.20, .05, .06), (.016, .0055, .0035), FISH, rng.normal(15, 14))
     return s.freeze()
 
 
@@ -261,16 +261,16 @@ def shade(s: Set, p, kind):
     if lamp["point"]:                                         # one narrow lamp: a pool of light under it
         to = at - p
         r = np.linalg.norm(to, axis=1, keepdims=True)
-        to, power = to / r, 1.25 / (1 + (r[:, 0] / 0.75) ** 2)
+        to, power = to / r, 1.25 / (1 + (r[:, 0] / 0.95) ** 2)
     else:                                                     # a broad panel: even light from above and a little from the front
         to, power = np.broadcast_to(np.array([0.05, 0.96, -0.27]), p.shape), np.full(len(p), 0.85)
     room = (s.water - p[:, 1]) / np.maximum(to[:, 1], 0.05)
-    lit = ~march(p + 0.006 * n, to, np.minimum(room, 0.9), s.dist, 36)[1]
+    lit = ~march(p + 0.006 * n, to, np.minimum(room, 1.1), s.dist, 40)[1]
     return tone(s, p, kind) * (0.30 + 0.12 * n[:, 1] + power * lit * np.clip(np.einsum("ij,ij->i", n, to), 0, 1))
 
 
 def trace(s: Set, o, d, path, bounce=True):
-    """Colour and first thing met by rays already in the water. Things: a kind (0..6), 10 back pane, 11 end wall, 12 surface, 13 front or floor glass."""
+    """Colour, first thing met, and how far behind the glass that is (in a mirror: what it shows), for rays already in the water. Things: a kind (0..6), 10 back pane, 11 end wall, 12 surface, 13 front or floor glass."""
     t_, veil, back = s.t, np.array(s.t["veil"]), np.array(s.t["back"])
     big = np.full(len(o), 1e9)
     with np.errstate(divide="ignore", invalid="ignore"):
@@ -281,6 +281,7 @@ def trace(s: Set, o, d, path, bounce=True):
     plane = np.where(far == tu, 11, np.where(far == tv, np.where(d[:, 1] > 0, 12, 13), np.where(d[:, 2] > 0, 10, 13)))
     t, hit = march(o, d, far, s.dist)
     what = plane.copy()
+    deep = np.maximum(o[:, 2] + np.where(hit, t, far) * d[:, 2], 1e-4)
     col = np.empty((len(o), 3))
     keep = np.exp(-t_["loss"] * (path + np.where(hit, t, far)))[:, None]
     if hit.any():
@@ -306,79 +307,39 @@ def trace(s: Set, o, d, path, bounce=True):
             r[:, 0] += 0.05 * np.sin(q[m, 0] * 37 + q[m, 2] * 23)
             r[:, 2] += 0.05 * np.sin(q[m, 2] * 41 - q[m, 0] * 17)
             r /= np.linalg.norm(r, axis=1, keepdims=True)
-        again, _ = trace(s, q[m] + 1e-4 * r, r, path[m] + far[m], bounce=False)
-        col[m] = again * (0.90 if which == 12 else 0.82)
+        again, _, deep[m] = trace(s, q[m] + 1e-4 * r, r, path[m] + far[m], bounce=False)
+        col[m] = again * (0.90 if which == 12 else 0.80)
+        if which == 12:                                                      # the lamp's own light in the ripples: glints, thickest under the lamp
+            lamp = t_["lamp"]
+            u, w = q[m, 0], q[m, 2]
+            under = np.exp(-(np.maximum(np.maximum(lamp["u"][0] - u, u - lamp["u"][1]), 0) / .10) ** 2 - (np.maximum(np.maximum(lamp["w"][0] - w, w - lamp["w"][1]), 0) / .10) ** 2)
+            wave = np.sin(u * 61 + 2.1 * np.sin(w * 47)) + np.sin(w * 83 - u * 29 + 1.7 * np.sin(u * 37))
+            col[m] += (under * (0.10 + 0.75 * np.clip(wave - 1.0, 0, 1)))[:, None]
         keep[m] = 1.0
-    return col * keep + veil * (1 - keep), what
+    return col * keep + veil * (1 - keep), what, deep
 
 
-def window(pane: dict, tank: dict, size: tuple[int, int], fish: bool, own_eye: bool, lower: float = 0.0):
-    """(the picture, a map of what each pixel shows, the tank's place in it)."""
+def window(pane: dict, tank: dict, size: tuple[int, int], fish: bool, lower: float = 0.0, part=(0.0, 0.0, 1.0, 1.0)):
+    """(the picture, a map of what each pixel shows, how far behind the glass that is). Every pixel is the front glass.
+    `part`: only this much of it, from the left and the top (u0, v0, u1, v1): a closer look from the same eye."""
     nx, ny = size
-    wide, high = pane["width"], pane["width"] * ASPECT
-    eye = pane["eye"].copy()
-    if own_eye:
-        eye[0] = pane["mid"][0]
-    eye[1] -= lower
-    gx, gy = np.meshgrid((np.arange(nx) + .5) / nx - .5, .5 - (np.arange(ny) + .5) / ny)
-    o = np.stack([pane["mid"][0] + gx.ravel() * wide, pane["mid"][1] + gy.ravel() * high, np.zeros(nx * ny)], 1)
-    d = o - eye
+    eye = pane["eye"] - np.array([0.0, lower, 0.0])
+    gx, gy = np.meshgrid(part[0] + (part[2] - part[0]) * (np.arange(nx) + .5) / nx, 1 - part[1] - (part[3] - part[1]) * (np.arange(ny) + .5) / ny)
+    o = np.stack([gx.ravel() * WIDE, gy.ravel() * HIGH, np.zeros(nx * ny)], 1)       # on the glass, in the tank's own frame
+    d = o - (eye - pane["ll"]) * (1, 1, -1)
     d /= np.linalg.norm(d, axis=1, keepdims=True)
-    W, H, D = tank["width"], tank["height"], tank["depth"]
-    x0, y0 = pane["mid"][0] - W / 2, pane["mid"][1] - high / 2 + tank["foot"]
-    u, v = o[:, 0] - x0, o[:, 1] - y0
-    s = BUILD[tank["key"]](tank, fish)
-    img = np.zeros((nx * ny, 3))
-    what = np.full(nx * ny, 20)                                              # 20 the room's wall behind, 21 lamp, 22 stand, 15 rim and glass edges
-    # the room behind and above the tank, in air: the lit wall, the lamp, the stand, and the near end pane seen from outside
-    lamp = tank["lamp"]
-    zw = -(D + WALL_GAP)
-    hit_w = o + (zw / d[:, 2:3]) * d
-    lx, ly = x0 + (lamp["u"][0] + lamp["u"][1]) / 2, y0 + H + lamp["above"]
-    glow = np.exp(-((hit_w[:, 0] - lx) / (0.55 * (lamp["u"][1] - lamp["u"][0]) + 0.25)) ** 2) * np.exp(-np.abs(hit_w[:, 1] - ly) / 0.35)
-    img[:] = (0.34 + 0.40 * glow)[:, None]
-    lo = np.array([x0 + lamp["u"][0], y0 + H + lamp["above"], -lamp["w"][1]])
-    hi = np.array([x0 + lamp["u"][1], y0 + H + lamp["above"] + lamp["thick"], -lamp["w"][0]])
-    with np.errstate(divide="ignore", invalid="ignore"):
-        a, b = (lo - eye) / d, (hi - eye) / d
-    near, far = np.minimum(a, b).max(1), np.maximum(a, b).min(1)
-    m = near < far
-    under = m & (np.minimum(a, b).argmax(1) == 1)                            # entered through the lamp's underside: its lit face
-    img[m], what[m] = 0.10, 21
-    img[under] = 0.97
-    m = v < 0
-    img[m], what[m] = 0.07, 22
-    for side, x in ((0, x0), (1, x0 + W)):                                   # an end pane seen from outside, when the eye is beyond that end
-        with np.errstate(divide="ignore", invalid="ignore"):
-            te = (x - eye[0]) / d[:, 0]
-        pe = eye + te[:, None] * d
-        m = (te > 0) & (pe[:, 2] < 0) & (pe[:, 2] > -D) & (pe[:, 1] > y0) & (pe[:, 1] < y0 + H) & ((u > W) if side else (u < 0))
-        img[m], what[m] = 0.42 - 0.18 * (-pe[m, 2] / D)[:, None], 15
-    # the tank's face
-    face = (u >= 0) & (u <= W) & (v >= 0) & (v <= H)
-    edge = face & ((u < GLASS) | (u > W - GLASS) | (v < GLASS) | (v > H - 0.004))
-    above = face & ~edge & (v > s.water)
-    img[above], what[above] = img[above] * 0.86 + 0.06, 15                   # the strip of glass above the waterline
-    line = face & ~edge & (np.abs(v - s.water) < 0.003)
-    img[edge], what[edge] = (.62, .70, .66), 15
-    wet = face & ~edge & (v <= s.water)
-    dw = d[wet] / np.array([N_WATER, N_WATER, 1.0])                           # Snell at a flat pane: the sideways parts shrink by 1.333
-    dw[:, 2] = -np.sqrt(1 - dw[:, 0] ** 2 - dw[:, 1] ** 2)
-    col, hits = trace(s, np.stack([u[wet], v[wet], np.zeros(wet.sum())], 1), dw * (1, 1, -1), np.zeros(wet.sum()))
-    img[wet], what[wet] = col, hits
-    img[line], what[line] = 0.20, 15
-    place = dict(face=float(face.mean()), eye_off=float(eye[0] - pane["mid"][0]))
-    return np.clip(img, 0, 1).reshape(ny, nx, 3), what.reshape(ny, nx), place
+    d = d / np.array([N_WATER, N_WATER, 1.0])                                        # Snell at a flat pane: the sideways parts shrink by 1.333
+    d[:, 2] = np.sqrt(1 - d[:, 0] ** 2 - d[:, 1] ** 2)
+    img, what, deep = trace(BUILD[tank["key"]](tank, fish), o, d, np.zeros(nx * ny))
+    return np.clip(img, 0, 1).reshape(ny, nx, 3), what.reshape(ny, nx), deep.reshape(ny, nx)
 
 
 def shares(what: np.ndarray) -> dict[str, float]:
     n = what.size
     f = lambda *k: float(np.isin(what, k).sum()) / n
-    return {"floor": f(SAND, LITTER, CARPET), "open water": f(10, 13), "water surface": f(12), "set": f(WOOD, STONE, PLANT),
-            "walls or rim": f(11, 15), "outside the tank": f(20, 21, 22),
+    return {"floor": f(SAND, LITTER, CARPET), "open water": f(10, 13), "water surface": f(12), "set": f(WOOD, STONE, PLANT), "end walls": f(11),
             "floor: leaf litter": f(LITTER), "floor: carpet": f(CARPET), "floor: bare sand": f(SAND), "set: wood": f(WOOD), "set: stone": f(STONE),
-            "set: plants": f(PLANT), "walls: end wall (a mirror)": f(11), "walls: rim and glass edges": f(15), "outside: lit wall": f(20),
-            "outside: lamp": f(21), "outside: stand": f(22), "fish (stand-ins)": f(FISH)}
+            "set: plants": f(PLANT), "fish (stand-ins)": f(FISH)}
 
 
 def _font(px: int):
@@ -394,19 +355,18 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--width", type=int, default=640, help="of one window's picture")
     ap.add_argument("--fish", action="store_true", help="life-size stand-ins, for size only")
-    ap.add_argument("--eye", choices=("room", "own"), default="room")
-    ap.add_argument("--lower", type=float, default=0.0, help="the eye this many metres below the room's point: 0.5 is somebody sitting")
+    ap.add_argument("--lower", type=float, default=0.0, help="the eye this many metres lower: 0.5 is somebody sitting")
     ap.add_argument("--out", default="")
     a = ap.parse_args()
     size = a.width, a.width * 9 // 16
     pn, shots = panes(), []
     for screen in SCREENS:                                                   # the left TV first
         tank = TANKS[screen]
-        img, what, place = window(pn[screen], tank, size, a.fish, a.eye == "own", a.lower)
+        img, what, _ = window(pn[screen], tank, size, a.fish, a.lower)
         sh = shares(what)
-        print(f"{screen} ({SCREENS[screen]}): {tank['name']}. Tank {tank['width']:.2f} x {tank['height']:.2f} x {tank['depth']:.2f} m, "
-              f"its face {place['face']:.0%} of the picture; eye {place['eye_off']:+.2f} m from the pane's middle, {pn[screen]['eye'][2]:.2f} m back, {pn[screen]['eye'][1] - a.lower:+.2f} m from its height")
-        print("  " + ", ".join(f"{k} {sh[k]:.1%}" for k in ("floor", "open water", "water surface", "set", "walls or rim", "outside the tank")))
+        print(f"{screen} ({SCREENS[screen]}): {tank['name']}. {tank['width']:.2f} x {tank['height']:.2f} x {tank['depth']:.2f} m, its front glass the whole picture; "
+              f"eye {pn[screen]['eye'][2]:.2f} m back, {pn[screen]['eye'][1] - a.lower:+.2f} m from the middle's height")
+        print("  " + ", ".join(f"{k} {sh[k]:.1%}" for k in ("floor", "open water", "water surface", "set", "end walls")))
         print("  " + ", ".join(f"{k} {v:.1%}" for k, v in sh.items() if ":" in k and v > 0)
               + (f", fish stand-ins {sh['fish (stand-ins)']:.1%} (run without --fish for the shares)" if a.fish else ""), flush=True)
         shots.append((screen, tank, img))
@@ -416,7 +376,7 @@ def main() -> None:
     for i, (screen, tank, img) in enumerate(shots):
         x = i * (size[0] + gap)
         sheet.paste(Image.fromarray((255 * img ** (1 / 2.2)).astype(np.uint8)), (x, 0))
-        note = (f"{SCREENS[screen]}: {tank['name']}. Glass {tank['width']:.2f} x {tank['height']:.2f} x {tank['depth']:.2f} m, life size"
+        note = (f"{SCREENS[screen]}: {tank['name']}. {tank['width']:.2f} x {tank['height']:.2f} x {tank['depth']:.2f} m, life size: the TV is its front glass"
                 + (". Fish are stand-ins, for size" if a.fish else ""))
         px = int(strip * 0.55)
         while px > 7 and pen.textlength(note, font=_font(px)) > size[0] - 12:

@@ -8,6 +8,7 @@ Run 2 of the aquarium day, stage "motion" (aquarium/handover/wip/planted/motion.
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.planted_motion film OUT.mp4 TAPE.npz 20 40 [960]
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.planted_motion sheet OUT.jpg TAPE.npz CLOSE_AT WIDE_AT [u0 v0 u1 v1]
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.planted_motion strip OUT.jpg TAPE.npz AT [u0 v0 u1 v1]     28 frames, 5 a second, across a turn
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.planted_motion close OUT.mp4 TAPE.npz 20 40 1280 u0 v0 u1 v1       a part of the left TV, larger (or: auto auto 1280)
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.planted_motion compare OUT.jpg MINE.jpg    the film's twelve frames above mine
 
 Nothing here sets where an animal is or how fast it goes (owner, 24 Dec). The physics is the shared aquarium/service/world/swim.py: one Pieces
@@ -51,18 +52,18 @@ LEFT, RIGHT = "south-screen", "north-screen"
 # ------------------------------------------------------------------------------------------------------------------ the discus's body
 # Body lengths; s runs from the snout (0) to the tail fin's tip (1). From the side-on photographs (007, 029, 030) and the head-on one (023).
 _S = np.array([0.00, .04, .10, .18, .28, .40, .52, .64, .74, .82, .86])
-_TOP = np.array([0.00, .14, .25, .35, .43, .475, .47, .42, .33, .20, .075])        # the outline with its fins
-_BOT = -np.array([0.00, .12, .22, .33, .42, .47, .47, .42, .33, .20, .075])
-_FTOP = np.array([0.00, .13, .22, .29, .34, .36, .34, .28, .19, .10, .07])         # the flesh alone
-_FBOT = -np.array([0.00, .11, .20, .28, .34, .37, .35, .28, .19, .10, .07])
-_HALF = np.array([0.00, .045, .07, .085, .09, .085, .07, .05, .03, .018, .012])    # half its thickness
+_TOP = np.array([0.02, .085, .18, .30, .40, .465, .475, .445, .39, .30, .19])        # the outline with its fins: blunt behind, the soft fins running back past the tail's root
+_BOT = -np.array([0.02, .07, .155, .28, .39, .455, .475, .445, .39, .30, .19])
+_FTOP = np.array([0.015, .08, .165, .26, .33, .36, .34, .28, .19, .10, .07])         # the flesh alone
+_FBOT = -np.array([0.015, .065, .14, .245, .33, .37, .35, .28, .19, .10, .07])
+_HALF = np.array([0.012, .042, .07, .085, .09, .085, .07, .05, .03, .018, .012])    # half its thickness
 CENTRE = .44                  # where the frame's origin sits along the body: about its balance point
 HINGE = .86                   # the tail fin's root
 TAIL_H = (.15, .36)           # its height at the root and at the tip
 STA = np.array([.04, .12, .22, .33, .44, .55, .66, .76, .83])
 NB = len(STA)
 RIP_S = np.array([.54, .63, .72, .80])
-RIP_FROM, RIP_WAVE, RIP_AMP, RIP_H = .46, .30, .045, .10       # where the ripple begins, its wavelength, its swing at the rear end, the strip's height
+RIP_FROM, RIP_WAVE, RIP_AMP, RIP_H = .46, .34, .034, .10       # where the ripple begins, its wavelength, its swing at the rear end, the strip's height
 PEC_AT = (.30, -.06, .085)    # a pectoral fin's root: along, up, out
 PEC_LONG = .22
 PEC_R = np.array([.4, .8])    # its two strips, along its length
@@ -83,7 +84,9 @@ METACENTRE = .0025            # body lengths the buoyancy sits above the weight:
 HZ_IDLE, HZ_FULL = 2.6, 4.2   # pectoral beats a second, idling and rowing hard
 RIP_IDLE, RIP_HZ = .7, 6.0    # the ripple's waves a second: idling, and the most it adds either way
 TAIL_MOST, TAIL_RATE = .5, 1.6
-YAW_BAND, SURGE_BAND, HEAVE_BAND, PITCH_BAND = .14, .03, .02, .16      # the error at which it rows as hard as it can: rad/s, m/s, m/s, rad
+YAW_BAND, SURGE_BAND, HEAVE_BAND, PITCH_BAND = .14, .03, 0.04, .16      # the error at which it rows as hard as it can: rad/s, m/s, m/s, rad
+PITCH_DAMP, ROLL_DAMP = 2.6, 2.6  # how hard it answers a nod or a sway of a radian a second
+FIN_LAG = 0.15                 # seconds a fin takes to change what it does
 TURN_GAIN = 1.3               # the turning it wants for a radian still to turn
 
 
@@ -242,27 +245,33 @@ class Reflex:
         self.head, self.go, self.rise, self.tip = np.zeros(n), np.zeros(n), np.zeros(n), np.zeros(n)
         self.eff, self.tilt, self.rip, self.tail = np.zeros((n, 2)), np.zeros((n, 2)), np.zeros((n, 2)), np.zeros(n)
         self.gy = np.zeros(n)
+        self.easy, self.swing = np.zeros(n), np.zeros(n)                                 # the speed and the turning it asks for now: it eases into both, and out
+        self.felt = None
+        self.lean = np.zeros(n)                                                          # how far over it lets itself hang (radians, right side up)
 
-    def sense(self, swim: W.Swim, who):
+    def sense(self, swim: W.Swim, who, dt=DT):
+        """What it feels. Its own speeds and turning reach it a tenth of a second late (swim.LAG): the beat of its fins does not come back as a shiver."""
         R, xi = swim.R[who], swim.xi[who]
         fwd = -R[:, :, 2]
         self.yaw = np.arctan2(fwd[:, 0], -fwd[:, 2])
         self.pitch = np.arcsin(np.clip(fwd[:, 1], -1, 1))
         self.roll = np.arcsin(np.clip(R[:, 1, 0], -1, 1))                                 # how far the right side is raised
-        self.u = np.einsum("fi,fi->f", xi[:, :3], fwd)
-        self.vy = xi[:, 1]
-        self.rates = np.einsum("fji,fj->fi", R, xi[:, 3:])                                # about its own axes: nose up, to the left, right side up
-        self.yawing = -xi[:, 4]
+        # along its nose, upward, about its own axes (nose up, to the left, right side up), and turning toward the viewer's right
+        raw = np.concatenate([np.einsum("fi,fi->f", xi[:, :3], fwd)[:, None], xi[:, 1:2], np.einsum("fji,fj->fi", R, xi[:, 3:]), -xi[:, 4:5]], 1)
+        self.felt = raw if self.felt is None else self.felt + (raw - self.felt) * min(dt / W.LAG, 1.0)
+        self.u, self.vy, self.rates, self.yawing = self.felt[:, 0], self.felt[:, 1], self.felt[:, 2:5], self.felt[:, 5]
 
     def act(self, dt):
         b = self.b
-        k = min(dt / .22, 1.0)                                                           # a fin takes a fifth of a second to change what it does
+        k = min(dt / FIN_LAG, 1.0)                                                      # a fin takes a fifth of a second to change what it does
         turn = np.clip(TURN_GAIN * wrap(self.head - self.yaw), -self.rate, self.rate)
-        gy = np.clip((turn - self.yawing) / YAW_BAND, -1, 1)
-        gs = np.clip((self.go - self.u) / SURGE_BAND, -1, 1)
+        self.swing += (turn - self.swing) * min(dt / .3, 1.0)
+        self.easy += (self.go - self.easy) * min(dt / .5, 1.0)
+        gy = np.clip((self.swing - self.yawing) / YAW_BAND, -1, 1)
+        gs = np.clip((self.easy - self.u) / SURGE_BAND, -1, 1)
         gz = np.clip((self.rise - self.vy) / HEAVE_BAND, -1, 1)
-        gr = np.clip(2.5 * self.roll + .6 * self.rates[:, 2], -1, 1)
-        gp = np.clip((self.tip - self.pitch) / PITCH_BAND - 1.2 * self.rates[:, 0], -1, 1)
+        gr = np.clip(2.5 * (self.roll - self.lean) + ROLL_DAMP * self.rates[:, 2], -1, 1)
+        gp = np.clip((self.tip - self.pitch) / PITCH_BAND - PITCH_DAMP * self.rates[:, 0] - .35 * gs, -1, 1)       # the oars push from under its middle, which lifts the nose: it answers that at once
         fwd = np.stack([gs + gy, gs - gy], 1)                                             # each oar's push along the body: left, right
         up = np.stack([gz + gr, gz - gr], 1)
         mag = np.minimum(np.hypot(fwd, up), 1.0)
@@ -289,7 +298,7 @@ class Tank:
         self.t = S.TANKS[screen]
         self.set = S.BUILD[self.t["key"]](self.t, False)
         high = pane["width"] * S.ASPECT
-        self.x0, self.y0 = float(pane["mid"][0] - self.t["width"] / 2), float(pane["mid"][1] - high / 2 + self.t["foot"])
+        self.x0, self.y0 = float(pane["mid"][0] - self.t["width"] / 2), float(pane["mid"][1] - high / 2)
         self.W, self.D, self.water = self.t["width"], self.t["depth"], self.set.water
 
     def own(self, x):
@@ -326,9 +335,9 @@ class Tank:
 
 # Each urge speaks on its own clock: the mean seconds between, for a fish hanging at ease (planted.md, "what each animal does all day").
 # `show` is a senior's; the film showed none in five seconds, the notes guess "every few minutes": with six seniors, one scene in the tank about every half minute.
-CLOCKS = {"look": 16.0, "move": 30.0, "peck": 45.0, "show": 200.0}
-BAND = (.25, .50)             # the heights it keeps to, metres above the tank's base: the middle of the water, clear of sand and surface
-PACE = (.05, .09)             # m/s when it moves to a new place
+CLOCKS = {"look": 24.0, "move": 24.0, "peck": 70.0, "show": 200.0}
+BAND = (.32, .64)             # the heights it keeps to, metres above the tank's base: the middle of the water, clear of sand and surface
+PACE = (.06, .10)             # m/s when it moves to a new place
 
 
 class Mind:
@@ -344,25 +353,36 @@ class Mind:
         self.pace = rng.uniform(*PACE)
         self.clock = {k: rng.exponential(v * self.temper) for k, v in CLOCKS.items()}
         self.aim, self.who, self.side, self.blocked, self.crowd, self.pressed = None, None, 1.0, 0.0, [], 0.0
+        self.trim()
+
+    def trim(self):
+        """How it hangs: nose tipped down, often by 10 to 20 degrees, and a little over to one side, each fish its own way (the film). It changes
+        when the fish shifts itself."""
+        self.rest, self.lean = float(np.clip(self.rng.normal(-.13, .09), -.34, .05)), float(np.clip(self.rng.normal(0, .06), -.13, .13))
 
     def hang(self, yaw):
+        self.trim()
+        if abs(np.sin(yaw)) < .6:
+            self.clock["look"] = min(self.clock["look"], self.rng.exponential(4.0))                  # done with what it did, it soon turns to where its room is
         self.mode, self.head, self.go, self.rise, self.tip, self.keep, self.spread, self.who = "hang", yaw, 0.0, 0.0, 0.0, None, 0.0, None
 
-    def place(self, q, others, bold):
+    def place(self, q, yaw, others, bold):
         """Somewhere to go: near the others, in clear water, at its own heights. Or, now and then, anywhere in the open water."""
         t, rng = self.tank, self.rng
-        mid = np.mean([q] + [o for o, _ in others], 0)
+        mid, open_ = np.mean([q] + [o for o, _ in others], 0), []
         for _ in range(24):
             if bold:
                 p = np.array([rng.uniform(.25, t.W - .1), rng.uniform(*BAND), rng.uniform(.05, t.D - .09)])
             else:
-                p = mid + rng.normal(0, 1, 3) * (.38, .075, .17)
-            if not (BAND[0] < p[1] < BAND[1]) or t.room(p)[0] < .75 * self.L or np.linalg.norm(p - q) < .6 * self.L:
+                p = mid + rng.normal(0, 1, 3) * (.27, .10, .14)
+            if not (BAND[0] < p[1] < BAND[1]) or t.room(p)[0] < .75 * self.L or np.linalg.norm(p - q) < .9 * self.L:
                 continue
-            if any(np.linalg.norm((p - o) * (1, .7, 1.4)) < .9 * self.L for o, _ in others):    # beside another at 0.9 of a length, above or below it at 1.3, behind it at 0.65
+            if any(np.linalg.norm((p - o) * (1, .8, 1.6)) < .8 * self.L for o, _ in others):    # beside another at 0.8 of a length, above or below it at 1, behind it at half
                 continue
-            return p
-        return None
+            open_.append(p)
+            if len(open_) == 4:
+                break
+        return min(open_, key=lambda p: abs(float(wrap(np.arctan2(p[0] - q[0], p[2] - q[2]) - yaw)))) if open_ else None      # of a few, the one it need turn least for
 
     def think(self, dt, q, yaw, others):
         """`q`: its place in the tank's frame. `others`: [(place, mind)] of the other discus."""
@@ -379,18 +399,18 @@ class Mind:
                     self.mode, self.until, self.who, self.side = "yield", t + 6.0, m.i, rng.choice((-1.0, 1.0))
                     self.aim, self.spread = o, 0.0
         if self.mode == "hang":
-            self.go, self.tip = 0.0, 0.0
+            self.go, self.tip = 0.0, self.rest
             if self.keep is None:
                 self.keep = q[1]
             self.rise = float(np.clip(.5 * (self.keep - q[1]), -.01, .01))                  # it holds its height, as it holds its heading
             for k in self.clock:
                 self.clock[k] -= dt
-            lonely = not gap or min(gap) > 1.4 * L
+            lonely = not gap or min(gap) > 1.1 * L
             self.pressed = self.pressed + dt if self.crowd else 0.0
             crowded = self.pressed > 2.5                                                    # a senior too close for a while, not in passing
             if lonely and others and self.clock["move"] < .6 * CLOCKS["move"]:              # too far from the others: go to the nearest, soon
                 o = others[int(np.argmin(gap))][0]
-                p = o + rng.normal(0, 1, 3) * (.9, .25, .5) * L                              # beside it, not over it
+                p = o + rng.normal(0, 1, 3) * (.8, .4, .5) * L                              # beside it, not over it
                 if tank.room(p)[0] > .7 * L and BAND[0] < p[1] < BAND[1]:
                     self.mode, self.aim, self.until = "move", p, t + 14
                     self.clock["move"] = rng.exponential(CLOCKS["move"] * self.temper)
@@ -405,17 +425,18 @@ class Mind:
                         break
             elif self.clock["move"] <= 0:
                 self.clock["move"] = rng.exponential(CLOCKS["move"] * self.temper)
-                p = self.place(q, others, bold=rng.uniform() < .15)
+                p = self.place(q, yaw, others, bold=rng.uniform() < .15)
                 if p is not None:
                     self.mode, self.aim, self.until = "move", p, t + 14
             elif self.clock["look"] <= 0:
                 self.clock["look"] = rng.exponential(CLOCKS["look"] * self.temper)
+                self.trim()
                 r = rng.uniform()
-                if others and r < .2:                                                       # toward one of the others, roughly
+                if others and r < .15:                                                      # toward one of the others, roughly
                     self.head = float(wrap(bearing(others[rng.integers(len(others))][0]) + rng.normal(0, .35)))
-                elif r < .75:                                                               # along the tank, where its room is (the film: three of five lie so):
+                elif r < .85:                                                               # along the tank, where its room is (the film: three of five lie so):
                     way = (1.0 if np.sin(yaw) >= 0 else -1.0) * (-1.0 if rng.uniform() < .25 else 1.0)      # mostly the way it nearly faces, now and then right about
-                    self.head = float(wrap(way * np.pi / 2 + rng.normal(0, .45)))
+                    self.head = float(wrap(way * np.pi / 2 + rng.normal(0, .38)))
                 else:
                     self.head = float(wrap(yaw + rng.choice((-1, 1)) * rng.uniform(.6, 1.5)))
             elif self.clock["peck"] <= 0:
@@ -521,7 +542,7 @@ LAMINAR = 1.33                 # and the part that does not: at Reynolds numbers
 NU = 1.0e-6                    # water's kinematic viscosity, m2/s
 T_COVER = {"discus": .10, "green": None}     # metres from wood or leaves beyond which a tetra's next kick is back toward them (cardinals keep to cover with big fish about)
 T_BEATS = (1.0, 1.7)           # a kick's tail beats: the least, and what a hard one adds
-T_BAND = {"discus": (.16, .40), "green": (.20, .52)}
+T_BAND = {"discus": (.20, .52), "green": (.26, .74)}
 
 
 def laminar(long):
@@ -598,13 +619,8 @@ class Hops:
 # ------------------------------------------------------------------------------------------------------------------ the two tanks together
 
 def windows():
-    """The two TVs as panes at life size, with the room's eye where the sketch has it."""
-    sk = S.panes()
-    eye = next(iter(sk.values()))["eye"]
-    p = PN.panes(scale=1.0, eye_back=float(eye[2]), eye_drop=float(-eye[1]))
-    for s in (LEFT, RIGHT):
-        assert np.allclose(p[s]["eye"], sk[s]["eye"], atol=1e-3) and abs(p[s]["ll"][2]) < 1e-9, "the panes and the sketch's disagree"
-    return {s: p[s] for s in (LEFT, RIGHT)}
+    """The two TVs as panes at life size, each with its own standing eye (the sketch tool's EYE, through aquarium/service/panes.py)."""
+    return S.panes()
 
 
 def facing(yaw):
@@ -626,13 +642,13 @@ class World:
         self.nd, self.nt = nd, nt
         owner = np.concatenate([np.repeat(np.arange(nd), PER), nd + np.repeat(np.arange(nt), T_PER)]).astype(int)
         self.p = W.Pieces(owner)
-        size = np.sort(rng.uniform(.132, .168, nd))[::-1]                                  # the biggest is the senior
+        size = np.sort(rng.uniform(.140, .178, nd))[::-1]                                  # the biggest is the senior
         self.body = Discus(self.p, slice(0, nd * PER), nd, size)
         self.body.beat[:] = rng.uniform(0, 1, (nd, 1)) + (0, .5)                           # the two oars beat in turn
         self.body.rip[:] = rng.uniform(0, 1, (nd, 2))
         X, yaw = [], []
         while len(X) < nd:                                                                 # they begin in clear water in the tank's open half, near each other
-            q = np.array([rng.uniform(.75, 1.38), rng.uniform(.27, .48), rng.uniform(.12, .46)])
+            q = np.array([rng.uniform(.80, 1.46), rng.uniform(.34, .62), rng.uniform(.12, .46)])
             if dt_.clear(q)[0] > .09 and all(np.linalg.norm((q - o) * (1, 1, 2.0)) > .15 for o in X):
                 X.append(q)
                 yaw.append(rng.uniform(-np.pi, np.pi))
@@ -659,7 +675,7 @@ class World:
                 todo = np.flatnonzero(which == k)
                 while len(todo):
                     if k == 0:                                                             # a loose cloud low among the back roots
-                        c = np.array([1.05, .27, .40]) + rng.normal(0, 1, (len(todo), 3)) * (.26, .06, .07)
+                        c = np.array([1.10, .35, .40]) + rng.normal(0, 1, (len(todo), 3)) * (.28, .08, .07)
                     else:                                                                  # through the open water over the path and the carpet
                         c = np.stack([rng.uniform(.08, tank.W - .08, len(todo)), rng.uniform(lo, hi, len(todo)), rng.uniform(.05, tank.D - .08, len(todo))], 1)
                     ok = (tank.clear(c) > .035) & (c[:, 1] > lo) & (c[:, 1] < hi)
@@ -688,12 +704,13 @@ class World:
         tank = self.tanks[0]
         q = tank.own(self.swim.X[self.dw])
         yaw = self.reflex.yaw
-        deep = overlaps(self.swim.X[self.dw], self.swim.R[self.dw], self.body.L, grow=1.25)[0].max(2)
+        deep = overlaps(self.swim.X[self.dw], self.swim.R[self.dw], self.body.L, grow=1.12)[0].max(2)
         near = (deep + deep.T) > 0                                                         # closer than it likes: the junior of the two moves off
         for i, m in enumerate(self.minds):
             m.crowd = [q[i] - q[j] for j in range(i) if near[i, j]]
             m.think(dt, q[i], float(yaw[i]), [(q[j], self.minds[j]) for j in range(self.nd) if j != i])
             self.reflex.head[i], self.reflex.go[i], self.reflex.rise[i], self.reflex.tip[i] = m.head, m.go, m.rise, m.tip
+            self.reflex.lean[i] = m.lean
 
     def push(self):
         """What the wood, the sand, the glass, the surface and each other press on the pieces with, newtons, world. Forces only."""
@@ -823,15 +840,20 @@ def windows_of(tp, long=20.0):
     return rows
 
 
-def clip_from(tp, long=20.0):
-    """The twenty seconds of a tape to film: a discus turning where it hangs, one close to the glass and one further off. A choice among what
-    happened, by rule; nothing in the world knows of it."""
-    best = None
+def clip_from(tp, long=20.0, score_too=False):
+    """The twenty seconds of a tape to film: a discus turning where it hangs, one changing place, one close to the glass and one further off,
+    the group together and mostly side-on. A choice among what happened, by rule; nothing in the world knows of it."""
+    X, L, best = tp["dX"], tp["L"], None
+    d = np.linalg.norm(X[:, :, None] - X[:, None], axis=-1) + 9 * np.eye(X.shape[1])
+    apart = np.median(d.min(2) / L[None], axis=1)
     for at, deg, went, near, far, turned, side in windows_of(tp, long):
-        score = min(deg, 80) / 80 + (went < 1.0) + min(max(.16 - near, 0) / .08, 1) + min(max(far - .32, 0) / .10, 1) + .1 * min(turned, 4)
+        a, k = int(at * FPS), int(long * FPS)
+        trip = max(float((np.linalg.norm(X[j + 4 * FPS] - X[j], axis=1) / L).max()) for j in range(a, a + k - 4 * FPS, FPS))
+        score = (min(deg, 80) / 80 + (went < 1.0) + min(max(.16 - near, 0) / .08, 1) + min(max(far - .32, 0) / .10, 1) + .1 * min(turned, 4)
+                 + min(trip, 1.5) / 1.5 + 2 * min(side, .75) - float(apart[a:a + k].mean()))
         if at >= 20 and (best is None or score > best[0]):                                  # after the first seconds, when they have settled from where they began
             best = (score, at)
-    return best[1]
+    return best[::-1] if score_too else best[1]
 
 
 # ------------------------------------------------------------------------------------------------------------------ the grey shapes
@@ -844,18 +866,17 @@ def _grid(ni, nj):
 
 class Shape:
     """A discus as a grey shape with its moving parts apart: the plate with its rippling edges, the tail fin on its hinge, the two oars
-    (lighter, so that they can be seen), the two thread fins under the chest. Body lengths, the frame's origin at CENTRE."""
+    (clear in life: drawn in the water's tone), the two thread fins under the chest. Body lengths, the frame's origin at CENTRE."""
 
     def __init__(self):
-        s = .86 * (1 - np.cos(np.linspace(0, np.pi, 64))) / 2
-        eta = np.sin(np.linspace(-np.pi / 2, np.pi / 2, 15))
+        s = .86 * (1 - np.cos(np.linspace(0, np.pi, 72))) / 2
+        eta = np.sin(np.linspace(-np.pi / 2, np.pi / 2, 27))
         top, bot, ftop, fbot, half = (_at(a, s)[:, None] for a in (_TOP, _BOT, _FTOP, _FBOT, _HALF))
         y = bot + (top - bot) * (eta[None] + 1) / 2
         fm, fh = (ftop + fbot) / 2, np.maximum((ftop - fbot) / 2, 1e-6)
         flesh = half * np.clip(1 - ((y - fm) / fh) ** 2, 0, 1) ** .75                        # flat-sided, thin at its edges: a lens, not a cushion
         x = np.maximum(flesh, .006)
         x[:, [0, -1]] = 0
-        x[0] = 0
         self.fin = np.clip((np.abs(y - fm) - fh) / np.maximum(np.where(y > fm, top - ftop, fbot - bot), 1e-6), 0, 1)      # 0 on the flesh, 1 at the fin's rim
         self.fin[[0]] = 0
         self.s, self.y, self.x = np.broadcast_to(s[:, None], y.shape).ravel(), y.ravel(), x.ravel()
@@ -867,21 +888,22 @@ class Shape:
         te = np.linspace(-1, 1, 7)
         self.tail_s, self.tail_y = np.repeat(ts, len(te)), (th[:, None] * te[None] / 2).ravel()
         gt = _grid(len(ts), len(te))
-        self.pr, self.pc = np.array([0, 0, .55, .55, 1, 1]) * PEC_LONG, np.array([-.02, .02, -.045, .045, -.04, .05])       # an oar: a small fan
-        gp = np.array([[0, 1, 3], [0, 3, 2], [2, 3, 5], [2, 5, 4]])
+        self.pr, self.pc = np.array([0, 0, .5, .5, .85, .85, 1]) * PEC_LONG, np.array([-.015, .015, -.045, .045, -.04, .045, .005])       # an oar: a small rounded fan
+        gp = np.array([[0, 1, 3], [0, 3, 2], [2, 3, 5], [2, 5, 4], [4, 5, 6]])
         thread = []                                                                        # the thread fins: long, thin, trailing down and back
         for sign in (-1, 1):
             thread += [[sign * .035, _at(_FBOT, .30) + .02, .285 - CENTRE], [sign * .035, _at(_FBOT, .30) + .02, .315 - CENTRE], [sign * .05, -.64, .56 - CENTRE]]
         self.thread = np.array(thread)
         n0 = 2 * nb
-        self.faces = np.concatenate([g, g + nb, gt + n0, gp + n0 + len(self.tail_s), gp + n0 + len(self.tail_s) + 6,
-                                     np.array([[0, 1, 2], [3, 4, 5]]) + n0 + len(self.tail_s) + 12])
+        self.faces = np.concatenate([g, g + nb, gt + n0, gp + n0 + len(self.tail_s), gp + n0 + len(self.tail_s) + 7,
+                                     np.array([[0, 1, 2], [3, 4, 5]]) + n0 + len(self.tail_s) + 14])
         bars = sum(np.exp(-((self.s - b) / .011) ** 2) for b in (.13, .235, .33, .42, .51, .60, .69, .775))     # the nine bars of a wild discus, the first through the eye
-        eye = np.exp(-((self.s - .125) ** 2 + (self.y - .045) ** 2) / .022 ** 2)
-        tone = (.30 + .16 * self.fin) * (1 - .42 * np.clip(bars, 0, 1)) * (1 - .8 * eye)
+        eye = 1 / (1 + (((self.s - .135) ** 2 + (self.y - .05) ** 2) / .026 ** 2) ** 4)
+        tone = (.30 + .16 * self.fin) * (1 - .42 * np.clip(bars, 0, 1)) * (1 - .92 * eye)
         tone = np.concatenate([tone, tone])
-        grey = np.concatenate([tone, np.full(len(self.tail_s), .46), np.full(12, .64), np.full(6, .55)])
+        grey = np.concatenate([tone, np.full(len(self.tail_s), .46), np.full(14, .27), np.full(6, .30)])
         self.colours = np.repeat(grey[:, None], 3, 1)
+        self.clear = np.arange(len(grey)) >= len(grey) - 20                                # the oars and threads: clear in life, so the water's tone on every fish
 
     def points(self, body: "Pose", i):
         """The i-th discus's points now, in its own frame, metres."""
@@ -918,35 +940,13 @@ def tetra_shape():
 
 # ------------------------------------------------------------------------------------------------------------------ the picture
 
-def backdrop(screen, size):
+def backdrop(screen, size, part=(0.0, 0.0, 1.0, 1.0)):
     """The sketch's grey picture of one tank through its TV, and for each point of it how far behind the glass the first wood, floor or wall
-    is (0 where no water shows). Slow to make: kept until the sketch tool changes."""
+    is (in a mirror, the end walls and the surface: what it shows). Slow to make: kept until the sketch tool changes."""
     def make():
-        pn, tank = S.panes()[screen], S.TANKS[screen]
-        img, what, _ = S.window(pn, tank, size, False, False)
-        nx, ny = size
-        wide, high = pn["width"], pn["width"] * S.ASPECT
-        gx, gy = np.meshgrid((np.arange(nx) + .5) / nx - .5, .5 - (np.arange(ny) + .5) / ny)
-        o = np.stack([pn["mid"][0] + gx.ravel() * wide, pn["mid"][1] + gy.ravel() * high, np.zeros(nx * ny)], 1)
-        d = o - pn["eye"]
-        d /= np.linalg.norm(d, axis=1, keepdims=True)
-        x0, y0 = pn["mid"][0] - tank["width"] / 2, pn["mid"][1] - high / 2 + tank["foot"]
-        wet = what.ravel() < 14
-        s = S.BUILD[tank["key"]](tank, False)
-        dw = d[wet] / np.array([S.N_WATER, S.N_WATER, 1.0])
-        dw[:, 2] = np.sqrt(1 - dw[:, 0] ** 2 - dw[:, 1] ** 2)
-        ow = np.stack([o[wet, 0] - x0, o[wet, 1] - y0, np.zeros(wet.sum())], 1)
-        big = np.full(len(ow), 1e9)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            tu = np.where(dw[:, 0] < 0, -ow[:, 0] / dw[:, 0], np.where(dw[:, 0] > 0, (tank["width"] - ow[:, 0]) / dw[:, 0], big))
-            tv = np.where(dw[:, 1] > 0, (s.water - ow[:, 1]) / dw[:, 1], np.where(dw[:, 1] < 0, -ow[:, 1] / dw[:, 1], big))
-            tw = (tank["depth"] - ow[:, 2]) / dw[:, 2]
-        far = np.minimum(np.minimum(tu, tv), tw)
-        t, hit = S.march(ow, dw, far, s.dist)
-        deep = np.zeros(nx * ny)
-        deep[wet] = np.maximum(np.where(hit, t, far) * dw[:, 2], 1e-4)
-        return {"img": img, "deep": deep.reshape(ny, nx), "what": what}
-    return F.kept(f"planted-{screen}-{size[0]}", make, S.__file__)
+        img, what, deep = S.window(S.panes()[screen], S.TANKS[screen], size, False, part=part)
+        return {"img": img, "deep": deep, "what": what}
+    return F.kept(f"planted-{screen}-{size[0]}" + ("" if part == (0, 0, 1, 1) else "-" + "-".join(f"{int(round(1000 * x))}" for x in part)), make, S.__file__, PN.__file__)
 
 
 def seen(P, pane):
@@ -965,14 +965,24 @@ def seen(P, pane):
 
 
 class Painter:
-    """Both TVs' pictures of a tape's frames."""
+    """Both TVs' pictures of a tape's frames. `part` (u0, v0, u1, v1; shares from the left and the top): only that much of the left TV's glass, seen
+    from the same eye, as large as the whole picture would be."""
 
-    def __init__(self, tp, width=960):
-        self.tp, self.size = tp, (width, width * 9 // 16)
-        self.panes = windows()
+    def __init__(self, tp, width=960, part=None, screens=(LEFT, RIGHT)):
+        self.tp, self.size = tp, (width, int(round(width * 9 / 32)) * 2)
+        self.full, self.panes = windows(), windows()
+        if part is not None:
+            part, screens = tuple(round(float(x), 3) for x in part), (LEFT,)
+            p = self.panes[LEFT]
+            right, up = p["lr"] - p["ll"], p["ul"] - p["ll"]
+            ll = p["ll"] + part[0] * right + (1 - part[3]) * up
+            p.update(ll=ll, lr=ll + (part[2] - part[0]) * right, ul=ll + (part[3] - part[1]) * up)
         self.shape = Shape()
         self.skin = F.Plain(self.shape.points(Pose(tp, 0), 0), self.shape.faces, self.shape.colours)
-        self.back = {s: backdrop(s, self.size) for s in (LEFT, RIGHT)}
+        self.back = {s: backdrop(s, self.size, part or (0.0, 0.0, 1.0, 1.0)) for s in screens}
+        shades = np.resize([1.0, .55, 1.35, .75, 1.15, .45, .9], len(tp["L"]))                   # each fish its own grey, so that one shows against another
+        pts = self.skin.mesh["points"]
+        self.skins, self.dims = ([F.Plain(pts, self.shape.faces, self.shape.colours * np.where(self.shape.clear, 1.0, g)[:, None] * k) for g in shades] for k in (1.0, .8))
         if "tX" in tp:
             P, Fc = tetra_shape()
             self.tP, self.tS = P, np.clip(P[:, 2], 0, 1)
@@ -980,16 +990,27 @@ class Painter:
             for k in (0, 1):
                 n = int((tp["twhich"] == k).sum())
                 faces = np.concatenate([Fc + i * len(P) for i in range(n)])
-                self.tskin[k] = F.Plain(np.zeros((n * len(P), 3)), faces, ((.80, .80, .80), (.07, .07, .07))[k])       # pale on the dark tank, dark on the pale one
+                self.tskin[k] = F.Plain(np.zeros((n * len(P), 3)), faces, ((.62, .62, .62), (.07, .07, .07))[k])       # pale on the dark tank, dark on the pale one
+
+    def mirrored(self, P, pane):
+        """The same points as the left end wall, the right one and the surface show them: each a mirror at these angles. Only what stands
+        near enough to one to be seen in it."""
+        for axis, at, near in ((0, pane["ll"][0], .34), (0, pane["lr"][0], .34), (1, pane["ul"][1], .30)):
+            if np.abs(P[:, axis] - at).min() < near:
+                Q = P.copy()
+                Q[:, axis] = 2 * at - Q[:, axis]
+                yield Q
 
     def things(self, k, which):
-        tp, pane = self.tp, self.panes[(LEFT, RIGHT)[which]]
+        tp, pane, full = self.tp, self.panes[(LEFT, RIGHT)[which]], self.full[(LEFT, RIGHT)[which]]
         out = []
         if which == 0:
             pose = Pose(tp, k)
             for i in range(pose.n):
                 R = tp["dR"][k, i]
-                out.append((self.skin, seen(self.shape.points(pose, i) @ R.T + tp["dX"][k, i], pane), R))
+                P = self.shape.points(pose, i) @ R.T + tp["dX"][k, i]
+                out.append((self.skins[i], seen(P, pane), R))
+                out += [(self.dims[i], seen(Q, pane), R) for Q in self.mirrored(P, full)]
         if "tX" in tp:
             m = np.flatnonzero(tp["twhich"] == which)
             X, R, L, line = tp["tX"][k, m], tp["tR"][k, m], tp["tL"][m], tp["tline"][k, m]
@@ -998,7 +1019,9 @@ class Painter:
             P[:, :, 0] += np.stack([np.interp(self.tS, grid, row) for row in line])        # the spine's own bend and wave
             P[:, :, 2] -= T_PIVOT
             P = np.einsum("fij,fpj->fpi", R, P * L[:, None, None]) + X[:, None]
-            out.append((self.tskin[which], seen(P.reshape(-1, 3), pane), np.eye(3)))
+            P = P.reshape(-1, 3)
+            out.append((self.tskin[which], seen(P, pane), np.eye(3)))
+            out += [(self.tskin[which], seen(Q, pane), np.eye(3)) for Q in self.mirrored(P, full)]
         return out
 
     def picture(self, k, which):
@@ -1157,6 +1180,8 @@ def stats(tp):
     d = np.linalg.norm(q[:, :, None] - q[:, None], axis=-1)
     d[d == 0] = 9
     print("  nearest neighbour, lengths: median %.2f, 90th %.2f, least %.2f (the film: under one)" % tuple(np.percentile(d.min(2) / L[None], [50, 90, 0])))
+    deep = np.array([overlaps(X[k], R[k], L)[0].max() for k in range(0, len(X), 5)])
+    print("  through one another (how far a snout, tail, edge or middle is inside another's plate, 1 is its middle): most %.2f; share of the time over a quarter %.3f" % (deep.max(), (deep > .25).mean()))
     sp = np.linalg.norm(X[FPS:] - X[:-FPS], axis=2) * 100
     print("  speed over a second, cm/s: median %.2f, 90th %.2f, most %.2f (the film: most under 3; a move 5 to 10)" % tuple(np.percentile(sp, [50, 90, 100])))
     yaw = np.unwrap(yaws(R), axis=0)
@@ -1221,24 +1246,23 @@ def _label(img, text, px=16):
     return out
 
 
-def sheet(out, tp, close_at, wide_at, box=None, width=960):
+def sheet(out, tp, close_at, wide_at, box=None):
     """Twelve frames laid out as the film's sheet is: six half a second apart, close (a part of the left TV, enlarged), then six a second
     apart of the whole discus tank. `box`: the close part, as shares of the left TV's picture (u0, v0, u1, v1)."""
     from PIL import Image
-    pt = Painter(tp, width)
+    wide = windows()[LEFT]
     if close_at is None:                                                                 # the best turn on the spot, and the six seconds round it
         a0 = clip_from(tp)
         close_at, i, deg, far = turn(tp, within=(a0 + 1.5, a0 + 12.5))                     # inside the twenty seconds that are filmed
-        u, v = on_screen(tp["dX"][int((close_at + 1.5) * FPS), i], pt.panes[LEFT])
+        u, v = on_screen(tp["dX"][int((close_at + 1.5) * FPS), i], wide)
         cu, cv = float(np.clip(u[0], .3, .7)), float(np.clip(v[0], .3, .7))
         box, wide_at = (cu - .3, cv - .3, cu + .3, cv + .3), close_at - 1.0
         print(f"the clip is {a0:.0f} to {a0 + 20:.0f} s; the turn: discus {i} from {close_at:.1f} s, {deg:.0f} degrees in 4 s, going {far:.2f} lengths; close on {cu:.2f}, {cv:.2f} of the left TV")
-    u0, v0, u1, v1 = box or (.42, .22, .92, .78)
+    pt, near = Painter(tp, 640, screens=(LEFT,)), Painter(tp, 640, box or (.42, .22, .92, .72))
     cells = []
     for j in range(6):
         t = close_at + .5 * j
-        im = Image.fromarray(pt.picture(int(round(t * FPS)), 0))
-        im = im.crop((int(u0 * im.width), int(v0 * im.height), int(u1 * im.width), int(v1 * im.height))).resize((636, 360), Image.LANCZOS)
+        im = Image.fromarray(near.picture(int(round(t * FPS)), 0)).resize((636, 358), Image.LANCZOS)
         cells.append(_label(im, f"{t:.1f} s  close" if j == 0 else f"{t:.1f} s"))
     for j in range(6):
         t = wide_at + 1.0 * j
@@ -1252,25 +1276,24 @@ def sheet(out, tp, close_at, wide_at, box=None, width=960):
     print(out)
 
 
-def strip(out, tp, at, box=None, width=960):
+def strip(out, tp, at, box=None):
     """Twenty-eight frames, five a second, of a part of the left TV: to lay beside a strip of the film cut the same way."""
     from PIL import Image
-    pt = Painter(tp, width)
     if at is None:                                                                       # on the best turn; the film's strip shows 0.8 m of its tank
         a0 = clip_from(tp)
         at, i = turn(tp, within=(a0 + 1.5, a0 + 12.5))[:2]
         at -= .8
-        u, v = on_screen(tp["dX"][int((at + 2.5) * FPS), i], pt.panes[LEFT])
+        u, v = on_screen(tp["dX"][int((at + 2.5) * FPS), i], windows()[LEFT])
         cu, cv = float(np.clip(u[0], .26, .74)), float(np.clip(v[0], .28, .72))
         box = (cu - .25, cv - .25, cu + .25, cv + .25)
-    u0, v0, u1, v1 = box or (.30, .12, .98, .80)
+    pt = Painter(tp, 416, box or (.30, .12, .98, .80))
     cells = []
     for j in range(28):
         im = Image.fromarray(pt.picture(int(round((at + .2 * j) * FPS)), 0))
-        cells.append(im.crop((int(u0 * im.width), int(v0 * im.height), int(u1 * im.width), int(v1 * im.height))).resize((420, 230), Image.LANCZOS))
-    page = Image.new("RGB", (7 * 420, 4 * 230))
+        cells.append(im.resize((420, 236), Image.LANCZOS))
+    page = Image.new("RGB", (7 * 420, 4 * 236))
     for n, c in enumerate(cells):
-        page.paste(c, ((n % 7) * 420, (n // 7) * 230))
+        page.paste(c, ((n % 7) * 420, (n // 7) * 236))
     page.save(out, quality=88)
     print(out)
 
@@ -1307,6 +1330,11 @@ def main():
         return chatter(*(float(x) for x in a[1:3]))
     if a[0] == "busy":
         return busy(load(a[1]))
+    if a[0] == "best":                                                                    # of several tapes, the one with the best twenty seconds to film
+        rows = [(clip_from(load(p), score_too=True)[::-1], p) for p in a[1:]]
+        for (score, at), p in rows:
+            print(f"# {p}: {score:.2f} from {at:.0f} s", file=sys.stderr)
+        return print(int(np.load(max(rows)[1])["seed"]))
     if a[0] == "windows":
         tp = load(a[1])
         stats(tp)
@@ -1330,13 +1358,28 @@ def main():
             film.add(pt.both(k))
         film.close()
         print(a[1])
+    elif a[0] == "close":                                                                # a closer view of a part of the left TV, from the same eye
+        tp = load(a[2])
+        if a[3] == "auto":                                                                # the twenty seconds, close on where the group is in them
+            a[3] = clip_from(tp)
+            a[4] = a[3] + 20
+            u, v = on_screen(tp["dX"][int(a[3] * FPS):int(a[4] * FPS):5].reshape(-1, 3), windows()[LEFT])
+            cu, cv = np.clip((np.percentile(u, 4) + np.percentile(u, 96)) / 2, .3, .7), np.clip((np.percentile(v, 4) + np.percentile(v, 96)) / 2, .3, .7)
+            a[6:] = [cu - .3, cv - .3, cu + .3, cv + .3]
+            print("close on", np.round(a[6:], 2), f"from {a[3]:.0f} s")
+        pt = Painter(tp, int(a[5]), tuple(float(x) for x in a[6:10]))
+        film = F.Film(a[1], pt.size, FPS)
+        for k in range(int(round(float(a[3]) * FPS)), int(round(float(a[4]) * FPS))):
+            film.add(pt.picture(k, 0))
+        film.close()
+        print(a[1])
     elif a[0] == "sheet":
         if a[3] == "auto":
-            sheet(a[1], load(a[2]), None, None, None, int(a[4]) if len(a) > 4 else 960)
+            sheet(a[1], load(a[2]), None, None)
         else:
-            sheet(a[1], load(a[2]), float(a[3]), float(a[4]), tuple(float(x) for x in a[5:9]) if len(a) >= 9 else None, int(a[9]) if len(a) > 9 else 960)
+            sheet(a[1], load(a[2]), float(a[3]), float(a[4]), tuple(float(x) for x in a[5:9]) if len(a) >= 9 else None)
     elif a[0] == "strip":
-        strip(a[1], load(a[2]), None if a[3] == "auto" else float(a[3]), tuple(float(x) for x in a[4:8]) if len(a) >= 8 else None, int(a[8]) if len(a) > 8 else 960)
+        strip(a[1], load(a[2]), None if a[3] == "auto" else float(a[3]), tuple(float(x) for x in a[4:8]) if len(a) >= 8 else None)
     elif a[0] == "compare":
         compare(a[1], a[2])
 
