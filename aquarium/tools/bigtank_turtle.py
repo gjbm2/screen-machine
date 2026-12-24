@@ -44,7 +44,7 @@ def ACROSS(q):
     """Where a point at q (0 the middle .. 1 the edge) of the shell's upper side lies on its map, by the length of the curve at its widest: seen
     from straight above the steep sides had next to no map, and what was painted there came out stretched."""
     t = np.linspace(0, 1, 2001)
-    y = DOME(.42) * (.90 * (1 - t ** 2.2) ** .75 + .10 * np.maximum(1 - t * 1.6, 0)) + .012 * ramp(1, .9, t)
+    y = DOME(.42) * (.90 * (1 - t ** 2.2) ** .92 + .10 * np.maximum(1 - t * 1.6, 0)) + .012 * ramp(1, .9, t)
     run = np.concatenate([[0], np.cumsum(np.hypot(np.diff(y), WIDE(.42) * np.diff(t)))])
     return np.interp(q, t, run / run[-1])
 
@@ -259,17 +259,19 @@ def shape(fine=1.0):
     n, m = int(170 * fine), int(150 * fine)
     v = ((1 - np.cos(np.linspace(0, np.pi, n))) / 2)[:, None]
     s = np.sin(np.linspace(-1, 1, m) * np.pi / 2)[None]
-    x = WIDE(v) * s * (1 + .010 * ramp(.55, .9, v) * np.abs(np.sin(np.pi * 11 * v)) * np.abs(s) ** 8)
+    x = WIDE(v) * s * (1 + (.004 + .020 * ramp(.50, .9, v)) * np.abs(np.sin(np.pi * 11 * v)) * np.abs(s) ** 8)
     q = np.abs(s)
+    thin = 1 - .85 * ramp(.93, 1, v)                # the shell runs out thin behind: it ended in a cut 3 cm high
+    lip = -.0045 * np.abs(np.sin(np.pi * 11 * v)) * ramp(.08, .2, v) * q ** 10      # each scute of the rim hangs a little of its own: the edge was one ruled line
     # (24 Dec, the look: the dome ran out at .955 of the half width and a flat brim stood out round it like a tray. It now comes down to the edge itself)
-    dome = DOME(v) * (.90 * np.maximum(1 - q ** 2.2, 0) ** .75 + .10 * np.maximum(1 - q * 1.6, 0)) + .012 * ramp(1, .9, q)
-    add(np.stack([x, RIM(v) + dome, np.broadcast_to(v, x.shape) - FRONT], -1), 0, None, (WIDE(v) * np.sign(s) * ACROSS(q), v), 0)
+    dome = DOME(v) * (.90 * np.maximum(1 - q ** 2.2, 0) ** .92 + .10 * np.maximum(1 - q * 1.6, 0)) + .012 * ramp(1, .9, q) * thin
+    add(np.stack([x, RIM(v) + lip + dome, np.broadcast_to(v, x.shape) - FRONT], -1), 0, None, (WIDE(v) * np.sign(s) * ACROSS(q), v), 0)
     # (24 Dec, the look, beside iNaturalist side views: across, the belly is a bowl with no edge to it. It leaves the rim's underside in a shallow groove and
     # rounds down to the middle; flat to half the width and then straight up, it was a plated wall. The shoulders and the thighs bulge out of it)
-    flesh = .030 * np.exp(-((v - .19) / .075) ** 2 - ((q - .70) / .17) ** 2) + .024 * np.exp(-((v - .80) / .065) ** 2 - ((q - .62) / .20) ** 2)
+    flesh = .030 * np.exp(-((v - .19) / .075) ** 2 - ((q - .70) / .17) ** 2) + .014 * np.exp(-((v - .76) / .10) ** 2 - ((q - .60) / .22) ** 2)
     bowl = np.maximum(1 - (q / .90) ** 2.7, 0) ** .85
-    low = np.maximum(KEEL(v) - .008, .002) * bowl + flesh * ramp(.93, .80, q) + .012 * ramp(1, .93, q) - .005 * np.exp(-((q - .895) / .022) ** 2)
-    add(np.stack([x, RIM(v) - low, np.broadcast_to(v, x.shape) - FRONT], -1), 0, None, (x, v), 1)
+    low = np.maximum(KEEL(v) - .008, .002) * bowl + flesh * ramp(.93, .80, q) + .012 * ramp(1, .93, q) * thin - .005 * np.exp(-((q - .895) / .022) ** 2)
+    add(np.stack([x, RIM(v) + lip - low, np.broadcast_to(v, x.shape) - FRONT], -1), 0, None, (x, v), 1)
     # the flippers: upper and lower faces, meeting in a round leading edge and a thin hind one
     n, m = int(110 * fine), int(34 * fine)
     r = (REACH * (.45 * np.sin(np.linspace(0, 1, n) * np.pi / 2) + .55 * np.linspace(0, 1, n)) * .9995)[:, None]      # (more even than it was: the lobes need points)

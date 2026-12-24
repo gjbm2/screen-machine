@@ -17,6 +17,7 @@ from aquarium.tools.bigtank_manta_skin import _field
 from aquarium.tools.bigtank_turtle import HALF, HEAD_MAP, LENGTH, ramp
 
 CREAM, BONE = np.array([.60, .50, .30]), np.array([.62, .55, .40])
+UNDER = np.array([.78, .52, .26])               # the pale skin below, as it must be painted to look cream in the tank: its light there has next to no red (see _below)
 _MATT = {}                                     # by map: where a matt film lies (0..1), for the export's roughness; filled by maps()
 
 
@@ -67,7 +68,8 @@ def _fan(ids, x, z, place, rng, f):
     line, u = 0, (a / (2 * np.pi) % 1) * 512
     i, v = u.astype(int) % 512, np.clip(r / .30, 0, .999) * 10       # strokes: long along the fan, narrow across it, each ending somewhere
     j = v.astype(int)
-    for wide, long, much in ((.8, 1.0, .85), (2.0, 1.1, .75), (9.0, 2.0, .32)):      # (fifth round: broad wedges, a dozen or two a scute; hair-fine rays read as a pompom)
+    gone = ramp(.06, .17, r)                          # far from the point the same angle is a broad stripe: there the fine strokes take over, and are shorter
+    for wide, long, much in ((.55, .55, .55 * gone), (.8, 1.0, .85), (2.0, 1.1, .75 * (1 - .60 * gone)), (9.0, 2.0, .32 * (1 - .70 * gone))):      # (fifth round: broad wedges, a dozen or two a scute; hair-fine rays read as a pompom)
         t = gaussian_filter(rng.normal(0, 1, (n, 12, 512)), (0, long, wide), mode=("nearest", "nearest", "wrap"))
         t /= t.std()
         for dj, q in ((0, 1 - v % 1), (1, v % 1)):
@@ -135,7 +137,7 @@ def _shell(X, z, f, rng, px):
     # Third pass (24 Dec): warmer, and no two scutes alike: each its own horn (brown to olive), its own share of amber, its own strength of ray
     rs, many = np.random.default_rng(31), int(ids.max()) + 1
     olive = (rs.uniform(0, 1, many) ** 1.6 * .75)[ids][..., None]
-    strong, share = rs.uniform(.45, 1.0, many)[ids], rs.uniform(-.28, .22, many)[ids]
+    strong, share = rs.uniform(.45, 1.0, many)[ids], rs.uniform(-.30, .12, many)[ids]
     c = (np.array([.215, .078, .025]) * (1 - olive) + np.array([.120, .092, .026]) * olive) * (.70 + .60 * one[..., None]) * (1 + .10 * f[.04] + .07 * f[.014])[..., None].clip(.5)
     ray = line * (.90 + .15 * f[.12]) + .15 * f[.014] + .34 * ramp(.05, .15, r) - .22      # (the fine noise tears a ray's edge; more of it, and the rays broke into camouflage blobs. Brown by the growth point, mostly cream by the far edge)
     clear = ramp(-.6, .9, f[.35] + .8 * (2 * one - 1))                   # some scutes are nearly all dark horn, some rayed all over
@@ -160,7 +162,8 @@ def _shell(X, z, f, rng, px):
     c = c * (1 - film[..., None]) + (c * .50 + np.array([.120, .118, .046]) * .50) * (1 + .10 * f[.014])[..., None] * film[..., None]
     # horn is matt all over but for the patches something has rubbed clean lately: only those shine wet
     clean = ramp(.55, 1.25, .8 * f[.12] - .5 * f[.35] + .35 * f[.04]) * (1 - ramp(0, .25, film))
-    _MATT[X.shape[1]] = np.clip(np.maximum(film + .5 * worn[..., 0], .72 * (1 - clean)), 0, 1).astype(np.float32)
+    _MATT[X.shape[1]] = np.clip(np.maximum(film + .5 * worn[..., 0], .72 * (1 - .45 * clean))      # (more, and the lamp in it read as a puff of fog)
+                                      , 0, 1).astype(np.float32)
     rings = np.sin(2 * np.pi * (swell / .0095 + .35 * f[.12] + .10 * f[.04])) * np.exp(-d / .030) * ramp(-.4, 1.2, f[.12] + .4 * f[.35])             # growth rings, each scute's own
     c = c * (1 + .05 * rings)[..., None]
     relief = -.0013 * np.exp(-(d / .0026) ** 2) + .0005 * np.exp(-((d - .007) / .004) ** 2) + .0040 * ramp(0, .05, swell) + .00010 * rings + .00055 * f[.12] + .00034 * f[.04] + .00012 * f[.014] + .0003 * line * out * .3
@@ -331,9 +334,9 @@ def _flippers(X, z, f, rng, px):
             hem = (.55 * ramp(.005, .001, (trail - q)[m]))[..., None]     # the hind edge is thin and pale; the leading edge is plates right round
             pc = pc * (1 - hem) + CREAM * [.85, .80, .62] * hem
         else:                                                             # below: pale, the plates grey and only in the outer half and along the leading edge
-            grey, line = _horn(d, i, len(seeds), rng, f1, f2, [.075, .058, .040], [.10, .07, .04], .10, .0020, BONE * .55, edge=.3)
+            grey, line = _horn(d, i, len(seeds), rng, f1, f2, [.075, .058, .040], [.10, .07, .04], .10, .0020, UNDER * .55, edge=.3)
             out = (np.maximum(ramp(.28, .52, r[m] + .03 * f[.12][m]), ramp(.034, .012, (q - lead)[m]) * ramp(.20, .30, r[m])) * .82)[..., None]
-            pale = BONE * [.92, .86, .70] * (1 - .14 * line + .07 * f[.12][m] + .05 * f2)[..., None]
+            pale = UNDER * (1 - .14 * line + .07 * f[.12][m] + .05 * f2)[..., None]
             pc = pale * (1 - out) + grey * out
         c[m] = pc
         # raised plates, sunk seams: the lamp catches a plate's edge and the seam goes dark by shading
@@ -346,11 +349,11 @@ def _flippers(X, z, f, rng, px):
     i, d = _cells(p, seeds)
     f1, f2 = f[.04][m], f[.014][m]
     pc, line = _horn(d, i, len(seeds), rng, f1, f2, [.020, .015, .011], [.060, .030, .014], .20, .0015, seam_cream, rim=.0045, edge=.55, halo=[.105, .062, .028])
-    grey, gl = _horn(d, i, len(seeds), rng, f1, f2, [.075, .058, .040], [.10, .07, .04], .10, .0020, BONE * .55, edge=.3)
+    grey, gl = _horn(d, i, len(seeds), rng, f1, f2, [.075, .058, .040], [.10, .07, .04], .10, .0020, UNDER * .55, edge=.3)
     under = (r[m] > .32)[..., None]
     zz, mid = (z * np.ones_like(X))[m], np.abs(r[m] - .46)
     out = (np.maximum(ramp(.62 + .28 * T.HIND, .62 + .78 * T.HIND, zz + .03 * f[.12][m]), ramp(.045, .085, mid + .012 * f1)) * .85)[..., None]
-    pale = BONE * (1 - .16 * gl)[..., None]
+    pale = UNDER * (1 - .16 * gl)[..., None]
     c[m] = np.where(under, pale * (1 - out) + grey * out, pc)
     relief[m] = .0014 * ramp(0, .0028, d) + .0004 * ramp(.002, .012, d) + .00016 * f2
     return c, relief
@@ -382,12 +385,12 @@ def _head(X, z, f, rng, px):
     crown = np.concatenate([ramp(.052, .036, seeds[:, 0]), np.zeros(len(every) - n)])
     f1, f2 = f[.04], f[.014]
     cream = CREAM * [.70, .62, .40]
-    plate, line = _horn(d, i, len(every), rng, f1, f2, [.020, .014, .010], [.230, .092, .030], crown, .0013 + .0013 * (1 - crown[i]), cream * (1 - .75 * (1 - crown[i]))[..., None] + np.array([.52, .43, .29]) * (.75 * (1 - crown[i]))[..., None], rim=.0032, edge=.55, halo=[.075, .036, .018])
+    plate, line = _horn(d, i, len(every), rng, f1, f2, [.020, .014, .010], [.230, .092, .030], crown, .0013 + .0013 * (1 - crown[i]), cream * (1 - .75 * (1 - crown[i]))[..., None] + np.array([.60, .425, .225]) * (.75 * (1 - crown[i]))[..., None], rim=.0032, edge=.55, halo=[.075, .036, .018])
     # the nape and the neck: soft skin, tan to rust, in creases, paler under the throat (third pass, 24 Dec: hard scales in dark horn all down the neck
     # read as armour). Only close behind the head do small dark scales stand on it, singly, over the top
     hide, low_r = _hide(f, d, i, len(every), rng)
     pale = (ramp(.125, .175, a + .008 * f[.12]) * ramp(.34, .20, h) * .75)[..., None]
-    hide = hide * (1 - pale) + BONE * [.86, .74, .50] * (1 + .08 * f[.04] + .05 * f[.014])[..., None] * pale * (1 - .10 * np.exp(-(d / .0014) ** 2))[..., None]
+    hide = hide * (1 - pale) + UNDER * [.88, .86, .80] * (1 + .08 * f[.04] + .05 * f[.014])[..., None] * pale * (1 - .10 * np.exp(-(d / .0014) ** 2))[..., None]
     lone = (rng.uniform(0, 1, len(every))[i] < .60 * ramp(.250, .190, h) * ramp(.115, .060, a)) * ramp(.0016, .0050, d) * .60
     hide = hide * (1 - lone[..., None]) + np.array([.034, .020, .013]) * lone[..., None]
     ring, swell = _crease(h * 55 + a * 14, f, .15)
@@ -403,7 +406,7 @@ def _head(X, z, f, rng, px):
     tan = np.array([.300, .185, .085]) * (1 - .55 * streak)[..., None] * (1 + .15 * f[.12])[..., None]
     c = c * (1 - horn[..., None] * (a < gape)[..., None]) + tan * (horn * (a < gape))[..., None]
     low = ramp(gape - .001, gape + .001, a) * ramp(.075, .060, h + .35 * np.maximum(a - gape, 0))
-    c = c * (1 - low[..., None]) + BONE * [.60, .53, .40] * (.98 - .22 * streak * ramp(.03, .0, a - gape) + .10 * f[.12])[..., None] * low[..., None]
+    c = c * (1 - low[..., None]) + UNDER * [.62, .62, .62] * (.98 - .22 * streak * ramp(.03, .0, a - gape) + .10 * f[.12])[..., None] * low[..., None]
     slit = np.exp(-((a - gape - .010 * ramp(.07, .11, h)) / .0011) ** 2) * ramp(.112, .100, h) * ramp(.002, .006, h)
     c = c * (1 - .92 * slit)[..., None]
     nose = ramp(1.2, .7, np.hypot((a - .022) / .0035, (h - .010) / .0022))
