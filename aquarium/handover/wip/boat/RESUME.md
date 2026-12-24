@@ -20,6 +20,7 @@ Stills: `stills/12` (every 0.25 s for 6 s; beside the real film: `sm-aquarium/re
 In the offline model, where the water itself can be measured, 96 to 100% is within 10 degrees of the shaft. **On the picture the lead's limit of roughly 10 degrees is therefore not met by the number.** Looked at one by one, the worst ten moments are the jet's white running into the bright surface (+16 to +31) or a lobe sagging a metre behind the blades (-13); at the blades it is straight each time.
 The real film (Storyblocks 059) is an outboard already driving; none of a boat pulling away seen from below was found.
 **Cost**, measured again as before (five alternating turns, P4000): 19.4 ms without, 21.0 with, so **1.6 ms** (it was 1.5; 19,000 parcels a second for 14,000).
+**Fits today's tree**: a fresh `apply.py --to` at 22:22, and there the world's tests: boat 6, saved 4, read_back 1, settled and night 9, all passed; coming and leaving worst 12 ms a tick, middle 5.
 Left, small: the late cloud is a little speckled from 12 s; two bright knobs at the blades in the first half second; in the right window the wash is softer.
 The rest of this file from here on is the round before (20:30); it still holds, with `visit2.pkl` (left) and `visitr.pkl` (right) for `visit.pkl`, and the old trees' `w_T.tgz` as the newest offline code.
 
