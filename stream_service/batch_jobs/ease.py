@@ -139,7 +139,7 @@ def run(args: dict, progress) -> None:
     w, h, n = _probe(src)
     mw, mh = w // k_, h // k_           # the mask's size: the scale it was tuned on
     def decoder():
-        return subprocess.Popen(["ffmpeg", "-v", "error", "-i", src, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+        return subprocess.Popen(["ffmpeg", "-v", "error", "-threads", "4", "-i", src, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
                                 stdout=subprocess.PIPE)
 
     dec, head = decoder(), None         # head: a second read of the clip, for the frames a loop fades into

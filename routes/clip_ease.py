@@ -115,6 +115,8 @@ def schedule(n, play_s, ramp_s, settle_s, fps, ramp_out_s=None):
 # and back (ClipLayer), and the drawn frames gave out ~5-7% less light than the still and drifted as they played, so
 # the whole screen dimmed as a clip came in, wavered, and brightened again as it went (measured on south's HDMI: 1.725
 # at rest, 1.66-1.69 while 001359 played, back to 1.725 after).
+FEW = ("-threads", "2")      # reading a clip through to measure it: a thread per core held 550 MB of 4K frames against
+                             # 200, and took twice as long on a busy PC (24 Dec); several clips are measured at once
 LEVEL_SIZE = (320, 180)      # measured on the picture this small: the light of the whole, not its detail
 LEVEL_MIN, LEVEL_MAX = 0.2, 4.0   # a frame is turned down or up by no more than this (level_curve's c)
 
@@ -182,7 +184,7 @@ def _light(f):
 def _small(src, pre=""):
     """src's frames (a video, or a still: one frame) at LEVEL_SIZE, uint8 (count, h, w, 3); `pre`, filters first."""
     w, h = LEVEL_SIZE
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", src, "-vf", f"{pre}scale={w}:{h}:flags=area", "-f", "rawvideo",
+    raw = subprocess.run(["ffmpeg", "-v", "error", *FEW, "-i", src, "-vf", f"{pre}scale={w}:{h}:flags=area", "-f", "rawvideo",
                           "-pix_fmt", "rgb24", "-"], capture_output=True, timeout=180).stdout
     return np.frombuffer(raw, np.uint8)[: len(raw) // (w * h * 3) * w * h * 3].reshape(-1, h, w, 3)
 
@@ -323,7 +325,7 @@ CUT_SETTLE_S = 2.0
 def cut_at(src):
     """The first frame of a hard cut in the later part of src (the frames before it are kept), or None."""
     w, h = 320, 180
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", src, "-vf", f"scale={w}:{h}", "-f", "rawvideo",
+    raw = subprocess.run(["ffmpeg", "-v", "error", *FEW, "-i", src, "-vf", f"scale={w}:{h}", "-f", "rawvideo",
                           "-pix_fmt", "gray", "-"], capture_output=True, timeout=120).stdout
     f = np.frombuffer(raw, np.uint8)[: len(raw) // (w * h) * w * h].reshape(-1, h, w).astype(np.float32)
     if len(f) < 10:
