@@ -28,15 +28,16 @@ running out to a bright rim, a hair-like fringe, dim blue ghosts further back, s
 - Glow adds up along the line of sight, whichever bell is in front. So the bells can be drawn additively, with no sorting: the old note's biggest engine risk goes.
 - The effort goes into the mesh, the deformation, the trailing parts, the group and the particles that show the water moving. No tank, panel or lamps in view.
 
-## Where it stands (24 Dec, 01:15)
+## Where it stands (24 Dec, 01:35)
 
 **The movement is being settled in a live page, not in Unreal yet:** `research_notes/Aquarium views/prototypes/jelly-silk/jellies-live.html` (open it in a browser; it needs nothing else). The owner judges it there. Do not build the world, meshes or points layout further until they like the stroke.
-- **The animal:** a bell of 32 x 10 points, four arms of 28 x 5 and 32 fringe strands of 7, as soft sheets (1,104 points, not the contract's 576). It replaces the 16-meridian frame of `jelly-bell/`.
+- **The animal:** a bell of 32 x 10 points, four arms of 28 x 5 and 32 fringe strands of 9, as soft sheets (1,168 points, not the contract's 576). It replaces the 16-meridian frame of `jelly-bell/`.
 - **The stroke** is table 1 of `jellies-motion.md`: crown still, rim closing most and last. An even squeeze pinches the crown into a knob and looks wrong whatever the water does.
 - **What drives it:** each piece of the bell pushes on the water it sweeps through (speed squared), nothing else. No squeeze, no travel: `node cause.js jellies-live.html 28 0 0` shows it. Each beat throws a rolling ring, a second is held under the bell; arms, fringe and specks feel both.
 - **Turning** comes from a harder squeeze on one side, about 7 degrees a beat.
 - **Compare with film like this:** `dump.js` then `strip.py` lay one beat out in 15 moments; lay real footage out the same way and look at both. That found in one look what an hour of tuning had not.
-- **The owner so far:** v1 "smooth enough", but flailing, bouncing off the edge, rims too neat; v2 "the contraction CAUSES the propulsion"; v3 "why don't the tails follow it rapidly, elastically", "the whole hydrodynamics... doesn't look real". v4 is waiting for a verdict.
+- **The owner so far:** v1 "smooth enough", but flailing, bouncing off the edge, rims too neat; v2 "the contraction CAUSES the propulsion"; v3 "why don't the tails follow it rapidly, elastically", "the whole hydrodynamics... doesn't look real". v4 "wispier and more floaty and a bit more elastic... but you shouldn't be relying on me for this": judge it against film before showing it. v5 is that.
+- **The tails (v5):** the numbers are in `TAIL` at the top of the page: how far arms and threads give, how easily they slip lengthwise, how rough the wake is. The arms are drawn as torn streamers with loose threads; Unreal's arm material needs the same.
 - **The scene switch** is refitted on c4fd098df and handed to the reef's lead to commit (`wip/switch/`).
 - **The builders' work** (24 Dec, all five done; nothing has run in Unreal). Keep: `service/glow.py` (the slow drift of the lamp's colour), `wip/jellies/scene.patch` (picker entry and colour setting), `service/shapes.py` and `wip/jellies/plugin/` (the points link; its size must grow). Rework to the soft-sheet animal: `service/world/jellies.py`, `tools/jellies_export.py`, `unreal/Shaders/jellies_*.hlsl`, `scene/jellies.json`.
 - **Known gaps before Unreal:** `SMParams.cpp` cannot set `MPC_Jellies` yet (nobody has done it); the old world's step was over its 6 ms at worst; the lines' white must not follow `max(Tint)`; the preset lands last, after the map is published.

@@ -1,4 +1,4 @@
 // one animal, 15 moments of a beat, for strip.py: node dump.js PAGE OUT.f32 [gap] [seed]
 const fs=require('fs');const h=fs.readFileSync(process.argv[2],'utf8');const s=h.split('<script id="sim">')[1].split('</script>')[0];
-new Function('A','fs',s+`;const k={power:1,rest:.4,water:0,limp:1},E=eddies(Rng(5));let T=0;TANK.x=TANK.z=TANK.far=1e4;TANK.near=-1e4;const j=new Jelly(+(A[5]||50),[0,7,0],[.15,-.12,1],.85,E,k);j.aim=[.15,-.12,1];j.aimT=1e9;
+globalThis.TAILK=JSON.parse(process.argv[6]||'{}');new Function('A','fs',s+`;const k={power:1,rest:.4,water:1,limp:1},E=eddies(Rng(5));let T=0;TANK.x=TANK.z=TANK.far=1e4;TANK.near=-1e4;const j=new Jelly(+(A[5]||50),[0,7,0],[.15,-.12,1],.85,E,k);j.aim=[.15,-.12,1];j.aimT=1e9;
 let n=0;const go=()=>{j.step(1/60,T);T+=1/60;n++};while(n<900)go();while(!(j.t-j.t0>=0&&j.t-j.t0<.03)&&n<1600)go();const g=Math.round(60*(+(A[4]||.2))),o=[];for(let f=0;f<15;f++){for(let i=0;i<N*3;i++)o.push(j.X[i]);for(let i=0;i<g;i++)go()}fs.writeFileSync(A[3],Buffer.from(new Float32Array(o).buffer));console.log('at beat',n,'finite',j.X.every(isFinite))`)(process.argv,fs);

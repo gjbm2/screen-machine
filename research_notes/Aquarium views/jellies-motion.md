@@ -107,6 +107,13 @@ A point model of these rules was run here for 1.2 simulated hours (one random st
 12. **Time scales.** 1-3 s a beat; 10-20 s a turn; ~1 min window to window; 1-2 min moods of one animal; 20-25 min gather and disperse; ~1 h the busy side changes. Use periods that do not divide into each other, so nothing repeats in an evening.
 13. **Nettles, if mixed in.** 3-5 only, in the far or middle layer. Crowded nettles tangle (V, AZA manual), and threads need 2-4 bell lengths of clear water behind them.
 
+## 4b. Tails stretch (24 Dec)
+Our older notes held the arms and threads at a fixed length. That was an assumption, and wrong.
+- **What is known:** the gel is very soft and springs back; the bell reopens by that recoil ([PMC3816424](https://pmc.ncbi.nlm.nih.gov/articles/PMC3816424)); about 400 N/m2 still and near 1,000 moving in Polyorchis ([Demont & Gosline 1988](https://cob.silverchair.com/jeb/article-pdf/3282525/jexbio_134_1_313.pdf)). Read as search summaries, not the papers.
+- **Not found:** any measurement of how far an oral arm or tentacle stretches in a beat. The amount here is set by eye against film.
+- **On film** (Pacific sea nettle, the clip of table 1): as the bell closes the tentacles loop and bunch at the rim; as it opens they are drawn out long and thin behind it.
+- **In the owner's film, 0:50-0:58:** the arms are torn streamers, each drifting its own way, with loose threads; never one rope.
+
 ## 5. What must never happen
 All beating together. A sine in and out, or a bell that scales as a whole. Constant speed, or sliding sideways with no current to explain it. Fish-like flocking, alignment or avoidance swerves. A bounce. Animals resting on floor or wall. Everyone upright, evenly spaced or the same size. Popping in or out at a window's edge. A visible loop. An empty window for longer than about a minute.
 
