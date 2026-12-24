@@ -68,14 +68,14 @@ def view(screen,crop=None):
 if __name__=='__main__':
     scene,seed,screen,start,secs,out=sys.argv[1],int(sys.argv[2]),sys.argv[3],float(sys.argv[4]),float(sys.argv[5]),sys.argv[6]; rest=sys.argv[7:]
     if 'old' in rest: F.Colonies.load=classmethod(lambda cls,d: cls([]))
-    crop=next((tuple(map(float,q.split(','))) for q in rest if q.count(',')==3),None); ev=next((q.split('@') for q in rest if '@' in q),None)
+    crop=next((tuple(map(float,q.split(','))) for q in rest if q.count(',')==3),None); ev=[(q.split('@')[0],float(q.split('@')[1])) for q in rest if '@' in q]
     w=windows(); W=World(scene,seed,[w['devtest-l'],w['devtest-r']]); size=(1280,720) if not crop else (1280,int(720*crop[3]/crop[2]/2)*2)
     eye=V.Eye(view(screen,crop),size); key=hashlib.md5(f'{scene}{screen}{crop}{size}a'.encode()).hexdigest()[:8]; cf=Path(f'/tmp/claude-1000/s/275215689325/scratchpad/life2/back_{key}.npz')
     if cf.exists(): back,deep=(np.load(cf)[k] for k in('b','d'))
     else:
         b,d=V.backdrop(eye,W.terrain); back,deep=paint(scene,eye,b.astype(float),d.astype(float)); np.savez(cf,b=back,d=deep)
     for n in range(int(start*60)):
-        if ev and n>=int(float(ev[1])*60) and n%60==0 and W.event(ev[0]): print(ev,W.t); ev=None
+        if ev and n>=int(ev[0][1]*60) and n%60==0 and W.event(ev[0][0]): print(ev.pop(0),W.t)
         W.step()
     pipe=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pix_fmt','rgb24','-s',f'{size[0]}x{size[1]}','-r','30','-i','-','-c:v','libx264','-threads','2','-crf','19','-pix_fmt','yuv420p',out],stdin=subprocess.PIPE)
     for n in range(int(secs*60)):

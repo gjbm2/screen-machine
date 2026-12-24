@@ -1,0 +1,304 @@
+diff -ru a/aquarium/service/world/brain.py b/aquarium/service/world/brain.py
+--- a/aquarium/service/world/brain.py	2026-12-24 00:48:35.671210124 +0000
++++ b/aquarium/service/world/brain.py	2026-12-24 00:48:35.681209938 +0000
+@@ -271,7 +271,7 @@
+         self._bout(i, s)
+ 
+     def _inside(self, i, p):
+-        a = self.w.animals
++        a, p = self.w.animals, self.w.features.keep_off(i, p)
+         return np.array([p[0], min(p[1], a.y_most[i] - 0.2), min(p[2], a.z_most[i] - 0.1)])
+ 
+     def _bout(self, i, s) -> None:
+diff -ru a/aquarium/service/world/features.py b/aquarium/service/world/features.py
+--- a/aquarium/service/world/features.py	2026-12-24 00:48:35.661210317 +0000
++++ b/aquarium/service/world/features.py	2026-12-24 00:48:35.661210317 +0000
+@@ -8,6 +8,8 @@
+   place of its own, and they come out one at a time.
+ - Grazers (parrotfish): from boulder to boulder, head down for a run of bites on each; now and then a wrasse trails one.
+ - Lodgers (snapper, sweetlips, grouper): under the edge of a table coral; the grouper comes out for a look.
++- Lookers (angelfish, bannerfish): round one coral, behind it and out again, stopping to look in; the angelfish picks at it.
++- A dascyllus rushes at a grazer that comes to its coral. The cleaner's station is on a big coral in view. Nobody swims into an anemone.
+ 
+ What is known and what is a guess, with the sources: aquarium/handover/reef-life.md.
+ """
+@@ -25,7 +27,12 @@
+ 
+ BRANCHING, BOULDERS = ("staghorn", "bushy", "pocillopora", "finger"), ("massive", "brain", "encrusting")
+ OWNERS, GRAZERS, UNDER = ("dascyllus", "chromis"), ("parrotfish",), ("grouper", "snapper", "sweetlips")
+-FREE, OWNER, GRAZER, LODGER, SHOAL = range(5)
++LOOKERS = {"angelfish": ("sponge", "softtree", "leather", "fan", "massive", "goniopora"),       # it eats sponges and soft things
++           "bannerfish": ("massive", "finger", "staghorn", "fan", "table", "fire")}
++PECKED = "sponge", "softtree", "leather", "massive", "goniopora"
++INTRUDERS = "parrotfish", "surgeonfish", "wrasse", "angelfish", "bannerfish"
++FREE, OWNER, GRAZER, LODGER, SHOAL, LOOKER = range(6)
++RUSH_S = (240.0, 600.0)                     # GUESS: a colony rushes at somebody no more often than this
+ AT_EASE = brain.HOLD, brain.ROAM
+ HEADS = {"dascyllus": 1, "chromis": 4}      # how many heads a group has at most
+ NEAREST_M, FURTHEST_M = 1.1, 6.0            # from the glass: an animal further off is too small to be seen with its coral
+@@ -86,6 +93,12 @@
+         self.wary: dict[int, float] = {}
+         self.used: list[np.ndarray] = []                    # the heads that have been given away
+         self.lodged, self.lodged_in = np.zeros((0, 3)), []  # places under roofs that are taken, and the window of each group there
++        self.tours: dict[int, tuple] = {}                   # a looking group's corals, and the ways round them
++        self.tour = np.full((n, 4), -1)                     # which coral, where on the way round, which way, how far still to go
++        self.toured = np.full((n, 2), -1)
++        self.calm_until = np.full(max(self.c.n, 1), -np.inf)        # a colony that has just rushed at somebody lets the next one be
++        self.intruder = np.isin(w.cast.sp, [w.cast.by_name[s]["id"] for s in INTRUDERS])
++        self.at_home = np.isin(w.cast.sp, [w.cast.by_name["clownfish"]["id"]])     # in an anemone
+         self.wrasses = w.cast.slots("wrasse")
+         if not self.c.n:
+             return
+@@ -119,8 +132,27 @@
+             return self.dens[g]
+         if s["name"] in GRAZERS:
+             return self._beat(s, i)
++        if s["controller"] == "cleaner":
++            return self._station(i)
+         return None
+ 
++    def _station(self, i) -> np.ndarray | None:
++        """The cleaner's place: beside the top of a big coral that is easy to know again, with room before it for her clients."""
++        w, c, rng = self.w, self.c, self.rng
++        k = c.of("massive", "brain", "finger", "fire")
++        k = k[self.open[k] & (self.side[k] >= 0) & (c.R[k] > 0.22) & (c.top[k, 2] < -1.5)]
++        out = unit(self._to_eye(c.top[k]) * [1, 0, 1]) if len(k) else 0
++        at = c.top[k] + out * (0.6 * c.R[k])[:, None] + [0, 0.08, 0]
++        ok = w.terrain.distance(at + out * 0.3 + [0, 0.1, 0]) > 0.3 if len(k) else k
++        k, at = k[ok], at[ok]
++        ok = [all(np.linalg.norm(c.top[m] - c.top[u], axis=1).min() > 0.6 for u in self.used) for m in k]
++        k, at = k[ok], at[ok]
++        if not len(k):
++            return None
++        m = np.argmax(np.minimum(c.R[k], 0.5) / self.far[k] * rng.uniform(0.8, 1.2, len(k)))
++        self.used.append(k[m:m + 1])
++        return w.terrain.to_height(at[m] + rng.normal(0, 0.05, (len(i), 3)), 0.09, 5)
++
+     def _share(self, k: np.ndarray, worth: np.ndarray) -> np.ndarray:
+         """k from the best down, the windows taking turns: first the one that has had least."""
+         have = np.zeros(len(self.w.windows.sides) + 1)
+@@ -350,6 +382,13 @@
+                 if meals and len(np.unique(meals["head"])) >= 3:
+                     self.meals[g], self.role[i] = meals, GRAZER
+         self.owners = np.flatnonzero(self.role == OWNER)
++        for name, kinds in LOOKERS.items():
++            s = w.cast.by_name[name]
++            for g in np.unique(w.cast.group[w.cast.slots(name)]):
++                i = b.groups[g]
++                tours = self._ways_round(kinds, b.home[i[0]], s["range"], float(w.animals.L[i].max()))
++                if len(tours[0]) >= 2:
++                    self.tours[g], self.role[i] = tours, LOOKER
+         log.info("the corals: %d places, %d groups live by them", self.c.n, len(self.used) + len(self.meals))
+ 
+     # ------------------------------------------------------------------ decisions (brain.decide)
+@@ -360,7 +399,7 @@
+             return self._trail(i, s)
+         if r == FREE or self.w.night.dark[i] or not np.isinf(self.w.brain.guest_until[i]):
+             return False
+-        return {OWNER: self._owner, GRAZER: self._grazer, LODGER: self._lodger, SHOAL: self._shoal}[r](i, s)
++        return {OWNER: self._owner, GRAZER: self._grazer, LODGER: self._lodger, SHOAL: self._shoal, LOOKER: self._looker}[r](i, s)
+ 
+     # ---- the cloud and its coral
+     def owns(self, g: int) -> bool:
+@@ -410,6 +449,8 @@
+             self.visit[i] = False
+             b._hold(i, a.base[i].copy(), rng.uniform(1.5, 7), a.yaw[i] + rng.normal(0, 0.5))
+             return True
++        if s["name"] == "dascyllus" and b.mode[i] in AT_EASE and self._rush(i, s):
++            return True
+         if b.mode[i] in AT_EASE and self._passes_by(i):
+             return False
+         if b.mode[i] not in AT_EASE or b.peek[i] or rng.random() > (0.07 if s["name"] == "dascyllus" else 0.025):
+@@ -421,6 +462,36 @@
+         self.visit[i] = True
+         return True
+ 
++    def _rush(self, i, s) -> bool:
++        """Half a metre at a grazer that is at its coral, and back; the grazer moves on."""
++        w, b, a, rng = self.w, self.w.brain, self.w.animals, self.rng
++        near = w.near[i, :5]
++        near = near[self.intruder[near] & (w.near_d[i, :5] < 0.6)]
++        h = self.head_of[w.cast.group[i]][b.place[i]]
++        if not len(near) or self.calm_until[h] > w.t or w.school.shy[i] > 0.3:
++            return False
++        j = int(near[0])
++        if (a.steered[j] or a.asleep[j] or b.mode[j] in (brain.DIVE, brain.HIDE, brain.TO_CLIENT, brain.POSE) or j == b.client
++                or np.linalg.norm(a.base[j] - self.c.top[h]) > self.c.R[h] + 0.45):
++            return False
++        off = a.base[j] - a.base[i]
++        far = float(np.linalg.norm(off))
++        off = off / (far + 1e-6)
++        out = unit((a.base[j] - self.c.top[h]) * [1, 0, 1] + 0.4 * off)
++        for turn in (0.0, 0.7, -0.7, 1.4, -1.4):            # it goes the way that is clear, away from the coral
++            way = np.array([out[0] * math.cos(turn) - out[2] * math.sin(turn), 0.25, out[0] * math.sin(turn) + out[2] * math.cos(turn)])
++            to = b._inside(j, a.base[j] + way * (0.5 + 1.2 * a.L[j]))
++            if w.terrain.clear(a.base[j], to[None], 0.25 * a.L[j])[0]:
++                break
++        else:
++            return False
++        self.calm_until[h] = w.t + rng.uniform(*RUSH_S)
++        self.eating[j] = self.trail[j] = self.tour[j, 0] = -1
++        b.leader[j], b.has_then[j] = -1, False
++        b._go(j, to, 1.6 * w.cast.species[w.cast.sp[j]]["cruise"] * a.L[j], brain.MOVE)
++        b._go(i, a.base[i] + off * min(0.5, max(0.1, far - 0.4 * a.L[j])), 4.5 * a.L[i], brain.PICK)
++        return True
++
+     def grouper_out(self, i: int) -> None:
+         """A grouper comes out from under its table: the cloud next to it goes in."""
+         w, b, a = self.w, self.w.brain, self.w.animals
+@@ -617,58 +688,108 @@
+         self.trail[j] = -1
+         return False
+ 
+-    # ---- under a table
+-    def _shoal(self, i, s) -> bool:
+-        """A shoal at rest is never quite still: each slips a little forward, back or aside, and trims itself to the current (GUESS)."""
+-        w, b, a, rng, L = self.w, self.w.brain, self.w.animals, self.rng, self.w.animals.L[i]
+-        if b.mode[i] != brain.HOLD or b.peek[i] or rng.random() > 0.8 or a.alarm[i] > 0.1:
+-            return False                                    # now and then the brain's own: over to another place in the shoal
+-        spot = b._spot(i)
+-        to = spot + rng.normal(0, 1, 3) * [0.22 * L, 0.07 * L, 0.22 * L]
+-        if np.linalg.norm(a.base[i] - spot) > L or w.terrain.distance(to) < 0.33 * L + 0.02:
+-            return False
+-        b.offset[i] = 0.7 * b.offset[i] + rng.normal(0, 0.22)
+-        b._hold(i, to, rng.uniform(3, 10), b._upstream() + b.offset[i])
+-        return True
+-
+-    def _lodger(self, i, s) -> bool:
+-        w, b, a, rng, g = self.w, self.w.brain, self.w.animals, self.rng, self.w.cast.group[i]
+-        L, mode, beds = a.L[i], b.mode[i], self.beds[g]
+-        if mode == brain.DIVE:
+-            self.outside[i] = 0
+-            return False
+-        looks = self.looks.get(g, ())
+-        if self.outside[i] > 0:                             # out in front: a look one way, a look the other, and on or back
+-            if mode == brain.MOVE:
+-                self.grouper_out(i)
+-                b._hold(i, a.base[i].copy(), rng.uniform(3, 8), a.yaw[i] + rng.normal(0, 0.3))
+-                return True
+-            self.outside[i] -= 1
+-            if self.outside[i] == 1 and rng.random() < 0.7:
+-                b._hold(i, a.aim[i].copy(), rng.uniform(3, 9), a.face[i] + rng.choice([-1, 1]) * rng.uniform(0.6, 1.2))
+-                return True
+-            self.outside[i] = 0
+-        home = beds[self.bed[i]]
+-        off = float(np.linalg.norm(a.base[i] - home))
+-        if off < 0.35 * L + 0.05:
+-            if len(looks) and w.t > self.leaves[i]:
+-                for to in looks[rng.permutation(len(looks))[:5]]:
+-                    if b._way(i, to, s["cruise"] * L * rng.uniform(0.5, 0.75), brain.MOVE):
+-                        self.outside[i], self.leaves[i] = 2, w.t + rng.uniform(100, 260)
++    # ---- round a coral
++    def _ways_round(self, kinds, home, reach: float, L: float) -> tuple:
++        """(corals, eight places round each, which of them are free)."""
++        c, w = self.c, self.w
++        k = c.of(*kinds)
++        k = k[(c.R[k] > 0.16) & (c.H[k] > 0.18) & (np.hypot(*(c.at[k] - home)[:, [0, 2]].T) < 0.9 * reach) & (c.at[k, 2] < -0.9 - L)]
++        a = np.arange(8) * math.pi / 4
++        ring = np.stack([np.sin(a), 0 * a, np.cos(a)], -1)
++        at = (c.at[k] + c.up[k] * (0.6 * c.H[k])[:, None])[:, None] + ring * (c.R[k] + 0.4 * L + 0.10)[:, None, None]
++        at = w.terrain.to_height(at, np.maximum(w.terrain.distance(at), 0.45 * L), 3)
++        free = (w.terrain.distance(at) > 0.4 * L) & (at[..., 2] < -0.4 - 0.6 * L)
++        free &= np.linalg.norm(at - (c.at[k] + c.up[k] * (0.6 * c.H[k])[:, None])[:, None], axis=-1) < (c.R[k] + 0.8 * L + 0.3)[:, None]
++        seen = w.windows.shows(at.reshape(-1, 3), w.terrain).reshape(free.shape) if len(k) else free
++        ok = (free.sum(1) >= 5) & (seen.sum(1) >= 2)
++        return k[ok], at[ok], free[ok]
++
++    def _looker(self, i, s) -> bool:
++        w, b, a, rng, mode, L = self.w, self.w.brain, self.w.animals, self.rng, self.w.brain.mode[i], self.w.animals.L[i]
++        corals, ring, free = self.tours[w.cast.group[i]]
++        m, p, way, left = self.tour[i]
++        if mode in (brain.DIVE, brain.HIDE) or b.leader[i] >= 0:
++            self.tour[i, 0] = -1
++            return False
++        if m < 0:
++            if mode not in (brain.MOVE, brain.HOLD, brain.ROAM) or rng.random() > 0.4:
++                return False
++            d = np.linalg.norm(ring.mean(1) - a.base[i], axis=1)
++            for m in np.argsort(d + rng.uniform(0, 1.2, len(d)) + 9 * np.isin(np.arange(len(d)), self.toured[i]))[:3]:
++                for p in np.argsort(np.linalg.norm(ring[m] - a.base[i], axis=1))[:3]:
++                    if free[m, p] and b._way(i, ring[m, p], s["cruise"] * L * rng.uniform(0.7, 1.1), brain.MOVE):
++                        self.tour[i] = m, p, rng.choice([-1, 1]), rng.integers(4, 10)
++                        self.toured[i] = m, self.toured[i, 0]
++                        self._bring(i, s)
+                         return True
+-            others = [self.bed[j] for j in b.groups[g] if j != i]
+-            free = [m for m in range(len(beds)) if m != self.bed[i] and m not in others]
+-            if mode == brain.HOLD and free and rng.random() < 0.22:             # it shuffles along
+-                self.bed[i] = rng.choice(free)
+-                home = beds[self.bed[i]]
+-            else:
+-                face = b._upstream() + rng.normal(0, 0.35) if mode == brain.MOVE or rng.random() < 0.3 else a.face[i] + rng.normal(0, 0.12)
+-                b._hold(i, home.copy(), rng.uniform(*s["rest"]) + 4, face)
++            return False
++        h = corals[m]
++        if mode == brain.TO_FEED:
++            b._hold(i, b.then[i], rng.uniform(0.4, 0.9), a.face[i], brain.FEED, a.tilt[i], reach=1.0)
++            return True
++        if mode == brain.FEED:
++            b.bites[i] -= 1
++            if b.bites[i] > 0:
++                a.flick(i, rng.choice([-1.0, 1.0]))
++                b._hold(i, b.then[i] - 0.12 * L * (b.bites[i] % 2) * heading(np.array(a.face[i]), np.array(a.tilt[i])), rng.uniform(0.5, 1.2), a.face[i], brain.FEED, a.tilt[i], reach=1.0)
+                 return True
+-        if b._way(i, home, s["cruise"] * L * rng.uniform(0.45, 0.8), brain.MOVE):
++        elif mode == brain.MOVE and rng.random() < 0.45:        # it stops, and looks in
++            to = self.c.at[h] + self.c.up[h] * self.c.H[h] * rng.uniform(0.3, 0.7) - a.base[i]
++            b._hold(i, a.base[i].copy(), rng.uniform(1.2, 4.0), math.atan2(to[0], -to[2]) + rng.normal(0, 0.12))
+             return True
++        elif mode == brain.HOLD and s["name"] == "angelfish" and self.c.kind[h] in PECKED and rng.random() < 0.6 and self._peck(i, h):
++            return True
++        for step in (1, 2, -1):                             # on round it, or back if that is shut
++            q = (p + step * way) % 8
++            if left > 0 and free[m, q] and w.terrain.clear(a.base[i], ring[m, q][None], 0.28 * L)[0]:
++                b._go(i, ring[m, q].copy(), s["cruise"] * L * rng.uniform(0.6, 0.95), brain.MOVE)
++                self.tour[i] = m, q, way if step > 0 else -way, left - 1
++                self._bring(i, s)
++                return True
++        self.tour[i, 0] = -1
+         return False
+ 
++    def _bring(self, i, s) -> None:
++        """Its mate comes along."""
++        b, w = self.w.brain, self.w
++        for j in b.groups[w.cast.group[i]]:
++            if j != i and b.mode[j] in (brain.HOLD, brain.MOVE, brain.ROAM) and self.rng.random() < s["together"] and b.leader[i] != j and self.tour[j, 0] < 0:
++                b.leader[j] = i
++                b.until[j] = min(b.until[j], w.t + self.rng.uniform(0.3, 1.5))
++
++    def _peck(self, i, h) -> bool:
++        w, b, a, c, L = self.w, self.w.brain, self.w.animals, self.c, self.w.animals.L[i]
++        low = float(np.clip((a.base[i] - c.at[h]) @ c.up[h] / c.H[h], 0.3, 0.8))
++        out = unit((a.base[i] - c.at[h]) * [1, 0, 1])
++        mouth = c.at[h] + c.up[h] * low * c.H[h] + out * 0.93 * c.R[h] * math.sqrt(max(0.1, 1 - ((low - 0.45) / 0.57) ** 2))
++        for _ in range(6):                                  # out along the way it came, clear of the rest
++            if w.terrain.distance(mouth) > 0.05 * L + 0.005:
++                break
++            mouth = mouth + 0.03 * out
++        to = mouth - a.base[i]
++        face, tilt = math.atan2(to[0], -to[2]), float(np.clip(math.atan2(to[1], math.hypot(to[0], to[2])), -0.6, 0.4))
++        at = mouth - 0.47 * L * heading(np.array(face), np.array(tilt))
++        if w.terrain.distance(at) < 0.22 * L or not w.terrain.clear(a.base[i], at[None], 0.15 * L)[0]:
++            return False
++        b._go(i, at, 0.7 * L, brain.TO_FEED)
++        a.face[i], a.tilt[i], b.then[i], b.bites[i] = face, tilt, at, self.rng.integers(2, 5)
++        return True
++
++    # ---- anemones
++    def keep_off(self, i: int, p: np.ndarray) -> np.ndarray:
++        """A goal of i's, moved out of any anemone's tentacles; clownfish go where they like."""
++        an = getattr(self.w, "anemones", None)
++        if an is None or not an.n or not self.c.n or self.at_home[i]:
++            return p
++        off = p - (an.foot + an.up * 0.8 * an.R[:, None])
++        d = np.linalg.norm(off, axis=1)
++        least = 1.25 * an.R + 0.4 * self.w.animals.L[i]
++        m = int(np.argmin(d - least))
++        if d[m] >= least[m]:
++            return p
++        p = p + (off[m] / (d[m] + 1e-6) + an.up[m] * 0.3) * (least[m] - d[m])
++        return self.w.terrain.to_height(p[None], max(0.4 * self.w.animals.L[i], float(self.w.terrain.distance(p))), 3)[0]
++
+ 
+ def unit(v):
+     v = np.asarray(v, float)

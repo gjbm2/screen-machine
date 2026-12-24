@@ -11,7 +11,7 @@ What and why: `reef-life-draft.md`. Nothing is timed for the viewer: a colony go
 
 ## Done / next
 - [x] 4 feature tests pass
-- [x] ten shark passes (seeds 1 and 2): six drops, 0 to 2 a pass, out again after 53 to 91 s; the shark in the picture in 5, and in the sixth about a second later
+- [ ] count of drops with `tools/drops.py` on the latest version. The version before it dropped a colony 11 s before its shark came into the picture (distance was judged to the nearest straggling fish; now to the coral, body to coral top)
 - [ ] world, night and anemone tests on the new reef, [ ] clips of both windows (an earlier version watched: the drop, the grazing, the grouper's look and the snappers looked right; humbugs lowered since)
 - [ ] measure.py before/after, [ ] 4 to 6: `test_features_more.py`, clip, patch, [ ] animals list
 

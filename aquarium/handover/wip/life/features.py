@@ -31,7 +31,7 @@ HEADS = {"dascyllus": 1, "chromis": 4}      # how many heads a group has at most
 NEAREST_M, FURTHEST_M = 1.1, 6.0            # from the glass: an animal further off is too small to be seen with its coral
 FIRST_OUT_S, ALL_OUT_S = (14.0, 26.0), (45.0, 100.0)        # after the danger has gone: until the first shows, and from first to last
 AGAIN_S = 600.0                             # the grouper frightens the same colony no more often than this
-WARY = 0.5, 1.4                             # GUESS: how near a passing hunter may come, in reaction distances: each colony its own, new after each pass
+WARY = 0.5, 1.3                             # GUESS: how near its corals a passing hunter may come, in reaction distances: each colony its own, new after each pass
 CRUISING, CHARGE_M_S = 0.4, 1.2             # a colony's reaction distance to a hunter that only cruises by: damselfish did not start at all from a
                                             # predator's cruising speed, only from its attack (reef-life.md)
 log = logging.getLogger("aquarium.world")
@@ -426,7 +426,7 @@ class Features:
         w, b, a = self.w, self.w.brain, self.w.animals
         for g, heads in self.head_of.items():
             h = heads[0]
-            if self.scared[h] + AGAIN_S > w.t or not self._seen_from(h, i):
+            if self.scared[h] + AGAIN_S > w.t or self._far(g, i) == np.inf:
                 continue
             k = b.groups[g]
             off = np.linalg.norm(a.base[k] - a.base[i], axis=1)
@@ -434,16 +434,21 @@ class Features:
                 self.scared[h] = w.t
                 return self._drop(k[off < 1.7], i)
 
-    def _seen_from(self, h: int, j: int) -> bool:
-        """Whether those over colony h can see animal j: no rock between them."""
-        return bool(self.w.terrain.clear(self.c.top[h] + [0, 0.15, 0], self.w.animals.base[j][None], 0.02, 12)[0])
+    def _far(self, g: int, j: int) -> float:
+        """Metres from animal j, nose to tail, to the nearest coral of cloud g; inf if there is rock between them."""
+        a = self.w.animals
+        body = a.base[j] + np.array([0.45, 0.0, -0.4])[:, None] * a.L[j] * heading(a.yaw[j], a.pitch[j])
+        tops = self.c.top[np.unique(self.head_of[g])] + [0, 0.15, 0]
+        d = np.linalg.norm(tops[:, None] - body, axis=-1)
+        h, m = np.unravel_index(np.argmin(d), d.shape)
+        return float(d[h, m]) if self.w.terrain.clear(tops[h], body[m][None], 0.02, 12)[0] else np.inf
 
     def _passes_by(self, i: int) -> bool:
         """Something big goes by: when it comes nearer than this colony likes, all of it goes in."""
         w, g = self.w, self.w.cast.group[i]
         k, h, big = w.brain.groups[g], self.head_of[g][0], w.school.hunter[i]
-        if (w.school.close[i] * self.much > self.wary[g] or w.school.mild[big] or self.scared[h] + AGAIN_S > w.t
-                or w.night.abed[k].any() or not self._seen_from(h, big)):
+        if (w.school.close[i] > 2 * WARY[1] / self.much or w.school.mild[big] or self.scared[h] + AGAIN_S > w.t
+                or w.night.abed[k].any() or self._far(g, big) > self.wary[g] * self.react[i]):
             return False
         self.scared[h], self.wary[g] = w.t, self.rng.uniform(*WARY)
         self._drop(k, big)

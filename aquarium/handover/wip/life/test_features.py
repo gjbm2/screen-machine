@@ -123,14 +123,15 @@ def test_a_colony_goes_in_for_a_hunter_that_comes_nearer_than_it_likes(reef):
     a.active[j], a.v[j] = True, 0.65
     f.watch()                                                # a shark that only cruises by: they don't start until it is close
     assert np.allclose(s.react[k], features.CRUISING * react[k]) and np.allclose(np.delete(s.react, f.owners), np.delete(react, f.owners))
-    s.hunter[:], w.t, f.wary[g] = j, 1000.0, 1.0
-    a.base[j] = f.c.top[h] + [0, 0.8, 0]
-    s.close[:] = 1.1 / features.CRUISING
+    s.hunter[:], s.close[:], w.t = j, 1.5, 1000.0
+    a.yaw[j], a.pitch[j], f.wary[g] = 0.0, 0.0, 1.0
+    top, near = f.c.top[h] + [0, 0.15, 0], react[i]
+    a.base[j] = top + [0, 1.1 * near, 0]                     # a little too far off for this colony to mind
     assert not f._passes_by(i) and np.isinf(s.bolt_at).all()
-    s.close[:] = 0.9 / features.CRUISING
-    a.base[j] = f.c.top[h] - [0, 4.0, 0]                     # near, but there is rock between them
+    a.base[j] = top - [0, 3.0, 0]                            # there is rock between them
+    f.wary[g] = 9.0
     assert not f._passes_by(i)
-    a.base[j] = f.c.top[h] + [0, 0.8, 0]
+    a.base[j], f.wary[g] = top + [0, 0.9 * near, 0], 1.0
     assert f._passes_by(i) and np.isfinite(s.bolt_at[k]).all() and np.isinf(np.delete(s.bolt_at, k)).all()
     assert not f._passes_by(i)                               # it has seen this one off; not again for a while
     a.v[j] = 2.0                                             # a charge
