@@ -90,12 +90,12 @@ NET = "ow.caustic(SeaCaustic, SeaCausticSampler, SeaSlope, SeaSlopeSampler, WP *
 
 # The skin's numbers as the scene's material has them: two parameters, so that level(look=...) can try others without a shader being compiled. The values are the export's
 LOOK = {"Look": ("OF_CURVE", "OF_TILT", "OF_SILVER", "OF_EDGE"), "Shine": ("OF_SHARE", "OF_RIPPLE", "OF_DARK", "OF_WHITE"),
-        "Follow": ("OF_BACK0", "OF_BACK1", "OF_BESIDE0", "OF_BESIDE1")}      # Follow: where the second and third fish of a shoal's mesh swim (open_ocean_fish_follow.hlsl)
+        "Edge": ("OF_RIM", "OF_LOBE", "OF_OVER"), "Follow": ("OF_BACK0", "OF_BACK1", "OF_BESIDE0", "OF_BESIDE1")}      # Follow: where the second and third fish of a shoal's mesh swim (open_ocean_fish_follow.hlsl)
 SHOAL_CM = 50.0                 # and how far that may take them
 
 
 def look_of(changed=None):
-    n = {**spec()["numbers"], **(changed or {})}
+    n = {"OF_RIM": .75, "OF_LOBE": 0.0, "OF_OVER": 0.0, **spec()["numbers"], **(changed or {})}
     return {k: tuple(n[x] for x in names) for k, names in LOOK.items()}
 
 
@@ -126,12 +126,20 @@ def graph(name, **props):
         aq_lib.MAT = was
 
 
-def sardine(numbers=None, name=FISH, water=None, tape=False):
+def sardine(numbers=None, name=FISH, water=None, tape=False, home=""):
     """The fish's one material, unlit and opaque, without a texture. `water`: the scene's aq_open_water.Water: then the material is made in that scene's own
     folder (M_<Scene><name>) and the flanks mirror that sea. Without one, the trial's own light (`numbers`: other OO_ numbers for it).
     tape: the fish are where the recording has them, not where their instances are (`recorded`)."""
     props = dict(shading_model=SM.MSM_UNLIT, two_sided=True, used_with_instanced_static_meshes=True, used_with_nanite=water is None)      # Nanite: only in the trial
-    g = water.S.graph(name, **props) if water else graph(name, **props)
+    if water:                                                    # home: a folder of the scene's, for a trial that must not write over what is live
+        sc, was = water.S, water.S.folder
+        sc.folder = was + home
+        try:
+            g = sc.graph(name, **props)
+        finally:
+            sc.folder = was
+    else:
+        g = graph(name, **props)
     own = lambda i: g.once("PerInstanceCustomData", data_index=i, const_default_value=0.0)      # noqa: E731
 
     def pair(i):
@@ -277,9 +285,10 @@ def _render(out_dir, width, height, frames, warmup, percent, cvars, before=None,
     """at: the level. drive: a function of the sequence, for tracks of its own."""
     if not is_open().startswith(at + "."):
         les().load_level(at)
-    if eal.does_asset_exist(OWN + "/" + SEQ):
-        eal.delete_asset(OWN + "/" + SEQ)
-    seq = tools.create_asset(SEQ, OWN, unreal.LevelSequence, unreal.LevelSequenceFactoryNew())
+    home = OWN + "/Trial"                                        # nothing that is only for a film stands beside what the live level uses
+    if eal.does_asset_exist(home + "/" + SEQ):
+        eal.delete_asset(home + "/" + SEQ)
+    seq = tools.create_asset(SEQ, home, unreal.LevelSequence, unreal.LevelSequenceFactoryNew())
     seq.set_display_rate(unreal.FrameRate(fps, 1))
     seq.set_playback_start(0)
     seq.set_playback_end(frames)
@@ -296,7 +305,7 @@ def _render(out_dir, width, height, frames, warmup, percent, cvars, before=None,
     for j in list(q.get_jobs()):
         q.delete_job(j)
     job = q.allocate_new_job(unreal.MoviePipelineExecutorJob)
-    setp(job, map=unreal.SoftObjectPath("%s.%s" % (at, at.rsplit("/", 1)[-1])), sequence=unreal.SoftObjectPath("%s/%s.%s" % (OWN, SEQ, SEQ)), job_name="open ocean")
+    setp(job, map=unreal.SoftObjectPath("%s.%s" % (at, at.rsplit("/", 1)[-1])), sequence=unreal.SoftObjectPath("%s/%s.%s" % (home, SEQ, SEQ)), job_name="open ocean")
     cfg = job.get_configuration()
     setp(cfg.find_or_add_setting_by_class(unreal.MoviePipelineOutputSetting), output_directory=unreal.DirectoryPath(out_dir),
          output_resolution=unreal.IntPoint(width, height), file_name_format="{frame_number}", use_custom_frame_rate=True,
@@ -570,6 +579,57 @@ def level(screen="south-screen", animals="none", look=None, many=1):
                 n += c.get_instance_count()
         log("open ocean:", n, "sardines of the world,", many, "drawn for each")
         les().save_current_level()
+
+
+ROOM_CM = 64.0                     # a follower swims up to so far from its instance. The engine must know it, or it drops a fish at the picture's edge while a follower still shows
+
+
+def lean(mesh="SM_OpenOcean_Shoal5", many=5, at=(5.0, 9.0), home="/Trial", name=None, skin=None, look=None, room_cm=None):
+    """The same school with its levels of detail at work. The engine picks a fish's level by the size of its box, WIDENED by the furthest its material may move a point
+    (PrimitiveSceneProxy.cpp, PadInstanceLocalBounds): 64 cm made a sardine count as over a metre, and all 45,000 were drawn at their finest (24 Dec, 23:22). So the room is
+    the mesh's own bounds here, which the engine's two halves agree on, the material sets no limit of its own (0: neither clamped nor widened), and the sizes at which the
+    level changes are those of the wide box. at: metres from the eye where the middle and the far level begin. A copy: the mesh that is live is not touched."""
+    name, folder = name or mesh + "Lean", OWN + home
+    if not eal.does_asset_exist(folder + "/" + name) and not eal.duplicate_asset(OWN + "/" + mesh, folder + "/" + name):
+        return log("FAILED open ocean: no copy of", mesh)
+    sm, ed = eal.load_asset(folder + "/" + name), unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+    room = unreal.Vector(*[room_cm or ROOM_CM] * 3)      # room_cm: for a recording, whose fish are drawn metres from their instances
+    setp(sm, positive_bounds_extension=room, negative_bounds_extension=room)
+    e = sm.get_bounds().box_extent
+    corner = (e.x ** 2 + e.y ** 2 + e.z ** 2) ** .5 / 100
+    sizes = [8.0] + [TALL * corner / m for m in at]              # the nearest is without limit; 8 is the most the card's own number holds
+    if not ed.set_lod_screen_sizes(sm, sizes):
+        log("FAILED open ocean: screen sizes of", name)
+    import aq_lib
+    mi = aq_lib.instance("MI_" + name[3:], eal.load_asset(skin or S.path("M_OpenOcean_Sardine")), {"Crowd": crowd(many)}, look_of(look), path=folder)
+    o = mi.get_editor_property("base_property_overrides")
+    setp(o, override_max_world_position_offset_displacement=True, max_world_position_offset_displacement=0.0)
+    setp(mi, base_property_overrides=o)
+    unreal.MaterialEditingLibrary.update_material_instance(mi)
+    save(mi)
+    sm.set_material(0, mi)
+    save(sm)
+    log("open ocean:", name, "box", [round(x) for x in (e.x, e.y, e.z)], "corner %.2f m" % corner, "levels from", at, "m: sizes", [round(x, 3) for x in ed.get_lod_screen_sizes(sm)],
+        "; its material may move a point", mi.get_editor_property("base_property_overrides").get_editor_property("max_world_position_offset_displacement"), "cm (0: no limit)")
+    if corner < 1.0 or [round(x, 2) for x in ed.get_lod_screen_sizes(sm)[:3]] != [round(x, 2) for x in sizes]:
+        log("FAILED open ocean:", name, "has not taken its bounds or its sizes")
+
+
+TALL = 2.37 * 1.04                 # how large one metre is at one metre: the windows' own projection (glass distance over half its height), and a sardine's middle scale
+
+
+def swap(name):
+    """The school of the level that is open (a posed one) drawn with a mesh of the trial folder, in that mesh's own material."""
+    n = 0
+    for a in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
+        c = a.get_component_by_class(unreal.InstancedStaticMeshComponent)
+        if c and any(w in c.get_editor_property("static_mesh").get_name() for w in ("Sardine", "_Shoal")):
+            sm = eal.load_asset(OWN + "/Trial/" + name)
+            c.set_static_mesh(sm)
+            c.set_material(0, sm.get_material(0))
+            n += c.get_instance_count()
+    les().save_current_level()
+    log("open ocean:", n, "sardines of the world wear", name) if n else log("FAILED open ocean: no sardines to dress")
 
 
 def crowd(many):

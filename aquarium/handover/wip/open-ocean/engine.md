@@ -113,3 +113,64 @@ Scripts and pictures of mine: `/tmp/claude-1000/s/881950641706/scratchpad/ocean-
 ## READY FOR A FIRST PUBLISH, 24 Dec, 22:55
 
 The list is `publish.md`; copy now: `publish --only Content/Aquarium/OpenOcean`. Known and not mended: the world's step passes its 6 ms limit only mostly; two windows on the RTX 4060 not measured; "Missing cached shadermap" to be looked for at the first start; specks deep in the crowd at 60 %; steep fish at the top (the world's); nobody has seen it live.
+
+# The second version (from 23:01, after the first went live)
+
+Nothing here touches what is live: trials are saved in `OpenOcean/Trial` and under new names; `exhibits/open-ocean.yaml`, `scene/open-ocean.json` and the world are not edited in place.
+
+- 23:10. **Ragged edges: our own film shows them as much as live does, and it is a film at 30, not 60.** The recording has 30 pictures a second (`open_ocean_engine.RATE`) and `clip()` plays one a picture, so `ocean_clip3` takes the same step between pictures as live. Measured by single stray pixels
+  (`engine-scripts/crumbs.py`: each pixel against the middle of its 3 x 3, as a share of the contrast, in the tiles with the school): live left 5.8 and 6.0 %, live right 4.7; `ocean_clip3` 5.2, 5.8, 6.8. The live pictures went through the video coder, which takes some away. So the longer step is not what makes live worse than the film.
+  Not better at 100 % drawn either (`ocean_clip2`, 1920x1080: 7.2 %). Fish meshes: 221 triangles near, 48 from 5 m, 14 from 9 m.
+- 23:15. **First eight trials**, the same second of the recording (from frame 150), 2560x1440, P4000, **read on a shared machine**; `engine-scripts/{try.sh,results.py,truth.py}`. "Off the truth": the distance from the same pictures drawn at 200 %, as a share of the school's contrast.
+  | trial | card, ms | base pass | velocities | upscaler | off the truth |
+  |---|---|---|---|---|---|
+  | as live (60 %, TSR, AA 2), first and last of the batch | 26.2, 26.2 | 6.3 | 4.9 | 5.2 | 35 % |
+  | the older upscaler (TAAU) | 21.8 | 6.3 | 4.9 | .8 | 51 %, softer |
+  | TSR with a longer memory (16) | 26.2 | 6.3 | 4.9 | 5.2 | 35 % |
+  | **every fish at 14 triangles** (`r.ForceLOD 2`) | **16.8** | **1.2** | **.6** | 5.2 | 58 % (other outlines, so not a fair number) |
+  | the truth: 200 % | 99.9 | 11.0 | 6.3 | 44.8 | 0 |
+  Motion blur did not switch on in the film (the same time and distance as without), so it is **not tried yet**.
+  **What it says:** no setting of the upscaler mends the edges; more points in each picture does (at 200 % they are clean). Almost all of the fish's cost is their shapes, not their points. So: fewer triangles, and what that saves spent on more points with a cheaper smoother.
+- The far mesh is seen close to: angular and slimmer on the nearest fish, not to be told in the crowd.
+- 23:19. **Second eight**, the same way (last run of the batch as live: 26.3 ms, 35 %). "Flicker": how far the change from one picture to the next is from the truth's own, in the school.
+  | trial | card, ms | off the truth | flicker |
+  |---|---|---|---|
+  | as live (60 %, TSR) | 26.2 | 35 % | 9.5 |
+  | every fish at 221 triangles / at 48 | **26.2** / 18.5 | 35 / 38 % | |
+  | 100 %, TSR | 39.1 | 22 % | 6.0 |
+  | 100 %, TAA | 28.5 | 39 % | 10.1 |
+  | **100 %, FXAA** (`r.AntiAliasingMethod 1`) | **27.6** | **19 %** | **5.2** |
+  | 140 %, FXAA / none | 37.6 / 36.9 | 18 / 20 % | 4.7 / 5.3 |
+  **100 % with FXAA is the cure for the edges**, seen in crops: clean outlines, no crumbs. 140 % is hardly better, and the service caps a scene at 100 %.
+  **As we film it, the far levels of the fish are never used:** forcing the finest costs exactly what the plain run costs. Being checked with the fish placed as live places them (`batch3.sh`): the film's material lets a fish move metres from its instance, which may be the reason.
+- 23:30. **Why every fish is drawn at 221 triangles, live too as far as the source says** (`ov2_posed*`: fish placed as live places them: 23.9 ms, the finest forced 23.8, 48 triangles forced 17.6, again 23.9; not measured in the live session itself).
+  The card picks a fish's level by its box, and the engine first widens that box by the furthest its material may move a point (PrimitiveSceneProxy.cpp, `PadInstanceLocalBounds`). For the mesh of five that is 64 cm: a sardine counts as over a metre, and the switches at 5 and 9 m move out to 36 and 65 m (worked out: 2.37 x 1.18 m over .0774 and .043).
+  The mesh of one (14 cm) was only half right too: its switches lay near 10 and 18 m, not at 5 and 9. **This goes for every small animal on the platform whose material moves far.**
+  The cure tried, `aq_open_ocean.lean()`: the room is the mesh's own bounds, the material sets no limit (0: neither clamped nor widened, MaterialTemplate.ush), the switching sizes are the wide box's. Trial assets: `Trial/SM_OpenOcean_Shoal5Lean`, `Trial/MI_OpenOcean_Shoal5Lean`.
+- **Leaving followers out where the crowd hides them** (`seen.py`, moments b, c, d, both TVs): 58 to 79 % of the drawn fish show nothing at all, 74 to 85 % under five points. But nothing the shader knows tells which: by the light from above 70 to 89 % are hidden whatever it says; only how deep they stand behind the ball's near side does. Not done; with the levels at work a hidden fish costs little.
+- 23:30. **The levels at work: old and new in turns** (`batch4.sh`, fish placed as live, one window of 2560x1440, P4000, read on a shared machine; new, old, new):
+  | | old mesh | lean mesh |
+  |---|---|---|
+  | as live (60 %, TSR, AA 2) | 23.8 ms | **19.3, 19.4 ms** |
+  | 100 %, FXAA | 25.4 ms | **20.7, 20.7 ms** |
+  Base pass 4.8 to 2.7, velocities 4.3 to 1.9 (as live). Side by side in crops at 100 % the two schools cannot be told apart. **So the cure of the edges and that of the levels together cost 20.7 where today's picture costs 23.8.**
+- 23:30. At 100 % a fault of mine shows that the old upscaler hid: rows of dark beads along bright flanks. My first guess, **wrong** (see 23:34): the skin's own soft last pixel. Tried without it (`OF_RIM` 0), and with a tail whose two lobes see much the same light (`OF_LOBE`; one was white and the other black). Both are numbers of the material now, and the defaults are what is live.
+- 23:34. `batch5.sh`, one window, 100 %, FXAA, P4000, read on a shared machine: without the soft last pixel 20.8 ms, and with an evener tail 20.7 and 20.7, **the picture the same both times**: the beads are not the soft pixel, they are the dark back, thinner than a pixel where one sees a fish from the side; and `OF_LOBE` did nothing, because the direction it shortens is brought back to full length.
+  **The far levels from 4 and 6.5 m** in place of 5 and 9: **18.8 ms**, no difference to be seen in the crops.
+  Being tried: the back's edge spread over a pixel's width (`OF_OVER`), and a tail lit as a flat sheet that faces the eye.
+- 23:43. **The mended skin** (`ov2_e`, `ov2_clip`): the tail is one fin again (it had a white and a black lobe), the dotted backs are mostly gone. 18.8 ms, as before the mending.
+  **The film `ov2_clip`**: the same 10 s at 30 pictures a second as `ocean_clip3`, whole and in three pictures in a row (162 to 164) beside it: clean edges that stay clean from picture to picture. Nothing pops: the change from picture to picture rises and falls with the old film's (.997), the greatest step against its neighbours 1.02 (old 1.03).
+  The film's fish are drawn metres from their instances, so its levels are chosen by where a fish is on average, not where it is: the levels' switching in movement has not been seen as live will do it.
+- **In turns through the south window, moment b** (`batch7.sh`, one window, P4000, read on a shared machine): old 22.7, new 16.8, old 22.7, new 16.9 ms. North window, moment c: old 23.8, new 18.8.
+
+## The second version, ready to hand over, 24 Dec, 23:43
+
+What changes, all of it (drafts in `second/`; nothing live has been touched):
+1. `aquarium/scene/open-ocean.json`: the sardine's `mesh` is `/Game/Aquarium/OpenOcean/Trial/SM_OpenOcean_LeanE`, its `wpo_cm` 0 (its material sets no limit, so the plug-in must not ask for one). Nothing else.
+2. `aquarium/exhibits/open-ocean.yaml`: `lines: 1440`, `render: {r.AntiAliasingMethod: 1}` in place of 864 and `sg.AntiAliasingQuality: 2`.
+3. Unreal: `publish --only Content/Aquarium/OpenOcean`. New there: `Trial/SM_OpenOcean_LeanE`, `Trial/MI_OpenOcean_LeanE`, `Trial/M_OpenOcean_Sardine2`. The level, the live mesh and its material are as they were, so going back is the two files alone.
+   From here on I write nothing over these three.
+**Copy first, then the two files:** with the files alone the engine finds no mesh.
+Not known: two windows on the RTX 4060; the look and the time live. A screen that shows the scene alone is 3840x2160: there 1440 lines are two thirds, and this smoother only stretches them, so it will be softer than on two screens (not seen).
+- 23:46. **Tests of the drafts in a copy of the tree** (exhibits, still driver, school, common scene tests): 26 pass, 1 fails: the world's cost, 6.35 ms and its limit is 6.0. The same test in turns with the live scene file and the new one: live 4.84, 5.46, 5.25 ms, new 4.87, 5.94, 5.55 ms. Read on a shared machine.
+- The film of the second version is the card `review/open-ocean-3-engine`.

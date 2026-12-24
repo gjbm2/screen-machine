@@ -5,7 +5,7 @@
 float h = Skin.y * 2 - 1, across = Skin.z * 2 - 1, own = frac(Seed * 7.31) - 0.5;
 // the plates that make the silver stand upright inside a rounded side: the mirror is flatter than the fish
 float3 plane = normalize(Side * (across < 0 ? -1 : 1) + Up * (h * @OF_CURVE@ + own * @OF_TILT@));
-float3 round_ = normalize(Side * across * 1.8 + Up * h + V * 0.001);      // the last: at the middle of a fin there is no outwards
+float3 round_ = normalize(Side * (across * 1.8 + @OF_LOBE@ * Skin.w * (dot(V, Side) < 0 ? -1 : 1)) + Up * h * (1 - @OF_LOBE@ * Skin.w) + V * 0.001);      // the last: at the middle of a fin there is no outwards. A tail is one sheet, not a round body: its two lobes see much the same light
 float3 r = reflect(-V, plane);
 // a fish seen from its end is a mirror at a glancing angle: it gives back nearly all of the water behind it, which its school keeps no light off unless it is deep inside
 float end = pow(1 - abs(dot(V, plane)), 3), Keeps = Shade * lerp(1, smoothstep(0.25, 0.85, Shade), end);
@@ -15,7 +15,8 @@ float3 silver = FISH_ROOM(r) * below * lerp(@OF_SILVER@ * (0.85 + 0.30 * Seed), 
 silver = lerp(silver, dot(silver, float3(0.2126, 0.7152, 0.0722)) * float3(1.10, 0.98, 0.92), @OF_WHITE@ * smoothstep(0.20, 0.75, r.z));
 float3 dull = FISH_FALLS(round_) * (1 - Shade * (0.55 + 0.45 * round_.z));
 // the dark back with its edge a third of the way down, the pale belly, the dusky snout
-float back = smoothstep(@OF_EDGE@ - 0.10, @OF_EDGE@ + 0.14, h + 0.5 * saturate(0.10 - Skin.x) * 4), belly = smoothstep(-0.62, -0.95, h);
+float over = @OF_OVER@ * min(fwidth(h), 1.2);      // how much of the body one pixel takes in from top to bottom: the back's edge is spread over it, or a back thinner than a pixel is a row of dots
+float back = smoothstep(@OF_EDGE@ - 0.10 - over, @OF_EDGE@ + 0.14 + over, h + 0.5 * saturate(0.10 - Skin.x) * 4), belly = smoothstep(-0.62, -0.95, h);
 float3 c = lerp(silver, dull * float3(@OF_BELLY@), belly * 0.7);
 c = lerp(c, dull * float3(@OF_BACK@), back);
 // the marks of the few that come close: the eye in its pale ring, the gill cover's edge, the row of dark spots along the upper side
@@ -28,8 +29,8 @@ c *= 1 - close * step(0, nth) * step(nth, 8) * saturate(1.3 * dark - 0.1) * 0.7 
 // fins let a little of the water behind through; the rest is rays, dusky as the back. (More of the water, and inside a school each tail was a hole with the sea in it.)
 float3 fin = (FISH_BEHIND(-V) * 0.26 + dull * float3(0.07, 0.13, 0.14)) * (1 - 0.6 * Shade) * (0.86 + 0.14 * sin(h * 38));
 c = lerp(c, fin, Skin.w);
-// the last pixel of a flank is part fish, part what lies behind it: said here, for where one fish has just swum clear of another the engine has no earlier pictures to mix
+// (0 where every pixel is drawn: fwidth works in twos, and leaves a dotted line.) the last pixel of a flank is part fish, part what lies behind it: said here, for where one fish has just swum clear of another the engine has no earlier pictures to mix
 float3 aside = V - cross(Side, Up) * dot(V, cross(Side, Up));
 float rim = abs(dot(round_, aside)) / max(length(aside), 0.3);
-c = lerp(c, FISH_BEHIND(-V) * 0.8 * (1 - 0.8 * Keeps), 0.75 * (1 - Skin.w) * (1 - saturate(rim / max(1.5 * fwidth(rim), 1e-4))));
+c = lerp(c, FISH_BEHIND(-V) * 0.8 * (1 - 0.8 * Keeps), @OF_RIM@ * (1 - Skin.w) * (1 - saturate(rim / max(1.5 * fwidth(rim), 1e-4))));
 return FISH_SEEN(c, -V, Path);

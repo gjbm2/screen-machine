@@ -1,0 +1,10 @@
+A="'sg.AntiAliasingQuality': 2"; B="'r.MotionBlurQuality': 3, 'r.MotionBlur.Amount': 0.5"
+t() { bash /tmp/claude-1000/s/881950641706/scratchpad/ocean-engine/try.sh "$@"; }
+t ov2_base 60 "$A"
+t ov2_taau 60 "$A, 'r.AntiAliasingMethod': 2"
+t ov2_blur 60 "$A, $B"
+t ov2_lod 60 "$A, 'r.ForceLOD': 2"
+t ov2_taaublur 60 "$A, 'r.AntiAliasingMethod': 2, $B"
+t ov2_hold 60 "$A, 'r.TSR.Velocity.WeightClampingSampleCount': 16"
+t ov2_true 200 "$A"
+t ov2_base2 60 "$A"

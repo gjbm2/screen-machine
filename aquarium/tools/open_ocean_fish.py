@@ -28,7 +28,7 @@ MOVE = {"OF_PIVOT": PIVOT, "OF_BEND": BEND, "OF_A0": A[0], "OF_A1": A[1], "OF_A2
 
 # The skin. CURVE: how much the mirror follows the body's roundness (0 a flat sheet); TILT: how differently two fish hold themselves
 SKIN = {"OF_CURVE": 0.30, "OF_TILT": 0.24, "OF_SILVER": 0.62, "OF_EDGE": 0.60, "OF_BACK": (0.030, 0.085, 0.105), "OF_BELLY": (0.55, 0.62, 0.62),
-        "OF_SHARE": 0.42, "OF_RIPPLE": 0.35, "OF_DARK": 0.8, "OF_WHITE": 0.7}      # in a scene's own water: how much a flank gives back of what is not the water's own glow; how much the moving light plays on it; how much of its light from the sides the school keeps off it; how far a flash goes from the water's colour to silver
+        "OF_SHARE": 0.42, "OF_RIPPLE": 0.35, "OF_DARK": 0.8, "OF_WHITE": 0.7, "OF_RIM": 0.75, "OF_LOBE": 0.0, "OF_OVER": 0.0}      # in a scene's own water: how much a flank gives back of what is not the water's own glow; how much the moving light plays on it; how much of its light from the sides the school keeps off it; how far a flash goes from the water's colour to silver
 
 
 # More fish than the world has (open_ocean_fish_follow.hlsl), in body lengths: how long after its leader a follower swims, from and to, and how far beside it
@@ -239,7 +239,8 @@ def skin(V, path, up, side, sk, seed, shade, light: Light):
     h, across, own = sk[:, 1] * 2 - 1, sk[:, 2] * 2 - 1, (seed * 7.31) % 1 - .5
     unit = lambda q: q / np.maximum(np.linalg.norm(q, axis=1, keepdims=True), 1e-9)      # noqa: E731
     plane = unit(side * np.where(across < 0, -1., 1.)[:, None] + up * (h * SKIN["OF_CURVE"] + own * SKIN["OF_TILT"])[:, None])
-    round_ = unit(side * (across * 1.8)[:, None] + up * h[:, None] + V * .001)
+    round_ = unit(side * (across * 1.8)[:, None] + up * (h * (1 - SKIN["OF_LOBE"] * sk[:, 3]))[:, None] + V * .001
+                  + side * (SKIN["OF_LOBE"] * sk[:, 3] * np.where((V * side).sum(1) < 0, -1., 1.))[:, None])
     r = -V - 2 * (-V * plane).sum(1)[:, None] * plane
     end = (1 - np.abs((V * plane).sum(1))) ** 3
     keeps = shade * (1 + (step(.25, .85, shade) - 1) * end)
@@ -270,7 +271,7 @@ def skin(V, path, up, side, sk, seed, shade, light: Light):
 
 def still(text):
     """Off the card no pixel knows its neighbours: the softened last pixel of a flank is Unreal's alone."""
-    return text.replace("fwidth(rim)", "0.0f")
+    return text.replace("fwidth(rim)", "0.0f").replace("fwidth(h)", "0.0f")
 
 
 class Sea:
