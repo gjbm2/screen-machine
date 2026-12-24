@@ -1,2 +1,0 @@
-cd /tmp/claude-1000/s/275215689325/scratchpad/boatgo/tree; export PYTHONPATH=/tmp/claude-1000/s/275215689325/scratchpad/boatgo/tree
-for f in small_animals settled world service exhibits protocol night anemones features features_more way breeze swim watchman butterfly; do echo "== $f"; timeout 1500 python -m pytest -q -p no:cacheprovider aquarium/service/tests/test_$f.py 2>&1 | tail -6; done; echo TESTS DONE

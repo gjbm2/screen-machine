@@ -29,11 +29,15 @@ What is proven and what is not: "Checked so far".
 6. **World.** `Boat` is one of `settled.py`'s list; without `boat.json` it is nobody. Every 90 to 240 minutes by day, never in a strong breeze, and only where the keel has room, 6.0 to 6.6 m behind the glass (at 8 m the water leaves a quarter of its contrast and the hull melts into the ceiling; nearer than 6 the waterline leaves the top of the picture). It glides in from out of sight (30 to 90 s), lies there 2.5 to 7 minutes,
    starts, is gone 15 to 25 s later. Fish take fright by distance alone: a shape overhead counts little, the engine more. This near, fish do gather under it (70 to 130 within 1.5 m in the rehearsal) and 30 to 40 bolt when the engine starts. It is solid to them: `_solid` eases aside whatever comes within 35 cm of the wood.
 
-## Checked so far (no engine, no compiler)
-- Shader arithmetic against the approved model: free waves after a second differ by 0.01 mm; the hull's formula is exact; the shade formula is 0.04 off; a parcel's bubbles are all in the picture, at the right place and width.
+## Checked so far
+**Done and passed, 24 Dec**
+- The patches fit the tree of 24 Dec 09:40 (`apply.py --to`), all shaders compile (`shadercheck.py`), the C++ builds to AquariumDev (192 s the first time).
+- **The plug-in's own passes run in the engine** on Windows' software renderer, a boat lying there with its engine on for 5 s (`boat_check.py`): every value finite, waves -9 to +5 cm, the wash's picture filled, billows and torn edges seen in it. The first run stopped on a render graph rule (a buffer handed over before anything had written it): mended.
+- The world service in a copy: without `boat.json` 40 s of messages are the same to the last bit as the unpatched service's; with it a whole visit runs, 0.59 m of room under the keel, up to 121 fish within 1.5 m, 14 take fright at the start, a tick 3.8 ms (99%: 6.2).
+- Its tests: see `RESUME.md`.
 - 256 points at 30 steps a second against the approved 384 at 60: same wake (correlation 0.98 to 0.99), slopes about 10% gentler, the ride the same to 2 mm.
-- A whole visit in the world service with the patches in: comes, lies, starts, leaves unseen; 0.69 m of room under the keel; at worst two fish of the 130 about it graze the wood by a few centimetres (`ROOM_M`). Run again on 24 Dec 04:30 with the big schools live. The service changes daily: if `3-world.patch` no longer fits, its places are few and named above.
-- The render graph's calls (clear, copy, extraction, fallback texture) were looked up in UE 5.9's headers; the rest is written as SMSea.cpp is. That is not a compile.
+
+**Nobody has looked at it yet**: the materials (hull, sheet, surface, beams) drawn by the engine at all; anything on a graphics card; any cost.
 
 ## What it should cost (estimates, nothing measured)
 | | GPU, RTX 4060 | Memory |

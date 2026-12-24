@@ -10,9 +10,18 @@ def view(o,al):
     h=hull.bottoms(a[None,:]*0+a[None,:],np.zeros((1,2048)))[0]; x[(z[:,None]<0)&(-z[:,None]<h[None])]=(24,100,140); x[z>0]=(60,150,185)
     lit=(o[...,1:2]*np.array((.50,.80,.90))+o[...,2:]*np.array((.14,.42,.62)))/np.maximum(c,1e-4); col=255*np.clip(lit,0,1)**0.8
     im=x*(1-c)+c*col; im=np.r_[im[:0],im]*np.array((.35,.5,.55))+np.array((39,147,196.))*np.array((.65,.5,.45)); i0=int(max((al-6.5-W.FROM[0])/W.PIXEL,0)); return im[:192,i0:i0+554]
-times=[float(x) for x in sys.argv[2].split(',')]
+times=[float(x) for x in sys.argv[2].split(',')] if sys.argv[1]!='movie' else []
 VAR=dict(G=(.65,.12,.0011,1.0,1.1,.86),H=(.9,.14,.0011,1.3,1.3,.80)); dt=1/30
-if __name__=='__main__':
+def movie(name,fps=30,til=32.0):
+    """The wash alone, frame by frame: ../name/%04d.png"""
+    import os
+    os.makedirs('../'+name,exist_ok=True); w=W.Wash(); t=20.0; turn=0; n=0
+    while t<til:
+        b=f(min(t+dt,35.9)); al=(b[:2]-b0[:2])@A; turn+=2*np.pi*b[8]*dt
+        if b[1]<17: w.emit(al,b[8],turn,b[3],b[4]-2.7*b[5],t-20+dt,dt)
+        w.step(dt); t+=dt; Image.fromarray(np.uint8(np.clip(view(w.picture(),al),0,255))).resize((1108,384),3).save('../%s/%04d.png'%(name,n)); n+=1
+if __name__=='__main__' and sys.argv[1]=='movie': movie(sys.argv[2])
+elif __name__=='__main__':
     for name,look in VAR.items():
         w=W.Wash(look=look); out=[]; t=20.0; turn=0
         while t<max(times)+1e-6:

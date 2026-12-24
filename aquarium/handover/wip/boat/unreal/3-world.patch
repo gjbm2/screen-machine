@@ -6,6 +6,18 @@
  # How often each thing happens at dusk and night, times the day's.
 -visits: {shark: 3.0, trevally: 0.6, eagle_ray: 0.3, fusiliers: 0.1, hunt: 0.1, big_school: 0.1, surgeonfish: 0, cleaning: 0, startle: 0.4}
 +visits: {shark: 3.0, trevally: 0.6, eagle_ray: 0.3, fusiliers: 0.1, hunt: 0.1, big_school: 0.1, surgeonfish: 0, cleaning: 0, startle: 0.4, boat: 0}
+--- a/aquarium/service/tests/test_night.py
++++ b/aquarium/service/tests/test_night.py
+@@ -120,7 +120,8 @@
+ 
+ def test_the_shark_comes_more_often_at_night_and_the_rest_less():
+     def visits(level):
+-        w = SimpleNamespace(t=0.0, rng=np.random.default_rng(1), passes=[], night=SimpleNamespace(level=level, visits=SPEC["visits"]))
++        w = SimpleNamespace(t=0.0, rng=np.random.default_rng(1), passes=[], night=SimpleNamespace(level=level, visits=SPEC["visits"]),
++                            boat=SimpleNamespace(there=False, headline=False))
+         p, count = Programme(w), dict.fromkeys(EVENTS, 0)
+ 
+         def start(name):
 --- a/aquarium/service/tests/test_small_animals.py
 +++ b/aquarium/service/tests/test_small_animals.py
 @@ -33,7 +33,7 @@
@@ -17,6 +29,25 @@
          assert not [row for k in s for row in k.who() + k.control_list()]
  
  
+--- a/aquarium/service/tests/test_world.py
++++ b/aquarium/service/tests/test_world.py
+@@ -136,7 +136,7 @@
+ 
+ def test_nothing_touches_rock_or_glass_and_nothing_pops(long_run):
+     w, seen = long_run
+-    assert {name for _, name in w.programme.history} >= set(EVENTS) - {"cleaning"} and not w.passes
++    assert {name for _, name in w.programme.history} >= set(EVENTS) - {"cleaning", "boat"} and not w.passes     # a boat comes only where there is a boat.json
+     assert seen["rock"] > 0
+     assert seen["glass"] <= -0.3 + 1e-6
+     assert seen["top"] < w.terrain.surface_y
+@@ -381,6 +381,7 @@
+     def __init__(self, seed):
+         self.t, self.rng, self.passes, self.log = 0.0, np.random.default_rng(seed), [], []
+         self.night = SimpleNamespace(level=0.0, visits=dict.fromkeys(EVENTS, 1))
++        self.boat = SimpleNamespace(there=False, headline=False)
+ 
+ 
+ @pytest.mark.parametrize("kind", list(KINDS))
 --- a/aquarium/service/world/__init__.py
 +++ b/aquarium/service/world/__init__.py
 @@ -3,4 +3,4 @@

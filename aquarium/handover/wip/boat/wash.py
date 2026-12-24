@@ -1,14 +1,14 @@
 """The propeller's wash: the arithmetic of unreal/plugin/Shaders/SMWake.usf (PARCELS, GATHER, SHADE, MARCH) line for line, so that a picture made
 here is the one the engine gets. Parcels of bubbles in the trail's own axes: along it, to its right, up from the calm surface (m).
    Jet: Fuehrer and Roemisch's speed behind a propeller, 1.59 n D sqrt(Kt), less what the boat's own way takes from it; it slows as every round jet
-does, its speed as one over the distance. Its eddies are a quarter to a third of its speed, as wide as it is, and travel with it at half its speed."""
+does, its speed as one over the distance. Its eddies have 0.9 of its speed (a free round jet: about 0.45; chosen by eye, for a churn that reads through 6 m of water), are as wide as it is, and travel with it at half its speed."""
 import numpy as np
 from numba import njit
 F=dict(fastmath=True,cache=True)
 FROM=(-9.0,0.10); PIXEL=0.014; SIZE=(2048,192); HEIGHT=192; LEVELS=5; SLICES=4; DEEP=0.42              # m: a slice's thickness
 COUNT=65536; MODES=24; HUB=(-2.68,-0.37); R=0.19; B_=2.4
 RISE=np.array((0.012,0.035,0.10,0.21)); LIFE=np.array((24.,14.,30.,30.)); BRIGHT=np.array((1.0,0.9,0.55,0.5)); SHARE=np.array((0.52,0.80,0.93))
-LOOK=np.array((0.65,0.12,0.0011,1.0,1.1,0.86))     # eddies' share of the jet's speed, their growth, m2 of a parcel, its width, how much bubble dims the sun, how much of the shade a row hands on
+LOOK=np.array((0.90,0.14,0.0011,1.3,1.3,0.80))     # eddies' share of the jet's speed, their growth, m2 of a parcel, its width, how much bubble dims the sun, how much of the shade a row hands on
 def modes(seed=7):
     r=np.random.default_rng(seed); k=r.normal(size=(MODES,3)); k/=np.linalg.norm(k,axis=1)[:,None]; n=np.geomspace(2.4,62,MODES); e=np.cross(r.normal(size=(MODES,3)),k); e/=np.linalg.norm(e,axis=1)[:,None]
     return k*n[:,None],e,r.uniform(0,6.283,MODES),n

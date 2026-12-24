@@ -449,7 +449,7 @@ void ParcelsCS(uint Id : SV_DispatchThreadID)
 	P.Going.xyz *= Slow;
 	V *= Slow;
 	// its eddies are about as wide as it is, and go along with it at half its speed; the small ones have less in them, and die first
-	const float Size = min(0.10 + 0.12 * JET_SLOWS / max(V, 0.05), 0.9);
+	const float Size = min(0.10 + 0.14 * JET_SLOWS / max(V, 0.05), 0.9);
 	float3 Eddy = 0;
 	float All = 1e-6;
 	for (uint M = 0; M < WASH_MODES; ++M)
@@ -458,7 +458,7 @@ void ParcelsCS(uint Id : SV_DispatchThreadID)
 		All += W * W;
 		Eddy += EddyWay[M].xyz * (W * sin(dot(EddyWave[M].xyz, P.At.xyz + float3(0.55 * P.Kind.z, 0, 0)) + EddyWave[M].w));
 	}
-	Eddy *= (0.65 * V + 0.025) * min(Age / 0.12, 1) * 1.41 / sqrt(All);
+	Eddy *= (0.90 * V + 0.025) * min(Age / 0.12, 1) * 1.41 / sqrt(All);
 	P.At.xyz += (P.Going.xyz + Eddy + float3(0, 0, Rise[Kind] * min(Age / 0.5, 1))) * Dt;
 	P.Kind.z -= P.Going.x * Dt;
 	if (P.At.z > -0.03)
@@ -479,7 +479,7 @@ void ParcelsCS(uint Id : SV_DispatchThreadID)
 	}
 	const float Own = P.Kind.w;
 	const bool Small = Own < 0.35;
-	const float Wide = Kind == 3 ? 0.008 : Small ? 0.012 + 0.016 * sqrt(Age) : 0.020 + 0.030 * sqrt(Age);
+	const float Wide = 1.3 * (Kind == 3 ? 0.008 : Small ? 0.012 + 0.016 * sqrt(Age) : 0.020 + 0.030 * sqrt(Age));
 	float Amount = 0.0011 * P.Kind.y * exp(-Age / Life[Kind]) * (1 - P.Going.w) * Bright[Kind] * min(Age / (Small ? 0.05 : 0.14), 1) * (Kind == 3 ? 0.12 : Small ? 0.32 : 1.35);
 	// one level and one slice each, chosen by its own number: it is one of thousands, and nobody sees it change from one to the next
 	const uint Level = uint(clamp(floor(log2(Wide / WASH_PIXEL) + frac(Own * 7919)), 0, WASH_LEVELS - 1));
@@ -544,7 +544,7 @@ void GatherCS(uint3 Id : SV_DispatchThreadID)
 
 #define SHADE_WIDTH 512
 #define SHADE_ROWS 48
-#define SHADE_KEPT 0.86
+#define SHADE_KEPT 0.80
 Texture2DArray<float> Gathered;
 SamplerState GatheredSampler;
 RWTexture2DArray<float> OutShade;		// the last row: all of the column, for the light on what lies below
@@ -606,7 +606,7 @@ void MarchCS(uint3 Id : SV_DispatchThreadID)
 		if (D > 1e-4)
 		{
 			const float Q = Shade.SampleLevel(ShadeSampler, float3(UV, S), 0), E = exp(-D), C = Clear * (1 - E);
-			Out += C * float3(1, 0.7 * exp(-1.1 * Q) + 0.3 * exp(-0.2 * Q), 0.55 + 0.45 * exp(-0.25 * Q));
+			Out += C * float3(1, 0.7 * exp(-1.3 * Q) + 0.3 * exp(-0.234 * Q), 0.55 + 0.45 * exp(-0.25 * Q));
 			Clear *= E;
 		}
 	}
