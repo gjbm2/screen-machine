@@ -1,0 +1,227 @@
+"""The one Unreal build session, in turns: a folder of job files and one runner that takes them.
+
+    PY="$HOME/.venvs/sm-aquarium/bin/python -m aquarium.tools.unreal_jobs"
+    $PY add kelp --minutes 6 --who "Aquarium scenes" "scene_still --module aq_kelp --steps materials" "scene_still --module aq_kelp --steps level,still"
+    $PY wait <id>                 # until it has run; prints the end of its output; exit 0 when every step worked
+    $PY list                      # what runs, what waits in which order, the last results
+    $PY drop <id>                 # take back one that has not started
+    $PY run --hold-for north-screen,south-screen       # the runner: one, started by the reef's lead
+
+A step is a module of ``aquarium.tools`` with its arguments. The runner holds the build session's lock for the whole job, so a step must
+not take it. The steps run in the working tree as it is when their turn comes. The first step that fails ends its job, and one that takes
+more than twice its ``minutes`` (3 at least) is stopped; then the session has to answer again before the next job starts.
+
+Who is next: the scenes in ``order`` (a line each, the lead's file beside the jobs) first; then the scene that ran last, three jobs in a row at
+most, because it still has its level open; then who has waited longest. While a screen named in ``--hold-for`` shows a live picture, no job starts.
+"""
+from __future__ import annotations
+
+import argparse
+import fcntl
+import json
+import os
+import re
+import shlex
+import signal
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+from aquarium.tools.common import workspace
+
+LOCK = Path("/tmp/aquarium-unreal.lock")
+REPO = Path(__file__).resolve().parents[2]
+IN_A_ROW = 3
+
+
+def folder() -> Path:
+    d = workspace() / "unreal" / "jobs"
+    for sub in ("waiting", "running", "done"):
+        (d / sub).mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def add(scene: str, steps: list[str], minutes: float, who: str) -> str:
+    if not re.fullmatch(r"[a-z0-9-]+", scene):
+        sys.exit(f"a scene's name has small letters, digits and '-': {scene!r}")
+    for s in steps:
+        tool = (shlex.split(s) or [""])[0]
+        if not re.fullmatch(r"\w+", tool) or not (REPO / "aquarium" / "tools" / f"{tool}.py").exists():
+            sys.exit(f"no such tool in aquarium/tools: {tool!r}")
+        if tool in ("publish", "unreal_jobs"):
+            sys.exit(f"{tool} is not a job")
+    d, now = folder(), time.time()
+    name = f"{time.strftime('%d-%H%M%S', time.localtime(now))}-{scene}"
+    job = dict(id=name, scene=scene, who=who, minutes=minutes, steps=steps, asked=now)
+    part = d / f"{name}.part"
+    part.write_text(json.dumps(job, indent=1))
+    n = 1
+    while True:                                             # two in the same second: the second one gets a number
+        try:
+            os.link(part, d / "waiting" / f"{job['id']}.json")
+            break
+        except FileExistsError:
+            n += 1
+            job["id"] = f"{name}-{n}"
+            part.write_text(json.dumps(job, indent=1))
+    part.unlink()
+    return job["id"]
+
+
+def jobs(where: str) -> list[dict]:
+    out = []
+    for f in (folder() / where).glob("*.json"):
+        try:
+            out.append(json.loads(f.read_text()))
+        except (OSError, ValueError):                       # taken back or moved on while we looked
+            pass
+    return sorted(out, key=lambda j: j["asked"])
+
+
+def in_turn(waiting: list[dict], order: list[str], ran: list[str]) -> list[dict]:
+    """The waiting jobs, next first. ``ran``: the scenes of the jobs so far, the last one last."""
+    last = ran[-1] if ran else None
+    stays = last is not None and ran[-IN_A_ROW:] != [last] * IN_A_ROW
+    return sorted(waiting, key=lambda j: (order.index(j["scene"]) if j["scene"] in order else len(order),
+                                          not (stays and j["scene"] == last), j["asked"]))
+
+
+def ordered() -> list[str]:
+    f = folder() / "order"
+    return [s.strip() for s in f.read_text().splitlines() if s.strip()] if f.exists() else []
+
+
+def live(screens: list[str]) -> list[str]:
+    """Which of these show a live picture now. A renderer that does not answer shows none."""
+    if not screens:
+        return []
+    import smconfig
+    try:
+        with urllib.request.urlopen(smconfig.url("stream") + "/api/state", timeout=4) as r:
+            return [s["screen"] for s in json.load(r)["sessions"] if s["screen"] in screens]
+    except (OSError, ValueError, KeyError):
+        return []
+
+
+def run_job(job: dict) -> dict:
+    """Every step, one after the other, its output in done/<id>.txt. The lock is held."""
+    d, job["began"] = folder(), time.time()
+    steps = job["steps"]
+    with open(d / "done" / f"{job['id']}.txt", "w") as out:
+        for s in steps:
+            out.write(f"$ {s}\n")
+            out.flush()
+            p = subprocess.Popen([sys.executable, "-m", *shlex.split("aquarium.tools." + s)], cwd=REPO, stdout=out,
+                                 stderr=subprocess.STDOUT, start_new_session=True)
+            try:
+                code = p.wait(max(3.0, 2 * job["minutes"]) * 60 - (time.time() - job["began"]))
+            except subprocess.TimeoutExpired:
+                os.killpg(p.pid, signal.SIGKILL)
+                p.wait()
+                code = "stopped: it took more than twice its minutes"
+            if code:
+                job["failed"] = f"{s}: {code if isinstance(code, str) else f'exit {code}'}"
+                out.write(f"FAILED {job['failed']}\n")
+                break
+    job["ended"] = time.time()
+    (d / "done" / f"{job['id']}.json").write_text(json.dumps(job, indent=1))
+    return job
+
+
+def runner(hold_for: list[str]) -> None:
+    d = folder()
+    mine = open(d / "runner.lock", "a")
+    try:
+        fcntl.flock(mine, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        sys.exit("a runner is already at work")
+    for f in (d / "running").glob("*.json"):                # a runner that was killed left it: it goes again
+        f.rename(d / "waiting" / f.name)
+    ran: list[str] = []
+    held = False
+    while True:
+        next_ones = in_turn(jobs("waiting"), ordered(), ran)
+        busy = live(hold_for) if next_ones else []
+        if busy and not held:
+            print(f"{time.strftime('%T')} waiting: {', '.join(busy)} is live", flush=True)
+        held = bool(busy)
+        if not next_ones or busy:
+            time.sleep(5 if next_ones else 1)
+            continue
+        with open(LOCK, "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            job = next(iter(in_turn(jobs("waiting"), ordered(), ran)), None)        # it may have changed while we waited
+            if job is None or live(hold_for):
+                continue
+            here = d / "running" / f"{job['id']}.json"
+            try:
+                (d / "waiting" / here.name).rename(here)
+            except FileNotFoundError:                       # taken back
+                continue
+            print(f"{time.strftime('%T')} {job['id']} ({job['who']}, about {job['minutes']:g} min)", flush=True)
+            job = run_job(job)
+            here.unlink(missing_ok=True)
+            ran.append(job["scene"])
+            print(f"{time.strftime('%T')} {job['id']}: {job.get('failed') or 'ok'}, {(job['ended'] - job['began']) / 60:.1f} min", flush=True)
+            if "stopped" in job.get("failed", ""):          # Unreal is still at it
+                from aquarium.tools import unreal_server
+                while unreal_server.alive() and not unreal_server.call("pass", wait=60).get("success"):
+                    time.sleep(5)
+
+
+def wait(name: str) -> int:
+    d = folder()
+    while not (d / "done" / f"{name}.json").exists():
+        if not any((d / w / f"{name}.json").exists() for w in ("waiting", "running", "done")):
+            time.sleep(1)                                   # between two folders
+            if not any((d / w / f"{name}.json").exists() for w in ("waiting", "running", "done")):
+                print(f"no job {name}: never there, or taken back")
+                return 2
+        time.sleep(2)
+    print("\n".join((d / "done" / f"{name}.txt").read_text(errors="replace").splitlines()[-40:]))
+    return 1 if json.loads((d / "done" / f"{name}.json").read_text()).get("failed") else 0
+
+
+def show() -> None:
+    now = time.time()
+    for j in jobs("running"):
+        print(f"runs     {j['id']}  {j['who']}, about {j['minutes']:g} min")
+    done = jobs("done")
+    for j in in_turn(jobs("waiting"), ordered(), [x["scene"] for x in sorted(done, key=lambda x: x["ended"])]):
+        print(f"waits    {j['id']}  {j['who']}, about {j['minutes']:g} min, asked {(now - j['asked']) / 60:.0f} min ago")
+    for j in sorted(done, key=lambda x: x["ended"])[-8:]:
+        print(f"done     {j['id']}  {j.get('failed') or 'ok'}, {(j['ended'] - j['began']) / 60:.1f} min, waited {(j['began'] - j['asked']) / 60:.0f}")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="do", required=True)
+    a = sub.add_parser("add")
+    a.add_argument("scene")
+    a.add_argument("steps", nargs="+")
+    a.add_argument("--minutes", type=float, required=True, help="how long it should take")
+    a.add_argument("--who", required=True, help="whose job it is")
+    for name in ("wait", "drop"):
+        sub.add_parser(name).add_argument("id")
+    sub.add_parser("list")
+    sub.add_parser("run").add_argument("--hold-for", default="", help="screens whose live picture comes first, with commas")
+    o = ap.parse_args()
+    if o.do == "add":
+        print(add(o.scene, o.steps, o.minutes, o.who))
+    elif o.do == "wait":
+        sys.exit(wait(o.id))
+    elif o.do == "drop":
+        try:
+            (folder() / "waiting" / f"{o.id}.json").unlink()
+        except FileNotFoundError:
+            sys.exit(f"{o.id} is not waiting")
+    elif o.do == "list":
+        show()
+    else:
+        runner([s for s in o.hold_for.split(",") if s])
+
+
+if __name__ == "__main__":
+    main()

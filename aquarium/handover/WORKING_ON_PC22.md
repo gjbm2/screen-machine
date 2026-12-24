@@ -14,9 +14,10 @@ encodes devtest-r and carries the build session (owner, 23 Dec: a card for each 
 - Windows come from `aquarium/service/views.py` (`windows()`), never from numbers in a scene file.
 - Never contact any device in the house. Tests are cut off from it by `smconfig/isolate.py`; don't work round that.
 
-**One Unreal build session, shared**, on the P4000. Hold the lock for every command that touches it or the built project, and only for that long.
-**The lead sets the order** (23 Dec, 21:10: the sea, the reef's new layout, day and night, anemones, then others); out of turn, work offline and don't queue.
-`flock /tmp/aquarium-unreal.lock nice -n 10 ~/.venvs/sm-aquarium/bin/python -m aquarium.tools.unreal_server <materials|level|render|py ...>`
+**One Unreal build session, shared**, on the P4000, **in turns through the queue** (24 Dec): give your job to `aquarium/tools/unreal_jobs.py` and don't take the lock yourself.
+`~/.venvs/sm-aquarium/bin/python -m aquarium.tools.unreal_jobs add <scene> --minutes 6 --who "<session>" "<tool of aquarium/tools> <arguments>" "<the next step>"` prints the job's id;
+`... wait <id>` (in the background) ends when it has run, with the end of its output; `... list` shows the queue. The steps run in the working tree as it is at that moment. The lead's order comes first
+(`unreal/jobs/order` in the workspace), then the scene whose level is open, then who has waited longest. A job over twice its minutes is stopped. Nothing starts while the drawing room's TVs show a live picture.
 - Start (when `status` says it is not running): `... unreal_server start --adapter 1`. Stop it only to load a new plug-in build, under the lock, and start it again.
 - Every command copies the whole of `aquarium/unreal/` from the working tree, so whatever is saved there reaches everybody: keep it in a state that compiles. Rebuild
   only the materials you changed (`materials water,sun`). A `level` is quick; leave the project with the level and materials that match the tree.
