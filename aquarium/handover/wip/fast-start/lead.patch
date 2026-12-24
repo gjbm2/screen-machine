@@ -37,6 +37,6 @@
 -                    await self._ask("cvar", name=name, value=str(value))
 +                await asyncio.gather(*(self._ask("cvar", name=name, value=str(value))       # in this order, all in one frame: one by one took 0.3 s
 +                                       for name, value in {**config.quality()[self.opts.quality], **own}.items()))
-                 species = self.world.species() if self.world else []
+                 species = await asyncio.to_thread(self.world.species) if self.world else []      # it waits for them to be placed
                  await self._ask("species", list=species, timeout=60.0)
                  await self._new_day(control)
