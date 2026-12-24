@@ -224,7 +224,7 @@ index ca9b417..d77213b 100644
      h = P.unpack_header(m[:32])
      surge, groups = P.unpack_state(h, m[32:])
 diff --git a/aquarium/service/tests/test_service.py b/aquarium/service/tests/test_service.py
-index a818def..43b5b69 100644
+index a818def..59fb509 100644
 --- a/aquarium/service/tests/test_service.py
 +++ b/aquarium/service/tests/test_service.py
 @@ -1,5 +1,6 @@
@@ -234,7 +234,7 @@ index a818def..43b5b69 100644
  
  from aquarium.service import config
  from aquarium.service.__main__ import Service
-@@ -103,3 +104,19 @@ def test_the_day_reaches_the_engine_in_proportion_to_its_level(monkeypatch):
+@@ -103,3 +104,20 @@ def test_the_day_reaches_the_engine_in_proportion_to_its_level(monkeypatch):
          svc._viewer_says(None, '{"op": "params", "daylight": "late"}')
          assert svc.day.follows == "auto"
      asyncio.run(go())
@@ -245,6 +245,7 @@ index a818def..43b5b69 100644
 +        svc = service()
 +        svc.link.control = e = Engine()
 +        svc.world = SimpleNamespace(species=lambda: [], swell=1.0, night=svc.day.night, set_swell=lambda v: setattr(svc.world, "swell", v))
++        svc.follow = lambda: None                               # nobody watches: it would end this world
 +        await svc._set_up()
 +        svc._viewer_says(None, '{"op": "params", "breeze": 1.0}')
 +        svc.breeze.step(0.0, at_once=True)                      # as if a minute had gone
@@ -254,6 +255,19 @@ index a818def..43b5b69 100644
 +        assert svc.world.swell == 1.6
 +        assert ("cvar", None, "11.0") in e.asked                # sm.Sea.Wind
 +    asyncio.run(go())
+diff --git a/aquarium/service/tests/test_world.py b/aquarium/service/tests/test_world.py
+index 5881f98..c844581 100644
+--- a/aquarium/service/tests/test_world.py
++++ b/aquarium/service/tests/test_world.py
+@@ -107,7 +107,7 @@ def watch(w: World, seconds: float, events) -> dict:
+         was = dict(active=a.active.copy(), yaw=a.yaw.copy(), pos=a.pos.copy(), phase=a.phase.copy())
+         if n % 60 == 0:
+             _, groups = P.unpack_state(P.unpack_header(message[:32]), message[32:])
+-            assert sum(len(g[2]) for g in groups) == w.cast.n
++            assert sum(len(g[2]) for g in groups) == w.cast.n + w.anemones.n
+             assert all(np.isfinite(getattr(a, k)).all() for k in ("pos", "yaw", "pitch", "roll", "bend", "amp", "v"))
+             small = on[a.L[on] < 0.3]
+             seen["quiet"].append(float((a.v[small] < 1.2 * a.L[small]).mean()))
 diff --git a/aquarium/service/world/animals.py b/aquarium/service/world/animals.py
 index c1d0a42..132b912 100644
 --- a/aquarium/service/world/animals.py

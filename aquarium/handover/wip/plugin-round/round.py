@@ -8,8 +8,8 @@
 Steps, in order; it takes the Unreal lock once, stops at the first failure and says what state things are in:
     before    a clip of the fish and one of the sea as they are, with their GPU cost
     patch     the patches go into the working tree; the world's loops compile beside what follows
-    sea       the session stops; the new plug-in runs alone on an empty map (AquariumDev, P4000): its shaders, and the sea at Breeze 0, 0.5, 1
-    swap      the plug-in built in AquariumDev is copied into the shared project; the session starts with it
+    sea       the session stops; the new plug-in runs alone on an empty map (P4000): its shaders, and the sea at Breeze 0, 0.5, 1
+    swap      the plug-in built in AquariumRound is copied into the shared project; the session starts with it
     materials water (the surface) and fish
     after     the fish again; stills at Breeze 0, 0.5, 1; a clip at each, with its GPU cost
 It never commits, publishes, restarts a service or touches a screen. If a TV goes live it stops before the next render.
@@ -39,7 +39,8 @@ from aquarium.tools.common import renders, workspace  # noqa: E402
 
 STEPS = ["before", "patch", "sea", "swap", "materials", "after"]
 PATCHES = ["unreal.patch", "world.patch"]                      # setting.patch is the lead's, after the publish
-DEV, MAIN = ub.project_dir("AquariumDev"), ub.project_dir()
+NAME = "AquariumRound"                                         # the tested build, in a project folder of its own: AquariumDev is for whoever builds next
+BUILT, MAIN = ub.project_dir(NAME), ub.project_dir()
 BIN = "Plugins/SMAquarium/Binaries/Win64"
 OLD = workspace() / "unreal" / "plugin-before-round"
 FISH = "anthias,chromis,surgeonfish,parrotfish,wrasse,snapper"
@@ -98,21 +99,30 @@ def on_p4000() -> bool:
         return "-graphicsadapter=1" in f.read(20000)
 
 
+def same_reef() -> bool:
+    """Work with the reef that the open level was built from: `scene`, or a draft of it (AQ_DRAFT)."""
+    built = MAIN / "scene" / "reef.json"
+    for d in sorted(workspace().glob("scene*")):
+        if (d / "reef.json").exists() and filecmp.cmp(d / "reef.json", built, shallow=False):
+            os.environ.pop("AQ_DRAFT", None)
+            if d.name != "scene":
+                os.environ["AQ_DRAFT"] = d.name.removeprefix("scene_")
+            return True
+    raise Stop(f"STOPPED: no reef in {workspace()} is the one that the level was built from ({built})")
+
+
 def check(patched: bool, locked: bool) -> None:
     tvs()
     for p in PATCHES:
         if not patch(p, "--dry-run", *(["-R"] if patched else [])):
             raise Stop(f"STOPPED: {p} does not {'come out of' if patched else 'go into'} the working tree: nothing was changed. RESUME.md says how to make it again")
-    if not (DEV / ub.DLL).exists():
-        raise Stop("STOPPED: AquariumDev has no built plug-in (RESUME.md, Compile)")
+    if not (BUILT / ub.DLL).exists():
+        raise Stop(f"STOPPED: there is no built plug-in in {NAME} (RESUME.md, Compile)")
     if not (us.running() if locked else us.alive()):            # asking the session writes the file that another's command may be in
         raise Stop("STOPPED: the build session is not running")
     if not on_p4000():
         raise Stop("STOPPED: the session is not on the P4000")
-    for f in ("reef.json",):
-        a, b = ur.workspace() / ur.draft("scene") / f, MAIN / "scene" / f
-        if not filecmp.cmp(a, b, shallow=False):
-            raise Stop(f"STOPPED: {a} is not the reef that the open level was built from ({b}): set AQ_DRAFT as the lead did for the level")
+    say("the reef:", ur.draft("scene") if same_reef() else "?")
     say("may run: no TV live, patches fit, the plug-in is built, the session is up on the P4000, one reef")
 
 
@@ -125,8 +135,32 @@ def console(*cmds: str) -> None:
     us.call("import unreal\nfor c in %r:\n    unreal.SystemLibrary.execute_console_command(None, c)" % (list(cmds),))
 
 
+def cost_of(path: Path, frames: int) -> dict[str, list[float]]:
+    """{pass: [quickest quarter, median]} in GPU milliseconds, of the last frames that were rendered: the sea is drawn in those and in no other.
+    The card is shared, so the quickest quarter says what the picture costs and the median what it cost here."""
+    csv.field_size_limit(10 ** 9)
+    rows = list(csv.reader(open(path, errors="replace")))
+    head = next((r for r in (rows[-2], rows[-1], rows[0]) if "GPU/SMSeaWaves" in r), None)
+    if head is None:
+        return {}
+
+    def number(r: list[str], i: int) -> float:
+        try:
+            return float(r[i])
+        except (ValueError, IndexError):
+            return 0.0
+    drawn = head.index("GPU/SMSeaWaves")
+    kept = [r for r in rows if number(r, drawn) > 0][-frames:]
+    out = {}
+    for i, n in enumerate(head):
+        if n == "GPUTime" or n.startswith("GPU/"):
+            v = sorted(number(r, i) for r in kept)
+            out[n] = [round(v[len(v) // 4], 2), round(st.median(v), 2)]
+    return {"frames": [len(kept)], **dict(sorted(out.items(), key=lambda x: -x[1][0]))}
+
+
 def costed(name: str, frames: int, *cmd: str) -> None:
-    """Run it with Unreal's profiler on, and add the GPU milliseconds of its kept frames to the round's table."""
+    """Run it with Unreal's profiler on, and add what its frames cost the graphics card to cost.json."""
     tvs()
     had = profiles()
     console("r.GPUCsvStatsEnabled 1", "csvprofile start")
@@ -135,28 +169,16 @@ def costed(name: str, frames: int, *cmd: str) -> None:
     finally:
         console("csvprofile stop", "r.GPUCsvStatsEnabled 0")
     time.sleep(8)
-    csv.field_size_limit(10 ** 9)
     new = sorted(profiles() - had, key=lambda f: f.stat().st_mtime)
-    if not new:
-        say(name, "no profile was written: cost unknown")
+    cost = cost_of(new[-1], frames) if new else {}
+    if not cost:
+        say(name, "no profile of its frames was written: cost unknown")
         return
-    rows = list(csv.reader(open(new[-1], errors="replace")))
-    head = max(rows, key=len)
-
-    def median(i: int) -> float:
-        v = []
-        for r in rows:
-            try:
-                v.append(float(r[i]))
-            except (ValueError, IndexError):
-                pass
-        return st.median(v[-frames:]) if v else 0.0
-    cost = {n: round(median(i), 2) for i, n in enumerate(head) if n.startswith("GPU")}
     table = HERE / "cost.json"
     all_ = json.loads(table.read_text()) if table.exists() else {}
-    all_[name] = {k: v for k, v in sorted(cost.items(), key=lambda x: -x[1]) if v >= 0.05}
-    table.write_text(json.dumps(all_, indent=1))
-    say(f"GPU cost, {name}:", "; ".join(f"{k} {v}" for k, v in list(all_[name].items())[:12]), "| sea:", {k: v for k, v in cost.items() if "SMSea" in k})
+    all_[name] = {k: v for k, v in cost.items() if v[-1] >= 0.05}
+    table.write_text(json.dumps(all_))
+    say(f"GPU ms [quickest quarter, median], {name}:", "; ".join(f"{k} {v}" for k, v in cost.items() if k in ("frames", "GPUTime") or "SMSea" in k or v[0] >= 1.5))
 
 
 def sea_clip(name: str, *more: str) -> None:
@@ -175,11 +197,11 @@ def before() -> None:
 
 
 def patch_in() -> None:
-    for i, p in enumerate(PATCHES):
+    if not all(patch(p, "--dry-run") for p in PATCHES):         # somebody saved a file meanwhile
+        raise Stop("STOPPED: the patches no longer fit; the tree is as it was")
+    for p in PATCHES:
         if not patch(p):
-            for q in PATCHES[:i]:
-                patch(q, "-R")
-            raise Stop(f"STOPPED: {p} did not go in; the tree is as it was")
+            raise Stop(f"STOPPED: {p} went in only in part: look at `git diff` before anything else")
     say("patches in")
 
 
@@ -202,9 +224,9 @@ def stop_session() -> None:
 
 
 def sea() -> None:
-    ub.sync(DEV)                                                # its shaders; code that differs makes the DLL stale
-    if why := ub.stale(DEV):
-        raise Stop(f"STOPPED: AquariumDev's plug-in is not the one in the tree ({why})")
+    ub.sync(BUILT)                                                # its shaders; code that differs makes the DLL stale
+    if why := ub.stale(BUILT):
+        raise Stop(f"STOPPED: {NAME}'s plug-in is not the one in the tree ({why})")
     tvs()
     stop_session()
     from aquarium.service import breeze
@@ -212,7 +234,7 @@ def sea() -> None:
     for level in (0.0, 0.5, 1.0):
         tvs()
         cvars = [x for k, v in {**breeze.settings(level)[0], "sm.Sea": 2, "sm.Sea.Wander": 0}.items() for x in ("--cvar", f"{k}={v}")]
-        said = run("aquarium.tools.sea_check", "--project", "AquariumDev", "--adapter", "1", "--name", f"round_b{round(100 * level):03d}", *cvars, need="all finite: True",
+        said = run("aquarium.tools.sea_check", "--project", NAME, "--adapter", "1", "--name", f"round_b{round(100 * level):03d}", *cvars, need="all finite: True",
             refuse=("Traceback", "Fatal error", ": error:", "all finite: False"))
         steep.append(float(said.split("steepness ")[1].split()[0]))
     if not (steep[0] < 0.15 and 0.9 < steep[1] < 1.1 and steep[2] > 1.2):
@@ -232,7 +254,7 @@ def swap() -> None:
     stop_session()
     if not OLD.exists():
         shutil.copytree(MAIN / BIN, OLD, ignore=shutil.ignore_patterns("*.in-use-*"))
-    copy_plugin(DEV / BIN)
+    copy_plugin(BUILT / BIN)
     if why := ub.stale(MAIN):
         raise Stop(f"STOPPED: {why}")
     ur.sync_project()
@@ -299,6 +321,7 @@ def main() -> None:
             return undo()
         if a.start in ("before", "patch", "materials", "after"):
             check(at > 1, True)
+        same_reef()
         now = a.start
         try:
             for now in STEPS[at:]:
@@ -314,7 +337,7 @@ def main() -> None:
             if now in ("sea", "swap"):                          # the tree must not stay ahead of the plug-in that everybody uses
                 undo()
             else:
-                say({"before": "nothing was changed", "patch": "the tree is as it was"}.get(now, "the new plug-in is in and matches the tree"),
+                say({"before": "nothing was changed", "patch": "nothing but the working tree was touched"}.get(now, "the new plug-in is in and matches the tree"),
                     f"- go on with: round.py --from {now}")
             raise SystemExit(1)
 
