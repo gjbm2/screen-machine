@@ -45,6 +45,7 @@ Costs as measured this morning: a compare sheet 16 to 24 s; the 20 s clip 20 min
 physics is about 0.1 s of that: 70 s of water took 207 s).
 
 The wrapper has no order among those waiting (see "Faults in the common tools"), so several short jobs each wait their turn anew. What worked:
+**(24 Dec, 12:15: NOT any more. No script may hold a slot; see `docs/AQUARIUM_DAY.md`, "A turn at the processor". What follows is only the record of how it was done.)**
 one job that holds its slot and runs commands from a folder in name order, and leaves when the folder is empty:
 
     # driver.sh:  Q="$1"; while true; do f=$(ls "$Q"/*.cmd 2>/dev/null | head -1); [ -z "$f" ] && exit 0;
