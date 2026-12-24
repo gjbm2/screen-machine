@@ -8,3 +8,7 @@ What the scene still lacks beside the owner's picture, the first one first:
 3. **The sharks go at one pace.** One that speeds up and goes through is what makes the school flash. By its own urge, seldom.
 4. The eye: his picture looks slightly up at the school with the bright surface over it. See open-water.md (1.1 m back, 0.30 m down); the north TV must not be left empty a third of the time.
 Put together: the school's world (`open_ocean_school.py`), the fish (`aq_open_ocean.py`), the water (`aq_open_water.py`), the sharks (the big tank's).
+
+## 24 Dec, 15:35, the shark is ours to make
+The big tank's session asks us to make the whaler (bronze whaler or dusky, 2.3 to 2.8 m) as a kind of our own, importing what we need from `bigtank_shark.py`. Its shape, skin and traced fins were redone today (dc0d143b2): anything borrowed before that is looked at again.
+Files: `aquarium/tools/open_ocean_whaler.py` (outline, fins and skin from photographs of the real animal: a plain bronze-grey back, pale belly, no black tips, a blunt nose, long side fins). Not begun: it starts when the school's world is finished. If it turns out well, the big tank would borrow it.
