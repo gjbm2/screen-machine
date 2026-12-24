@@ -27,14 +27,27 @@ SLAB, BLOCKS, LUMP = "coast_rocks_05", "namaqualand_boulder_02", "boulder_01"   
 # size (against the scan's own), how much of its height is under the sand. The windows look straight in at x = -2 and +2 and see the sand from 4.5 m
 # in: that way lies open sand. Between them stands the largest group, 9 to 11 m in, so each window has it to one side; the others are outside, near
 # and far, no two alike.
-ROCKS: list[tuple] = [
-    ("", SLAB, .35, -10.3, 205, 7, .98, .38), ("", BLOCKS, -.75, -12.0, 20, -5, 1.15, .16), ("", LUMP, 1.55, -9.0, 130, 0, .60, .24),
-    ("", LUMP, -.95, -9.3, 15, 0, .30, .25), ("", LUMP, .75, -8.5, 200, 10, .17, .2),
-    ("b", BLOCKS, -5.5, -7.6, 155, 9, 1.15, .16), ("b", LUMP, -6.9, -8.6, 40, 0, 1.0, .26), ("b", LUMP, -4.35, -6.7, 250, 0, .36, .25), ("b", LUMP, -3.95, -7.3, 90, 0, .15, .2),
-    ("c", SLAB, 6.6, -8.8, 60, -9, .80, .39), ("c", LUMP, 5.1, -7.7, 300, 0, .46, .24), ("c", LUMP, 4.6, -8.3, 60, 0, .20, .2),
-    ("d", SLAB, -5.8, -15.6, 110, 6, 1.12, .36), ("d", SLAB, -8.4, -16.8, 300, -6, .95, .40), ("d", BLOCKS, -4.1, -14.4, 200, 0, .95, .18),
-    ("e", SLAB, 6.4, -17.0, 20, 8, 1.15, .37), ("e", BLOCKS, 8.6, -15.8, 80, -6, 1.25, .18), ("e", LUMP, 4.8, -15.9, 10, 0, .85, .3),
+ROCKS: list[tuple] = [                 # in each group one large rock, one or two middling, and RUBBLE round their feet
+    ("", SLAB, .35, -10.3, 25, 7, 1.05, .46), ("", BLOCKS, -1.05, -11.9, 20, -5, .78, .22), ("", LUMP, 1.65, -9.1, 130, 0, .50, .30),
+    ("b", BLOCKS, -5.5, -7.6, 155, 9, 1.18, .24), ("b", LUMP, -7.0, -8.6, 40, 0, .85, .34), ("b", LUMP, -4.30, -6.7, 250, 0, .34, .30),
+    ("c", SLAB, 6.6, -8.8, 60, -9, .86, .45), ("c", BLOCKS, 5.0, -9.7, 215, 6, .48, .24), ("c", LUMP, 5.1, -7.7, 300, 0, .38, .30),
+    ("d", SLAB, -5.8, -15.6, 110, 6, 1.20, .43), ("d", LUMP, -8.3, -16.6, 300, -6, 1.05, .34), ("d", BLOCKS, -4.0, -14.4, 200, 0, .62, .22),
+    ("e", BLOCKS, 8.4, -15.8, 80, -6, 1.35, .25), ("e", SLAB, 6.0, -17.0, 20, 8, .80, .42), ("e", LUMP, 4.7, -15.9, 10, 0, .55, .34),
 ]
+# the broken pieces: group, about where (x, z), how far they lie from there (x, z), how many
+RUBBLE = [("", .15, -9.35, 1.7, .55, 9), ("", 1.5, -10.3, .6, .8, 3), ("b", -4.9, -6.6, 1.1, .35, 8), ("c", 5.6, -7.7, 1.2, .5, 9),
+          ("d", -5.0, -13.9, 2.2, .5, 7), ("e", 6.6, -15.2, 2.2, .6, 7)]
+
+
+def pieces() -> list[tuple]:
+    """RUBBLE as rows like ROCKS': most of a hand's breadth, a few of half a metre, turned and tipped anyhow."""
+    rng, out = np.random.default_rng(4), []
+    for g, x, z, wide, deep, n in RUBBLE:
+        for _ in range(n):
+            size = float(np.clip(.085 * np.exp(.55 * rng.standard_normal()), .045, .24))
+            out.append((g, (LUMP, BLOCKS)[int(rng.random() < .35)], x + wide * rng.uniform(-1, 1), z + deep * rng.uniform(-1, 1), rng.uniform(0, 360),
+                        rng.uniform(-25, 25), size, rng.uniform(.2, .45)))
+    return out
 
 
 def scan(name: str) -> dict:
@@ -107,8 +120,9 @@ def coarser(p, f, tone, cell):
 
 def build(floor: float) -> tuple[list[dict], list[dict]]:
     """The rocks in the tank's axes (y up, z negative into the water): one mesh a group, and one box a rock."""
-    held, group, boxes = {}, {}, []
-    for g, name, x, z, turn, tilt, size, sunk in ROCKS:
+    held, group, boxes, rng = {}, {}, [], np.random.default_rng(9)
+    for at_row, (g, name, x, z, turn, tilt, size, sunk) in enumerate([*ROCKS, *pieces()]):
+        small = at_row >= len(ROCKS)
         if name not in held:
             held[name] = scan(name)
         s = held[name]
@@ -118,7 +132,7 @@ def build(floor: float) -> tuple[list[dict], list[dict]]:
         p = p @ np.array([[np.cos(a), 0, -np.sin(a)], [0, 1, 0], [np.sin(a), 0, np.cos(a)]])
         p, faces, tone = coarser(p, s["f"], s["tone"], max(.004, .0011 * (1.5 - z)))
         p[:, 1] -= sunk * p[:, 1].max()
-        low = np.clip(1 - p[:, 1] / FOOT, 0, 1)                    # worn back at the foot, more on some sides than on others
+        low = np.clip(1 - p[:, 1] / FOOT, 0, 1) * (not small)      # worn back at the foot, more on some sides than on others
         side = np.arctan2(p[:, 2], p[:, 0])
         worn = WORN * low ** 1.5 * (.75 + .5 * np.sin(2 * side + x) + .35 * np.sin(5 * side + 2 * z))
         p[:, [0, 2]] *= (1 - np.clip(worn, 0, .4))[:, None]
@@ -134,9 +148,10 @@ def build(floor: float) -> tuple[list[dict], list[dict]]:
         o = open_to_light(p, n)
         o *= .45 + .55 * np.clip(p[:, 1] / .18, 0, 1)              # the dark under the overhang
         p = p + [x, floor, z]
-        group.setdefault(g, []).append((p, f, n, np.stack([o, np.clip(tone / 2, 0, 1), np.clip((p[:, 1] - floor) / .5, 0, 1)], 1)))
+        group.setdefault(g, []).append((p, f, n, np.stack([o, np.clip(tone / 2, 0, 1), np.clip((p[:, 1] - floor) / .5, 0, 1), np.full(len(p), rng.random())], 1)))    # and how much pale crust this rock has
         up = p[p[:, 1] > floor]
-        boxes.append({"group": g, "x": [up[:, 0].min(), up[:, 0].max()], "y": [floor, up[:, 1].max()], "z": [up[:, 2].min(), up[:, 2].max()]})
+        if up[:, 1].max() - floor > .2:                            # what lies lower than that no animal comes near
+            boxes.append({"group": g, "x": [up[:, 0].min(), up[:, 0].max()], "y": [floor, up[:, 1].max()], "z": [up[:, 2].min(), up[:, 2].max()]})
     out = []
     for g, parts in group.items():
         n0 = np.cumsum([0] + [len(q[0]) for q in parts])

@@ -201,6 +201,13 @@ def grid(p):
     return p.reshape(-1, 3), np.concatenate([np.stack([i, i + m, i + 1], 1), np.stack([i + 1, i + m, i + m + 1], 1)])
 
 
+# The new rockwork (24 Dec) and the sand banked against it have names of their own, beside the first set's SM_BigTankSand and SM_BigTankRock: False, the
+# live level keeps the first set and only a still with `rockwork` in its pose shows the new one; True, the live level has it (then: spec, and a `live` job)
+ROCKWORK = True
+BANKED, CRAG = "SM_BigTankSandBanked2", "SM_BigTankCrag2_"              # the second version (sunk further, rubble)
+FIRST = {"sand": "SM_BigTankSandBanked", "rocks": ["SM_BigTankCrag_" + g for g in "abcde"]}      # what the live level has until the second is in the project
+
+
 def scenery():
     """The floor of sand, and the built rock. The back wall is a plane in the level, painted the water's colour (aq_bigtank.level)."""
     from aquarium.tools import bigtank_rock
@@ -224,14 +231,15 @@ def scenery():
         f, n = f[:, ::-1], -n
     uv = p[:, [0, 2]] / 4
     open_ = np.clip(1 - 2.5 * (gaussian_filter(y, 3) - y), .6, 1).ravel()
-    glb(OUT / "SM_BigTankSand.glb", "SM_BigTankSand", p, f, n, [uv], np.stack([open_] + [np.ones(len(p))] * 3, -1))
+    glb(OUT / f"{BANKED}.glb", BANKED, p, f, n, [uv], np.stack([open_] + [np.ones(len(p))] * 3, -1))
 
     # the built rock: scans of real rock, a mesh a group (bigtank_rock.py)
     for g in groups:
-        name = "SM_BigTankRock" + ("_" + g["name"] if g["name"] else "")
-        glb(OUT / f"{name}.glb", name, g["p"], g["f"], g["n"], [g["p"][:, [0, 1]] / 4], np.column_stack([g["c"], np.ones(len(g["p"]))]))
-    (OUT / "rocks.json").write_text(json.dumps({"about": "metres, the world's axes (y up from the TVs' middle, z negative into the water): the boxes an animal keeps out of",
-                                                "meshes": ["SM_BigTankRock" + ("_" + g["name"] if g["name"] else "") for g in groups],
+        name = CRAG + (g["name"] or "a")
+        glb(OUT / f"{name}.glb", name, g["p"], g["f"], g["n"], [g["p"][:, [0, 1]] / 4], g["c"])
+    # rocks.json is what the live level has (the animals keep clear of its boxes): copied from this one when these rocks are in it
+    (OUT / "rocks_built.json").write_text(json.dumps({"about": "metres, the world's axes (y up from the TVs' middle, z negative into the water): the boxes an animal keeps out of",
+                                                "meshes": [CRAG + (g["name"] or "a") for g in groups],
                                                 "boxes": [{k: v if k == "group" else [round(float(q), 2) for q in v] for k, v in b.items()} for b in boxes]}, indent=1))
 
 
@@ -323,7 +331,7 @@ def numbers():
             # BT_SHAFT_FROM: where the shafts fan from (a direction: into the tank, across, up); BT_SHAFT_LOW: the floor (m) and how far above it they fade out
             # BT_CURTAIN: how far in the two rows of shafts hang (m); BT_LINES and BT_LINES_SOFT: the net of light where the surface is calm and where it
             # is lively (bt.lively): its strength .75 to 1.9 (of BT_NET: half of what was "overdone" at .65), its focus .55 to 1.35, its lines' softness .30 to .06
-            "BT_SHAFT": [.27, 13.0, 0.0, .36], "BT_CURTAIN": [8.5, 12.5], "BT_LINES": [.75, 1.9, .55, 1.35], "BT_LINES_SOFT": [.30, .06], "BT_SHAFT_FROM": [.40, .18, .90], "BT_SHAFT_LOW": [floor_m(), 3.6], "BT_SHAFT_OVER": [6.0, 14.0], "BT_SHAFT_DOWN": [-.01, .18], "BT_MOTE": [2.6, 2.5, 1.3],
+            "BT_SHAFT": [.20, 13.0, 0.0, .36], "BT_CURTAIN": [8.5, 12.5], "BT_LINES": [.75, 1.9, .55, 1.35], "BT_LINES_SOFT": [.30, .06], "BT_SHAFT_FROM": [.40, .18, .90], "BT_SHAFT_LOW": [floor_m(), 3.6], "BT_SHAFT_OVER": [6.0, 14.0], "BT_SHAFT_DOWN": [-.01, .18], "BT_MOTE": [2.6, 2.5, 1.3],
             "BT_MOTE_BOX": [MOTE_BOX[0] * 100, MOTE_BOX[1] * 100, (T.DEEP - floor_m()) * 100 - 10],
             "BT_MOTE_AT": [MOTE_BOX[0] * 50 + 15, 0.0, (T.DEEP + floor_m()) * 50],
             # the most of the sheet that a metre of a manta of 1 m span can take, across (all of it) or along (its half less the gutters, for K.LENGTH)
@@ -346,9 +354,10 @@ def spec():
     # ([.175, .65, 1.45] left the grey ball's side at a ninth of its top, as dark as its underside)
     ur.make_sky(sky, *(np.array(c) for c in ([1.05, 1.5, 1.7], [.30, 1.10, 2.4], [.07, .15, .22])))
     texture["T_BigTankSky"] = {"file": win(sky), "kind": "hdr", "stamp": ur.stamp(sky)}
-    rocks = json.loads((OUT / "rocks.json").read_text())["meshes"] if (OUT / "rocks.json").exists() else ["SM_BigTankRock"]
+    new = [n for n in json.loads((OUT / "rocks_built.json").read_text())["meshes"]] if (OUT / "rocks_built.json").exists() else []
+    entry = {n: {"folder": "BigTank", "file": win(OUT / f"{n}.glb"), "stamp": ur.stamp(OUT / f"{n}.glb"), "nanite": True} for n in ([BANKED, *new] if new else [])}
     mesh = {n: {"folder": "BigTank", "file": win(OUT / f"{n}.glb"), "stamp": ur.stamp(OUT / f"{n}.glb"), "nanite": True}
-            for n in ("SM_BigTankManta", "SM_BigTankSand", *rocks)}
+            for n in ("SM_BigTankManta", "SM_BigTankSand", "SM_BigTankRock")}
     looks = {}                                                          # the other kinds that have been exported: their meshes and maps go in with the rest
     for kind, n in LOOKS.items():
         files = {w: OUT / f"bigtank_manta_{kind}_{w}.png" for w in ("colour", "normal", "surf")}
@@ -404,10 +413,10 @@ def spec():
     d = {"numbers": numbers(),
          "waves": waves(), "full": FULL, "wpo_cm": math.ceil(move * span / (2 * M.HALF) * 100 + 2), "textures": texture, "meshes": mesh, "looks": looks,
          # first still (24 Dec) with sand .50 .47 .41 and rock .17 .165 .15: the sand read 3 times the film's and the back wall stood out of the water
-         "sand": [*grey(env / "reef_sand_base.jpg", (.26, .245, .215)), .5], "rock": [*grey(env / "live_rock_base.jpg", (.085, .083, .075)), .4],
+         "sand": [*grey(env / "reef_sand_base.jpg", (.26, .245, .215)), .5], "rock": [*grey(env / "live_rock_base.jpg", (.085, .083, .075)), .4], "crag": [*grey(env / "live_rock_base.jpg", (.150, .145, .125)), .4],
          **({"motes": {"mesh": "SM_BigTankMotes", "entry": {"folder": "BigTank", "file": win(OUT / "SM_BigTankMotes.glb"), "stamp": ur.stamp(OUT / "SM_BigTankMotes.glb"),
                                                             "nanite": False}}} if MOTES and (OUT / "SM_BigTankMotes.glb").exists() else {}),
-         "manta": row, "poses": poses, "cameras": cams, "floor": floor, "deep": T.DEEP, "back": T.BACK, "across": T.across(), "rocks": rocks, "light": T.LIGHT.tolist(), "to_lamp": lamp.tolist()}
+         "manta": row, "poses": poses, "cameras": cams, "floor": floor, "deep": T.DEEP, "back": T.BACK, "across": T.across(), "rockwork": {"on": ROCKWORK, "sand": BANKED, "rocks": new, "meshes": entry, "first": FIRST}, "light": T.LIGHT.tolist(), "to_lamp": lamp.tolist()}
     (OUT / "bigtank.json").write_text(json.dumps(d, indent=1, default=float))
     print(f"bigtank.json: wing movement limit {d['wpo_cm']} cm, manta row {row}")
 

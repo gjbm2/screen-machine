@@ -28,7 +28,7 @@ float ray = 0;
 // Two to four groups in a window and plain water between them (real tanks; a curtain across the whole width was too much): one slow mask for both rows,
 // or each fills the other's gaps
 float at = Cam.y * 0.01 - (u.x * (rows.x - Cam.x * 0.01) + u.z * (@BT_DEEP@ - Cam.z * 0.01)) / max(u.y, 0.05);
-float group = smoothstep(0.48, 0.66, bt.noise(float2(at * 0.42 + 71.0, Time * 0.10)));
+float group = smoothstep(0.42, 0.62, bt.noise(float2(at * 0.42 + 71.0, Time * 0.10)));
 for (int j = 0; j < 2; j++) {
 	float x = j == 0 ? rows.x : rows.y;
 	float y = Cam.y * 0.01 - (u.x * (x - Cam.x * 0.01) + u.z * (@BT_DEEP@ - Cam.z * 0.01)) / max(u.y, 0.05);

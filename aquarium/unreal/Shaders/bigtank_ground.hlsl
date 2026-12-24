@@ -20,7 +20,7 @@ if (More.x > 0.5) {
 	float crev = smoothstep(0.18, 0.75, open), edge = smoothstep(0.68, 0.92, open);
 	float tone = clamp(VC.g * 2.0, 0.25, 1.9);
 	float cracks = smoothstep(0.05, 0.0, abs(bt.noise(p.xy * 2.3 + p.z * 1.9 + 3.0) - 0.5));
-	base *= Tint.rgb * lerp(1.0, 0.45 + 1.1 * blotch, Face.z) * tone * lerp(0.05, 1.0, crev) * (1.0 - 0.45 * cracks) * (1.0 + 0.7 * edge);
+	base *= Tint.rgb * lerp(1.0, 0.45 + 1.1 * blotch, Face.z) * tone * lerp(0.05, 1.0, crev) * (1.0 - 0.45 * cracks) * (1.0 + 0.7 * edge * lerp(0.35, 1.0, VC.a));
 	base *= lerp(0.45, 1.0, smoothstep(-0.5, 0.35, n.z));
 	float algae = smoothstep(0.50, 0.72, bt.noise(p.xy * 1.3 + p.z * 0.9 + 20.0)) * saturate(n.z + 0.2);
 	base = lerp(base, base * float3(0.60, 0.95, 0.42) + float3(0.0, 0.006, 0.0), 0.6 * algae);
@@ -29,11 +29,12 @@ if (More.x > 0.5) {
 	float pink = smoothstep(0.60, 0.70, bt.noise(p.yz * 2.1 + p.x * 1.7 + 50.0) * 0.8 + rag * 0.2) * crev;
 	base = lerp(base, float3(0.150, 0.060, 0.095) * (0.6 + 0.8 * rag) * tone, 0.55 * pink);
 	float pale = smoothstep(0.63, 0.69, bt.noise(p.xy * 1.9 + p.z * 2.4 + 80.0) * 0.72 + rag * 0.28) * crev * smoothstep(-0.3, 0.2, n.z);
-	base = lerp(base, float3(0.21, 0.20, 0.165) * (0.55 + 0.9 * rag) * tone, 0.65 * pale);
+	float mine = VC.a;                                                  // each rock its own share of the pale crust and of sand on its top: some have next to none
+	base = lerp(base, float3(0.21, 0.20, 0.165) * (0.55 + 0.9 * rag) * tone, 0.65 * pale * lerp(0.05, 1.0, mine));
 	// sand on the ledges, and blown up against the foot
 	float dust = smoothstep(0.78, 0.97, n.z) * smoothstep(0.35, 0.70, bt.noise(p.xy * 3.0 + 9.0)) * smoothstep(0.15, 0.5, open);
 	float skirt = 1.0 - smoothstep(0.02, 0.16, VC.b + 0.10 * (rag - 0.5));
-	base = lerp(base, float3(0.19, 0.18, 0.155) * (0.8 + 0.4 * rag), saturate(0.45 * dust + 0.8 * skirt * lerp(0.35, 1.0, crev)));
+	base = lerp(base, float3(0.19, 0.18, 0.155) * (0.8 + 0.4 * rag), saturate(0.45 * dust * lerp(0.15, 1.0, frac(mine * 7.3)) + 0.8 * skirt * lerp(0.35, 1.0, crev)));
 	Ao = crev * crev;
 } else {
 	// Sand: ripples 10 cm from crest to crest that wander, their troughs darker (the dark grains lie there); they go out before they are finer

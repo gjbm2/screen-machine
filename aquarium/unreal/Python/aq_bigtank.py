@@ -32,6 +32,7 @@ LAMPS = 3.6                 # a white card under a spot, near the glass, in the 
 AROUND = 0.24               # the light from all round, against that. At 0.55 every underside was lit and nothing had a shade side (owner, 24 Dec: "weirdly flat");
                             # at 0.34 four fifths of the light on a shark's flank and nearly all under it was this fill ("still a bit too translucent"); at 0.20
                             # a flank was as dark as a belly
+KEPT_KB = 16384              # of each rockwork mesh, never streamed out (they are 4 to 9 MB)
 BOUNCE = 1.0                # the lamps' light coming back up off the sand and rock (Lumen), against what the engine works out from their colour
 SOURCE = 10.0               # the lamps' width from below (degrees), which is how soft every shadow's edge is (level())
 BEAMS = 0.10                # the lamps' light scattered by the water. 0.3 until the lamps stood over the tank (24 Dec): the fog throws light on the way it was going, so lamps that lean away from the room put half as much again of it in front of everything (a black card 10 m in read .30 of the water beside it, most of it this). 0.6 (24 Dec) gave no shafts and veiled what is near the glass. At 1.0 it added more than the water's own light: the water read 2 to 2.5 times the film's
@@ -115,6 +116,20 @@ def bring(only=()):
         kept("manta", "SM_BigTankManta", 2)
         for kind, look in sp.get("looks", {}).items():
             kept(kind + " manta", look["mesh"], 2)
+    if "rockwork" in only:                                                    # the new rocks and the sand banked against them; only when asked for
+        aq_import.run({"textures": {}, "meshes": sp["rockwork"]["meshes"]})
+        ed = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+        for name in sp["rockwork"]["meshes"]:                                 # all of them always loaded: from the coarsest, the first second had flat facets
+            sm = eal.load_asset(MESH + name)
+            try:
+                how = ed.get_nanite_settings(sm)
+                if how.get_editor_property("target_minimum_residency_in_kb") < KEPT_KB:
+                    how.set_editor_property("target_minimum_residency_in_kb", KEPT_KB)
+                    ed.set_nanite_settings(sm, how, True)
+                    save(sm)
+                log("big tank:", name, "keeps", ed.get_nanite_settings(sm).get_editor_property("target_minimum_residency_in_kb"), "KB loaded,", sm.get_num_nanite_triangles(), "triangles")
+            except Exception as e:                                            # the rocks are right without it, but for the first second
+                log("FAILED big tank:", name, "is not kept loaded:", e)
     for kind, k in (sk["kinds"] if sk else {}).items():
         if want(kind):
             aq_import.run({"textures": {n: t for n, t in sk["textures"].items() if n.startswith("T_BigTank" + k["name"])},
@@ -513,6 +528,7 @@ def materials(only=()):
 
     make = {"manta": mantas, "sand": lambda: ground(sp, "M_BigTankSand", "T_BigTankSand", sp["sand"], (1.0, 0.92, 0.25, 0.12)),
             "rock": lambda: ground(sp, "M_BigTankRock", "T_BigTankRock", sp["rock"], (1.4, 0.88, 0.6, 0.15), 1.0),
+            "crag": lambda: ground(sp, "M_BigTankCrag", "T_BigTankRock", sp["crag"], (1.4, 0.88, 0.6, 0.15), 1.0),       # the new rocks' (their vertices carry more)
             "water": lambda: water(sp), "surface": lambda: surface(sp), "lamp": lambda: lamp(sp)}
     if "BT_SHAFT" in sp["numbers"]:                              # the second look round's (a spec written before it has neither)
         make.update(shafts=lambda: shafts(sp), motes=lambda: motes(sp))
@@ -532,7 +548,7 @@ def materials(only=()):
         make["grouper"] = lambda: grouper(sp, gk)
     built = []
     for n, do in make.items():
-        if not only or n in only:
+        if n in only or not only and n != "rock":                # the first rocks keep the look they have: the shader now reads what only the new ones carry
             do()
             built.append(n)
     if "show" in only:
@@ -610,7 +626,7 @@ def level(screen="south-screen", pose="sweep", show=False):
     # trials of the light from all round (bigtank_look.py: balls): sky<x> is the sky light at x times AROUND, bounce<x> the lamps' light off the sand and rock at x times BOUNCE
     # `black` dresses the animals as the black cards (what is seen on one is the water's light in front of it), `noshafts` leaves the shafts' sheet out
     trial = ("angle", "sky", "bounce")
-    names = [p for p in pose.split("+") if p not in ("none", "cards", "plates", "balls", "black", "noshafts") and not p.startswith(trial)]
+    names = [p for p in pose.split("+") if p not in ("none", "rockwork", "cards", "plates", "balls", "black", "noshafts") and not p.startswith(trial)]
     cast = []
     for p in names:                                              # before anything is opened or cleared: a wrong name changes nothing
         name, *moved = p.partition("@")[0].split("~")                # <pose>~<m in>~<m across>: the same animal somewhere else (turtle_beat~5~-1)
@@ -633,7 +649,16 @@ def level(screen="south-screen", pose="sweep", show=False):
     st = aq_level.Stage()
     st.acts.destroy_actors([a for a in st.acts.get_all_level_actors() if not isinstance(a, unreal.WorldSettings)])
     lit = dict(cast_shadow=True, affect_dynamic_indirect_lighting=True, affect_distance_field_lighting=True)
-    for n, wears in [("SM_BigTankSand", "M_BigTankSand")] + [(r, "M_BigTankRock") for r in sp.get("rocks", ["SM_BigTankRock"])]:
+    # `rockwork`: the new rocks, before the live level has them (bigtank_export.ROCKWORK switches that)
+    work = sp.get("rockwork") or {}
+    if work.get("on") or "rockwork" in pose.split("+"):
+        if "first" in work and not all(eal.does_asset_exist(MESH + n) for n in [work["sand"], *work["rocks"]]):
+            work = work["first"]                                 # the second version has not been brought: the one before it
+        ground_set = [(work["sand"], "M_BigTankSand")] + [(r, "M_BigTankCrag") for r in work["rocks"]]
+        log("big tank: rockwork", work["rocks"][0], "and its like")
+    else:
+        ground_set = [("SM_BigTankSand", "M_BigTankSand"), ("SM_BigTankRock", "M_BigTankRock")]
+    for n, wears in ground_set:
         if eal.does_asset_exist(MESH + n):
             setp(st.mesh("tank " + n[10:].lower(), MESH + n, wears), **lit)
         else:

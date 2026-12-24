@@ -24,7 +24,9 @@ struct BIGTANK {
 	// The tank is lit as the big ones are: spots over the front few metres, and behind them only a weak flood, so the back falls off into the dark.
 	// 1 under the spots, 0 far back (x: metres in from the glass). BT_FRONT: where they end, where the dark begins
 	float front(float x) { float2 f = float2(@BT_FRONT@); return 1.0 - smoothstep(f.x, f.y, x); }
-	float hash(float2 p) { float3 q = frac(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return frac((q.x + q.y) * q.z); }
+	// (a whole number again first: else the compiler folds the callers' + 1 into the multiplication, the two sides of a lattice line get hashes that differ
+	// by a rounding, which this makes a hundredth, and a shaft had a faint upright step there)
+	float hash(float2 p) { p = floor(p + 0.5); float3 q = frac(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return frac((q.x + q.y) * q.z); }
 	float noise(float2 p) {
 		float2 i = floor(p), f = frac(p);
 		f = f * f * (3.0 - 2.0 * f);
