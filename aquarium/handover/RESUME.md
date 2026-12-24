@@ -9,7 +9,7 @@ For whoever leads the reef next. Rules for sharing PC22: `WORKING_ON_PC22.md`. E
 - Fish live in, feed on and hide among the corals, and come close to the glass now and then: `reef-life.md`. Large schools, near, middle and far: `schools.md`. To see one: `POST :8707/api/v1/event {"name": "big_school"}`.
 - Light: every hour of the day looked at in both windows on 24 Dec; the animals' shadows on the sand are proved, down to 6 cm fish (`wip/light/RESUME.md`).
 - Wind is on the Room page beside Daylight: one slider each with an Auto button. At 0 % the water is flat.
-- The aquarium is not kept loaded (owner, 24 Dec): it unloads 10 minutes after the last viewer; a start takes about 23 s, the first after a publish 60 to 80.
+- The aquarium is not kept loaded (owner, 24 Dec): it unloads 10 minutes after the last viewer; a start takes about 21 s, the first after a publish 60 to 80. The owner's start of 09:17 (47 s, then stuttering, controls dead) had four causes, all removed: Unreal read 10,000 package heads (`-AssetGatherAll=false`); builders' jobs filled the processor (`builder_cpu.sh` pauses them while somebody watches); `/status` read the Windows disk in the loop that carries the video; and the video went through `wslrelay` (`config._own_address`). **Never touch `/mnt/c` in the service's loop**: it logs "the loop was held" when something does.
 - Both windows at 2560x1440 on the RTX 4060: **60 frames a second** with a thousand fish in view (render thread 12 ms, card 14.5), and in the big tank (13 and 9), since three engine settings in `deployments/finsbury/services/sm-aquarium.env` (24 Dec, 05:55).
   Anything else that draws on that card shows at once: a browser page took half of it and left the reef 23.
 - After a change to the world's compiled loops, run `python -m aquarium.service.world.compiled` before the world starts. It must print `not reached: none`.
@@ -22,8 +22,8 @@ For whoever leads the reef next. Rules for sharing PC22: `WORKING_ON_PC22.md`. E
 | The Unreal queue | running (`screen` session `aquarium-jobs`, log `logs/aquarium_jobs.log`). Start again: `screen -dmS aquarium-jobs bash -c 'exec taskset -c 14-19 nice -n 10 ~/.venvs/sm-aquarium/bin/python -m aquarium.tools.unreal_jobs run --hold-for north-screen,south-screen,devtest-l,devtest-r >> logs/aquarium_jobs.log 2>&1'` | `WORKING_ON_PC22.md` |
 
 ## Next, in order
-1. In the first minute after an engine start the picture stops once or twice for up to a second, then runs at 60 without a gap.
-2. The boat, once the owner has answered.
+1. The 21 s of a start are Unreal loading several hundred plug-ins we do not use: try a shorter list in the build copy first.
+2. The boat: the owner said yes (24 Dec, 09:24), with **more turbulence and churn from the propeller under water**. `wip/boat/unreal/PLAN.md`.
 3. A long soak, `test_the_runner` on a quiet PC, a parrotfish that took 160 s to reach its bed.
 
 ## Known red tests

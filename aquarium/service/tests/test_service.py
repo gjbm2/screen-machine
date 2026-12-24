@@ -685,3 +685,19 @@ def test_a_change_over_the_real_link_with_the_stand_in_engine(monkeypatch):
     asyncio.run(go({}))
     asyncio.run(go({"no_map": True}))
     asyncio.run(go({"map_fails": True}))
+
+
+def test_the_status_never_waits_for_the_disk(monkeypatch):
+    """The Windows disk may take a second to answer; the loop that carries the video goes on, and the status says what was seen last."""
+    async def go():
+        svc = service()
+        monkeypatch.setattr(config, "files_missing", lambda name: time.sleep(0.4) or ["late.npz"])
+        svc.disk_at = float("-inf")
+        t = time.monotonic()
+        for _ in range(50):
+            svc.status()
+            await asyncio.sleep(0)
+        assert time.monotonic() - t < 0.2 and svc.disk["reef_missing"] == []
+        await asyncio.gather(*svc.tasks)
+        assert svc.disk["reef_missing"] == ["late.npz"]
+    asyncio.run(go())

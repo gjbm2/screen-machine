@@ -42,6 +42,8 @@ log = logging.getLogger("aquarium")
 
 TICK_S = 0.25
 STATS_S = 5.0
+DISK_S = 10.0                   # how old what the status says of the disk may be
+HELD_S = 0.25                   # longer than this between two ticks is said in the log
 STRANGER_S = 2.5            # an engine of another run called this recently: let it end before starting ours
 VIEW_RETRY_S = 5.0
 CHANGE_AFTER_S = 1.5        # another scene is wanted: for this long, since a mode brings its screens one after another
@@ -96,6 +98,19 @@ class Service:
         self.problems: dict[str, str] = {}                      # what the engine refused
         self.said: tuple | None = None
         self.tasks: set[asyncio.Task] = set()
+        self.disk, self.disk_at, self.looking = self._look(), time.monotonic(), False
+
+    def _look(self) -> dict:
+        """What of the scene is on the disk. That is the Windows disk, where one file can take a tenth of a second while the PC is busy: never
+        in the loop that carries the video (24 Dec: a few status calls a second stopped the picture for minutes)."""
+        name = self.exhibit.name
+        return {"of": name, "missing": config.missing(self.opts, name), "scene": str(config.built_scene()), "reef_missing": config.files_missing(name)}
+
+    async def _look_again(self) -> None:
+        try:
+            self.disk = await asyncio.to_thread(self._look)
+        finally:
+            self.disk_at, self.looking = time.monotonic(), False
 
     def _spawn(self, coro) -> None:
         t = asyncio.create_task(coro)
@@ -385,8 +400,11 @@ class Service:
                 self.hub.tell_all(news)
 
     async def run(self, stop: asyncio.Event) -> None:
-        next_stats = 0.0
+        next_stats, last = 0.0, time.monotonic()
         while not stop.is_set():
+            if (held := time.monotonic() - last - TICK_S) > HELD_S:
+                log.warning("the loop was held for %.1f s: no picture went out meanwhile", held)
+            last = time.monotonic()
             self._choose()
             self.sup.tick()
             self._follow_day()
@@ -493,10 +511,12 @@ class Service:
 
     def status(self) -> dict:
         now = time.monotonic()
-        lacking = config.missing(self.opts, self.exhibit.name)
+        if not self.looking and (now - self.disk_at > DISK_S or self.disk["of"] != self.exhibit.name):
+            self.looking = True
+            self._spawn(self._look_again())                     # for the next one who asks
         return {
             "service": "aquarium", "exhibit": self.exhibit.name, "uptime_s": round(now - self.started),
-            "engine": {**self.sup.status(), "kind": self.opts.engine, "missing": lacking, "run": self.link.run or None,
+            "engine": {**self.sup.status(), "kind": self.opts.engine, "missing": self.disk["missing"], "run": self.link.run or None,
                        "pid": self.proc.pid, "stats": self.stats or None, "problems": self.problems or None,
                        "log": str(self.proc.log_file)},
             "viewers": self.hub.viewers,
@@ -504,7 +524,7 @@ class Service:
                                  "epoch": v.live.get("epoch"), "live": v.rates(now), "frames": v.frames, "missed": v.missed,
                                  "queued": [x.frames for x in v.viewers], "dropped": [x.dropped for x in v.viewers]}
                       for v in self.hub.views.values()},
-            "world": {**self.world.status(), "scene": str(config.built_scene()), "reef_missing": config.files_missing(self.exhibit.name)} if self.world else None,
+            "world": {**self.world.status(), "scene": self.disk["scene"], "reef_missing": self.disk["reef_missing"]} if self.world else None,
             "states_skipped": self.link.states_skipped,
             "day": self.day.status(), "breeze": self.breeze.status(),
             "sets": {k: v for k, (v, _) in self.sets.items()},
@@ -523,13 +543,13 @@ def _when(x) -> float:
 
 def make_app(svc: Service) -> web.Application:
     async def healthz(_: web.Request) -> web.Response:
-        return web.json_response({"ok": True, "engine": svc.sup.state})
+        return web.json_response({"ok": True, "engine": svc.sup.state, "viewers": svc.hub.viewers})
 
     async def status(_: web.Request) -> web.Response:
         return web.json_response(svc.status())
 
     async def start(_: web.Request) -> web.Response:
-        if lacking := config.missing(svc.opts, svc.exhibit.name):
+        if lacking := await asyncio.to_thread(config.missing, svc.opts, svc.exhibit.name):
             return web.json_response({"ok": False, "error": lacking}, status=409)
         svc.sup.start()
         svc.follow()

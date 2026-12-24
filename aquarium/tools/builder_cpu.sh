@@ -10,7 +10,15 @@
 cd "$(dirname "$0")/../.." || exit 1
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 NUMBA_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONPATH=. PATH="$HOME/.venvs/sm-aquarium/bin:$PATH"
 [ "$1" = "--sim" ] && shift                      # the big tank's old flag: every job is one slot now
-watched() { [ "$(curl -s -m 2 "${WATCH_URL:-127.0.0.1:8707/api/v1/status}" 2>/dev/null | grep -oE '"viewers": *[0-9]+' | head -1 | grep -oE '[0-9]+$')" -gt 0 ] 2>/dev/null; }
+watched() {                                      # one question every 3 s for the whole machine, however many jobs wait: the answer is shared
+  local f=/tmp/aquarium-watched n
+  if [ -z "$(find $f -newermt '-3 seconds' 2>/dev/null)" ]; then
+    ( flock -n 8 || exit 0
+      n=$(curl -s -m 4 "${WATCH_URL:-127.0.0.1:8707/healthz}" 2>/dev/null | grep -oE '"viewers": *[0-9]+' | head -1 | grep -oE '[0-9]+$')
+      echo "${n:-0}" > $f ) 8>$f.lock
+  fi
+  [ "$(cat $f 2>/dev/null)" -gt 0 ] 2>/dev/null
+}
 run() {                                          # the job in a process group of its own, so that all of it can be paused
   set -m
   taskset -c 14-19 nice -n 19 "$@" <&0 &

@@ -196,7 +196,7 @@ The size sent is the deployment's render size (`--size`; `--size-shared` for eac
 midnight; or `"auto"`, the clock on the wall (`aquarium/scene/day.yaml`, read by `service/daylight.py`). At noon the light is the level's own but for its direction. A jump takes 6 to 8 s: the
 sun dims, turns while nobody can see it, and comes back, so that the caustics never sweep over the sand. There is one reef: the last viewer to send a `daylight` sets it for all.
 
-Engine command line: `UnrealEditor-Cmd.exe Aquarium.uproject /Game/Aquarium/Reef -game -RenderOffscreen -unattended -nosplash -nosound -NoVerifyGC -SMLink=127.0.0.1:8708 -SMRun=<id>`.
+Engine command line: `UnrealEditor-Cmd.exe Aquarium.uproject /Game/Aquarium/Reef -game -RenderOffscreen -unattended -nosplash -nosound -NoVerifyGC -SMLink=<this Linux's address>:8708 -SMRun=<id>`. (Not 127.0.0.1: Windows' relay for it, `wslrelay`, fell behind the video and once jammed for good, 24 Dec; `config._own_address`.)
 
 ## 5. The scene's states (never black, never raise)
 

@@ -6,6 +6,7 @@ import importlib
 import logging
 import re
 import runpy
+import socket
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -103,7 +104,7 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--port", type=int, required=True)
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--link-port", type=int, default=None, help="default: the deployment's ports.aquarium_link")
-    ap.add_argument("--link-host", default="127.0.0.1", help="where the link listens; Windows reaches WSL's loopback")
+    ap.add_argument("--link-host", default=None, help="where the link listens; default: this Linux's own address on Windows' private network")
     ap.add_argument("--engine", choices=["unreal", "fake"], default="unreal", help="fake: aquarium/tools/fake_engine.py")
     ap.add_argument("--size", type=_size, default=(2560, 1440), help="render size of a view, WxH")
     ap.add_argument("--size-shared", type=_size, default=None, help="... of each view when several are open; default: the same")
@@ -125,10 +126,27 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
     a = ap.parse_args(argv)
     if a.link_port is None:
         a.link_port = smconfig.port("aquarium_link")
+    if a.link_host is None:
+        a.link_host = "127.0.0.1" if a.engine == "fake" else _own_address()
     for c in a.cvar:
         if not re.fullmatch(r"[A-Za-z0-9_.]+=[A-Za-z0-9_.+-]+", c):
             ap.error(f"--cvar {c!r} is not NAME=VALUE")
     return a
+
+
+def _own_address() -> str:
+    """This Linux's address on the network that only Windows shares with it (WSL's NAT). Not 127.0.0.1: Windows carries that through one
+    relay process (wslrelay), which fell behind the video and, once jammed by an engine that died sending, took new engines' calls and
+    passed nothing on (24 Dec: no picture at all until the port was closed)."""
+    try:
+        mode = subprocess.run(["wslinfo", "--networking-mode"], capture_output=True, text=True, timeout=5).stdout.strip()
+        if mode == "nat":
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.connect(("192.0.2.1", 9))                    # sends nothing: it only asks which address would be used
+                return s.getsockname()[0]
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return "127.0.0.1"
 
 
 def _size(s: str) -> tuple[int, int]:
@@ -193,7 +211,7 @@ def missing(opts: argparse.Namespace, exhibit: str = DEFAULT) -> str | None:
 
 def command(opts: argparse.Namespace, run: str, exhibit: str = DEFAULT) -> tuple[list[str], Path]:
     """(argv, working directory) that start the engine."""
-    link = f"127.0.0.1:{opts.link_port}"
+    link = f"{opts.link_host}:{opts.link_port}"
     if opts.engine == "fake":
         return [sys.executable, "-m", "aquarium.tools.fake_engine", "run", "--link", link, "--run", run,
                 "--map", EXHIBITS[exhibit].map], REPO
@@ -202,6 +220,7 @@ def command(opts: argparse.Namespace, run: str, exhibit: str = DEFAULT) -> tuple
     logs.mkdir(exist_ok=True)
     args = [str(exe), _win(proj / "Aquarium.uproject"), EXHIBITS[exhibit].map, "-game", "-RenderOffscreen", "-unattended",
             "-nosplash", "-nosound", "-NoVerifyGC", "-NoLiveCoding", "-NoP4", f"-AbsLog={_win(logs / 'aquarium.log')}",
+            "-AssetGatherAll=false",  # else every start reads the heads of 10,000 packages first: 2 s, or 20 to 35 when they are not in memory
             f"-SMLink={link}", f"-SMRun={run}",
             "-ExecCmds=DisableAllScreenMessages"]             # its red warnings (memory, shaders) would be on the TV
     if opts.adapter is not None:
