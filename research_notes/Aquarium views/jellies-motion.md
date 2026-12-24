@@ -121,6 +121,14 @@ Our older notes held the arms and threads at a fixed length. That was an assumpt
 - **Never quicker than about 0.7 s** between strokes ([Xu & Dabiri](https://pmc.ncbi.nlm.nih.gov/articles/PMC6989144/)).
 - **Not known:** how often an undisturbed moon jelly bursts, or how many beats. Horridge never saw burst and pause alternate in the sea. How often ours do it is our choice.
 
+## 4d. The threads at the rim, and timings from film (24 Dec)
+- **One silky skirt, not hairs** (owner's still, and film): hundreds of fine threads, much the same length, neighbours bending together. They lie where the water has carried them since the rim passed.
+- **Through a beat** (by eye, two animals): bell open, tucked in under the rim; closing, folded out round it and flaring sideways; rim narrowest, streaming straight behind at their longest; reopening, drawn in again. A fifth to a quarter of a beat late.
+- **Length:** 15-17 % of the open bell's width in one clip, 25-35 % in a big animal.
+- **Beats timed on normal-speed film:** small moon jellies 1.2-1.5 s, 4-15 % spread; large ones 2.5-3.4 s (close 0.8-1.1, open 1.3-1.5, then held open). Rests of 7 s and more beside others beating steadily. No quick run then rest was seen, but no animal could be followed for more than 14 s.
+- **The owner's reference film looks slowed down** two to three times (inferred from how long a closing takes). Match its shapes, not its clock.
+- **Silky:** muscle builds and lets go through two slow stages; nothing switches.
+
 ## 5. What must never happen
 All beating together. A sine in and out, or a bell that scales as a whole. Constant speed, or sliding sideways with no current to explain it. Fish-like flocking, alignment or avoidance swerves. A bounce. Animals resting on floor or wall. Everyone upright, evenly spaced or the same size. Popping in or out at a window's edge. A visible loop. An empty window for longer than about a minute.
 

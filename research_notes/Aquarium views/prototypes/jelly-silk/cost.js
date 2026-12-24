@@ -1,0 +1,3 @@
+// processor time a step, whatever else the machine is doing: node cost.js PAGE [WHO]
+const fs=require('fs');const h=fs.readFileSync(process.argv[2],'utf8');const s=h.split('<script id="sim">')[1].split('</script>')[0];
+new Function('A',s+`;const i=+(A[3]||3),k={power:1,rest:1,water:1,limp:1},E=eddies(Rng(5));let T=0;const j=new Jelly(50+i,...START[i],E,k);const go=n=>{for(let q=0;q<n;q++){j.step(1/60,T);T+=1/60}};go(200);const c=process.cpuUsage(),t=process.hrtime.bigint();go(700);const d=process.cpuUsage(c);console.log('links',j.n,'points',N,'| processor',((d.user+d.system)/700/1000).toFixed(2),'ms a step | wall',(Number(process.hrtime.bigint()-t)/700/1e6).toFixed(2))`)(process.argv);

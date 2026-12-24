@@ -1,0 +1,9 @@
+// is the movement silky? node smooth.js PAGE SECONDS WHO : shake left after taking out everything slower than about 6 a second, at rim, crown and arm tips
+globalThis.SUB=+(process.env.SUB||3);const fs=require('fs');const h=fs.readFileSync(process.argv[2],'utf8');const s=h.split('<script id="sim">')[1].split('</script>')[0];
+new Function('A',s+`;const i=+A[4],k={power:1,rest:1,water:1,limp:1},E=eddies(Rng(5));let T=0;TANK.x=TANK.z=TANK.far=1e4;TANK.near=-1e4;const j=new Jelly(50+i,[0,7,0],[.2,0,1],.85,E,k);const R=[];
+const pts=[['crown',bid(3,0)],['shoulder',bid(3,5)],['rim',bid(3,NR-1)],['rim 2',bid(19,NR-1)],['hem middle',fid(5,4)],['hem tip',fid(5,NT-1)],['arm middle',aid(1,14,2)],['arm tip',aid(1,NL-1,2)]];
+for(let n=0;n<+A[3]*HZ;n++){j.step(1/HZ,T);T+=1/HZ;if(n>180)R.push([[j.open,0,0],...pts.map(([,p])=>[j.X[p*3],j.X[p*3+1],j.X[p*3+2]])])}
+const n=R.length,out=['animal '+i+' finite '+j.X.every(isFinite)];['width',...pts.map(p=>p[0])].forEach((nm,c)=>{let mv=0,sh=0,worst=0,jk=0;for(let t=8;t<n-8;t++){let q=0,v=0,a=0;for(let e=0;e<3;e++){let m=0,w=0;for(let u=-8;u<=8;u++){const g=Math.exp(-u*u/12)*(1-u*u/ 24*0);m+=g*R[t+u][c][e];w+=g}m/=w;const d=R[t][c][e]-m;                          // left over
+  const c2=(R[t+3][c][e]-2*R[t][c][e]+R[t-3][c][e]),d1=(R[t+1][c][e]-2*R[t][c][e]+R[t-1][c][e]);q+=(d1-c2/9)**2;v+=(R[t+1][c][e]-R[t-1][c][e])**2/4;const d3=R[t+2][c][e]-2*R[t+1][c][e]+2*R[t-1][c][e]-R[t-2][c][e];a+=d3*d3/4}
+  sh+=q;mv+=v;worst=Math.max(worst,Math.sqrt(q));jk=Math.max(jk,Math.sqrt(a))}
+ out.push('  '+nm.padEnd(11)+' moves a frame '+(1e4*Math.sqrt(mv/n)).toFixed(1).padStart(6)+'  shake '+(1e4*Math.sqrt(sh/n)).toFixed(2).padStart(6)+'  worst '+(1e4*worst).toFixed(1).padStart(6)+'  worst jerk '+(1e4*jk).toFixed(1).padStart(6))});console.log(out.join('\\n'))`)(process.argv);
