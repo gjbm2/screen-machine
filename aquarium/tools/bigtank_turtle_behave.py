@@ -13,7 +13,7 @@ from aquarium.tools.bigtank_behave import ease, turn, wrap
 
 RING = (0.0, -5.6, 6.6, 2.6)                  # the rounds: middle x and z, half axes
 LIE = .128                                  # of the shell's length: its middle above the sand when it lies there
-CLEAR = .10                                   # metres kept between any part of it and the glass
+CLEAR = .18                                   # metres kept between any part of it and the glass (the push there is soft: at .10 a quick stroke went 1.8 cm through, 24 Dec)
 
 
 def _outline():

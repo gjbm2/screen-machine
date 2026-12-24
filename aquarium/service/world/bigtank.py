@@ -266,8 +266,10 @@ class World:
         a, s = self.animals[i], self.kind[i]
         if a.busy() or do not in s["act"]["do"]:
             return False
-        if do == "sweep":                                         # along the glass, towards the side it is not on
-            arg = 1 if a.pos[0] < 0 else -1
+        if do == "sweep":                                         # along the glass, the way it is going anyway, with enough of it ahead. (Towards the
+            arg = 1 if np.sin(a.yaw) > 0 else -1                  # emptier side, as it was, it had to turn round first: beside a wall that took it
+            if arg * a.pos[0] > 0:                                # 2 m outside the tank and a wing through the glass, 24 Dec)
+                return False
         elif do in ("climb", "bank"):
             arg = self._spot(s)
         elif do == "pass":                                        # a shark, along the glass at this height

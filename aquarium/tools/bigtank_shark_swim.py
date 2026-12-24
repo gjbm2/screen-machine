@@ -292,7 +292,7 @@ class Water:
     """All the swimming sharks of a tank as one set of bodies, stepped together once a tick. The glass, the sand and the surface are what a body
     meets if its steering failed: a springy wall on each piece of it, never a move."""
 
-    GLASS, WALL = -.10, 5.0                        # metres: where the glass begins to press; how stiff a wall is (radians a second, critically damped)
+    GLASS, WALL = -.10, 9.0                        # metres: where the glass begins to press; how stiff a wall is (radians a second, critically damped; at 5 a snout went 17 cm into it, 24 Dec)
 
     def __init__(self, sharks, tank, seed=0):
         kinds = sorted({s.kind for s in sharks})
