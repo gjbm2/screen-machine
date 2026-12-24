@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Jellyfish, live 9</title><meta name="viewport" content="width=device-width">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Jellyfish, live 10</title><meta name="viewport" content="width=device-width">
 <style>html,body{margin:0;height:100%;background:#000308;overflow:hidden;font:14px/1.4 system-ui,sans-serif;color:#cfe}canvas{width:100vw;height:100vh;display:block;cursor:grab}
 #p{position:fixed;left:16px;bottom:16px;background:#02101acc;padding:12px 16px;border-radius:10px;width:270px;transition:opacity .4s}#p.off{opacity:0;pointer-events:none}
 label{display:flex;justify-content:space-between;align-items:center;margin:5px 0}input{width:150px;accent-color:#4cc}small{opacity:.7}</style></head><body><canvas id="c"></canvas>
@@ -8,7 +8,7 @@ label{display:flex;justify-content:space-between;align-items:center;margin:5px 0
 <small>Drag to look round, wheel to move in, H hides this. <span id="f"></span></small></div>
 <script id="sim">
 // A moon jelly as limp sheets carried by water. Lengths in bell radii, seconds, z up; the eye looks along +y.
-const NM=32,NR=10,NA=4,NL=28,NW=5,NB=NM*NR,NT=9,NF=NB+NA*NL*NW,N=NF+NM*NT,TAU=Math.PI*2;
+const NM=32,NR=10,NA=4,NL=28,NW=5,NB=NM*NR,NT=11,NF=NB+NA*NL*NW,N=NF+NM*NT,TAU=Math.PI*2;
 function Rng(s){let a=s>>>0;const f=()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
  return{u:(lo=0,hi=1)=>lo+(hi-lo)*f(),n:(m=0,s=1)=>m+s*Math.sqrt(-2*Math.log(1-f()))*Math.cos(TAU*f())}}
 const clip=(x,a,b)=>x<a?a:x>b?b:x,bid=(m,r)=>((m+NM)%NM)*NR+r,aid=(a,i,j)=>NB+(a*NL+i)*NW+j,fid=(m,k)=>NF+((m+NM)%NM)*NT+k;
@@ -33,9 +33,6 @@ function build(R){const X=new Float64Array(N*3),C=[],p=[0,1,2,3].map(()=>R.u(0,7
    add(bid(m,k),bid(m+7,k),d(bid(m,k),bid(m+7,k)),3e-4+.03*q**4,mus,m*NR+k,1);if(k<6&&m<NM/2)add(bid(m,k),bid(m+NM/2,k),d(bid(m,k),bid(m+NM/2,k)),2e-4+4e-3*q*q,mus,m*NR+k,1);
    if(k<NR-1){add(bid(m,k),bid(m,k+1),d(bid(m,k),bid(m,k+1)),soft,0,m,0);add(bid(m,k),bid(m+1,k+1),d(bid(m,k),bid(m+1,k+1)),soft*20+1e-3,.5*mus,m*NR+k,0);add(bid(m+1,k),bid(m,k+1),d(bid(m+1,k),bid(m,k+1)),soft*20+1e-3,.5*mus,m*NR+k,0)}
    if(k<NR-2)add(bid(m,k),bid(m,k+2),d(bid(m,k),bid(m,k+2)),bend,0,m,1);if(k<NR-4)add(bid(m,k),bid(m,k+4),d(bid(m,k),bid(m,k+4)),bend*2,0,m,1)}
-  {const len=TAIL.fringe*(1+.10*Math.sin(m*TAU/NM*2+p[0])+.07*Math.sin(m*TAU/NM*5+p[1])),e=X.slice(bid(m,NR-1)*3,bid(m,NR-1)*3+3),f=X.slice(bid(m,NR-3)*3,bid(m,NR-3)*3+3),l=Math.hypot(e[0]-f[0],e[1]-f[1],e[2]-f[2]),gs=[...Array(NT)].map((_,k)=>len*.25*Math.pow(1.25,k)/(Math.pow(1.25,NT)-1));let u=0;for(let k=0;k<NT;k++){u+=gs[k];for(let c=0;c<3;c++)X[fid(m,k)*3+c]=e[c]+(e[c]-f[c])/l*Math.min(u,.08)-(c===2?u*.95:0)}
-   for(let k=0;k<NT;k++)add(fid(m,k),k?fid(m,k-1):bid(m,NR-1),gs[k]*.94,TAIL.thread*gs[k]/.1,0,0,2);       // 2: it pulls, but when pushed it only goes slack
-   for(let k=1;k<NT;k++)add(fid(m,k),k>1?fid(m,k-2):bid(m,NR-1),(gs[k]+gs[k-1])*.94,.35,0,0,2)}
   if(m<NM/2){add(bid(m,0),bid(m+NM/2,0),d(bid(m,0),bid(m+NM/2,0)),1e-5,0,m,0);add(bid(m,2),bid(m+NM/2,2),d(bid(m,2),bid(m+NM/2,2)),2e-3,0,m,0)}}
  for(let a=0;a<NA;a++){const t0=(a+.5)*Math.PI/2,L=TAIL.len*R.u(.6,1.3),ds=L/(NL-1),ox=Math.cos(t0),oy=Math.sin(t0),wf=R.u(.7,1.3),wid=[],q1=R.u(0,7),q2=R.u(0,7),q3=R.u(0,7),frl=R.u(.15,.6),rag=s=>1+.35*Math.sin(5.3*s+q1)+.3*Math.sin(11.7*s+q2);
   for(let i=0;i<NL;i++){const s=i/(NL-1);wid.push(.46*Math.pow(Math.sin(Math.PI*clip(.12+.8*s,0,1)),.8)*wf*(.75+.25*rag(s)));for(let j=0;j<NW;j++){const q=(j-2)/2,o=.2+.7*s,g=clip(1-i/6,0,1),h=g*g*(3-2*g),an=t0+q*Math.PI/4,rm=.2+.02*i,x=ox*o-oy*q*wid[i]*.5,y=oy*o+ox*q*wid[i]*.5;if(i<6)wid[i]=wid[i]*(1-h)+h*rm*Math.PI/2;X.set([x+(rm*Math.cos(an)-x)*h+R.n(0,.004),y+(rm*Math.sin(an)-y)*h+R.n(0,.004),.385-L*s+R.n(0,.004)],aid(a,i,j)*3)}}
@@ -114,22 +111,69 @@ class Jelly{constructor(seed,pos,up,size,E,knob){const R=this.R=Rng(seed*7919+13
   {let sx=0,sy=0,sz=0;for(let m=0;m<NM;m++){const i=bid(m,rr)*3,x=X[i]-ox,y=X[i+1]-oy,z=X[i+2]-oz,l=act[m*NR+rr]/(Math.sqrt(x*x+y*y+z*z)+1e-9)/NM;sx+=x*l;sy+=y*l;sz+=z*l}const f=dt*SWIM.steer*Math.max(0,push)/iw;wb[0]+=f*(a[1]*sz-a[2]*sy);wb[1]+=f*(a[2]*sx-a[0]*sz);wb[2]+=f*(a[0]*sy-a[1]*sx)}
   const back=SWIM.gel/NB/mw,turn=SWIM.gel/NB/iw;
   const w0=[0,0,0];if(others)for(let n=0;n<others.length;n++){const p=others[n];if(!p||n===me)continue;const x=c[0]*size-p[0],y=c[1]*size-p[1],z=c[2]*size-p[2],d=Math.hypot(x,y,z)+1e-6,lim=.95*(size+p[3]);if(d<lim){const g=.05*(1-d/lim)/d/size;w0[0]+=g*x;w0[1]+=g*y;w0[2]+=g*z}}   // the water between two bells holds them apart
-  if(!this.Wt){this.Wt=new Float64Array(N*3);this.f=0;for(let i=0;i<N*3;i+=3)this.far(i,T)}this.f=(this.f+1)%3;for(let i=this.f*3;i<N*3;i+=9)this.far(i,T);for(let i=0;i<N*3;i+=3)this.stir(i,T,vb,w0);
+  if(!this.Wt){this.Wt=new Float64Array(N*3);this.f=0;for(let i=0;i<NF*3;i+=3)this.far(i,T)}this.f=(this.f+1)%3;for(let i=this.f*3;i<NF*3;i+=9)this.far(i,T);for(let i=0;i<NF*3;i+=3)this.stir(i,T,vb,w0);
   const an=1-Math.exp(-9*h),ab=1-Math.exp(-1.6*h),as2=1-Math.exp(-1.5*TAIL.slip*h),as=1-Math.exp(-TAIL.along*h),ac=1-Math.exp(-TAIL.across*h),hh=1/(h*h);for(let i=0;i<this.n;i++)G[i]=1/(this.W[i*2]+this.W[i*2+1]+K[i]*(B[i]===1?k.limp:1)*hh);
   const Le=this.Le||(this.Le=new Float64Array(this.n)),W2=this.W;if(this.n1===undefined){this.n1=this.n;for(let q=0;q<this.n;q++)if(B[q]===2){this.n1=q;break}}for(let q=0;q<this.n;q++)Le[q]=L[q]*(1-MU[q]*act[ME[q]]);const n1=this.n1,n2=this.n,gv=1-Math.pow(1-GELV,h*240);
-  let px=0,py=0,pz=0,lx=0,ly=0,lz=0;for(let s=0;s<sub;s++){for(let i=0,o=0;o<N*3;i+=4,o+=3){const a=NB4[i]*3,b=NB4[i+1]*3,e=NB4[i+2]*3,f=NB4[i+3]*3,x1=X[a]-X[b],y1=X[a+1]-X[b+1],z1=X[a+2]-X[b+2],x2=X[e]-X[f],y2=X[e+1]-X[f+1],z2=X[e+2]-X[f+2];
+  let px=0,py=0,pz=0,lx=0,ly=0,lz=0;for(let s=0;s<sub;s++){for(let i=0,o=0;o<NF*3;i+=4,o+=3){const a=NB4[i]*3,b=NB4[i+1]*3,e=NB4[i+2]*3,f=NB4[i+3]*3,x1=X[a]-X[b],y1=X[a+1]-X[b+1],z1=X[a+2]-X[b+2],x2=X[e]-X[f],y2=X[e+1]-X[f+1],z2=X[e+2]-X[f+2];
     let nx=y1*z2-z1*y2,ny=z1*x2-x1*z2,nz=x1*y2-y1*x2;const nl=1/(Math.sqrt(nx*nx+ny*ny+nz*nz)+1e-9);nx*=nl;ny*=nl;nz*=nl;const at=o<NB*3?ab:as2,wx=U[o]-V[o],wy=U[o+1]-V[o+1],wz=U[o+2]-V[o+2],wn=(an-at)*(wx*nx+wy*ny+wz*nz);
     if(o>=NF*3){const l=1/(Math.sqrt(x1*x1+y1*y1+z1*z1)+1e-9),tx=x1*l,ty=y1*l,tz=z1*l,g=(as-ac)*(wx*tx+wy*ty+wz*tz);V[o]+=ac*wx+g*tx;V[o+1]+=ac*wy+g*ty;V[o+2]+=ac*wz+g*tz;continue}
     const ex=at*wx+wn*nx,ey=at*wy+wn*ny,ez=at*wz+wn*nz;V[o]+=ex;V[o+1]+=ey;V[o+2]+=ez;
     if(o<NB*3){px+=ex;py+=ey;pz+=ez;const rx=X[o]-c[0],ry=X[o+1]-c[1],rz=X[o+2]-c[2];lx+=ry*ez-rz*ey;ly+=rz*ex-rx*ez;lz+=rx*ey-ry*ex;V[o]+=F[o]*h;V[o+1]+=F[o+1]*h;V[o+2]+=F[o+2]*h}}
-   for(let o=0;o<N*3;o++){P[o]=X[o];X[o]+=V[o]*h}
+   for(let o=0;o<NF*3;o++){P[o]=X[o];X[o]+=V[o]*h}
    for(let q=0;q<n1;q++){const i=IJ[q*2],j=IJ[q*2+1],dx=X[i]-X[j],dy=X[i+1]-X[j+1],dz=X[i+2]-X[j+2],n=Math.sqrt(dx*dx+dy*dy+dz*dz)+1e-9,g=(n-Le[q])*G[q]/n,gi=g*W2[q*2],gj=g*W2[q*2+1];X[i]-=gi*dx;X[i+1]-=gi*dy;X[i+2]-=gi*dz;X[j]+=gj*dx;X[j+1]+=gj*dy;X[j+2]+=gj*dz}
    for(let q=n1;q<n2;q++){const i=IJ[q*2],j=IJ[q*2+1],dx=X[i]-X[j],dy=X[i+1]-X[j+1],dz=X[i+2]-X[j+2],n=Math.sqrt(dx*dx+dy*dy+dz*dz)+1e-9,g=(n-Le[q])*(.05+.95*clip((n/Le[q]-.90)/.12,0,1))*G[q]/n,gi=g*W2[q*2],gj=g*W2[q*2+1];X[i]-=gi*dx;X[i+1]-=gi*dy;X[i+2]-=gi*dz;X[j]+=gj*dx;X[j+1]+=gj*dy;X[j+2]+=gj*dz}
-   for(let o=0;o<N*3;o++)V[o]=(X[o]-P[o])/h;
-   {const S=this.S||(this.S=new Float64Array(NB*3));for(let i=0;i<NB;i++){const q=i*4,a=NB4[q]*3,b=NB4[q+1]*3,e=NB4[q+2]*3,f=NB4[q+3]*3;const o=i*3;S[o]=(V[a]+V[b]+V[e]+V[f])*.25-V[o];S[o+1]=(V[a+1]+V[b+1]+V[e+1]+V[f+1])*.25-V[o+1];S[o+2]=(V[a+2]+V[b+2]+V[e+2]+V[f+2])*.25-V[o+2]}for(let o=0;o<NB*3;o++)V[o]+=gv*S[o];
-    const H=this.H||(this.H=new Float64Array(NM*NT*3));for(let m=0;m<NM;m++){const l=((m+NM-1)%NM)*NT*3,w=((m+1)%NM)*NT*3,c=m*NT*3;for(let q=0;q<NT;q++)for(let z=0;z<3;z++){const o=NF*3+c+q*3+z,v=V[o],up=q?V[o-3]:V[bid(m,NR-1)*3+z],dn=q<NT-1?V[o+3]:v;H[c+q*3+z]=.22*(up+dn-2*v)+.10*(V[NF*3+l+q*3+z]+V[NF*3+w+q*3+z]-2*v)}}for(let o=0;o<H.length;o++)V[NF*3+o]+=H[o]}}
+   for(let o=0;o<NF*3;o++)V[o]=(X[o]-P[o])/h;
+   {const S=this.S||(this.S=new Float64Array(NB*3));for(let i=0;i<NB;i++){const q=i*4,a=NB4[q]*3,b=NB4[q+1]*3,e=NB4[q+2]*3,f=NB4[q+3]*3;const o=i*3;S[o]=(V[a]+V[b]+V[e]+V[f])*.25-V[o];S[o+1]=(V[a+1]+V[b+1]+V[e+1]+V[f+1])*.25-V[o+1];S[o+2]=(V[a+2]+V[b+2]+V[e+2]+V[f+2])*.25-V[o+2]}for(let o=0;o<NB*3;o++)V[o]+=gv*S[o];}}
   vb[0]-=px*back;vb[1]-=py*back;vb[2]-=pz*back;wb[0]-=lx*turn;wb[1]-=ly*turn;wb[2]-=lz*turn;
+  if(!this.skirt)this.skirt=new Skirt(this);{const K=this.skirt,S=K.S;K.step(dt,T);for(let m=0;m<NM;m++)for(let q=1;q<=NT;q++){const a=(m*(NT+1)+q)*3,o=fid(m,q-1)*3;X[o]=S[a];X[o+1]=S[a+1];X[o+2]=S[a+2]}}
   this.t+=dt}}
+// The threads at the rim. Each is a limp line: every point goes with the water where it is, the root is the rim, and tension alone keeps its length
+// (it slips lengthwise four times more easily than sideways, and a link that is short simply goes slack). So a thread lies along the path its root
+// has taken through the water. The water there: the tank's, plus what the moving bell wall makes (ten bound rings, solved each step so no water
+// crosses the wall), plus the vortex fed at the rim while it closes and the one fed while it opens. Research and tests: jellies-motion.md, 4e.
+const SKO=Object.assign({ratio:4,kap:.5,c:.7,cap:.16,mode:'bound',iters:2,hem:.25,eb:.05,ew:.13,len:.6,bs:.5,ev:.15,eddy:1,fe:.15,tb:.05,soft:.04},globalThis.SKIRT||{},{NS:NM,NP:NT+1});
+const SKN=SKO.NS,SKP=SKO.NP,skg=new Float64Array(2);
+function ring2(A,zc,e,r,z){const h=z-zc,h2=h*h+e*e,A2=(r+A)*(r+A)+h2,B2=(r-A)*(r-A)+h2,m=B2/A2,L=Math.log(m),c=1/(TAU*Math.sqrt(A2)),K=1.3862944+m*(.1119723+m*.0725296)-(.5+m*(.1213478+m*.0288729))*L,E=1+m*(.4630151+m*.1077812)-m*(.2452727+m*.0412496)*L;
+ skg[0]=c*h/(r+1e-6)*((r*r+A*A+h2)/B2*E-K);skg[1]=c*(K+(A*A-r*r-h2)/B2*E)}
+function solveN(M,b,n){for(let i=0;i<n;i++){let p=i;for(let k=i+1;k<n;k++)if(Math.abs(M[k*n+i])>Math.abs(M[p*n+i]))p=k;if(p!==i){for(let j=0;j<n;j++){const t=M[i*n+j];M[i*n+j]=M[p*n+j];M[p*n+j]=t}const t=b[i];b[i]=b[p];b[p]=t}
+ for(let k=i+1;k<n;k++){const q=M[k*n+i]/M[i*n+i];for(let j=i;j<n;j++)M[k*n+j]-=q*M[i*n+j];b[k]-=q*b[i]}}for(let i=n-1;i>=0;i--){for(let j=i+1;j<n;j++)b[i]-=M[i*n+j]*b[j];b[i]/=M[i*n+i]}}
+class Skirt{constructor(j){this.j=j;const R=Rng(77+Math.floor(j.tempo*1e5));this.S=new Float64Array(SKN*SKP*3);this.L=new Float64Array(SKN);this.B=new Float64Array(NR);this.M=new Float64Array(NR*NR);this.b=new Float64Array(NR);
+  this.free=[];this.fed=null;this.lastC=.12;this.on=false;this.Rk=new Float64Array(NR*4);this.O=[0,0,0];this.a=[0,0,1];this.root=new Float64Array(SKN*3);this.pr=new Float64Array(SKN*3);this.rz=new Float64Array(SKN*2);
+  for(let s=0;s<SKN;s++)this.L[s]=SKO.len*(1+.15*Math.sin(s*TAU/SKN*2+1)+.10*R.n(0,1));this.bell(1/45);this.roots();for(let s=0;s<SKN;s++)for(let i=0;i<SKP;i++)for(let k=0;k<3;k++)this.S[(s*SKP+i)*3+k]=this.root[s*3+k]-j.ax[k]*this.L[s]*i/(SKP-1)}
+ roots(){const X=this.j.X,a=this.a,o=this.O;for(let s=0;s<SKN;s++){const f=s*NM/SKN,m=Math.floor(f),u=f-m,p=[bid(m+NM-1,NR-1),bid(m,NR-1),bid(m+1,NR-1),bid(m+2,NR-1)];const w=[-.5*u+u*u-.5*u*u*u,1-2.5*u*u+1.5*u*u*u,.5*u+2*u*u-1.5*u*u*u,-.5*u*u+.5*u*u*u];let q=[0,0,0];for(let k=0;k<3;k++){for(let i=0;i<4;i++)q[k]+=w[i]*X[p[i]*3+k];this.root[s*3+k]=q[k]}
+   const d=q.map((x,k)=>x-o[k]),z=d[0]*a[0]+d[1]*a[1]+d[2]*a[2];this.rz[s*2]=Math.hypot(d[0]-z*a[0],d[1]-z*a[1],d[2]-z*a[2]);this.rz[s*2+1]=z}}
+ bell(){const j=this.j,X=j.X,V=j.V,o=this.O,a=this.a,T=this.Rk;o[0]=o[1]=o[2]=0;let A=[0,0,0];for(let m=0;m<NM;m++)for(let k=0;k<3;k++){o[k]+=X[bid(m,NR-1)*3+k]/NM;A[k]+=X[bid(m,0)*3+k]-X[bid(m,NR-3)*3+k]}const l=Math.hypot(...A);for(let k=0;k<3;k++)a[k]=A[k]/l;T.fill(0);
+  for(let q=0;q<NR;q++)for(let m=0;m<NM;m++){const i=bid(m,q)*3,x=X[i]-o[0],y=X[i+1]-o[1],z=X[i+2]-o[2],h=x*a[0]+y*a[1]+z*a[2],px=x-h*a[0],py=y-h*a[1],pz=z-h*a[2],r=Math.sqrt(px*px+py*py+pz*pz)+1e-9,vx=V[i]-this.tw[0],vy=V[i+1]-this.tw[1],vz=V[i+2]-this.tw[2];T[q*4]+=r/NM;T[q*4+1]+=h/NM;T[q*4+2]+=(vx*px+vy*py+vz*pz)/r/NM;T[q*4+3]+=(vx*a[0]+vy*a[1]+vz*a[2])/NM}}
+ get tw(){const W=this.j.Wt;return W?[W[0],W[1],W[2]]:[0,0,0]}                                  // tank water at the bell
+ known(r,z,fed){let u=0,w=0;const a=this.a,o=this.O;for(const q of this.free){const zc=(q.c[0]-o[0])*a[0]+(q.c[1]-o[1])*a[1]+(q.c[2]-o[2])*a[2],s=(q.a[0]*a[0]+q.a[1]*a[1]+q.a[2]*a[2])*q.G;ring2(q.r,zc,q.e,r,z);u+=s*skg[0];w+=s*skg[1]}if(fed){ring2(fed.r,fed.z,fed.e,r,z);u+=fed.G*skg[0];w+=fed.G*skg[1]}return[u,w]}
+ bound(fed,last){const T=this.Rk,M=this.M,b=this.b;for(let p=0;p<NR;p++){const i=p*4,k=i-4,r0=p?T[k]:0,z0=p?T[k+1]:T[1],u0=p?T[k+2]:0,w0=p?T[k+3]:T[3],tr=T[i]-r0,tz=T[i+1]-z0,l=Math.hypot(tr,tz)+1e-9,nx=-tz/l,nz=tr/l,r=(T[i]+r0)/2,z=(T[i+1]+z0)/2,v=this.known(r,z,fed);
+   b[p]=((T[i+2]+u0)/2-v[0])*nx+((T[i+3]+w0)/2-v[1])*nz;for(let q=0;q<NR;q++){if(last&&q===NR-1)ring2(last.r,last.z,last.e,r,z);else ring2(T[q*4],T[q*4+1],SKO.eb,r,z);M[p*NR+q]=skg[0]*nx+skg[1]*nz}}solveN(M,b,NR)}
+ rim(dt){const j=this.j,T=this.Rk,a=this.a,o=this.O,R9=T[36],Z9=T[37],close=T[38]<-.03&&j.push>.005,open=T[38]>.03;
+  const shed=()=>{const f=this.fed;if(f&&Math.abs(f.G)>.004){this.free.unshift({c:o.map((x,k)=>x+f.z*a[k]),a:a.slice(),r:f.r,e:f.e,G:f.G,age:0});if(this.free.length>5)this.free.pop()}};
+  if(close&&!(this.fed&&this.fed.s<0)){shed();this.fed={s:-1,G:0,age:0}}if(open&&!(this.fed&&this.fed.s>0)){if(this.fed)this.lastC=Math.max(.04,Math.abs(this.fed.G));shed();this.fed={s:1,G:0,age:0}}
+  const f=this.fed;if(f){f.age+=dt;const x=f.age/(f.s<0?.5:.8),g=x>1?1:x*x*(3-2*x);f.r=R9*(f.s<0?1+.2*g:1-.36*g);f.z=Z9-.08*g;f.e=.05+(SKO.ew-.05)*g;const cap=f.s<0?SKO.cap:1.12*this.lastC;
+   if(close||open){this.bound(null,f);const G=clip(SKO.c*this.b[NR-1],-cap,cap);if(G*f.s>0&&Math.abs(G)>Math.abs(f.G))f.G+=(G-f.G)*Math.min(1,dt/.08)}else f.G*=Math.exp(-dt/4.6)}
+  this.bound(f,null);{const q=1-Math.exp(-dt/SKO.tb);for(let k=0;k<NR;k++)this.B[k]+=(this.b[k]-this.B[k])*q}
+  for(const q of this.free){const z=(q.c[0]-o[0])*a[0]+(q.c[1]-o[1])*a[1]+(q.c[2]-o[2])*a[2],s=Math.sign(q.a[0]*a[0]+q.a[1]*a[1]+q.a[2]*a[2]);let u=0,w=0;for(let k=0;k<NR;k++){ring2(T[k*4],T[k*4+1],SKO.eb,q.r,z);u+=this.B[k]*skg[0];w+=this.B[k]*skg[1]}if(f){ring2(f.r,f.z,f.e,q.r,z);u+=f.G*skg[0];w+=f.G*skg[1]}
+    const v=q.G/(4*Math.PI*q.r)*(Math.log(8*q.r/q.e)-.25),t=this.tw;for(let k=0;k<3;k++)q.c[k]+=dt*(w*a[k]+v*q.a[k]+t[k]);q.r=clip(q.r+dt*u,.1,1.6);q.age+=dt;q.e+=dt*.03;q.G*=Math.exp(-dt*(.22+.3*q.age))}
+  while(this.free.length&&this.free[this.free.length-1].age>6)this.free.pop()}
+ // water at a world point for a strand whose own root is at (rr,rz)
+ water(x,y,z,rr,rz,o3){const o=this.O,a=this.a,T=this.Rk,B=this.B,f=this.fed,dx=x-o[0],dy=y-o[1],dz=z-o[2],h=dx*a[0]+dy*a[1]+dz*a[2],px=dx-h*a[0],py=dy-h*a[1],pz=dz-h*a[2],r=Math.sqrt(px*px+py*py+pz*pz)+1e-9,r1=r*T[36]/rr,h1=h-rz+T[37];let u=0,w=0;
+  if(SKO.mode==='bound'){for(let k=0;k<NR;k++){ring2(T[k*4],T[k*4+1],SKO.ev,r1,h1);u+=B[k]*skg[0];w+=B[k]*skg[1]}if(f){ring2(f.r,f.z,Math.max(f.e,SKO.fe),r1,h1);u+=f.G*skg[0];w+=f.G*skg[1]}}
+  u/=r;o3[0]=u*px+w*a[0];o3[1]=u*py+w*a[1];o3[2]=u*pz+w*a[2];if(SKO.mode==='bound'){for(const q of this.free)ringFlow(q,x,y,z,o3);o3[0]*=SKO.bs;o3[1]*=SKO.bs;o3[2]*=SKO.bs}else if(SKO.mode!=='still'){for(const q of this.j.rings)ringFlow(q,x,y,z,o3);if(this.j.held.G>.004)ringFlow(this.j.held,x,y,z,o3)}}
+ tank(x,y,z,T,o3){const j=this.j,s=j.size;water(x*s,y*s,z*s,T,j.E);const a=U3[0],b=U3[1],c=U3[2];current(x*s,y*s,z*s);const p=U3[0],q=U3[1],r=U3[2];const f=SKO.hem*(.06+.5*j.sp)*.2;water(x*s,y*s,z*s,T,FINE);o3[0]+=(a+p+U3[0]*f)/s;o3[1]+=(b+q+U3[1]*f)/s;o3[2]+=(c+r+U3[2]*f)/s}
+ step(dt,T){this.fr=(this.fr||0)+1;this.bell();this.rim(dt);this.roots();const S=this.S,u=[0,0,0],rz=this.rz;for(let s=0;s<SKN;s++){for(let i=1;i<SKP;i++){const o=(s*SKP+i)*3;this.water(S[o],S[o+1],S[o+2],rz[s*2],rz[s*2+1],u);{const c=this.C||(this.C=new Float64Array(SKN*SKP*3).fill(NaN)),p=this.Cp||(this.Cp=new Float64Array(SKN*SKP*3)),ph=(s+i+this.fr)%3;if(c[o]!==c[o]||ph===0){const v=[0,0,0];this.tank(S[o],S[o+1],S[o+2],T,v);const nw=c[o]!==c[o];for(let k=0;k<3;k++){p[o+k]=nw?v[k]:c[o+k];c[o+k]=v[k]}}const g=(ph+1)/3;u[0]+=p[o]+(c[o]-p[o])*g;u[1]+=p[o+1]+(c[o+1]-p[o+1])*g;u[2]+=p[o+2]+(c[o+2]-p[o+2])*g}S[o]+=dt*u[0];S[o+1]+=dt*u[1];S[o+2]+=dt*u[2]}
+   for(let k=0;k<3;k++)S[s*SKP*3+k]=this.root[s*3+k];hold(S,s*SKP*3,SKP,this.L[s]/(SKP-1),dt)}}}
+const skt=new Float64Array(64*3),skp=new Float64Array(64*3),skD=new Float64Array(64),skU=new Float64Array(64),skb=new Float64Array(64),skl=new Float64Array(64),sks=new Int8Array(64),skc=new Float64Array(64);
+// length by tension only: tridiagonal solve, slip `ratio` times easier lengthwise, links that are short go slack
+function hold(S,o,n,l,dt){const r=SKO.ratio-1,al=l*l*SKO.ratio/(SKO.kap*dt);for(let it=0;it<SKO.iters;it++){
+ for(let i=1;i<n;i++){const a=o+i*3;let x=S[a]-S[a-3],y=S[a+1]-S[a-2],z=S[a+2]-S[a-1];const d=Math.sqrt(x*x+y*y+z*z)+1e-9;skt[i*3]=x/d;skt[i*3+1]=y/d;skt[i*3+2]=z/d;const sw=SKO.soft*l,se=(d-l)/sw;if(se>-4){skb[i]=se>20?d-l:sw*Math.log1p(Math.exp(se));sks[i]=1}else if(d<.5*l){skb[i]=d-.5*l;sks[i]=-1}else{skb[i]=d-l;sks[i]=0}skl[i]=0}
+ for(let i=1;i<n;i++){const j=i<n-1?i+1:i;let x=skt[i*3]+skt[j*3],y=skt[i*3+1]+skt[j*3+1],z=skt[i*3+2]+skt[j*3+2];const d=Math.sqrt(x*x+y*y+z*z)+1e-9;skp[i*3]=x/d;skp[i*3+1]=y/d;skp[i*3+2]=z/d}
+ const dt3=(A,i,B,j)=>A[i*3]*B[j*3]+A[i*3+1]*B[j*3+1]+A[i*3+2]*B[j*3+2];
+ for(let i=1;i<n;i++){const q=dt3(skt,i,skp,i);skD[i]=1+r*q*q+al;if(i>1){const p=dt3(skt,i,skp,i-1);skD[i]+=1+r*p*p}if(i<n-1)skU[i]=-(dt3(skt,i,skt,i+1)+r*q*dt3(skp,i,skt,i+1))}
+ for(let pass=0;pass<3;pass++){let bad=0;for(let i=1;i<n;i++){const on=sks[i]!==0,lo=i>1&&on&&sks[i-1]?skU[i-1]:0,up=i<n-1&&on&&sks[i+1]?skU[i]:0,dd=on?skD[i]:1,b=on?skb[i]:0,m=dd-lo*(i>1?skc[i-1]:0);skc[i]=up/m;skl[i]=(b-lo*(i>1?skl[i-1]:0))/m}for(let i=n-2;i>0;i--)skl[i]-=skc[i]*skl[i+1];for(let i=1;i<n;i++)if(sks[i]*skl[i]<0){sks[i]=0;bad=1}if(!bad)break}
+ for(let i=1;i<n;i++){let x=-skl[i]*skt[i*3],y=-skl[i]*skt[i*3+1],z=-skl[i]*skt[i*3+2];if(i<n-1){x+=skl[i+1]*skt[i*3+3];y+=skl[i+1]*skt[i*3+4];z+=skl[i+1]*skt[i*3+5]}const q=r*(x*skp[i*3]+y*skp[i*3+1]+z*skp[i*3+2]),a=o+i*3;S[a]+=x+q*skp[i*3];S[a+1]+=y+q*skp[i*3+1];S[a+2]+=z+q*skp[i*3+2]}}}
+
 function place(){const START=[...Array(12)].map((_,i)=>{const R=Rng(900+i),a=i*2.39996,q=Math.sqrt((i+.5)/12)*.95;const y=R.u(TANK.near+.4,TANK.far-1),g=.68*wide(y);return[[TANK.x*g*q*Math.cos(a),y,TANK.z*g*q*Math.sin(a)],[R.n(),R.n()-.3,R.n()+.1],R.u(.62,.98)]});
 START[0]=[[-2.8,12.6,.7],[-.3,-.35,.9],.85];START[1]=[[3.2,13.6,-.5],[.75,-.4,.5],.95];if(TANK.x<6){START[0][0][0]=-.4*TANK.x;START[1][0][0]=.45*TANK.x}return START}
 let START=place();
@@ -194,7 +238,7 @@ vec3 at(int m,int k){m=(m+NM)%NM;k=clamp(k,0,NT);return texelFetch(uP,ivec2(k==0
 vec3 ap(int a,int i,int j){return texelFetch(uP,ivec2(NB+(a*NL+clamp(i,0,NL-1))*NW+clamp(j,0,NW-1),uRow),0).xyz;}
 vec3 Q(float u,float s){int a=int(u)%4;float v=fract(u)*float(NW-1),t=s*float(NL-1);int i=min(int(floor(t)),NL-2),j=min(int(floor(v)),NW-2);vec4 A=bs(t-float(i));float f=v-float(j);vec3 p=vec3(0);for(int q=0;q<4;q++)p+=A[q]*mix(ap(a,i+q-1,j),ap(a,i+q-1,j+1),f);vec3 m=ap(a,i,2);return p;}
 vec3 P(float u,float s){int i=int(floor(u)),j=min(int(floor(s)),NT-1);vec4 A=w(u-float(i)),B=bs(s-float(j));vec3 p=vec3(0);for(int q=0;q<4;q++)for(int k=0;k<4;k++)p+=A[q]*B[k]*at(i+q-1,j+k-1);return p;}
-void main(){float r1=fract(a.w*17.31),r2=fract(a.w*91.7),r3=fract(a.w*7.77),len=.70+.30*r1,s=a.y*len*float(NT);bool arm=a.x<0.;vec3 p,q;if(arm){float s0=.05+.6*r2,s1=min(s0+.2+.35*r1,1.);s=mix(s0,s1,a.y);p=Q(-a.x-1.,s);q=Q(-a.x-1.,min(s+.01,1.02));}else{p=P(a.x,s);q=P(a.x,s+.15);}vec3 pw=p*uSize*5.,j=(vec3(sin(pw.y*1.1+pw.z*.9+r1*1.5),sin(pw.z*1.2-pw.x*.8+r2*1.5+2.),sin(pw.x*1.+pw.y*.7+r3*1.5+4.))*.8+.5*vec3(sin(pw.z*2.3-pw.y*1.7+r2*3.),sin(pw.x*2.1+pw.z*1.9+r3*3.),sin(pw.y*2.2-pw.x*2.+r1*3.))+1.3*(vec3(r1,r2,r3)-.5))*(arm?.085:.010)*a.y;p+=j;q+=j;
+void main(){float r1=fract(a.w*17.31),r2=fract(a.w*91.7),r3=fract(a.w*7.77),len=.72+.28*r1,s=a.y*len*float(NT);bool arm=a.x<0.;vec3 p,q;if(arm){float s0=.05+.6*r2,s1=min(s0+.2+.35*r1,1.);s=mix(s0,s1,a.y);p=Q(-a.x-1.,s);q=Q(-a.x-1.,min(s+.01,1.02));}else{p=P(a.x,s);q=P(a.x,s+.15);}vec3 pw=p*uSize*5.,j=(vec3(sin(pw.y*1.1+pw.z*.9+r1*1.5),sin(pw.z*1.2-pw.x*.8+r2*1.5+2.),sin(pw.x*1.+pw.y*.7+r3*1.5+4.))*.8+.5*vec3(sin(pw.z*2.3-pw.y*1.7+r2*3.),sin(pw.x*2.1+pw.z*1.9+r3*3.),sin(pw.y*2.2-pw.x*2.+r1*3.))+1.3*(vec3(r1,r2,r3)-.5))*(arm?.085:.010)*a.y;p+=j;q+=j;
  vec4 c=see(p*uSize),d=see(q*uSize);vec2 asp=vec2(uAsp,1.),t=normalize(d.xy/d.w*asp-c.xy/c.w*asp+1e-6);float wd=((arm?.0042:.0030)*(1.-.6*a.y))*uSize*uF*uPx/c.w,px=max(wd,.75);c.xy+=vec2(-t.y,t.x)/asp*a.z*px*2./uPx*uAsp*c.w;vI=min(wd/px,1.)*(arm?.55*(1.-a.y*.85)*(.35+.9*r3):.62*(1.-a.y*a.y*.9)*(.5+.6*r3));vS=a.z;gl_Position=c;}`,
 `in float vI,vS;uniform float uLum;out vec4 o;void main(){o=vec4(.34*vI*(1.-vS*vS)*uLum);}`);
 const speck=prog(CAM+`layout(location=0)in vec4 a;uniform float uPx,uT;out float vB;void main(){vec4 q=see(a.xyz);gl_Position=q;float d=max(q.w,.3),id=float(gl_VertexID),big=a.w,t=(.0022+.0035*big)*uF*uPx/d,b=abs(1.-14./d)*.0006*uPx,s=sqrt(t*t+b*b+.8);
@@ -261,6 +305,6 @@ function draw(){resize();
  full(fin,null,['s',T.s],['f',T.f],['b1',T.b],['b2',T.c]);gl.uniform3fv(fin.u.col,lamp(simT));gl.uniform1f(fin.u.T,simT%7);gl.drawArrays(gl.TRIANGLES,0,3)}
 const q=new URLSearchParams(location.search);{const many=knob.many;knob.many=MAXJ;advance(1/HZ,(+(q.get('warm')||8))*HZ,true);knob.many=many}
 function loop(t){const dt=Math.min(.1,(t-last)/1000);last=t;if(DONE.length){const end=DONE[DONE.length-1].t;if(rt<0)rt=DONE[0].t;rate+=(knob.pace*clip(((end-rt)*HZ-1.2)/1.8,0,1)-rate)*(1-Math.exp(-dt*2.5));rt=Math.min(rt+dt*rate,end);show(rt);stirSpecks(dt*rate);draw();while(going<4&&reqT-rt<7/HZ)advance(1/HZ)}
- fr++;if(t-ft>1000){$('f').textContent=Math.round(fr*1000/(t-ft))+' frames a second, '+(cost/Math.max(1,done)).toFixed(0)+' ms a step, running at '+Math.round(100*rate/knob.pace)+'% speed.';document.title='Jellyfish, live 9 ('+Math.round(fr*1000/(t-ft))+' frames a second, '+Math.round(100*rate/knob.pace)+'% speed)';fr=0;ft=t;cost=0;done=0}requestAnimationFrame(loop)}
+ fr++;if(t-ft>1000){$('f').textContent=Math.round(fr*1000/(t-ft))+' frames a second, '+(cost/Math.max(1,done)).toFixed(0)+' ms a step, running at '+Math.round(100*rate/knob.pace)+'% speed.';document.title='Jellyfish, live 10 ('+Math.round(fr*1000/(t-ft))+' frames a second, '+Math.round(100*rate/knob.pace)+'% speed)';fr=0;ft=t;cost=0;done=0}requestAnimationFrame(loop)}
 window.JL={advance,draw:()=>{const e=DONE[DONE.length-1];if(e)show(e.t);draw()},J,knob,busy:()=>going};if(!q.has('hold'))requestAnimationFrame(loop);
 </script></body></html>

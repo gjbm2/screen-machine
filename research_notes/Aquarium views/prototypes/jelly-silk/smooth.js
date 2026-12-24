@@ -1,4 +1,4 @@
-// is the movement silky? node smooth.js PAGE SECONDS WHO : shake left after taking out everything slower than about 6 a second, at rim, crown and arm tips
+if(process.env.SKIRT)globalThis.SKIRT=JSON.parse(process.env.SKIRT);// is the movement silky? node smooth.js PAGE SECONDS WHO : shake left after taking out everything slower than about 6 a second, at rim, crown and arm tips
 globalThis.SUB=+(process.env.SUB||3);const fs=require('fs');const h=fs.readFileSync(process.argv[2],'utf8');const s=h.split('<script id="sim">')[1].split('</script>')[0];
 new Function('A',s+`;const i=+A[4],k={power:1,rest:1,water:1,limp:1},E=eddies(Rng(5));let T=0;TANK.x=TANK.z=TANK.far=1e4;TANK.near=-1e4;const j=new Jelly(50+i,[0,7,0],[.2,0,1],.85,E,k);const R=[];
 const pts=[['crown',bid(3,0)],['shoulder',bid(3,5)],['rim',bid(3,NR-1)],['rim 2',bid(19,NR-1)],['hem middle',fid(5,4)],['hem tip',fid(5,NT-1)],['arm middle',aid(1,14,2)],['arm tip',aid(1,NL-1,2)]];

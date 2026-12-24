@@ -129,6 +129,34 @@ Our older notes held the arms and threads at a fixed length. That was an assumpt
 - **The owner's reference film looks slowed down** two to three times (inferred from how long a closing takes). Match its shapes, not its clock.
 - **Silky:** muscle builds and lets go through two slow stages; nothing switches.
 
+## 4e. A better model for the rim threads (24 Dec)
+The owner: the wisps "trace their path through the water and the prevailing current", and ours did not. Four pieces of research (towed threads in theory, earlier jellyfish models, the water at the bell's edge, real film) and a fifth to settle them.
+
+**What was wrong.** (1) The threads rode forward in a blob of water carried with the bell, which wiped out the wave the rim should write into them. (2) They were sprung, braced to their second neighbours and smoothed along and across, so middle and tip swung together.
+
+**The model now in the page** (`Skirt` and `hold` in `jellies-live.html`):
+- A thread is a limp line: no inertia, no bending spring, no velocity of its own. Each point is carried by the water where it is. The root is fixed to the rim.
+- Tension only keeps its length. It slips lengthwise 4 times more easily than sideways (drag of a thin thread; worked values 3.6-5.3). So the shape is the rim's recent path through the water, corners cut, old zigzags fading to the tip.
+- The water it feels: the tank's current and eddies, plus the flow the moving bell wall makes (ten rings of spin on the wall, solved each step so no water crosses it, used at half strength), plus the vortex fed at the rim while it closes, the one fed while it opens, and up to five let go behind.
+- Two things added after measuring twitches: a link takes up tension gradually over the last few per cent of its length (it had snapped from slack to taut and sent a kink down the thread), and the tank water at each point, recomputed every third step, is blended between.
+- Numbers: 32 strands of 12 points; length 0.6 radii +/- a quarter; lengthwise slip 4; tension 0.5; take-up 0.04 of a link; bell flow 0.5.
+
+**Measured** (headless, the same live bell):
+| | old threads | new |
+|---|---|---|
+| Swing at a quarter / half of the length, as a share of the rim's (string theory 0.71 / 0.48) | 0.40 / 0.33 | 0.59 / 0.38 |
+| Gap between the tip and dye carried by the same water | 36-50 % of length | 13-15 % |
+| Root frozen in still water: movement after the first second | | under 0.001 radii |
+| Fine shake, middle of a thread (1e-4 radii; the bell's own rim is 0.2-0.3) | 0.1-0.3 | 0.3-1.2 (0.02 pixels at 4K) |
+| Cost of a step, one animal | 5.0 ms | 4.8 ms |
+A fold now passes down the thread as the bell reopens (quarter point inside the rim line while the tip is still outside), as on film. Film: threads lie within 3-10 % of their length of the rim's drift-corrected path at most moments, up to 25 %; the model 3-35 % root to tip.
+
+**Rim flow strength is a compromise.** Published flow pictures (4 cm animals) put water at the rim at 0.6-0.7 of rim speed; at that strength the threads leave their path by 35 % at the tip, which film does not show. Half strength was taken because film shows the threads themselves.
+
+**Not settled.** Thread thickness, stiffness and number in Aurelia were not found. The skirt is nearly the same all round because the bell is; film shows locks and ends gathering on a line (first things to try: more uneven closing, more strands, the drawing). In a long glide the threads barely change. The tank's current is weak, so it shows mainly as the skirt trailing off the animal's path.
+
+**Read for this:** towed and sagging threads ([Dowling 1988](https://www.cambridge.org/core/journals/journal-of-fluid-mechanics/article/abs/dynamics-of-towed-flexible-cylinders-part-1-neutrally-buoyant-elements/398598BA227432BC1906A48128348240), abstract; [Chakrabarti & Hanna](https://ar5iv.arxiv.org/html/1509.01282); [fibres in viscous flow, review](https://arxiv.org/abs/1905.09058)); Aurelia's tentacles ([Gold et al. 2015](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0134741)); earlier models ([Miles & Battista 2019](https://arxiv.org/abs/1908.04202); [Hirato & Kawaguchi 2008](https://icat.vrsj.org/ICAT2008_Proceedings/Papers/PS4_1.pdf); [Rudolf & Mould 2009](https://www.scitepress.org/Papers/2009/17924/17924.pdf); [Muller, Kim & Chentanez 2012](https://matthias-research.github.io/pages/publications/FTLHairFur.pdf); [von Funck et al. 2008](http://www.csc.kth.se/~weinkauf/publications/documents/vonfunck08a.pdf); [particulate-medusae](https://github.com/milcktoast/particulate-medusae), code read, none copied); the water at the rim ([Gemmell et al. 2021](https://par.nsf.gov/servlets/purl/10293798); [Gemmell et al. 2013](https://authors.library.caltech.edu/94881/1/17904.full.pdf); [Gemmell et al. 2015](https://par.nsf.gov/servlets/purl/10028321); [Costello et al. 2021](https://par.nsf.gov/servlets/purl/10187119); [Katija et al. 2011](https://www.whoi.edu/science/AOPE/people/kyoung/Katija_etal_MarEcolProgSer_2011.pdf); [Nagata et al. 2016](https://par.nsf.gov/servlets/purl/10028325)); film: the Monterey Aurelia clip below, 15 hand traces over 1.4 beats.
+
 ## 5. What must never happen
 All beating together. A sine in and out, or a bell that scales as a whole. Constant speed, or sliding sideways with no current to explain it. Fish-like flocking, alignment or avoidance swerves. A bounce. Animals resting on floor or wall. Everyone upright, evenly spaced or the same size. Popping in or out at a window's edge. A visible loop. An empty window for longer than about a minute.
 
