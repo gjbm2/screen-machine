@@ -67,6 +67,22 @@ class Look(Graph):
         with _inside(scene.folder):
             Graph.__init__(self, name, **props)
 
+    # ---- a Custom node's own answer is "return" everywhere, although the engine calls it "" (and refuses "return") where the node has no other outputs
+    def custom(self, name, code, inputs, ret=3, outs=()):
+        c = Graph.custom(self, name, code, inputs, ret, outs)
+        if not outs:
+            self.__dict__.setdefault("plain", []).append(c)
+        return c
+
+    def _out(self, e, out):
+        return "" if out == "return" and any(e is c for c in self.__dict__.get("plain", ())) else out
+
+    def wire(self, a, out, b, inp):
+        Graph.wire(self, a, self._out(a, out), b, inp)
+
+    def to(self, e, out, prop):
+        Graph.to(self, e, self._out(e, out), prop)
+
     # ---- where things are
     def place(self):
         return {"WP": self.once("WorldPosition"), "Cam": self.once("CameraPositionWS"),

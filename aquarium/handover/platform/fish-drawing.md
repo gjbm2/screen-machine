@@ -112,3 +112,5 @@ At `size=1024` a 10 cm fish has some 11 texels a millimetre, about 5 a pixel: ma
 - Look at it head on and from below as well: a stripe that is right from the side can be a helmet from in front.
 - `line(...)` wants a distance: give it `np.abs(...)`, or it fills everything on one side.
 - Fins you do not name in `clear` are solid.
+
+**24 Dec, 21:35 (keeper):** `tank_water` and the see-through fins asked a node for an output the engine refuses (`"return"` where a node has only its one answer). Mended in `aq_scene.Look`, for every scene: `"return"` now always means the node's own answer. A scene needs no work-round (`Look` in `aq_cichlid.py` may go). Dry run of the cichlids' fish on the shared `Look`: clean; with the mend switched off, three faults.
