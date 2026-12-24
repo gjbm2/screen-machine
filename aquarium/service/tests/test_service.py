@@ -135,6 +135,84 @@ def test_the_breeze_reaches_the_sea_and_the_water_below():
     asyncio.run(go())
 
 
+def test_where_the_viewer_stands_moves_the_open_views_and_nothing_else():
+    async def go():
+        svc = service()
+        screen = next(iter(svc._windows()))
+        svc.link.control = Engine()
+        svc.world = SimpleNamespace(species=lambda: [], swell=1.0, night=svc.day.night, set_swell=lambda v: None, status=lambda: {})
+        svc._world_wanted = lambda want: None
+        await svc._set_up()
+        svc.hub.join(screen, svc.exhibit.name, 1.0)
+        told = []
+
+        async def ask(op, **f):
+            told.append((op, f.get("eye"), f.get("ll")))
+            return True
+        svc._ask = ask
+
+        async def after(msg):
+            told.clear()
+            svc._viewer_says(None, Viewer(svc.exhibit.name), json.dumps({"op": "params", **msg}))
+            svc.follow()
+            await asyncio.gather(*svc.tasks)
+            return [t for t in told if t[0].startswith("view_")]
+        first = await after({})
+        assert [t[0] for t in first] == ["view_open"] and svc.status()["viewpoint"] == svc.opts.eye_strength
+        front, room = await after({"viewpoint": 0.0}), await after({"viewpoint": 1.0})
+        assert [t[0] for t in front + room] == ["view_open", "view_open"]       # never closed: the video goes on
+        want = [views.windows(strength=k, scale=svc.exhibit.scale, eye_back=svc.exhibit.eye_back, eye_drop=svc.exhibit.eye_drop)[screen] for k in (0.0, 1.0)]
+        assert [front[0][1], room[0][1]] == [w["eye"] for w in want] and front[0][2] == room[0][2]
+        assert await after({"viewpoint": 1.0}) == [] and await after({"viewpoint": "nan"}) == [] and await after({"viewpoint": None}) == []
+        assert svc.viewpoint == 1.0
+    asyncio.run(go())
+
+
+def test_a_slider_being_dragged_sends_few_views_and_the_last_value_wins():
+    """Two seconds of 60 values a second, the service's own loop turning, an engine that takes 50 ms to show a new window."""
+    async def go():
+        svc = service()
+        screen = next(iter(svc._windows()))
+        svc.link.control = Engine()
+        svc.world = SimpleNamespace(species=lambda: [], swell=1.0, night=svc.day.night, set_swell=lambda v: None, set_night=lambda v: None)
+        svc._world_wanted = lambda want: None
+        await svc._set_up()
+        svc.hub.join(screen, svc.exhibit.name, 1.0)
+        svc.sup.tick = lambda: None
+        told, me, stop = [], Viewer(svc.exhibit.name), asyncio.Event()
+
+        async def ask(op, **f):
+            if op.startswith("view_"):
+                told.append((op, f.get("eye")))
+                await asyncio.sleep(0.05)
+            return True
+        svc._ask = ask
+        loop, began = asyncio.create_task(svc.run(stop)), time.monotonic()
+        for k in range(121):
+            svc._viewer_says(None, me, json.dumps({"op": "params", "viewpoint": k / 120 * 0.9}))
+            await asyncio.sleep(1 / 60)
+        await asyncio.sleep(4 * M.TICK_S)
+        n, took = len(told), time.monotonic() - began
+        await asyncio.sleep(2 * M.TICK_S)
+        stop.set()
+        await loop
+        assert {op for op, _ in told} == {"view_open"} and len(told) == n       # nothing closed, and quiet once the hand is still
+        assert 3 <= n <= took / M.TICK_S + 2                      # four a second at most
+        want = views.windows(strength=0.9, scale=svc.exhibit.scale, eye_back=svc.exhibit.eye_back, eye_drop=svc.exhibit.eye_drop)[screen]["eye"]
+        assert told[-1][1] == want
+        print(f"{n} views sent in {took:.1f} s")
+    asyncio.run(go())
+
+
+def test_every_aquarium_offers_where_you_stand_and_starts_as_its_record_says():
+    import yaml
+    presets = yaml.safe_load((Path(M.__file__).parents[2] / "stream_service/plugins/sources/aquarium.presets.yaml").read_text())
+    for name, p in presets.items():
+        e = config.EXHIBITS[p["params"]["exhibit"]]
+        assert "viewpoint" in p["settings"], name
+        assert p["params"].get("viewpoint", 0.5) == (0.5 if e.eye_strength is None else e.eye_strength), name
+
+
 # ---------------------------------------------------------------- the switch between scenes
 
 class World:

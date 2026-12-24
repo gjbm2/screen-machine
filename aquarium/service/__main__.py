@@ -86,6 +86,8 @@ class Service:
         self.worlds = 0                                         # made so far: each one's roster has the next number
         self.sent_epoch: int | None = None                      # the roster the engine has
         self.view_size = opts.size                              # what the open views are drawn at
+        self.viewpoint: float | None = None                     # where the viewers say they stand (0: in front of each screen, 1: the room's one eye); None: the scene's own
+        self.seen_from: dict[str, float] = {}                   # the same, as each open view was last told it
         self.sets: dict[str, tuple] = {}                        # path -> (value, ramp): applied again to every new engine
         self.day = self._its_day()
         self.day_run: str | None = None                         # the engine that the day knows
@@ -305,19 +307,31 @@ class Service:
                 await self._ask("view_close", view=self.hub.view(s).index)
                 self.open.discard(s)
             self.view_size = size
-            for s in self.hub.watched() - self.open:
+            for s in self._to_open():               # a view that is open already goes on without a break, seen from its new place
                 w, h = size
+                stand = self._strength()
                 if await self._ask("view_open", view=self.hub.view(s).index, screen=s, w=w, h=h, fps=self.opts.fps,
                                    resolution=self.opts.resolution, bitrate=round(self.opts.bitrate_mbps * 1e6),
                                    **self._windows()[s], timeout=60.0):
                     self.open.add(s)
+                    self.seen_from[s] = stand
                 else:
                     self.sync_after = time.monotonic() + VIEW_RETRY_S
 
+    def _to_open(self) -> set[str]:
+        """The watched screens with no view open, or one seen from where nobody stands any more."""
+        stand = self._strength()
+        return {s for s in self.hub.watched() if s not in self.open or self.seen_from.get(s) != stand}
+
+    def _strength(self) -> float:
+        if self.viewpoint is not None:
+            return self.viewpoint
+        own = self.exhibit.eye_strength
+        return self.opts.eye_strength if own is None else own
+
     def _windows(self) -> dict[str, dict]:
         e = self.exhibit
-        strength = self.opts.eye_strength if e.eye_strength is None else e.eye_strength
-        return views.windows(strength=strength, scale=e.scale, eye_back=e.eye_back, eye_drop=e.eye_drop)
+        return views.windows(strength=self._strength(), scale=e.scale, eye_back=e.eye_back, eye_drop=e.eye_drop)
 
     # -- which scene
 
@@ -346,6 +360,7 @@ class Service:
         self.leaving, self.set_up = self.proc.alive, False      # the old engine is told nothing more
         self.swap, self.sent_epoch = None, None
         self.sets, self.problems, self.day_run, self.said = {}, {}, None, None
+        self.viewpoint = None
         self.day = self._its_day()
         mine = [v for view in self.hub.views.values() for v in self.hub.of(view)]
         for viewer in sorted(mine, key=lambda v: v.asked):      # what they asked of it before it was here
@@ -390,7 +405,7 @@ class Service:
     def follow(self) -> None:
         sup = self.sup                      # the world lives on through a crash, so the same animals are there after it
         self._world_wanted(sup.state in (STARTING, LIVE, IDLE, CHANGING) or sup.state == FAILED and sup.wanted and not sup.unavailable)
-        if (self.set_up and self.open != self.hub.watched() and not self.syncing.locked()
+        if (self.set_up and (self.open != self.hub.watched() or self._to_open()) and not self.syncing.locked()
                 and time.monotonic() >= self.sync_after):
             self._spawn(self._sync_views())
         news = self.sup.news()
@@ -509,6 +524,14 @@ class Service:
                 self.breeze.follow(msg["breeze"])
             except (ValueError, TypeError) as e:
                 log.warning("a viewer asked for a breeze of %.50r: %s", msg["breeze"], e)
+        if "viewpoint" in msg:              # the open views follow within a tick (follow)
+            try:
+                stand = float(msg["viewpoint"])
+                if not math.isfinite(stand):
+                    raise ValueError("not a number")
+                self.viewpoint = min(1.0, max(0.0, stand))
+            except (ValueError, TypeError) as e:
+                log.warning("a viewer asked to stand at %.50r: %s", msg["viewpoint"], e)
 
     def status(self) -> dict:
         now = time.monotonic()
@@ -527,7 +550,7 @@ class Service:
                       for v in self.hub.views.values()},
             "world": {**self.world.status(), "scene": self.disk["scene"], "reef_missing": self.disk["reef_missing"]} if self.world else None,
             "states_skipped": self.link.states_skipped,
-            "day": self.day.status(), "breeze": self.breeze.status(),
+            "day": self.day.status(), "breeze": self.breeze.status(), "viewpoint": self._strength(),
             "sets": {k: v for k, (v, _) in self.sets.items()},
             "render": {"size": "x".join(map(str, self.opts.size)), "fps": self.opts.fps, "resolution": self.opts.resolution,
                        "quality": self.opts.quality,

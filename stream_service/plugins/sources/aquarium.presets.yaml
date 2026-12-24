@@ -1,5 +1,7 @@
 # auto: false: the art director never picks it for music. The Aquarium mode names it.
 # No bindings: the reef lives on its own clock, not to the beat.
+# Every view offers `viewpoint` (owner, 24 Dec): 0 in front of each screen, 1 the middle of the room. A view whose record (aquarium/exhibits/)
+# has an eye_strength gives the same number in its params here; test_service.py checks it.
 aquarium-reef:
   label: Aquarium, coral reef
   source: aquarium
@@ -9,17 +11,19 @@ aquarium-reef:
     daylight: {when: {time: set}}
     wind: {label: Changes by itself, labels: {auto: By itself}, switch: {on: auto, off: set}}
     breeze: {when: {wind: set}}
+    viewpoint: {ends: [At the screen, Middle of the room]}
   tags:
     auto: false
     modes: [aquarium]
 
 # The big tank (aquarium/handover/big-tank.md): manta rays, sharks and a turtle, life size, in a zoo's ocean tank. It sets no light of its own
-# from here, so no settings. It is one of the Aquarium mode's choices (seen on both Lab screens, 24 Dec).
+# from here, so its one setting is where you stand. It is one of the Aquarium mode's choices (seen on both Lab screens, 24 Dec).
 aquarium-big-tank:
   label: Aquarium, big tank
   source: aquarium
   params: {exhibit: big-tank}
-  settings: {}
+  settings:
+    viewpoint: {ends: [At the screen, Middle of the room]}
   tags:
     auto: false
     modes: [aquarium]

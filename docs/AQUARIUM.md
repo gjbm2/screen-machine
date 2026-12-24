@@ -188,13 +188,17 @@ Viewer: `ws://127.0.0.1:8707/v1/view?screen=vj&w=3840&h=2160&fps=60&exhibit=reef
 service -> {"state":"starting","why":"engine loading","eta_s":40}            on every change
 service -> {"state":"off","why":".."}
 service -> {"state":"live","epoch":3,"w":2560,"h":1440,"fps":60,"codec":"hevc","pixfmt":"nv12"}   then binary: 32-byte header + access unit, from a key frame
-viewer  -> {"op":"idr"} | {"op":"params","daylight":0.4}
+viewer  -> {"op":"idr"} | {"op":"params","daylight":0.4,"viewpoint":0.5}
 ```
 The size sent is the deployment's render size (`--size`; `--size-shared` for each when several windows are open), not the viewer's: the scene scales it. When the number of windows changes, the views are opened again at the new size.
 
 `daylight` is the hour on the reef: 1 morning with the sun low on the left, 0.7 noon with it almost overhead, 0.45 golden with it low on the right, 0.2 dusk, 0.1 moonrise, 0 a moonlit
 midnight; or `"auto"`, the clock on the wall (`aquarium/scene/day.yaml`, read by `service/daylight.py`). At noon the light is the level's own but for its direction. A jump takes 6 to 8 s: the
 sun dims, turns while nobody can see it, and comes back, so that the caustics never sweep over the sand. There is one reef: the last viewer to send a `daylight` sets it for all.
+
+`viewpoint` is where the viewer stands: 0 in front of each screen, 1 the middle of the room, for every scene ("Where you stand" on the Room page; owner, 24 Dec). It goes over the scene's `eye_strength`,
+which goes over `--eye-strength`; the last viewer to send one sets it for all. The open views are sent again (`view_open`) with the new eye, at most once a tick, and the video goes on; a step of over 50 cm is a cut.
+The world keeps the windows it was started with: after a big change an animal may come or go just inside the new edge of view, until the scene is next started.
 
 Engine command line: `UnrealEditor-Cmd.exe Aquarium.uproject /Game/Aquarium/Reef -game -RenderOffscreen -unattended -nosplash -nosound -NoVerifyGC -SMLink=<this Linux's address>:8708 -SMRun=<id>`. (Not 127.0.0.1: Windows' relay for it, `wslrelay`, fell behind the video and once jammed for good, 24 Dec; `config._own_address`.)
 
