@@ -13,6 +13,8 @@ The owner, 24 Dec: stop testing in a page, build the scene on what the other aqu
 crown-ward, x 100; 4 light 0..1 x 100; 5 how far closed 0..1 x 100; 6 the animal's own number 0..1 x 100 (lobes, brightness, lock lengths differ by it); 7 free. All other `w` 0. Rows 64-65: specks, 1,232 a row, absolute places in cm, `w` = brightness x 100, 0 while
 one jumps from side to side. The instance's custom data 11 (`Variant`) is the row, as before.
 
+**Nothing staged** (owner, 23 Dec). No programme, no turns, no animal sent to the glass: the old `_programme`, `_near` and the events `near` and `gather` are gone, and the record lists no events. An animal comes close because it swam there. `event()` raises ValueError for any name.
+
 **Mesh.** One, `SM_JellyMoon`, open sheets, levels of detail; UV sets as section 3's table, parts 0 (dome), 1 (under sheet), 2 (thread), 3 (arm), 4 (rim line). Threads: about 1,300 drawn between the 32 strands, gathered into locks as
 the page's fringe shader does (`lock .8`, cell 1.15 strands, `short .40`). `SM_JellySpecks`: one quad a speck, UV1 = (texel, row).
 
