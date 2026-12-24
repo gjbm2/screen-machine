@@ -5,7 +5,7 @@ and now sessions on other scenes (`docs/AQUARIUM_NEW_SCENE.md`), work at once in
 
 **Live picture first.** The owner uses this PC and watches the Lab's screens. The RTX 4060 draws the aquarium and encodes devtest-l; the P4000
 encodes devtest-r and carries the build session (owner, 23 Dec: a card for each screen), so a heavy job on either shows. The 4060 has under 1 GB of memory free: textures and meshes that go live must not grow it.
-- Never restart or stop: the aquarium service, stream, room, Flask. Never run `aquarium.tools.publish`. Never change a screen or a mode. The lead does those (session "Acquarium core devtest deployment"). The service runs the working tree, also when it comes back after a crash: work in a scratch copy, and copy in only what runs and passes.
+- Never restart or stop: the aquarium service, stream, room, Flask. Never run `aquarium.tools.publish`: send the lead the names of your files and folders (`publish --only`). Never change a screen or a mode. The lead does those (session "Acquarium core devtest deployment"). The service runs the working tree, also when it comes back after a crash: work in a scratch copy, and copy in only what runs and passes.
 - Never use the RTX 4060 (nvidia-smi 0, Unreal adapter 0, CUDA 0). GPU work goes on the **P4000** (Unreal adapter 1, `CUDA_VISIBLE_DEVICES=1`).
 - Processor: start everything heavy with `taskset -c 14-19 nice -n 19`, `OMP_NUM_THREADS=1`, one process at a time (two at most). All the builders share those six cores;
   the rest belong to the live picture, the house and the owner. The live world has to finish a step every 16.7 ms.

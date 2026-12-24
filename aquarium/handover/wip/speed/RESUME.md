@@ -2,6 +2,10 @@
 
 24 Dec, 02:35. From code, engine source, old profiles and read-only readings of the live card. Nothing here has been built or run. "est." = not measured.
 
+**Done 24 Dec, 05:55.** Measured on the live card, two windows, a thousand fish, 35 s each, one after the other (fps / render thread ms / card ms): as it was 45.8 / 19.9 / 15.3 and at the end again 49.2 / 19.9 / 15.4; `sm.OneFamily=1`
+59.0 / 14.5 / 14.3; no occlusion queries 49.1 / 20.0 / 15.1; and no graph checks 58.0 / 16.5 / 15.5; and changes 3 and 4 59.0 / 16.2 / 15.2; and 5 to 7 58.7 / 16.8 / 14.2; all with one family 60.0 / 12.8 / 13.4.
+On since then: one family, no occlusion queries, no graph checks. The picture is the same and does not flicker. Not used, because they lower the quality and are not needed: 3 to 7. The rest of this file is the record.
+
 ## What limits it
 
 1. **The render thread mostly waits for the card.** In a two-window profile from 23 Dec 22:46 (P4000) its 93.7 ms were 21.4 ms of work and 72.4 ms waiting on the
