@@ -14,7 +14,10 @@ import numpy as np
 from scipy.interpolate import PchipInterpolator
 
 HALF, LENGTH, PIVOT = 0.13, 1.0, 0.38         # the maps' reach across and along; what the animal turns about, aft of the snout
-AMP = (0.055, -0.030, 0.075)                  # half the sideways travel along the body: quietest at 0.2, tail 0.20 peak to peak
+AMP = (0.0, 0.0, 0.19)                        # half the sideways travel along the body, before the whole animal's answer to it. The tail does the
+#                                               work and the head is quiet (owner, 24 Dec, a top view with the paths of three points: the middle
+#                                               swings 34% and the tail's stalk 68% as far as the fin's root; ours 39 to 41% and 72 to 76%, the nose
+#                                               a fifth of the tail's tip; it was 57%, 85% and 60%: an eel's)
 
 
 @dataclass(frozen=True)
@@ -41,11 +44,11 @@ class Kind:
 TS = (0, .12, .25, .38, .50, .65, .80, .92, 1)
 KINDS = {
     "sandtiger": Kind(
-        2.3, .65, 1 / 2.72, 1.0,
+        2.3, .65, 1 / 2.72, 1.13,
         (0, .006, .015, .03, .065, .10, .15, .25, .35, .45, .50, .55, .62, .70, .78, .86, .94, 1),
         (.001, .006, .0095, .0135, .022, .033, .051, .070, .089, .100, .090, .072, .058, .046, .025, .058, .098, .131),
         (.002, .006, .0085, .0120, .024, .041, .052, .058, .057, .052, .049, .045, .037, .032, .022, -.040, -.088, -.1295),
-        (.003, .013, .0190, .0270, .038, .048, .057, .064, .067, .062, .057, .050, .040, .030, .018, .007, .003, .001),
+        (.003, .013, .0190, .0270, .038, .048, .057, .064, .067, .062, .057, .045, .032, .0215, .0125, .006, .003, .001),
         {"dorsal": (.465, .545, .552, .018, .072, .012), "dorsal2": (.680, .738, .746, .014, .056, .010),
          "anal": (.712, .775, .782, .012, .056, .008), "pectoral": (.272, .372, .400, .016, .125, .010), "pelvic": (.540, .612, .606, .030, .062, .004)},
         (.55, .75),      # (fourth round) the pectorals held lower, as in the photographs: at 0.40 they were nearly edge-on from the side and read as rods
@@ -53,11 +56,11 @@ KINDS = {
         ((.79, -.022), (.845, -.052), (.890, -.068), (.880, -.035), (.882, -.005), (.915, .028), (.955, .062), (.975, .092), (1.0, .130)),
         (.046, .104, .041, .0165), (.066, .0115, .0052), (.214, .226, .238, .250, .262), (-.046, .020), (.026, .020)),
     "blacktip": Kind(
-        1.4, .85, .86, 1.07,
+        1.4, .85, .86, 1.1,
         (0, .006, .015, .03, .05, .10, .15, .25, .35, .45, .55, .65, .75, .785, .86, .94, 1),
         (.001, .008, .0130, .0180, .0245, .040, .055, .081, .099, .080, .062, .040, .016, .009, .034, .070, .099),
         (.002, .007, .0110, .0150, .0215, .037, .043, .048, .050, .047, .040, .035, .030, .026, -.018, -.061, -.0975),
-        (.003, .018, .0270, .0360, .0430, .053, .060, .066, .067, .059, .048, .034, .019, .013, .006, .003, .001),
+        (.003, .018, .0270, .0360, .0430, .053, .060, .066, .067, .059, .042, .0265, .0142, .0102, .0055, .003, .001),
         {"dorsal": (.340, .428, .444, .030, .098, .016), "dorsal2": (.660, .712, .722, .016, .032, .006),
          "anal": (.660, .706, .722, .014, .042, .010), "pectoral": (.240, .335, .388, .014, .158, .022), "pelvic": (.512, .560, .572, .016, .044, .006)},
         (.58, .80),
@@ -134,8 +137,30 @@ def swim(P, phase, amp=1.0, bend=0.0, wave=1.0):
 
 # --------------------------------------------------------------------------------------------------------------- shape
 
-def _fin(spec, blunt, nu=44, nv=34):
-    """A fin lying flat: (along, out 0..height, half thickness), grid nu out by nv from the front edge to the back. `blunt`: a paddle, not a blade."""
+def gill(k, i, y):
+    """Slit i's own run at heights y: (how much of it is there 0..1, how far its line lies aft of the kind's place). No two begin or end at one
+    height, and each bows (24 Dec, beside photographs: five alike and level read as a comb). The mesh's flaps and the skin's slits both use it."""
+    low, high = k.gill_y
+    tall, own = high - low, np.random.default_rng([int(k.metres * 100), i]).uniform(-1, 1, 4)
+    low, high = low + tall * (.07 + .07 * own[0]), high - tall * (.10 + .10 * own[1])
+    t = np.clip((y - low) / (high - low), 0, 1)
+    return step(0, .16, t) * step(1, .74, t), tall * (.05 * own[2] + (.10 + .05 * own[3]) * (2 * t - 1) ** 2)
+
+
+def frayed(u, rng):
+    """How much of the chord is gone from a fin's hind edge, root to tip: a few bites and nicks of their own size, and a fine fray all along
+    that thickens towards the tip. No grown shark's is whole."""
+    out = 0 * u
+    for _ in range(rng.integers(4, 7)):
+        wide = rng.uniform(.010, .030)
+        out = out + rng.uniform(.25, 1) ** 2 * .10 * np.exp(-np.abs((u - rng.uniform(.25, .94)) / wide) ** 1.6)
+    knots = np.linspace(0, 1, 72)
+    return out + np.interp(u, knots, rng.uniform(0, 1, 72) ** 2) * .030 * step(.12, .75, u)
+
+
+def _fin(spec, blunt, nu=72, nv=34, own=0):
+    """A fin lying flat: (along, out 0..height, half thickness), grid nu out by nv from the front edge to the back. `blunt`: a paddle, not a
+    blade. `own`: another number, another hind edge (the left fin's is not the right one's)."""
     a, b, tip, rear, high, hollow = spec
     q = [0, .10, .30, .60, .85, 1]
     lead = PchipInterpolator([0, .3, .6, .85, .96, 1], [a, a + .36 * (tip - a), a + .66 * (tip - a), a + .87 * (tip - a), a + .965 * (tip - a), tip])
@@ -143,9 +168,7 @@ def _fin(spec, blunt, nu=44, nv=34):
     chord = PchipInterpolator(q, [b - a, b - a + .35 * rear, (b - a) * full[0] - .4 * hollow, (b - a) * full[1] - .6 * hollow, (b - a) * full[2] - .2 * hollow, .003])
     u = np.sin(np.linspace(0, np.pi / 2, nu))[:, None]
     v = (1 - np.cos(np.linspace(0, np.pi, nv)))[None] / 2
-    # the hind edge is never whole on a grown shark: two small nicks, each fin its own (the outline's numbers are not changed)
-    rng = np.random.default_rng(int(abs(a) * 1e4) + int(high * 1e4) + 3)
-    nick = sum(rng.uniform(.035, .075) * np.exp(-((u - rng.uniform(.35, .88)) / .024) ** 2) for _ in range(2))
+    nick = frayed(u, np.random.default_rng([int(abs(a) * 1e4) + int(high * 1e4) + 3, own]))      # the outline's numbers are not changed
     s0, s1 = lead(u), lead(u) + np.maximum(chord(u) * (1 - nick), .002)
     s = s0 + (s1 - s0) * v
     thick = .0062 * (1 - .82 * u) * (np.sqrt(v) * (1 - v) ** .9) / .43 * (b - a) / .075
@@ -183,8 +206,9 @@ def shape(kind="sandtiger", ns=320, na=26):
         y = y + 1.1 * gap * cut
         # the gills: each slit's hind edge lies over the next
         if skin < 2:
-            for g in k.gills:
-                on = step(k.gill_y[0], k.gill_y[0] + .012, y) * step(k.gill_y[1], k.gill_y[1] - .012, y)
+            for i, g in enumerate(k.gills):
+                on, aft = gill(k, i, y)
+                g = g + aft
                 x = x * (1 + (.018 * np.exp(-((s - g + .004) / .004) ** 2) - .045 * np.exp(-((s - g - .0012) / .0016) ** 2)) * on)
         parts.append((np.stack([x, y, s - PIVOT + 0 * x], -1), _grid(ns, a.shape[1], True), None, flat, skin))
 
@@ -199,18 +223,18 @@ def shape(kind="sandtiger", ns=320, na=26):
         at = np.stack([0 * z, root + way * out * 1.05, z - PIVOT], -1)
         _sheet(parts, at, np.array([1.0, 0, 0]), thick, paint(name, u, v), u, v)
     for name, droop in zip(("pectoral", "pelvic"), k.pect):
-        z, out, thick, u, v = _fin(k.fins[name], kind == "sandtiger", 60 if name == "pectoral" else 36, 40)
-        base = np.clip(z[:1], 0, .78)
-        x0, y0 = form.wide(base) * (.80 if name == "pectoral" else .52), form.mid(base) - form.high(base) * (.52 if name == "pectoral" else .80)
-        sag = droop + .13 * u ** 2                                     # the outer half bends down a little under its load (GUESS)
         for side in (1, -1):
+            z, out, thick, u, v = _fin(k.fins[name], kind == "sandtiger", 90 if name == "pectoral" else 60, 40, own=side + 1)
+            base = np.clip(z[:1], 0, .78)
+            x0, y0 = form.wide(base) * (.80 if name == "pectoral" else .52), form.mid(base) - form.high(base) * (.52 if name == "pectoral" else .80)
+            sag = droop + .13 * u ** 2                                     # the outer half bends down a little under its load (GUESS)
             at = np.stack([side * (x0 + out * np.cos(sag)), y0 - out * np.sin(sag) - .16 * (z - z[:, :1]), z - PIVOT], -1)
             normal = np.stack([side * np.sin(sag), np.cos(sag), 0 * sag], -1)
             _sheet(parts, at, normal, thick, paint(name, u, v), u, v)
     t = np.linspace(0, 1, 110)[:, None]
     v = np.linspace(0, 1, 40)[None]
     top, low = (np.stack([PchipInterpolator(TS, np.array(q)[:, i])(t) for i in (0, 1)], -1) for q in (k.tail_top, k.tail_low))
-    m = top + (low - top) * v[..., None]
+    m = top + (low - top) * (v * (1 - frayed(t, np.random.default_rng([int(k.metres * 100), 9])) * step(.5, 1, v)))[..., None]
     thick = np.maximum(.0058 * (1 - t) ** .6 * np.sqrt(v) * (1 - v) ** 1.1 * 2.2, 1e-4)
     _sheet(parts, np.stack([0 * m[..., 0], m[..., 1], m[..., 0] - PIVOT], -1), np.array([1.0, 0, 0]), thick, paint("tail", t * np.ones_like(v), v * np.ones_like(t)),
            t * np.ones_like(v), v * np.ones_like(t))

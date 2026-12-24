@@ -33,7 +33,7 @@ def run():
     """A minute of the tank as it runs itself, then every event asked for once, with each animal's true outline against the glass, the sand and
     every other animal, four times a second."""
     w = B.World(None, 5, VIEWS)
-    glass, low, touch, seen, ask = -9.0, 9.0, (9.0, None), set(), list(B.EVENTS)
+    glass, low, touch, seen, ask = -9.0, 9.0, (9.0, None), set(), list(w.events)      # this scene's events: those of the species in its cast
     for n in range(9 * 60 * 60):
         w.step()
         if n > 60 * 60 and n % 60 == 0:

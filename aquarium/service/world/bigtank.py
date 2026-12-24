@@ -16,17 +16,21 @@ import json
 from pathlib import Path
 
 import numpy as np
-from scipy.spatial import cKDTree
+from numba import njit
 
 from aquarium.service import protocol as P
 from aquarium.service.world import bigtank_school
 
 SCENE = Path(__file__).resolve().parents[2] / "scene" / "big-tank.json"
 DT = 1 / 60
+LOOKS = 10                                       # steps between two looks at the same pair of animals (_apart)
 UNIT = {"manta": 1.89}                                  # an instance's scale per metre of `length`: the manta's mesh is 1 m of span (2 x bigtank_manta.HALF
                                                         # body lengths), the sharks' 1 m long, the turtle's 1 m of shell
 GLASS = ("sweep", "climb", "bank", "pass", "glass")     # what brings an animal to the glass
-EVENTS = ("manta_sweep", "manta_climb", "manta_bank", "sandtiger_pass", "blacktip_pass", "turtle_glass", "turtle_breathe", "turtle_rest")
+# Every event any big tank may have, `<species>_<what>`. A scene has those of the species in its own cast: World.events. (The grouper's wait for
+# its row: aquarium/handover/wip/grouper/row.json.)
+EVENTS = ("manta_sweep", "manta_climb", "manta_bank", "sandtiger_pass", "blacktip_pass", "turtle_glass", "turtle_breathe", "turtle_rest",
+          "grouper_cruise", "grouper_glass", "grouper_rise", "grouper_yawn")
 
 
 def eye() -> tuple:
@@ -59,6 +63,7 @@ def _manta(s, k, angle, tank, seed):
     pos, yaw = _on_ring(B.RING, 1.0, angle, s["sense"][k], s["level"][k])
     if _own_body(tank, "manta"):                                 # it moves only by its own wings (aquarium/tools/bigtank_manta_swim.py)
         from aquarium.tools import bigtank_manta_swim as MS
+        pos, yaw = _on_ring(MS.LAPS, 1.0, angle, s["sense"][k], s["level"][k])
         return MS.SwimManta(pos, yaw, s["length"][k] * 1.89, s["sense"][k], s["level"][k], s["speed"][k], s["variants"][s["variant"][k]])
     return B.Manta(pos, yaw, s["length"][k] * 1.89, s["sense"][k], s["level"][k], s["speed"][k], s["variants"][s["variant"][k]])
 
@@ -84,7 +89,13 @@ def _turtle(s, k, angle, tank, seed):
     return t
 
 
-MAKE = {"manta": _manta, "shark": _shark, "turtle": _turtle}
+def _grouper(s, k, angle, tank, seed):
+    from aquarium.tools import bigtank_grouper_swim as GS         # it has no other way to move than by its own body
+    p = s["places"][int(angle / (2 * np.pi) * len(s["places"])) % len(s["places"])]
+    return GS.SwimGrouper((p[0], tank["floor"] + p[1], p[2]), angle, s["length"][k], s["places"], act=s["act"], tank=tank, seed=seed)
+
+
+MAKE = {"manta": _manta, "shark": _shark, "turtle": _turtle, "grouper": _grouper}
 
 
 class Cast:
@@ -122,18 +133,48 @@ class Cast:
         return [{k: s[k] for k in ("id", "name", "mesh", "capacity", "wpo_cm")} for s in self.species]
 
 
+@njit(cache=True)
+def _nearest(a, b):
+    """The nearest two places of two sets (n by 3, m by 3): how far apart, and which."""
+    best, p, q = 1e18, 0, 0
+    for i in range(len(a)):
+        x, y, z, least = a[i, 0], a[i, 1], a[i, 2], 1e18
+        for j in range(len(b)):
+            d = (x - b[j, 0]) ** 2 + (y - b[j, 1]) ** 2 + (z - b[j, 2]) ** 2
+            least = d if d < least else least
+        if least < best:
+            best, p = least, i
+    for j in range(len(b)):
+        if (a[p, 0] - b[j, 0]) ** 2 + (a[p, 1] - b[j, 1]) ** 2 + (a[p, 2] - b[j, 2]) ** 2 <= best:
+            q = j
+            break
+    return np.sqrt(best), p, q
+
+
 def quat(A: np.ndarray) -> np.ndarray:
     """Body axes (columns right, up, tail; scene frame) -> x y z w in Unreal's frame, as protocol.unreal_quat gives for yaw, pitch, roll."""
-    m = P.C @ np.stack([-A[:, 2], A[:, 0], A[:, 1]], 1)            # Unreal's forward, right, up
-    t = m[0, 0] + m[1, 1] + m[2, 2]
+    return _quat(np.ascontiguousarray(A, float), _C)
+
+
+_C = np.ascontiguousarray(P.C, float)
+
+
+@njit(cache=True)
+def _quat(A, C):
+    m = np.empty((3, 3))
+    for r in range(3):                                             # Unreal's forward, right, up
+        for c, (k, sign) in enumerate(((2, -1.0), (0, 1.0), (1, 1.0))):
+            m[r, c] = sign * (C[r, 0] * A[0, k] + C[r, 1] * A[1, k] + C[r, 2] * A[2, k])
+    t, q = m[0, 0] + m[1, 1] + m[2, 2], np.empty(4)
     if t > 0:
         s = np.sqrt(t + 1) * 2
-        q = np.array([(m[2, 1] - m[1, 2]) / s, (m[0, 2] - m[2, 0]) / s, (m[1, 0] - m[0, 1]) / s, s / 4])
+        q[0], q[1], q[2], q[3] = (m[2, 1] - m[1, 2]) / s, (m[0, 2] - m[2, 0]) / s, (m[1, 0] - m[0, 1]) / s, s / 4
     else:
-        i = int(np.argmax(np.diag(m)))
+        i = 0
+        for k in (1, 2):
+            i = k if m[k, k] > m[i, i] else i
         j, k = (i + 1) % 3, (i + 2) % 3
         s = np.sqrt(max(m[i, i] - m[j, j] - m[k, k] + 1, 1e-12)) * 2
-        q = np.empty(4)
         q[i], q[j], q[k], q[3] = s / 4, (m[j, i] + m[i, j]) / s, (m[k, i] + m[i, k]) / s, (m[k, j] - m[j, k]) / s
     return q if q[3] >= 0 else -q
 
@@ -155,6 +196,7 @@ class World:
         self.tick, self.t, self.night = 0, 0.0, float(night)
         self.animals, self.kind, self.place, self.next, self.asked, self.history = [], [], [], {}, {}, []
         self.teleported, self.shove, self.met = np.ones(self.cast.n, bool), {}, {}
+        self._close, self._shapes = {}, {}         # the pairs now too near, and each animal's skin in its own axes (_apart)
         for slot, s, k in self.cast.rows():                       # each begins on its round, where it is furthest from those before it
             tries = [MAKE[s["make"]](s, k, q, self.tank, int(self.cast.seed[slot])) for q in self.rng.uniform(0, 2 * np.pi, 16)]
             a = max(tries, key=lambda t: min([np.linalg.norm(t.pos - o.pos) for o in self.animals] or [0.0]))
@@ -170,14 +212,24 @@ class World:
         self.waters = []
         for make in dict.fromkeys(type(a).Water for a in self.animals if getattr(a, "in_water", False)):
             self.waters.append(make([a for a in self.animals if getattr(a, "in_water", False) and type(a).Water is make], self.tank, seed))
+        here = {s["name"] for s in self.kind}
+        self.events = tuple(e for e in EVENTS if e.split("_", 1)[0] in here)      # this scene's: only those of the species in its cast
         self.home = [a.level for a in self.animals]
         self.habit = [[a.shift, a.back, a.ring, a.level] for a in self.animals]
         for _ in range(30):
             self._move()
         for a in self.animals:                                    # each outline is built the first time it is asked for (1.7 s together): now,
             a.hull()                                              # not in the step in which two first come near
-        self.schools = [(self.cast.first[s["id"]], bigtank_school.School(s, self.tank, seed, [k["name"] for k in self.kind], body=_own_body(self.tank, "school")))
-                        for s in self.cast.schools]
+        if self.animals:                                          # and the compiled search and packing too, in case their code is new
+            _nearest(self.animals[0].hull()[:, :3], self.animals[-1].hull()[:, :3])
+            quat(self.animals[0].A)
+        self.schools, taken = [], [a.pos for a in self.animals]
+        for s in self.cast.schools:                                # (`propel` "school": every school on its own body; a school's name: that one)
+            school = bigtank_school.School(s, self.tank, seed, [k["name"] for k in self.kind], others=taken,
+                                           body=_own_body(self.tank, "school") or _own_body(self.tank, s["name"]))
+            self.schools.append((self.cast.first[s["id"]], school))
+            taken = [*taken, *school.pos]
+        bigtank_school.meet([school for _, school in self.schools])  # they keep clear of each other, and look about them on different steps
 
     # ------------------------------------------------------------------------------------------------ the programme
 
@@ -347,34 +399,48 @@ class World:
             water.step(DT)
 
     def _apart(self) -> None:
-        """The last resort, six times a second: two whose skins are within 60 cm all the same (or within the lower one's own `berth`: an
-        animal that moves by its body needs the water to turn in). The one of lower rank is eased away from the nearest point of the other,
-        never towards the glass, until the next look; one that moves by its body is told instead (`nudge`), and gets clear by itself."""
-        self.shove, self.met = {}, {}
-        hull, tree = {}, {}
-        for i, a in enumerate(self.animals):
-            for j in range(i + 1, len(self.animals)):
-                o = self.animals[j]
-                lo, hi = (i, j) if (a.rank, -i) < (o.rank, -j) else (j, i)
-                reach = getattr(self.animals[lo], "berth", .6)
-                if np.linalg.norm(a.pos - o.pos) > .6 * (a.span + o.span) + reach:
-                    continue
-                for k in (lo, hi):
-                    if k not in hull:
-                        hull[k] = self.animals[k].hull()[:, :3]
-                if hi not in tree:
-                    tree[hi] = cKDTree(hull[hi])
-                d, at = tree[hi].query(hull[lo])
-                n = int(np.argmin(d))
-                if d[n] < reach:
-                    way = hull[lo][n] - hull[hi][at[n]]
-                    if d[n] < .02:                                # touching: straight up or down, to the side it is on
+        """The last resort: two whose skins are within 60 cm all the same (or within the lower one's own `berth`: an animal that moves by its
+        body needs the water to turn in). The one of lower rank is eased away from the nearest point of the other, never towards the glass,
+        until the next look; one that moves by its body is told instead (`nudge`), and gets clear by itself. Each pair is looked at six times
+        a second, a pair or two on each step: all of them on one step held that step for 6 to 13 ms, a hitch six times a second (24 Dec)."""
+        n, changed = len(self.animals), False
+        for at, (i, j) in enumerate((i, j) for i in range(n) for j in range(i + 1, n)):
+            if at % LOOKS != self.tick % LOOKS:
+                continue
+            a, o = self.animals[i], self.animals[j]
+            lo, hi = (i, j) if (a.rank, -i) < (o.rank, -j) else (j, i)
+            reach, gap = getattr(self.animals[lo], "berth", .6), a.pos - o.pos
+            far = .6 * (a.span + o.span) + reach
+            found = None
+            if gap @ gap <= far * far:
+                mine, its = self._skin(lo), self._skin(hi)
+                d, p, q = _nearest(mine, its)
+                if d < reach:
+                    way = mine[p] - its[q]
+                    if d < .02:                                   # touching: straight up or down, to the side it is on
                         way = np.array([0.0, 1.0 if self.animals[lo].pos[1] >= self.animals[hi].pos[1] else -1.0, 0.0])
                     way = way / max(np.linalg.norm(way), 1e-6)
                     way[2] = min(way[2], 0.0)
-                    self.shove[lo] = self.shove.get(lo, 0.0) + way * min(5.0 * (reach - d[n]), 2.0)
-                    if d[n] < self.met.get(lo, (0, 9.0))[1]:
-                        self.met[lo] = way, float(d[n])
+                    found = lo, way, float(d), reach
+            if found or (i, j) in self._close:
+                changed = True
+                if found:
+                    self._close[i, j] = found
+                else:
+                    del self._close[i, j]
+        if changed:
+            self.shove, self.met = {}, {}
+            for lo, way, d, reach in self._close.values():
+                self.shove[lo] = self.shove.get(lo, 0.0) + way * min(5.0 * (reach - d), 2.0)
+                if d < self.met.get(lo, (0, 9.0))[1]:
+                    self.met[lo] = way, d
+
+    def _skin(self, k: int) -> np.ndarray:
+        """Places on an animal's skin where they are now. Its shape is worked out afresh six times a second at most; between, it is carried along."""
+        a, kept = self.animals[k], self._shapes.get(k)
+        if kept is None or self.tick - kept[0] >= LOOKS:
+            kept = self._shapes[k] = self.tick, (a.hull()[:, :3] - a.pos) @ a.A
+        return kept[1] @ a.A.T + a.pos
 
     # ------------------------------------------------------------------------------------------------ the interface
 
@@ -386,8 +452,7 @@ class World:
             self._wander(.5)
             self._give_way(.5)
         self._move()
-        if self.tick % 10 == 0:
-            self._apart()
+        self._apart()
         for i, v in self.shove.items():
             if hasattr(self.animals[i], "nudge"):
                 self.animals[i].nudge(v)
@@ -399,9 +464,10 @@ class World:
             school.step(DT, self.animals, self.tick)
 
     def event(self, name: str) -> bool:
-        """`<species>_<what>`: the first free animal of that species does it now."""
+        """`<species>_<what>`: the first free animal of that species does it now. False where this scene's cast has no such species (an event of
+        EVENTS that is not in self.events): there is nobody to do it."""
         if name not in EVENTS:
-            raise ValueError(f"no event {name!r}: one of {', '.join(EVENTS)}")
+            raise ValueError(f"no event {name!r}: one of {', '.join(self.events)}")
         species, do = name.split("_", 1)
         return any(self._ask(i, do) for i, s in enumerate(self.kind) if s["name"] == species and not self.animals[i].busy())
 
@@ -410,15 +476,20 @@ class World:
 
     def message(self, seq: int, time: float, epoch: int = 1) -> bytes:
         rec = np.zeros(self.cast.n, P.REC)
-        for i, a in enumerate(self.animals):
-            r = a.record()
-            rec[i]["p"] = P.unreal_pos(a.pos + a.A[:, 1] * a.heave)
-            rec[i]["q"] = np.rint(quat(a.A) * 32767)
-            rec[i]["phase"], rec[i]["pect"] = (int(r.get(k, 0.0) % 1.0 * 65536) & 0xFFFF for k in ("phase", "pect"))
-            rec[i]["amp"], rec[i]["pamp"] = (int(round(min(max(r.get(k, 0.0), 0.0), 1.0) * 255)) for k in ("amp", "pamp"))
-            rec[i]["bend"] = int(round(min(max(r.get("bend", 0.0), -1.0), 1.0) * 127))
-            rec[i]["k"] = [int(round(min(max(v, -1.0), 1.0) * 127)) for v in r.get("k", (0.0, 0.0, 0.0))]      # slow values, each animal's own
-            rec[i]["flags"] = P.TELEPORT if self.teleported[i] else 0
+        n = len(self.animals)
+        if n:
+            kept = [a.record() for a in self.animals]
+            of = lambda name: [float(r.get(name, 0.0)) for r in kept]      # noqa: E731
+            share = lambda name: [int(round(min(max(v, 0.0), 1.0) * 255)) for v in of(name)]      # noqa: E731
+            rec["p"][:n] = P.unreal_pos(np.array([a.pos + a.A[:, 1] * a.heave for a in self.animals]))
+            rec["q"][:n] = np.rint(np.array([_quat(np.ascontiguousarray(a.A, float), _C) for a in self.animals]) * 32767)
+            for name in ("phase", "pect"):
+                rec[name][:n] = [int(v % 1.0 * 65536) & 0xFFFF for v in of(name)]
+            for name in ("amp", "pamp"):
+                rec[name][:n] = share(name)
+            rec["bend"][:n] = [int(round(min(max(v, -1.0), 1.0) * 127)) for v in of("bend")]
+            rec["k"][:n] = [[int(round(min(max(v, -1.0), 1.0) * 127)) for v in r.get("k", (0.0, 0.0, 0.0))] for r in kept]      # slow values, each animal's own
+            rec["flags"][:n] = np.where(self.teleported[:n], P.TELEPORT, 0)
         for at, school in self.schools:
             school.write(rec[at:at + school.n], self.teleported[at:at + school.n])
         self.teleported[:] = False
