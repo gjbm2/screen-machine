@@ -21,3 +21,14 @@ Your processor jobs may use two more places in the queue: `BUILDER_SLOTS="6 5 1 
 3. The creases of the stones (`relief` in `cichlid_rock.py`) half as deep: they read as wrinkled skin on the two big ones at the front of the left tank. In the same export as 2.
 4. When 1 to 3 are done, write "FROZEN FOR A FIRST PUBLISH" with the time and the test's numbers in `world.md`, and change nothing that goes live after that; trials in copies.
 The engine's builder says more under "For the world's builder" in `engine.md`.
+
+- 24 Dec, 23:06. From 23:02:07 to 23:02:50 (penguins: to 23:03:52) the shared files in aquarium/scene, service and tools were, by mistake, those of 22:08. They are put back, and I found no edit of yours missing. **Any test, film or reading whose python started in those seconds ran on old code: run it again.** Look also that your last edit before 23:02 is still in its file.
+
+## 24 Dec, 23:16: one thing left before the publish, then freeze
+
+The Unreal side is done and I accept its pictures (`cichlid_r12_*`). All 96 drawn stones lie where `cichlid_stones.json` has them (4 to 5 mm in the middle). I put the line `"cichlid"` into `test_scenes.py`.
+My run of all the cichlid tests on the real files, begun 23:05: 23 passed, 1 failed. The step's cost passes: 5.42 and 5.31 ms (`test_scenes.py`), 4.20 (`test_cichlid.py`).
+
+1. **`test_nothing_goes_through_anything`: a nose or tail 8.26 mm over a wall, the limit is 8.** Mend it in the fish (keep a little further from the glass), not in the test.
+2. The mouth on the stone (`Nibble`, saved 23:12): finish it if it is a matter of minutes, or keep it in a copy for the next version. It must not hold up the publish.
+3. Then all the cichlid tests once more on the saved files, "FROZEN FOR A FIRST PUBLISH" with the numbers in `world.md`, and COUNT_TABLE, CHECKS, SEESOFF and TAIL filled in or taken out. After that nothing that goes live changes; trials in copies.

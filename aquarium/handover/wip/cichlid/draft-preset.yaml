@@ -1,0 +1,11 @@
+# Lake Malawi cichlids in two rock tanks (aquarium/handover/cichlid.md), a tank for each screen, the screen its front glass. No light of its own and no
+# setting but where you stand: its numbers are in aquarium/scene/cichlid.json.
+aquarium-cichlid:
+  label: Aquarium, cichlid tank
+  source: aquarium
+  params: {exhibit: cichlid, viewpoint: 0.0}
+  settings:
+    viewpoint: {ends: [At the screen, Middle of the room]}
+  tags:
+    auto: false
+    modes: [aquarium]
