@@ -2,7 +2,7 @@
  "config": {
   "error": null,
   "pending_targets": [],
-  "revision": "a2078a696136",
+  "revision": "36c44596a6aa",
   "warnings": []
  },
  "dmx": {
@@ -107,6 +107,7 @@
   "transition": null,
   "via": []
  },
+ "mode_settings": {},
  "rooms": [
   {
    "blinds": [],

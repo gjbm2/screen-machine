@@ -14,6 +14,7 @@
    ],
    "on_room_page": "main",
    "panel": [],
+   "settings": {},
    "state": {
     "brightness": {
      "screens": {
@@ -237,6 +238,7 @@
    ],
    "on_room_page": "main",
    "panel": [],
+   "settings": {},
    "state": {
     "brightness": {
      "lamps": 100,
@@ -631,6 +633,7 @@
    "on_exit": [],
    "on_room_page": "main",
    "panel": [],
+   "settings": {},
    "state": {
     "brightness": {
      "lamps": 40
@@ -851,6 +854,30 @@
    "panel": [
     "ambience.fire"
    ],
+   "settings": {
+    "cycle": {
+     "default": false,
+     "type": "boolean",
+     "x-ui": {
+      "label": "Change scene by itself"
+     }
+    },
+    "every_min": {
+     "default": 30,
+     "maximum": 120,
+     "minimum": 5,
+     "type": "integer",
+     "x-ui": {
+      "label": "Every",
+      "step": 5,
+      "unit": "min",
+      "when": {
+       "cycle": true
+      },
+      "widget": "slider"
+     }
+    }
+   },
    "state": {
     "ambience": {
      "fire": {
@@ -1065,6 +1092,7 @@
    "on_exit": [],
    "on_room_page": "main",
    "panel": [],
+   "settings": {},
    "state": {
     "light": {
      "par-left": "off",
@@ -1167,6 +1195,7 @@
      "block": "karaoke"
     }
    ],
+   "settings": {},
    "state": {
     "director": {
      "glitterball": true,
@@ -1431,6 +1460,7 @@
    "on_exit": [],
    "on_room_page": "main",
    "panel": [],
+   "settings": {},
    "state": {
     "hue": {
      "ne": "dmx",
@@ -1566,6 +1596,7 @@
    "on_exit": [],
    "on_room_page": "main",
    "panel": [],
+   "settings": {},
    "state": {
     "light": {
      "par-left": "off",
@@ -1689,6 +1720,7 @@
    ],
    "on_room_page": "main",
    "panel": [],
+   "settings": {},
    "state": {
     "director": {
      "glitterball": true,
@@ -1993,6 +2025,7 @@
    ],
    "on_room_page": "main",
    "panel": [],
+   "settings": {},
    "state": {
     "brightness": {
      "lamps": 100
@@ -2345,6 +2378,7 @@
    ],
    "on_room_page": "main",
    "panel": [],
+   "settings": {},
    "state": {
     "light": {
      "par-left": "dmx",
@@ -2553,5 +2587,5 @@
    "voice": "piano"
   }
  },
- "revision": "49fafdb87f08"
+ "revision": "a73fdb764245"
 }

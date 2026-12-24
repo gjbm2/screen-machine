@@ -357,6 +357,11 @@ export class RoomApi {
     return this.json<{ scene: string; values: Params }>("PATCH", `/api/v1/scenes/${encodeURIComponent(scene)}/settings`, body);
   }
 
+  /** A mode's own settings, in this room's modes (room_service scene_cycle.py). */
+  modeSettings(mode: string, body: { set: Params } | { reset: true }) {
+    return this.json<{ mode: string; values: Params }>("PATCH", `/api/v1/modes/${encodeURIComponent(mode)}/settings${this.roomQuery()}`, body);
+  }
+
   /** The Throttle GPU switch (stream_service throttle.py), through the /renderer pass-through. */
   throttleGpu(signal?: AbortSignal) {
     return this.json<ThrottleGpuView>("GET", "/renderer/api/throttle", undefined, signal, 8_000);

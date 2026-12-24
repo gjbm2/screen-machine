@@ -1,6 +1,7 @@
 // One scene's own settings as state, for the panel under the modes (ModePanel.tsx) and a screen's card: the values
 // (the scene's default, then the room's stored one, then what the finger just set) and the writes. The room keeps one
-// set per scene for the whole site, so every place that shows a scene shows the same values.
+// set per scene for the whole site, so every place that shows a scene shows the same values. A mode's own settings
+// (its scenes taking turns) are held and sent the same way: `of` "mode", with that room's api.
 
 import { useEffect, useMemo, useReducer, useRef } from "react";
 import { explainError, type RoomApi } from "./api";
@@ -12,6 +13,7 @@ import type { NewLogEntry } from "./useRoomConnection";
 
 export function useSceneSettings({
   api,
+  of = "scene",
   scene,
   settings,
   stored,
@@ -19,7 +21,8 @@ export function useSceneSettings({
   reportError,
 }: {
   api: RoomApi;
-  /** The scene's preset name; null: none (nothing is ever sent). */
+  of?: "scene" | "mode";
+  /** The scene's preset name (or the mode's); null: none (nothing is ever sent). */
   scene: string | null;
   settings: Record<string, SchemaProperty> | undefined;
   /** status.scene_settings[scene] */
@@ -35,14 +38,14 @@ export function useSceneSettings({
       new SettingsWriter(async (body) => {
         if (!scene) return;
         try {
-          await api.sceneSettings(scene, body);
+          await (of === "mode" ? api.modeSettings(scene, body) : api.sceneSettings(scene, body));
         } catch (e) {
           told.current.reportError(e);
           told.current.addLog({ type: "ui", level: "error", summary: `${scene}: settings refused: ${explainError(e)}`, data: body });
           throw e;
         }
       }, bump),
-    [api, scene],
+    [api, of, scene],
   );
   useEffect(() => {
     writer.open();

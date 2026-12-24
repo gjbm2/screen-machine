@@ -435,6 +435,10 @@
       "panel": [
         "ambience.fire"
       ],
+      "cycle": {
+        "on": false,
+        "every_min": 30
+      },
       "state": {
         "drawing-room:screens": {
           "live": {

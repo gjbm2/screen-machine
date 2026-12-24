@@ -38,6 +38,10 @@
       "label": "Fireside",
       "icon": "flame",
       "_note": "A log fire on the Lab's screens and nothing else, as the drawing room's Fireside (owner, 23 Dec: \"live mode is per room (or per screen) not global\"). Its sound is wherever ambience.fire says, the screen itself unless the drawing room's mode has set it.",
+      "cycle": {
+        "on": false,
+        "every_min": 30
+      },
       "state": {
         "page": false,
         "sensor_mask": "suspended",
@@ -57,6 +61,10 @@
       "label": "Aquarium",
       "icon": "fish",
       "_note": "The renderer's aquarium scene on the Lab's screens: side by side, windows onto one reef (owner, 23 Dec: \"so we can test 2x active portals onto the same world\"). Each is drawn smaller than one alone (sm-aquarium.env --size-shared).",
+      "cycle": {
+        "on": true,
+        "every_min": 30
+      },
       "state": {
         "page": false,
         "sensor_mask": "suspended",

@@ -1,5 +1,6 @@
 // The panel under the mode tiles, drawn from data only (panelData.ts): for each room showing a scene a mode holds, its
-// siblings to choose among and that scene's own settings; then what the mode itself lists ("panel" in modes.json):
+// siblings to choose among, whether they take turns by themselves (the mode's own settings), and that scene's own
+// settings; then what the mode itself lists ("panel" in modes.json):
 // room targets, or a purpose-built block. Nothing to show: nothing drawn. A new mode, scene or setting needs no code
 // here; only a new block does (BLOCKS).
 
@@ -17,7 +18,7 @@ import { eachOf } from "./roomFx";
 import { editable, Folded, inWords, ValueControl, type Schema } from "./SchemaControls";
 import { CARD_CLASS, THEME_CLASS } from "./theme";
 import { Thumb } from "./Thumb";
-import type { Catalog, LibraryScene, ModeDef, RoomDescribe, RoomStatus, SchemaProperty, ZoneStatus } from "./types";
+import type { Catalog, LibraryScene, ModeDef, Params, RoomDescribe, RoomStatus, SchemaProperty, ZoneStatus } from "./types";
 import { useDescribe } from "./useDescribe";
 import type { NewLogEntry } from "./useRoomConnection";
 import { useSceneSettings } from "./useSceneSettings";
@@ -41,6 +42,15 @@ interface Shared {
   connected: boolean;
   addLog: (e: NewLogEntry) => void;
   reportError: (e: unknown) => void;
+}
+
+/** The mode the page's room is in, with its own settings and what was changed of them. */
+interface CurrentMode {
+  name: string;
+  /** The room, when it has its own modes. */
+  room: string | null;
+  settings: Record<string, SchemaProperty>;
+  stored: Params | undefined;
 }
 
 const FOOT_CLASS =
@@ -123,8 +133,30 @@ function SceneSelect({
   );
 }
 
+/** The mode's own settings, under its scenes: whether they take turns by themselves, and how often. */
+function ModeSettings({ id, mode, api, connected, addLog, reportError }: Shared & { id: string; mode: CurrentMode }) {
+  const ms = useSceneSettings({ api: api.forRoom(mode.room), of: "mode", scene: mode.name, settings: mode.settings, stored: mode.stored, addLog, reportError });
+  return (
+    <div data-testid="mode-settings">
+      <ParamForm
+        compact
+        idPrefix={`ms-${id}`}
+        schema={{ properties: mode.settings }}
+        values={ms.values}
+        overridden={NO_NAMES}
+        onChange={ms.change}
+        onReset={ms.back}
+        disabled={!connected}
+        emptyText={null}
+      />
+      {ms.error && <Notice tone="bad">{ms.error}</Notice>}
+    </div>
+  );
+}
+
 function RoomScene({
   room,
+  mode,
   named,
   settings,
   refresh,
@@ -135,6 +167,8 @@ function RoomScene({
   reportError,
 }: Shared & {
   room: PanelRoom;
+  /** The mode it is in, when that has settings of its own. */
+  mode: CurrentMode | null;
   named: boolean;
   settings: Record<string, SchemaProperty> | undefined;
   /** Read the room's live screens again. */
@@ -182,6 +216,9 @@ function RoomScene({
     <div className={card("space-y-2")} data-testid={`modepanel-${room.id}`}>
       {named && <Caption>{room.name}</Caption>}
       {room.strip.length > 0 && <SceneSelect room={room} api={api} pending={pending} disabled={!connected} onPick={pick} />}
+      {room.strip.length > 0 && mode && (
+        <ModeSettings key={`${mode.room ?? ""}/${mode.name}`} id={room.id} mode={mode} {...{ api, status, connected, addLog, reportError }} />
+      )}
       {rows && (
         <ParamForm
           key={room.scene}
@@ -304,6 +341,15 @@ export function ModePanel({
   /** Each mode zone with its current mode. */
   zones: { zone: ZoneStatus; mode: ModeDef | undefined }[];
 }) {
+  const z = zones[0];
+  const def = z ? z.mode : mode;
+  const name = z ? z.zone.mode.current : shared.status.mode?.current;
+  // (no mode_settings in the status: this room_service keeps none)
+  const kept = z ? z.zone.mode_settings : shared.status.mode_settings;
+  const own: CurrentMode | null =
+    name && kept && def?.settings && Object.keys(def.settings).length > 0
+      ? { name, room: z?.zone.room ?? null, settings: def.settings, stored: kept[name] }
+      : null;
   const items = panelItems(mode?.panel, describe?.targets, BLOCKS);
   const zoned = zones.filter((z) => Array.isArray(z.mode?.panel) && z.mode.panel.length > 0);
   if (!rooms.length && !items.length && !zoned.length) return null;
@@ -313,6 +359,7 @@ export function ModePanel({
         <RoomScene
           key={r.id}
           room={r}
+          mode={own}
           named={rooms.length > 1}
           // (no scene_settings in the status: this room_service has nowhere to keep them)
           settings={r.scene && shared.status.scene_settings ? catalog?.presets?.scenes?.[r.scene]?.settings : undefined}

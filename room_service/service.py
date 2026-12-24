@@ -26,6 +26,7 @@ from .room_config import RoomConfigFile
 from .roomstate.contract import Adapter
 from .roomstate.coordinator import Busy, Coordinator, Refused
 from .roomstate.model import RoomConfig as RoomModes
+from .scene_cycle import SceneCycle, mode_settings
 from .screens import ScreensManager
 from .site import SiteRooms
 from .snapshot import PlaywrightSnapshotter, SnapshotError, Snapshotter
@@ -209,6 +210,7 @@ class RoomService:
         from . import scene_sound                # a scene's sound: made because screen control has it on a screen
         self.scene_sounds = scene_sound.make(self, self.ambience.scene_sounds)
         self.scene_sounds.start(self.stream)
+        self.scene_cycle = SceneCycle(self)      # a mode's scenes taking turns by themselves
         if self.dmx is not None:
             await self.dmx.start()
         for zone in self.zones.all():
@@ -225,6 +227,7 @@ class RoomService:
                                  for a in adapters if callable(getattr(a, "keep_in_step", None))]
         if not live_off:
             self.stream.start()              # the renderer's events (live off: never contacted)
+            self.scene_cycle.start()
         self.mask.start()
         self.stalls.start()
         await self.snapshotter.start([sid for sid, sc in cfg.screens.items() if sc.live_enabled])
@@ -384,7 +387,7 @@ class RoomService:
                 else:
                     state.setdefault(sub, {})[member] = v
             out[name] = {"label": m.label, "description": m.description, "icon": m.icon, "voice": m.voice,
-                         "on_room_page": m.on_room_page, "panel": cfg.panel(name),
+                         "on_room_page": m.on_room_page, "panel": cfg.panel(name), "settings": mode_settings(m.cycle),
                          "state": state, "targets": targets,
                          "on_enter": [s.signal for s in m.on_enter], "on_exit": [s.signal for s in m.on_exit]}
         return {"default": cfg.default, "error": rc.error, "revision": cfg.revision, "modes": out}
@@ -399,6 +402,8 @@ class RoomService:
         for zone in self.zones.all():
             await zone.coordinator.stop()
         await self.mask.stop()
+        if getattr(self, "scene_cycle", None) is not None:
+            await self.scene_cycle.stop()
         if getattr(self, "scene_sounds", None) is not None:
             await self.scene_sounds.stop()
         await self.stream.stop()
@@ -421,6 +426,10 @@ class RoomService:
                 "bus_clients": len(self.dmx.bus.clients) if self.dmx.bus else 0,
                 "hue": h.state if h is not None else "unavailable"}
 
+    def _mode_settings(self, zone) -> dict:
+        cycle = getattr(self, "scene_cycle", None)       # (a status can be asked for while the room is starting)
+        return cycle.view(zone) if cycle is not None else {}
+
     def _zone_status(self, room: dict) -> tuple[dict, list[dict]]:
         """With zones: the subsystems merged across zones (a zone's members carry "room"), and status "zones"."""
         subs = {k: dict(v) for k, v in room["subsystems"].items()}
@@ -442,7 +451,7 @@ class RoomService:
                                                         "since_age_s", "default")},
                         "config": {"revision": zs["config"]["revision"], "error": z.room_config.error,
                                    "warnings": zs["config"]["warnings"]},
-                        "stored": zs["stored"]})
+                        "stored": zs["stored"], "mode_settings": self._mode_settings(z)})
         return subs, out
 
     def status(self) -> dict:
@@ -455,6 +464,8 @@ class RoomService:
             # each scene's settings that differ from its own (scene_settings.py); always here, even empty: the page
             # takes its absence for a room_service that keeps none
             "scene_settings": self.screens.settings.view(),
+            # each mode's settings that differ from its own (scene_cycle.py); a zone's are in its "zones" entry
+            "mode_settings": self._mode_settings(self.zones.site),
             "rooms": self.site.view(),     # rooms.json: [{id, name, screens, lights, blinds, sensors}], file order
             "stream_service": {"reachable": self.stream.reachable, "url": self.cfg.stream_url,
                                "last_error": None if self.stream.reachable else

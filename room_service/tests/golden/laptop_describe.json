@@ -530,7 +530,7 @@
   }
  },
  "put_back_max_age_s": null,
- "revision": "a2078a696136",
+ "revision": "36c44596a6aa",
  "room_schema": {
   "properties": {
    "autopilot": {

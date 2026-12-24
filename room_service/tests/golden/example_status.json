@@ -107,6 +107,7 @@
   "transition": null,
   "via": []
  },
+ "mode_settings": {},
  "rooms": [
   {
    "blinds": [],

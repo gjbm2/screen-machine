@@ -278,6 +278,21 @@ def build_app(svc: "RoomService") -> web.Application:
             return stream_err(e)
         return web.json_response({"scene": scene, "values": values})
 
+    async def patch_mode_settings(request: web.Request) -> web.Response:
+        # A mode's own settings (scene_cycle.py): its scenes taking turns. ?room=: a room with its own modes.
+        mode, body = request.match_info["mode"], await read_json(request)
+        if not isinstance(body, dict) or not (set(body) == {"set"} or body == {"reset": True}):
+            return err(400, "bad_request", "body must be {set: {setting: value}} or {reset: true}")
+        try:
+            zone = svc.zones.for_room(request.query.get("room"))
+        except KeyError:
+            return err(404, "unknown_room", str(request.query.get("room")))
+        try:
+            values = svc.scene_cycle.set(zone, mode, body["set"] if "set" in body else None)
+        except SettingsError as e:
+            return err(e.status, e.code, e.detail)
+        return web.json_response({"mode": mode, "values": values})
+
     async def catalog(request: web.Request) -> web.Response:
         try:
             cat = await svc.stream.catalog(max_age_s=5.0)
@@ -328,6 +343,7 @@ def build_app(svc: "RoomService") -> web.Application:
     app.router.add_put("/api/v1/screens/{id}", put_screen)
     app.router.add_patch("/api/v1/screens/{id}/live", patch_live)
     app.router.add_patch("/api/v1/scenes/{scene}/settings", patch_scene_settings)
+    app.router.add_patch("/api/v1/modes/{mode}/settings", patch_mode_settings)
     app.router.add_post("/api/v1/screens/{id}/art-state", art_state)
     app.router.add_post("/api/v1/screens/{id}/art-play", art_play)
     app.router.add_get("/api/v1/catalog", catalog)

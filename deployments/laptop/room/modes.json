@@ -74,6 +74,10 @@
       "label": "Fireside",
       "icon": "flame",
       "_note": "A log fire on the screen (owner, 21 Dec): the renderer's log_fire scene and nothing else. No art director, no effects, nothing bound to the music: the fire burns on its own clock. The lamps low and warm and steady (owner: \"lamps shouldn't flicker ... off or low / warm ... just to provide ambience\").",
+      "cycle": {
+        "on": false,
+        "every_min": 30
+      },
       "state": {
         "screens": {
           "live": {
@@ -99,6 +103,10 @@
       "label": "Aquarium",
       "icon": "fish",
       "_note": "A window onto a living reef: the renderer's aquarium scene and nothing else. No art director, no effects, nothing bound to the music. The lamps low, blue and steady.",
+      "cycle": {
+        "on": true,
+        "every_min": 30
+      },
       "state": {
         "screens": {
           "live": {

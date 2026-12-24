@@ -189,7 +189,7 @@
   "config": {
    "error": null,
    "pending_targets": [],
-   "revision": "49fafdb87f08",
+   "revision": "a73fdb764245",
    "warnings": [
     {
      "code": "placeholder_values_unchecked",
@@ -422,6 +422,7 @@
    "transition": null,
    "via": []
   },
+  "mode_settings": {},
   "rooms": [
    {
     "blinds": [
@@ -1889,7 +1890,7 @@
    {
     "config": {
      "error": null,
-     "revision": "9855ad2778ae",
+     "revision": "ea852dd4332a",
      "warnings": []
     },
     "mode": {
@@ -1917,6 +1918,7 @@
      "transition": null,
      "via": []
     },
+    "mode_settings": {},
     "name": "Lab",
     "room": "lab",
     "screens": [
