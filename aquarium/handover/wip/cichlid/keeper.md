@@ -1,0 +1,9 @@
+# cichlid: the keeper's remarks
+
+## 24 Dec, 13:51, on cichlid-2-clip, looked at in strips beside the film
+Good: the turn on the spot, the dart, the mouth on the stone with the body out from it, the side fins sculling while it hangs. **The card is held back:** the owner is asked once, about the fish on the shared parts.
+To correct on the way to the shared parts, the first one first:
+1. **Far too quiet.** In the film's frames five to eight fish are in the picture and most are under way: they pass close, tip, see each other off, come round again. In our 20 s three or four fish are seen, and for seconds on end all of them hang. Look at the share of time under way (count it in the film: how many of the fish in a frame have moved more than half a length a second later) and at how many fish stand near the stones a window shows. By their own urges: shorter hangs, more grazing that moves on along the stone, more seeing off. No schedule, nothing aimed at the viewer.
+2. **They keep level too much.** The film's fish swim tipped up and down by 20 to 50 degrees as they work round the stones, and graze nearly upright.
+3. **The large one turns round slowly close to the glass and the small one slides past it with no notice taken.** At that distance one of them gives way or is chased.
+The next card: one clip of 15 to 20 s of the busiest ordinary view of ONE TV at its real framing, on the shared parts.

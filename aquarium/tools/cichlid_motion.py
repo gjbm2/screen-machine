@@ -10,8 +10,8 @@ turns the frame.
 
 The kind of animal (aquarium/handover/cichlid.md): a small stiff body that hangs on its side fins beside its stone, repositions in hops,
 and tips onto its nose to bite. So the body has two motors, and they are separate pieces:
-- the tail: swim.Spine's travelling wave, the steady bend (a turn) and the arch and the tail fin's lean (a pitch). Used in short bursts only:
-  the dart of a hop, and a weak wag that presses the mouth on the stone.
+- the tail: swim.Spine's travelling wave, the steady bend (a turn) and the arch and the tail fin's lean (a pitch). Slow and part swung for the
+  easy swim that is its ordinary way about; full and fast for a dart, which is rare and has a reason; a slow sway while its mouth is on the stone.
 - the two side (pectoral) fins: one paddle each, this file's own adapter (`Body.fins`). A paddle rows: it sweeps broadside to the water on
   the power stroke and comes back edge-on. Which way it sweeps (back, forward, down, up) is what the fish chooses; the water's answer to
   the sweep is the push. Held out still they are brakes; laid back along the flank they are out of the way.
@@ -123,8 +123,15 @@ class Body:
         self.u += (np.clip(want, -1, 1) - self.u) * min(dt / .05, 1.0)
         self.pose += np.clip(pose - self.pose, -9.0 * dt, 9.0 * dt)
         mag = np.minimum(np.linalg.norm(self.u, axis=2), 1.0)
-        on = mag > 1e-3
-        self.way[on] = self.u[on] / np.linalg.norm(self.u[on], axis=1)[:, None]
+        # the way it rows turns over smoothly, and only when it is really rowing: a fin that is all but idle keeps the way it had. (It used to follow
+        # the least twitch of its want: an idling fin flipped over at every step, and that buzz, 120 a second, shook the tail and drove the fish off at a
+        # length a second.)
+        to = self.u / np.maximum(mag, 1e-9)[..., None]
+        same = np.sign((to * self.way).sum(2) + 1e-9)[..., None]              # rowing the other way along the same line is the same line
+        busy = _smooth((mag - .06) / .12)[..., None]
+        self.way = np.where((mag > .12)[..., None], self.way * same, self.way)
+        self.way = self.way + (to - self.way) * busy * min(dt / .04, 1.0)
+        self.way /= np.maximum(np.linalg.norm(self.way, axis=2, keepdims=True), 1e-9)
         self.psi = (self.psi + (self.hz[:, None] * (.55 + .45 * mag)) * dt) % 1.0
         ps, pw = self.psi, FIN_POWER
         q = np.where(ps < pw, -np.cos(np.pi * ps / pw), np.cos(np.pi * (ps - pw) / (1 - pw)))        # -1 to 1 on the power stroke, and back
@@ -215,20 +222,35 @@ def allocation():
 G, B = allocation()
 
 # ------------------------------------------------------------------------------------------------ what a fish does with tail and fins
-HOP = .8                    # lengths: to a place further off than this it darts; nearer, it rows
-DIVE = np.radians(25)       # the steepest a dart goes, nose up or down
-TIP = np.radians(55)        # the steepest it tips onto its nose to bite (the film's biter: 40 to 60 degrees)
-BURST_HZ, BURST_MOST = 13.0, .42        # tail beats a second in a dart (11 cm fish), and the longest it beats, seconds
-WAG, WAG_HZ = .25, 4.0      # the weak wag: its share of the dart's swing, and its rate
+HOP = .8                    # lengths: a dart is for a place further off than this
+DIVE = np.radians(40)       # the steepest a dart goes, nose up or down (the film, 0:15.75: about 35)
+TIP = np.radians(75)        # the steepest it tips onto its nose to bite (the grazing clip: anything up to nearly upright)
+# The easy swim (take F had none, and moved in some fifty darts a minute; in the film one fish in ten darts in four seconds, and the rest drift
+# and swim slowly and smoothly, the tail hardly seen to work): the paddles row and the tail sways, slow and part swung, on a body bent the way
+# it means to go. It goes at `EASY` times the distance still to go, never faster than its own `cruise`.
+EASY = 1.1                  # lengths a second for each length still to go
+CRUISE = (.6, 1.1)          # lengths a second: each fish has its own, between these
+SWIM, SWIM_HZ = .50, 2.4    # the tail's swing (share of the dart's) and its rate at one length a second, 11 cm fish
+CLIMB = np.radians(38)      # the steepest it points its nose to where it swims (the film's barred fish climbs at 40)
+BURST_HZ, BURST_MOST = 18.0, .35        # tail beats a second in a dart (11 cm fish), and the longest it beats, seconds
+WAG, WAG_HZ = .30, 2.4      # the slow sway while it holds or presses: its share of the dart's swing, and its rate
 GLIDE = .12                 # seconds of glide it allows itself when it stops beating: with its fins out it stops within a third of a length
 # How a hovering fish tips its nose down (take F: it could not; the weak wag's lean is a hundredth of what is needed, so it only ever tipped
 # in a whirl of the tail). Its side fins sit under its balance point: it pulls back on them, hung low, and drives with its tail. The two
 # pushes cancel as a push and add as a turn about its own middle.
 PULL = 1.2                  # the back-pull, in one fin's full push, when it wants its nose 28 degrees or more further down
-DRIVE, DRIVE_HZ = .55, 6.0  # the tail's swing and rate that carry that pull
+DRIVE, DRIVE_HZ = .60, 5.5  # the tail's swing and rate that carry that pull
 SLACK = np.radians(8)       # a nose this near where it wants it is left alone: a hanging fish does not fidget
-ROUND = np.radians(50)      # further round than this it swings its head with one bent flick of the tail; nearer, it rows round
-ROUND_GENTLE = np.radians(100)
+MUSCLE = .05                # seconds: how far a bend, an arch or a lean lags what is asked of it
+REST = .10                  # lengths: a place this near is near enough: it lets itself drift
+# How it turns on the spot (rowing alone took 4 s for 45 degrees; a full flick spun it right round): it bends toward where it wants to look
+# and beats its tail, and pulls back on both fins so that the beat turns it and does not carry it off. As the turn nears its end the bend goes
+# by what is left less what the turning will still bring. For a way far round it is one or two quick strokes on a body bent into a C (the
+# film's barred fish at 0:17.5: 150 degrees in half a second); for a little it is a slow sway.
+TURN, TURN_HZ, TURN_BEND, TURN_LEAD = .8, 6.0, 4.0, .13     # the tail's swing and rate, bend a radian still to go, seconds of turning it allows for
+TURN_FULL = np.radians(20)                                  # beyond the slack, how much further round calls for all of it
+TURN_SLOW, TURN_MOST = 3.0, 2.4                             # its rate for a little turn, and the most it bends, radians head to tail
+TURN_PULL = 1.0
 
 
 class Reflex:
@@ -236,20 +258,21 @@ class Reflex:
     `face_pitch`), whether it may dart (`gentle` forbids it) and whether it presses forward (`press`: its mouth is on the stone).
     Out: the tail's beat, bend, arch and lean, and each paddle's stroke. Nothing else: where the fish then goes is the water's answer.
 
-    Three gaits. 0, rowing: the paddles hold place and roll; a weak tail wag, bent or arched, turns the fish or tips it, and the paddles row
-    against the wag's push. 1, the dart: a few full tail beats, the body bent toward the place, paddles laid back. 2, the glide: tail
+    Three gaits. 0, easy: at its place the paddles hold place and roll, and a weak tail wag, bent or leaned, turns the fish or tips it while the
+    paddles row against the wag's push; to a place further off it swims, slowly, tail and paddles together, on a curve. 1, the dart: a few full tail beats, the body bent toward the place, paddles laid back. 2, the glide: tail
     still, paddles laid back and then held out as brakes."""
 
     def __init__(self, body: Body):
         n = body.n
         self.b = body
+        self.cruise = np.full(n, sum(CRUISE) / 2)                             # lengths a second: its own easy speed
         self.goal, self.face_yaw, self.face_pitch = np.zeros((n, 3)), np.full(n, np.nan), np.zeros(n)
         self.gentle, self.press = np.zeros(n, bool), np.zeros(n)
         self.gait, self.since, self.rest = np.zeros(n, int), np.zeros(n), np.zeros(n)
         self.away = np.zeros(n)                                               # how far from the place, lengths (for the mind)
         self.speed = np.zeros(n)
         self.vel, self.rate = np.zeros((n, 3)), np.zeros((n, 3))              # its speed and turning as it feels them: evened over a fin stroke
-        self.turn = np.zeros(n, bool)                                         # this flick is to face a way, not to get to a place
+        self.hz = np.full(n, WAG_HZ)                                          # its tail's rate now, beats a second
         self.down = np.zeros(n)                                               # how hard it is tipping its nose down, 0..1
 
     def act(self, sw: W.Swim, dt):
@@ -271,69 +294,79 @@ class Reflex:
         off, rise, ahead = np.arctan2(dn[:, 0], -dn[:, 2]), np.arcsin(np.clip(dn[:, 1], -1, 1)), -dn[:, 2]
         self.away, self.speed = D / L, np.linalg.norm(self.vel, axis=1) / L
 
-        # the way it wants its nose to point, as it sees it: to the right of the nose now, above it
-        bearing = np.arctan2(d[:, 0], -d[:, 2])
-        to_goal = (D > .45 * L) & ~((ahead < -.5) & (D < 1.0 * L))
+        # the way it wants its nose to point, as it sees it: to the right of the nose now, above it. While it swims, along its way
+        bearing, climb = np.arctan2(d[:, 0], -d[:, 2]), np.arcsin(np.clip(d[:, 1] / np.maximum(D, 1e-9), -1, 1))
         given = ~np.isnan(self.face_yaw) & (D < 1.0 * L)
-        fy = np.where(given, self.face_yaw, np.where(to_goal & ~self.gentle, bearing, yaw))
-        cp = np.cos(self.face_pitch)
-        fb = np.einsum("fji,fj->fi", R, np.stack([np.sin(fy) * cp, np.sin(self.face_pitch), -np.cos(fy) * cp], 1))
+        going = (D > .5 * L) & ~((ahead < -.5) & (D < 1.0 * L)) & ~given
+        fy = np.where(given, self.face_yaw, np.where(going, bearing, yaw))
+        fp = np.where(going, np.clip(climb, -CLIMB, CLIMB) * np.clip((D / L - .5) / .5, 0, 1), self.face_pitch)
+        cp = np.cos(fp)
+        fb = np.einsum("fji,fj->fi", R, np.stack([np.sin(fy) * cp, np.sin(fp), -np.cos(fy) * cp], 1))
         ye, pe = np.arctan2(fb[:, 0], -fb[:, 2]), np.arcsin(np.clip(fb[:, 1], -1, 1))
         turning = -wb[:, 1]
-        tip_y, tip_p = ye - .12 * turning, pe - .12 * wb[:, 0]
+        tip_y, tip_p = ye - TURN_LEAD * turning, pe - .12 * wb[:, 0]
+        # the speed it wants along its nose, lengths a second. On its way somewhere off to one side it goes round to it, it does not stop to turn
+        uL = u / L
+        left_to_go = db * np.maximum(1 - REST * L / np.maximum(D, 1e-9), 0)[:, None]
+        facing = np.clip((np.cos(off) + .1) / .8, 0, 1)
+        us = np.clip(-EASY * left_to_go[:, 2] / L, -.5, self.cruise)
+        us = np.where(going & (D > 1.2 * L), np.maximum(us, .35 * self.cruise), us)
 
-        # which gait. A place far off: a dart. A place near but off to one side, or a way to face that is far round: one bent flick of the
-        # tail to swing the head round. A place close behind: it backs up on its fins. Otherwise it rows
+        # which gait. A dart only when it means to (`gentle` off), and when it faces the place; otherwise it rows and swims
         self.since += dt
         self.rest -= dt
         g = self.gait
-        aside = (np.abs(off) > np.radians(60)) & ~((ahead < -.5) & (D < 1.0 * L))
+        aside = np.abs(off) > np.radians(40)
         # a place nearly straight above or below and not far: no dart. A mbuna does not plunge on its nose; it rises and sinks on its paddles
         steep = (np.abs(d[:, 1]) > .82 * D) & (D < 1.6 * L)
-        ready = (g == 0) & (self.rest <= 0) & (u < 1.0 * L)
+        ready = (g == 0) & (self.rest <= 0)
         # a dart is for a place ahead. A fish that darts at a place abeam of it goes round it, on its own turning circle, and never arrives
         # (seen: take E). To a place off to one side it first swings its head round on the spot, and darts when it faces it
-        start = ready & ~self.gentle & (D > HOP * L) & ~steep & (~aside | (D > 2.5 * L))
-        swing = ready & ~start & (np.abs(ye) > np.where(self.gentle, ROUND_GENTLE, ROUND))
-        g[start | swing], self.since[start | swing] = 1, 0.0
-        self.turn[start], self.turn[swing] = False, True
+        start = ready & ~self.gentle & (D > HOP * L) & ~steep & ~aside
+        g[start], self.since[start] = 1, 0.0
         carry = np.maximum(now, 0) * GLIDE + .12 * L
-        stop = (g == 1) & np.where(self.turn, (np.abs(ye) < np.radians(20)) | (self.since > .3),
-                                   (D < carry) | (self.since > BURST_MOST) | ((ahead < .2) & (self.since > .25)))
+        stop = (g == 1) & ((D < carry) | (self.since > BURST_MOST) | ((ahead < .2) & (self.since > .2)))
         g[stop], self.since[stop] = 2, 0.0
-        done = (g == 2) & ((now < 1.0 * L) | (self.since > 1.0))
-        g[done], self.rest[done], self.since[done] = 0, np.where(self.turn[done], .08, .3), 0.0
+        done = (g == 2) & ((now < 1.2 * L) | (self.since > .8))
+        g[done], self.rest[done], self.since[done] = 0, .3, 0.0
         hover, burst, glide = g == 0, g == 1, g == 2
 
         # the tail. In a dart the head comes round first on a bent body and a part swing; once the place is ahead, the full beat
-        to, up = np.where(self.turn, ye, off), np.where(self.turn, pe, rise)
-        need = np.maximum(np.abs(ye) - np.radians(8), 0) / np.radians(25) + np.maximum(np.abs(pe) - np.radians(5), 0) / np.radians(15)
-        full = ~self.turn & (np.abs(off) < np.radians(50)) & (D > .9 * L)
+        full = (np.abs(off) < np.radians(50)) & (D > .9 * L)
+        moving = np.clip(uL / .6, 0, 1)
         # the hovering fish's pitch: nose down by pulling back on the fins and driving with the tail; nose up by rowing forward (weaker:
-        # nothing pulls it back but the water)
-        down = np.where(hover, np.clip((-tip_p - SLACK) / np.radians(20), 0, 1), 0.0)
-        lift = np.where(hover, np.clip((tip_p - SLACK) / np.radians(20), 0, 1), 0.0)
+        # nothing pulls it back but the water). Under way the leaned tail does it alone
+        down = np.where(hover, np.clip((-tip_p - SLACK) / np.radians(20), 0, 1), 0.0) * (1 - .8 * moving)
+        lift = np.where(hover, np.clip((tip_p - SLACK) / np.radians(20), 0, 1), 0.0) * (1 - .8 * moving)
         self.down = down
-        amp = np.where(hover, np.maximum(np.maximum(np.clip(need, 0, 1), self.press) * WAG, DRIVE * np.sqrt(down)),
+        far = np.where(hover, np.clip((np.abs(tip_y) - SLACK) / TURN_FULL, 0, 1), 0.0)       # how hard it turns
+        snap = far * np.clip((np.abs(ye) - np.radians(50)) / np.radians(40), 0, 1)                # a turn far round: the quick C
+        swim = np.where(hover, np.clip((us - .15) / .45, 0, 1) * facing * np.clip(1 + .8 * (us - uL), .3, 1.5), 0.0)
+        amp = np.where(hover, np.maximum.reduce([self.press * WAG, DRIVE * np.sqrt(down), (.45 + (TURN - .45) * snap) * np.sqrt(far), SWIM * swim]),
                        np.where(burst, np.where(full, 1.0, .6), 0.0))
-        hz = np.where(burst, BURST_HZ, WAG_HZ + (DRIVE_HZ - WAG_HZ) * down) * (.11 / L) ** .5
-        bend = np.where(burst, np.clip(1.6 * to - .14 * turning, -2.0, 2.0), np.where(hover, np.clip(1.6 * tip_y, -1.2, 1.2), 0.0))
+        hz = np.where(burst, BURST_HZ, np.maximum.reduce([np.full(n, WAG_HZ), WAG_HZ + (DRIVE_HZ - WAG_HZ) * down, TURN_SLOW * far + (TURN_HZ - TURN_SLOW) * snap,
+                                                          SWIM_HZ * (.55 + .45 * np.maximum(us, 0))])) * (.11 / L) ** .5
+        self.hz += np.clip(hz - self.hz, -60 * dt, np.where(burst, 200, 60) * dt)                   # a beat quickens; it does not jump to a new rate
+        bend = np.where(burst, np.clip(1.6 * off - .14 * turning, -2.0, 2.0), np.where(hover, np.clip(TURN_BEND * tip_y, -TURN_MOST, TURN_MOST), 0.0))
         # a dart goes no steeper than DIVE, whatever the place: the paddles lift or sink it the rest of the way once it has stopped
-        aim = np.where(self.turn, up, np.clip(pitch + up, -DIVE, DIVE) - pitch) - .1 * wb[:, 0]
+        aim = np.clip(pitch + rise, -DIVE, DIVE) - pitch - .1 * wb[:, 0]
         # it tips by the tail fin's lean, hardly by arching: an arched body carries its tail off the roll axis, and the tail's sideways push
         # then rolls it over
         arch = np.where(burst, 0.0, np.clip(.4 * tip_p, -.15, .15))
         lean = np.where(burst, np.clip(.35 * aim, -.2, .2), np.clip(1.4 * tip_p, -.6, .6))
-        sp.amp += np.clip(amp - sp.amp, -14 * dt, 14 * dt)
-        quick = np.where(burst, 14.0, 6.0) * dt
-        sp.bend += np.clip(bend - sp.bend, -quick, quick)
-        sp.arch += np.clip(arch - sp.arch, -5 * dt, 5 * dt)
-        sp.lean += np.clip(lean - sp.lean, -8 * dt, 8 * dt)
-        sp.beat(hz, dt)
+        sp.amp += np.clip(amp - sp.amp, -np.where(burst, 25, 5) * dt, np.where(burst, 25, 5) * dt)
+        quick = np.where(burst, 16.0, 4.0 + 12.0 * snap) * dt
+        # a muscle takes a moment. Without it the bend answers the turning that its own last change threw the head into, and the two shake each other
+        # at every step (measured: 120 reversals a second, which shook the tail like an oar and drove a resting fish off at half a length a second)
+        soft = np.where(burst, dt / .02, dt / MUSCLE)
+        sp.bend += np.clip((bend - sp.bend) * soft, -quick, quick)
+        sp.arch += np.clip((arch - sp.arch) * soft, -3 * dt, 3 * dt)
+        sp.lean += np.clip((lean - sp.lean) * soft, -6 * dt, 6 * dt)
+        sp.beat(self.hz, dt)
 
         # the paddles
-        f_fwd = np.where(hover, np.clip((6.0 * -db[:, 2] - 5.0 * u) / L, -2, 2) - PULL * down + .5 * PULL * lift, 0.0)
-        f_up = np.where(hover, np.clip((6.0 * db[:, 1] - 5.0 * vb[:, 1]) / L, -2, 2), 0.0)
+        f_fwd = np.where(hover, np.clip(5.0 * (us - uL), -2, 2) * (1 - .5 * swim) - np.maximum(PULL * down, TURN_PULL * far * np.maximum(1 - us, 0)) + .5 * PULL * lift, 0.0)
+        f_up = np.where(hover, np.clip((6.0 * left_to_go[:, 1] - 5.0 * vb[:, 1]) / L, -2, 2), 0.0)
         m_yaw = np.where(hover, np.clip(.35 * ye - .10 * turning, -.2, .2), 0.0)
         m_roll = np.clip(-.6 * roll - .08 * wb[:, 2], -.25, .25)              # the back is kept up in every gait, and before anything else
         zero = np.zeros(n)
@@ -366,11 +399,10 @@ class Tank:
 
     def __init__(self, screen, pane_width):
         t = dict(S.TANK)
-        y0 = -pane_width * 9 / 16 / 2 + S.STAND
+        b = S.box(t)
+        assert abs(pane_width - t["w"]) < .02, "the tank's front glass is the pane itself"
         self.screen, self.box = screen, t
-        self.floor = y0 + .012
-        self.surface, self.back = self.floor + S.WATER, -t["d"]
-        self.x = (-t["w"] / 2 + .012, t["w"] / 2 - .012)
+        self.floor, self.surface, self.back, self.x = b["floor"], b["surface"], b["back"], (b["left"], b["right"])
         r = S.boulders(S.LAYOUTS[screen], t)
         r[:, 1] += self.floor
         self.rocks = r
@@ -441,18 +473,22 @@ def stock(tanks, seed=0):
 
 
 GROUND = .25                # metres: how far from its ground's centre a fish works (the notes: 0.23 to 0.36)
-HANG = (1.5, 3.5)           # seconds a fish hangs in one place (seen in the film)
-BITE = (1.0, 1.5)           # seconds its mouth stays on one spot (seen in the grazing clip)
-BITES = (3, 6)              # bites in a bout (the notes: 3 to 10)
+HANG = (2.0, 6.0)           # seconds a fish hangs in one place (the film: one to more than four)
+BITE = (.8, 2.2)            # seconds its mouth stays on one spot (seen in the grazing clip)
+BITES = (4, 9)              # bites in a bout (the notes: 3 to 10)
 HUNGER, RESTLESS = .05, .03  # how fast the two urges grow, a second
-NEXT_BITE = (.35, .8)       # lengths from one bite to the next of a bout: it rows there, it does not dart (seen in the grazing clip)
+NEXT_BITE = (.15, .55)      # lengths from one bite to the next of a bout: it works along the face, it does not back off (the grazing clip)
+SWAY, SWAY_FOR = np.radians(28), (.7, 1.8)      # how far its body swings round its mouth while it bites, and how often it swings another way
 ALONG = np.radians(15)      # how loosely a hanging fish lies along the stone's face
+NEAR, PATIENCE, TEMPER = 1.8, .4, .07          # a smaller fish within so many lengths, ahead, for so many seconds, is seen off; and how fast the will to grows, a second
+WHIM = .05                  # the share of its moves that it darts, for no reason that shows
 
 
 class Mind:
     """What each fish wants next. Two urges grow by their own clocks: hunger (it grazes a bout when that is strongest) and restlessness (it
-    moves to another stone of its ground). Between them it hangs at a place beside a stone and now and then shifts a length or two. No fish
-    knows where the glass is, and nothing here places a body: a want is a place for the reflexes to make for."""
+    moves to another stone of its ground). Between them it hangs at a place beside a stone and now and then shifts a length or two, at an easy
+    swim. A smaller fish that stays close in front of it is seen off, when its temper is up: one short dart at it, and the smaller one darts away.
+    No fish knows where the glass is, and nothing here places a body: a want is a place for the reflexes to make for."""
 
     def __init__(self, world, seed=0):
         self.w = world
@@ -463,7 +499,10 @@ class Mind:
         self.spot = np.zeros(n, int)                                          # which perch it is at or making for
         self.bites = np.zeros(n, int)
         self.hunger, self.restless = self.rng.uniform(0, .6, n), self.rng.uniform(0, .4, n)
-        self.nose = np.zeros((n, 3))                                          # while it bites: the way its nose points
+        self.square, self.sway, self.sway_at = np.zeros((n, 3)), np.zeros((n, 2)), np.zeros(n)      # while it bites: the way its nose first pointed, how far its body swings from that, when it swings again
+        self.temper, self.close = self.rng.uniform(0, 1, n), np.zeros(n)       # its will to see another off; how long a smaller one has been close
+        self.flee_at, self.flee_from = np.full(n, np.inf), np.zeros((n, 3))
+        world.reflex.cruise[:] = self.rng.uniform(*CRUISE, n)
         self.log = []                                                         # (time, fish, what)
         self.ground = []
         for f, (screen, metres, home) in enumerate(world.fish):
@@ -516,7 +555,7 @@ class Mind:
         if k is not None:
             self.spot[f] = k
         rf = w.reflex
-        rf.gentle[f], rf.press[f], rf.face_yaw[f], rf.face_pitch[f] = kw.get("gentle", False), kw.get("press", 0.0), kw.get("yaw", np.nan), kw.get("pitch", 0.0)
+        rf.gentle[f], rf.press[f], rf.face_yaw[f], rf.face_pitch[f] = kw.get("gentle", True), kw.get("press", 0.0), kw.get("yaw", np.nan), kw.get("pitch", 0.0)
         if "goal" in kw:
             rf.goal[f] = kw["goal"]
         self.log.append((round(w.t, 3), f, state))
@@ -525,16 +564,18 @@ class Mind:
         w, r, rf = self.w, self.rng, self.w.reflex
         self.hunger = np.minimum(self.hunger + HUNGER * dt, 1.5)
         self.restless = np.minimum(self.restless + RESTLESS * dt, 1.5)
+        self.temper = np.minimum(self.temper + TEMPER * dt, 1.5)
+        self.quarrels(dt)
         for f in range(w.body.n):
             s, since = self.state[f], w.t - self.began[f]
             L, t = w.body.L[f], w.tanks[w.tank_of[f]]
             there = rf.away[f] < (1.0 if s == "hang" else .7) and rf.speed[f] < 1.0 and rf.gait[f] == 0
             if s == "hang":
-                if self.until[f] == np.inf and (there or since > 3.0):
+                if self.until[f] == np.inf and (there or since > 12.0):
                     self.until[f] = w.t + r.uniform(*HANG)
                     # it hangs where it comes to rest, near the place: it does not creep to a point, and it does not creep back to where it
                     # was when it began to stop (take F: it did). One that could not get there gives the place up
-                    rest = w.swim.X[f] + .3 * rf.vel[f]
+                    rest = w.swim.X[f] + .5 * rf.vel[f]
                     if t.room(rest[None])[0] > .3 * L:
                         rf.goal[f] = rest
                     elif t.room(w.swim.X[f][None])[0] > .3 * L or not there:
@@ -542,8 +583,11 @@ class Mind:
                     self.along(f)
                 if w.t >= self.until[f]:
                     self.next(f)
-            elif s == "approach":                                             # to a hanging place a little off the spot it means to bite
-                if there or since > 3.5:
+            elif s == "dart":                                                 # seeing off, giving way, or a whim: one short burst, and it stops where that leaves it
+                if (rf.gait[f] == 0 and rf.since[f] > .05 and since > .25 and rf.rest[f] > 0) or since > 1.2:
+                    self.go(f, "hang", goal=w.swim.X[f] + .15 * rf.vel[f])
+            elif s == "approach":                                             # to a hanging place a little off the spot it means to bite, at its easy swim
+                if there or since > 6.0:
                     self.go(f, "tip", gentle=True)
                     self.aim(f)
             elif s == "tip":                                                  # tipping its nose at the spot and closing on it, from wherever it is
@@ -553,10 +597,17 @@ class Mind:
                     self.go(f, "bite", gentle=True, press=1.0, yaw=rf.face_yaw[f], pitch=rf.face_pitch[f],
                             goal=w.anchor[f] - nose * PIVOT * L)
                     self.until[f] = w.t + r.uniform(*BITE)
-                elif since > 2.5:                                             # it could not get its mouth there: it gives this spot up
+                    self.square[f], self.sway[f], self.sway_at[f] = nose, 0.0, w.t + r.uniform(.2, .8)
+                elif since > 3.0:                                             # it could not get its mouth there: it gives this spot up
                     self.hunger[f] = min(self.hunger[f], .45)
                     self.go(f, "hang", pitch=self.tilt(), goal=w.swim.X[f].copy())
             elif s == "bite":
+                if w.t >= self.sway_at[f]:                                    # its mouth stays and its body swings round it (the grazing clip)
+                    self.sway[f], self.sway_at[f] = r.uniform(-SWAY, SWAY, 2), w.t + r.uniform(*SWAY_FOR)
+                y0, p0 = np.arctan2(self.square[f, 0], -self.square[f, 2]), np.arcsin(np.clip(self.square[f, 1], -1, 1))
+                rf.face_yaw[f], rf.face_pitch[f] = y0 + self.sway[f, 0], np.clip(p0 + .6 * self.sway[f, 1], -TIP, TIP)
+                cp = np.cos(rf.face_pitch[f])
+                rf.goal[f] = w.anchor[f] - np.array([np.sin(rf.face_yaw[f]) * cp, np.sin(rf.face_pitch[f]), -np.cos(rf.face_yaw[f]) * cp]) * PIVOT * L
                 if w.t >= self.until[f] or not w.grip[f]:
                     w.grip[f] = False
                     self.bites[f] -= 1
@@ -581,7 +632,7 @@ class Mind:
                 h = -w.swim.R[f][[0, 2], 2]
             h = h / max(np.linalg.norm(h), 1e-6) * np.cos(TIP)
             nose = np.array([h[0], -np.sin(TIP), h[1]])
-        rf.goal[f] = t.at[self.spot[f]] - nose * (PIVOT * L - .004)
+        rf.goal[f] = t.at[self.spot[f]] - nose * (PIVOT * L - .22 * L)                   # a little into the stone, so that it closes on it and does not stop short
         rf.face_yaw[f], rf.face_pitch[f] = np.arctan2(nose[0], -nose[2]), np.arcsin(nose[1])
         return nose
 
@@ -639,10 +690,56 @@ class Mind:
             if k is not None:
                 self.restless[f] = 0.0
                 return self.go(f, "hang", k, goal=self.place(f, k, r.uniform(.6, 1.0)), pitch=self.tilt())
-        k = self.pick(f, 1.0, 2.6) if r.uniform() < .4 else None
+        k = self.pick(f, 1.0, 3.0) if r.uniform() < .6 else None
         if k is None:
             return self.go(f, "hang", pitch=self.tilt())                      # stays where it is
+        if r.uniform() < WHIM:
+            return self.go(f, "dart", k, goal=self.place(f, k, .9), gentle=False)
         self.go(f, "hang", k, goal=self.place(f, k, r.uniform(.6, 1.0)), pitch=self.tilt())
+
+    def quarrels(self, dt):
+        """A smaller fish close in front of a bigger one, for longer than it will bear, is seen off when its temper is up: a short dart at it. The
+        smaller one darts away an eighth of a second later, to the clear water furthest from the other."""
+        w, rf = self.w, self.w.reflex
+        X, L = w.swim.X, w.body.L
+        for f in range(w.body.n):
+            if w.t >= self.flee_at[f]:
+                self.flee_at[f] = np.inf
+                self.flee(f)
+            who = np.flatnonzero((w.tank_of == w.tank_of[f]) & (L < L[f] - 1e-6))
+            if not len(who) or self.state[f] not in ("hang", "bite", "tip"):
+                self.close[f] = 0.0
+                continue
+            to = X[who] - X[f]
+            far = np.linalg.norm(to, axis=1)
+            seen = (far < NEAR * L[f]) & (to @ -w.swim.R[f][:, 2] > -.2 * far)
+            if not seen.any():
+                self.close[f] = 0.0
+                continue
+            self.close[f] += dt
+            if self.close[f] < PATIENCE or self.temper[f] < 1.0:
+                continue
+            o = int(who[np.argmin(np.where(seen, far, np.inf))])
+            self.close[f], self.temper[f] = 0.0, 0.0
+            w.grip[f] = w.grip[o] = False
+            at = X[o] + (X[o] - X[f]) / max(np.linalg.norm(X[o] - X[f]), 1e-6) * .3 * L[f]
+            self.go(f, "dart", goal=at, gentle=False)
+            self.flee_at[o], self.flee_from[o] = w.t + .12, X[f]
+
+    def flee(self, f):
+        w, r = self.w, self.rng
+        t, L, X = w.tanks[w.tank_of[f]], w.body.L[f], w.swim.X[f]
+        away = X - self.flee_from[f]
+        away /= max(np.linalg.norm(away), 1e-6)
+        best, to = -9.0, X + away * L
+        for _ in range(14):
+            u = away + .8 * r.normal(0, 1, 3) * (1, .5, 1)
+            p = X + u / max(np.linalg.norm(u), 1e-6) * r.uniform(1.6, 3.0) * L
+            good = min(t.room(p[None])[0] / L, .6) + .4 * float(u @ away) / max(np.linalg.norm(u), 1e-6) + (.5 if t.way_clear(X, p) else 0)
+            if good > best:
+                best, to = good, p
+        w.grip[f] = False
+        self.go(f, "dart", goal=to, gentle=False)
 
     def tilt(self):
         """How it holds itself while it hangs: level, or nose down by 20 to 45 degrees (seen in the film)."""
@@ -700,7 +797,7 @@ class World:
         self.tall.reshape(n, PER)[:, :NS] = np.maximum((top + low)[None] / 2, .012) * np.where(STA <= TAIL_FROM, 1.0, .5)[None] * b.L[:, None]
         self.middle = np.arange(n) * PER + int(np.argmin(np.abs(STA - PIVOT)))
         share = np.repeat(b.mass, PER) / 6
-        self.stiff, self.damp, self.grip = share * self.WALL ** 2, 2 * share * self.WALL, np.full(len(o), .12)
+        self.stiff, self.damp, self.rub = share * self.WALL ** 2, 2 * share * self.WALL, .12
         self.head = np.zeros(len(o), bool)
         self.head.reshape(n, PER)[:, :3] = True
         self.mind = Mind(self, seed)
@@ -753,7 +850,7 @@ class World:
                 vn = (V * nr).sum(1)
                 f = np.where(on, np.maximum(self.stiff[idx] * deep - self.damp[idx] * vn, 0.0), 0.0)
                 slide = V - vn[:, None] * nr
-                push[idx] += f[:, None] * nr - (self.grip[idx] * np.clip(deep / .002, 0, 1))[:, None] * slide
+                push[idx] += f[:, None] * nr - (self.rub * np.clip(deep / .002, 0, 1))[:, None] * slide
                 if j == 0:
                     np.maximum.at(self.touch, o[idx], np.where(self.head[idx], f, 0.0))
             # two fish do not pass through each other: a soft push between any two that are nearer than their bodies allow
@@ -777,7 +874,7 @@ class World:
         b, sw, sp = self.body, self.swim, self.body.spine
         return {"X": sw.X.copy(), "R": sw.R.copy(), "phase": sp.phase.copy(), "amp": sp.amp.copy(), "bend": sp.bend.copy(), "arch": sp.arch.copy(),
                 "root": b.root.copy(), "e": b.e.copy(), "face": b.face.copy(), "gait": self.reflex.gait.copy(), "goal": self.reflex.goal.copy(),
-                "state": np.array([("hang", "approach", "tip", "bite").index(s) for s in self.mind.state]), "touch": self.touch.copy(),
+                "state": np.array([("hang", "approach", "tip", "bite", "dart").index(s) for s in self.mind.state]), "touch": self.touch.copy(),
                 "speed": self.reflex.speed.copy(), "grip": self.grip.copy(), "down": self.reflex.down.copy(),
                 "wants": np.stack([self.reflex.face_yaw, self.reflex.face_pitch], 1)}
 
@@ -884,42 +981,38 @@ def check():
     print(np.round(B, 3))
 
 
-def check_reflex():
-    """Open water, one fish with its reflexes: hold a place, shift a third of a length, dart a length and a half off to one side, tip nose down."""
+def check_reflex(every=.25):
+    """Open water, one fish with its reflexes: hold a place, swim three lengths at its ease, to a place abeam and behind, dart, tip nose down."""
     dt, deg = 1 / 240, np.degrees
     b, sw = alone()
     rf = Reflex(b)
+    rf.gentle[:] = True
     L = b.L[0]
-    plan = [(0.0, "hold", dict(goal=[0, 0, 0])), (2.0, "a third of a length ahead and up", dict(goal=[0, .3 * L, -.35 * L])),
-            (4.0, "a length and a half off, 50 degrees to the right", dict(goal=[1.5 * L * np.sin(.87), .3 * L, -.35 * L - 1.5 * L * np.cos(.87)])),
-            (7.0, "tip 60 degrees nose down, same place", dict(pitch=-np.radians(60), yaw=.87)),
-            (10.0, "level again, half a length back", dict(pitch=0.0, back=.5)),
-            (13.0, "two lengths straight behind", dict(behind=2.0))]
+    # where the place is, in lengths to its right, above it and ahead of it as it is then; or which way to face
+    plan = [(0.0, "hold", dict(at=(0, 0, 0))), (2.0, "swim three lengths ahead", dict(at=(0, 0, 3))), (7.0, "swim to a place two lengths off, abeam", dict(at=(2, .3, 0))),
+            (12.0, "swim to a place two and a half lengths off, behind", dict(at=(.4, 0, -2.5))), (17.0, "up a slope", dict(at=(0, 1.2, 1.8))),
+            (21.0, "dart a length and a half", dict(at=(.4, -.4, 1.4), dart=True)), (23.0, "tip 60 degrees nose down, same place", dict(at=(0, 0, 0), pitch=-np.radians(60))),
+            (26.0, "level again, half a length back", dict(at=(0, 0, -.5)))]
     k = 0
-    for i in range(int(16 / dt)):
+    for i in range(int(29 / dt)):
         t = i * dt
         if k < len(plan) and t >= plan[k][0]:
             what = plan[k][2]
-            if "goal" in what:
-                rf.goal[0] = what["goal"]
-            if "back" in what:
-                rf.goal[0] = sw.X[0] + sw.R[0, :, 2] * what["back"] * L
-            if "behind" in what:
-                rf.goal[0] = sw.X[0] + sw.R[0, :, 2] * what["behind"] * L
-                rf.face_yaw[0] = np.nan
-            rf.face_pitch[0] = what.get("pitch", rf.face_pitch[0])
-            rf.face_yaw[0] = what.get("yaw", rf.face_yaw[0])
+            r, u, a = what["at"]
+            y = yaw_pitch_roll(sw.R)[0][0]
+            rf.goal[0] = sw.X[0] + L * (r * np.array([np.cos(y), 0, np.sin(y)]) + u * np.array([0, 1.0, 0]) + a * np.array([np.sin(y), 0, -np.cos(y)]))
+            rf.face_pitch[0], rf.face_yaw[0], rf.gentle[0] = what.get("pitch", 0.0), np.nan, not what.get("dart", False)
             print(f"--- {plan[k][0]:.0f} s: {plan[k][1]}")
             k += 1
         rf.act(sw, dt)
         sw.step(dt)
-        if i % 60 == 0:
+        if i % int((every if not 21 <= t < 22 else .05) / dt) == 0:
             y, p, r = yaw_pitch_roll(sw.R)
-            print(f"   t {t:5.2f} gait {rf.gait[0]} away {rf.away[0]:.2f} L, speed {rf.speed[0]:.2f} L/s, yaw {deg(y[0]):+4.0f} pitch {deg(p[0]):+4.0f} roll {deg(r[0]):+4.0f}, "
-                  f"tail {b.spine.amp[0]:.2f}, fins {np.linalg.norm(b.u[0], axis=1).round(2)}")
+            print(f"   t {t:5.2f} gait {rf.gait[0]} away {rf.away[0]:.2f} L, speed {np.linalg.norm(sw.xi[0, :3]) / L:.2f} L/s, yaw {deg(y[0]):+4.0f} pitch {deg(p[0]):+4.0f} roll {deg(r[0]):+4.0f}, "
+                  f"tail {b.spine.amp[0]:.2f} at {rf.hz[0]:.1f}/s bend {b.spine.bend[0]:+.1f}, fins {np.linalg.norm(b.u[0], axis=1).round(2)}")
 
 
-def check_tip(sweep=((1.2, .55, 6.0), (1.2, .4, 6.0), (1.2, .75, 6.0), (2.0, .75, 6.0), (1.2, .75, 4.0), (0.0, .55, 6.0), (1.2, 0.0, 6.0))):
+def check_tip(sweep=((1.2, .6, 5.5), (2.0, .6, 5.5), (2.0, .8, 5.5), (2.0, .8, 4.0))):
     """Open water, one fish: the hovering fish's pitch and its turns, for several strengths of the pitch motor (PULL, DRIVE, DRIVE_HZ).
     It holds a place and is asked to tip 50 degrees nose down, then level again. Then, with the first strengths: asked to face 45 and 85
     degrees round by rowing (gentle), and 85 by a flick."""
@@ -952,10 +1045,34 @@ def check_tip(sweep=((1.2, .55, 6.0), (1.2, .4, 6.0), (1.2, .75, 6.0), (2.0, .75
             run(5.0, [(0.0, 0.0, -np.radians(50), True), (3.0, 0.0, 0.0, True)], f"pull {pull} drive {drive} at {hz}/s, tip 50 down for 3 s then level")
     finally:
         g["PULL"], g["DRIVE"], g["DRIVE_HZ"] = keep
-    run(4.0, [(0.0, np.radians(45), 0.0, True)], "face 45 round, rowing")
-    run(4.0, [(0.0, np.radians(85), 0.0, True)], "face 85 round, rowing")
-    run(2.0, [(0.0, np.radians(85), 0.0, False)], "face 85 round, a flick allowed")
-    run(3.0, [(0.0, np.radians(60), -np.radians(45), True)], "face 60 round and tip 45 down, rowing")
+
+
+def check_turn(sweep=((.8, 6, 4.0, .13, 1.0, 20), (.8, 6, 4.0, .08, 1.0, 20), (.8, 6, 3.0, .13, 1.0, 12), (1.0, 6, 5.0, .13, 1.0, 15), (.8, 5, 4.0, .18, 1.0, 12), (.8, 6, 4.0, .13, .5, 20))):
+    """Open water, one fish on the spot, asked to face another way: 45, 85 and 150 degrees round, and 60 round with 45 nose down."""
+    dt, deg, g = 1 / 240, np.degrees, globals()
+    names = ("TURN", "TURN_HZ", "TURN_BEND", "TURN_LEAD", "TURN_PULL", "TURN_FULL")
+    keep = [g[k] for k in names]
+    try:
+        for row in sweep:
+            print(dict(zip(names, row)))
+            g.update(zip(names, (*row[:5], np.radians(row[5]))))
+            for yaw, tip in ((45, 0), (85, 0), (150, 0), (60, -45)):
+                b, sw = alone()
+                rf = Reflex(b)
+                rf.face_yaw[0], rf.face_pitch[0], rf.gentle[0] = np.radians(yaw), np.radians(tip), True
+                out = []
+                for i in range(int(3 / dt)):
+                    rf.act(sw, dt)
+                    sw.step(dt)
+                    y, p, r = yaw_pitch_roll(sw.R)
+                    out.append((deg(y[0]), deg(p[0]), deg(r[0]), *(sw.X[0] / b.L[0])))
+                o = np.array(out)
+                o[:, 0] = np.degrees(np.unwrap(np.radians(o[:, 0])))
+                near = np.flatnonzero(np.abs(o[:, 0] - yaw) < 12)
+                print(f"   {yaw} round, {tip} up: within 12 degrees after {near[0] * dt if len(near) else 9:.2f} s, most {o[:, 0].max():.0f}, at 3 s {o[-1, 0]:.0f}; pitch at 1 s {o[int(1 / dt), 1]:.0f}, "
+                      f"at 3 s {o[-1, 1]:.0f}; worst roll {np.abs(o[:, 2]).max():.0f}; drifted at most {np.linalg.norm(o[:, 3:], axis=1).max():.2f} L, at 3 s {np.linalg.norm(o[-1, 3:]):.2f}")
+    finally:
+        g.update(zip(names, keep))
 
 
 def chatter(seconds=20.0):
@@ -990,9 +1107,9 @@ def budget(path):
     v = np.linalg.norm(np.diff(X, axis=0), axis=2) * fps / L
     v = np.vstack([v, v[-1:]])
     still = (v < .35) & (yr < np.radians(40))
-    names = ("hang", "approach", "tip", "bite")
+    names = ("hang", "approach", "tip", "bite", "dart")
     print(f"{T / fps:.0f} s, {n} fish. Looks still (under 0.35 lengths a second and 40 degrees a second of turning): {still.mean():.0%} of the time (the film: about 70%)")
-    print("   by what it is doing: " + ", ".join(f"{names[k]} {np.mean(st == k):.0%} of the time, still {still[st == k].mean() if (st == k).any() else 0:.0%}" for k in range(4)))
+    print("   by what it is doing: " + ", ".join(f"{names[k]} {np.mean(st == k):.0%} of the time, still {still[st == k].mean() if (st == k).any() else 0:.0%}" for k in range(5)))
     starts = (g[1:] == 1) & (g[:-1] != 1)
     print(f"   tail bursts a fish a minute: {starts.sum() / n / (T / fps) * 60:.1f}; in a burst or glide {np.mean(g != 0):.0%} of the time; "
           f"turning faster than 200 degrees a second {np.mean(yr > np.radians(200)):.1%}")
@@ -1036,7 +1153,7 @@ def budget(path):
 
 if __name__ == "__main__":
     a = sys.argv[1:]
-    if not a or a[0] not in ("check", "reflex", "take", "report", "tip", "chatter", "budget"):
+    if not a or a[0] not in ("check", "reflex", "take", "report", "tip", "turn", "chatter", "budget"):
         raise SystemExit(__doc__)
     if a[0] == "check":
         check()
@@ -1044,6 +1161,8 @@ if __name__ == "__main__":
         check_reflex()
     elif a[0] == "tip":
         check_tip()
+    elif a[0] == "turn":
+        check_turn()
     elif a[0] == "chatter":
         chatter()
     elif a[0] == "budget":

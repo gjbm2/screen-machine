@@ -11,8 +11,8 @@ two side fins separate and lighter). The tank is cichlid_sketch's (box, sand, la
 here as solids, so a fish that goes behind one is hidden by it. The panes are aquarium/service/panes.py's; the drawing is
 aquarium/tools/scene_film.py's. Under water everything is drawn 1.36 times shallower than it is, as the sketch does.
 
-`sheet` is for judging beside the film: a still camera's view of half a metre of the tank round one fish, frames a third of a second apart,
-laid out as the film's sheet is. `clip` is both TVs whole, at life size, side by side.
+`round` is a round of looking: the film's frames above ours for each kind of movement the film shows. `clip` is both TVs whole, at life size, side
+by side; `close` is one fish's part of one TV, larger.
 """
 from __future__ import annotations
 
@@ -23,15 +23,13 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from aquarium.service import panes as PANES
 from aquarium.tools import cichlid_motion as M
 from aquarium.tools import cichlid_sketch as S
 from aquarium.tools import scene_film as F
 
 K = S.K
-EYE_BACK, EYE_DROP = S.EYE_BACK, S.EYE_DROP      # this view's eye, written once in cichlid_sketch
 WATER_GREY = .10                                # the tank's back as the sketch's grey: dark, so that a pale fish reads against it
-BODY, FIN, EYE, STONE = .60, .88, .02, .20      # greys, linear: pale fish, their fins paler, darker stone
+BODY, FIN, SIDE, EYE, STONE = .60, .88, .70, .02, .20      # greys, linear: pale fish, their fins paler, darker stone
 LOSS = .55 * K                                  # the sketch's haze (0.55 a true metre), per drawn metre
 GREY = F.Water(np.ones(3), np.full(3, .10), np.full(3, LOSS))
 
@@ -95,10 +93,10 @@ def fish_mesh():
         t, l, _, _, _ = M.outline(np.minimum(ss, 1.0))
         rows.append([(0, v * (t[j] if v > 0 else l[j]), ss[j]) for j in range(6)])
     sheet(rows)
-    for sg in (-1, 1):                                                        # the belly fins: small, trailing
-        _, l, _, _, _ = M.outline([.36, .43, .50])
+    for sg in (-1, 1):                                                        # the belly fins: the pale blades that hang under a hovering mbuna (the film)
+        _, l, _, _, _ = M.outline([.34, .41, .46])
         base = len(P)
-        P.extend([(sg * .035, -l[0] + .01, .36), (sg * .035, -l[1] + .005, .44), (sg * .05, -l[2] - .045, .50)])
+        P.extend([(sg * .025, -l[0] + .01, .34), (sg * .025, -l[1] + .01, .41), (sg * .055, -l[2] - .115, .47)])
         C.extend([FIN] * 3)
         Fc.append((base, base + 1, base + 2))
     spine_points = np.array(P)
@@ -112,7 +110,7 @@ def fish_mesh():
         lf += [(a, b, d), (a, d, cc)]
     n0, nl = len(spine_points), len(leaf)
     faces = np.array(Fc + [(a + n0, b + n0, c_ + n0) for a, b, c_ in lf] + [(a + n0 + nl, b + n0 + nl, c_ + n0 + nl) for a, b, c_ in lf])
-    colours = np.concatenate([np.array(C), np.full(2 * nl, FIN + .08)])
+    colours = np.concatenate([np.array(C), np.full(2 * nl, SIDE)])            # the side fins are clear in life: hardly paler than the body
     return spine_points, leaf, faces, np.repeat(colours[:, None], 3, 1)
 
 
@@ -180,7 +178,7 @@ class Tank:
 
     def __init__(self, screen):
         self.screen = screen
-        self.pane = PANES.panes(scale=1.0, eye_back=EYE_BACK, eye_drop=EYE_DROP)[screen]
+        self.pane = S.panes()[screen]                                      # this view's eye: cichlid_sketch.EYE
         self.tank = M.Tank(screen, self.pane["width"])
         p, f = stones(self.tank)
         self.stone = F.Plain(p, f, (STONE,) * 3)
@@ -247,7 +245,7 @@ def _font(px):
         return ImageFont.load_default()
 
 
-def grid(frames, labels, cols=4, bar=30, title=None):
+def grid(frames, labels, cols=4, bar=26, title=None):
     """Frames (PIL) laid out as the film's sheet is: `cols` across, each with its time under it."""
     w, h = frames[0].size
     rows = (len(frames) + cols - 1) // cols
@@ -272,7 +270,9 @@ def sheet(take, out, fish=0, at=0.0, n=12, step=1 / 3, wide=.5, size=(640, 360),
     who = [f for f in range(fs.n) if d["tank_of"][f] == d["tank_of"][fish]]
     idx = [int(round((at + k * step) * fps)) for k in range(n)]
     if centre is None:                                                        # a still camera: the middle of where the fish is over these frames
-        c = d["X"][idx[0]:idx[-1] + 1, fish]
+        e = tk.pane["eye"] - tk.pane["mid"]
+        q = d["X"][idx[0]:idx[-1] + 1, fish] * (1, 1, 1 / K)
+        c = e + (q - e) * (e[2] / (e[2] - q[:, 2]))[:, None]                   # on the glass, where its sight line meets it
         centre = ((c[:, 0].min() + c[:, 0].max()) / 2, (c[:, 1].min() + c[:, 1].max()) / 2)
     frames = [Image.fromarray(tk.picture(fs, i, who, size, centre, wide)) for i in idx]
     g = grid(frames, [f"{i / fps:.2f} s" for i in idx], cols, title=title)
@@ -289,20 +289,44 @@ def still(take, out, at=0.0, size=(960, 540)):
     print(out)
 
 
-def clip(take, out, at=0.0, seconds=20.0, size=(960, 540)):
-    """Both TVs whole, the left TV on the left, life size, 30 frames a second, H.264."""
+def clip(take, out, at=0.0, seconds=20.0, size=(960, 540), step=1):
+    """Both TVs whole, the left TV on the left, life size, 30 frames a second (`step` 2: every other frame, 15), H.264."""
     d = load(take)
     fs = Fish(d)
     fps = float(d["fps"])
     tanks = [(Tank(s), [f for f in range(fs.n) if str(d["screens"][d["tank_of"][f]]) == s]) for s in ("south-screen", "north-screen")]
-    p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "gray", "-s", f"{2 * size[0]}x{size[1]}", "-r", str(int(fps)),
+    p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "gray", "-s", f"{2 * size[0]}x{size[1]}", "-r", str(int(fps / step)),
                           "-i", "-", "-c:v", "libx264", "-threads", "1", "-crf", "20", "-preset", "medium", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out)],
                          stdin=subprocess.PIPE)
     first = int(round(at * fps))
-    for i in range(first, first + int(round(seconds * fps))):
+    for i in range(first, first + int(round(seconds * fps)), step):
         p.stdin.write(np.concatenate([t.picture(fs, i, who, size) for t, who in tanks], 1).tobytes())
         if (i - first) % 60 == 0:
             print("frame", i - first, flush=True)
+    p.stdin.close()
+    if p.wait():
+        raise SystemExit("ffmpeg failed")
+    print(out)
+
+
+def close(take, out, fish=0, at=0.0, seconds=20.0, wide=.6, size=(1280, 720), step=1):
+    """One fish's part of one TV through a still camera, `wide` metres of the glass across, standing where the fish is over these seconds."""
+    d = load(take)
+    fs, fps = Fish(d), float(d["fps"])
+    screen = str(d["screens"][d["tank_of"][fish]])
+    tk, who = Tank(screen), [f for f in range(fs.n) if d["tank_of"][f] == d["tank_of"][fish]]
+    first, last = int(round(at * fps)), int(round((at + seconds) * fps))
+    pane = tk.pane                                                            # where its sight line meets the glass: what the camera must hold
+    e = pane["eye"] - pane["mid"]
+    q = d["X"][first:last, fish] * (1, 1, 1 / K)
+    on = e + (q - e) * (e[2] / (e[2] - q[:, 2]))[:, None]
+    centre = (on[:, 0].min() + on[:, 0].max()) / 2, (on[:, 1].min() + on[:, 1].max()) / 2
+    print(f"fish {fish} through {screen}, the camera at {centre[0]:+.2f} {centre[1]:+.2f}, {wide} m across; the fish covers {np.ptp(on[:, 0]):.2f} x {np.ptp(on[:, 1]):.2f} m of the glass", flush=True)
+    p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "gray", "-s", f"{size[0]}x{size[1]}", "-r", str(int(fps / step)),
+                          "-i", "-", "-c:v", "libx264", "-threads", "1", "-crf", "19", "-preset", "medium", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out)],
+                         stdin=subprocess.PIPE)
+    for i in range(first, last, step):
+        p.stdin.write(tk.picture(fs, i, who, size, centre, wide).tobytes())
     p.stdin.close()
     if p.wait():
         raise SystemExit("ffmpeg failed")
@@ -333,99 +357,109 @@ def compare(top, bottom, out, width=2560):
     print(out, o.size)
 
 
-def moments(take, fish=0, seconds=20.0, show=True):
-    """Found by stepping, not by drawing. The film's four seconds were chosen for what they show, by a camera that looks along the glass at
-    fish side on; ours are chosen the same way, among the larger fish of both tanks:
-    - the hop: (fish, the second its dart begins): a dart of one to two and a half lengths that goes across the picture, by a fish that hung
-      side on for two seconds before it and hangs after it;
-    - the bites: [(fish, the second it begins to tip)]: a tip that ends in a bite held on the stone, nose down, seen from the side, best first;
-    - the clip: the start of the `seconds` in which `fish` is both near the glass and further off."""
+# What the film shows, kind by kind (looked at again on 24 Dec at its full rate): (film, its first second, the step between eight frames, the part
+# of the picture). `hang` is the card's twelve frames, whole.
+FILMS = {"tank": "assets/cichlid/references/film/HKDAhA_sqyY.mp4", "graze": "assets/cichlid/references/film/n3mDIA7pqfQ.mp4"}
+SHOWS = {
+    "swim": ("tank", 15.8, 4 / 15, (.28, .20, .45, .45), "the yellow one swims at its ease and tips under the striped one"),
+    "dart": ("tank", 15.64, 1 / 15, (.36, .38, .40, .40), "the small blue one on the right darts in"),
+    "turn": ("tank", 17.10, 2 / 15, (.33, .42, .40, .40), "the barred one turns about on the spot"),
+    "graze": ("graze", 0.2, .4, (.40, .20, .36, .40), "grazing: the mouth on the rock, the body out from it"),
+}
+
+
+def moments(take, show=True):
+    """Found by stepping, not by drawing. The film's seconds were chosen for what they show, by a camera that looks along the glass at fish side
+    on; ours are chosen the same way, among the larger fish not far from the glass. {kind: (fish, the second the eight frames begin)}."""
     d = load(take)
     fps, Ls = float(d["fps"]), d["metres"]
-    T = len(d["gait"])
-    grip = d["grip"] if "grip" in d else np.zeros_like(d["gait"], bool)
-    best, hop, found = -9.0, None, []
-    for f in np.flatnonzero(Ls >= .089):
-        L, X, gait, state, speed = Ls[f], d["X"][:, f], d["gait"][:, f], d["state"][:, f], d["speed"][:, f]
+    T, out = len(d["gait"]), {}
+    best = dict.fromkeys(SHOWS, -9.0)
+
+    def offer(kind, score, f, i):
+        if score > best[kind] and 0 <= i <= T - 1 - int(np.ceil(7 * SHOWS[kind][2] * fps)):
+            best[kind], out[kind] = score, (int(f), i / fps)
+
+    for f in np.flatnonzero(Ls >= .075):
+        L, X, gait, state = Ls[f], d["X"][:, f], d["gait"][:, f], d["state"][:, f]
         yaw, pitch, _ = M.yaw_pitch_roll(d["R"][:, f])
-        side, still = np.abs(np.sin(yaw)), speed < .35
-        for a in np.flatnonzero((gait[1:] == 1) & (gait[:-1] == 0)) + 1:
-            if a < 2 * fps or a > T - 2.2 * fps:
-                continue
-            e = a
+        side, yaw, near = np.abs(np.sin(yaw)), np.unwrap(yaw), -1.5 * np.maximum(-X[:, 2] - .30, 0) / .1
+        v = np.linalg.norm(np.diff(X, axis=0, append=X[-1:]), axis=1) * fps / L
+        for i in np.flatnonzero((gait[1:] == 1) & (gait[:-1] == 0)) + 1:
+            e = i
             while e < T - 1 and gait[e] != 0:
                 e += 1
-            go = X[e] - X[a]
+            go = X[e] - X[i]
             far = np.linalg.norm(go) / L
-            before = slice(a - int(2 * fps), a)
-            score = (still[before].mean() + still[e:e + int(1.5 * fps)].mean() + (.5 if 1.0 < far < 2.6 else 0) - .3 * abs((e - a) / fps - .5)
-                     + 1.0 * abs(go[0]) / max(np.linalg.norm(go), 1e-6) + .8 * side[before].mean() + .5 * side[a:e + 1].mean()
-                     - 1.0 * max(-X[before, 2].mean() - .35, 0) - 2.0 * (state[a - int(fps):e + int(fps)] != 0).any())
-            if score > best:
-                best, hop = score, (int(f), a / fps)
-        for a in np.flatnonzero((state[1:] == 2) & (state[:-1] != 2)) + 1:
-            if not fps < a < T - 3.2 * fps:
-                continue
-            e = a
-            while e < T - 1 and state[e] == 2:
-                e += 1
-            if state[e] != 3:
-                continue
-            z = e
-            while z < T - 1 and state[z] == 3:
-                z += 1
-            score = (min((z - e) / fps, 1.5) * grip[e:z].mean() + min(-np.degrees(pitch[e:z].mean()), 55) / 30 + side[e:z].mean()
-                     - 2.0 * max(-X[e:z, 2].mean() - .35, 0) - .5 * max((e - a) / fps - 1.5, 0))
-            found.append((score, int(f), a / fps))
-    tips = [(f, t) for _, f, t in sorted(found, reverse=True)]
-    X, state, still = d["X"][:, fish], d["state"][:, fish], d["speed"][:, fish] < .35
-    n, clip, most = int(seconds * fps), 0.0, -1.0
-    for a in range(0, max(T - n, 1), int(fps)):
-        z = -X[a:a + n, 2]
-        near, back = (z < .14).mean(), (z > .27).mean()
-        score = min(near, back) + .3 * min(near + back, .6) + .1 * (state[a:a + n] == 3).any() + .1 * still[a:a + n].mean()
-        if score > most:
-            most, clip = score, a / fps
-    z = -X[int(clip * fps):int(clip * fps) + n, 2]
+            offer("dart", 1.5 * abs(go[0]) / max(np.linalg.norm(go), 1e-6) + side[i:e + 1].mean() + near[i] - .6 * abs(far - 1.5), f, i - 2)
+        n = int(7 * SHOWS["turn"][2] * fps)
+        for i in range(0, T - n, 2):
+            if (gait[i:i + n] == 0).all():
+                round_, there = abs(yaw[i + n] - yaw[i]), np.linalg.norm(X[i + n] - X[i]) / L
+                offer("turn", min(np.degrees(round_), 150) / 50 + near[i] + .5 * side[i] + .5 * side[i + n] - .5 * max(there - .7, 0) - .02 * v[i], f, i)
+        n = int(7 * SHOWS["swim"][2] * fps)
+        for i in range(0, T - n, 3):
+            w = slice(i, i + n)
+            if (gait[w] == 0).all() and (state[w] <= 1).all():
+                offer("swim", min(abs(X[i + n, 0] - X[i, 0]) / L, 1.6) + side[w].mean() + near[i], f, i)
+        n = int(7 * SHOWS["graze"][2] * fps)
+        for i in range(0, T - n, 5):
+            w = slice(i, i + n)
+            offer("graze", 1.5 * (state[w] == 3).mean() + .7 * np.isin(state[w], (2, 3)).mean() + .5 * side[w].mean() + near[i] - .3 * np.abs(np.cos(yaw[w])).mean(), f, i)
     if show:
-        print(f"the hop: {hop}; bites (fish, second), best first: {[(f, round(t, 1)) for f, t in tips][:8]}; fish {fish}'s clip from {clip:.0f} s "
-              f"(within 14 cm of the glass {(z < .14).mean():.0%}, further than 27 cm {(z > .27).mean():.0%}, from {z.min() * 100:.0f} to {z.max() * 100:.0f} cm)")
-    return hop, tips, clip
+        print("moments (fish, second):", {k: (f, round(t, 1), round(best[k], 1)) for k, (f, t) in out.items()})
+    return out
 
 
-FILM = "assets/cichlid/references/film/HKDAhA_sqyY.mp4"
+def hero(take, seconds=20.0, show=True):
+    """(fish, the second its `seconds` begin): the larger fish and the stretch with the most to see, a stretch near the glass and one further off.
+    Chosen from what they did, never the other way round."""
+    d = load(take)
+    fps, best = float(d["fps"]), (-9.0, 0, 0.0)
+    n = int(seconds * fps)
+    for f in np.flatnonzero(d["metres"] >= .085):
+        z, state, X = -d["X"][:, f, 2], d["state"][:, f], d["X"][:, f]
+        yaw = M.yaw_pitch_roll(d["R"][:, f])[0]
+        for a in range(0, max(len(z) - n, 1), int(fps)):
+            w = slice(a, a + n)
+            score = (min((z[w] < .15).mean(), .4) + min((z[w] > .24).mean(), .3) + .8 * min((state[w] == 3).mean(), .35) + .6 * (state[w] == 4).any() + .5 * min((state[w] == 0).mean(), .5)
+                     + .4 * np.abs(np.sin(yaw[w])).mean() + .5 * min(np.ptp(X[w, 0]), .35) - 1.5 * max(np.ptp(X[w, 0]) - .5, 0) - 2 * max(z[w].max() - .42, 0) / .1)
+            if score > best[0]:
+                best = (score, int(f), a / fps)
+    if show:
+        _, f, a = best
+        z = -d["X"][int(a * fps):int(a * fps) + n, f, 2]
+        print(f"the clip: fish {f} from {a:.0f} s, {z.min() * 100:.0f} to {z.max() * 100:.0f} cm behind the glass (score {best[0]:.2f})")
+    return best[1], best[2]
 
 
-def round_(take, name, fish=0):
-    """One round of looking, in one job: our frames laid out as the film's are, the film's above ours, for the hang and hop (the film's
-    0:14 to 0:18, where the big blue fish hangs two seconds and hops at 0:16.0), for the hop itself at ten frames a second, and for the bite."""
+def round_(take, name, kinds=None):
+    """One round of looking, in one job: for each kind of movement eight frames of the film above eight of ours, the same step apart; the film's
+    twelve frames above twelve of ours; and both TVs whole."""
     from aquarium.tools.common import workspace
     out = Path(take).parent
-    film_path = workspace() / FILM
-    hop, tips, clip_at = moments(take, fish)
-    made = {}
-    for key, at, n, step, crop in (("hang", 14.0, 12, 1 / 3, None), ("hop", 15.8, 8, .1, (.16, .12, .52, .52)), ("bite", 16.0, 8, .25, (.10, .30, .52, .52))):
-        made[key] = out / f"film_{key}.jpg"
-        if not made[key].exists():
-            film(film_path, made[key], at, n, step, crop=crop, title="the film" + ("" if crop is None else ", closer"))
-    if hop is not None:
-        who, at = hop
-        sheet(take, out / f"{name}_hang.jpg", who, at - 2.0, title=f"ours ({name}): the same two seconds of hanging, then the hop")
-        compare(made["hang"], out / f"{name}_hang.jpg", out / f"{name}_compare_hang.jpg")
-        sheet(take, out / f"{name}_hop.jpg", who, at - .2, 8, .1, .30, title=f"ours ({name}): the hop, ten frames a second")
-        compare(made["hop"], out / f"{name}_hop.jpg", out / f"{name}_compare_hop.jpg")
-    if tips:
-        who, at = tips[0]
-        sheet(take, out / f"{name}_bite.jpg", who, at - .25, 8, .25, .30, title=f"ours ({name}): tipping onto the nose to bite")
-        compare(made["bite"], out / f"{name}_bite.jpg", out / f"{name}_compare_bite.jpg")
-    still(take, out / f"{name}_both.jpg", clip_at + 3.0)
+    at = moments(take)
+    hero(take)
+    for kind in (kinds or SHOWS):
+        which, first, step, crop, words = SHOWS[kind]
+        top = out / f"film_{kind}2.jpg"
+        if not top.exists():
+            film(workspace() / FILMS[which], top, first, 8, step, size=(480, 270), crop=crop, title=f"the film, {step:.2f} s apart: {words}")
+        if kind in at:
+            f, t = at[kind]
+            sheet(take, out / f"{name}_{kind}.jpg", f, t, 8, step, 3.4 * float(load(take)["metres"][f]), size=(480, 270), title=f"ours ({name}): fish {f}")
+            compare(top, out / f"{name}_{kind}.jpg", out / f"{name}_compare_{kind}.jpg")
+    if kinds is None:
+        still(take, out / f"{name}_both.jpg", 10.0)
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", choices=("sheet", "still", "clip", "film", "compare", "moments", "round"))
+    ap.add_argument("what", choices=("sheet", "still", "clip", "close", "film", "compare", "moments", "round"))
     ap.add_argument("paths", nargs="+")
-    ap.add_argument("--fish", type=int, default=0)
+    ap.add_argument("--fish", type=int, default=-1, help="-1: the one `hero` finds (clip, close)")
+    ap.add_argument("--every", type=int, default=1, help="2: every other frame, 15 a second")
+    ap.add_argument("--kinds", default="", help="of a round: swim,dart,turn,graze")
     ap.add_argument("--at", type=float, default=0.0)
     ap.add_argument("--n", type=int, default=12)
     ap.add_argument("--step", type=float, default=1 / 3)
@@ -439,18 +473,22 @@ def main():
     a = ap.parse_args()
     size = tuple(int(v) for v in a.size.split("x")) if a.size else None
     if a.what == "sheet":
-        sheet(a.paths[0], a.paths[1], a.fish, a.at, a.n, a.step, a.wide, size or (640, 360), a.cols,
+        sheet(a.paths[0], a.paths[1], max(a.fish, 0), a.at, a.n, a.step, a.wide, size or (640, 360), a.cols,
               tuple(float(v) for v in a.centre.split(",")) if a.centre else None, a.title)
     elif a.what == "still":
         still(a.paths[0], a.paths[1], a.at, size or (960, 540))
     elif a.what == "clip":
-        clip(a.paths[0], a.paths[1], a.at if a.at >= 0 else moments(a.paths[0], a.fish, a.seconds)[2], a.seconds, size or (960, 540))
+        clip(a.paths[0], a.paths[1], a.at if a.fish >= 0 else hero(a.paths[0], a.seconds)[1], a.seconds, size or (960, 540), a.every)
+    elif a.what == "close":
+        who, at = (a.fish, a.at) if a.fish >= 0 else hero(a.paths[0], a.seconds)
+        close(a.paths[0], a.paths[1], who, at, a.seconds, a.wide, size or (1280, 720), a.every)
     elif a.what == "film":
         film(a.paths[0], a.paths[1], a.at, a.n, a.step, size or (640, 360), a.cols, tuple(float(v) for v in a.crop.split(",")) if a.crop else None, a.title)
     elif a.what == "moments":
-        moments(a.paths[0], a.fish, a.seconds)
+        moments(a.paths[0])
+        hero(a.paths[0], a.seconds)
     elif a.what == "round":
-        round_(a.paths[0], a.paths[1], a.fish)
+        round_(a.paths[0], a.paths[1], a.kinds.split(",") if a.kinds else None)
     else:
         compare(*a.paths[:3])
 
