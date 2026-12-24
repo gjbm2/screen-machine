@@ -126,13 +126,17 @@ def small(scene_dir, seed: int, views) -> list:
     """settled.load() as the service has it, without a world: who there is, for the roster."""
     from aquarium.service.world import settled
     from aquarium.service.world.window import Windows
-    return get("settled", lambda: settled.load(scene_dir, seed, windows=Windows(views)), settled.__name__, str(scene_dir), seed, views)[0]
+    return get("settled", lambda: settled.load(scene_dir, seed, windows=Windows(views)), *_small(scene_dir, seed, views))[0]
+
+
+def _small(scene_dir, seed, views) -> tuple:
+    return "aquarium.service.world.settled", str(scene_dir), seed, views
 
 
 def lacking(name: str, scene_dir, seed: int, views, night: float) -> bool:
     """Whether the next start would have to build it."""
     try:
-        return not _file("world", *_world(name, scene_dir, seed, views, night)).exists()
+        return not (_file("world", *_world(name, scene_dir, seed, views, night)).exists() and _file("settled", *_small(scene_dir, seed, views)).exists())
     except OSError:
         return False                            # nothing to build it from, or nowhere to look
 

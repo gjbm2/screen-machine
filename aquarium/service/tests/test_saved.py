@@ -3,7 +3,7 @@ import pickle
 
 import pytest
 
-from aquarium.service.world import saved
+from aquarium.service.world import saved, settled
 
 
 class Tank:
@@ -37,14 +37,16 @@ def scene(monkeypatch, tmp_path):
     return tmp_path / "scene"
 
 
-def test_it_is_built_again_only_for_what_it_was_made_from(scene):
+def test_it_is_built_again_only_for_what_it_was_made_from(scene, monkeypatch):
     name = "aquarium.service.world.sim:World"
     get = lambda seed=1, views=None, night=0.0: saved.world(name, Tank, scene, seed, views, night)
     assert saved.lacking(name, scene, 1, None, 0.0)
     get()
     w = get()
     assert Tank.made == 1 and (w.seed, w.ticks, w.warmed) == (1, 0, 0), "read back, and not moved by the warming up"
-    assert not saved.lacking(name, str(scene), 1, None, 0.0)
+    assert saved.lacking(name, scene, 1, None, 0.0), "the service's own list of the small ones"
+    monkeypatch.setattr(settled, "load", lambda *a, **k: ["them"])
+    assert saved.small(scene, 1, None) == ["them"] and not saved.lacking(name, str(scene), 1, None, 0.0)
     for k, other in enumerate(({"seed": 2}, {"views": [{"eye": [0, 0, 1]}]}, {"night": 1.0}), 2):
         get(**other)
         assert Tank.made == k
