@@ -253,7 +253,7 @@ def _sense(dt, who, R, xi, hz, u0, first, fwd, vel, nose, rise, u, pitch, path, 
 
 @njit(cache=True)
 def _act(dt, hz, hz0, u0, speed, least, u, turn, yawing, gain, L, more, bend_most, bend_rate, climb, path, aoa, k_trim, trim0, trim1, k_pitch, k_path,
-         pitch, k_rate, rates, k_pelvic, fin_most, fin, lean_most, lean, arch_most, arch, roll, amp, bend, phase):
+         pitch, k_rate, rates, k_pelvic, fin_most, fin, lean_most, lean, arch_most, arch, roll, amp, bend, phase, ease, aim, swing, due):
     """What each fish does with its body to get what it wants (Motor.act)."""
     for f in range(hz.shape[0]):
         # speed: beat faster or slower; let the tail go quiet when going too fast
@@ -263,9 +263,17 @@ def _act(dt, hz, hz0, u0, speed, least, u, turn, yawing, gain, L, more, bend_mos
         amp[f] += _clip((0.0 if u[f] > 1.18 * want else 1.0) - amp[f], -lim, lim)
         # turn: bend the spine and the body follows its own curve; bend more if that is not yet the turn asked for
         per = L[f] / max(u[f], .15 * u0[f])
-        more[f] = _clip(more[f] + .5 * (turn[f] - yawing[f]) * per / gain * dt, -.5, .5) if abs(turn[f]) > 1e-3 else 0.0
         lim = bend_rate * dt
-        bend[f] += _clip(_clip(turn[f] * per / gain + more[f], -bend_most, bend_most) - bend[f], -lim, lim)
+        if ease[f] > 0:                                                                # a body has mass and muscles take time: the bend is moved by an
+            due[f] += (turn[f] - due[f]) * min(dt / (3 * ease[f] + .5), 1.0)           # acceleration that itself comes and goes smoothly. (`due`: the turn it
+            more[f] = _clip(more[f] + .5 * (due[f] - yawing[f]) * per / gain * dt, -.5, .5)      # can have by now: it does not press for more while it is still coming)
+            aim[f] += (_clip(turn[f] * per / gain + more[f], -bend_most, bend_most) - aim[f]) * min(dt / ease[f], 1.0)
+            swing[f] += ((aim[f] - bend[f]) / (ease[f] * ease[f]) - 2 * swing[f] / ease[f]) * dt
+            swing[f] = _clip(swing[f], -bend_rate, bend_rate)
+            bend[f] += swing[f] * dt
+        else:
+            more[f] = _clip(more[f] + .5 * (turn[f] - yawing[f]) * per / gain * dt, -.5, .5) if abs(turn[f]) > 1e-3 else 0.0
+            bend[f] += _clip(_clip(turn[f] * per / gain + more[f], -bend_most, bend_most) - bend[f], -lim, lim)
         # balance: hold the path by pitching the body, with the tail fin's lean and a little arch; the paired fins are fixed wings that keep the back up
         err = climb[f] - path[f]
         aoa[f] = _clip(aoa[f] + k_trim * err * dt, trim0, trim1)
@@ -439,7 +447,8 @@ class Motor:
     2000).
 
     `hertz`, `cruise`: the beat rate at the cruising speed. `gain`: the turning a radian of bend gives, in body lengths of path; a first guess
-    only, the fish corrects by what it feels.
+    only, the fish corrects by what it feels. `ease` (seconds, one a fish; 0: none): the bend's own inertia. Without it the spine starts and stops
+    bending at full speed from one step to the next (owner, 24 Dec: abrupt); a turn is about three times `ease` in coming.
     """
 
     def __init__(self, spine: Spine, hertz, cruise, gain=1.2, bend_most=1.3, bend_rate=1.2, fin_most=.45, arch_most=.15, lean_most=.4):
@@ -453,6 +462,7 @@ class Motor:
         self.u = np.zeros(f)                       # speed, path, heading, pitch and roll as the fish feels them: evened out over a beat
         self.fwd = self.vel = self.who = None
         self.aoa, self.more, self.yawing = np.zeros(f), np.zeros(f), np.zeros(f)
+        self.ease, self.aim, self.swing, self.due = np.zeros(f), np.zeros(f), np.zeros(f), np.zeros(f)       # the bend's inertia, where it is going, how fast it moves
 
     def sense(self, swim: "Swim", who, dt):
         f = self.s.f
@@ -471,5 +481,5 @@ class Motor:
              float(self.gain), s.L, self.more, float(self.bend_most), float(self.bend_rate), self.climb, self.path, self.aoa, float(self.k_trim),
              float(self.trim[0]), float(self.trim[1]), float(self.k_pitch), float(self.k_path), self.pitch, float(self.k_rate), self.rates,
              float(self.k_pelvic), float(self.fin_most), s.fin, float(self.lean_most), s.lean, float(self.arch_most), s.arch, self.roll, s.amp, s.bend,
-             s.phase)
+             s.phase, self.ease, self.aim, self.swing, self.due)
         s.shape()

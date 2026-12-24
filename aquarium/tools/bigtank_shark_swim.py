@@ -38,7 +38,10 @@ LOOKS = 6                                          # steps between two looks at 
 LOOK, WIDER = 9.0, .6                              # seconds it looks ahead for something larger on its way; metres of water beyond a miss it wants
 PULL_OUT = .9                                      # body lengths of water it wants under it for each radian of dive (and over it, of climb)
 AWAY = .15                                         # radians: how it leaves the sand or the surface when it is nearer than it likes
-REACT = 1.5                                        # seconds its body takes to answer a new turn: the water that costs it is counted too
+REACT = 2.4                                        # seconds its body takes to answer a new turn: the water that costs it is counted too
+EASE, WISH = .30, .40                              # seconds: the spine's own inertia (swim.Motor.ease), and how what it wants comes and goes. Neither a
+#                                                    turn nor a climb is ever set: it is moved by an acceleration that itself begins and ends smoothly
+HASTE = 1.0                                        # so much quicker both are with something right beside it or the glass dead ahead
 GLASS_EARLY = 1.3                              # it begins to turn off the glass with this many times the water its turning circle needs
 METACENTRE = .003                                  # body lengths: how far the buoyancy sits above the weight (small in sharks: they balance by fin)
 
@@ -116,7 +119,7 @@ class SwimShark(B.Shark):
     speed. Each step that becomes a turn, a speed and a climb for its motor; where it then is, is the water's answer (Water.step)."""
 
     in_water = True
-    steepest, lag, ahead, steering = STEEP, 1.0, None, (0.0, 0.0)      # what it can do about something in its way (bigtank_ahead.py)
+    steepest, lag, ahead, steering = STEEP, 2.1, None, (0.0, 0.0)      # what it can do about something in its way (bigtank_ahead.py)
     idle, moods = "roam", ("pass",)                # a mood takes nothing from its giving way (World._urges)
 
     def __init__(self, *a, **kw):
@@ -129,6 +132,7 @@ class SwimShark(B.Shark):
         self.hardest, self.half = SHARP * self.most, (.20 * self.bl, .18 * self.bl, .56 * self.bl)
         self.room = (*ROOM_X, ROOM_Z)              # its Water says where the walls are
         self.rng = np.random.default_rng([int(self.slow[0] * 1e6), 11])
+        self.turning, self.climbing, self.ease = [0.0, 0.0], [0.0, 0.0], EASE      # what it wants, and how fast that is changing
         self.whim, self.likes, self.chosen, self.until = 0.0, float(self.rng.uniform(*NEAR)), 0.0, 0.0
         self.bed, self.top = -1e9, 1e9             # the sand and the surface: its Water says where they are
 
@@ -224,11 +228,12 @@ class SwimShark(B.Shark):
             turn += near * (clear - turn)
             climb += near * (float(clip(1.4 * way[1], -1, 1)) * STEEP - climb)
             speed *= 1 + .25 * near * max(ahead, 0)               # and a little quicker if the way out is ahead
-        toward = -float(np.cos(self.yaw))                         # and the glass comes before either: heading at it with less water ahead than
+        haste, toward = near, -float(np.cos(self.yaw))            # and the glass comes before either: heading at it with less water ahead than
         if toward > .05:                                          # its turning circle needs, it turns along it, the way it already leans
             need = TIGHTEST * self.bl * (1 - np.sqrt(max(1 - toward ** 2, 0.0)))
             water = Water.GLASS - self.pos[2] - (.5 * toward + .2) * self.bl - .2 - REACT * self.speed * toward
             wall = float(clip((GLASS_EARLY * need - water) / (.6 * need + .2), 0, 1))
+            haste = max(haste, wall)
             if wall > 0:
                 lean = -np.sign(np.sin(self.yaw)) or self.side
                 if wall > .5 and abs(swing) > 1.2:                # and whatever big turn it had in mind now goes round this way too
@@ -242,8 +247,17 @@ class SwimShark(B.Shark):
         climb = float(clip(climb, -clip(under, -AWAY, STEEP), clip(over, -AWAY, STEEP)))
         tail = (self.pos[1] - self.bed - .12 * self.bl) / (.5 * self.bl)               # nose up near the sand, its tail goes down into it: only as
         climb = min(climb, float(clip(tail, .04, STEEP)))                         # steep as the water under the tail allows
-        self.want = (turn, float(speed), climb)
+        quick = 1 / (1 + HASTE * haste)
+        self.ease = EASE * quick
+        self.want = (self._come(self.turning, turn, WISH * quick, dt), float(speed), self._come(self.climbing, climb, WISH * quick, dt))
         self.urge = np.zeros(3)
+
+    @staticmethod
+    def _come(state, goal, ease, dt):
+        """Towards `goal` as a mass on a well damped spring goes: `state` is [where it is, how fast it moves], `ease` the spring's time, seconds."""
+        state[1] += ((goal - state[0]) / ease - 2 * state[1]) * dt / ease
+        state[0] += state[1] * dt
+        return state[0]
 
     def record(self) -> dict:
         return {"phase": self.phase, "amp": self.amp, "bend": self.bend / 1.3, "pamp": 0.0, "pect": 0.0}
@@ -335,7 +349,7 @@ class Water:
         sw, p = self.swim, self.p
         for mine, sp, motor, who in self.groups:
             for j, s in enumerate(mine):
-                motor.turn[j], motor.speed[j], motor.climb[j] = s.want
+                (motor.turn[j], motor.speed[j], motor.climb[j]), motor.ease[j] = s.want, s.ease
             motor.sense(sw, who, dt)
             motor.act(dt)
         o = p.owner
