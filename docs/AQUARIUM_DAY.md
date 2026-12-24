@@ -93,6 +93,22 @@ in three minutes, with nothing stopped). The lead runs this just before starting
 `wsl.exe -u root -- sh -c 'sync; echo 3 > /proc/sys/vm/drop_caches; echo 1 > /proc/sys/vm/compact_memory'`
 `unreal_server` also has to learn to run two: about two hours of the lead's morning, untried. Plan for one session; a second is a gain if it comes.
 
+## One of each (owner's question, 24 Dec, 10:35: "we're not building everything from first principles?")
+
+A look at the code showed the five tank views each with a tank, walls, refraction and hovering fish of their own, and none using the shared tank. From now on:
+
+| Thing | The one place | A view adds |
+|---|---|---|
+| The window and the viewer's eye | `aquarium/service/panes.py` | nothing |
+| The tank: its box, eye, bending of light at the glass, water surface, mirrors, how it is drawn in grey and in Unreal | `aquarium/service/world/tank_shell.py`, `aquarium/tools/tank_shell_motion.py`, `aquarium/unreal/Python/aq_tank_shell.py` | its settings: depth, water colour, lamps, bed |
+| A body pushing on water | `aquarium/service/world/swim.py` | nothing |
+| A tank's fish: rowing side fins, hover, turn on the spot, back up, easy swim, dart; keeping off glass, bed, set and each other; urges with clocks; the world's step, message and record | `aquarium/service/world/tank_life.py` (being made from the best of the views' own, 24 Dec; how to use it: `aquarium/handover/tank-life.md`) | a kind: outline, sizes, fins, gait numbers, and its own habits |
+| Drawing a film, a mesh, a still; the Unreal queue | the common tools below | nothing |
+
+- **What is a view's own:** its animals' shapes and skins, their habits, its set, its numbers. Nothing else.
+- The motion stage may finish on its own code. **The world stage moves the view onto these modules and deletes its own copies**; its movement must come out as good beside the film as before. If `tank-life.md` does not say "Ready" yet, do the scene file, the habits and the set first, and move over when it does.
+- Something a shared module lacks: say it in your result (and in `aquarium/handover/wip/tank-life/asks.md`, one line each, with your view's name). Never fork it.
+
 ## The order inside a view
 
 From the jellies and the reef. The jellies' first movement came from papers and was judged as stills: the owner found it "plausible", not graceful, and the meshes and world built on it need redoing.
