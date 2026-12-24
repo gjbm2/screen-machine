@@ -97,6 +97,18 @@ Processor: through `aquarium/tools/bigtank_cpu.sh` always, cores 14-19: one rend
   It has no poster yet: open water shows while the engine loads. Never run with `-game` so far: expect first faults there (the plug-in's light, the world's cost
   in the runner's child, about 3 ms a step).
 
+**Live, 24 Dec 02:30.** The big tank has run in the engine and on both Lab screens, and it is one of the Aquarium mode's choices on the Room page
+(`aquarium-big-tank` in `stream_service/plugins/sources/aquarium.presets.yaml`, `modes: [aquarium]`; the mode's panel offers the choice because two scenes
+now carry the word). Measured:
+- First run, two direct viewers at 4K (02:21): the reef's engine closed in 5 s, first picture after 35 s and 48 s; 45 frames a second to each view, the card
+  14.4 ms a frame, the render thread 22 ms, the world's step 3.4 ms at the middle and 21 ms at worst, none late; no engine faults; card 0 held 7.0 GB; the
+  reef came back by itself when the viewers left.
+- Lab pair for 150 s through room_service (`for_s`, 02:27): live after 30 s, 44 to 50 frames a second for 75 s, then 21 to 23 for the last 25 s (4,830 frames
+  each over 122 s, none dropped). The reef ran at 23 to 36 straight after on a machine at load 11 with card 0 at 90 to 98%, so the slow end is not yet
+  pinned on the tank: measure again on a quiet machine before changing anything.
+- By eye from the first run: the water is bright teal where the film was deep blue; the back wall reads close and flat; the mantas' backs show pale
+  reflective patches. The wing-rim teeth depend on the size the service draws at. No poster: open water shows while the engine loads.
+
 **Keeping clear, where it stands (24 Dec 01:55).** Three 10-minute traces on `3a336b902` (scratch `breach.py`): the glass holds (nothing nearer than 10 cm);
 every pair stays 23 cm apart or more except the two mantas going round near each other, whose wing tips came within 2 cm once and 9 cm once. Cause seen in
 the trace: the lower one had chosen to pass over, and the last resort (`_apart`) eased it straight away from the nearest point, which was down and sideways,

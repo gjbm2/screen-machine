@@ -14,7 +14,7 @@ aquarium-reef:
     modes: [aquarium]
 
 # The big tank (aquarium/handover/big-tank.md): manta rays, sharks and a turtle, life size, in a zoo's ocean tank. It sets no light of its own
-# from here, so no settings. No `modes` yet: it joins the Aquarium mode's choices once it has been seen on a Lab screen (24 Dec).
+# from here, so no settings. It is one of the Aquarium mode's choices (seen on both Lab screens, 24 Dec).
 aquarium-big-tank:
   label: Aquarium, big tank
   source: aquarium
@@ -22,3 +22,4 @@ aquarium-big-tank:
   settings: {}
   tags:
     auto: false
+    modes: [aquarium]
