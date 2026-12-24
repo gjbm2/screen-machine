@@ -34,6 +34,7 @@ from __future__ import annotations
 import asyncio
 import ctypes
 import logging
+import os
 import signal
 import subprocess
 import time
@@ -312,6 +313,13 @@ def _die_with_parent() -> None:
     ctypes.CDLL(None).prctl(1, signal.SIGTERM, 0, 0, 0)          # PR_SET_PDEATHSIG: the service was killed outright
 
 
+def _environment() -> dict[str, str]:
+    """Unreal calls its build tool at a start, to look at the compilers installed, and waits while anybody compiles (24 Dec: no
+    picture for as long as a plug-in build ran). It only has to draw, so it leaves that out."""
+    share = [v for v in os.environ.get("WSLENV", "").split(":") if v and not v.startswith("UE_SKIP_UBT_SDK_SETUP")]
+    return {**os.environ, "UE_SKIP_UBT_SDK_SETUP": "1", "WSLENV": ":".join([*share, "UE_SKIP_UBT_SDK_SETUP"])}
+
+
 class EngineProcess:
     """The engine as our direct child through WSL interop: ending the WSL side ends the Windows process. On Windows it is
     found by its -SMRun value, which only an engine we started has."""
@@ -354,7 +362,7 @@ class EngineProcess:
             with self.log_file.open("wb") as out:
                 self.proc = await asyncio.create_subprocess_exec(
                     *argv, cwd=cwd, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True,
-                    preexec_fn=_die_with_parent)
+                    env=_environment(), preexec_fn=_die_with_parent)
             self.pid = self.proc.pid
             log.info("engine started: run %s, pid %s, output in %s", run, self.pid, self.log_file)
             if on_windows:
