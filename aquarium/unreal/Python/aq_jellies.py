@@ -140,6 +140,8 @@ def still_points():
 
 # ---------------------------------------------------------------- materials
 
+# A Custom node with one output has it as "", one with more has "return" (the dry run takes either).
+
 def added(name, velocity):
     """A material that only adds light. After the depth-of-field pass, because that pass keeps signed colours whatever the scene's format is: a jelly's
     sheets add and take away their distance, and what is left is the way through the gel. velocity: it tells the upscaler how each point moved."""
@@ -168,7 +170,7 @@ def moon(velocity=True):
                      {"WP": g.once("WorldPosition"), "Eye": ins["Eye"], "N": g.vertex(move, "Nrm"), "Tell": g.vertex(move, "Tell"), "Mid": g.vertex(move, "Mid"),
                       "UV0": ins["UV0"], "UV1": ins["UV1"], "Front": front, **{n: g.mpc(n) for n in ("Tint", "Body", "Glow")},
                       **{n: k[n] for n in ("Gel", "Fold", "Arm", "Rim", "Power", "Depth")}}, 3)
-    g.outputs(light, EMISSIVE_COLOR="return")
+    g.outputs(light, EMISSIVE_COLOR="")
     return g.done()
 
 
@@ -181,13 +183,13 @@ def specks(velocity=True):
     g.moved(move, 0, "return")                                     # 0: no limit. A speck is wherever the points say
     light = g.custom("speck light", S.code("jellies_speck_light"),
                      {"UV0": ins["UV0"], "Tell": g.vertex(move, "Tell"), **{n: g.mpc(n) for n in ("Tint", "Specks", "Glow")}, "Bright": g.scalar("Bright", sc["Speck"])}, 3)
-    g.outputs(light, EMISSIVE_COLOR="return")
+    g.outputs(light, EMISSIVE_COLOR="")
     return g.done()
 
 
 def water():
     g = S.graph("M_JellyWater", shading_model=SM.MSM_UNLIT, two_sided=True, used_with_nanite=False, used_with_instanced_static_meshes=False)
-    g.outputs(g.custom("water", S.code("jellies_water"), {"WP": g.once("WorldPosition"), "Tint": g.mpc("Tint"), "Water": g.mpc("Water")}, 3), EMISSIVE_COLOR="return")
+    g.outputs(g.custom("water", S.code("jellies_water"), {"WP": g.once("WorldPosition"), "Tint": g.mpc("Tint"), "Water": g.mpc("Water")}, 3), EMISSIVE_COLOR="")
     return g.done()
 
 
@@ -196,7 +198,7 @@ def grade():
     g = S.graph("M_JellyGrade", material_domain=unreal.MaterialDomain.MD_POST_PROCESS, blendable_location=unreal.BlendableLocation.BL_SCENE_COLOR_BEFORE_BLOOM)
     seen = g.node("SceneTexture", scene_texture_id=unreal.SceneTextureId.PPI_POST_PROCESS_INPUT0)
     g.outputs(g.custom("grade", S.code("jellies_grade"), {"Scene": (seen, "Color"), "Pixel": g.raw("Pixel", "return Parameters.SvPosition.xy;", 2),
-                                                          "Grain": g.scalar("Grain", S.spec["scene"]["Grain"])}, 3), EMISSIVE_COLOR="return")
+                                                          "Grain": g.scalar("Grain", S.spec["scene"]["Grain"])}, 3), EMISSIVE_COLOR="")
     return g.done()
 
 

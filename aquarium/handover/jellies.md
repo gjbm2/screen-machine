@@ -28,6 +28,22 @@ running out to a bright rim, a hair-like fringe, dim blue ghosts further back, s
 - Glow adds up along the line of sight, whichever bell is in front. So the bells can be drawn additively, with no sorting: the old note's biggest engine risk goes.
 - The effort goes into the mesh, the deformation, the trailing parts, the group and the particles that show the water moving. No tank, panel or lamps in view.
 
+## Resume here (24 Dec, 19:20; parked for a restart of the PC)
+
+**The owner wants this scene in the aquarium dropdown, to test it. Everything serves that.** No agents of this session are running; the workflow `jellies-real-scene` (wf_c69fbe60-17e) is finished.
+
+**In git:** the world, meshes, shaders, level script and tests (be45376ca); a scene's own settings and lamp (b491ace37). 8 tests pass; the world starts through `WorldRunner` and takes both settings while running. Tank size 3 is not tested. That a frame never stutters is not shown: look at `p99_ms` and `steps_late` in the live service.
+
+**In the shared Unreal project:** the meshes. The first still was black: a Custom node with one output has it as "", not "return" (fixed in `aq_jellies.py`, not yet run).
+
+1. **The queued job `24-185442-jellies`** (materials; level and still as `jellies_2`; live) had not started. It lies in the queue's `waiting` folder, so it should still be there: `$PY list`. If not, add it again: `$PY add jellies --minutes 12 --who "jellies" "jellies_still --steps materials" "jellies_still --steps level,still --name jellies_2" "jellies_still --steps live"`. The materials step took 462 s. `jellies` is first in the order file until our word (the lead's promise).
+2. Look at `<workspace>/renders/unreal/jellies_2/0000.png`. Domes hollow or dark: `--scalar Side=-1`. Black patches: `--vector Gel=.17,.66,.75,0`.
+3. Good enough to see: commit `aquarium/exhibits/jellies.yaml` (in `wip/jellies/scene.patch`) and send the reef's lead that commit, the path `Content/Aquarium/Jellies` and the word that the still is good. The lead publishes and restarts the aquarium service when nobody is watching.
+4. **Only after the publish** put in the rest of `scene.patch` (`aquarium.py`, `aquarium.presets.yaml`: they may hot-load). Then tell the owner that it is in the dropdown.
+5. Then: the arms' sharp corners close up; the chooser picture `~/.cache/sm-fxtest/out/aquarium-jellies/sheet.png`; a moving clip as one review card; jellies back below the others in the order; one line to the keeper after the first good still (and that the dry run should refuse "return" on a node with one output).
+
+Scratch kept in `~/.local/share/screen-machine-jellies/parked-24dec/`.
+
 ## Now (24 Dec, 11:00): the real scene is being built; the live page has stopped
 
 The owner, 10:40: why test in artifacts "rather than just building the scene so that you get the benefits of the same logic that other scenes are using?" So no more work on the page. What it settled goes into the service and Unreal.
