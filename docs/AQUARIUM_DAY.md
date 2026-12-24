@@ -164,13 +164,14 @@ Not there yet: a scene object in `aq_lib`, `aq_level`, `aq_import` (the reef lea
 
 ## Extra numbers for an animal's material (the reef's lead, 24 Dec, 05:20)
 
-The plug-in that carries them compiles; it has not yet run in Unreal. Write to this format now; nothing else in the record changes.
+In the tree and in the build session, and tried in Unreal (05:45): 500 animals with 20 numbers each, every number in its place, at 60 frames a second. `docs/AQUARIUM.md` section 3 has the format too. Nothing else in the record changes.
 
-- **World:** the species' row in `control_list()` gets `"extra": n` (0 to 64). Its records are the usual `REC` fields and then `x`: `n` numbers as signed bytes, where 127 is 1.0 (so -1 to 1; for a 0-to-1 number use 0 to 127). Until `protocol.rec_with(n)` is in the tree, the same thing is `np.dtype(P.REC.descr + [("x", "i1", (n,))])`. `pack_state` takes the records as they are.
+- **World:** the species' row in `control_list()` gets `"extra": n` (0 to 64). Its records are the usual `REC` fields and then `x`: `n` numbers as signed bytes, where 127 is 1.0 (so -1 to 1; for a 0-to-1 number use 0 to 127). The record type is `protocol.rec_with(n)`. `pack_state` takes the records as they are.
 - **Material:** per-instance custom data. Number `i` (from 0) is at float `18 + 2i` in this frame and at `19 + 2i` in the frame before; use the previous-frame switch, or it smears. The values arrive as -1 to 1, blended between ticks like the rest of the record; a teleport cuts them. Floats 0 to 17 are as they were.
 - A species without `"extra"` is sent and drawn as today.
 - **Scene-wide numbers** (a swell, a lamp's level): `set` with the path `mpc:<View>.<Name>`, for the view's own collection `/Game/Aquarium/<View>/MPC_<View>`.
 - At most 20 bytes an instance is what the lead planned for; ask the keeper before going over. No bones in this build.
+- Trying a mesh and its material in the engine without a world is `aquarium.tools.fake_world`. **A builder never runs it:** it needs graphics memory beside the build session, and the lead says when. Say you need it in your result; the keeper asks.
 - Shapes sent as points (an anemone's tentacles, a siphonophore, a near kelp frond): the jellies' SHAPE message, `aquarium/handover/jellies-contract.md`.
 
 ## The shape of the day
