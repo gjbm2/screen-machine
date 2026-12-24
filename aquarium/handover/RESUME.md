@@ -1,55 +1,32 @@
-# Resume the reef (written 23 Dec 2026, 23:00, before the owner's window was reloaded)
+# Resume the reef (lead's note, 24 Dec 2026, 00:15)
 
-The lead session was "Acquarium core devtest deployment". Its builders were stopped with it. Each was asked to leave a `RESUME.md` in
-`aquarium/handover/wip/<area>/`. The scripts named below are copies in `wip/lead/` (they came from
-`/tmp/claude-1000/s/275215689325/scratchpad`, and have that path inside).
+For whoever leads the reef next. Rules for sharing PC22: `WORKING_ON_PC22.md`. Each job's own note: `wip/<area>/RESUME.md`. Scripts named below: `wip/lead/`.
 
 ## Live now
-- Slot `Live_b` (published 22:49): the new sea, the surface at y 2.0, the new hours of light, on the OLD reef. `publish --back` returns to `Live_a`.
-- Measured on a clear RTX 4060, both windows (`direct.py`): about 45 fps each, GPU 19.4 ms, render thread 20 ms, world p99 13 ms, 6.3 of 8.2 GB used.
-- On this reef no visitor finds a way through under the lower surface: no schools, shark or ray until the new reef is in.
-- The Lab is on Gallery, picked on the Room page at 22:30. Leave it so. `direct.py <tag> <seconds>` looks at both windows without the Lab.
-- GPU 0 must be clear of other jobs when measuring: with the log fire's tests on it the aquarium fell to 0.7 fps. The fireplace session says
-  that its jobs there now stop when a Lab screen goes live.
+- Slot `Live_a` (published 23 Dec, 23:53): the sandy reef, the new sea, anemones with clownfish, the darker night. `Live_b` is the old reef with the new sea; `python -m aquarium.tools.publish --back` returns to it.
+- Measured with nothing else on the RTX 4060, both windows at 2560x1440 (`direct.py`): 39 frames a second each; Unreal's render thread 24 ms (the limit), GPU 15 ms, world step p99 12 ms, 6.8 of 8.2 GB used.
+- The new reef has not yet been looked at on the Lab's own screens: they were lent to the fire tests that evening.
+- The draft is now the standard reef (`scene/`, `assets/framework/` in the workspace): `AQ_DRAFT` is not needed. The old reef is kept in `scene_before_24dec` and `assets/framework_before_24dec`; `scene_next` and `assets/framework_next` are leftovers of the draft.
+- A new material's first draw on a card can stop the picture for up to 17 s. The supervisor allows for it (`FIRST_GAP_S`). After a publish, `wip/lead/warm.py <seconds>` holds both windows open until that is over.
+
+## In hand
+| Job | State at 00:15 | Notes |
+|---|---|---|
+| Breeze and bending bodies | the round in Unreal began at 00:07 (`round.py`, one lock hold; `--from <step>` goes on, `--undo` puts everything back). Its patches are in the working tree from its second step on: **don't restart the aquarium service or publish until it is finished**. Then: look at the stills at Breeze 0, 0.5 and 1 and the fish clips, publish, restart, `warm.py`, `direct.py`, commit, and `setting.patch` last | `wip/plugin-round/RESUME.md` |
+| Large schools | rivers of up to 1,000 fish and a far school first, the fright from the shark second; tests running on the new reef | `wip/schools/` |
+| Reef life | fish using corals and anemones: behaviours 1 to 3 first, then 4 to 6, then a list of possible small new animals for the owner | `wip/life/` |
+| Fishing boat | the owner approved the water (24 Dec, 00:01). Now the hull: a new clip for the owner to judge, before anything goes into Unreal | `wip/boat/` |
 
 ## Next, in order
-1. **The sandy reef.** Draft `scene_next` in the workspace, committed as 004b47380. At 22:58 its import was running in the shared Unreal session
-   (`hold.sh` holds `/tmp/aquarium-unreal.lock`; steps in `wip/lead/hold/`). At 23:03 it had read 67 of 177 files, with no failure. Exact commands: `wip/look/RESUME.md`. Then materials, level, a still per window, two-view timing, memory.
-   The project may be half way between two reefs: do NOT publish until the level is built and both stills have been looked at (the wrong pairing
-   gives near-white corals). Then `python -m aquarium.tools.publish --no-restart` holding the lock, `scripts/ctl restart aquarium`, `direct.py`.
-   Swimming and night are tested on it: nothing that should stop it. About 40% surface and 12 to 14% open sand per window.
-2. **Light:** low sun, midnight and afternoon on the new beams; then the animals' shadows on the sand (the owner asked; on in the code, unproven).
-3. **Schools:** rivers of 120 to 1,000 fish; the crash is fixed, the full tests on `scene_next` were running at 22:55. Not in the live files yet.
-4. **Anemones** (approved offline; hooks in brain/sim/runner not committed; reef life edits brain.py first), **reef life** (fish living with
-   particular corals, six behaviours approved, clip still to be looked at), **bending bodies** (needs a plug-in build).
-5. **Breeze:** one setting, 0 to 1 plus Auto, through the control link's cvar op to sm.Sea.*; surge and snow follow it mildly. Owner asked for it.
-6. **Fishing boat:** offline water clip first; the owner judges it beside real footage before anything goes in.
-7. **Scene switch** (the jellyfish session's patch): commit and restart for it alone, after the new reef has been steady for half an hour.
-   That session waits for a message. The big tank session uses the Unreal session under the lock, a few minutes at a time.
-8. Then: what costs most in Unreal's render thread with two views; a Spectre card for the aquarium service.
+1. The Lab on the new reef, both screens looked at, once the fire tests have let the screens go.
+2. After the round: the big tank's three short holds, then the jellyfish session's points message (built on the round's plug-in).
+3. Scene switch (`wip/switch/`, the jellyfish session's patch): its own commit and its own restart.
+4. Land the large schools, then reef life.
+5. Light: a low sun and a late afternoon on the new reef; the animals' shadows on sand (on in the code, never proved: `wip/light/RESUME.md`).
+6. Speed with two windows: the render thread, from 24 ms towards 16 (`SMView.cpp`, about 250 instanced components).
+7. A Spectre card for the service, a long soak, `test_the_runner` on a quiet PC, a parrotfish that took 160 s to reach its bed.
 
 ## Promised to the owner
-- Pictures of both windows are looked at before anything goes live; nothing is published that is noticeably slower.
+- Both windows are looked at before anything goes live; nothing noticeably slower is published.
 - The list of possible small new animals comes to the owner before any is built.
-- A builder's restart must not interrupt a Lab screen that is showing the aquarium without a word first.
-
-- Breeze: `wip/breeze/runner.patch` (set_swell) is agreed in principle; apply it after the scene switch and the anemones have been in runner.py.
-- Order in brain.py, changed: the anemones go FIRST. Reef life (`wip/life/`) is not ready: no clip of the newest version, no before/after numbers, behaviours 4 to 6 never run, no list of new animals yet.
-- Trevally on the draft reef were once refused ("no clear way through"): the schools builder should look.
-
-## The builders: eight, all stopped at 23:03 on 23 Dec (no workflows)
-None can be woken after the reload. To restart one: start a new builder with its `RESUME.md` as the brief, plus `WORKING_ON_PC22.md`.
-
-| Builder | How far | Notes and output |
-|---|---|---|
-| Sea surface, Breeze | sea live; Breeze: the service half committed (18d2759d3), three patches not applied, plug-in part never compiled | `wip/breeze/RESUME.md` |
-| Reef look and layout | layout built as files; import running; materials, level and stills to do | `wip/look/RESUME.md`; `uncompiled.patch` and two shaders there are a copy of the uncommitted files in the tree |
-| Schools, hunt, visitors | saved as a patch, NOT safe to put live: the shark finds no route through the right window alone, and alarms no fish of the 1,000; most tests not run on the last code; 5.2 ms a tick, p99 25 ms against a target of 10 | `wip/schools/RESUME.md` |
-| Swimming and simulation speed | done and live; two tests to rerun on a quiet PC | `wip/swimming/RESUME.md` |
-| Day, night, shadows | light live; the hours on the new beams to look at; the shadow test written, never run; soak never run on real Unreal | `wip/light/RESUME.md` |
-| Anemones | approved offline; hooks for the world saved, not applied | `wip/anemones/RESUME.md` |
-| Fishing boat | clip stopped at about 125 of 720 frames; the same line carries on from there (delete the last frame first); nobody has seen it move yet | `wip/boat/RESUME.md` |
-| Reef life | six behaviours; newest version not filmed, 4 to 6 never run | `wip/life/RESUME.md` |
-
-**Still running at 23:05, on purpose:** the reef's import (pids 494245, 521102, 521431, 521433), which ends by itself and starts nothing else. If the reload cut it off, run it again: it takes only what has changed.
-Unreal's build session stays open on the P4000. The live aquarium service (screen `sm-aquarium`) is not part of this session and carries on.
+- The boat's next clip comes to the owner before Unreal.
