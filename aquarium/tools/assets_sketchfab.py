@@ -30,7 +30,7 @@ from aquarium.tools.common import assets
 from aquarium.tools.fetch_assets import SOURCES, UA, get, sources
 
 API = "https://api.sketchfab.com/v3/models/"
-FREE = {"cc0", "by"}                            # licences the scene may use; "by" is credited in SOURCES.json
+FREE = {"cc0", "by", "by-nc", "by-nc-sa"}      # licences the scene uses; every one but cc0 is credited in SOURCES.json
 FACES, TEXTURE = 24000, 2048
 
 
