@@ -57,9 +57,17 @@ Add your row before you start, and message the sessions whose rows you touch. A 
 The anemones do that (openness and touch in the swim fields), with no change to the plug-in. Look there first for jellyfish, fronds or penguins. The 32-byte record is
 nearly full, and the swimming builder is taking its last spare bytes: ask the lead before you change it.
 
-## 3. The switch between scenes: not built
+## 3. The switch between scenes: built (24 Dec)
 
-Today `GET /v1/view?exhibit=X` only checks that X is in `config.EXHIBITS`. After that nothing looks at it: **a second name added there would show the reef.** To build:
+**How it is now.** `config.EXHIBITS[name]` is a record per scene (the design below, landed). The scene shown is the one the connected viewer who
+asked last wants. A change no longer restarts the engine: the service asks the running engine to open the other level itself (control op `map`;
+`docs/AQUARIUM.md` section 3) and the world child is swapped. Measured 24 Dec: reef to big tank 4.2 to 4.7 s, big tank to reef 6.5 to 7 s from
+the request to a good picture (it was about 30 s). If the engine says no, does not answer or shows no picture in time, the service falls back to
+stop and start (about 27 s) by itself. To add a scene: a record in `EXHIBITS`, its files in `publish.py`, a preset with `modes: [aquarium]`
+and `auto: false` (the Room page's chooser lists the mode's held scenes), and a 480x270 picture at
+`~/.cache/sm-fxtest/out/<preset name>/sheet.png` for the chooser.
+
+**What had to be built (kept as the record of why):** `GET /v1/view?exhibit=X` only checked that X was in `config.EXHIBITS`; a second name added there would have shown the reef.
 
 1. `service/config.py`: `EXHIBITS` holds more than the map: the scene's files, scale, cast, world, day. `missing()` and `command()` already take `exhibit`, but `__main__.py` (`_missing`, `_command`) never passes it.
 2. `service/__main__.py`: the service knows which exhibit is wanted, and changes to it: close the views, stop the world, start the engine on the other map (about a minute, the poster meanwhile), start its world.
