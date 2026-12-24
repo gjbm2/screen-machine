@@ -107,7 +107,7 @@ with sync_playwright() as pw:
     print("small", pg.evaluate("""[...document.querySelectorAll('[data-testid=mode-panel] button, [data-testid=mode-panel] select')].map(e=>[e.textContent.slice(0,20),Math.round(e.getBoundingClientRect().height)]).filter(x=>x[1]<44)"""))
     P.locator("[data-param=fire_size] [role=slider]").focus(); 
     for _ in range(6): pg.keyboard.press("ArrowRight")
-    P.get_by_role("switch").click(); P.get_by_role("button",name="Put a log on").click()
+    P.get_by_role("button",name="Hour: Changes by time of day").click(); P.get_by_role("button",name="Put a log on").click()
     pg.wait_for_timeout(700); P.locator("[data-target='ambience.fire'] button").first.click(); P.screenshot(path=OUT/"2.png")
     print("hour row", P.locator("[data-param=hour]").count(), "log btn disabled", P.get_by_role("button",name="Put a log on").is_disabled()); print(S["log"]); S["log"].clear()
     pg.wait_for_timeout(2800); print("rested", P.get_by_role("button",name="Put a log on").is_enabled())

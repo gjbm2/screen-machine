@@ -421,19 +421,24 @@ class Walk:
         self.say(site.showing(HEARTH, *FRONT) and fire == {s: site.screen(s).session["id"] for s in FRONT}
                  and len(site.stream.calls_of("PATCH")) == sent and site.svc.coordinator.s["mode"]["current"] == "fireside",
                  "the front room's fire is left alone")
-        day = tank.get_by_role("switch", name="Changes by time of day")
+        day = tank.get_by_role("button", name="Daylight: Changes by time of day")      # its Auto, on its row
         switch = cat[REEF]["settings"]["time"]["x-ui"]["switch"]
         own = cat[REEF]["settings"]["time"]["default"] == switch["on"]
-        self.say(await day.is_checked() == own, f"Changes by time of day is there, {'on' if own else 'off'} as the reef has it")
+        pressed = lambda: day.get_attribute("aria-pressed")
+        self.say(await pressed() == str(own).lower(), f"Daylight's Auto is there, {'on' if own else 'off'} as the reef has it")
         await self.fits(a, "with the Lab's Aquarium")
         await self.picture(a, "lab-aquarium")
         for on in (not own, own, False):
-            if await day.is_checked() != on:
+            if await pressed() != str(on).lower():
                 await day.click()
-                await self.check(f"turned {'on' if on else 'off'}: Daylight {'goes' if on else 'is there to set'}",
-                                 lambda: is_(params(tank), ["time"] if on else ["time", "daylight"]))
+                await self.check(f"turned {'on' if on else 'off'}: Daylight and Wind keep their rows",
+                                 lambda: is_(params(tank), ["daylight", "breeze"]))
                 await self.check("the reef is told", lambda: site.holds("time", switch["on" if on else "off"], LAB))
+        if await pressed() == "false":
+            await day.click()
+            await self.check("back on Auto", lambda: site.holds("time", switch["on"], LAB))
         dusk = await self.slide(tank, "daylight", 0.2)
+        await self.check("moving Daylight turns its Auto off", lambda: site.holds("time", switch["off"], LAB))
         await self.check("Daylight turned down reaches it", lambda: site.holds("daylight", dusk, LAB))
         await self.picture(a, "lab-daylight", tank)
 
