@@ -8,3 +8,7 @@ Right: the steep hang, the lit lure, the ball of the body nearly still. **The ca
 4. **The water is too light and too teal.** The film is near black, a trace of blue; the fish is lit by its own lure and what little falls from above. The dark is what makes the lure.
 5. The mouth: a real gape with uneven long teeth, moving a little.
 The next card: 15 s of one fish near the glass, in the dark, beside nothing else.
+
+## 24 Dec, 22:00: the sheet of shapes, looked at
+
+Excellent: the anglerfish beside its photographs, face and teeth above all; the gear of the sphere. Go on. Two things: the skin where the tail fin joins the body shows a ruled edge (first picture); and the gear in the windows must stay dim and low, so that the dark water is what one looks at.

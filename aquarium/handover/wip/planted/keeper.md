@@ -7,3 +7,7 @@ To correct next, the first one first:
 2. **The nose nods and the body leans when a fish sets off or stops.** A real discus keeps level.
 3. The side fins must be clear and read as a faint blur, not grey paddles: for the animals' stage.
 4. The model is dear: 80 s of both tanks took over 125 s of a busy processor. Move it onto the shared parts (`fins.py` has a discus; `aquarium/handover/platform/fins.md`, `life.md`, `base.md`), keep this file's figures as the ones to hold it to.
+
+## 24 Dec, 22:00: the sheet of shapes, looked at
+
+Good: roots, leaves and sand are the film's; the discus' outline and the eight bars are right. Go on. Worst first: (1) in the tank the fish look dim and flat, while in the film they are the brightest things there: the lamp must catch the flank with a pale sheen that moves as they turn, and the blue lines must glimmer; (2) the blue one's lines are too even, like a printed maze: vary their width, break them, let them run along the body on the back and into the fins; (3) tetras: the blue stripe should shine by itself at a distance, it is what one sees of them; there should be many more of them, together; (4) some living green, as in the film (a few sword plants or Anubias on the roots), so that it is not brown on brown; (5) the back wall shows a hard rectangle: soften it into dark.

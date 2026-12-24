@@ -14,3 +14,7 @@ The floor's net of light is excellent. **The water is too emerald:** the owner's
 ## 24 Dec, 20:20: the bubbles are ready in Unreal
 Drawn by the engine and good in motion; the air now leaves the whole bird (the owner's question). Yours to do, as you reach the engine's files: the few lines under "In Unreal" in `aquarium/handover/platform/bubbles.md`; `bubbles_coat.hlsl` in the bird's skin with `P * 65 / length`; run your world with the whole-body leak (it comes by itself, but nobody has run it with 28 birds). They cost 3.9 ms of the P4000 at 1280x720 for the test's 10 birds on a shared machine, a real share of a frame: only the birds that have just dived should have rows.
 In the first second after the surface real birds are thicker with bubbles below than ours: judge it on your own dive.
+
+## 24 Dec, 22:00: the sheet of shapes, looked at
+
+Good: one soft skin that holds in the sharpest turn, in the armpit and at the kick; the band pattern; the round windows. Go on to the world. Left for this stage only if quick: the pink of the face is one hard strip with an even edge (in the photographs it runs out softly round the bill and under the eye, and it differs from bird to bird); the bill lacks its hooked, ridged look close to; plumage under water should shine where the light meets it (silver on back and belly, as in the first and fourth photographs), which now looks dry.
