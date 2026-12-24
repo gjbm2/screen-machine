@@ -1,0 +1,115 @@
+diff -ru a/aquarium/service/config.py b/aquarium/service/config.py
+--- a/aquarium/service/config.py	2026-12-24 13:24:48.928867393 +0000
++++ b/aquarium/service/config.py	2026-12-24 13:25:06.018545125 +0000
+@@ -162,6 +162,15 @@
+ SLOTS = ("Live_a", "Live_b")                          # aquarium/tools/publish.py
+ 
+ 
++PROGRAM = Path("Program") / "Aquarium" / "Binaries" / "Win64" / "Aquarium.exe"     # in a slot: its cooked, stand-alone program (tools/slot_program.py)
++
++
++def program(proj: Path) -> Path | None:
++    """The slot's own program, or None: then the editor draws the slot, as it did before there was one."""
++    exe = proj / PROGRAM
++    return exe if exe.exists() else None
++
++
+ def _project(ws: Path) -> Path:
+     """The published slot, or the project that the tools build in when nothing has been published yet."""
+     pointer = ws / "unreal" / "live.txt"
+@@ -202,9 +211,10 @@
+         exe, proj = _paths()
+     except FileNotFoundError as e:
+         return str(e)
+-    for what, p in (("Unreal", exe), ("the project", proj / "Aquarium.uproject"),
+-                    ("the built plug-in", proj / "Plugins" / "SMAquarium" / "Binaries" / "Win64" / "UnrealEditor-SMAquarium.dll"),
+-                    ("the built scene", proj / "Content" / (EXHIBITS[exhibit].map.removeprefix("/Game/") + ".umap"))):
++    editor = () if program(proj) else (
++        ("Unreal", exe), ("the project", proj / "Aquarium.uproject"),
++        ("the built plug-in", proj / "Plugins" / "SMAquarium" / "Binaries" / "Win64" / "UnrealEditor-SMAquarium.dll"))
++    for what, p in (*editor, ("the built scene", proj / "Content" / (EXHIBITS[exhibit].map.removeprefix("/Game/") + ".umap"))):
+         if not p.exists():
+             return f"{what} is not there: {p}"
+     return None
+@@ -219,10 +229,13 @@
+     exe, proj = _paths()
+     logs = proj.parents[1] / "logs"
+     logs.mkdir(exist_ok=True)
+-    args = [str(exe), _win(proj / "Aquarium.uproject"), EXHIBITS[exhibit].map, "-game", "-RenderOffscreen", "-unattended",
+-            "-nosplash", "-nosound", "-NoVerifyGC", "-NoLiveCoding", "-NoP4", f"-AbsLog={_win(logs / 'aquarium.log')}",
+-            "-notraceserver", "-DDC=(ZenLocal)",  # the machine's cache only: opening the engine's own 1.7 GB file of shaders too takes 1 s
+-            "-AssetGatherAll=false",  # else every start reads the heads of 10,000 packages first: 2 s, or 20 to 35 when they are not in memory
++    own = program(proj)
++    editor = [] if own else [
++        "-game", "-NoVerifyGC", "-NoLiveCoding", "-NoP4",
++        "-DDC=(ZenLocal)",        # the machine's cache only: opening the engine's own 1.7 GB file of shaders too takes 1 s
++        "-AssetGatherAll=false"]  # else every start reads the heads of 10,000 packages first: 2 s, or 20 to 35 when they are not in memory
++    args = [*([str(own)] if own else [str(exe), _win(proj / "Aquarium.uproject")]), EXHIBITS[exhibit].map, *editor, "-RenderOffscreen", "-unattended",
++            "-nosplash", "-nosound", f"-AbsLog={_win(logs / 'aquarium.log')}", "-notraceserver",
+             f"-SMLink={link}", f"-SMRun={run}",
+             "-ExecCmds=DisableAllScreenMessages"]             # its red warnings (memory, shaders) would be on the TV
+     if opts.adapter is not None:
+diff -ru a/aquarium/service/supervisor.py b/aquarium/service/supervisor.py
+--- a/aquarium/service/supervisor.py	2026-12-24 13:24:48.908867767 +0000
++++ b/aquarium/service/supervisor.py	2026-12-24 13:25:06.018545125 +0000
+@@ -389,9 +389,9 @@
+         log.warning("the engine was not found on Windows: its priority is unchanged")
+ 
+ 
+-async def _windows(run: str, action: str, exe: str = "UnrealEditor-Cmd.exe") -> str:
+-    """Do something to our own Unreal, on Windows; its pid, or ""."""
+-    ps = (f"Get-CimInstance Win32_Process -Filter \"Name='{exe}'\" | "
++async def _windows(run: str, action: str) -> str:
++    """Do something to our own Unreal, on Windows, the slot's program or the editor; its pid, or ""."""
++    ps = (f"Get-CimInstance Win32_Process -Filter \"Name='Aquarium.exe' or Name='UnrealEditor-Cmd.exe'\" | "
+           f"Where-Object {{ $_.CommandLine -like '*-SMRun={run}*' }} | ForEach-Object {{ {action}; $_.ProcessId }}")
+     p = None
+     try:
+diff -ru a/aquarium/tools/publish.py b/aquarium/tools/publish.py
+--- a/aquarium/tools/publish.py	2026-12-24 13:24:48.928867393 +0000
++++ b/aquarium/tools/publish.py	2026-12-24 13:25:06.018545125 +0000
+@@ -19,7 +19,7 @@
+ import subprocess
+ 
+ from aquarium.service.config import EXHIBITS, SLOTS
+-from aquarium.tools import slot_lean
++from aquarium.tools import slot_lean, slot_program
+ from aquarium.tools.common import win, workspace
+ from aquarium.tools.unreal_jobs import LOCK
+ from aquarium.tools.unreal_run import proj_dir
+@@ -61,11 +61,14 @@
+     ap.add_argument("--back", action="store_true")
+     ap.add_argument("--only", nargs="+", metavar="PATH", help="files and folders of the project; the rest stays as it is live")
+     ap.add_argument("--no-restart", action="store_true")
++    ap.add_argument("--editor", action="store_true", help="do not make the slot's own program (3 minutes): the editor draws it, and starts slower")
+     a = ap.parse_args()
+     root = workspace() / "unreal"
+     pointer = root / "live.txt"
+     now = pointer.read_text().strip() if pointer.exists() else SLOTS[1]
+     slot = root / next(s for s in SLOTS if s != now)
++    if not a.back:
++        shutil.rmtree(slot / "Program", ignore_errors=True)   # it was made from what the slot held before
+     if a.back:
+         if not (slot / "Aquarium.uproject").exists():
+             raise SystemExit("there is no earlier slot to go back to")
+@@ -82,6 +85,8 @@
+         mirror(built if built.is_dir() else workspace() / "scene", slot / "scene", *SCENE)
+     if not a.back:
+         slot_lean.apply(slot)                                 # it only draws: without the editor's 317 plug-ins it starts 8 s sooner
++        if not a.editor:
++            slot_program.make(slot)                           # ends here, with nothing changed for the screens, when it cannot be made
+     pointer.write_text(slot.name + "\n")
+     print(f"live is now {slot.name}")
+     if not a.no_restart:
+diff -ru a/aquarium/tools/soak.py b/aquarium/tools/soak.py
+--- a/aquarium/tools/soak.py	2026-12-24 13:24:48.918867582 +0000
++++ b/aquarium/tools/soak.py	2026-12-24 13:25:06.018545125 +0000
+@@ -172,7 +172,7 @@
+ def windows_memory(run: str, pid: int | None) -> dict | None:
+     """Unreal's memory, in MB. The status has the pid of WSL's stand-in for it, so on Windows it is found by its -SMRun value
+     (as service/supervisor.py does), once: later calls pass its own pid."""
+-    find = str(pid) if pid else ("(Get-CimInstance Win32_Process -Filter \"Name='UnrealEditor-Cmd.exe'\" | Where-Object { "
++    find = str(pid) if pid else ("(Get-CimInstance Win32_Process -Filter \"Name='Aquarium.exe' or Name='UnrealEditor-Cmd.exe'\" | Where-Object { "
+                                  f"$_.CommandLine -like '*-SMRun={run}*' }} | Select-Object -First 1).ProcessId")
+     ps = (f"$ErrorActionPreference = 'Stop'; $i = {find}; $p = Get-Process -Id $i; $g = @(); "
+           "foreach ($c in 'Dedicated', 'Shared') { try { $g += ((Get-Counter \"\\GPU Process Memory(pid_${i}_*)\\$c Usage\")."

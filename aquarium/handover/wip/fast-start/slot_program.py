@@ -1,6 +1,6 @@
 """Make a slot's stand-alone program: our plug-in, the engine and the slot's own content, cooked, with nothing of the editor.
 
-    ~/.venvs/sm-aquarium/bin/python aquarium/handover/wip/fast-start/slot_program.py <slot folder> [--to <folder>] [--no-sync]
+    ~/.venvs/sm-aquarium/bin/python <this file> <slot folder> [--to <folder>] [--no-sync]        (publish.py calls make())
 
 It works in a project of its own (<workspace>/unreal/FastCook): the slot's Content, Config and plug-in are mirrored there, the program is built
 again when the plug-in's source has changed, what has changed is cooked (Zen remembers the rest), and the result is staged as one container.
@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -18,9 +19,13 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE.parents[3]), str(HERE)]
+sys.path[:0] = [str(next(p for p in HERE.parents if (p / "smconfig").is_dir()))]
 
-import slot_lean  # noqa: E402
+try:
+    from aquarium.tools import slot_lean  # noqa: E402
+except ImportError:                                          # not applied yet: the one beside this file
+    sys.path.insert(1, str(HERE))
+    import slot_lean  # noqa: E402
 from aquarium.tools.common import AQ, host_tool, win, workspace  # noqa: E402
 from aquarium.tools.unreal_build import files  # noqa: E402
 
@@ -43,7 +48,8 @@ GAME_INI = """[/Script/EngineSettings.GeneralProjectSettings]
 ProjectID=5B7F0C2E4D1A4E6F9A3C8D2E1F604B71
 ProjectName=Aquarium
 
-; everything of ours is named by path at run time (species, their _v1 looks, parameter collections, levels), so the whole folder is cooked
+; everything of ours is named by path at run time (species, their _v1 looks, parameter collections, levels), so the whole folder is cooked.
+; That setting leaves levels out: each is named below (sync adds them), or the program ends by itself when it is asked for one
 [/Script/UnrealEd.ProjectPackagingSettings]
 +DirectoriesToAlwaysCook=(Path="/Game/Aquarium")
 bCookMapsOnly=False
@@ -52,10 +58,15 @@ IncludeCrashReporter=False
 """
 
 
+def levels(content: Path) -> list[str]:
+    return sorted(f.relative_to(content).as_posix() for f in (content / "Aquarium").rglob("*.umap"))
+
+
 def job(name: str, command: str) -> tuple[int, str]:
     t0 = time.time()
     log = PROJECT / f"{name}.log"
-    code = subprocess.run([str(HERE / "win_job.sh"), str(log), "6", command]).returncode
+    env = {**os.environ, "UE_SDKS_ROOT": win(workspace() / "toolchain" / "AutoSDK")}
+    code = subprocess.run([str(HERE / "win_job.sh"), str(log), "6", command], env=env).returncode
     print(f"{name}: exit {code}, {time.time() - t0:.0f} s", flush=True)
     return code, log.read_text(errors="replace")
 
@@ -103,12 +114,46 @@ def sync(slot: Path) -> None:
     slot_lean.apply(tmp)
     with (tmp / "Config" / "DefaultEngine.ini").open("a") as f:
         f.write(ENGINE_INI)
-    (tmp / "Config" / "DefaultGame.ini").write_text(GAME_INI)
+    (tmp / "Config" / "DefaultGame.ini").write_text(GAME_INI + "".join(f'+MapsToCook=(FilePath="/Game/{x[:-5]}")\n' for x in levels(slot / "Content")))
     for f in [tmp / "Aquarium.uproject", *(tmp / "Config").iterdir()]:
         write(PROJECT / f.relative_to(tmp), f.read_text())
     for f in (PROJECT / "Config").iterdir():
         if not (tmp / "Config" / f.name).exists():
             f.unlink()
+
+
+def make(slot: Path, to: Path | None = None, copy: bool = True) -> Path:
+    """The slot's program, in <slot>/Program. SystemExit when any part of it failed: then nothing is left there."""
+    to, t0 = to or slot / "Program", time.time()
+    done = PROJECT / "Staged" / "Windows"
+    if to.resolve() != done.resolve():
+        shutil.rmtree(to, ignore_errors=True)                  # never an older program beside newer content
+    if copy:
+        sync(slot)
+        print(f"copied from {slot.name}, {time.time() - t0:.0f} s", flush=True)
+    engine, project = win(host_tool("unreal_engine")), win(PROJECT / "Aquarium.uproject")
+    failed, _ = job("build", f"& '{engine}\\Engine\\Build\\BatchFiles\\Build.bat' Aquarium Win64 Development '-Project={project}' -WaitMutex -NoHotReload -MaxParallelActions=3")
+    if failed:
+        sys.exit(f"the program did not build: {PROJECT / 'build.log'}")
+    _, log = job("cook", f"& '{engine}\\Engine\\Binaries\\Win64\\UnrealEditor-Cmd.exe' '{project}' -run=cook -targetplatform=Windows -unattended -nop4 -nosplash -nosound "
+                         "-notraceserver -cookincremental -stdout")
+    bad = [x for x in re.findall(r"^.*(?:Error: |Failed to compile Material).*$", log, re.M) if not HARMLESS.search(x)]
+    if "LogCook: Display: Done!" not in log or bad:
+        sys.exit("the cook failed:\n   " + "\n   ".join(x[:240] for x in bad[:12]))
+    print(*re.findall(r"Packages Cooked: .*", log)[:1])
+    failed, _ = job("stage", f"& '{engine}\\Engine\\Build\\BatchFiles\\RunUAT.bat' BuildCookRun '-project={project}' -target=Aquarium -platform=Win64 -clientconfig=Development -nop4 "
+                             f"-unattended -utf8output -skipbuild -skipbuildeditor -skipcook -stage -pak -iostore -nodebuginfo '-stagingdirectory={win(PROJECT)}\\Staged'")
+    if failed or not (done / EXE).exists() or not list((done / PAKS).glob("*.ucas")):
+        sys.exit(f"staging failed: {PROJECT / 'stage.log'}")
+    staged = (done / "Manifest_UFSFiles_Win64.txt").read_text(errors="replace")
+    missing = [x for x in levels(PROJECT / "Content") if f"Content/{x}\t" not in staged]
+    if missing:
+        sys.exit(f"levels that did not get into the program: {', '.join(missing)}")
+    if to.resolve() != done.resolve():
+        to.mkdir(exist_ok=True)
+        mirror(done, to)
+    print(f"{to}: {sum(f.stat().st_size for f in to.rglob('*') if f.is_file()) / 1e9:.2f} GB, {time.time() - t0:.0f} s in all")
+    return to
 
 
 def main() -> None:
@@ -117,31 +162,7 @@ def main() -> None:
     ap.add_argument("--to", type=Path, help="default: <slot>/Program")
     ap.add_argument("--no-sync", action="store_true", help="take the cooking project as it is")
     a = ap.parse_args()
-    to, t0 = a.to or a.slot / "Program", time.time()
-    engine, project = win(host_tool("unreal_engine")), win(PROJECT / "Aquarium.uproject") if (PROJECT / "Aquarium.uproject").exists() else win(PROJECT) + "\\Aquarium.uproject"
-    if not a.no_sync:
-        sync(a.slot)
-        print(f"copied from {a.slot.name}, {time.time() - t0:.0f} s", flush=True)
-    bad, _ = job("build", f"& '{engine}\\Engine\\Build\\BatchFiles\\Build.bat' Aquarium Win64 Development '-Project={project}' -WaitMutex -NoHotReload -MaxParallelActions=3")
-    if bad:
-        sys.exit(f"the program did not build: {PROJECT / 'build.log'}")
-    _, log = job("cook", f"& '{engine}\\Engine\\Binaries\\Win64\\UnrealEditor-Cmd.exe' '{project}' -run=cook -targetplatform=Windows -unattended -nop4 -nosplash -nosound "
-                            "-notraceserver -cookincremental -stdout")
-    bad = [x for x in re.findall(r"^.*(?:Error: |Failed to compile Material).*$", log, re.M) if not HARMLESS.search(x)]
-    count = re.findall(r"Cooked packages (\d+) Packages Remain (\d+)", log)
-    if "LogCook: Display: Done!" not in log or bad:
-        sys.exit("the cook failed:\n   " + "\n   ".join(x[:240] for x in bad[:12]))
-    print("cooked", *(re.findall(r"LogCook: Display: (?:.*Incremental.*skipped.*|Peak Used.*|Packages Cooked:.*)", log)[:4] or count[-1:]))
-    failed, _ = job("stage", f"& '{engine}\\Engine\\Build\\BatchFiles\\RunUAT.bat' BuildCookRun '-project={project}' -target=Aquarium -platform=Win64 -clientconfig=Development -nop4 "
-                             f"-unattended -utf8output -skipbuild -skipbuildeditor -skipcook -stage -pak -iostore -nodebuginfo '-stagingdirectory={win(PROJECT)}\\Staged'")
-    done = PROJECT / "Staged" / "Windows"
-    if failed or not (done / EXE).exists() or not list((done / PAKS).glob("*.ucas")):
-        sys.exit(f"staging failed: {PROJECT / 'stage.log'}")
-    if to.resolve() != done.resolve():
-        to.mkdir(exist_ok=True)
-        mirror(done, to)
-    (to / "made.json").write_text(json.dumps({"from": a.slot.name, "at": time.strftime("%F %T")}) + "\n")
-    print(f"{to}: {sum(f.stat().st_size for f in to.rglob('*') if f.is_file()) / 1e9:.2f} GB, {time.time() - t0:.0f} s in all")
+    make(a.slot, a.to, not a.no_sync)
 
 
 if __name__ == "__main__":

@@ -42,3 +42,6 @@ Project: `C:\Users\Greg\sm-aquarium\unreal\FastCook` (Live_b's content, the repo
 - `Failed to create pipeline state` 24 times at the start on the P4000: the program prepares every global shader, this old card refuses some. Variant `cooked_quiet` leaves that out (`r.PSOPrecache.GlobalShaders=0`).
 - From 11:21 the PC is unwell: Windows starts nothing for minutes (11:21 to 11:30, 12:25 to 12:33), the RTX 4060's driver was reset at 11:29:27, wsl.exe 17264 (VS Code's) spins on 8 processors. Starts of both kinds then take 5 to 59 s and some lose
   a frame for over 10 s and end. Told to the lead. Timings from then on count only against runs taken in turns with them.
+- 14:06: the big tank could not be opened: "always cook" folders leave levels out, only the default one (Reef) was packed, and the program then ends by itself (exit 0). `slot_program.py` now names every level of the slot (`+MapsToCook`) and stops when one is not in the result. Tested: the big tank starts, 11.2 s to the picture on a full PC, 60 frames a second.
+- Patches: `lead.patch` first, then `cooked.patch` (config.command() starts `<slot>/Program/.../Aquarium.exe` when the slot has one, else the editor; publish.py makes it, `--editor` leaves it out). Tests on a patched copy: 115 pass; the one that failed wants a stream_service file that my copy did not have.
+- Never run on the RTX 4060.
