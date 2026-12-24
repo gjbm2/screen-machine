@@ -218,25 +218,30 @@ class World:
 
     def _give_way(self, dt: float) -> None:
         """An animal that is only going round finds free water: of the heights it may take, the one that is clearest of every animal of a higher rank
-        within reach (the nearer and the faster they close, the further that reach), a little in favour of where it is and where it likes to be. Once
-        alongside one of them it never crosses that one's level. Mantas and the turtle also turn aside from the nearest; alone, each drifts back to
+        within reach (the nearer and the faster they close, the further that reach), a little in favour of where it is and where it likes to be. It
+        reckons with where each will be when they meet (one that is off its own level is on its way back to it: a manta comes down from its loop),
+        and takes no height that it cannot reach by then. Once alongside one of them it never crosses that one's level. Mantas and the turtle also turn aside from the nearest; alone, each drifts back to
         its own level."""
         for i, a in enumerate(self.animals):
             band = self.kind[i].get("levels")
             if not band or a.do != a.idle:
                 continue
-            near, most, aside = [], 0.0, 0.0
+            near, most, aside, soonest = [], 0.0, 0.0, 12.0
             for o in self.animals:
                 if o is a or o.rank <= a.rank:
                     continue
                 gap, drift = (o.pos - a.pos)[[0, 2]], (-o.A[:, 2] * o.speed + a.A[:, 2] * a.speed)[[0, 2]]
                 far = max(float(np.hypot(*gap)), .1)
-                reach = .6 * (o.span + a.span) + 1.0 + 8.0 * max(-(gap @ drift) / far, 0.0)
+                closing = max(-(gap @ drift) / far, 0.0)
+                reach = .6 * (o.span + a.span) + 1.0 + 8.0 * closing
                 if far >= reach:
                     continue
                 dy = a.pos[1] - o.pos[1]
                 side = np.sign(dy) if far < .6 * (o.span + a.span) + 1.0 and abs(dy) >= .3 else 0.0      # alongside: it keeps this side
-                near.append((o.pos[1], o.thick + a.thick + .25, side))
+                soon = min(far / max(closing, .05), 12.0)        # seconds until they meet
+                then = o.pos[1] + float(np.clip(getattr(o, "level", o.pos[1]) - o.pos[1], -.25 * soon, .25 * soon))
+                near.append((o.pos[1], then, o.thick + a.thick + .25, side))
+                soonest = min(soonest, soon)
                 if 1 - far / reach > most:
                     most = 1 - far / reach
                     right = gap @ a.A[[0, 2], 0]                  # the other is on this side of it: it turns to the other side
@@ -246,12 +251,13 @@ class World:
             if near:
                 ys = np.arange(band[0], band[1] + .01, .1)
                 clear = np.full(len(ys), 9.0)
-                for oy, need, side in near:
-                    c = np.minimum(np.abs(ys - oy) / need, 1.5)
+                for oy, then, need, side in near:
+                    c = np.minimum(np.maximum(np.maximum(min(oy, then) - ys, ys - max(oy, then)), 0.0) / need, 1.5)
                     if side:
                         c = np.where(np.sign(ys - oy) == side, c, -1.0)
                     clear = np.minimum(clear, c)
-                a.level = float(ys[np.argmax(clear - .05 * np.abs(ys - self.home[i]) - .08 * np.abs(ys - a.pos[1]))])
+                late = np.maximum(np.abs(ys - a.pos[1]) - .18 * soonest - .2, 0.0)       # further than it can climb or sink before they meet
+                a.level = float(ys[np.argmax(clear - .05 * np.abs(ys - self.home[i]) - .08 * np.abs(ys - a.pos[1]) - late)])
             else:
                 a.level += float(np.clip(self.home[i] - a.level, -.1 * dt, .1 * dt))
             if hasattr(a, "dodge") and not getattr(a, "sees_others", False):
