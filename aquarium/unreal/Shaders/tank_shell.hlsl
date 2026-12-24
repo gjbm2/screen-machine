@@ -1,22 +1,23 @@
 // The tank shell's own water and lamps, shared by its materials (tank_shell_*.hlsl). Capitals between at-signs are filled in by
 // aq_tank_shell.py from the record that aquarium/tools/tank_shell_export.py writes; the float4 inputs are one enclosure's settings, given
 // to a material instance for each enclosure (the same names in every material):
-//   Org   the shell's origin in Unreal's world, cm              Box   inside width, height, depth, water level (m)
-//   Bed   substrate at the front, at the back, ruffle, flow      Wet   what a metre of water takes (rgb), -
-//   Veil  the water's own lit colour (rgb), the dripper's period Room  wall lightness, the room's light, -, the water's own light
-//   Mist  the nozzle x, z, a drop's height (m), -                Mark  stain, meniscus, the glass's thickness (m), -
-//   Lamp0..3  a lamp's underside: x, y, z (m), power             Src0..3  what glows: along, across (m), half the row's length, makes a net
-//   Col0..3   its colour
-// The shell's frame, metres: x to the viewer's right, y up, z towards the viewer; the origin is the middle of the inside of the front glass
-// on the inside floor. Under the waterline the picture is drawn nearer the glass by 1 / TS_K: `drawn` is where a point is in the picture,
-// `place` where it really is. The waves are aquarium/service/world/tank_shell.py's table, the same numbers.
+//   Org   the shell's origin in Unreal's world, cm              Box   the front glass's width and height, the depth, the water's level (m)
+//   Bed   substrate at the front, at the back, ruffle, flow      Wet   what a metre of water takes (rgb), the waves' change from end to end
+//   Veil  light a metre of water throws to the eye (rgb), the dripper's period     Ends  left and right end a mirror (1) or not, air in the picture, the lamps' light on the water together
+//   Mist  the dripper x, z, a drop's height (m), the lamps' light in the air             Mark  stain, meniscus (m), -, -
+//   Lamp0..3  a lamp: x, height above the water, z (m), power    Src0..3  what glows: along, across (m), half the row's length, makes a net
+//   Col0..3   its colour, the sine of its cone
+// The shell's frame, metres: x to the viewer's right, y up, z towards the viewer; the origin is the middle of the picture's bottom edge, on
+// the front glass, which is the TV's pane. Under the water the picture is drawn nearer the glass by 1 / TS_K: `drawn` is where a point is in
+// the picture, `place` where it really is. The waves are aquarium/service/world/tank_shell.py's table, the same numbers.
 struct TANKSHELL {
-	float3 Org; float4 Box, Bed, Wet, Veil, Room, Mist, Mark; float4 L[4], S[4], C[4]; float T;
+	float3 Org; float4 Box, Bed, Wet, Veil, Ends, Mist, Mark; float4 L[4], S[4], C[4]; float T;
 
 	float3 dir(float3 d) { return float3(d.y, d.z, -d.x); }                 // a direction of Unreal's, as the shell's
 	float3 undir(float3 d) { return float3(-d.z, d.x, d.y); }
 	float3 drawn(float3 wp) { return dir((wp - Org) * 0.01); }
-	bool wet(float3 q) { return q.y < Box.w && q.z < 0.0 && abs(q.x) < Box.x * 0.5 + 0.03; }
+	float3 undrawn(float3 q) { return Org + undir(q) * 100.0; }
+	bool wet(float3 q) { return q.y < Box.w && q.z < 0.0; }
 	float3 place(float3 wp) { float3 q = drawn(wp); if (wet(q)) q.z *= @TS_K@; return q; }
 
 	// The waves at q = (x, z): height y, slopes g, second slopes h (xx, xz, zz). B: how far a lamp smears its net along and across (0: not at all)
@@ -26,6 +27,10 @@ struct TANKSHELL {
 #define W(kx, kz, a, w, ph) { float kf = (kx) * fx; float f = (a) * amp * exp(-(kf * kf * B.x * B.x + (kz) * (kz) * B.y * B.y) / 24.0); float p = kf * q.x + (kz) * q.y - (w) * T + (ph); float cs = cos(p), sn = sin(p); y += f * cs; g -= float2(kf, kz) * (f * sn); h -= float3(kf * kf, kf * (kz), (kz) * (kz)) * (f * cs); }
 @TS_WAVES@
 #undef W
+		float d = Wet.w, e = 1.0 + d * q.x;                                  // livelier at the filter's end
+		h = e * h + float3(2.0 * d * g.x, d * g.y, 0.0);
+		g = e * g + float2(d * y, 0.0);
+		y *= e;
 	}
 
 	// A dripper's rings: each drop a packet of short crests that runs out, spreads and dies; it also comes back off the front glass
@@ -68,7 +73,7 @@ struct TANKSHELL {
 	// much that map stretches. The lamp's size smears the net (Src: along, across)
 	float caustic(int j, float3 p) {
 		float depth = max(Box.w - p.y, 0.0);
-		float up = @TS_N@ * max(L[j].y - Box.w, 0.03);
+		float up = @TS_N@ * max(L[j].y, 0.03);
 		float share = depth / (depth + up);
 		float2 q = p.xz + (L[j].xz - p.xz) * share;
 		float lean = depth * (1.0 - 1.0 / @TS_N@) * (1.0 - share);
@@ -80,89 +85,35 @@ struct TANKSHELL {
 		return 1.0 / sqrt(det * det + 0.06);
 	}
 
-	// How bright a cut edge of the glass is at p: the panes carry the lamps' light to their edges, bright under a lamp, fading along the rim
-	// and down the corners (tank_shell.py, edge_light: the same sum)
-	float edge(float3 p) {
-		float e = 0.0, lit = 0.0;
-		for (int j = 0; j < 4; j++) {
-			if (L[j].w <= 0.0) continue;
-			lit += L[j].w;
-			for (int i = 0; i < 5; i++) {
-				float3 l = float3(L[j].x + S[j].z * (0.4 * i - 0.8), L[j].y, L[j].z) - p;
-				e += L[j].w * 0.2 / max(dot(l, l), 0.02);
-			}
-		}
-		return min(@TS_EDGE_FLOOR@ * min(lit, 1.5) + @TS_EDGE_GAIN@ * e, 1.2);
+	// How much of a lamp's light runs this steeply (sn: the sine of its angle from straight down, in the air): its cone, with a soft edge.
+	// Under water sn is 1.333 times the sine there, so no light runs flatter than 48.6 degrees, whatever the lamp
+	float cone(int j, float sn) {
+		float soft = @TS_SOFT@ - (@TS_SOFT@ - 0.2) * saturate((C[j].w - 0.8) / 0.2);		// a spot fades from its middle out, an open bar only near its edge
+		float c = saturate((1.0 - sn / C[j].w) / soft);
+		return c * c * (3.0 - 2.0 * c);
 	}
 
-	// The lit tank's light, out of its front glass, on a dry point in front of it that faces up (the stand's top): the lit glass as a lit
-	// wall seen from its foot (tank_shell.py, spill). Mark.z is the glass's thickness
-	float spill(float3 p, float3 n) {
-		float b = Box.w - p.y;
-		if (p.z <= 0.0 || n.y <= 0.5 || b <= 0.0) return 0.0;
-		float dz = max(p.z - Mark.z, 0.001), a = max(-p.y, 0.0);
-		float f = 0.5 * (dz / sqrt(dz * dz + a * a) - dz / sqrt(dz * dz + b * b));
-		float side = saturate(0.5 + 0.5 * (0.5 * Box.x - abs(p.x)) / (dz + 0.02));
-		return @TS_SPILL@ * f * side * (L[0].w + L[1].w + L[2].w + L[3].w);
-	}
-
-	// The lamps' light on a dry point p facing n: each lamp a row of five points that shine mostly down, and the lit water as a dim lamp
-	// shining up. Without the room's own light. In front of the front glass and under the waterline the lamp's own light is none: from
-	// inside the water the glass is a mirror for light that steep; what gets out there is `spill`
-	float3 air(float3 p, float3 n) {
-		float3 e = 0;
-		bool front = p.z > 0.0 && p.y < Box.w;
-		for (int j = 0; j < 4; j++) {
-			if (L[j].w <= 0.0) continue;
-			float s = 0.0, u = 0.0;
-			for (int i = 0; i < 5; i++) {
-				float3 l = float3(L[j].x + S[j].z * (0.4 * i - 0.8), L[j].y, L[j].z) - p;
-				float r2 = dot(l, l);
-				l /= sqrt(r2);
-				s += (0.9 * saturate(l.y) + 0.1) * saturate(dot(n, l)) / max(r2, 0.02);
-				l = float3(Box.x * (0.2 * i - 0.4), Box.w, -0.5 * Box.z) - p;
-				r2 = dot(l, l);
-				l /= sqrt(r2);
-				u += saturate(-l.y) * saturate(dot(n, l)) / max(r2, 0.02);
-			}
-			e += C[j].rgb * (L[j].w * 0.06 * ((front ? 0.0 : s) + 0.45 * u));
-		}
-		return e + spill(p, n);
-	}
-
-	// The same on a point under water: the lamp stands 1.333 times higher seen from below and is 1.78 times as strong, the front glass
-	// throws its light back (with the lamp's net in it, mirrored), and (net > 0.5) a lamp that makes a net ripples
-	float3 water(float3 p, float3 n, float net) {
+	// The lamps' light that passes a true place p under water, times each one's colour (a white card held up to it would show it): for the
+	// haze. A long lamp is summed along its length by the formula for a line, so that a bar gives one even sheet of light; its cone and its
+	// slant are those of its nearest point. The same as tank_shell_motion.passing
+	float3 passing(float3 p) {
 		float3 e = 0;
 		for (int j = 0; j < 4; j++) {
 			if (L[j].w <= 0.0) continue;
-			float s = 0.0, m = 0.0, vy = Box.w + @TS_N@ * (L[j].y - Box.w);
-			for (int i = 0; i < 5; i++) {
-				float3 l = float3(L[j].x + S[j].z * (0.4 * i - 0.8), vy, L[j].z) - p;
-				float r2 = dot(l, l);
-				l /= sqrt(r2);
-				s += (0.9 * saturate(l.y) + 0.1) * saturate(dot(n, l)) / max(r2, 0.02);
-				l = float3(L[j].x + S[j].z * (0.4 * i - 0.8), vy, -L[j].z) - p;
-				r2 = dot(l, l);
-				l /= sqrt(r2);
-				m += (0.9 * saturate(l.y) + 0.1) * saturate(dot(n, l)) / max(r2, 0.02);
-			}
-			float c = 1.0, cm = 1.0;
-			if (net > 0.5 && S[j].w > 0.5) { c = caustic(j, p); cm = caustic(j, float3(p.x, p.y, -p.z)); }   // the light off the front glass came through the same surface
-			e += C[j].rgb * (L[j].w * 0.06 * 1.777 * (s * c + 0.6 * m * cm));
+			float a = S[j].z;
+			float3 l = float3(L[j].x + clamp(p.x - L[j].x, -a, a), Box.w + @TS_N@ * L[j].y, L[j].z) - p;
+			float h = sqrt(l.y * l.y + l.z * l.z), r2 = dot(l, l);
+			float up = l.y / sqrt(r2);
+			if (up <= 0.0) continue;
+			float s = a > 0.02 ? (atan((L[j].x + a - p.x) / h) - atan((L[j].x - a - p.x) / h)) / (2.0 * a * h) : 1.0 / r2;
+			s = min(s, 50.0) * (0.9 * up + 0.1) * cone(j, @TS_N@ * sqrt(max(1.0 - up * up, 0.0)));
+			e += C[j].rgb * (s * L[j].w * @TS_CARD@ * 1.776889);
 		}
 		return e;
 	}
-
-	// Metres of true water on the eye's line between the front glass and a drawn point (both in the shell's frame as drawn)
-	float path(float3 q, float3 eye) {
-		float3 v = eye - q;
-		float s = saturate(-q.z / max(v.z, 1e-4));
-		return s * length(float3(v.x, v.y, v.z * @TS_K@));
-	}
 };
 TANKSHELL ts;
-ts.Org = Org.xyz; ts.Box = Box; ts.Bed = Bed; ts.Wet = Wet; ts.Veil = Veil; ts.Room = Room; ts.Mist = Mist; ts.Mark = Mark; ts.T = Time;
+ts.Org = Org.xyz; ts.Box = Box; ts.Bed = Bed; ts.Wet = Wet; ts.Veil = Veil; ts.Ends = Ends; ts.Mist = Mist; ts.Mark = Mark; ts.T = Time;
 ts.L[0] = Lamp0; ts.L[1] = Lamp1; ts.L[2] = Lamp2; ts.L[3] = Lamp3;
 ts.S[0] = Src0; ts.S[1] = Src1; ts.S[2] = Src2; ts.S[3] = Src3;
 ts.C[0] = Col0; ts.C[1] = Col1; ts.C[2] = Col2; ts.C[3] = Col3;

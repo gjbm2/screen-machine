@@ -1,17 +1,24 @@
-// A lamp's light function: the engine's lamp stands where the lamp is and lights what is dry as it is. Under the water the light should fall
-// off from the lamp as it stands seen from below (1.333 times as high, 1.78 times as strong), and it ripples: this puts both in, and keeps
-// the lamp's light inside the tank (outside, the shell paints the lamp's spill itself). Carried at 1 / TS_GAIN, being clamped to 0..1.
-// Which: the lamp's number; whether it is the lamp itself (1) or its light thrown back by the front glass (0: it stands in front of the glass, and carries the lamp's net mirrored).
-// Inputs: WP, Which, Time, Level, and the shell's.
+// A lamp's light function. The shell gives the engine two or three lamps for each of its own (Which.y):
+//   0 the lamp where it is, for what stands in the air (only where the picture has air in it)
+//   1 the lamp as it stands seen from under the water, 1.333 times as high and drawn nearer the glass like everything there: for what is wet
+//   2 the same mirrored in the front glass: its light thrown back by the pane, which lights the fronts of things
+// The engine's fall-off is by the drawn distance; this puts in the true one, the lamp's cone, the 1.777 times that a lamp gains under water,
+// and the net of light (the light off the front glass came through the same surface, so it carries the net too, mirrored). Carried at
+// 1 / TS_GAIN, being clamped to 0..1.
+// Inputs: WP, Which (the lamp's number, which of the three), Time, Level, and the shell's.
 float3 p = ts.place(WP);
-if (abs(p.x) > 0.5 * ts.Box.x + 0.005 || p.y < -0.005 || p.y > ts.Box.y + 0.6 || p.z > 0.005 || p.z < -ts.Box.z - 0.005) return float3(0, 0, 0);
+if (abs(p.x) > 0.5 * ts.Box.x + 0.05 || p.z > 0.005 || p.z < -ts.Box.z - 0.03) return float3(0, 0, 0);
 int j = int(Which.x + 0.5);
-float v = 1.0;
-if (p.y < ts.Box.w) {
-	float3 a = ts.L[j].xyz;
-	if (Which.y < 0.5) a.z = -a.z;
-	float3 t = a - p, u = float3(a.x, ts.Box.w + @TS_N@ * (a.y - ts.Box.w), a.z) - p;
-	v = 1.777 * dot(t, t) / dot(u, u);
-	if (ts.S[j].w > 0.5) v *= ts.caustic(j, Which.y > 0.5 ? p : float3(p.x, p.y, -p.z));
+bool under = p.y < ts.Box.w;
+if (under != (Which.y > 0.5)) return float3(0, 0, 0);
+float side = Which.y > 1.5 ? -1.0 : 1.0;
+float across = clamp(p.x - ts.L[j].x, -ts.S[j].z, ts.S[j].z);             // the nearest of a long lamp to this point: its cone is taken from there
+float3 l = float3(ts.L[j].x + across, ts.Box.w + ts.L[j].y * (under ? @TS_N@ : 1.0), ts.L[j].z * side) - p;
+float r2 = dot(l, l), sn = sqrt(max(1.0 - l.y * l.y / r2, 0.0));
+float v = ts.cone(j, under ? @TS_N@ * sn : sn);
+if (under) {
+	float3 d = float3(l.xy, l.z / @TS_K@);                                 // the same line as drawn
+	v *= 1.776889 * dot(d, d) / r2;
+	if (ts.S[j].w > 0.5) v *= ts.caustic(j, float3(p.xy, p.z * side));
 }
 return saturate(v * Level / @TS_GAIN@).xxx;

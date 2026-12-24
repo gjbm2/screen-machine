@@ -1,19 +1,21 @@
-"""The tank shell in Unreal: the glass tank that five views stand in (aquarium/handover/tank-shell.md, "For the views").
+"""The tank shell in Unreal: the inside of a tank whose front glass is the TV, for five views (aquarium/handover/tank-shell.md, "For the views").
 
 A view's level module calls it, once for each TV:
 
     import aq_tank_shell
     rec = aq_tank_shell.record("cichlid")                 # <workspace>/assets/cichlid/tank_shell.json, written by aquarium/tools/tank_shell_export.py
-    made = aq_tank_shell.shell(rec, "south-screen", st)   # one enclosure behind that TV: glass, rim, lamps, walls, bed, waterline, surface, wall, stand
+    made = aq_tank_shell.shell(rec, "south-screen", st)   # what is behind that TV's glass: end walls, back wall, bed, the surface from below, the water, the lamps' light
 
 and, in each of its own materials for things under water, adds `aq_tank_shell.squash(g, rec, moved)` to the world position offset.
 
+The front glass is the TV's pane, corner to corner, and nothing is in front of it or beside it. A lamp is a light and is never seen.
+
 Nothing here runs unless it is called. It never touches the reef's level, materials or collection, nor a view's own. The shell's materials
-are five, built once for every view (`materials()`), under /Game/Aquarium/TankShell; an enclosure is an instance of each with its own numbers,
-kept in the view's own folder. The geometry is the engine's own cube, cylinder and plane, instanced: nothing is imported.
+are six, built once for every view (`materials()`), under /Game/Aquarium/TankShell; an enclosure is an instance of each with its own numbers,
+kept in the view's own folder. The geometry is the engine's own cube, ball and plane, instanced: nothing is imported.
 
   bring(only)            nothing to import: it says so (the still driver calls it)
-  materials(only)        solid mirror line water lamp, and the collection MPC_TankShell (Lamp: 0..1, every lamp's level)
+  materials(only)        solid mirror line water haze lamp, and the collection MPC_TankShell (Lamp: 0..1, every lamp's level)
   shell(rec, screen, st) one enclosure into the open level
   level(screen, which)   the shell's own level /Game/Aquarium/TankShell/TankShell: both enclosures, grey stand-ins, that TV's camera
   still(out, w, h)       Movie Render Queue, one picture; writes done.txt
@@ -29,12 +31,12 @@ import aq_lib
 from aq_lib import PROJECT, ROOT, WORK, Graph, eal, log, mel, save, setp, tools
 from aq_quality import QUALITY
 
-OWN = ROOT + "/TankShell"           # the shell's five materials and its collection: shared by every tank view, built only here
+OWN = ROOT + "/TankShell"           # the shell's six materials and its collection: shared by every tank view, built only here
 LEVEL = OWN + "/TankShell"          # the shell's own test level
 SEQ = "Seq_TankShell"
 SM = unreal.MaterialShadingModel
-PARAMS = ("Org", "Box", "Bed", "Wet", "Veil", "Room", "Mist", "Mark", "Lamp0", "Lamp1", "Lamp2", "Lamp3", "Src0", "Src1", "Src2", "Src3", "Col0", "Col1", "Col2", "Col3")
-MATERIALS = {"solid": "M_TankShellSolid", "mirror": "M_TankShellMirror", "line": "M_TankShellLine", "water": "M_TankShellWater", "lamp": "L_TankShellLamp"}
+PARAMS = ("Org", "Box", "Bed", "Wet", "Veil", "Ends", "Mist", "Mark", "Lamp0", "Lamp1", "Lamp2", "Lamp3", "Src0", "Src1", "Src2", "Src3", "Col0", "Col1", "Col2", "Col3")
+MATERIALS = {"solid": "M_TankShellSolid", "mirror": "M_TankShellMirror", "line": "M_TankShellLine", "water": "M_TankShellWater", "haze": "M_TankShellHaze", "lamp": "L_TankShellLamp"}
 # Lumen at a tank's size (research_notes/Aquarium views/gaps-and-answers.md, section 3): cells of 4 cm, small things kept. For a still here;
 # a view that goes live gives the same to the service's quality numbers.
 LUMEN = {"r.LumenScene.GlobalSDF.ClipmapExtent": 500, "r.LumenScene.SurfaceCache.MeshCardsMinSize": 2, "r.AOGlobalDistanceField.MinMeshSDFRadius": 4,
@@ -64,9 +66,9 @@ def code(rec, *names):
         with open(os.path.join(PROJECT, "Shaders", n + ".hlsl"), encoding="utf-8") as f:
             out.append(f.read())
     s = "\n".join(out).replace("@TS_WAVES@", "\n".join("\t\tW(%.6g, %.6g, %.6g, %.6g, %.6g)" % tuple(w) for w in rec["waves"]))
-    for k, v in (("TS_K", rec["k"]), ("TS_N", rec["n"]), ("TS_GAIN", rec["gain"]), ("TS_RING", rec["ring"]), ("TS_DROPS", int(rec["drops"])),
-                 ("TS_EDGE_FLOOR", rec["edge"][0]), ("TS_EDGE_GAIN", rec["edge"][1]), ("TS_SPILL", rec["spill"])):
-        s = s.replace("@%s@" % k, str(v) if isinstance(v, int) else text(v))
+    for k in ("k", "n", "gain", "ring", "drops", "card", "glow", "room", "soft", "fill", "end"):
+        v = rec[k]
+        s = s.replace("@TS_%s@" % k.upper(), str(v) if isinstance(v, int) else text(v))
     if "@" in s:
         raise ValueError("unfilled token: " + s[s.index("@"):][:40])
     return s
@@ -120,39 +122,41 @@ def collection():
 
 def solid(rec):
     g = Shell("M_TankShellSolid", shading_model=SM.MSM_DEFAULT_LIT, used_with_instanced_static_meshes=True)
-    c = g.custom("solid", code(rec, "tank_shell", "tank_shell_solid"),
-                 g.ins(WP=g.once("WorldPosition"), Cam=g.once("CameraPositionWS"), N=g.once("VertexNormalWS"), Data=g.own(4)), 3, [("Base", 3)])
+    c = g.custom("solid", code(rec, "tank_shell", "tank_shell_solid"), g.ins(WP=g.once("WorldPosition"), Data=g.own(4)), 3, [("Base", 3)])
     g.to(c, "return", "EMISSIVE_COLOR")
     g.to(c, "Base", "BASE_COLOR")
     g.to(g.node("Constant", r=0.85), "", "ROUGHNESS")
     g.to(g.node("Constant", r=0.2), "", "SPECULAR")
+    # a stand-in is written at its true place and squashed here, the way a view's own things are; the shell's pieces are written as drawn
+    kind = g.once("PerInstanceCustomData", data_index=3, const_default_value=0.0)
+    g.to(g.custom("stand-ins only", "return Kind > 2.5 ? Offset : float3(0, 0, 0);", {"Kind": kind, "Offset": squash(g, rec)}, 3), "", "WORLD_POSITION_OFFSET")
     return g.done()
 
 
-def mirror(rec):
-    g = Shell("M_TankShellMirror", shading_model=SM.MSM_UNLIT, blend_mode=unreal.BlendMode.BLEND_TRANSLUCENT, two_sided=True, used_with_instanced_static_meshes=True)
-    c = g.custom("mirror", code(rec, "tank_shell", "tank_shell_mirror"),
-                 g.ins(WP=g.once("WorldPosition"), Cam=g.once("CameraPositionWS"), N=g.once("VertexNormalWS"), Kind=g.own(1), Here=g.once("SceneColor")), 3)
-    g.to(c, "", "EMISSIVE_COLOR")
-    g.to(g.node("Constant", r=1.0), "", "OPACITY")
-    return g.done()
+def glass(name, shader, more, blend, outs=()):
+    """The see-through materials: unlit, two-sided, one Custom node each."""
+    def make(rec):
+        g = Shell(name, shading_model=SM.MSM_UNLIT, blend_mode=blend, two_sided=True, used_with_instanced_static_meshes=True)
+        c = g.custom(shader, code(rec, "tank_shell", "tank_shell_" + shader), g.ins(WP=g.once("WorldPosition"), **{k: f(g) for k, f in more.items()}), 3, list(outs))
+        g.to(c, "return" if outs else "", "EMISSIVE_COLOR")
+        if outs:
+            g.to(c, "Alpha", "OPACITY")
+        elif blend == unreal.BlendMode.BLEND_TRANSLUCENT:
+            g.to(g.node("Constant", r=1.0), "", "OPACITY")
+        return g.done()
+    return make
 
 
-def line(rec):
-    g = Shell("M_TankShellLine", shading_model=SM.MSM_UNLIT, blend_mode=unreal.BlendMode.BLEND_TRANSLUCENT, two_sided=True, used_with_instanced_static_meshes=True)
-    c = g.custom("line", code(rec, "tank_shell", "tank_shell_line"), g.ins(WP=g.once("WorldPosition"), Along=g.own(1)), 3, [("Alpha", 1)])
-    g.to(c, "return", "EMISSIVE_COLOR")
-    g.to(c, "Alpha", "OPACITY")
-    return g.done()
+CAM, FWD = (lambda g: g.once("CameraPositionWS")), (lambda g: g.raw("Fwd", "return ResolvedView.ViewForward;", 3))
+DEPTH, OWN_DEPTH = (lambda g: g.once("SceneDepth")), (lambda g: g.once("PixelDepth"))
+# a number 0..1 of each pixel's own, new each frame: the haze is summed in six steps, and this hides them
+DITHER = lambda g: g.raw("Dither", "return frac(52.9829189 * frac(dot(Parameters.SvPosition.xy + float(ResolvedView.StateFrameIndexMod8) * float2(47.0, 17.0), "      # noqa: E731
+                         "float2(0.06711056, 0.00583715))));", 1)
 
-
-def water(rec):
-    g = Shell("M_TankShellWater", shading_model=SM.MSM_UNLIT, blend_mode=unreal.BlendMode.BLEND_MODULATE, two_sided=True)
-    c = g.custom("water", code(rec, "tank_shell", "tank_shell_water"),
-                 g.ins(WP=g.once("WorldPosition"), Cam=g.once("CameraPositionWS"), Fwd=g.raw("Fwd", "return ResolvedView.ViewForward;", 3),
-                       Depth=g.once("SceneDepth"), Own=g.once("PixelDepth")), 3)
-    g.to(c, "", "EMISSIVE_COLOR")
-    return g.done()
+mirror = glass("M_TankShellMirror", "mirror", {"Cam": CAM, "Kind": lambda g: g.own(1), "Here": lambda g: g.once("SceneColor")}, unreal.BlendMode.BLEND_TRANSLUCENT)
+line = glass("M_TankShellLine", "line", {}, unreal.BlendMode.BLEND_TRANSLUCENT, [("Alpha", 1)])
+water = glass("M_TankShellWater", "water", {"Cam": CAM, "Fwd": FWD, "Depth": DEPTH, "Own": OWN_DEPTH}, unreal.BlendMode.BLEND_MODULATE)
+haze = glass("M_TankShellHaze", "haze", {"Cam": CAM, "Fwd": FWD, "Depth": DEPTH, "Own": OWN_DEPTH, "Dither": DITHER}, unreal.BlendMode.BLEND_ADDITIVE)
 
 
 def lamp(rec):
@@ -163,10 +167,10 @@ def lamp(rec):
 
 
 def materials(only=()):
-    """only: any of solid mirror line water lamp. Nothing named: all five. The numbers compiled in (the waves, the squash) are the same for every view."""
+    """only: any of solid mirror line water haze lamp. Nothing named: all six. The numbers compiled in (the waves, the squash) are the same for every view."""
     rec = record("tank-shell")
     collection()
-    make = {"solid": solid, "mirror": mirror, "line": line, "water": water, "lamp": lamp}
+    make = {"solid": solid, "mirror": mirror, "line": line, "water": water, "haze": haze, "lamp": lamp}
     for n in only:
         if n not in make:
             log("FAILED tank shell: no material", n)
@@ -213,9 +217,9 @@ def instanced(st, label, mesh, material, rows, floats, **props):
 
 
 def shell(rec, screen, st=None, standins=False):
-    """One enclosure of the record into the open level, behind that TV (a screen that stands in for a TV gets that TV's). The caller has its
+    """One enclosure of the record into the open level, behind that TV's glass (a screen that stands in for a TV gets that TV's). The caller has its
     own level open; nothing is saved here. standins: the grey blocks too, for a picture of the shell alone. Gives back what it made:
-    {"solids", "mirrors", "lines", "water", "lights", "squash", "materials"}."""
+    {"solids", "mirrors", "water", "haze", "line", "lights", "squash", "materials"}."""
     screen = rec.get("stands_in", {}).get(screen, screen)
     e = rec["screens"][screen]
     st = st or aq_level.Stage()
@@ -223,19 +227,21 @@ def shell(rec, screen, st=None, standins=False):
     for n in MATERIALS.values():
         if not eal.does_asset_exist(OWN + "/" + n):
             raise RuntimeError("the shell's material %s is not built: aq_tank_shell.materials() first" % n)
-    inst = {k: aq_lib.instance("MI_%s%s_%s" % (rec["folder"], k.capitalize(), tag), eal.load_asset(OWN + "/" + n), vectors=e["params"], path=folder + "/Shell")
+    params = {**e["params"], "TankA": e["squash"], "TankB": e["squash"]}
+    inst = {k: aq_lib.instance("MI_%s%s_%s" % (rec["folder"], k.capitalize(), tag), eal.load_asset(OWN + "/" + n), vectors=params, path=folder + "/Shell")
             for k, n in MATERIALS.items() if k != "lamp"}
     name = "tank %s " % tag.lower()
     made = {"materials": inst, "squash": e["squash"], "lights": []}
     lit = dict(cast_shadow=True, affect_dynamic_indirect_lighting=True, affect_distance_field_lighting=True)
-    solids = e["solids"] + (e["standins"] if standins else [])
-    made["solids"] = [instanced(st, name + "solids", "/Engine/BasicShapes/Cube", inst["solid"], solids, 4, **lit)]
-    if e["rounds"]:
-        made["solids"].append(instanced(st, name + "rounds", "/Engine/BasicShapes/Cylinder", inst["solid"], e["rounds"], 4, **lit))
     flat = dict(cast_shadow=False, affect_dynamic_indirect_lighting=False, affect_distance_field_lighting=False)
-    made["mirrors"] = instanced(st, name + "mirrors", "/Engine/BasicShapes/Plane", inst["mirror"], e["mirrors"], 1, translucency_sort_priority=0, **flat)
-    made["lines"] = instanced(st, name + "waterline", "/Engine/BasicShapes/Plane", inst["line"], e["lines"], 1, translucency_sort_priority=2, **flat)
-    made["water"] = instanced(st, name + "water", "/Engine/BasicShapes/Plane", inst["water"], [e["sheet"]], 0, translucency_sort_priority=1, **flat)
+    cube, ball, plane = ("/Engine/BasicShapes/" + m for m in ("Cube", "Sphere", "Plane"))
+    made["solids"] = instanced(st, name + "solids", cube, inst["solid"], e["solids"], 4, **lit)
+    if standins:
+        made["standins"] = [instanced(st, name + "stand-ins", m, inst["solid"], e[k], 4, **lit) for m, k in ((cube, "boxes"), (ball, "balls")) if e[k]]
+    # the see-through pieces in the order they lie: the mirrors take the plain scene, the water takes its colours, the haze adds, the line is on the glass
+    made["mirrors"] = instanced(st, name + "mirrors", plane, inst["mirror"], e["mirrors"], 1, translucency_sort_priority=0, **flat)
+    for i, k in enumerate(("water", "haze", "line")):
+        made[k] = instanced(st, name + k, plane, inst[k], [e["sheet" if k == "water" else k]], 0, translucency_sort_priority=i + 1, **flat)
     parent = eal.load_asset(OWN + "/" + MATERIALS["lamp"])
     for i, l in enumerate(e["lights"]):
         fn = aq_lib.instance("LI_%sLamp_%s_%d" % (rec["folder"], tag, i), parent, vectors={**e["params"], "Which": l["which"]}, path=folder + "/Shell")
@@ -243,20 +249,19 @@ def shell(rec, screen, st=None, standins=False):
         c = a.get_component_by_class(unreal.RectLightComponent)
         setp(c, mobility=unreal.ComponentMobility.MOVABLE, intensity_units=unreal.LightUnits.CANDELAS, intensity=float(l["candela"]),
              source_width=float(l["width"]), source_height=float(l["height"]), barn_door_angle=88.0, barn_door_length=1.0,
-             attenuation_radius=float(l["radius"]), cast_shadows=bool(l["shadows"]), light_function_material=fn,
+             attenuation_radius=float(l["radius"]), cast_shadows=bool(l["shadows"]), light_function_material=fn, indirect_lighting_intensity=1.0,
              light_function_scale=unreal.Vector(1, 1, 1), light_function_fade_distance=1e7, volumetric_scattering_intensity=0.0)
         c.set_light_color(unreal.LinearColor(*l["colour"], 1), False)
         made["lights"].append(c)
-    log("tank shell:", rec["name"], screen, "built:", len(solids), "cubes,", len(e["rounds"]), "cylinders,", len(e["mirrors"]), "mirrors,",
-        len(e["lines"]), "line strips,", len(e["lights"]), "lights")
+    log("tank shell:", rec["name"], screen, "built:", len(e["solids"]), "cubes,", len(e["mirrors"]), "mirrors, a line, two sheets,", len(e["lights"]), "lights")
     return made
 
 
 # ---------------------------------------------------------------- the shell's own level, and a picture of it
 
 def bring(only=()):
-    """Nothing to bring: the shell is the engine's own cube, cylinder and plane, and it has no textures."""
-    for m in ("Cube", "Cylinder", "Plane"):
+    """Nothing to bring: the shell is the engine's own cube, ball and plane, and it has no textures."""
+    for m in ("Cube", "Sphere", "Plane"):
         if not eal.does_asset_exist("/Engine/BasicShapes/" + m):
             log("FAILED tank shell: the engine has no /Engine/BasicShapes/" + m)
     log("tank shell: nothing to import")

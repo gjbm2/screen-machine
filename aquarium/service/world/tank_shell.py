@@ -1,141 +1,170 @@
-"""The tank shell's settings and its water, for worlds, films and the Unreal export alike (aquarium/handover/tank-shell.md, "For the views").
+"""The inside of a tank whose front glass is the TV: its settings and its water, for worlds, films and the Unreal export alike
+(aquarium/handover/tank-shell.md, "For the views").
 
     from aquarium.service.world import tank_shell as TS
-    shell = TS.Shell.outside(1.56, 0.72, 0.574)          # the brief tank; TS.terrarium() is the variant with air above the water
-    panes = TS.panes()                                   # both TVs at life size with the room's own eye
-    origin = TS.place(shell, panes["south-screen"])      # the shell's origin in the world's frame
-    lo, hi = TS.room_for_animals(shell)                  # the box a world keeps its animals in (shell frame)
-    rip = TS.Ripple(shell)                               # the one small ripple field of this enclosure
+    panes = TS.panes()                                   # every TV's pane, seen by somebody standing in front of it
+    s = TS.fit(TS.Shell(depth=0.60), panes["south-screen"])      # the front glass is that pane, corner to corner; TS.terrarium() has air above its water
+    origin = TS.place(panes["south-screen"])             # the shell's origin in the world's frame
+    lo, hi = TS.room_for_animals(s)                      # the box a world keeps its animals in (shell frame)
+    rip = TS.Ripple(s)                                   # the one small ripple field of this enclosure
     rip.height(x, z, t); rip.slope(x, z, t)              # numpy arrays in, arrays out
 
-**The shell's frame** (metres, life size): the origin is the middle of the inside of the front glass, on the tank's inside floor. x to the viewer's
-right, y up, z towards the viewer; the inside is x -width/2 .. width/2, y 0 .. height, z -depth .. 0. Water stands from the floor to ``water``.
+**The screen is the front glass** (owner, 24 Dec 2026). The front pane and the TV's picture are one rectangle in one plane; the shell is what is
+behind it: two end walls that start at the picture's edges, the back wall, the bed, the water's surface from below along the top, the lamps' light.
+Nothing in front of or around the glass exists here, and a lamp is only its light.
 
-**What is drawn is not where things are.** Seen through the front glass, everything under the waterline looks nearer the glass by 1 / K
-(K = 1.36: research_notes/Aquarium views/gaps-and-answers.md, section 2). The eye stays the room's real eye, because air is in the picture too.
-A world works in true places; the picture squashes (``squash``), the shell's own parts in its export and a view's things in their materials.
+**The shell's frame** (metres, life size): the origin is the middle of the picture's bottom edge, on the inside of the glass. x to the viewer's right,
+y up, z towards the viewer; the inside is x -width/2 .. width/2, y 0 .. height, z -depth .. 0. The water's level is ``s.level``: a tank's is the
+picture's top edge (4 mm under it, so that the line where the water meets the glass can be seen to move); a terrarium's is lower.
 
-**The ripple field** is a handful of capillary-gravity waves (2 pi / k of 5 to 16 cm, each at the frequency water gives it) that run from the
-filter's return across the tank and come back off the glass, plus the rings of drops where the settings name a dripper. The mirror under the
-surface, the bright line at the glass and the lamp's net on the sand all read this one field: the same table is compiled into the shaders.
+**What is drawn is not where things are.** Seen through the front glass, everything under the water looks nearer the glass by 1 / K
+(K = 1.36: research_notes/Aquarium views/gaps-and-answers.md, section 2). A world works in true places; the picture squashes (``squash``),
+the shell's own parts in its export and a view's things in their materials.
+
+**The ripple field** is a handful of capillary-gravity waves (3 to 16 cm long, each at the frequency water gives it) that run from the filter's
+return across the tank and come back off the glass, livelier near the return, plus the rings of drops where the settings name a dripper. The
+mirror under the surface, the line at the glass and the lamp's net on the bed all read this one field: the same table is compiled into the shaders.
 
 Nothing here imports Unreal, a tracer or a scene. numpy only.
 """
 from __future__ import annotations
 
+import json
 import math
 from dataclasses import dataclass, replace
+from pathlib import Path
 
 import numpy as np
 
+SCENE = Path(__file__).resolve().parents[2] / "scene" / "tank-shell.json"
 N_WATER = 1.333
-K = 1.36                                # the depth squash under the waterline
+K = 1.36                                # the depth squash under the water
 G, SURFACE_TENSION = 9.81, 7.2e-5       # m/s2; water's surface tension over its density, m3/s2
 SCREENS = ("south-screen", "north-screen")              # the left TV, the right TV
+TOP = 0.004                             # a full tank's level under the picture's top edge
+END_TINT = (0.84, 0.94, 0.91)           # what an end pane's mirror gives back: the light goes through the pane, off its outer face and through it again, aslant
 
 
 @dataclass(frozen=True)
 class Lamp:
-    kind: str = "bar"                   # bar: on brackets across the rim. pendant: hung on wires. hood: hidden in a closed lid. dome: a reptile lamp hung inside
+    """A light above the picture's top edge. It is never seen: only what it does to the water, the bed and the walls."""
     x: float = 0.0                      # its middle, from the tank's middle
-    z: float | None = None              # behind the inside of the front glass (a negative number); None: half way back
-    above: float = 0.12                 # its underside above the water
-    length: float | None = None         # along the tank; None: 0.8 of the inside width
-    width: float = 0.12
+    z: float | None = None              # behind the front glass (a negative number); None: half way back
+    above: float = 0.20                 # above the water
+    length: float | None = None         # what glows, along the tank; None: 0.8 of the width (a bar). A long lamp makes no net of light, a small one does
+    width: float = 0.03                 # what glows, front to back
+    cone: float = 80.0                  # half the angle of its beam in the air, degrees: a spot's 30 to 45 makes pools and shafts, 80 is an open bar of LEDs, 60 a bar deep in its reflector
     colour: tuple = (1.0, 1.0, 1.0)
-    power: float = 1.0
-    source: tuple | None = None         # the size of what glows, along the tank and across it (m): it decides the shimmer. None: by kind
+    power: float = 3.2                  # a white card a metre under it in the air reads 0.3 for power 1
 
 
 @dataclass(frozen=True)
 class Shell:
-    """What a view gives the shell. Lengths in metres."""
-    width: float = 1.536                # the inside, side to side
-    height: float = 0.708               # the inside, floor to the top of the glass
-    depth: float = 0.55                 # the inside, front to back
-    glass: float = 0.012                # thickness of every pane
-    rim: str = "none"                   # none: rimless, the glass's own edge. trim: a black frame top and bottom. brace: glass strips inside the top
-    rim_top: float = 0.035
-    rim_bottom: float = 0.030
-    water: float = 0.683                # the level above the inside floor
-    ruffle: float = 0.035               # the surface's slope (root mean square, radians): 0 is a perfect mirror
-    stain: float = 0.008                # the mineral band on the glass above the waterline
-    meniscus: float = 0.003             # the bright line where the water climbs the glass
+    """What a view gives the shell. Lengths in metres. ``width`` and ``height`` are the TV's pane's own (``fit``), never a choice."""
+    width: float = 1.65
+    height: float = 0.928125
+    depth: float = 0.60
+    water: float | None = None          # the level above the picture's bottom edge; None: full, to the picture's top edge
+    up: float = 0.45                    # an enclosure with air in it: how far its walls go on above the picture's top edge
+    ruffle: float = 0.045               # the surface's slope (root mean square, radians): 0 is a perfect mirror
+    lively: float = 0.45                # how much of that more at the filter's end, and less at the other
+    meniscus: float = 0.003             # the line where the water climbs the glass
+    stain: float = 0.0                  # the mineral band on the glass above the waterline, where there is air above it
     lamps: tuple = (Lamp(),)
-    back: str = "painted"               # glass (the room's wall shows through) | black | painted | lit | mirror
-    ends: tuple = ("glass", "glass")    # left, right: glass is a mirror from inside, as in a real tank; or black | painted | lit | mirror
+    back: str = "painted"               # painted | black | lit (a lit panel) | none (the view draws its own)
+    ends: tuple = ("glass", "glass")    # left, right: glass (from in front an end pane is a full mirror), painted, black or none
     paint: tuple = (0.17, 0.21, 0.26)   # of a painted wall
-    substrate: tuple = (0.04, 0.09)     # its depth at the front glass and at the back; (0, 0) is a bare floor
-    sill: float = 0.04                  # the stand's top above the bottom edge of the TV's pane
-    set_back: float = 0.03              # the front glass behind the TV's plane
-    offset: float = 0.0                 # the tank's middle to the right of the pane's middle
-    wall_gap: float = 0.08              # from the back glass to the room's wall
-    wall: float = 0.60                  # how light the room's wall is, 0 to 1
-    room: float = 0.035                 # the room's own light on everything, beside the lamp's
-    mist: tuple | None = None           # the terrarium: a pipe under the ceiling with a nozzle at (x, z)
-    # the water, as each view sets it (Run 2)
+    seam: tuple = (0.007, 0.34)         # the silicone in the two back corners: its width, how light it is (0.03: black silicone)
+    substrate: tuple = (0.014, 0.070)   # the bed's depth at the front glass and at the back; (0, 0) is a bare floor
+    mist: tuple | None = None           # a dripper over the water at (x, z)
+    drip: float = 0.0                   # seconds between its drops (0: none). A dripper's own rate, not a schedule
     loss: tuple = (0.30, 0.10, 0.16)    # what a metre of this water takes of red, green, blue (clear tap water in a tank: a faint green)
-    veil: tuple = (0.05, 0.09, 0.08)    # the colour the lost light is replaced by: the water's own, lit
+    veil: tuple = (0.05, 0.06, 0.06)    # the light a metre of it throws towards the eye where the lamps' light on a white card reads 1: haze, and the shafts under spots
     flow: float = -1.0                  # which end the filter's return is at: -1 the left, 1 the right. The ripples run away from it
-    drip: float = 0.0                   # seconds between drops from the mist nozzle onto the water (0: none). A dripper's own rate, not a schedule
 
-    @classmethod
-    def outside(cls, width: float, height: float, depth: float, glass: float = 0.012, **kw) -> "Shell":
-        """A tank given by its outside, as a shop lists it. The water stands 25 mm under the top unless said."""
-        kw.setdefault("water", height - glass - 0.025)
-        return cls(width=width - 2 * glass, height=height - glass, depth=depth - 2 * glass, glass=glass, **kw)
+    @property
+    def level(self) -> float:
+        return self.height - TOP if self.water is None else self.water
+
+    @property
+    def air(self) -> bool:
+        """Whether there is air in the picture above the water."""
+        return self.water is not None
+
+    @property
+    def wall_top(self) -> float:
+        return self.height + self.up if self.air else self.level
 
 
 def terrarium(**kw) -> Shell:
-    """The terrarium's variant: an enclosure bigger than the pane, plain walls, a pool over the bottom third, air above it, lamp rims and a mist
-    nozzle that drips. From the room's own eye the pool is a strip 2 cm high; the terrarium's builder raised the eye by 0.20 m
-    (``panes(rise=0.20)``; aquarium/handover/terrarium.md), which makes it a surface. Standing it lower (sill -0.30, height 1.50) does the same."""
-    base = dict(width=2.0, height=1.30, depth=0.80, glass=0.015, rim="none", water=0.36, ruffle=0.012, ends=("painted", "painted"), back="painted",
-                substrate=(0.03, 0.30), sill=-0.06, set_back=0.0, wall_gap=0.3, lamps=(Lamp(kind="dome", x=0.35, z=-0.35, above=0.62, power=0.9),
-                                                                                      Lamp(kind="dome", x=-0.45, z=-0.5, above=0.70, power=0.5)),
-                mist=(-0.1, -0.25), drip=2.3, paint=(0.30, 0.27, 0.22), loss=(0.45, 0.22, 0.40), veil=(0.07, 0.085, 0.05))
+    """The terrarium's variant: the same box with its water a third of the way up, painted walls that go on up out of the picture, lamps above
+    it and a dripper. From a standing eye the pool is seen from above at a very low angle: a strip about 3 cm high in the picture."""
+    base = dict(depth=0.80, water=0.30, ruffle=0.012, stain=0.008, ends=("painted", "painted"), back="painted", paint=(0.30, 0.27, 0.22), substrate=(0.02, 0.05),
+                lamps=(Lamp(x=0.35, z=-0.35, above=0.95, length=0.06, width=0.06, cone=52, power=4.0), Lamp(x=-0.45, z=-0.45, above=0.95, length=0.06, width=0.06, cone=52, power=3.0)),
+                mist=(-0.1, -0.25), drip=2.3, loss=(0.60, 0.26, 0.55), veil=(0.05, 0.075, 0.04))
     base.update(kw)
     return Shell(**base)
 
 
-def source(lamp: Lamp, s: Shell) -> tuple[float, float]:
-    """The size of what glows in a lamp, along the tank and across it. A long bar or a tube blurs the net of light along its length and keeps
-    lines across it; a small source keeps both (research_notes/Aquarium views/engine-and-tank-optics.md, A3)."""
-    if lamp.source is not None:
-        return tuple(float(v) for v in lamp.source)
-    L = lamp.length if lamp.length is not None else 0.8 * s.width
-    return {"bar": (L, 0.03), "pendant": (L, 0.06), "hood": (0.9 * s.width, 0.026), "dome": (0.06, 0.06)}[lamp.kind]
+def read(d: dict, make=Shell) -> Shell:
+    """A shell from a scene file's plain numbers."""
+    d = {k: tuple(v) if isinstance(v, list) else v for k, v in d.items()}
+    if "lamps" in d:
+        d["lamps"] = tuple(Lamp(**{k: tuple(v) if isinstance(v, list) else v for k, v in lamp.items()}) for lamp in d["lamps"])
+    return make(**d)
+
+
+def with_(s: Shell, **kw) -> Shell:
+    return replace(s, **kw)
+
+
+# ---------------------------------------------------------------- where it stands, and who looks
+
+def eye() -> dict:
+    """scale, eye_back, eye_drop, strength: how every tank view is seen (aquarium/scene/tank-shell.json, the one place it is written)."""
+    return dict(json.loads(SCENE.read_text())["eye"])
+
+
+def panes() -> dict[str, dict]:
+    """Every screen's pane at life size, seen by somebody standing in front of it (aquarium/service/panes.py)."""
+    from aquarium.service import panes as P
+    return P.panes(**eye())
+
+
+def fit(s: Shell, pane: dict) -> Shell:
+    """The shell with this pane for its front glass, corner to corner."""
+    return replace(s, width=float(pane["width"]), height=float(pane["height"]))
+
+
+def place(pane: dict) -> np.ndarray:
+    """Where the shell's origin stands in the world's frame: the middle of the pane's bottom edge. (The walls run straight back from the
+    glass, so the pane has to face along the world's z, as every TV of this room does.)"""
+    ll, lr = np.asarray(pane["ll"], float), np.asarray(pane["lr"], float)
+    if abs(ll[2] - lr[2]) > 1e-6:
+        raise ValueError("the tank shell needs a pane that faces along the world's z")
+    return (ll + lr) / 2
 
 
 def lamp_at(lamp: Lamp, s: Shell) -> np.ndarray:
-    """The middle of a lamp's underside in the shell's frame."""
-    y = s.height + 0.02 if lamp.kind == "hood" else s.water + lamp.above
-    return np.array([lamp.x, y, -s.depth / 2 if lamp.z is None else lamp.z])
+    """A lamp's place in the shell's frame."""
+    return np.array([lamp.x, s.level + lamp.above, -s.depth / 2 if lamp.z is None else lamp.z])
 
 
-def eye() -> tuple[float, float]:
-    """(metres back from the glass, metres below the pane's middle): the room's own viewpoint, read from the room, never typed. A scene's record
-    names this as ``eye: aquarium.service.world.tank_shell:eye``."""
-    from aquarium.service import views
-    w = views.windows(scale=1.0, strength=1.0)
-    s = next((k for k in SCREENS if k in w), next(iter(w)))
-    e, ll, ul = (np.array(w[s][k], float) for k in ("eye", "ll", "ul"))
-    return float(e[2] - ll[2]), float((ll[1] + ul[1]) / 2 - e[1])
+def glows(lamp: Lamp, s: Shell) -> tuple[float, float]:
+    """What glows in a lamp: along the tank, and front to back."""
+    return (0.8 * s.width if lamp.length is None else lamp.length), lamp.width
 
 
-def panes(strength: float = 0.5, rise: float = 0.0) -> dict[str, dict]:
-    """Every screen's window at life size (aquarium/service/panes.py), with the room's eye distance and height. ``strength``: how far the eye
-    stands from the TV's own middle towards the room's viewpoint, sideways (0.5 is the service's; 0 is straight in front of each TV).
-    ``rise``: a view's own eye this much higher than the room's (the terrarium's 0.20)."""
-    from aquarium.service import panes as P
-    back, drop = eye()
-    return P.panes(scale=1.0, eye_back=back, eye_drop=drop - rise, strength=strength)
-
-
-def place(s: Shell, pane: dict) -> np.ndarray:
-    """Where the shell's origin stands in the world's frame, behind this pane."""
-    ll, lr = np.asarray(pane["ll"], float), np.asarray(pane["lr"], float)
-    return np.array([(ll[0] + lr[0]) / 2 + s.offset, ll[1] + s.sill + s.glass, ll[2] - (s.set_back + s.glass)])
+def flux(s: Shell) -> tuple[float, float]:
+    """How much light the lamps put into the air above, and how much of it falls on the water, in open bars of power 1: what is thrown about with
+    no direction goes by these. A spot lights a card as brightly as a bar of its power, but only in its cone; a high lamp's beam mostly misses."""
+    air = water = 0.0
+    for lamp in s.lamps:
+        f = lamp.power * min((1 - math.cos(math.radians(lamp.cone))) / (1 - math.cos(math.radians(80.0))), 1.0)
+        r = max(lamp.above, 0.03) * math.tan(math.radians(min(lamp.cone, 80.0)))
+        air += f
+        water += f * min(s.width * s.depth / (math.pi * r * r + 2 * r * glows(lamp, s)[0]), 1.0)
+    return air, water
 
 
 def bed(s: Shell, z):
@@ -146,61 +175,13 @@ def bed(s: Shell, z):
 def room_for_animals(s: Shell, margin: float = 0.02) -> tuple[np.ndarray, np.ndarray]:
     """The box a world keeps its swimmers in, shell frame: off the glass, under the water, above the floor (the bed's slope is ``bed``)."""
     return (np.array([-s.width / 2 + margin, min(s.substrate), -s.depth + margin]),
-            np.array([s.width / 2 - margin, s.water - margin, -margin]))
-
-
-def seam(s: Shell) -> tuple[float, float]:
-    """The silicone bead in each inside corner: (its width, how light it is). A rimless tank is glued with clear silicone, a pale line that
-    is hardly there; a framed or braced one with black."""
-    return (0.004, 0.30) if s.rim == "none" else (0.006, 0.03)
-
-
-EDGE = (0.55, 0.85, 0.74)               # light that has run a long way inside float glass: the green of a pane looked at along its length
-EDGE_GAIN, EDGE_FLOOR = 0.126, 0.05     # so the cut top edge of the brief tank reads 0.85 right under its bar; and what a pane carries far from any lamp
-STAND = 0.16                            # how light the cabinet is that the tank stands on: dark, as the film's
-SPILL = 0.25                            # the lit tank seen through its front glass, as a lit wall, for a lamp of power 1
-
-
-def edge_light(s: Shell, p):
-    """How bright a cut edge of the glass is at p (shell frame), times ``EDGE`` and the lamps' level. The front pane itself is all but
-    invisible; its glass shows where it is looked through lengthwise (the top rim, the corners where an end pane's edge stands behind the
-    front pane) and there it carries the lamps' light: bright under a lamp, fading along the rim and down the corners, almost gone at the
-    foot (the keeper's note 1; the film at 3:18, 4:28 and 6:32). Each lamp is its row of five points, as the shaders have it."""
-    p = np.asarray(p, float)
-    e = np.zeros(p.shape[:-1])
-    for lamp in s.lamps:
-        at = lamp_at(lamp, s)
-        half = 0.0 if lamp.kind == "dome" else (lamp.length if lamp.length is not None else 0.8 * s.width) / 2
-        for i in range(5):
-            q = at + np.array([half * (0.4 * i - 0.8), 0.0, 0.0])
-            e = e + lamp.power / 5 / np.maximum(((p - q) ** 2).sum(-1), 0.02)
-    return np.minimum(EDGE_FLOOR * min(sum(lamp.power for lamp in s.lamps), 1.5) + EDGE_GAIN * e, 1.2)
-
-
-def floor_edge(s: Shell) -> float:
-    """How much of that the floor pane's front edge shows: it lies under the bed, and only what gets through the bed at the front glass
-    reaches it. Bare glass shows it whole (the film at 4:48, over thin white sand: a clear line); 4 cm of sand all but hides it."""
-    return float(np.exp(-s.substrate[0] / 0.03))
-
-
-def spill(s: Shell, p, n):
-    """The lit tank's light, out of its front glass, on a dry point in front of it that faces up: the stand's top, which is what shows that
-    the tank stands on something. The lit glass as a lit wall, seen from its foot (the share of the sky a wall takes for a floor at its
-    foot). The lamp's own light does not reach there: seen from inside the water the front glass is a mirror for light that steep."""
-    p, n = np.asarray(p, float), np.asarray(n, float)
-    dz = np.maximum(p[..., 2] - s.glass, 0.001)
-    a, b = np.maximum(-p[..., 1], 0.0), s.water - p[..., 1]
-    f = 0.5 * (dz / np.sqrt(dz * dz + a * a) - dz / np.sqrt(dz * dz + b * b))
-    side = np.clip(0.5 + 0.5 * (s.width / 2 - np.abs(p[..., 0])) / (dz + 0.02), 0, 1)
-    on = (p[..., 2] > 0) & (n[..., 1] > 0.5) & (b > 0)
-    return np.where(on, SPILL * f * side * sum(lamp.power for lamp in s.lamps), 0.0)
+            np.array([s.width / 2 - margin, s.level - margin, -margin]))
 
 
 def squash(p, s: Shell):
-    """Where a point of the shell's frame is drawn: under the waterline and inside the tank, nearer the front glass by 1 / K."""
+    """Where a point of the shell's frame is drawn: under the water and behind the glass, nearer the glass by 1 / K."""
     p = np.array(p, float)
-    wet = (p[..., 1] < s.water) & (p[..., 2] < 0) & (p[..., 2] > -s.depth - s.glass - 1e-9) & (np.abs(p[..., 0]) < s.width / 2 + s.glass + 1e-9)
-    p[..., 2] = np.where(wet, p[..., 2] / K, p[..., 2])
+    p[..., 2] = np.where((p[..., 1] < s.level) & (p[..., 2] < 0), p[..., 2] / K, p[..., 2])
     return p
 
 
@@ -219,17 +200,17 @@ def _golden(n):
 
 # The waves of every tank, for a surface of slope 1 fed from its left end: (kx, kz, amplitude, omega at 0.4 m of water, phase). One table,
 # made once from a fixed seed, so that the films, the worlds and the shaders (which get it as text) hold the same water. A shell scales it by
-# its ``ruffle`` and turns it by its ``flow``. Eight waves run away from the return; each comes back once off the far end and once off the
+# its ``ruffle`` and turns it by its ``flow``. Eleven waves run away from the return; each comes back once off the far end and once off the
 # front or back glass, weaker.
-def _table(n: int = 8, seed: int = 20261224) -> np.ndarray:
+def _table(n: int = 11, seed: int = 20261224) -> np.ndarray:
     rng = np.random.default_rng(seed)
     rows = []
-    lam = np.exp(np.linspace(np.log(0.050), np.log(0.16), n)) * rng.uniform(0.94, 1.06, n)
+    lam = np.exp(np.linspace(np.log(0.026), np.log(0.16), n)) * rng.uniform(0.94, 1.06, n)
     for i, L in enumerate(lam):
         k = 2 * np.pi / L
         th = np.radians(rng.uniform(-62, 62))
         kx, kz, ph = k * np.cos(th), k * np.sin(th), rng.uniform(0, 2 * np.pi)
-        slope = (L / 0.09) ** 0.35                                  # the longer waves lean a little more
+        slope = (L / 0.09) ** 0.35 if L > 0.04 else 0.75 * (L / 0.04)       # the longer waves lean a little more; the shortest die young
         w = float(omega(k, 0.4))
         rows.append((kx, kz, slope / k, w, ph))
         rows.append((-kx, kz, 0.55 * slope / k, w, rng.uniform(0, 2 * np.pi)))          # back off the far end
@@ -244,6 +225,7 @@ def _table(n: int = 8, seed: int = 20261224) -> np.ndarray:
 
 WAVES = _table()
 RING_SPEED, RING_PHASE, RING_K, RING_LIFE, DROPS = 0.22, 0.26, 2 * math.pi / 0.032, 1.7, 4      # a drop's rings: m/s of the packet and of its crests, its crests' wavenumber, seconds, how many are followed
+DROP_HEIGHT = 0.0016                                                # m: a drop's first ring, a hand from where it fell
 
 
 class Ripple:
@@ -255,24 +237,20 @@ class Ripple:
         w[:, 0] *= -s.flow                                           # the table runs from the left end (flow -1) towards +x
         w[:, 2] *= s.ruffle
         self.w = w
+        self.tilt = s.lively * s.flow / (s.width / 2)                # the waves' height runs from 1 + lively at the return's end to 1 - lively at the other
         self.nozzle = None if not (s.mist and s.drip > 0) else (float(s.mist[0]), float(s.mist[1]))
-        self.drop_height = 0.0016                                    # m: a drop's first ring, a hand from where it fell
 
-    # the plain waves ------------------------------------------------
-    def _phase(self, x, z, t):
-        x, z = np.asarray(x, float)[..., None], np.asarray(z, float)[..., None]
-        return self.w[:, 0] * x + self.w[:, 1] * z - self.w[:, 3] * t + self.w[:, 4]
-
-    def waves_slope(self, x, z, t, fade=None):
-        """The waves' two slopes; ``fade`` (one number a wave, 0..1): how much of each wave is left, for a lamp that blurs them."""
+    # the waves --------------------------------------------------------
+    def _sums(self, x, z, t, fade=None):
+        """height, slopes (x, z), second slopes (xx, xz, zz) of the waves alone, with the end-to-end change of their height in."""
+        x, z = np.asarray(x, float), np.asarray(z, float)
         a = self.w[:, 2] if fade is None else self.w[:, 2] * fade
-        s = -np.sin(self._phase(x, z, t)) * a
-        return (s * self.w[:, 0]).sum(-1), (s * self.w[:, 1]).sum(-1)
-
-    def waves_bend(self, x, z, t, fade=None):
-        a = self.w[:, 2] if fade is None else self.w[:, 2] * fade
-        c = -np.cos(self._phase(x, z, t)) * a
-        return (c * self.w[:, 0] ** 2).sum(-1), (c * self.w[:, 0] * self.w[:, 1]).sum(-1), (c * self.w[:, 1] ** 2).sum(-1)
+        kx, kz = self.w[:, 0], self.w[:, 1]
+        p = kx * x[..., None] + kz * z[..., None] - self.w[:, 3] * t + self.w[:, 4]
+        c, n = np.cos(p) * a, np.sin(p) * a
+        h, gx, gz = c.sum(-1), -(n * kx).sum(-1), -(n * kz).sum(-1)
+        e, d = 1 + self.tilt * x, self.tilt
+        return (e * h, e * gx + d * h, e * gz, -e * (c * kx * kx).sum(-1) + 2 * d * gx, -e * (c * kx * kz).sum(-1) + d * gz, -e * (c * kz * kz).sum(-1))
 
     # the drops --------------------------------------------------------
     def drops(self, t: float) -> list[tuple[float, float, float]]:
@@ -292,7 +270,7 @@ class Ripple:
         """A drop's rings at distance r, ``age`` seconds on: (height, its slope along r). A packet of short crests that runs out at the group's
         speed, spreads as it goes and dies in a couple of seconds; the crests run through it a little faster."""
         R, w = RING_SPEED * age, 0.022 + 0.20 * RING_SPEED * age
-        amp = self.drop_height * math.exp(-age / RING_LIFE) * min(age / 0.08, 1.0) * np.sqrt(0.10 / (r + 0.10))
+        amp = DROP_HEIGHT * math.exp(-age / RING_LIFE) * min(age / 0.08, 1.0) * np.sqrt(0.10 / (r + 0.10))
         env = np.exp(-((r - R) / w) ** 2)
         ph = RING_K * (r - RING_PHASE * age)
         h = amp * env * np.cos(ph)
@@ -314,11 +292,11 @@ class Ripple:
 
     # together ---------------------------------------------------------
     def height(self, x, z, t):
-        h = (np.cos(self._phase(x, z, t)) * self.w[:, 2]).sum(-1)
+        h = self._sums(x, z, t)[0]
         return h + self._drops(x, z, t)[0] if self.nozzle else h
 
     def slope(self, x, z, t):
-        sx, sz = self.waves_slope(x, z, t)
+        sx, sz = self._sums(x, z, t)[1:3]
         if self.nozzle:
             _, dx, dz = self._drops(x, z, t)
             sx, sz = sx + dx, sz + dz
@@ -326,7 +304,7 @@ class Ripple:
 
     def bend(self, x, z, t, fade=None, e: float = 0.004):
         """The second slopes (xx, xz, zz). The drops' share is taken by small steps."""
-        hxx, hxz, hzz = self.waves_bend(x, z, t, fade)
+        hxx, hxz, hzz = self._sums(x, z, t, fade)[3:]
         if self.nozzle:
             x, z = np.asarray(x, float), np.asarray(z, float)
             ax, az = self._drops(x + e, z, t)[1:], self._drops(x - e, z, t)[1:]
@@ -338,9 +316,12 @@ class Ripple:
     def fade(self, lamp: Lamp, depth):
         """How much of each wave a lamp's net keeps ``depth`` under the water: what glows has a size, and its net at that depth is the sharp
         one smeared by that size times depth / (1.333 times the lamp's height). ``depth`` may be an array: the answer has one more axis."""
-        sx, sz = source(lamp, self.s)
-        d = np.asarray(depth, float)[..., None] / (N_WATER * max(float(lamp_at(lamp, self.s)[1]) - self.s.water, 0.03))
+        sx, sz = glows(lamp, self.s)
+        d = np.asarray(depth, float)[..., None] / (N_WATER * max(lamp.above, 0.03))
         return np.exp(-((self.w[:, 0] * sx * d) ** 2 + (self.w[:, 1] * sz * d) ** 2) / 24.0)
+
+    def makes_net(self, lamp: Lamp) -> bool:
+        return self.s.ruffle > 0 and float(self.fade(lamp, 0.3 * self.s.level).max()) > 0.02
 
     def caustic(self, lamp: Lamp, x, y, z, t):
         """The lamp's light on a point under water, as a share of what a still surface would give it (mean about 1). The light that lands at a
@@ -348,14 +329,14 @@ class Ripple:
         (p = q + lean * slope), and how thick it lands is one over how much that map stretches."""
         s = self.s
         x, y, z = (np.asarray(v, float) for v in (x, y, z))
-        depth = np.maximum(s.water - y, 0.0)
+        depth = np.maximum(s.level - y, 0.0)
         at = lamp_at(lamp, s)
-        up = N_WATER * max(at[1] - s.water, 0.03)                    # the lamp as it stands seen from under water
+        up = N_WATER * max(lamp.above, 0.03)                         # the lamp as it stands seen from under water
         share = depth / (depth + up)
         qx, qz = x + (at[0] - x) * share, z + (at[2] - z) * share    # where the straight ray came through
         lean = depth * (1 - 1 / N_WATER) * (1 - share)
         f = self.fade(lamp, depth)
-        gx, gz = self.waves_slope(qx, qz, t, f)
+        _, gx, gz = self._sums(qx, qz, t, f)[:3]
         if self.nozzle:
             _, dx, dz = self._drops(qx, qz, t)
             gx, gz = gx + dx, gz + dz
@@ -368,7 +349,3 @@ class Ripple:
         """What the shaders are given as text."""
         return {"waves": [[float("%.6g" % v) for v in row] for row in WAVES.tolist()],
                 "ring": [RING_SPEED, RING_PHASE, RING_K, RING_LIFE], "drops": DROPS}
-
-
-def with_(s: Shell, **kw) -> Shell:
-    return replace(s, **kw)

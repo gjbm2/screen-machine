@@ -1,21 +1,20 @@
-// Every solid piece of the shell, one material on instanced cubes and cylinders. An instance's four numbers: its colour, and what it is:
-//   0 dry and lit by sums: the stand, the room's wall, rim, lamp bodies, glass edges, walls above the water (the room's light and the lamps' spill)
-//   1 glows: a lamp's underside, a lit back panel
-//   2 lit by the engine's own lamps, so that things cast shadows on it: the bed of substrate, the grey stand-ins
-//   3 wet and lit by sums: painted walls and seams under the water (the lamps as they stand seen from below, their net, the water's colour)
-//   4 a cut edge of the glass: it carries the lamps' light, bright under a lamp and fading away from it (its colour is the glass's green)
-// Inputs: WP, Cam, N, Data, Time, Level, and the shell's. Outputs: return (emissive), Base.
-float3 n = ts.dir(normalize(N));
+// Every solid piece of the shell, one material on instanced cubes and spheres, lit by the engine's own lamps (so what stands in the tank casts
+// its shadow on them). An instance's four numbers: its colour, and what it is:
+//   0 plain: the walls, the silicone in the corners, the dark line where the water meets a wall
+//   1 glows: a lit back panel
+//   2 the bed: grains
+//   3 a grey stand-in at its true place: its vertices are squashed as a view's own things are (tank_shell_squash.hlsl, in the world position offset)
+// Emissive: the light with no direction, that the water (or, in the air, the painted walls) throws about; TS_FILL of it, for Lumen adds its own.
+// Inputs: WP, Data, Time, Level, and the shell's. Outputs: return (emissive), Base.
+float3 q = ts.drawn(WP);
 float kind = Data.w;
 Base = 0;
-if (kind > 3.5) return Data.rgb * (Level * ts.edge(ts.drawn(WP)));
-if (kind > 1.5 && kind < 2.5) {
-	Base = Data.rgb;
-	return float3(0, 0, 0);
-}
 if (kind > 0.5 && kind < 1.5) return Data.rgb * Level;
-if (kind < 0.5) return Data.rgb * (ts.Room.y + Level * ts.air(ts.drawn(WP), n));
-float3 e = ts.Room.y + Level * (ts.Room.w + ts.water(ts.place(WP), n, 1.0));
-float3 keep = exp(-ts.Wet.rgb * ts.path(ts.drawn(WP), ts.drawn(Cam)));
-// the sheet of water at the front glass (tank_shell_water.hlsl) takes `keep` from everything behind it; the water's own lit colour is put in here
-return Data.rgb * e + ts.Veil.rgb * Level * (1.0 - keep) / max(keep, 0.05);
+Base = Data.rgb;
+if (kind > 1.5 && kind < 2.5) {
+	float3 p = ts.place(WP);
+	float2 g = floor((p.z > -0.004 ? p.xy : p.xz) / 0.0045);                 // the bed in section against the glass shows its grains too
+	Base *= 0.72 + 0.5 * frac(sin(dot(g, float2(127.1, 311.7))) * 43758.5453);
+}
+float amb = (ts.wet(q) ? @TS_GLOW@ * ts.Ends.w : 0.16 * 0.27 * ts.Mist.w) * Level;
+return Base * (@TS_ROOM@ + @TS_FILL@ * amb);
