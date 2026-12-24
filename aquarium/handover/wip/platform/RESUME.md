@@ -1,4 +1,9 @@
-# Picking the scenes up after a restart of the PC (the keeper's note, 24 Dec, parked at 19:22)
+# Picking the scenes up again (the keeper's note; newest first)
+
+**24 Dec, 19:50, running again after the restart.** One builder a scene: `keep/run3.js`, run `wf_bafe1985-7ce` (stages in the script's VIEWS; each builder reads its own notes, so after another stop start the same script again without the finished views). Outside it, taken up again by their ids: open ocean's world `a4100cf9175fd6a0a`, open ocean in Unreal `a4f36a045f1d5b1b0`, bubbles `ad8453066920eafad`. Watchers: `cardwatch.sh`, `memguard.sh <pid of the keeper's claude>`.
+Everything below is how it stood at the restart.
+
+## Picking the scenes up after a restart of the PC (the keeper's note, 24 Dec, parked at 19:22)
 
 Session "Aquarium scenes grind planning". Everything was stopped for the owner's full restart of the PC. The work is in the working tree and committed as it stood; half-made files are among it.
 
