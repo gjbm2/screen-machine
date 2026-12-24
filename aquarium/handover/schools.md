@@ -17,15 +17,17 @@ Nothing is staged: holes, splits and closing up come out of the rules, and no an
 ## How often
 The fusiliers have their own clock (`GAPS_MIN`), and how many come is drawn log-uniform (`SIZES`). More than 120 come as a river, a third as a school that hangs far off and goes round. Since 24 Dec, 02:47 (the owner: "still not seeing big schools"): 250 to 1,000 fish, the next one 1.5 to 3.5 minutes after the last began, the first within half a minute of the start,
 and neither they nor the other visitors wait for each other (`programme.py`, `ALWAYS_ABOUT`). Four simulated tanks, 4 to 5 minutes each: more than 100 in the windows 41 to 90 % of the time. A river goes through both windows and is on for 80 to 135 s; each window shows 100 or more of it for 20 to 45 s. A far school hangs for 2 to 4 minutes, mostly in one window.
-`big_school` has no clock; it is there to be asked for.
+`big_school` and `near_school` have no clock; they are there to be asked for.
 
 ## How near
 Each visit draws its own distance: the near, the middle or the far third of its kind's `depth` (`streams.py`, `stretch`), and keeps to it (the owner, 24 Dec: some close to the screen, some in the middle distance, a mix). Of 60 rivers drawn, 35 % come within 2.5 m of the glass, 25 % within 4.5 m, the rest stay beyond. Before, no visitor's way began nearer than 3 m.
 A fish is drawn at 3.2 / (3.2 + metres behind the glass) of its life size, so never larger than life. Nobody gets nearer than `z_most` (`animals.py`). Near ways run in mid-water (`midwater`): higher up they would pass over the top of the picture.
 `eagle_ray` seldom comes nearer than 2.8 m: with its span there is rock in the way. The fish that live on the reef do not use the front water yet (`brain.py`).
 
+**Close behind the glass: `drift`** (the owner, 24 Dec: schools "sometimes floating past"). The rivers seldom came near: of 12 visits, two had ten fish within 1.2 m of the glass, for 8 s each, and none within 0.8 m. So about one school visit in three (`DRIFT_SHARE`, `programme.py`) is now 60 to 220 fusiliers that feed on plankton in the open water before the reef: 0.55 of their usual pace, their middle 0.95 to 1.5 m behind the glass. Of 10 visits, ten or more fish were within 1.2 m for 19 to 51 s each time; 60 of 60 ways found. They keep behind `z_most` like everybody, so none is ever larger than life.
+
 ## See one
-`POST /api/v1/event {"name": "big_school"}` on the aquarium service: 1,000. Without the renderer, on the processor (`taskset -c 14-19 nice -n 19`):
+`POST /api/v1/event {"name": "big_school"}` on the aquarium service: 1,000; `near_school`: the ones close by. Without the renderer, on the processor (`taskset -c 14-19 nice -n 19`):
 
     python -m aquarium.tools.school_film out.png --events big_school@0 --start 10 --secs 60 --every 5 --screens devtest-l devtest-r --x -11 11 --z -11 0 [--mp4]
     python -m aquarium.tools.school_numbers river 1000

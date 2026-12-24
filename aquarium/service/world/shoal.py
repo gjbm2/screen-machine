@@ -45,7 +45,7 @@ class Shoal:
         self.L = a.L[self.i].copy()
         self.size = float(np.median(self.L))
         self.apart = APART * self.size
-        self.pace = spec["cruise"] * self.size * rng.uniform(0.92, 1.12)
+        self.pace = spec["cruise"] * self.size * rng.uniform(0.92, 1.12) * self.k.get("pace", 1.0)
         self.quick = float(a.f_high[self.i].min())
         self.y_most, self.z_most = min(float(a.y_most[self.i].min()), w.terrain.surface_y - 0.3), float(a.z_most[self.i].min())
         self.tube = np.array(girth(n, self.apart, route.room * min(max(self.y_most - float(np.median(route.p[:, 1])), 0.3), 0.85)))

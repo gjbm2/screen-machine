@@ -284,6 +284,21 @@ def test_a_big_school_keeps_its_spacing_whatever_its_size(flat, count):
     assert rock > 0 and 1.0 < space < 1.4 and tight > 0.4 and 0.85 < local < 0.995 and order > 0.7
 
 
+def test_a_feeding_school_drifts_by_close_behind_the_glass(flat):
+    """Slowly and near, and still behind the glass: nobody is ever seen larger than life."""
+    w = World("", 4, terrain=flat)
+    w.programme.next = {k: math.inf for k in EVENTS}
+    assert w.event("near_school")
+    p, a, near = w.passes[-1], w.animals, 0.0
+    assert p.kind == "drift" and SIZES["drift"][0] <= p.n <= SIZES["drift"][1]
+    while w.passes:
+        w.step()
+        k = p.i[a.active[p.i]]
+        assert w.t < p.due + 25 and (a.pos[k, 2] <= a.z_most[k] + 0.02).all()
+        near += w.dt * ((-a.pos[k, 2] < 1.4) & w.windows.sees(a.pos[k], 0.0)).sum() / p.n
+    assert near > 5, f"each {near:.1f} s in the picture close by"
+
+
 def test_a_big_school_opens_for_a_shark(flat):
     w = World("", 5, terrain=flat)
     w.programme.next = {k: math.inf for k in EVENTS}

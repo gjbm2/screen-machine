@@ -14,17 +14,18 @@ from aquarium.service.world import EVENTS
 from aquarium.service.world.shoal import Shoal
 from aquarium.service.world.streams import KINDS, Pass, planning
 
-GAPS_MIN = {                # minutes between, shortest and longest; big_school has no clock of its own: it is there to be asked for
+GAPS_MIN = {                # minutes between, shortest and longest; big_school and near_school have none of their own: they are there to be asked for
     "fusiliers": (1.5, 3.5), "surgeonfish": (12, 25), "trevally": (18, 45), "shark": (35, 80), "eagle_ray": (35, 80),
     "cleaning": (2.5, 7), "startle": (10, 22),
 }
 FIRST_MIN = {"fusiliers": (0.1, 0.4), "surgeonfish": (4, 12), "trevally": (9, 25), "shark": (12, 40), "eagle_ray": (12, 40),
              "cleaning": (0.8, 3), "startle": (6, 14)}
-SIZES = {"fusiliers": (250, 1000), "trevally": (16, 80)}   # fewest and most: as many schools of 250 to 500 as of 500 to 1,000
+SIZES = {"fusiliers": (250, 1000), "drift": (60, 220), "trevally": (16, 80)}   # fewest and most: as many of 250 to 500 as of 500 to 1,000
+DRIFT_SHARE = 0.35          # of the schools' visits, how many are a smaller one that feeds in the open water close behind the glass
 RIVER, FAR, FAR_SHARE = 120, 200, 0.35                      # fish from which they come as a river; as a far school, and how often
 FULL_AT = 0.5               # by this much darkness things happen as often as at night (day.yaml, visits)
 QUIET_S = 60.0
-ALWAYS_ABOUT = "fusiliers", "river", "far school"            # these and the others take no notice of each other's clocks
+ALWAYS_ABOUT = "fusiliers", "river", "far school", "drift"            # these and the others take no notice of each other's clocks
 log = logging.getLogger("aquarium.world")
 
 
@@ -130,8 +131,9 @@ class Programme:
         elif name == "startle":
             done = self._startle()
         else:
-            count = SIZES["fusiliers"][1] if name == "big_school" else self._size(name)
-            done = self._visit(self._as(name, count), count, wait=not by_hand)
+            kind = "drift" if name == "near_school" or name == "fusiliers" and self.rng.random() < DRIFT_SHARE else name
+            count = SIZES["fusiliers"][1] if name == "big_school" else self._size(kind)
+            done = self._visit(self._as(kind, count), count, wait=not by_hand)
         if done:
             self.history = [*self.history[-199:], (round(self.w.t, 1), name)]
             if name in GAPS_MIN:

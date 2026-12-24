@@ -40,6 +40,9 @@ KINDS = {
                   size=(130, 1000), pause=("drum", 0.0, (90, 200)), haze=0.0, big=True),
     "far school": dict(species="fusilier", depth=(8.0, 11.0), height=(1.3, 1.9), clear=0.45, tube=(0.5, 0.25), length=1.6, look=0.7,
                        size=(300, 1000), pause=("drum", 1.0, (120, 260)), haze=0.0, big=True),
+    # feeding: plankton comes by in the open water before the reef, so they hang in it, loose and slow, and are carried along close to the glass
+    "drift": dict(species="fusilier", depth=(0.95, 1.5), ends=(1.2, 4.5), height=(0.3, 1.3), clear=0.4, tube=(0.35, 0.25), length=1.6, look=0.7,
+                  size=(60, 220), pace=0.55, haze=0.0, big=True),
     "surgeonfish": dict(species="surgeonfish", depth=(1.2, 7.5), height=(0.1, 1.1), clear=0.3, tube=(0.40, 0.22), length=2.2,
                         look=0.8, size=(15, 22), pause=("graze", 1.0, (22, 42))),
 }
