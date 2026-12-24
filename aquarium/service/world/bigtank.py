@@ -5,6 +5,9 @@ no animal is given a turn, and how often they come to the glass or cross each ot
 Frame: the scene's, at scale 1.0, so room metres: glass at z = 0, water at z < 0, x along the wall, y = 0 the TVs' middle.
 An animal is an object with pos, A (body axes as columns: right, up, tail), heave, bl, span, speed, do, idle (what it does when nothing is asked of
 it), rank, step(dt), tell(do, arg), busy(), record() and hull() (aquarium/tools/bigtank_behave.py is the pattern). MAKE builds each species' own.
+
+A species row with `make: "school"` is not one of those: it is a school of small fish (bigtank_school.py), all of its fish in arrays. It comes after
+the big animals (the highest ids), it keeps out of their way by itself, and nothing here that decides for the big animals knows it is there.
 """
 from __future__ import annotations
 
@@ -16,6 +19,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from aquarium.service import protocol as P
+from aquarium.service.world import bigtank_school
 
 SCENE = Path(__file__).resolve().parents[2] / "scene" / "big-tank.json"
 DT = 1 / 60
@@ -84,6 +88,9 @@ class Cast:
         scene = json.loads(Path(path).read_text())
         self.tank, self.species = scene["tank"], sorted(scene["species"], key=lambda s: s["id"])
         self.by_name = {s["name"]: s for s in self.species}
+        if any(a["make"] == "school" and b["make"] != "school" for a, b in zip(self.species, self.species[1:])):
+            raise ValueError("a school's row comes after the big animals': give it the highest id")
+        self.schools, self.world_seed = [s for s in self.species if s["make"] == "school"], seed
         self.first, n = {}, 0
         for s in self.species:
             if s["count"] > s["capacity"]:
@@ -94,13 +101,17 @@ class Cast:
         self.seed = np.random.default_rng([seed, 1]).integers(1, 2**32, n, dtype=np.uint32)
 
     def rows(self):
-        """(slot, species, its place in the species)"""
-        return [(self.first[s["id"]] + k, s, k) for s in self.species for k in range(s["count"])]
+        """(slot, species, its place in the species), the big animals only"""
+        return [(self.first[s["id"]] + k, s, k) for s in self.species if s["make"] != "school" for k in range(s["count"])]
 
     def roster(self) -> np.ndarray:
         r = np.zeros(self.n, P.ROST)
         for slot, s, k in self.rows():
             r[slot] = (slot, s["id"], s["variant"][k], s["length"][k] * UNIT.get(s["make"], 1.0), (255, 255, 255, 255), self.seed[slot])
+        for s in self.schools:
+            at = slice(self.first[s["id"]], self.first[s["id"]] + s["count"])
+            r["slot"][at], r["species"][at], r["tint"][at], r["seed"][at] = np.arange(at.start, at.stop), s["id"], 255, self.seed[at]
+            r["variant"][at], r["scale"][at] = bigtank_school.members(s, self.world_seed)
         return r
 
     def control_list(self) -> list[dict]:
@@ -161,6 +172,7 @@ class World:
             self._move()
         for a in self.animals:                                    # each outline is built the first time it is asked for (1.7 s together): now,
             a.hull()                                              # not in the step in which two first come near
+        self.schools = [(self.cast.first[s["id"]], bigtank_school.School(s, self.tank, seed, [k["name"] for k in self.kind])) for s in self.cast.schools]
 
     # ------------------------------------------------------------------------------------------------ the programme
 
@@ -372,6 +384,8 @@ class World:
                 self.animals[i].nudge(v)
             else:
                 self.animals[i].pos += v * DT
+        for _, school in self.schools:
+            school.step(DT, self.animals, self.tick)
 
     def event(self, name: str) -> bool:
         """`<species>_<what>`: the first free animal of that species does it now."""
@@ -394,6 +408,8 @@ class World:
             rec[i]["bend"] = int(round(min(max(r.get("bend", 0.0), -1.0), 1.0) * 127))
             rec[i]["k"] = [int(round(min(max(v, -1.0), 1.0) * 127)) for v in r.get("k", (0.0, 0.0, 0.0))]      # slow values, each animal's own
             rec[i]["flags"] = P.TELEPORT if self.teleported[i] else 0
+        for at, school in self.schools:
+            school.write(rec[at:at + school.n], self.teleported[at:at + school.n])
         self.teleported[:] = False
         first = self.cast.first
         groups = [(s["id"], first[s["id"]], rec[first[s["id"]]:first[s["id"]] + s["count"]]) for s in self.cast.species]
@@ -401,4 +417,5 @@ class World:
 
     def report(self) -> dict:
         return {"active": self.cast.n, "on": [f"{s['name']}_{a.do}" for a, s in zip(self.animals, self.kind) if a.do != a.idle],
-                "night": self.night, "events": self.history[-5:], "next_s": {str(k): round(v - self.t) for k, v in self.next.items()}}
+                "night": self.night, "events": self.history[-5:], "next_s": {str(k): round(v - self.t) for k, v in self.next.items()},
+                **({"schools": [school.report() for _, school in self.schools]} if self.schools else {})}

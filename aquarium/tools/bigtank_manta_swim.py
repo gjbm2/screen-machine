@@ -247,7 +247,8 @@ class WingMotor:
         # gains (measured: aquarium/handover/wip/manta-swim/RESUME.md)
         self.k_roll, self.k_pitch, self.k_yaw, self.k_climb = (1.5, .3), (1.6, .5), (.5, 0.0), 1.2
         self.roll_rate, self.lean_most, self.pull_most, self.yaw_gain = .35, .45, .45, 1.0
-        self.mix, self.lean_bank = (1.33, .5), 1.75             # of a unit of roll twist: the sweep and the pull that go with it; radians of bank for a rad/s of turn
+        self.mix, self.pitch_gain = (.40, .30, .15), .47        # the bank's three, at full give: the sweep, the twist, the pull; rad/s of pitching for
+        self.k_give, self.give, self.hand = (2.0, .5), np.zeros(f), np.zeros(f)    # ... a radian of pull. The dial: per radian still to roll, and per radian second
 
     def sense(self, swim: W.Swim, who, dt):
         R, xi = swim.R[who], swim.xi[who]
@@ -289,19 +290,25 @@ class WingMotor:
         yaw = np.where(looping, 0, -lift * sr + self.turn * cr)
         # THE BANK IS MADE BY THREE THINGS TOGETHER (checks/combo.py): the wings twisted against each other, the wing on the high side sweeping
         # wider, and a pull. Any one alone fails: the twist by itself slides the body sideways until the roll is undone and yaws it the wrong
-        # way; the wider sweep takes the yaw out, and the pull is what lets the roll stand. In that mix it rolls over and goes on straight
-        want = np.clip(self.lean_bank * self.turn + np.nan_to_num(self.bank), -self.bank_most, self.bank_most)
-        self.banked = slew(self.banked, np.where(looping, 0, want), self.roll_rate)
-        off = np.where(looping, -self.level, (self.banked - self.roll + np.pi) % (2 * np.pi) - np.pi)
-        twist = np.clip(self.k_roll[0] * off - self.k_roll[1] * roll_rate, -self.twist_most, self.twist_most)
-        s.roll_trim = slew(s.roll_trim, twist, 1.0)
-        lean = yaw / self.yaw_gain + self.k_yaw[0] * (yaw - yaw_rate) + self.k_yaw[1] * self.slip / U + self.mix[0] * s.roll_trim
+        # way; the wider sweep takes the yaw out, and the pull is what lets the roll stand. Held together and steady they roll it over and it
+        # goes on straight, so the motor has ONE dial for them, `give` (0 none .. 1 all), turned by how far the roll is from the one asked.
+        # While the dial is up its other reflexes stand back: a nose reflex took the pull away and a yaw reflex the sweep, and the roll fell
+        want = np.where(looping, 0, np.clip(np.nan_to_num(self.bank), -self.bank_most, self.bank_most))
+        self.banked = slew(self.banked, want, self.roll_rate)
+        side = np.where(np.abs(self.banked) > .03, np.sign(self.banked), 0.0)
+        short = side * ((self.banked - self.roll + np.pi) % (2 * np.pi) - np.pi)             # how far it still has to roll, the asked way
+        self.hand = np.where(side == 0, 0.0, np.clip(self.hand + self.k_give[1] * short * dt, 0, 1))
+        self.give = slew(self.give, np.where(side == 0, 0.0, np.clip(self.hand + self.k_give[0] * short, 0, 1)), .7)
+        level = np.clip(-self.k_roll[0] * self.level - self.k_roll[1] * roll_rate, -self.twist_most, self.twist_most)    # over the top of a loop: wings level
+        s.roll_trim = slew(s.roll_trim, np.where(looping, level, side * self.give * self.mix[1]), 1.0)
+        calm = 1 - self.give
+        lean = (yaw / self.yaw_gain + self.k_yaw[0] * (yaw - yaw_rate) + self.k_yaw[1] * self.slip / U) * calm + side * self.give * self.mix[0]
         self.lean = slew(self.lean, np.clip(lean, -self.lean_most, self.lean_most), .5)
         s.left, s.right = 1 + self.lean, 1 - self.lean
         # the nose: its height is held by pitching, and once banked the turn is pulled round by pitching too
         ask = np.where(looping, self.loop, lift * cr + self.turn * sr)
         self.trim = np.clip(self.trim + self.k_pitch[1] * (ask - pitch_rate) * dt, -.3, .3)
-        pull = self.k_pitch[0] * (ask - pitch_rate) + self.trim + self.mix[1] * np.abs(s.roll_trim)
+        pull = self.k_pitch[0] * (ask - pitch_rate) * calm + self.trim + self.give * (self.mix[2] + self.turn * sr / self.pitch_gain)
         s.pitch_trim = slew(s.pitch_trim, np.clip(pull, -self.pull_most, self.pull_most), 1.5)
         if self.hands is not None:
             self.hands(self)
@@ -350,9 +357,11 @@ class SwimManta(B.Manta):
         self.t += dt
         self.since += dt
         head, climb, roll, glide, loop = self.think()
-        if loop:                                                     # the climb up the glass: as steep as the body goes, for as long as there is water
+        if self.do == "climb" and self.stage == 1 and self.pos[2] > -(3.4 + .6 * self.bl):
+            self.stage = 2                                           # it needs more room to bring its nose up than the old motion's loop took
+        if loop or (self.do == "climb" and self.stage == 2):         # the climb up the glass: as steep as the body goes, for as long as there is water
             self.up += dt
-            head, climb, roll, glide = self.yaw, 1.15, 0.0, False
+            head, climb, roll, glide = self.yaw, 1.0, 0.0, False     # (the rule below turns it along the glass as it nears)
             if self.up > 8 or self.pos[1] > self.top - 1.1 * self.bl:
                 self.do, self.up = "lap", 0.0
         else:
@@ -390,7 +399,7 @@ class Water:
     """All the swimming mantas of a tank as one set of bodies, stepped together once a tick. The glass, the sand and the surface are what a wing
     meets if the steering failed: a springy wall on each piece of it, never a move."""
 
-    GLASS, WALL, EDGE = -.10, 5.0, .05             # metres: where the glass begins to press; how stiff a wall is (rad/s); a wing's own half thickness
+    GLASS, WALL, EDGE = -.10, 10.0, .05             # metres: where the glass begins to press; how stiff a wall is (rad/s); a wing's own half thickness
 
     def __init__(self, mantas, tank, seed=0):
         n, per = len(mantas), 4 * (STRIPS + 1)
@@ -405,7 +414,11 @@ class Water:
         self.motor = WingMotor(self.wings, [m.base for m in mantas])
         self.who = np.arange(n)
         felt = np.repeat(self.wings.mass + .25 * self.p.mn[: n * per].reshape(n, -1).sum(1), per)      # a wing meets a wall flat on: with much of its water
-        self.stiff, self.damp = felt * self.WALL ** 2 / 8, felt * 2 * self.WALL / 8      # ... and with about eight of its pieces
+        self.stiff, self.damp = felt * self.WALL ** 2 / 4, felt * 2 * self.WALL / 4      # ... nose on, with about four of its edge points
+        # what meets a wall is a section's leading or trailing edge, and the pieces that carry its mass sit well inside those (0.4 m behind the
+        # nose): each edge's press is shared between the section's two pieces so that it acts where the edge is (the far piece is pulled)
+        c0, c1 = MASS_AT
+        self.edges = np.array([[c1 / (c1 - c0), -c0 / (c1 - c0)], [(c1 - 1) / (c1 - c0), (1 - c0) / (c1 - c0)]])      # leading, trailing: of the fore, aft piece
         self.floor, self.surface = tank["floor"] + .06, tank["surface"] - .06
         for m in mantas:
             m.top = tank["surface"]
@@ -423,9 +436,15 @@ class Water:
         at = sw.X[o] + np.einsum("eij,ej->ei", sw.R[o], p.r)
         v = sw.xi[o, :3] + np.cross(sw.xi[o, 3:], at - sw.X[o])
         wall = np.zeros_like(at)
-        for axis, way, past in ((2, -1.0, at[:, 2] + self.EDGE - self.GLASS), (1, 1.0, self.floor - (at[:, 1] - self.EDGE)), (1, -1.0, at[:, 1] + self.EDGE - self.surface)):
-            wall[:, axis] += way * np.where(past > 0, np.maximum(self.stiff * past - self.damp * way * v[:, axis], 0), 0)
-        self.pressed = float(np.abs(wall).max())
+        for share in self.edges:
+            e = share[0] * at[0::2] + share[1] * at[1::2]
+            ev = share[0] * v[0::2] + share[1] * v[1::2]
+            f = np.zeros_like(e)
+            for axis, way, past in ((2, -1.0, e[:, 2] + self.EDGE - self.GLASS), (1, 1.0, self.floor - (e[:, 1] - self.EDGE)), (1, -1.0, e[:, 1] + self.EDGE - self.surface)):
+                f[:, axis] += way * np.where(past > 0, np.maximum(self.stiff[0::2] * past - self.damp[0::2] * way * ev[:, axis], 0), 0)
+            wall[0::2] += share[0] * f
+            wall[1::2] += share[1] * f
+        self.pressed = float(np.abs(wall[0::2] + wall[1::2]).max())
         sw.step(dt, push=push + wall)
         for j, m in enumerate(self.mantas):
             m.pos, m.A = sw.X[j].copy(), sw.R[j].copy()
