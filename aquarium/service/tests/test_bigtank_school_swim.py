@@ -5,7 +5,9 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from scipy.spatial import cKDTree
 
+from aquarium.service import protocol as P
 from aquarium.service.world import bigtank as B
 from aquarium.tools import bigtank_jack as J
 from aquarium.tools import bigtank_jack_swim as JS
@@ -58,3 +60,151 @@ def test_the_school_on_its_own_bodies_holds_together(tmp_path):
     assert all(v < .3 for v in r["stopped per fish-minute"].values())
     assert len(w.message(1, 0.0)) > 0
     assert B.World(None, 5, None, scene=path).schools[0][1].body is None      # without the switch the school moves as before
+
+
+def _scene(tmp_path, propel="", rows=()):
+    """Today's tank with the school's own test row in place of the scene's schools, and any further rows."""
+    scene = json.loads(B.SCENE.read_text())
+    scene["species"] = [s for s in scene["species"] if s["make"] != "school"] + (list(rows) or [json.loads(SCHOOL_ROW.read_text())])
+    scene["tank"]["propel"] = propel
+    path = tmp_path / "big-tank.json"
+    path.write_text(json.dumps(scene))
+    return path
+
+
+def _state(s):
+    """Everything a step changes in a school."""
+    d = {k: getattr(s, k) for k in ("pos", "yaw", "pitch", "roll", "turn", "speed", "phase", "bend", "amp")}
+    if s.body is not None:
+        b = s.body
+        d |= {"att": s.att, "R": b.swim.R, "xi": b.swim.xi, "asked": b.turn, "climb": b.motor.climb, "hz": b.motor.hz, "more": b.motor.more, "aoa": b.motor.aoa,
+              "lean": b.spine.lean, "arch": b.spine.arch, "fin": b.spine.fin, "kt": b.p.kt, "pieces": b.p.r}
+    return d
+
+
+@pytest.mark.parametrize("propel", ["school", ""])
+def test_the_schools_compiled_loops_are_the_numpy_ones(tmp_path, propel):
+    """The school's loops are compiled; school_plain.py is the same arithmetic in numpy. Over 600 steps of the tank, each step is taken by both from
+    the same state: on their own bodies ("school") and moved along their paths. (Left to run apart from rounding alone, two schools do part: fish that
+    steer by each other are a chaotic system. So every step begins alike.)"""
+    import copy
+
+    from aquarium.service.tests import school_plain
+    w = B.World(None, 3, None, scene=_scene(tmp_path, propel))
+    s = w.schools[0][1]
+    assert (s.body is not None) == (propel == "school")
+    worst, compiled = {}, s.step
+
+    def both(dt, animals=(), tick=0, skin=None):
+        s.skin = None                                                    # (a world's own function: not to be copied)
+        twin = school_plain.plain(copy.deepcopy(s, {id(both): both}))
+        compiled(dt, animals, tick, skin)
+        twin.step(dt, animals, tick, skin)
+        x, y = _state(s), _state(twin)
+        for k in x:
+            worst[k] = max(worst.get(k, 0.0), float(np.abs(x[k] - y[k]).max()))
+        ra, rb = np.zeros(s.n, P.REC), np.zeros(s.n, P.REC)
+        s.write(ra, np.zeros(s.n, bool))
+        twin.write(rb, np.zeros(s.n, bool))
+        for f in ("p", "q", "phase", "amp", "bend", "flags"):            # the wire's whole numbers: one apart at most, where a value sits on an edge
+            d = np.abs(ra[f].astype(float) - rb[f].astype(float))
+            d = np.minimum(d, 65536 - d) if f == "phase" else d
+            assert d.max() <= 1.0, (tick, f, d.max())
+    s.step = both
+    for _ in range(600):
+        w.step()
+    print("\nSCHOOL, COMPILED BESIDE NUMPY", repr(propel), {k: "%.0e" % v for k, v in worst.items()})
+    assert max(worst.values()) < 1e-8, worst
+
+
+@pytest.mark.parametrize("propel", ["school", ""])
+def test_a_wider_drawn_tail_is_used_in_full_by_a_body_and_in_part_by_a_moved_fish(tmp_path, propel):
+    """`drawn_swing`: how many times the travel first drawn a row's mesh draws. The tail a TV shows sweeps the same on a path whatever the mesh; on
+    its own body the pieces' travel is the mesh's."""
+    row = json.loads(SCHOOL_ROW.read_text())
+    travel = []
+    for drawn in (1.0, JS.DRAWN_SWING):
+        w = B.World(None, 3, None, scene=_scene(tmp_path, propel, [{**row, "drawn_swing": drawn}]))
+        s = w.schools[0][1]
+        w.step()
+        rec = np.zeros(s.n, P.REC)
+        s.write(rec, np.zeros(s.n, bool))
+        if propel:
+            assert rec["amp"].max() == 255
+            travel.append(s.body.spine.env[2])
+        else:
+            travel.append(drawn * np.median(rec["amp"]) / 255)
+    assert travel[1] / travel[0] == pytest.approx(JS.DRAWN_SWING if propel else 1.0, rel=.01)
+    if propel:
+        assert travel[1] == pytest.approx(J.AMP[2])
+
+
+def test_no_fish_slides_sideways(tmp_path):
+    """A minute and a half of the tank: a fish moved along its path goes only where its nose points. (That they keep apart all the same:
+    test_bigtank.test_school_stays_a_school_and_its_fish_apart.)"""
+    w = B.World(None, 5, None, scene=_scene(tmp_path))
+    s = w.schools[0][1]
+    slip = 0.0
+    for n in range(90 * 60):
+        was = s.pos.copy()
+        w.step()
+        slip = max(slip, float(np.abs(((s.pos - was) * np.stack([np.cos(s.yaw), np.zeros(s.n), np.sin(s.yaw)], 1)).sum(1)).max()) * 60)
+    assert slip < 1e-6, f"a fish slid sideways at {slip:.3f} m/s"
+
+
+def test_two_schools_keep_clear_of_each_other_and_look_on_different_steps(tmp_path):
+    """A school of small fish in the same water as the trevally, each row with a berth for the other: no fish goes through another school's."""
+    big = json.loads(SCHOOL_ROW.read_text())
+    small = {**big, "id": 5, "name": "minnow", "count": 60, "length": [.22, .3], "speed": [.6, .8], "burst": 2.2, "turn": 3.2, "quick": 4.5, "ring": [0.0, -4.2, 3.6, 2.3],
+             "level": [.2, 2.2], "berth": {**big["berth"], "touch": .25, "stop": .12, "trevally": 1.0}, "fear": {**big["fear"], "trevally": .3}}
+    small.pop("pilot")
+    big = {**big, "berth": {**big["berth"], "minnow": .5}, "fear": {**big["fear"], "minnow": 0.0}}
+    w = B.World(None, 3, None, scene=_scene(tmp_path, "", [big, small]))
+    a, b = (s for _, s in w.schools)
+    assert a.look != b.look and len(a.others) == len(b.others) == 1
+    least, near = 9.0, []
+    for n in range(90 * 60):
+        w.step()
+        if n > 300 and n % 6 == 0:
+            d = cKDTree(a.along(7).reshape(-1, 3)).query(b.along(4).reshape(-1, 3))[0].reshape(b.n, -1).min(1)
+            least = min(least, float(d.min()))
+            near.append(int((d < .3).sum()))
+    print("\nTWO SCHOOLS: nearest %.3f m, within 0.3 m %.2f at a time" % (least, np.mean(near)))
+    assert least > .05 and np.mean(near) < 1.0
+
+
+def _walls_move(path, seed):
+    """100 s of the tank: a larger room for 40 s, then the walls of a much smaller one at once. Returns how far the fish are outside the small room at
+    each step, the longest step any took, and from then on the nearest two bodies at each look (their lines, snout to tail)."""
+    w = B.World(None, seed, None, scene=path)
+    s = w.schools[0][1]
+    jump, out, near = 0.0, [], []
+    for n in range(100 * 60):
+        s.room = (-16.0, 16.0, -19.0) if n < 40 * 60 else (-7.0, 7.0, -9.0)
+        was = s.pos.copy()
+        w.step()
+        jump = max(jump, float(np.linalg.norm(s.pos - was, axis=1).max()))
+        out.append(float(np.maximum(np.maximum(np.abs(s.pos[:, 0]) - 7.0, -9.0 - s.pos[:, 2]), 0).max()))
+        if n >= 40 * 60 and n % 6 == 0:
+            i, j = np.nonzero(np.triu(np.linalg.norm(s.pos[:, None] - s.pos[None], axis=-1) < .8, 1))
+            e = s.along(7)
+            near.append(float(np.linalg.norm(e[i][:, :, None] - e[j][:, None], axis=-1).min()) if len(i) else 9.0)
+    return np.array(out), jump, np.array(near)
+
+
+@pytest.mark.parametrize("propel", ["", "school"])
+def test_a_school_follows_the_room_as_its_walls_move(tmp_path, propel):
+    """The tank's size changes while it runs: the school spreads into a larger room, and when the walls come in past some fish those swim back, with no
+    jump. This is the worst crowding there is: 48 fish and six big animals in 14 m by 9 m, up to 4 m outside it when it starts.
+
+    Two fish may brush: nothing pushes them apart (owner, 24 Dec: no animal slides sideways), and they keep clear only by where they choose to swim.
+    So the test is on how often and how near over three tanks, not on one: a school parts from itself at the smallest change to any big animal, and
+    one seed passing or failing says nothing. Measured over seeds 3 to 8 on 24 Dec, two bodies' lines under 3 cm (a fish is 6 cm thick): on their
+    paths never but on seed 6, 0.3 % of the looks (nearest 2.6 cm); on their own bodies 0 to 0.8 % (nearest 1.0 cm). Seed 8 is here because two fish
+    once froze at the glass on it, outside the room, each finding straight on the safest way past the other."""
+    outs, jumps, nears = zip(*(_walls_move(_scene(tmp_path, propel), seed) for seed in (3, 4, 8)))
+    near = np.concatenate(nears)
+    print("\nTHE ROOM CHANGES", repr(propel), "furthest outside the small room as the walls come in %.1f m, in the last 20 s %.2f m; most in a step %.3f m; nearest bodies %s m, "
+          "under 3 cm in %.2f%% of looks" % (max(o[40 * 60] for o in outs), max(o[-20 * 60:].max() for o in outs), max(jumps), [round(float(n.min()), 3) for n in nears], 100 * (near < .03).mean()))
+    assert max(o[-20 * 60:].max() for o in outs) == 0 and max(jumps) < .05
+    assert (near < .03).mean() < .02 and near.min() > .002
