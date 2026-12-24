@@ -237,21 +237,33 @@ def level_gains(src, n, to_light=None, tone=None):
     return gains + [1.0] * (n - len(gains))      # fewer frames than the container said: the held last one, as drawn
 
 
-# The GPU makes the ease when it can (owner, 23 Nov: "if we _are_ doing it locally it should be local GPU enabled"):
-# the renderer's batch queue (stream_service/batch_jobs/ease.py, on the GPU the deployment gives batch work), ~35 ms a
-# 4K frame against ~0.3 s here. A live TV on that GPU comes first (the job waits, or is restarted if the TV goes live
-# mid-way); after WAIT_LIVE_S of that the CPU makes it, at idle priority, the renderer's host threads being busy too.
-WAIT_LIVE_S = 480
-_idle = False   # the CPU took over from a job held back by a live TV
+# The GPU makes the ease (owner, 23 Nov: "if we _are_ doing it locally it should be local GPU enabled"): the renderer's
+# batch queue (stream_service/batch_jobs/ease.py, on the GPU the deployment gives batch work), ~35 ms a 4K frame against
+# ~0.3 s here, one job at a time. A clip keeps its place in that queue for as long as it takes. (Until 24 Dec it gave up
+# after 8 minutes behind a live screen and went to the CPU: that night seven did so within minutes of each other, ~2.5 GB
+# each, the PC ran out of memory and Flask was killed.) The CPU makes one only where there is no GPU for it: none listed
+# on this machine, the renderer down for RENDERER_WAIT_S, or the GPU's job failed; and only one at a time (_cpu_turn).
+RENDERER_WAIT_S = 600     # a renderer that doesn't answer (a restart takes seconds) is asked again for this long
+CPU_LOCK = os.path.join(tempfile.gettempdir(), "screen-machine-clip-cpu.lock")
+_idle = False   # this is a process of its own (__main__): the CPU's work runs at idle priority
+_cpu_lock = None
+
+
+def _cpu_turn():
+    """Wait until no other process is making a clip on the CPU; the turn is this process's until it exits."""
+    global _cpu_lock
+    import fcntl
+    if _cpu_lock is None:
+        f = open(CPU_LOCK, "a")
+        fcntl.flock(f, fcntl.LOCK_EX)
+        _cpu_lock = f
 
 
 def _on_gpu(src, dst, fps, frames, progress, k=1, gains=None, tone=None):
-    """The ease made on the renderer's GPU: how much of the picture moves, or None if the CPU must make it (no GPU
-    batch here, the renderer unreachable, the job failed, or it waited WAIT_LIVE_S behind a live TV)."""
-    global _idle
+    """The frames made on the renderer's GPU (batch_jobs/ease.py): how much of the picture moves, or None if the CPU
+    must make them (no GPU batch here, the renderer down for RENDERER_WAIT_S, or the job failed)."""
     if os.environ.get("CLIP_EASE_GPU") == "0":     # off (the tests)
         return None
-    import sys
     import time
     import requests
     import smconfig
@@ -259,28 +271,32 @@ def _on_gpu(src, dst, fps, frames, progress, k=1, gains=None, tone=None):
     args = {"src": os.path.abspath(src), "still": None, "dst": os.path.abspath(dst),
             "fps": fps, "frames": frames, "k": k, "gains": gains,
             "tone": None if tone is None else np.round(tone, 3).tolist()}
-    try:
-        r = requests.post(url, json={"kind": "ease", "args": args}, timeout=10)
-        if r.status_code != 202:
-            print(f"GPU ease: the renderer answered {r.status_code}; on the CPU", file=sys.stderr)
-            return None
-        job = r.json()["id"]
-    except Exception as e:
-        print(f"GPU ease: no renderer ({e}); on the CPU", file=sys.stderr)
-        return None
-    held, misses, last = 0.0, 0, time.time()
+    job, silent = None, None           # silent: since when the renderer hasn't answered
     while True:
-        time.sleep(0.5)
-        now = time.time()
         try:
+            if job is None:
+                r = requests.post(url, json={"kind": "ease", "args": args}, timeout=10)
+                if r.status_code == 202:
+                    job, silent = r.json()["id"], None
+                    continue
+                if r.status_code == 400 or (r.status_code == 503 and r.json().get("error") == "no_batch_gpu"):
+                    print(f"GPU ease: the renderer answered {r.status_code}; on the CPU", file=sys.stderr)
+                    return None
+                raise RuntimeError(f"the renderer answered {r.status_code}")
             st = requests.get(f"{url}/{job}", timeout=10)
-            if st.status_code == 404:           # the renderer restarted and forgot it
+            if st.status_code == 404:           # the renderer restarted and forgot it: ask again
+                job = None
+                continue
+            if st.status_code != 200:
+                raise RuntimeError(f"the renderer answered {st.status_code}")
+            st, silent = st.json(), None
+        except Exception as e:
+            now = time.time()
+            silent = silent or now
+            if now - silent > RENDERER_WAIT_S:
+                print(f"GPU ease: no renderer ({e}); on the CPU", file=sys.stderr)
                 return None
-            st, misses = st.json(), 0
-        except Exception:
-            misses += 1
-            if misses > 20:
-                return None
+            time.sleep(2)
             continue
         if st.get("state") == "done":
             with open(dst + ".json") as f:
@@ -292,16 +308,7 @@ def _on_gpu(src, dst, fps, frames, progress, k=1, gains=None, tone=None):
             return None
         if st.get("state") == "running" and st.get("progress") is not None:
             progress(float(st["progress"]))
-        held += (now - last) if st.get("waiting") else 0.0
-        last = now
-        if held > WAIT_LIVE_S:
-            print(f"GPU ease held {held:.0f} s ({st.get('waiting')}); on the CPU at idle priority", file=sys.stderr)
-            try:
-                requests.delete(f"{url}/{job}", timeout=10)
-            except Exception:
-                pass
-            _idle = True
-            return None
+        time.sleep(0.5)
 
 
 # A drawn clip that can't find its way back to the picture often cuts back to it in one frame near the end (owner, 24
@@ -351,6 +358,7 @@ def ease_file(src, dst, play_s=30.0, ramp_s=8.0, settle_s=3.0, fps=FPS, ramp_out
     motion = _on_gpu(src, dst, fps, frames_out, progress, mask_scale(w), gains, tone)
     if motion is not None:
         return motion
+    _cpu_turn()
     if _idle:
         os.sched_setscheduler(0, os.SCHED_IDLE, os.sched_param(0))   # ffmpeg below inherits it
     size = w * h * 3
@@ -446,6 +454,16 @@ def loop_fade_s(play_s):
     return round(min(LOOP_FADE_S, max(0.3, play_s * 0.2)), 2)
 
 
+def loop_frames(n, kf):
+    """The loop's output frames for the GPU's job: [its source frame, how far it has faded, into which source frame]."""
+    out = []
+    for j in range(n - kf):
+        i = j - (n - 2 * kf)             # 0..K-1 over the fade
+        u = (i + 1) / (kf + 1)
+        out.append([j + kf, u * u * (3 - 2 * u), i] if i >= 0 else [j + kf, 0.0])
+    return out
+
+
 def loop_crossfade(src, dst, fade_s=LOOP_FADE_S, progress=lambda f: None):
     """Render src into dst as a seamless loop (above): returns the loop's length in seconds."""
     w, h, n, rate = _probe(src, rate=True)
@@ -462,6 +480,11 @@ def loop_crossfade(src, dst, fade_s=LOOP_FADE_S, progress=lambda f: None):
 
     body, head, enc = decoder(), None, None
     out_n = n - kf
+    if _on_gpu(src, dst, rate, loop_frames(n, kf), progress, mask_scale(w)) is not None:
+        return round(out_n / rate, 2)
+    _cpu_turn()
+    if _idle:
+        os.sched_setscheduler(0, os.SCHED_IDLE, os.sched_param(0))
     try:
         for _ in range(kf):              # the first K frames come back at the end, from a second decoder
             if read(body) is None:
@@ -637,8 +660,8 @@ def ease_video(src, dst):
 if __name__ == "__main__":
     import smconfig.devices
     smconfig.devices.real("flask")          # started by the live service (smconfig/devices.py)
-    import sys
     _no_thp_stalls()
+    _idle = True
     a = sys.argv[1:]
     if a[0] == "--video":
         print(json.dumps(ease_video(a[1], a[2])))

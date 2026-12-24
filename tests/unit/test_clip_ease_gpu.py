@@ -93,27 +93,64 @@ def test_done_on_the_gpu_reads_the_motion_and_leaves_no_file(renderer, tmp_path)
     assert job["args"]["dst"] == str(dst) and job["args"]["fps"] == 30
 
 
-@pytest.mark.parametrize("post", [_Resp(503, {"error": "no_batch_gpu"}), _Resp(400), ConnectionError("down")])
+@pytest.mark.parametrize("post", [_Resp(503, {"error": "no_batch_gpu"}), _Resp(400)])
 def test_no_gpu_batch_means_the_cpu_at_once(renderer, post):
     renderer(_Renderer(post))
     assert ce._on_gpu("in.mp4", "/tmp/x.mp4", 30, [[0, 0]], lambda f: None) is None
-    assert ce._idle is False          # nothing live held it up: the CPU at its usual priority
 
 
-@pytest.mark.parametrize("state", [{"state": "failed", "error": "boom"}, {"state": "cancelled"}, _Resp(404)])
-def test_a_failed_or_forgotten_job_means_the_cpu(renderer, state):
+@pytest.mark.parametrize("post", [ConnectionError("down"), _Resp(502)])
+def test_a_renderer_that_stays_down_means_the_cpu_in_the_end(renderer, monkeypatch, post):
+    import time
+    clock = iter(range(0, 100_000, 60))
+    monkeypatch.setattr(time, "time", lambda: next(clock))
+    renderer(_Renderer(post))
+    assert ce._on_gpu("in.mp4", "/tmp/x.mp4", 30, [[0, 0]], lambda f: None) is None
+    assert 600 < next(clock) < 1000
+
+
+@pytest.mark.parametrize("state", [{"state": "failed", "error": "boom"}, {"state": "cancelled"}])
+def test_a_failed_job_means_the_cpu(renderer, state):
     renderer(_Renderer(_Resp(202, {"id": "b1"}), [state]))
     assert ce._on_gpu("in.mp4", "/tmp/x.mp4", 30, [[0, 0]], lambda f: None) is None
 
 
-def test_held_too_long_behind_a_live_tv_cancels_and_goes_idle(renderer, monkeypatch):
+def test_a_clip_keeps_its_place_however_long_a_tv_is_live(renderer, monkeypatch, tmp_path):
+    """24 Dec: seven clips gave up on the GPU after 8 minutes, went to the CPU together and the PC ran out of memory."""
     import time
-    clock = iter(range(0, 10_000, 60))
+    clock = iter(range(0, 10**9, 60))
     monkeypatch.setattr(time, "time", lambda: next(clock))
-    r = renderer(_Renderer(_Resp(202, {"id": "b1"}), [{"state": "queued", "waiting": "north-screen is live"}]))
-    assert ce._on_gpu("in.mp4", "/tmp/x.mp4", 30, [[0, 0]], lambda f: None) is None
-    assert r.deleted and r.deleted[0].endswith("/b1")
-    assert ce._idle is True           # the CPU makes it at idle priority
+    dst = tmp_path / "out.mp4"
+    r = renderer(_Renderer(_Resp(202, {"id": "b1"}),
+                           [{"state": "queued", "waiting": "north-screen is live"}] * 5000 + [{"state": "done"}],
+                           on_done=lambda: (tmp_path / "out.mp4.json").write_text(json.dumps({"motion": 2.0}))))
+    assert ce._on_gpu("in.mp4", str(dst), 30, [[0, 0]], lambda f: None) == 2.0
+    assert len(r.posted) == 1 and not r.deleted
+
+
+def test_a_job_the_renderer_forgot_is_asked_for_again(renderer, tmp_path):
+    r = renderer(_Renderer(_Resp(202, {"id": "b1"}), [_Resp(404), {"state": "done"}],
+                           on_done=lambda: (tmp_path / "out.mp4.json").write_text(json.dumps({"motion": 2.0}))))
+    assert ce._on_gpu("in.mp4", str(tmp_path / "out.mp4"), 30, [[0, 0]], lambda f: None) == 2.0
+    assert len(r.posted) == 2
+
+
+def test_only_one_process_at_a_time_makes_a_clip_on_the_cpu(tmp_path):
+    import subprocess
+    import sys
+    code = ("import sys, time; from routes import clip_ease as ce; ce.CPU_LOCK = sys.argv[1]; ce._cpu_turn(); "
+            "a = time.time(); time.sleep(0.4); print(a, time.time())")
+    ps = [subprocess.Popen([sys.executable, "-c", code, str(tmp_path / "lock")], stdout=subprocess.PIPE, text=True)
+          for _ in range(3)]
+    spans = sorted(tuple(map(float, p.communicate(timeout=60)[0].split())) for p in ps)
+    assert len(spans) == 3 and all(a[1] <= b[0] + 0.01 for a, b in zip(spans, spans[1:]))
+
+
+def test_a_loops_frames_carry_on_and_join():
+    f = ce.loop_frames(20, 4)
+    assert len(f) == 16 and [x[0] for x in f] == list(range(4, 20))
+    assert all(x[1] == 0 and len(x) == 2 for x in f[:12]) and [x[2] for x in f[12:]] == [0, 1, 2, 3]
+    assert [x[1] for x in f[12:]] == sorted(x[1] for x in f[12:]) and 0 < f[12][1] and f[-1][1] < 1
 
 
 def _clip(path, frames):

@@ -922,14 +922,21 @@ def make_app(*, config_dir: pathlib.Path, public_base: Optional[str] = None,
     app[LIBRARY] = mgr.library = Library(registry, presets, mgr)
     app[PREVIEWS] = Previews(mgr, presets)
 
-    def batch_busy(gpu: int) -> Optional[str]:
-        """Why a batch job may not have this GPU now: a session on it (a TV, or a preview in the console)."""
+    def batch_live(gpu: int) -> dict:
+        """The sessions on this GPU (a TV, a preview in the console): their frames so far and how many started late."""
+        out = {}
         for s in mgr.sessions.values():
             if s.gpu == gpu and s.state not in ("ended", "failed"):
-                return "a preview is running" if str(s.screen).startswith("dev-preview-") else f"{s.screen} is live"
-        return None
+                e = s.engine.summary()
+                out[s.id] = (int(e["frames"] or 0), int(e["late_frames"] or 0))
+        return out
 
-    app[BATCH] = Batch(batch_gpus, batch_busy)
+    def batch_free_mb(gpu: int) -> Optional[int]:
+        from .diag import _nvml_mod
+        nv = _nvml_mod()
+        return nv.nvmlDeviceGetMemoryInfo(nv.nvmlDeviceGetHandleByIndex(gpu)).free >> 20 if nv else None
+
+    app[BATCH] = Batch(batch_gpus, batch_live, free_mb=batch_free_mb)
     from .switches import deployment_override
     app[RATINGS] = mgr.ratings = Ratings(pathlib.Path(config_dir) / "ratings.json",       # + this machine's overrides
                                          deployment_override(config_dir, "ratings.json"))

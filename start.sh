@@ -97,8 +97,13 @@ start_flask() {
   mkdir -p "$PROJECT_ROOT/logs"
   if [[ -f "$FLASK_CONSOLE_LOG" ]]; then mv -f "$FLASK_CONSOLE_LOG" "$FLASK_CONSOLE_LOG.1"; fi
   echo "=== $(date -Is) start.sh start flask ===" >"$FLASK_CONSOLE_LOG"
+  # MALLOC_*: Flask's many threads each kept the memory of the 4K pictures they had handled (4.1 GB after seven hours,
+  # 24 Dec); two arenas and a mapping of its own for anything over 1 MB hand it back.
+  # Killed (137: the kernel, out of memory; 139: a crash), it is started again: on 24 Dec it stayed down 5.5 hours.
+  # Any other exit is final. stop_flask ends the screen session, and this loop with it, inside the 5 s.
   setsid -w screen -dmS flask -L -Logfile "$FLASK_CONSOLE_LOG" \
-    bash -c "cd '$PROJECT_ROOT' && source .venv/bin/activate && sh -c 'echo \$\$ > \"$FLASK_PIDFILE\" && exec python3 app.py'; echo \"=== app.py exited (status \$?) ===\""
+    env MALLOC_ARENA_MAX=2 MALLOC_MMAP_THRESHOLD_=1048576 MALLOC_TRIM_THRESHOLD_=1048576 \
+    bash -c "cd '$PROJECT_ROOT' && source .venv/bin/activate && while :; do sh -c 'echo \$\$ > \"$FLASK_PIDFILE\" && exec python3 app.py'; rc=\$?; echo \"=== app.py exited (status \$rc) ===\"; [ \$rc = 137 ] || [ \$rc = 139 ] || break; sleep 5; echo '=== starting it again ==='; done"
   # Wait for :<flask port>/api/health (30 s). If the session dies first, fail with its console tail so the caller sees why.
   local i
   for ((i = 0; i < 60; i++)); do

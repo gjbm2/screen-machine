@@ -10,10 +10,13 @@ the clip really moves the upscaled clip itself) or, without a still, the frame a
 (BT.601 limited range, as ffmpeg's rgb24 -> yuv420p gives the CPU's clips) and encoded by the GPU's NVENC without
 leaving it; ffmpeg only puts the HEVC stream in the MP4, and marks it BT.601 (COLOUR, below).
 
+A frame may name a third number, [x, wgt, y]: it fades into source frame y instead of frame 0 (a loop's join: its last
+frames fade into its first ones, routes/clip_ease.py loop_frames; y only ever goes up).
+
 args: {src, still (or null), dst, fps, frames, k, gains}: gains (or null), a transition's levelling: how far each source
 frame is turned down or up (_level_curve) so the clip's light runs straight from its first frame's to its last's
 (routes/clip_ease.py level_gains, where they are measured). k, the clip's size over the size the mask and the motion were
-tuned on (clip_ease.mask_scale: 2 for a clip upscaled to 2688x1536), so both mean what they did. Writes dst (via a temp file beside it, so a job killed for a live TV
+tuned on (clip_ease.mask_scale: 2 for a clip upscaled to 2688x1536), so both mean what they did. Writes dst (via a temp file beside it, so a job cut short
 leaves no partial file) and dst + ".json" {"motion": mean |frame - frame 0| over the clip, on 8x8 blocks}.
 """
 from __future__ import annotations
@@ -125,6 +128,7 @@ def run(args: dict, progress) -> None:
     import cupy as cp
     import PyNvVideoCodec as nvc
     from cupyx.scipy import ndimage
+    from stream_service.batch_run import pace
     from stream_service.encode.nvenc import Surface
 
     cp.get_default_memory_pool().set_limit(size=POOL_BYTES)
@@ -134,8 +138,11 @@ def run(args: dict, progress) -> None:
     tone = np.asarray(args["tone"], np.float32) if args.get("tone") else None
     w, h, n = _probe(src)
     mw, mh = w // k_, h // k_           # the mask's size: the scale it was tuned on
-    dec = subprocess.Popen(["ffmpeg", "-v", "error", "-i", src, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
-                           stdout=subprocess.PIPE)
+    def decoder():
+        return subprocess.Popen(["ffmpeg", "-v", "error", "-i", src, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                                stdout=subprocess.PIPE)
+
+    dec, head = decoder(), None         # head: a second read of the clip, for the frames a loop fades into
     cache, read, motion, ref = {}, -1, 0.0, None
 
     def frame(i):  # positions never go back: keep the frames in use (and frame 0)
@@ -156,6 +163,18 @@ def run(args: dict, progress) -> None:
             for k in [k for k in cache if 0 < k < read - 1]:
                 del cache[k]
         return cache[i]
+
+    head_at, head_f = -1, None
+
+    def head_frame(y):
+        nonlocal head, head_at, head_f
+        head = head or decoder()
+        while head_at < y:
+            buf = head.stdout.read(w * h * 3)
+            if len(buf) < w * h * 3:
+                break
+            head_at, head_f = head_at + 1, np.frombuffer(buf, np.uint8).reshape(h, w, 3)
+        return cp.asarray(head_f).astype(cp.float32)
 
     on_gpu = {}
 
@@ -196,14 +215,14 @@ def run(args: dict, progress) -> None:
                 for p in packets:
                     out.write(bytes(p["data"]) if isinstance(p, dict) else bytes(p))
 
-            for k, (x, wgt) in enumerate(frames):
+            for k, (x, wgt, *into) in enumerate(frames):
                 i = int(x)
                 frac = x - i
                 f = gpu(i).copy()
                 if frac >= 1e-3:
                     f += (gpu(i + 1) - f) * cp.float32(frac)
                 if wgt:
-                    f += (first - f) * cp.float32(wgt)
+                    f += ((head_frame(into[0]) if into else first) - f) * cp.float32(wgt)
                 if still is not None:
                     d = f - first
                     ad = cp.abs(d)
@@ -222,6 +241,7 @@ def run(args: dict, progress) -> None:
                 # each followed by a double step, in every transition eased here: the halting the owner saw)
                 cp.cuda.get_current_stream().synchronize()
                 write(enc.Encode(surface))
+                pace()                  # a live screen beside this one comes first
                 if k % 10 == 0:
                     progress(k / len(frames))
             write(enc.EndEncode())
@@ -233,9 +253,11 @@ def run(args: dict, progress) -> None:
             json.dump({"motion": motion}, f_)
         progress(1.0)
     finally:
-        dec.stdout.close()
-        dec.kill()
-        dec.wait()
+        for d in (dec, head):
+            if d:
+                d.stdout.close()
+                d.kill()
+                d.wait()
         for p in (tmp_es, tmp):
             if os.path.exists(p):
                 os.remove(p)

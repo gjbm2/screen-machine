@@ -24,6 +24,7 @@ import signal
 import subprocess
 import sys
 import time
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -126,8 +127,30 @@ def launcher_env():
     return pid, env
 
 
+def app_answers():
+    """The pages' own app answers: a Chrome restarted while it is down stays on its "can't be reached" page (24 Dec)."""
+    for _ in range(3):
+        try:
+            with urllib.request.urlopen(launcher_url(), timeout=5) as r:
+                if r.status == 200:
+                    return True
+        except (OSError, ValueError):
+            pass
+        time.sleep(2)
+    return False
+
+
+def launcher_url():
+    """The first TV's page, as the launcher opens it."""
+    with open(LAUNCHER) as fh:
+        return next(ln.split('"')[1] for ln in fh if ln.startswith("URL_"))
+
+
 def cycle(names, force, relaunch):
     ports = {n: SCREENS[n][1] for n in names}
+    if not app_answers():
+        log("not now: the app isn't answering; the TVs keep the pages they have")
+        return 0
     if not force:
         busy = [n for n, p in ports.items() if evaluate(p, MAY_JS) is False]
         if busy:
