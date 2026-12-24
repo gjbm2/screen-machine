@@ -101,12 +101,13 @@ struct JELLY {
 		return P;
 	}
 
-	// A mouth arm: a (0-3), s along, v across (0..1). Smoothed along, through the points across; fine uneven frills at both edges.
+	// A mouth arm: a (0-3), s along, v across (0..1). Smoothed both ways (through the points across, a bunched arm came to sharp corners), its edges
+	// where the points say; fine uneven frills at both.
 	float3 arm(Texture2D T, float a, float s, float v, out float3 nrm, out float3 way) {
 		int base = 320 + int(a + 0.5) * 140;
 		float x = s * 27.0, y = v * 4.0;
 		int i = min(int(x), 26), j = min(int(y), 3);
-		float4 wx = near_(x - i), dx = near_d(x - i), wy = thru(y - j), dy = thru_d(y - j);
+		float4 wx = near_(x - i), dx = near_d(x - i), wy = near_(y - j), dy = near_d(y - j);
 		float3 P = float3(0.0, 0.0, 0.0), A = P, B = P;
 		for (int q = 0; q < 4; q++) {
 			int k = base + min(max(i + q - 1, 0), 27) * 5;

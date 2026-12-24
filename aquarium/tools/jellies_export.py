@@ -45,10 +45,10 @@ LOOK = {
     "Depth": (0.75, 0.45, 1.10, 1.0),          # how fast the light dies away behind the glass, a metre; where things begin to go out of focus, and over how far (m); how bright it all is
 }
 SCENE = {"Speck": 1.7, "Focus": 53.0, "Grain": 1.0, "Bloom": 0.13, "Wall": 600.0, "Tint": (0.0402, 0.1500, 1.0)}     # the specks' light; where the picture is sharp (cm behind the glass); the rest as aq_jellies.py uses them
-LEVELS = [dict(bell=(20, 12, 128), threads=(1300, 7), arms=(36, 6), loose=(12, 11), rim=128),       # rows of the skin, rows of the under sheet, steps round | how many, steps along | along, across | an arm's loose threads
-          dict(bell=(12, 8, 64), threads=(360, 4), arms=(18, 4), loose=(6, 4), rim=64),
+LEVELS = [dict(bell=(20, 12, 128), threads=(1300, 7), arms=(72, 10), loose=(12, 11), rim=128),       # rows of the skin, rows of the under sheet, steps round | how many, steps along | along, across | an arm's loose threads
+          dict(bell=(12, 8, 64), threads=(360, 4), arms=(32, 5), loose=(6, 4), rim=64),
           dict(bell=(7, 5, 32), threads=(110, 3), arms=(9, 2), loose=(2, 3), rim=32)]
-MOST = (30000, 7000, 1900)                      # triangles
+MOST = (34000, 7000, 1900)                      # triangles (the first was 30000: the arms needed finer steps than five to a frill)
 SWITCH = (190, 80)                              # the bell's width in lines of a 2160-line picture at which the next level takes over
 REACH = 0.65                                    # half the box an animal is culled by, metres: it can hang any way, and the instance never turns
 SPECKS = (1232, 64, 2)                          # texels a row, first row, rows
