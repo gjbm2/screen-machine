@@ -45,7 +45,7 @@ A view that gets there early goes on to the rest of its brief. A view that does 
 | The plug-in | 18.6 minutes from nothing; the record's layout is where scenes collide | One build for the day. Say what your animals need of it by 11:00 (below) |
 
 **A second Unreal session** on the RTX 4060 would double the first row. The card has room. Windows' memory has too, without restarting WSL (measured 24 Dec, 00:20: WSL's reserve fell from 32.8 to 23.2 GB
-in three minutes, with nothing stopped). Run this just before starting the second session, and again whenever memory is short; the hand-back lags a minute or two, and a second compaction helps:
+in three minutes, with nothing stopped). The lead runs this just before starting the second session, and nobody else without asking the lead (a running Unreal job re-reads its files afterwards); the hand-back lags a minute or two, and a second compaction helps:
 `wsl.exe -u root -- sh -c 'sync; echo 3 > /proc/sys/vm/drop_caches; echo 1 > /proc/sys/vm/compact_memory'`
 `unreal_server` also has to learn to run two: about two hours of the lead's morning, untried. Plan for one session; a second is a gain if it comes.
 
@@ -117,7 +117,7 @@ All notes are in `research_notes/Aquarium views/`; read `gaps-and-answers.md` fi
 | **The tank shell:** glass, rim, lamp, lit wall, waterline, end walls, a flat ruffled surface; one set of settings a view; the terrarium's variant with air above water | a session of its own, `tank shell` | a plain box by noon, the full shell in the afternoon. Five views need it: built once |
 | The job runner for Unreal: a folder of job files, taken in the lead's order, one scene's jobs together, logged. The level and still tools with the scene as an argument | the lead (about two hours) | by noon |
 | The same tools for any view, from the big tank's: the processor wrapper for the whole machine (`bigtank_cpu.sh`), the still driver, the `.glb` writer, the dry run against a stand-in `unreal`, the shader check, the photograph gatherer, the count of what each TV sees. A scene object in place of the globals in `aq_lib`, `aq_level`, `aq_import` | the big tank session, if it agrees; the lead for `aq_lib` | the wrapper first thing, the rest by noon |
-| The plug-in, one build: Breeze, bending bodies, `k`, the jellies' points, and what the views ask for | the lead. **Each view tells the lead by 11:00** what its animals need for each instance beyond the record (bones, flippers, a tail); patches, not edits | built early afternoon |
+| The plug-in, one build: Breeze, bending bodies, `k`, the jellies' points, and what the views ask for | the lead. Its base is the reef's round (Breeze and bending bodies, `aquarium/handover/wip/plugin-round/`). **Each view tells the lead by 11:00** what its animals need for each instance beyond the record (bones, flippers, a tail), as patches on top of that round's, not edits | built early afternoon |
 | Soft thin things: a few dozen simulated animals use the jellies' SHAPE message and sheet solver (`silk.py`); hundreds of plants bend in the shader from a few numbers each, as the anemones do | the jellies session for SHAPE; each view its own shader | as they come |
 | The review queue and its tool | the keeper | first hour |
 
@@ -132,7 +132,7 @@ All notes are in `research_notes/Aquarium views/`; read `gaps-and-answers.md` fi
 ## Models and the room
 
 - **The Sketchfab token is not on PC22 yet.** It needs the owner's passphrase once (`docs/PC22_AQUARIUM.md`, section 1); the keeper has asked. Until it is there, build from photographs.
-- **Free models marked "non-commercial" may be used** (a private house; licences are the owner's business, not a question for them). Credit them in `SOURCES.json` like the others. `assets_sketchfab.py` still refuses them: the lead has been asked to let them through.
+- **Free models marked "non-commercial" may be used** (a private house; licences are the owner's business, not a question for them). `assets_sketchfab.py` takes cc0, by, by-nc and by-nc-sa (0b436e616), and credits each in `SOURCES.json`.
 - **The room's record** now has both TVs at 1.65 x 0.93 m (the big tank corrected it). Whoever changes it again changes every scene's picture: tell the others first.
 
 ## Still off limits
