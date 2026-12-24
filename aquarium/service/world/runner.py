@@ -57,7 +57,7 @@ def raw_clock() -> float:
 class WorldRunner:
     def __init__(self, scene_dir: Path, seed: int, views: list[dict] | None = None, night: float = 0.0, *,
                  world: str = REEF, cast: str = "aquarium.service.world.cast:Cast",
-                 events: tuple[str, ...] = EVENTS, epoch: int = 1):
+                 events: tuple[str, ...] = EVENTS, epoch: int = 1, settings: dict | None = None):
         """scene_dir: where the reef builder's reef_sdf.npz and reef.json are (<workspace>/scene).
         views: the glass rectangles in use ({"eye", "ll", "lr", "ul"}, world metres); visitors come and go outside
         all of them. Without any, one plain window. night: 0 day .. 1 night, as set_night().
@@ -75,6 +75,7 @@ class WorldRunner:
         pool.shutdown(wait=False)
         self.night = night
         self.swell = 1.0                    # times the swell's own height, as set_swell()
+        self.settings = dict(settings or {})    # the scene's own, by name, as setting()
         self.epoch = epoch                  # of its roster and of every message: the service gives each world it makes the next
         self.t0 = 0.0
         self._callbacks: list = []
@@ -132,6 +133,14 @@ class WorldRunner:
         except (RuntimeError, OSError):
             pass
 
+    def setting(self, name: str, value) -> None:
+        """One of the scene's own settings (its preset's `settings`): the world's setting(name, value) gets it. A new child starts with them all."""
+        self.settings[name] = value
+        try:
+            self._send({"setting": name, "value": value})
+        except (RuntimeError, OSError):
+            pass
+
     def status(self) -> dict:
         child = self._child
         return {"running": bool(child and child.poll() is None), "pid": child.pid if child else None,
@@ -163,12 +172,12 @@ class WorldRunner:
 
     def _run(self) -> None:
         while not self._stopping.is_set():
-            cmd = [sys.executable, "-m", "aquarium.service.world.runner", "--scene", str(self.scene_dir),
-                   "--seed", str(self.seed), "--t0", repr(self.t0), "--views", json.dumps(self.views),
-                   "--night", repr(self.night), "--swell", repr(self.swell), "--world", self.world,
-                   "--epoch", str(self.epoch)]
             env = {**os.environ, "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1"}
-            with self._lock:
+            with self._lock:                    # what is set meanwhile is in the line, or waits for the lock and is sent
+                cmd = [sys.executable, "-m", "aquarium.service.world.runner", "--scene", str(self.scene_dir),
+                       "--seed", str(self.seed), "--t0", repr(self.t0), "--views", json.dumps(self.views),
+                       "--night", repr(self.night), "--swell", repr(self.swell), "--world", self.world,
+                       "--epoch", str(self.epoch), "--settings", json.dumps(self.settings)]
                 self._child = subprocess.Popen(cmd, cwd=REPO, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
             self._read(self._child.stdout)
             code = self._child.wait()
@@ -216,6 +225,7 @@ def child_main() -> None:
     ap.add_argument("--world", default=REEF)
     ap.add_argument("--swell", type=float, default=1.0)
     ap.add_argument("--epoch", type=int, default=1)
+    ap.add_argument("--settings", type=json.loads, default={})
     a = ap.parse_args()
     # whatever else prints must not land in the message stream
     out = os.fdopen(os.dup(1), "wb", buffering=0)
@@ -229,6 +239,16 @@ def child_main() -> None:
     world = load(a.world)(a.scene, a.seed, a.views, night=a.night)
     if water := getattr(world, "water", None):              # a scene without the reef's sea has no swell
         water.swell = a.swell
+
+    def setting(name: str, value) -> None:
+        if take := getattr(world, "setting", None):         # a world without any ignores them all
+            try:
+                take(name, value)
+            except (ValueError, TypeError) as e:
+                log.warning("the world does not take %s = %.50r: %s", name, value, e)
+
+    for name, value in a.settings.items():
+        setting(name, value)
     asked: deque = deque()
 
     def listen() -> None:
@@ -261,6 +281,8 @@ def child_main() -> None:
                     world.event(ask["event"])
                 elif "night" in ask:
                     world.set_night(ask["night"])
+                elif "setting" in ask:
+                    setting(ask["setting"], ask["value"])
                 elif water := getattr(world, "water", None):
                     water.swell = ask["swell"]
             world.step()

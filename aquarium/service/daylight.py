@@ -37,6 +37,8 @@ STEP = {"sun.intensity": 0.3, "sun.shafts": 0.05, "sun.color": 0.012, "sun.dir":
 
 
 class Day:
+    takes = "daylight"                      # the viewer's setting that follow() gets
+
     def __init__(self, spec: dict, location: dict | None = None, now=lambda: datetime.now().astimezone()):
         self.spec, self.location, self.now = spec, location or {}, now
         keys = sorted(spec["keys"], key=lambda k: k["hour"])

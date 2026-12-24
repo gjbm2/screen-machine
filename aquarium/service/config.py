@@ -36,6 +36,7 @@ class Exhibit:
     events: tuple[str, ...] = ()
     files: tuple[str, ...] = ()                     # what the world reads from the slot's scene/ (tools/publish.py takes them there)
     day: str | None = None                          # its hours and their light (aquarium/scene/); None: as the level was built
+    light: str | None = None                        # or "module:Class" of its own light, made with the location: what daylight.Day does (service/glow.py)
     scale: float = 1.0                              # room metres to world metres
     eye_back: float | None = None                   # room metres from the glass, and below the pane's middle; None: views.py's own
     eye_drop: float | None = None

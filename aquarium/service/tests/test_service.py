@@ -219,7 +219,8 @@ class World:
     """In place of the world's process."""
     made: list = []
 
-    def __init__(self, scene_dir, seed, windows, night, epoch=1, **scene):
+    def __init__(self, scene_dir, seed, windows, night, epoch=1, settings=None, **scene):
+        self.settings = dict(settings or {})
         self.windows, self.night, self.scene, self.stopped, self.epoch = windows, night, scene, False, epoch
         self.swell = 1.0
         World.made.append(self)
@@ -229,6 +230,7 @@ class World:
     def stop(self): self.stopped = True
     def set_night(self, night): self.night = night
     def set_swell(self, swell): self.swell = swell
+    def setting(self, name, value): self.settings[name] = value
     def species(self): return []
     def roster(self): return self.epoch, []
     def status(self): return {}
@@ -583,6 +585,72 @@ def test_a_worlds_number_is_on_its_roster_and_on_every_message(tmp_path):
         r.stop()
     assert r.roster()[0] == 7 and len(got) >= 3 and {P.unpack_header(m[:P.HEADER_BYTES]).epoch for m in got} == {7}
     assert WorldRunner(tmp_path, 1, world=f"{tiny}:World", cast=f"{tiny}:Cast").epoch == 1      # unless told, as it always was
+
+
+def test_a_scenes_own_settings_reach_its_world_and_a_new_child(tmp_path):
+    """Over the real pipe: at the start, while it runs, and again after a crash. One it refuses does it no harm."""
+    from aquarium.service.world.runner import WorldRunner
+    own = "aquarium.service.tests.settled_world"
+    r = WorldRunner(tmp_path, 1, world=f"{own}:World", cast=f"{own}:Cast", settings={"tank_size": 2.0})
+
+    def until(is_so):
+        end = time.monotonic() + 30
+        while time.monotonic() < end and not is_so(r.status().get("got") or {}):
+            time.sleep(0.05)
+        return r.status().get("got")
+    r.start()
+    try:
+        assert until(lambda g: "tank_size" in g) == {"tank_size": 2.0}
+        r.setting("how_many", "lots")                   # refused
+        r.setting("how_many", 5)
+        assert until(lambda g: "how_many" in g) == {"tank_size": 2.0, "how_many": 5} and r.status()["restarts"] == 0
+        r._child.kill()
+        assert until(lambda g: r.status()["restarts"] == 1 and "how_many" in g) == {"tank_size": 2.0, "how_many": 5}
+    finally:
+        r.stop()
+
+
+def test_the_service_keeps_a_scenes_own_settings_for_its_world_and_forgets_them_with_the_scene(monkeypatch):
+    async def go():
+        monkeypatch.setattr(M, "WorldRunner", World)
+        svc = service()
+        view, me = svc.hub.join("a", svc.exhibit.name, 1.0)
+        say = lambda text: svc._viewer_says(view, me, text)
+        say('{"op": "params", "daylight": 0.2, "tank_size": 2.0, "odd": [1], "nan": NaN}')
+        assert svc.settings == {"tank_size": 2.0} and svc.day.follows == 0.2
+        svc._world_wanted(True)
+        assert svc.world.settings == {"tank_size": 2.0}         # it starts with what was asked before it was there
+        for v in (1.1, 1.2, 1.5):
+            say(f'{{"op": "params", "tank_size": {v}}}')
+        assert svc.world.settings == {"tank_size": 2.0}         # not as they come
+        svc._follow_settings()
+        assert svc.world.settings == {"tank_size": 1.5} == svc.status()["settings"]
+        me.params = {}
+        svc._change(next(n for n in config.EXHIBITS if n != svc.exhibit.name))
+        assert svc.settings == {}
+        svc._world_wanted(False)
+        await asyncio.gather(*svc.tasks, return_exceptions=True)
+    asyncio.run(go())
+
+
+def test_a_test_viewers_own_settings_do_not_reach_the_world_while_a_real_screen_watches(monkeypatch):
+    async def go():
+        monkeypatch.setattr(M, "WorldRunner", World)
+        svc = service()
+        view, tv = svc.hub.join("tv", svc.exhibit.name, 1.0, real=True)
+        other, tool = svc.hub.join("a", svc.exhibit.name, 2.0)
+        svc._world_wanted(True)
+        svc._viewer_says(view, tv, '{"op": "params", "tank_size": 1.5}')
+        svc._viewer_says(other, tool, '{"op": "params", "tank_size": 3.0, "how_many": 2}')
+        svc._follow_settings()
+        assert svc.settings == {"tank_size": 1.5} == svc.world.settings
+        svc.hub.leave(view, tv)
+        svc._viewer_says(other, tool, '{"op": "params", "tank_size": 3.0}')         # alone, it may
+        svc._follow_settings()
+        assert svc.world.settings == {"tank_size": 3.0}
+        svc._world_wanted(False)
+        await asyncio.gather(*svc.tasks, return_exceptions=True)
+    asyncio.run(go())
 
 
 def test_an_engine_without_the_op_is_stopped_and_started_as_before(monkeypatch):

@@ -14,6 +14,7 @@ A file that can't be read is left out and logged; the other scenes are not affec
 | `events` | the names of the things that can happen in it, as a list or as `module:NAME` for a tuple kept in code | none |
 | `files` | what the world reads from the published slot's `scene/` folder; `tools/publish.py` copies them there | none |
 | `day` | its hours and their light, a file in `aquarium/scene/` | the level's own light, always |
+| `light` | in place of `day`: `module:Class` of a light of its own (`service/glow.py`: the jellyfish's lamp). Its `takes` is the setting that it follows | |
 | `scale` | room metres to world metres, a number or `module:NAME` | 1.0, life size |
 | `eye_back`, `eye_drop` | where the eye is: room metres back from the glass, and below the pane's middle | `service/views.py`'s own |
 | `eye` | in place of the two above: `module:function` that returns them both | |

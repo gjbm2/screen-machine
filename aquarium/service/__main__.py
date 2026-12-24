@@ -36,7 +36,7 @@ from .daylight import RAMP_S, Day
 from .hub import Hub, View
 from .link import Link
 from .supervisor import CHANGING, FAILED, IDLE, LIVE, OFF, STARTING, EngineProcess, Supervisor
-from .world.runner import WorldRunner
+from .world.runner import WorldRunner, load
 
 log = logging.getLogger("aquarium")
 
@@ -54,6 +54,7 @@ LINK_LOST = "the link was lost"     # link.py's answer for a request whose link 
 
 class NoDay:
     """For a scene whose light stays as its level was built."""
+    takes = "daylight"
     built: dict = {}
     sent: dict = {}
     night = 0.0
@@ -90,6 +91,7 @@ class Service:
         self.seen_from: dict[str, float] = {}                   # the same, as each open view was last told it
         self.sets: dict[str, tuple] = {}                        # path -> (value, ramp): applied again to every new engine
         self.day = self._its_day()
+        self.settings: dict = {}                                # the scene's own, as its viewers set them: for its world
         self.day_run: str | None = None                         # the engine that the day knows
         self.breeze = Breeze()
         self.set_up = False                                     # this engine has the species and the sets
@@ -272,7 +274,7 @@ class Service:
         for path in self.day.built:
             reply = await control.request("get", path=path)
             if not reply.get("ok") or "value" not in reply:
-                log.info("the engine does not say its own %s (%s): taking day.yaml's", path, reply.get("error"))
+                log.info("the engine does not say its own %s (%s): taking what is written here", path, reply.get("error"))
                 break
             built[path] = reply["value"]
         if self.link.control is not control:
@@ -296,6 +298,13 @@ class Service:
                 self._spawn(self._ask("cvar", name=name, value=str(value)))
         if self.world and abs(self.world.swell - self.breeze.swell) > 0.01:
             self.world.set_swell(round(self.breeze.swell, 3))
+
+    def _follow_settings(self) -> None:
+        """Once a tick, not as they come: a slider being dragged says sixty a second."""
+        if self.world and self.world_of == self.exhibit.name:
+            for name, value in self.settings.items():
+                if self.world.settings.get(name) != value:
+                    self.world.setting(name, value)
 
     async def _sync_views(self) -> None:
         """Bring the engine's open views to the screens being watched."""
@@ -336,6 +345,8 @@ class Service:
     # -- which scene
 
     def _its_day(self):
+        if self.exhibit.light:
+            return load(self.exhibit.light)(smconfig.deployment().location)
         return Day(smconfig.read_data(config.SCENE_DIR / self.exhibit.day), smconfig.deployment().location) if self.exhibit.day else NoDay()
 
     def _choose(self) -> None:
@@ -361,7 +372,7 @@ class Service:
         self.swap, self.sent_epoch = None, None
         self.sets, self.problems, self.day_run, self.said = {}, {}, None, None
         self.viewpoint = None
-        self.day = self._its_day()
+        self.day, self.settings = self._its_day(), {}
         mine = [v for view in self.hub.views.values() for v in self.hub.of(view)]
         for viewer in sorted(mine, key=lambda v: v.asked):      # what they asked of it before it was here
             if self.hub.may_ask(viewer):
@@ -396,7 +407,7 @@ class Service:
             loop, e = asyncio.get_running_loop(), self.exhibit
             self.worlds += 1
             world = self.world = WorldRunner(config.built_scene(), self.opts.seed, list(self._windows().values()), self.day.night,
-                                             world=e.world, cast=e.cast, events=e.events, epoch=self.worlds)
+                                             world=e.world, cast=e.cast, events=e.events, epoch=self.worlds, settings=self.settings)
             self.world_of = e.name
             world.on_state(lambda msg: loop.call_soon_threadsafe(self._state, world, msg))
             world.start()
@@ -426,6 +437,7 @@ class Service:
             self.sup.tick()
             self._follow_day()
             self._follow_breeze()
+            self._follow_settings()
             self.follow()
             if self.set_up and time.monotonic() >= next_stats:
                 next_stats = time.monotonic() + STATS_S
@@ -515,11 +527,11 @@ class Service:
             log.warning("a viewer sent %.200r: %s", text, e)
 
     def _params(self, msg: dict) -> None:
-        if "daylight" in msg:
+        if (takes := self.day.takes) in msg:
             try:
-                self.day.follow(msg["daylight"])
+                self.day.follow(msg[takes])
             except (ValueError, TypeError) as e:
-                log.warning("a viewer asked for daylight %.50r: %s", msg["daylight"], e)
+                log.warning("a viewer asked for %s %.50r: %s", takes, msg[takes], e)
         if "breeze" in msg:
             try:
                 self.breeze.follow(msg["breeze"])
@@ -533,6 +545,10 @@ class Service:
                 self.viewpoint = min(1.0, max(0.0, stand))
             except (ValueError, TypeError) as e:
                 log.warning("a viewer asked to stand at %.50r: %s", msg["viewpoint"], e)
+        for name in sorted(set(msg) - {"op", "daylight", "breeze", "viewpoint", takes}):       # the scene's own: its world gets them within a tick (_follow_settings)
+            value = msg[name]
+            if isinstance(value, (bool, int, str)) or isinstance(value, float) and math.isfinite(value):
+                self.settings[name] = value
 
     def status(self) -> dict:
         now = time.monotonic()
@@ -552,6 +568,7 @@ class Service:
             "world": {**self.world.status(), "scene": self.disk["scene"], "reef_missing": self.disk["reef_missing"]} if self.world else None,
             "states_skipped": self.link.states_skipped,
             "day": self.day.status(), "breeze": self.breeze.status(), "viewpoint": self._strength(),
+            "settings": self.settings,
             "sets": {k: v for k, (v, _) in self.sets.items()},
             "render": {"size": "x".join(map(str, self.opts.size)), "fps": self.opts.fps, "resolution": self.opts.resolution,
                        "quality": self.opts.quality,
