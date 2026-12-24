@@ -3,6 +3,32 @@
 // eyeball y says which eye: 0 the sand tiger's, 1 the blacktip's); VC (a plain part's colour, as its square root: fins, teeth);
 // ColourTex, NormalTex (the relief's slopes), SurfTex (r roughness, g cavity); GrainTex (tileable, slopes); V0 V1 V2 from bigtank_shark_move
 // (V2 as long as the animal in metres); Skin (relief, grain, the plain parts' roughness, gain).
+// LP: the point at rest in the mesh's own space, cm (the mesh is 100 long); on a fin UV is its own place (x from root to tip, y from the front
+// edge to the hind one). Detail (flecks, mottle, fin rays, how much darker the back is: with all four 0 none is worked out); Wet (the skin's specular, the eye's, the eye's
+// roughness, 1: the eye drawn as in the photographs). With both left at their defaults the picture is what it was before 24 Dec.
+//
+// Why (24 Dec, beside photographs of both sharks under water): (1) under water a skin barely mirrors: its index is close to the water's, so the
+// plastic look and the white ring round the eye were the air's specular (0.28, the eye 0.5); (2) a real back is peppered with dark flecks a
+// millimetre or three across and clouded at hand's breadth scale, which a 0.6 mm sheet cannot hold crisp at the glass; (3) fins are not flat
+// card: fine rays run from root to edge, and the colour is uneven.
+struct SHARKSKIN {
+	float h3(float3 p) { p = frac(p * 0.1031); p += dot(p, p.zyx + 31.32); return frac((p.x + p.y) * p.z); }
+	float n3(float3 p) {
+		float3 i = floor(p), f = frac(p);
+		f = f * f * (3.0 - 2.0 * f);
+		return lerp(lerp(lerp(h3(i), h3(i + float3(1, 0, 0)), f.x), lerp(h3(i + float3(0, 1, 0)), h3(i + float3(1, 1, 0)), f.x), f.y),
+			lerp(lerp(h3(i + float3(0, 0, 1)), h3(i + float3(1, 0, 1)), f.x), lerp(h3(i + float3(0, 1, 1)), h3(i + float3(1, 1, 1)), f.x), f.y), f.z);
+	}
+	float cloud(float3 p) { return n3(p) * 0.5 + n3(p * 2.03 + 7.1) * 0.3 + n3(p * 4.01 + 3.3) * 0.2; }
+	// one dot to a cell, well inside it, of its own size: the skin cuts some through the middle and some near the edge, most not at all
+	float fleck(float3 p) {
+		float3 i = floor(p), f = frac(p);
+		float3 at = 0.25 + 0.5 * float3(h3(i), h3(i + 17.3), h3(i + 41.7));
+		float r = 0.08 + 0.17 * h3(i + 71.1) * h3(i + 5.5);
+		return (1.0 - smoothstep(r * 0.55, r, length(f - at))) * step(0.42, h3(i + 23.9));        // most cells have none
+	}
+};
+SHARKSKIN sk;
 float path = bt.path(WP, Cam, Fwd, Near);
 #if defined(LUMEN_CARD_CAPTURE)
 path = 2.0;
@@ -21,7 +47,38 @@ if (max(dot(dx, dx), dot(dy, dy)) > 16.0 * even * even) {
 	dy = float2(0.0, even);
 }
 float3 base = lerp(ColourTex.SampleGrad(ColourTexSampler, UV, dx, dy).rgb, VC.rgb * VC.rgb, plain);
-if (eye > 0.5) {
+float rays = 0.0;
+if (Detail.x + Detail.y + Detail.z + Detail.w > 0.0 && eye < 0.5) {
+	float3 pm = LP * 0.01 * metres;                                       // metres on the animal, at rest
+	float px = max(length(ddx(pm)), length(ddy(pm)));                     // metres to a point of the screen
+	float lum = dot(base, float3(0.3, 0.5, 0.2));
+	float dark = 1.0 - smoothstep(0.22, 0.42, lum);                       // the back's colour, not the belly's
+	// lit from above, a back as pale as the sheet's came out no darker than the shaded belly: the countershading did its work and the animal
+	// read as one grey. In the photographs the back stays plainly the darker
+	base *= 1.0 - Detail.w * dark;
+	float fl = max(sk.fleck(pm * 170.0) * saturate(2.0 - px * 170.0 * 3.0), 0.8 * sk.fleck(pm * 410.0 + 9.1) * saturate(2.0 - px * 410.0 * 3.0));
+	base *= 1.0 - Detail.x * (0.25 + 0.75 * dark) * fl * 0.50 * smoothstep(0.30, 0.62, sk.cloud(pm * 5.0 + 3.7));     // in drifts, not an even pepper
+	float cl = sk.cloud(pm * 9.0) - 0.5, fine = sk.cloud(pm * 55.0) - 0.5;
+	base *= 1.0 + Detail.y * (0.55 * cl + 0.30 * fine * saturate(2.0 - px * 55.0 * 4.0));
+	if (plain > 0.5 && UV.y < 0.99) {
+		// a fin: rays fan from the root; finer and closer toward the edge
+		float fan = UV.y * (90.0 + 60.0 * UV.x) + 2.5 * sk.n3(float3(UV * float2(3.0, 9.0), 1.7));
+		float ray = sk.n3(float3(fan, UV.x * 2.0, 4.2)) - 0.5;
+		rays = ray * saturate(2.0 - px * 600.0) * smoothstep(0.03, 0.25, UV.x);
+		base *= 1.0 + Detail.z * (0.35 * rays + 0.25 * (sk.cloud(float3(UV * float2(5.0, 7.0), 2.0)) - 0.5));
+	}
+}
+if (eye > 0.5 && Wet.w > 0.5) {
+	// as the photographs have it under water: no white of the eye and no glint; a dull pale iris, darker at its rim, a slit of a pupil
+	bool pale = Kind.y < 0.5;
+	float q = length(UV);
+	float pupil = length(UV / (pale ? float2(0.17, 0.25) : float2(0.13, 0.66)));
+	float3 iris = pale ? float3(0.22, 0.205, 0.125) : float3(0.40, 0.37, 0.26);
+	float streak = sk.n3(float3(atan2(UV.y, UV.x) * 9.0, q * 3.0, 0.5));
+	base = iris * (0.75 + 0.5 * streak) * (1.0 - 0.45 * smoothstep(0.50, 0.85, q)) * (0.03 + 0.97 * smoothstep(0.85, 1.20, pupil));
+	base = base * (1.0 - 0.90 * smoothstep(0.82, 0.96, q)) + 0.008;      // a thin dark rim only: a broad one made a target of it
+}
+else if (eye > 0.5) {
 	// drawn here from its own place, as sharp as the screen however few of its points are left (painted on its points it came out a pale
 	// blob): bigtank_shark._eyes without the painted glint. The sand tiger's: small, pale, a pinprick of a pupil; the blacktip's: ringed, an upright slit
 	bool pale = Kind.y < 0.5;
@@ -42,7 +99,7 @@ float3 n = normalize(V0 - V2 / metres * slope.x - V1 * slope.y) * Parameters.Two
 float3 loss = bt.tint(path);
 Nrm = n;
 // an eye: wet, but not a mirror (at 0.08 it showed the lamps and the bright water over its whole dome)
-Rough = eye > 0.5 ? 0.2 : lerp(surf.r, Skin.z, plain);
-Spec = (eye > 0.5 ? 0.5 : 0.28) * loss.g;
+Rough = eye > 0.5 ? Wet.z : lerp(surf.r, Skin.z, plain) + 0.08 * rays * Detail.z;
+Spec = (eye > 0.5 ? Wet.y : Wet.x) * loss.g;
 Ao = lerp(surf.g, 1.0, plain);
 return saturate(base * loss);

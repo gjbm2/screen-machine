@@ -11,6 +11,7 @@ is the place the animal turns about (bigtank_shark.PIVOT). Vertex data:
   UV0      where it is on the sheet: along the body from left to right; three bands down it: the flanks' map (both flanks share it), the belly's,
            the back's, each GUTTER texels clear of the next. On an eyeball: its own place, towards the tail and up, 1 at its rim (the skin's
            shader draws the eye from it: painted on its points, the importer's thinning left a pale blob)
+           On a fin: its own place, x from root to tip, y from the front edge to the hind one (under 0.99; the other plain parts sit at 0.999)
   UV1      x: 0 skin from the sheet, 1 a plain part (fins, tail, teeth), 2 an eyeball; y: 1 on the flanks, whose map runs up the body, else 0;
            on an eyeball y says whose: 0 the sand tiger's, 1 the blacktip's
   colour   a plain part's colour, as its square root
@@ -36,11 +37,16 @@ from aquarium.tools import bigtank_shark as S
 from aquarium.tools import bigtank_shark_skin as K
 from aquarium.tools.assets_gltf import linear_to_srgb
 
-SHEET = {"sandtiger": 4096, "blacktip": 2048}    # texels along the body: 0.6 mm on the sand tiger, 0.7 mm on the blacktip
+SHEET = {"sandtiger": 4096, "blacktip": 4096}    # texels along the body: 0.6 mm on the sand tiger, 0.35 mm on the blacktip
 NAME = {"sandtiger": "Sandtiger", "blacktip": "Blacktip"}
 ROWS, ROUND = 560, 40                            # the mesh: slices along, and points round a quarter
 BEND = 1.3                                       # radians between snout and tail tip when the record's bend is 1 (bigtank_shark_behave.Shark.record)
 GRAIN = 28.0                                     # tiles of the hide's grain along the body
+# What the skin's shader is given for each kind (bigtank_shark_skin.hlsl; aq_bigtank.shark() passes them on). `detail`: dark flecks, clouding, the
+# fins' rays, each 1 = as in the photographs. `wet`: the skin's specular and the eye's, the eye's roughness, 1 = the eye as photographed. Under water
+# a skin mirrors little (its index is close to the water's): 0.28 and an eye of 0.5 were the air's, and looked like plastic with a white-ringed eye.
+LOOK = {"sandtiger": {"detail": (1.0, 1.0, 0.6, 0.30), "wet": (0.11, 0.05, 0.45, 1.0), "skin": (1.0, 0.45, 0.62, 1.0)},
+        "blacktip": {"detail": (0.75, 0.8, 0.6, 0.22), "wet": (0.11, 0.05, 0.45, 1.0), "skin": (1.0, 0.40, 0.62, 1.0)}}
 
 
 def numbers() -> dict:
@@ -124,6 +130,8 @@ def mesh(kind):
     plain = skin < 0
     uv = sheet_uv(s["flat"], skin, SHEET[kind])
     uv[plain] = (.5, .999)                                              # nothing is read there
+    fin = plain & (s["flat"][:, 0] >= 1)                                # a fin's own place: root to tip, front edge to hind edge (under 0.99)
+    uv[fin] = (s["flat"][fin] - 1) * (1, .98)
     at, up, r = S.KINDS[kind].eye
     uv[eye] = np.stack([P[eye, 2] + S.PIVOT - at, P[eye, 1] - up], -1) / r      # an eye's own place: bigtank_shark._eyes's b and c
     if np.abs(uv[eye]).max() > 1.001:
@@ -174,9 +182,13 @@ def spec():
     from aquarium.tools.common import win
     panes, _ = T.panes()
     south = float(panes["south-screen"]["mid"][0])
+    # the window's eye stands between the TVs: nine metres back, the south TV's picture is centred here
+    eye, mid = panes["south-screen"]["eye"], panes["south-screen"]["mid"]
+    deep = eye + (mid - eye) * (9.0 + eye[2]) / eye[2]
     still = lambda v: [round(float(v), 5)] * 2                          # a still: the last frame is this one
     floats = lambda phase, bend: [*still(phase), *still(1), *still(bend / BEND), 0, 0, 0, 0, .3, 0]      # the plug-in's twelve
     textures, meshes, kinds = {}, {}, {}
+    # the far poses stand apart (sand tiger high on the left, blacktip on the right, the turtle low in the middle): one picture holds all three
     for kind, name in NAME.items():
         k, low = S.KINDS[kind], name.lower()
         for part, how in (("Colour", "color"), ("Normal", "normal"), ("Surf", "linear")):
@@ -189,9 +201,13 @@ def spec():
         near = -(.24 * k.metres + .12)                                  # where a pass along the glass holds it (bigtank_shark_behave)
         along = B.turn(np.pi / 2, 0, 0) * k.metres                      # heading right, along the glass
         kinds[kind] = {"name": name, "metres": k.metres, "wave": k.wave, "wpo_cm": math.ceil(reach(kind) * k.metres * 100 + 2),
-                       "mesh": f"SM_BigTank{name}", "material": f"M_BigTank{name}",
+                       "mesh": f"SM_BigTank{name}", "material": f"M_BigTank{name}", **LOOK[kind],
                        "poses": {"side": [*ur.placed(along, [south, -.12, near]), *floats(.2, 0)],
-                                 "turn": [*ur.placed(B.turn(np.pi / 2 + .5, 0, .2) * k.metres, [south, -.05, near - .9]), *floats(.6, .8)]}}
+                                 "turn": [*ur.placed(B.turn(np.pi / 2 + .5, 0, .2) * k.metres, [south, -.05, near - .9]), *floats(.6, .8)],
+                                 # for judging the skin beside photographs: the head close to the glass, coming on at an angle; and ten metres off
+                                 "head": [*ur.placed(B.turn(np.pi / 2 + .75, 0, .05) * k.metres,
+                                                     [south + .30 - S.PIVOT * k.metres * math.cos(.75), -.02, -.30 - S.PIVOT * k.metres * math.sin(.75)]), *floats(.35, .25)],
+                                 "far": [*ur.placed(along, [deep[0] + (1.2 if kind == "sandtiger" else 2.9), deep[1] + (.6 if kind == "sandtiger" else -.2), -9.0]), *floats(.2, 0)]}}
         print(f"{kind}: movement limit {kinds[kind]['wpo_cm']} cm (at the hardest turn; {reach(kind, 1.04) * k.metres * 100:.0f} cm at the hardest the behaviour makes, "
               f"{reach(kind, 0) * k.metres * 100:.0f} cm swimming straight)", flush=True)
     d = {"numbers": numbers(), "bend": BEND, "textures": textures, "meshes": meshes, "kinds": kinds}

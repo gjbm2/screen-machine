@@ -54,6 +54,7 @@ def _shark(s, k, angle, tank, seed):
     pos, yaw = _on_ring(B.RING, s["ring"][k], angle, s["sense"][k], s["level"][k])
     if tank.get("propel") == "body":                             # it moves only by its own body (aquarium/service/world/swim.py)
         from aquarium.tools import bigtank_shark_swim as SS
+        pos, yaw = _on_ring(SS.LAPS[s["variants"][s["variant"][k]]], s["ring"][k], angle, s["sense"][k], s["level"][k])
         return SS.SwimShark(pos, yaw, s["variants"][s["variant"][k]], s["sense"][k], s["level"][k], s["ring"][k])
     return B.Shark(pos, yaw, s["variants"][s["variant"][k]], s["sense"][k], s["level"][k], s["ring"][k])
 

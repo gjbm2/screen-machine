@@ -14,6 +14,10 @@ HEAVY = {"sandtiger": 0.0, "blacktip": .025}       # weight in water as a share 
 SWING = {"sandtiger": .85, "blacktip": .92}        # the tail's swing as a share of the drawn one (bigtank_shark.AMP): what the measured swing needs
 DRAG = {"sandtiger": .008, "blacktip": .010}       # skin friction on the wetted area
 LEAST = {"sandtiger": 0.0, "blacktip": .5}         # the share of its cruise it never drops below: a reef shark swims to breathe and to stay up
+# The laps of a shark that must turn by bending: no tighter at their ends than about two body lengths (b squared over a: 5.1 m for the 2.3 m sand
+# tiger, 2.6 m for a 1.4 m blacktip). The path-moved sharks' ring (bigtank_shark_behave.RING) has 1.75 m ends: a hairpin for a sand tiger.
+LAPS = {"sandtiger": (0.0, -8.0, 7.0, 6.0), "blacktip": (0.0, -6.4, 7.4, 4.4)}
+TIGHTEST = 1.5                                     # body lengths: the smallest turning circle it will ask of itself
 METACENTRE = .003                                  # body lengths: how far the buoyancy sits above the weight (small in sharks: they balance by fin)
 
 
@@ -89,6 +93,7 @@ class SwimShark(B.Shark):
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
         self.want, self.amp, self.urge = (0.0, self.base, 0.0), SWING[self.kind], np.zeros(3)
+        self.lap, self.most = LAPS[self.kind], self.k.speed / (TIGHTEST * self.k.metres)
 
     def nudge(self, v):
         """The world's last resort (two skins too near): a wish to go that way, not a push."""

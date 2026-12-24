@@ -35,6 +35,7 @@ class Shark:
         self.A = turn(yaw, 0, 0)
 
     idle, sees_others, heave = "lap", True, 0.0
+    lap = RING                                       # its laps' middle and half axes
     shift, back = 0.0, 0.0                           # where its laps lie just now: metres along the glass and away from it (`ring`: their size)
 
     def break_off(self) -> bool:
@@ -101,7 +102,7 @@ class Shark:
                 self.do = "lap"
             goal = -(.24 * self.bl + .12)
             return way * (np.pi / 2 + np.arctan(.45 * (goal - z))), self.arg
-        cx, cz, a, b = RING
+        cx, cz, a, b = self.lap
         a, b, cx, cz = a * self.ring, b * self.ring, cx + self.shift, cz - self.back
         q = np.arctan2((z - cz) / b, (x - cx) / a) + self.sense * .50
         return np.arctan2(cx + a * np.cos(q) - x, -(cz + b * np.sin(q) - z)), self.level + (0.0 if self.managed else .25 * np.sin(self.t * .05 + self.slow[0]))

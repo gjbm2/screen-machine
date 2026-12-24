@@ -51,7 +51,7 @@ KINDS = {
         (.40, .75),
         ((.785, .024), (.80, .028), (.82, .034), (.838, .042), (.855, .052), (.90, .077), (.95, .104), (.985, .125), (1.0, .133)),
         ((.79, -.022), (.845, -.052), (.890, -.068), (.880, -.035), (.882, -.005), (.915, .028), (.955, .062), (.975, .092), (1.0, .130)),
-        (.046, .104, .041, .0130), (.066, .0115, .0052), (.214, .226, .238, .250, .262), (-.046, .020), (.026, .020)),
+        (.046, .104, .041, .0165), (.066, .0115, .0052), (.214, .226, .238, .250, .262), (-.046, .020), (.026, .020)),
     "blacktip": Kind(
         1.4, .85, .86, 1.07,
         (0, .006, .015, .03, .05, .10, .15, .25, .35, .45, .55, .65, .75, .785, .86, .94, 1),
@@ -149,10 +149,12 @@ def _fin(spec, blunt, nu=44, nv=34):
     return s, u * high * np.ones_like(v), thick * np.ones_like(s), u * np.ones_like(v), v * np.ones_like(u)
 
 
-def _sheet(parts, at, normal, thick, colour):
-    """Both faces of a thin fin."""
+def _sheet(parts, at, normal, thick, colour, u=None, v=None):
+    """Both faces of a thin fin. `u`, `v`: its own place (root to tip, front edge to hind edge); kept as `flat` plus one, so that a fin's points
+    can be told from the other plain parts (teeth, eyes), whose flat is nought: the skin's shader draws the fin's rays from it."""
     for side in (1, -1):
-        parts.append((at + side * thick[..., None] * normal, _grid(*thick.shape, side < 0), colour(side), None, -1))
+        flat = None if u is None else np.stack([u + 1, v + 1], -1) * np.ones(thick.shape + (1,))
+        parts.append((at + side * thick[..., None] * normal, _grid(*thick.shape, side < 0), colour(side), flat, -1))
 
 
 def shape(kind="sandtiger", ns=320, na=26):
@@ -192,7 +194,7 @@ def shape(kind="sandtiger", ns=320, na=26):
         root = form.mid(np.minimum(z, .78)) + way * form.high(np.minimum(z, .78)) * .90
         root = root[:1] * np.ones_like(u)                              # the base follows the body, the rest of the fin with it
         at = np.stack([0 * z, root + way * out * 1.05, z - PIVOT], -1)
-        _sheet(parts, at, np.array([1.0, 0, 0]), thick, paint(name, u, v))
+        _sheet(parts, at, np.array([1.0, 0, 0]), thick, paint(name, u, v), u, v)
     for name, droop in zip(("pectoral", "pelvic"), k.pect):
         z, out, thick, u, v = _fin(k.fins[name], kind == "sandtiger", 60 if name == "pectoral" else 36, 40)
         base = np.clip(z[:1], 0, .78)
@@ -201,13 +203,14 @@ def shape(kind="sandtiger", ns=320, na=26):
         for side in (1, -1):
             at = np.stack([side * (x0 + out * np.cos(sag)), y0 - out * np.sin(sag) - .16 * (z - z[:, :1]), z - PIVOT], -1)
             normal = np.stack([side * np.sin(sag), np.cos(sag), 0 * sag], -1)
-            _sheet(parts, at, normal, thick, paint(name, u, v))
+            _sheet(parts, at, normal, thick, paint(name, u, v), u, v)
     t = np.linspace(0, 1, 110)[:, None]
     v = np.linspace(0, 1, 40)[None]
     top, low = (np.stack([PchipInterpolator(TS, np.array(q)[:, i])(t) for i in (0, 1)], -1) for q in (k.tail_top, k.tail_low))
     m = top + (low - top) * v[..., None]
     thick = np.maximum(.0058 * (1 - t) ** .6 * np.sqrt(v) * (1 - v) ** 1.1 * 2.2, 1e-4)
-    _sheet(parts, np.stack([0 * m[..., 0], m[..., 1], m[..., 0] - PIVOT], -1), np.array([1.0, 0, 0]), thick, paint("tail", t * np.ones_like(v), v * np.ones_like(t)))
+    _sheet(parts, np.stack([0 * m[..., 0], m[..., 1], m[..., 0] - PIVOT], -1), np.array([1.0, 0, 0]), thick, paint("tail", t * np.ones_like(v), v * np.ones_like(t)),
+           t * np.ones_like(v), v * np.ones_like(t))
     _eyes(parts, form, kind)
     _teeth(parts, form, kind)
     out = {q: [] for q in ("points", "faces", "colours", "flat", "skin")}
@@ -250,22 +253,22 @@ def _teeth(parts, form, kind):
         return
     a, b, wide, gap = form.k.mouth
     rng = np.random.default_rng(7)
-    count, long, rows = 30, .0088, (-1, 1, .72)
+    count, long, rows = 30, .0140, (-1, 1, .72)                        # 3.2 cm awls at the longest (24 Dec: at 2 cm they were white ticks at the glass)
     ring = np.linspace(0, 2 * np.pi, 7)
     for row in rows:
         for q in np.linspace(-.93, .93, count) + rng.normal(0, .010, count):
             x = q * wide
             s = a + (b - a) * q ** 2 + np.sign(row) * gap * .66 * abs(row)
             y = form.height(x, s, -1) + (.0030 if row < 0 else .0012)
-            size = long * rng.uniform(.55, 1.15) * (1 - .45 * abs(q) ** 3) * (.75 if row == .72 else 1)
+            size = long * rng.uniform(.42, 1.15) * (1 - .45 * abs(q) ** 3) * (.75 if row == .72 else 1)
             # out of the upper gum down and back; the lower ones up over it
             way = np.array([.10 * q, -.60, .62]) if row < 0 else np.array([.10 * q, .16, -.95])
-            way = way + rng.normal(0, .08, 3)
-            r = size * .17
+            way = way + rng.normal(0, .13, 3)                          # ragged: no two lean alike
+            r = size * .19
             u = np.linspace(0, 1, 6)[:, None]
             taper = r * (1 - u) ** .8 * (1 + 1.3 * np.exp(-u * 9))
             p = np.array([x, y, s - PIVOT]) + u[..., None] * way * size + np.stack([np.cos(ring) * taper, 0 * ring * taper, np.sin(ring) * taper], -1)
-            c = np.array([.78, .76, .66]) * (1 - .45 * np.exp(-u * 7))
+            c = np.array([.74, .71, .58]) * (1 - .50 * np.exp(-u * 7)) * (1 - .10 * u)        # ivory, stained at the gum
             parts.append((p, _grid(6, 7), np.repeat(c[:, None], 7, 1), None, -1))
 
 

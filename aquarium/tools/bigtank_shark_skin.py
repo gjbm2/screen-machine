@@ -96,7 +96,9 @@ def _paint(kind, form, x, y, s):
     big, mid, small = fbm(p * 14, 2, 1), fbm(p * 45, 3, 2), fbm(p * 170, 2, 3)
     s = p[..., 2]
     edge = np.interp(s, *EDGE[kind]) + (.020 * big + .005 * mid if tiger else .004 * big + .0012 * mid)
-    dark = step(-SOFT[kind], SOFT[kind], y - edge)
+    # the line between back and belly: crisp along the head, under the eye, to the gills; soft and clouded behind them (photographs, 24 Dec)
+    soft = SOFT[kind] * (.30 + .70 * step(.14, .34, s)) if tiger else SOFT[kind]
+    dark = step(-soft, soft, y - edge)
     back = BACK[kind] * (1 + .30 * big + .22 * mid + .10 * small)[..., None]
     back = back * (1 - .22 * step(.02, .08, y - form.mid(s)))[..., None]
     under = UNDER[kind] * (1 + .10 * big + .08 * mid + .05 * small)[..., None]
@@ -104,10 +106,21 @@ def _paint(kind, form, x, y, s):
     relief = .00030 * mid + .00008 * small
     if tiger:
         # rusty spots, thicker towards the tail
-        near = cells(p * [44, 44, 36], 5)
-        lot = fbm(p * 11, 1, 9)
-        spot = step(.33, .20, near + .10 * mid) * step(-.1, .25, lot + 1.1 * (s - .55)) * step(.27, .36, s) * step(-.055, -.02, y - form.mid(s) + .02)
-        c = _mix(c, np.array([.115, .055, .027]), .66 * spot)
+        # uneven: thumbprints and pinheads, a little ragged at the edge, none two alike (a row of equal discs read as paint; warped hard they
+        # ran together into grey stains: beside the photographs they are many, roundish and apart)
+        near = cells(p * [44, 44, 36] + .32 * np.stack([fbm(p * 60, 2, 41), fbm(p * 60, 2, 42), fbm(p * 60, 2, 43)], -1), 5)
+        lot, size = fbm(p * 11, 1, 9), fbm(p * 23, 1, 44)
+        spot = step(.33, .20, near + .07 * mid + .04 * small + .10 * size) * step(-.50, -.05, lot + 1.1 * (s - .55)) * step(.25, .34, s) * step(-.055, -.02, y - form.mid(s) + .02)
+        c = _mix(c, np.array([.125, .056, .024]) * (1 + .5 * size)[..., None], (.58 + .25 * np.clip(-size, -1, 1)) * spot)
+        # old scars: a few thin pale scratches on the flank and behind the head, each with a darker lip (every grown sand tiger carries them)
+        rng = np.random.default_rng(31)
+        for _ in range(11):
+            s0, y0, run, lean, bow = rng.uniform(.18, .74), rng.uniform(-.045, .055), rng.uniform(.012, .05), rng.uniform(-.5, .5), rng.uniform(-6, 6)
+            u = (s - s0) / run
+            d = (y - form.mid(s)) - y0 - lean * (s - s0) - bow * (s - s0) ** 2 + .0006 * mid
+            on = step(0, .15, u) * step(1, .8, u) * (np.abs(x) > .35 * form.wide(s))
+            c = c * (1 + .42 * _line(d, .00045) * on - .12 * _line(d - .0009, .0006) * on)[..., None]
+            relief = relief - .00010 * _line(d, .0006) * on
         # folds of loose skin round the jaw and the throat
         fold = np.sin(2 * np.pi * (s * 95 + 3.0 * big + y * 30)) * step(.07, .11, s) * step(.21, .16, s) * step(.012, -.02, y)
         relief = relief + .00022 * fold
@@ -124,7 +137,8 @@ def _paint(kind, form, x, y, s):
         d = s - g + lean - .0010 * np.sin(y * 160 + g * 400)
         on = step(k.gill_y[0], k.gill_y[0] + .006, y) * step(k.gill_y[1], k.gill_y[1] - .008, y) * (np.abs(x) > .4 * form.wide(s))
         slit = _line(d - .0010, .0012 if tiger else .0008) * on
-        c = c * (1 - .70 * slit - .20 * np.exp(-np.maximum(d, 0) / .005) * (d > 0) * on)[..., None] * (1 + .12 * _line(d + .0025, .0018) * on)[..., None]
+        # a fold lying in its own shadow, not a line of ink: the dark is deepest under the flap's lip and dies away over the next flap
+        c = c * (1 - (.52 if tiger else .60) * slit - .26 * np.exp(-np.maximum(d, 0) / .0065) * (d > 0) * on)[..., None] * (1 + .10 * _line(d + .0028, .0020) * on)[..., None]
         relief = relief + (.0016 if tiger else .0009) * np.where(d < 0, np.exp(d / .006), np.exp(-d / .0012)) * on - .0012 * slit
     # the mouth: dark inside, a pink gum, a fold at each corner
     d, on = form.lip(x, s)

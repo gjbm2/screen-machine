@@ -203,16 +203,24 @@ def poses(panes, floor) -> dict:
     want, out = {"beat": lambda: t.stage == 1 and t.pos[2] > -3.2 and not t.gliding and .18 < t.phase % 1 < .24,
                  "turn": lambda: t.stage == 2 and abs(t.w) > .3,
                  "along": lambda: t.stage == 2 and t.fold.max() > .9 and abs(t.pos[0] - at) < .25}, {}
+    seen = {}
     for _ in range(70 * 48):
         t.step(1 / 48)
         for name, when in want.items():
             if name not in out and when():
                 rec = T.record(t.phase, t.effort, t.held, t.fold, t.look, -.75 * np.clip(t.w / .36, -1, 1) * (1 - t.flat))
                 out[name] = [*ur.placed(t.A * t.shell, t.pos + t.A[:, 1] * t.heave), *floats(rec)]
+                seen[name] = (t.A.copy() * t.shell, rec)
                 print(f"pose {name} at {t.t:.1f}s: at {t.pos.round(2)}, stage {t.stage}, fold {t.fold.round(2)}, effort {t.effort.round(2)}, held {t.held:.2f}")
     missing = set(want) - set(out)
     if missing:
         raise SystemExit(f"the glass visit never showed: {sorted(missing)}")
+    # for judging the skin beside photographs: the head close to the glass, coming on at an angle; and ten metres off
+    from aquarium.tools import bigtank_behave as B
+    out["head"] = [*ur.placed(B.turn(np.pi / 2 + .85, .08, .12) * t.shell, [at - .05, -.02, -.95]), *floats(seen["beat"][1])]
+    eye, mid = panes["south-screen"]["eye"], panes["south-screen"]["mid"]     # the eye stands between the TVs: the picture's centre, nine metres back
+    deep = eye + (mid - eye) * (9.0 + eye[2]) / eye[2]
+    out["far"] = [*ur.placed(seen["along"][0], [deep[0] + .7, deep[1] - 1.1, -9.0]), *floats(seen["along"][1])]
     return out
 
 

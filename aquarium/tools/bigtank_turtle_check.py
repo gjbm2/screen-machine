@@ -187,7 +187,7 @@ def move() -> bool:
 
 NODES = {
     "bigtank_turtle_move": (("bigtank_turtle_move",), INPUTS, "float3 V0, float3 V1, float3 V2"),
-    "bigtank_turtle_skin": (("bigtank", "bigtank_turtle_skin"), f"{MC.PLACE}, float2 UV, float4 VC, {MC.TEX('ColourTex', 'NormalTex', 'SurfTex', 'GrainTex')}, float3 V0, float3 V1, float3 V2, float4 Skin",
+    "bigtank_turtle_skin": (("bigtank", "bigtank_turtle_skin"), f"{MC.PLACE}, float2 UV, float4 VC, {MC.TEX('ColourTex', 'NormalTex', 'SurfTex', 'GrainTex')}, float3 V0, float3 V1, float3 V2, float4 Skin, float4 Wet",
                             "float3 Nrm, float Rough, float Spec, float Ao, float3 Sss"),
 }
 

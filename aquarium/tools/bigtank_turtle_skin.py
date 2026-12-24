@@ -106,13 +106,13 @@ def _shell(X, z, f, rng, px):
     olive = ramp(-.3, .7, line * .5 + .8 * f[.12])[..., None] * .55
     c = c * (1 - olive) + np.array([.095, .068, .022]) * olive
     dark = (ramp(.35, 1.0, -ray) * (.35 + .65 * out))[..., None]
-    c = c * (1 - .80 * dark) + np.array([.022, .013, .008]) * .80 * dark
-    pale = (ramp(.75, 1.15, ray + .45 * out - .30 + .30 * f[.35]) * out * np.where(rim, .55, .85))[..., None]
-    c = c * (1 - pale) + CREAM * [.80, .74, .62] * pale
+    c = c * (1 - .62 * dark) + np.array([.022, .013, .008]) * .62 * dark
+    pale = (ramp(.85, 1.45, ray + .45 * out - .30 + .45 * f[.35] + .25 * f[.12]) * out * np.where(rim, .30, .44))[..., None]
+    c = c * (1 - pale) + CREAM * [.66, .52, .34] * (.8 + .25 * f[.04])[..., None].clip(.3) * pale
     seam = np.exp(-(d / .0026) ** 2)
     halo = np.exp(-(d / .010) ** 2)
     c = c * (1 - .30 * halo)[..., None]
-    c = c * (1 - .70 * seam)[..., None] + np.array([.36, .30, .18]) * (.70 * seam)[..., None]
+    c = c * (1 - .55 * seam)[..., None] + np.array([.26, .21, .12]) * (.55 * seam * (.75 + .35 * f[.04]).clip(.2))[..., None]
     c = c * (1 - .4 * ramp(.006, .0, far) * inside)[..., None] + np.array([.40, .33, .2]) * (.4 * ramp(.006, .0, far) * inside)[..., None]
     alga = (ramp(.6, 1.8, f[.12] + .6 * f[.04] + .5 * ramp(.3, .9, z)) * .35)[..., None]        # a thin green-grey film on the older parts
     c = c * (1 - alga) + np.array([.085, .095, .050]) * alga
@@ -165,8 +165,13 @@ def _plates(p, seeds, seam, dark, pale, rng, f, warm=.35):
     tone, red = rng.uniform(.6, 1.5, n)[i][..., None], (rng.uniform(0, 1, n)[i] < warm)[..., None]
     c = np.where(red, dark * [2.6, 1.7, 1.1], dark) * tone
     c = c * (1 + .8 * ramp(.004, .014, d) * f.clip(-1, 1) * .4)[..., None]
-    line = ramp(seam * 1.25, seam * .60, d)
-    return c * (1 - line[..., None]) + pale * line[..., None], d, line
+    # the seams: no two as wide or as bright, some nearly closed, stained where they meet (an even bright net read as tiles; photographs, 24 Dec)
+    own = rng.uniform(.55, 1.15, n)[i]
+    wide = seam * own * (.80 + .30 * f.clip(-1, 1))
+    line = ramp(wide * 1.25, wide * .55, d) * (.62 + .30 * rng.uniform(0, 1, n)[i])
+    c = c * (1 + .35 * ramp(.002, .009, d) * rng.uniform(-.6, 1, n)[i])[..., None]        # a plate is paler in its own middle, by its own amount
+    stain = (pale * (.72 + .16 * f.clip(-1, 1))[..., None]) * [1.0, .93, .80]
+    return c * (1 - line[..., None]) + stain * line[..., None], d, line
 
 
 def _flippers(X, z, f, rng, px):
@@ -191,12 +196,12 @@ def _flippers(X, z, f, rng, px):
         seeds = np.concatenate([first, rest])
         root = ramp(.30, .14, r)
         dark = np.array([.030, .022, .016]) if top else np.array([.085, .066, .045])
-        pc, d, line = _plates(np.stack([r + wob, q], -1)[m], seeds, .0026 if top else .0040, dark, (CREAM * .92 if top else BONE), rng, f[.04][m], .28 if top else .1)
+        pc, d, line = _plates(np.stack([r + wob, q], -1)[m], seeds, .0021 if top else .0026, dark, (CREAM * .92 if top else BONE), rng, f[.04][m], .28 if top else .1)
         if not top:                                                       # below: pale, with grey plates only in the outer half
             out = (ramp(.26, .50, r[m] + .03 * f[.12][m]) * .85)[..., None]
-            pc = BONE * (1 - .16 * ramp(.004, .0, d))[..., None] * (1 - out) + pc * out
+            pc = BONE * [.92, .86, .70] * (1 - .16 * ramp(.004, .0, d) + .07 * f[.12][m] + .05 * f[.014][m])[..., None] * (1 - out) + pc * out
         else:
-            pc = pc * (1 - .55 * root[m][..., None]) + BONE * [.72, .66, .55] * .55 * root[m][..., None]
+            pc = pc * (1 - .30 * root[m][..., None]) + BONE * [.60, .52, .40] * .30 * root[m][..., None]
         hem = (.75 * ramp(.006, .001, np.minimum(q - lead, trail - q)[m]))[..., None]
         pc = pc * (1 - hem) + CREAM * hem
         c[m] = pc
@@ -248,7 +253,8 @@ def _head(X, z, f, rng, px):
     # the beak: horn, pale tan with dark streaks above the gape, cream below it
     gape = .117
     horn = ramp(.036, .028, h + .10 * np.maximum(a - .055, 0) - .35 * np.maximum(a - .098, 0) * (a < gape)) * ramp(.0, .012, a + (h < .020) * .02)
-    streak = ramp(.2, 1.4, np.abs(f[.04]) + .5 * f[.12])
+    # (faded out towards the snout's tip: the map closes to a point there and the streaks drew a fan round it)
+    streak = ramp(.2, 1.4, np.abs(f[.04]) + .5 * f[.12]) * ramp(.008, .030, h)
     tan = np.array([.36, .25, .14]) * (1 - .55 * streak)[..., None]
     c = c * (1 - horn[..., None] * (a < gape)[..., None]) + tan * (horn * (a < gape))[..., None]
     low = ramp(gape - .001, gape + .001, a) * ramp(.075, .060, h + .35 * np.maximum(a - gape, 0))
