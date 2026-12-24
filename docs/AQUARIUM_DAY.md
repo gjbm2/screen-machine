@@ -5,8 +5,19 @@ It rests on what the three scenes in work learned on 23 Dec: `aquarium/handover/
 
 This adds to `docs/AQUARIUM_NEW_SCENE.md` and `aquarium/handover/WORKING_ON_PC22.md`. Where it differs from them, this file holds for the day.
 
-**To start a session:** one window each, with the line "Aquarium day: `<job>`. Read docs/AQUARIUM_DAY.md and do your part." The jobs: `cichlid`, `goldfish`, `planted`, `home-reef`, `kelp`,
-`deep-sea`, `terrarium`, `penguins`, `tank shell`. The reef's lead, the jellies and the big tank carry on from their own notes. Add your row to section 0 of `docs/AQUARIUM_NEW_SCENE.md`.
+**How it is run (owner, 24 Dec, 03:30): the keeper runs it, by itself, through to a first version of every scene.** "you can't end up blocked on awaitinf my input"; "expect to operate
+autonomously through to v1 of each scnee -- and it should be high quality." Nobody opens a window per view. The keeper starts one workflow run after another, builders only, one builder a view
+(`cichlid`, `goldfish`, `planted`, `home-reef`, `kelp`, `deep-sea`, `terrarium`, `penguins`, and the tank shell). Each run leaves its state in files, so the next run, or a new session, carries on from them:
+the view's note `aquarium/handover/<view>.md`, its tools `aquarium/tools/<view>_*.py`, its pictures in `<workspace>/assets/<view>/`, its cards in `<workspace>/review/`.
+
+| Run | What | Started |
+|---|---|---|
+| 1. What are we making | the film and its frames, photographs, what must be seen, the grey layout through both windows | 24 Dec, 03:25 |
+| 2. Does it move right | the rough model, the grey clip; then animals from photographs, the world, the count of what each TV sees; the Unreal job checked offline | after 1; needs the processor |
+| 3. In the engine | the first test in Unreal; the record in the switch | after 2; needs the Unreal jobs' queue |
+| 4 on. To a first version | each view against its film until it is good, live in the Lab through the switch | after 3 |
+
+The reef's lead, the jellies and the big tank carry on from their own notes, and build the shared pieces below. A builder inside a run can't be messaged: tell the keeper.
 
 ## What the owner decided (23 Dec, midnight)
 
@@ -75,25 +86,24 @@ The reef's corrections were nearly all things nobody had looked for: no sand in 
 - **Where the owner has an open choice** (the penguins' dome and ring, a tank's second layout, anything in `docs/AQUARIUM_VIEWS.md` section 2), build the recommended one, keep the other cheap, and queue the choice.
 - **If the owner's "no" would undo more than about two hours,** turn to work that survives either answer until they have looked.
 - "If it fails twice, stop and rethink" stays: the session applies it to itself, against the film, and writes the rethink on a card.
-- No session asks the owner anything during the day except through the queue. A true blocker (a passphrase, a purchase) goes on a card marked **blocks**, and the keeper tells the owner at once.
+- Nobody asks the owner anything except through the queue. A true blocker (a passphrase, a purchase) goes on a card marked **blocks**, and the keeper tells the owner at once and carries on with everything else.
 
 ## The review queue
 
-One place, in the order the keeper recommends: `C:\Users\Greg\Pictures\aquarium-review\`. Nothing opens by itself, and no browser window.
+One page, private to the owner: **Aquarium review**, https://claude.ai/artifact/J8ioUgfekSTsNBtswibSLt . Cards wait there in the keeper's order, each with its pictures or clip, one question, "Yes, go on" or
+"Not right", and room for a note. The top line says what is being built now. The owner works through it when they choose; the keeper reads the answers from the page and puts them into the next run's briefs.
 
-A card is one numbered folder, `NN-<view>-<what>/`:
-- `ours.mp4` or `ours.jpg`: at the size it has on the TV. For a still, the real photograph beside it in the same picture.
-- `card.txt`, at most six lines: what this is; the film or photo to hold it against (a link and the seconds); **the one question**; what the session went on with meanwhile; what a "no" costs.
+A builder makes a card as a folder, and the keeper puts it on the page: `<workspace>/review/<view>-<n>-<stage>/` with
+- pictures as `.jpg` (at most 2560 px wide; for a still, the real photograph beside ours in the same picture) and clips as `.mp4` (H.264, at most 30 MB);
+- `card.json`: `view`, `stage` (`film`, `clip`, `engine`, `choice`, `rethink`, `blocks`), `title`, `question` (one), `what_the_tv_is`, `film_url`, `film_seconds`, `must_be_seen`, `kind_of_motion`,
+  `went_on_with` (what the work went on with meanwhile), `a_no_costs`, `choices` (`choice`, `took`, `other`). Written for the owner: short, plain, no file names.
 
-A session makes a card with `aquarium/tools/review.py` (the keeper builds it in the first hour) and messages the keeper. The keeper orders them, and drops cards that need no decision.
-**When the owner looks,** they answer the keeper by number, in their own words. The keeper passes each answer word for word to its session and writes it on the card.
-
-What goes in the queue, and nothing else: each view's film, its noon clip and its first test in Unreal; a choice that is the owner's; a rethink; a blocker.
+What goes in the queue, and nothing else: each view's film, its grey clip and its first test in Unreal; a choice that is the owner's; a rethink; a blocker (`blocks`: the keeper also tells the owner at once).
 In the evening the Lab's two screens can also show any view that reached the switch.
 
 ## Who does what
 
-One session a view. Each owns its files by name from the start (`docs/AQUARIUM_NEW_SCENE.md`, section 4).
+One builder a view in each run. Each owns its files by name from the start (`docs/AQUARIUM_NEW_SCENE.md`, section 4), only adds files, and does not commit: the keeper commits a run's files when it ends.
 
 | View | Brief and notes | Needs from the shared work | First test in Unreal (queued, not waited for) |
 |---|---|---|---|
@@ -114,12 +124,12 @@ All notes are in `research_notes/Aquarium views/`; read `gaps-and-answers.md` fi
 |---|---|---|
 | Stop the live aquarium; land the scene switch (half an hour) | the lead, with the jellies session's patch | first thing |
 | A record file for each scene, in place of an entry in the shared `config.py` | the jellies session, with the switch | by noon |
-| **The tank shell:** glass, rim, lamp, lit wall, waterline, end walls, a flat ruffled surface; one set of settings a view; the terrarium's variant with air above water | a session of its own, `tank shell` | a plain box by noon, the full shell in the afternoon. Five views need it: built once |
+| **The tank shell:** glass, rim, lamp, lit wall, waterline, end walls, a flat ruffled surface; one set of settings a view; the terrarium's variant with air above water | the keeper's ninth builder, `tank-shell` | a plain box by noon, the full shell in the afternoon. Five views need it: built once |
 | The job runner for Unreal: a folder of job files, taken in the lead's order, one scene's jobs together, logged. The level and still tools with the scene as an argument | the lead (about two hours) | by noon |
 | The same tools for any view, from the big tank's: the processor wrapper for the whole machine (`bigtank_cpu.sh`), the still driver, the `.glb` writer, the dry run against a stand-in `unreal`, the shader check, the photograph gatherer, the count of what each TV sees. A scene object in place of the globals in `aq_lib`, `aq_level`, `aq_import` | the big tank session, if it agrees; the lead for `aq_lib` | the wrapper first thing, the rest by noon |
 | The plug-in, one build: Breeze, bending bodies, `k`, the jellies' points, and what the views ask for | the lead. Its base is the reef's round (Breeze and bending bodies, `aquarium/handover/wip/plugin-round/`). **Each view tells the lead by 11:00** what its animals need for each instance beyond the record (bones, flippers, a tail), as patches on top of that round's, not edits | built early afternoon |
 | Soft thin things: a few dozen simulated animals use the jellies' SHAPE message and sheet solver (`silk.py`); hundreds of plants bend in the shader from a few numbers each, as the anemones do | the jellies session for SHAPE; each view its own shader | as they come |
-| The review queue and its tool | the keeper | first hour |
+| The review page | the keeper | made 24 Dec, 03:30 |
 
 ## The shape of the day
 
