@@ -147,6 +147,7 @@ def test_no_fish_slides_sideways(tmp_path):
     test_bigtank.test_school_stays_a_school_and_its_fish_apart.)"""
     w = B.World(None, 5, None, scene=_scene(tmp_path))
     s = w.schools[0][1]
+    w.step()                                                     # the first step deals a new place to a fish put too near a big animal, before any frame is sent (School._place)
     slip = 0.0
     for n in range(90 * 60):
         was = s.pos.copy()
@@ -181,6 +182,7 @@ def _walls_move(path, seed):
     each step, the longest step any took, and from then on the nearest two bodies at each look (their lines, snout to tail)."""
     w = B.World(None, seed, None, scene=path)
     s = w.schools[0][1]
+    w.step()                                                     # the first step deals a new place to a fish put too near a big animal, before any frame is sent (School._place)
     jump, out, near = 0.0, [], []
     for n in range(100 * 60):
         s.room = (-16.0, 16.0, -19.0) if n < 40 * 60 else (-7.0, 7.0, -9.0)
