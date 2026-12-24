@@ -60,21 +60,30 @@ The wing's lag along the span (`LAG` = 0.25 of a beat) is by eye. The paper's mo
 - A step of the whole cast costs about 3 ms on a quiet core (the turtle checks its outline every fourth step).
 - Events: `bigtank.EVENTS`. Tests: `aquarium/service/tests/test_bigtank.py` (true outlines against glass, sand and each other; every event asked once; about 2 minutes).
 
-**Helpers at work** (forks of this session; each owns the files named, nobody else edits them; none commits):
+**State, 24 Dec 01:00.** The helpers are all back and their work is committed; their notes stand: `big-tank-unreal.md`, `big-tank-sharks.md`,
+`big-tank-turtle.md`. All of it is this session's now.
+- **Films of the whole cast:** `bigtank_film world` draws the scene's own world through a TV (five kinds, about 0.9 s a frame). A film of the fullest stretch:
+  scratch `film/best.py` (it steps and films in one process: saved worlds break when the classes change).
+- **The manta's tail** is towed: one arc from its root, fitted to the way the root came (`Manta._towed`), sent in the record's `k`, drawn alike by the films
+  (`bigtank_manta.tail`) and the Unreal shader (0.4 mm apart). The glass check therefore tests the tail Unreal draws.
+- **The record, per animal:** manta phase, amp, bend (uneven wings), pamp (gliding), k = tail curve right, up. Sharks phase, amp, bend. Turtle: the table
+  in `big-tank-turtle.md` (its head and rudder need `k`, which the reef's plug-in round brings).
+- **In Unreal so far:** the manta, the sand, rock, water, surface and lamps, one still (belly at the glass, life size). Since then the manta's shape, skin, tail
+  and material inputs changed and were exported again (24 Dec 00:55): the copy in Unreal is old until `bring` and `materials --only manta` run. Sharks and
+  turtle are exported, never imported.
 
-| Helper | Owns | Doing |
-|---|---|---|
-| Unreal | `aq_bigtank.py`, `bigtank*.hlsl` of the manta and the set, `bigtank_export.py`, `bigtank_still.py`, `bigtank_move_check.py`, `big-tank-unreal.md` | materials, level, the first manta still. Off the lock until the reef's lead says (the owner is waiting on the reef); 30-minute cap |
-| film | `bigtank_film.py`, `bigtank_tank.py` | films the world itself, every species; the normal-flip fault in `shade`; a contact sheet and a film |
-| sharks | `bigtank_shark.py`, `_shark_skin.py`, new `bigtank_export_shark.py`, `bigtank_shark_check.py`, `bigtank_shark_*.hlsl`, `big-tank-sharks.md` | teeth and jaw; swim shader and its check; export |
-| turtle | `bigtank_turtle.py`, `_turtle_skin.py`, new `bigtank_export_turtle.py`, `bigtank_turtle_check.py`, `bigtank_turtle_*.hlsl`, `big-tank-turtle.md` | what the wire record must carry of a turtle; stroke shader and its check; export |
-| manta skin | `bigtank_manta_skin.py`, `bigtank_manta.py` (shape only) | the close-up look, against the photographs |
+Processor: through `aquarium/tools/bigtank_cpu.sh` always, cores 14-19: one render at a time, and one single-thread simulation beside it (`--sim`)
+(the live reef lost frames when a job of mine ran unpinned, 23 Dec).
 
-Mine: the world, the json, the three `*_behave.py`, the tests, this note. **Processor:** through `aquarium/tools/bigtank_cpu.sh` always, cores 14-19: one render at a time, and one single-thread simulation beside it (`--sim`),
-always (the live reef lost frames when a job of mine ran unpinned, 23 Dec).
+**Next, in order:** when the reef's lead says the Unreal session is free: manta again (import, material, belly still, wings-raised still, a tail-curled
+still), then sharks (`big-tank-sharks.md`), then turtle (`big-tank-turtle.md` section 6); the scene switch (the jellies session builds it; it has the
+big tank's module names); then the trevally school and more of the set.
 
-**Next, in order:** helpers' reports in and committed; the first Unreal still; sharks and turtle imported and built in Unreal; the scene switch (the jellies
-session builds it; it has the big tank's module names); then the trevally school and more of the set.
+**Seen in the films, not yet acted on** (all follow from a true window: sill 1.2 m above the tank's floor, eye 2.5 m back, so the sand shows only beyond 7.4 m):
+- The turtle's resting place (`rest` in the scene file, 2.6 to 7 m back) is under the sill: its rest is never seen. A zoo would give it a ledge in view; that is set work (a raised rock shelf), not steering.
+- The sand tiger laps low and on its near side shows only fins along the bottom edge; a blacktip pushed up skims the top edge. True to the window.
+- The turtle breathing at the surface is above the picture.
+- The set is bare: flat sand with a hard far edge and a plain back wall.
 
 ## Open
 
