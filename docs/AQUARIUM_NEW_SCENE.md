@@ -126,6 +126,15 @@ Steps 1 to 4 touch files that the reef's builders have open. Tell the lead first
 - The world has 16.7 ms a step on a busy PC. Per-animal Python loops do not fit: numba (`world/compiled.py`) or whole arrays. Run `python -m aquarium.service.world.compiled` before a restart.
 - Measure the true rate with `content_fps` in `curl :8702/api/diag`: the renderer halves the picture's rate when the PC is busy, and `out_fps` still says 60.
 
+## Frame budgets and speed tests (owner, 24 Dec)
+"We will have to manage frame budgets on ALL scenes, and do performance testing in due course, but that means isolating the relevant compute resources."
+
+- **Every scene has a budget**, written in its handover note and split four ways, because any one of them can hold the picture back: the graphics card, Unreal's render thread, Unreal's game thread, the world's step. At 60 frames a second each has 16.7 ms for BOTH windows together, less what the video encoder and the Windows desktop take.
+- **Figures so far are not budgets.** Those in section 5 and in the handover notes were read on a PC shared by many sessions. They say what was seen, not why, and not what a scene costs.
+- **A speed test needs the resources to itself:** no job in the Unreal queue, builders' slots held shut, no other screen live on that card, its cores used by nothing else. The desktop shares the RTX 4060 and cannot be taken off it, so log its share beside each run. The testing is booked with the owner and the other sessions first; nobody stops another session's work for it.
+- **Then:** same scene, seed, view and window size; change one thing; A and B in turn, several times; give the difference and its spread. A spread larger than the difference means "not known".
+- Not agreed yet: each scene's figures, and when the tests run.
+
 ## 6. The first step
 
 Do the first test in your view's brief, and nothing more, and show the owner. If it fails twice, stop and rethink (the owner's rule: every view we build is seriously good).
