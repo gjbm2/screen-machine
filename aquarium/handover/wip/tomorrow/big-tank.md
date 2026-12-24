@@ -1,7 +1,7 @@
-# Big tank: answers for tomorrow's brief (written 24 Dec 2026, about 00:25)
+# Big tank: answers for tomorrow's brief (written 24 Dec 2026, 00:05)
 
 From the session "AQUARIUM_NEW_SCENE ocean megafauna tank". The scene: a life-size ocean tank behind both drawing-room TVs, with two mantas, a sand tiger,
-two blacktips and a green turtle. Worked about 3.5 hours (roughly 20:45 to 00:20). Numbers are rough unless a figure is given as measured.
+two blacktips and a green turtle. Worked about 3.5 hours (roughly 20:40 to 00:05; the start time is from memory). Numbers are rough unless a figure is given as measured.
 State as this is written: everything exists as code and processor (CPU) pictures; in Unreal only an import and a material build have run. **No Unreal still yet.**
 
 ## 1. Where the hours went (lead's own time, about 3.5 h)
@@ -12,7 +12,7 @@ State as this is written: everything exists as code and processor (CPU) pictures
 | Processor prototypes (shape, stroke, skins, tank, film tool) | 80 | about 25 of it lost to renders timing out on a loaded PC |
 | World code (cast, keep-clear rules, tests, encounters eval) | 60 | |
 | Unreal work | 0 by the lead | all by one helper: about 45 min writing and checking offline, 2 lock holds |
-| Waiting for the Unreal lock | 0 by the lead | the helper waited 31 min for one hold, then about 35 min told to stay off |
+| Waiting for the Unreal lock | 0 by the lead | the helper waited 31 min for one hold, then about 25 min told to stay off |
 | Waiting for another session | under 5 | carried on with other work |
 | Waiting for the owner | 0 | |
 | Redoing | 55 | hall framing thrown away (25), turn-taking programme replaced (30, retuning still owed) |
@@ -105,7 +105,7 @@ State as this is written: everything exists as code and processor (CPU) pictures
   Forks inherit the lead's context, so a brief was a paragraph.
 - **Round 2 (five forks, hour 3):** first Unreal still; film of the whole world; sharks for Unreal; turtle for Unreal; manta skin.
 - **Collided:** never files. The processor (five helpers behind one render slot) and the Unreal lock.
-- **Sat idle:** the Unreal helper, 31 min and then 35 min, waiting for the lock. Two helpers were killed mid-work by the reload; the notes each wrote first saved it.
+- **Sat idle:** the Unreal helper, 31 min and then about 25 min, waiting for the lock. Two helpers were killed mid-work by the reload; the notes each wrote first saved it.
 - **Next time:** one helper per animal, end to end (shape, skin, behaviour, shader, export, check); one helper who owns all of the scene's Unreal time; one for
   films and the encounters eval; the lead keeps the world, the integration and the owner. Start them at minute 20.
 
