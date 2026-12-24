@@ -7,3 +7,6 @@ To correct next, the first one first:
 2. **It ends too high on its legs.** It should drop its shell onto the log and lie, legs out to the sides.
 3. **The head is held level and still all the way.** Real ones look about between heaves, draw the neck in, blink.
 4. The swimmer on the right TV runs aground after 8 s and stays: turn back when the floor comes up. Then the slide back into the water, and the wish to bask that wears off.
+
+## 24 Dec, 19:35, on terrarium-shapes, looked at beside the photographs
+The turtle is the species at a glance: side, face, claws and the log are good. Your own list for the last round is right (the nose, the ear drum, the underside's hard-edged white). One more: **its skin and shell are matt and dry grey-brown;** wet ones in the photographs are nearly black with a sheen. And the banks are bare earth: a terrarium is mostly leaves. The plants, moss, leaf litter and the wet dark wall behind are what make it read as one: they come next.

@@ -28,3 +28,11 @@ The owner said yes to this clip's movement (24 Dec, 09:27), with no note.
 - Your world's bookkeeping, urges and springs (`home_reef.py`, `home_reef_core.py`) are a starting point of the shared `base.py`, `life.py` and `solids.py`. Other builders read them; nobody edits them. Carry on as you are. You move onto the shared parts later, with the same counts as now.
 
 **Live settings (24 Dec, 16:10).** The service now calls `setting(name, value)` on the world (b491ace37). This world has none yet, and `test_scenes.py` marks that as a known fault. You get it by standing on `aquarium/service/world/base.py` (handover/platform/base.md, "Settings"); do not write your own.
+
+## 24 Dec, 19:35, on home-reef-shapes, looked at beside the film and the photographs
+Good: the crown's fingers, the clownfish from every side, the fish half buried in the crown.
+To correct, the first one first:
+1. **The rock is too pale and too lumpy,** like dough with holes. The film's is browner and greener low down, crusted, with small sharp relief between the holes; ours is cream all over. Colour first, then the fine relief.
+2. **The smooth cap of stone under each crown** shows as a plain disc from in front: break it up.
+3. **The crown is too even:** a few long arching fingers, tufts and gaps; the front edge's short fingers must differ.
+4. Four animals have no mesh: the yellow tang, the cleaner shrimp, the seahorse, the mandarin.
