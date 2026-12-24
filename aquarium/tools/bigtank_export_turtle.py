@@ -197,7 +197,7 @@ def maps():
     r = np.minimum(X, T.REACH)[None]
     thin = np.zeros((h, w))
     for off in (.13, .40):
-        t = (z - off - T.LEAD(r)) / np.maximum(T.TRAIL(r) - T.LEAD(r), 1e-3)
+        t = (z - off - T.LEAD(r)) / np.maximum(T.TRAIL(r) + T.HEM(r) - T.LEAD(r), 1e-3)
         blade = (t > 0) & (t < 1) & (X[None] < T.REACH) & (z < .62 - .02)
         thick = T.THICK(r) * np.clip(t, 0, 1) ** .5 * np.clip(1 - t, 0, 1) ** .8 / .47
         thin = np.where(blade, np.exp(-thick / .008), thin)

@@ -33,7 +33,9 @@ SNOUT = -(FRONT + .27)
 
 WIDE = Curve([0, .012, .04, .10, .20, .33, .47, .62, .76, .87, .94, .985, 1.0], [.085, .135, .205, .295, .372, .412, .406, .366, .288, .196, .120, .052, .016])
 DOME = Curve([0, .10, .25, .42, .60, .80, .93, 1.0], [.034, .118, .196, .224, .196, .110, .044, .012])
-KEEL = Curve([0, .10, .22, .45, .70, .86, .95, 1.0], [.020, .062, .088, .096, .084, .052, .024, .008])
+# the belly under the shell's edge. Measured from the side (24 Dec; iNaturalist photographs of whole animals side on): about a third of the shell's
+# height above it, .07 of its length; at .096 it hung like a boat's hull
+KEEL = Curve([0, .07, .17, .31, .47, .64, .80, .92, 1.0], [.012, .034, .059, .072, .069, .053, .030, .013, .005])      # (a bowl, deepest under the shoulders and running up to the tail: a level one was a box from the side)
 RIM = Curve([0, .15, .45, .8, 1.0], [.020, -.012, -.030, -.022, -.004])           # height of the shell's edge
 
 
@@ -49,12 +51,25 @@ def ACROSS(q):
 
 LEAD = Curve([0, .15, .26, .36, .44, .52, .62, .70, REACH], [-.058, -.062, -.078, -.092, -.088, -.064, -.012, .046, .092])
 TRAIL = Curve([0, .15, .26, .36, .46, .56, .64, .69, REACH], [.062, .066, .072, .070, .066, .070, .088, .101, .104])
+# The hind edge is scalloped: each plate of its row stands out as a lobe, deep near the arm, gone towards the tip. The drawn edge is TRAIL + HEM; TRAIL
+# itself, which the swimming reckons with, runs through the middle of the lobes.
+LOBES = np.array([.215, .268, .322, .374, .424, .472, .517, .560, .601, .640])      # where one lobe ends and the next begins
+
+
+def HEM(r):
+    r = np.asarray(r, float)
+    k = np.clip(np.searchsorted(LOBES, r) - 1, 0, len(LOBES) - 2)
+    u = np.clip((r - LOBES[k]) / (LOBES[k + 1] - LOBES[k]), 0, 1)
+    lobe = np.sqrt(np.maximum(1 - np.abs(2 * u ** 1.25 - 1) ** 2.4, 0)) - .83          # fullest towards the tip side, a notch between two
+    return .0105 * lobe * ramp(.205, .25, r) * (1 - .72 * ramp(.36, .62, r)) * ramp(.645, .62, r)
+
+
 THICK = Curve([0, .14, .24, .36, .50, .65, REACH], [.030, .040, .036, .024, .015, .008, .002])
 
 # the head and neck along h, from the snout: half width, up, down, height of the middle
-HW = Curve([0, .0015, .006, .02, .045, .08, .12, .155, .19, .225, .28, .36, .50], [.0002, .011, .022, .034, .047, .061, .070, .072, .066, .064, .078, .105, .13])
-HU = Curve([0, .0015, .006, .02, .045, .08, .12, .155, .19, .225, .28, .36, .50], [.0002, .009, .020, .034, .050, .061, .063, .060, .053, .050, .056, .066, .07])
-HD = Curve([0, .0015, .006, .02, .045, .08, .12, .155, .19, .225, .28, .36, .50], [.0002, .011, .022, .034, .042, .049, .055, .057, .054, .054, .060, .052, .03])
+HW = Curve([0, .0015, .006, .02, .045, .08, .12, .155, .19, .225, .28, .36, .50], [.0002, .016, .030, .044, .057, .070, .079, .081, .074, .071, .086, .114, .135])
+HU = Curve([0, .0015, .006, .02, .045, .08, .12, .155, .19, .225, .28, .36, .50], [.0002, .013, .026, .042, .059, .070, .072, .069, .061, .057, .062, .070, .07])
+HD = Curve([0, .0015, .006, .02, .045, .08, .12, .155, .19, .225, .28, .36, .50], [.0002, .016, .031, .043, .050, .056, .062, .064, .061, .060, .064, .055, .03])
 HY = Curve([0, .05, .12, .20, .30, .50], [.012, .018, .020, .012, .0, .010])
 EYE = (.066, np.radians(63))                  # along h, and round from the top
 
@@ -204,7 +219,12 @@ def skull(h, a):
     brow = .0045 * np.exp(-((np.abs(a) - .72) / .22) ** 2 - ((h - .060) / .022) ** 2)
     beak = -.0030 * np.exp(-((np.abs(a) - 1.85) / .10) ** 2) * ramp(.115, .09, h)      # the gape
     k = 1 + (brow + beak) / .05
-    return np.stack([HW(h) * np.sign(s) * np.abs(s) ** .92 * cheek * k, HY(h) + up * np.sign(c) * np.abs(c) ** .92 * k, SNOUT + h], -1)
+    # the neck's loose skin lies in thick folds, crowding towards the shell's opening; the head is drawn .15 longer than its map, forwards from
+    # its joint with the neck (measured: snout to nape .23 of the shell's length, .14 high; it was .20 and .12)
+    # (slanting and uneven: even rings read as a stack of discs)
+    fold = 1 + (.014 * np.sin(2 * np.pi * (h / .041 + .8 * np.sin(1.0 * a + 1) + .30 * np.sin(3 * a + 21 * h))) + .012 * np.sin(2 * np.pi * (h / .067 - .6 * np.cos(2 * a + .7)))) * ramp(.225, .285, h) * ramp(.44, .38, h)
+    z = SNOUT + h - .15 * np.maximum(.21 - h, 0)
+    return np.stack([HW(h) * np.sign(s) * np.abs(s) ** .92 * cheek * k * fold, HY(h) + up * np.sign(c) * np.abs(c) ** .92 * k * fold, z], -1)
 
 
 def shape(fine=1.0):
@@ -226,15 +246,18 @@ def shape(fine=1.0):
     # (24 Dec, the look: the dome ran out at .955 of the half width and a flat brim stood out round it like a tray. It now comes down to the edge itself)
     dome = DOME(v) * (.90 * np.maximum(1 - q ** 2.2, 0) ** .75 + .10 * np.maximum(1 - q * 1.6, 0)) + .012 * ramp(1, .9, q)
     add(np.stack([x, RIM(v) + dome, np.broadcast_to(v, x.shape) - FRONT], -1), 0, None, (WIDE(v) * np.sign(s) * ACROSS(q), v), 0)
-    # (24 Dec, the look: the belly's side went straight down from the rim, a tall pale wall seen from the side; it now slopes in under the shell)
-    low = KEEL(v) * ramp(.95, .40, q) ** .95 + .012 * ramp(1, .93, q)
+    # (24 Dec, the look, beside iNaturalist side views: across, the belly is a bowl with no edge to it. It leaves the rim's underside in a shallow groove and
+    # rounds down to the middle; flat to half the width and then straight up, it was a plated wall. The shoulders and the thighs bulge out of it)
+    flesh = .030 * np.exp(-((v - .19) / .075) ** 2 - ((q - .70) / .17) ** 2) + .024 * np.exp(-((v - .80) / .065) ** 2 - ((q - .62) / .20) ** 2)
+    bowl = np.maximum(1 - (q / .90) ** 2.7, 0) ** .85
+    low = np.maximum(KEEL(v) - .008, .002) * bowl + flesh * ramp(.93, .80, q) + .012 * ramp(1, .93, q) - .005 * np.exp(-((q - .895) / .022) ** 2)
     add(np.stack([x, RIM(v) - low, np.broadcast_to(v, x.shape) - FRONT], -1), 0, None, (x, v), 1)
     # the flippers: upper and lower faces, meeting in a round leading edge and a thin hind one
     n, m = int(110 * fine), int(34 * fine)
-    r = (REACH * np.sin(np.linspace(0, 1, n) * np.pi / 2) ** 1.0 * .9995)[:, None]
+    r = (REACH * (.45 * np.sin(np.linspace(0, 1, n) * np.pi / 2) + .55 * np.linspace(0, 1, n)) * .9995)[:, None]      # (more even than it was: the lobes need points)
     t = ((1 - np.cos(np.linspace(0, np.pi, m))) / 2)[None]
     foil = np.maximum(t, 0) ** .5 * np.maximum(1 - t, 0) ** .8 / .47
-    c = LEAD(r) + (TRAIL(r) - LEAD(r)) * t
+    c = LEAD(r) + (TRAIL(r) - LEAD(r)) * t + HEM(r) * ramp(.55, 1, t)
     fan = np.sin(np.linspace(0, 1, int(60 * fine)) * np.pi / 2)[:, None]
     hc = np.interp(fan, [0, .2, .45, .7, .88, .97, 1], [.066, .066, .078, .092, .084, .052, .004])
     for side in (-1, 1):
@@ -267,7 +290,7 @@ def shape(fine=1.0):
         glint = ramp(.985, .995, ball @ (out * .80 + e2 * .55 - e1 * .24))[..., None]
         add(o - out * .0125 + ball * .0215, 3, np.array([.045, .026, .012]) * (1 - iris) + .004 * iris + .55 * glint)
         g, b = np.meshgrid(np.linspace(0, 2 * np.pi, 44), np.linspace(0, 2 * np.pi, 14), indexing="ij")      # the lids: an almond ring, heavier above
-        rx, ry = .0225, .0150 * (1 - .30 * np.abs(np.cos(g)) ** 3)
+        rx, ry = .0240, .0165 * (1 - .30 * np.abs(np.cos(g)) ** 3)
         # (24 Dec, the look: a round ring 1 cm thick stood proud of the head like a rubber seal. The lids are thin and lie nearly flush)
         fat = .0028 + .0016 * np.maximum(np.sin(g), 0)
         mid = o + (np.cos(g) * (rx + fat * np.cos(b)))[..., None] * e1 + (np.sin(g) * (ry + fat * np.cos(b)))[..., None] * e2 + (fat * np.sin(b) * .55 + .0002)[..., None] * out

@@ -39,6 +39,24 @@ def _scatter(rng, inside, pitch, box, tries=9000):
     return keep[:n]
 
 
+def _hide(f, d, i, n, rng):
+    """The soft skin of the neck, the shoulders and the arms' roots (24 Dec, beside iNaturalist 130847742, 37190986 and 47831706): warm tan going to rust
+    in clouds, low pebbles that hardly show, and narrow broken creases. `d`, `i`: the pebbles' cells. -> (colour, relief)"""
+    rust = (.85 * ramp(-.7, 1.1, f[.35] + .6 * f[.12]))[..., None]
+    c = np.array([.360, .225, .125]) * (1 - rust) + np.array([.270, .110, .045]) * rust
+    c = c * (1 + .13 * f[.04] + .08 * f[.014])[..., None] * rng.uniform(.90, 1.10, n)[i][..., None]
+    line = np.exp(-(d / .0014) ** 2) * ramp(-1.2, 1.0, f[.12] + .6 * f[.04])          # (broken and faint: drawn round every pebble they made scales of them)
+    speck = (rng.uniform(0, 1, n) < .10)[i] * ramp(.0012, .0030, d) * .55 * ramp(-.3, .9, f[.12])          # here and there a small dark brown fleck
+    c = c * (1 - .20 * line)[..., None]
+    return c * (1 - speck[..., None]) + np.array([.055, .028, .016]) * speck[..., None], .0005 * ramp(0, .0030, d)
+
+
+def _crease(u, f, wide=.20):
+    """Folds across the direction `u` counts along (one a unit): (how deep in a crease 0..1, the swell between two)."""
+    w = np.sin(np.pi * (u + .55 * f[.35] + .42 * f[.12] + .10 * f[.04]))
+    return np.exp(-(w / wide) ** 2) * ramp(-1.3, .5, f[.12] + .5 * f[.04]), np.abs(w)
+
+
 def _fan(ids, x, z, place, rng, f):
     """Streaks fanned out from each scute's own point: (streak -1..1, distance from the point, one number per scute)."""
     n = int(ids.max()) + 1
@@ -49,7 +67,7 @@ def _fan(ids, x, z, place, rng, f):
     line, u = 0, (a / (2 * np.pi) % 1) * 512
     i, v = u.astype(int) % 512, np.clip(r / .30, 0, .999) * 10       # strokes: long along the fan, narrow across it, each ending somewhere
     j = v.astype(int)
-    for wide, long, much in ((4.0, 1.2, .95), (12.0, 2.2, .50)):      # (fifth round: broad wedges, a dozen or two a scute; hair-fine rays read as a pompom)
+    for wide, long, much in ((1.1, 2.0, .80), (2.8, 1.7, .80), (10.0, 2.4, .28)):      # (fifth round: broad wedges, a dozen or two a scute; hair-fine rays read as a pompom)
         t = gaussian_filter(rng.normal(0, 1, (n, 12, 512)), (0, long, wide), mode=("nearest", "nearest", "wrap"))
         t /= t.std()
         for dj, q in ((0, 1 - v % 1), (1, v % 1)):
@@ -114,13 +132,19 @@ def _shell(X, z, f, rng, px):
     # itself. No patches of two colours: brown and green in blobs read as camouflage paint. Over it lies a matt film (algae, silt), thickest
     # at the back of the shell and along the seams, that takes the rays' contrast and the horn's gloss away where it lies.
     out = ramp(.012, .10, r)
-    c = np.array([.128, .055, .020]) * (.74 + .52 * one[..., None]) * (1 + .10 * f[.04] + .07 * f[.014])[..., None].clip(.5)
-    ray = line * (.80 + .30 * f[.12]) + .25 * f[.014]
+    # Third pass (24 Dec): warmer, and no two scutes alike: each its own horn (brown to olive), its own share of amber, its own strength of ray
+    rs, many = np.random.default_rng(31), int(ids.max()) + 1
+    olive = (rs.uniform(0, 1, many) ** 1.6 * .75)[ids][..., None]
+    strong, share = rs.uniform(.45, 1.0, many)[ids], rs.uniform(-.28, .22, many)[ids]
+    c = (np.array([.185, .074, .022]) * (1 - olive) + np.array([.120, .092, .026]) * olive) * (.70 + .60 * one[..., None]) * (1 + .10 * f[.04] + .07 * f[.014])[..., None].clip(.5)
+    ray = line * (.90 + .15 * f[.12]) + .15 * f[.014] + .30 * ramp(.03, .15, r) - .22      # (the fine noise tears a ray's edge; more of it, and the rays broke into camouflage blobs. Brown by the growth point, mostly cream by the far edge)
     clear = ramp(-.6, .9, f[.35] + .8 * (2 * one - 1))                   # some scutes are nearly all dark horn, some rayed all over
-    amber = (ramp(.20, 1.00, ray) * out * (.38 + .52 * clear) * np.where(ids >= 13, .30, 1.0))[..., None]      # (the rim's small scutes: plain; rayed, each showed a bright triangle)
-    c = c * (1 - amber) + np.array([.400, .190, .055]) * (.85 + .25 * f[.04])[..., None].clip(.4) * amber
-    dark = (ramp(.25, 1.10, -ray) * (.35 + .65 * out) * .72)[..., None]
-    c = c * (1 - dark) + np.array([.020, .013, .008]) * dark
+    # (seventh round, beside iNaturalist from above: CREAM rays with hard torn edges on dark brown. Soft amber on mid-brown read as airbrushed)
+    amber = (ramp(.40, .52, ray + share) * ramp(.010, .055, r) * (.55 + .45 * strong) * (.60 + .40 * clear) * np.where(ids >= 13, .35, 1.0))[..., None]      # (the rim's small scutes: plain; rayed, each showed a bright triangle)
+    tip = ramp(.03, .16, r)[..., None]                                      # amber by the growth point, cream further out
+    c = c * (1 - amber) + (np.array([.600, .270, .065]) * (1 - tip) + np.array([.740, .500, .215]) * tip) * (.88 + .22 * f[.04])[..., None].clip(.4) * amber
+    dark = (ramp(.12, .30, -ray - share) * (.45 + .55 * out) * .82 * (.6 + .4 * strong))[..., None]
+    c = c * (1 - dark) + np.array([.028, .014, .007]) * dark
     blot = (ramp(1.0, 1.8, f[.12] + .6 * f[.04]) * .45)[..., None]        # a few darker blotches
     c = c * (1 - blot) + np.array([.028, .017, .010]) * blot
     halo = np.exp(-(d / .010) ** 2)
@@ -132,9 +156,11 @@ def _shell(X, z, f, rng, px):
     c = c * (1 - .25 * ramp(.006, .0, far) * inside)[..., None] + np.array([.16, .12, .06]) * (.25 * ramp(.006, .0, far) * inside)[..., None]
     worn = (ramp(.6, 1.5, f[.35] + .7 * f[.04]) * .28)[..., None]                                # worn patches: dull horn, the rays rubbed faint
     c = c * (1 - worn) + np.array([.120, .098, .064]) * worn
-    film = np.clip(ramp(-.1, 1.2, .8 * f[.35] + .6 * f[.12] + .3 * f[.04] + .8 * ramp(.30, .95, z) - .55) * .50 + .20 * np.exp(-(d / .012) ** 2), 0, .70)
-    c = c * (1 - film[..., None]) + (c * .62 + np.array([.090, .068, .038]) * .38) * (1 + .10 * f[.014])[..., None] * film[..., None]
-    _MATT[X.shape[1]] = np.clip(film + .5 * worn[..., 0], 0, 1).astype(np.float32)
+    film = np.clip(ramp(.0, .75, .8 * f[.35] + .7 * f[.12] + .45 * f[.04] + .25 * f[.014] + .8 * ramp(.30, .95, z) - .95) * .62 + .18 * np.exp(-(d / .010) ** 2) * ramp(-.6, .8, f[.12]), 0, .70)
+    c = c * (1 - film[..., None]) + (c * .50 + np.array([.120, .118, .046]) * .50) * (1 + .10 * f[.014])[..., None] * film[..., None]
+    # horn is matt all over but for the patches something has rubbed clean lately: only those shine wet
+    clean = ramp(.55, 1.25, .8 * f[.12] - .5 * f[.35] + .35 * f[.04]) * (1 - ramp(0, .25, film))
+    _MATT[X.shape[1]] = np.clip(np.maximum(film + .5 * worn[..., 0], .72 * (1 - clean)), 0, 1).astype(np.float32)
     rings = np.sin(2 * np.pi * (swell / .0095 + .35 * f[.12] + .10 * f[.04])) * np.exp(-d / .030) * ramp(-.4, 1.2, f[.12] + .4 * f[.35])             # growth rings, each scute's own
     c = c * (1 + .05 * rings)[..., None]
     relief = -.0013 * np.exp(-(d / .0026) ** 2) + .0005 * np.exp(-((d - .007) / .004) ** 2) + .0040 * ramp(0, .05, swell) + .00010 * rings + .00055 * f[.12] + .00034 * f[.04] + .00012 * f[.014] + .0003 * line * out * .3
@@ -148,11 +174,12 @@ def _shell(X, z, f, rng, px):
         relief = relief + .0005 * ring - .0003 * disc
     # scratches: fine pale lines every way across the horn, each a little sunk (fourth round: with none the shell read as lacquer)
     rs = np.random.default_rng(77)
-    for _ in range(45):
-        x0, z0, ang, ln = rs.uniform(-.30, .30), rs.uniform(.08, .90), rs.uniform(0, np.pi), rs.uniform(.02, .07)
+    for _ in range(110):
+        x0, z0, ang, ln = rs.uniform(-.30, .30), rs.uniform(.08, .90), rs.normal(.35, .5) + (rs.uniform() < .3) * 1.4, rs.uniform(.012, .075)
         u, w = (xx - x0) * np.cos(ang) + (zz - z0) * np.sin(ang), -(xx - x0) * np.sin(ang) + (zz - z0) * np.cos(ang)
         on = np.exp(-(w / .0007) ** 2) * (np.abs(u) < ln)
-        c, relief = c * (1 + .5 * on)[..., None], relief - .00025 * on
+        on = on * rs.uniform(.3, 1.0) * ramp(-1.2, .4, f[.04])
+        c, relief = c * (1 - .45 * on)[..., None] + np.array([.34, .25, .13]) * (.45 * on)[..., None], relief - .00025 * on
     return c, relief
 
 
@@ -161,7 +188,7 @@ def _below(X, z, f, rng, px):
     outline = np.where((z >= 0) & (z <= 1), T.WIDE(np.clip(z, 0, 1)), 0)
     far = outline - s
     plate_w = np.interp(z, [.12, .17, .28, .42, .60, .76, .86, .91], [.05, .16, .235, .262, .235, .165, .085, .02])
-    plate = ramp(-.010, .006, plate_w - s + .004 * f[.12]) * ramp(.115, .13, z) * ramp(.915, .90, z)
+    plate = ramp(-.030, .022, plate_w - s + .012 * f[.12] + .005 * f[.04]) * ramp(.100, .150, z + .02 * f[.12]) * ramp(.915, .88, z)
     bridge = ramp(-.01, .01, s - plate_w) * ramp(.050, .058, far) * ramp(.20, .34, z + .035 * f[.12] + .010 * f[.04]) * ramp(.77, .60, z + .035 * f[.12] + .010 * f[.04])
     rim = ramp(.064, .056, far + .003 * f[.12]) * (far > 0)
     along, _, _ = _round(s, z)
@@ -169,43 +196,50 @@ def _below(X, z, f, rng, px):
     seams = np.exp(-(xx / .0014) ** 2) * plate
     for at, slope in ((.235, -.10), (.355, .05), (.495, .03), (.635, -.05), (.765, -.15)):
         seams = np.maximum(seams, np.exp(-((zz - at - slope * s) / .0014) ** 2) * plate)
-    seams = np.maximum(seams, np.exp(-((s - plate_w) / .002) ** 2) * ramp(.2, .25, z) * ramp(.75, .7, z))
+    seams = .60 * seams * ramp(.0, .045, plate_w - s)                         # faint, and gone before the plate's edge, which has no line of its own
     for at in (.335, .435, .535, .625):
-        seams = np.maximum(seams, np.exp(-((zz - at) / .0014) ** 2) * bridge)
+        seams = np.maximum(seams, np.exp(-((zz - at) / .0014) ** 2) * bridge * .22)
     n = np.searchsorted(MARKS, along)
     ends = np.concatenate([[0], MARKS, [1]])
     k = np.minimum(along - ends[n], ends[n + 1] - along) * 1.45              # to the nearest seam of the rim's scutes: the same seams as above
     seams = np.maximum(seams, np.exp(-(k / .0022) ** 2) * rim)
-    seams = np.maximum(seams, np.exp(-((far - .056) / .0018) ** 2) * ramp(.10, .16, z))
-    c = BONE * [1.12, .92, .50] * (.86 + .09 * f[.12] + .05 * f[.04] + .02 * f[.014])[..., None]
-    pink = (.30 * ramp(0, 1.6, f[.35] + .5 * f[.12]))[..., None]
-    c = c * (1 - pink) + np.array([.58, .40, .30]) * pink
+    # (24 Dec, measured: of what lights the belly the water lets through .08 of the red, .34 of the green, .74 of the blue, so a cream map came out
+    # grey-green. Yellow, as a grown green turtle's is by a diver's lamp (iNaturalist 047 of the set), it comes out cream)
+    c = np.array([.86, .350, .085]) * (.90 + .07 * f[.12] + .05 * f[.04] + .02 * f[.014])[..., None]
+    pale = (.45 * ramp(-.2, 1.5, f[.35] + .5 * f[.12]))[..., None]
+    c = c * (1 - pale) + np.array([.84, .440, .170]) * pale
     # the horn of the rim turns under it: as dark as above at the edge, then cream with a dark cloud in each scute (a plain pale band ran round here)
     lip = rim * ramp(.034, .014, far + .007 * f[.04] + .006 * f[.12])
     cloud = rim * ramp(.010, .034, k + .008 * f[.04]) * ramp(.058, .040, far + .006 * f[.12]) * rng.uniform(.35, .95, len(ends))[n]
     horn = np.maximum(lip * .92, cloud * .80)[..., None]
     c = c * (1 - horn) + np.array([.066, .042, .021]) * (1 + .20 * f[.04] + .10 * f[.014])[..., None].clip(.4) * horn
-    grime = (.42 * (1 - plate) * ramp(-1.0, 1.2, f[.12] + .5 * f[.35]) * (1 - horn[..., 0]))[..., None]      # and round the bridge the skin is greyer, stained
+    grime = (.30 * (1 - plate) * ramp(-1.0, 1.2, f[.12] + .5 * f[.35]) * (1 - horn[..., 0]))[..., None]      # and round the bridge the skin is greyer, stained
     c = c * (1 - grime) + np.array([.150, .125, .080]) * grime
-    soft = np.clip(1 - plate - bridge - rim, 0, 1)
+    # (the bridge turns up into the shadow under the rim as skin does: horn near the plate, hide towards the rim)
+    up = ramp(.25, .85, (s - plate_w) / np.maximum(outline - .056 - plate_w, .02) + .18 * f[.12] + .08 * f[.04])
+    soft = np.clip(1 - plate - bridge * (1 - .85 * up) - rim, 0, 1) * ramp(.030, .050, far)
     p = np.stack([X, z * np.ones_like(X)], -1)
     m = (soft > .02) & (far > -.02)
-    pebble = np.zeros_like(X)
+    pebble, hide = np.zeros_like(X), np.zeros(X.shape + (3,))
     if m.any():
         seeds = np.stack(np.meshgrid(np.arange(-.45, .45, .0115), np.arange(0, 1.02, .0115)), -1).reshape(-1, 2)
         i, d = _cells(p[m], seeds + rng.uniform(-.0065, .0065, seeds.shape))
         size = rng.uniform(.0006, .0050, len(seeds))[i]                        # how much of its cell each pebble leaves bare
+        hide[m] = _hide({k: v[m] for k, v in f.items()}, d, i, len(seeds), rng)[0]
         pebble[m] = ramp(size, size + .0016, d) * rng.uniform(.35, 1.0, len(seeds))[i]
     # (24 Dec, beside iNaturalist 321909394: this skin was an even mosaic of drawn lines. It is grey-brown and loose, with pale pebbles of every size on it)
-    hide = np.array([.170, .140, .096]) * (1 + .16 * f[.12] + .10 * f[.014])[..., None]
-    peb = (pebble * (.75 + .25 * np.clip(f[.04], -1, 1)))[..., None]
-    c = c * (1 - soft[..., None]) + (hide * (1 - peb) + BONE * [.66, .60, .43] * peb) * soft[..., None]
+    peb = (.45 * pebble * (.75 + .25 * np.clip(f[.04], -1, 1)))[..., None]
+    c = c * (1 - soft[..., None]) + (hide * [1.35, .92, .62] * (1 - peb) + np.array([.62, .33, .13]) * peb) * soft[..., None]
     c = c * (1 - .38 * seams)[..., None]
     # the soft skin of the shoulders and the groin lies in folds
-    wr = np.sin(2 * np.pi * (z * 40 + 2.2 * f[.35] + 1.5 * f[.12] + .35 * f[.04] + .25 * s * 30))
-    wr = (1 - 2 * np.abs(wr) ** .6) * ramp(-1.0, .8, f[.12]) * soft             # creases: narrow and sunk, broken, not a wave
-    c = c * (1 + .13 * wr)[..., None]
-    relief = -.0010 * seams + .0006 * pebble * soft + .0008 * wr + .00016 * f[.04] + .00008 * f[.014]
+    deep, _ = _crease(z * 46 + s * 14, f, .15)
+    cross, _ = _crease(z * 30 + s * 34, f, .12)
+    wr = np.maximum(deep, .35 * cross) * soft                                   # creases: narrow and sunk, broken, not a wave
+    c = c * (1 - .42 * wr)[..., None]
+    # the groove under the rim, and the skin that runs up into it, lie in the shell's own shade
+    shade = .55 * ramp(.105, .058, far) * (far > .02) * (1 - .6 * rim)
+    c = c * (1 - shade)[..., None]
+    relief = -.0007 * seams + .0006 * pebble * soft - .0007 * wr + .00016 * f[.04] + .00008 * f[.014]
     return c, relief
 
 
@@ -246,7 +280,10 @@ def _blade(rng):
     tip = lambda r: ramp(.56, .68, r)
     line(0, .165, lambda r: .155 + .10 * tip(r), lambda r: .033 + .014 * tip(r))
     line(1, .185, lambda r: .425 + .10 * tip(r), lambda r: .029 + .006 * tip(r))
-    line(3, .215, lambda r: .875 - .06 * tip(r), lambda r: .034 - .012 * ramp(.36, .56, r))
+    for lo, hi in zip(T.LOBES[:-1], T.LOBES[1:]):                          # the hind row: a plate to each lobe of the edge
+        r = lo + .56 * (hi - lo)
+        pts.append((r, float(T.LEAD(r)) + (.86 - .05 * tip(r)) * float(T.TRAIL(r) - T.LEAD(r))))
+        row.append(3)
     big = np.array(pts)
     tree = cKDTree(big)
 
@@ -272,6 +309,7 @@ def _flippers(X, z, f, rng, px):
         seeds, rows = _blade(rng)
         at = np.stack([r + wob, q], -1)[m]
         i, d = _cells(at, seeds)
+        trail = trail + T.HEM(np.minimum(r, T.REACH))                       # the drawn edge, with its lobes
         uu = ((q - lead) / np.maximum(trail - lead, 1e-4))[m].clip(0, 1)
         arm = ramp(.30, .22, r[m])                                        # the arm: small scales on soft skin, more of it showing between them
         f1, f2 = f[.04][m], f[.014][m]
@@ -286,7 +324,10 @@ def _flippers(X, z, f, rng, px):
             tan = two * ramp(.045, -.060, (at[:, 1] - seeds[i, 1]) / deep + .045 * torn + rng.uniform(-.05, .07, len(rows))[i]) * (1 - line) * (1 - .6 * arm)
             pc = pc * (1 - tan[:, None]) + np.array([.150, .088, .040]) * (.8 + .3 * rng.uniform(0, 1, len(rows))[i] + .12 * f2)[:, None] * tan[:, None]
             pc = pc + (BONE * [.40, .36, .28] - seam_cream) * (.85 * line * arm)[..., None]      # on the arm the skin between the scales is dull, not cream
-            pc = pc * (1 - .18 * arm[..., None]) + BONE * [.50, .45, .36] * .18 * arm[..., None]
+            # the root of the arm is the shoulders' own skin, and the scales stand on it singly, fewer and fewer
+            skin, _ = _hide({k: v[m] for k, v in f.items()}, d, i, len(seeds), rng)
+            root = (ramp(.235, .150, r[m] + .012 * f[.04][m]) * (.55 + .45 * ramp(.0052, .0022, d)))[..., None]
+            pc = pc * (1 - root) + skin * root
             hem = (.55 * ramp(.005, .001, (trail - q)[m]))[..., None]     # the hind edge is thin and pale; the leading edge is plates right round
             pc = pc * (1 - hem) + CREAM * [.85, .80, .62] * hem
         else:                                                             # below: pale, the plates grey and only in the outer half and along the leading edge
@@ -321,8 +362,7 @@ def _head(X, z, f, rng, px):
     The plates are traced (fifth round; iNaturalist 47831706 from above, 143081182 and 105872402 from the side): ONE pair of long prefrontals
     (the green turtle's mark), the frontal, the frontoparietal, a pair of parietals, a supraocular over each eye, four postoculars in a column
     behind it, the temporals behind those. The crown's plates are chestnut in the middle and dark at the rim; the cheek's are black; the seams
-    cream-yellow and thin. The nape and the top of the neck go on in the same horn, in smaller and smaller scales, so head and neck are one
-    dark mass from above; the neck's sides are loose pale skin with a small dark scale here and there, in folds; the throat is cream."""
+    cream, thin on the crown and wide between the cheek's plates. Behind the head all is soft skin, tan to rust, creased; the throat is cream."""
     a, h = np.abs(X) / HEAD_MAP, z / HEAD_MAP * np.ones_like(X)
     a, h = a + .0006 * f[.12] + .00025 * f[.04], h + .0006 * f[.12]
     top = [(.014, .046), (.0, .074), (.040, .070), (.0, .106), (.017, .150), (.0, .186), (.044, .112), (.046, .150), (.036, .182)]
@@ -331,8 +371,8 @@ def _head(X, z, f, rng, px):
     seeds = np.array(top + side)
     n = len(seeds)
     tree = cKDTree(seeds)
-    back = _scatter(rng, lambda q: (q[:, 0] >= 0) & (tree.query(q)[0] > .012), lambda q: .0125 - .0045 * ramp(.19, .30, q[:, 1]) + .0015 * ramp(.10, .19, q[:, 0]),
-                    (0, .205, .186, .43), 14000)
+    back = _scatter(rng, lambda q: (q[:, 0] >= 0) & (tree.query(q)[0] > .012), lambda q: .0110 - .0040 * ramp(.19, .25, q[:, 1]) + .0010 * ramp(.10, .19, q[:, 0]),
+                    (0, .205, .186, .43), 26000)
     jaw = _scatter(rng, lambda q: (q[:, 0] > .128) & (tree.query(q)[0] > .014), lambda q: np.full(len(q), .0105), (.12, .205, .10, .19), 2500)
     pair = seeds[(seeds[:, 0] > 0) & (seeds[:, 0] < .02)] * [-1, 1]      # a plate beside the middle has its twin across it; one ON the middle is one plate
     every = np.concatenate([seeds, back, jaw, pair])
@@ -342,25 +382,25 @@ def _head(X, z, f, rng, px):
     crown = np.concatenate([ramp(.052, .036, seeds[:, 0]), np.zeros(len(every) - n)])
     f1, f2 = f[.04], f[.014]
     cream = CREAM * [.70, .62, .40]
-    plate, line = _horn(d, i, len(every), rng, f1, f2, [.020, .014, .010], [.165, .064, .022], crown, .0011 + .0014 * (1 - crown[i]), cream * (1 + .25 * (1 - crown[i]))[..., None], rim=.0032, edge=.62)
-    # the nape and the neck's top: the same horn in small scales; down the sides less and less of it, on pale loose skin; cream below
-    cover = ramp(.135, .070, a + .010 * f[.12])
-    scale, sl = _horn(d, i, len(every), rng, f1, f2, [.024, .017, .012], [.075, .036, .016], .15, .0012 + .0026 * ramp(.045, .12, a),
-                      cream * .9 * (1 - ramp(.05, .10, a))[..., None] + BONE * [.52, .47, .38] * ramp(.05, .10, a)[..., None], rim=.0016)
-    dot = ramp(.0030, .0052, d) * ramp(.165, .10, a + .012 * f[.12]) * .55      # further down: a small dark scale in the middle of each cell
-    skin = BONE * [.72, .66, .54] * (1 - .30 * ramp(.15, .07, a))[..., None] * (1 - .10 * ramp(.0014, .0004, d))[..., None] * (1 - .16 * ramp(0, 1.4, f[.12] + .4 * f1))[..., None]
-    skin = skin * (1 - dot[..., None]) + np.array([.040, .030, .022]) * dot[..., None]
-    ring = np.sin(2 * np.pi * (h * 62 + .9 * f[.35] + .5 * f[.12]))                               # folds round the neck, deepest where it meets the shell
-    along = np.sin(2 * np.pi * (a * 85 + 1.2 * f[.35] + .6 * f[.12]))                             # and along its sides
-    folds = ring * ramp(.19, .24, h) * (.45 + .55 * ramp(.26, .36, h)) + .7 * along * ramp(.07, .11, a) * ramp(.165, .135, a) * ramp(.20, .26, h)
-    neck = (skin * (1 - cover[..., None]) + scale * cover[..., None]) * (1 + .15 * folds * (1 - .6 * cover))[..., None]
+    plate, line = _horn(d, i, len(every), rng, f1, f2, [.020, .014, .010], [.230, .092, .030], crown, .0013 + .0013 * (1 - crown[i]), cream * (1 - .75 * (1 - crown[i]))[..., None] + np.array([.52, .43, .29]) * (.75 * (1 - crown[i]))[..., None], rim=.0032, edge=.55, halo=[.075, .036, .018])
+    # the nape and the neck: soft skin, tan to rust, in creases, paler under the throat (third pass, 24 Dec: hard scales in dark horn all down the neck
+    # read as armour). Only close behind the head do small dark scales stand on it, singly, over the top
+    hide, low_r = _hide(f, d, i, len(every), rng)
+    pale = (ramp(.125, .175, a + .008 * f[.12]) * ramp(.34, .20, h) * .75)[..., None]
+    hide = hide * (1 - pale) + BONE * [.86, .74, .50] * (1 + .08 * f[.04] + .05 * f[.014])[..., None] * pale * (1 - .10 * np.exp(-(d / .0014) ** 2))[..., None]
+    lone = (rng.uniform(0, 1, len(every))[i] < .60 * ramp(.250, .190, h) * ramp(.115, .060, a)) * ramp(.0016, .0050, d) * .60
+    hide = hide * (1 - lone[..., None]) + np.array([.034, .020, .013]) * lone[..., None]
+    ring, swell = _crease(h * 55 + a * 14, f, .15)
+    along, _ = _crease(a * 30 + h * 26, f, .12)
+    ring = np.maximum(ring * ramp(.185, .225, h), .35 * along * ramp(.20, .25, h) * ramp(.05, .09, a) * ramp(.17, .14, a))
+    neck = hide * (1 - .40 * ring)[..., None] * (.90 + .16 * swell * ramp(.20, .25, h))[..., None]
     c = np.where(m[..., None], plate, neck)
     # the beak: horn, pale tan with dark streaks above the gape, cream below it
     gape = .117
     horn = ramp(.027, .019, h + .10 * np.maximum(a - .055, 0) - .35 * np.maximum(a - .098, 0) * (a < gape)) * ramp(.0, .012, a + (h < .020) * .02)
     # (faded out towards the snout's tip: the map closes to a point there and the streaks drew a fan round it)
     streak = ramp(.2, 1.4, np.abs(f1) + .5 * f[.12]) * ramp(.004, .014, h)
-    tan = np.array([.215, .160, .085]) * (1 - .60 * streak)[..., None] * (1 + .15 * f[.12])[..., None]
+    tan = np.array([.300, .185, .085]) * (1 - .55 * streak)[..., None] * (1 + .15 * f[.12])[..., None]
     c = c * (1 - horn[..., None] * (a < gape)[..., None]) + tan * (horn * (a < gape))[..., None]
     low = ramp(gape - .001, gape + .001, a) * ramp(.075, .060, h + .35 * np.maximum(a - gape, 0))
     c = c * (1 - low[..., None]) + BONE * [.60, .53, .40] * (.98 - .22 * streak * ramp(.03, .0, a - gape) + .10 * f[.12])[..., None] * low[..., None]
@@ -370,14 +410,15 @@ def _head(X, z, f, rng, px):
     c = c * (1 - .93 * nose)[..., None]
     # round the eye: heavy folded lids
     ea, eh = T.EYE[1] * .2 / np.pi, T.EYE[0]
-    q = np.hypot((h - eh) / .0275, (a - ea) / .0150)
-    lid = ramp(1.12, .95, q)
-    rnd = np.sin(2 * np.pi * (q * 3.4 + .1 * f1))
-    spoke = np.sin(np.arctan2(a - ea, h - eh) * 13 + 2 * np.sin(q * 6))
-    lids = np.array([.20, .16, .10]) * (.62 + .22 * rnd + .20 * ramp(-.2, .5, spoke))[..., None]
+    q = np.hypot((h - eh) / .0390, (a - ea) / .0290) * (1 + .05 * f1)
+    lid = ramp(1.06, .84, q)
+    rnd = np.sin(2 * np.pi * (q * 2.3 + .30 * f[.12] + .16 * f1)) * ramp(-1.2, .8, f[.12] + f1)
+    spoke = np.sin(np.arctan2(a - ea, h - eh) * 17 + 2 * np.sin(q * 6) + 1.6 * f1)
+    lids = np.array([.400, .300, .180]) * (.74 + .10 * rnd + .15 * ramp(-.2, .5, spoke) + .06 * f2)[..., None]
     c = c * (1 - lid[..., None]) + lids * lid[..., None]
-    plated = np.where(m, 1.0, .35 + .65 * cover)
-    relief = (.0005 + .0010 * plated) * ramp(0, .0028, d) * (1 - low) * (1 - horn) - .0012 * slit - .001 * nose + .0002 * rnd * lid + .0004 * folds * (1 - m)
+    # (kept low: the export turns depth into dirt, and at twice this every crease and seam had a black line drawn down it)
+    plated = np.where(m, 1.0, .0 + .5 * lone)
+    relief = (.0002 + .0004 * plated) * ramp(0, .0028, d) * (1 - low) * (1 - horn) - .0012 * slit - .001 * nose + .00018 * rnd * lid - .00035 * ring * (1 - m)
     relief = relief + .00016 * f2 * (1 - horn)
     return c, relief * HEAD_MAP
 

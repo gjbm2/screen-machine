@@ -123,7 +123,9 @@ if (kind == 1.0 || kind == 6.0) {
 } else if (kind >= 3.0) {
 	// the neck bends as an arc, the head beyond it stays straight
 	float base = @TU_NECK@, d = max(base - p.z, 0.0);
-	float k = max(sqrt(lookx * lookx + looky * looky), 1e-6), ux = lookx / k, uy = looky / k;
+	// (no smaller than 0.02: the arc's radius is 0.20 / k, and a card's sin() is a little out, which a huge radius turns into steps in the neck.
+	// Below it ux and uy shrink with the look instead, and the bend still goes smoothly to nothing)
+	float k = max(sqrt(lookx * lookx + looky * looky), 0.02), ux = lookx / k, uy = looky / k;
 	float th = k * min(d / 0.20, 1.0), rad = 0.20 / k, beyond = max(d - 0.20, 0.0);
 	float sh = sin(0.5 * th), over = 2.0 * sh * sh, sn = sin(th), cs = 1.0 - over;
 	float fwd = rad * sn + beyond * cs, off = rad * over + beyond * sn;

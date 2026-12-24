@@ -43,7 +43,7 @@ PLATE = 1.15                  # a plate broadside to the flow
 METACENTRE = .007             # shell lengths: buoyancy above weight (the lungs lie under the top of the shell, but the shell's bone is up there too: GUESS)
 LUNGS_AHEAD = .07             # shell lengths: the lungs lie ahead of the weight, under the front two thirds of the shell: light, its head comes up (GUESS)
 STEER = 1.27                  # radians a second it turns, beating at its cruise, with everything hard over (measured in the free-swimming check)
-SLIP = .4                     # how hard it steers out of a sideways slide: without it the round shell skids on and the skid turns it further
+SLIP = .8                     # how hard it steers out of a sideways slide: without it the round shell skids on and the skid turns it further
 STRIDE = 1.5                  # shell lengths a beat carries it, beating without a pause: what the free-swimming check gives for the drawn stroke
 LUNGS = .035                  # of its weight: how far it can make itself heavy or light with the air it holds
 EASE = 1.0                    # hard over in a turn the inner front flipper does not beat at all: it is held out, and the turtle pivots about it
@@ -52,10 +52,10 @@ SOFT, SOFT_AT = .6, .8        # from rest its strokes begin at SOFT of their siz
 START = .95                   # of the beat: where a beat begins from a full glide: flippers raised, then the down stroke (a held flipper shows no phase)
 DAMP = 2.0                    # how hard its head and flippers answer its own nodding (seconds)
 CLEAR = .10                   # metres in front of the glass at which it begins to press on whatever leans on it
-LEAD = .55                    # how far its head and flippers' edges go over for a turn (the most: .55 radians)
-PULL = 0.0                    # how heavy it goes in a turn, for the lift that pulls a banked turtle round (1: the turn's own force in still water)
+LEAD = 2.2                     # how far its head and flippers' edges go over for a turn (the most: .55 radians)
+PULL = 3.0                    # how heavy it goes in a turn, for the lift that pulls a banked turtle round (3: it slides at 0.08 m/s in a turn of 15 degrees a second, not 0.17)
 HOLD = 4.0                    # how quickly a beat fades into the glide and grows out of it (1/s; no sudden stop or start: two thirds in half a second)
-KEEN = 3.0                    # how hard it answers a turn that is not yet what it asked for
+KEEN = 1.2                    # how hard it answers a turn that is not yet what it asked for
 SWELL = 3.3                   # how quickly a stroke grows or shrinks (1/s)
 BUMP, WALL = .04, 4.0         # metres between two skins at which they touch and the turtle is pressed away: contact, and it should never come to that; how stiffly (radians a second, critically damped)
 BREATH = .30                  # radians: the nose-up angle it holds while its head is out to breathe
@@ -378,7 +378,7 @@ def _act(dt, who, turn, speed, climb, hang, settle, breathe, wfold, calm, gaze, 
         look[i, 0] += (a0 - look[i, 0]) * k
         look[i, 1] += (a1 - look[i, 1]) * k
         # the lungs: swimming, it is trimmed level and climbs by its flippers
-        heavy = .35 if settle[i] else -.6 if breathe[i] else min(max(2.5 * rise[i], -1.0), 1.0) if hang[i] else min(PULL_ * abs(right) * max(u[i], 0.0) / (G * LUNGS_), 1.0) - lift[i]
+        heavy = .35 if settle[i] else -.6 if breathe[i] else min(max(2.5 * rise[i], -1.0), 1.0) if hang[i] else min(PULL_ * room[i] * abs(right) * max(u[i], 0.0) / (G * LUNGS_), 1.0) - lift[i]
         air[i] += min(max(heavy - air[i], -dt / 3), dt / 3)
         sink[who[i]] = air[i] * LUNGS_ * mass[i] * G
 
@@ -627,7 +627,7 @@ class Reflex:
 
 HABITS = {                                         # what one turtle is like: rates and likings, never a course or a time (measured by bigtank_turtle_life.py)
     "air_s": 230.0,                                # seconds its air lasts at an easy cruise: less when it works hard, about four times as long lying still
-    "breath": (.18, .45),                          # it feels like going up when its air is down to somewhere between these: another figure each breath
+    "breath": (.26, .50),                          # it feels like going up when its air is down to somewhere between these: another figure each breath
     "sleepy": (.7, 1.3),                           # and lies down when it is this tired: another figure each rest
     "tired_s": 420.0, "rest_s": 75.0,              # seconds of easy cruising until it is tired, and of lying down until it is not
     "curious": (55.0, .62, 28.0),                  # its interest in the glass: a mood's memory (s), how far moods swing (at 1 it goes), s at the glass until it has seen enough
@@ -651,7 +651,7 @@ class SwimTurtle:
 
     in_water = has_wishes = True                   # has_wishes: the world's timetable leaves it alone (bigtank._urges)
     ahead = None                                   # the tank's shared look-ahead (bigtank_ahead.Ahead), when the world gives it one: it steers clear of everybody
-    hardest, steepest, lag = .36, .42, 1.2         # for it: the hardest it turns (radians a second), its steepest climb, seconds its body takes to answer a turn
+    hardest, steepest, lag = .30, .42, 1.4         # for it: the hardest it turns (radians a second), its steepest climb, seconds its body takes to answer a turn
     room = (-10.5, 10.5, -15.0)                    # its walls: left, right, back (metres; the glass is z = 0). The world may set it at any time; read afresh each step
     kind, heave = "turtle", 0.0
     berth = 1.2                                    # metres of water between skins at which it is told of another animal (nudge): it needs them to turn in
@@ -660,7 +660,7 @@ class SwimTurtle:
     MIND_S = .5                                    # seconds in which a changed mind shows in what it asks of its body
     RISE, CLEAR_OUT = .35, .015                    # it comes up at this angle until its nostrils are this far out (shell lengths)
     GASP = 1.8                                     # seconds of nostrils out that fill its lungs
-    LOW, FULL = .15, .97                           # of its air: when it must go up whatever else it wants, when it has enough
+    LOW, FULL = .24, .97                           # of its air: when it must go up whatever else it wants, when it has enough
 
     def __init__(self, pos, yaw, shell=1.0, floor=-1.665, surface=3.35, seed=1, habits=None):
         self.habits = HABITS | dict(habits or {})
@@ -811,7 +811,7 @@ class SwimTurtle:
             if toward > -.1:
                 t = max(toward, 0.0)
                 need = 2.0 * L * (1 - math.sqrt(max(1 - t * t, 0.0)))
-                left = water[k] - (.9 if curious and k == 0 else 1.35) * L - 1.5 * self.speed * t
+                left = water[k] - (.9 if curious and k == 0 else 1.35) * L - 2.4 * self.speed * t      # its body answers two seconds late
                 s = (1.5 * need + .3 - left) / (need + .3)
                 if s > most:
                     most, which = s, k
@@ -821,7 +821,7 @@ class SwimTurtle:
             rel = (yaw - math.pi * (1 - which / 2) + math.pi) % (2 * math.pi) - math.pi
             right, left = water[(which - 1) % 4], water[(which + 1) % 4]    # the water it would turn into
             self.veer = 1.0 if rel > 0 else -1.0
-            if abs(rel) < .35 or abs(rel) < 1.1 and (right if rel > 0 else left) < 2.5 * L:
+            if abs(rel) < .35 or abs(rel) < 1.1 and (right if rel > 0 else left) < 4 * L:
                 self.veer = 1.0 if right > left else -1.0
         return min(most, 1.8)
 
@@ -847,14 +847,14 @@ class SwimTurtle:
             if (x1 - x if self.side > 0 else x - x0) < 2.6 * L:
                 self.side = -self.side
             closing = -1.5 * self.speed * ahead
-            aim = self.side * (math.pi / 2 + min(max((-self.PASS * L - z) * .8 - closing, -.45), .95))
+            aim = self.side * (math.pi / 2 + min(max((-self.PASS * L - z) * .8 - closing, -.45), .75))
             off = (aim - yaw + math.pi) % (2 * math.pi) - math.pi
             if abs(off) > 1.9:                                              # about: by way of the open water, never nose to the glass
                 off = -math.copysign(off, across)
-            turn = .8 * off + .5 * self.drift
+            turn = .5 * off - .5 * self.w + .5 * self.drift
             climb = min(max((min(max(.5 * self.mood, -.5), .5) - y) * .35, -.26), .26)      # what there is to see is at the windows' height
         elif do == "breathe":
-            climb, glide = (.33, False) if stage == 0 else (self.RISE, False) if stage == 1 else (-.24, True if self.speed > .28 * L else None)
+            climb, glide = (.33, False) if stage == 0 else (self.RISE, False) if stage == 1 else (-.36, None)
         elif do == "rest":
             climb, glide = (-.30, True if self.speed > .30 * L else None) if stage == 0 else (0.0, True) if still else (.30, False)
         turn = min(max(turn, -self.hardest), self.hardest)
@@ -867,7 +867,7 @@ class SwimTurtle:
         # the walls, wherever they are just now: with no more water ahead than its turn needs, it turns along them
         s = self._walls(x, z, yaw, do == "glass")
         if s > 0:
-            turn += min(s, 1.0) * (self.veer * .29 * max(s, 1.0) - turn)
+            turn += min(s, 1.0) * (self.veer * .27 * max(s, 1.0) - turn)
         # the sand and the air: no steeper down, or up, than the water left there allows
         soon = y + 1.5 * self.speed * math.sin(self.pitch)
         if do != "rest" or rising:
@@ -882,15 +882,17 @@ class SwimTurtle:
             if not (do == "breathe" and y > self.surface - 1.6 * L or do == "rest" and y < self.floor + 1.6 * L):       # it means to reach the air, or the sand
                 climb = c
             self.steering = turn, climb
+        tuck = min(max((1.05 * L + z) / (.4 * L), 0.0), .6)                 # squeezed close to the glass it draws its flippers in, both alike
+        low = do != "rest" and y < self.floor + .5 * L and self.speed < .2 * L      # it has stopped by the sand and did not mean to
         k = min(dt / self.MIND_S, 1.0)
         self.asks[0] += (turn - self.asks[0]) * k
         self.asks[1] += (climb - self.asks[1]) * k
         turn, climb = self.asks
         self.want = {"turn": 0.0 if calm else turn, "speed": speed * (1.1 if glide is False else 0.0 if glide else 1.0),
-                     "climb": climb, "fold": (.8, .8) if still else (0.0, 0.0), "settle": still, "breathe": up, "calm": calm,
+                     "climb": climb, "fold": (.8, .8) if still else (tuck, tuck), "settle": still, "breathe": up, "calm": calm,
                      "gaze": (.35 * math.sin(self.t * .23), .06 + .05 * math.sin(self.t * .4)),
-                     "lift": .5 if top or rising else 0.0,                  # it leaves the sand by its lungs first, and floats up the last of the way to the air
-                     "room": min(max((y - self.floor) / (.55 * L) - .33, 0.0), max((self.surface - y) / (.5 * L) - .3, .2), 1.0)}
+                     "lift": .5 if top or rising or low else -.5 if do == "breathe" and stage == 2 else 0.0,      # it leaves the sand by its lungs first, floats up the last of the way to the air, and goes down heavy
+                     "room": min(max((y - self.floor) / (.55 * L) - .33, 0.0 if do == "rest" and not rising else .3), max((self.surface - y) / (.5 * L) - .3, .2), 1.0)}
 
 
 OUTLINE = _outline()

@@ -28,12 +28,13 @@ if (eye + lidp > 0.5) {
 		// deep set under a heavy upper lid: the light is from above, and the lid's shade lies over the upper part of the ball (third round)
 		base *= lerp(1.0, 0.20, smoothstep(-0.0015, 0.0055, q.y));
 	} else {
-		float rho = length(q / float2(0.0225, 0.0150));
+		float rho = length(q / float2(0.0240, 0.0165));
 		float fold = 0.5 + 0.5 * sin(ang * 23.0 + 4.0 * sin(ang * 3.0) + rho * 9.0);
 		// the pale inner edge is the lower lid's; the upper one is heavy and dark to its edge (a pale ring all round read as drawn)
 		float low = smoothstep(0.004, -0.004, q.y);
-		float3 inner = lerp(float3(0.030, 0.023, 0.017), float3(0.12, 0.092, 0.058), 0.12 + 0.70 * low);
-		base = lerp(inner, float3(0.034, 0.026, 0.019), smoothstep(0.78, 0.98, rho)) * (0.7 + 0.6 * fold);
+		// (24 Dec, beside iNaturalist 130847742 and 20743500: heavy PALE lids, tan and creased, only their edge at the ball dark. Dark all over, the eye was a hole)
+		float3 inner = lerp(float3(0.035, 0.026, 0.018), float3(0.22, 0.165, 0.10), 0.10 + 0.60 * low);
+		base = lerp(inner, float3(0.36, 0.265, 0.155), smoothstep(0.80, 1.00, rho)) * (0.62 + 0.55 * fold);
 	}
 }
 float3 surf = SurfTex.Sample(SurfTexSampler, UV).rgb;

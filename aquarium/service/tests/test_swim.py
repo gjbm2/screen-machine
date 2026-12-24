@@ -114,10 +114,144 @@ def test_the_tank_holds_together_with_its_turtle_on_its_own_flippers():
     assert np.isfinite(t.pos).all() and np.isfinite(t.A).all()
     assert w.tank["floor"] < t.pos[1] < w.tank["surface"] and t.pos[2] < 0 and top < w.tank["surface"]
     assert 0 <= t.speed < .9
-    assert top > t.level + 1.0                                    # asked to breathe, it has climbed by its flippers
+    assert top > w.tank["surface"] - .6                           # short of air, it has climbed by its flippers
     assert len(w.message(1, 0.0)) > 0
     old = bigtank.World(None, 3)                                  # the published scene has no "propel": the live tank's turtle is on the old motion
     assert not any(isinstance(x, TS.Water) for x in old.waters) and not any(isinstance(a, TS.SwimTurtle) for a in old.animals)
+
+
+def _two_turtles(Body, Reflex):
+    from aquarium.service.world import swim as W
+    from aquarium.tools import bigtank_turtle_swim as TS
+    p = W.Pieces(np.repeat(np.arange(2), TS.PER))
+    b = Body(p, slice(0, 2 * TS.PER), 2, [1.0, .8])
+    yaw = np.radians(200)
+    A = np.array([[np.cos(yaw), 0, np.sin(yaw)], [0, 1, 0], [-np.sin(yaw), 0, np.cos(yaw)]])
+    w = W.Swim(p, [[0, -1.4, -3.0], [2.0, 3.0, -.9]], [np.eye(3), A], sink=np.zeros(2), righting=b.mass * W.G * TS.METACENTRE * b.L)
+    w.start(np.array([[0, 0, -.3], -A[:, 2] * .3]))
+    return p, b, w, Reflex(b)
+
+
+def test_the_turtles_compiled_loops_are_the_numpy_ones():
+    """bigtank_turtle_swim.py's pieces, reflex and walls are compiled; turtle_plain.py is the same arithmetic in numpy, through the drawn turtle's
+    own stroke(). Two turtles of two sizes on each, steered through everything they do (turns, climbs, a folded flipper, settling on the sand,
+    breathing at the surface, hanging, the glass), stay together for 600 steps."""
+    from aquarium.service.tests import turtle_plain as P
+    from aquarium.tools import bigtank_turtle_swim as TS
+    a, b = _two_turtles(TS.Turtle, TS.Reflex), _two_turtles(P.Turtle, P.Reflex)
+    who, worst, sand, glass = np.arange(2), 0.0, 0, 0
+    for k in range(600):
+        t = k * DT
+        for p, body, w, m in (a, b):
+            m.turn[:] = (.3 * np.sin(t * .9), -.5 if 3 < t < 6 else .1)
+            m.climb[:] = (-.3 if t < 2 else .2, .35 * np.cos(t * .7))
+            m.speed[:] = (.36, .30)
+            m.fold[0] = (0, .8) if 4 < t < 7 else (0, 0)
+            m.settle[0], m.breathe[1], m.hang[1], m.calm[0] = t > 7.5, 6.5 < t < 8.5, t > 9, t > 9
+            m.gaze[0], m.lift[1] = (.3 * np.sin(t), .1), .4 if t < 1 else 0
+            m.room[:] = (1.0, .5 if 5 < t < 7 else 1.0)
+            m.sense(w, who, DT)
+            m.act(DT)
+        fa, fb = a[3].push(-1.665, 3.35, -.10), b[3].push(-1.665, 3.35, -.10)
+        sand, glass = sand + bool(np.abs(fb[:TS.PER, 0]).max() > 0), glass + bool(fb[TS.PER:, 2].min() < 0)
+        for x, y in [(fa, fb), (a[0].r, b[0].r), (a[0].t, b[0].t), (a[0].n, b[0].n), (a[0].b, b[0].b), (a[0].ln, b[0].ln), (a[2].X, b[2].X), (a[2].R, b[2].R),
+                     (a[2].xi, b[2].xi), (a[1].look, b[1].look), (a[1].phase, b[1].phase), (a[1].effort, b[1].effort), (a[3].nose, b[3].nose), (a[3].low, b[3].low)]:
+            worst = max(worst, float(np.abs(x - y).max()))
+        assert a[3].pressed == pytest.approx(b[3].pressed, abs=1e-8)
+        a[2].step(DT, push=fa)
+        b[2].step(DT, push=fb)
+    assert worst < 1e-8
+    assert sand > 5 and glass > 5                                 # and they did meet the sand and the glass
+
+
+def _turtle_in_a_tank(do, seconds):
+    from aquarium.tools import bigtank_turtle_swim as TS
+    tank = {"floor": -1.665, "surface": 3.35}
+    t = TS.SwimTurtle([0.0, .1, -5.0], np.radians(90), 1.0, tank["floor"], tank["surface"], seed=3)
+    water = TS.Water([t], tank)
+    log = []
+    for i in range(int(seconds / DT)):
+        if i == 300:
+            t.tell(do)
+        t.step(DT)
+        water.step(DT)
+        log.append((t.nose - tank["surface"], t.pos[1] - tank["surface"], np.degrees(t.pitch), t.do == do and t.stage))
+    return t, np.array(log)
+
+
+def test_the_turtle_puts_its_head_out_to_breathe():
+    """It comes up nose first by its flippers, its nostrils clear the surface for a second or so by its own angle and its neck (nothing lifts
+    it: its middle stays under), and it goes down again."""
+    t, log = _turtle_in_a_tank("breathe", 55)
+    out = log[:, 0] > .02
+    assert out.sum() * DT > 1.0 and log[:, 0].max() > .08         # clearly out, for a second
+    assert log[:, 1].max() < -.10                                 # its middle never reaches the surface
+    assert 5 < log[out, 2].mean() < 35                            # nose up as it breathes
+    assert t.do == "breathe" and t.stage == 2 or t.do == "cruise"  # and down again
+    assert log[-1, 0] < -.3
+
+
+def test_the_turtle_lives_by_its_own_states_in_whatever_room_it_has():
+    """Nobody asks it anything. Its air runs low and it goes up; its room is made smaller round it and it swims back in, never jumping."""
+    from aquarium.tools import bigtank_turtle_swim as TS
+    tank = {"floor": -1.665, "surface": 3.35}
+    t = TS.SwimTurtle([14.0, .1, -9.0], np.radians(90), 1.0, tank["floor"], tank["surface"], seed=3)
+    t.room, t.air, t.tired, water, was, did = (-16.0, 16.0, -19.0), .35, 0.0, TS.Water([t], tank), t.pos.copy(), set()
+    for i in range(int(100 / DT)):
+        if i == 60:
+            t.room = (-10.5, 10.5, -15.0)
+        t.step(DT)
+        water.step(DT)
+        assert np.linalg.norm(t.pos - was) < .02
+        was = t.pos.copy()
+        did.add(t.do)
+    assert "breathe" in did and t.air > .3
+    assert abs(t.pos[0]) < 10.5 and -15 < t.pos[2] < 0
+
+
+def test_a_touching_skin_presses_the_turtle_off_gently():
+    """Contact is a force on its shell, and a last resort (it steers clear by looking ahead: bigtank_ahead.py). Told of a skin 3 cm off its right
+    side it is eased to its left: no jump, and never as fast as a slide the eye would notice (0.10 m/s). Beyond 4 cm there is no force at all."""
+    from aquarium.tools import bigtank_turtle_swim as TS
+    went = []
+    for gap in (None, .06, .03):
+        t = TS.SwimTurtle([0.0, .1, -5.0], 0.0, 1.0, -1.665, 3.35, seed=3)
+        water = TS.Water([t], {"floor": -1.665, "surface": 3.35})
+        was, slide = t.pos.copy(), 0.0
+        for i in range(60):
+            t.step(DT)
+            if gap is not None:
+                t.bump(np.array([-1.0, 0.0, 0.0]), gap - t.pos[0])       # the skin stays where it is
+            water.step(DT)
+            assert np.linalg.norm(t.pos - was) < .02              # a body gathers speed: it does not jump
+            was, slide = t.pos.copy(), max(slide, abs(float(water.swim.xi[0, :3] @ t.A[:, 0])))
+        went.append(t.pos[0])
+        assert slide < .10
+    assert went[1] == went[0] and went[2] < went[0] - .005        # eased off, until there is a finger's water between them
+
+
+def test_the_turtle_starts_softly_and_pivots():
+    """From rest its first strokes are small (a full stroke at no speed throws its nose 12 degrees down and 11 up); asked for 35 degrees a second
+    it gets there as a pivot about its held inner flipper, and comes out of it."""
+    from aquarium.tools import bigtank_turtle_swim as TS
+    p, body, w, m = TS.alone()
+    pitch, rate = [], []
+    for i in range(int(9 / DT)):
+        m.sense(w, WHO, DT)
+        m.act(DT)
+        w.step(DT, push=m.push())
+        pitch.append(np.degrees(np.arcsin(-w.R[0][1, 2])))
+    assert -8 < min(pitch) and max(pitch) < 10.5
+    assert m.u[0] > .30                                           # and it is under way
+    for i in range(int(40 / DT)):
+        m.turn[:] = np.radians(35) if 16 <= i * DT < 28 else 0.0
+        m.sense(w, WHO, DT)
+        m.act(DT)
+        w.step(DT, push=m.push())
+        rate.append(np.degrees(-w.xi[0, 4]))
+    rate = np.array(rate)
+    assert rate[int(21 / DT):int(28 / DT)].mean() > 30            # to the right, as asked
+    assert abs(rate[-int(4 / DT):].mean()) < 3 and m.u[0] > .25   # straight again, and swimming
 
 
 @pytest.mark.parametrize("kind", ["sandtiger", "blacktip"])

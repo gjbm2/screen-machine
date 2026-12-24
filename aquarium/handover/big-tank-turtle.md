@@ -106,3 +106,20 @@ They were flat bone colour. Now as the front flippers': pale at the root with fa
 - Which way the relief stands (out or in) in the engine. It follows the manta's convention; a still at a low light will show it.
 - The skin shader's roughness and specular numbers: copied from the manta's, untuned for horn and scales.
 - The film (`bigtank_film`) with the new undersides and with the pose taken through the record: no render was made.
+
+## 9. The turtle on its own flippers (24 Dec)
+
+`aquarium/tools/bigtank_turtle_swim.py`, switched on by naming `turtle` in the tank's `propel`. Nothing sets its place: the drawn pose is cut into 28 pieces (7 of shell, the head, 8 strips of each front flipper, 2 of each hind one), and it goes where they push it (`aquarium/service/world/swim.py`).
+
+- **The loops are compiled** (`_shape`, `_place`, `_sense`, `_act`, `_push`). The same arithmetic in numpy is `aquarium/service/tests/turtle_plain.py`; `test_swim.py` holds the two together to 1e-8 over 600 steps. A change to what the turtle does is made in both. Numbers of the drawn turtle are handed in as arrays (`_K`): the compile is cached and would not see them change in `bigtank_turtle.py`.
+- **From rest** the first strokes are 0.6 of full size (`SOFT`) and grow to full by 0.8 of its cruise; a beat from a full glide begins with the flippers raised (`START`).
+- **A turn** needs a force to the side. Level, the shell gave it by sliding: 0.17 m/s in a turn of 15 degrees a second. Now the head and the flippers' edges go over early (`LEAD`), and it goes a little heavy (`PULL`), so that banked it holds itself up by its flippers and their lift pulls it round: 0.08 m/s. The inner front flipper stops beating and is held out (`EASE`), the outer beats up to 1.45 times as fast (`HURRY`), and the hind flippers, the head and the front flippers' edges go over.
+- **Beats and glides**: a beat's rate and its size fade together, over about a second, out of a stroke and into one (`HOLD`). Nothing stops in one frame.
+- **What it does is its own** (owner, 24 Dec: no paths, no turns, no timetable). `SwimTurtle` has air that runs down (faster when it works, slowly when it lies still) and fills while its nostrils are out; a tiredness that grows as it swims and goes as it lies on the sand; an interest in the glass that comes and goes by chance and is used up there; a turn, a depth and a pace that wander. From those it breathes, rests and noses along the glass. The world's timetable leaves it alone (`has_wishes`, `bigtank._urges`); an event from the Room page only changes how it feels (`tell`). Its numbers are `HABITS`; `aquarium/tools/bigtank_turtle_life.py` measures what they lead to. How often it is in a window is told, not tuned for.
+- **Its room** is `room = (left, right, back)`, an attribute the world may set at any time. It is read each step. Made smaller round the turtle, the turtle swims back in.
+- **Others**: it steers clear with the tank's shared look-ahead (`bigtank_ahead.Ahead`, given to it as `ahead`). Only a touch (4 cm, `BUMP`) presses on its shell.
+- **The breath**: it comes up at 0.35 radians until its nostrils are out, stops beating, holds its nose up by the neck and its lungs, and goes down when its air is full. Strokes near the surface and the sand are small (`room` in the reflex's wants), so that no flipper beats in the air or into the sand.
+- **The glass**: it goes along it 1.25 shell lengths off (`PASS`). It begins its turns early, because its body answers two seconds late (`_walls`). Closer than about one shell length it draws its flippers in.
+- **Walls** are forces: the sand carries it, the glass gives 2 cm, what is out of the water weighs what it weighs. It lies on the sand with its flippers folded to 0.6 (`LAID`): folded right back, the drawn tips hang 2 cm below its belly.
+- **It rests on open sand only**: the tank's rocks and ledges are not known to it.
+- **Guesses**: the metacentre, the lungs' place, the drag numbers.
