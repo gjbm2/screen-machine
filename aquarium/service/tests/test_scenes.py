@@ -48,6 +48,7 @@ SCENES = {
     "twenty": Scene(HERE, "Twenty", "TwentyCast", "TWENTY_EVENTS"),
     "big-tank": Scene("aquarium.service.world.bigtank", moves_with_windows=False),
     "kelp": Scene("aquarium.service.world.kelp", moves_with_windows=False, lacks={"a_setting_it_does_not_know": NO_SETTING}),
+    "open-ocean": Scene("aquarium.service.world.open_ocean", moves_with_windows=False),
     "home-reef": Scene("aquarium.service.world.home_reef", lacks={"a_setting_it_does_not_know": NO_SETTING, "every_mesh_is_a_full_path": "bare names in home-reef.json"}),
 }
 if os.environ.get("AQ_REEF"):                   # its own tests have all of this (test_world.py); its visitors come and go outside the windows
@@ -237,7 +238,7 @@ class Twenty(base.World):
         want = m.fwd + side * self.stroll[:, :1] + np.outer(.6 * self.stroll[:, 1], [0, 1, 0])
         want[:, 1] -= .3 * m.fwd[:, 1]
         there = X + m.vel * .9 + m.fwd * .05
-        near = np.clip(1 - (there - self.lo) / .13, 0, 2.5) - np.clip(1 - (self.hi - there) / .13, 0, 2.5)
+        near = np.clip(1 - (there - self.lo) / .21, 0, 2.5) - np.clip(1 - (self.hi - there) / .21, 0, 2.5)
         want += near * [1.6, 1.2, 1.6]
         ahead = there[:, None] - there[None]                                        # and from each other
         d = np.linalg.norm(ahead, axis=2) + np.where(self.of[:, None] == self.of, 0, 9) + 9 * np.eye(n)

@@ -36,3 +36,6 @@ To correct, the first one first:
 2. **The smooth cap of stone under each crown** shows as a plain disc from in front: break it up.
 3. **The crown is too even:** a few long arching fingers, tufts and gaps; the front edge's short fingers must differ.
 4. Four animals have no mesh: the yellow tang, the cleaner shrimp, the seahorse, the mandarin.
+
+## 24 Dec, 19:35: the step is over its limit
+`test_scenes.py::test_its_cost[home-reef]` read 6.8 ms against 6 on a calmer PC (load 6 to 10). Bring it under 6 with the move onto the shared parts.
