@@ -36,6 +36,7 @@ class Shark:
 
     idle, sees_others, heave = "lap", True, 0.0
     lap = RING                                       # its laps' middle and half axes
+    enter = (-7.0, -2.6, -4.5)                       # a pass begins between these places along the glass (upstream of the middle), nearer than this
     shift, back = 0.0, 0.0                           # where its laps lie just now: metres along the glass and away from it (`ring`: their size)
 
     def break_off(self) -> bool:
@@ -95,7 +96,7 @@ class Shark:
         taken = any(o is not self and o.rank > self.rank and o.pos[2] > -3.2 and -7 < way * o.pos[0] < 5 for o in others)
         if self.do == "pass" and taken:
             self.do = "lap"
-        if self.plan and self.t >= self.plan[0][0] and self.do == "lap" and -7 < way * x < -2.6 and z > -4.5 and not taken:
+        if self.plan and self.t >= self.plan[0][0] and self.do == "lap" and self.enter[0] < way * x < self.enter[1] and z > self.enter[2] and not taken:
             _, self.do, self.arg = self.plan.pop(0)
         if self.do == "pass":
             if way * x > 3.4:

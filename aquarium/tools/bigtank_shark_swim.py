@@ -94,6 +94,7 @@ class SwimShark(B.Shark):
         super().__init__(*a, **kw)
         self.want, self.amp, self.urge = (0.0, self.base, 0.0), SWING[self.kind], np.zeros(3)
         self.lap, self.most = LAPS[self.kind], self.k.speed / (TIGHTEST * self.k.metres)
+        self.enter = (-7.5, -3.5, self.lap[1] + .25 * self.lap[3])       # its laps are deeper: it turns in from further back and further upstream
 
     def nudge(self, v):
         """The world's last resort (two skins too near): a wish to go that way, not a push."""
