@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><title>Jellyfish, live 11</title><meta name="viewport" content="width=device-width">
 <style>html,body{margin:0;height:100%;background:#000308;overflow:hidden;font:14px/1.4 system-ui,sans-serif;color:#cfe}canvas{width:100vw;height:100vh;display:block;cursor:grab}
 #p{position:fixed;left:16px;bottom:16px;background:#02101acc;padding:12px 16px;border-radius:10px;width:270px;transition:opacity .4s}#p.off{opacity:0;pointer-events:none}
-label{display:flex;justify-content:space-between;align-items:center;margin:5px 0}input{width:150px;accent-color:#4cc}small{opacity:.7}</style></head><body><canvas id="c"></canvas>
+label{display:flex;justify-content:space-between;align-items:center;margin:5px 0}input{width:150px;accent-color:#4cc}small{opacity:.7}</style></head><body><canvas id="c"></canvas><div id="z" style="display:none;position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#02101acc;padding:10px 16px;border-radius:10px">Resting, to leave the graphics card free. Move the mouse to go on.</div>
 <div id="p"><label>Pace<input type="range" id="pace" min=".2" max="2" step=".05" value="1"></label><label>Squeeze<input type="range" id="power" min="0" max="1.6" step=".05" value="1"></label>
 <label>Rest between beats<input type="range" id="rest" min="0" max="3" step=".05" value="1"></label><label>Moving water<input type="range" id="water" min="0" max="3" step=".05" value="1"></label>
 <label>Limpness<input type="range" id="limp" min=".1" max="6" step=".1" value="1"></label><label>How many<input type="range" id="many" min="1" max="12" step="1" value="12"></label>
@@ -305,7 +305,11 @@ function draw(){resize();
  soft(T.f,T.f2,.0011);full(blur,T.b,['s',T.s]);gl.uniform2f(blur.u.d,.0009,0);gl.drawArrays(gl.TRIANGLES,0,3);soft(T.b,T.b2,.0018);full(blur,T.c,['s',T.b]);gl.uniform2f(blur.u.d,.004,0);gl.drawArrays(gl.TRIANGLES,0,3);soft(T.c,T.c2,.0085);
  full(fin,null,['s',T.s],['f',T.f],['b1',T.b],['b2',T.c]);gl.uniform3fv(fin.u.col,lamp(simT));gl.uniform1f(fin.u.T,simT%7);gl.drawArrays(gl.TRIANGLES,0,3)}
 const q=new URLSearchParams(location.search);{const many=knob.many;knob.many=MAXJ;advance(1/HZ,(+(q.get('warm')||8))*HZ,true);knob.many=many}
-function loop(t){const dt=Math.min(.1,(t-last)/1000);last=t;if(DONE.length){const end=DONE[DONE.length-1].t;if(rt<0)rt=DONE[0].t;rate+=(knob.pace*clip(((end-rt)*HZ-1.2)/1.8,0,1)-rate)*(1-Math.exp(-dt*2.5));rt=Math.min(rt+dt*rate,end);show(rt);stirSpecks(dt*rate);draw();while(going<4&&reqT-rt<7/HZ)advance(1/HZ)}
+const REST_MS=(q.has('rest')?+q.get('rest'):5)*60000;let seen=performance.now(),resting=false;
+function wake(){seen=performance.now();if(resting&&!document.hidden){resting=false;$('z').style.display='none';last=ft=seen;fr=0;requestAnimationFrame(loop)}}
+for(const e of['pointermove','pointerdown','keydown','wheel','touchstart'])addEventListener(e,wake,{passive:true});document.addEventListener('visibilitychange',wake);
+function loop(t){if(document.hidden||(REST_MS>0&&performance.now()-seen>REST_MS)){resting=true;$('z').style.display=document.hidden?'none':'block';document.title='Jellyfish, live 11 (resting)';return}
+ const dt=Math.min(.1,(t-last)/1000);last=t;if(DONE.length){const end=DONE[DONE.length-1].t;if(rt<0)rt=DONE[0].t;rate+=(knob.pace*clip(((end-rt)*HZ-1.2)/1.8,0,1)-rate)*(1-Math.exp(-dt*2.5));rt=Math.min(rt+dt*rate,end);show(rt);stirSpecks(dt*rate);draw();while(going<4&&reqT-rt<7/HZ)advance(1/HZ)}
  fr++;if(t-ft>1000){$('f').textContent=Math.round(fr*1000/(t-ft))+' frames a second, '+(cost/Math.max(1,done)).toFixed(0)+' ms a step, running at '+Math.round(100*rate/knob.pace)+'% speed.';document.title='Jellyfish, live 11 ('+Math.round(fr*1000/(t-ft))+' frames a second, '+Math.round(100*rate/knob.pace)+'% speed)';fr=0;ft=t;cost=0;done=0}requestAnimationFrame(loop)}
 window.JL={advance,draw:()=>{const e=DONE[DONE.length-1];if(e)show(e.t);draw()},J,knob,busy:()=>going};if(!q.has('hold'))requestAnimationFrame(loop);
 </script></body></html>
