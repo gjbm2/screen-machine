@@ -39,6 +39,7 @@ import slot_lean  # noqa: E402  (beside this file)
 
 COPY = workspace() / "unreal" / "FastStart"
 OUT = COPY / "bench"
+GAME = workspace() / "unreal" / "FastCook"
 LIVE = workspace() / "unreal" / "Live_b"          # only read
 PORT = 18708
 CVARS = ["sm.OneFamily=1", "r.AllowOcclusionQueries=0", "r.RDG.Validation=0"]       # as deployments/finsbury/services/sm-aquarium.env
@@ -118,6 +119,11 @@ class Run:
         live = win(config._paths()[1])
         argv = [a.replace(live, win(COPY)) if a.endswith(".uproject") else a for a in argv if not a.startswith("-AbsLog")]
         assert "FastStart" in argv[1] and "-graphicsadapter=1" in argv
+        if "program" in self.v:                             # the cooked stand-alone program: no project, nothing of the editor's
+            drop = {"-game", "-NoVerifyGC", "-NoLiveCoding", "-NoP4", "-AssetGatherAll=false"} | set(self.v.get("drop", []))
+            exe = GAME / self.v["program"]
+            assert exe.exists(), f"not there: {exe}"
+            return [str(exe)] + [a for a in argv[2:] if a not in drop] + [f"-AbsLog={win(OUT)}\\{self.name}.log"] + self.v.get("add", [])
         d = json.loads((config.REPO / "aquarium" / "unreal" / "Aquarium.uproject").read_text())       # the variant's project file, written each time
         if "plugins" in self.v:                             # these, and none that the engine turns on by itself
             d["DisableEnginePluginsByDefault"] = True
@@ -210,6 +216,8 @@ class Run:
         argv = self.command(host)
         cpu = busy(12)
         self.t0 = time.monotonic()
+        session = workspace() / "unreal" / "session.log"
+        was = session.stat().st_size if session.exists() else 0
         from aquarium.service.supervisor import _environment
         with open(OUT / f"{self.name}.out", "wb") as out:
             proc = subprocess.Popen(argv, cwd=COPY, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, env=_environment(), start_new_session=True)
@@ -258,6 +266,11 @@ class Run:
                 kill(self.run)
                 proc.wait(20)
             server.close()
+        if session.exists():                                # what the shared build session did meanwhile, on the same card
+            with session.open(errors="replace") as f:
+                f.seek(was)
+                other = f.read()
+            res["build session"] = {"renders": other.count("AQ: RENDER_STARTED"), "render lines": other.count("LogMovieRenderPipeline"), "lines": other.count("\n")}
         res |= {"at": self.at, "windows_busy_%": round(float(cpu.communicate()[0].strip().replace(",", ".")), 1), "says": self.says[:12]}
         log = (OUT / f"{self.name}.log")
         res["log"] = look(log) if log.exists() else "no log"
@@ -274,7 +287,7 @@ class Run:
 
 def kill(run: str) -> None:
     """Our own engine only: the one whose command line has this run's name."""
-    ps(f"Get-CimInstance Win32_Process -Filter \"Name='UnrealEditor-Cmd.exe'\" | Where-Object {{ $_.CommandLine -like '*-SMRun={run}*' }} | "
+    ps(f"Get-CimInstance Win32_Process -Filter \"Name='UnrealEditor-Cmd.exe' or Name='Aquarium.exe'\" | Where-Object {{ $_.CommandLine -like '*-SMRun={run}*' }} | "
        "ForEach-Object { Stop-Process -Id $_.ProcessId -Force }")
 
 

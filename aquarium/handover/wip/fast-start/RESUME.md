@@ -31,3 +31,14 @@ First picture in seconds, PC 91 to 100 % busy, P4000, warm, in turns, no missing
 - Everything the copy's content names (full scan): engine modules, SMAquarium, and Interchange's import leftovers. No other plug-in.
 - To apply: copy `slot_lean.py` to `aquarium/tools/`, `git apply lead.patch` (checked against the tree at 11:03), publish with `--no-restart`, start the new slot once on the P4000 with nobody watching and wait for its shaders, start it again and see no "Missing cached shadermap", then restart the service. The patched publish and service were never run.
 - Not checked: the RTX 4060, other scenes, a long run, day into night, a start after a reboot with Zen not running, a quiet PC.
+
+# The cooked, stand-alone program (second builder, 24 Dec, from 11:18). Not live
+
+Project: `C:\Users\Greg\sm-aquarium\unreal\FastCook` (Live_b's content, the repo's Source, our plug-in alone); the result in its `Staged/Windows` (1.25 GB). `slot_program.py <slot>` makes it: copy, build, cook, stage, check.
+`win_job.sh` runs a heavy Windows program on three processors, paused while anybody watches (`win_tree.ps1`); stop it with a plain kill and it ends what it started.
+- 11:34: the Game target compiles and links with no change to our source. 11:54: cooked, 1,061 packages. It draws the reef at 60 frames a second on the P4000.
+- Traps found: the engine also cooks shader model 5 for D3D11 unless `!D3D11TargetedShaderFormats=ClearArray`; the cook ends with exit 1 for two harmless Niagara settings (judge it by its log); a source file put back with its old date is not compiled again.
+- Times, PC full: first cook 3.5 min with most shaders known; nothing changed 3 min in all (cook 14 s of it); the jack changed (9 files) 2 min 46 s; one source file changed 1 min 49 s for the program.
+- `Failed to create pipeline state` 24 times at the start on the P4000: the program prepares every global shader, this old card refuses some. Variant `cooked_quiet` leaves that out (`r.PSOPrecache.GlobalShaders=0`).
+- From 11:21 the PC is unwell: Windows starts nothing for minutes (11:21 to 11:30, 12:25 to 12:33), the RTX 4060's driver was reset at 11:29:27, wsl.exe 17264 (VS Code's) spins on 8 processors. Starts of both kinds then take 5 to 59 s and some lose
+  a frame for over 10 s and end. Told to the lead. Timings from then on count only against runs taken in turns with them.

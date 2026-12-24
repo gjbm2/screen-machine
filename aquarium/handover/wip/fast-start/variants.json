@@ -26,5 +26,20 @@
    "-notraceserver",
    "-DDC=(ZenLocal)"
   ]
+ },
+ "cooked": {
+  "program": "Staged/Windows/Aquarium/Binaries/Win64/Aquarium.exe",
+  "add": [
+   "-notraceserver"
+  ],
+  "at_once": true
+ },
+ "cooked_quiet": {
+  "program": "Staged/Windows/Aquarium/Binaries/Win64/Aquarium.exe",
+  "add": [
+   "-notraceserver",
+   "-dpcvars=r.PSOPrecache.GlobalShaders=0"
+  ],
+  "at_once": true
  }
 }
