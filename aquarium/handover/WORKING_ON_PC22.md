@@ -15,6 +15,7 @@ encodes devtest-r and carries the build session (owner, 23 Dec: a card for each 
   owner go first. (24 Dec: the owner's reef took 47 s to start and ran at 36 frames a second, because builders' jobs had filled the processor.)
   - `nice` and SCHED_IDLE in WSL do not make way for Windows programs: Windows sees all of WSL as one busy program, and Unreal is a Windows program.
   - Whether there is room for more is measured on Windows, not in WSL: `Get-Counter '\Hyper-V Hypervisor Logical Processor(_Total)\% Total Run Time'`. The live world has to finish a step every 16.7 ms.
+- **Slots of their own**, one job at a time each: 7 the big tank's lead (`BUILDER_SLOTS=7`), 8 the fishing boat (`BUILDER_SLOTS=8`, 24 Dec, until it is in). Nobody keeps a slot between jobs: no script that runs a list of its own inside one slot.
 - Before a render or other GPU job: `curl -s 127.0.0.1:8702/api/state`. If a session is live on north-screen or south-screen, don't start it; do code instead.
 - Memory is short (Windows had 7 GB free, the cards 1 to 2 GB each, with everything running): one Unreal build session, ever.
 - Windows come from `aquarium/service/views.py` (`windows()`), never from numbers in a scene file.
