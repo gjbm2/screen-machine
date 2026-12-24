@@ -27,5 +27,7 @@ The stills to compare with are beside this file (`still-*.jpg`).
 The trevally swim on their own bodies from this publish on (`propel` "shark,trevally"): the same 45 s run four times, each step's least time: 5.1 ms at the middle,
 10.3 at p99, 16.0 at most (on paths 4.3, 11.6, 20.9). The mantas, the turtle and the fusiliers still swim the older way.
 
-Tested on this very scene file (24 Dec, evening): `BIGTANK_SCENE=.../publish/big-tank.json pytest aquarium/service/tests/test_bigtank.py`, 10 of 10; the old scene too.
+**That publish went live at 20:26. This folder now collects the next one: its 15 rocks are the new set (`SM_BigTankCrag2_*`).**
+
+Tested on the scene file of 20:26 (24 Dec, evening): `BIGTANK_SCENE=.../publish/big-tank.json pytest aquarium/service/tests/test_bigtank.py`, 10 of 10; the old scene too.
 Eight other seeds: nothing past the glass, but one shark's side by 3.7 cm for a moment, 12 m off to the side where no TV looks.
