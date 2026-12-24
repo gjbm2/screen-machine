@@ -13,7 +13,7 @@ float3 home = WP - LP, eye = Eye - home, at, n = j.axis, way = j.axis;
 float side = 0.0, half_ = 0.0, gain = j.rad;
 float soft_ = saturate((home.x * 0.01 - Depth.y) / Depth.z);                                       // far back everything is a little out of focus
 if (part <= 1) at = j.bell(Points, UV0.x, UV0.y, part == 1, n);
-else if (part == 3) at = j.arm(Points, UV1.y, UV0.x, UV0.y, n, way);
+else if (part == 3) at = j.arm(Points, UV1.y, UV0.x, UV0.y, 1.0, n, way);
 else if (part == 4) {
 	// the rim's own line, there and then hardly there
 	at = j.bell(Points, j.own.edge(UV0.y, Fold.y) - 0.004, UV0.y, true, n);
@@ -32,7 +32,7 @@ else if (part == 4) {
 	} else {
 		// a loose thread of an arm: it leaves the sheet somewhere and ends somewhere
 		float s0 = 0.05 + 0.6 * r2, s1 = min(s0 + 0.2 + 0.35 * r1, 1.0), u = -UV1.y;
-		at = j.arm(Points, floor(u), lerp(s0, s1, t), frac(u), n, way);
+		at = j.arm(Points, floor(u), lerp(s0, s1, t), frac(u), 0.25, n, way);              // it hangs beside the frills more than it follows them
 		half_ = Arm.x * (1.0 - 0.6 * t);
 		gain = Arm.y * many * (1.0 - 0.85 * t) * (0.35 + 0.9 * r3) * smoothstep(0.0, 0.2, t);
 		sway = 0.085;

@@ -51,12 +51,15 @@ if (part <= 1) {
 	// a mouth arm: whole near the mouth, further on torn into streamers that end each at its own length
 	float s = UV0.x, y = UV0.y * 2.0 - 1.0, q = abs(y), id = UV1.y * 7.0 + k.own, side = y > 0.0 ? 3.0 : -3.0;
 	float torn = 0.4 + k.bumps(s * 26.0 + id, y * 2.5 + id, 4096.0), e = 1.03 - 0.58 * k.bumps(s * 17.0 + id, side + id, 4096.0) * smoothstep(0.16, 0.34, s), open_ = smoothstep(0.10, 0.75, s);
-	float u = y * 2.6 + 0.55 * sin(s * 7.0 + id) + 0.35 * sin(s * 17.0 + id * 2.0) + id, fu = fy * 5.2 + fx * 6.0 + 0.04 * soft_, cell = abs(frac(u) - 0.5) * 2.0;
+	float u = y * 2.6 + 0.55 * sin(s * 7.0 + id) + 0.35 * sin(s * 17.0 + id * 2.0) + id, fu = fy * 5.2 + fx * 9.0 + 0.04 * soft_;
+	float lost = smoothstep(0.15, 0.60, fu), cell = lerp(abs(frac(u) - 0.5) * 2.0, 0.5, lost);     // where a fold squeezes the strips into a pixel or two: their mean, or each pixel hits another one, and there are dots
 	float wd = lerp(1.1, 0.16 + 0.3 * k.bumps(floor(u) * 3.7 + id, s * 5.0, 4096.0), open_), strip = 1.0 - smoothstep(wd - 0.10 - fu, wd + 0.06 + fu, cell);
-	float gone = 1.0 - smoothstep(-0.12, 0.10, s - (0.5 + 0.55 * k.die(floor(u), id))), hem = (q - e + 0.07) / 0.07;
-	float body = (1.0 - smoothstep(e - 0.12, e + 0.02, q)) * lerp(1.0, strip * gone, open_ * 0.93);
-	I = 0.062 * torn + 0.14 * exp(-hem * hem) * torn * smoothstep(0.12, 0.32, s) + 0.085 * open_ * strip * (1.0 - cell) + 0.05 * exp(-s * 9.0);
+	strip = lerp(strip, lerp(1.0, 0.33, open_), lost);
+	float gone = 1.0 - smoothstep(-0.12, 0.10, s - (0.5 + 0.55 * lerp(k.die(floor(u), id), 0.5, lost))), fq = 2.0 * fy, thin_ = max(0.07, 1.5 * fq), hem = (q - e + 0.07) / thin_;   // the hem never thinner than a pixel: dimmed instead, or it breaks into dots
+	float body = (1.0 - smoothstep(e - 0.12 - fq, e + 0.02 + fq, q)) * lerp(1.0, strip * gone, open_ * 0.93);
+	I = 0.062 * torn + 0.14 * (0.07 / thin_) * exp(-hem * hem) * torn * smoothstep(0.12, 0.32, s) + 0.085 * open_ * strip * (1.0 - cell) + 0.05 * exp(-s * 9.0);
 	I *= Arm.z * smoothstep(0.0, 0.10, s + 0.05 * k.bumps(y * 4.0 + id, 2.0, 4096.0)) * (1.0 - 0.60 * s) * body * lit / sqrt(c * c + 0.05);
+	I *= min(1.0, 0.25 / max(fq, 0.001));                                                        // a sheet seen so edge on that a few pixels hold all its width
 } else {
 	float v = (part == 4 ? UV0.x : UV0.y) * 2.0 - 1.0, v2 = v * v;                                 // a ribbon: the rim's line, or a thread, in its veil
 	I = Tell.w * (max(1.0 - 16.0 * v2, 0.0) + Arm.w * (1.0 - v2) * (1.0 - v2));

@@ -102,8 +102,8 @@ struct JELLY {
 	}
 
 	// A mouth arm: a (0-3), s along, v across (0..1). Smoothed both ways (through the points across, a bunched arm came to sharp corners), its edges
-	// where the points say; fine uneven frills at both.
-	float3 arm(Texture2D T, float a, float s, float v, out float3 nrm, out float3 way) {
+	// where the points say; fine uneven frills at both, times `frill`. way: the direction along it, frills and all.
+	float3 arm(Texture2D T, float a, float s, float v, float frill, out float3 nrm, out float3 way) {
 		int base = 320 + int(a + 0.5) * 140;
 		float x = s * 27.0, y = v * 4.0;
 		int i = min(int(x), 26), j = min(int(y), 3);
@@ -121,11 +121,11 @@ struct JELLY {
 			B = B + mix4(p0, p1, p2, p3, dy) * (g * 4.0);
 		}
 		float w = v * 2.0 - 1.0, side = w > 0.0 ? 1.0 : 0.0, id = a * 7.0 + seed, e = w * w;
-		float big = fold.z * smoothstep(0.03, 0.25, s) * (0.25 + 1.5 * own.bumps(s * 7.0 + id, side * 3.0 + id, 4096.0));
+		float big = frill * fold.z * smoothstep(0.03, 0.25, s) * (0.25 + 1.5 * own.bumps(s * 7.0 + id, side * 3.0 + id, 4096.0));
 		float ph = fold.w * s + 2.2 * sin(5.0 * s + id + 2.0 * side) + id * 1.7 + side * 2.4, ps = fold.w + 11.0 * cos(5.0 * s + id + 2.0 * side);
 		float3 n = normalize(cross(A, B) + axis * 0.00001);
-		nrm = normalize(cross(A + n * (rad * big * e * cos(ph) * ps), B + n * (rad * big * 4.0 * w * sin(ph))) + axis * 0.00001);
-		way = A;
+		way = A + n * (rad * big * e * cos(ph) * ps);
+		nrm = normalize(cross(way, B + n * (rad * big * 4.0 * w * sin(ph))) + axis * 0.00001);
 		return P + n * (rad * big * e * sin(ph));
 	}
 };
