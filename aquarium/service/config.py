@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import argparse
+import importlib
+import logging
 import re
 import runpy
 import subprocess
@@ -13,11 +15,12 @@ import smconfig
 
 from .views import SCALE
 from .world import EVENTS
-from .world.bigtank import EVENTS as BIGTANK_EVENTS
-from .world.bigtank import eye as bigtank_eye
+
+log = logging.getLogger("aquarium.config")
 
 REPO = smconfig.REPO_ROOT
 SCENE_DIR = REPO / "aquarium" / "scene"
+EXHIBIT_DIR = Path(__file__).resolve().parents[1] / "exhibits"       # one record file a scene (its README)
 PRIORITIES = ("BelowNormal", "Normal", "AboveNormal")
 
 
@@ -37,13 +40,57 @@ class Exhibit:
     eye_drop: float | None = None
 
 
-EXHIBITS = {e.name: e for e in (
-    Exhibit("reef", "/Game/Aquarium/Reef", "the coral reef", events=EVENTS, files=("reef.json", "reef_sdf.npz"), day="day.yaml", scale=SCALE),
-    # a window into a room full of water: life size, the eye where a person stands (aquarium/handover/big-tank.md). Its world reads the repo's own scene file
-    Exhibit("big-tank", "/Game/Aquarium/BigTank", "the big tank", world="aquarium.service.world.bigtank:World", cast="aquarium.service.world.bigtank:Cast",
-            events=BIGTANK_EVENTS, scale=1.0, **dict(zip(("eye_back", "eye_drop"), bigtank_eye()))),
-)}
 DEFAULT = "reef"
+_REEF = Exhibit(DEFAULT, "/Game/Aquarium/Reef", "the coral reef", events=EVENTS, files=("reef.json", "reef_sdf.npz"), day="day.yaml", scale=SCALE)
+_FIELDS = set(Exhibit.__dataclass_fields__) - {"name"}
+
+
+def _named(value):
+    """A record's value given as "module:name": the number or tuple of that name, or what the function of that name returns. Anything else: itself."""
+    if not (isinstance(value, str) and re.fullmatch(r"[A-Za-z_][\w.]*:[A-Za-z_]\w*", value)):
+        return value
+    module, name = value.split(":")
+    got = getattr(importlib.import_module(module), name)
+    return got() if callable(got) else got
+
+
+def load_exhibit(path: Path) -> Exhibit:
+    """One scene's record file (aquarium/exhibits/README.md). ValueError says what is wrong with it."""
+    d = smconfig.read_data(path)
+    if not isinstance(d, dict) or not isinstance(d.get("map"), str):
+        raise ValueError("it must be a mapping with a map, the level the engine opens")
+    if unknown := set(d) - _FIELDS - {"eye"}:
+        raise ValueError(f"it has {sorted(unknown)}, and a record has only {sorted(_FIELDS | {'eye'})}")
+    if "eye" in d:
+        d["eye_back"], d["eye_drop"] = _named(d.pop("eye"))
+    d["events"], d["files"] = tuple(_named(d.get("events") or ())), tuple(d.get("files") or ())
+    d["scale"] = float(_named(d.get("scale", 1.0)))
+    for k in ("eye_back", "eye_drop"):
+        d[k] = None if d.get(k) is None else float(d[k])
+    for k in ("label", "world", "cast", "day"):
+        if d.get(k) is not None and not isinstance(d[k], str):
+            raise ValueError(f"{k} must be text")
+    if not all(isinstance(x, str) for x in (*d["events"], *d["files"])):
+        raise ValueError("events and files must be names")
+    return Exhibit(name=path.stem, **{k: v for k, v in d.items() if v is not None or k in ("day", "eye_back", "eye_drop")})
+
+
+def load_exhibits(folder: Path = EXHIBIT_DIR) -> tuple[dict[str, Exhibit], dict[str, str]]:
+    """(name -> record, file name -> why it was left out). The default scene first, and always there: a scene's bad file never stops another scene."""
+    found, left_out = {}, {}
+    for path in sorted(folder.glob("*.yaml"), key=lambda p: (p.stem != DEFAULT, p.stem)):
+        try:
+            found[path.stem] = load_exhibit(path)
+        except Exception as e:                       # a typing slip in one scene's file
+            left_out[path.name] = f"{type(e).__name__}: {e}"
+            log.error("the scene record %s is left out: %s", path, left_out[path.name])
+    if DEFAULT not in found:
+        log.error("no usable record for %s in %s: its built-in one is used", DEFAULT, folder)
+        found = {DEFAULT: _REEF, **found}
+    return found, left_out
+
+
+EXHIBITS, LEFT_OUT = load_exhibits()
 
 
 def quality() -> dict[str, dict]:
@@ -166,3 +213,11 @@ def command(opts: argparse.Namespace, run: str, exhibit: str = DEFAULT) -> tuple
 
 def _win(p: Path) -> str:
     return subprocess.run(["wslpath", "-w", str(p)], capture_output=True, text=True, check=True).stdout.strip()
+
+
+if __name__ == "__main__":                            # python -m aquarium.service.config: the scenes found, and the files left out
+    for e in EXHIBITS.values():
+        print(e)
+    for name, why in LEFT_OUT.items():
+        print(f"LEFT OUT {name}: {why}")
+    sys.exit(1 if LEFT_OUT else 0)

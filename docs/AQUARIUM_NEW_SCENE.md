@@ -59,11 +59,11 @@ nearly full, and the swimming builder is taking its last spare bytes: ask the le
 
 ## 3. The switch between scenes: built (24 Dec)
 
-**How it is now.** `config.EXHIBITS[name]` is a record per scene (the design below, landed). The scene shown is the one the connected viewer who
+**How it is now.** `config.EXHIBITS[name]` is a record per scene (the design below, landed), read from one file a scene: `aquarium/exhibits/<name>.yaml` (24 Dec; its README lists the lines). The scene shown is the one the connected viewer who
 asked last wants. A change no longer restarts the engine: the service asks the running engine to open the other level itself (control op `map`;
 `docs/AQUARIUM.md` section 3) and the world child is swapped. Measured 24 Dec: reef to big tank 4.2 to 4.7 s, big tank to reef 6.5 to 7 s from
 the request to a good picture (it was about 30 s). If the engine says no, does not answer or shows no picture in time, the service falls back to
-stop and start (about 27 s) by itself. To add a scene: a record in `EXHIBITS`, its files in `publish.py`, a preset with `modes: [aquarium]`
+stop and start (about 27 s) by itself. To add a scene: its record file in `aquarium/exhibits/` (nobody edits a shared table; `python -m aquarium.service.config` checks it; `publish.py` copies the `files` it names), a preset with `modes: [aquarium]`
 and `auto: false` (the Room page's chooser lists the mode's held scenes), and a 480x270 picture at
 `~/.cache/sm-fxtest/out/<preset name>/sheet.png` for the chooser.
 

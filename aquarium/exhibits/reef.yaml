@@ -1,0 +1,7 @@
+# The coral reef. One file a scene: aquarium/exhibits/README.md says what each line means.
+map: /Game/Aquarium/Reef
+label: the coral reef
+events: aquarium.service.world:EVENTS
+files: [reef.json, reef_sdf.npz]
+day: day.yaml
+scale: aquarium.service.views:SCALE
