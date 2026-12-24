@@ -27,6 +27,7 @@ BRANCHING, BOULDERS = ("staghorn", "bushy", "pocillopora", "finger"), ("massive"
 OWNERS, GRAZERS, UNDER = ("dascyllus", "chromis"), ("parrotfish",), ("grouper", "snapper", "sweetlips")
 FREE, OWNER, GRAZER, LODGER, SHOAL = range(5)
 AT_EASE = brain.HOLD, brain.ROAM
+ROOM_M = 0.7                                # a colony is given a coral this far from the edge of the picture, if there are such
 HEADS = {"dascyllus": 1, "chromis": 4}      # how many heads a group has at most
 NEAREST_M, FURTHEST_M = 1.1, 6.0            # from the glass: an animal further off is too small to be seen with its coral
 FIRST_OUT_S, ALL_OUT_S = (14.0, 26.0), (45.0, 100.0)        # after the danger has gone: until the first shows, and from first to last
@@ -97,9 +98,11 @@ class Features:
         k = np.flatnonzero(self.open)
         self.seen[k] = w.windows.shows(self.c.top[k] + [0, 0.12, 0], w.terrain)
         self.side = np.full(self.c.n, -1)                   # the window it is seen in, well inside the frame
+        self.inside = np.full(self.c.n, -np.inf)            # and how far from the edge of the picture
         for m, (e, planes) in enumerate(w.windows.sides):
-            inside = ((self.c.top - e) @ planes.T).min(1) > 0.12
-            self.side[inside & self.seen & (self.side < 0)] = m
+            d = ((self.c.top - e) @ planes.T).min(1)
+            self.side[(d > 0.12) & self.seen & (self.side < 0)] = m
+            self.inside = np.maximum(self.inside, d)
         eyes = np.array([e for e, _ in w.windows.sides])
         self.far = np.linalg.norm(self.c.top[:, None] - eyes, axis=-1).min(1)
 
@@ -135,6 +138,8 @@ class Features:
         k = c.of(*BRANCHING)
         k = k[self.open[k] & (self.side[k] >= 0) & (c.R[k] > 0.11) & (c.up[k, 1] > 0.5)]
         k = np.array([m for m in k if all(np.linalg.norm(c.top[m] - c.top[u], axis=1).min() > 0.8 for u in self.used)], int)
+        well = k[self.inside[k] > ROOM_M]                   # with room round it in the picture, so that what it sees coming can be seen
+        k = well if len(well) >= 4 else k
         if not len(k):
             return None
         many = HEADS[s["name"]]
