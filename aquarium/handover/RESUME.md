@@ -2,6 +2,15 @@
 
 For whoever leads the reef next. Rules for sharing PC22: `WORKING_ON_PC22.md`. Each job's own note: `wip/<area>/RESUME.md`. Scripts named below: `wip/lead/`.
 
+## The start (24 Dec, 18:20): what was wrong and what is still slow
+The owner started it at 17:36 and it never came. Four faults, all mended and live:
+- The scene waited for its window's edge, a 35 MB file read from C: (23 s), and the room gives a scene 15 s: cancelled and begun again, for ever. It is built beside the scene now, from a local copy (`_lib/portal.py`, `sources/aquarium.py`).
+- `session_ready_s` in finsbury's `room.yaml` is 30, so that only the owner's 30 s rule ends a try.
+- The reef faded up with still water and no fish for 20 s, because a picture from the engine counted as live. Pictures now wait for the world's first state (`WORLD_S`, 60 s at most).
+- The world took 40 s to build. It is built once and read back (`world/saved.py`), tick for tick the same, ready 4 to 6 s after the click. While nobody watches, the service builds it ahead when code, scene, windows or night changed. A scene takes part by giving its World a `warm()`; so far only the reef does.
+A start from nothing, one run, full PC, 18:16: loading screen at 14 s, engine's first picture at 63 s, the reef with its fish at 66 s. **The engine is now all of it**: 20 s before its log begins, then 31 s. Next: `wip/fast-start` (short plug-in list or the stand-alone program), with the next publish.
+Not proven: the same with both windows from nothing (from a running engine, both came: 33 and 35 s, before the saved world).
+
 ## The graphics driver can freeze (24 Dec): test it before judging any engine
 - `python3 aquarium/handover/tools/driver_stall.py` (75 s). Healthy: nothing failed, driver queries under 2 s. **Healthy since about 17:16.** From 11:30 at the latest until some time after 16:40 it was not: about 42 s of every 58 every call into the driver stood still, on both cards.
 - What set the rhythm: `C:\Users\Greg\monitor-wake-test\display-watch.ps1`, a logger of the desktop's monitors (since 10 Dec; not ours, do not stop it without the owner). It asks the 4060's driver which screens are there, then sleeps 15 s; the question took 42 s. The driver was frozen in 66 of the 68 s in which it was busy, in 1 of the 44 s in which it was not.
