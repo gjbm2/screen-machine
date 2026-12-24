@@ -483,6 +483,9 @@ class Scene:
         the light move, posed animals stand). cost: the engine's own CSV profile of those frames."""
         if not is_open().startswith(self.map + "."):
             self.enter()
+        here = "%s.%s" % (self.map, self.map.rsplit("/", 1)[-1])      # the level's own name, which need not be the scene's (a trial level beside the live one)
+        if not is_open().startswith(here):                           # a play that cannot find its level never starts, and Unreal then falls at the next level it opens
+            raise RuntimeError("no picture: %s is open, not %s" % (is_open(), here))
         name = "Seq_" + self.name
         if eal.does_asset_exist(self.path(name)):
             eal.delete_asset(self.path(name))
@@ -501,7 +504,7 @@ class Scene:
         for j in list(q.get_jobs()):
             q.delete_job(j)
         job = q.allocate_new_job(unreal.MoviePipelineExecutorJob)
-        setp(job, map=unreal.SoftObjectPath(self.map + "." + self.name), sequence=unreal.SoftObjectPath("%s.%s" % (self.path(name), name)), job_name=self.view)
+        setp(job, map=unreal.SoftObjectPath(here), sequence=unreal.SoftObjectPath("%s.%s" % (self.path(name), name)), job_name=self.view)
         cfg = job.get_configuration()
         setp(cfg.find_or_add_setting_by_class(unreal.MoviePipelineOutputSetting), output_directory=unreal.DirectoryPath(out_dir),
              output_resolution=unreal.IntPoint(width, height), file_name_format="{frame_number}", use_custom_frame_rate=True,

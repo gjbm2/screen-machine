@@ -113,6 +113,25 @@ def profile(since: float, out: Path) -> str:
     return str(out / "cost.csv")
 
 
+PLAYING = """import unreal
+_l = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+if _l.is_in_play_in_editor():
+    _l.editor_request_end_play()
+    raise RuntimeError("still playing a render")
+"""
+
+
+def at_rest(tries: int = 10, wait: float = 2.0) -> bool:
+    """No level may be opened while Unreal plays a render: it ends itself (24 Dec, 21:57). It stops only on frames of its own, so it is asked again and again."""
+    for _ in range(tries):
+        if us.session(PLAYING):
+            return True
+        time.sleep(wait)
+    print("FAILED: Unreal still plays a render, or does not answer (a play that never started cannot be ended). No level is opened now; the session has to be "
+          "started again before the next job, or it falls there", flush=True)
+    return False
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--module", required=True, help="the scene's script: aq_<scene>")
@@ -150,6 +169,7 @@ def main(argv=None) -> None:
 
     def run(text: str) -> bool:
         return us.session(load + f"{a.module}.{text}")
+    calm = True
     try:
         for s in ("bring", "materials", "level"):
             if s in steps:
@@ -168,21 +188,23 @@ def main(argv=None) -> None:
                 while not (out / "done.txt").exists() and time.time() - t0 < a.timeout:
                     time.sleep(.5)
             done = (out / "done.txt").read_text() if (out / "done.txt").exists() else "timed out"
+            calm = at_rest()
             made = sorted(out.glob("*.png"))
             print(f"still {done} after {time.time() - t0:.0f}s:", *(made if len(made) < 3 else [len(made), "frames,", made[0]]))
             if a.cost:
                 time.sleep(2)
                 print("its cost:", profile(t0, out))
-            if done != "ok":
+            if done != "ok" or not calm:
                 raise SystemExit(1)
         if "live" in steps:
             print("live", flush=True)
             if not run(calls["live"]):
                 raise SystemExit(1)
     finally:
-        if a.rest and "level" in steps and "live" not in steps:
-            run(a.rest)
-        run("leave()")
+        if calm:
+            if a.rest and "level" in steps and "live" not in steps:
+                run(a.rest)
+            run("leave()")
 
 
 if __name__ == "__main__":
