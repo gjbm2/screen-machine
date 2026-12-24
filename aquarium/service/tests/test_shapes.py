@@ -38,7 +38,7 @@ def test_values_are_held_at_the_range():
 
 
 def test_after_a_state():
-    rec = P.records(np.zeros((2, 3)), *(np.zeros(2) for _ in range(9)), np.zeros(2, np.uint8))
+    rec = P.records(np.zeros((2, 3)), *(np.zeros(2) for _ in range(8)), np.zeros((2, 3)), np.zeros(2, np.uint8))
     m = (P.pack_state([(0, 0, rec)], (0,) * 8, seq=3, time=2.0, epoch=4)
          + S.pack_shapes([(1, 0, None, cloud(4))], seq=3, time=2.0, epoch=4))
     (h, state), (h2, shape) = S.split(m)
