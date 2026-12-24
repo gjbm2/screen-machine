@@ -2,18 +2,12 @@
 
 For whoever leads the reef next. Rules for sharing PC22: `WORKING_ON_PC22.md`. Each job's own note: `wip/<area>/RESUME.md`. Scripts named below: `wip/lead/`.
 
-## Parked 24 Dec 19:25 for a full restart of the PC: go on here
-1. **The services**: `scripts/ctl restart aquarium`, `scripts/ctl restart stream` if they are not up; live slot is `Live_b`.
-2. **The build session is not running** (graphics crash 18:58 in job 24-153902-open-ocean-2, breadcrumbs in `unreal/session.log`; a new start gave up waiting for the lock). First `python3 aquarium/handover/tools/driver_stall.py`, then, under `flock /tmp/aquarium-unreal.lock`:
-   `~/.venvs/sm-aquarium/bin/python -m aquarium.tools.unreal_server start --adapter 1 --spare 22 --timeout 900`
-3. **The queue's runner is stopped, six jobs wait in the folder, none lost.** Start it again:
-   `screen -dmS aquarium-jobs bash -c 'exec taskset -c 14-19 nice -n 10 ~/.venvs/sm-aquarium/bin/python -m aquarium.tools.unreal_jobs run --make-way-for north-screen,south-screen,devtest-l,devtest-r >> logs/aquarium_jobs.log 2>&1'`
-   Order: jellies first until its session says its still is good; then `publish --only Content/Aquarium/Jellies`.
-4. **The big tank: tried live 19:14 (4f0036a40), put back 19:23.** Its session is mending two things in the new files: an animal reaches 0.13 m past the glass, and trevally stray from their school (both tests pass on the old files). On the Lab the world took p50 15 ms, p99 31 ms, `late` 1670 after 90 s, engine picture after 92 s, on a PC at 100 %: the old files were not measured in the same minutes, so what is the tank and what is the PC is not known.
-   To go live again after the mend: its new level is still in `Live_a`; copy the three files of `wip/big-tank/publish`, update the eye line in `test_exhibits.py` (see 4f0036a40), point `live.txt` at `Live_a` with `publish --back` (if nothing else was published since), restart aquarium and stream.
-5. **The boat**: `wip/boat/RESUME.md`. Its two running jobs (`eng6.sh`: import, level and clip in its private Unreal project; `world5.sh`: tests) were stopped for the restart: run both again. Its whole working folder, 4.7 GB, is kept in `~/.local/state/screen-machine/parked-24-dec/boatgo` in case `/tmp` is cleared; delete that copy when the boat is done.
-   Its editor holds the Unreal lock while it works: that is why a start of the build session waited in vain.
-6. `tools/lab_start.py OUTDIR aquarium-reef 90` starts both Lab screens and writes what happens.
+## After the PC's restart (24 Dec, 19:35)
+- Up again: services, build session (P4000, 44 s to come up), queue runner (commands: `WORKING_ON_PC22.md`; runner: `screen -dmS aquarium-jobs bash -c 'exec taskset -c 14-19 nice -n 10 ~/.venvs/sm-aquarium/bin/python -m aquarium.tools.unreal_jobs run --make-way-for north-screen,south-screen,devtest-l,devtest-r >> logs/aquarium_jobs.log 2>&1'`). `driver_stall.py`: healthy, nothing over 1.3 s.
+- **Starts of the reef on both Lab screens, one run each** (`tools/lab_start.py OUTDIR aquarium-reef 75`): the first after the reboot, engine live at 93 s (37 s of it before the engine's log begins); the next from engine off, **fish and moving water on both at 22 s**; with the engine still loaded, 6 s. Loading picture at 5 to 6 s each time.
+- Two windows then draw at 36 to 42 frames a second, the world at 3 to 5 ms a step and never late.
+- **Next publishes, in the order they come ready**: jellies (`publish --only Content/Aquarium/Jellies`, on its session's word and commit); big tank (a new copy of `BigTank` and `BigTank.umap`, on "copy now": the mantas come on their own wings; the copy in `Live_a` is the one with an animal through the glass, never point `live.txt` at it). The tank's three files and the eye line in `test_exhibits.py`: see 4f0036a40.
+- **The boat**: `wip/boat/RESUME.md`, its agent is at work. Its editor holds the Unreal lock while it works, and a start of the build session then waits. A spare copy of its folder is in `~/.local/state/screen-machine/parked-24-dec`: delete it when the boat is done.
 
 ## The start (24 Dec, 18:20): what was wrong and what is still slow
 The owner started it at 17:36 and it never came. Four faults, all mended and live:
