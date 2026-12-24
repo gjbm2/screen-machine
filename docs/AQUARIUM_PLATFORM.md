@@ -24,47 +24,47 @@ State: **have** = use it now; **making** = a builder is on it (24 Dec); **later*
 | Service, plug-in, wire format, publishing, job queue | `service/`, `Plugins/SMAquarium`, `tools/unreal_jobs.py`, `tools/publish.py` | reef | have |
 | Scene switch, a scene's record (also `light: module:Class` in place of `day` for a scene with a lamp of its own), "Where you stand" | `exhibits/<view>.yaml` | jellies | have |
 | Windows and the eye | `service/panes.py`, `service/views.py` | reef | have |
-| **World and Cast:** scene file, roster, clock, settling, events, night, settings, message, report, history; a body's axes into the record | `service/world/base.py` | scenes | making |
-| A tank for each TV: its origin and box, a Lab screen that shows the same TV making no second tank | `tanks()` in `service/world/tank_shell.py` | scenes | making |
-| What each TV sees in an hour | `tools/encounters.py` | scenes | making |
-| The checks every world must pass | `service/tests/test_scenes.py` | scenes | making |
-| Kept worlds and recordings for films | `tools/kept.py` | scenes | making |
-| A live setting by name (`world.setting(name, value)`), sent once a tick, kept over a restart of the world, forgotten at a change of scene | service, `runner.py` | jellies | have, landing 24 Dec; an unknown name is ignored and listed in `report()` |
+| **World and Cast:** scene file, roster, clock, settling, events, night, settings, message, report, history; a body's axes into the record | `service/world/base.py` | scenes | have |
+| A tank for each TV: its origin and box, a Lab screen that shows the same TV making no second tank | `tanks()` in `service/world/tank_shell.py` | scenes | have |
+| What each TV sees in an hour | `tools/encounters.py` | scenes | have |
+| The checks every world must pass | `service/tests/test_scenes.py` | scenes | have |
+| Kept worlds and recordings for films | `tools/kept.py` | scenes | have |
+| A live setting by name (`world.setting(name, value)`), sent once a tick, kept over a restart of the world, forgotten at a change of scene | service, `runner.py` | jellies | have (b491ace37; live after the reef lead's next restart). Called on a World that has it, once for each setting before the first step, then as they change. ValueError and TypeError are logged and the world goes on; `base.World` already does the rest: holds a value within its limits, lists an unknown name in `report()` |
 
 ### Bodies
 | Part | Module | Owner | State |
 |---|---|---|---|
 | A body pushing on water; a bending spine; a cruiser's reflexes | `service/world/swim.py` | big tank | have |
-| **Rowing side fins:** hold, turn on the spot, back up, rise, brake, hand over to the tail | `service/world/fins.py` | scenes | making |
-| **The solids of a set** and the touch: glass, bed, surface, stones, wood | `service/world/solids.py` | scenes | making |
+| **Rowing side fins:** hold, turn on the spot, back up, rise, brake, hand over to the tail | `service/world/fins.py` | scenes | have |
+| **The solids of a set** and the touch: glass, bed, surface, stones, wood | `service/world/solids.py` | scenes | have |
 | Points for soft things (strands, sheets) from the world to a mesh | `service/shapes.py`, `SMPointsTexture` | jellies | have; not yet run in the engine by anybody |
 | Limp threads and sheets | `service/world/jelly_sheet.py` | jellies | making |
 
 ### Behaviour
 | Part | Module | Owner | State |
 |---|---|---|---|
-| **Urges:** clocks and needs, a weighted choice, one thing at a time, temper, rank, night factors, startle, history | `service/world/life.py` | scenes | making |
-| **Looking round,** for animals that can stop: one wanted velocity clear of glass, bed, set and each other | `service/world/life.py` | scenes | making |
+| **Urges:** clocks and needs, a weighted choice, one thing at a time, temper, rank, night factors, startle, history | `service/world/life.py` | scenes | have |
+| **Looking round,** for animals that can stop: one wanted velocity clear of glass, bed, set and each other | `service/world/life.py` | scenes | have |
 | **Looking ahead,** for animals that cannot stop | `tools/bigtank_ahead.py` | big tank | making |
-| **Common habits:** choose a place, hang, peck in bouts, see off and yield, breathe, rest, look about | `service/world/life.py` | scenes | making |
+| **Common habits:** choose a place, hang, peck in bouts, see off and yield, breathe, rest, look about | `service/world/life.py` | scenes | have |
 | A cruising school of a few hundred | `service/world/bigtank_school.py` | big tank | have; its walls are being taken out |
 | A school of a thousand and more: neighbours through a grid, compiled | `service/world/shoal_core.py`, `shoal.py` | reef | have, live with 1,000 fish (about 1.8 ms); the open ocean starts from it and tries 5,000 to 20,000. The reef uses it live: a change to the core goes to the reef's lead |
 
 ### Water and light
 | Part | Module | Owner | State |
 |---|---|---|---|
-| **Moving water:** swell, tide, eddies, pump gusts, as one velocity at a point | `service/world/flow.py` | scenes | making |
-| **The inside of a tank through its glass:** refraction, end mirrors, surface, lamps, haze | `service/world/tank_shell.py`, `aq_tank_shell.py` | scenes | making; five views |
-| **Open water** with a scene's own numbers: colour, loss, haze, surface from below, sun, shafts, caustics on animals | `unreal/Python/aq_open_water.py` | scenes | making; kelp, penguins, open ocean, later deep sea |
-| **Bubbles:** trails from a diving or breathing animal, streams from a filter, a splash seen from below | `service/world/bubbles.py`, `Shaders/bubbles_*.hlsl` | scenes | making; penguins first |
-| Drifting specks | in `aq_open_water.py`; the jellies' own stay theirs | scenes | making |
+| **Moving water:** swell, tide, eddies, pump gusts, as one velocity at a point | `service/world/flow.py` | scenes | have |
+| **The inside of a tank through its glass:** refraction, end mirrors, surface, lamps, haze | `service/world/tank_shell.py`, `aq_tank_shell.py` | scenes | have; being tuned in Unreal; five views |
+| **Open water** with a scene's own numbers: colour, loss, haze, surface from below, sun, shafts, caustics on animals | `unreal/Python/aq_open_water.py` | scenes | have; kelp, penguins, open ocean, later deep sea |
+| **Bubbles:** trails from a diving or breathing animal, streams from a filter, a splash seen from below | `service/world/bubbles.py`, `Shaders/bubbles_*.hlsl` | scenes | have as a world; being drawn in Unreal; penguins first |
+| Drifting specks | in `aq_open_water.py`; the jellies' own stay theirs | scenes | have |
 | The day's clock, slow colour drift | `service/daylight.py`, `service/glow.py` | reef, jellies | have; the scene's own table of values later |
 
 ### Unreal and tools
 | Part | Module | Owner | State |
 |---|---|---|---|
-| **The scene script:** bring, materials, level, still, live, enter, leave | `unreal/Python/aq_scene.py` | scenes | making |
-| **One fish material** for every rowing fish, and the small-fish mesh with the right vertex data | `aq_scene_fish.py`, `Shaders/fins_move.hlsl`, `tools/scene_fish.py` | scenes | making |
+| **The scene script:** bring, materials, level, still, live, enter, leave | `unreal/Python/aq_scene.py` | scenes | have |
+| **One fish material** for every rowing fish, and the small-fish mesh with the right vertex data | `aq_scene_fish.py`, `Shaders/fins_move.hlsl`, `tools/scene_fish.py` | scenes | have; not yet drawn by Unreal |
 | Still driver, import rows, dry run, shader compile | `tools/scene_still.py`, `scene_glb.py`, `unreal_dry.py` | scenes | have; gaps being closed |
 | Grey films and sheets beside film | `tools/scene_film.py` | big tank | have |
 | A clip in Unreal from any world's own recording | `tools/unreal_run.py`, `aq_fish.py` | reef | later: ask before editing |

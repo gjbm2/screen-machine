@@ -26,3 +26,5 @@ The owner said yes to this clip's movement (24 Dec, 09:27), with no note.
 - **The fish record's numbers are settled for all scenes** (`docs/AQUARIUM_PLATFORM.md`, "Settled now"): `k` = left forward, right forward, both up. Yours has the brake in `k[2]`: that goes to the extra numbers. Change it before the skins' shader is written, not after.
 - `wpo_cm` counts only the body's own movement; the tank's squash (up to 16 cm) is added by the shared scene script.
 - Your world's bookkeeping, urges and springs (`home_reef.py`, `home_reef_core.py`) are a starting point of the shared `base.py`, `life.py` and `solids.py`. Other builders read them; nobody edits them. Carry on as you are. You move onto the shared parts later, with the same counts as now.
+
+**Live settings (24 Dec, 16:10).** The service now calls `setting(name, value)` on the world (b491ace37). This world has none yet, and `test_scenes.py` marks that as a known fault. You get it by standing on `aquarium/service/world/base.py` (handover/platform/base.md, "Settings"); do not write your own.

@@ -32,3 +32,5 @@ For the stages that follow, the first one first:
 2. **The far forest:** the film has a pale wall of plants speckled with light; ours is separate plants in plain haze. Many cheap far plants, and the shared open water's shafts and moving light (`aquarium/handover/platform/open-water.md`).
 3. **The floor is too bright and too even** under the right TV: in the photographs it falls into blue shade between the plants.
 4. The engine's blade material must let light through by the thickness map, by the rule in `kelp-shapes.json`.
+
+**Live settings (24 Dec, 16:10).** The service now calls `setting(name, value)` on the world (b491ace37). This world has none yet, and `test_scenes.py` marks that as a known fault. You get it by standing on `aquarium/service/world/base.py` (handover/platform/base.md, "Settings"); do not write your own.
