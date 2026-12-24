@@ -202,12 +202,12 @@ Engine command line: `UnrealEditor-Cmd.exe Aquarium.uproject /Game/Aquarium/Reef
 
 | State | On screen |
 |---|---|
-| off, starting | the poster: this screen's last good frame of this exhibit with slow light over it, else a moving water-light gradient |
-| live | the due frame, two frames behind the newest; 2 s crossfade from the poster |
+| loading (engine off or starting, or no even pictures yet) | dim moving water, "Loading the coral reef" (the record's `label`) and a line that says how far; never the last frame (owner, 24 Dec) |
+| live | the due frame, a little behind the newest; a 2 s fade up out of the loading water, begun only after a second of pictures without a gap (or 6 s of uneven ones) |
 | holding | the last frame, for up to 3 s without a new one |
-| lost | 3 s crossfade back to the poster |
+| lost | it sinks into the loading water in 1.5 s |
 
-`setup` returns in under 2 s whatever the engine is doing. Without `ctx.screen` (thumbnails, fxtest) it stays on the poster and does not connect.
+`setup` returns in under 2 s whatever the engine is doing. Without `ctx.screen` (thumbnails, fxtest) it shows the poster, a screen's last good frame with light moving over it, and does not connect.
 
 The window's edge (`_lib/portal.py`, layers from `tools/make_portal.py`) is drawn last over every state, for outdoor exhibits, lit by the picture itself; `window` 0..1.
 

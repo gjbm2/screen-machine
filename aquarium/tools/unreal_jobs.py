@@ -12,7 +12,9 @@ not take it. The steps run in the working tree as it is when their turn comes. T
 more than twice its ``minutes`` (3 at least) is stopped; then the session has to answer again before the next job starts.
 
 Who is next: the scenes in ``order`` (a line each, the lead's file beside the jobs) first; then the scene that ran last, three jobs in a row at
-most, because it still has its level open; then who has waited longest. While a screen named in ``--hold-for`` shows a live picture, no job starts.
+most, because it still has its level open; then who has waited longest. While a screen named in ``--hold-for`` shows a live picture, no job starts,
+and one that is already running goes on with NARROW processors: its idle priority makes way for Windows' programs only, not for WSL, where the
+animals are worked out (24 Dec: a job took six cores beside the owner's live picture and doubled the time of every step).
 """
 from __future__ import annotations
 
@@ -25,6 +27,7 @@ import shlex
 import signal
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 from pathlib import Path
@@ -34,6 +37,7 @@ from aquarium.tools.common import workspace
 LOCK = Path("/tmp/aquarium-unreal.lock")
 REPO = Path(__file__).resolve().parents[2]
 IN_A_ROW = 3
+NARROW = 2                      # logical processors for the build session while somebody watches
 
 
 def folder() -> Path:
@@ -105,6 +109,32 @@ def live(screens: list[str]) -> list[str]:
         return []
 
 
+def narrow(pid: str, on: bool) -> str:
+    """Keep the build session and its shader compilers to the last NARROW processors, or give them all back."""
+    ps = (f"$n=[Environment]::ProcessorCount; $all=[long]([math]::Pow(2,$n)-1); $m=if({int(on)}){{$all -bxor [long]([math]::Pow(2,$n-{NARROW})-1)}}else{{$all}}; "
+          f"$p=@(Get-Process -Id {int(pid)} -ErrorAction SilentlyContinue | ? ProcessName -like 'UnrealEditor*'); if($p){{"
+          "$p+=@(Get-CimInstance Win32_Process -Filter \"ParentProcessId=$($p[0].Id) AND Name='ShaderCompileWorker.exe'\" | % { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }); "
+          "$p | % { try { $_.ProcessorAffinity=[IntPtr]$m; \"$($_.ProcessName) $('{0:x}' -f [long]$_.ProcessorAffinity)\" } catch {} } }")
+    r = subprocess.run(["powershell.exe", "-NoProfile", "-Command", ps], capture_output=True, text=True, timeout=30)
+    return "; ".join(r.stdout.split("\n")).strip("; \r")
+
+
+def make_way(hold_for: list[str], every_s: float = 3.0) -> None:
+    """For as long as the runner lives: whoever watches comes before a job that is already running."""
+    done: tuple | None = None
+    while True:
+        try:
+            pid = (workspace() / "unreal" / "session.pid").read_text().strip()
+            now = (pid, bool(live(hold_for)))
+            if now != done:
+                if now[1] or done is not None:
+                    print(f"{time.strftime('%T')} the build session {'makes way' if now[1] else 'has the processor back'}: {narrow(*now)}", flush=True)
+                done = now
+        except (OSError, ValueError, subprocess.SubprocessError):
+            pass                                            # no session, or Windows is slow to answer: again soon
+        time.sleep(every_s)
+
+
 def run_job(job: dict) -> dict:
     """Every step, one after the other, its output in done/<id>.txt. The lock is held."""
     d, job["began"] = folder(), time.time()
@@ -141,6 +171,8 @@ def runner(hold_for: list[str]) -> None:
         f.rename(d / "waiting" / f.name)
     ran: list[str] = []
     held = False
+    if hold_for:
+        threading.Thread(target=make_way, args=(hold_for,), daemon=True).start()
     while True:
         next_ones = in_turn(jobs("waiting"), ordered(), ran)
         busy = live(hold_for) if next_ones else []
