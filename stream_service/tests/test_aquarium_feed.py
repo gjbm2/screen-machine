@@ -1,0 +1,40 @@
+"""When the renderer says it asked for an aquarium scene (docs/AQUARIUM.md section 4): the service shows the newest."""
+import pytest
+
+from stream_service.plugins._lib import aquarium_feed as af
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(af.time, "time", lambda: now[0])
+    monkeypatch.setattr(af.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(af.AquariumFeed, "start", lambda self: None)
+    monkeypatch.setattr(af, "_FEEDS", {})
+    return now
+
+
+def get(exhibit):
+    return af.acquire(0, "tv", exhibit, "ws://x", 4, 2, 60)
+
+
+def test_the_newest_wish_is_the_scene_on_screen(clock):
+    reef = get("reef")
+    clock[0] += 60
+    jellies = get("jellies")                    # both, through a crossfade
+    assert jellies._asked_at() > reef._asked_at() > 0
+    af.release(reef)
+    assert reef._asked_at() == 0                # kept open for a while, and no longer a wish
+    clock[0] += 10
+    assert get("reef") is reef and reef._asked_at() == 1070 > jellies._asked_at()
+
+
+def test_a_scene_built_again_is_not_a_new_wish(clock):
+    reef = get("reef")
+    clock[0] += 60
+    af.release(reef)
+    clock[0] += 1
+    assert get("reef") is reef and reef._asked_at() == 1000
+    get("reef")
+    af.release(reef)
+    assert reef._asked_at() == 1000             # someone still uses it

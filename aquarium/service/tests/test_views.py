@@ -102,3 +102,14 @@ def test_every_deployment_has_its_windows(name):
     for w in got.values():
         l, r, b, t = frustum(w)
         assert r - l > 0.5 and t - b > 0.3
+
+
+def test_a_scene_with_an_eye_of_its_own(tmp_path):
+    dep = deployment(tmp_path, ["n", "s"], space={"appliances": {"n": pane([2, 1, 2], [-1, 0, 0]), "s": pane([2, -1, 2], [-1, 0, 0])}},
+                     fixtures={"n": {"type": "sm-screen", "screen": "n"}, "s": {"type": "sm-screen", "screen": "s"}})
+    as_ever, own = views.windows(dep, 0.5), views.windows(dep, 0.5, scale=1.0, eye_back=2.0, eye_drop=0.2)
+    for s in "ns":
+        c = (np.array(own[s]["lr"]) + own[s]["ul"]) / 2
+        assert own[s]["eye"][2] - c[2] == pytest.approx(2.0, abs=1e-4) and c[1] - own[s]["eye"][1] == pytest.approx(0.2, abs=1e-4)
+        assert own[s]["eye"][0] * views.SCALE == pytest.approx(as_ever[s]["eye"][0], abs=1e-4)      # to the side: as the room says
+        assert np.array(own[s]["ll"]) * views.SCALE == pytest.approx(as_ever[s]["ll"], abs=1e-4)

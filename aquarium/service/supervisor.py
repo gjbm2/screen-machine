@@ -18,6 +18,8 @@ Rules:
 6. The engine leaving while IDLE is not a failure: OFF.
 7. STOPPING: ``quit``, terminate after ``QUIT_S``, kill after ``TERM_S`` more: inside scripts/ctl's 15 s. One still loading
    cannot hear ``quit`` and is terminated at once. A viewer who comes now gets a new engine when this one has gone.
+8. ``change()``: the next engine is to show something else. The one running stops as in 7, the next start follows by rule 1, and
+   what went wrong with the old scene does not hold up the new one.
 """
 from __future__ import annotations
 
@@ -94,6 +96,12 @@ class Supervisor:
         self.blocked, self.warm = True, False
         if self.state in (STARTING, LIVE, IDLE):
             self._stopping("stopped by hand")
+        self.tick()
+
+    def change(self, why: str) -> None:
+        self.failures, self.retry_at, self.link_lost_at = 0, 0.0, None
+        if self.state in (STARTING, LIVE, IDLE):
+            self._stopping(why)
         self.tick()
 
     def close(self) -> None:

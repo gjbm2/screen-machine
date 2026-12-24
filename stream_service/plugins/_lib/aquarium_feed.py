@@ -40,6 +40,7 @@ log = logging.getLogger("stream_service.plugins.aquarium_feed")
 
 N_SLOTS = 22                # the picture on screen, the poster's, one being written, and those waiting (5.5 MB each)
 GRACE_S = 20.0
+SAME_ASK_S = 3.0            # a scene built again this soon after its last reader left is not a new wish for it
 RETRY_S = 2.0               # between connection attempts
 CONNECT_S = 5.0
 QUEUE_MAX = 30              # access units waiting for the decoder
@@ -268,6 +269,8 @@ def acquire(gpu: int, screen: str, exhibit: str, url: str, width: int, height: i
                                             "exhibit": exhibit})
             f = _FEEDS[key] = AquariumFeed(key, f"{url}/v1/view?{query}")
             f.start()
+        elif f.refs == 0:
+            f.ask(f.asked if f.idle_since is not None and time.monotonic() - f.idle_since < SAME_ASK_S else time.time())
         f.refs += 1
         f.idle_since = None
         return f
@@ -278,6 +281,7 @@ def release(f: "AquariumFeed") -> None:
         f.refs = max(0, f.refs - 1)
         if f.refs == 0:
             f.idle_since = time.monotonic()
+            f.ask(None)
 
 
 def _stop_all() -> None:
@@ -299,6 +303,8 @@ class AquariumFeed:
     def __init__(self, key: tuple, url: str) -> None:
         self.key, self.url = key, url
         self.gpu, self.screen, self.exhibit = key
+        self.asked = time.time()                     # when this scene was asked for: the service shows the newest one
+        self.in_use = True
         self.refs = 0
         self.idle_since: Optional[float] = None
         self.stopping = False
@@ -345,6 +351,16 @@ class AquariumFeed:
         if any(self.params.get(k) != v for k, v in params.items()):
             self.params = {**self.params, **params}
             self._send({"op": "params", **self.params})
+
+    def ask(self, at: Optional[float]) -> None:
+        """This scene is wanted (since ``at``), or (None) nobody here uses it: the service may show another."""
+        self.in_use = at is not None
+        if at is not None:
+            self.asked = at
+        self._send({"op": "asked", "at": self._asked_at()})
+
+    def _asked_at(self) -> float:
+        return round(self.asked, 3) if self.in_use else 0.0
 
     def status(self) -> dict:
         return {"engine": self.engine, "why": self.why, "eta_s": self.eta_s, "fps": round(self.fps, 1),
@@ -397,10 +413,11 @@ class AquariumFeed:
                 why = "the aquarium service closed the connection"
                 try:
                     async with asyncio.timeout(CONNECT_S):
-                        ws = await http.ws_connect(self.url, heartbeat=15.0,
+                        ws = await http.ws_connect(f"{self.url}&asked={self._asked_at()}", heartbeat=15.0,
                                                    max_msg_size=protocol.MAX_PAYLOAD + protocol.HEADER_BYTES)
                     self._ws, self._base, self._broken = ws, None, True
                     self._say("connected")
+                    await self._put(ws, {"op": "asked", "at": self._asked_at()})      # (it may have changed on the way)
                     if self.params:
                         await self._put(ws, {"op": "params", **self.params})
                     stop = asyncio.ensure_future(self._stop_net.wait())

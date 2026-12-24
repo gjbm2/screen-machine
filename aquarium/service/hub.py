@@ -27,7 +27,9 @@ ASK_GAP_S = 0.25          # after a key frame came, the soonest another is asked
 
 
 class Viewer:
-    def __init__(self) -> None:
+    def __init__(self, exhibit: str = "", asked: float = 0.0) -> None:
+        self.exhibit, self.asked = exhibit, asked       # the scene it wants, and when that was asked for
+        self.params: dict = {}
         self.queue: deque[str | bytes] = deque()
         self.frames = 0                 # of the queue
         self.waiting, self.had_frames = True, False
@@ -105,6 +107,7 @@ class Hub:
         self.ask_key, self.clock = ask_key, clock
         self.views: dict[str, View] = {}
         self.epoch = 0
+        self.exhibit = ""                       # the scene being shown: a viewer of another one gets no picture
 
     def view(self, screen: str) -> View:
         if screen not in self.views:
@@ -115,14 +118,23 @@ class Hub:
         return next((v for v in self.views.values() if v.index == index), None)
 
     def watched(self) -> set[str]:
-        return {s for s, v in self.views.items() if v.viewers}
+        return {s for s, v in self.views.items() if self.of(v)}
 
     @property
     def viewers(self) -> int:
-        return sum(len(v.viewers) for v in self.views.values())
+        """Of the scene being shown."""
+        return sum(len(self.of(v)) for v in self.views.values())
 
-    def join(self, screen: str) -> tuple[View, Viewer]:
-        view, viewer = self.view(screen), Viewer()
+    def of(self, view: View) -> list[Viewer]:
+        return [v for v in view.viewers if v.exhibit == self.exhibit]
+
+    def wanted(self) -> str:
+        """The scene last asked for among everyone connected; with nobody there, the one it is."""
+        every = [v for view in self.views.values() for v in view.viewers]
+        return max(every, key=lambda v: (v.asked, v.exhibit == self.exhibit)).exhibit if every else self.exhibit
+
+    def join(self, screen: str, exhibit: str = "", asked: float = 0.0) -> tuple[View, Viewer]:
+        view, viewer = self.view(screen), Viewer(exhibit, asked)
         view.viewers.add(viewer)
         self._ask(view)
         return view, viewer
@@ -133,10 +145,11 @@ class Hub:
     def want_key(self, view: View) -> None:
         self._ask(view)
 
-    def tell_all(self, msg: dict) -> None:
-        """The engine is not live (any more): everyone hears why, and waits for a key frame."""
+    def tell_all(self, msg: dict, others: bool = False) -> None:
+        """The engine is not live (any more): everyone hears why, and waits for a key frame. ``others``: the viewers of
+        another scene than the one shown, instead."""
         for view in self.views.values():
-            for v in view.viewers:
+            for v in [v for v in view.viewers if (v.exhibit != self.exhibit) == others]:
                 v.interrupt()
                 v.live = None
                 v.tell(msg)
@@ -158,7 +171,7 @@ class Hub:
             view.source, view.last_seq = head.epoch, -1
             self.epoch += 1
             view.live = {"state": "live", "epoch": self.epoch, **view.hello, "codec": "hevc", "pixfmt": "nv12"}
-            for v in view.viewers:
+            for v in self.of(view):
                 v.interrupt()
         if head.flags & P.KEY:
             view.asked_at = min(view.asked_at, now - ASK_AGAIN_S + ASK_GAP_S)
@@ -168,9 +181,10 @@ class Hub:
         view.arrivals.append((now, len(au)))
         out = P.pack_header(P.VIDEO, len(au), flags=head.flags, seq=head.seq, time=head.time, index=index,
                             epoch=view.live["epoch"]) + au
-        for v in view.viewers:
+        viewers = self.of(view)
+        for v in viewers:
             v.offer(head, out, view.live)
-        if any(v.waiting for v in view.viewers):
+        if any(v.waiting for v in viewers):
             self._ask(view)
 
     def _ask(self, view: View) -> None:

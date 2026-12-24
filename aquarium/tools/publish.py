@@ -12,13 +12,13 @@ from __future__ import annotations
 import argparse
 import subprocess
 
-from aquarium.service.config import SLOTS
+from aquarium.service.config import EXHIBITS, SLOTS
 from aquarium.tools.common import win, workspace
 from aquarium.tools.unreal_run import proj_dir
 import smconfig
 
 PARTS = ("Binaries", "Config", "Content", "Plugins")
-SCENE = ("reef.json", "reef_sdf.npz")
+SCENE = tuple(dict.fromkeys(f for e in EXHIBITS.values() for f in e.files))
 
 
 def mirror(src, dst, *extra: str) -> None:

@@ -26,6 +26,7 @@ import sys
 import threading
 import time
 from collections import deque
+from importlib import import_module
 from pathlib import Path
 
 import numpy as np
@@ -38,7 +39,14 @@ STATE, REPORT = 0, 1
 MAX_CATCH_UP = 4                        # ticks run back to back; further behind than BEHIND_S, time jumps instead
 BEHIND_S = 0.5
 REPO = Path(__file__).resolve().parents[3]
+REEF = "aquarium.service.world.sim:World"
 log = logging.getLogger("aquarium.world")
+
+
+def load(name: str):
+    """"module:Class" -> the class."""
+    module, _, cls = name.partition(":")
+    return getattr(import_module(module), cls)
 
 
 def raw_clock() -> float:
@@ -46,15 +54,19 @@ def raw_clock() -> float:
 
 
 class WorldRunner:
-    def __init__(self, scene_dir: Path, seed: int, views: list[dict] | None = None, night: float = 0.0):
+    def __init__(self, scene_dir: Path, seed: int, views: list[dict] | None = None, night: float = 0.0, *,
+                 world: str = REEF, cast: str = "aquarium.service.world.cast:Cast",
+                 events: tuple[str, ...] = EVENTS):
         """scene_dir: where the reef builder's reef_sdf.npz and reef.json are (<workspace>/scene).
         views: the glass rectangles in use ({"eye", "ll", "lr", "ul"}, world metres); visitors come and go outside
-        all of them. Without any, one plain window. night: 0 day .. 1 night, as set_night()."""
+        all of them. Without any, one plain window. night: 0 day .. 1 night, as set_night().
+        world, cast: "module:Class" of the scene (config.Exhibit)."""
         from aquarium.service.world.anemones import Anemones
-        from aquarium.service.world.cast import Cast
         self.scene_dir, self.seed, self.views = Path(scene_dir), int(seed), views
-        self.cast = Cast(self.seed)
-        self.anemones = Anemones.load(self.scene_dir, self.seed)
+        self.world, self.events = world, events
+        self.cast = load(cast)(self.seed)
+        # they are the reef's own; the other scenes are built in the same folder, beside its file
+        self.anemones = Anemones.load(self.scene_dir, self.seed) if world == REEF else Anemones([], self.seed)
         self.night = night
         self.swell = 1.0                    # times the swell's own height, as set_swell()
         self.epoch = 1
@@ -89,8 +101,8 @@ class WorldRunner:
 
     def event(self, name: str) -> None:
         """Ask for one now. A visitor already in the tank is not sent for twice; status() shows what is on."""
-        if name not in EVENTS:
-            raise ValueError(f"no event {name!r}: one of {', '.join(EVENTS)}")
+        if name not in self.events:
+            raise ValueError(f"no event {name!r}: one of {', '.join(self.events)}")
         self._send({"event": name})
 
     def set_night(self, night: float) -> None:
@@ -142,7 +154,7 @@ class WorldRunner:
         while not self._stopping.is_set():
             cmd = [sys.executable, "-m", "aquarium.service.world.runner", "--scene", str(self.scene_dir),
                    "--seed", str(self.seed), "--t0", repr(self.t0), "--views", json.dumps(self.views),
-                   "--night", repr(self.night), "--swell", repr(self.swell)]
+                   "--night", repr(self.night), "--swell", repr(self.swell), "--world", self.world]
             env = {**os.environ, "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1"}
             with self._lock:
                 self._child = subprocess.Popen(cmd, cwd=REPO, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
@@ -180,14 +192,13 @@ def _percentile(sorted_ms: list[float], q: float) -> float:
 
 
 def child_main() -> None:
-    from aquarium.service.world.sim import World
-
     ap = argparse.ArgumentParser()
     ap.add_argument("--scene", type=Path, required=True)
     ap.add_argument("--seed", type=int, required=True)
     ap.add_argument("--t0", type=float, required=True)
     ap.add_argument("--views", type=json.loads, default=None)
     ap.add_argument("--night", type=float, default=0.0)
+    ap.add_argument("--world", default=REEF)
     ap.add_argument("--swell", type=float, default=1.0)
     a = ap.parse_args()
     # whatever else prints must not land in the message stream
@@ -199,8 +210,9 @@ def child_main() -> None:
         while view:
             view = view[out.write(view):]
 
-    world = World(a.scene, a.seed, a.views, night=a.night)
-    world.water.swell = a.swell
+    world = load(a.world)(a.scene, a.seed, a.views, night=a.night)
+    if water := getattr(world, "water", None):              # a scene without the reef's sea has no swell
+        water.swell = a.swell
     asked: deque = deque()
 
     def listen() -> None:
@@ -233,8 +245,8 @@ def child_main() -> None:
                     world.event(ask["event"])
                 elif "night" in ask:
                     world.set_night(ask["night"])
-                else:
-                    world.water.swell = ask["swell"]
+                elif water := getattr(world, "water", None):
+                    water.swell = ask["swell"]
             world.step()
             message = world.message(seq=n, time=due)
             times.append((time.perf_counter() - t) * 1000)

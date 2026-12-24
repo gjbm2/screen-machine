@@ -48,14 +48,23 @@ def _axes(normal, up) -> np.ndarray:
     return np.stack([r, np.cross(n, r), n])
 
 
-def _window(centre: np.ndarray, axes: np.ndarray, width: float, eye: np.ndarray) -> dict:
+def _window(centre: np.ndarray, axes: np.ndarray, width: float, eye: np.ndarray, scale: float = SCALE) -> dict:
     right, up = axes[0] * width / 2, axes[1] * width * ASPECT / 2
     corners = {"eye": eye, "ll": centre - right - up, "lr": centre + right - up, "ul": centre - right + up}
-    return {k: [round(float(x) * SCALE, 5) for x in v] for k, v in corners.items()}
+    return {k: [round(float(x) * scale, 5) for x in v] for k, v in corners.items()}
 
 
-def windows(dep: smconfig.Deployment | None = None, strength: float = 0.5) -> dict[str, dict]:
-    """Every live screen -> {"eye", "ll", "lr", "ul"} in world metres."""
+def windows(dep: smconfig.Deployment | None = None, strength: float = 0.5, scale: float = SCALE,
+            eye_back: float | None = None, eye_drop: float | None = None) -> dict[str, dict]:
+    """Every live screen -> {"eye", "ll", "lr", "ul"} in world metres.
+
+    ``eye_back``, ``eye_drop`` (room metres): the eye is exactly this far from the glass and below the pane's middle, and only
+    its place from side to side follows the room."""
+    def fixed(eye, c, ax, w):
+        if eye_back is None:
+            return eye
+        drop = w * EYE_DROP if eye_drop is None else eye_drop
+        return c + ax[0] * float((eye - c) @ ax[0]) + ax[2] * eye_back - ax[1] * drop
     dep = dep or smconfig.deployment()
     ids = smconfig.live_screens(dep)
     try:
@@ -78,14 +87,14 @@ def windows(dep: smconfig.Deployment | None = None, strength: float = 0.5) -> di
             own = c + ax[2] * w * EYE_BACK - ax[1] * w * EYE_DROP
             eye = own + strength * (shared - own)
             eye = eye + ax[2] * max(0.0, NEAREST_M - float((eye - c) @ ax[2]))
-            out[s] = _window(c, ax, w, eye)
+            out[s] = _window(c, ax, w, fixed(eye, c, ax, w), scale)
         for d in smconfig.destinations(dep):
             if d["id"] in ids and d["id"] not in out and (tv := of.get(d["live"].get("fixture"))) in out:
                 out[d["id"]] = dict(out[tv])
     straight = np.array([0.0, -EYE_DROP, EYE_BACK]) * WIDTH_M
     for s, k in _side_by_side(dep, [s for s in ids if s not in out]).items():
         c = np.array([k * (WIDTH_M + BEZEL_M), 0.0, 0.0])
-        out[s] = _window(c, np.eye(3), WIDTH_M, c * (1 - strength) + straight)
+        out[s] = _window(c, np.eye(3), WIDTH_M, fixed(c * (1 - strength) + straight, c, np.eye(3), WIDTH_M), scale)
     return out
 
 

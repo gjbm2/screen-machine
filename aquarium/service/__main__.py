@@ -15,6 +15,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import math
 import signal
 import sys
 import time
@@ -30,7 +31,7 @@ from .breeze import Breeze
 from .daylight import RAMP_S, Day
 from .hub import Hub, View
 from .link import Link
-from .supervisor import FAILED, IDLE, LIVE, STARTING, EngineProcess, Supervisor
+from .supervisor import FAILED, IDLE, LIVE, OFF, STARTING, EngineProcess, Supervisor
 from .world.runner import WorldRunner
 
 log = logging.getLogger("aquarium")
@@ -39,6 +40,19 @@ TICK_S = 0.25
 STATS_S = 5.0
 STRANGER_S = 2.5            # an engine of another run called this recently: let it end before starting ours
 VIEW_RETRY_S = 5.0
+CHANGE_AFTER_S = 1.5        # another scene is wanted: for this long, since a mode brings its screens one after another
+
+
+class NoDay:
+    """For a scene whose light stays as its level was built."""
+    built: dict = {}
+    sent: dict = {}
+    night = 0.0
+
+    def follow(self, value) -> None: ...
+    def engine(self, built: dict) -> None: ...
+    def step(self, now: float, at_once: bool = False) -> dict: return {}
+    def status(self) -> None: return None
 
 
 class Service:
@@ -46,16 +60,21 @@ class Service:
         self.opts = opts
         self.started = time.monotonic()
         self.hub = Hub(self._ask_key)
+        self.exhibit = config.EXHIBITS[config.DEFAULT]          # the scene being shown, on every screen (one engine, one map)
+        self.hub.exhibit = self.exhibit.name
+        self.another_since: float | None = None                 # when a viewer first wanted another one
+        self.leaving = False                                    # the engine running still shows the scene before this one
         self.link = Link(self)
         self.link.stranger_at = self.started                    # a leftover engine calls within a second or so
         self.proc = EngineProcess(self._command, smconfig.state("logs", "aquarium_engine.log"), on_quit=self._quit,
                                   on_exit=self._exited, priority=opts.priority)
         self.sup = Supervisor(self.proc, self._missing, idle_s=opts.idle_s, start_s=opts.start_s)
         self.world: WorldRunner | None = None
+        self.world_of: str | None = None                        # the scene it is the world of
         self.sent_epoch: int | None = None                      # the roster the engine has
         self.view_size = opts.size                              # what the open views are drawn at
         self.sets: dict[str, tuple] = {}                        # path -> (value, ramp): applied again to every new engine
-        self.day = Day(smconfig.read_data(config.SCENE_DIR / "day.yaml"), smconfig.deployment().location)
+        self.day = self._its_day()
         self.day_run: str | None = None                         # the engine that the day knows
         self.breeze = Breeze()
         self.set_up = False                                     # this engine has the species and the sets
@@ -82,12 +101,13 @@ class Service:
     def _missing(self) -> str | None:
         if time.monotonic() - self.link.stranger_at < STRANGER_S:
             return "making sure no earlier engine is still running"
-        return config.missing(self.opts)
+        return config.missing(self.opts, self.exhibit.name)
 
     def _command(self):
         run = uuid.uuid4().hex[:12]
         self.link.run, self.open, self.set_up, self.sent_epoch, self.stats, self.problems = run, set(), False, None, {}, {}
-        return *config.command(self.opts, run), run
+        self.leaving = False
+        return *config.command(self.opts, run, self.exhibit.name), run
 
     def _quit(self) -> None:
         if self.link.control:
@@ -130,6 +150,8 @@ class Service:
         self.hub.source_down(index)
 
     def video(self, index: int, head: P.Header, au: bytes) -> None:
+        if self.leaving:
+            return
         self.hub.frame(index, head, au)
         was = self.sup.state
         self.sup.video()
@@ -224,16 +246,53 @@ class Service:
                 w, h = size
                 if await self._ask("view_open", view=self.hub.view(s).index, screen=s, w=w, h=h, fps=self.opts.fps,
                                    resolution=self.opts.resolution, bitrate=round(self.opts.bitrate_mbps * 1e6),
-                                   **views.windows(strength=self.opts.eye_strength)[s], timeout=60.0):
+                                   **self._windows()[s], timeout=60.0):
                     self.open.add(s)
                 else:
                     self.sync_after = time.monotonic() + VIEW_RETRY_S
 
+    def _windows(self) -> dict[str, dict]:
+        e = self.exhibit
+        return views.windows(strength=self.opts.eye_strength, scale=e.scale, eye_back=e.eye_back, eye_drop=e.eye_drop)
+
+    # -- which scene
+
+    def _its_day(self):
+        return Day(smconfig.read_data(config.SCENE_DIR / self.exhibit.day), smconfig.deployment().location) if self.exhibit.day else NoDay()
+
+    def _choose(self) -> None:
+        """Follow the viewer who asked last, once that has held for a moment."""
+        want, now = self.hub.wanted(), time.monotonic()
+        if want == self.exhibit.name:
+            self.another_since = None
+            return
+        if self.another_since is None:
+            self.another_since = now
+        if self.sup.state == OFF or now - self.another_since >= CHANGE_AFTER_S:
+            self._change(want)
+
+    def _change(self, name: str) -> None:
+        log.info("the scene changes from %s to %s", self.exhibit.name, name)
+        self.exhibit, self.another_since = config.EXHIBITS[name], None
+        self.hub.exhibit = name
+        self.leaving, self.set_up = self.proc.alive, False      # the old engine is told nothing more
+        self.sets, self.problems, self.day_run, self.said = {}, {}, None, None
+        self.day = self._its_day()
+        mine = [v for view in self.hub.views.values() for v in self.hub.of(view)]
+        for viewer in sorted(mine, key=lambda v: v.asked):      # what they asked of it before it was here
+            self._params(viewer.params)
+        self.hub.tell_all(self._elsewhere(), others=True)
+        self.sup.change(f"changing to {self.exhibit.label or name}")
+        self.sup.set_viewers(self.hub.viewers)
+
+    def _elsewhere(self) -> dict:
+        return {"state": "off", "why": f"another screen is showing {self.exhibit.label or self.exhibit.name}"}
+
     # -- the world
 
-    def _state(self, msg: bytes) -> None:
+    def _state(self, world: WorldRunner, msg: bytes) -> None:
         """A STATE message, 60 a second. The engine gets its roster first, and again whenever the epoch changes."""
-        if not self.set_up or self.link.state is None:
+        if world is not self.world or self.leaving or not self.set_up or self.link.state is None:
             return
         epoch = int.from_bytes(msg[P.HEADER_BYTES - 4:P.HEADER_BYTES], "little")
         if epoch != self.sent_epoch:
@@ -245,15 +304,16 @@ class Service:
         self.link.send_state(msg)
 
     def _world_wanted(self, want: bool) -> None:
-        if want and self.world is None:
-            loop = asyncio.get_running_loop()
-            self.world = WorldRunner(config.built_scene(), self.opts.seed,
-                                     list(views.windows(strength=self.opts.eye_strength).values()), self.day.night)
-            self.world.on_state(lambda msg: loop.call_soon_threadsafe(self._state, msg))
-            self.world.start()
-        elif not want and self.world is not None:
+        if self.world is not None and not (want and self.world_of == self.exhibit.name):
             world, self.world = self.world, None
             self._spawn(asyncio.to_thread(world.stop))
+        if want and self.world is None:
+            loop, e = asyncio.get_running_loop(), self.exhibit
+            world = self.world = WorldRunner(config.built_scene(), self.opts.seed, list(self._windows().values()), self.day.night,
+                                             world=e.world, cast=e.cast, events=e.events)
+            self.world_of = e.name
+            world.on_state(lambda msg: loop.call_soon_threadsafe(self._state, world, msg))
+            world.start()
 
     # -- everything that follows from the supervisor's state
 
@@ -273,6 +333,7 @@ class Service:
     async def run(self, stop: asyncio.Event) -> None:
         next_stats = 0.0
         while not stop.is_set():
+            self._choose()
             self.sup.tick()
             self._follow_day()
             self._follow_breeze()
@@ -310,8 +371,13 @@ class Service:
 
     async def view(self, request: web.Request) -> web.StreamResponse:
         q = request.query
-        if q.get("exhibit", "reef") not in config.EXHIBITS:
-            raise web.HTTPBadRequest(text=f"no exhibit {q['exhibit']!r}: {', '.join(config.EXHIBITS)}\n")
+        exhibit = q.get("exhibit", config.DEFAULT)
+        if exhibit not in config.EXHIBITS:
+            raise web.HTTPBadRequest(text=f"no exhibit {exhibit!r}: {', '.join(config.EXHIBITS)}\n")
+        try:
+            asked = _when(q.get("asked", 0))
+        except ValueError:
+            raise web.HTTPBadRequest(text="asked is a time in seconds\n") from None
         screens = smconfig.live_screens()
         if not screens:
             raise web.HTTPConflict(text="this deployment has no live screen\n")
@@ -319,17 +385,21 @@ class Service:
         screen = q.get("screen") if q.get("screen") in screens else screens[0]
         ws = web.WebSocketResponse(heartbeat=20, compress=False, max_msg_size=1 << 16)
         await ws.prepare(request)
-        view, viewer = self.hub.join(screen)
-        log.info("viewer for %s (%s): %d watching", screen, q.get("screen"), self.hub.viewers)
+        view, viewer = self.hub.join(screen, exhibit, asked)
+        self._choose()
+        log.info("viewer for %s (%s), %s: %d watching", screen, q.get("screen"), exhibit, self.hub.viewers)
         self.sup.set_viewers(self.hub.viewers)
         self.follow()
-        if not viewer.queue:
+        if exhibit != self.exhibit.name:
+            viewer.tell(self._elsewhere() if self.hub.wanted() != exhibit else
+                        {"state": "starting", "why": "another scene is closing", "eta_s": round(self.sup.load_s)})
+        elif not viewer.queue:
             viewer.tell(self.sup.news() or {"state": "starting", "why": "waiting for a key frame", "eta_s": 1})
         pump = asyncio.create_task(viewer.pump(ws))
         try:
             async for msg in ws:
                 if msg.type == WSMsgType.TEXT:
-                    self._viewer_says(view, msg.data)
+                    self._viewer_says(view, viewer, msg.data)
         finally:
             pump.cancel()
             self.hub.leave(view, viewer)
@@ -341,24 +411,37 @@ class Service:
                 await pump
         return ws
 
-    def _viewer_says(self, view: View, text: str) -> None:
+    def _viewer_says(self, view: View, viewer, text: str) -> None:
         try:
             msg = json.loads(text)
             if msg["op"] == "idr":
                 self.hub.want_key(view)
+            elif msg["op"] == "asked":              # it asks for its scene again, or (0) no longer uses it
+                viewer.asked = _when(msg["at"])
             elif msg["op"] == "params":
-                if "daylight" in msg:
-                    self.day.follow(msg["daylight"])
-                if "breeze" in msg:
-                    self.breeze.follow(msg["breeze"])
+                viewer.params = msg
+                if viewer.exhibit == self.exhibit.name:
+                    self._params(msg)
         except (ValueError, KeyError, TypeError, AttributeError) as e:
             log.warning("a viewer sent %.200r: %s", text, e)
 
+    def _params(self, msg: dict) -> None:
+        if "daylight" in msg:
+            try:
+                self.day.follow(msg["daylight"])
+            except (ValueError, TypeError) as e:
+                log.warning("a viewer asked for daylight %.50r: %s", msg["daylight"], e)
+        if "breeze" in msg:
+            try:
+                self.breeze.follow(msg["breeze"])
+            except (ValueError, TypeError) as e:
+                log.warning("a viewer asked for a breeze of %.50r: %s", msg["breeze"], e)
+
     def status(self) -> dict:
         now = time.monotonic()
-        lacking = config.missing(self.opts)
+        lacking = config.missing(self.opts, self.exhibit.name)
         return {
-            "service": "aquarium", "uptime_s": round(now - self.started),
+            "service": "aquarium", "exhibit": self.exhibit.name, "uptime_s": round(now - self.started),
             "engine": {**self.sup.status(), "kind": self.opts.engine, "missing": lacking, "run": self.link.run or None,
                        "pid": self.proc.pid, "stats": self.stats or None, "problems": self.problems or None,
                        "log": str(self.proc.log_file)},
@@ -367,7 +450,7 @@ class Service:
                                  "epoch": v.live.get("epoch"), "live": v.rates(now), "frames": v.frames, "missed": v.missed,
                                  "queued": [x.frames for x in v.viewers], "dropped": [x.dropped for x in v.viewers]}
                       for v in self.hub.views.values()},
-            "world": {**self.world.status(), "scene": str(config.built_scene()), "reef_missing": config.reef_missing()} if self.world else None,
+            "world": {**self.world.status(), "scene": str(config.built_scene()), "reef_missing": config.files_missing(self.exhibit.name)} if self.world else None,
             "states_skipped": self.link.states_skipped,
             "day": self.day.status(), "breeze": self.breeze.status(),
             "sets": {k: v for k, (v, _) in self.sets.items()},
@@ -375,6 +458,13 @@ class Service:
                        "quality": self.opts.quality,
                        "bitrate_mbps": self.opts.bitrate_mbps, "idle_s": self.opts.idle_s},
         }
+
+
+def _when(x) -> float:
+    at = float(x)
+    if not math.isfinite(at):
+        raise ValueError(f"{x!r} is not a time")
+    return at
 
 
 def make_app(svc: Service) -> web.Application:
@@ -385,7 +475,7 @@ def make_app(svc: Service) -> web.Application:
         return web.json_response(svc.status())
 
     async def start(_: web.Request) -> web.Response:
-        if lacking := config.missing(svc.opts):
+        if lacking := config.missing(svc.opts, svc.exhibit.name):
             return web.json_response({"ok": False, "error": lacking}, status=409)
         svc.sup.start()
         svc.follow()

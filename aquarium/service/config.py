@@ -6,14 +6,39 @@ import re
 import runpy
 import subprocess
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 import smconfig
 
+from .views import SCALE
+from .world import EVENTS
+
 REPO = smconfig.REPO_ROOT
 SCENE_DIR = REPO / "aquarium" / "scene"
 PRIORITIES = ("BelowNormal", "Normal", "AboveNormal")
-EXHIBITS = {"reef": "/Game/Aquarium/Reef"}          # exhibit -> the engine's map
+
+
+@dataclass(frozen=True)
+class Exhibit:
+    """One scene: what the engine opens, what lives in it and how it is looked at. One engine draws one at a time."""
+    name: str
+    map: str                                        # the engine's
+    label: str = ""                                 # what a person calls it
+    world: str = "aquarium.service.world.sim:World"         # "module:Class", run in a process of its own (world/runner.py)
+    cast: str = "aquarium.service.world.cast:Cast"
+    events: tuple[str, ...] = ()
+    files: tuple[str, ...] = ()                     # what the world reads from the slot's scene/ (tools/publish.py takes them there)
+    day: str | None = None                          # its hours and their light (aquarium/scene/); None: as the level was built
+    scale: float = 1.0                              # room metres to world metres
+    eye_back: float | None = None                   # room metres from the glass, and below the pane's middle; None: views.py's own
+    eye_drop: float | None = None
+
+
+EXHIBITS = {e.name: e for e in (
+    Exhibit("reef", "/Game/Aquarium/Reef", "the coral reef", events=EVENTS, files=("reef.json", "reef_sdf.npz"), day="day.yaml", scale=SCALE),
+)}
+DEFAULT = "reef"
 
 
 def quality() -> dict[str, dict]:
@@ -91,12 +116,12 @@ def built_scene() -> Path:
     return slot if slot.is_dir() else ws / "scene"
 
 
-def reef_missing() -> list[str]:
-    """The files without which the animals swim in a stand-in reef, not in the one drawn."""
-    return [f for f in ("reef.json", "reef_sdf.npz") if not (built_scene() / f).exists()]
+def files_missing(exhibit: str = DEFAULT) -> list[str]:
+    """The files without which the animals live in a stand-in place, not in the one drawn."""
+    return [f for f in EXHIBITS[exhibit].files if not (built_scene() / f).exists()]
 
 
-def missing(opts: argparse.Namespace, exhibit: str = "reef") -> str | None:
+def missing(opts: argparse.Namespace, exhibit: str = DEFAULT) -> str | None:
     """What the engine needs and does not have, or None when it can start."""
     if opts.engine == "fake":
         return None
@@ -106,13 +131,13 @@ def missing(opts: argparse.Namespace, exhibit: str = "reef") -> str | None:
         return str(e)
     for what, p in (("Unreal", exe), ("the project", proj / "Aquarium.uproject"),
                     ("the built plug-in", proj / "Plugins" / "SMAquarium" / "Binaries" / "Win64" / "UnrealEditor-SMAquarium.dll"),
-                    ("the built scene", proj / "Content" / (EXHIBITS[exhibit].removeprefix("/Game/") + ".umap"))):
+                    ("the built scene", proj / "Content" / (EXHIBITS[exhibit].map.removeprefix("/Game/") + ".umap"))):
         if not p.exists():
             return f"{what} is not there: {p}"
     return None
 
 
-def command(opts: argparse.Namespace, run: str, exhibit: str = "reef") -> tuple[list[str], Path]:
+def command(opts: argparse.Namespace, run: str, exhibit: str = DEFAULT) -> tuple[list[str], Path]:
     """(argv, working directory) that start the engine."""
     link = f"127.0.0.1:{opts.link_port}"
     if opts.engine == "fake":
@@ -120,7 +145,7 @@ def command(opts: argparse.Namespace, run: str, exhibit: str = "reef") -> tuple[
     exe, proj = _paths()
     logs = proj.parents[1] / "logs"
     logs.mkdir(exist_ok=True)
-    args = [str(exe), _win(proj / "Aquarium.uproject"), EXHIBITS[exhibit], "-game", "-RenderOffscreen", "-unattended",
+    args = [str(exe), _win(proj / "Aquarium.uproject"), EXHIBITS[exhibit].map, "-game", "-RenderOffscreen", "-unattended",
             "-nosplash", "-nosound", "-NoVerifyGC", "-NoLiveCoding", "-NoP4", f"-AbsLog={_win(logs / 'aquarium.log')}",
             f"-SMLink={link}", f"-SMRun={run}",
             "-ExecCmds=DisableAllScreenMessages"]             # its red warnings (memory, shaders) would be on the TV
