@@ -10,7 +10,7 @@ group that lives by corals chooses its own from those a window really shows (in 
 colony's coral stands at least 0.4 m inside the picture and a chromis cloud's 0.7 m, so that what frightens them is in the picture too. No place, mouthful or resting spot lies in an anemone
 (`_stung`): those are for its guests. A cloud always has at least two more places than fish. So a new layout needs no change here. Everything about places is worked out then; later there is only a small decision when one animal's time is up.
 
-**Nothing is timed for the viewer** (the owner's rule for every scene, `docs/AQUARIUM_NEW_SCENE.md`). The windows are asked once, at the start: who gets which coral, and which mouthfuls are preferred.
+**Nothing is timed for the viewer** (the owner's rule for every scene, `docs/AQUARIUM_NEW_SCENE.md`). The windows are asked once, at the start, for one thing: which coral a group lives at (as brain.py does for every resident). Nothing an animal decides afterwards knows where the TVs are.
 After that a colony goes in because a hunter that it can see comes nearer than it likes. No director, no turns: how many go in on one pass comes out of where the hunter swims.
 The "startle" event (programme.py), a fright with no cause, no longer picks a cloud that lives by corals.
 
@@ -23,7 +23,11 @@ The "startle" event (programme.py), a fright with no cause, no longer picks a cl
 | parrotfish | from boulder to boulder (massive, brain, encrusting), head down, a run of 2 + Poisson(5.3) bites, sometimes two runs on one | Runs of 6.3 bites: [parrot] in `individual-behaviour.md`. *Chlorurus spilurus* among those that bite massive *Porites*: [huertas], search summary only |
 | moon wrasse | one or two trail a parrotfish for 25 to 80 s and peck where it has fed | GUESS for *T. lunare*. Its relative *T. noronhanum* does it with parrotfish [noronha], search summary only |
 | snappers, sweetlips, grouper | rest under a table coral or an undercut (feature kind `ledge`), most near the edge, nose to the current; they shuffle along now and then; snappers slip a little forward, back or aside every few seconds (GUESS) | [kerry], read. Under the lip at midday: *Lutjanus carponotatus* 96%, *L. russelli* 100%, sweetlips 89%, large grouper 60% (40% deep); *L. gibbus* only 13%. 13.6 large fish to a table, 28 min a stay |
-| grouper | comes out every 2 to 4 minutes, looks one way, then the other, and goes back; a damsel colony next to it dives, at most once in 10 minutes | GUESS |
+| grouper | comes out every 2 to 4 minutes, on the side with most open water, looks one way, then the other, and goes back; a damsel colony next to it dives, at most once in 10 minutes | GUESS |
+| angelfish, bannerfish | go round a coral within their range, 4 to 9 places of the eight round it, stop and look in; the mate comes along; the angelfish picks at sponges, soft and massive corals (2 to 4 pecks), the bannerfish does not | *P. imperator* feeds mostly on sponge [angel], search summary only. The going round: GUESS |
+| dascyllus | one rushes half a metre at a grazer (parrotfish, surgeonfish, wrasse, angelfish, bannerfish) that comes to its coral, and the grazer moves on; a colony no more than once in 4 to 10 minutes | *D. aruanus* highly aggressive to other fish [rush], search summary only. How often: GUESS, kept mild |
+| cleaner wrasses | their station is beside the top of a big massive, brain, finger or fire coral | GUESS which coral; a fixed station is well known |
+| everybody but the clownfish | no goal lies within the tentacles of an anemone (`keep_off`) | clownfish alone live there |
 
 ## Finding a mouthful
 
@@ -40,4 +44,5 @@ the ball they are among the branch tips.
 [hansen] Hansen, Morrell & Ward 2016, Behav Ecol 27:939 (abstract, search summary) | [coates] Coates 1980, Z Tierpsychol 52:347 (abstract, search summary) | [looming] 2026, PLOS One, pone.0346465, read by a summariser | [kerry] Kerry 2015, thesis, James Cook University, chapters 2 and 3, tables 3.1 and 3.2
 https://researchonline.jcu.edu.au/45254/1/45254-kerry-2015-thesis.pdf | [huertas] Huertas et al. 2021 https://pmc.ncbi.nlm.nih.gov/articles/PMC8428567 | [noronha]
 https://www.cambridge.org/core/services/aop-cambridge-core/content/view/S0025315416001041
+[angel] MEPS 672:123, 2021, search summary | [rush] MEPS, article meps13167, search summary
 A search summary also said that moon wrasses at Orpheus Island feed up to three times faster behind parrotfish. The page it seemed to come from says no such thing: don't use it.

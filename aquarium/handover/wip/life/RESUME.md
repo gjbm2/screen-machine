@@ -2,22 +2,21 @@
 
 Nothing of this is live or in `aquarium/service/`; the lead lands it. What and why: `reef-life-draft.md` (becomes `aquarium/handover/reef-life.md`).
 
-**One patch, all six behaviours: `reef-life.patch`**, against the main tree with the big schools in it (24 Dec, 02:08): `patch -p1 < aquarium/handover/wip/life/reef-life.patch`.
+**One patch, all six behaviours: `reef-life.patch`**, against e3a94f510 (24 Dec, 03:22): `patch -p1 < aquarium/handover/wip/life/reef-life.patch`.
 New: `world/features.py`, `tests/test_features.py`, `tests/test_features_more.py`; a few lines each in brain.py, programme.py, sim.py. No compiled loops in it.
 
-Working copy: `/tmp/claude-1000/s/275215689325/scratchpad/life2` (`baseS` = the main tree at 02:08; `treeSM` = that + this patch; `new` = the published scene). `save.sh` there writes the patch and tools here;
+Working copy: `/tmp/claude-1000/s/275215689325/scratchpad/life2` (`baseN` = e3a94f510; `treeN` = that + this patch; `new` = the published scene). `save.sh` there writes the patch and tools here;
 `tools/go.sh <tree> ...` runs Python in one.
 
-## Done / next
-Running since 02:12: `laneT.sh` (feature tests `t_feat.txt`, loops reached `t_loops.txt`, world + night + anemones `t_world.txt`), `laneU.sh` (world + night + anemones without the patch, `t_world_base.txt`).
-- [x] the windows are out of everything an animal decides (owner, 24 Dec: no animal knows where the TVs are): mouthfuls, the grouper's look-out, the corals that angelfish go round.
-  Which coral a group *lives* at is still chosen, at the start, among those a window shows, as brain.py does for all residents. For the lead to judge
-- [x] behaviours 4 to 6 had lost two functions (a crash at the first snapper): put back
-- [ ] tests on the patched tree; drops and before/after numbers again; step time before and after; clips
-- [x] list of possible new animals: `new-animals.md`
+**Where a resident's next place to swim to is chosen** (brain.py with the patch in): `Brain._bout`, ten candidates `to`, kept or not by the lines `ok &= ...`; `w.windows.sees(to, -0.2) | (rng.random(m) < 0.25)` there keeps three quarters
+in a picture, and `a.z_most` is how near the glass. Homes: `terrain.homes(...)` in `Brain.__init__`. Species with corals get theirs in `features.py` first: `settle` (home) and `decide` (next move); `NEAREST_M` = 1.1 m there.
 
-Before the big schools came in, 1 to 3 on HEAD 709db46b1 (superseded, kept for comparison): 8 drops in 10 passes, the shark in the picture at each; world, night, anemone tests 37 passed, 3 failed: the two speed checks
-(PC at load 16) and `test_a_fright_sends_the_shoal_into_the_coral_and_it_comes_back_slowly`, which failed on that HEAD without this too, to the same digit.
+## Checked
+- The windows are out of everything an animal decides (owner, 24 Dec: no animal knows where the TVs are): mouthfuls, the grouper's look-out, the corals that angelfish go round.
+  Which coral a group *lives* at is still chosen, at the start, among those a window shows, as brain.py does for all residents. For the lead to judge.
+- Feature tests 8 of 8, on the big schools tree and on e3a94f510. All compiled loops reached.
+- Drops on e3a94f510, seed 2, 3 passes of the shark: one, 100 chromis, the shark 1.5 m off and in the picture; all in within 3 s, out again after 69 s. With the shark's new routes drops are rarer than before (big schools tree, seed 1: 0 in 5 passes).
+- Clip watched: `clips/right_all.mp4` in the working copy.
 
 ## Found on the way
 - Trevally never came on either reef, and the shark seldom; the big schools patch mends both.

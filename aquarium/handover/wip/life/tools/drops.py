@@ -6,7 +6,7 @@ from aquarium.service.world.brain import DIVE,HIDE,FEED
 v=windows(); w=World(sys.argv[1],int(sys.argv[2]),[v['devtest-l'],v['devtest-r']]); f,b,a=w.features,w.brain,w.animals
 import copy; from aquarium.service.protocol import heading
 panes=[copy.copy(w.windows) for _ in w.windows.sides]
-for q,e in zip(panes,w.windows.sides): q.sides=[e]
+for q,e in zip(panes,w.windows.sides): q.sides=[e]; q._eyes,q._planes=np.array([e[0]]),np.array([e[1]])
 def shown(j,h):
     m=f.side[h]; L=a.L[j]; body=a.pos[j]+np.array([.45,.2,-.1,-.4])[:,None]*L*heading(a.yaw[j],a.pitch[j]); return m>=0 and int(panes[m].shows(body,w.terrain).sum())>=1
 saw={}

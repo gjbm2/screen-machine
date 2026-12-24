@@ -1,5 +1,5 @@
 --- a/aquarium/service/tests/test_features.py	1970-01-01 01:00:00.000000000 +0100
-+++ b/aquarium/service/tests/test_features.py	2026-12-24 02:08:24.460445295 +0000
++++ b/aquarium/service/tests/test_features.py	2026-12-24 03:08:37.480447550 +0000
 @@ -0,0 +1,155 @@
 +"""Animals and their corals: a small made-up reef with corals on it, and the same reef without their sizes."""
 +import json
@@ -157,7 +157,7 @@
 +    assert not f._stung(np.vstack(places), 0.0).any()
 +    assert all((~t).any() for t in w.brain.taken.values())    # a cloud without a free place stops the world
 --- a/aquarium/service/tests/test_features_more.py	1970-01-01 01:00:00.000000000 +0100
-+++ b/aquarium/service/tests/test_features_more.py	2026-12-24 02:08:24.520444105 +0000
++++ b/aquarium/service/tests/test_features_more.py	2026-12-24 03:08:37.480447550 +0000
 @@ -0,0 +1,74 @@
 +"""Animals and their corals, the second part: round a coral, at an intruder, the cleaner's station, anemones left alone."""
 +from types import SimpleNamespace
@@ -233,8 +233,8 @@
 +    assert np.linalg.norm(q - foot[0] - [0, 0.2, 0]) >= 1.2 * 0.25
 +    far = p + [1.5, 0.3, 0]
 +    assert (f.keep_off(fish, far) == far).all()
---- a/aquarium/service/world/brain.py	2026-12-24 02:08:24.300448465 +0000
-+++ b/aquarium/service/world/brain.py	2026-12-24 02:08:24.520444105 +0000
+--- a/aquarium/service/world/brain.py	2026-12-24 03:08:37.240452039 +0000
++++ b/aquarium/service/world/brain.py	2026-12-24 03:08:37.480447550 +0000
 @@ -21,6 +21,7 @@
  class Brain:
      def __init__(self, w):
@@ -337,7 +337,7 @@
      def _flee(self, i, s) -> None:
          w, a, rng = self.w, self.w.animals, self.w.rng
 --- a/aquarium/service/world/features.py	1970-01-01 01:00:00.000000000 +0100
-+++ b/aquarium/service/world/features.py	2026-12-24 02:10:15.598293619 +0000
++++ b/aquarium/service/world/features.py	2026-12-24 03:08:37.480447550 +0000
 @@ -0,0 +1,864 @@
 +"""The corals as places: which animal lives in, feeds on or rests under which colony.
 +
@@ -1203,9 +1203,9 @@
 +def unit(v):
 +    v = np.asarray(v, float)
 +    return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-9)
---- a/aquarium/service/world/programme.py	2026-12-24 02:08:24.300448465 +0000
-+++ b/aquarium/service/world/programme.py	2026-12-24 02:08:24.460445295 +0000
-@@ -163,7 +163,8 @@
+--- a/aquarium/service/world/programme.py	2026-12-24 03:08:37.240452039 +0000
++++ b/aquarium/service/world/programme.py	2026-12-24 03:08:37.480447550 +0000
+@@ -164,7 +164,8 @@
      def _startle(self) -> bool:
          """Something unseen: one shoal dives into the coral, the fright running through it from one end."""
          w, a = self.w, self.w.animals
@@ -1215,8 +1215,8 @@
          k = w.brain.groups[self.rng.choice(big)]
          k = k[a.active[k] & (self.rng.random(len(k)) < 0.9)]
          k = k[~w.night.abed[k]]
---- a/aquarium/service/world/sim.py	2026-12-24 02:08:24.300448465 +0000
-+++ b/aquarium/service/world/sim.py	2026-12-24 02:08:24.460445295 +0000
+--- a/aquarium/service/world/sim.py	2026-12-24 03:08:37.240452039 +0000
++++ b/aquarium/service/world/sim.py	2026-12-24 03:08:37.480447550 +0000
 @@ -20,6 +20,7 @@
  from aquarium.service.world.terrain import Terrain
  from aquarium.service.world.water import Water
