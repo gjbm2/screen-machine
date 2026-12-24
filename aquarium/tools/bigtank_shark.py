@@ -3,7 +3,9 @@ vertex shader can repeat.
 
 Lengths are in body lengths, snout to tail tip; nose -Z, back +Y, right +X. Outlines are measured off photographs, side on: iNaturalist 234346103
 (sand tiger) and 335229677 (blacktip); heads and undersides from 7335551, 144571849, 18322591, 69565528 and Commons "Carcharhinus melanopterus Luc
-Viatour". Widths are read off the front views and are rougher (GUESS to a tenth).
+Viatour". The fins' and tails' edges (EDGES) and the
+sand tiger's back and belly were traced again off the same two, side on and level, over a grid of body lengths (24 Dec, round six), and checked
+against 150516634 (sand tiger) and 229528098 (blacktip). Widths are read off the front views and are rougher (GUESS to a tenth).
 Swimming: Webb and Keyes 1982, Tate 2013, Weihs 1981 (research_notes/Aquarium views/open-water.md, sections 3 and 6).
 """
 from __future__ import annotations
@@ -30,8 +32,11 @@ class Kind:
     up: tuple                                 # the back's height
     down: tuple                               # the belly's depth
     wide: tuple                               # half the width
-    fins: dict                                # name -> (base from, base to, tip, free rear tip, height, hollow of the hind edge)
+    fins: dict                                # name -> (base from, base to, tip, free rear tip, height, 0), out of EDGES: for the swimming and the skin
     pect: tuple                               # paired fins' droop in radians: pectoral, pelvic
+    # The next two are the swimming's figures, as tuned together with SWING and DRAG (bigtank_shark_swim.py). The tail that is drawn is the traced one in
+    # EDGES, and the backbone inside it in INSIDE (the last three rows of `up` and `down` belong to the swimming's tail).
+    # The old blacktip's lower lobe was undersampled at STATIONS: its wake span reads .170 there, the traced tail's .234 (sand tiger .170, .164).
     tail_top: tuple                           # (along, up) points of the tail's upper edge ...
     tail_low: tuple                           # ... and of its lower one, round the lower lobe and the fork
     mouth: tuple                              # middle of the lip, corner, half width, how far it stands open
@@ -41,28 +46,95 @@ class Kind:
     nostril: tuple                            # along, out
 
 
-TS = (0, .12, .25, .38, .50, .65, .80, .92, 1)
+# The fins' edges as traced, body lengths. A fin that stands on the back or hangs from the belly: (along, up) as in the photograph, whose own skin line it
+# starts and ends on (shape() moves it to ours). A paired one: (aft of where it starts, out from its root), its height in the photograph undone for the
+# droop. First the front edge, root to tip; then the hind one, root, round the free rear tip, up to the same tip. A tail: the upper edge from the stalk to the
+# tip, then the lower one, round the lower lobe, up the hind edge, over the notch and round the last lobe to the same tip.
+EDGES = {
+    "sandtiger": {
+        "dorsal": (((.462, .0935), (.480, .1010), (.500, .1140), (.520, .1265), (.533, .1325), (.542, .1352), (.5475, .1345), (.5502, .1305)),
+                   ((.5450, .0675), (.5545, .0660), (.5588, .0672), (.5562, .0740), (.5535, .0830), (.5510, .0940), (.5496, .1040), (.5498, .1150), (.5506, .1240), (.5502, .1305))),
+        "dorsal2": (((.668, .0425), (.680, .0480), (.690, .0555), (.700, .0650), (.713, .0745), (.725, .0810), (.735, .0845), (.7415, .0838), (.7450, .0795)),
+                    ((.7360, .0235), (.7480, .0216), (.7535, .0226), (.7500, .0290), (.7462, .0380), (.7440, .0480), (.7452, .0610), (.7466, .0720), (.7450, .0795))),
+        "anal": (((.706, -.0460), (.716, -.0510), (.730, -.0630), (.745, -.0770), (.758, -.0860), (.7680, -.0904), (.7755, -.0908), (.7802, -.0870)),
+                 ((.7760, -.0310), (.7900, -.0298), (.7958, -.0315), (.7915, -.0410), (.7865, -.0520), (.7825, -.0640), (.7806, -.0760), (.7802, -.0870))),
+        "pectoral": (((0, 0), (.020, .024), (.042, .050), (.064, .076), (.084, .098), (.100, .1125), (.112, .1205), (.121, .1245), (.1285, .1230)),
+                     ((.100, 0), (.113, .002), (.1215, .0070), (.1255, .0140), (.1245, .0220), (.1208, .0350), (.1195, .0500), (.1210, .0680), (.1250, .0870), (.1300, .1040), (.1325, .1140), (.1285, .1230))),
+        "pelvic": (((0, 0), (.020, .018), (.040, .036), (.056, .0495), (.070, .0580), (.080, .0600), (.0880, .0570)),
+                   ((.077, 0), (.091, .001), (.1010, .0030), (.1045, .0070), (.1020, .0140), (.0965, .0250), (.0935, .0360), (.0932, .0470), (.0880, .0570))),
+        "tail": (((.788, .0165), (.800, .0185), (.820, .0290), (.840, .0395), (.870, .0520), (.900, .0660), (.920, .0785), (.945, .0905), (.960, .1010), (.975, .1120), (.986, .1200), (.994, .1238), (1.0, .1215)),
+                 ((.788, -.0295), (.805, -.0278), (.820, -.0320), (.830, -.0410), (.845, -.0530), (.860, -.0660), (.873, -.0735), (.883, -.0757), (.8905, -.0738), (.8932, -.0675), (.8902, -.0550), (.8895, -.0420),
+                  (.8930, -.0280), (.8990, -.0190), (.9130, -.0060), (.9300, .0110), (.9450, .0270), (.9580, .0430), (.9670, .0580), (.9725, .0700), (.9735, .0790), (.9705, .0875), (.9730, .0850), (.9775, .0818),
+                  (.9825, .0835), (.9875, .0900), (.9930, .1000), (.9975, .1120), (1.0, .1215)))},
+    "blacktip": {
+        "dorsal": (((.336, .0925), (.350, .0975), (.370, .1180), (.390, .1410), (.405, .1580), (.415, .1660), (.4245, .1695), (.4345, .1680), (.4415, .1610)),
+                   ((.4560, .0778), (.4700, .0752), (.4752, .0758), (.4640, .0830), (.4520, .0930), (.4440, .1060), (.4418, .1200), (.4425, .1380), (.4436, .1500), (.4415, .1610))),
+        "dorsal2": (((.655, .0345), (.666, .0368), (.680, .0435), (.695, .0500), (.706, .0537), (.7145, .0545), (.7205, .0515), (.7225, .0460)),
+                    ((.7205, .0095), (.7300, .0060), (.7345, .0055), (.7300, .0135), (.7235, .0205), (.7185, .0310), (.7200, .0390), (.7225, .0460))),
+        "anal": (((.655, -.0435), (.668, -.0540), (.680, -.0670), (.690, -.0765), (.700, -.0830), (.7075, -.0855), (.7130, -.0835), (.7145, -.0780)),
+                 ((.7180, -.0438), (.7290, -.0438), (.7338, -.0450), (.7260, -.0478), (.7160, -.0520), (.7095, -.0585), (.7118, -.0680), (.7145, -.0780))),
+        "pectoral": (((0, 0), (.018, .030), (.038, .060), (.058, .085), (.078, .109), (.098, .130), (.113, .1435), (.128, .1530), (.1380, .1575), (.1440, .1580), (.1480, .1550)),
+                     ((.095, 0), (.107, .002), (.1135, .0080), (.1125, .0170), (.1070, .0290), (.1055, .0430), (.1095, .0600), (.1180, .0800), (.1280, .1010), (.1370, .1230), (.1440, .1400), (.1480, .1500), (.1480, .1550))),
+        "pelvic": (((0, 0), (.022, .017), (.040, .031), (.053, .0435), (.060, .0500), (.0655, .0518), (.0695, .0490)),
+                   ((.062, 0), (.076, .001), (.0855, .0025), (.0875, .0060), (.0815, .0120), (.0745, .0190), (.0705, .0300), (.0705, .0410), (.0695, .0490))),
+        "tail": (((.780, -.0098), (.790, -.0085), (.810, -.0020), (.840, .0055), (.870, .0140), (.900, .0270), (.930, .0420), (.950, .0550), (.970, .0730), (.980, .0840), (.988, .0930), (.996, .1000), (1.0, .1005)),
+                 ((.780, -.0485), (.790, -.0550), (.810, -.0730), (.830, -.0940), (.850, -.1130), (.870, -.1300), (.887, -.1410), (.8985, -.1455), (.9042, -.1430), (.9045, -.1350), (.8980, -.1180), (.8880, -.0980),
+                  (.8790, -.0800), (.8757, -.0680), (.8820, -.0550), (.9000, -.0360), (.9200, -.0150), (.9400, .0050), (.9600, .0260), (.9700, .0400), (.9780, .0490), (.9792, .0545), (.9745, .0595), (.9790, .0575),
+                  (.9860, .0600), (.9950, .0660), (1.0, .0750), (1.0015, .0880), (1.0, .1005)))},
+}
+
+
+def _lie(kind):
+    """The tails as ours carry them. The sand tiger's lies lower than in the first photograph, a third of the way to the second's (its tip .12 and .07 of
+    a length over the snout's line), and its lower lobe keeps the depth both show. The blacktip in its photograph lets its stalk hang by .0215.
+    As drawn, area and span: sand tiger .0147 and .169 (the swimming's figures .0136 and .201), blacktip .0160 and .246 (.0135 and .232)."""
+    top, low = (np.array(e, float) for e in EDGES[kind]["tail"])
+    for e in (top, low):
+        if kind == "sandtiger":
+            e[:, 1] -= .13 * (e[:, 0] - .79)
+        else:
+            e[:, 1] += .0215
+    if kind == "sandtiger":
+        low[:, 1] += np.where(low[:, 1] < -.03, .28 * (-.03 - low[:, 1]), 0)
+    return top, low
+
+
+PAIRED = {"sandtiger": {"pectoral": .272, "pelvic": .545}, "blacktip": {"pectoral": .240, "pelvic": .510}}      # where along the body each starts
+
+
+def _fins(kind):
+    """What the swimming and the skin ask of a fin: (base from, base to, tip, free rear tip, height, 0)."""
+    out = {}
+    for name, (front, hind) in EDGES[kind].items():
+        if name == "tail":
+            continue
+        f, h, at = np.array(front), np.array(hind), PAIRED[kind].get(name, 0.0)
+        low = np.abs(h[:, 1] - h[0, 1]) < .35 * np.abs(h[:, 1] - h[0, 1]).max()
+        skin = f[0, 1] + (h[0, 1] - f[0, 1]) * (f[:, 0] - f[0, 0]) / (h[0, 0] - f[0, 0])
+        out[name] = tuple(round(float(v), 4) for v in (at + f[0, 0], at + h[0, 0], at + f[-1, 0], h[low, 0].max() - h[0, 0], np.abs(f[:, 1] - skin).max(), 0))
+    return out
+
+
 KINDS = {
     "sandtiger": Kind(
         2.3, .65, 1 / 2.72, 1.13,
-        (0, .006, .015, .03, .065, .10, .15, .25, .35, .45, .50, .55, .62, .70, .78, .86, .94, 1),
-        (.001, .006, .0095, .0135, .022, .033, .051, .070, .089, .100, .090, .072, .058, .046, .025, .058, .098, .131),
-        (.002, .006, .0085, .0120, .024, .041, .052, .058, .057, .052, .049, .045, .037, .032, .022, -.040, -.088, -.1295),
-        (.003, .013, .0190, .0270, .038, .048, .057, .064, .067, .062, .057, .045, .032, .0215, .0125, .006, .003, .001),
-        {"dorsal": (.465, .545, .552, .018, .072, .012), "dorsal2": (.680, .738, .746, .014, .056, .010),
-         "anal": (.712, .775, .782, .012, .056, .008), "pectoral": (.272, .372, .400, .016, .125, .010), "pelvic": (.540, .612, .606, .030, .062, .004)},
+        (0, .006, .015, .03, .045, .065, .10, .15, .25, .35, .45, .50, .55, .62, .70, .78, .86, .94, 1),
+        (.001, .0040, .0060, .0092, .0128, .0178, .0272, .0420, .0675, .0845, .0915, .0815, .0685, .0510, .0345, .0180, .058, .098, .131),
+        (.002, .0055, .0095, .0165, .0215, .0325, .0430, .0535, .0655, .0630, .0600, .0575, .0555, .0490, .0455, .0285, -.040, -.088, -.1295),
+        (.003, .013, .0190, .0270, .0322, .038, .048, .057, .064, .067, .062, .057, .045, .032, .0215, .0125, .006, .003, .001),
+        _fins("sandtiger"),
         (.55, .75),      # (fourth round) the pectorals held lower, as in the photographs: at 0.40 they were nearly edge-on from the side and read as rods
         ((.785, .024), (.80, .028), (.82, .034), (.838, .042), (.855, .052), (.90, .077), (.95, .104), (.985, .125), (1.0, .133)),
         ((.79, -.022), (.845, -.052), (.890, -.068), (.880, -.035), (.882, -.005), (.915, .028), (.955, .062), (.975, .092), (1.0, .130)),
-        (.046, .104, .041, .0165), (.066, .0115, .0052), (.214, .226, .238, .250, .262), (-.046, .020), (.026, .020)),
+        (.050, .114, .041, .0175), (.066, .0072, .0052), (.217, .231, .245, .259, .271), (-.055, .013), (.031, .021)),
     "blacktip": Kind(
         1.4, .85, .86, 1.1,
         (0, .006, .015, .03, .05, .10, .15, .25, .35, .45, .55, .65, .75, .785, .86, .94, 1),
         (.001, .008, .0130, .0180, .0245, .040, .055, .081, .099, .080, .062, .040, .016, .009, .034, .070, .099),
         (.002, .007, .0110, .0150, .0215, .037, .043, .048, .050, .047, .040, .035, .030, .026, -.018, -.061, -.0975),
         (.003, .018, .0270, .0360, .0430, .053, .060, .066, .067, .059, .042, .0265, .0142, .0102, .0055, .003, .001),
-        {"dorsal": (.340, .428, .444, .030, .098, .016), "dorsal2": (.660, .712, .722, .016, .032, .006),
-         "anal": (.660, .706, .722, .014, .042, .010), "pectoral": (.240, .335, .388, .014, .158, .022), "pelvic": (.512, .560, .572, .016, .044, .006)},
+        # the pelvic plate too is the swimming's as tuned (area .00151; as traced .0023): the mesh takes EDGES
+        {**_fins("blacktip"), "pelvic": (.512, .560, .572, .016, .044, .006)},
         (.58, .80),
         ((.780, .008), (.80, .009), (.815, .012), (.83, .019), (.845, .028), (.885, .046), (.935, .070), (.978, .090), (1.0, .100)),
         ((.780, -.026), (.84, -.082), (.904, -.132), (.876, -.075), (.868, -.038), (.900, .000), (.945, .042), (.975, .068), (1.0, .098)),
@@ -70,15 +142,21 @@ KINDS = {
 }
 
 
+# the body's last three rows (.86, .94, 1) inside the traced tails: the back's height, the belly's depth
+INSIDE = {"sandtiger": ((.0355, .0620, .0925), (-.0150, -.0490, -.0920)), "blacktip": ((.0285, .0640, .1182), (-.0085, -.0530, -.1178))}
+
+
 class Form:
     """The body's surface, before any fin: where it is at a place along it."""
 
     def __init__(self, kind: str):
         k = self.k = KINDS[kind]
-        up, down = PchipInterpolator(k.at, k.up), PchipInterpolator(k.at, k.down)
+        up, down = (PchipInterpolator(k.at, (*rows[:-3], *inside)) for rows, inside in zip((k.up, k.down), INSIDE[kind]))
         self.wide = PchipInterpolator(k.at, k.wide)
         self.mid = lambda s: (up(s) - down(s)) / 2
         self.high = lambda s: np.maximum((up(s) + down(s)) / 2, 4e-4)
+        # the mouth's plan (2 a round bow, more a squarer one) and the shelf behind the opening: the sand tiger's jaw hangs, and its gum shows from the side
+        self.bow, self.shelf = (2.7, .0175) if kind == "sandtiger" else (2.0, 0.0)
 
     @staticmethod
     def square(s):
@@ -99,7 +177,19 @@ class Form:
         """Distance behind the middle of the mouth's opening, and 0..1 inside its width."""
         a, b, wide, _ = self.k.mouth
         q = np.abs(x) / wide
-        return s - (a + (b - a) * q ** 2.0), step(1.06, .90, q)
+        return s - (a + (b - a) * q ** self.bow), step(1.06, .90, q)
+
+    def open(self, x, y, s):
+        """The underside with the mouth in it: a trench, steep under the upper lip and easing out over the lower jaw."""
+        d, on = self.lip(x, s)
+        gap = self.k.mouth[3]
+        on = on * step(-.05, -.25, (y - self.mid(s)) / self.high(s))
+        cut = np.where(d < 0, np.exp(-(np.abs(d) / (gap * .62 + .0008)) ** 3), np.exp(-(np.abs(d) / (gap * 1.05 + .0030)) ** 2)) * on
+        lift = cut
+        if self.shelf:                                                 # behind the opening a sunken shelf of gum as far as the lower lip, which the teeth stand on
+            back = np.exp(-(np.abs(d) / self.shelf) ** 7) * on
+            cut, lift = np.where(d < 0, cut, back), np.where(d < 0, cut, back * np.exp(-(np.abs(d) / (.42 * self.shelf)) ** 2))
+        return x * (1 - 10 * gap * cut), y + 1.1 * gap * lift
 
 
 def step(a, b, x):
@@ -158,21 +248,24 @@ def frayed(u, rng):
     return out + np.interp(u, knots, rng.uniform(0, 1, 72) ** 2) * .017 * step(.12, .75, u)
 
 
-def _fin(spec, blunt, nu=72, nv=34, own=0):
-    """A fin lying flat: (along, out 0..height, half thickness), grid nu out by nv from the front edge to the back. `blunt`: a paddle, not a
-    blade. `own`: another number, another hind edge (the left fin's is not the right one's)."""
-    a, b, tip, rear, high, hollow = spec
-    q = [0, .10, .30, .60, .85, 1]
-    lead = PchipInterpolator([0, .3, .6, .85, .96, 1], [a, a + .36 * (tip - a), a + .66 * (tip - a), a + .87 * (tip - a), a + .965 * (tip - a), tip])
-    full = (.84, .66, .44) if blunt else (.74, .47, .25)               # how much of the base's length is left at three heights
-    chord = PchipInterpolator(q, [b - a, b - a + .35 * rear, (b - a) * full[0] - .4 * hollow, (b - a) * full[1] - .6 * hollow, (b - a) * full[2] - .2 * hollow, .003])
-    u = np.sin(np.linspace(0, np.pi / 2, nu))[:, None]
+def _edge(points, n, t):
+    """A traced edge as a smooth line, at shares t of its own length."""
+    q = np.array(points, float)
+    far = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(q, axis=0).T))])
+    return PchipInterpolator(far / far[-1], q)(t)
+
+
+def _fin(front, hind, rng, nu=72, nv=34, root=.12, tip=.07, fray=.6):
+    """A flat fin between two traced edges: places (.., 2), half its thickness, u (root to tip) and v (front edge to hind edge). In section it is a
+    foil: round and thickest at a third, running out thin behind; `root`, `tip`: its thickness there, as a share of the chord."""
+    t = np.sin(np.linspace(0, np.pi / 2, nu))[:, None]
     v = (1 - np.cos(np.linspace(0, np.pi, nv)))[None] / 2
-    nick = frayed(u, np.random.default_rng([int(abs(a) * 1e4) + int(high * 1e4) + 3, own]))      # the outline's numbers are not changed
-    s0, s1 = lead(u), lead(u) + np.maximum(chord(u) * (1 - nick), .002)
-    s = s0 + (s1 - s0) * v
-    thick = .0062 * (1 - .82 * u) * (np.sqrt(v) * (1 - v) ** .9) / .43 * (b - a) / .075
-    return s, u * high * np.ones_like(v), thick * np.ones_like(s), u * np.ones_like(v), v * np.ones_like(u)
+    f, h = _edge(front, nu, t[:, 0]), _edge(hind, nu, t[:, 0])
+    gone = fray * frayed(t, rng) * step(.5, 1, v) * step(.80, .66, t) * step(.10, .25, t)              # nicks: only in the hind edge, clear of the tips
+    at = f[:, None] + (h - f)[:, None] * (v * (1 - gone))[..., None]
+    chord = np.hypot(*(h - f).T)[:, None]
+    foil = np.sqrt(v) * (1 - v) ** .9 / .43
+    return at, np.maximum(.5 * chord * (root + (tip - root) * t) * foil, 2e-5), t * np.ones_like(v), v * np.ones_like(t)
 
 
 def _sheet(parts, at, normal, thick, colour, u=None, v=None):
@@ -197,47 +290,51 @@ def shape(kind="sandtiger", ns=320, na=26):
         c, e = np.cos(a), np.sin(a)
         x, y = wide * np.sign(c) * np.abs(c) ** (2 / n), mid + high * np.sign(e) * np.abs(e) ** (2 / n)
         flat = np.stack([y if skin == 0 else x, s * np.ones_like(a)], -1)
-        # the mouth: a trench across the underside, steep under the upper lip and easing out over the lower jaw
-        d, on = form.lip(x, s)
-        gap = k.mouth[3]
-        on = on * step(-.05, -.25, (y - mid) / high)
-        cut = np.where(d < 0, np.exp(-(np.abs(d) / (gap * .62 + .0008)) ** 3), np.exp(-(np.abs(d) / (gap * 1.05 + .0030)) ** 2)) * on
-        x = x * (1 - 10 * gap * cut)
-        y = y + 1.1 * gap * cut
+        x, y = form.open(x, y, s)
         # the gills: each slit's hind edge lies over the next
         if skin < 2:
             for i, g in enumerate(k.gills):
                 on, aft = gill(k, i, y)
                 g = g + aft
-                x = x * (1 + (.010 * np.exp(-((s - g + .004) / .004) ** 2) - .022 * np.exp(-((s - g - .0012) / .0016) ** 2)) * on)
+                x = x * (1 + (.006 * np.exp(-((s - g + .004) / .004) ** 2) - .013 * np.exp(-((s - g - .0012) / .0016) ** 2)) * on)
         parts.append((np.stack([x, y, s - PIVOT + 0 * x], -1), _grid(ns, a.shape[1], True), None, flat, skin))
 
     def paint(name, u, v):
         return lambda side: fin_colour(kind, name, u, v, side)
 
-    for name in ("dorsal", "dorsal2", "anal"):
-        z, out, thick, u, v = _fin(k.fins[name], kind == "sandtiger")
+    seed = int(k.metres * 100)
+    for i, name in enumerate(("dorsal", "dorsal2", "anal")):
+        front, hind = (np.array(e, float) for e in EDGES[kind][name])
         way = -1 if name == "anal" else 1
-        root = form.mid(np.minimum(z, .78)) + way * form.high(np.minimum(z, .78)) * .90
-        root = root[:1] * np.ones_like(u)                              # the base follows the body, the rest of the fin with it
-        at = np.stack([0 * z, root + way * out * 1.05, z - PIVOT], -1)
-        _sheet(parts, at, np.array([1.0, 0, 0]), thick, paint(name, u, v), u, v)
+        skin = lambda s: form.mid(s) + way * form.high(s)                                # noqa: E731
+        ends = np.array([front[0], hind[0]])
+        lift = skin(ends[:, 0]) - ends[:, 1]                           # from the photograph's back to ours
+        for e in (front, hind):
+            e[:, 1] += np.interp(e[:, 0], ends[:, 0], lift)
+        at, thick, u, v = _fin(front, hind, np.random.default_rng([seed, i]))
+        out = np.maximum(way * (at[..., 1] - skin(np.minimum(at[..., 0], .80))), 0)
+        tall = out.max()
+        thick = thick + .0045 * np.exp(-out / .006) * np.sqrt(4 * v * (1 - v)) * (1 - u) ** 2                # it grows out of the back, not on it
+        foot = at[:1] - np.array([0, way * .022])                      # and goes on down inside
+        at, thick, u, v, out = (np.concatenate([a, b]) for a, b in ((foot, at), (thick[:1] * 1.4, thick), (u[:1], u), (v[:1], v), (0 * out[:1], out)))
+        _sheet(parts, np.stack([0 * u, at[..., 1], at[..., 0] - PIVOT], -1), np.array([1.0, 0, 0]), thick, paint(name, out / tall, v), u, v)
     for name, droop in zip(("pectoral", "pelvic"), k.pect):
+        start, end, _, _, high, _ = _fins(kind)[name]
         for side in (1, -1):
-            z, out, thick, u, v = _fin(k.fins[name], kind == "sandtiger", 90 if name == "pectoral" else 60, 40, own=side + 1)
-            base = np.clip(z[:1], 0, .78)
+            at, thick, u, v = _fin(*EDGES[kind][name], np.random.default_rng([seed, 10 + len(name), side + 1]), 90 if name == "pectoral" else 60, 40, .13, .08, .15)
+            z, out = start + at[..., 0], at[..., 1]
+            thick = thick + .0040 * np.exp(-out / .008) * np.sqrt(4 * v * (1 - v)) * (1 - u) ** 2
+            z, out, thick, u, v = (np.concatenate([a, b]) for a, b in ((z[:1], z), (out[:1] - .022, out), (thick[:1] * 1.4, thick), (u[:1], u), (v[:1], v)))
+            base = np.clip(start + (end - start) * v[:1], 0, .78)
             x0, y0 = form.wide(base) * (.80 if name == "pectoral" else .52), form.mid(base) - form.high(base) * (.52 if name == "pectoral" else .80)
-            sag = droop + .13 * u ** 2                                     # the outer half bends down a little under its load (GUESS)
+            sag = droop + .13 * np.clip(out / high, 0, 1) ** 2             # the outer half bends down a little under its load (GUESS)
             at = np.stack([side * (x0 + out * np.cos(sag)), y0 - out * np.sin(sag) - .16 * (z - z[:, :1]), z - PIVOT], -1)
             normal = np.stack([side * np.sin(sag), np.cos(sag), 0 * sag], -1)
-            _sheet(parts, at, normal, thick, paint(name, u, v), u, v)
-    t = np.linspace(0, 1, 110)[:, None]
-    v = np.linspace(0, 1, 40)[None]
-    top, low = (np.stack([PchipInterpolator(TS, np.array(q)[:, i])(t) for i in (0, 1)], -1) for q in (k.tail_top, k.tail_low))
-    m = top + (low - top) * (v * (1 - frayed(t, np.random.default_rng([int(k.metres * 100), 9])) * step(.5, 1, v)))[..., None]
-    thick = np.maximum(.0058 * (1 - t) ** .6 * np.sqrt(v) * (1 - v) ** 1.1 * 2.2, 1e-4)
-    _sheet(parts, np.stack([0 * m[..., 0], m[..., 1], m[..., 0] - PIVOT], -1), np.array([1.0, 0, 0]), thick, paint("tail", t * np.ones_like(v), v * np.ones_like(t)),
-           t * np.ones_like(v), v * np.ones_like(t))
+            _sheet(parts, at, normal, thick, paint(name, np.clip(out / high, 0, 1), v), u, v)
+    at, thick, u, v = _fin(*_lie(kind), np.random.default_rng([seed, 9]), 150, 44, .085, .05, .35)
+    thick = thick + .5 * form.wide(np.clip(at[..., 0], 0, 1)) * step(.10, 0, u) * np.sqrt(4 * v * (1 - v))      # the stalk runs out into it
+    _sheet(parts, np.stack([0 * u, at[..., 1], at[..., 0] - PIVOT], -1), np.array([1.0, 0, 0]), thick,
+           lambda side: fin_colour(kind, "tail", u, v, side, at), u, v)
     _eyes(parts, form, kind)
     _teeth(parts, form, kind)
     out = {q: [] for q in ("points", "faces", "colours", "flat", "skin")}
@@ -275,28 +372,31 @@ def _eyes(parts, form, kind):
 
 
 def _teeth(parts, form, kind):
-    """The sand tiger's: long awls in both jaws, uneven, seen with the mouth shut. The blacktip's stay behind its lip and are left out."""
+    """The sand tiger's: slender awls standing in the gum of both jaws, curved back, long in front and small towards the corners, the lower ones showing
+    most (photographs: iNaturalist 150646864, 68481348 and 22460029). The blacktip's stay behind its lip and are left out."""
     if kind != "sandtiger":
         return
     a, b, wide, gap = form.k.mouth
     rng = np.random.default_rng(7)
-    count, long, rows = 30, .0140, (-1, -.72, 1, .72)                       # 3.2 cm awls at the longest (24 Dec: at 2 cm they were white ticks at the glass)
-    ring = np.linspace(0, 2 * np.pi, 7)
-    for row in rows:
-        for q in np.linspace(-.93, .93, count) + rng.normal(0, .010, count):
+    ring = np.linspace(0, 2 * np.pi, 9)
+    # (which jaw, how far behind the lip's middle line, how many, how long): the second row of each jaw stands further in and is shorter
+    deep = form.shelf
+    for jaw, off, count, long in ((-1, -.34 * gap, 19, .0098), (-1, -.12 * gap, 14, .0070), (1, .86 * deep, 19, .0148), (1, .56 * deep, 16, .0102)):
+        for q in np.linspace(-.90, .90, count) + rng.normal(0, .012, count):
+            s = a + (b - a) * abs(q) ** form.bow + off
             x = q * wide
-            s = a + (b - a) * q ** 2 + np.sign(row) * gap * .66 * abs(row)
-            y = form.height(x, s, -1) + (.0030 if row < 0 else .0012)
-            size = long * rng.uniform(.42, 1.15) * (1 - .45 * abs(q) ** 3) * (.75 if abs(row) < 1 else 1)
-            # out of the upper gum down and back; the lower ones up over it
-            way = np.array([.10 * q, -.60, .62]) if row < 0 else np.array([.10 * q, .16, -.95])
-            way = way + rng.normal(0, .18, 3)                          # ragged: no two lean alike
-            r = size * .19
-            u = np.linspace(0, 1, 6)[:, None]
-            taper = r * (1 - u) ** .8 * (1 + 1.3 * np.exp(-u * 9))
-            p = np.array([x, y, s - PIVOT]) + u[..., None] * way * size + np.stack([np.cos(ring) * taper, 0 * ring * taper, np.sin(ring) * taper], -1)
-            c = np.array([.74, .71, .58]) * (1 - .50 * np.exp(-u * 7)) * (1 - .10 * u)        # ivory, stained at the gum
-            parts.append((p, _grid(6, 7), np.repeat(c[:, None], 7, 1), None, -1))
+            x, y = form.open(x, form.height(x, s, -1), s)              # on the mouth's own wall, where the gum is
+            size = long * rng.uniform(.70, 1.12) * (1 - .55 * abs(q) ** 1.6)
+            way = np.array([.10 * q, -1.0, .10]) if jaw < 0 else np.array([.42 * q, 1.0, -(1.25 if off > .7 * deep else .85) * (1 - q * q)])  # out from the gum, which slopes forward
+            way = way + rng.normal(0, .10, 3)
+            u = np.linspace(0, 1, 9)[:, None]
+            taper = size * .088 * (1 - u) ** .75 * (1 + .5 * np.exp(-u * 9))
+            root = np.array([x, y, s - PIVOT]) - way * size * .12      # its foot is inside the gum
+            p = root + u[..., None] * way * size * 1.12 + (u ** 2)[..., None] * np.array([-.22 * q, 0, .30 if jaw < 0 else .30 + .34 * (1 - q * q)]) * size
+            p = p + np.stack([np.cos(ring) * taper, 0 * ring * taper, np.sin(ring) * taper], -1)
+            c = np.array([.78, .75, .64]) * (1 - .10 * u)
+            c = c + (np.array([.50, .33, .31]) - c) * step(.18, .07, u)                    # gum round its foot
+            parts.append((p, _grid(9, 9), np.repeat(c[:, None], 9, 1), None, -1))
 
 
 class SharkSkin:

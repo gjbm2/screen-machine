@@ -100,7 +100,7 @@ def outward(s, kind):
         n = np.cross(P[f[:, 1]] - P[f[:, 0]], P[f[:, 2]] - P[f[:, 0]])
         mid = P[f].mean(1)
         twin = next((t for t in (q - 1, q + 1) if 0 <= t < count and size[t] == size[q] and size[q] > 500 and skin[first[q]] < 0
-                     and np.abs(pts - P[part == t]).max() < .03), None)
+                     and s["flat"][first[q], 0] >= 1 and np.array_equal(s["flat"][part == q], s["flat"][part == t])), None)
         if skin[first[q]] >= 0:                                         # the body's skin: away from its middle line
             out, what = mid - np.stack([0 * mid[:, 0], form.mid(np.clip(mid[:, 2] + S.PIVOT, 0, 1)), mid[:, 2]], -1), "skin"
         elif twin is not None:                                          # one face of a fin: away from its other face
