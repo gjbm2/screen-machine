@@ -123,6 +123,46 @@ applied after `_move`'s floor and surface limits. The fix to try next: apply the
 - The turtle breathing at the surface is above the picture.
 - The set is bare: flat sand with a hard far edge and a plain back wall.
 
+## Motion by the body only, and the new look (24 Dec, 02:30 to 04:30)
+
+The owner, 24 Dec: the animals' movement was not plausible ("sharks do not 'translate': they ONLY propel from body movements / sail effects and
+currents"), ideally for every animal; and the tank looked flat ("photorealism is more about the rendering and shading than the objects").
+
+**Motion.** `aquarium/service/world/swim.py` is the new core (its header says how it works; sources and measured figures in
+`big-tank-propulsion.md`). An animal is a frame carrying a shape that changes by itself; the water's answer to that shape is where the animal
+goes. Nothing sets a position or a speed.
+- Sharks: `aquarium/tools/bigtank_shark_swim.py`. `SwimShark` keeps the old behaviour's decisions (`think`: a heading and a height) and turns them
+  into three wants (turn, speed, climb) for its `Motor`; `Water` steps all the sharks as one set of bodies and writes back where each now is.
+  Glass, sand and surface are springy walls on the body's pieces. The world's last-resort shove is a wish (`nudge`), not a move.
+- The switch: `bigtank.World(..., propel="body")`, or `"propel": "body"` in the scene file's `tank`. The published scene has neither, so the
+  live tank is on the old motion until the file says otherwise and the lead publishes. `bigtank_film world ... body` films it.
+- What came out, nothing forced: sand tiger at its measured 0.37 Hz swims 0.654 m/s (book 0.65), stride 0.77 lengths (0.79), tail swing 0.184
+  lengths peak to peak (0.18 to 0.20), Strouhal 0.24, the nose swinging about half the tail. Blacktip 0.89 to 0.91 m/s (0.85), stride 0.74 to
+  0.76 (0.72). Asked for a 10 degree climb: on it in 1 to 2 s, no overshoot. Asked 12 deg/s: turns 11.6 to 12.0.
+- What it took: the tail's thrust comes from the whole height its wake leaves from (a swept tail fin's tips are far apart though no slice of it
+  is tall): `span` in `Spine`. The drawn swing was too wide: `SWING` 0.85 and 0.92 of `bigtank_shark.AMP`, sent in the record's `amp`, so no
+  re-export. Pitch is not steady by itself in a shark (no level tail): the tail fin's lean on each stroke holds it (`Motor`), judged by a quick
+  sense of the vertical (a quarter of a second; a whole beat was too slow and the loop swung). The paired fins are fixed wings that hold roll.
+  A heavy shark (blacktip, 2.5% of its weight in water) rides 2.7 degrees nose up and never swims slower than half its cruise.
+- Mantas: `aquarium/tools/bigtank_manta_swim.py` (wings as lifting plates on the same core; the drawn stroke swims as drawn). Not in the world
+  yet: `aquarium/handover/wip/manta-swim/RESUME.md`. It cannot yet bank steeply.
+- Turtle: `aquarium/tools/bigtank_turtle_swim.py`, in progress.
+- Cost, on a machine at load 30: the world's step went from 2.4 ms to 6.3 ms (median) with the three sharks on the core. It is call-count
+  bound (about 150 small numpy calls a step whatever the number of fish), so a school costs little more; compile it if it has to come down.
+- Not done: the arch of the spine and the roll are not drawn (the record has no room; small); the tests in `test_bigtank.py` run the old motion.
+
+**Look.** Committed e0afbb37c; target numbers and the reference photographs' measures in `big-tank-rendering.md`; measuring tool
+`aquarium/tools/bigtank_look.py`. Spot-lit front pools with a weak flood behind, the water's light falling with depth, an unlit back wall that
+fades into blue at 20 m, the surface 16% of the picture's height (it was 5%), caustics at a quarter of their strength. Range 3.2 to 5.3 stops
+(was 1.7). Before and after: `C:\Users\Greg\Pictures\Big tank\Look - before and now.jpg`. Not yet published. Round two (shafts, particles in
+the water, the last of the range) is in hand.
+
+**More fish.** The trevally's model is built and in the project (`bigtank_jack*.py`, `SM_BigTankJack`); its school's behaviour is being written
+(`aquarium/service/world/bigtank_school.py`). No scene row yet.
+
+**Scene change.** The quick change (the engine opens the other level itself) is written as a patch for the reef's lead, uncompiled:
+`aquarium/handover/wip/quick-change/` (127515f64).
+
 ## Open
 
 1. **Models:** Digital Life's manta `73e539c7ac5940e5aad4c58257df9725`, green turtle `c90a930f8b2a4cc8bc516742a0df01d9`, bronze whaler `0dcb30735efc4472a68bc4ae4f6b9ed8`, whale shark

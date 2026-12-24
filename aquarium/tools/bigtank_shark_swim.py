@@ -176,3 +176,6 @@ class Water:
                 fwd = motor.fwd[j]                  # where it is heading, the beat's swing evened out: what it steers by
                 s.yaw, s.pitch, s.bank, s.w = float(np.arctan2(fwd[0], -fwd[2])), float(motor.pitch[j]), float(-motor.roll[j]), float(motor.yawing[j])
                 s.speed, s.phase, s.bend, s.amp = float(max(motor.u[j], .05)), float(sp.phase[j]), float(sp.bend[j]), float(SWING[s.kind] * sp.amp[j])
+
+
+SwimShark.Water = Water

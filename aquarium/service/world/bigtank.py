@@ -140,11 +140,11 @@ class World:
             self.kind.append(s)
             self.place.append(k)
             self.next[slot] = self.rng.uniform(0, s["act"]["gap_s"][1])     # it begins somewhere in the middle of its day
-        self.water = None
-        swimmers = [a for a in self.animals if getattr(a, "in_water", False)]
-        if swimmers:
-            from aquarium.tools import bigtank_shark_swim as SS
-            self.water = SS.Water(swimmers, self.tank, seed)
+        # those that move only by their bodies: each kind of body has its own water (its class's `Water(animals, tank, seed)`, with `step(dt)`),
+        # which answers each step with where its animals now are
+        self.waters = []
+        for make in dict.fromkeys(type(a).Water for a in self.animals if getattr(a, "in_water", False)):
+            self.waters.append(make([a for a in self.animals if getattr(a, "in_water", False) and type(a).Water is make], self.tank, seed))
         self.home = [a.level for a in self.animals]
         self.habit = [[a.shift, a.back, a.ring, a.level] for a in self.animals]
         for _ in range(30):
@@ -316,8 +316,8 @@ class World:
                 low = a.pos[1] - flat - (down if a.A[1, 1] > 0 else up) * abs(a.A[1, 1])
                 high = a.pos[1] + flat + (up if a.A[1, 1] > 0 else down) * abs(a.A[1, 1])
                 a.pos[1] += np.clip(floor - low, 0, .6 * DT) - np.clip(high - surface, 0, .6 * DT)
-        if self.water:
-            self.water.step(DT)
+        for water in self.waters:
+            water.step(DT)
 
     def _apart(self) -> None:
         """The last resort, six times a second: two whose skins are within 60 cm all the same. The one of lower rank is eased away
