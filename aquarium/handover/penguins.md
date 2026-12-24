@@ -79,7 +79,7 @@ One kind of animal. Numbers are from the research note unless marked "film".
 | Habit or urge | Numbers | Reacts to |
 |---|---|---|
 | Being in the water at all | A quarter of the day (24.6 % at one UK park). Almost none at night: 28 swims in 63 nights at one zoo | Light, the others, the feed |
-| Floating at the surface | The everyday state in the water. Paddles with the feet, wings held out as keels, head under to look down, preens on one side | Others near it; things floating |
+| Floating at the surface | The everyday state in the water. Paddles with the feet, one wing hanging as a keel and the other laid back along the water line (film, 0:49 to 0:51), head under to look down, preens on one side | Others near it; things floating |
 | Diving and flying | Speed 0.8 to 2.1 m/s. Beat 1.4 to 2.5 a second in the measured data; about 3 a second in the film's dive | Its own urge; a neighbour passing |
 | Gliding | Whole seconds with no beat, wings back (film, 0:56). Slow birds glide more; above 1.25 m/s they beat steadily | |
 | Floating up | Always, when it stops beating. It never hangs still in mid water | |
@@ -98,44 +98,39 @@ In the film's 16 seconds four birds came within a metre of the glass. That was a
 
 ## The layout, and what each window sees
 
-Tool: `aquarium/tools/penguins_sketch.py`. It sends rays from the room's eye through each real TV, down the bore, bends them at the dome and follows them through
-the pool. The windows and the eye come from the room's record (`bigtank_tank.panes()`, life size). The layout's numbers are constants in the tool for now.
-Picture: `<workspace>/review/penguins-1-film/layout.jpg`.
+**Redone 24 Dec, 09:40, for the owner's viewpoint** ("standing in front of the screen", not the room's centre). `<workspace>/review/penguins-1-film/layout.jpg` shows the old one.
+
+Tool: `aquarium/tools/penguins_sketch.py`. It sends rays from the eye of somebody standing in front of each TV, down the bore, bends them at the dome and follows them
+through the pool. The window is `aquarium/service/panes.py`'s: `panes.panes(scale=1.0, eye_back=1.5, eye_drop=0.065, strength=0.0)`, the numbers written once at the top of
+the tool until the scene has a file. Picture: `<workspace>/assets/penguins/motion/layout-standing-eye.jpg`.
 
 **One pool, two windows.**
 
 | | |
 |---|---|
 | Opening | 1.10 m across at the TV's surface. Its top is 3 cm below the top of the TV. The TV's bottom edge cuts off the lowest 18 % |
-| Rim | The bore is 22 cm deep and narrows to glass 1.00 m across. The glass is set 30 % of the way towards the room's middle, so the near rim is not a hairline |
+| Rim | The bore is 22 cm deep and narrows to glass 1.00 m across. Seen straight on, it is even all round |
 | Dome | Height 0.66 of the glass's radius (33 cm) |
 | Pool | 14 m from the near wall to the far one. Surface 0.80 m above the glass's middle. Floor 0.60 m below it at the wall and 1.05 m below it 4.5 m out, then climbing to a far bank from 6.5 m |
-| Left window (south TV) | The foot of the beach: the floor climbs to the left and leaves the water 7 m left of the window. A slim rock stack through the surface in its left third, a boulder, two low rocks in the haze |
-| Right window (north TV) | The deep end: a hollow, a dark floor grille 4 to 5 m out, the inlet pipe, a rock stack through the surface near its right edge, a bank beyond |
+| Left window (south TV) | The foot of the beach. A slim rock stack through the surface in its left third, a boulder at its foot, a low far rock right of the middle |
+| Right window (north TV) | The deep end: a dark floor grille 4 to 5 m out, the inlet pipe, a broader stack further off in its right third, the same low far rock left of the middle |
 
 Measured (480 px a window, no bird in the picture):
 
 | Share of the whole picture | Left TV | Right TV |
 |---|---|---|
 | Dark rock wall | 45.8 % | 45.8 % |
-| Pale rim (with the glass's bright edge) | 16.3 % | 16.7 % |
-| Floor within 9 m | 14.0 % | 11.6 % |
-| Water surface from below, within 9 m | 13.5 % | 13.6 % |
-| Set: rocks, grille, pipe | 6.4 % | 7.1 % |
-| Open water (anything beyond 9 m) | 4.0 % | 5.3 % |
-| All that is through the glass | 37.9 % | 37.6 % |
+| Pale rim (with the glass's bright edge) | 19.8 % | 19.8 % |
+| Floor within 9 m | 14 % | 13 % |
+| Water surface from below, within 9 m | 12.5 % | 13 % |
+| Set: rocks, grille, pipe | 4 to 5 % | 5 % |
+| Open water (anything beyond 9 m) | 3 % | 3 % |
+| All that is through the glass | 34.4 % | 34.4 % |
 
-Of what is through the glass: floor 37 % and 31 %, surface 36 % and 36 %, set 17 % and 19 %, open water 11 % and 14 %.
-A bird-sized grey body 1 m out covers 2 % of the picture.
-
-What the tool showed that the notes did not:
-- **The two views fan apart.** The room's eye is 0.9 to 1.1 m to one side of each TV. The left window sees 38 degrees to the left and 19 to the right; the
-  right window 13 to the left and 40 to the right. Nothing within 14 m is in both. So a bird leaving one window is gone for 2 m or more before the other can show it.
-  Each window's rocks had to be put inside its own fan; an island between the windows was seen by neither.
-- **The rim is uneven by itself,** wide on the outer side and narrow towards the room's middle. That reads as a hole in a thick wall, from where people stand.
-- At 30 cm deep the rim took 21 % of the picture and the water 33 %. At 22 cm: 16 % and 38 %, the research note's frame.
-- It looks 28 degrees up and 25 down. A floor grille nearer than 3 m is below the TV's bottom edge.
-- A bird 1 m out is 35 cm long on the TV: the research note's sum, confirmed by the rays.
+- Each window looks 31 degrees to either side, 30 up and 26 down. From 3.3 m out the two share some of the pool, so a far bird can be in both at once, as in a real pool.
+- A bird 1 m out is 30 cm long on the TV (it was 35 cm from the room's centre). A bird that passes the dome itself is two to three times that.
+- A floor grille nearer than 3 m is below the TV's bottom edge.
+- At 30 cm deep the rim takes much more of the picture: the bore stays at 22 cm.
 
 Judged by eye: both windows read as a hole in a wall with water behind, and neither repeats the other. The rocks are plain ellipsoids and look it.
 The grey picture cannot say whether nearly half a TV of dark rock reads as rock on the real panel: that is the first Unreal test.
@@ -156,7 +151,7 @@ No open photograph of London's porthole itself was found: for its rim and rock t
   The two wings differ in every turn, and fold back in a glide, so one stroke phase cannot carry them.
 - **Air.** One number a bird for how much air its coat holds (the silver back), in a spare byte. Bubbles and splashes as events in the water, not attached to the bird.
 - **A band and a seed** for each bird (a coloured flipper band, markings that differ): fixed, two bytes.
-- **Its own eye and scale** in the scene switch: life size, and the eye from the room.
+- **Its own eye and scale** in the scene switch: life size; `eye_back: 1.5`, `eye_drop: 0.065`, `eye_strength: 0` in its record.
 - **The count of what each TV sees** (the big tank's tool, made common).
 - **Light on the floor** from the reef's patterns, with shorter waves. Soft shadows of low birds on the floor.
 - **The dome's bend** in Unreal is this view's own risk (research note, section 7). The rim and rock as a still layer are this view's own.
@@ -167,18 +162,11 @@ No open photograph of London's porthole itself was found: for its rim and rock t
 |---|---|---|
 | How round the dome is | The shallower one (0.66): looks 28 degrees up and 25 down; a bird 1 m out is 35 cm long | A full hemisphere, `--bulge 1.0` (measured with the 0.90 m ring): 44 degrees up and down, bird 33 cm. Flat glass, `--bulge 0`: bird 47 cm, but only 7 degrees up and down, so 40 to 49 % of the glass is plain far water and the near floor and surface are gone |
 | How big the ring | 1.10 m, lowest part cut off: water 38 % of the picture, rock 46 % | The whole circle at 0.90 m, `--ring 0.9`: water 24 %, rock 58 %. Also 1.20 |
-| The rim from where people stand, or from straight on | From where people stand: uneven, wide on the outer side | An even ring: `LEAN = 1` in the tool |
+| The rim from where people stand, or from straight on | **Settled by the owner, 24 Dec:** somebody standing in front of each TV; the rim is even all round | |
 | Sun or cloud | Sun, as in the film: the moving net of light is what makes an empty window alive | Bright cloud, as in the owner's picture. Only the light changes |
 | Evening | The pool's clock shifted, so its afternoon falls in the owner's evening | An honest, nearly empty night. One number in the scene's file |
 | How many birds | 28, so that the windows are rarely empty | Fewer. One number |
 
-## Next: Run 2
+## Next
 
-1. **The roughest model of the one thing that matters, in one file** (`aquarium/tools/penguins_bird.py`): a rigid spindle with two hinged flat blades and trailing feet,
-   moved by buoyancy, drag and a push from each half stroke; bursts and coasts; floats up when it stops. Draw it grey through this tool's rays, 1 m out.
-2. Lay nine of its moments beside the film's dive (0:43 to 0:45) and close pass (0:56 to 0:58). If the kind of motion is wrong, change the model, not its numbers.
-3. Add what the film shows beside the beat: the glide with wings folded back, the curl turn, the hull at the surface with its double.
-4. The scene's file of habits (the table above) and a count of what each TV sees for 28 birds, by stepping the world without drawing.
-5. **A 20-second grey clip through both windows,** found in a long run by stepping, not arranged. Card 2.
-6. By 11:00: tell the reef's lead the 16 numbers and the air byte, as a patch on the plug-in round.
-7. Have the first Unreal test ready offline: the empty window with three rings and two domes. This tool's flags draw the grey versions now.
+The motion stage of Run 2 is `aquarium/handover/wip/penguins/motion.md`: the model (`aquarium/tools/penguins_motion.py`), how to run it, what is still wrong, and what comes next.

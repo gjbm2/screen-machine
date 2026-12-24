@@ -66,12 +66,15 @@ Seen in the twelve frames, in a strip at five frames a second (0:22 to 0:26.8), 
   - Any attitude: head on, tilted, head down. It does not right itself.
   - **Leads:** the head and mouth. The lure rod is stiff and rides with the head; the dot does not swing.
   - **Lags and flutters:** the fin rays. The back fin opens like a fan between 0:22.9 and 0:24.3 and half closes again. Side fins stick out like small ears and scull.
-  - Nothing keeps time. There is no beat to animate.
+  - ~~Nothing keeps time.~~ Wrong: the rear beats steadily, about once a second (see "What kind of thing the hero is").
 - **What changes as it arrives is the light on it, not how it moves.** Far: a smudge. Then the dot. Then colour and teeth, only close to the lamps.
 
 **What kind of thing the hero is**
-A dark, nearly weightless bag hanging in still water, nudged and turned by small fans. Not "a fish that swims in".
-So the model is a rigid body with a slow slide and a slow free turn, plus fans that open and close. The hard part is not the motion. It is how a dark body reads as it crosses our light: a shape darker than the glow behind it, then one white dot, then colour.
+(Corrected 24 Dec, 09:40, from both films cut at ten frames a second; the first reading, "nothing keeps time", came from strips too coarse to show it.)
+A dark, nearly weightless ball that hardly moves, pushed slowly along by its rear, which never stops: a limp wave runs out along the tapering stalk,
+the back fan and the tail fan, one beat in 1.1 s (seadevil, 9 cm) or about 0.7 s (dreamer), snaking in an S. The stalk swings 20 to 40 degrees each
+way, the soft tips more. It makes about a tenth of its length a second. The side fins flutter at about the same pace. Mostly head down, any attitude;
+the whole fish turns at 8 to 15 degrees a second. The hard part besides: how a dark body reads as it crosses our light.
 
 ## What each animal does all day
 

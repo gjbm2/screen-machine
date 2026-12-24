@@ -1,4 +1,4 @@
-"""The deep sea's one thing that matters, moving: an anglerfish (a football-fish, Himantolophus, 45 cm) that hangs in still water and is moved
+"""The deep sea's one thing that matters, moving: an anglerfish (a football-fish, Himantolophus, 42 cm and its tail fan) that hangs in still water and is moved
 and turned only by its own small fans, as a grey clip through both real TVs. Run 2 of the aquarium day (aquarium/handover/deep-sea.md;
 this stage's note: aquarium/handover/wip/deep-sea/motion.md).
 
@@ -15,26 +15,26 @@ this stage's note: aquarium/handover/wip/deep-sea/motion.md).
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.deep_sea_motion card NAME                   # a filmed clip and its sheets into the review card's folder
 Everything it writes goes to <workspace>/assets/deep-sea/motion/ (never the repo).
 
-What kind of thing it is (the note, from the film): a dark, nearly weightless bag. It does not swim by bending its body. It hangs at any
-attitude, slides a few centimetres a second, turns as a whole at 8 to 15 degrees a second, and its fin rays open and close like fans.
+What kind of thing it is (both MBARI films at ten frames a second): a dark round bag that hardly moves, pushed slowly along by its rear, which
+never stops: a limp wave, one beat in 1 to 2 s, runs out along the tapering stalk, the back fan and the tail fan. It hangs or slides at any
+attitude, mostly head down, and turns as a whole at 8 to 15 degrees a second. The side fins flutter and row at about the same pace.
 
 How it moves here: on the shared physics, aquarium/service/world/swim.py (imported, never copied). Nothing sets where it is or how fast it goes.
 The fish is cut into PER pieces, rewritten each step from the shape it makes:
-- the body: seven stations of a stout bag (its mass, the water it carries, cross-flow and form drag), the rear third bending with the tail;
-- the tail fan: one plate on the bent tail stalk, with a sharp trailing edge. Its rays open on the stroke that is to push and close on the
-  way back, so a slow uneven sweep turns the fish and an even one sculls it forward;
-- the back fan and the belly fan: plates that lean with the tail and open and close by themselves;
-- the two side fins ("small ears"): paddles on the flanks that row: broadside and open on the stroke, feathered and closed on the return, in
-  whatever plane the push is wanted (forward, back, up, down);
+- the body: eight stations (its mass, the water it carries, cross-flow and form drag); the ball is stiff, the rear carries the wave (`line`);
+- the tail fan: two plates on the same wave, the outer one with a sharp trailing edge. A curve added to the wave steers;
+- the back fan and the belly fan: plates on the stalk, whose rays come after it;
+- the two side fins ("small ears"): paddles that row: broadside and open on the stroke, feathered and closed on the return, in whatever plane the
+  push is wanted (forward, back, up, down);
 - the rod and its lure: a thin rod that tips forward in a flick.
-Weight and lift: it weighs a few thousandths of a newton in water (so it sinks about a centimetre a second if it does nothing), and its weight
-sits a tenth of a millimetre toward the snout and belly from its lift: it does not right itself, and left alone it tips slowly head down. That
-offset is a couple through `push` (swim.py has one righting stiffness toward upright for pitch and roll alike: see the note's tool faults).
+It is a few thousandths of a newton lighter than the water (gelatinous; GUESS), so it drifts up slowly when it rests, and its weight sits a
+little toward the snout and belly from its lift, so it comes slowly head down when it does nothing. That offset is a couple through `push`
+(swim.py has one righting stiffness toward upright for pitch and roll alike: see the note's tool faults).
 
-`Reflex`: what the fins do to get what the fish wants (a turn, a way on, not sinking). `Habits`: a few urges with their own clocks that choose
-among the reflexes (turn, scull off, flick the lure, open a fan), and two reactions: water too near the glass ahead, and a solid thing or
-another fish close to its skin (it swings its snout away and sculls off). No urge knows where a TV is. The sphere's gear (the sketch's GEAR)
-and the glass are springy walls on whatever piece reaches them; two fish that touch press each other apart.
+`Reflex`: what the fins do to get what the fish wants (an effort, a turn, a tilt). `Habits`: a few urges with their own clocks that choose among
+the reflexes (scull on or hang, turn, tilt, keep near its own depth, flick the lure, open a fan), and two reactions: water too near the glass
+ahead, and a solid thing or another fish close to its skin. No urge knows where a TV is. The sphere's gear (the sketch's GEAR) and the glass are
+springy walls on whatever piece reaches them; two fish that touch press each other apart.
 
 The picture: the view's grey layout (deep_sea_sketch: the lamps, the haze, the rim, the gear) as the background; the fish lit by the same lamps;
 specks riding the same slow current that carries the fish; the fans drawn as skins the water shows through. Drawn with scene_film's rasteriser and finish; the light is this file's (scene_film's
@@ -60,41 +60,43 @@ FPS, SUB = 30, 1                                    # pictures a second; steps o
 # ------------------------------------------------------------------------------------------------------------------ the body
 # Metres. Body axes: x right, y up, z toward the tail; the origin is where its lift acts. Outline read off the photographs
 # (<workspace>/assets/deep-sea/references/photos_hero.jpg, 1 to 8) and the film: a ball with a big head, a short stalk and a fan.
-LEN, Z0 = .36, -.18                                  # snout to the end of the tail stalk; the tail fan adds .10
-S_AT = np.array([0, .04, .12, .28, .45, .62, .78, .90, 1.0])
-TOP = np.array([.012, .062, .110, .140, .146, .124, .084, .046, .026])       # above the axis
-BOT = np.array([.050, .106, .136, .152, .150, .126, .082, .042, .026])       # below it
-HALF = np.array([.022, .074, .100, .116, .120, .100, .064, .030, .013])      # half the width
-STA = np.array([-.165, -.115, -.06, 0.0, .06, .115, .165])                   # the body's stations
-BEND0, ZJ = .04, .18                                 # the rear bends from here to the stalk's end
-BODY_BEND = .6                                       # how much of the tail's swing the stalk itself makes; the fan's root kinks the rest
+LEN, Z0 = .42, -.18                                  # snout to the end of the tail stalk; the tail fan adds .17
+S_AT = np.array([0, .0343, .1029, .24, .386, .531, .66, .80, 1.0])
+TOP = np.array([.012, .062, .110, .140, .144, .114, .070, .038, .022])       # above the axis
+BOT = np.array([.050, .106, .136, .152, .148, .112, .066, .036, .022])       # below it
+HALF = np.array([.022, .068, .090, .100, .098, .075, .045, .024, .011])      # half the width
+STA = np.array([-.155, -.105, -.05, .005, .06, .115, .165, .215])            # the body's stations
+BEAT, SWING = (.48, .22), (.58, .42)                 # beats a second: at rest, and more at full effort; the wave's angle (radians), the same
+BEND0, ZJ, TIP = -.02, .24, .42                       # the wave starts here, at the ball's back; the stalk's end; past the tail fan's tips
+WAVE = .40                                           # metres: the wave's length, so about three quarters of one lies along the rear (the films' S)
+REACH_JOINT, REACH_TIP = .72, 1.30                   # how much of the wave's angle the stalk's end makes, and the fan's soft tips
+LATE = 1.6                                           # beats that a ray's tip comes after its root, for each metre it stands off the body
 
 AXIAL = .40                   # the water a short fat body carries along itself, as a share of its own mass (an ellipsoid of these axes: about .4)
 ROUND = .50                   # a ball carries less water sideways than a long body of the same section would
 CROSS = 1.0                   # cross-flow drag of the body
-FORM = .38                    # form drag along itself on the frontal area: a rough ball with an open mouth and spines (GUESS)
+FORM = .60                    # form drag along itself on the frontal area: a rough ball with an open mouth and spines (GUESS)
 PLATE = 1.2                   # a fan broadside to its motion
-EDGE = .7                     # the tail fan's trailing-edge pull, as a share of the theory's
+EDGE = .20                    # the tail fan's trailing-edge pull, as a share of the theory's: its rays are limp and curl
 THICK = .004                  # a fan's own thickness, for its mass
 
-TAIL_L, TAIL_ROOT = .135, .03                        # the tail fan's rays; the stalk's stub they stand on
-TAIL_H = (.065, .145)                                # the fan's mean height, closed and open
-TAIL_G = (np.radians(17), np.radians(46))            # its rays' spread, closed and open
-DORSAL = dict(z=(.025, .140), rays=12, long=.135, area=(.0035, .0120), closed=(20, 34), open=(104, 40), side=1.0)
-ANAL = dict(z=(.065, .140), rays=8, long=.098, area=(.0020, .0066), closed=(20, 30), open=(104, 46), side=-1.0)
-PECT_AT = np.array([.106, -.028, .045])              # the right one's root; the left one mirrored
-PECT_OUT = np.array([.76, -.10, .64]) / np.linalg.norm([.76, -.10, .64])     # at rest it sticks out and back
-PECT_L, PECT_AREA, PECT_G = .098, (.0018, .0052), (np.radians(14), np.radians(38))
-ROD_AT, ROD_L, ROD_REST = np.array([0, .112, -.100]), .078, np.radians(24)   # the rod's root; its angle from straight up toward the snout
-LURE = .011
-GAPE = .032                   # half the mouth's opening, lip to lip
+TAIL_L = .175                                        # the tail fan's rays
+TAIL_H = (.050, .105)                                # the fan's mean height, closed and open
+TAIL_G = (np.radians(9), np.radians(27))             # its rays' spread, closed and open
+DORSAL = dict(z=(.050, .185), rays=19, long=.125, area=(.0035, .0110), closed=(20, 30), open=(100, 42), side=1.0)
+ANAL = dict(z=(.095, .190), rays=13, long=.090, area=(.0020, .0060), closed=(20, 28), open=(100, 44), side=-1.0)
+PECT_AT = np.array([.074, -.020, .052])              # the right one's root; the left one mirrored
+PECT_OUT = np.array([.80, .10, .60]) / np.linalg.norm([.80, .10, .60])       # at rest it sticks out and back
+PECT_L, PECT_AREA, PECT_G = .118, (.0020, .0060), (np.radians(16), np.radians(44))
+ROD_AT, ROD_L, ROD_REST = np.array([0, .084, -.150]), .112, np.radians(-42)  # the rod's root, just above the mouth; its angle from straight up toward the snout: it lies back up the brow (the film)
+LURE = .009
+GAPE = .038                   # half the mouth's opening, lip to lip
 
-HEAVY = .0055                 # newtons: weight less lift. It sinks about a centimetre a second when it does nothing (no swim bladder; GUESS)
-TRIM = np.array([0, -.000024, -.000066])             # metres: where its weight acts, from where its lift acts (toward the snout, and a little toward the belly:
-                                                     # both films' fish hang head down, tail fan uppermost)
-
-PER = len(STA) + 6                                   # pieces a fish: body, tail fan, back fan, belly fan, two side fins, rod
-I_TAIL, I_DORSAL, I_ANAL, I_PECT, I_ROD = len(STA), len(STA) + 1, len(STA) + 2, len(STA) + 3, len(STA) + 5
+HEAVY = -.012                 # newtons: weight less lift. A little lighter than the water: it drifts up slowly when it rests (GUESS)
+TRIM = np.array([0, -.000006, -.000016])             # metres: where its weight acts, from where its lift acts: toward the snout, and a little toward the belly
+                                                     # (both films' fish are head down); small enough that its side fins can hold another tilt
+PER = len(STA) + 7                                   # pieces a fish: body, tail fan (inner, outer), back fan, belly fan, two side fins, rod
+I_TAIL, I_DORSAL, I_ANAL, I_PECT, I_ROD = len(STA), len(STA) + 2, len(STA) + 3, len(STA) + 4, len(STA) + 6
 
 
 def prof(a, z):
@@ -121,20 +123,28 @@ def sweep(q, share):
     return x, np.where(out, 1.0, -1.0)
 
 
-_GRID = np.linspace(BEND0, ZJ, 17)
+_GRID = np.linspace(BEND0, TIP, 40)
+_RISE = REACH_JOINT * smooth((_GRID - BEND0) / (ZJ - BEND0)) + (REACH_TIP - REACH_JOINT) * np.clip((_GRID - ZJ) / (TIP - ZJ), 0, 1)
+_CURVE = smooth((_GRID - BEND0) / (ZJ - BEND0))
 
 
-def bend(P, a1):
-    """Body points with the rear bent: the tail stalk swung by BODY_BEND * a1 (to the right for a1 > 0), the middle line's length kept."""
-    P = np.asarray(P, float)
-    beta_g = BODY_BEND * a1 * smooth((_GRID - BEND0) / (ZJ - BEND0))
+def line(amp, bias, q):
+    """The rear's middle line now: its angle along the grid (radians, to the right), and where it is. A wave that starts at the ball and runs
+    out to the fan's tips, `amp` radians strong at beat `q` (0..1), on a curve of `bias` radians. The line's length is kept."""
+    beta = amp * _RISE * np.sin(2 * np.pi * (q - (_GRID - BEND0) / WAVE)) + bias * _CURVE
     step = _GRID[1] - _GRID[0]
-    cx = np.concatenate([[0], np.cumsum((np.sin(beta_g[1:]) + np.sin(beta_g[:-1])) / 2)]) * step
-    cz = BEND0 + np.concatenate([[0], np.cumsum((np.cos(beta_g[1:]) + np.cos(beta_g[:-1])) / 2)]) * step
+    sn, cs = np.sin(beta), np.cos(beta)
+    return beta, np.concatenate([[0], np.cumsum((sn[1:] + sn[:-1]) / 2)]) * step, BEND0 + np.concatenate([[0], np.cumsum((cs[1:] + cs[:-1]) / 2)]) * step
+
+
+def bend(P, how):
+    """Body points with the rear on the middle line `how` (from `line`); and the line's angle at each."""
+    P = np.asarray(P, float)
+    beta_g, cx, cz = how
     z = P[..., 2]
-    zc = np.clip(z, BEND0, ZJ)
+    zc = np.clip(z, BEND0, TIP)
     beta, mx, mz = np.interp(zc, _GRID, beta_g), np.interp(zc, _GRID, cx), np.interp(zc, _GRID, cz)
-    past = z - zc                                                                     # beyond the stalk's end: straight on
+    past = z - zc
     rear = z > BEND0
     x = np.where(rear, mx + P[..., 0] * np.cos(beta) + past * np.sin(beta), P[..., 0])
     zz = np.where(rear, mz - P[..., 0] * np.sin(beta) + past * np.cos(beta), z)
@@ -151,31 +161,43 @@ def _ball(r, nu=8, nv=5):
     return P, np.concatenate([np.stack([a, b, d], -1), np.stack([a, d, c], -1)]).reshape(-1, 3)
 
 
+ALONG = (0.0, .26, .50, .75, 1.0)                    # the points along a ray, root to tip: enough for it to curl
+
+
 def _fan_faces(k, first):
-    """A fan of k rays: roots, points part way along, tips, then the membrane's k - 1 edge points between the tips (shorter: the scallops)."""
-    f = []
+    """A fan of k rays, each a chain of points (ALONG); then the membrane's k - 1 edge points between the tips (shorter: the scallops)."""
+    f, m = [], len(ALONG)
     for i in range(k - 1):
-        r0, r1, m0, m1, t0, t1, e = first + i, first + i + 1, first + k + i, first + k + i + 1, first + 2 * k + i, first + 2 * k + i + 1, first + 3 * k + i
-        f += [[r0, m0, m1], [r0, m1, r1], [m0, t0, e], [m0, e, m1], [m1, e, t1]]
+        for r in range(m - 2):
+            a, b, c, d = first + r * k + i, first + r * k + i + 1, first + (r + 1) * k + i, first + (r + 1) * k + i + 1
+            f += [[a, c, d], [a, d, b]]
+        m0, t0, e = first + (m - 2) * k + i, first + (m - 1) * k + i, first + m * k + i
+        f += [[m0, t0, e], [m0, e, m0 + 1], [m0 + 1, e, t0 + 1]]
     return f
 
 
-def _fan(roots, dirs, lens, normal, bend):
-    """The fan's points. Its rays are soft: their outer part leans `bend` radians out of the fan's plane (toward `normal`), the last rays most."""
+def _fan(roots, dirs, lens, normal, bend, wrist=0.0):
+    """The fan's points. Its rays are soft: they curl over by `bend` radians toward `normal` by their tips, the last rays most.
+    `wrist` 0..1: how far the rays run side by side before they splay (a side fin stands on a short arm)."""
     k = len(roots)
     bend = bend * np.linspace(.7, 1.3, k)
-    mids = roots + dirs * (.5 * lens)[:, None]
-    out = _unit(dirs * np.cos(bend)[:, None] + normal * np.sin(bend)[:, None])
-    tips = mids + out * (.5 * lens)[:, None]
-    edge = (mids[:-1] + mids[1:]) / 2 + _unit(out[:-1] + out[1:]) * (.25 * (lens[:-1] + lens[1:]) * .88)[:, None]
-    return np.concatenate([roots, mids, tips, edge])
+    rows, at = [roots], roots
+    for a, b in zip(ALONG[:-1], ALONG[1:]):
+        mid = (a + b) / 2
+        w = wrist * max(1 - mid / .6, 0)
+        way = _unit(dirs * (1 - w) + dirs.mean(0) * w)
+        way = _unit(way * np.cos(bend * mid * 1.3)[:, None] + normal * np.sin(bend * mid * 1.3)[:, None])
+        at = at + way * ((b - a) * lens)[:, None]
+        rows.append(at)
+    edge = (rows[-1][:-1] + rows[-1][1:]) / 2 * .72 + (rows[-2][:-1] + rows[-2][1:]) / 2 * .28
+    return np.concatenate(rows + [edge])
 
 
 class Shape:
     """The grey fish: its points at rest, its faces, and what each point is (how bright, lit from both sides or not, glowing or not)."""
 
-    NU, NV = 40, 44
-    K_TAIL, K_PECT = 15, 10
+    NU, NV = 60, 60
+    K_TAIL, K_PECT = 19, 17
 
     def __init__(self):
         nu, nv = self.NU, self.NV
@@ -189,7 +211,7 @@ class Shape:
         faces = np.concatenate([np.stack([a, b, d], -1), np.stack([a, d, c], -1)]).reshape(-1, 3).tolist()      # wound so that the skin faces outward
         n0 = nv * nu
         faces += [[n0, (j + 1) % nu, j] for j in range(nu)] + [[n0 + 1, (nv - 1) * nu + j, (nv - 1) * nu + (j + 1) % nu] for j in range(nu)]
-        grey = np.full(len(body), .05)                                                 # a dark skin: in the lamps a little brighter than the water, out of them darker
+        grey = np.full(len(body), .078)                                                # a dark skin: in the lamps a little brighter than the water, out of them darker
         # the mouth: a wide dark gape running down and back from the top of the snout, the lower jaw jutting under it (both films: the jaw and
         # its teeth are what the eye goes to, and they say which way the fish faces)
         line = lambda zz: .046 - 1.10 * (zz + .176)
@@ -197,8 +219,18 @@ class Shape:
         inside = np.stack([0 * body[:, 0], (prof(TOP, body[:, 2]) - prof(BOT, body[:, 2])) / 2, body[:, 2] + .03], 1)
         body[cleft] += (inside[cleft] - body[cleft]) * .36                              # a real gape: the skin is drawn in along it
         grey[cleft] = .004
-        eye = (np.abs(np.abs(body[:, 0]) - prof(HALF, -.105)) < .03) & (np.hypot(body[:, 1] - .062, body[:, 2] + .105) < .012)
-        grey[eye] = .25
+        # a living skin is not an egg: low lumps all over, two bony ridges from the snout back over the eyes, a small dull eye under each
+        rng = np.random.default_rng(12)
+        still = np.clip((.06 - body[:, 2]) / .06, 0, 1) * ~cleft
+        out = body * [1 / .11 ** 2, 1 / .14 ** 2, 0] + [0, 0, 1] * ((body[:, 2:3] + .04) / .16 ** 2)
+        out = _unit(out)
+        lump = sum(np.sin(body @ rng.normal(0, 42, 3) + rng.uniform(0, 6.3)) for _ in range(7)) / 7
+        ridge = np.exp(-((np.abs(body[:, 0]) - .038 - .15 * (body[:, 2] + .15)) / .013) ** 2) * (body[:, 1] > .03) * smooth((-.01 - body[:, 2]) / .06)
+        socket = np.exp(-(((np.abs(body[:, 0]) - .072) / .018) ** 2 + ((body[:, 1] - .070) / .018) ** 2 + ((body[:, 2] + .100) / .022) ** 2))
+        body += out * (.007 * lump * still + .012 * ridge * still - .010 * socket)[:, None]
+        grey *= 1 + .35 * lump * still + .30 * ridge * still - .5 * socket
+        eye = np.hypot(np.abs(body[:, 0]) - .070, np.hypot(body[:, 1] - .066, body[:, 2] + .100)) < .011
+        grey[eye] = .11
         # the teeth: thin pale spikes standing on both lips, leaning in, the middle ones longest
         zs = np.linspace(Z0 + .001, -.068, 300)
         tp, bt, hf = prof(TOP, zs), prof(BOT, zs), prof(HALF, zs)
@@ -227,6 +259,25 @@ class Shape:
                 teeth += [at - along * .0035, at + along * .0035, tip]
         body = np.concatenate([body, np.array(teeth).reshape(-1, 3)])
         grey = np.concatenate([grey, np.full(len(teeth), .34)])
+        # its tubercles: low bony cones scattered over the ball and the stalk (a football-fish has them; the dreamer's outline is notched by them)
+        cones, shade_ = [], []
+        ring_ = body[:nv * nu].reshape(nv, nu, 3)
+        for _ in range(70):
+            a_, b_ = rng.integers(16, nv - 8), rng.integers(0, nu)
+            c0 = ring_[a_, b_]
+            if abs(c0[1] - line(c0[2])) < .06 and c0[2] < -.05:
+                continue
+            axis = _unit(np.cross(ring_[a_ + 1, b_] - ring_[a_ - 1, b_], ring_[a_, (b_ + 1) % nu] - ring_[a_, b_ - 1]))
+            axis = axis if axis @ (c0 - [0, 0, c0[2]]) > 0 else -axis
+            size = rng.uniform(.5, 1.3)
+            e1 = _unit(np.cross(axis, [.3, .2, .9]))
+            e2 = np.cross(axis, e1)
+            base = len(body) + len(cones)
+            cones += [c0 + size * .0075 * (np.cos(w_) * e1 + np.sin(w_) * e2) - axis * .002 for w_ in np.arange(5) * 2 * np.pi / 5] + [c0 + axis * size * .009]
+            shade_ += [.078] * 5 + [.15]
+            faces += [[base + m, base + (m + 1) % 5, base + 5] for m in range(5)]
+        body = np.concatenate([body, np.array(cones)])
+        grey = np.concatenate([grey, np.array(shade_)])
         self.body = body
         parts = [grey]
         self.first = {}
@@ -234,11 +285,12 @@ class Shape:
         for name, k in (("tail", self.K_TAIL), ("dorsal", DORSAL["rays"]), ("anal", ANAL["rays"]), ("right", self.K_PECT), ("left", self.K_PECT)):
             self.first[name] = n
             faces += _fan_faces(k, n)
-            parts.append(np.concatenate([np.full(k, .10), np.full(k, .125), np.full(k, .15), np.full(k - 1, .065)]))       # rays lighter than the skin between
-            n += 4 * k - 1
+            ray = np.arange(k) % 2 == 0                                                # every other line is a ray, pale; between them the skin, dark
+            parts.append(np.concatenate([np.where(ray, .15 + .09 * a, .045 + .015 * a) for a in ALONG] + [np.full(k - 1, .09)]))
+            n += (len(ALONG) + 1) * k - 1
         self.first["rod"] = n                                                          # a thin four-sided rod
         faces += [[n + a, n + (a + 1) % 4, n + 4 + (a + 1) % 4] for a in range(4)] + [[n + a, n + 4 + (a + 1) % 4, n + 4 + a] for a in range(4)]
-        parts.append(np.full(8, .30))                                                  # a pale stalk, as the film's: it is seen, so the lure does not hang in open water
+        parts.append(np.full(8, .16))                                                  # a pale stalk, as the film's: it is seen, so the lure does not hang in open water
         n += 8
         self.ball, bf = _ball(LURE)
         self.first["lure"] = n
@@ -249,7 +301,7 @@ class Shape:
         self.grey = np.concatenate(parts)
         self.thin = np.zeros(n, bool)
         self.thin[len(body):self.first["lure"]] = True                                 # the fans and the rod: lit from both sides
-        self.thin[skin_n:len(body)] = True                                             # and the teeth
+        self.thin[skin_n:skin_n + len(teeth)] = True                                             # and the teeth
         self.glow = np.zeros(n)
         self.glow[self.first["lure"]:] = 1.0
         self.n = n
@@ -271,15 +323,15 @@ class Angler:
         rng = rng or np.random.default_rng(0)
         z2 = np.zeros((n, 2))
         # what the fins are doing: set by the reflexes
-        self.tail_amp, self.tail_skew, self.tail_hz = np.zeros(n), np.zeros(n), np.full(n, .45)      # radians; -1..1 (which way is the quick one); beats a second
+        self.effort, self.curve = np.zeros(n), np.zeros(n)                              # how hard the tail sculls, 0..1; the curve that steers, radians to the right
+        self.own_hz = np.exp(rng.normal(0, .10, n))                                     # each fish's own pace
         self.fan_want = np.full((n, 3), .5)                                             # tail, back, belly: how open, 0..1
         self.pect_push = z2.copy(), z2.copy()                                           # each side fin's wanted push on the body: forward, up (0..1); [:, 0] left, [:, 1] right
         self.rod_dip = np.zeros(n)                                                      # the flick: 0..1
         # where they are
-        self.tail_q, self.a1, self.a2 = rng.uniform(0, 1, n), np.zeros(n), np.zeros(n)
+        self.tail_q, self.amp, self.bias, self.hz = rng.uniform(0, 1, n), np.zeros(n), np.zeros(n), np.full(n, BEAT[0])
         self.fan = np.full((n, 3), .5)
-        self.lean = np.zeros((n, 2))                                                    # back and belly fan, radians to the right
-        self.lean_tip, self.pect_rate = np.zeros((n, 2)), z2.copy()                     # their tips come after; how fast each side fin sweeps
+        self.pect_rate = z2.copy()                                                      # how fast each side fin sweeps
         self.pect_q, self.pect_amp, self.pect_plane = rng.uniform(0, 1, (n, 2)), z2.copy(), z2.copy()
         self.pect_phi, self.pect_psi, self.pect_open = z2.copy(), z2.copy(), np.full((n, 2), .5)
         self.rod = np.zeros(n)
@@ -320,37 +372,29 @@ class Angler:
 
     def shape(self, dt):
         n = self.n
-        # --- the tail: its beat, uneven when it turns; its rays open on the quick sweep and close on the slow one
-        self.tail_q = (self.tail_q + self.tail_hz * dt) % 1.0
-        share = .5 - .24 * self.tail_skew                                               # skew > 0: the sweep to the right is the quick one
-        x, way = sweep(self.tail_q, share)
-        a1 = self.tail_amp * x
-        rate = (a1 - self.a1) / dt if dt else np.zeros(n)
-        self.a1 = a1
-        self.a2 += (np.clip(-.16 * rate, -.45, .45) - self.a2) * min(dt / .08, 1.0) if dt else 0.0      # the fan's soft rays trail the stalk
-        busy = smooth(self.tail_amp / .12)
-        want = np.clip(.9 + .75 * self.tail_skew * way, .2, 1.0) * busy + self.fan_want[:, 0] * (1 - busy)
-        target = np.stack([want, self.fan_want[:, 1], self.fan_want[:, 2]], 1)
-        self.fan += np.clip(target - self.fan, -dt / np.array([.35, 1.2, 1.2]), dt / np.array([.35, 1.2, 1.2]))      # the film's back fan takes 1.4 s to open
-        lean = np.stack([.55 * self.a1 + .25 * self.a2, .45 * self.a1 + .2 * self.a2], 1)
-        self.lean += (lean - self.lean) * (min(dt / .25, 1.0) if dt else 1.0)           # the back and belly fans follow the tail, late
-        self.lean_tip += (self.lean - self.lean_tip) * (min(dt / .7, 1.0) if dt else 1.0)
+        # --- the tail: its wave, quicker and wider with effort; it dies down when the fish rests
+        on = .50 + .50 * smooth(self.effort / .25)                                      # resting, a slow limp ripple still runs: neither film's fish is ever still
+        self.amp += np.clip(on * (SWING[0] + SWING[1] * self.effort) - self.amp, -.30 * dt, .30 * dt)
+        self.hz += (self.own_hz * (BEAT[0] + BEAT[1] * self.effort) - self.hz) * min(dt / 1.5, 1.0)
+        self.tail_q = (self.tail_q + self.hz * dt) % 1.0
+        self.bias += np.clip(self.curve - self.bias, -.25 * dt, .25 * dt)
+        self.fan += np.clip(self.fan_want - self.fan, -dt / 1.2, dt / 1.2)              # the film's back fan takes 1.4 s to open
         # --- the side fins: row in the plane the push is wanted in
         for side in (0, 1):
             fwd, up = self.pect_push[0][:, side], self.pect_push[1][:, side]
-            amp = np.clip(np.hypot(fwd, up), 0, 1) * .62
+            amp = .16 + np.clip(np.hypot(fwd, up), 0, 1) * .50                          # they flutter even when nothing is asked of them (both films)
             self.pect_amp[:, side] += np.clip(amp - self.pect_amp[:, side], -1.2 * dt, 1.2 * dt)
             plane = np.arctan2(up, fwd)
             turn = (plane - self.pect_plane[:, side] + np.pi) % (2 * np.pi) - np.pi
             self.pect_plane[:, side] += np.clip(turn, -3.0 * dt, 3.0 * dt) * (amp > .02)
-            hz = .24 + .55 * self.pect_amp[:, side]                                  # slow: the film's side fins keep no time
+            hz = self.own_hz * (.40 + .45 * self.pect_amp[:, side])                     # about the tail's own pace, each fin on its own
             self.pect_q[:, side] = (self.pect_q[:, side] + hz * dt) % 1.0
         q = self.pect_q
         x, _ = sweep(q, .45)
         self.pect_rate = (self.pect_amp * x - self.pect_phi) / dt if dt else 0 * x
         self.pect_phi = self.pect_amp * x
         feather = smooth((q - .45 + .08) / .16) * (1 - smooth((q - .84) / .16))        # 0 on the stroke, 1 on the way back
-        work = smooth(self.pect_amp / .10)
+        work = smooth((self.pect_amp - .17) / .12)                                       # a flutter pushes nowhere; a row does
         self.pect_psi = np.radians(42) * feather * work                                  # half feathered: it sculls, it does not flip
         self.pect_open += np.clip((1 - .8 * feather) * work + .45 * (1 - work) - self.pect_open, -dt / .12, dt / .12) if dt else 0.0
         # --- the rod
@@ -358,18 +402,20 @@ class Angler:
         # --- the pieces
         r, t, nn, b = (np.zeros((n, PER, 3)) for _ in range(4))
         ns = len(STA)
+        rest = np.stack([0 * STA, self.mid, STA], 1)
+        fans = np.array([[0, 0, ZJ + .30 * TAIL_L], [0, 0, ZJ + .80 * TAIL_L]])
+        b[:] = (0, 1, 0)
         for i in range(n):
-            rest = np.stack([0 * STA, self.mid, STA], 1)
-            r[i, :ns], beta = bend(rest, self.a1[i])
-            t[i, :ns] = np.stack([np.sin(beta), 0 * beta, np.cos(beta)], 1)
-            nn[i, :ns] = np.stack([np.cos(beta), 0 * beta, -np.sin(beta)], 1)
-            b[i, :ns] = (0, 1, 0)
+            how = line(self.amp[i], self.bias[i], self.tail_q[i])
+            pts, beta = bend(np.concatenate([rest, fans]), how)
+            m = ns + 2
+            r[i, :m], t[i, :m], nn[i, :m] = pts, np.stack([np.sin(beta), 0 * beta, np.cos(beta)], 1), np.stack([np.cos(beta), 0 * beta, -np.sin(beta)], 1)
+            for col, cfg, o in ((I_DORSAL, DORSAL, self.fan[i, 1]), (I_ANAL, ANAL, self.fan[i, 2])):
+                zm, off = np.mean(cfg["z"]), cfg["long"] * (.18 + .30 * o)
+                y = cfg["side"] * (float(prof(TOP if cfg["side"] > 0 else BOT, zm)) + off)
+                pt, beta = bend(np.array([[0, y, zm + .03]]), line(self.amp[i], self.bias[i], self.tail_q[i] - LATE * off))      # its middle comes after its root
+                r[i, col], t[i, col], nn[i, col] = pt[0], (np.sin(beta[0]), 0, np.cos(beta[0])), (np.cos(beta[0]), 0, -np.sin(beta[0]))
         f = self._frames()
-        r[:, I_TAIL], t[:, I_TAIL], nn[:, I_TAIL], b[:, I_TAIL] = f["tail_at"] + .07 * f["u2"], f["u2"], f["n2"], (0, 1, 0)
-        for col, key, cfg in ((I_DORSAL, "dorsal", DORSAL), (I_ANAL, "anal", ANAL)):
-            r[:, col], t[:, col] = f[key + "_at"], f["u1"]
-            nn[:, col] = _unit(f[key + "_n"] - (f[key + "_n"] * f["u1"]).sum(1, keepdims=True) * f["u1"])      # square to the bent stalk it stands on
-            b[:, col] = _cross(nn[:, col], t[:, col])
         for side in (0, 1):
             col = I_PECT + side
             r[:, col], t[:, col], nn[:, col], b[:, col] = f["pect_at"][:, side], f["pect_t"][:, side], f["pect_n"][:, side], f["pect_e"][:, side]
@@ -377,7 +423,9 @@ class Angler:
         b[:, I_ROD] = _cross(t[:, I_ROD], nn[:, I_ROD])
         o = self.fan
         h = TAIL_H[0] + o[:, 0] * (TAIL_H[1] - TAIL_H[0])
-        self._plate(I_TAIL, TAIL_L * h, h * 1.25, TAIL_L, EDGE)
+        self._plate(I_TAIL, .5 * TAIL_L * h * .8, h * .8, .5 * TAIL_L, lift=0.0)
+        self._plate(I_TAIL + 1, .5 * TAIL_L * h * 1.2, h * 1.2, .5 * TAIL_L, EDGE, lift=0.0)
+        self.k["sn"][:, I_TAIL + 1] = W.RHO * np.pi / 4 * (h * 1.2) ** 2                # the water its trailing edge leaves behind keeps its sideways momentum
         for j, (col, cfg) in enumerate(((I_DORSAL, DORSAL), (I_ANAL, ANAL))):
             area = cfg["area"][0] + o[:, 1 + j] * (cfg["area"][1] - cfg["area"][0])
             self._plate(col, area, area / .08, .08)
@@ -389,31 +437,15 @@ class Angler:
             getattr(p, name)[at] = parts.reshape(-1, 3)
         for name in W.Pieces.FIELDS:
             getattr(p, name)[at] = self.k[name].ravel()
-        self.pose = {"a1": self.a1.copy(), "a2": self.a2.copy(), "fan": self.fan.copy(), "lean": self.lean.copy(), "phi": self.pect_phi.copy(),
+        self.pose = {"amp": self.amp.copy(), "bias": self.bias.copy(), "q": self.tail_q.copy(), "fan": self.fan.copy(), "phi": self.pect_phi.copy(),
                      "psi": self.pect_psi.copy(), "plane": self.pect_plane.copy(), "open": self.pect_open.copy(), "rod": self.rod.copy(),
-                     "lag": self.lean_tip - self.lean, "prate": np.array(self.pect_rate, float), "wash": self.wash.copy()}
+                     "prate": np.array(self.pect_rate, float), "wash": self.wash.copy()}
 
     def _frames(self, pose=None):
-        """Where each fin is, from the pose: the same sums for the pieces and for the grey fish."""
-        q = pose or {"a1": self.a1, "a2": self.a2, "fan": self.fan, "lean": self.lean, "phi": self.pect_phi, "psi": self.pect_psi,
-                     "plane": self.pect_plane, "open": self.pect_open, "rod": self.rod}
-        a1, a2 = np.atleast_1d(q["a1"]), np.atleast_1d(q["a2"])
-        n = len(a1)
-        zero, one = np.zeros(n), np.ones(n)
-        end = np.stack([bend(np.array([0.0, 0.0, ZJ]), a)[0] for a in a1])              # the stalk's end
-        u1 = np.stack([np.sin(a1), zero, np.cos(a1)], 1)
-        ang = a1 + a2
-        u2, n2 = np.stack([np.sin(ang), zero, np.cos(ang)], 1), np.stack([np.cos(ang), zero, -np.sin(ang)], 1)
-        out = {"end": end, "u1": u1, "u2": u2, "n2": n2, "tail_at": end + TAIL_ROOT * u1}
-        lean, fan = np.atleast_2d(q["lean"]), np.atleast_2d(q["fan"])
-        for j, (key, cfg) in enumerate((("dorsal", DORSAL), ("anal", ANAL))):
-            d, side = lean[:, j], cfg["side"]
-            zm = np.mean(cfg["z"])
-            root = np.stack([bend(np.array([0.0, side * float(prof(TOP if side > 0 else BOT, zm)), zm]), a)[0] for a in a1])
-            up = np.stack([np.sin(d), side * np.cos(d), zero], 1)                       # the way its rays stand, leaning d to the right
-            out[key + "_up"] = up
-            out[key + "_n"] = np.stack([np.cos(d), -side * np.sin(d), zero], 1)
-            out[key + "_at"] = root + up * (cfg["long"] * (.18 + .30 * fan[:, 1 + j]))[:, None] + u1 * .03
+        """Where the side fins and the rod are, from the pose: the same sums for the pieces and for the grey fish."""
+        q = pose or {"phi": self.pect_phi, "psi": self.pect_psi, "plane": self.pect_plane, "rod": self.rod}
+        n = len(np.atleast_1d(q["rod"]))
+        zero, out = np.zeros(n), {}
         phi, psi, plane = np.atleast_2d(q["phi"]), np.atleast_2d(q["psi"]), np.atleast_2d(q["plane"])
         at, e_, t_, n_ = (np.zeros((n, 2, 3)) for _ in range(4))
         for side, sign in ((0, -1.0), (1, 1.0)):
@@ -440,40 +472,46 @@ class Angler:
         q = pose or self.pose
         one = {k: np.asarray(v)[i:i + 1] for k, v in q.items()}
         f = self._frames(one)
-        a1 = float(one["a1"][0])
-        wash = one["wash"][0] if "wash" in one else np.zeros(3)
+        wash = one["wash"][0]
+        amp, bias, beat = float(one["amp"][0]), float(one["bias"][0]), float(one["q"][0])
         S = SHAPE
-        parts = [bend(S.body, a1)[0]]
-        # the tail fan
+        how = line(amp, bias, beat)
+        parts = [bend(S.body, how)[0]]
+        X = np.array([1.0, 0, 0])
+
+        def on(rest, k, late):
+            """A fan's points at rest onto the wave: roots with the body, the rest of each ray later the further out it is."""
+            rows = np.split(rest, [k * (m + 1) for m in range(len(ALONG))])
+            return np.concatenate([bend(p, line(amp, bias, beat - late * share))[0] for p, share in zip(rows, ALONG + (.93,))])
+        # the tail fan: along the wave itself, its upper and lower rays a little late
         k = S.K_TAIL
         spread = TAIL_G[0] + float(one["fan"][0, 0]) * (TAIL_G[1] - TAIL_G[0])
         gam = np.linspace(-spread, spread, k)
-        roots = f["tail_at"][0] - .012 * f["u1"][0] + np.array([0, 1.0, 0]) * np.linspace(-.024, .024, k)[:, None]
-        dirs = np.cos(gam)[:, None] * f["u2"][0] + np.sin(gam)[:, None] * np.array([0, 1.0, 0])
-        parts.append(_fan(roots, dirs, TAIL_L * (.90 + .10 * np.abs(gam / max(spread, 1e-6)) ** 2), f["n2"][0], float(np.clip(1.6 * one["a2"][0] + wash[0], -.8, .8))))
-        for j, (key, cfg) in enumerate((("dorsal", DORSAL), ("anal", ANAL))):
+        roots = np.stack([0 * gam, np.linspace(-.020, .020, k), np.full(k, ZJ - .012)], 1)
+        dirs = np.stack([0 * gam, np.sin(gam), np.cos(gam)], 1)
+        parts.append(on(_fan(roots, dirs, TAIL_L * (.92 + .10 * np.abs(gam / spread) ** 2), X, float(np.clip(.6 * wash[0], -.4, .4))), k, .05))
+        for j, cfg in enumerate((DORSAL, ANAL)):
             k, side, o = cfg["rays"], cfg["side"], float(one["fan"][0, 1 + j])
             z = np.linspace(*cfg["z"], k)
-            base = np.stack([0 * z, side * (prof(TOP if side > 0 else BOT, z) - .006), z], 1)
-            roots = bend(base, a1)[0]
+            roots = np.stack([0 * z, side * (prof(TOP if side > 0 else BOT, z) - .006), z], 1)
             alpha = np.radians(np.linspace(*cfg["closed"], k) * (1 - o) + np.linspace(*cfg["open"], k) * o)
-            dirs = np.cos(alpha)[:, None] * f["u1"][0] + np.sin(alpha)[:, None] * f[key + "_up"][0]
-            parts.append(_fan(roots, dirs, cfg["long"] * np.linspace(1, .66, k), f[key + "_n"][0], float(np.clip(2.2 * one["lag"][0, j] + wash[1 + j], -.8, .8))))
+            dirs = np.stack([0 * z, side * np.sin(alpha), np.cos(alpha)], 1)
+            parts.append(on(_fan(roots, dirs, cfg["long"] * np.linspace(1, .7, k), X, float(np.clip(.6 * wash[1 + j], -.5, .5))), k, LATE * cfg["long"]))
         k = S.K_PECT
         for name, side in (("right", 1), ("left", 0)):
             sign = 1.0 if side else -1.0
             e, t = f["pect_e"][0, side], f["pect_t"][0, side]
             spread = PECT_G[0] + float(one["open"][0, side]) * (PECT_G[1] - PECT_G[0])
             gam = np.linspace(-spread, spread, k)
-            roots = PECT_AT * [sign, 1, 1] + t * np.linspace(-.013, .013, k)[:, None]
+            roots = PECT_AT * [sign, 1, 1] + t * np.linspace(-.010, .010, k)[:, None]
             dirs = np.cos(gam)[:, None] * e + np.sin(gam)[:, None] * t
             trail = -float(np.clip(.22 * one["prate"][0, side], -.6, .6)) * float(np.cos(one["psi"][0, side]))      # the tips trail the stroke
-            parts.append(_fan(roots, dirs, PECT_L * (1 - .16 * (gam / max(spread, 1e-6)) ** 2), f["pect_n"][0, side], trail))
+            parts.append(_fan(roots, dirs, PECT_L * (1 - .16 * (gam / max(spread, 1e-6)) ** 2), f["pect_n"][0, side], trail, wrist=.75))
         rod = f["rod"][0]
         tip = ROD_AT + ROD_L * rod
         a, b = np.array([1.0, 0, 0]), _cross(rod, np.array([1.0, 0, 0]))
         ring = np.array([a, b, -a, -b])
-        parts.append(np.concatenate([ROD_AT + .007 * ring, tip + .005 * ring]))
+        parts.append(np.concatenate([ROD_AT + .0042 * ring, tip + .0028 * ring]))
         parts.append(S.ball + tip + rod * LURE * .6)
         return np.concatenate(parts)
 
@@ -481,19 +519,17 @@ class Angler:
 # ------------------------------------------------------------------------------------------------------------------ reflexes and urges
 
 class Reflex:
-    """What the fish does with its fins to get what it wants. In: `turn` (radians a second about the world's vertical, clockwise seen from
-    above), `go` (m/s through the water, along its snout), `back` (0..1: back-paddle with the side fins). It also keeps itself from sinking and
-    keeps its back from rolling under, with the side fins. It does not hold its pitch: it has no means to, and the film's fish does not.
+    """What the fish does with its fins to get what it wants. In: `go` (0..1: how hard its tail sculls; 0: it hangs), `turn` (radians a second
+    about the world's vertical, clockwise seen from above), `tilt` (radians nose up), `back` (0..1: back-paddle with the side fins). It also
+    keeps its back from rolling under.
 
     How each is done with the body:
-    - turn: by whichever fins can turn it about the vertical as it now hangs. Level, that is the tail: it sweeps quickly toward the side it
-      turns to, its fan open, and comes back slowly, the fan closed: the uneven push swings the tail the other way and the snout round, and
-      the side fins row against each other fore and aft. Hanging head down (as both films' fish do) the vertical is its own long axis, the
-      tail can do nothing about it, and the side fins row against each other up and down. In between, both, each by its share. It acts on the
-      turning it feels, evened out over a sweep, so it also stops a turn, lazily: a slow drift round is left alone.
-    - go: the tail sculls evenly with its fan open (the trailing edge pulls it forward); the side fins row backward. It never brakes: a glide
-      dies away by itself.
-    - not sinking: the side fins row downward when it feels itself sinking faster than it likes, upward when rising.
+    - go: the wave along its rear, wider and quicker with effort. Whatever speed comes of it is the water's answer; it never brakes.
+    - turn: by whichever fins can turn it about the vertical as it now hangs. Level, that is the tail, by a curve added to its wave. Head down
+      (as both films' fish are) the vertical is its own long axis: the side fins row against each other up and down. In between, both, each by
+      its share. It acts on the turning it feels, evened out over a beat, so it also stops a turn, lazily: a slow drift round is left alone.
+    - tilt: the side fins stand behind its middle: rowed up together they put its nose down, rowed down, up. Weakly: it arrives late, or not.
+    - resting, it rows gently against rising or sinking.
     """
 
     LAZY = np.radians(7.0)        # turning it leaves alone when it wants none: a slow free turn runs on
@@ -507,6 +543,7 @@ class Reflex:
         self.itch, self.itch2 = np.zeros((n, 2, 2)), np.zeros((n, 2, 2))                # where that restlessness comes from: noise, evened out twice before a fin follows it
         self.yawing, self.way, self.rise = np.zeros(n), np.zeros(n), np.zeros(n)        # what it feels, evened out
         self.up = np.tile([0.0, 1.0, 0.0], (n, 1))
+        self.tilt, self.pitch, self.nodding = np.full(n, np.radians(-50.0)), np.zeros(n), np.zeros(n)
 
     def sense(self, swim: W.Swim, who, dt, flow=None):
         R, xi = swim.R[who], swim.xi[who]
@@ -514,6 +551,8 @@ class Reflex:
         own = np.einsum("fji,fj->fi", R, xi[:, 3:])                                      # turning about its own axes
         k = min(dt / .4, 1.0)
         self.up = R[:, 1, :]                                                             # the world's up in its own axes: the weight of its ear stones
+        self.pitch = np.arcsin(np.clip(-R[:, 1, 2], -1, 1))
+        self.nodding += (own[:, 0] - self.nodding) * k                                   # nose up, evened out over 0.4 s
         self.yawing += (-(own * self.up).sum(1) - self.yawing) * min(dt / 1.5, 1.0)     # about the vertical, evened out over a sweep of the tail
         self.way += (-np.einsum("fi,fi->f", v, R[:, :, 2]) - self.way) * k
         self.rise += (v[:, 1] - self.rise) * k
@@ -523,36 +562,32 @@ class Reflex:
         want_turn = self.turn - self.yawing
         idle = np.abs(self.turn) < 1e-4
         want_turn = np.where(idle, np.sign(want_turn) * np.maximum(np.abs(want_turn) - self.LAZY, 0.0), want_turn)       # a soft band, no step at its edge
-        want_go = np.where(self.go > 0, np.maximum(self.go - self.way, 0.0), 0.0)
         by_tail, by_fins = want_turn * self.up[:, 1], want_turn * self.up[:, 2]          # the turn's share about its own up, and about its own length
-        amp = np.clip(3.0 * np.abs(by_tail) + 9.0 * want_go, 0, .50)
-        b.tail_amp += np.clip(amp - b.tail_amp, -.25 * dt, .25 * dt)
-        skew = np.clip(by_tail / .07, -1, 1) * (1 - np.clip(9.0 * want_go / .3, 0, .6))
-        b.tail_skew += np.clip(skew - b.tail_skew, -1.5 * dt, 1.5 * dt)
-        b.tail_hz = .26 + .65 * b.tail_amp
+        b.effort += np.clip(self.go - b.effort, -.35 * dt, .35 * dt)
+        b.curve = np.clip(3.0 * by_tail, -.55, .55) * (.25 + .75 * b.effort)
         # the side fins: a push forward and a push up for each, in its own axes
         self.itch += (-self.itch * dt / 2.5) + self.rng.normal(0, 1, self.itch.shape) * .13 * np.sqrt(dt / 2.5 * 2)
         self.itch2 += (self.itch - self.itch2) * min(dt / .45, 1.0)                     # a fin cannot follow noise: what it follows changes smoothly,
         self.fidget += (self.itch2 - self.fidget) * min(dt / .45, 1.0)                  # so its stroke never reverses from one step to the next (no chatter)
-        mine = np.maximum(self.go, 0) * -self.up[:, 2]                                  # the rise or fall its own sculling means (snout down: a dive)
-        drift = self.rise - np.where(mine < 0, np.minimum(np.maximum(self.rise, mine), 0), np.maximum(np.minimum(self.rise, mine), 0))
-        lift = -np.sign(drift) * np.clip((np.abs(drift) - self.SINK) / .010, 0, 1)       # sinking it did not ask for: push up (nothing inside the band, no step at its edge)
-        fwd_all = np.clip(6.0 * want_go, 0, .6) - self.back
+        lift = -np.sign(self.rise) * np.clip((np.abs(self.rise) - self.SINK) / .015, 0, 1) * (1 - np.clip(b.effort / .5, 0, 1))      # resting: against rising or sinking (nothing inside the band)
+        fwd_all = -self.back
+        nod = np.clip(-1.6 * (self.tilt - self.pitch) + 5.0 * self.nodding, -.7, .7)    # the side fins stand behind its middle: up together is nose down
         level = np.clip(1.5 * self.up[:, 0], -.6, .6)                                   # its right side is riding high: the left fin pushes up, the right one down
         for side, sign in ((0, 1.0), (1, -1.0)):                                        # turning right: the left fin drives forward (or up), the right one backs (or down)
-            fwd = fwd_all + sign * np.clip(3.2 * by_tail, -.7, .7) + lift * -self.up[:, 2] + self.fidget[:, side, 0]
-            up = lift * self.up[:, 1] + sign * (np.clip(7.0 * by_fins, -1, 1) + level) + self.fidget[:, side, 1]
+            fwd = fwd_all + sign * np.clip(2.0 * by_tail, -.5, .5) + lift * -self.up[:, 2] + self.fidget[:, side, 0]
+            up = lift * self.up[:, 1] + sign * (np.clip(9.0 * by_fins, -1.2, 1.2) + level) + nod + self.fidget[:, side, 1]
             b.pect_push[0][:, side], b.pect_push[1][:, side] = fwd, up
         b.shape(dt)
 
 
 HABITS = {                        # seconds unless said. Urges come more often than in nature (allowed: docs/AQUARIUM_NEW_SCENE.md), their sizes are the film's
-    "turn_every": 14.0, "turn_rate": (8.0, 15.0), "turn_for": (5.0, 12.0),              # degrees a second
-    "go_every": 45.0, "go_speed": (.02, .05), "go_for": (8.0, 22.0),                   # m/s: the film's fish slides about 2 cm/s
+    "turn_every": 10.0, "turn_rate": (10.0, 24.0), "turn_for": (5.0, 12.0),              # degrees a second
+    "effort": (.40, .90), "scull_for": (25.0, 120.0), "hang_for": (6.0, 16.0),          # it sculls on most of the time, with rests (both films' fish never stop; the 2026 study in the research note has hangs of 12 s and more)
+    "tilt_every": 25.0, "tilt": (-86.0, -45.0), "climb": (0.0, 40.0), "dive": (-80.0, -35.0), "band": .35,      # degrees nose up: any attitude, mostly head down; more than `band` metres from its own depth it picks one that brings it back
     "flick_every": 8.0, "flick_for": (.23, .56),                                       # the lure (a 2026 study of robot film, in the research note)
     "fan_every": 5.0,                                                                  # each fan picks a new opening
     "berth": .30,                                                                      # metres of clear water it wants between its skin and a solid thing
-    "wall": .55,                                                                       # metres of clear water it wants ahead of its snout
+    "wall": .42,                                                                       # metres of clear water it wants ahead of its snout
 }
 
 
@@ -563,9 +598,12 @@ class Habits:
         self.r, self.rng, self.c = reflex, rng, cfg
         n = reflex.b.n
         self.turn_left, self.go_left, self.flick_left, self.flick_for = np.zeros(n), np.zeros(n), np.zeros(n), np.ones(n)
-        reflex.b.fan_want[:] = rng.uniform(.3, 1, (n, 3))
+        self.hang_left = np.where(rng.uniform(0, 1, n) < .2, rng.uniform(*cfg["hang_for"], n), 0.0)
+        self.go_left = rng.uniform(*cfg["scull_for"], n) * rng.uniform(0, 1, n)
+        self.effort = rng.uniform(*cfg["effort"], n)
+        self.home = None                                                                 # its own depth: where it is found
 
-    def step(self, dt, wall_ahead, thing=None, nose=None):
+    def step(self, dt, wall_ahead, thing=None, nose=None, depth=None):
         """`wall_ahead` (n,): metres of water between its snout and a wall along the way it points, or inf."""
         r, c, rng, b = self.r, self.c, self.rng, self.r.b
         n = b.n
@@ -575,11 +613,27 @@ class Habits:
         r.turn = np.where(self.turn_left <= 0, 0.0, r.turn)
         r.turn = np.where(new, np.radians(rng.uniform(*c["turn_rate"], n)) * rng.choice([-1.0, 1.0], n), r.turn)
         self.turn_left = np.where(new, rng.uniform(*c["turn_for"], n), self.turn_left)
-        self.go_left -= dt
-        new = (self.go_left <= 0) & fire(c["go_every"])
-        r.go = np.where(self.go_left <= 0, 0.0, r.go)
-        r.go = np.where(new, rng.uniform(*c["go_speed"], n), r.go)
-        self.go_left = np.where(new, rng.uniform(*c["go_for"], n), self.go_left)
+        # scull on, or hang
+        self.go_left, self.hang_left = self.go_left - dt, self.hang_left - dt
+        rest = (self.go_left <= 0) & (self.hang_left <= 0)
+        self.hang_left = np.where(rest, rng.uniform(*c["hang_for"], n), self.hang_left)
+        self.go_left = np.where(rest, self.hang_left + rng.uniform(*c["scull_for"], n), self.go_left)
+        self.effort = np.where(rest, rng.uniform(*c["effort"], n), self.effort)
+        r.go = np.where(self.hang_left > 0, 0.0, self.effort)
+        # (below: it is lighter than the water, so resting takes it up again)
+        # how it tilts: any way, but one that brings it back when it has left its own depth
+        if self.home is None:
+            self.home = depth.copy()
+            r.tilt = r.pitch.copy()
+        off = depth - self.home
+        far = np.where(np.abs(off) > c["band"], -np.sign(off), 0.0)                      # +1: it wants up
+        wrong = (far * r.tilt < 0) | ((far < 0) & (r.tilt > np.radians(c["dive"][1])))
+        new = fire(c["tilt_every"]) | (wrong & fire(3.0))
+        pick = np.where(far > 0, rng.uniform(*c["climb"], n), np.where(far < 0, rng.uniform(*c["dive"], n), rng.uniform(*c["tilt"], n)))
+        r.tilt = np.where(new, np.radians(pick), r.tilt)
+        up_again = (off < -1.5 * c["band"]) & (self.hang_left <= 0) & fire(6.0)          # well under its own depth: it rests more readily, and rises
+        self.hang_left = np.where(up_again, rng.uniform(*c["hang_for"], n), self.hang_left)
+        self.go_left = np.where(up_again, self.hang_left + rng.uniform(*c["scull_for"], n), self.go_left)
         # a solid thing close by: it swings its snout away from it and sculls off, and does not scull toward it
         if thing is not None:
             gap, way = thing
@@ -593,12 +647,11 @@ class Habits:
             r.turn = np.where(swing, -np.where(side >= 0, 1.0, -1.0) * np.radians(12), r.turn)
             self.turn_left = np.where(swing, np.maximum(self.turn_left, .5), self.turn_left)
             leave = close & (clear > .2)
-            r.go = np.where(close, np.where(leave, np.maximum(r.go, .03), 0.0), r.go)
-            self.go_left = np.where(leave, np.maximum(self.go_left, 1.0), self.go_left)
-        # a wall close ahead: it stops sculling, backs with its side fins and turns away the way it is already turning
+            r.go = np.where(close, np.where(leave, np.maximum(r.go, .6), .35), r.go)
+        # a wall close ahead: it eases its sculling, backs with its side fins and turns away the way it is already turning
         near = wall_ahead < c["wall"]
-        r.go = np.where(near, 0.0, r.go)
-        r.back = np.where(near, .5, 0.0)
+        r.go = np.where(near, np.minimum(r.go, .35), r.go)                               # its tail eases, never stops
+        r.back = np.where(near, .7, 0.0)
         away = np.where(r.yawing >= 0, 1.0, -1.0) * np.radians(14)
         r.turn = np.where(near & (np.abs(r.turn) < 1e-4), away, r.turn)
         self.turn_left = np.where(near, np.maximum(self.turn_left, .5), self.turn_left)
@@ -633,7 +686,7 @@ def current(x, t=0.0):
 def turned(rng, n):
     """Where a world that has run for hours finds them: any heading, hanging near the head-down attitude their trim gives, with the spread
     their own fins leave."""
-    yaw, pitch, roll = rng.uniform(0, 2 * np.pi, n), np.radians(np.clip(rng.normal(-60, 15, n), -89, 20)), np.radians(rng.normal(0, 10, n))
+    yaw, pitch, roll = rng.uniform(0, 2 * np.pi, n), np.radians(rng.uniform(-86, -45, n)), np.radians(rng.normal(0, 8, n))
     R = W.rodrigues(np.stack([0 * yaw, yaw, 0 * yaw], 1)) @ W.rodrigues(np.stack([pitch, 0 * yaw, 0 * yaw], 1)) @ W.rodrigues(np.stack([0 * yaw, 0 * yaw, roll], 1))
     return R
 
@@ -654,7 +707,7 @@ def _solids():
 SOLIDS = _solids()                                   # the sphere's own gear in the water (the sketch's): tubes and balls, and boxes
 WASH = 9.0                                           # radians a fan's soft rays lean for each m/s of water across them
 BALL = .15                                           # metres: a fish's body as a ball, for what another fish feels of it and where they touch
-REACH = np.array([.08] * 7 + [.03] * 6)              # metres from each piece's middle to its skin, roughly: where a solid thing touches it
+REACH = np.array([.08] * 5 + [.03] * 10)              # metres from each piece's middle to its skin, roughly: where a solid thing touches it
 
 
 def solid(P):
@@ -682,7 +735,7 @@ def solid(P):
 class Sea:
     """Every anglerfish of the view as one set of bodies in one water. `step(dt)` is one tick."""
 
-    def __init__(self, n=1, seed=0, box=((-4.8, 4.8), (-.7, .7), (-4.6, -.65)), X=None, R=None, habits=True):
+    def __init__(self, n=1, seed=0, box=((-3.4, 3.4), (-.3, .7), (-3.6, -.8)), X=None, R=None, habits=True):
         self.rng = rng = np.random.default_rng([seed, 41])
         self.n, self.t = n, 0.0
         self.p = W.Pieces(np.repeat(np.arange(n), PER))
@@ -735,7 +788,7 @@ class Sea:
             gap, way = solid(sw.X)                                                      # what its skin feels of a solid thing close by (the lateral line)
             gap2, way2 = self.others()                                                  # and of another fish
             nearer = gap2 < gap - .12
-            self.habits.step(dt, self.wall_ahead(), (np.where(nearer, gap2, gap - .12), np.where(nearer[:, None], way2, way)), -sw.R[:, :, 2])
+            self.habits.step(dt, self.wall_ahead(), (np.where(nearer, gap2, gap - .12), np.where(nearer[:, None], way2, way)), -sw.R[:, :, 2], sw.X[:, 1])
         self.reflex.act(dt)
         push = self._trim()
         o = p.owner
@@ -753,7 +806,7 @@ class Sea:
         sw.step(dt, water=water, push=push)
         # the fans' soft rays lean over with the water that passes them, as any soft ray does (the drawn shape only: the plates' push is the pieces')
         b, fish = self.body, np.arange(self.n)
-        for j, col in enumerate((I_TAIL, I_DORSAL, I_ANAL)):
+        for j, col in enumerate((I_TAIL + 1, I_DORSAL, I_ANAL)):
             e = fish * PER + col
             arm = np.einsum("fij,fj->fi", sw.R, p.r[e])
             through = sw.xi[:, :3] + np.cross(sw.xi[:, 3:], arm) - water(sw.X + arm)
@@ -769,7 +822,8 @@ class Sea:
 
 LOSS = np.array([.44, .41, .39])                     # per metre behind the glass: how fast a body fades into the lit water in front of it
 FAN_SHOWS = .62                                      # how much of a fan's own skin is seen; the rest is whatever is behind it
-LURE_GLOW = 6.0                                      # the lure's own light, as a multiple of white
+SKIN, SAIL = np.array([1.42, .98, .74]), np.array([1.0, 1.0, 1.05])                 # the films' fish: warm brown skin, blue-grey fins
+LURE_GLOW = 4.0                                      # the lure's own light, as a multiple of white
 
 
 def room_panes():
@@ -777,14 +831,14 @@ def room_panes():
     return PN.panes(scale=1.0, eye_back=back, eye_drop=drop)
 
 
-def _layout(size):
+def _layout(size, bare=False):
     """Both windows' grey layout at this size, without stand-ins or specks: (back, veil, rim, z_set) each, in linear light; and the exposure."""
     def make():
         panes = SK.panes()
         k = 0.30 * SK.GAIN / np.mean([SK.card(panes[s]) for s in SCREENS])
         out = {"k": np.array(k)}
         for n, s in enumerate(SCREENS):
-            r = SK.window(panes[s], size, SK.GEAR, (), None, 0, 5 + n)
+            r = SK.window(panes[s], size, () if bare else SK.GEAR, (), None, 0, 5 + n)
             code = np.clip(SK.dress(r, k), 0, 255) / 255
             back = np.where(code <= .04045, code / 12.92, ((code + .055) / 1.055) ** 2.4)
             veil = 1 - np.exp(-np.clip(r["veil"] * k, 0, None) * 1.15)
@@ -792,7 +846,7 @@ def _layout(size):
             out[s + "__back"], out[s + "__veil"] = back.reshape(*shape, 3), veil.reshape(*shape, 3)
             out[s + "__rim"], out[s + "__z_set"] = (r["kind"] == "rim").reshape(shape), r["z_set"].reshape(shape)
         return out
-    return F.kept(f"deep-sea-layout-{size[0]}x{size[1]}", make, SK.__file__)
+    return F.kept(f"deep-sea-layout-{'bare-' if bare else ''}{size[0]}x{size[1]}", make, SK.__file__)
 
 
 def lit(P, N, grey, thin, glow, k):
@@ -804,11 +858,11 @@ def lit(P, N, grey, thin, glow, k):
         r = np.linalg.norm(to, axis=1)
         off = np.degrees(np.arccos(np.clip((-to / r[:, None]) @ SK._unit(np.asarray(aim, float) - lp), -1, 1)))
         face = (N * to).sum(1) / r
-        face = np.where(thin, .25 + .6 * np.abs(face), np.clip(.12 + .88 * face, 0, 1))           # a fan passes light; the skin has a soft edge
+        face = np.where(thin, .25 + .6 * np.abs(face), np.clip((face + .45) / 1.45, 0, 1) ** 1.3)       # a fan passes light; the skin is soft and full of water: light goes round it, no hard shadow
         arrive += power * np.exp(-0.693 * (off / half) ** 2) / np.maximum(r * r, .02) * face * np.exp(-(SK.ABSORB[1] + SK.SCATTER) * r)
     v = 1 - np.exp(-np.clip(grey * arrive / np.pi * k, 0, None) * 1.15)
     v = np.where(glow > 0, LURE_GLOW, v)                                                # far brighter than white: it is still a dot when the body has gone into the haze
-    return np.repeat(v[:, None], 3, 1)
+    return v[:, None] * np.where((glow > 0)[:, None], 1.0, np.where(thin[:, None], SAIL, SKIN))
 
 
 @njit(cache=True, fastmath=True)
@@ -905,10 +959,10 @@ class Specks:
 class Drawer:
     """Pictures of recorded moments through any part of either window."""
 
-    def __init__(self, size=(960, 540), specks=True, seed=0):
+    def __init__(self, size=(960, 540), specks=True, seed=0, bare=False):
         self.size = size
         self.panes = room_panes()
-        self.lay = _layout(size)
+        self.lay = _layout(size, bare)
         self.k = float(self.lay["k"])
         self.fish = Angler(W.Pieces(np.zeros(PER, int)), slice(0, PER), 1)
         self.specks = {s: Specks(self.panes[s], seed + n) for n, s in enumerate(SCREENS)} if specks else {}
@@ -929,7 +983,7 @@ class Drawer:
         """[(points in the world, faces, light)] for every fish of a record."""
         out = []
         S = SHAPE
-        pose = {k: rec[k] for k in ("a1", "a2", "fan", "lean", "phi", "psi", "plane", "open", "rod", "lag", "prate", "wash") if k in rec}
+        pose = {k: rec[k] for k in ("amp", "bias", "q", "fan", "phi", "psi", "plane", "open", "rod", "prate", "wash")}
         for i in range(len(rec["X"])):
             P = self.fish.points(i, pose) @ rec["R"][i].T + rec["X"][i]
             N = F.normals(np.ascontiguousarray(P), S.faces)
@@ -1025,35 +1079,38 @@ def check():
     """What the body does when asked, in still water and with no urges: numbers to read, nothing forced."""
     dt = 1 / (FPS * SUB)
 
-    def run(seconds, turn=0.0, go=0.0, R=None, label="", trim=True, every=5.0):
-        global TRIM, DRIFT, EDDY
-        keep = TRIM
-        if not trim:
-            TRIM = np.zeros(3)
-        sea = Sea(1, 1, X=[[0, 0, -3.0]], R=[np.eye(3)] if R is None else R, habits=False)
+    def run(seconds, turn=0.0, go=0.0, tilt=-60.0, at=None, label="", every=5.0):
+        global DRIFT, EDDY
+        sea = Sea(1, 1, X=[[0, 0, -3.0]], R=W.rodrigues(np.radians([[tilt if at is None else at, 0, 0]])), habits=False)
         sea.swim.start(np.zeros((1, 3)))
-        sea.reflex.turn[:], sea.reflex.go[:] = np.radians(turn), go
+        sea.reflex.turn[:], sea.reflex.go[:], sea.reflex.tilt[:] = np.radians(turn), go, np.radians(tilt)
         d, e = DRIFT, EDDY
         DRIFT, EDDY = np.zeros(3), 0.0
         print(f"-- {label}")
+        sway, was = [], sea.swim.X.copy()
         for n in range(int(seconds / dt) + 1):
-            if n % int(every / dt) == 0:
+            if n and n % int(every / dt) == 0:
                 sw = sea.swim
                 yaw, pitch, roll = _angles(sw.R[0])
-                own = sw.R[0].T @ sw.xi[0, 3:]
-                print(f"   t {n * dt:5.1f}  speed {100 * np.linalg.norm(sw.xi[0, :3]):5.2f} cm/s (forward {-100 * sw.xi[0, :3] @ sw.R[0][:, 2]:+5.2f}, up {100 * sw.xi[0, 1]:+5.2f})"
-                      f"  turning right {-np.degrees(own[1]):+6.2f} deg/s  heading {yaw:+7.1f} nose up {pitch:+6.1f} roll {roll:+6.1f}"
-                      f"  tail amp {sea.body.tail_amp[0]:.2f} skew {sea.body.tail_skew[0]:+.2f}  side fins {sea.body.pect_amp[0, 0]:.2f} {sea.body.pect_amp[0, 1]:.2f}", flush=True)
+                mean, was = (sw.X - was)[0] / every * 100, sw.X.copy()
+                turned = np.array(sway)
+                swing = np.degrees(turned - np.convolve(np.pad(turned, 30, "edge"), np.ones(61) / 61, "valid")) if len(turned) > 61 else np.zeros(1)
+                print(f"   t {n * dt:5.1f}  over the last {every:.0f} s {np.linalg.norm(mean):5.2f} cm/s (up {mean[1]:+5.2f})  turned right {np.degrees(turned[-1] - turned[0]) / every:+6.2f} deg/s, the head sways +-{np.abs(swing).max():4.1f}"
+                      f"  nose up {pitch:+6.1f} roll {roll:+6.1f}  wave {sea.body.amp[0]:.2f} at {sea.body.hz[0]:.2f}/s curve {sea.body.bias[0]:+.2f}  side fins {sea.body.pect_amp[0, 0]:.2f} {sea.body.pect_amp[0, 1]:.2f}", flush=True)
+                sway = []
             sea.step(dt)
-        DRIFT, EDDY, TRIM = d, e, keep
+            own = sea.swim.R[0].T @ sea.swim.xi[0, 3:]
+            sway.append((sway[-1] if sway else 0.0) - own @ sea.swim.R[0][1] * dt)
+        DRIFT, EDDY = d, e
         return sea
     print(f"mass {Angler(W.Pieces(np.zeros(PER, int)), slice(0, PER)).mass:.2f} kg, {PER} pieces")
-    down = W.rodrigues(np.radians([[-63.0, 0, 0]]))
-    run(40, label="left alone from level, with its trim: how it tips head down and nods", every=5.0)
-    run(30, R=down, label="left alone, hanging head down: does it stay put", every=5.0)
-    run(24, turn=12, label="level, no trim, asked to turn right at 12 degrees a second: the tail's turn", trim=False, every=3.0)
-    run(24, turn=12, R=down, label="hanging head down, asked to turn right at 12 degrees a second: the side fins' turn", every=3.0)
-    run(40, go=.04, R=down, label="hanging head down, asked for 4 cm/s")
+    run(30, label="left alone, 60 degrees head down, wanting to stay so")
+    run(40, go=.5, label="60 degrees head down, half effort")
+    run(40, go=1.0, label="60 degrees head down, full effort")
+    run(40, go=.7, tilt=-15, label="nearly level, seven tenths")
+    run(40, go=.7, tilt=25, at=-60, label="from 60 down, wanting 25 up")
+    run(30, go=.7, turn=12, tilt=-60, label="60 degrees head down, asked to turn right at 12 degrees a second")
+    run(30, go=.7, turn=12, tilt=-10, label="nearly level, the same")
     sea = run(0, label="timing")
     import time
     t0 = time.perf_counter()
@@ -1071,11 +1128,11 @@ def chatter(seed=3, n=4, settle=15.0, seconds=20.0):
     def measure(sea, label):
         for _ in range(int(settle / dt)):
             sea.step(dt)
-        log = {k: [] for k in ("tail reach", "tail skew", "tail beats a second", "side fins' wanted push", "side fins' reach", "side fins' plane", "fans", "turning")}
+        log = {k: [] for k in ("the wave", "its pace", "its curve", "side fins' wanted push", "side fins' reach", "side fins' plane", "fans", "turning")}
         for _ in range(int(seconds / dt)):
             sea.step(dt)
             b = sea.body
-            for k, v in (("tail reach", b.tail_amp), ("tail skew", b.tail_skew), ("tail beats a second", b.tail_hz), ("side fins' wanted push", np.stack(b.pect_push, -1)),
+            for k, v in (("the wave", b.amp), ("its pace", b.hz), ("its curve", b.bias), ("side fins' wanted push", np.stack(b.pect_push, -1)),
                          ("side fins' reach", b.pect_amp), ("side fins' plane", b.pect_plane), ("fans", b.fan),
                          ("turning", sea.swim.xi[:, 3:6])):
                 log[k].append(np.array(v, float).ravel().copy())
@@ -1110,7 +1167,7 @@ def turned_by(a, b):
     return float(np.degrees(np.arccos(np.clip((np.trace(a.T @ b) - 1) / 2, -1, 1))))
 
 
-def simulate(seed, seconds, n=6):
+def simulate(seed, seconds, n=4):
     """Step a world of `n` fish from its start, with no picture: the record of every picture's moment."""
     sea = Sea(n, seed)
     dt = 1 / (FPS * SUB)
@@ -1132,12 +1189,12 @@ def _seen(panes, recs):
         k = rel @ toward
         hit = eye - rel * (glass / np.maximum(k, 1e-3))[..., None] - ll
         a, b = hit @ right / width, hit @ up / height
-        ok = (a > .15) & (a < .85) & (b > .17) & (b < .83) & (k > glass)
+        ok = (a > .10) & (a < .90) & (b > .12) & (b < .88) & (k > glass)
         out[:, :, s] = np.where(ok[..., None], np.stack([a, b, k - glass], -1), np.nan)
     return out
 
 
-def scout(seeds=range(1, 9), seconds=80.0, n=6, length=20.0, settle=15.0):
+def scout(seeds=range(1, 9), seconds=80.0, n=4, length=20.0, settle=12.0):
     """Step worlds without drawing and say which 20 seconds are worth filming: a fish close to the glass in one window, one further off in
     view, something in both windows, and the near one turning. Nothing is steered: this only chooses when to look."""
     panes = room_panes()
@@ -1146,7 +1203,7 @@ def scout(seeds=range(1, 9), seconds=80.0, n=6, length=20.0, settle=15.0):
     lay = _layout((960, 540))
     from scipy.ndimage import maximum_filter
     gear = [maximum_filter((np.isfinite(lay[s + "__z_set"]) & (lay[s + "__z_set"] > -1e5)).reshape(54, 10, 96, 10).any((1, 3)), size=(13, 15)) for s in SCREENS]
-    brow = _unit(np.array([0.0, .15, -.13]))                                           # from its middle to its lure, in its own axes
+    brow = _unit(np.array([0.0, .15, -.11]))                                           # from its middle to its lure, in its own axes
     for seed in seeds:
         recs = simulate(seed, seconds, n)
         seen = _seen(panes, recs)
@@ -1161,8 +1218,8 @@ def scout(seeds=range(1, 9), seconds=80.0, n=6, length=20.0, settle=15.0):
             nearest = np.where(inview, part, np.inf).min(axis=(0, 2))
             mean = np.array([part[:, i][inview[:, i]].mean() if inview[:, i].any() else np.inf for i in range(n)])
             tv = np.array([int(inview[:, i, 1].sum() > inview[:, i, 0].sum()) for i in range(n)])
-            there = whole > .97
-            near = [i for i in range(n) if there[i] and nearest[i] < 1.3]
+            there = whole > .80                                                    # it may come in or leave
+            near = [i for i in range(n) if there[i] and nearest[i] < 1.6]
             if not near:
                 continue
             i = min(near, key=lambda j: nearest[j])
@@ -1170,18 +1227,23 @@ def scout(seeds=range(1, 9), seconds=80.0, n=6, length=20.0, settle=15.0):
             apart = lambda j: np.nanmean(np.hypot(*(seen[start:start + L, j, tv[i], :2] - mine).T)) if tv[j] == tv[i] else 1.0
             far = [j for j in range(n) if there[j] and j != i and mean[j] > 2.0 and apart(j) > .25]
             score = 100 - 40 * nearest[i] + min(turned_by(R[start, i], R[start + L - 1, i]), 120) / 2
+            score += 60 * whole[i] + 25 * min(np.nanmax(part[:, i]) - nearest[i], 1.5)     # and it comes nearer, or goes: a change of distance to see
             five = 5 * FPS
             swing = max(turned_by(R[f, i], R[f + five, i]) for f in range(start, start + L - five, FPS // 2))
             score += 1.5 * min(swing, 40)                                               # and comes round as the film's does in its turn (40 degrees in 5 s)
             to_eye = eyes[tv[i]] - Xs[start:start + L, i]
             facing = (((R[start:start + L, i] @ brow) * to_eye).sum(1) / np.linalg.norm(to_eye, axis=1) > .2).mean()
+            axes, look = R[start:start + L:10, i], to_eye[::10] / np.linalg.norm(to_eye[::10], axis=1)[:, None]
+            score += 220 * float(np.mean(np.abs((axes[:, :, 1] * look).sum(1))))         # seen from its brow or its belly the tail's beat shows whole; end on or edge on it hides
             score += 110 * facing                                                       # its face and lure toward the room, not its back
             h_, w_ = gear[tv[i]].shape
             ok = np.isfinite(mine[:, 0])
             across = gear[tv[i]][np.clip(((1 - mine[ok, 1]) * h_).astype(int), 0, h_ - 1), np.clip((mine[ok, 0] * w_).astype(int), 0, w_ - 1)].mean()
-            score -= 90 * across                                                        # the sphere's gear crossing it, in front or behind (within a body's width)
+            score -= 260 * across                                                        # the sphere's gear crossing it, in front or behind (within a body's width)
             height = np.nanmean(seen[start:start + L, i, tv[i], 1])
-            score -= 80 * (height < .36)                                                # low in the window it hangs in front of the sphere's gear
+            score -= 120 * (height < .42)                                                # low in the window it hangs in front of the sphere's gear
+            score += 160 * np.mean([r["amp"][i] for r in recs[start:start + L:10]])     # its tail at work
+            score -= 90 * any(there[j] and j != i and apart(j) < .30 for j in range(n))   # another fish behind it muddles its outline
             if far:
                 j = max(far, key=lambda q: (tv[q] != tv[i], -abs(mean[q] - 3.0)))
                 score += 60 + 40 * (tv[j] != tv[i])
@@ -1195,7 +1257,7 @@ def scout(seeds=range(1, 9), seconds=80.0, n=6, length=20.0, settle=15.0):
     return best
 
 
-def film(seed, start, seconds=20.0, width=960, n=6, name=None, frames=None):
+def film(seed, start, seconds=20.0, width=960, n=4, name=None, frames=None):
     """The clip: both TVs side by side, the left one on the left. Also saves every picture's record, so any moment can be drawn again."""
     size = (width, width * 9 // 16)
     name = name or f"clip_s{seed}_t{int(start)}"
@@ -1309,7 +1371,7 @@ def sheets(name):
     part = part_round(hero, hs, ours_at, .5)
     top = grid([film_frame(t, cell) for t in TWELVE], 6, [f"film 0:{t:04.1f}" for t in TWELVE], "The film (MBARI, a black seadevil of 9 cm, the camera a hand's width away and closing in)", cell)
     mid = grid([shot(f, hs, part, cell) for f in ours_at], 6, [f"ours {f / FPS:4.1f} s" for f in ours_at],
-               f"Ours, the same spacing in time: half of the {'left' if hs == 0 else 'right'} TV's width, round the near fish (45 cm, {depth[hero, hs]:.1f} m behind the glass)", cell)
+               f"Ours, the same spacing in time: half of the {'left' if hs == 0 else 'right'} TV's width, round the near fish (59 cm with its tail, {depth[hero, hs]:.1f} m behind the glass)", cell)
     low = grid([whole(f, cell) for f in ours_at], 6, [f"ours {f / FPS:4.1f} s, both TVs" for f in ours_at], "Ours, both TVs whole", cell)
     stack([top, mid, low]).save(folder() / f"{name}_twelve.jpg", quality=90)
     print("wrote", folder() / f"{name}_twelve.jpg", flush=True)
@@ -1337,6 +1399,76 @@ def sheets(name):
                f"Ours: half of the {'left' if fs == 0 else 'right'} TV's width, round the far fish ({depth[far, fs]:.1f} m behind the glass)", cell)
     stack([top, low]).save(folder() / f"{name}_far.jpg", quality=90)
     print("wrote", folder() / f"{name}_far.jpg", flush=True)
+
+
+BEAT_STRIP = (16.8, 8, 20)                           # the film's steady beat, face on: from this second, frames a second, how many
+
+
+def beat(name, at=None, tall=.62):
+    """The strip that shows the kind of motion: the film's fish at eight frames a second above our near fish at the same spacing, both framed
+    alike (`tall`: the part of the window's height that is shown), from second `at` of the record (default: the second it is nearest)."""
+    from PIL import Image, ImageDraw
+    recs, seed, start = load(name)
+    D = Drawer((960, 540), seed=seed)
+    (hero, hs), _, depth = cast(D.panes, recs)
+    t0, fps, count = BEAT_STRIP
+    step = FPS / fps
+    if at is None:
+        d = [D.where(r, hero, SCREENS[hs])[2] for r in recs[:len(recs) - int(count * step)]]
+        at = int(np.argmin(d)) / FPS
+    frames = [int(at * FPS + round(i * step)) for i in range(count)]
+    cell = (250, 280)
+    wide = tall * cell[0] / cell[1] * 540 / 960
+    w = np.array([D.where(recs[f], hero, SCREENS[hs])[:2] for f in frames])
+    a, b = (w.min(0) + w.max(0)) / 2
+    part = (float(np.clip(a - wide / 2, 0, 1 - wide)), float(np.clip(b - tall / 2, 0, 1 - tall)), wide, tall)
+    from aquarium.tools.common import workspace
+    src = workspace() / "assets" / "deep-sea" / "references" / "film" / FILM
+    raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-ss", f"{t0}", "-i", str(src), "-frames:v", str(count), "-vf", f"fps={fps},crop=640:716:500:0,scale={cell[0]}:{cell[1]}",
+                          "-f", "rawvideo", "-pix_fmt", "rgb24", "-threads", "1", "-"], capture_output=True, check=True).stdout
+    film_ = np.frombuffer(raw, np.uint8).reshape(-1, cell[1], cell[0], 3)
+    sheet = Image.new("RGB", (10 * cell[0], 4 * cell[1] + 50), (16, 16, 18))
+    d = ImageDraw.Draw(sheet)
+    font = SK.font(16)
+    d.text((6, 3), f"The film, 0:{t0} on, {fps} frames a second", fill=(230, 230, 230), font=font)
+    d.text((6, 2 * cell[1] + 28), f"Ours, the same spacing: the {'left' if hs == 0 else 'right'} TV, from {at:.1f} s, the fish {depth[hero, hs]:.1f} m behind the glass", fill=(230, 230, 230), font=font)
+    for i in range(count):
+        x, y = (i % 10) * cell[0], (i // 10) * cell[1]
+        if i < len(film_):
+            sheet.paste(Image.fromarray(film_[i]), (x, y + 25))
+        D.drift(start + frames[i] / FPS)
+        sheet.paste(Image.fromarray(D.picture(D.things(recs[frames[i]]), SCREENS[hs], frames[i] / FPS, part, cell)), (x, y + 2 * cell[1] + 50))
+    sheet.save(folder() / f"{name}_beat.jpg", quality=90)
+    print("wrote", folder() / f"{name}_beat.jpg", flush=True)
+
+
+def closer(name, wide=.5, size=(960, 540), fps=30, seconds=20.0, begin=0.0, out=None, bare=False):
+    """A closer view of the near fish, as a clip: `wide` of its TV's width, standing still, round where the fish is over these seconds.
+    `bare`: without the sphere's gear, when a cable crosses the fish and the clip is about how it moves."""
+    recs, seed, start = load(name)
+    D = Drawer((960, 540), seed=seed, bare=bare)
+    (hero, hs), _, depth = cast(D.panes, recs)
+    frames = range(int(begin * FPS), min(int((begin + seconds) * FPS), len(recs)), FPS // fps)
+    eye, ll, right, up, toward, width, height, glass = F.frame(D.panes[SCREENS[hs]])
+    lo, hi = np.full(2, np.inf), np.full(2, -np.inf)                                    # its whole outline over these seconds, tail and fins too
+    for f in frames[::10]:
+        rel = eye - D.things(recs[f])[hero][0]
+        hit = eye - rel * (glass / np.maximum(rel @ toward, 1e-3))[:, None] - ll
+        at = np.stack([hit @ right / width, hit @ up / height], 1)
+        lo, hi = np.minimum(lo, at.min(0)), np.maximum(hi, at.max(0))
+    lo, hi = np.maximum(lo, 0), np.minimum(hi, 1)
+    wide = float(min(max(wide, (hi - lo).max() + .03), 1))                              # never so close that any of it is cut off
+    a, b = (lo + hi) / 2
+    w = np.array([lo, hi])
+    part = (float(np.clip(a - wide / 2, 0, 1 - wide)), float(np.clip(b - wide / 2, 0, 1 - wide)), wide, wide)
+    print(f"fish {hero} in {SCREENS[hs]}, {depth[hero, hs]:.2f} m; its outline covers {np.ptp(w[:, 0]):.2f} x {np.ptp(w[:, 1]):.2f} of the window; part {part}", flush=True)
+    path = folder() / (out or f"{name}_closer.mp4")
+    video = F.Film(path, size, fps)
+    for f in frames:
+        D.drift(start + f / FPS)
+        video.add(np.ascontiguousarray(D.picture(D.things(recs[f]), SCREENS[hs], f / FPS, part, size)))
+    video.close()
+    print("wrote", path, flush=True)
 
 
 def card(name):
@@ -1402,6 +1534,11 @@ def main():
     elif a[0] == "judge":                                                                # the record and the judging sheets, no clip: a round of looking
         film(int(a[1]), float(a[2]), 20.0, 960, name=a[3], frames=())
         sheets(a[3])
+    elif a[0] == "beat":                                                                 # the film's beat above ours, eight frames a second
+        beat(a[1], float(a[2]) if len(a) > 2 else None)
+    elif a[0] == "closer":                                                               # a closer view of the near fish: NAME [share of the width] [w] [fps] [seconds] [from]
+        w = int(a[3]) if len(a) > 3 else 960
+        closer(a[1], float(a[2]) if len(a) > 2 else .5, (w, w * 9 // 16), int(a[4]) if len(a) > 4 else 30, float(a[5]) if len(a) > 5 else 20.0, float(a[6]) if len(a) > 6 else 0.0, bare=len(a) > 7 and a[7] == "bare")
     elif a[0] == "sheets":
         sheets(a[1])
     elif a[0] == "card":

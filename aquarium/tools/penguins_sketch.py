@@ -4,13 +4,13 @@
     chrt -i 0 taskset -c 14-19 nice -n 19 env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 PYTHONPATH=. \
         ~/.venvs/sm-aquarium/bin/python -m aquarium.tools.penguins_sketch [--marker] [--bulge 1.0] [--ring 0.9] [--out sketch.jpg]
 
-One pool behind the wall, a round window for each TV (docs/AQUARIUM_VIEWS.md, `penguins`). Each ray leaves the room's eye (aquarium/service/panes.py
-with this view's EYE_BACK and EYE_DROP below: life size, nothing copied), crosses the TV's surface, and either stops on the dark rock or the pale rim, or runs
+One pool behind the wall, a round window for each TV (docs/AQUARIUM_VIEWS.md, `penguins`). Each ray leaves the eye of somebody standing in front of
+that TV (aquarium/service/panes.py with the scene file's `eye`: life size, nothing copied), crosses the TV's surface, and either stops on the dark rock or the pale rim, or runs
 down the bore to the glass, bends there (air to water at a dome: Snell, the acrylic's thickness left out) and goes on through the pool to its
 floor, rocks, walls or the surface from below. Water by distance. Prints each window's shares of the picture.
 
 Metres. x to the viewer's right, 0 midway between the TVs; y up, 0 the TVs' middle; the TV's surface is z = 0 and the pool is behind it.
-The layout's numbers are the constants below until the scene has a file of its own.
+The layout's numbers are in aquarium/scene/penguins.json (`eye`, `window`, `set`); the pool itself is aquarium/service/world/penguins_set.py.
 """
 from __future__ import annotations
 
@@ -21,106 +21,29 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from aquarium.service import views
-from aquarium.service import panes as room_panes            # the room's screens as panes: the only source of a window
+from aquarium.service.world import base
+from aquarium.service.world import penguins_set as PS
+from aquarium.service.world.penguins_set import dome                    # noqa: F401  the glass's bend, where the world keeps it
 from aquarium.tools.common import renders
 
-# ---- the eye. Written ONCE, here, until aquarium/scene/penguins.json exists (then it moves there and this file reads it). Everything of this
-# view is drawn through panes(): this sketch, penguins_motion.py's films, later the world and the scene's record.
-EYE_BACK = 2.5         # metres from the TV's surface: where the room's viewpoint stands (24 Dec)
-EYE_DROP = 0.065       # metres below the TV's middle: its height against the TVs'
+# Every number of the layout is in aquarium/scene/penguins.json (`eye`, `window`, `set`): the birds live in what is drawn here.
+SCENE = base.read("penguins")
+_W, _S = SCENE["window"], SCENE["set"]
+EYE_BACK, EYE_DROP, STRENGTH = (SCENE["eye"][k] for k in ("back", "drop", "strength"))      # somebody standing in front of that TV (owner, 24 Dec, 09:35)
+RING, BULGE, RING_TOP, RIM_DEEP, GLASS = (_W[k] for k in ("ring", "bulge", "ring_top", "rim_deep", "glass"))
+GRILLE = _S["grille"]
+READ = 9.0             # metres of water through which a thing still reads as itself (nearly half its green left): beyond, it counts as open water
+LOSS, VEIL = np.array(_S["loss"]), np.array(_S["veil"])      # of a thing's own light, per metre; what the water itself sends back
+BIRD = (0.65, 0.20, 0.18)                   # the marker: a Humboldt's length, depth and breadth
 
 
 def panes() -> tuple[dict[str, dict], None]:
     """Each TV's window at life size, from aquarium/service/panes.py and nothing else: {"eye", "ll", "lr", "ul", "mid", "width", "height"}."""
-    return room_panes.panes(scale=1.0, eye_back=EYE_BACK, eye_drop=EYE_DROP), None
+    return PS.panes_of(SCENE), None
 
-
-# ---- the window. The first two are the owner's to choose (research note, section 11): the other values are --ring 0.90, --bulge 1.0
-RING = 1.10            # the opening across, at the TV's surface. Taller than the TV: its lowest part is cut off by the TV's edge
-BULGE = 0.66           # the dome's height over the glass's radius: 1.0 a hemisphere, 0 flat glass
-RING_TOP = 0.03        # the opening's top edge, below the top of the TV
-RIM_DEEP = 0.22        # TV surface to the glass: the rim is the bore's wall. At 0.30 the rim took 21% of the picture and the water 33%
-GLASS = 1.00           # the glass across: less than RING, so the bore narrows and the rim faces the room
-LEAN = 0.3             # how far the glass's middle is moved towards the eye's side, as a share of what would make the rim even all round.
-#                        0: a bore square to the wall; the room's eye is about 1 m to one side, and the near rim is then a hairline
-N_WATER = 1.333
-
-# ---- the pool, one for both windows. Heights from the glass's middle
-LEVEL = 0.80           # the water's surface above it
-FLOOR = 0.60           # the floor below it, at the wall
-TROUGH = 0.45          # how much deeper the floor gets, 1.2 to 4.5 m out
-SHELF = 1.45           # and how much it climbs again 6.5 to 13 m out: a far bank, so the floor rises away from the viewer
-FAR, RIGHT = 14.0, 13.0        # the pool's far wall, out from the near one; its right end (x)
-BEACH = (-9.0, -3.2)   # x where the beach leaves the water, and where its slope meets the pool's floor: left of the left window
-BANK = (5.5, 10.5)     # x where the floor starts to climb on the right, and where that bank leaves the water: right of the right window
-HOLLOW = (3.4, 3.2, 0.45)      # x, metres out, extra depth: the deep place in front of the right window
-GRILLE = (2.7, 3.9, 3.9, 4.9)  # a dark floor grille: x from, to; metres out from, to. Nearer than 3 m it is below the TV's bottom edge
-PIPE = (4.4, 3.4, 0.07, 0.40)  # the inlet: x, metres out, radius, height
-# The room's eye stands between the TVs, so the two views fan apart: the left one sees 38 degrees to the left and 19 to the right, the right one
-# 13 to the left and 40 to the right. Nothing within 14 m is in both. Each window's things are placed inside its own fan.
-# rocks: x, metres out, radii (x, y, z), how far the middle sits above the floor (in y radii)
-ROCKS = (
-    (-5.0, 5.5, (0.70, 1.60, 0.60), 0.80),      # left window: a slim stack that breaks the surface, in its left third
-    (-3.8, 3.0, (0.50, 0.35, 0.45), 0.30),      # a boulder at the foot of the beach
-    (-6.8, 8.0, (1.40, 1.00, 1.20), 0.30),      # on the beach's slope, in the haze
-    (-1.0, 8.0, (1.00, 0.80, 0.90), 0.40),      # far and low, to the right
-    (5.8, 5.8, (0.75, 1.70, 0.65), 0.80),       # right window: a stack through the surface, near its right edge
-    (4.3, 3.2, (0.50, 0.35, 0.45), 0.30),
-    (1.2, 8.0, (1.00, 0.80, 0.90), 0.40),       # far and low, to the left
-)
-READ = 9.0             # metres of water through which a thing still reads as itself (nearly half its green left): beyond, it counts as open water
-LOSS = np.array([.30, .085, .080])          # of a thing's own light, per metre (start values from the note; to be fitted to the owner's picture)
-VEIL = np.array([.05, .47, .50])            # what the water itself sends back when it is deep enough. Darker than the pale floor, as in the film
-BIRD = (0.65, 0.20, 0.18)                   # the marker: a Humboldt's length, depth and breadth
 
 KINDS = ("rock wall", "rim", "floor", "open water", "surface", "set", "marker")
 ROCKWALL, RIM, FLOORK, OPEN, SURF, SET, MARK = range(7)
-
-
-def ss(x, a, b):
-    t = np.clip((x - a) / (b - a), 0, 1)
-    return t * t * (3 - 2 * t)
-
-
-class Pool:
-    """The pool as distances, for one window's rays. `gy` is the height of the glass's middle."""
-
-    def __init__(self, gy: float, deep: float):
-        self.top, self.deep = gy + LEVEL, deep
-        self.rocks = []
-        for x, out, r, up in ROCKS:
-            z = -(deep + out)
-            y = float(self.floor(np.array([x]), np.array([z]))[0]) + up * r[1]
-            self.rocks.append((np.array([x, y, z]), np.array(r)))
-        x, out, r, h = PIPE
-        z = -(deep + out)
-        self.pipe = (np.array([x, float(self.floor(np.array([x]), np.array([z]))[0]), z]), r, h)
-
-    def floor(self, x, z):
-        out = -(z + self.deep)
-        depth = LEVEL + FLOOR + TROUGH * ss(out, 1.2, 4.5) - SHELF * ss(out, 6.5, 13.0)
-        depth = depth + HOLLOW[2] * np.exp(-((x - HOLLOW[0]) / 2.6) ** 2 - ((out - HOLLOW[1]) / 2.0) ** 2)
-        depth = depth + 0.05 * np.sin(1.3 * x + 0.4) * np.sin(0.9 * out)                      # never a billiard table
-        ramp = ss(x, *BEACH) * (1 - ss(x, *BANK))
-        return self.top - (depth * ramp - 0.30 * (1 - ramp))
-
-    def parts(self, p):
-        """Distance to each part: floor, rocks, pipe, walls."""
-        fl = 0.6 * (p[:, 1] - self.floor(p[:, 0], p[:, 2]))
-        rk = np.full(len(p), 1e9)
-        for c, r in self.rocks:
-            q = (p - c) / r
-            n = np.linalg.norm(q, axis=1)
-            rk = np.minimum(rk, (n - 1) * r.min() * 0.9)
-        c, r, h = self.pipe
-        dr = np.hypot(p[:, 0] - c[0], p[:, 2] - c[2]) - r
-        dy = np.abs(p[:, 1] - c[1] - h / 2) - h / 2
-        pipe = np.minimum(np.maximum(dr, dy), 0) + np.hypot(np.maximum(dr, 0), np.maximum(dy, 0))
-        wall = np.minimum.reduce([p[:, 2] + self.deep + FAR, RIGHT - p[:, 0], -self.deep - p[:, 2]])
-        return fl, rk, pipe, wall
-
-    def dist(self, p):
-        return np.minimum.reduce(self.parts(p))
 
 
 def march(o, d, dist, far=40.0, steps=260):
@@ -139,7 +62,7 @@ def march(o, d, dist, far=40.0, steps=260):
     return t, hit
 
 
-def shade(pool: Pool, o, d, t, hit):
+def shade(pool, o, d, t, hit):
     """(each ray's own light before the water, its kind) for rays that met something under water."""
     p = o + t[:, None] * d
     e = 0.01
@@ -156,30 +79,6 @@ def shade(pool: Pool, o, d, t, hit):
     return np.where(hit, own * light, 0.0), np.where(hit, kind, OPEN)
 
 
-def bend(d, n, eta):
-    """Snell: `n` is the surface's normal, against the ray."""
-    ci = -(d * n).sum(1)
-    k = 1 - eta * eta * (1 - ci * ci)
-    return eta * d + (eta * ci - np.sqrt(np.clip(k, 0, 1)))[:, None] * n
-
-
-def dome(o, d, gc, glass, bulge):
-    """Where each ray down the bore meets the glass, and the way it goes on in the water. `gc` is the middle of the glass's flat base."""
-    a = glass / 2
-    if bulge <= 0:
-        t = (gc[2] - o[:, 2]) / d[:, 2]
-        n = np.broadcast_to(np.array([0, 0, 1.0]), d.shape)
-    else:
-        h = bulge * a
-        rs = (a * a + h * h) / (2 * h)
-        c = gc + np.array([0, 0, rs - h])                       # the sphere's middle: in front of the base unless a full hemisphere
-        oc = o - c
-        b = (oc * d).sum(1)
-        t = -b + np.sqrt(np.clip(b * b - (oc * oc).sum(1) + rs * rs, 0, None))
-        n = (c - (o + t[:, None] * d)) / rs
-    return o + t[:, None] * d, bend(d, n, 1 / N_WATER)
-
-
 def window(pane: dict, a) -> tuple[np.ndarray, np.ndarray, dict]:
     """One TV's picture (h, w, 3 linear), each pixel's kind, and some numbers."""
     w, h = a.width, a.width * 9 // 16
@@ -191,9 +90,8 @@ def window(pane: dict, a) -> tuple[np.ndarray, np.ndarray, dict]:
     d /= np.linalg.norm(d, axis=1)[:, None]
     r0, rg = a.ring / 2, a.glass / 2
     rc = np.array([mid[0], mid[1] + tall / 2 - RING_TOP - r0])                    # the opening's middle, on the TV's surface
-    even = (eye[:2] - rc) * a.deep / eye[2]                                        # the glass moved this far would look central from the eye
-    gc = np.array([*(rc + LEAN * even * np.array([1, 0.0])), -a.deep])             # sideways only: the uneven top and bottom stay
-    pool = Pool(gc[1], a.deep)
+    gc = np.array([*rc, -a.deep])                                                  # the glass stands straight behind it: the rim is even all round
+    pool = PS.Pool({**SCENE, "window": {**_W, "rim_deep": a.deep}}, gc[1])
     img = np.zeros((len(u), 3))
     kind = np.full(len(u), ROCKWALL)
 
@@ -219,7 +117,7 @@ def window(pane: dict, a) -> tuple[np.ndarray, np.ndarray, dict]:
     low = np.clip(-np.sin(ang), 0, 1)                                              # the bottom of the bore catches the pool's light
     rim = 0.13 + 0.27 * frac ** 1.5 + 0.15 * low * (0.4 + 0.6 * frac)
     stain = (np.sin(ang) > 0.60) & (frac < 0.32 + 0.12 * np.sin(7 * ang))          # the orange-brown stain along the top, by the room
-    col = np.where(stain[:, None], np.array([.42, .17, .04]) * 0.55, rim[:, None] * np.array([.80, .97, 1.0]))
+    col = rim[:, None] * np.array([.80, .97, 1.0]) * np.where(stain[:, None], np.array([.92, .80, .68]), 1.0)      # faint here: in grey a full one reads as an eyebrow
     img[on_rim], kind[on_rim] = col[on_rim], RIM
 
     # through the glass
@@ -251,6 +149,9 @@ def window(pane: dict, a) -> tuple[np.ndarray, np.ndarray, dict]:
     kd = np.where(np.where(top, ts, path) > READ, OPEN, kd)
 
     info = {"glass_mid": gc, "sight": None, "marker_cm": None}
+    info["far"] = np.zeros(len(u))                                                  # metres from the glass to the first thing, or to the surface
+    info["far"][i] = np.where(top, ts, np.where(hit, t, 60.0))
+    info["far"] = info["far"].reshape(h, w)
     mid_ray = np.argmin(np.linalg.norm(ph[:, :2] - gc[:2], axis=1))
     info["sight"] = np.degrees(np.arctan2(dw[mid_ray, 0], -dw[mid_ray, 2]))
     info["looks"] = (np.degrees(np.arcsin(dw[:, 1].max())), np.degrees(np.arcsin(-dw[:, 1].min())),

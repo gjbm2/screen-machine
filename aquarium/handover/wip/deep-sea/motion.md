@@ -1,69 +1,63 @@
 # Deep sea, Run 2, stage "motion": the anglerfish moving, grey, through both TVs
 
+**The next stage reads `keeper.md` beside this file first: the tail and the outline are not right yet.**
+
 24 Dec 2026, from 05:20. One builder, offline: no Unreal, no GPU. Nothing is committed.
 
 ## What exists
 
 | | |
 |---|---|
-| `aquarium/tools/deep_sea_motion.py` | the fish as pieces on `aquarium/service/world/swim.py` (imported), its reflexes and urges, the water, the grey drawing, the scout, the film and the judging sheets |
-| `aquarium/tools/deep_sea_sketch.py` | two small additions: `dress(r, k)` (the rim's painting, as a function; `main` calls it) and `window()` also returns `z_set` (how far out the gear is at each pixel). Its picture is unchanged |
-| `<workspace>/assets/deep-sea/motion/` | every clip, its record (`NAME.npz`: where each fish was and what its fins were doing at every picture) and its sheets. Not in the repo |
-| `<workspace>/review/deep-sea-2-clip/` | card 2: the clip, the comparison, `card.json` |
+| `aquarium/tools/deep_sea_motion.py` | the fish as pieces on `aquarium/service/world/swim.py` (imported), its reflexes and urges, the water, the grey drawing, the scout, the films and the judging sheets |
+| `aquarium/tools/deep_sea_sketch.py` | the eye written once at its top and handed to `panes.py`; `dress(r, k)` (the rim's painting, as a function); `window()` also returns `z_set`. Its picture is unchanged |
+| `<workspace>/assets/deep-sea/motion/` | every clip, its record (`NAME.npz`) and its sheets. Not in the repo |
+| `<workspace>/review/deep-sea-2-clip/` | card 2: `clip.mp4`, `compare.jpg`, `card.json`; and `both.mp4`, the same 20 s through both TVs, for the keeper |
 
-## The model
+## The model (as it is since round 5; rounds 1 to 4 had a stiff body with no beat)
 
-**What kind of thing it is.** A dark, nearly weightless bag that hangs head down and is turned and nudged by small fans. It does not swim by
-bending its body. Both MBARI films show it: the seadevil (`VqPMP9X-89o`) faces the camera with its mouth lowest and its tail fan uppermost; the
-dreamer (`hGOJZsiEAC4`, 0:12 to 0:21) hangs tail up and turns about its own length, a quarter turn in about 7 s, with its side fins held out
-like hands.
+**What kind of thing it is.** A dark ball that hardly moves, pushed slowly along by a limp rear that never stops beating. Both MBARI films show it
+at ten frames a second (the finding is under "Picked up at 09:37"). The film's "arrival" between 0:11 and 0:17 is the edit (two dissolves), not the fish.
 
-**A correction to the view's note:** the film's "arrival" between 0:11 and 0:17 is the edit, not the fish. A strip at one frame a second shows
-a ghost of the next framing at 0:12 and at 0:15: two dissolves between closer shots. The fish itself only hangs, slides and turns. Nothing in
-either film swims in. So in our water an arrival takes minutes (the current is about 1 cm/s and the fish's own sculling 1 to 3 cm/s), and a
-20-second clip cannot hold one.
+**The body, in pieces on swim.py** (15 a fish; `Angler`): a ball 29 cm deep and 20 cm wide on a tapering stalk, 42 cm to the stalk's end and 59 with the
+tail fan (9.8 kg). Eight stations; the tail fan in two plates, the outer with the trailing edge; back fan, belly fan, two side fins, the rod.
+- **The wave** (`line`): an angle that grows from nothing just behind the ball's middle to its full size at the stalk's end and half as much again at the fan's soft
+  tips, running out along the rear; a full wave lies along it, which gives the film's S. `effort` 0..1 sets how wide (31 to 40 degrees at the stalk; 12 at rest)
+  and how quick (0.48 to 0.70 beats a second: slower than the 9 cm fish, as a fish five times as long is). A curve added to it steers.
+- Rays that stand off the body (back and belly fan) come after their roots, so the fans curl; the pieces and the grey fish use the same sums.
+- The side fins flutter always and row when a push is wanted; they stand on short wrists.
 
-**The body, in pieces on swim.py** (13 pieces a fish; `Angler`): seven stations of a stout bag 36 cm long, 29 cm deep and 23 cm wide (12.3 kg;
-the rear third bends with the tail); the tail fan; the back fan and the belly fan; the two side fins; the rod. Every fan's area, the water it
-carries and its trailing edge change as its rays open and close. The same sums place the pieces and the grey fish that is drawn.
+**What moves it:** the tail's thrust, the side fins, its lift (12 mN lighter than the water: it rises slowly when it rests; GUESS), a trim that brings it slowly
+head down, and one slow current (1.1 cm/s, wide eddies of 0.5) that carries the specks too. Nothing sets a position or a speed.
 
-**What moves it** (nothing sets a position or a speed):
-- the tail fan sweeps quickly one way with its rays open and comes back slowly with them closed: that turns a level fish. Swept evenly, with
-  its soft rays trailing the stalk, its trailing edge pulls the fish forward;
-- the side fins row: broadside and open on the stroke, feathered and closed on the return, in whichever plane the push is wanted. Rowed
-  against each other up and down they turn a head-down fish about its own length; rowed down together they hold it against sinking;
-- its weight (5.5 mN in water: it sinks about half a centimetre a second if it does nothing) and a trim: its weight acts 0.07 mm toward the snout
-  and belly from its lift, so it hangs about 63 degrees head down and does not right itself;
-- one slow current (1.1 cm/s, with wide eddies of 0.5 cm/s) carries the fish and the specks alike.
+**Reflexes** (`Reflex`): scull at an effort; turn about the vertical by whichever fins can do it as it now hangs; tilt with the side fins; keep its back from
+rolling under; resting, row gently against rising or sinking. **Urges** (`Habits`, own clocks): scull 25 to 120 s, rest 6 to 16 s (a limp ripple still runs); turn every 10 s or so;
+a new tilt every 25 s, mostly head down; keep within a third of a metre or so of its own depth; flick the lure every 8 s; open or close each fan
+every 5 s. Reactions: glass close ahead (ease, back, turn away); a solid thing or another fish close to its skin (swing away, scull off).
+No urge knows a TV or a viewer. The sphere's gear, the glass and other fish are springy walls.
 
-**Reflexes** (`Reflex`): turn about the vertical, by whichever fins can do it as it now hangs; scull on; keep from sinking (but not against its
-own dive); keep its back from rolling under. It does not hold its pitch. **Urges** (`Habits`, each with its own clock): turn (every 16 s or
-so, 7 to 15 degrees a second for 3 to 8 s), scull off (every 45 s, 2 to 5 cm/s wanted for 8 to 22 s), flick the lure (every 8 s, 0.23 to 0.56 s),
-open or close each fan (every 5 s). One reaction: glass close ahead of its snout: stop sculling, back with the side fins, turn away.
-No urge knows a TV or a viewer. The urges come more often than in nature; their sizes are the film's and the research note's.
-
-**What the body does when asked** (`check`; still water, no urges):
+**What the body does when asked** (`check`, still water, no urges):
 
 | Asked | Result |
 |---|---|
-| Left alone, hanging head down | stays within 5 degrees of its hang, sinks 0.2 to 0.5 cm/s, drifts round at about 1 degree a second |
-| Left alone from level | tips head down in 10 s and nods about its hang by 20 degrees or so, once in 22 s, dying away slowly |
-| Level, turn at 12 degrees a second (the tail) | about 4 degrees a second: 90 degrees in 24 s (first gains) |
-| Head down, turn at 12 degrees a second (the side fins) | 6 to 7 degrees a second after 12 s: 150 degrees in 24 s (first gains) |
-| Head down, 4 cm/s | 1 cm/s (the sink reflex was fighting its own dive: changed since) |
-| Cost | 4 to 12 ms a step for one fish on today's machine (load 13 to 16); most of it swim.py's solve |
+| Rest, 60 degrees head down | stays within 4 degrees, drifts up 0.5 cm/s, turns by itself about 1 degree a second |
+| Half effort, head down | 7.7 cm/s: 0.13 of its length a second (the film's fish: about 0.12). The head sways 1 degree each way |
+| Full effort | 10.7 cm/s (the urges ask for 0.4 to 0.9) |
+| Nearly level, 0.7 | 9 cm/s, sinking 5 of them: it settles at 30 degrees head down |
+| Head down, turn at 12 degrees a second | 4 to 6 degrees a second (the urges ask for 10 to 24; in the current and among others it made 13) |
+| Chatter | the fins under 6 % of steps; the body's turning 8 % alone, 12 % in the world |
 
 ## How to run it
 
 ```
-aquarium/tools/builder_cpu.sh python -m aquarium.tools.deep_sea_motion check                     # the table above
-aquarium/tools/builder_cpu.sh python -m aquarium.tools.deep_sea_motion scout 1,2,3,4,5 60          # which 20 s to film, from worlds stepped without drawing
-aquarium/tools/builder_cpu.sh python -m aquarium.tools.deep_sea_motion first 1,2,3,4,5 60          # the same, then three small stills of the best
-aquarium/tools/builder_cpu.sh python -m aquarium.tools.deep_sea_motion clip SEED START NAME        # the 20 s clip (both TVs, 1920x540, 30 a second) and its sheets
-aquarium/tools/builder_cpu.sh python -m aquarium.tools.deep_sea_motion sheets NAME                 # the sheets again, from the clip's record
+G=aquarium/tools/builder_cpu.sh; M="python -W ignore -m aquarium.tools.deep_sea_motion"
+$G $M check                                   # what the body does when asked, then the chatter measure (1 minute)
+$G $M scout 1,2,3,4,5,6,7,8 45                # which 20 s to film, from worlds stepped without drawing (10 s a world)
+$G env SCENE_FILM_SS=1 $M judge SEED START NAME    # the record and its sheets (NAME_twelve, NAME_turn, NAME_far)
+$G env SCENE_FILM_SS=1 $M beat NAME [SECOND]       # NAME_beat.jpg: the film's beat above ours, 8 frames a second. The sheet that matters
+$G env SCENE_FILM_SS=1 $M closer NAME .6 640 15 10 # a cheap closer clip of the near fish: share of the window's width, pixels, frames a second, seconds
+$G $M film SEED START 20 960                       # the 20 s clip, both TVs side by side, 1920 x 540 at 30
 ```
-Start jobs in the background (`run_in_background`), not in the foreground: twice a foreground job of mine was stopped by a signal from outside
-a few seconds in, the shell call returned, and the stopped job was left behind for good (see tool faults).
+Put several into one script and give the gate that: a slot can take an hour and a half to come. A record (`NAME.npz`) made before a change of the shape is drawn with the new shape.
 
 ## The rounds of looking
 
@@ -155,3 +149,83 @@ builder looked at round 4's three sheets and at frames of `r3.mp4`, and at both 
 - **Specks that show:** 3,600 fine grains and 36 flakes a window (1,500 and 16), the fine ones brighter. In `r3.mp4` they could hardly be seen;
   in both films they are the brightest things after the lure, and they are what shows the current.
 - **The scout** also marks up a stretch in which the near fish comes round in some 5 s as the film's does.
+
+## Picked up at 09:37 (third builder): the kind of motion was wrong
+
+The run at 09:17 was stopped before round 5 was filmed. Before filming it I cut both films at 8 to 10 frames a second, larger than any strip before,
+and they contradict this note and the view's note, which both say "nothing keeps time, there is no beat". **Both fish beat their tails the whole
+time.** A slow limp wave starts behind the ball of the body and runs out along the stalk, the back fan and the tail fan, which snake in an S; the
+ball itself hardly moves. One beat takes 1.1 s in the seadevil (9 cm: 0:16.8 to 0:26.8, nine beats without a stop) and about 0.7 s in the dreamer.
+The stalk swings about 40 degrees each way in the seadevil and 20 in the dreamer, the fan's soft tips half as much again. The rear (stalk and
+fan) is nearly half of the whole length. The side fins flutter at about the same pace. The beat drives it slowly: the specks pass the seadevil at
+about a tenth of its length a second. Rounds 1 to 4 filmed a stiff egg with a stub: that is why it looked like plaster whatever was tuned.
+
+**Changed before round 5** (the model, not its numbers): the rear carries a travelling wave instead of a stiff swing; the fish is a little lighter than the
+water; tilt and depth are urges; the scout takes a fish that comes in or leaves. The grey shape: lumps, two brow ridges, small bony cones, brown
+skin, fans of five-point rays that curl. New sheet: `NAME_beat.jpg`, the film's beat at eight frames a second above ours.
+
+**Round 5** (`r5`, world 12 from 12 s; near fish 0.8 m in the right TV, others at 2.7 and 3.3 m). The three worst differences:
+1. Close to the glass the tail stopped: the reaction to a wall was to stop sculling. So the near fish hung with its tail out like a paper fan, for the
+   very seconds one looks at. Neither film's fish ever stops.
+2. A hard shadow lay on its face like a mask, and the body was too wide (as wide as it is deep; the film's is a good third narrower).
+3. The rod stuck straight out from the forehead. The film's lies back up the brow, the lure just above it.
+
+Right by then: at a glance it is an anglerfish, with the jaw, the teeth and the lure where the film has them; it turned from side-on through face-on to the
+other side in 20 s; it slid down past the glass; the far ones are smudges, one with its dot.
+
+Changed: near a wall it eases (0.25) and back-paddles, and at rest a slow limp ripple still runs; the wave wider (24 to 36 degrees at the stalk);
+soft light that goes round the body; the body a seventh narrower; the rod laid back up the brow.
+
+**Round 6** (`r6a` world 12 from 25 s, `r6b` world 3 from 13 s, `r6c` world 11 from 25 s). The three worst differences:
+1. The wave was far too faint wherever the fish was near glass or gear (it eased to a ripple of 7 degrees at the stalk). The film's rear snakes hard all the time.
+2. The bend began too late, at the end of the ball: ours is a ball with a flag on it, the film's fish tapers into its tail and bends from behind the head.
+3. The stretches: the hero low in the window, in front of the float and the tray, or with another fish right behind it.
+
+Right by then: the light goes round the body, the lure sits on the brow, the outline and the side-on pose (`r6c`) stand up beside the film's 0:23 to 0:26.
+
+Changed: the wave starts 4 cm further forward, is shorter (0.40 m) and stronger (31 to 40 degrees at the stalk, 12 at rest), the fan's edge pulls less, the body
+drags more (its mouth is open), so that the speed stays the film's; the scout wants the tail at work, clear water and no fish behind.
+
+**Two looks more than the brief's six, and why.** `r7` (worlds 18, 12, 4) had the wave right, and its best stretch (18, from 19 s: a fish coming from 1.7 to 0.9 m,
+its face to the room) was picked and its film begun. The sheets stopped it: the fish came head on, only 23 to 38 degrees head down, so its body hid its tail and one saw an egg
+sliding forward. That was a fault of the model as well as of the stretch: both films' fish hang far steeper. Changed: the tilt it chooses is 45 to 86 degrees head down (it was 5
+to 75); the mouth a little wider; the scout marks up a stretch in which the tail is seen from the brow or the belly.
+
+**The stretch that was filmed** (`r8d`, world 11 from 12 s). Right TV, 1.1 to 1.2 m behind the glass: a dark shape hangs head down in front of the glow, rests with a slow ripple, begins to
+scull at about 5 s, turns side-on (65 degrees in its fastest 5 s; the film's turns about 40) and sinks past, larger; another sculls down beyond it at 2.2 m, a third sinks out of the left TV at 1.6 to 2 m.
+`r8d_turn.jpg` beside the film's 0:22 to 0:26.8 and `r8d_beat.jpg` beside its 0:16.8 on are the two sheets that say most. The S of the tail, the back fan swept through each beat, the steady ball
+and the side fins' flutter are all there.
+
+## The films kept
+
+| File (in `<workspace>/assets/deep-sea/motion/`) | |
+|---|---|
+| `r8d.mp4` | the 20 s through both real TVs at life size, 1920 x 540, 30 a second |
+| `r8d_closer.mp4` | the same 20 s, the part of the right TV that holds the near fish's whole outline, standing still, **without the sphere's gear**: the mast's cable crosses the fish as a dark bar and the clip is about how it moves. This is the card's. (The first one made was framed round the fish's middle and cut its tail off for eleven seconds; `closer` now frames the outline, and treats the width it is given as the least) |
+
+## Still wrong
+
+1. **The tail swings less than the film's, and slower.** The film's rear snakes through more than its own width, once in 1.1 s; ours once in 1.3 to 1.6 s, and our fan stays a flat fan where the film's
+   folds and twists. A fish five times as long should be slower; the folding is missing.
+2. **The proportions.** Ours is a football-fish, a ball with a flag. The film's black seadevil tapers from its head into its tail, which is half of it. The mesh stage should decide by photographs of
+   *Himantolophus*; the wave does not care.
+3. **The mouth reads as a slit with teeth** from most sides; the film's gapes. The jaw needs its own shape, and to move a little.
+4. **Hanging in front of a cable or a rail.** They are felt and solid, but nothing stops one being between the eye and the fish. The layout should thin the cable or take it away.
+5. **It cannot climb.** Asked for 25 degrees nose up it gets to 20 down: the side fins are too weak for the weight of the tail end. It comes back up only by resting (0.5 cm/s), and it sinks at 5 to 7
+   while it sculls. Over a minute that is nothing; over an hour the stock ends up below the windows. **The world stage must settle this first** (a little more lift, longer rests, or
+   sculling slower than it rises).
+6. **Level, asked to turn, it rolls over by 50 degrees** and turns at a quarter of what was asked. It is seldom level now, so it hardly shows.
+7. Chatter: under 6 % for every fin; the body's own turning 8 % alone and 12 % in the world (the plan's line is 10 to 20). The side fins' feathering is the likely cause; not looked into.
+8. Cost: 5.6 ms a step for one fish, 7 to 9 for four, nearly all of it this file's small numpy calls. The world stage should write `Angler.shape` and `Habits` as one compiled loop.
+
+9. **Side-on it looks stiff.** Seen in the finished clip, from about 14 s: the fish is side-on, its tail beats toward and away from the eye, so little of the beat shows, and for six
+   seconds it seems to slide forward and down with only the fans opening and shutting. The film's fish side-on still shows the tail curling and its fan twisting. The folding fan (item 1) and a slower
+   sink (item 5) are the cure.
+10. **Near and far are two fish.** The hero stays 1.1 to 1.2 m behind the glass throughout; the far stretch the brief asks for is shown by the others, at 1.6 to 2.2 m.
+
+## What the next stage should do first
+
+1. Item 5, then item 8, then the count of what each TV sees over an hour.
+2. Do not trust strips slower than eight frames a second for this animal: that is how the beat was missed for a night.
+3. The material's numbers for each fish are now: the wave's size, its beat (0..1), the curve that steers, three fan openings, two side fins (sweep, feather, plane, opening each), the rod. Fourteen, no
+   bones: `line` and `bend` are ten lines of shader.
