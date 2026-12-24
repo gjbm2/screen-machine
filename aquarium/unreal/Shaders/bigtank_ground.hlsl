@@ -21,7 +21,10 @@ if (More.x > 0.5) {
 	float crev = smoothstep(0.18, 0.75, open), edge = smoothstep(0.68, 0.92, open);
 	float tone = clamp(VC.g * 2.0, 0.25, 1.9);
 	float cracks = smoothstep(0.05, 0.0, abs(bt.noise(p.xy * 2.3 + p.z * 1.9 + 3.0) - 0.5));
-	base *= Tint.rgb * lerp(1.0, 0.45 + 1.1 * blotch, Face.z) * tone * lerp(0.05, 1.0, crev) * (1.0 - 0.45 * cracks) * (1.0 + 0.7 * edge * lerp(0.35, 1.0, VC.a));
+	// (the tile is a photograph of live rock, with coralline mauve all over it: the ledges take its light and dark and next to nothing of its colour)
+	base = lerp(base * Tint.rgb, dot(base * Tint.rgb, float3(0.2126, 0.7152, 0.0722)) * float3(1.12, 0.99, 0.80), 0.92 * More.y);
+	tone = lerp(tone, min(tone, 1.4), More.y);
+	base *= lerp(1.0, 0.45 + 1.1 * blotch, Face.z) * tone * lerp(0.05, 1.0, crev) * (1.0 - 0.45 * cracks) * (1.0 + lerp(0.7, 0.35, More.y) * edge * lerp(0.35, 1.0, VC.a));
 	base *= lerp(0.45, 1.0, smoothstep(-0.5, 0.35, n.z));
 	float ledge = More.y;                                               // the ledges (24 Dec, evening): darker than the sand, near neutral, no coralline pink
 	float algae = smoothstep(0.50, 0.72, bt.noise(p.xy * 1.3 + p.z * 0.9 + 20.0)) * saturate(n.z + 0.2);
@@ -41,7 +44,7 @@ if (More.x > 0.5) {
 	// sand on the ledges, and blown up against the foot
 	float dust = smoothstep(0.78, 0.97, n.z) * smoothstep(0.35, 0.70, bt.noise(p.xy * 3.0 + 9.0)) * smoothstep(0.15, 0.5, open);
 	float skirt = 1.0 - smoothstep(0.02, 0.16, VC.b + 0.10 * (rag - 0.5));
-	base = lerp(base, float3(0.19, 0.18, 0.155) * (0.8 + 0.4 * rag), saturate(0.45 * dust * lerp(0.15, 1.0, frac(mine * 7.3)) + 0.8 * skirt * lerp(0.35, 1.0, crev)));
+	base = lerp(base, float3(0.19, 0.18, 0.155) * (0.8 + 0.4 * rag), saturate(lerp(0.45, 0.18, More.y) * dust * lerp(0.15, 1.0, frac(mine * 7.3)) + 0.8 * skirt * lerp(0.35, 1.0, crev)));
 	Ao = crev * crev;
 } else {
 	// Sand: ripples 10 cm from crest to crest that wander, their troughs darker (the dark grains lie there); they go out before they are finer
@@ -54,12 +57,24 @@ if (More.x > 0.5) {
 	float patch = smoothstep(0.50, 0.80, bt.noise(p.xy * 0.33 + 4.0));
 	float fleck = smoothstep(0.80, 0.93, bt.noise(p.xy * 11.0)) * smoothstep(0.35, 0.70, bt.noise(p.xy * 0.8 + 9.0));
 	base *= (1.0 - 0.22 * patch) * (1.0 - 0.5 * fleck * near);
-	float gravel = saturate(1.0 - VC.g);                                // stones of 2 to 6 cm, thick against the rock and thinning out over the sand
-	if (gravel > 0.01) {
-		float a = bt.noise(p.xy * 36.0) * 0.55 + bt.noise(p.xy * 17.0 + 5.0) * 0.45, t = lerp(0.95, 0.40, gravel);
-		float stone = smoothstep(t, t + 0.09, a) * lerp(0.4, 1.0, near);
-		base = lerp(base, float3(0.105, 0.094, 0.074) * (0.45 + 1.2 * bt.noise(p.xy * 24.0 + 40.0)), 0.85 * stone);
-		Nrm = normalize(Nrm + float3(bt.noise(p.xy * 36.0 + 1.3) - 0.5, bt.noise(p.xy * 36.0 + 9.7) - 0.5, 0.0) * 1.1 * stone);
+	float gravel = saturate(1.0 - VC.g);                                // stones of 1 to 4 cm, thick against the rock and thinning out over the sand
+	if (gravel > 0.01) {                                                // each a lump of its own: one to a cell of 4.5 cm, turned and stretched its own way
+		float2 g = p.xy * 22.0, cell = floor(g), lean = 0.0;
+		float best = -1.0, who = 0.0;
+		for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
+			float2 at = cell + float2(i, j);
+			float h = bt.hash(at), h2 = bt.hash(at + 57.0), h3 = bt.hash(at + 113.0);
+			if (h > gravel * 0.85) continue;
+			float2 d = g - at - 0.5 - 0.5 * (float2(h2, h3) - 0.5);
+			float turn = h3 * 6.2832, r = 0.16 + 0.32 * h2 * h2;
+			float2 e = float2(dot(d, float2(cos(turn), sin(turn))), dot(d, float2(-sin(turn), cos(turn))) * (1.2 + 0.7 * h3)) / r;
+			float k = 1.0 - dot(e, e) + 0.7 * (bt.noise(g * 4.0 + 90.0 * h) - 0.5);
+			if (k > best) { best = k; who = frac(h2 * 7.0 + h3); lean = d / r; }
+		}
+		float stone = smoothstep(0.0, 0.30, best) * near;
+		base *= 1.0 - 0.40 * near * smoothstep(-0.7, 0.0, best) * (1.0 - stone);        // the dark where it sits in the sand
+		base = lerp(base, float3(0.125, 0.112, 0.090) * (0.45 + 1.0 * who), 0.92 * stone);
+		Nrm = normalize(Nrm + float3(lean, 0.0) * 0.9 * stone);
 	}
 }
 base *= lerp(1.0, 0.6, smoothstep(11.0, 19.0, p.x));                   // far back the floor is darker, so its far edge is lost in the water (.35 until the spots'

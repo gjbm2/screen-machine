@@ -29,7 +29,7 @@ ROCKS: list[tuple] = [
     ("a", SLAB, False, -5.55, -7.35, 128, -7, 4, 1.00, 1.12, .02),
     ("a", TOP, True, -5.05, -8.15, 25, 11, -5, .80, .85, .70),
     ("a", SLAB, True, -4.75, -9.50, 60, 9, -3, .86, .95, .02),
-    ("a", SLAB, False, -3.80, -11.05, 248, 9, 7, .70, .90, -.10),
+    ("a", SLAB, True, -3.85, -10.95, 53, 19, -7, .74, .80, -.20),
     # behind it, from the left and in towards the middle: the highest
     ("b", HEAP, True, -5.22, -16.88, 28, 0, 0, .78, 1.25, -.12),
     ("b", SLAB, False, -6.62, -16.23, 20, 8, 0, 1.08, 1.25, .15),
@@ -318,7 +318,7 @@ def seen(made, maps, floor, wide=1280):
         tone = np.clip(c[:, 1] * 2, .25, 1.9)
         crev = np.clip((c[:, 0] - .18) / .57, 0, 1)
         P.append(g["p"]); N.append(n); O.append(crev)
-        C.append(np.array([.098, .087, .070]) * (tone * (.05 + .95 * crev))[:, None])
+        C.append(np.array([.084, .075, .060]) * (tone * (.05 + .95 * crev))[:, None])
     P, N, C, O = (np.concatenate(v) for v in (P, N, C, O))
     # the lamps' shadow: the highest thing on each line of their light
     h = P[:, 1] - floor

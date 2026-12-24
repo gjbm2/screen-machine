@@ -442,7 +442,7 @@ def spec():
          "waves": waves(), "full": FULL, "wpo_cm": math.ceil(move * span / (2 * M.HALF) * 100 + 2), "textures": texture, "meshes": mesh, "looks": looks,
          # first still (24 Dec) with sand .50 .47 .41 and rock .17 .165 .15: the sand read 3 times the film's and the back wall stood out of the water
          "sand": [*grey(env / "reef_sand_base.jpg", (.26, .245, .215)), .5], "rock": [*grey(env / "live_rock_base.jpg", (.085, .083, .075)), .4], "crag": [*grey(env / "live_rock_base.jpg", (.150, .145, .125)), .4],
-         "ledge": [*grey(env / "live_rock_base.jpg", (.098, .087, .070)), .4],
+         "ledge": [*grey(env / "live_rock_base.jpg", (.084, .075, .060)), .4],
          **({"motes": {"mesh": "SM_BigTankMotes", "entry": {"folder": "BigTank", "file": win(OUT / "SM_BigTankMotes.glb"), "stamp": ur.stamp(OUT / "SM_BigTankMotes.glb"),
                                                             "nanite": False}}} if MOTES and (OUT / "SM_BigTankMotes.glb").exists() else {}),
          "manta": row, "poses": poses, "cameras": cams, "floor": floor, "deep": T.DEEP, "back": T.BACK, "across": T.across(), "rockwork": {"on": ROCKWORK, "sand": sand, "rocks": new, "meshes": entry, "first": SECOND if third else FIRST, **({"wears": "M_BigTankLedge"} if third else {})}, "light": T.LIGHT.tolist(), "to_lamp": lamp.tolist()}
