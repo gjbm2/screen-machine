@@ -5,16 +5,22 @@ Session: "AQUARIUM_NEW_SCENE ocean megafauna tank". Research: `research_notes/Aq
 
 
 
-**Parked for a restart of the PC, 24 Dec 19:20: read `wip/big-tank/parked/README.md` first.**
+**LIVE since 24 Dec 20:26** (af86a56ff, slot Live_b), checked on both Lab screens: the deeper, murkier tank with moving rays, fusiliers, sharks that find
+their own way, trevally on their own bodies. Clip on the review page (`bigtank-live-2`).
+**Before any publish:** `BIGTANK_SCENE=<the prepared scene file> pytest aquarium/service/tests/test_bigtank.py`, all of it. (The 19:14 publish had only
+been tested on the old scene file, and had to be taken back.) Then several other seeds with `wip/big-tank/parked/glass.py`.
+**Next publish:** sand tiger's mouth, turtle and trevally look, newer rocks (their boxes go into the prepared scene file, never into the live one before
+the copy), the grouper once its fins hold, mantas on their own wings once 20 seeds are clean. Known and small: one shark's side went 3.7 cm past the glass
+for a moment, 12 m off to the side (seed 10 at 54 s).
 
-## State, 24 Dec 17:00 (read this first; it overrides what is below)
+## State, 24 Dec 17:00 (what the lines above do not override still holds)
 
 **The owner's rulings today.** No animal follows a path: no laps, rings or rounds, all of it emerges. They look ahead and steer; nobody is ever
 pushed or slides. Big animals need not always be in view ("patience, curiosity and discovery -- within reason"): report the window share, don't
 tune for it. Deeper, away from the viewer, so that animals fade into the gloom, with a slider for it. Murkier. Rays that move. Two mantas never in
 step. The sand tiger's swimming is approved ("yep. this looks right"): don't change its movement or its width from above.
 
-**Live:** still the 05:56 publish, with today's world code. **The next publish is ready:** `wip/big-tank/publish/` (README there). The reef's lead
+**How a publish goes:** `wip/big-tank/publish/` (README there). The reef's lead
 copies it, after telling us; we then take our waiting Unreal jobs back, check that the folder belongs to the project (`rocks` in big-tank.json is
 the project's `<assets>/big-tank/rocks.json`), and answer "copy now" with the commit. It waited for the PC's graphics driver (froze on 24 Dec).
 
