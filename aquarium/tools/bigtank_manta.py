@@ -147,26 +147,44 @@ def shape(nu=301, nv=100, kind="reef"):
     hollow = up[None] + (dn - up)[None] * ring[..., None]
     hollow = hollow + np.array([0, 0, .10]) * np.sin(np.pi * ring)[..., None] * _step(MOUTH + .02, MOUTH - .05, np.abs(x[i]))[None, :, None]
     shade = .30 - .285 * np.sin(np.pi * ring) ** .5 * np.ones((1, len(i)))
+    rib = .5 + .5 * np.cos(2 * np.pi * x[i] / .030)[None]                  # the gill plates, seen through the mouth: pale bars into the dark
+    shade = shade + .16 * rib ** 3 * np.sin(np.pi * ring) ** 2
     if kind == "oceanic":
-        shade = shade * .15
+        shade = shade * .15 + .10 * rib ** 3 * np.sin(np.pi * ring) ** 2
     parts.append((hollow, _grid(14, len(i), False), np.repeat(shade[..., None], 3, -1), None, -1))
-    # the head fins, rolled up: paddles rolled into thick blunt rolls, deeper than wide, two thirds of the mouth's width long, a pale seam round them
+    # the head fins, rolled up. Each is a paddle that grows out of the side of the head, in front of the eye, and is rolled into a scroll that
+    # points forward: flat and as thin as the head where it leaves it, deeper than wide beyond the lip, blunt at the end. From below a reef
+    # manta's are pale like its belly, with the dark outer face showing along the scroll's edge; an oceanic one's are black with a white edge.
     t = np.linspace(0, 1, 40)
+    grow = _step(0, .42, t)
     for side in (-1, 1):
-        L = np.stack([side * (MOUTH + .020 + .010 * np.sin(np.pi * t * .9) - .012 * t ** 2), -.006 - .016 * t, .115 - .180 * t - CENTRE], 1)
-        w = np.maximum(1 - t ** 8, 0) ** .5 * (1 - .22 * t) * (1 + .25 * np.exp(-(t / .16) ** 2))
-        p, f = _tube(L, .025 * w, .050 * w, 28)
+        L = np.stack([side * (.168 - .020 * _step(0, .7, t) - .008 * t ** 2), .003 - .010 * grow - .012 * t ** 2, .115 - .180 * t - CENTRE], 1)
+        blunt = np.maximum(1 - t ** 8, 0) ** .5
+        rx = (.036 - .012 * grow - .006 * t) * blunt
+        ry = (.019 + .031 * grow - .010 * _step(.5, 1, t)) * blunt
         a = np.tile(np.linspace(0, 2 * np.pi, 28), 40)
-        seam = np.exp(-((np.angle(np.exp(1j * (a - 1.0 - 3.0 * np.repeat(t, 28))))) / .28) ** 2)
-        under = np.clip(-np.sin(a), 0, 1)
-        c = (.05 + .38 * under * np.repeat(1 - .6 * t, 28) - .20 * seam).clip(.03) if kind == "reef" else .025 + .34 * seam * np.repeat(_step(.35, .7, t), 28)
-        parts.append((p, f, np.repeat(c[:, None], 3, 1), None, -1))
-        # the eye, on the side of the head behind the fin: a dark ball in a raised lid
+        a = a if side > 0 else np.pi - a                           # the two are mirror images
+        tt = np.repeat(t, 28)
+        turn_ = np.angle(np.exp(1j * (a + 3.25 - 3.1 * tt)))      # round the scroll from its free edge: underneath, winding from the inner side at the head to the outer at the tip
+        seam = np.exp(-(turn_ / .50) ** 2) * np.repeat(_step(.10, .30, t), 28)
+        p, f = _tube(L, rx, ry, 28)
+        mid = np.repeat(L, 28, 0)
+        p = mid + (p - mid) * (1 - .13 * seam + .05 * np.exp(-((turn_ - .45) / .35) ** 2) * np.repeat(grow, 28))[:, None]     # the edge lies in a groove, with a lip beside it
+        under = _step(-.35, .45, -np.sin(a))                       # how far a point faces down
+        if kind == "reef":
+            c = (.045 + .60 * under) * (1 - .86 * seam) * (1 - .10 * tt)
+            c = np.stack([c, c, c * .95], 1)
+        else:
+            c = .028 + .42 * seam + .05 * under * np.repeat(1 - grow, 28)
+            c = np.stack([c, c, c], 1)
+        parts.append((p, f, c, None, -1))
+        # the eye, out on the edge of the head behind the fin: a dark ball in a raised lid, pale below on a reef manta
         q = np.linspace(0, 1, 18)
-        for r, c, back in ((.021, .06, 0), (.0135, .004, .010)):
-            L = np.stack([side * (.158 + back + .006 * np.sin(q * np.pi)), np.full(18, .002), .088 + 2 * r * (q - .5) - CENTRE], 1)
+        for r, c, out_ in ((.018, .30 if kind == "reef" else .05, 0), (.0105, .004, .0095)):
+            L = np.stack([side * (.197 + out_ + .004 * np.sin(q * np.pi)), np.full(18, .005), .100 + 2 * r * (q - .5) - CENTRE], 1)
             p, f = _tube(L, r * np.sin(q * np.pi) ** .5, r * np.sin(q * np.pi) ** .5)
-            parts.append((p, f, np.full((len(p), 3), c), None, -1))
+            c = np.full(len(p), c) if out_ else .04 + (c - .04) * _step(-.2, .6, -(p[:, 1] - .005) / r)      # the lid is dark above, as the back is
+            parts.append((p, f, np.repeat(c[:, None], 3, 1), None, -1))
     t = np.linspace(0, 1, 60)
     p, f = _tube(np.stack([0 * t, .010 - .03 * t ** 2, .95 + 1.05 * t - CENTRE], 1), .013 * (1 - t) ** .8 + .0012, .013 * (1 - t) ** .8 + .0012, 12)
     parts.append((p, f, np.full((len(p), 3), .030), None, -1))
