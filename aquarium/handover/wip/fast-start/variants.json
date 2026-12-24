@@ -19,5 +19,12 @@
    "-DDC=(ZenLocal)"
   ],
   "at_once": true
+ },
+ "after_one_by_one": {
+  "lean": true,
+  "add": [
+   "-notraceserver",
+   "-DDC=(ZenLocal)"
+  ]
  }
 }

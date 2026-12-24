@@ -96,9 +96,10 @@ def restamp(msg: bytes, seq: int, t: float) -> bytes:
 
 
 class Run:
-    def __init__(self, variant: str, scene: str, still: bool, n: int):
+    def __init__(self, variant: str, scene: str, still: bool, n: int, views: int = 1, then: tuple = ()):
         self.v, self.scene, self.still = VARIANTS[variant], scene, still
         self.name = f"{variant}_{scene}_{n}"
+        self.views, self.then, self.level = views, then, 0
         self.d = pickle.loads((OUT / f"{scene}.pkl").read_bytes())
         self.run = uuid.uuid4().hex[:12]
         self.at: dict[str, float] = {}
@@ -153,6 +154,7 @@ class Run:
             self.pid = hello["pid"]
             role = hello["role"]
             self.mark(role + " link")
+            level, d, ready = self.level, self.d, self.set_up
             if role == "control":
                 self.control = w
                 task = asyncio.create_task(self.setup())
@@ -164,13 +166,13 @@ class Run:
                         self.says.append(line.decode().strip())
                 task.cancel()
             elif role == "state":
-                await self.set_up.wait()
-                w.write(self.d["roster"])
+                await ready.wait()
+                w.write(d["roster"])
                 t, k = time.monotonic(), 0
                 self.stated_at = t
                 self.stated.set()
                 while True:
-                    w.write(restamp(self.d["msg"], k, 100.0 + k / 60))
+                    w.write(restamp(d["msg"], k, 100.0 + k / 60))
                     await w.drain()
                     k += 1
                     await asyncio.sleep(max(0.0, t + k / 60 - time.monotonic()))
@@ -178,9 +180,10 @@ class Run:
                 while True:
                     h = P.unpack_header(await r.readexactly(P.HEADER_BYTES))
                     await r.readexactly(h.size)
-                    self.mark("first picture")
-                    self.frames += 1
-                    self.first.set()
+                    if level == self.level:             # not the last of the scene before
+                        self.mark("first picture")
+                        self.frames += 1
+                        self.first.set()
         except (OSError, asyncio.IncompleteReadError):
             pass
         finally:
@@ -197,7 +200,8 @@ class Run:
         await self.ask("species", list=self.d["species"])
         self.mark("species")
         self.set_up.set()
-        await self.ask("view_open", view=0, screen="bench", w=2560, h=1440, fps=60, resolution=0.5, bitrate=120_000_000, **self.d["view"])
+        for v in range(self.views):
+            await self.ask("view_open", view=v, screen=f"bench{v}", w=2560, h=1440, fps=60, resolution=0.5, bitrate=120_000_000, **self.d["view"])
         self.mark("view open")
 
     async def main(self) -> dict:
@@ -225,6 +229,18 @@ class Run:
                 path = OUT / f"{self.name}.png"
                 path.unlink(missing_ok=True)
                 res["still"] = [(await self.ask("shot", view=0, path=win(OUT) + f"\\{self.name}.png")).get("ok"), path.exists()]
+            for scene in self.then:                     # another scene in the same engine, as the service changes it
+                t = time.monotonic()
+                self.first, self.set_up, self.d, self.level = asyncio.Event(), asyncio.Event(), pickle.loads((OUT / f"{scene}.pkl").read_bytes()), self.level + 1
+                yes = await self.ask("map", map=self.d["map"])
+                await asyncio.wait_for(self.first.wait(), 60)
+                took = round(time.monotonic() - t, 1)
+                await asyncio.sleep(12)
+                stats = await self.ask("stats")
+                path = OUT / f"{self.name}_then_{scene}_{self.level}.png"
+                path.unlink(missing_ok=True)
+                await self.ask("shot", view=self.views - 1, path=win(OUT) + f"\\{path.name}")
+                res.setdefault("then", []).append([scene, yes.get("ok"), took, stats.get("map"), stats.get("fps"), stats.get("vram_mb"), path.exists()])
         except asyncio.TimeoutError:
             res["failed"] = f"no picture; links {self.at}"
         except (AssertionError, RuntimeError, AttributeError) as e:
@@ -314,6 +330,8 @@ def main() -> None:
     r.add_argument("scenes", nargs="+")
     r.add_argument("--times", type=int, default=1)
     r.add_argument("--still", action="store_true")
+    r.add_argument("--views", type=int, default=1, help="windows open at once")
+    r.add_argument("--then", nargs="+", default=[], help="scenes to change to afterwards, in the same engine")
     g = sub.add_parser("gaps")
     g.add_argument("log", type=Path)
     g.add_argument("--least", type=float, default=0.1)
@@ -335,7 +353,7 @@ def main() -> None:
                     with open("/tmp/aquarium-gpu.lock", "a") as lock:         # the build session's jobs hold it while they draw
                         fcntl.flock(lock, fcntl.LOCK_EX)
                         wait_quiet()
-                        res = asyncio.run(Run(v, scene, a.still, n).main())
+                        res = asyncio.run(Run(v, scene, a.still, n, a.views, tuple(a.then)).main())
                     print(json.dumps(res), flush=True)
                     with (OUT / "results.jsonl").open("a") as f:
                         f.write(json.dumps({"when": time.strftime("%F %T"), **res}) + "\n")

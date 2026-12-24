@@ -13,4 +13,21 @@ Copy: `C:\Users\Greg\sm-aquarium\unreal\FastStart` (made from Live_b, 24 Dec 09:
 - Measured in the engine's log (PC 85 to 97 % busy): plug-ins 6.5 s, translated names 1.0 s, the engine's 1.7 GB cache file 1.0 s (`-DDC=(ZenLocal)`), 14 settings one a frame 0.3 s.
 - Tried and left out: `-nogpucrashdebugging`, `-noraytracing` (nothing measurable; the second cannot be judged on the P4000). Engine self-tests 0.3 s, landscape tools 0.4 s, shader source hashing 1.2 s: no switch in the source.
 - `-ini:` on the command line makes the engine keep a second copy of its settings: write the slot's Config instead.
-- Still to do: before/after three times in turns for both scenes, stills, a change of scene and two windows under the short list.
+
+## 11:20: finished, for the lead to apply (nothing is live)
+First picture in seconds, PC 91 to 100 % busy, P4000, warm, in turns, no missing shader maps:
+
+| | before | after |
+|---|---|---|
+| reef, one window | 22.97 22.43 23.27 | 14.17 14.24 14.52 |
+| big tank, one window | 20.5 21.95 21.27 | 12.61 14.31 12.97 |
+| reef, two windows | 23.86 22.52 23.08 | **23.21** 14.52 14.27 |
+| reef, one window, last pair | 24.95 | **18.17** |
+
+- **The two slow "after" starts** lost 7.8 and 4.2 s at one line, just after "RHI D3D12 with Feature Level SM6 is supported" (0.1 to 0.2 s normally). The old set-up has it too: 5 of 79 older engine logs here waited 2.7 to 10.1 s there. In the source, that is where the engine lets go of the graphics devices it opened to look at the cards. Cause not found, no cure tried. In this bench: 2 long and one of 1.2 s in the short-list starts, one of 0.7 s in the old ones; too few to say the rate is the same.
+- Pictures: the same by eye in both scenes, at the start and after reef -> big tank -> reef. By number, before with after: reef 1.8 to 2.5 levels (before with before 1.8 to 2.3), big tank 1.5 (0.5): the water's phase, because the settings now go at once; 0.49 with them one by one.
+- Scene changes in one engine work with the short list, one window and two. One window: big tank 1.8 -> 1.2 s, reef 2.7 -> 2.2 s.
+- Memory, reef, one window: 3.5 -> 2.7 GB in memory; two windows 3.7 -> 2.9. Card about 55 MB less.
+- Everything the copy's content names (full scan): engine modules, SMAquarium, and Interchange's import leftovers. No other plug-in.
+- To apply: copy `slot_lean.py` to `aquarium/tools/`, `git apply lead.patch` (checked against the tree at 11:03), publish with `--no-restart`, start the new slot once on the P4000 with nobody watching and wait for its shaders, start it again and see no "Missing cached shadermap", then restart the service. The patched publish and service were never run.
+- Not checked: the RTX 4060, other scenes, a long run, day into night, a start after a reboot with Zen not running, a quiet PC.
