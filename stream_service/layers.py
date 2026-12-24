@@ -83,6 +83,10 @@ RATE_DOWN_S = 1.0
 RATE_FAR = 1.4
 RATE_UP_S = 3.0        # stream seconds the cost must stay low (with a 20% margin) before the rate comes back up
 RATE_EMA = 0.3
+RATE_SAMPLES = 24           # a scene's cost is the lower quartile of its last so many renders: a busy computer's
+#                             stalls between the scene's launches only ever add to a span, and slowing the scene does
+#                             not cure them (24 Dec: a bonfire of 12 ms of GPU work was held at 30, then 15 fps, for
+#                             the one render in twenty that read 20 ms with the processor at 100%)
 # A slowed scene tries one step faster by itself (owner, 22 Dec: "if 2 frames fail then it sticks at 30 seems idiotic").
 # The cost that brings a rate back (RATE_UP_S) is measured at the slower rate, and a scene that steps its own
 # physics covers twice the time in each render there: its cost goes up, not down, and it never came back.
@@ -186,7 +190,7 @@ class SourceLayer(Layer):
         self.hold: Any = None
         self.n_rendered: Optional[int] = None
         self.cost_ema: Optional[float] = None
-        self._prev_ms: Optional[float] = None       # the sample before: one spike alone never demotes
+        self._costs: list = []                      # the last RATE_SAMPLES renders' costs
         self._samples_seen = 0
         self._low_since: Optional[float] = None
         self.div_now = 1                            # what it renders at: rate_div or the controller's floor
@@ -215,18 +219,18 @@ class SourceLayer(Layer):
             # 23 Dec: each change of the fire's zoom left the scene at 20 fps and the stream at 30.
             # (or it is measuring itself: log_fire's first renders at a rate above the one it will keep, to learn
             # what a physics step costs on this card; 23 Dec, night: they put a fresh fire at 30 fps for 10 s)
-            self._prev_ms = None
+            self._costs = []
             return
         if self._skip > 0:
             self._skip -= 1
             return
         cost = max(float(getattr(st, "cpu_ms", 0.0) or 0.0), float(getattr(st, "gpu_bound_ms", 0.0) or 0.0))
-        if self._prev_ms is None:                   # a first sample (a scene's, a try's) decides nothing by itself
-            self._prev_ms = cost
+        self._costs = [*self._costs[-(RATE_SAMPLES - 1):], cost]
+        if len(self._costs) < RATE_SAMPLES // 2:    # a scene's or a try's first few cannot be told from a held-up PC
             return
-        ms, self._prev_ms = min(cost, self._prev_ms), cost
-        # the lesser of two in a row (a lone spike is a busy host, not the scene), smoothed both ways: a scene
-        # is slowed when its cost stays over the line, not by one pair of slow renders (it was up at once)
+        ms = sorted(self._costs)[(len(self._costs) - 1) // 4]
+        # the lower quartile of the last renders smoothed: a scene is slowed when
+        # its cost stays over the line, not by some slow renders (it was up at once)
         self.cost_ema = ms if self.cost_ema is None else self.cost_ema + RATE_EMA * (ms - self.cost_ema)
         period = 1000.0 * max(1, getattr(fc, "step", 1)) / fc.fps               # an output slot
         per = RATE_TARGET * period
@@ -277,7 +281,7 @@ class SourceLayer(Layer):
                     # the try: one step faster, judged on renders made at that rate alone
                     self._set_rate(self.rate_div - 1, fc, why="trying a faster rate")
                     self._probe_at = self._held_since = fc.t
-                    self.cost_ema = self._prev_ms = None
+                    self.cost_ema, self._costs = None, []
                     self._skip = RATE_PROBE_SKIP
 
     def _set_rate(self, div: int, fc: FrameCtx, why: str = "") -> None:

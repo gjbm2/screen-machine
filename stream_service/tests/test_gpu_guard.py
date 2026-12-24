@@ -692,17 +692,17 @@ def test_a_lone_slow_render_does_not_drop_the_frame_rate():
 
     from stream_service.layers import SourceLayer
     lay = SourceLayer.__new__(SourceLayer)
-    lay.cost_ema, lay._prev_ms, lay._samples_seen, lay.rate_div, lay._low_since = None, None, 0, 1, None
+    lay.cost_ema, lay._costs, lay._samples_seen, lay.rate_div, lay._low_since = None, [], 0, 1, None
     lay.source = SimpleNamespace(name="x")
     fc = SimpleNamespace(fps=30.0, t=0.0)
     for i, ms in enumerate((3.0, 90.0, 3.0, 3.0), 1):
         lay.gpu_stat = SimpleNamespace(samples=i, last_ms=ms, cpu_ms=1.0, gpu_bound_ms=ms)
         lay._adapt_rate(fc)
         assert lay.rate_div == 1                                     # the 90 ms one alone: still every frame
-    for i, ms in enumerate((90.0, 90.0), 5):
+    for i, ms in enumerate((90.0,) * 24, 5):
         lay.gpu_stat = SimpleNamespace(samples=i, last_ms=ms, cpu_ms=1.0, gpu_bound_ms=ms)
         lay._adapt_rate(fc)
-    assert lay.rate_div > 1                                          # two in a row: it is the scene
+    assert lay.rate_div > 1                                          # most of the last 24 (under half a second at 60): it is the scene
 
 
 def _rate_layer():
@@ -710,7 +710,7 @@ def _rate_layer():
 
     from stream_service.layers import SourceLayer
     lay = SourceLayer.__new__(SourceLayer)
-    lay.cost_ema, lay._prev_ms, lay._samples_seen, lay.rate_div, lay._low_since = None, None, 0, 1, None
+    lay.cost_ema, lay._costs, lay._samples_seen, lay.rate_div, lay._low_since = None, [], 0, 1, None
     lay.source = SimpleNamespace(name="x")
     return lay
 
@@ -757,8 +757,15 @@ def test_a_scene_a_little_over_the_line_for_a_moment_is_not_slowed():
     assert lay.rate_div == 2
     lay = _rate_layer()
     t, i, _ = _feed_rate(lay, lambda div, t: 11.5, 2.0, others=0.0)
-    _feed_rate(lay, lambda div, t: 30.0, 0.1, t, i, others=0.0)
-    assert lay.rate_div > 1                                          # far over: at once
+    _feed_rate(lay, lambda div, t: 30.0, 0.35, t, i, others=0.0)
+    assert lay.rate_div > 1                                          # far over: within a third of a second
+
+
+def test_a_busy_pcs_stalls_do_not_slow_a_scene_that_fits():
+    """24 Dec: the bonfire's renders on a PC at 100 % CPU: 12.5 ms, and runs of up to five at 20-200 ms every second."""
+    lay = _rate_layer()
+    _, _, seen = _feed_rate(lay, lambda div, t: 12.5 if t % 1.0 > 0.085 else 60.0, 20.0, others=0.0)
+    assert set(seen) == {1}
 
 
 def test_a_scene_that_fits_itself_aims_at_the_full_rate_frame_while_the_stream_is_at_half():
@@ -828,7 +835,7 @@ def test_a_scene_too_slow_for_every_frame_is_tried_less_and_less_often():
     t, i, seen = _feed_rate(lay, lambda div, t: 20.0, 100.0)         # 20 ms whatever its rate: every second frame
     tries = sum(1 for a, b in zip(seen, seen[1:]) if a == 2 and b == 1)
     assert lay.rate_div == 2 and 2 <= tries <= 100.0 / RATE_PROBE_S / 2
-    assert seen.count(1) < 0.02 * len(seen)                          # a few renders each try, no more
+    assert seen.count(1) < 0.03 * len(seen)                          # a quarter of a second each try, no more
     assert lay._probe_wait > 2 * RATE_PROBE_S
 
 
@@ -840,14 +847,14 @@ def test_a_span_inflated_by_host_stalls_never_drops_the_frame_rate():
 
     from stream_service.layers import SourceLayer
     lay = SourceLayer.__new__(SourceLayer)
-    lay.cost_ema, lay._prev_ms, lay._samples_seen, lay.rate_div, lay._low_since = None, None, 0, 1, None
+    lay.cost_ema, lay._costs, lay._samples_seen, lay.rate_div, lay._low_since = None, [], 0, 1, None
     lay.source = SimpleNamespace(name="x")
     fc = SimpleNamespace(fps=30.0, t=0.0)
     for i in range(1, 30):                                           # 90 ms spans, but the GPU waited on the host
         lay.gpu_stat = SimpleNamespace(samples=i, last_ms=90.0, cpu_ms=2.0, gpu_bound_ms=0.0)
         lay._adapt_rate(fc)
     assert lay.rate_div == 1
-    for i in range(30, 33):                                          # the scene's own CPU is the cost: that counts
+    for i in range(30, 54):                                          # the scene's own CPU is the cost: that counts
         lay.gpu_stat = SimpleNamespace(samples=i, last_ms=60.0, cpu_ms=60.0, gpu_bound_ms=0.0)
         lay._adapt_rate(fc)
     assert lay.rate_div > 1

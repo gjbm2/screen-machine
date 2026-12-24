@@ -169,13 +169,30 @@ def test_an_encoder_waiting_for_a_cpu_is_the_computer_busy():
 
 def test_repeats_and_late_slots_count_as_overload():
     r = Run()
-    assert r.tick(5.0, repeats=8).step == "scene_rate"                        # 4 of 30 slots per half
+    assert r.tick(5.0, repeats=24).step == "scene_rate"                       # 12 of 30 slots per half
     r = Run()
-    assert r.tick(5.0, repeats=2) is None                                     # one a half: not yet
+    assert r.tick(5.0, repeats=8) is None                                     # 52 new frames of 60: far better than 30
     r = Run()
     assert r.tick(5.0, late=20).step == "scene_rate"                          # a third of the slots late
     r = Run()
     assert r.tick(5.0) is None and r.c.steps == []
+
+
+def test_a_busy_pc_holding_up_a_few_slots_is_not_the_scenes_cost():
+    """24 Dec: the bonfire (12-13 ms of a 16.7 ms frame) on a PC at 100 % CPU: one slot in ten took 50-200 ms, the
+    mean read as an overload, and the scene was cut to 15 fps, which cures no stall."""
+    def stalled(t0, host, gpu, every, ms):
+        recs = second(t0, 60, host, gpu=gpu)
+        for r in recs[::every]:
+            r.host_ms, r.render_ms = ms, ms + 5.0
+        return recs
+    r = Run()
+    for _ in range(20):
+        r.t += 1.0
+        assert r.c.decide(stalled(r.t - 1.0, 6.0, 7.0, 10, 120.0), r.ctx, r.t, 1000.0 / 60) is None
+    assert r.c.steps == [] and r.c.load["gpu"] < 0.95
+    r.t += 1.0                                                                # the work itself over the frame: stepped
+    assert r.c.decide(stalled(r.t - 1.0, 6.0, 12.0, 10, 120.0), r.ctx, r.t, 1000.0 / 60).step == "scene_rate"
 
 
 def test_steps_up_after_5_s_each_once_the_load_is_gone():
