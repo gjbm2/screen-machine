@@ -46,11 +46,11 @@ def test_every_colour_is_as_light_as_the_next_and_a_screen_can_show_it():
 def test_it_drifts_too_slowly_to_see():
     g = glow()
     g.step(0.0, at_once=True)
-    was, sets, near = g.sent["mpc.Tint"], [], []
+    was, sets, near = g.sent["mpc:Jellies.Tint"], [], []
     for t, out in run(g, 4 * 3600, 1.0, every=1.0):
-        assert set(out) == {"mpc.Tint"}                                                 # night: only the colour moves
-        assert np.linalg.norm(lab(out["mpc.Tint"]) - lab(was)) < 0.002                  # 0.02 can just be seen, side by side
-        was = out["mpc.Tint"]
+        assert set(out) == {"mpc:Jellies.Tint"}                                                 # night: only the colour moves
+        assert np.linalg.norm(lab(out["mpc:Jellies.Tint"]) - lab(was)) < 0.002                  # 0.02 can just be seen, side by side
+        was = out["mpc:Jellies.Tint"]
         sets.append(t)
         if (n := g.status()["near"]) not in near[-1:]:
             near.append(n)
@@ -66,12 +66,12 @@ def test_a_colour_that_is_picked_comes_in_a_moment_and_stays():
     for name in ("violet", "blue-green", "blue-violet"):
         g.follow(name)
         rounds = list(run(g, 60))
-        assert g.sent["mpc.Tint"] == tint(AT[name]) and rounds[-1][0] - rounds[0][0] < 20
+        assert g.sent["mpc:Jellies.Tint"] == tint(AT[name]) and rounds[-1][0] - rounds[0][0] < 20
         assert list(run(g, 600, 60.0)) == []
         g.next = 0.0
     g.follow("drift")
     out = g.step(700.0)
-    assert not out or np.linalg.norm(lab(out["mpc.Tint"]) - lab(tint(AT["blue-violet"]))) < 0.1       # from where it is
+    assert not out or np.linalg.norm(lab(out["mpc:Jellies.Tint"]) - lab(tint(AT["blue-violet"]))) < 0.1       # from where it is
     for bad in ("pink", 0.7, None, "auto"):
         with pytest.raises(ValueError):
             g.follow(bad)
@@ -80,27 +80,27 @@ def test_a_colour_that_is_picked_comes_in_a_moment_and_stays():
 
 def test_by_day_it_glows_more_and_the_change_is_never_seen():
     g = glow(0, LONDON)
-    g.engine({"mpc.Body": 0.5, "mpc.Specks": 2.0})                                      # in proportion to its level
+    g.engine({"mpc:Jellies.Body": 0.5, "mpc:Jellies.Specks": 2.0})                                      # in proportion to its level
     g.follow("violet")
     g.step(0.0, at_once=True)
     start, body = CLOCK[0], []
     for s in range(0, 86400, 10):
         CLOCK[0] = start + timedelta(seconds=s)
         g.step(float(s))
-        body.append(g.sent["mpc.Body"])
+        body.append(g.sent["mpc:Jellies.Body"])
     body = np.array(body)
-    assert body[0] == body[-1] == 0.5 and body[13 * 360] == 0.5 * DAY["mpc.Body"]
+    assert body[0] == body[-1] == 0.5 and body[13 * 360] == 0.5 * DAY["mpc:Jellies.Body"]
     assert np.abs(np.diff(np.log(body))).max() < 0.02
-    assert g.sent["mpc.Specks"] == 2.0 and g.night == 1
+    assert g.sent["mpc:Jellies.Specks"] == 2.0 and g.night == 1
     assert body[round(16.5 * 360)] == 0.5 and body[9 * 360] > 0.6                       # sunset in London is at 15:55
 
 
 def test_another_engine_is_told_all_of_it():
     g = glow(12)
-    assert set(g.step(0.0, at_once=True)) == {"mpc.Tint", *DAY}
-    g.engine({"mpc.Body": 3.0})
+    assert set(g.step(0.0, at_once=True)) == {"mpc:Jellies.Tint", *DAY}
+    g.engine({"mpc:Jellies.Body": 3.0})
     out = g.step(1.0, at_once=True)
-    assert out["mpc.Body"] == pytest.approx(3 * DAY["mpc.Body"]) and "mpc.Tint" in out
+    assert out["mpc:Jellies.Body"] == pytest.approx(3 * DAY["mpc:Jellies.Body"]) and "mpc:Jellies.Tint" in out
 
 
 def test_a_restart_goes_on_where_it_was():

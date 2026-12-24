@@ -27,7 +27,7 @@ COLOURS = {"violet": 286.0, "blue-violet": 268.0, "deep-blue": 258.0, "blue-gree
 LEG_S = 20 * 60.0                       # between the two that are nearest to each other; the others take longer, at the same pace
 CHOSEN = 0.04                           # how far along the line one round goes when somebody has picked a colour: a quarter of a minute from end to end
 STEP = 0.001                            # along the line, a change worth telling: a twentieth of what an eye can see
-DAY = {"mpc.Body": 2.2, "mpc.Specks": 2.2}      # by day, times the level's own
+DAY = {"mpc:Jellies.Body": 2.2, "mpc:Jellies.Specks": 2.2}      # by day, times the level's own
 STEP_DAY = 0.01                         # ... and a change of these worth telling, as a share
 DAWN_H, DUSK_H = (-0.5, 1.5), (-1.5, 0.5)       # from sunrise and from sunset, hours: over these the room gets light, and dark
 
@@ -89,7 +89,7 @@ class Glow:
             there = at_once or abs(way) <= CHOSEN
             self.at += way if there else math.copysign(CHOSEN, way)
         if self.sent_at is None or abs(self.at - self.sent_at) >= STEP or there and self.at != self.sent_at:
-            out["mpc.Tint"], self.sent_at = tint(self.at), self.at
+            out["mpc:Jellies.Tint"], self.sent_at = tint(self.at), self.at
         day = 1 - self.night
         for path, more in DAY.items():
             v = round(self.built[path] * more ** day, 4)        # even steps to the eye

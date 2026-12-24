@@ -106,10 +106,10 @@
 +        assert svc.day.follows == 0.7                           # the reef still shows: nothing of it is the reef's
 +        svc._choose()
 +        assert svc.exhibit.name == "jellies" and svc.day.follows == "violet" and svc.breeze.follows == 0.5
-+        svc.link.run, svc.link.control = "one", (e := Engine(built={"mpc.Body": 0.5, "mpc.Specks": 2.0}))
++        svc.link.run, svc.link.control = "one", (e := Engine(built={"mpc:Jellies.Body": 0.5, "mpc:Jellies.Specks": 2.0}))
 +        await svc._set_up()
 +        told = {p: v for op, p, v in e.asked if op == "set"}
-+        assert told["mpc.Tint"] == glow.tint(glow.AT["violet"]) and svc.day.built["mpc.Body"] == 0.5
++        assert told["mpc:Jellies.Tint"] == glow.tint(glow.AT["violet"]) and svc.day.built["mpc:Jellies.Body"] == 0.5
 +        assert not {"sun.dir", "exposure.bias"} & set(told)
 +        svc._viewer_says(view, me, '{"op": "params", "daylight": 0.0, "lamp": "pink"}')
 +        assert svc.day.follows == "violet" and svc.status()["day"]["near"] == "violet"

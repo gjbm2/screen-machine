@@ -130,7 +130,7 @@ def still_points():
 
 
 def collection():
-    """What the service sets, by name (mpc.Tint and so on). Built at 1: its day and night multiply that."""
+    """What the service sets, by name (mpc:Jellies.Tint and so on). Built at 1: its day and night multiply that."""
     m = ensure("MPC_Jellies", OWN, unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
     for prop, cls, want in (("vector_parameters", unreal.CollectionVectorParameter, {"Tint": TINT}),
                             ("scalar_parameters", unreal.CollectionScalarParameter, dict.fromkeys(("Body", "Glow", "Specks", "Water", "Green"), 1.0))):
