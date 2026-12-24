@@ -1,8 +1,9 @@
 """Do the sharks swim in Unreal as they do in the films? Runs aquarium/unreal/Shaders/bigtank_shark_move.hlsl itself, compiled here as C++ in
 single precision (as bigtank_move_check.py does the manta's), beside bigtank_shark.swim(); says how far any point moves (the material's movement
-limit); and gives both shark shaders to Microsoft's HLSL compiler with stand-ins for what the engine supplies. No Unreal, no graphics card.
+limit); gives both shark shaders to Microsoft's HLSL compiler with stand-ins for what the engine supplies; and reads the exported sheets where
+the skin's bands join on the animal (`seam`: after bigtank_export_shark). No Unreal, no graphics card.
 
-    aquarium/tools/bigtank_cpu.sh python -m aquarium.tools.bigtank_shark_check [move] [compile]
+    aquarium/tools/bigtank_cpu.sh python -m aquarium.tools.bigtank_shark_check [move] [compile] [seam]
     BIGTANK_SHADERS=<folder>          # check drafts there instead of aquarium/unreal/Shaders
 """
 from __future__ import annotations
@@ -130,6 +131,119 @@ def move() -> bool:
     return ok
 
 
+def _copies(a):
+    """A sheet and its smaller copies, each half the last (what a graphics card keeps of a texture)."""
+    out = [a]
+    while min(out[-1].shape[:2]) > 1:
+        a = out[-1]
+        out.append(.25 * (a[::2, ::2] + a[1::2, ::2] + a[::2, 1::2] + a[1::2, 1::2]))
+    return out
+
+
+def _read(copies, uv, level):
+    """As a sampler reads: between the four texels round the place, and between the two copies either side of `level`."""
+    level = np.clip(np.broadcast_to(np.asarray(level, float), (len(uv),)), 0, len(copies) - 1)
+    out = np.zeros((len(uv), copies[0].shape[2]))
+    for k in np.unique(np.floor(level).astype(int)):
+        m = np.floor(level).astype(int) == k
+        f = (level[m] - k)[:, None]
+        out[m] = _at(copies, k, uv, m) * (1 - f) + _at(copies, min(k + 1, len(copies) - 1), uv, m) * f
+    return out
+
+
+def _at(copies, k, uv, m):
+    h, w = copies[k].shape[:2]
+    x, y = np.clip(uv[m, 0] * w - .5, 0, w - 1), np.clip(uv[m, 1] * h - .5, 0, h - 1)
+    x0, y0 = np.floor(x).astype(int), np.floor(y).astype(int)
+    x1, y1, fx, fy = np.minimum(x0 + 1, w - 1), np.minimum(y0 + 1, h - 1), (x - x0)[:, None], (y - y0)[:, None]
+    a = copies[k]
+    return (a[y0, x0] * (1 - fx) + a[y0, x1] * fx) * (1 - fy) + (a[y1, x0] * (1 - fx) + a[y1, x1] * fx) * fy
+
+
+def given(step_uv, even):
+    """bigtank_shark_skin.hlsl's rule for the sheet's step from one point of the screen to the next: the screen's own, unless it is more than
+    four times what unbroken skin makes here (`even`), and then that. Lengths, in the sheet's widths."""
+    return np.where(step_uv > 4 * even, even, step_uv)
+
+
+def seam() -> bool:
+    """Where the skin's bands join on the animal, read from the exported sheets (run bigtank_export_shark first).
+    1. The maps: either side of each join, and against the next point in from it, at the sheet's first six sizes. A fault of the sheet (a gutter
+       bled into, a band's edge off its map) shows here as a step much larger than the skin's own change. At the small sizes (a sixteenth and
+       less: the animal under 250 points of the screen long) the snout's tip and the tail's stalk do differ, because there the body is narrower
+       than the texels being averaged and each band's unused margin (its outline's colours carried outwards) comes in.
+    2. The sampler: a point of the screen on one side of a join whose neighbour is on the other. Left to itself it takes the jump on the sheet for
+       distance and reads a copy that small (the fault of the first Unreal still: the sheet's average colour); given its steps by the shader's
+       rule it reads what unbroken skin reads. Also for skin beside a fin or an eye, which are not on the sheet."""
+    from PIL import Image
+
+    from aquarium.tools.assets_gltf import linear_to_srgb, srgb_to_linear
+    from aquarium.tools.bigtank_export import OUT
+    ok = True
+    for kind, name in X.NAME.items():
+        px, low = X.SHEET[kind], name.lower()
+        sheets = {}
+        for part in ("colour", "normal", "surf"):
+            a = np.asarray(Image.open(OUT / f"bigtank_{low}_{part}.png").convert("RGB"), np.float32) / 255
+            if a.shape[0] != px:
+                raise SystemExit(f"{kind}: the {part} sheet is {a.shape[0]} across, the export says {px}: run bigtank_export_shark")
+            sheets[part] = _copies(srgb_to_linear(a) if part == "colour" else a)
+        seen = lambda part, v: linear_to_srgb(np.clip(v, 0, 1)) if part == "colour" else v       # steps are told as the screen shows them
+        s = S.shape(kind, X.ROWS, X.ROUND)
+        P, skin, flat, F = s["points"], s["skin"], s["flat"], s["faces"]
+        uv = X.sheet_uv(flat, skin, px)
+        body = np.where(skin >= 0)[0]
+        _, same = np.unique(np.round(P[body], 6), axis=0, return_inverse=True)
+        order = np.argsort(same.ravel(), kind="stable")
+        a, b = body[order[:-1]], body[order[1:]]
+        pair = (same.ravel()[order[:-1]] == same.ravel()[order[1:]]) & (skin[a] != skin[b])
+        a, b = a[pair], b[pair]
+        # the next point in from the join, on the same slice of the body
+        edges = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]], F[:, [1, 0]], F[:, [2, 1]], F[:, [0, 2]]])
+        on = np.zeros(len(P), bool)
+        on[a] = on[b] = True
+        e = edges[on[edges[:, 0]] & ~on[edges[:, 1]] & (np.abs(flat[edges[:, 0], 1] - flat[edges[:, 1], 1]) < 1e-9)]
+        inner = np.full(len(P), -1)
+        inner[e[:, 0]] = e[:, 1]
+        keep = (inner[a] >= 0) & (inner[b] >= 0)
+        a, b = a[keep], b[keep]
+        w, g, band = X.bands(px)
+        v = uv[np.r_[a, b], 1] * px % band
+        print(f"{kind}, sheet {px}: {len(a)} places along the joins; they lie {min(v.min(), (band - v).min()):.0f} texels or more inside their bands (gutter {g})")
+        # the normal sheet's second number is the slope across its own map (up the flank, or over the belly and the back): only the first,
+        # the slope along the body, means the same either side of a join
+        worst = 0.0
+        for part, copies in sheets.items():
+            cut = (lambda q: q[:, :1]) if part == "normal" else (lambda q: q)
+            step = lambda i, j, q: np.abs(cut(seen(part, _read(copies, uv[i], q))) - cut(seen(part, _read(copies, uv[j], q)))).max(1)
+            full, near, far = step(a, b, 0), max(step(a, b, q).max() for q in (0, 1, 2)), max(step(a, b, q).max() for q in (3, 4, 5))
+            own = max(step(i, inner[i], 0).max() for i in (a, b))
+            where = np.unique(np.round(P[a[np.maximum(step(a, b, 1), step(a, b, 4)) > .08], 2] + S.PIVOT, 2))
+            worst = max(worst, float(np.percentile(full, 99)) if part == "colour" else 0.0)
+            print(f"  {part}{' (slope along)' if part == 'normal' else ''}: either side of a join at full size: typical {np.median(full):.3f}, 99 % within "
+                  f"{np.percentile(full, 99):.3f}, largest {full.max():.3f} (a join against the next point in: {own:.3f}); largest at sizes 0-2 {near:.3f}, "
+                  f"at sizes 3-5 {far:.3f}" + (f" (over 0.08 only at {', '.join('%g' % v for v in where[:8])} of the length)" if len(where) else ""))
+        # the sampler, at one and at four texels to a point of the screen
+        colour = sheets["colour"]
+        for t in (1.0, 4.0):
+            even = t / px
+            jump = np.linalg.norm(uv[b] - uv[a], axis=1) + even            # the neighbour on the screen is over the join
+            true = seen("colour", _read(colour, uv[a], np.log2(t)))
+            alone = seen("colour", _read(colour, uv[a], np.log2(jump * px)))
+            ruled = seen("colour", _read(colour, uv[a], np.log2(given(jump, even) * px)))
+            off = np.full(len(a), np.linalg.norm(uv[a] - (.5, .999), axis=1).min() + even)      # beside a fin: the plain parts' one place
+            fin = seen("colour", _read(colour, uv[a], np.log2(given(off, even) * px)))
+            ok &= float(np.abs(ruled - true).max()) < .004 and float(np.abs(fin - true).max()) < .004
+            print(f"  the sampler at {t:g} texels to a point: smallest jump at a join {jump.min() * px:.0f} texels (the rule takes over above {4 * t:g}); "
+                  f"left to itself, off by typically {np.median(np.abs(alone - true).max(1)):.3f}, at most {np.abs(alone - true).max():.3f}; "
+                  f"with its steps given {np.abs(ruled - true).max():.3f}; beside a fin {np.abs(fin - true).max():.3f}")
+        good = worst < .03                                                  # the colour, at 99 in 100 places (the snout's very tip is shut in the
+                                                                            # mesh and not on the maps: its last centimetre or two does step)
+        print(f"  -> the maps {'agree' if good else 'DO NOT agree'} across the joins" + ("" if ok else "; the rule does NOT hold"))
+        ok &= good
+    return ok
+
+
 def compile_all() -> bool:
     """Both shaders through dxc, wrapped as bigtank_move_check wraps the manta's."""
     old = C.NODES, C.filled
@@ -142,4 +256,4 @@ def compile_all() -> bool:
 
 if __name__ == "__main__":
     todo = sys.argv[1:] or ["move", "compile"]
-    sys.exit(0 if all([f() for n, f in (("move", move), ("compile", compile_all)) if n in todo]) else 1)
+    sys.exit(0 if all([f() for n, f in (("move", move), ("compile", compile_all), ("seam", seam)) if n in todo]) else 1)

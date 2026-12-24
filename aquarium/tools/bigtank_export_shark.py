@@ -9,9 +9,15 @@ bigtank_shark.py and bigtank_shark_skin.py, never copied.
 A mesh follows docs/AQUARIUM.md: nose -Z, back +Y, 1 m from snout to tail tip at scale 1, so an instance's scale is its length in metres. Its origin
 is the place the animal turns about (bigtank_shark.PIVOT). Vertex data:
   UV0      where it is on the sheet: along the body from left to right; three bands down it: the flanks' map (both flanks share it), the belly's,
-           the back's, each GUTTER texels clear of the next
-  UV1      x: 0 skin from the sheet, 1 a plain part (fins, tail, teeth), 2 an eyeball; y: 1 on the flanks, whose map runs up the body, else 0
+           the back's, each GUTTER texels clear of the next. On an eyeball: its own place, towards the tail and up, 1 at its rim (the skin's
+           shader draws the eye from it: painted on its points, the importer's thinning left a pale blob)
+  UV1      x: 0 skin from the sheet, 1 a plain part (fins, tail, teeth), 2 an eyeball; y: 1 on the flanks, whose map runs up the body, else 0;
+           on an eyeball y says whose: 0 the sand tiger's, 1 the blacktip's
   colour   a plain part's colour, as its square root
+
+The joins between the bands (24 Dec): they lie well inside each band and the maps agree across them (bigtank_shark_check `seam`). The pale dashed
+line of the first Unreal still was the sampler, which read the sheet's smallest copy wherever the place on the sheet jumps between neighbours on the
+screen; bigtank_shark_skin.hlsl now gives it its steps.
 """
 from __future__ import annotations
 
@@ -30,8 +36,7 @@ from aquarium.tools import bigtank_shark as S
 from aquarium.tools import bigtank_shark_skin as K
 from aquarium.tools.assets_gltf import linear_to_srgb
 
-SHEET = {"sandtiger": 2048, "blacktip": 2048}    # texels along the body: 1.1 mm on the sand tiger, 0.7 mm on the blacktip. The sand tiger at 4096 (0.6 mm) is a
-                                                  # change of this number, but its maps take more than 100 s to make on the builders' cores (24 Dec: cut off)
+SHEET = {"sandtiger": 4096, "blacktip": 2048}    # texels along the body: 0.6 mm on the sand tiger, 0.7 mm on the blacktip
 NAME = {"sandtiger": "Sandtiger", "blacktip": "Blacktip"}
 ROWS, ROUND = 560, 40                            # the mesh: slices along, and points round a quarter
 BEND = 1.3                                       # radians between snout and tail tip when the record's bend is 1 (bigtank_shark_behave.Shark.record)
@@ -40,7 +45,11 @@ GRAIN = 28.0                                     # tiles of the hide's grain alo
 
 def numbers() -> dict:
     """What the sharks' shaders are filled in with, beside bigtank_export.numbers()."""
-    return {"BT_SK_A0": S.AMP[0], "BT_SK_A1": S.AMP[1], "BT_SK_A2": S.AMP[2], "BT_SK_PIVOT": S.PIVOT, "BT_SK_BEND": BEND, "BT_SK_GRAIN": [GRAIN, GRAIN]}
+    share = {(px - 2 * bands(px)[1]) / px for px in SHEET.values()}    # of the sheet's width that a body length takes: the same on every sheet
+    if len(share) != 1:
+        raise SystemExit(f"the sheets give a body length different shares of their width: {share}")
+    return {"BT_SK_A0": S.AMP[0], "BT_SK_A1": S.AMP[1], "BT_SK_A2": S.AMP[2], "BT_SK_PIVOT": S.PIVOT, "BT_SK_BEND": BEND, "BT_SK_GRAIN": [GRAIN, GRAIN],
+            "BT_SK_SHEET": share.pop()}
 
 
 def bands(px: int):
@@ -115,7 +124,11 @@ def mesh(kind):
     plain = skin < 0
     uv = sheet_uv(s["flat"], skin, SHEET[kind])
     uv[plain] = (.5, .999)                                              # nothing is read there
-    what = np.stack([plain + eye.astype(float), (skin == 0).astype(float)], -1)
+    at, up, r = S.KINDS[kind].eye
+    uv[eye] = np.stack([P[eye, 2] + S.PIVOT - at, P[eye, 1] - up], -1) / r      # an eye's own place: bigtank_shark._eyes's b and c
+    if np.abs(uv[eye]).max() > 1.001:
+        raise SystemExit("an eyeball's points are not where the kind's eye is")
+    what = np.stack([plain + eye.astype(float), np.where(eye, float(kind == "blacktip"), (skin == 0).astype(float))], -1)
     colour = np.concatenate([np.where(plain[:, None], np.sqrt(s["colours"]), 1.0), np.ones((len(P), 1))], 1)
     n = smooth(P, F)
     fn = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])

@@ -1,6 +1,6 @@
-# Big tank: the sharks (state at 24 Dec 2026, 00:30; not committed)
+# Big tank: the sharks (state at 24 Dec 2026, 01:30)
 
-A sand tiger (2.3 m) and a blacktip reef shark (1.4 m). The models are finished and exported for Unreal; nothing has been run in Unreal.
+A sand tiger (2.3 m) and a blacktip reef shark (1.4 m). The models are finished and exported for Unreal. Both were imported and built at 01:05; the sand tiger's first still showed two faults, put right offline at 01:30 (section "The first still's two faults"): Unreal has the old meshes, maps and shaders until `bring` and `materials` run again for both.
 
 ## What exists
 In `aquarium/tools/`:
@@ -8,7 +8,7 @@ In `aquarium/tools/`:
 - `bigtank_shark_skin.py`: three maps per kind (flanks, belly, back) with relief; `fin_colour`.
 - `bigtank_shark_behave.py`: `Shark`, `cast()`, `glass_pass()`. The parent session's file.
 - `bigtank_export_shark.py`: writes the meshes, textures and `bigtank_sharks.json`. `python -m aquarium.tools.bigtank_export_shark [sandtiger] [blacktip] [mesh] [maps] [spec]`.
-- `bigtank_shark_check.py`: the move shader's maths against `swim()`, and the offline compile of both shaders. `python -m aquarium.tools.bigtank_shark_check [move] [compile]`.
+- `bigtank_shark_check.py`: the move shader's maths against `swim()`, and the offline compile of both shaders, and the exported sheets read where the skin's bands join (`seam`). `python -m aquarium.tools.bigtank_shark_check [move] [compile] [seam]`.
 
 In `aquarium/unreal/Shaders/`:
 - `bigtank_shark_move.hlsl`: vertex shader, the same closed form as `swim()`. Both kinds use it; `Wave` differs.
@@ -16,15 +16,15 @@ In `aquarium/unreal/Shaders/`:
 
 In `/mnt/c/Users/Greg/sm-aquarium/assets/big-tank/` (beside the manta's):
 - `SM_BigTankSandtiger.glb` (173,812 points, 337,308 faces), `SM_BigTankBlacktip.glb` (170,032 points, 331,908 faces).
-- `bigtank_<kind>_colour.png`, `_normal.png`, `_surf.png` for `sandtiger` and `blacktip`, each 2048 square: a texel is 1.1 mm on the sand tiger, 0.7 mm on the blacktip.
+- `bigtank_<kind>_colour.png`, `_normal.png`, `_surf.png` for `sandtiger` and `blacktip`, 4096 square for the sand tiger (a texel is 0.6 mm; its maps take 103 s to make), 2048 for the blacktip (0.7 mm).
 - `bigtank_sharks.json`: `numbers` (the shaders' tokens), `textures`, `meshes`, and per kind `metres`, `wave`, `wpo_cm`, `mesh`, `material`, and two `poses` (`side`, `turn`) in the form of the manta's.
 
 The manta's `bigtank.json` is untouched.
 
 ## The mesh's data
 - Axes as the manta's: glb nose -Z, back +Y, right +X. One unit long (100 cm in Unreal), origin where the animal turns (0.38 of its length from the snout). Instance scale = its length in metres.
-- UV0: the sheet. The body runs along u; three bands down v (flanks, belly, back) with gutters.
-- UV1: x = 0 skin from the sheet, 1 a plain part (fins, teeth, mouth), 2 an eyeball. y = 1 where the map runs up the flank, 0 where it runs across the body.
+- UV0: the sheet. The body runs along u; three bands down v (flanks, belly, back) with gutters. On an eyeball: its own place, towards the tail and up, 1 at its rim (-1 to 1; the mesh needs whole-precision coordinates, which `kept()` sets).
+- UV1: x = 0 skin from the sheet, 1 a plain part (fins, teeth, mouth), 2 an eyeball. y = 1 where the map runs up the flank, 0 where it runs across the body; on an eyeball y says whose eye: 0 the sand tiger's, 1 the blacktip's.
 - Vertex colour: the plain parts' colour, as its square root.
 
 ## Checked (24 Dec)
@@ -50,6 +50,37 @@ The manta's `bigtank.json` is untouched.
 | the hardest turn the record can send (1.3 rad) | 76.4 cm | 46.7 cm |
 
   **`aquarium/scene/big-tank.json` says 60 and 40 cm: too small.** `bigtank_sharks.json` gives `wpo_cm` from the record's hardest turn plus 2 cm (79 and 49).
+
+## The first still's two faults (24 Dec, `renders/unreal/bigtank_sandtiger_turn/0000.png`)
+**1. A pale dashed line along the upper flank, a thin dark one along the lower.** Not the sheet: the joins lie 65 texels or more inside their bands
+(gutter 32), and the maps agree across them (colour either side of a join at full size: typically 0.001, 99 % within 0.009 on the sand tiger and 0.013
+on the blacktip, on a scale of 0 to 1). It was the sampler. Where two bands meet on the animal they are hundreds of texels apart on the sheet (381 at
+least), and the fins and eyes are not on it at all; `Texture.Sample` in a Custom node works out its own step from one point of the screen to the next,
+took that jump for distance and read the sheet's smallest copy: its average colour, in a line one point wide along every join. The average is paler
+than the back (the pale dashes) and a little darker than the belly's edge (the dark line); the dashes are the screen's 2 x 2 blocks under the
+upscaler. Measured on the sheets: left to itself the sampler is off by typically 0.095 on the sand tiger and 0.174 on the blacktip (at most 0.45);
+with its steps given, 0.000.
+- **Cure, in `bigtank_shark_skin.hlsl`:** every texture is read with `SampleGrad`. The steps are the screen's own (`ddx`, `ddy` of the sheet's place)
+  unless they are more than four times what unbroken skin could make at that point (from `ddx`, `ddy` of the world position and the animal's size),
+  and then that. The animal's size reaches the skin as the length of `V2`, which `bigtank_shark_move.hlsl` no longer divides by the scale.
+- **The blacktip had the same fault** (same code, never photographed).
+- **The manta and the turtle read their sheets the same way.** The manta's pale dotted fringe along the wing rims, where back meets belly, is in all
+  likelihood this; their shaders are not mine to change.
+- Not checked in Unreal. If a material fails to build over `ddx` in some pass, that is where to look.
+- What is left in the maps themselves: the snout's very tip (its last 1 to 4 cm) is shut in the mesh and so not on the maps as they are painted; the
+  two sides of a join differ there by up to 0.08 (sand tiger 0.04) at full size. And at a sixteenth of full size and less (the animal under 250
+  points of the screen long) the snout and the tail's stalk differ by up to 0.2, because each band's unused margin, its outline's colours carried
+  outwards, comes into the average. Neither was touched.
+
+**2. The eye: a pale faceted blob.** Its iris and pupil were painted on its points (48 x 26 of them on a dome 12 mm across on the sand tiger); the
+importer's thinning left a handful, so the pupil went and the iris, which is paler than the skin, was all that showed. And at roughness 0.08 the dome
+mirrored the lamps and the bright water. Now the mesh gives an eyeball its own coordinates and the skin's shader draws the eye from them at every point
+of the screen: the sand tiger's small pale eye with a pinprick of a pupil, the blacktip's ringed eye with an upright slit, the film's own colours
+(`bigtank_shark._eyes`) without the painted glint; roughness 0.2, specular 0.5. Scratch `seam/eyes.png` shows both as the shader draws them.
+
+**For Unreal:** `--steps bring --only sandtiger,blacktip` (both meshes and the sand tiger's three maps changed; the blacktip's maps were rewritten the
+same), then `--steps materials --only sandtiger,blacktip` (both shaders changed; `BT_SK_SHEET` is new in `bigtank_sharks.json`'s numbers and reaches
+them through `with_numbers`). No change to `aq_bigtank.py` is needed: the nodes' inputs are the same.
 
 ## The record
 `Shark.record()` sends phase, amp 1, bend / 1.3. The material reads the plug-in's floats 0-1 phase, 2-3 amp, 4-5 bend (now and last frame). Bend 1 = 1.3 rad from snout to tail tip, to the right.

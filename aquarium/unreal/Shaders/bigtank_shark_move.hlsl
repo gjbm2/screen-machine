@@ -6,7 +6,7 @@
 // Phase (tail beats, in turns), Amp (1 = the full beat), Bend (the record's: 1 = @BT_SK_BEND@ rad between snout and tail tip, to the right), each by
 // was(now, before); Wave (body lengths in one wave of the body: the species' own).
 // Returns the offset in the world, cm. Outputs for the skin: V0 the normal now, V1 and V2 what a slope of the relief across and along the
-// sheet's map takes off it. Body frame inside: x its right, y its back, z towards the tail; body lengths. Constants come from bigtank_shark.py
+// sheet's map takes off it. V2 is as long as the animal is in metres (the instance's scale): the skin reads its size off it. Body frame inside: x its right, y its back, z towards the tail; body lengths. Constants come from bigtank_shark.py
 // (bigtank_export_shark.numbers).
 struct SHARK {
 	float phase, amp, bend, wave;
@@ -47,6 +47,6 @@ float3 v0 = cx * n.x + cy * n.y + cz * n.z;
 float3 v1 = Kind.y > 0.5 ? cy : cx;
 V0 = (Ey * v0.x + Ez * v0.y - Ex * v0.z) / size;
 V1 = (Ey * v1.x + Ez * v1.y - Ex * v1.z) / size;
-V2 = (Ey * cz.x + Ez * cz.y - Ex * cz.z) / size;
+V2 = Ey * cz.x + Ez * cz.y - Ex * cz.z;
 float3 o = (now - p) * 100.0;
 return Ey * o.x + Ez * o.y - Ex * o.z;
