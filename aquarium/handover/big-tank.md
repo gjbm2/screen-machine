@@ -4,30 +4,39 @@ Owner, 23 Dec 2026: "an ocean tank in a large aquarium which has manta rays, sha
 Session: "AQUARIUM_NEW_SCENE ocean megafauna tank". Research: `research_notes/Aquarium views/` (`open-water.md`, `kelp-and-school.md` part 2, `hall-tunnel-and-bait-ball.md`).
 
 
-## State, 24 Dec 10:40 (read this first; it overrides what is below)
+## State, 24 Dec 17:00 (read this first; it overrides what is below)
 
-**The owner's rulings today.** No animal follows a path: no laps, rings or rounds, all of it emerges. Big animals need not always be in view
-("patience, curiosity and discovery -- within reason"), so report the window share, don't tune for it. The water should be murkier, the sharks'
-tails thinner and doing the work, and there should be a second, smaller fish. He wants a tank size control on this aquarium's settings, and the
-size gets chosen once everything is built.
+**The owner's rulings today.** No animal follows a path: no laps, rings or rounds, all of it emerges. They look ahead and steer; nobody is ever
+pushed or slides. Big animals need not always be in view ("patience, curiosity and discovery -- within reason"): report the window share, don't
+tune for it. Deeper, away from the viewer, so that animals fade into the gloom, with a slider for it. Murkier. Rays that move. Two mantas never in
+step. The sand tiger's swimming is approved ("yep. this looks right"): don't change its movement or its width from above.
 
-**Live.** The speed fix and the sharks' new swing (029f2b521): 4.5 ms a step and none late, measured while watched. Everything that shows is still
-the 05:56 publish.
+**Live:** still the 05:56 publish, with today's world code. **The next publish is ready:** `wip/big-tank/publish/` (README there). The reef's lead
+copies it, after telling us; we then take our waiting Unreal jobs back, check that the folder belongs to the project (`rocks` in big-tank.json is
+the project's `<assets>/big-tank/rocks.json`), and answer "copy now" with the commit. It waited for the PC's graphics driver (froze on 24 Dec).
 
-**Built, not published.** The look, round two (bfcbf596e), and the turtle's look, round five (9843213d7). Publish them together with the new eye
-(`exhibits/big-tank.yaml`: 1.5 m back, 0.065 m down, `eye_strength: 0.0`) and the rows' `wpo_cm`: sand tiger 93, blacktip 58, trevally 23. Read
-those three again from the project's spec files first. After it: the card's milliseconds against about 5 ms spare, and a new drop-down picture.
+**In the project:** the light, round three (rays, murk, a set 33 m deep); rocks from scans; turtle round six; sharks round five; trevally from
+traced plates; fusiliers. **Queued as Unreal jobs, each ending on `live`:** sharks' shape (teeth, traced fins), grouper, turtle round seven (belly,
+shell), rocks 2 (when live its 15 boxes, `rocks_built.json`, replace `rocks.json`: then the scene file's `rocks` too), trevally's face.
 
-**Under way.**
-- Sharks without laps: measured beside the live code, then installed (`think` and `_choose` in bigtank_shark_swim.py). The fault being checked:
-  a dodge pushed a shark past the side walls.
-- Tank size: `World.set_size(0..1)` moves the walls the animals keep to between the scene's `tank.room` (21 x 15 m) and `tank.roomiest`
-  (32 x 19 m), live. The set is already built for the larger. Every animal reads `self.room = (x0, x1, z_back)` afresh each time. The setting
-  itself (`tank_size`) goes through the service and the runner, which are the reef lead's: asked 24 Dec.
-- Mantas (they see nobody yet: 1.5 cm from a sand tiger in test_bigtank.py, seed 5), turtle and schools: no paths, walls from `room`.
-- Skins: trevally (eye and speckle still cartoonish close up), turtle round six, sharks round five, fusilier, sardine, grouper. No species row
-  goes into the scene file before its mesh is published.
-- The look, round three: rocks, slightly murkier near water, the set at the largest size.
+**The world** (all committed):
+- `aquarium/tools/bigtank_ahead.py`: every large animal's look-ahead: others, glass, walls, sand, surface, rocks (`tank.rocks`, boxes). The
+  schools have the same inside bigtank_school.py. `World.set_size` / `setting("tank_size")`: 15 to 30 m deep, live.
+- On their own bodies (`tank.propel`): sharks live; trevally with this publish. A step: 4.4 ms at the middle, 8.1 at p99, 11.6 at most, of 16.7
+  (the least of five identical runs; a single run on the busy PC reads two to four times that at p99).
+
+**Not switched on yet:**
+- Mantas (`bigtank_manta_swim.py`, `wip/manta-swim/RESUME.md`): they look right on film. Open: five fresh seeds, getting off the glass if stopped
+  nose-on, the sweep along the windows, fewer rounds of the room.
+- Turtle (`bigtank_turtle_swim.py`, big-tank-turtle.md section 9, `wip/big-tank/turtle-twist.patch`): right in what it wants, but it paddled on
+  the spot when slow. Being reworked: level, neutral, gliding between fewer strokes. Two turtle tests in test_swim.py fail until then.
+- Grouper (`wip/grouper/row.json`): hangs 81 to 86 % of the time. Its row goes in after its engine stills are seen and its mesh published.
+- Sardine: made, not in the scene (`wip/sardine/`: about 70 fit the time a step has, 200 do not).
+- A tighter trevally school; fusiliers' newer colours.
+
+**Then:** the sharks' motor on the traced tails without changing how it looks; encounters and window share again once mantas and turtle roam
+(`bigtank_encounters.py`); a new drop-down picture; the shared solids (`service/world/solids.py`) instead of our own boxes.
+Temporary files of the day: `~/.cache/sm-bigtank-scratch` (copied 14:50).
 
 ## The picture (owner, 23 Dec, evening)
 
