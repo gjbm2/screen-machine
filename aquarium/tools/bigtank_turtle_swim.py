@@ -16,12 +16,14 @@ otherwise; each is one named number below.
 """
 from __future__ import annotations
 
+import math
+
 import numpy as np
+from numba import njit
 
 from aquarium.service.world import swim as W
-from aquarium.tools import bigtank_turtle_behave as B
-from aquarium.tools.bigtank_behave import wrap
 from aquarium.tools import bigtank_turtle as T
+from aquarium.tools.bigtank_shark_swim import current
 
 SHELL = np.array([.07, .21, .36, .50, .64, .79, .93])        # along the shell, from its front edge
 STRIPS = 8                                                   # along each front flipper
@@ -41,9 +43,23 @@ PLATE = 1.15                  # a plate broadside to the flow
 METACENTRE = .007             # shell lengths: buoyancy above weight (the lungs lie under the top of the shell, but the shell's bone is up there too: GUESS)
 LUNGS_AHEAD = .07             # shell lengths: the lungs lie ahead of the weight, under the front two thirds of the shell: light, its head comes up (GUESS)
 STEER = 1.27                  # radians a second it turns, beating at its cruise, with everything hard over (measured in the free-swimming check)
-SLIP = 1.0                    # how hard it steers out of a sideways slide: without it the round shell skids on and the skid turns it further
+SLIP = .4                     # how hard it steers out of a sideways slide: without it the round shell skids on and the skid turns it further
 STRIDE = 1.5                  # shell lengths a beat carries it, beating without a pause: what the free-swimming check gives for the drawn stroke
 LUNGS = .035                  # of its weight: how far it can make itself heavy or light with the air it holds
+EASE = 1.0                    # hard over in a turn the inner front flipper does not beat at all: it is held out, and the turtle pivots about it
+HURRY = .45                   # and the outer one beats this much quicker
+SOFT, SOFT_AT = .6, .8        # from rest its strokes begin at SOFT of their size, and are full by SOFT_AT of its cruise
+START = .95                   # of the beat: where a beat begins from a full glide: flippers raised, then the down stroke (a held flipper shows no phase)
+DAMP = 2.0                    # how hard its head and flippers answer its own nodding (seconds)
+CLEAR = .10                   # metres in front of the glass at which it begins to press on whatever leans on it
+LEAD = .55                    # how far its head and flippers' edges go over for a turn (the most: .55 radians)
+PULL = 0.0                    # how heavy it goes in a turn, for the lift that pulls a banked turtle round (1: the turn's own force in still water)
+HOLD = 4.0                    # how quickly a beat fades into the glide and grows out of it (1/s; no sudden stop or start: two thirds in half a second)
+KEEN = 3.0                    # how hard it answers a turn that is not yet what it asked for
+SWELL = 3.3                   # how quickly a stroke grows or shrinks (1/s)
+BUMP, WALL = .04, 4.0         # metres between two skins at which they touch and the turtle is pressed away: contact, and it should never come to that; how stiffly (radians a second, critically damped)
+BREATH = .30                  # radians: the nose-up angle it holds while its head is out to breathe
+LAID = .6                     # the fold of its front flippers lying on the sand: folded right back, the drawn flipper's tip hangs 2 cm below its belly
 
 
 def _cross(a, b):
@@ -70,6 +86,363 @@ _I = np.clip(np.searchsorted(T.R, MID) - 1, 0, len(T.R) - 2)
 _F = (MID - T.R[_I]) / T.R[1]
 
 
+# ------------------------------------------------------------------------------------------------- the compiled loop
+# One step of every turtle costs a few tens of microseconds here; the same arithmetic in numpy (aquarium/service/tests/turtle_plain.py, kept as
+# the reference: test_swim.py holds the two together to 1e-8 over 600 steps) cost 2 ms. Everything the loops read of the drawn turtle is handed
+# in as arrays (_K): a cached compile would not see a number change in another file.
+
+def _consts():
+    late = .045 * np.clip((T.R - T.ARM) / T.FORE, 0, 1) ** 1.5              # the outer flipper follows a little behind (bigtank_turtle._flipper)
+    grid = np.stack([late, T.ramp(.06, .36, T.R), T.ramp(.05, .34, T.R)])
+    vec = np.array([T.UPPER, T.SHOULDER, T.HIP, T.GLIDING[0], T.FOLDED[0], T.GLIDING[1], T.FOLDED[1]], float)
+    num = np.array([T.FRONT, T.FORE, T.ARM, T.R[1], T.HIND, T.LOOK[0], T.LOOK[1], T.RUDDER, T.TRIM[0], T.TRIM[1], float(T.HY(.13)), T.SNOUT + .13, .01,
+                    T.GLIDING[2], T.FOLDED[2], T.GLIDE_AT], float)
+    shell = np.stack([SHELL, _MIDDLE, _TALL, _WIDE])
+    return tuple(np.ascontiguousarray(a) for a in (T.DIR.astype(float), T.ELBOW.astype(float), vec, num, grid, shell, _I.astype(np.int64),
+                                                   np.stack([_F, _CHORD_MID]), HIND_AT.astype(float), _REACHES))
+
+
+def _reaches():
+    """How far each limb piece's blade reaches from its middle, shell lengths: [0] along the piece's `t`, [1] along its `b`. The sand, the air and
+    the glass meet a blade's edge, not its middle."""
+    out, h = np.zeros((2, PER)), len(SHELL) + 1
+    for side in (0, 1):
+        f = slice(h + side * STRIPS, h + (side + 1) * STRIPS)              # a front flipper's strip: t across the blade, b along it
+        out[0, f], out[1, f] = (T.TRAIL(MID) - T.LEAD(MID)) / 2, np.diff(EDGES) / 2
+        g = slice(h + 2 * STRIPS + side * len(HIND_AT), h + 2 * STRIPS + (side + 1) * len(HIND_AT))      # a hind flipper's: t along it, b across
+        out[0, g], out[1, g] = HIND_DS / 2, np.interp(HIND_AT / T.HIND, [0, .2, .45, .7, .88, .97, 1], [.066, .066, .078, .092, .084, .052, .004])
+    return out
+
+
+_REACHES = _reaches()
+_K = _consts()
+
+
+@njit(cache=True)
+def _ramp(a, b, x):
+    t = min(max((x - a) / (b - a), 0.0), 1.0)
+    return t * t * (3 - 2 * t)
+
+
+@njit(cache=True)
+def _neck(x, y, z, lx, ly, front):
+    """bigtank_turtle.stroke's part 3: the neck bends as an arc, the head beyond it stays straight."""
+    base, bend = -front + .10, .20
+    d = max(base - z, 0.0)
+    k = max(math.hypot(lx, ly), 1e-6)
+    ux, uy = lx / k, ly / k
+    th, rad, far = k * min(d / bend, 1.0), bend / k, max(d - bend, 0.0)
+    fwd, off = rad * math.sin(th) + far * math.cos(th), rad * (1 - math.cos(th)) + far * math.sin(th)
+    s = x * ux + y * uy
+    g = off + s * (math.cos(th) - 1)
+    return x + ux * g, y + uy * g, (base - fwd + s * math.sin(th)) if d > 0 else z
+
+
+@njit(cache=True)
+def _frame(q0, q1, q2, out):
+    """A place, a step along and a step across -> out[0] along, out[1] = unit((across) x (along))."""
+    tx, ty, tz = q1[0] - q0[0], q1[1] - q0[1], q1[2] - q0[2]
+    m = math.sqrt(tx * tx + ty * ty + tz * tz)
+    tx, ty, tz = tx / m, ty / m, tz / m
+    ax, ay, az = q2[0] - q0[0], q2[1] - q0[1], q2[2] - q0[2]
+    nx, ny, nz = ay * tz - az * ty, az * tx - ax * tz, ax * ty - ay * tx
+    m = math.sqrt(nx * nx + ny * ny + nz * nz)
+    out[0, 0], out[0, 1], out[0, 2] = tx, ty, tz
+    out[1, 0], out[1, 1], out[1, 2] = nx / m, ny / m, nz / m
+
+
+@njit(cache=True)
+def _shape(L, phase, held, rudder, effort, fold, look, DIR, ELB, VEC, NUM, GRID, SHL, IDX, STR, HAT, new):
+    """Every turtle's pieces from its pose, in its own axes: new[0] places, new[1] along, new[2] and new[3] the two ways across. The pose is
+    read as the shader reads the wire record (bigtank_turtle.record with own, then posed), and laid out as bigtank_turtle.stroke lays it."""
+    ns, strips, nh, nr = SHL.shape[1], STR.shape[1], HAT.shape[0], GRID.shape[1]
+    per = ns + 1 + 2 * strips + 2 * nh
+    FRONT, FORE, ARM, R1, HIND, LOOKX, LOOKY, RUD, TRIMA, TRIMU, HY, ZS, E = NUM[0], NUM[1], NUM[2], NUM[3], NUM[4], NUM[5], NUM[6], NUM[7], NUM[8], NUM[9], NUM[10], NUM[11], NUM[12]
+    D, line, CC, NN = np.empty((nr, 3)), np.empty((nr, 3)), np.empty((nr, 3)), np.empty((nr, 3))
+    q0, q1, q2, fr, d, e, u = np.empty(3), np.empty(3), np.empty(3), np.empty((2, 3)), np.empty(3), np.empty(3), np.empty(3)
+    r, t, n, b = new[0], new[1], new[2], new[3]
+    two_pi = 2 * math.pi
+    for i in range(L.shape[0]):
+        o, Li, ph = i * per, L[i], phase[i]
+        # the record, and the pose read back from it
+        top, most = max(effort[i, 0], effort[i, 1]), max(fold[i, 0], fold[i, 1])
+        bal = (fold[i, 1] - fold[i, 0]) / most if most > .02 else 0.0
+        amp, bend = top * (1 - held[i]), (effort[i, 1] - effort[i, 0]) / max(top, 1e-4)
+        pect = (1 + .125 * bal) % 1.0
+        bal = min(max(((pect + .5) % 1.0 - .5) * 8, -1.0), 1.0)
+        fo0, fo1 = most * (1 - max(bal, 0.0)), most * (1 + min(bal, 0.0))
+        flat = min(fo0, fo1) ** 1.5
+        lx, ly, rud = look[i, 0] / LOOKX * LOOKX, look[i, 1] / LOOKY * LOOKY, rudder[i] / RUD * RUD
+        left, right = amp * (1 - max(bend, 0.0)), amp * (1 + min(bend, 0.0))
+        lift, spread = .45 * ly * (1 - flat) - .06 * flat, .42 + .30 * flat
+        up, aside = TRIMU * ly * (1 - flat), TRIMA * lx * (1 - flat)
+        # the shell
+        for j in range(ns):
+            r[o + j, 0], r[o + j, 1], r[o + j, 2] = 0.0, SHL[1, j] * Li, (SHL[0, j] - FRONT) * Li
+            t[o + j, 0], t[o + j, 1], t[o + j, 2] = 0.0, 0.0, 1.0
+            n[o + j, 0], n[o + j, 1], n[o + j, 2] = 1.0, 0.0, 0.0
+            b[o + j, 0], b[o + j, 1], b[o + j, 2] = 0.0, 1.0, 0.0
+        # the head: its length toward the tail, its top
+        h = o + ns
+        q0[0], q0[1], q0[2] = _neck(0.0, HY, ZS, lx, ly, FRONT)
+        q1[0], q1[1], q1[2] = _neck(0.0, HY, ZS + E, lx, ly, FRONT)
+        q2[0], q2[1], q2[2] = _neck(E, HY, ZS, lx, ly, FRONT)
+        _frame(q0, q1, q2, fr)
+        s = -1.0 if fr[1, 1] < 0 else 1.0
+        for k in range(3):
+            r[h, k], t[h, k], b[h, k] = q0[k] * Li, fr[0, k], fr[1, k] * s
+        n[h, 0] = b[h, 1] * t[h, 2] - b[h, 2] * t[h, 1]
+        n[h, 1] = b[h, 2] * t[h, 0] - b[h, 0] * t[h, 2]
+        n[h, 2] = b[h, 0] * t[h, 1] - b[h, 1] * t[h, 0]
+        for sd in range(2):
+            side = -1.0 if sd == 0 else 1.0
+            am = left if sd == 0 else right
+            fo = fo0 if sd == 0 else fo1
+            trim = up + aside if sd == 0 else up - aside
+            # a front flipper (bigtank_turtle._flipper): its line and frame at each station, then the strips between
+            gtw = NUM[13] + (NUM[14] - NUM[13]) * fo
+            for j in range(nr):
+                turns = ph - GRID[0, j]
+                a = two_pi * turns
+                c1, s1 = math.cos(a), math.sin(a)                                  # and of twice, three and four times the angle, from these
+                c2, s2 = c1 * c1 - s1 * s1, 2 * s1 * c1
+                c3, s3, c4, s4 = c2 * c1 - s2 * s1, s2 * c1 + c2 * s1, c2 * c2 - s2 * s2, 2 * s2 * c2
+                p = turns % 1.0
+                tw = math.radians(72 - 100 * (_ramp(.20, .417, p) - _ramp(.86, 1.0, p)))
+                back = (math.radians(72) - tw) / math.radians(100)
+                m = 0.0
+                for k in range(3):
+                    dk = DIR[0, k] + c1 * DIR[1, k] + s1 * DIR[2, k] + c2 * DIR[3, k] + s2 * DIR[4, k] + c3 * DIR[5, k] + s3 * DIR[6, k] + c4 * DIR[7, k] + s4 * DIR[8, k]
+                    ek = VEC[0, k] + FORE * (ELB[0, k] + c1 * ELB[1, k] + s1 * ELB[2, k] + c2 * ELB[3, k] + s2 * ELB[4, k])
+                    gd = VEC[3, k] + (VEC[4, k] - VEC[3, k]) * fo
+                    ge = VEC[5, k] + (VEC[6, k] - VEC[5, k]) * fo
+                    d[k], e[k] = gd + (dk - gd) * am, ge + (ek - ge) * am
+                    m += d[k] * d[k]
+                tw = gtw + (tw - gtw) * am
+                tw -= trim * (1.0 if trim >= 0 else 1 - am * (1 - back))
+                m = math.sqrt(m)
+                if j == 0:
+                    u[0], u[1], u[2] = e[0] / ARM, e[1] / ARM, e[2] / ARM
+                bl = GRID[1, j]
+                x, y, z = u[0] * (1 - bl) + d[0] / m * bl, u[1] * (1 - bl) + d[1] / m * bl, u[2] * (1 - bl) + d[2] / m * bl
+                m = math.sqrt(x * x + y * y + z * z)
+                x, y, z = x / m, y / m, z / m
+                D[j, 0], D[j, 1], D[j, 2] = x, y, z
+                hh = max(math.hypot(x, y), 1e-3)
+                co, si = x / hh, y / hh
+                ct, st = math.cos(tw * GRID[2, j]), math.sin(tw * GRID[2, j])
+                CC[j, 0], CC[j, 1], CC[j, 2] = -z * co * ct - si * st, -z * si * ct + co * st, hh * ct
+                NN[j, 0], NN[j, 1], NN[j, 2] = -si * ct + z * co * st, co * ct + z * si * st, -hh * st
+            ax = ay = az = 0.0
+            line[0, 0], line[0, 1], line[0, 2] = VEC[1, 0], VEC[1, 1], VEC[1, 2]
+            for j in range(1, nr):
+                ax += (D[j, 0] + D[j - 1, 0]) / 2 * R1
+                ay += (D[j, 1] + D[j - 1, 1]) / 2 * R1
+                az += (D[j, 2] + D[j - 1, 2]) / 2 * R1
+                line[j, 0], line[j, 1], line[j, 2] = ax + VEC[1, 0], ay + VEC[1, 1], az + VEC[1, 2]
+            for m_ in range(strips):
+                j, f, row = IDX[m_], STR[0, m_], h + 1 + sd * strips + m_
+                cx, cy, cz = CC[j, 0] + (CC[j + 1, 0] - CC[j, 0]) * f, CC[j, 1] + (CC[j + 1, 1] - CC[j, 1]) * f, CC[j, 2] + (CC[j + 1, 2] - CC[j, 2]) * f
+                m = math.sqrt(cx * cx + cy * cy + cz * cz)
+                cx, cy, cz = cx / m, cy / m, cz / m
+                nx, ny, nz = NN[j, 0] + (NN[j + 1, 0] - NN[j, 0]) * f, NN[j, 1] + (NN[j + 1, 1] - NN[j, 1]) * f, NN[j, 2] + (NN[j + 1, 2] - NN[j, 2]) * f
+                m = math.sqrt(nx * nx + ny * ny + nz * nz)
+                nx, ny, nz = nx / m, ny / m, nz / m
+                r[row, 0] = (line[j, 0] + (line[j + 1, 0] - line[j, 0]) * f + cx * STR[1, m_]) * side * Li
+                r[row, 1] = (line[j, 1] + (line[j + 1, 1] - line[j, 1]) * f + cy * STR[1, m_]) * Li
+                r[row, 2] = (line[j, 2] + (line[j + 1, 2] - line[j, 2]) * f + cz * STR[1, m_]) * Li
+                cx, nx = cx * side, nx * side
+                t[row, 0], t[row, 1], t[row, 2] = cx, cy, cz
+                n[row, 0], n[row, 1], n[row, 2] = nx, ny, nz
+                b[row, 0], b[row, 1], b[row, 2] = cy * nz - cz * ny, cz * nx - cx * nz, cx * ny - cy * nx
+            # a hind flipper (stroke's part 2): a flat paddle swung, spread and curled
+            a = side * (spread + .05 * math.sin(two_pi * ph) * am) + rud
+            upp = lift + .10 * math.cos(two_pi * ph) * am
+            sa, ca = math.sin(a), math.cos(a)
+            for m_ in range(nh):
+                row = h + 1 + 2 * strips + sd * nh + m_
+                for which in range(3):
+                    l = HAT[m_] + (E if which == 1 else 0.0)
+                    c = E if which == 2 else 0.0
+                    y = upp * l * l / HIND * .8 - .02 * l / HIND
+                    q = q0 if which == 0 else q1 if which == 1 else q2
+                    q[0], q[1], q[2] = side * VEC[2, 0] + sa * l + side * c * ca, VEC[2, 1] + y, VEC[2, 2] + ca * l - side * c * sa
+                _frame(q0, q1, q2, fr)
+                for k in range(3):
+                    r[row, k], t[row, k], n[row, k] = q0[k] * Li, fr[0, k], fr[1, k]
+                b[row, 0] = t[row, 1] * n[row, 2] - t[row, 2] * n[row, 1]
+                b[row, 1] = t[row, 2] * n[row, 0] - t[row, 0] * n[row, 2]
+                b[row, 2] = t[row, 0] * n[row, 1] - t[row, 1] * n[row, 0]
+
+
+@njit(cache=True)
+def _place(stall, R, xi, who, dt, was, new, pr, pt, pn, pb, ln, ln0, slope, attack, most):
+    """The new pieces into the body. With `stall`: first cap each plate's lift by how it met the water in the step just gone (its own speed
+    through the water, and how its piece moved on the body), against the frame it had then."""
+    per = pr.shape[0] // who.shape[0]
+    for i in range(who.shape[0]):
+        if stall:
+            Rm, x = R[who[i]], xi[who[i]]
+            vx, vy, vz = Rm[0, 0] * x[0] + Rm[1, 0] * x[1] + Rm[2, 0] * x[2], Rm[0, 1] * x[0] + Rm[1, 1] * x[1] + Rm[2, 1] * x[2], Rm[0, 2] * x[0] + Rm[1, 2] * x[1] + Rm[2, 2] * x[2]
+            wx, wy, wz = Rm[0, 0] * x[3] + Rm[1, 0] * x[4] + Rm[2, 0] * x[5], Rm[0, 1] * x[3] + Rm[1, 1] * x[4] + Rm[2, 1] * x[5], Rm[0, 2] * x[3] + Rm[1, 2] * x[4] + Rm[2, 2] * x[5]
+            for e in range(i * per, (i + 1) * per):
+                ux = vx + wy * was[e, 2] - wz * was[e, 1] + (new[0, e, 0] - was[e, 0]) / dt
+                uy = vy + wz * was[e, 0] - wx * was[e, 2] + (new[0, e, 1] - was[e, 1]) / dt
+                uz = vz + wx * was[e, 1] - wy * was[e, 0] + (new[0, e, 2] - was[e, 2]) / dt
+                vt, vn = ux * pt[e, 0] + uy * pt[e, 1] + uz * pt[e, 2], ux * pn[e, 0] + uy * pn[e, 1] + uz * pn[e, 2]
+                attack[e] = math.atan2(vn, abs(vt))
+                want = slope[e] * abs(vt * vn) / max(vt * vt + vn * vn, 1e-9)        # sin x cos of the angle of attack
+                ln[e] = ln0[e] * (most / max(want, 1e-9) if want > most else 1.0)
+    for e in range(pr.shape[0]):
+        for k in range(3):
+            was[e, k] = new[0, e, k]
+            pr[e, k], pt[e, k], pn[e, k], pb[e, k] = new[0, e, k], new[1, e, k], new[2, e, k], new[3, e, k]
+
+
+@njit(cache=True)
+def _sense(R, xi, who, dt, lag, fresh, fwd, now, u, pitch, roll, rates, rise, path, side):
+    for i in range(who.shape[0]):
+        Rm, x = R[who[i]], xi[who[i]]
+        k = 1.0 if fresh else min(dt / .6, 1.0)                              # its own feel of where it points: evened over half a second
+        m = 0.0
+        for c in range(3):
+            fwd[i, c] += (-Rm[c, 2] - fwd[i, c]) * k
+            m += fwd[i, c] * fwd[i, c]
+        m = math.sqrt(m)
+        for c in range(3):
+            fwd[i, c] /= m
+        now[i] = -(x[0] * Rm[0, 2] + x[1] * Rm[1, 2] + x[2] * Rm[2, 2])
+        u[i] += (now[i] - u[i]) * min(dt / 1.5, 1.0)
+        pitch[i] = math.asin(min(max(fwd[i, 1], -1.0), 1.0))
+        roll[i] = math.asin(min(max(Rm[1, 0], -1.0), 1.0))
+        late = 1.0 if fresh else min(dt / lag, 1.0)                          # felt a little late: a reflex answering the very last step's rate would chatter
+        for c in range(3):                                                   # about its own right, up and tail axes
+            rates[i, c] += (Rm[0, c] * x[3] + Rm[1, c] * x[4] + Rm[2, c] * x[5] - rates[i, c]) * late
+        rise[i] = x[1]
+        path[i] += (math.atan2(rise[i], max(u[i], .12)) - path[i]) * min(dt / 3.0, 1.0)       # the slope it is really going along, over a beat
+        sd = x[0] * Rm[0, 0] + x[1] * Rm[1, 0] + x[2] * Rm[2, 0]             # how fast it is sliding to its right
+        side[i] += (sd - side[i]) * (1.0 if fresh else min(dt / .5, 1.0))
+
+
+@njit(cache=True)
+def _act(dt, who, turn, speed, climb, hang, settle, breathe, wfold, calm, gaze, lift, room, beating, ease, swell, hz, air, nod, u, now, pitch, rates, rise, path, side,
+         phase, held, rudder, effort, fold, look, L, mass, sink, NUM, RX):
+    """What each turtle does with its body this step to get what it wants (Reflex.act has the words)."""
+    GLIDE_AT = NUM[15]
+    hz0, slow, quick, burst, STRIDE_, STEER_, SLIP_, LUNGS_, G = RX[0], RX[1], RX[2], RX[3], RX[4], RX[5], RX[6], RX[7], RX[8]
+    EASE_, SOFT_, SOFT_AT_, u0, BREATH_, HURRY_, START_, DAMP_, LAID_, HOLD_, LEAD_, PULL_, SWELL_, KEEN_ = RX[10], RX[11], RX[12], RX[13], RX[14], RX[15], RX[16], RX[17], RX[18], RX[19], RX[20], RX[21], RX[22], RX[23]
+    for i in range(who.shape[0]):
+        still = hang[i] or settle[i] or breathe[i]
+        want = 0.0 if still else max(speed[i], 0.0)
+        right = -rates[i, 1]                                                                 # how fast it is turning to the right now
+        slip = side[i] / max(abs(u[i]), .15)                                                 # sliding sideways, it turns its nose the way it is really going
+        lean = min(max(turn[i] / STEER_ + KEEN_ * (turn[i] - right) + SLIP_ * slip, -1.0), 1.0)    # what the turn takes, and more until it turns as it means to
+        # beats and glides: it stops after a whole beat, and the beat's rate and size fade together, out of a stroke and into one (HOLD)
+        before = math.floor(phase[i] - GLIDE_AT)
+        rate = burst * want / (STRIDE_ * L[i]) * (1.12 if climb[i] > .25 else 1.0)             # beats a second that would carry it a little faster than it wants
+        rate = min(max(rate, slow * hz0), quick * hz0) * (1 + HURRY_ * abs(lean))             # and quicker, hard over in a turn
+        hz[i] += (rate - hz[i]) * min(dt / 1.0, 1.0)
+        phase[i] += hz[i] * (1 - held[i]) * dt
+        done = beating[i] and math.floor(phase[i] - GLIDE_AT) > before
+        off = abs(turn[i] + rates[i, 1]) > .10                                               # it is not turning as it means to: worth a beat to put right
+        if done and ((u[i] > 1.04 * want and not off) or still):
+            beating[i] = False
+        if breathe[i]:
+            beating[i] = False                                                               # its head is out: the flippers stop where they are and settle
+        if (not beating[i]) and (now[i] < .80 * want or off) and not still:
+            beating[i] = True
+            if START_ >= 0 and held[i] > .99:                                                # from a full glide the beat may begin anywhere: the held flipper shows no phase
+                phase[i] = math.floor(phase[i]) + START_
+        ease[i] += (HOLD_ * HOLD_ * ((0.0 if beating[i] else 1.0) - held[i]) - 2 * HOLD_ * ease[i]) * dt
+        held[i] = min(max(held[i] + ease[i] * dt, 0.0), 1.0)
+        # the turn
+        gone = max(min(max(u[i] / (SOFT_AT_ * u0 * L[i]), 0.0), 1.0), abs(lean))                # 0 from rest .. 1 under way; a hard turn takes full strokes at any speed
+        soft = (SOFT_ + (1 - SOFT_) * gone) * room[i]                                        # its first strokes from rest are small: a full one there only throws its nose
+                                                                                             # about; and small where there is no room for them (the sand, the surface)
+        for c in range(2):                                                                   # and a stroke grows and shrinks without a kink
+            take = soft * (1 + min(lean if c == 0 else -lean, 0.0) * EASE_) * (1 - .9 * wfold[i, c])
+            swell[i, c] += (SWELL_ * SWELL_ * (take - effort[i, c]) - 2 * SWELL_ * swell[i, c]) * dt
+            effort[i, c] = max(effort[i, c] + swell[i, c] * dt, 0.0)
+        k = min(dt / .8, 1.0)
+        fold[i, 0] += ((LAID_ if settle[i] else wfold[i, 0]) - fold[i, 0]) * k                # settling, its flippers go back as far as lies flat on the sand
+        fold[i, 1] += ((LAID_ if settle[i] else wfold[i, 1]) - fold[i, 1]) * k
+        rudder[i] += (-.75 * lean * (1 - min(fold[i, 0], fold[i, 1]) ** 1.5) - rudder[i]) * min(dt / .5, 1.0)
+        # the head: into the turn, and up or down for the climb; the hind flippers follow its look up
+        p_err = (BREATH_ if breathe[i] else 0.0 if still else climb[i]) - pitch[i]
+        nod[i] = min(max(nod[i] + .5 * (p_err if still else climb[i] - path[i]) * dt, -.3), .3)   # a beat sinks it a little: it holds its nose up by what that takes
+        a0 = min(max(LEAD_ * lean, -.55), .55)
+        a1 = min(max(1.6 * p_err + nod[i] - DAMP_ * rates[i, 0] + (.45 if breathe[i] else 0.0), -.5), .5)
+        if calm[i]:
+            a0, a1 = gaze[i, 0], gaze[i, 1]
+        k = min(dt / .5, 1.0)
+        look[i, 0] += (a0 - look[i, 0]) * k
+        look[i, 1] += (a1 - look[i, 1]) * k
+        # the lungs: swimming, it is trimmed level and climbs by its flippers
+        heavy = .35 if settle[i] else -.6 if breathe[i] else min(max(2.5 * rise[i], -1.0), 1.0) if hang[i] else min(PULL_ * abs(right) * max(u[i], 0.0) / (G * LUNGS_), 1.0) - lift[i]
+        air[i] += min(max(heavy - air[i], -dt / 3), dt / 3)
+        sink[who[i]] = air[i] * LUNGS_ * mass[i] * G
+
+
+@njit(cache=True)
+def _push(R, X, xi, who, pr, pt, pb, mu, L, mass, air, floor, surface, glass, walls, SHL, REACH, RX, out, low, nose):
+    """Each turtle's pushes on its pieces for Swim.step(push=), newtons, world: where the lungs' lift really acts (ahead of the weight), and with
+    `walls` the sand's, the air's and the glass's (bit 1, 2, 4): a firm bed with grip under whatever touches it, the weight of whatever is lifted out
+    of the water, and a pane that gives two centimetres and never pulls. Nothing is moved: these are forces. Returns the hardest of them;
+    low[i]: the lowest point of each turtle; nose[i]: how high its nostrils are."""
+    ns = SHL.shape[1]
+    per = pr.shape[0] // who.shape[0]
+    LUNGS_, G, AHEAD = RX[7], RX[8], RX[9]
+    worst = 0.0
+    for i in range(who.shape[0]):
+        Rm, Xm, x, o = R[who[i]], X[who[i]], xi[who[i]], i * per
+        share = mass[i] * G / ns
+        low[i] = 1e9
+        for j in range(per):
+            e = o + j
+            rx = Rm[0, 0] * pr[e, 0] + Rm[0, 1] * pr[e, 1] + Rm[0, 2] * pr[e, 2]
+            ry = Rm[1, 0] * pr[e, 0] + Rm[1, 1] * pr[e, 1] + Rm[1, 2] * pr[e, 2]
+            rz = Rm[2, 0] * pr[e, 0] + Rm[2, 1] * pr[e, 1] + Rm[2, 2] * pr[e, 2]
+            y = Xm[1] + ry
+            vx, vy, vz = x[0] + x[4] * rz - x[5] * ry, x[1] + x[5] * rx - x[3] * rz, x[2] + x[3] * ry - x[4] * rx
+            if j < ns:
+                half, wide = SHL[2, j] * L[i] / 2, SHL[3, j] * L[i] / 2
+            elif j == ns:
+                half = wide = .06 * L[i]
+            else:                                                            # a blade: as far down, and towards the glass, as its edges reach as it lies
+                ty = Rm[1, 0] * pt[e, 0] + Rm[1, 1] * pt[e, 1] + Rm[1, 2] * pt[e, 2]
+                by = Rm[1, 0] * pb[e, 0] + Rm[1, 1] * pb[e, 1] + Rm[1, 2] * pb[e, 2]
+                tz = Rm[2, 0] * pt[e, 0] + Rm[2, 1] * pt[e, 1] + Rm[2, 2] * pt[e, 2]
+                bz = Rm[2, 0] * pb[e, 0] + Rm[2, 1] * pb[e, 1] + Rm[2, 2] * pb[e, 2]
+                half = (.005 + REACH[0, j] * abs(ty) + REACH[1, j] * abs(by)) * L[i]
+                wide = (.005 + REACH[0, j] * abs(tz) + REACH[1, j] * abs(bz)) * L[i]
+            px = py = pz = 0.0
+            low[i] = min(low[i], y - half)
+            if walls & 1:
+                deep = max(floor - (y - half), 0.0)
+                if deep > 0:
+                    py += share * (deep / .01) - 60.0 * vy                   # a centimetre of give carries its share of the weight
+                    px -= 40.0 * vx
+                    pz -= 40.0 * vz
+            if walls & 2:
+                py -= mu[e] * G * min(max((y + half - surface) / (2 * half), 0.0), 1.0)
+            if walls & 4:                                                    # z: the glass stands at `glass`, the water behind it (z below)
+                deep = max(Xm[2] + rz + wide - glass, 0.0)
+                if deep > 0:
+                    pz -= max(share * (deep / .02) + 60.0 * vz, 0.0)
+            out[e, 0], out[e, 1], out[e, 2] = px, py, pz
+        e = o + ns                                                                             # the nostrils: on top of the snout, ahead of the head's middle
+        hx, hy, hz_ = pr[e, 0] + (.03 * pb[e, 0] - .12 * pt[e, 0]) * L[i], pr[e, 1] + (.03 * pb[e, 1] - .12 * pt[e, 1]) * L[i], pr[e, 2] + (.03 * pb[e, 2] - .12 * pt[e, 2]) * L[i]
+        nose[i] = Xm[1] + Rm[1, 0] * hx + Rm[1, 1] * hy + Rm[1, 2] * hz_
+        level = math.sqrt(min(max(1 - Rm[1, 2] ** 2, .09), 1.0))                               # how far from upright its length lies
+        arm = (pr[o + ns - 1, 2] - pr[o, 2]) * level                                           # from the first shell piece to the last, metres across
+        f = -air[i] * LUNGS_ * mass[i] * G * AHEAD * L[i] * level / arm                        # light: up in front, down behind
+        out[o, 1] += f
+        out[o + ns - 1, 1] -= f
+        for e in range(o, o + per):
+            worst = max(worst, abs(out[e, 0]), abs(out[e, 1]), abs(out[e, 2]))
+    return worst
+
+
 class Turtle:
     """`n` turtles in pieces[at]. Set the pose (`phase` in beats, `effort` (n, 2) left and right 0..1, `held`, `fold` (n, 2), `look` (n, 2) right and up,
     `rudder`), then `shape()`; the record that goes on the wire is `record(i)`, and the pose worked from is exactly what the shader makes of it."""
@@ -79,7 +452,7 @@ class Turtle:
         self.L = np.broadcast_to(np.asarray(shell, float), (n,)).copy()
         self.phase, self.held, self.rudder = np.zeros(n), np.zeros(n), np.zeros(n)
         self.effort, self.fold, self.look = np.ones((n, 2)), np.zeros((n, 2)), np.zeros((n, 2))
-        self.was = None
+        self.was, self._new, self._placed = np.zeros((n * PER, 3)), np.zeros((4, n * PER, 3)), False
         L = self.L[:, None]
         ds, wide, tall = _DS[None] * L, _WIDE[None] * L, _TALL[None] * L
         k = {f: np.zeros((n, PER)) for f in W.Pieces.FIELDS}
@@ -101,7 +474,6 @@ class Turtle:
         k["mu"][:, h] = W.RHO * .7 * .30 * .12 * .13 * self.L ** 3
         k["mn"][:, h] = W.RHO * np.pi / 4 * .12 ** 2 * .30 * self.L ** 3
         k["mb"][:, h] = W.RHO * np.pi / 4 * .13 ** 2 * .30 * self.L ** 3
-        k["ln"][:, h] = .5 * W.RHO * 1.5 * .30 * .12 * self.L ** 2
         k["lb"][:, h] = .5 * W.RHO * 1.5 * .30 * .13 * self.L ** 2
         k["kn"][:, h] = .5 * W.RHO * PLATE * .30 * .12 * self.L ** 2
         k["kb"][:, h] = .5 * W.RHO * PLATE * .30 * .13 * self.L ** 2
@@ -109,6 +481,7 @@ class Turtle:
         span = np.diff(EDGES)[None] * L
         thick = T.THICK(MID)[None] * L
         self.ln0 = np.zeros((n, PER))
+        self.ln0[:, h] = .5 * W.RHO * 1.5 * .30 * .12 * self.L ** 2          # the head turned aside: a small rudder (never stalled: its slope in cn_slope is 0)
         for side in (0, 1):
             f = slice(h + 1 + side * STRIPS, h + 1 + (side + 1) * STRIPS)
             k["mu"][:, f] = W.RHO * .7 * chord * thick * span
@@ -132,6 +505,7 @@ class Turtle:
         self.mass = k["mu"].sum(1)
         self.plates = (self.ln0 > 0).ravel()
         self.attack = np.zeros(n * PER)                                      # each piece's angle to its own path, last step (for the checks)
+        self._ln0, self._slope = np.ascontiguousarray(self.ln0.ravel()), self.cn_slope()
         # the few rest points whose drawn places give the head's and the hind flippers' frames
         e = .01
         hy = float(T.HY(.13))
@@ -143,49 +517,15 @@ class Turtle:
         self.shape()
 
     def record(self, i=0) -> dict:
-        return T.record(self.phase[i], self.effort[i], self.held[i], self.fold[i], self.look[i], self.rudder[i], own=True)
+        return T.record(float(self.phase[i]), self.effort[i].tolist(), float(self.held[i]), self.fold[i].tolist(), self.look[i].tolist(), float(self.rudder[i]), own=True)
 
     def shape(self, swim: W.Swim = None, who=None, dt=None):
         """Write this step's pieces. With `swim`: also stall the plates by how they met the water in the step just gone."""
-        mid = _MIDDLE
-        r, t, n, b = (np.zeros((self.n, PER, 3)) for _ in range(4))
-        ns, h = len(SHELL), len(SHELL)
-        for i in range(self.n):
-            L = self.L[i]
-            pose = T.posed(self.record(i))
-            r[i, :ns] = np.stack([0 * SHELL, mid, SHELL - T.FRONT], 1) * L
-            t[i, :ns], n[i, :ns], b[i, :ns] = (0, 0, 1), (1, 0, 0), (0, 1, 0)
-            Q = T.stroke(self.rest, self.phase[i], **pose)
-            Q = Q.reshape(-1, 3, 3)                                           # a place, a step along and a step across, for each
-            tt = _unit(Q[:, 1] - Q[:, 0])
-            nn = _unit(_cross(Q[:, 2] - Q[:, 0], tt))
-            r[i, h], t[i, h], b[i, h] = Q[0, 0] * L, tt[0], nn[0] * np.sign(nn[0, 1] or 1)      # the head: its length toward the tail, its top
-            n[i, h] = _cross(b[i, h], tt[0])
-            for side, (sign, amp, fold) in enumerate(((-1, pose["left"], pose["fold"][0]), (1, pose["right"], pose["fold"][1]))):
-                line, C, N = T._flipper(self.phase[i], amp, fold, pose["trim"][side])
-                at = lambda q: q[_I] + (q[_I + 1] - q[_I]) * _F[:, None]
-                line, C, N = at(line), _unit(at(C)), _unit(at(N))
-                f = slice(h + 1 + side * STRIPS, h + 1 + (side + 1) * STRIPS)
-                flip = np.array([sign, 1, 1])
-                r[i, f] = (line + C * _CHORD_MID[:, None]) * flip * L
-                t[i, f], n[i, f] = C * flip, N * flip
-                b[i, f] = _cross(t[i, f], n[i, f])
-            g = h + 1 + 2 * STRIPS
-            r[i, g:], t[i, g:], n[i, g:] = Q[1:, 0] * L, tt[1:], nn[1:]
-            b[i, g:] = _cross(tt[1:], nn[1:])
-        p, at = self.p, self.at
-        r, t, n, b = (a.reshape(-1, 3) for a in (r, t, n, b))
-        if swim is not None and self.was is not None:
-            R, xi = swim.R[who], swim.xi[who]
-            vel = np.einsum("fji,fj->fi", R, xi[:, :3])[:, None] + _cross(np.einsum("fji,fj->fi", R, xi[:, 3:])[:, None], self.was.reshape(self.n, PER, 3))
-            v = vel.reshape(-1, 3) + (r - self.was) / dt
-            vt, vn = np.einsum("ei,ei->e", v, p.t[at]), np.einsum("ei,ei->e", v, p.n[at])
-            sc = np.abs(vt * vn) / np.maximum(vt ** 2 + vn ** 2, 1e-9)        # sin x cos of the angle of attack
-            self.attack = np.arctan2(vn, np.abs(vt))
-            want = self.cn_slope() * sc
-            p.ln[at] = self.ln0.ravel() * np.where(want > STALL, STALL / np.maximum(want, 1e-9), 1.0)
-        self.was = r.copy()
-        p.r[at], p.t[at], p.n[at], p.b[at] = r, t, n, b
+        _shape(self.L, self.phase, self.held, self.rudder, self.effort, self.fold, self.look, *_K[:9], self._new)
+        p, at, stall = self.p, self.at, swim is not None and self._placed
+        _place(stall, swim.R if stall else _NONE3, swim.xi if stall else _NONE2, _who(who, self.n), float(dt or 1.0), self.was, self._new,
+               p.r[at], p.t[at], p.n[at], p.b[at], p.ln[at], self._ln0, self._slope, self.attack, STALL)
+        self._placed = True
 
     def cn_slope(self):
         s = np.zeros((self.n, PER))
@@ -195,38 +535,11 @@ class Turtle:
         return s.ravel()
 
 
-def walls(body: Turtle, swim: W.Swim, who=0, floor=None, surface=None, i=0, glass=None):
-    """The sand's and the air's push on one turtle's pieces, newtons, world, for Swim.step(push=): a firm bed with grip under whatever touches it,
-    and the weight of whatever is lifted out of the water (it has no buoyancy there). Nothing is moved: these are forces."""
-    p = body.p
-    at = np.arange(len(p.owner))[body.at].reshape(body.n, PER)[i]            # the i-th turtle's pieces; `who`: its body in the swim
-    R, X, xi = swim.R[who], swim.X[who], swim.xi[who]
-    r = p.r[at] @ R.T
-    y = X[1] + r[:, 1]
-    v = xi[:3] + np.cross(xi[3:], r)
-    half = np.full(PER, .02 * body.L[i])
-    half[:len(SHELL)] = _TALL * body.L[i] / 2
-    half[len(SHELL)] = .06 * body.L[i]
-    push = np.zeros((PER, 3))
-    share = body.mass[i] * W.G / len(SHELL)
-    if floor is not None:
-        deep = np.clip(floor - (y - half), 0, None)
-        on = deep > 0
-        push[on, 1] += share * (deep[on] / .01) - 60.0 * v[on, 1]                 # a centimetre of give carries its share of the weight
-        push[on, 0] -= 40.0 * v[on, 0]
-        push[on, 2] -= 40.0 * v[on, 2]
-    if surface is not None:
-        out = np.clip((y + half - surface) / (2 * half), 0, 1)
-        push[:, 1] -= p.mu[at] * W.G * out
-    if glass is not None:                                                    # z: the glass stands at `glass`, the water behind it (z below)
-        wide = half.copy()
-        wide[:len(SHELL)] = _WIDE * body.L[i] / 2
-        deep = np.clip(X[2] + r[:, 2] + wide - glass, 0, None)
-        on = deep > 0
-        push[on, 2] -= np.maximum(share * (deep[on] / .02) + 60.0 * v[on, 2], 0)       # it gives two centimetres under a share of the weight; it never pulls
-    full = np.zeros((len(p.owner), 3))
-    full[at] = push
-    return full
+_NONE3, _NONE2 = np.zeros((1, 3, 3)), np.zeros((1, 6))
+
+
+def _who(who, n):
+    return np.arange(n) if who is None else np.ascontiguousarray(who, np.int64).reshape(-1)
 
 
 def alone(shell=1.0):
@@ -260,145 +573,327 @@ class Reflex:
     """
 
     def __init__(self, body: Turtle, hertz=1 / T.BEAT, cruise=.36, slow=.8, quick=1.45, burst=1.2):
-        self.b, self.hz0, self.u0, self.slow, self.quick, self.burst = body, hertz, cruise, slow, quick, burst
+        self.b, self.hz0, self.u0 = body, hertz, cruise
         n = body.n
         self.turn, self.speed, self.climb = np.zeros(n), np.full(n, float(cruise)), np.zeros(n)
         self.hang, self.settle, self.breathe, self.fold = np.zeros(n, bool), np.zeros(n, bool), np.zeros(n, bool), np.zeros((n, 2))
         self.beating, self.hz = np.zeros(n, bool), np.full(n, float(hertz))
-        self.u, self.fwd, self.air = np.zeros(n), None, np.zeros(n)
+        self.ease, self.swell = np.zeros(n), np.zeros((n, 2))                # how fast it is going into or out of the glide, and each stroke is growing
+        self.u, self.air = np.zeros(n), np.zeros(n)
         self.calm, self.gaze, self.lift = np.zeros(n, bool), np.zeros((n, 2)), np.zeros(n)     # lying calm it looks about (`gaze`); `lift`: more air, -1..1
         self.nod = np.zeros(n)                                               # the steady look up or down it has found it needs to hold its angle
+        self.room = np.ones(n)                                               # how much of a full stroke there is room for, 0..1
+        self.fwd, self.rates, self.fresh = np.zeros((n, 3)), np.zeros((n, 3)), True
+        self.now, self.pitch, self.roll, self.rise, self.path, self.side = (np.zeros(n) for _ in range(6))
+        self.rx = np.array([hertz, slow, quick, burst, STRIDE, STEER, SLIP, LUNGS, W.G, LUNGS_AHEAD, EASE, SOFT, SOFT_AT, cruise, BREATH, HURRY, START, DAMP, LAID, HOLD, LEAD, PULL, SWELL, KEEN], float)
+        self.full, self.low, self.nose = np.zeros((len(body.p.owner), 3)), np.zeros(n), np.zeros(n)
         body.held[:], body.phase[:] = 1.0, T.GLIDE_AT                        # it starts in the glide
         body.shape()
 
+    slow = property(lambda self: self.rx[1], lambda self, v: self.rx.__setitem__(1, v))         # the slowest and the quickest it beats, of its book beat
+    quick = property(lambda self: self.rx[2], lambda self, v: self.rx.__setitem__(2, v))
+    burst = property(lambda self: self.rx[3], lambda self, v: self.rx.__setitem__(3, v))
+
     def sense(self, swim: W.Swim, who, dt):
-        R, xi = swim.R[who], swim.xi[who]
-        fwd = -R[:, :, 2]
-        k = min(dt / .6, 1.0)                                                # the turtle's own feel of where it points: evened over half a second
-        self.fwd = fwd.copy() if self.fwd is None else self.fwd + (fwd - self.fwd) * k
-        self.fwd /= np.linalg.norm(self.fwd, axis=1)[:, None]
-        self.now = np.einsum("fi,fi->f", xi[:, :3], fwd)
-        self.u += (self.now - self.u) * min(dt / 1.5, 1.0)
-        self.pitch = np.arcsin(np.clip(self.fwd[:, 1], -1, 1))
-        self.roll = np.arcsin(np.clip(R[:, 1, 0], -1, 1))
-        rates = np.einsum("fji,fj->fi", R, xi[:, 3:])                        # about its own right, up and tail axes
-        late = min(dt / W.LAG, 1.0)                                          # felt a little late: a reflex answering the very last step's rate would chatter
-        self.rates = rates if getattr(self, "rates", None) is None else self.rates + (rates - self.rates) * late
-        self.rise = xi[:, 1]
-        self.path = getattr(self, "path", 0.0) + (np.arctan2(self.rise, np.maximum(self.u, .12)) - getattr(self, "path", 0.0)) * min(dt / 3.0, 1.0)   # the slope it is really going along, over a beat
-        side = np.einsum("fi,fi->f", xi[:, :3], R[:, :, 0])                  # how fast it is sliding to its right
-        self.side = side if getattr(self, "side", None) is None else self.side + (side - self.side) * min(dt / .5, 1.0)
-        self.swim, self.who = swim, who
+        """What it feels of its own going: where it points (evened over half a second), its speed along that now and over a beat (`u`), pitch
+        and roll, its turning about its own axes (felt a little late: W.LAG), its rise, the slope it is really going along, its slide to the right."""
+        self.swim, self.who = swim, _who(who, self.b.n)
+        _sense(swim.R, swim.xi, self.who, dt, W.LAG, self.fresh, self.fwd, self.now, self.u, self.pitch, self.roll, self.rates, self.rise, self.path, self.side)
+        self.fresh = False
 
     def act(self, dt):
+        """Beats and glides (the beat's rate and size rise and fade together, HOLD; it beats when it is slower than it wants or not
+        turning as it means to, and stops at a beat's end when it has its speed); the turn (the inner flipper eases, the hind flippers and the
+        head go over, the front flippers' edges turn apart with the head); the climb (the head up or down, the flippers' edges and the hind
+        flippers with it); the lungs (heavy to settle, light to breathe or to leave the sand; swimming it is trimmed level). Then the pieces."""
         b = self.b
-        still = self.hang | self.settle | self.breathe
-        want = np.where(still, 0.0, np.maximum(self.speed, 0))
-        # beats and glides: a beat starts and ends with the flipper level on its way back
-        before = np.floor(b.phase - T.GLIDE_AT)
-        rate = self.burst * want / (STRIDE * b.L) * np.where(self.climb > .25, 1.12, 1.0)         # beats a second that would carry it a little faster than it wants
-        self.hz += (np.clip(rate, self.slow * self.hz0, self.quick * self.hz0) - self.hz) * min(dt / 1.0, 1)
-        b.phase += np.where(self.beating, self.hz * dt, 0.0)
-        done = self.beating & (np.floor(b.phase - T.GLIDE_AT) > before)
-        off = np.abs(self.turn + self.rates[:, 1]) > .10                         # it is not turning as it means to: worth a beat to put right
-        self.beating &= ~(done & (((self.u > 1.04 * want) & ~off) | still))
-        self.beating |= ~self.beating & ((self.now < .80 * want) | off) & ~still
-        b.held += (np.where(self.beating, 0.0, 1.0) - b.held) * min(dt / .45, 1)
-        # the turn
-        right = -self.rates[:, 1]                                               # how fast it is turning to the right now
-        slip = self.side / np.maximum(np.abs(self.u), .15)                      # sliding sideways, it turns its nose the way it is really going
-        lean = np.clip(self.turn / STEER + 3.0 * (self.turn - right) + SLIP * slip, -1, 1)   # what the turn takes, and more until it turns as it means to
-        effort = np.stack([1 + np.minimum(lean, 0) * .45, 1 - np.maximum(lean, 0) * .45], 1) * (1 - .9 * self.fold)
-        b.effort += (effort - b.effort) * min(dt / .6, 1)
-        b.fold += (np.where(self.settle[:, None], 1.0, self.fold) - b.fold) * min(dt / .8, 1)
-        b.rudder += (-.75 * lean * (1 - b.fold.min(1) ** 1.5) - b.rudder) * min(dt / .5, 1)
-        # the head: into the turn, and up or down for the climb; the hind flippers follow its look up
-        p_err = np.where(still, 0.0, self.climb) - self.pitch
-        self.nod = np.clip(self.nod + .5 * np.where(still, p_err, self.climb - self.path) * dt, -.3, .3)     # a beat sinks it a little: it holds its nose up by what that takes
-        ahead = np.stack([np.clip(.55 * lean, -.55, .55), np.clip(1.6 * p_err + self.nod - .8 * self.rates[:, 0] + np.where(self.breathe, .45, 0.0), -.5, .5)], 1)
-        ahead = np.where(self.calm[:, None], self.gaze, ahead)
-        b.look += (ahead - b.look) * min(dt / .5, 1)
-        # the lungs
-        heavy = np.where(self.settle, .35, np.where(self.breathe, -.6, np.where(self.hang, np.clip(2.5 * self.rise, -1, 1), -self.lift)))  # swimming, it is trimmed level: it climbs by its flippers
-        self.air += np.clip(heavy - self.air, -dt / 3, dt / 3)
-        self.swim.sink[self.who] = self.air * LUNGS * b.mass * W.G
+        _act(dt, self.who, self.turn, self.speed, self.climb, self.hang, self.settle, self.breathe, self.fold, self.calm, self.gaze, self.lift, self.room,
+             self.beating, self.ease, self.swell, self.hz, self.air, self.nod, self.u, self.now, self.pitch, self.rates, self.rise, self.path, self.side,
+             b.phase, b.held, b.rudder, b.effort, b.fold, b.look, b.L, b.mass, self.swim.sink, _K[3], self.rx)
         b.shape(self.swim, self.who, dt)
 
     def push(self, floor=None, surface=None, glass=None):
         """What Swim.step(push=) must be given each step for these turtles: where the lungs' lift really acts (ahead of the weight: a couple that
-        brings a light turtle's head up and a heavy one's down), and the sand's and the air's push (walls) when a floor or a surface is given."""
+        brings a light turtle's head up and a heavy one's down), and the sand's, the air's and the glass's push when they are given. The same
+        array each call. `pressed`: the hardest of them, newtons; `low`: each turtle's lowest point; `nose`: how high its nostrils are."""
         b, w = self.b, self.swim
-        full = np.zeros((len(b.p.owner), 3))
-        idx = np.arange(len(b.p.owner))[b.at].reshape(b.n, PER)
-        level = np.sqrt(np.clip(1 - w.R[self.who][:, 1, 2] ** 2, .09, 1))                               # how far from upright its length lies
-        arm = (b.p.r[idx[:, len(SHELL) - 1]] - b.p.r[idx[:, 0]])[:, 2] * level                          # from the first shell piece to the last, metres across
-        f = -self.air * LUNGS * b.mass * W.G * LUNGS_AHEAD * b.L * level / arm                          # light: up in front, down behind
-        full[idx[:, 0], 1] += f
-        full[idx[:, len(SHELL) - 1], 1] -= f
-        if floor is not None or surface is not None or glass is not None:
-            for i in range(b.n):
-                full += walls(b, w, self.who[i], floor, surface, i, glass)
-        return full
+        self.pressed = _push(w.R, w.X, w.xi, self.who, b.p.r[b.at], b.p.t[b.at], b.p.b[b.at], b.p.mu[b.at], b.L, b.mass, self.air, float(floor or 0.0), float(surface or 0.0),
+                             float(glass or 0.0), (floor is not None) + 2 * (surface is not None) + 4 * (glass is not None), _K[5], _K[9], self.rx,
+                             self.full[b.at], self.low, self.nose)
+        return self.full
 
 
 # ------------------------------------------------------------------------------------------------------- in the tank
 
-class SwimTurtle(B.Turtle):
-    """The tank's turtle moving only by its flippers and its lungs. Its behaviour (bigtank_turtle_behave.Turtle.think) says what it wants: a
-    heading, a climb, to beat or to glide, a flipper folded, to lie still, to be at the top. Each step that becomes wants for its reflex; where
-    it then is, is the water's answer (Water.step). Nothing here or there sets its place."""
+HABITS = {                                         # what one turtle is like: rates and likings, never a course or a time (measured by bigtank_turtle_life.py)
+    "air_s": 230.0,                                # seconds its air lasts at an easy cruise: less when it works hard, about four times as long lying still
+    "breath": (.18, .45),                          # it feels like going up when its air is down to somewhere between these: another figure each breath
+    "sleepy": (.7, 1.3),                           # and lies down when it is this tired: another figure each rest
+    "tired_s": 420.0, "rest_s": 75.0,              # seconds of easy cruising until it is tired, and of lying down until it is not
+    "curious": (55.0, .62, 28.0),                  # its interest in the glass: a mood's memory (s), how far moods swing (at 1 it goes), s at the glass until it has seen enough
+    "wander": (13.0, .085),                        # its wandering: the memory of a turn (s), how hard it turns (radians a second)
+    "depth": (70.0, .1, .95),                      # the depth it feels like: memory (s), its liking (m; 0 is the middle of the TVs), how far that swings
+    "pace": (40.0, .10),                           # how briskly it paddles: memory (s), the swing, of its cruise
+}
 
-    in_water = True
-    TURN_IN = 3.0                                  # shell lengths from the glass at which it begins its turn along it: it turns by flippers, in a metre or so
-    PASS = 1.0                                     # shell lengths from the glass to its middle as it goes along it. The path-moved turtle goes at 0.62
-                                                   # with its near flipper folded; one flipper beating alone turns a real body into the glass, so
-                                                   # this one keeps both free and passes a flipper's length further out
+
+def _outline():
+    """A few hundred points that hold its furthest reaches: the shell's edge, the flippers' and the head."""
+    P = T.shape(.16)["points"]
+    return np.concatenate([P[P[:, 3] == k][::s] for k, s in ((0, 9), (1, 3), (2, 7), (3, 13))])
+
+
+class SwimTurtle:
+    """The tank's turtle. It follows nothing: it has air that runs down (faster when it works), a tiredness, a passing curiosity about the glass, a
+    wandering turn and a depth it feels like, and it sees the glass, the sand, the surface and (`ahead`) everybody's way. Each step those
+    become wants for its reflex (a turn rate, a climb, a speed); where it then is, is the water's answer (Water.step). Breathing, lying on the
+    sand and nosing along the glass are what those states lead to; nothing outside says when or where."""
+
+    in_water = has_wishes = True                   # has_wishes: the world's timetable leaves it alone (bigtank._urges)
+    ahead = None                                   # the tank's shared look-ahead (bigtank_ahead.Ahead), when the world gives it one: it steers clear of everybody
+    hardest, steepest, lag = .36, .42, 1.2         # for it: the hardest it turns (radians a second), its steepest climb, seconds its body takes to answer a turn
+    room = (-10.5, 10.5, -15.0)                    # its walls: left, right, back (metres; the glass is z = 0). The world may set it at any time; read afresh each step
+    kind, heave = "turtle", 0.0
+    berth = 1.2                                    # metres of water between skins at which it is told of another animal (nudge): it needs them to turn in
     CRUISE = .36                                   # m/s for a metre of shell: what the measured beat carries it at (STRIDE)
+    PASS = 1.25                                    # shell lengths from the glass to its middle as it goes along it: a flipper's length and the water to turn in
+    MIND_S = .5                                    # seconds in which a changed mind shows in what it asks of its body
+    RISE, CLEAR_OUT = .35, .015                    # it comes up at this angle until its nostrils are this far out (shell lengths)
+    GASP = 1.8                                     # seconds of nostrils out that fill its lungs
+    LOW, FULL = .15, .97                           # of its air: when it must go up whatever else it wants, when it has enough
 
-    def __init__(self, *a, **kw):
-        super().__init__(*a, **kw)
-        self.speed, self.heave, self.urge, self.want, self.rec = .30, 0.0, np.zeros(3), None, None
+    def __init__(self, pos, yaw, shell=1.0, floor=-1.665, surface=3.35, seed=1, habits=None):
+        self.habits = HABITS | dict(habits or {})
+        self.rng = np.random.default_rng([seed, 5])
+        self.pos, self.yaw, self.shell, self.floor, self.surface = np.array(pos, float), float(yaw), float(shell), float(floor), float(surface)
+        c, s = math.cos(self.yaw), math.sin(self.yaw)
+        self.A = np.array([[c, 0.0, -s], [0.0, 1.0, 0.0], [s, 0.0, c]])
+        self.air, self.tired, self.keen = float(self.rng.uniform(.4, 1)), float(self.rng.uniform(0, .8)), float(self.rng.normal(0, .5))
+        self.low, self.weary = float(self.rng.uniform(*self.habits["breath"])), float(self.rng.uniform(*self.habits["sleepy"]))
+        self.drift, self.mood, self.brisk = 0.0, float(self.rng.normal(0, .6)), 0.0
+        self.do, self.stage, self.since, self.t, self.side = "cruise", 0, 0.0, 0.0, 1.0 if s >= 0 else -1.0
+        self.speed, self.work, self.pitch, self.bank, self.w, self.climb, self.phase, self.gliding = .30, .5, 0.0, 0.0, 0.0, 0.0, 0.0, False
+        self.out, self.nose, self.met, self.down, self.want, self.rec = False, -1e9, None, False, None, None      # `nose`: how high its nostrils are
+        self.asks = [0.0, 0.0]                                              # the turn and the climb it is asking of its body now
+        self.urge, self.veer, self.half = np.zeros(3), 0.0, (.75 * self.shell, .28 * self.shell, .68 * self.shell)
+        self.level, self.shift, self.back, self.ring, self.rank = float(self.pos[1]), 0.0, 0.0, 1.0, 3.0           # the world writes these on every animal; this one reads none
+
+    # ------------------------------------------------------------------------------------------------ what the world asks of it
+
+    @property
+    def idle(self):                                # to the world it is always free to give way, except lying on the sand
+        return "cruise" if self.do == "rest" else self.do
+
+    @property
+    def span(self):                                # across the flippers: what others keep clear of
+        return 1.5 * self.shell
+
+    bl = span
+
+    @property
+    def thick(self):
+        return .45 * self.shell
+
+    def tell(self, do, arg=None):
+        """An event asked for by name: it only changes how the turtle feels. It is short of air, or tired, or curious; the rest is its own doing."""
+        if do == "breathe":
+            self.air = min(self.air, self.LOW - .01)
+        elif do == "rest":
+            self.tired, self.air = max(self.tired, 1.4), max(self.air, .6)
+        elif do == "glass":
+            self.keen = max(self.keen, 1.5)
+
+    def busy(self) -> bool:
+        return self.do != "cruise" or self.air < self.low or self.tired > self.weary or self.keen > 1
+
+    def break_off(self) -> bool:
+        self.keen = min(self.keen, 0.0)
+        return self.do == "glass"
 
     def nudge(self, v):
         """The world's last resort (two skins too near): a wish to go that way, not a push."""
         self.urge = np.asarray(v, float)
 
-    def think(self):
-        w = super().think()
-        if self.do == "glass" and self.stage >= 2:                          # along the glass and off it: further out, both flippers free
-            w = w | {"fold": (0.0, 0.0)}
-            if self.stage == 2:
-                aim = np.pi / 2 + np.clip(.7 * (-self.PASS * self.shell - self.pos[2]), -.45, .25)
-                w = w | {"head": self.arg[1] * aim, "glide": None}
-                if self.since > 30:                                         # it never got along it: it gives up and goes
-                    self._next(3)
-        return w
-
-    def step(self, dt):
-        self.t += dt
-        self.since += dt
-        top = self.do == "breathe" and self.stage == 1
-        up = top and self.pos[1] > self.surface - .22 * self.shell          # its back is at the surface: it stops swimming and breathes
-        if top and not up:
-            self.since = 0.0                                                # the breath is timed from when it is up
-        if self.do == "glass" and self.stage == 1 and self.pos[2] > -self.TURN_IN * self.shell:
-            self._next(2)
-        w = self.think()
-        still, calm = w["still"] >= 1.0, bool(w.get("calm", False))
-        turn = 0.0 if calm else float(np.clip(.95 * wrap(w["head"] - self.yaw), -w["w"], w["w"])) + .6 * float(self.urge @ self.A[:, 0])
-        beat = w["glide"] is False or (top and not up)
-        speed = self.CRUISE * self.shell * (1.1 if beat else 0.0 if w["glide"] else 1.0)
-        self.want = {"turn": turn, "speed": speed, "climb": float(np.clip(w["climb"] + .15 * self.urge[1], -.42, .42)), "fold": w["fold"],
-                     "settle": still, "breathe": bool(up), "calm": calm, "gaze": (.35 * np.sin(self.t * .23), .06 + .05 * np.sin(self.t * .4)),
-                     "lift": .5 if self.do == "rest" and self.stage == 3 else 0.0}      # it leaves the sand by its lungs first
-        self.urge = np.zeros(3)
+    def bump(self, way, gap):
+        """The nearest other skin: `gap` metres off, `way` pointing from it to this one. Inside BUMP the water between two bodies, and then the
+        bodies themselves, press it away (Water.step): a force, as the glass is, and the same one the sharks feel."""
+        self.met = (np.asarray(way, float), float(gap))
 
     def record(self) -> dict:
-        return super().record() if self.rec is None else self.rec
+        return T.record(self.phase, (1.0, 1.0), 1.0, (0.0, 0.0), own=True) if self.rec is None else self.rec
 
     def body(self, P):
         r = self.record()
         return T.stroke(P, r["phase"], **T.posed(r)) * self.shell @ self.A.T + self.pos
+
+    def hull(self):
+        return self.body(OUTLINE)
+
+    # ------------------------------------------------------------------------------------------------ how it feels
+
+    def _feel(self, dt):
+        """Its states run on: air and tiredness by what its flippers did, moods by chance with a memory."""
+        h, n = self.habits, self.rng.standard_normal(4)
+        lying = self.do == "rest" and self.down
+        if self.nose > self.surface:
+            self.air = min(self.air + dt / self.GASP, 1.0)
+        else:
+            self.air = max(self.air - dt * (.25 if lying else .4 + .6 * self.work) / h["air_s"], 0.0)
+        self.tired = max(self.tired - dt / h["rest_s"], 0.0) if lying else min(self.tired + dt * (.4 + .6 * self.work) / h["tired_s"], 1.5)
+        tau, sd = h["wander"]
+        self.drift += -self.drift * dt / tau + sd * math.sqrt(2 * dt / tau) * float(n[0])
+        tau, like, sd = h["depth"]
+        self.mood += (like - self.mood) * dt / tau + sd * math.sqrt(2 * dt / tau) * float(n[1])
+        tau, sd = h["pace"]
+        self.brisk += -self.brisk * dt / tau + sd * math.sqrt(2 * dt / tau) * float(n[2])
+        tau, sd, enough = h["curious"]
+        if self.do != "glass":
+            self.keen += -self.keen * dt / tau + sd * math.sqrt(2 * dt / tau) * float(n[3])
+        elif self.pos[2] > -2.2 * self.shell:                               # at the glass: what it came to see grows stale
+            self.keen -= dt / enough
+        else:
+            self.keen -= dt / (4 * enough)                                  # and it does not want to get there for ever
+
+    def _next(self, do, stage=0):
+        self.do, self.stage, self.since = do, stage, 0.0
+
+    def _choose(self):
+        """What matters most to it now: air before everything, sleep before curiosity. The stages are where it has got to, by where its body is."""
+        y, L = float(self.pos[1]), self.shell
+        if self.do == "breathe":
+            if self.stage == 0 and y > self.surface - .55 * L:
+                self._next("breathe", 1)
+            elif self.stage == 1:
+                self.out = self.out or self.nose > self.surface + self.CLEAR_OUT * L
+                if self.air > self.FULL:
+                    self.out, self.low = False, float(self.rng.uniform(*self.habits["breath"]))
+                    self.mood = min(self.mood, .5)                          # its lungs full, it goes down again
+                    self._next("breathe", 2)
+                elif self.out and self.nose < self.surface - .05:           # its head has gone under before it had enough: up once more
+                    self.out = False
+            elif self.stage == 2 and y < self.surface - 1.3 * L:
+                self._next("cruise")
+        elif self.do == "rest" and self.stage == 3:
+            if y > self.floor + .8 * L:
+                self._next("cruise")
+        elif self.do == "rest":
+            if self.air < self.LOW + .08 or self.stage == 2 and self.tired <= 0:
+                self.weary = float(self.rng.uniform(*self.habits["sleepy"]))
+                self._next("rest", 3)                                       # up off the sand
+            elif self.stage == 0 and y < self.floor + .45 * L:
+                self._next("rest", 1)
+            elif self.stage == 1 and self.down and self.speed < .05:
+                self._next("rest", 2)
+        elif self.air < self.LOW or self.air < self.low and self.do != "glass":
+            self._next("breathe")
+        elif self.tired > self.weary and self.air > .5:
+            self._next("rest")
+        elif self.do == "glass":
+            if self.keen < 0:
+                self._next("cruise")
+        elif self.keen > 1:
+            self._next("glass")
+
+    # ------------------------------------------------------------------------------------------------ what it sees
+
+    def _walls(self, x, z, yaw, curious):
+        """How hard a wall of the room turns it now (0 not at all, 1 an easy turn, 1.8 all it has); `veer` says which way, and it keeps to that way
+        until it is clear, so a corner does not catch it. Outside the room (it was made smaller) it heads for the middle, and swims back in."""
+        L, (x0, x1, back) = self.shell, self.room
+        if x < x0 or x > x1 or z < back:
+            off = (math.atan2((x0 + x1) / 2 - x, z - back / 2) - yaw + math.pi) % (2 * math.pi) - math.pi
+            self.veer = 1.0 if off > 0 else -1.0
+            return min(abs(off), 1.0)
+        water, most, which = (-z, x1 - x, z - back, x - x0), 0.0, 0           # ahead of it when it heads pi, pi/2, 0, -pi/2
+        for k in range(4):
+            rel = yaw - math.pi * (1 - k / 2)
+            toward = math.cos(rel)
+            if toward > -.1:
+                t = max(toward, 0.0)
+                need = 2.0 * L * (1 - math.sqrt(max(1 - t * t, 0.0)))
+                left = water[k] - (.9 if curious and k == 0 else 1.35) * L - 1.5 * self.speed * t
+                s = (1.5 * need + .3 - left) / (need + .3)
+                if s > most:
+                    most, which = s, k
+        if most <= 0:
+            self.veer = 0.0
+        elif self.veer == 0:
+            rel = (yaw - math.pi * (1 - which / 2) + math.pi) % (2 * math.pi) - math.pi
+            right, left = water[(which - 1) % 4], water[(which + 1) % 4]    # the water it would turn into
+            self.veer = 1.0 if rel > 0 else -1.0
+            if abs(rel) < .35 or abs(rel) < 1.1 and (right if rel > 0 else left) < 2.5 * L:
+                self.veer = 1.0 if right > left else -1.0
+        return min(most, 1.8)
+
+    # ------------------------------------------------------------------------------------------------ what it does about it
+
+    def step(self, dt):
+        self.t += dt
+        self.since += dt
+        self._feel(dt)
+        self._choose()
+        x, y, z = self.pos.tolist()
+        L, do, stage, yaw = self.shell, self.do, self.stage, self.yaw
+        still, top, rising = do == "rest" and stage in (1, 2), do == "breathe" and stage == 1, do == "rest" and stage == 3
+        up, calm = top and self.out, do == "rest" and stage == 2
+        ahead, across = math.cos(yaw), math.sin(yaw)                        # heading into the tank (+1) or at the glass (-1); to the right (+1) or the left
+        if abs(across) > .35:
+            self.side = 1.0 if across > 0 else -1.0
+        turn, glide, speed = self.drift, None, self.CRUISE * L * (1 + self.brisk)                     # it wanders
+        feels = min(max(self.mood, self.floor + .7 * L), self.surface - .9 * L)
+        climb = min(max((feels - y) * .30, -.26), .26)
+        if do == "glass":                                                   # to the glass on a slant and along it, the way it is going; near the tank's side it turns about
+            x0, x1, _ = self.room
+            if (x1 - x if self.side > 0 else x - x0) < 2.6 * L:
+                self.side = -self.side
+            closing = -1.5 * self.speed * ahead
+            aim = self.side * (math.pi / 2 + min(max((-self.PASS * L - z) * .8 - closing, -.45), .95))
+            off = (aim - yaw + math.pi) % (2 * math.pi) - math.pi
+            if abs(off) > 1.9:                                              # about: by way of the open water, never nose to the glass
+                off = -math.copysign(off, across)
+            turn = .8 * off + .5 * self.drift
+            climb = min(max((min(max(.5 * self.mood, -.5), .5) - y) * .35, -.26), .26)      # what there is to see is at the windows' height
+        elif do == "breathe":
+            climb, glide = (.33, False) if stage == 0 else (self.RISE, False) if stage == 1 else (-.24, True if self.speed > .28 * L else None)
+        elif do == "rest":
+            climb, glide = (-.30, True if self.speed > .30 * L else None) if stage == 0 else (0.0, True) if still else (.30, False)
+        turn = min(max(turn, -self.hardest), self.hardest)
+        # without the look-ahead, another's skin very near: it turns away from it, before anything it had in mind
+        ux, uy, uz = self.urge.tolist()
+        if self.ahead is None and (ux or uy or uz):
+            shy = min(max(.6 * (ux * float(self.A[0, 0]) + uy * float(self.A[1, 0]) + uz * float(self.A[2, 0])), -.6), .6)
+            turn, climb = turn * (1 - abs(shy) / .6) + shy, climb + .25 * uy
+        self.urge = np.zeros(3)
+        # the walls, wherever they are just now: with no more water ahead than its turn needs, it turns along them
+        s = self._walls(x, z, yaw, do == "glass")
+        if s > 0:
+            turn += min(s, 1.0) * (self.veer * .29 * max(s, 1.0) - turn)
+        # the sand and the air: no steeper down, or up, than the water left there allows
+        soon = y + 1.5 * self.speed * math.sin(self.pitch)
+        if do != "rest" or rising:
+            climb = max(climb, -max((soon - self.floor - .45 * L) / (1.2 * L), -.15))
+        if do != "breathe":
+            climb = min(climb, max((self.surface - .55 * L - soon) / (1.2 * L), -.15))
+        turn, climb = min(max(turn, -.62), .62), min(max(climb, -self.steepest), self.steepest)
+        self.steering = turn, climb
+        if self.ahead is not None and not still and not up:                 # everybody's way, eight seconds on: its own wish back when that is clear
+            t, c = self.ahead.steer(self, turn, climb)
+            turn = t
+            if not (do == "breathe" and y > self.surface - 1.6 * L or do == "rest" and y < self.floor + 1.6 * L):       # it means to reach the air, or the sand
+                climb = c
+            self.steering = turn, climb
+        k = min(dt / self.MIND_S, 1.0)
+        self.asks[0] += (turn - self.asks[0]) * k
+        self.asks[1] += (climb - self.asks[1]) * k
+        turn, climb = self.asks
+        self.want = {"turn": 0.0 if calm else turn, "speed": speed * (1.1 if glide is False else 0.0 if glide else 1.0),
+                     "climb": climb, "fold": (.8, .8) if still else (0.0, 0.0), "settle": still, "breathe": up, "calm": calm,
+                     "gaze": (.35 * math.sin(self.t * .23), .06 + .05 * math.sin(self.t * .4)),
+                     "lift": .5 if top or rising else 0.0,                  # it leaves the sand by its lungs first, and floats up the last of the way to the air
+                     "room": min(max((y - self.floor) / (.55 * L) - .33, 0.0), max((self.surface - y) / (.5 * L) - .3, .2), 1.0)}
+
+
+OUTLINE = _outline()
 
 
 class Water:
@@ -413,9 +908,10 @@ class Water:
                            righting=self.body.mass * W.G * METACENTRE * self.body.L)
         self.swim.start(np.array([-t.A[:, 2] * t.speed for t in self.turtles]))
         self.reflex, self.who = Reflex(self.body), np.arange(n)
-        self.floor, self.surface, self.glass = tank["floor"], tank["surface"], -B.CLEAR
+        self.floor, self.surface, self.glass = tank["floor"], tank["surface"], -CLEAR
         self.rows = np.arange(n * PER).reshape(n, PER)
         self.pressed = 0.0                         # for the checks: the hardest any wall pressed last step, newtons
+        self.flow = current(tank)
 
     def step(self, dt):
         m, sw, b = self.reflex, self.swim, self.body
@@ -423,22 +919,27 @@ class Water:
             w = t.want
             if w is not None:
                 m.turn[j], m.speed[j], m.climb[j], m.fold[j] = w["turn"], w["speed"], w["climb"], w["fold"]
-                m.settle[j], m.breathe[j], m.calm[j], m.gaze[j], m.lift[j] = w["settle"], w["breathe"], w["calm"], w["gaze"], w["lift"]
+                m.settle[j], m.breathe[j], m.calm[j], m.gaze[j], m.lift[j], m.room[j] = w["settle"], w["breathe"], w["calm"], w["gaze"], w["lift"], w["room"]
         m.sense(sw, self.who, dt)
         m.act(dt)
         push = m.push(self.floor, self.surface, self.glass)
-        self.pressed = float(np.abs(push).max())
-        sw.step(dt, push=push)
+        self.pressed = m.pressed
+        for j, t in enumerate(self.turtles):
+            if t.met is not None and t.met[1] < BUMP:                       # another animal's skin very near: pressed away from it, the whole shell alike
+                way, gap = t.met
+                f = b.mass[j] * (WALL ** 2 * (BUMP - gap) - 2 * WALL * min(float(sw.xi[j, :3] @ way), 0.0))
+                push[self.rows[j, :len(SHELL)]] += way * (f / len(SHELL))
+            t.met = None
+        sw.step(dt, water=self.flow, push=push)
         for j, t in enumerate(self.turtles):
             t.pos, t.A = sw.X[j].copy(), sw.R[j].copy()
             fwd = m.fwd[j]                         # where it is heading, the beat's nod evened out: what it steers by
-            t.yaw, t.pitch, t.bank, t.w = float(np.arctan2(fwd[0], -fwd[2])), float(m.pitch[j]), float(-m.roll[j]), float(-m.rates[j, 1])
+            t.yaw, t.pitch, t.bank, t.w = math.atan2(fwd[0], -fwd[2]), float(m.pitch[j]), float(-m.roll[j]), float(-m.rates[j, 1])
             t.speed, t.climb, t.gliding = float(max(m.u[j], 0.0)), float(m.climb[j]), not bool(m.beating[j])
             t.phase, t.held, t.fold, t.effort, t.look = float(b.phase[j]), float(b.held[j]), b.fold[j].copy(), b.effort[j].copy(), b.look[j].copy()
-            t.flat, t.rec = float(b.fold[j].min() ** 1.5), b.record(j)
-            shell = self.rows[j, :len(SHELL)]
-            low = sw.X[j, 1] + (self.p.r[shell] @ sw.R[j].T)[:, 1] - _TALL * b.L[j] / 2
-            t.down = bool(low.min() < self.floor + .004)
+            t.flat, t.rec, t.nose = float(b.fold[j].min() ** 1.5), b.record(j), float(m.nose[j])
+            t.work = float((b.effort[j, 0] + b.effort[j, 1]) * .5 * m.hz[j] / m.hz0) if m.beating[j] else 0.0      # how hard it works: 1 is its easy beat
+            t.down = bool(m.low[j] < self.floor + .004)            # its lowest point, as the sand last met it
 
 
 SwimTurtle.Water = Water

@@ -27,14 +27,14 @@ def run(scene, seed, minutes, propel):
     water = next((x for x in w.waters if hasattr(x, "side")), None)
     worst, meets, last = {}, {}, {}
     wall = {n: np.zeros(6) for n, _ in sharks}                       # glass, sand, surface: steps pressed, then deepest
-    more = {n: dict(x=[9, -9], z=[9, -99], passes=0, was="lap", slow=0) for n, _ in sharks}
+    more = {n: dict(x=[9, -9], z=[9, -99], passes=0, was="roam", slow=0) for n, _ in sharks}
     steps = int(minutes * 3600)
     for n in range(steps):
         w.step()
         for name, a in sharks:
             m = more[name]
             m["x"], m["z"] = [min(m["x"][0], a.pos[0]), max(m["x"][1], a.pos[0])], [min(m["z"][0], a.pos[2]), max(m["z"][1], a.pos[2])]
-            m["passes"] += a.do == "pass" and m["was"] == "lap"
+            m["passes"] += a.do == "pass" and m["was"] == a.idle
             m["was"], m["slow"] = a.do, m["slow"] + (a.speed < .25)
         if water is not None:
             sw, p = water.swim, water.p

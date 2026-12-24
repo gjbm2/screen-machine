@@ -23,6 +23,12 @@ def turn(yaw, pitch, bank):
     return np.array([[cy, 0, -sy], [0, 1, 0], [sy, 0, cy]]) @ np.array([[1, 0, 0], [0, cp, -sp], [0, sp, cp]]) @ np.array([[cb, sb, 0], [-sb, cb, 0], [0, 0, 1]])
 
 
+def ease(value, pace, target, seconds, dt):
+    """(value, pace) one step on: towards the target with no jump in how fast it goes, there in about four of these `seconds`."""
+    pace += ((target - value) / seconds - 2 * pace) * dt / seconds
+    return value + pace * dt, pace
+
+
 def wrap(a):
     return (a + np.pi) % (2 * np.pi) - np.pi
 
@@ -40,6 +46,12 @@ class Manta:
         self.pitch = self.bank = self.w = self.roll = self.q = self.phase = self.held = self.hold = 0.0
         self.plan, self.do, self.arg, self.stage, self.t, self.since = list(plan), "lap", None, 0, 0.0, 0.0
         self.effort = 1.0
+        # no two beat alike (owner, 24 Dec): each has its own tempo, which drifts, strokes of uneven strength, and glides when it feels like it
+        self.rng = np.random.default_rng([int(abs(pos[0]) * 1e5), int(abs(pos[2]) * 1e5), int(span * 1e4)])
+        self.phase, self.tempo, self.lively, self.strength = float(self.rng.uniform()), float(self.rng.uniform(.88, 1.12)), 0.0, 1.0
+        self.pace, self.dpace, self.dheld, self.deffort = 1.0, 0.0, 0.0, 0.0        # the beat's rate as a share of its tempo, and how fast each is changing
+        self.strokes, self.rest = int(self.rng.integers(2, 7)), 0.0                 # strokes until it next feels like gliding, and seconds of glide left
+        self.steering = (0.0, 0.0)
         self.trail, self.tail_k = [], np.zeros(2)
 
     # ------------------------------------------------------------------------------------------------ what it wants
@@ -113,10 +125,12 @@ class Manta:
             away = wrap(np.pi + self.sense * 2.1 - self.yaw)
             return self.yaw + away, .04, self.sense * (.40 if abs(away) > .5 else 0.0), False, False
         head, up = self._lap()
-        return head + self.dodge, up, 0.0, (self.t * .13 + self.level) % 1 < .3, False
+        return head + self.dodge, up, 0.0, self.rest > 0, False
 
+    off = 0.0
     dodge = 0.0                                     # radians its heading is turned aside while it laps, to keep clear of another
     idle, rank = "lap", 4.0
+    hardest, steepest, lag, ahead = .42, .32, .8, None      # what it can do about something in its way (bigtank_ahead.py; the world gives it `ahead`)
     shift, back, ring = 0.0, 0.0, 1.0               # where its laps lie just now: metres along the glass and away from it, and their size
 
     def break_off(self) -> bool:
@@ -132,6 +146,11 @@ class Manta:
     def extent(self):
         """How far it reaches from its middle, in metres: sideways, along, up and down in its own frame."""
         return .5 * self.span, .60 * self.bl, .51 * self.bl * (1 - .7 * self.held), .33 * self.bl * (1 - .7 * self.held)
+
+    @property
+    def half(self):
+        side, along, up, down = self.extent()
+        return side, max(up, down), along
 
     @property
     def thick(self):                                                 # how far above and below its middle it reaches, wings and all:
@@ -163,6 +182,9 @@ class Manta:
         self.since += dt
         head, climb, roll, glide, loop = self.think()
         want = 0.0 if loop else np.clip(1.1 * wrap(head - self.yaw), -.42, .42)
+        if self.ahead is not None and not loop:
+            want, climb = self.ahead.steer(self, want, climb)
+        self.steering = (float(want), float(climb))
         self.w += (want - self.w) * dt / .8
         self.q += ((self.speed / CLIMB_R if loop else 0.0) - self.q) * dt / .45
         if loop:
@@ -173,11 +195,19 @@ class Manta:
         self.roll += (2.6 * (lean - self.bank) - 2.7 * self.roll) * dt
         self.bank += self.roll * dt
         self.yaw += self.w * dt
-        top = min(self.phase % 1, 1 - self.phase % 1) < .02          # a glide begins and ends at the top of a stroke
+        top = .80 < self.phase % 1 < .90                             # it lets a stroke run out into a glide: the wings come to rest near the top
         self.hold = 1.0 if glide and (top or self.hold) else 0.0
-        self.held += (self.hold - self.held) * dt / .55
-        self.phase += M.beat_hz(self.speed / self.bl) * (1.25 if loop else 1) * dt * (1 - self.hold)
-        self.effort += ((.62 if loop else 1.0) - self.effort) * dt / .6
+        self.held, self.dheld = ease(self.held, self.dheld, self.hold, .40, dt)
+        self.pace, self.dpace = ease(self.pace, self.dpace, 0.0 if self.hold else 1.25 if loop else 1.0, .40, dt)
+        self.lively += -self.lively * dt / 20 + .10 * np.sqrt(2 * dt / 20) * self.rng.standard_normal()      # its tempo wanders, a tenth or so either way
+        before = np.floor(self.phase)
+        self.phase += M.beat_hz(self.speed / self.bl) * self.tempo * (1 + np.clip(self.lively, -.25, .25)) * max(self.pace, 0.0) * dt
+        self.rest = max(self.rest - dt, 0.0)
+        if np.floor(self.phase) > before:                            # a new stroke: not quite as strong as the last
+            self.strength, self.strokes = float(np.clip(self.rng.normal(1.0, .10), .78, 1.16)), self.strokes - 1
+            if self.strokes <= 0:
+                self.strokes, self.rest = int(self.rng.integers(2, 8)), float(self.rng.uniform(1.8, 5.5))
+        self.effort, self.deffort = ease(self.effort, self.deffort, .62 if loop else self.strength, .40, dt)
         _, down = M._swing(self.phase)
         push = (.13 * max(down, 0) + .07 * max(-down, 0)) * (1 - self.held)
         self.speed += (push - .055 * (self.speed / self.base) ** 2) * dt
@@ -185,7 +215,8 @@ class Manta:
         self.pos -= A[:, 2] * self.speed * dt
         # the wings never touch the glass: how far this attitude reaches towards it
         reach = .5 * self.span * abs(A[2, 0]) + self.bl * (max(.51 * A[2, 1], -.33 * A[2, 1]) * (1 - .7 * self.held) + .60 * abs(A[2, 2]))
-        self.pos[2] -= np.clip(self.pos[2] + reach + .16, 0, 1.1 * dt)
+        self.off += (np.clip((self.pos[2] + reach + .16) * 2.5, 0, .5) - self.off) * dt / .5      # (it sees the glass coming: this is the last of it)
+        self.pos[2] -= self.off * dt
         self.A = A @ turn(0, np.radians(3) * down * (1 - self.held), 0)
         self.heave = -.030 * M._swing(self.phase - .10)[0] * (1 - self.held) * self.bl
         # where the tail's root has been: the tail lies along it

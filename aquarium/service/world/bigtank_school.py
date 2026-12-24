@@ -32,13 +32,14 @@ from numba import njit
 
 from aquarium.service import protocol as P
 
+ROOM = (-10.5, 10.5, -15.0)  # the water's walls: left, right, back (the glass is z = 0). What a school has until the world sets `School.room`
 THINK = 3                # steps between a fish's looks about it: 20 times a second. Which step of the three: School.look (`meet` staggers schools)
+BACK = 0.02              # metres at a time (20 times a second) that a fish beyond a wall is eased back
 SOON = 0.5               # seconds a fish looks ahead for its neighbours' skins (`_flock`)
 PART = 0.25              # m/s: how fast two fish whose skins all but touch are eased apart (`_part`), when they are moved along their paths
-SQUEEZE = 5.0            # m/s2: the same as a push on the bodies, for fish on their own (Bodies)
-FRESH_S = 0.3            # a big animal's outline is asked for again no sooner than this, and one animal at a look (a manta's or the turtle's
-                         # costs 2 to 3 ms); between, it is carried with the animal as it was (its flapping parts are then that much out of date)
-CLOSE_S = 0.1            # ... and this soon while a fish is within half a metre of touching it
+SQUEEZE = (5.0, 8.0)      # the same as a push on the bodies, for fish on their own (Bodies): m/s2 where they touch, and m/s2 for each m/s they close at
+ROUGH = 12                 # every so many of an outline's points make the rough one a fish looks at first (`_berth`)
+BRUTE = 96                 # a school up to this many looks through all its fish for its neighbours; a bigger one by cubes of water (`_flock`)
 
 
 def members(row: dict, seed: int) -> tuple[np.ndarray, np.ndarray]:
@@ -91,7 +92,7 @@ def pivot() -> float:
 
 
 @njit(cache=True)
-def _flock(p, f, speed, fore, aft, wide, deep, apart, w_skin, reach, see2, k, o_apart, o_align, o_among, o_far, o_seen, o_known):
+def _flock(p, f, speed, fore, aft, wide, deep, apart, w_skin, reach, see2, k, o_apart, o_align, o_among, o_far, o_seen, o_known, o_near):
     """For each fish, from its k nearest: the push apart (the nearer the much harder), the way they point and the way to their middle (those
     within `reach`, and how many those are); and the sum of the places of all it can see (within sqrt(see2)) with their number.
     The push apart is two: between middles (`apart`: the school's spacing), and between skins. The second looks ahead: where the two bodies will
@@ -101,24 +102,61 @@ def _flock(p, f, speed, fore, aft, wide, deep, apart, w_skin, reach, see2, k, o_
     apart and their skins touching, and two that cross are far apart until they are not: only the second push sees either."""
     n = p.shape[0]
     bd, bj = np.empty(k), np.empty(k, np.int64)
+    # the fish by the cube of water each is in, so that a fish looks for its neighbours round about it and not through the whole school
+    h, lo, dim = 1e9, np.zeros(3), np.ones(3, np.int64)
+    if n > BRUTE:
+        h = 1.3 * apart.mean()
+        for c in range(3):
+            lo[c] = p[:, c].min()
+            dim[c] = min(int((p[:, c].max() - lo[c]) / h) + 1, 64)
+    cell, first, order = np.empty(n, np.int64), np.zeros(dim[0] * dim[1] * dim[2] + 1, np.int64), np.empty(n, np.int64)
+    for i in range(n):
+        x, y, z = (min(int((p[i, 0] - lo[0]) / h), dim[0] - 1), min(int((p[i, 1] - lo[1]) / h), dim[1] - 1), min(int((p[i, 2] - lo[2]) / h), dim[2] - 1)) if n > BRUTE else (0, 0, 0)
+        cell[i] = (x * dim[1] + y) * dim[2] + z
+        first[cell[i] + 1] += 1
+    for c in range(1, len(first)):
+        first[c] += first[c - 1]
+    fill = first.copy()
+    for i in range(n):
+        order[fill[cell[i]]] = i
+        fill[cell[i]] += 1
+    every = max(n // BRUTE, 1)                                           # where the school is: from every fish, or a sample of a big one
+    far_r = max(dim[0], max(dim[1], dim[2]))
     for i in range(n):
         for c in range(k):
             bd[c], bj[c] = 1e18, -1
+        cx, rest = cell[i] // (dim[1] * dim[2]), cell[i] % (dim[1] * dim[2])
+        cy, cz = rest // dim[2], rest % dim[2]
+        r = 0
+        while r <= far_r and (r == 0 or bd[k - 1] > ((r - 1) * h) ** 2):  # cube by cube outward, until none further off can be nearer
+            for gx in range(max(cx - r, 0), min(cx + r, dim[0] - 1) + 1):
+                for gy in range(max(cy - r, 0), min(cy + r, dim[1] - 1) + 1):
+                    side = abs(gx - cx) == r or abs(gy - cy) == r
+                    for gz in range(max(cz - r, 0), min(cz + r, dim[2] - 1) + 1):
+                        if not side and abs(gz - cz) != r:
+                            continue
+                        g = (gx * dim[1] + gy) * dim[2] + gz
+                        for q in range(first[g], first[g + 1]):
+                            j = order[q]
+                            if j == i:
+                                continue
+                            dx, dy, dz = p[i, 0] - p[j, 0], p[i, 1] - p[j, 1], p[i, 2] - p[j, 2]
+                            d2 = dx * dx + dy * dy + dz * dz
+                            if d2 < bd[k - 1]:
+                                c = k - 1
+                                while c > 0 and bd[c - 1] > d2:
+                                    bd[c], bj[c] = bd[c - 1], bj[c - 1]
+                                    c -= 1
+                                bd[c], bj[c] = d2, j
+            r += 1
         sx = sy = sz = 0.0
         seen = 0
-        for j in range(n):
-            if j == i:
-                continue
+        for j in range(i % every, n, every):
             dx, dy, dz = p[i, 0] - p[j, 0], p[i, 1] - p[j, 1], p[i, 2] - p[j, 2]
-            d2 = dx * dx + dy * dy + dz * dz
-            if d2 < see2:
+            if j != i and dx * dx + dy * dy + dz * dz < see2:
                 sx, sy, sz, seen = sx + p[j, 0], sy + p[j, 1], sz + p[j, 2], seen + 1
-            if d2 < bd[k - 1]:
-                c = k - 1
-                while c > 0 and bd[c - 1] > d2:
-                    bd[c], bj[c] = bd[c - 1], bj[c - 1]
-                    c -= 1
-                bd[c], bj[c] = d2, j
+        for c in range(k):
+            o_near[i, c] = bj[c]
         ax = ay = az = lx = ly = lz = mx = my = mz = 0.0
         known = 0
         for c in range(k):
@@ -162,14 +200,16 @@ def _flock(p, f, speed, fore, aft, wide, deep, apart, w_skin, reach, see2, k, o_
 
 
 @njit(cache=True)
-def _part(p, f, fore, aft, wide, deep, out):
-    """What steering left too near: for each fish the way out from every other whose skin is within a body width of its own, 0 at that distance to
-    1 where they touch, summed (at most 1). Two bodies closing on each other press the water out from between them, and it presses back."""
-    n = p.shape[0]
-    for i in range(n):
-        out[i, 0] = out[i, 1] = out[i, 2] = 0.0
-    for i in range(n):
-        for j in range(i + 1, n):
+def _part(p, v, f, fore, aft, wide, deep, near, ease, stop, out):
+    """What steering left too near: the way out for each fish from its neighbours (`near`: as last found) whose skins are within a body width of
+    its own, the more the nearer: `ease` where they touch, and `stop` times the speed at which the two are closing there. Two bodies closing on
+    each other press the water out from between them, and it presses back. v: velocities (its first three columns)."""
+    for i in range(p.shape[0]):
+        ox = oy = oz = 0.0
+        for c in range(near.shape[1]):
+            j = near[i, c]
+            if j < 0:
+                break
             dx, dy, dz = p[i, 0] - p[j, 0], p[i, 1] - p[j, 1], p[i, 2] - p[j, 2]
             reach = max(fore[i], aft[i]) + max(fore[j], aft[j]) + deep[i] + deep[j]
             if dx * dx + dy * dy + dz * dz > reach * reach:
@@ -187,15 +227,13 @@ def _part(p, f, fore, aft, wide, deep, out):
             room = .5 * (wide[i] + wide[j])
             water = g - room - .5 * up * (deep[i] - wide[i] + deep[j] - wide[j])
             if water < room:
-                if g < 1e-3:
+                if g < 1e-3:                                             # line on line: each to its own right
                     vx, vy, vz, g = -f[i, 2], 0.0, f[i, 0], 1.0
-                push = min(1.0 - water / room, 1.0) / g
-                out[i, 0], out[i, 1], out[i, 2] = out[i, 0] + vx * push, out[i, 1] + vy * push, out[i, 2] + vz * push
-                out[j, 0], out[j, 1], out[j, 2] = out[j, 0] - vx * push, out[j, 1] - vy * push, out[j, 2] - vz * push
-    for i in range(n):
-        size = math.sqrt(out[i, 0] ** 2 + out[i, 1] ** 2 + out[i, 2] ** 2)
-        if size > 1.0:
-            out[i, 0], out[i, 1], out[i, 2] = out[i, 0] / size, out[i, 1] / size, out[i, 2] / size
+                vx, vy, vz = vx / g, vy / g, vz / g
+                closing = max(-((v[i, 0] - v[j, 0]) * vx + (v[i, 1] - v[j, 1]) * vy + (v[i, 2] - v[j, 2]) * vz), 0.0)
+                push = min(1.0 - water / room, 1.0) * (ease + stop * closing)
+                ox, oy, oz = ox + vx * push, oy + vy * push, oz + vz * push
+        out[i, 0], out[i, 1], out[i, 2] = ox, oy, oz
 
 
 @njit(cache=True)
@@ -211,12 +249,12 @@ def _nearest(q, H, step):
 
 
 @njit(cache=True)
-def _berth(p, vel, fore, aft, H, apos, avel, reach2, host, j, berth, hard, weight, fear, lead, stop, avoid, alarm, n_idx, n_at, n_away, n_drift, n_stop, m, least):
+def _berth(p, vel, fore, aft, H, rough, cover, apos, avel, reach2, host, j, berth, hard, weight, fear, lead, stop, avoid, alarm, n_idx, n_at, n_away, n_drift, n_stop, m, least):
     """One big animal (its outline H, where it is and how it moves) against every fish within reach: the push away from the nearest point
     of its outline now, and from the nearest as they will stand to each other `lead` seconds on, and outward from the line it travels along (a fish
     over a manta's wing goes out past the tip, not only up); a shark frightens, and any skin within about a metre makes a fish quicken. A pilot keeps only a
     little clear of its own host. Distances are from the skin to the nearest part of the fish: its snout or its tail tip if that points there. Each fish in reach is noted for `_stop` (which, its nearest point, the way out, the animal's drift), from
-    place m on; returns the new count. least[0]: the least distance found, skin to fish."""
+    place m on; returns the new count. rough, cover: a few of H's points, and how far any of H's is from the nearest of them. least[0]: the least distance found, skin to fish."""
     q2 = np.empty(3)
     out = np.empty(3)
     an = max(math.sqrt(avel[0] ** 2 + avel[1] ** 2 + avel[2] ** 2), 1e-6)
@@ -227,12 +265,15 @@ def _berth(p, vel, fore, aft, H, apos, avel, reach2, host, j, berth, hard, weigh
         on = (rx * avel[0] + ry * avel[1] + rz * avel[2]) / an          # outward from the line the animal travels along: the way out from over or under it
         out[0], out[1], out[2] = rx - on * avel[0] / an, ry - on * avel[1] / an, rz - on * avel[2] / an
         on = math.sqrt(out[0] ** 2 + out[1] ** 2 + out[2] ** 2)
-        now, at = _nearest(p[i], H, 1)
         for c in range(3):
             q2[c] = p[i, c] + (vel[i, c] - avel[c]) * lead
-        soon, at2 = _nearest(q2, H, 2)
         mine = host[i] == j
         b = hard + .5 if mine else berth
+        care = b + max(fore[i], aft[i]) + cover                          # by the rough outline first: most fish are nowhere near, now or soon
+        if _nearest(p[i], rough, 1)[0] > care and _nearest(q2, rough, 1)[0] > care:
+            continue
+        now, at = _nearest(p[i], H, 1)
+        soon, at2 = _nearest(q2, H, 2)
         sp = max(math.sqrt(vel[i, 0] ** 2 + vel[i, 1] ** 2 + vel[i, 2] ** 2) * max(now, 1e-6), 1e-9)
         c = -(vel[i, 0] * (p[i, 0] - H[at, 0]) + vel[i, 1] * (p[i, 1] - H[at, 1]) + vel[i, 2] * (p[i, 2] - H[at, 2])) / sp       # 1: its snout points at the skin
         ext = max(fore[i] * c, -aft[i] * c, 0.0)
@@ -339,11 +380,11 @@ def _stop(p, f, fore, aft, length, L, n_idx, n_at, n_away, n_drift, n_stop, m, d
         if p[i, 2] > zmax:
             p[i, 2], hit[0, i] = zmax, True
         if p[i, 2] < z0:
-            p[i, 2], hit[1, i] = z0, True
+            p[i, 2], hit[1, i] = min(p[i, 2] + BACK, z0), True           # (eased back in, never put: the room may have shrunk past it)
         if p[i, 0] < x0:
-            p[i, 0], hit[1, i] = x0, True
+            p[i, 0], hit[1, i] = min(p[i, 0] + BACK, x0), True
         elif p[i, 0] > x1:
-            p[i, 0], hit[1, i] = x1, True
+            p[i, 0], hit[1, i] = max(p[i, 0] - BACK, x1), True
         down = y0 + .2 * length[i] + max(-fore[i] * f[i, 1], aft[i] * f[i, 1])
         up = y1 - .2 * length[i] - max(fore[i] * f[i, 1], -aft[i] * f[i, 1])
         if p[i, 1] < down:
@@ -398,13 +439,13 @@ def _press(p, v, f, fore, aft, length, mass, L, stiff, n_idx, n_at, n_away, n_dr
                 tail[i, 2] += push
             hit[0, i] = True
         if p[i, 2] < z0:
-            head[i, 2] += max(mk * (z0 - p[i, 2]) - mc * v[i, 2], 0.0)
+            head[i, 2] += max(mk * min(z0 - p[i, 2], .1) - mc * v[i, 2], 0.0)
             hit[1, i] = True
         if p[i, 0] < x0:
-            head[i, 0] += max(mk * (x0 - p[i, 0]) - mc * v[i, 0], 0.0)
+            head[i, 0] += max(mk * min(x0 - p[i, 0], .1) - mc * v[i, 0], 0.0)
             hit[1, i] = True
         elif p[i, 0] > x1:
-            head[i, 0] -= max(mk * (p[i, 0] - x1) + mc * v[i, 0], 0.0)
+            head[i, 0] -= max(mk * min(p[i, 0] - x1, .1) + mc * v[i, 0], 0.0)
             hit[1, i] = True
         nose = -fore[i] * f[i, 1] >= aft[i] * f[i, 1]                    # which end is lower
         past = y0 + .2 * length[i] - (p[i, 1] + (fore[i] * f[i, 1] if nose else -aft[i] * f[i, 1]))
@@ -593,8 +634,7 @@ class Bodies:
         _steer(dt, m.vel, m.fwd, m.u, s.len, s.want_yaw, s.want_speed, s.want_depth, s.alarm, sw.X, float(row["turn"]), float(row["quick"]), self.CALM, self.SETTLE,
                s.calm, s.steep, m.pitch, self.turn, s.yaw, m.turn, m.urgent, m.speed, m.climb)
         m.act(dt)
-        _part(sw.X, m.fwd, s.fore, s.aft, s.wide_m, s.deep_m, self.part)
-        self.part *= SQUEEZE
+        _part(sw.X, sw.xi, m.fwd, s.fore, s.aft, s.wide_m, s.deep_m, s._o[6], *SQUEEZE, self.part)
         _press(sw.X, sw.xi, m.fwd, s.fore, s.aft, s.len, self.spine.mass, s._L, self.STIFF, *s._near, s._m, s.t - self.looked, self.part, self.push, self.per,
                self.tail_at, s._held, s._touched)
         sw.step(dt, push=self.push)
@@ -624,13 +664,23 @@ class School:
         self.stop = float(row["berth"]["stop"])                         # `touch`: where the push away is full; `stop`: where the last resort acts
         self.berth = np.array([row["berth"].get(k, row["berth"]["other"]) for k in names])
         self.fear = np.array([row["fear"].get(k, row["fear"]["other"]) for k in names])
-        cx, cz, a, b = row["ring"]
+        # its walls are the room's (`room`: the world may change it while it runs), less its own margins: the row's `walls` gives where it turns back in
+        # a tank of ROOM's size, and what counts is how far in that is from each wall
+        wl, ww, pl = row["walls"], row["weights"], row.get("pilot") or {}
+        self.room = tuple(tank.get("room") or ROOM)
+        self.inset = (wl["x"][0] - ROOM[0], ROOM[1] - wl["x"][1], wl["z"][0] - ROOM[2])
+        self._K = np.array([0, 0, 1, 1, row["sense"], ww["round"], ww["align"], ww["together"], ww["apart"], ww["stray"], ww["level"], row["loose_m"],
+                            wl["turn_m"], 0, 0, 0, wl["z"][1], self.floor + wl["sand"], self.surface - wl["top"], row["rise_m"],
+                            row["burst"], pl.get("pull", 0.0), *row["level"], *row["ring_scale"], row["tau_s"]], float)
+        self._L = np.array([wl["glass"], 0, 0, 0, self.floor + .05, self.surface - .05], float)
+        self._walls()
+        cx, cz, a, b = self._K[:4]
         # they begin together, somewhere on their way round: of a dozen places, the one with the most room from who is there already
         taken = np.asarray(others, float).reshape(-1, 3)
         start = lambda q: np.array([cx + .8 * a * np.cos(q), np.mean(row["level"]), cz + .8 * b * np.sin(q)])        # noqa: E731
         q = max(rng.uniform(0, 2 * np.pi, 12), key=lambda q: np.linalg.norm(taken - start(q), axis=1).min() if len(taken) else 0.0)
-        lo, hi = (np.array([row["walls"]["x"][k] + d, y, row["walls"]["z"][k] + d])                       # in the water it keeps to: not against the glass
-                  for k, d, y in ((0, row["walls"]["turn_m"], self.floor + .6), (1, -row["walls"]["turn_m"], self.surface - .5)))
+        edge = row["walls"]["turn_m"]                                    # in the water it keeps to: not against the glass
+        lo, hi = np.array([self._K[13] + edge, self.floor + .6, self._K[15] + edge]), np.array([self._K[14] - edge, self.surface - .5, self._K[16] - edge])
         self.pos = np.zeros((n, 3))
         for i in range(n):                                               # and no fish on top of another: a few deals each, the roomiest kept
             deal = np.clip(start(q) + rng.normal(0, 1, (12, 3)) * (1.6, .45, 1.6), lo, hi)
@@ -652,41 +702,43 @@ class School:
         self.way = np.zeros((n, 3))                                      # ... and the way the host is heading
         self.t = 0.0
         self._touched, self._held = np.zeros(5, np.int64), np.zeros((5, n), bool)        # times the last resort began to hold a fish
-        self._outline = {}                                               # big animal -> [its outline in its own body's frame, when asked for]
-        self._o = [np.zeros((n, 3)) for _ in range(4)] + [np.zeros(n, np.int64), np.zeros(n, np.int64)]
+        self._o = [np.zeros((n, 3)) for _ in range(4)] + [np.zeros(n, np.int64), np.zeros(n, np.int64), np.full((n, self.k), -1, np.int64)]
         most = n * max(len(names), 1)                                    # for `limits`: each fish near a big animal at the last look
         self._near, self._m = _noted(most), 0
-        self._last = -1.0                                                # when an outline was last asked for
         self._least = np.full((max(len(names), 1), 1), 9.0)             # each big animal's nearest fish at the last look, skin to fish
-        wl, ww, pl = row["walls"], row["weights"], row.get("pilot") or {}
-        self._K = np.array([cx, cz, a, b, row["sense"], ww["round"], ww["align"], ww["together"], ww["apart"], ww["stray"], ww["level"], row["loose_m"],
-                            wl["turn_m"], wl["x"][0], wl["x"][1], wl["z"][0], wl["z"][1], self.floor + wl["sand"], self.surface - wl["top"], row["rise_m"],
-                            row["burst"], pl.get("pull", 0.0), *row["level"], *row["ring_scale"], row["tau_s"]], float)
-        self._L = np.array([wl["glass"], wl["x"][0] - .3, wl["x"][1] + .3, wl["z"][0] - .3, self.floor + .05, self.surface - .05], float)
         # the wire's amp is a share of the mesh's drawn tail travel. Moved along its path a fish shows the measured sweep at every speed (the beat's
         # rate is what changes): 1 on the travel first drawn, less on a mesh drawn wider (the row's `drawn_swing`). On its own body: Bodies
         self.amp, self.att = np.full(n, 1.0 / float(row.get("drawn_swing", 1.0))), None
-        self._out = (np.zeros((n, 3)), np.zeros((n, 4), np.int16), np.zeros(n, np.uint16), np.zeros(n, np.uint8), np.zeros(n, np.int8))
+        self._cover = {}                                                 # big animal -> how far its skin is from the nearest of its rough points
         self._spare, self._apart = np.full(1, 9.0), np.zeros((n, 3))
         self._seen = (-1.0,)
         self._points = min(5, max(2, int(np.ceil(self.len.max() / .14)) + 1))    # places along a body that another school's fish keep clear of
         self._warm()
         self.body = Bodies(self) if body else None
 
+    def _walls(self) -> None:
+        """Where the water ends, from `room` as it is now: called every step. Its way round the tank (the row's `ring`) widens and narrows with it."""
+        x0, x1, back = self.room
+        K, (cx, cz, a, b) = self._K, self.row["ring"]
+        sx, sz = (x1 - x0) / (ROOM[1] - ROOM[0]), back / ROOM[2]
+        K[0], K[1], K[2], K[3] = .5 * (x0 + x1) + (cx - .5 * (ROOM[0] + ROOM[1])) * sx, cz * sz, a * sx, b * sz
+        K[13], K[14], K[15] = x0 + self.inset[0], x1 - self.inset[1], back + self.inset[2]
+        self._L[1], self._L[2], self._L[3] = K[13] - .3, K[14] + .3, K[15] - .3
+
     def _warm(self) -> None:
         """Compile (or load from disk) the loops now, not at the first look: on copies, so nothing moves."""
         c = lambda x: x.copy()
         n, f, z3, z = self.n, self.fwd(), np.zeros((self.n, 3)), np.zeros(self.n)
         _flock(self.pos, f, self.speed, self.fore, self.aft, self.wide_m, self.deep_m, self.apart, self.w_skin, float(self.reach), float(self.see2), self.k, *[c(o) for o in self._o])
-        _berth(self.pos, f, self.fore, self.aft, self.pos, np.zeros(3), np.zeros(3), 0.0, self.host, 0, 1.0, self.hard, 1.0, 0.0, self.lead, self.stop, c(z3), np.zeros(n),
+        _berth(self.pos, f, self.fore, self.aft, self.pos, self.pos, 0.0, np.zeros(3), np.zeros(3), 0.0, self.host, 0, 1.0, self.hard, 1.0, 0.0, self.lead, self.stop, c(z3), np.zeros(n),
                *[c(o) for o in self._near], 0, np.ones(1))
         _wish(self.pos, f, z3, z3, z3, z3, np.zeros(n, np.int64), np.zeros(n, np.int64), z3, np.zeros(n), c(self.level), c(self.wide), c(self.stray),
               np.zeros((n, 4)), self.host, self.target, self.pace, self.way, self.cruise, self._K, .05, c(z), c(z), c(z))
         _stop(c(self.pos), f, self.fore, self.aft, self.len, self._L, *self._near, 0, 1 / 60, np.zeros((5, n), bool), np.zeros(5, np.int64))
         _advance(1 / 60, self.want_yaw, self.want_speed, self.want_depth, self.alarm, float(self.row["turn"]), float(self.row["quick"]), self.calm, self.steep,
                  float(self.row.get("bank", .12)), *self.beat, self.len, c(self.pos), c(z), c(z), c(z), c(z), c(self.speed), c(z), c(z))
-        _record(self.pos, z, z, z, z, z, z, *[c(o) for o in self._out])
-        _part(self.pos, f, self.fore, self.aft, self.wide_m, self.deep_m, c(z3))
+        _record(self.pos, z, z, z, z, z, z, *(np.zeros(n, P.REC)[f] for f in ("p", "q", "phase", "amp", "bend")))
+        _part(self.pos, np.zeros((n, 6)), f, self.fore, self.aft, self.wide_m, self.deep_m, self._o[6], PART, .6, c(z3))
 
     @property
     def touched(self) -> dict:
@@ -725,8 +777,8 @@ class School:
         the last look. Nothing here moves a fish or knows how one moves."""
         self._animals(animals, dt)
         p, f = self.pos, self.fwd()
-        apart, align, among, far, seen, known = self._o
-        _flock(p, f, self.speed, self.fore, self.aft, self.wide_m, self.deep_m, self.apart, self.w_skin, float(self.reach), float(self.see2), self.k, apart, align, among, far, seen, known)
+        apart, align, among, far, seen, known, near = self._o
+        _flock(p, f, self.speed, self.fore, self.aft, self.wide_m, self.deep_m, self.apart, self.w_skin, float(self.reach), float(self.see2), self.k, apart, align, among, far, seen, known, near)
         _wish(p, f, apart, align, among, far, seen, known, self.avoid, self.alarm, self.level, self.wide, self.stray, self.rng.normal(0, 1, (self.n, 4)),
               self.host, self.target, self.pace, self.way, self.cruise, self._K, dt, self.want_yaw, self.want_depth, self.want_speed)
 
@@ -741,11 +793,11 @@ class School:
         if animals:
             self._big(animals, f, dt)
         for k, (o, berth, fear) in enumerate(self.others):
-            H, mid, drift, wide = o.seen()
+            H, rough, cover, mid, drift, wide = o.seen()
             reach = wide + berth + 1.0 + (float(np.linalg.norm(drift)) + row["speed"][1]) * self.lead
             gap = p - mid
             if np.einsum("ij,ij->i", gap, gap).min() < reach * reach:
-                self._m = _berth(p, f, self.fore, self.aft, H, mid, drift, reach * reach, self.host, -2 - k, berth, self.hard, float(self.w["berth"]), fear, self.lead,
+                self._m = _berth(p, f, self.fore, self.aft, H, rough, cover, mid, drift, reach * reach, self.host, -2 - k, berth, self.hard, float(self.w["berth"]), fear, self.lead,
                                  .5 * float(self.wide_m.max() + o.wide_m.max()) + .02,       # skin to skin, a finger's width
                                  self.avoid, self.alarm, *self._near, self._m, self._spare)
 
@@ -759,7 +811,8 @@ class School:
             at = self.fore[:, None] - np.linspace(0, 1, self._points)[None, :] * self.len[:, None]
             mid = self.pos.mean(0)
             gap = self.pos - mid
-            self._seen = (self.t, np.ascontiguousarray((self.pos[:, None, :] + at[..., None] * f[:, None, :]).reshape(-1, 3)), mid,
+            H = np.ascontiguousarray((self.pos[:, None, :] + at[..., None] * f[:, None, :]).reshape(-1, 3))
+            self._seen = (self.t, H, np.ascontiguousarray(self.pos), float(max(self.fore.max(), self.aft.max())), mid,
                           (f * self.speed[:, None]).mean(0), float(np.sqrt(np.einsum("ij,ij->i", gap, gap).max())) + float(self.len.max()))
         return self._seen[1:]
 
@@ -783,9 +836,7 @@ class School:
         gap = p[None, :, :] - at[:, None, :]
         nearest = np.einsum("ajk,ajk->aj", gap, gap).min(1)             # each animal's nearest fish, middle to middle, squared
         hosts = set(self.host[self.pilot].tolist())
-        order = sorted(range(len(animals)), key=lambda j: self._outline[j][1] if j in self._outline else -1.0)      # the stalest outline first
-        for j in order:
-            a = animals[j]
+        for j, a in enumerate(animals):
             if j in hosts:
                 mine = self.host == j
                 if a.do != a.idle:                                       # it is off to do something no small fish keeps up with
@@ -797,16 +848,12 @@ class School:
             reach = .7 * a.span + self.berth[j] + 1.0 + (a.speed + row["speed"][1]) * self.lead
             if nearest[j] >= reach * reach:
                 continue
-            kept = self._outline.get(j)
-            wait = CLOSE_S if self._least[j, 0] < self.hard + .5 else FRESH_S         # a fish right by it: its outline as it is now
-            if kept is None or self.t - kept[1] >= wait - 1e-9:
-                if self.t - self._last >= wait - 1e-9:
-                    kept = self._outline[j] = [np.ascontiguousarray((a.hull()[:, :3] - a.pos) @ a.A), self.t]
-                    self._last = self.t
-                elif kept is None:                                       # its turn comes: it is still a berth and a metre away
-                    continue
             self._least[j, 0] = 9.0
-            self._m = _berth(p, f, self.fore, self.aft, kept[0] @ a.A.T + a.pos, a.pos, -a.A[:, 2] * a.speed, reach * reach, self.host, j, float(self.berth[j]), self.hard,
+            H = np.ascontiguousarray(self.skin(j), float)
+            rough = np.ascontiguousarray(H[::ROUGH])
+            if j not in self._cover:                                     # its shape changes a little as it swims: a quarter more than it is now
+                self._cover[j] = 1.25 * max(float(np.sqrt(((H[k::ROUGH, None] - rough[None]) ** 2).sum(-1).min(1).max())) for k in range(ROUGH) if len(H[k::ROUGH]))
+            self._m = _berth(p, f, self.fore, self.aft, H, rough, self._cover[j], a.pos, -a.A[:, 2] * a.speed, reach * reach, self.host, j, float(self.berth[j]), self.hard,
                              float(self.w["berth"]), float(self.fear[j]), self.lead, self.stop, self.avoid, self.alarm, *self._near, self._m, self._least[j])
 
     # ------------------------------------------------------------------------------------------------ the last resort
@@ -816,8 +863,11 @@ class School:
         this begins to hold a fish is counted in `touched`."""
         _stop(self.pos, self.fwd(), self.fore, self.aft, self.len, self._L, *self._near, self._m, dt, self._held, self._touched)
 
-    def step(self, dt: float, animals: list = (), tick: int = 0) -> None:
+    def step(self, dt: float, animals: list = (), tick: int = 0, skin=None) -> None:
+        """skin(j): places on big animal j's skin where they are now (World._skin, which keeps each one's shape); without it each is asked."""
         self.t += dt
+        self.skin = skin or (lambda j: animals[j].hull()[:, :3])
+        self._walls()
         look = tick % THINK == self.look
         if look:
             self.wants(animals, THINK * dt)
@@ -827,8 +877,9 @@ class School:
             self.body.step(self, dt)
             return
         advance(self, dt)
-        _part(self.pos, self.fwd(), self.fore, self.aft, self.wide_m, self.deep_m, self._apart)
-        self.pos += self._apart * (PART * dt)
+        f = self.fwd()
+        _part(self.pos, f * self.speed[:, None], f, self.fore, self.aft, self.wide_m, self.deep_m, self._o[6], PART, .6, self._apart)
+        self.pos += self._apart * dt
         if tick % THINK == (self.look + 1) % THINK:                      # a fish moves 6 cm at most between these
             self.limits(dt)
 
@@ -840,8 +891,7 @@ class School:
         its own body: the spine's own beat, 1 = the full drawn swing, 0 = a glide); bend the spine's turn from snout
         to tail tip, 1 = 1.3 rad to the right. On its own body the attitude is the frame's own, the beat's swing in it. (Compiled: `_record`.)"""
         yaw, pitch, roll = (self.yaw, self.pitch, self.roll) if self.att is None else self.att
-        _record(self.pos, yaw, pitch, roll, self.phase, self.amp, self.bend, *self._out)
-        rec["p"], rec["q"], rec["phase"], rec["amp"], rec["bend"] = self._out
+        _record(self.pos, yaw, pitch, roll, self.phase, self.amp, self.bend, rec["p"], rec["q"], rec["phase"], rec["amp"], rec["bend"])
         rec["flags"] = np.where(teleported, P.TELEPORT, 0)
 
     def report(self) -> dict:

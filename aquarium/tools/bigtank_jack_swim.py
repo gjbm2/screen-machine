@@ -3,37 +3,51 @@ same outline and the same middle line as its mesh and its shader (bigtank_jack.p
 
     aquarium/tools/bigtank_cpu.sh python -m aquarium.tools.bigtank_jack_swim            the gait in open water, beside the measured one
     aquarium/tools/bigtank_cpu.sh python -m aquarium.tools.bigtank_jack_swim flick      a burst and a sharp turn
+    aquarium/tools/bigtank_cpu.sh python -m aquarium.tools.bigtank_jack_swim tune       the skin drag for the measured speed, after the outline changes
 
 What is measured (Hunter and Zweifel 1971, the jack mackerel; bigtank_jack.py has the reference): the tail's sweep is 0.21 to 0.23 of the length
 peak to peak at every speed, and the beat alone sets the speed: bigtank_jack.hertz(speed, metres). A trevally has a swim bladder: it weighs
 nothing in water.
 
 What came out and what it took (24 Dec; `python -m aquarium.tools.bigtank_jack_swim` prints it):
-- Speed: at the measured beat for 0.50 m/s (1.89 Hz at 0.55 m) it swims 0.50 m/s, stride 0.48 lengths, with DRAG 0.05 on the drawn swing. That is
-  a high skin drag (a shark's here is 0.008 to 0.010), and it is what the measured line says of a slow jack: a stride under half a length.
-- The model's stride is the same at every speed (0.47 to 0.48); the measured one grows with speed (0.38 at 0.3 m/s, 0.59 at 0.9). So beating at
-  the measured rate for 0.9 m/s gives 0.72 m/s: to make 0.9 it beats 3.4 times a second where a jack beats 2.8. A drag that falls with speed
-  would give the measured line; not done.
-- The tail's sweep through the water comes out 0.15 of the length, not the measured 0.21 to 0.23: in the fish's own frame the tail travels the
-  drawn 0.21, and the frame swings 5.6 degrees against it (recoil). The record's amp cannot go above the drawn swing, so reaching 0.21 needs
-  the drawn travel raised by about 1.4 (bigtank_jack.AMP and a re-export): SWING stays 1.
+- The body here is bigtank_jack.py's own tables, read when it is built: when they change, `tune` gives the drag again (the test says when it is due).
+- The drawn travel is 1.4 times what was first drawn (bigtank_jack.AMP: DRAWN_SWING here). With it the tail's sweep through the water is 0.23
+  of the length, the top of the measured range: in the fish's own frame the tail travels 0.27 and the frame swings 4 degrees against it
+  (recoil). On the travel first drawn it was 0.15. A mesh still on the first travel is a row with `drawn_swing` 1: `body(swing=1 / DRAWN_SWING)`.
+- Speed: at the measured beat for 0.50 m/s (1.89 Hz at 0.55 m) it swims 0.50 m/s, stride 0.48 lengths, with DRAG 0.066. That is a high skin
+  drag (a shark's here is 0.008 to 0.010), and it is what the measured line says of a slow jack: a stride under half a length.
+- The measured stride grows with speed (0.38 at 0.3 m/s, 0.59 at 0.9); with one drag at every speed the model's does not (0.47 to 0.49). The
+  drag here falls with the Reynolds number to the half power, as a laminar skin's friction does (REYNOLDS; the coefficient is DRAG at 0.55 m
+  and 0.5 m/s). That closes about a third of it: strides of 0.46 to 0.51, 0.365 m/s at the beat measured for 0.30 and 0.78 at the beat for
+  0.90. The rest is not in the model.
+- How finely the body is cut (STATIONS, PAIRS): 10 stations and the pectoral pair, 12 pieces a fish, on a middle line of 33 points, give the table
+  of 17 stations and both pairs on 65 points (speeds within 0.4%, sweep 0.230 for 0.232, the turn, the burst and the climb the same). 9
+  stations read the sweep 2% high; at 8 and 6 the pitch reflex reversed on every step, at 5 the sweep fell to 0.16.
 - Pitch: a symmetric tail neither holds nor upsets it. With every reflex off the fish drifted 5 degrees in 10 s; with only an arch of the
   spine it held at a low drag and nosed over 3 to 14 degrees at the drag above, and could climb 7 degrees of 20 asked; with both pectorals
   turned as elevators (they sit at the balance point, so they lift and do not tip) it dived: the lift moved it across its own length and the
   body turned away from the path. A small lean of the tail fin (LEAN, 0.15 rad; a shark's is 0.4) holds the path to a twentieth of a
   degree and takes a 20 degree climb in a second. A real homocercal tail is worked unevenly by the fin's own muscles and does make such
   lift (Gibb, Dickson and Lauder 1999 on the chub mackerel; Lauder 2000: cited from memory, not re-read). The pectorals keep the back up.
+
+`Motor.act` is compiled (`_act`); aquarium/service/tests/school_plain.py has the same arithmetic in numpy, and the test that they agree.
 """
 from __future__ import annotations
 
+import math
+
 import numpy as np
+from numba import njit
 
 from aquarium.service.world import swim as W
 from aquarium.tools import bigtank_jack as J
 
-STATIONS = W.Spine.GRID[::4]
-SWING = 1.0                 # the tail's swing as a share of the drawn one (bigtank_jack.AMP): what the measured sweep needs. Sent in the record's amp
-DRAG = .05                  # skin friction on the wetted area
+STATIONS = np.array([0, 2, 4, 7, 10, 12, 13, 14, 15, 16]) / 16      # where the body is cut: coarse ahead, every sixteenth through the tail (the note says why these)
+PAIRS = ("pectoral",)       # the paired fins that are pieces: the pelvic pair changed nothing that was measured
+DRAWN_SWING = 1.4           # bigtank_jack.AMP is this many times the travel first drawn: a row's `drawn_swing` says which travel its mesh has
+DRAG = .066                # skin friction on the wetted area, at 0.55 m and 0.5 m/s
+REYNOLDS = .5               # ... falling with the Reynolds number to this power (a laminar skin: a half). 0: one drag at every speed
+RE0 = .55 * .5              # length times speed where the drag is DRAG, m2/s
 EDGE = 1.0                  # the share of the theory's pull at the tail's edge
 FIN_SHARE = .6              # how much of a dorsal or anal fin's height counts as body depth to the water (a thin lobe, mostly swept back)
 METACENTRE = .003           # body lengths the buoyancy sits above the weight: next to nothing, as in a fish (it balances by fin)
@@ -67,6 +81,8 @@ def paired(kind="bigeye"):
     laid back along the body; what counts here is each fin's own area and length."""
     form, out = J.Form(kind), []
     for name, (lead, trail, (at, up, _), _) in J.PAIRED.items():
+        if name not in PAIRS:
+            continue
         lead, trail = np.array(lead), np.array(trail)
         chord = np.abs(lead[:, 1] - trail[:, 1]) + np.abs(lead[:, 0] - trail[:, 0]) * .25          # across the fin's own length
         long = float(np.hypot(*lead[-1]))
@@ -77,19 +93,25 @@ def paired(kind="bigeye"):
     return out
 
 
+class Line(W.Spine):
+    """The core's spine with a trevally's middle line walked on 33 points (the core's own: 65): half the arithmetic, the same gait."""
+    GRID = np.linspace(0, 1, 33)
+
+
 def per(kind="bigeye"):
     return len(STATIONS) + 2 * len(paired(kind))
 
 
 def body(pieces, at, n=1, metres=None, kind="bigeye", swing=None, drag=None, edge=None):
-    """A Spine for n trevally of one body (the bigeye's and the golden's are the same body) in `pieces[at]`. metres: one length, or one each."""
+    """A Spine for n trevally of one body (the bigeye's and the golden's are the same body) in `pieces[at]`. metres: one length, or one each.
+    swing: the tail's travel as a share of bigtank_jack.AMP (1: the mesh as it is drawn now; 1 / DRAWN_SWING: as it was first drawn)."""
     k = J.KINDS[kind]
     metres = k.metres if metres is None else metres
     depth, wide, tall, span = outline(kind)
-    one = W.Spine(W.Pieces(np.zeros(per(kind), int)), slice(0, per(kind)), 1, 1.0, J.AMP, J.PIVOT, k.wave, STATIONS, depth, wide, tall, fins=paired(kind), span=span,
+    one = Line(W.Pieces(np.zeros(per(kind), int)), slice(0, per(kind)), 1, 1.0, J.AMP, J.PIVOT, k.wave, STATIONS, depth, wide, tall, fins=paired(kind), span=span,
                   tail_from=J.DRAWN["tail"]["from"])
     dense = J.mass(k.metres) / (float(one.mass[0]) * k.metres ** 3)     # the body here is an ellipse at each station: give it the fish's own weight
-    return W.Spine(pieces, at, n, metres, tuple((SWING if swing is None else swing) * a for a in J.AMP), J.PIVOT, k.wave, STATIONS, depth, wide, tall, density=dense,
+    return Line(pieces, at, n, metres, tuple((1.0 if swing is None else swing) * a for a in J.AMP), J.PIVOT, k.wave, STATIONS, depth, wide, tall, density=dense,
                    drag=DRAG if drag is None else drag, fins=paired(kind), span=span, tail_from=J.DRAWN["tail"]["from"], edge=EDGE if edge is None else edge)
 
 
@@ -111,30 +133,55 @@ class Motor(W.Motor):
         self.k_fin = 0.0                           # both pectorals as elevators: off. Tried at 1.2 radians a radian of path error, it dived (see the note)
         self.fixed = None                          # for the checks: a beat rate held whatever the speed, the tail never quiet
         self.urgent = np.zeros(f)                  # 0 calm .. 1 startled: how fast it bends (BEND_CALM .. BEND_RATE)
+        self.kt0, self.reynolds = spine.p.kt.copy(), REYNOLDS            # the skin's drag as built: `_act` scales it with each fish's speed
 
     def act(self, dt):
-        s = self.s
-        want = np.maximum(self.speed, self.least * self.u0)
-        self.hz += (self.hz0 * np.clip(want / self.u0 + .8 * (want - self.u) / self.u0, .35, FASTEST) - self.hz) * min(dt / QUICK, 1.0)
-        gliding = self.u > 1.18 * want
-        if self.fixed is not None:
-            self.hz[:], gliding = self.fixed, False
-        s.amp += np.clip(np.where(gliding, 0.0, 1.0) - s.amp, -dt * self.hz * 1.5, dt * self.hz * 1.5)
-        per = s.L / np.maximum(self.u, .15 * self.u0)
-        self.more = np.clip(self.more + .5 * (self.turn - self.yawing) * per / self.gain * dt, -.5, .5) * (np.abs(self.turn) > 1e-3)
-        bend = np.clip(self.turn * per / self.gain + self.more, -self.bend_most, self.bend_most)
-        rate = (BEND_CALM + (self.bend_rate - BEND_CALM) * np.clip(self.urgent, 0, 1)) * dt
-        s.bend += np.clip(bend - s.bend, -rate, rate)
-        err = self.climb - self.path
-        self.aoa = np.clip(self.aoa + self.k_trim * err * dt, *self.trim)
-        tip = self.k_pitch * (self.climb + self.k_path * err + self.aoa - self.pitch) - self.k_rate * self.rates[:, 0]
-        s.lean += np.clip(np.clip(tip, -self.lean_most, self.lean_most) - s.lean, -3.0 * dt, 3.0 * dt)
-        s.arch += np.clip(np.clip(.5 * tip, -self.arch_most, self.arch_most) - s.arch, -1.5 * dt, 1.5 * dt)
-        both = np.clip(self.k_fin * err, -self.fin_most, self.fin_most)
-        tilt = 1.6 * self.roll + .5 * self.rates[:, 2]
-        s.fin[:, 0, 0] = np.clip(both + tilt, -self.fin_most, self.fin_most)
-        s.fin[:, 0, 1] = np.clip(both - tilt, -self.fin_most, self.fin_most)
-        s.beat(self.hz, dt)
+        s, p = self.s, self.s.p
+        _act(dt, self.hz, self.hz0, self.u0, self.speed, float(self.least), self.u, -1.0 if self.fixed is None else float(self.fixed), self.turn, self.yawing,
+             float(self.gain), s.L, self.more, float(self.bend_most), float(self.bend_rate), self.urgent, self.climb, self.path, self.aoa, float(self.k_trim),
+             float(self.trim[0]), float(self.trim[1]), float(self.k_pitch), float(self.k_path), self.pitch, float(self.k_rate), self.rates, float(self.k_fin),
+             float(self.fin_most), s.fin, float(self.lean_most), s.lean, float(self.arch_most), s.arch, self.roll, s.amp, s.bend, s.phase,
+             p.kt, self.kt0, s.start, s.per, len(s.sta), float(self.reynolds))
+        s.shape()
+
+
+@njit(cache=True)
+def _clip(v, lo, hi):
+    return lo if v < lo else hi if v > hi else v
+
+
+@njit(cache=True)
+def _act(dt, hz, hz0, u0, speed, least, u, fixed, turn, yawing, gain, L, more, bend_most, bend_rate, urgent, climb, path, aoa, k_trim, trim0, trim1, k_pitch,
+         k_path, pitch, k_rate, rates, k_fin, fin_most, fin, lean_most, lean, arch_most, arch, roll, amp, bend, phase, kt, kt0, start, per, ns, reynolds):
+    """What each trevally does with its body to get what it wants (Motor.act), fish by fish, in place. fixed: a beat rate held (below 0: none).
+    kt, kt0, start, per, ns: the pieces' skin drag, as built, and where each fish's stations are in it."""
+    for f in range(hz.shape[0]):
+        want = max(speed[f], least * u0[f])
+        hz[f] += (hz0[f] * _clip(want / u0[f] + .8 * (want - u[f]) / u0[f], .35, FASTEST) - hz[f]) * min(dt / QUICK, 1.0)
+        gliding = u[f] > 1.18 * want
+        if fixed >= 0:
+            hz[f], gliding = fixed, False
+        lim = dt * hz[f] * 1.5
+        amp[f] += _clip((0.0 if gliding else 1.0) - amp[f], -lim, lim)
+        stride = L[f] / max(u[f], .15 * u0[f])
+        more[f] = _clip(more[f] + .5 * (turn[f] - yawing[f]) * stride / gain * dt, -.5, .5) if abs(turn[f]) > 1e-3 else 0.0
+        rate = (BEND_CALM + (bend_rate - BEND_CALM) * _clip(urgent[f], 0.0, 1.0)) * dt
+        bend[f] += _clip(_clip(turn[f] * stride / gain + more[f], -bend_most, bend_most) - bend[f], -rate, rate)
+        err = climb[f] - path[f]
+        aoa[f] = _clip(aoa[f] + k_trim * err * dt, trim0, trim1)
+        tip = k_pitch * (climb[f] + k_path * err + aoa[f] - pitch[f]) - k_rate * rates[f, 0]
+        lean[f] += _clip(_clip(tip, -lean_most, lean_most) - lean[f], -3.0 * dt, 3.0 * dt)
+        arch[f] += _clip(_clip(.5 * tip, -arch_most, arch_most) - arch[f], -1.5 * dt, 1.5 * dt)
+        both = _clip(k_fin * err, -fin_most, fin_most)
+        tilt = 1.6 * roll[f] + .5 * rates[f, 2]
+        fin[f, 0, 0] = _clip(both + tilt, -fin_most, fin_most)
+        fin[f, 0, 1] = _clip(both - tilt, -fin_most, fin_most)
+        phase[f] += hz[f] * dt
+        if reynolds > 0:                                                 # the skin's friction falls as it goes faster (and is less on a longer fish)
+            c = _clip((max(u[f], .2 * u0[f]) * L[f] / RE0) ** -reynolds, .4, 2.5)
+            e = start + f * per
+            for j in range(ns):
+                kt[e + j] = kt0[e + j] * c
 
 
 def alone(metres=None, speed=None, **kw):
@@ -196,6 +243,17 @@ def gait(speed=None, metres=None, seconds=24.0, hold=True, set=None, **kw):
     return {"speed": u, "hertz": f, "stride": u / f / metres, "sweep": tail, "nose": nose, "strouhal": f * tail * metres / u,
             "pitch": (float(np.degrees(a[:, 9]).mean()), float(np.degrees(a[-60:, 9].mean() - a[:60, 9].mean()))), "rise": float(a[-1, 1] - a[0, 1]),
             "mass": float(sp.mass[0]), "drawn": drawn, "yaw": swing}
+
+
+def tune(speed=None, metres=None):
+    """The skin drag (DRAG) at which a trevally swims `speed` at the beat measured for it: what to set DRAG to when its outline or its drawn
+    travel (bigtank_jack.py) has changed. Halving the bracket ten times, 14 s of swimming each."""
+    k = J.KINDS["bigeye"]
+    speed, lo, hi = k.speed if speed is None else speed, .005, .4
+    for _ in range(10):
+        mid = (lo * hi) ** .5
+        lo, hi = (mid, hi) if gait(speed, metres, seconds=14, hold=False, drag=mid)["speed"] > speed else (lo, mid)
+    return (lo * hi) ** .5
 
 
 def script(wants, seconds, metres=None, speed=None, fps=12):
@@ -279,7 +337,7 @@ def draw(frames, L, path, every=1, cell=(240, 150), cols=8, scale=260.0):
     (so its heading is what turns)."""
     from PIL import Image, ImageDraw
     form = J.Form()
-    S = W.Spine.GRID
+    S = Line.GRID
     half = np.maximum(form.wide(np.minimum(S, 1.0)), .004) * L
     frames = frames[::every]
     rows = -(-len(frames) // cols)
@@ -305,7 +363,7 @@ def plain_film(path, size=(960, 540), scale=300.0):
     from PIL import Image, ImageDraw
     from aquarium.tools import bigtank_film as FM
     k, form, sil = J.KINDS["bigeye"], J.Form(), J.silhouette(201)
-    S = W.Spine.GRID
+    S = Line.GRID
     half = np.maximum(form.wide(np.minimum(S, 1.0)), .004)
     top, low = (np.interp(np.minimum(S, .992), sil["s"], sil[n]) for n in ("top", "bottom"))
     plan = ((0, 4, "cruising: it wants 0.5 m/s"), (4, 5.5, "startled: it wants 0.9 m/s for 1.5 s"), (5.5, 9, "cruising"), (9, 10.2, "a sharp turn: it wants 126 degrees a second to its right"),
@@ -364,6 +422,9 @@ if __name__ == "__main__":
     if "film" in sys.argv[1:]:
         plain_film(sys.argv[2])
         raise SystemExit
+    if "tune" in sys.argv[1:]:
+        print(f"DRAG for {J.KINDS['bigeye'].speed} m/s at the measured beat, on the body as bigtank_jack.py has it now: {tune():.4f} (it is {DRAG})")
+        raise SystemExit
     if "flick" in sys.argv[1:]:
         frames, L = flick()
         out = next((a for a in sys.argv[2:] if a.endswith(".jpg")), None)
@@ -372,7 +433,7 @@ if __name__ == "__main__":
         raise SystemExit
     kw = {k: float(v) for k, v in (a.split("=") for a in sys.argv[1:] if "=" in a)}
     k = J.KINDS["bigeye"]
-    print(f"trevally {k.metres} m, {J.mass(k.metres):.2f} kg; swing {kw.get('swing', SWING)} of the drawn, skin drag {kw.get('drag', DRAG)}, edge {kw.get('edge', EDGE)}")
+    print(f"trevally {k.metres} m, {J.mass(k.metres):.2f} kg; swing {kw.get('swing', 1.0)} of the drawn (bigtank_jack.AMP), skin drag {kw.get('drag', DRAG)}, edge {kw.get('edge', EDGE)}")
     for metres in (k.metres, .46):
         for speed in (.3, .5, .7, .9):
             g = gait(speed, metres, hold=False, **kw)

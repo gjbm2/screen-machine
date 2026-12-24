@@ -58,7 +58,7 @@ class Shark:
         self.plan.insert(0, (0.0, do, arg))
 
     def busy(self) -> bool:
-        return self.do != "lap" or bool(self.plan)
+        return self.do != self.idle or bool(self.plan)
 
     def hull(self):
         return self.body(_coarse(self.kind))

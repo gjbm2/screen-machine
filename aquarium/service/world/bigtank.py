@@ -73,7 +73,7 @@ def _shark(s, k, angle, tank, seed):
     pos, yaw = _on_ring(B.RING, s["ring"][k], angle, s["sense"][k], s["level"][k])
     if _own_body(tank, "shark"):                                 # it moves only by its own body (aquarium/service/world/swim.py)
         from aquarium.tools import bigtank_shark_swim as SS
-        pos, yaw = _on_ring(SS.LAPS[s["variants"][s["variant"][k]]], s["ring"][k], angle, s["sense"][k], s["level"][k])
+        pos, yaw = _on_ring(SS.START[s["variants"][s["variant"][k]]], s["ring"][k], angle, s["sense"][k], s["level"][k])
         return SS.SwimShark(pos, yaw, s["variants"][s["variant"][k]], s["sense"][k], s["level"][k], s["ring"][k])
     return B.Shark(pos, yaw, s["variants"][s["variant"][k]], s["sense"][k], s["level"][k], s["ring"][k])
 
@@ -83,7 +83,7 @@ def _turtle(s, k, angle, tank, seed):
     pos, yaw = _on_ring(B.RING, 1.0, angle, s["sense"][k], s["level"][k])
     if _own_body(tank, "turtle"):                                # it moves only by its own flippers and lungs (aquarium/tools/bigtank_turtle_swim.py)
         from aquarium.tools import bigtank_turtle_swim as TS
-        return TS.SwimTurtle(pos, yaw, s["length"][k], s["sense"][k], s["level"][k], tank["floor"], tank["surface"], seed=seed)
+        return TS.SwimTurtle(pos, np.random.default_rng([seed, 7]).uniform(-np.pi, np.pi), s["length"][k], tank["floor"], tank["surface"], seed=seed)
     t = B.Turtle(pos, yaw, s["length"][k], s["sense"][k], s["level"][k], tank["floor"], tank["surface"], seed=seed)
     t.every = 4                                               # its outline every fourth step: 15 times a second
     return t
@@ -179,6 +179,9 @@ def _quat(A, C):
     return q if q[3] >= 0 else -q
 
 
+ROOM = {"x": [-10.5, 10.5], "z": -15.0}           # the walls the animals keep to, where the scene does not say (`tank.room`)
+
+
 class World:
     dt = DT
 
@@ -230,6 +233,31 @@ class World:
             self.schools.append((self.cast.first[s["id"]], school))
             taken = [*taken, *school.pos]
         bigtank_school.meet([school for _, school in self.schools])  # they keep clear of each other, and look about them on different steps
+        self.set_size(self.tank.get("size", 0.0))
+        from aquarium.tools.bigtank_ahead import Ahead
+        self.ahead = Ahead([a for a in self.animals if hasattr(a, "half")], self.tank["floor"], self.tank["surface"])
+        for a in self.ahead.animals:
+            a.ahead = self.ahead
+
+    def setting(self, name: str, value) -> None:
+        """One of the scene's own settings, as a viewer has it (stream_service/plugins/sources/aquarium.presets.yaml). A name that is not ours is no fault."""
+        if name == "tank_size":
+            size = float(value)
+            if not np.isfinite(size):
+                raise ValueError(f"a tank of size {value!r}")
+            self.set_size(size)
+
+    def set_size(self, size: float) -> None:
+        """How large the tank is, live: 0 the scene's `room`, 1 its `roomiest`. It grows mostly away from the viewer (owner, 24 Dec: "that allows
+        animals to retreat into the gloom and emerge from it naturally"). Only the walls the animals keep to move: the glass stays, the set
+        reaches past the largest, and one left outside swims back in."""
+        self.size = float(np.clip(size, 0.0, 1.0))
+        small, large = self.tank.get("room") or ROOM, self.tank.get("roomiest") or self.tank.get("room") or ROOM
+        (a, b), (c, d) = small["x"], large["x"]
+        k = self.size
+        self.room = (a + (c - a) * k, b + (d - b) * k, small["z"] + (large["z"] - small["z"]) * k)
+        for one in (*self.animals, *(school for _, school in self.schools)):
+            one.room = self.room
 
     # ------------------------------------------------------------------------------------------------ the programme
 
@@ -280,8 +308,8 @@ class World:
         for i, a in enumerate(self.animals):
             if not a.busy():
                 self.asked.pop(i, None)
-            a.rank = self.kind[i]["rank"][self.place[i]] + (10 if a.do != a.idle else 0)      # one committed to a manoeuvre cannot give way: the rest keep clear of it
-            if self.t < self.next[i] or a.busy():
+            a.rank = self.kind[i]["rank"][self.place[i]] + (10 if a.do != a.idle and a.do not in getattr(a, "moods", ()) else 0)      # one committed to a manoeuvre cannot give way: the rest keep clear of it
+            if self.t < self.next[i] or a.busy() or getattr(a, "has_wishes", False):      # one with its own wishes needs no clock
                 continue
             act = self.kind[i]["act"]
             names = list(act["do"])
@@ -292,10 +320,10 @@ class World:
                 self.next[i] = self.t + self.rng.uniform(*act["gap_s"])
         # two that are committed and about to meet: the one of lower rank breaks off, if it still can
         for i, a in enumerate(self.animals):
-            if a.do == a.idle:
+            if a.do == a.idle or a.do in getattr(a, "moods", ()):
                 continue
             for o in self.animals[i + 1:]:
-                if o.do == o.idle:
+                if o.do == o.idle or o.do in getattr(o, "moods", ()):
                     continue
                 gap, drift = o.pos - a.pos, -o.A[:, 2] * o.speed + a.A[:, 2] * a.speed
                 when = np.clip(-(gap @ drift) / max(drift @ drift, 1e-3), 0, 8)           # as they go now, how near in the next eight seconds
@@ -355,7 +383,7 @@ class World:
                 if 1 - far / reach > most:
                     most = 1 - far / reach
                     right = gap @ a.A[[0, 2], 0]                  # the other is on this side of it: it turns to the other side
-                    aside = -(np.sign(right) if abs(right) > .3 else (np.sign(a.dodge) or 1.0)) * .7 * min(2 * most, 1.0)
+                    aside = -(np.sign(right) if abs(right) > .3 else (np.sign(getattr(a, "dodge", 0.0)) or 1.0)) * .7 * min(2 * most, 1.0)
                     if o.do != o.idle:                            # round one that is performing, only ever away from the glass
                         aside = -(np.sign(np.sin(a.yaw)) or 1.0) * abs(aside)
             if near:
@@ -371,7 +399,7 @@ class World:
             else:
                 a.level += float(np.clip(self.home[i] - a.level, -.1 * dt, .1 * dt))
             if hasattr(a, "dodge") and not getattr(a, "sees_others", False):
-                a.dodge += float(np.clip(aside - a.dodge, -.5 * dt, .5 * dt))
+                a.dodge += float(np.clip((0.0 if getattr(a, "ahead", None) else aside) - a.dodge, -.5 * dt, .5 * dt))      # (what looks ahead turns aside by itself)
 
     @staticmethod
     def _tall(a) -> tuple:
@@ -400,8 +428,9 @@ class World:
 
     def _apart(self) -> None:
         """The last resort: two whose skins are within 60 cm all the same (or within the lower one's own `berth`: an animal that moves by its
-        body needs the water to turn in). The one of lower rank is eased away from the nearest point of the other, never towards the glass,
-        until the next look; one that moves by its body is told instead (`nudge`), and gets clear by itself. Each pair is looked at six times
+        body needs the water to turn in). The one of lower rank is told which way is clear (`nudge`), if it swims by its
+        own body, and gets there by itself. Nobody is ever moved (owner, 24 Dec: they slid sideways): what keeps them apart is that each sees
+        the others coming (bigtank_ahead.py). Each pair is looked at six times
         a second, a pair or two on each step: all of them on one step held that step for 6 to 13 ms, a hitch six times a second (24 Dec)."""
         n, changed = len(self.animals), False
         for at, (i, j) in enumerate((i, j) for i in range(n) for j in range(i + 1, n)):
@@ -458,10 +487,8 @@ class World:
                 self.animals[i].nudge(v)
                 if hasattr(self.animals[i], "bump"):               # and how near the nearest skin is: a body is pressed off it
                     self.animals[i].bump(*self.met[i])
-            else:
-                self.animals[i].pos += v * DT
         for _, school in self.schools:
-            school.step(DT, self.animals, self.tick)
+            school.step(DT, self.animals, self.tick, self._skin)
 
     def event(self, name: str) -> bool:
         """`<species>_<what>`: the first free animal of that species does it now. False where this scene's cast has no such species (an event of

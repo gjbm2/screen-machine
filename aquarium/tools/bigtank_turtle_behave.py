@@ -9,7 +9,7 @@ from __future__ import annotations
 import numpy as np
 
 from aquarium.tools import bigtank_turtle as T
-from aquarium.tools.bigtank_behave import turn, wrap
+from aquarium.tools.bigtank_behave import ease, turn, wrap
 
 RING = (0.0, -5.6, 6.6, 2.6)                  # the rounds: middle x and z, half axes
 LIE = .128                                  # of the shell's length: its middle above the sand when it lies there
@@ -37,6 +37,13 @@ class Turtle:
         self.A = turn(yaw, 0, 0)
 
     dodge = 0.0
+    hardest, steepest, lag, ahead, steering = .36, .30, .9, None, (0.0, 0.0)      # as the mantas'
+    pace, dpace, dheld = 1.0, 0.0, 0.0
+
+    @property
+    def half(self):
+        return .75 * self.shell, .30 * self.shell, .70 * self.shell
+
     shift, back, ring = 0.0, 0.0, 1.0               # where its rounds lie just now: metres along the glass and away from it, and their size
 
     def break_off(self) -> bool:
@@ -160,6 +167,9 @@ class Turtle:
         want = self.think()
         still, calm = want["still"], want.get("calm", False)
         turnto = 0.0 if calm else np.clip(.95 * wrap(want["head"] - self.yaw), -want["w"], want["w"]) * (1 - .8 * still)
+        if self.ahead is not None and still < .5:
+            turnto, want["climb"] = self.ahead.steer(self, float(turnto), float(want["climb"]))
+        self.steering = (float(turnto), float(want["climb"]))
         self.w += (turnto - self.w) * dt / .9
         self.climb += (want["climb"] - self.climb) * dt / .9
         self.pitch += (self.climb - self.pitch) * dt / .9
@@ -168,15 +178,16 @@ class Turtle:
         self.yaw += self.w * dt
         # beats and glides: it starts and stops with the flipper level on its way back
         before = np.floor(self.phase - T.GLIDE_AT)
+        self.pace, self.dpace = ease(self.pace, self.dpace, 0.0 if self.gliding else 1.12 if self.climb > .25 else 1.0, .40, dt)
+        self.phase += dt / T.BEAT * max(self.pace, 0.0)
         if not self.gliding:
-            self.phase += dt / T.BEAT * (1.12 if self.climb > .25 else 1.0)
             if np.floor(self.phase - T.GLIDE_AT) > before:           # one beat done
                 self.beats -= 1
                 if want["glide"] or (want["glide"] is None and self.beats <= 0):
                     self.gliding, self.until = True, self.t + self.rng.uniform(4, 8)
         elif want["glide"] is False or (want["glide"] is None and (self.t > self.until or self.speed < .22)):
             self.gliding, self.beats = False, int(self.rng.integers(1, 4))
-        self.held += (float(self.gliding) - self.held) * dt / .45
+        self.held, self.dheld = ease(self.held, self.dheld, float(self.gliding), .40, dt)
         self.fold += (np.array(want["fold"]) - self.fold) * dt / .8
         lean = np.clip(self.w / .36, -1, 1) * .38                    # the outer flipper does more
         room = np.clip((self.pos[1] - self.floor - LIE * self.shell) / (.55 * self.shell) - .1, 0, 1)      # close to the sand it cannot beat its flippers fully

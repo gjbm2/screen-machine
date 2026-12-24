@@ -3,6 +3,7 @@ cut into, from the same outlines and the same middle line as the mesh and the sh
 from __future__ import annotations
 
 import numpy as np
+from numba import njit
 
 from aquarium.service.world import swim as W
 from aquarium.tools import bigtank_shark as F
@@ -14,9 +15,17 @@ HEAVY = {"sandtiger": 0.0, "blacktip": .025}       # weight in water as a share 
 SWING = {"sandtiger": .905, "blacktip": .984}        # the tail's swing as a share of the drawn one (bigtank_shark.AMP): what the measured swing needs
 DRAG = {"sandtiger": .008, "blacktip": .010}       # skin friction on the wetted area
 LEAST = {"sandtiger": 0.0, "blacktip": .5}         # the share of its cruise it never drops below: a reef shark swims to breathe and to stay up
-# The laps of a shark that must turn by bending: no tighter at their ends than about two body lengths (b squared over a: 5.1 m for the 2.3 m sand
-# tiger, 2.6 m for a 1.4 m blacktip). The path-moved sharks' ring (bigtank_shark_behave.RING) has 1.75 m ends: a hairpin for a sand tiger.
-LAPS = {"sandtiger": (0.0, -8.0, 7.0, 6.0), "blacktip": (0.0, -6.4, 7.4, 4.4)}
+# Nothing steers it round (owner, 24 Dec: no animal follows a path). It has a whim, a liking and its senses, and what it does comes of them:
+#   whim: a slow wandering of how much it would turn, leaning a little to the side its kind keeps for life (Tate 2013);
+#   likes: how near a wall it is content to swim, metres, drifting between bold and shy: a bold one follows the glass, a shy one leaves it;
+#   curious (the urge "pass"): for a while the glass itself draws it, wherever it is, and it lets go if something larger has the place.
+START = {"sandtiger": (0.0, -8.0, 6.0, 4.0), "blacktip": (0.0, -6.4, 6.4, 3.6)}      # where it is put down at the start, somewhere on this oval
+ROOM_X, ROOM_Z = (-10.5, 10.5), -15.0              # the tank's side walls and back wall, where the scene does not say (`tank.room`)
+WHIM, WHIM_S, HAND = .45, 9.0, .12                 # its whim: spread as a share of its hardest cruising turn, seconds it lasts, lean to its own side
+NEAR, NEAR_S = (.15, 2.4), 45.0                    # metres of water it likes beside it at a wall, from bold to shy; seconds a liking lasts
+CURIOUS_S = (18.0, 40.0)                           # seconds the glass holds its interest
+AHEAD = np.arange(1.0, 13.0, 1.0)                  # seconds ahead it can tell where a turn would bring it
+TURNS = np.linspace(-1, 1, 13)                     # the turns it weighs, as shares of its hardest
 BERTH = 1.0                                        # metres between skins at which a shark starts to get clear of another animal
 HOLD = .6                                          # seconds over which it takes up, and half that to drop, the way it gets clear
 CLEAR_FULL = 1.2                                   # the world's wish (m/s, 5 a metre of skin distance inside the berth) at which the lap is forgotten
@@ -107,64 +116,48 @@ class SwimShark(B.Shark):
     speed. Each step that becomes a turn, a speed and a climb for its motor; where it then is, is the water's answer (Water.step)."""
 
     in_water = True
+    steepest, lag, ahead, steering = STEEP, 1.0, None, (0.0, 0.0)      # what it can do about something in its way (bigtank_ahead.py)
+    idle, moods = "roam", ("pass",)                # a mood takes nothing from its giving way (World._urges)
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
+        self.do = self.idle
         self.want, self.amp, self.urge, self.clear, self.side = (0.0, self.base, 0.0), SWING[self.kind], np.zeros(3), np.zeros(3), 1.0
-        self.seen, self.count = (0.0, 0.0), int(self.slow[1] * 100) % LOOKS      # each shark looks about on steps of its own
+        self.count = int(self.slow[1] * 100) % LOOKS      # each shark looks about on steps of its own
         self.round = 0.0                           # the way round it has chosen for a big turn (+1, -1), or none
-        self.lap, self.most, self.met = LAPS[self.kind], self.k.speed / (TIGHTEST * self.k.metres), None
+        self.most, self.met = self.k.speed / (TIGHTEST * self.k.metres), None
+        self.hardest, self.half = SHARP * self.most, (.20 * self.bl, .18 * self.bl, .56 * self.bl)
+        self.room = (*ROOM_X, ROOM_Z)              # its Water says where the walls are
+        self.rng = np.random.default_rng([int(self.slow[0] * 1e6), 11])
+        self.whim, self.likes, self.chosen, self.until = 0.0, float(self.rng.uniform(*NEAR)), 0.0, 0.0
         self.bed, self.top = -1e9, 1e9             # the sand and the surface: its Water says where they are
-        self.enter = (-7.5, -3.5, self.lap[1] + .25 * self.lap[3])       # its laps are deeper: it turns in from further back and further upstream
 
     berth = BERTH                                  # metres of water between its skin and another's at which it starts to get clear (bigtank._apart)
 
-    def _away(self, others, dt):
-        """As its kind gives way to anything larger, but a body answers in a second or so and cannot stop. So it looks along both animals'
-        curving paths (each keeping its turn), starts with more water in hand, and would sooner pass over or under than round."""
-        self.count += 1
-        if self.count % LOOKS == 0:                                # ten times a second is plenty for what is seconds off
-            self.seen = self._look(others)
-        want, sink = self.seen
-        self.dodge += (clip(want, -.9, .9) - self.dodge) * dt / .6
-        self.sink += ((0.0 if self.managed else clip(sink, -1.2, 1.2)) - self.sink) * dt / 1.0
-
-    def _look(self, others):
-        """(aside, up or down): how hard it should give way, for what is on its way in the next LOOK seconds."""
-        want = sink = 0.0
-        t = np.arange(0.0, LOOK + .01, .5)
-        mine = _path(self.pos, self.yaw, self.pitch, self.speed, self.w, t)
-        for o in others:
-            if o is self or o.rank <= self.rank:
-                continue
-            fwd = -o.A[:, 2]
-            gap = _path(o.pos, float(np.arctan2(fwd[0], -fwd[2])), float(np.arcsin(clip(fwd[1], -1, 1))), o.speed, getattr(o, "w", 0.0), t) - mine
-            far = np.linalg.norm(gap, axis=1)
-            k = int(np.argmin(far))
-            room = .6 * o.span + .75 * self.span + WIDER
-            if far[k] < room:
-                push, near = 1 - far[k] / room, gap[k]
-                side = np.sign(near @ self.A[:, 0] or 1)
-                if o.do != getattr(o, "idle", o.do):                 # round one that is performing, only ever away from the glass
-                    side = np.sign(np.sin(self.yaw)) or 1
-                under = -np.sign(near[1] or 1)                       # over or under, whichever it already is: unless the sand or the air is
-                shut = under < 0 and self.pos[1] - self.bed < 1.2 or under > 0 and self.top - self.pos[1] < 1.2     # that way: then round it only
-                want -= side * (2.7 if shut else 1.8) * push
-                sink += 0.0 if shut else under * 2.4 * push
-        return want, sink
-
     def think(self, others=()):
-        """As its kind thinks, but a body cannot spin on the spot: it begins a pass along the glass only when it is already travelling that way,
-        and lets one go if it finds itself facing back."""
-        along = -self.sense * float(np.sin(self.yaw))
-        if self.do == "pass" and along < -.3:
-            self.do = "lap"
-        if self.do == "lap" and along < .2:
-            plan, self.plan = self.plan, ()
-            out = super().think(others)
-            self.plan = plan
-            return out
-        return super().think(others)
+        """(heading, height) it would have now. Nothing here knows a course: of the turns it could make, it takes the one nearest its whim that
+        keeps the water it likes between it and every wall."""
+        if self.do == "pass" and (self.t > self.until or self._taken(others)):
+            self.do = self.idle
+        if self.do == self.idle and self.plan and self.t >= self.plan[0][0]:
+            _, self.do, self.arg = self.plan.pop(0)
+            self.until = self.t + self.rng.uniform(*CURIOUS_S)
+        if self.count % LOOKS == 0:
+            dt = LOOKS / 60
+            self.whim += (HAND * self.sense - self.whim) * dt / WHIM_S + WHIM * np.sqrt(2 * dt / WHIM_S) * self.rng.standard_normal()
+            mid = sum(NEAR) / 2
+            self.likes = clip(self.likes + (mid - self.likes) * dt / NEAR_S + (NEAR[1] - NEAR[0]) / 3 * np.sqrt(2 * dt / NEAR_S) * self.rng.standard_normal(), *NEAR)
+            curious = self.do == "pass"
+            body = .24 * self.bl + .12                             # its flank and fin: no wish takes it nearer than that
+            self.chosen = float(_choose(self.pos[0], self.pos[2], self.yaw, self.speed, self.most, clip(self.whim, -1, 1), self.chosen, body + (0.0 if curious else self.likes),
+                                        body + .5 * self.bl + .5 * self.likes, 1.0 if curious else 0.0, np.asarray(self.room, float), AHEAD, TURNS))
+        height = self.arg if self.do == "pass" and self.pos[2] > -3.5 else self.level + (0.0 if self.managed else .25 * np.sin(self.t * .05 + self.slow[0]))
+        return self.yaw + self.chosen * self.most / .8, height
+
+    def _taken(self, others):
+        """Something larger has the place by the glass it is making for."""
+        return any(o is not self and o.rank > self.rank and o.pos[2] > -3.0 and abs(o.pos[0] - self.pos[0]) < .5 * (o.span + self.span) + 1.5
+                   and self.pos[2] > -5.0 for o in others)
 
     def nudge(self, v):
         """The world's last resort (two skins too near; `v` points away from the other's nearest skin): a wish to get clear, not a push."""
@@ -192,9 +185,9 @@ class SwimShark(B.Shark):
 
     def step(self, dt, others=()):
         self.t += dt
-        self._away(others, dt)
+        self.count += 1
         head, high = self.think(others)
-        head = wrap(head + self.dodge)
+        head = wrap(head)
         # the snout goes ahead: never point it further towards the glass than there is water for it
         most_in = np.arcsin(clip(.8 * (-self.pos[2] - .20 * self.bl - .14) / (.40 * self.bl), 0, 1))
         if -np.cos(head) > np.sin(most_in):
@@ -207,10 +200,12 @@ class SwimShark(B.Shark):
             self.round = float(-np.sign(swing) if abs(self.yaw + swing) > np.pi and tight else np.sign(swing))
         if self.round and np.sign(swing) != self.round:
             swing += self.round * 2 * np.pi
-        hurry = 1 + min(abs(self.dodge) / .9 + abs(self.sink) / 1.2, 1.0)          # giving way, it may turn and climb harder than it cruises
-        turn = float(clip(.8 * swing, -self.most * hurry, self.most * hurry))
-        high = float(clip(high + self.sink, self.bed + .25 * self.bl + .2, self.top - .25 * self.bl - .2))       # never a height in the sand or the air
-        climb = float(clip((high - self.pos[1]) * (.6 if self.managed else .35 * hurry), -.24 * hurry ** .5, .24 * hurry ** .5))
+        turn = float(clip(.8 * swing, -self.most, self.most))
+        high = float(clip(high, self.bed + .25 * self.bl + .2, self.top - .25 * self.bl - .2))       # never a height in the sand or the air
+        climb = float(clip((high - self.pos[1]) * (.6 if self.managed else .35), -.24, .24))
+        if self.ahead is not None:                                # what is coming: the least it must do about it, long before it is near
+            turn, climb = self.ahead.steer(self, turn, climb)
+        self.steering = (turn, climb)
         speed = self.base * (1 + .05 * np.sin(self.t * .31 + self.slow[1]) + .03 * np.sin(self.t * .83 + self.slow[2]))
         # something at its flank: it gets clear, and that comes before its lap. It holds the way it chose for about a second (the nearest point
         # of the other flips from side to side as it slides past: an animal does not dither), and may turn and climb harder than it cruises.
@@ -255,6 +250,28 @@ class SwimShark(B.Shark):
 
     def body(self, P):
         return F.swim(P, self.phase, self.amp, self.bend, self.k.wave) * self.bl @ self.A.T + self.pos
+
+
+@njit(cache=True)
+def _choose(x, z, yaw, speed, most, whim, last, glass, wall, curious, room, ahead, turns):
+    """The turn it takes, as a share of its hardest. For each it could make: where that brings it over the next seconds, how far that is into
+    the water it would keep to a wall (`glass`, `wall`: metres from its middle; the sooner, the worse), how far from its whim, and how much a
+    change of mind. `curious`: how strongly the glass draws it."""
+    best, take = 1e18, 0.0
+    for share in turns:
+        w, cost = share * most, .9 * (share - whim) ** 2 + .35 * (share - last) ** 2
+        for t in ahead:
+            if abs(w) < 1e-3:
+                px, pz = x + speed * np.sin(yaw) * t, z - speed * np.cos(yaw) * t
+            else:
+                px, pz = x + speed / w * (np.cos(yaw) - np.cos(yaw + w * t)), z + speed / w * (np.sin(yaw) - np.sin(yaw + w * t))
+            into = max(pz + glass, 0.0) + max(room[0] + wall - px, 0.0) + max(px - room[1] + wall, 0.0) + max(room[2] + wall - pz, 0.0)
+            cost += 3.0 * into * (1.5 - t / ahead[-1])
+            if curious > 0:
+                cost += curious * .035 * max(-glass - pz, 0.0)
+        if cost < best:
+            best, take = cost, share
+    return take
 
 
 def _path(pos, yaw, pitch, speed, w, t):
@@ -309,6 +326,8 @@ class Water:
         self.pressed = 0.0                         # for the checks: the hardest any wall pressed last step, newtons
         for s in order:
             s.bed, s.top = self.floor, self.surface
+            room = tank.get("room") or {}
+            s.room = (*room.get("x", ROOM_X), room.get("z", ROOM_Z))
         self.first = self.p.first
         self.flow = current(tank)
 
