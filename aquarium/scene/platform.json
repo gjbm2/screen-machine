@@ -1,0 +1,9 @@
+{
+ "about": "Not a scene for a TV: the small complete example of aquarium/handover/platform/scene-script.md. One tank (the left TV's), one small fish that hangs in the water, one stone. Read by aquarium/tools/platform_example.py and aquarium/unreal/Python/aq_platform.py. Lengths in metres; a tank's frame: the middle of the bottom edge of the glass, x to the viewer's right, y up, the water at z < 0.",
+ "eye": {"scale": 1.0, "eye_back": 1.5, "eye_drop": 0.065, "strength": 0.0},
+ "tanks": [{"name": "example", "screen": "south-screen",
+            "shell": {"depth": 0.60, "flow": -1, "ruffle": 0.045, "lamps": [{"above": 0.18, "z": -0.33}]},
+            "stone": {"at": [0.30, 0.10, -0.32], "size": 0.30, "yaw": 25}}],
+ "species": [{"id": 0, "name": "fish", "mesh": "/Game/Aquarium/Platform/SM_Platform_Fish", "count": 1, "capacity": 2, "wpo_cm": 4, "length": 0.12, "variants": 2,
+              "swing": [0.02, -0.08, 0.17], "wave": 1.05, "pivot": 0.40, "bend_full": 1.3}]
+}

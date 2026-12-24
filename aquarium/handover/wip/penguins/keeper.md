@@ -7,3 +7,6 @@ To correct in the next stage, the first one first:
 2. **The far birds afloat hold their wings straight out like blades and hardly move them** (clip, 11 to 12.5 s, top right). In the film a floating bird shifts a wing, paddles, and looks about.
 3. The feet hang on tubes with a gap at the body: for the shapes stage, not the motion.
 Then: use the shared bubbles for the dive (`aquarium/handover/platform/bubbles.md`, Ready), and the shared parts for the rest (`docs/AQUARIUM_PLATFORM.md`).
+
+## 24 Dec, 14:56, on Unreal's first picture of the pool's water (open_water_4p)
+The floor's net of light is excellent. **The water is too emerald:** the owner's words are "bright turquoise", so bluer than the phone film's green. Lay it beside the owner's picture of London's window (never on a card, never in the repo).

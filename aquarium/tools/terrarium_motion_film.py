@@ -2,7 +2,7 @@
 
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.terrarium_motion_film back 320          # the still layout, kept (slow: once a size)
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.terrarium_motion_film stills TRACE.npz OUT.jpg [width] [t,t,t] [screen,x0,y0,x1,y1]   # a few moments
-    aquarium/tools/builder_cpu.sh python -m aquarium.tools.terrarium_motion_film clip TRACE.npz OUT.mp4 [first] [seconds] [width]
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.terrarium_motion_film clip TRACE.npz OUT.mp4 [first] [seconds] [width] [every] [both|0|1] [x0,y0,x1,y1]
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.terrarium_motion_film sheet TRACE.npz OUT.jpg t,t,...(12) [screen] [x0,y0,x1,y1]   # ours under the film's
 TRACE.npz is terrarium_motion's (`python -m aquarium.tools.terrarium_motion trace TRACE.npz 60 clip`).
 
@@ -13,22 +13,28 @@ kind. A frame is then only the turtles: scene_film's rasteriser (`cover`) for ea
      it will look and a turtle half out shows the break at the line;
   3. below the water, from above through the surface (weak: from this low eye the surface is mostly mirror);
   4. its mirror image in the surface.
+The glass is the TV's own face (owner, 24 Dec): nothing stands in front of it.
 The surface itself moves: a few trains of fine ripples all the time, and rings from wherever a turtle breaks the surface (terrarium_motion
 gives the breaks; the rings travel at the speed of ripples of their length). It bends the mirror; it is drawn as a shift of the still mirror.
 """
 from __future__ import annotations
 
+import hashlib
+import json
+import os
 import sys
 from pathlib import Path
 
 import numpy as np
 
+from aquarium.service.world import terrarium_set as T
 from aquarium.tools import scene_film as F
 from aquarium.tools import terrarium_sketch as S
 
-BACK = "3"                                            # raise to throw the kept layouts away
+BACK = "4"                                            # raise to throw the kept layouts away
+SET = hashlib.sha1(json.dumps([S.SCENE["tanks"], S.SCENE["water_share"], S.SCENE["eye_back"], S.SCENE["eye_drop"]]).encode()).hexdigest()[:8]      # of the numbers that shape the still picture
 ROOMS = {"south-screen": S.SOUTH, "north-screen": S.NORTH}
-SS = 2
+SS = int(os.environ.get("SCENE_FILM_SS", "2"))        # drawn this many times finer than kept; 1 for a film to judge by
 
 
 def waterline(pane):
@@ -37,23 +43,24 @@ def waterline(pane):
 
 def still_animals(e, wl):
     """The animals that do not move in twenty seconds, as the sketch's solids: the boa's coil, the frogs."""
-    at = lambda u, h, d: np.array([u, wl + h, -d])                      # noqa: E731
+    at = lambda u, h, d: S.place(e, wl, u, h, d)                        # noqa: E731
     if e is S.SOUTH:
         return S._coil(at(-0.36, 0.36 + 0.036, 0.845), (1.34, -0.03, 0.50), 0.14, 0.032)
     return [S._ell(at(0.98, 0.19, 0.70), (0.022, 0.016, 0.018), S.ANIMAL), S._ell(at(0.72, 0.245, 0.36), (0.022, 0.016, 0.018), S.ANIMAL)]
 
 
-def back(screen, width=960):
-    """The still layout through one TV: the picture (linear grey) and what `terrarium_sketch.window` keeps of each pixel."""
+def back(screen, width=960, animals=True):
+    """The still layout through one TV: the picture (linear grey) and what `terrarium_sketch.window` keeps of each pixel. `animals`: with the boa and the frogs
+    lying still in it (the turtles' own films; the world's film draws them as they live)."""
     pane = S.panes()[screen]
     e = ROOMS[screen]
 
     def make():
         keep = {}
-        img, _ = S.window(e, pane, (width, width * 9 // 16), False, keep, still_animals(e, waterline(pane)))
+        img, _ = S.window(e, pane, (width, width * 9 // 16), False, keep, still_animals(e, waterline(pane)) if animals else ())
         keep.pop("waterline")
         return dict(keep, img=img)
-    return F.kept(f"terrarium-back{BACK}-{screen}-{width}", make, S.__file__), pane, e
+    return F.kept(f"terrarium-back{BACK}{'' if animals else 'e'}-{SET}-{screen}-{width}", make, S.__file__, T.__file__), pane, e
 
 
 
@@ -149,16 +156,20 @@ class Ripples:
 
 # ---------------------------------------------------------------------------------------------------------------- a frame
 
-ALBEDO = .82                                          # the turtles' grey: much lighter than the log (.33) and the sand (.40), so the moving thing reads in dim water
+ALBEDO = 1.25                                         # the turtles' grey at tone 1 (terrarium_motion gives each part its own: shell darkest, belly palest)
 
 
 class Scene:
     """One TV's still layout and how to lay moving turtles into it."""
 
-    def __init__(self, screen, width=960, ripples=None):
+    def __init__(self, screen, width=960, ripples=None, crop=None, animals=True):
+        """`crop` (x0, y0, x1, y1, shares of the TV's picture): only that part is drawn, at the size it has in a picture `width` wide."""
         self.screen, self.width = screen, width
-        self.b, self.pane, self.e = back(screen, width)
-        self.size = (width, width * 9 // 16)
+        self.b, self.pane, self.e = back(screen, width, animals)
+        self.full = (width, width * 9 // 16)
+        x0, y0, x1, y1 = (0, 0, *self.full) if crop is None else (2 * int(round(c * n / 2)) for c, n in zip(crop, self.full * 2))
+        self.at, self.size = (x0, y0), (x1 - x0, y1 - y0)
+        self.b = {k: v[y0:y1, x0:x1] if getattr(v, "shape", ())[:2] == (self.full[1], self.full[0]) else v for k, v in self.b.items()}
         self.wl = waterline(self.pane)
         self.room = list(ROOMS).index(screen)
         b = self.b
@@ -196,19 +207,20 @@ class Scene:
         return ALBEDO * out * np.where(wet, .62, 1.0)
 
     def picture(self, things, t):
-        """things: [(points in this enclosure (m, 3), faces)]. -> the picture as h x w bytes (grey)."""
+        """things: [(points in this enclosure (m, 3), faces, each face's grey)]. -> the picture as h x w bytes (grey)."""
         b, (w, h), wl = self.b, self.size, self.wl
         img, seen2 = self.water(t)
         if things:
-            P = np.concatenate([p for p, _ in things])
-            n0 = np.cumsum([0] + [len(p) for p, _ in things])
-            Fc = np.ascontiguousarray(np.concatenate([f + n for (_, f), n in zip(things, n0)]), np.int64)
+            P, tone = np.concatenate([p for p, _, _ in things]), np.concatenate([t_ for _, _, t_ in things])
+            n0 = np.cumsum([0] + [len(p) for p, _, _ in things])
+            Fc = np.ascontiguousarray(np.concatenate([f + n for (_, f, _), n in zip(things, n0)]), np.int64)
             N = F.normals(np.ascontiguousarray(P), Fc)
             big = self.up(img)
             kind, under, depth = self.big
             eye = self.pane["eye"]
             for how in ("surface", "mirror", "glass", "air"):
-                scr, dep = seen(P, self.pane, (w * SS, h * SS), how, wl)
+                scr, dep = seen(P, self.pane, (self.full[0] * SS, self.full[1] * SS), how, wl)
+                scr = scr - np.array(self.at) * SS
                 zb, ids, bary = np.zeros((h * SS, w * SS)), np.full((h * SS, w * SS), -1), np.empty((h * SS, w * SS, 2))
                 F.cover(np.ascontiguousarray(scr), np.ascontiguousarray(dep), Fc, 0, zb, ids, bary)
                 yy, xx = np.nonzero(ids >= 0)
@@ -223,7 +235,7 @@ class Scene:
                 view = (eye * (1, -1, 1) + (0, 2 * wl, 0) if how == "mirror" else eye) - at          # whatever the faces' winding: the side that is seen is lit
                 nn = np.where(((nn * view).sum(1) < 0)[:, None], -nn, nn)
                 wet = at[:, 1] < wl
-                col = self.light(at, nn, wet)
+                col = self.light(at, nn, wet) * tone[ids[yy, xx]]
                 far = -at[:, 2]
                 k, un, bd = kind[yy, xx], under[yy, xx], depth[yy, xx]
                 if how == "air":
@@ -253,17 +265,19 @@ def things_at(d, f, room):
     from aquarium.tools import terrarium_motion as M
     out = []
     for i in np.flatnonzero(d["room"] == room):
-        p, faces = M.mesh(float(d["L"][i]), d["foot"][f, i], d["az"][f, i], d["spread"][f, i], float(d["out"][f, i]), d["look"][f, i])
-        out.append((p @ d["R"][f, i].T + d["X"][f, i], faces))
+        p, faces, tone = M.mesh(float(d["L"][i]), d["foot"][f, i], d["az"][f, i], d["spread"][f, i], float(d["out"][f, i]), d["look"][f, i], d["R"][f, i][1])
+        out.append((p @ d["R"][f, i].T + d["X"][f, i], faces, tone))
     return out
 
 
-def scenes(d, width):
+def scenes(d, width, only=None, crop=None):
     out = []
     for room, screen in enumerate(ROOMS):
+        if only is not None and room != only:
+            continue
         r = Ripples(3 + room)
         r.breaks(d, room)
-        out.append(Scene(screen, width, r))
+        out.append(Scene(screen, width, r, crop))
     return out
 
 
@@ -273,29 +287,31 @@ def both(sc, d, f):
     return np.concatenate([s.picture(things_at(d, f, s.room), f / fps) for s in sc], 1)
 
 
-def clip(trace, out, first=0.0, seconds=20.0, width=960):
+def clip(trace, out, first=0.0, seconds=20.0, width=960, every=1, screen=None, crop=None):
+    """A film of the trace: both TVs side by side, or one (`screen` 0 left, 1 right), or a part of one (`crop` x0, y0, x1, y1, shares of its
+    picture, `width` is then the whole TV's). `every`: one state in so many (the trace keeps 30 a second)."""
     d = dict(np.load(trace))
-    sc = scenes(d, width)
+    sc = scenes(d, width) if screen is None else scenes(d, width, screen, crop)
     fps = int(d["fps"])
-    film = F.Film(out, (2 * width, width * 9 // 16), fps)
-    for f in range(int(round(first * fps)), int(round((first + seconds) * fps))):
-        pic = both(sc, d, f)
-        film.add(np.repeat(pic[..., None], 3, 2))
+    size = (sum(s.size[0] for s in sc), sc[0].size[1])
+    film = F.Film(out, size, fps / every)
+    for f in range(int(round(first * fps)), min(int(round((first + seconds) * fps)), len(d["X"])), every):
+        film.add(np.repeat(np.concatenate([s.picture(things_at(d, f, s.room), f / fps) for s in sc], 1)[..., None], 3, 2))
     film.close()
-    print("wrote", out)
+    print("wrote", out, size)
 
 
 def stills(trace, out, width=320, times=(0.0,), crop=None):
     """A few moments, one above the other (both TVs each), to look at before any film. `crop`: (screen index, x0, y0, x1, y1) as shares."""
     from PIL import Image, ImageDraw
     d = dict(np.load(trace))
-    sc = scenes(d, width)
+    sc = scenes(d, width, int(crop[0]) if crop else None)
     fps = int(d["fps"])
     rows = []
     for t in times:
         f = min(int(round(t * fps)), len(d["X"]) - 1)
         if crop:
-            s = sc[int(crop[0])]
+            s = sc[0]
             pic = s.picture(things_at(d, f, s.room), f / fps)
             hh, ww = pic.shape
             pic = pic[int(crop[2] * hh):int(crop[4] * hh), int(crop[1] * ww):int(crop[3] * ww)]
@@ -334,32 +350,39 @@ def film_frames(times, width=640):
     return out
 
 
+FILM_CROP = (.40, 0.0, 1.0, .60)                      # the part of the film's picture the climbers are in: its turtles then stand about as big as ours
+
+
 def sheet(trace, out, ours, film=FILM_12, screen=0, width=640, cols=4, crop=None, title=""):
     """The film's frames above ours at the same spacing in time: `film` and `ours` are seconds, one of ours for each of the film's.
+    `trace`: one trace, or two ("a.npz+b.npz": the film's first seven moments are one climb, its last five another; ours likewise).
     `crop` (x0, y0, x1, y1, shares of our TV's picture) frames ours as the film is framed."""
     from PIL import Image, ImageDraw, ImageFont
     font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 22)
-    d = dict(np.load(trace))
-    render = width if crop is None else int(round(width / (crop[2] - crop[0]) / 32)) * 32
-    sc = scenes(d, min(render, 960))[screen]
-    fps = int(d["fps"])
+    names = trace.split("+")
+    ds = [dict(np.load(n)) for n in names]
+    render = width if crop is None else 640 if SS == 1 else min(int(round(width / (crop[2] - crop[0]) / 32)) * 32, 1600)
+    scs = [scenes(d, render, screen, crop)[0] for d in ds]
     mine = []
-    for t in ours:
-        f = min(int(round(t * fps)), len(d["X"]) - 1)
+    for k, t in enumerate(ours):
+        w = 1 if len(ds) > 1 and k >= 7 else 0
+        d, sc, fps = ds[w], scs[w], int(ds[w]["fps"])
+        f = max(0, min(int(round(t * fps)), len(d["X"]) - 1))
         pic = sc.picture(things_at(d, f, sc.room), f / fps)
-        if crop is not None:
-            hh, ww = pic.shape
-            pic = pic[int(crop[1] * hh):int(crop[3] * hh), int(crop[0] * ww):int(crop[2] * ww)]
         im = Image.fromarray(pic).convert("RGB")
         mine.append(im.resize((width, round(width * im.height / im.width)), Image.LANCZOS))
-    theirs = film_frames(film, width)
+    theirs = []
+    for im in film_frames(film, 640):
+        w, h = im.size
+        im = im.crop((int(FILM_CROP[0] * w), int(FILM_CROP[1] * h), int(FILM_CROP[2] * w), int(FILM_CROP[3] * h)))
+        theirs.append(im.resize((width, round(width * im.height / im.width)), Image.LANCZOS))
     stamp = lambda t: f"{int(t // 60)}:{t % 60:04.1f}"      # noqa: E731
     lab, pad, head = 30, 4, 40
     rows = -(-len(film) // cols)
     hf, ho = theirs[0].height, mine[0].height
     page = Image.new("RGB", (cols * (width + pad) + pad, 2 * head + rows * (hf + ho + 2 * lab + 2 * pad)), (14, 14, 14))
     dr = ImageDraw.Draw(page)
-    dr.text((8, 6), title or "The film (above) and ours through the left TV (below), frame for frame at the same spacing in time", fill=(240, 240, 240), font=font)
+    dr.text((8, 6), title or "The film (above) and ours through the TV (below), moment for moment; the times are under each", fill=(240, 240, 240), font=font)
     y = head
     for name, frames, times, hh in (("film", theirs, film, hf), ("ours", mine, ours, ho)):
         for k, (im, t) in enumerate(zip(frames, times)):
@@ -380,7 +403,9 @@ if __name__ == "__main__":
             b, pane, e = back(s, int(a[1]) if len(a) > 1 else 960)
             print(s, b["img"].shape, "%.0f s" % (time.time() - t0), flush=True)
     elif len(a) >= 3 and a[0] == "clip":
-        clip(a[1], a[2], float(a[3]) if len(a) > 3 else 0.0, float(a[4]) if len(a) > 4 else 20.0, int(a[5]) if len(a) > 5 else 960)
+        num = lambda k, v: float(a[k]) if len(a) > k else v      # noqa: E731
+        clip(a[1], a[2], num(3, 0.0), num(4, 20.0), int(num(5, 960)), int(num(6, 1)), int(a[7]) if len(a) > 7 and a[7] != "both" else None,
+             [float(x) for x in a[8].split(",")] if len(a) > 8 else None)
     elif len(a) >= 3 and a[0] == "stills":
         stills(a[1], a[2], int(a[3]) if len(a) > 3 else 320, [float(x) for x in a[4].split(",")] if len(a) > 4 else (0.0,),
                [float(x) for x in a[5].split(",")] if len(a) > 5 else None)

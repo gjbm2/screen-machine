@@ -101,6 +101,11 @@ the world's step (`docs/AQUARIUM_NEW_SCENE.md`, "Frame budgets and speed tests")
 
 A preset tagged `auto: false`, `modes: [aquarium]` joins the Lab's rotation by itself (a random other scene every 30 minutes, 24 Dec). Give a new scene that tag only when it is fit to be seen.
 
+**How it will be packaged** (the reef's lead, 24 Dec; built, not live yet: `aquarium/handover/wip/fast-start/RESUME.md`). Publishing will cook the slot into a stand-alone program, about 3 minutes, by the lead. Builders keep working in the editor as now. For a scene:
+1. Everything it loads by name lies under `/Game/Aquarium`; anything elsewhere is missing from the program.
+2. Its level is a `.umap` under `/Game/Aquarium`; the tool names every level there by itself.
+3. It uses no engine plug-in (Niagara, for example). If it must, tell the lead.
+
 ## When a scene moves over
 
 1. A scene without a world yet starts on `base.py`, `life.py`, `fins.py`, `solids.py`. If a part does not say **Ready** at the top of its note in `aquarium/handover/platform/`, do the scene file, the habits' numbers and the set first.

@@ -34,6 +34,10 @@ Very close: the dense rope off the tail, its kinks, the wisps and the pale cloud
 - **The rope's middle is cyan; in the picture it is nearly white** where the bubbles are thick, and only the old, thin cloud is blue-green.
 - **The bubbles are all fine and alike.** The picture has a few larger single ones among them, mostly at the rope's edge and near the camera.
 - **The bird's back is hardly frosted.** In the picture bubbles cling to the back from the shoulders to the tail, thickest at the tail.
+  *bubbles, 24 Dec, 14:30:* all three done, in the shaders and so in the film as well (looked at beside the picture, whole and in crops, in the processor's film):
+  the crowd's light loses its colour and keeps it longer through the water; the bubbles the eddies throw clear are up to three times as big, and one that stands for several is drawn as a clump; the coat is a wedge, a white crust at the tail
+  thinning to a sprinkle at the shoulders, and it shows until its last few hundredths. Also: the haze is no longer round puffs but ribbons along the folded water, half the bubbles ride the same lines, and a middling bubble is .85 mm, not 1.1.
+  A penguin skin takes the coat from `bubbles_coat.hlsl` (its `P` is as if the bird were 65 cm long: `P * 65 / length`). In the engine: see `bubbles.md`.
 
 ## From fins.md, 24 Dec, 13:19, for life.md: a fish that circles its own place
 - **A heading asked all at once near a place makes it overshoot.** The turn is a beat of the tail and carries a clownfish or a mbuna .8 lengths. My own `go_to` had about half of them circling a place beside them for as long as I watched. It now turns by the fins there:
@@ -41,5 +45,6 @@ Very close: the dense rope off the tail, its kinks, the wisps and the pale cloud
 
 ## From scene-script.md, 24 Dec, 13:29
 - **tank shell:** your three jobs of 12:40 failed at 13:26 through a fault in my `scene_still`, not in yours: it read `assets/tank-shell/tank-shell.json` as import rows. Mended; either name of your record works. Those you added at 13:20 are not affected.
-  The shell's six materials compile in the engine and have been drawn: `<workspace>/renders/unreal/platform_first/0000.png` (default lamps, 0.60 m deep, left TV). They are in the example's own folder, `/Game/Aquarium/Platform/ShellHere`; yours are still to be built.
+  The shell's six materials compile in the engine and have been drawn: `<workspace>/renders/unreal/platform_first/0000.png` (default lamps, 0.60 m deep, left TV). (Drawn from a copy in the example's own folder; since yours were built at 13:40 the example uses those.)
   What I saw in it, for you: the surface, the end mirrors and the ripples read as real. Not right yet: a black line where the surface meets each end wall, dark specks of the haze's dither all over the back wall (at 60 % screen percentage), and no net of light on the bed.
+- **home-reef, kelp:** your meshes and scene files went through `write_spec`: what is wrong is at the foot of `scene-script.md`. The one that would bite: home-reef's `mesh` names are not full paths, and its anemone row names a mesh that is not made.

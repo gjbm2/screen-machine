@@ -1,6 +1,8 @@
 # Terrarium: what we are making (Run 1, 24 Dec 2026)
 
-> **CORRECTED BY THE OWNER, 24 Dec, 09:25: the screen IS the front glass of the tank.** "We shouldn't show a PICTURE OF A TANK, the face of the screen should BE the front face of the tank." The front pane is the TV's whole picture, 1.65 x 0.93 m, edge to edge. No rim, hood, lamp in view, stand, shelf, room wall or drawn glass edge. **And it is seen by somebody standing in front of the screen, not from the room's centre (09:35):** `panes.panes(scale=1.0, eye_back=1.5, eye_drop=0.065, strength=0.0)`, so both end walls show alike. The container shows from inside: both end walls, back corners, bed, the surface from below. Everything below about a tank smaller than the screen (1.56 x 0.72 m, its lamp, rim, waterline above the glass, shelf, lit wall, and the measured shares) is out of date: the next builder of this view rewrites it.
+> **The owner, 24 Dec, 09:25 and 09:35: the screen IS the front glass of the tank, seen by somebody standing in front of that screen.** The
+> front pane is the TV's whole picture, edge to edge; nothing in front of it or around it is drawn. This note was put right at 10:00 (Run 2, stage "motion"): "What the TV is",
+> the layout, the shell's needs and the choices below are the new tank's. The film, the animals and their habits stand as they were.
 
 Written by the Run 1 builder for `terrarium`, 03:25 to 05:00. Nothing here has been in Unreal. Nothing moves yet.
 What I saw with my own eyes is marked **seen**. Numbers from the research note are marked **note**; they are not checked.
@@ -44,12 +46,13 @@ Twelve frames of 1 and 3, with times: `<workspace>/assets/terrarium/references/f
 
 ## What I saw
 
-**What the TV is.** The glass front of a zoo enclosure that is bigger than the glass, at life size. You look in at an angle from the middle of
-the room, into the enclosure's far corner. The pool stands against the glass, so the bottom third shows the water in section, and its surface is seen from a little above.
+**What the TV is.** The front glass of a zoo's river tank, life size: 1.65 m wide, 0.93 m high, 0.95 m deep, the picture's edges the tank's edges.
+You stand in front of it. Both end walls run back from the picture's sides, the mesh lid along the top, the bed meets the glass at the bottom. The pool is
+the bottom 30 %, seen in section through the glass; your eye is 12 cm above the water, so its surface is a low bright band.
 
 **What must be seen in the first ten seconds**
-1. The box: a plain side wall meeting the back wall in a corner, and a lamp hood and a pipe hanging in at the top.
-2. The waterline: one line across the glass a third of the way up, the pool in section below it, its surface above it with the bank mirrored in it.
+1. The box: an end wall at each side meeting the back wall in a corner, and the mesh lid with the lamps' light in it along the top.
+2. The waterline: one line across the glass a little under a third of the way up, the pool in section below it, its surface above it with the bank mirrored in it.
 3. A log coming up out of the water through that line.
 4. A turtle on the log, quite still, neck out.
 5. Something that moves: the mirror on the water trembling, fish below.
@@ -97,54 +100,45 @@ In `<workspace>/assets/terrarium/references/`, each with its sources list (title
 
 ## The layout
 
-Tool: `aquarium/tools/terrarium_sketch.py`. It draws both enclosures as grey solids through the real panes and prints the shares. The numbers below are its constants.
+Tool: `aquarium/tools/terrarium_sketch.py`. It draws both tanks as grey solids through the real panes and prints the shares. The numbers below are its constants.
 The picture: `<workspace>/renders/terrarium_sketch.jpg`.
 
-**The windows** come from `views.windows()` at scale 1.0. Each pane is 1.65 x 0.93 m. The eye is the room's own point, 2.50 m back.
-From side to side it stands 0.91 m (left TV) and 1.08 m (right TV) towards the room's middle, so each TV looks into its far corner.
-
-**The enclosure is a zoo window, not a small tank.** It is bigger than the glass, and its walls show because the eye looks in at an angle. The glass stands 5 cm behind the pane in a dark return.
+**The windows** are `aquarium/service/panes.py`'s, given this view's eye, which is written once at the top of the sketch tool (`EYE_BACK, EYE_DROP, EYE_STRENGTH` = 1.5, 0.065, 0.0) until
+`aquarium/scene/terrarium.json` exists: 1.5 m in front of the middle of each glass, at a standing eye's 1.6 m. The same for both TVs.
 
 | | Left TV (south): boa and turtles | Right TV (north): turtles, fish, frogs |
 |---|---|---|
-| Width at the glass, at the back | 1.82 m, 2.22 m (the far wall splays out) | 1.82 m, 2.26 m |
-| Depth, height inside | 1.45 m, about 1.4 m | 1.60 m, about 1.45 m |
-| Waterline | 0.31 m above the pane's bottom edge, 1.51 m above the room's floor: the bottom third | the same |
-| Pool | to 0.46 m deep. A cove running back 1.1 to 1.3 m on the left; the bank comes forward to the glass on the right and is cut by it | to 0.50 m deep. The whole width at the glass; a sand beach comes forward on the right to 0.5 m from the glass |
-| The way out of the water | a log 19 cm thick, side-on to the glass, down from the bank through the waterline at 19 degrees | the beach, and a limb fallen from it into the water |
-| Above | the boa's level branch, 0.35 m over the water, from the far corner across the cove | a stump with an arching root standing in the pool; a rock shelf on the far wall |
-| Lamp | a hood in view at the top, over the log | a hood in view at the top, over the beach |
+| Inside | 1.65 x 0.93 m at the glass, 0.95 m deep, straight walls | the same |
+| Waterline | 30 % of the picture's height from its bottom: 0.28 m above the edge. (At a third, the standing eye is 9 cm above the water and the surface is a line; here it is 12 cm) | the same |
+| Pool | 0.255 m deep at the glass, the bed 2.5 cm above the picture's edge. A cove at the back left; the bank comes forward to the glass on the right | the whole width of the glass; a sand beach comes forward on the right |
+| The way out of the water | a log 28 cm thick, side-on to the glass and nearly level (8 degrees), down from the bank on the right. At its low end, 9 cm out of the water, it finishes in a crosswise root butt, the rounded lip of the film, on two root prongs that slope down into the pool a turtle's hind feet apart. All three are needed: on a round-ended pole the turtle rolls off, and without the prongs its hind feet have nothing to push on | a sand beach, a plain slope of 25 degrees into the water with no cut bank, with 30 cm of clear flat sand at its top; a limb lies along its back |
+| Above | the boa's level branch across the cove | a stump with an arching root standing in the pool; rock at the right |
+| Lamps | above the lid, never in view; their light in the mesh | the same |
 
-**Measured shares of the picture** (640 x 360, with stand-ins for the animals)
+What each TV sees (640 x 360, stand-in animals in place, 24 Dec 14:05; shares of the picture):
 
-| | Left TV | Right TV |
+| | Left TV (south) | Right TV (north) |
 |---|---|---|
-| Walls | 28.6 % | 29.6 % |
-| Floor and bank | 26.5 % (13.1 under water; 8.0 is the bank cut by the glass) | 24.8 % (19.9 under water) |
-| Set: wood, rock, plants | 25.3 % (6.7 under water) | 23.7 % (6.1 under water) |
-| Water surface, from above | 5.1 %; the band is up to 10.3 % of the height | 6.7 %; up to 10.0 % |
-| Open water (water right through to a wall) | 2.2 % | 0.2 % |
-| Rim: return, lamp, pipe | 6.2 % | 6.4 % |
-| Animals | 6.1 % | 8.6 % |
-| Everything below the waterline | 23.8 % | 31.7 % |
-| Seen through more than 0.5 m of water | 12.4 % | 19.8 % |
-
-**My judgement, by eye, of the grey picture.** Both windows read as a box with a pool. The pool has a far edge that is not parallel to the glass, a mirror, and depth below.
-It is not a flat strip in grey. Whether it holds in Unreal is the first test's question.
-Faults I left: the far wall is about a fifth of each picture and still fairly bare. The stand-in turtle on the ramp sits on the water, not half in it. "Open water" is small because the floor rises to the bank: most of what is seen through the water is floor.
-
-**The eye's height decides the pool.** From the room's own eye, 9 cm above the water, the surface was 1.4 % and 1.8 % of the picture: a bright line (measured in the first run).
-Raised 0.20 m, to 0.29 m above the water, it is 5.1 % and 6.7 %. Rings and mirror images need that. I took the raised eye.
+| The eye | straight in front, 1.50 m back, 0.12 m above the water | the same |
+| Walls | 25.9 % | 31.9 % |
+| Ground (of it under water) | 23.4 % (12.1) | 25.3 % (19.7) |
+| Wood, rock, plants | 23.0 % | 15.5 % |
+| The pool's surface | 1.9 %, a band up to 5.0 % of the height | 3.1 %, up to 4.7 % |
+| Open water | 3.0 % | 2.6 % |
+| Animals | 5.8 % | 4.1 % |
+| All that is under water | 21.2 % | 25.9 % |
+| Seen through more than 0.5 m of water | 3.1 % | 3.8 % |
+| Bank cut by the glass | 8.8 % | 4.1 % |
 
 ## What this view needs from the shared work
 
 **The tank shell, with air above water**
 - A glass with a waterline on it: a thin bright line over a thin dark one, and a stain along the walls at the same height.
-- Plain walls with a corner and seams, a lamp hood and a pipe in view. No lit wall around a small tank: this enclosure is bigger than the pane.
+- Both end walls from the picture's edges to the back corners, plain, with seams; a mesh lid seen from below with the lamps' light coming through it. No lamp, hood, pipe, rim or stand in view.
 - The pool's surface seen from above: a half mirror of the bank, with dark water showing through.
 - Everything below the waterline drawn squashed towards the glass by 1/1.36 (`gaps-and-answers.md`, section 2): walls, log and animals alike. A thing that crosses the line shows a break.
 - One small ripple field for the pool: it bends the mirror, moves the line on the glass, and carries rings from drips and turtles.
-- In the scene's record: scale 1.0, the eye's distance, and the eye's height (0.20 m above the room's own). Each screen's enclosure needs its own place in the world.
+- In the scene's record: scale 1.0, `eye_back` 1.5, `eye_drop` 0.065, and an eye straight in front of each glass (`strength` 0). Each screen's tank needs its own place in the world.
 - Lamps that can be set (place, colour, brightness). A wetness number for anything that has been in the water.
 
 **For each instance, beyond position, attitude, stroke phase and strength**
@@ -159,20 +153,17 @@ Raised 0.20 m, to 0.29 m above the water, it is 5.1 % and 6.7 %. Rings and mirro
 
 | Choice | Took | The other, kept cheap |
 |---|---|---|
-| How high the eye is | 0.20 m above the room's own point: the pool's surface is 5 to 7 % of the picture | the room's own: the surface is a bright line, under 2 %. `--raise 0` |
-| The eye from the side | the room's: each TV looks into its far corner; about a fifth of the picture is the far wall, the near wall is not seen | straight on: by sum, about 13 % of the other wall instead and a sliver of the far one. `--strength 0` |
-| Zoo window or small tank | a zoo window: the enclosure is bigger than the glass | a tank smaller than the TV (1.56 x 0.72 m) with its frame and a lit wall round it. Not drawn; it is a change of constants |
 | Fish in the boa's pool | a dozen tetras, so its water is never dead | none, as the brief's line has it |
+| The waterline | 30 % of the picture's height, so that a standing eye sees the pool's surface as a band | a third, the brief's word: the surface is thinner |
 | The film | a wild lake, for the climb; the species and the set from the clip and photographs above | wait for an exhibit film with a haul-out in view: none found among the 21 looked at |
 | Boa with river turtles | kept, as the brief has it | not documented in any zoo (the research note) |
 | The boa's clock | not decided; it matters when the world is built | shift the enclosure's dusk into the owner's evening, so the boa is awake when watched |
 
-## Next: Run 2
+## Next
 
-1. **The roughest model of the climb, one file.** A stiff box on the ramp at the waterline: neck first, a heave, a rest, a heave, the tip over the edge, then stillness. Weightless below the line, heavy above it. Grey, in this layout, through the left TV.
-2. Lay its frames out beside the film's twelve. If the kind of motion is wrong, change the model, not its numbers.
-3. The same box sliding in: under a second, with rings.
-4. A moving surface: fine ripples all the time, so the mirror trembles. The film says the water carries the picture while the turtles sit.
-5. **A 20-second grey clip through both windows:** one climb in the left TV, one walk out onto the beach in the right, fish below, the boa still. Card 2.
-6. Only after that: the turtle's shape and skin from the photographs, the scene file of habits, the count of what each TV sees.
-7. Before any render, make the sketch tool cheaper or cache it: 640 pixels a window cost 20 minutes on the loaded PC tonight.
+The climb works in grey: `aquarium/handover/wip/terrarium/motion.md` (the model, the commands, six rounds beside the film, what is still wrong, what to do first).
+
+1. The slide back into the water: under a second, with rings. Not begun: today a turtle that lies down stays down.
+2. The scene file (`aquarium/scene/terrarium.json`), with the eye written once in it, and the world module, from `terrarium_motion.py`.
+3. The turtle's shape and skin from the photographs.
+4. The count of what each TV sees, over hours, once the habits run.
