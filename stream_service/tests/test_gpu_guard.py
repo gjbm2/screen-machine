@@ -872,8 +872,8 @@ def test_guard_pairs_each_calls_cpu_and_real_gpu_span():
 
 def test_a_first_call_stalled_on_the_host_is_a_cold_start_not_a_hang():
     """7c, 22 Oct: staff_roll's first frame in a cold in-process preview read 6229 ms of span, all of it the host's
-    submit (the GPU idle between the events).  A first call like that is kept; a GPU-bound one, or a later host-bound
-    one, still stops."""
+    submit (the GPU idle between the events).  A call like that is kept, whenever it comes (24 Dec: the PC swapping
+    stopped the fire three times); a GPU-bound one, or a second host-bound one in a row, still stops."""
     import time as _time
 
     class HostStall(Heavy):
@@ -883,11 +883,11 @@ def test_a_first_call_stalled_on_the_host_is_a_cold_start_not_a_hang():
             self.renders += 1
             args[-1][...] = self.value
 
-    for plugin, stops in (("host", (False, True)), ("gpu", (True,))):
+    for plugin, stops in (("host", (False, True)), ("gpu", (True,)), ("now and then", (False,) * 5)):
         gpu = FakeGpu()
         timer = timer_for(gpu)
         timer.mon.frame_ms = 40.0                                    # a short "hang" so the test sleeps briefly
-        src = HostStall(gpu, 60.0) if plugin == "host" else Heavy(gpu, 60.0)
+        src = Heavy(gpu, 60.0) if plugin == "gpu" else HostStall(gpu, 60.0 if plugin == "host" else [60.0, 1.0] * 3)
         layer = SourceLayer(src, 0.0)
         for i, want in enumerate(stops):
             fc = FrameCtx(i, FPS, Pool(), timer=timer)

@@ -210,6 +210,7 @@ class Controller:
         self.floor = False                         # overloaded with no step left
         self.load: Optional[dict] = None
         self.downs = self.ups = self.failed_ups = 0
+        self.own_div = 1                           # the scene's own rate_div at the last decision
         self.room: tuple = ()                      # the room's floor: steps its other screens took (set_room)
         self.room_why: Optional[str] = None        # ... in words ("in step with south-screen (GPU busy)")
 
@@ -245,8 +246,14 @@ class Controller:
             self.frozen, self.window_from, self.ok_since, self.over_since = True, now, None, None
             return None
         if self.frozen:                           # just opened: a whole second from here before anything
+            self.own_div = ctx.own_div
             self.frozen, self.window_from, self.ok_since, self.over_since = False, now, None, None
             return None
+        if ctx.own_div != self.own_div:           # the scene changed its own rate: judge it by a second at that rate
+            slower, self.own_div = ctx.own_div > self.own_div, ctx.own_div
+            if slower:                            # (24 Dec: both halved within 0.2 s of each other, 60 -> 15 fps)
+                self.window_from, self.over_since = now, None
+                return None
         if self.window_from is not None and now - self.window_from < DECIDE_S - EPS:
             return None
         mid = now - DECIDE_S / 2

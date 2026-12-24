@@ -195,6 +195,18 @@ def test_a_busy_pc_holding_up_a_few_slots_is_not_the_scenes_cost():
     assert r.c.decide(stalled(r.t - 1.0, 6.0, 12.0, 10, 120.0), r.ctx, r.t, 1000.0 / 60).step == "scene_rate"
 
 
+def test_a_scene_that_has_just_halved_its_own_rate_is_not_halved_again():
+    """24 Dec: another program took a third of the P4000 for a moment; the fire went to every 2nd frame and, 0.2 s
+    later, the stream to 30 fps on the second before: 15 new frames a second."""
+    r = Run()
+    r.ctx.own_div = 2
+    assert r.tick(20.0) is None                                               # that second was at the old rate
+    assert r.tick(20.0, held_every=2) is None and r.c.steps == []             # it fits now
+    for _ in range(6):                                                        # and if it does not, it steps as ever
+        r.tick(40.0)
+    assert r.c.steps == ["fps"]
+
+
 def test_steps_up_after_5_s_each_once_the_load_is_gone():
     r = Run()
     for _ in range(4):
