@@ -7,8 +7,9 @@ and now sessions on other scenes (`docs/AQUARIUM_NEW_SCENE.md`), work at once in
 encodes devtest-r and carries the build session (owner, 23 Dec: a card for each screen), so a heavy job on either shows. The 4060 has under 1 GB of memory free: textures and meshes that go live must not grow it.
 - Never restart or stop: the aquarium service, stream, room, Flask. Never run `aquarium.tools.publish`: send the lead the names of your files and folders (`publish --only`). Never change a screen or a mode. The lead does those (session "Acquarium core devtest deployment"). The service runs the working tree, also when it comes back after a crash: work in a scratch copy, and copy in only what runs and passes.
 - Never use the RTX 4060 (nvidia-smi 0, Unreal adapter 0, CUDA 0). GPU work goes on the **P4000** (Unreal adapter 1, `CUDA_VISIBLE_DEVICES=1`).
-- **Processor: start everything heavy through `aquarium/tools/builder_cpu.sh <command>`**, scripts of your helpers included; never by `taskset`, `nice` or `chrt` yourself. It gives a slot on cores 14-19, and **it pauses the job
-  while anybody watches an aquarium**, and starts none (24 Dec: the owner's reef took 47 s to start and ran at 36 frames a second, because builders' jobs had filled the processor).
+- **Processor: start everything heavy through `aquarium/tools/builder_cpu.sh <command>`**, scripts of your helpers included; never by `taskset`, `nice` or `chrt` yourself. It gives a slot on cores 14-19. **While anybody watches an aquarium two jobs in the
+  whole machine go on** (one of slot 7, one of all the others), and those pause for 15 s whenever the live animals' steps come late; the rest wait. So keep each job short, and let the one that answers the
+  owner go first. (24 Dec: the owner's reef took 47 s to start and ran at 36 frames a second, because builders' jobs had filled the processor.)
   - `nice` and SCHED_IDLE in WSL do not make way for Windows programs: Windows sees all of WSL as one busy program, and Unreal is a Windows program.
   - Whether there is room for more is measured on Windows, not in WSL: `Get-Counter '\Hyper-V Hypervisor Logical Processor(_Total)\% Total Run Time'`. The live world has to finish a step every 16.7 ms.
 - Before a render or other GPU job: `curl -s 127.0.0.1:8702/api/state`. If a session is live on north-screen or south-screen, don't start it; do code instead.
