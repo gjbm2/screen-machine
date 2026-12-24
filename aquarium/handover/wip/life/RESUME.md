@@ -1,22 +1,24 @@
 # Reef life: animals that live with the corals. Where it stands
 
-Nothing of this is live or in `aquarium/service/`; the lead lands it. Working copy: `/tmp/claude-1000/s/275215689325/scratchpad/life2` (`treeH` = HEAD 709db46b1 + 1 to 3; `tree456H` = that + 4 to 6;
-`baseH` = HEAD alone; `new` = a copy of the published scene). `save.sh` there copies the state into this folder; `tools/go.sh <tree> ...` runs Python in one.
+Nothing of this is live or in `aquarium/service/`; the lead lands it. What and why: `reef-life-draft.md` (becomes `aquarium/handover/reef-life.md`).
 
-## Behaviours 1 to 3: lay them into a tree
-`features.py` -> `service/world/`, `test_features.py` -> `service/tests/`, `patch -p1 < one_to_three.patch` (brain.py, sim.py, programme.py: a few lines each).
+**One patch, all six behaviours: `reef-life.patch`**, against the main tree with the big schools in it (24 Dec, 02:08): `patch -p1 < aquarium/handover/wip/life/reef-life.patch`.
+New: `world/features.py`, `tests/test_features.py`, `tests/test_features_more.py`; a few lines each in brain.py, programme.py, sim.py. No compiled loops in it.
 
-What and why: `reef-life-draft.md`. Nothing is timed for the viewer: a colony goes in for a hunter it can see and that comes nearer than it likes; no limit across colonies.
+Working copy: `/tmp/claude-1000/s/275215689325/scratchpad/life2` (`baseS` = the main tree at 02:08; `treeSM` = that + this patch; `new` = the published scene). `save.sh` there writes the patch and tools here;
+`tools/go.sh <tree> ...` runs Python in one.
 
 ## Done / next
-Running since 01:45 in the working copy, on HEAD 709db46b1: `laneA2.sh` (feature tests to `tf.txt`, then world, night, anemone tests to `tw_tree.txt`), `laneB2.sh` (drops: `out_drops_*`; before/after: `me_old*`, `me_new*`; tests of 4 to 6: `tf456.txt`).
-- [x] clips of both windows watched (`clips/left_123.mp4`, `clips/right_123.mp4`, before the humbugs moved out of an anemone): drop, coming out, grazing, the grouper's look, the snappers all looked right
-- [x] fixed on the way: a colony that lived in an anemone; a cloud with no free place, which stopped the world (seed 2)
-- [x] step cost on the new reef, side by side: 3.19 ms before, 3.08 after (quickest quarter), 10.6 and 10.3 at the 99th percentile. The two speed checks in test_world fail here on a busy machine, also on the reef without corals, where this does nothing
-- [x] 20 seeds start cleanly: every cloud has a coral and at least 3 free places, both windows have some
-- [ ] last full run of the tests on the final version, before/after numbers, a last clip, 4 to 6
+Running since 02:12: `laneT.sh` (feature tests `t_feat.txt`, loops reached `t_loops.txt`, world + night + anemones `t_world.txt`), `laneU.sh` (world + night + anemones without the patch, `t_world_base.txt`).
+- [x] the windows are out of everything an animal decides (owner, 24 Dec: no animal knows where the TVs are): mouthfuls, the grouper's look-out, the corals that angelfish go round.
+  Which coral a group *lives* at is still chosen, at the start, among those a window shows, as brain.py does for all residents. For the lead to judge
+- [x] behaviours 4 to 6 had lost two functions (a crash at the first snapper): put back
+- [ ] tests on the patched tree; drops and before/after numbers again; step time before and after; clips
 - [x] list of possible new animals: `new-animals.md`
 
+Before the big schools came in, 1 to 3 on HEAD 709db46b1 (superseded, kept for comparison): 8 drops in 10 passes, the shark in the picture at each; world, night, anemone tests 37 passed, 3 failed: the two speed checks
+(PC at load 16) and `test_a_fright_sends_the_shoal_into_the_coral_and_it_comes_back_slowly`, which failed on that HEAD without this too, to the same digit.
+
 ## Found on the way
-- **Trevally never come**, on the old reef or the new, without any of this: 0 of 25 calls (`tools/visits.py`). `streams.open_water` looks for room to circle at x -1.3 to 1.6, which the two windows do not show. For the schools builder.
-- The shark's route comes through in 1 draw of 7 on the new reef (5 of 8 on the old); an event has 12 draws and tries again 5 to 30 s later, so it is only a little late.
+- Trevally never came on either reef, and the shark seldom; the big schools patch mends both.
+
