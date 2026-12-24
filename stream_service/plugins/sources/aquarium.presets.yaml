@@ -17,12 +17,13 @@ aquarium-reef:
     modes: [aquarium]
 
 # The big tank (aquarium/handover/big-tank.md): manta rays, sharks and a turtle, life size, in a zoo's ocean tank. It sets no light of its own
-# from here, so its one setting is where you stand. It is one of the Aquarium mode's choices (seen on both Lab screens, 24 Dec).
+# from here, so its settings are how deep the tank is and where you stand. It is one of the Aquarium mode's choices (seen on both Lab screens, 24 Dec).
 aquarium-big-tank:
   label: Aquarium, big tank
   source: aquarium
-  params: {exhibit: big-tank}
+  params: {exhibit: big-tank, viewpoint: 0.0}
   settings:
+    tank_size: {label: Depth of the tank, min: 0.0, max: 1.0, default: 0.5, ends: [Shallower, Deeper]}
     viewpoint: {ends: [At the screen, Middle of the room]}
   tags:
     auto: false
