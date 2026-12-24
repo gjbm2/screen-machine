@@ -117,6 +117,8 @@ def paint(name, k=1):
     c = WEB * g[..., None] * (1 + (MARK - 1) * (mark * (.80 if name in MIDDLE else 1))[..., None])
     c = c * (.66 + .46 * ray)[..., None]
     c = c * (1 + np.array([.04, .04, -.22]) * step(.50, 1.05, u + .16 * mid)[..., None])      # yellower toward the edge
+    if name not in MIDDLE:                                               # its fleshy root is skin, brown: at the web's dark it was a black patch in the body's shade
+        c = c + (.38 * ROOT * (1 + .30 * mid + .20 * small)[..., None] - c) * step(.30, .04, u + .08 * push)[..., None]
     if name in MIDDLE:
         c = c + (ROOT * (1 + .30 * mid + .20 * small)[..., None] - c) * step(.30, .02, u + .06 * push)[..., None]
     # the relief, metres: the rays, low bumps along them (they are jointed), the web's own creases

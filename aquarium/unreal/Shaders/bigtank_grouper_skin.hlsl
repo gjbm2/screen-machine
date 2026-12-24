@@ -84,8 +84,10 @@ if (fin > 0.5) {
 	float2 ux = ddx(UV), uy = ddy(UV), up = slope * Detail.z * @BT_GR_FINPER@ * metres;
 	float det = dot(px3, r1);
 	float3 lean = (r1 * dot(up, ux) + r2 * dot(up, uy)) * (det < 0.0 ? -1.0 : 1.0) / max(abs(det), 1e-7);
-	bool torn = max(dot(ux, ux), dot(uy, uy)) > 64.0 * even * even;
-	n -= torn ? float3(0, 0, 0) : lean / max(length(lean) / 1.2, 1.0);
+	// (24 Dec, the first still: at the rim a point's neighbour can be the fin's other face, which has the same place on the sheet: white specks. The
+	// step from it does not lie in this face; and no slope is steeper than the map's own, but for the fan's stretch)
+	bool torn = max(dot(ux, ux), dot(uy, uy)) > 64.0 * even * even || abs(det) < 0.8 * length(cross(px3, py3));
+	n -= torn ? float3(0, 0, 0) : lean / max(length(lean) / (1.7 * length(slope) * Detail.z + 0.02), 1.0);
 } else {
 	slope *= 1.0 - plain;
 	n -= V2 / metres * slope.x + V1 * slope.y;

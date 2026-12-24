@@ -38,10 +38,16 @@ FIN_CHORD = np.array([.085, .125, .130])       # how wide the blade is there, bo
 FIN_LONG = G.PECT["long"] * .85                # the fan's mean reach
 FIN_DRAG, FIN_MASS, FIN_LIFT = 2.2, .6, 1.5    # a plate swung broadside (more than a steady plate's 1.2: it meets its own wake); the water it carries, as a share of an endless strip's; its lift slope (a low fan)
 SCULL_HZ = (.50, .75)                          # sculling beats a second: idling, and what full work adds
-TAKE_UP = .25                                  # seconds over which the fins take up a new stroke
+TAKE_UP = .35                                  # seconds over which the fins take up a new stroke
+EASE, WISH = .20, .80                          # seconds: the spine's own inertia (swim.Motor.ease), and how whatever it wants comes and goes: a turn, a
+#                                                climb, a drift ahead or back. None is ever set, or run at a rate that starts and stops dead: it is moved by
+#                                                an acceleration that itself begins and ends smoothly (owner, 24 Dec). WISH is twice a shark's: slow and heavy.
+#                                                EASE is no more than this on purpose: at .55 the two together made it hunt left and right as it travelled
+LEAD, AHEAD = 2.0, 3.0                         # seconds ahead that it feels its own turn, on the spot and travelling: it begins to stop before it is there, or it would swing past
+SETTLE, STEER = .35, .30                       # radians a second it turns at for each radian still to go, on the spot and travelling
 SWITCH = .5                                    # seconds to change between rowing and flapping
 CURL = .75                                     # radians from snout to tail while it turns on the spot: the tail curled to the inside
-TURN = .28                                     # radians a second it means to turn at there (about 16 degrees; no one has measured a giant grouper: a GUESS)
+TURN = .20                                     # radians a second it means to turn at there, at most (about 11 degrees: its fins hard over manage .22; a GUESS)
 TOUCH, OFF = .05, .12                          # another's skin nearer than this many metres is contact; how fast (m/s) it then lets itself be moved off
 BRAKE = .035                                   # m/s2: what its fins can take off its speed (measured: checks in test_bigtank_grouper.py); it begins to stop in time
 HOLD = .12                                     # metres off its place that it does not mind
@@ -101,6 +107,7 @@ class Body:
                              drag=DRAG, fins=pelvic(), tail_from=TAIL_FROM, span=span, edge=EDGE)
         self.motor = W.Motor(self.spine, G.HERTZ, G.SPEED, arch_most=.06)
         self.motor.trim = (-.03, .03)                                   # weightless: it has no need to swim tilted
+        self.motor.ease[:] = EASE
         self.motor.least = -10.0                                        # asked a speed below nought, its tail lies still: it hovers on its fins
         self.mass = float(self.spine.mass[0])
         self.fin = np.arange(first + NS, first + PER)                   # right fin's three strips, then the left's
@@ -178,6 +185,13 @@ def _sign(x):
     return (x > 0) - (x < 0)
 
 
+def _come(state, goal, dt):
+    """Towards `goal` as a mass on a well damped spring goes: `state` is [where it is, how fast it moves]."""
+    state[1] += ((goal - state[0]) / WISH - 2 * state[1]) * dt / WISH
+    state[0] += state[1] * dt
+    return state[0]
+
+
 @njit(cache=True)
 def _press(past, off, stiff, damp):
     """How hard a wall presses a piece `past` metres into it that moves off it at `off` metres a second: a spring, and never a pull."""
@@ -226,7 +240,7 @@ class SwimGrouper:
     managed, idle, kind = False, "hover", "grouper"
     moods = ("cruise", "glass", "rise", "yawn")                      # none of what it does is a manoeuvre the others must make way for
     berth, heave = TOUCH, 0.0                # (heave: the world's lift of the drawn body off its place; a grouper has none)
-    ahead, hardest, steepest, lag = None, .16, .30, 2.0              # for bigtank_ahead.py: what it can do about something in its way when it swims
+    ahead, hardest, steepest, lag = None, .16, .30, 3.0              # for bigtank_ahead.py: what it can do about something in its way when it swims
     room = (-10.5, 10.5, -15.0)                                      # its walls: left, right, back. The world sets it at any time; read afresh each step
 
     def __init__(self, pos, yaw, metres=G.METRES, act=None, tank=None, seed=0):
@@ -240,6 +254,7 @@ class SwimGrouper:
         self.want, self.curl = (0.0, -1.0, 0.0), 0.0
         self.rows, self.flap, self.mode, self.pect, self.yawn, self.air = np.zeros(2), 0.0, 0.0, float(self.rng.uniform()), 0.0, float(self.rng.uniform())
         self.u = self.vy = self.w = self.pitch = self.bank = self.phase = self.bend = self.amp = 0.0
+        self.turning, self.climbing, self.rising, self.going = ([0.0, 0.0] for _ in range(4))      # what it wants of each now, and how fast that is changing
         self.speed, self.steering, self.met, self.told, self.wary = 0.0, (0.0, 0.0), None, 0.0, 0.0
         self.bed, self.top = -1e9, 1e9
         self.leave = float(self.rng.uniform(5, self.act["hang_s"][1]))      # it begins somewhere in the middle of a stay
@@ -442,14 +457,15 @@ class SwimGrouper:
         if self.stage == "go":
             gap = self.goal - self.pos
             flat = max(float(np.hypot(gap[0], gap[2])), .3)
-            turn = float(_clip(.8 * wrap(float(np.arctan2(gap[0], -gap[2])) - self.yaw), -self.hardest, self.hardest))
+            turn = float(_clip(STEER * (wrap(float(np.arctan2(gap[0], -gap[2])) - self.yaw) - AHEAD * self.w), -self.hardest, self.hardest))
             climb = float(_clip(gap[1] / flat, -.22, .22))
             if self.ahead is not None:
                 turn, climb = self.ahead.steer(self, turn, climb)
             self.steering = turn, climb
             speed = G.SPEED * float(_clip(1 - .7 * self.wary, .4, 1.0))
-            self.want, self.curl = (turn, speed, climb), 1.3
-            S, N, H = 0.0, 0.0, float(_clip((_clip(.6 * gap[1], -.08, .08) - self.vy) / .05, -1, 1))      # its fins, laid back, are planes
+            self.want, self.curl = (_come(self.turning, turn, dt), speed, _come(self.climbing, climb, dt)), 1.3
+            _come(self.going, 0.0, dt)
+            S, N, H = 0.0, 0.0, float(_clip((_come(self.rising, _clip(.6 * gap[1], -.08, .08), dt) - self.vy) / .05, -1, 1))      # its fins, laid back, are planes
         else:
             if self.stage == "hang" and self.wary > .3 and self._fits(self.yaw, self.pos - .3 * fwd) and (self.at - self.pos) @ fwd > -.25:
                 self.at = self.at - fwd * .06 * self.wary * dt            # somebody passes close ahead: it backs a little
@@ -459,17 +475,19 @@ class SwimGrouper:
             if self.stage == "hang" and abs(self.u) < .03 and np.hypot(gap[0], gap[2]) > .5:      # drifted off: here is as good
                 self.at[[0, 2]] = self.pos[[0, 2]]
             ahead = _sign(ahead) * max(abs(ahead) - HOLD, 0.0)
-            u_want = float(_sign(ahead) * min(.08, np.sqrt(BRAKE * abs(ahead))))
+            u_want = _come(self.going, float(_sign(ahead) * min(.08, np.sqrt(BRAKE * abs(ahead)))), dt)
             off = (self.face - self.yaw) % (2 * np.pi) if self.way > 0 else -((self.yaw - self.face) % (2 * np.pi))      # the way round it chose
             if abs(off) > 2 * np.pi - .6 or abs(wrap(off)) < .25:         # there, or a little past it
                 off = wrap(off)
             quiet = self.stage == "hang" and abs(off) < .10
-            w_want = 0.0 if quiet else float(_clip(.7 * off, -TURN, TURN))
+            w_want = _come(self.turning, 0.0 if quiet else TURN * float(np.tanh(SETTLE * (off - LEAD * self.w) / TURN)), dt)
             idle = .16 * np.sin(2 * np.pi * self.t / 6.3) * _ease(.10, .02, abs(self.u))      # it sculls as it hangs, a little forward, a little back
             S = float(_clip((u_want - self.u) / .06 + idle, -1, 1))
             N = float(_clip((w_want - self.w) / .10, -1, 1))
-            H = float(_clip((float(_clip(.6 * gap[1], -.08, .08)) - self.vy) / .05, -1, 1)) if abs(gap[1]) > .06 or abs(self.vy) > .02 else 0.0
-            curling = float(_clip(2.5 * off, -1, 1)) if not quiet and abs(off) > .12 else 0.0
+            _come(self.climbing, 0.0, dt)
+            v_want = _come(self.rising, float(_clip(.6 * gap[1], -.08, .08)) if abs(gap[1]) > .06 else 0.0, dt)
+            H = float(_clip((v_want - self.vy) / .05, -1, 1)) if abs(gap[1]) > .06 or abs(self.vy) > .02 else 0.0
+            curling = float(_clip(2.5 * (off - .5 * LEAD * self.w), -1, 1)) if not quiet and abs(off) > .12 else 0.0
             self.want, self.curl = (.2 * _sign(curling), -1.0, 0.0), max(CURL * abs(curling), 1e-3)      # the tail does not beat: it is curled to the inside
             self.steering = self.w, 0.0
         # the fins: rowing (the same way: forward or back; against each other: a turn) or flapping (up or down), one at a time
@@ -516,6 +534,8 @@ class Water:
             m = b.motor
             m.bend_most, m.bend_rate = a.curl, 1.2 if a.travel else .5
             m.turn[0], m.speed[0], m.climb[0] = a.want
+            if not a.travel:
+                m.more[0] = 0.0                                  # its fins turn it now: nothing for the tail to make up for when it sets off
             m.sense(sw, who, dt)
             m.act(dt)
             b.scull(a.pect, a.rows, a.flap)
