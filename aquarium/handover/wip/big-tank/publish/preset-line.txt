@@ -1,0 +1,4 @@
+stream_service/plugins/sources/aquarium.presets.yaml, under aquarium-big-tank, replace
+  params: {exhibit: big-tank}
+with
+  params: {exhibit: big-tank, viewpoint: 0.0}

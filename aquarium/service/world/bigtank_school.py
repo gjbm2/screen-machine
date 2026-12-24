@@ -667,7 +667,8 @@ class School:
         # its walls are the room's (`room`: the world may change it while it runs), less its own margins: the row's `walls` gives where it turns back in
         # a tank of ROOM's size, and what counts is how far in that is from each wall
         wl, ww, pl = row["walls"], row["weights"], row.get("pilot") or {}
-        self.room = tuple(tank.get("room") or ROOM)
+        r = tank.get("room") or ROOM                               # the scene file names its walls ({"x": [left, right], "z": back})
+        self.room = (*r["x"], r["z"]) if isinstance(r, dict) else tuple(r)
         self.inset = (wl["x"][0] - ROOM[0], ROOM[1] - wl["x"][1], wl["z"][0] - ROOM[2])
         self._K = np.array([0, 0, 1, 1, row["sense"], ww["round"], ww["align"], ww["together"], ww["apart"], ww["stray"], ww["level"], row["loose_m"],
                             wl["turn_m"], 0, 0, 0, wl["z"][1], self.floor + wl["sand"], self.surface - wl["top"], row["rise_m"],
