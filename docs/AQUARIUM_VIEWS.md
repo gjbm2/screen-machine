@@ -21,6 +21,7 @@ to show", was wrong: see the next rule's numbers.)
 **Indoor tanks are seen by somebody standing in front of the screen, not from the room's centre (owner, 24 Dec 2026).** Each TV has its own eye: square to the middle of its glass, 1.5 m
 back, at a standing eye's 1.6 m (the TVs' middles hang at 1.665 m): `panes.panes(scale=1.0, eye_back=1.5, eye_drop=0.065, strength=0.0)`. In a tank 0.6 m deep both end walls then show alike, about 12 % of the
 picture each, the surface from below about 13 % and the bed about 10 %. (1.5 m is our choice; "standing in front of the screen" is the owner's.) Outdoor views keep the room's eye.
+Live, the scene's record (`aquarium/exhibits/<name>.yaml`) says the same: `eye_back: 1.5`, `eye_drop: 0.065`, `eye_strength: 0.0`.
 
 **Outdoor views look out of a secret underwater house (owner, 23 Dec 2026).** The room is under the sea and the TV is its portal window: the reef, kelp
 forest and deep sea are seen from inside. Keep it light (owner): a hint of a window, not a piece of scenery.
