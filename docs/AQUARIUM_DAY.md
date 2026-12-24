@@ -13,7 +13,7 @@ the view's note `aquarium/handover/<view>.md`, its tools `aquarium/tools/<view>_
 | Run | What | Started |
 |---|---|---|
 | 1. What are we making | the film and its frames, photographs, what must be seen, the grey layout through both windows | 24 Dec, 03:25. **Done 05:05:** all nine; a note and a sketch tool each (104b5a338); nine cards on the review page |
-| 2. Does it move right | the rough model, the grey clip; then animals from photographs, the world, the count of what each TV sees; the Unreal job checked offline. The tank shell goes on into Unreal through the job queue | **24 Dec, 05:19; restarted 05:22 with the swim physics imported. Cut off at 07:44 by the account's usage limit** (home-reef's and kelp's motion stages done, the rest in the middle of work); **picked up at 09:17**, each view from where it stopped (load 16, 19 GB available). A stage's notes: `aquarium/handover/wip/<view>/<stage>.md`; the owner's answers for a view, when there are any: `aquarium/handover/wip/answers/<view>.md` |
+| 2. Does it move right | the rough model, the grey clip; then animals from photographs, the world, the count of what each TV sees; the Unreal job checked offline. The tank shell goes on into Unreal through the job queue | **24 Dec, 05:19; restarted 05:22 with the swim physics imported. Cut off at 07:44 by the account's usage limit** (home-reef's and kelp's motion stages done, the rest in the middle of work); **picked up at 09:17**, stopped at 09:28 for the owner's correction (the screen is the tank's front glass), and going again from 09:40 (load 16, 19 GB available). A stage's notes: `aquarium/handover/wip/<view>/<stage>.md`; the owner's answers for a view, when there are any: `aquarium/handover/wip/answers/<view>.md` |
 | 3. In the engine | the first test in Unreal; the record in the switch | after 2; needs the Unreal jobs' queue |
 | 4 on. To a first version | each view against its film until it is good, live in the Lab through the switch | after 3 |
 
@@ -55,6 +55,9 @@ A view that gets there early goes on to the rest of its brief. A view that does 
 | Shared files | `brain.py`, `sim.py`, `runner.py`, `aq_materials.py`, `aq_level.py` were refitted again and again | **A view only adds files.** It never edits a shared one: it asks the owner of that file |
 | The plug-in | 18.6 minutes from nothing; the record's layout is where scenes collide | One build for the day. Say what your animals need of it by 11:00 (below) |
 
+**The screen IS the front glass of the tank (owner, 24 Dec, on the first cards).** For `cichlid`, `goldfish`, `planted`, `home-reef` and `terrarium`: the tank's front pane and the TV's picture are one rectangle, 1.65 x 0.93 m,
+edge to edge. Never a tank seen inside a wall, with a rim, lamp, stand or drawn glass edge. The full rule: `docs/AQUARIUM_VIEWS.md`, top. **It outranks every layout, size and "what the TV is" written in the views' notes before 24 Dec, 09:30.**
+
 **The machine's rules for the runs (reef's lead, 24 Dec, 03:30; load 48 to 66, 1.6 GB of memory free):**
 - **Every processor job goes through `aquarium/tools/builder_cpu.sh <command>`** (the big tank's, 23ec6cd84): one job, one slot, one thread; four slots for all the views together. It waits for a slot and never runs outside one.
   The keeper's governor also holds everything its builders start to cores 14-19 at idle priority (the lead's yes, 24 Dec, 07:28), and to 16-19 while an aquarium is on a screen.
@@ -95,11 +98,11 @@ The reef's corrections were nearly all things nobody had looked for: no sand in 
 
 1. **First hour: ask nothing. A real film, and photographs of every side the glass will show.** A film that is a pleasure to watch. Name its three or four telling seconds and lay twelve frames of them out in time. Write down:
    what must be seen in the first ten seconds; what moves and what does not; what kind of thing it is (the jelly was a limp sheet in moving water, not an umbrella that opens and shuts);
-   what each animal does all day, not only how it moves; and, in one line, what the TV is (a pane at life size, a porthole, a tank smaller than the screen). **Card 1: the film and that list.**
+   what each animal does all day, not only how it moves; and, in one line, what the TV is (a pane at life size, a porthole, the front glass of a tank). No card.
    The big tank lost 25 minutes to a hall built from a picture that was meant as mood.
 2. **Second hour: the layout, grey,** as seen through both real windows (`views.windows()`), with each window's shares measured: floor, open water, surface, set. `aquarium/tools/reef_sketch.py` does this for any grid.
 3. **Third hour: the roughest model of the one thing that matters,** one file, moving in that grey layout. Lay its frames out beside the film's. If the kind of motion is wrong, change the model, not its numbers.
-4. **Noon: a 20-second grey clip through both windows. Card 2.** The session judges it beside the film and goes on; it does not wait.
+4. **A 20-second grey clip through both windows, and a card with the clip.** The session judges it beside the film and goes on; it does not wait.
 5. **Meshes and the finished world follow the movement,** not the other way round. What does not depend on it starts at minute 20: the animals' shapes and skins from photographs, the layout, the light, the level's plain parts, the import.
    **The world starts from the scene's file** (each kind's habits, its urges with their own clocks and weights, who gives way) **and the tool that counts what each TV sees.** No state about the viewer or about whose turn it is.
    **Hero animals are built from open photographs and papers** (45 to 60 minutes each with a helper on the big tank), not from scans: one whose motion needs its own data is rebuilt anyway.
@@ -118,15 +121,19 @@ The reef's corrections were nearly all things nobody had looked for: no sand in 
 
 ## The review queue
 
-One page, private to the owner: **Aquarium review**, https://claude.ai/artifact/J8ioUgfekSTsNBtswibSLt . Cards wait there in the keeper's order, each with its pictures or clip, one question, "Yes, go on" or
-"Not right", and room for a note. The top line says what is being built now. The owner works through it when they choose; the keeper reads the answers from the page and puts them into the next run's briefs.
+**What a card is (owner, 24 Dec, on the first cards: "incomprehensible over complicated nonsense", "you have misunderstood the point of this tool").** It is
+for quick approvals. One thing to look at, big; one plain question of at most twelve words that can be answered yes or no by looking at it; nothing else.
+- Ask only when a no would change the work. Most stages need no card. Never ask the owner to approve a reference film, a method, a list, a size or a trade-off: decide it.
+- Movement is judged from a clip, never from stills. The clip shows the animal large enough to judge.
+- No lists of what to look for, no explanations, no measurements, no costs, no choices, no "what went on meanwhile". If it needs explaining, it is not ready to show.
+- The fields are `view`, `title` (the animal or the scene, a few words), `question`, `media` (one item; two at most; a caption only if the picture is unclear without it).
+  The page shows nothing else. The keeper decides what goes up; builders write their explanations in their stage notes.
 
-A builder makes a card as a folder, and the keeper puts it on the page: `<workspace>/review/<view>-<n>-<stage>/` with
-- pictures as `.jpg` (at most 2560 px wide; for a still, the real photograph beside ours in the same picture) and clips as `.mp4` (H.264, at most 30 MB);
-- `card.json`: `view`, `stage` (`film`, `clip`, `engine`, `choice`, `rethink`, `blocks`), `title`, `question` (one), `what_the_tv_is`, `film_url`, `film_seconds`, `must_be_seen`, `kind_of_motion`,
-  `went_on_with` (what the work went on with meanwhile), `a_no_costs`, `choices` (`choice`, `took`, `other`). Written for the owner: short, plain, no file names.
+One page, private to the owner: **Aquarium review**, https://claude.ai/artifact/J8ioUgfekSTsNBtswibSLt . Each card is one picture or clip, one question, Yes or No, and room for a note.
+The keeper reads the answers and writes them to `aquarium/handover/wip/answers/<view>.md` for the builders.
 
-What goes in the queue, and nothing else: each view's film, its grey clip and its first test in Unreal; a choice that is the owner's; a rethink; a blocker (`blocks`: the keeper also tells the owner at once).
+A builder offers a card as a folder, `<workspace>/review/<view>-<n>-<stage>/`: the clip as `.mp4` (H.264, at most 30 MB) or the picture as `.jpg` (at most 2560 px wide), and
+`card.json` with only `view`, `title`, `question`, `media` (`[{"file": ..., "caption": ...}]`). The sheet that compares ours with the film goes in the same folder for the keeper, as `compare.jpg`, not in `media`.
 In the evening the Lab's two screens can also show any view that reached the switch.
 
 ## Who does what

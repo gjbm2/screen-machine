@@ -936,9 +936,8 @@ class View:
 
 def tv_view(screen, size=(960, 540)):
     """A real TV at life size onto its tank: the sketch's grey layout behind, the water squashed toward the glass by 1/K as the sketch has it."""
-    from aquarium.service import panes
     from aquarium.tools import scene_film as F
-    pane = panes.panes(scale=1.0, eye_back=2.5, eye_drop=.065)[screen]
+    pane = S.panes()[screen]                                   # aquarium/service/panes.py's window, the eye's numbers from the sketch tool's top
     import hashlib
     key = Path.home() / ".cache" / "sm-aquarium-film" / f"goldfish-back-{screen}-{size[0]}-{hashlib.sha1(Path(S.__file__).read_bytes()).hexdigest()[:10]}.npz"
     if not key.exists():

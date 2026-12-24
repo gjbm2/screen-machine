@@ -155,11 +155,45 @@ def seam(s: Shell) -> tuple[float, float]:
     return (0.004, 0.30) if s.rim == "none" else (0.006, 0.03)
 
 
-def edge_glow(s: Shell, top: bool = False) -> tuple:
-    """A cut edge of the glass, as it looks with the lamps on: the panes carry the tank's light to their edges, which show as pale green lines
-    all round a lit tank (the film's tanks, 4:48 and 6:06). The top edge, right under the lamp, is the brightest. Times the lamps' level."""
-    k = (0.85 if top else 0.50) * min(sum(lamp.power for lamp in s.lamps), 1.5)
-    return (0.55 * k, 0.85 * k, 0.74 * k)
+EDGE = (0.55, 0.85, 0.74)               # light that has run a long way inside float glass: the green of a pane looked at along its length
+EDGE_GAIN, EDGE_FLOOR = 0.126, 0.05     # so the cut top edge of the brief tank reads 0.85 right under its bar; and what a pane carries far from any lamp
+STAND = 0.16                            # how light the cabinet is that the tank stands on: dark, as the film's
+SPILL = 0.25                            # the lit tank seen through its front glass, as a lit wall, for a lamp of power 1
+
+
+def edge_light(s: Shell, p):
+    """How bright a cut edge of the glass is at p (shell frame), times ``EDGE`` and the lamps' level. The front pane itself is all but
+    invisible; its glass shows where it is looked through lengthwise (the top rim, the corners where an end pane's edge stands behind the
+    front pane) and there it carries the lamps' light: bright under a lamp, fading along the rim and down the corners, almost gone at the
+    foot (the keeper's note 1; the film at 3:18, 4:28 and 6:32). Each lamp is its row of five points, as the shaders have it."""
+    p = np.asarray(p, float)
+    e = np.zeros(p.shape[:-1])
+    for lamp in s.lamps:
+        at = lamp_at(lamp, s)
+        half = 0.0 if lamp.kind == "dome" else (lamp.length if lamp.length is not None else 0.8 * s.width) / 2
+        for i in range(5):
+            q = at + np.array([half * (0.4 * i - 0.8), 0.0, 0.0])
+            e = e + lamp.power / 5 / np.maximum(((p - q) ** 2).sum(-1), 0.02)
+    return np.minimum(EDGE_FLOOR * min(sum(lamp.power for lamp in s.lamps), 1.5) + EDGE_GAIN * e, 1.2)
+
+
+def floor_edge(s: Shell) -> float:
+    """How much of that the floor pane's front edge shows: it lies under the bed, and only what gets through the bed at the front glass
+    reaches it. Bare glass shows it whole (the film at 4:48, over thin white sand: a clear line); 4 cm of sand all but hides it."""
+    return float(np.exp(-s.substrate[0] / 0.03))
+
+
+def spill(s: Shell, p, n):
+    """The lit tank's light, out of its front glass, on a dry point in front of it that faces up: the stand's top, which is what shows that
+    the tank stands on something. The lit glass as a lit wall, seen from its foot (the share of the sky a wall takes for a floor at its
+    foot). The lamp's own light does not reach there: seen from inside the water the front glass is a mirror for light that steep."""
+    p, n = np.asarray(p, float), np.asarray(n, float)
+    dz = np.maximum(p[..., 2] - s.glass, 0.001)
+    a, b = np.maximum(-p[..., 1], 0.0), s.water - p[..., 1]
+    f = 0.5 * (dz / np.sqrt(dz * dz + a * a) - dz / np.sqrt(dz * dz + b * b))
+    side = np.clip(0.5 + 0.5 * (s.width / 2 - np.abs(p[..., 0])) / (dz + 0.02), 0, 1)
+    on = (p[..., 2] > 0) & (n[..., 1] > 0.5) & (b > 0)
+    return np.where(on, SPILL * f * side * sum(lamp.power for lamp in s.lamps), 0.0)
 
 
 def squash(p, s: Shell):

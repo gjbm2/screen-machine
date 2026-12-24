@@ -117,3 +117,39 @@ def test_rotator_gives_the_axes_back():
                          [cp * sy, sr * sp * sy + cr * cy, cy * sr - cr * sp * sy],
                          [sp, -sr * cp, cr * cp]])                                # Unreal's FRotationMatrix, axes as columns
         assert np.allclose(back, q, atol=1e-5)
+
+
+def test_a_glass_edge_carries_the_lamps_light():
+    """Bright under the lamp, fading along the rim and down the corner, nearly lost under the bed: not one even line."""
+    s = BRIEF
+    W, H = s.width / 2, s.height
+    top_mid, top_corner, foot = (float(TS.edge_light(s, np.array(p))) for p in ((0.0, H, 0.0), (W, H, 0.0), (W, 0.0, 0.0)))
+    assert 0.80 < top_mid < 0.90                                                 # the brief tank's rim right under its bar
+    assert top_mid > 2 * top_corner > 4 * foot > 0
+    assert foot > TS.EDGE_FLOOR                                                  # never black while a lamp is on
+    spots = M.tanks()["tank"][0]["north-screen"]
+    under, between = (float(TS.edge_light(spots, np.array((x, H, 0.0)))) for x in (spots.lamps[0].x, W))
+    assert under > 1.5 * between                                                 # two spots: the rim is brightest under each
+    assert TS.floor_edge(s) < 0.3 and TS.floor_edge(replace(s, substrate=(0.0, 0.0))) == 1.0
+    dark = replace(s, lamps=())
+    assert float(TS.edge_light(dark, np.array((0.0, H, 0.0)))) == 0.0
+
+
+def test_the_tanks_light_falls_on_the_stand_in_front_of_it():
+    s = BRIEF
+    up = np.array([0.0, 1.0, 0.0])
+    near, far, beside = (float(TS.spill(s, np.array(p), up)) for p in ((0.0, -s.glass, s.glass + 0.01), (0.0, -s.glass, s.glass + 2.0), (s.width, -s.glass, s.glass + 0.01)))
+    assert 0.05 < near < TS.SPILL * 0.5 and near > 2 * far > 0 and beside == 0.0
+    assert float(TS.spill(s, np.array((0.0, -s.glass, -0.1)), up)) == 0.0        # not behind the glass
+    assert float(TS.spill(s, np.array((0.0, -s.glass, 0.05)), np.array([0.0, 0.0, 1.0]))) == 0.0      # nor on the cabinet's front
+
+
+def test_export_edges_and_cabinet():
+    shells, panes = M.tanks()["tank"]
+    rec = E.record("tank-shell", "TankShell", shells, panes)
+    assert rec["edge"] == [TS.EDGE_FLOOR, TS.EDGE_GAIN] and rec["spill"] == TS.SPILL
+    for sc, e in rec["screens"].items():
+        edges = [r for r in e["solids"] if r[12] == E.EDGE]
+        assert len(edges) == 6                                                   # two corners, two end panes' tops, the floor pane's edge, the front pane's top
+        assert sum(np.allclose(r[9:12], TS.EDGE) for r in edges) == 5 and sum(r[10] < 0.3 for r in edges) == 1
+        assert e["solids"][0][9:12] == [TS.STAND] * 3 and e["params"]["Mark"][2] == shells[sc].glass

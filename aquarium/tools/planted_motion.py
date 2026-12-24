@@ -1099,6 +1099,53 @@ def hop():
                   + "   lean " + " ".join(f"{np.degrees(v):4.0f}" for v in m.roll))
 
 
+def chatter(seconds=20.0, settle=10.0, seed=1):
+    """Do the reflexes chatter (docs/AQUARIUM_DAY.md, "Using swim.py")? Over a steady stretch of both tanks: for each control, and for each
+    body's turning rates (xi[:, 3:6]), the share of steps in which its step-to-step change reverses. Over 10 to 20 % is chatter. What a beat
+    alone gives: twice its rate times the step (an oar at 2.6 to 4.2 Hz: 4 to 7 %; a tetra's tail at 8 Hz, while it kicks: 13 %)."""
+    w = World(seed)
+    for _ in range(int(settle / DT)):
+        w.step()
+    log = {k: [] for k in ("discus oar effort", "discus stroke tilt", "discus ripple rate", "discus tail", "discus turning rates",
+                           "tetra bend", "tetra beat strength", "tetra lean", "tetra fins", "tetra arch", "tetra turning rates")}
+    sp, rx, sw = w.spine, w.reflex, w.swim
+    for _ in range(int(seconds / DT)):
+        w.step()
+        for k, v in (("discus oar effort", rx.eff), ("discus stroke tilt", rx.tilt), ("discus ripple rate", rx.rip), ("discus tail", rx.tail),
+                     ("discus turning rates", sw.xi[w.dw, 3:6]), ("tetra bend", sp.bend), ("tetra beat strength", sp.amp), ("tetra lean", sp.lean),
+                     ("tetra fins", sp.fin), ("tetra arch", sp.arch), ("tetra turning rates", sw.xi[w.tw, 3:6])):
+            log[k].append(np.array(v, float).reshape(len(v), -1).copy())
+    worst = 0.0
+    print(f"share of steps in which the change reverses, over {seconds:.0f} s after {settle:.0f} s (the mean over the bodies, and the worst body):")
+    for k, v in log.items():
+        d = np.diff(np.stack(v), axis=0)                                                   # (steps, bodies, parts)
+        rev = ((d[1:] * d[:-1]) < 0).mean(0)                                               # (bodies, parts)
+        moving = (np.abs(d) > 1e-12).mean()
+        worst = max(worst, float(rev.max()))
+        print(f"  {k:22s} mean {rev.mean():.3f}   worst {rev.max():.3f}   (changing in {moving:.2f} of the steps)")
+    print("worst of all: %.3f: %s" % (worst, "CHATTER" if worst > .2 else "no chatter" if worst < .1 else "between 10 and 20 %: look at it"))
+    return worst
+
+
+def busy(tp, long=5.0):
+    """How busy the discus are, counted as the film's wide shot was (planted.md: in 5 s, of five fish, two turned 40 to 70 degrees, one
+    drifted a body length, one did not move at all): over every 5 s of the tape after the first 20."""
+    X, yaw, L = tp["dX"], np.unwrap(yaws(tp["dR"]), axis=0), tp["L"]
+    k = int(long * FPS)
+    a = np.arange(20 * FPS, len(X) - k, FPS // 2)
+    swing = np.degrees(np.abs(yaw[a + k] - yaw[a]))
+    far = np.linalg.norm(X[a + k] - X[a], axis=2) / L[None]
+    rate = np.degrees(np.abs(yaw[FPS:] - yaw[:-FPS]))[20 * FPS:]
+    turning = rate > 8
+    print(f"discus over every {long:.0f} s (the film's one wide shot in brackets):")
+    print(f"  turned over 30 degrees: {(swing > 30).mean():.2f} of the fish (0.40), on average {(swing > 30).sum(1).mean():.1f} of {X.shape[1]} at once; over 90: {(swing > 90).mean():.2f} (0)")
+    print(f"  went over a body length: {(far > 1).mean():.2f} (0.20); under a quarter of a length and under 10 degrees, 'did not move': {((far < .25) & (swing < 10)).mean():.2f} (0.20)")
+    print(f"  fish turning (over 8 deg/s) at any moment: mean {turning.sum(1).mean():.1f}, 90th {np.percentile(turning.sum(1), 90):.0f} of {X.shape[1]} (the film: 1 to 2 of 5)")
+    side = np.abs(np.sin(yaw[20 * FPS:]))
+    print(f"  seen as a disc (within 30 degrees of side-on): {(side > .866).mean():.2f}; as a line (within 20 degrees of edge-on): {(side < .342).mean():.2f} (the film: 3 of 5 discs, 1 of 5 a line)")
+    print("  share of time in each mode:", {m: round(float((tp["mode"] == i).mean()), 2) for i, m in enumerate(World.MODES)})
+
+
 def stats(tp):
     """What a tape's animals did, as the numbers the view's note gives for the film."""
     w = windows()
@@ -1256,6 +1303,10 @@ def main():
     load = lambda p: dict(np.load(p))
     if a[0] == "hop":
         return hop()
+    if a[0] == "chatter":
+        return chatter(*(float(x) for x in a[1:3]))
+    if a[0] == "busy":
+        return busy(load(a[1]))
     if a[0] == "windows":
         tp = load(a[1])
         stats(tp)

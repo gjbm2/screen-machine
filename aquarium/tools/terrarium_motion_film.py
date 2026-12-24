@@ -45,7 +45,7 @@ def still_animals(e, wl):
 
 def back(screen, width=960):
     """The still layout through one TV: the picture (linear grey) and what `terrarium_sketch.window` keeps of each pixel."""
-    pane = S.panes(0.5, S.EYE_RAISE)[screen]
+    pane = S.panes()[screen]
     e = ROOMS[screen]
 
     def make():

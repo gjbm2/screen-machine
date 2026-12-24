@@ -2,7 +2,8 @@
 and turned only by its own small fans, as a grey clip through both real TVs. Run 2 of the aquarium day (aquarium/handover/deep-sea.md;
 this stage's note: aquarium/handover/wip/deep-sea/motion.md).
 
-    aquarium/tools/builder_cpu.sh python -m aquarium.tools.deep_sea_motion check                      # what the body does when asked: numbers, no picture
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.deep_sea_motion check                      # what the body does when asked: numbers, no picture; then `chatter`
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.deep_sea_motion chatter                    # do its reflexes chatter: the plan's measure
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.deep_sea_motion scout [seeds] [seconds]     # step worlds without drawing; print the 20 s worth filming
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.deep_sea_motion film SEED START [seconds] [width]   # the clip, both TVs side by side, and its record
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.deep_sea_motion sheets NAME                 # the judging sheets: the film's frames above ours
@@ -11,6 +12,7 @@ this stage's note: aquarium/handover/wip/deep-sea/motion.md).
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.deep_sea_motion round NAME seeds [seconds]  # scout, then the record and sheets of the best stretch
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.deep_sea_motion final NAME seeds [seconds]  # scout, the sheets, then the clip
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.deep_sea_motion judge SEED START NAME       # the record and the sheets, no clip: a round of looking
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.deep_sea_motion card NAME                   # a filmed clip and its sheets into the review card's folder
 Everything it writes goes to <workspace>/assets/deep-sea/motion/ (never the repo).
 
 What kind of thing it is (the note, from the film): a dark, nearly weightless bag. It does not swim by bending its body. It hangs at any
@@ -85,9 +87,10 @@ PECT_OUT = np.array([.76, -.10, .64]) / np.linalg.norm([.76, -.10, .64])     # a
 PECT_L, PECT_AREA, PECT_G = .098, (.0018, .0052), (np.radians(14), np.radians(38))
 ROD_AT, ROD_L, ROD_REST = np.array([0, .112, -.100]), .078, np.radians(24)   # the rod's root; its angle from straight up toward the snout
 LURE = .011
+GAPE = .032                   # half the mouth's opening, lip to lip
 
 HEAVY = .0055                 # newtons: weight less lift. It sinks about a centimetre a second when it does nothing (no swim bladder; GUESS)
-TRIM = np.array([0, -.00003, -.00006])               # metres: where its weight acts, from where its lift acts (toward the snout, and a little toward the belly:
+TRIM = np.array([0, -.000024, -.000066])             # metres: where its weight acts, from where its lift acts (toward the snout, and a little toward the belly:
                                                      # both films' fish hang head down, tail fan uppermost)
 
 PER = len(STA) + 6                                   # pieces a fish: body, tail fan, back fan, belly fan, two side fins, rod
@@ -186,15 +189,45 @@ class Shape:
         faces = np.concatenate([np.stack([a, b, d], -1), np.stack([a, d, c], -1)]).reshape(-1, 3).tolist()      # wound so that the skin faces outward
         n0 = nv * nu
         faces += [[n0, (j + 1) % nu, j] for j in range(nu)] + [[n0 + 1, (nv - 1) * nu + j, (nv - 1) * nu + (j + 1) % nu] for j in range(nu)]
-        self.body = body
         grey = np.full(len(body), .05)                                                 # a dark skin: in the lamps a little brighter than the water, out of them darker
-        # the mouth: a wide dark cleft running down and back from the top of the snout, the lower jaw jutting under it
-        cleft = (np.abs(body[:, 1] - (.046 - 1.10 * (body[:, 2] + .176))) < .027) & (body[:, 2] < -.066)
+        # the mouth: a wide dark gape running down and back from the top of the snout, the lower jaw jutting under it (both films: the jaw and
+        # its teeth are what the eye goes to, and they say which way the fish faces)
+        line = lambda zz: .046 - 1.10 * (zz + .176)
+        cleft = (np.abs(body[:, 1] - line(body[:, 2])) < GAPE) & (body[:, 2] < -.066)
         inside = np.stack([0 * body[:, 0], (prof(TOP, body[:, 2]) - prof(BOT, body[:, 2])) / 2, body[:, 2] + .03], 1)
-        body[cleft] += (inside[cleft] - body[cleft]) * .24                              # a real gape: the skin is drawn in along it
+        body[cleft] += (inside[cleft] - body[cleft]) * .36                              # a real gape: the skin is drawn in along it
         grey[cleft] = .004
         eye = (np.abs(np.abs(body[:, 0]) - prof(HALF, -.105)) < .03) & (np.hypot(body[:, 1] - .062, body[:, 2] + .105) < .012)
         grey[eye] = .25
+        # the teeth: thin pale spikes standing on both lips, leaning in, the middle ones longest
+        zs = np.linspace(Z0 + .001, -.068, 300)
+        tp, bt, hf = prof(TOP, zs), prof(BOT, zs), prof(HALF, zs)
+        across = _unit(np.array([0.0, 1.0, 1.10]))                                     # straight across the gape, from the lower lip to the upper
+        teeth, skin_n = [], len(body)
+
+        def lip(u, sign):
+            y = (tp - bt) / 2 + (tp + bt) / 2 * np.sin(u)
+            f = y - line(zs) - sign * GAPE
+            k = np.nonzero(f[:-1] * f[1:] < 0)[0]
+            if not len(k):
+                return None
+            a = f[k[0]] / (f[k[0]] - f[k[0] + 1])
+            zz = zs[k[0]] + a * (zs[k[0] + 1] - zs[k[0]])
+            return np.array([np.interp(zz, zs, hf) * np.cos(u), np.interp(zz, zs, y), zz])
+        for sign, count, long in ((1.0, 11, .026), (-1.0, 9, .032)):
+            for u in np.radians(np.linspace(22, 158, count)):
+                at, a, b = lip(u, sign), lip(u - .05, sign), lip(u + .05, sign)
+                if at is None or a is None or b is None:
+                    continue
+                along = _unit(b - a)
+                size = long * (.45 + .55 * np.sin(u) ** 2)
+                inward = _unit(np.array([0.0, (np.interp(at[2], zs, tp) - np.interp(at[2], zs, bt)) / 2, at[2] + .05]) - at)
+                tip = at - sign * across * size + inward * (.30 * size)
+                faces.append([len(body) + len(teeth), len(body) + len(teeth) + 1, len(body) + len(teeth) + 2])
+                teeth += [at - along * .0035, at + along * .0035, tip]
+        body = np.concatenate([body, np.array(teeth).reshape(-1, 3)])
+        grey = np.concatenate([grey, np.full(len(teeth), .34)])
+        self.body = body
         parts = [grey]
         self.first = {}
         n = len(body)
@@ -216,6 +249,7 @@ class Shape:
         self.grey = np.concatenate(parts)
         self.thin = np.zeros(n, bool)
         self.thin[len(body):self.first["lure"]] = True                                 # the fans and the rod: lit from both sides
+        self.thin[skin_n:len(body)] = True                                             # and the teeth
         self.glow = np.zeros(n)
         self.glow[self.first["lure"]:] = 1.0
         self.n = n
@@ -249,6 +283,7 @@ class Angler:
         self.pect_q, self.pect_amp, self.pect_plane = rng.uniform(0, 1, (n, 2)), z2.copy(), z2.copy()
         self.pect_phi, self.pect_psi, self.pect_open = z2.copy(), z2.copy(), np.full((n, 2), .5)
         self.rod = np.zeros(n)
+        self.wash = np.zeros((n, 3))                                                    # tail, back, belly fan: how far their soft rays are bent over by the water passing them (the world writes it)
         z = STA
         ds = np.gradient(z)
         tall, wide = prof(TOP, z) + prof(BOT, z), 2 * prof(HALF, z)
@@ -356,7 +391,7 @@ class Angler:
             getattr(p, name)[at] = self.k[name].ravel()
         self.pose = {"a1": self.a1.copy(), "a2": self.a2.copy(), "fan": self.fan.copy(), "lean": self.lean.copy(), "phi": self.pect_phi.copy(),
                      "psi": self.pect_psi.copy(), "plane": self.pect_plane.copy(), "open": self.pect_open.copy(), "rod": self.rod.copy(),
-                     "lag": self.lean_tip - self.lean, "prate": np.array(self.pect_rate, float)}
+                     "lag": self.lean_tip - self.lean, "prate": np.array(self.pect_rate, float), "wash": self.wash.copy()}
 
     def _frames(self, pose=None):
         """Where each fin is, from the pose: the same sums for the pieces and for the grey fish."""
@@ -406,6 +441,7 @@ class Angler:
         one = {k: np.asarray(v)[i:i + 1] for k, v in q.items()}
         f = self._frames(one)
         a1 = float(one["a1"][0])
+        wash = one["wash"][0] if "wash" in one else np.zeros(3)
         S = SHAPE
         parts = [bend(S.body, a1)[0]]
         # the tail fan
@@ -414,7 +450,7 @@ class Angler:
         gam = np.linspace(-spread, spread, k)
         roots = f["tail_at"][0] - .012 * f["u1"][0] + np.array([0, 1.0, 0]) * np.linspace(-.024, .024, k)[:, None]
         dirs = np.cos(gam)[:, None] * f["u2"][0] + np.sin(gam)[:, None] * np.array([0, 1.0, 0])
-        parts.append(_fan(roots, dirs, TAIL_L * (.90 + .10 * np.abs(gam / max(spread, 1e-6)) ** 2), f["n2"][0], float(np.clip(1.6 * one["a2"][0], -.7, .7))))
+        parts.append(_fan(roots, dirs, TAIL_L * (.90 + .10 * np.abs(gam / max(spread, 1e-6)) ** 2), f["n2"][0], float(np.clip(1.6 * one["a2"][0] + wash[0], -.8, .8))))
         for j, (key, cfg) in enumerate((("dorsal", DORSAL), ("anal", ANAL))):
             k, side, o = cfg["rays"], cfg["side"], float(one["fan"][0, 1 + j])
             z = np.linspace(*cfg["z"], k)
@@ -422,7 +458,7 @@ class Angler:
             roots = bend(base, a1)[0]
             alpha = np.radians(np.linspace(*cfg["closed"], k) * (1 - o) + np.linspace(*cfg["open"], k) * o)
             dirs = np.cos(alpha)[:, None] * f["u1"][0] + np.sin(alpha)[:, None] * f[key + "_up"][0]
-            parts.append(_fan(roots, dirs, cfg["long"] * np.linspace(1, .66, k), f[key + "_n"][0], float(np.clip(2.2 * one["lag"][0, j], -.7, .7))))
+            parts.append(_fan(roots, dirs, cfg["long"] * np.linspace(1, .66, k), f[key + "_n"][0], float(np.clip(2.2 * one["lag"][0, j] + wash[1 + j], -.8, .8))))
         k = S.K_PECT
         for name, side in (("right", 1), ("left", 0)):
             sign = 1.0 if side else -1.0
@@ -468,6 +504,7 @@ class Reflex:
         n = body.n
         self.turn, self.go, self.back = np.zeros(n), np.zeros(n), np.zeros(n)
         self.fidget = np.zeros((n, 2, 2))                                               # each side fin's own small restlessness: forward, up
+        self.itch, self.itch2 = np.zeros((n, 2, 2)), np.zeros((n, 2, 2))                # where that restlessness comes from: noise, evened out twice before a fin follows it
         self.yawing, self.way, self.rise = np.zeros(n), np.zeros(n), np.zeros(n)        # what it feels, evened out
         self.up = np.tile([0.0, 1.0, 0.0], (n, 1))
 
@@ -485,7 +522,7 @@ class Reflex:
         b = self.b
         want_turn = self.turn - self.yawing
         idle = np.abs(self.turn) < 1e-4
-        want_turn = np.where(idle & (np.abs(want_turn) < self.LAZY), 0.0, want_turn)
+        want_turn = np.where(idle, np.sign(want_turn) * np.maximum(np.abs(want_turn) - self.LAZY, 0.0), want_turn)       # a soft band, no step at its edge
         want_go = np.where(self.go > 0, np.maximum(self.go - self.way, 0.0), 0.0)
         by_tail, by_fins = want_turn * self.up[:, 1], want_turn * self.up[:, 2]          # the turn's share about its own up, and about its own length
         amp = np.clip(3.0 * np.abs(by_tail) + 9.0 * want_go, 0, .50)
@@ -494,10 +531,12 @@ class Reflex:
         b.tail_skew += np.clip(skew - b.tail_skew, -1.5 * dt, 1.5 * dt)
         b.tail_hz = .26 + .65 * b.tail_amp
         # the side fins: a push forward and a push up for each, in its own axes
-        self.fidget += (-self.fidget * dt / 2.5) + self.rng.normal(0, 1, self.fidget.shape) * .09 * np.sqrt(dt / 2.5 * 2)
+        self.itch += (-self.itch * dt / 2.5) + self.rng.normal(0, 1, self.itch.shape) * .13 * np.sqrt(dt / 2.5 * 2)
+        self.itch2 += (self.itch - self.itch2) * min(dt / .45, 1.0)                     # a fin cannot follow noise: what it follows changes smoothly,
+        self.fidget += (self.itch2 - self.fidget) * min(dt / .45, 1.0)                  # so its stroke never reverses from one step to the next (no chatter)
         mine = np.maximum(self.go, 0) * -self.up[:, 2]                                  # the rise or fall its own sculling means (snout down: a dive)
         drift = self.rise - np.where(mine < 0, np.minimum(np.maximum(self.rise, mine), 0), np.maximum(np.minimum(self.rise, mine), 0))
-        lift = np.clip(-drift / .012, -1, 1) * (np.abs(drift) > self.SINK)               # sinking it did not ask for: push up
+        lift = -np.sign(drift) * np.clip((np.abs(drift) - self.SINK) / .010, 0, 1)       # sinking it did not ask for: push up (nothing inside the band, no step at its edge)
         fwd_all = np.clip(6.0 * want_go, 0, .6) - self.back
         level = np.clip(1.5 * self.up[:, 0], -.6, .6)                                   # its right side is riding high: the left fin pushes up, the right one down
         for side, sign in ((0, 1.0), (1, -1.0)):                                        # turning right: the left fin drives forward (or up), the right one backs (or down)
@@ -613,6 +652,7 @@ def _solids():
 
 
 SOLIDS = _solids()                                   # the sphere's own gear in the water (the sketch's): tubes and balls, and boxes
+WASH = 9.0                                           # radians a fan's soft rays lean for each m/s of water across them
 BALL = .15                                           # metres: a fish's body as a ball, for what another fish feels of it and where they touch
 REACH = np.array([.08] * 7 + [.03] * 6)              # metres from each piece's middle to its skin, roughly: where a solid thing touches it
 
@@ -711,6 +751,14 @@ class Sea:
         gap2, way2 = self.others()                                                       # two fish that touch press each other apart, as bodies do
         push += (way2 * (np.maximum(-gap2, 0) * 150.0 / PER)[:, None])[o]
         sw.step(dt, water=water, push=push)
+        # the fans' soft rays lean over with the water that passes them, as any soft ray does (the drawn shape only: the plates' push is the pieces')
+        b, fish = self.body, np.arange(self.n)
+        for j, col in enumerate((I_TAIL, I_DORSAL, I_ANAL)):
+            e = fish * PER + col
+            arm = np.einsum("fij,fj->fi", sw.R, p.r[e])
+            through = sw.xi[:, :3] + np.cross(sw.xi[:, 3:], arm) - water(sw.X + arm)
+            across = (through * np.einsum("fij,fj->fi", sw.R, p.n[e])).sum(1)
+            b.wash[:, j] += (np.clip(-WASH * across, -.7, .7) - b.wash[:, j]) * min(dt / .6, 1.0)
         self.t += dt
 
     def record(self):
@@ -804,7 +852,7 @@ class Specks:
     """Grains in the water of one window, riding the same current as the fish and falling a millimetre a second. Three sizes (the film): very
     many fine points, a dozen or so soft flakes, one or two big soft flocs near the glass."""
 
-    def __init__(self, pane, seed, fine=1500, flakes=16, flocs=2):
+    def __init__(self, pane, seed, fine=3600, flakes=36, flocs=2):
         rng = np.random.default_rng([seed, 9])
         eye, ll, right, up, toward, width, height, glass = F.frame(pane)
 
@@ -843,7 +891,7 @@ class Specks:
         metres = width / w * dep / glass                                                 # a pixel's width out there
         rad = np.maximum(size / metres * .5, .55)
         cover = np.minimum(np.pi * (size / metres) ** 2, np.pi * rad ** 2)           # how much of a pixel's worth of picture it fills
-        strength = np.where(self.soft[ok] > 0, .10, .5)                                  # a flake is loose and mostly water
+        strength = np.where(self.soft[ok] > 0, .12, 1.3)                                 # a flake is loose and mostly water; a fine grain glints (the films' specks are the brightest things after the lure)
         lum = strength[:, None] * arrive / np.pi * np.exp(-(SK.ABSORB + SK.SCATTER) * behind[:, None]) * cover[:, None] * self.tint[ok] * k * 1.15
         acc = np.zeros((h, w, 3))
         _splat(acc, px[ok], py[ok], rad, lum)
@@ -881,7 +929,7 @@ class Drawer:
         """[(points in the world, faces, light)] for every fish of a record."""
         out = []
         S = SHAPE
-        pose = {k: rec[k] for k in ("a1", "a2", "fan", "lean", "phi", "psi", "plane", "open", "rod", "lag", "prate")}
+        pose = {k: rec[k] for k in ("a1", "a2", "fan", "lean", "phi", "psi", "plane", "open", "rod", "lag", "prate", "wash") if k in rec}
         for i in range(len(rec["X"])):
             P = self.fish.points(i, pose) @ rec["R"][i].T + rec["X"][i]
             N = F.normals(np.ascontiguousarray(P), S.faces)
@@ -1014,6 +1062,49 @@ def check():
     print(f"   a step of the world with one fish: {(time.perf_counter() - t0) / 300 * 1000:.2f} ms")
 
 
+def chatter(seed=3, n=4, settle=15.0, seconds=20.0):
+    """The plan's measure (docs/AQUARIUM_DAY.md, "A reflex must not chatter"): over a steady 20 s, the share of steps in which the step-to-step
+    change of each control, and of each body's turning (xi[:, 3:6]), reverses sign. Over 10 to 20 % is chatter. Twice: one fish left alone in
+    still water with no urges, and the view's world as it is filmed (urges, current, gear, each other). Returns the worst share of each run."""
+    dt = 1 / (FPS * SUB)
+
+    def measure(sea, label):
+        for _ in range(int(settle / dt)):
+            sea.step(dt)
+        log = {k: [] for k in ("tail reach", "tail skew", "tail beats a second", "side fins' wanted push", "side fins' reach", "side fins' plane", "fans", "turning")}
+        for _ in range(int(seconds / dt)):
+            sea.step(dt)
+            b = sea.body
+            for k, v in (("tail reach", b.tail_amp), ("tail skew", b.tail_skew), ("tail beats a second", b.tail_hz), ("side fins' wanted push", np.stack(b.pect_push, -1)),
+                         ("side fins' reach", b.pect_amp), ("side fins' plane", b.pect_plane), ("fans", b.fan),
+                         ("turning", sea.swim.xi[:, 3:6])):
+                log[k].append(np.array(v, float).ravel().copy())
+        print(f"-- chatter, {label}: the share of steps in which a thing's change reverses (and the share of steps in which it changes at all)")
+        worst = 0.0
+        for k, v in log.items():
+            a = np.array(v)
+            if k == "side fins' plane":
+                a = np.unwrap(a, axis=0)
+            d = np.diff(a, axis=0)
+            moving = (np.abs(d[1:]) > 1e-9) & (np.abs(d[:-1]) > 1e-9)
+            rev = ((d[1:] * d[:-1]) < 0) & moving
+            share = rev.sum(0) / len(d)                                                  # of all the steps: a thing that rests most of the time and twitches once has not chattered
+            worst = max(worst, float(share.max()))
+            print(f"   {k:24s} worst {100 * share.max():5.1f} %  mean {100 * share.mean():5.1f} %   (changing in {100 * moving.mean():3.0f} % of steps)", flush=True)
+        return worst
+
+    global DRIFT, EDDY
+    d, e = DRIFT, EDDY
+    DRIFT, EDDY = np.zeros(3), 0.0
+    alone = Sea(1, 1, X=[[0, 0, -3.0]], R=W.rodrigues(np.radians([[-63.0, 0, 0]])), habits=False)
+    alone.swim.start(np.zeros((1, 3)))
+    a = measure(alone, "one fish left alone in still water")
+    DRIFT, EDDY = d, e
+    b = measure(Sea(n, seed), f"the world as it is filmed ({n} fish, their urges, the current)")
+    print(f"   worst: {100 * a:.1f} % alone, {100 * b:.1f} % in the world (over 10 to 20 % is chatter)")
+    return a, b
+
+
 def turned_by(a, b):
     """Degrees between two attitudes: the whole rotation (a head-down fish turns about its own length; its snout hardly swings)."""
     return float(np.degrees(np.arccos(np.clip((np.trace(a.T @ b) - 1) / 2, -1, 1))))
@@ -1079,6 +1170,9 @@ def scout(seeds=range(1, 9), seconds=80.0, n=6, length=20.0, settle=15.0):
             apart = lambda j: np.nanmean(np.hypot(*(seen[start:start + L, j, tv[i], :2] - mine).T)) if tv[j] == tv[i] else 1.0
             far = [j for j in range(n) if there[j] and j != i and mean[j] > 2.0 and apart(j) > .25]
             score = 100 - 40 * nearest[i] + min(turned_by(R[start, i], R[start + L - 1, i]), 120) / 2
+            five = 5 * FPS
+            swing = max(turned_by(R[f, i], R[f + five, i]) for f in range(start, start + L - five, FPS // 2))
+            score += 1.5 * min(swing, 40)                                               # and comes round as the film's does in its turn (40 degrees in 5 s)
             to_eye = eyes[tv[i]] - Xs[start:start + L, i]
             facing = (((R[start:start + L, i] @ brow) * to_eye).sum(1) / np.linalg.norm(to_eye, axis=1) > .2).mean()
             score += 110 * facing                                                       # its face and lure toward the room, not its back
@@ -1245,12 +1339,35 @@ def sheets(name):
     print("wrote", folder() / f"{name}_far.jpg", flush=True)
 
 
+def card(name):
+    """Card 2's files from a filmed clip: the clip, and its sheets at most 2560 px wide, into <workspace>/review/deep-sea-2-clip/. Its card.json
+    is written by hand, for the owner: this leaves one that is there alone."""
+    import shutil
+    from PIL import Image
+    from aquarium.tools.common import workspace
+    out = workspace() / "review" / "deep-sea-2-clip"
+    out.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(folder() / f"{name}.mp4", out / "clip.mp4")
+    for a, b in ((f"{name}_twelve.jpg", "compare.jpg"), (f"{name}_turn.jpg", "turn.jpg"), (f"{name}_far.jpg", "far.jpg")):
+        im = Image.open(folder() / a)
+        if im.width > 2560:
+            im = im.resize((2560, round(im.height * 2560 / im.width)), Image.LANCZOS)
+        im.save(out / b, quality=90)
+    print(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name,pix_fmt,width,height,r_frame_rate,nb_frames:format=duration,size",
+                          "-of", "default=nw=1", str(out / "clip.mp4")], capture_output=True, text=True).stdout)
+    for f in sorted(out.iterdir()):
+        print(f.name, f.stat().st_size)
+
+
 def main():
     a = sys.argv[1:]
     if not a:
         raise SystemExit(__doc__)
     if a[0] == "check":
         check()
+        chatter()
+    elif a[0] == "chatter":
+        chatter()
     elif a[0] == "scout":
         seeds = [int(x) for x in a[1].split(",")] if len(a) > 1 else range(1, 9)
         scout(seeds, float(a[2]) if len(a) > 2 else 80.0)
@@ -1287,6 +1404,8 @@ def main():
         sheets(a[3])
     elif a[0] == "sheets":
         sheets(a[1])
+    elif a[0] == "card":
+        card(a[1])
     else:
         raise SystemExit(__doc__)
 

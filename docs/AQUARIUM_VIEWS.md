@@ -11,6 +11,13 @@ A view is a place seen through a fixed window. The camera never moves.
 edge of the glass. The TV should read as a window into a real space, not a screen. This covers the living-room reef tank, jellyfish, planted
 tank, big tank, goldfish, cichlids, terrarium and penguins.
 
+**The screen IS the front glass of the tank (owner, 24 Dec 2026).** "We shouldn't show a PICTURE OF A TANK, the face of the screen should BE the
+front face of the tank." The tank's front pane and the TV's picture are the same rectangle, edge to edge: 1.65 x 0.93 m at life size. Nothing in front of or around the glass is ever
+drawn: no rim, frame, hood, stand, shelf, lamp hanging above, wall behind the tank or drawn green glass edge. What makes it a container is what is
+*behind* the glass: the end wall running back from the screen's edge, the back wall and its corners, the bed meeting the glass at the bottom, the
+underside of the water's surface along the top, and the lamps' light coming down through it. (An earlier reading, "a tank must be smaller than the TV for its walls
+to show", was wrong: from the room's eye the far end wall fills about a fifth of the picture's width.)
+
 **Outdoor views look out of a secret underwater house (owner, 23 Dec 2026).** The room is under the sea and the TV is its portal window: the reef, kelp
 forest and deep sea are seen from inside. Keep it light (owner): a hint of a window, not a piece of scenery.
 The deep sea is the exception: it is a bathosphere, so its thick glass should show.
@@ -218,8 +225,8 @@ The owner's reference picture is `OneDrive\Private\penguins-london-zoo-window.pn
 2. **PC22's cards: mostly known** (section 6). Still to do: two views for 20 minutes on a quiet PC.
 3. **Settings per view:** scale, eye, distance to the glass, water, lamps, its own content.
 4. **The window edge** for the reef, kelp and deep sea.
-5. **The tank shell:** glass, rim, lamp, lit wall, waterline, reflections in the end walls. At life size a tank must be smaller than the TV for its walls to show:
-   1.56 x 0.72 m fills 72% of the picture, with both ends and the lamp in view.
+5. **The tank shell:** the inside of a tank whose front glass is the screen (the rule at the top): end walls, back wall, corners, bed, the surface from below, the
+   lamps' light. The same size as the TV's picture, 1.65 x 0.93 m; its depth is each view's own.
 6. **More data per animal** than the 32-byte record holds: one variable-length tail carries fins, tentacles, strands and bones.
 7. **Two early tests that each decide a view:** the anemone, and one kelp frond.
 8. Strands (jellyfish, then deep sea), leaves (planted, then kelp), big schools and large animals (big tank).

@@ -8,7 +8,7 @@ the water as lamplight scattered once on its way to the eye (the sums of researc
 lamps placed for two windows). Prints for each window the shares of rim, set, floor, surface and open water, and how bright the water is.
 
 Metres at life size. The glass is the plane z = 0, the water z < 0; x to the viewer's right, 0 midway between the TVs; y up, 0 the TVs' middle.
-The windows come from the room's record (aquarium/service/views.py). Everything else is this file's constants, for now.
+The windows are aquarium/service/panes.py's, with this view's eye (EYE_BACK, EYE_DROP below). Everything else is this file's constants, for now.
 
 --bare   no gear outside (the owner's other choice)
 --slope  a sea bed climbing away (the owner's other choice; the note recommends open water on all sides)
@@ -21,10 +21,14 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-import smconfig
-from aquarium.service import views
 
 SCREENS = (("south-screen", "left TV"), ("north-screen", "right TV"))
+
+# --- the eye: this view's own numbers, written here ONCE until aquarium/scene/deep-sea.json holds them. Everything is drawn through
+# aquarium/service/panes.py with these two (panes() below; deep_sea_motion.room_panes() reads them from here). They are the room's own
+# record's as it stood on 24 Dec (a person 2.5 m from the glass, eyes 6.5 cm below the TVs' middle), as the big tank's.
+EYE_BACK = 2.50
+EYE_DROP = 0.065
 
 # --- the pane -----------------------------------------------------------------------------------------------------------------------------------
 GLASS_M = 0.22                  # thickness of the acrylic. Under (Norway) has 0.25 to 0.28 m panes of about this size
@@ -81,17 +85,14 @@ SLOPE = ((0.0, -3.2, -3.0), 0.45, -0.9)  # --slope: a point on the sea bed, how 
 
 
 def room_eye() -> tuple[float, float]:
-    """Where a person stands, from the room's own record: metres back from the glass, and below the TVs' middle (as bigtank_tank.panes())."""
-    room = smconfig.deep_merge(*(smconfig.read_data(smconfig.path("lights", n)) or {} for n in ("space.added.yaml", "space.yaml")))
-    point = room["points"][views.VIEWPOINT]["at"]
-    tv = [a for a in room["appliances"].values() if a.get("plane")]
-    return abs(point[0] - tv[0]["at"][0]), float(np.mean([a["at"][2] for a in tv])) - point[2]
+    """This view's eye: metres back from the glass, and below the TVs' middle. Written once, as EYE_BACK and EYE_DROP above."""
+    return EYE_BACK, EYE_DROP
 
 
 def panes() -> dict[str, dict]:
-    """Each screen's glass corners and eye at life size."""
-    back, drop = room_eye()
-    return {s: {k: np.array(v) for k, v in w.items()} for s, w in views.windows(scale=1.0, eye_back=back, eye_drop=drop).items()}
+    """Each screen's glass corners and eye at life size: aquarium/service/panes.py's windows and nothing else."""
+    from aquarium.service import panes as PN
+    return PN.panes(scale=1.0, eye_back=EYE_BACK, eye_drop=EYE_DROP)
 
 
 def _unit(v):

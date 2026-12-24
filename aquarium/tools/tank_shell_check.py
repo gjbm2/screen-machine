@@ -4,7 +4,7 @@
 
   compile   every shader (aquarium/unreal/Shaders/tank_shell*.hlsl), with the record's numbers in, inside a function of the shape the engine
             makes for a Custom node, through Microsoft's HLSL compiler as a shader model 6 pixel shader; the engine's own words stand in
-  numbers   the shared part (tank_shell.hlsl: waves, rings, the lamp's net; and tank_shell_squash.hlsl) compiled here as C++ in single
+  numbers   the shared part (tank_shell.hlsl: waves, rings, the lamp's net, a glass edge's light, the tank's light on the stand; and tank_shell_squash.hlsl) compiled here as C++ in single
             precision with the few words of HLSL it uses, beside aquarium/service/world/tank_shell.py at the same points
 
 NODES is the table that aquarium/tools/unreal_dry.py compares aq_tank_shell.py's Custom nodes with:
@@ -54,7 +54,8 @@ def filled(rec: dict, *names: str) -> str:
     s = "\n".join((SHADERS / f"{n}.hlsl").read_text(encoding="utf-8") for n in names)
     s = s.replace("@TS_WAVES@", "\n".join("\t\tW(%.6g, %.6g, %.6g, %.6g, %.6g)" % tuple(w) for w in rec["waves"]))
     text = lambda v: ", ".join("%.8g" % x for x in v) if isinstance(v, (tuple, list)) else "%.8g" % v      # noqa: E731
-    for k, v in (("TS_K", rec["k"]), ("TS_N", rec["n"]), ("TS_GAIN", rec["gain"]), ("TS_RING", rec["ring"]), ("TS_DROPS", int(rec["drops"]))):
+    for k, v in (("TS_K", rec["k"]), ("TS_N", rec["n"]), ("TS_GAIN", rec["gain"]), ("TS_RING", rec["ring"]), ("TS_DROPS", int(rec["drops"])),
+                 ("TS_EDGE_FLOOR", rec["edge"][0]), ("TS_EDGE_GAIN", rec["edge"][1]), ("TS_SPILL", rec["spill"])):
         s = s.replace(f"@{k}@", str(v) if isinstance(v, int) else text(v))
     if "@" in s:
         raise SystemExit(f"{names}: unfilled token {s[s.index('@'):][:30]}")
@@ -150,11 +151,12 @@ extern "C" void run(int n, const float *v, float t, const float *pts, float *out
         float2 g, gw; float3 h; float y, yw;
         g = ts.slope(p.xz(), y);
         ts.waves(p.xz(), float2(0, 0), gw, h, yw);
-        float *o = out + 12 * i;
+        float *o = out + 13 * i;
         o[0] = y; o[1] = g.x; o[2] = g.y; o[3] = h.x; o[4] = h.y; o[5] = h.z;
         for (int j = 0; j < 4; j++) o[6 + j] = ts.L[j].w > 0 ? ts.caustic(j, p) : 0;
         float3 d = ts.drawn(ts.Org + ts.undir(p) * 100.0f);
-        o[10] = length(d - p); o[11] = 0;
+        o[10] = length(d - p); o[11] = ts.edge(p);
+        o[12] = ts.spill(float3(p.x * 1.2f, -0.3f * p.y, -0.2f * p.z), float3(0, 1, 0));      // the same point thrown in front of the glass, under the floor
     }
 }
 extern "C" void squashed(int n, const float *a, const float *b, const float *pts, float *out) {
@@ -193,9 +195,9 @@ def numbers() -> bool:
                 still = TS.Ripple(replace(s, drip=0.0))                       # the engine's net of light does not carry the drops' rings
                 n = 4000
                 P = np.stack([rng.uniform(-s.width / 2, s.width / 2, n), rng.uniform(0.0, s.water * 0.98, n), rng.uniform(-s.depth, 0, n)], 1)
-                worst = dict(height=0.0, slope=0.0, bend=0.0, net=0.0, place=0.0)
+                worst = dict(height=0.0, slope=0.0, bend=0.0, net=0.0, place=0.0, edge=0.0, spill=0.0)
                 for t in (0.37, 3.1, 11.9, 47.3):
-                    out = np.empty((n, 12), np.float32)
+                    out = np.empty((n, 13), np.float32)
                     lib.run(n, ptr(v), ctypes.c_float(t), ptr(f32(P)), ptr(out))
                     h, (sx, sz), (hxx, hxz, hzz) = rip.height(P[:, 0], P[:, 2], t), rip.slope(P[:, 0], P[:, 2], t), still.waves_bend(P[:, 0], P[:, 2], t)
                     worst["height"] = max(worst["height"], float(np.abs(out[:, 0] - h).max()) / max(float(np.abs(h).max()), 1e-9))
@@ -205,6 +207,9 @@ def numbers() -> bool:
                         c = still.caustic(lamp, P[:, 0], P[:, 1], P[:, 2], t)
                         worst["net"] = max(worst["net"], float(np.abs(out[:, 6 + j] - c).max()))
                     worst["place"] = max(worst["place"], float(out[:, 10].max()))
+                    worst["edge"] = max(worst["edge"], float(np.abs(out[:, 11] - TS.edge_light(s, P)).max()))
+                    front = P * [1.2, -0.3, -0.2]
+                    worst["spill"] = max(worst["spill"], float(np.abs(out[:, 12] - TS.spill(s, front, np.broadcast_to([0.0, 1.0, 0.0], P.shape))).max()))
                 # the squash for a view's things: the shader's offset beside the world's own squash
                 o = np.asarray(e["origin"])
                 Q = np.stack([rng.uniform(-s.width / 2 - 0.1, s.width / 2 + 0.1, n), rng.uniform(-0.05, s.height, n), rng.uniform(-s.depth, 0.1, n)], 1)
@@ -215,7 +220,7 @@ def numbers() -> bool:
                 inside = (np.abs(Q[:, 0]) < s.width / 2 + s.glass) & (Q[:, 1] < s.water) & (Q[:, 2] < 0)
                 want = (E.C @ (o + np.where(inside[:, None], TS.squash(Q, s), Q)).T).T * 100
                 worst["squash cm"] = float(np.abs(U + got - want).max())
-                good = worst["height"] < 2e-3 and worst["slope"] < 2e-3 and worst["bend"] < 2e-3 and worst["net"] < 5e-3 and worst["place"] < 2e-4 and worst["squash cm"] < 0.02
+                good = worst["height"] < 2e-3 and worst["slope"] < 2e-3 and worst["bend"] < 2e-3 and worst["net"] < 5e-3 and worst["place"] < 2e-4 and worst["squash cm"] < 0.02 and worst["edge"] < 2e-3 and worst["spill"] < 2e-4
                 ok &= good
                 print(f"{which} {sc}: " + ", ".join(f"{k} {x:.2g}" for k, x in worst.items()) + (" -> ok" if good else " -> NOT ok"))
     return ok

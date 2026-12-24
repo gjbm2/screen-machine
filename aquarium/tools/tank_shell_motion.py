@@ -112,6 +112,8 @@ class Tracer:
         if "painted" in (s.back, *s.ends):                           # painted walls throw the lamps' light about the air inside: no face in there is black
             dry = SK._inside(s, p) & ~wet
             amb = amb + np.where(dry, 0.16 * sum(lamp.power for lamp in s.lamps), 0.0)[:, None] * np.asarray(s.paint, float)
+        front = ~wet & (p[:, 2] > 0) & (p[:, 1] < s.water)             # in front of the glass, under the waterline: the lamp's own light does not get out
+        amb = amb + TS.spill(s, p, n)[:, None]                         # there; what does is the lit tank's own glow (the stand's top)
         per = {}
         for i, (q, col, under, lamp, _, _) in enumerate(self.lights):
             e = np.zeros(len(p))
@@ -122,6 +124,7 @@ class Tracer:
                 l = L / np.sqrt(r2)[:, None]
                 lobe = 0.90 * np.clip(l[:, 1], 0, 1) + 0.10
                 got = np.where(wet, N ** 2, 0.0 if under else 1.0) * lobe * np.clip((n * l).sum(1), 0, 1) / np.maximum(r2, 0.02) / len(q)
+                got = np.where(front, 0.0, got)
                 if lamp is not None and shadows:                                      # the lamp's own light is stopped by what stands in it
                     m = np.flatnonzero(got > 0)
                     if len(m):
@@ -241,11 +244,14 @@ class Tracer:
                         finish(idx, p[idx], n[idx], 0.0, SK.LAMP, glow=(2.4, 2.4, 2.3))
                         sel = sel.copy()
                         sel[idx] = False
-                a = albedo
-                if kind == SK.STAND:
-                    a = albedo * SK._grid(p[sel][:, 0], p[sel][:, 2] * (axis[sel] == 1) + p[sel][:, 1] * (axis[sel] != 1), 0.3, 0.003)[:, None]
+                a, glow = albedo, None
+                if kind == SK.STAND:                                                  # a dark cabinet, as the film's
+                    a = np.full(3, TS.STAND)
+                if kind == SK.EDGE and sel.any():                                     # a cut edge carries the lamps' light; the floor pane's lies under the bed
+                    under = TS.floor_edge(s) if boxes[i][1][1] <= 1e-9 else 1.0
+                    glow = np.asarray(TS.EDGE) * (under * TS.edge_light(s, p[sel]))[:, None]
                 if sel.any():
-                    finish(sel, p[sel], n[sel], a, kind, TS.edge_glow(s, albedo[1] > 0.8) if kind == SK.EDGE else None)
+                    finish(sel, p[sel], n[sel], a, kind, glow)
             sel = what == PWALL
             if sel.any():
                 finish(sel, p[sel], n[sel], s.wall, SK.WALL)

@@ -2,6 +2,7 @@
 to the water (aquarium/service/world/swim.py, imported, not copied). Nothing here sets where a bird is or how fast it goes.
 
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.penguins_motion check                    # the numbers: floats, dives, glides, turns
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.penguins_motion chatter                  # no reflex answers its own last step
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.penguins_motion judge OUT.jpg            # twelve moments as the film's camera would see them
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.penguins_motion strip dive|pass|turn|hull OUT.jpg
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.penguins_motion run 420 LOG.npz [birds] [seed]   # step the pool, no drawing; says what each TV saw
@@ -287,6 +288,7 @@ class Reflex:
         self.ready, self.exhale = 1.0, .5                  # the first beat waits until its lungs are this empty; seconds it takes to breathe out
         self.brake_pose = (np.radians(-10), np.radians(15))   # the inner wing in a hard turn: flap, sweep
         self.row = 0.0                                     # how big a stroke the outer wing rows with in a hard turn (0: as its speed asks)
+        self.first = .72                                   # where in the beat a first stroke starts: .72 the wings rise to the top first; .5 from hanging
 
     def sense(self, swim: W.Swim, who, dt):
         R, xi = swim.R[who], swim.xi[who]
@@ -323,7 +325,7 @@ class Reflex:
         bottom = self.beating & (np.floor(b.phase - BOTTOM) > before)             # the end of a downstroke
         self.beating &= ~(bottom & (((self.u > 1.03 * want) & (np.abs(hard) < .5)) | ~fly))
         start = ~self.beating & fly & (self.air < self.ready) & ((self.now < .82 * want) | (np.abs(hard) > .5))   # in a hard turn the outer wing rows it round
-        b.phase[start] = .72                                                 # the wings rise to the top, then the first downstroke
+        b.phase[start] = self.first                                          # the wings rise to the top, then the first downstroke
         self.beating |= start
         b.big += (np.where(self.beating, np.maximum(short, self.row * np.abs(hard)), 0.0) - b.big) * min(dt / .25, 1)
         # the blade gives to the water: on each stroke its leading edge turns into the stroke until the blade meets the water at its working
@@ -381,16 +383,14 @@ class Reflex:
 # ------------------------------------------------------------------------------------------------------------- the pool
 
 def layout():
-    """The sketch's pool and its two windows: (pool, {screen: pane}, settings). The panes are the room's real ones (aquarium/service/panes.py);
-    the eye is the sketch's (2.5 m back: the layout the owner was shown)."""
-    from aquarium.service import panes as P
+    """The sketch's pool and its two windows: (pool, {screen: pane}, settings). The panes and their eye are the sketch's K.panes(), which is
+    aquarium/service/panes.py with this view's two eye numbers (written once, at the top of penguins_sketch.py)."""
     a = SimpleNamespace(width=960, ring=K.RING, glass=K.GLASS, bulge=K.BULGE, deep=K.RIM_DEEP, marker=False)
-    eyes, real = K.panes()[0], P.panes(scale=1.0)
+    real = K.panes()[0]
     tvs = {}
     for name in ("south-screen", "north-screen"):
         p = dict(real[name])
-        p["eye"] = eyes[name]["eye"]
-        assert abs(p["ll"][2]) < 1e-6 and abs(p["width"] - eyes[name]["width"]) < 1e-6, "the sketch takes the panes to lie in z = 0"
+        assert abs(p["ll"][2]) < 1e-6 and abs(p["eye"][2] - K.EYE_BACK) < 1e-6, "the sketch takes the panes to lie in z = 0"
         tvs[name] = p
     g = Glass(tvs["south-screen"], a)
     return K.Pool(g.gc[1], a.deep), tvs, a
@@ -810,6 +810,42 @@ def check():
                   f"  yaw {np.degrees(np.arctan2(f[0], -f[2])):7.1f}  beat {int(a['beating'])} ph {a['phase'][0]:5.2f}  curl {a['curl'][0]:5.2f}  look {a['look'][0]}")
 
 
+def chatter(seconds=20.0):
+    """The plan's check (docs/AQUARIUM_DAY.md, "Using swim.py"): over a steady 20 s, the share of steps in which the step-to-step change of each
+    control, and of the body's turning rates, reverses sign. Over 10 to 20 % is chatter: a reflex answering its own last step. Two steady
+    states: under water at 1.25 m/s holding a depth (it beats and glides), and afloat paddling. Controls that only ever go one way in a beat
+    (the phase) are left out; a control is counted only on steps in which it moved."""
+    pool = SimpleNamespace(top=0.0, deep=0.0, floor=lambda x, z: np.full(np.shape(x), -1.6))
+    worst = 0.0
+    for what in ("under water", "afloat"):
+        w = Pond(1, 1, pool, mind=False, at=[0, -.04, -50.0], yaw=np.pi / 2)
+        m, b = w.reflex, w.b
+        names = ("twist", "reach", "look", "feather", "leg", "web", "arch", "curl", "held", "mix", "power", "big")
+        log = {k: [] for k in names + ("turning rates",)}
+        for k in range(int((seconds + 6) * 120)):
+            if what == "under water":
+                m.afloat[:] = k < 120
+                m.speed[:], m.climb[:] = (1.25, float(np.clip(1.3 * (-.8 - w.swim.X[0, 1]), -.5, .45))) if k >= 120 else (.3, 0.0)
+            else:
+                m.afloat[:], m.speed[:], m.climb[:] = True, .30, 0.0
+            w.step()
+            if k >= 6 * 120:
+                for n in names:
+                    log[n].append(np.ravel(getattr(b, n)).copy())
+                log["turning rates"].append(w.swim.xi[0, 3:6].copy())
+        print(f"--- {what}: share of steps on which each control turned back on itself (of the steps on which it moved)")
+        for n, v in log.items():
+            d = np.diff(np.array(v), axis=0)
+            moving = (np.abs(d[1:]) > 1e-9) & (np.abs(d[:-1]) > 1e-9)
+            rev = ((d[1:] * d[:-1]) < 0) & moving
+            share = rev.sum(0) / np.maximum(moving.sum(0), 1)
+            share = np.where(moving.mean(0) > .02, share, 0.0)
+            worst = max(worst, float(share.max()))
+            print(f"  {n:14s} {np.round(share, 3)}   moving on {np.round(moving.mean(0), 2)} of steps")
+    print(f"worst {worst:.1%}: " + ("CHATTER" if worst > .10 else "no chatter (under 10 %)"))
+    return worst
+
+
 MOMENTS = (("dive", .4, "floating at the surface"), ("dive", 1.1, "tips head down wings out"), ("dive", 1.3, "going under"), ("dive", 1.6, "wing fully down"),
            ("dive", 1.9, "next beat"), ("dive", 2.6, "up again gliding"), ("tv", 0, "the empty window"), ("hull", 4.0, "a hull paddling past"),
            ("pass", 3.9, "close pass, rising"), ("pass", 4.3, "wings folded back gliding"), ("turn", 4.0, "gliding in over the floor"), ("turn", 4.5, "curls to turn"))
@@ -971,6 +1007,8 @@ if __name__ == "__main__":
         raise SystemExit(__doc__)
     if a[0] == "check":
         check()
+    elif a[0] == "chatter":
+        chatter()
     elif a[0] == "judge":
         judge(a[1], a[2] if len(a) > 2 else None)
     elif a[0] == "strip":

@@ -1,6 +1,9 @@
 {
   "about": "The kelp forest (kelp): its water, its set and its animals. Every number that shapes what a viewer sees is here, each with where it comes from in a key ending in _from. 'film' is the fixed-camera kelp exhibit film (aquarium/handover/kelp.md); 'note' is that file's table or research_notes/Aquarium views/kelp-and-school.md; 'layout' is Run 1's sketch through both real TVs; 'motion' is the motion stage's measure of its plant model; 'count' means tuned by aquarium/tools/kelp_encounters.py, which counts what each TV sees. Frame: metres, glass at z = 0, water at z < 0, x to the viewer's right with 0 midway between the TVs, y = 0 the TVs' middle. Read by aquarium/service/world/kelp.py (the world), aquarium/tools/kelp_sketch.py (the layout) and aquarium/tools/kelp_motion.py (the plants).",
 
+  "eye": {"back": 2.5, "drop": 0.065},
+  "eye_from": "layout: the room's own viewpoint, metres back from the glass and below the pane's middle (2.5 m and 0.065 m in the room's record on 24 Dec). Written once, here: aquarium/tools/kelp_sketch.py reads it and takes the windows from aquarium/service/panes.py, and every picture and count is drawn through that; the scene's record in aquarium/exhibits/ gets the same two numbers",
+
   "water": {
     "surface": 2.0,
     "surface_from": "layout: 2.0 m above the TVs' middle, so its light and the canopy show along the top of both pictures",

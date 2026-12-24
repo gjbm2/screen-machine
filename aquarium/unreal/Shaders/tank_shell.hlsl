@@ -4,7 +4,7 @@
 //   Org   the shell's origin in Unreal's world, cm              Box   inside width, height, depth, water level (m)
 //   Bed   substrate at the front, at the back, ruffle, flow      Wet   what a metre of water takes (rgb), -
 //   Veil  the water's own lit colour (rgb), the dripper's period Room  wall lightness, the room's light, -, the water's own light
-//   Mist  the nozzle x, z, a drop's height (m), -                Mark  stain, meniscus (m), -, -
+//   Mist  the nozzle x, z, a drop's height (m), -                Mark  stain, meniscus, the glass's thickness (m), -
 //   Lamp0..3  a lamp's underside: x, y, z (m), power             Src0..3  what glows: along, across (m), half the row's length, makes a net
 //   Col0..3   its colour
 // The shell's frame, metres: x to the viewer's right, y up, z towards the viewer; the origin is the middle of the inside of the front glass
@@ -80,10 +80,38 @@ struct TANKSHELL {
 		return 1.0 / sqrt(det * det + 0.06);
 	}
 
+	// How bright a cut edge of the glass is at p: the panes carry the lamps' light to their edges, bright under a lamp, fading along the rim
+	// and down the corners (tank_shell.py, edge_light: the same sum)
+	float edge(float3 p) {
+		float e = 0.0, lit = 0.0;
+		for (int j = 0; j < 4; j++) {
+			if (L[j].w <= 0.0) continue;
+			lit += L[j].w;
+			for (int i = 0; i < 5; i++) {
+				float3 l = float3(L[j].x + S[j].z * (0.4 * i - 0.8), L[j].y, L[j].z) - p;
+				e += L[j].w * 0.2 / max(dot(l, l), 0.02);
+			}
+		}
+		return min(@TS_EDGE_FLOOR@ * min(lit, 1.5) + @TS_EDGE_GAIN@ * e, 1.2);
+	}
+
+	// The lit tank's light, out of its front glass, on a dry point in front of it that faces up (the stand's top): the lit glass as a lit
+	// wall seen from its foot (tank_shell.py, spill). Mark.z is the glass's thickness
+	float spill(float3 p, float3 n) {
+		float b = Box.w - p.y;
+		if (p.z <= 0.0 || n.y <= 0.5 || b <= 0.0) return 0.0;
+		float dz = max(p.z - Mark.z, 0.001), a = max(-p.y, 0.0);
+		float f = 0.5 * (dz / sqrt(dz * dz + a * a) - dz / sqrt(dz * dz + b * b));
+		float side = saturate(0.5 + 0.5 * (0.5 * Box.x - abs(p.x)) / (dz + 0.02));
+		return @TS_SPILL@ * f * side * (L[0].w + L[1].w + L[2].w + L[3].w);
+	}
+
 	// The lamps' light on a dry point p facing n: each lamp a row of five points that shine mostly down, and the lit water as a dim lamp
-	// shining up. Without the room's own light
+	// shining up. Without the room's own light. In front of the front glass and under the waterline the lamp's own light is none: from
+	// inside the water the glass is a mirror for light that steep; what gets out there is `spill`
 	float3 air(float3 p, float3 n) {
 		float3 e = 0;
+		bool front = p.z > 0.0 && p.y < Box.w;
 		for (int j = 0; j < 4; j++) {
 			if (L[j].w <= 0.0) continue;
 			float s = 0.0, u = 0.0;
@@ -97,9 +125,9 @@ struct TANKSHELL {
 				l /= sqrt(r2);
 				u += saturate(-l.y) * saturate(dot(n, l)) / max(r2, 0.02);
 			}
-			e += C[j].rgb * (L[j].w * 0.06 * (s + 0.45 * u));
+			e += C[j].rgb * (L[j].w * 0.06 * ((front ? 0.0 : s) + 0.45 * u));
 		}
-		return e;
+		return e + spill(p, n);
 	}
 
 	// The same on a point under water: the lamp stands 1.333 times higher seen from below and is 1.78 times as strong, the front glass

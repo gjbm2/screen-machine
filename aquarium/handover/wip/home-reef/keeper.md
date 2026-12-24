@@ -9,8 +9,8 @@ The motion holds up in kind: the fish wriggle and row in and out, the crown is c
 what is wrong is right (the gust carries both fish out; no fish lies in the hollow; the fingers are all alike and pass through each other). Besides:
 
 1. **At life size the heart of the scene is small and far back.** In the clip through the TVs the anemone is a sixth of the left TV's width, on
-   top of a rock in the middle of the tank, and the fish are specks. The film is shot from 30 cm. The tank is real size and stays so, but where the
-   anemone sits is ours to choose: put its rock in the front third of the tank, 15 to 25 cm behind the glass, near the eye's height, off the TV's
+   top of a rock in the middle of the tank, and the fish are specks. The film is shot from 30 cm. The tank's front glass is the screen itself (the owner, 24 Dec), so it is
+   1.65 x 0.93 m; where the anemone sits is ours to choose: put its rock in the front third of the tank, 15 to 25 cm behind the glass, near the eye's height, off the TV's
    centre. At the glass an 8 cm fish is about 185 pixels long on the TV; at the back of the tank, far less. The world and the put-together stages
    lay the tank out for this, and check it in a still through the real pane before anything else.
 2. **The fingers are plain open tubes.** The film's are a bubble-tip anemone's: tapered, a swollen bulb below a pale blunt tip, closed ends,
@@ -18,3 +18,5 @@ what is wrong is right (the gust carries both fish out; no fish lies in the holl
    read as pipes even in grey).
 3. **The right TV stands still** (the seahorse tank). It needs its own living thing by the put-together stage: the seahorses holding on by their
    tails and the slow drift of the sea grass are the least it takes.
+
+The owner said yes to this clip's movement (24 Dec, 09:27), with no note.

@@ -132,3 +132,26 @@ first".
 
 Changed: the rod is drawn pale (as the film's stalk is), nothing else. The same 20 s were filmed again as `r5`.
 
+
+## Picked up at 09:17 (the run before was cut off at 07:44, in the middle of round 5)
+
+What was found: the model, the tool and four rounds' sheets, all as written above; `r5` had never been filmed; there was no card. The second
+builder looked at round 4's three sheets and at frames of `r3.mp4`, and at both films again (a strip of each), and carried on from round 4's list.
+
+**Changed before round 5** (the model and the shape; no gain was tuned):
+- **The eye is written once**, at the top of `deep_sea_sketch.py` (`EYE_BACK = 2.50`, `EYE_DROP = 0.065`), and the sketch's `panes()` now calls
+  `aquarium/service/panes.py` with them. Before, it read the room's record and called `views.windows` itself. The windows are the same to four
+  decimals (checked: left TV glass x -2.815 to -1.165, eye x -1.085; right TV glass x 1.165 to 2.815, eye x 0.905).
+- **Chatter** (the plan, "A reflex must not chatter"): the tool has the measure now (`chatter`, also at the end of `check`). Read before it
+  was run: each side fin's restlessness was fresh noise added every step, which a fin cannot follow and which reverses on half of all steps.
+  It is now noise evened out twice (0.45 s each) before a fin follows it. The two hard edges in the reflexes (the slow turn it leaves alone,
+  the sinking it leaves alone) are soft bands now: nothing switches on at full strength.
+- **The mouth and teeth.** A wider gape, drawn further in, and twenty thin pale teeth standing on both lips, the middle ones longest (2.9
+  and 3.5 cm). In both films the jaw is what the eye goes to and what says which way the fish faces.
+- **Fans whose rays trail the water.** Each fan's soft rays lean over with the water that passes them (9 radians for each m/s across the
+  fan, evened out over 0.6 s): in a turn the back and belly fans trail, in a slide the tail does. Drawn only; the plates' push is unchanged.
+- **A steeper hang:** the weight sits a little further toward the snout, so it hangs about 70 degrees head down (it was 63; the film's fish
+  hangs steeper still while it faces the camera).
+- **Specks that show:** 3,600 fine grains and 36 flakes a window (1,500 and 16), the fine ones brighter. In `r3.mp4` they could hardly be seen;
+  in both films they are the brightest things after the lure, and they are what shows the current.
+- **The scout** also marks up a stretch in which the near fish comes round in some 5 s as the film's does.

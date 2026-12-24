@@ -1,5 +1,7 @@
 # Goldfish tank (`goldfish`): what we are making
 
+> **CORRECTED BY THE OWNER, 24 Dec, 09:25: the screen IS the front glass of the tank.** "We shouldn't show a PICTURE OF A TANK, the face of the screen should BE the front face of the tank." The front pane is the TV's whole picture, 1.65 x 0.93 m, edge to edge. No rim, hood, lamp in view, stand, shelf, room wall or drawn glass edge. The container shows from inside: end wall, back corners, bed, the surface from below. Everything below about a tank smaller than the screen (1.56 x 0.72 m, its lamp, rim, waterline above the glass, shelf, lit wall, and the measured shares) is out of date: the next builder of this view rewrites it.
+
 Run 1 of the aquarium day, 24 Dec 2026, 03:20 to 04:35. One builder, offline. Nothing here has moved yet and nothing has been in Unreal.
 Pictures and films are in the workspace, not in git: `<workspace>/assets/goldfish/references/` and the owner's card `<workspace>/review/goldfish-1-film/`.
 

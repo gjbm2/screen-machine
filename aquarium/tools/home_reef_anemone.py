@@ -9,9 +9,11 @@ disc and laid along the nine points that the motion gives for it; the column, th
     skin = crown.skin()                       # what aquarium/tools/scene_film.py draws: the mesh, one colour map, its place on the map
 
 What a finger is, from the film's frames and photographs 1 to 8 of the hero sheet (iNaturalist 330735707, 329058866, 88726280, 328946712,
-70462590, 73810357, 275273314, 73811725): a soft tube a little thicker at its root, a slight waist, a spindle-shaped swelling about three
-quarters of the way out, then a narrow neck and a blunt, closed, paler tip. The outer fingers are thick and swollen; toward the mouth they
-are thinner, paler and pinker, with little or no swelling. Fine pale stripes run along each, plainest on the swelling. Matt: no shine.
+70462590, 73810357, 275273314, 73811725): a soft tube, thickest at its root and thinning all the way to a waist; then, two thirds of the
+way out, a swelling shaped like a pear (abrupt below, widest low, half as long again as it is wide) that runs out above into a long thin
+nipple, a quarter to a third of the finger, with a blunt, closed end. Swelling and nipple are paler and pinker than the shaft. Most
+outer fingers carry the swelling, each at its own place and strength, and one in five is plain; toward the mouth they are thinner, paler
+and pinker, with none. Fine pale stripes run along each, plainest on the swelling. Matt: no shine.
 The column is smooth and darker, flared at the collar and the foot; the disc carries fine lines out from a pale-lipped mouth.
 
 One map for the whole animal (2:1). Its left half is eight fingers side by side (six outer kinds, two inner): across a strip is half way
@@ -31,22 +33,23 @@ SIDES = 10                                      # round a finger
 KINDS, INNER = 8, 2                             # strips of the map: the last INNER are the thin fingers near the mouth
 THICK = 1.0                                     # the drawn thickness over the motion's `rad`
 SINK = .003                                     # a finger starts this far inside the disc, so no gap shows when it leans
-CAP = .045                                      # of its length: the closed, rounded end
+CAP = .022                                      # of its length: the closed, rounded end
 COLUMN = .052                                   # the column's height, collar to foot, metres (most of it is in the rock)
 ANGLES = 40                                     # round the column and the disc
 # where a finger's rings sit along it: sparse on the shaft, close through the swelling and the tip. The first is the sunk root.
-RING_S = np.concatenate([[0.0], np.linspace(0, .50, 7, endpoint=False), np.linspace(.50, .92, 12, endpoint=False), [.92, .945, .965, .980, .991, .997]])
+RING_S = np.concatenate([[0.0], np.linspace(0, .50, 5, endpoint=False), [.50, .57, .61, .64, .66, .68, .70, .72, .74, .77, .80, .84, .89, .94],
+                         1 - CAP * np.array([1.0, .62, .32, .12])])
 RINGS = len(RING_S)
 PER = RINGS * SIDES + 1                         # vertices a finger: its rings and the pole of its tip
 
 # a finger's radius along itself, as a multiple of the motion's `rad`: a plain finger, and a fully swollen one
-_PLAIN = PchipInterpolator([0, .05, .30, .60, .80, .92, 1.0], [1.20, 1.0, .93, .86, .78, .70, .62])
-_BULB = PchipInterpolator([0, .05, .30, .52, .62, .69, .755, .82, .88, .93, 1.0], [1.20, 1.0, .90, .82, .92, 1.50, 1.85, 1.45, .86, .68, .56])
-BULB_AT = .755
+_PLAIN = PchipInterpolator([0, .06, .30, .60, .80, .92, 1.0], [1.22, 1.0, .88, .74, .62, .52, .42])
+_BULB = PchipInterpolator([0, .06, .30, .50, .60, .64, .675, .70, .74, .78, .82, .87, .93, 1.0], [1.25, 1.04, .90, .78, .70, .95, 1.50, 1.62, 1.40, 1.05, .78, .62, .52, .44])
+BULB_AT = .70                                   # a pear: abrupt below, running out above into the nipple
 
 _srgb = lambda *c: np.where(np.array(c) / 255 <= .04045, np.array(c) / 255 / 12.92, ((np.array(c) / 255 + .055) / 1.055) ** 2.4)
 # what the film and the photographs show, in white light (sRGB)
-ROOT, SHAFT, SWELL, TIP = _srgb(168, 78, 64), _srgb(214, 108, 86), _srgb(229, 137, 112), _srgb(243, 184, 168)
+ROOT, SHAFT, SWELL, TIP = _srgb(158, 66, 46), _srgb(224, 112, 72), _srgb(238, 150, 118), _srgb(243, 176, 158)
 IN_ROOT, IN_SHAFT, IN_TIP = _srgb(176, 96, 100), _srgb(219, 138, 146), _srgb(238, 190, 192)
 COLLAR, FOOT, DISC_C, LIP, SLIT = _srgb(150, 62, 54), _srgb(196, 132, 108), _srgb(196, 98, 80), _srgb(238, 170, 152), _srgb(52, 18, 18)
 
@@ -60,9 +63,14 @@ def step(a, b, x):
     return t * t * (3 - 2 * t)
 
 
+def place(s, shift):
+    """Where along the pattern (0 root .. 1 tip) each of a finger's own places `s` reads: `shift` moves the swelling toward the root (+)."""
+    return np.clip(s[None] + shift[:, None] * step(.25, .55, s)[None], 0, 1)
+
+
 def profile(s, swell, shift):
     """Radius multiples (fingers, len(s)): `swell` 0 a plain finger .. 1 fully swollen, `shift` moves the swelling along the finger."""
-    q = np.clip(s[None] - shift[:, None] * step(.25, .55, s)[None], 0, 1)
+    q = place(s, shift)
     r = _PLAIN(q) * (1 - swell[:, None]) + _BULB(q) * swell[:, None]
     k = np.clip((s - (1 - CAP)) / CAP, 0, 1)
     return r * np.sqrt(np.maximum(1 - k * k, 0))[None]
@@ -143,15 +151,15 @@ class Crown:
         self.root, self.side, self.len, self.rad = (np.asarray(a, float) for a in (root, side, length, rad))
         self.rho = np.hypot(self.root[:, 0] - self.centre[0], self.root[:, 2] - self.centre[2]) / self.disc
         # each finger's own swelling (the outer ones full, the inner hardly), where it sits, and which strip of the map it wears
-        self.swell = np.clip(step(.22, .58, self.rho) * rng.uniform(.72, 1.0, s) + rng.uniform(0, .10, s), 0, 1)
-        self.shift = rng.uniform(-.07, .05, s)
+        self.swell = np.clip(step(.25, .60, self.rho) * np.where(rng.uniform(size=s) < .2, rng.uniform(0, .25, s), rng.uniform(.6, 1.0, s)), 0, 1)
+        self.shift = rng.uniform(-.03, .10, s)                         # a long nipple (+) or a short one
         self.kind = np.where(self.rho > .40, rng.integers(0, KINDS - INNER, s), rng.integers(KINDS - INNER, KINDS, s))
         self.r = profile(RING_S, self.swell, self.shift) * (self.rad * THICK)[:, None]
         self.C, self.D = _weights(RING_S)
         turn = np.arange(SIDES) / SIDES
         self.cos, self.sin = np.cos(2 * np.pi * turn), np.sin(2 * np.pi * turn)
-        one = np.concatenate([_grid(RINGS, SIDES), np.stack([(RINGS - 1) * SIDES + np.arange(SIDES), (RINGS - 1) * SIDES + (np.arange(SIDES) + 1) % SIDES,
-                                                               np.full(SIDES, RINGS * SIDES)], -1)])
+        one = np.concatenate([_grid(RINGS, SIDES), np.stack([(RINGS - 1) * SIDES + np.arange(SIDES), np.full(SIDES, RINGS * SIDES),
+                                                               (RINGS - 1) * SIDES + (np.arange(SIDES) + 1) % SIDES], -1)])
         bp, bf, buv, bpart = body()
         self.body = bp * [self.disc, 1, self.disc]
         self.body[:, 1] = np.where(bpart == 0, bp[:, 1] * COLUMN, bp[:, 1] * self.disc)
@@ -159,7 +167,7 @@ class Crown:
         # the map: a finger's strip, across by the mirrored turn, down by its length
         across = .04 + .92 * _mirrored(turn)
         u = (self.kind[:, None, None] + across[None, None]) / KINDS * .5 + np.zeros((s, RINGS, 1))
-        v = np.clip(RING_S, .003, .997)[None, :, None] + np.zeros((s, 1, SIDES))
+        v = np.clip(place(RING_S, self.shift), .003, .997)[:, :, None] + np.zeros((s, 1, SIDES))
         pole = np.stack([(self.kind + .5) / KINDS * .5, np.full(s, .999)], -1)
         self.uv = np.concatenate([np.concatenate([np.stack([u, v], -1).reshape(s, -1, 2), pole[:, None]], 1).reshape(-1, 2), buv])
         # what the motion needs of every vertex: its finger (-1: the body), how far along it, how far round, its distance from the middle line
@@ -238,8 +246,8 @@ def maps(px=1024, seed=7):
         lines = 5 + k % 3                                                    # pale stripes along it, a little wavy, uneven in strength
         wave = .5 + .5 * np.cos(np.pi * (u * lines + .35 * gaussian_filter(rng.normal(0, 1, (px, 1)), px / 12, mode="wrap") * 3))
         stripe = wave ** 2 * (.6 + .4 * np.clip(_noise(rng, (1, w), 3), -1, 1))
-        bulb = np.exp(-((s - BULB_AT) / .10) ** 2)
-        tip = step(.86, .97, s)
+        bulb = np.exp(-((s - BULB_AT) / .07) ** 2)
+        tip = step(.74, .88, s)
         if inner:
             c = IN_ROOT + (IN_SHAFT - IN_ROOT) * step(.0, .35, s)[..., None]
             c = c + (IN_TIP - c) * step(.70, .98, s)[..., None]
@@ -249,8 +257,8 @@ def maps(px=1024, seed=7):
             c = c + (SWELL - c) * (.85 * bulb)[..., None]
             c = c + (TIP - c) * tip[..., None]
             c = c * (1 + (.05 + .11 * bulb) * stripe * (1 - tip) + .045 * soft + .015 * fine)[..., None]
-            c = c * (1 - .05 * np.exp(-((s - .60) / .03) ** 2))[..., None]   # a slightly darker waist under the swelling
-            speck = (rng.uniform(size=(px, w)) > .9985) * step(.5, .7, s) * (1 - tip)             # a few pale specks on the swelling
+            c = c * (1 - .07 * np.exp(-((s - .60) / .025) ** 2))[..., None]  # a slightly darker waist under the swelling
+            speck = (rng.uniform(size=(px, w)) > .9985) * step(.60, .68, s) * (1 - tip)           # a few pale specks on the swelling
             c = c + .10 * gaussian_filter(speck.astype(float), .8)[..., None] * 3
         out[:, k * w:(k + 1) * w] = c
     # ---- the column: round it across (mirrored), collar to foot over the top half

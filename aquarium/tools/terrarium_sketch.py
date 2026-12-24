@@ -19,12 +19,16 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from aquarium.service import views
+from aquarium.service import panes as service_panes
 from aquarium.tools.common import renders
 
 SCREENS = ("south-screen", "north-screen")          # the left TV, the right TV
 WATER_SHARE = 1 / 3                                  # of the pane's height, from its bottom edge (the owner's brief: the bottom third)
 EYE_RAISE = 0.20                                     # the eye above the room's own point, so that the pool's surface is seen as a surface
+# The view's eye, written once (until aquarium/scene/terrarium.json exists): what aquarium/service/panes.py is given. 2.50 m back is the room's
+# own distance; 0.135 m above the pane's middle is the room's own height (0.065 below the middle) raised by EYE_RAISE.
+EYE_BACK = 2.50
+EYE_DROP = -0.135
 RETURN = 0.05                                        # the dark return between the pane and the glass
 N_WATER = 1.33
 MURK = 0.85                                          # of a thing's light lost per metre of pool water (tea-coloured, clear)
@@ -59,6 +63,7 @@ def edge_north(u):
     return 1.18 - 0.66 * _smooth((u - 0.05) / 0.95) + 0.10 * np.sin(3.1 * u + 0.4)
 
 
+LOG_LOW, LOG_HIGH, LOG_R = (-0.20, -0.05, 0.36), (0.62, 0.21, 0.47), 0.14      # the south pool's log: (u, above the waterline, behind the glass) of its axis at each end; its radius
 SOUTH = {
     "name": "south (left TV): the boa and turtles", "side": -1,
     "back": 1.45, "ceiling": 0.80,
@@ -150,11 +155,11 @@ def solids(e: dict, wl: float, animals: bool = True) -> list[dict]:
            _quad((l1, low, -B), (r1 - l1, 0, 0), (0, C - low, 0)), _quad((l1 - .5, C, 0), (r1 - l1 + 1, 0, 0), (0, 0, -B))]
     if e is SOUTH:
         out += [
-            # the basking log: from the bank on the right down into the pool, side-on to the glass, a gentle ramp through the waterline.
-            # 28 cm thick (Run 2: it was 19; a grown turtle is 27 cm wide and its feet could not hold a thinner one), its low end sunk 14 cm
-            # so that a floating turtle comes over it
-            _cap(at(0.62, 0.16, 0.46), at(-0.62, -0.29, 0.63), 0.14), _cap(at(0.62, 0.16, 0.46), at(0.80, 0.20, 0.30), 0.125),
-            _cap(at(0.36, 0.10, 0.60), at(0.26, 0.46, 0.76), 0.035),                                   # a broken limb standing up from its far side
+            # the basking log: from the bank on the right down to the pool, side-on to the glass, 28 cm thick (a grown turtle is 27 cm wide).
+            # Run 2, motion: its low end stands 9 cm out of the water as a rounded lip over 0.34 m of water (it was sunk, and before that a
+            # thin ramp): the film's turtles hang on a lip, heave up and tip over it. LOG_LOW and LOG_HIGH are read by terrarium_motion.
+            _cap(at(*LOG_HIGH), at(*LOG_LOW), LOG_R), _cap(at(*LOG_HIGH), at(0.80, 0.24, 0.30), 0.125),
+            _cap(at(0.36, 0.14, 0.57), at(0.26, 0.50, 0.74), 0.035),                                   # a broken limb standing up from its far side
             # the boa's branch: level, from the far wall's corner across the cove
             _cap(at(-1.12, 0.36, 1.12), at(0.22, 0.33, 0.62), 0.036), _cap(at(-0.50, 0.35, 0.88), at(-0.74, 0.62, 0.70), 0.022),
             _cap(at(-0.05, 0.34, 0.72), at(0.30, 0.66, 1.30), 0.030),
@@ -171,8 +176,8 @@ def solids(e: dict, wl: float, animals: bool = True) -> list[dict]:
         out += _plant(at(0.10, 0.80, 1.42), 0.30, 7, 19) + _vines(at(-0.45, 0.0, 1.38), 0.9, 5, C - wl, 41)
         if animals:
             out += _coil(at(-0.36, 0.36 + 0.036, 0.845), (1.34, -0.03, 0.50), 0.14, 0.032)
-            out += _turtle(at(0.44, 0.315, 0.485), yaw=0.15, pitch=0.30)                                 # basking, up on the log
-            out += _turtle(at(-0.22, 0.05, 0.575), yaw=0.13, pitch=0.42)                               # half out, on the ramp
+            out += _turtle(at(0.44, 0.345, 0.446), yaw=0.13, pitch=0.30)                                 # basking, up on the log
+            out += _turtle(at(-0.30, 0.03, 0.347), yaw=0.13, pitch=0.75)                               # half out, hanging on the log's lip
             out += _turtle(at(-0.62, -0.11, 0.62), yaw=2.6, pitch=0.25, size=0.30)                      # in the cove, coming up for air
             out += _fish(at(-0.42, -0.14, 0.40), 12, (0.26, 0.06, 0.14), 0.05, 35)                      # tetras (the owner's line has none here)
     else:
@@ -346,18 +351,16 @@ class Room:
         return out
 
 
-def panes(strength: float, lift: float) -> dict[str, dict]:
-    """Each TV at life size, from the room as recorded: the pane's middle, width and height, and the eye that looks through it, in the frame of
-    its own enclosure. The eye is the room's own point, `lift` higher; from side to side it leans to the room's point by `strength`."""
-    room = next(iter(views.windows(scale=1.0, strength=1.0).values()))["eye"]        # strength 1: the room's own point
-    mid_y = lambda w: (w["ll"][1] + w["ul"][1]) / 2                                  # noqa: E731
+def panes(strength: float = 0.5, lift: float = EYE_RAISE) -> dict[str, dict]:
+    """Each TV at life size, each in the frame of its own enclosure: the pane's middle, width and height, and the eye that looks through it.
+    The windows are aquarium/service/panes.py's and nothing else, given this view's two eye numbers (EYE_BACK, EYE_DROP); `lift` other than
+    EYE_RAISE moves the eye up or down from there (the sketch's --raise), `strength` is how far each eye leans to the room's point."""
     out = {}
-    wins = views.windows(scale=1.0, strength=strength, eye_back=room[2])
+    wins = service_panes.panes(scale=1.0, eye_back=EYE_BACK, eye_drop=EYE_DROP - (lift - EYE_RAISE), strength=strength)
     for s in SCREENS:
         w = wins[s]
-        mid = (w["ll"][0] + w["lr"][0]) / 2
-        out[s] = {"mid_x": mid, "width": w["lr"][0] - w["ll"][0], "height": w["ul"][1] - w["ll"][1],
-                  "eye": np.array([w["eye"][0] - mid, room[1] - mid_y(w) + lift, RETURN + room[2]])}
+        eye = w["eye"] - w["mid"]
+        out[s] = {"mid_x": float(w["mid"][0]), "width": w["width"], "height": w["height"], "eye": np.array([eye[0], eye[1], RETURN + eye[2]])}
     return out
 
 

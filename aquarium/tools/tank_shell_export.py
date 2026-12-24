@@ -29,7 +29,7 @@ import numpy as np
 from aquarium.service.world import tank_shell as TS
 
 C = np.array([[0, 0, -1], [1, 0, 0], [0, 1, 0]], float)        # the world's frame -> Unreal's (docs/AQUARIUM.md); the shell's frame is the world's, moved
-DRY, GLOW, LIT, WET = 0.0, 1.0, 2.0, 3.0                         # tank_shell_solid.hlsl
+DRY, GLOW, LIT, WET, EDGE = 0.0, 1.0, 2.0, 3.0, 4.0                 # tank_shell_solid.hlsl
 GREEN, EDGE_LIT, BLACK, BODY, SEAM, PANE = (0.22, 0.46, 0.36), (0.5, 0.9, 0.72), (0.05,) * 3, (0.07,) * 3, (0.03,) * 3, (0.20, 0.27, 0.24)
 GAIN = 4.0                                                       # the lamps' light functions are carried at a quarter
 CANDELA = math.pi * 0.30                                         # a lamp of power 1: what gives the processor's picture its light (a white card a metre below reads 0.30)
@@ -109,23 +109,25 @@ class Parts:
         x0, x1 = ll[0] - far, lr[0] + far
         hooded = any(lamp.kind == "hood" for lamp in s.lamps)
         # the stand and the room's wall
-        self.box([x0, ll[1] - 0.6, wall_z], [x1, -t, ll[2]], (0.34,) * 3, DRY)
+        self.box([x0, ll[1] - 0.6, wall_z], [x1, -t, ll[2]], (TS.STAND,) * 3, DRY)             # a dark cabinet; its top in front of the glass is lit by the tank (ts.spill)
         self.box([x0, ll[1] - 0.6, wall_z - 0.02], [x1, ul[1] + 0.8, wall_z], (s.wall,) * 3, DRY)
         if s.back == "glass":                                       # seen through the water, the wall behind looks nearer
             self.box([-W, 0, -Dk - t - s.wall_gap - 0.004], [W, w, -Dk - t - s.wall_gap], (s.wall,) * 3, DRY)
-        # glass: the cut edges that show, and the end panes from outside
+        # glass: the cut edges that show, and the end panes from outside. An edge carries the lamps' light (kind EDGE: bright under a lamp,
+        # fading along the rim and down the corners); the floor pane's lies under the bed and is nearly lost
+        low = tuple(v * TS.floor_edge(s) for v in TS.EDGE)
         for side in (-1, 1):
             a, b = sorted((side * W, side * (W + t)))
-            self.box([a, -t, 0], [b, H, t], TS.edge_glow(s), GLOW)  # where an end pane meets the front one: a cut edge, lit from inside the glass
+            self.box([a, -t, 0], [b, H, t], TS.EDGE, EDGE)          # where an end pane stands behind the front one: glass looked through lengthwise
             if s.ends[(side + 1) // 2] in ("glass", "mirror"):
                 self.box([a, -t, -D - t], [b, H, 0], PANE, DRY, as_is=True)     # the pane itself: at these angles a dark greenish sheet from outside
                 if s.rim != "trim" and not hooded:
-                    self.box([a, H - 0.003, -D], [b, H, 0], TS.edge_glow(s, True), GLOW)
-        self.box([-W - t, -t, 0], [W + t, 0, t], TS.edge_glow(s), GLOW)        # the floor pane's edge
+                    self.box([a, H - 0.003, -D], [b, H, 0], TS.EDGE, EDGE)
+        self.box([-W - t, -t, 0], [W + t, 0, t], low, EDGE)                    # the floor pane's edge
         if s.rim != "trim" and not hooded:
-            self.box([-W - t, H - 0.003, 0], [W + t, H, t], TS.edge_glow(s, True), GLOW)          # the cut top of the front glass catches the lamp
+            self.box([-W - t, H - 0.003, 0], [W + t, H, t], TS.EDGE, EDGE)                        # the cut top of the front glass catches the lamp
             if s.back in ("glass", "mirror"):
-                self.box([-W - t, H - 0.003, -D - t], [W + t, H, -D], TS.edge_glow(s, True), GLOW)
+                self.box([-W - t, H - 0.003, -D - t], [W + t, H, -D], TS.EDGE, EDGE)
         if s.rim == "trim":
             for y0, y1 in ((-t, -t + s.rim_bottom), (H - s.rim_top, H + 0.005)):
                 self.box([-W - t - e, y0, 0.0005], [W + t + e, y1, t + e], BLACK, DRY)
@@ -225,7 +227,7 @@ class Parts:
         p = {"Org": [*o, 0.0], "Box": [s.width, s.height, s.depth, s.water], "Bed": [s.substrate[0], s.substrate[1], s.ruffle, s.flow],
              "Wet": [*s.loss, 0.0], "Veil": [*s.veil, s.drip if (s.mist and s.drip > 0) else 0.0],
              "Room": [s.wall, s.room, 0.0, 0.085 * sum(lamp.power for lamp in s.lamps)],
-             "Mist": [*(s.mist or (0.0, 0.0)), rip.drop_height, 0.0], "Mark": [s.stain, s.meniscus, 0.0, 0.0]}
+             "Mist": [*(s.mist or (0.0, 0.0)), rip.drop_height, 0.0], "Mark": [s.stain, s.meniscus, s.glass, 0.0]}
         for j in range(4):
             lamp = s.lamps[j] if j < len(s.lamps) else None
             if lamp is None:
@@ -266,7 +268,7 @@ def record(name: str, folder: str, shells: dict, panes: dict | None = None) -> d
     """The whole record of a view's shells: ``shells`` is {TV: Shell}; ``panes`` the view's own windows (default: the room's eye)."""
     panes = panes or TS.panes()
     rip = TS.Ripple(next(iter(shells.values())))
-    out = {"name": name, "folder": folder, "k": TS.K, "n": TS.N_WATER, "gain": GAIN, **rip.numbers(), "screens": {}, "cameras": {}, "stands_in": {}}
+    out = {"name": name, "folder": folder, "k": TS.K, "n": TS.N_WATER, "gain": GAIN, "edge": [TS.EDGE_FLOOR, TS.EDGE_GAIN], "spill": TS.SPILL, **rip.numbers(), "screens": {}, "cameras": {}, "stands_in": {}}
     for sc, s in shells.items():
         origin = TS.place(s, panes[sc])
         parts = Parts(s, origin).shell(panes[sc])

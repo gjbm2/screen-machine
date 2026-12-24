@@ -4,8 +4,8 @@
     chrt -i 0 taskset -c 14-19 nice -n 19 env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 PYTHONPATH=. \
         ~/.venvs/sm-aquarium/bin/python -m aquarium.tools.penguins_sketch [--marker] [--bulge 1.0] [--ring 0.9] [--out sketch.jpg]
 
-One pool behind the wall, a round window for each TV (docs/AQUARIUM_VIEWS.md, `penguins`). Each ray leaves the room's eye (the room as recorded,
-through bigtank_tank.panes(): life size, nothing copied), crosses the TV's surface, and either stops on the dark rock or the pale rim, or runs
+One pool behind the wall, a round window for each TV (docs/AQUARIUM_VIEWS.md, `penguins`). Each ray leaves the room's eye (aquarium/service/panes.py
+with this view's EYE_BACK and EYE_DROP below: life size, nothing copied), crosses the TV's surface, and either stops on the dark rock or the pale rim, or runs
 down the bore to the glass, bends there (air to water at a dome: Snell, the acrylic's thickness left out) and goes on through the pool to its
 floor, rocks, walls or the surface from below. Water by distance. Prints each window's shares of the picture.
 
@@ -21,8 +21,19 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from aquarium.service import views
-from aquarium.tools.bigtank_tank import panes                # each TV's glass and eye at life size, from the room's record
+from aquarium.service import panes as room_panes            # the room's screens as panes: the only source of a window
 from aquarium.tools.common import renders
+
+# ---- the eye. Written ONCE, here, until aquarium/scene/penguins.json exists (then it moves there and this file reads it). Everything of this
+# view is drawn through panes(): this sketch, penguins_motion.py's films, later the world and the scene's record.
+EYE_BACK = 2.5         # metres from the TV's surface: where the room's viewpoint stands (24 Dec)
+EYE_DROP = 0.065       # metres below the TV's middle: its height against the TVs'
+
+
+def panes() -> tuple[dict[str, dict], None]:
+    """Each TV's window at life size, from aquarium/service/panes.py and nothing else: {"eye", "ll", "lr", "ul", "mid", "width", "height"}."""
+    return room_panes.panes(scale=1.0, eye_back=EYE_BACK, eye_drop=EYE_DROP), None
+
 
 # ---- the window. The first two are the owner's to choose (research note, section 11): the other values are --ring 0.90, --bulge 1.0
 RING = 1.10            # the opening across, at the TV's surface. Taller than the TV: its lowest part is cut off by the TV's edge

@@ -3,10 +3,12 @@
 //   1 glows: a lamp's underside, a lit back panel
 //   2 lit by the engine's own lamps, so that things cast shadows on it: the bed of substrate, the grey stand-ins
 //   3 wet and lit by sums: painted walls and seams under the water (the lamps as they stand seen from below, their net, the water's colour)
+//   4 a cut edge of the glass: it carries the lamps' light, bright under a lamp and fading away from it (its colour is the glass's green)
 // Inputs: WP, Cam, N, Data, Time, Level, and the shell's. Outputs: return (emissive), Base.
 float3 n = ts.dir(normalize(N));
 float kind = Data.w;
 Base = 0;
+if (kind > 3.5) return Data.rgb * (Level * ts.edge(ts.drawn(WP)));
 if (kind > 1.5 && kind < 2.5) {
 	Base = Data.rgb;
 	return float3(0, 0, 0);

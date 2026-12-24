@@ -1,7 +1,7 @@
 """home-reef: the ocellaris clownfish (Amphiprion ocellaris) as a shape and a skin, cut where the motion moves it.
 
-The outline, the fins with their rays, the eye and the painted maps come from the reef's fish generator (aquarium/tools/assets_fish_shape.py
-and assets_surface.py: called, not edited) with this file's own recipe, measured on photographs 9 to 16 of the hero sheet (iNaturalist
+The fins with their rays, the eye and the painted maps are made by the reef's fish generator (aquarium/tools/assets_fish_shape.py and
+assets_surface.py: called, not edited) from this file's own recipe (`recipe`), measured on photographs 9 to 16 of the hero sheet (iNaturalist
 205281410, 1531121, 190552552, 381910764, 292286450, 212234275, 407627746, 255661195) and on the view's film.
 
     from aquarium.tools import home_reef_clownfish as C
@@ -23,16 +23,68 @@ from pathlib import Path
 import numpy as np
 
 PARTS = ("body", "eye", "dorsal", "anal", "tail", "pectoral", "pelvic")
-SPREAD = .62                                    # radians: half the side fin's fan, as the motion draws it
+SPREAD = .70                                    # radians: half the side fin's fan (the motion's grey one is 0.62; the photographs' paddle is rounder)
 BASE = .060                                     # the side fin's root on the flank, top to bottom, lengths
 PX = 1024
 
 
+# The three white bands in the photograph's plane (lengths; x from the snout, y up), each a closed outline. Photographs 9, 10, 12 and 15 and
+# the film: the head band runs from the nape behind the eye down to the throat; the middle band is narrow under the back fin's notch and
+# pushes a rounded lobe forward along the flank, nearly to the side fin's root; the last rings the tail's stalk.
+BANDS = (
+    [(.125, .20), (.175, .20), (.182, .115), (.215, .055), (.238, .005), (.222, -.045), (.195, -.085), (.165, -.135), (.16, -.20), (.10, -.20), (.108, -.118),
+     (.150, -.075), (.168, -.02), (.166, .025), (.150, .070), (.118, .118)],
+    [(.455, .30), (.525, .30), (.522, .155), (.515, .05), (.505, -.05), (.500, -.17), (.495, -.30), (.415, -.30), (.425, -.165), (.415, -.10), (.378, -.050),
+     (.356, -.002), (.376, .045), (.425, .085), (.458, .125), (.466, .170)],
+    [(.735, .16), (.80, .16), (.800, .05), (.792, -.05), (.800, -.16), (.735, -.16), (.748, -.075), (.742, .0), (.748, .055)])
+
+
 def recipe():
-    """The outline and the paint. Round 1: the reef's own ocellaris, with a finer mesh (it was made to be seen at three metres)."""
-    from aquarium.tools.assets_fish_cast import CAST
-    shape, colour, iris = CAST["clownfish"]()
-    return replace(shape, detail=1.5), colour, iris
+    """The outline and the paint. The body's outline, its back, anal and tail fins are the reef's ocellaris (measured there on side-on
+    photographs), with a finer mesh: it was made to be seen at three metres. This view's own, from its photographs: the side fins as the
+    round paddles they are (their reach is the motion's: 0.21 lengths at the middle ray, 0.15 at the edges), shorter and broader belly
+    fins, a bigger and darker eye, a shorter mouth, the bands above, and the colours."""
+    from aquarium.tools import noise as N
+    from aquarium.tools.assets_fish_cast import CAST, fill, hx, iris, line, live, mix
+    from aquarium.tools.assets_fish_shape import Paired, distance, inside, rounded
+    from aquarium.tools.assets_surface import Skin
+    step = N.smoothstep
+    shape, _, _ = CAST["clownfish"]()
+    ex, ey, _ = shape.eye
+    shape = replace(
+        shape, detail=1.6, eye=(ex, ey, .031), mouth=(.038, -.032),
+        pectoral=Paired(((.243, -.020), (.250, -.085)), [(.390, .020), (.435, -.015), (.455, -.070), (.430, -.140), (.360, -.190)], out=34, soft=17),
+        pelvic=Paired(((.235, -.150), (.270, -.162)), [(.365, -.250), (.350, -.285), (.310, -.300), (.268, -.285), (.245, -.235)], out=14, soft=6))
+    bands = [rounded(b) for b in BANDS]
+    deep, orange, gold = hx("#E24C08"), hx("#F4660A"), hx("#FF8E1C")
+    white, black = hx("#F6F6F3"), hx("#0B0908")
+
+    def colour(part, f):
+        x, y = f.x + .002 * f.fine, f.y + .002 * f.fine
+        k = edge = np.zeros(x.shape)
+        for poly in bands:
+            k = np.maximum(k, inside(x, y, poly, .0020))
+            edge = np.maximum(edge, line(distance(x, y, poly, True), .0080 + .0025 * f.soft, .003))
+        if part == "body":
+            c = mix(fill(f, deep), orange, step(.10, .55, f.t + .06 * f.soft))             # the back deeper, the flank orange,
+            c = mix(c, gold, step(.55, 1.0, f.t + .06 * f.soft))                             # the belly gold,
+            c = mix(c, gold, .75 * (1 - step(.04, .16, x)))                                 # and the face
+            c = mix(c, deep, .22 * f.rim)
+            c = live(c, f, .45)
+        else:
+            c = live(mix(fill(f, orange), gold, .45 * f.t), f, .35)
+            keep = {"pelvic": 0.0, "pectoral": 0.0, "tail": 1.0}.get(part, (x < .70) * 1.0)     # the last band rings the tail's stalk only
+            k, edge = k * keep, edge * keep
+        c = mix(c, black, edge * (1 - k) * .97)
+        c = mix(c, white * (1 + .025 * f.soft[..., None]), k)
+        if part == "body":
+            return Skin(c, rough=.44, metal=.04)
+        rim = f.t + .012 * f.soft                                                           # a fin: a black band inside a thin pale edge
+        start = {"dorsal": .86, "pectoral": .86, "tail": .80}.get(part, .82)
+        c = mix(c, black, step(start, start + .06, rim))
+        c = mix(c, hx("#DCE8F0"), step(.968, .985, rim) * .75)
+        return Skin(c, rough=.5)
+    return shape, colour, iris("#B8742C", "#4A2610", "#140A05", streaks=.25)
 
 
 def _build(px=PX):

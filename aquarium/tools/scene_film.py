@@ -16,6 +16,9 @@ A skin is anything with `mesh` (points n x 3, faces m x 3, colours n x 3 linear,
 `length` (a point's `flat` is its place on its map: -half..half across, 0..length along). `Plain(points, faces)` is a skin with no
 maps: one colour, for grey clips.
 
+For a film to judge by, draw at single size: `ss=1`, or SCENE_FILM_SS=1 in front of any command that draws with this file (jagged edges, a
+fraction of the work). Leave it at 2 for a picture somebody keeps.
+
 A background is `f(size, t, pane) -> (back, veil)`: two h x w x 3 pictures in linear light, what is seen where no animal is and
 what an animal fades into with distance. The default is the water's own light, brighter upward. The tank's floor, walls and
 surface are the scene's own to draw: write a background, as the big tank's does (bigtank_tank.background).
@@ -25,6 +28,7 @@ of this drawing for the plane z = 0 only; it keeps working and is not changed by
 """
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from collections import namedtuple
@@ -32,7 +36,8 @@ from collections import namedtuple
 import numpy as np
 from numba import njit
 
-W, H, FPS, SS = 960, 540, 24, 2
+W, H, FPS = 960, 540, 24
+SS = int(os.environ.get("SCENE_FILM_SS", 2))      # drawn this many times larger each way, then averaged: 2 for a picture to keep, 1 to judge motion by
 _LIN = (np.arange(4096) / 4095) ** 2
 CURVE = np.where(_LIN <= .0031308, _LIN * 12.92, 1.055 * np.maximum(_LIN, 1e-9) ** (1 / 2.4) - .055) * 255
 NOISE = np.random.default_rng(0).uniform(0, 1, 1000003)
@@ -217,9 +222,10 @@ def _arrays(skin):
             c(skin.maps, np.float64), c(skin.relief, np.float64), c(skin.across, np.int64))
 
 
-def picture(things, pane, t, background=None, water=WATER, size=(W, H)):
+def picture(things, pane, t, background=None, water=WATER, size=(W, H), ss=None):
     """things: (skin, its points now in the world, its body axes as columns right, up, tail). The picture as h x w x 3 bytes."""
-    w, h = size[0] * SS, size[1] * SS
+    ss = ss or SS
+    w, h = size[0] * ss, size[1] * ss
     eye, ll, right, up, toward, width, height, glass = frame(pane)
     out, zb, ids, bary = np.empty((h, w, 3)), np.zeros((h, w)), np.full((h, w), -1), np.empty((h, w, 2))
     first, rows = 0, []
@@ -236,7 +242,7 @@ def picture(things, pane, t, background=None, water=WATER, size=(W, H)):
         shade(out, first, ids, bary, P, normals(P, F), F, C, flat, which, maps, relief, across, axes, float(skin.half), float(skin.length), eye, float(t),
               water.light, water.water)
     back, veil = (background or plain(water))(size, t, pane)
-    return finish(out, zb, np.ascontiguousarray(back, np.float64), np.ascontiguousarray(veil, np.float64), glass, water.loss, CURVE, NOISE, SS,
+    return finish(out, zb, np.ascontiguousarray(back, np.float64), np.ascontiguousarray(veil, np.float64), glass, water.loss, CURVE, NOISE, ss,
                   int(t * 7919 * FPS))
 
 
@@ -260,21 +266,20 @@ def save(pic, path):
     Image.fromarray(pic).save(path)
 
 
-def film(path, pane, things, first, last, background=None, water=WATER, size=(W, H), fps=FPS):
+def film(path, pane, things, first, last, background=None, water=WATER, size=(W, H), fps=FPS, ss=None):
     """From second `first` to `last` through one pane. `things(t)` gives that moment's animals; it is called in order, once a frame."""
     path = str(path)
     if not path.endswith(".mp4"):
-        return save(picture(things(float(first)), pane, float(first), background, water, size), path)
+        return save(picture(things(float(first)), pane, float(first), background, water, size, ss), path)
     out = Film(path, size, fps)
     for i in range(int(round(first * fps)), int(round(last * fps))):
-        out.add(picture(things(i / fps), pane, i / fps, background, water, size))
+        out.add(picture(things(i / fps), pane, i / fps, background, water, size, ss))
     out.close()
 
 
 def kept(name, make, *sources):
     """Arrays that take long to make, kept in ~/.cache/sm-aquarium-film until one of the source files changes. `make` returns a dict of arrays."""
     import hashlib
-    import os
     from pathlib import Path
     key = hashlib.sha1(b"".join(Path(f).read_bytes() for f in sources)).hexdigest()[:12]
     path = Path.home() / ".cache" / "sm-aquarium-film" / f"{name}-{key}.npz"

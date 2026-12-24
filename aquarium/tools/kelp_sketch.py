@@ -4,7 +4,7 @@
         ~/.venvs/sm-aquarium/bin/python -m aquarium.tools.kelp_sketch [--width 640] [--out layout.jpg]
 
 One space behind both TVs, life size. Metres; the glass is the plane z = 0 and the water z < 0; x runs to the viewer's right, 0 midway between the
-TVs; y = 0 is the TVs' middle. The windows and the eye come from the room as recorded (aquarium/service/views.py), never from numbers here.
+TVs; y = 0 is the TVs' middle. The windows come from aquarium/service/panes.py with the scene's own eye (aquarium/scene/kelp.json, `eye`), never from numbers here.
 
 The secret house stands on a rock ledge at the forest's inner edge. Left of a line that runs away to the left the rock drops to the forest's bed, and
 the tall plants that stand there pass the windows with their bushy middles. On the ledge stand young plants, seen whole, and boulders. The sea surface
@@ -23,16 +23,16 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from aquarium.service import views
+from aquarium.service import panes as room_panes
 from aquarium.tools.common import renders
 
 SCREENS = ("south-screen", "north-screen")       # the left TV, the right TV
-EYE_BACK = None            # metres from the glass; None: where the room's own viewpoint is
-EYE_DROP = None            # metres below the pane's middle; None: the room's
 
-# The layout's numbers are the scene's own file (aquarium/scene/kelp.json: `water` and `set`, each with where it comes from). Change them there.
+# The layout's numbers are the scene's own file (aquarium/scene/kelp.json: `eye`, `water` and `set`, each with where it comes from). Change them there.
 SCENE = json.loads((Path(__file__).resolve().parents[1] / "scene" / "kelp.json").read_text())
 _W, _S = SCENE["water"], SCENE["set"]
+EYE_BACK = float(SCENE["eye"]["back"])    # metres from the glass: the scene's own number, written once, in its file
+EYE_DROP = float(SCENE["eye"]["drop"])    # metres below the pane's middle
 
 # The water
 SURFACE = float(_W["surface"])            # y of the sea surface
@@ -55,19 +55,10 @@ KINDS = (WATER, TOP, FLOOR, NEAR, MID, FAR, EDGE)
 
 
 def panes() -> dict[str, dict]:
-    """Each TV at life size: its glass corners, and the eye that looks through it. The eye's place from side to side is the one the aquarium uses
-    (half way between straight on and the room's viewpoint); its height and its distance from the glass are the room's viewpoint's own."""
-    blend = views.windows(scale=1.0)
-    room = views.windows(scale=1.0, strength=1.0)
-    out = {}
-    for s in SCREENS:
-        w = {k: np.array(v, float) for k, v in blend[s].items()}
-        mid = (w["lr"] + w["ul"]) / 2
-        back = float(room[s]["eye"][2]) if EYE_BACK is None else EYE_BACK
-        drop = mid[1] - float(room[s]["eye"][1]) if EYE_DROP is None else EYE_DROP
-        w["eye"] = np.array([w["eye"][0], mid[1] - drop, back])
-        out[s] = w
-    return out
+    """Each TV at life size: its glass corners and the eye that looks through it. The window is aquarium/service/panes.py's and nothing else
+    (docs/AQUARIUM_DAY.md), with the scene's own eye (aquarium/scene/kelp.json, `eye`)."""
+    p = room_panes.panes(scale=1.0, eye_back=EYE_BACK, eye_drop=EYE_DROP)
+    return {s: p[s] for s in SCREENS}
 
 
 def ledge_top(x, d):

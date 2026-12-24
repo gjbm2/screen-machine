@@ -7,8 +7,8 @@ A tank per screen (owner, 23 Dec): each TV has its own enclosure with its own la
 ends, rim and lamp show; its front glass is in the plane of the screen. This file draws its own plain box until the shared tank shell exists.
 
 Metres, per pane: x to the viewer's right from the pane's middle, y up from the TV's middle, the glass at z = 0 and the tank behind it (z < 0).
-The windows and the eye come from the room's record (bigtank_tank.panes(), which reads aquarium/service/views.py at life size); nothing here
-is a copied window number. Water looks 1.36 times shallower than it is (gaps-and-answers.md, section 2): the eye stays where it is and
+The windows come from the service's own aquarium/service/panes.py at life size, with this view's eye (EYE_BACK, EYE_DROP below: written
+here once, until aquarium/scene/cichlid.json exists; cichlid_draw reads them from here); nothing here is a copied window number. Water looks 1.36 times shallower than it is (gaps-and-answers.md, section 2): the eye stays where it is and
 everything under water is drawn at depth / K.
 
 Prints for each window the share of the picture that is floor (sand), open water (the tank's back seen through water), the water's surface
@@ -22,8 +22,16 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from aquarium.tools.bigtank_tank import panes
+from aquarium.service import panes as PANES
 from aquarium.tools.common import renders
+
+EYE_BACK, EYE_DROP = 2.5, .065     # this view's eye: metres back from the glass, and below the TV's middle (the room's own eye: Run 1's layout card)
+
+
+def panes():
+    """Each TV's window (aquarium/service/panes.py) for this view's eye; and None where the big tank's tool gave the floor."""
+    return PANES.panes(scale=1.0, eye_back=EYE_BACK, eye_drop=EYE_DROP), None
+
 
 K = 1.36                    # how much shallower water looks from the room
 # The tank proposed for both screens (width, height, depth front to back), and how it sits in the pane.

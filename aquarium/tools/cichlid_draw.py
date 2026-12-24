@@ -29,7 +29,7 @@ from aquarium.tools import cichlid_sketch as S
 from aquarium.tools import scene_film as F
 
 K = S.K
-EYE_BACK, EYE_DROP = 2.5, .065                  # the room's eye, as the layout card has it (cichlid_sketch: 2.5 m back, 6 cm below the TV's middle)
+EYE_BACK, EYE_DROP = S.EYE_BACK, S.EYE_DROP      # this view's eye, written once in cichlid_sketch
 WATER_GREY = .10                                # the tank's back as the sketch's grey: dark, so that a pale fish reads against it
 BODY, FIN, EYE, STONE = .60, .88, .02, .20      # greys, linear: pale fish, their fins paler, darker stone
 LOSS = .55 * K                                  # the sketch's haze (0.55 a true metre), per drawn metre
@@ -333,27 +333,52 @@ def compare(top, bottom, out, width=2560):
     print(out, o.size)
 
 
-def moments(take, fish=0, seconds=20.0):
-    """Found by stepping, not by drawing: (the hop to show: the second a dart of `fish` begins that has the longest stillness before and after
-    it; the second a tip onto the nose begins; the start of the `seconds` of clip in which the fish is both near the glass and further off)."""
+def moments(take, fish=0, seconds=20.0, show=True):
+    """Found by stepping, not by drawing. The film's four seconds were chosen for what they show, by a camera that looks along the glass at
+    fish side on; ours are chosen the same way, among the larger fish of both tanks:
+    - the hop: (fish, the second its dart begins): a dart of one to two and a half lengths that goes across the picture, by a fish that hung
+      side on for two seconds before it and hangs after it;
+    - the bites: [(fish, the second it begins to tip)]: a tip that ends in a bite held on the stone, nose down, seen from the side, best first;
+    - the clip: the start of the `seconds` in which `fish` is both near the glass and further off."""
     d = load(take)
-    fps, L = float(d["fps"]), d["metres"][fish]
-    X, gait, state, speed = d["X"][:, fish], d["gait"][:, fish], d["state"][:, fish], d["speed"][:, fish]
-    still = speed < .35
-    T = len(gait)
-    best, hop = -1.0, None
-    for a in np.flatnonzero((gait[1:] == 1) & (gait[:-1] == 0)) + 1:
-        if a < 2 * fps or a > T - 2.2 * fps:
-            continue
-        e = a
-        while e < T - 1 and gait[e] != 0:
-            e += 1
-        far = np.linalg.norm(X[e] - X[a]) / L
-        score = still[a - int(2 * fps):a].mean() + still[e:e + int(1.5 * fps)].mean() + (.5 if 1.0 < far < 2.6 else 0) - .3 * abs((e - a) / fps - .5)
-        if score > best:
-            best, hop = score, a / fps
-    tips = np.flatnonzero((state[1:] == 2) & (state[:-1] != 2)) + 1
-    tips = [a / fps for a in tips if fps < a < T - 3.2 * fps and (state[a:a + int(3 * fps)] == 3).any()]
+    fps, Ls = float(d["fps"]), d["metres"]
+    T = len(d["gait"])
+    grip = d["grip"] if "grip" in d else np.zeros_like(d["gait"], bool)
+    best, hop, found = -9.0, None, []
+    for f in np.flatnonzero(Ls >= .089):
+        L, X, gait, state, speed = Ls[f], d["X"][:, f], d["gait"][:, f], d["state"][:, f], d["speed"][:, f]
+        yaw, pitch, _ = M.yaw_pitch_roll(d["R"][:, f])
+        side, still = np.abs(np.sin(yaw)), speed < .35
+        for a in np.flatnonzero((gait[1:] == 1) & (gait[:-1] == 0)) + 1:
+            if a < 2 * fps or a > T - 2.2 * fps:
+                continue
+            e = a
+            while e < T - 1 and gait[e] != 0:
+                e += 1
+            go = X[e] - X[a]
+            far = np.linalg.norm(go) / L
+            before = slice(a - int(2 * fps), a)
+            score = (still[before].mean() + still[e:e + int(1.5 * fps)].mean() + (.5 if 1.0 < far < 2.6 else 0) - .3 * abs((e - a) / fps - .5)
+                     + 1.0 * abs(go[0]) / max(np.linalg.norm(go), 1e-6) + .8 * side[before].mean() + .5 * side[a:e + 1].mean()
+                     - 1.0 * max(-X[before, 2].mean() - .35, 0) - 2.0 * (state[a - int(fps):e + int(fps)] != 0).any())
+            if score > best:
+                best, hop = score, (int(f), a / fps)
+        for a in np.flatnonzero((state[1:] == 2) & (state[:-1] != 2)) + 1:
+            if not fps < a < T - 3.2 * fps:
+                continue
+            e = a
+            while e < T - 1 and state[e] == 2:
+                e += 1
+            if state[e] != 3:
+                continue
+            z = e
+            while z < T - 1 and state[z] == 3:
+                z += 1
+            score = (min((z - e) / fps, 1.5) * grip[e:z].mean() + min(-np.degrees(pitch[e:z].mean()), 55) / 30 + side[e:z].mean()
+                     - 2.0 * max(-X[e:z, 2].mean() - .35, 0) - .5 * max((e - a) / fps - 1.5, 0))
+            found.append((score, int(f), a / fps))
+    tips = [(f, t) for _, f, t in sorted(found, reverse=True)]
+    X, state, still = d["X"][:, fish], d["state"][:, fish], d["speed"][:, fish] < .35
     n, clip, most = int(seconds * fps), 0.0, -1.0
     for a in range(0, max(T - n, 1), int(fps)):
         z = -X[a:a + n, 2]
@@ -362,8 +387,9 @@ def moments(take, fish=0, seconds=20.0):
         if score > most:
             most, clip = score, a / fps
     z = -X[int(clip * fps):int(clip * fps) + n, 2]
-    print(f"fish {fish}: the hop at {hop}, tips at {[round(t, 1) for t in tips][:8]}, the clip from {clip:.0f} s "
-          f"(within 14 cm of the glass {(z < .14).mean():.0%}, further than 27 cm {(z > .27).mean():.0%}, from {z.min() * 100:.0f} to {z.max() * 100:.0f} cm)")
+    if show:
+        print(f"the hop: {hop}; bites (fish, second), best first: {[(f, round(t, 1)) for f, t in tips][:8]}; fish {fish}'s clip from {clip:.0f} s "
+              f"(within 14 cm of the glass {(z < .14).mean():.0%}, further than 27 cm {(z > .27).mean():.0%}, from {z.min() * 100:.0f} to {z.max() * 100:.0f} cm)")
     return hop, tips, clip
 
 
@@ -383,12 +409,14 @@ def round_(take, name, fish=0):
         if not made[key].exists():
             film(film_path, made[key], at, n, step, crop=crop, title="the film" + ("" if crop is None else ", closer"))
     if hop is not None:
-        sheet(take, out / f"{name}_hang.jpg", fish, hop - 2.0, title=f"ours ({name}): the same two seconds of hanging, then the hop")
+        who, at = hop
+        sheet(take, out / f"{name}_hang.jpg", who, at - 2.0, title=f"ours ({name}): the same two seconds of hanging, then the hop")
         compare(made["hang"], out / f"{name}_hang.jpg", out / f"{name}_compare_hang.jpg")
-        sheet(take, out / f"{name}_hop.jpg", fish, hop - .2, 8, .1, .30, title=f"ours ({name}): the hop, ten frames a second")
+        sheet(take, out / f"{name}_hop.jpg", who, at - .2, 8, .1, .30, title=f"ours ({name}): the hop, ten frames a second")
         compare(made["hop"], out / f"{name}_hop.jpg", out / f"{name}_compare_hop.jpg")
     if tips:
-        sheet(take, out / f"{name}_bite.jpg", fish, tips[0] - .5, 8, .25, .30, title=f"ours ({name}): tipping onto the nose to bite")
+        who, at = tips[0]
+        sheet(take, out / f"{name}_bite.jpg", who, at - .25, 8, .25, .30, title=f"ours ({name}): tipping onto the nose to bite")
         compare(made["bite"], out / f"{name}_bite.jpg", out / f"{name}_compare_bite.jpg")
     still(take, out / f"{name}_both.jpg", clip_at + 3.0)
 

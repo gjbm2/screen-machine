@@ -650,7 +650,7 @@ class World:
     """Every turtle of both enclosures: one swim.Pieces, one swim.Swim. step(dt) is everything."""
 
     def __init__(self, cast="clip", seed=5):
-        ps = S.panes(0.5, S.EYE_RAISE)
+        ps = S.panes()
         self.wl = float(-ps[S.SCREENS[0]]["height"] / 2 + S.WATER_SHARE * ps[S.SCREENS[0]]["height"])
         self.pools = [Pool(S.SOUTH, self.wl), Pool(S.NORTH, self.wl)]
         rows = CASTS[cast] if isinstance(cast, str) else cast
@@ -842,6 +842,480 @@ def tell(path, every=1.0):
                   + "  legs off/along " + " ".join(f"{(d['pull'][k, i, j] @ d['way'][k, i, j]):+.2f}/{np.linalg.norm(d['pull'][k, i, j] - (d['pull'][k, i, j] @ d['way'][k, i, j]) * d['way'][k, i, j]):.2f}" if d['held'][k, i, j] else "  -  " for j in range(4)))
 
 
+# ---------------------------------------------------------------------------------------------------------------- hauling out, in one plane
+
+# What the round-log climb taught (the stage note has it): the body above, in all six freedoms on a round log, grounds, rolls off the log's
+# side and drifts away; two hours of its numbers never got a turtle out. So the climb is modelled here with fewer freedoms and the same kind
+# of forces: the turtle in ONE upright plane along its way up (along, up, pitch), sideways balance not modelled. Nothing in the plane is
+# set: weight where it is out of the water, the water's drag, the shell scraping on wood, and four legs that take holds and pull.
+FLOAT = .035                                   # lungs full, the whole turtle under: buoyancy over weight (it floats with the top of the shell awash)
+ADDED = .7                                     # the water a moving shell carries with it, as a share of its mass
+CALM = .25                                     # 1/s: slow water's own friction on the shell (keeps a floating body from rocking for ever)
+ROW_F = np.array([.88, .88, .20, .20])         # a rowing foot's reach ahead of its hip, leg lengths (cos of AZ0)
+ROW_R = np.array([-.62, -.62, -.97, -.97])     # and behind it at the end of the stroke (cos of AZ1)
+ROW_DIP, DUTY = .40, .45                       # the stroke dips this far below the hip (leg lengths); the share of a cycle that is the stroke back
+V_HOLD = .30                                   # m/s: how fast a leg draws its hold back under no load (Hill's curve slows it: 3 to 5 cm/s walking, under 1 hauling)
+V_REACH = .40                                  # m/s: a free foot going to a new hold
+FAN = (np.radians(np.linspace(80, -115, 27)), np.radians(np.linspace(-55, -172, 23)))      # where a front foot, a hind foot feels for a hold: angles from straight ahead, up positive
+SHELL_TOUCH = np.array([(FLOOR_Y, z) for z in (-.38, -.26, -.13, 0.0, .13, .26, .38)] + [(RIM_Y - .035, -.46), (RIM_Y, -.50), (RIM_Y - .035, .46), (RIM_Y, .50), (RIM_Y + DOME, .02)])
+ROW, REACH, HOLD = 0, 1, 2
+
+
+class Haul:
+    """One turtle in the upright plane through `origin` (u, metres behind the glass) along `heading` (a level unit vector, (du, dd)).
+    `s` is along the plane, `y` the world's height, `th` the nose's pitch. step(dt) is everything; nothing sets s, y or th but the forces."""
+
+    def __init__(self, pool: Pool, origin, heading, s, shell, warm, rng, urge="bask", wait=0.0):
+        self.pool, self.wl, self.L, self.rng = pool, pool.wl, float(shell), rng
+        self.O, self.e = np.asarray(origin, float), np.asarray(heading, float) / np.linalg.norm(heading)
+        L = self.L
+        self.mi = RHO * FULL * STA_WIDE * STA_TALL * STA_DS * L ** 3
+        self.m = float(self.mi.sum())
+        self.weight = self.m * W.G
+        self.inertia = float((self.mi * ((STA * L) ** 2 + (STA_TALL * L) ** 2 / 12)).sum())
+        self.front = np.pi / 4 * float((STA_WIDE * STA_TALL).max()) * L * L
+        self.hip = np.stack([-HIP[:, 2] * L, HIP[:, 1] * L], 1)                  # (forward, up) of each hip from the shell's middle
+        self.leg = LEG * L
+        self.s, self.y, self.th = float(s), self.wl - .068 * L / .36, 0.0
+        self.vs = self.vy = self.om = 0.0
+        self.q = self.hip + np.stack([ROW_F * self.leg, -.15 * self.leg], 1)     # where each foot is, in the shell's frame (forward, up)
+        self.qd = np.zeros((4, 2))
+        self.state = np.full(4, ROW)
+        self.ph = np.array([0.0, .5, .5, 0.0]) + rng.uniform(0, .2)              # rowing: diagonal pairs together
+        self.H, self.nH, self.on = np.zeros((4, 2)), np.zeros((4, 2)), np.zeros(4, int)
+        self.q0, self.q1, self.ru, self.rT = np.zeros((4, 2)), np.zeros((4, 2)), np.zeros(4), np.ones(4)
+        self.tense, self.load, self.slip, self.stall, self.done = np.zeros(4), np.zeros(4), np.zeros(4), np.zeros(4), np.zeros(4)
+        self.spread = np.ones(4)
+        self.feel_in = rng.uniform(0, .06)
+        self.anchor, self.has = np.zeros((len(SHELL_TOUCH), 2)), np.zeros(len(SHELL_TOUCH), bool)
+        self.go, self.urge, self.warm, self.wait = 0.0, urge, float(warm), float(wait)
+        self.debt, self.limit, self.until, self.heaving, self.work, self.worked = 0.0, rng.uniform(1.4, 2.6), 0.0, True, 0.0, 0.0
+        self.t, self.effort, self.under, self.sprawl, self.stuck = 0.0, 0.0, 1.0, 0.0, 0.0
+        self.out, self.look, self.gaze, self.next_look = .6, np.array([0.0, .2]), np.array([0.0, .3]), rng.uniform(2, 8)
+        self.grounded = 0
+        self.pull = np.zeros((4, 2))
+
+    # -- the plane and the world
+
+    def to3(self, p):
+        p = np.atleast_2d(p)
+        return np.stack([self.O[0] + self.e[0] * p[:, 0], p[:, 1], -(self.O[1] + self.e[1] * p[:, 0])], 1)
+
+    def touch(self, p):
+        """Points of the plane (k, 2) -> how deep in a solid, the way out in the plane, what it is."""
+        depth, way, kind = self.pool.touch(self.to3(p), hard=False)
+        n2 = np.stack([way[:, 0] * self.e[0] - way[:, 2] * self.e[1], way[:, 1]], 1)
+        n2 /= np.maximum(np.linalg.norm(n2, axis=1, keepdims=True), 1e-6)
+        return depth, n2, kind
+
+    def axes(self):
+        c, s = np.cos(self.th), np.sin(self.th)
+        return np.array([c, s]), np.array([-s, c])
+
+    def world(self, q):
+        f, n = self.axes()
+        q = np.atleast_2d(q)
+        return np.array([self.s, self.y]) + q[:, :1] * f + q[:, 1:] * n
+
+    def feel(self, j):
+        """Where leg j could take a hold now: the place on a solid within its reach that is furthest ahead and up. -> (point, way out, kind) or None."""
+        f, n = self.axes()
+        hip = self.world(self.hip[j])[0]
+        ang = FAN[j // 2]
+        rad = np.linspace(.30, 1.0, 9) * self.leg[j]
+        d = np.cos(ang)[:, None] * f + np.sin(ang)[:, None] * n
+        P = hip + rad[None, :, None] * d[:, None, :]
+        depth, n2, kind = self.touch(P.reshape(-1, 2))
+        depth = depth.reshape(len(ang), len(rad))
+        hit = depth > -.003
+        if not hit.any():
+            return None
+        k = np.argmax(hit, 1)
+        rows = np.flatnonzero(hit.any(1))
+        idx = rows * len(rad) + k[rows]
+        pts = P.reshape(-1, 2)[idx] + n2[idx] * np.maximum(depth.reshape(-1)[idx], -.003)[:, None]
+        rel = pts - hip
+        a, b = rel @ f, rel @ n
+        ok = (np.linalg.norm(rel, axis=1) < 1.02 * self.leg[j]) & (a > (ROW_R[j] + .40 * (ROW_F[j] - ROW_R[j])) * self.leg[j])
+        if not ok.any():
+            return None
+        score = np.where(ok, a + .5 * rel[:, 1] + .2 * b, -9.0)       # ahead along the shell, and up in the world: claws go for the high hold
+        i = int(np.argmax(score))
+        return pts[i], n2[idx][i], int(kind[idx][i])
+
+    def let_go(self, j, to=ROW):
+        self.state[j], self.tense[j], self.load[j], self.slip[j], self.stall[j], self.done[j] = to, 0.0, 0.0, 0.0, 0.0, 0.0
+        self.pull[j] = 0.0
+
+    def reach(self, j, found):
+        f, n = self.axes()
+        rel = found[0] - np.array([self.s, self.y])
+        self.q0[j], self.q1[j], self.ru[j] = self.q[j], np.array([rel @ f, rel @ n]), 0.0
+        self.rT[j] = float(np.linalg.norm(self.q1[j] - self.q0[j])) / V_REACH + .14
+        self.let_go(j, REACH)
+
+    # -- what it wants
+
+    def think(self, dt):
+        self.t += dt
+        held = self.state == HOLD
+        afloat = self.under > .6 and held.sum() < 2
+        if self.t < self.wait:
+            go = 0.0
+        elif self.urge == "lie":
+            go = 0.0
+            self.sprawl = min(self.sprawl + dt / 2.5, 1.0)
+        elif afloat:
+            go = .8
+            self.heaving, self.debt = True, max(self.debt - dt, 0.0)
+        else:
+            # effort is paid for: the legs' pull, as a share of its weight, runs up a debt; at its limit it holds still and gets its breath back
+            if self.heaving:
+                self.debt += self.effort * dt
+                self.work += self.effort * dt
+                self.worked += dt
+                if self.debt > self.limit:
+                    self.heaving = False
+                    self.until = self.t + float(np.clip(self.rng.lognormal(np.log(2.4), .75), 1.0, 20.0) * np.clip(self.work / max(self.worked, 1e-6), .3, 1))
+            elif self.t > self.until:
+                self.heaving, self.debt, self.limit, self.work, self.worked = True, 0.0, self.rng.uniform(1.4, 2.6), 0.0, 0.0
+            go = 1.0 if self.heaving else 0.0
+        if self.urge == "bask":
+            self.stuck = self.stuck + dt if (self.under < .03 and abs(self.vs) < .004) else 0.0
+            if self.under < .03 and (self.s > self.warm - .04 or self.stuck > 30.0):      # warm enough, or it can get no further: it lies where it is
+                self.urge = "lie"
+        self.go += (go - self.go) * min(dt / .25, 1)
+        # the neck: out and up toward where it is going while it works; still, it looks round now and then, quickly, and holds
+        if go > .1:
+            out, look = 1.0, np.array([0.0, np.clip(.30 - .25 * self.th + (0.0 if afloat else .15), -.1, .6)])
+            self.next_look = self.t + self.rng.uniform(2, 8)
+        else:
+            out = .9 if not afloat else .6
+            if self.t > self.next_look:
+                self.gaze = np.array([self.rng.uniform(-.75, .75), self.rng.uniform(.10, .50)])
+                self.next_look = self.t + self.rng.uniform(5, 20)
+            look = self.gaze
+        self.out += (out - self.out) * min(dt / .6, 1)
+        self.look = self.look + np.clip(look - self.look, -dt * 2.5, dt * 2.5)
+
+    # -- a step
+
+    def step(self, dt):
+        self.think(dt)
+        L, Wt, wl, go = self.L, self.weight, self.wl, self.go
+        f, n = self.axes()
+        c, v, om = np.array([self.s, self.y]), np.array([self.vs, self.vy]), self.om
+        F, T = np.zeros(2), 0.0
+
+        def vel(p):
+            r = p - c
+            return v + om * np.stack([-r[..., 1], r[..., 0]], -1)
+
+        def torque(p, force):
+            r = p - c
+            return float((r[..., 0] * force[..., 1] - r[..., 1] * force[..., 0]).sum())
+
+        # the shell in and out of the water: what is out weighs what it weighs, what is under floats
+        ps = c + (-STA * L)[:, None] * f + (STA_MID * L)[:, None] * n
+        half = (abs(f[0]) * STA_TALL / 2 + abs(f[1]) * STA_DS / 2) * L
+        wet = np.clip((wl - (ps[:, 1] - half)) / (2 * half), 0, 1)
+        self.under = float((wet * self.mi).sum() / self.m)
+        up = np.array([0.0, 1.0])
+        weight = -(self.mi * W.G)[:, None] * up
+        buoy = (self.mi * W.G * (1 + FLOAT) * wet)[:, None] * up
+        vsn = vel(ps)
+        vn, va = vsn @ n, vsn @ f
+        drag = -(.5 * RHO * CROSS * STA_WIDE * STA_DS * L * L * np.abs(vn) * vn * wet)[:, None] * n \
+               - (.5 * RHO * BLUNT * self.front / N_STA * np.abs(va) * va * wet)[:, None] * f - (CALM * self.mi * wet)[:, None] * vsn
+        F += (weight + buoy + drag).sum(0)
+        T += torque(ps, weight + drag) + torque(ps + n * METACENTRE * L, buoy)
+        # the shell on solids: a spring out of the solid, and friction that truly sticks
+        P = c + (-SHELL_TOUCH[:, 1] * L)[:, None] * f + (SHELL_TOUCH[:, 0] * L)[:, None] * n
+        depth, n2, kind = self.touch(P)
+        V = vel(P)
+        stiff = Wt / 3 / GIVE
+        damp = 2 * np.sqrt(stiff * self.m / 3) * .7
+        on = depth > 0
+        vnn = (V * n2).sum(1)
+        press = np.where(on, np.maximum(stiff * depth - damp * vnn, 0), 0.0)
+        t2 = np.stack([n2[:, 1], -n2[:, 0]], 1)
+        new = on & ~self.has
+        self.anchor[new] = P[new]
+        self.has = on
+        vt = (V * t2).sum(1)
+        ft = -stiff * ((P - self.anchor) * t2).sum(1) - .5 * damp * vt
+        cap = np.array([RUB["sand"], RUB["wood"], RUB["rock"], RUB["glass"]])[kind] * press
+        over = np.abs(ft) > cap
+        ft = np.clip(ft, -cap, cap)
+        slide = on & over
+        self.anchor[slide] = (P + t2 * ((ft + .5 * damp * vt) / stiff)[:, None])[slide]
+        fc = np.where(on[:, None], press[:, None] * n2 + ft[:, None] * t2, 0.0)
+        F += fc.sum(0)
+        T += torque(P, fc)
+        self.grounded = int((press[:7] > .02 * Wt).sum())
+        # the legs
+        partner = np.array([1, 0, 3, 2])
+        self.feel_in -= dt
+        feeling = self.feel_in <= 0
+        if feeling:
+            self.feel_in = .06
+        self.effort = 0.0
+        for j in range(4):
+            lying = self.sprawl > .3 and j >= 2
+            if self.state[j] == ROW:
+                # one programme in water: reach forward folded, sweep back spread. A foot that can reach wood or sand goes for a hold instead
+                if lying:
+                    target = self.hip[j] + np.array([-.92 * self.leg[j], -.01 * L])
+                    new_q = self.q[j] + np.clip(target - self.q[j], -.08 * dt, .08 * dt)
+                    self.spread[j] = .6
+                else:
+                    self.ph[j] = (self.ph[j] + STROKE * go * dt) % 1.0
+                    ph = self.ph[j]
+                    if ph < DUTY:
+                        u = ph / DUTY
+                        g = (1 - np.cos(np.pi * u)) / 2
+                        a, b = ROW_F[j] + (ROW_R[j] - ROW_F[j]) * g, -.12 - ROW_DIP * np.sin(np.pi * u)
+                        self.spread[j] = 1.0
+                    else:
+                        u = (ph - DUTY) / (1 - DUTY)
+                        g = (1 - np.cos(np.pi * u)) / 2
+                        a, b = ROW_R[j] + (ROW_F[j] - ROW_R[j]) * g, -.12 + .10 * np.sin(np.pi * u)
+                        self.spread[j] = .22
+                    target = self.hip[j] + np.array([a, b]) * self.leg[j]
+                    new_q = self.q[j] + np.clip(target - self.q[j], -1.2 * dt, 1.2 * dt)          # (it joins its programme smoothly after a hold)
+                    if feeling and go > .3 and self.state[partner[j]] != REACH:
+                        found = self.feel(j)
+                        if found is not None:
+                            self.reach(j, found)
+                self.qd[j] = (new_q - self.q[j]) / dt
+                self.q[j] = new_q
+            elif self.state[j] == REACH:
+                self.ru[j] = min(self.ru[j] + dt * max(go, .6) / self.rT[j], 1.0)
+                u = self.ru[j]
+                g = (1 - np.cos(np.pi * u)) / 2
+                new_q = self.q0[j] + (self.q1[j] - self.q0[j]) * g + np.array([-.25, .30]) * self.leg[j] * np.sin(np.pi * u) * min(self.rT[j] / .5, 1)
+                self.qd[j] = (new_q - self.q[j]) / dt
+                self.q[j] = new_q
+                self.spread[j] = .5
+                if u >= 1.0:
+                    found = self.feel(j)
+                    if found is None:
+                        self.let_go(j, ROW)
+                        self.ph[j] = 0.0
+                    else:
+                        self.state[j] = HOLD
+                        self.H[j], self.nH[j], self.on[j] = found
+                        rel = self.H[j] - c
+                        self.q[j] = np.array([rel @ f, rel @ n])
+                        self.tense[j] = self.slip[j] = self.stall[j] = self.done[j] = 0.0
+            if self.state[j] == HOLD:
+                # the foot stays where it is in the world; the programme draws it back along the shell and down under the hip, as fast as the
+                # load lets the muscle shorten; the leg is a spring between the two, as strong as a leg is, held by what claws and friction bear
+                self.spread[j] = 1.0
+                end = self.hip[j, 0] + ROW_R[j] * self.leg[j]
+                rate = V_HOLD * go * hill(self.load[j])
+                stand = self.hip[j, 1] - (STAND_AT * go + (HIP[0, 1] - FLOOR_Y) * (1 - go)) * L
+                self.q[j, 0] = max(self.q[j, 0] - rate * dt, end)
+                self.q[j, 1] += np.clip(stand - self.q[j, 1], -RAISE * dt * go * hill(self.load[j]), RAISE * dt * go)
+                self.qd[j] = 0.0
+                at = c + self.q[j, 0] * f + self.q[j, 1] * n
+                self.tense[j] = min(self.tense[j] + dt / TENSE, 1.0)
+                most = STRONG[j] * Wt * self.tense[j]
+                force = SPRING * Wt * (self.H[j] - at) - DAMP * Wt * vel(at)
+                size = float(np.linalg.norm(force))
+                self.load[j] = min(size / max(most, 1e-9), 1.0)
+                force *= min(1.0, most / max(size, 1e-9))
+                nh = self.nH[j]
+                fn = max(float(force @ nh), -PULL_OFF * Wt)
+                tang = force - float(force @ nh) * nh
+                bear = GRIP * max(fn, 0.0) + (HOOK[j] * Wt if self.on[j] != 0 else 0.0)
+                st = float(np.linalg.norm(tang))
+                self.slip[j] = self.slip[j] + dt if st > bear * 1.001 else 0.0
+                tang *= min(1.0, bear / max(st, 1e-9))
+                force = tang + fn * nh
+                F += force
+                T += torque(self.H[j], force)
+                self.pull[j] = force / Wt
+                self.effort += float(np.linalg.norm(force)) / Wt
+                # when it lets go: the stroke is done and its partner across has a hold (or the shell lies on something, or floats); the hold
+                # slips; the shell has gone on past its reach; it has pulled with all it has and got nowhere
+                hipw = c + self.hip[j, 0] * f + self.hip[j, 1] * n
+                far = float(np.linalg.norm(self.H[j] - hipw)) > 1.12 * self.leg[j]
+                finished = self.q[j, 0] <= end + 1e-4
+                self.done[j] = self.done[j] + dt if finished else 0.0
+                self.stall[j] = self.stall[j] + dt if (self.load[j] > .93 and go > .5 and abs(self.vs) + abs(self.vy) < .006) else 0.0
+                p = partner[j]
+                steady = (self.state[p] == HOLD and self.q[p, 0] > self.hip[p, 0] + (ROW_R[p] + .3 * (ROW_F[p] - ROW_R[p])) * self.leg[p]) \
+                    or (self.state[p] != REACH and (self.grounded >= 2 or self.under > .6 or self.done[j] > .5))
+                if lying or self.slip[j] > .15 or far or (go > .3 and ((finished and steady) or (self.stall[j] > 2.5 and self.state[p] == HOLD))):
+                    found = None if (lying or go < .3) else self.feel(j)
+                    if found is not None and float(np.linalg.norm(found[0] - self.H[j])) > .02:
+                        self.reach(j, found)
+                    else:
+                        self.let_go(j, ROW)
+                        self.ph[j] = DUTY
+            else:
+                # a free foot in the water is a plate: broadside on the stroke back, folded coming forward. Its drag is the thrust
+                pf = c + self.q[j, 0] * f + self.q[j, 1] * n
+                if pf[1] < wl:
+                    vf = vel(pf) + self.qd[j, 0] * f + self.qd[j, 1] * n
+                    area = FOOT_AREA[j] * L * L
+                    va_, vn_ = float(vf @ f), float(vf @ n)
+                    force = -.5 * RHO * 1.2 * area * self.spread[j] * abs(va_) * va_ * f - .5 * RHO * .25 * area * abs(vn_) * vn_ * n
+                    F += force
+                    T += torque(pf, force)
+        m = self.m * (1 + ADDED * self.under)
+        inertia = self.inertia * (1 + ADDED * self.under)
+        self.vs += F[0] / m * dt
+        self.vy += F[1] / m * dt
+        self.om += T / inertia * dt
+        self.s += self.vs * dt
+        self.y += self.vy * dt
+        self.th += self.om * dt
+
+    # -- what a film needs of this moment (the same things as World.state, for one turtle)
+
+    def state3(self):
+        L = self.L
+        f, n = self.axes()
+        c = np.array([self.s, self.y])
+        X = self.to3(c)[0]
+        R = yawed(np.arctan2(self.e[0], self.e[1]), self.th)
+        lat = .30 * L
+        foot = np.zeros((4, 3))
+        for j in range(4):
+            out = lat + (.05 * L if self.state[j] != HOLD else 0.0) + .10 * self.leg[j] * (self.sprawl if j >= 2 else 0.0)
+            foot[j] = (SIDE[j] * out, self.q[j, 1], -self.q[j, 0])
+            if self.state[j] == HOLD:
+                # the plane's hold is on the shell's middle line; the foot itself stands a hand to the side: set it down on the wood there
+                hs = np.linspace(.05, -.13, 19)
+                P = X + (R @ np.stack([np.full(19, foot[j, 0]), self.q[j, 1] + hs, np.full(19, -self.q[j, 0])], 1).T).T
+                dep, way, _ = self.pool.touch(P, hard=False)
+                k = int(np.argmax(dep > 0))
+                if dep[k] > 0:
+                    foot[j] = R.T @ (P[k] + way[k] * dep[k] - X)
+        ps = c + (-STA * L)[:, None] * f + (STA_MID * L)[:, None] * n
+        head = c + (.46 + self.out * NECK * .6 + HEAD * .5) * L * f + .0 * n
+        feet = X + foot @ R.T
+        P = np.concatenate([self.to3(ps), self.to3(head[None]), feet])
+        return {"X": X, "R": R, "foot": foot, "az": np.full(4, np.pi / 2), "spread": self.spread.copy(), "out": self.out, "look": self.look.copy(),
+                "held": self.state == HOLD, "P": P, "go": self.go, "under": self.under, "load": self.load.copy(), "effort": self.effort,
+                "plane": np.array([self.s, self.y - self.wl, self.th, self.vs, self.vy]), "q": self.q.copy(), "leg": self.state.copy(),
+                "debt": self.debt}
+
+
+def log_plane():
+    """The upright plane along the south pool's log: its origin (u, d) under the log's low end, and its heading up the log."""
+    lo, hi = np.array(S.LOG_LOW), np.array(S.LOG_HIGH)
+    e = np.array([hi[0] - lo[0], hi[2] - lo[2]])
+    return lo[[0, 2]], e / np.linalg.norm(e)
+
+
+HAULS = {
+    # each: (where it starts along the log's plane, metres from the log's low end; its shell; where on the log it lies in the warm; seconds before it sets off)
+    "climb": [(-.62, .36, .30, 0.0)],
+    "two": [(-.62, .33, .58, 0.0), (-.62, .36, .22, 34.0)],
+    "three": [(-.62, .33, .62, 0.0), (-.62, .36, .30, 40.0), (-.62, .30, .0, 95.0)],
+}
+
+
+class Hauls:
+    """Turtles of the south pool that leave the water up its log, one behind another, each in the log's plane."""
+
+    def __init__(self, cast="climb", seed=5):
+        ps = S.panes()
+        self.wl = float(-ps[S.SCREENS[0]]["height"] / 2 + S.WATER_SHARE * ps[S.SCREENS[0]]["height"])
+        self.pool = Pool(S.SOUTH, self.wl)
+        o, e = log_plane()
+        rows = HAULS[cast] if isinstance(cast, str) else cast
+        self.all = [Haul(self.pool, o, e, r[0], r[1], r[2], np.random.default_rng([seed, i]), wait=r[3]) for i, r in enumerate(rows)]
+        self.room, self.L = np.zeros(len(rows), int), np.array([r[1] for r in rows])
+
+    def step(self, dt):
+        for h in self.all:
+            h.step(dt)
+
+    def state(self):
+        each = [h.state3() for h in self.all]
+        return {k: np.array([s[k] for s in each]) for k in each[0]}
+
+
+def haul(path, seconds=60.0, cast="climb", seed=5, dt=1 / 480, fps=30):
+    """Run the haul-out and keep `fps` states a second in an .npz (the same things as `trace`, and the plane's own)."""
+    w = Hauls(cast, seed)
+    per = int(round(1 / dt / fps))
+    keep = []
+    for _ in range(int(round(seconds * fps))):
+        keep.append(w.state())
+        for _ in range(per):
+            w.step(dt)
+    out = {k: np.array([s[k] for s in keep]) for k in keep[0]}
+    np.savez(path, fps=fps, room=w.room, L=w.L, wl=w.wl, **out)
+    return out
+
+
+def tell_haul(path, every=1.0):
+    d = np.load(path)
+    fps = int(d["fps"])
+    for i in range(len(d["L"])):
+        print(f"turtle {i}, shell {d['L'][i]:.2f} m")
+        for k in range(0, len(d["X"]), int(fps * every)):
+            s, y, th, vs, vy = d["plane"][k, i]
+            print(f"  {k / fps:5.1f} s  along {s:+.3f} above water {y:+.3f} pitch {np.degrees(th):+5.1f}  speed {np.hypot(vs, vy) * 100:5.1f} cm/s  under {d['under'][k, i]:.2f} "
+                  f"go {d['go'][k, i]:.2f} legs {''.join('rRH'[int(x)] for x in d['leg'][k, i])} load {' '.join(f'{x:.2f}' for x in d['load'][k, i])} effort {d['effort'][k, i]:.2f} debt {d['debt'][k, i]:.2f}")
+
+
+def join(out, *paths):
+    """Several traces of the same length as one (turtles of both enclosures), with what a film needs."""
+    ds = [dict(np.load(p)) for p in paths]
+    n = min(len(d["X"]) for d in ds)
+    keep = {k: np.concatenate([d[k][:n] if k != "P" else d[k][:n, :, :CON] for d in ds], 1) for k in ("X", "R", "foot", "az", "spread", "out", "look", "P")}
+    np.savez(out, fps=ds[0]["fps"], wl=ds[0]["wl"], room=np.concatenate([d["room"] for d in ds]), L=np.concatenate([d["L"] for d in ds]), **keep)
+
+
+def sticks2(path, out, who=0, t0=0.0, t1=None, cols=8, rows=4, every=None):
+    """One hauling turtle from the side, in its plane, with the wood and sand it is on and the waterline: a quick look, no drawing cost."""
+    from PIL import Image, ImageDraw
+    d = np.load(path)
+    fps, wl, L = int(d["fps"]), float(d["wl"]), float(d["L"][who])
+    w = Hauls([(0.0, L, 0.0, 0.0)])
+    h = w.all[0]
+    n = len(d["X"])
+    k0, k1 = int(t0 * fps), n - 1 if t1 is None else min(int(t1 * fps), n - 1)
+    ks = np.linspace(k0, k1, cols * rows).astype(int) if every is None else (k0 + np.arange(cols * rows) * int(round(every * fps))).clip(0, n - 1)
+    cw, ch, sc = 300, 230, 380.0
+    s0 = float(np.median(d["plane"][ks, who, 0]))
+    gs, gy = np.meshgrid(s0 + (np.arange(cw // 3) * 3 + 1.5 - cw / 2) / sc, wl + (ch * .62 - np.arange(ch // 3) * 3 - 1.5) / sc)
+    solid = (h.touch(np.stack([gs.ravel(), gy.ravel()], 1))[0] > 0).reshape(gs.shape)
+    back = np.zeros((ch, cw, 3), np.uint8) + 22
+    back[np.repeat(np.repeat(solid, 3, 0), 3, 1)[:ch, :cw]] = (92, 78, 56)
+    sheet = Image.new("RGB", (cols * cw, rows * ch), (20, 20, 20))
+    dr = ImageDraw.Draw(sheet)
+    for q, k in enumerate(ks):
+        ox, oy = (q % cols) * cw, (q // cols) * ch
+        sheet.paste(Image.fromarray(back), (ox, oy))
+        s, y, th = d["plane"][k, who, :3]
+        f, nn = np.array([np.cos(th), np.sin(th)]), np.array([-np.sin(th), np.cos(th)])
+        c = np.array([s, y + wl])
+        to = lambda p: (ox + cw / 2 + (p[0] - s0) * sc, oy + ch * .62 - (p[1] - wl) * sc)      # noqa: E731
+        at = lambda a, b: c + a * f + b * nn                                                    # noqa: E731
+        dr.line([ox, oy + ch * .62, ox + cw, oy + ch * .62], fill=(70, 110, 170))
+        dome = [at(.5 * L * np.cos(a), (RIM_Y + DOME * np.sin(a)) * L) for a in np.linspace(0, np.pi, 13)]
+        dr.line([to(p) for p in dome + [at(-.4 * L, FLOOR_Y * L), at(.4 * L, FLOOR_Y * L), dome[0]]], fill=(225, 225, 225), width=2)
+        look = d["look"][k, who]
+        base = at(.46 * L, -.035 * L)
+        tip = base + (np.cos(look[1]) * f + np.sin(look[1]) * nn) * (d["out"][k, who] * NECK + HEAD) * L * np.cos(look[0])
+        dr.line([to(base), to(tip)], fill=(240, 200, 120), width=4)
+        for j in range(4):
+            hip = at(-HIP[j, 2] * L, HIP[j, 1] * L)
+            foot = at(*d["q"][k, who, j])
+            col = ((255, 120, 120), (255, 220, 90), (120, 255, 120))[int(d["leg"][k, who, j])]
+            dr.line([to(hip), to(foot)], fill=col, width=3 if j % 2 else 1)
+        dr.text((ox + 4, oy + 3), f"{k / fps:.1f}s go {d['go'][k, who]:.1f} out {1 - d['under'][k, who]:.2f} eff {d['effort'][k, who]:.1f}", fill=(235, 235, 235))
+    sheet.save(out, quality=88)
+    print(out)
+
+
 # ---------------------------------------------------------------------------------------------------------------- the grey shape
 
 def _ring_faces(a, b, n):
@@ -1002,6 +1476,17 @@ if __name__ == "__main__":
         tell(a[1], 1.0)
     elif len(a) >= 2 and a[0] == "tell":
         tell(a[1], float(a[2]) if len(a) > 2 else 1.0)
+    elif len(a) >= 2 and a[0] == "haul":
+        import time
+        t0 = time.time()
+        haul(a[1], float(a[2]) if len(a) > 2 else 60.0, a[3] if len(a) > 3 else "climb", int(a[4]) if len(a) > 4 else 5)
+        print("wrote", a[1], "in %.0f s" % (time.time() - t0))
+        tell_haul(a[1], 1.0)
+    elif len(a) >= 3 and a[0] == "sticks2":
+        sticks2(a[1], a[2], int(a[3]) if len(a) > 3 else 0, float(a[4]) if len(a) > 4 else 0.0, float(a[5]) if len(a) > 5 else None,
+                every=float(a[6]) if len(a) > 6 else None)
+    elif len(a) >= 4 and a[0] == "join":
+        join(a[1], *a[2:])
     elif len(a) >= 3 and a[0] == "sticks":
         sticks(a[1], a[2], int(a[3]) if len(a) > 3 else 0, float(a[4]) if len(a) > 4 else 0.0, float(a[5]) if len(a) > 5 else None)
     else:

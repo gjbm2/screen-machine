@@ -1,5 +1,7 @@
 # Terrarium: what we are making (Run 1, 24 Dec 2026)
 
+> **CORRECTED BY THE OWNER, 24 Dec, 09:25: the screen IS the front glass of the tank.** "We shouldn't show a PICTURE OF A TANK, the face of the screen should BE the front face of the tank." The front pane is the TV's whole picture, 1.65 x 0.93 m, edge to edge. No rim, hood, lamp in view, stand, shelf, room wall or drawn glass edge. The container shows from inside: end wall, back corners, bed, the surface from below. Everything below about a tank smaller than the screen (1.56 x 0.72 m, its lamp, rim, waterline above the glass, shelf, lit wall, and the measured shares) is out of date: the next builder of this view rewrites it.
+
 Written by the Run 1 builder for `terrarium`, 03:25 to 05:00. Nothing here has been in Unreal. Nothing moves yet.
 What I saw with my own eyes is marked **seen**. Numbers from the research note are marked **note**; they are not checked.
 

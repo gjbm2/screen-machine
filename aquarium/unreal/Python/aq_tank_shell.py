@@ -64,7 +64,8 @@ def code(rec, *names):
         with open(os.path.join(PROJECT, "Shaders", n + ".hlsl"), encoding="utf-8") as f:
             out.append(f.read())
     s = "\n".join(out).replace("@TS_WAVES@", "\n".join("\t\tW(%.6g, %.6g, %.6g, %.6g, %.6g)" % tuple(w) for w in rec["waves"]))
-    for k, v in (("TS_K", rec["k"]), ("TS_N", rec["n"]), ("TS_GAIN", rec["gain"]), ("TS_RING", rec["ring"]), ("TS_DROPS", int(rec["drops"]))):
+    for k, v in (("TS_K", rec["k"]), ("TS_N", rec["n"]), ("TS_GAIN", rec["gain"]), ("TS_RING", rec["ring"]), ("TS_DROPS", int(rec["drops"])),
+                 ("TS_EDGE_FLOOR", rec["edge"][0]), ("TS_EDGE_GAIN", rec["edge"][1]), ("TS_SPILL", rec["spill"])):
         s = s.replace("@%s@" % k, str(v) if isinstance(v, int) else text(v))
     if "@" in s:
         raise ValueError("unfilled token: " + s[s.index("@"):][:40])

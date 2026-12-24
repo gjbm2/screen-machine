@@ -7,8 +7,8 @@ A tank per screen (docs/AQUARIUM_VIEWS.md): each TV is a pane, at life size, ont
 smaller than the pane, so its ends, its waterline, the lamp over it and the lit wall behind it are in the picture. The south TV (on the left)
 has the castle tank, the north TV the stone tank.
 
-The windows and the eye come from the room as recorded (aquarium/service/views.py), at life size as aquarium/tools/bigtank_tank.py panes()
-takes them. Rays go from the eye through the pane. Inside the water a ray runs on with its depth stretched by K: the same picture as squashing
+The windows and the eye are aquarium/service/panes.py's and nothing else: panes.panes(scale=1.0, eye_back=EYE_BACK, eye_drop=EYE_DROP), the
+eye's two numbers written once, below (until aquarium/scene/goldfish.json exists). Rays go from the eye through the pane. Inside the water a ray runs on with its depth stretched by K: the same picture as squashing
 the water's depth by 1/K and leaving the eye alone (research_notes/Aquarium views/gaps-and-answers.md, section 2). Air is not squashed.
 
 Prints, for each window, the share of the picture that is gravel floor, open water, water surface, set, and walls or rim. The fish are life-size
@@ -22,11 +22,12 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-import smconfig
 from aquarium.service import views
 from aquarium.tools.common import renders
 
 K = 1.36                      # how much shallower water looks from the room (one constant for every tank view)
+EYE_BACK, EYE_DROP = 2.5, 0.065   # this view's eye: metres back from the glass, and below the pane's middle (the room's record, as Run 1 took it).
+                                  # Written here ONCE until aquarium/scene/goldfish.json exists; goldfish_motion.py reads them from here.
 
 # The tank, life size, metres. Outside measurements; the same shell for both screens, a different layout in each.
 TANK = {
@@ -208,18 +209,12 @@ LAYOUT = {
 # ---------------------------------------------------------------- the windows
 
 def panes() -> dict[str, dict]:
-    """Each TV at life size: the middle of its glass, its width and height, and the eye that looks through it. As bigtank_tank.panes()."""
-    room = smconfig.deep_merge(*(smconfig.read_data(smconfig.path("lights", n)) or {} for n in ("space.added.yaml", "space.yaml")))
-    point = room["points"][views.VIEWPOINT]["at"]
-    tv = {f: a for f, a in room["appliances"].items() if a.get("plane")}
-    height = float(np.mean([a["at"][2] for a in tv.values()]))
-    back = abs(point[0] - next(iter(tv.values()))["at"][0])
-    out = {}
-    for s, w in views.windows().items():
-        w = {k: np.array(v) / views.SCALE for k, v in w.items()}
-        width = float(w["lr"][0] - w["ll"][0])
-        out[s] = {"mid": (w["lr"] + w["ul"]) / 2, "width": width, "height": width * views.ASPECT,
-                  "eye": np.array([w["eye"][0], point[2] - height, back]), "floor": -height}
+    """Each TV at life size, from aquarium/service/panes.py: {"eye", "ll", "lr", "ul", "mid", "width", "height"}, and the room's floor."""
+    from aquarium.service import panes as P
+    out = P.panes(scale=1.0, eye_back=EYE_BACK, eye_drop=EYE_DROP)
+    floor = P.floor(scale=1.0)
+    for p in out.values():
+        p["floor"] = floor
     return out
 
 
