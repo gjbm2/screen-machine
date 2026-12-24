@@ -17,7 +17,7 @@ So the shell is the INSIDE of a tank whose front glass is the TV's picture:
 
 ## 24 Dec, 23:18: hold your Unreal jobs for a while
 
-The cichlid tank goes live next and takes `Content/Aquarium/TankShell` with it, as it is since 22:26. **Queue no job that writes in that folder until this line says "copy done".** Go on with everything that needs no Unreal.
+The cichlid tank goes live next and takes `Content/Aquarium/TankShell` with it, as it is since 22:26. **Copy done, 23:48: the folder is yours again.** Go on with everything that needs no Unreal.
 After that, one thing first: the surface mirror of 22:36 costs the cichlid tank about 3 to 4 ms a window (P4000, single readings: translucent 1.6 before, 4.8 after). Its end walls are painted, and its stones stand close: find how many of the 56 steps such a view needs, and make the count the view's own.
 
 ## 24 Dec, 23:30: the card `tank-shell-2-engine`, looked at
