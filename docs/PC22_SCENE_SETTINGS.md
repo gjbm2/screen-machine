@@ -45,16 +45,16 @@ with no code per mode. The owner decided:
 
 ## 3. What is left
 
-1. **The fire gate.** `log_fire.py` hasn't been through `stream_service/tools/fire/gate.py`. The session "Fireplace mode
-   configuration on devtest" owns that file and the gate, and runs it once nothing has been live for two minutes. Ask it
-   for the result; don't edit `log_fire.py`.
-2. **Fire size in a real burn.** Change Fire size after ten minutes of burning and watch whether it holds (the height
+1. **Fire size in a real burn.** Change Fire size after ten minutes of burning and watch whether it holds (the height
    governor, `_gov_resize`). Needs the graphics card: agree the time with the owner.
-3. **Two fires at once in the Lab** (Fireside now drives both Lab screens): not seen running together yet.
-4. **Two layout faults on a phone**, seen by the walk, not fixed: at 360 px the menu button slides off the right edge while
+2. **Two layout faults on a phone**, seen by the walk, not fixed: at 360 px the menu button slides off the right edge while
    the header shows "Reconnecting" (`src/components/nav/PageHeader.tsx`); "Fire sound plays on" wraps to four lines in a
    narrow button (`OneOfControl` in `src/pages/Room/SchemaControls.tsx`).
-5. `src/pages/Room/SessionRecord.tsx` has one reworded line that ships with the next frontend deploy.
+
+Closed since: the fire gate (all seven fireplaces pass, `747f4619a`) and two fires at once in the Lab (five and a half
+minutes on both cards at 60 fps), both run by the session "Fireplace mode configuration on devtest". The mode panel also
+links to all of the live scene's settings ("All settings": `stream_service/static/scene-settings.html`, for both screens
+or either one).
 
 ## 4. Done on 23 Dec, and where
 
