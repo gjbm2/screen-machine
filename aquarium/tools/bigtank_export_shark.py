@@ -45,8 +45,8 @@ GRAIN = 28.0                                     # tiles of the hide's grain alo
 # What the skin's shader is given for each kind (bigtank_shark_skin.hlsl; aq_bigtank.shark() passes them on). `detail`: dark flecks, clouding, the
 # fins' rays, each 1 = as in the photographs. `wet`: the skin's specular and the eye's, the eye's roughness, 1 = the eye as photographed. Under water
 # a skin mirrors little (its index is close to the water's): 0.28 and an eye of 0.5 were the air's, and looked like plastic with a white-ringed eye.
-LOOK = {"sandtiger": {"detail": (1.0, 1.0, 0.6, 0.30), "wet": (0.11, 0.05, 0.45, 1.0), "skin": (1.0, 0.45, 0.62, 1.0)},
-        "blacktip": {"detail": (0.75, 0.8, 0.6, 0.22), "wet": (0.11, 0.05, 0.45, 1.0), "skin": (1.0, 0.40, 0.62, 1.0)}}
+LOOK = {"sandtiger": {"detail": (1.0, 1.0, 0.6, 0.30), "wet": (0.11, 0.05, 0.45, 1.0), "skin": (1.3, 0.45, 0.62, 1.0)},
+        "blacktip": {"detail": (0.75, 0.8, 0.6, 0.22), "wet": (0.11, 0.05, 0.45, 1.0), "skin": (1.3, 0.40, 0.62, 1.0)}}
 
 
 def numbers() -> dict:
@@ -185,6 +185,7 @@ def spec():
     # the window's eye stands between the TVs: nine metres back, the south TV's picture is centred here
     eye, mid = panes["south-screen"]["eye"], panes["south-screen"]["mid"]
     deep = eye + (mid - eye) * (9.0 + eye[2]) / eye[2]
+    back = lambda d: eye + (mid - eye) * (d + eye[2]) / eye[2]           # the picture's centre, d metres behind the glass
     still = lambda v: [round(float(v), 5)] * 2                          # a still: the last frame is this one
     floats = lambda phase, bend: [*still(phase), *still(1), *still(bend / BEND), 0, 0, 0, 0, .3, 0]      # the plug-in's twelve
     textures, meshes, kinds = {}, {}, {}
@@ -207,6 +208,10 @@ def spec():
                                  # for judging the skin beside photographs: the head close to the glass, coming on at an angle; and ten metres off
                                  "head": [*ur.placed(B.turn(np.pi / 2 + .75, 0, .05) * k.metres,
                                                      [south + .30 - S.PIVOT * k.metres * math.cos(.75), -.02, -.30 - S.PIVOT * k.metres * math.sin(.75)]), *floats(.35, .25)],
+                                 # the second round's views: a metre behind the glass coming on at an angle, and side on five metres back
+                                 "one": [*ur.placed(B.turn(np.pi / 2 + .75, 0, .05) * k.metres,
+                                                    [back(1)[0] + .45 - S.PIVOT * k.metres * math.cos(.75), back(1)[1], -1.0 - S.PIVOT * k.metres * math.sin(.75)]), *floats(.35, .25)],
+                                 "five": [*ur.placed(along, [back(5)[0] + (-.5 if kind == "sandtiger" else 1.3), back(5)[1] + (.45 if kind == "sandtiger" else -.55), -5.0]), *floats(.2, 0)],
                                  "far": [*ur.placed(along, [deep[0] + (1.2 if kind == "sandtiger" else 2.9), deep[1] + (.6 if kind == "sandtiger" else -.2), -9.0]), *floats(.2, 0)]}}
         print(f"{kind}: movement limit {kinds[kind]['wpo_cm']} cm (at the hardest turn; {reach(kind, 1.04) * k.metres * 100:.0f} cm at the hardest the behaviour makes, "
               f"{reach(kind, 0) * k.metres * 100:.0f} cm swimming straight)", flush=True)

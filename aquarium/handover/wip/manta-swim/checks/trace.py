@@ -4,7 +4,7 @@ from aquarium.tools import bigtank_manta_swim as MS
 asks = sys.argv[1].split(",")            # e.g. bank70,turn18
 n = len(asks); p, wg, sw, mo = MS.alone(n=n); who = np.arange(n); dt = 1 / 60
 t0 = 22
-for i in range(int(48 / dt)):
+for i in range(int(40 / dt)):
     t = i * dt
     for j, a in enumerate(asks):
         on = t >= t0

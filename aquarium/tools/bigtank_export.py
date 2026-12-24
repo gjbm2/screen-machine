@@ -11,6 +11,7 @@ Its origin is the point the behaviour turns it about (bigtank_manta.CENTRE), not
 """
 from __future__ import annotations
 
+import functools
 import json
 import math
 import struct
@@ -145,7 +146,7 @@ def manta(kind="reef"):
     a = np.minimum(np.abs(P[:, 0]), M.HALF)
     line = np.stack([M.LEAD(a) * .65 + M.TRAIL(a) * .35 - M.CENTRE, M.LEAD(a, 1) * .65 + M.TRAIL(a, 1) * .35], -1)
     plain, grey = skin < 0, s["colours"].mean(1)
-    ball = plain & (np.abs(np.abs(P[:, 0]) - .170) < .020) & (grey < .01) & (P[:, 2] < -.2)
+    ball = plain & (np.abs(np.abs(P[:, 0]) - .1935) < .012) & (grey < .01) & (P[:, 2] < -.2)      # the eyes' dark balls, where bigtank_manta.shape puts them
     colour = np.stack([np.sqrt(grey), plain, ball, np.ones(len(P))], -1)
     print(f"eyeball points: {ball.sum()}")
     glb(OUT / f"{mesh_name}.glb", mesh_name, P / (2 * M.HALF), F, smooth(P, F), [sheet_uv(flat, skin), line], colour)
@@ -297,19 +298,58 @@ def pose(panes, floor):
     return [*ur.placed(A * span, at), *floats], span
 
 
+MOTES, MOTE_BOX = 8000, (7.0, 14.0)       # the specks in the water (0: none), and their box: metres in from the glass, metres along it (its height is the water's)
+
+
+@functools.lru_cache(1)
+def floor_m():
+    return T.panes()[1]
+
+
+def motes():
+    """SM_BigTankMotes: MOTES quads for bigtank_motes_move.hlsl, which places, moves and turns them to the eye; a vertex's colour is its speck's four
+    random numbers. Their places here only give the mesh its size (a cube as long as the box, so the importer's turn does not matter)."""
+    import trimesh
+    rng = np.random.default_rng(23)
+    p = rng.uniform(-.5, .5, (MOTES, 3)) * max(MOTE_BOX)
+    v, uv = np.repeat(p, 4, 0), np.tile([[0, 0], [1, 0], [1, 1], [0, 1]], (MOTES, 1)).astype(float)
+    q = np.arange(MOTES)[:, None] * 4
+    t = trimesh.Trimesh(v + (uv[:, [0, 1, 1]] - .5) * (1e-4, 1e-4, 0), np.concatenate([q + (0, 1, 2), q + (0, 2, 3)]), process=False,     # not degenerate, or the importer drops them
+                        visual=trimesh.visual.TextureVisuals(uv=uv))
+    t.visual.vertex_attributes["color"] = np.repeat(rng.integers(0, 256, (MOTES, 4)), 4, 0).astype("u1")
+    t.export(OUT / "SM_BigTankMotes.glb")
+    print(f"SM_BigTankMotes.glb: {MOTES} specks")
+
+
 def numbers():
     """What the shaders are filled in with."""
     return {"BT_HALF": M.HALF, "BT_ROOT": M.ROOT, "BT_LAG": M.LAG, "BT_SKEW": float(M.SKEW), "BT_TWIST": float(M.TWIST), "BT_K0": float(M.K[0]), "BT_K1": float(M.K[1]),
             "BT_BL_CM": 2 * M.HALF / 100, "BT_TAILZ": M.TAIL_Z, "BT_TAILK": M.TAIL_K, "BT_LOSS": T.LOSS.tolist(), "BT_LOSS_FOG": float(T.LOSS.min()), "BT_WATER": T.WATER.tolist(),
-            "BT_DEEP": T.DEEP, "BT_TO_LAMP": (ur.C @ LAMP).tolist(), "BT_GAIN": 3.5, "BT_BEAM": [.03, .30, .80], "BT_SHARE": .62, "BT_GRAIN": [25.0, 28.0],
+            "BT_DEEP": T.DEEP, "BT_TO_LAMP": (ur.C @ LAMP).tolist(), "BT_GAIN": 3.5, "BT_BEAM": [.0125, .30, .80], "BT_SHARE": .207, "BT_GRAIN": [25.0, 28.0],
             # the look of the set (owner, 24 Dec): BT_VEIL the water's own light by sight line: how fast it darkens below level, brightens above it, and the
             # pool of lamplight ahead; BT_NET the net of light on things: how strong (it was .65), how much larger than the waves make it, how soft;
             # BT_FALL the lamps' light just under the surface and what a metre of depth takes; BT_BACK the painted wall
-            "BT_VEIL": [3.0, 1.3, .20], "BT_NET": [.16, 1.7, .6], "BT_FALL": [1.05, .09], "BT_BACK": T.BACK,
+            "BT_VEIL": [3.8, 1.3, .20], "BT_NET": [.16, 1.7, .6], "BT_FALL": [1.05, .09], "BT_BACK": T.BACK,
             # lit as the big tanks are (aquarium/handover/big-tank-rendering.md, section 3): spots over the front, a weak flood behind. BT_FRONT: metres in
-            # from the glass where the spots end and where only the flood is left; BT_FLOOD: the flood against a spot's 2; BT_DIM: the water's own
-            # light behind the spots against in front of them
-            "BT_FRONT": [8.0, 13.0], "BT_FLOOD": .22, "BT_DIM": .40,
+            # from the glass where the spots end and where only the flood is left; BT_FLOOD: the flood against a spot's 2; BT_DIM: the light that comes
+            # through the surface behind the spots against in front of them (the water's own light behind them is BT_BEHIND, below)
+            "BT_FRONT": [6.0, 18.0], "BT_FLOOD": .22, "BT_DIM": .30,
+            # Live (24 Dec) the far floor and the wall's foot were a dark stripe with edges: the spots ended over 8 to 13 m, which the eye sees as
+            # a twelfth of the picture's height, and the wall's foot rose over 2 m. BT_FRONT is 6 to 18 m and the foot 3.5 m for that, and BT_VEIL's
+            # first number 3.8 (it was 4.8). BT_BEAM's red follows the water's loss and the lamps' colour (bigtank_tank.py), so the far water keeps its colour
+            # The foot's share goes with the far sand's own darkening (bigtank_ground.hlsl): .08 with that at .35, .5 with it at .6
+            # BT_BEHIND (24 Dec, the black cards of bigtank_look): the water's own light behind the spots against in front of them, by colour, and
+            # BT_SHARE with it. The blue flood lights the far water and the wall; the water at the glass is clear. Before (.30 behind, share .56)
+            # most of the water's light lay in the first 8 m, in front of every animal: a black card 10 m in stood at .76 of the water beside it
+            # and a manta's lit back passed it. Tried at 3 with share .243: the cards .07 .13 .29 .40, but the open water half as bright again; at 2 with .207: .08 .15 .35 .45 and the water as it was. BT_FOOT (at .5 the wall stood 15% over the floor's edge, a line): the wall's light at its foot and how high that reaches (m), so the floor's far edge is lost
+            "BT_BEHIND": [2.0, 2.0, 1.68], "BT_FOOT": [floor_m(), .5, 3.5],
+            # look, round two (24 Dec). BT_SHAFT, the shafts of light in the water (bigtank_shafts.hlsl): strength (0: none, and the level leaves the
+            # sheet out), how far in they are walked (m), the broad ones a radian, what a metre of depth takes from them. BT_MOTE, the specks that
+            # hang in the water (bigtank_motes*.hlsl): light (0: none), their drift along the glass cm/s, size; their box and its middle, cm
+            # BT_SHAFT_FROM: where the shafts fan from (a direction: into the tank, across, up); BT_SHAFT_LOW: the floor (m) and how far above it they fade out
+            "BT_SHAFT": [.095, 13.0, 14.0, .55], "BT_SHAFT_FROM": [.40, .18, .90], "BT_SHAFT_LOW": [floor_m(), 2.4], "BT_MOTE": [1.1, 2.5, 1.0],
+            "BT_MOTE_BOX": [MOTE_BOX[0] * 100, MOTE_BOX[1] * 100, (T.DEEP - floor_m()) * 100 - 10],
+            "BT_MOTE_AT": [MOTE_BOX[0] * 50 + 15, 0.0, (T.DEEP + floor_m()) * 50],
             # the most of the sheet that a metre of a manta of 1 m span can take, across (all of it) or along (its half less the gutters, for K.LENGTH)
             "BT_SHEET": max(1.0, (SHEET // 2 - 2 * GUTTER) / SHEET * 2 * M.HALF / K.LENGTH)}
 
@@ -382,7 +422,9 @@ def spec():
     d = {"numbers": numbers(),
          "waves": waves(), "full": FULL, "wpo_cm": math.ceil(move * span / (2 * M.HALF) * 100 + 2), "textures": texture, "meshes": mesh, "looks": looks,
          # first still (24 Dec) with sand .50 .47 .41 and rock .17 .165 .15: the sand read 3 times the film's and the back wall stood out of the water
-         "sand": [*grey(env / "reef_sand_base.jpg", (.26, .245, .215)), .5], "rock": [*grey(env / "live_rock_base.jpg", (.10, .097, .088)), .4],
+         "sand": [*grey(env / "reef_sand_base.jpg", (.26, .245, .215)), .5], "rock": [*grey(env / "live_rock_base.jpg", (.085, .083, .075)), .4],
+         **({"motes": {"mesh": "SM_BigTankMotes", "entry": {"folder": "BigTank", "file": win(OUT / "SM_BigTankMotes.glb"), "stamp": ur.stamp(OUT / "SM_BigTankMotes.glb"),
+                                                            "nanite": False}}} if MOTES and (OUT / "SM_BigTankMotes.glb").exists() else {}),
          "manta": row, "poses": poses, "cameras": cams, "floor": floor, "deep": T.DEEP, "back": T.BACK, "light": T.LIGHT.tolist(), "to_lamp": lamp.tolist()}
     (OUT / "bigtank.json").write_text(json.dumps(d, indent=1, default=float))
     print(f"bigtank.json: wing movement limit {d['wpo_cm']} cm, manta row {row}")
@@ -391,6 +433,6 @@ def spec():
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     todo = sys.argv[1:] or ["manta", "set", "spec"]
-    for n, do in (("manta", manta), ("oceanic", lambda: manta("oceanic")), ("set", scenery), ("spec", spec)):
+    for n, do in (("manta", manta), ("oceanic", lambda: manta("oceanic")), ("set", scenery), ("motes", motes), ("spec", spec)):
         if n in todo:
             do()

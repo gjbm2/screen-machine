@@ -71,7 +71,7 @@ def _paint(look, form, x, y, s):
     ex, ey, er = k.eye
     q = np.hypot(s - ex, y - ey) / er
     eye = step(1.04, .96, q) * (np.abs(x) > .3 * form.wide(s))
-    iris = (np.array([.24, .25, .22]) if not gold else np.array([.34, .28, .10])) * (1 - .40 * step(.70, .98, q) - .30 * step(.0, .5, (y - ey) / er))[..., None]
+    iris = (np.array([.52, .52, .44]) if not gold else np.array([.50, .42, .16]))      # (24 Dec: a pale ring round the dark eye, as its name has it; dark, the eye was a dot) * (1 - .40 * step(.70, .98, q) - .30 * step(.0, .5, (y - ey) / er))[..., None]
     iris = iris * (1 - .97 * step(.72, .62, q))[..., None] + .012
     c = _mix(c, iris, eye) * (1 - .35 * _line(q - 1.04, .08))[..., None]
     relief = relief + .0006 * eye * np.sqrt(np.maximum(1 - np.minimum(q, 1) ** 2, 0)) - .0003 * _line(q - 1.05, .05)
@@ -130,8 +130,8 @@ def fin_colour(look, name, u, v, side):
     elif name == "anal":
         c = _mix(c * 1.3, np.array([.62, .64, .62]), .8 * step(.60, .85, u + .03 * mid))     # paler, a white hem
     elif name == "tail":
-        c = _mix(c, np.array([.20, .22, .16]), .5 * step(.2, .7, u))            # olive towards the tips
+        c = _mix(c, np.array([.24, .225, .09]), .6 * step(.2, .7, u))            # yellowish olive towards the tips
         c = _mix(c, INK * 2, .85 * step(.86, .97, v + .04 * mid) * step(.25, .40, u))        # the hind edge is black
     elif name in ("pectoral", "pelvic"):
-        c = _mix(c, np.array([.30, .34, .35]), .75 + 0 * u) * (1 - .25 * step(.5, 1.0, u))[..., None]     # thin and clear: darker than the flank it lies on
+        c = _mix(c, np.array([.13, .15, .16]), .75 + 0 * u) * (1 - .25 * step(.5, 1.0, u))[..., None]     # thin and clear: darker than the flank it lies on
     return np.clip(c, .006, .85)

@@ -43,7 +43,36 @@ def numbers() -> dict:
     n = {f"TU_D{i}": v(T.DIR[i]) for i in range(9)} | {f"TU_E{i}": v(T.ELBOW[i]) for i in range(1, 5)}
     return n | {"TU_UPPER": v(T.UPPER), "TU_FORE": T.FORE, "TU_ARM": T.ARM, "TU_SHOULDER": v(T.SHOULDER), "TU_GLIDE_D": v(T.GLIDING[0]),
                 "TU_GLIDE_T": float(T.GLIDING[2]), "TU_FOLD_D": v(T.FOLDED[0]), "TU_FOLD_E": v(T.FOLDED[1]), "TU_FOLD_T": float(T.FOLDED[2]),
-                "TU_HIP": v(T.HIP), "TU_HIND": T.HIND, "TU_NECK": -T.FRONT + .10}
+                "TU_HIP": v(T.HIP), "TU_HIND": T.HIND, "TU_NECK": -T.FRONT + .10} | eye_frame()
+
+
+def eye_frame() -> dict:
+    """Where the right eye sits in the mesh as it was exported (the file Unreal imports: the mesh is not made again for this), for the skin's
+    shader to draw the iris, the pupil and the lid from a point's own place: the ball's centre, the way out of the head through it, and the way
+    along the lids' opening towards the snout. Body frame, shell lengths; the left eye is its mirror."""
+    import struct
+    glb = OUT / "SM_BigTankTurtle.glb"
+    if not glb.exists():
+        return {"TU_EYE_C": [.03, .03, -.4], "TU_EYE_OUT": [1.0, 0.0, 0.0], "TU_EYE_E1": [0.0, 0.0, -1.0]}
+    raw = glb.read_bytes()
+    n = struct.unpack_from("<I", raw, 12)[0]
+    doc, start = json.loads(raw[20:20 + n]), 28 + n
+
+    def read(i, kind, wide):
+        a = doc["accessors"][i]
+        return np.frombuffer(raw, kind, a["count"] * wide, start + doc["bufferViews"][a["bufferView"]]["byteOffset"]).reshape(-1, wide)
+    has = doc["meshes"][0]["primitives"][0]["attributes"]
+    P, part = read(has["POSITION"], "<f4", 3).astype(float), np.rint(read(has["COLOR_0"], "u1", 4)[:, 3] / 255 * 7)
+    ball, lid = P[(part == 7) & (P[:, 0] > 0)], P[(part == 5) & (P[:, 0] > 0)]
+    A = np.concatenate([2 * ball, np.ones((len(ball), 1))], 1)          # a sphere through the ball's points
+    c = np.linalg.lstsq(A, (ball ** 2).sum(1), rcond=None)[0][:3]
+    out = lid.mean(0) - c
+    out /= np.linalg.norm(out)
+    q = lid - lid.mean(0)
+    q = q - np.outer(q @ out, out)
+    e1 = np.linalg.eigh(q.T @ q)[1][:, -1]                              # the opening is longer than it is high
+    e1 = e1 * -np.sign(e1[2])                                           # towards the snout
+    return {"TU_EYE_C": [float(v) for v in c], "TU_EYE_OUT": [float(v) for v in out], "TU_EYE_E1": [float(v) for v in e1]}
 
 
 def kinds(s) -> np.ndarray:
@@ -221,6 +250,8 @@ def poses(panes, floor) -> dict:
     eye, mid = panes["south-screen"]["eye"], panes["south-screen"]["mid"]     # the eye stands between the TVs: the picture's centre, nine metres back
     deep = eye + (mid - eye) * (9.0 + eye[2]) / eye[2]
     out["far"] = [*ur.placed(seen["along"][0], [deep[0] + .7, deep[1] - 1.1, -9.0]), *floats(seen["along"][1])]
+    five = eye + (mid - eye) * (5.0 + eye[2]) / eye[2]                    # the second round: five metres back (its `head` is a metre back)
+    out["five"] = [*ur.placed(seen["along"][0], [five[0] - 1.6, five[1] - .75, -5.0]), *floats(seen["along"][1])]
     return out
 
 

@@ -25,8 +25,8 @@ INS = "float3 LP, float3 Nl, float2 Kind, float3 Ex, float3 Ey, float3 Ez, float
 NODES = {
     "bigtank_shark_move": (("bigtank_shark_move",), INS, "float3 V0, float3 V1, float3 V2"),
     "bigtank_shark_skin": (("bigtank", "bigtank_shark_skin"),
-                           f"{C.PLACE}, float2 UV, float2 Kind, float4 VC, {C.TEX('ColourTex', 'NormalTex', 'SurfTex', 'GrainTex')}, float3 V0, float3 V1, float3 V2, float4 Skin, float3 LP, float4 Detail, float4 Wet",
-                           "float3 Nrm, float Rough, float Spec, float Ao"),
+                           f"{C.PLACE}, float2 UV, float2 Kind, float4 VC, {C.TEX('ColourTex', 'NormalTex', 'SurfTex', 'GrainTex')}, float3 V0, float3 V1, float3 V2, float4 Skin, float3 LP, float4 Detail, float4 Wet, float4 Sheen",
+                           "float3 Nrm, float Rough, float Spec, float Ao, float Metal"),
 }
 
 
@@ -162,8 +162,8 @@ def _at(copies, k, uv, m):
 
 def given(step_uv, even):
     """bigtank_shark_skin.hlsl's rule for the sheet's step from one point of the screen to the next: the screen's own, unless it is more than
-    four times what unbroken skin makes here (`even`), and then that. Lengths, in the sheet's widths."""
-    return np.where(step_uv > 4 * even, even, step_uv)
+    eight times what unbroken skin makes here (`even`, from the smaller of the pixel's two steps), and then that. Lengths, in the sheet's widths."""
+    return np.where(step_uv > 8 * even, even, step_uv)
 
 
 def seam() -> bool:
@@ -234,7 +234,7 @@ def seam() -> bool:
             off = np.full(len(a), np.linalg.norm(uv[a] - (.5, .999), axis=1).min() + even)      # beside a fin: the plain parts' one place
             fin = seen("colour", _read(colour, uv[a], np.log2(given(off, even) * px)))
             ok &= float(np.abs(ruled - true).max()) < .004 and float(np.abs(fin - true).max()) < .004
-            print(f"  the sampler at {t:g} texels to a point: smallest jump at a join {jump.min() * px:.0f} texels (the rule takes over above {4 * t:g}); "
+            print(f"  the sampler at {t:g} texels to a point: smallest jump at a join {jump.min() * px:.0f} texels (the rule takes over above {8 * t:g}); "
                   f"left to itself, off by typically {np.median(np.abs(alone - true).max(1)):.3f}, at most {np.abs(alone - true).max():.3f}; "
                   f"with its steps given {np.abs(ruled - true).max():.3f}; beside a fin {np.abs(fin - true).max():.3f}")
         good = worst < .03                                                  # the colour, at 99 in 100 places (the snout's very tip is shut in the

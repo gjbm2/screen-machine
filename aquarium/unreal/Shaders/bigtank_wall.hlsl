@@ -1,3 +1,4 @@
-// The back wall: what the water would look like if it went on, behind the spots (BT_DIM), so that the wall is not seen and the tank falls off into
-// the dark (as zoos light and paint theirs). Inputs: WP, Cam, Fwd, Near.
-return bt.veil(normalize(WP - Cam)) * bt.tint(bt.path(WP, Cam, Fwd, Near)) * @BT_DIM@;
+// The back wall: what the water would look like if it went on as it is behind the spots (BT_BEHIND), so that the wall is not seen. Less at its foot
+// (BT_FOOT: the floor, the share there, how high that reaches), where the floor's far edge meets it. Inputs: WP, Cam, Fwd, Near.
+float3 foot = float3(@BT_FOOT@);
+return bt.veil(normalize(WP - Cam)) * bt.tint(bt.path(WP, Cam, Fwd, Near)) * float3(@BT_BEHIND@) * lerp(foot.y, 1.0, smoothstep(foot.x, foot.x + foot.z, WP.z * 0.01));

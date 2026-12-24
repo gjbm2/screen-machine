@@ -3,11 +3,13 @@
 // Inputs: LP (cm, the mesh's own place), Nl (its normal, in the world), Line (UV1: where the wing's axis lies along the body there, and its
 // slope across the span; body lengths), Ex Ey Ez (the instance's axes in the world, as long as its scale);
 // Phase (turns, 0 the top of the stroke), Amp, Bend (how much more the left wing beats than the right, 1 = 0.3), Held (0 beating .. 1 gliding),
-// TailX TailY (the towed tail's curvature to the animal's right and upwards, 1 = @BT_TAILK@ a body length), each by was(now, before).
+// TailX TailY (the towed tail's curvature to the animal's right and upwards, 1 = @BT_TAILK@ a body length), each by was(now, before);
+// PitchTrim RollTrim (radians of steady twist at three quarters of the span, beating or gliding: both trailing edges up, and the right one up
+// with the left one down; they are how the animal steers itself: bigtank_manta_swim.py).
 // Returns the offset in the world, cm. Outputs for the skin: V0 the normal now, V1 and V2 what a slope of the relief across and along the body
 // takes off it. Body frame inside: x its right, y its back, z towards the tail; body lengths. Constants come from bigtank_manta.py (aq_bigtank.py).
 struct MANTA {
-	float phase, beat, glide;
+	float phase, beat, glide, trim;
 	float share(float r) { return saturate((r - @BT_ROOT@) / (1.0 - @BT_ROOT@)); }
 	float bend(float r) {
 		float q = share(r), q2 = q * q;
@@ -22,7 +24,7 @@ struct MANTA {
 		float b = bend(r);
 		return b * ((@BT_K0@ * cos(turned(r)) + @BT_K1@) * beat + 0.27925268 * (1.0 - 0.55 * r * r * r) * glide);
 	}
-	float twist(float r) { return @BT_TWIST@ * pow(max(min(share(r) / 0.72, 1.25), 1e-6), 1.3) * sin(turned(r)) * beat; }
+	float twist(float r) { return pow(max(min(share(r) / 0.72, 1.25), 1e-6), 1.3) * (@BT_TWIST@ * sin(turned(r)) * beat + trim); }
 	float reach(float r) { float q = share(r); return -0.05 * q * q * sin(turned(r)) * beat; }
 };
 MANTA m;
@@ -32,6 +34,7 @@ float s = abs(p.x), r = min(s / @BT_HALF@, 1.0);
 m.phase = Phase;
 m.beat = (Amp + (p.x < 0.0 ? 0.3 : -0.3) * Bend) * (1.0 - Held);
 m.glide = Held;
+m.trim = PitchTrim + side * RollTrim;
 // the line from the root to here, by Gauss's eight points (unrolled: a constant array is all zeros in a Custom node)
 float X = s, Y = 0.0, half_ = 0.5 * (r - @BT_ROOT@);
 if (half_ > 0.0) {

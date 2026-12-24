@@ -99,25 +99,36 @@ def _shell(X, z, f, rng, px):
         i, sg = (k - 14) % 12, 1 if k >= 26 else -1
         return sg * float(T.WIDE(ang[i])) * .97, ang[i] + .035
     line, r, one = _fan(ids, xx, zz, place, rng, f)
-    ray = line + .22 * f[.014]
+    ray = line * (.75 + .35 * f[.12]) + .40 * f[.014] + .25 * f[.04]            # (third round: the fan less regular)
     out = ramp(.02, .13, r)
     brown = np.array([.155, .052, .018]) * (.75 + .6 * one[..., None])
     c = brown * (1 + .10 * f[.12] + .06 * f[.014])[..., None].clip(.4)
     olive = ramp(-.3, .7, line * .5 + .8 * f[.12])[..., None] * .55
     c = c * (1 - olive) + np.array([.095, .068, .022]) * olive
-    dark = (ramp(.35, 1.0, -ray) * (.35 + .65 * out))[..., None]
+    broke = ramp(-.10, .70, f[.04] + .6 * f[.014])                       # the streaks come and go along their length
+    dark = (ramp(.35, 1.0, -ray) * (.35 + .65 * out) * (.45 + .55 * broke))[..., None]
     c = c * (1 - .62 * dark) + np.array([.022, .013, .008]) * .62 * dark
-    pale = (ramp(.85, 1.45, ray + .45 * out - .30 + .45 * f[.35] + .25 * f[.12]) * out * np.where(rim, .30, .44))[..., None]
+    pale = (ramp(.85, 1.45, ray + .45 * out - .30 + .45 * f[.35] + .25 * f[.12]) * out * np.where(rim, .30, .44) * ramp(-.2, .6, -f[.04] + .7 * f[.014] + .3 * f[.12]))[..., None]
     c = c * (1 - pale) + CREAM * [.66, .52, .34] * (.8 + .25 * f[.04])[..., None].clip(.3) * pale
     seam = np.exp(-(d / .0026) ** 2)
     halo = np.exp(-(d / .010) ** 2)
     c = c * (1 - .30 * halo)[..., None]
     c = c * (1 - .55 * seam)[..., None] + np.array([.26, .21, .12]) * (.55 * seam * (.75 + .35 * f[.04]).clip(.2))[..., None]
     c = c * (1 - .4 * ramp(.006, .0, far) * inside)[..., None] + np.array([.40, .33, .2]) * (.4 * ramp(.006, .0, far) * inside)[..., None]
-    alga = (ramp(.6, 1.8, f[.12] + .6 * f[.04] + .5 * ramp(.3, .9, z)) * .35)[..., None]        # a thin green-grey film on the older parts
+    worn = (ramp(.5, 1.4, f[.35] + .7 * f[.04]) * .30)[..., None]                                # worn patches: dull horn, the streaks rubbed faint
+    c = c * (1 - worn) + np.array([.150, .125, .085]) * worn
+    alga = (ramp(.2, 1.3, f[.12] + .6 * f[.04] + .5 * ramp(.3, .9, z)) * .60)[..., None]        # a thin green-grey film on the older parts
     c = c * (1 - alga) + np.array([.085, .095, .050]) * alga
-    rings = np.sin(2 * np.pi * d / .011) * np.exp(-d / .025)
-    relief = -.0022 * np.exp(-(d / .0035) ** 2) + .0050 * ramp(0, .06, d) + .00010 * rings + .00016 * f[.04] + .00005 * f[.014] + .00012 * line * out * .3
+    rings = np.sin(2 * np.pi * (d / .0085 + .25 * f[.12])) * np.exp(-d / .045)             # growth rings, each scute's own
+    c = c * (1 + .07 * rings)[..., None]
+    relief = -.0042 * np.exp(-(d / .0035) ** 2) + .0013 * np.exp(-((d - .008) / .004) ** 2) + .0050 * ramp(0, .06, d) + .00020 * rings + .00022 * f[.04] + .00010 * f[.014] + .0003 * line * out * .3
+    # barnacle scars: a pale ring a centimetre across where one sat and fell away, a few on any grown shell
+    for _ in range(16):
+        bx, bz, br = rng.uniform(-.30, .30), rng.uniform(.12, .90), rng.uniform(.004, .0095)
+        q = np.hypot(X - bx, z - bz + 0 * X)
+        ring, disc = np.exp(-((q - br) / .0013) ** 2) * inside, ramp(br, br * .5, q) * inside
+        c = c * (1 - .55 * ring - .22 * disc)[..., None] + np.array([.34, .31, .24]) * (.55 * ring + .22 * disc)[..., None]
+        relief = relief + .0005 * ring - .0003 * disc
     return c, relief
 
 
@@ -154,23 +165,29 @@ def _below(X, z, f, rng, px):
         scale[m] = np.exp(-(d / .0011) ** 2)
     c = c * (1 - .30 * scale * soft)[..., None]
     c = c * (1 - .38 * seams)[..., None]
-    relief = -.0004 * seams - .0003 * scale * soft + .00012 * f[.04] + .00004 * f[.014]
+    # the soft skin of the shoulders and the groin lies in folds
+    wr = np.sin(2 * np.pi * (z * 58 + 1.3 * f[.35] + .7 * f[.12] + .25 * s * 30)) * soft
+    c = c * (1 + .09 * wr)[..., None]
+    relief = -.0010 * seams - .0008 * scale * soft + .0007 * wr + .00016 * f[.04] + .00008 * f[.014]
     return c, relief
 
 
-def _plates(p, seeds, seam, dark, pale, rng, f, warm=.35):
-    """Dark horny plates parted by pale seams."""
+def _plates(p, seeds, seam, dark, pale, rng, f, warm=.35, f2=None):
+    """Horny plates parted by seams. No two plates alike (24 Dec, beside photographs: flat colour between even lines read as a drawing): each is
+    dark, olive, brown or ochre by its own amount, and mottled within by `f` and the finer `f2`."""
     i, d = _cells(p, seeds)
     n = len(seeds)
-    tone, red = rng.uniform(.6, 1.5, n)[i][..., None], (rng.uniform(0, 1, n)[i] < warm)[..., None]
-    c = np.where(red, dark * [2.6, 1.7, 1.1], dark) * tone
-    c = c * (1 + .8 * ramp(.004, .014, d) * f.clip(-1, 1) * .4)[..., None]
+    f2 = f if f2 is None else f2
+    tone = rng.uniform(.6, 1.5, n)[i][..., None]
+    hue = np.array([[1, 1, 1], [.80, 1.10, .62], [2.6, 1.7, 1.1], [3.0, 2.3, 1.0]])[rng.choice(4, n, p=[.70 - warm, .22, warm, .08])]
+    c = dark * hue[i] * tone
+    c = c * (1 + .40 * f.clip(-1.5, 1.5) * ramp(.0012, .006, d) + .28 * f2.clip(-1.5, 1.5)).clip(.3)[..., None]
     # the seams: no two as wide or as bright, some nearly closed, stained where they meet (an even bright net read as tiles; photographs, 24 Dec)
     own = rng.uniform(.55, 1.15, n)[i]
     wide = seam * own * (.80 + .30 * f.clip(-1, 1))
     line = ramp(wide * 1.25, wide * .55, d) * (.62 + .30 * rng.uniform(0, 1, n)[i])
     c = c * (1 + .35 * ramp(.002, .009, d) * rng.uniform(-.6, 1, n)[i])[..., None]        # a plate is paler in its own middle, by its own amount
-    stain = (pale * (.72 + .16 * f.clip(-1, 1))[..., None]) * [1.0, .93, .80]
+    stain = (pale * (.80 + .22 * f.clip(-1, 1))[..., None]) * [1.0, .93, .80]
     return c * (1 - line[..., None]) + stain * line[..., None], d, line
 
 
@@ -188,7 +205,10 @@ def _flippers(X, z, f, rng, px):
 
         def pitch(a):
             u = (a[:, 1] - T.LEAD(a[:, 0])) / (T.TRAIL(a[:, 0]) - T.LEAD(a[:, 0]))
-            big = .030 * np.exp(-(u / .22) ** 2) + .019 * np.exp(-((1 - u) / .20) ** 2) + .0125 * (1 + .5 * ramp(.35, .6, a[:, 0]))
+            # (third round, beside the photographs: an even mosaic read as tiles. The big plates are the leading edge's; behind them the scales
+            # get smaller towards the trailing edge, no two the same size)
+            big = .030 * np.exp(-(u / .22) ** 2) + .0135 * (1 - .50 * u) * (1 + .5 * ramp(.35, .6, a[:, 0]))
+            big = big * (1 + .30 * np.sin(a[:, 0] * 311.7 + a[:, 1] * 517.3))
             return big * (.55 + .45 * ramp(.08, .34, a[:, 0]))
         row = np.arange(.20, T.REACH - .02, .030)
         first = np.stack([row, T.LEAD(row) + .014], 1)
@@ -196,7 +216,8 @@ def _flippers(X, z, f, rng, px):
         seeds = np.concatenate([first, rest])
         root = ramp(.30, .14, r)
         dark = np.array([.030, .022, .016]) if top else np.array([.085, .066, .045])
-        pc, d, line = _plates(np.stack([r + wob, q], -1)[m], seeds, .0021 if top else .0026, dark, (CREAM * .92 if top else BONE), rng, f[.04][m], .28 if top else .1)
+        uu = ((q - lead) / np.maximum(trail - lead, 1e-4))[m].clip(0, 1)       # pale skin shows between the scales, more of it towards the trailing edge
+        pc, d, line = _plates(np.stack([r + wob, q], -1)[m], seeds, (.0018 + .0020 * uu) if top else .0026, dark, (CREAM * .46 if top else BONE * .50), rng, f[.04][m], .28 if top else .1, f[.014][m])
         if not top:                                                       # below: pale, with grey plates only in the outer half
             out = (ramp(.26, .50, r[m] + .03 * f[.12][m]) * .85)[..., None]
             pc = BONE * [.92, .86, .70] * (1 - .16 * ramp(.004, .0, d) + .07 * f[.12][m] + .05 * f[.014][m])[..., None] * (1 - out) + pc * out
@@ -205,19 +226,20 @@ def _flippers(X, z, f, rng, px):
         hem = (.75 * ramp(.006, .001, np.minimum(q - lead, trail - q)[m]))[..., None]
         pc = pc * (1 - hem) + CREAM * hem
         c[m] = pc
-        relief[m] = .0007 * ramp(0, .005, d) + .00006 * f[.014][m]
+        # raised plates, sunk seams: the lamp catches a plate's edge and the seam goes dark by shading
+        relief[m] = .0015 * ramp(0, .0028, d) + .0005 * ramp(.002, .012, d) + .00018 * f[.014][m] + .00012 * f[.04][m]
     m = z > .60
     p = np.stack([r, z * np.ones_like(X)], -1)[m]
     seeds = _scatter(rng, lambda a: a[:, 0] > 0, lambda a: .015 + .012 * np.exp(-(((a[:, 0] % .30) - .235) / .03) ** 2), (.02, .62, .60, .96), 6000)
-    pc, d, line = _plates(p, seeds, .0024, np.array([.034, .026, .018]), CREAM * .9, rng, f[.04][m], .25)
+    pc, d, line = _plates(p, seeds, .0024, np.array([.034, .026, .018]), CREAM * .32, rng, f[.04][m], .25, f[.014][m])
     # their undersides as the front flippers': pale at the root with faint seams, grey plates parted by bone towards the tip and the edges
     under = (r[m] > .32)[..., None]
-    grey = (pc - CREAM * .9 * line[..., None]) * 2.6 + BONE * line[..., None]
+    grey = (pc - CREAM * .32 * line[..., None]) * 2.6 + BONE * .50 * line[..., None]
     zz, mid = (z * np.ones_like(X))[m], np.abs(r[m] - .46)
     out = (np.maximum(ramp(.62 + .28 * T.HIND, .62 + .78 * T.HIND, zz + .03 * f[.12][m]), ramp(.045, .085, mid + .012 * f[.04][m])) * .85)[..., None]
     pale = BONE * (1 - .22 * ramp(.004, 0, d))[..., None]
     c[m] = np.where(under, pale * (1 - out) + grey * out, pc)
-    relief[m] = .0006 * ramp(0, .005, d)
+    relief[m] = .0014 * ramp(0, .0028, d) + .0004 * ramp(.002, .012, d) + .00016 * f[.014][m]
     return c, relief
 
 
@@ -241,24 +263,24 @@ def _head(X, z, f, rng, px):
     tone = rng.uniform(.7, 1.4, n)[np.minimum(i, n - 1)][..., None]
     red, black = np.array([.170, .058, .022]), np.array([.024, .017, .013])
     core = ramp(.0, .011, d + .0012 * f[.04])[..., None]
-    plate = (red * (.65 + .7 * core) * crown[..., None] + black * (1 - crown[..., None])) * tone * (1 + .10 * f[.04])[..., None]
+    plate = (red * (.65 + .7 * core) * crown[..., None] + black * (1 - crown[..., None])) * tone * (1 + .30 * f[.04] + .22 * f[.014]).clip(.35)[..., None]
     wide = .0011 + .0019 * (1 - crown)
     seam = ramp(wide * 1.3, wide * .6, d)[..., None]
-    c = plate * (1 - seam) + CREAM * 1.05 * seam
+    c = plate * (1 - seam) + CREAM * (.36 + .10 * f[.04]).clip(.2)[..., None] * [1, .93, .82] * seam       # flesh, not white
     # the neck and throat: small wrinkled scales, pale below, browner above
     skin = (BONE * .88 * (1 - .62 * ramp(.10, .02, a + .012 * f[.12]))[..., None]) * (1 - .45 * ramp(.0016, .0004, d)[..., None]) * (1 - .22 * ramp(0, 1.4, f[.12] + .4 * f[.04]))[..., None]
     fold = np.sin(2 * np.pi * (h * 62 + .9 * f[.35] + .5 * f[.12]))
-    skin = skin * (1 + .10 * fold * ramp(.19, .22, h))[..., None]
+    skin = skin * (1 + .16 * fold * ramp(.19, .22, h))[..., None]
     c = np.where(m[..., None], c, skin)
     # the beak: horn, pale tan with dark streaks above the gape, cream below it
     gape = .117
-    horn = ramp(.036, .028, h + .10 * np.maximum(a - .055, 0) - .35 * np.maximum(a - .098, 0) * (a < gape)) * ramp(.0, .012, a + (h < .020) * .02)
+    horn = ramp(.027, .019, h + .10 * np.maximum(a - .055, 0) - .35 * np.maximum(a - .098, 0) * (a < gape)) * ramp(.0, .012, a + (h < .020) * .02)
     # (faded out towards the snout's tip: the map closes to a point there and the streaks drew a fan round it)
-    streak = ramp(.2, 1.4, np.abs(f[.04]) + .5 * f[.12]) * ramp(.008, .030, h)
-    tan = np.array([.36, .25, .14]) * (1 - .55 * streak)[..., None]
+    streak = ramp(.2, 1.4, np.abs(f[.04]) + .5 * f[.12]) * ramp(.004, .014, h)
+    tan = np.array([.25, .175, .10]) * (1 - .55 * streak)[..., None] * (1 + .15 * f[.12])[..., None]
     c = c * (1 - horn[..., None] * (a < gape)[..., None]) + tan * (horn * (a < gape))[..., None]
     low = ramp(gape - .001, gape + .001, a) * ramp(.075, .060, h + .35 * np.maximum(a - gape, 0))
-    c = c * (1 - low[..., None]) + BONE * (.98 - .16 * streak * ramp(.03, .0, a - gape))[..., None] * low[..., None]
+    c = c * (1 - low[..., None]) + BONE * [.80, .74, .62] * (.98 - .22 * streak * ramp(.03, .0, a - gape) + .10 * f[.12])[..., None] * low[..., None]
     slit = np.exp(-((a - gape - .010 * ramp(.07, .11, h)) / .0011) ** 2) * ramp(.112, .100, h) * ramp(.002, .006, h)
     c = c * (1 - .92 * slit)[..., None]
     nose = ramp(1.2, .7, np.hypot((a - .022) / .0035, (h - .010) / .0022))
@@ -271,7 +293,8 @@ def _head(X, z, f, rng, px):
     spoke = np.sin(np.arctan2(a - ea, h - eh) * 13 + 2 * np.sin(q * 6))
     lids = np.array([.33, .27, .17]) * (.62 + .22 * ring + .20 * ramp(-.2, .5, spoke))[..., None]
     c = c * (1 - lid[..., None]) + lids * lid[..., None]
-    relief = np.where(m, .0008, .0003) * ramp(0, .0035, d) * (1 - low) * (1 - horn) - .0012 * slit - .001 * nose + .0002 * ring * lid + .00028 * fold * ramp(.19, .22, h)
+    relief = np.where(m, .0015, .0005) * ramp(0, .0028, d) * (1 - low) * (1 - horn) - .0012 * slit - .001 * nose + .0002 * ring * lid + .0006 * fold * ramp(.19, .22, h)
+    relief = relief + .00016 * f[.014] * (1 - horn)
     return c, relief * HEAD_MAP
 
 

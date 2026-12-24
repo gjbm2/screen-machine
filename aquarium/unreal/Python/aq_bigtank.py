@@ -30,7 +30,9 @@ aq_lib.MAT = aq_level.MAT = aq_import.TEX = OWN      # where the shared helpers 
 SM = unreal.MaterialShadingModel
 LAMPS = 3.6                 # a white card under a spot, near the glass, in the picture's light (the spots: bigtank_lamp.hlsl). First still (24 Dec) at 2.3: the belly was 1.25 times the film's
 AROUND = 0.20               # the light from all round, against that. At 0.55 every underside was lit and nothing had a shade side (owner, 24 Dec: "weirdly flat")
-BEAMS = 0.4                 # the lamps' light scattered by the water. 0.6 (24 Dec) gave no shafts and veiled what is near the glass. At 1.0 it added more than the water's own light: the water read 2 to 2.5 times the film's
+ACROSS = 48                 # how wide the surface, the water, the back wall and the shafts' sheet are, m. The north window's last sight line meets the back wall 18.1 m
+                            # to the side: at 36 the wall ended at 18.0 and showed as a dark strip down that window's edge (live, 24 Dec)
+BEAMS = 0.3                 # the lamps' light scattered by the water. 0.6 (24 Dec) gave no shafts and veiled what is near the glass. At 1.0 it added more than the water's own light: the water read 2 to 2.5 times the film's
 
 les = lambda: unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)      # noqa: E731
 
@@ -110,10 +112,40 @@ def bring(only=()):
         aq_import.run({"textures": jk["textures"], "meshes": jk["meshes"]})
         for name in jk["meshes"]:
             kept("jack", name, 2)
+    mo = sp.get("motes")                                                      # the specks in the water: one mesh, no maps
+    if mo and want("motes"):
+        aq_import.run({"textures": {}, "meshes": {mo["mesh"]: mo["entry"]}})
     for n, have in (("sandtiger", sk), ("blacktip", sk), ("turtle", tu), ("jack", jk)):
         if n in only and not have:
             log("FAILED big tank: no spec file for", n)
+    stay()
     log("big tank: brought", ", ".join(only) if only else "all")
+
+
+def stay():
+    """The big tank's own textures never stream (rock, sand, sky, grain, the animals' maps: a few dozen). After a cold change to the scene the set
+    stood blurred for about six seconds while they came in (live, 24 Dec). It is a flag on each texture asset and costs only their memory, which
+    this logs (at most: a byte a pixel and the smaller copies; half of that where there is no alpha). Every bring ends with it, so a map that is
+    imported again gets it again."""
+    held, changed = 0.0, []
+    found = unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_path(OWN, recursive=True)
+    for d in found or []:
+        if not str(d.asset_class_path.asset_name).startswith("Texture"):
+            continue
+        path = str(d.package_name)
+        t = eal.load_asset(path)
+        if not isinstance(t, unreal.Texture):
+            continue
+        try:
+            if isinstance(t, unreal.Texture2D):
+                held += t.blueprint_get_size_x() * t.blueprint_get_size_y() * 4 / 3 / 1e6
+            if not t.get_editor_property("never_stream"):
+                t.set_editor_property("never_stream", True)
+                save(t)
+                changed.append(t.get_name())
+        except Exception as e:                                                # one map that will not take it must not stop a bring
+            log("FAILED big tank: a texture still streams:", path, e)
+    log("big tank: %d textures set never to stream now (%s); all of them hold at most %.0f MB" % (len(changed), ", ".join(changed) or "none new", held))
 
 
 # ---------------------------------------------------------------- materials
@@ -167,14 +199,19 @@ class Tank(Graph):
 
 def manta(sp):
     """Instance floats, as the plug-in lays them out: 0-1 phase, 2-3 amp (1 = `full` times the stroke), 4-5 bend (the left wing's more than the right's),
-    8-9 held (the record's pamp), 12-13 and 14-15 the towed tail's curve to its right and upwards (the record's k)."""
+    8-9 held (the record's pamp), 12-13 and 14-15 the towed tail's curve to its right and upwards (the record's k). The two steering twists of
+    a manta that swims by its own wings (bigtank_manta_swim.SwimManta.record): 6-7 the roll twist, radians as turns (the record's pect; 0 is
+    none, so the old motion's records mean none), 16-17 the pitch twist, 1 = half a radian (the record's third k)."""
     g = Tank("M_BigTankManta", shading_model=SM.MSM_TWO_SIDED_FOLIAGE, two_sided=True, tangent_space_normal=False,
              used_with_instanced_static_meshes=True, used_with_nanite=True)
     amp = g.custom("amp", "return A * Full;", {"A": g.pair(2, 1 / sp["full"]), "Full": g.scalar("Full", sp["full"])}, 1)
     move = g.custom("manta stroke", code(sp, "bigtank_manta_move"),
                     {"LP": g.node("LocalPosition"), "Nl": g.node("VertexNormalWS"), "Line": g.node("TextureCoordinate", coordinate_index=1),
                      "Ex": g.axis(1, 0, 0), "Ey": g.axis(0, 1, 0), "Ez": g.axis(0, 0, 1), "Phase": g.pair(0), "Amp": amp,
-                     "Bend": g.pair(4), "Held": g.pair(8), "TailX": g.pair(12), "TailY": g.pair(14)}, 3, [("V0", 3), ("V1", 3), ("V2", 3)])
+                     "Bend": g.pair(4), "Held": g.pair(8), "TailX": g.pair(12), "TailY": g.pair(14),
+                     "PitchTrim": g.custom("pitch twist", "return K * 0.5;", {"K": g.pair(16)}, 1),
+                     "RollTrim": g.custom("roll twist", "float p = frac(P); return p > 0.5 ? p - 1.0 : p;", {"P": g.pair(6)}, 1)},
+                    3, [("V0", 3), ("V1", 3), ("V2", 3)])
     g.to(move, "return", "WORLD_POSITION_OFFSET")
     span = g.custom("span", "return length(E);", {"E": g.axis(0, 1, 0)}, 1)      # the instance's scale: the mesh is 1 m of span
     skin = g.custom("manta skin", code(sp, "bigtank", "bigtank_manta_skin"),
@@ -207,9 +244,11 @@ def shark(sp, sk, kind):
                      **{v: g.vertex(move, v) for v in ("V0", "V1", "V2")}, "Skin": g.vector("Skin", k.get("skin", (1.0, 0.35, 0.5, 1.0))),
                      # the look worked out in the shader (bigtank_shark_skin.hlsl): a kind that names neither keeps the picture it had
                      "LP": g.vertex(g.node("LocalPosition")), "Detail": g.vector("Detail", k.get("detail", (0.0, 0.0, 0.0, 0.0))),
-                     "Wet": g.vector("Wet", k.get("wet", (0.28, 0.5, 0.2, 0.0)))}, 3,
-                    [("Nrm", 3), ("Rough", 1), ("Spec", 1), ("Ao", 1)])
-    for out, prop in (("return", "BASE_COLOR"), ("Nrm", "NORMAL"), ("Rough", "ROUGHNESS"), ("Spec", "SPECULAR"), ("Ao", "AMBIENT_OCCLUSION")):
+                     "Wet": g.vector("Wet", k.get("wet", (0.28, 0.5, 0.2, 0.0))),
+                     # a silver fish's mirror flank (the trevally): none for a kind that names none
+                     "Sheen": g.vector("Sheen", k.get("sheen", (0.0, 0.0, 0.0, 0.0)))}, 3,
+                    [("Nrm", 3), ("Rough", 1), ("Spec", 1), ("Ao", 1), ("Metal", 1)])
+    for out, prop in (("return", "BASE_COLOR"), ("Nrm", "NORMAL"), ("Rough", "ROUGHNESS"), ("Spec", "SPECULAR"), ("Ao", "AMBIENT_OCCLUSION"), ("Metal", "METALLIC")):
         g.to(skin, out, prop)
     setp(g.m, max_world_position_offset_displacement=float(k["wpo_cm"]))
     return g.done()
@@ -243,8 +282,8 @@ def turtle(sp, tu):
                     {**g.place(), "UV": g.node("TextureCoordinate", coordinate_index=0), "VC": g.vertex_colour(),
                      "ColourTex": g.texture("ColourTex", t + "Colour"), "NormalTex": g.texture("NormalTex", t + "Normal", "NORMAL"),
                      "SurfTex": g.texture("SurfTex", t + "Surf", "LINEAR_COLOR"), "GrainTex": g.texture("GrainTex", TEX + "/T_BigTankGrain", "NORMAL"),
-                     **{v: g.vertex(move, v) for v in ("V0", "V1", "V2")}, "Skin": g.vector("Skin", (1.0, 0.15, 0.35, 1.0)),
-                     "Wet": g.vector("Wet", tu.get("wet", (0.10, 0.40, 0.14, 0.0)))}, 3,
+                     **{v: g.vertex(move, v) for v in ("V0", "V1", "V2")}, "Skin": g.vector("Skin", tu.get("skin", (1.0, 0.15, 0.35, 1.0))),
+                     "LP": g.vertex(g.node("LocalPosition")), "Wet": g.vector("Wet", tu.get("wet", (0.10, 0.40, 0.14, 0.0)))}, 3,
                     [("Nrm", 3), ("Rough", 1), ("Spec", 1), ("Ao", 1), ("Sss", 3)])
     for out, prop in (("return", "BASE_COLOR"), ("Nrm", "NORMAL"), ("Rough", "ROUGHNESS"), ("Spec", "SPECULAR"), ("Ao", "AMBIENT_OCCLUSION"), ("Sss", "SUBSURFACE_COLOR")):
         g.to(skin, out, prop)
@@ -298,8 +337,46 @@ def lamp(sp):
     return g.done()
 
 
+def shafts(sp):
+    """The shafts of the lamps' light in the water: one sheet just behind the glass that adds light (bigtank_shafts.hlsl). It is see-through so
+    that it can read how far the scene is behind each pixel: a shaft stops at whatever is seen there."""
+    g = Tank("M_BigTankShafts", shading_model=SM.MSM_UNLIT, blend_mode=unreal.BlendMode.BLEND_ADDITIVE, two_sided=True)
+    c = g.custom("shafts", code(sp, "bigtank", "bigtank_shafts"),
+                 {**g.place(), "Time": g.once("Time"), "Depth": g.once("SceneDepth"), "Sv": g.raw("Sv", "return Parameters.SvPosition.xy;", 2),
+                  "Frame": g.raw("Frame", "return float(ResolvedView.StateFrameIndexMod8);", 1)}, 3)
+    g.to(c, "", "EMISSIVE_COLOR")
+    return g.done()
+
+
+def motes(sp):
+    """The specks that hang in the water (bigtank_motes_move.hlsl, bigtank_motes.hlsl), made as the reef's snow is: one mesh of quads that the
+    material places, moves and turns to the eye."""
+    g = Tank("M_BigTankMotes", shading_model=SM.MSM_UNLIT, two_sided=True, blend_mode=unreal.BlendMode.BLEND_ADDITIVE)
+    uv, pl = g.node("TextureCoordinate"), g.place()
+    m = g.custom("drift", code(sp, "bigtank_motes_move"),
+                 {"UV": uv, "VC": g.vertex_colour(), "Time": g.once("Time"), "Cam": pl["Cam"], "Fwd": pl["Fwd"],
+                  "Right": g.raw("Right", "return ResolvedView.ViewRight;", 3), "Up": g.raw("Up", "return ResolvedView.ViewUp;", 3), "Near": pl["Near"],
+                  "Px": g.raw("Px", "return ResolvedView.ClipToView[1][1] * ResolvedView.ViewSizeAndInvSize.w;", 1)}, 3, [("Light", 1)])
+    off = g.custom("offset", "return To - WP;", {"To": (m, "return"), "WP": g.node(
+        "WorldPosition", world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)}, 3)
+    g.to(off, "", "WORLD_POSITION_OFFSET")
+    g.to(g.custom("speck", code(sp, "bigtank", "bigtank_motes"), {**pl, "UV": uv, "Light": g.vertex(m, "Light")}, 3), "", "EMISSIVE_COLOR")
+    return g.done()
+
+
+CARDS = ((2, .2), (5, .4), (10, .6), (15, .8))     # the look's distance check (pose `cards`): black cards, metres in and where across the picture
+CARD_AT = (.42, .08)                               # how far down the picture they stand, and their width as a share of its width (bigtank_look.py: cards)
+
+
+def card(sp):
+    """A card that gives no light at all: what is seen where it stands is the water's own light in front of it and nothing else."""
+    g = Tank("M_BigTankCard", shading_model=SM.MSM_UNLIT, two_sided=True)
+    g.to(g.custom("card", "return 0.0 * WP;", {"WP": g.once("WorldPosition")}, 3), "", "EMISSIVE_COLOR")
+    return g.done()
+
+
 def materials(only=()):
-    """only: any of manta sand rock water surface lamp sandtiger blacktip turtle show. Nothing named: all but `show` (it is asked for by name)."""
+    """only: any of manta sand rock water surface lamp shafts motes sandtiger blacktip turtle show card. Nothing named: all but `show` and `card` (asked for by name)."""
     sp, sk, tu = spec(), sharks(), turtle_spec()
     def mantas():
         m = manta(sp)
@@ -309,6 +386,8 @@ def materials(only=()):
     make = {"manta": mantas, "sand": lambda: ground(sp, "M_BigTankSand", "T_BigTankSand", sp["sand"], (1.0, 0.92, 0.25, 0.12)),
             "rock": lambda: ground(sp, "M_BigTankRock", "T_BigTankRock", sp["rock"], (1.4, 0.88, 0.6, 0.15)),
             "water": lambda: water(sp), "surface": lambda: surface(sp), "lamp": lambda: lamp(sp)}
+    if "BT_SHAFT" in sp["numbers"]:                              # the second look round's (a spec written before it has neither)
+        make.update(shafts=lambda: shafts(sp), motes=lambda: motes(sp))
     for kind in (sk["kinds"] if sk else {}):
         make[kind] = lambda kind=kind: shark(sp, sk, kind)
     if tu:
@@ -324,6 +403,9 @@ def materials(only=()):
     if "show" in only:
         show(sp)
         built.append("show")
+    if "card" in only:
+        card(sp)
+        built.append("card")
     for n in only:
         if n not in built:
             log("FAILED big tank: no material", n, "(its spec file is missing, or the name is wrong)")
@@ -378,7 +460,7 @@ def level(screen="south-screen", pose="sweep", show=False):
     pose "none": nobody, which is the level the service opens with -game (the plug-in makes the animals and the views; it takes the first lamp, sky
     light, fog and post volume it finds, and a camera in the level is not in its way: the reef's has one too). Whatever is saved last must be that."""
     sp = spec()
-    cast = [] if pose == "none" else [posed(sp, p) for p in pose.split("+")]         # before anything is opened or cleared: a wrong name changes nothing
+    cast = [] if pose == "none" else [posed(sp, p) for p in pose.split("+") if p != "cards"]         # before anything is opened or cleared: a wrong name changes nothing
     enter()
     if eal.does_asset_exist(LEVEL):
         les().load_level(LEVEL)
@@ -393,12 +475,27 @@ def level(screen="south-screen", pose="sweep", show=False):
     for n in ("Sand", "Rock"):
         setp(st.mesh("tank " + n.lower(), MESH + "SM_BigTank" + n, "M_BigTank" + n), **lit)
     low, high, back = sp["floor"] * 100, sp["deep"] * 100, sp["back"] * 100
-    st.mesh("tank surface", "/Engine/BasicShapes/Plane", "M_BigTankSurface", (back / 2, 0, high), (back / 100 + 4, 36, 1), (180, 0, 0))
-    st.mesh("tank water", "/Engine/BasicShapes/Cube", "M_BigTankWater", (back / 2 + 100, 0, (low + high) / 2 - 15), (back / 100 + 2, 36, (high - low) / 100 + 0.3))
+    st.mesh("tank surface", "/Engine/BasicShapes/Plane", "M_BigTankSurface", (back / 2, 0, high), (back / 100 + 4, ACROSS, 1), (180, 0, 0))
+    st.mesh("tank water", "/Engine/BasicShapes/Cube", "M_BigTankWater", (back / 2 + 100, 0, (low + high) / 2 - 15), (back / 100 + 2, ACROSS, (high - low) / 100 + 0.3))
     if eal.does_asset_exist(MAT + "/M_BigTankWall"):             # the back wall, standing: the water's colour (surface() builds it)
-        st.mesh("tank wall", "/Engine/BasicShapes/Plane", "M_BigTankWall", (back, 0, (low + high) / 2), ((high - low) / 100 + 2, 36, 1), (90, 0, 0))
+        st.mesh("tank wall", "/Engine/BasicShapes/Plane", "M_BigTankWall", (back, 0, (low + high) / 2), ((high - low) / 100 + 2, ACROSS, 1), (90, 0, 0))
     else:
         log("FAILED big tank: no M_BigTankWall (materials --only surface): the tank has no back")
+    # the shafts' sheet just behind the glass, and the specks in the water; either number at 0 leaves its thing out (BT_SHAFT, BT_MOTE: bigtank_export.py)
+    if sp["numbers"].get("BT_SHAFT", [0])[0] > 0 and eal.does_asset_exist(MAT + "/M_BigTankShafts"):
+        st.mesh("tank shafts", "/Engine/BasicShapes/Plane", "M_BigTankShafts", (4, 0, (low + high) / 2), ((high - low) / 100 + 2, ACROSS, 1), (90, 0, 0))
+    mo = sp.get("motes")
+    if mo and sp["numbers"].get("BT_MOTE", [0])[0] > 0 and eal.does_asset_exist(MESH + mo["mesh"]) and eal.does_asset_exist(MAT + "/M_BigTankMotes"):
+        setp(st.mesh("tank motes", MESH + mo["mesh"], "M_BigTankMotes", tuple(sp["numbers"]["BT_MOTE_AT"])), bounds_scale=1.5)
+    if "cards" in pose.split("+") and eal.does_asset_exist(MAT + "/M_BigTankCard"):        # the black cards (materials: card), each the same size in the picture
+        cam = sp["cameras"][screen]
+        ey, ez, near = cam["loc"][1], cam["loc"][2], cam["near"]
+        wide, tall = cam["sensor"][0] / cam["focal"] * near, cam["sensor"][1] / cam["focal"] * near          # the pane, cm
+        for m, u in CARDS:
+            grow = (m * 100 + near) / near
+            y, z = cam["shift"][0] * wide / 2 + (u - .5) * wide, cam["shift"][1] * tall / 2 + (.5 - CARD_AT[0]) * tall   # on the pane, from the eye
+            side = CARD_AT[1] * wide * grow / 100
+            st.mesh("tank card %d" % m, "/Engine/BasicShapes/Plane", "M_BigTankCard", (m * 100, ey + y * grow, ez + z * grow), (side, side, 1), (90, 0, 0))
     for label, mesh, material, row in cast:
         wear = MAT + "/" + ("M_BigTankShow" if show else material)
         if not (eal.does_asset_exist(MESH + mesh) and eal.does_asset_exist(wear)):

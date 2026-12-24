@@ -2,11 +2,15 @@
 import sys, numpy as np
 from aquarium.tools import bigtank_manta_swim as MS
 asks = sys.argv[1].split(","); T = float(sys.argv[2]) if len(sys.argv) > 2 else 26
-n = len(asks); p, wg, sw, mo = MS.alone(n=n); who = np.arange(n); dt = 1 / 60; t0 = 22; log = []
+n = len(asks); p, wg, sw, mo = MS.alone(n=n); who = np.arange(n); dt = 1 / 60; t0 = 22; log = []; hold = len(sys.argv) > 3; y0 = np.zeros(n)
 for i in range(int((t0 + T) / dt)):
     t = i * dt
     for j, a in enumerate(asks):
         on = t >= t0; v = float(a[4:])
+        if a.startswith("bout"): mo.bank[j] = np.radians(v) if t0 <= t < t0 + T * .6 else np.nan
+        if a.startswith("both"): mo.bank[j], mo.turn[j] = (np.radians(v), np.radians(10)) if on else (np.nan, 0)
+        if hold: mo.climb[j] = np.clip(.35 * (y0[j] - sw.X[j, 1]), -.4, .4) if on else 0
+        if not on: y0[j] = sw.X[j, 1]
         if a.startswith("bank"): mo.bank[j] = np.radians(v) if on else np.nan
         if a.startswith("turn"): mo.turn[j] = np.radians(v) if on else 0
         if a.startswith("loop"): mo.loop[j] = v if on else 0
@@ -23,6 +27,7 @@ for j, a in enumerate(asks):
         a, d(rate), q[:, 4].mean() / max(abs(rate), 1e-6), d(q[:, 1].mean()), d(q[:, 1].min()), d(q[:, 1].max()), d(q[:, 2].mean()), d(q[:, 2].min()), d(q[:, 2].max()),
         np.polyfit(tt, q[:, 5], 1)[0], q[:, 3].mean(), q[:, 4].mean(), q[:, 12].mean(), q[:, 6].mean(), q[:, 7].mean(), q[:, 8].mean(), q[:, 9].mean(), np.abs(full[:, 9]).max(),
         (np.argmax(np.abs(full[:, 1]) > np.radians(30)) * dt) if (np.abs(full[:, 1]) > np.radians(30)).any() else np.nan))
+    print("        bank every 2 s from the ask: " + " ".join("%+.0f" % d(full[min(int(k * 2 / dt), len(full) - 1), 1]) for k in range(int(T / 2) + 1)) + "; height then, mid, end: %+.2f %+.2f %+.2f m" % (full[0, 5], full[len(full) // 2, 5], full[-1, 5]))
     if a.startswith("loop"):
         print("        loop: height %+.2f..%+.2f m from its start, speed %.2f..%.2f, upside down at %s s, level again by %s" % (full[:, 5].min() - full[0, 5], full[:, 5].max() - full[0, 5], full[:, 4].min(), full[:, 4].max(),
               "%.1f" % (np.argmax(np.cos(full[:, 1]) < -.5) * dt) if (np.cos(full[:, 1]) < -.5).any() else "never", "-"))

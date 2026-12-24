@@ -13,7 +13,8 @@ float2 nx = UnpackNormalMap(NormalTex.Sample(NormalTexSampler, q.yz)).xy, ny = U
 Nrm = normalize(n + (float3(0, nx) * w.x + float3(ny.x, 0, ny.y) * w.y + float3(nz, 0) * w.z) * Face.x);
 float blotch = bt.noise(q.xy * 0.9 + q.z * 0.7) * 0.6 + bt.noise(q.xy * 3.1 + q.z * 2.3 + 7.0) * 0.4;
 base *= Tint.rgb * lerp(1.0, 0.45 + 1.1 * blotch, Face.z) * lerp(0.45, 1.0, VC.r);
-base *= lerp(1.0, 0.35, smoothstep(11.0, 19.0, p.x));                  // far back the floor is darker, so its far edge is lost in the water
+base *= lerp(1.0, 0.6, smoothstep(11.0, 19.0, p.x));                   // far back the floor is darker, so its far edge is lost in the water (.35 until the spots'
+                                                                       // light was spread over 6 to 18 m: with both, the sand ended in an edge 14 m in)
 float3 loss = bt.tint(path);
 Rough = Face.y;
 Spec = Face.w * loss.g;

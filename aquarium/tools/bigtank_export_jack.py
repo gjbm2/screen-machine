@@ -187,7 +187,10 @@ def spec():
              "turn": [*ur.placed(B.turn(np.pi / 2 + .75, 0, .25) * k.metres, through(.32, -.20, -.85)), *floats(.60, .9)]}
     far = reach()
     kind = {"name": "Jack", "metres": k.metres, "wave": k.wave, "hertz": k.hertz, "speed": k.speed, "wpo_cm": math.ceil(far * k.metres * 100 + 2),
-            "mesh": "SM_BigTankJack", "material": "M_BigTankJack", "looks": looks, "poses": poses}
+            "mesh": "SM_BigTankJack", "material": "M_BigTankJack", "looks": looks, "poses": poses,
+            # the look (bigtank_shark_skin.hlsl; 24 Dec, beside photographs of schools: white paint read as white fish): under water the skin's own
+            # shine is small; the flank is a mirror (how much, its roughness, the map's brightness from which it is silver)
+            "wet": (0.12, 0.5, 0.2, 0.0), "sheen": (0.90, 0.22, 0.18, 0.42), "detail": (0.0, 0.0, 0.0, 0.35)}
     print(f"trevally: movement limit {kind['wpo_cm']} cm at {k.metres} m (at the record's hardest turn; {reach(bend=0) * k.metres * 100:.0f} cm swimming straight); "
           f"{k.hertz:.2f} beats a second at {k.speed} m/s", flush=True)
     d = {"numbers": numbers(), "bend": BEND, "textures": textures, "meshes": meshes, "kinds": {"jack": kind}}

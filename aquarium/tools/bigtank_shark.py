@@ -143,7 +143,10 @@ def _fin(spec, blunt, nu=44, nv=34):
     chord = PchipInterpolator(q, [b - a, b - a + .35 * rear, (b - a) * full[0] - .4 * hollow, (b - a) * full[1] - .6 * hollow, (b - a) * full[2] - .2 * hollow, .003])
     u = np.sin(np.linspace(0, np.pi / 2, nu))[:, None]
     v = (1 - np.cos(np.linspace(0, np.pi, nv)))[None] / 2
-    s0, s1 = lead(u), lead(u) + np.maximum(chord(u), .002)
+    # the hind edge is never whole on a grown shark: two small nicks, each fin its own (the outline's numbers are not changed)
+    rng = np.random.default_rng(int(abs(a) * 1e4) + int(high * 1e4) + 3)
+    nick = sum(rng.uniform(.035, .075) * np.exp(-((u - rng.uniform(.35, .88)) / .024) ** 2) for _ in range(2))
+    s0, s1 = lead(u), lead(u) + np.maximum(chord(u) * (1 - nick), .002)
     s = s0 + (s1 - s0) * v
     thick = .0062 * (1 - .82 * u) * (np.sqrt(v) * (1 - v) ** .9) / .43 * (b - a) / .075
     return s, u * high * np.ones_like(v), thick * np.ones_like(s), u * np.ones_like(v), v * np.ones_like(u)
@@ -253,17 +256,17 @@ def _teeth(parts, form, kind):
         return
     a, b, wide, gap = form.k.mouth
     rng = np.random.default_rng(7)
-    count, long, rows = 30, .0140, (-1, 1, .72)                        # 3.2 cm awls at the longest (24 Dec: at 2 cm they were white ticks at the glass)
+    count, long, rows = 30, .0140, (-1, -.72, 1, .72)                       # 3.2 cm awls at the longest (24 Dec: at 2 cm they were white ticks at the glass)
     ring = np.linspace(0, 2 * np.pi, 7)
     for row in rows:
         for q in np.linspace(-.93, .93, count) + rng.normal(0, .010, count):
             x = q * wide
             s = a + (b - a) * q ** 2 + np.sign(row) * gap * .66 * abs(row)
             y = form.height(x, s, -1) + (.0030 if row < 0 else .0012)
-            size = long * rng.uniform(.42, 1.15) * (1 - .45 * abs(q) ** 3) * (.75 if row == .72 else 1)
+            size = long * rng.uniform(.42, 1.15) * (1 - .45 * abs(q) ** 3) * (.75 if abs(row) < 1 else 1)
             # out of the upper gum down and back; the lower ones up over it
             way = np.array([.10 * q, -.60, .62]) if row < 0 else np.array([.10 * q, .16, -.95])
-            way = way + rng.normal(0, .13, 3)                          # ragged: no two lean alike
+            way = way + rng.normal(0, .18, 3)                          # ragged: no two lean alike
             r = size * .19
             u = np.linspace(0, 1, 6)[:, None]
             taper = r * (1 - u) ** .8 * (1 + 1.3 * np.exp(-u * 9))

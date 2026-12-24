@@ -1,8 +1,8 @@
 """The nod of each beat against how hard the pitch reflex works, at one beat rate."""
 import numpy as np
 from aquarium.tools import bigtank_manta_swim as MS
-ks = np.array([1.6, 3.0, 5.0, 8.0]); n = len(ks); p, wg, sw, mo = MS.alone(n=n); who = np.arange(n); dt = 1 / 60
-mo.k_pitch = (ks, np.array([.5, .5, .5, .5])); mo.fixed[:] = .28; log = []
+ks = np.array([1.6, 1.6]); n = len(ks); p, wg, sw, mo = MS.alone(n=n); who = np.arange(n); dt = 1 / 60
+mo.k_pitch = (ks, np.array([.5, .5])); mo.fixed[:] = .28; log = []
 for i in range(int(44 / dt)):
     mo.sense(sw, who, dt); mo.act(dt)
     push = np.zeros((len(p.owner), 3)); wg.loads(sw, who, dt, push); sw.step(dt, push=push)

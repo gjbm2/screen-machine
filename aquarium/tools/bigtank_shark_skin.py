@@ -17,8 +17,9 @@ EDGE = {"sandtiger": ((0, .06, .12, .20, .30, .45, .60, .72, .785, .86, .94, 1),
         "blacktip": ((0, .04, .076, .12, .20, .30, .38, .47, .56, .64, .72, .785, .86, .94, 1),
                      (.002, -.001, -.0085, -.010, -.012, -.018, -.012, .002, .006, -.001, -.008, -.012, .004, .048, .085))}
 SOFT = {"sandtiger": .026, "blacktip": .0085}
-BACK = {"sandtiger": np.array([.235, .160, .092]), "blacktip": np.array([.255, .202, .145])}
-UNDER = {"sandtiger": np.array([.54, .50, .43]), "blacktip": np.array([.70, .69, .63])}
+# the blacktip: sand-bronze, not grey; the sand tiger's belly: clean off-white where the light reaches it (24 Dec, beside the photographs)
+BACK = {"sandtiger": np.array([.235, .160, .092]), "blacktip": np.array([.305, .212, .120])}
+UNDER = {"sandtiger": np.array([.69, .67, .61]), "blacktip": np.array([.70, .69, .63])}
 INK = np.array([.012, .012, .014])
 
 
@@ -95,23 +96,27 @@ def _paint(kind, form, x, y, s):
     p = np.stack(np.broadcast_arrays(np.abs(x), y, s), -1)
     big, mid, small = fbm(p * 14, 2, 1), fbm(p * 45, 3, 2), fbm(p * 170, 2, 3)
     s = p[..., 2]
-    edge = np.interp(s, *EDGE[kind]) + (.020 * big + .005 * mid if tiger else .004 * big + .0012 * mid)
+    # (third round: along the snout the line runs smooth; ragged, it stood out as a pale torn edge in the top light)
+    edge = np.interp(s, *EDGE[kind]) + ((.020 * big + .005 * mid) * (.25 + .75 * step(.10, .30, s)) if tiger else .004 * big + .0012 * mid)
     # the line between back and belly: crisp along the head, under the eye, to the gills; soft and clouded behind them (photographs, 24 Dec)
-    soft = SOFT[kind] * (.30 + .70 * step(.14, .34, s)) if tiger else SOFT[kind]
+    soft = SOFT[kind] * (.55 + .45 * step(.14, .34, s)) if tiger else SOFT[kind]
     dark = step(-soft, soft, y - edge)
     back = BACK[kind] * (1 + .30 * big + .22 * mid + .10 * small)[..., None]
     back = back * (1 - .22 * step(.02, .08, y - form.mid(s)))[..., None]
-    under = UNDER[kind] * (1 + .10 * big + .08 * mid + .05 * small)[..., None]
+    under = UNDER[kind] * (1 + (.045 * big + .035 * mid + .025 * small if tiger else .10 * big + .08 * mid + .05 * small))[..., None]
+    if tiger:
+        under = under * (1 - .14 * step(.16, .04, s))[..., None]          # under the snout a shade greyer: bone white there caught the lamps
     c = _mix(under, back, dark)
     relief = .00030 * mid + .00008 * small
     if tiger:
         # rusty spots, thicker towards the tail
         # uneven: thumbprints and pinheads, a little ragged at the edge, none two alike (a row of equal discs read as paint; warped hard they
         # ran together into grey stains: beside the photographs they are many, roundish and apart)
-        near = cells(p * [44, 44, 36] + .32 * np.stack([fbm(p * 60, 2, 41), fbm(p * 60, 2, 42), fbm(p * 60, 2, 43)], -1), 5)
+        near = cells(p * [80, 80, 66] + .42 * np.stack([fbm(p * 60, 2, 41), fbm(p * 60, 2, 42), fbm(p * 60, 2, 43)], -1), 5)
         lot, size = fbm(p * 11, 1, 9), fbm(p * 23, 1, 44)
-        spot = step(.33, .20, near + .07 * mid + .04 * small + .10 * size) * step(-.50, -.05, lot + 1.1 * (s - .55)) * step(.25, .34, s) * step(-.055, -.02, y - form.mid(s) + .02)
-        c = _mix(c, np.array([.125, .056, .024]) * (1 + .5 * size)[..., None], (.58 + .25 * np.clip(-size, -1, 1)) * spot)
+        # (second round: smaller, fainter and more of them, mostly behind the first dorsal fin and on to the tail)
+        spot = step(.31, .19, near + .07 * mid + .05 * small + .13 * size) * step(-.80, -.25, lot + 2.4 * (s - .56)) * step(.30, .46, s) * step(-.055, -.02, y - form.mid(s) + .02)
+        c = _mix(c, np.array([.150, .068, .028]) * (1 + .5 * size)[..., None], (.36 + .20 * np.clip(-size, -1, 1)) * spot)
         # old scars: a few thin pale scratches on the flank and behind the head, each with a darker lip (every grown sand tiger carries them)
         rng = np.random.default_rng(31)
         for _ in range(11):
@@ -138,16 +143,17 @@ def _paint(kind, form, x, y, s):
         on = step(k.gill_y[0], k.gill_y[0] + .006, y) * step(k.gill_y[1], k.gill_y[1] - .008, y) * (np.abs(x) > .4 * form.wide(s))
         slit = _line(d - .0010, .0012 if tiger else .0008) * on
         # a fold lying in its own shadow, not a line of ink: the dark is deepest under the flap's lip and dies away over the next flap
-        c = c * (1 - (.52 if tiger else .60) * slit - .26 * np.exp(-np.maximum(d, 0) / .0065) * (d > 0) * on)[..., None] * (1 + .10 * _line(d + .0028, .0020) * on)[..., None]
-        relief = relief + (.0016 if tiger else .0009) * np.where(d < 0, np.exp(d / .006), np.exp(-d / .0012)) * on - .0012 * slit
+        c = c * (1 - (.36 if tiger else .60) * slit - (.17 if tiger else .26) * np.exp(-np.maximum(d, 0) / .0065) * (d > 0) * on)[..., None] * (1 + .10 * _line(d + .0028, .0020) * on)[..., None]
+        relief = relief + (.0022 if tiger else .0021) * np.where(d < 0, np.exp(d / .006), np.exp(-d / .0012)) * on - .0020 * slit
     # the mouth: dark inside, a pink gum, a fold at each corner
     d, on = form.lip(x, s)
     a, b, wide, gap = k.mouth
     on = on * step(.35, -.15, (y - form.mid(s)) / form.high(s))
     inside = step(gap * .78, gap * .45, np.abs(d)) * on
-    gum = _line(np.abs(d) - gap * .80, gap * .22 + .0006) * on
-    c = _mix(c, np.array([.42, .20, .17]) if tiger else np.array([.40, .30, .26]), .60 * gum)
-    c = _mix(c, np.array([.030, .014, .013]), inside)
+    # the sand tiger's gums show: a pink-grey band inside the lip, the teeth standing out of it; the mouth behind them dark red, not black
+    gum = _line(np.abs(d) - gap * (.70 if tiger else .80), gap * (.36 if tiger else .22) + .0006) * on
+    c = _mix(c, np.array([.50, .33, .31]) * (1 + .10 * mid)[..., None] if tiger else np.array([.40, .30, .26]), (.88 if tiger else .60) * gum)
+    c = _mix(c, np.array([.070, .026, .026]) if tiger else np.array([.030, .014, .013]), inside * (1 - .7 * gum if tiger else 1))
     crease = _line(np.hypot((np.abs(x) - wide * 1.00) / .0035, (s - b - .004) / .010), 1.0) * step(.35, -.15, (y - form.mid(s)) / form.high(s))
     c, relief = c * (1 - .55 * crease)[..., None], relief - .0010 * crease
     # nostrils: a slot under the snout with a flap across its middle
@@ -159,8 +165,33 @@ def _paint(kind, form, x, y, s):
     c = _mix(c, INK, .92 * hole * (1 - .8 * flap))
     relief = relief - .0012 * hole + .0012 * flap + .0006 * _line(np.hypot(u / .0085, v / .0036) - 1, .3) * low
     # the claspers' place and the vent stay plain; the lateral line is a thin pale seam
-    side = _line(y - form.mid(s) - .22 * form.high(s), .0009) * step(.27, .32, s) * step(.86, .78, s) * (np.abs(x) > .5 * form.wide(s))
-    c, relief = c * (1 + .10 * side)[..., None], relief - .00012 * side
+    # (third round: fainter, and broken along its length; whole, it read as a line drawn on)
+    brk = step(-.25, .15, fbm(p * 38, 1, 61))
+    side = _line(y - form.mid(s) - .22 * form.high(s), .0009) * step(.27, .32, s) * step(.86, .78, s) * (np.abs(x) > .5 * form.wide(s)) * brk
+    c, relief = c * (1 + .05 * side)[..., None], relief - .00010 * side + .00003 * brk * _line(y - form.mid(s) - .22 * form.high(s) - .0022, .0016) * step(.27, .32, s) * step(.86, .78, s)
+    # what catches the top light by shading: the swelling a fin rises from, and the ridge along the tail's stalk
+    up = y > form.mid(s)
+    for name in ("dorsal", "dorsal2"):
+        a0, b0 = k.fins[name][:2]
+        relief = relief + .0016 * np.exp(-(np.abs(x) / .013) ** 2) * step(a0 - .025, a0 + .005, s) * step(b0 + .03, b0 - .005, s) * up
+    relief = relief + .0012 * _line(y - form.mid(s), .0045) * step(.74, .79, s) * step(.90, .84, s) * (np.abs(x) > .5 * form.wide(s))
+    if not tiger:
+        # a reef shark is never clean close up: fine pale scratches from coral and from its own kind, each with a faint dark lip
+        # and its tone is uneven: long faint streaks and patches of wear (third round: beside the photographs it was too clean and even)
+        c = c * (1 + .09 * fbm(p * [40, 40, 6], 2, 71) + .06 * fbm(p * [9, 9, 3], 2, 72))[..., None]
+        rng = np.random.default_rng(57)
+        for _ in range(55):
+            s0, y0, run, lean, bow = rng.uniform(.10, .80), rng.uniform(-.05, .06), rng.uniform(.006, .030), rng.uniform(-.9, .9), rng.uniform(-8, 8)
+            u = (s - s0) / run
+            d = (y - form.mid(s)) - y0 - lean * (s - s0) - bow * (s - s0) ** 2 + .0005 * mid
+            on = step(0, .2, u) * step(1, .7, u) * (np.abs(x) > .35 * form.wide(s))
+            c = c * (1 + rng.uniform(.14, .34) * _line(d, .00032) * on - .08 * _line(d - .0007, .0005) * on)[..., None]
+            relief = relief - .00008 * _line(d, .0005) * on
+    # the snout's tip: the three bands meet at a point there, and each brought its own colour (a step of up to 0.09 on the screen): one colour
+    # (the back's: a paler mix stood out as a white cap in the top light) and no relief over the last centimetre
+    tip = step(.0075, .0025, s)
+    c = _mix(c, BACK[kind] * 1.06, tip)
+    relief = relief * (1 - tip)
     return np.clip(c, .006, .85), relief
 
 
@@ -195,11 +226,11 @@ def fin_colour(kind, name, u, v, side):
             c = under * .92
             hem = step(.80, 1.0, np.maximum(v, u) + .10 * mid + .16 * small)
             return np.clip(_mix(c, np.array([.055, .045, .038]), .85 * hem), .006, .8)
-        c = back * 1.05 if name != "anal" else _mix(under, back, .45 + 0 * u)
+        c = back * 1.05 if name != "anal" else _mix(under, back, .80 + 0 * u)
         if name == "tail":
             c = _mix(c, under * .75, .55 * step(.45, .85, v) * step(.55, .15, u))
-        spot = step(.30, .18, cells(p * [8, 9, 1], 40 + seed)) * (name in ("tail", "dorsal2", "anal", "dorsal"))
-        c = _mix(c, np.array([.115, .055, .027]), .6 * spot)
+        spot = step(.30, .19, cells(p * [13, 15, 1], 40 + seed)) * (name in ("tail", "dorsal2", "anal", "dorsal"))
+        c = _mix(c, np.array([.150, .068, .028]), .42 * spot)
         hem = step(.90, 1.0, v + .06 * mid + .08 * small) * step(.05, .2, u)
         return np.clip(_mix(c, np.array([.045, .034, .026]), .75 * hem), .006, .8)
     if paired and side < 0:
@@ -208,8 +239,9 @@ def fin_colour(kind, name, u, v, side):
         return np.clip(_mix(c, INK, ink), .006, .8)
     c = back
     if name in ("dorsal", "dorsal2"):
-        c = _mix(back, under * .80, .75 * step(.38, .64, u + .04 * mid))
-        ink = step(.68, .715, u + .06 * v + .025 * mid)
+        # (third round: the black tip larger, a clear pale band under it, as every photograph has it)
+        c = _mix(back, under * .95, .88 * step(.24, .42, u + .04 * mid))
+        ink = step(.54, .60, u + .06 * v + .03 * mid)
     elif name == "anal":
         c = _mix(under, back, .25 + 0 * u)
         ink = step(.55, .62, u + .03 * mid)

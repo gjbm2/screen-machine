@@ -12,9 +12,11 @@ from numba import njit
 import smconfig
 from aquarium.service import views
 
-LOSS = np.array([.38, .100, .068])            # of a thing's own light, per metre of water
+# Red (24 Dec): at .38 with the lamps' red at .50 nothing in the tank had any (sand 8 m off 0 to 34 of 255, a sand tiger at the glass grey-green).
+# Tried on the sand and rock alone: .24 gave lit sand 2 to 52, .18 gave 29 to 68 (its pools 64 to 107); the note asks 40 to 110.
+LOSS = np.array([.22, .100, .068])            # of a thing's own light, per metre of water
 WATER = np.array([.0006, .14, .47])            # the water's own light straight ahead. Deep blue, not cyan (owner, 24 Dec, beside his photo: green to blue 1 to 4)
-LIGHT = np.array([.50, .90, 1.0])             # what is left of the lamps' light near the glass
+LIGHT = np.array([.70, .90, 1.0])             # what is left of the lamps' light near the glass (red: 2 m or so of water at LOSS's rate, under white lamps)
 # To the back wall; from the TVs' middle up to the surface. The wall is painted the water's colour and is not seen (as zoos do). At 15 m the top sight
 # line (it rises 0.21 a metre) met the surface 13.6 m in and had 1.4 m of it: 5% of the picture. At 20 m it has 6 m: a sixth of the picture. No
 # further: the sand and the water are 34 m wide, and from 21 m the outer edge of a TV's view passes their ends.

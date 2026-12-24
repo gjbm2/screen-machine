@@ -39,10 +39,12 @@ float plain = step(0.5, Kind.x), eye = step(1.5, Kind.x);
 // jumps, a sampler left to itself takes the jump for distance and reads the sheet's smallest copy: its average colour, as a line one point
 // wide along every join (24 Dec, the first still: pale dashes along the sand tiger's flank, where the back is darker than the average).
 // So: the screen's own steps, unless they are more than this skin could make at its size, and then what unbroken skin makes here.
+// What unbroken skin makes is taken from the SMALLER of the pixel's two steps in the world (as the manta's shader, 24 Dec): on the animal's
+// outline the larger one is the jump to the water behind, which read the sheet's average there and gave the rim pale teeth at distance.
 float metres = max(length(V2), 1e-3);
 float2 dx = ddx(UV), dy = ddy(UV);
-float even = max(length(ddx(WP)), length(ddy(WP))) * @BT_SK_SHEET@ / (100.0 * metres);
-if (max(dot(dx, dx), dot(dy, dy)) > 16.0 * even * even) {
+float even = min(length(ddx(WP)), length(ddy(WP))) * @BT_SK_SHEET@ / (100.0 * metres);
+if (max(dot(dx, dx), dot(dy, dy)) > 64.0 * even * even) {
 	dx = float2(even, 0.0);
 	dy = float2(0.0, even);
 }
@@ -57,9 +59,9 @@ if (Detail.x + Detail.y + Detail.z + Detail.w > 0.0 && eye < 0.5) {
 	// read as one grey. In the photographs the back stays plainly the darker
 	base *= 1.0 - Detail.w * dark;
 	float fl = max(sk.fleck(pm * 170.0) * saturate(2.0 - px * 170.0 * 3.0), 0.8 * sk.fleck(pm * 410.0 + 9.1) * saturate(2.0 - px * 410.0 * 3.0));
-	base *= 1.0 - Detail.x * (0.25 + 0.75 * dark) * fl * 0.50 * smoothstep(0.30, 0.62, sk.cloud(pm * 5.0 + 3.7));     // in drifts, not an even pepper
+	base *= 1.0 - Detail.x * (0.08 + 0.92 * dark) * fl * 0.50 * smoothstep(0.30, 0.62, sk.cloud(pm * 5.0 + 3.7));     // in drifts, not an even pepper
 	float cl = sk.cloud(pm * 9.0) - 0.5, fine = sk.cloud(pm * 55.0) - 0.5;
-	base *= 1.0 + Detail.y * (0.55 * cl + 0.30 * fine * saturate(2.0 - px * 55.0 * 4.0));
+	base *= 1.0 + Detail.y * (0.40 + 0.60 * dark) * (0.55 * cl + 0.30 * fine * saturate(2.0 - px * 55.0 * 4.0));      // the belly is the cleaner
 	if (plain > 0.5 && UV.y < 0.99) {
 		// a fin: rays fan from the root; finer and closer toward the edge
 		float fan = UV.y * (90.0 + 60.0 * UV.x) + 2.5 * sk.n3(float3(UV * float2(3.0, 9.0), 1.7));
@@ -68,15 +70,24 @@ if (Detail.x + Detail.y + Detail.z + Detail.w > 0.0 && eye < 0.5) {
 		base *= 1.0 + Detail.z * (0.35 * rays + 0.25 * (sk.cloud(float3(UV * float2(5.0, 7.0), 2.0)) - 0.5));
 	}
 }
+float eyeIn = 1.0, eyeNew = 0.0;
 if (eye > 0.5 && Wet.w > 0.5) {
-	// as the photographs have it under water: no white of the eye and no glint; a dull pale iris, darker at its rim, a slit of a pupil
+	// As the photographs have it under water (third round: a flat ringed disc was the first thing that said "drawn"): the eye lies sunk in a
+	// socket. The eyeball's outer ring is drawn as the socket's skin, falling into shade towards the eye; the eye itself is the smaller disc
+	// inside it: a dull iris, darker at its rim, a small pupil, the brow's shade over its upper part (the light is from above), no white.
 	bool pale = Kind.y < 0.5;
-	float q = length(UV);
-	float pupil = length(UV / (pale ? float2(0.17, 0.25) : float2(0.13, 0.66)));
-	float3 iris = pale ? float3(0.22, 0.205, 0.125) : float3(0.40, 0.37, 0.26);
-	float streak = sk.n3(float3(atan2(UV.y, UV.x) * 9.0, q * 3.0, 0.5));
-	base = iris * (0.75 + 0.5 * streak) * (1.0 - 0.45 * smoothstep(0.50, 0.85, q)) * (0.03 + 0.97 * smoothstep(0.85, 1.20, pupil));
-	base = base * (1.0 - 0.90 * smoothstep(0.82, 0.96, q)) + 0.008;      // a thin dark rim only: a broad one made a target of it
+	float disc = pale ? 0.78 : 0.82;      // (a wider, darker socket made a target of it: a dark moat round a dot)
+	float2 e = UV / disc;
+	float qe = length(e);
+	float pupil = length(e / (pale ? float2(0.21, 0.27) : float2(0.17, 0.62)));
+	float3 iris = pale ? float3(0.27, 0.25, 0.165) : float3(0.30, 0.275, 0.18);
+	float streak = sk.n3(float3(atan2(e.y, e.x) * 9.0, qe * 3.0, 0.5));
+	float3 ball = iris * (0.70 + 0.6 * streak) * (1.0 - 0.55 * smoothstep(0.45, 1.0, qe)) * (0.02 + 0.98 * smoothstep(0.85, 1.15, pupil));
+	ball *= lerp(1.0, 0.28, smoothstep(-0.20, 0.70, e.y));
+	float3 socket = (pale ? float3(0.120, 0.083, 0.048) : float3(0.160, 0.110, 0.062)) * (0.42 + 0.58 * smoothstep(1.0, 1.0 / disc, qe));
+	eyeIn = 1.0 - smoothstep(0.88, 1.06, qe);
+	eyeNew = 1.0;
+	base = lerp(socket, ball, eyeIn) + 0.004;
 }
 else if (eye > 0.5) {
 	// drawn here from its own place, as sharp as the screen however few of its points are left (painted on its points it came out a pale
@@ -99,7 +110,14 @@ float3 n = normalize(V0 - V2 / metres * slope.x - V1 * slope.y) * Parameters.Two
 float3 loss = bt.tint(path);
 Nrm = n;
 // an eye: wet, but not a mirror (at 0.08 it showed the lamps and the bright water over its whole dome)
-Rough = eye > 0.5 ? Wet.z : lerp(surf.r, Skin.z, plain) + 0.08 * rays * Detail.z;
-Spec = (eye > 0.5 ? Wet.y : Wet.x) * loss.g;
+// (the sunk eye of the third round: its front is smooth and catches one tight glint; the socket round it is skin)
+Rough = eye > 0.5 ? lerp(Wet.z, lerp(0.62, 0.20, eyeIn), eyeNew) : lerp(surf.r, Skin.z, plain) + 0.08 * rays * Detail.z;
+Spec = (eye > 0.5 ? lerp(Wet.y, lerp(Wet.x, 0.14, eyeIn), eyeNew) : Wet.x) * loss.g;
 Ao = lerp(surf.g, 1.0, plain);
+// A silver fish (Sheen: how much, its flank's roughness, the map's brightness from which it is silver; the sharks give none and keep their
+// picture): its flank is a mirror, not paint. White paint under the lamps read as white fish; a mirror takes the water's colour and flashes
+// when it turns to the lamps. Where the map is pale it is metal with its own tight roughness; the dark back stays pigment.
+float silver = Sheen.x * smoothstep(Sheen.z, Sheen.w, dot(base, float3(0.3, 0.6, 0.1))) * (1.0 - plain) * (1.0 - eye);
+Metal = silver;
+Rough = lerp(Rough, Sheen.y, saturate(silver / max(Sheen.x, 0.001)));
 return saturate(base * loss);
