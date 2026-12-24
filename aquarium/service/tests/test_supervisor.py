@@ -158,6 +158,7 @@ def test_coming_and_going_does_not_shorten_the_wait():
 @pytest.mark.parametrize("break_it, after", [(lambda r: None, S.VIDEO_GAP_S), (lambda r: r.sup.link_lost(), S.LINK_GAP_S)])
 def test_a_hung_engine_is_killed(break_it, after):
     r = Rig().live()
+    r.wait(S.STEADY_S + 1, video=True)
     break_it(r)
     r.wait(after - 0.5, video=False)
     assert r.sup.state == S.LIVE
@@ -168,6 +169,22 @@ def test_a_hung_engine_is_killed(break_it, after):
     assert r.proc.calls.count("kill") >= 3
     r.exit("killed")
     assert r.sup.state == S.STARTING
+
+
+def test_a_new_engine_gets_time_to_build_its_materials():
+    r = Rig().live()
+    r.wait(5, video=True)
+    r.wait(S.FIRST_GAP_S - 1)
+    assert r.sup.state == S.LIVE                    # a pause no longer than a card takes for a material it has never drawn
+    r.wait(2)
+    assert r.sup.state == S.FAILED                  # but not for ever
+    r.exit("killed")
+    r.wait(30)
+    r.sup.engine_loaded()
+    r.wait(S.STEADY_S + 1, video=True)
+    r.sup.set_viewers(0), r.sup.set_viewers(1)      # one that has shown its picture stays on the short rule
+    r.wait(S.VIDEO_GAP_S + 0.5)
+    assert r.sup.state == S.FAILED
 
 
 def test_a_link_that_comes_back_is_forgiven():

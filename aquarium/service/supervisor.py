@@ -11,7 +11,7 @@ Rules:
    again every ``KILL_AGAIN_S``.
 3. STARTING ends with the first video frame if anyone is watching, else (viewers left, or a warm start) at IDLE once the
    engine has loaded: a start is never thrown away half way, except by ``stop()``.
-4. No picture ``start_s`` after a start, no video for ``VIDEO_GAP_S`` while LIVE, or the control link gone for ``LINK_GAP_S``
+4. No picture ``start_s`` after a start, no video for ``VIDEO_GAP_S`` while LIVE (``FIRST_GAP_S`` until this engine's picture has lasted ``STEADY_S``), or the control link gone for ``LINK_GAP_S``
    once loaded: the engine is killed and that is a failure. So is an exit while STARTING or LIVE.
 5. After a failure the next start waits RETRY_S by the number of failures in a row; a picture that lasted ``STEADY_S``
    clears the count, so a crash in a good run is retried after the first wait. Viewers coming and going do not shorten it.
@@ -35,6 +35,7 @@ log = logging.getLogger("aquarium.supervisor")
 OFF, STARTING, LIVE, IDLE, STOPPING, FAILED = "off", "starting", "live", "idle", "stopping", "failed"
 RETRY_S = (1.0, 10.0, 30.0, 60.0)
 VIDEO_GAP_S = 10.0          # a shader compiled on the way can hold a frame for seconds; a restart costs a minute
+FIRST_GAP_S = 120.0         # in a new engine: a card builds each material the first time it draws it, and a kill throws that away
 LINK_GAP_S = 10.0
 STEADY_S = 60.0
 QUIT_S, TERM_S, KILL_AGAIN_S = 6.0, 2.0, 5.0
@@ -61,6 +62,7 @@ class Supervisor:
         self.loaded = False             # the engine's control link is up and set up
         self.link_lost_at: float | None = None
         self.last_video = 0.0
+        self.steady = False             # this engine has shown a picture for STEADY_S on end: its materials are built
         self.failures, self.retry_at = 0, 0.0
         self.starts = 0
         self.load_s = 60.0              # how long the last start took, for the next one's estimate
@@ -111,6 +113,7 @@ class Supervisor:
 
     def video(self) -> None:
         self.last_video = self.clock()
+        self.steady = self.steady or (self.state == LIVE and self.last_video - self.since > STEADY_S)
         if self.state == STARTING and self.viewers > 0:
             self.load_s = self.last_video - self.since
             self.warm = False
@@ -135,8 +138,8 @@ class Supervisor:
                 self._fail("the engine's link was lost")
             elif self.state == STARTING and now - self.since > self.start_s:
                 self._fail(f"no picture {self.start_s:.0f} s after the start")
-            elif self.state == LIVE and now - self.last_video > VIDEO_GAP_S:
-                self._fail(f"no video for {VIDEO_GAP_S:.0f} s")
+            elif self.state == LIVE and now - self.last_video > self._gap():
+                self._fail(f"no video for {self._gap():.0f} s")
             elif self.state == LIVE and self.failures and now - self.since > STEADY_S:
                 self.failures = 0
             elif self.state == IDLE and now - self.since >= self.idle_s:
@@ -145,6 +148,9 @@ class Supervisor:
             self._stop_steps(now)
         if self.state in (OFF, FAILED):
             self._maybe_start(now)
+
+    def _gap(self) -> float:
+        return VIDEO_GAP_S if self.steady else FIRST_GAP_S
 
     # -- how
 
@@ -205,6 +211,7 @@ class Supervisor:
         self.loaded, self.link_lost_at = False, None
         self.starts += 1
         self._go(STARTING)
+        self.steady = False
         self.proc.spawn()
 
     def news(self) -> dict | None:
