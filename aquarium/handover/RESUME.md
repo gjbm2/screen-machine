@@ -2,6 +2,12 @@
 
 For whoever leads the reef next. Rules for sharing PC22: `WORKING_ON_PC22.md`. Each job's own note: `wip/<area>/RESUME.md`. Scripts named below: `wip/lead/`.
 
+## The graphics driver freezes (24 Dec, 14:50): nothing goes live until this is gone
+- Measured (`tools/driver_stall.py`, five small programs side by side for 75 s): a driver query and an encode on EITHER card all stopped at the same moments, over 30 s each time (at 0 and at 53 s); 50 Linux programs meanwhile never took 0.1 s; Windows programs at worst 6.7 s.
+- What it does to the reef: at 14:38 the engine ended itself ("the video encoder has stopped answering"), at 14:40 it took over 100 s, at 14:44, already loaded, it sent 89 pictures in a minute with gaps of 21 s.
+- Cause not known. Since 11:21 Windows was slow to start programs; 11:29 the driver of the RTX 4060 was reset; wsl.exe 17264 (VS Code's) spins on 8 processors since 11:24. A restart of the PC clears all three; the owner has been asked. Afterwards: run the test again BEFORE any engine is judged.
+- The near school (29e9f8e95) is still unseen in the real picture for this reason.
+
 ## Live now
 - Slot `Live_b` (24 Dec, 07:46): the sandy reef, the new sea, wind, bending fish, anemones with clownfish, the darker night, silver-blue fusiliers, **the six small animals**, the big tank of 05:56 and the day's plug-in. `Live_a` is the same without
   the small animals (`publish --back`: the service then notes their meshes as missing and the reef runs on). **Publish with `publish --only <files and folders of the project>`:** without it the whole build project goes, other sessions' unfinished work included.
