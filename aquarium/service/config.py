@@ -13,6 +13,8 @@ import smconfig
 
 from .views import SCALE
 from .world import EVENTS
+from .world.bigtank import EVENTS as BIGTANK_EVENTS
+from .world.bigtank import eye as bigtank_eye
 
 REPO = smconfig.REPO_ROOT
 SCENE_DIR = REPO / "aquarium" / "scene"
@@ -37,6 +39,9 @@ class Exhibit:
 
 EXHIBITS = {e.name: e for e in (
     Exhibit("reef", "/Game/Aquarium/Reef", "the coral reef", events=EVENTS, files=("reef.json", "reef_sdf.npz"), day="day.yaml", scale=SCALE),
+    # a window into a room full of water: life size, the eye where a person stands (aquarium/handover/big-tank.md). Its world reads the repo's own scene file
+    Exhibit("big-tank", "/Game/Aquarium/BigTank", "the big tank", world="aquarium.service.world.bigtank:World", cast="aquarium.service.world.bigtank:Cast",
+            events=BIGTANK_EVENTS, scale=1.0, **dict(zip(("eye_back", "eye_drop"), bigtank_eye()))),
 )}
 DEFAULT = "reef"
 

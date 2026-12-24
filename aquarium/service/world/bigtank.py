@@ -19,8 +19,21 @@ from aquarium.service import protocol as P
 
 SCENE = Path(__file__).resolve().parents[2] / "scene" / "big-tank.json"
 DT = 1 / 60
+UNIT = {"manta": 1.89}                                  # an instance's scale per metre of `length`: the manta's mesh is 1 m of span (2 x bigtank_manta.HALF
+                                                        # body lengths), the sharks' 1 m long, the turtle's 1 m of shell
 GLASS = ("sweep", "climb", "bank", "pass", "glass")     # what brings an animal to the glass
 EVENTS = ("manta_sweep", "manta_climb", "manta_bank", "sandtiger_pass", "blacktip_pass", "turtle_glass", "turtle_breathe", "turtle_rest")
+
+
+def eye() -> tuple:
+    """Where a person stands to look in, from the room's own geometry (the deployment's lights/space files): metres back from the glass, and below
+    the middle of the TVs. (None, None) where the deployment does not say: the service's own eye then."""
+    try:
+        from aquarium.tools import bigtank_tank
+        e = next(iter(bigtank_tank.panes()[0].values()))["eye"]
+        return float(e[2]), float(-e[1])
+    except Exception:
+        return None, None
 
 
 def _on_ring(ring, scale, angle, sense, level):
@@ -74,7 +87,7 @@ class Cast:
     def roster(self) -> np.ndarray:
         r = np.zeros(self.n, P.ROST)
         for slot, s, k in self.rows():
-            r[slot] = (slot, s["id"], s["variant"][k], s["length"][k], (255, 255, 255, 255), self.seed[slot])
+            r[slot] = (slot, s["id"], s["variant"][k], s["length"][k] * UNIT.get(s["make"], 1.0), (255, 255, 255, 255), self.seed[slot])
         return r
 
     def control_list(self) -> list[dict]:
@@ -219,14 +232,16 @@ class World:
     def _give_way(self, dt: float) -> None:
         """An animal that is only going round finds free water: of the heights it may take, the one that is clearest of every animal of a higher rank
         within reach (the nearer and the faster they close, the further that reach), a little in favour of where it is and where it likes to be. It
-        reckons with where each will be when they meet (one that is off its own level is on its way back to it: a manta comes down from its loop),
-        and takes no height that it cannot reach by then. Once alongside one of them it never crosses that one's level. Mantas and the turtle also turn aside from the nearest; alone, each drifts back to
+        reckons with where each will be when they meet (one going round that is off its own level is on its way back to it: a manta comes down
+        from its loop; one in a manoeuvre goes on as it is going), with how far each reaches above and below its middle (a manta's upstroke is
+        higher than its downstroke is deep), and takes no height that it cannot reach by then. Once alongside one of them it never crosses that one's level. Mantas and the turtle also turn aside from the nearest; alone, each drifts back to
         its own level."""
         for i, a in enumerate(self.animals):
             band = self.kind[i].get("levels")
             if not band or a.do != a.idle:
                 continue
             near, most, aside, soonest = [], 0.0, 0.0, 12.0
+            up, down = self._tall(a)
             for o in self.animals:
                 if o is a or o.rank <= a.rank:
                     continue
@@ -239,8 +254,12 @@ class World:
                 dy = a.pos[1] - o.pos[1]
                 side = np.sign(dy) if far < .6 * (o.span + a.span) + 1.0 and abs(dy) >= .3 else 0.0      # alongside: it keeps this side
                 soon = min(far / max(closing, .05), 12.0)        # seconds until they meet
-                then = o.pos[1] + float(np.clip(getattr(o, "level", o.pos[1]) - o.pos[1], -.25 * soon, .25 * soon))
-                near.append((o.pos[1], then, o.thick + a.thick + .25, side))
+                if o.do == o.idle:
+                    then = o.pos[1] + float(np.clip(getattr(o, "level", o.pos[1]) - o.pos[1], -.25 * soon, .25 * soon))
+                else:
+                    then = o.pos[1] - o.A[1, 2] * o.speed * min(soon, 4.0)
+                oup, odown = self._tall(o)
+                near.append((o.pos[1], then, down + oup + .25, up + odown + .25, side))
                 soonest = min(soonest, soon)
                 if 1 - far / reach > most:
                     most = 1 - far / reach
@@ -251,8 +270,8 @@ class World:
             if near:
                 ys = np.arange(band[0], band[1] + .01, .1)
                 clear = np.full(len(ys), 9.0)
-                for oy, then, need, side in near:
-                    c = np.minimum(np.maximum(np.maximum(min(oy, then) - ys, ys - max(oy, then)), 0.0) / need, 1.5)
+                for oy, then, above, below, side in near:
+                    c = np.minimum(np.maximum(np.maximum((min(oy, then) - ys) / below, (ys - max(oy, then)) / above), 0.0), 1.5)
                     if side:
                         c = np.where(np.sign(ys - oy) == side, c, -1.0)
                     clear = np.minimum(clear, c)
@@ -262,6 +281,15 @@ class World:
                 a.level += float(np.clip(self.home[i] - a.level, -.1 * dt, .1 * dt))
             if hasattr(a, "dodge") and not getattr(a, "sees_others", False):
                 a.dodge += float(np.clip(aside - a.dodge, -.5 * dt, .5 * dt))
+
+    @staticmethod
+    def _tall(a) -> tuple:
+        """How far it reaches above and below its middle as it lies now."""
+        if not hasattr(a, "extent"):
+            return a.thick, a.thick
+        side, along, up, down = a.extent()
+        flat = side * abs(a.A[1, 0]) + along * abs(a.A[1, 2])
+        return flat + (up if a.A[1, 1] > 0 else down) * abs(a.A[1, 1]), flat + (down if a.A[1, 1] > 0 else up) * abs(a.A[1, 1])
 
     def _move(self) -> None:
         floor, surface = self.tank["floor"] + .06, self.tank["surface"] - .06
@@ -278,7 +306,7 @@ class World:
                 a.pos[1] += np.clip(floor - low, 0, .6 * DT) - np.clip(high - surface, 0, .6 * DT)
 
     def _apart(self) -> None:
-        """The last resort, four times a second: two whose skins are within a third of a metre all the same. The one of lower rank is eased away
+        """The last resort, four times a second: two whose skins are within half a metre all the same. The one of lower rank is eased away
         from the nearest point of the other, never towards the glass, until the next look."""
         self.shove = {}
         hull, tree = {}, {}
@@ -295,13 +323,13 @@ class World:
                     tree[hi] = cKDTree(hull[hi])
                 d, at = tree[hi].query(hull[lo])
                 n = int(np.argmin(d))
-                if d[n] < .35:
+                if d[n] < .5:
                     way = hull[lo][n] - hull[hi][at[n]]
                     if d[n] < .02:                                # touching: straight up or down, to the side it is on
                         way = np.array([0.0, 1.0 if self.animals[lo].pos[1] >= self.animals[hi].pos[1] else -1.0, 0.0])
                     way = way / max(np.linalg.norm(way), 1e-6)
                     way[2] = min(way[2], 0.0)
-                    self.shove[lo] = self.shove.get(lo, 0.0) + way * min(5.0 * (.35 - d[n]), 1.0)
+                    self.shove[lo] = self.shove.get(lo, 0.0) + way * min(4.0 * (.5 - d[n]), 1.2)
 
     # ------------------------------------------------------------------------------------------------ the interface
 
