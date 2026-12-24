@@ -16,3 +16,11 @@ What follows:
 ## 24 Dec, 09:30, the owner, on the first film card
 "EACH SCREEN IS ITS OWN PORTAL, not the same portal viewed from two answers" (he means angles).
 So: one pool, two separate round windows, each with its own part of the pool in it, each seen straight on. That is how `aquarium/handover/penguins.md` has it now; keep it.
+
+## 24 Dec, 17:42, the owner, on penguins-2-clip (does it move like a real penguin?): yes
+"yes, though prob needs soft skin"
+So the movement stands. The body must be one soft skin over it: neck, shoulders, wing roots, legs and feet bend and fold as flesh and feathers do, with no rigid pieces, seams or gaps where parts meet. That is a condition of the shapes stage, looked at in the sharpest turn, the kick and the wing's full stroke.
+
+## 24 Dec, 17:42, the owner, on platform-1-bubbles (do they look real?): yes
+"those are pretty good though should they come from the top of the penguin or the whole of it?"
+Ours leave from two places, .93 of the air from the middle of the back. Air is held in the plumage all over, so it should leave the whole of the body and only then be swept back and up. The bubbles' builder changes it and settles how much comes from where on film of diving penguins.

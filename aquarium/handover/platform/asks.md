@@ -53,3 +53,5 @@ Very close: the dense rope off the tail, its kinks, the wisps and the pale cloud
 ## From the open ocean's fish (draw), 24 Dec, 15:33: for whoever brings a school's mesh with levels of detail
 A school's mesh one metre long, made small by the roster's scale, is always drawn at its finest: the engine works out which levels to offer from the mesh's own size, not the fish's. Bring it at its true size and scale it around 1: 20,000 sardines went from 3.2 ms to 1.15 on the P4000. Nanite meshes are not touched by this.
 A film also forces the finest level unless `MoviePipelineGameOverrideSetting.use_lod_zero` is off. For a fish of under 80 pixels plain triangles with levels cost a half to a fifth of Nanite.
+
+**Bubbles, from the keeper, 24 Dec 19:45.** The owner on the first clip: "those are pretty good though should they come from the top of the penguin or the whole of it?" The whole: `at` has .93 of the air leaving from one place on the back. Let the coat leak over the whole body (back, flanks, belly, neck, wing roots; what the film shows), the streams merging as they are swept back and up, within the same cost.
