@@ -2,17 +2,66 @@
 
 **The owner, 24 Dec 09:24, on `boat_clip2.mp4`: "Propellers cause more turbulence and churn underwater than this depicts. Otherwise, boat is fine".** So it goes into Unreal, with a new wash; hull, sea, ride, place and timing stay.
 `churn.md`: what real footage shows, and the new wash. `unreal/PLAN.md`: the code, what is proven, the order of the round. **Nothing is in the working tree or the live reef**; the lead's go comes before anything is copied there.
-Offline: `wash.py` (the shader's arithmetic, line for line), `wtest.py` (the wash alone, two minutes), then `sim.py`, `draw.py`, `film.py`. `G` = `/tmp/claude-1000/s/275215689325/scratchpad/boatgo` (a reboot clears it): `tree` the patched copy, `w` the offline pictures, `dev_before` AquariumDev's plug-in as it was before my build.
+Offline: `wash.py` (the shader's arithmetic, line for line), `wtest.py` (the wash alone, two minutes), then `sim.py`, `draw.py`, `film.py`. `G` = `/tmp/claude-1000/s/275215689325/scratchpad/boatgo` (a reboot clears it, see below): `tree2` the patched copy, `w` the offline pictures.
 
 `S` = `/tmp/claude-1000/s/275215689325/scratchpad/boat2` (a reboot clears it; the scripts here are the copy that counts, the rest can be made again; the approved clip is in `S/../boat/`).
 
-## Now (24 Dec, 15:00)
-- **The new wash is done offline and in the plug-in**: judged by eye beside the inboard film, in motion (`churn.md`); clip `renders\clips\boat_wash3.mp4`. The owner has not seen it.
-- **Built to AquariumDev and run on the software renderer** (`boat_check.py`): all values finite, the engine's own wash looks like the offline one. No graphics card has drawn anything of the boat; no cost is measured.
-- **World part, in a copy of the afternoon's tree**: without `boat.json` the messages are the same to the last bit; a visit runs. In that one a school of several hundred crossed under the boat and a fish came to 2 cm from the keel line: look at that in the picture.
-- **Tests, all pass.** On the afternoon's tree: small_animals 8, settled 2, night 7, exhibits 4, service 31, world 40. On the morning's tree only: hub 35, protocol 4, views 11, link 5, anemones 9, features 5 and 3, way 4, breeze 6, swim 15, watchman 13, butterfly 7.
-  The copy needs the repo's `conftest.py`, `exhibits` and `stream_service` linked in, else tests fail for that reason alone.
-- **Next, only after the lead's go**: the session through `unreal_jobs.py` (PLAN.md, order of the round), P4000 only; no engine on the RTX 4060. The lead's own queue slot for the boat: `BUILDER_SLOTS=8 aquarium/tools/builder_cpu.sh ...`.
+## Now (24 Dec, 17:45): stopped on the lead's word, no engine on either card until the lead says so
+The engine has drawn the boat, in a project of its own (`AquariumBoat`, P4000). Nothing of it is in the working tree, the shared project or the live service. The owner has not seen it. `stills/` has what there is, 11 stills of one run in small.
+
+**What the stills show**
+- `1`: at rest over the real reef: planks, keel, weed, zinc, propeller and rudder in their places, fish in front, its shade in the water.
+- `2`, `3`, `4`: a white jet torn into lobes comes off the blades, propeller and rudder seen through it, single puffs falling out of it, the surface broken above.
+- `5`: ten seconds in, the trail is gone (fault 5). `6`: the stern close up. `7`: the reef without a boat, old, new and their difference (says little, see below).
+
+**Still wrong**
+1. **The hull is pale and flat**: hardly any of its paint is seen and it melts into the water. `Bright` in `M_Boat` is now 0.4 (was 1.0) in the patch; the material is not built with it and nobody has seen it.
+2. **A dark patch with straight upright edges and coarse blocks in the surface over the stern** (`3`, `4`, `6`): the double of hull and rudder in `surface.hlsl`. Not looked into.
+3. **A dark upright gap in the wash just behind the sternpost, with a dotted light line in it** (`4`, `6`). Cause not known; the depth of the wash's sheet (0.25 m nearer than the shaft) against rudder and stock is the first thing to check.
+4. **The wash is softer than the offline one**: at 7 s it reads as round puffs, not as churned water. Half resolution (res=0.5) has a part in it, how much is not known: judge it in the clip at 0.6 and beside `boat_wash3.mp4`.
+5. **The trail vanished whenever the picture stood still for over half a second**, and every still makes it stand still 2 to 4 s. Mended in SMWake.cpp and SMSea.cpp, built 16:59, not run since. So nobody has seen the trail after the first 5 s in the engine.
+6. Fish have blocky edges in the fast stills (res=0.5 again?).
+
+**Not shown yet**: that the reef without a boat looks the same as before; what it costs; the wash in motion.
+- Old beside new without a boat: 13.6 of 255 between the sets, 11.9 and 13.9 inside each, the means 7.5 apart with the new one 3 to 5 levels brighter. The sunbeams moved between the stills, so this proves nothing either way. **And both sets ran on the new plug-in**; only the materials and the level were old. The commands below hold the sea still and build the old plug-in too.
+- About 50 frames a second and 18 ms on the P4000 in that one run: a reading, not a cost.
+- **The world's step** (`steptime.py`, five rounds in random order, processor time a tick, on a PC so full that all figures are about four times those of a quiet one): unpatched 14.8 ms, a second unpatched copy 14.5, with the patch and no boat 15.0, a boat lying there 15.9, a boat leaving 16.2.
+  Without a boat no difference can be seen; with one it is 1.1 to 1.4 ms, 8 to 10%.
+- Tests on the tree of 17:01: queued, no result yet.
+- Fish near the wood: mended and tested (nearest to the keel line 0.30 m; it was 0.02).
+
+## After a restart of the PC
+`G` = `/tmp/claude-1000/s/275215689325/scratchpad/boatgo` (any empty folder will do; the paths in the small .sh files are this one). What cannot be made again quickly is in `K` = `/mnt/c/Users/Greg/sm-aquarium/unreal/AquariumBoat/keep`:
+`trees.tgz` (base2, tree2, scene, scene0), `w.tgz` (offline model), `paint.tgz`, `visit.pkl` and `none.pkl` (recorded visit, recorded reef without a boat), `old/` and `new/` (the assets my round changed, before and after; list `newfiles.txt`), the scripts.
+```
+mkdir -p $G; cd $G; for t in trees w paint; do tar xzf $K/$t.tgz; done; cp $K/*.pkl $K/*.sh $K/*.py $K/newfiles.txt .
+rsync -a /home/gjbm2/dev/screen-machine/aquarium/handover/wip/boat/unreal/ unreal/; python3 unreal/mkrun.py $G
+```
+`base3` (the control for the step timing) is a second copy of `base2`.
+
+## Commands still to run, in this order
+First `aquarium/handover/tools/driver_stall.py` must call the driver healthy. `U` = `$G/unreal`, `O` = `AquariumBoat/out`. Both scripts take the shared session's locks and wait for a quiet house.
+```
+# 1. the hull's darker material (about 5 min), then keep it as the new set
+$U/session.sh $G/run "materials boat" ; $U/swap.sh save new
+# 2. the moving clip: no stills in it, they make the picture stand still
+$U/engine.sh $G/run $G/visit.pkl clip win=devtest-l from=3 secs=29 w=1920 h=1080 res=0.6
+ffmpeg -framerate 60 -i $O/clip.h265 -c:v libx264 -crf 16 -threads 2 -pix_fmt yuv420p /mnt/c/Users/Greg/sm-aquarium/renders/clips/boat_engine1.mp4     # through builder_cpu.sh; the seconds before it plays: "skip" in clip.times
+# 3. stills of the same visit
+$U/engine.sh $G/run $G/visit.pkl visit2 win=devtest-l from=3 secs=27 shots=1,3.7,4.5,5.5,7,8.5,10,12,15,19,24 w=2560 h=1440 res=0.5
+# 4. the reef without a boat, new then old, the world and the sea held still
+$U/engine.sh $G/run $G/none.pkl new hold=600 sea=60 shots=1,4,7,10,13 secs=14 w=2560 h=1440 res=0.5
+python3 $U/mkrun.py $G base2 runold; $U/swap.sh old
+cd $G/runold; PYTHONPATH=$G/runold BUILDER_SLOTS=8 aquarium/tools/builder_cpu.sh python -m aquarium.tools.unreal_build --project AquariumBoat --jobs 2      # 1 to 25 min; takes my files out of the project
+$U/engine.sh $G/runold $G/none.pkl old hold=600 sea=60 shots=1,4,7,10,13 secs=14 w=2560 h=1440 res=0.5
+python $U/same.py $O old new          # "between" must be no more than "itself"; look at the picture too
+# 5. back to the boat: the same build line from $G/run, and
+$U/swap.sh new
+# 6. the cost: sm.Wake 0 and 1, five turns each; TICK = a tick of visit.pkl with the boat under way in the window (600: still 4 of `stills/`)
+$U/engine.sh $G/run $G/visit.pkl bench win=devtest-l hold=600 bench=1 secs=1
+$U/engine.sh $G/run $G/none.pkl bench0 win=devtest-l hold=600 bench=1 secs=1          # the same without a boat
+```
+`sm.Wake 0` switches off the waves and the wash only; what the changed `sun_light`, `water_volume` and `surface` cost shows in 4's two engines (`stats`), not here. `swap.sh old`, `sea=` and `runold` have not been run with an engine yet.
 
 ## What was wrong with the ghostly boat, and what is done
 1. **The offline haze was wrong.** At 8.2 m the engine (`sea_e_070`, right window) shows a shaded coral at (10, 125, 171) beside water at (46, 159, 199); the offline picture could get no darker than (39, 141, 190). It gave the sunbeams a constant floor

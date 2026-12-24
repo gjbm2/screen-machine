@@ -40,7 +40,7 @@ What is proven and what is not: "Checked so far".
 - Its tests: see `RESUME.md`.
 - 256 points at 30 steps a second against the approved 384 at 60: same wake (correlation 0.98 to 0.99), slopes about 10% gentler, the ride the same to 2 mm.
 
-**Nobody has looked at it yet**: the materials (hull, sheet, surface, beams) drawn by the engine at all; anything on a graphics card; any cost.
+**Drawn on the P4000 in AquariumBoat, 24 Dec 16:30** (one run, 11 stills, `../stills/`): hull, wash, broken surface and shade are there. What is wrong with them, and what is still unproven (motion, cost, the reef without a boat): `../RESUME.md`.
 
 ## What it should cost (estimates, nothing measured)
 | | GPU, RTX 4060 | Memory |
@@ -72,6 +72,7 @@ Too dear? In this order: 2048 paint, `SM_BoatSea` at 6 cm, half as many parcels,
 2. `unreal_build --project AquariumBoat` in `run`; the hull `boat.glb` lies in `AquariumBoat/work/`.
 3. `./session.sh RUN import "materials water,sun,boat,instances" level`: an editor session of its own on the P4000, 4 to 6 minutes, ended when done. **`instances` is needed**, or the hull wears the grey grid.
 4. `engine_record.py SCENE visit.pkl` (one visit as the service sends it), then `./engine.sh RUN visit.pkl NAME win=devtest-l from=3 secs=29`: the engine as it runs live, its video in `AquariumBoat/out/NAME.h265`. `shots=..` takes stills, but each stops the picture for 2 to 4 s; `bench=1` turns sm.Wake off and on, five times each.
+5. The reef without a boat, old beside new: `sea=SEC hold=TICK` holds sea and world still; `swap.sh old|new` changes the assets; **the old plug-in has to be built too** (`mkrun.py G base2 runold`), or only the materials are compared. The exact lines: `../RESUME.md`.
 Both scripts wait for the shared session's lock between two of its jobs, for a quiet house, and refuse if the card is over 5.2 GB. The copy, the session and an engine each fitted beside the resident session (6.9 of 8.2 GB at most).
 
 ## Order of the round

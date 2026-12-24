@@ -1,7 +1,7 @@
 """The engine itself with the boat: a private engine (project AquariumBoat, P4000, own link port) fed with a recorded visit, its video kept and stills taken.
 Fashioned after wip/fast-start/start_bench.py. From the run tree (mkrun.py), the shared session's lock held:
-    ./engine.sh RUN REC.pkl NAME [win=devtest-r] [from=0] [secs=20] [shots=2,8,12] [w=1920 h=1080 res=0.6] [bench=1] [wake=1] [hold=TICK]
-hold: one tick over and over (a still world; the sea goes on). bench: sm.Wake 0 and 1 in turns, five times each, 6 s a turn, GPU time a frame.
+    ./engine.sh RUN REC.pkl NAME [win=devtest-r] [from=0] [secs=20] [shots=2,8,12] [w=1920 h=1080 res=0.6] [bench=1] [wake=1] [hold=TICK] [sea=SEC]
+hold: one tick over and over (a still world; the sea goes on). sea: the sea too stands still, at this second (sm.Sea.Time), so that two plug-ins or two sets of materials can be laid over each other. bench: sm.Wake 0 and 1 in turns, five times each, 6 s a turn, GPU time a frame.
 It starts nothing while a screen is live or an aquarium is watched, and ends its engine at once if that begins."""
 import asyncio,json,os,pickle,re,socket,statistics,subprocess,sys,time,uuid
 from pathlib import Path
@@ -60,7 +60,7 @@ class Run:
         except (OSError,asyncio.IncompleteReadError): pass
         finally: w.close()
     async def setup(s):
-        q={**config.quality()['laptop'],'sm.OneFamily':1,'r.AllowOcclusionQueries':0,'sm.Wake':g('wake',1)}
+        q={**config.quality()['laptop'],'sm.OneFamily':1,'r.AllowOcclusionQueries':0,'sm.Wake':g('wake',1),**({'sm.Sea.Time':g('sea',0.0)} if 'sea' in A else {})}
         for n,v in q.items(): await s.ask('cvar',name=n,value=str(v))
         await s.ask('species',list=s.d['species']); s.ready.set()
         await s.ask('view_open',view=0,screen='boat0',w=g('w',1920),h=g('h',1080),fps=g('fps',60),resolution=g('res',0.6),bitrate=60_000_000,**s.d['windows'][g('win','devtest-r')])
