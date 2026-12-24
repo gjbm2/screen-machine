@@ -1,0 +1,4 @@
+{"id": 4, "name": "grouper", "latin": "Epinephelus lanceolatus", "mesh": "/Game/Aquarium/BigTank/SM_BigTankGrouper", "capacity": 2, "count": 1, "make": "grouper", "length": [1.6], "variants": ["grouper"], "variant": [0], "wpo_cm": 58,
+ "rank": [1.5], "places_about": "where it likes to hover: metres along the glass, above the sand, and from the glass (negative: into the water). Near the glass the windows only show what is a metre above the sand, so the near places are higher",
+ "places": [[-3.4, 1.15, -1.9], [2.7, 1.05, -2.3], [0.3, 0.9, -3.8], [-5.2, 0.6, -4.6], [4.8, 0.55, -5.2], [-1.4, 0.5, -6.8]],
+ "act": {"gap_s": [40, 110], "do": {"cruise": 0.45, "glass": 0.25, "rise": 0.15, "yawn": 0.15}, "glass_height": [-0.45, 0.25], "glass_s": [20, 50], "rise_height": [0.3, 0.6], "rise_s": [15, 40]}}

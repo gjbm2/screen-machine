@@ -445,6 +445,11 @@ class Water:
             opening = float(v[e.start] @ way) - (a.pace or 0.0)
             gap += opening * (a.t - a.seen[0])                   # since it was measured
             if gap < BUMP and opening < .12:                     # already moving off faster than the other comes: the water has no more to press with
+                # not against the sand, the surface, the glass or a wall that is right there: the water between holds it off those as well
+                room = np.array([self.SIDES - abs(a.pos[0]) - .4 * a.bl, a.pos[1] - .25 * a.bl - self.floor if way[1] < 0 else self.surface - a.pos[1] - .25 * a.bl,
+                                 self.GLASS - a.pos[2] - .2 * a.bl if way[2] > 0 else a.pos[2] - .4 * a.bl - self.FAR])
+                toward = np.array([way[0] * a.pos[0] > 0, True, True])
+                way = np.where(toward, way * np.clip(room / .3, 0, 1), way)
                 push[e] += way * (1.8 * self.heft[e] * max(PRESS ** 2 * (BUMP - max(gap, -.1)) - YIELD * opening, 0.0))[:, None]
         sw.step(dt, push=push)
         k = min(dt / .25, 1.0)
