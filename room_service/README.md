@@ -447,3 +447,11 @@ reset, ack cadence, 4029 flood, reading drop, Flask fetch stops/resumes, snap < 
 as a process on a free port in 3031–3039 with temp config and keys, a fake relay replaying 50 ↔ 2000 lux
 steps and a held window, a viewer page; set `INGEST_E2E_RESULTS=<file>` to keep the measurements) and
 `test_make_sensor_key.py` (the helper).
+
+## A mode's scenes taking turns
+
+`scene_cycle.py`: every so many minutes a random other scene of the family on screen (the held scenes sharing a
+`tags.modes` word) goes to each live screen of the room, with its kept settings. `"cycle": {"on", "every_min"}` on a mode
+in modes.json is where it starts. The Room page's panel changes it: `PATCH /api/v1/modes/{mode}/settings` with
+`{"set": {"cycle"?, "every_min"?}}` or `{"reset": true}` (`?room=` for a room with its own modes). What was changed is kept
+in `<state dir>/mode_settings.json` and said in status `mode_settings` (a room zone's in its `zones` entry).
