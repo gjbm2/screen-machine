@@ -482,7 +482,7 @@ class Worker:
     # -- inline messages (reader thread, in order) ------------------------------------------------------------
     def _submit(self, d: tuple) -> None:
         from .effects import EffectChain, FxUpdate
-        from .renderer import Retire, StartTransition, UpdateParams
+        from .renderer import Dip, Retire, StartTransition, UpdateParams
         eng = self.engine
         op = d[0]
         if eng is None:
@@ -504,7 +504,10 @@ class Worker:
                         if o is not None:
                             eng.submit(Retire(o))
                     return
-                eng.submit(StartTransition(kind, tid, src, trans, at_mono, more[0] if more else None))
+                eng.submit(StartTransition(kind, tid, src, trans, at_mono, more[0] if more else None,
+                                           dip=len(more) > 1 and bool(more[1])))
+            elif op == "dip":
+                eng.submit(Dip(d[1]))
             elif op == "up":
                 _, hid, params, bindings = d
                 src = self.table.get(hid)

@@ -269,6 +269,8 @@ class Source(Plugin):
 
     internal: ClassVar[bool] = False
     ease_tau_s: ClassVar[float] = 0.8
+    heavy: ClassVar[bool] = False      # two of these never run at once on a screen: a change from one heavy scene to
+    #                                    another goes through black (sessions.py _dips; else judged by calibration)
 
     listens: ClassVar[tuple] = ()      # what it reads from self.sound: "notes", "spectrum", "chroma" (sound.py)
     #                                    "scope" (wave_gpu [1024], wave_trigger), "fft" (fft_gpu / fft_peak_gpu [48],

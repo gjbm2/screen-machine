@@ -33,6 +33,10 @@ effect) is bracketed by GPU timing events; a plug-in that stays over budget is t
 a source goes black like a failing one (the session cues a recovery), a transition finishes as a cut, an effect
 is dropped.  ``StillLayer`` shows a frozen frame (an exit that must not render a slow scene).
 
+Two heavy scenes are never drawn at once (owner, 24 Dec: a crossfade between two fires stuttered): the old one fades
+to black and is closed (``BlackoutLayer``), the new one runs unseen until it has settled, then fades up
+(``DarkSwitchLayer``).  Which scenes are heavy is the session's to say (sessions.py ``_dips``).
+
 Scene frame rate under GPU load (owner, 15 Oct 2026): a scene source whose measured GPU cost per render is over
 ``RATE_TARGET`` of a frame period renders only every 2nd, 3rd, ... up to 8th frame (``rate_div``) and shows its last frame
 in between, so a struggling GPU drops the scene's frame rate (e.g. 15 fps in a 30 fps stream) instead of falling
@@ -131,6 +135,7 @@ class FrameCtx:
     div: int = 1
     step: int = 1           # frame ids per output slot (2: the degradation controller's fps step, 60 -> 30)
     rate_floor: int = 1     # the degradation controller's floor under every scene's rate_div (2: every 2nd slot)
+    unseen: bool = False    # this render is not shown (DarkSwitchLayer, settling): its cost is not judged
     mono: Optional[float] = None   # this frame's time on CLOCK_MONOTONIC (s; the engine's frame_mono): room clocks
 
     @property
@@ -203,7 +208,8 @@ class SourceLayer(Layer):
         if st is None or st.samples == self._samples_seen:
             return
         self._samples_seen = st.samples
-        if getattr(self.source, "long_frames", 0) > 0 or getattr(self.source, "fitting", False):
+        if getattr(self.source, "long_frames", 0) > 0 or getattr(self.source, "fitting", False) \
+                or getattr(fc, "unseen", False):
             # the scene said it is making itself again (a change of fireplace: one long frame, then some dear
             # ones while its picture is traced; guard.py takes the long one): none of that is its running cost.
             # 23 Dec: each change of the fire's zoom left the scene at 20 fps and the stream at 30.
@@ -507,6 +513,129 @@ class TransitionLayer(Layer):
     def describe(self) -> Any:
         return {"transition": getattr(self.transition, "name", "?"), "kind": self.kind, "tid": self.tid,
                 "a": self.a.describe(), "b": self.b.describe()}
+
+
+DIP_OUT_S = 0.6             # the old scene's fade to black
+DIP_UP_S = 1.2              # the new scene's fade up
+DIP_SETTLE_S = (0.25, 2.5)  # the new scene runs unseen at least / at most this long before it fades up
+
+
+class BlackoutLayer(Layer):
+    """``a`` fading to black; once dark ``a`` is closed (its GPU memory goes back) and the layer stays black."""
+    switching = True        # (a scene switch is under way: the degradation controller waits)
+
+    def __init__(self, a: Layer, n_start: int, fade_s: float = DIP_OUT_S):
+        self.a: Optional[Layer] = a
+        self.n_start = n_start
+        self.fade_s = fade_s
+        self.dark = False
+
+    def render(self, fc: FrameCtx, out: Any) -> None:
+        frames = self.fade_s * fc.fps
+        p = 1.0 if frames <= 0 else (fc.n - self.n_start) / frames
+        if self.a is None or self.dark or p >= 1.0:
+            self.dark = True
+            fc.ops.fill(out, (0, 0, 0))
+        elif p <= 0.0:
+            self.a.render(fc, out)
+        else:
+            _from_black(fc, self.a, out, 1.0 - p)
+
+    def collapse(self, fc: FrameCtx) -> Layer:
+        if self.a is not None:
+            if self.dark:
+                a, self.a = self.a, None
+                a.close(fc)
+            else:
+                self.a = self.a.collapse(fc)
+        return self
+
+    def close(self, fc: FrameCtx) -> None:
+        a, self.a = self.a, None
+        if a is not None:
+            a.close(fc)
+
+    def walk(self) -> Iterator[Layer]:
+        yield self
+        if self.a is not None:
+            yield from self.a.walk()
+
+    def describe(self) -> Any:
+        return "black" if self.a is None else {"to black": self.a.describe()}
+
+
+def _from_black(fc: FrameCtx, layer: Layer, out: Any, p: float) -> None:
+    """``layer`` at ``p`` (0 black, 1 itself)."""
+    black, buf = fc.pool.acquire(), fc.pool.acquire()
+    try:
+        layer.render(fc, buf)
+        fc.ops.fill(black, (0, 0, 0))
+        fc.ops.crossfade(black, buf, out, p)
+    finally:
+        fc.pool.release(black)
+        fc.pool.release(buf)
+
+
+class DarkSwitchLayer(TransitionLayer):
+    """From one heavy scene to another through black: ``a`` fades out and is closed, ``b`` runs unseen until it has
+    settled, then fades up.  The two are never rendered in the same frame.  (``transition`` is not played.)"""
+
+    def __init__(self, a: Layer, b: Layer, transition: Any, n_start: int, *, kind: str, tid: int, notify: Notify):
+        if not isinstance(a, BlackoutLayer):
+            a = BlackoutLayer(a, n_start, 0.0 if getattr(a, "dark", False) else DIP_OUT_S)
+        super().__init__(a, b, transition, n_start, kind=kind, tid=tid, notify=notify)
+        self.n_dark: Optional[int] = None           # b's first (unseen) frame
+        self.n_up: Optional[int] = None             # where its fade up starts
+
+    @property
+    def switching(self) -> bool:
+        return not self.done
+
+    @property
+    def dark(self) -> bool:
+        return self.a.dark and self.n_up is None
+
+    def _settled(self) -> bool:
+        for layer in self.b.walk():
+            src = getattr(layer, "source", None)
+            if src is not None and not getattr(layer, "failed", False) \
+                    and (getattr(src, "long_frames", 0) > 0 or getattr(src, "fitting", False)):
+                return False
+        return True
+
+    def render(self, fc: FrameCtx, out: Any) -> None:
+        if not self.started:
+            self.started = True
+            self.notify(self.kind, "started", fc.t, self.tid, False)
+        if self.done:
+            self.b.render(fc, out)
+            return
+        if not self.a.dark:
+            self.a.render(fc, out)
+            return
+        if self.n_up is None:
+            if self.n_dark is None:
+                self.n_dark = fc.n
+            buf = fc.pool.acquire()
+            fc.unseen = True
+            try:
+                self.b.render(fc, buf)
+            finally:
+                fc.unseen = False
+                fc.pool.release(buf)
+            fc.ops.fill(out, (0, 0, 0))
+            ran = (fc.n - self.n_dark) / fc.fps
+            if ran >= DIP_SETTLE_S[1] or (ran >= DIP_SETTLE_S[0] and self._settled()):
+                self.n_up = fc.n
+            return
+        p = (fc.n - self.n_up) / (DIP_UP_S * fc.fps)
+        if p < 1.0:
+            _from_black(fc, self.b, out, p)
+            return
+        self.b.render(fc, out)
+        self.done = True
+        self.done_pts = fc.t
+        self.notify(self.kind, "done", fc.t, self.tid, False)
 
 
 class StillLayer(Layer):

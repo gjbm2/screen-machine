@@ -8073,6 +8073,7 @@ class LogFire(Source):
     # It measures its own cost and fits its physics steps to the card (_fit_hz), so the renderer does not shrink
     # its picture by the calibration table as well (sessions.fit_scene): 1920 x 1080 for 4K on any card.
     fits_itself = True
+    heavy = True            # fire to fire goes through black: two simulations at once stutter (layers.DarkSwitchLayer)
 
     params = {
         "style": _enum(tuple(FIREPLACES), DEFAULT_STYLE, "Fireplace", hidden=True),    # (each is a scene of its own)

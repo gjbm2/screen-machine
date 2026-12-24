@@ -6,7 +6,7 @@ import asyncio
 import pytest
 
 from stream_service.plugins.sources.image import ImageSource
-from stream_service.renderer import Retire, StartTransition, UpdateParams
+from stream_service.renderer import Dip, Retire, StartTransition, UpdateParams
 from stream_service.server import MANAGER
 
 from .test_sessions import AUTH, TOKEN, FakeEngine, body, client, create, make_ready  # noqa: F401 (fixture)
@@ -231,3 +231,62 @@ async def test_a_hand_picked_scene_gets_a_full_dwell(client):
     r = await cue(client, sid, to="warp-cells")
     assert r.status == 202
     assert s.director.due(time.monotonic()) is None and time.monotonic() - s.director.dwell_start < 1.0
+
+
+# -- from one heavy scene to another: dark first, then the building ------------------------------------------
+@pytest.fixture
+def heavy(monkeypatch):
+    from stream_service import sessions as sm
+    monkeypatch.setattr(sm.Session, "_heavy", lambda self, spec: spec is not None and spec.name in HEAVY)
+    monkeypatch.setattr(sm, "DIP_OUT_S", 0.01)
+
+
+HEAVY = ("fractal-zoom", "warp-cells")
+
+
+async def test_heavy_to_heavy_goes_dark_before_it_builds(client, heavy):
+    sid, s, eng = await live(client)
+    order = []
+    real_prepare, real_submit = eng.prepare, eng.submit
+    eng.prepare = lambda src, p: (order.append("prepare"), real_prepare(src, p))[1]
+    eng.submit = lambda cmd: (order.append(type(cmd).__name__), real_submit(cmd))[1]
+    r = await cue(client, sid, to="warp-cells", via="melt-2s")
+    assert r.status == 202 and order == ["Dip", "prepare", "StartTransition"]
+    assert eng.cmds[-1].dip and s.last_cue["transition"] == "through-black" and not s._dip_open
+
+
+async def test_heavy_to_light_keeps_its_transition(client, heavy, monkeypatch):
+    sid, s, eng = await live(client)
+    monkeypatch.setitem(globals(), "HEAVY", ("fractal-zoom",))
+    assert (await cue(client, sid, to="warp-cells", via="melt-2s")).status == 202
+    assert not any(isinstance(c, Dip) for c in eng.cmds) and not eng.cmds[-1].dip
+    assert s.last_cue["transition"] == "melt-2s"
+
+
+async def test_a_heavy_scene_that_cannot_be_built_brings_the_old_one_back(client, heavy):
+    sid, s, eng = await live(client)
+    real, n = eng.prepare, []
+
+    def prepare(src, p):
+        n.append(1)
+        if len(n) == 1:
+            raise RuntimeError("no")
+        return real(src, p)
+    eng.prepare = prepare
+    assert (await cue(client, sid, to="warp-cells")).status >= 400
+    for _ in range(100):
+        await asyncio.sleep(0.01)
+        if not s._dip_open:
+            break
+    assert isinstance(eng.cmds[-1], StartTransition) and eng.cmds[-1].dip and s.current_name == "fractal-zoom"
+
+
+async def test_of_two_asked_for_the_later_is_shown(client, heavy):
+    sid, s, eng = await live(client)
+    eng.prepare_delay = 0.2
+    first = asyncio.create_task(cue(client, sid, to="warp-cells"))
+    await asyncio.sleep(0.05)
+    assert (await cue(client, sid, to="fractal-zoom")).status == 202
+    assert (await (await first).json()).get("skipped")
+    assert s.current_name == "fractal-zoom"
+    assert len([c for c in eng.cmds if isinstance(c, StartTransition) and c.kind == "scene"]) == 1

@@ -99,7 +99,8 @@ from .encode.bitstream import StreamConfig
 from .encode.encoder import NvencPipeline
 from .encode.fmp4 import TIMESCALE, init_segment, media_fragment
 from .guard import CudaEvents, GpuTimer, SlowPlugin
-from .layers import RATE_HOLD_FRAMES, FrameCtx, Layer, SourceLayer, StillLayer, TransitionLayer
+from .layers import DIP_OUT_S, RATE_HOLD_FRAMES, BlackoutLayer, DarkSwitchLayer, FrameCtx, Layer, SourceLayer, \
+    StillLayer, TransitionLayer
 from .profiles import Profile
 from .stats import Ring, ThreadMeter, pct_sorted, set_thread_name, split_ms
 
@@ -171,6 +172,13 @@ class StartTransition:
     at_mono: Optional[float] = None   # start on the first frame at/after this CLOCK_MONOTONIC time (None: now)
     clock: Optional[float] = None     # a room's scene clock: when the scene's time is 0 here (CLOCK_MONOTONIC, render
                                       # time; docs/ENSEMBLE.md §8.9); None: stream time from its first frame
+    dip: bool = False       # a "scene" between two heavy scenes: through black, never both at once (layers.py)
+
+
+@dataclass
+class Dip:
+    """Fade what is on screen to black and close it: a heavy scene is about to be built (a StartTransition follows)."""
+    fade_s: float = DIP_OUT_S
 
 
 @dataclass
@@ -202,7 +210,7 @@ class EngineListener:
     def on_degrade(self, info: dict) -> None: ...   # the degradation controller stepped (degrade.Controller.state())
 
 
-__all__ = ["Engine", "EngineListener", "StartTransition", "UpdateParams", "Retire", "FxUpdate", "SlotUpdate"]
+__all__ = ["Engine", "EngineListener", "StartTransition", "Dip", "UpdateParams", "Retire", "FxUpdate", "SlotUpdate"]
 
 
 @dataclass
@@ -853,7 +861,10 @@ class Engine:
         frozen = self._out_applied or not bus.is_open or bus.level < 1.0
         # ... or the scene is making itself again and said so (long_frames, as layers._adapt_rate reads it): its
         # long frame and the dear ones after it are not the stream's load
-        frozen = frozen or int(getattr(getattr(lay, "source", None), "long_frames", 0) or 0) > 0
+        src = getattr(lay, "source", None)
+        frozen = frozen or int(getattr(src, "long_frames", 0) or 0) > 0 or bool(getattr(src, "fitting", False))
+        # ... or one heavy scene is giving way to another through black
+        frozen = frozen or (self.root is not None and any(getattr(x, "switching", False) for x in self.root.walk()))
         return Ctx(frozen=frozen, has_fx=bool(live), fx_host_ms=fh, fx_gpu_ms=fg, own_div=own,
                    can_fps=self._can_fps(),
                    nvenc_busy=self._nvenc_busy())
@@ -927,10 +938,21 @@ class Engine:
                     while self._scheduled:
                         self._start_transition(fc, self._scheduled.pop(0))
                 self._start_transition(fc, cmd)
+            elif isinstance(cmd, Dip):
+                if self._out_applied or self.root is None or isinstance(self.root, BlackoutLayer):
+                    continue
+                while self._scheduled:                # what still waits for its beat is over too
+                    self._start_transition(fc, self._scheduled.pop(0))
+                self.root = BlackoutLayer(self.root, fc.n, 0.0 if getattr(self.root, "dark", False) else cmd.fade_s)
             elif isinstance(cmd, UpdateParams):
-                cmd.source.update(cmd.params)
-                if cmd.bindings is not None and getattr(cmd.source, "modulation", None) is not None:
-                    cmd.source.modulation.set_bindings(cmd.bindings)
+                try:
+                    cmd.source.update(cmd.params)
+                    if cmd.bindings is not None and getattr(cmd.source, "modulation", None) is not None:
+                        cmd.source.modulation.set_bindings(cmd.bindings)
+                except Exception:
+                    if not isinstance(self.root, BlackoutLayer):
+                        raise
+                    log.info("[%s] a setting for the scene that has just been closed: dropped", self.name)
             elif isinstance(cmd, Retire):
                 self._retire(cmd.obj)
             elif isinstance(cmd, FxUpdate):
@@ -955,8 +977,8 @@ class Engine:
             b = EffectLayer(b, chain)
         if not getattr(cmd.transition, "prepared", False):
             cmd.transition.setup(self.ctx)            # v1 callers that did not prepare it (cut, crossfade: cheap)
-        self.root = TransitionLayer(self.root, b, cmd.transition, fc.n, kind=cmd.kind, tid=cmd.tid,
-                                    notify=self._notify)
+        layer = DarkSwitchLayer if cmd.kind == "scene" and cmd.dip else TransitionLayer
+        self.root = layer(self.root, b, cmd.transition, fc.n, kind=cmd.kind, tid=cmd.tid, notify=self._notify)
         if cmd.kind == "out":
             # the bus fades out within the exit and is sealed on the frame it completes (B.4)
             self._out_layer = self.root

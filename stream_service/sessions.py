@@ -68,6 +68,7 @@ from .fx_director import FX_EVENT_P, FxDirector, FxMove
 from .fx_state import GESTURE, SessionFx
 from .gpu import out_of_memory
 from .guard import trip_budget_ms
+from .layers import DIP_OUT_S, DIP_SETTLE_S, DIP_UP_S
 from .inputs import BEAT_FOLLOW, BIND_SIGNALS, Sampler, ShowInputs, default_fixture, load_photon
 from .library import Calibration, origin_of, vetting
 from .media import MediaHub
@@ -82,7 +83,7 @@ from .plugins.base import ParamError, is_button, release_buttons, repaints_colou
 from .plugins.sources.image import ImageSource, load_png
 from .presets import Presets, SceneSpec, TransitionSpec
 from .profiles import PROFILES, Profile, at_fps
-from .renderer import Engine, EngineListener, Retire, StartTransition, UpdateParams
+from .renderer import Dip, Engine, EngineListener, Retire, StartTransition, UpdateParams
 from .switches import StreamSwitches
 
 log = logging.getLogger("stream_service.sessions")
@@ -651,6 +652,46 @@ class Session(EngineListener):
             src.fx_chain = EffectChain(slots)
             src.fx_specs = spec.effects
         return src
+
+    # -- from one heavy scene to another: through black, never both at once (layers.DarkSwitchLayer) -------
+    HEAVY_FRAME = 0.5       # a scene that takes more of a frame than this on this GPU is heavy
+    _dip_open = False       # the screen was sent to black for a scene that has not started yet
+    _undipping = False
+    _asked_n = 0            # scenes asked for by name so far: of two being built, the later one is shown
+
+    def _heavy(self, spec: Optional[SceneSpec]) -> bool:
+        if spec is None:
+            return False
+        try:
+            if getattr(self.mgr.registry.source(spec.source), "heavy", False):
+                return True
+            e = self.mgr.calibration.entry(spec.source, self.gpu) or {}
+            p50, rc = e.get("p50"), e.get("render_scale") or 1.0
+            r = spec.params.get("render_scale")
+            r = rc if isinstance(r, bool) or not isinstance(r, (int, float)) else r
+            return p50 is not None and float(p50) * (float(r) / float(rc)) ** 2 * self.pixels_ratio() \
+                > self.HEAVY_FRAME * 1000.0 / self.profile.fps
+        except Exception:                                    # noqa: BLE001 - not known: a plain transition
+            return False
+
+    def _dips(self, spec: SceneSpec) -> bool:
+        return self._heavy(self.current_spec) and self._heavy(spec)
+
+    async def _undip(self, asked: int, why: str) -> None:
+        """The scene the screen went dark for could not be built: the one before it again."""
+        if not self._dip_open or self._undipping or asked != self._asked_n or self.state not in LIVE_STATES:
+            return
+        self._undipping = True
+        try:
+            await self.cue({"to": spec_body(self.current_spec), "at": "now"}, cause="auto", reason="plugin_error",
+                           detail=f"{why}; back to {self.current_name}")
+        except Exception as e:                               # noqa: BLE001
+            log.warning("[%s] bringing the scene back after a failed switch failed: %s", self.id, e)
+            if self._dip_open and self.state in LIVE_STATES:
+                self.emit("session.warning", detail=f"{why}, and {self.current_name} could not be brought back: "
+                                                    f"showing black until the next cue")
+        finally:
+            self._undipping = False
 
     def _cue_split(self, props: dict, bindings: dict, params: dict, key: str) -> tuple[dict, dict]:
         """-> (params with the cue-mode mappings sampled in, the bindings left for the render thread)."""
@@ -1344,17 +1385,21 @@ class Session(EngineListener):
         tid = self.next_tid()
         cue["tid"] = tid
         cue["at_pts"] = self._pts_at(at_mono)
+        dip = bool(cue.get("dip")) or self._dips(cue["spec"])
+        if dip:
+            cue["transition"], cue["duration_s"] = "through-black", DIP_OUT_S + DIP_SETTLE_S[0] + DIP_UP_S
         cue["end_pts"] = cue["at_pts"] + cue["duration_s"]
         self.cue_info[tid] = {k: cue[k] for k in ("cue_id", "cause", "reason", "source", "scene", "transition",
                                                     "detail") if cue.get(k) is not None}
         self.inflight[tid] = cue
+        self._dip_open = False
         if self.current_spec is not None and self.current_spec.name != cue["scene"]:
             self.prev_spec = self.current_spec
         self.current_spec = cue["spec"]
         self.current_scene = cue["src"]
         self.current_name = cue["scene"]
         self.engine.submit(StartTransition("scene", tid, cue["src"], cue["trans"], at_mono=at_mono,
-                                           clock=None if rt0 is None else rt0 - lead))
+                                           clock=None if rt0 is None else rt0 - lead, dip=dip))
         self._cue_event("scheduled", cue)
         self.director.note_cue(cue["scene"], cue["transition"], self.sampler.snapshot())
         if cue["cause"] != "auto" and self.director.dwell_start is not None:
@@ -1920,6 +1965,7 @@ class Session(EngineListener):
         self._require(*LIVE_STATES)
         via = self.mgr.presets.resolve_transition(body["via"]) if body.get("via") is not None else None
         epoch = self._epoch
+        dip, asked = False, 0
         if to == "auto":
             if self.director.auto is None:
                 raise SessionError(409, "auto_unavailable", "the session has no auto block")
@@ -1950,30 +1996,41 @@ class Session(EngineListener):
             detail = f"{detail}; {pk['why']}" if detail else pk["why"]
         else:
             spec = self._fit(self.mgr.presets.resolve_scene(to), sets_render_scale(to))
+            self._asked_n += 1
+            asked, dip = self._asked_n, self._dips(spec)
             if via is not None:
                 trans_spec = via
-            elif self.director.enabled:
+            elif self.director.enabled and not dip:
                 t = self.director.pick_transition(self.mgr.presets.transitions)
                 trans_spec = self.mgr.presets.resolve_transition(t[0]) if t else self.t_in
             else:
                 trans_spec = self.t_in
-            src = await self._make_scene(spec)          # outside the lock (R5)
             try:
-                trans = await self._transition_ready(trans_spec)
-            except Exception as e:
-                if via is not None or trans_spec is self.t_in:
-                    self._retire(src)
-                    raise
-                if not getattr(e, "oom", False):
-                    self.director.blacklist_transition(trans_spec.name)     # the director's pick: fall back
-                self.emit("session.warning", detail=f"transition {trans_spec.name} failed to prepare "
-                                                    f"({type(e).__name__}); skipped for this session")
-                trans_spec = self.t_in
+                if dip and not self._dip_open:      # dark first, then the building: neither slows the other
+                    self._dip_open = True
+                    self.engine.submit(Dip())
+                    await asyncio.sleep(DIP_OUT_S + 0.1)
+                src = await self._make_scene(spec)          # outside the lock (R5)
                 try:
                     trans = await self._transition_ready(trans_spec)
-                except Exception:
-                    self._retire(src)
-                    raise
+                except Exception as e:
+                    if via is not None or trans_spec is self.t_in:
+                        self._retire(src)
+                        raise
+                    if not getattr(e, "oom", False):
+                        self.director.blacklist_transition(trans_spec.name)     # the director's pick: fall back
+                    self.emit("session.warning", detail=f"transition {trans_spec.name} failed to prepare "
+                                                        f"({type(e).__name__}); skipped for this session")
+                    trans_spec = self.t_in
+                    try:
+                        trans = await self._transition_ready(trans_spec)
+                    except Exception:
+                        self._retire(src)
+                        raise
+            except BaseException as e:
+                if self._dip_open and asked == self._asked_n and not self._undipping:
+                    asyncio.create_task(self._undip(asked, f"{spec.name} could not be shown ({type(e).__name__})"))
+                raise
         async with self.lock:
             if self._epoch != epoch or self.state not in LIVE_STATES:
                 self._retire(src, trans)
@@ -1982,7 +2039,13 @@ class Session(EngineListener):
                 raise SessionError(409, "bad_state", f"session is {self.state}")
             cue = self._new_cue(cause, spec, trans_spec, src, trans, at, reason, detail, source, photon_at)
             cue["stagger"] = stagger
-            outcome = self._dispatch(cue)
+            cue["dip"] = dip
+            if dip and asked != self._asked_n:      # another was asked for while this one was being built
+                self._retire(src, trans)
+                self._cue_event("skipped", cue, why="another scene was asked for since")
+                outcome = "skipped"
+            else:
+                outcome = self._dispatch(cue)
             if outcome != "skipped":
                 self.scene_spec = spec
                 self._energy_due = None     # a new scene, picked after the Energy step: that answers it (C5)

@@ -864,7 +864,7 @@ class EngineProxy:
         if self._local is not None:
             return self._local.submit(cmd)
         from .effects import FxUpdate
-        from .renderer import Retire, StartTransition, UpdateParams
+        from .renderer import Dip, Retire, StartTransition, UpdateParams
         if self._stopped or self.conn is None:
             return
         if isinstance(cmd, StartTransition):
@@ -875,8 +875,13 @@ class EngineProxy:
                 return
             msg = ("st", cmd.kind, cmd.tid, src, trans, cmd.at_mono)
             clock = getattr(cmd, "clock", None)
-            if clock is not None:                    # a room's scene clock (docs/ENSEMBLE.md §8.9): only when set,
+            dip = bool(getattr(cmd, "dip", False))
+            if dip:
+                msg = msg + (clock, True)
+            elif clock is not None:                  # a room's scene clock (docs/ENSEMBLE.md §8.9): only when set,
                 msg = msg + (clock,)                 # so a cue without one reads as before
+        elif isinstance(cmd, Dip):
+            msg = ("dip", cmd.fade_s)
         elif isinstance(cmd, UpdateParams):
             hid = self._hid(cmd.source)
             if hid is None:
