@@ -9,7 +9,7 @@ The owner started it at 17:36 and it never came. Four faults, all mended and liv
 - The reef faded up with still water and no fish for 20 s, because a picture from the engine counted as live. Pictures now wait for the world's first state (`WORLD_S`, 60 s at most).
 - The world took 40 s to build. It is built once and read back (`world/saved.py`), tick for tick the same, ready 4 to 6 s after the click. While nobody watches, the service builds it ahead when code, scene, windows or night changed. A scene takes part by giving its World a `warm()`; so far only the reef does.
 A start from nothing, one run, full PC, 18:16: loading screen at 14 s, engine's first picture at 63 s, the reef with its fish at 66 s. **The engine is now all of it**: 20 s before its log begins, then 31 s. Next: `wip/fast-start` (short plug-in list or the stand-alone program), with the next publish.
-Not proven: the same with both windows from nothing (from a running engine, both came: 33 and 35 s, before the saved world).
+Both windows from nothing, one run, 18:20: loading screens at 13 and 18 s, engine 67 s, both reefs with fish and moving water at 71 and 72 s, first try. A script starts both with one `PUT /api/v1/room/targets` (`{"values": {"screens.devtest-l": {"live": {...}}, ...}}`): two `PUT /screens/{id}` in the same instant lose the first.
 
 ## The graphics driver can freeze (24 Dec): test it before judging any engine
 - `python3 aquarium/handover/tools/driver_stall.py` (75 s). Healthy: nothing failed, driver queries under 2 s. **Healthy since about 17:16.** From 11:30 at the latest until some time after 16:40 it was not: about 42 s of every 58 every call into the driver stood still, on both cards.
