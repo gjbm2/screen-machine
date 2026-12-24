@@ -27,7 +27,7 @@ The engine has drawn the boat, in a project of its own (`AquariumBoat`, P4000). 
 - About 50 frames a second and 18 ms on the P4000 in that one run: a reading, not a cost.
 - **The world's step** (`steptime.py`, five rounds in random order, processor time a tick, on a PC so full that all figures are about four times those of a quiet one): unpatched 14.8 ms, a second unpatched copy 14.5, with the patch and no boat 15.0, a boat lying there 15.9, a boat leaving 16.2.
   Without a boat no difference can be seen; with one it is 1.1 to 1.4 ms, 8 to 10%.
-- Tests on the tree of 17:01: queued, no result yet.
+- Tests on the tree of 17:01: the five of the boat pass; small_animals, settled, night, exhibits were not run there (the PC was too full), they pass on the tree of 14:00, with service and world.
 - Fish near the wood: mended and tested (nearest to the keel line 0.30 m; it was 0.02).
 
 ## After a restart of the PC
