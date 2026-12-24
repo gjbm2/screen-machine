@@ -208,11 +208,11 @@ def views(panes):
     return out
 
 
-def world(path, pane, floor, seed, first, last, events, only, panes, say=None):
+def world(path, pane, floor, seed, first, last, events, only, panes, say=None, propel=None):
     """The scene's own world (aquarium/service/world/bigtank.py), drawn through one TV from second `first` to `last`. events: [(second, name)]: each is
     asked for from that second until the world takes it. only: nothing happens but what is asked for. A .png: the still at `first`."""
     from aquarium.service.world import bigtank
-    w = bigtank.World(None, seed, views(panes))
+    w = bigtank.World(None, seed, views(panes), propel=propel)
     events, skins = sorted(events), {}
     film = Film(path) if path.endswith(".mp4") else None
     for i in range(int(last * FPS) + 1):
@@ -291,7 +291,7 @@ def main():
     pane = panes[rest[0]]
     if kind == "world":
         events = [(float(e.split("@")[1]), e.split("@")[0]) for e in rest[4:] if "@" in e]
-        return world(path, pane, floor, int(rest[1]), float(rest[2]), float(rest[3]), events, "only" in rest[4:], panes)
+        return world(path, pane, floor, int(rest[1]), float(rest[2]), float(rest[3]), events, "only" in rest[4:], panes, propel="body" if "body" in rest[4:] else None)
     first, last = (int(FPS * float(x)) for x in (rest[1:3] if len(rest) > 2 else (0, 40)))
     mantas, skins = B.cast([p["mid"][0] for p in panes.values()]), {}
     film = Film(path) if path.endswith(".mp4") else None

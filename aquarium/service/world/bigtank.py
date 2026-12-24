@@ -52,6 +52,9 @@ def _manta(s, k, angle, tank, seed):
 def _shark(s, k, angle, tank, seed):
     from aquarium.tools import bigtank_shark_behave as B
     pos, yaw = _on_ring(B.RING, s["ring"][k], angle, s["sense"][k], s["level"][k])
+    if tank.get("propel") == "body":                             # it moves only by its own body (aquarium/service/world/swim.py)
+        from aquarium.tools import bigtank_shark_swim as SS
+        return SS.SwimShark(pos, yaw, s["variants"][s["variant"][k]], s["sense"][k], s["level"][k], s["ring"][k])
     return B.Shark(pos, yaw, s["variants"][s["variant"][k]], s["sense"][k], s["level"][k], s["ring"][k])
 
 
@@ -113,10 +116,12 @@ def quat(A: np.ndarray) -> np.ndarray:
 class World:
     dt = DT
 
-    def __init__(self, scene_dir=None, seed: int = 0, views: list[dict] | None = None, night: float = 0.0, scene: Path = SCENE):
+    def __init__(self, scene_dir=None, seed: int = 0, views: list[dict] | None = None, night: float = 0.0, scene: Path = SCENE, propel: str | None = None):
         self.cast = Cast(seed, scene)
         self.rng = np.random.default_rng([seed, 2])
         self.tank = dict(self.cast.tank)
+        if propel:                                                # "body": the animals that can, move only by their bodies. The scene file says; this is for the checks
+            self.tank["propel"] = propel
         if "floor" not in self.tank:                              # the room's own floor, below the middle of the TVs
             from aquarium.tools import bigtank_tank
             self.tank["floor"] = bigtank_tank.panes()[1]
@@ -135,6 +140,11 @@ class World:
             self.kind.append(s)
             self.place.append(k)
             self.next[slot] = self.rng.uniform(0, s["act"]["gap_s"][1])     # it begins somewhere in the middle of its day
+        self.water = None
+        swimmers = [a for a in self.animals if getattr(a, "in_water", False)]
+        if swimmers:
+            from aquarium.tools import bigtank_shark_swim as SS
+            self.water = SS.Water(swimmers, self.tank, seed)
         self.home = [a.level for a in self.animals]
         self.habit = [[a.shift, a.back, a.ring, a.level] for a in self.animals]
         for _ in range(30):
@@ -300,12 +310,14 @@ class World:
                 a.step(DT, self.animals)
             else:
                 a.step(DT)
-            if hasattr(a, "extent"):                              # nothing goes into the sand or out of the water (the turtle sees to itself)
+            if hasattr(a, "extent") and not getattr(a, "in_water", False):      # nothing goes into the sand or out of the water (the turtle sees to itself)
                 side, along, up, down = a.extent()
                 flat = side * abs(a.A[1, 0]) + along * abs(a.A[1, 2])
                 low = a.pos[1] - flat - (down if a.A[1, 1] > 0 else up) * abs(a.A[1, 1])
                 high = a.pos[1] + flat + (up if a.A[1, 1] > 0 else down) * abs(a.A[1, 1])
                 a.pos[1] += np.clip(floor - low, 0, .6 * DT) - np.clip(high - surface, 0, .6 * DT)
+        if self.water:
+            self.water.step(DT)
 
     def _apart(self) -> None:
         """The last resort, six times a second: two whose skins are within 60 cm all the same. The one of lower rank is eased away
@@ -346,7 +358,10 @@ class World:
         if self.tick % 10 == 0:
             self._apart()
         for i, v in self.shove.items():
-            self.animals[i].pos += v * DT
+            if hasattr(self.animals[i], "nudge"):
+                self.animals[i].nudge(v)
+            else:
+                self.animals[i].pos += v * DT
 
     def event(self, name: str) -> bool:
         """`<species>_<what>`: the first free animal of that species does it now."""
