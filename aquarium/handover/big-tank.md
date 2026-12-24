@@ -192,6 +192,26 @@ takes the lock. Every job leaves the project whole and the level in live form, s
 
 **Scene change.** Quick change is live (the engine opens the other level itself): about 8 s to the big tank, 7 s back.
 
+## Rounds running, 24 Dec 06:30 (read this first if you pick the tank up)
+Committed and pushed to here: 37e0a2a64 (the sharks' keep-apart, the turtle's and school's own swimming behind `propel`, the trevally row at
+21 cm) and d28d8b2eb (the helpers' Unreal rounds as built in the project). The live scene's `propel` is still `shark`.
+- **Tests:** `test_bigtank.py` and `test_swim.py`, 21 passed on that tree. Nearest skins over 150 s: 24 cm (manta and blacktip). The runner's
+  own loop for 60 s: 60 messages a second, none late (median 4.5 ms; the slowest 1% were 25 ms with seven helpers loading the machine).
+- **The `live` step failed for a quarter of an hour** (05:55 to 06:10) because the trevally row asked 30 cm where its mesh allows 21. A row's
+  `wpo_cm` is the mesh's figure, never a guess; `bigtank_still --steps live` says what each mesh allows.
+- **Not yet published** (the project is ahead of the TVs): skins round three (sharks tan under the warmer lamp, eyes, the trevally's first
+  mirror), the manta's skin round two, the turtle's move shader with its flipper trim. One publish message to the reef's lead when look 3/4,
+  skins 4 and manta skin 3 have all reported.
+- **Helpers running:** look 3 then 4 (the surface's hard line, the right-edge strip, soft shadows, light dapple on the animals' backs, rock
+  and sand); skins 4 (the trevally's mirror flank and shape, the turtle's head plates, flipper scales and shell, the sharks' pectorals);
+  manta skin 3; manta on the swim core; turtle round two (its pose compiled, the breath, a turn without the skid, then it may go into
+  `propel`); school round two (its fish on the swim core); a fusilier school (new: `aquarium/handover/wip/fusilier/row.json` when done);
+  a giant grouper on the swim core (new: `aquarium/handover/wip/grouper/row.json`).
+- **To switch a kind onto its own body:** its helper's whole-tank check clean in a scratch scene, its tests, the runner's loop none late;
+  then add its name to `tank.propel` in `aquarium/scene/big-tank.json` (read at each change to the big tank; no publish, no restart).
+- **To add a species:** its mesh published first, then the row.
+- **Review page:** cards `bigtank-live-1`, `bigtank-swim-2`, `bigtank-skins-3`; no answers yet at 06:25.
+
 ## Open
 
 1. **Models:** Digital Life's manta `73e539c7ac5940e5aad4c58257df9725`, green turtle `c90a930f8b2a4cc8bc516742a0df01d9`, bronze whaler `0dcb30735efc4472a68bc4ae4f6b9ed8`, whale shark
