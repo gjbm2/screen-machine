@@ -85,6 +85,9 @@ The reef's record means something else by `k` (the spine's curves): never draw a
 
 **Rates.** Bodies at the scene's own substeps, compiled. Looking round 10 to 20 times a second, compiled. Urges at most 10 times a second an animal, staggered. A whole step, message and all, within 6 ms at the median on a busy PC.
 
+**Frame budgets** (owner, 24 Dec: "we will have to manage frame budgets on ALL scenes, and do performance testing in due course, but that means isolating the relevant compute resources"). Each scene's note gets a budget in four parts: graphics card, Unreal's render thread, its game thread,
+the world's step (`docs/AQUARIUM_NEW_SCENE.md`, "Frame budgets and speed tests"). Every figure so far, these included, was read on a shared, full machine: good for comparing two things that take turns, not as a cost. Proper tests come later, at a time agreed with the owner.
+
 ## Left apart, on purpose
 
 - The order of a world's step and its substeps: each scene writes its own `live()`.
