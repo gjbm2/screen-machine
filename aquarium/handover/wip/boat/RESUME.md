@@ -6,7 +6,24 @@ Offline: `wash.py` (the shader's arithmetic, line for line), `wtest.py` (the was
 
 `S` = `/tmp/claude-1000/s/275215689325/scratchpad/boat2` (a reboot clears it; the scripts here are the copy that counts, the rest can be made again; the approved clip is in `S/../boat/`).
 
-## Now (24 Dec, 20:30): the engine's own clip is good, the reef without a boat is unchanged, the cost is measured. Waiting for the lead
+## Now (24 Dec, 22:35): the jet no longer swings; both windows filmed; waiting for the lead
+The lead saw in `boat_engine1.mp4` that the jet swung up and down like a loose hose. Why and what was done: `churn.md`, "version T".
+**The clips** (29 s, 2560x1440, P4000, project `AquariumBoat`; the screw starts at 3.0 s): `sm-aquarium/renders/clips/boat_engine2.mp4` (left window, `devtest-l`), `boat_engine2_right.mp4` (right, `devtest-r`: the boat lies there and also leaves to the left, since rock closes the other way).
+Stills: `stills/12` (every 0.25 s for 6 s; beside the real film: `sm-aquarium/renders/clips/boat_engine2_beside_real_film.jpg`, not in the repo because the film is a stock site's), `stills/13` (the old clip and the new at the same moments, every 0.15 s), `stills/14` (right window, 3.5 to 24 s).
+**The angle of the white over its first 2 m, each 0.1 s for 5 s** (`unreal/jetangle.py`, on the clips themselves)
+| | from, to | standard deviation | within 10 degrees of the mean |
+|---|---|---|---|
+| the old clip | -41, +46 | 23 | 35% |
+| new, left | -14, +31 | 11 | 58% |
+| new, right | -17, +23 | 9.5 | 66% |
+
+In the offline model, where the water itself can be measured, 96 to 100% is within 10 degrees of the shaft. **On the picture the lead's limit of roughly 10 degrees is therefore not met by the number.** Looked at one by one, the worst ten moments are the jet's white running into the bright surface (+16 to +31) or a lobe sagging a metre behind the blades (-13); at the blades it is straight each time.
+The real film (Storyblocks 059) is an outboard already driving; none of a boat pulling away seen from below was found.
+**Cost**, measured again as before (five alternating turns, P4000): 19.4 ms without, 21.0 with, so **1.6 ms** (it was 1.5; 19,000 parcels a second for 14,000).
+Left, small: the late cloud is a little speckled from 12 s; two bright knobs at the blades in the first half second; in the right window the wash is softer.
+The rest of this file from here on is the round before (20:30); it still holds, with `visit2.pkl` (left) and `visitr.pkl` (right) for `visit.pkl`, and the old trees' `w_T.tgz` as the newest offline code.
+
+## Before (24 Dec, 20:30): the engine's own clip is good, the reef without a boat is unchanged, the cost is measured. Waiting for the lead
 **The clip**: `sm-aquarium/renders/clips/boat_engine1.mp4` (29 s, 2560x1440, 49 frames a second, P4000, project `AquariumBoat`): the boat lies there, starts its screw at about 3.5 s, leaves to the left, its wash hangs and clears. Stills of it: `stills/9` (0.5 to 6.5 s), `stills/10` (10 to 26 s).
 **Nothing is in the working tree, the shared project or the live service.** No engine of this round runs.
 
@@ -15,7 +32,7 @@ Offline: `wash.py` (the shader's arithmetic, line for line), `wtest.py` (the was
 - The five faults of the afternoon are gone: trail lost, dark blocky patch over the stern, dark gap and dotted line behind the sternpost, round puffs, hull too pale (darker now; its paint can still hardly be made out through 6 m of water, as in the approved clip).
 - A sixth, seen and mended this evening: white ovals drifting in the surface behind the boat. Its waves were steepened 1.9 times like the sea's and their smooth swells tipped whole into the sky's window. `surface.hlsl` takes them as they are now.
 - Left, small: two or three short dark smudges in the surface's double of the wash at 10 to 12 s; the start of the jet at the blades is a little round at 5 s; the late cloud (after 14 s) is soft.
-- Only the right window (`devtest-l`) has been filmed. The left one was drawn offline, never in the engine.
+- This clip is the **left** window (`devtest-l`); it was called the right one here by mistake.
 
 **The reef without a boat** (`stills/11`: old, new, difference times four). World and sea held still, five moments, the old plug-in and assets against the new: the same moment differs by 0.72 to 0.76 of 255 (99% of the picture under 7), mean brightness by 0.04 or less; two moments of one set differ by 4.3. By eye no difference.
 

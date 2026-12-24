@@ -259,7 +259,7 @@
 +		{
 +			const bool bHere = School->Find(0, At, Engine);
 +			const SMWake::FBoat Boat{FVector2f(float(At.GetTranslation().X), float(At.GetTranslation().Y)) / 100.f,
-+				float(FMath::DegreesToRadians(At.Rotator().Yaw)), Engine * 9.f};
++				float(FMath::DegreesToRadians(At.Rotator().Yaw)), Engine * 12.f};
 +			SMWake::SetBoat(bHere ? &Boat : nullptr);
 +		}
  	}

@@ -4,7 +4,7 @@
 // here does not make every material of the reef compile again. Metres in Unreal's axes; heights are over the calm surface.
 
 #define SM_WAKE_M 25.6					// the wave map's side. It wraps round, fixed to the world, and holds what is near Mid
-#define SM_WASH_FROM float2(-9.0, 0.10)	// m along the trail from where the engine started, and up: the near top corner of the wash's picture
+#define SM_WASH_FROM float2(-9.0, 0.35)	// m along the trail from where the engine started, and up: the near top corner of the wash's picture
 #define SM_WASH_M float2(28.672, 2.688)
 #define SM_BOAT_SHAFT float2(-2.68, -0.37)	// the propeller: along the boat, up
 

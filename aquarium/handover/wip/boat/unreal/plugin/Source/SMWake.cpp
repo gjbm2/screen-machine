@@ -19,7 +19,7 @@ static TAutoConsoleVariable<int32> CVarWake(TEXT("sm.Wake"), 1, TEXT("0: a boat 
 
 static TAutoConsoleVariable<FString> CVarBoat(TEXT("sm.Wake.Boat"), TEXT(""), TEXT("x y yaw rps: a boat there (m into the scene, m to the right, degrees, propeller's turns a second) without the service, for tests; colons do for the spaces. Empty: none"));
 
-static constexpr int32 ParcelCount = 262144;		// a power of two; some 14,000 a second at first and 10,000 later; the oldest go first, after 20 s or more
+static constexpr int32 ParcelCount = 262144;		// a power of two; some 19,000 a second at first and 13,000 later; the oldest go first, after 15 s or more
 static constexpr int32 WashLevels = 5, WashSlices = 4, WashModes = 24;
 static constexpr int32 BodyWidth = SMWake::WashWidth / 2, BodyHeight = SMWake::WashHeight / 2;	// the parcels are gathered at half the picture's size; the grain is not
 static constexpr int32 ShadeWidth = BodyWidth / 4, ShadeRows = BodyHeight / 4 + 1;
@@ -101,6 +101,9 @@ class FSMWakeRideCS : public FWakeShader
 	BEGIN_SHADER_PARAMETER_STRUCT(FParameters, )
 		SHADER_PARAMETER_STRUCT_INCLUDE(FSMWakeBoat, Boat)
 		SHADER_PARAMETER_STRUCT_INCLUDE(FSMWakeSea, Sea)
+		SHADER_PARAMETER(float, Here)
+		SHADER_PARAMETER(FVector2f, TrailAt)
+		SHADER_PARAMETER(FVector2f, TrailAhead)
 		SHADER_PARAMETER_RDG_BUFFER_UAV(RWStructuredBuffer<float4>, Ride)
 	END_SHADER_PARAMETER_STRUCT()
 };
@@ -383,12 +386,12 @@ SMWake::FMoment SMWake::Move(float Dt, bool bJump)
 	}
 	if (Engine > 0.f && FMath::Abs(M.At.Y) < 17.f)
 	{
-		Helm.Gust += -Helm.Gust * All / 0.18f + Helm.Normal() * FMath::Sqrt(2.f * All / 0.18f) * 0.55f;
+		Helm.Gust += -Helm.Gust * All / 0.18f + Helm.Normal() * FMath::Sqrt(2.f * All / 0.18f) * 0.30f;
 		Helm.Gust = FMath::Clamp(Helm.Gust, -2.f, 2.f);
 		const FVector3f Push3(Helm.Normal(), Helm.Normal(), Helm.Normal());
 		M.JetGust = M.JetGust * (1.f - FMath::Min(All / 0.35f, 1.f)) + Push3 * FMath::Sqrt(2.f * All / 0.35f);
 		const float Settled = M.OnFor < 4.f ? 1.f : FMath::Max(0.7f, 1.f - (M.OnFor - 4.f) / 12.f);
-		Helm.Owed += 14000.f * FMath::Min(M.OnFor / 1.2f, 1.f) * Settled * FMath::Exp(Helm.Gust - 0.15f) * All;
+		Helm.Owed += 19000.f * FMath::Min(M.OnFor / 0.8f, 1.f) * Settled * FMath::Exp(Helm.Gust - 0.05f) * All;
 		M.EmitFrom = (M.EmitFrom + Helm.Last.EmitCount) % ParcelCount;
 		M.EmitCount = uint32(FMath::Clamp(FMath::FloorToInt(Helm.Owed), 0, 4096));
 		Helm.Owed -= FMath::FloorToFloat(Helm.Owed);
@@ -598,7 +601,7 @@ void SMWake::Draw(FRDGBuilder& Graph, FGlobalShaderMap* Shaders, const FMoment& 
 
 	const uint32 Cells = Size * Size;
 	const FRDGBufferRef State = Take(Graph, Kept.State, M.bFresh, sizeof(FVector4f), Cells, TEXT("SM.Wake.State"));
-	const FRDGBufferRef Ride = Take(Graph, Kept.Ride, M.bFresh, sizeof(FVector4f), 2, TEXT("SM.Wake.Ride"));
+	const FRDGBufferRef Ride = Take(Graph, Kept.Ride, M.bFresh, sizeof(FVector4f), 2 + 64 / 4, TEXT("SM.Wake.Ride"));
 	{
 		RDG_EVENT_SCOPE_STAT(Graph, SMWakeWaves, "Waves");
 		const FIntVector Groups(Size / 8, Size / 8, 1);
@@ -606,11 +609,14 @@ void SMWake::Draw(FRDGBuilder& Graph, FGlobalShaderMap* Shaders, const FMoment& 
 		{
 			const FRDGBufferRef There = Graph.CreateBuffer(FRDGBufferDesc::CreateStructuredDesc(sizeof(FVector2f), Cells), TEXT("SM.Wake.There"));
 			const FRDGBufferRef Back = Graph.CreateBuffer(FRDGBufferDesc::CreateStructuredDesc(sizeof(FVector2f), Cells), TEXT("SM.Wake.Back"));
-			if (M.bHere)
+			if (M.bHere || M.bWash)
 			{
 				auto* Pass = Graph.AllocParameters<FSMWakeRideCS::FParameters>();
 				Pass->Boat = Boat;
 				Pass->Sea = Sea;
+				Pass->Here = M.bHere ? 1.f : 0.f;
+				Pass->TrailAt = M.TrailAt;
+				Pass->TrailAhead = M.TrailAhead;
 				Pass->Ride = Graph.CreateUAV(Ride);
 				FComputeShaderUtils::AddPass(Graph, RDG_EVENT_NAME("Ride"), TShaderMapRef<FSMWakeRideCS>(Shaders), Pass, FIntVector(1, 1, 1));
 			}

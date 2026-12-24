@@ -44,3 +44,16 @@ The owner on the offline clip (24 Dec, 09:24): "Propellers cause more turbulence
 Clip, 10 s from half a second after the engine starts, 960 x 540, 15 frames a second: `C:\Users\Greg\sm-aquarium\renders\clips\boat_wash3.mp4` (the approved one is `boat_clip2.mp4` beside it).
 
 **In the engine** (24 Dec, 20:00, `stills/9` and `10`): the same grain, streaks and torn lobes as offline; thick at 5 to 12 s, curtains at 14 to 17 s, nearly clear at 26 s. The boat's waves no longer get the sea's steepening (`surface.hlsl`): it made white ovals in the surface.
+
+## The jet swung like a loose hose: version T (24 Dec, 21:00 to 22:30)
+The lead saw it in `boat_engine1.mp4`: the jet's angle over its first 2 m went from -41 to +46 degrees and back every 1.6 s (`unreal/jetangle.py`, measured on the clip itself; the offline model gives the same, `angle.py`).
+A real one does not swing at all (Storyblocks 059, an outboard driving, four seconds): a cone straight astern, narrow at the blades, torn only at its rim. Five causes, each mended by its own physics:
+1. **The stern bobbed 0.8 m in the engine's sea** (wind 7; the approved film had wind 5.2 and 0.45 m). Its springs' periods were right for the hull (1.8 t and 4.5 t of water that goes with it: 1.77 s in heave, 1.67 s in pitch), but water's drag and carried mass act on
+   how the hull moves *against the wave*. A plain spring swings 1.8 times over at its own period, this 1.1 times (`Float` in SMWake.usf). A wave also pushes less the deeper the hull reaches (0.8 for the long tile, 0.5 for the short).
+2. **The wash hung in still water while the boat rode the waves.** Now each parcel stands on the water it is in (`Lift`): at the blades that moves with the hull, 3 m on with the waves. The wash's sheet reaches 0.35 m over the calm level for that.
+3. **The jet lost half its speed in 0.75 m.** It keeps it for 1.6 m (four times the propeller) and then falls as one over the distance.
+4. **The screw came up slowly** (4 turns a second for 1.5 s): 8 in 0.6 s, 12 at 2.2 s, so 2.9 to 4.3 m/s while the boat still stands. The boat's own speed is as before.
+5. **Its own eddies bent it**: near the blades none is wider than the jet now, and they grow over 1.2 m and not 0.55; from 1.5 to 4 m on the big ones come in and fold it. Gusts in its direction 3% (were 10%), in its bubbles 0.30 (were 0.55: they made gaps at the blades).
+19,000 parcels a second (were 14,000), because a faster jet spreads them further.
+Offline, three seas, each 0.1 s: within 10 degrees of the shaft 96 to 100% of the time, standard deviation 3.5 to 4 (it was 12 to 15).
+On the engine's own clips the white shape still leans more than the water in it does: see the table in `RESUME.md`. `angle.py` and `look2.py` compare with `wash_R` (= `wash.py` of commit c4d3bf8a6) and `wash_S` (a step between); both are in `keep/w_T.tgz`.

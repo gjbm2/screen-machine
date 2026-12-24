@@ -44,6 +44,9 @@ float Engine()
 	return saturate(OnFor / 2.5);
 }
 
+#define TRAIL_WAVES 64					// how high the waves stand along the wash's trail, this many points of it; in Ride, four in one, after the boat's own two
+#define WAVE_DIES 1.1					// 1/m: how fast their lift dies with depth (waves of 5 to 6 m)
+
 #if RIDE || PRESS
 
 Texture2DArray SeaMove;
@@ -64,7 +67,10 @@ float SeaHeight(float2 P)
 
 #if RIDE
 
-RWStructuredBuffer<float4> Ride;		// heave, its speed, pitch, its speed; roll, its speed
+RWStructuredBuffer<float4> Ride;		// heave, its swing's speed, pitch, its swing's speed | roll, its speed, the heave and the pitch that the sea wanted a step ago | TRAIL_WAVES
+float Here;
+float2 TrailAt;
+float2 TrailAhead;
 
 void Spring(inout float X, inout float V, float Wanted, float Period, float Damping)
 {
@@ -73,9 +79,42 @@ void Spring(inout float X, inout float V, float Wanted, float Period, float Damp
 	X += V * Dt;
 }
 
+/** The same for a hull that sits in water which moves with it. Drag and the water it carries along (Share: that water's part of all that swings) work
+ *  on how it moves against the wave, not against a sea at rest, so it rides with a wave of its own period and hardly swings over it: 1.1 times, where
+ *  a plain spring gives 1.8. Worked out for this hull: 1.8 t and 4.5 t of water, 1.77 s in heave, 1.67 s in pitch. */
+void Float(inout float X, inout float V, inout float Was, float Wanted, float Period, float Damping, float Share)
+{
+	const float W = 2 * PI / Period;
+	float Swing = X - Share * Was;
+	V += (W * W * ((1 - Share) * Wanted - Swing) + 2 * Damping * W * ((1 - Share) * (Wanted - Was) / Dt - V)) * Dt;
+	Swing += V * Dt;
+	X = Swing + Share * Wanted;
+	Was = Wanted;
+}
+
+/** The sea as the hull feels it, over its draught of 20 cm: the shorter a wave, the less. */
+float SeaUnder(float2 P)
+{
+	const float4 A = SeaMove.SampleLevel(MapSampler, float3(SMSeaUV(P, 0), 0), 0), B = SeaMove.SampleLevel(MapSampler, float3(SMSeaUV(P, 1), 1), 0);
+	return 0.8 * A.z + 0.5 * B.z * A.a * B.a + SMSeaSwell(SeaMove, P, Surge0, SwellPhase).x;
+}
+
 [numthreads(1, 1, 1)]
 void RideCS()
 {
+	for (uint T = 0; T < TRAIL_WAVES / 4; ++T)
+	{
+		float4 H;
+		for (uint C = 0; C < 4; ++C)
+		{
+			H[C] = SeaHeight(TrailAt + TrailAhead * (SM_WASH_FROM.x + SM_WASH_M.x * float(4 * T + C) / (TRAIL_WAVES - 1)));
+		}
+		Ride[2 + T] = H;
+	}
+	if (Here <= 0)
+	{
+		return;
+	}
 	const int2 Points = int2(28, 10);
 	float N = 0, Sum = 0, SumS = 0, SumR = 0, SS = 0, RR = 0;
 	for (int I = 0; I < Points.x * Points.y; ++I)
@@ -83,7 +122,7 @@ void RideCS()
 		const float2 S = lerp(float2(-2.7, -0.85), float2(2.7, 0.85), float2(I % Points.x, I / Points.x) / float2(Points - 1));
 		if (SMHullBottom(S) > 0)
 		{
-			const float H = SeaHeight(BoatAt + S.x * BoatAhead + S.y * float2(-BoatAhead.y, BoatAhead.x));
+			const float H = SeaUnder(BoatAt + S.x * BoatAhead + S.y * float2(-BoatAhead.y, BoatAhead.x));
 			N += 1;
 			Sum += H;
 			SumS += H * S.x;
@@ -93,8 +132,14 @@ void RideCS()
 		}
 	}
 	float4 A = Ride[0], B = Ride[1];
-	Spring(A.x, A.y, Sum / N, 1.7, 0.28);
-	Spring(A.z, A.w, SumS / SS, 1.6, 0.30);
+	const float Heave = Sum / N, Pitch = SumS / SS;
+	if (all(A == 0) && all(B == 0))
+	{
+		A = float4(Heave, 0, Pitch, 0);			// it comes to be as the sea has it just then
+		B.zw = float2(Heave, Pitch);
+	}
+	Float(A.x, A.y, B.z, Heave, 1.75, 0.28, 0.71);
+	Float(A.z, A.w, B.w, Pitch, 1.65, 0.30, 0.69);
 	Spring(B.x, B.y, 0.9 * SumR / RR, 2.4, 0.10);
 	Ride[0] = A;
 	Ride[1] = B;
@@ -358,7 +403,8 @@ static const int2 WashSize = int2(2048, 192);
 #if PARCELS
 
 #define WASH_MODES 24
-#define JET_SLOWS 2.4					// m2/s: speed times distance in the jet, once it is one
+#define JET_CORE 1.6					// m that the jet keeps its speed (four times the propeller); from there its speed falls as one over how far it has come
+#define WASH_LETS 3.0					// m behind the blades in which the water goes over from moving with the hull to moving with the waves
 
 struct FParcel
 {
@@ -402,6 +448,17 @@ float2 Gauss(inout uint S)
 	return R * float2(cos(A), sin(A));
 }
 
+/** How far the water at a point of the trail stands from where it lies in a calm. Behind the blades it moves with the hull, which drags more than its
+ *  own weight of water along; some metres on with the waves. Without this the jet is a trace of the stern's bobbing, and swings like a hose. */
+float Lift(float3 P)
+{
+	const float U = clamp((P.x - SM_WASH_FROM.x) / SM_WASH_M.x * (TRAIL_WAVES - 1), 0, TRAIL_WAVES - 1.001);
+	const uint I = uint(U);
+	const float Sea = lerp(Ride[2 + I / 4][I % 4], Ride[2 + (I + 1) / 4][(I + 1) % 4], frac(U)) * exp(WAVE_DIES * min(P.z, 0));
+	const float Hull = Ride[0].x + SM_BOAT_SHAFT.x * Ride[0].z;
+	return lerp(Hull, Sea, smoothstep(0, WASH_LETS, dot(BoatAt - TrailAt, TrailAhead) + SM_BOAT_SHAFT.x - P.x));
+}
+
 FParcel Thrown(uint I)
 {
 	uint S = Seed ^ (I * 2654435761u);
@@ -415,14 +472,14 @@ FParcel Thrown(uint I)
 	const float R = 0.19 * (Tip ? 0.97 + 0.06 * G0.y : Hub ? 0.15 : 0.42 * sqrt(lerp(0.02, 1, Random(S))));		// it leaves narrow, and widens (Fan)
 	// Fuehrer and Roemisch: 1.59 n D sqrt(Kt) behind a propeller that holds a boat fast; the boat's own way takes from it
 	const float Jet = max(0.357 * Rps - 1.1 * Speed, 0.45) * (1.12 - 0.35 * R / 0.19), Swirl = 0.22 * Jet, Fan = Tip ? 0 : 0.33 * Jet;
-	Out.At = float4(dot(BoatAt - TrailAt, TrailAhead) + SM_BOAT_SHAFT.x - 0.05 - Jet * Since, R * cos(A), SM_BOAT_SHAFT.y + R * sin(A) + Ride[0].x + SM_BOAT_SHAFT.x * Ride[0].z, 1e-3 + Since);
-	Out.Going = float4(-Jet, (Fan * cos(A) - Swirl * sin(A)) * R / 0.19, (Fan * sin(A) + Swirl * cos(A)) * R / 0.19 - 0.13 * Jet, 0);
-	Out.Going.xyz += (Tip ? 0.01 : 0.03) * Jet * float3(G0.y, G1) + 0.10 * Jet * JetGust;
+	Out.At = float4(dot(BoatAt - TrailAt, TrailAhead) + SM_BOAT_SHAFT.x - 0.05 - Jet * Since, R * cos(A), SM_BOAT_SHAFT.y + R * sin(A), 1e-3 + Since);		// its height is against the water it hangs in: Lift
+	Out.Going = float4(-Jet, (Fan * cos(A) - Swirl * sin(A)) * R / 0.19, (Fan * sin(A) + Swirl * cos(A)) * R / 0.19 - (0.13 + Ride[0].z) * Jet, 0);		// along the shaft
+	Out.Going.xyz += (Tip ? 0.01 : 0.03) * Jet * float3(G0.y, G1) + 0.03 * Jet * JetGust;
 	const float K = Random(S);
 	// clumps, 20 and 50 cm apart in the jet: the eddies draw them out into the folds one sees. They form on the way (Lump): at the blades it is solid
 	const float Clump = Tip ? 0.5 : max(1 + 0.7 * sin(0.61 * Then + A) + 0.8 * sin(1.37 * Then - 2 * A), 0.05);
 	// lumps of a metre or three last long or go soon: the trail opens unevenly
-	const float Lasts = clamp(0.5 + 0.30 * sin(0.23 * Then) + 0.24 * sin(0.07 * Then + 1) + 0.16 * sin(0.61 * Then + A + 1) + 0.06 * G1.y, 0, 0.98);
+	const float Lasts = clamp(0.5 + 0.30 * sin(0.15 * Then) + 0.24 * sin(0.045 * Then + 1) + 0.16 * sin(0.45 * Then + A + 1) + 0.06 * G1.y, 0, 0.98);
 	Out.Kind = float4((Tip || K < 0.52 ? 0 : K < 0.80 ? 1 : K < 0.93 ? 2 : 3) + Lasts, (0.5 + Random(S)) * Clump, Jet * Since, Random(S) * (Tip ? 0.08 : 1));
 	if (Out.Kind.x >= 3)
 	{
@@ -446,22 +503,23 @@ void ParcelsCS(uint Id : SV_DispatchThreadID)
 	const uint Kind = uint(P.Kind.x);
 	P.At.w += Dt;
 	const float Age = P.At.w;
-	// a jet's speed falls as one over how far it has come
+	// a jet keeps its speed for some metres' start, and then it falls as one over how far it has come
 	float V = length(P.Going.xyz) + 1e-6;
-	const float Slow = 1 / sqrt(1 + 2 * V * V * Dt / JET_SLOWS);
+	const float Slow = P.Kind.z > JET_CORE ? P.Kind.z / (P.Kind.z + V * Dt) : 1;
 	P.Going.xyz *= Slow;
 	V *= Slow;
 	// its eddies are about as wide as it is, and go along with it at half its speed; the small ones have less in them, and die first
-	const float Size = min(0.10 + 0.155 * JET_SLOWS / max(V, 0.05), 0.9);
+	const float Size = min(0.10 + 0.155 * (P.Kind.z + 0.75), 0.9);
+	const float Fold = saturate((P.Kind.z - 1.5) / 2.5);		// near the blades no eddy is wider than the jet, for those would bend it as a whole; further on big ones fold it
 	float3 Eddy = 0;
 	float All = 1e-6;
 	for (uint M = 0; M < WASH_MODES; ++M)
 	{
-		const float Q = EddyWay[M].w * Size * 0.45, W = Q * Q / (1 + Q * Q) * pow(Q, -0.45);
+		const float Q = EddyWay[M].w * Size * 0.45, Q2 = lerp(Q * Q * Q * Q, Q * Q, Fold), W = Q2 / (1 + Q2) * pow(Q, -0.45);
 		All += W * W;
 		Eddy += EddyWay[M].xyz * (W * sin(dot(EddyWave[M].xyz, P.At.xyz + float3(0.55 * P.Kind.z, 0, 0)) + EddyWave[M].w));
 	}
-	Eddy *= (1.00 * V + 0.025) * min(0.12 + P.Kind.z / 0.55, 1) * 1.41 / sqrt(All);		// they grow along the jet, as its rim tears: it leaves the blades as a cone
+	Eddy *= (1.00 * V + 0.025) * min(0.12 + P.Kind.z / 1.2, 1) * 1.41 / sqrt(All);		// they grow along the jet, as its rim tears: it leaves the blades as a cone
 	const float3 Way = P.Going.xyz + Eddy;
 	P.At.xyz += (Way + float3(0, 0, Rise[Kind] * min(Age / 0.5, 1))) * Dt;
 	P.Kind.z -= P.Going.x * Dt;
@@ -482,7 +540,7 @@ void ParcelsCS(uint Id : SV_DispatchThreadID)
 	{
 		return;
 	}
-	const float Own = P.Kind.w;
+	const float Own = P.Kind.w, Stands = P.At.z + Lift(P.At.xyz);
 	// from fine shreds to rolls, many small ones and few big; and nothing is white at the blades: each comes up over a stretch of its own
 	const float Size1 = 0.4 * pow(6, pow(Own, 1.8)), Wide = (Kind == 3 ? 0.008 : (0.018 + 0.015 * sqrt(Age)) * Size1 * (Own < 0.08 ? 1.7 : 1));
 	const float Up = smoothstep(0, Own < 0.08 ? 0.20 : 0.22 + 0.55 * frac(Own * 131.7), P.Kind.z);
@@ -497,7 +555,7 @@ void ParcelsCS(uint Id : SV_DispatchThreadID)
 		const float Here = Amount * (Kind == 3 ? 1 : 0.08 * (0.5 + Dice) * pow(Size1, -1.2)) * (1 - 0.22 * Slice) * WASH_FIXED / (3 * 0.25 * WASH_PIXEL * WASH_PIXEL);
 		for (int M = 0; M < 3; ++M)
 		{
-			const float2 X = float2(P.At.x - Way.x * M * 0.0042 - SM_WASH_FROM.x, SM_WASH_FROM.y - P.At.z + Way.z * M * 0.0042) / (0.5 * WASH_PIXEL) - 0.5, F = X - floor(X);
+			const float2 X = float2(P.At.x - Way.x * M * 0.0042 - SM_WASH_FROM.x, SM_WASH_FROM.y - Stands + Way.z * M * 0.0042) / (0.5 * WASH_PIXEL) - 0.5, F = X - floor(X);
 			for (int J = 0; J < 4; ++J)
 			{
 				const int2 O = int2(J & 1, J >> 1), T = int2(floor(X)) + O;
@@ -514,7 +572,7 @@ void ParcelsCS(uint Id : SV_DispatchThreadID)
 		return;
 	}
 	const float Pixel = WASH_PIXEL * float(1u << Level);
-	const float2 X = float2(P.At.x - SM_WASH_FROM.x, SM_WASH_FROM.y - P.At.z) / Pixel - 0.5, F = X - floor(X);
+	const float2 X = float2(P.At.x - SM_WASH_FROM.x, SM_WASH_FROM.y - Stands) / Pixel - 0.5, F = X - floor(X);
 	const int2 C = int2(floor(X)), Size2 = WashSize >> Level, Corner = WashCorner[Level] + int2(0, WASH_ROWS * Slice);
 	Amount *= WASH_FIXED / (Pixel * Pixel);
 	for (int J = 0; J < 4; ++J)

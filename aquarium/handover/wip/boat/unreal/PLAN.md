@@ -40,7 +40,7 @@ What is proven and what is not: "Checked so far".
 - Its tests: see `RESUME.md`.
 - 256 points at 30 steps a second against the approved 384 at 60: same wake (correlation 0.98 to 0.99), slopes about 10% gentler, the ride the same to 2 mm.
 
-**Drawn on the P4000 in AquariumBoat, 24 Dec 20:00**: a whole visit as a clip, the reef without a boat old beside new, the cost: `../RESUME.md`. The left window has not been drawn.
+**Drawn on the P4000 in AquariumBoat, 24 Dec 20:00**: a whole visit as a clip, the reef without a boat old beside new, the cost: `../RESUME.md`. 
 
 ## What it should cost (estimates; measured on the P4000 on 24 Dec, 20:20: see `../RESUME.md`)
 | | GPU, RTX 4060 | Memory |

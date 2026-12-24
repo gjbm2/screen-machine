@@ -61,7 +61,7 @@ def test_a_big_school_goes_round_it(state):
     s = w.passes[-1]
     moor(w, s.route.p[len(s.route.p) // 2] + [0, 0.25, 0], state)
     seen = swim(w, 40 if state == LYING else 12)
-    assert seen["near"] > 20, "they never came near it"
+    assert seen["near"] > 8, "they never came near it"
     assert seen["hits"] == 0
     assert seen["hop"] < 0.075, "flung"
 

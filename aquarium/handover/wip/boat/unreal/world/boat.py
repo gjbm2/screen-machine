@@ -19,7 +19,7 @@ LENGTH_M, KEEL_M, BEAM_M = 5.6, 0.62, 0.95          # the beam is half of it
 ROOM_M, TOUCH_M, PRESS_M_S = 0.35, 0.03, 1.3          # the water it wants about it; the least to the wood; how hard it presses a fish off
 DEPTH_M = (6.0, 6.6)                # behind the glass: at 8 m the water has taken all but a quarter of its contrast
 STAYS_S = (150.0, 420.0)
-RPS_MOST = 9.0                      # the propeller's; the record's amp is the share of it
+RPS_MOST = 12.0                     # the propeller's; the record's amp is the share of it
 WAY_M_S, HEAD = 1.8, math.radians(84)          # its speed when it has got going; its course, a little into the scene
 AWAY, COMING, LYING, LEAVING = range(4)
 
@@ -85,7 +85,7 @@ class Boat:
         else:
             self.on += dt
             up = lambda a, b: min(max((self.on - a) / b, 0.0), 1.0)
-            self.rps = 4.0 * up(0, 1.0) + 5.0 * up(1.5, 4.0)
+            self.rps = 8.0 * up(0, 0.6) + 4.0 * up(0.6, 1.6)             # it draws hardest while the boat still stands
             self.v += (WAY_M_S * up(1.0, 3.0) - self.v) * dt / 2.6
             if self.pos[0] * self.side > 0 and abs(self.pos[0]) > self._edge(w, float(self.pos[2]), self.side):
                 self.state, self.rps = AWAY, 0.0

@@ -1,4 +1,5 @@
-"""One visit of the boat as the service would send it, for engine.py. python engine_record.py SCENE OUT.pkl [none]     (SCENE holds boat.json; none: 40 s without a boat)
+"""One visit of the boat as the service would send it, for engine.py. python engine_record.py SCENE OUT.pkl [none | right]     (SCENE holds boat.json; none: 40 s without a boat;
+right: it stops in the right window (devtest-r), not in the left one)
 Kept: 4 s of it lying there, its start and its way out, 14 s after it is gone. The long glide in is left out."""
 import sys,pickle
 from pathlib import Path
@@ -16,6 +17,8 @@ if __name__=='__main__':
         for i in range(2400): w.step(); msgs.append(w.message(i,0.0,1))
     else:
         assert w.event('boat'),'it may not come'
+        print('stops at x %.2f, to the side %d'%(b.stop,b.side))
+        while 'right' in sys.argv and not (4.5<b.stop<7.5): b.state=0; assert b.call(w)
         while b.state!=2: w.step()
         for i in range(120): w.step()
         b.until=w.t+6; n=0; gone=None; track=[]
