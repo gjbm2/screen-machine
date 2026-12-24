@@ -32,8 +32,11 @@ running out to a bright rim, a hair-like fringe, dim blue ghosts further back, s
 
 **In the dropdown as "Aquarium, glowing jellyfish"** (preset `aquarium-jellies`), published in Live_a by the reef's lead. Tried for a minute on both Lab screens: 60 fps, opened from the reef in 10 s, a step of the world 2.9 ms middling and about 7 ms the hundredth. Record 0233b42fb, menu entry bfc580342, rounder arms bf07473d1. The first good still: `~/.local/share/screen-machine-jellies/look/unreal_first.png`.
 
+**The blur (owner, 24 Dec 20:3x: "weirdlty blurry"), fixed and live 21:08 (e8b37a7c9).** With two screens the picture was drawn at 1280x720 and stretched, and the engine's smoothing over several frames (TSR) made fog of see-through layers that move apart. `lines: 1440` and `render: {r.AntiAliasingMethod: 1}` in `aquarium/exhibits/jellies.yaml`: all of it is drawn, and smoothed within each frame. Two windows: 60 fps, 6.0-7.3 ms of the desktop card (the reef right after: 14.7), one run. Judge sharpness in frames of the live stream in motion, never in a still: a still gives the smoothing time to settle.
+
 To do:
-- At the opening the water goes from the level's blue to the drift's present colour in some 15 s: the first tint a new engine is told should be there at once (`glow.py`).
+- (Seen before 21:00: at the opening the water went from the level's blue to the drift's colour in some 15 s. Not there in the run after the blur's fix; the service sends the first tint at once.)
+- Dots along the arms' folds, which the sharper picture shows: a fold squeezes the torn strips to less than a pixel. A test with sheets and loose threads apart (`jellies_still --steps level --vector Arm=...`) says it is the sheet, not the threads. Being fixed in `jellies_light.hlsl`.
 - Some pinched folds in the arms close up.
 - Tank size 3 (one merged tank, 64 animals) has never been tried; the settings have not been moved on a real screen.
 - A moving clip as one review card, once the owner has had a look.
