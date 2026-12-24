@@ -55,6 +55,19 @@ A view that gets there early goes on to the rest of its brief. A view that does 
 | Shared files | `brain.py`, `sim.py`, `runner.py`, `aq_materials.py`, `aq_level.py` were refitted again and again | **A view only adds files.** It never edits a shared one: it asks the owner of that file |
 | The plug-in | 18.6 minutes from nothing; the record's layout is where scenes collide | One build for the day. Say what your animals need of it by 11:00 (below) |
 
+**The machine's rules for the runs (reef's lead, 24 Dec, 03:30; load 48 to 66, 1.6 GB of memory free):**
+- **Every processor job goes through `aquarium/tools/builder_cpu.sh <command>`** (the big tank's, 23ec6cd84): one job, one slot, one thread; four slots for all the views together. It waits for a slot and never runs outside one.
+  The keeper's governor also holds everything its builders start to cores 16-19 at idle priority, until the lead says 14-19 (when no aquarium is on a screen and the reef's builders are done: then six).
+- **Run 2 starts when both have held for 5 minutes:** the 1-minute load under 24, and 8 GB or more of memory available. Each job under 1.5 GB. The keeper pauses its jobs if available memory falls under 3 GB, or the live aquarium falls under 35 frames a second.
+- **Never stop the live aquarium to make room:** it unloads itself 10 minutes after its last viewer.
+- **Run 3, until the lead's job runner exists:** take `/tmp/aquarium-views.lock` first, then `/tmp/aquarium-unreal.lock` (`flock -w 900`; on a timeout go back to offline work), so only one view ever waits beside the reef and the big tank.
+  One hold is 5 minutes at most. Offline first: dxc on every shader, a dry run of the level module. Only `Content/Aquarium/<View>/` and the view's own level; never save the reef's map, its materials or the shared collection;
+  leave the session with the reef's level open; never stop or restart it (tell the lead if it is down). Skip the turn while north-screen is live. Only the lead publishes, by named files: the keeper gives it each view's list.
+- **The plug-in list for the lead:** one list, with bytes an instance and the number of instances for each view. The build must not cost the reef a frame (about 46 a second now).
+
+**How animals move (owner to the big tank, 24 Dec, for all animals if the cost allows):** "sharks do not 'translate' -- they ONLY propel from body movements / sail effects and currents." An animal's own shape pushes on the water and the sum moves it;
+no animal follows a path. The start of that is `aquarium/service/world/swim.py` (a few hours old and still changing: the keeper asks the big tank session before a view depends on it). Do not copy `bigtank_*_behave.py`.
+
 **A second Unreal session** on the RTX 4060 would double the first row. The card has room. Windows' memory has too, without restarting WSL (measured 24 Dec, 00:20: WSL's reserve fell from 32.8 to 23.2 GB
 in three minutes, with nothing stopped). The lead runs this just before starting the second session, and nobody else without asking the lead (a running Unreal job re-reads its files afterwards); the hand-back lags a minute or two, and a second compaction helps:
 `wsl.exe -u root -- sh -c 'sync; echo 3 > /proc/sys/vm/drop_caches; echo 1 > /proc/sys/vm/compact_memory'`
