@@ -13,7 +13,7 @@ def test_the_repo_s_own_records():
     assert reef == config._REEF                                     # the built-in one, used if the file is lost, says the same
     assert reef.events == EVENTS and reef.scale == views.SCALE and reef.day == "day.yaml" and reef.eye_back is None
     assert tank.world == "aquarium.service.world.bigtank:World" and tank.events == bigtank.EVENTS and tank.scale == 1.0 and tank.day is None
-    assert (tank.eye_back, tank.eye_drop) == bigtank.eye()
+    assert (tank.eye_back, tank.eye_drop, tank.eye_strength) == (1.5, 0.065, 0.0)         # somebody just in front of each screen, not the room's one eye
     for e in found.values():                                         # every world and cast named is there to import
         for ref in (e.world, e.cast):
             module, name = ref.split(":")
