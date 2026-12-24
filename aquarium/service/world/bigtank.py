@@ -43,16 +43,25 @@ def _on_ring(ring, scale, angle, sense, level):
     return (cx + a * np.cos(angle), level, cz + b * np.sin(angle)), np.arctan2(-sense * a * np.sin(angle), -sense * b * np.cos(angle))
 
 
+def _own_body(tank, make) -> bool:
+    """Does this kind move only by its own body here? The tank's "propel": "body" (every kind that can) or kinds by name ("shark", "shark,manta")."""
+    p = str(tank.get("propel") or "")
+    return p == "body" or make in p.split(",")
+
+
 def _manta(s, k, angle, tank, seed):
     from aquarium.tools import bigtank_behave as B
     pos, yaw = _on_ring(B.RING, 1.0, angle, s["sense"][k], s["level"][k])
+    if _own_body(tank, "manta"):                                 # it moves only by its own wings (aquarium/tools/bigtank_manta_swim.py)
+        from aquarium.tools import bigtank_manta_swim as MS
+        return MS.SwimManta(pos, yaw, s["length"][k] * 1.89, s["sense"][k], s["level"][k], s["speed"][k], s["variants"][s["variant"][k]])
     return B.Manta(pos, yaw, s["length"][k] * 1.89, s["sense"][k], s["level"][k], s["speed"][k], s["variants"][s["variant"][k]])
 
 
 def _shark(s, k, angle, tank, seed):
     from aquarium.tools import bigtank_shark_behave as B
     pos, yaw = _on_ring(B.RING, s["ring"][k], angle, s["sense"][k], s["level"][k])
-    if tank.get("propel") == "body":                             # it moves only by its own body (aquarium/service/world/swim.py)
+    if _own_body(tank, "shark"):                                 # it moves only by its own body (aquarium/service/world/swim.py)
         from aquarium.tools import bigtank_shark_swim as SS
         pos, yaw = _on_ring(SS.LAPS[s["variants"][s["variant"][k]]], s["ring"][k], angle, s["sense"][k], s["level"][k])
         return SS.SwimShark(pos, yaw, s["variants"][s["variant"][k]], s["sense"][k], s["level"][k], s["ring"][k])
@@ -121,7 +130,7 @@ class World:
         self.cast = Cast(seed, scene)
         self.rng = np.random.default_rng([seed, 2])
         self.tank = dict(self.cast.tank)
-        if propel:                                                # "body": the animals that can, move only by their bodies. The scene file says; this is for the checks
+        if propel:                                                # "body" or kinds by name (_own_body). The scene file says; this is for the checks
             self.tank["propel"] = propel
         if "floor" not in self.tank:                              # the room's own floor, below the middle of the TVs
             from aquarium.tools import bigtank_tank

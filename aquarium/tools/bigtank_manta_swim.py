@@ -34,13 +34,20 @@ STRIPS = 8                                     # across each wing, beside the bo
 AXIS = .35                                     # of the chord: where stroke() twists a section about
 MASS_AT = (.5 - .177, .5 + .177)               # two pieces a strip whose spread gives a plate's added inertia in pitch
 FELT_AT, READ_AT = .5, .75
+HEFT_AT = .435                                 # of the chord: where a section's own mass centres (its volume's centre; the drawn mesh's is the same)
 SHARE = ((FELT_AT - MASS_AT[1]) / (MASS_AT[0] - MASS_AT[1]), (MASS_AT[0] - FELT_AT) / (MASS_AT[0] - MASS_AT[1]))      # of a force felt there, to the two pieces
 HEAVY = .02                                    # weight in water as a share of weight in air. GUESS: heavier than water, amount not found (big-tank-propulsion.md 5.3)
-METACENTRE = .02                               # body lengths: the buoyancy above the weight
+METACENTRE = .005                              # body lengths: the buoyancy above the weight. GUESS, and it decides how far it can roll: at .02 it stops near
+                                               # 45 degrees, at .005 it goes on to its side, as the animals in the film do (they also swim on their backs)
 STALL = np.radians(18)
-DRAG = .020          # at no lift, on the wing's area. A smooth body of this shape is about .012; .020 (mouth, gills, head fins, tail) puts the
-                     # speed that emerges on the measured beat-against-speed line (Fish 2016) at .6 lengths a second, and within 13% from .37 to .75
+DRAG = .020          # at no lift, on the wing's area: a smooth body of this shape is about .012, and the mouth, gills, head fins and tail add to it.
+                     # With it the animal goes 2.2 lengths a beat at every speed, which meets the measured line (Fish 2016: 0.189 + 0.223 x
+                     # lengths a second, a loose fit) at 0.8 lengths a second; at 0.5 it beats 0.23 Hz where the line says 0.30
 SIDE = .055          # sliding sideways, on the same area. GUESS: the side-on body (a lens .15 by 1 lengths) at .4, and the skin
+WEIGHED = (73.0, 2.30, 2.87)   # kg at metres across, and the power it grows by: three of 2.23 to 2.37 m weighed 71 to 75 kg, and an unborn one
+                               # of 1.33 m 15.1 kg (Marshall, Pierce & Bennett 2008, Zootaxa 1717: 24-30, east coast of southern Africa). So 157 kg
+                               # at 3.0 m. The drawn body's own volume gives 130 kg there (its disc is thinner than the animal's), and the strips'
+                               # sum, which leaves out the belly's barrel and the ridge, 119: the drawing shares the mass out, the scales say how much
 PLATE = .85                                    # a plate this short across has this much of the long plate's added mass
 _V = np.linspace(0, 1, 201)
 FOIL = float(np.mean(1.04 * np.maximum(_V, 0) ** .5 * np.maximum(1 - _V, 0) ** .95 / .447))      # a section's area over chord times THICK
@@ -113,13 +120,15 @@ class Wings:
         self.slope = 2 * np.pi * self.aspect / (self.aspect + 2) * taper
         L = self.L[:, None]
         self.area = chord * width * L ** 2                                             # (n, 2 ns) square metres
-        mass = W.RHO * density * FOIL * thick * chord * width * L ** 3
+        mass = W.RHO * FOIL * thick * chord * width * L ** 3
+        mass *= (density * WEIGHED[0] * (2 * M.HALF * self.L / WEIGHED[1]) ** WEIGHED[2] / mass.sum(1))[:, None]
         added = PLATE * W.RHO * np.pi / 4 * chord ** 2 * width * L ** 3
         self.mass = mass.sum(1)
         self.area_all = self.area.sum(1)
         self.chord = self.area_all / (2 * M.HALF * self.L)                             # the mean chord, metres
         p = pieces
-        p.mu[at] = np.repeat(mass / 2, 2, 1).ravel()
+        back = (HEFT_AT - MASS_AT[0]) / (MASS_AT[1] - MASS_AT[0])                       # the body's mass sits ahead of the middle of the chord; the water's does not
+        p.mu[at] = (mass[..., None] * np.array([1 - back, back])).reshape(n, -1).ravel()
         p.mn[at] = np.repeat(added / 2, 2, 1).ravel()
         self.phase, self.left, self.right, self.held = np.zeros(n), np.ones(n), np.ones(n), np.zeros(n)
         self.pitch_trim, self.roll_trim = np.zeros(n), np.zeros(n)
@@ -234,10 +243,11 @@ class WingMotor:
         self.fixed = np.full(f, np.nan)            # for the checks: a beat rate that is held whatever the speed
         self.u, self.fwd, self.trim, self.hold = np.zeros(f), None, np.zeros(f), np.zeros(f)
         self.slip, self.banked, self.level, self.lean, self.hands = np.zeros(f), np.zeros(f), np.zeros(f), np.zeros(f), None
-        self.push = np.zeros(f)
+        self.push, self.even1, self.even2 = np.zeros(f), np.zeros((f, 3)), np.zeros((f, 3))
         # gains (measured: aquarium/handover/wip/manta-swim/RESUME.md)
         self.k_roll, self.k_pitch, self.k_yaw, self.k_climb = (1.5, .3), (1.6, .5), (.5, 0.0), 1.2
-        self.roll_rate, self.lean_most, self.pull_most, self.yaw_gain = .35, .4, .45, .75
+        self.roll_rate, self.lean_most, self.pull_most, self.yaw_gain = .35, .45, .45, 1.0
+        self.mix, self.lean_bank = (1.33, .5), 1.75             # of a unit of roll twist: the sweep and the pull that go with it; radians of bank for a rad/s of turn
 
     def sense(self, swim: W.Swim, who, dt):
         R, xi = swim.R[who], swim.xi[who]
@@ -252,6 +262,10 @@ class WingMotor:
         self.slip += (np.einsum("fi,fi->f", xi[:, :3], R[:, :, 0]) - self.slip) * np.clip(4 * k[:, 0], 0, 1)     # to its own right, m/s
         rates = np.einsum("fji,fj->fi", R, xi[:, 3:])                                    # about the body's own right, up and tail
         self.rates = rates if getattr(self, "rates", None) is None else self.rates + (rates - self.rates) * np.clip(4 * k, 0, 1)
+        # for its nose, the same with the beat's own nod taken out (two halves of a beat): a reflex that chased the nod made it twice as big
+        half = np.clip(2 * k, 0, 1)
+        self.even1 += (rates - self.even1) * half
+        self.even2 += (self.even1 - self.even2) * half
 
     def act(self, dt):
         s = self.s
@@ -265,28 +279,30 @@ class WingMotor:
         self.hold = np.where(wish & (top | (self.hold > 0)), 1.0, np.where(wish, self.hold, 0.0))
         s.held += (self.hold - s.held) * np.clip(dt / .55, 0, 1)
         U = np.maximum(self.u, .3)
-        roll_rate, pitch_rate, yaw_rate = -self.rates[:, 2], self.rates[:, 0], -self.rates[:, 1]       # right wing down, nose up, nose right
+        roll_rate, pitch_rate, yaw_rate = -self.rates[:, 2], self.even2[:, 0], -self.rates[:, 1]       # right wing down, nose up, nose right
         looping = self.loop != 0
         slew = lambda now, to, rate: now + np.clip(to - now, -rate * dt, rate * dt)       # a wing cannot jump to a new shape
         sr, cr = np.sin(self.roll), np.cos(self.roll)
         lift = self.k_climb * (self.climb - self.pitch)
         # THE TURN IS MADE BY UNEQUAL WINGS, as the animal's is (Fish 2018: the outer wing sweeps 1.7 times the inner). Measured here
-        # (RESUME.md): it turns away from the wing that sweeps wider at about .75 rad/s for each unit of `lean`, and banks into the turn by itself
+        # (RESUME.md): it turns away from the wing that sweeps wider at about 1 rad/s for each unit of `lean`, and banks a little by itself
         yaw = np.where(looping, 0, -lift * sr + self.turn * cr)
-        lean = yaw / self.yaw_gain + self.k_yaw[0] * (yaw - yaw_rate) + self.k_yaw[1] * self.slip / U
-        # a bank asked for by itself: the wings twisted against each other. It is a weak control (the animal slides sideways until the roll is
-        # undone) and it yaws the wrong way, which the unequal sweep takes out. Without an ask the bank is left to come with the turn
-        asked = ~np.isnan(self.bank) & ~looping
-        self.banked = slew(self.banked, np.where(asked, np.nan_to_num(self.bank), self.roll), self.roll_rate)
-        twist = np.where(asked, np.clip(self.k_roll[0] * (self.banked - self.roll) - self.k_roll[1] * roll_rate, -self.twist_most, self.twist_most), 0.0)
-        twist = np.where(looping, np.clip(-self.k_roll[0] * self.level - self.k_roll[1] * roll_rate, -self.twist_most, self.twist_most), twist)   # over the top: wings level
+        # THE BANK IS MADE BY THREE THINGS TOGETHER (checks/combo.py): the wings twisted against each other, the wing on the high side sweeping
+        # wider, and a pull. Any one alone fails: the twist by itself slides the body sideways until the roll is undone and yaws it the wrong
+        # way; the wider sweep takes the yaw out, and the pull is what lets the roll stand. In that mix it rolls over and goes on straight
+        want = np.clip(self.lean_bank * self.turn + np.nan_to_num(self.bank), -self.bank_most, self.bank_most)
+        self.banked = slew(self.banked, np.where(looping, 0, want), self.roll_rate)
+        off = np.where(looping, -self.level, (self.banked - self.roll + np.pi) % (2 * np.pi) - np.pi)
+        twist = np.clip(self.k_roll[0] * off - self.k_roll[1] * roll_rate, -self.twist_most, self.twist_most)
         s.roll_trim = slew(s.roll_trim, twist, 1.0)
-        self.lean = slew(self.lean, np.clip(lean + s.roll_trim, -self.lean_most, self.lean_most), .5)
+        lean = yaw / self.yaw_gain + self.k_yaw[0] * (yaw - yaw_rate) + self.k_yaw[1] * self.slip / U + self.mix[0] * s.roll_trim
+        self.lean = slew(self.lean, np.clip(lean, -self.lean_most, self.lean_most), .5)
         s.left, s.right = 1 + self.lean, 1 - self.lean
         # the nose: its height is held by pitching, and once banked the turn is pulled round by pitching too
         ask = np.where(looping, self.loop, lift * cr + self.turn * sr)
         self.trim = np.clip(self.trim + self.k_pitch[1] * (ask - pitch_rate) * dt, -.3, .3)
-        s.pitch_trim = slew(s.pitch_trim, np.clip(self.k_pitch[0] * (ask - pitch_rate) + self.trim, -self.pull_most, self.pull_most), 1.5)
+        pull = self.k_pitch[0] * (ask - pitch_rate) + self.trim + self.mix[1] * np.abs(s.roll_trim)
+        s.pitch_trim = slew(s.pitch_trim, np.clip(pull, -self.pull_most, self.pull_most), 1.5)
         if self.hands is not None:
             self.hands(self)
         s.beat(self.hz * (1 - self.hold), dt)
@@ -301,3 +317,123 @@ def alone(metres=1.59, cruise=.78, n=1, **kw):
     X[:, 0] = 8.0 * np.arange(n)
     swim = W.Swim(p, X, np.tile(np.eye(3), (n, 1, 1)), sink=wings.mass * W.G * HEAVY, righting=wings.mass * W.G * METACENTRE * wings.L)
     return p, wings, swim, WingMotor(wings, cruise)
+
+
+# ------------------------------------------------------------------------------------------------------ in the tank
+
+from aquarium.tools import bigtank_behave as B                    # noqa: E402  (the behaviour: what a manta wants)
+
+TRIM_FULL = .5                                 # radians of pitch twist that fill the record's third slow value
+SWEEP_FULL = .3                                # how much wider one wing sweeps than the other at the record's full `bend` (the move shader's own .3)
+
+
+class SwimManta(B.Manta):
+    """A manta of the tank that moves only by its wings. Its behaviour (bigtank_behave.Manta.think) decides what it wants: a heading, a climb, a
+    roll towards the glass, a glide. Each step that becomes a turn, a speed, a climb and a bank for its motor; where it then is, is the water's
+    answer (Water.step). It cannot loop: asked to, it climbs as steeply as it can and then goes back to its laps."""
+
+    in_water = True
+    heave = 0.0                                    # the body heaves by itself now: nothing is added to where it is
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.A = B.turn(self.yaw, 0.0, 0.0)
+        self.want = (0.0, self.base, 0.0, 0.0, False)        # turn (rad/s, to its right), speed, climb (rad), bank beyond the turn's own, glide
+        self.urge, self.left, self.right, self.pitch_trim, self.roll_trim = np.zeros(3), 1.0, 1.0, 0.0, 0.0
+        self.up, self.top = 0.0, 0.0
+
+    def nudge(self, v):
+        """The world's last resort (two skins too near): a wish to go that way, not a push."""
+        self.urge = np.asarray(v, float)
+
+    def step(self, dt):
+        self.t += dt
+        self.since += dt
+        head, climb, roll, glide, loop = self.think()
+        if loop:                                                     # the climb up the glass: as steep as the body goes, for as long as there is water
+            self.up += dt
+            head, climb, roll, glide = self.yaw, 1.15, 0.0, False
+            if self.up > 8 or self.pos[1] > self.top - 1.1 * self.bl:
+                self.do, self.up = "lap", 0.0
+        else:
+            self.up = 0.0
+        # the nose goes ahead: never point it further towards the glass than there is water for it
+        most_in = np.arcsin(np.clip(.8 * (-self.pos[2] - .55 * self.bl - .14) / (.6 * self.bl), 0, 1))
+        if -np.cos(head) > np.sin(most_in):
+            head = (1 if np.sin(head) >= 0 else -1) * (np.pi / 2 + most_in)
+        turn = 1.1 * B.wrap(head - self.yaw) + .6 * float(self.urge @ self.A[:, 0])
+        self.want = (float(np.clip(turn, -.33, .33)), float(self.base), float(np.clip(climb + .15 * self.urge[1], -.5, 1.2)), float(roll), bool(glide))
+        self.urge = np.zeros(3)
+
+    def after(self):
+        """Once the water has answered: the tail lies along where its root has been."""
+        self.trail.append(self.pos + self.A[:, 2] * (B.ROOT_Z * self.bl))
+        if len(self.trail) > 420:
+            del self.trail[:60]
+        if len(self.trail) % 4 == 0:
+            self.tail_k = self._towed()
+
+    def record(self) -> dict:
+        """As Manta.record, with the two steering twists: `pect` carries the roll twist in radians as turns (so 0 is none, and the old motion's
+        records mean none), the third slow value the pitch twist, 1 = TRIM_FULL."""
+        return {"phase": self.phase, "amp": .5 * (self.left + self.right) / 1.3, "bend": np.clip(.5 * (self.left - self.right) / SWEEP_FULL, -1, 1),
+                "pamp": self.held, "pect": self.roll_trim % 1.0, "k": (self.tail_k[0], self.tail_k[1], float(np.clip(self.pitch_trim / TRIM_FULL, -1, 1)))}
+
+    def body(self, P):
+        lean = float(np.clip(.5 * (self.left - self.right), -SWEEP_FULL, SWEEP_FULL))      # as the record can say it, so films and Unreal agree
+        mid = .5 * (self.left + self.right)
+        Q = M.tail(M.stroke(P, self.phase, mid + lean, mid - lean, self.held, pitch_trim=self.pitch_trim, roll_trim=self.roll_trim), P, self.tail_k)
+        return Q * self.bl @ self.A.T + self.pos
+
+
+class Water:
+    """All the swimming mantas of a tank as one set of bodies, stepped together once a tick. The glass, the sand and the surface are what a wing
+    meets if the steering failed: a springy wall on each piece of it, never a move."""
+
+    GLASS, WALL, EDGE = -.10, 5.0, .05             # metres: where the glass begins to press; how stiff a wall is (rad/s); a wing's own half thickness
+
+    def __init__(self, mantas, tank, seed=0):
+        n, per = len(mantas), 4 * (STRIPS + 1)
+        self.mantas = mantas
+        self.p = W.Pieces(np.repeat(np.arange(n), per))
+        self.wings = Wings(self.p, slice(0, n * per), n, [m.bl for m in mantas])
+        self.wings.phase[:] = np.random.default_rng([seed, 11]).uniform(0, 1, n)
+        self.wings.shape()
+        self.swim = W.Swim(self.p, [m.pos for m in mantas], [m.A for m in mantas], sink=self.wings.mass * W.G * HEAVY,
+                           righting=self.wings.mass * W.G * METACENTRE * self.wings.L)
+        self.swim.start(np.array([-m.A[:, 2] * m.speed for m in mantas]))
+        self.motor = WingMotor(self.wings, [m.base for m in mantas])
+        self.who = np.arange(n)
+        felt = np.repeat(self.wings.mass + .25 * self.p.mn[: n * per].reshape(n, -1).sum(1), per)      # a wing meets a wall flat on: with much of its water
+        self.stiff, self.damp = felt * self.WALL ** 2 / 8, felt * 2 * self.WALL / 8      # ... and with about eight of its pieces
+        self.floor, self.surface = tank["floor"] + .06, tank["surface"] - .06
+        for m in mantas:
+            m.top = tank["surface"]
+        self.pressed = 0.0                         # for the checks: the hardest any wall pressed last step, newtons
+
+    def step(self, dt):
+        sw, p, mo, wg = self.swim, self.p, self.motor, self.wings
+        for j, m in enumerate(self.mantas):
+            mo.turn[j], mo.speed[j], mo.climb[j], mo.bank[j], mo.glide[j] = m.want
+        mo.sense(sw, self.who, dt)
+        mo.act(dt)
+        push = np.zeros((len(p.owner), 3))
+        wg.loads(sw, self.who, dt, push)
+        o = p.owner
+        at = sw.X[o] + np.einsum("eij,ej->ei", sw.R[o], p.r)
+        v = sw.xi[o, :3] + np.cross(sw.xi[o, 3:], at - sw.X[o])
+        wall = np.zeros_like(at)
+        for axis, way, past in ((2, -1.0, at[:, 2] + self.EDGE - self.GLASS), (1, 1.0, self.floor - (at[:, 1] - self.EDGE)), (1, -1.0, at[:, 1] + self.EDGE - self.surface)):
+            wall[:, axis] += way * np.where(past > 0, np.maximum(self.stiff * past - self.damp * way * v[:, axis], 0), 0)
+        self.pressed = float(np.abs(wall).max())
+        sw.step(dt, push=push + wall)
+        for j, m in enumerate(self.mantas):
+            m.pos, m.A = sw.X[j].copy(), sw.R[j].copy()
+            fwd = mo.fwd[j]                         # where it is heading, the beat's nod evened out: what it steers by
+            m.yaw, m.pitch, m.bank, m.w = float(np.arctan2(fwd[0], -fwd[2])), float(mo.pitch[j]), float(mo.roll[j]), float(-mo.even2[j, 1])
+            m.speed, m.phase, m.held, m.hold = float(max(mo.u[j], .05)), float(wg.phase[j]), float(wg.held[j]), float(mo.hold[j])
+            m.left, m.right, m.pitch_trim, m.roll_trim = float(wg.left[j]), float(wg.right[j]), float(wg.pitch_trim[j]), float(wg.roll_trim[j])
+            m.after()
+
+
+SwimManta.Water = Water

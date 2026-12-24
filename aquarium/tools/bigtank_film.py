@@ -291,7 +291,7 @@ def main():
     pane = panes[rest[0]]
     if kind == "world":
         events = [(float(e.split("@")[1]), e.split("@")[0]) for e in rest[4:] if "@" in e]
-        return world(path, pane, floor, int(rest[1]), float(rest[2]), float(rest[3]), events, "only" in rest[4:], panes, propel="body" if "body" in rest[4:] else None)
+        return world(path, pane, floor, int(rest[1]), float(rest[2]), float(rest[3]), events, "only" in rest[4:], panes, propel=next((a.split("=")[-1] for a in rest[4:] if a == "body" or a.startswith("body=")), None))
     first, last = (int(FPS * float(x)) for x in (rest[1:3] if len(rest) > 2 else (0, 40)))
     mantas, skins = B.cast([p["mid"][0] for p in panes.values()]), {}
     film = Film(path) if path.endswith(".mp4") else None
