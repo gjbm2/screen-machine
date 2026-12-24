@@ -153,9 +153,8 @@ class World:
         return True
 
     def _spot(self, s: dict) -> float:
-        """Where along the glass it goes: anywhere, but a kind may be drawn to the windows, where the people are (`window_pull`, 0 to 1)."""
-        if self.rng.uniform() < s["act"].get("window_pull", 0.0):
-            return float(self.rng.choice(self.windows) + self.rng.normal(0, .5))
+        """Where along the glass it goes: anywhere. It does not know where the TVs are (owner, 24 Dec: a zoo does not get to control its animals;
+        if the windows are empty too long, the tank needs more life in it)."""
         return float(self.rng.uniform(*self.tank["glass"]))
 
     def _way_clear(self, i: int, do: str) -> bool:

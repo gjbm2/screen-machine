@@ -14,6 +14,8 @@ want to stage things. The point is to configure and parametise a system and have
 - Each animal acts as its kind acts: its own habits, urges and reactions to what is near it. No director, no schedule, no turns, no "one at a time".
 - What a viewer sees (who comes to the glass, how often two meet) follows from the numbers in the scene's file. If it is too rare, change the numbers
   (an urge a little more frequent than in nature is allowed), never the outcome.
+- **If the TVs are empty too long, add more life to the tank** (owner, 24 Dec: "it's what zoos do. They don't get to control the animals"). Stocking is
+  the lever: more animals, another species. No animal knows where the TVs are, and none is drawn to them.
 - Judge it by measuring: run the world and count what each TV would have seen. The big tank's is `aquarium/tools/bigtank_encounters.py`.
 - Rules that keep bodies out of each other, the glass and the sand are physics, not staging: they stay, and they act where the animals are.
 

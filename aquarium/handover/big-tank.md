@@ -46,7 +46,8 @@ The wing's lag along the span (`LAG` = 0.25 of a beat) is by eye. The paper's mo
 - **Nothing is staged** (owner, 23 Dec; `docs/AQUARIUM_NEW_SCENE.md`, top). There is no programme and no turns. Each animal has its own habits (which way round
   it goes, where its rounds lie, how wide, at what height: `wander` in the scene file lets them drift) and its own urges on its own clock (`act`: a manta's sweep,
   banked turn or climb at the glass; a shark's pass; the turtle's visit, breath and rest). When an urge comes it looks whether its way is clear and goes; several
-  may be at the glass at once. Where along the glass is anywhere, except that a kind may be drawn to the windows (`window_pull`). A first version had a programme
+  may be at the glass at once. Where along the glass is anywhere: no animal knows where the TVs are. If the TVs are empty too long, the answer is more life in
+  the tank (owner, 24 Dec: "it's what zoos do. They don't get to control the animals"): raise a `count` or add a species. A first version had a programme
   that sent one at a time, moved the others back and made all circulate one way: the owner rejected it ("a story about creatures taking turns").
 - What a TV would have seen is measured, not arranged: `aquarium/tools/bigtank_cpu.sh --sim python -m aquarium.tools.bigtank_encounters [minutes] [seed] [--touch]`.
   First run (6 minutes, seed 1): something in the picture 96-97% of the time, something close 20-28%, two or more 77-81%, longest empty 4-8 s. Tune the scene
