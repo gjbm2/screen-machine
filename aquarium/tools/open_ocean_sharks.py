@@ -72,12 +72,12 @@ def _look(pos, yaw, climb, speed, most, whim, last, fish, others, keen, near, of
 class Shark(S.SwimShark):
     ahead = None                              # its look at the way ahead is `_look`: open water, no bed, no set
 
-    def begin(self, rng, band, water):
-        self.rng, self.band, self.water = rng, band, np.asarray(water, float)
-        self.hunger, self.grows, self.rush, self.spends, self.rushes = float(rng.uniform(0, .9)), 1 / rng.uniform(*HUNGRY_S), 0.0, 0.0, 0
+    def begin(self, rng, band, water, hungry, content):
+        self.rng, self.band, self.water, self.hungry = rng, band, np.asarray(water, float), hungry
+        self.hunger, self.grows, self.rush, self.spends, self.rushes = float(rng.uniform(0, .9)), 1 / rng.uniform(*hungry), 0.0, 0.0, 0
         self.level, self.level_until = rng.uniform(*band), rng.uniform(10, 60)
         self.whim, self.fish, self.others = 0.0, np.zeros((0, 3)), np.zeros((0, 5))
-        self.smell, self.near, self.off = 0.0, CONTENT[0] * rng.uniform(.8, 1.5), CONTENT[1] * rng.uniform(.7, 1.3)
+        self.smell, self.near, self.off = 0.0, content[0] * rng.uniform(.8, 1.5), content[1] * rng.uniform(.7, 1.3)
 
     def think(self, others=()):
         dt = 1 / 60
@@ -88,7 +88,7 @@ class Shark(S.SwimShark):
         if self.rush:                                                 # it is at it, and that spends it
             self.hunger -= dt * self.spends
             if self.hunger <= 0:
-                self.hunger, self.rush, self.grows = 0.0, 0.0, 1 / self.rng.uniform(*HUNGRY_S)
+                self.hunger, self.rush, self.grows = 0.0, 0.0, 1 / self.rng.uniform(*self.hungry)
         else:
             self.hunger = min(self.hunger + dt * self.grows * (1 + .5 * self.smell), 1.2)
             if self.hunger > 1 and self.smell > .35:
@@ -114,7 +114,8 @@ class Shark(S.SwimShark):
 
 
 class Sharks:
-    def __init__(self, n=3, rng=0, surface=2.2, water=(-9, 9, -15, -3.6), depth=(1.0, 5.2), seed=0):
+    def __init__(self, n=3, rng=0, surface=2.2, water=(-9, 9, -15, -3.6), depth=(1.0, 5.2), seed=0, hungry=None, content=None):
+        """hungry: s from fed to hungry; content: m from the nearest fish between which a shark that is not hungry is content (None: HUNGRY_S, CONTENT)."""
         rng = np.random.default_rng(rng)
         mid = np.array([(water[0] + water[1]) / 2, 0, (water[2] + water[3]) / 2])
         self.all = []
@@ -123,7 +124,7 @@ class Sharks:
             at = mid + [1.1 * (water[1] - mid[0]) * math.sin(a), surface - rng.uniform(*depth), 1.0 * (water[3] - mid[2]) * math.cos(a)]
             at[2] = min(at[2], -3.0)
             s = Shark(at, float(rng.uniform(0, 2 * math.pi)), WHALER, sense=float(rng.choice([-1, 1])))
-            s.begin(np.random.default_rng([seed, k, 5]), (surface - depth[1], surface - depth[0]), water)
+            s.begin(np.random.default_rng([seed, k, 5]), (surface - depth[1], surface - depth[0]), water, hungry or HUNGRY_S, content or CONTENT)
             self.all.append(s)
         self.water = S.Water(self.all, {"floor": -1e3, "surface": surface, "room": {"x": (-1e3, 1e3), "z": -1e3}}, seed)
         self.girth = F.KINDS[WHALER].metres * .10

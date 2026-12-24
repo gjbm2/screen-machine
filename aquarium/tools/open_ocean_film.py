@@ -51,14 +51,14 @@ def tape(path, seconds=10.0, warm=60.0, count=8000, sharks=3, seed=1, fps=15, ro
                 hunt.step(1 / 60, school)
             school.step(1 / 60, hunt.hunters() if hunt else None)
     every = 60 // fps
-    keep = {k: [] for k in ("p", "h", "roll", "phase", "bend", "amp", "X", "A", "beat")}
+    keep = {k: [] for k in ("p", "h", "roll", "phase", "bend", "amp", "place", "X", "A", "beat")}
     begun = time.time()
     for n in range(int(warm * 60) + int(seconds * 60)):
         step()
         m = n - int(warm * 60)
         if m < 0 or m % every:
             continue
-        for k in ("p", "h", "roll", "phase", "bend", "amp"):
+        for k in ("p", "h", "roll", "phase", "bend", "amp", "place"):
             keep[k].append(getattr(school, k).astype(np.float32).copy())
         if hunt:
             keep["X"].append([s.pos for s in hunt.all])
@@ -269,6 +269,17 @@ def _side(p, ax, eye, seed, shade, sea, height, glass):
     return np.asarray(sea.skin(V, np.maximum(far - glass, 0), up, side, sk, seed, shade, O.to_unreal(p)), float)
 
 
+def twice(tp):
+    """A tape with a second fish in the free place beside each: its nose and speed, a beat and a hair's difference of roll of its own."""
+    n, own = len(tp["L"]), np.random.default_rng(3)
+    more = {k: np.concatenate([tp[k], tp[k]], 1) for k in ("h", "bend", "amp")}
+    more["p"] = np.concatenate([tp["p"], tp["p"] + tp["place"]], 1)
+    more["roll"] = np.concatenate([tp["roll"], tp["roll"] + own.normal(0, .05, n).astype(np.float32)], 1)
+    more["phase"] = np.concatenate([tp["phase"], tp["phase"] + own.random(n).astype(np.float32)], 1)
+    more["L"] = np.concatenate([tp["L"], tp["L"] * own.uniform(.93, 1.03, n).astype(np.float32)])
+    return {**tp, **more}
+
+
 def picture(tp, n, pane, light=None, shark=None, water=None):
     light = light or O.Light()
     t = n / float(tp["fps"])
@@ -420,6 +431,7 @@ def main(argv=None):
     a.add_argument("--screen", default="south-screen")
     a.add_argument("--size", type=int, nargs=2, default=(640, 360))
     a.add_argument("--row", default="{}")
+    a.add_argument("--times", type=int, default=1, help="2: a second fish in the free place beside each, as Unreal may draw them")
     a.add_argument("--water", default="", help="a view's own water: open-ocean")
     a.add_argument("--scene", default="", help="own: the tape is of the scene's own world; or a scene file")
     a.add_argument("--eye", type=float, nargs="+", default=(), help="m back from the glass, m below its middle, how far aside it follows the room (0..1); without it the room's eye")
@@ -430,6 +442,8 @@ def main(argv=None):
         return tape(q.files[0], q.seconds, q.warm, q.count, q.sharks, q.seed, q.fps, json.loads(q.row), scene=q.scene)
     with np.load(q.files[0]) as f:
         tp = {k: f[k] for k in f.files}
+    if q.times == 2:
+        tp = twice(tp)
     screens = ("south-screen", "north-screen") if q.screen == "both" else (q.screen,)
     fps, total = int(tp["fps"]), len(tp["p"])
     begun = time.time()

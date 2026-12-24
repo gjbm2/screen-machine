@@ -7,20 +7,20 @@ from aquarium.tools import encounters as E, open_ocean_sharks as SH
 import trial
 D=os.path.dirname(os.path.abspath(__file__))
 mark=hashlib.sha1(b"".join(open(f,'rb').read() for f in (O.__file__,M.__file__,SH.__file__,'aquarium/scene/open-ocean.json'))).hexdigest()[:8]
-EY={"%g/%g/%g"%e:PN.panes(scale=1.0,eye_back=e[0],eye_drop=e[1],strength=e[2]) for e in ((1.1,.3,.5),(1.1,.3,.2),(1.1,.3,0.),(1.4,.4,.2))}
+EY={"%g/%g/%g"%e:PN.panes(scale=1.0,eye_back=e[0],eye_drop=e[1],strength=e[2]) for e in ((1.1,.3,.2),(1.1,.3,.12),(1.1,.3,0.))}
 def frame(w):
-    s=w.school; q={k:getattr(s,k).astype(np.float32).copy() for k in ("p","h","roll","phase","bend","amp")}
+    s=w.school; q={k:getattr(s,k).astype(np.float32).copy() for k in ("p","h","roll","phase","bend","amp","place")}
     q["X"]=np.array([a.pos for a in w.sharks.all]); q["A"]=np.array([a.A for a in w.sharks.all]); q["beat"]=np.array([(a.phase,a.amp,a.bend) for a in w.sharks.all]); return q
 def save(w,buf,name):
     np.savez(f"{D}/{name}.npz",L=w.school.L,fps=10,surface=2.2,**{k:np.asarray([b[k] for b in buf],np.float32) for k in buf[0]})
 for seed in map(int,sys.argv[1].split(",")):
-    f=f"{D}/kept_{mark}_{seed}.pkl"; t0=time.time()
+    f=f"{D}/kept_{mark}_{seed}.pkl"; t0=time.process_time()
     if os.path.exists(f): w,R=pickle.load(open(f,"rb"))
     else:
         w=O.World(None,seed); R={"st":[],"see":{k:[] for k in EY},"thr":[],"near":[],"mid":[],"tapes":{}}
         while w.t<40: w.step()
     s=w.school; ms=[]; buf=deque(maxlen=90); want=None; k=0
-    while time.time()-t0<float(sys.argv[2]):
+    while time.process_time()-t0<float(sys.argv[2]):
         a=time.thread_time(); w.step(); ms.append(time.thread_time()-a); k+=1
         if k%6==0:
             buf.append(frame(w))

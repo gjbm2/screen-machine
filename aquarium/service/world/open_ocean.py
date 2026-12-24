@@ -15,7 +15,7 @@ from aquarium.tools.open_ocean_sharks import Sharks
 
 VIEW = "open-ocean"
 EVENTS = base.events(VIEW)
-SHADE = 12                                      # ticks between two looks at how much light the fish above keep off each one
+SHADE = 24                                      # ticks between two looks at how much light the fish above keep off each one
 
 
 class Cast(base.Cast):
@@ -33,17 +33,20 @@ class World(base.World):
         s = self.cast.slots("shark")
         self.sharks = Sharks(s.stop - s.start, np.random.default_rng([self.seed, 8]), surface=w["surface"], water=self.school.row["water"],
                              seed=self.seed, **self.scene.get("sharks", {}))
-        self.shade = overhead(self.school.p, self.school.L).astype(np.float32)
+        self.sizes = self.school.L * self.scene["school"].get("drawn", 1) ** .5     # the light that a fish keeps off goes with its size squared; `drawn`: how many Unreal draws for each
+        self.shade = overhead(self.school.p, self.sizes).astype(np.float32)
         self.shaded = self.shade.copy()
+        self.about = self.school.middle[None]
         self._met = self._rushes = 0
 
     def live(self):
-        near = self.school.middle
         self.sharks.step(self.dt, self.school, self.water.at_time(self.t))
-        self.school.step(self.dt, self.sharks.hunters(), self.water.velocity(near[None], self.t)[0])
+        self.school.step(self.dt, self.sharks.hunters(), self.water.velocity(self.about, self.t)[0])
         if self.tick % SHADE == 0:
-            self.shade = overhead(self.school.p, self.school.L).astype(np.float32)
-        self.shaded += (self.shade - self.shaded) * .08
+            self.shade = overhead(self.school.p, self.sizes).astype(np.float32)
+            self.about = self.school.middle[None]                                  # where the water that carries them is asked for
+        if self.tick % 4 == 0:
+            self.shaded += (self.shade - self.shaded) * .16
         self.touch("shark", self.school.touched - self._met)                       # fish times ticks that a shark's skin has met
         self._met = self.school.touched
         rushes = sum(a.rushes for a in self.sharks.all)

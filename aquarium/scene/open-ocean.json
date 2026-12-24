@@ -3,7 +3,7 @@
  "eye": {
   "back": 1.1,
   "drop": 0.3,
-  "strength": 0.2
+  "strength": 0.15
  },
  "events": [
   "shark_rush",
@@ -18,10 +18,10 @@
   "close": 1.0
  },
  "school": {
-  "apart": 0.92,
-  "near": 0.64,
+  "apart": 1.08,
+  "near": 0.75,
   "skin": 0.5,
-  "turn_with": 0.1,
+  "turn_with": 0.0,
   "depth": [
    0.5,
    3.1
@@ -37,6 +37,14 @@
   "depth": [
    0.8,
    4.4
+  ],
+  "content": [
+   2.0,
+   5.5
+  ],
+  "hungry": [
+   200,
+   500
   ]
  },
  "water": {
@@ -151,9 +159,9 @@
    "name": "sardine",
    "latin": "Sardinops sagax",
    "mesh": "/Game/Aquarium/OpenOcean/SM_OpenOcean_Sardine18",
-   "count": 15000,
+   "count": 9000,
    "capacity": 20000,
-   "wpo_cm": 6,
+   "wpo_cm": 21,
    "length_range": [
     0.17,
     0.21
@@ -163,11 +171,11 @@
   {
    "id": 1,
    "name": "shark",
-   "latin": "Carcharhinus brachyurus (drawn with the blacktip's mesh until it has its own)",
-   "mesh": "/Game/Aquarium/BigTank/SM_BigTankBlacktip",
+   "latin": "Carcharhinus brachyurus",
+   "mesh": "/Game/Aquarium/OpenOcean/SM_OpenOcean_Whaler",
    "count": 3,
    "capacity": 4,
-   "wpo_cm": 81,
+   "wpo_cm": 100,
    "length": 2.3
   }
  ]

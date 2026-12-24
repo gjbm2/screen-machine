@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 from aquarium.service import protocol as P
-from aquarium.service.world.open_ocean_school import AGAIN_S, ROLL_S, School
+from aquarium.service.world.open_ocean_school import AGAIN_S, CALM, ROLL_S, School
 
 DT = 1 / 60
 
@@ -117,7 +117,7 @@ def test_a_calm_fish_that_goes_as_another_goes_still_swims_by_itself():
     """Those who look for themselves at every third turn only: they are many, they keep their room, and they turn no quicker than the rest."""
     s = School({"count": 3000, "shy": 0.0}, 5)
     s.settle(20)
-    calm = s.calm_in.copy()
+    calm = s.calm_in == CALM
     assert .3 < calm.mean() < .98
     turned = []
     for _ in range(30):
@@ -146,3 +146,35 @@ def test_a_hungry_shark_rushes_through_and_is_then_fed():
     assert one.rushes == 1 and one.hunger < .1                                    # it went, by itself, and that was that
     assert quick > 1.7 and lit > .15 * s.n and nearest < 1.2                      # quick, close, and the school lit up
     assert s.touched < 3000                                                       # fish times ticks
+
+
+def test_there_is_room_beside_each_fish_for_one_more():
+    """The free place that the record's `k` tells: further from the others than chance would have it, near its own fish, slow, and the same in the record."""
+    from scipy.spatial import cKDTree
+    from aquarium.service.world.open_ocean_school import BESIDE, KEEP_M
+    s = School({"count": 3000, "shy": 0.0}, 6)
+    s.settle(20)
+    off = np.linalg.norm(s.place, axis=1) / s.L
+    assert off.max() < BESIDE * 1.02 and np.median(off) > .3
+
+    def crowded(place):                                                         # the share of second fish whose middle line is within a body's width of somebody's
+        all_p, all_h = np.r_[s.p, s.p + place], np.r_[s.h, s.h]
+        i = np.arange(s.n, 2 * s.n)
+        near = cKDTree(all_p).query(all_p[i], 12)[1][:, 1:]
+        gap = np.full(s.n, 9.0)
+        for m in range(near.shape[1]):
+            for a in np.linspace(-.4, .4, 5):
+                for b in np.linspace(-.4, .4, 5):
+                    gap = np.minimum(gap, np.linalg.norm(all_p[i] + a * .19 * all_h[i] - all_p[near[:, m]] - b * .19 * all_h[near[:, m]], axis=1))
+        return (gap < .10 * .19).mean()
+    way = np.random.default_rng(0).normal(size=(s.n, 3))
+    assert crowded(s.place) < .8 * crowded(way / np.linalg.norm(way, axis=1)[:, None] * (off * s.L)[:, None])
+    rec = np.zeros(s.n, P.REC)
+    s.write(rec)
+    said = rec["k"] / 127 * KEEP_M                                              # along the engine's axes: -z, x, y
+    assert np.abs(np.stack([said[:, 1], said[:, 2], -said[:, 0]], 1) - s.place).max() < .002
+    was, moved = s.place.copy(), []
+    for _ in range(60):
+        s.step(DT)
+    moved = np.linalg.norm(s.place - was, axis=1)
+    assert np.median(moved) < .06                                               # m in a second

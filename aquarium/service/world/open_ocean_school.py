@@ -1,7 +1,7 @@
 """The school of the open ocean: thousands of sardines, each acting on a few neighbours, on what frightens it, on light and depth. Nothing else.
 
-There is no centre, no shape, no route, no wave and no mood in here. What a fish does, 7 to 15 times a second (`_think`):
-- it looks at its seven nearest within sight, poorly behind; lies as they lie, keeps its own room from them, hurries after those ahead;
+There is no centre, no shape, no route, no wave and no mood in here. What a fish does, 2 to 15 times a second (`_think`):
+- it looks at its seven nearest within sight, poorly behind (and for them afresh at every second look); lies as they lie, keeps its own room from them, hurries after those ahead;
 - where the school thins out on one side it leans to the side where the fish are (`_crowd`: how many there are about, seen a metre or two away).
   In the thick of it there is nothing to lean to, so the school has a skin and no middle, and folds, lobes and streams are free to come;
 - it gets out of the way of a large body: off the line that body is on, and round towards its tail;
@@ -34,7 +34,7 @@ ROW = {
     "apart": 0.92, "near": 0.64,        # the room it wants, at ease and in fear. To the nearest it then is about .7 and .55: a ball that is hunted. (1.4 and .8 give a
                                         # school at ease at sea, 1.2 and 0.7: Graves 1977, Sosna 2019)
     "align": 1.5, "wander": 0.25,       # how much it lies as its neighbours do; its own will
-    "turn_with": 0.1,                   # s: it lies as its neighbours will lie so much later, by the way each is steadily turning now
+    "turn_with": 0.0,                   # s: it lies as its neighbours will lie so much later, by the way each is steadily turning now. .1 and more: fewer drums
     "follow": 1.0,                      # how much it goes after those ahead of it that draw away
     "notion": 1.5,                      # times a second that somebody in the whole school takes it into its head to go another way
     "gather": 0.25,                     # how much it leans to where the fish are, where they thin out (seen a metre or two away)
@@ -47,7 +47,7 @@ ROW = {
 }
 
 SEVEN = 7                   # neighbours it minds
-REACH = 1.9                 # it finds them within so many times the usual distance to the nearest
+REACH = 1.75                # it finds them within so many times the usual distance to the nearest
 SEEN = 0.85                 # m at which a neighbour's roll is seen
 LATE_S = 0.084              # before it is copied (Rosenthal 2015; the shimmer model of PLoS ONE 2023)
 ROLL_S = 0.40               # a roll and back
@@ -57,7 +57,11 @@ ROUND = 0.5                 # rad/s: a neighbour's steady turn counts up to abou
 WALL = 0.45                 # m from the house's wall that no fish wants to pass
 BOXES = 240_000
 SIGHT = 0.6                 # m: the boxes in which the crowd is counted
+BESIDE = 0.70               # lengths: no free place beside a fish is further off than this
+CLEAR = 0.35                # lengths: the room that a second fish there would like, sideways (nose to tail it counts for a third)
+KEEP_M = 0.16               # m that fills a byte of the record's `k`
 WATCH = 3                   # a calm fish with fish all round it looks about for itself at every third turn (2.5 times a second); between, it goes as the one before it goes
+WARY, UNEASY, CALM = 0, 1, 2      # a body near: it looks at every turn; not calm, for whatever reason: at two turns of three (5 times a second)
 
 fast = njit(cache=True, nogil=True, error_model="numpy", fastmath=True)
 
@@ -98,7 +102,7 @@ def _sort(p, h, rate, veer, lo, cell, dim, start, order, key, q):
 
 @fast
 def _copy(p, h, rate, veer, order, q):
-    """The copy alone: on every second tick the boxes are the last tick's (a fish has gone half a centimetre), and only what is in them is new."""
+    """The copy alone: between two sortings the boxes are the last ones (a fish has gone a centimetre or two), and only what is in them is new."""
     for k in range(len(p)):
         i = order[k]
         q[k, 0], q[k, 1], q[k, 2], q[k, 3], q[k, 4], q[k, 5], q[k, 6], q[k, 7] = p[i, 0], p[i, 1], p[i, 2], h[i, 0], h[i, 1], h[i, 2], rate[i], veer[i]
@@ -161,89 +165,145 @@ def _crowd(p, lo, usual, a, b, box):
 
 @fast
 def _thick(a, x, y, z):
-    """`_crowd`'s number at a point, in boxes from its corner."""
+    """`_crowd`'s number at a point, in boxes from its corner, and how it rises along each axis there."""
     x, y, z = min(max(x - .5, 0.), a.shape[0] - 1.001), min(max(y - .5, 0.), a.shape[1] - 1.001), min(max(z - .5, 0.), a.shape[2] - 1.001)
     u, v, w = int(x), int(y), int(z)
     x, y, z = x - u, y - v, z - w
-    return (((a[u, v, w] * (1 - z) + a[u, v, w + 1] * z) * (1 - y) + (a[u, v + 1, w] * (1 - z) + a[u, v + 1, w + 1] * z) * y) * (1 - x)
-            + ((a[u + 1, v, w] * (1 - z) + a[u + 1, v, w + 1] * z) * (1 - y) + (a[u + 1, v + 1, w] * (1 - z) + a[u + 1, v + 1, w + 1] * z) * y) * x)
+    c00, c01 = a[u, v, w] * (1 - z) + a[u, v, w + 1] * z, a[u, v + 1, w] * (1 - z) + a[u, v + 1, w + 1] * z
+    c10, c11 = a[u + 1, v, w] * (1 - z) + a[u + 1, v, w + 1] * z, a[u + 1, v + 1, w] * (1 - z) + a[u + 1, v + 1, w + 1] * z
+    d0, d1 = (a[u, v, w + 1] - a[u, v, w]) * (1 - y) + (a[u, v + 1, w + 1] - a[u, v + 1, w]) * y, (a[u + 1, v, w + 1] - a[u + 1, v, w]) * (1 - y) + (a[u + 1, v + 1, w + 1] - a[u + 1, v + 1, w]) * y
+    e0, e1 = c00 * (1 - y) + c01 * y, c10 * (1 - y) + c11 * y
+    return e0 * (1 - x) + e1 * x, e1 - e0, (c01 - c00) * (1 - x) + (c11 - c10) * x, d0 * (1 - x) + d1 * x
+
+
+@fast
+def _seven(q, start, lo, cell, dim, cols, k, x, y, z, hx, hy, hz, who, far):
+    """The nearest seven within sight of the fish at place `k` of the sorted list, by their places there, the nearest first. How many it found."""
+    a = min(max(int((x - lo[0]) / cell), 0), dim[0] - 1)
+    b = min(max(int((y - lo[1]) / cell), 0), dim[1] - 1)
+    c = min(max(int((z - lo[2]) / cell), 0), dim[2] - 1)
+    met, most = 0, cell * cell
+    for u, v in cols:
+        e, f = a + u, b + v
+        if e < 0 or f < 0 or e >= dim[0] or f >= dim[1]:
+            continue
+        dx = 0. if u == 0 else x - lo[0] - a * cell if u < 0 else lo[0] + e * cell - x
+        dy = 0. if v == 0 else y - lo[1] - b * cell if v < 0 else lo[1] + f * cell - y
+        if max(dx, 0.) ** 2 + max(dy, 0.) ** 2 >= most:              # the seven that it has are nearer than all of that column
+            continue
+        box = (e * dim[1] + f) * dim[2]
+        for n in range(start[box + max(c - 1, 0)], start[box + min(c + 1, dim[2] - 1) + 1]):
+            dx, dy, dz = q[n, 0] - x, q[n, 1] - y, q[n, 2] - z
+            d2 = dx * dx + dy * dy + dz * dz
+            if d2 >= most or n == k:
+                continue
+            ahead = dx * hx + dy * hy + dz * hz
+            if ahead < 0 and ahead * ahead > .55 * d2:          # behind its tail it sees nothing
+                continue
+            m = min(met, SEVEN - 1)
+            while m > 0 and far[m - 1] > d2:
+                far[m], who[m] = far[m - 1], who[m - 1]
+                m -= 1
+            far[m], who[m] = d2, n
+            met = min(met + 1, SEVEN)
+            if met == SEVEN:
+                most = far[SEVEN - 1]
+    return met
 
 
 @fast
 def _think(first, last, off, every, secs, q, start, order, lo, cell, dim, crowd, corner, hunters, row, L, own, bold, luck, will, fear, rest, near,
-           want, pace, shy, h, mate, lean, calm_in, now):
+           want, pace, shy, h, mate, lean, calm_in, slot, p, rate, veer, seven, many, now):
     """What the fish of places `first` to `last` in the sorted list whose turn it is want next: a direction, a speed, and whether they start."""
     apart, close, align, wander, gather, follow, flee, high, low, x0, x1, z0, z1, turn_with, skin_of = row
-    who, far = np.empty(SEVEN, np.int64), np.empty(SEVEN)
-    fade, much = math.exp(-secs / 1.3), math.sqrt(1 - math.exp(-2 * secs / 1.3))
-    calm = math.exp(-secs / 4.0)
+    who, far, nb = np.empty(SEVEN, np.int64), np.empty(SEVEN), np.empty((SEVEN, 8))
+    since = np.array([secs, 1.5 * secs, WATCH * secs])                  # from one look to the next: wary, uneasy, calm
+    fades, muches, calms = np.exp(-since / 1.3), np.sqrt(1 - np.exp(-2 * since / 1.3)), np.exp(-since / 4.0)
     cols = ((0, 0), (0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1))       # its own column of boxes first: then most of the rest is too far
     for k in range(first, last):
         i = order[k]
         if (i + off) % every:
             continue
         x, y, z, hx, hy, hz = q[k, 0], q[k, 1], q[k, 2], q[k, 3], q[k, 4], q[k, 5]
-        if calm_in[i] and (i // every + now) % WATCH and shy[i] == 0 and rest[i] > 1.0:
+        turn = (i // every + now) % WATCH
+        was = calm_in[i]
+        if was == UNEASY and turn == 2:                                 # it holds to what it wanted
+            continue
+        if was == CALM and turn and shy[i] == 0 and rest[i] > 1.0:
             n = mate[i]                                                 # it goes as the one it watches goes, as much aside from it as it was
             wx, wy, wz = h[n, 0] + lean[i, 0], h[n, 1] + lean[i, 1], h[n, 2] + lean[i, 2]
             s = 1 / math.sqrt(wx * wx + wy * wy + wz * wz + 1e-9)
             want[i, 0], want[i, 1], want[i, 2] = wx * s, wy * s, wz * s
             continue
-        # ---- the nearest seven within sight
-        a = min(max(int((x - lo[0]) / cell), 0), dim[0] - 1)
-        b = min(max(int((y - lo[1]) / cell), 0), dim[1] - 1)
-        c = min(max(int((z - lo[2]) / cell), 0), dim[2] - 1)
-        met, most = 0, cell * cell
-        for u, v in cols:
-            e, f = a + u, b + v
-            if e < 0 or f < 0 or e >= dim[0] or f >= dim[1]:
-                continue
-            dx = 0. if u == 0 else x - lo[0] - a * cell if u < 0 else lo[0] + e * cell - x
-            dy = 0. if v == 0 else y - lo[1] - b * cell if v < 0 else lo[1] + f * cell - y
-            if max(dx, 0.) ** 2 + max(dy, 0.) ** 2 >= most:              # the seven that it has are nearer than all of that column
-                continue
-            box = (e * dim[1] + f) * dim[2]
-            for n in range(start[box + max(c - 1, 0)], start[box + min(c + 1, dim[2] - 1) + 1]):
-                dx, dy, dz = q[n, 0] - x, q[n, 1] - y, q[n, 2] - z
-                d2 = dx * dx + dy * dy + dz * dz
-                if d2 >= most or n == k:
-                    continue
-                ahead = dx * hx + dy * hy + dz * hz
-                if ahead < 0 and ahead * ahead > .55 * d2:          # behind its tail it sees nothing
-                    continue
-                m = min(met, SEVEN - 1)
-                while m > 0 and far[m - 1] > d2:
-                    far[m], who[m] = far[m - 1], who[m - 1]
-                    m -= 1
-                far[m], who[m] = d2, n
-                met = min(met + 1, SEVEN)
-                if met == SEVEN:
-                    most = far[SEVEN - 1]
+        # ---- the nearest seven within sight. It looks for them afresh at every second look; between, it minds the same seven where they are now
+        if many[i] == SEVEN and (turn == 1 if was == UNEASY else ((i // every + now) // WATCH if was == CALM else i // every + now) & 1):
+            met, fresh = SEVEN, False
+            x, y, z = p[i, 0], p[i, 1], p[i, 2]
+            for m in range(SEVEN):
+                n = seven[i, m]
+                who[m] = n
+                nb[m, 0], nb[m, 1], nb[m, 2], nb[m, 3], nb[m, 4], nb[m, 5], nb[m, 6], nb[m, 7] = p[n, 0] - x, p[n, 1] - y, p[n, 2] - z, h[n, 0], h[n, 1], h[n, 2], rate[n], veer[n]
+                far[m] = nb[m, 0] ** 2 + nb[m, 1] ** 2 + nb[m, 2] ** 2
+        else:
+            met, fresh = _seven(q, start, lo, cell, dim, cols, k, x, y, z, hx, hy, hz, who, far), True
+            many[i] = met
+            for m in range(met):
+                n = who[m]
+                nb[m, 0], nb[m, 1], nb[m, 2], nb[m, 3], nb[m, 4], nb[m, 5], nb[m, 6], nb[m, 7] = q[n, 0] - x, q[n, 1] - y, q[n, 2] - z, q[n, 3], q[n, 4], q[n, 5], q[n, 6], q[n, 7]
+                who[m] = seven[i, m] = order[n]
         room = L[i] * (apart + (close - apart) * fear[i]) * bold[i]
         ax = ay = az = sx = sy = sz = wsum = lead = ox = oy = oz = 0.0
-        best, before = .3, i
+        best, before, least = .3, i, 9.0
         for m in range(met):
-            n, d = who[m], math.sqrt(far[m]) + 1e-6
-            dx, dy, dz = (q[n, 0] - x) / d, (q[n, 1] - y) / d, (q[n, 2] - z) / d
+            d = math.sqrt(far[m]) + 1e-6
+            least = min(least, d)
+            dx, dy, dz = nb[m, 0] / d, nb[m, 1] / d, nb[m, 2] / d
             ahead = dx * hx + dy * hy + dz * hz
-            w = (1.0 + .7 * ahead) * (1 + 1.5 * min(q[n, 6] / 1.5, 2.))      # one that turns away catches the eye
-            s = w * turn_with * ROUND * math.tanh(q[n, 7] / ROUND)       # and it lies as they are about to lie
-            ax, ay, az, wsum = ax + w * q[n, 3] - s * q[n, 5], ay + w * q[n, 4], az + w * q[n, 5] + s * q[n, 3], wsum + w
+            w = (1.0 + .7 * ahead) * (1 + 1.5 * min(nb[m, 6] / 1.5, 2.))      # one that turns away catches the eye
+            s = w * turn_with * ROUND * math.tanh(nb[m, 7] / ROUND) if turn_with else 0.       # and it lies as they are about to lie
+            ax, ay, az, wsum = ax + w * nb[m, 3] - s * nb[m, 5], ay + w * nb[m, 4], az + w * nb[m, 5] + s * nb[m, 3], wsum + w
             ox, oy, oz = ox + dx, oy + dy, oz + dz
             if ahead > best:
-                best, before = ahead, order[n]
+                best, before = ahead, who[m]
             own_room = room * (.78 + .50 * ahead * ahead)              # closer side by side than nose to tail
             lead += w * ahead * min(d / own_room - 1, .6)
             if d < own_room:
-                s = 2.6 * (1 - d / own_room) ** 1.5
+                s = 1 - d / own_room
+                s *= 2.6 * math.sqrt(s)
                 sx, sy, sz = sx - s * dx, sy - s * dy, sz - s * dz
             elif ahead > 0:
                 s = follow * ahead * min(2 * (d / own_room - 1), 1.)
                 sx, sy, sz = sx + s * dx, sy + s * dy, sz + s * dz
-        near[i] = math.sqrt(far[0]) if met else 9.0
+        near[i] = least if met else 9.0
+        # ---- the free place beside it, for a picture that draws two fish for one: off itself, off its neighbours and off the places beside those
+        if fresh and _rand(luck, i) < .5:
+            ux, uy, uz = slot[i]
+            ex = ey = ez = 0.0
+            reach = CLEAR * L[i]
+            for m in range(-1, met):
+                if m < 0:
+                    dx, dy, dz, j = ux, uy, uz, i
+                else:
+                    j = who[m]
+                    dx, dy, dz = ux - nb[m, 0], uy - nb[m, 1], uz - nb[m, 2]
+                for e in range(1 if m < 0 else 2):
+                    if e:
+                        dx, dy, dz = dx - slot[j, 0], dy - slot[j, 1], dz - slot[j, 2]
+                    ahead = .667 * (dx * hx + dy * hy + dz * hz)
+                    dx, dy, dz = dx - ahead * hx, dy - ahead * hy, dz - ahead * hz
+                    d = math.sqrt(dx * dx + dy * dy + dz * dz) + 1e-4
+                    if d < reach:
+                        s = (1 - d / reach) / d
+                        ex, ey, ez = ex + s * dx, ey + s * dy, ez + s * dz
+            s = .06 * L[i]
+            ux, uy, uz = ux + s * ex, uy + s * ey, uz + s * ez
+            s = .3 * min(ux * hx + uy * hy + uz * hz, 0.)                # behind its tail it does not see who is there: not there
+            ux, uy, uz = ux - s * hx, uy - s * hy, uz - s * hz
+            s = min(BESIDE * L[i] / (math.sqrt(ux * ux + uy * uy + uz * uz) + 1e-6), 1.0)
+            slot[i, 0], slot[i, 1], slot[i, 2] = ux * s, uy * s, uz * s
         # ---- its own will, wandering
         for m in range(3):
-            will[i, m] = will[i, m] * fade + much * (_rand(luck, i) + _rand(luck, i) + _rand(luck, i) - 1.5) * 2
+            will[i, m] = will[i, m] * fades[was] + muches[was] * (_rand(luck, i) - .5) * 3.46
         wx, wy, wz = wander * will[i, 0], .6 * wander * will[i, 1], wander * will[i, 2]
         if met:
             w = align / wsum
@@ -253,20 +313,18 @@ def _think(first, last, off, every, secs, q, start, order, lo, cell, dim, crowd,
         wy -= .22 * hy                                                 # it would rather lie level
         # ---- where the school thins out, to the side where they are
         u, v, w = (x - corner[0]) / SIGHT, (y - corner[1]) / SIGHT, (z - corner[2]) / SIGHT
-        thin = 1.05 - _thick(crowd, u, v, w)
+        thin, gx, gy, gz = _thick(crowd, u, v, w)
+        thin = 1.05 - thin
         if met:                                                         # all its seven on one side: it is on the outside
             s = math.sqrt(ox * ox + oy * oy + oz * oz) / met
             if s > .3:
                 e = skin_of * min((s - .3) / .3, 1.) * (1 + .8 * fear[i]) / (s * met)
                 wx, wy, wz = wx + e * ox, wy + e * oy, wz + e * oz
-            calm_in[i] = met == SEVEN and s < .55 and before != i
+            quiet = met == SEVEN and s < .55 and before != i
         else:
-            calm_in[i] = False
+            quiet = False
         if thin > .1:
-            gx = _thick(crowd, u + 1, v, w) - _thick(crowd, u - 1, v, w)
-            gy = _thick(crowd, u, v + 1, w) - _thick(crowd, u, v - 1, w)
-            gz = _thick(crowd, u, v, w + 1) - _thick(crowd, u, v, w - 1)
-            s = gather * min(1.6 * (thin - .1), 1.0) * (1 + .8 * fear[i]) / (math.sqrt(gx * gx + gy * gy + gz * gz) + .02)
+            s = gather * min(1.6 * (thin - .1), 1.0) * (1 + .8 * fear[i]) / (math.sqrt(gx * gx + gy * gy + gz * gz) + .01)
             wx, wy, wz = wx + s * gx, wy + s * gy, wz + s * gz
             if met < 3:                                                 # on its own: it makes for one of them that it can see
                 n = min(int(_rand(luck, i) * len(q)), len(q) - 1)
@@ -293,7 +351,7 @@ def _think(first, last, off, every, secs, q, start, order, lo, cell, dim, crowd,
             skin = max(d - T[7], 0.0)
             minds = flee * bold[i] * (.75 + .25 * min(max(along / T[6], -1.), 1.)) * math.sqrt(T[9])
             felt = max(felt, T[9] * min(max(2.2 - skin / minds * .55, 0.), 1.0))
-            wary = wary or skin < minds + .9                           # so near that it looks for itself, every turn
+            wary = wary or skin < minds + .6                           # so near that it looks for itself, every turn
             if skin < minds:
                 f = 1 - skin / minds
                 s = min(2.5 * f, 1.0)
@@ -304,7 +362,7 @@ def _think(first, last, off, every, secs, q, start, order, lo, cell, dim, crowd,
                 rush = max(rush, f)
                 if f > .25 and rest[i] > AGAIN_S and T[8] > .3:
                     shy[i] = min(.35 + .45 * f + .15 * T[8], 1.0) * (1.0 if dx * hz - dz * hx < 0 else -1.0)
-        fear[i] = max(fear[i] * calm, felt)
+        fear[i] = max(fear[i] * calms[was], felt)
         speed *= 1 + .35 * fear[i] + 2.6 * rush
         # ---- the house's wall is a thing, not a liking
         s = min(max((z + .7 * hz * speed + WALL + .5) * 2., 0.), 3.)
@@ -313,8 +371,8 @@ def _think(first, last, off, every, secs, q, start, order, lo, cell, dim, crowd,
         wy = min(max(wy, -1.1 * flat), 1.1 * flat)
         s = 1 / math.sqrt(flat * flat + wy * wy)
         want[i, 0], want[i, 1], want[i, 2], pace[i] = wx * s, wy * s, wz * s, speed
-        if calm_in[i]:
-            calm_in[i] = not wary and max(abs(wx * s - hx), abs(wz * s - hz)) < .4
+        calm_in[i] = WARY if wary else CALM if quiet and max(abs(wx * s - hx), abs(wz * s - hz)) < .5 else UNEASY
+        if calm_in[i] == CALM:
             mate[i] = before
             lean[i, 0], lean[i, 1], lean[i, 2] = wx * s - h[before, 0], wy * s - h[before, 1], wz * s - h[before, 2]
 
@@ -441,7 +499,7 @@ def _touch(p, fear, hunters, dt):
 
 
 @fast
-def _write(p, h, roll, phase, amp, bend, shade, f4, i2, u2, u1, i1):
+def _write(p, h, roll, phase, amp, bend, shade, place, f4, i2, u2, u1, i1):
     """protocol.REC, without an angle: the half turns come from the nose itself."""
     for i in range(len(p)):
         f4[i, 0], f4[i, 1], f4[i, 2] = -100 * p[i, 2], 100 * p[i, 0], 100 * p[i, 1]
@@ -465,7 +523,8 @@ def _write(p, h, roll, phase, amp, bend, shade, f4, i2, u2, u1, i1):
         u2[i, 10], u2[i, 11] = int(phase[i] * 65535) & 0xFFFF, 0
         u1[i, 24], u1[i, 25] = int(min(max(amp[i], 0.), 1.) * 255 + .5), int(min(max(shade[i], 0.), 1.) * 255 + .5)
         i1[i, 26] = int(min(max(bend[i], -1.), 1.) * 127 + 128.5) - 128
-        i1[i, 28], i1[i, 29], i1[i, 30] = 0, 0, 0
+        for k, w in ((28, -place[i, 2]), (29, place[i, 0]), (30, place[i, 1])):         # the free place beside it, along the engine's axes as `p` is
+            i1[i, k] = int(min(max(w / KEEP_M, -1.), 1.) * 127 + 128.5) - 128
 
 
 NOBODY = np.zeros((0, 10))
@@ -482,7 +541,7 @@ class School:
         self._none = np.zeros(n, f)
         self.surface = surface
         self.high, self.low = surface - r["depth"][0], surface - r["depth"][1]
-        self.every = every or (4 if n <= 4000 else 8)
+        self.every = every or (4 if n <= 4000 else 10)
         self.own = (np.clip(rng.normal(1, .09, n), .75, 1.25) * r["pace"] * self.L).astype(f)
         self.bold = np.clip(rng.normal(1, .07, n), .82, 1.2).astype(f)          # its own measure of things: its room, its fright, how far is too far
         self.luck = rng.integers(1, 2 ** 32 - 1, n, dtype=np.uint32)
@@ -504,12 +563,16 @@ class School:
         self.due, self.side = np.zeros(n), rng.choice([-1, 1], n).astype(f)
         self.rate, self.roll, self.phase, self.amp, self.bend = one(), one(), rng.random(n).astype(f), one(.5), one()
         self.will = rng.normal(0, 1, (n, 3)).astype(f)
+        q = rng.normal(size=(n, 3)).astype(f)                                   # `slot`: where beside it there is room for one more; `place`: the same, eased
+        self.seven, self.many = np.zeros((n, SEVEN), np.int32), np.zeros(n, np.int8)
+        self.slot = q / np.linalg.norm(q, axis=1)[:, None] * (.4 * self.L[:, None])
+        self.place = self.slot.copy()
         # the grid covers the water they know and some way beyond
         self.lo = np.array([x0 - 5, min(self.low, surface - r["depth"][1]) - 3, z0 - 5])
         self.span = np.array([x1 + 5, surface, 0.0]) - self.lo
         self.start, self.order, self.key = np.zeros(BOXES + 1, np.int32), np.zeros(n, np.int32), np.zeros(n, np.int32)
         self.q = np.zeros((n, 8), f)
-        self.veer, self.mate, self.lean, self.calm_in = one(), np.arange(n, dtype=np.int32), np.zeros((n, 3), f), np.zeros(n, bool)
+        self.veer, self.mate, self.lean, self.calm_in = one(), np.arange(n, dtype=np.int32), np.zeros((n, 3), f), np.zeros(n, np.int8)
         self.crowd = np.zeros(np.ceil(self.span / SIGHT).astype(int) + 2, f)
         self._b, self._box = self.crowd.copy(), np.array([0, 0, 0, 0, 0, 0])
         self.usual = 1 / (1.35 * (r["apart"] * self.size) ** 3)
@@ -549,19 +612,19 @@ class School:
         self.t += dt
         if self.tick % 30 == 0:                                         # the boxes follow how close they swim
             usual = float(np.median(self.near[::7]))
-            self.cell = float(np.clip(REACH * usual, 1.2 * self.size, 2.2 * r["apart"] * self.size))
+            self.cell = float(np.clip(REACH * usual, 1.0 * self.size, 2.2 * r["apart"] * self.size))
             self.cell = max(self.cell, float((self.span.prod() / (.95 * BOXES)) ** (1 / 3)))
             self.dim = (self.span / self.cell).astype(np.int64) + 1
-        if self.tick % 2 == 0:
+        if self.tick % 4 == 0:
             _sort(self.p, self.h, self.rate, self.veer, self.lo, self.cell, self.dim, self.start, self.order, self.key, self.q)
-        else:
+        elif self.tick % 4 == 2:
             _copy(self.p, self.h, self.rate, self.veer, self.order, self.q)
-        if self.tick % 6 == 0:
+        if self.tick % 12 == 0:
             _crowd(self.p, self.lo, self.usual, self.crowd, self._b, self._box)
         row = (r["apart"] * 1.5, r["near"] * 1.5, r["align"], r["wander"], r["gather"], r["follow"], r["flee"], self.high, self.low, *map(float, r["water"]), r["turn_with"], r["skin"])
         self._all(_think, self.tick % self.every, self.every, self.every * dt, self.q, self.start, self.order, self.lo, self.cell, self.dim,
                   self.crowd, self.lo, T, row, self.L, self.own, self.bold, self.luck, self.will, self.fear, self.rest, self.near,
-                  self.want, self.pace, self.shy, self.h, self.mate, self.lean, self.calm_in, self.tick // self.every)
+                  self.want, self.pace, self.shy, self.h, self.mate, self.lean, self.calm_in, self.slot, self.p, self.rate, self.veer, self.seven, self.many, self.tick // self.every)
         if self.rng.random() < r["shy"] * dt:                           # one of them shies at nothing. Most such starts die out near by
             self.startle(int(self.rng.integers(self.n)), float(np.clip(self.rng.gamma(4, .12), .3, 1)))
         if self.rng.random() < r["notion"] * dt:                        # one of them would rather go another way, and means it
@@ -575,6 +638,8 @@ class School:
                   self.strong, self.will, self.bold, self.fear, self.rate, self.veer, self.roll, self.phase, self.amp, self.bend, drift)
         if len(T):
             self.touched += _touch(self.p, self.fear, T, dt)
+        if self.tick % 4 == 0:
+            self.place += (self.slot - self.place) * min(4 * dt / .8, 1.0)
         self.ms[self.tick % len(self.ms)] = 1e3 * (time.perf_counter() - begun)
         self.tick += 1
 
@@ -584,10 +649,11 @@ class School:
 
     def write(self, rec, shade=None) -> None:
         """Into protocol.REC rows without numbers of their own. shade: 0..1 for each fish, how much of the light from above the others keep off it
-        (open-ocean-draw.md: it goes as `pamp`)."""
+        (open-ocean-draw.md: it goes as `pamp`). `k`: the free place beside each, along the axes of `p`, 127 = KEEP_M: whoever draws a second fish there
+        gives it this fish's nose and speed, so that it can no more slide than this one does."""
         shade = self._none if shade is None else np.asarray(shade, np.float32)
         raw = rec.view(np.uint8).reshape(len(rec), 32)
-        _write(self.p, self.h, self.roll, self.phase, self.amp, self.bend, shade, raw.view("<f4"), raw.view("<i2"), raw.view("<u2"), raw, raw.view("i1"))
+        _write(self.p, self.h, self.roll, self.phase, self.amp, self.bend, shade, self.place, raw.view("<f4"), raw.view("<i2"), raw.view("<u2"), raw, raw.view("i1"))
 
     def report(self) -> dict:
         """How they swim now, for the scene's report and for tests: nothing in the school reads any of it."""
