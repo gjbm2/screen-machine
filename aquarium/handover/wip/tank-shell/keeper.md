@@ -19,3 +19,7 @@ So the shell is the INSIDE of a tank whose front glass is the TV's picture:
 
 The cichlid tank goes live next and takes `Content/Aquarium/TankShell` with it, as it is since 22:26. **Queue no job that writes in that folder until this line says "copy done".** Go on with everything that needs no Unreal.
 After that, one thing first: the surface mirror of 22:36 costs the cichlid tank about 3 to 4 ms a window (P4000, single readings: translucent 1.6 before, 4.8 after). Its end walls are painted, and its stones stand close: find how many of the 56 steps such a view needs, and make the count the view's own.
+
+## 24 Dec, 23:30: the card `tank-shell-2-engine`, looked at
+
+Accepted as the base for the tank views: the bar tank's surface and end walls, the spots' light on the bed, the waterline of the half-filled one. I do not put it to the owner: the stand-in stones and branches would be what he judges. No more rounds on the empty tank. What is left for you is the surface mirror's cost (23:18 above), after the copy.
