@@ -192,7 +192,7 @@ takes the lock. Every job leaves the project whole and the level in live form, s
 
 **Scene change.** Quick change is live (the engine opens the other level itself): about 8 s to the big tank, 7 s back.
 
-## Where it stands, 24 Dec 09:45 (read this first; it replaces the 06:30 list below where they differ)
+## Where it stands, 24 Dec 09:27 (read this first; it replaces the 06:30 list below where they differ)
 - **On the TVs:** still the 05:56 publish. The project is several rounds ahead. The working tree's world code is live at each change to the big tank.
 - **Usage limit, 07:45:** all eight helpers stopped mid-round; resumed 09:15 to 09:25 with their own files.
 - **While anybody watches an aquarium, no big tank job runs** (the reef ran at 36 frames a second under our jobs, 24 Dec 09:25). `bigtank_cpu.sh`
@@ -201,7 +201,7 @@ takes the lock. Every job leaves the project whole and the level in live form, s
   both animals' curving paths; a big turn keeps to one way round. Measured with `python -m aquarium.tools.bigtank_meet` (three seeds, 4 min each):
   glass 0, near misses under 10 cm 4 (8 before), all with a manta, which still follows its path and sees nobody. Last fault: the sand tiger's tail
   6 cm into the sand when it noses up from the bottom; a fix is in the tree, not yet measured.
-- **Tests at 09:30:** swim, sharks and turtle pass; failing: that sand case, and three of the school's (its round is unfinished).
+- **Tests at 09:20:** swim, sharks and turtle pass; failing: that sand case, and three of the school's (its round is unfinished).
 - **The pictures as they were at 07:45** (my reading of the stills): the light now has a top and an underside; the turtle, grouper and fusiliers read
   as animals; the trevally has a gap between body and tail.
 
