@@ -25,21 +25,22 @@ SHARPEST = math.cos(0.15)   # the most a nose comes round in a sixtieth of a sec
 
 @fast
 def grid(live, p, cell, start, order, key):
-    """Sort the live ones into boxes. Returns the corner and the counts of the grid (coarser if it would not fit)."""
+    """Sort the live ones into boxes. Returns the corner, the counts and the size of the boxes: ``cell``, or larger if they would not fit."""
     lo, hi = np.full(3, 1e9), np.full(3, -1e9)
     for i in live:
         for c in range(3):
             lo[c], hi[c] = min(lo[c], p[i, c]), max(hi[c], p[i, c])
-    dim = np.empty(3, np.int64)
-    for c in range(3):
-        dim[c] = int((hi[c] - lo[c]) / cell) + 1
-    while dim[0] * dim[1] * dim[2] + 1 > len(start):        # someone is very far off: they share the last box
-        c = np.argmax(dim)
-        dim[c] = dim[c] // 2 + 1
+    dim, wide = np.empty(3, np.int64), cell
+    while True:
+        for c in range(3):
+            dim[c] = int((hi[c] - lo[c]) / wide) + 1
+        if dim[0] * dim[1] * dim[2] + 1 <= len(start):
+            break
+        wide *= 1.15                                        # someone is very far off: larger boxes for all, never a last box for many
     boxes = dim[0] * dim[1] * dim[2]
     start[:boxes + 1] = 0
     for i in live:
-        key[i] = _box(p[i], lo, cell, dim)
+        key[i] = _box(p[i], lo, wide, dim)
         start[key[i] + 1] += 1
     for k in range(boxes):
         start[k + 1] += start[k]
@@ -47,7 +48,7 @@ def grid(live, p, cell, start, order, key):
     for i in live:
         order[fill[key[i]]] = i
         fill[key[i]] += 1
-    return lo, dim
+    return lo, dim, wide
 
 
 @fast
@@ -81,14 +82,15 @@ def _line(s, points, ways, step, length):
 
 @fast
 def think(live, off, every, secs, t, p, h, v, want, pace, own, seed, s, round_, alarm, rest, side, room, L, spacing, points, ways, step,
-          length, head, tube, long, drum, threat, bulge, reef, z_most, y_most, start, order, lo, dim, cell):
-    """What every ``every``-th fish wants next. ``threat`` rows: middle, course, half length, how far it is minded, its speed."""
+          length, head, tube, long, drum, threat, bulge, reef, z_most, y_most, start, order, lo, dim, wide, cell):
+    """What every ``every``-th fish wants next. ``threat`` rows: middle, course, half length, how far it is minded, its speed.
+    ``wide``: the grid's boxes; ``cell``: how far a fish looks for others."""
     for q in range(off, len(live), every):
         i = live[q]
         x, y, z = p[i]
-        a = min(max(int((x - lo[0]) / cell), 0), dim[0] - 1)
-        b = min(max(int((y - lo[1]) / cell), 0), dim[1] - 1)
-        c = min(max(int((z - lo[2]) / cell), 0), dim[2] - 1)
+        a = min(max(int((x - lo[0]) / wide), 0), dim[0] - 1)
+        b = min(max(int((y - lo[1]) / wide), 0), dim[1] - 1)
+        c = min(max(int((z - lo[2]) / wide), 0), dim[2] - 1)
         sx = sy = sz = ax = ay = az = cx = cy = cz = 0.0
         met, heard, way = 0, 0.0, 0.0
         mine = spacing * (1 + 0.28 * math.sin(seed[i]))     # the room it wants changes by the second: no lattice (Graves: 1.2 +- 0.3)

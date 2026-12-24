@@ -188,7 +188,10 @@ class WorldRunner:
             if len(body) < size:
                 return
             if kind == REPORT:
-                self._report = json.loads(body)
+                was, self._report = self._report, json.loads(body)
+                here, there = getattr(self.cast, "stamp", None), self._report.get("numbers")
+                if here and there and here != there and was.get("numbers") != there:       # base.Cast: both read a scene file, each its own
+                    log.error("%s: the world runs on other numbers (%s) than the roster here (%s): start the service again", self.world, there, here)
                 continue
             self._messages += 1
             self._last = self.now()

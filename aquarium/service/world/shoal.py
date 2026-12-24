@@ -180,10 +180,10 @@ class Shoal:
         spacing = SPACING * self.size * (APART + (CLOSE - APART) * fear)
         cell = core.REACH * spacing
         every = 4 if len(live) <= 1500 else 6
-        lo, dim = core.grid(live, self.p, cell, self.start, self.order, self.key)
+        lo, dim, wide = core.grid(live, self.p, cell, self.start, self.order, self.key)
         core.think(live, w.tick % every, every, every * dt, w.t, self.p, self.h, self.v, self.want, self.want_v, self.own, self.seed,
                    self.s, self.round, self.alarm, self.rest, self.side, self.room, self.L, spacing, self.route.p, self.route.t, STEP,
-                   self.route.length, self.head, self.tube, self.tube[2], self.drum, threat, self.bulge, T.arrays, self.z_most, self.y_most, self.start, self.order, lo, dim, cell)
+                   self.route.length, self.head, self.tube, self.tube[2], self.drum, threat, self.bulge, T.arrays, self.z_most, self.y_most, self.start, self.order, lo, dim, wide, cell)
         core.move(live, self.i, dt, self.p, self.h, self.v, self.want, self.want_v, self.seed, self.alarm, self.wait, self.side, self.rest,
                   self.roll, self.beat, self.phase, self.room, 4.0, self.quick, self.L, T.arrays,
                   self.z_most, self.y_most, a.pos, a.base, a.yaw, a.pitch, a.roll, a.v, a.phase, a.amp, a.bend, a.pect, a.pamp, a.bends.K)
@@ -208,11 +208,11 @@ def warm(w) -> None:
     one, three, whole = (lambda: np.zeros(n)), (lambda: np.zeros((n, 3))), (lambda: np.arange(n))
     p, h, want, way = three() + [[0, 1, -5], [0.3, 1, -5]], three() + [0, 0, -1], three() + [0, 0, -1], np.zeros((8, 3)) + [0, 0, -1]
     start, order, key, v, room, L = np.zeros(BOXES, np.int64), whole(), whole(), one() + 0.5, one(), one() + 0.25
-    lo, dim = core.grid(whole(), p, 0.5, start, order, key)
+    lo, dim, wide = core.grid(whole(), p, 0.5, start, order, key)
     core.closest(whole(), p, np.zeros((0, 9)))
     core.think(whole(), 0, 4, 4 * w.dt, 0.0, p, h, v, want, one() + 0.5, one() + 0.5, one(), one(), np.zeros(n, bool), one(), one(), one() + 1, room, L,
                0.3, way * np.arange(8)[:, None], way, STEP, 0.7, 0.4, np.ones(3), 1.0, np.ones(7), np.zeros((0, 9)), np.ones(4), w.terrain.arrays, -0.5, 2.0,
-               start, order, lo, dim, 0.5)
+               start, order, lo, dim, wide, 0.5)
     pose = [getattr(a, k)[:n].copy() for k in ("pos", "base", "yaw", "pitch", "roll", "v", "phase", "amp", "bend", "pect", "pamp")]
     core.move(whole(), whole(), w.dt, p, h, v, want, one() + 0.5, one(), one(), one(), one() + 1, one(), one(), one(), one(), room, 4.0, 6.0, L,
               w.terrain.arrays, -0.5, 2.0, *pose, a.bends.K[:n].copy())

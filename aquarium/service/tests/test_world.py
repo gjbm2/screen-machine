@@ -284,6 +284,23 @@ def test_a_big_school_keeps_its_spacing_whatever_its_size(flat, count):
     assert rock > 0 and 1.0 < space < 1.4 and tight > 0.4 and 0.85 < local < 0.995 and order > 0.7
 
 
+def test_a_school_too_wide_for_its_boxes_gets_larger_ones():
+    """One fish far off, or a school pulled long: nobody shares a last box with the crowd, and every neighbour is still found."""
+    from aquarium.service.world import shoal_core as core
+    rng, n, cell = np.random.default_rng(3), 900, 0.2
+    p = np.r_[rng.uniform(0, 3, (n - 1, 3)) + [30, 0, 0], [[0.0, -9, -20]]]
+    start, order, key = np.zeros(4000, np.int64), np.zeros(n, np.int64), np.zeros(n, np.int64)
+    lo, dim, wide = core.grid(np.arange(n), p, cell, start, order, key)
+    boxes = int(dim.prod())
+    assert wide > cell and boxes < len(start) and start[boxes] == n and sorted(order) == list(range(n))
+    at = ((p - lo) / wide).astype(int)
+    assert (at < dim).all() and (key == (at[:, 0] * dim[1] + at[:, 1]) * dim[2] + at[:, 2]).all()       # everyone in the box of its place
+    pairs = cKDTree(p).query_pairs(cell, output_type="ndarray")
+    assert len(pairs) and (abs(at[pairs[:, 0]] - at[pairs[:, 1]]) <= 1).all()                           # neighbours: this box or the next
+    small = core.grid(np.arange(n - 1), p, 0.5, start, order, key)
+    assert small[2] == 0.5                                                                              # where it fits, nothing changes
+
+
 def test_a_feeding_school_drifts_by_close_behind_the_glass(flat):
     """Slowly and near, and still behind the glass: nobody is ever seen larger than life."""
     w = World("", 4, terrain=flat)
