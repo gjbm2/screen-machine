@@ -36,6 +36,7 @@ from pathlib import Path
 import numpy as np
 
 from aquarium.service import protocol as P
+from aquarium.service.shapes import unpack_shapes
 
 log = logging.getLogger("aquarium.fake_engine")
 
@@ -220,6 +221,8 @@ class FakeEngine:
                     log.info("roster %d: %d animals", head.epoch, self.animals)
                 elif head.epoch != self.roster_epoch:
                     self.ignored += 1
+                elif head.type == P.SHAPE:
+                    unpack_shapes(head, body)
                 else:
                     P.unpack_state(head, body)
                     self.states, self.world_at = self.states + 1, (head.time, time.monotonic())

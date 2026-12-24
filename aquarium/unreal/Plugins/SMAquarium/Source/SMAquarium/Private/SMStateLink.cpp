@@ -23,6 +23,7 @@ void FSMStateLink::Serve()
 		OffsetCount = 0;
 		++Session;
 	}
+	Shapes.Clear();
 	SM::FHeader Header;
 	while (ReceiveAll(&Header, sizeof(Header)))
 	{
@@ -38,7 +39,8 @@ void FSMStateLink::Serve()
 		{
 			return;
 		}
-		const bool bGood = Header.Type == SM::State ? TakeState(Header, Received) : Header.Type == SM::Roster ? TakeRoster(Header) : false;
+		const bool bGood = Header.Type == SM::State ? TakeState(Header, Received) : Header.Type == SM::Roster ? TakeRoster(Header)
+			: Header.Type == SM::Shape ? Shapes.Take(Header, Payload) : false;
 		if (!bGood)
 		{
 			UE_LOG(LogSMAquarium, Error, TEXT("state: message of type %d, %u bytes, does not add up: dropping the link"), Header.Type, Header.Size);
@@ -86,6 +88,7 @@ bool FSMStateLink::TakeState(const SM::FHeader& Header, double Received)
 	Snap->Epoch = Header.Epoch;
 	Snap->Pools.Reset();
 	Snap->Records.Reset();
+	Snap->Extras.Reset();
 
 	const uint8* At = Payload.GetData();
 	const uint8* End = At + Header.Size;
@@ -104,13 +107,27 @@ bool FSMStateLink::TakeState(const SM::FHeader& Header, double Received)
 		}
 		FMemory::Memcpy(&Group, At, sizeof(Group));
 		At += sizeof(Group);
-		const uint64 Bytes = uint64(Group.Count) * sizeof(SM::FRec);
-		if (Group.Stride != sizeof(SM::FRec) || Bytes > uint64(End - At))
+		const uint64 Bytes = uint64(Group.Count) * Group.Stride;
+		const int32 Extra = int32(Group.Stride) - int32(sizeof(SM::FRec));
+		if (Extra < 0 || Extra > SM::MaxExtra || Bytes > uint64(End - At))
 		{
 			return false;
 		}
-		Snap->Pools.Add({Group.Species, Group.First, Group.Count, Snap->Records.Num()});
-		Snap->Records.Append(reinterpret_cast<const SM::FRec*>(At), Group.Count);
+		Snap->Pools.Add({Group.Species, Group.First, Group.Count, Snap->Records.Num(), Extra, Snap->Extras.Num()});
+		if (Extra == 0)
+		{
+			Snap->Records.Append(reinterpret_cast<const SM::FRec*>(At), Group.Count);
+		}
+		else
+		{
+			SM::FRec* Recs = Snap->Records.GetData() + Snap->Records.AddUninitialized(Group.Count);
+			int8* Own = Snap->Extras.GetData() + Snap->Extras.AddUninitialized(Group.Count * Extra);
+			for (uint32 I = 0; I < Group.Count; ++I)
+			{
+				FMemory::Memcpy(Recs + I, At + uint64(I) * Group.Stride, sizeof(SM::FRec));
+				FMemory::Memcpy(Own + uint64(I) * Extra, At + uint64(I) * Group.Stride + sizeof(SM::FRec), Extra);
+			}
+		}
 		At += Bytes;
 	}
 	if (At != End)

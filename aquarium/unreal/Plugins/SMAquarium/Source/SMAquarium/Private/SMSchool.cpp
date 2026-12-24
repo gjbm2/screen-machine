@@ -17,15 +17,17 @@ USMSchoolComponent::USMSchoolComponent()
 	bWorldPositionOffsetWritesVelocity = true;
 }
 
-void USMSchoolComponent::MakePool(uint16 InSpecies, int32 Capacity, int32 InLook, const TArray<int32>& InLooks)
+void USMSchoolComponent::MakePool(uint16 InSpecies, int32 Capacity, int32 InExtra, int32 InLook, const TArray<int32>& InLooks)
 {
 	Species = InSpecies;
+	Extra = InExtra;
+	Stride = NumFloats + 2 * Extra;
 	Look = InLook;
 	Looks = InLooks;
-	SetNumCustomDataFloats(NumFloats);
+	SetNumCustomDataFloats(Stride);
 	Now.Init(FTransform(FQuat::Identity, FVector::ZeroVector, FVector::ZeroVector), Capacity);
 	Before = Now;
-	Floats.SetNumZeroed(Capacity * NumFloats);
+	Floats.SetNumZeroed(Capacity * Stride);
 	Scales.SetNumZeroed(Capacity);
 	AddInstances(Now, false, true, false);
 }
@@ -41,8 +43,8 @@ void USMSchoolComponent::TakeRoster(const FSMMoment& Moment, uint32 FirstSlot)
 		if (Row.Species == Species && Wants == Look && Scales.IsValidIndex(I))
 		{
 			Scales[I] = Row.Scale;
-			Floats[I * NumFloats + Seed] = float(Row.Seed / 4294967296.0);
-			Floats[I * NumFloats + Variant] = Row.Variant;
+			Floats[I * Stride + Seed] = float(Row.Seed / 4294967296.0);
+			Floats[I * Stride + Variant] = Row.Variant;
 		}
 	}
 }
@@ -59,9 +61,9 @@ static float Mix(int32 A, int32 B, float Alpha, float Full, float Least)
 }
 
 /** What moves goes in pairs, this frame's and the last one's: the last one's are this frame's now. */
-void USMSchoolComponent::Keep(float* F)
+void USMSchoolComponent::Keep(float* F) const
 {
-	for (int32 V = 0; V < NumFloats; V += 2)
+	for (int32 V = 0; V < Stride; V += 2)
 	{
 		if (V != Seed)
 		{
@@ -98,6 +100,10 @@ void USMSchoolComponent::Pose(const FSMMoment& Moment, bool bSnap)
 	}
 	const SM::FRec* RecsB = Moment.B->Records.GetData() + PoolB->At;
 	const SM::FRec* RecsA = SameShape(*Moment.A);
+	const FSMSnapshot::FPool* PoolA = Moment.A->Pools.FindByPredicate(IsOurs);
+	const int32 Own = FMath::Min(Extra, PoolB->Extra);		// what the service sends of them; the rest stay 0
+	const int8* OwnB = Own ? Moment.B->Extras.GetData() + PoolB->ExtraAt : nullptr;
+	const int8* OwnA = Own && RecsA && PoolA->Extra == PoolB->Extra ? Moment.A->Extras.GetData() + PoolA->ExtraAt : OwnB;
 	if (!RecsA)
 	{
 		RecsA = RecsB;
@@ -107,7 +113,7 @@ void USMSchoolComponent::Pose(const FSMMoment& Moment, bool bSnap)
 	for (int32 I = 0; I < Now.Num(); ++I)
 	{
 		Before[I] = Now[I];
-		float* F = &Floats[I * NumFloats];
+		float* F = &Floats[I * Stride];
 		Keep(F);
 		if (I >= Count || Scales[I] <= 0.f || (RecsB[I].Flags & SM::Hidden))
 		{
@@ -140,6 +146,11 @@ void USMSchoolComponent::Pose(const FSMMoment& Moment, bool bSnap)
 		for (int32 C = 0; C < 3; ++C)
 		{
 			F[K1 + 2 * C] = Mix(A.K[C], B.K[C], T, 127.f, -1.f);
+		}
+		for (int32 E = 0; E < Own; ++E)
+		{
+			const int32 At = I * PoolB->Extra + E;
+			F[NumFloats + 2 * E] = Mix(bJump ? OwnB[At] : OwnA[At], OwnB[At], T, 127.f, -1.f);
 		}
 
 		const bool bCut = bSnap || Before[I].GetScale3D().X == 0.0

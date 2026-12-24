@@ -1,6 +1,7 @@
 #pragma once
 
 #include "SMProtocol.h"
+#include "SMShape.h"
 #include "SMSocket.h"
 
 /** The world at one tick of the service. */
@@ -12,12 +13,15 @@ struct FSMSnapshot
 		uint32 First;
 		uint32 Count;
 		int32 At;		// its first record in Records
+		int32 Extra;	// how many numbers of its own each animal has, and the first animal's first in Extras
+		int32 ExtraAt;
 	};
 	double Time = 0.0;
 	uint32 Epoch = 0;
 	SM::FSurge Surge = {};
 	TArray<FPool> Pools;
 	TArray<SM::FRec> Records;
+	TArray<int8> Extras;
 };
 using FSMSnapshotPtr = TSharedPtr<const FSMSnapshot, ESPMode::ThreadSafe>;
 
@@ -41,7 +45,7 @@ struct FSMMoment
 	double SurgePhase(double Time) const { return double(B->Surge.Omega) * Time - B->Surge.Phase; }
 };
 
-/** Receives STATE and ROSTER, and estimates the service's clock. */
+/** Receives STATE, SHAPE and ROSTER, and estimates the service's clock. */
 class FSMStateLink : public FSMLinkThread
 {
 public:
@@ -54,6 +58,9 @@ public:
 
 	/** False when there is nothing to draw yet. LastTick is the time of the last moment's B. */
 	bool GetMoment(double WorldTime, double LastTick, FSMMoment& Out) const;
+
+	/** The points that come with the ticks, if any do. */
+	const FSMShapeRing& GetShapes() const { return Shapes; }
 
 	double FeedAgeMs() const;
 
@@ -71,6 +78,7 @@ private:
 	mutable FCriticalSection Lock;
 	TArray<TSharedPtr<FSMSnapshot, ESPMode::ThreadSafe>> Ring;	// oldest first
 	TArray<TSharedPtr<FSMSnapshot, ESPMode::ThreadSafe>> Spare;
+	FSMShapeRing Shapes;	// has its own lock
 	FSMRosterPtr Roster;
 	double Offsets[DelayWindow];
 	int32 OffsetCount = 0;

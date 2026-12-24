@@ -8,8 +8,9 @@ namespace SM
 	constexpr uint32 Magic = 0x51414D53;	// "SMAQ"
 	constexpr uint8 Version = 1;
 	constexpr uint32 MaxPayload = 16u << 20;
+	constexpr int32 MaxExtra = 64;		// the most numbers of its own that a species can have after its FRec
 
-	enum EType : uint8 { State = 1, Roster = 2, Video = 3 };
+	enum EType : uint8 { State = 1, Roster = 2, Video = 3, Shape = 4 };
 	enum EVideoFlags : uint16 { Key = 1, Discontinuity = 2 };
 	enum ERecFlags : uint8 { Hidden = 1, Teleport = 2 };
 
@@ -37,7 +38,7 @@ namespace SM
 	struct FGroup
 	{
 		uint16 Species;
-		uint16 Stride;
+		uint16 Stride;		// an animal's bytes: its FRec, then an int8 for each of the species' own numbers
 		uint32 Count;
 		uint32 First;
 		uint32 Flags;

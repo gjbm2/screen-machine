@@ -44,6 +44,7 @@ private:
 	TMap<FString, FRamp> Ramps;
 	TWeakObjectPtr<UWorld> World;
 	TWeakObjectPtr<UMaterialParameterCollection> Collection;
+	TMap<FString, TWeakObjectPtr<UMaterialParameterCollection>> Own;		// a view's own, by the view's name: mpc:View.Name
 	bool bHasSurge = false;
 	bool bHasDrift = false;
 	FVector2D Drift = FVector2D::ZeroVector;		// cm, how far the current has carried the specks

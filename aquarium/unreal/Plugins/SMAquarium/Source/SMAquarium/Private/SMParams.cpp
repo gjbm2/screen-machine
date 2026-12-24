@@ -78,15 +78,35 @@ bool FSMParams::Access(const FString& Path, FVector4f& V, bool bWrite, int32& Ou
 	const FLinearColor Colour(V.X, V.Y, V.Z);
 	OutSize = 1;
 
-	if (Path.StartsWith(TEXT("mpc.")))
+	if (Path.StartsWith(TEXT("mpc.")) || Path.StartsWith(TEXT("mpc:")))
 	{
-		UMaterialParameterCollectionInstance* Mpc = Collection.IsValid() ? W->GetParameterCollectionInstance(Collection.Get()) : nullptr;
-		const FName Name(*Path.RightChop(4));
-		if (Mpc && Collection->GetScalarParameterNames().Contains(Name))
+		// mpc.Name: the shared collection. mpc:View.Name: that view's own, /Game/Aquarium/View/MPC_View
+		UMaterialParameterCollection* Of = Collection.Get();
+		FString Rest = Path.RightChop(4), Label = TEXT("MPC_Aquarium");
+		if (Path[3] == TEXT(':'))
+		{
+			FString View;
+			if (!Rest.Split(TEXT("."), &View, &Rest) || View.IsEmpty() || Rest.IsEmpty()
+				|| View.FindLastCharByPredicate([](TCHAR C) { return !FChar::IsAlnum(C) && C != TEXT('_'); }) != INDEX_NONE)
+			{
+				OutError = FString::Printf(TEXT("'%s' is not mpc:View.Name"), *Path);
+				return false;
+			}
+			Label = TEXT("MPC_") + View;
+			TWeakObjectPtr<UMaterialParameterCollection>& Held = Own.FindOrAdd(View);
+			if (!Held.IsValid())
+			{
+				Held = LoadObject<UMaterialParameterCollection>(nullptr, *FString::Printf(TEXT("/Game/Aquarium/%s/%s"), *View, *Label), nullptr, LOAD_NoWarn | LOAD_Quiet);
+			}
+			Of = Held.Get();
+		}
+		UMaterialParameterCollectionInstance* Mpc = Of ? W->GetParameterCollectionInstance(Of) : nullptr;
+		const FName Name(*Rest);
+		if (Mpc && Of->GetScalarParameterNames().Contains(Name))
 		{
 			return bWrite ? Mpc->SetScalarParameterValue(Name, V.X) : Mpc->GetScalarParameterValue(Name, V.X);
 		}
-		if (Mpc && Collection->GetVectorParameterNames().Contains(Name))
+		if (Mpc && Of->GetVectorParameterNames().Contains(Name))
 		{
 			OutSize = 4;
 			if (bWrite)
@@ -98,7 +118,7 @@ bool FSMParams::Access(const FString& Path, FVector4f& V, bool bWrite, int32& Ou
 			V = FVector4f(Is.R, Is.G, Is.B, Is.A);
 			return true;
 		}
-		OutError = Mpc ? FString::Printf(TEXT("MPC_Aquarium has no parameter '%s'"), *Name.ToString()) : FString(TEXT("the project has no MPC_Aquarium"));
+		OutError = Mpc ? FString::Printf(TEXT("%s has no parameter '%s'"), *Label, *Name.ToString()) : FString::Printf(TEXT("the project has no %s"), *Label);
 		return false;
 	}
 

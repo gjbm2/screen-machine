@@ -94,7 +94,7 @@ class Link:
         w = self.state
         if w is None or w.is_closing():
             return
-        if w.transport.get_write_buffer_size() > STATE_BACKLOG:
+        if w.transport.get_write_buffer_size() > max(STATE_BACKLOG, len(msg)):
             self.states_skipped += 1
         else:
             w.write(msg)

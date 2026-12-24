@@ -41,7 +41,8 @@ def start_engine(project: str, level: str, port: int, run: str, extra: list[str]
 class School:
     """Animals going round in a ring behind the glass, noses first; half of them teleport now and then."""
 
-    def __init__(self, n: int, still: bool):
+    def __init__(self, n: int, still: bool, own: int = 0):
+        self.own = own
         rng = np.random.default_rng(3)
         self.n, self.still = n, still
         self.r = rng.uniform(1.0, 3.0, n)
@@ -60,14 +61,21 @@ class School:
         pos = np.stack([self.r * np.sin(a), self.y, -4.0 - self.r * np.cos(a)], -1)
         yaw = np.arctan2(np.cos(a), -np.sin(a))         # along the ring: (cos a, sin a) in x, -z ... heading() agrees
         o = np.ones(self.n)
-        return P.records(pos, yaw, 0 * o, 0 * o, t * 2 + self.at, 0 * o, 0.5 * o, 0 * o, 0 * o, 0 * pos, 0)
+        rec = P.records(pos, yaw, 0 * o, 0 * o, t * 2 + self.at, 0 * o, 0.5 * o, 0 * o, 0 * o, 0 * pos, 0)
+        if not self.own:
+            return rec
+        more = np.zeros(self.n, P.rec_with(self.own))       # number i is 1 for every (i + 2)th animal
+        for f in P.REC.names:
+            more[f] = rec[f]
+        more["x"] = 127 * (np.arange(self.n)[:, None] % (np.arange(self.own) + 2) == 0)
+        return more
 
 
 class FakeWorld:
     def __init__(self, a: argparse.Namespace):
         self.a, self.run_id = a, uuid.uuid4().hex[:8]
         self.t0 = time.monotonic()
-        self.school = School(a.animals, a.still)
+        self.school = School(a.animals, a.still, a.own)
         self.waiting: dict[int, asyncio.Future] = {}
         self.control: asyncio.StreamWriter | None = None
         self.linked = asyncio.Event()
@@ -159,7 +167,7 @@ class FakeWorld:
                     raise SystemExit("the engine did not link up in time")
                 await asyncio.sleep(0.5)
             print(f"linked after {time.monotonic() - t:.0f} s", flush=True)
-            print("species", await self.ask("species", list=[{"id": 0, "name": "cone", "mesh": a.mesh, "capacity": a.animals, "wpo_cm": 0}]))
+            print("species", await self.ask("species", list=[{"id": 0, "name": "cone", "mesh": a.mesh, "capacity": a.animals, "wpo_cm": 0, "extra": a.own}]))
             hh = 0.9 * a.h / a.w
             for v in range(a.views):
                 x = 2.2 * v
@@ -203,6 +211,7 @@ def main() -> None:
     ap.add_argument("--seconds", type=float, default=15)
     ap.add_argument("--views", type=int, default=1)
     ap.add_argument("--animals", type=int, default=500)
+    ap.add_argument("--own", type=int, default=0, help="how many numbers of its own each animal has (protocol.rec_with)")
     ap.add_argument("--mesh", default="/Engine/BasicShapes/Cone")
     ap.add_argument("--still", action="store_true", help="nothing moves: motion vectors must be zero")
     ap.add_argument("--w", type=int, default=2560)

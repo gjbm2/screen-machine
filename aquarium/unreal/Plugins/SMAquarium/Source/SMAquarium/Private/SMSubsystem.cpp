@@ -20,6 +20,7 @@
 #include "RenderTimer.h"
 #include "Serialization/JsonSerializer.h"
 #include "SMMemory.h"
+#include "SMPointsTexture.h"
 #include "SMSchool.h"
 #include "SMTimeStep.h"
 #include "SMViewportClient.h"
@@ -232,6 +233,7 @@ void USMSubsystem::MoveWorld()
 	{
 		School->Pose(Moment, bSnap);
 	}
+	SMPoints::Pose(State->GetShapes(), Moment, bSnap);
 	LastTick = Moment.B->Time;
 	LastPosed = WorldTime;
 
@@ -531,6 +533,9 @@ FString USMSubsystem::MakeSpecies(const FJsonObject& Request)
 		(*Row)->TryGetStringField(TEXT("name"), Name);
 		double WpoCm = 0.0;
 		(*Row)->TryGetNumberField(TEXT("wpo_cm"), WpoCm);
+		int32 Extra = 0;
+		(*Row)->TryGetNumberField(TEXT("extra"), Extra);
+		Extra = FMath::Clamp(Extra, 0, SM::MaxExtra);
 		TArray<int32> Looks;
 		for (int32 V = 1; V < 8; ++V)
 		{
@@ -562,7 +567,7 @@ FString USMSubsystem::MakeSpecies(const FJsonObject& Request)
 			USMSchoolComponent* School = NewObject<USMSchoolComponent>(Animals, FName(*FString::Printf(TEXT("School_%d_%s_%d"), Species, *Name, Look)));
 			School->SetStaticMesh(Mesh);
 			School->RegisterComponent();
-			School->MakePool(uint16(Species), Capacity, Look, Looks);
+			School->MakePool(uint16(Species), Capacity, Extra, Look, Looks);
 			Schools.Add(School);
 		}
 	}

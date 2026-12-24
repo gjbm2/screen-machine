@@ -51,3 +51,15 @@ def test_state_round_trip():
     assert (groups[0][2] == rec).all()
     with pytest.raises(P.ProtocolError):
         P.unpack_state(h, m[32:] + b"x")
+
+
+def test_a_species_with_numbers_of_its_own():
+    rec = np.zeros(3, P.rec_with(5))
+    rec["p"], rec["x"] = [[1, 2, 3]] * 3, np.arange(15).reshape(3, 5) - 7
+    plain = np.zeros(2, P.REC)
+    m = P.pack_state([(3, 0, rec), (4, 3, plain)], (0.0,) * 8, seq=1, time=1.0, epoch=1)
+    assert rec.dtype.itemsize == 37 and m[64:68] == b"\x03\x00\x25\x00" and len(m) == 32 + 32 + 2 * 16 + 3 * 37 + 2 * 32
+    _, groups = P.unpack_state(P.unpack_header(m[:32]), m[32:])
+    assert (groups[0][2] == rec).all() and (groups[1][2] == plain).all() and P.rec_with(0) is P.REC
+    with pytest.raises(ValueError):
+        P.rec_with(P.MAX_EXTRA + 1)

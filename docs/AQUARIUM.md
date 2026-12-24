@@ -83,10 +83,12 @@ Binary messages have a 32-byte header `<IBBHIIdHHI`:
 
 - **Type 1 STATE** (service to Unreal, 60 a second). `index` = number of groups. Payload: a 32-byte SURGE block `<8f`
   (dir x, dir z, amplitude m, wavenumber rad/m, angular frequency rad/s, phase rad, current x, current z; world frame), then per group a 16-byte header `<HHIII`
-  (species, record stride = 32, count, first slot, flags = 0) and `count` records of `REC`. Every slot of a species' pool is sent every tick, in slot order.
+  (species, record stride, count, first slot, flags = 0) and `count` records of `REC`. The stride is 32, or 32 + n for a species with n numbers of its own (below). Every slot of a species' pool is sent every tick, in slot order.
 - **Type 2 ROSTER** (on connect, and whenever it changes; raises `epoch`). Payload: per animal 20 bytes `<IHHf4BI`: slot, species, variant, scale, tint RGBA, seed.
   Unreal ignores STATE whose epoch it has no roster for. Slots run through the whole cast in species id order; an animal's instance is its slot less its species' first slot. Tint is not used.
   Variant n is drawn with the mesh `<mesh>_v<n>` where that exists, else with the species' own.
+- **Type 4 SHAPE** (service to Unreal, right after a tick's STATE, only for scenes with soft things): points that a material places vertices from; `flags` = points in a row (1 to 2,048), up to 80 rows,
+  a row an animal. `aquarium/service/shapes.py` is the definition, `SMShape.h` its copy; a material reads the asset of class `SMPointsTexture`: rows 0-79 now, 80-159 the frame before. It costs nothing where no loaded material reads it.
 - **Type 3 VIDEO** (Unreal to service). `index` = view index; `seq` = frame number on the output rate's grid (a skipped number is a missed frame); `flags` bit 0 = key frame,
   bit 1 = discontinuity; world time = the instant drawn; `epoch` = raised when size or codec changes. Payload: one HEVC access unit, Annex B, at most 16 MB.
 
@@ -108,13 +110,16 @@ Binary messages have a 32-byte header `<IBBHIIdHHI`:
 A ray's wing beat is `phase` and `amp`; it has no pectorals (`pamp` 0).
 
 Per-instance material values (18 floats, in this order): phase, prev phase, amp, prev amp, bend, prev bend, pect, prev pect, pamp, prev pamp, seed 0..1, variant, k1, prev k1, k2, prev k2, k3, prev k3 (-1..1).
+**Numbers of a species' own** (24 Dec), for bodies that need more than the record holds: its `species` row has `"extra": n` (up to 64) and its records are `protocol.rec_with(n)`: `REC`, then `x`, n x i8, 127 = 1.0.
+Its material reads them from float 18 on, in pairs again: number i now at 18 + 2i, the frame before at 19 + 2i (-1..1). They are blended between ticks like the rest. A species without them is sent and drawn as before.
+
 "Previous" is the last frame Unreal drew. The fish material picks between the pairs with a PreviousFrameSwitch; without that, tails smear.
 
 **Control** is JSON lines both ways; every request carries `id`, every reply `{"id":..,"ok":true|false,"error":..}`:
 
 | op | fields |
 |---|---|
-| `species` | `list`: `[{id, name, mesh, capacity, wpo_cm}]`, `mesh` an Unreal asset path; sent before the first ROSTER |
+| `species` | `list`: `[{id, name, mesh, capacity, wpo_cm, extra}]` (`extra`: 0 when left out), `mesh` an Unreal asset path; sent before the first ROSTER |
 | `view_open` | `view` index, `screen`, `w`, `h`, `fps`, `eye`, `ll`, `lr`, `ul` (world **metres**; the plug-in converts), `resolution` (render fraction), `bitrate` (bits/s) |
 | `view_close` | `view` |
 | `idr` | `view` |
@@ -127,7 +132,7 @@ Per-instance material values (18 floats, in this order): phase, prev phase, amp,
 | `map` | `map`: a level's path. Yes or no at once; after a yes the links end and come back from that level, in the same engine. A scene change goes this way: 3 to 5 s to the big tank, 5 to 7 s to the reef (24 Dec, ten changes, memory +4 MB from the second visit on), against 27 s for a start. Not possible, or no picture in `--change-s` (45): the engine is stopped and started. A level's first 0.6 s are not shown (`SETTLE_S`): the detail is still streaming in. Measure: `python -m aquarium.tools.change_memory` with nobody watching (it changes what every aquarium screen shows) |
 
 `set` paths: `sun.intensity`, `sun.shafts` (how strongly the water shows the beams; 3.4 as built), `sun.color`, `sun.dir`, `sky.intensity`, `sky.color`, `water.color`, `fog.sigma`, `fog.albedo`, `fog.g`, `exposure.bias`, and `mpc.<Name>` for any
-scalar or vector of the material collection `/Game/Aquarium/MPC_Aquarium`. An unknown path is an error, never silence. Colours are linear RGB; `sun.dir` is a world-frame vector towards the sun
+scalar or vector of the material collection `/Game/Aquarium/MPC_Aquarium`, and `mpc:<View>.<Name>` for a view's own collection `/Game/Aquarium/<View>/MPC_<View>`. An unknown path is an error, never silence. Colours are linear RGB; `sun.dir` is a world-frame vector towards the sun
 **as it stands under water**, after refraction: never lower than 42 degrees above level. `water.color` (1 1 1 as built) multiplies the sky light's colour only as the water and the surface see it (`Sky` below): the reef's shadows can keep light while the water stays dark. The service asks every new engine once (`get`) for the light its level was built with, and sends the day in proportion to it.
 
 The plug-in also sends, unasked, `{"event":"error","error":..,"view":..}`; one with a view has closed that view. A new control connection starts with no view open, so the service sends species, settings and views again.
