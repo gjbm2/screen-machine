@@ -35,7 +35,11 @@ from aquarium.tools.common import assets, win
 OUT = assets() / "big-tank"
 SHEET, GUTTER = 4096, 32
 FULL = 1.3                                    # the largest share of the stroke that an instance can ask for: Amp 1
-LAMP = np.array([.22, .93, .29]) / np.linalg.norm([.22, .93, .29])       # towards the lamps, as bigtank_film lights the animals
+# Towards the lamps (across, up, towards the room). They stand over the water, all but upright from the room (8 degrees into the tank, tried first, left a flank black): a back is
+# lit, a flank that faces the room is in shade and takes only the blue from the sides and what the sand sends up. Until 24 Dec they leaned 17 degrees
+# towards the room ([.22, .93, .29], as bigtank_film lights the animals): every flank facing the room took 0.29 of the lamps directly, which is the light
+# of a flash from the viewer's side, and the grey ball of bigtank_look read top 2.7 times its side, two thirds of the side's light being the lamps' own
+LAMP = np.array([.20, .97, .04]) / np.linalg.norm([.20, .97, .04])
 
 
 def glb(path, name, points, faces, normals, uvs, colours):
@@ -325,15 +329,15 @@ def numbers():
     """What the shaders are filled in with."""
     return {"BT_HALF": M.HALF, "BT_ROOT": M.ROOT, "BT_LAG": M.LAG, "BT_SKEW": float(M.SKEW), "BT_TWIST": float(M.TWIST), "BT_K0": float(M.K[0]), "BT_K1": float(M.K[1]),
             "BT_BL_CM": 2 * M.HALF / 100, "BT_TAILZ": M.TAIL_Z, "BT_TAILK": M.TAIL_K, "BT_LOSS": T.LOSS.tolist(), "BT_LOSS_FOG": float(T.LOSS.min()), "BT_WATER": T.WATER.tolist(),
-            "BT_DEEP": T.DEEP, "BT_TO_LAMP": (ur.C @ LAMP).tolist(), "BT_GAIN": 3.5, "BT_BEAM": [.0125, .30, .80], "BT_SHARE": .207, "BT_GRAIN": [25.0, 28.0],
+            "BT_DEEP": T.DEEP, "BT_FLOOR": floor_m(), "BT_TO_LAMP": (ur.C @ LAMP).tolist(), "BT_GAIN": 3.5, "BT_BEAM": [.0125, .30, .80], "BT_SHARE": .60, "BT_GRAIN": [25.0, 28.0],
             # the look of the set (owner, 24 Dec): BT_VEIL the water's own light by sight line: how fast it darkens below level, brightens above it, and the
             # pool of lamplight ahead; BT_NET the net of light on things: how strong (it was .65), how much larger than the waves make it, how soft;
             # BT_FALL the lamps' light just under the surface and what a metre of depth takes; BT_BACK the painted wall
-            "BT_VEIL": [3.8, 1.3, .20], "BT_NET": [.16, 1.7, .6], "BT_DAPPLE": [.90, .45, 14.0], "BT_DAPPLE_DEPTH": [0.8, 2.8], "BT_FALL": [1.05, .09], "BT_BACK": T.BACK,
+            "BT_VEIL": [2.2, 1.0, .20], "BT_NET": [.16, 1.7, .6], "BT_DAPPLE": [1.05, .45, 14.0], "BT_DAPPLE_DEPTH": [0.8, 2.8], "BT_FALL": [1.05, .09], "BT_BACK": T.BACK,
             # lit as the big tanks are (aquarium/handover/big-tank-rendering.md, section 3): spots over the front, a weak flood behind. BT_FRONT: metres in
             # from the glass where the spots end and where only the flood is left; BT_FLOOD: the flood against a spot's 2; BT_DIM: the light that comes
             # through the surface behind the spots against in front of them (the water's own light behind them is BT_BEHIND, below)
-            "BT_FRONT": [6.0, 18.0], "BT_FLOOD": .22, "BT_DIM": .30,
+            "BT_FRONT": [6.0, 18.0], "BT_FLOOD": .32, "BT_DIM": .30,
             # Live (24 Dec) the far floor and the wall's foot were a dark stripe with edges: the spots ended over 8 to 13 m, which the eye sees as
             # a twelfth of the picture's height, and the wall's foot rose over 2 m. BT_FRONT is 6 to 18 m and the foot 3.5 m for that, and BT_VEIL's
             # first number 3.8 (it was 4.8). BT_BEAM's red follows the water's loss and the lamps' colour (bigtank_tank.py), so the far water keeps its colour
@@ -344,12 +348,18 @@ def numbers():
             # BT_SHARE with it. The blue flood lights the far water and the wall; the water at the glass is clear. Before (.30 behind, share .56)
             # most of the water's light lay in the first 8 m, in front of every animal: a black card 10 m in stood at .76 of the water beside it
             # and a manta's lit back passed it. Tried at 3 with share .243: the cards .07 .13 .29 .40, but the open water half as bright again; at 2 with .207: .08 .15 .35 .45 and the water as it was. BT_FOOT (at .5 the wall stood 15% over the floor's edge, a line): the wall's light at its foot and how high that reaches (m), so the floor's far edge is lost
-            "BT_BEHIND": [2.0, 2.0, 1.68], "BT_FOOT": [floor_m(), .33, 3.5],
+            # BT_WALL (24 Dec, a clear show tank: a black card is to read about 0.1 of the water beside it at 5 m, 0.2 to 0.25 at 10 m, under 0.5 at
+            # 18 m; it read .17 / .36 / .48 at 5 / 10 / 15 m): the water's own light in front of things came down by four tenths (BT_SHARE .207 to .12) and
+            # the wall, which is where a clear tank's far colour comes from, makes up what the far water lost; the surface mirrors the wall and takes it too
+            # Owner, 24 Dec 09:47, on the live tank (cards .08 .15 .35 .45 at 2 5 10 15 m): too clean. So the water has a body again (BT_SHARE .60, the wall no
+            # brighter than the water in front of it), but not the flat one of the first look: BT_HAZE makes it carry the light. How bright it is just
+            # under the surface and at the floor, how much of it hangs under the lamps' pools, how patchy it is
+            "BT_BEHIND": [1.2, 1.2, 1.1], "BT_FOOT": [floor_m(), .33, 3.5], "BT_WALL": .90, "BT_HAZE": [1.45, .50, .55, .30],
             # look, round two (24 Dec). BT_SHAFT, the shafts of light in the water (bigtank_shafts.hlsl): strength (0: none, and the level leaves the
             # sheet out), how far in they are walked (m), the broad ones a radian, what a metre of depth takes from them. BT_MOTE, the specks that
             # hang in the water (bigtank_motes*.hlsl): light (0: none), their drift along the glass cm/s, size; their box and its middle, cm
             # BT_SHAFT_FROM: where the shafts fan from (a direction: into the tank, across, up); BT_SHAFT_LOW: the floor (m) and how far above it they fade out
-            "BT_SHAFT": [.095, 13.0, 14.0, .55], "BT_SHAFT_FROM": [.40, .18, .90], "BT_SHAFT_LOW": [floor_m(), 3.6], "BT_MOTE": [1.1, 2.5, 1.0],
+            "BT_SHAFT": [.15, 13.0, 14.0, .55], "BT_SHAFT_FROM": [.40, .18, .90], "BT_SHAFT_LOW": [floor_m(), 3.6], "BT_SHAFT_OVER": [6.0, 14.0], "BT_MOTE": [2.6, 2.5, 1.3],
             "BT_MOTE_BOX": [MOTE_BOX[0] * 100, MOTE_BOX[1] * 100, (T.DEEP - floor_m()) * 100 - 10],
             "BT_MOTE_AT": [MOTE_BOX[0] * 50 + 15, 0.0, (T.DEEP + floor_m()) * 50],
             # the most of the sheet that a metre of a manta of 1 m span can take, across (all of it) or along (its half less the gutters, for K.LENGTH)
@@ -367,7 +377,10 @@ def spec():
         ("T_BigTankSand", env / "reef_sand_base.jpg", "color"), ("T_BigTankSandNormal", env / "reef_sand_normal.jpg", "normal"),
         ("T_BigTankRock", env / "live_rock_base.jpg", "color"), ("T_BigTankRockNormal", env / "live_rock_normal.jpg", "normal"))}
     sky = OUT / "bigtank_sky.hdr"
-    ur.make_sky(sky, *(np.array(c) for c in ([1.05, 1.5, 1.7], [.07, .26, .58], [.07, .15, .22])))       # lamps' glow above, water round, the dim deep below (bellies are in shade)
+    # lamps' glow above, water round, the dim deep below (the sand hides that one; what comes up is the lamps' light off the sand, BOUNCE in aq_bigtank.py).
+    # The round was [.07, .26, .58] until the lamps stood over the tank (LAMP, 24 Dec): it is now the only light on a flank that faces the room
+    # ([.175, .65, 1.45] left the grey ball's side at a ninth of its top, as dark as its underside)
+    ur.make_sky(sky, *(np.array(c) for c in ([1.05, 1.5, 1.7], [.30, 1.10, 2.4], [.07, .15, .22])))
     texture["T_BigTankSky"] = {"file": win(sky), "kind": "hdr", "stamp": ur.stamp(sky)}
     mesh = {n: {"folder": "BigTank", "file": win(OUT / f"{n}.glb"), "stamp": ur.stamp(OUT / f"{n}.glb"), "nanite": True}
             for n in ("SM_BigTankManta", "SM_BigTankSand", "SM_BigTankRock")}
@@ -386,7 +399,8 @@ def spec():
     move = max(float(np.linalg.norm(M.stroke(P, q, FULL, FULL) - P, axis=1).max()) for q in np.linspace(0, 1, 48, False))
     move = max(move, float(np.linalg.norm(M.tail(P.copy(), P, (M.TAIL_MOST / M.TAIL_LEN / M.TAIL_K, 0)) - P, axis=1).max()))       # the tail curled as far as it goes
     cams = {}
-    for name, w in panes.items():
+    stand = T.standing()                                                  # the stills' eye: somebody in front of the screen (24 Dec)
+    for name, w in stand.items():
         half, high = w["width"] / 2, w["width"] * 9 / 32
         c = [w["mid"] + d for d in ([-half, -high, 0], [half, -high, 0], [-half, high, 0])]
         cams[name] = ur.camera(dict(zip(("eye", "ll", "lr", "ul"), (w["eye"], *c))))
@@ -394,12 +408,11 @@ def spec():
     # and head on through the south TV with the wings at the top of an ordinary stroke (effort 1), which shows that the engine's stroke is the film's
     still = lambda v: [round(float(v), 5)] * 2
     floats = lambda phase, amp, held, tail=(0, 0): [*still(phase), *still(amp / FULL), 0, 0, 0, 0, *still(held), .3, 0, *still(tail[0]), *still(tail[1]), 0, 0]
-    wide, tv = 1.59 * 2 * M.HALF, panes["south-screen"]
+    wide, tv = 1.59 * 2 * M.HALF, stand["south-screen"]
     eye = np.asarray(tv["eye"], float)
 
     def through(x, y, z):
-        """The place that shows at (x, y) of the south TV's picture (-.5 .. .5 across and up) at depth z. The eye is not in front of that TV's
-        middle (it stands between the two), so a place straight behind the TV shows well to one side: the first `raised` was half out of it."""
+        """The place that shows at (x, y) of the south TV's picture (-.5 .. .5 across and up) at depth z."""
         aim = np.array([tv["mid"][0] + x * tv["width"], tv["mid"][1] + y * tv["width"] * 9 / 16, tv["mid"][2]])
         return eye + (aim - eye) * (eye[2] - z) / (eye[2] - aim[2])
 

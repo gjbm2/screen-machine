@@ -16,7 +16,15 @@ float swell = bt.noise(s1), sx = bt.noise(s1 + e.xy) - swell, sy = bt.noise(s1 +
 // towards the back wall the ripples flatten and the lamps' patches go out: the surface runs away into the water's colour and meets the wall with
 // nothing to see (live, 24 Dec: its pattern ended in a ruled line across the window)
 float away = smoothstep(15.0, @BT_BACK@, q.x), keep = (1.0 - away) * (1.0 - away);
-g = (g * 4.0 + float2(sx, sy) * 1.5) * keep;
+// calm stretches and ruffled ones, and a chop across the swell, so that the waves' sum is not seen to repeat
+float ruffle = 0.45 + 1.1 * bt.noise(q * 0.16 + float2(Time * 0.015, 7.0));
+float2 s2 = q * 1.35 + float2(-Time * 0.05, Time * 0.07);
+float chop = bt.noise(s2), cx = bt.noise(s2 + e.xy) - chop, cy = bt.noise(s2 + e.yx) - chop;
+// close by (from in front of the screen it comes into view 8 m in) it needs ripples of a hand's width too, or its patches are great smooth blots
+float2 s3 = q * 3.6 + float2(Time * 0.16, -Time * 0.11);
+float fine = bt.noise(s3);
+g += float2(bt.noise(s3 + e.xy) - fine, bt.noise(s3 + e.yx) - fine) * (0.22 * (1.0 - smoothstep(9.0, 15.0, q.x)));
+g = (g * 4.0 * ruffle + float2(sx, sy) * 1.5 + float2(cx, cy) * 0.9 * ruffle) * keep;
 float3 n = normalize(float3(g, -1.0));                                  // the underside faces down
 float3 r = reflect(d, n);
 r.z = -abs(r.z);
@@ -25,10 +33,14 @@ float zone = bt.front(q.x), dim = lerp(@BT_DIM@, 1.0, zone);
 // water there is, so the surface and the wall meet without a line; a ripple that leans shows the wall lower down, or the dark of the floor
 float drop = -r.z / max(r.x, 0.05);
 float met = @BT_DEEP@ - drop * max(@BT_BACK@ - q.x, 0.0);
-float3 mirror = bt.veil(float3(1.0, d.y / max(d.x, 0.2), (met - Cam.z * 0.01) / (@BT_BACK@ + Near * 0.01))) * (lerp(0.85, 1.0, away) * lerp(float3(@BT_BEHIND@), 1.0, zone));
+float3 mirror = bt.veil(float3(1.0, d.y / max(d.x, 0.2), (met - Cam.z * 0.01) / (@BT_BACK@ + Near * 0.01))) * (lerp(0.85, 1.0, away) * lerp(1.0, @BT_WALL@, 0.5 + 0.5 * away) * lerp(float3(@BT_BEHIND@), 1.0, zone));   // the wall's own share (BT_WALL): all of it where the two meet
 float lean = dot(-d, n);                                                // how square to the eye the water's skin is here: 0.19 when flat
 float lamps = bt.lamps(q) * lerp(0.55, 1.0, zone);                      // the pools under the lamps: the shafts and the light on the sand hang from these
-float through = smoothstep(0.26, 0.55, lean);
-float glow = 0.35 + 0.65 * smoothstep(0.10, 0.34, lean);
-float3 lit = lerp(float3(0.20, 0.62, 1.0), float3(0.42, 0.86, 1.0), zone) * ((lamps * (1.3 * glow + 5.0 * through) + 0.8 * through * dim) * keep);
+float flat = max(d.z, 0.0), tip = lean - max(flat - 0.19, 0.0) * 0.9;     // how much squarer than lying flat: from close by every ripple is squarer
+float through = smoothstep(0.26, 0.55, tip);
+float glow = 0.35 + 0.65 * smoothstep(0.10, 0.34, tip);
+// Snell's window: within 48.6 degrees of straight up (lean over 0.66) the room above shows through, bright; outside it the skin is a mirror. From
+// in front of the screen, 3.4 m down and 8 m from the nearest surface in view, a sight line is 70 degrees off it: only a steep ripple gets there
+float window = smoothstep(0.60, 0.70, lean);
+float3 lit = lerp(float3(0.20, 0.62, 1.0), float3(0.42, 0.86, 1.0), zone) * ((lamps * (0.9 * glow + 3.4 * through) + 0.6 * through * dim + 3.0 * window) * keep);
 return (mirror + lit) * bt.tint(path);

@@ -30,6 +30,11 @@ float ray = broad * (0.30 + 0.70 * smoothstep(0.30, 0.72, fine));
 float2 fall = float2(@BT_FALL@);
 float jit = frac(52.9829189 * frac(dot(Sv + Frame * float2(47.0, 17.0), float2(0.06711056, 0.00583715))));
 float len = max(s1 - s0, 0.0) * 0.01;
+// Not over what stands in front of the far water (BT_SHAFT_OVER: how far off, m, a thing starts to have shafts before it, and has all of them). The
+// shafts keep their place in the picture whatever is behind them, so over a far animal they ran on from the water beside it, as if through it. In
+// photographs of real tanks they stand behind what is near
+float2 over = float2(@BT_SHAFT_OVER@);
+ray *= smoothstep(over.x, over.y, (Depth / along - s0) * 0.01);
 float3 sum = 0;
 for (int i = 0; i < 8; i++) {
 	float t = (i + jit) / 8.0;

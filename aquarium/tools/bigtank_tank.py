@@ -14,7 +14,9 @@ from aquarium.service import views
 
 # Red (24 Dec): at .38 with the lamps' red at .50 nothing in the tank had any (sand 8 m off 0 to 34 of 255, a sand tiger at the glass grey-green).
 # Tried on the sand and rock alone: .24 gave lit sand 2 to 52, .18 gave 29 to 68 (its pools 64 to 107); the note asks 40 to 110.
-LOSS = np.array([.22, .100, .068])            # of a thing's own light, per metre of water
+# All three went up by .032 (24 Dec, owner on the live tank: "not quite murky enough ... too pristine"): a big public tank's water. By the same amount,
+# because the materials hold only the difference from the clearest (bt.tint): the haze itself is the engine's fog, and no skin needs building again.
+LOSS = np.array([.252, .132, .100])           # of a thing's own light, per metre of water
 WATER = np.array([.0006, .14, .47])            # the water's own light straight ahead. Deep blue, not cyan (owner, 24 Dec, beside his photo: green to blue 1 to 4)
 LIGHT = np.array([.70, .90, 1.0])             # what is left of the lamps' light near the glass (red: 2 m or so of water at LOSS's rate, under white lamps)
 # To the back wall; from the TVs' middle up to the surface. The wall is painted the water's colour and is not seen (as zoos do). At 15 m the top sight
@@ -36,6 +38,14 @@ def panes() -> tuple[dict[str, dict], float]:
         mid = (w["lr"] + w["ul"]) / 2
         out[s] = {"mid": mid, "width": float(w["lr"][0] - w["ll"][0]), "eye": np.array([w["eye"][0], point[2] - height, back])}
     return out, -height
+
+
+def standing() -> dict[str, dict]:
+    """The same windows as somebody sees them who stands in front of the screen (owner, 24 Dec): 1.5 m back, straight on to each TV, 0.065 m below its
+    middle. The look's stills and its measures are made from here. The live eye is not this function's business: bigtank.eye() (the world's) reads
+    ``panes`` above."""
+    from aquarium.service import panes as P
+    return P.panes(scale=1.0, eye_back=1.5, eye_drop=.065, strength=0.0)
 
 
 _RAND = np.random.default_rng(11).uniform(0, 1, (256, 256))

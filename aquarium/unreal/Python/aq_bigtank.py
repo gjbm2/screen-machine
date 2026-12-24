@@ -29,11 +29,14 @@ MESH, TEX, MAT, SEQ = OWN + "/", OWN, OWN, "Seq_BigTank"
 aq_lib.MAT = aq_level.MAT = aq_import.TEX = OWN      # where the shared helpers put things; every session command loads them afresh first
 SM = unreal.MaterialShadingModel
 LAMPS = 3.6                 # a white card under a spot, near the glass, in the picture's light (the spots: bigtank_lamp.hlsl). First still (24 Dec) at 2.3: the belly was 1.25 times the film's
-AROUND = 0.20               # the light from all round, against that. At 0.55 every underside was lit and nothing had a shade side (owner, 24 Dec: "weirdly flat")
+AROUND = 0.24               # the light from all round, against that. At 0.55 every underside was lit and nothing had a shade side (owner, 24 Dec: "weirdly flat");
+                            # at 0.34 four fifths of the light on a shark's flank and nearly all under it was this fill ("still a bit too translucent"); at 0.20
+                            # a flank was as dark as a belly
 ACROSS = 48                 # how wide the surface, the water, the back wall and the shafts' sheet are, m. The north window's last sight line meets the back wall 18.1 m
                             # to the side: at 36 the wall ended at 18.0 and showed as a dark strip down that window's edge (live, 24 Dec)
-SHADOWS = 2.0               # the shadows' source against the lamps' 5 degrees (level()): soft edges. 1: as it was
-BEAMS = 0.3                 # the lamps' light scattered by the water. 0.6 (24 Dec) gave no shafts and veiled what is near the glass. At 1.0 it added more than the water's own light: the water read 2 to 2.5 times the film's
+BOUNCE = 1.0                # the lamps' light coming back up off the sand and rock (Lumen), against what the engine works out from their colour
+SOURCE = 10.0               # the lamps' width from below (degrees), which is how soft every shadow's edge is (level())
+BEAMS = 0.10                # the lamps' light scattered by the water. 0.3 until the lamps stood over the tank (24 Dec): the fog throws light on the way it was going, so lamps that lean away from the room put half as much again of it in front of everything (a black card 10 m in read .30 of the water beside it, most of it this). 0.6 (24 Dec) gave no shafts and veiled what is near the glass. At 1.0 it added more than the water's own light: the water read 2 to 2.5 times the film's
 
 les = lambda: unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)      # noqa: E731
 
@@ -65,9 +68,18 @@ def jack_spec():
     return other("bigtank_jack.json")
 
 
-def fusilier_spec():
-    """The fusilier's (aquarium/tools/bigtank_export_fusilier.py): laid out as the trevally's, one kind, `fusilier`, with its other look."""
-    return other("bigtank_fusilier.json")
+SMALL = ("fusilier", "sardine")                                  # the small schooling fish: one builder, `fusilier`, and one spec file each
+
+
+def small(name):
+    """A small schooling fish's (aquarium/tools/bigtank_export_fusilier.py, bigtank_export_sardine.py): laid out as the trevally's, one kind, its own
+    name, with its other looks. None before its export has run."""
+    return other("bigtank_%s.json" % name)
+
+
+def grouper_spec():
+    """The giant grouper's (aquarium/tools/bigtank_export_grouper.py): laid out as the sharks', one kind, `grouper`."""
+    return other("bigtank_grouper.json")
 
 
 def with_numbers(sp, more):
@@ -118,13 +130,21 @@ def bring(only=()):
         aq_import.run({"textures": jk["textures"], "meshes": jk["meshes"]})
         for name in jk["meshes"]:
             kept("jack", name, 2)
-    fk = fusilier_spec()
-    if fk and want("fusilier"):
-        aq_import.run({"textures": fk["textures"], "meshes": fk["meshes"]})
-        for name in fk["meshes"]:
-            kept("fusilier", name, 2)
-    if "fusilier" in only and not fk:
-        log("FAILED big tank: no spec file for fusilier")
+    for fish in SMALL:
+        fk = small(fish)
+        if fk and want(fish):
+            aq_import.run({"textures": fk["textures"], "meshes": fk["meshes"]})
+            for name in fk["meshes"]:
+                kept(fish, name, 2)
+        if fish in only and not fk:
+            log("FAILED big tank: no spec file for", fish)
+    gk = grouper_spec()
+    if gk and want("grouper"):
+        aq_import.run({"textures": gk["textures"], "meshes": gk["meshes"]})
+        for name in gk["meshes"]:
+            kept("grouper", name, 3)                                          # the third set says which side fin a point is in; the colour's alpha, the jaw
+    if "grouper" in only and not gk:
+        log("FAILED big tank: no spec file for grouper")
     mo = sp.get("motes")                                                      # the specks in the water: one mesh, no maps
     if mo and want("motes"):
         aq_import.run({"textures": {}, "meshes": {mo["mesh"]: mo["entry"]}})
@@ -259,7 +279,10 @@ def shark(sp, sk, kind):
                      "LP": g.vertex(g.node("LocalPosition")), "Detail": g.vector("Detail", k.get("detail", (0.0, 0.0, 0.0, 0.0))),
                      "Wet": g.vector("Wet", k.get("wet", (0.28, 0.5, 0.2, 0.0))),
                      # a silver fish's mirror flank (the trevally): none for a kind that names none
-                     "Sheen": g.vector("Sheen", k.get("sheen", (0.0, 0.0, 0.0, 0.0))), "Up": g.axis(0, 0, 1)}, 3,
+                     "Sheen": g.vector("Sheen", k.get("sheen", (0.0, 0.0, 0.0, 0.0))), "Up": g.axis(0, 0, 1),
+                     # each animal's own scars, blotches and spots: by the instance's seed (float 10)
+                     "WearTex": g.texture("WearTex", t + "Wear", "LINEAR_COLOR"), "Wear": g.vector("Wear", k.get("wear", (0.0, 0.0, 0.0, 0.0))),
+                     "Seed": g.vertex(g.own(10))}, 3,
                     [("Nrm", 3), ("Rough", 1), ("Spec", 1), ("Ao", 1), ("Metal", 1), ("Glow", 3)])
     for out, prop in (("return", "BASE_COLOR"), ("Nrm", "NORMAL"), ("Rough", "ROUGHNESS"), ("Spec", "SPECULAR"), ("Ao", "AMBIENT_OCCLUSION"), ("Metal", "METALLIC"), ("Glow", "EMISSIVE_COLOR")):
         g.to(skin, out, prop)
@@ -268,20 +291,43 @@ def shark(sp, sk, kind):
 
 
 def jack(sp, jk):
-    """The trevally: the sharks' material and shaders filled in with the trevally's own numbers (its spec file is laid out as theirs), and an
-    instance of it for each other look on the same body: the golden trevally, with its own colour sheet, worn by the mesh's variant 1."""
-    m = shark(sp, jk, "jack")
-    for look in jk["kinds"]["jack"].get("looks", {}).values():
-        aq_lib.instance(look["material"], m, textures={k: TEX + "/" + v for k, v in look["textures"].items()}, path=MAT)
+    """The trevally: the sharks' stroke filled in with its own numbers (its spec file is laid out as theirs) under its own skin (24 Dec;
+    bigtank_jack_skin.hlsl: the mirror is where its surface sheet says and returns the tank by where each plate faces, the eye is drawn in the
+    shader, and the lamps come through its fins, which is why the shading is two-sided foliage's), and an instance of it for each other look
+    on the same body: the golden trevally, with its own colour sheet, worn by the mesh's variant 1. Instance floats as the sharks': 0-1
+    phase, 2-3 amp, 4-5 bend."""
+    k, both = jk["kinds"]["jack"], with_numbers(sp, jk)
+    g = Tank(k["material"], shading_model=SM.MSM_TWO_SIDED_FOLIAGE, tangent_space_normal=False, used_with_instanced_static_meshes=True, used_with_nanite=True)
+    move = g.custom("jack stroke", code(both, "bigtank_shark_move"),
+                    {"LP": g.node("LocalPosition"), "Nl": g.node("VertexNormalWS"), "Kind": g.node("TextureCoordinate", coordinate_index=1),
+                     "Ex": g.axis(1, 0, 0), "Ey": g.axis(0, 1, 0), "Ez": g.axis(0, 0, 1),
+                     "Phase": g.pair(0), "Amp": g.pair(2, 1.0), "Bend": g.pair(4), "Wave": g.scalar("Wave", k["wave"])}, 3, [("V0", 3), ("V1", 3), ("V2", 3)])
+    g.to(move, "return", "WORLD_POSITION_OFFSET")
+    t = TEX + "/T_BigTank" + k["name"]
+    skin = g.custom("jack skin", code(both, "bigtank", "bigtank_jack_skin"),
+                    {**g.place(), "UV": g.node("TextureCoordinate", coordinate_index=0), "Kind": g.node("TextureCoordinate", coordinate_index=1), "VC": g.vertex_colour(),
+                     "ColourTex": g.texture("ColourTex", t + "Colour"), "NormalTex": g.texture("NormalTex", t + "Normal", "NORMAL"),
+                     "SurfTex": g.texture("SurfTex", t + "Surf", "LINEAR_COLOR"), "GrainTex": g.texture("GrainTex", TEX + "/T_BigTankGrain", "NORMAL"),
+                     **{v: g.vertex(move, v) for v in ("V0", "V1", "V2")}, "Skin": g.vector("Skin", k["skin"]), "LP": g.vertex(g.node("LocalPosition")),
+                     "Up": g.axis(0, 0, 1), "Wet": g.vector("Wet", k["wet"]), "Sheen": g.vector("Sheen", k["sheen"]), "Mirror": g.vector("Mirror", k["mirror"]),
+                     "Fin": g.vector("Fin", k["fin"]), "Eye": g.vector("Eye", k["eye"])}, 3,
+                    [("Nrm", 3), ("Rough", 1), ("Spec", 1), ("Ao", 1), ("Metal", 1), ("Glow", 3), ("Sss", 3)])
+    for out, prop in (("return", "BASE_COLOR"), ("Nrm", "NORMAL"), ("Rough", "ROUGHNESS"), ("Spec", "SPECULAR"), ("Ao", "AMBIENT_OCCLUSION"), ("Metal", "METALLIC"),
+                      ("Glow", "EMISSIVE_COLOR"), ("Sss", "SUBSURFACE_COLOR")):
+        g.to(skin, out, prop)
+    setp(g.m, max_world_position_offset_displacement=float(k["wpo_cm"]))
+    m = g.done()
+    for look in k.get("looks", {}).values():
+        aq_lib.instance(look["material"], m, textures={n: TEX + "/" + v for n, v in look["textures"].items()}, path=MAT)
     return m
 
 
-def fusilier(sp, fk):
-    """The fusilier: the sharks' stroke filled in with its own numbers (its spec file is laid out as theirs) under its own skin
+def fusilier(sp, fk, fish="fusilier"):
+    """The fusilier, and the sardine, which is the same build with its own numbers: the sharks' stroke filled in with its own numbers (its spec file is laid out as theirs) under its own skin
     (bigtank_fusilier_skin.hlsl: the mirror is where its surface sheet says, and the lamps come through its fins, which is why the shading is
     two-sided foliage's), and an instance of it for the other look on the same body: the blue-and-gold fusilier, with its own colour and surface
     sheets, worn by the mesh's variant 1. Instance floats as the sharks': 0-1 phase, 2-3 amp, 4-5 bend."""
-    k, both = fk["kinds"]["fusilier"], with_numbers(sp, fk)
+    k, both = fk["kinds"][fish], with_numbers(sp, fk)
     g = Tank(k["material"], shading_model=SM.MSM_TWO_SIDED_FOLIAGE, tangent_space_normal=False, used_with_instanced_static_meshes=True, used_with_nanite=True)
     move = g.custom("fusilier stroke", code(both, "bigtank_shark_move"),
                     {"LP": g.node("LocalPosition"), "Nl": g.node("VertexNormalWS"), "Kind": g.node("TextureCoordinate", coordinate_index=1),
@@ -294,16 +340,43 @@ def fusilier(sp, fk):
                      "ColourTex": g.texture("ColourTex", t + "Colour"), "NormalTex": g.texture("NormalTex", t + "Normal", "NORMAL"),
                      "SurfTex": g.texture("SurfTex", t + "Surf", "LINEAR_COLOR"), "GrainTex": g.texture("GrainTex", TEX + "/T_BigTankGrain", "NORMAL"),
                      **{v: g.vertex(move, v) for v in ("V0", "V1", "V2")}, "Skin": g.vector("Skin", k["skin"]), "LP": g.vertex(g.node("LocalPosition")),
-                     "Wet": g.vector("Wet", k["wet"]), "Sheen": g.vector("Sheen", k["sheen"]), "Fin": g.vector("Fin", k["fin"])}, 3,
-                    [("Nrm", 3), ("Rough", 1), ("Spec", 1), ("Ao", 1), ("Metal", 1), ("Sss", 3)])
+                     "Wet": g.vector("Wet", k["wet"]), "Sheen": g.vector("Sheen", k["sheen"]), "Fin": g.vector("Fin", k["fin"]), "Up": g.axis(0, 0, 1)}, 3,
+                    [("Nrm", 3), ("Rough", 1), ("Spec", 1), ("Ao", 1), ("Metal", 1), ("Sss", 3), ("Glow", 3)])
     for out, prop in (("return", "BASE_COLOR"), ("Nrm", "NORMAL"), ("Rough", "ROUGHNESS"), ("Spec", "SPECULAR"), ("Ao", "AMBIENT_OCCLUSION"), ("Metal", "METALLIC"),
-                      ("Sss", "SUBSURFACE_COLOR")):
+                      ("Sss", "SUBSURFACE_COLOR"), ("Glow", "EMISSIVE_COLOR")):
         g.to(skin, out, prop)
     setp(g.m, max_world_position_offset_displacement=float(k["wpo_cm"]))
     m = g.done()
     for look in k.get("looks", {}).values():
         aq_lib.instance(look["material"], m, textures={n: TEX + "/" + v for n, v in look["textures"].items()}, path=MAT)
     return m
+
+
+def grouper(sp, gk):
+    """The giant grouper. Instance floats: 0-1 phase (the tail's beat), 2-3 amp (its strength; the side fins are swept back by as much), 4-5 bend,
+    6-7 pect (the side fins' sculling beat), 8-9 pamp (the yawn), 12-17 k (the left fin's rowing, the right's, both fins' flapping): as
+    bigtank_export_grouper.py's head has them."""
+    k, both = gk["kinds"]["grouper"], with_numbers(sp, gk)
+    g = Tank(k["material"], shading_model=SM.MSM_TWO_SIDED_FOLIAGE, tangent_space_normal=False, used_with_instanced_static_meshes=True, used_with_nanite=True)
+    kk = g.custom("k", "return float3(A, B, C);", {"A": g.pair(12), "B": g.pair(14), "C": g.pair(16)}, 3)
+    move = g.custom("grouper move", code(both, "bigtank_grouper_move"),
+                    {"LP": g.node("LocalPosition"), "Nl": g.node("VertexNormalWS"), "Kind": g.node("TextureCoordinate", coordinate_index=1),
+                     "Fin": g.node("TextureCoordinate", coordinate_index=2), "Jaw": (g.once("VertexColor"), "A"),
+                     "Ex": g.axis(1, 0, 0), "Ey": g.axis(0, 1, 0), "Ez": g.axis(0, 0, 1),
+                     "Phase": g.pair(0), "Amp": g.pair(2), "Bend": g.pair(4), "Pect": g.pair(6), "Yawn": g.pair(8), "K": kk}, 3, [("V0", 3), ("V1", 3), ("V2", 3)])
+    g.to(move, "return", "WORLD_POSITION_OFFSET")
+    t = TEX + "/T_BigTank" + k["name"]
+    skin = g.custom("grouper skin", code(both, "bigtank", "bigtank_grouper_skin"),
+                    {**g.place(), "UV": g.node("TextureCoordinate", coordinate_index=0), "Kind": g.node("TextureCoordinate", coordinate_index=1), "VC": g.vertex_colour(),
+                     "ColourTex": g.texture("ColourTex", t + "Colour"), "NormalTex": g.texture("NormalTex", t + "Normal", "NORMAL"),
+                     "SurfTex": g.texture("SurfTex", t + "Surf", "LINEAR_COLOR"), "GrainTex": g.texture("GrainTex", TEX + "/T_BigTankGrain", "NORMAL"),
+                     **{v: g.vertex(move, v) for v in ("V0", "V1", "V2")}, "Skin": g.vector("Skin", k["skin"]), "LP": g.vertex(g.node("LocalPosition")),
+                     "Detail": g.vector("Detail", k["detail"]), "Wet": g.vector("Wet", k["wet"])}, 3,
+                    [("Nrm", 3), ("Rough", 1), ("Spec", 1), ("Ao", 1), ("Sss", 3)])
+    for out, prop in (("return", "BASE_COLOR"), ("Nrm", "NORMAL"), ("Rough", "ROUGHNESS"), ("Spec", "SPECULAR"), ("Ao", "AMBIENT_OCCLUSION"), ("Sss", "SUBSURFACE_COLOR")):
+        g.to(skin, out, prop)
+    setp(g.m, max_world_position_offset_displacement=float(k["wpo_cm"]))
+    return g.done()
 
 
 def turtle(sp, tu):
@@ -357,7 +430,7 @@ def ground(sp, name, tex, tint, face, rock=0.0):
 
 def water(sp):
     g = Tank("M_BigTankWater", blend_mode=unreal.BlendMode.BLEND_ADDITIVE, material_domain=unreal.MaterialDomain.MD_VOLUME)     # in this order: a new one compiles between the two
-    c = g.custom("water", code(sp, "bigtank", "bigtank_water"), g.place(), 3, [("Albedo", 3)])
+    c = g.custom("water", code(sp, "bigtank", "bigtank_water"), {**g.place(), "Time": g.once("Time")}, 3, [("Albedo", 3)])
     g.to(c, "return", "EMISSIVE_COLOR")
     g.to(c, "Albedo", "BASE_COLOR")
     g.to(g.node("Constant", r=sp["numbers"]["BT_LOSS_FOG"]), "", "SUBSURFACE_COLOR")
@@ -411,7 +484,9 @@ CARDS = ((2, .2), (5, .4), (10, .6), (15, .8))     # the look's distance check (
 CARD_AT = (.42, .08)                               # how far down the picture they stand, and their width as a share of its width (bigtank_look.py: cards)
 
 
-PLATES = ((0.5, 14.0, .25), (2.0, 6.0, .5), (4.0, 4.0, .75))      # the dapple's check (pose `plates`): grey plates leaning to the eye; m under the surface, m in, where across
+BALLS = ((1.0, 7.0, .12), (3.0, 6.0, .42), (4.4, 9.0, .72))       # the fill light's check (pose `balls`): grey balls; m under the surface, m in, where across. The last is 0.6 m over the sand
+BALL = (80.0, .17)                                                # a ball's width (cm), and how far to its right (of the picture's width) its black twin stands: the water's light in front of it
+PLATES = ((0.5, 9.0, .25), (2.0, 6.0, .5), (4.0, 4.0, .75))      # the dapple's check (pose `plates`): grey plates leaning to the eye; m under the surface, m in, where across
 
 
 def plate(sp):
@@ -423,7 +498,7 @@ def plate(sp):
 
 def card(sp):
     """A card that gives no light at all: what is seen where it stands is the water's own light in front of it and nothing else."""
-    g = Tank("M_BigTankCard", shading_model=SM.MSM_UNLIT, two_sided=True)
+    g = Tank("M_BigTankCard", shading_model=SM.MSM_UNLIT, two_sided=True, used_with_instanced_static_meshes=True, used_with_nanite=True)
     g.to(g.custom("card", "return 0.0 * WP;", {"WP": g.once("WorldPosition")}, 3), "", "EMISSIVE_COLOR")
     return g.done()
 
@@ -448,9 +523,13 @@ def materials(only=()):
     jk = jack_spec()
     if jk:
         make["jack"] = lambda: jack(sp, jk)
-    fk = fusilier_spec()
-    if fk:
-        make["fusilier"] = lambda: fusilier(sp, fk)
+    for fish in SMALL:
+        fk = small(fish)
+        if fk:
+            make[fish] = lambda fk=fk, fish=fish: fusilier(sp, fk, fish)
+    gk = grouper_spec()
+    if gk:
+        make["grouper"] = lambda: grouper(sp, gk)
     built = []
     for n, do in make.items():
         if not only or n in only:
@@ -491,11 +570,16 @@ def posed(sp, pose):
     if k and who in ("jack", *k.get("looks", {})) and name in k["poses"]:
         look = k if who == "jack" else k["looks"][who]
         return "tank %s %s" % (who, name), look["mesh"], look["material"], k["poses"][name]
-    fk = fusilier_spec()                                         # the fusilier: fusilier_side fusilier_a .. fusilier_turn, fusilier_g00 .. (the group); its other look: bluegold_<the same>
-    k = fk["kinds"]["fusilier"] if fk else None
-    if k and who in ("fusilier", *k.get("looks", {})) and name in k["poses"]:
-        look = k if who == "fusilier" else k["looks"][who]
-        return "tank %s %s" % (who, name), look["mesh"], look["material"], k["poses"][name]
+    for fish in SMALL:                                           # fusilier_side fusilier_a .. fusilier_turn, fusilier_g00 .. (the group); its other look: bluegold_<the same>; sardine_<the same>
+        fk = small(fish)
+        k = fk["kinds"][fish] if fk else None
+        if k and who in (fish, *k.get("looks", {})) and name in k["poses"]:
+            look = k if who == fish else k["looks"][who]
+            return "tank %s %s" % (who, name), look["mesh"], look["material"], k["poses"][name]
+    gk = grouper_spec()                                          # the giant grouper: grouper_side grouper_head grouper_yawn grouper_swim grouper_far
+    k = gk["kinds"]["grouper"] if gk else None
+    if k and who == "grouper" and name in k["poses"]:
+        return "tank grouper " + name, k["mesh"], k["material"], k["poses"][name]
     raise ValueError("no pose %r" % pose)
 
 
@@ -523,14 +607,21 @@ def level(screen="south-screen", pose="sweep", show=False):
     light, fog and post volume it finds, and a camera in the level is not in its way: the reef's has one too). Whatever is saved last must be that."""
     sp = spec()
     # a pose's name may end @<m>: the animal stands that far under the surface instead (far@0.6); `cards`, `plates` and angle<degrees> are the look's checks
-    names = [p for p in pose.split("+") if p not in ("none", "cards", "plates") and not p.startswith("angle")]
+    # trials of the light from all round (bigtank_look.py: balls): sky<x> is the sky light at x times AROUND, bounce<x> the lamps' light off the sand and rock at x times BOUNCE
+    # `black` dresses the animals as the black cards (what is seen on one is the water's light in front of it), `noshafts` leaves the shafts' sheet out
+    trial = ("angle", "sky", "bounce")
+    names = [p for p in pose.split("+") if p not in ("none", "cards", "plates", "balls", "black", "noshafts") and not p.startswith(trial)]
     cast = []
     for p in names:                                              # before anything is opened or cleared: a wrong name changes nothing
-        label, mesh, material, row = posed(sp, p.partition("@")[0])
+        name, *moved = p.partition("@")[0].split("~")                # <pose>~<m in>~<m across>: the same animal somewhere else (turtle_beat~5~-1)
+        label, mesh, material, row = posed(sp, name)
+        row = [*[float(v) * 100 for v in moved], *row[len(moved):]]
         if "@" in p:
             row = [*row[:2], sp["deep"] * 100 - float(p.partition("@")[2]) * 100, *row[3:]]
         cast.append((label, mesh, material, row))
-    angle = next((float(p[5:]) for p in pose.split("+") if p.startswith("angle")), 5.0)
+    angle = next((float(p[5:]) for p in pose.split("+") if p.startswith("angle")), SOURCE)
+    sky = next((float(p[3:]) for p in pose.split("+") if p.startswith("sky")), 1.0)
+    bounce = next((float(p[6:]) for p in pose.split("+") if p.startswith("bounce")), 1.0)
     enter()
     if eal.does_asset_exist(LEVEL):
         les().load_level(LEVEL)
@@ -552,7 +643,7 @@ def level(screen="south-screen", pose="sweep", show=False):
     else:
         log("FAILED big tank: no M_BigTankWall (materials --only surface): the tank has no back")
     # the shafts' sheet just behind the glass, and the specks in the water; either number at 0 leaves its thing out (BT_SHAFT, BT_MOTE: bigtank_export.py)
-    if sp["numbers"].get("BT_SHAFT", [0])[0] > 0 and eal.does_asset_exist(MAT + "/M_BigTankShafts"):
+    if "noshafts" not in pose.split("+") and sp["numbers"].get("BT_SHAFT", [0])[0] > 0 and eal.does_asset_exist(MAT + "/M_BigTankShafts"):
         st.mesh("tank shafts", "/Engine/BasicShapes/Plane", "M_BigTankShafts", (4, 0, (low + high) / 2), ((high - low) / 100 + 2, ACROSS, 1), (90, 0, 0))
     mo = sp.get("motes")
     if mo and sp["numbers"].get("BT_MOTE", [0])[0] > 0 and eal.does_asset_exist(MESH + mo["mesh"]) and eal.does_asset_exist(MAT + "/M_BigTankMotes"):
@@ -575,8 +666,17 @@ def level(screen="south-screen", pose="sweep", show=False):
             side = CARD_AT[1] * wide * grow / 100
             st.mesh("tank plate %g" % under, "/Engine/BasicShapes/Plane", "M_BigTankPlate",
                     (m * 100, ey + (cam["shift"][0] * wide / 2 + (u - .5) * wide) * grow, high - under * 100), (side, side, 1), (50, 0, 0))
+    if "balls" in pose.split("+") and eal.does_asset_exist(MAT + "/M_BigTankPlate") and eal.does_asset_exist(MAT + "/M_BigTankCard"):
+        cam = sp["cameras"][screen]
+        ey, near = cam["loc"][1], cam["near"]
+        wide = cam["sensor"][0] / cam["focal"] * near
+        for under, m, u in BALLS:
+            grow = (m * 100 + near) / near
+            for wear, du in (("M_BigTankPlate", 0.0), ("M_BigTankCard", BALL[1])):
+                st.mesh("tank ball %g %s" % (under, wear[-4:].lower()), "/Engine/BasicShapes/Sphere", wear,
+                        (m * 100, ey + (cam["shift"][0] * wide / 2 + (u + du - .5) * wide) * grow, high - under * 100), (BALL[0] / 100,) * 3)
     for label, mesh, material, row in cast:
-        wear = MAT + "/" + ("M_BigTankShow" if show else material)
+        wear = MAT + "/" + ("M_BigTankShow" if show else "M_BigTankCard" if "black" in pose.split("+") else material)
         if not (eal.does_asset_exist(MESH + mesh) and eal.does_asset_exist(wear)):
             log("FAILED big tank:", label, "is not in the picture: missing", MESH + mesh, "or", wear)
             continue
@@ -593,17 +693,13 @@ def level(screen="south-screen", pose="sweep", show=False):
          light_function_material=eal.load_asset(MAT + "/L_BigTankLamp"), light_function_scale=unreal.Vector(1, 1, 1), light_function_fade_distance=1e7,
          atmosphere_sun_light=False, volumetric_scattering_intensity=BEAMS, cast_volumetric_shadow=True)
     lc.set_light_color(unreal.LinearColor(*sp["light"], 1), False)
-    # Shadows with soft edges, as light through a moving surface gives (live, 24 Dec: straight-cut). The edge is as wide as the thing is high over
-    # what it shades times the source's angle: at 5 degrees a turtle half a metre up had 4 cm. The shadows' source is SHADOWS times the lamps' own,
-    # which keeps the highlights as they are: 10 degrees, 17 cm for an animal 1 m over the sand, 35 cm at 2 m
-    try:
-        lc.set_editor_property("shadow_source_angle_factor", SHADOWS)
-    except Exception as e:
-        log("big tank: no shadow_source_angle_factor here (%s): the lamps' own angle is widened instead" % e)
-        lc.set_editor_property("light_source_angle", angle * SHADOWS)
+    lc.set_editor_property("indirect_lighting_intensity", BOUNCE * bounce)
+    # Shadows with soft edges, as light through a moving surface gives (live, 24 Dec: straight-cut). The edge is as wide as the thing is high over what
+    # it shades times the source's angle (SOURCE): at 5 degrees a turtle half a metre up had 4 cm; at 10 it is 17 cm for an animal 1 m over the sand.
+    # shadow_source_angle_factor (which would leave the highlights alone) changed no edge here: the engine's virtual shadow maps do not read it
     sc = st.actor(unreal.SkyLight, "tank ambient", (0, 0, 200)).get_component_by_class(unreal.SkyLightComponent)
     setp(sc, mobility=unreal.ComponentMobility.MOVABLE, source_type=unreal.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP, cubemap=eal.load_asset(TEX + "/T_BigTankSky"),
-         intensity=AROUND, volumetric_scattering_intensity=0.0, real_time_capture=False, lower_hemisphere_is_black=False)
+         intensity=AROUND * sky, volumetric_scattering_intensity=0.0, real_time_capture=False, lower_hemisphere_is_black=False)
     sc.recapture_sky()
     aq_level.post(st)
     grade(st)
@@ -621,8 +717,17 @@ def live(need=None, screen="south-screen"):
     wear += [(k["mesh"], k["material"]) for k in (sk["kinds"] if sk else {}).values()] + ([(tu["mesh"], tu["material"])] if tu else [])
     for k in (jack_spec() or {"kinds": {}})["kinds"].values():       # the trevally, and its golden look on the mesh's variant 1
         wear += [(k["mesh"], k["material"])] + [(v["mesh"], v["material"]) for v in k.get("looks", {}).values()]
-    for k in (fusilier_spec() or {"kinds": {}})["kinds"].values():   # the fusilier, and its blue-and-gold look on the mesh's variant 1
-        wear += [(k["mesh"], k["material"])] + [(v["mesh"], v["material"]) for v in k.get("looks", {}).values()]
+    # The fusilier, and its blue-and-gold look on the mesh's variant 1: once its mesh has been brought, or once a row of the scene asks for it
+    # (as the grouper below. 24 Dec: its spec file was written minutes before its meshes were imported, and in between this check failed two other
+    # builders' jobs over a fish that was in no scene)
+    # (and the sardine the same way)
+    for k in [k for fish in SMALL for k in (small(fish) or {"kinds": {}})["kinds"].values()]:
+        for mesh, material in [(k["mesh"], k["material"])] + [(v["mesh"], v["material"]) for v in k.get("looks", {}).values()]:
+            if eal.does_asset_exist(MESH + mesh) or mesh.split("_v")[0] in (need or {}):
+                wear += [(mesh, material)]
+    for k in (grouper_spec() or {"kinds": {}})["kinds"].values():    # the giant grouper, once its mesh has been brought: until then it is in no scene file
+        if eal.does_asset_exist(MESH + k["mesh"]):
+            wear += [(k["mesh"], k["material"])]
     ok = True
     for mesh, material in wear:
         if not (eal.does_asset_exist(MESH + mesh) and eal.does_asset_exist(MAT + "/" + material)):

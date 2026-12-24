@@ -54,21 +54,75 @@ def cards(a) -> None:
         print(f"  a black card {m:2d} m in: {c @ LUM / (b @ LUM):.2f} of the water beside it (green {c[1] / b[1]:.2f}, blue {c[2] / b[2]:.2f}); its light {c @ LUM:.4f}")
 
 
+PLATES = ((0.5, 9.0, .25), (2.0, 6.0, .5), (4.0, 4.0, .75))      # as aq_bigtank.py stands them for the pose `plates`: m under the surface, m in, where across
+EYE = (-6.5, 150.0, 46.4, 92.8, 335.0)                            # the eye before the south TV (bigtank_tank.standing): its height, its distance from the glass, the pane's top and height, the surface (cm)
+
+
+def plates(a) -> None:
+    """Grey plates under the lamps at three depths, and the sand: how much the net of light puts on each (its brightest twentieth over its darkest,
+    and the spread as a share of the mean). A real back near the surface carries a strong, sharp net; by 4 m it is soft and faint."""
+    h, w = a.shape[:2]
+    light = linear(a) @ LUM
+    def say(name, b):                                             # noqa: E306
+        lo, mid, hi = np.percentile(b, [5, 50, 95])
+        print(f"  the net of light on {name}: brightest over darkest {hi / max(lo, 1e-5):.2f}, spread {(hi - lo) / max(mid, 1e-5):.2f} of the middle ({mid:.3f})")
+    ez, near, top, tall, deep = EYE
+    for under, m, u in PLATES:
+        v = (top - (ez + (deep - under * 100 - ez) * near / (m * 100 + near))) / tall
+        say(f"a plate {under:g} m down", light[int(v * h - .012 * w):int(v * h + .012 * w), int((u - .025) * w):int((u + .025) * w)])
+    say("the sand", light[int(.90 * h):int(.97 * h), int(.05 * w):int(.30 * w)])
+
+
+BALLS = ((1.0, 7.0, .12), (3.0, 6.0, .42), (4.4, 9.0, .72))       # as aq_bigtank.py stands them for the pose `balls`: m under the surface, m in, where across
+BALL = (80.0, .17, 165.0)                                         # a ball's width (cm), how far right its black twin stands, the pane's width (cm)
+
+
+def balls(a) -> None:
+    """Grey balls in mid water with a black twin each: the light on the upper edge, the side facing the room and the lower edge, less the water's
+    own light in front (the twin). On a ball seen level the edge at 0.8 of its radius faces 53 degrees up or down. Real water: bright above, the
+    side in between and bluer, the underside a fifth to a tenth of the top away from the sand."""
+    h, w = a.shape[:2]
+    lin = linear(a)
+    ez, near, top, tall, deep = EYE
+    for under, m, u in BALLS:
+        v = (top - (ez + (deep - under * 100 - ez) * near / (m * 100 + near))) / tall
+        r = BALL[0] / 2 * near / (m * 100 + near) / BALL[2] * w
+        got = {}
+        box = lambda uu, dv: lin[int(v * h + dv * r - .13 * r):int(v * h + dv * r + .13 * r) + 1, int(uu * w - .2 * r):int(uu * w + .2 * r) + 1].reshape(-1, 3).mean(0)  # noqa: E731
+        # the top: wherever up the ball's middle line is brightest (lamps that lean away from the room light it nearer the edge than lamps that lean in)
+        best = max((-.9, -.8, -.7, -.6, -.5), key=lambda dv: float(box(u, dv) @ LUM))
+        for name, dv in (("top", best), ("side", 0.0), ("under", .8)):
+            got[name] = (box(u, dv), box(u + BALL[1], dv))
+        net = {k: np.maximum(g - b, 0) for k, (g, b) in got.items()}
+        seen = {k: float(g @ LUM) for k, (g, b) in got.items()}
+        own = {k: float(n @ LUM) for k, n in net.items()}
+        blue = {k: n[2] / max(n[1], 1e-5) for k, n in net.items()}
+        print(f"  a grey ball {under:g} m down, {m:g} m in: as seen top {seen['top']:.3f} side {seen['side']:.3f} under {seen['under']:.3f}"
+              f" (top over under {seen['top'] / max(seen['under'], 1e-5):.1f}); its own light top {own['top']:.3f} side {own['side']:.3f} under {own['under']:.3f}:"
+              f" top over under {own['top'] / max(own['under'], 1e-5):.1f}, top over side {own['top'] / max(own['side'], 1e-5):.1f};"
+              f" blue over green top {blue['top']:.2f} side {blue['side']:.2f} under {blue['under']:.2f}")
+
+
 def main() -> None:
     a = np.asarray(Image.open(sys.argv[1]).convert("RGB"), float)
     h = a.shape[0]
     light = linear(a) @ LUM
     p = np.percentile(light, [1, 5, 50, 95, 99])
     print(f"darkest 1% {p[0]:.4f}, middle {p[2]:.4f}, brightest 1% {p[4]:.4f}: {np.log2(p[4] / max(p[0], 1e-5)):.2f} stops (5% to 95%: {np.log2(p[3] / max(p[1], 1e-5)):.2f})")
-    for name, f in (("top", .06), ("upper", .28), ("middle", .50), ("lower", .72), ("bottom", .93)):
+    for name, f in (("top", .06), ("upper", .36), ("middle", .50), ("lower", .64), ("bottom", .93)):
         band = a[int((f - .05) * h):int((f + .05) * h)].reshape(-1, 3)
         print(f"  {name:7s} {np.median(band, 0).astype(int)}  light {np.median(linear(band) @ LUM):.4f}")
-    print(f"  a shaft over the gap beside it: upper water {shafts(light, .20, .48):.3f}, lower water {shafts(light, .52, .72):.3f}")
+    print(f"  a shaft over the gap beside it: upper water {shafts(light, .33, .50):.3f}, lower water {shafts(light, .52, .66):.3f}")
     print(f"  red over 10 of 255 in {100 * (a[..., 0] > 10).mean():.1f}% of the picture; its brightest 1%: {np.percentile(a[..., 0], 99):.0f}")
+    # the bands are the water's from the standing eye: the surface ends .31 of the way down the picture, the floor begins at .69
     first = None
     if "cards" in sys.argv[2:]:
         cards(a)
-    for arg in (v for v in sys.argv[2:] if v != "cards"):
+    if "plates" in sys.argv[2:]:
+        plates(a)
+    if "balls" in sys.argv[2:]:
+        balls(a)
+    for arg in (v for v in sys.argv[2:] if v not in ("cards", "plates", "balls")):
         name, box = arg.split("=")
         x0, y0, x1, y1 = (int(v) for v in box.split(","))
         b = a[y0:y1, x0:x1].reshape(-1, 3)

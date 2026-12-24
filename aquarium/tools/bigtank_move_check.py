@@ -145,8 +145,8 @@ NODES = {
                            "float3 V0, float3 V1, float3 V2"),
     "bigtank_manta_skin": (("bigtank", "bigtank_manta_skin"), f"{PLACE}, float2 UV, float4 VC, {TEX('ColourTex', 'NormalTex', 'SurfTex', 'GrainTex')}, float3 V0, float3 V1, float3 V2, float Span, float4 Skin",
                            "float3 Nrm, float Rough, float Spec, float Ao, float3 Sss"),
-    "bigtank_ground": (("bigtank", "bigtank_ground"), f"{PLACE}, {TEX('ColourTex', 'NormalTex')}, float4 VC, float4 Tint, float4 Face", "float3 Nrm, float Rough, float Spec, float Ao"),
-    "bigtank_water": (("bigtank", "bigtank_water"), PLACE, "float3 Albedo"),
+    "bigtank_ground": (("bigtank", "bigtank_ground"), f"{PLACE}, {TEX('ColourTex', 'NormalTex')}, float4 VC, float4 Tint, float4 Face, float4 More", "float3 Nrm, float Rough, float Spec, float Ao"),
+    "bigtank_water": (("bigtank", "bigtank_water"), f"{PLACE}, float Time", "float3 Albedo"),
     "bigtank_surface": (("bigtank", "bigtank_surface"), f"{PLACE}, float Time", ""),
     "bigtank_lamp": (("bigtank", "bigtank_lamp"), "float3 WP, float Time", ""),
 }
