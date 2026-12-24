@@ -7218,7 +7218,7 @@ FIREPLACES = {
         # floor's, choked by its logs and its ash, and on 5 lays of 8 this fire faded to a tenth of its gas and a
         # dark bed inside half an hour: 22 Dec evening)
         "air": {"draught": (0.6, 0.0), "flue": 0.40, "under": 1.0},
-        "room": {"bounce": 0.03, "hearth_bounce": 80.0, "fill": 5.0},
+        "room": {"bounce": 0.03, "hearth_bounce": 80.0, "fill": 45.0},      # (5 till 24 Dec: past its tiles all was black; owner: "a smidgen" of ambient)
     },
     # A palace drawing room's: a George III chimneypiece of statuary marble with Siena slips, after the columnar
     # ones of the 1770s-90s (looked up 21 Dec: openings 96 x 93 cm to 126 x 104 cm; overall 128-156 cm high by
