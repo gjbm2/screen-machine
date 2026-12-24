@@ -69,7 +69,7 @@ SITE_MODES = _modes(
     fireside={"label": "Fireside", "icon": "flame", "panel": ["ambience.fire"], "state": _live(scene=HEARTH, auto=False)},
     aquarium=AQUARIUM,
     karaoke={"label": "Karaoke", "icon": "music", "panel": [{"block": "karaoke"}], "state": _live(auto=True)})
-LAB_MODES = _modes(aquarium=AQUARIUM)
+LAB_MODES = _modes(aquarium={**AQUARIUM, "cycle": {"on": True, "every_min": 30}})
 
 
 def catalogue() -> dict:
@@ -432,7 +432,7 @@ class Walk:
             if await pressed() != str(on).lower():
                 await day.click()
                 await self.check(f"turned {'on' if on else 'off'}: Daylight and Wind keep their rows",
-                                 lambda: is_(params(tank), ["daylight", "breeze"]))
+                                 lambda: is_(params(tank), ["cycle", "every_min", "daylight", "breeze", "viewpoint"]))
                 await self.check("the reef is told", lambda: site.holds("time", switch["on" if on else "off"], LAB))
         if await pressed() == "false":
             await day.click()
@@ -441,6 +441,24 @@ class Walk:
         await self.check("moving Daylight turns its Auto off", lambda: site.holds("time", switch["off"], LAB))
         await self.check("Daylight turned down reaches it", lambda: site.holds("daylight", dusk, LAB))
         await self.picture(a, "lab-daylight", tank)
+
+        # its scenes taking turns by themselves (scene_cycle.py): the mode's own settings, under the scene
+        turns = tank.get_by_role("switch", name="Change scene by itself")
+        cycle, lab = site.svc.scene_cycle, site.svc.zones.for_room("lab")
+        self.say(await turns.is_checked() and await self.value(tank, "every_min") == 30, "Change scene by itself: on, every 30 min, as the mode has it")
+        await turns.click()
+        await self.check("turned off: the room is told, and how often goes", lambda: cycle.values(lab, "aquarium")["cycle"] is False)
+        await self.check("its row has gone", lambda: is_(tank.locator("[data-param=every_min]").count(), 0))
+        await turns.click()
+        await self.check("on again", lambda: cycle.values(lab, "aquarium")["cycle"] is True)
+        often = await self.slide(tank, "every_min", 0.1)
+        await self.check(f"every {often:g} min", lambda: cycle.values(lab, "aquarium")["every_min"] == often < 30)
+        await self.picture(a, "lab-turns", tank)
+        await self.check("the timer has seen the reef come on", lambda: cycle._seen.get("lab") == ("aquarium", None, (REEF,)))
+        cycle._since["lab"] -= often * 60
+        await self.check("its time is up: another aquarium comes on", lambda: not site.showing(REEF, LAB))
+        await self.check("the panel says which", lambda: is_(self.chosen(tank), site.on(LAB)["current_scene"]))
+        self.say(site.showing(HEARTH, *FRONT) or "aquarium" not in str(site.on(FRONT[0])["current_scene"]), "the front room is left alone")
 
         # Karaoke's own block
         await self.mode(b, "karaoke")
