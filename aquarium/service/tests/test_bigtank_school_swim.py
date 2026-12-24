@@ -208,3 +208,43 @@ def test_a_school_follows_the_room_as_its_walls_move(tmp_path, propel):
           "under 3 cm in %.2f%% of looks" % (max(o[40 * 60] for o in outs), max(o[-20 * 60:].max() for o in outs), max(jumps), [round(float(n.min()), 3) for n in nears], 100 * (near < .03).mean()))
     assert max(o[-20 * 60:].max() for o in outs) == 0 and max(jumps) < .05
     assert (near < .03).mean() < .02 and near.min() > .002
+
+
+# the rocks of the scene file on 24 Dec: boxes in metres, x0, x1, y0, y1, z0, z1
+ROCKS = [[-.75, 1.61, -1.67, -.85, -11.78, -8.7], [-2.15, .44, -1.67, -.83, -12.91, -11.08], [1.18, 1.95, -1.67, -1.21, -9.52, -8.65], [-1.13, -.76, -1.67, -1.44, -9.5, -9.08],
+         [.65, .84, -1.67, -1.54, -8.64, -8.37], [-6.83, -4.2, -1.67, -.8, -8.56, -6.65], [-7.52, -6.03, -1.67, -.92, -9.26, -7.93], [-4.66, -4.14, -1.67, -1.39, -6.92, -6.48],
+         [-4.04, -3.84, -1.67, -1.55, -7.38, -7.21], [5.53, 7.6, -1.67, -1.02, -9.59, -7.38], [4.75, 5.45, -1.67, -1.32, -7.94, -7.37], [4.47, 4.78, -1.67, -1.51, -8.42, -8.2],
+         [-7.51, -4.18, -1.67, -.7, -16.7, -13.79], [-9.97, -7.31, -1.67, -.92, -17.79, -15.95], [-5.0, -2.98, -1.67, -.98, -15.17, -13.72], [4.94, 7.8, -1.67, -.69, -19.04, -15.31],
+         [7.72, 9.41, -1.67, -.78, -17.35, -14.31], [4.28, 5.33, -1.67, -1.07, -16.47, -15.2]]
+
+
+@pytest.mark.parametrize("propel", ["", "school"])
+def test_a_school_goes_round_and_over_the_rocks(tmp_path, propel):
+    """Three tanks, three minutes each, with the school made to live down among the rocks (in the tank it mostly swims well above them): no fish's
+    body in a rock, and nobody hanging by one. Nothing pushes a fish off a rock: it has to see it (bigtank_school._round)."""
+    path = _scene(tmp_path, propel)
+    scene = json.loads(path.read_text())
+    scene["tank"]["rocks"] = ROCKS
+    for r in scene["species"]:
+        if r["make"] == "school":
+            r["level"], r["weights"]["level"] = [-1.15, -.6], 1.5
+    path.write_text(json.dumps(scene))
+    box = np.array(ROCKS)
+    for seed in (1, 2, 3):
+        w = B.World(None, seed, None, scene=path)
+        s = w.schools[0][1]
+        nearest, by, was, held, longest = 9.0, 0, [], np.zeros(s.n), 0.0
+        for n in range(3 * 60 * 60):
+            w.step()
+            if n % 6:
+                continue
+            e = s.along(9)                                                # places along each body, snout to tail
+            gap = np.linalg.norm(np.maximum(np.maximum(box[:, None, None, ::2] - e[None], e[None] - box[:, None, None, 1::2]), 0), axis=-1).min((0, 2)) - .5 * s.wide_m
+            nearest, by = min(nearest, float(gap.min())), by + int((gap < 1).sum())
+            was.append(s.pos.copy())
+            if len(was) > 50:                                             # by a rock, and not half a metre from where it was five seconds ago
+                held = (held + .1) * ((gap < .8) & (np.linalg.norm(s.pos - was.pop(0), axis=1) < .5))
+                longest = max(longest, float(held.max()))
+        print(f"\nROCKS {propel!r} seed {seed}: nearest skin to a rock {nearest:.2f} m; {100 * by / (n // 6 + 1) / s.n:.0f}% of the time within a metre of one; longest by a rock {longest:.1f} s; {s.touched}")
+        assert by / (n // 6 + 1) / s.n > .05 and nearest > 0 and s.touched["rock"] == 0
+        assert longest < 5

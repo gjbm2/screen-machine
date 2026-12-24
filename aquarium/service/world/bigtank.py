@@ -235,7 +235,8 @@ class World:
         bigtank_school.meet([school for _, school in self.schools])  # they keep clear of each other, and look about them on different steps
         self.set_size(self.tank.get("size", 0.0))
         from aquarium.tools.bigtank_ahead import Ahead
-        self.ahead = Ahead([a for a in self.animals if hasattr(a, "half")], self.tank["floor"], self.tank["surface"])
+        self.ahead = Ahead([a for a in self.animals if hasattr(a, "half")], self.tank["floor"], self.tank["surface"],
+                           self.tank.get("rocks", ()))
         for a in self.ahead.animals:
             a.ahead = self.ahead
 

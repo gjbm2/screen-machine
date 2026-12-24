@@ -8,7 +8,7 @@ Prepared by the big tank's session; the reef's lead copies it as part of the pub
 | The level and its assets | the build project | `Content/Aquarium/BigTank/` and `Content/Aquarium/BigTank.umap` in the slot |
 | The cast and the tank's size | `big-tank.json` | `aquarium/scene/big-tank.json` |
 | Where the eye is | `big-tank.yaml` | `aquarium/exhibits/big-tank.yaml` |
-| The same viewpoint in the preset | `preset-line.txt` (one line) | `stream_service/plugins/sources/aquarium.presets.yaml` |
+| The same viewpoint in the preset, and the owner's slider for the tank's depth (needs b491ace37 in the running service: after the restart) | `preset-line.txt` | `stream_service/plugins/sources/aquarium.presets.yaml` |
 
 The three files belong to the new slot: the mesh limits (`wpo_cm`) are the new meshes', and the fusiliers have no mesh in the old one.
 The world code needs neither: it ran a minute on the old scene file and on this one.
@@ -19,7 +19,8 @@ The world code needs neither: it ran a minute on the old scene file and on this 
 2. Nothing is clipped as it swims: tail tips, wing tips, the turtle's front flippers.
 3. The rays and the light on the sand move; the water's surface shows at the top of the picture.
 4. Far animals fade into the blue. No hard line where the back wall is.
-5. The service's log has no missing asset and no error at the start.
+5. The mode panel has "Depth of the tank": moving it makes no animal jump.
+6. The service's log has no missing asset and no error at the start.
 
 The stills to compare with are beside this file (`still-*.jpg`).
 

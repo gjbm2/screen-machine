@@ -39,6 +39,8 @@ THINK = 3                # steps between a fish's looks about it: 20 times a sec
 LONG = 1.5               # how much further off a neighbour ahead or behind is kept than one beside (`_flock`)
 FLICK = 0.7              # a touch of skins nearer than this many seconds off gets a flick (`_ahead`): it turns faster than it otherwise would
 EDGE = 1.5                                                               # seconds: a way that ends at the glass sooner than this counts against itself
+WATER = .3                                                               # metres of water a fish leaves between itself and a rock
+SEES = 4.0                                                               # seconds ahead it looks for one
 ROUGH = 12                 # every so many of an outline's points make the rough one a fish looks at first (`_berth`)
 BRUTE = 96                 # a school up to this many looks through all its fish for its neighbours; a bigger one by cubes of water (`_flock`)
 
@@ -197,13 +199,13 @@ _WAYS = np.array([(0, 0, 1), (.2, 0, 1), (-.2, 0, 1), (.5, 0, 1), (-.5, 0, 1), (
 
 
 @njit(cache=True)
-def _ahead(p, f, speed, fore, aft, wide, deep, g, m, part, AHEAD, clear, most, quick, slope, burst, cruise, y0, y1, L, yaw, depth, want, chose, o_yaw, o_depth, o_want, hurry):
+def _ahead(p, f, speed, fore, aft, wide, deep, g, m, part, AHEAD, clear, most, quick, slope, burst, cruise, y0, y1, L, yaw, depth, want, chose, o_yaw, o_depth, o_want, hurry, rocks):
     """A fish looks where it is going. For each of the first m fish (the rest: other schools' fish it can see): where will the others' bodies be when
     they are nearest to it within AHEAD seconds (the row's `ahead_s`), if it does as it wishes and they go on as they are? If any would then come
     within `clear` body widths of its skin, it does instead the least thing that avoids it: it turns a little or a lot, up or down a little, slower or
     faster (_WAYS), keeps to what it last chose, or goes straight on as it is; each weighed by how far it is from the wish and by what it would still
     brush, the sooner the worse. The glass (L: as `_count`) counts as a body does: two fish side by side at the glass would else
-    each find straight on the safest way, and neither would ever turn.
+    each find straight on the safest way, and neither would ever turn. So does a rock (`_round`).
     g: the way each will be heading once the turn it is in is done (a fish reads its neighbour's turn). part: a third of the fish decide at each step,
     so each sees what its neighbours have just begun to do. yaw, depth, want: its three wishes; o_yaw, o_depth, o_want: what it goes for instead.
     chose: the heading, slope and pace it last went for: it keeps to them unless another way is clearly better, so it does not dither. hurry: 0, up to
@@ -296,6 +298,13 @@ def _ahead(p, f, speed, fore, aft, wide, deep, g, m, part, AHEAD, clear, most, q
                 t = max(-L[0] - p[i, 2] - fore[i] * nz, 0.0) / (nz * go)
                 if t < EDGE:
                     cost += 4.0 * (1 - t / EDGE) * min(4 * nz, 1.0)
+            for k in range(rocks.shape[0]):                              # and a rock, if that way does not clear it
+                if min(p[i, 1], p[i, 1] + sl * (fore[i] + EDGE * go)) > rocks[k, 3] + .1 + .5 * deep[i]:
+                    continue
+                s0, s1 = _along(p[i, 0], p[i, 2], math.sin(a), -math.cos(a), rocks[k], .15 + .5 * wide[i])
+                gap = max(s0 - fore[i], 0.0)
+                if s0 <= s1 and s1 > 0 and gap < 2 * EDGE * go and p[i, 1] + sl * gap < rocks[k, 3] + .1 + .5 * deep[i]:
+                    cost += 5.0 * (1 - gap / (2 * EDGE * go))
             first = 9.0
             for c in range(kept):
                 if cost >= best:
@@ -428,6 +437,88 @@ def _berth(p, vel, fore, aft, H, rough, cover, apos, avel, reach2, host, j, bert
 
 
 @njit(cache=True)
+def _along(x, z, hx, hz, b, r):
+    """Where the level line from (x, z) along (hx, hz) is over box b grown by r: from, to (metres along it; from > to: never)."""
+    a, c = -1e9, 1e9
+    for at, h, lo, hi in ((x, hx, b[0] - r, b[1] + r), (z, hz, b[4] - r, b[5] + r)):
+        if abs(h) < 1e-6:
+            if at < lo or at > hi:
+                return 1e9, -1e9
+            continue
+        t0, t1 = (lo - at) / h, (hi - at) / h
+        a, c = max(a, min(t0, t1)), min(c, max(t0, t1))
+    return a, c
+
+
+@njit(cache=True)
+def _round(p, f, fore, aft, wide, deep, slope, rocks, yaw, depth, speed):
+    """The rocks, once each fish has its three wishes: rocks is (m, 7): x0, x1, y0, y1, z0, z1 and which heap it belongs to (`heaps`); those near the
+    school only. A fish takes a rock as it takes the sand, only sooner: it looks along the way it goes and the way it wishes to go, SEES seconds. A rock it
+    can climb over in time is where its sand is, WATER above it; before one it cannot, it turns for the nearer side of the whole heap. It keeps to
+    the side it has begun to turn to, for that is the nearer one from then on. Only wishes are changed: nothing here moves or pushes a fish."""
+    m = rocks.shape[0]
+    for i in range(p.shape[0]):
+        x, y, z = p[i, 0], p[i, 1], p[i, 2]
+        now = math.atan2(f[i, 0], -f[i, 2])
+        sees = fore[i] + max(SEES * speed[i], 2.0)
+        r = WATER + .5 * wide[i]
+        for again in range(2):                                           # (turned from one heap, it may be looking at another)
+            turned = False
+            for k in range(m):
+                b = rocks[k]
+                need = b[3] + WATER + .5 * deep[i]
+                if min(y, depth[i]) >= need:
+                    continue
+                if x < b[0] - r - sees or x > b[1] + r + sees or z < b[4] - r - sees or z > b[5] + r + sees:
+                    continue
+                for a in (now, yaw[i]):
+                    s0, s1 = _along(x, z, math.sin(a), -math.cos(a), b, r)
+                    if s0 > s1 or s1 < -aft[i] or s0 > sees:
+                        continue
+                    depth[i] = max(depth[i], need + .1)
+                    gap = max(s0 - fore[i], 0.0)
+                    up = need - y
+                    if up <= .02 or up < min(.8 * slope[i] * gap, (up + .1) * (1 - math.exp(-.9 * gap))):
+                        continue                                         # it will be over it in time
+                    if s0 <= 0:                                          # over its foot already, too low: out by the nearest side
+                        dx = x - min(max(x, b[0]), b[1])
+                        dz = z - min(max(z, b[4]), b[5])
+                        if dx * dx + dz * dz < 1e-9:
+                            dx, dz = x - .5 * (b[0] + b[1]), z - .5 * (b[4] + b[5])
+                        yaw[i] = math.atan2(dx, -dz)
+                        turned = True
+                        break
+                    left, right = 0.0, 0.0                               # how far round the heap's two sides are from the way it goes now
+                    for q in range(m):
+                        if rocks[q, 6] != b[6]:
+                            continue
+                        for cx in (rocks[q, 0] - r, rocks[q, 1] + r):
+                            for cz in (rocks[q, 4] - r, rocks[q, 5] + r):
+                                e = (math.atan2(cx - x, -(cz - z)) - now + math.pi) % (2 * math.pi) - math.pi
+                                left, right = min(left, e), max(right, e)
+                    want = (yaw[i] - now + math.pi) % (2 * math.pi) - math.pi
+                    if left <= want <= right:
+                        yaw[i] = now + (left - .05 if -left < right else right + .05)
+                        turned = True
+                    break
+            if not turned:
+                break
+
+
+def heaps(boxes) -> np.ndarray:
+    """The tank's rocks ([x0, x1, y0, y1, z0, z1] each, metres) with a seventh number: which heap each is in. Boxes too close together for a fish to go
+    between them are one heap."""
+    b = np.asarray(boxes, float).reshape(-1, 6)
+    heap = np.arange(len(b))
+    r = WATER + .05
+    for i in range(len(b)):
+        for j in range(i):
+            if b[i, 0] - r < b[j, 1] + r and b[j, 0] - r < b[i, 1] + r and b[i, 4] - r < b[j, 5] + r and b[j, 4] - r < b[i, 5] + r:
+                heap[heap == heap[i]] = heap[j]
+    return np.concatenate([b, heap[:, None]], 1)
+
+
+@njit(cache=True)
 def _wish(p, f, keep, apart, align, among, far, seen, known, avoid, alarm, level, wide, stray, noise, host, target, pace, way, cruise, K, dt, yaw, depth, speed):
     """Every fish's three wishes from what it has gathered: see School.wants. K: the row's numbers (School.__init__ lays them out). keep: how much a
     fish holds to the way it is going when it is pulled two ways at once (a shark on one side, a wall on the other): without it the wish turns
@@ -510,13 +601,13 @@ def _wish(p, f, keep, apart, align, among, far, seen, known, avoid, alarm, level
 
 
 @njit(cache=True)
-def _count(p, f, fore, aft, length, L, n_idx, n_at, n_drift, n_stop, m, age, held, touched):
-    """Where steering failed: a fish past the glass, the walls, the sand, the surface, or nearer than `stop` to a big animal's skin. It moves nothing.
-    L: glass, the walls' x and z, the sand's and the surface's heights. age: seconds since the outlines were looked at. held: (5, fish) was it so
+def _count(p, f, fore, aft, length, L, n_idx, n_at, n_drift, n_stop, m, age, held, touched, rocks):
+    """Where steering failed: a fish past the glass, the walls, the sand, the surface, nearer than `stop` to a big animal's skin, or in a rock. It moves nothing.
+    L: glass, the walls' x and z, the sand's and the surface's heights. age: seconds since the outlines were looked at. held: (6, fish) was it so
     last time; touched: how often each began."""
     glass, x0, x1, z0, y0, y1 = L
     n = p.shape[0]
-    hit = np.zeros((5, n), np.bool_)
+    hit = np.zeros((6, n), np.bool_)
     for i in range(n):
         up = max(fore[i] * f[i, 1], -aft[i] * f[i, 1])
         low = max(-fore[i] * f[i, 1], aft[i] * f[i, 1])
@@ -531,7 +622,14 @@ def _count(p, f, fore, aft, length, L, n_idx, n_at, n_drift, n_stop, m, age, hel
         c = -(f[i, 0] * gx + f[i, 1] * gy + f[i, 2] * gz) / max(d, 1e-6)
         if d - max(fore[i] * c, -aft[i] * c, 0.0) < n_stop[r]:
             hit[4, i] = True
-    for k in range(5):
+    for k in range(rocks.shape[0]):
+        b = rocks[k]
+        for i in range(n):
+            for q in (fore[i], 0.0, -.5 * aft[i], -aft[i]):
+                x, y, z = p[i, 0] + q * f[i, 0], p[i, 1] + q * f[i, 1], p[i, 2] + q * f[i, 2]
+                if b[0] < x < b[1] and y < b[3] and b[4] < z < b[5]:
+                    hit[5, i] = True
+    for k in range(6):
         for i in range(n):
             if hit[k, i] and not held[k, i]:
                 touched[k] += 1
@@ -754,6 +852,8 @@ class School:
         thick = row.get("body", (.12, .25))                             # its width and its depth as shares of its length (the trevally's: mesh and trace)
         self.wide_m, self.deep_m = thick[0] * self.len, thick[1] * self.len
         self.floor, self.surface = tank["floor"], tank["surface"]
+        self.rocks = heaps(tank.get("rocks") or [])                      # what stands on the sand: boxes (the scene file's `rocks`)
+        self.near_rocks = self.rocks[:0]                                 # those near the school at the last look
         self.w = row["weights"]
         self.k = min(row["neighbours"], n - 1)
         self.apart, self.reach, self.see2 = row["apart"] * self.len, row["reach"], row["see"] ** 2
@@ -784,6 +884,9 @@ class School:
         for i in range(n):                                               # and no fish on top of another: a few deals each, the roomiest kept
             deal = np.clip(start(q) + rng.normal(0, 1, (12, 3)) * (1.6, .45, 1.6), lo, hi)
             self.pos[i] = deal[np.argmax(np.minimum(np.linalg.norm(deal[:, None] - self.pos[None, :i], axis=-1).min(1), 1.0 * self.len[i]))] if i else deal[0]
+        for box in self.rocks:                                           # nor in a rock
+            on = (np.abs(self.pos[:, 0] - .5 * (box[0] + box[1])) < .5 * (box[1] - box[0]) + 1.5) & (np.abs(self.pos[:, 2] - .5 * (box[4] + box[5])) < .5 * (box[5] - box[4]) + 1.5)
+            self.pos[on, 1] = np.maximum(self.pos[on, 1], box[3] + WATER + .15)
         self.yaw = np.arctan2(-row["sense"] * a * np.sin(q), -row["sense"] * b * np.cos(q)) + rng.normal(0, .2, n)
         self.pitch, self.roll, self.turn, self.bend = (np.zeros(n) for _ in range(4))
         self.speed, self.phase = self.cruise.copy(), rng.uniform(0, 1, n)
@@ -801,7 +904,7 @@ class School:
         self.target, self.pace = self.pos.copy(), self.cruise.copy()     # a pilot's place by its host, and the host's speed
         self.way = np.zeros((n, 3))                                      # ... and the way the host is heading
         self.t = 0.0
-        self._touched, self._held = np.zeros(5, np.int64), np.zeros((5, n), bool)        # times a fish began to be where it should not
+        self._touched, self._held = np.zeros(6, np.int64), np.zeros((6, n), bool)        # times a fish began to be where it should not
         self._o = [np.zeros((n, 3)) for _ in range(4)] + [np.zeros(n, np.int64), np.zeros(n, np.int64)]
         most = n * max(len(names), 1)                                    # for `_count`: each fish near a big animal at the last look
         self._near, self._m = _noted(most), 0
@@ -835,15 +938,16 @@ class School:
                *[c(o) for o in self._near], 0, np.ones(1))
         _wish(self.pos, f, self.keep, z3, z3, z3, z3, np.zeros(n, np.int64), np.zeros(n, np.int64), z3, np.zeros(n), c(self.level), c(self.wide), c(self.stray),
               np.zeros((n, 4)), self.host, self.target, self.pace, self.way, self.cruise, self._K, .05, c(z), c(z), c(z))
-        _count(self.pos, f, self.fore, self.aft, self.len, self._L, *self._near, 0, 0.0, np.zeros((5, n), bool), np.zeros(5, np.int64))
-        _ahead(*self._bodies(f), n, 0, *self.look_out, float(self.row["turn"]), float(self.row["quick"]), self.slope(), float(self.row["burst"]), self.cruise, float(self._K[17]), float(self._K[18]), self._L, c(z), c(z), c(self.speed), c(self.chose), c(z), c(z), c(z), c(z))
+        _count(self.pos, f, self.fore, self.aft, self.len, self._L, *self._near, 0, 0.0, np.zeros((6, n), bool), np.zeros(6, np.int64), self.rocks)
+        _ahead(*self._bodies(f), n, 0, *self.look_out, float(self.row["turn"]), float(self.row["quick"]), self.slope(), float(self.row["burst"]), self.cruise, float(self._K[17]), float(self._K[18]), self._L, c(z), c(z), c(self.speed), c(self.chose), c(z), c(z), c(z), c(z), self.rocks)
+        _round(c(self.pos), f, self.fore, self.aft, self.wide_m, self.deep_m, self.slope(), self.rocks, c(z), c(z), c(z))
         _advance(1 / 60, self.want_yaw, self.want_speed, self.want_depth, self.alarm, self.hurry, float(self.row["turn"]), float(self.row["quick"]), self.calm, self.steep,
                  float(self.row.get("bank", .12)), *self.beat, self.len, self.fore, self._L, c(self.pos), c(z), c(z), c(z), c(z), c(self.speed), c(z), c(z))
         _record(self.pos, z, z, z, z, z, z, *(np.zeros(n, P.REC)[f] for f in ("p", "q", "phase", "amp", "bend")))
 
     @property
     def touched(self) -> dict:
-        return dict(zip(("glass", "walls", "sand", "surface", "outline"), (int(v) for v in self._touched)))
+        return dict(zip(("glass", "walls", "sand", "surface", "outline", "rock"), (int(v) for v in self._touched)))
 
     # ------------------------------------------------------------------------------------------------ what it is
 
@@ -882,11 +986,24 @@ class School:
         _flock(p, f, self.apart, float(self.reach), float(self.see2), self.k, apart, align, among, far, seen, known)
         _wish(p, f, self.keep, apart, align, among, far, seen, known, self.avoid, self.alarm, self.level, self.wide, self.stray, self.rng.normal(0, 1, (self.n, 4)),
               self.host, self.target, self.pace, self.way, self.cruise, self._K, dt, *self.wish)
+        self.near_rocks = self._rocks_near()
+        if len(self.near_rocks):
+            _round(p, f, self.fore, self.aft, self.wide_m, self.deep_m, self.slope(), self.near_rocks, *self.wish)
+
+    def _rocks_near(self) -> np.ndarray:
+        """The rocks that any of its fish may come to within the next SEES seconds: none, most of the time, for a school that is well above them."""
+        if not len(self.rocks):
+            return self.rocks
+        far = SEES * float(self.speed.max()) + 1.5
+        lo, hi = self.pos.min(0) - far, self.pos.max(0) + far
+        b = self.rocks
+        low = min(float(self.pos[:, 1].min()), float(self.wish[1].min())) - WATER - .4
+        return b[(b[:, 0] < hi[0]) & (b[:, 1] > lo[0]) & (b[:, 4] < hi[2]) & (b[:, 5] > lo[2]) & (b[:, 3] > low)]
 
     def look_ahead(self, part: int) -> None:
         """A third of its fish turn their wishes into what they will do, clear of where the others will be (`_ahead`): want_yaw, want_depth, want_speed."""
         _ahead(*self._bodies(self.fwd()), self.n, part, *self.look_out, float(self.row["turn"]), float(self.row["quick"]), self.slope(), float(self.row["burst"]),
-               self.cruise, float(self._K[17]), float(self._K[18]), self._L, *self.wish, self.chose, self.want_yaw, self.want_depth, self.want_speed, self.hurry)
+               self.cruise, float(self._K[17]), float(self._K[18]), self._L, *self.wish, self.chose, self.want_yaw, self.want_depth, self.want_speed, self.hurry, self.near_rocks)
 
     def _soon(self) -> np.ndarray:
         """The way each will be heading once the turn it is in is done: a fish turning at w has w / quick still to go."""
@@ -978,7 +1095,7 @@ class School:
 
     def count(self) -> None:
         """What steering did not prevent, counted in `touched` each time it begins (`_count`). Nothing is moved by it."""
-        _count(self.pos, self.fwd(), self.fore, self.aft, self.len, self._L, *self._near, self._m, self.t - self.looked, self._held, self._touched)
+        _count(self.pos, self.fwd(), self.fore, self.aft, self.len, self._L, *self._near, self._m, self.t - self.looked, self._held, self._touched, self.near_rocks)
 
     def step(self, dt: float, animals: list = (), tick: int = 0, skin=None) -> None:
         """skin(j): places on big animal j's skin where they are now (World._skin, which keeps each one's shape); without it each is asked."""

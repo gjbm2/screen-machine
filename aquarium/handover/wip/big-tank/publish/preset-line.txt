@@ -1,4 +1,12 @@
 stream_service/plugins/sources/aquarium.presets.yaml, under aquarium-big-tank, replace
+
   params: {exhibit: big-tank}
+  settings:
+    viewpoint: {ends: [At the screen, Middle of the room]}
+
 with
+
   params: {exhibit: big-tank, viewpoint: 0.0}
+  settings:
+    tank_size: {label: Depth of the tank, min: 0.0, max: 1.0, default: 0.5, ends: [Shallower, Deeper]}
+    viewpoint: {ends: [At the screen, Middle of the room]}
