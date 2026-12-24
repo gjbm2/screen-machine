@@ -1,0 +1,9 @@
+# Glowing moon jellyfish in a dark tank (aquarium/handover/jellies.md). The screen is the front glass; each TV looks into its own.
+map: /Game/Aquarium/Jellies/Jellies
+label: the jellyfish
+world: aquarium.service.world.jellies:World
+cast: aquarium.service.world.jellies:Cast
+light: aquarium.service.glow:Glow
+eye_back: 1.5
+eye_drop: 0.065
+eye_strength: 0.0
