@@ -4,6 +4,27 @@ Everything is computed in the world (Python, numba, 60 Hz) and drawn in Unreal b
 jellies ("Next aquarium scene style picker"); everybody builds against it at once. The look, the motion and why: `aquarium/handover/jellies.md` and the four `research_notes/Aquarium views/jellies-*.md` notes.
 The picture to match: soft clear dome, four bright horseshoes, thin bright rim, hair-fine fringe, gauzy frilled arms, near-black water, small specks (`prototypes/jelly-glow/glow.py` draws it on the processor).
 
+## 0 The scene as it is being built now (24 Dec, 11:00). Where this section and the ones below differ, this one holds
+The owner, 24 Dec: stop testing in a page, build the scene on what the other aquariums share. The live page is finished as a tool: `v24.html` (its simulation script) is the animal, and
+`jelly_sheet_libm.py` its port as of live 11. Both, with the page's checks: `~/.local/share/screen-machine-jellies/` (`page/`, `port/`). First version: moon jellies only; the crystal jelly waits.
+
+**Points (W = 1,232 a row).** Rows 0-63 one animal each, centimetres from the animal's centre, Unreal's axes (`protocol.unreal_pos`): bell 0-319 (meridian m of 32 x ring q of 10: `m*10 + q`, q 0 = crown), four arms
+320-879 (`320 + (a*28 + i)*5 + j`, i along 0 = mouth, j across), rim threads 880-1231 (strand m of 32, point k of 11, 0 = nearest the rim: `880 + m*11 + k`). `w` of texels 0-7: 0 the open bell's radius (cm); 1-3 the axis,
+crown-ward, x 100; 4 light 0..1 x 100; 5 how far closed 0..1 x 100; 6 the animal's own number 0..1 x 100 (lobes, brightness, lock lengths differ by it); 7 free. All other `w` 0. Rows 64-65: specks, 1,232 a row, absolute places in cm, `w` = brightness x 100, 0 while
+one jumps from side to side. The instance's custom data 11 (`Variant`) is the row, as before.
+
+**Mesh.** One, `SM_JellyMoon`, open sheets, levels of detail; UV sets as section 3's table, parts 0 (dome), 1 (under sheet), 2 (thread), 3 (arm), 4 (rim line). Threads: about 1,300 drawn between the 32 strands, gathered into locks as
+the page's fringe shader does (`lock .8`, cell 1.15 strands, `short .40`). `SM_JellySpecks`: one quad a speck, UV1 = (texel, row).
+
+**World.** `aquarium.service.world.jellies:World` / `:Cast`, the interface of section 5. One bell radius of the page is 0.13 m x the animal's size. Scene axes: x right, y up, glass at z = 0, water z < 0.
+**The tank is a box and the screen is its front glass** (owner, 24 Dec: "they should explore the available tank ... we may configure that enclosure to be the size of the screen OR to be larger than the screen"). `scene/jellies.json`
+`tank: {"size": 1.0, "depth": 1.2}`: size x the pane's width and height, centred on it. One box for each TV; boxes that would overlap become one tank round both, seen through two windows. Animals need not be in view: judged by how much of the tank they use, never by
+time in the picture. No wall is drawn: dark water. The eye: in front of each screen (`eye_back: 1.5`, `eye_drop: 0.065`, `eye_strength: 0.0`), with the "Where you stand" slider.
+
+**Settings while it runs.** The Room page's scene settings `tank_size` (1 to 3) and `how_many` (1 to 24 a tank the size of the screen) reach the world as `world.setting(name, value)` through the service (the leading session does the service's part). A change is swum into, never jumped.
+
+**Time.** Animals step at 45 Hz or less and are blended up to the feed's 60; a tick (step and message) of 24 animals fits 6 ms at the median and 12 ms at the 99th percentile on a busy PC, with worker threads or processes if it must (say how many cores it takes).
+
 ## 1 Points: the texture `T_JellyPoints`
 **24 Dec: the texture is now 2,048 wide, and a row holds as many points as its message says (section 2).** The layout below is the first
 animal's (576 points). The soft-sheet animal of the live page replaces it when it is carried over: 1,232 points a row, in the page's own
