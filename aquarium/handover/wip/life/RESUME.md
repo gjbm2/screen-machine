@@ -23,7 +23,8 @@ in a picture, and `a.z_most` is how near the glass. Homes: `terrain.homes(...)` 
     with the patch on the tree with the first big schools (02:08). `watch` probably needs longer now that schools come nearly all the time; not tried.
   - the two speed checks: 5.46 and 6.04 ms against 5. They fail without the patch too (02:08 tree: 6.32 and 7.71).
   - `test_the_runner`: 151 messages where it wants 180 after a restart. Probably the load; not run without the patch.
-- Step time, one after the other, new reef, seed 1, e3a94f510 (quickest quarter of whole cycles): 7.66 ms before, 5.41 after. The load moved more than the patch does: read it as "no slower".
+- Step time, one after the other, new reef, seed 1, e3a94f510 (quickest quarter of whole cycles): 7.66 and 5.98 ms before, 5.41 and 6.75 after. The load moves it more than the patch does.
+- **Starting the world takes longer**: 2.7 s of processor time before, 7.3 and 9.0 after (finding homes, nooks and mouthfuls).
 - Before / after, seeds 1 and 2, 300 s, **1 to 3 only, on 709db46b1, before the windows came out of the choice of mouthfuls**: animals in sight that are busy with a coral 68 of 416 -> 241 of 500; 66 of 415 -> 231 of 491.
 
 ## Not done
