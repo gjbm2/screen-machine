@@ -364,7 +364,8 @@ class Service:
         self.day = self._its_day()
         mine = [v for view in self.hub.views.values() for v in self.hub.of(view)]
         for viewer in sorted(mine, key=lambda v: v.asked):      # what they asked of it before it was here
-            self._params(viewer.params)
+            if self.hub.may_ask(viewer):
+                self._params(viewer.params)
         self.hub.tell_all(self._elsewhere(), others=True)
         self.sup.change(f"changing to {self.exhibit.label or name}", quick=quick)
         self.sup.set_viewers(self.hub.viewers)
@@ -473,9 +474,9 @@ class Service:
         screen = q.get("screen") if q.get("screen") in screens else screens[0]
         ws = web.WebSocketResponse(heartbeat=20, compress=False, max_msg_size=1 << 16)
         await ws.prepare(request)
-        view, viewer = self.hub.join(screen, exhibit, asked)
+        view, viewer = self.hub.join(screen, exhibit, asked, q.get("real") == "1")
         self._choose()
-        log.info("viewer for %s (%s), %s: %d watching", screen, q.get("screen"), exhibit, self.hub.viewers)
+        log.info("viewer for %s (%s%s), %s: %d watching", screen, q.get("screen"), "" if viewer.real else ", only looking", exhibit, self.hub.viewers)
         self.sup.set_viewers(self.hub.viewers)
         self.follow()
         if exhibit != self.exhibit.name:
@@ -508,7 +509,7 @@ class Service:
                 viewer.asked = _when(msg["at"])
             elif msg["op"] == "params":
                 viewer.params = msg
-                if viewer.exhibit == self.exhibit.name:
+                if viewer.exhibit == self.exhibit.name and self.hub.may_ask(viewer):
                     self._params(msg)
         except (ValueError, KeyError, TypeError, AttributeError) as e:
             log.warning("a viewer sent %.200r: %s", text, e)

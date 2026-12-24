@@ -24,6 +24,7 @@ import logging
 import math
 import os
 import pathlib
+import sys
 import threading
 import time
 import urllib.parse
@@ -261,13 +262,19 @@ _FEEDS: dict = globals().get("_FEEDS", {})
 _LOCK: threading.Lock = globals().get("_LOCK") or threading.Lock()
 
 
+def _rendering() -> bool:
+    """Is this the renderer's own process? A test or a tool that runs the scene only looks: the service lets it change nothing while a
+    real screen is watching."""
+    return getattr(getattr(sys.modules.get("__main__"), "__spec__", None), "name", "") == "stream_service.worker"
+
+
 def acquire(gpu: int, screen: str, exhibit: str, url: str, width: int, height: int, fps: float) -> "AquariumFeed":
     key = (int(gpu), screen, exhibit)
     with _LOCK:
         f = _FEEDS.get(key)
         if f is None or f.stopping:
             query = urllib.parse.urlencode({"screen": screen, "w": width, "h": height, "fps": round(fps),
-                                            "exhibit": exhibit})
+                                            "exhibit": exhibit, "real": int(_rendering())})
             f = _FEEDS[key] = AquariumFeed(key, f"{url}/v1/view?{query}")
             f.start()
         elif f.refs == 0:

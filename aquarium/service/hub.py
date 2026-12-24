@@ -27,8 +27,9 @@ ASK_GAP_S = 0.25          # after a key frame came, the soonest another is asked
 
 
 class Viewer:
-    def __init__(self, exhibit: str = "", asked: float = 0.0) -> None:
+    def __init__(self, exhibit: str = "", asked: float = 0.0, real: bool = False) -> None:
         self.exhibit, self.asked = exhibit, asked       # the scene it wants, and when that was asked for
+        self.real = real                # a screen that the renderer is drawing for, not somebody's test or tool
         self.params: dict = {}
         self.queue: deque[str | bytes] = deque()
         self.frames = 0                 # of the queue
@@ -130,11 +131,16 @@ class Hub:
 
     def wanted(self) -> str:
         """The scene last asked for among everyone connected; with nobody there, the one it is."""
-        every = [v for view in self.views.values() for v in view.viewers]
+        every = [v for view in self.views.values() for v in view.viewers if self.may_ask(v)]
         return max(every, key=lambda v: (v.asked, v.exhibit == self.exhibit)).exhibit if every else self.exhibit
 
-    def join(self, screen: str, exhibit: str = "", asked: float = 0.0) -> tuple[View, Viewer]:
-        view, viewer = self.view(screen), Viewer(exhibit, asked)
+    def may_ask(self, viewer: Viewer) -> bool:
+        """While a real screen is in use, everyone else only looks: no test may change the scene, or its light, in front of the people
+        watching it (24 Dec: one of ours took the reef away from the owner)."""
+        return viewer.real or not any(v.real and v.asked > 0 for view in self.views.values() for v in view.viewers)
+
+    def join(self, screen: str, exhibit: str = "", asked: float = 0.0, real: bool = False) -> tuple[View, Viewer]:
+        view, viewer = self.view(screen), Viewer(exhibit, asked, real)
         view.viewers.add(viewer)
         self._ask(view)
         return view, viewer

@@ -160,3 +160,17 @@ def test_random_events_never_give_an_undecodable_frame(seed):
         for v in watching:
             v[2].take()
     assert all(not v[1].waiting and v[2].shown for v in watching)
+
+
+def test_a_test_viewer_changes_nothing_while_a_real_screen_watches():
+    hub = H.Hub(lambda *a: None, lambda: 0.0)
+    hub.exhibit = "reef"
+    _, tool = hub.join("a", "big-tank", 5.0)
+    assert hub.may_ask(tool) and hub.wanted() == "big-tank"              # alone, it may
+    view, tv = hub.join("a", "reef", 1.0, real=True)
+    assert hub.wanted() == "reef" and not hub.may_ask(tool) and hub.may_ask(tv)      # though the tool asked later
+    _, other = hub.join("b", "big-tank", 9.0, real=True)
+    assert hub.wanted() == "big-tank"                                    # another real screen may, as ever
+    other.asked = tv.asked = 0.0                                         # the renderer has moved on, its lines not closed yet
+    assert hub.may_ask(tool)
+    hub.leave(view, tv)

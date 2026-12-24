@@ -183,6 +183,8 @@ the scene, the views and the seed. What is not said below means what it means fo
 An unknown screen gets the first live screen's window; an unknown exhibit is HTTP 400. **`exhibit` is only checked, not acted on: there is one, the reef.** `GET /api/v1/status`. `POST /api/v1/engine/start|stop`. `POST /api/v1/event {"name":"shark"}`. `POST /api/v1/set {"path","value","ramp_s"}`.
 
 Viewer: `ws://127.0.0.1:8707/v1/view?screen=vj&w=3840&h=2160&fps=60&exhibit=reef`
+(`&real=1`: the renderer's own viewers, which are the screens. While one is in use, any other viewer only looks: its `asked` cannot change the scene and its `params` are kept but not acted on.
+A tool or a test never sends `real`.)
 
 ```
 service -> {"state":"starting","why":"engine loading","eta_s":40}            on every change
