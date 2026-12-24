@@ -41,9 +41,9 @@ def test_state_round_trip():
     n = 4
     z = np.zeros(n)
     rec = P.records(np.array([[1.0, 2.0, -3.0]] * n), z + math.pi / 2, z, z, z + 1.25, z + 0.9999999, z + 1, z + 0.5, z - 1,
-                    z + 0.5, np.array([0, 1, 2, 3]))
+                    np.array([[9.0, -3.5, 0.0]] * n), np.array([0, 1, 2, 3]))
     assert np.allclose(rec["p"][0], [300, 100, 200]) and rec["phase"][0] == 16384 and rec["pect"][0] == 65535
-    assert rec["bend"][0] == -127 and rec["speed"][0] == 500
+    assert rec["bend"][0] == -127 and rec["k"][0].tolist() == [127, -64, 0]
     m = P.pack_state([(3, 10, rec), (4, 14, rec[:0])], tuple(range(8)), seq=5, time=2.0, epoch=1)
     h = P.unpack_header(m[:32])
     surge, groups = P.unpack_state(h, m[32:])

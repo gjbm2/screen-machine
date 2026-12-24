@@ -31,11 +31,11 @@ def record(kinds: list[str], frames: int, seed: int, start_s: float, events: lis
     here, rows, turns = a.active.copy(), [], np.zeros(a.n)
     for i in range(n):
         w.step()
-        rec = P.records(a.pos, a.yaw, a.pitch, a.roll, a.phase, a.pect, a.amp, a.pamp, a.bend, a.v, np.zeros(a.n))
+        rec = P.records(a.pos, a.yaw, a.pitch, a.roll, a.phase, a.pect, a.amp, a.pamp, a.bend, a.bends.K, np.zeros(a.n))
         rows.append((a.pos.copy(), a.yaw.copy(), rec))
         here &= a.active
         turns += np.abs(a.turning) * (LEAD <= i < LEAD + frames)
-    taken, out, who = set(), np.zeros((n, len(kinds), 13), "<f4"), []
+    taken, out, who = set(), np.zeros((n, len(kinds), 16), "<f4"), []
     roster = w.cast.roster()
     for c, kind in enumerate(kinds):
         k = [j for j in w.cast.slots(kind)[np.argsort(-turns[w.cast.slots(kind)])] if here[j] and j not in taken]
@@ -60,12 +60,13 @@ def record(kinds: list[str], frames: int, seed: int, start_s: float, events: lis
         out[:, c, 3:7] = np.stack([turn[0] * x - turn[1] * y, turn[0] * y + turn[1] * x, turn[0] * z + turn[1] * s, turn[0] * s - turn[1] * z], 1)
         for m, (name, div) in enumerate((("phase", 65536), ("amp", 255), ("bend", 127), ("pect", 65536), ("pamp", 255)), 7):
             out[:, c, m] = q[name] / div
+        out[:, c, 12:15] = q["k"] / 127
         who.append({"mesh": w.cast.species[w.cast.sp[j]]["mesh"], "scale": show_m, "variant": int(roster["variant"][j]),
                     "seed": (int(roster["seed"][j]) % 4096) / 4096})
         s = slice(LEAD, LEAD + frames)
         beats = np.diff(np.unwrap(q["phase"][s] / 65536 * 2 * np.pi)).sum() / (2 * np.pi) / (frames / 60)
         print(f"{c}: {kind} {j}, {100 * L:.0f} cm, turns {np.degrees(np.abs(np.diff(yaw[s])).sum()):.0f} deg, {beats:.1f} tail beats a second, "
-              f"bend up to {np.abs(q['bend'][s]).max() / 127:.2f}")
+              f"bend up to {np.abs(q['bend'][s]).max() / 127:.2f}, spine {np.round(np.abs(q['k'][s]).max(0) / 127 * P.FULL_K, 1)}")
     surge = np.array([*w.water.params(w.t)], "<f4")
     with open(workspace() / "unreal" / "swim.bin", "wb") as f:
         for i in range(n):

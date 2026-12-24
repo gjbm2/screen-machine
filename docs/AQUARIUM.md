@@ -100,14 +100,14 @@ Binary messages have a 32-byte header `<IBBHIIdHHI`:
 | pect | u16 | pectoral beat, same |
 | amp | u8 | tail amplitude 0..1 x 255 |
 | pamp | u8 | pectoral amplitude 0..1 x 255 |
-| bend | i8 | body bend, x 127; +1 = 0.35 body-length offset at the tail, towards +Y |
+| bend | i8 | the three curvatures of `k` together, x 127. The fish's material does not read it any more |
 | flags | u8 | 1 hidden, 2 teleported (no interpolation, previous = current) |
-| speed | u16 | mm/s along the nose |
-| spare | u16 | 0 |
+| k | 3 x i8 | curvature of the spine to the right at 0.30, 0.55 and 0.80 of the way from snout to tail, x 127; 1 = 7 per body length |
+| spare | u8 | 0 |
 
 A ray's wing beat is `phase` and `amp`; it has no pectorals (`pamp` 0).
 
-Per-instance material values (12 floats, in this order): phase, prev phase, amp, prev amp, bend, prev bend, pect, prev pect, pamp, prev pamp, seed 0..1, variant.
+Per-instance material values (18 floats, in this order): phase, prev phase, amp, prev amp, bend, prev bend, pect, prev pect, pamp, prev pamp, seed 0..1, variant, k1, prev k1, k2, prev k2, k3, prev k3 (-1..1).
 "Previous" is the last frame Unreal drew. The fish material picks between the pairs with a PreviousFrameSwitch; without that, tails smear.
 
 **Control** is JSON lines both ways; every request carries `id`, every reply `{"id":..,"ok":true|false,"error":..}`:

@@ -40,6 +40,11 @@ Everything takes the sun's direction and colour from `MPC_Aquarium` (`Sun`, `Sun
 | Look of the ceiling and the light | `LOOK`: `STEEP`, `MIRROR`, `GLINT_SOFT`, `CAUSTIC`, `RAY_FROM`, `RAY_GAIN` |
 | Cost | `sm.Sea.Size` (128 or 256), `sm.Sea.Grid` (128 to 512) |
 
+**Breeze** (`service/breeze.py`; the Room page's "Breeze"): one value, 0 glassy (1 m/s), 0.5 as the sea was tuned (7 m/s), 1 steep and peaked (11 m/s), or `auto`. It sets Wind, Fetch, Chop and Gust, and
+the height of the swell that moves fish and corals (`Water.swell`, 0.35 to 1.6), so the ceiling, glints, caustics, beams and the surge all come from one number. By itself it changes over hours, as wind does; the gusts of
+a minute or two are the plug-in's own (`sm.Sea.Wander`). In a calm the waves carry next to no energy (`Roused` in `SMSea.cpp`), and the ceiling reads how steep they are from the map (`SeaMove`, point 1 of the third tile) to draw
+sharper glints. In a stiff breeze crests that fold over carry foam. Stills: `day_stills 0.7 --breeze 0 0.5 1`.
+
 `sm.Sea 0` gives calm water; `sm.Sea.Time 60` holds it still at 60 s.
 
 A plug-in change needs a build and a new session; `LOOK` and the shaders only need `unreal_server materials water,sun`. The control link's `cvar` op sets any `sm.Sea.*` in the
@@ -59,8 +64,7 @@ running engine.
 
 ## Open
 
-- **A setting for the wind** ("Breeze", 0 to 1 or auto; owner, 23 Dec): glassy calm to steep crests, and the surge below following it. The physics is there; the way from the page is not.
-- Foam and bubbles at the top end of the wind: the foam is in `T_SeaSlope`, and nothing draws it.
+- Bubbles under the crests at the top end of the wind.
 - The reef's own materials still take their coloured fringes from the old sines until they are next built (`materials reef,soft`); then `aq_waves.py` and `aq.slope`, `aq.caustic` can go.
 - Caustics on the pale sand near the glass are burnt out by its brightness rather than weak.
 

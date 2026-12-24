@@ -207,7 +207,7 @@ class Service:
         if self.set_up:                     # an engine that is not up yet is told all of it in _set_up
             for name, value in self.breeze.step(time.monotonic(), self.day.night).items():
                 self._spawn(self._ask("cvar", name=name, value=str(value)))
-        if hasattr(self.world, "set_swell") and abs(self.world.swell - self.breeze.swell) > 0.01:
+        if self.world and abs(self.world.swell - self.breeze.swell) > 0.01:
             self.world.set_swell(round(self.breeze.swell, 3))
 
     async def _sync_views(self) -> None:

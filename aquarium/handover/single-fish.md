@@ -36,12 +36,12 @@ only the tail bends. The cure is written, not yet in the repo (Open, 1).
 |---|---|---|
 | `p`, `q`, `flags` | place, attitude, hidden or teleported | the instance's transform |
 | `phase`, `amp` | tail beat (a ray's wings) | 0-1, 2-3 |
-| `bend` | bend of the whole body | 4-5 |
+| `bend` | the three of `k` together; the fish's material does not read it | 4-5 |
+| `k` | the spine's curvature at 0.30, 0.55 and 0.80 of the way from snout to tail | 12-17 |
 | `pect`, `pamp` | pectoral fins' beat (a ray sends 0) | 6-7, 8-9 |
 | (roster) seed, variant | | 10, 11 |
-| `speed`, `spare` | read by nobody. **Taken:** they become `k`, three spine curvatures, floats 12-17, with the next plug-in build | |
 
-Nothing is spare after `k`. The anemones (planned, not in the repo yet; two species, one row each) use the same fields so:
+One byte is spare after `k`. The anemones (two species, one row each) use the same fields so:
 
 | Field | Anemone |
 |---|---|
@@ -49,7 +49,7 @@ Nothing is spare after `k`. The anemones (planned, not in the repo yet; two spec
 | `phase` | openness: 0 closed to 0.5 turns open, never wraps |
 | `pect` | a slow clock for the tentacles' curling, a turn in about 40 s |
 | `amp`, `bend`, `pamp` | a touch: strength; its direction from the middle, angle / pi; its distance, 1 = the rim |
-| `k` | a second touch, where a clownfish lies: x, y, strength. 0 until the bending bodies' build is in |
+| `k` | a second touch, where a clownfish lies: x, y, strength |
 
 ## The compiled loops
 

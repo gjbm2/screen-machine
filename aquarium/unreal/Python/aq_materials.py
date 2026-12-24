@@ -154,7 +154,8 @@ def reef(name, shader, look, model=SM.MSM_DEFAULT_LIT, sway=False, two_sided=Fal
 def fish(look):
     g = Aq("M_Fish", shading_model=SM.MSM_TWO_SIDED_FOLIAGE, two_sided=True, tangent_space_normal=False,
            used_with_instanced_static_meshes=True, used_with_nanite=True)
-    pair = {n: g.was(g.own(2 * i), g.own(2 * i + 1)) for i, n in enumerate(("Phase", "Amp", "Bend", "Pect", "Pamp"))}
+    pair = {n: g.was(g.own(2 * i), g.own(2 * i + 1)) for i, n in enumerate(("Phase", "Amp", "Bend", "Pect", "Pamp")) if n != "Bend"}
+    pair["K"] = g.custom("spine", "return float3(A, B, C);", {x: g.was(g.own(12 + 2 * i), g.own(13 + 2 * i)) for i, x in enumerate("ABC")}, 3)
     vc = g.once("VertexColor")
     move = g.shader("swim", ("fish_move",), look,
                     {"LP": g.node("LocalPosition"), "VC": (vc, "RGB"), **pair, "Wave": g.vector("Wave", (0.025, -0.065, 0.14, 1.075)),

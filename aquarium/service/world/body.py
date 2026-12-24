@@ -74,6 +74,7 @@ class Bends:
     def _begin(self, k, turn, peak, T, back) -> None:
         _begin_all(self._rows(), k, *(np.ascontiguousarray(np.broadcast_to(x, k.shape), float) for x in (turn, peak, T, back)))
 
+
 # ------------------------------------------------------------------ compiled: ``b`` is Spines, or animals.Rows, which has them all
 @part
 def _begin(b, i, turn, peak, T):

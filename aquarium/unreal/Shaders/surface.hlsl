@@ -13,7 +13,10 @@ float3 n = normalize(float3(-sl, 1.0));                        // out of the wat
 float reach = max(length(dx), length(dy)), across = min(length(dx), length(dy));
 float f = max(reach / 8.0, across);                            // what the 8-fold anisotropic filter leaves blurred, m
 float3 lost = 1 - exp(-f * f * float3(6.0, 90.0, 1400.0));
-float sigma = sqrt(dot(lost, float3(0.0054, 0.0046, 0.0058)) * @STEEP@ * @STEEP@ + @GLINT_SOFT@ * @GLINT_SOFT@);
+// How steep the waves are now, mean square, 1 = in a wind of 7 m/s; near 0 in a calm: a clear mirror with the reef in it, and a sharp window.
+// (SMSea.usf puts it there. Read here and not in SMSeaSample.ush: a change to that file makes every material of the reef compile again.)
+float rough = SeaMove.Load(int4(1, 0, 2, 0)).a;
+float sigma = sqrt(dot(lost, float3(0.0054, 0.0046, 0.0058)) * @STEEP@ * @STEEP@ * rough + @GLINT_SOFT@ * @GLINT_SOFT@ * lerp(0.15, 1.0, min(rough, 1.0)));
 float ci = max(dot(dir, n), 0.0);
 float side = max(length(dir - ci * n), 1e-3);
 float3 along = (dir - ci * n) / side;
@@ -45,4 +48,6 @@ float mu = saturate(dot(tr, sun_air));
 float3 above = float3(0.62, 0.85, 1.0) * lerp(1.0, SunColor.rgb, 0.7) * @SKY@ * Sky.rgb * Sky.w * lerp(0.22, 1.9, smoothstep(0.05, 0.85, ct));
 float3 disc = SunColor.rgb * @SKY@ * Sun.w * (0.8 * mu * mu * mu + 3.0 * pow(mu, 24.0) + 18.0 * pow(mu, 400.0));
 float3 col = lerp(mirror, above + disc, inside * through);
+// foam on the crests that fold over, only in a lively wind: light comes through it from everywhere, and no mirror
+col = lerp(col, above * 0.45, 0.7 * smoothstep(0.25, 0.9, s.Foam));
 return col * exp(-(float3(@SIGMA@) - @SIGMA_FOG@) * path);

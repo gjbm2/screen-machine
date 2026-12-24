@@ -60,7 +60,7 @@ class School:
         pos = np.stack([self.r * np.sin(a), self.y, -4.0 - self.r * np.cos(a)], -1)
         yaw = np.arctan2(np.cos(a), -np.sin(a))         # along the ring: (cos a, sin a) in x, -z ... heading() agrees
         o = np.ones(self.n)
-        return P.records(pos, yaw, 0 * o, 0 * o, t * 2 + self.at, 0 * o, 0.5 * o, 0 * o, 0 * o, self.speed, 0)
+        return P.records(pos, yaw, 0 * o, 0 * o, t * 2 + self.at, 0 * o, 0.5 * o, 0 * o, 0 * o, 0 * pos, 0)
 
 
 class FakeWorld:

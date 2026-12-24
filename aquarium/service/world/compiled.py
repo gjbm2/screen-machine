@@ -11,6 +11,9 @@ import math
 from pathlib import Path
 
 import numba
+import numpy as np
+
+from aquarium.service import protocol as P
 
 HERE = Path(__file__).resolve().parent
 SOURCES = "compiled.py", "body.py", "animals.py", "kicks.py", "terrain.py", "company.py", "shoal_core.py"
@@ -114,7 +117,41 @@ def distance(p, reef, d):
         d[i] = gap(p[i, 0], p[i, 1], p[i, 2], reef)
 
 
+# ------------------------------------------------------------------ what is sent
+def records(a) -> np.ndarray:
+    """protocol.records of all the ``a``nimals: nothing is worked out for those that are not there."""
+    rec = np.zeros(a.n, P.REC)
+    flags = np.where(a.active, 0, P.HIDDEN) | np.where(a.teleported, P.TELEPORT, 0)
+    _records(a.active, a.pos, a.yaw, a.pitch, a.roll, a.phase, a.pect, a.amp, a.pamp, a.bend, a.bends.K, flags, P.FULL_K,
+             rec.view("<f4").reshape(-1, 8), rec.view("<i2").reshape(-1, 16), rec.view("<u2").reshape(-1, 16),
+             rec.view("u1").reshape(-1, 32), rec.view("i1").reshape(-1, 32))
+    return rec
+
+
+@fast
+def _records(active, pos, yaw, pitch, roll, phase, pect, amp, pamp, bend, K, flags, full_k, f4, i2, u2, u1, i1):
+    """The fields by where they are in protocol.REC: p at 0, q 12, phase 20, pect 22, amp 24, pamp 25, bend 26, flags 27, k 28."""
+    for i in range(len(yaw)):
+        u1[i, 27] = flags[i]
+        if not active[i]:
+            i2[i, 9] = 32767
+            continue
+        f4[i, 0], f4[i, 1], f4[i, 2] = -100 * pos[i, 2], 100 * pos[i, 0], 100 * pos[i, 1]
+        sp, cp, sy, cy = math.sin(pitch[i] / 2), math.cos(pitch[i] / 2), math.sin(yaw[i] / 2), math.cos(yaw[i] / 2)
+        sr, cr = math.sin(roll[i] / 2), math.cos(roll[i] / 2)
+        i2[i, 6] = round((cr * sp * sy - sr * cp * cy) * 32767)
+        i2[i, 7] = round((-cr * sp * cy - sr * cp * sy) * 32767)
+        i2[i, 8] = round((cr * cp * sy - sr * sp * cy) * 32767)
+        i2[i, 9] = round((cr * cp * cy + sr * sp * sy) * 32767)
+        u2[i, 10], u2[i, 11] = int(phase[i] % 1.0 * 65536) & 0xFFFF, int(pect[i] % 1.0 * 65536) & 0xFFFF
+        u1[i, 24], u1[i, 25] = round(clip(amp[i], 0.0, 1.0) * 255), round(clip(pamp[i], 0.0, 1.0) * 255)
+        i1[i, 26] = round(clip(bend[i], -1.0, 1.0) * 127)
+        for c in range(3):
+            i1[i, 28 + c] = round(clip(K[i, c] / full_k, -1.0, 1.0) * 127)
+
+
 if __name__ == "__main__":
     from aquarium.service import config
     from aquarium.service.world.sim import World
-    World(config.built_scene(), 1).step()                   # the reef as the service has it (the stand-in without one); it calls all of them
+    w = World(config.built_scene(), 1)
+    w.step(), w.message(0, 0.0)                             # the reef as the service has it (the stand-in without one); it calls all of them

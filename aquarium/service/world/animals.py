@@ -33,6 +33,7 @@ GLASS_M = 0.3
 BODY = (0.47, 0.25, 0.0, -0.25, -0.45)        # where along itself an animal must not touch rock, body lengths
 TOUCH = 0.002
 FAST = 1.34                     # tail strength while speeding up, in steady beats (Akanyeti 2017)
+ROVE = 0.35                     # body lengths a second, at most, that one on the spot wanders about it
 SOON = 0.15                     # seconds an animal feels the water ahead of time
 
 # what the compiled tick reads and writes, one row per animal: these of Animals, and those of its Bends
@@ -162,7 +163,7 @@ def _move(a, rng, current, swell, reef, now, t, dt, even):
     hold = np.empty(n, np.bool_)
     for i in range(n):
         hold[i] = not a.go[i] and not a.steered[i] and a.roam[i] <= 0
-    _look(a, hold, current, swell, dt, soon, stream, through, surge, far)
+    _look(a, hold, current, swell, t, dt, soon, stream, through, surge, far)
     for i in range(n):                                      # when the swell turns, some turn round with it
         if (surge[i] > 0) != (a.surge[i] > 0) and a.roam[i] > 0 and not a.dart[i] and rng.random() < a.swing[i]:
             a.age[i] = 9.0
@@ -209,7 +210,7 @@ def _shift(a, rng, due, through, far):
 
 
 @part
-def _look(a, hold, current, swell, dt, soon, stream, through, surge, far):
+def _look(a, hold, current, swell, t, dt, soon, stream, through, surge, far):
     """The water that carries each animal, and what one that holds its place makes of it: swim against it, facing it; the
     fins do what little is left over. Fills in: that water in a moment, its steady part, the way wanted through it, the swell's
     share of it, metres to go."""
@@ -228,6 +229,11 @@ def _look(a, hold, current, swell, dt, soon, stream, through, surge, far):
             stream[i, c] = current[c] * s
         soon[i, 0], soon[i, 1], soon[i, 2] = stream[i, 0] + surge[i] * dirx, stream[i, 1], stream[i, 2] + surge[i] * dirz
         px, py, pz = 0.8 * (a.aim[i, 0] - x), 0.8 * (a.aim[i, 1] - y), 0.8 * (a.aim[i, 2] - z)
+        if hold[i] and not a.keep[i] and not a.asleep[i]:   # nobody hangs from a nail: it wanders about its place, in its own time
+            r = ROVE * L * a.drift[i]
+            px += r * math.sin(0.5 * a.wob_w[i, 0] * t + a.wob_p[i, 0])
+            py += 0.4 * r * math.sin(0.5 * a.wob_w[i, 1] * t + a.wob_p[i, 2])
+            pz += r * math.sin(0.5 * a.wob_w[i, 2] * t + a.wob_p[i, 1])
         far[i] = math.sqrt(px * px + py * py + pz * pz)
         most = min(1.0, a.reach[i] * L / (far[i] + 1e-9))
         px, py, pz = px * most - stream[i, 0] - now * dirx, py * most - stream[i, 1], pz * most - stream[i, 2] - now * dirz

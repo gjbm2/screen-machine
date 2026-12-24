@@ -6,8 +6,8 @@
 struct FSMMoment;
 
 /** Every animal of one species: one instance per slot of its pool. A variant with a mesh of its own (<mesh>_v1, _v2 ...) is
- *  a second school over the same pool, and each draws only its own animals. Its material reads twelve floats an instance
- *  (docs/AQUARIUM.md section 3): each swim value now and in the frame drawn before, then seed and variant. */
+ *  a second school over the same pool, and each draws only its own animals. Its material reads eighteen floats an
+ *  instance (docs/AQUARIUM.md section 3): each swim value now and in the frame drawn before, seed and variant, the spine likewise. */
 UCLASS()
 class USMSchoolComponent : public UInstancedStaticMeshComponent
 {
@@ -25,12 +25,13 @@ public:
 	uint16 Species = 0;
 
 private:
-	enum EFloat { Phase, PrevPhase, Amp, PrevAmp, Bend, PrevBend, Pect, PrevPect, PectAmp, PrevPectAmp, Seed, Variant, NumFloats };
+	enum EFloat { Phase, PrevPhase, Amp, PrevAmp, Bend, PrevBend, Pect, PrevPect, PectAmp, PrevPectAmp, Seed, Variant, K1, PrevK1, K2, PrevK2, K3, PrevK3, NumFloats };
 
 	int32 Look = 0;					// the variant whose mesh this is; 0 also draws the variants without one
 	TArray<int32> Looks;			// the variants that have a mesh of their own
 
 	void TakeRoster(const FSMMoment& Moment, uint32 FirstSlot);
+	static void Keep(float* F);
 
 	TArray<FTransform> Now;
 	TArray<FTransform> Before;

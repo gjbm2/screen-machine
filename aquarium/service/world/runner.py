@@ -56,6 +56,7 @@ class WorldRunner:
         self.cast = Cast(self.seed)
         self.anemones = Anemones.load(self.scene_dir, self.seed)
         self.night = night
+        self.swell = 1.0                    # times the swell's own height, as set_swell()
         self.epoch = 1
         self.t0 = 0.0
         self._callbacks: list = []
@@ -100,6 +101,14 @@ class WorldRunner:
         except (RuntimeError, OSError):
             pass
 
+    def set_swell(self, swell: float) -> None:
+        """How much of the usual swell reaches the reef (service/breeze.py). A new child starts with it, like the night."""
+        self.swell = swell
+        try:
+            self._send({"swell": swell})
+        except (RuntimeError, OSError):
+            pass
+
     def status(self) -> dict:
         child = self._child
         return {"running": bool(child and child.poll() is None), "pid": child.pid if child else None,
@@ -133,7 +142,7 @@ class WorldRunner:
         while not self._stopping.is_set():
             cmd = [sys.executable, "-m", "aquarium.service.world.runner", "--scene", str(self.scene_dir),
                    "--seed", str(self.seed), "--t0", repr(self.t0), "--views", json.dumps(self.views),
-                   "--night", repr(self.night)]
+                   "--night", repr(self.night), "--swell", repr(self.swell)]
             env = {**os.environ, "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1"}
             with self._lock:
                 self._child = subprocess.Popen(cmd, cwd=REPO, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
@@ -179,6 +188,7 @@ def child_main() -> None:
     ap.add_argument("--t0", type=float, required=True)
     ap.add_argument("--views", type=json.loads, default=None)
     ap.add_argument("--night", type=float, default=0.0)
+    ap.add_argument("--swell", type=float, default=1.0)
     a = ap.parse_args()
     # whatever else prints must not land in the message stream
     out = os.fdopen(os.dup(1), "wb", buffering=0)
@@ -190,6 +200,7 @@ def child_main() -> None:
             view = view[out.write(view):]
 
     world = World(a.scene, a.seed, a.views, night=a.night)
+    world.water.swell = a.swell
     asked: deque = deque()
 
     def listen() -> None:
@@ -218,7 +229,12 @@ def child_main() -> None:
             t = time.perf_counter()
             while asked:
                 ask = asked.popleft()
-                world.event(ask["event"]) if "event" in ask else world.set_night(ask["night"])
+                if "event" in ask:
+                    world.event(ask["event"])
+                elif "night" in ask:
+                    world.set_night(ask["night"])
+                else:
+                    world.water.swell = ask["swell"]
             world.step()
             message = world.message(seq=n, time=due)
             times.append((time.perf_counter() - t) * 1000)

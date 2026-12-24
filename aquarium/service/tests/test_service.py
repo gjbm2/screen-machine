@@ -1,5 +1,6 @@
 """What the service tells an engine, and tells it again after the link breaks."""
 import asyncio
+from types import SimpleNamespace
 
 from aquarium.service import config
 from aquarium.service.__main__ import Service
@@ -102,4 +103,21 @@ def test_the_day_reaches_the_engine_in_proportion_to_its_level(monkeypatch):
         assert svc.day.follows == "auto"
         svc._viewer_says(None, '{"op": "params", "daylight": "late"}')
         assert svc.day.follows == "auto"
+    asyncio.run(go())
+
+
+def test_the_breeze_reaches_the_sea_and_the_water_below():
+    async def go():
+        svc = service()
+        svc.link.control = e = Engine()
+        svc.world = SimpleNamespace(species=lambda: [], swell=1.0, night=svc.day.night, set_swell=lambda v: setattr(svc.world, "swell", v))
+        svc.follow = lambda: None                               # nobody watches: it would end this world
+        await svc._set_up()
+        svc._viewer_says(None, '{"op": "params", "breeze": 1.0}')
+        svc.breeze.step(0.0, at_once=True)                      # as if a minute had gone
+        svc.breeze.sent = {}
+        svc._follow_breeze()
+        await asyncio.gather(*svc.tasks)
+        assert svc.world.swell == 1.6
+        assert ("cvar", None, "11.0") in e.asked                # sm.Sea.Wind
     asyncio.run(go())

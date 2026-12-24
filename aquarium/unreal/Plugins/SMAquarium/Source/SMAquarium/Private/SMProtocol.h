@@ -53,8 +53,8 @@ namespace SM
 		uint8 PectAmp;
 		int8 Bend;
 		uint8 Flags;
-		uint16 Speed;
-		uint16 Spare;
+		int8 K[3];
+		uint8 Spare;
 	};
 
 	struct FRosterRow

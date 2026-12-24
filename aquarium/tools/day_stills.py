@@ -5,6 +5,7 @@
     ... day_stills --hour 18.6 6.2                              # by the reef's own clock instead: night_h1860
     ... day_stills 0.7 --screen devtest-l                       # what that screen shows: night_070_devtest-l
     ... day_stills 0.45 --frames 120 --mp4                      # a clip, in renders/clips
+    ... day_stills 0.7 --breeze 0 0.5 1                         # in a calm, as usual, in a stiff breeze: night_070_b100
 
 The light is what daylight.py makes of day.yaml, put into the play world of the render only: the level and the map are not
 touched. The animals are the service's own, in their night if it is one. Needs the running session (unreal_server start).
@@ -16,7 +17,7 @@ import json
 
 import yaml
 
-from aquarium.service import views
+from aquarium.service import breeze, views
 from aquarium.service.daylight import Day
 from aquarium.tools import unreal_run as ur
 from aquarium.tools import unreal_server as us
@@ -80,6 +81,7 @@ actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 actors.destroy_actors([a for a in actors.get_all_level_actors() if isinstance(a, unreal.CineCameraActor)])
 aq_level.camera(aq_level.Stage(), {cam!r})
 '''
+SEA = "import unreal\nfor k, v in {cvars!r}.items():\n    unreal.SystemLibrary.execute_console_command(None, '%s %s' % (k, v))"
 DARK = '''
 import unreal
 if getattr(unreal, "_aq_day", None):
@@ -102,6 +104,7 @@ def main() -> None:
     ap.add_argument("--t", type=float, default=30, help="how long the animals have been swimming, seconds")
     ap.add_argument("--no-fish", action="store_true")
     ap.add_argument("--mp4", action="store_true")
+    ap.add_argument("--breeze", type=float, nargs="*", default=[], help="0 glassy calm to 1 steep waves (service/breeze.py)")
     ap.add_argument("--day", default=str(AQ / "scene" / "day.yaml"), help="another day.yaml, to try numbers")
     a = ap.parse_args()
     if not us.running():
@@ -121,20 +124,25 @@ def main() -> None:
         view = ur.default_view()
     if not us.session(VIEW.format(cam=json.loads(json.dumps(ur.camera(view), default=float)))):
         raise SystemExit(1)
-    for tag, hour in wanted:
+    for (tag, hour), wind in ((w, b) for w in wanted for b in a.breeze or [None]):
         day = Day(yaml.safe_load(open(a.day)))
         day.hour = hour
         light = day.light(hour)
-        name = "night_" + (a.name + "_" if a.name else "") + tag + (f"_{a.screen}" if a.screen else "")
+        name = "night_" + (a.name + "_" if a.name else "") + tag + ("" if wind is None else f"_b{round(wind * 100):03d}") + (f"_{a.screen}" if a.screen else "")
+        cvars, swell = breeze.settings(0.5 if wind is None else wind)
         print(f"{name}: hour {hour:g}, night {day.night}, {light}", flush=True)
         if not a.no_fish:
-            ur.record_fish(a.frames + 2 * a.warmup + 30, a.t, view=view, night=day.night)
+            ur.record_fish(a.frames + 2 * a.warmup + 30, a.t, view=view, night=day.night, swell=swell)
         if not us.show(us.call(LIGHT.format(light=light, built=day.built))):
             raise SystemExit(1)
         try:
+            if wind is not None:                                # before the play world begins: a sea that begins goes straight to its wind
+                us.call(SEA.format(cvars=cvars))
             out = us.render(name, tuple(int(x) for x in a.size.split("x")), a.frames, a.percent, a.quality, a.warmup, {}, not a.no_fish)
         finally:
             us.call(DARK)
+            if wind is not None:
+                us.call(SEA.format(cvars=breeze.settings(0.5)[0]))
         if a.mp4:
             us.film(out, renders() / "clips" / f"{name}.mp4")
 

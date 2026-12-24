@@ -372,13 +372,14 @@ def prepare(view: dict | None = None) -> dict:
 
 
 def record_fish(frames: int, start_s: float, seed: int = 3, view: dict | None = None, events: tuple[str, ...] = (),
-                night: float = 0.0) -> None:
+                night: float = 0.0, swell: float = 1.0) -> None:
     """The world service's own animals for a still or a clip: runs its simulation and writes swim.json (who) and swim.bin
-    (per frame the surge's 8 floats, then per animal x y z cm, quaternion, phase, amp, bend, pect, pamp, hidden)."""
+    (per frame the surge's 8 floats, then per animal x y z cm, quaternion, phase, amp, bend, pect, pamp, the spine's three curvatures, hidden)."""
     from aquarium.service import protocol as P
     from aquarium.service.world.sim import World
     ws = workspace()
     w = World(ws / draft("scene"), seed, [view or default_view()], night=night)
+    w.water.swell = swell
     lead = round(start_s * 60)
     for i in range(lead):
         if events and i == max(lead - 60 * 12, 0):
@@ -395,11 +396,11 @@ def record_fish(frames: int, start_s: float, seed: int = 3, view: dict | None = 
             m = w.message(i, w.t)
             surge, groups = P.unpack_state(P.unpack_header(m[:32]), m[32:])
             rec = np.concatenate([g[2] for g in groups])
-            row = np.zeros((len(rec), 13), "<f4")
+            row = np.zeros((len(rec), 16), "<f4")
             row[:, 0:3], row[:, 3:7] = rec["p"], rec["q"] / 32767
             for k, (n, div) in enumerate((("phase", 65536), ("amp", 255), ("bend", 127), ("pect", 65536), ("pamp", 255)), 7):
                 row[:, k] = rec[n] / div
-            row[:, 12] = rec["flags"] & P.HIDDEN
+            row[:, 12:15], row[:, 15] = rec["k"] / 127, rec["flags"] & P.HIDDEN
             np.array([*surge[:5], (surge[4] * w.t - surge[5]), *surge[6:]], "<f4").tofile(f)
             row.tofile(f)
     (ws / "unreal" / "swim.json").write_text(json.dumps({"frames": frames, "who": who}))

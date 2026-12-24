@@ -90,7 +90,7 @@ def unpack(message: bytes, scale: np.ndarray) -> dict:
                      2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y)], -1).reshape(-1, 3, 3)
     return dict(time=h.time, sp=sp, L=scale, pos=np.stack([p[:, 1], p[:, 2], -p[:, 0]], -1), axes=axes @ P.C,
                 phase=r["phase"] / 65536, pect=r["pect"] / 65536, amp=r["amp"] / 255, pamp=r["pamp"] / 255,
-                bend=r["bend"] / 127, flags=r["flags"], speed=r["speed"] / 1000, surge=surge)
+                bend=r["bend"] / 127, flags=r["flags"], surge=surge)
 
 
 def outlines(s: dict, k: np.ndarray, sample=S) -> tuple[np.ndarray, np.ndarray]:

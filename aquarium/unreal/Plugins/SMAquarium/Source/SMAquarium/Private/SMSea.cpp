@@ -153,6 +153,7 @@ class FSMSeaUnpackCS : public FSeaShader
 		SHADER_PARAMETER(float, Chop)
 		SHADER_PARAMETER(float, GustStrength)
 		SHADER_PARAMETER(float, SwellAmplitude)
+		SHADER_PARAMETER(float, Rough)
 		SHADER_PARAMETER(float, FoamKeep)
 		SHADER_PARAMETER(FVector4f, GustAt)
 		SHADER_PARAMETER_RDG_BUFFER_UAV(RWStructuredBuffer<float4>, Field)
@@ -347,6 +348,14 @@ static void AddMips(FRDGBuilder& Graph, FGlobalShaderMap* Shaders, std::initiali
 	}
 }
 
+/** How much energy the wind gives its waves, beyond what the spectrum says: next to none in a calm, and at sea's own rate above 7 m/s, where it is 1.
+ *  After the slopes that Cox and Munk measured from the sun's glitter: https://doi.org/10.1364/JOSA.44.000838 */
+static float Roused(float Wind)
+{
+	const auto Slope2 = [](float U) { return 0.003f + 0.00512f * U; };
+	return Slope2(Wind) / Slope2(7.f) / FMath::Pow(Wind / 7.f, 0.44f) * FMath::SmoothStep(0.f, 3.f, Wind);
+}
+
 static void AddWaves(FRDGBuilder& Graph, FGlobalShaderMap* Shaders, const FState& S, FRDGTextureRef Move, FRDGTextureRef Slope)
 {
 	RDG_EVENT_SCOPE_STAT(Graph, SMSeaWaves, "Waves");
@@ -370,7 +379,7 @@ static void AddWaves(FRDGBuilder& Graph, FGlobalShaderMap* Shaders, const FState
 		Pass->WindAngle = S.Angle;
 		// Source: https://wikiwaves.org/Ocean-Wave_Spectra#JONSWAP_Spectrum
 		constexpr float G = 9.81f;
-		Pass->Alpha = 0.076f * FMath::Pow(S.Wind * S.Wind / (S.Fetch * G), 0.22f);
+		Pass->Alpha = 0.076f * FMath::Pow(S.Wind * S.Wind / (S.Fetch * G), 0.22f) * Roused(S.Wind);
 		Pass->Peak = 22.f * FMath::Pow(G * G / (S.Wind * S.Fetch), 1.f / 3.f);
 		Pass->Spread = 0.2f;
 		Pass->Elongation = 0.45f;
@@ -406,6 +415,7 @@ static void AddWaves(FRDGBuilder& Graph, FGlobalShaderMap* Shaders, const FState
 		Pass->Chop = S.Chop;
 		Pass->GustStrength = S.Gust;
 		Pass->SwellAmplitude = S.SwellAmplitude;
+		Pass->Rough = Roused(S.Wind) * FMath::Pow(S.Wind / 7.f, 0.44f);
 		Pass->FoamKeep = S.bJump ? 0.f : FMath::Exp(-S.Dt / 0.8f);
 		Pass->GustAt = S.GustAt;
 		Pass->Field = FieldUAV;

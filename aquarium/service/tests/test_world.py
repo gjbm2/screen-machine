@@ -107,7 +107,7 @@ def watch(w: World, seconds: float, events) -> dict:
         was = dict(active=a.active.copy(), yaw=a.yaw.copy(), pos=a.pos.copy(), phase=a.phase.copy())
         if n % 60 == 0:
             _, groups = P.unpack_state(P.unpack_header(message[:32]), message[32:])
-            assert sum(len(g[2]) for g in groups) == w.cast.n
+            assert sum(len(g[2]) for g in groups) == w.cast.n + w.anemones.n
             assert all(np.isfinite(getattr(a, k)).all() for k in ("pos", "yaw", "pitch", "roll", "bend", "amp", "v"))
             small = on[a.L[on] < 0.3]
             seen["quiet"].append(float((a.v[small] < 1.2 * a.L[small]).mean()))

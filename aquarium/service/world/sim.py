@@ -11,6 +11,7 @@ from aquarium.service.world.anemones import Anemones
 from aquarium.service.world.animals import Animals
 from aquarium.service.world.brain import Brain
 from aquarium.service.world.cast import Cast
+from aquarium.service.world.compiled import records
 from aquarium.service.world.night import Night
 from aquarium.service.world.programme import Programme
 from aquarium.service.world.school import NEAR, School
@@ -83,8 +84,7 @@ class World:
 
     def message(self, seq: int, time: float, epoch: int = 1) -> bytes:
         a = self.animals
-        rec = P.records(a.pos, a.yaw, a.pitch, a.roll, a.phase, a.pect, a.amp, a.pamp, a.bend, np.maximum(a.v, 0),
-                        np.where(a.active, 0, P.HIDDEN) | np.where(a.teleported, P.TELEPORT, 0))
+        rec = records(a)
         a.teleported[:] = False
         first = self.cast.first
         groups = [(s["id"], first[s["id"]], rec[first[s["id"]]:first[s["id"]] + s["count"]]) for s in self.cast.species]

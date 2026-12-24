@@ -58,6 +58,18 @@ static float Mix(int32 A, int32 B, float Alpha, float Full, float Least)
 	return FMath::Clamp((A + (B - A) * Alpha) / Full, Least, 1.f);
 }
 
+/** What moves goes in pairs, this frame's and the last one's: the last one's are this frame's now. */
+void USMSchoolComponent::Keep(float* F)
+{
+	for (int32 V = 0; V < NumFloats; V += 2)
+	{
+		if (V != Seed)
+		{
+			F[V + 1] = F[V];
+		}
+	}
+}
+
 void USMSchoolComponent::Pose(const FSMMoment& Moment, bool bSnap)
 {
 	const auto IsOurs = [this](const FSMSnapshot::FPool& Pool) { return Pool.Species == Species; };
@@ -96,10 +108,7 @@ void USMSchoolComponent::Pose(const FSMMoment& Moment, bool bSnap)
 	{
 		Before[I] = Now[I];
 		float* F = &Floats[I * NumFloats];
-		for (int32 V = Phase; V < Seed; V += 2)
-		{
-			F[V + 1] = F[V];
-		}
+		Keep(F);
 		if (I >= Count || Scales[I] <= 0.f || (RecsB[I].Flags & SM::Hidden))
 		{
 			Now[I].SetScale3D(FVector::ZeroVector);
@@ -128,16 +137,17 @@ void USMSchoolComponent::Pose(const FSMMoment& Moment, bool bSnap)
 		F[Amp] = Mix(A.Amp, B.Amp, T, 255.f, 0.f);
 		F[PectAmp] = Mix(A.PectAmp, B.PectAmp, T, 255.f, 0.f);
 		F[Bend] = Mix(A.Bend, B.Bend, T, 127.f, -1.f);
+		for (int32 C = 0; C < 3; ++C)
+		{
+			F[K1 + 2 * C] = Mix(A.K[C], B.K[C], T, 127.f, -1.f);
+		}
 
 		const bool bCut = bSnap || Before[I].GetScale3D().X == 0.0
 			|| Passed.ContainsByPredicate([I](const SM::FRec* Records) { return (Records[I].Flags & SM::Teleport) != 0; });
 		if (bCut)
 		{
 			Before[I] = Now[I];
-			for (int32 V = Phase; V < Seed; V += 2)
-			{
-				F[V + 1] = F[V];
-			}
+			Keep(F);
 		}
 	}
 	// every instance, every frame: the renderer repeats a stored velocity that is not overwritten

@@ -113,7 +113,7 @@ def grid(side: float, n: int, corner=(0.0, 0.0)) -> np.ndarray:
 
 def statistics_of(folder: Path) -> None:
     move, slope, light = load(folder, "move", 0, 3), load(folder, "slope", 0, 3), load(folder, "caustic", 0, len(DEPTHS))
-    print(f"== {folder.name}: all finite: {all(np.isfinite(x).all() for x in (move, slope, light))}; swell {move[2, 0, 0, 3]:.3f} m")
+    print(f"== {folder.name}: all finite: {all(np.isfinite(x).all() for x in (move, slope, light))}; swell {move[2, 0, 0, 3]:.3f} m; steepness {move[2, 0, 1, 3]:.3f} (1 = in a wind of 7 m/s)")
     for i in range(3):
         s, h = slope[i, ..., :2], move[i, ..., 2]
         print(f"   tile {TILE[i]:4.1f} m: height rms {h.std():.4f} ({h.min():+.3f} to {h.max():+.3f}) m, slope rms {np.sqrt((s ** 2).sum(-1).mean()):.3f},"
