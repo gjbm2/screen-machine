@@ -1,0 +1,3 @@
+start: nose -5.2..+7.5 in 20 s, 0.41 m/s at 9 s, 0.39 at 20 s
+turn asked 35: (' 30.0 deg/s, lean +26, 0.46 m/s, sideways -0.13 (most 0.15), nose -13.. -1, radius 0.88 m, a quarter turn in  3.5 s, height +0.43 | after: +0.1 deg/s 0.50 m/s', '')
+turn asked 20: (' 16.4 deg/s, lean +34, 0.49 m/s, sideways -0.08 (most 0.10), nose  -3.. +4, radius 1.72 m, a quarter turn in  6.2 s, height +0.83 | after: +0.0 deg/s 0.44 m/s', '')

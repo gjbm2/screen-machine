@@ -1,0 +1,2 @@
+lead +0.0 rate 1.00 from 0.5 downs 0.40 | 1.3 m down after  5.8  9.3  7.5  8.0  7.3  6.5  8.0  6.7 | nose by 5 s -18 -19 -15 -17 -21 -19 -20 -18 | fastest 0.87
+done

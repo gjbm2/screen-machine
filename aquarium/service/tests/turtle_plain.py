@@ -5,7 +5,7 @@ import numpy as np
 from aquarium.service.world import swim as W
 from aquarium.tools import bigtank_turtle as T
 from aquarium.tools import bigtank_turtle_swim as TS
-from aquarium.tools.bigtank_turtle_swim import PER, SHELL, STRIPS, STALL, STEER, SLIP, STRIDE, LUNGS, LUNGS_AHEAD, EASE, HURRY, SOFT, SOFT_AT, START, DAMP, BREATH, LAID, HOLD, ACROSS, NEUTRAL, SWELL, KEEN, BANK, BANKED, ROLL, ROLL_DAMP, PULL, INNER, RUDDER, NOSE, FIRST, UPRIGHT, PLUNGE, PLUNGE_FROM, DOWNS, FRONT_DOWN, LEAD, _cross, _unit, _I, _F, _CHORD_MID, _MIDDLE, _TALL, _WIDE, _REACHES
+from aquarium.tools.bigtank_turtle_swim import PER, SHELL, STRIPS, STALL, STEER, SLIP, STRIDE, LUNGS, LUNGS_AHEAD, EASE, HURRY, SOFT, SOFT_AT, START, DAMP, BREATH, LAID, HOLD, ACROSS, NEUTRAL, SWELL, KEEN, BANK, BANKED, ROLL, ROLL_DAMP, PULL, INNER, RUDDER, NOSE, FIRST, UPRIGHT, PLUNGE, PLUNGE_FROM, DOWNS, FRONT_DOWN, LEAD, QUICKEN, SWING, LOOKS, STILL, _cross, _unit, _I, _F, _CHORD_MID, _MIDDLE, _TALL, _WIDE, _REACHES
 
 
 class Turtle(TS.Turtle):
@@ -86,6 +86,11 @@ def walls(body, swim: W.Swim, who=0, floor=None, surface=None, i=0, glass=None):
     return full
 
 
+def _come(state, going, goal, ease, dt):
+    going += ((goal - state) / ease - 2 * going) * dt / ease
+    state += going * dt
+
+
 class Reflex(TS.Reflex):
     def sense(self, swim: W.Swim, who, dt):
         who = TS._who(who, self.b.n)
@@ -128,15 +133,15 @@ class Reflex(TS.Reflex):
         rate = self.burst * want / (STRIDE * b.L) * np.where(self.climb > .25, 1.12, 1.0)         # beats a second that would carry it a little faster than it wants
         rate = np.clip(rate, self.slow * self.hz0, self.quick * self.hz0) * (1 + HURRY * hard * hard)    # and quicker, hard over in a turn
         rate = np.where(self.plunge, PLUNGE / b.L, rate)
-        self.hz += (rate - self.hz) * np.where(self.plunge, min(dt / .2, 1), np.where(self.hz > 1.3 * rate, min(dt / .4, 1), min(dt / 1.0, 1)))
-        b.phase += self.hz * (1 - b.held) * dt
+        _come(self.hz, self.moves[0][:, 0], rate, np.where(self.plunge, .12, np.where(self.hz > 1.3 * rate, .2, QUICKEN)), dt)
+        b.phase += np.maximum(self.hz, 0) * (1 - b.held) * dt
         done = self.beating & (np.floor(b.phase - T.GLIDE_AT) > before)
         off = hard != 0                                                          # hard over it needs strokes; any easier turn it makes in the glide
         self.beating &= ~(done & ~self.plunge & (((self.u > 1.04 * want) & ~off) | still))
         self.beating &= ~self.breathe                                            # its head is out: the flippers stop where they are and settle
         begin = ~self.beating & ((self.now < (.50 + .30 * brisk) * want) | off | self.plunge) & ~still
         self.beating |= begin
-        b.phase[:] = np.where(begin & (b.held > .99), np.floor(b.phase) + np.where(self.plunge, PLUNGE_FROM, START), b.phase)     # from a full glide the beat may begin anywhere
+        b.phase[:] = np.where(begin & (b.held > STILL), np.floor(b.phase) + np.where(self.plunge, PLUNGE_FROM, START), b.phase)     # from a full glide the beat may begin anywhere
         self.ease += (HOLD * HOLD * (np.where(self.beating, 0.0, 1.0) - b.held) - 2 * HOLD * self.ease) * dt
         b.held[:] = np.clip(b.held + self.ease * dt, 0, 1)
         # the turn
@@ -146,13 +151,13 @@ class Reflex(TS.Reflex):
         soft = soft * less
         f = b.phase + LEAD
         f = f - np.floor(f)
-        soft = np.where(self.plunge, less * self.room * np.where((f >= .45) & (f < .95), 1.0, DOWNS), soft)
+        soft = np.where(self.plunge, less * self.room * (DOWNS + (1 - DOWNS) * (.5 + .5 * np.cos(2 * np.pi * (f - .70)))), soft)
         effort = np.stack([soft * (1 + np.minimum(hard, 0) * EASE), soft * (1 - np.maximum(hard, 0) * EASE)], 1) * (1 - .9 * self.fold)
         grow = SWELL * np.where(self.plunge, 4.0, 1.0)[:, None]
         self.swell += (grow * grow * (effort - b.effort) - 2 * grow * self.swell) * dt
         b.effort[:] = np.maximum(b.effort + self.swell * dt, 0)
-        b.fold += (np.where(self.settle[:, None], LAID, self.fold) - b.fold) * min(dt / .8, 1)
-        b.rudder += (RUDDER * lean * (1 - b.fold.min(1) ** 1.5) - b.rudder) * min(dt / .5, 1)
+        _come(b.fold, self.moves[1], np.where(self.settle[:, None], LAID, self.fold), .4, dt)
+        _come(b.rudder, self.moves[2][:, 0], RUDDER * lean * (1 - np.maximum(b.fold.min(1), 0) ** 1.5), SWING, dt)
         # the head: into the turn, and up or down for the climb; the hind flippers follow its look up
         most = BANKED - UPRIGHT * hard * hard
         bank = np.where(still, 0.0, np.clip(BANK * (self.turn + .7 * short), -most, most))     # it leans into the turn, and looks up into it
@@ -165,7 +170,7 @@ class Reflex(TS.Reflex):
         rise = np.where(self.plunge, FRONT_DOWN * (self.climb - .15 - self.pitch), rise)
         ahead = np.stack([np.clip(aside, -.55, .55), np.clip(rise, -.5, .5)], 1)
         ahead = np.where(self.calm[:, None], self.gaze, ahead)
-        b.look += (ahead - b.look) * np.where(self.plunge, min(dt / .25, 1), min(dt / .5, 1))[:, None]
+        _come(b.look, self.moves[3], ahead, np.where(self.plunge, .15, np.where(self.calm, .5, LOOKS))[:, None], dt)
         # the lungs
         heavy = np.where(self.settle, .35, np.where(self.breathe, -.6, np.where(self.hang, np.clip(2.5 * self.rise, -1, 1), np.clip(4 * self.u * (self.path - self.climb), -NEUTRAL, NEUTRAL) - self.lift)))  # swimming, it is trimmed level: it climbs by its flippers
         self.air += np.clip(heavy - self.air, -dt / 3, dt / 3)

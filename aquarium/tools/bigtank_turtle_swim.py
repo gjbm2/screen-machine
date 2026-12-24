@@ -67,6 +67,8 @@ PULL = 1.5                    # leaning, it looks up into the turn, and more unt
 ACROSS = .8                   # leaning, its nose is kept from dropping, or rising, partly by its hind feet: what is up for the tank is then partly sideways for it
 NOSE = 1.0                    # how far its head and its flippers' edges go up or down for each radian its nose is off
 FIRST = 1.1         # radians: with no way on, its head and its flippers' front edges go down this far ahead of the down stroke, which then pushes it along and not its nose up
+QUICKEN, SWING, LOOKS = .35, .25, .18    # seconds: how its beat's rate, its hind feet's swing and its look change: moved by an acceleration, never set (_come)
+STILL = .99                   # this far into the glide's hold a flipper shows no phase, and the next beat may begin at its own (START)
 RUDDER = .6                   # how far its hind feet swing to the side it turns to, hard over (radians)
 INNER = .4                    # only a turn harder than this share of all it has is made with a weaker inner stroke: that alone would roll it outwards
 SWELL = 2.0                   # how quickly a stroke grows or shrinks (1/s)
@@ -341,7 +343,14 @@ def _sense(R, xi, who, dt, lag, fresh, fwd, now, u, pitch, roll, rates, rise, pa
 
 
 @njit(cache=True)
-def _act(dt, who, turn, speed, climb, hang, settle, breathe, plunge, wfold, calm, gaze, lift, room, beating, ease, swell, hz, air, nod, u, now, pitch, roll, rates, rise, path, side,
+def _come(state, going, i, k, goal, ease, dt):
+    """state[i, k] towards `goal` as a mass on a well damped spring goes (`ease`: the spring's time, seconds): moved by an acceleration, never set."""
+    going[i, k] += ((goal - state[i, k]) / ease - 2 * going[i, k]) * dt / ease
+    state[i, k] += going[i, k] * dt
+
+
+@njit(cache=True)
+def _act(dt, who, turn, speed, climb, hang, settle, breathe, plunge, wfold, calm, gaze, lift, room, beating, ease, swell, hz, moves, air, nod, u, now, pitch, roll, rates, rise, path, side,
          phase, held, rudder, effort, fold, look, L, mass, sink, NUM, RX):
     """What each turtle does with its body this step to get what it wants (Reflex.act has the words)."""
     GLIDE_AT = NUM[15]
@@ -370,8 +379,8 @@ def _act(dt, who, turn, speed, climb, hang, settle, breathe, plunge, wfold, calm
         rate = min(max(rate, slow * hz0), quick * hz0) * (1 + HURRY_ * hard * hard)             # and quicker, hard over in a turn
         if plunge[i]:
             rate = RX[34] / L[i]
-        hz[i] += (rate - hz[i]) * min(dt / (.2 if plunge[i] else .4 if hz[i] > 1.3 * rate else 1.0), 1.0)     # (a hurried beat is soon given up)
-        phase[i] += hz[i] * (1 - held[i]) * dt
+        _come(hz, moves[0], i, 0, rate, .12 if plunge[i] else .2 if hz[i, 0] > 1.3 * rate else RX[39], dt)     # (a hurried beat is soon given up)
+        phase[i] += max(hz[i, 0], 0.0) * (1 - held[i]) * dt
         done = beating[i] and math.floor(phase[i] - GLIDE_AT) > before
         off = hard != 0                                                                      # hard over it needs strokes; any easier turn it makes in the glide, on its lean and its hind feet
         if done and not plunge[i] and ((u[i] > 1.04 * want and not off) or still):
@@ -380,7 +389,7 @@ def _act(dt, who, turn, speed, climb, hang, settle, breathe, plunge, wfold, calm
             beating[i] = False                                                               # its head is out: the flippers stop where they are and settle
         if (not beating[i]) and (now[i] < (.50 + .30 * brisk) * want or off or plunge[i]) and not still:
             beating[i] = True
-            if START_ >= 0 and held[i] > .99:                                                # from a full glide the beat may begin anywhere: the held flipper shows no phase
+            if START_ >= 0 and held[i] > RX[42]:                                                # from a full glide the beat may begin anywhere: the held flipper shows no phase
                 phase[i] = math.floor(phase[i]) + (RX[35] if plunge[i] else START_)
         ease[i] += (HOLD_ * HOLD_ * ((0.0 if beating[i] else 1.0) - held[i]) - 2 * HOLD_ * ease[i]) * dt
         held[i] = min(max(held[i] + ease[i] * dt, 0.0), 1.0)
@@ -396,16 +405,15 @@ def _act(dt, who, turn, speed, climb, hang, settle, breathe, plunge, wfold, calm
         if plunge[i]:
             f = phase[i] + RX[38]
             f -= math.floor(f)
-            soft = less * room[i] * (1.0 if .45 <= f < .95 else RX[36])                             # the up stroke whole, the down stroke not
+            soft = less * room[i] * (RX[36] + (1 - RX[36]) * (.5 + .5 * math.cos(2 * math.pi * (f - .70))))      # the up stroke whole, the down stroke not
         grow = SWELL_ * (4.0 if plunge[i] else 1.0)
         for c in range(2):                                                                   # and a stroke grows and shrinks without a kink
             take = soft * (1 + min(hard if c == 0 else -hard, 0.0) * EASE_) * (1 - .9 * wfold[i, c])
             swell[i, c] += (grow * grow * (take - effort[i, c]) - 2 * grow * swell[i, c]) * dt
             effort[i, c] = max(effort[i, c] + swell[i, c] * dt, 0.0)
-        k = min(dt / .8, 1.0)
-        fold[i, 0] += ((LAID_ if settle[i] else wfold[i, 0]) - fold[i, 0]) * k                # settling, its flippers go back as far as lies flat on the sand
-        fold[i, 1] += ((LAID_ if settle[i] else wfold[i, 1]) - fold[i, 1]) * k
-        rudder[i] += (RX[30] * lean * (1 - min(fold[i, 0], fold[i, 1]) ** 1.5) - rudder[i]) * min(dt / .5, 1.0)
+        for c in range(2):                                                                   # settling, its flippers go back as far as lies flat on the sand
+            _come(fold, moves[1], i, c, LAID_ if settle[i] else wfold[i, c], .4, dt)
+        _come(rudder, moves[2], i, 0, RX[30] * lean * (1 - max(min(fold[i, 0], fold[i, 1]), 0.0) ** 1.5), RX[40], dt)
         # the head: into the turn, and up or down for the climb; the hind flippers follow its look up
         most = BANKED_ - RX[33] * hard * hard
         bank = 0.0 if still else min(max(BANK_ * (turn[i] + .7 * short), -most), most)     # it leans into the turn ...
@@ -422,9 +430,9 @@ def _act(dt, who, turn, speed, climb, hang, settle, breathe, plunge, wfold, calm
         a1 = min(max(a1, -.5), .5)
         if calm[i]:
             a0, a1 = gaze[i, 0], gaze[i, 1]
-        k = min(dt / (.25 if plunge[i] else .5), 1.0)
-        look[i, 0] += (a0 - look[i, 0]) * k
-        look[i, 1] += (a1 - look[i, 1]) * k
+        k = .15 if plunge[i] else .5 if calm[i] else RX[41]
+        _come(look, moves[3], i, 0, a0, k, dt)
+        _come(look, moves[3], i, 1, a1, k, dt)
         # the lungs: swimming, it is trimmed level and climbs by its flippers
         heavy = .35 if settle[i] else -.6 if breathe[i] else min(max(2.5 * rise[i], -1.0), 1.0) if hang[i] else min(max(4.0 * u[i] * (path[i] - climb[i]), -TRIM_), TRIM_) - lift[i]
         air[i] += min(max(heavy - air[i], -dt / 3), dt / 3)
@@ -627,6 +635,7 @@ class Reflex:
         self.hang, self.settle, self.breathe, self.fold = np.zeros(n, bool), np.zeros(n, bool), np.zeros(n, bool), np.zeros((n, 2))
         self.plunge = np.zeros(n, bool)
         self.beating, self.hz = np.zeros(n, bool), np.full(n, float(hertz))
+        self.moves = np.zeros((4, n, 2))                                     # how fast the beat's rate, the folds, the hind feet's swing and the look are changing
         self.ease, self.swell = np.zeros(n), np.zeros((n, 2))                # how fast it is going into or out of the glide, and each stroke is growing
         self.u, self.air = np.zeros(n), np.zeros(n)
         self.calm, self.gaze, self.lift = np.zeros(n, bool), np.zeros((n, 2)), np.zeros(n)     # lying calm it looks about (`gaze`); `lift`: more air, -1..1
@@ -634,7 +643,7 @@ class Reflex:
         self.room = np.ones(n)                                               # how much of a full stroke there is room for, 0..1
         self.fwd, self.rates, self.fresh = np.zeros((n, 3)), np.zeros((n, 3)), True
         self.now, self.pitch, self.roll, self.rise, self.path, self.side = (np.zeros(n) for _ in range(6))
-        self.rx = np.array([hertz, slow, quick, burst, STRIDE, STEER, SLIP, LUNGS, W.G, LUNGS_AHEAD, EASE, SOFT, SOFT_AT, cruise, BREATH, HURRY, START, DAMP, LAID, HOLD, ACROSS, NEUTRAL, SWELL, KEEN, BANK, BANKED, ROLL, ROLL_DAMP, PULL, INNER, RUDDER, NOSE, FIRST, UPRIGHT, PLUNGE, PLUNGE_FROM, DOWNS, FRONT_DOWN, LEAD], float)
+        self.rx = np.array([hertz, slow, quick, burst, STRIDE, STEER, SLIP, LUNGS, W.G, LUNGS_AHEAD, EASE, SOFT, SOFT_AT, cruise, BREATH, HURRY, START, DAMP, LAID, HOLD, ACROSS, NEUTRAL, SWELL, KEEN, BANK, BANKED, ROLL, ROLL_DAMP, PULL, INNER, RUDDER, NOSE, FIRST, UPRIGHT, PLUNGE, PLUNGE_FROM, DOWNS, FRONT_DOWN, LEAD, QUICKEN, SWING, LOOKS, STILL], float)
         self.full, self.low, self.nose = np.zeros((len(body.p.owner), 3)), np.zeros(n), np.zeros(n)
         body.held[:], body.phase[:] = 1.0, T.GLIDE_AT                        # it starts in the glide
         body.shape()
@@ -657,8 +666,8 @@ class Reflex:
         flippers with it); the lungs (heavy to settle, light to breathe or to leave the sand; swimming it is trimmed level). Then the pieces."""
         b = self.b
         _act(dt, self.who, self.turn, self.speed, self.climb, self.hang, self.settle, self.breathe, self.plunge, self.fold, self.calm, self.gaze, self.lift, self.room,
-             self.beating, self.ease, self.swell, self.hz, self.air, self.nod, self.u, self.now, self.pitch, self.roll, self.rates, self.rise, self.path, self.side,
-             b.phase, b.held, b.rudder, b.effort, b.fold, b.look, b.L, b.mass, self.swim.sink, _K[3], self.rx)
+             self.beating, self.ease, self.swell, self.hz[:, None], self.moves, self.air, self.nod, self.u, self.now, self.pitch, self.roll, self.rates, self.rise, self.path, self.side,
+             b.phase, b.held, b.rudder[:, None], b.effort, b.fold, b.look, b.L, b.mass, self.swim.sink, _K[3], self.rx)
         b.shape(self.swim, self.who, dt)
 
     def push(self, floor=None, surface=None, glass=None):
@@ -707,7 +716,7 @@ class SwimTurtle:
     berth = 1.2                                    # metres of water between skins at which it is told of another animal (nudge): it needs them to turn in
     CRUISE = .50                                   # m/s for a metre of shell: what the measured beat carries it at (STRIDE)
     PASS = 1.25                                    # shell lengths from the glass to its middle as it goes along it: a flipper's length and the water to turn in
-    MIND_S = .5                                    # seconds in which a changed mind shows in what it asks of its body
+    MIND = .25, .25, .30                           # seconds: how what it wants (turn, climb, speed) comes and goes: moved by an acceleration, never set
     SLOPES = .18, .20                              # it goes to another depth on a long easy slope: radians for each metre it is off, and the steepest
     RISE, CLEAR_OUT = .35, .015                    # it comes up at this angle until its nostrils are this far out (shell lengths)
     OPEN = 9.0                                     # shell lengths of open water it wants ahead before it goes up: the way up, the breath and the way down are nearly straight
@@ -731,7 +740,7 @@ class SwimTurtle:
         self.do, self.stage, self.since, self.t, self.side = "cruise", 0, 0.0, 0.0, 1.0 if s >= 0 else -1.0
         self.speed, self.work, self.pitch, self.bank, self.w, self.climb, self.phase, self.gliding = .30, .5, 0.0, 0.0, 0.0, 0.0, 0.0, False
         self.out, self.nose, self.met, self.down, self.want, self.rec = False, -1e9, None, False, None, None      # `nose`: how high its nostrils are
-        self.asks = [0.0, 0.0]                                              # the turn and the climb it is asking of its body now
+        self.asks = [[0.0, 0.0], [0.0, 0.0], [.30, 0.0]]                    # the turn, the climb and the speed it is asking of its body now, and how fast each is changing
         self.way, self.clear = 0.0, False                                   # which way it is turning to find open water (OPEN), and whether it has found it
         self.urge, self.veer, self.half = np.zeros(3), 0.0, (.75 * self.shell, .28 * self.shell, .68 * self.shell)
         self.level, self.shift, self.back, self.ring, self.rank = float(self.pos[1]), 0.0, 0.0, 1.0, 3.0           # the world writes these on every animal; this one reads none
@@ -894,6 +903,13 @@ class SwimTurtle:
         far = ((x1 if a > 0 else x0) - x) / a if abs(a) > 1e-6 else 99.0
         return max(min(far, ((0.0 if c > 0 else back) - z) / c if abs(c) > 1e-6 else 99.0), 0.0)
 
+    @staticmethod
+    def _come(state, goal, ease, dt) -> float:
+        """Towards `goal` as a mass on a well damped spring goes: `state` is [where it is, how fast it moves], `ease` the spring's time, seconds."""
+        state[1] += ((goal - state[0]) / ease - 2 * state[1]) * dt / ease
+        state[0] += state[1] * dt
+        return state[0]
+
     def _ground(self, soon=1.5, wide=.8) -> float:
         """How high the bottom is, `wide` shell lengths about it, under it and where the next seconds take it: the sand, or the top of a rock (the look-ahead's boxes)."""
         r = getattr(self.ahead, "rocks", ())
@@ -984,11 +1000,8 @@ class SwimTurtle:
             self.steering = turn, climb
         tuck = min(max((1.05 * L + z) / (.4 * L), 0.0), .6)                 # squeezed close to the glass it draws its flippers in, both alike
         low = do != "rest" and y < self.floor + .5 * L and self.speed < .2 * L      # it has stopped by the sand and did not mean to
-        k = min(dt / self.MIND_S, 1.0)
-        self.asks[0] += (turn - self.asks[0]) * k
-        self.asks[1] += (climb - self.asks[1]) * k
-        turn, climb = self.asks
-        self.want = {"turn": 0.0 if calm else turn, "speed": speed * (1.1 if glide is False else 0.0 if glide else 1.0),
+        turn, climb, speed = (self._come(s, goal, ease, dt) for s, goal, ease in zip(self.asks, (0.0 if calm else turn, climb, speed * (1.1 if glide is False else 0.0 if glide else 1.0)), self.MIND))
+        self.want = {"turn": turn, "speed": speed,
                      "climb": climb, "fold": (.8, .8) if still else (tuck, tuck), "settle": still, "breathe": up, "plunge": do == "breathe" and stage == 2 and self.since < self.PLUNGE_S and not (ahead < 0 and z > -2.5 * L), "calm": calm,
                      "gaze": (.35 * math.sin(self.t * .23), .06 + .05 * math.sin(self.t * .4)),
                      "lift": .5 if top or rising or low else 0.0,      # it leaves the sand by its lungs first, and floats up the last of the way to the air
