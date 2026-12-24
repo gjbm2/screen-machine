@@ -26,6 +26,8 @@ VIEW, RATE, WIDE = "open-ocean", 30, 4096
 OUT = G.folder(VIEW)
 OURS = {"/Game/Aquarium/BigTank/SM_BigTankBlacktip": "/Game/Aquarium/OpenOcean/SM_OpenOcean_Whaler"}      # the big tank's shark in this water: our own copy of the mesh
 
+FISH = re.compile("Sardine|_Shoal")            # the sardine's mesh: one fish, or several drawn for each of the world's
+
 
 def world(seed: int, scene=None):
     from aquarium.service import panes
@@ -88,7 +90,7 @@ def double(name: str, times: int) -> None:
     rows, more = poses[name], []
     for _ in range(times - 1):
         for a in rows:
-            if "Sardine" in a["mesh"]:
+            if FISH.search(a["mesh"]):
                 r = list(a["row"])
                 d = rng.normal(size=3)
                 r[:3] = (np.array(r[:3]) + d / np.linalg.norm(d) * rng.uniform(5, 13)).round(3).tolist()
@@ -120,6 +122,10 @@ def tape(at: float, seconds: float, seed: int, scene=None) -> None:
             places[f, i] = r["p"]
             x = 2 * i if row["name"] == "sardine" else 2 * (base + 2 * (i - sharks.start))
             q = r["q"] / np.linalg.norm(r["q"].astype(float), axis=1, keepdims=True)
+            if row["name"] == "sardine":                                # three numbers say a turn; the fourth's room takes the free place beside the fish (its k)
+                q = np.where(q[:, 3:] < 0, -q, q)
+                b = r["k"].astype(int) + 128
+                q[:, 3] = np.where((r["k"] != 0).any(1), b[:, 0] | b[:, 1] << 8 | b[:, 2] << 16, 0)
             out[f, x, :3], out[f, x + 1] = r["p"], q
             if row["name"] == "sardine":
                 bits = (r["phase"].astype(int) >> 6) | np.rint(r["amp"] / 255 * 15).astype(int) << 10 | (np.rint(r["bend"] / 127 * 15).astype(int) + 15) << 14 | np.rint(r["pamp"] / 255 * 31).astype(int) << 19
@@ -143,7 +149,7 @@ def look(name: str, file: str, screen: str, size=(1280, 720)) -> None:
     from aquarium.tools import open_ocean_fish as O
     f = panes.panes(**G.eye(G.scene_file(VIEW)))[screen]
     eye, glass = f["eye"], f["eye"][2] - f["mid"][2]
-    r = np.array([a["row"] for a in kept()[name] if "Sardine" in a["mesh"]])
+    r = np.array([a["row"] for a in kept()[name] if FISH.search(a["mesh"])])
     p = np.stack([r[:, 1], r[:, 2], -r[:, 0]], 1) / 100
     ax = O.axes(*np.radians([r[:, 4], r[:, 3], r[:, 5]]))
     pic = O.picture(p, ax, r[:, 6] * .18, eye, size, tan_half=f["width"] / 2 / glass, shift=((f["mid"][0] - eye[0]) / glass, (f["mid"][1] - eye[1]) / glass),

@@ -7,7 +7,7 @@ float3 Net = @OF_NET@;
 float3 Window = float3(@OW_ZENITH@) * ow.sky.rgb * ow.sky.w * ow.daylight(Deep);
 // and skin over silver gives back under half of what shines straight at it (the owner's picture: a flash is .15 .57 .56, never white)
 // the glow of the water at a fish's side is light from above as well: what its school keeps off it (Shade), it keeps off that too, by OF_DARK
-#define FISH_ROOM(d) (1 - @OF_DARK@ * Shade) * lerp(ow.veil(d), ow.room(d, Deep) + Window * (smoothstep(0.25, 0.90, (d).z) - smoothstep(0.52, 0.92, (d).z)), @OF_SHARE@) * lerp(1, Net, @OF_RIPPLE@)
+#define FISH_ROOM(d) (1 - @OF_DARK@ * Keeps) * lerp(ow.veil(d), ow.room(d, Deep) + Window * (smoothstep(0.25, 0.90, (d).z) - smoothstep(0.52, 0.92, (d).z)), @OF_SHARE@) * lerp(1, Net, @OF_RIPPLE@)
 #define FISH_FALLS(d) ow.lit(d, Deep, Net)
 #define FISH_BEHIND(d) ow.veil(d)
 #define FISH_SEEN(c, d, path) ((c) * ow.tint(path))

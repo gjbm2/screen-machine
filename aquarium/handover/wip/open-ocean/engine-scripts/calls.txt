@@ -1,0 +1,7 @@
+materials(['water', 'backdrop', 'surface', 'sun', 'specks', 'sardine', 'whaler'])
+level('north-screen', 'c', many=None)
+still({out}, {w}, {h}, cvars={'sg.AntiAliasingQuality': 2})
+level('south-screen', 'c')
+level('north-screen', 'tape', many=None)
+clip({out}, {w}, {h}, frames=300, percent=60, cost=True, cvars={'sg.AntiAliasingQuality': 2})
+live()

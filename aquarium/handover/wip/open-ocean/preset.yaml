@@ -1,0 +1,12 @@
+# To go into stream_service/plugins/sources/aquarium.presets.yaml, after aquarium-jellies.
+
+# A bait ball (aquarium/handover/open-ocean.md): sardines and three sharks in open water. It sets no light of its own from here; where you stand is its one setting.
+aquarium-open-ocean:
+  label: Aquarium, open ocean
+  source: aquarium
+  params: {exhibit: open-ocean, viewpoint: 0.15}
+  settings:
+    viewpoint: {ends: [At the screen, Middle of the room]}
+  tags:
+    auto: false
+    modes: [aquarium]

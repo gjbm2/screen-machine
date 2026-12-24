@@ -27,8 +27,18 @@ WAVE = 1.0
 MOVE = {"OF_PIVOT": PIVOT, "OF_BEND": BEND, "OF_A0": A[0], "OF_A1": A[1], "OF_A2": A[2], "OF_WAVE": WAVE}
 
 # The skin. CURVE: how much the mirror follows the body's roundness (0 a flat sheet); TILT: how differently two fish hold themselves
-SKIN = {"OF_CURVE": 0.30, "OF_TILT": 0.24, "OF_SILVER": 0.92, "OF_EDGE": 0.60, "OF_BACK": (0.030, 0.085, 0.105), "OF_BELLY": (0.55, 0.62, 0.62),
-        "OF_SHARE": 0.42, "OF_RIPPLE": 0.35, "OF_DARK": 0.6}      # in a scene's own water: how much a flank gives back of what is not the water's own glow; how much the moving light plays on it; how much of its light from the sides the school keeps off it
+SKIN = {"OF_CURVE": 0.30, "OF_TILT": 0.24, "OF_SILVER": 0.62, "OF_EDGE": 0.60, "OF_BACK": (0.030, 0.085, 0.105), "OF_BELLY": (0.55, 0.62, 0.62),
+        "OF_SHARE": 0.42, "OF_RIPPLE": 0.35, "OF_DARK": 0.8, "OF_WHITE": 0.7}      # in a scene's own water: how much a flank gives back of what is not the water's own glow; how much the moving light plays on it; how much of its light from the sides the school keeps off it; how far a flash goes from the water's colour to silver
+
+
+# More fish than the world has (open_ocean_fish_follow.hlsl), in body lengths: how long after its leader a follower swims, from and to, and how far beside it
+DRAWN = 45000                    # sardines in the picture, all together: chosen by eye (engine.md, 24 Dec), whatever the world can afford to think for
+FOLLOW = {"OF_BACK0": 0.0, "OF_BACK1": 0.2, "OF_BESIDE0": 0.6, "OF_BESIDE1": 1.8}
+
+
+def many_for(count: int) -> int:
+    """How many Unreal draws for each of the world's (aq_open_ocean.many_for)."""
+    return max(1, min(5, int(DRAWN / count + .5)))
 
 
 def _unit(v):
@@ -99,8 +109,9 @@ WIDE = np.array([.003, .012, .022, .032, .041, .047, .048, .045, .039, .030, .02
 LEVELS = {"near": (AT, 10), "middle": (np.array([0, .045, .250, .520, .790]), 6), "far": (np.array([0, .270, .790]), 4)}
 
 
-def mesh(level: str = "near") -> dict:
-    """points (metres, 1 m from snout to tail; nose -z, right +x, back +y, the origin at PIVOT), faces, uv0 (along, height), uv1 (across, fin)."""
+def mesh(level: str = "near", many: int = 1) -> dict:
+    """many: so many fish one inside the other, told apart by uv1's second number (+ 2 each); the shader gives each its place (followers()).
+    points (metres, 1 m from snout to tail; nose -z, right +x, back +y, the origin at PIVOT), faces, uv0 (along, height), uv1 (across, fin)."""
     at, n = LEVELS[level]
     up, down, wide = (np.interp(at, AT, q) for q in (UP, DOWN, WIDE))
     if level != "near":                         # fewer corners cut less off
@@ -148,6 +159,9 @@ def mesh(level: str = "near") -> dict:
     mid = P[F].mean(1) * np.array([1, 1, 0])
     turn = body & ((out * mid).sum(1) < 0)
     F[turn] = F[turn][:, ::-1]
+    if many > 1:
+        F = np.concatenate([F + len(P) * k for k in range(many)])
+        P, UV = np.tile(P, (many, 1)), np.concatenate([UV + [0, 0, 0, 2 * k] for k in range(many)])
     return {"points": P, "faces": F, "uv0": UV[:, :2], "uv1": UV[:, 2:]}
 
 
@@ -179,6 +193,41 @@ def axes(yaw, pitch, roll):
     return np.stack([nose, right, np.cross(right, nose)], 1)
 
 
+def followers(p, ax, size, seed, bend, time, many, phase=None, place=None, alone=None, **own):
+    """Shaders/open_ocean_fish_follow.hlsl: every fish and its many - 1 followers -> the same things, many times as long. seed as Unreal has it (0..1).
+    place: n x 3 metres, the world's free place beside each fish: the second fish is there (0 0 0: none named).
+    alone: the record's shade as it is sent: where it is next to nothing the fish is a stray, and its followers shrink away."""
+    out = [(p, ax, size, seed, phase)]
+    seed, bend, frac = np.asarray(seed, float), np.asarray(bend, float), lambda x: x - np.floor(x)
+    for k in range(1, many):
+        q = k * .6180340
+        ha = [frac(seed * m + q * j) for m, j in ((7.31, 1), (13.73, 3), (29.17, 5), (41.93, 7))]
+        hb = [frac(seed * m + q * j) for m, j in ((53.9, 2), (61.7, 4), (71.3, 6), (83.9, 8))]
+        back = FOLLOW["OF_BACK0"] + (FOLLOW["OF_BACK1"] - FOLLOW["OF_BACK0"]) * frac(q + ha[0])
+        a = np.clip(bend * 1.3333 * back, -1.4, 1.4)
+        a = np.where(np.abs(a) < 1e-6, 1e-6, a)
+        at = p + (size * back)[:, None] * (ax[:, 1] * ((1 - np.cos(a)) / a)[:, None] - ax[:, 0] * (np.sin(a) / a)[:, None])
+        w0, w1 = (2 * np.pi * (.006 + .012 * ha[j]) * np.where(hb[0] < .5, -1, 1) * time + 2 * np.pi * hb[j] for j in (1, 2))
+        w1 = .9 * np.sin(w1)
+        d = size * (FOLLOW["OF_BESIDE0"] + (FOLLOW["OF_BESIDE1"] - FOLLOW["OF_BESIDE0"]) * np.sqrt(ha[3]))
+        at = at + d[:, None] * np.stack([np.sin(w0) * np.cos(w1), np.sin(w1), -np.cos(w0) * np.cos(w1)], -1)       # Unreal's axes in ours: into the scene -z, right x, up y
+        hc = [frac(seed * m + q * j) for m, j in ((17.9, 3), (23.3, 1), (37.7, 7), (47.1, 5))]
+        turn = np.clip(bend * 1.3333 * (.1 + .6 * hc[0]), -.35, .35) + .07 * np.sin(2 * np.pi * ((.05 + .10 * hc[1]) * time + hc[2]))
+        lift = .06 * np.sin(2 * np.pi * ((.05 + .10 * hc[2]) * time + hc[3]))
+        c, s, cp, sp = (f(x)[:, None] for x in (turn, lift) for f in (np.cos, np.sin))
+        nose = ax[:, 0] * c - ax[:, 1] * s
+        turned = np.stack([nose * cp + ax[:, 2] * sp, ax[:, 1] * c + ax[:, 0] * s, ax[:, 2] * cp - nose * sp], 1)
+        long = size * (.92 + .16 * hb[3])
+        if k == 1 and place is not None:
+            named = np.abs(place).sum(1) > .02 * .16
+            at, turned, long = np.where(named[:, None], p + place, at), turned, np.where(named, size * (.93 + .10 * frac(seed * 83.9)), long)
+        if alone is not None:
+            long = long * step(.01 + .02 * k, .07 + .025 * k, np.asarray(alone, float))
+        out.append((at, turned, long, frac(seed + q), None if phase is None else frac(phase + frac(seed * 97.3 + q))))
+    p, ax, size, seed, phase = (None if x[0] is None else np.concatenate(x) for x in zip(*out))
+    return dict(p=p, ax=ax, size=size, seed=seed, bend=np.tile(bend, many), **({} if phase is None else {"phase": phase}), **{k: np.tile(v, many) for k, v in own.items()})
+
+
 def to_unreal(v):
     return np.stack([-v[..., 2], v[..., 0], v[..., 1]], -1)
 
@@ -192,18 +241,36 @@ def skin(V, path, up, side, sk, seed, shade, light: Light):
     plane = unit(side * np.where(across < 0, -1., 1.)[:, None] + up * (h * SKIN["OF_CURVE"] + own * SKIN["OF_TILT"])[:, None])
     round_ = unit(side * (across * 1.8)[:, None] + up * h[:, None] + V * .001)
     r = -V - 2 * (-V * plane).sum(1)[:, None] * plane
-    below = 1 - shade * step(-.9, .5, r[:, 2])
-    silver = light.room(r) * (below * SKIN["OF_SILVER"] * (.85 + .30 * seed))[:, None]
+    end = (1 - np.abs((V * plane).sum(1))) ** 3
+    keeps = shade * (1 + (step(.25, .85, shade) - 1) * end)
+    below = 1 - keeps * step(-.9, .5, r[:, 2])
+    gives = SKIN["OF_SILVER"] * (.85 + .30 * seed)
+    silver = light.room(r) * (below * (gives + (.95 - gives) * end))[:, None]
+    white = (SKIN["OF_WHITE"] * step(.20, .75, r[:, 2]))[:, None]
+    silver = silver * (1 - white) + (silver @ np.array([.2126, .7152, .0722]))[:, None] * np.array([1.10, .98, .92]) * white
     dull = light.falls(round_) * (1 - shade * (.55 + .45 * round_[:, 2]))[:, None]
     e = SKIN["OF_EDGE"]
     back = step(e - .10, e + .14, h + .5 * np.clip(.10 - sk[:, 0], 0, 1) * 4)[:, None]
     belly = (1 - step(-.95, -.62, h))[:, None] * .7
     c = silver * (1 - belly) + dull * np.array(SKIN["OF_BELLY"]) * belly
     c = c * (1 - back) + dull * np.array(SKIN["OF_BACK"]) * back
-    c = c * (1 - .85 * (1 - step(.015, .024, np.hypot(sk[:, 0] - .062, (h - .22) * .045))))[:, None]
-    fin = sk[:, 3:4]
-    c = c * (1 - fin) + light.water(-V) * (.55 * (1 - .6 * shade))[:, None] * fin
+    fin, down = sk[:, 3:4], lambda b, a, x: 1 - step(a, b, x)       # HLSL's smoothstep(b, a, x) with b > a
+    close, eye = down(4.5, 2.0, path) * (1 - fin[:, 0]), np.hypot(sk[:, 0] - .062, (h - .22) * .045)
+    k = (close * .8 * down(.025, .021, eye))[:, None]
+    c = c * (1 - k) + dull * .75 * k
+    c = c * (1 - (.6 + .32 * close) * down(.0165, .0125, eye))[:, None]
+    c = c * (1 - .55 * close * down(.011, .004, np.abs(sk[:, 0] - .178 - .034 * (1 - h * h))) * down(.75, .5, h))[:, None]
+    spot = (sk[:, 0] - .25) / .058
+    nth = np.floor(spot)
+    dark = (nth * .754878 + seed * 9.7) % 1
+    c = c * (1 - close * (nth >= 0) * (nth <= 8) * np.clip(1.3 * dark - .1, 0, 1) * .7 * down(.011, .006, np.hypot((spot - nth - .5) * .058, (h - .36 - .08 * dark) * .045)))[:, None]
+    c = c * (1 - fin) + (light.water(-V) * .26 + dull * np.array([.07, .13, .14])) * ((1 - .6 * shade) * (.86 + .14 * np.sin(h * 38)))[:, None] * fin
     return c * light.lost(path) + light.veil(-V, path)
+
+
+def still(text):
+    """Off the card no pixel knows its neighbours: the softened last pixel of a flank is Unreal's alone."""
+    return text.replace("fwidth(rim)", "0.0f")
 
 
 class Sea:
@@ -217,7 +284,7 @@ class Sea:
         text = aq.Water(None, w).code("open_ocean_fish_pixel", "open_ocean_fish_water", "open_ocean_fish_skin", **MOVE, **SKIN, OF_NET="1.0")      # still, even light: the waves' maps are the plug-in's
         text = text.replace("ow.tint(path))", "ow.tint(path) * exp(-Fog * path) + ow.veil(d) * (1 - exp(-Fog * path)))")
         text = text.replace("return dot(c, float3(0.2126, 0.7152, 0.0722)).xxx;", "return float3(dot(c, float3(0.2126, 0.7152, 0.0722)));")      # C++ has no .xxx of a number
-        self._f = compiled(text, {"WP": 3, "Cam": 3, "Fwd": 3, "Near": 1, "UpW": 3, "SideW": 3, "U0": 2, "U1": 2, "More": 2, "Sun": 4, "Sky": 4, "Clock": 1, "Fog": 1}, {})
+        self._f = compiled(still(text), {"WP": 3, "Cam": 3, "Fwd": 3, "Near": 1, "UpW": 3, "SideW": 3, "U0": 2, "U1": 2, "More": 2, "Sun": 4, "Sky": 4, "Clock": 1, "Fog": 1}, {})
         self._more = dict(Fwd=[1., 0., 0.], Near=0., Sun=[*aq.to_sun(w["sun"]), 1.], Sky=[1.] * 4, Clock=0., Fog=float(min(w["loss"])))
         self.sea = lambda d: W.veil(w, d)
 
@@ -348,7 +415,8 @@ def picture(p, ax, size, eye, frame, tan_half=0.413, shift=(0., 0.), phase=None,
     side = ax[i, 1] * np.cos(t)[:, None] + ax[i, 0] * np.sin(t)[:, None]
     path = np.maximum(zb.ravel()[hit] / -ray[hit, 2] - glass, 0)
     seen = (to_unreal(-ray[hit]), path, to_unreal(ax[i, 2]), to_unreal(side), sk, seed[i], shade[i])
-    out[hit] = light.skin(*seen, to_unreal(eye + ray[hit] * (zb.ravel()[hit] / -ray[hit, 2])[:, None])) if isinstance(light, Sea) else skin(*seen, light)
+    if len(hit):                                                        # the school may be wholly out of this window
+        out[hit] = light.skin(*seen, to_unreal(eye + ray[hit] * (zb.ravel()[hit] / -ray[hit, 2])[:, None])) if isinstance(light, Sea) else skin(*seen, light)
     return out.reshape(h, over, w, over, 3).mean((1, 3))
 
 
@@ -433,7 +501,7 @@ def ball(out, n=10000, light=None, size=(1280, 720)):
 
 
 def numbers(light=None):
-    return {**MOVE, **SKIN, **(light or Light()).tokens()}
+    return {**MOVE, **SKIN, **FOLLOW, **(light or Light()).tokens()}
 
 
 def export():
@@ -446,10 +514,12 @@ def export():
     out, rows = G.folder("open-ocean"), {}
     tail = lambda first: {"lods": [first + "Middle", first + "Far"], "screen": [1.0, SCREEN / 5.0, SCREEN / 9.0]}      # noqa: E731
     ONE, TRUE = "SM_OpenOcean_Sardine", "SM_OpenOcean_Sardine18"
-    for name, level, size, more in ((TRUE, "near", TRUE_SIZE, tail(TRUE)), (TRUE + "Middle", "middle", TRUE_SIZE, {}), (TRUE + "Far", "far", TRUE_SIZE, {}),
+    shoals = [(f"SM_OpenOcean_Shoal{k}" + part, level, TRUE_SIZE, tail(f"SM_OpenOcean_Shoal{k}") if level == "near" else {}, k)
+              for k in (2, 3, 4, 5) for part, level in (("", "near"), ("Middle", "middle"), ("Far", "far"))]
+    for name, level, size, more, *many in (*shoals, (TRUE, "near", TRUE_SIZE, tail(TRUE)), (TRUE + "Middle", "middle", TRUE_SIZE, {}), (TRUE + "Far", "far", TRUE_SIZE, {}),
                                     (ONE, "near", 1., tail(ONE)), (ONE + "Middle", "middle", 1., {}), (ONE + "Far", "far", 1., {}),
                                     (ONE + "Near", "near", 1., {}), (ONE + "Nanite", "near", 1., {"nanite": True})):
-        m, f = mesh(level), out / (name + ".glb")
+        m, f = mesh(level, *many), out / (name + ".glb")
         G.glb(f, name, m["points"] * size, m["faces"], G.smooth(m["points"], m["faces"]), [m["uv0"], m["uv1"]], np.ones((len(m["points"]), 4)))
         rows[name] = {"folder": "OpenOcean", "file": win(f), "stamp": hashlib.sha1(f.read_bytes()).hexdigest()[:12], "nanite": False, "size": size, **more}
     n = 20000
@@ -467,7 +537,7 @@ def export():
         off = w["mid"] - eye
         cameras[s] = {"loc": [float(x) for x in protocol.unreal_pos(eye)], "rot": [0, 0, 0], "sensor": [w["width"] * 10, w["height"] * 10],
                       "shift": [float(off[0] / w["width"] * 2), float(off[1] / w["height"] * 2)], "focal": near * 10, "near": near * 100}
-    (out / "open-ocean-fish.json").write_text(json.dumps({"meshes": rows, "numbers": numbers(), "cameras": cameras, "school": {"count": n, "wide": 13}}, indent=1))
+    (out / "open-ocean-fish.json").write_text(json.dumps({"meshes": rows, "numbers": numbers(), "drawn": DRAWN, "cameras": cameras, "school": {"count": n, "wide": 13}}, indent=1))
     print("the trial's fish: shade from %.2f to %.2f, middle %.2f; cameras %s" % (shade.min(), shade.max(), np.median(shade), sorted(cameras)))
 
 
@@ -487,13 +557,31 @@ def check() -> bool:
         furthest = max(furthest, np.linalg.norm(off, axis=1).max())
     print("move: the shader and moved() differ by %.4f mm at most on a fish of 18 cm; a point goes %.1f cm on the metre mesh, %.1f on a fish of 20 cm" % (worst, furthest, furthest * .2))
     good &= worst < .02
+    n, w = 60, rng.uniform
+    sd, bd, tm, sz = rng.random(n), w(-1, 1, n), 37.0, np.full(n, .18)
+    pp, axx = np.zeros((n, 3)), axes(w(-3, 3, n), w(-.6, .6, n), w(-.6, .6, n))
+    g = compiled(text("open_ocean_fish_follow", **MOVE, **FOLLOW), {"D": 3, "Turn": 1, "LP": 3, "S": 1, "Copy": 1, "Seed": 1, "Bend": 1, "Time": 1, "K": 3, "Shade": 1}, {"Turned": 1, "Apart": 3})
+    one, worst = mesh("near", 3), 0
+    few = rng.random(n) * .2
+    want, U = followers(pp, axx, sz, sd, bd, tm, 3, alone=few), to_unreal(one["points"]) * 18
+    for i in range(n):
+        got = g(D=(0., 0., 0.), Turn=0., LP=U, S=one["uv0"][:, 0], Copy=one["uv1"][:, 1], Seed=sd[i], Bend=bd[i], Time=tm, K=(0., 0., 0.), Shade=few[i])
+        here = got["return"] + U
+        there = here[:, :1] * to_unreal(axx[i, 0]) + here[:, 1:2] * to_unreal(axx[i, 1]) + here[:, 2:] * to_unreal(axx[i, 2]) + got["Apart"]
+        for k in range(3):
+            j, part = i + k * n, slice(k * len(U) // 3, (k + 1) * len(U) // 3)
+            u = one["points"][part] * want["size"][j] * 100
+            his = want["p"][j] * 100 - u[:, 2:] * want["ax"][j, 0] + u[:, :1] * want["ax"][j, 1] + u[:, 1:2] * want["ax"][j, 2]
+            worst = max(worst, np.abs(there[part] - to_unreal(his)).max() * 10)
+    print("follow: the shader and followers() differ by %.3f mm at most" % worst)
+    good &= worst < .5
     n, L = 4000, Light()
     unit = lambda q: q / np.linalg.norm(q, axis=1, keepdims=True)      # noqa: E731
     V, up = unit(rng.normal(size=(n, 3))), unit(rng.normal(size=(n, 3)))
     side = unit(np.cross(up, rng.normal(size=(n, 3))))
     sk = np.c_[rng.random((n, 3)), rng.random(n) < .2].astype(float)
     path, seed, shade = rng.uniform(0, 12, n), rng.random(n), rng.random(n)
-    f = compiled(text("open_ocean_light", "open_ocean_fish_skin", **SKIN, **L.tokens()), {"V": 3, "Path": 1, "Up": 3, "Side": 3, "Skin": 4, "Seed": 1, "Shade": 1}, {})
+    f = compiled(still(text("open_ocean_light", "open_ocean_fish_skin", **SKIN, **L.tokens())), {"V": 3, "Path": 1, "Up": 3, "Side": 3, "Skin": 4, "Seed": 1, "Shade": 1}, {})
     got = f(V=V, Path=path, Up=up, Side=side, Skin=sk, Seed=seed, Shade=shade)["return"]
     off = np.abs(got - skin(V, path, up, side, sk, seed, shade, L))
     print("skin: the shader and skin() differ by %.5f at most, of a white card's 1" % off.max())

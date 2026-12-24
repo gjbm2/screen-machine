@@ -54,8 +54,10 @@ is_open = lambda: unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_
 
 # ---------------------------------------------------------------- what is brought in
 
-def bring_fish():
+def bring_fish(only=()):
+    """only: some of the meshes (their middle and far ones named too), when the rest have not changed."""
     sp = spec()
+    sp = {**sp, "meshes": {k: v for k, v in sp["meshes"].items() if not only or k in only}}
     aq_import.run({"textures": {}, "meshes": sp["meshes"]})
     ed = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
     for name, m in sp["meshes"].items():
@@ -87,7 +89,9 @@ NET = "ow.caustic(SeaCaustic, SeaCausticSampler, SeaSlope, SeaSlopeSampler, WP *
 
 
 # The skin's numbers as the scene's material has them: two parameters, so that level(look=...) can try others without a shader being compiled. The values are the export's
-LOOK = {"Look": ("OF_CURVE", "OF_TILT", "OF_SILVER", "OF_EDGE"), "Shine": ("OF_SHARE", "OF_RIPPLE", "OF_DARK")}
+LOOK = {"Look": ("OF_CURVE", "OF_TILT", "OF_SILVER", "OF_EDGE"), "Shine": ("OF_SHARE", "OF_RIPPLE", "OF_DARK", "OF_WHITE"),
+        "Follow": ("OF_BACK0", "OF_BACK1", "OF_BESIDE0", "OF_BESIDE1")}      # Follow: where the second and third fish of a shoal's mesh swim (open_ocean_fish_follow.hlsl)
+SHOAL_CM = 50.0                 # and how far that may take them
 
 
 def look_of(changed=None):
@@ -96,7 +100,7 @@ def look_of(changed=None):
 
 
 def text(v):
-    return ", ".join("%.6g" % x for x in v) if isinstance(v, (tuple, list)) else "%.6g" % v
+    return v if isinstance(v, str) else ", ".join("%.6g" % x for x in v) if isinstance(v, (tuple, list)) else "%.6g" % v      # a string: a parameter's own name
 
 
 def code(*names, numbers=None):
@@ -149,23 +153,36 @@ def sardine(numbers=None, name=FISH, water=None, tape=False):
     else:
         swim, shade = {"Phase": pair(0), "Amp": pair(2), "Bend": pair(4)}, own(8)
     along = g.custom("along", "return U0.x;", {"U0": u0}, 1)
+    u1, seed = g.node("TextureCoordinate", coordinate_index=1), own(10)
+    if water:                       # a mesh may hold several fish: each has its own beat, seed and place
+        swim["Phase"] = g.custom("own beat", "float k = floor(U1.y * 0.5 + 0.25); return Phase + (k < 0.5 ? 0 : frac(Seed * 97.3 + k * 0.6180340));",
+                                 {"U1": u1, "Seed": seed, "Phase": swim["Phase"]}, 1)
     move = g.custom("sardine move", code("open_ocean_fish_move", numbers=numbers), {"LP": lp, "S": along, **swim}, 3, [("Turn", 1)])
+    if water:
+        free = t["place"] if tape else g.custom("free place", "return float3(X, Y, Z);", {"X": pair(12), "Y": pair(14), "Z": pair(16)}, 3)
+        move = g.custom("sardine follows", code("open_ocean_fish_follow", numbers={x: "Follow." + c for x, c in zip(LOOK["Follow"], "xyzw")}),
+                        {"D": (move, "return"), "Turn": (move, "Turn"), "LP": lp, "S": along, "Copy": g.custom("copy", "return U1.y;", {"U1": u1}, 1), "Seed": seed,
+                         "Bend": swim["Bend"], "Time": g.node("Time"), "Shade": shade, "K": free, "Follow": g.vector("Follow", look_of()["Follow"])}, 3, [("Turned", 1), ("Apart", 3)])
+        reach += SHOAL_CM
+    put = lambda p: g.custom("moved apart", "return P + A;", {"P": p, "A": (move, "Apart")}, 3)      # noqa: E731
     if tape:
-        g.to(t["carry"](world(g.custom("moved", "return LP + D;", {"LP": lp, "D": (move, "return")}, 3))), "", "WORLD_POSITION_OFFSET")
+        g.to(t["carry"](put(world(g.custom("moved", "return LP + D;", {"LP": lp, "D": (move, "return")}, 3)))), "", "WORLD_POSITION_OFFSET")
     else:
-        g.to(world(move, "return"), "", "WORLD_POSITION_OFFSET")
+        g.to(put(world(move, "return")) if water else world(move, "return"), "", "WORLD_POSITION_OFFSET")
     # worked out at the corners, read at every pixel: the slice's own right, the back, the place on the skin
-    side = g.vertex(world(g.custom("slice right", "return float3(sin(Turn), cos(Turn), 0);", {"Turn": (move, "Turn")}, 3)))
+    side = g.vertex(world(g.custom("slice right", "return float3(sin(Turn), cos(Turn), 0);", {"Turn": (move, "Turned" if water else "Turn")}, 3)))
     up = g.vertex(world(g.node("Constant3Vector", constant=unreal.LinearColor(0, 0, 1, 0))))
-    u1 = g.node("TextureCoordinate", coordinate_index=1)
-    more = g.vertex(g.custom("seed and shade", "return float2(Seed, Shade);", {"Seed": own(10), "Shade": shade}, 2))
+    more = g.vertex(g.custom("seed and shade", "return float2(frac(Seed + floor(U1.y * 0.5 + 0.25) * 0.6180340), 1 - pow(saturate(1 - Shade), Crowd));",
+                             {"Seed": seed, "Shade": shade, "U1": u1, "Crowd": g.scalar("Crowd", 1.0) if water else g.custom("alone", "return 1;", {}, 1)}, 2))      # Crowd: a school of more fish keeps more light off
+    if water:
+        u1 = g.custom("across and fin", "return float2(U1.x, saturate(U1.y - 2 * floor(U1.y * 0.5 + 0.25)));", {"U1": u1}, 2)
     sees = ({"WP": g.once("WorldPosition"), "Cam": g.once("CameraPositionWS"), "Fwd": g.custom("Fwd", "return ResolvedView.ViewForward;", {}, 3),
                      "Near": g.custom("Near", "return ResolvedView.NearPlane;", {}, 1), "UpW": up, "SideW": side, "U0": u0, "U1": u1, "More": more})
     look = ("open_ocean_fish_pixel", "open_ocean_fish_skin")
     if water:
-        sees.update({k: g.vector(k, v) for k, v in look_of().items()})
+        sees.update({k: g.vector(k, v) for k, v in look_of().items() if k != "Follow"})
         skin = water.custom(g, "sardine skin", (look[0], "open_ocean_fish_water", look[1]), sees, 3, sea=("Caustic", "Slope"),
-                            **{**spec()["numbers"], "OF_NET": NET, **{x: "%s.%s" % (k, c) for k, names in LOOK.items() for x, c in zip(names, "xyzw")}})
+                            **{**spec()["numbers"], "OF_NET": NET, **{x: "%s.%s" % (k, c) for k, names in LOOK.items() if k != "Follow" for x, c in zip(names, "xyzw")}})
     else:
         skin = g.custom("sardine skin", code("open_ocean_light", *look, numbers=numbers), sees, 3)
     g.to(skin, "", "EMISSIVE_COLOR")
@@ -256,7 +273,7 @@ def trial_level(screen="south-screen", show="lod10"):
     log("open ocean: trial level for", screen, "showing", show, "with components of class", sorted(kinds))
 
 
-def _render(out_dir, width, height, frames, warmup, percent, cvars, before=None, after=None, jpg=False, at=LEVEL, SEQ=SEQ, fps=60, drive=None):
+def _render(out_dir, width, height, frames, warmup, percent, cvars, before=None, after=None, jpg=False, at=LEVEL, SEQ=SEQ, fps=60, drive=None, cost=False):
     """at: the level. drive: a function of the sequence, for tracks of its own."""
     if not is_open().startswith(at + "."):
         les().load_level(at)
@@ -292,6 +309,9 @@ def _render(out_dir, width, height, frames, warmup, percent, cvars, before=None,
     cv = cfg.find_or_add_setting_by_class(unreal.MoviePipelineConsoleVariableSetting)
     for k, v in {**QUALITY["laptop"], "r.ScreenPercentage": percent, **(cvars or {})}.items():
         cv.add_or_update_console_variable(k, float(v))
+    if cost:                                                     # the engine's own profile of those pictures (scene_still --cost fetches it)
+        cv.add_or_update_console_variable("r.GPUCsvStatsEnabled", 1.0)
+        setp(cv, start_console_commands=["csvprofile start"], end_console_commands=["csvprofile stop"])
 
     def finished(executor, success):
         if after:
@@ -411,13 +431,13 @@ def recorded(g, fine=False):
     now, step = g.mpc("Moment"), g.mpc("Step")
     at = g.was(now, g.raw("moment before", "return M - D;", 1, {"M": now, "D": step}))
     t = g.custom("tape", S.code("open_ocean_tape", TP_WIDE=r["wide"], TP_ROWS=r["rows"], TP_FRAMES=r["frames"], TP_FINE=int(fine)),
-                 {"Tape": g.texture("Tape", "T_OpenOcean_Tape", "LINEAR_COLOR"), "Who": g.own(0), "Size": g.own(1), "At": at}, 3, [("Ex", 3), ("Ey", 3), ("Ez", 3), ("Swim", 4)])
+                 {"Tape": g.texture("Tape", "T_OpenOcean_Tape", "LINEAR_COLOR"), "Who": g.own(0), "Size": g.own(1), "At": at}, 3, [("Ex", 3), ("Ey", 3), ("Ez", 3), ("Swim", 4), ("Place", 3)])
 
     def turn(e, out=""):
         return g.custom("turned", "return Ex * V.x + Ey * V.y + Ez * V.z;", {"V": (e, out), **{k: (t, k) for k in ("Ex", "Ey", "Ez")}}, 3)
     part = {k: g.raw("swim " + k, "return S.%s;" % c, 1, {"S": (t, "Swim")}) for k, c in zip(("Phase", "Amp", "Bend", "Shade"), "xyzw")}
     return {"turn": turn, "carry": lambda v: g.custom("carried", "return P + V - WP;", {"P": (t, "return"), "V": v, "WP": g.calm()}, 3),
-            "reach": r["reach_cm"] + SHARK_CM, "axes": {k: (t, k) for k in ("Ex", "Ey", "Ez")}, **part}
+            "reach": r["reach_cm"] + SHARK_CM, "axes": {k: (t, k) for k in ("Ex", "Ey", "Ez")}, "place": (t, "Place"), **part}
 
 
 def whaler(tape=False):
@@ -447,7 +467,9 @@ def whaler(tape=False):
                      "Up": g.vertex(*axes["Ez"]) if tape else axes["Ez"], "Seed": g.vertex(g.own(10)), "Skin": g.vector("Skin", k["skin"]), "Detail": g.vector("Detail", k["detail"]),
                      "Wet": g.vector("Wet", k["wet"]), "Sheen": g.vector("Sheen", k.get("sheen", (0.0,) * 4)), "Wear": g.vector("Wear", k["wear"])}, 3,
                     [("Nrm", 3), ("Rough", 1), ("Spec", 1), ("Ao", 1), ("Metal", 1), ("Glow", 3)], **{q: v for q, v in n.items() if q.startswith("BT_SK_")})
-    g.outputs(skin, BASE_COLOR="return", NORMAL="Nrm", ROUGHNESS="Rough", SPECULAR="Spec", AMBIENT_OCCLUSION="Ao")
+    steel = W.custom(g, "shark steel", ("open_ocean_shark_steel",), {**g.place(), "C": (skin, "return"), "N": (skin, "Nrm"), "Kind": kind}, 3, [("Light", 3)])
+    g.outputs(steel, BASE_COLOR="return", EMISSIVE_COLOR="Light")
+    g.outputs(skin, NORMAL="Nrm", ROUGHNESS="Rough", SPECULAR="Spec", AMBIENT_OCCLUSION="Ao")
     return g.done()
 
 
@@ -465,9 +487,30 @@ def _dress(st, screen):
                          mobility=unreal.ComponentMobility.MOVABLE, affect_dynamic_indirect_lighting=False, affect_distance_field_lighting=False)
 
 
-_bring, _materials, _level, _still, live, leave = S.steps(_dress, {
-    **W.materials, "sardine": lambda: _worn("SM_OpenOcean_Sardine18", sardine(name="Sardine", water=W)), "whaler": lambda: _worn(SHARK, whaler()),
+_bring, _materials, _level, _still, _live, leave = S.steps(_dress, {
+    **W.materials, "sardine": lambda: _school(sardine(name="Sardine", water=W)), "whaler": lambda: _worn(SHARK, whaler()),
     "sardine_tape": lambda: sardine(name="SardineTape", water=W, tape=True), "whaler_tape": lambda: whaler(tape=True)})
+
+
+LIVE, TRIAL = S.map, S.folder + "/Trial/" + S.name      # (the still driver makes a level's path from the scene's name: another name crashed the session, 24 Dec) the level that is published holds no animal: whatever has some in it (a still, a recording) is built in the other
+
+
+def _school(m):
+    """The mesh of one fish, and those of several for each of the world's, which differ in how much light so many keep off each other."""
+    _worn("SM_OpenOcean_Sardine18", m)
+    for many in [k for k in range(2, 6) if eal.does_asset_exist(S.path("SM_OpenOcean_Shoal%d" % k))]:
+        _worn("SM_OpenOcean_Shoal%d" % many, S.instance("SardineShoal%d" % many, "Sardine", scalars={"Crowd": crowd(many)}))
+
+
+def live(need=None, screen="south-screen"):
+    """The level that the service opens: no animal in it, the plug-in draws them from the world's records. The scene file's rows say which meshes."""
+    S.map = LIVE
+    _with["tape"] = False
+    row = next(r for r in S.species() if r["name"] == "sardine")
+    want = "SM_OpenOcean_Shoal%d" % many_for(row["count"]) if many_for(row["count"]) > 1 else "SM_OpenOcean_Sardine18"
+    if not row["mesh"].endswith("/" + want):
+        log("NOTE open ocean: the scene file has", row["count"], "sardines: its row should name", want, "with wpo_cm", MOVES_CM + SHOAL_CM, "; it names", row["mesh"])
+    _live(need, screen)
 
 
 def _worn(mesh, m):
@@ -480,9 +523,12 @@ def _worn(mesh, m):
 
 def bring(only=()):
     """bring(["T_OpenOcean_Tape"]) after a new recording: the fish's meshes stay as they are."""
-    if not only:
-        bring_fish()
-    _bring(only)
+    fish = [n for n in only if n in spec()["meshes"]]
+    if fish or not only:
+        bring_fish(fish)
+    only = [n for n in only if n not in fish]
+    if only or not fish:
+        _bring(only)
     if not eal.does_asset_exist(S.path(SHARK)):                 # a copy of our own: the big tank's keeps its own material
         if not eal.duplicate_asset(BIG + "SM_BigTankBlacktip", S.path(SHARK)):
             log("FAILED open ocean: no copy of the big tank's blacktip")
@@ -499,27 +545,46 @@ def materials(only=()):
     _materials(only or [*W.materials, "sardine", "whaler"])
 
 
-def level(screen="south-screen", animals="none", look=None):
-    """look: {"OF_CURVE": .4, ...}: the sardines in this level wear a skin with these numbers instead (a trial: the mesh keeps its own)."""
+def many_for(count):
+    """How many fish to draw for each of the world's, for as many in all as the picture was judged with."""
+    return max(1, min(5, int(spec()["drawn"] / count + .5)))
+
+
+def level(screen="south-screen", animals="none", look=None, many=1):
+    """look: {"OF_CURVE": .4, ...}: the sardines in this level wear a skin with these numbers instead (a trial: the mesh keeps its own).
+    many: 2 to 5 fish drawn for each of the world's (open_ocean_fish_follow.hlsl); None: by the scene file's count (many_for)."""
+    S.map = TRIAL
+    many = many or many_for(next(r for r in S.species() if r["name"] == "sardine")["count"])
     _with["tape"] = animals == "tape"
     _level(screen, "none" if animals == "tape" else animals)
-    if look:
-        name = "SardineTape" if _with["tape"] else "Sardine"
-        mi = S.instance(name + "Try", name, vectors=look_of(look))
+    if animals != "none":
+        name, n = "SardineTape" if _with["tape"] else "Sardine", 0
+        mi = S.instance(name + "Try", name, scalars={"Crowd": crowd(many)}, vectors=look_of(look))
         for a in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
             c = a.get_component_by_class(unreal.InstancedStaticMeshComponent)
-            if c and "Sardine" in c.get_editor_property("static_mesh").get_name():
+            if c and any(w in c.get_editor_property("static_mesh").get_name() for w in ("Sardine", "_Shoal")):       # the row may name either: here `many` decides
+                if many > 1:
+                    c.set_mobility(unreal.ComponentMobility.MOVABLE)         # the followers drift: what stands still is not told to the upscaler as moving, and frays
+                c.set_static_mesh(eal.load_asset(S.path("SM_OpenOcean_Shoal%d" % many if many > 1 else "SM_OpenOcean_Sardine18")))
                 c.set_material(0, mi)
+                n += c.get_instance_count()
+        log("open ocean:", n, "sardines of the world,", many, "drawn for each")
         les().save_current_level()
 
 
+def crowd(many):
+    """How much more light a school keeps off its own with so many fish for each: not `many` times, for they stand in one another's shadow."""
+    return 1 + .5 * (many - 1)
+
+
 def still(out_dir, width=2560, height=1440, cvars=None, **more):
+    S.map = TRIAL
     _still(out_dir, width, height, cvars={**W.cvars, **(cvars or {})}, **more)
 
 
-def clip(out_dir, width=1280, height=720, first=0, frames=240, percent=60, warmup=60, cvars=None):
+def clip(out_dir, width=1280, height=720, first=0, frames=240, percent=60, warmup=60, cvars=None, cost=False):
     """The recording from its frame `first`, one of its frames a picture, at its own rate; built by level(..., "tape")."""
-    r = S.spec["numbers"]["tape"]
+    r, S.map = S.spec["numbers"]["tape"], TRIAL
 
     def drive(seq):
         t = seq.add_track(unreal.MovieSceneMaterialParameterCollectionTrack)
@@ -530,4 +595,4 @@ def clip(out_dir, width=1280, height=720, first=0, frames=240, percent=60, warmu
             key = unreal.FrameNumber(int(round(f * res.numerator / res.denominator / r["rate"])))
             for name, v in (("Moment", first + max(f, 0)), ("Step", 1.0 if f > 0 else 0.0)):
                 s.add_scalar_parameter_key(name, key, float(v), unreal.MovieSceneKeyInterpolation.CONSTANT)
-    _render(out_dir, width, height, frames, warmup, percent, {**W.cvars, **(cvars or {})}, at=S.map, SEQ="Seq_OpenOcean", fps=r["rate"], drive=drive)
+    _render(out_dir, width, height, frames, warmup, percent, {**W.cvars, **(cvars or {})}, at=S.map, SEQ="Seq_OpenOcean", fps=r["rate"], drive=drive, cost=cost)

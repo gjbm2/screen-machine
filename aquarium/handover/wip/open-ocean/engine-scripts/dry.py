@@ -19,7 +19,10 @@ def read(view, file):
     return real(view, file)
 aq_scene.FROM_HERE = read
 D.load("aq_materials", rec).collection({"colour": [1, .97, .92], "to_sun": [0, 0, 1]})
-m.bring(); m.materials(); m.materials(["sardine_tape", "whaler_tape"])
-m.level("south-screen", "moment", look={"OF_CURVE": .4}); m.still(str(rec.tmp)); m.level("north-screen", "tape"); m.clip(str(rec.tmp), frames=5); m.leave()
+m.bring()
+for call in open("/tmp/claude-1000/s/881950641706/scratchpad/ocean-engine/calls.txt"):          # exactly as the queue will be given them: from outside the module
+    c = call.strip().replace("{out}", repr(str(rec.tmp))).replace("{w}", "1920").replace("{h}", "1080"); exec("m." + c, {"m": m}); print("called", c[:60])
+assert all(x.rsplit('/',1)[-1]==m.S.name for x in (m.LIVE,m.TRIAL)),'a level whose name is not the scene\'s: the still driver cannot open it'
+m.leave()
 wrong = D.report(rec) + (D.compile_nodes(rec) if "--compile" in sys.argv else 0)
 print("dry:", "clean" if not wrong else wrong); print("\n".join(rec.logs[-25:]))
