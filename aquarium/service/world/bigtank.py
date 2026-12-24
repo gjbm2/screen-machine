@@ -257,7 +257,7 @@ class World:
                 if o.do == o.idle:
                     then = o.pos[1] + float(np.clip(getattr(o, "level", o.pos[1]) - o.pos[1], -.25 * soon, .25 * soon))
                 else:
-                    then = o.pos[1] - o.A[1, 2] * o.speed * min(soon, 4.0)
+                    then = o.pos[1] - o.A[1, 2] * o.speed * min(soon, 8.0)      # a turtle going up to breathe crosses every level above it
                 oup, odown = self._tall(o)
                 near.append((o.pos[1], then, down + oup + .25, up + odown + .25, side))
                 soonest = min(soonest, soon)
@@ -306,7 +306,7 @@ class World:
                 a.pos[1] += np.clip(floor - low, 0, .6 * DT) - np.clip(high - surface, 0, .6 * DT)
 
     def _apart(self) -> None:
-        """The last resort, four times a second: two whose skins are within half a metre all the same. The one of lower rank is eased away
+        """The last resort, six times a second: two whose skins are within 60 cm all the same. The one of lower rank is eased away
         from the nearest point of the other, never towards the glass, until the next look."""
         self.shove = {}
         hull, tree = {}, {}
@@ -323,13 +323,13 @@ class World:
                     tree[hi] = cKDTree(hull[hi])
                 d, at = tree[hi].query(hull[lo])
                 n = int(np.argmin(d))
-                if d[n] < .5:
+                if d[n] < .6:
                     way = hull[lo][n] - hull[hi][at[n]]
                     if d[n] < .02:                                # touching: straight up or down, to the side it is on
                         way = np.array([0.0, 1.0 if self.animals[lo].pos[1] >= self.animals[hi].pos[1] else -1.0, 0.0])
                     way = way / max(np.linalg.norm(way), 1e-6)
                     way[2] = min(way[2], 0.0)
-                    self.shove[lo] = self.shove.get(lo, 0.0) + way * min(4.0 * (.5 - d[n]), 1.2)
+                    self.shove[lo] = self.shove.get(lo, 0.0) + way * min(5.0 * (.6 - d[n]), 2.0)
 
     # ------------------------------------------------------------------------------------------------ the interface
 
@@ -341,7 +341,7 @@ class World:
             self._wander(.5)
             self._give_way(.5)
         self._move()
-        if self.tick % 15 == 0:
+        if self.tick % 10 == 0:
             self._apart()
         for i, v in self.shove.items():
             self.animals[i].pos += v * DT
