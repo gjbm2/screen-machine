@@ -28,7 +28,17 @@ running out to a bright rim, a hair-like fringe, dim blue ghosts further back, s
 - Glow adds up along the line of sight, whichever bell is in front. So the bells can be drawn additively, with no sorting: the old note's biggest engine risk goes.
 - The effort goes into the mesh, the deformation, the trailing parts, the group and the particles that show the water moving. No tank, panel or lamps in view.
 
-## Where it stands (24 Dec, 04:15)
+## Now (24 Dec, 11:00): the real scene is being built; the live page has stopped
+
+The owner, 10:40: why test in artifacts "rather than just building the scene so that you get the benefits of the same logic that other scenes are using?" So no more work on the page. What it settled goes into the service and Unreal.
+- **The contract is `jellies-contract.md` section 0.** Older sections of that file, and the 576-point animal, are out of date.
+- **The tank is a box behind the glass, and the screen is its front face.** Owner, 10:35: the animals "don't all need to be in view at all times... they should explore the available tank"; the tank may be the screen's size or larger. So two settings: `tank_size` (1 to 3 times the screen) and `how_many` (1 to 24). Nobody is steered back into view.
+- **Travel (fixed in the page's last version, 24, kept in `~/.local/share/screen-machine-jellies/page/`):** the steering was reversed. A harder squeeze pushes that side of the rim forward, so the outside of a turn squeezes harder and the inside first. With less drag: 0.10 to 0.15 bell widths a second, as in the papers.
+- **Workflow `wf_c69fbe60-17e`** builds it, and commits nothing: one agent the world (`world/jelly_sheet.py`, `world/jellies.py`, `scene/jellies.json`), one the meshes and shaders, then the level and the still tool.
+- **Written by the session itself, in test:** a scene's own settings reach its world (`world.setting(name, value)`), and a record may name a light of its own (`light:`). The scene's record, preset and picker entry are a second part that goes in only with a published level. `wip/jellies/scene.patch` is replaced by these.
+- **After that:** the engine jobs through the lead's queue, a look at the stills, a moving clip for the owner.
+
+## Where it stood, and what the page taught (24 Dec, from 04:15)
 
 **The movement is being settled in a live page, not in Unreal yet:** `research_notes/Aquarium views/prototypes/jelly-silk/jellies-live.html` (open it in a browser; it needs nothing else). The owner judges it there. Do not build the world, meshes or points layout further until they like the stroke.
 - **The animal:** a bell of 32 x 10 points, four arms of 28 x 5 and 32 fringe strands of 11, as soft sheets (1,232 points, not the contract's 576). It replaces the 16-meridian frame of `jelly-bell/`.
