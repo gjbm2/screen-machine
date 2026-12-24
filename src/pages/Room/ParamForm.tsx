@@ -4,7 +4,7 @@
 // Without a hint the type decides: boolean → switch, enum → select,
 // number with both bounds → slider, other numbers → number, string → text.
 // Choices are SchemaControls' (its words, its chips and dropdown). x-ui.when hides a field, x-ui.switch draws two of
-// its values as a switch, widget "button" is one press, and x-ui.group heads the full form's groups ("Calibration/…"
+// its values as a switch (an Auto button on the row of the one setting that waits for it), widget "button" is one press, and x-ui.group heads the full form's groups ("Calibration/…"
 // folded away under one line).
 // Nothing here is specific to a plug-in, so a new scene needs no UI code.
 
@@ -17,7 +17,7 @@ import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { Unroll } from "./bits";
-import { coerceNumber, formatNumber, isButton, numberStep, shownProperties, valuesEqual } from "./catalog";
+import { coerceNumber, formatNumber, isButton, numberStep, settingRows, valuesEqual, type SettingRow } from "./catalog";
 import { Choices, endsOf } from "./SchemaControls";
 import type { ParamSchema, Params, SchemaProperty } from "./types";
 import { friendlyName } from "./words";
@@ -69,14 +69,14 @@ export interface ParamFormProps {
 }
 
 /** The full form's groups, in order: the named ones, the rest ("Scene"), then the folded "<Fold>/<name>" ones. */
-function grouped(props: Array<[string, SchemaProperty]>) {
-  const by = new Map<string, Array<[string, SchemaProperty]>>();
+function grouped(props: SettingRow[]) {
+  const by = new Map<string, SettingRow[]>();
   for (const p of props) {
-    const g = p[1]["x-ui"]?.group ?? "";
+    const g = p.prop["x-ui"]?.group ?? "";
     by.set(g, [...(by.get(g) ?? []), p]);
   }
   const open = [...by.keys()].filter((g) => !g.includes("/")).sort((a, b) => Number(!a) - Number(!b));
-  const folds = new Map<string, Array<[string, Array<[string, SchemaProperty]>]>>();
+  const folds = new Map<string, Array<[string, SettingRow[]]>>();
   for (const [g, items] of by) {
     const [fold, ...name] = g.split("/");
     if (name.length) folds.set(fold, [...(folds.get(fold) ?? []), [name.join("/"), items]]);
@@ -96,13 +96,13 @@ export function ParamForm({
   compact = false,
   buttons = true,
 }: ParamFormProps) {
-  const props = shownProperties(schema, values).filter(([, p]) => buttons || !isButton(p));
+  const props = settingRows(schema, values).filter((r) => buttons || !isButton(r.prop));
   if (!props.length) {
     return emptyText ? <p className="text-sm text-muted-foreground">{emptyText}</p> : null;
   }
-  const fields = (items: Array<[string, SchemaProperty]>) => (
+  const fields = (items: SettingRow[]) => (
     <div className={compact ? "space-y-1" : "space-y-4"}>
-      {items.map(([key, prop]) => (
+      {items.map(({ key, prop, auto }) => (
         <Field
           compact={compact}
           key={key}
@@ -110,17 +110,31 @@ export function ParamForm({
           name={key}
           prop={prop}
           value={values[key]}
-          modified={overridden.has(key)}
-          onChange={(v) => onChange(key, v)}
-          onReset={() => onReset(key)}
+          modified={overridden.has(key) || (!!auto && overridden.has(auto.key))}
+          auto={
+            auto && {
+              on: valuesEqual(values[auto.key], auto.on),
+              label: auto.prop["x-ui"]?.label ?? "Auto",
+              words: auto.prop["x-ui"]?.labels?.[String(auto.on)] ?? "Auto",
+              set: (on) => onChange(auto.key, on ? auto.on : auto.off),
+            }
+          }
+          onChange={(v) => {
+            if (auto && !valuesEqual(values[auto.key], auto.off)) onChange(auto.key, auto.off); // moved by hand
+            onChange(key, v);
+          }}
+          onReset={() => {
+            onReset(key);
+            if (auto) onReset(auto.key);
+          }}
           disabled={disabled}
         />
       ))}
     </div>
   );
-  if (compact || !props.some(([, p]) => p["x-ui"]?.group)) return fields(props);
+  if (compact || !props.some((r) => r.prop["x-ui"]?.group)) return fields(props);
   const { open, folds } = grouped(props);
-  const group = (name: string, items: Array<[string, SchemaProperty]>) => (
+  const group = (name: string, items: SettingRow[]) => (
     <div key={name} role="group" aria-label={name}>
       <h4 className="mb-2 text-sm font-semibold text-stone-700">{name}</h4>
       {fields(items)}
@@ -130,7 +144,7 @@ export function ParamForm({
     <div className="space-y-5">
       {open.map(([name, items]) => group(name, items))}
       {folds.map(([fold, groups]) => {
-        const changed = groups.flatMap(([, items]) => items).filter(([k]) => overridden.has(k)).length;
+        const changed = groups.flatMap(([, items]) => items).filter((r) => overridden.has(r.key) || (r.auto && overridden.has(r.auto.key))).length;
         return (
           <Unroll key={fold} title={fold} hint={changed ? `${changed} changed` : undefined} contentClassName="space-y-5">
             {groups.map(([name, items]) => group(name, items))}
@@ -151,9 +165,35 @@ interface FieldProps {
   onReset: () => void;
   disabled?: boolean;
   compact?: boolean;
+  /** Its Auto button: the scene sets the value while it is on. */
+  auto?: { on: boolean; label: string; words: string; set: (on: boolean) => void };
 }
 
-function Field({ id, name, prop, value, modified, onChange, onReset, disabled, compact }: FieldProps) {
+/** On the row of a value that can also look after itself. */
+function AutoButton({ name, auto, disabled }: { name: string; auto: NonNullable<FieldProps["auto"]>; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={auto.on}
+      aria-label={`${name}: ${auto.label}`}
+      title={auto.label}
+      disabled={disabled}
+      onClick={() => auto.set(!auto.on)}
+      className="group -my-1 grid h-11 shrink-0 place-items-center disabled:opacity-50"
+    >
+      <span
+        className={cn(
+          "rounded-full border px-3 py-1 text-sm font-medium",
+          auto.on ? "border-teal-700 bg-teal-700 text-white" : "border-stone-300 bg-white text-stone-600 group-hover:bg-stone-100",
+        )}
+      >
+        Auto
+      </span>
+    </button>
+  );
+}
+
+function Field({ id, name, prop, value, modified, onChange, onReset, disabled, compact, auto }: FieldProps) {
   const ui = prop["x-ui"] ?? {};
   const label = ui.label || prop.title || friendlyName(name);
   const help = ui.help || prop.description;
@@ -223,12 +263,14 @@ function Field({ id, name, prop, value, modified, onChange, onReset, disabled, c
         <div className="flex min-w-0 flex-1 items-center gap-1">
           <div className="min-w-0">
             {labelEl}
-            {!ends && (
-              <span className="block truncate text-[13px] leading-tight tabular-nums text-muted-foreground">{rowNumber(prop, value)}</span>
+            {(!ends || auto?.on) && (
+              <span className="block truncate text-[13px] leading-tight tabular-nums text-muted-foreground">
+                {auto?.on ? auto.words : rowNumber(prop, value)}
+              </span>
             )}
           </div>
         </div>
-        <div className="w-[55%] max-w-[16rem] shrink-0">
+        <div className={cn("max-w-[16rem] shrink-0", auto ? "w-[42%]" : "w-[55%]", auto?.on && "opacity-50")}>
           <div className="flex">
             <SliderControl id={id} label={label} prop={prop} value={value} onChange={onChange} disabled={disabled} bare />
           </div>
@@ -239,6 +281,7 @@ function Field({ id, name, prop, value, modified, onChange, onReset, disabled, c
             </div>
           )}
         </div>
+        {auto && <AutoButton name={label} auto={auto} disabled={disabled} />}
       </div>
     );
   }
@@ -288,9 +331,12 @@ function Field({ id, name, prop, value, modified, onChange, onReset, disabled, c
     <div data-param={name} className="space-y-1.5">
       <div className="flex min-h-7 items-center justify-between gap-2">
         {labelEl}
-        {resetBtn}
+        <span className="flex items-center gap-1">
+          {resetBtn}
+          {auto && <AutoButton name={label} auto={auto} disabled={disabled} />}
+        </span>
       </div>
-      {control}
+      {auto?.on ? <div className="opacity-50">{control}</div> : control}
       {help && <p className="text-sm leading-snug text-muted-foreground">{help}</p>}
     </div>
   );

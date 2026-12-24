@@ -4,7 +4,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { baseValues, isButton, sceneChoices, shownProperties } from "./catalog.ts";
+import { baseValues, isButton, sceneChoices, settingRows, shownProperties } from "./catalog.ts";
 import { changedValues, modeHoldsScene, panelItems, panelRooms, presetName, settingDefaults, siblingsOf } from "./panelData.ts";
 import { SettingsWriter, type SettingsBody } from "./settingsWriter.ts";
 import type { Catalog, Library, ModeDef, SchemaProperty } from "./types.ts";
@@ -91,6 +91,17 @@ test("visible settings: hidden ones out, `when` follows its sibling, the order k
   const shown = (v: Record<string, unknown>) => shownProperties({ properties: SETTINGS }, v).map(([k]) => k);
   assert.deepEqual(shown({ time: "follow" }), ["fire_size", "time", "add_log"]);
   assert.deepEqual(shown({ time: "set" }), ["fire_size", "time", "hour", "add_log"]);
+});
+
+test("a setting that waits for a switch shares its row, always shown; other waits still hide", () => {
+  const num = (when: Record<string, unknown>) => ({ type: "number", "x-ui": { when } });
+  const sw = { type: "string", "x-ui": { switch: { on: "auto", off: "set" } } };
+  const rows = (properties: Record<string, unknown>, v: Record<string, unknown>) =>
+    settingRows({ properties } as Parameters<typeof settingRows>[0], v).map((r) => [r.key, r.auto?.key]);
+  for (const wind of ["auto", "set"]) assert.deepEqual(rows({ wind: sw, breeze: num({ wind: "set" }) }, { wind }), [["breeze", "wind"]]);
+  assert.deepEqual(rows({ wind: sw, a: num({ wind: "set" }), b: num({ wind: "set" }) }, { wind: "auto" }), [["wind", undefined]]);
+  assert.deepEqual(rows({ wind: sw, a: num({ wind: "auto" }) }, { wind: "set" }), [["wind", undefined]]);
+  assert.deepEqual(settingRows({ properties: SETTINGS }, { time: "set" }).map((r) => r.key), ["fire_size", "time", "hour", "add_log"]);
 });
 
 test("values: the scene's default, then the room's, then the finger's; a button and a stranger never", () => {

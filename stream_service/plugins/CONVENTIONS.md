@@ -236,7 +236,7 @@ Ported from GLSL by smfx (ideas/changes: ...)   (if ported)
     light: {choices: [day, night], labels: {day: Daylight, night: Moonlight}}               # new: a choice
     bubbles: {default: true}                         # new: on / off
     feed: {label: Feed them, widget: button}         # new: one press
-    daylight: {when: {time: set}}                    # shown only while `time` is `set`
+    daylight: {when: {time: set}}                    # shown only while `time` is `set`; if `time` is a switch and `set` its off, one row: the slider and an Auto button
     time: {switch: {on: auto, off: set}}             # drawn as a switch
 ```
 
