@@ -191,6 +191,24 @@ GOV_KEEP, GOV_BAND, GOV_UP_S, GOV_DOWN_S, GOV_AVG_S = 0.95, 0.08, 90.0, 240.0, 6
 # ... the Victorian grate held at 0.9 of its start and pushed at most 2x (owner: "the Victorian fire is sensibly sized?
 # that's important"): at the hearth's 0.95 and 2.5 it grew to 1.7x its start's flame by 35 min, filling the grate.
 GOV_KEEP_AT, GOV_MAX_AT = {"victorian": 0.9, "stove": 0.9, "hanging": 0.9}, {"victorian": 2.0, "stove": 2.0, "hanging": 1.6}
+# Since the evening of 23 Dec (owner, devtest-r: "dipping down rather a lot") the governor goes by the wood's gas, what
+# the flames are made of, from the moment the fire is lit.  By height it learnt a level over ten minutes in which
+# nothing held the fire, so how the logs happened to land decided it (of twelve lays of the hearth, all alike in their
+# first minute, by the fifth the flames covered 0.2 to 3 % of the picture); and one thin tongue stands as high as a
+# full fire's flames: a Victorian grate was being turned down while its flames shrank from 2 % of the picture to 0.1.
+# GOV_GAS: the gas of a good lay burning well at the default size (HEARTH_GAS = 1).  The height is still watched from
+# above: over GOV_TALL x its own level, it is not pushed, and is turned down unless it is short of gas.
+GOV_GAS = {"hearth": 0.95, "victorian": 0.66, "stove": 0.70, "palace": 1.15, "great_hall": 2.0, "bonfire": 1.45, "hanging": 0.80}
+GOV_GAS_UP_S, GOV_GAS_DOWN_S, GOV_TALL, GOV_LOW = {"great_hall": 12.0}, 150.0, 1.4, 0.85      # (up: 40 s but for those)
+GOV_SAG = 0.7       # under this share of its gas a fire is raked together and lit from its bed (else a new log lies cold on it)
+# The gas drawn into the flames, against what the wood gives.  The flames' share of the picture goes as about the 2.7th power
+# of the gas (1151 readings of the Victorian, 23 Dec), so the push drawn into them too made a flare of every log that
+# caught and a collapse of every dip.  The push now sets how fast the wood burns; the draw is by how the gas stands to
+# its hold, to this power, between these.
+DRAW_POW, DRAW_MIN, DRAW_MAX, DRAW_S = {"victorian": 2.3, "great_hall": 2.3}, 0.7, {"victorian": 3.6, "great_hall": 3.6}, 25.0      # (1.5 and 2.6 but for those)
+TALL = 2.9             # thicknesses: a pile on bars higher than this takes no log (2.2 till they lay criss-cross, which stands higher)
+COLD_LOG_S = 330.0      # s of fuel: how long an unlit new log keeps the next one off a fire that is short of gas
+GOV_ADD, GOV_WOOD = 0.88, 0.33      # under this share of its gas, or of a full lay's wood, a fire wants a log (before its flames have gone down)
 GOV_REF_AT = {}     # m over the logs: a fireplace whose fire is held at a level of its own (else GOV_KEEP of its opening)
 ADD_WOOD_AT = {}    # the share of a full lay's wood under which a log goes on whatever the flames (a fireplace kept by its stock)
 DYING_AT = 0.25     # the logs' gas against the fire as laid: under this it is raked together and lit from its bed
@@ -461,7 +479,7 @@ TUNE.update({
     "F_COG": 0.25,      # gas off glowing char, the logs' and the bed's (it burns blue, with no soot)
     "F_SHED": 2.0e-4,   # char flaking off as it burns: at this, a third as much again as burns in place goes to the bed
     "F_KCB": 2.5e-4,    # the bed's char burning, / s
-    "F_MOIST": 0.35,    # a new log's moisture
+    "F_MOIST": 0.20,    # a new log's moisture (kiln-dried; at 0.35 a small basket's new logs lay on it unlit for ten minutes and smothered it)
     "F_BREAK": 0.8,     # a log breaks in two where it has necked to this share of its thickness (and under 2.4 cm)
     "F_KBETA": 2.0,     # how fast a fire's own radiation builds with its breadth, / m: its wood burns as 1 - exp(-F_KBETA x breadth)
     "F_DREF": 0.534,    # ... against the brick hearth's as laid, which is this broad (m): the anchor
@@ -7129,9 +7147,9 @@ FIREPLACES = {
         "logs": [
             ((0.0, 0.02), 0.09, (-0.150, 0.004), ("yaw", 2, 2, 0.0), (0.43, 0.02), 0.076),
             ((0.04, 0.02), 0.07, (0.005, 0.004), ("yaw", -3, 2, 0.0), (0.38, 0.02), 0.064),
-            ((-0.05, 0.02), 0.07, (0.140, 0.004), ("yaw", 3, 2, 0.0), (0.33, 0.02), 0.054),
-            ((0.03, 0.03), 0.25, (-0.070, 0.006), ("yaw", -6, 3, 0.0), (0.36, 0.02), 0.058),
-            ((-0.06, 0.03), 0.22, (0.075, 0.006), ("yaw", 8, 3, 0.0), (0.29, 0.02), 0.047),
+            ((-0.05, 0.02), 0.06, (0.130, 0.004), ("yaw", 4, 3, 0.0), (0.31, 0.02), 0.043),
+            ((-0.09, 0.03), 0.24, (-0.020, 0.010), ("yaw", -30, 7, 0.0), (0.32, 0.02), 0.058),      # (criss-cross: see the Victorian's)
+            ((0.11, 0.03), 0.23, (-0.010, 0.010), ("yaw", 25, 7, 0.0), (0.29, 0.02), 0.047),
         ],
         "mirror": True,
         "new_log": {"length": (0.62, 0.76), "radius": (0.050, 0.062)},
@@ -7170,9 +7188,11 @@ FIREPLACES = {
         "logs": [
             ((0.0, 0.006), 0.038, (-0.100, 0.003), ("yaw", 1, 1.5, 0.0), (0.160, 0.008), 0.038),
             ((0.008, 0.006), 0.036, (-0.020, 0.003), ("yaw", -1.5, 1.5, 0.0), (0.150, 0.008), 0.036),
-            ((-0.008, 0.006), 0.034, (0.096, 0.003), ("yaw", 1, 1.5, 0.0), (0.155, 0.008), 0.034),
-            ((0.01, 0.008), 0.11, (-0.060, 0.004), ("yaw", -3, 2.5, 0.0), (0.140, 0.008), 0.032),
-            ((-0.015, 0.008), 0.10, (0.040, 0.004), ("yaw", 5, 3, 0.0), (0.125, 0.008), 0.029),
+            # (the front one slim, the two over them criss-cross: five logs square across the bars were a wall, the flames
+            # getting out thin at its ends and the room dark from the sixth minute till a log leant on it: 23 Dec)
+            ((-0.008, 0.006), 0.028, (0.090, 0.003), ("yaw", 2, 2.5, 0.0), (0.150, 0.008), 0.028),
+            ((-0.045, 0.010), 0.10, (-0.030, 0.006), ("yaw", -42, 9, 0.0), (0.125, 0.008), 0.031),
+            ((0.055, 0.010), 0.10, (-0.020, 0.006), ("yaw", 36, 9, 0.0), (0.120, 0.008), 0.028),
         ],
         "mirror": True,
         # its sheets 2 cm forward: the front one in the air between the front log and the bars, where the flames
@@ -7302,9 +7322,9 @@ FIREPLACES = {
         "logs": [
             ((0.0, 0.006), 0.038, (-0.090, 0.003), ("yaw", 1, 1.5, 0.0), (0.160, 0.008), 0.038),
             ((0.008, 0.006), 0.036, (-0.012, 0.003), ("yaw", -1.5, 1.5, 0.0), (0.150, 0.008), 0.036),
-            ((-0.008, 0.006), 0.034, (0.090, 0.003), ("yaw", 1, 1.5, 0.0), (0.155, 0.008), 0.034),
-            ((0.01, 0.008), 0.11, (-0.052, 0.004), ("yaw", -3, 2.5, 0.0), (0.140, 0.008), 0.032),
-            ((-0.015, 0.008), 0.10, (0.040, 0.004), ("yaw", 5, 3, 0.0), (0.125, 0.008), 0.029),
+            ((-0.008, 0.006), 0.029, (0.084, 0.003), ("yaw", 2, 2.5, 0.0), (0.150, 0.008), 0.029),      # (criss-cross: see the Victorian's)
+            ((-0.045, 0.010), 0.10, (-0.026, 0.006), ("yaw", -40, 9, 0.0), (0.125, 0.008), 0.031),
+            ((0.055, 0.010), 0.10, (-0.016, 0.006), ("yaw", 34, 9, 0.0), (0.120, 0.008), 0.029),
         ],
         "mirror": True,
         "new_log": {"length": (0.24, 0.30), "radius": (0.028, 0.036)},
@@ -9156,9 +9176,22 @@ class LogFire(Source):
         """Where a hand puts the next log (_new_log_place).  On fire-dogs no two lie at the same angle: any, as far
         as both ends still lie on the two bars."""
         g = np.asarray(self._new_log_place(), np.float64).copy()
+        side = self.lay_side = -getattr(self, "lay_side", 1.0 if self.rng.uniform() < 0.5 else -1.0)
+        if self.fp.get("bed") is not None and not self.fp["across"]:
+            # in a basket one laid square across the top makes a wall of the pile, the flames thin at its ends and the
+            # room dark (23 Dec): each goes on at an angle, the other way from the last, as far round as it fits
+            hw, z0, z1 = self.fp["bed"]
+            L, r = float(g[6]), float(g[7])
+            most = min(math.radians(46.0), math.asin(min(max((0.5 * (z1 - z0) - 0.014 - r) / (0.5 * L), 0.0), 1.0)))
+            if abs(float(g[5])) < math.sin(0.6 * most):
+                t = side * most * float(self.rng.uniform(0.7, 1.0))
+                c = g[0:3] + 0.5 * L * g[3:6]
+                g[3:6] = math.cos(t), 0.0, math.sin(t)
+                g[0:3] = c - 0.5 * L * g[3:6]
+                g = fp_fit(g, self.fp)
         if self.fp["across"]:
             reach = 2.0 * FIREPLACES[self.fp["name"]]["dogs"]["x"] + 0.06
-            t = min(0.45, math.acos(min(1.0, reach / float(g[6])))) * float(self.rng.uniform(-1.0, 1.0))
+            t = min(0.45, math.acos(min(1.0, reach / float(g[6])))) * side * float(self.rng.uniform(0.4, 1.0))
             c = g[0:3] + 0.5 * g[6] * g[3:6]
             w = np.array([math.cos(t), 0.0, math.sin(t)])
             g[0:3], g[3:6] = c - 0.5 * g[6] * w, w
@@ -9616,6 +9649,11 @@ class LogFire(Source):
         if self.fuel_t < 120.0 or dtk is None or self.ticks < 6:
             self.flame_peak = max(self.flame_peak, self.flame_now, 1e-9)
         self.flame_level = self.flame_now / self.flame_peak
+        if dtk is None:
+            self.draw = 1.0
+        else:
+            to = (GOV_GAS.get(self.fp.get("name"), GOV_GAS["hearth"]) * HEARTH_GAS * self.vig_rel / max(self.flame_now, 1e-6)) ** DRAW_POW.get(self.fp.get("name"), 1.5)
+            self.draw += (min(max(to, DRAW_MIN), DRAW_MAX.get(self.fp.get("name"), 2.6)) - self.draw) * (1.0 - math.exp(-dtk / DRAW_S))
         fresh = (any(S[j, 0] > 0.9 and S[j, 6] < 0.2 for j in live) and self.fuel_t - self.last_add < 900.0) \
             or any(self.pending)
         alight = float(S[MAX_LOGS, 3]) >= 0.03 or any(S[j, 6] >= 0.05 for j in live)
@@ -9627,13 +9665,18 @@ class LogFire(Source):
         if getattr(self, "bulk_full", None) is None or dtk is None:      # (the fire as laid: the first reading)
             self.bulk_full, self.laid_n, self.last_poke = max(bulk, 1e-9), len(on), -1e9
         self.bulk_on = bulk / self.bulk_full
-        # On bars every log lies across them, so added logs stack: never a wall.  More than two logs high (its top
-        # over its base, against 2.2 x the logs' mean thickness) and nothing goes on till it has burnt down.
+        # (a log that will not catch holds the next one back a quarter of an hour, but not from a fire short of its gas:
+        # a grate went from 0.6 of its gas to 0.1 waiting for one: 23 Dec)
+        short = self.flame_now < GOV_ADD * GOV_GAS.get(self.fp.get("name"), GOV_GAS["hearth"]) * HEARTH_GAS * self.vig_rel
+        if fresh and short and not any(self.pending) and self.fuel_t - self.last_add > COLD_LOG_S:
+            fresh = False
+        # On bars every log lies across them, so added logs stack: never a wall.  Too high (its top
+        # over its base, against TALL x the logs' mean thickness) and nothing goes on till it has burnt down.
         tall = False
         if (self.fp["across"] or self.fp.get("bed") is not None) and len(on) > 1:
             cy = [float(G[j, 1] + 0.5 * G[j, 6] * G[j, 4]) for j in on]
             rr = [float(G[j, 7]) for j in on]
-            tall = max(c + r for c, r in zip(cy, rr)) - min(c - r for c, r in zip(cy, rr)) > 2.2 * 2.0 * sum(rr) / len(rr)
+            tall = max(c + r for c, r in zip(cy, rr)) - min(c - r for c, r in zip(cy, rr)) > TALL * 2.0 * sum(rr) / len(rr)
         room = self.bulk_on < 1.0 and len(on) < self.laid_n + 2 and not tall
         # The governor (owner, 22 Dec: "variation but which is broadly in equilibrium overtime").  Each fire has a
         # level it is meant to stand at: 0.7 of how high its flames stood over its logs in its first ten minutes as
@@ -9663,20 +9706,25 @@ class LogFire(Source):
                                        GOV_FLOOR.get(self.fp.get("name"), 0.10) * getattr(self, "size_rel", 1.0), 0.03)
                     if GOV_REF_AT.get(self.fp.get("name")):
                         self.gov_ref = max(GOV_REF_AT[self.fp["name"]] * getattr(self, "size_rel", 1.0), 0.03)
-            elif K["F_ADD_AT"] > 0:
-                err = 1.0 - self.gov_f / self.gov_ref
+            if K["F_ADD_AT"] > 0 and self.fuel_t >= 20.0:
+                hold = GOV_GAS.get(self.fp.get("name"), GOV_GAS["hearth"]) * HEARTH_GAS * self.vig_rel
+                err = 1.0 - self.flame_now / max(hold, 1e-9)
+                if self.gov_ref is not None and self.gov_f > GOV_TALL * self.gov_ref:
+                    err = min(err, 0.0 if err > GOV_BAND else 1.0 - self.gov_f / (GOV_TALL * self.gov_ref))
                 if abs(err) > GOV_BAND:
-                    self.gov = min(max(self.gov * math.exp(min(dtk, 240.0) / (GOV_UP_S if err > 0 else GOV_DOWN_S)
-                                                           * min(max(err, -1.0), 1.0)), 0.7), GOV_MAX_AT.get(self.fp.get("name"), 2.5))
+                    self.gov = min(max(self.gov * math.exp(min(dtk, 60.0) / (GOV_GAS_UP_S.get(self.fp.get("name"), 40.0) if err > 0 else GOV_GAS_DOWN_S)
+                                                           * min(max(err, -1.0), 1.0)), GOV_LOW), GOV_MAX_AT.get(self.fp.get("name"), 2.5))
         # A fire that sags (its flames, over five minutes, under 0.6 of its level) is raked together and lit from
         # its bed (below); a log is not put on a dying fire, which smothers it, unless its wood is nearly gone.
-        sag = self.gov_ref is not None and self.gov_f < 0.6 * self.gov_ref
+        # (by the gas since 23 Dec: a grate at 0.4 of its gas, its new logs lying cold on it, still had one tall tongue)
+        hold = GOV_GAS.get(self.fp.get("name"), GOV_GAS["hearth"]) * HEARTH_GAS * self.vig_rel
+        sag = self.fuel_t > 300.0 and self.flame_now < GOV_SAG * hold
         # (... or by its gas: one thin tongue can stand as high as a full fire's flames.  The Victorian, 22 Dec: at
         # 6 % of its gas for forty minutes, its flames read 0.2 m and nothing was done)
         dying = self.fuel_t > 300.0 and self.flame_level < DYING_AT
         sulk = False
         self._kindle_step(dtk or 0.0)
-        low = K["F_ADD_AT"] > 0 and self.flame_level < K["F_ADD_AT"] and alight and not fresh \
+        low = K["F_ADD_AT"] > 0 and (self.flame_level < K["F_ADD_AT"] or self.flame_now < GOV_ADD * hold or self.wood_left < GOV_WOOD) and alight and not fresh \
             and self.fuel_t - self.last_add > 300.0
         # (a sagging fire gets its log while it has under 0.7 of its wood: at 0.45 a hearth sat at a sixth of its
         # flame for twenty minutes, raked and waiting: gate.py, 22 Dec)
@@ -9755,6 +9803,7 @@ class LogFire(Source):
         t = self.t
         # how hard it burns for the fuel it has; that it builds and settles is now the fuel's doing
         vig = (0.45 + 0.75 * size) * (0.55 + 0.75 * e)
+        self.vig_rel = vig / (0.825 * (0.55 + 0.75 * 0.5))      # (against the default Fire size and energy)
         self.size_rel = (0.45 + 0.75 * size) / 0.825      # (against the default Fire size: the governor's floor)
         bs = max(float(p["burn_speed"]), 0.0)
         # (a log being brought in takes seconds of frames: at a burn speed of 60 those were minutes of fuel, the
@@ -9780,7 +9829,7 @@ class LogFire(Source):
         P[I["FKX"]] = K["F_KX"]
         P[I["FKR"]] = K["F_KR"]
         P[I["FCOND"]] = K["F_COND"]
-        P[I["FVIG"]] = vig * K["F_GAS"] * GAS_NL * fe * gov * self.fp.get("gas", 1.0)     # (fp gas: a place's own share)
+        P[I["FVIG"]] = vig * K["F_GAS"] * GAS_NL * fe * (getattr(self, "draw", None) or 1.0) * self.fp.get("gas", 1.0)     # (fp gas: a place's own share)
         P[I["FEMB"]] = self.emb_level
         P[I["FDROPJ"]] = self.drop_j
         P[I["FCOG"]] = K["F_COG"] * fe                    # (the char's gas with the wood's: see F_KBETA)

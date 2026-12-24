@@ -13,6 +13,23 @@ left as written: where the two disagree, the PC22 section is right.** The job is
 judged the result. (He entered Fireside on north and south on 22 Dec, 07:58; what he said then, and what was done
 about it, is the first section below.)
 
+## PC22, 23-24 Dec, midnight: flames that sank in the first minutes
+
+The owner: "devtest-r is dipping down rather tha lot... weird". It was neither the card nor the physics rate (120 and
+240 steps give the same fires): how the logs lie decides it.
+- **A wall of logs.** The Victorian, stove and great hall were laid with every log square across the front. The gas was
+  there, but the flames got out thin at the ends and the room went dark. Their top tier is now criss-cross and the small
+  grates' front log slimmer. New logs go on at an angle, the other way from the last (`_new_log_pose`); before, one that
+  did not fit straight across was turned square, which made the wall again (`fp_fit`).
+- **The governor goes by the wood's gas** (`GOV_GAS`), from lighting on. It went by the flames' height, learnt over the
+  first ten minutes: nothing helped a fire in that time, and one tall thin tongue passed for a full fire.
+- **The push sets how fast the wood burns, not the gas drawn into the flames** (`DRAW_*`). The flames' share of the
+  picture goes as about the 2.7th power of the gas, so pushing both made a flare of every log that caught.
+- **A log sooner:** a log that will not catch keeps the next off for 5.5 minutes, not 15, when the fire is short of gas
+  (`COLD_LOG_S`); a pile may stand 2.9 logs high, not 2.2 (`TALL`); a log is asked for at a third of the wood.
+- **The gate** also burns the first five minutes of four more starts (`openings.py`), and takes in the stove and hanging.
+  Two runs of one seed differ (the logs land differently), so a single pass or fail says little: look at the pictures too.
+
 ## PC22, 23 Dec, evening: the surround lit live, and photographed surfaces
 
 The owner, 23 Dec: "It's like the fire is real and everytthing else is from a video game 10 years ago"; "generally
