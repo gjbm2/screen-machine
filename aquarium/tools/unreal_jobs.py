@@ -5,15 +5,15 @@
     $PY wait <id>                 # until it has run; prints the end of its output; exit 0 when every step worked
     $PY list                      # what runs, what waits in which order, the last results
     $PY drop <id>                 # take back one that has not started
-    $PY run --hold-for north-screen,south-screen,devtest-l,devtest-r       # the runner: one, started by the reef's lead
+    $PY run --make-way-for north-screen,south-screen,devtest-l,devtest-r       # the runner: one, started by the reef's lead
 
 A step is a module of ``aquarium.tools`` with its arguments. The runner holds the build session's lock for the whole job, so a step must
 not take it. The steps run in the working tree as it is when their turn comes. The first step that fails ends its job, and one that takes
 more than twice its ``minutes`` (3 at least) is stopped; then the session has to answer again before the next job starts.
 
 Who is next: the scenes in ``order`` (a line each, the lead's file beside the jobs) first; then the scene that ran last, three jobs in a row at
-most, because it still has its level open; then who has waited longest. While a screen named in ``--hold-for`` shows a live picture, no job starts,
-and one that is already running goes on with NARROW processors: its idle priority makes way for Windows' programs only, not for WSL, where the
+most, because it still has its level open; then who has waited longest. While a screen named in ``--make-way-for`` shows a live picture, jobs go on
+slower, never not at all (the owner, 24 Dec): after each the session rests for as long as the job took, and it has NARROW processors: its idle priority makes way for Windows' programs only, not for WSL, where the
 animals are worked out (24 Dec: a job took six cores beside the owner's live picture and doubled the time of every step).
 """
 from __future__ import annotations
@@ -109,6 +109,11 @@ def live(screens: list[str]) -> list[str]:
         return []
 
 
+def rest_s(last: dict | None, now: float) -> float:
+    """Beside a live picture: how much longer the session rests, as long in all as its last job took."""
+    return max(0.0, 2 * last["ended"] - last["began"] - now) if last else 0.0
+
+
 def narrow(pid: str, on: bool) -> str:
     """Keep the build session and its shader compilers to the last NARROW processors, or give them all back."""
     ps = (f"$n=[Environment]::ProcessorCount; $all=[long]([math]::Pow(2,$n)-1); $m=if({int(on)}){{$all -bxor [long]([math]::Pow(2,$n-{NARROW})-1)}}else{{$all}}; "
@@ -119,13 +124,13 @@ def narrow(pid: str, on: bool) -> str:
     return "; ".join(r.stdout.split("\n")).strip("; \r")
 
 
-def make_way(hold_for: list[str], every_s: float = 3.0) -> None:
+def make_way(screens: list[str], every_s: float = 3.0) -> None:
     """For as long as the runner lives: whoever watches comes before a job that is already running."""
     done: tuple | None = None
     while True:
         try:
             pid = (workspace() / "unreal" / "session.pid").read_text().strip()
-            now = (pid, bool(live(hold_for)))
+            now = (pid, bool(live(screens)))
             if now != done:
                 if now[1] or done is not None:
                     print(f"{time.strftime('%T')} the build session {'makes way' if now[1] else 'has the processor back'}: {narrow(*now)}", flush=True)
@@ -160,7 +165,7 @@ def run_job(job: dict) -> dict:
     return job
 
 
-def runner(hold_for: list[str]) -> None:
+def runner(screens: list[str]) -> None:
     d = folder()
     mine = open(d / "runner.lock", "a")
     try:
@@ -170,22 +175,24 @@ def runner(hold_for: list[str]) -> None:
     for f in (d / "running").glob("*.json"):                # a runner that was killed left it: it goes again
         f.rename(d / "waiting" / f.name)
     ran: list[str] = []
-    held = False
-    if hold_for:
-        threading.Thread(target=make_way, args=(hold_for,), daemon=True).start()
+    last: dict | None = None
+    rests = False
+    if screens:
+        threading.Thread(target=make_way, args=(screens,), daemon=True).start()
     while True:
         next_ones = in_turn(jobs("waiting"), ordered(), ran)
-        busy = live(hold_for) if next_ones else []
-        if busy and not held:
-            print(f"{time.strftime('%T')} waiting: {', '.join(busy)} is live", flush=True)
-        held = bool(busy)
-        if not next_ones or busy:
-            time.sleep(5 if next_ones else 1)
+        rest = rest_s(last, time.time()) if next_ones else 0.0
+        busy = live(screens) if rest else []
+        if busy and not rests:
+            print(f"{time.strftime('%T')} a rest of {rest / 60:.1f} min: {', '.join(busy)} is live", flush=True)
+        rests = bool(busy)
+        if not next_ones or rests:
+            time.sleep(min(5.0, rest) if rests else 1)
             continue
         with open(LOCK, "a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             job = next(iter(in_turn(jobs("waiting"), ordered(), ran)), None)        # it may have changed while we waited
-            if job is None or live(hold_for):
+            if job is None:
                 continue
             here = d / "running" / f"{job['id']}.json"
             try:
@@ -193,7 +200,7 @@ def runner(hold_for: list[str]) -> None:
             except FileNotFoundError:                       # taken back
                 continue
             print(f"{time.strftime('%T')} {job['id']} ({job['who']}, about {job['minutes']:g} min)", flush=True)
-            job = run_job(job)
+            job = last = run_job(job)
             here.unlink(missing_ok=True)
             ran.append(job["scene"])
             print(f"{time.strftime('%T')} {job['id']}: {job.get('failed') or 'ok'}, {(job['ended'] - job['began']) / 60:.1f} min", flush=True)
@@ -238,7 +245,7 @@ def main() -> None:
     for name in ("wait", "drop"):
         sub.add_parser(name).add_argument("id")
     sub.add_parser("list")
-    sub.add_parser("run").add_argument("--hold-for", default="", help="screens whose live picture comes first, with commas")
+    sub.add_parser("run").add_argument("--make-way-for", default="", help="screens beside whose live picture it works slower, with commas")
     o = ap.parse_args()
     if o.do == "add":
         print(add(o.scene, o.steps, o.minutes, o.who))
@@ -252,8 +259,10 @@ def main() -> None:
     elif o.do == "list":
         show()
     else:
-        runner([s for s in o.hold_for.split(",") if s])
+        runner([s for s in o.make_way_for.split(",") if s])
 
 
 if __name__ == "__main__":
+    import smconfig.devices
+    smconfig.devices.real("unreal_jobs")        # it only asks the renderer which screens are live (smconfig/devices.py)
     main()

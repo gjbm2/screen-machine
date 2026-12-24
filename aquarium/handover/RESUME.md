@@ -19,7 +19,7 @@ For whoever leads the reef next. Rules for sharing PC22: `WORKING_ON_PC22.md`. E
 | Job | State | Notes |
 |---|---|---|
 | Fishing boat | the water is approved; the hull's clip waits for the owner's answer on the review page. If yes: `wip/boat/unreal/PLAN.md` | `wip/boat/` |
-| The Unreal queue | running (`screen` session `aquarium-jobs`, log `logs/aquarium_jobs.log`). Start again: `screen -dmS aquarium-jobs bash -c 'exec taskset -c 14-19 nice -n 10 ~/.venvs/sm-aquarium/bin/python -m aquarium.tools.unreal_jobs run --hold-for north-screen,south-screen,devtest-l,devtest-r >> logs/aquarium_jobs.log 2>&1'` | `WORKING_ON_PC22.md` |
+| The Unreal queue | running (`screen` session `aquarium-jobs`, log `logs/aquarium_jobs.log`). Start again: `screen -dmS aquarium-jobs bash -c 'exec taskset -c 14-19 nice -n 10 ~/.venvs/sm-aquarium/bin/python -m aquarium.tools.unreal_jobs run --make-way-for north-screen,south-screen,devtest-l,devtest-r >> logs/aquarium_jobs.log 2>&1'` | `WORKING_ON_PC22.md` |
 
 ## Next, in order
 1. The 21 s of a start are the editor starting (14 s of it; 317 plug-ins): a short plug-in list, then a cooked stand-alone program, are being tried in the private copy `unreal/FastStart` (`wip/fast-start/RESUME.md`).
