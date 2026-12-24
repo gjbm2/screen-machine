@@ -70,13 +70,14 @@ Only the owner changes this section. It began as 14 views; the owner agreed the 
 | African cichlid tank (`cichlid`) | Pale stacked rock, dozens of electric blue and yellow fish, always squabbling | |
 | Terrarium (`terrarium`), the owner's idea, "perhaps" | A built enclosure, as in a good zoo, that visibly is a container: walls, lamps, a pool over about the bottom third, land and plants above. Turtles, snakes and the like. It should read as a window into a real space, not a screen. Inside, it can be dressed as a riverbank | |
 | Penguins (`penguins`), added by the owner 23 Dec | The underwater window of a zoo's penguin pool. The reference is London Zoo's: a big round window set deep in dark rock, a thick pale rim, bright turquoise water, a pale sloping floor, the rippling surface seen from below, a penguin gliding past. Nobody in front of it | |
+| **Open ocean** (`open-ocean`), added by the owner 24 Dec | Open sea with no floor in sight: a VERY large school of small silver fish under a bright, clearly visible surface, with strong sunlight and moving light on their backs. The school's own behaviour is the wonder: it folds, opens and flashes in waves nobody drew. Sharks sweep past now and then | |
 
 Order: coral reef, then **jellyfish next** (owner, 23 Dec, evening: "they're harder, which is why I want to bottom that out"). Before that the order was reef, living-room reef tank,
 jellyfish, planted tank, big tank. A third scene is about to start in its own session; the owner has not yet said which. The rest are not placed.
 
 ### Which screen sees what (owner, 23 Dec 2026)
 
-**One space, many windows:** reef, kelp forest, deep sea. Every screen looks into the same physical place from its own position in the room, so an
+**One space, many windows:** reef, kelp forest, deep sea, open ocean. Every screen looks into the same physical place from its own position in the room, so an
 animal leaves one screen and arrives on the next. This already works from the room's recorded screen positions (`aquarium/service/views.py`).
 
 **A tank per screen:** living-room reef tank, planted tank, goldfish, cichlids, terrarium. Each screen has its own enclosure. **No two screens
@@ -169,6 +170,13 @@ Then, as with the shark: minutes to hours apart, never announced, and the fish r
 - **Hardest:** one large, slow animal close to the glass that reads as film.
 - **First test:** one manta in empty blue water for a minute on a real TV.
 
+### `open-ocean` (`kelp-and-school.md` part 2, `hall-tunnel-and-bait-ball.md` part C)
+- **Owner, 24 Dec:** "a VERY large school of fish in open water -- with water surface clearly visible (and strong surface lighting, caustics, etc.) no seafloor visible really, and then managing a LARGE simulation of group behaviours poss. with e.g. sharks occasionally sweeping past".
+  And: "a lot of the wonder is the group behaviour which means we might want quite 'cheap' fish models (so long as they scintillated, caught the light, etc. and turned in sync with naturally emerging waveforms) so we can reserve the compute for the group simulations".
+- **Logic:** thousands of fish, each acting only on its neighbours, the light and what frightens it. The ripples of light come from fish copying a neighbour's roll. No drawn shape, no centre to turn round. The big tank's sharks.
+- **Engine:** the cheapest fish that still flashes; the shared open water.
+- **First tests:** a grey clip of the school with a shark passing through; the time to draw 5,000, 10,000 and 20,000 cheap fish. Note: `aquarium/handover/open-ocean.md`.
+
 ### `deep-sea` (`deep-sea.md`, which replaces the deep-sea parts of the other notes)
 - **Assets:** excellent anglerfish, vampire squid and dumbo octopus for sale; the first set of five is £142.16. Try making the anglerfish first; the paid one is £39.06. Giant squid arms, comb jellies and siphonophores are made in code.
 - **Logic:** navy water, a hidden lamp to one side, animals arriving as dark shapes; a visitor every 4 to 7 minutes, a squid glimpse about hourly; lamps down for a minute, two or three times an hour.
@@ -210,6 +218,7 @@ Then, as with the shark: minutes to hours apart, never announced, and the fish r
 - **Not proven:** no zoo was found keeping this boa with this turtle, though similar pairings exist.
 
 ### `penguins` (`penguins.md`)
+- **Owner, 24 Dec:** "our penguin scene needs to cope with bubble trails when the animals dive in (we are below water, but their world extends above it)". The birds stand, walk and dive above the surface too; a dive drags a dense silver trail that thins, spreads and rises.
 - **Picture:** a 1.10 m round window in dark sculpted rock, nearly all of it in view, only the lowest part cut off by the TV's edge. Deep pale rim with an
   orange-stained top, a pale bowl-shaped floor, a bright rippling surface. The glass is a dome, so the birds are drawn at about half life size.
 - **Assets:** a Humboldt penguin of our own; the trial one is plainly a Humboldt from the side but not yet near-photoreal. Free surfaces for the pool and our own rock.

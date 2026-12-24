@@ -1,5 +1,7 @@
 # Starting a new aquarium scene
 
+**First read `docs/AQUARIUM_PLATFORM.md`** (owner, 24 Dec): one simulation platform, a dozen specialised applications. It lists every shared part and its owner. A new scene stands on them.
+
 For a session that builds another view (kelp, jellyfish, a tank ...) while the reef is still being worked on. 23 Dec 2026, 21:30.
 
 **Read, in this order:** this file; the view's brief in `docs/AQUARIUM_VIEWS.md` (the owner's list, and their rules on tanks and windows), then
@@ -32,6 +34,7 @@ Add your row before you start, and message the sessions whose rows you touch. A 
 | The tank's shell: glass, rim, lamp, waterline | "Aquarium scenes grind planning" (24 Dec) | its contract and grey sketch first (`aquarium/handover/tank-shell.md`), then meshes and materials. Neither jellies nor the big tank needs it |
 | Big tank (`big-tank`) | "AQUARIUM_NEW_SCENE ocean megafauna tank" | started 23 Dec (owner: an ocean tank in a large public aquarium: manta rays, sharks, turtles). First test: one manta in empty blue water, its motion first, without Unreal. Uses the jellyfish session's scene switch. Has no rim, lamp or waterline in view, so it doesn't build the tank's shell |
 | The other eight (`cichlid`, `goldfish`, `planted`, `home-reef`, `kelp`, `deep-sea`, `terrarium`, `penguins`) and **the tank's shell** | "Aquarium scenes grind planning", as workflow runs (builders cannot be messaged: tell that session) | started 24 Dec, 03:25. The plan and the runs: `docs/AQUARIUM_DAY.md`. Each view's note: `aquarium/handover/<view>.md` |
+| **Open ocean** (`open-ocean`) and **the platform's shared parts** (`docs/AQUARIUM_PLATFORM.md`) | "Aquarium scenes grind planning" | started 24 Dec, 11:10 |
 
 ## 1. Where things stand
 

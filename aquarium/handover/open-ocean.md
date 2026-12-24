@@ -1,0 +1,30 @@
+# Open ocean (`open-ocean`)
+
+Added by the owner, 24 Dec 2026, with a picture: `<workspace>/assets/open-ocean/references/owner-bait-ball.png` (not in the repo).
+
+**In the owner's words.** "A VERY large school of fish in open water -- with water surface clearly visible (and strong surface lighting, caustics, etc.) no seafloor visible really, and then managing a LARGE simulation of group behaviours
+poss. with e.g. sharks occasionally sweeping past etc. We'd need to manage compute budget, but it would be quite compelling visually IF it can be made to work." And: "A lot of the wonder is the group behaviour which means we might want quite
+'cheap' fish models (so long as they scintillated, caught the light, etc. and turned in sync with naturally emerging waveforms) so we can reserve the compute for the group simulations."
+
+**What the picture shows.**
+- Turquoise water, brightest at the top where the sun stands behind a broken surface. No floor.
+- One mass of fish, wider than tall, filling two thirds of the picture: lobed, not round, with a fold down the middle of its top and a hollow opening round a shark below.
+- Fish are dashes of light. In one patch they all lie the same way and are bright; in the next, turned a little, they are dark. The boundary between the patches is the wave.
+- The edge is loose: single fish and wisps. Its far side fades into the water, dark below, bright above.
+- One pale shark close under the mass; others as dark shapes at the edges of the picture.
+
+**What the TV is:** a window of the underwater house (outdoor view: the room's eye, one sea seen from both TVs).
+
+**Where the compute goes.** The fish is a dash with a flank that mirrors the water's light by the way it is turned, a dark back and a bend in its tail. Everything else goes to the school.
+
+**Nothing is drawn or staged.** No centre to circle, no shape, no wave function, no choice of moods on a timer. Each fish acts on a few neighbours, on what frightens it, on the light and depth. Milling, folding, streaming, tightening, the hole round a shark
+and the running flash have to come out of that. A fish swims along its own nose, turns no faster than a sardine and banks as it turns. It has no `swim.py` body: at 40 microseconds each, ten thousand would take 400 ms.
+The sharks are the big tank's, and swim by their own bodies.
+
+**What we already know** (`research_notes/Aquarium views/kelp-and-school.md` part 2; `hall-tunnel-and-bait-ball.md` part C; `research_notes/Aquarium animal motion/schools-and-predators.md`)
+- One core, a sixth of the fish deciding each step, laptop: 3,000 fish 0.9 ms, 5,000 2.3 ms, 10,000 8.8 ms at the median, with far worse single steps on a busy machine. That trial had a drawn drum to swim round: not to be used.
+- Waves cross a real school at about 7.5 m/s and need fish to copy a neighbour's roll. With each fish acting on the predator alone there is no wave.
+- Neighbours 1.2 to 1.3 body lengths apart at ease, 0.7 when frightened. Too much order (0.99) looks like a machine; real mills are untidy from 0.65 up.
+- 5,000 fish are 160 kB a step on the wire.
+
+**Not known:** what 5,000, 10,000 and 20,000 instances cost to update and draw on the RTX 4060, with two windows.

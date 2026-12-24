@@ -1,0 +1,102 @@
+# One aquarium platform
+
+**The rule (owner, 24 Dec 2026).** "We should generalise most of the stuff which is indeed general (world management, behavioural systems, optics, etc.) The stuff which is tank-specific is not entirely config of course, but we don't want a dozen
+completely independently engineered simulations. We want one simulation platform with 12 specialised applications as needed with appropriately configured lighting, behaviours, etc. -- all on the same unreal stack."
+
+Written 24 Dec, 11:10, from five side-by-side readings of every scene's code and the answers of the reef, jellies and big tank sessions (`aquarium/handover/wip/platform/sessions.md`).
+Draft until those sessions have corrected it. Kept by "Aquarium scenes grind planning".
+
+## How it works
+
+- **A scene owns:** its animals' shapes and skins, their habits, its set, its numbers (`aquarium/scene/<view>.json`), and code that is truly nobody else's (a bell, a beach, an anemone).
+- **Everything else is a shared part**, with one module and one owning session. A scene imports it and never copies it. What it lacks goes to its owner: one line in `aquarium/handover/platform/asks.md`.
+- **A part is shared when at least two scenes do the same thing**, not when two things have the same name. A shared part that would need a switch for each scene is two parts: see "Left apart".
+- **New scenes start on the platform. The live scenes move one piece at a time,** by their own session, when the piece is proven and the result comes out the same (same seed: same bytes, or same picture). Nobody rewrites a live scene for tidiness.
+- **Nothing here may move a body from outside.** Animals look ahead and swim clear by their own fins; contact is a real touch, a push on the body, last and rare, and counted.
+
+## The parts
+
+State: **have** = use it now; **making** = a builder is on it (24 Dec); **later** = agreed, not begun.
+
+### Running a scene
+| Part | Module | Owner | State |
+|---|---|---|---|
+| Service, plug-in, wire format, publishing, job queue | `service/`, `Plugins/SMAquarium`, `tools/unreal_jobs.py`, `tools/publish.py` | reef | have |
+| Scene switch, a scene's record, "Where you stand" | `exhibits/<view>.yaml` | jellies | have |
+| Windows and the eye | `service/panes.py`, `service/views.py` | reef | have |
+| **World and Cast:** scene file, roster, clock, settling, events, night, settings, message, report, history; a body's axes into the record | `service/world/base.py` | scenes | making |
+| A tank for each TV: its origin and box, a Lab screen that shows the same TV making no second tank | `tanks()` in `service/world/tank_shell.py` | scenes | making |
+| What each TV sees in an hour | `tools/encounters.py` | scenes | making |
+| The checks every world must pass | `service/tests/test_scenes.py` | scenes | making |
+| Kept worlds and recordings for films | `tools/kept.py` | scenes | making |
+| A live setting by name (`world.setting(name, value)`), kept over a restart of the world | `runner.py` | jellies with reef | later |
+
+### Bodies
+| Part | Module | Owner | State |
+|---|---|---|---|
+| A body pushing on water; a bending spine; a cruiser's reflexes | `service/world/swim.py` | big tank | have |
+| **Rowing side fins:** hold, turn on the spot, back up, rise, brake, hand over to the tail | `service/world/fins.py` | scenes | making |
+| **The solids of a set** and the touch: glass, bed, surface, stones, wood | `service/world/solids.py` | scenes | making |
+| Points for soft things (strands, sheets) from the world to a mesh | `service/shapes.py`, `SMPointsTexture` | jellies | have; not yet run in the engine by anybody |
+| Limp threads and sheets | `service/world/jelly_sheet.py` | jellies | making |
+
+### Behaviour
+| Part | Module | Owner | State |
+|---|---|---|---|
+| **Urges:** clocks and needs, a weighted choice, one thing at a time, temper, rank, night factors, startle, history | `service/world/life.py` | scenes | making |
+| **Looking round,** for animals that can stop: one wanted velocity clear of glass, bed, set and each other | `service/world/life.py` | scenes | making |
+| **Looking ahead,** for animals that cannot stop | `tools/bigtank_ahead.py` | big tank | making |
+| **Common habits:** choose a place, hang, peck in bouts, see off and yield, breathe, rest, look about | `service/world/life.py` | scenes | making |
+| A cruising school of a few hundred | `service/world/bigtank_school.py` | big tank | have; its walls are being taken out |
+| A school of thousands | the open ocean's | scenes | making |
+
+### Water and light
+| Part | Module | Owner | State |
+|---|---|---|---|
+| **Moving water:** swell, tide, eddies, pump gusts, as one velocity at a point | `service/world/flow.py` | scenes | making |
+| **The inside of a tank through its glass:** refraction, end mirrors, surface, lamps, haze | `service/world/tank_shell.py`, `aq_tank_shell.py` | scenes | making; five views |
+| **Open water** with a scene's own numbers: colour, loss, haze, surface from below, sun, shafts, caustics on animals | `unreal/Python/aq_open_water.py` | scenes | making; kelp, penguins, open ocean, later deep sea |
+| **Bubbles:** trails from a diving or breathing animal, streams from a filter, a splash seen from below | `service/world/bubbles.py`, `Shaders/bubbles_*.hlsl` | scenes | making; penguins first |
+| Drifting specks | in `aq_open_water.py`; the jellies' own stay theirs | scenes | making |
+| The day's clock, slow colour drift | `service/daylight.py`, `service/glow.py` | reef, jellies | have; the scene's own table of values later |
+
+### Unreal and tools
+| Part | Module | Owner | State |
+|---|---|---|---|
+| **The scene script:** bring, materials, level, still, live, enter, leave | `unreal/Python/aq_scene.py` | scenes | making |
+| **One fish material** for every rowing fish, and the small-fish mesh with the right vertex data | `aq_scene_fish.py`, `Shaders/fins_move.hlsl`, `tools/scene_fish.py` | scenes | making |
+| Still driver, import rows, dry run, shader compile | `tools/scene_still.py`, `scene_glb.py`, `unreal_dry.py` | scenes | have; gaps being closed |
+| Grey films and sheets beside film | `tools/scene_film.py` | big tank | have |
+| A clip in Unreal from any world's own recording | `tools/unreal_run.py`, `aq_fish.py` | reef | later: ask before editing |
+
+"scenes" is "Aquarium scenes grind planning"; its builders cannot be messaged, so write to that session.
+
+## Settled now, so that parts fit
+
+**The fish record.** For every fish with rowing side fins, in every scene but the reef: `phase`, `amp` the tail's beat; `bend` -1..1 of the kind's own full bend; `pect` the fins' stroke, 0..1 round; `pamp` how hard they work;
+`k` = left forward, right forward, both up, each -1..1. Beyond the record, only for kinds that need them: `x[0]` left up less right up, `x[1]` brake (fins spread) or the tail's lean. A mesh's second extra UV set says how far along the fin (0..1) and which side (-1, 1; 0 off the fin).
+The reef's record means something else by `k` (the spine's curves): never draw a rowing fish with the reef's fish material.
+
+**A mesh is named by its full path,** `/Game/Aquarium/<View>/SM_<View>_<Kind>`, in the scene file: the plug-in loads exactly that text. Its looks are `_v1`, `_v2`.
+
+**How far a vertex moves** (`wpo_cm`) includes the tank's squash: a point is drawn nearer the glass by 0.265 of its depth, 16 cm in a tank 0.6 m deep. The scene script adds it; a scene file gives the body's own movement.
+
+**Numbers live once,** in `aquarium/scene/<view>.json`: animals, habits, set, `water`, eye. The world, the grey film, the counter and Unreal all read them there.
+
+**Rates.** Bodies at the scene's own substeps, compiled. Looking round 10 to 20 times a second, compiled. Urges at most 10 times a second an animal, staggered. A whole step, message and all, within 6 ms at the median on a busy PC.
+
+## Left apart, on purpose
+
+- The order of a world's step and its substeps: each scene writes its own `live()`.
+- The reef's way of moving fish by kicks, its brain, visitors, night beds, and its whole animals (moray, tree worm, gobies, hawkfish, butterflyfish, anemones).
+- Strands: a limp tentacle, a springy anemone finger and a buoyant kelp are three different physics. They share only the way points reach Unreal.
+- Wings: manta, turtle and penguin each keep their own stroke on `swim.py`.
+- Schools: a stream of visitors, a cruising school, a hanging cloud, kick-and-sit tetras, and a school of thousands. Nobody writes a sixth.
+- The big tank's lamps and hall; the deep sea's aimed lamps; the penguins' curved window; the jellies' self-glow.
+
+## When a scene moves over
+
+1. A scene without a world yet starts on `base.py`, `life.py`, `fins.py`, `solids.py`. If a part does not say **Ready** at the top of its note in `aquarium/handover/platform/`, do the scene file, the habits' numbers and the set first.
+2. Kelp and the living-room reef gave most of the code: they move over when the parts are ready, with the same counts (touches, visits, share of time doing what) over several seeds, then delete their copies.
+3. Movement is judged beside the film again after the move. Tanks must not begin to behave alike: each kind keeps its own numbers, and a scene may replace any habit with its own.
+4. The reef, jellies and big tank move by their own sessions' hand, when it pays.
