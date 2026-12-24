@@ -2,7 +2,7 @@
 
 From the session "AQUARIUM_NEW_SCENE ocean megafauna tank". The scene: a life-size ocean tank behind both drawing-room TVs, with two mantas, a sand tiger,
 two blacktips and a green turtle. Worked about 3.5 hours (roughly 20:40 to 00:05; the start time is from memory). Numbers are rough unless a figure is given as measured.
-State as this is written: everything exists as code and processor (CPU) pictures; in Unreal only an import and a material build have run. **No Unreal still yet.**
+State as this is written: everything exists as code and processor (CPU) pictures; in Unreal an import, a material build and, at 00:02, the level and **one still** have run (a belly-on manta at the glass; a single 25 s hold; it reads right at life size, light too bright and flat). Where a later answer says "no Unreal still yet" or "level and still not run", that was true until 00:02.
 
 ## 1. Where the hours went (lead's own time, about 3.5 h)
 
@@ -173,7 +173,7 @@ unpinned, not even "a quick trace".
 - `bigtank_cpu.sh`: common, as the machine-wide wrapper.
 - `bigtank_still.py`: common driver. Its good parts are general: steps `bring`, `materials`, `level`, `still`, each its own lock hold; copies only the scene's own
   files into the project; never starts or stops the session; refuses a session not on adapter 1; always ends in `leave()`. The big tank's own: the module name it
-  loads (`aq_bigtank`), the asset folder, the poses in `bigtank.json`. **Only `bring` and `materials` have run; `level` and `still` are not run yet.**
+  loads (`aq_bigtank`), the asset folder, the poses in `bigtank.json`. **`bring`, `materials`, `level` and `still` have each run once (the still step: one 25 s hold, sound at the first attempt).**
 - `bigtank_move_check.py`: common as a harness (shader as C++ beside the Python; dxc with stand-ins). The manta comparison is its own.
 - `bigtank_export.py`: the `.glb` and texture writer common; the rest the manta's.
 - The dry run against a stand-in `unreal`: common, and it should be committed (scratchpad only today).
