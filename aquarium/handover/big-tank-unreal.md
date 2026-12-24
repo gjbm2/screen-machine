@@ -58,7 +58,7 @@ instance floats each one reads printed). What it cannot show: the import, the co
   (`<workspace>/unreal/imported.json`). After each: whole-precision coordinates, and a log line of what the mesh kept (triangles, Nanite, coordinate sets,
   vertex colours). The turtle must say 3 coordinate sets; fewer, or no vertex colours on any of them, logs `FAILED big tank: ...`.
 - `materials(only)`: also `sandtiger`, `blacktip` (`shark()`, wired as `big-tank-sharks.md` has it), `turtle` (`turtle()`, as `big-tank-turtle.md` section 6;
-  `HasK` 0 in `M_BigTankTurtle`, and an instance `MI_BigTankTurtleK` with `HasK` 1 that the stills wear, because their rows carry `k`), and `show`
+  `HasK` 1 in `M_BigTankTurtle` since the plug-in sends `k`), and `show`
   (`M_BigTankShow`: what a mesh kept through the import, as colours; built only when named).
 - `level(screen, pose, show)`: the pose names the animal: `sweep belly raised curled` (manta), `sandtiger_side sandtiger_turn blacktip_side blacktip_turn`,
   `turtle_beat turtle_turn turtle_along`; `+` joins several in one picture. A wrong name changes nothing. `show`: the animals wear `M_BigTankShow`.
@@ -83,7 +83,24 @@ Seen on the manta too, small, not stopped for: a pale dotted fringe (2 to 3 pixe
 fine sawtooth on a wing seen edge on (scratch `unreal/curled_zoom.png`, `raised_zoom.png`). My guess, not tested: the rim is thinner than the step Nanite
 keeps positions to, so the two sheets cross.
 
-**Not yet run:** the blacktip's still, the sharks' `side` stills, everything of the turtle (holds 13 to 18 below). Pictures: `<workspace>/renders/unreal/<name>/0000.png`;
+**The turtle (24 Dec, 01:08 to 01:12), all sound:**
+
+| hold | held | result |
+|---|---|---|
+| `bring --only turtle` | 25 s | 199,012 Nanite triangles, **3 coordinate sets, vertex colours kept**; 1.39 m long, 1.51 m across |
+| `materials --only show` | 8 s | built |
+| still `turtle_beat --show` (`bigtank_turtle_kept`) | 14 s | the import kept what the stroke reads: red differs by part (shell none, flippers a little, head more), blue switches between upper and under faces |
+| `materials --only turtle` | 21 s | built, nothing failed to compile. `HasK` is 1 in the material (the plug-in sends `k` now); there is no separate instance any more |
+| still `turtle_beat` | 27 s | sound: flippers down in the beat, dark ringed eye, scutes with a wet gloss, scaled flippers, no seams |
+| still `turtle_turn` | 17 s | sound: head on, one front flipper curled in, the other out |
+| still `turtle_along` | 14 s | sound: belly to the room, the near flipper folded back along the shell, the head looking to the room (`k` works) |
+
+**The manta's rim, one try (01:12), no cure:** Nanite's position step on `SM_BigTankManta` set to 2^-7 cm, `raised` taken again (`bigtank_raised_fine`,
+22 s): the sawtooth on the wing's edge is the same (scratch `unreal/fine_cmp.png`). So it is not the position step. The mesh is back on Nanite's own
+step (4 s hold) and the trial is out of the code. Next guess, not run: Nanite thins the rim to about a pixel of error at the render's own size (60 % of
+the picture), and the teeth are those triangles; the same still at `--percent 100` would say.
+
+**Not yet run:** the sharks again after their sheet's gutters and eye are mended (re-import, `turn` and `side` of both kinds). Pictures: `<workspace>/renders/unreal/<name>/0000.png`;
 the three good manta stills are also in `C:\Users\Greg\Pictures\Big tank\` as `Unreal - ...png`.
 
 **The holds, in order. One command a hold, one still a hold; the reef's lead schedules the session: none without the coordinator's word.**
@@ -105,10 +122,10 @@ the three good manta stills are also in `C:\Users\Greg\Pictures\Big tank\` as `U
 | 11 | `$P --steps level,still --pose blacktip_side --name bigtank_blacktip_side` | 25 s | as 9 |
 | 12 | `$P --steps level,still --pose blacktip_turn --name bigtank_blacktip_turn` | 25 s | as 10 |
 | 13 | `$P --steps bring --only turtle` | 80 s | log: `turtle has ... 3 coordinate sets, vertex colours True`. Anything else: stop, the flippers cannot move (`big-tank-turtle.md` section 8 has the way round) |
-| 14 | `$P --steps materials --only turtle,show` | 45 s | no `FAILED` |
+| 14 | `$P --steps materials --only turtle,show` | 30 s | no `FAILED` |
 | 15 | `$P --steps level,still --pose turtle_beat --show --name bigtank_turtle_kept` | 25 s | colours, not the animal: red by part (shell none, flippers a little, head more, eyes full), blue on or off by face. One flat red or one flat blue over all of it: the importer dropped the colour's alpha or the third set |
 | 16 | `$P --steps level,still --pose turtle_beat --name bigtank_turtle_beat` | 25 s | the turtle mid beat, 2.4 m back |
-| 17 | `$P --steps level,still --pose turtle_turn --name bigtank_turtle_turn` | 25 s | turning, its head looking into the turn (this is `k`: the still wears `MI_BigTankTurtleK`) |
+| 17 | `$P --steps level,still --pose turtle_turn --name bigtank_turtle_turn` | 25 s | turning, its head looking into the turn (this is `k`) |
 | 18 | `$P --steps level,still --pose turtle_along --name bigtank_turtle_along` | 25 s | along the glass at 0.8 m with the near flipper folded |
 
 About 13 minutes of lock in all: the manta 4.5, the sharks 4, the turtle 4. The times for `bring` and `materials` are from the first round (162 s for

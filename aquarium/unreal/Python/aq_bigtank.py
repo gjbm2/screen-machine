@@ -6,7 +6,7 @@ bigtank_turtle.json (bigtank_export_turtle.py). From WSL, with the session up: a
 
   bring(only)          import the meshes and textures that have changed: manta (the set with it) sandtiger blacktip turtle
   materials(only)      manta sand rock water surface lamp sandtiger blacktip turtle show
-                       (M_BigTankManta ... L_BigTankLamp, M_BigTankSandtiger, M_BigTankBlacktip, M_BigTankTurtle with MI_BigTankTurtleK, M_BigTankShow)
+                       (M_BigTankManta ... L_BigTankLamp, M_BigTankSandtiger, M_BigTankBlacktip, M_BigTankTurtle, M_BigTankShow)
   level(screen, pose)  the level, with the camera of that TV and the animals of that pose
   still(out, w, h)     Movie Render Queue, one picture; writes done.txt like aq_render
   leave()              back to the level that was open before, and the textures out of memory
@@ -200,8 +200,8 @@ def shark(sp, sk, kind):
 
 def turtle(sp, tu):
     """Instance floats: 0-1 phase, 2-3 amp, 4-5 bend, 6-7 pect, 8-9 pamp, 12-17 k (the head's look right and up, the rudder), as
-    aquarium/handover/big-tank-turtle.md has them. HasK is 0 in the material itself: until the plug-in and the world send the turtle's own k the
-    head looks straight on and the rudder is guessed. MI_BigTankTurtleK is the same with HasK 1: the stills' rows carry k, so they wear it."""
+    aquarium/handover/big-tank-turtle.md has them. HasK is 1: the plug-in sends k (24 Dec) and the world sends the turtle's own. At 0 the head
+    looks straight on and the rudder is guessed from the bend."""
     both = with_numbers(sp, tu)
     g = Tank(tu["material"], shading_model=SM.MSM_TWO_SIDED_FOLIAGE, two_sided=True, tangent_space_normal=False,
              used_with_instanced_static_meshes=True, used_with_nanite=True)
@@ -210,7 +210,7 @@ def turtle(sp, tu):
                     {"LP": g.node("LocalPosition"), "Nl": g.node("VertexNormalWS"), "Par": g.node("TextureCoordinate", coordinate_index=1),
                      "Par2": g.node("TextureCoordinate", coordinate_index=2), "Kind": (g.once("VertexColor"), "A"),
                      "Ex": g.axis(1, 0, 0), "Ey": g.axis(0, 1, 0), "Ez": g.axis(0, 0, 1), "Phase": g.pair(0), "Amp": g.pair(2), "Bend": g.pair(4),
-                     "Pect": g.pair(6, 0.5), "PAmp": g.pair(8), "K": k, "HasK": g.scalar("HasK", 0.0)}, 3, [("V0", 3), ("V1", 3), ("V2", 3)])
+                     "Pect": g.pair(6, 0.5), "PAmp": g.pair(8), "K": k, "HasK": g.scalar("HasK", 1.0)}, 3, [("V0", 3), ("V1", 3), ("V2", 3)])
     g.to(move, "return", "WORLD_POSITION_OFFSET")
     t = TEX + "/T_BigTankTurtle"
     skin = g.custom("turtle skin", code(both, "bigtank", "bigtank_turtle_skin"),
@@ -222,9 +222,7 @@ def turtle(sp, tu):
     for out, prop in (("return", "BASE_COLOR"), ("Nrm", "NORMAL"), ("Rough", "ROUGHNESS"), ("Spec", "SPECULAR"), ("Ao", "AMBIENT_OCCLUSION"), ("Sss", "SUBSURFACE_COLOR")):
         g.to(skin, out, prop)
     setp(g.m, max_world_position_offset_displacement=float(tu["wpo_cm"]) * float(tu["metres"]))
-    m = g.done()
-    aq_lib.instance(tu["material"].replace("M_", "MI_", 1) + "K", m, scalars={"HasK": 1.0}, path=MAT)
-    return m
+    return g.done()
 
 
 def show(sp):
@@ -307,7 +305,7 @@ def posed(sp, pose):
         k = sk["kinds"][who]
         return "tank " + who, k["mesh"], k["material"], k["poses"][name]
     if tu and who == "turtle" and name in tu["poses"]:
-        return "tank turtle", tu["mesh"], tu["material"].replace("M_", "MI_", 1) + "K", tu["poses"][name]        # the row carries k: HasK 1
+        return "tank turtle", tu["mesh"], tu["material"], tu["poses"][name]
     raise ValueError("no pose %r" % pose)
 
 
