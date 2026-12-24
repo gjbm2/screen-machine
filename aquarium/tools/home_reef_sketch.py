@@ -11,11 +11,12 @@ water at z < 0. The panes and the eye come from the room as recorded (aquarium/s
 What is under water is drawn 1/1.36 as deep as it is (research_notes/Aquarium views/gaps-and-answers.md, section 2): the eye stays where it is.
 
 Rays against boxes, ellipsoids, upright posts and a sloping sand bed; plain greys, the water by distance. Prints what share of each picture
-is floor, open water, water surface, set, and walls or rim. Everything about the layout is in the constants below, for now.
+is floor, open water, water surface, set, and walls or rim. The layout's numbers are the scene's own file, aquarium/scene/home-reef.json.
 """
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 
 import numpy as np
@@ -38,61 +39,39 @@ FOG = 0.9                       # per metre of water: little, a tank is clear
 #   ("e", kind, (x, y, z), (rx, ry, rz))   an ellipsoid
 #   ("b", kind, (x0, y0, z0), (x1, y1, z1))  a box
 #   ("p", kind, (x, y, z), radius, height)   an upright post
-ANEMONE = dict(
-    name="anemone tank", size=(1.50, 0.74, 0.60), x=0.0, foot=0.03, water=0.03, sand=(0.05, 0.13), lamp=1.00,
-    solids=[
-        # the left island: a broad base, the shoulder the anemone sits on, a peak behind
-        ("e", "rock", (-0.36, 0.14, -0.38), (0.30, 0.19, 0.17)),
-        ("e", "rock", (-0.14, 0.20, -0.24), (0.17, 0.13, 0.12)),
-        ("e", "rock", (-0.54, 0.33, -0.46), (0.15, 0.18, 0.11)),
-        ("e", "rock", (-0.60, 0.11, -0.20), (0.11, 0.09, 0.10)),
-        # the anemone: a bubble-tip, 30 cm across, its foot in the rock, a little left of the middle, 0.24 m behind the glass, its crown at
-        # the eye's height so that it is seen from the side, as in the film; and a smaller one that has split off it, behind
-        ("e", "anemone", (-0.14, 0.375, -0.24), (0.15, 0.09, 0.13)),
-        ("e", "anemone", (-0.40, 0.36, -0.40), (0.09, 0.06, 0.08)),
-        # the right island, lower and further back, with a gap of open water between the two
-        ("e", "rock", (0.44, 0.14, -0.42), (0.23, 0.17, 0.14)),
-        ("e", "rock", (0.56, 0.29, -0.48), (0.12, 0.14, 0.09)),
-        ("e", "rock", (0.16, 0.07, -0.14), (0.10, 0.05, 0.07)),
-        # torch and hammer coral heads on the right island; a patch of polyps on the left peak
-        ("e", "coral", (0.36, 0.33, -0.40), (0.08, 0.07, 0.07)),
-        ("e", "coral", (0.52, 0.45, -0.47), (0.07, 0.06, 0.06)),
-        ("e", "coral", (-0.54, 0.52, -0.45), (0.08, 0.035, 0.06)),
-        # for scale only: two clownfish (75 and 55 mm) at the anemone, two yellow tangs (12 cm) in the gap, two cleaner shrimps (5.5 cm)
-        ("e", "animal", (-0.06, 0.48, -0.22), (0.037, 0.018, 0.009)),
-        ("e", "animal", (-0.24, 0.45, -0.20), (0.027, 0.013, 0.007)),
-        ("e", "animal", (0.14, 0.42, -0.30), (0.060, 0.045, 0.008)),
-        ("e", "animal", (0.28, 0.56, -0.44), (0.060, 0.045, 0.008)),
-        ("e", "animal", (0.30, 0.24, -0.34), (0.027, 0.008, 0.008)),
-        ("e", "animal", (0.16, 0.128, -0.14), (0.027, 0.008, 0.008)),
-    ])
-SEAHORSE = dict(
-    name="seahorse tank", size=(1.40, 0.78, 0.50), x=0.0, foot=0.03, water=0.03, sand=(0.04, 0.10), lamp=0.90,
-    solids=[
-        # low rubble along the floor: the mandarin fish's ground
-        ("e", "rock", (-0.46, 0.07, -0.30), (0.21, 0.09, 0.13)),
-        ("e", "rock", (-0.14, 0.06, -0.19), (0.14, 0.07, 0.09)),
-        ("e", "rock", (0.18, 0.08, -0.34), (0.20, 0.10, 0.12)),
-        ("e", "rock", (0.52, 0.06, -0.20), (0.12, 0.07, 0.09)),
-        # one spire at the outer end, with a ledge
-        ("e", "rock", (0.50, 0.24, -0.38), (0.14, 0.27, 0.10)),
-        ("e", "rock", (0.37, 0.36, -0.36), (0.11, 0.04, 0.08)),
-        # sea fans to hold on to, flat and facing the glass, 30 to 45 cm tall, each on its stem
-        ("p", "fan", (-0.38, 0.12, -0.28), 0.008, 0.16), ("e", "fan", (-0.38, 0.40, -0.28), (0.17, 0.19, 0.008)),
-        ("p", "fan", (0.04, 0.10, -0.22), 0.008, 0.12), ("e", "fan", (0.04, 0.33, -0.22), (0.13, 0.15, 0.008)),
-        ("p", "fan", (0.22, 0.15, -0.40), 0.007, 0.10), ("e", "fan", (0.22, 0.36, -0.40), (0.10, 0.13, 0.008)),
-        ("p", "fan", (-0.62, 0.10, -0.40), 0.006, 0.10), ("e", "fan", (-0.62, 0.28, -0.40), (0.07, 0.11, 0.008)),
-        # seaweed in soft clumps
-        ("e", "plant", (-0.16, 0.17, -0.38), (0.09, 0.13, 0.06)),
-        ("e", "plant", (0.36, 0.48, -0.36), (0.07, 0.09, 0.05)),
-        ("e", "plant", (-0.56, 0.16, -0.18), (0.05, 0.08, 0.04)),
-        # for scale only: three seahorses (12 to 14 cm) on the fans, two mandarin fish (6 cm) on the rubble
-        ("e", "animal", (-0.30, 0.40, -0.262), (0.018, 0.062, 0.012)),
-        ("e", "animal", (-0.46, 0.30, -0.262), (0.017, 0.058, 0.012)),
-        ("e", "animal", (0.07, 0.30, -0.202), (0.018, 0.066, 0.012)),
-        ("e", "animal", (-0.12, 0.138, -0.16), (0.030, 0.012, 0.010)),
-        ("e", "animal", (0.24, 0.186, -0.28), (0.028, 0.011, 0.010)),
-    ])
+# The numbers are the scene's (aquarium/scene/home-reef.json, since the world stage of Run 2): this tool only draws them. The scene file's
+# places are in the tank shell's frame (from the inside of the front glass, on the inside floor); here they are from the outside of the
+# glass, so everything stands one glass thickness higher and further back.
+SCENE = Path(__file__).resolve().parents[1] / "scene" / "home-reef.json"
+
+
+def tanks(path=SCENE) -> list[dict]:
+    """The scene file's tanks as this tool draws them, in the file's order."""
+    scene = json.loads(Path(path).read_text())
+    out = []
+    for n, t in enumerate(scene["tanks"]):
+        g = t["glass"]
+        move = lambda at: (at[0], at[1] + g, at[2] - g)
+        solids = []
+        for q in t["solids"]:
+            if q["shape"] == "p":
+                solids.append(("p", q["kind"], move(q["at"]), q["radius"], q["height"]))
+            else:
+                solids.append((q["shape"], q["kind"], move(q["at"]), tuple(q["r"])))
+        for a in t.get("anemones", []):                 # an anemone, as a mound over its disc
+            k = a["size"]
+            solids.append(("e", "anemone", move((a["at"][0], a["at"][1] + .027 * k, a["at"][2])), (.15 * k, .09 * k, .13 * k)))
+        for m in scene.get("scale_marks", {}).get(str(n), []):
+            solids.append(("e", "animal", move(m[:3]), tuple(m[3:])))
+        out.append(dict(name=t["name"], size=tuple(t["outside"]), x=0.0, foot=t["sill"], water=t["water_below_rim"],
+                        sand=(t["substrate"][0] + g, t["substrate"][1] + g), lamp=t["lamp"], solids=solids, screen=t["screen"],
+                        hero=[move(a["at"]) for a in t.get("anemones", [])]))
+    return out
+
+
+_TANKS = sorted(tanks(), key=lambda t: t["screen"])
+ANEMONE, SEAHORSE = _TANKS[0], _TANKS[1]
+HERO = ANEMONE["hero"][0]                       # the middle of the hero anemone's disc, in this tool's frame
 LAYOUT = {"south-screen": ANEMONE, "north-screen": SEAHORSE}     # which TV has which tank is the owner's choice: --swap shows the other way
 
 # what a ray can end on -> (the share it counts towards, its grey)

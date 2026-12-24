@@ -273,7 +273,23 @@ def window(w: dict, size: tuple[int, int], gear, marks, slope, specks: int, seed
         grain = .5 * arrive / np.pi * np.exp(-(ABSORB + SCATTER) * np.abs(ps[:, 2:3])) * cover[:, None]
         np.add.at(img, (j * W + i)[~gone], grain[~gone])
     kind[wall | corner] = "rim"
-    return {"img": img, "veil": veil, "kind": kind, "wall": wall, "corner": corner, "how_deep": how_deep, "mid": mid, "size": size, "which": which}
+    z_set = out[:, 2] + np.where(np.isfinite(t_set), t_set, 0) * d[:, 2]       # how far out the gear is at each pixel (for whatever is drawn behind it)
+    return {"img": img, "veil": veil, "kind": kind, "wall": wall, "corner": corner, "how_deep": how_deep, "mid": mid, "size": size, "which": which,
+            "z_set": np.where(np.isfinite(t_set), z_set, -np.inf)}
+
+
+def dress(r: dict, k: float) -> np.ndarray:
+    """One window's picture as screen codes (n x 3, 0..255), with the pane's rim painted: nearly black glass edge, a thin line of caught light at
+    its outer lip, lit by the water just inside it."""
+    size = r["size"]
+    code = 255 * tone(r["img"], k)
+    lum = code.reshape(size[1], size[0], 3)
+    glow = np.array(Image.fromarray(np.clip(lum, 0, 255).astype(np.uint8)).resize((8, 5), Image.BOX).resize(size, Image.BICUBIC), float).reshape(-1, 3)
+    lip = r["wall"] & (r["how_deep"] > 1 - LIP)
+    code[r["corner"]] = 4
+    code[r["wall"]] = (5 + 9 * r["how_deep"][r["wall"]])[:, None]
+    code[lip] = 22 + 1.6 * glow[lip]
+    return code
 
 
 def card(w: dict) -> float:
@@ -309,15 +325,8 @@ def main() -> None:
     for n, (screen, label) in enumerate(SCREENS):
         w = all_panes[screen]
         r = window(w, size, () if a.bare else GEAR, () if a.no_marks else MARKS, SLOPE if a.slope else None, a.specks, 5 + n)
-        code = 255 * tone(r["img"], k)
+        code = dress(r, k)
         water_code = 255 * tone(r["veil"], k)
-        # the rim: nearly black glass edge, a thin line of caught light at its outer lip, lit by the water just inside it
-        lum = code.reshape(size[1], size[0], 3)
-        glow = np.array(Image.fromarray(np.clip(lum, 0, 255).astype(np.uint8)).resize((8, 5), Image.BOX).resize(size, Image.BICUBIC), float).reshape(-1, 3)
-        lip = r["wall"] & (r["how_deep"] > 1 - LIP)
-        code[r["corner"]] = 4
-        code[r["wall"]] = (5 + 9 * r["how_deep"][r["wall"]])[:, None]
-        code[lip] = 22 + 1.6 * glow[lip]
         kind, green = r["kind"], water_code[:, 1]
 
         def mid_of(mask, q=50):

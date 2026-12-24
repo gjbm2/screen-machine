@@ -1,0 +1,357 @@
+"""The tank shell in Unreal: the glass tank that five views stand in (aquarium/handover/tank-shell.md, "For the views").
+
+A view's level module calls it, once for each TV:
+
+    import aq_tank_shell
+    rec = aq_tank_shell.record("cichlid")                 # <workspace>/assets/cichlid/tank_shell.json, written by aquarium/tools/tank_shell_export.py
+    made = aq_tank_shell.shell(rec, "south-screen", st)   # one enclosure behind that TV: glass, rim, lamps, walls, bed, waterline, surface, wall, stand
+
+and, in each of its own materials for things under water, adds `aq_tank_shell.squash(g, rec, moved)` to the world position offset.
+
+Nothing here runs unless it is called. It never touches the reef's level, materials or collection, nor a view's own. The shell's materials
+are five, built once for every view (`materials()`), under /Game/Aquarium/TankShell; an enclosure is an instance of each with its own numbers,
+kept in the view's own folder. The geometry is the engine's own cube, cylinder and plane, instanced: nothing is imported.
+
+  bring(only)            nothing to import: it says so (the still driver calls it)
+  materials(only)        solid mirror line water lamp, and the collection MPC_TankShell (Lamp: 0..1, every lamp's level)
+  shell(rec, screen, st) one enclosure into the open level
+  level(screen, which)   the shell's own level /Game/Aquarium/TankShell/TankShell: both enclosures, grey stand-ins, that TV's camera
+  still(out, w, h)       Movie Render Queue, one picture; writes done.txt
+  live(need, screen)     the level saved as the service would open it
+  leave()                back to the level that was open before
+"""
+import json
+import os
+
+import unreal
+import aq_level
+import aq_lib
+from aq_lib import PROJECT, ROOT, WORK, Graph, eal, log, mel, save, setp, tools
+from aq_quality import QUALITY
+
+OWN = ROOT + "/TankShell"           # the shell's five materials and its collection: shared by every tank view, built only here
+LEVEL = OWN + "/TankShell"          # the shell's own test level
+SEQ = "Seq_TankShell"
+SM = unreal.MaterialShadingModel
+PARAMS = ("Org", "Box", "Bed", "Wet", "Veil", "Room", "Mist", "Mark", "Lamp0", "Lamp1", "Lamp2", "Lamp3", "Src0", "Src1", "Src2", "Src3", "Col0", "Col1", "Col2", "Col3")
+MATERIALS = {"solid": "M_TankShellSolid", "mirror": "M_TankShellMirror", "line": "M_TankShellLine", "water": "M_TankShellWater", "lamp": "L_TankShellLamp"}
+# Lumen at a tank's size (research_notes/Aquarium views/gaps-and-answers.md, section 3): cells of 4 cm, small things kept. For a still here;
+# a view that goes live gives the same to the service's quality numbers.
+LUMEN = {"r.LumenScene.GlobalSDF.ClipmapExtent": 500, "r.LumenScene.SurfaceCache.MeshCardsMinSize": 2, "r.AOGlobalDistanceField.MinMeshSDFRadius": 4,
+         "r.Lumen.DiffuseIndirect.SurfaceBias": 1}
+
+les = lambda: unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)      # noqa: E731
+
+
+def record(name="tank-shell"):
+    """A view's shells as tank_shell_export.py wrote them. `tank-shell` and `tank-shell-terrarium` are the shell's own; a view's is assets/<view>/tank_shell.json."""
+    own = name.startswith("tank-shell")
+    p = os.path.join(WORK, "..", "assets", "tank-shell" if own else name, (name + ".json") if own else "tank_shell.json")
+    with open(p) as f:
+        return json.load(f)
+
+
+# ---------------------------------------------------------------- materials
+
+def text(v):
+    return ", ".join("%.8g" % x for x in v) if isinstance(v, (tuple, list)) else "%.8g" % v
+
+
+def code(rec, *names):
+    """Shader files joined, with the record's numbers in."""
+    out = []
+    for n in names:
+        with open(os.path.join(PROJECT, "Shaders", n + ".hlsl"), encoding="utf-8") as f:
+            out.append(f.read())
+    s = "\n".join(out).replace("@TS_WAVES@", "\n".join("\t\tW(%.6g, %.6g, %.6g, %.6g, %.6g)" % tuple(w) for w in rec["waves"]))
+    for k, v in (("TS_K", rec["k"]), ("TS_N", rec["n"]), ("TS_GAIN", rec["gain"]), ("TS_RING", rec["ring"]), ("TS_DROPS", int(rec["drops"]))):
+        s = s.replace("@%s@" % k, str(v) if isinstance(v, int) else text(v))
+    if "@" in s:
+        raise ValueError("unfilled token: " + s[s.index("@"):][:40])
+    return s
+
+
+class Shell(Graph):
+    """A graph in the shell's own folder, with one enclosure's numbers as its parameters and the lamps' level from the shell's collection."""
+
+    def __init__(self, name, **props):
+        was, aq_lib.MAT = aq_lib.MAT, OWN                                    # Graph makes its material in aq_lib.MAT: ours, whatever the caller's is
+        try:
+            Graph.__init__(self, name, **props)
+        finally:
+            aq_lib.MAT = was
+
+    def numbers(self):
+        if "numbers" not in self.shared:
+            self.shared["numbers"] = {n: self.vector(n, (0.0, 0.0, 0.0, 0.0)) for n in PARAMS}
+        return self.shared["numbers"]
+
+    def ins(self, **more):
+        """A Custom node's inputs: its own, then Time, Level and the shell's numbers."""
+        level = self.once("CollectionParameter", collection=eal.load_asset(OWN + "/MPC_TankShell"), parameter_name="Lamp")
+        return {**more, "Time": self.once("Time"), "Level": level, **self.numbers()}
+
+    def raw(self, name, body, width):
+        if name not in self.shared:
+            self.shared[name] = self.custom(name, body, {}, width)
+        return self.shared[name]
+
+    def own(self, count):
+        """This instance's own numbers, read where they may be (per vertex) and carried to the pixel."""
+        d = [self.once("PerInstanceCustomData", data_index=i, const_default_value=0.0) for i in range(count)]
+        if count == 1:
+            return self.vertex(d[0])
+        c = self.custom("own", "return float4(A, B, C, D);", dict(zip("ABCD", d)), 4)
+        return self.vertex(c)
+
+
+def collection():
+    """MPC_TankShell: `Lamp`, every lamp's level, 0..1 (the service sets it with the path mpc:TankShell.Lamp)."""
+    m = aq_lib.ensure("MPC_TankShell", OWN, unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
+    have = [str(p.get_editor_property("parameter_name")) for p in m.get_editor_property("scalar_parameters")]
+    if "Lamp" not in have:
+        p = unreal.CollectionScalarParameter()
+        setp(p, parameter_name="Lamp", default_value=1.0)
+        m.set_editor_property("scalar_parameters", list(m.get_editor_property("scalar_parameters")) + [p])
+        save(m)
+    return m
+
+
+def solid(rec):
+    g = Shell("M_TankShellSolid", shading_model=SM.MSM_DEFAULT_LIT, used_with_instanced_static_meshes=True)
+    c = g.custom("solid", code(rec, "tank_shell", "tank_shell_solid"),
+                 g.ins(WP=g.once("WorldPosition"), Cam=g.once("CameraPositionWS"), N=g.once("VertexNormalWS"), Data=g.own(4)), 3, [("Base", 3)])
+    g.to(c, "return", "EMISSIVE_COLOR")
+    g.to(c, "Base", "BASE_COLOR")
+    g.to(g.node("Constant", r=0.85), "", "ROUGHNESS")
+    g.to(g.node("Constant", r=0.2), "", "SPECULAR")
+    return g.done()
+
+
+def mirror(rec):
+    g = Shell("M_TankShellMirror", shading_model=SM.MSM_UNLIT, blend_mode=unreal.BlendMode.BLEND_TRANSLUCENT, two_sided=True, used_with_instanced_static_meshes=True)
+    c = g.custom("mirror", code(rec, "tank_shell", "tank_shell_mirror"),
+                 g.ins(WP=g.once("WorldPosition"), Cam=g.once("CameraPositionWS"), N=g.once("VertexNormalWS"), Kind=g.own(1), Here=g.once("SceneColor")), 3)
+    g.to(c, "", "EMISSIVE_COLOR")
+    g.to(g.node("Constant", r=1.0), "", "OPACITY")
+    return g.done()
+
+
+def line(rec):
+    g = Shell("M_TankShellLine", shading_model=SM.MSM_UNLIT, blend_mode=unreal.BlendMode.BLEND_TRANSLUCENT, two_sided=True, used_with_instanced_static_meshes=True)
+    c = g.custom("line", code(rec, "tank_shell", "tank_shell_line"), g.ins(WP=g.once("WorldPosition"), Along=g.own(1)), 3, [("Alpha", 1)])
+    g.to(c, "return", "EMISSIVE_COLOR")
+    g.to(c, "Alpha", "OPACITY")
+    return g.done()
+
+
+def water(rec):
+    g = Shell("M_TankShellWater", shading_model=SM.MSM_UNLIT, blend_mode=unreal.BlendMode.BLEND_MODULATE, two_sided=True)
+    c = g.custom("water", code(rec, "tank_shell", "tank_shell_water"),
+                 g.ins(WP=g.once("WorldPosition"), Cam=g.once("CameraPositionWS"), Fwd=g.raw("Fwd", "return ResolvedView.ViewForward;", 3),
+                       Depth=g.once("SceneDepth"), Own=g.once("PixelDepth")), 3)
+    g.to(c, "", "EMISSIVE_COLOR")
+    return g.done()
+
+
+def lamp(rec):
+    g = Shell("L_TankShellLamp", material_domain=unreal.MaterialDomain.MD_LIGHT_FUNCTION)
+    c = g.custom("lamp", code(rec, "tank_shell", "tank_shell_lamp"), g.ins(WP=g.once("WorldPosition"), Which=g.vector("Which", (0.0, 1.0, 0.0, 0.0))), 3)
+    g.to(c, "", "EMISSIVE_COLOR")
+    return g.done()
+
+
+def materials(only=()):
+    """only: any of solid mirror line water lamp. Nothing named: all five. The numbers compiled in (the waves, the squash) are the same for every view."""
+    rec = record("tank-shell")
+    collection()
+    make = {"solid": solid, "mirror": mirror, "line": line, "water": water, "lamp": lamp}
+    for n in only:
+        if n not in make:
+            log("FAILED tank shell: no material", n)
+    built = [n for n in make if not only or n in only]
+    for n in built:
+        make[n](rec)
+    log("tank shell: materials built", ", ".join(built))
+
+
+def squash(g, rec, moved=None):
+    """For a view's own material graph `g` (an aq_lib.Graph): the node to wire to WORLD_POSITION_OFFSET, so that the thing is drawn as a
+    real tank shows it under the waterline. `moved`: the material's own offset node, or (node, output); it is added in, and the squash is
+    taken at the moved place, this frame and the last alike (the engine works the last frame out from the same graph)."""
+    tanks = [e["squash"] for e in rec["screens"].values()]
+    a, b = tanks[0], tanks[-1]
+    wp = g.node("WorldPosition", world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
+    if moved is None:
+        moved = g.node("Constant3Vector", constant=unreal.LinearColor(0.0, 0.0, 0.0, 0.0))
+    ins = {"P": wp, "Moved": moved, "TankA": g.vector("TankA", a), "TankB": g.vector("TankB", b)}
+    return g.custom("tank squash", code(rec, "tank_shell_squash"), ins, 3)
+
+
+# ---------------------------------------------------------------- one enclosure
+
+def rot(r):
+    return unreal.Rotator(pitch=r[0], yaw=r[1], roll=r[2])
+
+
+def instanced(st, label, mesh, material, rows, floats, **props):
+    """One actor with one instanced mesh; a row is place, turn, size (three numbers), then `floats` numbers of its own."""
+    a = st.actor(unreal.Actor, label)
+    root = st.sub.k2_gather_subobject_data_for_instance(a)[0]
+    h, why = st.sub.add_new_subobject(unreal.AddNewSubobjectParams(parent_handle=root, new_class=unreal.InstancedStaticMeshComponent))
+    c = unreal.SubobjectDataBlueprintFunctionLibrary.get_object(st.sub.k2_find_subobject_data_from_handle(h))
+    setp(c, **{"static_mesh": eal.load_asset(mesh), "mobility": unreal.ComponentMobility.STATIC, **props})
+    c.set_material(0, material)
+    c.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+    c.set_num_custom_data_floats(floats)
+    c.add_instances([unreal.Transform(unreal.Vector(*r[:3]), rot(r[3:6]), unreal.Vector(*r[6:9])) for r in rows], False, True)
+    for i, r in enumerate(rows):
+        for k in range(floats):
+            c.set_custom_data_value(i, k, r[9 + k], False)
+    return c
+
+
+def shell(rec, screen, st=None, standins=False):
+    """One enclosure of the record into the open level, behind that TV (a screen that stands in for a TV gets that TV's). The caller has its
+    own level open; nothing is saved here. standins: the grey blocks too, for a picture of the shell alone. Gives back what it made:
+    {"solids", "mirrors", "lines", "water", "lights", "squash", "materials"}."""
+    screen = rec.get("stands_in", {}).get(screen, screen)
+    e = rec["screens"][screen]
+    st = st or aq_level.Stage()
+    folder, tag = ROOT + "/" + rec["folder"], screen.split("-")[0].capitalize()
+    for n in MATERIALS.values():
+        if not eal.does_asset_exist(OWN + "/" + n):
+            raise RuntimeError("the shell's material %s is not built: aq_tank_shell.materials() first" % n)
+    inst = {k: aq_lib.instance("MI_%s%s_%s" % (rec["folder"], k.capitalize(), tag), eal.load_asset(OWN + "/" + n), vectors=e["params"], path=folder + "/Shell")
+            for k, n in MATERIALS.items() if k != "lamp"}
+    name = "tank %s " % tag.lower()
+    made = {"materials": inst, "squash": e["squash"], "lights": []}
+    lit = dict(cast_shadow=True, affect_dynamic_indirect_lighting=True, affect_distance_field_lighting=True)
+    solids = e["solids"] + (e["standins"] if standins else [])
+    made["solids"] = [instanced(st, name + "solids", "/Engine/BasicShapes/Cube", inst["solid"], solids, 4, **lit)]
+    if e["rounds"]:
+        made["solids"].append(instanced(st, name + "rounds", "/Engine/BasicShapes/Cylinder", inst["solid"], e["rounds"], 4, **lit))
+    flat = dict(cast_shadow=False, affect_dynamic_indirect_lighting=False, affect_distance_field_lighting=False)
+    made["mirrors"] = instanced(st, name + "mirrors", "/Engine/BasicShapes/Plane", inst["mirror"], e["mirrors"], 1, translucency_sort_priority=0, **flat)
+    made["lines"] = instanced(st, name + "waterline", "/Engine/BasicShapes/Plane", inst["line"], e["lines"], 1, translucency_sort_priority=2, **flat)
+    made["water"] = instanced(st, name + "water", "/Engine/BasicShapes/Plane", inst["water"], [e["sheet"]], 0, translucency_sort_priority=1, **flat)
+    parent = eal.load_asset(OWN + "/" + MATERIALS["lamp"])
+    for i, l in enumerate(e["lights"]):
+        fn = aq_lib.instance("LI_%sLamp_%s_%d" % (rec["folder"], tag, i), parent, vectors={**e["params"], "Which": l["which"]}, path=folder + "/Shell")
+        a = st.actor(unreal.RectLight, name + l["label"], l["loc"], l["rot"])
+        c = a.get_component_by_class(unreal.RectLightComponent)
+        setp(c, mobility=unreal.ComponentMobility.MOVABLE, intensity_units=unreal.LightUnits.CANDELAS, intensity=float(l["candela"]),
+             source_width=float(l["width"]), source_height=float(l["height"]), barn_door_angle=88.0, barn_door_length=1.0,
+             attenuation_radius=float(l["radius"]), cast_shadows=bool(l["shadows"]), light_function_material=fn,
+             light_function_scale=unreal.Vector(1, 1, 1), light_function_fade_distance=1e7, volumetric_scattering_intensity=0.0)
+        c.set_light_color(unreal.LinearColor(*l["colour"], 1), False)
+        made["lights"].append(c)
+    log("tank shell:", rec["name"], screen, "built:", len(solids), "cubes,", len(e["rounds"]), "cylinders,", len(e["mirrors"]), "mirrors,",
+        len(e["lines"]), "line strips,", len(e["lights"]), "lights")
+    return made
+
+
+# ---------------------------------------------------------------- the shell's own level, and a picture of it
+
+def bring(only=()):
+    """Nothing to bring: the shell is the engine's own cube, cylinder and plane, and it has no textures."""
+    for m in ("Cube", "Cylinder", "Plane"):
+        if not eal.does_asset_exist("/Engine/BasicShapes/" + m):
+            log("FAILED tank shell: the engine has no /Engine/BasicShapes/" + m)
+    log("tank shell: nothing to import")
+
+
+def is_open():
+    return unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world().get_path_name()
+
+
+def enter():
+    """Remember which level was open, for leave()."""
+    if not is_open().startswith(LEVEL + "."):
+        unreal._aq_tank_shell_before = is_open()
+
+
+def level(screen="south-screen", which="tank-shell"):
+    """The shell alone: both enclosures of the record `which` (tank-shell, or tank-shell-terrarium) with their grey stand-ins, and that TV's camera."""
+    rec = record(which)                                          # before anything is opened or cleared: a wrong name changes nothing
+    cam = rec["cameras"][screen]
+    enter()
+    if eal.does_asset_exist(LEVEL):
+        les().load_level(LEVEL)
+    else:
+        les().new_level(LEVEL)
+    now = is_open()
+    if not now.startswith(LEVEL + "."):                          # or all of this would land in, and be saved over, whatever is open
+        raise RuntimeError("the tank shell's level did not open; %s is open" % now)
+    st = aq_level.Stage()
+    st.acts.destroy_actors([a for a in st.acts.get_all_level_actors() if not isinstance(a, unreal.WorldSettings)])
+    for sc in rec["screens"]:
+        shell(rec, sc, st, standins=True)
+    aq_level.post(st)
+    aq_level.camera(st, cam)
+    if not les().save_current_level():
+        log("FAILED to save the tank shell's level")
+    log("tank shell: level built for", screen, "from", which, "with", len(st.acts.get_all_level_actors()), "actors")
+
+
+def live(need=None, screen="south-screen"):
+    """The shell has no animals; its level as the service would open it is the level itself."""
+    level(screen)
+    log("tank shell: live ready")
+
+
+def leave():
+    """The level that was open before, or the reef's (what the shared session is left on), loaded and never saved."""
+    if is_open().startswith(LEVEL + "."):
+        before = getattr(unreal, "_aq_tank_shell_before", "")
+        les().load_level(aq_level.LEVEL if eal.does_asset_exist(aq_level.LEVEL) or before.startswith(aq_level.LEVEL + ".") else "/Engine/Maps/Entry")
+    unreal._aq_tank_shell = None
+    unreal.SystemLibrary.collect_garbage()
+    log("tank shell: left; open now:", is_open())
+
+
+def still(out_dir, width=1280, height=720, warmup=60, percent=67, quality="laptop", cvars=None):
+    """One picture of the shell's level through the camera in it (as aq_bigtank.still); returns at once, done.txt says when."""
+    if not is_open().startswith(LEVEL + "."):
+        enter()
+        les().load_level(LEVEL)
+    if eal.does_asset_exist(OWN + "/" + SEQ):
+        eal.delete_asset(OWN + "/" + SEQ)
+    seq = tools.create_asset(SEQ, OWN, unreal.LevelSequence, unreal.LevelSequenceFactoryNew())
+    seq.set_display_rate(unreal.FrameRate(60, 1))
+    seq.set_playback_start(0)
+    seq.set_playback_end(1)
+    cam = next(a for a in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors() if isinstance(a, unreal.CineCameraActor))
+    b = seq.add_spawnable_from_instance(cam)
+    cut = seq.add_track(unreal.MovieSceneCameraCutTrack).add_section()
+    cut.set_range(-600, 1)
+    cut.set_camera_binding_id(unreal.MovieSceneSequenceExtensions.get_portable_binding_id(seq, seq, b))
+    eal.save_loaded_asset(seq)
+    sub = unreal.get_editor_subsystem(unreal.MoviePipelineQueueSubsystem)
+    q = sub.get_queue()
+    for j in list(q.get_jobs()):
+        q.delete_job(j)
+    job = q.allocate_new_job(unreal.MoviePipelineExecutorJob)
+    setp(job, map=unreal.SoftObjectPath(LEVEL + ".TankShell"), sequence=unreal.SoftObjectPath("%s/%s.%s" % (OWN, SEQ, SEQ)), job_name="tank shell")
+    cfg = job.get_configuration()
+    setp(cfg.find_or_add_setting_by_class(unreal.MoviePipelineOutputSetting), output_directory=unreal.DirectoryPath(out_dir),
+         output_resolution=unreal.IntPoint(width, height), file_name_format="{frame_number}", use_custom_frame_rate=True,
+         output_frame_rate=unreal.FrameRate(60, 1), use_custom_playback_range=True, custom_start_frame=0, custom_end_frame=1)
+    cfg.find_or_add_setting_by_class(unreal.MoviePipelineDeferredPassBase)
+    cfg.find_or_add_setting_by_class(unreal.MoviePipelineImageSequenceOutput_PNG)
+    setp(cfg.find_or_add_setting_by_class(unreal.MoviePipelineAntiAliasingSetting), spatial_sample_count=1, temporal_sample_count=1,
+         override_anti_aliasing=False, engine_warm_up_count=warmup, render_warm_up_count=warmup, use_camera_cut_for_warm_up=False)
+    cv = cfg.find_or_add_setting_by_class(unreal.MoviePipelineConsoleVariableSetting)
+    for k, v in {**QUALITY[quality], "r.ScreenPercentage": percent, **LUMEN, **(cvars or {})}.items():
+        cv.add_or_update_console_variable(k, float(v))
+
+    def finished(executor, success):
+        with open(os.path.join(out_dir, "done.txt"), "w") as f:
+            f.write("ok" if success else "failed")
+        log("RENDER_DONE", success)
+
+    ex = unreal.MoviePipelinePIEExecutor()
+    ex.on_executor_finished_delegate.add_callable_unique(finished)
+    unreal._aq_tank_shell = (ex, finished)                       # alive past this script
+    sub.render_queue_with_executor_instance(ex)
+    log("RENDER_STARTED")

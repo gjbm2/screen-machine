@@ -150,9 +150,11 @@ def solids(e: dict, wl: float, animals: bool = True) -> list[dict]:
            _quad((l1, low, -B), (r1 - l1, 0, 0), (0, C - low, 0)), _quad((l1 - .5, C, 0), (r1 - l1 + 1, 0, 0), (0, 0, -B))]
     if e is SOUTH:
         out += [
-            # the basking log: from the bank on the right down into the pool, side-on to the glass, a gentle ramp through the waterline
-            _cap(at(0.62, 0.20, 0.46), at(-0.42, -0.17, 0.60), 0.095), _cap(at(0.62, 0.20, 0.46), at(0.80, 0.23, 0.30), 0.085),
-            _cap(at(0.30, 0.13, 0.50), at(0.20, 0.42, 0.66), 0.035),                                   # a broken limb standing up from it
+            # the basking log: from the bank on the right down into the pool, side-on to the glass, a gentle ramp through the waterline.
+            # 28 cm thick (Run 2: it was 19; a grown turtle is 27 cm wide and its feet could not hold a thinner one), its low end sunk 14 cm
+            # so that a floating turtle comes over it
+            _cap(at(0.62, 0.16, 0.46), at(-0.62, -0.29, 0.63), 0.14), _cap(at(0.62, 0.16, 0.46), at(0.80, 0.20, 0.30), 0.125),
+            _cap(at(0.36, 0.10, 0.60), at(0.26, 0.46, 0.76), 0.035),                                   # a broken limb standing up from its far side
             # the boa's branch: level, from the far wall's corner across the cove
             _cap(at(-1.12, 0.36, 1.12), at(0.22, 0.33, 0.62), 0.036), _cap(at(-0.50, 0.35, 0.88), at(-0.74, 0.62, 0.70), 0.022),
             _cap(at(-0.05, 0.34, 0.72), at(0.30, 0.66, 1.30), 0.030),
@@ -169,8 +171,8 @@ def solids(e: dict, wl: float, animals: bool = True) -> list[dict]:
         out += _plant(at(0.10, 0.80, 1.42), 0.30, 7, 19) + _vines(at(-0.45, 0.0, 1.38), 0.9, 5, C - wl, 41)
         if animals:
             out += _coil(at(-0.36, 0.36 + 0.036, 0.845), (1.34, -0.03, 0.50), 0.14, 0.032)
-            out += _turtle(at(0.44, 0.275, 0.48), yaw=0.15, pitch=0.30)                                 # basking, up on the log
-            out += _turtle(at(-0.10, 0.045, 0.555), yaw=0.13, pitch=0.42)                               # half out, on the ramp
+            out += _turtle(at(0.44, 0.315, 0.485), yaw=0.15, pitch=0.30)                                 # basking, up on the log
+            out += _turtle(at(-0.22, 0.05, 0.575), yaw=0.13, pitch=0.42)                               # half out, on the ramp
             out += _turtle(at(-0.62, -0.11, 0.62), yaw=2.6, pitch=0.25, size=0.30)                      # in the cove, coming up for air
             out += _fish(at(-0.42, -0.14, 0.40), 12, (0.26, 0.06, 0.14), 0.05, 35)                      # tetras (the owner's line has none here)
     else:
@@ -359,12 +361,17 @@ def panes(strength: float, lift: float) -> dict[str, dict]:
     return out
 
 
-def window(e: dict, pane: dict, size: tuple[int, int], animals: bool) -> tuple[np.ndarray, dict]:
-    """(the grey picture through one pane, each kind's share of it)."""
+def window(e: dict, pane: dict, size: tuple[int, int], animals: bool, keep: dict | None = None, extra=()) -> tuple[np.ndarray, dict]:
+    """(the grey picture through one pane, each kind's share of it). `extra`: more solids (terrarium_motion's still animals). `keep`: a dict
+    that is given what a film needs to draw a moving thing into this still picture, each H x W: `kind`, `depth` (metres behind the glass of what
+    is seen; for the water's surface, of the surface), `under` (seen through the glass below the waterline), and for the surface seen from above
+    `mirror` (its share of mirror), `seen` (the grey in the mirror), `down` (the grey through the water), `su`, `sd` (where on the surface)."""
     W, H = size
     w, h, eye = pane["width"], pane["height"], pane["eye"]
     wl = -h / 2 + WATER_SHARE * h
     room = Room(e, wl, animals)
+    room.solids += list(extra)
+    K = {k: np.zeros(W * H) for k in ("depth", "mirror", "seen", "down", "su", "sd")}
     gx, gy = np.meshgrid(((np.arange(W) + .5) / W - .5) * w, (.5 - (np.arange(H) + .5) / H) * h)
     o = np.stack([gx.ravel(), gy.ravel(), np.full(W * H, RETURN)], 1)
     d = o - eye
@@ -403,6 +410,7 @@ def window(e: dict, pane: dict, size: tuple[int, int], animals: bool) -> tuple[n
         i = np.flatnonzero(below)
         col, c, t = through_water(i, g[i], bend(d[i].copy(), 2))
         img[live[i]] = col
+        K["depth"][live[i]] = -t * bend(d[i].copy(), 2)[:, 2]
         k = np.where(c == WALL, WATER, c)                             # water to the far wall: open water
         kind[live[i]] = k
         far[live[i]] = t > 0.5
@@ -427,8 +435,11 @@ def window(e: dict, pane: dict, size: tuple[int, int], animals: bool) -> tuple[n
             ripple = 1 + 0.10 * np.sin(p[j][:, 0] * 46 + 5 * np.sin(p[j][:, 2] * 23)) * np.sin(p[j][:, 2] * 61)
             down, _, _ = through_water(j, p[j] - (0, 1e-4, 0), bend(way.copy(), 1))
             col[j] = mirror * seen * ripple + (1 - mirror) * down
+            for name, val in (("mirror", mirror), ("seen", seen * ripple), ("down", down), ("su", p[j][:, 0]), ("sd", -p[j][:, 2])):
+                K[name][live[i][j]] = val
         img[live[i]] = col
         kind[live[i]] = c
+        K["depth"][live[i]] = -p[:, 2]
     img = img.reshape(H, W)
     kind2 = kind.reshape(H, W)
     # the line the water draws on the glass: bright above, dark below
@@ -441,6 +452,8 @@ def window(e: dict, pane: dict, size: tuple[int, int], animals: bool) -> tuple[n
         on = cols[min(row + 2, H - 1)] & (kind2[row] != RIM)
         img[row - 1, on] = np.minimum(img[row - 1, on] + 0.22, 1)
         img[row, on] *= 0.45
+    if keep is not None:
+        keep.update({k: v.reshape(H, W) for k, v in K.items()}, kind=kind2.copy(), under=under.reshape(H, W).copy(), waterline=wl)
     n = float(W * H)
     wetm = under
     share = {

@@ -18,15 +18,14 @@ from __future__ import annotations
 
 import argparse
 import json
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 
-from aquarium.service import views
+from aquarium.service.world.tank_shell import N_WATER, SCREENS, Lamp, Shell, panes, place, terrarium     # noqa: F401  (the settings live there since Run 2)
+from aquarium.service.world.tank_shell import bed as _bed
 
-N_WATER = 1.333
-SCREENS = ("south-screen", "north-screen")              # the left TV, the right TV
 WALL, STAND, RIM, EDGE, LAMP, AIR, SURFACE, END, BACK, SUBSTRATE, INSIDE, LINE = range(12)
 NAMES = ["the room's wall", "the stand", "rim", "glass edges and seams", "lamp", "air strip above the water", "the water's surface",
          "end walls", "back wall through water", "substrate", "the view's own things", "waterline"]
@@ -35,83 +34,8 @@ GROUPS = {"water": (BACK, SURFACE, INSIDE, LINE, AIR), "rim": (RIM, EDGE), "lamp
           "outside the tank": (WALL, STAND)}
 
 
-@dataclass(frozen=True)
-class Lamp:
-    kind: str = "bar"                   # bar: on brackets across the rim. pendant: hung on wires. hood: hidden in a closed lid. dome: a reptile lamp hung inside
-    x: float = 0.0                      # its middle, from the tank's middle
-    z: float | None = None              # behind the inside of the front glass (a negative number); None: half way back
-    above: float = 0.12                 # its underside above the water
-    length: float | None = None         # along the tank; None: 0.8 of the inside width
-    width: float = 0.12
-    colour: tuple = (1.0, 1.0, 1.0)
-    power: float = 1.0
-
-
-@dataclass(frozen=True)
-class Shell:
-    """What a view gives the shell. Lengths in metres."""
-    width: float = 1.536                # the inside, side to side
-    height: float = 0.708               # the inside, floor to the top of the glass
-    depth: float = 0.55                 # the inside, front to back
-    glass: float = 0.012                # thickness of every pane
-    rim: str = "none"                   # none: rimless, the glass's own edge. trim: a black frame top and bottom. brace: glass strips inside the top
-    rim_top: float = 0.035
-    rim_bottom: float = 0.030
-    water: float = 0.683                # the level above the inside floor
-    ruffle: float = 0.035               # the surface's slope, radians: 0 is a perfect mirror
-    stain: float = 0.008                # the mineral band on the glass above the waterline
-    meniscus: float = 0.003             # the bright line where the water climbs the glass
-    lamps: tuple = (Lamp(),)
-    back: str = "painted"               # glass (the room's wall shows through) | black | painted | lit | mirror
-    ends: tuple = ("glass", "glass")    # left, right: glass is a mirror from inside, as in a real tank; or black | painted | lit | mirror
-    paint: tuple = (0.17, 0.21, 0.26)   # of a painted wall
-    substrate: tuple = (0.04, 0.09)     # its depth at the front glass and at the back; (0, 0) is a bare floor
-    sill: float = 0.04                  # the stand's top above the bottom edge of the TV's pane
-    set_back: float = 0.03              # the front glass behind the TV's plane
-    offset: float = 0.0                 # the tank's middle to the right of the pane's middle
-    wall_gap: float = 0.08              # from the back glass to the room's wall
-    wall: float = 0.60                  # how light the room's wall is, 0 to 1
-    room: float = 0.035                 # the room's own light on everything, beside the lamp's
-    mist: tuple | None = None           # the terrarium: a pipe under the ceiling with a nozzle at (x, z)
-
-    @classmethod
-    def outside(cls, width: float, height: float, depth: float, glass: float = 0.012, **kw) -> "Shell":
-        """A tank given by its outside, as a shop lists it. The water stands 25 mm under the top unless said."""
-        kw.setdefault("water", height - glass - 0.025)
-        return cls(width=width - 2 * glass, height=height - glass, depth=depth - 2 * glass, glass=glass, **kw)
-
-
-def terrarium(**kw) -> Shell:
-    """The terrarium's variant: an enclosure bigger than the pane, plain walls, a pool over the bottom third, air above it, a lamp rim and a mist nozzle."""
-    base = dict(width=2.0, height=1.30, depth=0.80, glass=0.015, rim="none", water=0.36, ruffle=0.02, ends=("painted", "painted"), back="painted",
-                substrate=(0.03, 0.30), sill=-0.06, set_back=0.0, wall_gap=0.3, lamps=(Lamp(kind="dome", x=0.35, z=-0.35, above=0.62, power=0.9),
-                                                                                      Lamp(kind="dome", x=-0.45, z=-0.5, above=0.70, power=0.5)),
-                mist=(-0.1, -0.25))
-    base.update(kw)
-    return Shell(**base)
-
-
-def panes(strength: float = 0.5) -> dict[str, dict]:
-    """Each TV at life size: its glass (``ll``, ``lr``, ``ul``) and the eye that looks through it, in the wall's frame (z = 0 is the TV's plane).
-
-    All of it from ``views.windows()``: the room's own viewpoint gives the eye's distance and height, and ``strength`` says how far the eye stands
-    from the TV's own middle towards that viewpoint sideways (0.5 is what the aquarium uses; 0 is straight in front of each TV)."""
-    room, own = views.windows(scale=1.0, strength=1.0), views.windows(scale=1.0, strength=strength)
-    out = {}
-    for s in SCREENS:
-        w = {k: np.array(v, float) for k, v in own[s].items()}
-        w["eye"] = np.array([w["eye"][0], room[s]["eye"][1], room[s]["eye"][2]])
-        out[s] = w
-    return out
-
-
-def place(s: Shell, pane: dict) -> np.ndarray:
-    """Where the shell's origin stands in the wall's frame, behind this pane."""
-    return np.array([(pane["ll"][0] + pane["lr"][0]) / 2 + s.offset, pane["ll"][1] + s.sill + s.glass, -(s.set_back + s.glass)])
-
-
 def _sub(s: Shell, z):
-    return s.substrate[0] + (s.substrate[1] - s.substrate[0]) * np.clip(-z / s.depth, 0, 1)
+    return _bed(s, z)
 
 
 def _lamp_box(s: Shell, lamp: Lamp):
@@ -502,7 +426,7 @@ def main():
         ims = [one(k, text, replace(s, **kw), room, SCREENS[0]) for k, (text, kw) in CHOICES.items()]
         sheet([ims[i:i + 2] for i in range(0, len(ims), 2)], out / "choices.jpg")
     if not only or "terrarium" in only:
-        s = terrarium()
+        s = terrarium(drip=0.0)
         low = replace(s, sill=-0.30, height=1.50)                                     # the same enclosure standing 24 cm lower behind the pane
         sheet([[one("terrarium", "terrarium: 2.0 m inside, waterline a third up", s, room, sc) for sc in SCREENS],
                [one("terrarium-low", "terrarium: the same, waterline 7 cm up", low, room, sc) for sc in SCREENS]], out / "terrarium.jpg")

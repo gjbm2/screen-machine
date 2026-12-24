@@ -241,8 +241,10 @@ def build(screen: str, tank: dict) -> tuple[list[dict], list[dict], tuple[float,
     return things, [p for item in lay["fish"] for p in place(item)], (front, back)
 
 
-def look(screen: str, pane: dict, tank: dict, width: int = 800, eye: str = "room", with_fish: bool = True) -> tuple[np.ndarray, dict[str, float]]:
-    """(the grey picture through this TV, each kind's share of it)."""
+def look(screen: str, pane: dict, tank: dict, width: int = 800, eye: str = "room", with_fish: bool = True, full: bool = False):
+    """(the grey picture through this TV, each kind's share of it). With `full`, a third value for whoever draws a moving animal into the
+    picture (goldfish_motion.py): {"t": how far along its sight line each point of the picture meets something in the water, as a multiple of
+    the eye-to-glass stretch of that line (inf outside the water), "kind": the index in KINDS of what is seen there}."""
     n = width, round(width * views.ASPECT)
     x, y = (a.ravel() for a in np.meshgrid(((np.arange(n[0]) + .5) / n[0] - .5) * pane["width"], (.5 - (np.arange(n[1]) + .5) / n[1]) * pane["height"]))
     e = pane["eye"] - pane["mid"]
@@ -337,6 +339,10 @@ def look(screen: str, pane: dict, tank: dict, width: int = 800, eye: str = "room
     shares = dict(zip(KINDS, share))
     shares["surface"] += line.mean()                                 # the waterline counts as surface, not as glass
     shares["rim"] -= line.mean()
+    if full:
+        t = np.full(len(x), np.inf)
+        t[wet] = best
+        return np.clip(img, 0, 1).reshape(n[1], n[0], 3), shares, {"t": t.reshape(n[1], n[0]), "kind": kind.reshape(n[1], n[0])}
     return np.clip(img, 0, 1).reshape(n[1], n[0], 3), shares
 
 

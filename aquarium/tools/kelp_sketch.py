@@ -12,11 +12,12 @@ is a little above the windows, so its light and the canopy show along the top of
 
 Rays against capsules (plants), spheres (boulders, holdfasts) and three planes (ledge top, ledge face, surface); the water by distance. Prints, for each
 window, the share of the picture that is floor and rock, open water, water surface, kelp (near, middle, far) and window edge. The layout's numbers
-are the constants below, until the scene has a file of its own.
+are the scene's own file's (aquarium/scene/kelp.json, `water` and `set`).
 """
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 
 import numpy as np
@@ -29,34 +30,25 @@ SCREENS = ("south-screen", "north-screen")       # the left TV, the right TV
 EYE_BACK = None            # metres from the glass; None: where the room's own viewpoint is
 EYE_DROP = None            # metres below the pane's middle; None: the room's
 
+# The layout's numbers are the scene's own file (aquarium/scene/kelp.json: `water` and `set`, each with where it comes from). Change them there.
+SCENE = json.loads((Path(__file__).resolve().parents[1] / "scene" / "kelp.json").read_text())
+_W, _S = SCENE["water"], SCENE["set"]
+
 # The water
-SURFACE = 2.0              # y of the sea surface: 2.0 m above the TVs' middle
-DEEP = -4.6                # y of the forest's bed: 6.6 m of water over it
-SIGHT = 12.0               # metres at which a dark thing has 2% of its contrast left
-SEEN = 0.08                # contrast below which a thing counts as open water
-SURFACE_SEEN = 14.0        # metres from the eye within which the surface counts as seen
+SURFACE = float(_W["surface"])            # y of the sea surface
+DEEP = float(_W["bed"])                   # y of the forest's bed
+SIGHT = float(_W["sight"])                # metres at which a dark thing has 2% of its contrast left
+SEEN = float(_W["seen"])                  # contrast below which a thing counts as open water
+SURFACE_SEEN = float(_W["surface_seen"])  # metres from the eye within which the surface counts as seen
 
 # The ledge the house stands on: its top is y = LEDGE_Y + LEDGE_RISE * d at d metres behind the glass; it lies right of x = EDGE_X - EDGE_RUN * d
-LEDGE_Y, LEDGE_RISE = -0.95, 0.035
-EDGE_X, EDGE_RUN = 0.2, 0.55
+LEDGE_Y, LEDGE_RISE = float(_S["ledge"]["top"]), float(_S["ledge"]["rise"])
+EDGE_X, EDGE_RUN = float(_S["ledge"]["edge_x"]), float(_S["ledge"]["edge_run"])
 
-# Tall plants on the forest's bed: (x, metres behind the glass, radius of the column of blades, lean of its top to the right)
-TALL = [
-    (-4.05, 1.7, 0.40, 0.45),         # the near column, as in the film: fills the left third of the left TV
-    (-3.7, 4.0, 0.34, 0.5), (-4.2, 6.0, 0.36, 0.6), (-6.6, 5.0, 0.38, 0.6), (-5.7, 7.5, 0.38, 0.7), (-7.5, 9.0, 0.40, 0.8), (-6.0, 9.2, 0.40, 0.8),
-    (-9.1, 10.5, 0.42, 0.8), (-7.2, 10.8, 0.40, 0.8), (-10.6, 8.0, 0.42, 0.7), (-11.4, 11.6, 0.44, 0.8),
-]
-# Young plants on the ledge: (x, behind the glass, radius, lean)
-YOUNG = [
-    (1.75, 3.3, 0.22, 0.35), (4.3, 3.8, 0.24, 0.4), (3.1, 5.6, 0.24, 0.45), (6.2, 5.2, 0.26, 0.45), (2.3, 7.6, 0.26, 0.5), (5.0, 7.9, 0.28, 0.5),
-    (8.2, 7.0, 0.28, 0.5), (7.0, 9.6, 0.30, 0.55), (3.6, 10.4, 0.30, 0.55), (10.4, 9.8, 0.32, 0.55),
-    (-1.75, 4.4, 0.20, 0.4), (-2.4, 7.2, 0.22, 0.5), (-1.6, 9.6, 0.24, 0.5), (-3.4, 11.0, 0.26, 0.5),
-    (0.1, 5.0, 0.24, 0.4), (-0.4, 8.5, 0.26, 0.5),                      # behind the wall between the TVs: an animal passes them unseen
-]
-FROND = (3.42, 1.2, 0.17, -0.25)      # the one frond close to the glass: the right TV's right edge, leaning in
-# Boulders on the ledge: (x, behind the glass, radius, how much of the radius is buried)
-BOULDERS = [(2.9, 2.7, 0.48, 0.5), (3.9, 3.2, 0.36, 0.45), (5.6, 4.6, 0.65, 0.5), (1.9, 5.0, 0.42, 0.5), (4.0, 6.8, 0.75, 0.5), (7.6, 8.2, 0.9, 0.5),
-            (-1.9, 3.4, 0.45, 0.45), (-2.7, 5.6, 0.6, 0.5), (-3.6, 8.6, 0.8, 0.5), (0.4, 3.6, 0.5, 0.5)]
+TALL = [tuple(p) for p in _S["tall"]]            # tall plants on the forest's bed: (x, metres behind the glass, radius of the column of blades, lean of its top to the right)
+YOUNG = [tuple(p) for p in _S["young"]]          # young plants on the ledge
+FROND = tuple(_S["frond"])                       # the one frond close to the glass
+BOULDERS = [tuple(p) for p in _S["boulders"]]    # boulders on the ledge: (x, behind the glass, radius, how much of the radius is buried)
 
 FLOOR, WATER, TOP, NEAR, MID, FAR, EDGE = "floor and rock", "open water", "water surface", "kelp within 2.5 m", "kelp 2.5 to 6 m", "kelp beyond 6 m", "window edge"
 KINDS = (WATER, TOP, FLOOR, NEAR, MID, FAR, EDGE)

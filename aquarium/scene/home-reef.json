@@ -1,0 +1,387 @@
+{
+  "_about": "home-reef: two living-room reef tanks, one behind each TV, at life size. Every number that shapes what a viewer sees is here, with where it came from in the '_src' beside it ('film' = 'Clowns in a nem for 1 hour', Chase Hancock, https://www.youtube.com/watch?v=sGgxDd_w-ZM; 'note' = aquarium/handover/home-reef.md; 'motion' = the motion stage's model, aquarium/tools/home_reef_motion.py and wip/home-reef/motion.md; 'keeper' = wip/home-reef/keeper.md; 'count' = tuned on aquarium/tools/home_reef_encounters.py, wip/home-reef/world.md; 'memory' = the builder's, unchecked). Read by aquarium/service/world/home_reef.py, aquarium/tools/home_reef_sketch.py, home_reef_encounters.py and home_reef_film.py. Lengths in metres, times in seconds. A tank's frame is the tank shell's (aquarium/service/world/tank_shell.py): the origin is the middle of the inside of the front glass on the inside floor, x to the viewer's right, y up, the water at z < 0. Nothing here says where a TV or a viewer is: 'screen' only says which TV a tank stands behind.",
+
+  "physics": {
+    "tick_hz": 60,
+    "substeps": 2,
+    "squash": 1.36,
+    "wall_stiff": 40.0,
+    "skin": 0.004,
+    "_src": {
+      "tick_hz": "the service's tick (docs/AQUARIUM.md)",
+      "substeps": "motion: the model was built and judged at 120 steps a second; two to a tick keeps it. A clownfish beats up to 5.4 times a second",
+      "squash": "research_notes/Aquarium views/gaps-and-answers.md section 2: water behind flat glass looks this much shallower. The world works in true places; only pictures squash",
+      "wall_stiff": "motion: radians a second, how stiff glass, rock and sand are to a body's piece (a springy wall, critically damped)",
+      "skin": "the water kept between two animals' skins when they press on each other"
+    }
+  },
+
+  "tanks": [
+    {
+      "name": "anemone tank",
+      "screen": 0,
+      "outside": [1.50, 0.74, 0.60],
+      "glass": 0.012,
+      "sill": 0.03,
+      "set_back": 0.0,
+      "water_below_rim": 0.03,
+      "substrate": [0.05, 0.13],
+      "lamp": 1.0,
+      "_src": {
+        "outside": "note section 5: about 72 % of the TV's picture; the owner's open choice (section 7)",
+        "set_back": "the layout was composed with the front glass in the TV's plane; the tank shell's own default is 0.03",
+        "substrate": "note section 5: sand 5 cm at the glass rising to 13 cm at the back, so the floor shows from a low eye",
+        "screen": "note section 7: the anemone tank on the left TV; the owner's open choice (the sketch's --swap shows the other)"
+      },
+      "flow": {
+        "drift": [0.022, 0.003, 0.006],
+        "eddies": 5,
+        "eddy_size": [0.16, 0.5],
+        "eddy_speed": [0.010, 0.022],
+        "eddy_period": [2.5, 7.0],
+        "gust": 0.30,
+        "gust_every": [20, 40],
+        "gust_first": [6, 26],
+        "gust_shape": [0.6, 1.4, 0.8],
+        "gust_from": -1,
+        "gust_spread": [0.12, 0.05, 0.3],
+        "gust_cross": 1.5,
+        "shiver": 0.30,
+        "_src": {
+          "drift": "motion: the return pump's slow circulation, left to right",
+          "eddies": "motion: slow eddies 16 to 50 cm across, 1 to 2 cm/s, turning over in 2.5 to 7 s",
+          "gust": "motion: metres a second above the crown, tuned until the crown combs flat as in the film (45:00 to 45:03)",
+          "gust_every": "film: three gusts in the 100 s looked at; note section 3: every 20 to 40 s",
+          "gust_shape": "film 45:00: 0.6 s to go over, 1.4 s lying, 0.8 s to stand up",
+          "gust_from": "film: the return pipe is at the left of the picture; -1 is the tank's left end",
+          "gust_spread": "motion: how far a gust's direction strays, down, up, and front to back",
+          "gust_cross": "motion: metres a second, how fast a gust's front crosses the tank",
+          "shiver": "motion: the small quick eddies in the jet, as a share of its speed"
+        }
+      },
+      "solids": [
+        {"shape": "e", "kind": "rock", "at": [-0.36, 0.14, -0.38], "r": [0.30, 0.19, 0.17], "is": "the left island's base"},
+        {"shape": "e", "kind": "rock", "at": [-0.22, 0.20, -0.19], "r": [0.17, 0.13, 0.11], "is": "the shoulder the anemone sits on, in the front third (keeper)"},
+        {"shape": "e", "kind": "rock", "at": [-0.54, 0.33, -0.46], "r": [0.15, 0.18, 0.11], "is": "the peak behind"},
+        {"shape": "e", "kind": "rock", "at": [-0.60, 0.11, -0.20], "r": [0.11, 0.09, 0.10], "is": "a boulder at the left front"},
+        {"shape": "e", "kind": "rock", "at": [0.44, 0.14, -0.42], "r": [0.23, 0.17, 0.14], "is": "the right island, lower and further back"},
+        {"shape": "e", "kind": "rock", "at": [0.56, 0.29, -0.48], "r": [0.12, 0.14, 0.09], "is": "its peak"},
+        {"shape": "e", "kind": "rock", "at": [0.16, 0.07, -0.14], "r": [0.10, 0.05, 0.07], "is": "a low stone in the gap"},
+        {"shape": "e", "kind": "coral", "at": [0.36, 0.33, -0.40], "r": [0.08, 0.07, 0.07], "is": "a torch coral head"},
+        {"shape": "e", "kind": "coral", "at": [0.52, 0.45, -0.47], "r": [0.07, 0.06, 0.06], "is": "a hammer coral head"},
+        {"shape": "e", "kind": "coral", "at": [-0.54, 0.52, -0.45], "r": [0.08, 0.035, 0.06], "is": "a patch of polyps on the left peak"}
+      ],
+      "solids_src": "note section 5 (the sketch's layout, Run 1); the anemone's shoulder moved from (-0.14, -0.24) to (-0.22, -0.19): keeper, 'in the front third, 15 to 25 cm behind the glass, near the eye's height, off the TV's centre'",
+      "anemones": [
+        {"at": [-0.22, 0.348, -0.19], "disc": 0.046, "fingers": 170, "size": 1.0, "is": "the hero: a rose bubble-tip, its crown at the eye's height"},
+        {"at": [-0.42, 0.345, -0.40], "disc": 0.030, "fingers": 70, "size": 0.62, "is": "a smaller one that split off it, on the island's top behind"}
+      ],
+      "anemones_src": "note sections 3 to 5 and motion: disc 4.6 cm, 170 fingers of 8 to 12 cm (the film's crown is 20 to 22 cm across); the eye is 0.357 m above the tank's floor",
+      "stations": [
+        {"rock": 4, "way": [-0.35, 0.80, 0.50], "is": "a ledge on the right island's front shoulder"},
+        {"rock": 6, "way": [0.10, 1.00, 0.30], "is": "the top of the low stone in the gap"},
+        {"rock": 3, "way": [0.40, 0.85, 0.35], "is": "the boulder at the left front"},
+        {"rock": 5, "way": [-0.60, 0.55, 0.60], "is": "under the right peak"}
+      ],
+      "stations_src": "note section 4: a cleaner shrimp stands on a ledge. Each is a place on a rock's surface: the rock's number in 'solids' and the way out from its middle"
+    },
+    {
+      "name": "seahorse tank",
+      "screen": 1,
+      "outside": [1.40, 0.78, 0.50],
+      "glass": 0.012,
+      "sill": 0.03,
+      "set_back": 0.0,
+      "water_below_rim": 0.03,
+      "substrate": [0.04, 0.10],
+      "lamp": 0.90,
+      "_src": {
+        "outside": "note section 5: about 71 % of the TV's picture; made taller and wider in Run 1 so less bare wall shows",
+        "substrate": "note section 5"
+      },
+      "flow": {
+        "drift": [-0.008, 0.001, 0.003],
+        "eddies": 5,
+        "eddy_size": [0.16, 0.5],
+        "eddy_speed": [0.004, 0.010],
+        "eddy_period": [3.0, 8.0],
+        "gust": 0.07,
+        "gust_every": [25, 50],
+        "gust_first": [5, 25],
+        "gust_shape": [1.0, 2.0, 1.5],
+        "gust_from": 1,
+        "gust_spread": [0.10, 0.05, 0.3],
+        "gust_cross": 0.8,
+        "shiver": 0.20,
+        "_src": {
+          "drift": "memory: seahorse keepers hold the flow low, no jet anywhere a seahorse cannot hold against; a third of the anemone tank's",
+          "gust": "memory: a gentle wavemaker's pulse, enough to lean a seahorse on its hold and move the seaweed; not seen on film (no film for this tank yet)",
+          "gust_from": "the return at the tank's right end, the outer end of the right TV"
+        }
+      },
+      "solids": [
+        {"shape": "e", "kind": "rock", "at": [-0.46, 0.07, -0.30], "r": [0.21, 0.09, 0.13], "is": "low rubble: the mandarin fish's ground"},
+        {"shape": "e", "kind": "rock", "at": [-0.14, 0.06, -0.19], "r": [0.14, 0.07, 0.09], "is": "low rubble"},
+        {"shape": "e", "kind": "rock", "at": [0.18, 0.08, -0.34], "r": [0.20, 0.10, 0.12], "is": "low rubble"},
+        {"shape": "e", "kind": "rock", "at": [0.52, 0.06, -0.20], "r": [0.12, 0.07, 0.09], "is": "low rubble"},
+        {"shape": "e", "kind": "rock", "at": [0.50, 0.24, -0.38], "r": [0.14, 0.27, 0.10], "is": "the spire at the outer end"},
+        {"shape": "e", "kind": "rock", "at": [0.37, 0.36, -0.36], "r": [0.11, 0.04, 0.08], "is": "its ledge"},
+        {"shape": "p", "kind": "fan", "at": [-0.38, 0.12, -0.28], "radius": 0.008, "height": 0.16},
+        {"shape": "e", "kind": "fan", "at": [-0.38, 0.40, -0.28], "r": [0.17, 0.19, 0.008], "is": "a sea fan, flat, facing the glass"},
+        {"shape": "p", "kind": "fan", "at": [0.04, 0.10, -0.22], "radius": 0.008, "height": 0.12},
+        {"shape": "e", "kind": "fan", "at": [0.04, 0.33, -0.22], "r": [0.13, 0.15, 0.008], "is": "a sea fan"},
+        {"shape": "p", "kind": "fan", "at": [0.22, 0.15, -0.40], "radius": 0.007, "height": 0.10},
+        {"shape": "e", "kind": "fan", "at": [0.22, 0.36, -0.40], "r": [0.10, 0.13, 0.008], "is": "a sea fan"},
+        {"shape": "p", "kind": "fan", "at": [-0.62, 0.10, -0.40], "radius": 0.006, "height": 0.10},
+        {"shape": "e", "kind": "fan", "at": [-0.62, 0.28, -0.40], "r": [0.07, 0.11, 0.008], "is": "a sea fan"},
+        {"shape": "e", "kind": "plant", "at": [-0.16, 0.17, -0.38], "r": [0.09, 0.13, 0.06], "is": "seaweed, a soft clump: animals pass through it"},
+        {"shape": "e", "kind": "plant", "at": [0.36, 0.48, -0.36], "r": [0.07, 0.09, 0.05], "is": "seaweed on the ledge"},
+        {"shape": "e", "kind": "plant", "at": [-0.56, 0.16, -0.18], "r": [0.05, 0.08, 0.04], "is": "seaweed"}
+      ],
+      "solids_src": "note section 5 (the sketch's layout, Run 1), unchanged",
+      "anemones": [],
+      "perches": [
+        {"at": [-0.30, 0.33, -0.255], "is": "the big fan, low right branch"},
+        {"at": [-0.47, 0.42, -0.255], "is": "the big fan, left"},
+        {"at": [-0.36, 0.50, -0.255], "is": "the big fan, high"},
+        {"at": [0.08, 0.27, -0.195], "is": "the middle fan, low"},
+        {"at": [-0.03, 0.37, -0.195], "is": "the middle fan, high"},
+        {"at": [0.25, 0.33, -0.375], "is": "the back fan"},
+        {"at": [-0.60, 0.26, -0.375], "is": "the small fan at the left end"},
+        {"at": [-0.14, 0.24, -0.32], "is": "a seaweed stem in the middle clump"},
+        {"at": [0.34, 0.45, -0.31], "is": "the seaweed on the ledge"},
+        {"at": [-0.55, 0.18, -0.14], "is": "the seaweed at the left front"}
+      ],
+      "perches_src": "note section 4: seahorses hold on by the tail to the sea fans and the seaweed, 0.2 to 0.3 m behind the glass. Each is the point the tail grips"
+    }
+  ],
+
+  "species": [
+    {
+      "id": 0, "name": "clown", "label": "ocellaris clownfish", "make": "rower", "mesh": "SM_HomeReef_Clown", "capacity": 4, "wpo_cm": 3.0, "extra": 2,
+      "tank": 0, "count": 2, "length": [0.080, 0.060], "rank": [3, 2],
+      "_src": {
+        "count": "note section 7: two (the film has three or four: the lever if the TV is too empty)",
+        "length": "motion: 8 and 6 cm; the film's bigger fish taken as 8 cm",
+        "rank": "note section 4: the bigger one leads and sees the other off; both see a tang off the anemone"
+      },
+      "body": {
+        "s":     [0, 0.04, 0.10, 0.20, 0.30, 0.40, 0.50, 0.60, 0.70, 0.78, 0.85, 0.92, 1.0],
+        "tall":  [0, 0.13, 0.215, 0.295, 0.335, 0.345, 0.32, 0.265, 0.185, 0.125, 0.03, 0.02, 0.012],
+        "depth": [0, 0.13, 0.215, 0.31, 0.40, 0.43, 0.44, 0.42, 0.33, 0.15, 0.22, 0.27, 0.24],
+        "wide":  [0, 0.065, 0.105, 0.135, 0.145, 0.140, 0.120, 0.095, 0.065, 0.040, 0.012, 0.006, 0.004],
+        "wave": [0.030, -0.105, 0.200], "pivot": 0.35, "wavelength": 1.05, "drag": 0.02, "cross": 1.1,
+        "fin_at": 5, "fin_len": 0.21, "fin_area": 0.026, "metacentre": 0.012, "heavy": 0.0,
+        "_src": {
+          "tall": "motion: an ocellaris from the side, photographs 9 and 15 of the hero sheet and the film; snout to the end of the tail fin = 1",
+          "wave": "motion: the wave's half travel along the body in lengths: a waddle, the head swings too (film)",
+          "fin_at": "motion: the side fin's station on the spine (s = 0.31), its length and area in lengths",
+          "heavy": "weight in water as a share of weight in air: a clownfish hangs level"
+        }
+      },
+      "moves": {
+        "most_bl": 2.9, "hurry_bl": 4.5, "beat_hz": [2.6, 2.8], "strength": [0.22, 0.85], "lean_most": 0.15, "nose_most": 0.6,
+        "_src": {
+          "most_bl": "motion: 0.22 m/s for a 7.5 cm fish, 'a clownfish is no sprinter'; 0.34 when it hurries",
+          "beat_hz": "motion: 2.6 beats a second at rest in place, 5.4 flat out (film: it is never still)",
+          "strength": "motion: the wave's strength at rest and what effort adds",
+          "lean_most": "motion: the tail fin's lean that tips the nose; more rolls the fish over",
+          "nose_most": "motion: radians, the steepest slope its nose follows"
+        }
+      },
+      "urges": {
+        "stay_s": 11.0, "stay_least_s": 1.5, "spot_s": [0.4, 2.0], "out_m": [0.08, 0.20], "out_again": 0.35, "out_most_s": 3.0, "gust_in": 0.10,
+        "temper_per_s": 0.14, "see_off_s": [0.5, 1.1], "give_way_s": 2.0,
+        "_src": {
+          "stay_s": "film: each fish in or out about every 10 s, some fish touching the anemone 9 seconds in 10. Motion had 7 s and measured 71 %; count",
+          "spot_s": "motion: how long one place among the fingers holds it (film: it is never still inside)",
+          "out_m": "motion had 9 to 26 cm; note: never more than about 0.3 m away. Shortened: count",
+          "out_again": "motion: the chance it takes another speck before going home",
+          "gust_in": "film: it drives in when the water gusts (3 of 3); metres a second of water it feels as a gust",
+          "temper_per_s": "motion: how often, a second, the bigger one sees off a neighbour that is too near"
+        }
+      },
+      "reacts": {
+        "crowd_m": 0.07, "yield_m": 0.055, "guard_m": 0.20, "guard_tang_per_s": 0.8,
+        "_src": {
+          "crowd_m": "motion: the bigger one lunges at the smaller inside this distance",
+          "yield_m": "motion: the smaller gives way when the bigger closes on it inside this",
+          "guard_m": "note section 4: tangs are kept off the anemone by the clownfish; a tang nearer the crown than this is seen off (memory: about two crown radii)",
+          "guard_tang_per_s": "how soon, a second, a clownfish in the anemone goes for a tang inside guard_m"
+        }
+      },
+      "night": {"stay": 40.0, "out": 0.0, "_src": {"stay": "note section 4: at night both stay in and fan. Multiplies stay_s; 'out' multiplies the chance of an outing"}}
+    },
+    {
+      "id": 1, "name": "tang", "label": "yellow tang", "make": "rower", "mesh": "SM_HomeReef_Tang", "capacity": 4, "wpo_cm": 4.0, "extra": 2,
+      "tank": 0, "count": 2, "length": [0.120, 0.105], "rank": [5, 4],
+      "_src": {"count": "note section 7", "length": "note section 4: 12 cm", "rank": "the larger fish; nothing gives way to a shrimp. A tang gives way to a clownfish only at the anemone (reacts)"},
+      "body": {
+        "s":     [0, 0.05, 0.12, 0.22, 0.32, 0.42, 0.52, 0.62, 0.72, 0.80, 0.86, 0.93, 1.0],
+        "tall":  [0, 0.10, 0.22, 0.38, 0.50, 0.56, 0.56, 0.50, 0.36, 0.16, 0.07, 0.05, 0.03],
+        "depth": [0, 0.10, 0.24, 0.48, 0.66, 0.74, 0.74, 0.66, 0.46, 0.18, 0.20, 0.27, 0.26],
+        "wide":  [0, 0.050, 0.085, 0.110, 0.120, 0.120, 0.105, 0.085, 0.055, 0.032, 0.012, 0.006, 0.004],
+        "wave": [0.012, -0.050, 0.120], "pivot": 0.38, "wavelength": 1.1, "drag": 0.02, "cross": 1.1,
+        "fin_at": 5, "fin_len": 0.24, "fin_area": 0.040, "metacentre": 0.02, "heavy": 0.0,
+        "_src": {
+          "tall": "memory, to be redrawn from photographs by the shapes stage: Zebrasoma flavescens, a tall thin disc with a snout; the sail-like back and belly fins are in 'depth'",
+          "wave": "memory: a surgeonfish rows with its side fins and holds its body nearly stiff; the tail joins in only when it hurries. A smaller wave than the clownfish's",
+          "fin_area": "memory: larger side fins than a clownfish's for its size: they are its engine"
+        }
+      },
+      "moves": {
+        "most_bl": 1.6, "hurry_bl": 3.2, "beat_hz": [1.8, 2.4], "strength": [0.10, 0.90], "lean_most": 0.15, "nose_most": 0.75,
+        "_src": {
+          "most_bl": "note section 4: 1 to 2 body lengths a second on its rounds",
+          "beat_hz": "memory: a slower, steadier rowing beat than a clownfish's",
+          "nose_most": "memory: a grazing tang tips well nose down at the rock"
+        }
+      },
+      "urges": {
+        "weights": {"graze": 6, "lap": 2, "clean": 0.5, "hang": 1},
+        "graze_pecks": [2, 6], "peck_s": [0.25, 0.6], "graze_next_m": [0.04, 0.14], "graze_off_m": 0.03,
+        "lap_s": [4, 12], "hang_s": [2, 6], "clean_s": [6, 16], "clean_off_m": 0.05, "give_up_s": 9.0,
+        "_src": {
+          "weights": "note section 4: rounds of the rock, picking at it; now and then it stops to be cleaned. Count: a visit to a shrimp a few times an hour for each tang",
+          "graze_pecks": "memory: a tang takes a few quick bites at one place and moves a hand's width on",
+          "clean_s": "memory: a client holds still at a cleaning station for some seconds",
+          "give_up_s": "an animal that cannot get where it meant to go thinks of something else"
+        }
+      },
+      "reacts": {
+        "anemone_keep_m": 0.17, "flee_m": 0.10, "flee_s": 1.5, "apart_m": 0.10,
+        "_src": {
+          "anemone_keep_m": "a tang is stung by the fingers: it picks no place nearer the crown's middle than this (crown radius about 0.13)",
+          "flee_m": "it gives way to a clownfish that comes at it inside this",
+          "apart_m": "two tangs do not graze nearer each other than this"
+        }
+      },
+      "night": {"sleep": 1.0, "_src": {"sleep": "memory: a tang wedges itself against the rock and sleeps: at night it picks a place low on a rock and hangs there"}}
+    },
+    {
+      "id": 2, "name": "shrimp", "label": "cleaner shrimp", "make": "walker", "mesh": "SM_HomeReef_Shrimp", "capacity": 4, "wpo_cm": 3.0, "extra": 0,
+      "tank": 0, "count": 2, "length": [0.055, 0.050], "rank": [0, 0], "station": [0, 1],
+      "_src": {"count": "note section 7", "length": "note section 4: 5.5 cm", "station": "which ledge each begins on ('stations' of its tank)"},
+      "moves": {
+        "walk_m_s": 0.03, "push_s": 0.25, "stride_bl": 0.35, "grip": 0.012,
+        "_src": {
+          "walk_m_s": "memory: a slow walk, about half a body length a second",
+          "push_s": "how long its legs take to bring it to speed against the water",
+          "stride_bl": "body lengths walked for one turn of the legs' gait",
+          "grip": "newtons: what its feet hold against before the water slides it"
+        }
+      },
+      "urges": {
+        "shuffle_s": [40, 150], "shuffle_m": [0.01, 0.04], "move_s": [900, 2400], "patch_m": 0.07,
+        "rock_hz": 1.4, "rock_most": 0.20, "feeler_hz": 0.35, "feeler_most": 0.6,
+        "_src": {
+          "shuffle_s": "note section 4: walks a little and settles. Count: a little oftener than in nature, so a watcher sees it happen",
+          "move_s": "note section 4: moves place about twice an hour (two shrimps: each every 15 to 40 minutes)",
+          "rock_hz": "memory (Becker, Curtis and Grutter 2005: a cleaner shrimp rocks from side to side to show it is open): its own rhythm, harder when a fish is near",
+          "feeler_hz": "note section 4: feelers always sweeping; each feeler wanders by itself about this often, and turns to a fish that is near"
+        }
+      },
+      "reacts": {"notice_m": 0.18, "greet_m": 0.08, "_src": {"notice_m": "it turns its feelers to a fish inside this and rocks harder", "greet_m": "it walks to the edge of its ledge toward a fish that hangs inside this"}},
+      "night": {"shuffle": 3.0, "_src": {"shuffle": "memory: cleaner shrimps walk about more in the dark. Multiplies how often it shuffles"}}
+    },
+    {
+      "id": 3, "name": "seahorse", "label": "seahorse", "make": "upright", "mesh": "SM_HomeReef_Seahorse", "capacity": 6, "wpo_cm": 2.0, "extra": 4,
+      "tank": 1, "count": 3, "length": [0.14, 0.13, 0.12], "rank": [2, 2, 2], "perch": [0, 3, 7],
+      "_src": {"count": "note section 7", "length": "note section 4: 12 to 15 cm, head to tail's tip uncurled", "perch": "which perch each begins on"},
+      "body": {
+        "mass_g_at_13cm": 9.0, "trunk_wide": 0.10, "trunk_deep": 0.17, "fin_area": 0.012, "fin_hz": 36, "fin_wave_bl": 0.045, "pect_n": 0.00035,
+        "metacentre": 0.10, "tether_hz": 1.2, "reach_bl": 0.22,
+        "_src": {
+          "mass_g_at_13cm": "memory: an adult Hippocampus of 13 cm weighs about 9 g; scales with length cubed",
+          "trunk_wide": "body lengths: the trunk's width and its depth front to back",
+          "fin_area": "lengths squared: the back fin, about 3.5 cm by 0.6 cm on a 13 cm animal",
+          "fin_hz": "note section 4: 30 to 42 beats a second (Breder and Edgerton 1942, by the notes): drawn as a blur",
+          "fin_wave_bl": "memory: the length of one wave along the back fin, in body lengths; with fin_hz it is the speed the fin throws water back at (0.2 m/s), which no step of the world could follow: the fin's push is worked out from it (see world.md, tool faults)",
+          "pect_n": "newtons: the most its two small side fins by the head can push, to turn it and to raise or lower it",
+          "metacentre": "body lengths: how far its buoyancy (the air bladder, high in the trunk) sits above its weight: it hangs upright",
+          "tether_hz": "how stiffly its tail holds it to its perch: it swings back in about this many cycles a second, damped by the water",
+          "reach_bl": "body lengths: its grip on the perch is this far below its body's middle"
+        }
+      },
+      "urges": {
+        "move_s": [300, 900], "look_s": [4, 18], "look_turn": 1.2, "snap_s": [15, 70], "bow_s": [6, 25], "arrive_m": 0.02, "give_up_s": 60,
+        "_src": {
+          "move_s": "note section 4: changes perch about once an hour. Made oftener (each every 5 to 15 minutes): count, the right TV is otherwise still",
+          "look_s": "note section 4: a slow bow and turn; how often it turns on its hold to look another way, and by how many radians at most",
+          "snap_s": "note section 4: a very fast snap at food. Count: something to be seen to happen",
+          "arrive_m": "how near its tail must come to a perch to take hold"
+        }
+      },
+      "reacts": {"lean_gust": 1.0, "_src": {"lean_gust": "nothing to set: it leans on its hold in a gust because the water pushes its body; here for the record only"}},
+      "night": {"move": 0.0, "snap": 0.1, "_src": {"move": "memory: seahorses hold on and sleep at night. Multiplies how often it changes perch and snaps"}}
+    },
+    {
+      "id": 4, "name": "mandarin", "label": "mandarin fish", "make": "rower", "mesh": "SM_HomeReef_Mandarin", "capacity": 4, "wpo_cm": 2.0, "extra": 2,
+      "tank": 1, "count": 2, "length": [0.060, 0.052], "rank": [1, 1],
+      "_src": {"count": "note section 7: a pair", "length": "note section 4: 6 cm"},
+      "body": {
+        "s":     [0, 0.05, 0.12, 0.22, 0.32, 0.42, 0.52, 0.62, 0.72, 0.80, 0.86, 0.93, 1.0],
+        "tall":  [0, 0.10, 0.16, 0.19, 0.20, 0.19, 0.17, 0.14, 0.11, 0.08, 0.03, 0.02, 0.012],
+        "depth": [0, 0.10, 0.16, 0.21, 0.26, 0.27, 0.25, 0.22, 0.17, 0.11, 0.18, 0.24, 0.22],
+        "wide":  [0, 0.10, 0.17, 0.20, 0.20, 0.18, 0.15, 0.11, 0.08, 0.05, 0.012, 0.006, 0.004],
+        "wave": [0.006, -0.030, 0.090], "pivot": 0.36, "wavelength": 1.1, "drag": 0.02, "cross": 1.1,
+        "fin_at": 5, "fin_len": 0.26, "fin_area": 0.050, "metacentre": 0.02, "heavy": 0.02,
+        "_src": {
+          "tall": "memory, to be redrawn from photographs by the shapes stage: Synchiropus splendidus, a broad flat head, a body wider than it is tall, big round side fins",
+          "wave": "note section 4: it hops and hovers on fluttering side fins; the body hardly waves",
+          "heavy": "memory: a dragonet has no swim bladder: it weighs a little in water (2 % of its weight in air here) and settles on the rubble when its fins stop"
+        }
+      },
+      "moves": {
+        "most_bl": 1.0, "hurry_bl": 2.0, "beat_hz": [3.5, 3.0], "strength": [0.06, 0.60], "lean_most": 0.10, "nose_most": 0.5,
+        "_src": {"most_bl": "memory: a slow hovering crawl, about a body length a second", "beat_hz": "note section 4: side fins fluttering"}
+      },
+      "urges": {
+        "hop_s": [1.5, 6.0], "hop_m": [0.03, 0.12], "hop_up_m": [0.006, 0.03], "pecks": [1, 3], "peck_s": [0.3, 0.8], "pair": 0.3, "pair_m": 0.25,
+        "rise_s": [240, 600], "rise_m": [0.18, 0.30], "rise_hold_s": [3, 6], "give_up_s": 8.0,
+        "_src": {
+          "hop_s": "note section 4: hops and hovers over the rubble, pecking at it; never in open water",
+          "hop_up_m": "how far above the rubble it hovers on the way to its next place",
+          "pair": "the chance its next place is chosen near its mate, inside pair_m of it",
+          "rise_s": "note section 4: a pair rises side by side at dusk; how often, while the light is between day and night",
+          "rise_m": "note section 4: up to 1 m in the wild; in a tank, toward the surface. Above the rubble"
+        }
+      },
+      "reacts": {"apart_m": 0.04, "_src": {"apart_m": "the two do not sit on the same place"}},
+      "night": {"hop": 0.15, "_src": {"hop": "memory: it settles in the rubble at night. Multiplies how often it hops"}}
+    },
+    {
+      "id": 5, "name": "anemone", "label": "bubble-tip anemone", "make": "anemone", "mesh": "SM_HomeReef_AnemoneFoot", "capacity": 2, "wpo_cm": 14.0, "extra": 4,
+      "tank": 0, "count": 2, "length": [1.0, 0.62], "rank": [9, 9],
+      "_src": {"count": "note section 4: one, and a smaller one split off it", "length": "its size against the hero's (the tank's 'anemones' has the rest)"},
+      "body": {
+        "points": 9, "finger_m": [0.075, 0.035], "finger_spread": [0.82, 1.12], "rim_short": 0.7, "radius_m": [0.0024, 0.0013],
+        "joint_nm": 4.0e-4, "cd": 1.2, "linear": 2.5e-4, "stick": 0.55, "curl_hz": [0.05, 0.2], "curl": [0.11, 0.07], "bowl": 0.11,
+        "lee_height": 0.10, "lee_radius": 0.21, "lee_least": 0.22, "shelter": 0.10, "shelter_cell": 0.02,
+        "_src": {
+          "finger_m": "motion: fingers 8 to 12 cm, the inner ones shorter (film: outer tentacles 6 to 8 cm on a crown of 20 to 22 cm, by eye from an 8 cm fish)",
+          "radius_m": "motion: 2.4 to 3.7 mm; the film's are 6 to 8 mm thick",
+          "joint_nm": "motion: newton metres a radian for a joint of a 4 mm finger, tuned to the film: how far it leans in slow water, and 0.8 s to stand up after a gust",
+          "stick": "motion: how much of a fish's own movement the water at its skin has",
+          "curl_hz": "note section 3: each tentacle curls by itself under 0.2 times a second (measured on a zoo clip in slow water)",
+          "lee_height": "motion: close to the rock and the disc the water is slow: full speed only a hand's width above",
+          "shelter": "new in the world stage (motion.md, 'what the next stage should do first', 1): each finger piece upstream in line takes this share of the water's speed, so the inside and the lee of the crown are slow water. From the canopy-drag rule (Nepf 2012): half the drag coefficient times the piece's share of the cell's cross-section (6.6e-5 of 4e-4 m2) is 0.10",
+          "shelter_cell": "the size of the cells the fingers are counted in"
+        }
+      },
+      "urges": {
+        "touch_in_s": 0.12, "touch_out_s": 5.0, "touch_shut": 0.35,
+        "_src": {"touch_in_s": "note section 4 (the reef's numbers): it draws in where something that is not a clownfish touches it: in within 0.12 s, out over 5 s", "touch_shut": "how much shorter its fingers draw"}
+      },
+      "night": {"shut": 0.35, "_src": {"shut": "note section 4 (the reef's number): it shuts 35 % in the dark"}}
+    }
+  ],
+
+  "scale_marks": {
+    "_about": "for the sketch only: white shapes the size of the animals, where one of each might be",
+    "0": [[-0.14, 0.48, -0.17, 0.037, 0.018, 0.009], [-0.32, 0.45, -0.15, 0.027, 0.013, 0.007], [0.14, 0.42, -0.30, 0.060, 0.045, 0.008], [0.28, 0.56, -0.44, 0.060, 0.045, 0.008],
+          [0.30, 0.24, -0.34, 0.027, 0.008, 0.008], [0.16, 0.128, -0.14, 0.027, 0.008, 0.008]],
+    "1": [[-0.30, 0.40, -0.262, 0.018, 0.062, 0.012], [-0.46, 0.30, -0.262, 0.017, 0.058, 0.012], [0.07, 0.30, -0.202, 0.018, 0.066, 0.012], [-0.12, 0.138, -0.16, 0.030, 0.012, 0.010],
+          [0.24, 0.186, -0.28, 0.028, 0.011, 0.010]]
+  }
+}

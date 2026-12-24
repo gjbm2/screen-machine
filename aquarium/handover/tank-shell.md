@@ -1,7 +1,7 @@
 # The tank shell: the glass tank that five views share
 
-24 Dec 2026, Run 1 ("what are we making"). For `cichlid`, `goldfish`, `planted`, `home-reef`, and the `terrarium`'s variant with air above the water.
-Nothing here has been in Unreal. The grey pictures come from a small ray tracer on the processor, and I judged them by eye beside the photographs.
+24 Dec 2026, Run 1 ("what are we making"), with Run 2's build added the same day. For `cichlid`, `goldfish`, `planted`, `home-reef`, and the `terrarium`'s variant with air above the water.
+Nothing here has been in Unreal. The grey pictures come from a small ray tracer on the processor, judged by eye beside the photographs and the film.
 
 **The owner's rule** (`docs/AQUARIUM_VIEWS.md`): "Indoor tanks look like real tanks. You can see it is a container: walls and corners, the lamps, the
 water's surface, the edge of the glass. The TV should read as a window into a real space, not a screen."
@@ -10,12 +10,102 @@ water's surface, the edge of the glass. The TV should read as a window into a re
 
 | What | Where |
 |---|---|
-| The grey shell and its settings (`Shell`, `Lamp`, `terrarium()`, `panes()`, `place()`, `draw()`) | `aquarium/tools/tank_shell_sketch.py` |
+| Run 1's grey sketch (`draw()`; its settings now live in `aquarium/service/world/tank_shell.py`) | `aquarium/tools/tank_shell_sketch.py` |
 | Its pictures: `layout.jpg`, `eye.jpg`, `choices.jpg`, `terrarium.jpg`, the shares as `shares_*.json` | `<workspace>/renders/tank_shell/` |
 | Reference sheets, the film's frames, `SOURCES.md`, the scripts that fetched them | `<workspace>/assets/tank-shell/references/` |
-| The owner's card | `<workspace>/review/tank-shell-1-film/` |
+| The owner's cards | `<workspace>/review/tank-shell-1-film/`, `<workspace>/review/tank-shell-2-build/` |
 
 `<workspace>` is `aquarium.tools.common.workspace()`. Nothing of it is in git.
+
+**Run 2 (24 Dec, stage "build")** made the shell for Unreal and its moving water, all checked on the processor and **none of it yet run in the engine**.
+What was built, each round of looking and the engine jobs that come next: `aquarium/handover/wip/tank-shell/build.md`. A view's builder reads the next section and then section 2.
+
+| What (Run 2) | Where |
+|---|---|
+| The settings (`Shell`, `Lamp`, `terrarium()`), the room's eye and panes, `place()`, `squash()`, `room_for_animals()`, and the water (`Ripple`) | `aquarium/service/world/tank_shell.py` |
+| The moving tracer: stills, the twelve-panel sheet, the 15 s films | `aquarium/tools/tank_shell_motion.py` |
+| A view's shells as the record Unreal reads | `aquarium/tools/tank_shell_export.py` |
+| The shell in Unreal: `shell(rec, screen, st)`, `squash(g, rec, moved)`, and its own level and still | `aquarium/unreal/Python/aq_tank_shell.py` |
+| Its shaders | `aquarium/unreal/Shaders/tank_shell*.hlsl` |
+| Every shader through dxc; the shaders' water beside the world's, number for number; the table for the dry run | `aquarium/tools/tank_shell_check.py` |
+| Tests | `aquarium/service/tests/test_tank_shell.py` |
+
+## For the views
+
+**Nothing here has been in the engine yet.** The calls below are settled; what they draw is checked by a dry run, by dxc and by numbers, not by a picture from Unreal.
+Until the first stills are in (`build.md`, "Next: in the engine"), a view builds on the processor with the same module and expects small changes in the look, not in the calls.
+
+**1. On the processor: say what your tank is, and write it out.** In the view's own export tool:
+
+```python
+from aquarium.service.world import tank_shell as TS
+from aquarium.tools import tank_shell_export as TE
+
+TANK = TS.Shell.outside(1.56, 0.72, 0.574, rim="trim", back="black", ruffle=0.03,
+                        lamps=(TS.Lamp(kind="hood"),), loss=(0.35, 0.12, 0.20), veil=(0.05, 0.08, 0.06))
+SHELLS = {"south-screen": TANK, "north-screen": TS.with_(TANK, flow=1.0)}     # one enclosure for each TV; the filter's return at the outer ends
+TE.write("cichlid", "Cichlid", SHELLS)     # -> <workspace>/assets/cichlid/tank_shell.json; the terrarium adds panes=TS.panes(rise=0.20)
+```
+
+**2. In Unreal: the view's level module calls the shell once for each TV.**
+
+```python
+import aq_level, aq_tank_shell
+
+def level(screen="south-screen"):
+    rec = aq_tank_shell.record("cichlid")                   # read before anything is opened
+    ...                                                     # open and clear the view's OWN level, as aq_tank_shell.level() does
+    st = aq_level.Stage()
+    for tv in rec["screens"]:
+        made = aq_tank_shell.shell(rec, tv, st)             # glass, rim, lamps and their light, walls, bed, waterline, surface, stand, wall
+    ...                                                     # the view's rock, wood, plants, animals: inside the box
+    aq_level.post(st)
+    aq_level.camera(st, rec["cameras"][screen])             # a still's camera; live, the plug-in brings its own from the same panes
+
+def rock(rec):                                              # every material of the view's that is seen under water:
+    g = Graph("M_CichlidRock", ...)
+    g.to(aq_tank_shell.squash(g, rec), "", "WORLD_POSITION_OFFSET")       # or squash(g, rec, moved) with the material's own movement
+```
+
+`aq_tank_shell.materials()` must have run once in the project (it builds the shell's five materials for every view; a view never rebuilds or edits them).
+`shell()` gives back `{"solids", "mirrors", "lines", "water", "lights", "squash", "materials"}`; it saves nothing and opens nothing. A screen that stands in for a TV (`devtest-l`) gets that TV's enclosure.
+
+**3. In the view's world** (the service): the shell is only numbers.
+
+```python
+s, pane = TANK, TS.panes()[screen]
+origin = TS.place(s, pane)                 # the shell's origin in the world: an animal's world place is origin + its place in the tank
+lo, hi = TS.room_for_animals(s)            # the box swimmers are kept in (shell frame); TS.bed(s, z) is the bed's height at depth z
+water = TS.Ripple(s)                       # water.height(x, z, t), water.slope(x, z, t): the same surface the shaders draw, for a thing that floats or breaks it
+```
+
+The scene's record (`aquarium/exhibits/<view>.yaml`): `scale: 1.0` and `eye: aquarium.service.world.tank_shell:eye` (the room's real eye; the terrarium's own raised eye is its builder's).
+The lamps' level for the day's clock is one live value, `mpc:TankShell.Lamp` (0 to 1, all lamps of all tank views).
+
+**The frame.** Metres at life size. The origin is the middle of the inside of the front glass on the tank's inside floor; x to the viewer's right, y up, z towards the viewer.
+The inside is x -width/2 .. width/2, y 0 .. height, z -depth .. 0; water from the floor to `water`. Unreal's place of a shell point p is `C @ (origin + p) * 100` cm with `C` of `tank_shell_export.py`
+(Unreal's x runs into the tank, y to the right, z up). **A view places its things at their true places**; under the waterline the picture is drawn nearer the glass by 1/1.36, and `squash()` in the material does that
+(a thing that crosses the waterline shows the break a real one shows). The shell's own pieces are already written as drawn.
+
+**The shell draws:** the stand's top and the room's wall with the lamp's glow; the panes' green edges and the pane ends seen from outside; rim, braces or hood; the lamps (body, glowing underside, brackets or wires, a dome's rim) and their light
+(a rect light at each lamp, another for its light thrown back by the front glass; under water their light function puts in the fall-off of a lamp seen from below and the net of light, when the lamp is small enough to make one);
+painted, black or lit walls inside, or mirrors where an end or the back is glass; the silicone in the corners (pale in a rimless tank, black in a framed one); a plain bed of substrate with its section against the glass;
+the waterline with its bright meniscus and stain, riding the ripples; the surface, a rippling mirror from below (or by Fresnel's rule from above, with a dripper's rings: the terrarium); the water's colour over everything behind the front glass, the view's things too.
+
+**The view places, inside the box only:** rock, wood, plants, animals, its own substrate over the shell's bed, any pipe or heater. Things the engine's lamps should cast shadows from need nothing special: the lamps are the engine's.
+A view's materials are lit by those lamps (Default Lit), take `squash()`, and add nothing for the water's colour: the shell's sheet at the front glass multiplies it in.
+What a lamp does to the water's net is physics, and a view should know it before it chooses lamps: a long bar makes no net at all, a lamp near the water hardly any; a small lamp hung 20 cm or more above the water makes one (`build.md`, section 1).
+
+**What is not there yet**
+- No picture from Unreal: the lamps' strength (`CANDELA`, `GAIN` in the export) is reckoned, not seen; the mirror shader (it follows the thrown-back line of sight through the picture already drawn) has never run. The first engine jobs settle both.
+- The mirrors can only show what is in the picture. A thing just outside the pane's edge is missing from the mirror; where the line of sight leaves the picture the mirror takes the colour at the edge.
+- Rings from an animal that breaks the surface: the world can read `Ripple`, but only the dripper's rings are carried into the shaders. A view that needs a frog's or a fish's rings asks for them (a small table of live ring centres would do it).
+- The dripper's rings are in the surface and the waterline, not in the lamp's net on the floor (the tracer has them there; the light function does not).
+- The lamp clock is one level for all lamps; colour by the hour, and each lamp's own level, are not carried.
+- No lid glass, no condensation, no dirt on the panes, no bubbles, no surface film; no waterline on the back pane.
+- Seen through the pool's surface from above (the terrarium), things are at their true depth; a real pool looks a quarter shallower. Only what is seen through the front glass is squashed.
+- Lumen's four settings for a tank (`gaps-and-answers.md`, section 3) are given to the shell's own still only (`LUMEN` in `aq_tank_shell.py`); a view going live puts them in its own quality numbers.
+- Four lamps at most for an enclosure.
 
 ## 1. What makes a tank read as a real container from 2 to 3 m
 
@@ -58,7 +148,7 @@ In the order they matter at that distance:
 **Frame.** Metres at life size (the scene's record: scale 1.0). The origin is the middle of the inside of the front glass, on the tank's inside floor.
 x to the viewer's right, y up, z towards the viewer. The inside is x -width/2 .. width/2, y 0 .. height, z -depth .. 0. Water stands from the floor to `water`.
 
-**The settings** (`Shell` in `tank_shell_sketch.py`; the numbers are the brief tank's):
+**The settings** (`Shell` in `aquarium/service/world/tank_shell.py`; the numbers are the brief tank's):
 
 | Setting | Means | Brief tank |
 |---|---|---|
@@ -78,11 +168,15 @@ x to the viewer's right, y up, z towards the viewer. The inside is x -width/2 ..
 | `offset` | the tank's middle to the right of the pane's middle | 0 |
 | `wall_gap`, `wall`, `room` | the room's wall behind the tank; how light it is; the room's own light | 8 cm, 0.6, dim |
 | `mist` | terrarium only: a pipe under the ceiling with a nozzle at (x, z) | none |
+| `loss`, `veil` (Run 2) | the water: what a metre of it takes of red, green and blue, and the colour the lost light is replaced by | 0.30, 0.10, 0.16; a faint green |
+| `flow` (Run 2) | which end the filter's return is at (-1 left, 1 right): the ripples run away from it | -1 |
+| `drip` (Run 2) | seconds between drops from the mist nozzle onto the water; 0 is none | 0 (terrarium: 2.3) |
+| a lamp's `source` (Run 2) | the size of what glows, along and across: it decides whether the lamp makes a net of light | by kind: a bar's whole length, a dome's 6 cm |
 
-A view also gives, in Run 2: the water's tint, and a lamp clock (one for the view, shared by its enclosures).
+The lamp clock is one live level for all lamps of all tank views (`mpc:TankShell.Lamp`); colour by the hour is not carried yet.
 
 **The shell draws:** the five panes and their green edges; the silicone in the corners; rim, frame, braces or hood; the lamps and their light; the water's surface, from below and from above;
-the waterline on all four panes; a plain bed of substrate and its section against the front glass; the mirrors in the glass ends (it copies whatever stands within 25 cm of an end, by position:
+the waterline on the front glass and on glass ends (not on the back pane); a plain bed of substrate and its section against the front glass; the mirrors in the glass ends (Run 2: a mirror follows the thrown-back line of sight through the picture already drawn, so it shows whatever stands there:
 the view marks nothing); the squash of everything under the waterline towards the glass by 1/1.36 (`gaps-and-answers.md`, section 2: the real eye stays, because air is in the picture);
 the shelf it stands on; the wall behind with the lamp's glow; the dark round it.
 
@@ -154,7 +248,11 @@ The brief's own first test says: "If the pool looks like a flat strip, stop." St
 
 A "no" to the size or the eye costs a re-run of the sketch (minutes) and nothing built.
 
-## 5. Next: Run 2
+## 5. Next: Run 2 (as Run 1 planned it)
+
+**Done in Run 2's build stage, under other names:** `aq_tank.py` became `aquarium/unreal/Python/aq_tank_shell.py`, `aquarium/service/tank.py` became `aquarium/service/world/tank_shell.py`,
+`tank_surface.hlsl`, `tank_lamp.hlsl` and `tank_common.hlsl` became `tank_shell_mirror.hlsl`, `tank_shell_lamp.hlsl`, `tank_shell.hlsl` and `tank_shell_squash.hlsl`; a view calls `aq_tank_shell.shell(rec, screen, st)`, not `aq_tank.build(shell, origin)`.
+The end mirrors are not a folded strip but the same mirror as the surface. What is left of this list is its item 7 and the engine itself: `aquarium/handover/wip/tank-shell/build.md`, "Next: in the engine". The list is kept as Run 1 wrote it.
 
 **The shell as meshes and materials of its own for Unreal. A plain lit box first.**
 
@@ -189,7 +287,7 @@ the brightness of the wall's glow beside the tank's own light.
 
 ## 6. Not done, and what to distrust
 
-- No motion: the surface in these pictures is one frozen ripple. Card 2's clip is Run 2.
+- Run 1's own pictures have no motion: their surface is one frozen ripple. The moving water is Run 2's (`tank_shell_motion.py`, and its films).
 - Colour, brightness and how it reads on the wall are not judged. Grey only.
 - The split of light at glass is all or nothing in the sketch (it follows the larger half), so faint reflections are missing.
 - The stand-in blocks are mine, to feed the mirrors. They are not a layout.
