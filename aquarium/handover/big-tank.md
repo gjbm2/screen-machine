@@ -3,6 +3,32 @@
 Owner, 23 Dec 2026: "an ocean tank in a large aquarium which has manta rays, sharks, turtles etc. large charismatic megafauna, in a maintained tank in a zoo/aquarium".
 Session: "AQUARIUM_NEW_SCENE ocean megafauna tank". Research: `research_notes/Aquarium views/` (`open-water.md`, `kelp-and-school.md` part 2, `hall-tunnel-and-bait-ball.md`).
 
+
+## State, 24 Dec 10:40 (read this first; it overrides what is below)
+
+**The owner's rulings today.** No animal follows a path: no laps, rings or rounds, all of it emerges. Big animals need not always be in view
+("patience, curiosity and discovery -- within reason"), so report the window share, don't tune for it. The water should be murkier, the sharks'
+tails thinner and doing the work, and there should be a second, smaller fish. He wants a tank size control on this aquarium's settings, and the
+size gets chosen once everything is built.
+
+**Live.** The speed fix and the sharks' new swing (029f2b521): 4.5 ms a step and none late, measured while watched. Everything that shows is still
+the 05:56 publish.
+
+**Built, not published.** The look, round two (bfcbf596e), and the turtle's look, round five (9843213d7). Publish them together with the new eye
+(`exhibits/big-tank.yaml`: 1.5 m back, 0.065 m down, `eye_strength: 0.0`) and the rows' `wpo_cm`: sand tiger 93, blacktip 58, trevally 23. Read
+those three again from the project's spec files first. After it: the card's milliseconds against about 5 ms spare, and a new drop-down picture.
+
+**Under way.**
+- Sharks without laps: measured beside the live code, then installed (`think` and `_choose` in bigtank_shark_swim.py). The fault being checked:
+  a dodge pushed a shark past the side walls.
+- Tank size: `World.set_size(0..1)` moves the walls the animals keep to between the scene's `tank.room` (21 x 15 m) and `tank.roomiest`
+  (32 x 19 m), live. The set is already built for the larger. Every animal reads `self.room = (x0, x1, z_back)` afresh each time. The setting
+  itself (`tank_size`) goes through the service and the runner, which are the reef lead's: asked 24 Dec.
+- Mantas (they see nobody yet: 1.5 cm from a sand tiger in test_bigtank.py, seed 5), turtle and schools: no paths, walls from `room`.
+- Skins: trevally (eye and speckle still cartoonish close up), turtle round six, sharks round five, fusilier, sardine, grouper. No species row
+  goes into the scene file before its mesh is published.
+- The look, round three: rocks, slightly murkier near water, the set at the largest size.
+
 ## The picture (owner, 23 Dec, evening)
 
 "we have a (fake) glass window into a large tank -- as if there were a room full of water immediately behind the wall, so the sharks or mantas or whatver should be 1:1 sized when they're
