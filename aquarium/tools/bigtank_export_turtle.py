@@ -167,11 +167,21 @@ def mesh(fine=1.0):
     print("kinds:", {int(k): int((kind == k).sum()) for k in np.unique(kind)}, "box", at.min(0).round(3), at.max(0).round(3), flush=True)
 
 
+def zoomed(rs, size, n):
+    """Smooth noise, about -1.5 .. 1.5, with n patches across."""
+    from scipy.ndimage import zoom
+    q = zoom(rs.normal(0, 1, (n + 4, n + 4)), (size[0] / n, size[1] / n), order=3)[:size[0], :size[1]]
+    return q / q.std()
+
+
 def maps():
     """Colour, slopes and surface (r roughness, g cavity, b how thin the flesh is), as the manta's three sheets."""
-    from aquarium.tools.bigtank_turtle_skin import maps as make
+    from aquarium.tools.bigtank_turtle_skin import maps as make, matt
     t0 = time.time()
     colour, relief = make(SHEET // 2)
+    film = matt(SHEET // 2)                                              # the shell's matt film: where it lies the horn does not shine
+    rs = np.random.default_rng(9)
+    patch = sum(a * zoomed(rs, relief.shape[1:], n) for a, n in ((.6, 14), (.5, 45), (.35, 150)))      # where the horn is worn dull or still wet-smooth, in patches
     print(f"maps {time.time() - t0:.0f}s", flush=True)
     h, w = relief.shape[1:]
     per = w / (2 * T.HALF)
@@ -192,14 +202,15 @@ def maps():
         thick = T.THICK(r) * np.clip(t, 0, 1) ** .5 * np.clip(1 - t, 0, 1) ** .8 / .47
         thin = np.where(blade, np.exp(-thick / .008), thin)
     surf = []
-    for k, base in zip(use, (.34, .50, .46, .44)):                      # the shell's scutes are the glossiest, wet horn
+    for k, base in zip(use, (.44, .50, .46, .44)):                      # the shell's scutes are the glossiest, wet horn
         q = relief[k]
         low = q - gaussian_filter(q[::4, ::4], .016 * per / 4).repeat(4, 0).repeat(4, 1)[:h, :w]
         cavity = np.clip(1 + low * 90 * grow[k], .35, 1)
         fine = q - gaussian_filter(q, 5)
-        surf.append(np.stack([np.clip(base + 260 * np.abs(fine) + .25 * (1 - cavity), .25, .9), cavity, thin if k == 2 else 0 * thin], -1))
+        rough = base + 260 * np.abs(fine) + .25 * (1 - cavity) + ((.36 * film + .13 * patch) if k == 0 else 0)
+        surf.append(np.stack([np.clip(rough, .25, .9), cavity, thin if k == 2 else 0 * thin], -1))
     E.save(sheet(surf), "bigtank_turtle_surf.png")
-    print(f"maps done in {time.time() - t0:.0f}s", flush=True)
+    print(f"maps done in {time.time() - t0:.0f}s; now `spec`: it carries the files' stamps, and without it Unreal does not import these maps", flush=True)
 
 
 def moved(fine=.3, has_k=True) -> float:
@@ -251,7 +262,15 @@ def poses(panes, floor) -> dict:
     deep = eye + (mid - eye) * (9.0 + eye[2]) / eye[2]
     out["far"] = [*ur.placed(seen["along"][0], [deep[0] + .7, deep[1] - 1.1, -9.0]), *floats(seen["along"][1])]
     five = eye + (mid - eye) * (5.0 + eye[2]) / eye[2]                    # the second round: five metres back (its `head` is a metre back)
-    out["five"] = [*ur.placed(seen["along"][0], [five[0] - 1.6, five[1] - .75, -5.0]), *floats(seen["along"][1])]
+    out["five"] = [*ur.placed(seen["along"][0], [five[0] + .5, five[1] - .75, -5.0]), *floats(seen["along"][1])]
+    # fifth round, for judging the look beside photographs a metre behind the glass: coming on at a quarter with its flippers raised, side on in
+    # the glide, seen from above (its back turned to the glass) and from below (its belly)
+    glide = floats(T.record(.66, (0.0, 0.0), 0.0, (0.0, 0.0)))
+    for name, att, where, fl in (("quarter", (np.pi - .60, .06, .0), (at + .05, -.05, -1.15), floats(seen["beat"][1])),
+                                 ("side", (np.pi / 2, .03, .0), (at, -.05, -1.0), glide),
+                                 ("above", (np.radians(80), np.radians(-15), np.radians(58)), (at, -.15, -1.25), glide),
+                                 ("below", (np.pi + .1, np.radians(72), .0), (at, .05, -1.35), glide)):
+        out[name] = [*ur.placed(B.turn(*att) * t.shell, where), *fl]
     return out
 
 

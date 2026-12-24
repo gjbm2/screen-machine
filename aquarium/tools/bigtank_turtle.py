@@ -36,6 +36,17 @@ DOME = Curve([0, .10, .25, .42, .60, .80, .93, 1.0], [.034, .118, .196, .224, .1
 KEEL = Curve([0, .10, .22, .45, .70, .86, .95, 1.0], [.020, .062, .088, .096, .084, .052, .024, .008])
 RIM = Curve([0, .15, .45, .8, 1.0], [.020, -.012, -.030, -.022, -.004])           # height of the shell's edge
 
+
+
+def ACROSS(q):
+    """Where a point at q (0 the middle .. 1 the edge) of the shell's upper side lies on its map, by the length of the curve at its widest: seen
+    from straight above the steep sides had next to no map, and what was painted there came out stretched."""
+    t = np.linspace(0, 1, 2001)
+    y = DOME(.42) * (.90 * (1 - t ** 2.2) ** .75 + .10 * np.maximum(1 - t * 1.6, 0)) + .012 * ramp(1, .9, t)
+    run = np.concatenate([[0], np.cumsum(np.hypot(np.diff(y), WIDE(.42) * np.diff(t)))])
+    return np.interp(q, t, run / run[-1])
+
+
 LEAD = Curve([0, .15, .26, .36, .44, .52, .62, .70, REACH], [-.058, -.062, -.078, -.092, -.088, -.064, -.012, .046, .092])
 TRAIL = Curve([0, .15, .26, .36, .46, .56, .64, .69, REACH], [.062, .066, .072, .070, .066, .070, .088, .101, .104])
 THICK = Curve([0, .14, .24, .36, .50, .65, REACH], [.030, .040, .036, .024, .015, .008, .002])
@@ -212,9 +223,11 @@ def shape(fine=1.0):
     s = np.sin(np.linspace(-1, 1, m) * np.pi / 2)[None]
     x = WIDE(v) * s * (1 + .010 * ramp(.55, .9, v) * np.abs(np.sin(np.pi * 11 * v)) * np.abs(s) ** 8)
     q = np.abs(s)
-    dome = DOME(v) * (.90 * np.sqrt(np.maximum(1 - (q / .955) ** 2.15, 0)) + .10 * np.maximum(1 - q * 1.6, 0)) + .012 * ramp(1, .9, q)
-    add(np.stack([x, RIM(v) + dome, np.broadcast_to(v, x.shape) - FRONT], -1), 0, None, (x, v), 0)
-    low = KEEL(v) * ramp(.93, .55, q) ** .7 + .012 * ramp(1, .93, q)
+    # (24 Dec, the look: the dome ran out at .955 of the half width and a flat brim stood out round it like a tray. It now comes down to the edge itself)
+    dome = DOME(v) * (.90 * np.maximum(1 - q ** 2.2, 0) ** .75 + .10 * np.maximum(1 - q * 1.6, 0)) + .012 * ramp(1, .9, q)
+    add(np.stack([x, RIM(v) + dome, np.broadcast_to(v, x.shape) - FRONT], -1), 0, None, (WIDE(v) * np.sign(s) * ACROSS(q), v), 0)
+    # (24 Dec, the look: the belly's side went straight down from the rim, a tall pale wall seen from the side; it now slopes in under the shell)
+    low = KEEL(v) * ramp(.95, .40, q) ** .95 + .012 * ramp(1, .93, q)
     add(np.stack([x, RIM(v) - low, np.broadcast_to(v, x.shape) - FRONT], -1), 0, None, (x, v), 1)
     # the flippers: upper and lower faces, meeting in a round leading edge and a thin hind one
     n, m = int(110 * fine), int(34 * fine)
@@ -255,8 +268,9 @@ def shape(fine=1.0):
         add(o - out * .0125 + ball * .0215, 3, np.array([.045, .026, .012]) * (1 - iris) + .004 * iris + .55 * glint)
         g, b = np.meshgrid(np.linspace(0, 2 * np.pi, 44), np.linspace(0, 2 * np.pi, 14), indexing="ij")      # the lids: an almond ring, heavier above
         rx, ry = .0225, .0150 * (1 - .30 * np.abs(np.cos(g)) ** 3)
-        fat = .0044 + .0020 * np.maximum(np.sin(g), 0)
-        mid = o + (np.cos(g) * (rx + fat * np.cos(b)))[..., None] * e1 + (np.sin(g) * (ry + fat * np.cos(b)))[..., None] * e2 + (fat * np.sin(b) * .9 + .0012)[..., None] * out
+        # (24 Dec, the look: a round ring 1 cm thick stood proud of the head like a rubber seal. The lids are thin and lie nearly flush)
+        fat = .0028 + .0016 * np.maximum(np.sin(g), 0)
+        mid = o + (np.cos(g) * (rx + fat * np.cos(b)))[..., None] * e1 + (np.sin(g) * (ry + fat * np.cos(b)))[..., None] * e2 + (fat * np.sin(b) * .55 + .0002)[..., None] * out
         plate = .60 * ramp(.10, .55, np.abs(np.sin(g * 5 + .4)))[..., None] * ramp(-.2, .7, np.cos(b))[..., None]
         add(mid, 3, np.array([.30, .24, .15]) * (1 - plate) + np.array([.050, .034, .022]) * plate)
     out = {k: [] for k in ("points", "faces", "colours", "flat", "skin")}

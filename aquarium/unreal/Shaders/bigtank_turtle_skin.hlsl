@@ -53,8 +53,8 @@ t2 /= max(length(t2), 1e-4);
 float3 n = normalize(n0 - t1 * slope.x - t2 * slope.y) * Parameters.TwoSidedSign;
 float3 loss = bt.tint(path);
 Nrm = n;
-Rough = eye > 0.5 ? Wet.z : lerp(lerp(max(surf.r, 0.58), clamp(surf.r * 0.85 + 0.30 * (bt.noise(UV * 90.0) - 0.45) + 0.20 * (bt.noise(UV * 23.0) - 0.5), 0.34, 0.85), shell), 0.55, plain);
-Spec = (eye > 0.5 ? Wet.y : Wet.x * (1.0 + 0.35 * shell)) * loss.g;
+Rough = eye > 0.5 ? Wet.z : lerp(lerp(max(surf.r, 0.58), clamp(surf.r * 0.85 + 0.30 * (bt.noise(UV * 90.0) - 0.45) + 0.20 * (bt.noise(UV * 23.0) - 0.5), 0.42, 0.92), shell), 0.55, plain);
+Spec = (eye > 0.5 ? Wet.y : Wet.x * lerp(1.0, 1.35 - 1.1 * saturate((surf.r - 0.40) * 2.2), shell)) * loss.g;     // where a matt film lies on the horn it hardly shines at all
 Ao = lerp(surf.g * surf.g, 1.0, plain);
 Sss = saturate(base * surf.b * (1.0 - plain) * Skin.z * loss);
 return saturate(base * loss);
