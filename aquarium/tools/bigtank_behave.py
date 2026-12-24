@@ -12,6 +12,7 @@ import numpy as np
 
 from aquarium.tools import bigtank_manta as M
 
+ROOT_Z = .53                                  # where the tail leaves the body, in body lengths behind its middle
 RING = (0.0, -6.3, 8.0, 3.4)                  # the laps: middle x and z, half axes
 CLIMB_R = 0.95                                # metres: the radius of the loop up the glass
 
@@ -39,6 +40,7 @@ class Manta:
         self.pitch = self.bank = self.w = self.roll = self.q = self.phase = self.held = self.hold = 0.0
         self.plan, self.do, self.arg, self.stage, self.t, self.since = list(plan), "lap", None, 0, 0.0, 0.0
         self.effort = 1.0
+        self.trail = []
 
     # ------------------------------------------------------------------------------------------------ what it wants
 
@@ -186,19 +188,32 @@ class Manta:
         self.pos[2] -= np.clip(self.pos[2] + reach + .16, 0, 1.1 * dt)
         self.A = A @ turn(0, np.radians(3) * down * (1 - self.held), 0)
         self.heave = -.030 * M._swing(self.phase - .10)[0] * (1 - self.held) * self.bl
+        # where the tail's root has been: the tail lies along it
+        self.trail.append(self.pos + self.A[:, 2] * (ROOT_Z * self.bl) + self.A[:, 1] * self.heave)
+        if len(self.trail) > 420:
+            del self.trail[:60]
 
     def body(self, P):
         lean = np.clip(self.w / .42, -1, 1) * .26                    # the outer wing sweeps 1.7 times the inner
         Q = M.stroke(P, self.phase, self.effort + lean, self.effort - lean, self.held) * self.bl
-        # the tail trails along the way it came: bent like its path, sideways and up
-        d = np.maximum(P[:, 2] - .53, 0) * self.bl
-        v = max(self.speed, .3)
-        kx, ky = np.clip(self.w * np.cos(self.bank) / v, -.9, .9), np.clip((self.q + self.w * np.sin(self.bank)) / v, -1.2, 1.2)
-        k = max(np.hypot(kx, ky), 1e-6)
-        far = (P[:, 2] > .53) & (np.abs(P[:, 0]) < .03)
-        side, back = (1 - np.cos(k * d)) / k, np.sin(k * d) / k
-        Q[far] += np.stack([side * kx / k, side * ky / k, back - d], 1)[far]
-        return Q @ self.A.T + self.pos + self.A[:, 1] * self.heave
+        W = Q @ self.A.T + self.pos + self.A[:, 1] * self.heave
+        # the tail is towed: it lies along the way its root came (a whip follows the path, it does not swing out behind a turning body),
+        # so it goes nowhere the body has not been. With no path yet behind it, straight back
+        far = (P[:, 2] > ROOT_Z) & (np.abs(P[:, 0]) < .03)
+        if far.any():
+            d = (P[far, 2] - ROOT_Z) * self.bl
+            root = self.pos + self.A[:, 2] * (ROOT_Z * self.bl) + self.A[:, 1] * self.heave
+            path = np.array([root] + self.trail[::-3]) if self.trail else root[None]
+            seg = np.linalg.norm(np.diff(path, axis=0), axis=1) if len(path) > 1 else np.zeros(0)
+            keep = np.r_[True, seg > 1e-6]
+            path, run = path[keep], np.r_[0.0, np.cumsum(seg[seg > 1e-6])]
+            end = path[-1] - path[-2] if len(path) > 1 else self.A[:, 2]
+            end = end / max(np.linalg.norm(end), 1e-9)
+            line = np.stack([np.interp(d, run, path[:, k]) for k in range(3)], 1) + np.maximum(d - run[-1], 0)[:, None] * end
+            off = Q[far].copy()                                         # each point's small offset from the tail's own middle line
+            off[:, 2] = 0
+            W[far] = line + off[:, :2] @ self.A[:, :2].T
+        return W
 
 
 def cast(window_x):

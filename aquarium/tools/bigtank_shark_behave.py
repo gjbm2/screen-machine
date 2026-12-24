@@ -104,7 +104,7 @@ class Shark:
         cx, cz, a, b = RING
         a, b, cx, cz = a * self.ring, b * self.ring, cx + self.shift, cz - self.back
         q = np.arctan2((z - cz) / b, (x - cx) / a) + self.sense * .50
-        return np.arctan2(cx + a * np.cos(q) - x, -(cz + b * np.sin(q) - z)), self.level + .25 * np.sin(self.t * .05 + self.slow[0])
+        return np.arctan2(cx + a * np.cos(q) - x, -(cz + b * np.sin(q) - z)), self.level + (0.0 if self.managed else .25 * np.sin(self.t * .05 + self.slow[0]))
 
     def step(self, dt, others=()):
         self.t += dt

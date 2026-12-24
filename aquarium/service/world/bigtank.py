@@ -191,7 +191,11 @@ class World:
             if a.do == a.idle:
                 continue
             for o in self.animals[i + 1:]:
-                if o.do != o.idle and np.linalg.norm(a.pos - o.pos) < .7 * (a.span + o.span) + 1.0:
+                if o.do == o.idle:
+                    continue
+                gap, drift = o.pos - a.pos, -o.A[:, 2] * o.speed + a.A[:, 2] * a.speed
+                when = np.clip(-(gap @ drift) / max(drift @ drift, 1e-3), 0, 8)           # as they go now, how near in the next eight seconds
+                if np.linalg.norm(gap + drift * when) < .6 * (a.span + o.span) + .5:
                     low, high = (a, o) if a.rank < o.rank else (o, a)
                     if not low.break_off():
                         high.break_off()
@@ -213,35 +217,41 @@ class World:
             self.home[i] = self.habit[i][3]
 
     def _give_way(self, dt: float) -> None:
-        """An animal that is only going round keeps clear, above or below, of any of a higher rank that is within reach: the nearer and the faster
-        they close, the sooner. It takes the side it is already on if there is room there, and drifts back to its own level when it is alone."""
+        """An animal that is only going round finds free water: of the heights it may take, the one that is clearest of every animal of a higher rank
+        within reach (the nearer and the faster they close, the further that reach), a little in favour of where it is and where it likes to be. Once
+        alongside one of them it never crosses that one's level. Mantas and the turtle also turn aside from the nearest; alone, each drifts back to
+        its own level."""
         for i, a in enumerate(self.animals):
             band = self.kind[i].get("levels")
             if not band or a.do != a.idle:
                 continue
-            most, target, aside = 0.0, None, 0.0
+            near, most, aside = [], 0.0, 0.0
             for o in self.animals:
                 if o is a or o.rank <= a.rank:
                     continue
                 gap, drift = (o.pos - a.pos)[[0, 2]], (-o.A[:, 2] * o.speed + a.A[:, 2] * a.speed)[[0, 2]]
                 far = max(float(np.hypot(*gap)), .1)
                 reach = .6 * (o.span + a.span) + 1.0 + 8.0 * max(-(gap @ drift) / far, 0.0)
+                if far >= reach:
+                    continue
+                dy = a.pos[1] - o.pos[1]
+                side = np.sign(dy) if far < .6 * (o.span + a.span) + 1.0 and abs(dy) >= .3 else 0.0      # alongside: it keeps this side
+                near.append((o.pos[1], o.thick + a.thick + .25, side))
                 if 1 - far / reach > most:
-                    need = o.thick + a.thick + .25
-                    up, down = min(o.pos[1] + need, band[1]), max(o.pos[1] - need, band[0])
-                    above = a.pos[1] > o.pos[1] if abs(a.pos[1] - o.pos[1]) > .05 else self.home[i] >= getattr(o, "level", 0.0)
-                    if far > .6 * (o.span + a.span) + 1.0 or abs(a.pos[1] - o.pos[1]) < .3:      # not yet alongside: the side with more room.
-                        if above and up - o.pos[1] < .8 * need and o.pos[1] - down > up - o.pos[1]:    # Alongside, it never crosses the other's level
-                            above = False
-                        elif not above and o.pos[1] - down < .8 * need and up - o.pos[1] > o.pos[1] - down:
-                            above = True
-                    most, target = 1 - far / reach, (up if above else down)
+                    most = 1 - far / reach
                     right = gap @ a.A[[0, 2], 0]                  # the other is on this side of it: it turns to the other side
                     aside = -(np.sign(right) if abs(right) > .3 else (np.sign(a.dodge) or 1.0)) * .7 * min(2 * most, 1.0)
                     if o.do != o.idle:                            # round one that is performing, only ever away from the glass
                         aside = -(np.sign(np.sin(a.yaw)) or 1.0) * abs(aside)
-            if target is not None:
-                a.level = float(target)
+            if near:
+                ys = np.arange(band[0], band[1] + .01, .1)
+                clear = np.full(len(ys), 9.0)
+                for oy, need, side in near:
+                    c = np.minimum(np.abs(ys - oy) / need, 1.5)
+                    if side:
+                        c = np.where(np.sign(ys - oy) == side, c, -1.0)
+                    clear = np.minimum(clear, c)
+                a.level = float(ys[np.argmax(clear - .05 * np.abs(ys - self.home[i]) - .08 * np.abs(ys - a.pos[1]))])
             else:
                 a.level += float(np.clip(self.home[i] - a.level, -.1 * dt, .1 * dt))
             if hasattr(a, "dodge") and not getattr(a, "sees_others", False):
@@ -321,7 +331,7 @@ class World:
             rec[i]["phase"], rec[i]["pect"] = (int(r.get(k, 0.0) % 1.0 * 65536) & 0xFFFF for k in ("phase", "pect"))
             rec[i]["amp"], rec[i]["pamp"] = (int(round(min(max(r.get(k, 0.0), 0.0), 1.0) * 255)) for k in ("amp", "pamp"))
             rec[i]["bend"] = int(round(min(max(r.get("bend", 0.0), -1.0), 1.0) * 127))
-            rec[i]["speed"] = int(round(min(max(a.speed, 0.0), 65.0) * 1000))
+            rec[i]["k"] = 127, 127, int(round(min(max(r.get("pamp", 0.0), 0.0), 1.0) * 127))     # the manta's: each wing's share, and gliding
             rec[i]["flags"] = P.TELEPORT if self.teleported[i] else 0
         self.teleported[:] = False
         first = self.cast.first
