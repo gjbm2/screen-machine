@@ -2,11 +2,12 @@
 
 For whoever leads the reef next. Rules for sharing PC22: `WORKING_ON_PC22.md`. Each job's own note: `wip/<area>/RESUME.md`. Scripts named below: `wip/lead/`.
 
-## The graphics driver freezes (24 Dec, 14:50): nothing goes live until this is gone
-- Measured (`tools/driver_stall.py`, five small programs side by side for 75 s): a driver query and an encode on EITHER card all stopped at the same moments, over 30 s each time (at 0 and at 53 s); 50 Linux programs meanwhile never took 0.1 s; Windows programs at worst 6.7 s.
-- What it does to the reef: at 14:38 the engine ended itself ("the video encoder has stopped answering"), at 14:40 it took over 100 s, at 14:44, already loaded, it sent 89 pictures in a minute with gaps of 21 s.
-- Cause not known. Since 11:21 Windows was slow to start programs; 11:29 the driver of the RTX 4060 was reset; wsl.exe 17264 (VS Code's) spins on 8 processors since 11:24. A restart of the PC clears all three; the owner has been asked. Afterwards: run the test again BEFORE any engine is judged.
-- The near school (29e9f8e95) is still unseen in the real picture for this reason.
+## The graphics driver can freeze (24 Dec): test it before judging any engine
+- `python3 aquarium/handover/tools/driver_stall.py` (75 s). Healthy: nothing failed, driver queries under 2 s. **Healthy since about 17:16.** From 11:30 at the latest until some time after 16:40 it was not: about 42 s of every 58 every call into the driver stood still, on both cards.
+- What set the rhythm: `C:\Users\Greg\monitor-wake-test\display-watch.ps1`, a logger of the desktop's monitors (since 10 Dec; not ours, do not stop it without the owner). It asks the 4060's driver which screens are there, then sleeps 15 s; the question took 42 s. The driver was frozen in 66 of the 68 s in which it was busy, in 1 of the 44 s in which it was not.
+- Why the question took so long is not known. Both resets of the RTX 4060 (11:29, 16:40) came 5 to 7 minutes after the monitors were switched on (11:24, 16:33: that script's log). The P4000 failed once, at 17:07 (the build session died).
+- While it froze: engines ended with "the video encoder has stopped answering", starts took minutes, frames were lost. Throw away every timing of 24 Dec between 11:20 and 17:16.
+- The near school is seen in the real picture (17:21, both windows, 54 to 60 pictures a second): right.
 
 ## Live now
 - Slot `Live_b` (24 Dec, 07:46): the sandy reef, the new sea, wind, bending fish, anemones with clownfish, the darker night, silver-blue fusiliers, **the six small animals**, the big tank of 05:56 and the day's plug-in. `Live_a` is the same without
