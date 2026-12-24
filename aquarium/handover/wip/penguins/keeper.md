@@ -1,0 +1,9 @@
+# penguins: the keeper's remarks
+
+## 24 Dec, 13:45, on penguins-2-clip, looked at in strips of ten frames a second beside the London Zoo film
+Good: the dive, the C of the turn, the bird lying afloat with its double, the wings' beat with its bent blade. It is on the owner's page; don't wait for the answer.
+To correct in the next stage, the first one first:
+1. **The head folds too far, too soon, at the start of a turn** (clip at about 4.2 to 4.5 s): the neck stands at a right angle to a body that is still straight. In the film the head leads by less and the shoulders follow at once.
+2. **The far birds afloat hold their wings straight out like blades and hardly move them** (clip, 11 to 12.5 s, top right). In the film a floating bird shifts a wing, paddles, and looks about.
+3. The feet hang on tubes with a gap at the body: for the shapes stage, not the motion.
+Then: use the shared bubbles for the dive (`aquarium/handover/platform/bubbles.md`, Ready), and the shared parts for the rest (`docs/AQUARIUM_PLATFORM.md`).

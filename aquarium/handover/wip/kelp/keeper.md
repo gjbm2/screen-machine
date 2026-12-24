@@ -24,3 +24,11 @@ what is wrong is right. In order of what a viewer would see:
 - **Mesh names must be full paths** in `kelp.json`: `/Game/Aquarium/Kelp/SM_Kelp_Blacksmith` and so on. The plug-in loads exactly the text it is given.
 - `swell()` gives water in one form and `surge()` in another; the film tool's loss and the scene file's sight differ too. One set of numbers, in `kelp.json`.
 - Your swimmers (`kelp_body.py`: `Bodies`, `_steer`, `_row`) and your look-round (`kelp.py`: `_wants`) are the starting point of the shared `fins.py` and `life.py` (`docs/AQUARIUM_PLATFORM.md`). Other builders read them; nobody edits them. Carry on as you are. You move onto the shared parts later, with the same counts as now.
+
+## 24 Dec, 13:45, on the kelp plant's shapes (shapes.jpg, looked at beside the film)
+Very good: the near frond, the floats, the torn blades, light through the blades. Not on the owner's page yet: he sees it when Unreal has drawn it.
+For the stages that follow, the first one first:
+1. **The near column on the left TV is thinner than the film's:** more and longer blades, overlapping from the frame's edge inward. That is the motion model's count and length, so the world's builder does it.
+2. **The far forest:** the film has a pale wall of plants speckled with light; ours is separate plants in plain haze. Many cheap far plants, and the shared open water's shafts and moving light (`aquarium/handover/platform/open-water.md`).
+3. **The floor is too bright and too even** under the right TV: in the photographs it falls into blue shade between the plants.
+4. The engine's blade material must let light through by the thickness map, by the rule in `kelp-shapes.json`.

@@ -30,10 +30,12 @@ import numpy as np
 from aquarium.tools import kelp_plant_skin as S
 from aquarium.tools import kelp_sketch as K
 
-BLADE, FLOAT, STIPE, TIP, HOLD, ROCK = range(6)
+BLADE, FLOAT, STIPE, TIP, HOLD, ROCK, GROWTH = range(7)
 MARGIN = 0.045                                   # blade widths of mesh outside the margin: the teeth are in the map's mask
-RUFFLE = 0.13                                    # blade widths the margin stands out of the blade's plane, at most
-DETAIL = [(2.5, 41, 9, 4, 6), (6.0, 17, 5, 2, 4), (99.0, 9, 3, 2, 3)]     # nearer than: blade sections along, across; stipe pieces a link, sides
+RUFFLE = (0.085, 0.050)                          # blade widths the margin stands out of the blade's plane: in two or three slow folds, and in a close frill along the very edge
+DETAIL = [(2.5, 57, 9, 4, 6), (6.0, 29, 7, 3, 5), (99.0, 13, 3, 2, 3)]     # nearer than: blade sections along, across; stipe pieces a link, sides
+PIECES = (1, 1, 2)                                # blades drawn along one of the model's ribbons: at 3 m a blade is a whole long strap (photograph 12)
+SHARP = 4.6                                       # metres behind the glass: plants nearer than this wear the sharp maps
 COPIES = ((0.0,), (0.0, 2.4), (0.0, 2.0, 4.1))     # a far plant is drawn this many times over, turned about its own column (radians)
 NOMINAL = 0.12                                   # metres: the blade width the exported meshes are made at
 
@@ -61,12 +63,15 @@ def blade(kind, ns=41, na=9, seed=0):
     half = np.where(a < 0, np.interp(s, grid, left)[:, None], np.interp(s, grid, right)[:, None]) + 1e-3
     q = np.clip(np.abs(a) / half, 0, 1.15)
     env = S.step(0.06, 0.30, s)[:, None]
-    waves = rng.uniform(1.6, 3.0, 2)
-    phase = rng.uniform(0, 6.28, 3)
-    edge = np.where(a < 0, np.sin(6.2832 * waves[0] * s + phase[0])[:, None], np.sin(6.2832 * waves[1] * s + phase[1])[:, None])
-    y = RUFFLE * rng.uniform(0.75, 1.2) * env * q ** 1.8 * edge
-    y += 0.05 * rng.choice([-1, 1]) * env * (a / 0.5) ** 2                      # cupped a little across
-    y += 0.035 * np.sin(6.2832 * 1.3 * s + phase[2])[:, None] * env              # and a slow wave along
+    waves, frill = rng.uniform(1.4, 2.4, 2), rng.uniform(5.0, 8.0, 2)
+    phase = rng.uniform(0, 6.28, 5)
+    tau = 2 * np.pi
+    edge = lambda w, ph: np.where(a < 0, np.sin(tau * w[0] * s + ph[0])[:, None], np.sin(tau * w[1] * s + ph[1])[:, None])
+    y = RUFFLE[0] * rng.uniform(0.7, 1.3) * env * q ** 1.6 * edge(waves, phase)
+    if ns > 25:                                                                  # a far blade has too few sections to carry the frill
+        y += RUFFLE[1] * rng.uniform(0.6, 1.4) * env * q ** 4 * edge(frill, phase[2:]) * (0.6 + 0.4 * np.sin(tau * 1.1 * s + phase[4]))[:, None]
+    y += rng.uniform(0.04, 0.16) * rng.choice([-1, 1]) * env * (a / 0.5) ** 2    # cupped across, some like a gutter
+    y += 0.035 * np.sin(tau * 1.3 * s + phase[4])[:, None] * env                  # and a slow wave along
     bend = np.zeros(ns)
     if kind == 4:
         y *= 0.4
@@ -74,17 +79,92 @@ def blade(kind, ns=41, na=9, seed=0):
     return {"a": a, "y": y, "uv": uv, "s": s, "bend": bend, "faces": _grid(ns, na)}
 
 
-def float_shape(nz=13, nr=10):
+def float_shape(nz=19, nr=12):
     """A float: z 0 (its stalk on the rope) .. 1 (where the blade leaves it); radius as a share of its widest; how far it is the blade's flat neck."""
-    z = np.linspace(0, 1, nz)
-    t = np.clip((z - 0.16) / 0.84, 0, 1)
-    bulb = np.sin(np.pi * t ** 0.78) ** 0.72
-    r = np.maximum(bulb, 0.17 * (1 - S.step(0.8, 1.0, z)))
-    neck = S.step(0.84, 1.0, z)
+    z = np.concatenate([[0.0], 0.26 + 0.74 * (0.5 - 0.5 * np.cos(np.pi * np.linspace(0, 1, nz - 1)))])       # its sections crowd at the round ends
+    t = np.clip((z - 0.26) / 0.74, 0, 1)                                          # a thin stalk first, then an egg, blunt end outward (photographs 1 to 3)
+    t = t ** 1.18
+    bulb = np.sqrt(4 * t * (1 - t))                                                # an egg, not a lens: it is round at both ends
+    r = np.maximum(bulb, 0.13)
+    neck = S.step(0.95, 1.0, z)
     ang = np.linspace(0, 2 * np.pi, nr, endpoint=False)
     i, j = np.meshgrid(np.arange(nz - 1), np.arange(nr), indexing="ij")
     a, b, c, d = i * nr + j, i * nr + (j + 1) % nr, (i + 1) * nr + j, (i + 1) * nr + (j + 1) % nr
     return {"z": z, "r": r, "neck": neck, "ang": ang, "faces": np.concatenate([np.stack([a, d, b], -1), np.stack([a, c, d], -1)]).reshape(-1, 3)}
+
+
+@functools.lru_cache(maxsize=8)
+def crook(seed=0, fine=1):
+    """The growing end of a frond (photographs 1 and 3): the stipe curls round like a crook, and on its outer side stand the blades it is
+    making, each on its float, smaller and closer to the last, down to the sickle at the very end that is still splitting into the next ones.
+    Flat in the crook's own plane, as the photographs show it: every small blade turns its face to the plane's side.
+    Its foot is at the origin; z goes on up the frond, x is the way it curls, y the plane's side. Life size, metres.
+    -> [(points, faces, uv, kind, colour, thickness, part)]"""
+    rng = np.random.default_rng(500 + seed)
+    long, turn = 0.34, rng.uniform(3.6, 4.6)
+    n = 61
+    s = np.linspace(0, 1, n)
+    th = turn * s ** 1.55                                                          # nearly straight at first, then round and tighter
+    way = np.stack([np.sin(th), np.zeros(n), np.cos(th)], 1)
+    line = np.concatenate([[np.zeros(3)], np.cumsum((way[1:] + way[:-1]) / 2 * long / (n - 1), 0)])
+    line[:, 1] += 0.012 * np.sin(2.5 * s)
+    out = []
+    Pt, Ft = tube(line[::1 if fine else 3], np.interp(s, [0, 0.5, 1], [0.0030, 0.0024, 0.0010])[::1 if fine else 3], 6 if fine else 4)
+    out.append((Pt, Ft, None, -1, [0.24, 0.150, 0.030], 2.2, STIPE))
+    count = 21
+    gaps = 0.88 ** np.arange(count)
+    at = 0.02 + 0.96 * np.concatenate([[0], np.cumsum(gaps)[:-1]]) / gaps.sum()    # closer and closer to the end
+    yax = np.array([0.0, 1.0, 0.0])
+    fs = float_shape(12, 8) if fine else float_shape(7, 5)
+    for k, a0 in enumerate(at):
+        size = (1 - a0) ** 0.9 + 0.05                                              # 1 at the foot .. nothing at the end
+        c = np.array([np.interp(a0, s, line[:, q]) for q in range(3)])
+        t = _unit(np.array([np.interp(a0, s, way[:, q]) for q in range(3)]))
+        outer = np.cross(yax, t) * -1.0                                            # away from the crook's middle
+        lean = 0.75 + 0.25 * rng.uniform(-1, 1)                                    # leaning on toward the end, more or less
+        d = _unit(outer + (0.55 - 0.9 * a0) * lean * t + 0.22 * rng.normal() * yax)
+        side = _unit(np.cross(yax, d))
+        # stalk and float
+        fl, r = 0.008 + 0.034 * size, 0.0013 + 0.0108 * size ** 1.1
+        nor = np.cross(d, side)
+        rx = (r * fs["r"] * (1 - fs["neck"]) + 0.30 * r * fs["neck"])[:, None]
+        ry = (r * fs["r"] * (1 - fs["neck"]) + 0.12 * r * fs["neck"])[:, None]
+        ca, sa = np.cos(fs["ang"])[None], np.sin(fs["ang"])[None]
+        Pf = c + d * (fs["z"][:, None, None] * fl) + side * (rx * ca)[..., None] + nor * (ry * sa)[..., None]
+        out.append((Pf.reshape(-1, 3), fs["faces"][:, ::-1], None, -1, [0.40, 0.225, 0.028], 1.0, FLOAT))
+        # its blade: it goes on the float's way, then trails back toward the frond's foot
+        L = 0.045 + 0.23 * size ** 0.9 * rng.uniform(0.8, 1.15)
+        W = L / S.LONG[1] * (0.85 + 0.35 * size)
+        tpl = blade(1, 17 if fine else 9, 5 if fine else 3, k % 3)
+        u = tpl["s"]
+        bend = -(0.55 + 0.35 * rng.uniform(-1, 1)) * u ** 1.3 * (1.6 - a0)
+        cd, sd = np.cos(bend)[:, None], np.sin(bend)[:, None]
+        stream = np.array([-0.62, 0.30 * np.sin(1.7 * k + seed), -0.72])           # they trail back together, past the crook's outer side to the foot (photograph 1)
+        hold = 0.80 * S.step(0.0, 0.75, u)[:, None]
+        go = _unit((1 - hold) * _unit(cd * d + sd * t + 0.25 * rng.normal() * u[:, None] * yax) + hold * stream)
+        cen = c + d * fl + np.concatenate([[np.zeros(3)], np.cumsum((go[1:] + go[:-1]) / 2 * np.diff(u)[:, None] * L, 0)])
+        roll = 0.5 * rng.normal() * u[:, None] + 0.25 * rng.normal()
+        sb = _unit(np.cross(yax, go))
+        nb = np.cross(go, sb)
+        sb, nb = sb * np.cos(roll) + nb * np.sin(roll), nb * np.cos(roll) - sb * np.sin(roll)
+        Pb = cen[:, None] + sb[:, None] * (tpl["a"] * W)[..., None] + nb[:, None] * (0.7 * tpl["y"] * W)[..., None]
+        out.append((Pb.reshape(-1, 3), tpl["faces"], tpl["uv"].reshape(-1, 2), 1, [1.0, 1.0, 1.0], 0.55 + 0.4 * size, TIP))
+    # the sickle at the end, its slits on the outer side
+    tpl = blade(4, 21 if fine else 9, 7 if fine else 3, seed % 3)
+    u = tpl["s"]
+    L = 0.085
+    W = L / 2.6
+    th2 = th[-1] + 1.0 * u
+    go = np.stack([np.sin(th2), np.zeros(len(u)), np.cos(th2)], 1)
+    cen = line[-1] + np.concatenate([[np.zeros(3)], np.cumsum((go[1:] + go[:-1]) / 2 * np.diff(u)[:, None] * L, 0)])
+    sb = -_unit(np.cross(yax, go))
+    Pb = cen[:, None] + sb[:, None] * ((tpl["a"] + 0.25 * np.sin(np.pi * u)[:, None]) * W)[..., None] + yax * (0.5 * tpl["y"] * W)[..., None]
+    out.append((Pb.reshape(-1, 3), tpl["faces"], tpl["uv"].reshape(-1, 2), 4, [1.1, 1.1, 1.0], 0.8, TIP))
+    return out
+
+
+def _unit(a):
+    return a / np.maximum(np.linalg.norm(a, axis=-1, keepdims=True), 1e-12)
 
 
 def _hash(i, seed):
@@ -133,7 +213,7 @@ def tube(line, radius, sides, frame=None):
     P = line[:, None] + r * (np.cos(ang)[None, :, None] * e[:, None] + np.sin(ang)[None, :, None] * g[:, None])
     i, j = np.meshgrid(np.arange(n - 1), np.arange(sides), indexing="ij")
     a, b, c, d = i * sides + j, i * sides + (j + 1) % sides, (i + 1) * sides + j, (i + 1) * sides + (j + 1) % sides
-    return P.reshape(-1, 3), np.concatenate([np.stack([a, d, b], -1), np.stack([a, c, d], -1)]).reshape(-1, 3)
+    return P.reshape(-1, 3), np.concatenate([np.stack([a, b, d], -1), np.stack([a, d, c], -1)]).reshape(-1, 3)
 
 
 def lump(centre, r, squash, rough, seed, nu=40, nv=24, scale=2.2):
@@ -151,20 +231,113 @@ def lump(centre, r, squash, rough, seed, nu=40, nv=24, scale=2.2):
     return np.asarray(centre, float) + r * d * k[:, None], np.concatenate([np.stack([a, b, dd], -1), np.stack([a, dd, c], -1)]).reshape(-1, 3)
 
 
+@functools.lru_cache(maxsize=8)
+def boulder(kind=0, detail=2):
+    """One of three boulders, a metre across, y up: broken stone with ledges, clefts and a pitted face, not a ball."""
+    nu, nv = (110, 66) if detail >= 2 else (48, 28)
+    P, F = lump([0, 0, 0], 0.5, (0.80, 0.66, 0.92)[kind], 0.20, 40 + 7 * kind, nu, nv, 1.7)
+    d = P / np.maximum(np.linalg.norm(P, axis=1, keepdims=True), 1e-9)
+    ridge = 1 - np.abs(fbm(P * 3.1 + 9 * kind, 44 + kind, 4, 0.55))                 # sharp crests between hollows
+    cleft = np.abs(fbm(P * 1.7 + 30 + kind, 47 + kind, 3))                          # a crack where this passes through nothing
+    step_ = np.round(P[:, 1] * 9 + 0.8 * fbm(P * 2.0, 48, 2)) / 9 - P[:, 1]          # bedding: it breaks in shelves
+    out = 0.050 * (ridge - 0.6) - 0.055 * np.exp(-(cleft / 0.045) ** 2) + 0.30 * np.clip(step_, -0.05, 0.05) * (1 - np.abs(d[:, 1]))
+    return P + d * out[:, None], F
+
+
 def rock_colour(P, N=None, seed=0):
-    """Rock under kelp, from the photographs (sheet 2, 43 to 45): grey brown stone, a pink crust of coralline algae in patches on the
-    faces the light reaches, dark red turf, pale shell sand in the hollows."""
+    """How the rock's maps are tinted from place to place, about 1: stretches of more crust, of darker turf, so that the maps' repeat does not show."""
     P = np.asarray(P, float)
-    big = fbm(P * 1.3 + 11, seed + 5, 3)
-    mid = fbm(P * 6.0 + 3, seed + 9, 3)
-    fine = fbm(P * 28.0, seed + 13, 2)
-    stone = np.array([0.105, 0.098, 0.088]) * (1 + 0.30 * mid[:, None] + 0.18 * fine[:, None])
-    up = np.ones(len(P)) if N is None else np.clip(N[:, 1] * 0.7 + 0.3, 0, 1)
-    pink = S.step(0.05, 0.45, big + 0.5 * mid)[:, None] * up[:, None]
-    col = stone * (1 - 0.8 * pink) + np.array([0.27, 0.105, 0.125]) * (1 + 0.25 * fine[:, None]) * 0.8 * pink
-    turf = S.step(0.15, 0.6, -big + 0.6 * fbm(P * 9.0 + 40, seed + 21, 2))[:, None]
-    col = col * (1 - 0.7 * turf) + np.array([0.060, 0.030, 0.022]) * 0.7 * turf
-    return np.clip(col, 0.004, 0.9)
+    big = fbm(P * 0.9 + 11, seed + 5, 3)
+    warm = fbm(P * 0.6 + 40, seed + 21, 2)
+    return np.clip((1 + 0.35 * big)[:, None] * (1 + warm[:, None] * np.array([0.16, -0.02, -0.02])), 0.45, 1.7)
+
+
+@functools.lru_cache(maxsize=4)
+def tuft(seed=0):
+    """A tuft of low red and olive weed, the felt that covers rock under kelp (photographs 26, 37, 43): some forty little ribbons that fork and
+    arch out of one foot, 2 to 5 cm high. -> points, faces, colours; y up, its foot at the origin. Rigid; the swell may lean it from its foot."""
+    rng = np.random.default_rng(700 + seed)
+    Ps, Fs, Cs, n = [], [], [], 0
+    for _ in range(46):
+        th, out, tall = rng.uniform(0, 6.28), rng.uniform(0.1, 1.0), rng.uniform(0.018, 0.052)
+        u = np.linspace(0, 1, 4)[:, None]
+        way = np.array([np.cos(th), 0, np.sin(th)])
+        cen = way * out * 0.050 * (0.25 + u ** 1.4) + np.array([0, 1, 0]) * tall * (u - 0.25 * out * u ** 2)
+        cen = cen + rng.normal(0, 0.006, 3) * u + rng.normal(0, 0.004, 3) * u ** 2
+        side = np.cross(way, [0, 1, 0]) * 0.8 + rng.normal(0, 0.35, 3)
+        side = side / np.linalg.norm(side)
+        w = rng.uniform(0.0012, 0.0030) * np.array([0.7, 1.0, 1.3, 0.25])[:, None]
+        P = np.stack([cen - side * w, cen + side * w], 1).reshape(-1, 3)
+        c = np.array([[0.260, 0.062, 0.050], [0.340, 0.150, 0.165], [0.150, 0.115, 0.030]][rng.choice(3, p=(0.5, 0.28, 0.22))])
+        Ps.append(P), Fs.append(_grid(4, 2) + n), Cs.append(c * rng.uniform(0.6, 1.3) * np.repeat(0.45 + 0.8 * u, 2, 0))
+        n += len(P)
+    return np.concatenate(Ps), np.concatenate(Fs), np.concatenate(Cs)
+
+
+@functools.lru_cache(maxsize=4)
+def urchin(seed=0, spines=190):
+    """A purple urchin (photographs 40, 43, 44): a flattened ball 5 cm across, bristling with straight spines 2 to 2.5 cm long.
+    -> points, faces, colours; y up, its mouth at the origin."""
+    rng = np.random.default_rng(800 + seed)
+    P0, F0 = lump([0, 0.016, 0], 0.024, 0.62, 0.03, 60 + seed, 14, 9)
+    Ps, Fs, Cs, n = [P0], [F0], [np.broadcast_to([0.045, 0.014, 0.060], P0.shape)], len(P0)
+    k = np.arange(spines) + 0.5
+    h = 1 - 1.35 * k / spines                                                      # down to a little below the middle
+    th = 2.39996 * k
+    d = np.stack([np.sqrt(np.clip(1 - h * h, 0, 1)) * np.cos(th), h, np.sqrt(np.clip(1 - h * h, 0, 1)) * np.sin(th)], 1) + rng.normal(0, 0.09, (spines, 3))
+    d = _unit(d)
+    foot = np.array([0, 0.016, 0]) + d * np.array([0.022, 0.0145, 0.022])
+    e = _unit(np.cross(d, [0.3, 0.8, 0.5]))
+    g = np.cross(d, e)
+    long = rng.uniform(0.016, 0.026, spines)[:, None]
+    ring = np.stack([foot + 0.0011 * (np.cos(a) * e + np.sin(a) * g) for a in (0, 2.094, 4.189)], 1)
+    P = np.concatenate([ring, (foot + d * long)[:, None]], 1)
+    f = np.array([[0, 1, 3], [1, 2, 3], [2, 0, 3]])
+    Ps.append(P.reshape(-1, 3)), Fs.append((np.arange(spines)[:, None, None] * 4 + f[None]).reshape(-1, 3) + n)
+    c = np.array([0.085, 0.022, 0.120]) * rng.uniform(0.7, 1.4, spines)[:, None, None]
+    Cs.append((c * np.array([0.7, 0.7, 0.7, 2.1])[None, :, None]).reshape(-1, 3))
+    return np.concatenate(Ps), np.concatenate(Fs), np.concatenate(Cs)
+
+
+def scatter(P, F, seed, per_m2, near, far, least_up=0.25, clump=1.6, most=4000):
+    """Places on a rock's surface for things to grow, in companies: -> feet, the rock's normal there. Only between two distances behind the glass."""
+    rng = np.random.default_rng(seed)
+    A, B, C = P[F[:, 0]], P[F[:, 1]], P[F[:, 2]]
+    N = np.cross(B - A, C - A)
+    area = 0.5 * np.linalg.norm(N, axis=1)
+    N = _unit(N)
+    N = N * np.where(N[:, 1:2] < 0, -1.0, 1.0)
+    mid = (A + B + C) / 3
+    w = area * (N[:, 1] > least_up) * (-mid[:, 2] > near) * (-mid[:, 2] < far)
+    if w.sum() <= 0:
+        return np.zeros((0, 3)), np.zeros((0, 3))
+    n = min(int(per_m2 * w.sum()), most)
+    k = rng.choice(len(F), n, p=w / w.sum())
+    r1, r2 = rng.uniform(size=(2, n))
+    fold = r1 + r2 > 1
+    r1, r2 = np.where(fold, 1 - r1, r1)[:, None], np.where(fold, 1 - r2, r2)[:, None]
+    X = A[k] + (B - A)[k] * r1 + (C - A)[k] * r2
+    on = fbm(X * clump * 2 + 5, seed, 2) > rng.uniform(-0.15, 0.65, n)
+    return X[on], N[k][on]
+
+
+def growth(out, P, F, seed, turf, urchins, far=6.5):
+    """Weed and urchins on a rock already in the world."""
+    for what, make, many, least, size, sink in (("turf", tuft, turf, 0.10, (0.6, 1.3), 0.006), ("urchin", urchin, urchins, 0.35, (0.75, 1.35), 0.004)):
+        X, N = scatter(P, F, seed + (0 if what == "turf" else 50), many, 0.4, far, least, 1.6 if what == "turf" else 2.6)
+        rng = np.random.default_rng(seed + 9)
+        for v in range(3):
+            here = np.arange(len(X)) % 3 == v
+            if not here.any():
+                continue
+            Q, G, C = make(v)
+            n = _unit(N[here] + rng.normal(0, 0.15, (here.sum(), 3)))
+            e = _unit(np.cross(n, rng.normal(size=(here.sum(), 3))))
+            g = np.cross(n, e)
+            sz = rng.uniform(*size, here.sum())[:, None, None]
+            W = X[here][:, None] - sink * n[:, None] + sz * (Q[None, :, 0:1] * e[:, None] + Q[None, :, 1:2] * n[:, None] + Q[None, :, 2:3] * g[:, None])
+            col = np.repeat(C[None] * rng.uniform(0.7, 1.3, (here.sum(), 1, 1)), 1, 0)
+            out.add(W, (G[None] + (np.arange(here.sum()) * len(Q))[:, None, None]).reshape(-1, 3), col.reshape(-1, 3), -1.0, GROWTH)
 
 
 @functools.lru_cache(maxsize=64)
@@ -173,46 +346,59 @@ def holdfast(R=0.26, H=0.22, seed=0, detail=1.0):
     cords, each a finger thick, the outer and youngest the palest). Its middle is at the origin, on the rock; y is up. -> points, faces, colours."""
     rng = np.random.default_rng(300 + seed)
     Ps, Fs, Cs, n = [], [], [], 0
-    core, cf = lump([0, 0.10 * H, 0], 0.62 * R, 0.70 * H / (0.62 * R), 0.18, seed + 1, 18, 10)
-    core[:, 1] = np.maximum(core[:, 1], -0.01)
-    Ps.append(core), Fs.append(cf), Cs.append(np.broadcast_to([0.050, 0.034, 0.016], core.shape).copy())
+    lump_at = rng.uniform(0, 6.28, 3)
+    # the mound's own outline: a drum with rounded shoulders, lumpy round about and on top
+    dome = lambda r, u: H * np.clip(1 - np.clip(r / R / (1 + 0.10 * np.sin(2 * u + lump_at[0]) + 0.08 * np.sin(5 * u + lump_at[1])), 0, 1) ** 2.6, 0, 1) ** 0.8 * (
+        0.88 + 0.14 * np.sin(3 * u + 7 * r / R + lump_at[2]))
+    nu, nr = (22, 9) if detail >= 1 else (12, 6)
+    rr, uu = np.meshgrid(np.linspace(0, 0.97 * R, nr), np.linspace(0, 2 * np.pi, nu, endpoint=False), indexing="ij")
+    core = np.stack([rr * np.cos(uu), np.where(rr > 0.96 * R, -0.03, np.maximum(dome(rr, uu) - 0.07 * H, -0.03)), rr * np.sin(uu)], -1).reshape(-1, 3)
+    i, j = np.meshgrid(np.arange(nr - 1), np.arange(nu), indexing="ij")
+    a, b, c, d = i * nu + j, i * nu + (j + 1) % nu, (i + 1) * nu + j, (i + 1) * nu + (j + 1) % nu
+    Ps.append(core), Fs.append(np.concatenate([np.stack([a, b, d], -1), np.stack([a, d, c], -1)]).reshape(-1, 3))
+    Cs.append(np.broadcast_to([0.030, 0.019, 0.009], core.shape).copy())
     n += len(core)
-    thick = 0.0085 * (R / 0.26) ** 0.5
+    thick = 0.0062 * (R / 0.26) ** 0.4
+    sides = 5 if detail >= 1 else 3
 
-    def cord(start, end, r0, r1, level, pieces=7):
+    def cord(rho, th, turn, lie, r0, long, level):
+        """One root: it creeps outward over the mound, wandering, and at its end bends in or down to take hold."""
         nonlocal n
-        t = np.linspace(0, 1, pieces + 1)[:, None]
-        line = start + (end - start) * t
-        line[:, 1] = end[1] + (start[1] - end[1]) * (1 - t[:, 0] ** 2.3)             # out first, then down: a dome
-        wig = rng.normal(0, 0.012 * R / 0.26, (pieces + 1, 3)) * np.sin(np.pi * t)
-        line = line + wig
-        line[:, 1] = np.maximum(line[:, 1], 0.4 * r1)
-        P, F = tube(line, np.linspace(r0, r1, pieces + 1), 5 if detail >= 1 else 3)
-        pale = np.clip(0.25 + 0.3 * level + rng.uniform(-0.15, 0.25), 0, 1) * (0.55 + 0.45 * np.repeat(t[:, 0], len(P) // (pieces + 1)))[:, None]
-        Cs.append(np.array([0.085, 0.058, 0.022]) * (1 - pale) + np.array([0.46, 0.36, 0.115]) * pale)
+        pieces = max(3, int(long / 0.026)) if detail >= 1 else 3
+        ds = long / pieces
+        line = [np.array([rho * np.cos(th), dome(rho, th) + lie, rho * np.sin(th)])]
+        for k in range(pieces):
+            turn = 0.72 * turn + rng.normal(0, 0.75)
+            th_ = th + turn
+            x, z = line[-1][0] + ds * np.cos(th_), line[-1][2] + ds * np.sin(th_)
+            rho = np.hypot(x, z)
+            th = np.arctan2(z, x)
+            lie_ = lie * (1 - ((k + 1) / pieces) ** 3) + rng.normal(0, 0.0045) + (0.012 * (k + 1) / pieces if level else 0.0)     # the young ends stand free
+            y = max(dome(rho, th) + lie_, 0.3 * r0 - max(rho - R, 0) * 0.3)
+            line.append(np.array([x, y, z]))
+            if rho > 1.08 * R:
+                break
+        line = np.array(line)
+        t = np.linspace(0, 1, len(line))
+        P, F = tube(line, r0 * (1 - 0.45 * t), sides)
+        pale = np.clip(0.25 + 0.34 * level + rng.uniform(-0.15, 0.25), 0, 1) * (0.35 + 0.65 * np.repeat(t, sides))[:, None]
+        Cs.append((np.array([0.072, 0.044, 0.016]) * (1 - pale) + np.array([0.52, 0.34, 0.075]) * pale) * rng.uniform(0.8, 1.2))
         Ps.append(P), Fs.append(F + n)
         n += len(P)
-        return line
+        return line, th
 
-    for k in range(int(38 * detail)):
+    for k in range(int(330 * detail)):
+        rho = R * np.sqrt(rng.uniform(0.01, 0.92))
         th = rng.uniform(0, 2 * np.pi)
-        rho0, y0 = R * rng.uniform(0.05, 0.22), H * rng.uniform(0.35, 1.0)
-        start = np.array([rho0 * np.cos(th), y0, rho0 * np.sin(th)])
-        rho1 = R * rng.uniform(0.6, 1.05)
-        th1 = th + rng.normal(0, 0.25)
-        end = np.array([rho1 * np.cos(th1), 0.0, rho1 * np.sin(th1)])
-        line = cord(start, end, thick, 0.7 * thick, 0)
+        lie = rng.uniform(-0.012, 0.024)
+        long = rng.uniform(0.05, 0.12) * (R / 0.26) ** 0.7
+        line, th1 = cord(rho, th, rng.normal(0, 1.1), lie, thick * rng.uniform(0.8, 1.2), long, 0)
         if detail < 0.5:
             continue
-        for _ in range(2):                                                         # each forks, and the forks fork
-            i = rng.integers(2, 5)
-            th2 = th1 + rng.normal(0, 0.45)
-            rho2 = R * rng.uniform(0.55, 1.1)
-            l2 = cord(line[i], np.array([rho2 * np.cos(th2), 0.0, rho2 * np.sin(th2)]), 0.75 * thick, 0.5 * thick, 1, 5)
-            if detail >= 1 and rng.uniform() < 0.7:
-                th3 = th2 + rng.normal(0, 0.5)
-                rho3 = R * rng.uniform(0.7, 1.15)
-                cord(l2[rng.integers(1, 4)], np.array([rho3 * np.cos(th3), 0.0, rho3 * np.sin(th3)]), 0.55 * thick, 0.38 * thick, 2, 4)
+        for level in (1, 2)[:1 if detail < 1 or k % 2 else 2]:                                # they fork, and the forks fork: the young ends are the palest
+            at = line[rng.integers(min(1, len(line) - 2), len(line) - 1)]
+            rho2, th2 = np.hypot(at[0], at[2]), np.arctan2(at[2], at[0])
+            line, _ = cord(rho2, th2, rng.choice([-1, 1]) * rng.uniform(0.5, 1.0), at[1] - dome(rho2, th2) + 0.005, thick * (0.85 - 0.18 * level), 0.55 * long, level)
     return np.concatenate(Ps), np.concatenate(Fs), np.concatenate(Cs)
 
 
@@ -285,10 +471,6 @@ def _spline(ctl, ns):
     return cen, k, u
 
 
-def _unit(a):
-    return a / np.maximum(np.linalg.norm(a, axis=-1, keepdims=True), 1e-12)
-
-
 def blade_frames(scene, sel, ns):
     """For the chosen blades: the middle line, the side and the face at ns places along each (nb x ns x 3)."""
     f = scene.f
@@ -354,34 +536,35 @@ def build(scene, eye, plants=None, rock=True, far=99.0, seed=4):
     along = (rope - firsts[fi] + f.pf[scene.bl_node]) / np.maximum(counts[fi] - 1, 1)            # 0 at the holdfast, 1 at the frond's tip
     nb = len(scene.bl_node)
     r = rng.uniform(size=nb)
-    kind = np.where(along > 0.90, 1, np.where(r < np.clip(0.45 - 0.6 * along, 0.04, 0.4), 2, np.where(r > 0.80, 3, 0)))
+    kind = np.where(along > 0.90, 1, np.where(r < np.clip(0.45 - 0.6 * along, 0.04, 0.4), 2, np.where(r > 0.62, 3, 0)))
     shape = rng.integers(0, 3, nb)
     mirror = rng.choice([-1.0, 1.0], nb)
     tint = rng.uniform(0.82, 1.2, nb)[:, None] * (1 + rng.normal(0, 0.05, (nb, 3)))
     dense = rng.uniform(0.85, 1.3, nb)
+    tall = np.array([bool(p[3]) for p in f.plants])[scene.bl_plant]                 # the film's near column has the broadest sheets
     for lv, (_, ns, na, sub, sides) in enumerate(DETAIL):
-        fs = float_shape() if lv == 0 else float_shape(7, 6)
+        fs = float_shape() if lv == 0 else float_shape(8, 6)
         mine = keep[scene.bl_plant] & (level[scene.bl_plant] == lv)
         if not mine.any():
             continue
-        for kd in range(4):
+        away = np.array([p[1] for p in f.plants])[scene.bl_plant] > SHARP
+        for kd, soft in [(k, w) for k in range(4) for w in (0, 1)]:
             for sh in range(3):
-                sel = np.flatnonzero(mine & (kind == kd) & (shape == sh))
+                sel = np.flatnonzero(mine & (kind == kd) & (shape == sh) & (away == bool(soft)))
                 if not len(sel):
                     continue
                 tpl = blade(kd, ns, na, sh)
-                # the motion model gives a far plant fewer, bigger ribbons (one for two beyond 2.5 m, one for three beyond 6 m): each is
-                # drawn as that many blades end to end along it, as blades hang one after another down a frond
-                thin = lv + 1
+                # the motion model gives a far plant fewer, bigger ribbons: beyond 6 m each is drawn as two blades end to end along it
+                thin = PIECES[lv]
                 cen, side, nor, long, fl = blade_frames(scene, sel, (ns - 1) * thin + 1)
                 for piece in range(thin):
                     part = slice(piece * (ns - 1), (piece + 1) * (ns - 1) + 1)
-                    w = (long / thin / S.LONG[kd] * (1.0 if thin == 1 else 1.15))[:, None, None, None]
+                    w = (long / thin / S.LONG[kd] * (1.0, 0.74, 1.1)[lv] * np.where(tall[sel] & (lv == 0), 1.2, 1.0))[:, None, None, None]
                     a = tpl["a"][None, :, :, None] * (mirror[sel] * (-1.0) ** piece)[:, None, None, None]
                     P = cen[:, part, None] + side[:, part, None] * a * w + nor[:, part, None] * tpl["y"][None, :, :, None] * w
                     uv = np.broadcast_to(tpl["uv"][None], (len(sel), ns, na, 2))
                     faces = (tpl["faces"][None] + (np.arange(len(sel)) * ns * na)[:, None, None]).reshape(-1, 3)
-                    out.add(P, faces, np.repeat(tint[sel], ns * na, 0), np.repeat(dense[sel], ns * na), BLADE, uv, kd, np.repeat(scene.bl_plant[sel], ns * na))
+                    out.add(P, faces, np.repeat(tint[sel], ns * na, 0), np.repeat(dense[sel], ns * na), BLADE, uv, kd + S.KINDS * soft, np.repeat(scene.bl_plant[sel], ns * na))
                 long = long / thin
                 if lv == 2:
                     continue
@@ -400,12 +583,11 @@ def build(scene, eye, plants=None, rock=True, far=99.0, seed=4):
                       + n0[:, None, None] * (ry * sa)[..., None])
                 per = len(fs["z"]) * len(fs["ang"])
                 ff = (fs["faces"][None] + (np.arange(len(sel)) * per)[:, None, None]).reshape(-1, 3)
-                gold = np.array([0.20, 0.145, 0.04]) * (0.75 + 0.5 * S.step(0.15, 0.5, fs["z"]))[:, None]
+                gold = np.array([0.25, 0.140, 0.024]) * (0.75 + 0.5 * S.step(0.15, 0.5, fs["z"]))[:, None]
                 colf = np.broadcast_to(gold[None, :, None], (len(sel), len(fs["z"]), len(fs["ang"]), 3)) * tint[sel][:, None, None]
                 thf = np.broadcast_to((2.6 - 1.5 * S.step(0.15, 0.4, fs["z"]))[None, :, None], (len(sel), len(fs["z"]), len(fs["ang"])))
                 out.add(Pf, ff, colf.reshape(-1, 3), thf.reshape(-1), FLOAT, owner=np.repeat(scene.bl_plant[sel], per))
     # -- stipes and growing tips
-    tip = blade(4, 25, 7, 0)
     for (first, count, which) in f.fronds:
         if not keep[which]:
             continue
@@ -433,19 +615,17 @@ def build(scene, eye, plants=None, rock=True, far=99.0, seed=4):
         e = f.nrm[first + count - 1]
         e = _unit(e - (e @ t) * t)
         sd = np.cross(t, e)
-        Lt = rng.uniform(0.12, 0.20)
-        wt = Lt / S.LONG[4]
-        ss = tip["s"]
-        th = 2.2 * ss ** 1.2
-        way = np.cos(th)[:, None] * t + np.sin(th)[:, None] * e
-        cen = X[-1] + np.concatenate([[np.zeros(3)], np.cumsum((way[1:] + way[:-1]) / 2 * np.diff(ss)[:, None] * Lt, 0)])
-        nrm = -np.sin(th)[:, None] * t + np.cos(th)[:, None] * e
-        Pb = cen[:, None] + sd[None, None] * (tip["a"] * wt)[..., None] + nrm[:, None] * (tip["y"] * wt)[..., None]
-        out.add(Pb, tip["faces"], np.array([0.9, 0.9, 0.9]) * rng.uniform(0.9, 1.1), 1.2, TIP, tip["uv"], 4, which)
+        if rng.uniform() < 0.45:                                                 # an old frond has lost its growing end
+            continue
+        size = rng.uniform(0.60, 0.95)
+        for P0, F0, uv0, kd, col, thk, part in crook(int(rng.integers(0, 4)), 1 if lv == 0 else 0):
+            Q = X[-1] + size * (P0[:, :1] * e + P0[:, 1:2] * sd + P0[:, 2:] * t)
+            out.add(Q, F0, np.array(col) * rng.uniform(0.92, 1.08), thk, part, uv0, kd + (S.KINDS if lv and kd >= 0 else 0), which)
     # -- a far plant, which the motion model made of fewer fronds, is drawn several times over, each turned about its own column
     m = out.done()
     for k in range(nplants):
-        if not keep[k] or len(COPIES[level[k]]) < 2:
+        turns = COPIES[level[k]]
+        if not keep[k] or len(turns) < 2:
             continue
         idx = np.flatnonzero(m["owner"] == k)
         if not len(idx):
@@ -458,7 +638,7 @@ def build(scene, eye, plants=None, rock=True, far=99.0, seed=4):
         order = np.argsort(X[:, 1] + 1e-6 * np.arange(count))
         Pk = m["P"][idx]
         cx, cz = np.interp(Pk[:, 1], X[order, 1], X[order, 0]), np.interp(Pk[:, 1], X[order, 1], X[order, 2])
-        for turn in COPIES[level[k]][1:]:
+        for turn in turns[1:]:
             ca, sa = np.cos(turn), np.sin(turn)
             dx, dz = Pk[:, 0] - cx, Pk[:, 2] - cz
             Q = np.stack([cx + ca * dx - sa * dz, Pk[:, 1], cz + sa * dx + ca * dz], 1)
@@ -473,11 +653,16 @@ def build(scene, eye, plants=None, rock=True, far=99.0, seed=4):
     if rock:
         Pl, Fl, Cl = ledge()
         out.add(Pl, Fl, Cl, -1.0, ROCK, kind=-2)
+        growth(out, Pl, Fl, 70, 60, 3.0, min(far, 6.0))
         for k, (x, d, r, sunk) in enumerate(K.BOULDERS):
             if d > far:
                 continue
-            Pb, Fb = lump([x, float(K.ledge_top(x, d)) + r * (1 - 2 * sunk), -d], r, 0.8, 0.16, 40 + k, 72 if d < 5 else 40, 44 if d < 5 else 24)
-            out.add(Pb, Fb, rock_colour(Pb, None, 40 + k), -1.0, ROCK, kind=-2)
+            Pb, Fb = boulder(k % 3, 2 if d < 5 else 1)
+            turn = 1.9 * k
+            Q = np.stack([np.cos(turn) * Pb[:, 0] - np.sin(turn) * Pb[:, 2], Pb[:, 1], np.sin(turn) * Pb[:, 0] + np.cos(turn) * Pb[:, 2]], 1)
+            Q = 2 * r * Q + [x, float(K.ledge_top(x, d)) + r * (1 - 2 * sunk), -d]
+            out.add(Q, Fb, rock_colour(Q, None, 40 + k), -1.0, ROCK, kind=-2)
+            growth(out, Q, Fb, 80 + k, 420, 7, min(far, 6.0))
     return out.done()
 
 
@@ -498,11 +683,11 @@ def export():
 
     blade_data = ("x across, y out of the blade's plane (its ruffle), z from the float to the tip. UV0: its place in the maps (its kind is the "
                   "k-th fifth of the width). UV1: (a, s): a across in blade widths (0 its middle line), s 0 at the float .. 1 at the tip: the motion "
-                  "puts a point at middle(s) + side(s) * a * width + face(s) * y * width. Colour: red 0.5 + y / 0.5 (the ruffle, in blade widths), green "
+                  "puts a point at middle(s) + side(s) * a * width + face(s) * y * width, with side = face x along, so that the winding stays right (mirror half the blades: a to -a). Colour: red 0.5 + y / 0.5 (the ruffle, in blade widths), green "
                   "|a| / 0.6 (how far out toward the margin), blue the ribbon link it lies on (0, 1/3, 2/3, 1 by quarters of s), alpha 1. "
                   "It bends about x at every section; nothing bends edgewise.")
-    for kind in range(S.KINDS):
-        for lv, (_, ns, na, _, _) in enumerate(DETAIL if kind < 4 else [(0, 25, 7, 0, 0)]):
+    for kind in range(4):
+        for lv, (_, ns, na, _, _) in enumerate(DETAIL):
             t = blade(kind, ns, na, 0)
             W, L = NOMINAL, NOMINAL * S.LONG[kind]
             P = np.stack([t["a"] * W, t["y"] * W, np.broadcast_to(t["s"][:, None], t["a"].shape) * L], -1).reshape(-1, 3)
@@ -510,8 +695,21 @@ def export():
             uv1 = np.stack([t["a"], np.broadcast_to(t["s"][:, None], t["a"].shape)], -1).reshape(-1, 2)
             link = np.minimum((uv1[:, 1] * 4).astype(int), 3) / 3
             col = np.stack([0.5 + t["y"].reshape(-1) / 0.5, np.abs(uv1[:, 0]) / 0.6, link, np.ones(len(P))], -1)
-            name = f"SM_KelpBlade_{S.NAMES[kind].capitalize()}_L{lv}" if kind < 4 else "SM_KelpTip"
+            name = f"SM_KelpBlade_{S.NAMES[kind].capitalize()}_L{lv}"
             put(name, P, t["faces"], [uv0, uv1], col, f"a blade, kind '{S.NAMES[kind]}', {ns} sections by {na} across, made {W} m wide and {L:.3f} m long", blade_data)
+    for seed in range(2):
+        for lv in range(2):
+            Ps, Fs, u0, u1, cs, n = [], [], [], [], [], 0
+            for P, F, uv, kd, col, thk, part in crook(seed, 1 - lv):
+                Ps.append(P), Fs.append(F + n)
+                n += len(P)
+                u0.append(uv * [1 / S.KINDS, 1] + [kd / S.KINDS, 0] if kd >= 0 else np.zeros((len(P), 2)))
+                u1.append(np.stack([np.full(len(P), thk / 4), np.linalg.norm(P, axis=1) / 0.34], 1))
+                cs.append(np.concatenate([np.broadcast_to(np.clip(col, 0, 1), (len(P), 3)) ** (1 / 2.2), np.full((len(P), 1), 1.0 if kd >= 0 else 0.0)], 1))
+            put(f"SM_KelpTip_{'AB'[seed]}_L{lv}", np.concatenate(Ps), np.concatenate(Fs), [np.concatenate(u0), np.concatenate(u1)], np.concatenate(cs),
+                "a frond's growing end: the crook, twenty-one small floats and blades, the sickle",
+                "rigid on the frond's last rope link: z up the frond, x the way it curls (the rope's own face there), y the crook's flat side. UV0: the maps (all kinds side by side) "
+                "where alpha is 1. UV1: thickness to light / 4 sheets; distance from its foot / 0.34 m, for a little sway. Colour: a tint of the maps where alpha is 1, the thing's own colour (sRGB) where it is 0 (stipe, floats).")
     fs = float_shape()
     R, Lf = 0.014, 0.055
     ca, sa = np.cos(fs["ang"])[None], np.sin(fs["ang"])[None]
@@ -520,7 +718,7 @@ def export():
     P = np.stack([rx * ca, ry * sa, np.broadcast_to(fs["z"][:, None] * Lf, (len(fs["z"]), len(fs["ang"])))], -1).reshape(-1, 3)
     uv = np.stack([np.broadcast_to(fs["ang"][None] / 6.2832, (len(fs["z"]), len(fs["ang"]))), np.broadcast_to(fs["z"][:, None], (len(fs["z"]), len(fs["ang"])))], -1).reshape(-1, 2)
     col = np.stack([np.repeat(fs["r"], len(fs["ang"])), np.repeat(fs["neck"], len(fs["ang"])), np.zeros(len(P)), np.ones(len(P))], -1)
-    put("SM_KelpFloat", P, fs["faces"], [uv, uv], col, "a float with its stalk: 5.5 cm long, 2.8 cm across; z 0 at the rope, the blade leaves it at z 0.055",
+    put("SM_KelpFloat", P, fs["faces"][:, ::-1], [uv, uv], col, "a float with its stalk: 5.5 cm long, 2.8 cm across; z 0 at the rope, the blade leaves it at z 0.055",
         "rigid: it turns about its foot (z 0) with the blade's first section. x is the blade's side, y its face. UV: round it, along it. "
         "Colour: red its radius as a share of the widest, green how far the point is the blade's flat neck (scale that part to the blade's base).")
     line = np.stack([np.zeros(33), np.zeros(33), np.linspace(0, 1, 33)], 1)
@@ -529,22 +727,31 @@ def export():
     put("SM_KelpStipe", P, F, [uv, uv], np.ones((len(P), 4)), "a metre of stipe, 7 mm thick, straight along z: 32 pieces, 6 sides",
         "UV: round it, along it (v 0..1 is its length). Bent by the frond's rope: a point goes to rope(v) + its own x and y in the rope's frame.")
     for name, R, H in (("SM_KelpHoldfast", 0.26, 0.22), ("SM_KelpHoldfast_Young", 0.13, 0.12)):
-        P, F, C = holdfast(R, H, 0, 1.0)
-        z = np.zeros((len(P), 2))
-        put(name, P, F, [z, z], np.concatenate([C ** (1 / 2.2), np.ones((len(P), 1))], 1), f"a holdfast {2 * R:.2f} m across and {H:.2f} m high, y up, its middle on the rock at the origin",
-            "does not move. Colour: its own (sRGB), the pale young cords outside.")
-    P, F = lump([0, 0, 0], 0.5, 0.8, 0.16, 40, 56, 34)
-    z = np.zeros((len(P), 2))
-    put("SM_KelpBoulder", P, F, [z, z], np.concatenate([rock_colour(P, None, 40) ** (1 / 2.2), np.ones((len(P), 1))], 1), "a boulder about a metre across, y up",
-        "does not move. Colour: its own (sRGB): stone, pink crust, dark turf.")
+        for lv, detail in enumerate((1.0, 0.6, 0.3)):
+            P, F, C = holdfast(R, H, 0, detail)
+            z = np.stack([P[:, 0], P[:, 1]], 1) * 4
+            put(f"{name}_L{lv}", P, F, [z, z], np.concatenate([np.clip(C, 0, 1) ** (1 / 2.2), np.ones((len(P), 1))], 1), f"a holdfast {2 * R:.2f} m across and {H:.2f} m high, y up, its middle on the rock at the origin",
+                "does not move. Colour: its own (sRGB), the pale young ends outside.")
+    rock_data = ("does not move. Its maps T_KelpRock_C and _N repeat every %.1f m and are laid on from three directions in the world (no UVs of its own). "
+                 "Colour: a tint of the maps, as is (not sRGB), divided by 2.") % S.ROCK_TILE
+    for k in range(3):
+        for lv in range(2):
+            P, F = boulder(k, 2 - lv)
+            put(f"SM_KelpBoulder_{'ABC'[k]}_L{lv}", P, F, [P[:, [0, 2]] / S.ROCK_TILE] * 2, np.concatenate([rock_colour(P, None, 40 + k) / 2, np.ones((len(P), 1))], 1),
+                "a boulder about a metre across, y up", rock_data)
+    for name, make, what in (("SM_KelpTurf", tuft, "a tuft of low red and olive weed for the rock"), ("SM_KelpUrchin", urchin, "a purple urchin, spines and all")):
+        for v in range(3):
+            P, F, C = make(v)
+            put(f"{name}_{'ABC'[v]}", P, F, [np.stack([P[:, 0], P[:, 1]], 1) * 5] * 2, np.concatenate([np.clip(C, 0, 1) ** (1 / 2.2), np.ones((len(P), 1))], 1), what + ", y up, its foot at the origin",
+                "rigid. Colour: its own (sRGB). Turf may lean from its foot by its height with the swell.")
     P, F, C = ledge()
-    z = np.stack([P[:, 0] / 4, P[:, 2] / 4], 1)
-    put("SM_KelpLedge", P, F, [z, z], np.concatenate([C ** (1 / 2.2), np.ones((len(P), 1))], 1), "the layout's rock in the world's own place: the ledge's top, its face, the forest's bed",
-        "does not move. UV: a quarter turn a metre over the plan. Colour: its own (sRGB).")
+    z = np.stack([P[:, 0], P[:, 2]], 1) / S.ROCK_TILE
+    put("SM_KelpLedge", P, F, [z, z], np.concatenate([C / 2, np.ones((len(P), 1))], 1), "the layout's rock in the world's own place: the ledge's top, its face, the forest's bed",
+        rock_data)
     maps = S.write(out)
     doc = {"made_by": "aquarium/tools/kelp_plant.py export", "maps": maps,
            "maps_are": "T_KelpBlade_C: colour and, in alpha, where the blade is (five kinds side by side: strap, young, old, broad, tip). T_KelpBlade_T: red thickness "
-                       "to light (0..1 = 0..4 sheets; what passes is exp(-thickness * (0.50, 0.68, 3.0))), green relief height. T_KelpBlade_N: the relief as normals.",
+                       "to light (0..1 = 0..4 sheets; what passes is exp(-sheets * " + str(tuple(S.ABSORB.tolist())) + ")), green relief height. T_KelpBlade_N: the relief as normals. T_KelpRock_C, _N: the rock, repeating every 1.6 m, from three directions.",
            "blade_long_over_wide": dict(zip(S.NAMES, S.LONG)), "meshes": rows}
     (out / "kelp-shapes.json").write_text(json.dumps(doc, indent=1))
     for r in rows:

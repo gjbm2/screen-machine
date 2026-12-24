@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import math
+import os
 import time
 
 import numpy as np
@@ -37,13 +38,14 @@ from aquarium.tools import kelp_sketch as K
 from aquarium.tools import scene_film as SF
 from aquarium.tools.common import renders, workspace
 
-SS = 2
+SS = int(os.environ.get("SCENE_FILM_SS", 2))     # 1 for a picture to judge by, 2 for one to keep
 SUN_DIR = np.array([0.16, 0.80, -0.58]) / np.linalg.norm([0.16, 0.80, -0.58])       # toward the sun: up, and behind the plants
 # sun, sky from above, the water behind, the water on the house's side (linear red green blue)
 LIGHTS = np.array([[2.0, 1.85, 1.45], [0.62, 0.80, 0.74], [0.34, 0.62, 0.64], [0.16, 0.24, 0.24]])
-TAU = S.ABSORB * 1.2 + 0.30                    # what one sheet of kelp takes from light that goes on through the forest
-VEIL = np.array([0.030, 0.33, 0.47])           # the water's own light, straight ahead
-LOSS = np.array([0.24, 0.095, 0.080])          # of a thing's light, a metre of water
+TAU = S.ABSORB * 0.80 + 0.22                    # what one sheet of kelp takes from light that goes on through the forest
+VEIL = np.array([0.028, 0.32, 0.49])           # the water's own light, straight ahead
+LOSS = np.array([0.22, 0.100, 0.085])          # of a thing's light, a metre of water
+SHADE = 1.4                                    # metres before the glass where the water adds no light of its own: it stands in the shade of the house and of the near plants
 EXPOSE = 1.7
 
 
@@ -110,7 +112,7 @@ def sweep(N, ox, oz, gain, blur):
 
 def light_field(mesh, cells=5.0e6, least=0.02, box=None):
     """The four lights' way through the forest. -> (fields 4 x nx x ny x nz: sheets passed, lo, h)."""
-    plant = mesh["part"] != P.ROCK
+    plant = (mesh["part"] != P.ROCK) & (mesh["part"] != P.GROWTH)
     pts = mesh["P"][plant]
     if box is None:
         lo, hi = pts.min(0) - 0.15, pts.max(0) + 0.15
@@ -120,7 +122,7 @@ def light_field(mesh, cells=5.0e6, least=0.02, box=None):
     shape = tuple(int(v) for v in np.ceil((hi - lo) / h).astype(int) + 1)
     dens = np.zeros(shape, np.float32)
     part = mesh["part"][mesh["F"][:, 0]]
-    weight = np.where(part == P.ROCK, 0.0, np.where((part == P.BLADE) | (part == P.TIP), 1.0, 4.0))
+    weight = np.where((part == P.ROCK) | (part == P.GROWTH), 0.0, np.where((part == P.BLADE) | (part == P.TIP), 1.0, 4.0))
     splat(mesh["P"], mesh["F"], weight, lo, h, dens)
     N = (0.5 / (h * h)) * dens                                               # sheets a ray meets crossing one cell, for sheets that face every way
     sx, sy, sz = SUN_DIR
@@ -177,44 +179,17 @@ def cover(scr, dep, faces, kind, uv, alpha, zb, ids, bary):
 
 
 @njit(cache=True, fastmath=True)
-def _h3(i, j, k, seed):
-    n = i * 374761393 + j * 668265263 + k * 2147483647 + seed * 1442695041
-    n = (n ^ (n >> 13)) * 1274126177
-    return ((n ^ (n >> 16)) & 0xffff) / 32767.5 - 1.0
-
-
-@njit(cache=True, fastmath=True)
-def _n3(x, y, z, seed):
-    """Smooth random -1..1 in space (kelp_plant.noise3, for one point)."""
-    fx, fy, fz = math.floor(x), math.floor(y), math.floor(z)
-    i, j, k = int(fx), int(fy), int(fz)
-    u, v, w = x - fx, y - fy, z - fz
-    u, v, w = u * u * (3 - 2 * u), v * v * (3 - 2 * v), w * w * (3 - 2 * w)
-    a = (_h3(i, j, k, seed) * (1 - u) + _h3(i + 1, j, k, seed) * u) * (1 - v) + (_h3(i, j + 1, k, seed) * (1 - u) + _h3(i + 1, j + 1, k, seed) * u) * v
-    b = (_h3(i, j, k + 1, seed) * (1 - u) + _h3(i + 1, j, k + 1, seed) * u) * (1 - v) + (_h3(i, j + 1, k + 1, seed) * (1 - u) + _h3(i + 1, j + 1, k + 1, seed) * u) * v
-    return a * (1 - w) + b * w
-
-
-@njit(cache=True, fastmath=True)
-def _fbm(x, y, z, seed, octaves):
-    out, amp, f = 0.0, 1.0, 1.0
-    for o in range(octaves):
-        out += amp * _n3(x * f, y * f, z * f, seed + o)
-        amp *= 0.5
-        f *= 2.0
-    return out
-
-
-@njit(cache=True, fastmath=True)
-def _rough(x, y, z):
-    """The rock's small relief, metres: knobs and pits a hand wide, and grit."""
-    return 0.014 * _fbm(x * 7.0, y * 7.0, z * 7.0, 31, 4) + 0.006 * abs(_fbm(x * 19.0, y * 19.0, z * 19.0, 37, 2))
-
-
-@njit(cache=True, fastmath=True)
-def _smooth(a, b, x):
-    t = min(max((x - a) / (b - a), 0.0), 1.0)
-    return t * t * (3 - 2 * t)
+def _lay(H, A, u, v, out):
+    """The rock's maps at one place (u, v in pixels, wrapped): out: red green blue, the slope along u and along v."""
+    n = H.shape[0]
+    fu, fv = math.floor(u), math.floor(v)
+    e, g = u - fu, v - fv
+    j, i = int(fu) % n, int(fv) % n
+    j1, i1 = (j + 1) % n, (i + 1) % n
+    for k in range(3):
+        out[k] = (A[i, j, k] * (1 - e) + A[i, j1, k] * e) * (1 - g) + (A[i1, j, k] * (1 - e) + A[i1, j1, k] * e) * g
+    out[3] = (H[i, j1] - H[i, j]) * (1 - g) + (H[i1, j1] - H[i1, j]) * g
+    out[4] = (H[i1, j] - H[i, j]) * (1 - e) + (H[i1, j1] - H[i, j1]) * e
 
 
 @njit(cache=True, fastmath=True)
@@ -233,12 +208,12 @@ def _field(C, which, lo, h, x, y, z):
 
 @njit(cache=True, fastmath=True)
 def shade(out, ids, bary, Pt, Nv, F, kind, uv, col, thk, Tu, Tv, albedo, thick, height, C, lo, h, eye, glass_z, sdir, lights, tau, absorb, veil, loss,
-          back, t, wide, relief, net):
+          back, t, wide, relief, net, shade_m, rock_a, rock_h, per_m):
     """Colour every point of the picture: the thing seen there in the light that reaches it, faded by the water in front of it."""
     hh, ww = ids.shape
     mh, mw = thick.shape[1], thick.shape[2]
     p, n, c, al = np.empty(3), np.empty(3), np.empty(3), np.empty(3)
-    L = np.empty((4, 3))
+    L, lay = np.empty((4, 3)), np.empty(5)
     for y in range(hh):
         for x in range(ww):
             i = ids[y, x]
@@ -279,25 +254,32 @@ def shade(out, ids, bary, Pt, Nv, F, kind, uv, col, thk, Tu, Tv, albedo, thick, 
                 for k in range(3):
                     n[k] = n[k] / m - su * Tu[i, k] / lu - sv * Tv[i, k] / lv
             elif kd == -2:
-                # rock (kelp_plant.rock_colour, point by point): stone, a pink crust where light falls, dark turf; and its small relief
-                e0 = 0.004
-                r0 = _rough(p[0], p[1], p[2])
-                gx, gy, gz = (_rough(p[0] + e0, p[1], p[2]) - r0) / e0, (_rough(p[0], p[1] + e0, p[2]) - r0) / e0, (_rough(p[0], p[1], p[2] + e0) - r0) / e0
+                # rock: its maps laid on from three directions, by how the face lies (kelp_plant_skin.rock), under the point's own tint
                 m = math.sqrt(n[0] ** 2 + n[1] ** 2 + n[2] ** 2) + 1e-12
-                n[0], n[1], n[2] = n[0] / m, n[1] / m, n[2] / m
+                n[0], n[1], n[2] = side * n[0] / m, side * n[1] / m, side * n[2] / m
+                side = 1.0
+                wx, wy, wz = abs(n[0]) ** 4, abs(n[1]) ** 4, abs(n[2]) ** 4
+                m = wx + wy + wz
+                wx, wy, wz = wx / m, wy / m, wz / m
+                al[0] = al[1] = al[2] = 0.0
+                gx = gy = gz = 0.0
+                if wx > 0.02:
+                    _lay(rock_h, rock_a, p[2] * per_m, p[1] * per_m, lay)
+                    al[0], al[1], al[2] = al[0] + wx * lay[0], al[1] + wx * lay[1], al[2] + wx * lay[2]
+                    gz, gy = gz + wx * lay[3] * per_m, gy + wx * lay[4] * per_m
+                if wy > 0.02:
+                    _lay(rock_h, rock_a, p[0] * per_m, p[2] * per_m, lay)
+                    al[0], al[1], al[2] = al[0] + wy * lay[0], al[1] + wy * lay[1], al[2] + wy * lay[2]
+                    gx, gz = gx + wy * lay[3] * per_m, gz + wy * lay[4] * per_m
+                if wz > 0.02:
+                    _lay(rock_h, rock_a, p[0] * per_m, p[1] * per_m, lay)
+                    al[0], al[1], al[2] = al[0] + wz * lay[0], al[1] + wz * lay[1], al[2] + wz * lay[2]
+                    gx, gy = gx + wz * lay[3] * per_m, gy + wz * lay[4] * per_m
                 gn = gx * n[0] + gy * n[1] + gz * n[2]
-                n[0], n[1], n[2] = n[0] - (gx - gn * n[0]), n[1] - (gy - gn * n[1]), n[2] - (gz - gn * n[2])
-                big = _fbm(p[0] * 1.3 + 11, p[1] * 1.3 + 11, p[2] * 1.3 + 11, 5, 3)
-                mid = _fbm(p[0] * 6.0 + 3, p[1] * 6.0 + 3, p[2] * 6.0 + 3, 9, 3)
-                fine = _fbm(p[0] * 28.0, p[1] * 28.0, p[2] * 28.0, 13, 2)
-                upf = min(max(side * n[1] * 0.7 + 0.3, 0.0), 1.0)
-                pink = _smooth(0.05, 0.45, big + 0.5 * mid) * upf
-                turf = _smooth(0.15, 0.6, -big + 0.6 * _fbm(p[0] * 9.0 + 40, p[1] * 9.0 + 40, p[2] * 9.0 + 40, 21, 2))
-                pit = 1 - 0.35 * _smooth(0.0, 0.012, -r0)
+                fade = 1.0 / (1.0 + (far / 5.0) ** 2)                        # far off its grain is finer than the picture
+                n[0], n[1], n[2] = n[0] - fade * (gx - gn * n[0]), n[1] - fade * (gy - gn * n[1]), n[2] - fade * (gz - gn * n[2])
                 for k in range(3):
-                    st = (0.105, 0.098, 0.088)[k] * (1 + 0.30 * mid + 0.18 * fine)
-                    st = st * (1 - 0.8 * pink) + (0.27, 0.105, 0.125)[k] * (1 + 0.25 * fine) * 0.8 * pink
-                    al[k] = max((st * (1 - 0.7 * turf) + (0.060, 0.030, 0.022)[k] * 0.7 * turf) * pit, 0.004)
+                    al[k] *= c[k]
             else:
                 al[0], al[1], al[2] = c[0], c[1], c[2]
             m = side * (math.sqrt(n[0] ** 2 + n[1] ** 2 + n[2] ** 2) + 1e-12)
@@ -318,7 +300,8 @@ def shade(out, ids, bary, Pt, Nv, F, kind, uv, col, thk, Tu, Tv, albedo, thick, 
             b_sun, b_sky, b_back, b_front = max(-ds, 0.0), 0.5 - 0.5 * ny, max(nz, 0.0), max(-nz, 0.0)
             hx, hy, hz = vx + sdir[0], vy + sdir[1], vz + sdir[2]
             hl = math.sqrt(hx * hx + hy * hy + hz * hz) + 1e-9
-            gloss = max((nx * hx + ny * hy + nz * hz) / hl, 0.0) ** 48 * 0.10
+            gloss = max((nx * hx + ny * hy + nz * hz) / hl, 0.0)
+            gloss = gloss ** 110 * 0.40 if kd >= 0 else gloss ** 48 * 0.10 if kd == -1 else gloss ** 20 * 0.015
             facing = max(nx * vx + ny * vy + nz * vz, 0.0)
             sheen = (1 - facing) ** 4 * 0.05
             dist = far * max(glass_z - p[2], 0.0) / max(eye[2] - p[2], 1e-6)       # the water between the glass and it
@@ -328,9 +311,8 @@ def shade(out, ids, bary, Pt, Nv, F, kind, uv, col, thk, Tu, Tv, albedo, thick, 
                     val += math.exp(-absorb[k] * tk) * (L[0, k] * b_sun + L[1, k] * b_sky + L[2, k] * b_back + L[3, k] * b_front)
                 val += gloss * L[0, k] + sheen * L[1, k]
                 if kd >= 0:                                                 # a wet sheet's soft shine where it faces the light
-                    val += 0.035 * L[1, k] * max(ny, 0.0) ** 2 + 0.05 * L[0, k] * f_sun ** 6
-                keep = math.exp(-loss[k] * dist)
-                out[y, x, k] = val * keep + veil[y, x, k] * (1 - keep)
+                    val += 0.012 * L[1, k] * max(ny, 0.0) ** 2 + 0.010 * L[0, k] * f_sun ** 6
+                out[y, x, k] = val * math.exp(-loss[k] * dist) + veil[y, x, k] * (1 - math.exp(-loss[k] * max(dist - shade_m, 0.0)))
 
 
 def water(size, pane, t):
@@ -344,7 +326,7 @@ def water(size, pane, t):
     back = np.linalg.norm(d, axis=-1)
     d /= back[..., None]
     lift = np.clip(d[..., 1] / 0.30 + 0.25, 0, 1.6)
-    veil = VEIL * (0.62 + 1.15 * lift[..., None]) + np.array([0.10, 0.10, 0.07]) * (lift[..., None] ** 2) * 0.6
+    veil = VEIL * (0.42 + 1.30 * lift[..., None]) + np.array([0.10, 0.10, 0.07]) * (lift[..., None] ** 2) * 0.6
     with np.errstate(divide="ignore", invalid="ignore"):
         ts = np.where(d[..., 1] > 1e-6, (K.SURFACE - o[..., 1]) / np.maximum(d[..., 1], 1e-6), 1e9)
     seen = np.clip(1.5 - ts / 10.0, 0, 1)
@@ -372,9 +354,29 @@ def tone(lin):
     return np.rint(np.clip(s, 0, 1) * 255).astype(np.uint8)
 
 
+_FAR = {}
+
+
+def with_far(maps):
+    """The blades' maps, and after them the same ones blurred, for plants so far that a wrinkle is finer than the picture (kinds KINDS on)."""
+    if len(maps["alpha"]) > S.KINDS:
+        return maps
+    if id(maps) not in _FAR:
+        from scipy.ndimage import gaussian_filter
+        out = {}
+        for k in ("alpha", "albedo", "thick", "height"):
+            size = 1.5 if k == "alpha" else 7.0
+            soft = np.stack([gaussian_filter(m, (size, size) + (0,) * (m.ndim - 2)) for m in maps[k]])
+            out[k] = np.ascontiguousarray(np.concatenate([maps[k], soft * (0.5 if k == "height" else 1.0)]).astype(np.float32))
+        _FAR.clear()
+        _FAR[id(maps)] = out
+    return _FAR[id(maps)]
+
+
 def picture(mesh, maps, field, pane, size, t=0.0, lights=LIGHTS, relief=1.0, net=True, plain=None, rim=False, sun=None):
     """One picture, h x w x 3 bytes. plain: a colour for where nothing is (a study on a dark or light ground), in place of the water."""
     C, lo, h = field
+    maps, rk = with_far(maps), S.rock()
     w, hh = size[0] * SS, size[1] * SS
     eye, ll, right, up, toward, width, height, glass = SF.frame(pane)
     Pt = mesh["P"]
@@ -392,9 +394,10 @@ def picture(mesh, maps, field, pane, size, t=0.0, lights=LIGHTS, relief=1.0, net
     out = np.empty((hh, w, 3))
     glass_z = float(ll[2])
     shade(out, ids, bary, Pt, SF.normals(Pt, mesh["F"]), mesh["F"], mesh["kind"], mesh["uv"], mesh["col"], mesh["thk"], Tu, Tv,
-          maps["albedo"].astype(np.float64), maps["thick"].astype(np.float64), maps["height"].astype(np.float64), C, np.asarray(lo, float), float(h),
+          maps["albedo"], maps["thick"], maps["height"], C, np.asarray(lo, float), float(h),
           eye, glass_z, SUN_DIR if sun is None else np.asarray(sun, float) / np.linalg.norm(sun), np.ascontiguousarray(lights, np.float64), TAU, S.ABSORB, np.ascontiguousarray(veil), LOSS if plain is None else np.zeros(3),
-          np.ascontiguousarray(back), float(t), S.MAP_WIDE, float(relief), net)
+          np.ascontiguousarray(back), float(t), S.MAP_WIDE, float(relief), net, SHADE,
+          rk["albedo"], rk["height"], S.ROCK_PX / S.ROCK_TILE)
     lin = out.reshape(size[1], SS, size[0], SS, 3).mean((1, 3))
     pic = tone(lin)
     if rim:
@@ -554,8 +557,9 @@ def parts(a):
     # a holdfast of a tall plant alone, lit plainly, at a third of life size
     hp, hf, hc = P.holdfast(0.26, 0.22, 0, 1.0)
     m = P.Mesh()
-    m.add(hp + [0, -0.12, -0.6], hf, hc, -1.0, P.HOLD)
-    rp, rf = P.lump([0, -0.62, -0.75], 0.62, 0.8, 0.16, 40, 72, 44)
+    m.add(hp + [0, -0.17, -0.70], hf, hc, -1.0, P.HOLD)
+    rp, rf = P.boulder(0, 2)
+    rp = 1.24 * rp + [0, -0.62, -0.75]
     m.add(rp, rf, P.rock_colour(rp, None, 40), -1.0, P.ROCK, kind=-2)
     pane2 = {"eye": np.array([0.0, 0.05, 2.5]), "ll": np.array([-0.42, -0.34, 0.0]), "lr": np.array([0.42, -0.34, 0.0]), "ul": np.array([-0.42, 0.22, 0.0])}
     lights = np.array([[1.2, 1.15, 0.95], [0.45, 0.65, 0.62], [0.1, 0.2, 0.2], [0.25, 0.4, 0.42]])
@@ -628,20 +632,20 @@ def sides(a):
 
 
 def contact(a):
-    """The keeper's contact picture, from the pictures the other commands made (--from: the folder that holds study.jpg, parts.jpg,
-    sides.jpg and beside.jpg): each thing beside its photograph, at most 2560 px wide."""
+    """The keeper's contact picture, 2560 px wide, from the pictures the other commands made (--from: the folder that holds beside.jpg,
+    right.jpg, parts.jpg, sides.jpg and study.jpg): each thing beside its photograph."""
     from pathlib import Path
     from PIL import Image
     src = Path(a.source)
-    rows = []
-    for name, words in (("study.jpg", "1. The blade: five kinds, flat. Photographs above, ours below"), ("parts.jpg", "2. Floats, the growing tip, the holdfast"),
-                        ("sides.jpg", "3. Through the real TVs at life size: close to the glass, 3 m away, the far end"), ("beside.jpg", "4. The left TV beside the film's frame")):
-        if (src / name).exists():
-            im = Image.open(src / name).convert("RGB")
-            rows.append(label(fit(im, w=2560) if im.width != 2560 else im, words, 30))
-    out = stack(rows, gap=24)
+    get = lambda name, w, words: label(fit(Image.open(src / name).convert("RGB"), w=w), words, 22)
+    top = stack([get("beside.jpg", 980, "1. The left TV under the film's frame"),
+                 stack([get("right.jpg", 1572, "2. The right TV: the frond 1.2 m behind the glass, plants at 3 m and beyond"),
+                        get("parts.jpg", 1572, "3. Floats, the growing end, the holdfast, beside photographs")], gap=16)], across=True)
+    low = stack([get("sides.jpg", 1540, "4. Life size: close to the glass, 3 m away, the far end"),
+                 get("study.jpg", 1012, "5. The blades flat, under photographs")], across=True)
+    out = stack([top, low], gap=20)
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
-    out.save(a.out, quality=88)
+    out.save(a.out, quality=90)
     print(a.out, out.size)
 
 

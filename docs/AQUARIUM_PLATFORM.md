@@ -74,7 +74,7 @@ State: **have** = use it now; **making** = a builder is on it (24 Dec); **later*
 ## Settled now, so that parts fit
 
 **The fish record.** For every fish with rowing side fins, in every scene but the reef: `phase`, `amp` the tail's beat; `bend` -1..1 of the kind's own full bend; `pect` the fins' stroke, 0..1 round; `pamp` how hard they work;
-`k` = left forward, right forward, both up, each -1..1. Beyond the record, only for kinds that need them: `x[0]` left up less right up, `x[1]` brake (fins spread) or the tail's lean. A mesh's second extra UV set says how far along the fin (0..1) and which side (-1, 1; 0 off the fin).
+`k` = left forward, right forward, both up, each -1..1. Beyond the record, only for kinds that need them: `x[0]` **half** of (left up less right up), so left up = `k[2] + x[0]`; `x[1]` brake (fins spread) or the tail's lean. A mesh's second extra UV set says how far along the fin (0..1) and which side (-1, 1; 0 off the fin).
 The reef's record means something else by `k` (the spine's curves): never draw a rowing fish with the reef's fish material.
 
 **A mesh is named by its full path,** `/Game/Aquarium/<View>/SM_<View>_<Kind>`, in the scene file: the plug-in loads exactly that text. Its looks are `_v1`, `_v2`.
