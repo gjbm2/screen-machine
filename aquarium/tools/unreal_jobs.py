@@ -5,7 +5,7 @@
     $PY wait <id>                 # until it has run; prints the end of its output; exit 0 when every step worked
     $PY list                      # what runs, what waits in which order, the last results
     $PY drop <id>                 # take back one that has not started
-    $PY run --hold-for north-screen,south-screen       # the runner: one, started by the reef's lead
+    $PY run --hold-for north-screen,south-screen,devtest-l,devtest-r       # the runner: one, started by the reef's lead
 
 A step is a module of ``aquarium.tools`` with its arguments. The runner holds the build session's lock for the whole job, so a step must
 not take it. The steps run in the working tree as it is when their turn comes. The first step that fails ends its job, and one that takes
