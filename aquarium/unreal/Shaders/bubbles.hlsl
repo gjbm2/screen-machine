@@ -5,6 +5,10 @@
 // A quad's UV1 = (slot + (k + 0.5) / quads a point, row). k 0 to BB_LINES - 1 are haze: the air too fine to be seen one by one, in 12 ribbons of two
 // pieces from each point to the next. The others are bubbles.
 #define BB_LINES 24
+// BB_PART 1: a mesh of the bubbles only, 2: of the haze only; 0: both in one, as the film draws them.
+#ifndef BB_PART
+#define BB_PART 0
+#endif
 struct SMBubbles {
 	uint stir(uint h) { h ^= h >> 16; h *= 0x7feb352du; h ^= h >> 15; h *= 0x846ca68bu; h ^= h >> 16; return h; }
 	float unit(uint h) { return float(h >> 8) * (1.0 / 16777216.0); }

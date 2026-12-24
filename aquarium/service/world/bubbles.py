@@ -1,7 +1,7 @@
 """Air in the water: what a diving bird drags under and what its coat leaks, a breath, a filter's stream, one bubble from a fish.
 How a scene uses it, its numbers and what it sends: aquarium/handover/platform/bubbles.md. Metres, seconds, y up; millilitres of air; millimetres of bubble.
 
-Air is given to the water at a place. The world remembers it as a line of points in the order they were given (a trail): where each is, how wide,
+Air is given to the water at a place, or by a whole body as it goes by (`_ride`). The world remembers it as a line of points in the order they were given (a trail): where each is, how wide,
 how old, how many bubbles belong to the stretch to the next one. Three things move a point, and nothing else does:
 - the scene's own water;
 - the eddies a passing body leaves. Each is a round puff of water pushed sideways, with the water it displaces coming back round it (`_eddies`): it
@@ -22,8 +22,11 @@ import numpy as np
 DEFAULT = {
     "rows": 16, "first_row": 0, "width": 256, "points": 128, "gap_m": .06, "life_s": 9.0,
     "coat_ml": 750.0, "rub": .17, "squeeze": 1.0, "refill_s": 25.0, "entry": .09,
-    # right, up, tail (body lengths from the body's middle), share of the air, size of its bubbles against radius_mm, its width (body lengths)
-    "at": [[0.0, .095, .12, .93, 1.0, .034], [.20, .02, -.12, .07, 1.8, .014]],
+    # the coat leaks all over the body, and what is let go slides back along it: tail (from the body's middle), up (the middle of the air round it), its width
+    # (1.6 of it is its edge: a little outside the feathers), how freely it leaks there. Body lengths. From the neck to the tail; [] for an animal that leaks only in places
+    "body": [[-.30, .005, .050, .4], [-.15, -.003, .088, 1.1], [.05, -.006, .099, 1.1], [.25, .002, .086, 1.0], [.38, .016, .054, 1.4], [.47, .024, .037, 1.0]],
+    # and a few places give a stream of their own: right (left for every other animal), up, tail, share of the air, size of its bubbles against radius_mm, width
+    "at": [[.17, .01, -.13, .08, 1.8, .014]],
     "radius_mm": .85, "kick": .60, "kink": .75, "girth": .26,
 }
 SPREAD = .55                    # of the logarithm of a bubble's radius, within a trail; the shader has the same number (bubbles.hlsl)
@@ -162,7 +165,55 @@ def _drift(rows, turn, P, live, out, alive):
 
 
 @fast
-def _air(rows, dt, P, own, stir, wide, age, amount, radius, drift, water, held, alive, head, surface, life, gap):
+def _ride(k, dt, X, R, V, l, body, n, dragged, crossing, size, churn, P, own, stir, wide, amount, radius, on, head):
+    """A trail laid down at a swimming body's neck lies still in the water while the body goes on through it, and takes up what each part of the body lets go of as
+    that part comes by: `n` bubbles this tick, and `dragged` more where the surface closes on it. So one trail has the air of the whole body, which gathers toward
+    the tail. Until the tail is past, a point is as wide as the body there and lies on its axis; then it is the water's."""
+    m, j, last = P.shape[1], len(body), len(body) - 1
+    u = math.sqrt(V[0] ** 2 + V[1] ** 2 + V[2] ** 2)
+    slots, much, more = np.empty(m, np.int64), np.empty(m), np.empty(m)
+    c, all_, all_more, before = 0, 0.0, 0.0, body[0, 0]
+    for q in range(1, m - 3):
+        s = (head[k] - q) % m
+        if not on[k, s]:
+            continue                                                                     # not the end: in a turn a point can be let go before an older one
+        t = ((P[k, s, 0] - X[0]) * R[0, 2] + (P[k, s, 1] - X[1]) * R[1, 2] + (P[k, s, 2] - X[2]) * R[2, 2]) / l
+        if t >= body[last, 0] or t < body[0, 0] - .2:
+            on[k, s] = False
+            for i in range(3):
+                own[k, s, i] = DRAG * V[i]
+            stir[k, s], wide[k, s] = churn, body[last, 2] * l
+            continue
+        i = 0
+        while i < j - 2 and t > body[i + 1, 0]:
+            i += 1
+        f = min(max((t - body[i, 0]) / (body[i + 1, 0] - body[i, 0]), 0.0), 1.0)
+        lo, hi = body[i], body[i + 1]
+        up, w, leak = lo[1] + f * (hi[1] - lo[1]), lo[2] + f * (hi[2] - lo[2]), lo[3] + f * (hi[3] - lo[3])
+        # sideways onto the body's axis: where it bends its way, the air goes round with it
+        dx = X[0] + l * (t * R[0, 2] + up * R[0, 1]) - P[k, s, 0]
+        dy = X[1] + l * (t * R[1, 2] + up * R[1, 1]) - P[k, s, 1]
+        dz = X[2] + l * (t * R[2, 2] + up * R[2, 1]) - P[k, s, 2]
+        step = math.sqrt(dx * dx + dy * dy + dz * dz)
+        g = min(dt / .06, .9 * u * dt / max(step, 1e-6), 1.0)
+        P[k, s, 0] += g * dx
+        P[k, s, 1] += g * dy
+        P[k, s, 2] += g * dz
+        wide[k, s] = w * l
+        slots[c], much[c], more[c] = s, leak * max(t - before, .01), math.exp(-((t - crossing) / .12) ** 2) + 1e-6
+        all_ += much[c]
+        all_more += more[c]
+        before = t
+        c += 1
+    for q in range(c):
+        s, a = slots[q], n * much[q] / all_ + dragged * more[q] / all_more
+        if a > 0:
+            radius[k, s] = (radius[k, s] * amount[k, s] + size * a) / (amount[k, s] + a)
+            amount[k, s] += a
+
+
+@fast
+def _air(rows, dt, P, own, stir, wide, age, amount, radius, drift, water, held, alive, on, head, surface, life, gap):
     """One tick of every point: carried by the water, by the eddies, by what is left of the body's drag and by the lift of the air in it."""
     m = P.shape[1]
     for k in rows:
@@ -173,6 +224,11 @@ def _air(rows, dt, P, own, stir, wide, age, amount, radius, drift, water, held, 
             if s == head[k] and held[k]:
                 some = True
                 continue
+            if on[k, s]:
+                if held[k]:                                                              # still round the body: its age counts from the tail
+                    some = True
+                    continue
+                on[k, s] = False
             p, o, a = P[k, s], own[k, s], wide[k, s]
             age[k, s] += dt
             q = stir[k, s]
@@ -207,7 +263,7 @@ def _air(rows, dt, P, own, stir, wide, age, amount, radius, drift, water, held, 
 
 
 @fast
-def _give(k, dt, x, y, z, vx, vy, vz, n, width, churn, size, P, own, stir, wide, age, amount, radius, drift, held, alive, head, since, gap, every):
+def _give(k, dt, x, y, z, vx, vy, vz, n, width, churn, size, ride, P, own, stir, wide, age, amount, radius, drift, held, alive, on, head, since, gap, every):
     """`n` bubbles into trail k at a place. The youngest point stays with the giver until it has gone `gap` metres (or `every` seconds), then it is
     left behind and the next begins. Two points ahead of it already lie at the giver, empty: no point is ever seen to jump."""
     m = P.shape[1]
@@ -221,6 +277,7 @@ def _give(k, dt, x, y, z, vx, vy, vz, n, width, churn, size, P, own, stir, wide,
     if fresh or step >= gap or since[k] >= every:
         since[k] = 0.0
         _put(k, h, x, y, z, vx, vy, vz, width, churn, size, P, own, stir, wide, age, amount, radius, drift, alive)       # let go of here
+        on[k, h] = ride
         h = (h + 1) % m
         j = (h - 1) % m
         held[k] = True
@@ -228,6 +285,7 @@ def _give(k, dt, x, y, z, vx, vy, vz, n, width, churn, size, P, own, stir, wide,
     for c in range(3):
         _put(k, (h + c) % m, x, y, z, vx, vy, vz, width, churn, size, P, own, stir, wide, age, amount, radius, drift, alive)
         alive[k, (h + c) % m] = c == 0
+        on[k, (h + c) % m] = False
     amount[k, j] += n
 
 
@@ -241,12 +299,16 @@ def _put(k, s, x, y, z, vx, vy, vz, width, churn, size, P, own, stir, wide, age,
 
 
 @fast
-def _leak(dt, X, R, V, work, L, at, dry, cap, rub, squeeze, refill, entry, girth, surface, radius, one, place, wide, rate, size, coat):
-    """What each body gives this tick, a stream a column: where, how wide, how many bubbles a second and how big. `coat`: ml held (at the surface's pressure)."""
+def _leak(dt, X, R, V, work, L, at, body, mirror, dry, cap, rub, squeeze, refill, entry, girth, surface, radius, one, place, wide, rate, size, dragged, cross, coat):
+    """What each body gives this tick, a stream a column, the whole body's own the last: where, how wide, how many bubbles a second and how big. `coat`: ml held (at
+    the surface's pressure). `dragged`: how many of the last column's come from the surface closing on it, and `cross` where that is."""
+    share = 1.0
+    for j in range(len(at)):
+        share -= at[j, 3]
     for i in range(len(X)):
         l, u = L[i], math.sqrt(V[i, 0] ** 2 + V[i, 1] ** 2 + V[i, 2] ** 2)
         nose, tail = X[i, 1] - .45 * l * R[i, 1, 2], X[i, 1] + .50 * l * R[i, 1, 2]
-        back = X[i, 1] + l * (at[0, 0] * R[i, 1, 0] + at[0, 1] * R[i, 1, 1] + at[0, 2] * R[i, 1, 2])
+        back = X[i, 1] + l * (.37 * girth * R[i, 1, 1] + .12 * R[i, 1, 2])
         deep = max(surface - X[i, 1], 0.0)
         # the air dragged under: the body's cross-section where it goes through the surface, and how fast it goes down there
         drag, crossing = 0.0, 0.0
@@ -265,12 +327,12 @@ def _leak(dt, X, R, V, work, L, at, dry, cap, rub, squeeze, refill, entry, girth
             a = at[j]
             x, y, z = place[i, j, 0], place[i, j, 1], place[i, j, 2]
             for c in range(3):
-                place[i, j, c] = X[i, c] + l * (a[0] * R[i, c, 0] + a[1] * R[i, c, 1] + a[2] * R[i, c, 2])
+                place[i, j, c] = X[i, c] + l * (a[0] * mirror[i] * R[i, c, 0] + a[1] * R[i, c, 1] + a[2] * R[i, c, 2])
             wide[i, j] = a[5] * l
             size[i, j] = radius * a[4]
             ml = a[3] * leak * coat[i] if place[i, j, 1] < surface - .01 else 0.0
             got += ml * dt
-            if j == 0 and drag > 0:
+            if j == 0 and drag > 0 and not len(body):
                 ml += drag
                 size[i, j] = radius * (1 + .6 * drag / max(ml, 1e-9))
                 wide[i, j] = max(a[5], .30 * girth) * l
@@ -285,6 +347,17 @@ def _leak(dt, X, R, V, work, L, at, dry, cap, rub, squeeze, refill, entry, girth
                 f = most / step
                 place[i, j, 0], place[i, j, 1], place[i, j, 2] = x + f * (place[i, j, 0] - x), y + f * (place[i, j, 1] - y), z + f * (place[i, j, 2] - z)
             rate[i, j] = ml / (one * size[i, j] ** 3)
+        if len(body):
+            j = len(at)
+            for c in range(3):
+                place[i, j, c] = X[i, c] + l * (body[0, 1] * R[i, c, 1] + body[0, 0] * R[i, c, 2])
+            wide[i, j] = body[0, 2] * l
+            wet = place[i, j, 1] < surface - .01
+            ml, drag = max(share, 0.0) * leak * coat[i] if wet else 0.0, drag if wet else 0.0
+            got += ml * dt
+            size[i, j] = radius * (1 + .6 * drag / max(ml + drag, 1e-9))
+            each = 1 / (one * size[i, j] ** 3)
+            rate[i, j], dragged[i], cross[i] = (ml + drag) * each, drag * each, crossing * .95 - .45
         coat[i] = max(coat[i] - got, 0.0)
 
 
@@ -313,7 +386,7 @@ def _numbers(base: dict, changes: dict) -> dict:
     unknown = set(changes) - set(DEFAULT)
     if unknown:
         raise ValueError(f"bubbles: no such number {sorted(unknown)}; there are {sorted(DEFAULT)}")
-    return {k: v if k in ("rows", "first_row", "width", "points", "at") else float(v) for k, v in {**base, **changes}.items()}
+    return {k: v if k in ("rows", "first_row", "width", "points", "at", "body") else float(v) for k, v in {**base, **changes}.items()}
 
 
 _warm = False
@@ -345,6 +418,7 @@ class Bubbles:
         self.P, self.own, self.drift, self.water = (np.zeros((n, m, 3)) for _ in range(4))
         self.stir, self.wide, self.age, self.amount, self.radius = (np.zeros((n, m)) for _ in range(5))
         self.alive, self.held = np.zeros((n, m), bool), np.zeros(n, bool)
+        self.on = np.zeros((n, m), bool)                           # a body's trail: the points that the body is still going through
         self.head, self.since, self.hold = np.full(n, -1), np.zeros(n), np.zeros(n)      # hold: how long the turning water keeps a bubble in its cloud
         self.new = np.ones(n, bool)                                # not in the message before: it must not be blended
         self.E, self.at = np.zeros((512, 8)), np.zeros(1, np.int64)              # place 3, push 3, size, age (0: none)
@@ -370,7 +444,7 @@ class Bubbles:
         """So much air let go of within so many seconds; 0: at once."""
         self.breaths.append([Stream(self, at, ml / max(seconds, 1e-9), radius, velocity, width), float(seconds), float(ml)])
 
-    def give(self, row: int, dt, place, velocity, count, width, churn, radius, hold=.05, every=.12) -> int:
+    def give(self, row: int, dt, place, velocity, count, width, churn, radius, hold=.05, every=.12, ride=False) -> int:
         """`count` bubbles into a trail now; returns its row (-1 in: a free one is taken; -1 out: none was free)."""
         if row < 0:
             free = np.flatnonzero(self.head < 0)
@@ -378,11 +452,11 @@ class Bubbles:
                 self.lost += 1
                 return -1
             row = int(free[0])
-            self.alive[row] = False
+            self.alive[row] = self.on[row] = False
             self.amount[row] = 0.0
             self.held[row], self.new[row], self.hold[row] = False, True, hold
-        _give(row, dt, *(float(q) for q in place), *(float(q) for q in velocity), float(count), float(width), float(churn), float(radius), self.P, self.own, self.stir, self.wide,
-              self.age, self.amount, self.radius, self.drift, self.held, self.alive, self.head, self.since, float(self.spec["gap_m"]), float(every))
+        _give(row, dt, *(float(q) for q in place), *(float(q) for q in velocity), float(count), float(width), float(churn), float(radius), bool(ride), self.P, self.own, self.stir, self.wide,
+              self.age, self.amount, self.radius, self.drift, self.held, self.alive, self.on, self.head, self.since, float(self.spec["gap_m"]), float(every))
         return row
 
     def leave(self, row: int) -> None:
@@ -410,7 +484,7 @@ class Bubbles:
                 on = self.alive & (self.head >= 0)[:, None]
                 self.water[on] = flow(self.P[on])
             _air(rows, dt, self.P, self.own, self.stir, self.wide, self.age, self.amount, self.radius, self.drift, self.water, self.held, self.alive,
-                 self.head, self.surface, self.spec["life_s"], self.spec["gap_m"])
+                 self.on, self.head, self.surface, self.spec["life_s"], self.spec["gap_m"])
         self.tick += 1
 
     # ---- what is sent
@@ -440,18 +514,23 @@ class Coats:
     def __init__(self, air: Bubbles, n: int, length, s: dict):
         self.air, self.n = air, n
         self.L = np.broadcast_to(np.asarray(length, float), (n,)).copy()
-        self.at = np.array(s["at"], float)
-        if self.at.ndim != 2 or self.at.shape[1] != 6:
+        self.at, self.body = np.array(s["at"], float).reshape(len(s["at"]), -1), np.array(s["body"], float).reshape(len(s["body"]), -1)
+        if len(self.at) and self.at.shape[1] != 6:
             raise ValueError("bubbles: each row of `at` is right, up, tail, share, size, width")
+        if len(self.body) and (len(self.body) < 2 or self.body.shape[1] != 4 or (np.diff(self.body[:, 0]) <= 0).any()):
+            raise ValueError("bubbles: `body` is two rows or more from the neck to the tail, each tail, up, width, how freely it leaks")
+        if not len(self.at):
+            self.at = np.zeros((0, 6))
         self.cap = s["coat_ml"] * (self.L / .65) ** 3
         self.ml, self.dry = self.cap.copy(), np.zeros(n)
         self.s, self.one = s, float(volume_ml(1.0))
-        j = len(self.at)
+        j = len(self.at) + bool(len(self.body))
         self.row = np.full((n, j), -1)
         self.place, self.wide, self.rate, self.size = np.zeros((n, j, 3)), np.zeros((n, j)), np.zeros((n, j)), np.ones((n, j))
         self.left = self.L * s["kink"] * np.linspace(.2, 1.0, n)
         self.side = np.stack([np.where(np.arange(n) % 2, 1.0, -1.0), np.linspace(0, 5.0, n)], 1)
-        self.V, self.none = np.zeros((n, 3)), np.zeros(n)
+        self.V, self.none, self.dragged, self.cross = np.zeros((n, 3)), np.zeros(n), np.zeros(n), np.zeros(n)
+        self.X, self.R, self.mirror = np.zeros((n, 3)), np.zeros((n, 3, 3)), np.where(np.arange(n) % 2, -1.0, 1.0)
 
     @property
     def coat(self):
@@ -460,9 +539,10 @@ class Coats:
     def follow(self, dt, X, R, V, work=None) -> None:
         X, R, V = (np.ascontiguousarray(q, float) for q in (X, R, V))
         s, air = self.s, self.air
-        self.V[:] = V
-        _leak(dt, X, R, V, self.none if work is None else np.ascontiguousarray(work, float), self.L, self.at, self.dry, self.cap, s["rub"], s["squeeze"],
-              s["refill_s"], s["entry"], s["girth"], air.surface, s["radius_mm"], self.one, self.place, self.wide, self.rate, self.size, self.ml)
+        self.V[:], self.X[:], self.R[:] = V, X, R
+        _leak(dt, X, R, V, self.none if work is None else np.ascontiguousarray(work, float), self.L, self.at, self.body.reshape(-1, 4), self.mirror, self.dry, self.cap, s["rub"], s["squeeze"],
+              s["refill_s"], s["entry"], s["girth"], air.surface, s["radius_mm"], self.one, self.place, self.wide, self.rate, self.size, self.dragged,
+              self.cross, self.ml)
         _shed(X, V, dt, self.L, s["kick"], s["kink"], self.left, self.side, air.E, air.at, air.rng)
 
     def _give(self, dt):
@@ -474,8 +554,11 @@ class Coats:
                     air.leave(k)
                     self.row[i, j] = -1
                 continue
-            u = float(np.linalg.norm(self.V[i]))
-            self.row[i, j] = air.give(k, dt, self.place[i, j], DRAG * self.V[i], self.rate[i, j] * dt, self.wide[i, j], STIR * u, self.size[i, j], HOLD * self.L[i] / .65)
+            churn, whole, n = STIR * float(np.linalg.norm(self.V[i])), j == len(self.at), self.rate[i, j] * dt
+            self.row[i, j] = k = air.give(k, dt, self.place[i, j], DRAG * self.V[i], 0.0 if whole else n, self.wide[i, j], churn, self.size[i, j], HOLD * self.L[i] / .65, ride=whole)
+            if whole and k >= 0:
+                a = self.dragged[i] * dt
+                _ride(k, dt, self.X[i], self.R[i], self.V[i], self.L[i], self.body, n - a, a, self.cross[i], self.size[i, j], churn, air.P, air.own, air.stir, air.wide, air.amount, air.radius, air.on, air.head)
 
 
 class Stream:

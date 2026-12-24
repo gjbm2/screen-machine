@@ -96,7 +96,9 @@ class Record:
 
 
 def _outs(n):
-    return ["", "return"] + [o.p["output_name"] for o in n.p.get("additional_outputs") or []]
+    """The names a wire may leave it by. "return" is there only beside other outputs: alone the engine calls it "" and refuses the word."""
+    more = [o.p["output_name"] for o in n.p.get("additional_outputs") or []]
+    return ["", "return", *more] if more else [""]
 
 
 def _node(rec, material, cls):
@@ -141,7 +143,7 @@ def stand_in(python=PYTHON, opened="") -> tuple[MagicMock, Record]:
 
     def connect(a, out, b, inp):
         if getattr(a, "cls", None) == "Custom" and out not in _outs(a):
-            rec.bad.append(f"a wire leaves {a.p.get('description')!r} by {out!r}: it has {_outs(a)[1:]}")
+            rec.bad.append(f"a wire leaves {a.p.get('description')!r} by {out!r}: it has {_outs(a)}")
         if getattr(a, "cls", None) in PINS and out not in PINS[a.cls]:
             rec.bad.append(f"a wire leaves a {a.cls} by {out!r}")
         if getattr(b, "cls", None) == "Custom":
@@ -153,7 +155,7 @@ def stand_in(python=PYTHON, opened="") -> tuple[MagicMock, Record]:
 
     def to_output(a, out, prop):
         if getattr(a, "cls", None) == "Custom" and out not in _outs(a):
-            rec.bad.append(f"the material's output is fed from {a.p.get('description')!r} by {out!r}: it has {_outs(a)[1:]}")
+            rec.bad.append(f"the material's output is fed from {a.p.get('description')!r} by {out!r}: it has {_outs(a)}")
         rec.pins.append((a, out, str(prop).rsplit("MP_", 1)[-1].split("'")[0]))
         return True
     mel.connect_material_expressions.side_effect = connect

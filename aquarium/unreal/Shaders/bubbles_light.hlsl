@@ -5,7 +5,8 @@
 // Both are the scene's: open_water.hlsl's ow.room and ow.through, or bubbles_water.hlsl's own few numbers.
 // Inputs: WP, Eye, Fwd, Near, UV0, Tell, Right, Up, Grid, Look. Returns colour already times cover; Cover = how much of what is behind it hides.
 float2 q = UV0 * 2.0 - 1.0;
-if (Tell.y <= 0.0) {                                                                                 // the bigger ones are never round: flattened, dented, two together
+bool hazy = BB_PART == 2 || (BB_PART == 0 && Tell.y > 0.5);
+if (!hazy) {                                                                                 // the bigger ones are never round: flattened, dented, two together
 	float c = cos(-Tell.y * 6.2832), s = sin(-Tell.y * 6.2832), w = Tell.z * 0.8;
 	float2 e = float2(q.x * c + q.y * s, q.y * c - q.x * s);
 	e = float2(e.x * (1.0 + 0.30 * w), e.y * (1.0 + 0.75 * w * frac(Tell.y * -7.3)));
@@ -18,19 +19,19 @@ float deep = max(Grid.z - WP.z, 0.0) * 0.01, path = max(away - Near * away / max
 // what comes off its neighbours and round inside it: measured off the owner's picture, where single bubbles are nearly as white as the surface
 float3 shine = BB_ROOM(float3(0.0, 0.0, 1.0), deep) * Look.w;
 float3 mean;
-if (Tell.y > 0.5) mean = BB_ROOM(I, deep) * 0.9 + shine * 0.06;                                         // haze covers most of what is painted: two looks at the water have to do
+if (hazy) mean = BB_ROOM(I, deep) * 0.9 + shine * 0.06;                                         // haze covers most of what is painted: two looks at the water have to do
 else mean = BB_ROOM(I, deep) * 0.56 + (BB_ROOM(I * 0.515 + Up * 0.857, deep) + BB_ROOM(I * 0.515 - Up * 0.857, deep) + BB_ROOM(I * 0.515 + Right * 0.857, deep) + BB_ROOM(I * 0.515 - Right * 0.857, deep)) * 0.11;
 // Where bubbles stand thick the light has been through so many that no colour is left in it, and it is the brightest thing in the picture: the eye, and a camera,
 // take it for white. So a crowd's light is the surface's without its colour, and keeps it longer on the way here.
 float white = Tell.w * Tell.w * (3.0 - 2.0 * Tell.w);
 float3 plain = float3(0.90, 0.97, 1.0) * max(shine.y, shine.z), colour = lerp(mean + shine * 0.42, lerp(shine, plain, 0.85 * white) * 0.66, Tell.w);
-if (Tell.y > 0.5) {
+if (hazy) {
 	white *= 0.3;                                                                                      // its air is finer and lies in the shade of the rest: it stays the water's blue-green
 	colour = lerp(mean + shine * float3(0.01, 0.15, 0.19), shine * float3(0.14, 0.40, 0.45), Tell.w);
 	Cover = Tell.x * (1.0 - q.x * q.x) * (1.0 - q.x * q.x) * bb.fibre(q.x, Tell.y - 1.0, Tell.z, Grid.x);
 	Cover = saturate(Cover * lerp(1.0, 0.25 + 0.75 * bb.speck(q.x, Tell.y - 1.0, Tell.z), smoothstep(1400.0, 600.0, away)));
 } else Cover = Tell.x * saturate(1.6 - 1.6 * rr);
-if (Tell.y < 0.5 && Tell.z > 0.0 && rr < 1.0) {
+if (!hazy && Tell.z > 0.0 && rr < 1.0) {
 	float up = sqrt(1.0 - rr);
 	float3 N = Right * q.x + Up * q.y - I * up;
 	float t2 = 1.0 - 1.7769 * rr;                                                                     // what is left of the cosine inside, squared: none, all comes back

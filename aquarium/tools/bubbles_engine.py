@@ -25,12 +25,12 @@ OUT = G.folder("bubbles")
 SHOT = "sea"
 
 
-def mesh(quads: int) -> None:
-    """points x quads quads, every one a scrap somewhere in a box of 2 m (its instance is as large as the scene, so that it is never culled); the shader puts it in
-    its place. The haze's ribbons come first, so that they lie under the bubbles of their trail."""
+def mesh(quads: int, haze=False) -> None:
+    """points x quads quads, numbered 0 to quads - 1 a point: the first LINES of them the haze's, in a mesh of their own (haze), the rest the bubbles'.
+    Every one is a scrap somewhere in a box of 2 m (its instance is as large as the scene, so that it is never culled); the shader puts it in its place."""
     slot, k = (q.ravel() for q in np.meshgrid(np.arange(POINTS), np.arange(quads), indexing="ij"))
-    order = np.argsort(k >= F.LINES, kind="stable")
-    slot, k = slot[order], k[order]
+    keep = (k < F.LINES) == haze
+    slot, k = slot[keep], k[keep]
     n = len(slot)
     corner = np.array([[0, 0], [1, 0], [0, 1], [1, 1]], float)
     at = np.random.default_rng(0).uniform(-1, 1, (n, 3))
@@ -39,7 +39,7 @@ def mesh(quads: int) -> None:
     P[:, :2] += np.tile(corner * .002, (n, 1))
     uv1 = np.stack([slot + (k + .5) / quads, np.zeros(n)], 1)
     faces = (np.arange(n)[:, None, None] * 4 + np.array([[0, 1, 2], [2, 1, 3]])[None]).reshape(-1, 3)
-    name = f"SM_Bubbles_Q{quads}"
+    name = "SM_Bubbles_Haze" if haze else f"SM_Bubbles_Q{quads}"
     G.glb(OUT / f"{name}.glb", name, P, faces, np.tile([0, 0, 1.0], (4 * n, 1)), [np.tile(corner, (n, 1)), np.repeat(uv1, 4, 0)], np.ones((4 * n, 4)))
 
 
@@ -106,7 +106,8 @@ def camera() -> dict:
 def spec() -> None:
     d = np.load(OUT / "tape.npz")
     a, b, rows, many = d["tape"].shape, d["birds"].shape, int(d["rows"]), int(d["many"])
-    G.write_spec("bubbles", meshes={**{f"SM_Bubbles_Q{q}": dict(material="Bubbles", uv_sets=2) for q in (256, 128, 64)}, "SM_Bubbles_Bird": dict(material="Bird", uv_sets=2)},
+    G.write_spec("bubbles", meshes={**{f"SM_Bubbles_Q{q}": dict(material="Bubbles", uv_sets=2) for q in (256, 128, 64)}, "SM_Bubbles_Haze": dict(material="BubblesHaze", uv_sets=2),
+                         "SM_Bubbles_Bird": dict(material="Bird", uv_sets=2)},
                  maps={"T_Bubbles_Tape": ("tape.exr", "hdr", "clamp"), "T_Bubbles_Birds": ("birds.exr", "hdr", "clamp")},
                  numbers={"rows": rows, "first_row": 0, "points": POINTS, "frames": int(SECONDS * RATE), "rate": RATE, "birds": many, "bird_points": b[1] - 1, "bird_rate": BIRD_RATE,
                           "camera": camera(), "tapes": [["T_Bubbles_Tape", a[1], a[0]], ["T_Bubbles_Birds", b[1], b[0]]]})
@@ -141,6 +142,7 @@ if __name__ == "__main__":
             if w == "mesh":
                 for q in (256, 128, 64):
                     mesh(q)
+                mesh(F.LINES, True)
                 bird()
             else:
                 {"tape": tape, "spec": spec}[w]()

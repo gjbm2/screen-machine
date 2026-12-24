@@ -170,8 +170,9 @@ class Water:
         if "ow clock pair" not in g.shared:
             now = self.light(g)["Clock"]
             t = self.water["swell"]
-            # the time that has passed is in the first train's phase, now and before (Surge1); without one, a sixtieth
-            body = "float d = Was.x - Was.y; return T - (W.y > 0.5 ? %s : 0.016667);" % (
+            # the time that has passed is in the first train's phase, now and before (Surge1); without one, a sixtieth. With no plug-in (a still, a clip) T is the
+            # engine's own clock, and in that pass the engine gives the frame before's by itself (HLSLMaterialTranslator::GameTime): nothing to take off
+            body = "float d = Was.x - Was.y; return T - (W.y > 0.5 ? %s : 0);" % (
                 "(d - 6.2831853 * floor(d / 6.2831853)) / %.8f" % (2 * math.pi / t[0][1]) if t else "0.016667")
             before = g.custom("ow clock before", body, {"T": now, "W": self._told(g, "Water"), "Was": self._told(g, "Surge1")}, 1)
             g.shared["ow clock pair"] = g.was(now, before)

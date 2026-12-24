@@ -10,3 +10,7 @@ Then: use the shared bubbles for the dive (`aquarium/handover/platform/bubbles.m
 
 ## 24 Dec, 14:56, on Unreal's first picture of the pool's water (open_water_4p)
 The floor's net of light is excellent. **The water is too emerald:** the owner's words are "bright turquoise", so bluer than the phone film's green. Lay it beside the owner's picture of London's window (never on a card, never in the repo).
+
+## 24 Dec, 20:20: the bubbles are ready in Unreal
+Drawn by the engine and good in motion; the air now leaves the whole bird (the owner's question). Yours to do, as you reach the engine's files: the few lines under "In Unreal" in `aquarium/handover/platform/bubbles.md`; `bubbles_coat.hlsl` in the bird's skin with `P * 65 / length`; run your world with the whole-body leak (it comes by itself, but nobody has run it with 28 birds). They cost 3.9 ms of the P4000 at 1280x720 for the test's 10 birds on a shared machine, a real share of a frame: only the birds that have just dived should have rows.
+In the first second after the surface real birds are thicker with bubbles below than ours: judge it on your own dive.

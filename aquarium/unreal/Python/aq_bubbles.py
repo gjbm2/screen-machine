@@ -15,7 +15,8 @@ import aq_scene
 from aq_lib import ROOT, eal, ensure, log, save, setp
 from aq_scene import number
 
-MESH = ROOT + "/Bubbles/SM_Bubbles_Q%d"                       # quads a point: 256, 128, 64
+MESH = ROOT + "/Bubbles/SM_Bubbles_%s"                        # Q256, Q128, Q64 (that many quads a point, less the haze's 24), and Haze
+LINES = 24                                                    # BB_LINES in bubbles.hlsl
 LOOK = (0.026, 1.10, 1.3, 1.7)                                # LOOK in tools/bubbles_film.py: haze, threads, a bubble's least size, brightness
 SM, BLEND = unreal.MaterialShadingModel, unreal.BlendMode
 OLD = 80.0                                                    # rows further down the points of the frame before lie
@@ -24,13 +25,15 @@ JOIN = "#define BB_ROOM(dir, depth) ow.room(dir, depth)\n#define BB_THROUGH(colo
 
 class Air:
     """S: the scene's aq_scene.Scene, whose file has a "bubbles" block. water: its aq_open_water.Water; or colours: four named colours of four numbers, for a
-    tank that has none. surface: the water's height, m (left out: the water's own). quads: of the mesh, for each point of a trail."""
+    tank that has none. surface: the water's height, m (left out: the water's own). quads: of the mesh, for each point of a trail.
+    Two meshes and two materials: the haze, and over it the bubbles. A moving bubble must not be blended with where it was, or the upscaler draws a row of dots, so
+    a pass of its own works out how each one moved. The haze is smooth and has none: it is the dear part of that pass, and nothing is gained by it."""
 
     def __init__(self, S, water=None, colours=None, surface=None, quads=256, look=LOOK, name="Bubbles"):
         if (water is None) == (colours is None):
             raise ValueError("bubbles: give the scene's water, or four colours")
         self.S, self.water, self.colours, self._surface, self.quads, self.look, self.name = S, water, colours, surface, quads, look, name
-        self.materials = {name.lower(): self.material}
+        self.materials = {name.lower(): self.material, name.lower() + "haze": lambda: self.material(haze=True)}
 
     @property
     def spec(self):
@@ -46,41 +49,45 @@ class Air:
         save(t)
         return t.get_path_name()
 
-    def material(self, points=None, old=None):
+    def material(self, points=None, old=None, haze=False):
         """points, old: another texture to read, and a function of the graph for what is added to the row: a recording's (below)."""
-        S = self.S
-        g = S.graph(self.name, blend_mode=BLEND.BLEND_ALPHA_COMPOSITE, shading_model=SM.MSM_UNLIT, two_sided=True, used_with_nanite=False, use_translucency_vertex_fog=False,
+        S, part = self.S, "#define BB_PART %d\n" % (2 if haze else 1)
+        g = S.graph(self.name + ("Haze" if haze else ""), blend_mode=BLEND.BLEND_ALPHA_COMPOSITE, shading_model=SM.MSM_UNLIT, two_sided=True, used_with_nanite=False, use_translucency_vertex_fog=False,
                     translucency_pass=unreal.MaterialTranslucencyPass.MTP_BEFORE_DOF, always_evaluate_world_position_offset=True,
-                    output_translucent_velocity=True, opacity_mask_clip_value=0.06)      # without it the upscaler draws each moving bubble as a row of dots, where it was. Fainter than .06: left out of it
+                    **({} if haze else {"output_translucent_velocity": True, "opacity_mask_clip_value": 0.06}))
         pl, view = g.place(), {k: g.raw(k, "return ResolvedView.View%s;" % k, 3) for k in ("Right", "Up")}
         uv0, uv1 = (g.once("TextureCoordinate", coordinate_index=i) for i in (0, 1))
-        const = {"Grid": g.raw("Grid", "return float4(%s);" % number([float(self.spec["points"]), float(self.quads), 100.0 * self.surface, 0.0]), 4), "Look": g.vector("Look", self.look)}
+        const = {"Grid": g.raw("Grid", "return float4(%s);" % number([float(self.spec["points"]), float(LINES if haze else self.quads), 100.0 * self.surface, 0.0]), 4), "Look": g.vector("Look", self.look)}
         calm = g.calm()
         old = old(g) if old else g.was(g.node("Constant", r=0.0), g.node("Constant", r=OLD))
-        move = g.custom("bubble", S.code("bubbles", "bubbles_move"),
+        move = g.custom("bubble", part + S.code("bubbles", "bubbles_move"),
                         {"WP": calm, "Eye": pl["Cam"], "Px": g.raw("Px", "return ResolvedView.ClipToView[1][1] * ResolvedView.ViewSizeAndInvSize.w;", 1), "UV0": uv0,
                          "UV1": g.custom("slot and row", "return float2(UV.x, Row);", {"UV": uv1, "Row": g.own(0)}, 2), "Old": old,
                          "Points": g.texture("Points", points or self.points(), "LINEAR_COLOR"), **view, "Near": pl["Near"], **const}, 3, [("Tell", 4)])
         g.moved(move, 1e5 if S.tank else 0, "return")                      # 0: no limit. A quad may go to anywhere in the scene
         ins = {"WP": pl["WP"], "Eye": pl["Cam"], "Fwd": pl["Fwd"], "Near": pl["Near"], "UV0": uv0, "Tell": g.vertex(move, "Tell"), **view, **const}
         if self.water is not None:
-            text = self.water.code("bubbles", more=JOIN + S.code("bubbles_light"))
+            text = part + self.water.code("bubbles", more=JOIN + S.code("bubbles_light"))
             ins.update(self.water.light(g))
         else:
-            text = S.code("bubbles", "bubbles_water", "bubbles_light")
+            text = part + S.code("bubbles", "bubbles_water", "bubbles_light")
             ins.update({k: g.vector(k, self.colours[k]) for k in ("Top", "Side", "Deep", "Loss")})
         light = g.custom("bubble light", text, ins, 3, [("Cover", 1)])
         g.outputs(light, EMISSIVE_COLOR="return", OPACITY="Cover")
         return g.done()
 
-    def dress(self, st, material=None, reach=40.0):
+    def dress(self, st, wear=None, reach=40.0):
         """One instance a trail, each as large as the scene (reach, m, every way): the engine must not cull what the shader puts elsewhere."""
         first = int(self.spec["first_row"])
         rows = [[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, float(reach), float(first + i)] for i in range(int(self.spec["rows"]))]
-        c = st.instanced("bubbles", MESH % self.quads, rows, 1, material=material or self.S.called(self.name), mobility=unreal.ComponentMobility.MOVABLE, cast_shadow=False,
-                         affect_dynamic_indirect_lighting=False, affect_distance_field_lighting=False)
-        setp(c, world_position_offset_writes_velocity=True)
-        return c
+        wear, out = wear or self.S.called, []                    # wear: another material for a name
+        for label, mesh, name in (("bubbles haze", "Haze", self.name + "Haze"), ("bubbles", "Q%d" % self.quads, self.name)):
+            c = st.instanced(label, MESH % mesh, rows, 1, material=wear(name), mobility=unreal.ComponentMobility.MOVABLE, cast_shadow=False,
+                             affect_dynamic_indirect_lighting=False, affect_distance_field_lighting=False)
+            here = label == "bubbles"
+            setp(c, world_position_offset_writes_velocity=here, translucency_sort_distance_offset=-1.0 if here else 0.0)      # the bubbles over their own haze
+            out.append(c)
+        return out
 
 
 # ---------------------------------------------------------------- a level of its own: the film tool's shot `sea`, from a recording (tools/bubbles_engine.py)
@@ -118,9 +125,9 @@ def _frames(rate):
     return of
 
 
-def _bubbles(open_=False):
+def _bubbles(open_=False, haze=False):
     n = S.spec["numbers"]
-    _air(open_).material(S.path("T_Bubbles_Tape"), lambda g: _frames(n["rate"])(g, n["rows"]))
+    _air(open_).material(S.path("T_Bubbles_Tape"), lambda g: _frames(n["rate"])(g, n["rows"]), haze)
 
 
 def _bird():
@@ -156,11 +163,12 @@ def _dress(st, screen):
         setp(c, world_position_offset_writes_velocity=True)
     if _how["bubbles"]:
         a = _air(_how["water"])
-        a.dress(st, S.instance(a.name + "Now", a.name, scalars=hold).get_path_name())
+        a.dress(st, lambda name: S.instance(name + "Now", name, scalars=hold).get_path_name())
 
 
 _how = {"moment": 120, "birds": True, "bubbles": True, "water": False}
-_bring, materials, _level, _still, live, leave = S.steps(_dress, {"bubbles": _bubbles, "bird": _bird, "sea": _backdrop, **W.materials, "open": lambda: _bubbles(True)})
+_bring, materials, _level, _still, live, leave = S.steps(_dress, {"bubbles": _bubbles, "haze": lambda: _bubbles(haze=True), "bird": _bird, "sea": _backdrop, **W.materials,
+                                                           "open": lambda: _bubbles(True), "openhaze": lambda: _bubbles(True, True)})
 
 
 def bring(only=()):

@@ -8,7 +8,7 @@ Tell = float4(0.0, 0.0, 0.0, 0.0);
 if (b.y <= 0.0) return Eye - WP;                                                                      // nothing here: a quad of no size
 float4 c = Points.Load(int3(2 * next, y, 0)), d = Points.Load(int3(2 * next + 1, y, 0));
 float big, many, wide, crowd;
-if (k < BB_LINES) {
+if (BB_PART != 1 && (BB_PART == 2 || k < BB_LINES)) {
 	// a ribbon's piece: as wide as its share of the cloud, and turned to the eye
 	int back = at > 0 ? at - 1 : points - 1, on = next + 1 < points ? next + 1 : 0, line_ = k % (BB_LINES / 2);
 	float3 o = Points.Load(int3(2 * back + 1, y, 0)).y > 0.0 ? Points.Load(int3(2 * back, y, 0)).xyz : a.xyz * 2.0 - c.xyz;

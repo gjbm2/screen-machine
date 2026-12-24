@@ -74,6 +74,42 @@ def test_a_body_drags_air_under_as_it_goes_in_and_a_dry_one_trails_nothing_in_th
     assert ml(b) > 1.3 * ml(a)
 
 
+def test_the_whole_body_leaks_and_the_air_gathers_toward_the_tail():
+    """The owner, 24 Dec: from the whole of the penguin, not the top of it. One trail for that and one for a wing's root, no more."""
+    seen, air = [], B.Bubbles(surface=0.0)
+    birds = air.coats(1)
+    for i, (X, R, V) in enumerate(dive(1, 2.5)):
+        birds.follow(DT, X, R, V)
+        air.step(DT)
+        on = air.on[birds.row[0, -1]] if birds.row[0, -1] >= 0 else np.zeros(air.m, bool)
+        if i > 80 and on.any():
+            k = birds.row[0, -1]
+            at = (air.P[k][on] - X[0]) @ R[0] / .65
+            seen.append((at[:, 2].min(), at[:, 2].max(), np.abs(at[:, :2]).max(), np.corrcoef(at[:, 2], air.amount[k][on])[0, 1]))
+    nose, tail, aside, gathers = np.array(seen).T
+    assert np.median(nose) < -.2 and np.median(tail) > .35         # from the neck to the tail
+    assert aside.max() < .06                                       # round its axis, not trailing off it
+    assert np.median(gathers) > .8
+    assert air.report()["trails"] == 2 and birds.wide[0, -1] > .04 * .65
+
+
+def test_a_body_that_turns_hard_leaves_no_air_standing_still_behind_it():
+    """24 Dec: two points of a trail hung in the water for good, with all their bubbles, because a newer one had been let go before them."""
+    air, X, a, worst = B.Bubbles(surface=0.0), np.array([[0, -3.0, 0]]), 0.0, 0.0
+    birds = air.coats(1)
+    for i in range(240):
+        a += 14 * np.sin(i * .09) * DT
+        f, up = np.array([np.cos(a), 0, np.sin(a)]), np.array([0, 1.0, 0])
+        X = X + 2.0 * f * DT
+        R = np.stack([np.cross(up, -f), up, -f], 1)[None]
+        birds.follow(DT, X, R, 2.0 * f[None])
+        air.step(DT)
+        k = birds.row[0, -1]
+        if k >= 0 and air.on[k].any():
+            worst = max(worst, ((air.P[k][air.on[k]] - X[0]) @ R[0] / .65)[:, 2].max())
+    assert worst < .5                                              # the body's own end is at .47
+
+
 def test_a_trail_is_straight_then_kinks_and_widens():
     """The films: straight for a body length behind the tail, a zigzag within two seconds, several times as wide after four."""
     air, _ = run(seconds=4.0, seed=3, speed=1.7)
@@ -85,9 +121,10 @@ def test_a_trail_is_straight_then_kinks_and_widens():
         q = P[(age > lo) & (age < hi)]
         q = q - q.mean(0)
         return float(np.sqrt((np.linalg.svd(q, full_matrices=False)[1][1:] ** 2).sum() / len(q)))
-    assert off(0, .35) < .02
-    assert off(1.4, 2.6) > 2 * off(0, .35)
-    assert np.median(wide[age > 2.6]) > 2.0 * np.median(wide[age < .2])
+    near = off(0, .22)                                             # its age counts from the tail: this is the first half metre behind it
+    assert near < .02
+    assert off(1.4, 2.6) > 2 * near
+    assert np.median(wide[age > 2.6]) > 2.0 * np.median(wide[(age > 0) & (age < .2)])
 
 
 def test_nothing_that_can_be_seen_ever_jumps():

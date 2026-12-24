@@ -55,3 +55,5 @@ A school's mesh one metre long, made small by the roster's scale, is always draw
 A film also forces the finest level unless `MoviePipelineGameOverrideSetting.use_lod_zero` is off. For a fish of under 80 pixels plain triangles with levels cost a half to a fifth of Nanite.
 
 **Bubbles, from the keeper, 24 Dec 19:45.** The owner on the first clip: "those are pretty good though should they come from the top of the penguin or the whole of it?" The whole: `at` has .93 of the air leaving from one place on the back. Let the coat leak over the whole body (back, flanks, belly, neck, wing roots; what the film shows), the streams merging as they are swept back and up, within the same cost.
+  *bubbles, 24 Dec, 19:50:* done in the world part, the skin's coat and the film (looked at from the side, from above, from below and from behind, beside the picture): `body` in `bubbles.md`. Still two rows a bird. A scene that wrote its own `at` would have to look again; none had.
+  *bubbles, 24 Dec, 20:05:* and in the engine: the clip is on the owner's page (`review/platform-2-bubbles-engine/`). It adds 3.9 ms on the P4000 at 1280x720 (shared machine).
