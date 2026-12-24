@@ -18,6 +18,8 @@ from __future__ import annotations
 import json
 import logging
 import math
+import os
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -155,9 +157,34 @@ void portal_put(uchar4* __restrict__ rgba, const unsigned int* __restrict__ idx,
     .replace("LOW", f"{LOW}f").replace("HALF", f"{HALF}f")
 
 
+KEPT = Path("~/.cache/screen-machine/portal")       # a copy of what lies on a Windows drive
+
+
+def near(path: Path) -> Path:
+    """The file itself, or this Linux's own copy of one on a Windows drive: read from there it took 23 s, and the screen's start gave
+    up on the scene each time (24 Dec 2026). The copy is made again when the file changes."""
+    if not str(path).startswith("/mnt/"):
+        return path
+    s = path.stat()                                  # missing: said by the caller, as for any file
+    mine = KEPT.expanduser() / f"{s.st_mtime_ns}-{s.st_size}-{path.name}"
+    try:
+        if not mine.exists():
+            mine.parent.mkdir(parents=True, exist_ok=True)
+            part = mine.with_name(f"{mine.name}.{os.getpid()}-{threading.get_ident()}")
+            part.write_bytes(path.read_bytes())
+            part.replace(mine)
+            for old in mine.parent.glob(f"*-{path.name}"):
+                if old != mine:
+                    old.unlink(missing_ok=True)
+    except OSError as e:                             # no room, or not allowed: the slow way still works
+        log.warning("portal: no copy of %s kept: %s", path, e)
+        return path
+    return mine
+
+
 def load(folder: Any) -> dict:
     """The layers as they were rendered. Raises when they are missing or not understood."""
-    with np.load(Path(folder) / FILE, allow_pickle=False) as z:
+    with np.load(near(Path(folder) / FILE), allow_pickle=False) as z:
         meta = json.loads(str(z["meta"]))
         if meta.get("format") != FORMAT:
             raise ValueError(f"layers of format {meta.get('format')}, not {FORMAT}: run aquarium/tools/make_portal.py")

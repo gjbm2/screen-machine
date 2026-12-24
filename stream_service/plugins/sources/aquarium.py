@@ -54,6 +54,7 @@ TEXT_W = 0.0104             # the words' size, of the picture's width (the size 
 SHARPEN = 0.6               # at 1.5x and more; none at 1:1
 FALLBACK_RGB = (6, 62, 96)
 EXHIBITS = pathlib.Path(af.protocol.__file__).resolve().parents[1] / "exhibits"
+FRAMED_S = 0.8               # the window's edge comes in over this, if the first pictures were drawn without it
 OUTDOOR = {"reef"}          # seen from a house under the sea: a window's edge is drawn round these
 
 _SRC = HELPERS + r"""
@@ -381,6 +382,7 @@ class Aquarium(Source):
         self.kernel = raw_module(_SRC).get_function("aquarium_draw")
         self.playout = af.Playout()
         self.portal: Optional[Portal] = None
+        self.framed, self.closed, self.first = 0.0, False, True      # how much of the window's edge is there; closed; no frame drawn yet
         self.front: Optional[af.Slot] = None         # the live picture on screen
         self.back: Optional[af.Slot] = None          # the poster, or a held picture (None: open water)
         self.t = float(np.random.default_rng().uniform(0.0, 600.0))
@@ -405,9 +407,11 @@ class Aquarium(Source):
             until = time.monotonic() + SETUP_WAIT_S
             self.write = raw_module(_SRC).get_function("aquarium_label")
             threading.Thread(target=self._bake, args=(exhibit,), name=f"aq-words-{screen}", daemon=True).start()
-        if params["exhibit"] in OUTDOOR:             # about a second of work: while the feed connects, not before it
-            ws = smconfig.load().host_path("aquarium_workspace")
-            self.portal = Portal(cp, ws and ws / "assets" / "portal", self.W, self.H, ctx.gpu)
+        if params["exhibit"] in OUTDOOR:
+            window = threading.Thread(target=self._build_window, args=(cp, ctx.gpu), name="aq-window", daemon=True)
+            window.start()
+            if not url:                              # a still: nothing waits for it, and its one picture has the edge
+                window.join(10.0)
         if self.feed is not None:
             while len(self.reader.ready()) < af.START_FRAMES and time.monotonic() < until:
                 if (self.feed.eta_s or 0) > 3:       # the engine is still loading: do not wait for it
@@ -493,15 +497,31 @@ class Aquarium(Source):
                    np.float32(gain), np.float32(SHARPEN), np.float32(1.0 if f.state == "poster" else DIM)))
         if self.reader is not None and k < 1.0 and self.back is None:
             self._write(out, self.loading.alpha * max(0.0, 1.0 - 2.5 * k) * min(1.0, gain))
-        if self.portal is not None:                  # last, and over the poster too: the window stays put
-            self.portal.strength = float(p["window"])
-            self.portal.apply(out, dt / master if master > 1e-3 else 1.0 / self.ctx.fps)
+        portal = self.portal
+        if portal is not None:                       # last, and over the poster too: the window stays put
+            real = dt / master if master > 1e-3 else 1.0 / self.ctx.fps
+            self.framed = 1.0 if self.first else min(1.0, self.framed + real / FRAMED_S)
+            portal.strength = float(p["window"]) * self.framed * self.framed * (3.0 - 2.0 * self.framed)
+            portal.apply(out, real)
+        self.first = False
         if self.reader is not None:
             if f.mix >= 1.0 and self.front is not None:
                 self.back = None                     # covered: from here on the poster is whatever was live last
             self.reader.commit(self.ctx.cp.cuda.get_current_stream(), (self.front, self.back))
         if time.monotonic() - self.told > 0.5:
             self._tell()
+
+    def _build_window(self, cp, gpu) -> None:
+        """The window's edge, off the render thread: a scene must be ready in seconds, whatever the disk is doing."""
+        try:
+            ws = smconfig.load().host_path("aquarium_workspace")
+            portal = Portal(cp, ws and ws / "assets" / "portal", self.W, self.H, gpu)
+        except Exception:
+            log.exception("aquarium: no window frame")
+            return
+        self.portal = portal
+        if self.closed:                              # the scene went meanwhile
+            portal.close()
 
     def _bake(self, exhibit: str) -> None:
         """The words, off the render thread: their font is a file on what may be a busy disk."""
@@ -524,6 +544,7 @@ class Aquarium(Source):
                    np.float32(1.4 * self.loading.at - 0.2), np.float32(alpha)))
 
     def close(self) -> None:
+        self.closed = True
         if self.portal is not None:
             self.portal.close()
         if self.reader is not None:

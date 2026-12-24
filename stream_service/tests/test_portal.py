@@ -166,3 +166,33 @@ def test_a_wrong_frame_is_left_alone(cp, tmp_path, caplog):
     p.apply(a, 1 / 60)
     p.apply(a, 1 / 60)
     assert (a == 90).all() and len(said(caplog)) == 1 and p.bytes == 0
+
+
+def test_a_file_on_a_windows_drive_is_copied_once_and_again_when_it_changes(monkeypatch, tmp_path):
+    layers(tmp_path)
+    real, reads, here = portal.Path, [], tmp_path / portal.FILE
+
+    class Windows(type(here)):
+        """The same file, as if it lay under /mnt/."""
+        def __str__(self):
+            return "/mnt/c/portal.npz"
+
+        def __fspath__(self):
+            return self.as_posix()
+
+        def as_posix(self):
+            return here.as_posix()
+
+        def stat(self, **k):
+            return here.stat()
+
+        def read_bytes(self):
+            reads.append(1)
+            return here.read_bytes()
+    monkeypatch.setattr(portal, "KEPT", tmp_path / "kept")
+    first = portal.near(Windows(here))
+    assert first.parent == tmp_path / "kept" and first.read_bytes() == here.read_bytes() and portal.near(Windows(here)) == first and len(reads) == 1
+    here.write_bytes(here.read_bytes() + b"x")
+    again = portal.near(Windows(here))
+    assert again != first and len(reads) == 2 and list((tmp_path / "kept").iterdir()) == [again]
+    assert portal.near(here) == here and real is portal.Path

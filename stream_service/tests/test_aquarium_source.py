@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import math
 import random
+import threading
 import time
 from types import SimpleNamespace
 
@@ -349,12 +350,51 @@ def test_without_a_screen_it_never_connects(monkeypatch, drawn):
     s.close()
 
 
+def test_the_window_frame_never_holds_the_scene_up(monkeypatch, drawn):
+    """24 Dec 2026: its file took 23 s, the room gives a scene 15, so the reef never came."""
+    monkeypatch.setenv("SM_AQUARIUM_URL", "ws://127.0.0.1:9")
+    monkeypatch.setattr(af.AquariumFeed, "_decode", lambda self: None)
+    go, made = threading.Event(), []
+
+    class Slow:
+        strength = 1.0
+
+        def __init__(self, *a):
+            go.wait(20.0)
+            self.shown, self.shut = [], False
+            made.append(self)
+
+        def apply(self, out, dt):
+            self.shown.append(self.strength)
+
+        def close(self):
+            self.shut = True
+    monkeypatch.setattr(aq, "Portal", Slow)
+    s = aq.Aquarium()
+    s.setup(a_context("s1"), aq.Aquarium.validate({"exhibit": "reef"}))
+    s.render(0.0, 1 / 60, None)
+    assert len(drawn) == 1 and s.portal is None, "ready, and drawing, without it"
+    go.set()
+    until = time.monotonic() + 5
+    while s.portal is None and time.monotonic() < until:
+        time.sleep(0.01)
+    for k in range(1, 90):
+        s.render(k / 60, 1 / 60, None)
+    shown = made[0].shown
+    assert shown[0] < 0.05 and shown == sorted(shown) and shown[-1] == pytest.approx(float(aq.Aquarium.validate({"exhibit": "reef"})["window"]))
+    feed = s.feed
+    s.close()
+    assert made[0].shut
+    feed.stop()
+    feed.join(3.0)
+
+
 def test_with_nothing_listening_set_up_is_quick_and_it_stays_on_loading(monkeypatch, drawn):
     monkeypatch.setenv("SM_AQUARIUM_URL", "ws://127.0.0.1:9")
     monkeypatch.setattr(af.AquariumFeed, "_decode", lambda self: None)
     s, t = aq.Aquarium(), time.monotonic()
     s.setup(a_context("s1"), aq.Aquarium.validate({}))
-    assert time.monotonic() - t < 2.0
+    assert time.monotonic() - t < 10.0, "the room gives a scene 15 s; about 1 on a quiet PC, 4.5 seen on a full one"
     for k in range(30):
         s.render(k / 60, 1 / 60, None)
     assert len(drawn) == 30 and s.fade.state == "loading" and s.back is None and not s.broken
