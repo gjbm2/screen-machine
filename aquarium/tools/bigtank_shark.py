@@ -126,7 +126,7 @@ KINDS = {
         (.55, .75),      # (fourth round) the pectorals held lower, as in the photographs: at 0.40 they were nearly edge-on from the side and read as rods
         ((.785, .024), (.80, .028), (.82, .034), (.838, .042), (.855, .052), (.90, .077), (.95, .104), (.985, .125), (1.0, .133)),
         ((.79, -.022), (.845, -.052), (.890, -.068), (.880, -.035), (.882, -.005), (.915, .028), (.955, .062), (.975, .092), (1.0, .130)),
-        (.050, .114, .041, .0175), (.066, .0072, .0052), (.217, .231, .245, .259, .271), (-.055, .013), (.031, .021)),
+        (.050, .0965, .041, .0175), (.066, .0072, .0042), (.217, .231, .245, .259, .271), (-.055, .013), (.031, .021)),
     "blacktip": Kind(
         1.4, .85, .86, 1.1,
         (0, .006, .015, .03, .05, .10, .15, .25, .35, .45, .55, .65, .75, .785, .86, .94, 1),
@@ -145,13 +145,21 @@ KINDS = {
 # the body's last three rows (.86, .94, 1) inside the traced tails: the back's height, the belly's depth
 INSIDE = {"sandtiger": ((.0355, .0620, .0925), (-.0150, -.0490, -.0920)), "blacktip": ((.0285, .0640, .1182), (-.0085, -.0530, -.1178))}
 
+# and the sand tiger's snout as it is drawn, up to .045 of the body (along, up, down): deeper than the swimming's as tuned, round at its tip, its top
+# nearly straight to the eye, from its depth against the distance to the eye in iNaturalist 150646864, 68481348 and 234346103. Its width is the
+# same, and KINDS, which the water model reads, is left alone
+SNOUT = {"sandtiger": ((0, .0012, .003, .006, .015, .030, .045), (.0006, .0027, .0042, .0058, .0079, .0109, .0138), (.0010, .0035, .0054, .0073, .0119, .0176, .0215)),
+         "blacktip": ((), (), ())}
+
 
 class Form:
     """The body's surface, before any fin: where it is at a place along it."""
 
     def __init__(self, kind: str):
         k = self.k = KINDS[kind]
-        up, down = (PchipInterpolator(k.at, (*rows[:-3], *inside)) for rows, inside in zip((k.up, k.down), INSIDE[kind]))
+        near, *tips = SNOUT[kind]
+        rest = sum(a <= near[-1] for a in k.at) if near else 0
+        up, down = (PchipInterpolator((*near, *k.at[rest:]), (*tip, *rows[rest:-3], *inside)) for rows, tip, inside in zip((k.up, k.down), tips, INSIDE[kind]))
         self.wide = PchipInterpolator(k.at, k.wide)
         self.mid = lambda s: (up(s) - down(s)) / 2
         self.high = lambda s: np.maximum((up(s) + down(s)) / 2, 4e-4)
@@ -179,16 +187,29 @@ class Form:
         q = np.abs(x) / wide
         return s - (a + (b - a) * q ** self.bow), step(1.06, .90, q)
 
+    def jaw(self, q):
+        """How far round the jaw's own curve a place is, 0 in front and 1 at the corner; `q`: its share of the mouth's half width."""
+        a, b, wide, _ = self.k.mouth
+        t = np.linspace(0, 1, 400)
+        far = np.concatenate([[0], np.cumsum(np.hypot(np.diff(t * wide), np.diff((b - a) * t ** self.bow)))])
+        return np.interp(q, t, far / far[-1])
+
+    def part(self, q):
+        """How far the mouth is open before its middle line and behind it, at a share of its half width. The sand tiger's closes towards the corner:
+        its toothed opening ends at .100 of the body, not at .13 (measured in iNaturalist 234346103, side on)."""
+        gap, near = self.k.mouth[3], step(.45, 1.0, np.abs(q)) if self.shelf else 0 * np.abs(q)
+        return gap * (1 - .62 * near), self.shelf * (1 - .80 * near)
+
     def open(self, x, y, s):
         """The underside with the mouth in it: a trench, steep under the upper lip and easing out over the lower jaw."""
         d, on = self.lip(x, s)
-        gap = self.k.mouth[3]
+        gap, sill = self.part(x / self.k.mouth[2])
         on = on * step(-.05, -.25, (y - self.mid(s)) / self.high(s))
         cut = np.where(d < 0, np.exp(-(np.abs(d) / (gap * .62 + .0008)) ** 3), np.exp(-(np.abs(d) / (gap * 1.05 + .0030)) ** 2)) * on
         lift = cut
         if self.shelf:                                                 # behind the opening a sunken shelf of gum as far as the lower lip, which the teeth stand on
-            back = np.exp(-(np.abs(d) / self.shelf) ** 7) * on
-            cut, lift = np.where(d < 0, cut, back), np.where(d < 0, cut, back * np.exp(-(np.abs(d) / (.42 * self.shelf)) ** 2))
+            back = np.exp(-(np.abs(d) / sill) ** 7) * on
+            cut, lift = np.where(d < 0, cut, back), np.where(d < 0, cut, back * np.exp(-(np.abs(d) / (.42 * sill)) ** 2))
         return x * (1 - 10 * gap * cut), y + 1.1 * gap * lift
 
 
@@ -356,14 +377,21 @@ def _eyes(parts, form, kind):
     at, up, r = form.k.eye
     q, a = np.meshgrid(np.linspace(0, 1, 26), np.linspace(0, 2 * np.pi, 48), indexing="ij")
     b, c = q * np.cos(a), q * np.sin(a)                                # along (tailward) and up, in radii
-    if kind == "sandtiger":                                            # small, pale, a pinprick of a pupil
-        iris, pupil = np.array([.42, .40, .27]), np.hypot(b / .24, c / .34)
+    if kind == "sandtiger":
+        # as bigtank_shark_skin.hlsl draws it in Unreal: the eye itself is .78 of the ball, dull, darker at its rim, a small pupil, the brow's shade above;
+        # round it a dark groove and an uneven lid, paler below and in front than above (photographs)
+        qe, round_ = q / .78, np.arctan2(c, b)
+        col = np.array([.27, .25, .165]) * ((1 - .55 * step(.45, 1.0, qe)) * (.02 + .98 * step(.85, 1.15, np.hypot(b / .164, c / .211))) * (1 - .72 * step(-.156, .546, c)))[..., None]
+        lid = np.exp(-((qe - 1.13) / .075) ** 2) * np.clip(.30 - .55 * np.sin(round_ + .5) + .22 * np.sin(3 * round_ + 1) + .14 * np.sin(7 * round_), 0, 1)
+        socket = np.array([.120, .083, .048]) * ((.42 + .58 * step(1.0, 1.28, qe)) * (1 - .45 * np.exp(-((qe - 1.02) / .05) ** 2)) + 1.5 * lid)[..., None]
+        col = col + (socket - col) * step(.88, 1.06, qe)[..., None] + .004
+        col = col + .55 * step(1.0, .5, np.hypot(b + .17, c - .28) / .09)[..., None]    # the lamp's glint, painted: it can't move
     else:                                                              # a ringed eye with an upright slit
         iris, pupil = np.array([.36, .33, .22]), np.hypot(b / .40, c / .70)
-    col = iris * (1 - .35 * step(.45, .80, q))[..., None]
-    col = col * (1 - .97 * step(1.12, .88, pupil))[..., None]
-    col = col * (1 - (.60 if kind == "sandtiger" else .90) * step(.80, .90, q))[..., None] + .015
-    col = col + .75 * step(1.0, .5, np.hypot(b + .22, c - .36) / .13)[..., None]        # the lamp's glint, painted: it can't move
+        col = iris * (1 - .35 * step(.45, .80, q))[..., None]
+        col = col * (1 - .97 * step(1.12, .88, pupil))[..., None]
+        col = col * (1 - .90 * step(.80, .90, q))[..., None] + .015
+        col = col + .75 * step(1.0, .5, np.hypot(b + .22, c - .36) / .13)[..., None]    # the lamp's glint, painted: it can't move
     x0 = form.out(up, at)
     lean = np.gradient(form.out(up, np.array([at - .012, at, at + .012])), .012)[1]     # the head narrows forward: the eye looks a little ahead
     for side in (1, -1):
@@ -378,24 +406,35 @@ def _teeth(parts, form, kind):
         return
     a, b, wide, gap = form.k.mouth
     rng = np.random.default_rng(7)
-    ring = np.linspace(0, 2 * np.pi, 9)
-    # (which jaw, how far behind the lip's middle line, how many, how long): the second row of each jaw stands further in and is shorter
-    deep = form.shelf
-    for jaw, off, count, long in ((-1, -.34 * gap, 19, .0098), (-1, -.12 * gap, 14, .0070), (1, .86 * deep, 19, .0148), (1, .56 * deep, 16, .0102)):
-        for q in np.linspace(-.90, .90, count) + rng.normal(0, .012, count):
-            s = a + (b - a) * abs(q) ** form.bow + off
+    ring, even = np.linspace(0, 2 * np.pi, 9), np.linspace(0, 1, 400)
+    # (which jaw, how far behind the lip's middle line as a share of the opening's own depth there, how many, how long, how far round to the corner):
+    # sized against the distance from eye to snout in iNaturalist 150646864 and 68481348, the front ones an eighth to a sixth of it; three rows below and two
+    # above, crowded and crossing in front, further apart at the sides; the front lower ones point more forward than up, out past their lip
+    for jaw, share, count, long, far in ((-1, .36, 23, .0094, .93), (-1, .10, 19, .0078, .86), (1, .90, 25, .0124, .95), (1, .66, 23, .0112, .90),
+                                         (1, .42, 17, .0094, .70)):
+        even_t = np.linspace(-1, 1, count)                             # along the jaw's own curve, not across the mouth, and closer together in front
+        for t in far * np.sign(even_t) * np.abs(even_t) ** 1.35 + rng.normal(0, .017, count):
+            q = np.sign(t) * np.interp(abs(t), form.jaw(even), even)
+            if rng.random() < .05:                                     # one here and there is out
+                continue
+            top, sill = form.part(q)
+            s = a + (b - a) * abs(q) ** form.bow + (sill if jaw > 0 else -top) * share
             x = q * wide
             x, y = form.open(x, form.height(x, s, -1), s)              # on the mouth's own wall, where the gum is
-            size = long * rng.uniform(.70, 1.12) * (1 - .55 * abs(q) ** 1.6)
-            way = np.array([.10 * q, -1.0, .10]) if jaw < 0 else np.array([.42 * q, 1.0, -(1.25 if off > .7 * deep else .85) * (1 - q * q)])  # out from the gum, which slopes forward
-            way = way + rng.normal(0, .10, 3)
-            u = np.linspace(0, 1, 9)[:, None]
-            taper = size * .088 * (1 - u) ** .75 * (1 + .5 * np.exp(-u * 9))
-            root = np.array([x, y, s - PIVOT]) - way * size * .12      # its foot is inside the gum
-            p = root + u[..., None] * way * size * 1.12 + (u ** 2)[..., None] * np.array([-.22 * q, 0, .30 if jaw < 0 else .30 + .34 * (1 - q * q)]) * size
+            front = 1 - q * q
+            size = long * rng.uniform(.62, 1.12) * (1 - .68 * abs(t) ** 1.7)
+            if jaw < 0:
+                way, bow = np.array([.10 * q, -1.0, .10]), np.array([-.22 * q, 0, .30])
+            else:
+                way, bow = np.array([.50 * q, 1.0 - .45 * front * (share > .8), -(.85 + 1.25 * (share > .8)) * front]), np.array([-.26 * q, .30 * front, .20 + .10 * front])
+            way = way / np.linalg.norm(way) + rng.normal(0, .20, 3) * (1, .3, .8)       # no two lean alike: they cross
+            u = np.array([0, .07, .13, .19, .28, .42, .60, .80, 1])[:, None]
+            taper = size * (.098 * (1 - u ** 2.1) + .085 * np.exp(-(u / .10) ** 2))     # a stout awl out of a low, broad lobe of gum
+            root = np.array([x, y, s - PIVOT]) - way * size * .14      # its foot is inside the gum
+            p = root + u[..., None] * way * size * 1.14 + (u ** 2)[..., None] * bow * size
             p = p + np.stack([np.cos(ring) * taper, 0 * ring * taper, np.sin(ring) * taper], -1)
-            c = np.array([.78, .75, .64]) * (1 - .10 * u)
-            c = c + (np.array([.50, .33, .31]) - c) * step(.18, .07, u)                    # gum round its foot
+            c = np.array([.60, .595, .545]) * (.90 + .16 * u)
+            c = c + (np.array([.43, .315, .31]) * rng.uniform(.80, 1.10) - c) * step(.21, .12, u)                    # gum round its foot
             parts.append((p, _grid(9, 9), np.repeat(c[:, None], 9, 1), None, -1))
 
 

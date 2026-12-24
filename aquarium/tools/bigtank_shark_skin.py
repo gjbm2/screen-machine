@@ -16,10 +16,10 @@ from aquarium.tools.bigtank_shark import HALF, KINDS, LENGTH, Form, gill, step
 # where the back's colour ends: along the body; above its middle there, in shares of its half height (-1 its underside: all back)
 EDGE = {"sandtiger": ((0, .06, .12, .20, .30, .45, .60, .72, .785, .83, .86, 1), (-.33, .02, -.27, -.54, -.65, -.68, -.57, -.33, -.32, -1.2, -1.9, -1.9)),
         "blacktip": ((0, .04, .076, .12, .20, .30, .38, .47, .56, .64, .72, .785, .83, .86, 1),
-                     (1.67, -.13, -.32, -.31, -.41, -.55, -.48, -.22, -.08, -.11, -.14, -.20, -1.1, -1.9, -1.9))}
-SOFT = {"sandtiger": .026, "blacktip": .0085}
+                     (.08, -.13, -.32, -.31, -.41, -.55, -.48, -.22, -.08, -.11, -.14, -.20, -1.1, -1.9, -1.9))}
+SOFT = {"sandtiger": .046, "blacktip": .0085}
 # the blacktip: sand-bronze, not grey; the sand tiger's belly: clean off-white where the light reaches it (24 Dec, beside the photographs)
-BACK = {"sandtiger": np.array([.235, .160, .092]), "blacktip": np.array([.305, .212, .120])}
+BACK = {"sandtiger": np.array([.212, .160, .106]), "blacktip": np.array([.305, .212, .120])}
 UNDER = {"sandtiger": np.array([.69, .67, .61]), "blacktip": np.array([.70, .69, .63])}
 INK = np.array([.012, .012, .014])
 
@@ -107,7 +107,8 @@ def _paint(kind, form, x, y, s):
     calm = .45 + .55 * step(.05, .16, s)
     edge = form.mid(s) + high * np.interp(s, *EDGE[kind]) + edge + thin * calm * ((.0055 * dash + .0040 * pepper) if tiger else (.0026 * dash + .0020 * pepper))
     # the line between back and belly: crisp along the head, under the eye, to the gills; soft and clouded behind them (photographs, 24 Dec)
-    soft = SOFT[kind] * (.38 + .50 * step(.14, .34, s)) if tiger else SOFT[kind] * .62
+    soft = SOFT[kind] * (.22 + .66 * step(.15, .40, s)) if tiger else SOFT[kind] * .62
+    edge = edge - .004 * step(.80, .88, s)                             # and clear of the spine where it runs out to nothing
     soft = soft * thin
     dark = step(-soft, soft, y - edge)
     back = BACK[kind] * (1 + .30 * big + .22 * mid + .10 * small)[..., None]
@@ -127,6 +128,13 @@ def _paint(kind, form, x, y, s):
         c = _mix(c, BACK[kind] * .52, .75 * step(1.0, .35, np.hypot((s - k.eye[0]) / .026, (y - k.eye[1] + .001) / .016)) * (y > -.02))
     near = cells(p * 260, 8)
     pore = step(.20, .10, near) * step(.012, .02, s) * step(.125, .085, s) * step(.03, .0, np.abs(y - k.eye[1])) * step(-.15, .15, fbm(p * 60, 1, 4))
+    if tiger:
+        # the sand tiger's: no two of a size, a few large among many small, thick in some places and none in others, not all as dark (photographs)
+        bent = p * 235 + 1.5 * np.stack([fbm(p * 85, 2, q) for q in (31, 32, 33)], -1)
+        size, thick = .085 + .21 * step(-.35, .50, fbm(p * 140, 1, 34)) ** 1.5, step(-.25, .20, fbm(p * 38, 2, 35))
+        large = step(size, .50 * size, cells(bent, 8)) * thick * (.55 + .45 * step(-.4, .4, fbm(p * 110, 1, 36)))
+        fine = step(.24, .09, cells(p * 430 + 1.2 * bent / 2.35, 9)) * step(-.30, .30, fbm(p * 52, 2, 37)) * .60
+        pore = np.maximum(large, fine) * step(.010, .020, s) * step(.135, .080, s) * step(.034, .0, np.abs(y - k.eye[1])) * step(-soft, .6 * soft, y - edge)
     c, relief = c * (1 - .6 * pore)[..., None], relief - .0003 * pore
 
     # the gills: a dark slit under the lip of the flap before it
@@ -154,20 +162,59 @@ def _paint(kind, form, x, y, s):
     # the sand tiger's gums show: a pink-grey band inside the lip, the teeth standing out of it; the mouth behind them dark red, not black
     gum = _line(np.abs(d) - gap * (.70 if tiger else .80), gap * (.36 if tiger else .22) + .0006) * on
     if tiger:                                                         # the opening dark, before it the upper gum, behind it the shelf of the lower one
-        inside = step(-gap * .78, -gap * .45, d) * step(form.shelf * .66, form.shelf * .42, d) * on
-        gum = step(-gap * .98, -gap * .74, d) * step(form.shelf * 1.06, form.shelf * .97, d) * on
-    c = _mix(c, np.array([.50, .33, .31]) * (1 + .34 * mid + .26 * small)[..., None] if tiger else np.array([.40, .30, .26]), (.88 if tiger else .60) * gum)
-    c = _mix(c, np.array([.070, .026, .026]) if tiger else np.array([.030, .014, .013]), inside)
-    crease = _line(np.hypot((np.abs(x) - wide * 1.00) / .0035, (s - b - .004) / .010), 1.0) * step(.35, -.15, (y - form.mid(s)) / form.high(s))
-    c, relief = c * (1 - .55 * crease)[..., None], relief - .0010 * crease
+        top, sill = form.part(np.abs(x) / wide)
+        inside = step(-top * .78, -top * .45, d) * step(sill * .66, sill * .42, d) * on
+        gum = step(-top * .98, -top * .74, d) * step(sill * 1.06, sill * .97, d) * on
+        # the gums are a greyish pink, stand in a lobe round every tooth's foot and are never one tone: bloodless on the lobes, darker and wet between
+        # them, dark red only in the clefts and up under the lip (photographs). No two lobes as wide or as deep: even ones read as a striped cloth
+        round_ = form.jaw(np.abs(x) / wide)                                 # the same on both sides: one map serves both flanks
+        turn = 2 * np.pi * round_ / .0845 + 1.7 * np.sin(19 * round_ + .7) + 1.2 * np.sin(43 * round_ + 2.1) + 1.8 * mid
+        fold = .5 + (.33 + .17 * np.sin(31 * round_ + 1.3)) * np.cos(turn)
+        blot = step(-.25, .45, fbm(p * 210, 2, 77))
+        flesh = _mix(np.array([.47, .335, .335]), np.array([.60, .505, .495]), np.clip(.15 + .75 * fold + .25 * small, 0, 1))
+        flesh = _mix(flesh, np.array([.40, .235, .245]), .55 * blot * (1 - .6 * fold))
+        c = _mix(c, flesh * (1 + .16 * mid)[..., None], .95 * gum)
+        c = _mix(c, np.array([.165, .070, .074]), inside * (.94 - .60 * fold * step(sill * .05, sill * .40, d)))
+        relief = relief + .0011 * (fold - .5) * np.maximum(gum, inside)
+        # behind the opening the lips go on shut, a crease to .117 of the body running back and a little down, and under it a small pale fold of loose skin
+        t = (s - .0985) / .0185
+        shut = form.height(.040, .1000, -1) + .0008 - .0068 * np.maximum(t, 0) ** 1.2
+        low = shut - .0040 * np.sin(np.pi * np.clip((t + .28) / 1.36, 0, 1))
+        here = step(.45, .62, np.abs(x) / form.wide(s)) * (y < form.mid(s))
+        seam = _line(y - shut, .00065) * step(-.26, -.06, t) * step(1.06, .72, t) * here
+        lobe = np.clip((y - low) / np.maximum(shut - low, 1e-5), 0, 1); lobe = 4 * lobe * (1 - lobe) * (t > -.28) * (t < 1.08) * here
+        rim = _line(y - low, .00080) * step(.02, .40, t) * step(1.06, .70, t) * here
+        c = _mix(c, UNDER[kind] * np.array([1.06, 1.0, .98]), .60 * lobe)
+        c = c * (1 - .60 * seam)[..., None] * (1 - .16 * rim)[..., None]
+        relief = relief + .0007 * lobe - .0009 * seam - .0004 * rim
+    else:
+        c = _mix(c, np.array([.40, .30, .26]), .60 * gum)
+        c = _mix(c, np.array([.030, .014, .013]), inside)
+        crease = _line(np.hypot((np.abs(x) - wide * 1.00) / .0035, (s - b - .004) / .010), 1.0) * step(.35, -.15, (y - form.mid(s)) / form.high(s))
+        c, relief = c * (1 - .55 * crease)[..., None], relief - .0010 * crease
     # nostrils: a slot under the snout with a flap across its middle
-    at, out = k.nostril
-    u, v = (np.abs(x) - out) * .85 + (s - at) * .52, (s - at) * .85 - (np.abs(x) - out) * .52
-    low = step(.55, .15, (y - form.mid(s)) / form.high(s))
-    hole = step(1.1, .65, np.hypot(u / .0068, v / .0021)) * low
-    flap = step(1.1, .6, np.hypot((u + .0005) / .0024, (v - .0004) / .0024)) * low
-    c = _mix(c, INK, .92 * hole * (1 - .8 * flap))
-    relief = relief - .0012 * hole + .0012 * flap + .0006 * _line(np.hypot(u / .0085, v / .0036) - 1, .3) * low
+    if tiger:
+        # the sand tiger's is a short upright slit on the snout's side, from under the back's colour half way to the lip: a round hole at its top, hooked
+        # forward, and a pale flap lying along it (iNaturalist 150646864 and 68481348)
+        t = ((y - form.mid(s)) / form.high(s) + .39) / .30                 # 1 its top, -1 its foot
+        v = s - .0368 - .0007 * np.sin(1.9 * t) + .0012 * step(.10, 1.15, t)
+        here = (np.abs(x) > .45 * form.wide(s)) * step(1.12, .94, np.abs(t))
+        hole = step(1.75, .30, np.abs(v) / (.00085 + .00085 * step(.05, .80, t) * step(1.15, .85, t))) * here
+        flap = _line(np.abs(v + .0004) - .0021, .0009) * here
+        # deepest in the round hole at its top, dying away into the skin towards its foot; the hollow round it lies in a little shade
+        hollow = np.exp(-(v / .0042) ** 2) * here
+        c = c * (1 - .16 * hollow)[..., None]
+        c = _mix(c, np.array([.075, .040, .042]), hole * (.55 + .37 * step(-.9, .5, t)))
+        c = c * (1 + .16 * flap)[..., None]
+        relief = relief - .0011 * hole + .0009 * flap
+    else:
+        at, out = k.nostril
+        u, v = (np.abs(x) - out) * .85 + (s - at) * .52, (s - at) * .85 - (np.abs(x) - out) * .52
+        low = step(.55, .15, (y - form.mid(s)) / form.high(s))
+        hole = step(1.1, .65, np.hypot(u / .0068, v / .0021)) * low
+        flap = step(1.1, .6, np.hypot((u + .0005) / .0024, (v - .0004) / .0024)) * low
+        c = _mix(c, INK, .92 * hole * (1 - .8 * flap))
+        relief = relief - .0012 * hole + .0012 * flap + .0006 * _line(np.hypot(u / .0085, v / .0036) - 1, .3) * low
     # the claspers' place and the vent stay plain; the lateral line is a thin pale seam
     # (third round: fainter, and broken along its length; whole, it read as a line drawn on)
     brk = step(-.25, .15, fbm(p * 38, 1, 61))
@@ -207,6 +254,23 @@ def maps(kind="sandtiger", px=2048):
             y = form.height(x, s, -1 if skin == 1 else 1)
         out.append(_paint(kind, form, x, y, s))
     return np.stack([o[0] for o in out]).astype(np.float32), np.stack([o[1] for o in out]).astype(np.float32)
+
+
+def wet(kind, px):
+    """Where the skin is wet flesh and not hide, as `maps` lies: the sand tiger's gums and the inside of its lips (0..1)."""
+    form, w = Form(kind), int(px * 2 * HALF / LENGTH)
+    s = np.broadcast_to(np.clip((np.arange(px) + .5) / px * LENGTH, .0005, .999)[:, None], (px, w))
+    a = np.broadcast_to((np.arange(w) + .5) / w * 2 * HALF - HALF, (px, w))
+    out = np.zeros((3, px, w), np.float32)
+    if form.shelf:
+        for skin in (0, 1):
+            y = np.clip(a, form.mid(s) - form.high(s), form.mid(s) + form.high(s)) if skin == 0 else None
+            x = form.out(y, s) if skin == 0 else np.clip(a, -form.wide(s), form.wide(s))
+            y = form.height(x, s, -1) if skin else y
+            d, on = form.lip(x, s)
+            top, sill = form.part(np.abs(x) / form.k.mouth[2])
+            out[skin] = step(-top * .98, -top * .74, d) * step(sill * 1.06, sill * .97, d) * on * step(.35, -.15, (y - form.mid(s)) / form.high(s))
+    return out
 
 
 def fin_colour(kind, name, u, v, side, at=None):

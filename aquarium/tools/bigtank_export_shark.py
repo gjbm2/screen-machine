@@ -160,11 +160,11 @@ def maps(kind):
     g = [sheet([np.clip(np.gradient(r, axis=a) * per, -2, 2) for r in relief], px) for a in (0, 1)]
     print("steepest relief (99.9 %):", [round(float(np.percentile(np.abs(q[::4, ::4]), 99.9)), 2) for q in g], flush=True)
     save(slopes(*g), f"bigtank_{low}_normal.png")
-    surf = []
-    for r in relief:                                                    # r how rough, g how open: as the manta's
+    surf, flesh = [], K.wet(kind, px)
+    for r, gum in zip(relief, flesh):                                                    # r how rough, g how open: as the manta's
         cavity = np.clip(1 + (r - gaussian_filter(r[::4, ::4], .016 * per / 4).repeat(4, 0).repeat(4, 1)[:r.shape[0], :r.shape[1]]) * 90, .35, 1)
         fine = r - gaussian_filter(r, 5)
-        surf.append(np.stack([np.clip(.50 + 260 * np.abs(fine) + .25 * (1 - cavity), .3, .9), cavity, np.ones_like(r)], -1))
+        surf.append(np.stack([np.clip(.50 + 260 * np.abs(fine) + .25 * (1 - cavity), .3, .9) * (1 - .46 * gum), cavity, np.ones_like(r)], -1))
     save(sheet(surf, px), f"bigtank_{low}_surf.png")
     print(f"{kind}: textures done in {time.time() - t0:.0f}s", flush=True)
 

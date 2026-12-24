@@ -126,6 +126,11 @@ if (eye > 0.5 && Wet.w > 0.5) {
 	float3 ball = iris * (0.70 + 0.6 * streak) * (1.0 - 0.55 * smoothstep(0.45, 1.0, qe)) * (0.02 + 0.98 * smoothstep(0.85, 1.15, pupil));
 	ball *= lerp(1.0, 0.28, smoothstep(-0.20, 0.70, e.y));
 	float3 socket = (pale ? float3(0.120, 0.083, 0.048) : float3(0.160, 0.110, 0.062)) * (0.42 + 0.58 * smoothstep(1.0, 1.0 / disc, qe));
+	if (pale) {      // the sand tiger's: a dark groove, then an uneven lid, paler below and in front than above (photographs, as bigtank_shark._eyes)
+		float turn = atan2(e.y, e.x), lidAt = (qe - 1.13) / 0.075, groove = (qe - 1.02) / 0.05;
+		float lid = exp(-lidAt * lidAt) * saturate(0.30 - 0.55 * sin(turn + 0.5) + 0.22 * sin(3.0 * turn + 1.0) + 0.14 * sin(7.0 * turn));
+		socket *= 1.0 - 0.45 * exp(-groove * groove) + 1.5 * lid;
+	}
 	eyeIn = 1.0 - smoothstep(0.88, 1.06, qe);
 	eyeNew = 1.0;
 	base = lerp(socket, ball, eyeIn) + 0.004;
