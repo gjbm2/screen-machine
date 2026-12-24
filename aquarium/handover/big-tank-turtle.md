@@ -112,8 +112,8 @@ They were flat bone colour. Now as the front flippers': pale at the root with fa
 `aquarium/tools/bigtank_turtle_swim.py`, switched on by naming `turtle` in the tank's `propel`. Nothing sets its place: the drawn pose is cut into 28 pieces (7 of shell, the head, 8 strips of each front flipper, 2 of each hind one), and it goes where they push it (`aquarium/service/world/swim.py`).
 
 - **The loops are compiled** (`_shape`, `_place`, `_sense`, `_act`, `_push`). The same arithmetic in numpy is `aquarium/service/tests/turtle_plain.py`; `test_swim.py` holds the two together to 1e-8 over 600 steps. A change to what the turtle does is made in both. Numbers of the drawn turtle are handed in as arrays (`_K`): the compile is cached and would not see them change in `bigtank_turtle.py`.
-- **From rest** the first strokes are 0.6 of full size (`SOFT`) and grow to full by 0.8 of its cruise; a beat from a full glide begins with the flippers raised (`START`).
-- **The stroke** (`bigtank_turtle.TWIST`, second set): the blade is 44 degrees nose down in the down stroke and 22 nose up on the way back. As first drawn (72 and 28) it was like a propeller in too low a gear: 1.5 shell lengths a beat whatever the force. With the shell's drag at the measured glide loss (0.11 of its speed a metre) it now makes about 2.5 beating without a pause, and 2.7 to 3.3 with glides.
+- **From rest** the first strokes are half of full size (`SOFT`) and grow to full by 0.8 of its cruise; a beat from a full glide begins with the flippers raised (`START`).
+- **The stroke** (`bigtank_turtle.TWIST`, second set): the blade is 44 degrees nose down in the down stroke and 22 nose up on the way back. As first drawn (72 and 28) it was like a propeller in too low a gear: 1.5 shell lengths a beat whatever the force. With the shell's drag at the measured glide loss (0.11 of its speed a metre) it now makes about 2.4 beating without a pause in open water, and up to 3.3 with glides.
 - **It weighs nothing in the water**: its lungs trim out a drift up or down with no more than 6 newtons (`NEUTRAL`). Going more slowly it takes fewer and smaller strokes; it does not hold itself up by them.
 - **Its hind feet** trail close together with their outer edges turned 40 degrees down (`bigtank_turtle.FEET`; the angle is a GUESS). They are its fin and its rudder: without them a slide of 0.1 m/s swung its head 26 degrees off in 3 s, and it had to stroke all the time to go straight. With them it steers in the glide.
 - **A turn** needs a force to the side, and it comes from lift: it leans into the turn (`BANK`, `ROLL`), looks up into it (`PULL`), and the flippers' lift pulls it round. Its corrections are resolved in the leaned body's own axes (`flat`, `over`). Only a turn harder than `INNER` takes a one-sided stroke. For this the down stroke has to be the strong one: when the up stroke pushed harder, the faster outer flipper rolled it outwards. The hardest turn it can hold is about 12 degrees a second, leaning 48 degrees, a circle some two shells in radius.
@@ -121,9 +121,30 @@ They were flat bone colour. Now as the front flippers': pale at the root with fa
 - **What it does is its own** (owner, 24 Dec: no paths, no turns, no timetable). `SwimTurtle` has air that runs down (faster when it works, slowly when it lies still) and fills while its nostrils are out; a tiredness that grows as it swims and goes as it lies on the sand; an interest in the glass that comes and goes by chance and is used up there; a turn, a depth and a pace that wander. From those it breathes, rests and noses along the glass. The world's timetable leaves it alone (`has_wishes`, `bigtank._urges`); an event from the Room page only changes how it feels (`tell`). Its numbers are `HABITS`; `aquarium/tools/bigtank_turtle_life.py` measures what they lead to. How often it is in a window is told, not tuned for.
 - **Its room** is `room = (left, right, back)`, an attribute the world may set at any time. It is read each step. Made smaller round the turtle, the turtle swims back in.
 - **Others**: it steers clear with the tank's shared look-ahead (`bigtank_ahead.Ahead`, given to it as `ahead`). Only a touch (4 cm, `BUMP`) presses on its shell.
-- **The breath**: it comes up at 0.35 radians until its nostrils are out, stops beating, holds its nose up by the neck and its lungs, and goes down when its air is full. If it comes up badly and lies there with its nose under, it dips a metre and comes up again. Strokes near the surface and the sand are small (`room` in the reflex's wants), so that no flipper beats in the air or into the sand.
+- **The breath**: it comes up at 0.35 radians until its nostrils are out, stops beating, holds its nose up by the neck and its lungs, and goes down when its air is full. If it comes up badly and lies there with its nose under, it dips a metre and comes up again. On the last of its way up it turns gently (`STEADY`): arriving on a lean it could not get its head out. Afterwards it draws its flippers back and sinks (`TUCK`, `TIP`); beating at a standstill threw its nose up by 36 degrees, and it still comes up by about 20 when it begins to stroke. Strokes near the surface and the sand are small (`room` in the reflex's wants), so that no flipper beats in the air or into the sand.
 - **The glass**: it goes along it 1.25 shell lengths off (`PASS`). It begins its turns early, because its body answers two seconds late (`_walls`). Closer than about one shell length it draws its flippers in.
 - **Walls** are forces: the sand carries it, the glass gives 2 cm, what is out of the water weighs what it weighs. It lies on the sand with its flippers folded to 0.6 (`LAID`): folded right back, the drawn tips hang 2 cm below its belly.
 - **It rests on open sand only**: the tank's rocks and ledges are not known to it.
 - **The shader is behind** until `aquarium/handover/wip/big-tank/turtle-twist.patch` is applied (`git apply`): the new blade angle, the hind feet, and `TRIM`'s 0.70 aside. All three are for a turtle on its own flippers only; the one that is carried along looks and moves as before. Until then `bigtank_turtle_check move` disagrees for such a turtle.
 - **Guesses**: the metacentre, the lungs' place, the hind feet's angle. The drag is set so that its glide loses what the notes say.
+
+### Round four, measured (24 Dec)
+
+`bigtank_turtle_life`, four lives of 15 minutes, room 10.5 m to each side and 15 m deep:
+
+| | m/s | strokes a minute | nose up | off level | lengths a stroke |
+|---|---|---|---|---|---|
+| straight | 0.46 | 10.4 | -0.9 | 5.8 | 2.7 |
+| wandering, all of it | 0.46 | 13.4 | 0.0 | 5.6 | 2.1 |
+| turning hard | 0.45 | 19.4 | 2.7 | 5.7 | 1.4 |
+| at the glass, close to it | 0.25 | 7.5 | 0.4 | 3.7 | 2.0 |
+| up to breathe and down | 0.42 | 15.7 | 11.1 | 12.1 | 1.6 |
+
+In that room and in the larger one (16 m to each side, 19 m deep): in a window 62% and 47% of the time, the longest gap 91 s and 135 s (mean of the four lives), close passes 4.7 and 1.5 in ten minutes, breaths 3.0 and 2.7. In the larger room it once went half a metre past the room's edge before it was round.
+
+- "Off level" is the mean angle of the shell from level, degrees; it nods some 4 degrees with each stroke.
+- It slides sideways faster than 0.10 m/s 2% of the time (it was 9%), 0.20 m/s at most, in the hardest turns.
+- Held to a steady 0.21 m/s in open water it takes a stroke every 17 seconds and glides 71% of the time.
+- `STRIDE` sets its beat: at 2.0 a cruise is beaten at the film's 3.6 s. At 2.4 it was slower than the film and made 0.38 m/s.
+- Its nose goes up 15 degrees once on its first strokes from rest. Smaller strokes (`SOFT` 0.4) make it 12 and leave it at half the speed after nine seconds; more nose-down from the flippers (`NOSE`) hardly helps.
+- The scripts behind these choices, and their results, are in `aquarium/handover/wip/big-tank/turtle-round4/`. Run one with `aquarium/tools/bigtank_cpu.sh --sim env PYTHONPATH=.:aquarium/handover/wip/big-tank/turtle-round4 python <script>`. `mkpatch.py` writes `turtle-twist.patch`.

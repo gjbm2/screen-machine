@@ -49,9 +49,9 @@ def live(seed, minutes, room, habits):
     beats, moving = np.diff(log[:, 11], prepend=log[0, 11]) % 1.0, ~(log[:, 6] > .2)
     easy = np.abs(log[:, 10])                                                      # the turn it asks for
     for name, on in (("straight", (do == "cruise") & (easy < .06) & (np.abs(log[:, 4]) < .10)), ("wander", do == "cruise"), ("turning", (do == "cruise") & (easy > .20)),
-                     ("glass", do == "glass"), ("  close", (do == "glass") & (z > -2.2)), ("breathe", do == "breathe")):
+                     ("glass", do == "glass"), ("  close", (do == "glass") & (z > -2.2)), ("breathe", do == "breathe"), ("all of it", np.ones(n, bool))):
         on = on & moving
-        ACTS.setdefault(name, []).append([on.sum(), log[on, 3].sum(), beats[on].sum(), np.degrees(log[on, 8]).sum(), np.abs(np.degrees(log[on, 8])).sum(), (slip[on] > .10).sum()])
+        ACTS.setdefault(name, []).append([on.sum(), log[on, 3].sum(), beats[on].sum(), np.degrees(log[on, 8]).sum(), np.abs(np.degrees(log[on, 8])).sum(), (slip[on] > .10).sum(), (held[on] > .5).sum()])
     return dict(breaths=began.get("breathe", 0) * ten, rests=began.get("rest", 0) * ten, glass=began.get("glass", 0) * ten, resting=100 * log[:, 6].mean(),
                 window=100 * seen.mean(), gap=gap, close=(np.diff(close.astype(int)) == 1).sum() * ten, front=100 * (z > -4).mean(), nearest=-z.max(),
                 out=max(x.max() - x1, x0 - x.min(), back - z.min()), air=100 * log[:, 7].min(), head_out=(log[:, 5] > 0).sum() * DT / max(began.get("breathe", 0), 1),
@@ -77,10 +77,10 @@ def main():
     print("seed " + " ".join("%8s" % k for k in rows[0]))
     for s, row in enumerate(rows, 1):
         print("%4d " % s + " ".join("%8.2f" % v for v in row.values()), flush=True)
-    print("\n%-9s %8s %8s %10s %8s %8s %9s %6s" % ("", "minutes", "m/s", "beats/min", "nose up", "off level", "L a beat", "slip%"))
+    print("\n%-9s %8s %8s %10s %8s %8s %9s %6s %6s" % ("", "minutes", "m/s", "beats/min", "nose up", "off level", "L a beat", "slip%", "glide%"))
     for name, v in ACTS.items():
-        k, far, beats, up, off, skid = np.sum(v, 0)
-        print("%-9s %8.1f %8.2f %10.1f %8.1f %8.1f %9.2f %6.1f" % (name, k * DT / 60, far / max(k, 1), beats / max(k * DT / 60, 1e-9), up / max(k, 1), off / max(k, 1), far * DT / max(beats, 1e-9), 100 * skid / max(k, 1)))
+        k, far, beats, up, off, skid, glide = np.sum(v, 0)
+        print("%-9s %8.1f %8.2f %10.1f %8.1f %8.1f %9.2f %6.1f %6.0f" % (name, k * DT / 60, far / max(k, 1), beats / max(k * DT / 60, 1e-9), up / max(k, 1), off / max(k, 1), far * DT / max(beats, 1e-9), 100 * skid / max(k, 1), 100 * glide / max(k, 1)))
     print("mean " + " ".join("%8.2f" % np.mean([row[k] for row in rows]) for k in rows[0]))
 
 

@@ -2,16 +2,17 @@
 
 Session "AQUARIUM_NEW_SCENE ocean megafauna tank". Read this first, then `../../../big-tank.md`. The owner ordered the restart and wants to go on easily after it.
 
-## Live now
-- Slot Live_a, commit 4f0036a40 (the reef's lead published it at 19:14): deeper tank and its slider, new light, rocks, sharks, fusiliers, trevally on their own bodies.
-- The lead was about to run it with nobody watching (p50_ms, p99_ms, late, stills). Not heard back. The README's six checks in `../publish/` are still to be done by me.
+## Live now: the OLD tank again
+- The new one was published at 19:14 (Live_a, 4f0036a40) and taken back at 19:20 by the reef's lead (a172c9fee) because of the two faults below: the scene file, exhibit and preset are the old ones. `../publish/` still holds the new three files; the project holds the new level and meshes.
+- So: mend the two faults, run ALL of test_bigtank.py on `../publish/big-tank.json` (not only on aquarium/scene/), then write "copy now" to the lead again. After it, the README's six checks in `../publish/`.
+- Ask the lead whether slot Live_a still holds the new tank: then it needs only the three files and a restart.
 
-## First: two faults of the live scene (test_bigtank.py, seed 5)
+## First: two faults of the new scene (test_bigtank.py on ../publish/big-tank.json, seed 5)
 I had run the tests on the old scene file only. Neither fault is mended.
-1. **An animal reaches 0.13 m past the glass** (limit -0.02). Which one is not known. `python glass.py 5` here says who, when and doing what (seeds 6 and 7 too); it has never run to the end.
+1. **An animal reaches 0.13 m past the glass** (limit -0.02). Which one is not known. `python glass.py 5 <the new scene file>` here says who, when and doing what (seeds 6 and 7 too); it has never run to the end.
 2. **Trevally stray**: a fish that is no pilot more than 4 m from any other 17 % of the time, 7.1 m at most (limit 10 %). With the school's helper: `school/PARKED.md`.
 3. `test_school_is_in_the_cast_and_on_the_wire` counts one school and there are two: the test wants bringing up to date. No limit is to be moved.
-When mended: commit, tell the lead; they restart the service, no publish. If 1 takes long, tell the lead to put the old three files and slot back.
+When mended: commit, tell the lead; they put the new three files in.
 
 ## Unreal queue
 Four jobs of mine are taken out and kept in `held.json` (grouper, turtle look, newer rocks, trevally look). The copy is done, so they may go in again: `unreal_jobs add big-tank --minutes N --who ... <steps>`, with the steps as they stand there. Then send each helper its new id.
