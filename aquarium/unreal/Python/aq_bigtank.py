@@ -28,9 +28,9 @@ OWN = ROOT + "/BigTank"     # the folder beside the level: every mesh, texture, 
 MESH, TEX, MAT, SEQ = OWN + "/", OWN, OWN, "Seq_BigTank"
 aq_lib.MAT = aq_level.MAT = aq_import.TEX = OWN      # where the shared helpers put things; every session command loads them afresh first
 SM = unreal.MaterialShadingModel
-LAMPS = 2.0                 # a white card under the lamps, near the glass, in the picture's light. First still (24 Dec) at 2.3: the belly was 1.25 times the film's
-AROUND = 0.55               # the light from all round, against that
-BEAMS = 0.3                 # the lamps' light scattered by the water. At 1.0 it added more than the water's own light: the water read 2 to 2.5 times the film's
+LAMPS = 3.6                 # a white card under a spot, near the glass, in the picture's light (the spots: bigtank_lamp.hlsl). First still (24 Dec) at 2.3: the belly was 1.25 times the film's
+AROUND = 0.20               # the light from all round, against that. At 0.55 every underside was lit and nothing had a shade side (owner, 24 Dec: "weirdly flat")
+BEAMS = 0.4                 # the lamps' light scattered by the water. 0.6 (24 Dec) gave no shafts and veiled what is near the glass. At 1.0 it added more than the water's own light: the water read 2 to 2.5 times the film's
 
 les = lambda: unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)      # noqa: E731
 
@@ -55,6 +55,11 @@ def sharks():
 
 def turtle_spec():
     return other("bigtank_turtle.json")
+
+
+def jack_spec():
+    """The trevally's (aquarium/tools/bigtank_export_jack.py): laid out as the sharks', one kind, `jack`, with its other looks."""
+    return other("bigtank_jack.json")
 
 
 def with_numbers(sp, more):
@@ -100,7 +105,12 @@ def bring(only=()):
     if tu and want("turtle"):
         aq_import.run({"textures": tu["textures"], "meshes": tu["meshes"]})
         kept("turtle", tu["mesh"], 3)                                         # the third set and the colour's alpha say which part a point is in
-    for n, have in (("sandtiger", sk), ("blacktip", sk), ("turtle", tu)):
+    jk = jack_spec()
+    if jk and want("jack"):
+        aq_import.run({"textures": jk["textures"], "meshes": jk["meshes"]})
+        for name in jk["meshes"]:
+            kept("jack", name, 2)
+    for n, have in (("sandtiger", sk), ("blacktip", sk), ("turtle", tu), ("jack", jk)):
         if n in only and not have:
             log("FAILED big tank: no spec file for", n)
     log("big tank: brought", ", ".join(only) if only else "all")
@@ -194,12 +204,24 @@ def shark(sp, sk, kind):
                     {**g.place(), "UV": g.node("TextureCoordinate", coordinate_index=0), "Kind": g.node("TextureCoordinate", coordinate_index=1), "VC": g.vertex_colour(),
                      "ColourTex": g.texture("ColourTex", t + "Colour"), "NormalTex": g.texture("NormalTex", t + "Normal", "NORMAL"),
                      "SurfTex": g.texture("SurfTex", t + "Surf", "LINEAR_COLOR"), "GrainTex": g.texture("GrainTex", TEX + "/T_BigTankGrain", "NORMAL"),
-                     **{v: g.vertex(move, v) for v in ("V0", "V1", "V2")}, "Skin": g.vector("Skin", (1.0, 0.35, 0.5, 1.0))}, 3,
+                     **{v: g.vertex(move, v) for v in ("V0", "V1", "V2")}, "Skin": g.vector("Skin", k.get("skin", (1.0, 0.35, 0.5, 1.0))),
+                     # the look worked out in the shader (bigtank_shark_skin.hlsl): a kind that names neither keeps the picture it had
+                     "LP": g.vertex(g.node("LocalPosition")), "Detail": g.vector("Detail", k.get("detail", (0.0, 0.0, 0.0, 0.0))),
+                     "Wet": g.vector("Wet", k.get("wet", (0.28, 0.5, 0.2, 0.0)))}, 3,
                     [("Nrm", 3), ("Rough", 1), ("Spec", 1), ("Ao", 1)])
     for out, prop in (("return", "BASE_COLOR"), ("Nrm", "NORMAL"), ("Rough", "ROUGHNESS"), ("Spec", "SPECULAR"), ("Ao", "AMBIENT_OCCLUSION")):
         g.to(skin, out, prop)
     setp(g.m, max_world_position_offset_displacement=float(k["wpo_cm"]))
     return g.done()
+
+
+def jack(sp, jk):
+    """The trevally: the sharks' material and shaders filled in with the trevally's own numbers (its spec file is laid out as theirs), and an
+    instance of it for each other look on the same body: the golden trevally, with its own colour sheet, worn by the mesh's variant 1."""
+    m = shark(sp, jk, "jack")
+    for look in jk["kinds"]["jack"].get("looks", {}).values():
+        aq_lib.instance(look["material"], m, textures={k: TEX + "/" + v for k, v in look["textures"].items()}, path=MAT)
+    return m
 
 
 def turtle(sp, tu):
@@ -221,7 +243,8 @@ def turtle(sp, tu):
                     {**g.place(), "UV": g.node("TextureCoordinate", coordinate_index=0), "VC": g.vertex_colour(),
                      "ColourTex": g.texture("ColourTex", t + "Colour"), "NormalTex": g.texture("NormalTex", t + "Normal", "NORMAL"),
                      "SurfTex": g.texture("SurfTex", t + "Surf", "LINEAR_COLOR"), "GrainTex": g.texture("GrainTex", TEX + "/T_BigTankGrain", "NORMAL"),
-                     **{v: g.vertex(move, v) for v in ("V0", "V1", "V2")}, "Skin": g.vector("Skin", (1.0, 0.15, 0.35, 1.0))}, 3,
+                     **{v: g.vertex(move, v) for v in ("V0", "V1", "V2")}, "Skin": g.vector("Skin", (1.0, 0.15, 0.35, 1.0)),
+                     "Wet": g.vector("Wet", tu.get("wet", (0.10, 0.40, 0.14, 0.0)))}, 3,
                     [("Nrm", 3), ("Rough", 1), ("Spec", 1), ("Ao", 1), ("Sss", 3)])
     for out, prop in (("return", "BASE_COLOR"), ("Nrm", "NORMAL"), ("Rough", "ROUGHNESS"), ("Spec", "SPECULAR"), ("Ao", "AMBIENT_OCCLUSION"), ("Sss", "SUBSURFACE_COLOR")):
         g.to(skin, out, prop)
@@ -260,6 +283,10 @@ def water(sp):
 
 
 def surface(sp):
+    """The underside of the surface, and with it the back wall (M_BigTankWall): painted the water's colour, so not seen."""
+    g = Tank("M_BigTankWall", shading_model=SM.MSM_UNLIT, two_sided=True)
+    g.to(g.custom("wall", code(sp, "bigtank", "bigtank_wall"), g.place(), 3), "", "EMISSIVE_COLOR")
+    g.done()
     g = Tank("M_BigTankSurface", shading_model=SM.MSM_UNLIT, two_sided=True)
     g.to(g.custom("surface", code(sp, "bigtank", "bigtank_surface"), {**g.place(), "Time": g.once("Time")}, 3), "", "EMISSIVE_COLOR")
     return g.done()
@@ -286,6 +313,9 @@ def materials(only=()):
         make[kind] = lambda kind=kind: shark(sp, sk, kind)
     if tu:
         make["turtle"] = lambda: turtle(sp, tu)
+    jk = jack_spec()
+    if jk:
+        make["jack"] = lambda: jack(sp, jk)
     built = []
     for n, do in make.items():
         if not only or n in only:
@@ -317,7 +347,30 @@ def posed(sp, pose):
         return "tank " + who, k["mesh"], k["material"], k["poses"][name]
     if tu and who == "turtle" and name in tu["poses"]:
         return "tank turtle", tu["mesh"], tu["material"], tu["poses"][name]
+    jk = jack_spec()                                             # the trevally: jack_a jack_b jack_c jack_d jack_turn; its other look: golden_<the same>
+    k = jk["kinds"]["jack"] if jk else None
+    if k and who in ("jack", *k.get("looks", {})) and name in k["poses"]:
+        look = k if who == "jack" else k["looks"][who]
+        return "tank %s %s" % (who, name), look["mesh"], look["material"], k["poses"][name]
     raise ValueError("no pose %r" % pose)
+
+
+GRADE = dict(bloom_intensity=0.45)       # film_slope 0.95, film_toe 0.62, contrast 1.08 together (24 Dec) put the whole picture in the toe: night
+
+
+def grade(st):
+    """The tank's own picture, over the shared post volume's: a firmer curve with a real toe (no lift in the darks), a little more bloom for the
+    surface. What the plug-in finds in the level is what the TVs get."""
+    for pp in st.acts.get_all_level_actors():
+        if isinstance(pp, unreal.PostProcessVolume):
+            s = pp.get_editor_property("settings")
+            for k, v in GRADE.items():
+                try:
+                    s.set_editor_property("override_" + k, True)
+                    s.set_editor_property(k, v)
+                except Exception as e:                            # a name this engine does not have: say so, keep the rest
+                    log("FAILED big tank grade:", k, e)
+            pp.set_editor_property("settings", s)
 
 
 def level(screen="south-screen", pose="sweep", show=False):
@@ -342,6 +395,10 @@ def level(screen="south-screen", pose="sweep", show=False):
     low, high, back = sp["floor"] * 100, sp["deep"] * 100, sp["back"] * 100
     st.mesh("tank surface", "/Engine/BasicShapes/Plane", "M_BigTankSurface", (back / 2, 0, high), (back / 100 + 4, 36, 1), (180, 0, 0))
     st.mesh("tank water", "/Engine/BasicShapes/Cube", "M_BigTankWater", (back / 2 + 100, 0, (low + high) / 2 - 15), (back / 100 + 2, 36, (high - low) / 100 + 0.3))
+    if eal.does_asset_exist(MAT + "/M_BigTankWall"):             # the back wall, standing: the water's colour (surface() builds it)
+        st.mesh("tank wall", "/Engine/BasicShapes/Plane", "M_BigTankWall", (back, 0, (low + high) / 2), ((high - low) / 100 + 2, 36, 1), (90, 0, 0))
+    else:
+        log("FAILED big tank: no M_BigTankWall (materials --only surface): the tank has no back")
     for label, mesh, material, row in cast:
         wear = MAT + "/" + ("M_BigTankShow" if show else material)
         if not (eal.does_asset_exist(MESH + mesh) and eal.does_asset_exist(wear)):
@@ -351,7 +408,7 @@ def level(screen="south-screen", pose="sweep", show=False):
         c.set_material(0, eal.load_asset(wear))
     f = st.actor(unreal.ExponentialHeightFog, "tank fog").get_component_by_class(unreal.ExponentialHeightFogComponent)
     setp(f, fog_density=0.00001, fog_height_falloff=0.001, start_distance=0.0, enable_volumetric_fog=True, volumetric_fog_scattering_distribution=0.4,
-         volumetric_fog_distance=2300.0, volumetric_fog_start_distance=0.0, volumetric_fog_near_fade_in_distance=0.0,
+         volumetric_fog_distance=(sp["back"] + 8) * 100.0, volumetric_fog_start_distance=0.0, volumetric_fog_near_fade_in_distance=0.0,
          fog_inscattering_luminance=unreal.LinearColor(0, 0, 0, 1), directional_inscattering_luminance=unreal.LinearColor(0, 0, 0, 1))
     d = [-v for v in sp["to_lamp"]]
     r = (math.degrees(math.asin(d[2])), math.degrees(math.atan2(d[1], d[0])), 0)
@@ -365,6 +422,7 @@ def level(screen="south-screen", pose="sweep", show=False):
          intensity=AROUND, volumetric_scattering_intensity=0.0, real_time_capture=False, lower_hemisphere_is_black=False)
     sc.recapture_sky()
     aq_level.post(st)
+    grade(st)
     aq_level.camera(st, sp["cameras"][screen])
     if not les().save_current_level():
         log("FAILED to save the big tank's level")
@@ -377,6 +435,8 @@ def live(need=None, screen="south-screen"):
     sp, sk, tu = spec(), sharks(), turtle_spec()
     wear = [("SM_BigTankManta", "M_BigTankManta")] + [(k["mesh"], k["material"]) for k in sp.get("looks", {}).values()]
     wear += [(k["mesh"], k["material"]) for k in (sk["kinds"] if sk else {}).values()] + ([(tu["mesh"], tu["material"])] if tu else [])
+    for k in (jack_spec() or {"kinds": {}})["kinds"].values():       # the trevally, and its golden look on the mesh's variant 1
+        wear += [(k["mesh"], k["material"])] + [(v["mesh"], v["material"]) for v in k.get("looks", {}).values()]
     ok = True
     for mesh, material in wear:
         if not (eal.does_asset_exist(MESH + mesh) and eal.does_asset_exist(MAT + "/" + material)):

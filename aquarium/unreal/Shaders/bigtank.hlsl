@@ -9,11 +9,21 @@ struct BIGTANK {
 	}
 	// the fog takes every colour at the clearest one's rate; this is the rest
 	float3 tint(float path_m) { return exp(-(float3(@BT_LOSS@) - @BT_LOSS_FOG@) * path_m); }
-	// the water's own light by direction: brighter upwards, and a broad pool of lamplight in the middle
+	// the water's own light by sight line: it darkens fast below level (the deep), brightens above it (the lit water under the lamps), and has a
+	// broad pool of lamplight ahead. BT_VEIL: the two rates and the pool
 	float3 veil(float3 dir) {
-		float ahead = max(dir.x, 0.2), up = dir.z / ahead, across = (dir.y / ahead + 0.05) / 0.28;
-		return float3(@BT_WATER@) * max(0.74 + 1.5 * clamp(up, -0.45, 0.6) + 0.30 * exp(-across * across), 0.05);
+		float ahead = max(dir.x, 0.2), up = clamp(dir.z / ahead, -0.6, 0.6), across = (dir.y / ahead + 0.05) / 0.28;
+		float3 v = float3(@BT_VEIL@);
+		return float3(@BT_WATER@) * max(1.0 + (up < 0.0 ? v.x : v.y) * up + v.z * exp(-across * across), 0.10);
 	}
+	// where the lamps stand over the water: broad pools 0..1 that do not move. q: metres, at the surface (a point below is carried up the light)
+	float lamps(float2 q) {
+		float2 l = q * float2(0.26, 0.30) + float2(3.7, 1.1);
+		return smoothstep(0.38, 0.70, noise(l) * 0.7 + noise(l * 2.3 + 5.0) * 0.3);
+	}
+	// The tank is lit as the big ones are: spots over the front few metres, and behind them only a weak flood, so the back falls off into the dark.
+	// 1 under the spots, 0 far back (x: metres in from the glass). BT_FRONT: where they end, where the dark begins
+	float front(float x) { float2 f = float2(@BT_FRONT@); return 1.0 - smoothstep(f.x, f.y, x); }
 	float hash(float2 p) { float3 q = frac(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return frac((q.x + q.y) * q.z); }
 	float noise(float2 p) {
 		float2 i = floor(p), f = frac(p);

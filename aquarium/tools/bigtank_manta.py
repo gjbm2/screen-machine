@@ -78,8 +78,10 @@ def _fit():
 K = _fit()
 
 
-def stroke(P, phase, left=1.0, right=1.0, held=0.0, bank_trim=0.0):
-    """Rest points -> points now. `left`, `right`: each wing's share of the full stroke; `held`: 0 beating .. 1 gliding."""
+def stroke(P, phase, left=1.0, right=1.0, held=0.0, bank_trim=0.0, pitch_trim=0.0, roll_trim=0.0):
+    """Rest points -> points now. `left`, `right`: each wing's share of the full stroke; `held`: 0 beating .. 1 gliding. `pitch_trim`,
+    `roll_trim`: radians of steady twist at three quarters of the span, beating or gliding: both trailing edges up (the nose then rises), and the
+    right one up with the left one down (it then rolls to its right). They are how the animal steers itself (bigtank_manta_swim.py)."""
     out = P.copy()
     s = np.abs(P[:, 0])
     r = s / HALF
@@ -90,7 +92,7 @@ def stroke(P, phase, left=1.0, right=1.0, held=0.0, bank_trim=0.0):
         X, Y = _line(th)
         _, down = _swing(phase - LAG * R)
         q = np.clip((R - ROOT) / (1 - ROOT), 0, 1)
-        tau = TWIST * np.minimum(q / .72, 1.25) ** 1.3 * down * amp * (1 - held)
+        tau = np.minimum(q / .72, 1.25) ** 1.3 * (TWIST * down * amp * (1 - held) + pitch_trim + side * roll_trim)
         fore = -.05 * q ** 2 * down * amp * (1 - held)           # the outer wing reaches forward going down, back coming up
         rm = r[m]
         x, y, t, u, f = (np.interp(rm, R, c) for c in (X, Y, th, tau, fore))

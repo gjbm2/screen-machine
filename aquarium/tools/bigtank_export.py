@@ -197,7 +197,7 @@ def grid(p):
 
 
 def scenery():
-    """The floor of sand, and the built rock: the back wall and low boulders, where the film has only shade."""
+    """The floor of sand, and the built rock: low boulders. The back wall is a plane in the level, painted the water's colour (aq_bigtank.level)."""
     from numba import njit
     import trimesh
     _, floor = T.panes()
@@ -209,7 +209,7 @@ def scenery():
     swell, ripple = _field(rng, shape, 28), _field(rng, shape, 5)
     y = floor + .05 * swell + .008 * ripple + .010 * np.sin(2 * np.pi * (Z / .34 + .25 * swell)) * np.clip(.6 + .5 * _field(rng, shape, 18), 0, 1)
     y = y - np.maximum(y - floor, 0) * np.clip(1 + Z / 1.5, 0, 1)                          # never above the room's floor at the glass
-    y = y + .5 * np.clip((-Z - T.BACK + 2.2) / 2.2, 0, 1) ** 2                             # banked up at the wall's foot
+    # (the sand reaches 2 m past the wall when BACK is 22, which it was built for; the wall may stand nearer, never further)
     p, f = grid(np.stack([X, y, Z], -1))
     n = smooth(p, f)
     if n[:, 1].mean() < 0:
@@ -255,12 +255,6 @@ def scenery():
         ns.append(n)
         os_.append(np.clip(.35 + .75 * (d - d.min()) / np.ptp(d), 0, 1))
 
-    x, y = np.arange(-17, 17.01, .07), np.arange(floor - .4, T.DEEP + .5, .07)
-    X, Y = np.meshgrid(x, y)
-    p, f = grid(np.stack([X, Y, np.full_like(X, -T.BACK - .9)], -1))
-    if smooth(p, f)[:, 2].mean() < 0:
-        f = f[:, ::-1]
-    put(p, f, lump(p, seeds) - 1, 1.1)
     ball = trimesh.creation.icosphere(5)
     for i in range(16):                                                 # low, and clear of the middle, where the animals pass
         side = -1 if i % 2 else 1
@@ -307,7 +301,15 @@ def numbers():
     """What the shaders are filled in with."""
     return {"BT_HALF": M.HALF, "BT_ROOT": M.ROOT, "BT_LAG": M.LAG, "BT_SKEW": float(M.SKEW), "BT_TWIST": float(M.TWIST), "BT_K0": float(M.K[0]), "BT_K1": float(M.K[1]),
             "BT_BL_CM": 2 * M.HALF / 100, "BT_TAILZ": M.TAIL_Z, "BT_TAILK": M.TAIL_K, "BT_LOSS": T.LOSS.tolist(), "BT_LOSS_FOG": float(T.LOSS.min()), "BT_WATER": T.WATER.tolist(),
-            "BT_DEEP": T.DEEP, "BT_TO_LAMP": (ur.C @ LAMP).tolist(), "BT_GAIN": 3.5, "BT_BEAM": [.10, .55, .80], "BT_GRAIN": [25.0, 28.0],
+            "BT_DEEP": T.DEEP, "BT_TO_LAMP": (ur.C @ LAMP).tolist(), "BT_GAIN": 3.5, "BT_BEAM": [.03, .30, .80], "BT_SHARE": .62, "BT_GRAIN": [25.0, 28.0],
+            # the look of the set (owner, 24 Dec): BT_VEIL the water's own light by sight line: how fast it darkens below level, brightens above it, and the
+            # pool of lamplight ahead; BT_NET the net of light on things: how strong (it was .65), how much larger than the waves make it, how soft;
+            # BT_FALL the lamps' light just under the surface and what a metre of depth takes; BT_BACK the painted wall
+            "BT_VEIL": [3.0, 1.3, .20], "BT_NET": [.16, 1.7, .6], "BT_FALL": [1.05, .09], "BT_BACK": T.BACK,
+            # lit as the big tanks are (aquarium/handover/big-tank-rendering.md, section 3): spots over the front, a weak flood behind. BT_FRONT: metres in
+            # from the glass where the spots end and where only the flood is left; BT_FLOOD: the flood against a spot's 2; BT_DIM: the water's own
+            # light behind the spots against in front of them
+            "BT_FRONT": [8.0, 13.0], "BT_FLOOD": .22, "BT_DIM": .40,
             # the most of the sheet that a metre of a manta of 1 m span can take, across (all of it) or along (its half less the gutters, for K.LENGTH)
             "BT_SHEET": max(1.0, (SHEET // 2 - 2 * GUTTER) / SHEET * 2 * M.HALF / K.LENGTH)}
 
@@ -323,7 +325,7 @@ def spec():
         ("T_BigTankSand", env / "reef_sand_base.jpg", "color"), ("T_BigTankSandNormal", env / "reef_sand_normal.jpg", "normal"),
         ("T_BigTankRock", env / "live_rock_base.jpg", "color"), ("T_BigTankRockNormal", env / "live_rock_normal.jpg", "normal"))}
     sky = OUT / "bigtank_sky.hdr"
-    ur.make_sky(sky, *(np.array(c) for c in ([1.05, 1.5, 1.7], [.10, .38, .62], [.22, .30, .30])))       # lamps' glow above, water round, sand below
+    ur.make_sky(sky, *(np.array(c) for c in ([1.05, 1.5, 1.7], [.07, .26, .58], [.07, .15, .22])))       # lamps' glow above, water round, the dim deep below (bellies are in shade)
     texture["T_BigTankSky"] = {"file": win(sky), "kind": "hdr", "stamp": ur.stamp(sky)}
     mesh = {n: {"folder": "BigTank", "file": win(OUT / f"{n}.glb"), "stamp": ur.stamp(OUT / f"{n}.glb"), "nanite": True}
             for n in ("SM_BigTankManta", "SM_BigTankSand", "SM_BigTankRock")}
@@ -366,7 +368,15 @@ def spec():
              "raised": [*ur.placed(B.turn(to_eye - .12, .10, 0) * wide, head_on), *floats(.15, 1, 0)],
              # the towed tail curled as a tight turn curls it (bigtank_manta.tail: 0.5 to its right, 0.3 upwards), the whole animal in the picture:
              # crossing to the right 5.5 m back, banked so that its back is to the room and the tail curls towards the glass
-             "curled": [*ur.placed(B.turn(np.pi / 2, 0, .9) * wide, side_on), *floats(.15, 1, 0, (.5, .3))]}
+             "curled": [*ur.placed(B.turn(np.pi / 2, 0, .9) * wide, side_on), *floats(.15, 1, 0, (.5, .3))],
+             # for judging the skin beside photographs (24 Dec): its back to the room 1.5 m behind the glass, life size (half of it fills the TV);
+             # the same from below; and ten metres off
+             "back_near": [*ur.placed(B.turn(np.pi / 2 + .15, 0, 1.25) * wide, through(.10, -.02, -1.5)), *floats(.10, 1, 0)],
+             "belly_near": [*ur.placed(B.turn(np.pi / 2 + .15, 0, -1.25) * wide, through(.10, .02, -1.5)), *floats(.10, 1, 0)],
+             "far": [*ur.placed(B.turn(np.pi / 2 - .35, .05, .55) * wide, through(-.10, .08, -10.0)), *floats(.30, 1, 0)]}
+    # three alike, backs to the room, 2, 6 and 12 m in: what distance does to a dark thing (bigtank_look.py puts numbers on a still of them)
+    for n, (x, z) in {"back2": (-.30, -2.0), "back6": (.02, -6.0), "back12": (.32, -12.0)}.items():
+        poses[n] = [*ur.placed(B.turn(np.pi / 2, 0, .9) * wide, through(x, .10, z)), *floats(.15, 1, 0)]
     cams["belly"] = ur.camera({"eye": [0, 0, 2.5], "ll": [-.825, -.825 * 9 / 16, 0], "lr": [.825, -.825 * 9 / 16, 0], "ul": [-.825, .825 * 9 / 16, 0]})
     lamp = ur.C @ LAMP
     d = {"numbers": numbers(),

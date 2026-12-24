@@ -13,9 +13,12 @@ import smconfig
 from aquarium.service import views
 
 LOSS = np.array([.38, .100, .068])            # of a thing's own light, per metre of water
-WATER = np.array([.0010, .135, .43])
+WATER = np.array([.0006, .14, .47])            # the water's own light straight ahead. Deep blue, not cyan (owner, 24 Dec, beside his photo: green to blue 1 to 4)
 LIGHT = np.array([.50, .90, 1.0])             # what is left of the lamps' light near the glass
-BACK, DEEP = 15.0, 3.35                       # to the rock wall at the back; from the TVs' middle up to the surface
+# To the back wall; from the TVs' middle up to the surface. The wall is painted the water's colour and is not seen (as zoos do). At 15 m the top sight
+# line (it rises 0.21 a metre) met the surface 13.6 m in and had 1.4 m of it: 5% of the picture. At 20 m it has 6 m: a sixth of the picture. No
+# further: the sand and the water are 34 m wide, and from 21 m the outer edge of a TV's view passes their ends.
+BACK, DEEP = 20.0, 3.35
 
 
 def panes() -> tuple[dict[str, dict], float]:

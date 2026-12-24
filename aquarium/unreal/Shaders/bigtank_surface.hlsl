@@ -1,5 +1,27 @@
-// The underside of the surface, seen only as a thin bright band far off: slow broken light. Inputs: WP, Cam, Fwd, Near, Time.
+// The underside of the surface, a band along the top of the picture, 14 to 22 m off and seen from 8 to 12 degrees below: at that angle water is a
+// mirror of the deep below it, bent by the ripples, and the lamps show through only where a ripple leans far enough towards the eye. So: a dark,
+// moving mirror, and broken bright patches under the lamps. The ripples are the caustics' own waves made steeper, on a slow swell. The spots over
+// the front are above the picture; what shows is the flood's lamps behind them, bluer and weaker (bt.front).
+// Inputs: WP, Cam, Fwd, Near, Time.
 float path = bt.path(WP, Cam, Fwd, Near);
 float2 q = WP.xy * 0.01;
-float a = bt.noise(float2(q.y * 2.3 + Time * 0.55, q.x * 0.85 - Time * 0.35)) * 0.5 + 0.5 * bt.noise(float2(q.y * 5.3 - Time * 0.8, q.x * 1.9 + Time * 0.7));
-return (0.2 + 2.6 * max(a - 0.5, 0.0)) * float3(0.32, 0.82, 1.0) * bt.tint(path);
+float3 d = normalize(WP - Cam);
+float2 g = 0;
+#define WAVE(kx, ky, a, w, ph) g += float2(kx, ky) * (a * cos(kx * q.x + ky * q.y - w * Time + ph));
+@BT_WAVES@
+#undef WAVE
+float2 e = float2(0.35, 0.0);
+float2 s1 = q * 0.45 + float2(Time * 0.06, -Time * 0.04);
+float swell = bt.noise(s1), sx = bt.noise(s1 + e.xy) - swell, sy = bt.noise(s1 + e.yx) - swell;
+g = g * 4.0 + float2(sx, sy) * 1.5;
+float3 n = normalize(float3(g, -1.0));                                  // the underside faces down
+float3 r = reflect(d, n);
+r.z = -abs(r.z);
+float zone = bt.front(q.x), dim = lerp(@BT_DIM@, 1.0, zone);
+float3 mirror = bt.veil(normalize(float3(max(r.x, 0.05), r.y, r.z * 1.6))) * (0.85 * dim);
+float lean = dot(-d, n);                                                // how square to the eye the water's skin is here: 0.19 when flat
+float lamps = bt.lamps(q) * lerp(0.55, 1.0, zone);                      // the pools under the lamps: the shafts and the light on the sand hang from these
+float through = smoothstep(0.26, 0.55, lean);
+float glow = 0.35 + 0.65 * smoothstep(0.10, 0.34, lean);
+float3 lit = lerp(float3(0.20, 0.62, 1.0), float3(0.42, 0.86, 1.0), zone) * (lamps * (1.3 * glow + 5.0 * through) + 0.8 * through * dim);
+return (mirror + lit) * bt.tint(path);
