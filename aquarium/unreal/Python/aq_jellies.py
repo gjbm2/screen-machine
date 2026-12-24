@@ -140,7 +140,7 @@ def still_points():
 
 # ---------------------------------------------------------------- materials
 
-# A Custom node with one output has it as "", one with more has "return" (the dry run takes either).
+# A Custom node with one output has it as "", one with more has "return".
 
 def added(name, velocity):
     """A material that only adds light. After the depth-of-field pass, because that pass keeps signed colours whatever the scene's format is: a jelly's
