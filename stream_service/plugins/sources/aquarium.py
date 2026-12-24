@@ -55,6 +55,7 @@ SHARPEN = 0.6               # at 1.5x and more; none at 1:1
 FALLBACK_RGB = (6, 62, 96)
 EXHIBITS = pathlib.Path(af.protocol.__file__).resolve().parents[1] / "exhibits"
 FRAMED_S = 0.8               # the window's edge comes in over this, if the first pictures were drawn without it
+DARK = {"jellies": 0.1}     # as DIM, for a scene with no sun in it: nearly black water
 OUTDOOR = {"reef"}          # seen from a house under the sea: a window's edge is drawn round these
 
 _SRC = HELPERS + r"""
@@ -366,7 +367,7 @@ class Aquarium(Source):
     heavy = True            # between the aquarium and a fire: through black, never both at once (layers.DarkSwitchLayer)
     params = {
         **standard_scene_params(palette=None, render_scale=1.0),
-        "exhibit": hidden(enum(["reef", "big-tank"], "reef", "Exhibit")),     # (the scene is the choice)
+        "exhibit": hidden(enum(["reef", "big-tank", "jellies"], "reef", "Exhibit")),     # (the scene is the choice)
         "daylight": num(0.0, 1.0, 0.7, "Daylight", basic=True),
         "time": enum(["set", "auto"], "set", "Time of day", tier="regional", basic=True),
         "breeze": num(0.0, 1.0, 0.5, "Wind", basic=True),
@@ -389,6 +390,7 @@ class Aquarium(Source):
         self.told = 0.0                              # when live_state was last replaced
         self.poster, self.broken = None, False
         self.feed: Optional[af.AquariumFeed] = None
+        self.dim = DARK.get(params["exhibit"], DIM)
         self.reader: Optional[af.Reader] = None
         screen, exhibit = getattr(ctx, "screen", None) or None, params["exhibit"]
         url = af.service_url() if screen else None
@@ -494,7 +496,7 @@ class Aquarium(Source):
         launch_2d(self.kernel, self.W, self.H,
                   (*img(self.back), *img(self.front), out, np.int32(self.W), np.int32(self.H), np.float32(k),
                    np.float32(f.light), np.float32(math.fmod(self.t, 36000.0)), np.float32(p["energy"]),
-                   np.float32(gain), np.float32(SHARPEN), np.float32(1.0 if f.state == "poster" else DIM)))
+                   np.float32(gain), np.float32(SHARPEN), np.float32(1.0 if f.state == "poster" else self.dim)))
         if self.reader is not None and k < 1.0 and self.back is None:
             self._write(out, self.loading.alpha * max(0.0, 1.0 - 2.5 * k) * min(1.0, gain))
         portal = self.portal

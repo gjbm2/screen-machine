@@ -27,3 +27,21 @@ aquarium-big-tank:
   tags:
     auto: false
     modes: [aquarium]
+
+# Moon jellyfish under a black light (aquarium/handover/jellies.md). `lamp` is the service's (glow.py has the colours), `tank_size` and `how_many`
+# the world's (world/jellies.py): size 1 is a tank just the screen's size, with the screen as its front glass.
+aquarium-jellies:
+  label: Aquarium, glowing jellyfish
+  source: aquarium
+  params: {exhibit: jellies, viewpoint: 0.0}
+  settings:
+    lamp:
+      label: Colour of the light
+      choices: [drift, blue-violet, violet, deep-blue, blue-green]
+      labels: {drift: Drifts by itself, blue-violet: Blue-violet, violet: Violet, deep-blue: Deep blue, blue-green: Blue-green}
+    how_many: {label: How many, min: 1, max: 24, default: 12}
+    tank_size: {label: Size of the tank, min: 1.0, max: 3.0, default: 1.0, ends: [The screen, Three times it]}
+    viewpoint: {ends: [At the screen, Middle of the room]}
+  tags:
+    auto: false
+    modes: [aquarium]
