@@ -1,114 +1,203 @@
-"""home-reef: a piece of live rock as a shape and a skin: the one set piece the view's first test needs (the anemone's own rock).
+"""home-reef: a piece of live rock as a solid and a skin: the anemones' own rocks and the island round them.
 
-From the film (pale, young rock: cream, lumpy, full of small dark holes, a thin olive film in patches) and photographs 1, 2, 4 and 8 of the set
-sheet (Commons: Kerinin DSCF0287, Live Rock, Oolite dunes; Dieter Karner, Reef Aquarium), which show older rock with plum and pink crusts.
+From the film (pale, young rock: cream, craggy, standing in ribs and knobs with deep holes between, an ochre and olive film where it is old and
+low) and photographs 1, 2, 4 and 8 of the set sheet (Commons: Kerinin DSCF0287, Live Rock, Oolite dunes; Dieter Karner, Reef Aquarium).
 
     from aquarium.tools import home_reef_rock as K
-    rock = K.Rock(centre, radii, seed=2)            # an ellipsoid of the layout, made lumpy: nothing moves
-    rock.points, rock.faces, rock.uv ; rock.skin()  # for aquarium/tools/scene_film.py
+    rock = K.Rock(centre, radii, seed=2, sockets=[...], step=.003)      # an ellipsoid of the layout made into rock: nothing moves
+    rock.points, rock.faces, rock.colours (linear), rock.open           # `open` 0..1: how much of the light all round reaches a point
+    rock.skin()                                                         # for aquarium/tools/scene_film.py
 
-The shape is the layout's ellipsoid pushed in and out by noise at four sizes: lobes, knobs, sharp ridges and bitten-in holes (the film's rock
-is built of fist-sized lumps with dark gaps between them, not of pillows). The map goes round the rock's long (left to right) axis, so its
-two pinched ends are at the rock's sides and its seam is underneath; hollows and holes are darkened in the map itself (the processor drawing
-casts no shadows), and `height` is kept for the engine's own relief.
+The rock is a solid, not a skin pushed in and out: the distance to its surface (`_solid`, metres, negative inside) is the layout's ellipsoid
+with its space bent, ribs and knobs laid on, and round hollows of three sizes taken out of it, so that it has overhangs, holes that go in
+and arches. Its surface is then drawn off a grid (`_net`: one point in each cell that the surface crosses). The colour is a number a point,
+at the grid's step (3 mm is 7 pixels on the TV at the glass): cream, darkened by how closed in the point is, which the solid itself tells.
+What is finer than the step is the engine's own tiled rock map, laid on by place.
 
-A `socket` is where an anemone has its foot: the rock's top is drawn up round the column to just under the disc's edge, as a real one sits
-with its foot down a hole. (The world keeps a ball there that fingers and fish cannot enter: the raised rock stays inside it.)
+A `socket` is where an anemone has its foot: the rock rises to meet the column, and is hollowed to the shape of the disc's underside.
 """
 from __future__ import annotations
 
 import numpy as np
-
-NU, NV = 192, 96                                 # round the long axis, and along it
-PX = 2048                                        # the map: PX round, PX / 2 along
+from numba import njit
 
 _srgb = lambda *c: np.where(np.array(c) / 255 <= .04045, np.array(c) / 255 / 12.92, ((np.array(c) / 255 + .055) / 1.055) ** 2.4)
-CREAM, SHADE, OLIVE, PLUM, PINK = _srgb(226, 217, 190), _srgb(128, 114, 86), _srgb(128, 122, 70), _srgb(118, 70, 96), _srgb(196, 132, 150)
+CREAM, OCHRE, OLIVE, DARK, PLUM = _srgb(238, 223, 184), _srgb(180, 144, 86), _srgb(126, 116, 66), _srgb(72, 54, 36), _srgb(128, 74, 98)
 
 
-def _dirs(turn, along):
-    """Points of the unit ball's skin: `turn` 0..1 round the x axis starting underneath, `along` 0..1 from the left end to the right."""
-    th, ph = 2 * np.pi * turn - np.pi / 2, np.pi * along
-    return np.stack([-np.cos(ph), np.sin(ph) * np.sin(th), np.sin(ph) * np.cos(th)], -1)
+@njit(cache=True)
+def _nearest(q, seed):
+    """Distance from each point to the nearest of one random point a unit cell (noise.worley's first number, 50 times faster)."""
+    out = np.empty(len(q))
+    for i in range(len(q)):
+        x, y, z = q[i]
+        a, b, c = int(np.floor(x)), int(np.floor(y)), int(np.floor(z))
+        best = 9.0
+        for u in range(a - 1, a + 2):
+            for v in range(b - 1, b + 2):
+                for w in range(c - 1, c + 2):
+                    h = (u * 73856093) ^ (v * 19349663) ^ (w * 83492791) ^ (seed * 26544357)
+                    s = 0.0
+                    for k, p in ((u, x), (v, y), (w, z)):
+                        h = (h * 1103515245 + 12345) & 0x7fffffff
+                        e = k + .05 + .9 * ((h >> 8) & 0xffff) / 65536.0 - p
+                        s += e * e
+                    if s < best:
+                        best = s
+        out[i] = np.sqrt(best)
+    return out
 
 
-def _field(d, seed):
-    """Height over the ellipsoid, as a share of its size, and how deep in a hole (0..1), at directions d."""
+def _ellipsoid(P, c, r):
+    q = P - c
+    a, b = np.linalg.norm(q / r, axis=-1), np.linalg.norm(q / (r * r), axis=-1)
+    return a * (a - 1) / np.maximum(b, 1e-9)
+
+
+def _smax(a, b, k):
+    """The greater of two, the crease between them rounded over `k` metres."""
+    h = np.clip(.5 + .5 * (a - b) / k, 0, 1)
+    return b + (a - b) * h + k * h * (1 - h)
+
+
+def _solid(P, centre, radii, seed, sockets, plain):
+    """Metres from the rock's surface at points P: negative inside. `plain` is the bent ellipsoid's distance there, already worked out."""
     from aquarium.tools import noise as N
-    warp = d + .18 * N.fbm3(d * 2.2, 2, seed + 9)
-    big = N.fbm(warp * 1.6, 3, seed)                                       # the rock's own lobes
-    k1, k2 = N.worley(warp * 4.2, seed + 12)                               # fist-sized lumps, with a gap where two meet
-    knob = N.smoothstep(.0, .30, k2 - k1)
-    crag = 1 - np.abs(N.fbm(warp * 9.0, 3, seed + 2)) * 2.2                # sharp ridges
-    f1, f2 = N.worley(warp * 13.0, seed + 3)
-    hole = N.smoothstep(.36, .12, f1) * N.smoothstep(-.45, .15, N.fbm(d * 3.0, 2, seed + 4))     # holes nearly everywhere, fewer in places
-    fine = N.fbm(warp * 40.0, 3, seed + 5)
-    h = .17 * big + .075 * (knob - .7) + .040 * crag - .075 * hole + .012 * fine
-    return h, hole, fine
+    rng = np.random.default_rng(seed)
+    q = P * [1.0, .72, 1.0] + rng.uniform(-50, 50, 3)                      # taller than wide: the film's ribs stand upright
+    lobe = N.fbm(q / .105, 3, seed)
+    wander = N.fbm3(q / .034, 2, seed + 20)                                # nothing in it is round: every place is led astray first
+    qa = q + .016 * wander
+    rib = 1 - np.abs(N.fbm(qa / .055, 2, seed + 1)) * 2.8                  # ribs with sharp crests
+    small = 1 - np.abs(N.fbm(qa / .020, 2, seed + 6)) * 2.6
+    knob = .55 - _nearest(qa / .034, seed + 30)                            # and knobs the size of a thumb's end
+    grit = 1 - np.abs(N.fbm(qa / .0085, 2, seed + 8)) * 2.6                # and a crust, sharp at every size down to the grid's own
+    rise = .024 * lobe + .012 * rib + .0065 * small + .011 * knob + .0026 * grit + .0018 * N.fbm(q / .0055, 2, seed + 2)
+    near = np.full(len(P), 9.0)                                            # how far from an anemone's foot, disc radii
+    d = plain + .009 - rise                                                # drawn in a little, so that what stands out still keeps near the layout's own ellipsoid
+    for at, disc, Q in sockets:                                            # a shoulder of the same stone under the column, up to the disc's edge
+        rel = (P - np.asarray(at, float)) @ Q
+        foot = (np.linalg.norm((rel - np.array([0, -.75 * disc, 0])) / [1.0, .62, 1.0], axis=-1) - 1.62 * disc) * .75
+        d = -_smax(-d, -(foot + .006 - 1.15 * rise), .010)
+        near = np.minimum(near, np.linalg.norm(rel, axis=-1) / disc)
+    for size, share, deep in ((.060, .25, .55), (.028, .27, .6), (.013, .27, .6)):          # hollows, big to small, ragged, never round
+        far = _nearest((q + .55 * size * N.fbm3(q / (size * .8), 2, seed + 21)) / (size * np.array([1.0, 1.25, 1.0])), seed + 3 + int(size * 1e4))
+        far = far + .42 * N.fbm(q / (size * .42), 2, seed + 9 + int(size * 1e4))
+        patch = N.fbm(q / (size * 3.0), 2, seed + 7 + int(size * 1e4))     # not everywhere: in some places crowded, in others none
+        ball = (share + .30 * patch - .05 - far) * size                    # positive inside the hollow
+        ball = ball - .7 * np.maximum(-plain - .4 * deep * size, 0) - .5 * size * N.smoothstep(1.55, 1.10, near)      # narrowing as it goes in; none under a foot
+        d = _smax(d, ball, size * .05)
+    for at, disc, Q in sockets:                                            # nothing of the rock above the disc's underside
+        from aquarium.service.world import home_reef_crown as HC
+        rel = (P - np.asarray(at, float)) @ Q
+        rad, phi = np.hypot(rel[..., 0], rel[..., 2]) / disc, np.arctan2(rel[..., 2], rel[..., 0])
+        cut = rel[..., 1] - (HC._level(np.minimum(rad, 1.0), phi, disc)[..., 1] - (.15 - .06 * np.clip(rad, 0, 1)) * disc - .30 * disc * np.clip(rad - 1.05, 0, None) + .5 * np.clip(rise - .01, -.03, 0))
+        d = _smax(d, np.where(rad < 1.75, cut, -1.0), .004)
+    return d
+
+
+def _net(V, lo, step):
+    """The surface where V crosses 0, off a grid: one point in every cell it crosses, a square across every grid edge that it crosses."""
+    n = V.shape
+    inside = V < 0
+    a, w = np.zeros(tuple(k - 1 for k in n) + (3,), np.float32), np.zeros(tuple(k - 1 for k in n), np.float32)
+    quads = []
+    for ax in range(3):
+        lower, upper = [slice(None)] * 3, [slice(None)] * 3
+        lower[ax], upper[ax] = slice(None, -1), slice(1, None)
+        A, B = V[tuple(lower)], V[tuple(upper)]
+        at = np.argwhere(inside[tuple(lower)] != inside[tuple(upper)])
+        t = A[tuple(at.T)] / (A[tuple(at.T)] - B[tuple(at.T)])
+        p = at.astype(np.float32)
+        p[:, ax] += t
+        u, v = [(1, 2), (2, 0), (0, 1)][ax]
+        ring = []
+        for du, dv in ((0, 0), (-1, 0), (-1, -1), (0, -1)):                # the four cells round that edge
+            c = at.copy()
+            c[:, u] += du
+            c[:, v] += dv
+            ok = ((c >= 0) & (c < np.array(n) - 1)).all(1)
+            np.add.at(a, tuple(c[ok].T), p[ok])
+            np.add.at(w, tuple(c[ok].T), 1)
+            ring.append(np.where(ok, np.ravel_multi_index(np.maximum(np.minimum(c, np.array(n) - 2), 0).T, w.shape), -1))
+        ring = np.stack(ring, 1)
+        flip = A[tuple(at.T)] >= 0
+        ring[flip] = ring[flip][:, ::-1]
+        quads.append(ring[(ring >= 0).all(1)])
+    quads = np.concatenate(quads)
+    used = np.flatnonzero(w.ravel() > 0)
+    index = np.full(w.size, -1)
+    index[used] = np.arange(len(used))
+    pts = a.reshape(-1, 3)[used] / w.ravel()[used, None] * step + lo
+    q = index[quads]
+    return pts.astype(np.float64), np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]])
+
+
+def _build(centre, radii, seed, sockets, step):
+    from scipy.ndimage import map_coordinates
+    from aquarium.tools import noise as N
+    centre, radii = np.asarray(centre, float), np.asarray(radii, float)
+    out = .055
+    lo, hi = centre - radii - out, centre + radii + out
+    axes = [np.arange(a, b + step, step) for a, b in zip(lo, hi)]
+    shape = tuple(len(a) for a in axes)
+    V = np.empty(shape, np.float32)
+    for i, x in enumerate(axes[0]):                                        # a slice at a time: little memory
+        Y, Z = np.meshgrid(axes[1], axes[2], indexing="ij")
+        P = np.stack([np.full_like(Y, x), Y, Z], -1)
+        plain = _ellipsoid(P, centre, radii)
+        band = (plain > -.075) & (plain < .075)
+        s = np.where(plain < 0, -.05, .05)
+        if band.any():
+            p = P[band]
+            bent = p + .045 * N.fbm3(p / .15, 2, seed + 40)
+            s[band] = _solid(p, centre, radii, seed, sockets, _ellipsoid(bent, centre, radii))
+        V[i] = s
+    pts, faces = _net(V, lo, step)
+    # the crumbs that the hollows cut loose: keep the one big piece
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    e = np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]]])
+    _, tag = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(len(pts),) * 2), directed=False)
+    big = np.bincount(tag).argmax()
+    keep = np.flatnonzero(tag == big)
+    new = np.full(len(pts), -1)
+    new[keep] = np.arange(len(keep))
+    faces = new[faces[tag[faces[:, 0]] == big]]
+    pts = pts[keep]
+    look = lambda Q: map_coordinates(V, ((Q - lo) / step).T, order=1, mode="nearest")
+    g = np.stack([look(pts + np.eye(3)[k] * step) - look(pts - np.eye(3)[k] * step) for k in range(3)], 1)
+    n = g / np.maximum(np.linalg.norm(g, axis=1, keepdims=True), 1e-9)
+    # how open it lies: how far the solid leaves room, a little way out and further out, and toward the light
+    room = lambda far, way: np.clip(look(pts + way * far) / far, 0, 1)
+    up = np.array([0.0, 1.0, 0.0])
+    sky = .5 * n + up * .87
+    open_ = np.clip(.22 + .30 * room(.006, n) + .28 * room(.018, n) + .30 * np.minimum(room(.030, sky), 1), 0, 1)
+    c = CREAM * (1 + .16 * N.fbm(pts / .0045, 2, seed + 50) + .10 * N.fbm(pts / .05, 2, seed + 51))[:, None]
+    film = N.smoothstep(.0, .5, N.fbm(pts / .070, 3, seed + 52) + .12 * n[:, 1] - .02)            # the film of old low rock: ochre, olive in its thickest
+    c = c + (OCHRE - c) * (.70 * film)[:, None]
+    c = c + (OLIVE - c) * (.45 * N.smoothstep(.55, 1.0, film) * N.smoothstep(-.1, .4, N.fbm(pts / .035, 2, seed + 53)))[:, None]
+    crust = N.smoothstep(.22, .34, N.fbm(pts / .045, 3, seed + 54) - .25 * n[:, 1])               # a little plum crust on the shaded sides
+    c = c + (PLUM - c) * (.42 * crust)[:, None]
+    shut = np.clip((.72 - open_) / .5, 0, 1)
+    c = c + (DARK - c) * (.80 * shut)[:, None]
+    for at, disc, Q in sockets:                                            # the crown's own shade
+        far = np.linalg.norm(pts - np.asarray(at, float), axis=1) / disc
+        c = c * (1 - .55 * N.smoothstep(1.7, .9, far))[:, None]
+    return {"points": pts, "faces": faces.astype(np.int64), "colours": np.clip(c, 0, 1), "open": open_, "normals": n}
 
 
 class Rock:
-    def __init__(self, centre, radii, seed=2, seats=(), sockets=()):
-        """`seats`: (a point, a distance) each: within that distance of the point the rock keeps to its plain ellipsoid, so that what
-        sits there is neither buried nor left in the air. `sockets`: (the middle of an anemone's disc, the disc's radius) each."""
+    def __init__(self, centre, radii, seed=2, sockets=(), step=.003):
+        """`sockets`: (the middle of an anemone's disc, the disc's radius, home_reef_crown.frame of its tilt) each."""
+        import hashlib
+        from aquarium.service.world import home_reef_crown as HC
         from aquarium.tools import scene_film as F
         self.centre, self.radii, self.seed = np.asarray(centre, float), np.asarray(radii, float), seed
-        t, v = np.meshgrid(np.linspace(0, 1, NU + 1), np.linspace(0, 1, NV + 1), indexing="ij")
-        d = _dirs(t, .004 + .992 * v)
-        h, _, _ = _field(d, seed)
-        plain = self.centre + d * self.radii
-        for at, far in seats:
-            h = h * (.15 + .85 * np.clip(np.linalg.norm(plain - np.asarray(at, float), axis=-1) / far - .5, 0, 1))
-        P = plain + d * self.radii * h[..., None]
-        for at, disc in sockets:                                           # the top drawn up round the column, a rough lip under the disc's edge
-            at = np.asarray(at, float)
-            far = np.hypot(P[..., 0] - at[0], P[..., 2] - at[2]) / disc
-            lip = at[1] - disc * (.30 + .10 * np.cos(far * 2.2) + .9 * np.clip(far - 1.15, 0, None) ** 1.6) + .35 * disc * h
-            k = (1 - np.clip((far - 1.5) / 1.6, 0, 1) ** 2) * (d[..., 1] > .15) * (P[..., 1] > at[1] - 3.2 * disc)
-            P[..., 1] = np.where(k > 0, np.maximum(P[..., 1], P[..., 1] + k * (lip - P[..., 1])), P[..., 1])
-            P[..., 1] = np.where(far < 2.8, np.minimum(P[..., 1], at[1] - disc * (.12 + .40 * np.clip(far - 1, 0, None))), P[..., 1])   # under the hanging rim fingers
-        self.points = P.reshape(-1, 3)
-        self.uv = np.stack([t, v], -1).reshape(-1, 2)
-        i, j = np.meshgrid(np.arange(NU), np.arange(NV), indexing="ij")
-        p, q, r, s = i * (NV + 1) + j, (i + 1) * (NV + 1) + j, i * (NV + 1) + j + 1, (i + 1) * (NV + 1) + j + 1
-        self.faces = np.concatenate([np.stack([p, s, q], -1), np.stack([p, r, s], -1)]).reshape(-1, 3)
-        kept = F.kept(f"home_reef_rock_{seed}_{PX}", lambda: _paint(seed), __file__)
-        self.colour, self.height = kept["colour"], kept["height"]
+        what = hashlib.sha1(repr((self.centre.round(5).tolist(), self.radii.round(5).tolist(), seed, step,
+                                  [(np.round(a, 5).tolist(), d, np.round(Q, 5).tolist()) for a, d, Q in sockets])).encode()).hexdigest()[:10]
+        self.__dict__.update(F.kept(f"home_reef_rock_{what}", lambda: _build(centre, radii, seed, sockets, step), __file__, HC.__file__))
 
     def skin(self):
-        return _Skin(self)
-
-
-class _Skin:
-    half, length, across = .5, 1.0, np.zeros(1, np.int64)
-
-    def __init__(self, rock):
-        self.maps, self.relief = rock.colour[None].astype(np.float64), np.zeros((1,) + rock.colour.shape[:2])
-        n = len(rock.points)
-        self.mesh = {"points": rock.points, "faces": rock.faces.astype(np.int64), "flat": np.stack([rock.uv[:, 0] - .5, rock.uv[:, 1]], 1),
-                     "skin": np.zeros(n, np.int64), "colours": np.full((n, 3), .3)}
-
-
-def _paint(seed):
-    """The colour map (PX / 2, PX, 3) linear and the height map (shares of the rock's size)."""
-    from scipy.ndimage import gaussian_filter
-    from aquarium.tools import noise as N
-    t, a = np.meshgrid((np.arange(PX) + .5) / PX, .004 + .992 * (np.arange(PX // 2) + .5) / (PX // 2))
-    d = _dirs(t, a)
-    h, hole, fine = _field(d, seed)
-    low = gaussian_filter(h, (PX / 90, PX / 90), mode=("nearest", "wrap"))
-    pit = np.clip((low - h) / .03, -1, 1)                                  # in a hollow: darker; on a knob: paler
-    grain = N.fbm(d * 160.0, 2, seed + 6)
-    pores = N.smoothstep(.22, .08, N.worley(d * 70.0, seed + 7)[0]) * N.smoothstep(-.1, .3, N.fbm(d * 6.0, 2, seed + 8))        # pin holes
-    c = CREAM * (1 + .10 * fine + .06 * grain)[..., None]
-    c = c + (SHADE - c) * np.clip(.95 * pit, 0, 1)[..., None]
-    c = c * (1 - .72 * hole - .50 * pores * (1 - hole))[..., None]
-    c = c * (1 + .10 * np.clip(-pit, 0, 1))[..., None]
-    up = d[..., 1]                                                         # a thin olive film where light falls, in patches
-    film = N.smoothstep(.15, .6, N.fbm(d * 4.0, 3, seed + 10) + .25 * up) * .22
-    c = c + (OLIVE - c) * film[..., None]
-    crust = N.smoothstep(.30, .46, N.fbm(d * 3.2, 3, seed + 11) - .45 * up)        # a little plum crust low on the shaded sides, pink at its edges
-    edge = crust * (1 - crust) * 4
-    c = c + (PLUM - c) * (.40 * crust)[..., None]
-    c = c + (PINK - c) * (.25 * edge)[..., None]
-    return {"colour": np.clip(c, 0, 1).astype(np.float32), "height": h.astype(np.float32)}
+        from aquarium.tools import scene_film as F
+        return F.Plain(self.points, self.faces, self.colours * (.35 + .65 * self.open[:, None]))      # that drawing casts no shadows

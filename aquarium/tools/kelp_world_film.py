@@ -10,6 +10,8 @@ animals live and move, beside the film. Not the look.
 
 `--at`: the world's own second at which the pictures begin (the world runs there first without drawing; the plants are then given the same
 water clock and 15 s to take it up). `--no-kelp`: the animals and the rock only (a tenth of the cost; the plants are the dear part).
+A long film in pieces of one turn at the processor each: `--skip 0 --seconds 5`, `--skip 5 --seconds 5` ... with the same `--at` and seed; the
+same steps are taken undrawn, so the pieces join (`ffmpeg -f concat`).
 `--seed`, `--width` (pixels a TV), `--seconds`, `--fps`, `--n`, `--every`, `--screen`, `--crop l,t,r,b`.
 
 The animals' grey skins are made here from the same outlines the bodies are cut from (kelp_body.outline): a body of oval slices along its
@@ -18,6 +20,7 @@ middle line as it bends, a flat tail fin, and the two side fins as plates where 
 from __future__ import annotations
 
 import argparse
+import os
 import time
 
 import numpy as np
@@ -115,6 +118,10 @@ class Both:
             else:
                 self.forest.t = self.world.t + self.world.sea0 - 70.0
                 self.forest.advance(70.0)
+                path.parent.mkdir(parents=True, exist_ok=True)                     # so that the next picture of these plants starts from a leaning forest
+                part = path.with_name(f"{path.stem}.{os.getpid()}.part.npz")
+                np.savez(part, x=f.x, v=f.v, nrm=f.nrm, att=f.att, specks=self.forest.specks, t=self.forest.t, shed=f.shed)
+                part.replace(path)
         else:
             self.rock = Rock()
         if not quiet:
@@ -257,6 +264,8 @@ def main():
     ap.add_argument("--minutes", type=float, default=5.0)
     ap.add_argument("--width", type=int, default=0)
     ap.add_argument("--seconds", type=float, default=30.0)
+    ap.add_argument("--skip", type=float, default=0.0, help="film: seconds after --at to run undrawn: a long film in pieces, each with the same --at")
+    ap.add_argument("--budget", type=float, default=0.0, help="film: minutes after which it ends this piece at a whole second and says where the next begins")
     ap.add_argument("--fps", type=int, default=30)
     ap.add_argument("--n", type=int, default=12)
     ap.add_argument("--every", type=float, default=1 / 3)
@@ -311,9 +320,15 @@ def main():
         return print(out, ours.size, f"{time.time() - began:.0f} s")
     out = a.out or str(renders() / "kelp_world.mp4")
     film = F.Film(out, (2 * w + 16, size[1]), a.fps)
-    for k in range(int(round(a.seconds * a.fps))):
+    first = int(round(a.skip * a.fps))
+    for k in range(first + int(round(a.seconds * a.fps))):
         if k:
             both.advance(1 / a.fps)
+        if k < first:
+            continue
+        if a.budget and k > first and k % a.fps == 0 and time.time() - began > 60 * a.budget:
+            print(f"the turn is over: the next piece is --skip {k // a.fps} --seconds {a.skip + a.seconds - k // a.fps:g}")
+            break
         film.add(np.repeat(both.both(ps, size, edges)[..., None], 3, 2))
         if k % a.fps == 0:
             print(f"   {k / a.fps:5.1f} s drawn, {time.time() - began:.0f} s", flush=True)

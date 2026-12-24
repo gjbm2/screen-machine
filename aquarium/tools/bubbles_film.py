@@ -30,7 +30,8 @@ from aquarium.service.world import bubbles as B
 ROOT = Path(__file__).resolve().parents[2]
 SHADERS = ROOT / "aquarium" / "unreal" / "Shaders"
 KEPT = Path.home() / ".cache" / "sm-aquarium-film"
-QUADS = 256                                                         # a point's quads in the mesh: 4 of haze, 252 bubbles
+QUADS = 256                                                         # a point's quads in the mesh: LINES of haze, the rest bubbles
+LINES = 24                                                          # BB_LINES in bubbles.hlsl
 LOOK = (0.026, 1.10, 1.3, 1.7)                                       # haze, threads, least size (half pixels), whiteness of a crowd
 
 SHIM = r"""
@@ -51,6 +52,8 @@ struct float4 { union { struct { float x, y, z, w; }; float3 xyz; float3 rgb; };
 OPS2(+) OPS2(-) OPS2(*) OPS2(/)
 static inline float dot(float2 a, float2 b) { return a.x * b.x + a.y * b.y; }
 static inline float dot(float3 a, float3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+static inline float3 cross(float3 a, float3 b) { return float3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x); }
+static inline float clamp(float x, float a, float b) { return x < a ? a : x > b ? b : x; }
 static inline float length(float3 a) { return sqrtf(dot(a, a)); }
 static inline float saturate(float a) { return a < 0 ? 0 : a > 1 ? 1 : a; }
 static inline float frac(float a) { return a - floorf(a); }
@@ -101,30 +104,46 @@ struct View {{ float eye[3], fwd[3], right[3], up[3]; float f, w, h, near; float
 #define V4(q) float4(q[0], q[1], q[2], q[3])
 static void water(const View *v) {{ float4 Top = V4(v->top), Side = V4(v->side), Deep = V4(v->deep), Loss = V4(v->loss); {fill} }}
 """ + r"""
-// where the bubbles of these rows are: n x 3 cm, and what the mesh's corner sends on (tell, seen)
-extern "C" void place(const View *v, int rows, const float *points, int width, float *at, float *tell) {
+// where the quads of these rows are. at: a bubble's middle and half size, cm (n x 4); tell: what the mesh's corner sends on; ribbon: the four corners of each
+// haze quad, place 3 and tell 4 (n x lines / quads x 4 x 7)
+extern "C" void place(const View *v, int rows, const float *points, int width, float *at, float *tell, float *ribbon) {
 	Texture2D P{points, width}; water(v);
 	int n = (int)v->grid[0], q = (int)v->grid[1];
 	float3 E = V3(v->eye), F = V3(v->fwd), R = V3(v->right), U = V3(v->up);
 	#pragma omp parallel for
-	for (int i = 0; i < rows * n * q; i++) { int row = i / (n * q), s = i / q % n, k = i % q; float4 T;
+	for (int i = 0; i < rows * n * q; i++) { int row = i / (n * q), s = i / q % n, k = i % q; float4 T, T2;
 		float2 uv1(s + (k + 0.5f) / q, row);
-		float3 p = bubbles_move(float3(0, 0, 0), E, 0.5f / v->f, float2(1, 0.5f), uv1, 0, P, R, U, v->near, V4(v->grid), V4(v->look), T);
-		float3 m = bubbles_move(float3(0, 0, 0), E, 0.5f / v->f, float2(0.5f, 0.5f), uv1, 0, P, R, U, v->near, V4(v->grid), V4(v->look), T);
+		auto corner = [&](float x, float y, float4 &t) { return bubbles_move(float3(0, 0, 0), E, 0.5f / v->f, float2(x, y), uv1, 0, P, R, U, v->near, V4(v->grid), V4(v->look), t); };
+		if (k < BB_LINES) { float *o = ribbon + 28 * ((row * n + s) * BB_LINES + k); float most = 0; float3 m(0, 0, 0);
+			for (int c = 0; c < 4; c++, o += 7) { float3 p = corner(c & 1, c >> 1, T); o[0] = p.x; o[1] = p.y; o[2] = p.z; memcpy(o + 3, &T, 16); most = max(most, T.x); m = m + p * 0.25f; }
+			at[4 * i] = m.x; at[4 * i + 1] = m.y; at[4 * i + 2] = m.z; at[4 * i + 3] = 0; tell[4 * i] = most; continue; }
+		float3 p = corner(1, 0.5f, T), m = corner(0.5f, 0.5f, T2);
 		at[4 * i] = m.x; at[4 * i + 1] = m.y; at[4 * i + 2] = m.z; at[4 * i + 3] = length(p - m); memcpy(tell + 4 * i, &T, 16); } }
-// drawn over a picture in linear light; z: distance along the view of what is already there (cm, 0: nothing). Unsorted within a trail, as the engine does it.
-extern "C" long draw(const View *v, int rows, const int *order, const float *at, const float *tell, float *img, const float *z) {
-	water(v); long painted = 0; int W = (int)v->w, H = (int)v->h, per = (int)(v->grid[0] * v->grid[1]);
-	float3 E = V3(v->eye), F = V3(v->fwd), R = V3(v->right), U = V3(v->up);
-	for (int o = 0; o < rows; o++) for (int i = order[o] * per; i < (order[o] + 1) * per; i++) { if (tell[4 * i] <= 0 || at[4 * i + 3] <= 0) continue;
-		float3 c(at[4 * i], at[4 * i + 1], at[4 * i + 2]), r = c - E; float d = dot(r, F); if (d < 3) continue;
-		float cx = W * 0.5f + dot(r, R) / d * v->f, cy = H * 0.5f - dot(r, U) / d * v->f, s = at[4 * i + 3] / d * v->f;
-		int x0 = std::max(0, (int)ceilf(cx - s - 0.5f)), x1 = std::min(W - 1, (int)floorf(cx + s - 0.5f)), y0 = std::max(0, (int)ceilf(cy - s - 0.5f)), y1 = std::min(H - 1, (int)floorf(cy + s - 0.5f));
-		for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) { size_t j = (size_t)y * W + x; if (z[j] > 0 && z[j] < d) continue;
-			float a = (x + 0.5f - cx) / s, b = (cy - y - 0.5f) / s; float cover;
-			float3 col = bubbles_light(c + (R * a + U * b) * at[4 * i + 3], E, F, v->near, float2(a * 0.5f + 0.5f, b * 0.5f + 0.5f), V4((tell + 4 * i)), R, U, V4(v->grid), V4(v->look), cover);
-			float *p = img + 3 * j; p[0] = p[0] * (1 - cover) + col.x; p[1] = p[1] * (1 - cover) + col.y; p[2] = p[2] * (1 - cover) + col.z; painted++; } }
-	return painted; }
+struct Pane { const View *v; float *img; const float *z; int W, H; float3 E, F, R, U; long painted; };
+static void lay(Pane &q, size_t j, float3 p, float2 uv, float4 T) { float cover; float *o = q.img + 3 * j;
+	float3 col = bubbles_light(p, q.E, q.F, q.v->near, uv, T, q.R, q.U, V4(q.v->grid), V4(q.v->look), cover);
+	o[0] = o[0] * (1 - cover) + col.x; o[1] = o[1] * (1 - cover) + col.y; o[2] = o[2] * (1 - cover) + col.z; q.painted++; }
+static void ribbons(Pane &q, const float *c) {                          // one quad: corners 0 1 / 2 3
+	float sx[4], sy[4], iz[4]; for (int i = 0; i < 4; i++) { float3 r = V3((c + 7 * i)) - q.E; float d = dot(r, q.F); if (d < 3) return; iz[i] = 1 / d; sx[i] = q.W * 0.5f + dot(r, q.R) / d * q.v->f; sy[i] = q.H * 0.5f - dot(r, q.U) / d * q.v->f; }
+	for (int t = 0; t < 2; t++) { int id[3] = {t ? 3 : 0, t ? 2 : 1, t ? 1 : 2}; float X[3], Y[3]; for (int i = 0; i < 3; i++) { X[i] = sx[id[i]]; Y[i] = sy[id[i]]; }
+		float A = (X[1] - X[0]) * (Y[2] - Y[0]) - (X[2] - X[0]) * (Y[1] - Y[0]); if (fabsf(A) < 1e-6f) continue;
+		int x0 = std::max(0, (int)ceilf(std::min({X[0], X[1], X[2]}) - 0.5f)), x1 = std::min(q.W - 1, (int)floorf(std::max({X[0], X[1], X[2]}) - 0.5f)), y0 = std::max(0, (int)ceilf(std::min({Y[0], Y[1], Y[2]}) - 0.5f)), y1 = std::min(q.H - 1, (int)floorf(std::max({Y[0], Y[1], Y[2]}) - 0.5f));
+		for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) { float w[3], s = 0, px = x + 0.5f, py = y + 0.5f; bool in = true;
+			for (int i = 0; i < 3; i++) { int a = (i + 1) % 3, b = (i + 2) % 3; w[i] = ((X[a] - px) * (Y[b] - py) - (X[b] - px) * (Y[a] - py)) / A; if (w[i] < 0 || (t && w[i] == 0)) in = false; w[i] *= iz[id[i]]; s += w[i]; }
+			if (!in) continue; float d = 1 / s; size_t j = (size_t)y * q.W + x; if (q.z[j] > 0 && q.z[j] < d) continue;
+			float g[7] = {0, 0, 0, 0, 0, 0, 0}, uv[2] = {0, 0}; for (int i = 0; i < 3; i++) { float k = w[i] * d; for (int m = 0; m < 7; m++) g[m] += k * c[7 * id[i] + m]; uv[0] += k * (id[i] & 1); uv[1] += k * (id[i] >> 1); }
+			lay(q, j, V3(g), float2(uv[0], uv[1]), V4((g + 3))); } } }
+// drawn over a picture in linear light; z: distance along the view of what is already there (cm, 0: nothing). Within a trail the haze first, then the bubbles, unsorted, as the engine does it.
+extern "C" long draw(const View *v, int rows, const int *order, const float *at, const float *tell, const float *ribbon, float *img, const float *z) {
+	water(v); int per = (int)(v->grid[0] * v->grid[1]), lines = (int)v->grid[0] * BB_LINES; Pane q{v, img, z, (int)v->w, (int)v->h, V3(v->eye), V3(v->fwd), V3(v->right), V3(v->up), 0};
+	for (int o = 0; o < rows; o++) { for (int i = 0; i < lines; i++) { const float *c = ribbon + 28 * ((size_t)order[o] * lines + i); if (c[3] > 0.002f || c[17] > 0.002f) ribbons(q, c); }
+		for (int i = order[o] * per; i < (order[o] + 1) * per; i++) { if (tell[4 * i] <= 0 || at[4 * i + 3] <= 0) continue;
+			float3 c(at[4 * i], at[4 * i + 1], at[4 * i + 2]), r = c - q.E; float d = dot(r, q.F); if (d < 3) continue;
+			float cx = q.W * 0.5f + dot(r, q.R) / d * v->f, cy = q.H * 0.5f - dot(r, q.U) / d * v->f, s = at[4 * i + 3] / d * v->f;
+			int x0 = std::max(0, (int)ceilf(cx - s - 0.5f)), x1 = std::min(q.W - 1, (int)floorf(cx + s - 0.5f)), y0 = std::max(0, (int)ceilf(cy - s - 0.5f)), y1 = std::min(q.H - 1, (int)floorf(cy + s - 0.5f));
+			for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) { size_t j = (size_t)y * q.W + x; if (z[j] > 0 && z[j] < d) continue;
+				float a = (x + 0.5f - cx) / s, b = (cy - y - 0.5f) / s; lay(q, j, c + (q.R * a + q.U * b) * at[4 * i + 3], float2(a * 0.5f + 0.5f, b * 0.5f + 0.5f), V4((tell + 4 * i))); } } }
+	return q.painted; }
 // a plain body: corners pos 3, normal 3, colour 3, resting place 3, resting normal 3
 extern "C" void body(const View *v, int nt, const int *tri, const float *V, float coat, float *img, float *z) {
 	water(v); int W = (int)v->w, H = (int)v->h; float3 E = V3(v->eye), F = V3(v->fwd), R = V3(v->right), U = V3(v->up);
@@ -139,10 +158,10 @@ extern "C" void body(const View *v, int nt, const int *tri, const float *V, floa
 			float3 P = V3(g), N = V3((g + 3)), I = P - E; N = N * (1 / max(length(N), 1e-6f)); float away = length(I); I = I * (1 / away); if (dot(N, I) > 0) N = N * -1.0f;
 			float deep = max(v->grid[2] - P.z, 0.0f) * 0.01f; float3 rn = V3((g + 12)); rn = rn * (1 / max(length(rn), 1e-6f));
 			float c = coat > 0 ? bubbles_coat(V3((g + 9)), rn, coat) : 0;
-			float3 light = BB_ROOM(float3(0, 0, 1), deep) * (saturate(N.z * 0.75f + 0.25f) * 0.8f) + BB_ROOM(float3(-F.x, -F.y, 0), deep) * 1.0f;
+			float3 light = BB_ROOM(float3(0, 0, 1), deep) * (saturate(N.z * 0.75f + 0.25f) * 0.8f + 0.16f) + BB_ROOM(float3(-F.x, -F.y, 0), deep) * 1.0f;
 			float3 refl = BB_ROOM(I - N * (2 * dot(I, N)), deep); float face = 1 + dot(I, N);
 			float3 col = V3((g + 6)) * light + refl * (0.02f + 0.10f * face * face * face);
-			col = lerp(col, light * 0.42f + refl * 0.25f, c * 0.75f);
+			col = lerp(col, light * 0.60f + refl * 0.25f, c * 0.90f);
 			float path = max(away - v->near * away / d, 0.0f) * 0.01f; col = BB_THROUGH(col, I, path); float *o = img + 3 * j; o[0] = col.x; o[1] = col.y; o[2] = col.z; } } }
 static float wave(float x, float y, float t) { return 0.5f * sinf(1.9f * x + 0.7f * y - 2.1f * t) + 0.35f * sinf(-1.3f * x + 3.1f * y - 2.9f * t + 1) + 0.25f * sinf(4.3f * x + 2.6f * y - 4.0f * t + 2) + 0.16f * sinf(-6.7f * x + 5.2f * y - 5.6f * t + 4) + 0.10f * sinf(9.8f * x - 7.9f * y - 7.0f * t); }
 extern "C" void room(const View *v, float ruffle, float floor_, float *img) { water(v); int W = (int)v->w, H = (int)v->h; float3 E = V3(v->eye), F = V3(v->fwd), R = V3(v->right), U = V3(v->up);
@@ -193,20 +212,21 @@ class Lib:
         return f32(v)
 
     def place(self, view, texels):
-        n = len(texels) * int(view[16]) * int(view[17])
-        at, tell = np.zeros((n, 4), np.float32), np.zeros((n, 4), np.float32)
-        self.c.place(ptr(view), len(texels), ptr(f32(texels)), texels.shape[1], ptr(at), ptr(tell))
-        return at, tell
+        """Where each quad is (cm) and half its size, what it tells its pixels, and the corners of the haze's ribbons: place and tell."""
+        n = len(texels) * int(view[16])
+        at, tell, ribbon = np.zeros((n * int(view[17]), 4), np.float32), np.zeros((n * int(view[17]), 4), np.float32), np.zeros((n, LINES, 4, 7), np.float32)
+        self.c.place(ptr(view), len(texels), ptr(f32(texels)), texels.shape[1], ptr(at), ptr(tell), ptr(ribbon))
+        return at, tell, ribbon
 
     def draw(self, view, texels, img, z):
         """The bubbles over a picture (h x w x 3, linear, float32) with its distances (h x w, cm along the view, 0: nothing there)."""
         if not len(texels):
             return 0
-        at, tell = self.place(view, texels)
+        at, tell, ribbon = self.place(view, texels)
         per = len(at) // len(texels)
         far = [(-(np.average(at[i * per:(i + 1) * per, :3], 0, tell[i * per:(i + 1) * per, 0] + 1e-9) - view[:3]) @ view[3:6]) for i in range(len(texels))]
         order = np.argsort(far).astype(np.int32)
-        return self.c.draw(ptr(view), len(texels), ptr(order), ptr(at), ptr(tell), ptr(img), ptr(z))
+        return self.c.draw(ptr(view), len(texels), ptr(order), ptr(at), ptr(tell), ptr(ribbon), ptr(img), ptr(z))
 
 
 # ---------------------------------------------------------------- the birds: penguins_motion.py's own bodies, going in off an edge
@@ -335,7 +355,7 @@ class Shot:
         else:
             eye, look = np.array(s["eye"]), np.array(s["look"])
         w, h = self.size
-        view = self.lib.view(eye, look, self.size, s["field"], s["water"], 0.0, t=t, look=s.get("bubbles", LOOK), points=self.air.m)
+        view = self.lib.view(eye, look, self.size, s["field"], s["water"], 0.0, near=s.get("near", 0.0), t=t, look=s.get("bubbles", LOOK), points=self.air.m)
         img, z = np.zeros((h, w, 3), np.float32), np.zeros((h, w), np.float32)
         self.lib.c.room(ptr(view), ctypes.c_float(s.get("ruffle", .035)), ctypes.c_float(s.get("floor", 0.0) * 100), ptr(img))
         if self.cast:

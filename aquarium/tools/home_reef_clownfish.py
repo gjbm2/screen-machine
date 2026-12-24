@@ -23,7 +23,8 @@ from pathlib import Path
 import numpy as np
 
 PARTS = ("body", "eye", "dorsal", "anal", "tail", "pectoral", "pelvic")
-SPREAD = .70                                    # radians: half the side fin's fan (the motion's grey one is 0.62; the photographs' paddle is rounder)
+SPREAD = 1.26                                   # radians: half the side fin's fan. Its rays run out to a circle that touches the root (`PADDLE`)
+PADDLE = .21                                    # across that circle, lengths: the motion's fin length (photographs 9 to 11: a round paddle, not a wedge)
 BASE = .060                                     # the side fin's root on the flank, top to bottom, lengths
 PX = 1024
 
@@ -36,7 +37,7 @@ BANDS = (
      (.150, -.075), (.168, -.02), (.166, .025), (.150, .070), (.118, .118)],
     [(.455, .30), (.525, .30), (.522, .155), (.515, .05), (.505, -.05), (.500, -.17), (.495, -.30), (.415, -.30), (.425, -.165), (.415, -.10), (.378, -.050),
      (.356, -.002), (.376, .045), (.425, .085), (.458, .125), (.466, .170)],
-    [(.735, .16), (.80, .16), (.800, .05), (.792, -.05), (.800, -.16), (.735, -.16), (.748, -.075), (.742, .0), (.748, .055)])
+    [(.735, .16), (.822, .16), (.836, .05), (.840, .0), (.836, -.05), (.822, -.16), (.735, -.16), (.748, -.075), (.742, .0), (.748, .055)])
 
 
 def recipe():
@@ -51,10 +52,16 @@ def recipe():
     step = N.smoothstep
     shape, _, _ = CAST["clownfish"]()
     ex, ey, _ = shape.eye
+    ray = np.radians(np.linspace(72, -72, 9))                               # a ray at this angle to the fin's middle line ends on the circle
+    turn, out_ = np.radians(-10), PADDLE * np.cos(ray)
+    paddle = [(.247 + r * np.cos(a + turn), -.052 + r * np.sin(a + turn)) for a, r in zip(ray, out_)]
     shape = replace(
-        shape, detail=1.6, eye=(ex, ey, .031), mouth=(.038, -.032),
-        pectoral=Paired(((.243, -.020), (.250, -.085)), [(.390, .020), (.435, -.015), (.455, -.070), (.430, -.140), (.360, -.190)], out=34, soft=17),
-        pelvic=Paired(((.235, -.150), (.270, -.162)), [(.365, -.250), (.350, -.285), (.310, -.300), (.268, -.285), (.245, -.235)], out=14, soft=6))
+        shape, detail=1.6, eye=(ex, ey, .0235), mouth=(.036, -.021),
+        top=[(0, -.0045), (.004, .020), (.012, .042), (.04, .080), (.08, .110), (.13, .135)] + [p for p in shape.top if p[0] > .15],          # a blunt face
+        bottom=[(0, -.0055), (.004, -.026), (.012, -.044), (.04, -.077), (.08, -.106), (.13, -.130)] + [p for p in shape.bottom if p[0] > .15],
+        width=[(0, .0005), (.004, .018), (.02, .044), (.06, .066), (.12, .079)] + [p for p in shape.width if p[0] > .15],
+        pectoral=Paired(((.243, -.020), (.250, -.085)), paddle, out=34, soft=19),
+        pelvic=Paired(((.212, -.142), (.292, -.158)), [(.392, -.205), (.392, -.245), (.360, -.275), (.312, -.278), (.262, -.245), (.232, -.200)], out=14, soft=7))
     bands = [rounded(b) for b in BANDS]
     deep, orange, gold = hx("#E24C08"), hx("#F4660A"), hx("#FF8E1C")
     white, black = hx("#F6F6F3"), hx("#0B0908")
@@ -84,7 +91,7 @@ def recipe():
         c = mix(c, black, step(start, start + .06, rim))
         c = mix(c, hx("#DCE8F0"), step(.968, .985, rim) * .75)
         return Skin(c, rough=.5)
-    return shape, colour, iris("#B8742C", "#4A2610", "#140A05", streaks=.25)
+    return shape, colour, iris("#E08A2E", "#8E4714", "#6E300C", streaks=.20)
 
 
 def _build(px=PX):
@@ -117,7 +124,7 @@ def _build(px=PX):
         for Q, M, flip, face in sides:
             for mirror in ((1.0, -1.0) if p.mirror else (1.0,)):
                 r = np.array([mirror, 1.0, 1.0])
-                q = (Q * r).reshape(-1, 3)
+                q = (np.where((np.abs(P[..., :1]) < 1e-9) & [True, False, False], 0.0, Q) * r).reshape(-1, 3)      # the two halves keep meeting on the middle line
                 f = f0[:, ::-1] if (flip != (mirror < 0)) else f0
                 area = np.linalg.norm(np.cross(q[f[:, 1]] - q[f[:, 0]], q[f[:, 2]] - q[f[:, 0]]), axis=1)
                 faces.append(f[area > 1e-12] + count)
@@ -174,12 +181,3 @@ class _Skin:
         n = len(fish.verts)
         self.mesh = {"points": fish.verts.copy(), "faces": fish.faces.astype(np.int64), "flat": np.stack([fish.uv[:, 0] - .5, fish.uv[:, 1]], 1),
                      "skin": np.zeros(n, np.int64), "colours": np.full((n, 3), .3)}
-
-
-def straight():
-    """A straight middle line on Spine.GRID, for a fish that is not moving (the pivot at the motion's place)."""
-    from aquarium.service.world import swim as W
-    from aquarium.tools import home_reef_motion as M
-    g = W.Spine.GRID
-    zero = np.zeros_like(g)
-    return zero, zero, g - M.PIVOT, zero, zero

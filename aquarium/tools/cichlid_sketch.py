@@ -8,8 +8,8 @@ a tank is inside: both end walls starting at the picture's edges, the back wall 
 the water's surface from below along the top. A tank per screen (owner, 23 Dec), each with its own heap of stones.
 
 Metres, per pane: x to the viewer's right from the pane's middle, y up from the TV's middle, the glass at z = 0 and the tank behind it (z < 0).
-The windows come from aquarium/service/panes.py at life size, with this view's eye (EYE below: written here once, until
-aquarium/scene/cichlid.json exists; cichlid_draw takes its panes from here). Water looks 1.36 times shallower than it is (gaps-and-answers.md,
+The windows come from aquarium/service/panes.py at life size, with this view's eye; the eye, the tank and the heaps are read from
+aquarium/scene/cichlid.json, and the stones are laid by the world's own stones(). Water looks 1.36 times shallower than it is (gaps-and-answers.md,
 section 2): the eye stays where it is and everything behind the glass is drawn at depth / K.
 
 Prints for each window the share of the picture that is floor (sand), open water (the tank's back seen through water), the water's surface
@@ -24,11 +24,13 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from aquarium.service import panes as PANES
+from aquarium.service.world import cichlid as C
+from aquarium.service.world import tank_shell as TS
 from aquarium.tools.common import renders
 
-# This view's eye, written here once: somebody standing in front of the screen, square to its middle (owner, 24 Dec, 09:35), not the room's
-# centre. Metres back from the glass and below the TV's middle; strength 0 puts each TV's eye in front of its own glass.
-EYE = {"eye_back": 1.5, "eye_drop": .065, "strength": 0.0}
+# Everything here is read from aquarium/scene/cichlid.json: the eye, the box, the sand, the heaps. The stones are laid by the world's own stones().
+SCENE = C.read()
+EYE = {"eye_back": SCENE["eye_back"], "eye_drop": SCENE["eye_drop"], "strength": SCENE["eye_strength"]}
 
 
 def panes():
@@ -36,89 +38,39 @@ def panes():
     return PANES.panes(scale=1.0, **EYE)
 
 
-K = 1.36                    # how much shallower water looks from the room
+K = TS.K                    # how much shallower water looks from the room: 1.36
 # The tank of both screens: its front glass is the pane itself (width, height), and this deep front to back.
-TANK = {"w": 1.65, "h": 1.65 * 9 / 16, "d": 0.65}
+TANK = {"w": 1.65, "h": 1.65 * 9 / 16, "d": SCENE["tanks"][0]["shell"]["depth"]}
 WATER = TANK["h"]           # the surface meets the glass at the picture's top edge, the tank's floor at its bottom edge: no dry band, no rim
-SAND = (0.018, 0.105)       # sand's depth at the front glass and at the back: it climbs away from the viewer
-
-# The two layouts. A mound is a heap of rounded boulders: where (x across from the tank's middle, z back from the glass), how wide the heap is,
-# how high it may reach above the tank's floor, how many stones and their half-widths. A stone is one boulder set by hand:
-# (x, z, half-width, half-height, half-depth); it rests on whatever is under it. Each tank has one tall stone in its front third whose face
-# is at the eye's height: a fish that works it is near the glass, at the size it is in life.
-LAYOUTS = {
-    # Left TV. One long slope: high against the far (left) end, running down to open sand on the right, the tall stone at its front.
-    "south-screen": {
-        "name": "the slope", "seed": 5,
-        "mounds": [
-            {"x": -0.55, "z": 0.44, "spread": 0.25, "top": 0.66, "n": 26, "size": (0.080, 0.180)},
-            {"x": -0.06, "z": 0.48, "spread": 0.23, "top": 0.52, "n": 22, "size": (0.070, 0.150)},
-            {"x": 0.36, "z": 0.52, "spread": 0.19, "top": 0.32, "n": 14, "size": (0.055, 0.120)},
-            {"x": -0.48, "z": 0.17, "spread": 0.10, "top": 0.18, "n": 5, "size": (0.050, 0.085)},
-        ],
-        "stones": [(-0.16, 0.23, 0.125, 0.235, 0.105), (0.10, 0.17, 0.095, 0.065, 0.080), (0.55, 0.25, 0.125, 0.085, 0.100), (0.69, 0.38, 0.075, 0.055, 0.070)],
-    },
-    # Right TV. An island in the middle built on one standing stone, a low reef at the near (left) end and a corner heap at the far end:
-    # three grounds with sand channels between them.
-    "north-screen": {
-        "name": "the island and two channels", "seed": 11,
-        "mounds": [
-            {"x": 0.12, "z": 0.44, "spread": 0.21, "top": 0.60, "n": 23, "size": (0.075, 0.165)},
-            {"x": -0.58, "z": 0.48, "spread": 0.21, "top": 0.40, "n": 17, "size": (0.060, 0.135)},
-            {"x": 0.62, "z": 0.48, "spread": 0.17, "top": 0.33, "n": 10, "size": (0.060, 0.120)},
-        ],
-        "stones": [(0.05, 0.25, 0.115, 0.225, 0.100), (-0.22, 0.18, 0.110, 0.060, 0.085), (0.40, 0.17, 0.070, 0.048, 0.060)],
-    },
-}
+SAND = tuple(SCENE["tanks"][0]["shell"]["substrate"])       # its depth at the front glass and at the back: it climbs away from the viewer
+LAYOUTS = {t["screen"]: t for t in SCENE["tanks"]}
 
 GREY = {"floor": .78, "water": .30, "surface": .62, "set": .55, "walls": .46}   # plain greys by kind, before the light
 NAMES = ("floor", "open water", "surface", "set", "end walls")
 
 
-def boulders(layout: dict, tank: dict) -> np.ndarray:
-    """Every boulder of a layout as (x, y, z, half-width, half-height, half-depth), y from the tank's floor, z negative behind the glass.
-    Each rests on the sand or on the stones already there, sunk well into them; none leaves the tank or breaks the surface."""
-    rng = np.random.default_rng(layout["seed"])
-    want = []
-    for m in layout["mounds"]:
-        for _ in range(m["n"]):
-            r = rng.uniform(*m["size"])
-            off = rng.normal(0, m["spread"] / 2, 2)
-            want.append((m["x"] + off[0], m["z"] + 0.75 * off[1], r, r * rng.uniform(.58, .92), r * rng.uniform(.72, 1.0), m))
-    want.sort(key=lambda b: -b[2])                                  # big ones first: the small ones lodge on and between them
-    done: list[tuple] = [(x, 0.0, -z, a, b, c) for x, z, a, b, c in layout["stones"]]
-    done = [_rest(s, done[:i], tank) for i, s in enumerate(done)]
-    for x, z, a, b, c, m in want:
-        x = float(np.clip(x, -tank["w"] / 2 + a + .015, tank["w"] / 2 - a - .015))
-        z = -float(np.clip(z, c + .02, tank["d"] - c - .02))
-        s = _rest((x, 0.0, z, a, b, c), done, tank)
-        far = np.hypot(x - m["x"], -z - m["z"]) / m["spread"]
-        if s[1] + b <= min(m["top"] * np.exp(-.5 * far * far) + 2.2 * b, WATER - .16):
-            done.append(s)
-    return np.array(done)
+def solids(screen: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Every stone of a TV's tank as one ellipsoid: middle (y from the TV's middle), half sizes, own axes as columns. The world's own (cichlid.solids)."""
+    at, half, turn = C.solids(SCENE, list(LAYOUTS).index(screen), TANK["w"], TANK["h"])
+    return at - [0, TANK["h"] / 2, 0], half, turn
 
 
-def _sand(z: float | np.ndarray, tank: dict):
+def boulders(layout: dict, tank: dict = TANK) -> np.ndarray:
+    """Every stone of a tank as (x, y, z, half-width, half-height, half-depth), y from the tank's floor, z negative behind the glass."""
+    return C.stones(layout, tank["w"], tank["h"])
+
+
+def _sand(z: float | np.ndarray, tank: dict = TANK):
     return SAND[0] + (SAND[1] - SAND[0]) * np.clip(-z / tank["d"], 0, 1)
 
 
-def _rest(s: tuple, under: list[tuple], tank: dict) -> tuple:
-    x, _, z, a, b, c = s
-    top = float(_sand(z, tank)) - .30 * b
-    for ux, uy, uz, ua, ub, uc in under:
-        q = ((x - ux) / ua) ** 2 + ((z - uz) / uc) ** 2
-        if q < 1:
-            top = max(top, uy + ub * np.sqrt(1 - q))
-    return (x, top + .62 * b, z, a, b, c)
-
-
-def _ellipsoids(o: np.ndarray, d: np.ndarray, e: np.ndarray, lo: float = 0.0) -> tuple[np.ndarray, np.ndarray]:
-    """(how far along each ray the first boulder is, or inf; which one). e rows: centre and half-axes."""
+def _ellipsoids(o: np.ndarray, d: np.ndarray, e: tuple, lo: float = 0.0) -> tuple[np.ndarray, np.ndarray]:
+    """(how far along each ray the first stone is, or inf; which one). e: their middles, and the matrices that make each a ball of radius 1."""
     best, which = np.full(len(d), np.inf), np.full(len(d), -1)
-    for i, (c, r) in enumerate(zip(e[:, :3], e[:, 3:])):
-        oc, dr = (o - c) / r, d / r
-        A, B, C = (dr * dr).sum(1), (oc * dr).sum(1), (oc * oc).sum(1) - 1
-        disc = B * B - A * C
+    for i, (c, m) in enumerate(zip(*e)):
+        oc, dr = (o - c) @ m.T, d @ m.T
+        A, B, C_ = (dr * dr).sum(1), (oc * dr).sum(1), (oc * oc).sum(1) - 1
+        disc = B * B - A * C_
         t = np.where(disc > 0, (-B - np.sqrt(np.maximum(disc, 0))) / A, np.inf)
         ok = (t > lo) & (t < best)
         best[ok], which[ok] = t[ok], i
@@ -142,11 +94,8 @@ def window(pane: dict, layout: dict, tank: dict, size: tuple[int, int], rocks_to
     b = box(tank)
     floor, dk = b["floor"], tank["d"] / K                            # the tank's depth as it looks
     o = np.broadcast_to(eye, (n, 3))
-    rocks = boulders(layout, tank)
-    e = rocks.copy()
-    e[:, 1] += floor
-    e[:, 2] /= K
-    e[:, 5] /= K
+    at, half, turn = solids(layout["screen"])
+    e = at / (1, 1, K), np.einsum("mji->mij", turn) / half[:, :, None] * (1, 1, K)          # as they look: 1.36 times nearer the glass
     climb = (SAND[1] - SAND[0]) / dk
     with np.errstate(divide="ignore", invalid="ignore"):
         cand = {"back": (-dk - eye[2]) / d[:, 2], "left": (b["left"] - eye[0]) / d[:, 0], "right": (b["right"] - eye[0]) / d[:, 0],
@@ -174,8 +123,8 @@ def window(pane: dict, layout: dict, tank: dict, size: tuple[int, int], rocks_to
     norm = np.zeros((n, 3))
     norm[kind == 0] = (0, 1, 0)
     if rock.any():
-        c, r = e[which[rock], :3], e[which[rock], 3:]
-        g = (p[rock] - c) / r ** 2
+        c, m = e[0][which[rock]], e[1][which[rock]]
+        g = np.einsum("nji,nj->ni", m, np.einsum("nij,nj->ni", m, p[rock] - c))
         norm[rock] = g / np.linalg.norm(g, axis=1, keepdims=True)
         shade[rock] = GREY["set"]
     lit = np.flatnonzero((kind == 0) | (kind == 3))
@@ -192,7 +141,7 @@ def window(pane: dict, layout: dict, tank: dict, size: tuple[int, int], rocks_to
     shade = shade * (1 - veil) + .36 * veil
 
     share = {NAMES[k]: float((kind == k).mean()) for k in range(5)}
-    more = {"boulders": len(rocks), "highest": float((rocks[:, 1] + rocks[:, 4]).max()), "eye_x": float(eye[0]), "eye_y": float(eye[1]), "eye_back": float(eye[2])}
+    more = {"boulders": len(at), "highest": float((at[:, 1] + np.sqrt(((turn[:, 1] * half) ** 2).sum(1))).max() - floor), "eye_x": float(eye[0]), "eye_y": float(eye[1]), "eye_back": float(eye[2])}
     return shade.reshape(h, w), share, more
 
 

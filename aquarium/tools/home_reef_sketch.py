@@ -1,17 +1,18 @@
 """The living-room reef tanks as plain grey solids through both real TVs, in a few seconds and without Unreal: for composing the layout.
 
-    chrt -i 0 taskset -c 14-19 nice -n 19 env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 PYTHONPATH=. \
-        ~/.venvs/sm-aquarium/bin/python -m aquarium.tools.home_reef_sketch [--eye room|own|point] [--swap] [--out sketch.png]
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.home_reef_sketch [--swap] [--width 960] [--out sketch.png]
 
-A tank per screen (owner, 23 Dec 2026): the anemone tank behind one TV, the seahorse tank behind the other. Life size: the TV is a hole in the
-wall and the tank stands right behind it, smaller than the TV, so its ends, rim, waterline and lamp show.
+The TV's whole picture IS each tank's front glass (the owner, 24 Dec 2026): 1.65 x 0.93 m, edge to edge, in the pane's own plane. Nothing in
+front of or round the glass is drawn. The container shows from inside: the end walls from the picture's edges, the back wall and its corners, the
+bed meeting the glass along the bottom, the surface from below along the top.
 
-Metres. Each tank in its own TV's frame: x to the viewer's right from the pane's middle, y up from the pane's middle, the glass at z = 0 and the
-water at z < 0. The panes and the eye come from the room as recorded (aquarium/service/views.py), never from numbers here.
-What is under water is drawn 1/1.36 as deep as it is (research_notes/Aquarium views/gaps-and-answers.md, section 2): the eye stays where it is.
+Metres. Each tank in its own frame, the scene file's: x to the viewer's right from the picture's middle, y up from the picture's bottom edge (the
+tank's inside floor), the glass at z = 0 and the water at z < 0. The panes come from the room as recorded and the eye from the scene file
+(aquarium/service/panes.py), never from numbers here. What is under water is drawn 1/1.36 as deep as it is (research_notes/Aquarium
+views/gaps-and-answers.md, section 2): the eye stays where it is.
 
 Rays against boxes, ellipsoids, upright posts and a sloping sand bed; plain greys, the water by distance. Prints what share of each picture
-is floor, open water, water surface, set, and walls or rim. The layout's numbers are the scene's own file, aquarium/scene/home-reef.json.
+is floor, open water, water surface, set, and walls. The layout's numbers are the scene's own file, aquarium/scene/home-reef.json.
 """
 from __future__ import annotations
 
@@ -22,81 +23,70 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from aquarium.service import views
+from aquarium.service import panes as PN
 from aquarium.tools.common import renders
 
-SQUASH = 1.36                   # water behind flat glass looks this much shallower
 TVS = ("south-screen", "north-screen")          # the left TV, the right TV
-GLASS = 0.012                   # the tank's glass, seen at the front corners
-TRIM = 0.015                    # the dark strip at the top and the foot of the front pane
-GAP = 0.12                      # from the tank's back to the room's wall behind it
-LAMP_UP, LAMP_T = 0.08, 0.03    # the lamp bar: above the rim, and how thick
+GLASS = 0.0                     # nothing of the glass itself is drawn: the TV is the glass
+TRIM = 0.0                      # nor any strip along it
 FOG = 0.9                       # per metre of water: little, a tank is clear
+SCENE = Path(__file__).resolve().parents[1] / "scene" / "home-reef.json"
+_SCENE = json.loads(SCENE.read_text())
+SQUASH = _SCENE["physics"]["squash"]            # water behind flat glass looks this much shallower
 
-# Each tank: wide, high, deep (real metres); "x": its middle from the pane's middle; "foot": its base above the pane's bottom edge (the stand's
-# top shows below it); "water": the waterline below the rim; "sand": the bed's height at the front glass and at the back.
-# Solids, all in real metres, x from the tank's middle, y from the tank's base, z from the front glass (negative):
+
+# Each tank as this tool and home_reef_motion draw it: "size": its inside, wide, high (to the water's surface), deep; "water": the surface below that
+# (0); "sand": the bed's height at the front glass and at the back; "x", "foot": its middle and its floor from the pane's (0). Its solids:
 #   ("e", kind, (x, y, z), (rx, ry, rz))   an ellipsoid
 #   ("b", kind, (x0, y0, z0), (x1, y1, z1))  a box
 #   ("p", kind, (x, y, z), radius, height)   an upright post
-# The numbers are the scene's (aquarium/scene/home-reef.json, since the world stage of Run 2): this tool only draws them. The scene file's
-# places are in the tank shell's frame (from the inside of the front glass, on the inside floor); here they are from the outside of the
-# glass, so everything stands one glass thickness higher and further back.
-SCENE = Path(__file__).resolve().parents[1] / "scene" / "home-reef.json"
-
-
 def tanks(path=SCENE) -> list[dict]:
     """The scene file's tanks as this tool draws them, in the file's order."""
     scene = json.loads(Path(path).read_text())
     out = []
     for n, t in enumerate(scene["tanks"]):
-        g = t["glass"]
-        move = lambda at: (at[0], at[1] + g, at[2] - g)
         solids = []
         for q in t["solids"]:
             if q["shape"] == "p":
-                solids.append(("p", q["kind"], move(q["at"]), q["radius"], q["height"]))
+                solids.append(("p", q["kind"], tuple(q["at"]), q["radius"], q["height"]))
             else:
-                solids.append((q["shape"], q["kind"], move(q["at"]), tuple(q["r"])))
+                solids.append((q["shape"], q["kind"], tuple(q["at"]), tuple(q["r"])))
         for a in t.get("anemones", []):                 # an anemone, as a mound over its disc
             k = a["size"]
-            solids.append(("e", "anemone", move((a["at"][0], a["at"][1] + .027 * k, a["at"][2])), (.15 * k, .09 * k, .13 * k)))
+            solids.append(("e", "anemone", (a["at"][0], a["at"][1] + .035 * k, a["at"][2]), (.125 * k, .085 * k, .12 * k)))
         for m in scene.get("scale_marks", {}).get(str(n), []):
-            solids.append(("e", "animal", move(m[:3]), tuple(m[3:])))
-        out.append(dict(name=t["name"], size=tuple(t["outside"]), x=0.0, foot=t["sill"], water=t["water_below_rim"],
-                        sand=(t["substrate"][0] + g, t["substrate"][1] + g), lamp=t["lamp"], solids=solids, screen=t["screen"],
-                        hero=[move(a["at"]) for a in t.get("anemones", [])]))
+            solids.append(("e", "animal", tuple(m[:3]), tuple(m[3:])))
+        out.append(dict(name=t["name"], size=tuple(t["inside"]), x=0.0, foot=0.0, water=0.0, sand=tuple(t["substrate"]), solids=solids,
+                        screen=t["screen"], hero=[tuple(a["at"]) for a in t.get("anemones", [])]))
     return out
 
 
 _TANKS = sorted(tanks(), key=lambda t: t["screen"])
 ANEMONE, SEAHORSE = _TANKS[0], _TANKS[1]
-HERO = ANEMONE["hero"][0]                       # the middle of the hero anemone's disc, in this tool's frame
+HERO = ANEMONE["hero"][0]                       # the middle of the hero anemone's disc
 LAYOUT = {"south-screen": ANEMONE, "north-screen": SEAHORSE}     # which TV has which tank is the owner's choice: --swap shows the other way
 
 # what a ray can end on -> (the share it counts towards, its grey)
 KINDS = {
     "sand": ("floor", .62), "back": ("open water", .09), "surface": ("water surface", .50),
     "rock": ("set", .33), "anemone": ("set", .52), "coral": ("set", .45), "fan": ("set", .40), "plant": ("set", .42),
-    "animal": ("animals (scale only)", .92),
-    "end": ("walls or rim", .17), "end outside": ("walls or rim", .22), "air": ("walls or rim", .24), "trim": ("walls or rim", .04),
-    "glass edge": ("walls or rim", .30), "lamp": ("walls or rim", .88), "stand": ("walls or rim", .07), "wall": ("walls or rim", .26),
+    "animal": ("animals (scale only)", .92), "end": ("end walls", .17),
 }
 ORDER = list(KINDS)
-SHARES = ("floor", "open water", "water surface", "set", "walls or rim", "animals (scale only)")
+SHARES = ("floor", "open water", "water surface", "set", "end walls", "animals (scale only)")
 
 
-def panes(eye: str = "room") -> dict[str, dict]:
-    """Each TV's glass and eye at life size, in its own frame (x and y from the pane's middle). The eye as the big tank takes it
-    (bigtank_tank.panes): the room's true distance and height, and from side to side half way between the pane's middle and the room's point."""
-    half, point = views.windows(scale=1.0), views.windows(scale=1.0, strength=1.0)
+def eye() -> dict:
+    """What panes.panes takes for this view's eye: the scene file's numbers."""
+    return dict(scale=1.0, eye_back=_SCENE["eye_back"], eye_drop=_SCENE["eye_drop"], strength=_SCENE["eye_strength"])
+
+
+def panes(_=None) -> dict[str, dict]:
+    """Each TV's glass and eye at life size, in its own frame (x and y from the pane's middle)."""
     out = {}
-    for s in TVS:
-        w = {k: np.array(v, float) for k, v in half[s].items()}
-        mid = (w["lr"] + w["ul"]) / 2
-        e = np.array(point[s]["eye"], float)
-        x = {"room": w["eye"][0], "own": mid[0], "point": e[0]}[eye]
-        out[s] = {"wide": float(w["lr"][0] - w["ll"][0]), "high": float(w["ul"][1] - w["ll"][1]), "eye": np.array([x - mid[0], e[1] - mid[1], e[2]])}
+    for s, p in PN.panes(**eye()).items():
+        if s in TVS:
+            out[s] = {"wide": p["width"], "high": p["height"], "eye": p["eye"] - p["mid"]}
     return out
 
 
@@ -140,80 +130,45 @@ def look(tank: dict, pane: dict, width: int) -> tuple[np.ndarray, dict[str, floa
     W, H, D = tank["size"]
     n = width, round(width * pane["high"] / pane["wide"])
     u, v = (g.ravel() for g in np.meshgrid((np.arange(n[0]) + .5) / n[0] - .5, .5 - (np.arange(n[1]) + .5) / n[1]))
-    base = -pane["high"] / 2 + tank["foot"]
-    # the glass point of every ray in the tank's own frame: x from its middle, y from its base
-    o = np.stack([u * pane["wide"] - tank["x"], v * pane["high"] - base, np.zeros(len(u))], 1)
-    d = o - (pane["eye"] - [tank["x"], base, 0])
-    wl = H - tank["water"]
-    kind = np.full(len(u), ORDER.index("wall"))
-    light, far = np.full(len(u), 0.75), np.zeros(len(u))
+    # the glass point of every ray in the tank's own frame: x from its middle, y from its floor
+    o = np.stack([u * pane["wide"], (v + .5) * pane["high"], np.zeros(len(u))], 1)
+    d = (o - (pane["eye"] + [0, pane["high"] / 2, 0])) * [1, 1, SQUASH]        # the ray in true metres, the water's depth un-squashed
     K = {k: i for i, k in enumerate(ORDER)}
-
-    front = (np.abs(o[:, 0]) < W / 2) & (o[:, 1] > 0) & (o[:, 1] < H)
-    edge = front & ((np.abs(o[:, 0]) > W / 2 - GLASS) | (o[:, 1] < TRIM) | (o[:, 1] > H - TRIM))
-    wet = front & ~edge & (o[:, 1] < wl)
-    kind[front & ~edge] = K["air"]                                   # over the water, under the rim
-    kind[front & (np.abs(o[:, 0]) > W / 2 - GLASS)] = K["glass edge"]
-    kind[front & ((o[:, 1] < TRIM) | (o[:, 1] > H - TRIM))] = K["trim"]
-    kind[o[:, 1] <= 0] = K["stand"]
-    light[o[:, 1] <= 0] = 1.0
-
-    # --- beside and above the tank, in air: the lamp, the near end from outside, the room's wall behind
-    air = ~front & (o[:, 1] > 0)
-    oa, da = o[air], d[air]
-    t_wall = (-(D + GAP)) / da[:, 2]
-    y_wall = oa[:, 1] + t_wall * da[:, 1]
-    best, k_air = t_wall.copy(), np.full(air.sum(), K["wall"])
-    lit = 0.45 + 0.75 * np.exp(-((y_wall - (H + LAMP_UP)) / 0.30) ** 2)        # the lamp's spill on the wall
-    t, nn = _box(oa, da, np.array([-tank["lamp"] / 2, H + LAMP_UP, -0.72 * D]), np.array([tank["lamp"] / 2, H + LAMP_UP + LAMP_T, -0.28 * D]))
-    m = t < best
-    best[m], k_air[m] = t[m], K["lamp"]
-    lit[m] = np.where(nn[m, 1] < 0, 1.0, 0.25)                                # its lit face is underneath
-    t, nn = _box(oa, da, np.array([-W / 2, 0, -D]), np.array([W / 2, H, 0]))
-    m = t < best
-    best[m], k_air[m], lit[m] = t[m], K["end outside"], 0.9
-    kind[air], light[air] = k_air, lit
-
-    # --- through the front glass, under the waterline: the ray in real metres, the water's depth un-squashed
-    ow = o[wet]
-    dw = d[wet] * [1, 1, SQUASH]
     with np.errstate(divide="ignore", invalid="ignore"):
-        ts = [(-D) / dw[:, 2],
-              np.where(dw[:, 0] < 0, (-W / 2 - ow[:, 0]) / dw[:, 0], np.inf), np.where(dw[:, 0] > 0, (W / 2 - ow[:, 0]) / dw[:, 0], np.inf),
-              np.where(dw[:, 1] > 0, (wl - ow[:, 1]) / dw[:, 1], np.inf)]
+        ts = [(-D) / d[:, 2],
+              np.where(d[:, 0] < 0, (-W / 2 - o[:, 0]) / d[:, 0], np.inf), np.where(d[:, 0] > 0, (W / 2 - o[:, 0]) / d[:, 0], np.inf),
+              np.where(d[:, 1] > 0, (H - o[:, 1]) / d[:, 1], np.inf)]
     best = np.min(ts, 0)
-    k_w = np.array([K["back"], K["end"], K["end"], K["surface"]])[np.argmin(ts, 0)]
+    kind = np.array([K["back"], K["end"], K["end"], K["surface"]])[np.argmin(ts, 0)]
     nrm = np.array([[0, 0, 1.0], [1, 0, 0], [-1, 0, 0], [0, 1, 0]])[np.argmin(ts, 0)]
     s0, s1 = tank["sand"]
     g = (s1 - s0) / D
     with np.errstate(divide="ignore", invalid="ignore"):
-        t = np.where(ow[:, 1] < s0, 0.0, (s0 - ow[:, 1]) / (dw[:, 1] + g * dw[:, 2]))
+        t = np.where(o[:, 1] < s0, 0.0, (s0 - o[:, 1]) / (d[:, 1] + g * d[:, 2]))
     m = (t >= 0) & (t < best)
-    best[m], k_w[m], nrm[m] = t[m], K["sand"], (0, 1, g)
+    best[m], kind[m], nrm[m] = t[m], K["sand"], (0, 1, g)
     for sol in tank["solids"]:
         if sol[0] == "e":
-            t, nn = _ellipsoid(ow, dw, np.array(sol[2], float), np.array(sol[3], float))
+            t, nn = _ellipsoid(o, d, np.array(sol[2], float), np.array(sol[3], float))
         elif sol[0] == "b":
-            t, nn = _box(ow, dw, np.array(sol[2], float), np.array(sol[3], float))
+            t, nn = _box(o, d, np.array(sol[2], float), np.array(sol[3], float))
         else:
-            t, nn = _post(ow, dw, np.array(sol[2], float), sol[3], sol[4])
+            t, nn = _post(o, d, np.array(sol[2], float), sol[3], sol[4])
         m = t < best
-        best[m], k_w[m], nrm[m] = t[m], K[sol[1]], nn[m]
+        best[m], kind[m], nrm[m] = t[m], K[sol[1]], nn[m]
     nrm /= np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-9)
-    lw = 0.38 + 0.62 * np.clip(nrm @ np.array([0.15, 0.95, 0.27]), 0, 1)           # one lamp overhead, a little in front
-    x_hit = ow[:, 0] + best * dw[:, 0]
-    z_hit = best * dw[:, 2]
-    top = k_w == K["surface"]
-    lw[top] = 0.75 + 0.25 * np.sin(38 * x_hit[top] + 21 * z_hit[top]) * np.sin(27 * z_hit[top] - 9 * x_hit[top])
-    lw[(k_w == K["back"]) | (k_w == K["end"])] = 1.0
-    kind[wet], light[wet] = k_w, lw
-    far[wet] = best * np.linalg.norm(dw, axis=1)
-
+    light = 0.38 + 0.62 * np.clip(nrm @ np.array([0.15, 0.95, 0.27]), 0, 1)        # one lamp overhead, a little in front
+    light[(kind == K["sand"]) & (o[:, 1] < s0)] = .62                              # the bed's cut face against the glass
+    x, y, z = (o + best[:, None] * d).T
+    top = kind == K["surface"]
+    light[top] = 0.75 + 0.25 * np.sin(38 * x[top] + 21 * z[top]) * np.sin(27 * z[top] - 9 * x[top])
+    wall = (kind == K["back"]) | (kind == K["end"])
+    light[wall] = .55 + .75 * np.clip(y[wall] / H, 0, 1)                           # the lamps' light on the walls, stronger toward the surface
+    corner = np.exp(-(W / 2 - np.abs(x)) / .02) * (kind == K["back"]) + np.exp(-(D + z) / .02) * (kind == K["end"])
+    light *= 1 - .5 * np.clip(corner, 0, 1)
     grey = np.array([KINDS[k][1] for k in ORDER])[kind] * light
-    keep = np.exp(-FOG * far)[:, None]
-    wetc = np.zeros(len(u), bool)
-    wetc[wet] = True
-    img = np.where(wetc[:, None], grey[:, None] * [.86, .98, 1.08] * keep + np.array([.05, .11, .17]) * (1 - keep), grey[:, None] * [1.0, .98, .94])
+    keep = np.exp(-FOG * best * np.linalg.norm(d, axis=1))[:, None]
+    img = grey[:, None] * [.86, .98, 1.08] * keep + np.array([.05, .11, .17]) * (1 - keep)
     share = {s: float(np.mean([KINDS[ORDER[i]][0] == s for i in kind])) for s in SHARES}
     share.update({"kind " + k: float((kind == i).mean()) for i, k in enumerate(ORDER)})
     return np.clip(img, 0, 1).reshape(n[1], n[0], 3), share
@@ -221,37 +176,30 @@ def look(tank: dict, pane: dict, width: int) -> tuple[np.ndarray, dict[str, floa
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--eye", choices=("room", "own", "point"), default="room",
-                    help="room: as the big tank takes it; own: straight in front of each TV; point: both TVs from the room's one point")
     ap.add_argument("--swap", action="store_true", help="the seahorse tank on the left TV")
     ap.add_argument("--width", type=int, default=960)
     ap.add_argument("--out", default="")
     a = ap.parse_args()
-    ps = panes(a.eye)
+    ps = panes()
     lay = dict(zip(TVS, [LAYOUT[s] for s in (reversed(TVS) if a.swap else TVS)]))
     font = ImageFont.load_default()
     for f in ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",):
         if Path(f).is_file():
-            font = ImageFont.truetype(f, max(13, a.width // 44))
+            font = ImageFont.truetype(f, max(13, a.width // 60))
     shots = []
     for s in TVS:
         tank, pane = lay[s], ps[s]
         W, H, D = tank["size"]
         img, share = look(tank, pane, a.width)
         side = "left TV" if s == TVS[0] else "right TV"
-        print(f"{s} ({side}): {tank['name']} {W:.2f} x {H:.2f} x {D:.2f} m, {W * (H - tank['water']) * D * 1000:.0f} litres; "
-              f"pane {pane['wide']:.2f} x {pane['high']:.2f} m, eye {pane['eye'][0]:+.2f} m to the side, {pane['eye'][1]:+.3f} up, {pane['eye'][2]:.2f} back")
+        print(f"{s} ({side}): {tank['name']} {W:.2f} x {H:.2f} x {D:.2f} m; pane {pane['wide']:.2f} x {pane['high']:.2f} m, "
+              f"eye {pane['eye'][0]:+.2f} m to the side, {pane['eye'][1]:+.3f} up, {pane['eye'][2]:.2f} back")
         print("   " + "; ".join(f"{k} {share[k]:.1%}" for k in SHARES))
         print("   of which: " + ", ".join(f"{k} {share['kind ' + k]:.1%}" for k in ORDER if share["kind " + k] > 0.0005), flush=True)
         im = Image.fromarray((255 * img ** (1 / 2.2)).astype(np.uint8))
-        bar = Image.new("RGB", (im.width, 3 * (font.size + 6) + 8), (24, 24, 24))
-        dr = ImageDraw.Draw(bar)
-        dr.text((8, 4), f"{side.upper()} ({s}): {tank['name']}, {W:.2f} x {H:.2f} x {D:.2f} m, life size", fill=(240, 240, 240), font=font)
-        dr.text((8, 4 + font.size + 6), "  ".join(f"{k} {share[k]:.0%}" for k in SHARES[:3]), fill=(200, 200, 200), font=font)
-        dr.text((8, 4 + 2 * (font.size + 6)), "  ".join(f"{k} {share[k]:.0%}" for k in SHARES[3:5]) + "   (white: animals, for scale)", fill=(200, 200, 200), font=font)
-        both = Image.new("RGB", (im.width, im.height + bar.height))
+        both = Image.new("RGB", (im.width, im.height + font.size + 12), (24, 24, 24))
         both.paste(im, (0, 0))
-        both.paste(bar, (0, im.height))
+        ImageDraw.Draw(both).text((8, im.height + 4), f"{side.upper()}: {tank['name']}   " + "  ".join(f"{k} {share[k]:.0%}" for k in SHARES[:5]), fill=(230, 230, 230), font=font)
         shots.append(both)
     gap = 24
     sheet = Image.new("RGB", (sum(s.width for s in shots) + gap, shots[0].height), (60, 60, 60))

@@ -1,8 +1,8 @@
 """The tank shell for Unreal, worked out here and written down as plain rows: aquarium/unreal/Python/aq_tank_shell.py only reads them.
 
     RUN="aquarium/tools/builder_cpu.sh python -m aquarium.tools.tank_shell_export"
-    $RUN                          # the shell's own record: <workspace>/assets/tank-shell/tank-shell.json (a tank under a bar, a tank under spots)
-    $RUN --which terrarium        # tank-shell-terrarium.json: the variant with air above the water
+    $RUN                          # the shell's own record: <workspace>/assets/tank-shell/tank_shell.json (a tank under a bar, a tank under spots)
+    $RUN --which terrarium        # tank_shell_terrarium.json: the variant with air above the water
     $RUN --check                  # and draw the rows through the exported cameras over the processor's own picture: export_check_*.jpg
 
 A view writes its own record from its own settings, one enclosure for each TV (they may differ):
@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -30,9 +31,11 @@ from aquarium.service.world import tank_shell as TS
 from aquarium.tools import tank_shell_motion as M
 
 C = np.array([[0, 0, -1], [1, 0, 0], [0, 1, 0]], float)        # the world's frame -> Unreal's (docs/AQUARIUM.md); the shell's frame is the world's, moved
-PLAIN, GLOWS, GRAINS, STANDIN = 0.0, 1.0, 2.0, 3.0               # tank_shell_solid.hlsl
+PLAIN, GLOWS, GRAINS, STANDIN, STONE = 0.0, 1.0, 2.0, 3.0, 4.0               # tank_shell_solid.hlsl
 GAIN = 4.0                                                       # the lamps' light functions are carried at a quarter
-CANDELA = math.pi * M.CARD                                       # a lamp of power 1: a white card a metre below reads CARD
+BRIGHT = 0.62                                                    # measured on the first stills (24 Dec): the engine's own bounced light comes on top, and gave 1.75 times the processor's picture
+CANDELA = math.pi * M.CARD * BRIGHT                              # a lamp of power 1: with the bounce, a white card a metre below reads CARD
+PIECE = 0.45                                                     # m: a longer lamp is several lights, for the engine casts a light's shadow from its middle
 FILL = 0.5                                                       # how much of the light with no direction the shell's own pieces are given; Lumen brings the rest
 THICK = 0.02                                                     # m, of a wall: never seen
 
@@ -61,13 +64,26 @@ def camera(pane: dict) -> dict:
             "sensor": [36.0, 36.0 * h / w], "focal": 36.0 * d / w, "shift": [float((r + l) / w), float((t + b) / h)]}
 
 
+# river stones to dress the shell's own picture with (nobody's layout): middle (x, height over the bed, z), half sizes, turn, colour
+STONES = [((-0.40, 0.10, -0.40), (0.20, 0.17, 0.13), 0.3, (0.30, 0.29, 0.27)), ((-0.17, 0.055, -0.34), (0.12, 0.09, 0.09), -0.5, (0.36, 0.33, 0.28)), ((-0.60, 0.05, -0.30), (0.09, 0.075, 0.08), 0.8, (0.26, 0.27, 0.27)),
+          ((-0.30, 0.03, -0.20), (0.07, 0.045, 0.05), 0.2, (0.40, 0.36, 0.30)), ((-0.02, 0.022, -0.24), (0.045, 0.032, 0.035), 1.1, (0.30, 0.30, 0.30)), ((0.50, 0.075, -0.42), (0.14, 0.12, 0.10), -0.2, (0.33, 0.30, 0.26)),
+          ((0.33, 0.03, -0.36), (0.065, 0.05, 0.05), 0.9, (0.27, 0.27, 0.26)), ((0.64, 0.03, -0.28), (0.06, 0.045, 0.055), 0.0, (0.38, 0.35, 0.31)), ((0.17, 0.012, -0.17), (0.026, 0.019, 0.022), 0.4, (0.34, 0.31, 0.27)),
+          ((-0.52, 0.014, -0.15), (0.03, 0.022, 0.024), 0.7, (0.31, 0.30, 0.29)), ((0.45, 0.012, -0.20), (0.028, 0.019, 0.024), -0.7, (0.29, 0.29, 0.28)), ((0.12, 0.02, -0.50), (0.05, 0.035, 0.04), 0.5, (0.33, 0.31, 0.28))]
+
+# the same with air above: middle (x, height over the water, z)
+BANK = [((-0.52, -0.13, -0.70), (0.34, 0.22, 0.15), 0.15, (0.20, 0.17, 0.12)), ((-0.12, -0.15, -0.72), (0.26, 0.20, 0.13), -0.2, (0.24, 0.21, 0.16)), ((0.60, -0.12, -0.70), (0.32, 0.20, 0.15), 0.1, (0.21, 0.18, 0.13)),
+        ((-0.66, -0.06, -0.50), (0.13, 0.10, 0.10), 0.6, (0.30, 0.29, 0.27)), ((0.30, -0.02, -0.56), (0.10, 0.075, 0.08), -0.4, (0.33, 0.30, 0.26)), ((0.74, -0.03, -0.50), (0.09, 0.07, 0.08), 0.3, (0.28, 0.28, 0.27)),
+        ((-0.28, -0.012, -0.34), (0.30, 0.042, 0.046), 0.12, (0.17, 0.115, 0.07)), ((-0.02, -0.23, -0.22), (0.10, 0.055, 0.07), 0.4, (0.32, 0.30, 0.26)), ((0.18, -0.25, -0.30), (0.055, 0.035, 0.045), -0.5, (0.27, 0.27, 0.26)),
+        ((-0.40, -0.25, -0.20), (0.06, 0.035, 0.045), 0.9, (0.30, 0.28, 0.24)), ((0.62, -0.24, -0.26), (0.08, 0.05, 0.06), 0.2, (0.29, 0.28, 0.26))]
+
+
 class Parts:
     """One enclosure's pieces in the shell's frame, as drawn, turned into Unreal's rows on the way out."""
 
-    def __init__(self, s: TS.Shell, pane: dict):
+    def __init__(self, s: TS.Shell, pane: dict, dress=False):
         self.s, self.pane, self.origin = s, pane, TS.place(pane)
-        self.solids, self.mirrors, self.boxes, self.balls = [], [], [], []
-        self._shell()
+        self.solids, self.mirrors, self.boxes, self.balls, self.tubes = [], [], [], [], []
+        self._shell(dress)
 
     def _row(self, centre, axes, size):
         """Place (cm), turn, size: the engine's cube, ball and plane are a metre across, so a size in metres is the scale."""
@@ -88,7 +104,7 @@ class Parts:
         """A plane by its middle, the two directions it spans and its size along each; and its own number for its material."""
         return self._row(centre, (across, along), (size[0], size[1], 1.0)) + [float(v) for v in number]
 
-    def _shell(self):
+    def _shell(self, dress):
         s = self.s
         W, D, w, top = s.width / 2, s.depth, s.level, s.wall_top
         Dk = D / TS.K                                               # the back wall under the water, as drawn
@@ -98,9 +114,10 @@ class Parts:
         # the back wall: under the water, and (where there is air) above it
         if s.back != "none":
             c, k = paint[s.back]
-            self.box([-W - THICK, -0.05, -Dk - THICK], [W + THICK, w - line, -Dk], c, k)
-            self.box([-W - THICK, w - line, -Dk - THICK], [W + THICK, w, -Dk], dim(c))
+            over = 0.02                                             # a full tank's wall goes on a little, for the ripples' crests to climb
+            self.box([-W - THICK, -0.05, -Dk - THICK], [W + THICK, w - line if s.air else w + over, -Dk], c, k)
             if s.air:
+                self.box([-W - THICK, w - line, -Dk - THICK], [W + THICK, w, -Dk], dim(c))
                 self.box([-W - THICK, w, -D - THICK], [W + THICK, w + line, -D], dim(c))
                 self.box([-W - THICK, w + line, -D - THICK], [W + THICK, top, -D], c, k)
         # the end walls: a mirror each where they are glass, and a thin dark line along the water
@@ -108,10 +125,8 @@ class Parts:
             x = lambda a, b: sorted((side * (W + a), side * (W + b)))                 # noqa: E731, B023
             if kind == "glass":
                 self.mirrors.append(self.plane([side * W, w / 2, -Dk / 2], [0, 0, 1], [0, 1, 0], (Dk, w), 0))
-                a, b = x(-0.001, 0.0)
-                self.box([a, w - 0.003, -Dk], [b, w, 0], (0.03,) * 3)
                 a, b = x(-s.seam[0], 0.0)                           # the silicone in the back corner
-                self.box([a, 0, -Dk], [b, w, -Dk + s.seam[0] / 2], (0.92 * s.seam[1], s.seam[1], 1.04 * s.seam[1]))
+                self.box([a, 0, -Dk], [b, w if s.air else w + 0.02, -Dk + s.seam[0] / 2], (0.92 * s.seam[1], s.seam[1], 1.04 * s.seam[1]))
             elif kind != "none":
                 c, k = paint[kind]
                 a, b = x(0.0, THICK)
@@ -125,11 +140,13 @@ class Parts:
         L, T = math.hypot(Dk, s1 - s0), 0.10
         n, u = np.array([0, Dk, s1 - s0]) / L, np.array([0, s1 - s0, -Dk]) / L
         centre = np.array([0, (s0 + s1) / 2, -Dk / 2 - 5e-4]) - n * T / 2
-        self.solids.append(self._row(centre, (-u, [1, 0, 0]), (L, 2 * W + THICK, T)) + ([0.54, 0.52, 0.48, GRAINS] if max(s0, s1) > 0 else [0.30, 0.30, 0.30, PLAIN]))
+        self.solids.append(self._row(centre, (-u, [1, 0, 0]), (L, 2 * W + THICK, T)) + ([*s.sand, GRAINS] if max(s0, s1) > 0 else [0.30, 0.30, 0.30, PLAIN]))
         # the water's surface: from below a mirror, drawn squashed with the rest; from above (the eye over the water) a half mirror, drawn where it is
         eye = np.asarray(self.pane["eye"], float) - self.origin
-        if eye[1] < w:
-            self.mirrors.append(self.plane([0, w, -Dk / 2], [0, 0, 1], [1, 0, 0], (Dk, 2 * W), 1))
+        if eye[1] < w:                                              # in a full tank the plane leans down to the back, under every trough: the shader finds the water over it
+            dip = 0.0 if s.air else TS.DIP
+            L = math.hypot(Dk, dip)
+            self.mirrors.append(self.plane([0, w - dip / 2, -Dk / 2], [0, dip / L, Dk / L], [1, 0, 0], (L, 2 * W), 1))
         else:
             self.mirrors.append(self.plane([0, w, -D / 2], [0, 0, 1], [1, 0, 0], (D, 2 * W), 2))
         # just inside the front glass: the waterline's strip, and the sheets of water and of haze
@@ -138,7 +155,18 @@ class Parts:
         self.sheet = self.plane([0, w / 2, -1.2e-3], [1, 0, 0], [0, 1, 0], (2 * W, w))
         self.haze = self.plane([0, w / 2, -9e-4], [1, 0, 0], [0, 1, 0], (2 * W, w))
         # grey stand-ins for a still of the shell alone, at their TRUE places: their material squashes them, as a view's does its things
-        for kind, c, r, a in M.standins(s):
+        for c, r, turn, colour in STONES if dress and not s.air else ():
+            self.balls.append(self._row([c[0], TS.bed(s, c[2]) + c[1], c[2]], ([math.sin(turn), 0, -math.cos(turn)], [math.cos(turn), 0, math.sin(turn)]), (2 * r[2], 2 * r[0], 2 * r[1])) + [*colour, STONE])
+        if dress and not s.air:                                     # the filter's pipe in a back corner, coming down through the water
+            x, z = 0.80 * W * s.flow, -D + 0.05
+            self.tubes.append(self._row([x, (w + 0.27) / 2 - 1e-3, z], ([0, 0, -1], [1, 0, 0]), (0.022, 0.022, w - 0.27)) + [0.025, 0.028, 0.030, STANDIN])
+            self.tubes.append(self._row([x, 0.265, z], ([0, 0, -1], [1, 0, 0]), (0.034, 0.034, 0.09)) + [0.018, 0.020, 0.022, STANDIN])
+        if dress and s.air:                                         # a bank of stones at the back, a log and an upright branch through the waterline
+            for c, r, turn, colour in BANK:
+                self.balls.append(self._row([c[0], w + c[1], c[2]], ([math.sin(turn), 0, -math.cos(turn)], [math.cos(turn), 0, math.sin(turn)]), (2 * r[2], 2 * r[0], 2 * r[1])) + [*colour, STONE])
+            for lo, hi in ((0.03, w - 1e-4), (w, 0.80)):            # in two, so that the break at the water shows
+                self.tubes.append(self._row([0.50, (lo + hi) / 2, -0.45], ([0, 0, -1], [1, 0, 0]), (0.045, 0.045, hi - lo)) + [0.115, 0.080, 0.050, STANDIN])
+        for kind, c, r, a in M.standins(s) if not dress else ():
             c, r = np.array(c, float), np.array(r, float)
             if kind == "ball":
                 self.balls.append(self._row(c, ([0, 0, -1], [1, 0, 0]), (2 * r[2], 2 * r[0], 2 * r[1])) + [a, a, a, STANDIN])
@@ -179,9 +207,15 @@ class Parts:
             under = np.array([at[0], s.level + TS.N_WATER * lamp.above, at[2] / TS.K])
             ways = [(1, "under water", under, 1.0), (2, "off the front glass", under * [1, 1, -1], M.FRONT)] + ([(0, "in the air", at, 1.0)] if s.air else [])
             for which, name, p, share in ways:
-                out.append({"label": f"lamp {j} {name}", "which": [j, which, 0, 0], "loc": [round(float(v) * 100, 3) for v in C @ (self.origin + p)], "rot": [-90.0, 0.0, 0.0],
-                            "width": round(max(along, 0.01) * 100, 2), "height": round(max(across, 0.01) * 100 / (TS.K if which else 1.0), 2),
-                            "candela": round(CANDELA * lamp.power * GAIN * share, 4), "colour": list(map(float, lamp.colour)), "shadows": which != 2,
+                n = max(1, round(along / PIECE)) if which != 2 else 1    # the light off the glass casts no shadow: one will do
+                dxs = [along * ((i + 0.5) / n - 0.5) for i in range(n)]
+                if which == 1 and n > 1:                              # a bar goes on in the mirror of each end pane, or the corners would be dark: its nearest piece, over there
+                    dxs += [side * s.width - 2 * at[0] - (dxs[-1] if side > 0 else dxs[0]) for side, end in ((-1, s.ends[0]), (1, s.ends[1])) if end == "glass"]
+                for i, dx in enumerate(dxs):
+                    out.append({"label": f"lamp {j} {name}" + (f" {i}" if n > 1 else ""), "which": [j, which, round(dx, 5), round(along / 2 / n, 5)],
+                            "loc": [round(float(v) * 100, 3) for v in C @ (self.origin + p + [dx, 0, 0])], "rot": [-90.0, 0.0, 0.0],
+                            "width": round(max(along / n, 0.01) * 100, 2), "height": round(max(across, 0.01) * 100 / (TS.K if which else 1.0), 2),
+                            "candela": round(CANDELA * lamp.power * GAIN * share / n, 4), "colour": list(map(float, lamp.colour)), "shadows": which != 2 and i < n,
                             "radius": round(100 * (2.5 + TS.N_WATER * lamp.above), 1)})
         return out
 
@@ -191,16 +225,16 @@ class Parts:
         return [round(float(v), 3) for v in (o[0], o[2] + self.s.level * 100, o[1], self.s.width / 2 * 100 + 5.0)]
 
 
-def record(name: str, folder: str, shells: dict, panes: dict | None = None) -> dict:
+def record(name: str, folder: str, shells: dict, panes: dict | None = None, dress=False) -> dict:
     """The whole record of a view's shells: ``shells`` is {TV: Shell}. The panes are every tank view's own (tank_shell.panes)."""
     panes = panes or TS.panes()
-    out = {"name": name, "folder": folder, "k": TS.K, "n": TS.N_WATER, "gain": GAIN, "card": M.CARD, "glow": M.GLOW, "room": M.ROOM, "soft": M.SOFT, "fill": FILL, "end": list(TS.END_TINT),
+    out = {"name": name, "folder": folder, "k": TS.K, "n": TS.N_WATER, "gain": GAIN, "card": M.CARD, "glow": M.GLOW, "room": M.ROOM, "soft": M.SOFT, "fill": FILL, "end": list(TS.END_TINT), "dip": TS.DIP,
            **TS.Ripple(next(iter(shells.values()))).numbers(), "screens": {}, "cameras": {}, "stands_in": {}}
     for sc, s in shells.items():
         s = TS.fit(s, panes[sc])
-        e = Parts(s, panes[sc])
+        e = Parts(s, panes[sc], dress)
         out["screens"][sc] = {"params": e.params(), "solids": e.solids, "mirrors": e.mirrors, "line": e.line, "sheet": e.sheet, "haze": e.haze, "lights": e.lights(),
-                              "boxes": e.boxes, "balls": e.balls, "squash": e.squash(), "origin": [round(float(v), 5) for v in e.origin]}
+                              "boxes": e.boxes, "balls": e.balls, "tubes": e.tubes, "squash": e.squash(), "origin": [round(float(v), 5) for v in e.origin]}
     for sc, p in panes.items():
         out["cameras"][sc] = camera(p)
         if sc not in shells:                                        # a screen that stands in for a TV looks into that TV's enclosure
@@ -214,17 +248,17 @@ def where(name: str) -> Path:
     from aquarium.tools.common import workspace
     d = workspace() / "assets" / ("tank-shell" if name.startswith("tank-shell") else name)
     d.mkdir(parents=True, exist_ok=True)
-    return d / (f"{name}.json" if name.startswith("tank-shell") else "tank_shell.json")
+    return d / (name.replace("-", "_") + ".json" if name.startswith("tank-shell-") else "tank_shell.json")        # never <view>.json: the import spec's name
 
 
-def write(name: str, folder: str, shells: dict, panes: dict | None = None) -> Path:
+def write(name: str, folder: str, shells: dict, panes: dict | None = None, dress=False) -> Path:
     path = where(name)
-    path.write_text(json.dumps(record(name, folder, shells, panes), indent=1))
+    path.write_text(json.dumps(record(name, folder, shells, panes, dress), indent=1))
     return path
 
 
 def counts(rec: dict) -> str:
-    return "; ".join(f"{sc}: {len(e['solids'])} cubes, {len(e['mirrors'])} mirrors, 1 line, 2 sheets, {len(e['lights'])} lights, {len(e['boxes']) + len(e['balls'])} stand-ins"
+    return "; ".join(f"{sc}: {len(e['solids'])} cubes, {len(e['mirrors'])} mirrors, 1 line, 2 sheets, {len(e['lights'])} lights, {len(e['boxes']) + len(e['balls']) + len(e['tubes'])} stand-ins"
                      for sc, e in rec["screens"].items())
 
 
@@ -296,10 +330,14 @@ def check(rec: dict, shells: dict, panes: dict, path: Path, size=(960, 540)) -> 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--which", default="tank", choices=("tank", "terrarium"))
+    ap.add_argument("--dress", action="store_true", help="river stones and a filter's pipe in place of the grey solids: written as <the record>_dressed")
+    ap.add_argument("--swap", action="store_true", help="each TV gets the other's tank: written as <the record>-swapped")
     ap.add_argument("--check", action="store_true", help="also draw the rows over the processor's picture")
     a = ap.parse_args()
     shells, panes = M.tanks(a.which)
-    path = write("tank-shell" if a.which == "tank" else "tank-shell-terrarium", "TankShell", shells, panes)
+    if a.swap:                                                      # only which end the filter is at stays with the TV
+        shells = {sc: replace(o, flow=s.flow) for (sc, s), o in zip(shells.items(), list(shells.values())[::-1])}
+    path = write(("tank-shell" if a.which == "tank" else "tank-shell-terrarium") + ("-swapped" if a.swap else "") + ("-dressed" if a.dress else ""), "TankShell", shells, panes, a.dress)
     rec = json.loads(path.read_text())
     print(path)
     print(counts(rec))

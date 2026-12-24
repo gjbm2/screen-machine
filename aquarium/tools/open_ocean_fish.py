@@ -27,7 +27,8 @@ WAVE = 1.0
 MOVE = {"OF_PIVOT": PIVOT, "OF_BEND": BEND, "OF_A0": A[0], "OF_A1": A[1], "OF_A2": A[2], "OF_WAVE": WAVE}
 
 # The skin. CURVE: how much the mirror follows the body's roundness (0 a flat sheet); TILT: how differently two fish hold themselves
-SKIN = {"OF_CURVE": 0.80, "OF_TILT": 0.24, "OF_SILVER": 0.92, "OF_EDGE": 0.60, "OF_BACK": (0.030, 0.085, 0.105), "OF_BELLY": (0.55, 0.62, 0.62)}
+SKIN = {"OF_CURVE": 0.30, "OF_TILT": 0.24, "OF_SILVER": 0.92, "OF_EDGE": 0.60, "OF_BACK": (0.030, 0.085, 0.105), "OF_BELLY": (0.55, 0.62, 0.62),
+        "OF_SHARE": 0.42, "OF_RIPPLE": 0.35, "OF_DARK": 0.6}      # in a scene's own water: how much a flank gives back of what is not the water's own glow; how much the moving light plays on it; how much of its light from the sides the school keeps off it
 
 
 def _unit(v):
@@ -213,7 +214,7 @@ class Sea:
         from aquarium.tools import open_water as W
         from aquarium.tools.shader_run import compiled
         aq, w = W._aq(), W.block(scene)
-        text = aq.Water(None, w).code("open_ocean_fish_pixel", "open_ocean_fish_water", "open_ocean_fish_skin", **MOVE, **SKIN)
+        text = aq.Water(None, w).code("open_ocean_fish_pixel", "open_ocean_fish_water", "open_ocean_fish_skin", **MOVE, **SKIN, OF_NET="1.0")      # still, even light: the waves' maps are the plug-in's
         text = text.replace("ow.tint(path))", "ow.tint(path) * exp(-Fog * path) + ow.veil(d) * (1 - exp(-Fog * path)))")
         text = text.replace("return dot(c, float3(0.2126, 0.7152, 0.0722)).xxx;", "return float3(dot(c, float3(0.2126, 0.7152, 0.0722)));")      # C++ has no .xxx of a number
         self._f = compiled(text, {"WP": 3, "Cam": 3, "Fwd": 3, "Near": 1, "UpW": 3, "SideW": 3, "U0": 2, "U1": 2, "More": 2, "Sun": 4, "Sky": 4, "Clock": 1, "Fog": 1}, {})

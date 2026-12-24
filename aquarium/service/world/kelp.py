@@ -25,7 +25,8 @@ in turns; amp its strength, 0 a glide .. 1 the full drawn swing; bend the spine'
 fins' stroke in turns; pamp their effort 0..1 (0: held still); k[0], k[1] the left and the right fin's push forward and k[2] both fins'
 push upward, each -1..1 (a fish that turns on the spot has k[0] = -k[1]). No species has numbers beyond the record ("extra").
 The state message's SURGE is the first swell train and the tide: direction x, z; half travel at the surface (m); wavenumber; angular
-frequency; phase now (the water's displacement along the direction at the origin is -half travel * sin(phase)); tide x, z (m/s).
+frequency; phase, which stands still (what is at rest at x is carried by half travel * cos(k . x - frequency * time + phase) along the
+direction: `World.surge`); tide x, z (m/s).
 """
 from __future__ import annotations
 
@@ -141,13 +142,23 @@ def _round(a, wgt, s, dx, dz, vx, vz, odd):
 
 
 @njit(cache=True)
-def _wants(dt, X, fwd, xi, flow, disp, L, girth, mass, rank, kind, spot, go, slack, apart, look, keep, clear, holds, sits, hang, alarm, flee, pace, fastest,
-           ledge, bed, top, balls, cols, sway, table, stem, box, want, bump, gap):
+def _near(room, off):
+    """How far a thing's push reaches (metres from it) on an animal whose own place is `off` metres from it: not as far as that place, or it
+    could never settle there but would be driven round and round it."""
+    return min(room, max(.8 * off, .06))
+
+
+@njit(cache=True)
+def _wants(dt, X, fwd, xi, flow, disp, slow, L, girth, mass, rank, kind, spot, go, slack, apart, look, keep, clear, holds, sits, hang, alarm, flee, pace, fastest,
+           ledge, bed, top, balls, cols, sway, table, stem, box, want, stay, bump, gap):
     """What every animal wants of the water just now (`want`, m/s through the water), from where it would like to be and what is round it.
     Also: `hang` (it is where it likes to be, and wants to go nowhere), `alarm` (0 calm .. 1 frightened), `bump` (another skin pressed
-    against its own: an acceleration, for the bodies' step), `gap` (metres to the nearest other skin)."""
+    against its own: an acceleration, for the bodies' step), `gap` (metres to the nearest other skin), `stay` (it keeps its place and heading).
+    An animal with a place holds it against the rock and the plants it sees, not against the water: what the tide and the eddies would take
+    from it (`slow`) it rows back."""
     n = X.shape[0]
     norm = math.sqrt(1 + ledge[3] * ledge[3])
+    at = np.empty(3)
     hi, ti, hj, tj, vec, a, v, p = np.empty(3), np.empty(3), np.empty(3), np.empty(3), np.empty(3), np.empty(3), np.empty(3), np.empty(3)
     calm = math.exp(-dt / 1.0)
     for i in range(n):
@@ -159,7 +170,8 @@ def _wants(dt, X, fwd, xi, flow, disp, L, girth, mass, rank, kind, spot, go, sla
         # towards its place (which rides the swell with the water it is in)
         dist = 0.0
         for c in range(3):
-            v[c] = spot[i, c] + (disp[i, c] if holds[i] else 0.0) - X[i, c]
+            at[c] = spot[i, c] + (disp[i, c] if holds[i] else 0.0)
+            v[c] = at[c] - X[i, c]
             dist += v[c] * v[c]
             a[c] = 0.0
         dist = math.sqrt(dist)
@@ -210,7 +222,7 @@ def _wants(dt, X, fwd, xi, flow, disp, L, girth, mass, rank, kind, spot, go, sla
             if g < press:
                 share = 2 * mass[j] / (mass[i] + mass[j])
                 closing = min(((xi[i, 0] - xi[j, 0]) * vec[0] + (xi[i, 1] - xi[j, 1]) * vec[1] + (xi[i, 2] - xi[j, 2]) * vec[2]) / d, 0.0)
-                f = share * (KB.STIFF * KB.STIFF * (press - g) - 2 * KB.STIFF * closing)
+                f = share * (KB.SKIN * KB.SKIN * (press - g) - 2 * KB.SKIN * closing)
                 for c in range(3):
                     bump[i, c] += vec[c] / d * f
         # the set, felt where it is and where its snout will be in a moment
@@ -229,12 +241,13 @@ def _wants(dt, X, fwd, xi, flow, disp, L, girth, mass, rank, kind, spot, go, sla
             a[0] += wgt * (s * s + s)
             s = _clip(1 - (box[1] - p[0]) / turn, 0.0, 1.5)
             a[0] -= wgt * (s * s + s)
-            room = .3 + .6 * L[i]
+            room = _near(.3 + .6 * L[i], top - hw - .05 - at[1])               # what it chose to be near does not press on it there
             s = _clip(1 - (top - hw - .05 - p[1]) / room, 0.0, 1.5)            # the surface
             a[1] -= wgt * (s * s + s)
             room = .25 + .5 * L[i]
-            fy = ledge[0] - ledge[1] * p[2] if p[0] > ledge[2] + ledge[3] * p[2] else bed
-            s = _clip(1 - (p[1] - hw - fy - clear[i]) / room, 0.0, 1.5)        # the rock under it
+            fy = KB._floor(p[0], p[2], ledge, bed)
+            under = _near(room, at[1] - hw - KB._floor(at[0], at[2], ledge, bed) - clear[i])
+            s = _clip(1 - (p[1] - hw - fy - clear[i]) / under, 0.0, 1.5)        # the rock under it
             a[1] += wgt * (s * s + s)
             if p[1] - hw < ledge[0] - ledge[1] * p[2] + .2:                      # the ledge's face, for one that is below its top
                 out = (ledge[2] + ledge[3] * p[2] - p[0]) / norm - hw
@@ -250,7 +263,10 @@ def _wants(dt, X, fwd, xi, flow, disp, L, girth, mass, rank, kind, spot, go, sla
                     d = math.sqrt(dx * dx + dy * dy + dz * dz)
                     off = d - balls[j, 3] - hw
                     if off < room:
-                        s = _clip(1 - off / room, 0.0, 1.5)
+                        wide = room
+                        if holds[i]:
+                            wide = _near(room, math.sqrt((at[0] - balls[j, 0]) ** 2 + (at[1] - balls[j, 1]) ** 2 + (at[2] - balls[j, 2]) ** 2) - balls[j, 3] - hw)
+                        s = _clip(1 - off / wide, 0.0, 1.5)
                         s = s * s + s
                         _round(a, wgt, s, dx, dz, v[0], v[2], odd)
                         a[1] += wgt * s * .7 * dy / max(d, 1e-6)
@@ -266,15 +282,26 @@ def _wants(dt, X, fwd, xi, flow, disp, L, girth, mass, rank, kind, spot, go, sla
                 dx, dz = p[0] - ax, p[2] - az
                 off = math.sqrt(dx * dx + dz * dz) - r - hw
                 if off < room:
-                    s = _clip(1 - off / room, 0.0, 1.5)
+                    wide = room
+                    if holds[i]:
+                        ax, az = KB._axis(j, at[1], cols, sway, table)
+                        wide = _near(room, math.sqrt((at[0] - ax) ** 2 + (at[2] - az) ** 2) - r - hw)
+                    s = _clip(1 - off / wide, 0.0, 1.5)
                     _round(a, wgt, s * s + s, dx, dz, v[0], v[2], odd)
         size = math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2])
-        if hang[i] and size < .08 * pace[i]:
-            want[i, 0], want[i, 1], want[i, 2] = 0.0, 0.0, 0.0
+        stay[i] = hang[i] and size < .35 * pace[i]
+        if stay[i]:
+            if sits[i]:
+                want[i, 0], want[i, 1], want[i, 2] = 0.0, 0.0, 0.0
+            else:
+                for c in range(3):
+                    want[i, c] = a[c] - slow[i, c]
             continue
         press = size / max(pace[i], 1e-6)
         w0, w1, w2 = v[0] / (1 + press) + a[0], v[1] / (1 + press) + a[1], v[2] / (1 + press) + a[2]
         most = fastest[i] if alarm[i] > .3 else 1.3 * max(go[i], pace[i])
+        if holds[i]:
+            w0, w1, w2 = w0 - slow[i, 0], w1 - slow[i, 1], w2 - slow[i, 2]
         size = math.sqrt(w0 * w0 + w1 * w1 + w2 * w2)
         if size > most:
             w0, w1, w2 = w0 * most / size, w1 * most / size, w2 * most / size
@@ -327,6 +354,7 @@ class World:
         self.pace = per(lambda r: r["habit"].get("go_bl", 0.0)) * self.L          # its easy pace to a place (lanes: set leg by leg)
         self.next_move, self.next_pick, self.pick_until = np.zeros(n), np.zeros(n), np.full(n, -1.0)
         self.hang, self.alarm = np.zeros(n, bool), np.zeros(n)
+        self.coast, self.gait_until = np.zeros(n, bool), np.zeros(n)               # on a way of some length: a few beats, then a glide
         self.want_gap = np.full(n, 9.0)
         self.history, self.on = [], {}
         self.teleported = np.ones(n, bool)
@@ -353,6 +381,17 @@ class World:
     def floor(self, x, z):
         lg = self.geo["ledge"]
         return np.where(np.asarray(x) > lg[2] + lg[3] * np.asarray(z), lg[0] - lg[1] * np.asarray(z), self.geo["bed"])
+
+    def _off_boulders(self) -> None:
+        """A place that a drifting shoal or a dart has brought into a boulder or against it moves out over its side: no fish means to be in a rock."""
+        b, i = self.geo["balls"], np.flatnonzero(self.holds & ~self.sits)
+        way = self.spot[i, None, :] - b[None, :, :3]
+        d = np.linalg.norm(way, axis=2)
+        room = b[None, :, 3] + self.girth[i, None] + .5 * self.L[i, None] + .04
+        n, c = np.nonzero(d < room)
+        if len(n):
+            out = way[n, c] / np.maximum(d[n, c], 1e-6)[:, None] + [0, .3, 0]
+            self.spot[i[n]] = b[c, :3] + out / np.linalg.norm(out, axis=1)[:, None] * room[n, c][:, None]
 
     def _free(self, p, hw) -> bool:
         """Is this a place a body could be: in the water, off the glass, over the rock, outside every boulder?"""
@@ -413,7 +452,7 @@ class World:
     def _begin_posts(self, k, r):
         h, who = r["habit"], self.who[k]
         cols = self.geo["cols"]
-        ok = np.arange(len(cols)) if h["plants"] == "any" else np.arange(self.geo["tall"]) if h["plants"] == "tall" else np.arange(self.geo["tall"], len(cols))
+        ok = np.flatnonzero(-cols[:, 1] <= h["plants_m"])                          # the plants round which this stock lives
         st = {"plants": ok, "plant": self.rng.choice(ok, len(who))}
         self.state[k] = st
         for j, i in enumerate(who):
@@ -421,8 +460,9 @@ class World:
 
     def _new_post(self, k, r, i, plant):
         h = r["habit"]
+        high = h["height_tall"] if plant < self.geo["tall"] else h["height"]
         for _ in range(12):
-            p = self._post(plant, self.rng.uniform(*h["height"]), self.rng.uniform(0, 2 * np.pi), self.rng.uniform(*h["off"]), self.girth[i])
+            p = self._post(plant, self.rng.uniform(*high), self.rng.uniform(0, 2 * np.pi), self.rng.uniform(*h["off"]), self.girth[i])
             if self._free(p, self.girth[i]):
                 return p
         return self.base[i] if self.base[i].any() else self._post(plant, .7, np.pi, h["off"][1], self.girth[i])
@@ -548,6 +588,9 @@ class World:
     def _begin_lanes(self, k, r):
         h, who = r["habit"], self.who[k]
         lanes = np.array(h["lanes"], float)
+        for i in range(len(lanes)):                                              # a place in the rock is no place: the water over it that its belly is easy in
+            low = KB._floor(lanes[i, 0], lanes[i, 2], self.geo["ledge"], self.geo["bed"]) + self.clear[who].max() + self.girth[who].max() + .15
+            lanes[i, 1] = min(max(lanes[i, 1], low), self.geo["top"] - .4)
         far = np.flatnonzero(lanes[:, 4] == 0)
         st = {"lanes": lanes, "to": self.rng.choice(far, len(who)), "state": np.zeros(len(who), int), "until": np.zeros(len(who)),
               "burst": np.zeros(len(who)), "gliding": np.zeros(len(who), bool), "leg": self.rng.uniform(*h["go"], len(who))}
@@ -560,26 +603,36 @@ class World:
             self.next_move[who] = self.rng.uniform(*r["urges"]["breathe"]["gap_s"], len(who)) * self.rng.uniform(.3, 1, len(who))
 
     def _next_lane(self, k, r, j, i, house=None):
-        """Where it goes next: one of the places far enough and near enough, and not behind it; `house` True: one by the house."""
+        """Where it goes next: one of the places far enough and near enough, with open water on the way, sooner one ahead of it than one behind;
+        `house` True: one by the house."""
         st, h = self.state[k], r["habit"]
         lanes, X = st["lanes"], self.bodies.X[i]
         way = lanes[:, :3] - X
         d = np.linalg.norm(way, axis=1)
         f = self.bodies.fwd[i]
         ang = np.degrees(np.arccos(np.clip((way[:, [0, 2]] @ f[[0, 2]]) / np.maximum(np.hypot(way[:, 0], way[:, 2]) * max(np.hypot(f[0], f[2]), 1e-6), 1e-6), -1, 1)))
-        ok = (d >= h["hop_m"][0]) & (d <= h["hop_m"][1]) & (ang <= h["ahead_deg"])
+        ok = (d >= h["hop_m"][0]) & (d <= h["hop_m"][1])
         if house:
             ok = (lanes[:, 4] > 0) & (d >= 3.0)
+        open_ = np.array([self._open(X, p, .5 * self.clear[i] + self.girth[i]) for p in lanes[:, :3]])       # it does not set off into the rock
+        ok &= open_
         if not ok.any():
-            ok = d >= h["hop_m"][0]
-            w = lanes[:, 3] / (1 + ang) ** 2
-        else:
-            w = lanes[:, 3].copy()
+            ok = (d >= h["hop_m"][0]) & open_ if ((d >= h["hop_m"][0]) & open_).any() else d >= h["hop_m"][0]
+        w = lanes[:, 3] / (1 + (ang / h["ahead_deg"]) ** 4)
         w = np.where(ok, w, 0.0)
         st["to"][j] = int(self.rng.choice(len(lanes), p=w / w.sum()))
         st["leg"][j] = self.rng.uniform(*h["go"])
         if lanes[st["to"][j], 4] > 0:
             self._did(f"{r['name']}_{'pass' if 'pass' in r['urges'] else 'visit'}", i)
+
+    def _open(self, a, b, room: float) -> bool:
+        """Is there water over the rock, `room` metres of it, all the way from a to b? (The first two metres are let off: it may be low where it is.)"""
+        g, far = self.geo, float(np.linalg.norm(b - a))
+        for f in np.arange(2.0, far, .5) / max(far, 1e-6):
+            p = a + f * (b - a)
+            if p[1] < KB._floor(p[0], p[2], g["ledge"], g["bed"]) + room:
+                return False
+        return True
 
     def _urge_lanes(self, k, r, dt):
         st, who, h = self.state[k], self.who[k], r["habit"]
@@ -644,9 +697,30 @@ class World:
             getattr(self, "_urge_" + r["habit"]["place"])(k, r, dt)
             if "pick" in r["urges"]:
                 self._picks(k, r)
+        self._gaits()
         picking = self.t < self.pick_until
         self.spot[:] = self.base + self.dart * picking[:, None]
+        self._off_boulders()
         self.go[picking] *= 2.0
+
+    def _gaits(self) -> None:
+        """A fish on its way somewhere (the row's `habit.gait`): some beats of the tail above its pace, then it lets itself glide until it is slow
+        or nearly there. A frightened one does not glide."""
+        for k, r in enumerate(self.rows):
+            g = r["habit"].get("gait")
+            if not g:
+                continue
+            for i in self.who[k]:                                                  # half a dozen animals
+                way = np.linalg.norm(self.base[i] - self.bodies.X[i])
+                if self.hang[i] or self.alarm[i] > .3 or way < 2.0 * self.L[i]:
+                    self.coast[i], self.gait_until[i] = False, 0.0
+                    continue
+                if self.t >= self.gait_until[i]:
+                    beating = self.coast[i] or self.gait_until[i] == 0.0           # it sets off with its tail
+                    self.coast[i] = not beating
+                    hz = r["swim"]["cruise_bl"] / r["swim"]["stride"]
+                    self.gait_until[i] = self.t + (self.rng.integers(g["beats"][0], g["beats"][1] + 1) / hz if beating else self.rng.uniform(*g["glide_s"]))
+                self.go[i] *= g["glide"] if self.coast[i] else g["burst"]
 
     # ------------------------------------------------------------------------------------------------ the interface
 
@@ -657,12 +731,13 @@ class World:
         if self.tick % URGE == 1:
             self._urges(URGE * DT)
         if self.tick % THINK == 1:
-            _wants(THINK * DT, b.X, b.fwd, b.xi, b.vel, b.disp, self.L, self.girth, b.mass, self.rank, self.kind, self.spot, self.go, self.slack, self.apart,
+            _wants(THINK * DT, b.X, b.fwd, b.xi, b.vel, b.disp, b.slow, self.L, self.girth, b.mass, self.rank, self.kind, self.spot, self.go, self.slack, self.apart,
                    self.look, self.keep, self.clear, self.holds, self.sits, self.hang, self.alarm, self.flee, self.cruise, self.fastest,
-                   g["ledge"], g["bed"], g["top"], g["balls"], g["cols"], b.sway, g["table"], g["stem"], self.box, b.want, b.bump, self.want_gap)
+                   g["ledge"], g["bed"], g["top"], g["balls"], g["cols"], b.sway, g["table"], g["stem"], self.box, b.want, b.stay, b.bump, self.want_gap)
             b.urgent[:] = self.alarm
             b.face[:] = self.face
             b.still[:] = self.sits & self.hang
+            b.coast[:] = self.coast
         b.step(DT, self.t + self.sea0)
 
     def step(self) -> None:
@@ -696,23 +771,16 @@ class World:
     def set_night(self, level: float) -> None:
         self.night = float(np.clip(level, 0, 1))
 
-    def swell(self) -> dict:
-        """The scene-wide numbers a plant's material needs: how far the swell has carried the water at the surface over the origin (m, along
-        x and z), now and a tick ago, how fast it moves (m/s), and the tide (m/s). kelp_body._water is the rule anywhere else."""
-        b = self.bodies
-        p = np.array([[0.0, b.top, 0.0]])
-        out = {}
-        for name, t in (("now", self.t + self.sea0), ("before", self.t + self.sea0 - DT)):
-            v, a, d = np.zeros((1, 3)), np.zeros((1, 3)), np.zeros((1, 3))
-            KB._water(p, t, b.wv, b.tb[:0], b.cur * 0, b.bed, b.top, v, a, d)
-            out[name] = {"moved": [round(float(d[0, 0]), 4), round(float(d[0, 2]), 4)], "speed": [round(float(v[0, 0]), 4), round(float(v[0, 2]), 4)]}
-        out["tide"] = [float(b.cur[0]), float(b.cur[1])]
-        return out
-
     def surge(self) -> tuple:
+        """The SURGE block: the first of the scene's two wave trains, as the plug-in takes it. It works out the water's own angle itself,
+        omega * time - phase, and carries what is at rest at x by height * cos(k . x - angle) (SMStateLink.h, SurgePhase): so the phase stands
+        still while the world's time runs. In `kelp_body._water` the same train carries by -height * sin(k . x - omega * t + ph), which is
+        cos(k . x - omega * t + ph + pi / 2). The second train (0.045 m) has no room in the block: it and the eddies are in the scene's file, on
+        the same clock, for a material that wants them."""
         wv, cur = self.bodies.wv[0], self.bodies.cur
         k = math.hypot(wv[2], wv[3])
-        return (wv[2] / k, wv[3] / k, wv[0], k, wv[1], float((wv[4] - wv[1] * (self.t + self.sea0)) % (2 * math.pi)), float(cur[0]), float(cur[1]))
+        phase = (wv[4] + .5 * math.pi - wv[1] * self.sea0) % (2 * math.pi)
+        return (wv[2] / k, wv[3] / k, wv[0], k, wv[1], float(phase), float(cur[0]), float(cur[1]))
 
     def message(self, seq: int, time: float, epoch: int = 1) -> bytes:
         from scipy.spatial.transform import Rotation
@@ -747,7 +815,7 @@ class World:
 
     def report(self) -> dict:
         return {"active": self.n, "on": [f"{self.names[self.kind[i]]}_{do}" for i, do in sorted(self.on.items())], "night": self.night,
-                "events": self.history[-5:], "touched": self.touched(), "swell": self.swell()["now"]}
+                "events": self.history[-5:], "touched": self.touched()}
 
     status = report
 

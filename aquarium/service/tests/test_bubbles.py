@@ -161,7 +161,7 @@ def test_what_is_sent_fits_the_message_and_the_same_seed_gives_the_same_bytes():
     assert len(rows) >= 3 and all(r[3].shape == (256, 4) for r in rows)
 
 
-def _place(slot, k, row, tex, grid, look):
+def _place(slot, k, row, tex, grid, look, eye, px):
     """Where a quad's bubble is, from the page's words: written again in numpy, not taken from the shader."""
     M = 0xffffffff
     def stir(h):
@@ -178,57 +178,82 @@ def _place(slot, k, row, tex, grid, look):
     f = unit(h0)
     age, wide = (b[0] + (d[0] - b[0]) * f) / B.AGE_UNIT, a[3] + (c[3] - a[3]) * f
     r1, r2 = (np.sqrt(-2 * np.log(1 - .985 * unit(q))) for q in h[:2])
-    if unit(h[4]) < .9:                                            # nine in ten stand evenly inside the cloud's edge
+    inside = unit(h[4]) < .9                                       # nine in ten stand evenly inside the cloud's edge
+    if inside:
         r1 = 1.6 * np.sqrt(unit(h[0]))
     t1, t2 = 2 * np.pi * unit(h[2]), 2 * np.pi * unit(h[3])
     g, z = np.array([r1 * np.cos(t1), r1 * np.sin(t1), r2 * np.cos(t2)]), r2 * np.sin(t2)
     waves = [((1.10, .35, -.60), 13, .34, .5, .3), ((-.50, 1.25, .55), 9, .30, -.7, 1.9), ((.75, -.80, 1.20), 7, .24, .6, 4.4),
              ((-1.60, -1.10, .90), 4.6, .13, -1.1, 2.7), ((1.30, -1.70, -1.40), 3.3, .10, 1.3, 5.6)]
-    def gather(g):
+    def gather(g, f=f, age=age):
         return -sum(np.array(v) * a_ * np.sin(np.dot(v, g) + 2 * np.pi * np.floor(n / s) * (slot + f) / n + w * age + p) for v, s, a_, w, p in waves)
+    def core(own, f=f, age=age):
+        w = 2 * np.pi * (slot + f) / n
+        n1, n2, n3, n4 = (np.floor(n / q) for q in (10, 5.3, 3.1, 17))
+        o = 2.4 * own
+        t = np.clip((np.sin(n4 * w + 2.6 * own + 1) + .5 * np.sin(n1 * w + 4 * own) + .1) / 1.0, 0, 1)
+        return np.array([np.sin(n1 * w + o + .4 * age) + .40 * np.sin(n2 * w + 1 + 3 * o) + .10 * np.sin(n3 * w + 2 * o),
+                         np.sin(n1 * w + 1.7 + o - .3 * age) + .40 * np.sin(n2 * w + 2.8 + 2 * o) + .10 * np.sin(n3 * w + 1.3 + o),
+                         .8 * np.sin(n1 * w + 3.9 + 2 * o) + .40 * np.sin(n2 * w + 4.4 + o + .5 * age) + .10 * np.sin(n3 * w + 4)]), t * t * (3 - 2 * t)
     grown, p = (1 - np.exp(-1.6 * age)) * (1 + .3 * min(age, 5)), a[:3] + (c[:3] - a[:3]) * f
     hold = max(b[3] / B.AGE_UNIT, .01)
     up = age - hold * (1 - np.exp(-age / hold))
     rise = lambda r: 25 * (1 - np.exp(-(r / .6) ** 1.5))
-    if k < 4:
-        p[2] += rise(.35 * b[2] / B.RADIUS_UNIT) * up
-        p, big = p + (.5 * g + gather(.5 * g) * look[1] * grown * .8) * wide, wide * (.8 + .7 * unit(h[4]))
-        many = (1 - np.exp(-.7 * look[0] * b[1] / (wide * 6))) * np.exp(-.02 * (rise(b[2] / B.RADIUS_UNIT) * up / wide) ** 2)
-        return np.array([*p, big]), many * np.clip((top - p[2]) / big, 0, 1)
-    mm, many = b[2] / B.RADIUS_UNIT * np.exp(B.SPREAD * z), np.clip(b[1] - (k - 4), 0, 1) * max(b[1] / (quads - 4), 1)
-    g = g + gather(g) * look[1] * grown * (.8 + .4 * unit(h[4]))
+    def lane(line, f):                                             # where a ribbon runs, in spreads
+        h = stir((line * 7919 + row * 262147 + 11) & M)
+        u, t = 1.25 * np.sqrt(unit(h)), 2 * np.pi * unit(stir((h + 1) & M))
+        w = 2 * np.pi * np.floor(n / (9 + 9 * unit(stir((h + 2) & M)))) * (slot + f) / n
+        return np.array([u * np.cos(t) + .35 * np.sin(w + t), u * np.sin(t) + .35 * np.sin(w + 2 * t), 0])
+    if k < 24:                                                     # half a slot of a haze ribbon: the middle of its two ends, each a point of one line of the water
+        line, ends, i, j2 = k % 12, [], (slot - 1) % n, (slot + 2) % n
+        before = tex[2 * i][:3] if tex[2 * i + 1][1] > 0 else 2 * a[:3] - c[:3]
+        after = tex[2 * j2][:3] if d[1] > 0 else c[:3]
+        for f in (.5 * (k // 12), .5 * (k // 12) + .5):
+            age, wide, r = (b[0] + (d[0] - b[0]) * f) / B.AGE_UNIT, a[3] + (c[3] - a[3]) * f, (b[2] + (d[2] - b[2]) * f) / B.RADIUS_UNIT
+            up, i = age - hold * (1 - np.exp(-age / hold)), 1 - f
+            g = lane(line, f)
+            g = g + gather(g, f, age) * look[1] * (1 - np.exp(-1.6 * age)) * (1 + .3 * min(age, 5))
+            if line < 2:
+                g = g + (core(line, f, age)[0] - g) * np.clip(3 * age - .3, 0, 1)
+            way = (before * i ** 3 + a[:3] * (3 * f ** 3 - 6 * f ** 2 + 4) + c[:3] * (3 * i ** 3 - 6 * i ** 2 + 4) + after * f ** 3) / 6
+            ends.append(way + g * wide + [0, 0, rise(.35 * r) * up])
+        return np.array([*np.mean(ends, 0), 0]), b[1]
+    far = np.linalg.norm(a[:3] - eye)
+    some = max((quads - 24) * np.clip(6 * (b[2] / B.RADIUS_UNIT * .1 / max(far * px * look[2], 1e-6)) ** 2, .5, 1), 8)       # far away fewer are drawn, each for the more
+    mm, many = b[2] / B.RADIUS_UNIT * np.exp(B.SPREAD * z), np.clip(min(b[1], some) - (k - 24), 0, 1) * max(b[1] / some, 1)
+    if not inside:
+        mm *= 1.2 + 1.8 * unit(h[0]) * unit(h[1])
+    many *= .25 + 3 * unit(h[1]) ** 3                              # some catch the light, most do not
+    along = .92 * np.clip(1.4 * age - .15, 0, 1) if k % 2 == 0 and inside else 0.0
+    if along:                                                      # half of them stand close round a ribbon's line
+        g = g + (lane(2 + (k // 2) % 10, f) + g * (.10 + .25 * unit(h[1])) - g) * along
+    g = g + gather(g) * look[1] * grown * (1 if along else .8 + .4 * unit(h[4]))
     drawn = 0.0
     if k % 3 == 2:                                                 # one in three: held in the thread at an eddy's core, where there is one
-        own, w = (k // 3) % 2, 2 * np.pi * (slot + f) / n
-        n1, n2, n3, n4 = (np.floor(n / q) for q in (10, 5.3, 3.1, 17))
-        o = 2.4 * own
-        line = np.array([np.sin(n1 * w + o + .4 * age) + .40 * np.sin(n2 * w + 1 + 3 * o) + .10 * np.sin(n3 * w + 2 * o),
-                         np.sin(n1 * w + 1.7 + o - .3 * age) + .40 * np.sin(n2 * w + 2.8 + 2 * o) + .10 * np.sin(n3 * w + 1.3 + o),
-                         .8 * np.sin(n1 * w + 3.9 + 2 * o) + .40 * np.sin(n2 * w + 4.4 + o + .5 * age) + .10 * np.sin(n3 * w + 4)])
-        t = np.clip((np.sin(n4 * w + 2.6 * own + 1) + .5 * np.sin(n1 * w + 4 * own) + .1) / 1.0, 0, 1)
-        drawn = t * t * (3 - 2 * t) * np.clip(3 * age - .3, 0, 1) * np.clip(3.2 - .6 * age, 0, 1)
+        line, there = core((k // 3) % 2)
+        drawn = there * np.clip(3 * age - .3, 0, 1) * np.clip(3.2 - .6 * age, 0, 1)
         g = g + (line + (.05 + .30 * unit(h[0]) ** 2) * g - g) * drawn
         many, mm = many * (1 + drawn), mm + (.5 * mm + .65 - mm) * drawn
     p = p + g * wide
-    p[2] += 25 * (1 - np.exp(-(mm / .6) ** 1.5)) * up * (1 - .9 * drawn)
+    p[2] += 25 * (1 - np.exp(-(mm / .6) ** 1.5)) * up * (1 - .9 * drawn) * (1 - .5 * along)
     turn, wind = 2 * np.pi * (5.5 * age + unit(h[4])), .16 * np.clip(mm - .8, 0, 1) * np.clip(2 * age, 0, 1)
     p[:2] += wind * np.cos(turn), wind * np.sin(turn)
-    return np.array([*p, .1 * mm]), many * np.clip((top - p[2]) / 2, 0, 1)
+    return np.array([*p, .1 * mm * np.clip(np.sqrt(many), 1, 1.5)]), many * np.clip((top - p[2]) / 2, 0, 1)
 
 
 def test_the_shader_puts_every_bubble_where_the_page_says():
     F = pytest.importorskip("aquarium.tools.bubbles_film")
     air, _ = run(seconds=3.0, seed=2)
     _, tex = air.points()
-    look = (.10, .42, 0.0, 1.0)                                    # no least size: the true radius
+    look = (.10, .42, .01, 1.0)                                    # hardly a least size: the true radius
     lib = F.Lib()
     v = lib.view((0, -1, 3), (0, -1, 0), (640, 360), 1.0, F.SEA, 0.0, points=air.m, look=look)
-    at, tell = lib.place(v, tex)
+    at, tell, _ = lib.place(v, tex)
     at, tell = at.reshape(len(tex), air.m, F.QUADS, 4), tell.reshape(len(tex), air.m, F.QUADS, 4)
     rng, checked, worst = np.random.default_rng(0), 0, 0.0
     for row, slot in np.argwhere(tex[:, 1:2 * air.m:2, 1] > .5)[::3]:
-        for k in (0, 3, *rng.integers(4, F.QUADS, 6)):
-            own, many = _place(int(slot), int(k), int(row), tex[row].astype(float), (air.m, F.QUADS, 0.0), look)
+        for k in (0, 1, 7, 12, 19, *rng.integers(F.LINES, F.QUADS, 6)):
+            own, many = _place(int(slot), int(k), int(row), tex[row].astype(float), (air.m, F.QUADS, 0.0), look, v[:3].astype(float), .5 / float(v[12]))
             if many > 1e-3:
                 worst = max(worst, float(np.abs(at[row, slot, k] - own).max()))
                 checked += 1

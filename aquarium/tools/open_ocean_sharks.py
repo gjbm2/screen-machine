@@ -5,9 +5,11 @@
     school.step(dt, sharks.hunters())        # (m, 10): what the fish see of them
     sharks.all[0].body(points), .record()    # as every shark of the big tank
 
-Each cruises where its whim takes it, content to have the fish in sight: not in among them, not far off. Now and then it is keen (its own clock, its own
-chance) and what it likes is where the fish are thick, so it goes through. It looks at the turns it could make and takes the one whose water it
-likes best; nothing tells it a way, and the fish are not told that it comes. The body then swims by its own movement (swim.py).
+Each cruises where its whim takes it, content to have the fish in sight: not in among them, not far off. Hunger grows in it, by its own measure and
+faster where the fish are thick before it. A hungry one likes the water where the fish are thick, and goes there; when they are close ahead of its snout
+it rushes, two or three times as fast, straight on through, and that spends its hunger in a few seconds. Then it cruises again. It looks at the
+turns it could make and takes the one whose water it likes best; nothing tells it a way or a time, and the fish are not told that it comes.
+The body swims by its own movement (swim.py).
 """
 from __future__ import annotations
 
@@ -27,8 +29,9 @@ for table in (S.HEAVY, S.SWING, S.DRAG, S.LEAST):
     table.setdefault(WHALER, table["blacktip"])
 
 LOOKS = 12                                    # steps between two looks at where to go
-KEEN_EVERY, KEEN_S = (45.0, 160.0), (14.0, 26.0)      # s between two times that it is keen; how long that lasts
-CONTENT = (.8, 4.5)                           # m from the nearest fish, between which it is content
+HUNGRY_S = (110.0, 300.0)                     # s from fed to hungry, each time another; with fish thick before it up to a third sooner
+RUSH, SPENT_S = (2.3, 3.0), (2.6, 4.2)        # times its cruising speed; how long until that has spent its hunger
+CONTENT = (1.5, 4.5)                          # m from the nearest fish, between which it is content
 AHEAD, TURNS = np.arange(.75, 9.1, .75), np.linspace(-1, 1, 15)
 FAR = np.array([-1e3, 1e3, -1e3])
 
@@ -71,15 +74,27 @@ class Shark(S.SwimShark):
 
     def begin(self, rng, band, water):
         self.rng, self.band, self.water = rng, band, np.asarray(water, float)
-        self.keen, self.change = False, rng.uniform(5, KEEN_EVERY[1])
+        self.hunger, self.grows, self.rush, self.spends, self.rushes = float(rng.uniform(0, .9)), 1 / rng.uniform(*HUNGRY_S), 0.0, 0.0, 0
         self.level, self.level_until = rng.uniform(*band), rng.uniform(10, 60)
         self.whim, self.fish, self.others = 0.0, np.zeros((0, 3)), np.zeros((0, 5))
-        self.near, self.off = CONTENT[0] * rng.uniform(.8, 1.5), CONTENT[1] * rng.uniform(.7, 1.3)
+        self.smell, self.near, self.off = 0.0, CONTENT[0] * rng.uniform(.8, 1.5), CONTENT[1] * rng.uniform(.7, 1.3)
 
     def think(self, others=()):
-        if self.t > self.change:                                      # keen, or no longer
-            self.keen = not self.keen
-            self.change = self.t + self.rng.uniform(*(KEEN_S if self.keen else KEEN_EVERY))
+        dt = 1 / 60
+        if self.count % LOOKS == 0:                                   # how thick the fish are right before its snout, 0..1
+            to = self.fish - self.pos
+            far = np.linalg.norm(to, axis=1) + 1e-6
+            self.smell = min(float((np.exp(-((far - 1.6) / 1.2) ** 2) * (to @ -self.A[:, 2] / far > .85)).sum()) / 8, 1.0) if len(far) else 0.0
+        if self.rush:                                                 # it is at it, and that spends it
+            self.hunger -= dt * self.spends
+            if self.hunger <= 0:
+                self.hunger, self.rush, self.grows = 0.0, 0.0, 1 / self.rng.uniform(*HUNGRY_S)
+        else:
+            self.hunger = min(self.hunger + dt * self.grows * (1 + .5 * self.smell), 1.2)
+            if self.hunger > 1 and self.smell > .35:
+                self.rush, self.spends = float(self.rng.uniform(*RUSH)), self.hunger / float(self.rng.uniform(*SPENT_S))
+                self.rushes += 1
+        self.keen = self.hunger > 1 or self.rush > 0
         if self.t > self.level_until:                                 # it likes one depth for a while, then another
             self.level, self.level_until = self.rng.uniform(*self.band), self.t + self.rng.uniform(20, 90)
         if self.count % LOOKS == 0:
@@ -94,7 +109,7 @@ class Shark(S.SwimShark):
             w = np.exp(-(to ** 2).sum(1) / 18) * (1 + np.clip(to @ -self.A[:, 2] / 3, -.9, 1))
             if w.sum() > 1e-6:
                 high = float(w @ self.fish[:, 1] / w.sum())
-        self.base = self.k.speed * (1.25 if self.keen else 1.0)
+        self.base = self.k.speed * (self.rush or (1.25 if self.keen else 1.0))
         return self.yaw + self.chosen * self.most / .8, high
 
 
@@ -113,13 +128,16 @@ class Sharks:
         self.water = S.Water(self.all, {"floor": -1e3, "surface": surface, "room": {"x": (-1e3, 1e3), "z": -1e3}}, seed)
         self.girth = F.KINDS[WHALER].metres * .10
 
-    def step(self, dt, school=None):
+    def step(self, dt, school=None, flow=None):
+        """flow: the water's velocity at places (n, 3), or None: still."""
         fish = school.p[::max(school.n // 220, 1)].astype(float) if school is not None else np.zeros((0, 3))
         rows = np.array([[*s.pos, -s.A[0, 2] * s.speed, -s.A[2, 2] * s.speed] for s in self.all])
         for k, s in enumerate(self.all):
             s.fish, s.others = fish, np.delete(rows, k, 0)
             s.step(dt)
+        self.water.flow = flow
         self.water.step(dt)
+        self.water.flow = None                                        # a function of this moment: a world that is kept must not hold it
 
     def hunters(self):
         return np.array([[*(s.pos + s.A[:, 2] * .12 * s.bl), *-s.A[:, 2], .46 * s.bl, self.girth, s.speed, 1.0] for s in self.all])

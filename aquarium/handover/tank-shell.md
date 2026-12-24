@@ -11,7 +11,7 @@
 **What the TV is:** the front pane of a full tank, seen by somebody standing at it. What says "container" is behind the glass: both end walls from the picture's edges, the two back corners, the dark line where the water meets the
 back wall, the bed coming forward to the glass, the surface from below as a shivering mirror along the top, and the lamps' light coming down through it.
 
-**Nothing here has run in the engine yet.** It is drawn by a small ray tracer on the processor and checked there; the Unreal half compiles and passes a dry run. The next stage's jobs are in `aquarium/handover/wip/tank-shell/build.md`.
+**It runs in Unreal** (24 Dec, 13:40): the six materials compiled at the first attempt, and the glass is the picture to the pixel. The rounds and the jobs: `aquarium/handover/wip/tank-shell/engine.md`.
 
 | What | Where |
 |---|---|
@@ -22,6 +22,9 @@ back wall, the bed coming forward to the glass, the surface from below as a shiv
 | The shell in Unreal: `shell(rec, screen, st)`, `squash(g, rec, moved)`, its own level and still | `aquarium/unreal/Python/aq_tank_shell.py` |
 | Its shaders | `aquarium/unreal/Shaders/tank_shell*.hlsl` |
 | Every shader through dxc; the shaders' water beside the world's, number for number; the table for the dry run | `aquarium/tools/tank_shell_check.py` |
+| The mirror shader's own text on a colour and depth picture, beside the exact mirror image (a second or two) | `aquarium/tools/tank_shell_mirror_check.py` |
+| Several stills of the shell in one turn of the Unreal queue | `aquarium/tools/tank_shell_still.py` |
+| A still laid beside the photograph and the film's frame it should match | `aquarium/tools/tank_shell_rounds.py` |
 | Tests | `aquarium/service/tests/test_tank_shell.py` |
 | Pictures and films: `motion_tank.mp4`, `motion_terrarium.mp4`, `rounds/inside_*.jpg` | `<workspace>/renders/tank_shell/` |
 | Photographs, the first film's frames, `SOURCES.md` | `<workspace>/assets/tank-shell/references/` |
@@ -81,12 +84,35 @@ The scene's record (`aquarium/exhibits/<view>.yaml`) takes `scale: 1.0`, `eye_ba
 The lamps' level for the day's clock is one live value, `mpc:TankShell.Lamp` (0 to 1, all lamps of all tank views).
 
 **The frame.** Metres at life size. The origin is the middle of the picture's bottom edge, on the inside of the front glass. x to the viewer's right, y up, z towards the viewer. The inside is x -0.825 .. 0.825, y 0 .. 0.928, z -depth .. 0;
-the water stands to `s.level`, 4 mm under the picture's top edge in a full tank. Unreal's place of a shell point p is `C @ (origin + p) * 100` cm with `C` of `tank_shell_export.py`.
+the water stands to `s.level`, the picture's top edge in a full tank. Unreal's place of a shell point p is `C @ (origin + p) * 100` cm with `C` of `tank_shell_export.py`.
 **A view places its things at their true places.** Under the water the picture is drawn nearer the glass by 1/1.36 (that is what looking into water does), and `squash()` in the material does it; a thing that crosses the terrarium's waterline shows the break a real one
 shows (a mesh needs vertices near the line for that). The shell's own pieces are already written as drawn.
 
 **What a viewer gets, in shares of the picture** (0.6 m deep, from the standing eye): each end wall 11 % of the width; the surface from below 13 % of the height; the bed about 15 % of the height; the open back wall about 55 % of the picture before anything is placed.
 The mirror along the top shows the top 15 cm of the back wall and of whatever stands that high: something tall near the back gives it something to break up. The end mirrors repeat whatever stands within about 40 cm of an end.
+
+**4. The commands that worked against the real engine** (24 Dec; the job queue's rules are in `docs/AQUARIUM_DAY.md`):
+
+```bash
+cd /home/gjbm2/dev/screen-machine; export PYTHONPATH=.
+PY="$HOME/.venvs/sm-aquarium/bin/python -m aquarium.tools.unreal_jobs"
+$PY add cichlid --minutes 5 --who "Aquarium scenes" "scene_still --module aq_cichlid --shaders 'cichlid*.hlsl' --name cichlid_1 --steps bring,materials"
+$PY add cichlid --minutes 5 --who "Aquarium scenes" "scene_still --module aq_cichlid --shaders 'cichlid*.hlsl' --name cichlid_2 --steps level,still"
+$PY wait <id>                                   # the picture: <workspace>/renders/unreal/cichlid_2/0000.png
+```
+
+The common driver needs no copy and no change. What it takes, once a job's turn has come: six materials 58 s; three 60 to 90 s; a level 30 to 55 s; a still at 1280 x 720 8 to 55 s; leaving 3 to 22 s. So materials with one still, or two or three stills, fill a five-minute job.
+The wait for a turn was 2 to 110 minutes: put into one job everything one look can judge, and see on the processor first what can be seen there.
+
+**5. What a view must not do**
+
+- **Leave a thing near the back to the engine's own culling.** The engine decides whether a thing is hidden by its TRUE place, and the drawn back wall stands in front of the last quarter of the tank: a pipe at the back was not drawn at all, though its shadow was. For a plain instanced or static
+  mesh set `bounds_scale=aq_tank_shell.bounds_scale(squash[0], nearest x, farthest x)`. `aq_scene.Scene` gives the material the squash as its limit, which is what the engine's own culling of Nanite meshes goes by; look for missing things at the back all the same.
+- **Call a record `<view>.json` in `<workspace>/assets/<view>/`.** That name is the import's. The shell's is `tank_shell.json`, and `tank_shell_export.write` sees to it.
+- **Draw a line where two panes meet, along the picture's edge, or along the waterline.** Each one looked like a frame round the picture.
+- **Use a pale bed under a strong lamp.** The engine's bounced light comes on top: sand of 0.42 is as light as it goes.
+- **Give a bar more than one `Lamp`,** or build its own lights: the shell cuts a bar into pieces (one long light casts a hard shadow from its middle) and mirrors its ends in the end panes.
+- **Change the shell's level, materials or shared collection from a view's script.**
 
 **The settings:**
 
@@ -95,10 +121,11 @@ The mirror along the top shows the top 15 cm of the back wall and of whatever st
 | `depth` | front to back: 0.5 to 0.6 reads as a home tank | 0.60 |
 | `water` | None: full, to the picture's top edge. A number: the level above the bottom edge, with air over it | None |
 | `up` | with air: how far the walls go on above the picture | 0.45 |
-| `ruffle`, `lively`, `flow` | the surface's slope; how much livelier at the filter's end; which end that is (-1 left, 1 right) | 0.045, 0.45, -1 |
+| `ruffle`, `lively`, `flow` | the surface's slope: 0.05 is a still tank, 0.15 a filter's return, 0.24 a strong one (B1); how much livelier at the filter's end; which end that is (-1 left, 1 right) | 0.045, 0.45, -1 |
 | `back` | `painted`, `black`, `lit` (a lit panel), `none` (the view draws its own at z = -depth) | painted |
 | `ends` | `glass` (from in front an end pane is a full mirror), `painted`, `black`, `none` | glass, glass |
 | `paint`, `seam` | a painted wall's colour; the silicone in the back corners: width, lightness (0.03 is black silicone) | blue-grey; 7 mm, pale |
+| `sand` | the plain bed's colour | pale sand; the terrarium's is brown |
 | `substrate` | the bed's depth at the front glass and at the back; the first is a thin section against the glass at the picture's foot | 1.4 cm, 7 cm |
 | `lamps` | each: `x`, `z`, `above` the water, `length` (None: a bar over 0.8 of the tank), `width`, `cone`, `colour`, `power`. Four at most | one open bar, half way back, 20 cm up |
 | `loss`, `veil` | what a metre of the water takes of red, green, blue; what it throws towards the eye (haze, and the shafts under spots) | clear, faintly green |
@@ -114,7 +141,6 @@ the glass (the view's things too), its haze and shafts, and the lamps' light as 
 It draws no glass, no surface, no lamp, and does not move the eye.
 
 **What is not there yet**
-- **No picture from Unreal.** The lamps' strength (`CANDELA`, `GAIN`, `FILL` in the export) is reckoned, not seen; the mirror and haze shaders have compiled but never drawn.
 - **The service's eye.** `--eye-strength` is one number for every scene (0.5). A tank view needs 0.0, or both TVs lean towards the room's middle and only one end wall shows well. An exhibit record needs a `strength` of its own: the lead's files.
 - The mirrors can only show what is in the picture. A thing's far side, which a real mirror would show, is taken from its near side.
 - Rings from an animal that breaks the surface: the world can read `Ripple`, but only the dripper's rings are in the shaders. A small table of live ring centres would do it.

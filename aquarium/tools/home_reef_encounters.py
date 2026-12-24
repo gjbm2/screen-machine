@@ -2,8 +2,9 @@
 Nothing in the world schedules these; this is how the scene file's numbers (aquarium/scene/home-reef.json) are judged and tuned.
 
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.home_reef_encounters [minutes=60] [seed=1] [--night=0.0] [--scene=PATH] [--json=OUT.json]
+    python -m aquarium.tools.home_reef_encounters merge A.json B.json ...        # an hour in pieces, each its own seed, as one table
 
-Each tank stands behind its own TV and is all in the picture, so "in the picture" is not the question here. Twice a second, for each TV:
+Each TV is the front glass of its own tank and shows all of it, so "in the picture" is not the question here. Twice a second, for each TV:
 - in sight: an animal whose middle the eye can see (in the pane, no rock or coral between: the water's depth squashed as it is drawn);
 - travelling: one of those moving faster than `TRAVEL` (everything here also moves in place: a clownfish waddles, a seahorse sways);
 - close: one of them within `CLOSE` of the front glass;
@@ -21,11 +22,10 @@ from collections import Counter
 import numpy as np
 
 from aquarium.service.world import home_reef as H
-from aquarium.service.world import tank_shell as TS
 
 CLOSE = .12                                   # metres behind the front glass
 TRAVEL = .01                                  # metres a second, middle to middle over half a second
-AT_CROWN = .13                                # metres from the crown's middle: a clownfish "at the anemone" (the motion stage's measure)
+AT_CROWN = .13                                # metres from the middle of the nearest crown (less for a smaller one): a clownfish "at the anemone" (the motion stage's measure)
 IN_CROWN = .10
 
 
@@ -52,9 +52,8 @@ def hidden(eye, at, c, r):
 
 def run(minutes=60.0, seed=1, night=0.0, scene=None, every=30):
     from aquarium.service import panes as PN
-    all_panes = TS.panes()
-    tv = [all_panes[s] for s in TS.SCREENS if s in all_panes]
-    names = [s for s in TS.SCREENS if s in all_panes]
+    panes = H.windows(H.read(scene))
+    tv, names = list(panes.values()), list(panes)
     w = H.World(None, seed, PN.as_views({n: p for n, p in zip(names, tv)}), night=night, **({"scene": scene} if scene else {}))
     squash = float(w.scene["physics"]["squash"])
     T = len(w.tanks)
@@ -71,9 +70,9 @@ def run(minutes=60.0, seed=1, night=0.0, scene=None, every=30):
         if n % every == every - 1 and hero >= 0:
             lo, hi = w.nem_strands[hero]
             tips_was = w.nx[lo:hi, -1].copy()
-        t0 = time.perf_counter()
+        t0 = time.thread_time()
         w.step()
-        cost.append(time.perf_counter() - t0)
+        cost.append(time.thread_time() - t0)
         if n % every:
             continue
         ticks += 1
@@ -100,19 +99,18 @@ def run(minutes=60.0, seed=1, night=0.0, scene=None, every=30):
         # what must be seen (the hero anemone and its clownfish)
         if hero >= 0:
             lo, hi = w.nem_strands[hero]
-            c = w.nem_c[hero] + [0, .04, 0]
             clowns = [i for i, a in enumerate(A) if a["kind"] == "clown"]
-            far = [float(np.linalg.norm(pos[i] - c)) for i in clowns]
-            touching = bool(w.ntouch[lo:hi].any())
+            far = [min(float(np.linalg.norm(pos[i] - w.nem_c[a] - [0, .04, 0]) / (.4 + .6 * w.nem_size[a])) for a in np.flatnonzero(w.nem_k == w.nem_k[hero])) for i in clowns]
+            touching = bool(w.ntouch.any())
             must["a fish among the fingers (touching)"] += touching
             must["a clownfish within 10 cm of the crown's middle"] += any(f < IN_CROWN for f in far)
-            must["both clownfish at the anemone (13 cm)"] += len(far) > 1 and all(f < AT_CROWN for f in far)
+            must["every clownfish at the anemone (13 cm)"] += len(far) > 1 and all(f < AT_CROWN for f in far)
             must["no clownfish at the anemone (all beyond 13 cm)"] += all(f >= AT_CROWN for f in far)
             for i, f in zip(clowns, far):
                 must[f"clown{A[i]['slot']} within 10 cm"] += f < IN_CROWN
             tips = w.nx[lo:hi, -1]
             tip_speed.append(float(np.linalg.norm(tips - tips_was, axis=1).mean() / H.DT) if tips_was is not None else 0.0)
-            lean = float(np.linalg.norm((tips.mean(0) - w.nem_c[hero])[[0, 2]]))
+            lean = float((tips.mean(0) - w.nem_c[hero])[0] * w.nem_side[hero])
             (lean_gust if w.gust_level(int(w.nem_k[hero])) > .9 else lean_calm).append(lean)
             must["the crown's tips moving faster than 5 mm/s (mean)"] += tip_speed[-1] > .005
         for m in w.minds:
@@ -124,7 +122,7 @@ def run(minutes=60.0, seed=1, night=0.0, scene=None, every=30):
            "processor s": round(time.perf_counter() - began), "tv": {}, "must": {k: round(v / ticks, 3) for k, v in sorted(must.items())},
            "per hour": {k: round(v * per_hour, 1) for k, v in sorted(w.counts.items())},
            "anemone": {"tips mm/s, mean": round(1000 * float(np.mean(tip_speed)), 1) if tip_speed else None,
-                       "crown off its disc in a gust, cm": round(100 * float(np.mean(lean_gust)), 1) if lean_gust else None,
+                       "crown's tips down the stream from the disc in a gust, cm": round(100 * float(np.mean(lean_gust)), 1) if lean_gust else None,
                        "between gusts, cm": round(100 * float(np.mean(lean_calm)), 1) if lean_calm else None}}
     for k in range(T):
         s = stat[k]
@@ -151,7 +149,26 @@ def show(r):
     print("an hour of it:", r["per hour"])
 
 
+def merge(paths):
+    """Several counts as one (an hour in pieces, each its own seed: a turn at the processor is ten minutes): shares and rates by their minutes,
+    the longest stretch the longest of any."""
+    rs = [json.load(open(p)) for p in paths]
+    w = np.array([r["minutes"] for r in rs]) / sum(r["minutes"] for r in rs)
+
+    def mix(key, vs):
+        some = next(v for v in vs if v is not None)
+        if isinstance(some, dict):
+            return {k: mix(k, [(v or {}).get(k) for v in vs]) for k in sorted({k for v in vs for k in (v or {})}, key=str)}
+        if isinstance(some, str):
+            return some
+        return max(v or 0 for v in vs) if key.startswith(("longest", "worst")) else round(float(sum(q * (v or 0) for q, v in zip(w, vs))), 3)
+    out = {k: mix(k, [r[k] for r in rs]) for k in rs[0]}
+    return {**out, "minutes": sum(r["minutes"] for r in rs), "seed": ", ".join(str(r["seed"]) for r in rs), "processor s": sum(r["processor s"] for r in rs)}
+
+
 def main():
+    if sys.argv[1:2] == ["merge"]:
+        return show(merge(sys.argv[2:]))
     a = [x for x in sys.argv[1:] if not x.startswith("--")]
     opt = dict(x[2:].split("=", 1) for x in sys.argv[1:] if x.startswith("--") and "=" in x)
     r = run(float(a[0]) if a else 60.0, int(a[1]) if len(a) > 1 else 1, float(opt.get("night", 0.0)), opt.get("scene"))

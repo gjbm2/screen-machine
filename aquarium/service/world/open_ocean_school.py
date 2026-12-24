@@ -1,6 +1,6 @@
 """The school of the open ocean: thousands of sardines, each acting on a few neighbours, on what frightens it, on light and depth. Nothing else.
 
-There is no centre, no shape, no route, no wave and no mood in here. What a fish does, 8 to 15 times a second (`_think`):
+There is no centre, no shape, no route, no wave and no mood in here. What a fish does, 7 to 15 times a second (`_think`):
 - it looks at its seven nearest within sight, poorly behind; lies as they lie, keeps its own room from them, hurries after those ahead;
 - where the school thins out on one side it leans to the side where the fish are (`_crowd`: how many there are about, seen a metre or two away).
   In the thick of it there is nothing to lean to, so the school has a skin and no middle, and folds, lobes and streams are free to come;
@@ -31,15 +31,18 @@ ROW = {
     "count": 10000,
     "length": [0.17, 0.21],             # m
     "pace": 1.9,                        # lengths a second, at ease
-    "apart": 1.4, "near": 0.80,         # the room it wants, at ease and in fear. To the nearest it then is about 1.2 (anchovy at sea 1.2 +- 0.3, Graves 1977) and 0.7 (Sosna 2019)
+    "apart": 0.92, "near": 0.64,        # the room it wants, at ease and in fear. To the nearest it then is about .7 and .55: a ball that is hunted. (1.4 and .8 give a
+                                        # school at ease at sea, 1.2 and 0.7: Graves 1977, Sosna 2019)
     "align": 1.5, "wander": 0.25,       # how much it lies as its neighbours do; its own will
+    "turn_with": 0.1,                   # s: it lies as its neighbours will lie so much later, by the way each is steadily turning now
     "follow": 1.0,                      # how much it goes after those ahead of it that draw away
     "notion": 1.5,                      # times a second that somebody in the whole school takes it into its head to go another way
-    "gather": 0.25,                     # how much it leans to where the fish are, where they thin out
+    "gather": 0.25,                     # how much it leans to where the fish are, where they thin out (seen a metre or two away)
+    "skin": 0.5,                        # the same from its own seven: when all of them are on one side of it, it leans that way
     "turn": 2.6, "bolt": 9.0,           # rad/s: its quickest turn at ease, and in flight
     "flee": 1.15,                       # m from a hunter's skin at which it gets out of the way (more in front of it, less behind)
-    "depth": [0.7, 4.6],                # m under the surface: the band it likes
-    "water": [-7.5, 7.5, -12.5, -4.6],  # m, x then z: the stretch of sea it knows
+    "depth": [0.5, 3.1],                # m under the surface: the band it likes
+    "water": [-3.7, 3.7, -9.0, -3.0],   # m, x then z: the stretch of sea it knows. Not much more than the school is long: then its front meets its own back, and it mills
     "shy": 0.10,                        # starts a second in the whole school that nobody can see a cause for
 }
 
@@ -50,9 +53,11 @@ LATE_S = 0.084              # before it is copied (Rosenthal 2015; the shimmer m
 ROLL_S = 0.40               # a roll and back
 AGAIN_S = 3.2               # and then it is tired of it: real waves come every 3 to 4 s
 FAINT = 0.93                # what is left of a start each time it is copied
+ROUND = 0.5                 # rad/s: a neighbour's steady turn counts up to about this; a jerk of the head says no more than that
 WALL = 0.45                 # m from the house's wall that no fish wants to pass
 BOXES = 240_000
 SIGHT = 0.6                 # m: the boxes in which the crowd is counted
+WATCH = 3                   # a calm fish with fish all round it looks about for itself at every third turn (2.5 times a second); between, it goes as the one before it goes
 
 fast = njit(cache=True, nogil=True, error_model="numpy", fastmath=True)
 
@@ -69,8 +74,8 @@ def _rand(luck, i):
 
 
 @fast
-def _sort(p, h, rate, lo, cell, dim, start, order, key, q):
-    """The fish into boxes, and a copy of them box by box (`q`: place, nose, how fast each is turning), so that neighbours lie side by side in memory."""
+def _sort(p, h, rate, veer, lo, cell, dim, start, order, key, q):
+    """The fish into boxes, and a copy of them box by box (`q`: place, nose, how fast each is turning, and of that to the right), so that neighbours lie side by side in memory."""
     boxes = dim[0] * dim[1] * dim[2]
     start[:boxes + 1] = 0
     for i in range(len(p)):
@@ -88,9 +93,15 @@ def _sort(p, h, rate, lo, cell, dim, start, order, key, q):
     for k in range(boxes):
         start[k] = start[k + 1]
     start[boxes] = len(p)
+    _copy(p, h, rate, veer, order, q)
+
+
+@fast
+def _copy(p, h, rate, veer, order, q):
+    """The copy alone: on every second tick the boxes are the last tick's (a fish has gone half a centimetre), and only what is in them is new."""
     for k in range(len(p)):
         i = order[k]
-        q[k, 0], q[k, 1], q[k, 2], q[k, 3], q[k, 4], q[k, 5], q[k, 6] = p[i, 0], p[i, 1], p[i, 2], h[i, 0], h[i, 1], h[i, 2], rate[i]
+        q[k, 0], q[k, 1], q[k, 2], q[k, 3], q[k, 4], q[k, 5], q[k, 6], q[k, 7] = p[i, 0], p[i, 1], p[i, 2], h[i, 0], h[i, 1], h[i, 2], rate[i], veer[i]
 
 
 @fast
@@ -160,49 +171,67 @@ def _thick(a, x, y, z):
 
 @fast
 def _think(first, last, off, every, secs, q, start, order, lo, cell, dim, crowd, corner, hunters, row, L, own, bold, luck, will, fear, rest, near,
-           want, pace, shy):
+           want, pace, shy, h, mate, lean, calm_in, now):
     """What the fish of places `first` to `last` in the sorted list whose turn it is want next: a direction, a speed, and whether they start."""
-    apart, close, align, wander, gather, follow, flee, high, low, x0, x1, z0, z1 = row
+    apart, close, align, wander, gather, follow, flee, high, low, x0, x1, z0, z1, turn_with, skin_of = row
     who, far = np.empty(SEVEN, np.int64), np.empty(SEVEN)
     fade, much = math.exp(-secs / 1.3), math.sqrt(1 - math.exp(-2 * secs / 1.3))
     calm = math.exp(-secs / 4.0)
+    cols = ((0, 0), (0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1))       # its own column of boxes first: then most of the rest is too far
     for k in range(first, last):
         i = order[k]
         if (i + off) % every:
             continue
         x, y, z, hx, hy, hz = q[k, 0], q[k, 1], q[k, 2], q[k, 3], q[k, 4], q[k, 5]
+        if calm_in[i] and (i // every + now) % WATCH and shy[i] == 0 and rest[i] > 1.0:
+            n = mate[i]                                                 # it goes as the one it watches goes, as much aside from it as it was
+            wx, wy, wz = h[n, 0] + lean[i, 0], h[n, 1] + lean[i, 1], h[n, 2] + lean[i, 2]
+            s = 1 / math.sqrt(wx * wx + wy * wy + wz * wz + 1e-9)
+            want[i, 0], want[i, 1], want[i, 2] = wx * s, wy * s, wz * s
+            continue
         # ---- the nearest seven within sight
         a = min(max(int((x - lo[0]) / cell), 0), dim[0] - 1)
         b = min(max(int((y - lo[1]) / cell), 0), dim[1] - 1)
         c = min(max(int((z - lo[2]) / cell), 0), dim[2] - 1)
         met, most = 0, cell * cell
-        for e in range(max(a - 1, 0), min(a + 2, dim[0])):
-            for f in range(max(b - 1, 0), min(b + 2, dim[1])):
-                box = (e * dim[1] + f) * dim[2]
-                for n in range(start[box + max(c - 1, 0)], start[box + min(c + 1, dim[2] - 1) + 1]):
-                    dx, dy, dz = q[n, 0] - x, q[n, 1] - y, q[n, 2] - z
-                    d2 = dx * dx + dy * dy + dz * dz
-                    if d2 >= most or n == k:
-                        continue
-                    ahead = dx * hx + dy * hy + dz * hz
-                    if ahead < 0 and ahead * ahead > .55 * d2:          # behind its tail it sees nothing
-                        continue
-                    m = min(met, SEVEN - 1)
-                    while m > 0 and far[m - 1] > d2:
-                        far[m], who[m] = far[m - 1], who[m - 1]
-                        m -= 1
-                    far[m], who[m] = d2, n
-                    met = min(met + 1, SEVEN)
-                    if met == SEVEN:
-                        most = far[SEVEN - 1]
+        for u, v in cols:
+            e, f = a + u, b + v
+            if e < 0 or f < 0 or e >= dim[0] or f >= dim[1]:
+                continue
+            dx = 0. if u == 0 else x - lo[0] - a * cell if u < 0 else lo[0] + e * cell - x
+            dy = 0. if v == 0 else y - lo[1] - b * cell if v < 0 else lo[1] + f * cell - y
+            if max(dx, 0.) ** 2 + max(dy, 0.) ** 2 >= most:              # the seven that it has are nearer than all of that column
+                continue
+            box = (e * dim[1] + f) * dim[2]
+            for n in range(start[box + max(c - 1, 0)], start[box + min(c + 1, dim[2] - 1) + 1]):
+                dx, dy, dz = q[n, 0] - x, q[n, 1] - y, q[n, 2] - z
+                d2 = dx * dx + dy * dy + dz * dz
+                if d2 >= most or n == k:
+                    continue
+                ahead = dx * hx + dy * hy + dz * hz
+                if ahead < 0 and ahead * ahead > .55 * d2:          # behind its tail it sees nothing
+                    continue
+                m = min(met, SEVEN - 1)
+                while m > 0 and far[m - 1] > d2:
+                    far[m], who[m] = far[m - 1], who[m - 1]
+                    m -= 1
+                far[m], who[m] = d2, n
+                met = min(met + 1, SEVEN)
+                if met == SEVEN:
+                    most = far[SEVEN - 1]
         room = L[i] * (apart + (close - apart) * fear[i]) * bold[i]
-        ax = ay = az = sx = sy = sz = wsum = lead = 0.0
+        ax = ay = az = sx = sy = sz = wsum = lead = ox = oy = oz = 0.0
+        best, before = .3, i
         for m in range(met):
             n, d = who[m], math.sqrt(far[m]) + 1e-6
             dx, dy, dz = (q[n, 0] - x) / d, (q[n, 1] - y) / d, (q[n, 2] - z) / d
             ahead = dx * hx + dy * hy + dz * hz
             w = (1.0 + .7 * ahead) * (1 + 1.5 * min(q[n, 6] / 1.5, 2.))      # one that turns away catches the eye
-            ax, ay, az, wsum = ax + w * q[n, 3], ay + w * q[n, 4], az + w * q[n, 5], wsum + w
+            s = w * turn_with * ROUND * math.tanh(q[n, 7] / ROUND)       # and it lies as they are about to lie
+            ax, ay, az, wsum = ax + w * q[n, 3] - s * q[n, 5], ay + w * q[n, 4], az + w * q[n, 5] + s * q[n, 3], wsum + w
+            ox, oy, oz = ox + dx, oy + dy, oz + dz
+            if ahead > best:
+                best, before = ahead, order[n]
             own_room = room * (.78 + .50 * ahead * ahead)              # closer side by side than nose to tail
             lead += w * ahead * min(d / own_room - 1, .6)
             if d < own_room:
@@ -225,6 +254,14 @@ def _think(first, last, off, every, secs, q, start, order, lo, cell, dim, crowd,
         # ---- where the school thins out, to the side where they are
         u, v, w = (x - corner[0]) / SIGHT, (y - corner[1]) / SIGHT, (z - corner[2]) / SIGHT
         thin = 1.05 - _thick(crowd, u, v, w)
+        if met:                                                         # all its seven on one side: it is on the outside
+            s = math.sqrt(ox * ox + oy * oy + oz * oz) / met
+            if s > .3:
+                e = skin_of * min((s - .3) / .3, 1.) * (1 + .8 * fear[i]) / (s * met)
+                wx, wy, wz = wx + e * ox, wy + e * oy, wz + e * oz
+            calm_in[i] = met == SEVEN and s < .55 and before != i
+        else:
+            calm_in[i] = False
         if thin > .1:
             gx = _thick(crowd, u + 1, v, w) - _thick(crowd, u - 1, v, w)
             gy = _thick(crowd, u, v + 1, w) - _thick(crowd, u, v - 1, w)
@@ -245,7 +282,7 @@ def _think(first, last, off, every, secs, q, start, order, lo, cell, dim, crowd,
         wy += min(max((low - own_edge - y) * .30, 0.), 1.2) - min(max((y - high - .4 * own_edge) * .9, 0.), 2.0)      # deep is dull, the surface is danger
         speed = own[i] * (1 + .5 * min(max(lead / max(wsum, 1.), -.5), .8))
         # ---- a large body: off the line it is on, and round to its tail (Bartashevich 2024)
-        rush, felt = 0.0, 0.0
+        rush, felt, wary = 0.0, 0.0, False
         for n in range(len(hunters)):
             T = hunters[n]
             dx, dy, dz = x - T[0], y - T[1], z - T[2]
@@ -256,6 +293,7 @@ def _think(first, last, off, every, secs, q, start, order, lo, cell, dim, crowd,
             skin = max(d - T[7], 0.0)
             minds = flee * bold[i] * (.75 + .25 * min(max(along / T[6], -1.), 1.)) * math.sqrt(T[9])
             felt = max(felt, T[9] * min(max(2.2 - skin / minds * .55, 0.), 1.0))
+            wary = wary or skin < minds + .9                           # so near that it looks for itself, every turn
             if skin < minds:
                 f = 1 - skin / minds
                 s = min(2.5 * f, 1.0)
@@ -275,6 +313,10 @@ def _think(first, last, off, every, secs, q, start, order, lo, cell, dim, crowd,
         wy = min(max(wy, -1.1 * flat), 1.1 * flat)
         s = 1 / math.sqrt(flat * flat + wy * wy)
         want[i, 0], want[i, 1], want[i, 2], pace[i] = wx * s, wy * s, wz * s, speed
+        if calm_in[i]:
+            calm_in[i] = not wary and max(abs(wx * s - hx), abs(wz * s - hz)) < .4
+            mate[i] = before
+            lean[i, 0], lean[i, 1], lean[i, 2] = wx * s - h[before, 0], wy * s - h[before, 1], wz * s - h[before, 2]
 
 
 @fast
@@ -317,7 +359,7 @@ def _spread(t, p, q, start, order, lo, cell, dim, shy, heard, due, rest, side, s
 
 
 @fast
-def _move(first, last, tick, tock, turn, bolt, high, p, h, v, want, pace, L, rest, side, strong, will, bold, fear, rate, roll, phase, amp, bend, drift):
+def _move(first, last, tick, tock, turn, bolt, high, p, h, v, want, pace, L, rest, side, strong, will, bold, fear, rate, veer, roll, phase, amp, bend, drift):
     """One tick: the nose comes round to where it wants to go, the body goes where the nose points. A calm fish turns its nose on every second
     tick, by twice as much, and only swims on in between; one that rolls or flees, on every one."""
     for i in range(first, last):
@@ -345,7 +387,7 @@ def _move(first, last, tick, tock, turn, bolt, high, p, h, v, want, pace, L, res
             c = wx * hx + wy * hy + wz * hz
         tx, ty, tz = wx - c * hx, wy - c * hy, wz - c * hz              # the way the nose has to go
         s = math.sqrt(tx * tx + ty * ty + tz * tz) + 1e-9
-        err = math.atan2(s, c)
+        err = s * (1 + s * s * (.16667 + .075 * s * s)) if c > .8 else math.atan2(s, c)
         most = turn + (bolt - turn) * min(max(pace[i] / (3.0 * L[i]) - 1, 0.) + (.6 if on else 0.), 1.0)
         go = min(err / .16, most)
         rate[i] += (go - rate[i]) * min(dt / .07, 1.0)
@@ -355,19 +397,21 @@ def _move(first, last, tick, tock, turn, bolt, high, p, h, v, want, pace, L, res
         s = 1 / math.sqrt(x * x + y * y + z * z)
         x, y, z = x * s, y * s, z * s
         yaw = (hx * z - hz * x) / dt                                    # + to the right
+        veer[i] += (yaw - veer[i]) * min(dt / .12, 1.0)
         h[i, 0], h[i, 1], h[i, 2] = x, y, z
         quick = pace[i] > v[i]
         v[i] += (pace[i] - v[i]) * min(dt / (.22 if quick else .8), 1.0)
         p[i, 0] += (x * v[i] + drift[0]) * tock
         p[i, 1] = min(p[i, 1] + (y * v[i] + drift[1]) * tock, high)
         p[i, 2] += (z * v[i] + drift[2]) * tock
-        bank = .62 * yaw / (1.6 + abs(yaw)) + .13 * min(max(will[i, 1], -2.), 2.)
+        bank = .62 * yaw / (1.6 + abs(yaw)) + .06 * min(max(will[i, 1], -2.), 2.)
         if on:
             u = rest[i] / ROLL_S
             bank += side[i] * (.45 + .6 * strong[i]) * 4 * u * (1 - u)
         roll[i] += (bank - roll[i]) * min(dt / .07, 1.0)
         rel = v[i] / L[i]
-        phase[i] = (phase[i] + dt * min(1.2 + rel / .75, 9.0)) % 1.0
+        u = phase[i] + dt * min(1.2 + rel / .75, 9.0)
+        phase[i] = u - int(u)
         amp[i] += (min(.35 + .10 * rel + (.3 if quick else 0.), 1.0) - amp[i]) * min(dt / .15, 1.0)
         bend[i] += (min(max(yaw * .75 / max(rel, 1.5), -1.), 1.) - bend[i]) * min(dt / .09, 1.0)
 
@@ -397,7 +441,7 @@ def _touch(p, fear, hunters, dt):
 
 
 @fast
-def _write(p, h, roll, phase, amp, bend, f4, i2, u2, u1, i1):
+def _write(p, h, roll, phase, amp, bend, shade, f4, i2, u2, u1, i1):
     """protocol.REC, without an angle: the half turns come from the nose itself."""
     for i in range(len(p)):
         f4[i, 0], f4[i, 1], f4[i, 2] = -100 * p[i, 2], 100 * p[i, 0], 100 * p[i, 1]
@@ -411,14 +455,16 @@ def _write(p, h, roll, phase, amp, bend, f4, i2, u2, u1, i1):
         else:
             sy = math.sqrt((1 - c) / 2) * (1 if s >= 0 else -1)
             cy = s / (2 * sy)
-        sr, cr = math.sin(roll[i] / 2), math.cos(roll[i] / 2)
-        i2[i, 6] = round((cr * sp * sy - sr * cpp * cy) * 32767)
-        i2[i, 7] = round((-cr * sp * cy - sr * cpp * sy) * 32767)
-        i2[i, 8] = round((cr * cpp * sy - sr * sp * cy) * 32767)
-        i2[i, 9] = round((cr * cpp * cy + sr * sp * sy) * 32767)
+        u = .5 * min(max(roll[i], -2.), 2.)
+        w = u * u                                                       # sine and cosine by their series, and whole numbers by casting: a third of the time
+        sr, cr = u * (1 - w / 6 * (1 - w / 20 * (1 - w / 42))), 1 - w / 2 * (1 - w / 12 * (1 - w / 30 * (1 - w / 56)))
+        i2[i, 6] = int((cr * sp * sy - sr * cpp * cy) * 32767 + 32768.5) - 32768
+        i2[i, 7] = int((-cr * sp * cy - sr * cpp * sy) * 32767 + 32768.5) - 32768
+        i2[i, 8] = int((cr * cpp * sy - sr * sp * cy) * 32767 + 32768.5) - 32768
+        i2[i, 9] = int((cr * cpp * cy + sr * sp * sy) * 32767 + 32768.5) - 32768
         u2[i, 10], u2[i, 11] = int(phase[i] * 65535) & 0xFFFF, 0
-        u1[i, 24], u1[i, 25] = round(min(max(amp[i], 0.), 1.) * 255), 0
-        i1[i, 26] = round(min(max(bend[i], -1.), 1.) * 127)
+        u1[i, 24], u1[i, 25] = int(min(max(amp[i], 0.), 1.) * 255 + .5), int(min(max(shade[i], 0.), 1.) * 255 + .5)
+        i1[i, 26] = int(min(max(bend[i], -1.), 1.) * 127 + 128.5) - 128
         i1[i, 28], i1[i, 29], i1[i, 30] = 0, 0, 0
 
 
@@ -426,16 +472,17 @@ NOBODY = np.zeros((0, 10))
 
 
 class School:
-    def __init__(self, row: dict | None = None, rng=0, surface: float = 2.2, threads: int = 1, every: int | None = None):
+    def __init__(self, row: dict | None = None, rng=0, surface: float = 2.2, threads: int = 1, every: int | None = None, lengths=None):
         self.row = r = {**ROW, **(row or {})}
         rng = self.rng = np.random.default_rng(rng)
         n = self.n = int(r["count"])
         f = np.float32
-        self.L = rng.uniform(*r["length"], n).astype(f)
-        self.size = float(np.mean(r["length"]))
+        self.L = rng.uniform(*r["length"], n).astype(f) if lengths is None else np.asarray(lengths, f).copy()
+        self.size = float(self.L.mean())
+        self._none = np.zeros(n, f)
         self.surface = surface
         self.high, self.low = surface - r["depth"][0], surface - r["depth"][1]
-        self.every = every or (4 if n <= 4000 else 6)
+        self.every = every or (4 if n <= 4000 else 8)
         self.own = (np.clip(rng.normal(1, .09, n), .75, 1.25) * r["pace"] * self.L).astype(f)
         self.bold = np.clip(rng.normal(1, .07, n), .82, 1.2).astype(f)          # its own measure of things: its room, its fright, how far is too far
         self.luck = rng.integers(1, 2 ** 32 - 1, n, dtype=np.uint32)
@@ -461,7 +508,8 @@ class School:
         self.lo = np.array([x0 - 5, min(self.low, surface - r["depth"][1]) - 3, z0 - 5])
         self.span = np.array([x1 + 5, surface, 0.0]) - self.lo
         self.start, self.order, self.key = np.zeros(BOXES + 1, np.int32), np.zeros(n, np.int32), np.zeros(n, np.int32)
-        self.q = np.zeros((n, 7), f)
+        self.q = np.zeros((n, 8), f)
+        self.veer, self.mate, self.lean, self.calm_in = one(), np.arange(n, dtype=np.int32), np.zeros((n, 3), f), np.zeros(n, bool)
         self.crowd = np.zeros(np.ceil(self.span / SIGHT).astype(int) + 2, f)
         self._b, self._box = self.crowd.copy(), np.array([0, 0, 0, 0, 0, 0])
         self.usual = 1 / (1.35 * (r["apart"] * self.size) ** 3)
@@ -475,6 +523,11 @@ class School:
 
     def pitch(self):
         return np.arcsin(np.clip(self.h[:, 1], -1, 1))
+
+    @property
+    def middle(self):
+        """Where the most of them are, for those who ask: no fish does."""
+        return np.median(self.p[::16], 0).astype(float)
 
     @property
     def lit(self):
@@ -499,13 +552,16 @@ class School:
             self.cell = float(np.clip(REACH * usual, 1.2 * self.size, 2.2 * r["apart"] * self.size))
             self.cell = max(self.cell, float((self.span.prod() / (.95 * BOXES)) ** (1 / 3)))
             self.dim = (self.span / self.cell).astype(np.int64) + 1
-        _sort(self.p, self.h, self.rate, self.lo, self.cell, self.dim, self.start, self.order, self.key, self.q)
+        if self.tick % 2 == 0:
+            _sort(self.p, self.h, self.rate, self.veer, self.lo, self.cell, self.dim, self.start, self.order, self.key, self.q)
+        else:
+            _copy(self.p, self.h, self.rate, self.veer, self.order, self.q)
         if self.tick % 6 == 0:
             _crowd(self.p, self.lo, self.usual, self.crowd, self._b, self._box)
-        row = (r["apart"] * 1.5, r["near"] * 1.5, r["align"], r["wander"], r["gather"], r["follow"], r["flee"], self.high, self.low, *map(float, r["water"]))
+        row = (r["apart"] * 1.5, r["near"] * 1.5, r["align"], r["wander"], r["gather"], r["follow"], r["flee"], self.high, self.low, *map(float, r["water"]), r["turn_with"], r["skin"])
         self._all(_think, self.tick % self.every, self.every, self.every * dt, self.q, self.start, self.order, self.lo, self.cell, self.dim,
                   self.crowd, self.lo, T, row, self.L, self.own, self.bold, self.luck, self.will, self.fear, self.rest, self.near,
-                  self.want, self.pace, self.shy)
+                  self.want, self.pace, self.shy, self.h, self.mate, self.lean, self.calm_in, self.tick // self.every)
         if self.rng.random() < r["shy"] * dt:                           # one of them shies at nothing. Most such starts die out near by
             self.startle(int(self.rng.integers(self.n)), float(np.clip(self.rng.gamma(4, .12), .3, 1)))
         if self.rng.random() < r["notion"] * dt:                        # one of them would rather go another way, and means it
@@ -516,7 +572,7 @@ class School:
                                self.rest, self.side, self.strong, self.bold)
         drift = np.zeros(3) if water is None else np.asarray(water, float)
         self._all(_move, self.tick, dt, r["turn"], r["bolt"], self.surface - .12, self.p, self.h, self.v, self.want, self.pace, self.L, self.rest, self.side,
-                  self.strong, self.will, self.bold, self.fear, self.rate, self.roll, self.phase, self.amp, self.bend, drift)
+                  self.strong, self.will, self.bold, self.fear, self.rate, self.veer, self.roll, self.phase, self.amp, self.bend, drift)
         if len(T):
             self.touched += _touch(self.p, self.fear, T, dt)
         self.ms[self.tick % len(self.ms)] = 1e3 * (time.perf_counter() - begun)
@@ -526,10 +582,12 @@ class School:
         for _ in range(int(seconds / dt)):
             self.step(dt)
 
-    def write(self, rec) -> None:
-        """Into protocol.REC rows without numbers of their own."""
+    def write(self, rec, shade=None) -> None:
+        """Into protocol.REC rows without numbers of their own. shade: 0..1 for each fish, how much of the light from above the others keep off it
+        (open-ocean-draw.md: it goes as `pamp`)."""
+        shade = self._none if shade is None else np.asarray(shade, np.float32)
         raw = rec.view(np.uint8).reshape(len(rec), 32)
-        _write(self.p, self.h, self.roll, self.phase, self.amp, self.bend, raw.view("<f4"), raw.view("<i2"), raw.view("<u2"), raw, raw.view("i1"))
+        _write(self.p, self.h, self.roll, self.phase, self.amp, self.bend, shade, raw.view("<f4"), raw.view("<i2"), raw.view("<u2"), raw, raw.view("i1"))
 
     def report(self) -> dict:
         """How they swim now, for the scene's report and for tests: nothing in the school reads any of it."""

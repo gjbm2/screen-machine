@@ -1,0 +1,174 @@
+{
+ "about": "The open ocean (aquarium/handover/open-ocean.md): a very large school of sardines and a few sharks in open water. Read by aquarium/service/world/open_ocean.py, by the films and by Unreal. Nothing here says what happens or when: `school` is what each fish minds (every name: ROW in aquarium/service/world/open_ocean_school.py), `sharks` how many and how deep. The water is open-water.json's `open-ocean`.",
+ "eye": {
+  "back": 1.1,
+  "drop": 0.3,
+  "strength": 0.2
+ },
+ "events": [
+  "shark_rush",
+  "sardine_start"
+ ],
+ "settle": 900,
+ "seen": {
+  "crowd": [
+   "sardine"
+  ],
+  "sight": 22.0,
+  "close": 1.0
+ },
+ "school": {
+  "apart": 0.92,
+  "near": 0.64,
+  "skin": 0.5,
+  "turn_with": 0.1,
+  "depth": [
+   0.5,
+   3.1
+  ],
+  "water": [
+   -3.7,
+   3.7,
+   -9.0,
+   -3.0
+  ]
+ },
+ "sharks": {
+  "depth": [
+   0.8,
+   4.4
+  ]
+ },
+ "water": {
+  "from": "the owner's picture of a bait ball: turquoise, white and cyan at the top where the sun stands behind the surface, blue-green below, no floor",
+  "surface": 2.2,
+  "bed": -60.0,
+  "loss": [
+   0.42,
+   0.085,
+   0.078
+  ],
+  "neutral": 0.0,
+  "swell": [
+   [
+    0.1,
+    7.19424,
+    80.0,
+    20.0,
+    0.0
+   ],
+   [
+    0.05,
+    5.10204,
+    40.0,
+    -35.0,
+    1.9
+   ]
+  ],
+  "tide": [
+   0.0,
+   0.0
+  ],
+  "haze": {
+   "level": [
+    0.0015,
+    0.105,
+    0.135
+   ],
+   "up": [
+    3.0,
+    2.8,
+    2.8
+   ],
+   "side": 0.1,
+   "glow": [
+    0.05,
+    0.75,
+    1.0
+   ],
+   "glow_tight": 6.0
+  },
+  "down": [
+   0.3,
+   0.055,
+   0.05
+  ],
+  "sun": {
+   "up": 62.0,
+   "to": 8.0,
+   "colour": [
+    1.0,
+    0.97,
+    0.92
+   ],
+   "strength": 2.3
+  },
+  "above": {
+   "horizon": [
+    0.35,
+    0.85,
+    0.95
+   ],
+   "zenith": [
+    2.0,
+    3.6,
+    3.9
+   ],
+   "sun": 3.5
+  },
+  "surface_look": {
+   "steep": 1.9,
+   "soft": 0.07,
+   "mirror": 1.2
+  },
+  "caustics": {
+   "much": 1.0,
+   "fade_m": 25.0
+  },
+  "shafts": {
+   "colour": [
+    0.02,
+    0.6,
+    0.75
+   ],
+   "from": 1.0,
+   "gain": 1.6,
+   "fine_m": 0.09,
+   "strength": 0.8,
+   "forward": 0.55
+  },
+  "ambient": 0.65,
+  "far": 22.0,
+  "bloom": 0.35,
+  "sea": {
+   "wind": 7.0,
+   "fetch": 4.0
+  }
+ },
+ "species": [
+  {
+   "id": 0,
+   "name": "sardine",
+   "latin": "Sardinops sagax",
+   "mesh": "/Game/Aquarium/OpenOcean/SM_OpenOcean_Sardine18",
+   "count": 15000,
+   "capacity": 20000,
+   "wpo_cm": 6,
+   "length_range": [
+    0.17,
+    0.21
+   ],
+   "scale_per_m": 5.555556
+  },
+  {
+   "id": 1,
+   "name": "shark",
+   "latin": "Carcharhinus brachyurus (drawn with the blacktip's mesh until it has its own)",
+   "mesh": "/Game/Aquarium/BigTank/SM_BigTankBlacktip",
+   "count": 3,
+   "capacity": 4,
+   "wpo_cm": 81,
+   "length": 2.3
+  }
+ ]
+}

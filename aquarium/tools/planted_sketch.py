@@ -14,12 +14,14 @@ Prints, for each window, what share of the picture is floor, open water, water s
 --fish adds life-size stand-ins (discus 16 cm, tetras 3 cm) to show size: they are placed by hand, mean nothing, and are left out of the shares.
 --lower 0.5 puts the eye that far lower: somebody sitting. Then the surface grows and the floor shrinks.
 
-This is the view's own plain box until the tank shell lands; the numbers below are the layout, to be moved into the scene's file.
-Metres. A tank's own frame: u from its left end to its right, v up from its base, w back from its front glass.
+The layout, the eye and how each water looks are read from aquarium/scene/planted.json (`tanks`, `eye_back`); nothing of them is written here.
+Metres. Here a tank's own frame is u from its left end to its right, v up from its base, w back from its front glass; the file's is x from the
+middle, y up, z behind the glass (negative): u = x + 0.825, w = -z.
 """
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 
 import numpy as np
@@ -29,24 +31,27 @@ from aquarium.service import panes as PN
 from aquarium.tools.common import renders
 
 N_WATER = 1.333                    # air to water at the front glass
-EYE = dict(scale=1.0, eye_back=1.5, eye_drop=0.065, strength=0.0)     # somebody standing in front of each TV (owner, 24 Dec, 09:35). Written here only, until aquarium/scene/planted.json exists
+SCENE = Path(__file__).resolve().parents[1] / "scene" / "planted.json"
+NUMBERS = json.loads(SCENE.read_text())
+EYE = dict(scale=1.0, eye_back=NUMBERS["eye_back"], eye_drop=NUMBERS["eye_drop"], strength=NUMBERS["eye_strength"])
 ASPECT = 9 / 16
-WIDE, HIGH, DEEP = 1.65, 1.65 * ASPECT, 0.60                          # the glass is the whole of the TV's picture; front to back is ours
+WIDE, HIGH = 1.65, 1.65 * ASPECT                                      # the glass is the whole of the TV's picture
 SAND, LITTER, CARPET, WOOD, STONE, PLANT, FISH = range(7)
 GREY = {SAND: .66, LITTER: .40, CARPET: .50, WOOD: .30, STONE: .56, PLANT: .44, FISH: .12}
 SCREENS = {"south-screen": "LEFT TV (south)", "north-screen": "RIGHT TV (north)"}
 
-# Which tank is behind which TV. `sand`: the floor's height at the front glass and at the back. `loss`: of a thing's own light per metre of
-# water; `veil`: what the water itself looks like; `back`: the tank's back pane. The lamp is above the water and never in the picture: only
-# its light is. The water stands at the picture's top edge (`air` 0), so the surface shows from below.
-TANKS = {
-    "south-screen": dict(key="discus", name="discus among roots and leaf litter", width=WIDE, height=HIGH, depth=DEEP, air=0.0,
-                         sand=(0.05, 0.19), loss=1.15, veil=(.37, .33, .26), back=(.33, .29, .23),
-                         lamp=dict(u=(0.35, 1.25), w=(0.14, 0.34), above=0.09, point=True)),
-    "north-screen": dict(key="green", name="the green planted tank with tetras", width=WIDE, height=HIGH, depth=DEEP, air=0.0,
-                         sand=(0.06, 0.29), loss=0.30, veil=(.66, .70, .66), back=(.80, .84, .82),
-                         lamp=dict(u=(0.17, 1.48), w=(0.10, 0.50), above=0.15, point=False)),
-}
+KIND = {"wood": WOOD, "stone": STONE, "plant": PLANT, "leaf": LITTER}
+
+
+def _tank(t: dict) -> dict:
+    """One tank of the file, as the drawing below has its numbers. The water stands at the picture's top edge (`air` 0), so the surface shows from below."""
+    g, u = t["grey"], lambda x: round(x + WIDE / 2, 4)
+    return dict(key=t["key"], name=t["name"], width=WIDE, height=HIGH, depth=t["shell"]["depth"], air=0.0, sand=tuple(t["shell"]["substrate"]), loss=g["loss"],
+                veil=tuple(g["veil"]), back=tuple(g["back"]), floor=t["floor"], set=t["set"],
+                lamp=dict(u=tuple(u(x) for x in g["lamp"]["x"]), w=tuple(-z for z in g["lamp"]["z"]), above=g["lamp"]["above"], point=g["lamp"]["point"]))
+
+
+TANKS = {t["screen"]: _tank(t) for t in NUMBERS["tanks"]}
 
 
 def panes() -> dict[str, dict]:
@@ -68,15 +73,14 @@ class Set:
         self.ell: list[tuple] = []
         self.mounds: list[tuple] = []
         self.water = tank["height"] - tank["air"]
-        self.grow, self.fat = np.ones(3), 1.0                       # what limb() and ball() enlarge their places and thicknesses by
 
     def limb(self, points, r0, r1, kind=WOOD):
-        p = np.asarray(points, float) * self.grow
-        r = np.linspace(r0, r1, len(p)) * self.fat
+        p = np.asarray(points, float)
+        r = np.linspace(r0, r1, len(p))
         self.cap += [(p[i], p[i + 1], r[i], r[i + 1], kind) for i in range(len(p) - 1)]
 
     def ball(self, c, r, kind, yaw=0.0):
-        self.ell.append((np.asarray(c, float) * self.grow, np.asarray(r, float) * self.grow, np.radians(yaw), kind))
+        self.ell.append((np.asarray(c, float), np.asarray(r, float), np.radians(yaw), kind))
 
     def freeze(self):
         c = self.cap
@@ -100,12 +104,16 @@ class Set:
 
     def ground(self, u, w):
         """What lies on the floor there: SAND, LITTER or CARPET."""
-        if self.t["key"] == "discus":                       # leaves over nearly all of it; a patch of open sand at the front right
-            bare = ((u - 1.23) / 0.32) ** 2 + ((w - 0.02) / 0.15) ** 2 < 1
-            return np.where(bare, SAND, LITTER)
-        k = np.clip(w / self.t["depth"], 0, 1)              # a sand path up the valley, narrowing as it climbs; carpet everywhere else
-        path = np.abs(u - (0.64 + 0.13 * k)) < 0.14 - 0.095 * k
-        return np.where(path, SAND, CARPET)
+        f = self.t["floor"]
+        on = KIND.get(f["on"], CARPET)
+        if "bare" in f:                                     # a patch of open sand
+            x, z, a, b = f["bare"]
+            bare = ((u - WIDE / 2 - x) / a) ** 2 + ((w + z) / b) ** 2 < 1
+        else:                                               # a sand path up the valley, narrowing as it climbs
+            k = np.clip(w / self.t["depth"], 0, 1)
+            x, over, half, less = f["path"]
+            bare = np.abs(u - (x + WIDE / 2 + over * k)) < half - less * k
+        return np.where(bare, SAND, on)
 
     def dist(self, p, kinds=False):
         """Metres to the nearest solid from each point (a safe underestimate), and what it is if asked."""
@@ -131,95 +139,29 @@ class Set:
         return (out, kind) if kinds else out
 
 
-def discus_set(tank: dict, fish: bool) -> Set:
-    """The root mass in the left third, hiding most of that end wall; one root arching over to the sand right of the middle; thin roots hanging from the surface at the back; the right half open water for the discus."""
+def build(tank: dict, fish: bool = False) -> Set:
+    """The file's set of one tank; with `fish`, stand-ins placed by hand, for size only."""
     s = Set(tank)
-    s.grow, s.fat = np.array([1.06, 1.33, 1.0]), 1.22                       # composed in a tank 1.56 x 0.70: grown to this glass
-    crown = (0.36, 0.56, 0.36)
-    s.limb([(0.30, 0.74, 0.40), crown], .052, .046)                                                    # the stump, coming down through the surface
-    s.limb([crown, (0.60, 0.55, 0.31), (0.84, 0.44, 0.27), (1.00, 0.26, 0.24), (1.07, 0.05, 0.22)], .046, .020)   # the arch
-    s.limb([crown, (0.74, 0.61, 0.42), (1.08, 0.57, 0.46), (1.38, 0.49, 0.44)], .026, .009)             # a long branch across the upper right: the discus hang under it
-    s.limb([(0.60, 0.55, 0.31), (0.66, 0.66, 0.24), (0.70, 0.74, 0.20)], .016, .008)
-    s.limb([(0.48, 0.10, 0.46), (0.85, 0.21, 0.50), (1.24, 0.25, 0.52), (1.52, 0.36, 0.50)], .030, .011)   # a low branch along the back
-    s.limb([(0.10, 0.74, 0.50), (0.13, 0.46, 0.48)], .044, .036)                                        # a second stump at the left end
-    s.limb([(0.13, 0.46, 0.48), (0.03, 0.22, 0.40), (0.02, 0.08, 0.34)], .026, .012)
-    s.limb([(0.13, 0.46, 0.48), (0.26, 0.24, 0.54), (0.32, 0.12, 0.56)], .024, .012)
-    s.limb([(0.84, 0.44, 0.27), (0.90, 0.24, 0.40), (0.93, 0.09, 0.46)], .018, .010)
-    s.limb([crown, (0.25, 0.44, 0.27), (0.22, 0.27, 0.17), (0.09, 0.15, 0.16), (0.05, 0.03, 0.10)], .030, .012)
-    s.limb([crown, (0.16, 0.40, 0.46), (0.06, 0.16, 0.52)], .028, .014)
-    s.limb([crown, (0.46, 0.34, 0.44), (0.58, 0.12, 0.50)], .026, .012)
-    s.limb([crown, (0.41, 0.36, 0.27), (0.35, 0.21, 0.24), (0.43, 0.05, 0.19)], .020, .009)
-    s.limb([(0.22, 0.27, 0.17), (0.33, 0.17, 0.11), (0.52, 0.12, 0.13)], .015, .006)                      # a tangle, not a trestle: roots that leave the big ones and cross
-    s.limb([(0.25, 0.44, 0.27), (0.10, 0.41, 0.20), (0.02, 0.50, 0.16)], .014, .006)
-    s.limb([(0.35, 0.21, 0.24), (0.22, 0.14, 0.30), (0.16, 0.05, 0.24)], .013, .007)
-    s.limb([(0.41, 0.36, 0.27), (0.54, 0.31, 0.20), (0.62, 0.36, 0.13)], .012, .004)
-    s.limb([(0.60, 0.55, 0.31), (0.55, 0.38, 0.38), (0.68, 0.24, 0.40), (0.70, 0.08, 0.44)], .016, .008)
-    s.limb([crown, (0.28, 0.64, 0.24), (0.12, 0.66, 0.18), (0.03, 0.62, 0.20)], .017, .006)
-    for u, w, low, r in ((0.74, 0.56, 0.38, .008), (1.12, 0.56, 0.42, .007), (1.24, 0.52, 0.30, .009), (1.33, 0.47, 0.12, .011), (1.43, 0.55, 0.36, .008)):
-        s.limb([(u, 0.74, w), (u - 0.015, (0.74 + low) / 2, w - 0.01), (u + 0.01, low, w - 0.02)], r, r * 0.55)   # roots hanging from above
-    s.limb([(0.92, 0.075, 0.11), (1.20, 0.10, 0.16), (1.44, 0.14, 0.21)], .022, .010)                   # a fallen branch on the sand
-    s.limb([(1.20, 0.10, 0.16), (1.30, 0.20, 0.10)], .008, .004)
-    s.mounds += [(0.21, 0.42, 0.28, 0.16, 0.06)]
-    s.grow, s.fat = np.ones(3), 1.0
-    rng = np.random.default_rng(3)
-    for _ in range(18):                                                                              # big leaves lying loose on top
-        u, w = rng.uniform(0.05, 1.60), rng.uniform(0.03, 0.50)
-        s.ball((u, float(s.floor(u, w)) + 0.004, w), (rng.uniform(.04, .07), .005, rng.uniform(.022, .038)), LITTER, rng.uniform(0, 180))
-    if fish:
+    here = lambda p: np.asarray(p, float) * (1, 1, -1) + (WIDE / 2, 0, 0)                            # noqa: E731
+    s.mounds += [(x + WIDE / 2, -z, sx, sz, a) for x, z, sx, sz, a in tank["floor"]["mounds"]]
+    for l in tank["set"]["limbs"]:
+        s.limb(here(l["at"]), l["r"][0], l["r"][1], KIND[l["what"]])
+    for b in tank["set"]["balls"]:
+        s.ball(here(b["at"]), b["half"], KIND[b["what"]], b.get("yaw", 0.0))
+    rng = np.random.default_rng(7)
+    if fish and tank["key"] == "discus":
         for u, v, w, yaw in ((0.76, 0.44, 0.22, 10), (1.01, 0.58, 0.38, 172), (1.25, 0.48, 0.28, -20), (1.36, 0.64, 0.40, 200),
                              (0.60, 0.33, 0.40, 35), (1.48, 0.40, 0.20, 160), (0.95, 0.30, 0.15, -70)):
             s.ball((u, v, w), (.081, .076, .014), FISH, yaw)                                          # a discus: 16 cm long, 15 tall, 2.8 thick
         for _ in range(40):                                                                          # cardinals, a loose cloud low among the back roots
             s.ball((1.14, 0.36, 0.42) + rng.normal(0, 1, 3) * (.24, .05, .05), (.016, .0055, .0035), FISH, rng.normal(0, 40) + rng.choice((0, 180)))
-    return s.freeze()
-
-
-def green_set(tank: dict, fish: bool) -> Set:
-    """Two planted mounds of stone and wood, the larger at the right, a path of pale sand climbing the valley between them to a bright back, stems behind, a carpet falling to the glass."""
-    s = Set(tank)
-    s.grow, s.fat = np.array([1.07, 1.33, 1.09]), 1.2                       # composed in a tank 1.54 x 0.65 x 0.55: grown to this glass
-    s.mounds += [(1.155, 0.37, 0.28, 0.17, 0.12), (0.235, 0.435, 0.21, 0.15, 0.08), (0.66, 0.22, 0.15, 0.33, -0.025)]
-    for c, r in (((1.06, 0.25, 0.32), (.17, .15, .12)), ((1.26, 0.20, 0.26), (.11, .10, .09)), ((0.90, 0.16, 0.24), (.09, .07, .07)),
-                 ((1.18, 0.13, 0.13), (.06, .045, .05)), ((0.24, 0.18, 0.36), (.12, .10, .09)), ((0.38, 0.13, 0.26), (.07, .055, .06)),
-                 ((0.50, 0.075, 0.10), (.035, .025, .03)), ((0.75, 0.085, 0.13), (.03, .022, .028))):
-        s.ball(c, r, STONE, 20)
-    root = (1.10, 0.30, 0.34)
-    s.limb([root, (0.86, 0.46, 0.26), (0.70, 0.54, 0.20)], .028, .009)
-    s.limb([root, (1.30, 0.48, 0.30), (1.42, 0.56, 0.26)], .024, .009)
-    s.limb([root, (0.98, 0.44, 0.44), (0.90, 0.56, 0.50)], .020, .008)
-    s.limb([root, (1.20, 0.40, 0.18), (1.26, 0.50, 0.10)], .018, .007)
-    s.limb([(0.26, 0.22, 0.36), (0.40, 0.38, 0.28), (0.50, 0.46, 0.24)], .022, .008)
-    s.limb([(0.26, 0.22, 0.36), (0.12, 0.40, 0.42)], .018, .008)
-    for c, r in (((0.86, 0.475, 0.26), (.065, .030, .04)), ((1.30, 0.495, 0.30), (.055, .030, .04)), ((0.40, 0.395, 0.28), (.05, .028, .035)),
-                 ((0.98, 0.455, 0.44), (.045, .026, .035)), ((1.08, 0.40, 0.32), (.10, .035, .08))):
-        s.ball(c, r, PLANT)                                                                          # moss on the wood and the stone's crown
-    rng = np.random.default_rng(5)
-    for a in np.linspace(-75, 75, 7):                                                                 # a fern's blades arching out of the big stone
-        lean, far = np.radians(a + rng.normal(0, 6)), rng.uniform(0.15, 0.22)
-        out, up = far * np.sin(lean), far * (0.35 + 0.55 * np.cos(lean))
-        s.limb([(0.99, 0.36, 0.25), (0.99 + 0.55 * out, 0.36 + up, 0.22), (0.99 + out, 0.36 + 0.8 * up, 0.19)], .021, .009, PLANT)
-    for c, r in (((0.80, 0.15, 0.31), (.08, .06, .06)), ((1.37, 0.21, 0.36), (.09, .08, .07)), ((0.11, 0.16, 0.28), (.08, .06, .06)),
-                 ((0.46, 0.13, 0.39), (.07, .05, .05))):
-        s.ball(c, r, PLANT)                                                                          # low bushes in the middle ground
-    s.grow, s.fat = np.ones(3), 1.0
-    for u in np.arange(0.03, 1.60, 0.044):                                                           # stems behind: tall at both ends, low in the valley
-        w = rng.uniform(0.47, 0.57)
-        edge = min(abs(u - 0.71) / 0.55, 1.0)
-        if edge < 0.30:                                                                              # nothing tall at the head of the valley: the bright back shows
-            continue
-        top = 0.36 + 0.38 * edge ** 1.5 + rng.uniform(-0.04, 0.04)
-        base = float(s.floor(u, w))
-        s.ball((u, (base + top) / 2, w), (.034, (top - base) / 2 + 0.02, .034), PLANT)
-    for k in range(6):                                                                               # ribbons to the surface, folding over along it
-        u, w = 1.48 + 0.02 * k, 0.54 - 0.012 * k
-        s.limb([(u, 0.27, w), (u + 0.01, s.water - 0.01, w), (u - 0.10 - 0.03 * k, s.water - 0.004, w - 0.05)], .006, .005, PLANT)
-    if fish:
-        for _ in range(60):                                                                          # tetras: one shoal over the path, all much one way
+    elif fish:
+        for _ in range(60):
             s.ball((0.70, 0.50, 0.26) + rng.normal(0, 1, 3) * (.20, .05, .06), (.016, .0055, .0035), FISH, rng.normal(15, 14))
     return s.freeze()
 
 
-BUILD = {"discus": discus_set, "green": green_set}
+BUILD = {"discus": build, "green": build}
 
 
 # ---------------------------------------------------------------------------------------------------------------- the picture

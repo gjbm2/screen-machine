@@ -34,8 +34,8 @@ def test_every_fish_moves_along_its_nose_and_turns_no_faster_than_it_can(school)
 
 def test_they_keep_their_room_and_stay_one_school(school):
     r = school.report()
-    assert .8 < r["nearest"] < 1.5 and r["closest_1pc"] > .3
-    assert r["farthest"] < 12
+    assert .55 < r["nearest"] < 1.0 and r["closest_1pc"] > .25
+    assert r["farthest"] < 7
     assert school.p[:, 1].max() < school.surface - .1
 
 
@@ -77,7 +77,7 @@ def test_they_open_for_a_shark_and_close_behind_it():
     assert np.median(hole) > .5                                                   # a hole beside it, wider than its body
     s.settle(12)
     r = s.report()
-    assert r["nearest"] < 1.5 and r["farthest"] < 14
+    assert r["nearest"] < 1.0 and r["farthest"] < 8
 
 
 def test_the_same_whatever_the_threads():
@@ -96,3 +96,53 @@ def test_the_record_says_what_protocol_says(school):
     q, w = rec["q"].astype(float), want["q"].astype(float)
     assert np.minimum(np.abs(q - w).max(1), np.abs(q + w).max(1)).max() <= 12
     assert np.abs(rec["amp"].astype(int) - want["amp"].astype(int)).max() <= 1
+
+
+def test_nobody_sees_through_the_thick_of_it():
+    """Straight sight lines through the middle of 6,000 fish: hardly one that meets no fish. (A fish as a rod .13 of its length thick.)"""
+    s = School({"count": 6000}, 2)
+    s.settle(20)
+    mid, rng = np.median(s.p, 0), np.random.default_rng(0)
+    clear = 0
+    for _ in range(200):
+        at = s.p[rng.integers(s.n)] * .3 + mid * .7                                # through the inner third, along z as a viewer looks
+        rel = s.p[:, :2] - at[:2]
+        nose = s.h[:, :2]
+        k = np.clip(-(rel * nose).sum(1) / np.maximum((nose ** 2).sum(1), 1e-6), -.38 * s.L, .42 * s.L)
+        clear += not (np.linalg.norm(rel + k[:, None] * nose, axis=1) < .065 * s.L).any()
+    assert clear < 200 * .2
+
+
+def test_a_calm_fish_that_goes_as_another_goes_still_swims_by_itself():
+    """Those who look for themselves at every third turn only: they are many, they keep their room, and they turn no quicker than the rest."""
+    s = School({"count": 3000, "shy": 0.0}, 5)
+    s.settle(20)
+    calm = s.calm_in.copy()
+    assert .3 < calm.mean() < .98
+    turned = []
+    for _ in range(30):
+        h = s.h.copy()
+        s.step(DT)
+        turned.append(np.arccos(np.clip((h * s.h).sum(1), -1, 1)) / DT)
+    turned = np.mean(turned, 0)
+    assert np.median(turned[calm]) <= 1.1 * np.median(turned[~calm])
+    assert np.percentile(s.near[calm] / s.L[calm], 1) > .25
+
+
+def test_a_hungry_shark_rushes_through_and_is_then_fed():
+    from aquarium.tools.open_ocean_sharks import Sharks
+    s = School({"count": 2500, "shy": 0.0}, 4)
+    s.settle(10)
+    hunt = Sharks(1, 3, s.surface, s.row["water"], seed=3)
+    one = hunt.all[0]
+    one.hunger, quick, lit, nearest = 1.05, 0.0, 0, 9.0
+    for n in range(90 * 60):
+        hunt.step(DT, s)
+        s.step(DT, hunt.hunters())
+        quick, lit = max(quick, one.speed), max(lit, int((s.rest < ROLL_S).sum()))
+        nearest = min(nearest, float(np.linalg.norm(s.p - one.pos, axis=1).min()))
+        if one.rushes and not one.rush:
+            break
+    assert one.rushes == 1 and one.hunger < .1                                    # it went, by itself, and that was that
+    assert quick > 1.7 and lit > .15 * s.n and nearest < 1.2                      # quick, close, and the school lit up
+    assert s.touched < 3000                                                       # fish times ticks

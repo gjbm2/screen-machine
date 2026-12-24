@@ -94,7 +94,9 @@ Nothing is staged (`docs/AQUARIUM_NEW_SCENE.md`): each kind has habits and urges
 
 ## The layout
 
-Tool: `aquarium/tools/deep_sea_sketch.py`. Its constants hold the layout for now.
+Tool: `aquarium/tools/deep_sea_sketch.py`. **The numbers are in `aquarium/scene/deep-sea.json`** since 24 Dec, afternoon (eye, glass, water, lamps, gear, animals): the tool, the world
+and the films all read them there. Two things below are no longer so: the mast's thin cable is gone (it crossed the fish as a dark bar in every film), and the water is near black with a
+trace of blue, as the seadevil film's (the keeper, `wip/deep-sea/keeper.md`), not the dreamer film's teal. The shares and codes below are from before that; the new ones are in `wip/deep-sea/world.md`.
 
 ```
 PYTHONPATH=. chrt -i 0 taskset -c 14-19 nice -n 19 env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
@@ -165,11 +167,11 @@ It takes 8 s of processor at 400 px a window, and about 3 minutes of wall time o
 
 | Choice | Took | The other |
 |---|---|---|
-| How big the anglerfish is. The film's fish is 9 cm; at life size that is 4% of the picture's width even at the glass | Life size and a big kind: a football-fish (*Himantolophus*) of 45 cm. They reach 60 cm | The black seadevil drawn two to three times life size. One number |
+| How big the anglerfish is. The film's fish is 9 cm; at life size that is 4% of the picture's width even at the glass | The film's own animal, a black seadevil, 44 to 60 cm long with its tail (since 24 Dec, 15:50: `wip/deep-sea/shapes.md`). Larger than the kind grows, 18 cm: the size is the football-fish's | Life size. One number, `length_range` |
 | Sea bed or open water | Open water on every side, as in the film and the note | `--slope` |
 | The sphere's gear outside | A little, low and in the outer corners | `--bare` |
 | How thick the glass looks | 22 cm: an eighth of the picture | 12 cm: about a fourteenth |
-| How dark the water is | The dreamer film's dark teal-grey | The seadevil film's darker navy |
+| How dark the water is | The seadevil film's dark navy (the keeper, 24 Dec, 15:32; Run 1 had taken the dreamer film's teal-grey) | The dreamer film's |
 | Lamps going down for a minute now and then | Not yet; lamps stay up | Later, as the lamps' own clock |
 | The eye | The room's own, 2.5 m back, as the big tank | The service's default, 2.0 m back |
 

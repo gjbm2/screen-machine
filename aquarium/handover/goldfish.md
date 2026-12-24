@@ -1,6 +1,6 @@
 # Goldfish tank (`goldfish`): what we are making
 
-> **CORRECTED BY THE OWNER, 24 Dec, 09:25: the screen IS the front glass of the tank.** "We shouldn't show a PICTURE OF A TANK, the face of the screen should BE the front face of the tank." The front pane is the TV's whole picture, 1.65 x 0.93 m, edge to edge. No rim, hood, lamp in view, stand, shelf, room wall or drawn glass edge. **And it is seen by somebody standing in front of the screen, not from the room's centre (09:35):** `panes.panes(scale=1.0, eye_back=1.5, eye_drop=0.065, strength=0.0)`, so both end walls show alike. The container shows from inside: both end walls, back corners, bed, the surface from below. Everything below about a tank smaller than the screen (1.56 x 0.72 m, its lamp, rim, waterline above the glass, shelf, lit wall, and the measured shares) is out of date: the next builder of this view rewrites it.
+> **CORRECTED BY THE OWNER, 24 Dec, 09:25: the screen IS the front glass of the tank.** "We shouldn't show a PICTURE OF A TANK, the face of the screen should BE the front face of the tank." The front pane is the TV's whole picture, 1.65 x 0.93 m, edge to edge. No rim, hood, lamp in view, stand, shelf, room wall or drawn glass edge. **And it is seen by somebody standing in front of the screen, not from the room's centre (09:35):** `panes.panes(scale=1.0, eye_back=1.5, eye_drop=0.065, strength=0.0)`, so both end walls show alike. The container shows from inside: both end walls, back corners, bed, the surface from below. (This note's layout sections were rewritten for it on 24 Dec, 10:20.)
 
 Run 1 of the aquarium day, 24 Dec 2026, 03:20 to 04:35. One builder, offline. Nothing here has moved yet and nothing has been in Unreal.
 Pictures and films are in the workspace, not in git: `<workspace>/assets/goldfish/references/` and the owner's card `<workspace>/review/goldfish-1-film/`.
@@ -41,14 +41,14 @@ The fish is in the tank only from 4:29. Before that a man sets the tank up. Use 
 
 ## What I saw (from the frames, at 2 and at 10 a second, whole and in crops)
 
-**What the TV is.** A glass tank smaller than the screen, at life size, on a shelf in a lit recess in the wall. Its far end, its waterline, its lamp and the wall behind it are in the picture.
+**What the TV is.** The front glass of the tank itself, at life size, edge to edge, seen by somebody standing 1.5 m in front of it.
 
 **What must be seen in the first ten seconds.**
 1. A fat red-and-white fish, as tall as it is long, hanging nose-down a centimetre or two above pale gravel, its shadow directly under it.
 2. It stays on one patch for five to ten seconds, lips pushed out at the grains, side fins paddling.
 3. It turns on the spot in under a second, the short double tail swinging round like a fan, and waddles a body length or two to the next patch.
 4. Sooner or later a face at the glass: two eyes, a white chin, a mouth opening about twice a second.
-5. That it is a tank: the far glass end, a bright waterline with a shivering mirror under it, the lamp, a strip of shelf.
+5. That it is a tank: both end walls running back from the picture's edges, the back corners, the gravel lying against the glass, the shivering underside of the surface along the top.
 
 **What moves, and how.**
 - The body does not bend. From the side it keeps its egg shape through every frame. Only the tail stalk swings.
@@ -103,47 +103,41 @@ Photographs straight from behind are of a fantail, which has the same double tai
 
 ## The layout, grey
 
-`aquarium/tools/goldfish_sketch.py` draws both tanks as grey solids through both TVs and prints the shares. It takes the windows and the eye from `views.windows()` and the room's record at life size, as `bigtank_tank.py` `panes()` does.
-Water is drawn by stretching each ray's depth by 1.36 inside the water (the same as squashing the water by 1/1.36 and leaving the eye alone). The layout's numbers are constants in that file for now.
+`aquarium/tools/goldfish_sketch.py` draws both tanks as grey solids through both TVs and prints the shares. The windows are `aquarium/service/panes.py`'s; the
+eye's three numbers are `EYE` at the top of that file, once. Water is drawn by stretching each ray's depth by 1.36 inside the water
+(the same as squashing the water by 1/1.36 and leaving the eye alone). The layout's numbers are constants in that file for now.
 
-**The tank (both screens the same shell):** 1.56 m wide, 0.72 m high, 0.55 m front to back, 12 mm glass, bare top, water 3.5 cm below the glass's top edge. Its front glass is in the TV's plane, centred, its foot 3 cm above the picture's lower edge.
-A lamp bar hangs 10 cm over it. The recess's wall is 12 cm behind it. Each tank stands directly behind its own TV, so the two are about 4 m apart with the wall between them.
+**The tank (both screens the same shell):** the front glass is the TV's picture, 1.65 x 0.93 m; 0.60 m front to back. The bed meets the glass along the bottom, 7 to 7.5 cm deep there.
+Both end walls show alike, each about 11 % of the picture's width; the surface from below is a band along the top.
 
-**The eye.** As recorded: 2.5 m back, 6.5 cm below the TVs' middle, and to the side of each TV's middle (0.90 m for the left TV, 1.08 m for the right, towards the room's middle). So each tank shows the inside of its far end and a sliver of the outside of its near end.
-The eye is below the waterline: the surface is only ever seen from underneath, as a strip about 4 cm high.
+**Left TV (`south-screen`): the castle tank.** Gravel 7.5 cm deep at the front, 23 cm at the back. The castle a third of the way along, turned 24 degrees and leaning 5, foot buried:
+49 cm wide, 43 cm high, its arch 17 cm wide and high (a ryukin is about 7 cm wide and 14 cm tall with its fins). Three clumps of ribbon grass behind it. Stones, a broad-leaved plant on the largest.
+The air stone's column in the right back corner. Open gravel along the whole front and at the right, for browsing.
 
-**Left TV (`south-screen`): the castle tank.** Gravel 5 cm deep at the front, 19 cm at the back. The castle a third of the way along from the far end, turned a little towards the room, leaning 5 degrees, foot buried:
-39 cm wide, 34 cm high, its arch 14 cm wide and 14 cm high (a ryukin is about 7 cm wide and 13 cm tall with its fins). Three clumps of ribbon grass behind it, up to 56 cm tall. Six smooth stones.
-A broad-leaved plant on the largest stone. The air stone's column in the near back corner. Open gravel at the front and right for browsing.
+**Right TV (`north-screen`): the stone tank.** Gravel 7 to 21 cm. No castle. A group of big smooth stones two thirds along with two broad-leaved plants, a tall stand of ribbon grass at the right end,
+a clay pot on its side, low stones. No air stone.
 
-**Right TV (`north-screen`): the stone tank.** Gravel 4.5 to 17 cm. No castle. A group of big smooth stones two thirds along (the largest 30 cm long) with two broad-leaved plants, a tall stand of ribbon grass at the far end (60 cm), a clay pot on its side, two low stones. No air stone.
+**Measured shares of each picture** (640 pixels across each window, 24 Dec, 09:50):
 
-**Measured shares of each picture** (the as-built rows at 1200 pixels across each window, the others at 480):
+| | Gravel | Open water | Surface | Set | End walls |
+|---|---|---|---|---|---|
+| Left TV | 23.3 % | 32.5 % | 11.5 % | 15.7 % | 17.0 % |
+| Right TV | 21.8 % | 36.5 % | 11.6 % | 12.8 % | 17.3 % |
 
-| | Gravel floor | Open water | Surface | Set | Walls or rim | of which: tank ends / glass edges and dry band / lamp / wall and shelf |
-|---|---|---|---|---|---|---|
-| Left TV, as built | 12.6 % | 29.7 % | 4.5 % | 12.2 % | 40.9 % | 8.3 / 6.9 / 5.2 / 20.6 |
-| Right TV, as built | 10.9 % | 31.7 % | 4.5 % | 11.0 % | 42.0 % | 9.3 / 7.8 / 5.2 / 19.6 |
-| Left, eye straight in front (`--eye centre`) | 12.7 | 29.7 | 4.8 | 12.5 | 40.3 | |
-| Right, eye straight in front | 10.9 | 33.0 | 4.8 | 10.7 | 40.5 | |
-| Left, tank 1.50 x 0.60 x 0.50 (`--tank`) | 12.0 | 20.4 | 2.8 | 12.0 | 52.9 | |
-| Right, tank 1.50 x 0.60 x 0.50 | 10.2 | 22.6 | 2.8 | 10.7 | 53.7 | |
+A life-size ryukin (11.5 cm of body, 17 cm with its tail) is about a tenth of the picture's width: near 400 pixels on a 4K screen.
+Pictures: `<workspace>/assets/goldfish/motion/rounds/layout.jpg`. (`references/layout_grey*.jpg` are the old, small tank.)
 
-The tank's front is 73 % of the picture. A life-size ryukin (11.5 cm of body, 17 cm with its tail) is about a tenth of the picture's width: near 400 pixels on a 4K screen.
-The first sketch had a flat bed (5 to 14 cm): gravel was 9 % and 8 % and read as a strip. Banking it gave an eighth of the picture.
-Pictures: `references/layout_grey.jpg`, `layout_grey_central_eye.jpg`, `layout_grey_small_tank.jpg`. The warm shapes are stand-in fish and are not counted.
-
-**What the grey sketch does not show.** Mirrors in the end glass and under the surface, the lamp's real falloff, shadows, pits in the gravel, anything curved or leaning in the grass. Its water haze is a sketch's.
+**What the grey sketch does not show.** Mirrors in the end glass and under the surface, the lamps' real falloff, pits in the gravel, anything curved in the grass. Its water haze is a sketch's.
 
 ## What this view needs from the shared work
 
-**The tank shell** (`aquarium/handover/tank-shell.md`; it went with the same size and the same eye):
-- Bare glass top, so the waterline and the glass edge show. The shell's note suggests a black frame for goldfish: see the choices below.
+**The tank shell** (`aquarium/handover/tank-shell.md`):
+- The front glass is the TV's picture; 0.60 m deep; both end walls and the back seen from inside. No rim, hood, lamp or stand.
 - The end glass as a mirror of the inside. The film shows the fish's reflection there.
-- The underside of the surface as a shivering mirror, and a bright line where the water meets the front glass.
+- The underside of the surface as a shivering mirror along the top of the picture.
 - A lamp that casts the fish's shadow straight down onto the gravel. The shadow is what says "a centimetre above the floor"; without it the browsing will not read.
-- A painted mid blue-grey back, a lit wall behind, a strip of shelf.
-- Two enclosures in one world, each behind its own TV, each seen through its own window. Scale 1.0, the eye as the room records it.
+- A painted mid blue-grey back.
+- Two enclosures in one world, each behind its own TV, each seen through its own window. Scale 1.0, the standing eye in front of each.
 - Water depth squashed by 1/1.36 in one shared step, this frame and the last.
 - An air stone's column of bubbles: one tank only.
 
@@ -164,9 +158,7 @@ Long-tailed breeds later: simulated strips on the jellies' sheets (SHAPE), about
 | Choice | Took | The other, kept cheap |
 |---|---|---|
 | The film to match | The short-tail ryukin on gravel | Solid Gold Aquatics' whole tank: kept as the second reference |
-| Tank size | 1.56 x 0.72 x 0.55 m | 1.50 x 0.60 x 0.50: `--tank`, measured above, clearly worse |
-| The eye | The room's, as recorded | Straight in front of each tank: `--eye centre`, measured above, little different |
-| Top of the tank | Bare glass, waterline and lamp in view (as the film; the owner's rule names the surface and the glass's edge) | A black frame and hood, as the shell's note suggests for goldfish: a shell setting |
+| Tank size | The TV's own 1.65 x 0.93 m (the owner's), 0.60 m deep (ours) | another depth: `--depth` |
 | Left tank's ornament | A sunken castle ("perhaps a sunken castle") | None, or a bridge: one entry in the layout |
 | Right tank | Stones, plants, a clay pot on its side, no castle (the note: "two castles kill the joke") | Without the pot: one entry |
 | Gravel | Pale buff, rounded, 3 to 5 mm, banked to the back | The film's brown soil granules: a material |

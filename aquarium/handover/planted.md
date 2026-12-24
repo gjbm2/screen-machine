@@ -97,7 +97,7 @@ Nothing is staged. These are habits with their own clocks. "Seen" is from the fi
 ## The layout
 
 Tool: `aquarium/tools/planted_sketch.py` (rays from the standing eye through each real TV, `panes.py`'s, bent at the front glass as in a real tank; the surface from below and the end walls are mirrors).
-The numbers are its own constants for now; the eye's are `EYE` at its top, written nowhere else.
+The numbers are in `aquarium/scene/planted.json` (since 24 Dec, the world stage): `tanks` (the shell, the bed, every limb and ball of the set, how the grey picture shows the water) and `eye_back`, `eye_drop`, `eye_strength`, written nowhere else. The sketch, the films, the counter and the world all read them there.
 
 - **Both tanks:** 1.65 wide, 0.928 high, 0.60 front to back. The water stands at the picture's top edge. The lamp is above it and never seen: only its light is, in the ripples and on what is below.
 - **Left TV (south): discus among roots and leaf litter.** Sand 5 cm at the glass rising to 19 cm at the back, leaves over nearly all of it. A tangle of roots in the left third, hiding most of that end wall; one thick root arching over to the sand right of the middle; a long thin branch across the upper right; a low branch along the back; thin roots hanging from the surface. The right half is open water. One narrow lamp.
@@ -158,7 +158,7 @@ Still to do of Run 2: the animals from photographs, the set, the world, and the 
 
 ## Files
 
-- In the repo: `aquarium/tools/planted_sketch.py`, `aquarium/tools/planted_motion.py`, `aquarium/handover/wip/planted/`, this note.
+- In the repo: `aquarium/scene/planted.json`, `aquarium/service/world/planted.py` and `planted_tetra.py`, `aquarium/service/tests/test_planted.py`, `aquarium/tools/planted_sketch.py`, `planted_motion.py`, `planted_film.py`, `planted_encounters.py`, `aquarium/handover/wip/planted/`, this note.
 - Rounds of looking: `<workspace>/assets/planted/motion/`. The clip's card: `<workspace>/review/planted-2-clip/`.
 - Out of git, in `<workspace>/assets/planted/references/`: the films, `planted_film_sheet.jpg`, `planted_tetra_sheet.jpg`, `planted_photos_animals.jpg`, `planted_photos_set.jpg`, `planted_photo_sources.txt`, and the gathered photographs in `photos/raw/`.
 - The card: `<workspace>/review/planted-1-film/`.

@@ -1,17 +1,19 @@
-"""The open ocean's fish in Unreal: the mesh of three levels, its one material, and a trial level that times and pictures thousands of them.
-Nothing runs unless it is called; everything lies in /Game/Aquarium/OpenOcean/. The scene's own level, water and sharks are not here.
+"""The open ocean in Unreal: its water, its surface, its thousands of sardines and its sharks, as one picture. Nothing runs unless it is called.
 
-    bring()                          the meshes; the three levels joined in SM_OpenOcean_Sardine18 (18 cm long: scale it by length / 0.18), which casts no shadow
-    materials()                      M_OpenOcean_Sardine (unlit: its look is Shaders/open_ocean_fish_skin.hlsl), M_OpenOcean_TrialSea (the plain sea behind the trial)
-    level(screen, show)              the trial level /Game/Aquarium/OpenOcean/FishTrial. show: which of the schools in SCHOOLS is seen
-    still(out, w, h, percent=, show=)        one picture of it
-    cost(out, w, h, percents=)       every school of SCHOOLS in turn in one run, each timed by the engine's own profiler into a file of its own
-    live(need)                       the mesh wears its material and may move a point as far as the row asks
-    leave()                          the reef's level again
+The scene (/Game/Aquarium/OpenOcean/OpenOcean, on aq_scene.py; run by aquarium/tools/scene_still.py):
+    bring()                          the sardine's meshes, the daylight's map, a recording if there is one, and our own copy of the big tank's blacktip
+    materials(only)                  the water's five, `sardine`, `whaler`; by name only: `sardine_tape`, `whaler_tape` (a recording's)
+    level(screen, animals)           animals: "moment" or a kept one ("b"), from aquarium/tools/open_ocean_engine.py; "tape": the recording; "none"
+    still(out, w, h)                 one picture
+    clip(out, w, h, first, frames)   the recording played, frame by frame: the world as it moved
+    live(need), leave()
 
-What it reads: <workspace>/assets/open-ocean/open-ocean-fish.json and .bin (aquarium/tools/open_ocean_fish.py export). How to run it: aquarium/tools/open_ocean_cost.py.
-A scene uses only `sardine(...)`: one call that builds the material, in a graph of its own or ours.
-"""
+The fish alone, and what thousands cost (level FishTrial; run by aquarium/tools/open_ocean_cost.py):
+    bring_fish()                     the meshes; the three levels joined in SM_OpenOcean_Sardine18 (18 cm long: scale it by length / 0.18), which casts no shadow
+    trial_materials(), trial_level(screen, show), trial_still(...), cost(...)
+
+What it reads, in <workspace>/assets/open-ocean/: open-ocean-fish.json and .bin (open_ocean_fish.py export), open-ocean.json, moment.json (open_ocean_engine.py),
+view.json (scene_still.py); and, never changing them, the big tank's bigtank.json and bigtank_sharks.json, its blacktip and that one's maps."""
 import array
 import json
 import os
@@ -20,12 +22,14 @@ import unreal
 import aq_import
 import aq_level
 import aq_lib
-from aq_lib import PROJECT, ROOT, WORK, Graph, eal, log, mel, save, setp, tools
+import aq_open_water
+import aq_scene
+from aq_lib import PROJECT, ROOT, WORK, Graph, eal, log, save, setp, tools
 from aq_quality import QUALITY
 
 OWN = ROOT + "/OpenOcean"
 LEVEL, SEQ = OWN + "/FishTrial", "Seq_FishTrial"
-FISH, SEA = "M_OpenOcean_Sardine", "M_OpenOcean_TrialSea"
+FISH, SEA = "M_OpenOcean_TrialSardine", "M_OpenOcean_TrialSea"      # the scene's own is M_OpenOcean_Sardine
 SM = unreal.MaterialShadingModel
 FLOATS = 18                      # an instance's numbers, as the plug-in lays them out (docs/AQUARIUM.md section 3)
 MOVES_CM = 14.0                  # the furthest a point goes on a fish of 20 cm: the tail's tips at a full bend and a full beat, and room to spare
@@ -50,7 +54,7 @@ is_open = lambda: unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_
 
 # ---------------------------------------------------------------- what is brought in
 
-def bring():
+def bring_fish():
     sp = spec()
     aq_import.run({"textures": {}, "meshes": sp["meshes"]})
     ed = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
@@ -79,6 +83,18 @@ def bring():
 
 # ---------------------------------------------------------------- materials
 
+NET = "ow.caustic(SeaCaustic, SeaCausticSampler, SeaSlope, SeaSlopeSampler, WP * 0.01, far * 0.01 * 0.0007)"      # the moving light where the fish is
+
+
+# The skin's numbers as the scene's material has them: two parameters, so that level(look=...) can try others without a shader being compiled. The values are the export's
+LOOK = {"Look": ("OF_CURVE", "OF_TILT", "OF_SILVER", "OF_EDGE"), "Shine": ("OF_SHARE", "OF_RIPPLE", "OF_DARK")}
+
+
+def look_of(changed=None):
+    n = {**spec()["numbers"], **(changed or {})}
+    return {k: tuple(n[x] for x in names) for k, names in LOOK.items()}
+
+
 def text(v):
     return ", ".join("%.6g" % x for x in v) if isinstance(v, (tuple, list)) else "%.6g" % v
 
@@ -106,10 +122,11 @@ def graph(name, **props):
         aq_lib.MAT = was
 
 
-def sardine(numbers=None, name=FISH, water=None):
+def sardine(numbers=None, name=FISH, water=None, tape=False):
     """The fish's one material, unlit and opaque, without a texture. `water`: the scene's aq_open_water.Water: then the material is made in that scene's own
-    folder (M_<Scene><name>) and the flanks mirror that sea. Without one, the trial's own light (`numbers`: other OO_ numbers for it)."""
-    props = dict(shading_model=SM.MSM_UNLIT, two_sided=True, used_with_instanced_static_meshes=True, used_with_nanite=True)
+    folder (M_<Scene><name>) and the flanks mirror that sea. Without one, the trial's own light (`numbers`: other OO_ numbers for it).
+    tape: the fish are where the recording has them, not where their instances are (`recorded`)."""
+    props = dict(shading_model=SM.MSM_UNLIT, two_sided=True, used_with_instanced_static_meshes=True, used_with_nanite=water is None)      # Nanite: only in the trial
     g = water.S.graph(name, **props) if water else graph(name, **props)
     own = lambda i: g.once("PerInstanceCustomData", data_index=i, const_default_value=0.0)      # noqa: E731
 
@@ -125,38 +142,43 @@ def sardine(numbers=None, name=FISH, water=None):
         g.wire(e, out, t, "")
         return t
 
-    u0 = g.node("TextureCoordinate", coordinate_index=0)
+    u0, lp, reach = g.node("TextureCoordinate", coordinate_index=0), g.node("LocalPosition"), MOVES_CM
+    if tape:
+        t = recorded(g)
+        world, swim, shade, reach = t["turn"], {k: t[k] for k in ("Phase", "Amp", "Bend")}, t["Shade"], t["reach"]
+    else:
+        swim, shade = {"Phase": pair(0), "Amp": pair(2), "Bend": pair(4)}, own(8)
     along = g.custom("along", "return U0.x;", {"U0": u0}, 1)
-    move = g.custom("sardine move", code("open_ocean_fish_move", numbers=numbers), {"LP": g.node("LocalPosition"), "S": along, "Phase": pair(0), "Amp": pair(2), "Bend": pair(4)}, 3, [("Turn", 1)])
-    g.to(world(move, "return"), "", "WORLD_POSITION_OFFSET")
+    move = g.custom("sardine move", code("open_ocean_fish_move", numbers=numbers), {"LP": lp, "S": along, **swim}, 3, [("Turn", 1)])
+    if tape:
+        g.to(t["carry"](world(g.custom("moved", "return LP + D;", {"LP": lp, "D": (move, "return")}, 3))), "", "WORLD_POSITION_OFFSET")
+    else:
+        g.to(world(move, "return"), "", "WORLD_POSITION_OFFSET")
     # worked out at the corners, read at every pixel: the slice's own right, the back, the place on the skin
     side = g.vertex(world(g.custom("slice right", "return float3(sin(Turn), cos(Turn), 0);", {"Turn": (move, "Turn")}, 3)))
     up = g.vertex(world(g.node("Constant3Vector", constant=unreal.LinearColor(0, 0, 1, 0))))
     u1 = g.node("TextureCoordinate", coordinate_index=1)
-    more = g.vertex(g.custom("seed and shade", "return float2(Seed, Shade);", {"Seed": own(10), "Shade": own(8)}, 2))
+    more = g.vertex(g.custom("seed and shade", "return float2(Seed, Shade);", {"Seed": own(10), "Shade": shade}, 2))
     sees = ({"WP": g.once("WorldPosition"), "Cam": g.once("CameraPositionWS"), "Fwd": g.custom("Fwd", "return ResolvedView.ViewForward;", {}, 3),
                      "Near": g.custom("Near", "return ResolvedView.NearPlane;", {}, 1), "UpW": up, "SideW": side, "U0": u0, "U1": u1, "More": more})
     look = ("open_ocean_fish_pixel", "open_ocean_fish_skin")
     if water:
-        skin = water.custom(g, "sardine skin", (look[0], "open_ocean_fish_water", look[1]), sees, 3, **spec()["numbers"])
+        sees.update({k: g.vector(k, v) for k, v in look_of().items()})
+        skin = water.custom(g, "sardine skin", (look[0], "open_ocean_fish_water", look[1]), sees, 3, sea=("Caustic", "Slope"),
+                            **{**spec()["numbers"], "OF_NET": NET, **{x: "%s.%s" % (k, c) for k, names in LOOK.items() for x, c in zip(names, "xyzw")}})
     else:
         skin = g.custom("sardine skin", code("open_ocean_light", *look, numbers=numbers), sees, 3)
     g.to(skin, "", "EMISSIVE_COLOR")
-    setp(g.m, max_world_position_offset_displacement=MOVES_CM)
+    setp(g.m, max_world_position_offset_displacement=float(reach))
     return g.done()
 
 
-def materials():
-    m = sardine()
-    for name in spec()["meshes"]:
-        sm = eal.load_asset(OWN + "/" + name)
-        if sm is not None and sm.get_material(0) != m:
-            sm.set_material(0, m)
-            save(sm)
+def trial_materials():
+    sardine()
     g = graph(SEA, shading_model=SM.MSM_UNLIT, two_sided=True)
     g.to(g.custom("trial sea", code("open_ocean_light") + "\nreturn oo.sea(normalize(WP - Cam));", {"WP": g.once("WorldPosition"), "Cam": g.once("CameraPositionWS")}, 3), "", "EMISSIVE_COLOR")
     g.done()
-    log("open ocean: materials built")
+    log("open ocean: the trial's materials built")
 
 
 # ---------------------------------------------------------------- the trial
@@ -186,6 +208,7 @@ def school(st, label, mesh, first, count):
     if c is None:
         raise RuntimeError("no component for %s: %s" % (label, why))
     setp(c, static_mesh=eal.load_asset(OWN + "/" + mesh), mobility=unreal.ComponentMobility.MOVABLE)
+    c.set_material(0, eal.load_asset(OWN + "/" + FISH))
     c.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
     c.set_num_custom_data_floats(FLOATS)
     turns, floats = fish_rows(first, count, spec()["meshes"][mesh]["size"])
@@ -201,7 +224,7 @@ def label_of(row):
     return "trial %s %d %d" % row
 
 
-def level(screen="south-screen", show="lod10"):
+def trial_level(screen="south-screen", show="lod10"):
     sp = spec()
     if eal.does_asset_exist(LEVEL):
         les().load_level(LEVEL)
@@ -233,13 +256,14 @@ def level(screen="south-screen", show="lod10"):
     log("open ocean: trial level for", screen, "showing", show, "with components of class", sorted(kinds))
 
 
-def _render(out_dir, width, height, frames, warmup, percent, cvars, before=None, after=None, jpg=False):
-    if not is_open().startswith(LEVEL + "."):
-        les().load_level(LEVEL)
+def _render(out_dir, width, height, frames, warmup, percent, cvars, before=None, after=None, jpg=False, at=LEVEL, SEQ=SEQ, fps=60, drive=None):
+    """at: the level. drive: a function of the sequence, for tracks of its own."""
+    if not is_open().startswith(at + "."):
+        les().load_level(at)
     if eal.does_asset_exist(OWN + "/" + SEQ):
         eal.delete_asset(OWN + "/" + SEQ)
     seq = tools.create_asset(SEQ, OWN, unreal.LevelSequence, unreal.LevelSequenceFactoryNew())
-    seq.set_display_rate(unreal.FrameRate(60, 1))
+    seq.set_display_rate(unreal.FrameRate(fps, 1))
     seq.set_playback_start(0)
     seq.set_playback_end(frames)
     cam = next(a for a in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors() if isinstance(a, unreal.CineCameraActor))
@@ -247,24 +271,26 @@ def _render(out_dir, width, height, frames, warmup, percent, cvars, before=None,
     cut = seq.add_track(unreal.MovieSceneCameraCutTrack).add_section()
     cut.set_range(-600, frames)
     cut.set_camera_binding_id(unreal.MovieSceneSequenceExtensions.get_portable_binding_id(seq, seq, b))
+    if drive:
+        drive(seq)
     eal.save_loaded_asset(seq)
     sub = unreal.get_editor_subsystem(unreal.MoviePipelineQueueSubsystem)
     q = sub.get_queue()
     for j in list(q.get_jobs()):
         q.delete_job(j)
     job = q.allocate_new_job(unreal.MoviePipelineExecutorJob)
-    setp(job, map=unreal.SoftObjectPath(LEVEL + ".FishTrial"), sequence=unreal.SoftObjectPath("%s/%s.%s" % (OWN, SEQ, SEQ)), job_name="open ocean")
+    setp(job, map=unreal.SoftObjectPath("%s.%s" % (at, at.rsplit("/", 1)[-1])), sequence=unreal.SoftObjectPath("%s/%s.%s" % (OWN, SEQ, SEQ)), job_name="open ocean")
     cfg = job.get_configuration()
     setp(cfg.find_or_add_setting_by_class(unreal.MoviePipelineOutputSetting), output_directory=unreal.DirectoryPath(out_dir),
          output_resolution=unreal.IntPoint(width, height), file_name_format="{frame_number}", use_custom_frame_rate=True,
-         output_frame_rate=unreal.FrameRate(60, 1), use_custom_playback_range=True, custom_start_frame=0, custom_end_frame=frames)
+         output_frame_rate=unreal.FrameRate(fps, 1), use_custom_playback_range=True, custom_start_frame=0, custom_end_frame=frames)
     cfg.find_or_add_setting_by_class(unreal.MoviePipelineDeferredPassBase)
     setp(cfg.find_or_add_setting_by_class(unreal.MoviePipelineGameOverrideSetting), use_lod_zero=False)      # or a film draws every fish at its finest, which live does not
     cfg.find_or_add_setting_by_class(unreal.MoviePipelineImageSequenceOutput_JPG if jpg else unreal.MoviePipelineImageSequenceOutput_PNG)
     setp(cfg.find_or_add_setting_by_class(unreal.MoviePipelineAntiAliasingSetting), spatial_sample_count=1, temporal_sample_count=1,
          override_anti_aliasing=False, engine_warm_up_count=warmup, render_warm_up_count=warmup, use_camera_cut_for_warm_up=False)
     cv = cfg.find_or_add_setting_by_class(unreal.MoviePipelineConsoleVariableSetting)
-    for k, v in {**QUALITY["laptop"], "r.VolumetricFog": 0, "r.ScreenPercentage": percent, **(cvars or {})}.items():
+    for k, v in {**QUALITY["laptop"], "r.ScreenPercentage": percent, **(cvars or {})}.items():
         cv.add_or_update_console_variable(k, float(v))
 
     def finished(executor, success):
@@ -283,8 +309,11 @@ def _render(out_dir, width, height, frames, warmup, percent, cvars, before=None,
     log("RENDER_STARTED")
 
 
-def still(out_dir, width=2560, height=1440, percent=67, warmup=40, cvars=None):
-    _render(out_dir, width, height, 1, warmup, percent, cvars)
+PLAIN = {"r.VolumetricFog": 0}                                   # the trial's sea has no fog
+
+
+def trial_still(out_dir, width=2560, height=1440, percent=67, warmup=40, cvars=None):
+    _render(out_dir, width, height, 1, warmup, percent, {**PLAIN, **(cvars or {})})
 
 
 class Turns:
@@ -364,30 +393,141 @@ def cost(out_dir, width, height, percents=(50, 67), shows=None, moving=(), extra
     trials += [("fine_%s_%dp_%d" % (s, height, percents[0]), s, percents[0], False, ["r.ForceLOD 0"]) for s in (shows or ALL) if s in ("lod10", "lod20")]      # every fish at its finest
     trials += [("%s-again_%dp_%d" % (s, height, percents[0]), s, percents[0], False, ["r.ForceLOD -1"]) for s in (shows or ALL) if s in ("none", "lod10")]      # the machine is shared: does it say the same twice?
     t = Turns(trials)
-    _render(out_dir, width, height, t.frames() + 20, 30, percents[0], {"t.MaxFPS": 0, "r.VSync": 0}, t.begin, t.end, jpg=True)
+    _render(out_dir, width, height, t.frames() + 20, 30, percents[0], {**PLAIN, "t.MaxFPS": 0, "r.VSync": 0}, t.begin, t.end, jpg=True)
 
 
-# ---------------------------------------------------------------- live, and going away
+# ---------------------------------------------------------------- the scene
 
-def live(need=None):
-    ok, mesh = True, OWN + "/SM_OpenOcean_Sardine18"
-    sm, m = eal.load_asset(mesh), eal.load_asset(OWN + "/" + FISH)
-    if sm is None or m is None:
-        log("FAILED open ocean live: no mesh or no material")
-        return
+S = aq_scene.Scene("OpenOcean", scalars={"Moment": 0.0, "Step": 0.0})      # of a recording: which of its frames is shown, and how many it is past the picture before
+W = aq_open_water.Water(S)
+BIG, SHARK, SHARK_CM = ROOT + "/BigTank/", "SM_OpenOcean_Whaler", 100.0     # cm that the stroke takes a point of a shark of 2.3 m, and room to spare
+_with = {"tape": False}
+
+
+def recorded(g, fine=False):
+    """Where the recording has this instance (its float 0: which animal; 1: its scale), for a graph of the scene. turn(v): a direction or place of the mesh's own in
+    the world, about the animal's middle; carry(v): the material's movement that puts a point there; now and in the picture before."""
+    r = S.spec["numbers"]["tape"]
+    now, step = g.mpc("Moment"), g.mpc("Step")
+    at = g.was(now, g.raw("moment before", "return M - D;", 1, {"M": now, "D": step}))
+    t = g.custom("tape", S.code("open_ocean_tape", TP_WIDE=r["wide"], TP_ROWS=r["rows"], TP_FRAMES=r["frames"], TP_FINE=int(fine)),
+                 {"Tape": g.texture("Tape", "T_OpenOcean_Tape", "LINEAR_COLOR"), "Who": g.own(0), "Size": g.own(1), "At": at}, 3, [("Ex", 3), ("Ey", 3), ("Ez", 3), ("Swim", 4)])
+
+    def turn(e, out=""):
+        return g.custom("turned", "return Ex * V.x + Ey * V.y + Ez * V.z;", {"V": (e, out), **{k: (t, k) for k in ("Ex", "Ey", "Ez")}}, 3)
+    part = {k: g.raw("swim " + k, "return S.%s;" % c, 1, {"S": (t, "Swim")}) for k, c in zip(("Phase", "Amp", "Bend", "Shade"), "xyzw")}
+    return {"turn": turn, "carry": lambda v: g.custom("carried", "return P + V - WP;", {"P": (t, "return"), "V": v, "WP": g.calm()}, 3),
+            "reach": r["reach_cm"] + SHARK_CM, "axes": {k: (t, k) for k in ("Ex", "Ey", "Ez")}, **part}
+
+
+def whaler(tape=False):
+    """The big tank's blacktip (its stroke, its skin, its maps: all read, none changed) in this water. Instance floats: 0-1 phase, 2-3 amp, 4-5 bend, 10 seed."""
+    big, sk = (_big(f) for f in ("bigtank.json", "bigtank_sharks.json"))
+    k, n = sk["kinds"]["blacktip"], {**big["numbers"], **sk["numbers"]}
+    g = S.graph("WhalerTape" if tape else "Whaler", shading_model=SM.MSM_DEFAULT_LIT)
+    lp, nl, kind = g.node("LocalPosition"), g.node("VertexNormalWS"), g.node("TextureCoordinate", coordinate_index=1)
+    if tape:
+        t = recorded(g, fine=True)
+        axes, swim = t["axes"], {q: t[q] for q in ("Phase", "Amp", "Bend")}
+        nl = g.custom("normal", "return normalize(V);", {"V": t["turn"](nl)}, 3)                    # the instance is not turned: the world's normal is the mesh's own
+    else:
+        axes, swim = {"Ex": g.axis(1, 0, 0), "Ey": g.axis(0, 1, 0), "Ez": g.axis(0, 0, 1)}, {"Phase": g.pair(0), "Amp": g.pair(2, 1.0), "Bend": g.pair(4)}
+    move = g.custom("shark stroke", S.code("bigtank_shark_move", **{q: v for q, v in n.items() if q.startswith("BT_SK_")}),
+                    {"LP": lp, "Nl": nl, "Kind": kind, **axes, **swim, "Wave": g.scalar("Wave", k["wave"])}, 3, [("V0", 3), ("V1", 3), ("V2", 3)])
+    if tape:
+        g.moved(t["carry"](g.custom("moved", "return P + D;", {"P": t["turn"](lp), "D": (move, "return")}, 3)), t["reach"])
+    else:
+        g.moved(move, SHARK_CM, "return")
+    m = BIG + "T_BigTank" + k["name"]
+    skin = W.custom(g, "shark skin", ("open_ocean_shark_water", "bigtank_shark_skin"),
+                    {**g.place(), "UV": g.once("TextureCoordinate", coordinate_index=0), "Kind": kind, "VC": g.vertex_colour(),
+                     "ColourTex": g.texture("ColourTex", m + "Colour"), "NormalTex": g.texture("NormalTex", m + "Normal", "NORMAL"),
+                     "SurfTex": g.texture("SurfTex", m + "Surf", "LINEAR_COLOR"), "GrainTex": g.texture("GrainTex", BIG + "T_BigTankGrain", "NORMAL"),
+                     "WearTex": g.texture("WearTex", m + "Wear", "LINEAR_COLOR"), **{v: g.vertex(move, v) for v in ("V0", "V1", "V2")}, "LP": g.vertex(lp),
+                     "Up": g.vertex(*axes["Ez"]) if tape else axes["Ez"], "Seed": g.vertex(g.own(10)), "Skin": g.vector("Skin", k["skin"]), "Detail": g.vector("Detail", k["detail"]),
+                     "Wet": g.vector("Wet", k["wet"]), "Sheen": g.vector("Sheen", k.get("sheen", (0.0,) * 4)), "Wear": g.vector("Wear", k["wear"])}, 3,
+                    [("Nrm", 3), ("Rough", 1), ("Spec", 1), ("Ao", 1), ("Metal", 1), ("Glow", 3)], **{q: v for q, v in n.items() if q.startswith("BT_SK_")})
+    g.outputs(skin, BASE_COLOR="return", NORMAL="Nrm", ROUGHNESS="Rough", SPECULAR="Spec", AMBIENT_OCCLUSION="Ao")
+    return g.done()
+
+
+def _big(file):
+    with open(os.path.join(WORK, "..", "assets", "big-tank", file), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _dress(st, screen):
+    W.dress(st)
+    if _with["tape"]:
+        r = S.spec["numbers"]["tape"]
+        for label, mesh, look, rows in (("sardines", "SM_OpenOcean_Sardine18", "SardineTape", r["fish"]), ("sharks", SHARK, "WhalerTape", r["sharks"])):
+            st.instanced(label, mesh, [[*q[:3], 0.0, 0.0, 0.0, 1.0, q[3], q[4]] + [0.0] * 8 + [q[5]] for q in rows], 11, material="M_OpenOcean_" + look,
+                         mobility=unreal.ComponentMobility.MOVABLE, affect_dynamic_indirect_lighting=False, affect_distance_field_lighting=False)
+
+
+_bring, _materials, _level, _still, live, leave = S.steps(_dress, {
+    **W.materials, "sardine": lambda: _worn("SM_OpenOcean_Sardine18", sardine(name="Sardine", water=W)), "whaler": lambda: _worn(SHARK, whaler()),
+    "sardine_tape": lambda: sardine(name="SardineTape", water=W, tape=True), "whaler_tape": lambda: whaler(tape=True)})
+
+
+def _worn(mesh, m):
+    """The plug-in draws a species with its mesh's own material."""
+    sm = eal.load_asset(S.path(mesh))
     if sm.get_material(0) != m:
         sm.set_material(0, m)
         save(sm)
-    asked = float((need or {}).get("SM_OpenOcean_Sardine18", 0))
-    if asked > float(m.get_editor_property("max_world_position_offset_displacement")):
-        ok = False
-        log("FAILED open ocean live: the row asks", asked, "cm, the material allows", MOVES_CM)
-    log("open ocean live:", "ready" if ok else "NOT ready")
 
 
-def leave():
-    if is_open().startswith(LEVEL + "."):
-        les().load_level(aq_level.LEVEL if eal.does_asset_exist(aq_level.LEVEL) else "/Engine/Maps/Entry")
-    unreal._aq_open_ocean = None
-    unreal.SystemLibrary.collect_garbage()
-    log("open ocean: left; open now:", is_open())
+def bring(only=()):
+    """bring(["T_OpenOcean_Tape"]) after a new recording: the fish's meshes stay as they are."""
+    if not only:
+        bring_fish()
+    _bring(only)
+    if not eal.does_asset_exist(S.path(SHARK)):                 # a copy of our own: the big tank's keeps its own material
+        if not eal.duplicate_asset(BIG + "SM_BigTankBlacktip", S.path(SHARK)):
+            log("FAILED open ocean: no copy of the big tank's blacktip")
+    if "T_OpenOcean_Tape" in S.spec["textures"]:                # numbers, not a picture: whole precision, no smaller copies, nothing between two texels
+        x, r = eal.load_asset(S.path("T_OpenOcean_Tape")), S.spec["numbers"]["tape"]
+        setp(x, srgb=False, compression_settings=unreal.TextureCompressionSettings.TC_HDR_F32, mip_gen_settings=unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS,
+             filter=unreal.TextureFilter.TF_NEAREST, lod_group=unreal.TextureGroup.TEXTUREGROUP_PIXELS2D, max_texture_size=16384, never_stream=True)
+        save(x)
+        log("open ocean: the recording is", (x.blueprint_get_size_x(), x.blueprint_get_size_y()), "and should be", (r["wide"], r["rows"] * r["frames"]))
+
+
+def materials(only=()):
+    """Nothing named: all but a recording's."""
+    _materials(only or [*W.materials, "sardine", "whaler"])
+
+
+def level(screen="south-screen", animals="none", look=None):
+    """look: {"OF_CURVE": .4, ...}: the sardines in this level wear a skin with these numbers instead (a trial: the mesh keeps its own)."""
+    _with["tape"] = animals == "tape"
+    _level(screen, "none" if animals == "tape" else animals)
+    if look:
+        name = "SardineTape" if _with["tape"] else "Sardine"
+        mi = S.instance(name + "Try", name, vectors=look_of(look))
+        for a in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
+            c = a.get_component_by_class(unreal.InstancedStaticMeshComponent)
+            if c and "Sardine" in c.get_editor_property("static_mesh").get_name():
+                c.set_material(0, mi)
+        les().save_current_level()
+
+
+def still(out_dir, width=2560, height=1440, cvars=None, **more):
+    _still(out_dir, width, height, cvars={**W.cvars, **(cvars or {})}, **more)
+
+
+def clip(out_dir, width=1280, height=720, first=0, frames=240, percent=60, warmup=60, cvars=None):
+    """The recording from its frame `first`, one of its frames a picture, at its own rate; built by level(..., "tape")."""
+    r = S.spec["numbers"]["tape"]
+
+    def drive(seq):
+        t = seq.add_track(unreal.MovieSceneMaterialParameterCollectionTrack)
+        t.set_editor_property("mpc", eal.load_asset(S.path("MPC_OpenOcean")))
+        s, res = t.add_section(), seq.get_tick_resolution()
+        s.set_range(-600, frames)
+        for f in [-600, *range(frames)]:                        # it stands still while the engine warms up, and says so (Step), or the first pictures smear
+            key = unreal.FrameNumber(int(round(f * res.numerator / res.denominator / r["rate"])))
+            for name, v in (("Moment", first + max(f, 0)), ("Step", 1.0 if f > 0 else 0.0)):
+                s.add_scalar_parameter_key(name, key, float(v), unreal.MovieSceneKeyInterpolation.CONSTANT)
+    _render(out_dir, width, height, frames, warmup, percent, {**W.cvars, **(cvars or {})}, at=S.map, SEQ="Seq_OpenOcean", fps=r["rate"], drive=drive)

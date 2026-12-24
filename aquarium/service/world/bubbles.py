@@ -24,7 +24,7 @@ DEFAULT = {
     "coat_ml": 750.0, "rub": .17, "squeeze": 1.0, "refill_s": 25.0, "entry": .09,
     # right, up, tail (body lengths from the body's middle), share of the air, size of its bubbles against radius_mm, its width (body lengths)
     "at": [[0.0, .095, .12, .93, 1.0, .034], [.20, .02, -.12, .07, 1.8, .014]],
-    "radius_mm": 1.1, "kick": .60, "kink": .75, "girth": .26,
+    "radius_mm": .85, "kick": .60, "kink": .75, "girth": .26,
 }
 SPREAD = .55                    # of the logarithm of a bubble's radius, within a trail; the shader has the same number (bubbles.hlsl)
 MEAN = math.exp(4.5 * SPREAD ** 2)               # the mean volume against the volume of the middling bubble

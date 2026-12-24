@@ -84,7 +84,7 @@ Nothing is staged. These are habits and urges with their own clocks. No animal k
 |---|---|---|
 | **River turtle** (yellow-spotted, 30 to 40 cm; 3 in each enclosure) | Basks under the lamp; goes back to the water; swims; comes up for air; hauls out again where others already are. Climbs over others. Dives at once at a sudden movement near it | A climb: 10 to 50 s, in heaves of 1 to 2 s with rests of 2 to 20 s (seen). May hang half out for 20 s or more (seen). A head turn every 5 to 20 s (seen, by eye). Basking 12 to 40 minutes at a time, about ten climbs or slides an hour for three turtles (note, a guess). Walks 3 to 5 cm/s, swims 10 to 20 cm/s (note). A slide in takes under a second (note) |
 | **Emerald tree boa** (1.5 to 1.8 m; left TV only) | Coiled on its branch all day, head in the middle or hanging below. Wakes at dusk, moves along the branch, hangs its head over the pool | Coil about 28 cm across. Moves at most 3 cm/s. Active mostly 22:00 to 07:00. A tongue flick every few minutes (all note) |
-| **Silver dollars** (12 to 15 cm; ten, right TV) | A loose slow group in mid water. Start together when a turtle drops in | no numbers yet |
+| **Silver dollars** (10 to 12.5 cm; seven, right TV: ten of 12 to 15 cm were a crowd in 27 cm of water with three turtles) | A loose slow group in mid water. Start together when a turtle drops in | no numbers yet |
 | **Tetras** (4 to 6 cm; 16 right, 12 left) | Upper water, among the roots. Kick and glide | as `freshwater.md` |
 | **Dart frogs** (4.5 cm; two, right TV) | Sit on leaves and rock. Short hops | no numbers yet |
 
@@ -100,11 +100,12 @@ In `<workspace>/assets/terrarium/references/`, each with its sources list (title
 
 ## The layout
 
-Tool: `aquarium/tools/terrarium_sketch.py`. It draws both tanks as grey solids through the real panes and prints the shares. The numbers below are its constants.
+Tool: `aquarium/tools/terrarium_sketch.py`. It draws both tanks as grey solids through the real panes and prints the shares. Every number is in `aquarium/scene/terrarium.json` (`tanks`, `water_share`, the eye) since the
+world stage; the sketch, the world and the films read it there through `aquarium/service/world/terrarium_set.py`.
 The picture: `<workspace>/renders/terrarium_sketch.jpg`.
 
-**The windows** are `aquarium/service/panes.py`'s, given this view's eye, which is written once at the top of the sketch tool (`EYE_BACK, EYE_DROP, EYE_STRENGTH` = 1.5, 0.065, 0.0) until
-`aquarium/scene/terrarium.json` exists: 1.5 m in front of the middle of each glass, at a standing eye's 1.6 m. The same for both TVs.
+**The windows** are `aquarium/service/panes.py`'s, given this view's eye, which is written once, in the scene file (`eye_back` 1.5, `eye_drop` 0.065, `eye_strength` 0.0): 1.5 m in front of
+the middle of each glass, at a standing eye's 1.6 m. The same for both TVs.
 
 | | Left TV (south): boa and turtles | Right TV (north): turtles, fish, frogs |
 |---|---|---|

@@ -10,7 +10,8 @@ As steps of a job in the one queue (aquarium/tools/unreal_jobs.py), which holds 
     open_ocean_cost unreal --steps bring,materials,level,still --name oo_first [--show lod10 --percent 67 --size 2560x1440]
     open_ocean_cost unreal --steps cost --size 1920x1080 --percents 50,67 --moving lod10,lod20 --name oo_cost_1080
 
-It never starts or stops the session; only open_ocean_*.hlsl and aq_open_ocean.py go into the project, and the reef's level is opened again at the end.
+It never starts or stops the session, copies what scene_still.py would, and opens the reef's level again at the end. This is the fish alone, in its trial level;
+the scene itself is drawn by scene_still.py.
 """
 from __future__ import annotations
 
@@ -24,9 +25,9 @@ import tempfile
 import time
 from pathlib import Path
 
-from aquarium.tools.common import AQ, renders, win, workspace
+from aquarium.tools.common import renders, win, workspace
 
-SHADERS = AQ / "unreal" / "Shaders"
+MODULE = "aq_open_ocean"
 
 
 # ------------------------------------------------------------------------------------------------------------ without Unreal
@@ -39,24 +40,23 @@ def dry() -> bool:
     m = D.load("aq_open_ocean", rec)
     world, rows = ed.get_editor_world.return_value, m.fish_rows
     m.fish_rows = lambda first, count, size: rows(first, min(count, 20), size)      # enough to see that they are read and placed
+    D.load("aq_materials", rec).collection({"colour": [1, .97, .92], "to_sun": [0, 0, 1]})      # the reef's: the scene's water reads it
     m.bring()
+    m.trial_materials()
     m.materials()
     goes = ed.load_level.side_effect
     try:                                        # when the level does not open it must refuse to build
         ed.load_level.side_effect = ed.new_level.side_effect = None
         world.get_path_name.return_value = "/Game/Aquarium/Reef.Reef"
-        m.level()
+        m.trial_level()
         rec.bad.append("level() did not refuse to work in the reef's level")
     except RuntimeError:
         pass
     ed.load_level.side_effect = ed.new_level.side_effect = goes
     world.get_path_name.return_value = m.LEVEL + ".FishTrial"
-    m.level("south-screen", "lod10")
-    m.still(str(rec.tmp))
-    m.live({"SM_OpenOcean_Sardine18": 0})
+    m.trial_level("south-screen", "lod10")
+    m.trial_still(str(rec.tmp))
     m.leave()
-    sea = D.load("aq_open_water", rec)
-    m.sardine(name="Sardine", water=sea._W)          # and the fish in a scene's own water
     wrong = D.report(rec) + D.compile_nodes(rec)
     print("dry run:", "clean" if not wrong else f"{wrong} wrong")
     return not wrong
@@ -161,10 +161,10 @@ def unreal(a) -> None:
     with open(workspace() / "unreal" / "session.log", errors="replace") as f:
         if "-graphicsadapter=1" not in f.read(20000):
             raise SystemExit("this session was not started on the build card (--adapter 1): nothing done")
-    for f in [*SHADERS.glob("open_ocean_*.hlsl"), AQ / "unreal" / "Python" / "aq_open_ocean.py"]:
-        if f.name.startswith(("open_ocean_light", "open_ocean_fish")) or f.suffix == ".py":        # another builder may have half-written ones beside them
-            shutil.copyfile(f, ur.proj_dir() / f.relative_to(AQ / "unreal"))
-    load = "import importlib, aq_open_ocean\nimportlib.reload(aq_open_ocean)\n"
+    from aquarium.tools import scene_still
+    scene_still.copy(scene_still.own_files(MODULE, ""), ur.proj_dir())
+    mods = scene_still.modules(MODULE)
+    load = f"import importlib, sys\nfor m in {mods!r}: sys.modules.pop(m, None)\nimportlib.invalidate_caches()\nimport {', '.join(mods)}\n"
     steps, (w, h) = a.steps.split(","), (int(x) for x in a.size.split("x"))
     out = renders() / "unreal" / a.name
 
@@ -196,19 +196,17 @@ def unreal(a) -> None:
 
     try:
         if "bring" in steps:
-            run("bring()")
+            run("bring_fish()")
         if "materials" in steps or "level" in steps:       # what is judged wears the shaders as they are now
-            run("materials()")
+            run("trial_materials()")
         if "level" in steps:
-            run(f"level({a.screen!r}, {a.show!r})")
+            run(f"trial_level({a.screen!r}, {a.show!r})")
         if "still" in steps:
-            drawn(f"still(r'{win(out)}', {w}, {h}, {a.percent})")
+            drawn(f"trial_still(r'{win(out)}', {w}, {h}, {a.percent})")
         if "cost" in steps:
             shows = [x for x in a.shows.split(",") if x] or None
             drawn(f"cost(r'{win(out)}', {w}, {h}, {tuple(float(p) for p in a.percents.split(','))}, {shows!r}, {tuple(x for x in a.moving.split(',') if x)!r})")
             table(out)
-        if "live" in steps:
-            run("live({'SM_OpenOcean_Sardine18': 14})")
     finally:
         us.session(load + "aq_open_ocean.leave()")
 

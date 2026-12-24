@@ -17,13 +17,14 @@ from aquarium.service import protocol as P
 from aquarium.service.world import home_reef as H
 
 MINUTES = 10.0
-# How deep a body's outline (its balls, already 3.5 mm inside its drawn skin) may be found inside a thing, in metres. The walls are springs
-# (physics.wall_stiff), not constraints: a fish that bumps at speed sinks a few millimetres in before it is turned.
+# How deep a body's outline (its balls, already 3.5 mm inside its drawn skin) may be found inside a thing, in metres. A touch slows
+# the body, not the shape it makes: a beating tail can still go a few millimetres in before the body has eased away.
 DEEP_GLASS = .006
 DEEP_SAND = .008
 DEEP_SET = .010
 DEEP_ANIMAL = .010
 STEP_MS = 4.0
+JOLT, SNAPS = 25.0, .001                       # metres a second squared from one step to the next; and the share of steps that may go over it
 CHATTER = .20                                 # docs/AQUARIUM_DAY.md: over 10-20 % of steps reversing is chatter
 
 
@@ -69,15 +70,23 @@ def run():
     w = H.World(None, 1)
     worst, who, when = np.full(4, -1.0), [""] * 4, [0.0] * 4
     over = np.zeros(4)
-    cost, looks = [], 0
+    cost, wall, looks = [], [], 0
     names = ("hz", "amp", "bend", "lean", "flare", "row", "tilt")
     keep = {n: [] for n in names}
     keep["turn"] = []
+    last, going, jolt, spin, worst_jolt = w.X.copy(), np.zeros_like(w.X), [], [], (0.0, "")
     finite = True
     for n in range(int(MINUTES * 3600)):
-        t0 = time.perf_counter()
+        t0, c0 = time.perf_counter(), time.thread_time()
         w.step()
-        cost.append(time.perf_counter() - t0)
+        cost.append(time.thread_time() - c0), wall.append(time.perf_counter() - t0)      # the step's own processor time: these cores are shared
+        v = (w.X - last) * 60
+        a, last, going = np.linalg.norm(v - going, axis=1) * 60, w.X.copy(), v
+        if n > 60:
+            b = int(np.argmax(a))
+            jolt.append(a), spin.append(np.degrees(np.einsum("bij,bi->bj", w.R, w.xi[:, 3:6])))
+            if a[b] > worst_jolt[0]:                                      # who, what it was doing, its speed ahead, across and up, its turning
+                worst_jolt = (float(a[b]), f"{w.kind_of[b]}{b} {w.minds[b].do} at {w.t:.2f} s, v {np.round(v[b] @ w.R[b], 2)}, turning {np.round(spin[-1][b])}")
         if 1200 <= n < 2400:
             for name in names:
                 keep[name].append(np.array(getattr(w, name), float).reshape(w.F, -1).copy())
@@ -97,12 +106,20 @@ def run():
         moving = (np.abs(d[1:]) > 1e-9) & (np.abs(d[:-1]) > 1e-9)
         back = (d[1:] * d[:-1] < 0) & moving
         chatter[name] = float(back.sum() / max(moving.sum(), 1))
-    cost = np.array(cost[600:]) * 1000
-    out = {"w": w, "worst": worst, "who": who, "when": when, "share_over": over / looks, "cost": cost, "chatter": chatter, "finite": finite}
+    jolt, spin = np.array(jolt), np.abs(np.array(spin))
+    of = {k: [b for b in range(len(w.X)) if w.kind_of[b] == k] for k in dict.fromkeys(w.kind_of)}
+    snap = {k: float((jolt[:, ix] > JOLT).mean()) for k, ix in of.items()}
+    print("\njolts, m/s2: median, 99 %, 99.9 %, worst; turning about its own right / up / tail axis, degrees a second, 99.9 %")
+    for k, ix in of.items():
+        print(" ", k, np.round(np.percentile(jolt[:, ix], [50, 99, 99.9, 100]), 1), np.round(np.percentile(spin[:, ix], 99.9, axis=(0, 1))))
+    print("  the worst:", worst_jolt)
+    cost, wall = np.array(cost[600:]) * 1000, np.array(wall[600:]) * 1000
+    out = {"w": w, "worst": worst, "who": who, "when": when, "share_over": over / looks, "cost": cost, "chatter": chatter, "finite": finite, "snap": snap}
     print("\nhome reef, ten minutes:", json.dumps({
         "deepest in glass / sand / set / another animal, mm": [round(float(x) * 1000, 1) for x in worst], "who": who, "when s": [round(x, 1) for x in when],
         "share of looks over the bound": [round(float(x), 4) for x in over / looks],
         "step ms mean / median / p99 / worst": [round(float(x), 2) for x in (cost.mean(), np.median(cost), np.percentile(cost, 99), cost.max())],
+        "of the clock, on a shared core: mean / median": [round(float(x), 2) for x in (wall.mean(), np.median(wall))],
         "reversing share of steps": {k: round(v, 3) for k, v in chatter.items()}, "counts": w.counts}, indent=1))
     return out
 
@@ -114,8 +131,8 @@ def test_cast_and_roster():
     listed = cast.control_list()
     assert [s["id"] for s in listed] == sorted(s["id"] for s in listed)
     for s in listed:
-        assert s["mesh"] and s["capacity"] >= s["count"] and 0 <= s["extra"] <= P.MAX_EXTRA
-    assert set(H.RECORDS) == {s["name"] for s in cast.species}            # what every field of every kind's record means is written down
+        assert s["mesh"] and s["capacity"] >= cast.by_name[s["name"]]["count"] and 0 <= s["extra"] <= P.MAX_EXTRA
+    assert {n for key in H.RECORDS for n in key.split(", ")} == {s["name"] for s in cast.species}            # what every field of every kind's record means is written down
 
 
 def test_stays_whole(run):
@@ -213,3 +230,7 @@ def test_night_and_report():
     assert float(w.nem_open.max()) < .9                                   # the anemones draw in at night
     w.set_night(0.0)
     assert w.night == 0.0
+
+
+def test_nothing_snaps(run):
+    assert max(run["snap"].values()) < SNAPS, run["snap"]

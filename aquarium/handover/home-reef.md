@@ -1,6 +1,6 @@
 # home-reef: the living-room reef tanks. Run 1, "what are we making" (24 Dec 2026)
 
-> **CORRECTED BY THE OWNER, 24 Dec, 09:25: the screen IS the front glass of the tank.** "We shouldn't show a PICTURE OF A TANK, the face of the screen should BE the front face of the tank." The front pane is the TV's whole picture, 1.65 x 0.93 m, edge to edge. No rim, hood, lamp in view, stand, shelf, room wall or drawn glass edge. **And it is seen by somebody standing in front of the screen, not from the room's centre (09:35):** `panes.panes(scale=1.0, eye_back=1.5, eye_drop=0.065, strength=0.0)`, so both end walls show alike. The container shows from inside: both end walls, back corners, bed, the surface from below. Everything below about a tank smaller than the screen (1.56 x 0.72 m, its lamp, rim, waterline above the glass, shelf, lit wall, and the measured shares) is out of date: the next builder of this view rewrites it.
+> **The owner, 24 Dec, 09:25 and 09:35: the screen IS the front glass of the tank, and it is seen by somebody standing in front of that screen.** The front pane is the TV's whole picture, 1.65 x 0.93 m, edge to edge. Nothing in front of or round it is drawn: no rim, hood, lamp in view, stand, shelf, room wall or drawn glass edge. Sections 3, 5, 6 and 7 were put right for this by the world stage's builder (24 Dec, 10:00); the numbers are in `aquarium/scene/home-reef.json` and nowhere else.
 
 One builder, alone, 03:25 to 04:45. No Unreal, no meshes, no world, no motion yet. Nothing here has been seen by the owner.
 Marks: **seen** = I saw it in the film's frames or in a photograph. **notes** = from `research_notes/Aquarium views/`. **memory** = mine, unchecked.
@@ -48,7 +48,7 @@ Not found: a film for the seahorse tank. Two fetches failed and I did not go on.
 
 ## 3. What I saw
 
-**What the TV is.** A hole in the wall with a reef tank standing right behind it, at life size. The tank is smaller than the TV, so its far end wall, rim, waterline, lamp and the lit wall behind it all show.
+**What the TV is.** The front glass of a reef tank at life size, edge to edge. What shows that it is a tank is behind the glass: both end walls from the picture's edges, the back wall and its corners, the bed meeting the glass along the bottom, the surface from below along the top, the lamps' light coming down through it.
 
 **What must be seen in the first ten seconds**
 
@@ -56,7 +56,7 @@ Not found: a film for the seahorse tank. Two fetches failed and I did not go on.
 2. The crown never still: tips curling, each tentacle a little differently, the whole mass leaning.
 3. Flesh: matt, light coming through at the edges, pale tips, dark inside the crown. No shine anywhere (seen in the crops).
 4. The second clownfish close by, on its way in.
-5. That it is a tank: the waterline from below, the end glass, the lamp.
+5. That it is a tank: both end walls and the back corners, the bed against the glass, the surface from below.
 
 **What moves and what does not**
 
@@ -90,40 +90,37 @@ Nothing is staged. These are habits and rates for the scene's file.
 
 ## 5. The layout, grey, through both real TVs
 
-Tool: `aquarium/tools/home_reef_sketch.py` (its own ray caster; the layout's numbers are its constants). It takes the panes and the eye from `views.windows()` at life size. 9 s of processor, about 2 minutes on tonight's PC.
-Picture: `<workspace>/assets/home-reef/references/layout.png`.
+Tool: `aquarium/tools/builder_cpu.sh python -m aquarium.tools.home_reef_sketch --out OUT.png` (its own ray caster; it reads `aquarium/scene/home-reef.json`; 4 s of processor at `--width 720`).
 
-**The eye** is the room's, as the big tank takes it: 2.50 m back, 0.065 m below the pane's middle, 0.91 m right of the left pane's middle and 1.08 m left of the right pane's. So each tank is seen from between the TVs and shows its far end wall.
+**The eye** is the scene file's: 1.50 m back from the glass, 0.065 m below the picture's middle, square to each TV's own middle (`eye_back`, `eye_drop`, `eye_strength` 0), through `aquarium/service/panes.py`. So both end walls show alike.
 **Under water** everything is drawn 1/1.36 as deep, with the eye left alone (`gaps-and-answers.md`, section 2).
+**A tank's frame** in the scene file: x from the picture's middle, y from the picture's bottom edge (the tank's floor), z from the glass (negative into the water).
 
 | | Left TV (`south-screen`): anemone tank | Right TV (`north-screen`): seahorse tank |
 |---|---|---|
-| Tank, wide x high x deep | 1.50 x 0.74 x 0.60 m, 639 litres | 1.40 x 0.78 x 0.50 m, 525 litres |
-| Its front glass in the picture | 72 % | 71 % |
-| Stands | 3 cm above the pane's bottom edge; waterline 3 cm under the rim; lamp bar 8 cm above the rim | the same |
-| Set | Two rock islands with a gap of open water right of the middle. Sand 5 cm at the glass, rising to 13 cm at the back | Low rubble, four sea fans 22 to 38 cm tall, a rock spire at the outer end, seaweed. Sand 4 rising to 10 cm |
-| Hero | The anemone, 30 cm across, 0.14 m left of the tank's middle, 0.24 m behind the glass, its crown at the eye's height: seen from the side, as in the film. A smaller one behind | Seahorses on the fans, 0.2 to 0.3 m behind the glass |
-| **Floor** (sand) | **8.7 %** | **5.6 %** |
-| **Open water** (against the back panel) | **21.9 %** | **21.3 %** |
-| **Water surface** (from below) | **4.6 %** | **4.1 %** |
-| **Set** | **22.3 %** (rock 17.4, anemones 3.0, corals 1.9) | **25.4 %** (rock 11.3, fans 10.7, seaweed 3.4) |
-| **Walls or rim** | **41.3 %** (room wall 19.0, far end glass 8.3, lamp 4.0, stand 3.1, trim 3.0, near end from outside 1.4, air under the rim 1.3, glass edge 1.1) | **42.9 %** (room wall 19.0, far end glass 8.9, lamp 3.5, stand 3.1, near end from outside 3.0, trim 2.7, air 1.4, glass edge 1.2) |
-| Animals, drawn white for scale | 1.2 % | 0.7 % |
+| Inside, wide x to the surface x deep | 1.65 x 0.935 x 0.60 m | 1.65 x 0.935 x 0.52 m |
+| Front glass | the TV's whole picture; the surface is 7 mm above its top edge | the same |
+| Set | Two rock islands with a gap of open water right of the middle; two shoulders at the front left carry the anemones. Sand 5 cm at the glass, rising to 14 cm at the back | Low rubble, four sea fans 26 to 46 cm tall, a rock spire at the outer end, seaweed. Sand 4 rising to 11 cm |
+| Hero | Two bubble-tip anemones side by side, 0.20 m behind the glass, left of the middle, at the eye's height: a mass about 40 cm wide. The keeper: "at life size the heart of the scene is small and far back" | Seahorses on the fans, 0.2 to 0.3 m behind the glass |
+| **Floor** | 12 % | 10 % |
+| **Open water** (the back wall) | 30 % | 29 % |
+| **Surface** from below | 11 % | 10 % |
+| **Set** | 28 % (rock 23, anemones 3, corals 3) | 33 % (rock 15, fans 15, seaweed 4) |
+| **End walls**, both together | 18 % | 17 % |
 
-- **On the TV** the anemone is 18 % of the picture's width. A 75 mm clownfish is 4.5 %: about 175 pixels at 4K, 116 at 2560 across. A tentacle is 9 to 12 pixels thick at 2560 across. That is life size; it is small from across the room.
-- **First arrangement, changed:** 23 to 25 % bare wall above the tanks, the seahorse tank's set at 13 % with sea fans as sticks, sand at 4 to 7 %. I made both tanks taller, the seahorse tank wider, the fans flat and broad, and the sand climb to the back.
-- **With each tank seen straight on** (`--eye own`): set 22.5 and 25.8 %, walls 40.3 and 40.3 %. Both ends show at 3 to 4 % each, where the room's eye shows one far end at 8 to 9 %.
-- **Not judged here:** colour, brightness, whether the lamp glares. Its lit face is the brightest thing in the picture.
+- **On the TV** an 8 cm clownfish at the anemone is about 4.5 % of the picture's width: 170 pixels at 4K. That is life size.
+- **Not judged here:** colour, brightness, how the lamps' light reads.
+- Run 1's layout (tanks smaller than the TV, inside a lit wall) is withdrawn by the owner; its picture `references/layout.png` is history.
 
 ## 6. What the view needs from the shared work
 
 **The tank shell**
-- Two shells in one world, well apart, each its own size (above).
-- Front glass with its thickness showing at the corners; a dark trim; the far end wall seen through the water; the near end seen from outside; the stand's top.
-- The waterline with its underside: flat, ruffled, a mirror from below. 4 to 5 % of each picture.
-- A lamp bar above the rim, in view from below, with a setting for a shade. Two lamp colours, white and royal blue, and one mix between them.
-- A lit, plain room wall behind: 19 % of each picture.
-- The water's depth squashed by 1/1.36 for everything under the waterline, with the real eye.
+- Two shells in one world, one behind each TV, the front glass in the TV's own plane and as large as its picture. No rim, trim, glass edge, lamp body, stand or room wall.
+- Both end walls and the back wall from inside, with their corners.
+- The surface's underside along the top: flat, ruffled, a mirror from below. 10 to 11 % of each picture. The waterline itself is just above the picture and never shows.
+- The bed's cut face against the glass along the bottom, 4 to 5 cm.
+- Two lamp colours, white and royal blue, and one mix between them: light only, no lamp in view.
+- The water's depth squashed by 1/1.36 for everything, with the real eye.
 - Ripple light from the surface on the sand and rock.
 - Bounce light at tank size (`gaps-and-answers.md`, section 3).
 
@@ -140,7 +137,7 @@ Picture: `<workspace>/assets/home-reef/references/layout.png`.
 | Sea fans, seaweed, soft corals | Bent in the shader from the tank's gust and their own phase: nothing for each instance. The reef's anemone shader as it is serves the torch and hammer corals |
 
 **Anything else**
-- A record for the scene switch: scale 1.0, the eye as the big tank, and a place in the world for each screen's tank.
+- A record for the scene switch: scale 1.0, `eye_back` 1.5, `eye_drop` 0.065, `eye_strength` 0 (the record has that line since 24 Dec, 09:45). The world puts each tank behind its own TV by itself.
 - One gust number for each tank (direction, strength), from the world to the shaders.
 - Lamp control: mix and brightness for each tank.
 - The common count of what each TV sees, when it lands.
@@ -150,11 +147,11 @@ Picture: `<workspace>/assets/home-reef/references/layout.png`.
 | Choice | Took | The other, kept cheap |
 |---|---|---|
 | Which TV has which tank | Anemone tank on the left, seahorse tank on the right | `--swap` |
-| The eye | The room's: each tank seen from between the TVs, far end wall showing | Each tank straight on, both ends showing a little: `--eye own` |
-| Tank sizes | 1.50 x 0.74 x 0.60 and 1.40 x 0.78 x 0.50 m: about 72 % of each picture | Smaller tanks and more wall, or one size for both: two constants |
-| The lamp | In view above the rim, its lit face showing | A shade, so only its edge and the glow on the wall show. Decide on the first engine still |
+| The eye | **Settled by the owner, 24 Dec:** standing in front of each screen, 1.5 m back | |
+| Tank sizes | **Settled by the owner, 24 Dec:** the front glass is the TV's picture. 0.60 and 0.52 m deep are ours | A deeper tank shows more of its end walls: one number each |
+| The lamp | **Settled by the owner, 24 Dec:** never in view | |
 | The anemone's form and colour | Long fingers with a slight swelling, rose, as in the film | Fully swollen bubbles, or green with pink tips, as in the photographs: a number a tentacle, and a skin |
-| How many | Two clownfish, two tangs, two shrimps; three seahorses, two mandarin fish | Three or four clownfish, as in the film. More animals is the lever if a TV is too empty |
+| How many | Three clownfish, three tangs, two shrimps; five seahorses, two mandarin fish (world stage, 24 Dec: the open water stood empty with fewer) | Three or four clownfish, as in the film. More animals is the lever if a TV is too empty |
 | Light for the first test | Plain white, as the brief says | Blue-white, after the white version passes |
 
 ## 8. Not done, and don't know

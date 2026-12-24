@@ -70,6 +70,9 @@ BLADES_MORE, BLADE_BIGGER = 1.0, 1.75
 # 0.29 m, and through the right TV at life size that was a few leaves on wires beside the photographs (a blade every 5 to 15 cm of stipe, 0.3 to
 # 0.5 m long, also on small plants). So on a young plant: this many times the blades again, each this much longer again. Tall plants are as they were.
 YOUNG_MORE, YOUNG_BIGGER = 1.6, 1.35
+# The tall plants close to the glass (the world stage, 24 Dec): beside the film the near column's sheets were still too few and too narrow. The film's
+# overlap like roof tiles from the picture's edge inward. (1.3 times the blades as well, on two plants, was a solid wall over two thirds of the TV.)
+NEAR, NEAR_MORE, NEAR_BIGGER = 2.5, 1.0, 1.25
 TIE = (0.10, 0.20)                                  # metres: the fronds of one plant wind round each other; how far a frond can get from the next
 SUB, ITER = 4, 3                                    # sub-steps a frame of 1/30 s; passes over the links
 
@@ -78,7 +81,7 @@ DETAIL = [(2.5, 40, 14, 1), (6.0, 24, 14, 2), (99.0, 16, 8, 3)]
 NEAR_FLOATS = 5.0                                   # metres: floats are drawn nearer than this
 
 GREY = {"blade": 0.028, "rope": 0.005, "float": 0.05, "rock": 0.075, "speck": 0.9}
-SIGHT = 32.0                                        # metres at which a dark thing has 2 % of its contrast left (the layout draws 12: too pale to read a grey plant)
+SIGHT = float(K.SCENE["water"]["sight"])             # metres at which a dark thing has 2 % of its contrast left: the scene's own number
 SPECKS = 320
 
 
@@ -451,7 +454,8 @@ class Forest:
         self.fronds.append((first, links + 1, which))
         cm = long * 100
         tall = self.plants[which][3]
-        count = max(2, int(round((0.42 + 0.061 * cm) * BLADES_MORE * (1.0 if tall else YOUNG_MORE) / thin)))
+        more, bigger = (YOUNG_MORE, YOUNG_BIGGER) if not tall else (NEAR_MORE, NEAR_BIGGER) if self.plants[which][1] < NEAR else (1.0, 1.0)
+        count = max(2, int(round((0.42 + 0.061 * cm) * BLADES_MORE * more / thin)))
         turn = rng.uniform(0, 2 * np.pi)
         for k in range(count):
             xk = (k + 0.5) / count
@@ -459,7 +463,7 @@ class Forest:
                 continue
             s = long * (1 - float(below_tip(xk)))                        # metres from the foot
             area = float(biggest(cm) * area_share(xk)) * thin * rng.uniform(0.45, 1.3) * 1e-4
-            length = np.sqrt(area * BLADE_LONG / 0.75) * BLADE_BIGGER * (1.0 if tall else YOUNG_BIGGER)
+            length = np.sqrt(area * BLADE_LONG / 0.75) * BLADE_BIGGER * bigger
             area = 0.75 * length * length / BLADE_LONG
             width = length / BLADE_LONG
             j = min(int(s / seg), links - 1)

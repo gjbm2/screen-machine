@@ -4,8 +4,8 @@ The shape is cut where the motion moves it (aquarium/tools/home_reef_motion.py, 
 disc and laid along the nine points that the motion gives for it; the column, the disc and the mouth are one rigid piece that never moves.
 
     from aquarium.tools import home_reef_anemone as A
-    crown = A.Crown.of(nem)                   # nem: the motion's Anemone (any number of fingers): its roots, side vectors, lengths, radii
-    P = crown.points(nem.x)                   # every vertex now, in the tank's frame (metres)
+    crown = A.Crown(root, side, length, rad, centre, disc, seed, rho, Q)      # as home_reef_crown lays it out (home_reef_shapes.crown(row) for the scene's)
+    P = crown.points(x)                       # every vertex now, in the tank's frame (metres)
     skin = crown.skin()                       # what aquarium/tools/scene_film.py draws: the mesh, one colour map, its place on the map
 
 What a finger is, from the film's frames and photographs 1 to 8 of the hero sheet (iNaturalist 330735707, 329058866, 88726280, 328946712,
@@ -14,7 +14,7 @@ way out, a swelling shaped like a pear (abrupt below, widest low, half as long a
 nipple, a quarter to a third of the finger, with a blunt, closed end. Swelling and nipple are paler and pinker than the shaft. Most
 outer fingers carry the swelling, each at its own place and strength, and one in five is plain; toward the mouth they are thinner, paler
 and pinker, with none. Fine pale stripes run along each, plainest on the swelling. Matt: no shine.
-The column is smooth and darker, flared at the collar and the foot; the disc carries fine lines out from a pale-lipped mouth.
+The column is smooth and darker, flared at the collar, its foot in the stone; the disc carries fine lines out from a pale-lipped mouth.
 
 One map for the whole animal (2:1). Its left half is eight fingers side by side (six outer kinds, two inner): across a strip is half way
 round the finger, mirrored, so there is no seam; down it is root to tip. Its right half: the column on top (round it, mirrored; collar to
@@ -28,30 +28,32 @@ import numpy as np
 from scipy.interpolate import PchipInterpolator
 from scipy.ndimage import gaussian_filter
 
+from aquarium.service.world import home_reef_crown as HC
+
 N = 9                                           # points a finger: the motion's
 SIDES = 10                                      # round a finger
 KINDS, INNER = 8, 2                             # strips of the map: the last INNER are the thin fingers near the mouth
 THICK = 1.0                                     # the drawn thickness over the motion's `rad`
 SINK = .003                                     # a finger starts this far inside the disc, so no gap shows when it leans
-CAP = .022                                      # of its length: the closed, rounded end
-COLUMN = .052                                   # the column's height, collar to foot, metres (most of it is in the rock)
+CAP = .042                                      # of its length: the closed, rounded end
+COLUMN = .040                                   # the column's height, collar to foot, metres (most of it is in the rock)
 ANGLES = 40                                     # round the column and the disc
 # where a finger's rings sit along it: sparse on the shaft, close through the swelling and the tip. The first is the sunk root.
-RING_S = np.concatenate([[0.0], np.linspace(0, .50, 5, endpoint=False), [.50, .57, .61, .64, .66, .68, .70, .72, .74, .77, .80, .84, .89, .94],
+RING_S = np.concatenate([[0.0], np.linspace(0, .50, 5, endpoint=False), [.50, .57, .61, .64, .66, .68, .70, .72, .74, .77, .80, .84, .89, .93],
                          1 - CAP * np.array([1.0, .62, .32, .12])])
 RINGS = len(RING_S)
 PER = RINGS * SIDES + 1                         # vertices a finger: its rings and the pole of its tip
 
 # a finger's radius along itself, as a multiple of the motion's `rad`: a plain finger, and a fully swollen one
-_PLAIN = PchipInterpolator([0, .06, .30, .60, .80, .92, 1.0], [1.22, 1.0, .88, .74, .62, .52, .42])
-_BULB = PchipInterpolator([0, .06, .30, .50, .60, .64, .675, .70, .74, .78, .82, .87, .93, 1.0], [1.25, 1.04, .90, .78, .70, .95, 1.50, 1.62, 1.40, 1.05, .78, .62, .52, .44])
+_PLAIN = PchipInterpolator([0, .06, .30, .60, .80, .92, 1.0], [1.25, 1.02, .92, .82, .75, .67, .56])
+_BULB = PchipInterpolator([0, .06, .30, .50, .60, .64, .675, .70, .74, .78, .82, .87, .93, 1.0], [1.25, 1.04, .94, .86, .84, 1.06, 1.56, 1.78, 1.66, 1.30, .96, .76, .67, .58])
 BULB_AT = .70                                   # a pear: abrupt below, running out above into the nipple
 
 _srgb = lambda *c: np.where(np.array(c) / 255 <= .04045, np.array(c) / 255 / 12.92, ((np.array(c) / 255 + .055) / 1.055) ** 2.4)
 # what the film and the photographs show, in white light (sRGB)
-ROOT, SHAFT, SWELL, TIP = _srgb(158, 66, 46), _srgb(224, 112, 72), _srgb(238, 150, 118), _srgb(243, 176, 158)
-IN_ROOT, IN_SHAFT, IN_TIP = _srgb(176, 96, 100), _srgb(219, 138, 146), _srgb(238, 190, 192)
-COLLAR, FOOT, DISC_C, LIP, SLIT = _srgb(150, 62, 54), _srgb(196, 132, 108), _srgb(196, 98, 80), _srgb(238, 170, 152), _srgb(52, 18, 18)
+ROOT, SHAFT, SWELL, TIP = _srgb(92, 36, 36), _srgb(208, 98, 54), _srgb(236, 134, 98), _srgb(242, 158, 134)
+IN_ROOT, IN_SHAFT, IN_TIP = _srgb(140, 66, 58), _srgb(212, 122, 98), _srgb(240, 166, 150)
+COLLAR, FOOT, DISC_C, LIP, SLIT = _srgb(150, 62, 54), _srgb(196, 132, 108), _srgb(150, 68, 58), _srgb(238, 170, 152), _srgb(52, 18, 18)
 
 
 def _unit(v):
@@ -111,25 +113,30 @@ def _mirrored(turn, times=1):
     return 1 - np.abs((turn * 2 * times) % 2 - 1)
 
 
-def body():
-    """The column, the disc and the mouth, about the disc's middle (metres over the disc's radius: multiply by it). Points, faces, map places,
-    and which part each point is (0 column, 1 disc)."""
+def body(disc_m, Q):
+    """The column, the disc and the mouth, about the disc's middle, metres. The disc is the crown's own surface (home_reef_crown.surface); the
+    column hangs from its edge, folds and all, and rounds off to a level foot. Points, faces, map places, and which part each point is
+    (0 column, 1 disc)."""
     a = np.arange(ANGLES) / ANGLES * 2 * np.pi
     ca, sa = np.cos(a), np.sin(a)
-    # the column, collar (h = 0) to foot (h = 1): a rolled collar under the disc's edge, a waist, a spread foot
+    # the column, collar (h = 0) to foot (h = 1): a rolled collar under the disc's edge, a waist, narrowing on into the stone (what is under the collar stands in the rock)
     h = np.array([0, .04, .10, .20, .35, .55, .75, .90, 1.0])
-    r = PchipInterpolator([0, .04, .10, .35, .70, .90, 1.0], [1.0, 1.035, .98, .76, .72, .82, .98])(h)
-    col = np.stack([r[:, None] * ca[None], np.broadcast_to(-h[:, None], (len(h), ANGLES)), r[:, None] * sa[None]], -1)      # y in column heights
+    r = PchipInterpolator([0, .04, .10, .35, .70, .90, 1.0], [1.0, 1.035, .98, .76, .66, .56, .46])(h)
+    edge = HC.surface(np.ones(ANGLES), a, disc_m, Q)                    # the edge itself, which the column's top follows
+    keep = (1 - step(.0, .8, h))[:, None]                                  # .. less and less on the way down
+    low = -.35 * disc_m
+    col = np.stack([r[:, None] * (edge[None, :, 0] * keep + disc_m * ca[None] * (1 - keep)), edge[None, :, 1] * keep + low * (1 - keep) - h[:, None] * COLUMN,
+                    r[:, None] * (edge[None, :, 2] * keep + disc_m * sa[None] * (1 - keep))], -1)
     col_uv = np.stack([np.broadcast_to(.5 + .5 * (.02 + .96 * _mirrored(a / (2 * np.pi), 2))[None], (len(h), ANGLES)),
                        np.broadcast_to((.01 + .48 * h)[:, None], (len(h), ANGLES))], -1)
     # the disc, edge (rho = 1) to the mouth: a low dome, the lips raised round a slit that lies along x
     rho = np.array([1.0, .95, .86, .74, .62, .50, .38, .27, .18, .11, .06, .025])
     X, Z = rho[:, None] * ca[None], rho[:, None] * sa[None]
     lips = np.hypot(X / .15, Z / .10)
-    y = .17 * (1 - rho[:, None] ** 2) + .10 * np.exp(-lips ** 2) - .13 * np.exp(-(np.hypot(X / .085, Z / .028)) ** 2)        # in disc radii
-    disc = np.stack([X, y, Z], -1)
+    y = .10 * np.exp(-lips ** 2) - .13 * np.exp(-(np.hypot(X / .085, Z / .028)) ** 2)        # in disc radii, on top of the disc's own shape
+    disc = HC.surface(rho[:, None], a[None], disc_m, Q) + y[..., None] * disc_m * Q[:, 1]
     disc_uv = np.stack([.5 + .25 * (.5 + .47 * X), .5 + .5 * (.5 + .47 * Z)], -1)
-    mid = np.array([[0, .17 + .10 - .13, 0]])
+    mid = HC.surface([0.0], [0.0], disc_m, Q) + (.10 - .13) * disc_m * Q[:, 1]
     P = np.concatenate([col.reshape(-1, 3), disc.reshape(-1, 3), mid])
     uv = np.concatenate([col_uv.reshape(-1, 2), disc_uv.reshape(-1, 2), [[.625, .75]]])
     part = np.concatenate([np.zeros(col.shape[0] * ANGLES, int), np.ones(disc.shape[0] * ANGLES + 1, int)])
@@ -144,15 +151,16 @@ class Crown:
     """An anemone's mesh for a given set of fingers. Vertices: finger 0's (its rings root to tip, SIDES each, then its tip's pole), finger 1's
     ... and then the body's."""
 
-    def __init__(self, root, side, length, rad, centre, disc, seed=4):
+    def __init__(self, root, side, length, rad, centre, disc, seed=4, rho=None, Q=np.eye(3)):
         s = len(root)
         rng = np.random.default_rng(seed)
         self.n, self.centre, self.disc = s, np.asarray(centre, float), float(disc)
         self.root, self.side, self.len, self.rad = (np.asarray(a, float) for a in (root, side, length, rad))
-        self.rho = np.hypot(self.root[:, 0] - self.centre[0], self.root[:, 2] - self.centre[2]) / self.disc
+        self.rho = np.hypot(self.root[:, 0] - self.centre[0], self.root[:, 2] - self.centre[2]) / self.disc if rho is None else np.asarray(rho, float)
         # each finger's own swelling (the outer ones full, the inner hardly), where it sits, and which strip of the map it wears
-        self.swell = np.clip(step(.25, .60, self.rho) * np.where(rng.uniform(size=s) < .2, rng.uniform(0, .25, s), rng.uniform(.6, 1.0, s)), 0, 1)
-        self.shift = rng.uniform(-.03, .10, s)                         # a long nipple (+) or a short one
+        self.swell = np.clip(step(.25, .60, self.rho) * np.where(rng.uniform(size=s) < .2, rng.uniform(0, .25, s), rng.uniform(.45, 1.25, s)), 0, 1.25)
+        self.swell *= .12 + .88 * step(.55, .90, self.len / self.disc)          # the short ones of the front apron: stubby, hardly swollen
+        self.shift = rng.uniform(-.09, .06, s)                         # a long nipple (+) or a short one
         self.kind = np.where(self.rho > .40, rng.integers(0, KINDS - INNER, s), rng.integers(KINDS - INNER, KINDS, s))
         self.r = profile(RING_S, self.swell, self.shift) * (self.rad * THICK)[:, None]
         self.C, self.D = _weights(RING_S)
@@ -160,9 +168,8 @@ class Crown:
         self.cos, self.sin = np.cos(2 * np.pi * turn), np.sin(2 * np.pi * turn)
         one = np.concatenate([_grid(RINGS, SIDES), np.stack([(RINGS - 1) * SIDES + np.arange(SIDES), np.full(SIDES, RINGS * SIDES),
                                                                (RINGS - 1) * SIDES + (np.arange(SIDES) + 1) % SIDES], -1)])
-        bp, bf, buv, bpart = body()
-        self.body = bp * [self.disc, 1, self.disc]
-        self.body[:, 1] = np.where(bpart == 0, bp[:, 1] * COLUMN, bp[:, 1] * self.disc)
+        bp, bf, buv, bpart = body(self.disc, np.asarray(Q, float))
+        self.body = bp
         self.faces = np.concatenate([(one[None] + (np.arange(s) * PER)[:, None, None]).reshape(-1, 3), bf + s * PER])
         # the map: a finger's strip, across by the mirrored turn, down by its length
         across = .04 + .92 * _mirrored(turn)
@@ -177,14 +184,6 @@ class Crown:
         self.turn = np.concatenate([np.tile(np.concatenate([np.tile(turn, RINGS), [0.0]]), s), np.zeros(len(bp))])
         self.radius = np.concatenate([np.concatenate([np.repeat(self.r, SIDES, 1), np.zeros((s, 1))], 1).reshape(-1), np.zeros(len(bp))])
         self.part = np.concatenate([np.ones(s * PER, int), np.where(bpart == 0, 0, 2)])        # 0 column, 1 finger, 2 disc
-
-    @classmethod
-    def of(cls, nem, centre=None, disc=None, seed=4):
-        """From the motion's Anemone."""
-        if centre is None:
-            from aquarium.tools import home_reef_motion as M
-            centre, disc = (M.AX, M.AY, M.AZ), M.DISC
-        return cls(nem.root, nem.e, nem.len, nem.rad, centre, disc, seed)
 
     def points(self, x):
         """Every vertex now, from the fingers' points x (fingers, 9, 3)."""
@@ -253,7 +252,7 @@ def maps(px=1024, seed=7):
             c = c + (IN_TIP - c) * step(.70, .98, s)[..., None]
             c = c * (1 + .05 * stripe + .04 * soft + .015 * fine)[..., None]
         else:
-            c = ROOT + (SHAFT - ROOT) * step(.0, .30, s)[..., None]
+            c = ROOT + (SHAFT - ROOT) * step(.05, .72, s)[..., None]
             c = c + (SWELL - c) * (.85 * bulb)[..., None]
             c = c + (TIP - c) * tip[..., None]
             c = c * (1 + (.05 + .11 * bulb) * stripe * (1 - tip) + .045 * soft + .015 * fine)[..., None]

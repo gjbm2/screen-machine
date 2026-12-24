@@ -101,8 +101,8 @@ In the film's 16 seconds four birds came within a metre of the glass. That was a
 **Redone 24 Dec, 09:40, for the owner's viewpoint** ("standing in front of the screen", not the room's centre). `<workspace>/review/penguins-1-film/layout.jpg` shows the old one.
 
 Tool: `aquarium/tools/penguins_sketch.py`. It sends rays from the eye of somebody standing in front of each TV, down the bore, bends them at the dome and follows them
-through the pool. The window is `aquarium/service/panes.py`'s: `panes.panes(scale=1.0, eye_back=1.5, eye_drop=0.065, strength=0.0)`, the numbers written once at the top of
-the tool until the scene has a file. Picture: `<workspace>/assets/penguins/motion/layout-standing-eye.jpg`.
+through the pool. The window is `aquarium/service/panes.py`'s: `panes.panes(scale=1.0, eye_back=1.5, eye_drop=0.065, strength=0.0)`. **Every number of the layout is in
+`aquarium/scene/penguins.json` (`eye`, `window`, `set`), and the tool, the world and the films read it there** (`aquarium/service/world/penguins_set.py`). Picture: `<workspace>/assets/penguins/motion/layout-standing-eye.jpg`.
 
 **One pool, two windows.**
 
@@ -146,10 +146,11 @@ No open photograph of London's porthole itself was found: for its rim and rock t
 
 - **The tank shell: no.** The container here is the wall, the rim and the pool. They are this view's own.
 - **The reef's surface from below,** rewritten for a shallow pool: at these angles it is a mirror, so it shows the pale floor, each floating bird's double, and rings.
-- **A wing bent in the shader, as the manta's.** Each bird, beyond the wire record (position, attitude, stroke phase and strength), needs 16 numbers, this tick and last:
-  left and right wing separately (flap, sweep, twist, bend: 8); neck side, up-down and reach (3); body arch (1: the curl in the turn); feet pitch and spread (2); tail up-down and side (2).
-  The two wings differ in every turn, and fold back in a glide, so one stroke phase cannot carry them.
-- **Air.** One number a bird for how much air its coat holds (the silver back), in a spare byte. Bubbles and splashes as events in the water, not attached to the bird.
+- **A wing bent in the shader, as the manta's.** Each bird sends the wire record and 15 numbers more, this tick and last. What each one means, and its scale, is
+  written once, above `to_record` in `aquarium/service/world/penguins_body.py`: each wing by itself (flap at the shoulder and the tip, sweep, twist at the shoulder and at
+  seven tenths), each leg and web, the air in its coat; the curl, the head and the arch are in the usual fields. The two wings differ in every turn and lie still in a
+  glide, so one stroke phase cannot carry them. `from_record` reads it back, and the grey films are drawn from that.
+- **Air.** One number a bird for how much air its coat holds (the silver back), in a spare byte. The bubbles are the shared part (`platform/bubbles.md`): the owner's word is that a bird that dives in must trail them.
 - **A band and a seed** for each bird (a coloured flipper band, markings that differ): fixed, two bytes.
 - **Its own eye and scale** in the scene switch: life size; `eye_back: 1.5`, `eye_drop: 0.065`, `eye_strength: 0` in its record.
 - **The count of what each TV sees** (the big tank's tool, made common).
@@ -169,4 +170,5 @@ No open photograph of London's porthole itself was found: for its rim and rock t
 
 ## Next
 
-The motion stage of Run 2 is `aquarium/handover/wip/penguins/motion.md`: the model (`aquarium/tools/penguins_motion.py`), how to run it, what is still wrong, and what comes next.
+The world stage of Run 2 is `aquarium/handover/wip/penguins/world.md`: the pool with its birds living in it (`aquarium/service/world/penguins.py` and `penguins_body.py`,
+`penguins_steer.py`, `penguins_set.py`), how to run, count and film it, what is still wrong. The motion stage before it: `motion.md` beside that.

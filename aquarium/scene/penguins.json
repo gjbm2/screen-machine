@@ -1,0 +1,71 @@
+{
+ "about": "The penguins' pool behind two round windows (London Zoo's). Read by aquarium/service/world/penguins.py (the birds), penguins_set.py (the pool and the glass) and aquarium/tools/penguins_sketch.py (the layout). Metres, seconds, degrees where it says so. `why` beside a number: where it comes from. NOTE = aquarium/handover/penguins.md, RESEARCH = 'research_notes/Aquarium views/penguins.md', FILM = youtube 5QVVPDpeiJk 0:42 to 0:58, OWNER = the owner's words.",
+ "scale": 1.0,
+ "eye": {"back": 1.5, "drop": 0.065, "strength": 0.0, "why": "OWNER 24 Dec, 09:35: standing in front of the screen, the same for each TV; a standing eye's 1.6 m"},
+ "window": {
+  "ring": 1.10, "bulge": 0.66, "ring_top": 0.03, "rim_deep": 0.22, "glass": 1.00,
+  "why": "NOTE, the layout: ring = the opening across at the TV's surface, taller than the TV, its lowest part cut off; bulge = the dome's height over the glass's radius (1 a hemisphere, 0 flat); ring_top = its top edge below the TV's; rim_deep = TV surface to the glass (at .30 the rim takes 21 % of the picture); glass = across, less than the ring, so the rim faces the room"
+ },
+ "set": {
+  "why": "NOTE, the layout; RESEARCH sections 1 and 3 (London's pool: 1.5 m deep on average, a pale bowl). `out` is metres from the near wall, heights are from the glass's middle",
+  "level": 0.80, "floor": 0.60, "trough": 0.45, "trough_out": [1.2, 4.5], "shelf": 1.45, "shelf_out": [6.5, 13.0],
+  "far": 14.0, "left": -12.0, "right": 13.0, "beach": [-9.0, -3.2], "bank": [5.5, 10.5], "ashore": 0.30,
+  "why_floor": "floor = below the glass's middle at the wall; trough = how much deeper it gets over trough_out; shelf = how much it climbs again; beach = x where the beach leaves the water and where its slope meets the floor; bank = the same on the right; ashore = how high the beach lies over the water",
+  "hollow": [3.4, 3.2, 0.45, 2.6, 2.0], "why_hollow": "x, out, extra depth, half widths along x and out: the deep place before the right window",
+  "grille": [2.7, 3.9, 3.9, 4.9], "why_grille": "x from, to, out from, to: a dark floor grille (the 2011 film). Nearer than 3 m it is below the TV's edge",
+  "pipe": {"x": 3.6, "out": 3.3, "radius": 0.07, "high": 0.40},
+  "rocks": [
+   {"x": -4.1, "out": 5.2, "half": [0.65, 1.60, 0.60], "up": 0.80, "is": "left window: a slim stack that breaks the surface"},
+   {"x": -3.1, "out": 3.0, "half": [0.50, 0.30, 0.45], "up": 0.30, "is": "a boulder at the foot of the beach"},
+   {"x": -6.8, "out": 8.0, "half": [1.40, 1.00, 1.20], "up": 0.30, "is": "on the beach's slope, in the haze"},
+   {"x": -0.4, "out": 8.6, "half": [1.10, 0.60, 0.90], "up": 0.30, "is": "far and low, seen from both"},
+   {"x": 4.9, "out": 6.4, "half": [1.05, 1.80, 0.80], "up": 0.75, "is": "right window: a broader stack through the surface, further off"},
+   {"x": 0.9, "out": 3.2, "half": [0.35, 0.22, 0.30], "up": 0.30, "is": "a small one, low"}],
+  "ledge": {"x": [-6.0, 6.0], "high": 0.35, "edge": 0.10, "why": "the pool's near side: the flat top of the wall the windows are bored through, this high over the water. Birds stand along it and plunge from it, as from the pool's edge in the zoo (RESEARCH section 4: 'walks in from the beach or plunges'); nobody indoors sees above the surface"},
+  "beach_stand": [-11.0, -9.6], "bank_stand": [11.0, 12.4],
+  "loss": [0.30, 0.085, 0.080], "veil": [0.05, 0.47, 0.50], "why_loss": "the grey pictures' water only (light lost a metre; the water's own light): the engine's is the `water` block's"
+ },
+ "events": ["humboldt_go_in", "humboldt_go_out", "humboldt_swim", "humboldt_look_in", "humboldt_lap", "humboldt_chase", "feed"],
+ "settle": 5400,
+ "why_settle": "ticks: a minute and a half, so that the first picture already has birds in all their moods",
+ "seen": {"close": 1.5, "squash": 1.0, "sight": 9.0, "moving_bl": 0.8, "meet": 0.1, "why": "close: a bird within 1.5 m of the glass is 25 cm long on the TV and more (RESEARCH section 2); sight: the sketch's READ, where a bird is still one"},
+ "bubbles": {"rows": 40, "width": 256, "why": "two rows a bird for some 9 s after its dive: a flock of 15 going round in 40 s; report()['air']['lost'] must stay 0"},
+ "species": [
+  {"id": 0, "name": "humboldt", "mesh": "/Game/Aquarium/Penguins/SM_Penguins_Humboldt", "count": 28, "capacity": 48, "wpo_cm": 45, "extra": 15,
+   "why": "count: OWNER 'the lever is stocking'; NOTE: 28 birds, a quarter of them in the water by day (24.6 % at one UK park), 12 to 20 in a flock swim. extra: penguins_body.py, to_record says what each is. wpo_cm: a wing tip's reach",
+   "length_range": [0.62, 0.69], "scale_per_m": 1.5385, "why_scale": "the mesh is made at its true size, 0.65 m long (penguins_bird.py)", "why_length": "RESEARCH section 4: 65 to 70 cm; the body's physics is one bird of 0.65",
+   "variants": 4, "bands": [[214, 180, 30], [190, 40, 36], [40, 90, 170], [236, 236, 230], [60, 140, 70], [230, 120, 40]], "why_bands": "FILM: yellow and red flipper bands; the tint's colour, the zoo's mark",
+   "body": {"neck": 0.60, "trunk": 1.25, "tail": 0.65, "neck_from": 0.40, "neck_over": 0.27, "look": 0.30, "row": 1.0, "haste": 2.0, "k_turn": 1.0, "stop": 1.0, "go": 0.64, "droop": 0.20, "scull": 0.08, "k_afloat": 0.5, "foot": 1.0, "oar": 1.0,
+    "why": "penguins_body.Gains says what each is. The keeper, 24 Dec: the head folded too far too soon, the shoulders follow at once (FILM 0:57.5 to 0:58.4: one C, round in 0.9 s; ours 0.82 s for 150 degrees, was 1.07); FILM 0:56: whole seconds of glide (beating 53 % of the time at 1.2 m/s, was 77 %); droop, scull: a held blade is no board, and it moves with the paddling; oar, foot: afloat it comes round by rowing with the outer wing and foot (with its feet alone 0.2 rad/s was all it could)"},
+   "keeps": {"moves": "cruise", "pace_bl": 1.85, "hurry_bl": 3.4, "girth": [0.125, 0.14], "pivot": 0.55, "clear": 0.5, "apart": 0.6},
+   "temper": {"spread": 0.35},
+   "swim": {
+    "pace": [0.95, 1.5], "deep": [0.30, 1.15], "lap_deep": [0.30, 0.75], "breath_s": [22, 45], "leg_m": [3.5, 9.0], "onward": 2.2, "gulp_s": [0.8, 2.2], "look_ahead_s": 1.5, "look_ahead_m": [1.0, 2.9], "apart_m": 0.62,
+    "why": "pace: 0.8 to 2.1 m/s (Harada 2021); deep: the pool is 1.4 to 2.3 m deep; breath_s: far inside a Humboldt's dive of a minute, a zoo bird comes up often; leg_m, onward: how far off the next place it makes for is, and how much it likes one that lies ahead (at 0.9 and 2.5 m it was for ever turning round: 1,200 to 1,900 hard turns an hour before each window); apart_m: middles, two birds' width with wings out"},
+   "afloat": {"pace": [0.18, 0.36], "shift_s": 2.6, "glance_s": 2.2, "glance_for_s": 0.8, "why": "FILM 0:49 to 0:51: it paddles past at about 0.3 m/s; the keeper, 24 Dec: a floating bird shifts a wing, paddles and looks about"},
+   "leap": {"speed": 2.1, "up": 6, "seconds": 0.16, "down": 14, "spin": 0.3, "spread": 55, "why": "off the ledge: the legs' push gives so much, m/s, in so long; so many degrees over the level; its nose so many degrees down at the start, and turned down by its feet at so many radians a second (`spin`), so that its head goes in first and its feet last; its heading so many degrees to either side of straight out"},
+   "things": [
+    {"at": "window", "weight": 1.0}, {"at": [3.3, 4.4, 0.0], "weight": 0.5}, {"at": [3.6, 3.3, 0.4], "weight": 0.5}, {"at": [-3.1, 3.0, 0.35], "weight": 0.5}, {"at": [0.9, 3.2, 0.3], "weight": 0.4}],
+   "why_things": "what a bird goes to look at in its pool: each window's glass is one such thing among others (x, out, height over the floor: the grille, the pipe, two boulders). NOTE: 'the glass, as a thing in its pool. Not the viewer'",
+   "urges": {
+    "stand": {"weight": 1, "for_s": [15, 60]},
+    "float": {"weight": 3, "for_s": [4, 11]},
+    "paddle": {"weight": 3, "for_s": [4, 12]},
+    "peer": {"weight": 1.6, "for_s": [1.5, 4.0]},
+    "swim": {"weight": 5, "for_s": [14, 34], "back_s": 50},
+    "preen": {"mean_s": 150, "first": 1, "for_s": [6, 16]},
+    "follow": {"first": 1, "within_m": 2.6, "odds": 0.12, "for_s": [6, 16], "again_s": [0.4, 0.8]},
+    "look_in": {"mean_s": 420, "first": 2, "off_m": [0.75, 1.15]},
+    "chase": {"mean_s": 5400, "first": 2, "within_m": 3.5, "for_s": [2.5, 6]},
+    "join": {"first": 3, "within_m": 4.0, "odds": 0.35, "for_s": [45, 160], "again_s": [2, 6]},
+    "lap": {"mean_s": 25000, "first": 3, "for_s": [70, 200]},
+    "go_out": {"need": {"rise_s": 300, "at": [0.6, 1.5]}, "first": 2.5},
+    "go_in": {"need": {"rise_s": 900, "at": [0.6, 1.5]}, "first": 1, "plunge": 0.6},
+    "flee": {"for_s": [1.2, 2.6]}},
+   "why_urges": "NOTE, 'What a Humboldt penguin does all day': a quarter of the day in the water (go_in and go_out); a look in 4 to 6 times an hour; two to four together 6 to 10 times an hour (follow); a flock swim of 2 to 5 minutes two or three times an hour (lap, join); a chase two or three an hour. mean_s is each bird's own, over all 28, those ashore too",
+   "lap": {"x": 0.3, "out": 4.4, "half": [5.6, 2.9], "why": "the open water a flock goes round: past both windows, inside the two stacks or round them as each finds room. A heading to follow, not a path"},
+   "night": {"at": [0.55, 0.95], "go_in": 0.04, "go_out": 4.0, "lap": 0.0, "look_in": 0.3, "chase": 0.0, "why": "RESEARCH section 4: almost none in the water at night (28 swims in 63 nights). NOTE: the pool's clock is shifted, so its afternoon falls in the owner's evening: the scene's record sets no day"},
+   "events": {"feed": {"go_in": 1.6}}
+  }
+ ]
+}

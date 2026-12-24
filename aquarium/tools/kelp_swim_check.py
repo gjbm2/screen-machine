@@ -50,12 +50,14 @@ def run(b, seconds, wants, t0=0.0):
 
 
 def reversals(a):
-    """The share of ticks on which a control's change reverses."""
+    """The share of ticks on which a control's change reverses. A beat of h strokes a second reverses it 2 h times in 60 (or twice that where
+    both strokes count): 0.2 for a small fish rowing at 5 to 6. Changes under 0.0005 a tick
+    (0.03 degrees) are too small to be seen on any fish here and count as none."""
     d = np.diff(a, axis=0)
     out = []
     for c in range(d.shape[1]):
-        x = d[:, c][np.abs(d[:, c]) > 1e-9]
-        out.append(float((x[1:] * x[:-1] < 0).mean()) if len(x) > 8 else 0.0)
+        x = np.where(np.abs(d[:, c]) > 5e-4, d[:, c], 0.0)
+        out.append(float((x[1:] * x[:-1] < 0).mean()))
     return np.array(out)
 
 

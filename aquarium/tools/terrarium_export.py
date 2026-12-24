@@ -1,0 +1,126 @@
+"""The terrarium's meshes and maps for the engine: <workspace>/assets/terrarium/SM_Terrarium_*.glb and T_Terrarium_*.png (24 Dec 2026, stage "shapes").
+
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.terrarium_export [4096] [turtle] [log] [ground] [litter]      # texels; default: all
+
+SM_Terrarium_Turtle   shell lengths (scale it by the shell's length in metres), nose -Z, up +Y. POSITION is the standing pose; a shader poses it from
+    UV0      the sheet
+    UV1      LEG: along, lat.   NECK: along, right.   HEAD: right, up.          (SHELL: 0, 0)
+    UV2      LEG: thick, part.  NECK: up, part.       HEAD: forward, part.      part: 0 shell; 1, 2, 3, 4 the legs (front left, front right, hind left, hind right); 5 neck; 6 head
+    colour   r 1 on horn (shell, claws), 0 on skin; g 1 on the eyeballs
+  as aquarium/tools/terrarium_turtle.pose does: that function is the shader to write.
+SM_Terrarium_Log, SM_Terrarium_Ground_South, _North, SM_Terrarium_Litter_South, _North (both on the maps T_Terrarium_Litter)   metres, in their tank's own frame (x right from the middle of the glass, y up from its middle, z = 0 the glass, the tank at -z).
+Maps: _C colour (sRGB), _N normal (green up), _R roughness.
+"""
+from __future__ import annotations
+
+import sys
+
+import numpy as np
+from PIL import Image
+
+from aquarium.tools import scene_glb as G
+from aquarium.tools import terrarium_turtle as T
+from aquarium.tools.assets_gltf import linear_to_srgb
+
+
+def _span(P, F, UV, box):
+    """Metres a whole sheet's width and height would be, at the scale the mesh has inside `box` of it (the middle one of its faces)."""
+    c = UV[F].mean(1)
+    k = np.flatnonzero((c[:, 0] > box[0]) & (c[:, 0] < box[2]) & (c[:, 1] > box[1]) & (c[:, 1] < box[3]))
+    if not len(k):
+        return None
+    a, b, d = (F[k, i] for i in range(3))
+    e1, e2, d1, d2 = P[b] - P[a], P[d] - P[a], UV[b] - UV[a], UV[d] - UV[a]
+    det = d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]
+    ok = np.abs(det) > 1e-14
+    pu = (e1 * d2[:, 1:] - e2 * d1[:, 1:])[ok] / det[ok, None]
+    pv = (e2 * d1[:, :1] - e1 * d2[:, :1])[ok] / det[ok, None]
+    w = np.abs(det[ok])
+
+    def middle(x):
+        i = np.argsort(x)
+        q = np.cumsum(w[i])
+        return float(x[i][np.searchsorted(q, q[-1] / 2)])
+    return middle(np.linalg.norm(pu, axis=1)), middle(np.linalg.norm(pv, axis=1))
+
+
+def write_maps(name, maps, P, F, UV, boxes):
+    """`boxes`: the parts of the sheet that have a scale of their own (shares, x0 y0 x1 y1)."""
+    out = G.folder("terrarium")
+    h, w = maps["relief"].shape
+    gv, gu = np.gradient(maps["relief"])
+    nx, ny = np.zeros((h, w)), np.zeros((h, w))
+    for b in boxes:
+        s = _span(P, F, UV, b)
+        if s is None:
+            continue
+        r, c = slice(round(b[1] * h), round(b[3] * h)), slice(round(b[0] * w), round(b[2] * w))
+        nx[r, c], ny[r, c] = -gu[r, c] * w / s[0], gv[r, c] * h / s[1]
+    m = np.sqrt(nx ** 2 + ny ** 2 + 1)
+    byte = lambda a: np.rint(np.clip(a, 0, 1) * 255).astype(np.uint8)      # noqa: E731
+    for tail, a in (("C", byte(linear_to_srgb(np.clip(maps["color"], 0, 1)))), ("N", byte(np.stack([nx / m, ny / m, 1 / m], -1) * .5 + .5)), ("R", byte(maps["rough"]))):
+        f = out / f"T_Terrarium_{name}_{tail}.png"
+        Image.fromarray(a).save(f.with_suffix(".part.png"))
+        f.with_suffix(".part.png").replace(f)
+        print(f.name, a.shape, "%.1f MB" % (f.stat().st_size / 1e6), flush=True)
+
+
+def turtle(n=2048):
+    from aquarium.tools import terrarium_turtle_skin as K
+    m = T.build()
+    P = T.pose(m, **T.REST)
+    rigid = m["kind"] == T.SHELL
+    p = np.where(rigid[:, None], 0, m["p"])
+    part = np.select([rigid, m["kind"] == T.LEG, m["kind"] == T.NECK], [0, 1 + m["leg"], 5], 6).astype(float)
+    c = np.zeros((len(P), 4))
+    c[:, 3] = 1
+    for name, a, b, _ in m["names"]:
+        c[a:b, 0] = name in ("carapace", "under", "plastron") or name.startswith("claw")
+        c[a:b, 1] = name == "eye"
+    f = G.folder("terrarium") / "SM_Terrarium_Turtle.glb"
+    G.glb(f, "SM_Terrarium_Turtle", P, m["faces"], G.smooth(P, m["faces"]), [m["uv"], p[:, :2], np.stack([p[:, 2], part], 1)], c)
+    print(G.check(f))
+    boxes = [(0, 0, .5, .5), (.5, 0, 1, .5)]
+    for cell, bs in (("skin", (T.NECK_AT_, T.FORE_AT, T.HIND_AT, T.SOCK_AT, T.TAIL_AT, T.CLAW_AT)), ("head", (T.HEAD_AT_, T.EYE_AT, T.NOSE_AT))):
+        cx, cy = T.CELL[cell]
+        boxes += [(cx + b[0] / 2, cy + b[1] / 2, cx + b[2] / 2, cy + b[3] / 2) for b in bs]
+    write_maps("Turtle", K.maps(n), P * K.LIFE, m["faces"], m["uv"], boxes)
+
+
+def still(name, m, boxes, maps=""):
+    f = G.folder("terrarium") / f"SM_Terrarium_{name}.glb"
+    c = np.ones((len(m["points"]), 4))
+    G.glb(f, f"SM_Terrarium_{name}", m["points"], m["faces"], G.smooth(m["points"], m["faces"]), [m["uv"]], c)
+    print(G.check(f))
+    if maps is not None:
+        write_maps(maps or name, m["maps"], m["points"], m["faces"], m["uv"], boxes)
+
+
+def main(which):
+    n = 4096
+    if which and which[0].isdigit():
+        n, which = int(which[0]), which[1:]
+    if not which or "turtle" in which:
+        turtle(n // 2)
+    if not which or "log" in which:
+        from aquarium.tools import terrarium_wood as W
+        still("Log", W.log(n), [p[1] for p in W.PIECES])
+    if not which or "ground" in which:
+        from aquarium.tools import terrarium_ground as GR
+        for k, name in enumerate(("Ground_South", "Ground_North")):
+            m = GR.ground(k, n)
+            room = GR.enclosure(k)
+            top = room.depth / (room.depth + GR.SKIRT)
+            still(name, m, [(0, 0, 1, top), (0, top, 1, 1)])
+            del m
+            GR.ground.cache_clear()
+    if not which or "litter" in which:
+        from aquarium.tools import terrarium_litter as LI
+        third = 1 / 3
+        boxes = [(j * third, i * third, (j + 1) * third, (i + 1) * third) for i in (0, 1) for j in (0, 1, 2)] + [(0, 2 * third, 1, 1)]
+        for k, name in enumerate(("Litter_South", "Litter_North")):
+            still(name, LI.litter(k), boxes, maps="Litter" if k == 0 else None)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

@@ -1,9 +1,9 @@
 # Bubbles: air in the water, from any animal or thing
 
-**Ready** 24 Dec 2026, 12:41: the world part (compiled, tested) and the shaders (compiled by Microsoft's compiler; not yet drawn by Unreal).
+**Ready** 24 Dec 2026, 12:41: the world part. **Drawn by Unreal** 24 Dec, 16:04: a still and a clip of its own test level, looked at beside the processor's film and the owner's picture; the engine shows the film's picture bubble for bubble.
 
 Interface out 24 Dec, late morning; it changes only by adding. Owner: "Aquarium scenes grind planning".
-World: `aquarium/service/world/bubbles.py`. Drawing: `aquarium/unreal/Shaders/bubbles.hlsl`, `bubbles_move.hlsl`, `bubbles_light.hlsl` (`bubbles_coat.hlsl` for a skin). Film and checks: `aquarium/tools/bubbles_film.py`.
+World: `aquarium/service/world/bubbles.py`. Drawing: `aquarium/unreal/Python/aq_bubbles.py`; `aquarium/unreal/Shaders/bubbles.hlsl`, `bubbles_move.hlsl`, `bubbles_light.hlsl` (`bubbles_coat.hlsl` for a skin). Mesh and recording: `aquarium/tools/bubbles_engine.py`. Film and checks: `aquarium/tools/bubbles_film.py`.
 
 One idea serves a diving bird, a seal's breath, a filter's stream and one bubble from a fish. Air is given to the water at a place. The world remembers it as a line of **points** (where, how wide, how old, how much air),
 moved by the water, by the eddies the body sheds and by the air's own lift. The shader scatters thousands of bubbles round those points. Nobody draws a puff.
@@ -52,7 +52,7 @@ Every number has a default that is a Humboldt penguin's; write only what differs
 | `entry` | .09 | share of the hole a body makes in the surface that is dragged under as air |
 | `at` | [[0, .095, .12, .93, 1.0, .034], [.20, .02, -.12, .07, 1.8, .014]] | where the coat leaks, a row a stream: right, up, tail in body lengths; its share of the air; its bubbles' size against `radius_mm`; its width in body lengths. A stream takes a SHAPE row of its own while it lives |
 | `girth` | .26 | the body's greatest thickness, body lengths: how big a hole it makes going in |
-| `radius_mm` | 1.1 | a middling bubble; half the air is in those more than two and a half times as big |
+| `radius_mm` | .85 | a middling bubble; half the air is in those more than two and a half times as big |
 | `kick`, `kink` | .60, .75 | the eddies a body sheds: their speed against its own, and body lengths between them. They make the zigzag: less for a body that glides |
 
 ## What is sent (SHAPE rows; `shapes.py`)
@@ -60,24 +60,61 @@ Every number has a default that is a Humboldt penguin's; write only what differs
 Row = `first_row` + the trail. Two texels a point, slot s of `points`: `2s` = (x, y, z, spread), centimetres, Unreal's axes, absolute; `2s+1` = (age x 50, amount, radius x 100, hold x 50): seconds, how many bubbles belong to the stretch to the next slot, millimetres, and the seconds the turning water keeps bubbles in the cloud before they rise out of it.
 Slots are a ring in the order of birth. Slot s+1 is the air given just after slot s. A slot is empty (amount 0) for a tick before it is used again, so the plug-in's blending never draws a jump. Rows with nothing alive are not sent. About 2 kB a trail a tick at width 256.
 
-## Drawing it (for the scene's Unreal script)
+## In Unreal: a few lines in the scene's script
 
-- **One mesh**, unlit, translucent, premultiplied (`AlphaComposite`: colour out of the light node is already times its cover), no shadow, bounds as large as the scene. A quad is four corners; `UV0` its corner 0..1; `UV1` = (slot + (k + 0.5) / quads, row), k = 0 .. quads - 1.
-  `points` x `quads` quads a row: 128 x 256 = 32,768. Quads with no bubble shrink to nothing in the vertex shader. k 0 to 3 are haze, the rest bubbles. UV1 must be full precision.
-  Fewer quads a point: each stands for more bubbles, so a far or small scene can have 64.
-- **Vertex node** `bubbles.hlsl` + `bubbles_move.hlsl`: inputs `WP, Eye, Px, UV0, UV1, Old, Points, Right, Up, Near, Grid, Look`, output `float4 Tell` (to the pixel by interpolators). Returns the offset for World Position Offset; `Old` = 0 now and 80 for the frame before.
-  `Points` is the SHAPE texture; `Px` the tangent of half a pixel; `Right`, `Up` the camera's; `Near` how near the eye bubbles fade (cm).
-- **Pixel node** water + `bubbles.hlsl` + `bubbles_light.hlsl`: inputs `WP, Eye, Fwd, Near, UV0, Tell, Right, Up, Grid, Look`, output `float Cover`. The water is either the scene's own, two lines before it:
-  `#define BB_ROOM(dir, depth) ow.room(dir, depth)` and `#define BB_THROUGH(colour, dir, path) ow.through(colour, dir, path)` after `open_water.hlsl`; or `bubbles_water.hlsl` with four colours (`Top, Side, Deep, Loss`), for a small tank.
-  It puts the water in front of the bubbles in by itself (see-through things get no fog): switch "apply fogging" off in the material.
-- `Grid` = (points, quads, the surface's height in cm, 0). `Look` = (haze, threads, least size, shine); the film's are (0.026, 1.1, 1.3, 1.7) and are where to start.
-- **The coat on a back**: `bubbles_coat.hlsl` in the bird's own skin, with `coat` as one more byte of its state: returns how much of the skin is silver.
-- `aquarium/tools/bubbles_film.py compile` puts all three nodes through Microsoft's shader compiler; `Lib().draw(...)` draws the same text on the processor, for a scene's own film.
+```python
+import aq_scene, aq_open_water, aq_bubbles
+S = aq_scene.Scene("Penguins")
+W = aq_open_water.Water(S)
+A = aq_bubbles.Air(S, water=W)                       # reads S.file["bubbles"] for its rows; the surface is the water's
+# a tank without open water: aq_bubbles.Air(S, colours={"Top": .., "Side": .., "Deep": .., "Loss": ..}, surface=.40)      (bubbles_water.hlsl says what the four are)
+
+def dress(st, screen):
+    W.dress(st)
+    A.dress(st)                                      # one instance a trail
+
+bring, materials, level, still, live, leave = S.steps(dress, {**W.materials, **A.materials})
+```
+
+- The mesh is shared and already in the project: `/Game/Aquarium/Bubbles/SM_Bubbles_Q256` (`_Q128`, `_Q64`: `Air(..., quads=128)`, for a small or far scene; each quad then stands for more bubbles). The material, `M_<Name>_Bubbles`, is the scene's own, because its water is.
+- It reads the plug-in's points through an asset of its own, `T_<Name>_Points`: whatever the world sends as SHAPE rows is there. Nothing in the plug-in had to change.
+- See-through, unlit, premultiplied (`AlphaComposite`), no shadow. It puts the water in front of the bubbles in by itself; the engine's fog on see-through things is off.
+- `look=` = (haze, threads, a bubble's least size, brightness); `LOOK` in `aq_bubbles.py` and in `bubbles_film.py`.
+- **The coat on a back**: `bubbles_coat.hlsl` in the animal's own skin, with `coat` as one more byte of its state: returns how much of the skin is covered by air. Its `P` is the point on the resting body as if it were 65 cm long, so give `P * 65 / length`. Example: `_bird` in `aq_bubbles.py`.
+- In a tank that squashes (`tank=True`) the script adds the squash; it has not been tried there.
+
+What is in the shaders, for whoever changes them:
+- `bubbles.hlsl` + `bubbles_move.hlsl` (vertex): of a point's quads the first 24 (`BB_LINES`) are **haze ribbons**: 12, each in two pieces from point to point; the rest are bubbles, half of them close round the ribbons' lines. A ribbon is a line of the churned water itself, running the whole trail through the same folding as the bubbles, so an old cloud shows
+  streaks and sheets, made of grain. Far away, where a bubble is much less than a pixel, down to half the bubbles are drawn, each for the more.
+- `bubbles_light.hlsl` (pixel): needs `BB_ROOM(dir, depth)` and `BB_THROUGH(colour, dir, path)` before it: `ow.room` and `ow.through`, or `bubbles_water.hlsl`. Where bubbles stand thick their light loses its colour and keeps it longer through the water: that is the white of the rope.
+- The haze has **specks of its own** (`speck` in `bubbles.hlsl`), or it reads as smoke beside the owner's picture.
+- The material writes its **velocity** (`output_translucent_velocity`; the row 80 further on is the frame before). Without that the upscaler drew every moving bubble as a row of dots, its last few places: a still does not show it, only a clip.
+- Quad: `UV0` its corner; `UV1.x` = slot + (k + 0.5) / quads, whole precision; the row is the instance's float 0. All ribbons come first in the index, so that they lie under the bubbles.
+
+## Its own test level, and the film beside it
+
+The film tool's birds, recorded: 8 s of the shot `sea` from its second 2, 30 moments a second, as textures (`T_Bubbles_Tape`: 256 texels x 24 rows a moment). Engine and processor draw the same moment from the same rows.
+
+    CPU=aquarium/tools/builder_cpu.sh; JOBS="$HOME/.venvs/sm-aquarium/bin/python -m aquarium.tools.unreal_jobs"
+    $CPU python -m aquarium.tools.bubbles_engine                                             # mesh, recording, import rows: after a change of bubbles.py or the film's shot
+    $CPU python -m aquarium.tools.bubbles_engine film OUT.jpg 120                            # the processor's picture of moment 120 (second 6 of the shot)
+    $CPU python -m aquarium.tools.unreal_dry aq_bubbles "__import__('aq_materials').collection({'colour': [1, .97, .92], 'to_sun': [0, 0, 1]})" "bring()" "materials()" "level()" "level(water=True)" "leave()" --compile
+    $JOBS add bubbles --minutes 4 --who "..." "scene_still --module aq_bubbles --name bubbles_1 --steps materials,level,still --size 1920x1080 --call \"level=level(moment=120)\""
+
+`level(moment=120, birds=True, bubbles=True, water=False)`: `moment=-1` runs the recording round and round, for a clip; `water=True` puts it into `aq_open_water.py`'s water (the `water` block of `scene/bubbles.json`).
 
 ## Cost, as measured
 
 Twelve birds diving within two seconds, 26 trails, 250,000 bubbles counted: 0.80 to 0.88 ms a tick at the median and 0.15 to pack the rows; 2.4 to 2.5 ms at the 99th. Read on the full, shared machine on 24 Dec, so not a true cost.
-On the card the thing to watch is overdraw: with ten birds' old clouds in view the film's quads covered the picture about eight times over, nearly all of it haze. `Look.x` down, or fewer rows, is the way back.
+On the card (P4000, 1280x720 drawn whole, 24 trail rows, the recording's 8 s; one job with and without, 24 Dec, 16:17, **on a shared machine**):
+
+| | without | with: at first (3 trails) | median | thickest |
+|---|---|---|---|---|
+| the see-through pass, ms | 0.01 | 1.3 | 2.4 | 3.2 |
+| whole picture, ms | 7.9 | 9.0 | 10.0 | 10.9 |
+
+That was before the velocity pass and the haze's specks. The haze ribbons cover the picture 2 times over at moment 120 and 3.7 at the thickest (the round puffs before them: 8); the bubbles alone .04.
+To save: fewer `rows`; `quads=128` (looked at in the processor's picture only: the rope is clearly thinner and less white, so for a far or a small scene); `look`'s haze down.
 
 ## What it does not do
 
@@ -85,4 +122,5 @@ On the card the thing to watch is overdraw: with ten birds' old clouds in view t
 - Bubbles go through bodies, rocks and the floor. Air under an overhang does not collect.
 - It is the air below the water only: no spray and no foam patch above, and the splash from beneath is the cloud the body drags down.
 - It makes no sound. The scene can use `coats(...).dry` (0..1, just now in the air) with the bird's own depth for one.
-- Not yet drawn in Unreal: no script, no mesh file, and its cost on the card is not known.
+- Not tried in the engine: the live rows (`T_<Name>_Points` with the plug-in's link up; the still and the clip read a recording through the same shader), a tank that squashes, a 4K picture.
+- The engine's blue is deeper than the film's, because of its own tone curve: judge colour in the engine.

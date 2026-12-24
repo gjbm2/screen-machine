@@ -29,19 +29,32 @@ SURFACE = 2.2
 
 # ------------------------------------------------------------------------------------------------- the world, written down
 
-def tape(path, seconds=10.0, warm=60.0, count=8000, sharks=3, seed=1, fps=15, row=None, surface=SURFACE):
+def tape(path, seconds=10.0, warm=60.0, count=8000, sharks=3, seed=1, fps=15, row=None, surface=SURFACE, scene=""):
+    """scene: the open ocean's own world (`own`: its file; or a scene file's path), its fish, sharks and all; without it, a bare school of `row`."""
     from aquarium.service.world.open_ocean_school import ROW, School
     from aquarium.tools.open_ocean_sharks import Sharks
-    row = {**ROW, **(row or {}), "count": count}
-    school = School(row, seed, surface)
-    hunt = Sharks(sharks, seed + 100, surface, row["water"], seed=seed) if sharks else None
+    if scene:
+        from aquarium.service.world.open_ocean import World
+        world = World(None, seed, scene=None if scene == "own" else scene)
+        school, hunt = world.school, world.sharks if world.sharks.all else None
+        warm = max(warm - world.t, 0)
+
+        def step():
+            world.step()
+    else:
+        row = {**ROW, **(row or {}), "count": count}
+        school = School(row, seed, surface)
+        hunt = Sharks(sharks, seed + 100, surface, row["water"], seed=seed) if sharks else None
+
+        def step():
+            if hunt:
+                hunt.step(1 / 60, school)
+            school.step(1 / 60, hunt.hunters() if hunt else None)
     every = 60 // fps
     keep = {k: [] for k in ("p", "h", "roll", "phase", "bend", "amp", "X", "A", "beat")}
     begun = time.time()
     for n in range(int(warm * 60) + int(seconds * 60)):
-        if hunt:
-            hunt.step(1 / 60, school)
-        school.step(1 / 60, hunt.hunters() if hunt else None)
+        step()
         m = n - int(warm * 60)
         if m < 0 or m % every:
             continue
@@ -98,7 +111,7 @@ def _dashes(pic, zb, order, a, b, r, up, z, flank, back):
 
 class Pane:
     def __init__(self, name, size, eye=()):
-        self.f = F.frame(panes.panes(scale=1.0, **dict(zip(("eye_back", "eye_drop"), eye)))[name])
+        self.f = F.frame(panes.panes(scale=1.0, **dict(zip(("eye_back", "eye_drop", "strength"), eye)))[name])
         self.w, self.h = size
 
     def __call__(self, p):
@@ -149,7 +162,7 @@ class Water:
         self.w, self.light, self.first = W.block(scene), O.Sea(scene), first
         lib = W.build(self.w, Path(tempfile.mkdtemp(prefix="open-ocean-film-")))
         keep = W.give_maps(lib, W.renders() / "sea" / "round_b050")
-        pane = panes.panes(scale=1.0, **dict(zip(("eye_back", "eye_drop"), eye)))[screen]
+        pane = panes.panes(scale=1.0, **dict(zip(("eye_back", "eye_drop", "strength"), eye)))[screen]
         at = np.concatenate([W._unreal(np.asarray(pane[k], float)) for k in ("eye", "ll", "lr", "ul")]).astype(np.float32)
         tide, nobody, real = flow.Flow(self.w, 1), np.zeros((0, 16), np.float32), ctypes.c_float
 
@@ -408,12 +421,13 @@ def main(argv=None):
     a.add_argument("--size", type=int, nargs=2, default=(640, 360))
     a.add_argument("--row", default="{}")
     a.add_argument("--water", default="", help="a view's own water: open-ocean")
-    a.add_argument("--eye", type=float, nargs=2, default=(), help="m back from the glass, m below its middle; without it the room's eye")
+    a.add_argument("--scene", default="", help="own: the tape is of the scene's own world; or a scene file")
+    a.add_argument("--eye", type=float, nargs="+", default=(), help="m back from the glass, m below its middle, how far aside it follows the room (0..1); without it the room's eye")
     q = a.parse_args(argv)
     if q.do == "plan":
         return plan(q.files[0], {"count": q.count, **json.loads(q.row)}, q.seconds, q.warm, q.sharks, q.seed)
     if q.do == "tape":
-        return tape(q.files[0], q.seconds, q.warm, q.count, q.sharks, q.seed, q.fps, json.loads(q.row))
+        return tape(q.files[0], q.seconds, q.warm, q.count, q.sharks, q.seed, q.fps, json.loads(q.row), scene=q.scene)
     with np.load(q.files[0]) as f:
         tp = {k: f[k] for k in f.files}
     screens = ("south-screen", "north-screen") if q.screen == "both" else (q.screen,)

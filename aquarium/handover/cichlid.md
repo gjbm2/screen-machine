@@ -2,7 +2,7 @@
 
 **The rules that outrank everything below (owner, 24 Dec, 09:25 and 09:35).** The screen IS the front glass of the tank: 1.65 x 0.93 m, edge to edge; no rim, hood, lamp, stand, shelf, room wall or drawn glass edge.
 The container shows from inside: both end walls from the picture's edges, the back corners, the sand against the glass, the surface from below. Each TV is seen by somebody standing in front of it:
-`panes.panes(scale=1.0, eye_back=1.5, eye_drop=0.065, strength=0.0)`, written once, as `EYE` in `aquarium/tools/cichlid_sketch.py`.
+`panes.panes(scale=1.0, eye_back=1.5, eye_drop=0.065, strength=0.0)`, written once, in `aquarium/scene/cichlid.json` (`eye_*`), which the sketch, the films and the world all read.
 
 Run 1 (24 Dec, 03:25 to 04:48) wrote this note; Run 2's motion stage corrected it on 24 Dec from 09:37: the tank, the eye, the layout, and what the film shows (looked at again at its full rate). Nothing here has run in Unreal.
 "Seen" below means I looked at the film's frames, whole and in crops. "Notes" means `research_notes/Aquarium views/cichlid-goldfish-cylinder.md` part A (its marks: measured, reported or guessed).
@@ -126,14 +126,16 @@ from below; the sand is 2 cm deep at the glass and 10 cm at the back, and meets 
 
 ## Next
 
-The movement stage is done: `aquarium/handover/wip/cichlid/motion.md` has what was built, how each round looked beside the film, and what is still wrong. Card 2 is `<workspace>/review/cichlid-2-clip/`.
+The movement and world stages are done: `aquarium/handover/wip/cichlid/motion.md` and `world.md` (what was built, each round beside the film, the hour's counts, what is still wrong).
+The set in the tables above is the first layout. The stones are now the shapes stage's settled heaps (`aquarium/scene/cichlid_stones.json`), and the world, sketch and films stand on those.
 
-1. The world, on the shared parts (`docs/AQUARIUM_PLATFORM.md`), with the movement stage's figures and measures as what it must reproduce. Two tanks, sixteen fish to begin with, then about 28 a tank.
-2. Cure the grazing that never gets steeper than about 35 degrees, and the smaller fish that does not clearly leave.
-3. Step ten minutes without drawing and count: fish in each TV's picture, the share within 10 cm of rock, darts a minute, the longest stretch with nothing happening.
-4. The stones (rounded, pale, standing as a real heap would), then the fish's skins.
+1. The shapes stage's fish and stones, then the engine. A fish's numbers beyond the record are listed in `world.md`.
+2. After any change to `cichlid_stones.json`: run the world's tests and one counting piece again (commands in `world.md`); the fish find their places on whatever stones are there.
+3. The scene's record (`aquarium/exhibits/cichlid.yaml`) and its line in `aquarium/service/tests/test_scenes.py`: neither is this view's builder's file.
 
 ## Files
 
-- In git's tree, not committed: `aquarium/tools/cichlid_sketch.py` (layout, tank, eye), `cichlid_motion.py` (the movement), `cichlid_draw.py` (its pictures and films), this note and `aquarium/handover/wip/cichlid/motion.md`.
+- In git's tree, not committed: `aquarium/scene/cichlid.json` (every number) and `cichlid_stones.json`; `aquarium/service/world/cichlid.py` (the world), `aquarium/service/tests/test_cichlid.py`; `aquarium/tools/cichlid_sketch.py`
+  (the set in grey), `cichlid_motion.py` (the movement stage's model: now the measure), `cichlid_draw.py` (pictures and films), `cichlid_film.py` (the world as a take), `cichlid_encounters.py` (the hour's count); this note and
+  `aquarium/handover/wip/cichlid/`.
 - Not in git: `<workspace>/assets/cichlid/references/` and `<workspace>/assets/cichlid/motion/` (takes, sheets, films), and the cards `<workspace>/review/cichlid-1-film/` and `cichlid-2-clip/`.

@@ -33,12 +33,20 @@ from aquarium.service.world import swim as W
 
 END = 0.84                    # of the length: where the tail fin begins
 ROW_AT = 0.25                 # of the length from the snout: where the rowing fins are rooted
-ROW_LAG = 0.15                # seconds: a fin's effort follows the wish this late (a reflex must not chatter)
+ROW_LAG = 0.09                # seconds, twice over: a fin's effort follows the wish this late, and no quicker than a stroke can change (a reflex must not chatter)
+IDLE = 0.3                    # the effort with which a hovering fish fans its side fins to and fro, broadside both ways: no push, but never still
 K_HEAD = 2.2                  # a second: how fast it wants to turn, per radian it is off its heading
-K_U, K_Y, K_R = 2.5, 2.5, 3.0  # the side fins' effort per (speed short, of its rowing pace), (rise short), (turning short, of its turn)
+K_U, K_Y, K_R = 3.0, 3.0, 3.0  # the side fins' effort per (speed short, of its rowing pace), (rise short), (turning short, of its turn)
+LEVEL = 0.05                  # lengths: a fish that hovers holds itself level by small strokes of its back, belly and tail fins. Those fins are not pieces
+                              # here: it is as if its buoyancy sat this far over its weight, which can turn it upright and cannot move it. On its
+                              # tail or in a glide it lets that go (the body's own `upright`), and lies along its way
+K_GO = 0.6                    # the side fins' effort that its rowing pace itself takes: what it knows it needs, before it feels itself short
 FOLD, FOLD_AT = 1.35, 0.3     # radians a resting side fin lies back along the body; the effort at which it is held right out
 START = 1.3                   # a fright: the tail's beat jumps at once to this much over its cruising rate, times the fright (a fast start)
-STIFF = 10.0                  # radians a second: how hard a wall is (the big tank's school: 10)
+STIFF = 20.0                  # radians a second: how hard a wall is, felt on every tick
+CUSHION, TIP = .012, .03       # what it meets is felt this many metres before its skin; and the first and last piece reach this much further (lengths)
+SKIN = 10.0                   # the same between two animals' skins: softer, it is felt only at each look round (the big tank's school: 10)
+REACH = 0.04                  # metres: how near the rock one that sits there has hold of it
 RUB = 4.0                     # a second: how fast rock stops what lies on it
 GLASS = -0.10                 # metres: where the glass begins to press (the big tank's)
 
@@ -104,8 +112,9 @@ def sea(water: dict):
 
 
 @njit(cache=True)
-def _water(P, t, wv, tb, cur, deep, top, vel, acc, disp):
-    """The water at each point of P (n, 3): its velocity, its acceleration, and how far the swell has carried it from its place of rest."""
+def _water(P, t, wv, tb, cur, deep, top, vel, acc, disp, slow):
+    """The water at each point of P (n, 3): its velocity, its acceleration, how far the swell has carried it from its place of rest, and the part
+    of its velocity that carries things away for good (tide and eddies)."""
     H = top - deep
     for b in range(P.shape[0]):
         px, py, pz = P[b, 0], P[b, 1], P[b, 2]
@@ -127,6 +136,7 @@ def _water(P, t, wv, tb, cur, deep, top, vel, acc, disp):
             dz -= a * ch * s * kz / k
             dy += a * sh * c
         f = 0.35 + 0.65 * hy / H
+        wx, wy, wz = ux, uy, uz
         ux += cur[0] * f
         uz += cur[1] * f
         for i in range(tb.shape[0]):
@@ -141,6 +151,7 @@ def _water(P, t, wv, tb, cur, deep, top, vel, acc, disp):
         vel[b, 0], vel[b, 1], vel[b, 2] = ux, uy, uz
         acc[b, 0], acc[b, 1], acc[b, 2] = ax, ay, az
         disp[b, 0], disp[b, 1], disp[b, 2] = dx, dy, dz
+        slow[b, 0], slow[b, 1], slow[b, 2] = ux - wx, uy - wy, uz - wz
 
 
 # --------------------------------------------------------------------------------------------------------------- what a fish does
@@ -156,14 +167,17 @@ def _clip(v, lo, hi):
 
 
 @njit(cache=True)
-def _steer(dt, first, want, urgent, face, still, flow, par, fwd, vel, u, rates, turn, speed, climb, cmd, rphase, hz, hz0, amp, more):
+def _steer(dt, first, want, urgent, face, still, stay, coast, flow, par, fwd, vel, u, rates, yawing, turn, speed, climb, ask, cmd, idle, level, rphase, hz, hz0, amp, more):
     """What each fish of one kind asks of its body for the velocity it wants through the water (`want`, m/s, world). Slow, it rows: each
     side fin's effort forward and upward (`cmd`: left forward, left up, right forward, right up; -1..1). Faster than its rowing pace
     (`par` 0), or frightened, it beats its tail: a turning rate, a speed and a slope for its Motor. par (fish, 8): its rowing pace m/s, its
     hardest turn rad/s, its steepest slope, strokes a second at full effort, the least speed it swims, its fastest, 1 if it rows, its cruise
     m/s. hz, hz0, amp, more: its Motor's beat rate, the rate at its cruise, the beat's strength and what the Motor has learnt of its turning: a
     fish that rows holds its tail still (the Motor would beat it whenever the swell carries the fish backward), and a frightened one starts
-    its tail at once."""
+    its tail at once. A fish on its tail holds its side fins to its body, and what it feels of its turning is evened out over the beat (`yawing`):
+    fins that answered each beat's own swing of the head would flare twice a beat, and brake it to half its speed. `coast`: it lets itself glide,
+    and does not row against its own way to slow down. `stay`: it keeps its place, and its heading `face`. ask, cmd: the efforts it means to make, and makes (two lags); idle: how much it fans.
+    level: how much it holds itself level (LEVEL)"""
     late = min(dt / ROW_LAG, 1.0)
     for f in range(fwd.shape[0]):
         b = first + f
@@ -178,13 +192,17 @@ def _steer(dt, first, want, urgent, face, still, flow, par, fwd, vel, u, rates, 
         if math.sqrt(gx * gx + gz * gz) > .6 * pace:           # it steers by where it is going, when it is going: a bend swings the nose at once
             fx, fz = gx, gz
         yaw = math.atan2(fx, -fz)
-        err = _wrap((math.atan2(wx, -wz) if ws > .02 * pace + .003 else face[b]) - yaw)
+        # one that keeps its place keeps its heading too, and rows ahead or astern as the water asks
+        err = _wrap((face[b] if stay[b] or ws < .02 * pace + .003 else math.atan2(wx, -wz)) - yaw)
+        if not rows:                                           # one that only has its tail rises and sinks by going on ahead: a way straight up is no heading
+            err *= _clip(2.5 * ws / max(w3, 1e-6) - .25, 0.0, 1.0)
         urg = _clip(urgent[b], 0.0, 1.0)
         hard = most * (.5 + 1.5 * urg)
         spin = _clip(K_HEAD * err, -hard, hard)
         ahead = math.cos(err)
         if rows:
-            tail = max(_clip((w3 - .8 * pace) / (.4 * pace), 0.0, 1.0), urg if w3 > .3 * pace else 0.0)
+            swims = min(w3, ws / math.cos(steep))                # what of it a tail can do: a way steeper than it can point itself is rowed
+            tail = 0.0 if stay[b] else max(_clip((swims - .8 * pace) / (.4 * pace), 0.0, 1.0), urg if swims > .3 * pace else 0.0)
         else:
             tail = 1.0
         speed[f] = tail * max(min(max((w3 if not rows else ws) * max(ahead, .2), least), fastest) + along, 0.0)
@@ -202,24 +220,34 @@ def _steer(dt, first, want, urgent, face, still, flow, par, fwd, vel, u, rates, 
             if tail < 1.0:
                 amp[f] = min(amp[f], tail)
                 more[f] = 0.0
-            go = (1 - tail) * _clip(K_U * (ws * max(ahead, -.3) - through) / pace, -1.0, 1.0)
-            twist = _clip(K_R * (spin + rates[f, 1]) / most, -1.0, 1.0) * (1 - .5 * _clip(through / (1.5 * pace), 0.0, 1.0))
-            up = (1 - .7 * tail) * _clip(K_Y * (wy - (vel[f, 1] - flow[b, 1])) / (.5 * pace), -1.0, 1.0)
+            long = wx * fwd[f, 0] + wz * fwd[f, 2] if stay[b] else ws * max(ahead, -.3)
+            go = (1 - tail) * _clip(K_GO * long / pace + K_U * (long - through) / pace, -1.0, 1.0)
+            if coast[b]:
+                go = max(go, 0.0)
+            turning = (1 - tail) * -rates[f, 1] + tail * yawing[f]
+            twist = _clip(K_R * (spin - turning) / most, -1.0, 1.0) * (1 - .5 * _clip(through / (1.5 * pace), 0.0, 1.0)) * (1 - .85 * tail)
+            up = (1 - .9 * tail) * _clip(K_Y * (wy - (vel[f, 1] - flow[b, 1])) / (.5 * pace), -1.0, 1.0)
+            fan = IDLE * (1 - tail) * (0.0 if coast[b] and through > .4 * pace else 1.0)
             if still[b]:                                        # at rest on the rock: its fins are folded
-                go, twist, up = 0.0, 0.0, 0.0
-            cmd[b, 0] += (_clip(go + twist, -1.0, 1.0) - cmd[b, 0]) * late
-            cmd[b, 1] += (up - cmd[b, 1]) * late
-            cmd[b, 2] += (_clip(go - twist, -1.0, 1.0) - cmd[b, 2]) * late
-            cmd[b, 3] += (up - cmd[b, 3]) * late
+                go, twist, up, fan = 0.0, 0.0, 0.0, 0.0
+            ask[b, 0] += (_clip(go + twist, -1.0, 1.0) - ask[b, 0]) * late
+            ask[b, 1] += (up - ask[b, 1]) * late
+            ask[b, 2] += (_clip(go - twist, -1.0, 1.0) - ask[b, 2]) * late
+            ask[b, 3] += (up - ask[b, 3]) * late
+            for q in range(4):
+                cmd[b, q] += (ask[b, q] - cmd[b, q]) * late
+            idle[b] += (fan - idle[b]) * dt / .4
+            level[b] += ((0.0 if coast[b] and through > .4 * pace else 1 - tail) - level[b]) * dt / .4
             effort = min(max(math.sqrt(cmd[b, 0] ** 2 + cmd[b, 1] ** 2), math.sqrt(cmd[b, 2] ** 2 + cmd[b, 3] ** 2)), 1.0)
             rphase[b] += strokes * (.35 + .65 * effort) * dt
 
 
 @njit(cache=True)
-def _row(first, piece0, arm, sweep, cmd, rphase, pr, pt, pn, pb):
+def _row(first, piece0, arm, sweep, cmd, idle, rphase, pr, pt, pn, pb):
     """The rowing fins' pieces now. Each is a plate on an arm (`arm` metres from the fin's root, where swim.Spine has just put the piece),
     swung about the root by `sweep` radians times its effort. The power stroke goes against the push it wants (aft for a push forward, down
-    for a push up) with the plate broadside; it comes back edge on. In the body's axes: x right, y up, z to the tail."""
+    for a push up) with the plate broadside; it comes back edge on. With little to push for it fans to and fro broadside both ways (`idle`).
+    In the body's axes: x right, y up, z to the tail."""
     two_pi = 2 * math.pi
     for f in range(arm.shape[0]):
         b = first + f
@@ -232,9 +260,10 @@ def _row(first, piece0, arm, sweep, cmd, rphase, pr, pt, pn, pb):
             cf, cu = cmd[b, 2 * side], cmd[b, 2 * side + 1]
             d = math.sqrt(cf * cf + cu * cu)
             sy, sz = (-cu / d, cf / d) if d > 1e-6 else (0.0, 1.0)      # the way the power stroke sweeps: against the push it wants
-            out = min(d / FOLD_AT, 1.0)                                 # a fin that does nothing lies back along the body, flat against it
-            psi = (1 - w) * out * math.pi / 2                           # the plate's turn about its arm: 0 broadside, a quarter turn edge on
-            g = -sweep[f] * min(d, 1.0) * c
+            most = min(math.sqrt(d * d + idle[b] * idle[b]), 1.0)
+            out = min(most / FOLD_AT, 1.0)                              # a fin that does nothing lies back along the body, flat against it
+            psi = (1 - w) * out * math.pi / 2 * (d / most if most > 1e-6 else 0.0)      # the plate's turn about its arm: 0 broadside, a quarter turn edge on
+            g = -sweep[f] * most * c
             sg, cg = math.sin(g), math.cos(g)
             rx, ry, rz = sign * cg, sg * sy, sg * sz                    # along the arm
             gx, gy, gz = -sign * sg, cg * sy, cg * sz                   # the way the plate travels
@@ -278,17 +307,19 @@ def _axis(c, y, cols, sway, table):
 
 
 @njit(cache=True)
-def _push(X, R, xi, pr, mu, half, mass, length, acc, bump, ledge, bed, top, balls, cols, sway, table, stem, sits, push, touched):
+def _push(X, R, xi, pr, mu, half, mass, length, acc, bump, ledge, bed, top, balls, cols, sway, table, stem, sits, still, push, touched, met):
     """The newtons on every piece that swim.py does not make: the swell's pressure (the piece's mass times the water's acceleration), another
     animal's skin (`bump`, an acceleration, from the last look round), and the springs of what a body must not enter: glass, surface, rock,
     boulders, the plants' stems. half: each piece's half thickness. touched: how often a body began to press on each (glass, surface, rock,
-    boulder, stem), for the count that says steering did its work. `sits` bodies rest on rock and are not counted there."""
-    k, c = STIFF * STIFF / 4, 2 * STIFF / 4                    # a body meets a wall with about four of its pieces
+    boulder, stem), for the count that says steering did its work. `sits` bodies rest on rock and are not counted there; one that is `still` has hold of the rock with its
+    fins when it is within REACH of it, or the swell would lift it off. met: how many of its pieces pressed on something a tick ago."""
     norm = math.sqrt(1 + ledge[3] * ledge[3])
     at, v = np.empty(3), np.empty(3)
     hit = np.zeros(5, np.bool_)
     for b in range(X.shape[0]):
         m = mass[b]
+        k, c = STIFF * STIFF / max(met[b], 2), 2 * STIFF / max(met[b], 2)      # shared by the pieces that pressed a tick ago: a head alone is stopped as hard as a flank
+        met[b] = 0
         reach = .75 * length[b] + .15
         hit[:] = False
         near_ball = np.zeros(balls.shape[0], np.bool_)
@@ -308,6 +339,15 @@ def _push(X, R, xi, pr, mu, half, mass, length, acc, bump, ledge, bed, top, ball
             r = stem + reach + .3                               # the stem leans a little between a body's ends
             if dx * dx + dz * dz < r * r:
                 near_col[j], any_col = True, True
+        face = (X[b, 0] - ledge[2] - ledge[3] * X[b, 2]) / norm
+        if (not any_ball and not any_col and X[b, 2] + reach < GLASS and X[b, 1] + reach < top and X[b, 1] - reach > bed
+                and (face < -reach or X[b, 1] - reach > ledge[0] - ledge[1] * (X[b, 2] - reach))):
+            for e in range(b * PER, (b + 1) * PER):             # in open water: nothing to meet
+                for i in range(3):
+                    push[e, i] = mu[e] * (acc[b, i] + bump[b, i])
+            for q in range(5):
+                touched[b, q] = 0
+            continue
         for e in range(b * PER, b * PER + NS):
             for i in range(3):
                 at[i] = X[b, i] + R[b, i, 0] * pr[e, 0] + R[b, i, 1] * pr[e, 1] + R[b, i, 2] * pr[e, 2]
@@ -315,7 +355,7 @@ def _push(X, R, xi, pr, mu, half, mass, length, acc, bump, ledge, bed, top, ball
             v[0] = xi[b, 0] + xi[b, 4] * (at[2] - X[b, 2]) - xi[b, 5] * (at[1] - X[b, 1])
             v[1] = xi[b, 1] + xi[b, 5] * (at[0] - X[b, 0]) - xi[b, 3] * (at[2] - X[b, 2])
             v[2] = xi[b, 2] + xi[b, 3] * (at[1] - X[b, 1]) - xi[b, 4] * (at[0] - X[b, 0])
-            h = half[e]
+            h, was = half[e], push[e, 0] + push[e, 1] + push[e, 2]
             past = at[2] + h - GLASS                            # the glass
             if past > 0:
                 push[e, 2] -= max(m * (k * past + c * v[2]), 0.0)
@@ -326,9 +366,12 @@ def _push(X, R, xi, pr, mu, half, mass, length, acc, bump, ledge, bed, top, ball
                 hit[1] = True
             # the rock: the bed everywhere; the ledge is a solid with a top and a face, and a piece inside it leaves by the nearer of the two
             rub = False
+            hold = REACH if still[b] else 0.0
             past = bed + h - at[1]
             if past > 0:
                 push[e, 1] += max(m * (k * past - c * v[1]), 0.0)
+                rub = True
+            elif past > -hold:
                 rub = True
             under = ledge[0] - ledge[1] * at[2] + h - at[1]
             inside = (at[0] - ledge[2] - ledge[3] * at[2]) / norm + h
@@ -348,6 +391,8 @@ def _push(X, R, xi, pr, mu, half, mass, length, acc, bump, ledge, bed, top, ball
                     dx, dy, dz = at[0] - balls[j, 0], at[1] - balls[j, 1], at[2] - balls[j, 2]
                     d = math.sqrt(dx * dx + dy * dy + dz * dz)
                     past = balls[j, 3] + h - d
+                    if past > -hold:
+                        rub = True
                     if past > 0 and d > 1e-6:
                         f = max(m * (k * past - c * (v[0] * dx + v[1] * dy + v[2] * dz) / d), 0.0)
                         push[e, 0] += f * dx / d
@@ -369,9 +414,11 @@ def _push(X, R, xi, pr, mu, half, mass, length, acc, bump, ledge, bed, top, ball
                         push[e, 0] += f * dx / d
                         push[e, 2] += f * dz / d
                         hit[4] = True
+            if push[e, 0] + push[e, 1] + push[e, 2] != was:
+                met[b] += 1
             if rub:                                             # rock rubs; one that sits on it grips with its fins as well
-                hit[2] = True
-                grip = RUB * (10.0 if sits[b] else 1.0)
+                hit[2] = hit[2] or not still[b]
+                grip = RUB * (10.0 if still[b] else 1.0)
                 for i in range(3):
                     push[e, i] -= grip * mu[e] * v[i]
         for e in range(b * PER + NS, (b + 1) * PER):            # its fins: carried by the swell like the rest of it
@@ -416,6 +463,10 @@ class Bodies:
             mo.hz, mo.speed = mo.hz0.copy(), np.zeros(m)
             if not sw["heavy"] > .01:                                                             # it weighs nothing: its nose points along its path
                 mo.k_path, mo.trim = .25, (-.05, .05)
+            if rw:                                                                                # a small light fish answers its own pitching gently, or it flutters
+                mo.k_pitch, mo.k_rate, mo.lean_most, mo.arch_most = 2.0, .3, .15, .25
+            else:                                                                                 # the swim module's own (5, 2) shiver on a body this light
+                mo.k_pitch, mo.k_rate = 4.0, .6
             par = np.zeros((m, 8))
             par[:, 0] = (sw["gait_bl"] * L) if rw else cruise
             par[:, 1], par[:, 2] = sw["turn"], sw["steep"]
@@ -429,12 +480,13 @@ class Bodies:
                 self.p.ln[idx] = self.p.lb[idx] = 0.0
             self.groups.append({"row": row, "who": who, "spine": sp, "motor": mo, "par": par, "arm": arm, "sweep": np.full(m, float(rw["sweep"]) if rw else 0.0),
                                 "rows": bool(rw), "first": first, "sensed": False})
-            self.kind[who], self.rows[who] = k, bool(rw)
-            self.sits[who] = row["habit"]["place"] == "perch"
+            self.kind[who], self.rows[who], self.sits[who] = k, bool(rw), row["habit"]["place"] == "perch"
             self.mass[who] = sp.mass
             sink[who] = sp.mass * W.G * sw["heavy"]
             righting[who] = sp.mass * W.G * body["upright"] * L
-            self.half[at] = (np.concatenate([np.maximum(width, .5 * tall) / 2, np.zeros(4)])[None] * L[:, None]).ravel()
+            thick = np.concatenate([np.maximum(width, .5 * tall) / 2, np.zeros(4)])
+            thick[[0, NS - 1]] += TIP                                                             # the snout and the tail's edge lie beyond the outermost pieces
+            self.half[at] = (thick[None] * L[:, None] + (0.0 if self.sits[who[0]] else CUSHION)).ravel()
             self.girth[who] = .5 * max(float(body["wide"]), .6 * float(body["deep"])) * L
             first += m
         c, s = np.cos(yaw), np.sin(yaw)
@@ -445,10 +497,14 @@ class Bodies:
         self.X, self.R, self.xi = self.swim.X, self.swim.R, self.swim.xi
         self.want, self.urgent, self.face = np.zeros((n, 3)), np.zeros(n), np.asarray(yaw, float).copy()
         self.still = np.zeros(n, bool)                          # at rest on the rock: it does not row
-        self.cmd, self.rphase = np.zeros((n, 4)), rng.uniform(0, 1, n)
+        self.coast = np.zeros(n, bool)                          # it lets itself glide
+        self.stay = np.zeros(n, bool)                           # it is where it likes to be: it keeps its place and its heading
+        self.ask, self.cmd, self.idle, self.rphase = np.zeros((n, 4)), np.zeros((n, 4)), np.zeros(n), rng.uniform(0, 1, n)
+        self.level = self.rows.astype(float)
+        self.loose, self.held = righting, np.where(self.rows, np.maximum(np.where(self.sits, 3.0, 1.0) * LEVEL * self.mass * W.G * self.L, righting), righting)      # one that sits props itself on its lower fins
         self.bump = np.zeros((n, 3))                            # another skin's press, as an acceleration (the world's look round writes it)
-        self.vel, self.acc, self.disp = np.zeros((n, 3)), np.zeros((n, 3)), np.zeros((n, 3))
-        self.push, self.touched = np.zeros((n * PER, 3)), np.zeros((n, 10), np.int64)
+        self.vel, self.acc, self.disp, self.slow = np.zeros((n, 3)), np.zeros((n, 3)), np.zeros((n, 3)), np.zeros((n, 3))
+        self.push, self.touched, self.met = np.zeros((n * PER, 3)), np.zeros((n, 10), np.int64), np.zeros(n, np.int64)
         self.wv, self.tb, self.cur = sea(water)
         self.bed, self.top = float(water["bed"]), float(water["surface"])
         g = geometry
@@ -463,8 +519,8 @@ class Bodies:
 
     def waters(self, t: float) -> None:
         """The water at every body now, and how far it has carried each plant's top (a little late: the plant follows the water)."""
-        _water(self.X, t, self.wv, self.tb, self.cur, self.bed, self.top, self.vel, self.acc, self.disp)
-        _water(self._tops, t - self.late, self.wv, self.tb[:0], self.cur * 0, self.bed, self.top, self._z3, self._z3, self._d3)
+        _water(self.X, t, self.wv, self.tb, self.cur, self.bed, self.top, self.vel, self.acc, self.disp, self.slow)
+        _water(self._tops, t - self.late, self.wv, self.tb[:0], self.cur * 0, self.bed, self.top, self._z3, self._z3, self._d3, self._z3)
         self.sway[:, 0], self.sway[:, 1] = self._d3[:, 0], self._d3[:, 2]
 
     def step(self, dt: float, t: float) -> None:
@@ -473,14 +529,15 @@ class Bodies:
         for g in self.groups:
             m, who, f0 = g["motor"], g["who"], g["first"]
             m.sense(sw, who, dt)
-            _steer(dt, f0, self.want, self.urgent, self.face, self.still, self.vel, g["par"], m.fwd, m.vel, m.u, m.rates, m.turn, m.speed, m.climb, self.cmd, self.rphase,
-                   m.hz, m.hz0, g["spine"].amp, m.more)
+            _steer(dt, f0, self.want, self.urgent, self.face, self.still, self.stay, self.coast, self.vel, g["par"], m.fwd, m.vel, m.u, m.rates, m.yawing, m.turn, m.speed, m.climb,
+                   self.ask, self.cmd, self.idle, self.level, self.rphase, m.hz, m.hz0, g["spine"].amp, m.more)
             m.act(dt)
             if g["rows"]:
-                _row(f0, f0 * PER, g["arm"], g["sweep"], self.cmd, self.rphase, p.r, p.t, p.n, p.b)
+                _row(f0, f0 * PER, g["arm"], g["sweep"], self.cmd, self.idle, self.rphase, p.r, p.t, p.n, p.b)
             self.fwd[who], self.pitch[who], self.u[who] = m.fwd, m.pitch, m.u
         _push(self.X, self.R, self.xi, p.r, p.mu, self.half, self.mass, self.L, self.acc, self.bump, self.ledge, self.bed, self.top, self.balls, self.cols,
-              self.sway, self.table, self.stem, self.sits, self.push, self.touched)
+              self.sway, self.table, self.stem, self.sits, self.still, self.push, self.touched, self.met)
+        sw.righting = self.loose + (self.held - self.loose) * self.level
         flow = self.vel[self.owner]
         sw.step(dt, water=lambda at: flow, push=self.push)
 
@@ -492,7 +549,7 @@ class Bodies:
         pamp (their effort 0..1), k (left fin's push forward, right fin's push forward, both fins' push upward; each -1..1)."""
         phase, amp, bend = (np.concatenate([getattr(g["spine"], k) for g in self.groups]) for k in ("phase", "amp", "bend"))
         c = self.cmd
-        pamp = np.minimum(np.maximum(np.hypot(c[:, 0], c[:, 1]), np.hypot(c[:, 2], c[:, 3])), 1.0) * self.rows
+        pamp = np.minimum(np.hypot(np.maximum(np.hypot(c[:, 0], c[:, 1]), np.hypot(c[:, 2], c[:, 3])), self.idle), 1.0) * self.rows
         return {"phase": phase, "amp": amp, "bend": bend, "pect": self.rphase, "pamp": pamp, "k": np.stack([c[:, 0], c[:, 2], c[:, 1]], 1) * self.rows[:, None]}
 
     def lines(self) -> np.ndarray:

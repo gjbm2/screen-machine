@@ -50,6 +50,7 @@ import numpy as np
 from numba import njit
 
 from aquarium.service import panes as PN
+from aquarium.service.world import deep_sea_angler as AN
 from aquarium.service.world import swim as W
 from aquarium.tools import deep_sea_sketch as SK
 from aquarium.tools import scene_film as F
@@ -67,10 +68,8 @@ BOT = np.array([.050, .106, .136, .152, .148, .112, .066, .036, .022])       # b
 HALF = np.array([.022, .068, .090, .100, .098, .075, .045, .024, .011])      # half the width
 STA = np.array([-.155, -.105, -.05, .005, .06, .115, .165, .215])            # the body's stations
 BEAT, SWING = (.48, .22), (.58, .42)                 # beats a second: at rest, and more at full effort; the wave's angle (radians), the same
-BEND0, ZJ, TIP = -.02, .24, .42                       # the wave starts here, at the ball's back; the stalk's end; past the tail fan's tips
-WAVE = .40                                           # metres: the wave's length, so about three quarters of one lies along the rear (the films' S)
-REACH_JOINT, REACH_TIP = .72, 1.30                   # how much of the wave's angle the stalk's end makes, and the fan's soft tips
-LATE = 1.6                                           # beats that a ray's tip comes after its root, for each metre it stands off the body
+BEND0, ZJ, TIP, WAVE, LATE = AN.BEND0, AN.ZJ, AN.TIP, AN.WAVE, AN.LATE          # the wave: where it starts, the stalk's end, past the fan's tips, its length; beats that
+                                                     # a ray's tip comes after its root for each metre it stands off the body. The running world's own numbers (24 Dec)
 
 AXIAL = .40                   # the water a short fat body carries along itself, as a share of its own mass (an ellipsoid of these axes: about .4)
 ROUND = .50                   # a ball carries less water sideways than a long body of the same section would
@@ -123,9 +122,7 @@ def sweep(q, share):
     return x, np.where(out, 1.0, -1.0)
 
 
-_GRID = np.linspace(BEND0, TIP, 40)
-_RISE = REACH_JOINT * smooth((_GRID - BEND0) / (ZJ - BEND0)) + (REACH_TIP - REACH_JOINT) * np.clip((_GRID - ZJ) / (TIP - ZJ), 0, 1)
-_CURVE = smooth((_GRID - BEND0) / (ZJ - BEND0))
+_GRID, _RISE, _CURVE = AN.GRID, AN.RISE_, AN.CURVE_
 
 
 def line(amp, bias, q):
@@ -846,7 +843,7 @@ def _layout(size, bare=False):
             out[s + "__back"], out[s + "__veil"] = back.reshape(*shape, 3), veil.reshape(*shape, 3)
             out[s + "__rim"], out[s + "__z_set"] = (r["kind"] == "rim").reshape(shape), r["z_set"].reshape(shape)
         return out
-    return F.kept(f"deep-sea-layout-{'bare-' if bare else ''}{size[0]}x{size[1]}", make, SK.__file__)
+    return F.kept(f"deep-sea-layout-{SK.LOOK}-{'bare-' if bare else ''}{size[0]}x{size[1]}", make, SK.__file__)
 
 
 def lit(P, N, grey, thin, glow, k):

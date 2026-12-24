@@ -15,12 +15,21 @@ if (Tell.y <= 0.0) {                                                            
 float rr = dot(q, q), away = length(WP - Eye);
 float3 I = (WP - Eye) / away;
 float deep = max(Grid.z - WP.z, 0.0) * 0.01, path = max(away - Near * away / max(dot(WP - Eye, Fwd), 1e-3), 0.0) * 0.01;
-float3 mean = BB_ROOM(I, deep) * 0.56 + (BB_ROOM(I * 0.515 + Up * 0.857, deep) + BB_ROOM(I * 0.515 - Up * 0.857, deep) + BB_ROOM(I * 0.515 + Right * 0.857, deep) + BB_ROOM(I * 0.515 - Right * 0.857, deep)) * 0.11;
 // what comes off its neighbours and round inside it: measured off the owner's picture, where single bubbles are nearly as white as the surface
 float3 shine = BB_ROOM(float3(0.0, 0.0, 1.0), deep) * Look.w;
-float3 colour = lerp(mean + shine * 0.42, shine * 0.62, Tell.w);
-if (Tell.y > 0.5) colour = mean + shine * float3(0.03, 0.13, 0.17);
-Cover = Tell.x * (Tell.y > 0.5 ? saturate(exp(-2.6 * rr) - 0.0743) * 1.08 * bb.torn(q, Tell.z) : saturate(1.6 - 1.6 * rr));
+float3 mean;
+if (Tell.y > 0.5) mean = BB_ROOM(I, deep) * 0.9 + shine * 0.06;                                         // haze covers most of what is painted: two looks at the water have to do
+else mean = BB_ROOM(I, deep) * 0.56 + (BB_ROOM(I * 0.515 + Up * 0.857, deep) + BB_ROOM(I * 0.515 - Up * 0.857, deep) + BB_ROOM(I * 0.515 + Right * 0.857, deep) + BB_ROOM(I * 0.515 - Right * 0.857, deep)) * 0.11;
+// Where bubbles stand thick the light has been through so many that no colour is left in it, and it is the brightest thing in the picture: the eye, and a camera,
+// take it for white. So a crowd's light is the surface's without its colour, and keeps it longer on the way here.
+float white = Tell.w * Tell.w * (3.0 - 2.0 * Tell.w);
+float3 plain = float3(0.90, 0.97, 1.0) * max(shine.y, shine.z), colour = lerp(mean + shine * 0.42, lerp(shine, plain, 0.85 * white) * 0.66, Tell.w);
+if (Tell.y > 0.5) {
+	white *= 0.3;                                                                                      // its air is finer and lies in the shade of the rest: it stays the water's blue-green
+	colour = lerp(mean + shine * float3(0.01, 0.15, 0.19), shine * float3(0.14, 0.40, 0.45), Tell.w);
+	Cover = Tell.x * (1.0 - q.x * q.x) * (1.0 - q.x * q.x) * bb.fibre(q.x, Tell.y - 1.0, Tell.z, Grid.x);
+	Cover = saturate(Cover * lerp(1.0, 0.25 + 0.75 * bb.speck(q.x, Tell.y - 1.0, Tell.z), smoothstep(1400.0, 600.0, away)));
+} else Cover = Tell.x * saturate(1.6 - 1.6 * rr);
 if (Tell.y < 0.5 && Tell.z > 0.0 && rr < 1.0) {
 	float up = sqrt(1.0 - rr);
 	float3 N = Right * q.x + Up * q.y - I * up;
@@ -38,4 +47,6 @@ if (Tell.y < 0.5 && Tell.z > 0.0 && rr < 1.0) {
 	colour = lerp(colour, own, Tell.z);
 	Cover = lerp(Cover, saturate(Tell.x) * saturate((1.0 - rr) * 6.0), Tell.z);
 }
-return BB_THROUGH(colour, I, path) * Cover;
+float3 haze = BB_THROUGH(float3(0.0, 0.0, 0.0), I, path), left = BB_THROUGH(float3(1.0, 1.0, 1.0), I, path) - haze;    // the water's own light on the way, and what is left of the bubble's
+left = lerp(left, float3(1.0, 1.0, 1.0) * max(left.y, left.z), 0.6 * white);
+return (colour * left + haze) * Cover;

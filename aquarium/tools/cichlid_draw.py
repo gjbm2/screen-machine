@@ -148,7 +148,7 @@ class Fish:
 
 
 # ------------------------------------------------------------------------------------------------ the tank's solids and its background
-def stones(tank: M.Tank):
+def stones(screen):
     """The boulders as one solid, cut off at the sand: points (the tank's metres), faces."""
     nv, nu = 11, 18
     v, u = np.meshgrid(np.linspace(0, np.pi, nv), np.linspace(0, 2 * np.pi, nu, endpoint=False), indexing="ij")
@@ -157,9 +157,9 @@ def stones(tank: M.Tank):
     a, b, c, d = i * nu + j, i * nu + (j + 1) % nu, (i + 1) * nu + j, (i + 1) * nu + (j + 1) % nu
     tri = np.concatenate([np.stack([a, b, d], -1), np.stack([a, d, c], -1)]).reshape(-1, 3)
     P, Fc = [], []
-    for k, r in enumerate(tank.rocks):
-        p = r[:3] + ball * r[3:]
-        sand = tank.sand(p[:, 2])
+    for k, (at, half, turn) in enumerate(zip(*S.solids(screen))):
+        p = at + (ball * half) @ turn.T
+        sand = S._sand(p[:, 2]) - S.TANK["h"] / 2
         under = p[:, 1] < sand
         p[:, 1] = np.maximum(p[:, 1], sand)
         keep = ~under[tri].all(1)
@@ -179,8 +179,7 @@ class Tank:
     def __init__(self, screen):
         self.screen = screen
         self.pane = S.panes()[screen]                                      # this view's eye: cichlid_sketch.EYE
-        self.tank = M.Tank(screen, self.pane["width"])
-        p, f = stones(self.tank)
+        p, f = stones(screen)
         self.stone = F.Plain(p, f, (STONE,) * 3)
         self.stone_points = _draw(p, self.pane["mid"])
         self.backs = {}

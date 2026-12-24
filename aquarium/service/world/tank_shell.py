@@ -15,7 +15,7 @@ Nothing in front of or around the glass exists here, and a lamp is only its ligh
 
 **The shell's frame** (metres, life size): the origin is the middle of the picture's bottom edge, on the inside of the glass. x to the viewer's right,
 y up, z towards the viewer; the inside is x -width/2 .. width/2, y 0 .. height, z -depth .. 0. The water's level is ``s.level``: a tank's is the
-picture's top edge (4 mm under it, so that the line where the water meets the glass can be seen to move); a terrarium's is lower.
+picture's top edge (the line where the water meets the glass dips into the picture as it moves); a terrarium's is lower.
 
 **What is drawn is not where things are.** Seen through the front glass, everything under the water looks nearer the glass by 1 / K
 (K = 1.36: research_notes/Aquarium views/gaps-and-answers.md, section 2). A world works in true places; the picture squashes (``squash``),
@@ -41,7 +41,8 @@ N_WATER = 1.333
 K = 1.36                                # the depth squash under the water
 G, SURFACE_TENSION = 9.81, 7.2e-5       # m/s2; water's surface tension over its density, m3/s2
 SCREENS = ("south-screen", "north-screen")              # the left TV, the right TV
-TOP = 0.004                             # a full tank's level under the picture's top edge
+TOP = 0.0005                            # a full tank's level under the picture's top edge
+DIP = 0.012                             # how far a full tank's ripples may stand over or under their level where the surface is seen from below
 END_TINT = (0.84, 0.94, 0.91)           # what an end pane's mirror gives back: the light goes through the pane, off its outer face and through it again, aslant
 
 
@@ -75,6 +76,7 @@ class Shell:
     ends: tuple = ("glass", "glass")    # left, right: glass (from in front an end pane is a full mirror), painted, black or none
     paint: tuple = (0.17, 0.21, 0.26)   # of a painted wall
     seam: tuple = (0.007, 0.34)         # the silicone in the two back corners: its width, how light it is (0.03: black silicone)
+    sand: tuple = (0.42, 0.385, 0.325)  # the plain bed's colour
     substrate: tuple = (0.014, 0.070)   # the bed's depth at the front glass and at the back; (0, 0) is a bare floor
     mist: tuple | None = None           # a dripper over the water at (x, z)
     drip: float = 0.0                   # seconds between its drops (0: none). A dripper's own rate, not a schedule
@@ -99,8 +101,8 @@ class Shell:
 def terrarium(**kw) -> Shell:
     """The terrarium's variant: the same box with its water a third of the way up, painted walls that go on up out of the picture, lamps above
     it and a dripper. From a standing eye the pool is seen from above at a very low angle: a strip about 3 cm high in the picture."""
-    base = dict(depth=0.80, water=0.30, ruffle=0.012, stain=0.008, ends=("painted", "painted"), back="painted", paint=(0.30, 0.27, 0.22), substrate=(0.02, 0.05),
-                lamps=(Lamp(x=0.35, z=-0.35, above=0.95, length=0.06, width=0.06, cone=52, power=4.0), Lamp(x=-0.45, z=-0.45, above=0.95, length=0.06, width=0.06, cone=52, power=3.0)),
+    base = dict(depth=0.80, water=0.30, ruffle=0.012, stain=0.008, ends=("painted", "painted"), back="painted", paint=(0.17, 0.165, 0.13), sand=(0.17, 0.145, 0.105), substrate=(0.02, 0.05),
+                lamps=(Lamp(x=0.35, z=-0.35, above=0.95, length=0.06, width=0.06, cone=70, power=3.4), Lamp(x=-0.45, z=-0.45, above=0.95, length=0.06, width=0.06, cone=70, power=2.6)),
                 mist=(-0.1, -0.25), drip=2.3, loss=(0.60, 0.26, 0.55), veil=(0.05, 0.075, 0.04))
     base.update(kw)
     return Shell(**base)

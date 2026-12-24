@@ -8,7 +8,7 @@ the water as lamplight scattered once on its way to the eye (the sums of researc
 lamps placed for two windows). Prints for each window the shares of rim, set, floor, surface and open water, and how bright the water is.
 
 Metres at life size. The glass is the plane z = 0, the water z < 0; x to the viewer's right, 0 midway between the TVs; y up, 0 the TVs' middle.
-The windows are aquarium/service/panes.py's, with this view's eye (EYE_BACK, EYE_DROP below). Everything else is this file's constants, for now.
+The windows are aquarium/service/panes.py's. Every number is read from aquarium/scene/deep-sea.json, which the world reads too.
 
 --bare   no gear outside (the owner's other choice)
 --slope  a sea bed climbing away (the owner's other choice; the note recommends open water on all sides)
@@ -16,6 +16,8 @@ The windows are aquarium/service/panes.py's, with this view's eye (EYE_BACK, EYE
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 from pathlib import Path
 
 import numpy as np
@@ -24,59 +26,31 @@ from PIL import Image, ImageDraw, ImageFont
 
 SCREENS = (("south-screen", "left TV"), ("north-screen", "right TV"))
 
-# --- the eye: this view's own numbers, written here ONCE until aquarium/scene/deep-sea.json holds them. Everything is drawn through
-# aquarium/service/panes.py with these two (panes() below; deep_sea_motion.room_panes() reads them from here). They are the room's own
-# record's as it stood on 24 Dec (a person 2.5 m from the glass, eyes 6.5 cm below the TVs' middle), as the big tank's.
-EYE_BACK = 2.50
-EYE_DROP = 0.065
+SCENE = Path(__file__).resolve().parents[1] / "scene" / "deep-sea.json"
+_N = json.loads(SCENE.read_text())          # every number of the view: the eye, the pane, the water, the lamps, the gear, the stand-ins
+LOOK = hashlib.sha1(json.dumps([_N[k] for k in ("eye_back", "eye_drop", "glass", "light", "set")]).encode()).hexdigest()[:8]     # which layout this is: for whoever keeps pictures of it
 
-# --- the pane -----------------------------------------------------------------------------------------------------------------------------------
-GLASS_M = 0.22                  # thickness of the acrylic. Under (Norway) has 0.25 to 0.28 m panes of about this size
-GLASS_N = 1.49                  # so its far face looks GLASS_M / GLASS_N behind the near one
-CORNER_M = 0.18                 # corner radius of the opening (deep-sea.md section 8)
-LIP = 0.16                      # the outer share of the rim's depth that catches light: the thin bright line
+# --- the eye: metres back from the glass, and below the TVs' middle. Everything is drawn through aquarium/service/panes.py with these two
+EYE_BACK, EYE_DROP = float(_N["eye_back"]), float(_N["eye_drop"])
 
-# --- the water (deep-sea.md section 2) ----------------------------------------------------------------------------------------------------------
-ABSORB = np.array([0.22, 0.050, 0.012])     # per metre: red, green, blue
-SCATTER = 0.10                              # per metre
-HAZE = 3.0                                  # how much more the water gives back than clear ocean
-FAR = 30.0
-GAIN = 1.25                                 # exposure: a white card 3 m out sits at 0.30 x this
+# --- the pane: its thickness (its far face looks GLASS_M / GLASS_N behind the near one), its corners, the outer share of the rim's depth that catches light
+GLASS_M, GLASS_N, CORNER_M, LIP = (float(_N["glass"][k]) for k in ("thick", "index", "corner", "lip"))
 
-# --- the lamps: (name, place, aimed at, degrees from the axis to half brightness, power) -------------------------------------------------------
-# One key above the outer corner of each window, out of sight, wide and crossing the sight line about 2 m out (at 18 degrees and 3.5 m, as the
-# note had it for one window, nothing in the first metre behind the glass was lit); one wide fill low between them; one mast lamp far out between
-# and above them, shining back and down. Neither window can see the mast: their sight lines part, and nothing between x -1.2 and 1.2 is ever in view.
-LAMPS = (
-    ("key left", (-3.75, 1.10, -0.30), (-2.65, -0.10, -1.8), 30, 2.0),
-    ("key right", (3.95, 1.00, -0.30), (2.75, -0.05, -2.4), 28, 1.8),
-    ("fill", (0.0, -1.05, -0.30), (0.0, -0.20, -5.0), 38, 0.9),
-    ("mast", (0.0, 4.2, -9.0), (0.0, -1.2, -3.6), 34, 26.0),
-)
+# --- the water: per metre red, green, blue; per metre; how much more it gives back than clear ocean; metres; exposure (a white card 3 m out sits at 0.30 x this)
+ABSORB = np.array(_N["light"]["absorb"], float)
+SCATTER, HAZE, FAR, GAIN = (float(_N["light"][k]) for k in ("scatter", "haze", "far", "gain"))
 
-# --- the sphere's own gear, plain solids: ("tube", from, to, radius) | ("box", centre, half sizes) | ("ball", centre, radius) --------------------
-GEAR = (
-    # left window: a guard rail low across the outer two thirds, turning back to the hull, with one instrument pod on it
-    ("tube", (-4.40, -0.46, -0.55), (-2.15, -0.46, -0.55), 0.030),
-    ("tube", (-2.15, -0.46, -0.55), (-2.15, -0.46, -0.16), 0.030),
-    ("tube", (-3.05, -0.46, -0.55), (-3.05, -0.80, -0.16), 0.022),
-    ("tube", (-2.72, -0.37, -0.50), (-2.72, -0.37, -0.74), 0.055),
-    # right window: the corner of the sample tray, a post with a float, and the mast's cable going up and inwards
-    ("box", (3.05, -0.66, -0.62), (0.55, 0.09, 0.40)),
-    ("tube", (2.62, -0.57, -0.86), (2.62, -0.26, -0.86), 0.018),
-    ("ball", (2.62, -0.19, -0.86), 0.085),
-    ("tube", (2.62, -0.19, -0.86), (2.25, 0.02, -1.6), 0.012),
-    ("tube", (2.25, 0.02, -1.6), (1.80, 0.42, -2.6), 0.012),
-    ("tube", (1.80, 0.42, -2.6), (1.30, 1.05, -3.9), 0.012),
-)
+# --- the lamps: (name, place, aimed at, degrees from the axis to half brightness, power). One key above the outer corner of each window, out of sight,
+# crossing the sight line about 2 m out; one wide fill low between them; one mast lamp far out between and above them, shining back and down. Neither
+# window can see the mast: their sight lines part, and nothing between x -1.2 and 1.2 is ever in view
+LAMPS = tuple((q["name"], tuple(q["at"]), tuple(q["aim"]), q["half_deg"], q["power"]) for q in _N["light"]["lamps"])
 
-# --- stand-ins for scale only, not part of the set: (label, centre, half lengths along x, y, z) -------------------------------------------------
-MARKS = (
-    ("football-fish 45 cm at 0.7 m", (-2.55, 0.05, -0.70), (0.225, 0.16, 0.13)),
-    ("black seadevil 9 cm at 0.7 m", (-1.95, -0.12, -0.70), (0.045, 0.034, 0.028)),
-    ("45 cm at 3.5 m", (3.4, 0.25, -3.5), (0.225, 0.16, 0.13)),
-    ("45 cm at 5 m, in front of the far glow", (-2.1, 0.75, -5.0), (0.225, 0.16, 0.13)),
-)
+# --- the sphere's own gear, plain solids: ("tube", from, to, radius) | ("box", centre, half sizes) | ("ball", centre, radius)
+GEAR = tuple(("tube", tuple(q["from"]), tuple(q["to"]), q["radius"]) if q["form"] == "capsule" else
+             ("box", tuple(q["at"]), tuple(q["half"])) if q["form"] == "block" else ("ball", tuple(q["at"]), q["half"][0]) for q in _N["set"])
+
+# --- stand-ins for scale only, not part of the set: (label, centre, half lengths along x, y, z)
+MARKS = tuple((q["label"], tuple(q["at"]), tuple(q["half"])) for q in _N["marks"])
 
 MARKS_NOTE = ("The dark ovals are stand-ins for scale, not part of the set: a 45 cm football-fish 0.7 m behind the glass, the film's 9 cm fish beside it,"
               " and the same 45 cm fish at 5 m (left TV, top right) and at 3.5 m (right TV, middle).")
@@ -85,7 +59,7 @@ SLOPE = ((0.0, -3.2, -3.0), 0.45, -0.9)  # --slope: a point on the sea bed, how 
 
 
 def room_eye() -> tuple[float, float]:
-    """This view's eye: metres back from the glass, and below the TVs' middle. Written once, as EYE_BACK and EYE_DROP above."""
+    """This view's eye: metres back from the glass, and below the TVs' middle. Written once, in the scene's file."""
     return EYE_BACK, EYE_DROP
 
 

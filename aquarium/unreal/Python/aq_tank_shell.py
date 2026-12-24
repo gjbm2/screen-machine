@@ -46,9 +46,10 @@ les = lambda: unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)      # no
 
 
 def record(name="tank-shell"):
-    """A view's shells as tank_shell_export.py wrote them. `tank-shell` and `tank-shell-terrarium` are the shell's own; a view's is assets/<view>/tank_shell.json."""
-    own = name.startswith("tank-shell")
-    p = os.path.join(WORK, "..", "assets", "tank-shell" if own else name, (name + ".json") if own else "tank_shell.json")
+    """A view's shells as tank_shell_export.py wrote them: assets/<view>/tank_shell.json. The shell's own are `tank-shell` and `tank-shell-<setting>`:
+    assets/tank-shell/tank_shell.json and tank_shell_<setting>.json (never <view>.json: that is the import spec's name, and the still driver reads it as one)."""
+    own = name.startswith("tank-shell-")
+    p = os.path.join(WORK, "..", "assets", "tank-shell" if own else name, name.replace("-", "_") + ".json" if own else "tank_shell.json")
     with open(p) as f:
         return json.load(f)
 
@@ -66,7 +67,7 @@ def code(rec, *names):
         with open(os.path.join(PROJECT, "Shaders", n + ".hlsl"), encoding="utf-8") as f:
             out.append(f.read())
     s = "\n".join(out).replace("@TS_WAVES@", "\n".join("\t\tW(%.6g, %.6g, %.6g, %.6g, %.6g)" % tuple(w) for w in rec["waves"]))
-    for k in ("k", "n", "gain", "ring", "drops", "card", "glow", "room", "soft", "fill", "end"):
+    for k in ("k", "n", "gain", "ring", "drops", "card", "glow", "room", "soft", "fill", "end", "dip"):
         v = rec[k]
         s = s.replace("@TS_%s@" % k.upper(), str(v) if isinstance(v, int) else text(v))
     if "@" in s:
@@ -121,15 +122,18 @@ def collection():
 
 
 def solid(rec):
-    g = Shell("M_TankShellSolid", shading_model=SM.MSM_DEFAULT_LIT, used_with_instanced_static_meshes=True)
-    c = g.custom("solid", code(rec, "tank_shell", "tank_shell_solid"), g.ins(WP=g.once("WorldPosition"), Data=g.own(4)), 3, [("Base", 3)])
+    g = Shell("M_TankShellSolid", shading_model=SM.MSM_DEFAULT_LIT, tangent_space_normal=False, used_with_instanced_static_meshes=True)
+    c = g.custom("solid", code(rec, "tank_shell", "tank_shell_stone", "tank_shell_solid"), g.ins(WP=g.once("WorldPosition"), Data=g.own(4), N=g.once("VertexNormalWS")), 3, [("Base", 3), ("Nrm", 3)])
     g.to(c, "return", "EMISSIVE_COLOR")
     g.to(c, "Base", "BASE_COLOR")
+    g.to(c, "Nrm", "NORMAL")
     g.to(g.node("Constant", r=0.85), "", "ROUGHNESS")
     g.to(g.node("Constant", r=0.2), "", "SPECULAR")
     # a stand-in is written at its true place and squashed here, the way a view's own things are; the shell's pieces are written as drawn
     kind = g.once("PerInstanceCustomData", data_index=3, const_default_value=0.0)
-    g.to(g.custom("stand-ins only", "return Kind > 2.5 ? Offset : float3(0, 0, 0);", {"Kind": kind, "Offset": squash(g, rec)}, 3), "", "WORLD_POSITION_OFFSET")
+    lumps = g.custom("lumps", code(rec, "tank_shell_stone", "tank_shell_stone_move"), {"Kind": kind, "N": g.once("VertexNormalWS"),
+                     "P": g.node("WorldPosition", world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)}, 3)
+    g.to(g.custom("stand-ins only", "return Kind > 2.5 ? Offset : float3(0, 0, 0);", {"Kind": kind, "Offset": squash(g, rec, lumps)}, 3), "", "WORLD_POSITION_OFFSET")
     return g.done()
 
 
@@ -153,7 +157,7 @@ DEPTH, OWN_DEPTH = (lambda g: g.once("SceneDepth")), (lambda g: g.once("PixelDep
 DITHER = lambda g: g.raw("Dither", "return frac(52.9829189 * frac(dot(Parameters.SvPosition.xy + float(ResolvedView.StateFrameIndexMod8) * float2(47.0, 17.0), "      # noqa: E731
                          "float2(0.06711056, 0.00583715))));", 1)
 
-mirror = glass("M_TankShellMirror", "mirror", {"Cam": CAM, "Kind": lambda g: g.own(1), "Here": lambda g: g.once("SceneColor")}, unreal.BlendMode.BLEND_TRANSLUCENT)
+mirror = glass("M_TankShellMirror", "mirror", {"Cam": CAM, "Kind": lambda g: g.own(1), "Here": lambda g: g.once("SceneColor"), "Dither": DITHER}, unreal.BlendMode.BLEND_TRANSLUCENT)
 line = glass("M_TankShellLine", "line", {}, unreal.BlendMode.BLEND_TRANSLUCENT, [("Alpha", 1)])
 water = glass("M_TankShellWater", "water", {"Cam": CAM, "Fwd": FWD, "Depth": DEPTH, "Own": OWN_DEPTH}, unreal.BlendMode.BLEND_MODULATE)
 haze = glass("M_TankShellHaze", "haze", {"Cam": CAM, "Fwd": FWD, "Depth": DEPTH, "Own": OWN_DEPTH, "Dither": DITHER}, unreal.BlendMode.BLEND_ADDITIVE)
@@ -216,6 +220,13 @@ def instanced(st, label, mesh, material, rows, floats, **props):
     return c
 
 
+def bounds_scale(front, lo, hi):
+    """For a component whose material has squash() in it: its `bounds_scale`. lo, hi: how near and how far its things reach, cm of Unreal's x at their true places;
+    front: squash[0], the glass. The engine goes by the true place when it asks whether something hides a component, and the back wall is drawn in front of
+    whatever truly stands in the last quarter of the tank: without this a pipe or a plant at the back is not drawn at all, though its shadow is."""
+    return 1.0 + 0.30 * max(hi - front, 0.0) / max(0.5 * (hi - lo), 0.5)
+
+
 def shell(rec, screen, st=None, standins=False):
     """One enclosure of the record into the open level, behind that TV's glass (a screen that stands in for a TV gets that TV's). The caller has its
     own level open; nothing is saved here. standins: the grey blocks too, for a picture of the shell alone. Gives back what it made:
@@ -234,10 +245,11 @@ def shell(rec, screen, st=None, standins=False):
     made = {"materials": inst, "squash": e["squash"], "lights": []}
     lit = dict(cast_shadow=True, affect_dynamic_indirect_lighting=True, affect_distance_field_lighting=True)
     flat = dict(cast_shadow=False, affect_dynamic_indirect_lighting=False, affect_distance_field_lighting=False)
-    cube, ball, plane = ("/Engine/BasicShapes/" + m for m in ("Cube", "Sphere", "Plane"))
+    cube, ball, plane, tube = ("/Engine/BasicShapes/" + m for m in ("Cube", "Sphere", "Plane", "Cylinder"))
     made["solids"] = instanced(st, name + "solids", cube, inst["solid"], e["solids"], 4, **lit)
     if standins:
-        made["standins"] = [instanced(st, name + "stand-ins", m, inst["solid"], e[k], 4, **lit) for m, k in ((cube, "boxes"), (ball, "balls")) if e[k]]
+        made["standins"] = [instanced(st, name + "stand-ins", m, inst["solid"], e[k], 4, **lit, bounds_scale=bounds_scale(
+                             e["squash"][0], min(r[0] - 50 * min(r[6:9]) for r in e[k]), max(r[0] + 50 * min(r[6:9]) for r in e[k]))) for m, k in ((cube, "boxes"), (ball, "balls"), (tube, "tubes")) if e.get(k)]
     # the see-through pieces in the order they lie: the mirrors take the plain scene, the water takes its colours, the haze adds, the line is on the glass
     made["mirrors"] = instanced(st, name + "mirrors", plane, inst["mirror"], e["mirrors"], 1, translucency_sort_priority=0, **flat)
     for i, k in enumerate(("water", "haze", "line")):
@@ -261,7 +273,7 @@ def shell(rec, screen, st=None, standins=False):
 
 def bring(only=()):
     """Nothing to bring: the shell is the engine's own cube, ball and plane, and it has no textures."""
-    for m in ("Cube", "Sphere", "Plane"):
+    for m in ("Cube", "Sphere", "Plane", "Cylinder"):
         if not eal.does_asset_exist("/Engine/BasicShapes/" + m):
             log("FAILED tank shell: the engine has no /Engine/BasicShapes/" + m)
     log("tank shell: nothing to import")
@@ -316,8 +328,8 @@ def leave():
     log("tank shell: left; open now:", is_open())
 
 
-def still(out_dir, width=1280, height=720, warmup=60, percent=67, quality="laptop", cvars=None):
-    """One picture of the shell's level through the camera in it (as aq_bigtank.still); returns at once, done.txt says when."""
+def still(out_dir, width=1280, height=720, warmup=60, percent=67, quality="laptop", cvars=None, frames=1):
+    """One picture (or a clip of `frames` at 60 a second: the water and the light move) of the shell's level through the camera in it (as aq_bigtank.still); returns at once, done.txt says when."""
     if not is_open().startswith(LEVEL + "."):
         enter()
         les().load_level(LEVEL)
@@ -326,11 +338,11 @@ def still(out_dir, width=1280, height=720, warmup=60, percent=67, quality="lapto
     seq = tools.create_asset(SEQ, OWN, unreal.LevelSequence, unreal.LevelSequenceFactoryNew())
     seq.set_display_rate(unreal.FrameRate(60, 1))
     seq.set_playback_start(0)
-    seq.set_playback_end(1)
+    seq.set_playback_end(frames)
     cam = next(a for a in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors() if isinstance(a, unreal.CineCameraActor))
     b = seq.add_spawnable_from_instance(cam)
     cut = seq.add_track(unreal.MovieSceneCameraCutTrack).add_section()
-    cut.set_range(-600, 1)
+    cut.set_range(-600, frames)
     cut.set_camera_binding_id(unreal.MovieSceneSequenceExtensions.get_portable_binding_id(seq, seq, b))
     eal.save_loaded_asset(seq)
     sub = unreal.get_editor_subsystem(unreal.MoviePipelineQueueSubsystem)
@@ -342,7 +354,7 @@ def still(out_dir, width=1280, height=720, warmup=60, percent=67, quality="lapto
     cfg = job.get_configuration()
     setp(cfg.find_or_add_setting_by_class(unreal.MoviePipelineOutputSetting), output_directory=unreal.DirectoryPath(out_dir),
          output_resolution=unreal.IntPoint(width, height), file_name_format="{frame_number}", use_custom_frame_rate=True,
-         output_frame_rate=unreal.FrameRate(60, 1), use_custom_playback_range=True, custom_start_frame=0, custom_end_frame=1)
+         output_frame_rate=unreal.FrameRate(60, 1), use_custom_playback_range=True, custom_start_frame=0, custom_end_frame=frames)
     cfg.find_or_add_setting_by_class(unreal.MoviePipelineDeferredPassBase)
     cfg.find_or_add_setting_by_class(unreal.MoviePipelineImageSequenceOutput_PNG)
     setp(cfg.find_or_add_setting_by_class(unreal.MoviePipelineAntiAliasingSetting), spatial_sample_count=1, temporal_sample_count=1,

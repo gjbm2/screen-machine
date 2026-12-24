@@ -17,7 +17,8 @@ struct TANKSHELL {
 	float3 undir(float3 d) { return float3(-d.z, d.x, d.y); }
 	float3 drawn(float3 wp) { return dir((wp - Org) * 0.01); }
 	float3 undrawn(float3 q) { return Org + undir(q) * 100.0; }
-	bool wet(float3 q) { return q.y < Box.w && q.z < 0.0; }
+	bool under(float y) { return y < Box.w + (Ends.z > 0.5 ? 0.0 : 0.03); }    // a full tank's walls go on a little over the level, for the ripples' crests to climb
+	bool wet(float3 q) { return under(q.y) && q.z < 0.0; }
 	float3 place(float3 wp) { float3 q = drawn(wp); if (wet(q)) q.z *= @TS_K@; return q; }
 
 	// The waves at q = (x, z): height y, slopes g, second slopes h (xx, xz, zz). B: how far a lamp smears its net along and across (0: not at all)
@@ -67,6 +68,9 @@ struct TANKSHELL {
 		y += yr;
 		return g + gr;
 	}
+
+	// How far a full tank's surface stands over its level at the true place q, seen from below: nothing at the front glass, whose line the picture's top edge is
+	float rise(float2 q) { float y; slope(q, y); return clamp(y * saturate(-q.y / 0.10), q.y / Box.z * @TS_DIP@, @TS_DIP@); }
 
 	// Lamp j's net of light on the true place p under water, as a share of what a still surface would give it (mean about 1): the light that
 	// lands at p came through the surface at q; where the surface leans it lands aside, uphill, and how thick it lands is one over how

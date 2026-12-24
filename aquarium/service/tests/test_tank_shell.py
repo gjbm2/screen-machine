@@ -147,7 +147,8 @@ def test_export_rows_and_numbers():
             assert all(len(r) == 10 for r in e["mirrors"]) and all(len(e[k]) == 9 for k in ("line", "sheet", "haze"))
             assert len(e["mirrors"]) == (1 if which == "terrarium" else 3)
             assert len(e["params"]) == 20 and all(len(v) == 4 for v in e["params"].values())
-            assert len(e["lights"]) == (3 if which == "terrarium" else 2) * len(s.lamps)
+            pieces = [max(1, round(TS.glows(l, s)[0] / E.PIECE)) for l in s.lamps]                   # a bar goes on in the mirrored ends
+            assert len(e["lights"]) == sum((2 if s.air else 1) * n + 1 + (s.ends.count("glass") if n > 1 else 0) for n in pieces)
             assert np.allclose(e["params"]["Box"], (s.width, s.height, s.depth, s.level), atol=1e-6)
             o = E.C @ TS.place(panes[sc]) * 100
             assert np.allclose(e["params"]["Org"][:3], o, atol=1e-3) and np.isclose(e["squash"][1], o[2] + s.level * 100, atol=1e-2)
