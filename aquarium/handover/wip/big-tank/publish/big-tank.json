@@ -7,7 +7,7 @@
    -6.0,
    6.0
   ],
-  "propel": "shark",
+  "propel": "shark,trevally",
   "propel_about": "the kinds that move only by what their own bodies do to the water (aquarium/service/world/swim.py), by name with commas, or \"body\" for every kind that can. The others still follow their paths.",
   "room": {
    "x": [
