@@ -192,7 +192,8 @@ class Manta:
         self.trail.append(self.pos + self.A[:, 2] * (ROOT_Z * self.bl) + self.A[:, 1] * self.heave)
         if len(self.trail) > 420:
             del self.trail[:60]
-        self.tail_k = self._towed()
+        if len(self.trail) % 4 == 0:                                    # the tail's curve changes slowly, and the engine blends between records
+            self.tail_k = self._towed()
 
     def _towed(self):
         """The tail's curve. It is towed: a whip lies along the way its root came, it does not swing out behind a turning body, so it goes nowhere

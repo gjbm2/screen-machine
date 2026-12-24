@@ -139,6 +139,8 @@ class World:
         self.habit = [[a.shift, a.back, a.ring, a.level] for a in self.animals]
         for _ in range(30):
             self._move()
+        for a in self.animals:                                    # each outline is built the first time it is asked for (1.7 s together): now,
+            a.hull()                                              # not in the step in which two first come near
 
     # ------------------------------------------------------------------------------------------------ the programme
 
