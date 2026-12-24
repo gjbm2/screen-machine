@@ -27,7 +27,7 @@ BRANCHING, BOULDERS = ("staghorn", "bushy", "pocillopora", "finger"), ("massive"
 OWNERS, GRAZERS, UNDER = ("dascyllus", "chromis"), ("parrotfish",), ("grouper", "snapper", "sweetlips")
 FREE, OWNER, GRAZER, LODGER, SHOAL = range(5)
 AT_EASE = brain.HOLD, brain.ROAM
-ROOM_M = 0.7                                # a colony is given a coral this far from the edge of the picture, if there are such
+ROOM_M = {"dascyllus": 0.4, "chromis": 0.7}       # how far from the edge of the picture they get a coral, if that window has such
 HEADS = {"dascyllus": 1, "chromis": 4}      # how many heads a group has at most
 NEAREST_M, FURTHEST_M = 1.1, 6.0            # from the glass: an animal further off is too small to be seen with its coral
 FIRST_OUT_S, ALL_OUT_S = (14.0, 26.0), (45.0, 100.0)        # after the danger has gone: until the first shows, and from first to last
@@ -124,6 +124,14 @@ class Features:
             return self._beat(s, i)
         return None
 
+    def _stung(self, p: np.ndarray, room) -> np.ndarray:
+        """Which of p are in an anemone's tentacles, or within ``room`` metres of them: the clownfish's place, nobody else's."""
+        an = getattr(self.w, "anemones", None)
+        if an is None or not an.n or not len(p):
+            return np.zeros(len(p), bool)
+        off = np.linalg.norm(p[:, None] - an.foot - an.up * 0.8 * an.R[:, None], axis=-1)
+        return (off < 1.25 * an.R + np.reshape(room, (-1, 1))).any(1)
+
     def _share(self, k: np.ndarray, worth: np.ndarray) -> np.ndarray:
         """k from the best down, the windows taking turns: first the one that has had least."""
         have = np.zeros(len(self.w.windows.sides) + 1)
@@ -138,8 +146,11 @@ class Features:
         k = c.of(*BRANCHING)
         k = k[self.open[k] & (self.side[k] >= 0) & (c.R[k] > 0.11) & (c.up[k, 1] > 0.5)]
         k = np.array([m for m in k if all(np.linalg.norm(c.top[m] - c.top[u], axis=1).min() > 0.8 for u in self.used)], int)
-        well = k[self.inside[k] > ROOM_M]                   # with room round it in the picture, so that what it sees coming can be seen
-        k = well if len(well) >= 4 else k
+        k = k[~self._stung(c.top[k], c.R[k] + 0.12)]
+        room = self.inside[k] > ROOM_M[s["name"]]           # with room round it in the picture, so that what it sees coming can be seen
+        for m in range(len(w.windows.sides)):
+            room |= (self.side[k] == m) & ((room & (self.side[k] == m)).sum() < 3)
+        k = k[room]
         if not len(k):
             return None
         many = HEADS[s["name"]]
@@ -197,7 +208,7 @@ class Features:
         r, low = r * (c.R[h] + aside), 0.55 * c.H[h]
         p = c.at[h] + c.up[h] * (low + (c.H[h] - low + over) * u)[:, None] + np.c_[r * np.cos(a), 0 * a, r * np.sin(a)]
         d = w.terrain.distance(p)
-        ok = (d > off) & (p[:, 2] < -0.55) & (u < 1.15 - (r / (c.R[h] + aside)) ** 2)
+        ok = (d > off) & (p[:, 2] < -0.55) & (u < 1.15 - (r / (c.R[h] + aside)) ** 2) & ~self._stung(p, off)
         p = p[ok]
         kept = np.zeros((0, 3))
         for _ in range(8):
@@ -220,7 +231,7 @@ class Features:
         along = off @ c.up[h]
         ok = (np.abs(terrain.distance(p) - 0.36 * L - 0.005) < 0.01) & (along > 0.2 * c.H[h]) & (along < 1.05 * c.H[h])
         ok &= np.linalg.norm(off - along[:, None] * c.up[h], axis=1) < 1.05 * c.R[h]
-        ok &= p[:, 2] < -0.35
+        ok &= (p[:, 2] < -0.35) & ~self._stung(p, 0.5 * L)
         kept, gap = np.zeros((0, 3)), 0.9 * L
         for _ in range(4):
             for q in p[ok]:
@@ -309,7 +320,7 @@ class Features:
         middle, wide, high = roof
         a, r = rng.uniform(0, 2 * math.pi, 1500), wide * rng.uniform(0.35, 1.05, 1500) ** 0.7
         p = middle + np.c_[r * np.cos(a), rng.uniform(-high - 0.25, high, 1500), r * np.sin(a)]
-        p = p[(w.terrain.distance(p) > 0.33 * L + 0.02) & (p[:, 2] < -0.35 - 0.6 * L) & (p[:, 2] > -FURTHEST_M - 2)]
+        p = p[(w.terrain.distance(p) > 0.33 * L + 0.02) & (p[:, 2] < -0.35 - 0.6 * L) & (p[:, 2] > -FURTHEST_M - 2) & ~self._stung(p, 0.45 * L)]
         if len(p):                                          # there is a roof over it, not far up
             up = np.linspace(0.33 * L, 0.33 * L + 0.65, 9)[:, None, None] * [0, 1.0, 0]
             p = p[(w.terrain.distance(p + up) < 0.09).any(0)]
@@ -496,7 +507,7 @@ class Features:
             nose = heading(face, tilt)
             at = p - 0.47 * L * nose
             stand = at - 0.55 * L * nose + [0, 0.05, 0]
-            ok = (np.abs(d) < 0.12) & (w.terrain.distance(p) > 0.045 * L) & (w.terrain.distance(at) > 0.22 * L)
+            ok = ~self._stung(at, 0.45 * L) & ~self._stung(stand, 0.45 * L) & (np.abs(d) < 0.12) & (w.terrain.distance(p) > 0.045 * L) & (w.terrain.distance(at) > 0.22 * L)
             ok &= (w.terrain.distance(p - 0.92 * L * nose) > 0.15 * L) & (w.terrain.distance(stand) > 0.35 * L)
             ok &= (stand[:, 2] < -0.35 - 0.6 * L) & w.terrain.clear(stand[:, None], at, 0.17 * L).diagonal() if ok.any() else ok
             q = np.flatnonzero(ok)

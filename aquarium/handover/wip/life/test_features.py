@@ -1,11 +1,12 @@
 """Animals and their corals: a small made-up reef with corals on it, and the same reef without their sizes."""
 import json
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
 from aquarium.service.protocol import heading
-from aquarium.service.world import features
+from aquarium.service.world import features, sim
 from aquarium.service.world.brain import DIVE, FEED, HIDE
 from aquarium.service.world.features import GRAZER, LODGER, OWNER, Colonies
 from aquarium.service.world.sim import World
@@ -137,3 +138,17 @@ def test_a_colony_goes_in_for_a_hunter_that_comes_nearer_than_it_likes(reef):
     a.v[j] = 2.0                                             # a charge
     f.watch()
     assert np.allclose(s.react, react)
+
+
+def test_nobody_is_given_a_place_in_an_anemone(reef, monkeypatch):
+    folder, terrain = reef
+    c = Colonies.load(folder)
+    k = c.of("staghorn", "bushy", "massive", "table")[::3]
+    n = len(k)
+    made = SimpleNamespace(n=n, foot=c.at[k], up=c.up[k], R=np.full(n, 0.25), nearest=lambda p: -1)
+    monkeypatch.setattr(sim.Anemones, "load", classmethod(lambda cls, *a: made))
+    w = World(folder, 3, terrain=terrain)
+    f = w.features
+    assert f.nooks and f.meals and f.beds
+    places = [*(w.brain.places[g] for g in f.nooks), *f.nooks.values(), *(m["mouth"] for m in f.meals.values()), *f.beds.values()]
+    assert not f._stung(np.vstack(places), 0.0).any()
