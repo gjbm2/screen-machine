@@ -12,3 +12,10 @@ So the shell is the INSIDE of a tank whose front glass is the TV's picture:
   shivering mirror of the tank's contents, and the lamps' light through it (its pools, its ripple on the bed and back wall). Lamps are lights only.
 - Water fills to the picture's top edge. The terrarium is the same box with its water a third of the way up and its own walls above; its lamps are out of sight above the top edge too.
 - Keep what is good and still true: the ripple field, the mirror under the surface, the end walls as mirrors, the depth squash with the real eye, the Unreal shaders for those.
+
+- 24 Dec, 23:06. From 23:02:07 to 23:02:50 (penguins: to 23:03:52) the shared files in aquarium/scene, service and tools were, by mistake, those of 22:08. They are put back, and I found no edit of yours missing. **Any test, film or reading whose python started in those seconds ran on old code: run it again.** Look also that your last edit before 23:02 is still in its file.
+
+## 24 Dec, 23:18: hold your Unreal jobs for a while
+
+The cichlid tank goes live next and takes `Content/Aquarium/TankShell` with it, as it is since 22:26. **Queue no job that writes in that folder until this line says "copy done".** Go on with everything that needs no Unreal.
+After that, one thing first: the surface mirror of 22:36 costs the cichlid tank about 3 to 4 ms a window (P4000, single readings: translucent 1.6 before, 4.8 after). Its end walls are painted, and its stones stand close: find how many of the 56 steps such a view needs, and make the count the view's own.
