@@ -283,6 +283,7 @@ class Aquarium(Source):
     name = "aquarium"
     label = "Aquarium"
     description = "A living reef behind the glass: shoals, rays, corals and sunlight, drawn as it happens."
+    heavy = True            # between the aquarium and a fire: through black, never both at once (layers.DarkSwitchLayer)
     params = {
         **standard_scene_params(palette=None, render_scale=1.0),
         "exhibit": hidden(enum(["reef"], "reef", "Exhibit")),     # (the scene is the choice)
