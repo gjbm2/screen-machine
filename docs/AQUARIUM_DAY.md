@@ -57,7 +57,7 @@ A view that gets there early goes on to the rest of its brief. A view that does 
 
 **The machine's rules for the runs (reef's lead, 24 Dec, 03:30; load 48 to 66, 1.6 GB of memory free):**
 - **Every processor job goes through `aquarium/tools/builder_cpu.sh <command>`** (the big tank's, 23ec6cd84): one job, one slot, one thread; four slots for all the views together. It waits for a slot and never runs outside one.
-  The keeper's governor also holds everything its builders start to cores 16-19 at idle priority, until the lead says 14-19 (when no aquarium is on a screen and the reef's builders are done: then six).
+  The keeper's governor also holds everything its builders start to cores 14-19 at idle priority (the lead's yes, 24 Dec, 07:35), and to 16-19 while an aquarium is on a screen.
 - **Run 2 starts when both have held for 5 minutes:** the 1-minute load under 24, and 8 GB or more of memory available. Each job under 1.5 GB. The keeper pauses its jobs if available memory falls under 3 GB, or the live aquarium falls under 35 frames a second.
 - **The processor is the day's narrowest place (measured 24 Dec, 06:55).** From Windows, all 20 threads of the chip (10 real cores) are 72 to 94 % busy, and Windows has promised 100 of its 111 GB of memory: the idle cores and the free memory that Linux shows are not spare. The gate stays at cores 14-19 and its slots. Seven jobs ran and 22 waited; a 20-second grey film took 15 minutes. So, and **this outranks the sizes in any brief:**
   - **A film you judge by is cheap:** each TV 640 x 360, 15 frames a second, 8 to 10 seconds; or one TV; or a strip of stills. Draw only what the round is about.
