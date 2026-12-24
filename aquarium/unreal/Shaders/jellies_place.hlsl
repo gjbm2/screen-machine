@@ -1,31 +1,61 @@
-// From the mesh and the instance to jellies_move, and back. UV0, UV1: jellies-contract.md section 3. LP: the vertex in the mesh; WP: the same in the
-// world, so WP - LP is where the animal is. Old: 0, or 80 in the pass that asks where it was. Eye, Px: the camera, and the tangent of half a pixel.
-// VC: from the mesh, a strand's own number, and how many strands it stands for (/ 8): the far meshes have fewer, each of them brighter.
-// Out: Nrm; Tell = the light that reaches this animal, how bright a ribbon is here, the part, a number of its own.
+// From the mesh and the instance to jellies_move, and back. UV0, UV1: jellies_export.py. LP: the vertex in the mesh; WP: the same in the world, so
+// WP - LP is where the animal is. Row: the instance's Variant. Old: 0, or 80 in the pass that asks where it was. Eye, Px: the camera, and the
+// tangent of half a pixel. Returns how far to move the vertex. Out: Nrm, outward; Tell = the light that reaches this animal, its own number,
+// how far its centre is from the eye (cm), and for a sheet the bell's radius (cm), for a ribbon how bright it is here; Mid = its centre in the world.
 JELLY j;
 j.row = int(Row + Old + 0.5);
-j.seed = Row;
-j.form = Form; j.strand = Strand; j.arm = Arm;
+j.gel = Gel; j.fold = Fold; j.thread = Thread;
 j.open(Points);
 int part = int(UV1.x + 0.5);
-float3 home = WP - LP, eye = Eye - home, at, n = j.axis, way = j.axis, none;
-float side = 0.0, wide = 0.0, gain = 1.0;
-if (part <= 1) at = j.bell(Points, UV0.x, UV0.y * 6.2831853, part == 1, n, way);
-else if (part == 2) { at = j.thread(Points, UV1.y, UV0.x, VC.r, way); side = UV0.y * 2.0 - 1.0; wide = Strand.x; gain = VC.g * 8.0; }
-else if (part == 3) at = j.mouth_arm(Points, UV1.y, UV0.x, UV0.y * 2.0 - 1.0, n, way);
-else if (part == 4) { at = j.rim(Points, UV0.y * 6.2831853, way); side = UV0.x * 2.0 - 1.0; wide = Rim.x; }
-else at = j.skirt(Points, UV0.x, UV0.y * 6.2831853, n);
-if (wide > 0.0) {
-	// a ribbon turned to the eye, never thinner than a pixel and a bit: it is dimmed instead. Its light is a soft line, twice as wide as `width`.
+if (j.at(Points, 0).w <= 0.0) { Nrm = j.axis; Mid = WP - LP; Tell = float4(0.0, 0.0, 1.0, 1.0); return float3(0.0, 0.0, 0.0) - LP; }          // nobody in this row
+float many = UV1.x > part ? (UV1.x - part) * 100.0 : 1.0;                                          // the far meshes have fewer threads, each of them brighter
+float3 home = WP - LP, eye = Eye - home, at, n = j.axis, way = j.axis;
+float side = 0.0, half_ = 0.0, gain = j.rad;
+float soft_ = saturate((home.x * 0.01 - Depth.y) / Depth.z);                                       // far back everything is a little out of focus
+if (part <= 1) at = j.bell(Points, UV0.x, UV0.y, part == 1, n);
+else if (part == 3) at = j.arm(Points, UV1.y, UV0.x, UV0.y, n, way);
+else if (part == 4) {
+	// the rim's own line, there and then hardly there
+	at = j.bell(Points, j.own.edge(UV0.y, Fold.y) - 0.004, UV0.y, true, n);
+	float3 none, next = j.bell(Points, j.own.edge(UV0.y + 0.002, Fold.y) - 0.004, UV0.y + 0.002, true, none);
+	way = next - at;
+	side = UV0.x * 2.0 - 1.0;
+	half_ = Rim.x;
+	gain = Rim.y * (0.25 + 1.5 * j.own.bumps(UV0.y * 107.0, j.seed + 5.0, 107.0) * j.own.bumps(UV0.y * 23.0, j.seed + 8.0, 23.0));
+} else {
+	float t = UV0.x, r1 = j.own.die(UV1.y * 91.0, 1.0), r2 = j.own.die(UV1.y * 57.0, 2.0), r3 = j.own.die(UV1.y * 73.0, 3.0), sway;
+	if (UV1.y >= 0.0) {
+		at = j.skirt(Points, UV1.y, t, r1, way);
+		half_ = Thread.x * (1.0 - 0.6 * t);
+		gain = Thread.w * many * (0.3 + 0.7 * smoothstep(0.0, 0.10, t)) * (1.0 - 0.9 * t * t) * (0.5 + 0.6 * r3);
+		sway = 0.010;
+	} else {
+		// a loose thread of an arm: it leaves the sheet somewhere and ends somewhere
+		float s0 = 0.05 + 0.6 * r2, s1 = min(s0 + 0.2 + 0.35 * r1, 1.0), u = -UV1.y;
+		at = j.arm(Points, floor(u), lerp(s0, s1, t), frac(u), n, way);
+		half_ = Arm.x * (1.0 - 0.6 * t);
+		gain = Arm.y * many * (1.0 - 0.85 * t) * (0.35 + 0.9 * r3) * smoothstep(0.0, 0.2, t);
+		sway = 0.085;
+	}
+	// each strays a little by itself, by where it is in the water
+	float3 p = (home + at) * 0.385;
+	at = at + (float3(sin(p.y * 1.1 + p.z * 0.9 + r1 * 1.5), sin(p.z * 1.2 - p.x * 0.8 + r2 * 1.5 + 2.0), sin(p.x + p.y * 0.7 + r3 * 1.5 + 4.0)) * 0.8
+		+ float3(sin(p.z * 2.3 - p.y * 1.7 + r2 * 3.0), sin(p.x * 2.1 + p.z * 1.9 + r3 * 3.0), sin(p.y * 2.2 - p.x * 2.0 + r1 * 3.0)) * 0.5
+		+ (float3(r1, r2, r3) - 0.5) * 1.3) * (sway * t * j.rad);
+	side = UV0.y * 2.0 - 1.0;
+}
+if (half_ > 0.0) {
+	// a ribbon turned to the eye: a fine line, never thinner than a pixel and a half (it is dimmed instead), in a faint veil four times as wide,
+	// which makes one silky skirt of them all
 	float3 look = eye - at, across = cross(way, look);
-	float far_ = length(look), end_on = length(across) / max(length(way) * far_, 0.000001);
-	float width = wide * j.rad, seen = max(width, far_ * Px * 1.3);
-	at = at + across * (side * 2.0 * seen / max(length(across), 0.000001));
-	gain = gain * 1.063 * width / seen / max(end_on, 0.6);                                            // seen end on, more of it lies in line
+	float far_ = length(look), wide = half_ * j.rad, seen = max(wide, far_ * Px * (1.5 + 2.5 * soft_));
+	at = at + across * (side * 4.0 * seen / max(length(across), 0.000001));
+	gain = gain * wide / seen;
 	n = look * (1.0 / max(far_, 0.0001));
 }
 Nrm = n;
-// farther back in the water, dimmer
-Tell = float4(clamp(j.light, 0.0, 1.0) * exp(-Far * max(home.x * 0.01, 0.0)), gain, UV1.x, j.die(7.0));
-if (j.at(Points, 0).w <= 0.0) at = float3(0.0, 0.0, 0.0);                                    // nobody in this row
+Mid = home;
+// The lamp: above the window and to its left, and the light dies away with the water in front of the animal.
+float ly = (home.y - Eye.y - Lamp.x) / Lamp.z, lz = (home.z - Eye.z - Lamp.y) / Lamp.z;
+Tell = float4(j.light * (Lamp.w + (1.45 - Lamp.w) * exp(-ly * ly - lz * lz)) * exp(-Depth.x * max(home.x * 0.01, 0.0)), j.seed, length(eye), gain);
 return at - LP;

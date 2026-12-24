@@ -1,387 +1,262 @@
-"""The jellies in Unreal: their materials (M_Jelly...), MPC_Jellies, the level /Game/Aquarium/Jellies/Jellies, and a still without the live service.
-What is agreed with the world, the meshes and the plug-in: aquarium/handover/jellies-contract.md.
+"""The moon jellies in Unreal, on the shared scene module (aq_scene.py). From WSL, with the session up: aquarium/tools/jellies_still.py.
+What is agreed with the world, the meshes and the plug-in: aquarium/handover/jellies-contract.md, section 0.
 
-Nothing here runs unless it is called, and nothing here touches the reef or the big tank. From WSL, with the session up: aquarium/tools/jellies_still.py.
+  bring()              the mesh with its levels of detail and the specks (<workspace>/assets/jellies/jellies.json, tools/jellies_export.py)
+  materials(only)      T_JellyPoints (the plug-in fills it), MPC_Jellies, M_JellyMoon M_JellySpecks M_JellyWater M_JellyGrade, and each mesh wears its own
+  level(screen)        /Game/Aquarium/Jellies/Jellies: black, no lights, no fog; the far water, the specks, the grade. The plug-in brings the animals
+  live(need)           the same, and whether the plug-in has all it needs
+  level(screen, True)  /Game/Aquarium/Jellies/JelliesStill: with the animals of one real moment (assets/jellies/still.exr, still.json) standing in it
+  still(out, w, h)     that level's picture
+  leave()              the reef's level again
 
-  bring()              import the meshes with their levels of detail and the drawings (<workspace>/assets/jellies/jellies.json, tools/jellies_export.py)
-  points()             T_JellyPoints, which the plug-in fills
-  collection()         MPC_Jellies
-  materials(only)      M_JellyMoon M_JellyCrystal M_JellySpecks M_JellyWater M_JellyGrade, and the first three on their meshes
-  level(screen)        black, no lights, no fog: the far wall's water, the specks, the grade; the plug-in brings the animals and its own cameras
-  level(screen, still=True), still(out, w, h)     a second level with the animals of assets/jellies/still.json standing in it, and its picture
-  leave()              back to the level that was open before
-"""
-import json
+Everything the animal is made of only adds its light, and hides nothing. The drawing is in the shaders (Shaders/jellies_*.hlsl); its numbers are in jellies.json."""
 import os
 
 import unreal
 import aq_import
 import aq_level
-import aq_lib
-from aq_lib import PROJECT, ROOT, WORK, Graph, eal, ensure, instance, log, mel, save, setp, tools
-from aq_quality import QUALITY
+import aq_scene
+from aq_lib import eal, ensure, log, save, setp
 
-OWN = ROOT + "/Jellies"
-LEVEL, STILL = OWN + "/Jellies", OWN + "/JelliesStill"
-MPC, SEQ = OWN + "/MPC_Jellies", "Seq_Jellies"
-aq_lib.MAT = aq_level.MAT = aq_import.TEX = OWN      # where the shared helpers put things; every session command loads them afresh first
-SM = unreal.MaterialShadingModel
-les = lambda: unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)      # noqa: E731
-
-# ---------------------------------------------------------------- the look: plain numbers, read by tools/jellies_shader_check.py too
-# Lengths in open bell radii. Light is what a sheet gives off seen square on, in the lamp's colour; 1.0 is as blue as the screen goes.
-TINT = (0.0402, 0.1500, 1.0, 1.0)       # the lamp until the service says otherwise (service/glow.py)
-FAR = 0.8                               # how fast an animal fades with the water in front of it, per metre
-WALL = 600.0                            # cm: the far wall that carries the water's own light
-SPECK = 1.2
-GRAIN = 1.0                             # steps of 8 bits
-BLOOM = 0.13
-MOON = {
-    "Form": (0.30, 0.012, 1.0, 1.0),            # the gel's thickness in the middle and at the rim; how strongly the rim folds, and its eight lobes
-    "Strand": (0.005, 0.35, 1.25, 0.15),        # the fringe: width; shortest and longest against the simulated ones; brightness at the tip
-    "Rim": (0.006, 0.25, 0.0, 0.0),             # the rim's line: width, light, the green dashes' light
-    "Arm": (0.27, 1.0, 0.0, 0.0),               # mouth arms: half their width, how ruffled
-    "Power": (0.072, 0.17, 0.30, 0.82),         # light: gel, edge of the skin, canals, horseshoes
-    "Power2": (0.30, 0.20, 0.0, 0.0),           # light: strands, arms, the mouth's skirt
-    "Hue": (1.0, 1.0, 1.0, 0.0),                # the lamp's colour times this
-    "Draw": (0.10, 0.0, 0.0, 1.0),              # the drawing: its blue against its red; its green as light of its own; turned by quarters from animal to animal
-    "Own": (0.0, 0.0, 0.0, 0.0),                # the colour of what glows by itself
-}
-CRYSTAL = {
-    "Form": (0.40, 0.012, 0.8, 0.35),
-    "Strand": (0.0035, 0.85, 1.15, 0.06),
-    "Rim": (0.012, 0.03, 1.1, 0.0),
-    "Arm": (0.10, 1.0, 0.0, 0.0),
-    "Power": (0.024, 0.11, 0.26, 0.0),
-    "Power2": (0.20, 0.0, 0.14, 0.0),
-    "Hue": (2.8, 0.40, 1.0, 0.0),
-    "Draw": (0.8, 0.4, 0.0, 0.0),
-    "Own": (0.01, 0.95, 0.38, 0.0),
-}
-# ---------------------------------------------------------------- what is brought in
-
-def spec():
-    with open(os.path.join(WORK, "..", "assets", "jellies", "jellies.json")) as f:
-        return json.load(f)
+SM, BLEND, PASS = unreal.MaterialShadingModel, unreal.BlendMode, unreal.MaterialTranslucencyPass
+WEARS = {"SM_JellyMoon": "M_JellyMoon", "SM_JellySpecks": "M_JellySpecks"}
+WIDE, HIGH, OLD = 2048, 160, 80.0         # the points: their texture, and how many rows further down the frame before lies
+ROW = 11                                  # the instance's number that says which row is its own (Variant, SMSchool.h)
+REACH = 120.0                             # cm: the furthest the shader takes a point of the mesh. The renderer stops it there, and the plug-in asks for wpo_cm at least
+NEED = {"/Game/Aquarium/Jellies/SM_JellyMoon": 90.0}      # wpo_cm in aquarium/scene/jellies.json
+# a still's own settings: whole pixels, no light that is not there, and colour in 16 bits (the live picture's 11 show steps in dark blue)
+CLEAN = {"r.SceneColorFormat": 4, "r.VolumetricFog": 0, "r.Lumen.DiffuseIndirect.Allow": 0, "r.AmbientOcclusionLevels": 0}
 
 
-def bring():
-    """The meshes, each with its farther levels of detail (which come in as meshes of their own), and the drawings."""
-    sp = spec()
-    aq_import.run({"textures": sp["textures"], "meshes": sp["meshes"]})
-    wrap = {"wrap": unreal.TextureAddress.TA_WRAP, "clamp": unreal.TextureAddress.TA_CLAMP}
-    for name, t in sp["textures"].items():
-        x, y = (wrap[a] for a in t.get("address", ("wrap", "clamp")))
-        tx = eal.load_asset(OWN + "/" + name)
-        if (tx.get_editor_property("address_x"), tx.get_editor_property("address_y")) != (x, y):
-            setp(tx, address_x=x, address_y=y)
-            save(tx)
-    ed = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+class Jellies(aq_scene.Scene):
+    """The scene. `level`: which of its two levels; both use one folder, one collection and one set of materials."""
 
-    def exact(sm, i):
-        """Coordinates in full precision (a strand's place round the rim, a speck's texel), and not one corner merged or dropped."""
-        how = ed.get_lod_build_settings(sm, i)
-        setp(how, use_full_precision_u_vs=True, remove_degenerates=False, recompute_normals=False, generate_lightmap_u_vs=False)
-        ed.set_lod_build_settings(sm, i, how)
+    def __init__(self, level="Jellies"):
+        aq_scene.Scene.__init__(self, "Jellies", vectors={"Tint": (0.0402, 0.15, 1.0, 1.0)}, scalars=dict.fromkeys(("Body", "Glow", "Specks", "Water"), 1.0))
+        self.name, self.map = level, self.folder + "/" + level
+        self._still = None
 
-    for name in sp["meshes"]:
-        sm = eal.load_asset(OWN + "/" + name)
-        exact(sm, 0)
-        more = sp.get("lods", {}).get(name)
-        if more:
-            for i, src in enumerate(more["from"], 1):
-                far = eal.load_asset(OWN + "/" + src)
-                far.set_material(0, sm.get_material(0))          # the same one, so that it takes the same slot
+    @property
+    def spec(self):
+        """jellies.json, its meshes in the words that aq_scene reads."""
+        if self._spec is None:
+            d = self._read("jellies.json")
+            lods = {n: [{"mesh": m, "screen": s} for m, s in zip(r["from"], r["screen"][1:])] for n, r in d["lods"].items()}
+            self._spec = {**d, "meshes": {n: {**r, "uv_sets": 2, "lods": lods.get(n, []), "material": WEARS.get(n)} for n, r in d["meshes"].items()}}
+        return self._spec
+
+    @property
+    def moment(self):
+        """The still's animals and the screens' cameras: jellies_still --steps points."""
+        if self._still is None:
+            d = self._read("still.json")
+            if d.get("wide") != WIDE:
+                raise RuntimeError("still.json is of an older animal: run jellies_still --steps points")
+            self._still = d
+        return self._still
+
+    def camera(self, screen):
+        cams = self.moment["cameras"]                              # this scene's own eye, further back than most (service/panes.py)
+        if screen not in cams:
+            raise KeyError("no camera for %r; there are %s" % (screen, sorted(cams)))
+        return cams[screen]
+
+    def _mesh(self, name, r, fresh):
+        """Not one corner merged or dropped, whole coordinates (a thread's place round the rim, a speck's texel), and room round it for what the shader does."""
+        ed, sm = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem), eal.load_asset(self.path(name)) if eal.does_asset_exist(self.path(name)) else None
+        if sm is None:
+            return log("FAILED jellies: no mesh", name)
+        lods, more = r["lods"], self.spec["lods"].get(name)
+        whole = ed.get_lod_build_settings(sm, 0).get_editor_property("use_full_precision_u_vs")
+        if not whole or ed.get_lod_count(sm) != len(lods) + 1 or fresh & {name, *(l["mesh"] for l in lods)}:
+            exact(ed, sm, 0)
+            for i, l in enumerate(lods, 1):
+                far = eal.load_asset(self.path(l["mesh"])) if eal.does_asset_exist(self.path(l["mesh"])) else None
+                if far is None:
+                    log("FAILED jellies: no", l["mesh"], "for level", i, "of", name)
+                    continue
+                exact(ed, far, 0)
+                far.set_material(0, sm.get_material(0))            # the same one, so that it takes the same slot
                 if ed.set_lod_from_static_mesh(sm, i, far, 0, True) != i:
-                    log("FAILED level", i, "of", name)
-                exact(sm, i)
-            if not ed.set_lod_screen_sizes(sm, more["screen"]):
-                log("FAILED screen sizes of", name)
-        box = sp.get("bounds", {}).get(name)
+                    log("FAILED jellies: level", i, "of", name)
+                exact(ed, sm, i)
+            if lods and not ed.set_lod_screen_sizes(sm, [float(x) for x in more["screen"]]):
+                log("FAILED jellies: screen sizes of", name)
+        box = self.spec["bounds"].get(name)
         if box:
             setp(sm, negative_bounds_extension=unreal.Vector(*box["extend_negative"]), positive_bounds_extension=unreal.Vector(*box["extend_positive"]))
         save(sm)
-        n = ed.get_lod_count(sm)
-        log("jellies:", name, "triangles", [sm.get_num_triangles(i) for i in range(n)], "coordinate sets", ed.get_num_uv_channels(sm, 0), "slots", len(sm.static_materials))
+        want = [r["triangles"]] + [self.spec["meshes"][l["mesh"]]["triangles"] for l in lods]
+        got, uvs = [sm.get_num_triangles(i) for i in range(len(want))], ed.get_num_uv_channels(sm, 0)
+        log("FAILED" if _differs(got, want) else "", "jellies:", name, "has", got, "triangles and should have", want, ";", uvs, "coordinate sets, needs 2")
+        if isinstance(uvs, int) and uvs < 2:
+            log("FAILED jellies:", name, "lost a coordinate set")
 
+    def collection(self):
+        """What the service sets by name (mpc:Jellies.Tint). Built at 1 and the lamp's own blue: its day and night multiply that."""
+        self.vectors["Tint"] = (*self.spec["scene"]["Tint"], 1.0)
+        return aq_scene.Scene.collection(self)
+
+
+def exact(ed, sm, i):
+    how = ed.get_lod_build_settings(sm, i)
+    setp(how, use_full_precision_u_vs=True, remove_degenerates=False, recompute_normals=False, generate_lightmap_u_vs=False)
+    ed.set_lod_build_settings(sm, i, how)
+
+
+def _differs(got, want):
+    return all(isinstance(x, int) for x in got) and list(got) != list(want)
+
+
+S, T = Jellies(), Jellies("JelliesStill")
+
+
+# ---------------------------------------------------------------- the points
 
 def points():
-    """T_JellyPoints. An older plug-in has no such class: the still's points then stand in, so that materials and stills can be made before the plug-in is."""
-    if hasattr(unreal, "SMPointsTexture"):
-        t = ensure("T_JellyPoints", OWN, unreal.SMPointsTexture, None)
-        save(t)
-        return t
-    log("jellies: this session's plug-in has no SMPointsTexture; the materials read T_JellyPointsStill until it has")
-    return still_points()
+    """T_JellyPoints: the plug-in's own kind of texture, nought until it is fed."""
+    if not hasattr(unreal, "SMPointsTexture"):
+        raise RuntimeError("this session's plug-in has no SMPointsTexture: the project needs the day's plug-in build")
+    t = ensure("T_JellyPoints", S.folder, unreal.SMPointsTexture, None)
+    save(t)
+    return S.path("T_JellyPoints")
 
 
 def still_points():
-    """The points of one moment, from assets/jellies/still.exr (tools/jellies_still.py): 576 x 160, four 32-bit floats."""
-    f = os.path.abspath(os.path.join(WORK, "..", "assets", "jellies", "still.exr"))
-    if not aq_import.import_texture("T_JellyPointsStill", f, "hdr"):
-        raise RuntimeError("no still.exr: run jellies_still --steps points")
-    t = eal.load_asset(OWN + "/T_JellyPointsStill")
+    """The points of one moment as a picture of whole floats: no smaller copies, nothing between two texels, nothing thrown out of memory."""
+    f = os.path.abspath(os.path.join(aq_import.WORK, "..", "assets", "jellies", "still.exr"))
+    with aq_scene._inside(S.folder):
+        if not aq_import.import_texture("T_JellyPointsStill", f, "hdr"):
+            raise RuntimeError("no still.exr: run jellies_still --steps points")
+    t = eal.load_asset(S.path("T_JellyPointsStill"))
     setp(t, srgb=False, compression_settings=unreal.TextureCompressionSettings.TC_HDR_F32, mip_gen_settings=unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS,
-         filter=unreal.TextureFilter.TF_NEAREST, never_stream=True, address_x=unreal.TextureAddress.TA_CLAMP, address_y=unreal.TextureAddress.TA_CLAMP)
+         filter=unreal.TextureFilter.TF_NEAREST, lod_group=unreal.TextureGroup.TEXTUREGROUP_PIXELS2D, max_texture_size=0, never_stream=True,
+         address_x=unreal.TextureAddress.TA_CLAMP, address_y=unreal.TextureAddress.TA_CLAMP)
     save(t)
-    if (t.blueprint_get_size_x(), t.blueprint_get_size_y()) != (576, 160):
-        log("FAILED the still's points are", t.blueprint_get_size_x(), "x", t.blueprint_get_size_y())
-    return t
-
-
-def collection():
-    """What the service sets, by name (mpc:Jellies.Tint and so on). Built at 1: its day and night multiply that."""
-    m = ensure("MPC_Jellies", OWN, unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
-    for prop, cls, want in (("vector_parameters", unreal.CollectionVectorParameter, {"Tint": TINT}),
-                            ("scalar_parameters", unreal.CollectionScalarParameter, dict.fromkeys(("Body", "Glow", "Specks", "Water", "Green"), 1.0))):
-        have = [p for p in m.get_editor_property(prop) if str(p.get_editor_property("parameter_name")) in want]
-        names = {str(p.get_editor_property("parameter_name")) for p in have}
-        have += [setp(cls(), parameter_name=k, default_value=unreal.LinearColor(*v) if isinstance(v, tuple) else v) for k, v in want.items() if k not in names]
-        m.set_editor_property(prop, have)
-    save(m)
+    got = [t.blueprint_get_size_x(), t.blueprint_get_size_y()]
+    log("FAILED" if _differs(got, [WIDE, HIGH]) else "", "jellies: the still's points are", got, "and should be", [WIDE, HIGH])
+    return S.path("T_JellyPointsStill")
 
 
 # ---------------------------------------------------------------- materials
 
-def code(*names):
-    out = []
-    for n in names:
-        with open(os.path.join(PROJECT, "Shaders", n + ".hlsl"), encoding="utf-8") as f:
-            out.append(f.read())
-    return "\n".join(out)
+def added(name, velocity):
+    """A material that only adds light. After the depth-of-field pass, because that pass keeps signed colours whatever the scene's format is: a jelly's
+    sheets add and take away their distance, and what is left is the way through the gel. velocity: it tells the upscaler how each point moved."""
+    return S.graph(name, blend_mode=BLEND.BLEND_ADDITIVE, shading_model=SM.MSM_UNLIT, two_sided=True, used_with_nanite=False, translucency_pass=PASS.MTP_AFTER_DOF,
+                   allow_negative_emissive_color=True, use_translucency_vertex_fog=False, always_evaluate_world_position_offset=True, output_translucent_velocity=bool(velocity))
 
 
-class Jelly(Graph):
-    """A graph on MPC_Jellies, with what these shaders share. Everything adds light and hides nothing."""
-
-    ADDED = dict(blend_mode=unreal.BlendMode.BLEND_ADDITIVE, shading_model=SM.MSM_UNLIT, two_sided=True, translucency_pass=unreal.MaterialTranslucencyPass.MTP_BEFORE_DOF,
-                 use_translucency_vertex_fog=False, always_evaluate_world_position_offset=True, max_world_position_offset_displacement=0.0)
-
-    def mpc(self, name):
-        return self.once("CollectionParameter", collection=eal.load_asset(MPC), parameter_name=name)
-
-    def colour(self, name):
-        """All four of a vector there."""
-        return self.mpc(name), ""
-
-    def raw(self, name, body, width):
-        if name not in self.shared:
-            self.shared[name] = self.custom(name, body, {}, width)
-        return self.shared[name]
-
-    def calm(self):
-        """Where the vertex would be if no shader moved it."""
-        return self.once("WorldPosition", world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
-
-    def pixel(self):
-        """The tangent of half a pixel."""
-        return self.raw("Px", "return ResolvedView.ClipToView[1][1] * ResolvedView.ViewSizeAndInvSize.w;", 1)
-
-    def old(self):
-        """0 this frame; 80, where the points of the frame before are, in the pass that works out how things moved."""
-        if "old" not in self.shared:
-            s = self.node("PreviousFrameSwitch")
-            self.wire(self.node("Constant", r=0.0), "", s, "Current Frame")
-            self.wire(self.node("Constant", r=80.0), "", s, "Previous Frame")
-            self.shared["old"] = s
-        return self.shared["old"]
-
-    def uv(self, i):
-        return self.once("TextureCoordinate", coordinate_index=i)
+def shared(g):
+    """What both kinds of moving point read: the still place, the eye, half a pixel's tangent, the mesh's two coordinate sets, the points and their frame."""
+    return {"WP": g.calm(), "Eye": g.once("CameraPositionWS"), "Px": g.raw("Px", "return ResolvedView.ClipToView[1][1] * ResolvedView.ViewSizeAndInvSize.w;", 1),
+            "UV0": g.once("TextureCoordinate", coordinate_index=0), "UV1": g.once("TextureCoordinate", coordinate_index=1),
+            "Old": g.was(g.node("Constant", r=0.0), g.node("Constant", r=OLD)), "Points": g.texture("Points", "T_JellyPoints", "LINEAR_COLOR")}
 
 
-def points_asset():
-    for n in ("T_JellyPoints", "T_JellyPointsStill"):
-        if eal.does_asset_exist(OWN + "/" + n):
-            return OWN + "/" + n
-    raise RuntimeError("no points to read: call points() first")
-
-
-def animal(name, look, drawing, velocity=False):
-    """velocity: also write how each point moved, for the upscaler, at the price of writing depth: to be tried with two bells one behind the other."""
-    g = Jelly(name, used_with_instanced_static_meshes=True, output_translucent_velocity=velocity, **Jelly.ADDED)
-    v = {k: g.vector(k, x) for k, x in look.items()}
-    move = g.custom("jelly", code("jellies_move", "jellies_place"),
-                    {"LP": g.node("LocalPosition"), "WP": g.calm(), "Eye": g.once("CameraPositionWS"), "Px": g.pixel(), "UV0": g.uv(0), "UV1": g.uv(1), "VC": g.vertex_colour(),
-                     "Row": g.once("PerInstanceCustomData", data_index=11, const_default_value=0.0), "Old": g.old(),
-                     "Points": g.texture("Points", points_asset(), "LINEAR_COLOR"), **{k: v[k] for k in ("Form", "Strand", "Rim", "Arm")}, "Far": g.scalar("Far", FAR)},
-                    3, [("Nrm", 3), ("Tell", 4)])
-    g.to(move, "return", "WORLD_POSITION_OFFSET")
-    light = g.custom("jelly light", code("jellies_light"),
-                     {"WP": g.once("WorldPosition"), "Eye": g.once("CameraPositionWS"), "N": g.vertex(move, "Nrm"), "Tell": g.vertex(move, "Tell"), "UV0": g.uv(0), "UV1": g.uv(1),
-                      "DrawTex": g.texture("DrawTex", OWN + "/" + drawing, "LINEAR_COLOR"), "Tint": g.colour("Tint"), **{k: g.mpc(k) for k in ("Body", "Glow", "Green")},
-                      **{k: v[k] for k in ("Form", "Strand", "Rim", "Power", "Power2", "Hue", "Draw", "Own")}}, 3)
-    g.to(light, "", "EMISSIVE_COLOR")
+def moon(velocity=True):
+    g = added("M_JellyMoon", velocity)
+    k = {n: g.vector(n, v) for n, v in S.spec["look"].items()}
+    ins = shared(g)
+    move = g.custom("jelly", S.code("jellies_noise", "jellies_move", "jellies_place"),
+                    {"LP": g.node("LocalPosition"), **ins, "Row": g.own(ROW), **{n: k[n] for n in ("Gel", "Fold", "Thread", "Arm", "Rim", "Lamp", "Depth")}},
+                    3, [("Nrm", 3), ("Tell", 4), ("Mid", 3)])
+    g.moved(move, REACH, "return")
+    # Side: 1, or -1 if the engine calls the other face the front
+    front = g.custom("front", "return Sign * Side;", {"Sign": g.node("TwoSidedSign"), "Side": g.scalar("Side", 1.0)}, 1)
+    light = g.custom("jelly light", S.code("jellies_noise", "jellies_light"),
+                     {"WP": g.once("WorldPosition"), "Eye": ins["Eye"], "N": g.vertex(move, "Nrm"), "Tell": g.vertex(move, "Tell"), "Mid": g.vertex(move, "Mid"),
+                      "UV0": ins["UV0"], "UV1": ins["UV1"], "Front": front, **{n: g.mpc(n) for n in ("Tint", "Body", "Glow")},
+                      **{n: k[n] for n in ("Gel", "Fold", "Arm", "Rim", "Power", "Depth")}}, 3)
+    g.outputs(light, EMISSIVE_COLOR="return")
     return g.done()
 
 
-def specks():
-    g = Jelly("M_JellySpecks", used_with_instanced_static_meshes=True, **Jelly.ADDED)
-    move = g.custom("speck", code("jellies_speck_move"),
-                    {"WP": g.calm(), "Eye": g.once("CameraPositionWS"), "Px": g.pixel(), "UV0": g.uv(0), "UV1": g.uv(1), "Old": g.old(),
-                     "Points": g.texture("Points", points_asset(), "LINEAR_COLOR"), "Right": g.raw("Right", "return ResolvedView.ViewRight;", 3),
-                     "Up": g.raw("Up", "return ResolvedView.ViewUp;", 3), "Far": g.scalar("Far", FAR)}, 3, [("Tell", 2)])
-    g.to(move, "return", "WORLD_POSITION_OFFSET")
-    g.to(g.custom("speck light", code("jellies_speck_light"), {"UV0": g.uv(0), "Tell": g.vertex(move, "Tell"), "Tint": g.colour("Tint"), "Specks": g.mpc("Specks"),
-                                                               "Glow": g.mpc("Glow"), "Bright": g.scalar("Bright", SPECK)}, 3), "", "EMISSIVE_COLOR")
+def specks(velocity=True):
+    g, sc = added("M_JellySpecks", velocity), S.spec["scene"]
+    ins = shared(g)
+    move = g.custom("speck", S.code("jellies_speck_move"),
+                    {**ins, "Right": g.raw("Right", "return ResolvedView.ViewRight;", 3), "Up": g.raw("Up", "return ResolvedView.ViewUp;", 3),
+                     "Far": g.scalar("Far", S.spec["look"]["Depth"][0]), "Focus": g.scalar("Focus", sc["Focus"]), "Time": g.once("Time")}, 3, [("Tell", 2)])
+    g.moved(move, 0, "return")                                     # 0: no limit. A speck is wherever the points say
+    light = g.custom("speck light", S.code("jellies_speck_light"),
+                     {"UV0": ins["UV0"], "Tell": g.vertex(move, "Tell"), **{n: g.mpc(n) for n in ("Tint", "Specks", "Glow")}, "Bright": g.scalar("Bright", sc["Speck"])}, 3)
+    g.outputs(light, EMISSIVE_COLOR="return")
     return g.done()
 
 
 def water():
-    g = Jelly("M_JellyWater", shading_model=SM.MSM_UNLIT, two_sided=True)
-    g.to(g.custom("water", code("jellies_water"), {"WP": g.once("WorldPosition"), "Tint": g.colour("Tint"), "Water": g.mpc("Water")}, 3), "", "EMISSIVE_COLOR")
+    g = S.graph("M_JellyWater", shading_model=SM.MSM_UNLIT, two_sided=True, used_with_nanite=False, used_with_instanced_static_meshes=False)
+    g.outputs(g.custom("water", S.code("jellies_water"), {"WP": g.once("WorldPosition"), "Tint": g.mpc("Tint"), "Water": g.mpc("Water")}, 3), EMISSIVE_COLOR="return")
     return g.done()
 
 
 def grade():
-    """Runs on the finished picture at the screen's own size, before the bloom; the engine's tone curve is off (post), so this is the only one."""
-    g = Jelly("M_JellyGrade", material_domain=unreal.MaterialDomain.MD_POST_PROCESS, blendable_location=unreal.BlendableLocation.BL_SCENE_COLOR_BEFORE_BLOOM)
+    """On the finished picture at the screen's own size, before the bloom; the engine's tone curve is off (post), so this is the only one."""
+    g = S.graph("M_JellyGrade", material_domain=unreal.MaterialDomain.MD_POST_PROCESS, blendable_location=unreal.BlendableLocation.BL_SCENE_COLOR_BEFORE_BLOOM)
     seen = g.node("SceneTexture", scene_texture_id=unreal.SceneTextureId.PPI_POST_PROCESS_INPUT0)
-    g.to(g.custom("grade", code("jellies_grade"), {"Scene": (seen, "Color"), "Pixel": g.custom("Pixel", "return Parameters.SvPosition.xy;", {}, 2),
-                                                   "Grain": g.scalar("Grain", GRAIN)}, 3), "", "EMISSIVE_COLOR")
+    g.outputs(g.custom("grade", S.code("jellies_grade"), {"Scene": (seen, "Color"), "Pixel": g.raw("Pixel", "return Parameters.SvPosition.xy;", 2),
+                                                          "Grain": g.scalar("Grain", S.spec["scene"]["Grain"])}, 3), EMISSIVE_COLOR="return")
     return g.done()
 
 
-def materials(only=(), velocity=False):
-    make = {"moon": lambda: animal("M_JellyMoon", MOON, "T_JellyMoonDrawing", velocity), "crystal": lambda: animal("M_JellyCrystal", CRYSTAL, "T_JellyCrystalDrawing", velocity),
-            "specks": specks, "water": water, "grade": grade}
-    for n, do in make.items():
-        if not only or n in only:
-            m = do()
-            sm = eal.load_asset("%s/SM_Jelly%s" % (OWN, n.capitalize())) if n in ("moon", "crystal", "specks") else None
-            if sm is not None and sm.get_material(0) != m:       # the plug-in puts up the mesh as it is
-                sm.set_material(0, m)
-                save(sm)
-    log("jellies: materials built", ", ".join(only) if only else "all")
-
-
-# ---------------------------------------------------------------- the level
+# ---------------------------------------------------------------- the levels
 
 def post(st):
-    """No exposure, no tone curve, a little bloom. What the reef's grade has and black water has not: bounced light, fog, reflections."""
+    """No exposure, no tone curve, a little bloom. What a lit scene has and black water has not is off: bounced light, reflections, shade in corners."""
     pp = st.actor(unreal.PostProcessVolume, "grade")
     pp.set_editor_property("unbound", True)
     s = pp.get_editor_property("settings")
     for k, v in dict(auto_exposure_method=unreal.AutoExposureMethod.AEM_MANUAL, auto_exposure_bias=0.0, auto_exposure_apply_physical_camera_exposure=False,
-                     bloom_intensity=BLOOM, bloom_threshold=-1.0, vignette_intensity=0.0, motion_blur_amount=0.0, expand_gamut=0.0, blue_correction=0.0, tone_curve_amount=0.0,
-                     film_grain_intensity=0.0, scene_fringe_intensity=0.0, ambient_occlusion_intensity=0.0,
+                     bloom_intensity=S.spec["scene"]["Bloom"], bloom_threshold=-1.0, vignette_intensity=0.0, motion_blur_amount=0.0, expand_gamut=0.0, blue_correction=0.0,
+                     tone_curve_amount=0.0, film_grain_intensity=0.0, scene_fringe_intensity=0.0, ambient_occlusion_intensity=0.0,
                      dynamic_global_illumination_method=unreal.DynamicGlobalIlluminationMethod.NONE, reflection_method=unreal.ReflectionMethod.NONE).items():
         s.set_editor_property("override_" + k, True)
         s.set_editor_property(k, v)
-    s.set_editor_property("weighted_blendables", unreal.WeightedBlendables(array=[unreal.WeightedBlendable(weight=1.0, object=eal.load_asset(OWN + "/M_JellyGrade"))]))
+    s.set_editor_property("weighted_blendables", unreal.WeightedBlendables(array=[unreal.WeightedBlendable(weight=1.0, object=eal.load_asset(S.path("M_JellyGrade")))]))
     pp.set_editor_property("settings", s)
 
 
-def cameras():
-    """One pane's camera for each screen, from views.windows() (tools/jellies_still.py writes them with the still's points)."""
-    with open(os.path.join(WORK, "..", "assets", "jellies", "still.json")) as f:
-        return json.load(f)
-
-
-def level(screen="south-screen", still=False):
-    sc, path = cameras(), STILL if still else LEVEL
-    enter()
-    if eal.does_asset_exist(path):
-        les().load_level(path)
-    else:
-        les().new_level(path)
-    if not is_open().startswith(path + "."):                     # or all of this would land in, and be saved over, whatever is open
-        raise RuntimeError("the jellies' level did not open; %s is open" % is_open())
-    st = aq_level.Stage()
-    st.acts.destroy_actors([a for a in st.acts.get_all_level_actors() if not isinstance(a, unreal.WorldSettings)])
-    st.mesh("water", "/Engine/BasicShapes/Plane", "M_JellyWater", (WALL, 0, 0), (60, 60, 1), (90, 0, 0))
-    c = st.mesh("specks", OWN + "/SM_JellySpecks", "M_JellySpecks")
-    setp(c, bounds_scale=4.0)                                    # they are wherever the texture says
-    if still:
-        read = {"Points": OWN + "/T_JellyPointsStill"}
-        still_points()
-        c.set_material(0, instance("MI_JellySpecksStill", eal.load_asset(OWN + "/M_JellySpecks"), textures=read, path=OWN))
-        for name, rows in sc["animals"].items():                 # [x y z] in centimetres and the row in the texture
-            own = [[*r[:3], 0, 0, 0, 1] + [0.0] * 11 + [float(r[3])] for r in rows]
-            c = st.instanced("still " + name, eal.load_asset("%s/SM_Jelly%s" % (OWN, name)), own, 12, mobility=unreal.ComponentMobility.MOVABLE)
-            c.set_material(0, instance("MI_Jelly%sStill" % name, eal.load_asset("%s/M_Jelly%s" % (OWN, name)), textures=read, path=OWN))
-            setp(c, cast_shadow=False)
+def dress(st, screen, jelly=None, speck="M_JellySpecks"):
+    """The far water, the specks and the grade. jelly: the still's material, on the still's animals."""
+    st.mesh("water", "/Engine/BasicShapes/Plane", "M_JellyWater", (S.spec["scene"]["Wall"], 0, 0), (60, 60, 1), (90, 0, 0))
+    c = st.mesh("specks", "SM_JellySpecks", speck)
+    setp(c, bounds_scale=4.0, world_position_offset_writes_velocity=True)      # they are wherever the points say, and move
+    if jelly:                                                      # [x y z] in centimetres and the row of the points; the instance's own numbers as the plug-in gives them
+        rows = [[*a[:3], 0.0, 0.0, 0.0, 1.0] + [float(a[3]) if i == ROW else 0.0 for i in range(ROW + 1)] for a in T.moment["animals"]]
+        st.instanced("animals", "SM_JellyMoon", rows, ROW + 1, material=jelly, mobility=unreal.ComponentMobility.MOVABLE, cast_shadow=False,
+                     affect_dynamic_indirect_lighting=False, affect_distance_field_lighting=False)
     post(st)
-    aq_level.camera(st, sc["cameras"][screen])
-    if not les().save_current_level():
-        log("FAILED to save the jellies' level")
-    log("jellies:", "still" if still else "level", "built for", screen, "with", len(st.acts.get_all_level_actors()), "actors")
 
 
-def is_open():
-    return unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world().get_path_name()
+bring, _materials, _level, _, _live, leave = S.steps(dress, {})
 
 
-def ours():
-    return is_open().startswith((LEVEL + ".", STILL + "."))
+def materials(only=(), velocity=True):
+    """only: of moon, specks, water, grade. velocity False: without the pass that tells the upscaler how the animals and the specks moved."""
+    points()
+    S._materials({"moon": lambda: moon(velocity), "specks": lambda: specks(velocity), "water": water, "grade": grade}, only)
+    if not only:
+        S.wear()
 
 
-def enter():
-    """Remember which level was open, for leave()."""
-    if not ours():
-        unreal._aq_jellies_before = is_open()
+def level(screen="south-screen", still=False, scalars=None, vectors=None):
+    """still: the level with one moment's animals. scalars, vectors: other numbers for its jelly, to be tried without building a material again:
+    scalars={"Side": -1}, vectors={"Gel": (.17, .66, .75, 0)}."""
+    if not still:
+        return _level(screen)
+    cam = T.camera(screen)                                         # before anything is opened: a wrong name, or no still, changes nothing
+    read = {"Points": still_points()}
+    jelly = S.instance("MI_JellyMoonStill", "M_JellyMoon", dict({"Side": 1.0}, **(scalars or {})), {**S.spec["look"], **(vectors or {})}, read)
+    speck = S.instance("MI_JellySpecksStill", "M_JellySpecks", textures=read)
+    T.level(lambda st, tv: dress(st, tv, jelly, speck), screen)
+    log("jellies: the still has", len(T.moment["animals"]), "animals, seen from", [round(x) for x in cam["loc"]])
 
 
-def leave():
-    """The level that was open before, or the engine's empty one, and the card's memory given back."""
-    if ours():
-        before = getattr(unreal, "_aq_jellies_before", "")
-        les().load_level(aq_level.LEVEL if before.startswith(aq_level.LEVEL + ".") else "/Engine/Maps/Entry")
-    unreal._aq_jellies = None
-    aq_lib.MAT = aq_level.MAT = ROOT + "/Mat"                    # the shared helpers' own folders again, for whoever runs next without reloading them
-    aq_import.TEX = ROOT + "/Tex"
-    unreal.SystemLibrary.collect_garbage()
-    log("jellies: left; open now:", is_open())
+def live(need=None, screen="south-screen"):
+    _live(need or NEED, screen)
 
 
-# ---------------------------------------------------------------- the picture
-
-# over the shared settings: whole pixels, no light that is not there, and colour in 16 bits (three of the reef's 11-bit steps show in dark blue)
-OVER = {"r.ScreenPercentage": 100, "r.SceneColorFormat": 4, "r.VolumetricFog": 0, "r.Lumen.DiffuseIndirect.Allow": 0, "r.AmbientOcclusionLevels": 0}
-
-
-def still(out_dir, width=1920, height=1080, warmup=8, cvars=None):
-    """Movie Render Queue, one picture of the still's level; returns at once, done.txt says when."""
-    if not is_open().startswith(STILL + "."):
-        enter()
-        les().load_level(STILL)
-    if eal.does_asset_exist(OWN + "/" + SEQ):
-        eal.delete_asset(OWN + "/" + SEQ)
-    seq = tools.create_asset(SEQ, OWN, unreal.LevelSequence, unreal.LevelSequenceFactoryNew())
-    seq.set_display_rate(unreal.FrameRate(60, 1))
-    seq.set_playback_start(0)
-    seq.set_playback_end(1)
-    cam = next(a for a in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors() if isinstance(a, unreal.CineCameraActor))
-    b = seq.add_spawnable_from_instance(cam)
-    cut = seq.add_track(unreal.MovieSceneCameraCutTrack).add_section()
-    cut.set_range(-600, 1)
-    cut.set_camera_binding_id(unreal.MovieSceneSequenceExtensions.get_portable_binding_id(seq, seq, b))
-    eal.save_loaded_asset(seq)
-    sub = unreal.get_editor_subsystem(unreal.MoviePipelineQueueSubsystem)
-    q = sub.get_queue()
-    for j in list(q.get_jobs()):
-        q.delete_job(j)
-    job = q.allocate_new_job(unreal.MoviePipelineExecutorJob)
-    setp(job, map=unreal.SoftObjectPath(STILL + ".JelliesStill"), sequence=unreal.SoftObjectPath("%s/%s.%s" % (OWN, SEQ, SEQ)), job_name="jellies")
-    cfg = job.get_configuration()
-    setp(cfg.find_or_add_setting_by_class(unreal.MoviePipelineOutputSetting), output_directory=unreal.DirectoryPath(out_dir),
-         output_resolution=unreal.IntPoint(width, height), file_name_format="{frame_number}", use_custom_frame_rate=True,
-         output_frame_rate=unreal.FrameRate(60, 1), use_custom_playback_range=True, custom_start_frame=0, custom_end_frame=1)
-    cfg.find_or_add_setting_by_class(unreal.MoviePipelineDeferredPassBase)
-    cfg.find_or_add_setting_by_class(unreal.MoviePipelineImageSequenceOutput_PNG)
-    setp(cfg.find_or_add_setting_by_class(unreal.MoviePipelineAntiAliasingSetting), spatial_sample_count=1, temporal_sample_count=1,
-         override_anti_aliasing=False, engine_warm_up_count=warmup, render_warm_up_count=warmup, use_camera_cut_for_warm_up=False)
-    cv = cfg.find_or_add_setting_by_class(unreal.MoviePipelineConsoleVariableSetting)
-    for k, v in {**QUALITY["laptop"], **OVER, **(cvars or {})}.items():
-        cv.add_or_update_console_variable(k, float(v))
-
-    def finished(executor, success):
-        with open(os.path.join(out_dir, "done.txt"), "w") as f:
-            f.write("ok" if success else "failed")
-        log("RENDER_DONE", success)
-
-    ex = unreal.MoviePipelinePIEExecutor()
-    ex.on_executor_finished_delegate.add_callable_unique(finished)
-    unreal._aq_jellies = (ex, finished)                          # alive past this script
-    sub.render_queue_with_executor_instance(ex)
-    log("RENDER_STARTED")
+def still(out_dir, width=1920, height=1080, percent=100, warmup=16, clean=True, **more):
+    """clean False: with the service's own settings, as the live picture is drawn."""
+    T.still(out_dir, width, height, percent=percent, warmup=warmup, cvars={**(CLEAN if clean else {}), **more.pop("cvars", {})}, **more)

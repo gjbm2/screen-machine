@@ -1,11 +1,12 @@
-"""Do the jellies' shaders place and light an animal as the drawn prototype does? The HLSL in aquarium/unreal/Shaders/jellies_*.hlsl itself is
-compiled here as C++, given one row of points made from the prototype's world (glow.py), and compared with glow.py's own surface; a picture is drawn
-from the same text; and every shader goes through Microsoft's HLSL compiler in the shape the engine gives a Custom node. No Unreal, no graphics card.
+"""What do the jellies' shaders draw? The HLSL in aquarium/unreal/Shaders/jellies_*.hlsl itself is compiled here as C++, given rows of points as
+the engine gets them, and drawn through a true pane at the room's scale; and every shader goes through Microsoft's HLSL compiler in the shape the
+engine gives a Custom node. No Unreal, no graphics card.
 
-    python -m aquarium.tools.jellies_shader_check [move] [compile] [picture] [--out FILE.png] [--size 1280x960] [--at SECONDS] [--scene one|tank|service]
-                                                  [--species 0|1] [--mesh FILE.glb] [--zoom 1] [--tint R,G,B]
-    JELLIES_SHADERS=<folder>      # drafts there instead of aquarium/unreal/Shaders
-    JELLIES_PROTO=<folder>        # another copy of glow.py, bell.py, world.py, film.py
+    python -m aquarium.tools.jellies_shader_check [move] [compile] [picture] [--out FILE.png] [--size 1920x1080] [--moment FILE.npz | --world SECONDS]
+                [--screen south-screen] [--page-eye] [--near ANIMAL [--share 0.6]] [--level 0] [--tint R,G,B] [--set Thread=.003,.8,.4,.5 ...]
+
+A moment is a frame saved from the live page (points, places and its lamp's colour); --world takes the scene's own world after so many seconds.
+--page-eye looks from where the page's eye stands, to lay beside its picture of the same moment; --near fills the picture with one animal.
 """
 from __future__ import annotations
 
@@ -18,21 +19,22 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 import numpy as np
 
-from aquarium.tools.common import AQ, REPO, assets, win, workspace
+from aquarium.tools import jellies_export as ex
+from aquarium.tools.common import AQ, win, workspace
 
-SHADERS = Path(os.environ.get("JELLIES_SHADERS", AQ / "unreal" / "Shaders"))
-PROTO = Path(os.environ.get("JELLIES_PROTO", REPO / "research_notes" / "Aquarium views" / "prototypes" / "jelly-glow"))
-W, ROWS = 576, 80
-TAU = 2 * math.pi
+SHADERS = Path(os.environ.get("JELLIES_SHADERS", AQ / "unreal" / "Shaders"))     # drafts elsewhere
+KEPT = Path.home() / ".local" / "share" / "screen-machine-jellies" / "page"
+W, ROWS = 1232, 80
+CM = 13.0                                       # one of the page's lengths: an animal of size 1 is a bell of this radius
 
 SHIM = r"""
 #include <cmath>
 #include <cstring>
-#include <vector>
 #include <algorithm>
 struct int3 { int x, y, z; int3(int a, int b, int c) : x(a), y(b), z(c) {} };
 struct float2 { union { struct { float x, y; }; struct { float r, g; }; }; float2() = default; float2(float a, float b) : x(a), y(b) {} };
@@ -72,43 +74,26 @@ static inline float clamp(float a, float lo, float hi) { return a < lo ? lo : a 
 static inline float lerp(float a, float b, float t) { return a + (b - a) * t; }
 static inline float3 lerp(float3 a, float3 b, float t) { return a + (b - a) * t; }
 static inline float smoothstep(float a, float b, float x) { float t = sat1((x - a) / (b - a)); return t * t * (3 - 2 * t); }
-// how much a value changes from one pixel to the next: the shader is run at both neighbours first, and what it asked about is remembered
-static float Seen[3][16]; static int Asked = 0, Pass = 2;
-static inline float fwidth(float a) { int i = Asked++; Seen[Pass][i] = a; return Pass < 2 ? 0.01f : fabsf(Seen[0][i] - a) + fabsf(Seen[1][i] - a); }
+// how much a value changes from one pixel to the next: the light asks it of UV0.x and then UV0.y and of nothing else, so the driver looks at both neighbours beforehand
+static float Seen[2][2]; static int Asked = 0;
+static inline float fwidth(float a) { int i = Asked++; return fabsf(Seen[0][i] - a) + fabsf(Seen[1][i] - a); }
 struct SamplerState {};
-struct Level { int w, h; std::vector<float> v; };
-struct Texture2D {
-	const float *p; int w, h; std::vector<Level> small;
-	float4 Load(int3 i) const { const float *q = p + 4 * ((size_t)i.y * w + i.x); return float4(q[0], q[1], q[2], q[3]); }
-	void halve() { small.push_back({w, h, std::vector<float>(p, p + 4 * w * h)});
-		while (small.back().w > 1 && small.back().h > 1) { const Level &a = small.back(); Level b{a.w / 2, a.h / 2, {}}; b.v.resize(4 * b.w * b.h);
-			for (int y = 0; y < b.h; y++) for (int x = 0; x < b.w; x++) for (int c = 0; c < 4; c++) { float s = 0;
-				for (int k = 0; k < 4; k++) s += a.v[4 * ((2 * y + k / 2) * a.w + 2 * x + k % 2) + c]; b.v[4 * (y * b.w + x) + c] = s / 4; }
-			small.push_back(b); } }
-	float4 one(int l, float u, float v) const { l = min(l, (int)small.size() - 1); const Level &a = small[l]; float x = frac1(u) * a.w - 0.5f, y = sat1(v) * a.h - 0.5f;
-		int x0 = (int)floorf(x), y0 = (int)floorf(y); float fx = x - x0, fy = y - y0; float o[4] = {0, 0, 0, 0};
-		for (int k = 0; k < 4; k++) { int xx = (x0 + k % 2 + a.w) % a.w, yy = min(max(y0 + k / 2, 0), a.h - 1); float g = (k % 2 ? fx : 1 - fx) * (k / 2 ? fy : 1 - fy);
-			for (int c = 0; c < 4; c++) o[c] += g * a.v[4 * (yy * a.w + xx) + c]; } return float4(o[0], o[1], o[2], o[3]); }
-};
-// as a card reads a texture: the sharper direction sets how fine, and several readings are taken along the other
-static float4 Texture2DSample(const Texture2D &t, SamplerState, float2 uv) {
-	float a[2]; int i = Asked; fwidth(uv.x); fwidth(uv.y); if (Pass < 2 || t.small.empty()) return float4(0, 0, 0, 0);
-	float d[2][2]; for (int k = 0; k < 2; k++) { d[k][0] = Seen[k][i] - uv.x; d[k][0] -= floorf(d[k][0] + 0.5f); d[k][1] = Seen[k][i + 1] - uv.y; a[k] = hypotf(d[k][0] * t.w, d[k][1] * t.h); }
-	int big = a[1] > a[0]; float lo = max(max(a[0], a[1]) / 8, max(min(a[0], a[1]), 1e-3f)); int n = min(8, (int)ceilf(max(a[big] / lo, 1.0f))); float l = max(log2f(lo), 0.0f); int l0 = (int)l;
-	float4 s(0, 0, 0, 0); for (int k = 0; k < n; k++) { float o = (k + 0.5f) / n - 0.5f, u = uv.x + o * d[big][0], v = uv.y + o * d[big][1];
-		s = s + t.one(l0, u, v) * ((1 - (l - l0)) / n) + t.one(l0 + 1, u, v) * ((l - l0) / n); } return s; }
+struct Texture2D { const float *p; int w; float4 Load(int3 i) const { const float *q = p + 4 * ((size_t)i.y * w + i.x); return float4(q[0], q[1], q[2], q[3]); } };
 #define out
 """
 
 TEX = lambda n: f"Texture2D {n}, SamplerState {n}Sampler"      # noqa: E731
-PLACE = f"float3 LP, float3 WP, float3 Eye, float Px, float2 UV0, float2 UV1, float4 VC, float Row, float Old, {TEX('Points')}, float4 Form, float4 Strand, float4 Rim, float4 Arm, float Far"
-LIGHT = (f"float3 WP, float3 Eye, float3 N, float4 Tell, float2 UV0, float2 UV1, {TEX('DrawTex')}, float4 Tint, float Body, float Glow, float Green, "
-         "float4 Form, float4 Strand, float4 Rim, float4 Power, float4 Power2, float4 Hue, float4 Draw, float4 Own")
-# the Custom nodes, as aq_jellies.py wires them: files, inputs, outputs, and which programs they run in
+V4 = lambda *n: ", ".join(f"float4 {x}" for x in n)             # noqa: E731
+VECTORS = ("Gel", "Fold", "Thread", "Arm", "Rim", "Power", "Lamp", "Depth")
+# the Custom nodes, as aq_jellies.py is to wire them: files, inputs, outputs, and which programs they run in
 NODES = {
-    "jellies_place": (("jellies_move", "jellies_place"), PLACE, "float3 Nrm, float4 Tell", "vs ps"),
-    "jellies_light": (("jellies_light",), LIGHT, "", "ps"),
-    "jellies_speck_move": (("jellies_speck_move",), f"float3 WP, float3 Eye, float Px, float2 UV0, float2 UV1, float Old, {TEX('Points')}, float3 Right, float3 Up, float Far", "float2 Tell", "vs ps"),
+    "jellies_place": (("jellies_noise", "jellies_move", "jellies_place"),
+                      f"float3 LP, float3 WP, float3 Eye, float Px, float2 UV0, float2 UV1, float Row, float Old, {TEX('Points')}, " + V4("Gel", "Fold", "Thread", "Arm", "Rim", "Lamp", "Depth"),
+                      "float3 Nrm, float4 Tell, float3 Mid", "vs ps"),
+    "jellies_light": (("jellies_noise", "jellies_light"),
+                      "float3 WP, float3 Eye, float3 N, float4 Tell, float3 Mid, float2 UV0, float2 UV1, float Front, float4 Tint, float Body, float Glow, " + V4("Gel", "Fold", "Arm", "Rim", "Power", "Depth"), "", "ps"),
+    "jellies_speck_move": (("jellies_speck_move",), f"float3 WP, float3 Eye, float Px, float2 UV0, float2 UV1, float Old, {TEX('Points')}, float3 Right, float3 Up, float Far, float Focus, float Time",
+                           "float2 Tell", "vs ps"),
     "jellies_speck_light": (("jellies_speck_light",), "float2 UV0, float2 Tell, float4 Tint, float Specks, float Glow, float Bright", "", "ps"),
     "jellies_water": (("jellies_water",), "float3 WP, float4 Tint, float Water", "", "ps"),
     "jellies_grade": (("jellies_grade",), "float4 Scene, float2 Pixel, float Grain", "", "ps"),
@@ -119,75 +104,68 @@ def text(*names):
     return "\n".join((SHADERS / f"{n}.hlsl").read_text() for n in names)
 
 
-def looks():
-    """MOON, CRYSTAL and SPECKS out of aq_jellies.py without importing it: it needs the engine."""
-    src = (Path(os.environ["JELLIES_PYTHON"]) if "JELLIES_PYTHON" in os.environ else AQ / "unreal" / "Python" / "aq_jellies.py").read_text()
-    scope: dict = {}
-    exec(re.search(r"^# -+ the look.*?(?=^# -+ )", src, re.S | re.M).group(0), scope)
-    return scope
-
-
 def library(folder: Path):
-    def fn(name, ret="float3"):
+    def fn(name):
         files, ins, outs, _ = NODES[name]
         sig = ", ".join([ins] + ["inout_ " + o.strip() for o in outs.split(",") if o.strip()])
         sig = re.sub(r"inout_ (\w+) (\w+)", r"\1 &\2", sig).replace("Texture2D ", "const Texture2D &")
-        return f"static {ret} {name}({sig}) {{\n{text(*files)}\n}}\n"
-    move = text("jellies_move")
-    body = SHIM + fn("jellies_place").replace(move, "") + "".join(fn(n) for n in NODES if n != "jellies_place")
-    # `out` marks what a method writes: a reference here. The methods move out of the function, as C++ has no Texture2D by value
-    move = re.sub(r"\bout (float\d?) (\w+)", r"\1 &\2", move).replace("Texture2D T", "const Texture2D &T")
-    body = body.replace("static float3 jellies_place(", move + "\nstatic float3 jellies_place(", 1)
+        return f"static float3 {name}({sig}) {{\n{text(files[-1])}\n}}\n"
+    # `out` marks what a method writes: a reference here
+    shared = re.sub(r"\bout (float\d?) (\w+)", r"\1 &\2", text("jellies_noise", "jellies_move")).replace("Texture2D T", "const Texture2D &T")
     drive = r"""
-struct Look { float4 Form, Strand, Rim, Arm, Power, Power2, Hue, Draw, Own; };
-struct View { float3 Eye; float Px; int w, h; float f, cx, cy, Far; float4 Tint; float Body, Glow, Green, Specks, Bright; };
-extern "C" float die(float row, float n) { JELLY j; j.seed = row; return j.die(n); }
-extern "C" void place(int n, const float *uv0, const float *uv1, const float *vc, const float *home, float row, float old, const float *points, const Look *k, const View *e, float *at, float *nrm, float *tell) {
-	Texture2D P{points, 576, 160, {}}; SamplerState S; float3 h(home[0], home[1], home[2]);
-	for (int i = 0; i < n; i++) { float3 lp(0.3f * (i % 7), 0.1f * (i % 5), 1.0f), N; float4 T;
-		float3 o = jellies_place(lp, h + lp, e->Eye, e->Px, float2(uv0[2*i], uv0[2*i+1]), float2(uv1[2*i], uv1[2*i+1]), float4(vc[2*i], vc[2*i+1], 0, 1), row, old, P, S, k->Form, k->Strand, k->Rim, k->Arm, e->Far, N, T) + lp + h;
-		memcpy(at + 3 * i, &o, 12); memcpy(nrm + 3 * i, &N, 12); memcpy(tell + 4 * i, &T, 16); }
+struct Look { float4 Gel, Fold, Thread, Arm, Rim, Power, Lamp, Depth; };
+struct View { float3 Eye; float Px; int w, h; float f, cx, cy, Focus; float4 Tint; float Bright, Time; };
+extern "C" void place(int n, const float *uv0, const float *uv1, const float *home, float row, float old, const float *points, const Look *k, const View *e, float *at, float *nrm, float *tell, float *mid) {
+	Texture2D P{points, 1232}; SamplerState S; float3 h(home[0], home[1], home[2]);
+	for (int i = 0; i < n; i++) { float3 lp(0.3f * (i % 7), 0.1f * (i % 5), 1.0f), N, M; float4 T;
+		float3 o = jellies_place(lp, h + lp, e->Eye, e->Px, float2(uv0[2*i], uv0[2*i+1]), float2(uv1[2*i], uv1[2*i+1]), row, old, P, S, k->Gel, k->Fold, k->Thread, k->Arm, k->Rim, k->Lamp, k->Depth, N, T, M) + lp + h;
+		memcpy(at + 3 * i, &o, 12); memcpy(nrm + 3 * i, &N, 12); memcpy(tell + 4 * i, &T, 16); memcpy(mid + 3 * i, &M, 12); }
 }
-extern "C" void specks(int n, const float *uv0, const float *uv1, const float *points, const View *e, float *at, float *tell) {
-	Texture2D P{points, 576, 160, {}}; SamplerState S;
-	for (int i = 0; i < n; i++) { float2 T; float3 o = jellies_speck_move(float3(0, 0, 0), e->Eye, e->Px, float2(uv0[2*i], uv0[2*i+1]), float2(uv1[2*i], uv1[2*i+1]), 0, P, S, float3(0, 1, 0), float3(0, 0, 1), e->Far, T);
+extern "C" void specks(int n, const float *uv0, const float *uv1, const float *points, const Look *k, const View *e, float *at, float *tell) {
+	Texture2D P{points, 1232}; SamplerState S;
+	for (int i = 0; i < n; i++) { float2 T; float3 o = jellies_speck_move(float3(0, 0, 0), e->Eye, e->Px, float2(uv0[2*i], uv0[2*i+1]), float2(uv1[2*i], uv1[2*i+1]), 0, P, S, float3(0, 1, 0), float3(0, 0, 1), k->Depth.x, e->Focus, e->Time, T);
 		memcpy(at + 3 * i, &o, 12); tell[2 * i] = T.x; tell[2 * i + 1] = T.y; }
 }
-// Triangles, added to what is there. V: position 3, normal 3, tell 4, uv0 2, uv1 2 = 14 floats a corner. what 0: an animal, 1: specks.
-extern "C" long draw(int what, int nt, const int *tri, const float *V, const Look *k, const View *e, const float *drawing, int dw, int dh, float *img) {
-	Texture2D D{drawing, dw, dh, {}}; if (drawing) D.halve(); SamplerState S; long painted = 0;
+// Triangles, added to what is there. V: position 3, normal 3, tell 4, uv0 2, uv1 2, mid 3 = 17 floats a corner. what 0: an animal, 1: specks.
+// back: of what is drawn of the bell's two sheets, how much has a normal that disagrees with which side is seen (by area).
+extern "C" long draw(int what, int nt, const int *tri, const float *V, const Look *k, const View *e, float *img, long *back) {
+	long painted = 0;
 	for (int t = 0; t < nt; t++) { const float *q[3]; float sx[3], sy[3], iz[3]; bool ok = true;
-		for (int c = 0; c < 3; c++) { q[c] = V + 14 * tri[3 * t + c]; float d = q[c][0] - e->Eye.x; if (!(d > 4)) { ok = false; break; } iz[c] = 1 / d; sx[c] = e->cx + (q[c][1] - e->Eye.y) * e->f / d; sy[c] = e->cy - (q[c][2] - e->Eye.z) * e->f / d; }
+		for (int c = 0; c < 3; c++) { q[c] = V + 17 * tri[3 * t + c]; float d = q[c][0] - e->Eye.x; if (!(d > 4)) { ok = false; break; } iz[c] = 1 / d; sx[c] = e->cx + (q[c][1] - e->Eye.y) * e->f / d; sy[c] = e->cy - (q[c][2] - e->Eye.z) * e->f / d; }
 		if (!ok) continue;
 		double A = (double)(sx[1] - sx[0]) * (sy[2] - sy[0]) - (double)(sx[2] - sx[0]) * (sy[1] - sy[0]); if (fabs(A) < 1e-9) continue;
+		float front = A < 0 ? 1.0f : -1.0f;                                   // anticlockwise on the screen, as the files have their fronts
 		int x0 = max(0, (int)ceilf(std::min({sx[0], sx[1], sx[2]}) - 0.5f)), x1 = min(e->w - 1, (int)floorf(std::max({sx[0], sx[1], sx[2]}) - 0.5f));
 		int y0 = max(0, (int)ceilf(std::min({sy[0], sy[1], sy[2]}) - 0.5f)), y1 = min(e->h - 1, (int)floorf(std::max({sy[0], sy[1], sy[2]}) - 0.5f));
 		for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) { double px = x + 0.5, py = y + 0.5; double w[3];
 			for (int c = 0; c < 3; c++) { int a = (c + 1) % 3, b = (c + 2) % 3; w[c] = ((sx[a] - px) * (sy[b] - py) - (sx[b] - px) * (sy[a] - py)) / A; }
 			bool in = true; for (int c = 0; c < 3; c++) { int a = (c + 1) % 3, b = (c + 2) % 3; if (w[c] < 0 || (w[c] == 0 && !((A > 0) == (sy[b] < sy[a] || (sy[a] == sy[b] && sx[b] > sx[a]))))) in = false; } if (!in) continue;
-			float3 out_; Seen[0][0] = 0;
-			for (Pass = 0; Pass < 3; Pass++) { double X = px + (Pass == 0), Y = py + (Pass == 1); float v[14]; double u[3], s = 0;
+			float v[17];
+			for (int pass = 0; pass < 3; pass++) { double X = px + (pass == 0), Y = py + (pass == 1), u[3], s = 0;
 				for (int c = 0; c < 3; c++) { int a = (c + 1) % 3, b = (c + 2) % 3; u[c] = ((sx[a] - X) * (sy[b] - Y) - (sx[b] - X) * (sy[a] - Y)) / A * iz[c]; s += u[c]; }
-				for (int i = 0; i < 14; i++) v[i] = (float)((u[0] * q[0][i] + u[1] * q[1][i] + u[2] * q[2][i]) / s);
-				Asked = 0; float3 P(v[0], v[1], v[2]); float2 a(v[10], v[11]), b(v[12], v[13]);
-				if (what == 0) out_ = jellies_light(P, e->Eye, float3(v[3], v[4], v[5]), float4(v[6], v[7], v[8], v[9]), a, b, D, S, e->Tint, e->Body, e->Glow, e->Green, k->Form, k->Strand, k->Rim, k->Power, k->Power2, k->Hue, k->Draw, k->Own);
-				else { out_ = jellies_speck_light(a, float2(v[6], v[7]), e->Tint, e->Specks, e->Glow, e->Bright); if (Pass == 0) Pass = 2; } }
-			Pass = 2; float *p = img + 3 * ((size_t)y * e->w + x); p[0] += out_.x; p[1] += out_.y; p[2] += out_.z; painted++; } }
+				for (int i = pass < 2 ? 10 : 0; i < (pass < 2 ? 12 : 17); i++) v[i] = (float)((u[0] * q[0][i] + u[1] * q[1][i] + u[2] * q[2][i]) / s);
+				if (pass < 2) { Seen[pass][0] = v[10]; Seen[pass][1] = v[11]; } }
+			Asked = 0; float3 P(v[0], v[1], v[2]), N(v[3], v[4], v[5]), o; float2 a(v[10], v[11]), b(v[12], v[13]);
+			if (what == 0) { o = jellies_light(P, e->Eye, N, float4(v[6], v[7], v[8], v[9]), float3(v[14], v[15], v[16]), a, b, front, e->Tint, 1, 1, k->Gel, k->Fold, k->Arm, k->Rim, k->Power, k->Depth);
+				if (b.x < 1.5f) { back[0]++; back[1] += dot(N, e->Eye - P) * front < 0; } }
+			else o = jellies_speck_light(a, float2(v[6], v[7]), e->Tint, 1, 1, e->Bright);
+			float *p = img + 3 * ((size_t)y * e->w + x); p[0] += o.x; p[1] += o.y; p[2] += o.z; painted++; } }
 	return painted;
 }
-extern "C" void water(const View *e, float wall, float amount, float *img) { for (int y = 0; y < e->h; y++) for (int x = 0; x < e->w; x++) { float d = wall - e->Eye.x;
-	float3 c = jellies_water(float3(wall, e->Eye.y + (x + 0.5f - e->cx) * d / e->f, e->Eye.z - (y + 0.5f - e->cy) * d / e->f), e->Tint, amount); float *p = img + 3 * ((size_t)y * e->w + x); p[0] += c.x; p[1] += c.y; p[2] += c.z; } }
+extern "C" void water(const View *e, float wall, float *img) { for (int y = 0; y < e->h; y++) for (int x = 0; x < e->w; x++) { float d = wall - e->Eye.x;
+	float3 c = jellies_water(float3(wall, e->Eye.y + (x + 0.5f - e->cx) * d / e->f, e->Eye.z - (y + 0.5f - e->cy) * d / e->f), e->Tint, 1); float *p = img + 3 * ((size_t)y * e->w + x); p[0] += c.x; p[1] += c.y; p[2] += c.z; } }
 extern "C" void grade(int w, int h, float grain, float *img) { for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { float *p = img + 3 * ((size_t)y * w + x);
 	float3 c = jellies_grade(float4(p[0], p[1], p[2], 1), float2(x + 0.5f, y + 0.5f), grain); p[0] = c.x; p[1] = c.y; p[2] = c.z; } }
 """
-    so = folder / f"jellies-{hashlib.sha1((body + drive).encode()).hexdigest()[:12]}.so"        # compiled again only when a shader has changed
+    body = SHIM + shared + "".join(fn(n) for n in NODES) + drive
+    so = folder / f"jellies-{hashlib.sha1(body.encode()).hexdigest()[:12]}.so"        # compiled again only when a shader has changed
     if not so.exists():
         src = so.with_suffix(".cpp")
-        src.write_text(body + drive)
+        src.write_text(body)
         subprocess.run(["g++", "-O2", "-march=native", "-fsingle-precision-constant", "-fpermissive", "-shared", "-fPIC", "-w", str(src), "-o", str(so) + ".part"], check=True)
         os.replace(str(so) + ".part", so)
     lib = ctypes.CDLL(str(so))
-    lib.die.restype, lib.die.argtypes, lib.draw.restype = ctypes.c_float, [ctypes.c_float] * 2, ctypes.c_long
+    lib.draw.restype = ctypes.c_long
     return lib
 
 
@@ -196,213 +174,122 @@ ptr = lambda q: q.ctypes.data_as(ctypes.c_void_p)                               
 UE = lambda q: np.stack([-q[..., 2], q[..., 0], q[..., 1]], -1) * 100.0                 # noqa: E731  metres, y up -> Unreal's centimetres
 
 
-# ---------------------------------------------------------------- the points: rows 0-79 as the texture has them, and where each animal is
+# ---------------------------------------------------------------- the points, as the texture has them, and where each animal is (cm)
 
-def proto():
-    """glow.py's module, from its own folder."""
-    if str(PROTO) not in sys.path:
-        sys.path.insert(0, str(PROTO))
-    import glow
-    return glow
-
-
-def resample(X, chains, n, m):
-    """Chains of n points as chains of m: older copies of the prototype have more to a strand than the contract."""
-    k = np.linspace(0, n - 1, m)
-    a = np.minimum(k.astype(int), n - 2)
-    X = X.reshape(chains, n, 3)
-    return (X[:, a] + (k - a)[None, :, None] * (X[:, a + 1] - X[:, a])).reshape(-1, 3)
-
-
-def row_of(glow, w, i):
-    """One animal of the prototype's world as a row."""
-    from bell import ARM, ARM_N, M, N, TENT, TENT_N
-    row = np.zeros((W, 4), np.float32)
-    rad, sh = 0.5 * w.D[i], glow.relax(w.shape[i:i + 1][0])
-    a = TAU * np.arange(M) / M
-    e = np.cos(a)[:, None] * w.R[i, 0] + np.sin(a)[:, None] * w.R[i, 2]
-    row[:176, :3] = UE(rad * (sh[:, :, :1] * e[:, None] + sh[:, :, 1:] * w.R[i, 1])).reshape(-1, 3)
-    X = w.X[i].T.astype(float) - w.pos[i]
-    row[176:512, :3] = UE(resample(X[:TENT * TENT_N], TENT, TENT_N, 14))
-    row[512:, :3] = UE(resample(X[TENT * TENT_N:TENT * TENT_N + ARM * ARM_N], ARM, ARM_N, 16))
-    assert N == 10
-    row[0, 3] = rad * 100
-    row[1:4, 3] = UE(w.R[i, 1])
-    row[4, 3], row[5, 3] = 100, 100 * np.clip(1 - sh[:, -1, 0] / 0.92, 0, 0.6).mean()
-    row[6, 3] = 0.5 * w.phase[i] / w.rate[i] % (20 * TAU)
-    return row
+def from_moment(file, mid):
+    """A frame of the live page behind the window whose middle is `mid` (cm). The page: x right, y away with the glass at 9.9, z up, in radii of a size-1 bell."""
+    d = np.load(file)
+    turn = lambda q: np.stack([q[..., 1], q[..., 0], q[..., 2]], -1)                     # noqa: E731
+    size, n = d["size"].astype(float), len(d["size"])
+    points = np.zeros((2 * ROWS, W, 4), np.float32)
+    points[:n, :, :3] = turn((d["pt"][:, :W, :3] - d["c"][:, None]) * size[:, None, None] * CM)
+    points[:n, 0, 3] = size * CM
+    points[:n, 1:4, 3] = turn(d["ax"]) * 100
+    points[:n, 4, 3] = 100
+    points[:n, 5, 3] = 100 * np.clip((0.86 - d["open"]) / 0.28, 0, 1)
+    points[:n, 6, 3] = 100 * ((np.arange(n) * 0.61803399 + 0.13) % 1)
+    sp = d["sp"][:2 * W]
+    points[64:66].reshape(-1, 4)[:len(sp)] = np.c_[turn((sp[:, :3] - [0, 9.9, 0]) * CM) + mid, np.full(len(sp), 100)]
+    points[ROWS:] = points[:ROWS]
+    return points, turn(d["c"] * size[:, None] - [0, 9.9, 0]) * CM + mid, d["lamp"].tolist(), float(d["t"])
 
 
-def from_proto(name, seconds, size):
-    glow = proto()
-    w, cam = glow.scene(name, *size)
-    p0, c0 = w.pos.copy(), cam.copy()
-    for _ in range(300):
-        w.step()
-        w.pos[:] = p0 + (w.pos - p0) * 0.9
+def from_world(seconds, panes, seed=1):
+    """The scene's own world after so many seconds, read back from the message it sends."""
+    from aquarium.service import panes as pn
+    from aquarium.service import protocol as pr
+    from aquarium.service import shapes
+    from aquarium.service.world.jellies import World
+    w = World(None, seed, pn.as_views(panes))
     for _ in range(int(seconds * 60)):
         w.step()
-        if name == "one":
-            cam[:2] += (w.pos[0, :2] + (0.0, -0.05) - cam[:2]) * 0.008
-    points = np.zeros((2 * ROWS, W, 4), np.float32)
-    for i in range(w.A):
-        points[i] = row_of(glow, w, i)
-    r = np.random.default_rng(3)
-    n = 2600 if name == "one" else 5200
-    half = np.array([.75 * size[0] / size[1], .75, .6]) * (0.5 if name == "one" else 0.8)
-    mid = np.array([c0[0], c0[1], -0.15 if name == "one" else -0.3])
-    points[64:80].reshape(-1, 4)[:n] = np.c_[UE(mid + r.uniform(-1, 1, (n, 3)) * half), 100 * r.uniform(0.4, 1, n)]
+    points, homes = np.zeros((2 * ROWS, W, 4), np.float32), {}
+    for h, body in shapes.split(w.message(0, 0.0)):
+        if h.type == pr.STATE:
+            for _, first, rec in pr.unpack_state(h, body)[1]:
+                for i, r in enumerate(rec):
+                    homes[first + i] = r["p"].astype(float)
+        elif h.type == shapes.SHAPE:
+            for row, _, _, a in shapes.unpack_shapes(h, body):
+                points[row, :a.shape[0]] = a
     points[ROWS:] = points[:ROWS]
-    return glow, w, points, UE(w.pos), [0] * w.A, UE(cam[:3]), float(cam[3])
+    return points, np.array([homes[i] for i in range(len(homes))]), None, seconds
 
 
-def from_service(seconds, size, screen=None):
-    """The scene as the service sends it (aquarium.service.world.jellies), seen through one of the windows of views.py."""
-    from aquarium.tools import jellies_still as js
-    points, homes, species, eye, f, centre = js.frame(seconds, size, screen)
-    return None, None, points, homes, species, eye, f, centre
+def look(change=()):
+    k = dict(ex.LOOK)
+    for c in change:
+        name, v = c.split("=")
+        k[name] = tuple(float(x) for x in v.split(","))
+        assert len(k[name]) == 4 and name in VECTORS, c
+    return f32(np.concatenate([k[n] for n in VECTORS]))
 
 
-# ---------------------------------------------------------------- a mesh as the contract has it, for when there is no other
-
-def mesh(species=0, nu=26, nphi=128, strands=300, along=21, arm=(97, 13)):
-    uv0, uv1, vc, tri = [], [], [], []
-    own = np.random.default_rng(5)
-    count = 0
-
-    def grid(a, b, part, value, swap=False):
-        nonlocal count
-        i, j = np.meshgrid(np.linspace(0, 1, a), np.linspace(0, 1, b), indexing="ij")
-        uv0.append(np.stack([j, i] if swap else [i, j], -1).reshape(-1, 2))
-        uv1.append(np.tile([part, value], (a * b, 1)))
-        vc.append(np.tile([own.uniform(), 0.125], (a * b, 1)))
-        q = (np.arange(a - 1)[:, None] * b + np.arange(b - 1)).ravel() + count
-        tri.append(np.concatenate([np.stack([q, q + 1, q + b], -1), np.stack([q + 1, q + b + 1, q + b], -1)]))
-        count += a * b
-    grid(nu + 1, nphi + 1, 0, 0)
-    grid(nu + 1, nphi + 1, 1, 0)
-    grid(nphi + 1, 2, 4, 0, True)
-    n = strands if species == 0 else 24 * 3
-    for k in range(n):
-        grid(along if species == 0 else 40, 2, 2, ((k + 0.4 * math.sin(k * 2.4)) / n) % 1)
-    if species == 0:
-        for a in range(4):
-            grid(*arm, 3, a)
-    else:
-        grid(14, nphi + 1, 5, 0)
-    return f32(np.concatenate(uv0)), f32(np.concatenate(uv1)), f32(np.concatenate(vc)), np.concatenate(tri).astype(np.int32)
-
-
-def from_glb(path, name):
-    """The same three out of the meshes that the Unreal project imports (level of detail 0)."""
-    import json
-    import struct
-    b = Path(path).read_bytes()
-    n = struct.unpack_from("<I", b, 12)[0]
-    g, data = json.loads(b[20:20 + n]), b[20 + n + 8:]
-    node = next((m for m in g["meshes"] if m.get("name") == name), g["meshes"][0])
-
-    def read(i):
-        a = g["accessors"][i]
-        v = g["bufferViews"][a["bufferView"]]
-        t = {5126: np.float32, 5125: np.uint32, 5123: np.uint16, 5121: np.uint8}[a["componentType"]]
-        c = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}[a["type"]]
-        return np.frombuffer(data, t, a["count"] * c, v.get("byteOffset", 0) + a.get("byteOffset", 0)).reshape(-1, c)
-    p = node["primitives"][0]
-    return f32(read(p["attributes"]["TEXCOORD_0"])), f32(read(p["attributes"]["TEXCOORD_1"])), f32(read(p["attributes"]["COLOR_0"])[:, :2] / 255), read(p["indices"]).reshape(-1, 3).astype(np.int32)
-
-
-def look_struct(k):
-    return f32(np.concatenate([k[n] for n in ("Form", "Strand", "Rim", "Arm", "Power", "Power2", "Hue", "Draw", "Own")]))
-
-
-def view_struct(L, eye, f, size, centre=None, tint=None):
-    v = np.zeros(17, np.float32)
-    c = centre or (size[0] / 2, size[1] / 2)
+def view(eye, f, size, centre, tint=None, t=0.0):
+    v = np.zeros(16, np.float32)
     v[:4] = *eye, 0.5 / f
     v[4:6] = np.array(size, np.int32).view(np.float32)
-    v[6:10] = f, *c, L["FAR"]
-    v[10:14] = *(tint or L["TINT"])[:3], 0
-    return np.append(v[:14], f32([1, 1, 1, 1, L["SPECK"]]))
+    v[6:10] = f, *centre, ex.SCENE["Focus"]
+    v[10:14] = *(tint or ex.SCENE["Tint"])[:3], 0
+    v[14:16] = ex.SCENE["Speck"], t
+    return v
+
+
+def place(lib, uv0, uv1, home, row, points, K, E, old=0):
+    at, nrm, tell, mid = (np.zeros((len(uv0), c), np.float32) for c in (3, 3, 4, 3))
+    lib.place(len(uv0), ptr(f32(uv0)), ptr(f32(uv1)), ptr(f32(home)), ctypes.c_float(row), ctypes.c_float(old), ptr(points), ptr(K), ptr(E), ptr(at), ptr(nrm), ptr(tell), ptr(mid))
+    assert np.isfinite(at).all() and np.isfinite(nrm).all() and np.isfinite(tell).all()
+    return at, nrm, tell
 
 
 # ---------------------------------------------------------------- the checks
 
-def move(folder) -> bool:
-    """The vertex text against glow.py's own surface(), arms and strands: distances as a share of the bell's radius, and the skin's tilt."""
-    glow, w, points, homes, _, eye, f = from_proto("one", 0, (1280, 960))
-    lib, L = library(folder), looks()
-    k = dict(L["MOON"], Form=(0.30, 0.012, 1.0, 1.0), Strand=(0.005, 1.0, 1.0, 0.15))
-    K, E = look_struct(k), view_struct(L, eye, f, (1280, 960))
-    m = glow.Moon(0, w.D[0], 700, 10)
-    ph = [TAU * lib.die(0.0, float(n)) for n in (1, 2, 3)]
-    ok, rad = True, 50 * w.D[0]
-    for beat in range(6):
-        points[0] = row_of(glow, w, 0)
-        m.low = sum(a * np.cos(q * m.phi + p) for (q, a), p in zip(((2, .5), (3, .6), (5, .35)), ph)).astype(np.float32)
-        # glow.py folds each angle by its own spare; the row has one number for the animal
-        sp = points[0, 5, 3] / 100
-        clip, glow.np.clip = np.clip, lambda a, lo, hi, **kw: np.full_like(a, sp) if hi == 0.6 else clip(a, lo, hi, **kw)
-        try:
-            m.surface(w)
-        finally:
-            glow.np.clip = clip
-        glow.normals(m.P2, m.Q2)
-        i, j = np.meshgrid(np.arange(2, m.nu - 1, 3), np.arange(0, m.nphi, 5), indexing="ij")
-        i, j = i.ravel(), j.ravel()
-        for under, (P, Q) in enumerate(((m.P, m.Q), (m.P2, m.Q2))):
-            n = len(i)
-            at, nrm, tell = (np.zeros((n, c), np.float32) for c in (3, 3, 4))
-            lib.place(n, ptr(f32(np.c_[m.u[i], j / m.nphi])), ptr(f32(np.tile([under, 0], (n, 1)))), ptr(f32(np.zeros((n, 2)))), ptr(f32(UE(w.pos[0]))), ctypes.c_float(0), ctypes.c_float(0),
-                      ptr(points), ptr(K), ptr(E), ptr(at), ptr(nrm), ptr(tell))
-            d = np.linalg.norm(at - UE(P[i, j].astype(float)), axis=1) / rad
-            q = UE(Q[i, j].astype(float))
-            c = (q * nrm).sum(1) / np.linalg.norm(q, axis=1)
-            tilt = np.degrees(np.arccos(np.clip(np.abs(c), 0, 1)))
-            good = d.max() < 0.005 and np.percentile(tilt, 95) < 3 and (np.sign(c) == np.sign(c[0])).all()
-            ok &= bool(good)
-            print(f"beat {beat} {'under' if under else 'skin '}: typical {100 * d.mean():.3f} % of the radius, worst {100 * d.max():.2f} %; tilt median {np.median(tilt):.2f}, "
-                  f"95 % {np.percentile(tilt, 95):.2f}, worst {tilt.max():.1f} deg; outward {nrm[0] @ (UE(w.R[0, 1])) > 0}{'' if good else '  NOT ok'}")
-        # the arms, with glow.py's ribbon given the shader's own numbers
-        q = points[0, 512:, :3] / 100.0
-        X = np.stack([q[:, 1], q[:, 2], -q[:, 0]], -1) + w.pos[0]
-        for a in range(4):
-            S, p = X[a * 16:a * 16 + 16], (a + .5) * TAU / 4
-            A, clock = np.zeros((40, 13, 3), np.float32), points[0, 6, 3] / 100 * TAU
-            glow.ribbon.py_func(S, 16, -math.sin(p) * w.R[0, 0] + math.cos(p) * w.R[0, 2], k["Arm"][0] * rad / 100, 6 * lib.die(0.0, 11.0 + a), 0.0, 40, 13, A) if beat == 0 else None
-            if beat:
-                continue
-            s, v = np.meshgrid(np.linspace(0, 1, 40), np.linspace(0, 1, 13), indexing="ij")
-            still = points.copy()
-            still[0, 6, 3] = 0
-            at, nrm, tell = (np.zeros((520, c), np.float32) for c in (3, 3, 4))
-            lib.place(520, ptr(f32(np.c_[s.ravel(), v.ravel()])), ptr(f32(np.tile([3, a], (520, 1)))), ptr(f32(np.zeros((520, 2)))), ptr(f32(UE(w.pos[0]))), ctypes.c_float(0), ctypes.c_float(0), ptr(still), ptr(K), ptr(E), ptr(at), ptr(nrm), ptr(tell))
-            d = np.linalg.norm(at.reshape(40, 13, 3) - UE(A.astype(float)), axis=2) / rad
-            print(f"  arm {a}: typical {100 * d.mean():.2f} %, worst {100 * d.max():.2f} % of the radius")
-            ok &= d.max() < 0.03
-        # strands: on a simulated one, near the simulation's own points (rounded off by a sixth of each corner), and at its ends exactly
-        s = np.arange(14) / 13
-        for t in (0, 7, 18):
-            at, nrm, tell = (np.zeros((14, c), np.float32) for c in (3, 3, 4))
-            e2 = E.copy()
-            e2[3] = 1e-9
-            lib.place(14, ptr(f32(np.c_[s, s * 0 + .5])), ptr(f32(np.tile([2, t / 24], (14, 1)))), ptr(f32(np.zeros((14, 2)))), ptr(f32(UE(w.pos[0]))), ctypes.c_float(0), ctypes.c_float(0), ptr(points), ptr(K), ptr(e2), ptr(at), ptr(nrm), ptr(tell))
-            want = points[0, 176 + t * 14:190 + t * 14, :3]
-            soft = want.copy()
-            soft[1:-1] = (want[:-2] + 4 * want[1:-1] + want[2:]) / 6
-            ok &= bool((np.linalg.norm((at - at[0]) - (soft - soft[0]), axis=1) / rad).max() < 1e-3)
-        for _ in range(int(60 / w.rate[0] / 6)):
-            w.step()
-    # the pass that asks where it was reads the same animal 80 rows down
-    points[ROWS], points[0] = points[0].copy(), 0
-    a, b, c = (np.zeros((14, n), np.float32) for n in (3, 3, 4))
-    lib.place(14, ptr(f32(np.c_[s, s * 0 + .5])), ptr(f32(np.tile([2, 18 / 24], (14, 1)))), ptr(f32(np.zeros((14, 2)))), ptr(f32(UE(w.pos[0]))), ctypes.c_float(0), ctypes.c_float(80), ptr(points), ptr(K), ptr(e2), ptr(a), ptr(b), ptr(c))
-    ok &= bool(np.linalg.norm(a[0] - a[-1]) > 0.1 * rad)
-    print("move:", "ok" if ok else "NOT ok")
-    return ok
-
-
-ENGINE = "float4 Texture2DSample(Texture2D t, SamplerState s, float2 uv) { return t.Sample(s, uv); }\n"
+def move(folder, a) -> bool:
+    """The vertex text against the points themselves: the under sheet, the threads and the arms go through or by them, the skin stands off by the
+    gel, the normals are those of the surface drawn, and the pass that asks where it was reads 80 rows down."""
+    lib, ok = library(folder), True
+    points, homes, _, _ = from_moment(a.moment, np.zeros(3))
+    E = view((-150, 0, -6.5), 1745.0, (1920, 1080), (960, 540))
+    E[3] = 1e-9                                                                          # no thread is widened to a pixel
+    plain, full = look(["Fold=0,0,0,40", "Thread=.003,0,0,.36"]), look()
+    m, q = (g.ravel() for g in np.meshgrid(np.arange(32), np.arange(10), indexing="ij"))
+    worst = dict.fromkeys(("points", "skin", "root", "tilt under", "tilt skin", "tilt arm", "crown"), 0.0)
+    up = 1.0
+    for i in range(len(homes)):
+        rad, h = points[i, 0, 3], homes[i]
+        u, t = (q + 0.35) / 9.35, m / 32
+        x, n, _ = place(lib, np.c_[u, t], np.tile([1, 0], (320, 1)), h, i, points, plain, E)
+        worst["points"] = max(worst["points"], np.abs(x - h - points[i, :320, :3]).max() / rad)
+        y, _, _ = place(lib, np.c_[u, t], np.tile([0, 0], (320, 1)), h, i, points, plain, E)
+        worst["skin"] = max(worst["skin"], np.abs(np.linalg.norm(y - x, axis=1) / rad - 0.17 * (1 - u * u).clip(0) ** 0.75).max())
+        ax = points[i, 1:4, 3] / 100
+        up = min(up, float((n[q == 0].mean(0) @ ax)))                                    # outward is up at the crown
+        s, _, _ = place(lib, np.c_[np.zeros(32), np.full(32, .5)], np.c_[np.full(32, 2.01), np.arange(32) / 32], h, i, points, plain, E)
+        r, _, _ = place(lib, np.c_[np.full(32, .988), np.arange(32) / 32], np.tile([1, 0], (32, 1)), h, i, points, plain, E)
+        worst["root"] = max(worst["root"], np.abs(s - r).max() / rad)
+        c, _, _ = place(lib, np.c_[np.zeros(32), np.arange(32) / 32], np.tile([1, 0], (32, 1)), h, i, points, plain, E)
+        worst["crown"] = max(worst["crown"], np.abs(c - c[0]).max() / rad)
+        r = np.random.default_rng(i)
+        for name, part, lo, hi in (("tilt under", 1, .06, .99), ("tilt skin", 0, .06, .95), ("tilt arm", 3, .02, .98)):
+            uv = np.c_[r.uniform(lo, hi, 400), r.uniform(.01, .99, 400)]
+            own = np.tile([part, i % 4 if part == 3 else 0], (400, 1))
+            d = 2e-3
+            g = [place(lib, uv + o, own, h, i, points, full, E)[0].astype(float) for o in ((d, 0), (-d, 0), (0, d), (0, -d))]
+            z = np.cross(g[2] - g[3], g[0] - g[1]) if part < 3 else np.cross(g[0] - g[1], g[2] - g[3])
+            z /= np.linalg.norm(z, axis=1, keepdims=True) + 1e-9
+            tilt = np.degrees(np.arccos(np.clip((z * place(lib, uv, own, h, i, points, full, E)[1]).sum(1), -1, 1)))
+            worst[name] = max(worst[name], float(np.percentile(tilt, 90)))
+    print("worst of", len(homes), "animals, shares of the radius:", {k: round(float(v), 4) for k, v in worst.items() if "tilt" not in k},
+          "| nine tenths of the normals within (degrees):", {k: round(v, 1) for k, v in worst.items() if "tilt" in k})
+    ok &= up > 0.5 and max(worst["points"], worst["root"], worst["crown"]) < 2e-3 and worst["skin"] < 5e-3 and max(worst["tilt under"], worst["tilt skin"]) < 12 and worst["tilt arm"] < 25
+    before = points.copy()
+    before[0], before[ROWS] = 0, points[0]
+    uv, own = np.c_[np.linspace(0, 1, 9), np.linspace(0, 1, 9)], np.tile([1, 0], (9, 1))
+    was = np.abs(place(lib, uv, own, homes[0], 0, before, full, E, 80)[0] - place(lib, uv, own, homes[0], 0, points, full, E)[0]).max()
+    empty = np.ptp(place(lib, uv, own, homes[0], 0, before, full, E)[0], axis=0).max()       # an empty row draws nothing
+    ok &= bool(was < 1e-3 and empty < 1e-3)
+    print(f"move: {'ok' if ok else 'NOT ok'}; crowns up {up:.2f}, 80 rows down within {was:.5f} cm, an empty row {empty:.5f} cm across")
+    return bool(ok)
 
 
 def compile_all() -> bool:
@@ -431,7 +318,7 @@ def compile_all() -> bool:
             f = folder / f"{name}.{st}.hlsl"
             sem = "SV_Target" if st == "ps" else "SV_Position"
             ent = ", ".join(sig)
-            f.write_text((ENGINE if st == "ps" else "") + f"{decl}{node}float4 main({ent}) : {sem}\n{{\n{local}  float3 r = {total};\n  return float4(r, 1);\n}}\n")
+            f.write_text(f"{decl}{node}float4 main({ent}) : {sem}\n{{\n{local}  float3 r = {total};\n  return float4(r, 1);\n}}\n")
             o = folder / f"{name}.{st}.dxil"
             p = subprocess.run([str(dxc), "-T", f"{st}_6_6", "-E", "main", "-HV", "2021", "-Fo", win(folder) + f"\\{o.name}", win(f)], capture_output=True, text=True, errors="replace")
             said = (p.stdout + p.stderr).strip()
@@ -440,100 +327,79 @@ def compile_all() -> bool:
     return good
 
 
-def drawing(species):
-    """The drawing texture that the project imports, or one made here from glow.py's canals()."""
-    from PIL import Image
-    f = assets() / "jellies" / ("jelly_moon_drawing.png" if species == 0 else "jelly_crystal_drawing.png")
-    if f.exists() and not os.environ.get("JELLIES_OWN_DRAWING"):
-        d = np.asarray(Image.open(f).convert("RGB"), np.float32) / 255
-        print("drawing:", f, d.shape)
-    elif species == 0:
-        t, g = proto().canals(512, 2048, np.random.default_rng(10))
-        d = np.stack([t, g / 1.5, t * 0], -1)
-    else:
-        u, a = (np.arange(256) + .5)[:, None] / 256, np.arange(1024) / 1024 * TAU
-        d = np.stack([np.exp(-(np.sin(36 * a) / .25) ** 2) * np.clip((u - .3) / .05, 0, 1) + np.exp(-((u - .3) / .02) ** 2), 0 * a + 0 * u, 0 * a + 0 * u], -1)
-    return f32(np.dstack([d, np.ones(d.shape[:2])]))
-
-
 def picture(folder, a) -> bool:
-    """What the shaders' own text draws, at twice the size and halved, through the grade and an sRGB screen."""
-    import time
+    """What the shaders' own text draws, at twice the size and halved, through the grade, the engine's bloom (about) and an sRGB screen."""
     from PIL import Image
     from scipy.ndimage import gaussian_filter
+    from aquarium.service import panes as pn
     size = tuple(int(x) for x in a.size.split("x"))
     ss = 2 if size[0] <= 2600 else 1                     # a 4K picture has pixels enough
-    centre = None
-    if a.scene == "service":
-        _, _, points, homes, species, eye, f, centre = from_service(a.at, size, a.screen)
-    else:
-        _, _, points, homes, species, eye, f = from_proto(a.scene, a.at, size)
-        f *= a.zoom
-    if a.species is not None:
-        species = [a.species] * len(species)
-    lib, L = library(folder), looks()
-    big = (size[0] * ss, size[1] * ss)
-    c2 = tuple(x * ss for x in centre) if centre else None
-    E = view_struct(L, eye, f * ss, big, c2, [float(x) for x in a.tint.split(",")] if a.tint else None)
-    if ss == 2:
-        E[3] *= 2                                        # what a pixel is, is judged at the picture's own size
-    img = np.zeros((big[1], big[0], 3), np.float32)
-    t0 = time.time()
-    lib.water(ptr(E), ctypes.c_float(L["WALL"]), ctypes.c_float(1), ptr(img))
-    kinds = {}
-    for i, sp in enumerate(species):
-        if sp not in kinds:
-            glb = a.mesh or assets() / "jellies" / f"SM_Jelly{('Moon', 'Crystal')[sp]}{a.level and f'_L{a.level}' or ''}.glb"
-            u0, u1, vc, tri = from_glb(glb, ("SM_JellyMoon", "SM_JellyCrystal")[sp]) if glb and not a.own_mesh else mesh(sp)
-            kinds[sp] = u0, u1, vc, tri, look_struct(L[("MOON", "CRYSTAL")[sp]]), drawing(sp)
-            print(("moon", "crystal")[sp], "mesh:", glb if glb and not a.own_mesh else "made here", len(u0), "vertices", len(tri), "triangles")
-        u0, u1, vc, tri, K, d = kinds[sp]
-        at, nrm, tell = (np.zeros((len(u0), c), np.float32) for c in (3, 3, 4))
-        lib.place(len(u0), ptr(u0), ptr(u1), ptr(vc), ptr(f32(homes[i])), ctypes.c_float(i), ctypes.c_float(0), ptr(points), ptr(K), ptr(E), ptr(at), ptr(nrm), ptr(tell))
-        assert np.isfinite(at).all() and np.isfinite(nrm).all()
-        lib.draw(0, len(tri), ptr(tri), ptr(f32(np.hstack([at, nrm, tell, u0, u1]))), ptr(K), ptr(E), ptr(d), d.shape[1], d.shape[0], ptr(img))
-    x, y = np.meshgrid(np.arange(W), np.arange(64, 80))
-    on = points[64:80, :, 3].ravel() > 0
-    t = np.repeat(np.stack([x.ravel(), y.ravel()], -1)[on], 4, 0)
-    c = np.tile([[0, 0], [1, 0], [0, 1], [1, 1]], (on.sum(), 1))
-    at, tell = np.zeros((len(t), 3), np.float32), np.zeros((len(t), 2), np.float32)
-    lib.specks(len(t), ptr(f32(c)), ptr(f32(t)), ptr(points), ptr(E), ptr(at), ptr(tell))
-    q = np.arange(0, len(t), 4)[:, None]
-    lib.draw(1, 2 * len(q), ptr(np.concatenate([q + [0, 1, 2], q + [1, 3, 2]]).astype(np.int32)), ptr(f32(np.hstack([at, at * 0, tell, tell * 0, c, t]))), None, ptr(E), None, 0, 0, ptr(img))
+    windows = pn.panes(scale=1.0, eye_back=1.5, eye_drop=0.065, strength=0.0)
+    w = windows[a.screen]
+    mid, eye = UE(w["mid"]), UE(w["eye"])
+    points, homes, tint, t = from_world(a.world, windows) if a.world is not None else from_moment(a.moment, mid)
+    f = size[0] * (mid[0] - eye[0]) / (w["width"] * 100)
+    centre = [size[0] / 2 + (eye[1] - mid[1]) / (w["width"] * 100) * size[0], size[1] / 2 - (eye[2] - mid[2]) / (w["height"] * 100) * size[1]]
+    if a.page_eye:
+        eye, f, centre = mid + [-9.9 * CM, 0, 0.1 * CM], 0.78 * size[0], [size[0] / 2, size[1] / 2]
+    if a.near is not None:                               # the same eye, a longer lens
+        h = homes[a.near] - eye
+        centre = [size[0] / 2, size[1] / 2]
+        g = a.share * size[1] / (2 * points[a.near, 0, 3]) * h[0]
+        centre, f = [centre[0] - h[1] / h[0] * g, centre[1] + h[2] / h[0] * g], g
+    if a.tint:
+        tint = [float(x) for x in a.tint.split(",")]
+    lib, K, big = library(folder), look(a.set), (size[0] * ss, size[1] * ss)
+    E = view(eye, f * ss, big, [x * ss for x in centre], tint, t)
+    E[3] *= ss                                           # what a pixel is, is judged at the picture's own size
+    img, t0, back = np.zeros((big[1], big[0], 3), np.float32), time.time(), np.zeros(2, np.int64)
+    lib.water(ptr(E), ctypes.c_float(ex.SCENE["Wall"]), ptr(img))
+    m = ex.read(ex.NAMES[a.level]) if not a.fresh else ex.animal(a.level)
+    uv0, uv1, tri = f32(m["uv0"]), f32(m["uv1"]), np.ascontiguousarray(m["faces"], np.int32)
+    painted = 0
+    for i in range(len(homes)):
+        at, nrm, tell = place(lib, uv0, uv1, homes[i], i, points, K, E)
+        painted += lib.draw(0, len(tri), ptr(tri), ptr(f32(np.hstack([at, nrm, tell, uv0, uv1, np.tile(homes[i], (len(at), 1))]))), ptr(K), ptr(E), ptr(img), ptr(back))
+    m = ex.specks()
+    uv0, uv1, tri = f32(m["uv0"]), f32(m["uv1"]), np.ascontiguousarray(m["faces"], np.int32)
+    at, tell = np.zeros((len(uv0), 3), np.float32), np.zeros((len(uv0), 2), np.float32)
+    lib.specks(len(uv0), ptr(uv0), ptr(uv1), ptr(points), ptr(K), ptr(E), ptr(at), ptr(tell))
+    lib.draw(1, len(tri), ptr(tri), ptr(f32(np.hstack([at, at * 0, tell, tell * 0, uv0, uv1, at * 0]))), ptr(K), ptr(E), ptr(img), ptr(back))
+    print(f"{len(homes)} animals drawn in {time.time() - t0:.1f} s, each pixel of the picture {painted / big[0] / big[1]:.1f} times; brightest {img.max():.2f}, darkest {img.min():.4f}, "
+          f"over 0.05: {100 * (img.max(2) > .05).mean():.1f} %, over 0.25: {100 * (img.max(2) > .25).mean():.1f} %; side and normal disagree on {100 * back[1] / max(back[0], 1):.2f} % of the bells")
     if ss == 2:
         img = img.reshape(size[1], 2, size[0], 2, 3).mean((1, 3))
-    print(f"drawn in {time.time() - t0:.1f} s; brightest {img.max():.2f}, over 0.05: {100 * (img.max(2) > .05).mean():.1f} %, over 0.25: {100 * (img.max(2) > .25).mean():.1f} %")
     img = f32(img)
-    lib.grade(size[0], size[1], ctypes.c_float(L["GRAIN"]), ptr(img))
-    s = size[1] / 960
-    img = img * (1 - L["BLOOM"]) + L["BLOOM"] * sum(gaussian_filter(img, (r * s, r * s, 0)) for r in (6, 25)) / 2 
+    lib.grade(size[0], size[1], ctypes.c_float(ex.SCENE["Grain"]), ptr(img))
+    s, b = size[1] / 960, ex.SCENE["Bloom"]
+    img = img * (1 - b) + b * sum(gaussian_filter(img, (r * s, r * s, 0)) for r in (6, 25)) / 2
     v = np.where(img <= .0031308, img * 12.92, 1.055 * np.maximum(img, 1e-9) ** (1 / 2.4) - .055)
     Image.fromarray((np.clip(v, 0, 1) * 255 + .5).astype(np.uint8)).save(a.out)
     print("picture:", a.out)
-    return True
+    return back[1] < 0.03 * max(back[0], 1)
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("what", nargs="*")
     ap.add_argument("--out", default="jellies.png")
-    ap.add_argument("--size", default="1280x960")
-    ap.add_argument("--at", type=float, default=0.0)
-    ap.add_argument("--scene", default="one", choices=("one", "tank", "service"))
-    ap.add_argument("--screen", default=None)
-    ap.add_argument("--species", type=int)
-    ap.add_argument("--mesh")
-    ap.add_argument("--own-mesh", action="store_true", help="the plain test mesh, not the project's")
-    ap.add_argument("--level", type=int, default=0, help="which of the meshes' levels of detail")
-    ap.add_argument("--zoom", type=float, default=1)
+    ap.add_argument("--size", default="1920x1080")
+    ap.add_argument("--moment", default=str(KEPT / "moment-a.npz"))
+    ap.add_argument("--world", type=float, metavar="SECONDS")
+    ap.add_argument("--screen", default="south-screen")
+    ap.add_argument("--page-eye", action="store_true")
+    ap.add_argument("--near", type=int, metavar="ANIMAL")
+    ap.add_argument("--share", type=float, default=0.6, help="--near: how much of the picture's height the open bell takes")
+    ap.add_argument("--level", type=int, default=0, help="which of the mesh's levels of detail")
+    ap.add_argument("--fresh", action="store_true", help="the mesh as jellies_export would make it now, not the file")
     ap.add_argument("--tint")
+    ap.add_argument("--set", action="append", default=[], metavar="VECTOR=a,b,c,d", help="another value for one of LOOK's vectors")
     a = ap.parse_args()
-    what = a.what or ["move", "compile"]
-    good = True
+    what, good = a.what or ["move", "compile"], True
     d = Path(tempfile.gettempdir()) / "sm-jellies-check"
     d.mkdir(exist_ok=True)
     if "move" in what:
-        good &= move(d)
+        good &= move(d, a)
     if "compile" in what:
         good &= compile_all()
     if "picture" in what:

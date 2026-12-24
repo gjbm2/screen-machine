@@ -1,59 +1,36 @@
-"""One picture of the jellies from the running Unreal session, without the live service: a moment of their world goes in as a texture and a list of
-places. Take the session's lock first, a step at a time so that others get in between:
+"""The moon jellies in the running Unreal build session: what goes in, their level, and one picture, a step at a time. Normally jobs of the queue
+(aquarium/tools/unreal_jobs.py), which holds the session's lock; one step a job, so that others get in between:
 
-    ~/.venvs/sm-aquarium/bin/python -m aquarium.tools.jellies_export                                # the meshes; needs neither lock nor card
-    ... python -m aquarium.tools.jellies_still --steps points --seconds 40                          # nor does this
-    flock /tmp/aquarium-unreal.lock nice -n 10 ~/.venvs/sm-aquarium/bin/python -m aquarium.tools.jellies_still --steps bring     # then materials, then level,still
-    ... jellies_still --steps still --cvar r.AntiAliasingMethod=0 --name jellies_noaa
-    ... jellies_still --steps live                                                                   # the level that the service's engine opens
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.jellies_still --steps points --seconds 40        # no Unreal: a moment of the scene's own world
+    aquarium/tools/builder_cpu.sh python -m aquarium.tools.jellies_still --steps points --moment FILE.npz   # or one kept from the page
+    PY="$HOME/.venvs/sm-aquarium/bin/python -m aquarium.tools.unreal_jobs"
+    $PY add jellies --minutes 5 --who "jellies" "jellies_still --steps bring"                               # then materials, then level,still
+    $PY add jellies --minutes 5 --who "jellies" "jellies_still --steps level,still --name jellies_flat --vector Gel=.17,.66,.75,0 --scalar Side=-1"
+    $PY add jellies --minutes 5 --who "jellies" "jellies_still --steps still --as-live --size 2560x1440 --name jellies_as_live"
+    $PY add jellies --minutes 5 --who "jellies" "jellies_still --steps live"                                # the level that the service opens
 
-It never starts or stops the session. Only the jellies' own files are copied into the project, so nobody else's unfinished shaders go with them, and the
-level that was open before is opened again at the end, whatever happens. The same picture without Unreal: jellies_shader_check picture --scene service.
+The steps: points (the still's animals, assets/jellies/still.exr and still.json, and every screen's camera; the levels need it once), bring, materials,
+level (the still's, with those animals), still (its picture), live (the service's level, without animals, and whether the plug-in has all it needs).
+Each prints "ok" or "FAILED" with its name, and the whole ends with an error if one failed.
+
+It never starts or stops the session. Into the project go the jellies' script and shaders and the shared modules they stand on, nothing else, and the reef's
+level is opened again at the end, whatever happens. The same picture without Unreal: jellies_shader_check picture --world 40.
 """
 from __future__ import annotations
 
 import argparse
 import json
-import shutil
 import struct
 import time
 
 import numpy as np
 
-from aquarium.tools.common import AQ, assets, renders, win, workspace
+from aquarium.tools.common import assets, renders, win, workspace
 
 OUT = assets() / "jellies"
-WIDTH, ROWS = 576, 80
-KINDS = ("Moon", "Crystal")
-LOAD = "import importlib, aq_jellies\nimportlib.reload(aq_jellies)\n"
-
-
-def panes() -> dict[str, dict]:
-    """Each screen's window in the scene's own metres: this scene is at the room's scale, whatever the reef's is."""
-    from aquarium.service import views
-    return {s: {k: [x / views.SCALE for x in v] for k, v in w.items()} for s, w in views.windows().items()}
-
-
-def moment(seconds: float, seed: int = 1):
-    """The world after so many seconds, read back from its own message: points [160, 576, 4], each animal's place (cm) and kind."""
-    from aquarium.service import protocol as pr
-    from aquarium.service import shapes
-    from aquarium.service.world.jellies import World
-    w = World(None, seed, list(panes().values()))
-    for _ in range(int(seconds * 60)):
-        w.step()
-    points, homes, kinds = np.zeros((2 * ROWS, WIDTH, 4), np.float32), {}, {}
-    for h, body in shapes.split(w.message(0, 0.0)):
-        if h.type == pr.STATE:
-            for kind, first, rec in pr.unpack_state(h, body)[1]:
-                for i, r in enumerate(rec):
-                    homes[first + i], kinds[first + i] = r["p"].astype(float), int(kind)
-        elif h.type == shapes.SHAPE:
-            for row, _, _, a in shapes.unpack_shapes(h, body):
-                points[row] = a
-    points[ROWS:] = points[:ROWS]                               # nothing has moved since the last frame
-    n = len(homes)
-    return points, np.array([homes[i] for i in range(n)]), [kinds[i] for i in range(n)]
+WIDE = 2048                                 # the plug-in's points are always as wide as this (SMPointsTexture.h); an animal uses the first 1,232
+STEPS = ("points", "bring", "materials", "level", "still", "live")
+EYE = dict(scale=1.0, eye_back=1.5, eye_drop=0.065, strength=0.0)       # the scene's own, as its exhibit has it
 
 
 def exr(path, a: np.ndarray) -> None:
@@ -72,81 +49,112 @@ def exr(path, a: np.ndarray) -> None:
     path.write_bytes(head + at.astype("<u8").tobytes() + b"".join(struct.pack("<ii", y, line) + lines[y].tobytes() for y in range(high)))
 
 
-def points(seconds: float, seed: int) -> None:
-    from aquarium.tools import unreal_run as ur
-    a, homes, kinds = moment(seconds, seed)
+def points(a) -> bool:
+    """One real moment, as the plug-in would have it: every animal's row, the specks', and the same again as the frame before, for nothing moves in a still."""
+    from aquarium.service import panes as pn
+    from aquarium.tools import jellies_shader_check as sc
+    from aquarium.tools.unreal_run import camera
+    windows = pn.panes(**EYE)
+    if a.moment:
+        got, homes, _, _ = sc.from_moment(a.moment, sc.UE(windows[a.screen]["mid"]))
+    else:
+        got, homes, _, _ = sc.from_world(a.seconds, windows, a.seed)
+    wide = np.zeros((got.shape[0], WIDE, 4), np.float32)
+    wide[:, :got.shape[1]] = got
+    there = [i for i in range(len(homes)) if got[i, 0, 3] > 0]                  # the world sends every row it has; one without a radius is nobody
+    many, specks, reach = len(there), int((got[64:66, :, 3] > 0).sum()), float(np.abs(got[there, :, :3]).max()) if there else 0.0
     OUT.mkdir(parents=True, exist_ok=True)
-    exr(OUT / "still.exr", a)
-    animals = {k: [[*np.round(homes[i], 3).tolist(), i] for i in range(len(kinds)) if kinds[i] == n] for n, k in enumerate(KINDS)}
-    (OUT / "still.json").write_text(json.dumps({"seconds": seconds, "animals": {k: v for k, v in animals.items() if v},
-                                                "cameras": {s: ur.camera(w) for s, w in panes().items()}}, indent=1))
-    print(f"still.exr and still.json: {len(kinds)} animals after {seconds:g} s, {int((a[64:80, :, 3] > 0).sum())} specks, seen from", ", ".join(panes()))
+    exr(OUT / "still.exr", wide)
+    (OUT / "still.json").write_text(json.dumps({
+        "wide": WIDE, "from": f"the page's {a.moment.rsplit('/', 1)[-1]}" if a.moment else f"the world after {a.seconds:g} s",
+        "animals": [[*np.round(homes[i], 3).tolist(), i] for i in there],
+        "cameras": {s: camera(v) for s, v in zip(windows, pn.as_views(windows))}}, indent=1))
+    print(f"   {many} animals, the furthest point {reach:.0f} cm from its animal's centre; {specks} specks; cameras for {', '.join(windows)}")
+    return many > 0 and specks > 0 and bool(np.isfinite(wide).all())
 
 
-def frame(seconds, size, screen=None):
-    """For jellies_shader_check: the same moment, and one screen's camera as eye (cm), pixels a unit of slope, and where the eye looks straight on."""
-    a, homes, kinds = moment(seconds)
-    w = panes()
-    w = w[screen or next(iter(w))]
-    e, ll, lr, ul = (np.array(w[k], float) for k in ("eye", "ll", "lr", "ul"))
-    f = size[0] * (e[2] - ll[2]) / (lr[0] - ll[0])
-    middle = (e[0] - ll[0]) / (lr[0] - ll[0]) * size[0], (ul[1] - e[1]) / (ul[1] - ll[1]) * size[1]
-    return a, homes, kinds, np.array([-e[2], e[0], e[1]]) * 100, f, middle
+def said(step: str, good: bool) -> None:
+    print(f"{step}: {'ok' if good else 'FAILED'}", flush=True)
+    if not good:
+        raise SystemExit(1)
 
 
-def main() -> None:
+def pairs(given: list[str], many: int) -> dict:
+    """NAME=number, or NAME=a,b,c,d."""
+    out = {}
+    for g in given:
+        k, _, v = g.partition("=")
+        n = [float(x) for x in v.split(",")] if v else []
+        if len(n) != many:
+            raise SystemExit(f"{g!r}: a name, = and {many} number{'s' if many > 1 else ''}")
+        out[k] = n[0] if many == 1 else tuple(n)
+    return out
+
+
+def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--steps", default="points", help="of points, bring, materials, level, still, live")
+    ap.add_argument("--steps", required=True, help="of " + ", ".join(STEPS))
     ap.add_argument("--seconds", type=float, default=40, help="points: how long the world has run")
     ap.add_argument("--seed", type=int, default=1)
-    ap.add_argument("--only", default="", help="materials: which (moon crystal specks water grade)")
-    ap.add_argument("--velocity", action="store_true", help="materials: the animals write how they moved, and depth (to be tried)")
+    ap.add_argument("--moment", default="", metavar="FILE.npz", help="points: a moment kept from the page, in front of --screen, instead of the world's")
+    ap.add_argument("--only", default="", help="materials: which of moon,specks,water,grade")
+    ap.add_argument("--no-velocity", action="store_true", help="materials: do not tell the upscaler how the animals and the specks moved")
     ap.add_argument("--screen", default="south-screen")
-    ap.add_argument("--name", default="jellies_first")
+    ap.add_argument("--scalar", action="append", default=[], metavar="NAME=N", help="level: another number for the still's jelly, such as Side=-1")
+    ap.add_argument("--vector", action="append", default=[], metavar="NAME=A,B,C,D", help="level: another value of a vector of its look (jellies.json)")
+    ap.add_argument("--name", default="jellies_first", help="still: the picture's folder under <workspace>/renders/unreal/")
     ap.add_argument("--size", default="1920x1080")
-    ap.add_argument("--cvar", action="append", default=[], help="name=number")
-    ap.add_argument("--timeout", type=int, default=600)
-    a = ap.parse_args()
+    ap.add_argument("--percent", type=float, default=100, help="still: how much of the picture's width is really drawn")
+    ap.add_argument("--as-live", action="store_true", help="still: with the service's own settings, at half the width and height")
+    ap.add_argument("--cvar", action="append", default=[], metavar="NAME=N")
+    ap.add_argument("--timeout", type=int, default=600, help="seconds for the picture itself")
+    a = ap.parse_args(argv)
     steps, (w, h) = a.steps.split(","), (int(x) for x in a.size.split("x"))
+    if bad := [s for s in steps if s not in STEPS]:
+        raise SystemExit(f"not a step: {', '.join(bad)}; the steps are {', '.join(STEPS)}")
+    scalars, vectors, cvars = pairs(a.scalar, 1), pairs(a.vector, 4), pairs(a.cvar, 1)
     if "points" in steps:
-        points(a.seconds, a.seed)
+        said("points", points(a))
     if not set(steps) - {"points"}:
         return
+    from aquarium.tools import scene_still as ss
     from aquarium.tools import unreal_run as ur
     from aquarium.tools import unreal_server as us
+    files, mods, need = ss.own_files("aq_jellies", ""), ss.modules("aq_jellies"), ss.asked("jellies")
     if not us.running():
-        raise SystemExit("the build session is not running")
+        raise SystemExit("FAILED: the build session is not running")
     with open(workspace() / "unreal" / "session.log", errors="replace") as f:
-        if "-graphicsadapter=1" not in f.read(20000):
-            raise SystemExit("this session was not started on the P4000 (--adapter 1): nothing done")
-    for f in [*(AQ / "unreal" / "Shaders").glob("jellies*.hlsl"), AQ / "unreal" / "Python" / "aq_jellies.py"]:
-        shutil.copyfile(f, ur.proj_dir() / f.relative_to(AQ / "unreal"))
+        if ss.ADAPTER not in f.read(20000):
+            raise SystemExit("FAILED: this session was not started on the build card (--adapter 1): nothing done")
+    ss.copy(files, ur.proj_dir())
+    # a shared module may be an old one, or never have been loaded in this session: all of them again, in the order they need
+    load = f"import importlib, sys\nfor m in {mods!r}: sys.modules.pop(m, None)\nimportlib.invalidate_caches()\nimport {', '.join(mods)}\n"
+    run = lambda text: us.session(load + "aq_jellies." + text)                                              # noqa: E731
     only = [x for x in a.only.split(",") if x]
+    calls = {"bring": "bring()", "materials": f"materials({only!r}, {not a.no_velocity})", "level": f"level({a.screen!r}, True, {scalars!r}, {vectors!r})"}
     try:
-        for s, call in (("bring", "bring()"), ("materials", f"points(); aq_jellies.collection(); aq_jellies.materials({only!r}, {a.velocity})"),
-                        ("level", f"level({a.screen!r}, True)"), ("live", f"level({a.screen!r})")):
+        for s, text in calls.items():
             if s in steps:
-                print(s, flush=True)
-                if not us.session(LOAD + f"aq_jellies.{call}"):
-                    raise SystemExit(1)
+                said(s, run(text))
         if "still" in steps:
             out = renders() / "unreal" / a.name
             out.mkdir(parents=True, exist_ok=True)
             for f in [*out.glob("*.png"), out / "done.txt"]:
                 f.unlink(missing_ok=True)
-            cvars = {k: float(v) for k, v in (c.split("=") for c in a.cvar)}
+            percent = 50.0 if a.as_live else a.percent
             with ur.gpu_lock():
                 t0 = time.time()
-                if not us.session(LOAD + f"aq_jellies.still(r'{win(out)}', {w}, {h}, cvars={cvars!r})"):
-                    raise SystemExit(1)
+                if not run(f"still(r'{win(out)}', {w}, {h}, percent={percent}, clean={not a.as_live}, cvars={cvars!r})"):
+                    said("still", False)
                 while not (out / "done.txt").exists() and time.time() - t0 < a.timeout:
                     time.sleep(.5)
-            done = (out / "done.txt").read_text() if (out / "done.txt").exists() else "timed out"
-            print(f"still {done} after {time.time() - t0:.0f}s:", *out.glob("*.png"))
-            if done != "ok":
-                raise SystemExit(1)
+            how, made = (out / "done.txt").read_text() if (out / "done.txt").exists() else "timed out", sorted(out.glob("*.png"))
+            print(f"   {how} after {time.time() - t0:.0f} s:", *made)
+            said("still", how == "ok" and bool(made))
+        if "live" in steps:
+            said("live", run(f"live({need!r}, {a.screen!r})"))
     finally:
-        us.session(LOAD + "aq_jellies.leave()")
+        run("leave()")
 
 
 if __name__ == "__main__":
