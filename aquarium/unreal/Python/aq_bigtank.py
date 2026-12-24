@@ -32,8 +32,6 @@ LAMPS = 3.6                 # a white card under a spot, near the glass, in the 
 AROUND = 0.24               # the light from all round, against that. At 0.55 every underside was lit and nothing had a shade side (owner, 24 Dec: "weirdly flat");
                             # at 0.34 four fifths of the light on a shark's flank and nearly all under it was this fill ("still a bit too translucent"); at 0.20
                             # a flank was as dark as a belly
-ACROSS = 48                 # how wide the surface, the water, the back wall and the shafts' sheet are, m. The north window's last sight line meets the back wall 18.1 m
-                            # to the side: at 36 the wall ended at 18.0 and showed as a dark strip down that window's edge (live, 24 Dec)
 BOUNCE = 1.0                # the lamps' light coming back up off the sand and rock (Lumen), against what the engine works out from their colour
 SOURCE = 10.0               # the lamps' width from below (degrees), which is how soft every shadow's edge is (level())
 BEAMS = 0.10                # the lamps' light scattered by the water. 0.3 until the lamps stood over the tank (24 Dec): the fog throws light on the way it was going, so lamps that lean away from the room put half as much again of it in front of everything (a black card 10 m in read .30 of the water beside it, most of it this). 0.6 (24 Dec) gave no shafts and veiled what is near the glass. At 1.0 it added more than the water's own light: the water read 2 to 2.5 times the film's
@@ -305,7 +303,7 @@ def jack(sp, jk):
     g.to(move, "return", "WORLD_POSITION_OFFSET")
     t = TEX + "/T_BigTank" + k["name"]
     skin = g.custom("jack skin", code(both, "bigtank", "bigtank_jack_skin"),
-                    {**g.place(), "UV": g.node("TextureCoordinate", coordinate_index=0), "Kind": g.node("TextureCoordinate", coordinate_index=1), "VC": g.vertex_colour(),
+                    {**g.place(), "Pix": g.raw("Pix", "return 2.0 / max(ResolvedView.ViewToClip[0][0] * ResolvedView.ViewSizeAndInvSize.x, 1.0);", 1), "UV": g.node("TextureCoordinate", coordinate_index=0), "Kind": g.node("TextureCoordinate", coordinate_index=1), "VC": g.vertex_colour(),
                      "ColourTex": g.texture("ColourTex", t + "Colour"), "NormalTex": g.texture("NormalTex", t + "Normal", "NORMAL"),
                      "SurfTex": g.texture("SurfTex", t + "Surf", "LINEAR_COLOR"), "GrainTex": g.texture("GrainTex", TEX + "/T_BigTankGrain", "NORMAL"),
                      **{v: g.vertex(move, v) for v in ("V0", "V1", "V2")}, "Skin": g.vector("Skin", k["skin"]), "LP": g.vertex(g.node("LocalPosition")),
@@ -371,7 +369,9 @@ def grouper(sp, gk):
                      "ColourTex": g.texture("ColourTex", t + "Colour"), "NormalTex": g.texture("NormalTex", t + "Normal", "NORMAL"),
                      "SurfTex": g.texture("SurfTex", t + "Surf", "LINEAR_COLOR"), "GrainTex": g.texture("GrainTex", TEX + "/T_BigTankGrain", "NORMAL"),
                      **{v: g.vertex(move, v) for v in ("V0", "V1", "V2")}, "Skin": g.vector("Skin", k["skin"]), "LP": g.vertex(g.node("LocalPosition")),
-                     "Detail": g.vector("Detail", k["detail"]), "Wet": g.vector("Wet", k["wet"])}, 3,
+                     "Detail": g.vector("Detail", k["detail"]), "Wet": g.vector("Wet", k["wet"]),
+                     "Clock": g.once("Time"), "Seed": g.vertex(g.once("PerInstanceCustomData", data_index=10, const_default_value=.3)),
+                     "Turn": g.vertex(g.custom("turning", "return 0.5 * (K.x - K.y);", {"K": kk}, 1))}, 3,
                     [("Nrm", 3), ("Rough", 1), ("Spec", 1), ("Ao", 1), ("Sss", 3)])
     for out, prop in (("return", "BASE_COLOR"), ("Nrm", "NORMAL"), ("Rough", "ROUGHNESS"), ("Spec", "SPECULAR"), ("Ao", "AMBIENT_OCCLUSION"), ("Sss", "SUBSURFACE_COLOR")):
         g.to(skin, out, prop)
@@ -480,8 +480,8 @@ def motes(sp):
     return g.done()
 
 
-CARDS = ((2, .2), (5, .4), (10, .6), (15, .8))     # the look's distance check (pose `cards`): black cards, metres in and where across the picture
-CARD_AT = (.42, .08)                               # how far down the picture they stand, and their width as a share of its width (bigtank_look.py: cards)
+CARDS = ((2, .125), (5, .25), (10, .375), (15, .5), (20, .625), (25, .75), (30, .875))     # the look's distance check (pose `cards`): black cards, metres in and where across the picture
+CARD_AT = (.48, .05)                               # how far down the picture they stand (30 m in the surface is at .40 and the floor at .63), and their width as a share of its width (bigtank_look.py: cards)
 
 
 BALLS = ((1.0, 7.0, .12), (3.0, 6.0, .42), (4.4, 9.0, .72))       # the fill light's check (pose `balls`): grey balls; m under the surface, m in, where across. The last is 0.6 m over the sand
@@ -633,9 +633,13 @@ def level(screen="south-screen", pose="sweep", show=False):
     st = aq_level.Stage()
     st.acts.destroy_actors([a for a in st.acts.get_all_level_actors() if not isinstance(a, unreal.WorldSettings)])
     lit = dict(cast_shadow=True, affect_dynamic_indirect_lighting=True, affect_distance_field_lighting=True)
-    for n in ("Sand", "Rock"):
-        setp(st.mesh("tank " + n.lower(), MESH + "SM_BigTank" + n, "M_BigTank" + n), **lit)
+    for n, wears in [("SM_BigTankSand", "M_BigTankSand")] + [(r, "M_BigTankRock") for r in sp.get("rocks", ["SM_BigTankRock"])]:
+        if eal.does_asset_exist(MESH + n):
+            setp(st.mesh("tank " + n[10:].lower(), MESH + n, wears), **lit)
+        else:
+            log("FAILED big tank:", n, "is not in the project: bring it (--only manta)")
     low, high, back = sp["floor"] * 100, sp["deep"] * 100, sp["back"] * 100
+    ACROSS = sp.get("across", 48)                                     # how wide the set is, m: what the windows see at the back wall (bigtank_tank.across)
     st.mesh("tank surface", "/Engine/BasicShapes/Plane", "M_BigTankSurface", (back / 2, 0, high), (back / 100 + 4, ACROSS, 1), (180, 0, 0))
     st.mesh("tank water", "/Engine/BasicShapes/Cube", "M_BigTankWater", (back / 2 + 100, 0, (low + high) / 2 - 15), (back / 100 + 2, ACROSS, (high - low) / 100 + 0.3))
     if eal.does_asset_exist(MAT + "/M_BigTankWall"):             # the back wall, standing: the water's colour (surface() builds it)
@@ -774,8 +778,9 @@ def leave():
 
 # ---------------------------------------------------------------- the picture
 
-def still(out_dir, width=1920, height=1080, warmup=60, percent=60, quality="laptop", cvars=None):
-    """As aq_render.render, for this level and one frame; returns at once, done.txt says when. The animal does not move, so nothing is played."""
+def still(out_dir, width=1920, height=1080, warmup=60, percent=60, quality="laptop", cvars=None, frames=1, fps=60, cost=False):
+    """As aq_render.render, for this level and one frame, or a clip of `frames` (the water and its light move; the animals stand); returns at once,
+    done.txt says when. cost: the engine's own CSV profile of those frames, pass by pass (bigtank_still says where it lies)."""
     now = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world().get_path_name()
     if not now.startswith(LEVEL + "."):
         enter()
@@ -783,13 +788,13 @@ def still(out_dir, width=1920, height=1080, warmup=60, percent=60, quality="lapt
     if eal.does_asset_exist(OWN + "/" + SEQ):
         eal.delete_asset(OWN + "/" + SEQ)
     seq = tools.create_asset(SEQ, OWN, unreal.LevelSequence, unreal.LevelSequenceFactoryNew())
-    seq.set_display_rate(unreal.FrameRate(60, 1))
+    seq.set_display_rate(unreal.FrameRate(fps, 1))
     seq.set_playback_start(0)
-    seq.set_playback_end(1)
+    seq.set_playback_end(frames)
     cam = next(a for a in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors() if isinstance(a, unreal.CineCameraActor))
     b = seq.add_spawnable_from_instance(cam)
     cut = seq.add_track(unreal.MovieSceneCameraCutTrack).add_section()
-    cut.set_range(-600, 1)
+    cut.set_range(-600, frames)
     cut.set_camera_binding_id(unreal.MovieSceneSequenceExtensions.get_portable_binding_id(seq, seq, b))
     eal.save_loaded_asset(seq)
     sub = unreal.get_editor_subsystem(unreal.MoviePipelineQueueSubsystem)
@@ -801,7 +806,7 @@ def still(out_dir, width=1920, height=1080, warmup=60, percent=60, quality="lapt
     cfg = job.get_configuration()
     setp(cfg.find_or_add_setting_by_class(unreal.MoviePipelineOutputSetting), output_directory=unreal.DirectoryPath(out_dir),
          output_resolution=unreal.IntPoint(width, height), file_name_format="{frame_number}", use_custom_frame_rate=True,
-         output_frame_rate=unreal.FrameRate(60, 1), use_custom_playback_range=True, custom_start_frame=0, custom_end_frame=1)
+         output_frame_rate=unreal.FrameRate(fps, 1), use_custom_playback_range=True, custom_start_frame=0, custom_end_frame=frames)
     cfg.find_or_add_setting_by_class(unreal.MoviePipelineDeferredPassBase)
     cfg.find_or_add_setting_by_class(unreal.MoviePipelineImageSequenceOutput_PNG)
     setp(cfg.find_or_add_setting_by_class(unreal.MoviePipelineAntiAliasingSetting), spatial_sample_count=1, temporal_sample_count=1,
@@ -809,6 +814,9 @@ def still(out_dir, width=1920, height=1080, warmup=60, percent=60, quality="lapt
     cv = cfg.find_or_add_setting_by_class(unreal.MoviePipelineConsoleVariableSetting)
     for k, v in {**QUALITY[quality], "r.ScreenPercentage": percent, **(cvars or {})}.items():
         cv.add_or_update_console_variable(k, float(v))
+    if cost:
+        cv.add_or_update_console_variable("r.GPUCsvStatsEnabled", 1.0)
+        setp(cv, start_console_commands=["csvprofile start"], end_console_commands=["csvprofile stop"])
 
     def finished(executor, success):
         with open(os.path.join(out_dir, "done.txt"), "w") as f:

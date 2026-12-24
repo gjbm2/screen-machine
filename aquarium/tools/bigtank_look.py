@@ -6,7 +6,7 @@ The whole picture: the stops between its darkest and brightest hundredths (real 
 at five heights, how much of it has any red, and its shafts: a shaft of light over the gap beside it, in the upper water and in the lower (real tanks:
 1.09 to 1.47 above; measure it on a picture with no animal in those bands). Each named box (pixels): its mean light and middle colour, and its light against the first box's. For what
 distance does to a dark thing, picture the pose back2+back6+back12 (three mantas alike, 2, 6 and 12 m in) and box each beside its water.
-`cards`, for a still of the pose `cards` (black cards 2, 5, 10 and 15 m in: bigtank_still --steps materials --only card, then --pose cards): each
+`cards`, for a still of the pose `cards` (black cards 2 to 30 m in: bigtank_still --steps materials --only card, then --pose cards): each
 card's light as a share of the water beside it. The water's own light in front of a thing must never pass what the open water shows: a share under 1
 that rises with distance (a photograph's black manta 10 m off is dark navy on lighter blue).
 """
@@ -41,16 +41,16 @@ def shafts(light, top, bottom):
     return best
 
 
-CARDS = ((2, .2), (5, .4), (10, .6), (15, .8))     # as aq_bigtank.py stands them for the pose `cards`: metres in, where across; all at .42 of the height
+CARDS = ((2, .125), (5, .25), (10, .375), (15, .5), (20, .625), (25, .75), (30, .875))     # as aq_bigtank.py stands them for the pose `cards`: metres in, where across; all at .48 of the height
 
 
 def cards(a) -> None:
     """Black cards in the water: each one's light as a share of the open water's on either side of it. It must stay under 1 and rise with distance."""
     h, w = a.shape[:2]
     lin = linear(a)
-    box = lambda u: lin[int(.42 * h - .02 * w):int(.42 * h + .02 * w), int((u - .02) * w):int((u + .02) * w)].reshape(-1, 3).mean(0)      # noqa: E731
+    box = lambda u: lin[int(.48 * h - .015 * w):int(.48 * h + .015 * w), int((u - .015) * w):int((u + .015) * w)].reshape(-1, 3).mean(0)      # noqa: E731
     for m, u in CARDS:
-        c, b = box(u), (box(u - .1) + box(u + .1)) / 2
+        c, b = box(u), (box(u - .0625) + box(u + .0625)) / 2
         print(f"  a black card {m:2d} m in: {c @ LUM / (b @ LUM):.2f} of the water beside it (green {c[1] / b[1]:.2f}, blue {c[2] / b[2]:.2f}); its light {c @ LUM:.4f}")
 
 

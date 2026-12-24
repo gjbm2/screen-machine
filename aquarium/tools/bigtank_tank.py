@@ -20,9 +20,10 @@ LOSS = np.array([.252, .132, .100])           # of a thing's own light, per metr
 WATER = np.array([.0006, .14, .47])            # the water's own light straight ahead. Deep blue, not cyan (owner, 24 Dec, beside his photo: green to blue 1 to 4)
 LIGHT = np.array([.70, .90, 1.0])             # what is left of the lamps' light near the glass (red: 2 m or so of water at LOSS's rate, under white lamps)
 # To the back wall; from the TVs' middle up to the surface. The wall is painted the water's colour and is not seen (as zoos do). At 15 m the top sight
-# line (it rises 0.21 a metre) met the surface 13.6 m in and had 1.4 m of it: 5% of the picture. At 20 m it has 6 m: a sixth of the picture. No
-# further: the sand and the water are 34 m wide, and from 21 m the outer edge of a TV's view passes their ends.
-BACK, DEEP = 20.0, 3.35
+# line (it rises 0.21 a metre) met the surface 13.6 m in and had 1.4 m of it: 5% of the picture. At 20 m it has 6 m: a sixth of the picture. 33 m
+# since the owner's word that afternoon ("make the tank deeper ... retreat into the gloom"): the animals' own back wall is 22.5 m in, 30 at the most.
+# The set is as wide as the windows see at the wall (`across`), whatever this is.
+BACK, DEEP = 33.0, 3.35
 
 
 def panes() -> tuple[dict[str, dict], float]:
@@ -46,6 +47,17 @@ def standing() -> dict[str, dict]:
     ``panes`` above."""
     from aquarium.service import panes as P
     return P.panes(scale=1.0, eye_back=1.5, eye_drop=.065, strength=0.0)
+
+
+def across(spare: float = 1.5) -> float:
+    """How wide the set must be, metres: twice the furthest that any window sees to the side at the back wall, from wherever the "Where you stand"
+    slider or the stills put the eye, and some to spare."""
+    from aquarium.service import panes as P
+    far = 0.0
+    for w in [w for v in ([P.panes("big-tank", strength=s) for s in (0.0, 0.5, 1.0)] + [standing()]) for w in v.values()]:
+        for side in ("ll", "lr"):
+            far = max(far, abs(w["eye"][0] + (w[side][0] - w["eye"][0]) * (w["eye"][2] + BACK) / (w["eye"][2] - w[side][2])))
+    return float(np.ceil(2 * (far + spare)))
 
 
 _RAND = np.random.default_rng(11).uniform(0, 1, (256, 256))

@@ -30,9 +30,18 @@ struct BIGTANK {
 		f = f * f * (3.0 - 2.0 * f);
 		return lerp(lerp(hash(i), hash(i + float2(1, 0)), f.x), lerp(hash(i + float2(0, 1)), hash(i + float2(1, 1)), f.x), f.y);
 	}
+	// How lively the water's skin is over a place just now, 0..1, a stretch of 2 or 3 m rising and dying in 4 to 12 s, the next one never with it. The
+	// surface's ripples, the net of light and the shafts all read this one, on one clock: a stretch that glitters has its shafts below it. Two
+	// noises that travel against each other, so the whole goes nowhere
+	float lively(float2 q, float time) {
+		float a = noise(q * 0.42 + time * float2(0.15, -0.07)), b = noise(q * 0.71 + float2(9.0, 4.0) - time * float2(0.10, 0.17));
+		return smoothstep(0.22, 0.78, a * 0.55 + b * 0.45);
+	}
 	// The lamps' light `depth` metres under the surface point q (mean about 1): where it lands is q + bend * slope, so its density is one over
 	// that map's determinant (as the reef's; these waves are the tank's own, short and low)
-	float caustic(float2 q, float depth, float time) {
+	float caustic(float2 q, float depth, float time) { return caustic(q, depth, time, 0.10); }
+	// soft: what keeps a focus from being endless. Small, a thin bright line; large, a soft wide patch
+	float caustic(float2 q, float depth, float time, float soft) {
 		float bend = 0.25 * depth;
 		float2 g = 0;
 		float3 h = 0;
@@ -44,7 +53,7 @@ struct BIGTANK {
 @BT_WAVES@
 #undef WAVE
 		float det = (1.0 + bend * h.x) * (1.0 + bend * h.z) - bend * bend * h.y * h.y;
-		return 1.0 / sqrt(det * det + 0.10);
+		return 1.0 / sqrt(det * det + soft);
 	}
 };
 BIGTANK bt;

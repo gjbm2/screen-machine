@@ -202,19 +202,22 @@ def grid(p):
 
 
 def scenery():
-    """The floor of sand, and the built rock: low boulders. The back wall is a plane in the level, painted the water's colour (aq_bigtank.level)."""
-    from numba import njit
-    import trimesh
+    """The floor of sand, and the built rock. The back wall is a plane in the level, painted the water's colour (aq_bigtank.level)."""
+    from aquarium.tools import bigtank_rock
     _, floor = T.panes()
+    groups, boxes = bigtank_rock.build(floor)
     rng = np.random.default_rng(8)
 
-    x, z = np.arange(-17, 17.01, .08), np.arange(-T.BACK - 2, .30, .08)
+    half = T.across() / 2
+    side = np.arange(18, half + .39, .4)                               # far to the sides, seen only at a slant and through 20 m of water: coarser
+    x, z = np.concatenate([-side[::-1], np.arange(-17.92, 17.93, .08), side]), np.arange(-T.BACK - 2, .30, .08)
     X, Z = np.meshgrid(x, z)
     shape = X.shape
     swell, ripple = _field(rng, shape, 28), _field(rng, shape, 5)
     y = floor + .05 * swell + .008 * ripple + .010 * np.sin(2 * np.pi * (Z / .34 + .25 * swell)) * np.clip(.6 + .5 * _field(rng, shape, 18), 0, 1)
+    y = y + bigtank_rock.drift(X, Z, groups, floor)
     y = y - np.maximum(y - floor, 0) * np.clip(1 + Z / 1.5, 0, 1)                          # never above the room's floor at the glass
-    # (the sand reaches 2 m past the wall when BACK is 22, which it was built for; the wall may stand nearer, never further)
+    # (it reaches 2 m past the wall, and is as wide as the windows see: T.across)
     p, f = grid(np.stack([X, y, Z], -1))
     n = smooth(p, f)
     if n[:, 1].mean() < 0:
@@ -223,54 +226,13 @@ def scenery():
     open_ = np.clip(1 - 2.5 * (gaussian_filter(y, 3) - y), .6, 1).ravel()
     glb(OUT / "SM_BigTankSand.glb", "SM_BigTankSand", p, f, n, [uv], np.stack([open_] + [np.ones(len(p))] * 3, -1))
 
-    seeds = rng.uniform(0, 100, (6, 3))
-
-    @njit
-    def hash3(i, j, k):
-        a = np.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453
-        return a - np.floor(a)
-
-    @njit
-    def lump(P, seeds):
-        out = np.zeros(len(P))
-        for n in range(len(P)):
-            size, amp = .55, 1.0
-            for o in range(5):
-                q = P[n] * size + seeds[o]
-                i = np.floor(q)
-                u = q - i
-                u = u * u * (3 - 2 * u)
-                v = 0.0
-                for a in (0, 1):
-                    for b in (0, 1):
-                        for c in (0, 1):
-                            v += hash3(i[0] + a, i[1] + b, i[2] + c) * (u[0] if a else 1 - u[0]) * (u[1] if b else 1 - u[1]) * (u[2] if c else 1 - u[2])
-                out[n] += amp * (1 - abs(2 * v - 1))                    # ridged: cracks and shelves, not dunes
-                size, amp = size * 2.1, amp * .52
-        return out
-
-    ps, fs, ns, os_ = [], [], [], []
-
-    def put(p, f, d, depth):
-        n = smooth(p, f)
-        p = p + n * (d * depth)[:, None]
-        n = smooth(p, f)
-        ps.append(p)
-        fs.append(f + sum(map(len, ps[:-1])))
-        ns.append(n)
-        os_.append(np.clip(.35 + .75 * (d - d.min()) / np.ptp(d), 0, 1))
-
-    ball = trimesh.creation.icosphere(5)
-    for i in range(16):                                                 # low, and clear of the middle, where the animals pass
-        side = -1 if i % 2 else 1
-        r, far = rng.uniform(.35, 1.0), rng.uniform(5.5, 14)
-        at = np.array([side * rng.uniform(.5 + .10 * far, 1.5 + .42 * far), floor - .10 * r, -far])
-        p = ball.vertices * r * [rng.uniform(1, 1.6), rng.uniform(.45, .75), rng.uniform(.9, 1.4)]
-        a = rng.uniform(0, 6.28)
-        p = p @ np.array([[np.cos(a), 0, -np.sin(a)], [0, 1, 0], [np.sin(a), 0, np.cos(a)]]) + at
-        put(p, ball.faces.copy(), lump(p * 1.6, seeds) - 1, .28 * r)
-    p, f, n, o = (np.concatenate(q) for q in (ps, fs, ns, os_))
-    glb(OUT / "SM_BigTankRock.glb", "SM_BigTankRock", p, f, n, [p[:, [0, 1]] / 4], np.stack([o] + [np.ones(len(p))] * 3, -1))
+    # the built rock: scans of real rock, a mesh a group (bigtank_rock.py)
+    for g in groups:
+        name = "SM_BigTankRock" + ("_" + g["name"] if g["name"] else "")
+        glb(OUT / f"{name}.glb", name, g["p"], g["f"], g["n"], [g["p"][:, [0, 1]] / 4], np.column_stack([g["c"], np.ones(len(g["p"]))]))
+    (OUT / "rocks.json").write_text(json.dumps({"about": "metres, the world's axes (y up from the TVs' middle, z negative into the water): the boxes an animal keeps out of",
+                                                "meshes": ["SM_BigTankRock" + ("_" + g["name"] if g["name"] else "") for g in groups],
+                                                "boxes": [{k: v if k == "group" else [round(float(q), 2) for q in v] for k, v in b.items()} for b in boxes]}, indent=1))
 
 
 def waves(n=14, seed=5, shortest=.38, longest=1.7, slope=.055):
@@ -354,12 +316,14 @@ def numbers():
             # Owner, 24 Dec 09:47, on the live tank (cards .08 .15 .35 .45 at 2 5 10 15 m): too clean. So the water has a body again (BT_SHARE .60, the wall no
             # brighter than the water in front of it), but not the flat one of the first look: BT_HAZE makes it carry the light. How bright it is just
             # under the surface and at the floor, how much of it hangs under the lamps' pools, how patchy it is
-            "BT_BEHIND": [1.2, 1.2, 1.1], "BT_FOOT": [floor_m(), .33, 3.5], "BT_WALL": .90, "BT_HAZE": [1.45, .50, .55, .30],
+            "BT_BEHIND": [1.2, 1.2, 1.1], "BT_FOOT": [floor_m(), .33, 3.5], "BT_WALL": .90, "BT_HAZE": [1.45, .50, .55, .30], "BT_NEAR": [.40, 3.0, 8.0], "BT_MURK": [125.0, 1.03, .72], "BT_MURK_FROM": [1.5, 6.0],
             # look, round two (24 Dec). BT_SHAFT, the shafts of light in the water (bigtank_shafts.hlsl): strength (0: none, and the level leaves the
-            # sheet out), how far in they are walked (m), the broad ones a radian, what a metre of depth takes from them. BT_MOTE, the specks that
+            # sheet out), how far in they are walked (m), (not read), what a metre of depth takes from them. BT_MOTE, the specks that
             # hang in the water (bigtank_motes*.hlsl): light (0: none), their drift along the glass cm/s, size; their box and its middle, cm
             # BT_SHAFT_FROM: where the shafts fan from (a direction: into the tank, across, up); BT_SHAFT_LOW: the floor (m) and how far above it they fade out
-            "BT_SHAFT": [.15, 13.0, 14.0, .55], "BT_SHAFT_FROM": [.40, .18, .90], "BT_SHAFT_LOW": [floor_m(), 3.6], "BT_SHAFT_OVER": [6.0, 14.0], "BT_MOTE": [2.6, 2.5, 1.3],
+            # BT_CURTAIN: how far in the two rows of shafts hang (m); BT_LINES and BT_LINES_SOFT: the net of light where the surface is calm and where it
+            # is lively (bt.lively): its strength .75 to 1.9 (of BT_NET: half of what was "overdone" at .65), its focus .55 to 1.35, its lines' softness .30 to .06
+            "BT_SHAFT": [.27, 13.0, 0.0, .36], "BT_CURTAIN": [8.5, 12.5], "BT_LINES": [.75, 1.9, .55, 1.35], "BT_LINES_SOFT": [.30, .06], "BT_SHAFT_FROM": [.40, .18, .90], "BT_SHAFT_LOW": [floor_m(), 3.6], "BT_SHAFT_OVER": [6.0, 14.0], "BT_SHAFT_DOWN": [-.01, .18], "BT_MOTE": [2.6, 2.5, 1.3],
             "BT_MOTE_BOX": [MOTE_BOX[0] * 100, MOTE_BOX[1] * 100, (T.DEEP - floor_m()) * 100 - 10],
             "BT_MOTE_AT": [MOTE_BOX[0] * 50 + 15, 0.0, (T.DEEP + floor_m()) * 50],
             # the most of the sheet that a metre of a manta of 1 m span can take, across (all of it) or along (its half less the gutters, for K.LENGTH)
@@ -382,8 +346,9 @@ def spec():
     # ([.175, .65, 1.45] left the grey ball's side at a ninth of its top, as dark as its underside)
     ur.make_sky(sky, *(np.array(c) for c in ([1.05, 1.5, 1.7], [.30, 1.10, 2.4], [.07, .15, .22])))
     texture["T_BigTankSky"] = {"file": win(sky), "kind": "hdr", "stamp": ur.stamp(sky)}
+    rocks = json.loads((OUT / "rocks.json").read_text())["meshes"] if (OUT / "rocks.json").exists() else ["SM_BigTankRock"]
     mesh = {n: {"folder": "BigTank", "file": win(OUT / f"{n}.glb"), "stamp": ur.stamp(OUT / f"{n}.glb"), "nanite": True}
-            for n in ("SM_BigTankManta", "SM_BigTankSand", "SM_BigTankRock")}
+            for n in ("SM_BigTankManta", "SM_BigTankSand", *rocks)}
     looks = {}                                                          # the other kinds that have been exported: their meshes and maps go in with the rest
     for kind, n in LOOKS.items():
         files = {w: OUT / f"bigtank_manta_{kind}_{w}.png" for w in ("colour", "normal", "surf")}
@@ -442,7 +407,7 @@ def spec():
          "sand": [*grey(env / "reef_sand_base.jpg", (.26, .245, .215)), .5], "rock": [*grey(env / "live_rock_base.jpg", (.085, .083, .075)), .4],
          **({"motes": {"mesh": "SM_BigTankMotes", "entry": {"folder": "BigTank", "file": win(OUT / "SM_BigTankMotes.glb"), "stamp": ur.stamp(OUT / "SM_BigTankMotes.glb"),
                                                             "nanite": False}}} if MOTES and (OUT / "SM_BigTankMotes.glb").exists() else {}),
-         "manta": row, "poses": poses, "cameras": cams, "floor": floor, "deep": T.DEEP, "back": T.BACK, "light": T.LIGHT.tolist(), "to_lamp": lamp.tolist()}
+         "manta": row, "poses": poses, "cameras": cams, "floor": floor, "deep": T.DEEP, "back": T.BACK, "across": T.across(), "rocks": rocks, "light": T.LIGHT.tolist(), "to_lamp": lamp.tolist()}
     (OUT / "bigtank.json").write_text(json.dumps(d, indent=1, default=float))
     print(f"bigtank.json: wing movement limit {d['wpo_cm']} cm, manta row {row}")
 

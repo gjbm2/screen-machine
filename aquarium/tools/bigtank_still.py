@@ -23,7 +23,9 @@ from __future__ import annotations
 import argparse
 import json
 import shutil
+import subprocess
 import time
+from pathlib import Path
 
 from aquarium.tools import unreal_run as ur
 from aquarium.tools import unreal_server as us
@@ -52,6 +54,9 @@ def main() -> None:
     ap.add_argument("--size", default="1920x1080")
     ap.add_argument("--percent", type=float, default=60)
     ap.add_argument("--warmup", type=int, default=60)
+    ap.add_argument("--frames", type=int, default=1, help="more than one: a clip, the water moving and the animals still")
+    ap.add_argument("--fps", type=int, default=60)
+    ap.add_argument("--cost", action="store_true", help="with a clip: time its frames pass by pass (out/cost.csv; read it with bench --read)")
     ap.add_argument("--timeout", type=int, default=900, help="seconds for the picture itself")
     a = ap.parse_args()
     if not us.running():
@@ -76,12 +81,22 @@ def main() -> None:
                 f.unlink(missing_ok=True)
             with ur.gpu_lock():
                 t0 = time.time()
-                if not us.session(LOAD + f"aq_bigtank.still(r'{win(out)}', {w}, {h}, {a.warmup}, {a.percent})"):
+                if not us.session(LOAD + f"aq_bigtank.still(r'{win(out)}', {w}, {h}, {a.warmup}, {a.percent}, frames={a.frames}, fps={a.fps}, cost={a.cost})"):
                     raise SystemExit(1)
                 while not (out / "done.txt").exists() and time.time() - t0 < a.timeout:
                     time.sleep(.5)
             done = (out / "done.txt").read_text() if (out / "done.txt").exists() else "timed out"
-            print(f"still {done} after {time.time() - t0:.0f}s:", *out.glob("*.png"))
+            made = sorted(out.glob("*.png"))
+            print(f"still {done} after {time.time() - t0:.0f}s:", *(made if len(made) < 3 else [len(made), "frames,", made[0]]))
+            if a.cost:                                            # the profiler writes where the engine keeps its own
+                time.sleep(2)
+                user = subprocess.run(["cmd.exe", "/c", "echo %LOCALAPPDATA%"], capture_output=True, text=True, cwd="/mnt/c").stdout.strip()
+                local = Path(subprocess.run(["wslpath", user], capture_output=True, text=True).stdout.strip())
+                found = [f for p in (ur.proj_dir() / "Saved" / "Profiling" / "CSV", local / "UnrealEngine" / "5.9" / "Saved" / "Profiling" / "CSV")
+                         for f in p.glob("*.csv") if f.stat().st_mtime > t0]
+                if found:
+                    shutil.copyfile(max(found, key=lambda f: f.stat().st_mtime), out / "cost.csv")
+                print("its cost:", out / "cost.csv" if found else "no profile was written")
             if done != "ok":
                 raise SystemExit(1)
         if "live" in steps:

@@ -1,4 +1,4 @@
-// The big tank's sand and its built rock: one photographed tile laid on from three sides. Vertex colour: r how open to the light.
+// The big tank's sand and its built rock: one photographed tile laid on from three sides. Vertex colour: r how open to the light; the rock's also g, b (below).
 // Inputs: WP, Cam, Fwd, Near; ColourTex, NormalTex; VC; Tint (rgb, w tiles a metre); Face (relief, roughness, how blotched, specular); More (x: 1 for rock, 0 for sand).
 float path = bt.path(WP, Cam, Fwd, Near);
 #if defined(LUMEN_CARD_CAPTURE)
@@ -15,19 +15,25 @@ float blotch = bt.noise(q.xy * 0.9 + q.z * 0.7) * 0.6 + bt.noise(q.xy * 3.1 + q.
 float open = VC.r;
 Ao = open;
 if (More.x > 0.5) {
-	// Built rock as a tank's is (24 Dec: at 5 m it was one blue with soft blobs): crevices that go black, cracks, strata at one height (ledges),
-	// dark undersides, a film of algae and patches of coralline pink on what faces the light, and pale sediment lying on the tops
-	float crev = smoothstep(0.20, 0.85, open);
-	float cracks = smoothstep(0.06, 0.0, abs(bt.noise(p.xy * 2.3 + p.z * 1.9 + 3.0) - 0.5)) * 0.6 + smoothstep(0.05, 0.0, abs(bt.noise(p.yz * 5.1 + p.x * 4.3 + 11.0) - 0.5)) * 0.4;
-	float ledge = bt.noise(float2(p.z * 7.0 + 1.8 * bt.noise(p.xy * 0.7), 5.0));
-	base *= Tint.rgb * lerp(1.0, 0.45 + 1.1 * blotch, Face.z) * lerp(0.04, 1.0, crev) * (1.0 - 0.85 * cracks) * (0.50 + 0.70 * ledge * ledge);
-	base *= lerp(0.40, 1.0, smoothstep(-0.5, 0.35, n.z));
-	float algae = smoothstep(0.52, 0.74, bt.noise(p.xy * 1.3 + p.z * 0.9 + 20.0)) * saturate(n.z);
-	base = lerp(base, base * float3(0.55, 0.95, 0.40) + float3(0.0, 0.006, 0.0), 0.55 * algae);
-	float pink = smoothstep(0.60, 0.80, bt.noise(p.yz * 2.1 + p.x * 1.7 + 50.0)) * crev;
-	base = lerp(base, float3(0.150, 0.060, 0.095), 0.5 * pink);
-	float dust = smoothstep(0.72, 0.96, n.z) * (0.25 + 0.75 * bt.noise(p.xy * 4.0 + 9.0)) * crev;
-	base = lerp(base, float3(0.16, 0.15, 0.13), 0.32 * dust);                    // at .6 of a paler dust the rock's tops were as bright as half the sand
+	// Built rock as a big tank's is (Georgia's, on film: broken, layered, blue-grey, its worn edges pale, crusts on it, sand lying in it and against it).
+	// The shape is a scan's (bigtank_rock.py), and so are the vertices: VC.g the scan's own light and dark (0.5 its mean), VC.b height over the sand / 0.5 m
+	float crev = smoothstep(0.18, 0.75, open), edge = smoothstep(0.68, 0.92, open);
+	float tone = clamp(VC.g * 2.0, 0.25, 1.9);
+	float cracks = smoothstep(0.05, 0.0, abs(bt.noise(p.xy * 2.3 + p.z * 1.9 + 3.0) - 0.5));
+	base *= Tint.rgb * lerp(1.0, 0.45 + 1.1 * blotch, Face.z) * tone * lerp(0.05, 1.0, crev) * (1.0 - 0.45 * cracks) * (1.0 + 0.7 * edge);
+	base *= lerp(0.45, 1.0, smoothstep(-0.5, 0.35, n.z));
+	float algae = smoothstep(0.50, 0.72, bt.noise(p.xy * 1.3 + p.z * 0.9 + 20.0)) * saturate(n.z + 0.2);
+	base = lerp(base, base * float3(0.60, 0.95, 0.42) + float3(0.0, 0.006, 0.0), 0.6 * algae);
+	// crusts: coralline pink where it is shaded, and pale cream ones in patches with ragged rims
+	float rag = bt.noise(p.xy * 9.0 + p.z * 7.0) * 0.6 + bt.noise(p.yz * 21.0 + p.x * 17.0) * 0.4;
+	float pink = smoothstep(0.60, 0.70, bt.noise(p.yz * 2.1 + p.x * 1.7 + 50.0) * 0.8 + rag * 0.2) * crev;
+	base = lerp(base, float3(0.150, 0.060, 0.095) * (0.6 + 0.8 * rag) * tone, 0.55 * pink);
+	float pale = smoothstep(0.63, 0.69, bt.noise(p.xy * 1.9 + p.z * 2.4 + 80.0) * 0.72 + rag * 0.28) * crev * smoothstep(-0.3, 0.2, n.z);
+	base = lerp(base, float3(0.21, 0.20, 0.165) * (0.55 + 0.9 * rag) * tone, 0.65 * pale);
+	// sand on the ledges, and blown up against the foot
+	float dust = smoothstep(0.78, 0.97, n.z) * smoothstep(0.35, 0.70, bt.noise(p.xy * 3.0 + 9.0)) * smoothstep(0.15, 0.5, open);
+	float skirt = 1.0 - smoothstep(0.02, 0.16, VC.b + 0.10 * (rag - 0.5));
+	base = lerp(base, float3(0.19, 0.18, 0.155) * (0.8 + 0.4 * rag), saturate(0.45 * dust + 0.8 * skirt * lerp(0.35, 1.0, crev)));
 	Ao = crev * crev;
 } else {
 	// Sand: ripples 10 cm from crest to crest that wander, their troughs darker (the dark grains lie there); they go out before they are finer

@@ -15,9 +15,9 @@ float2 s1 = q * 0.45 + float2(Time * 0.06, -Time * 0.04);
 float swell = bt.noise(s1), sx = bt.noise(s1 + e.xy) - swell, sy = bt.noise(s1 + e.yx) - swell;
 // towards the back wall the ripples flatten and the lamps' patches go out: the surface runs away into the water's colour and meets the wall with
 // nothing to see (live, 24 Dec: its pattern ended in a ruled line across the window)
-float away = smoothstep(15.0, @BT_BACK@, q.x), keep = (1.0 - away) * (1.0 - away);
+float away = smoothstep(15.0, min(@BT_BACK@, 30.0), q.x), keep = (1.0 - away) * (1.0 - away);
 // calm stretches and ruffled ones, and a chop across the swell, so that the waves' sum is not seen to repeat
-float ruffle = 0.45 + 1.1 * bt.noise(q * 0.16 + float2(Time * 0.015, 7.0));
+float ruffle = 0.45 + 0.55 * bt.noise(q * 0.16 + float2(Time * 0.015, 7.0)) + 0.55 * bt.lively(q, Time);        // lively: what the shafts and the net of light below read
 float2 s2 = q * 1.35 + float2(-Time * 0.05, Time * 0.07);
 float chop = bt.noise(s2), cx = bt.noise(s2 + e.xy) - chop, cy = bt.noise(s2 + e.yx) - chop;
 // close by (from in front of the screen it comes into view 8 m in) it needs ripples of a hand's width too, or its patches are great smooth blots

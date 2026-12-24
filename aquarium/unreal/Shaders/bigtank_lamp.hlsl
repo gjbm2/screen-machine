@@ -22,9 +22,16 @@ if (depth > 9.0) {
 	float dd = max(depth, 0.0);
 	float3 dap = float3(@BT_DAPPLE@);
 	float2 gone = float2(@BT_DAPPLE_DEPTH@);
-	float c = bt.caustic(q / net.y, max(dd, 0.3) * net.z, Time * 0.8);
-	float n = 1.0 + net.x * lerp(1.4, 1.0, smoothstep(2.0, 5.0, dd)) * (KNOTS(c) - 1.0);
-	float fine = dap.x * (1.0 - smoothstep(gone.x, gone.y, dd));
+	// not one net everywhere (owner, 24 Dec: "a tiny bit more character"; that morning: "a bit overdone", so no brighter): where the skin above is lively
+	// the waves draw the light into thin lines, where it is calm it lies in soft wide patches, and both wander (bt.lively). BT_LINES: what the net
+	// takes from calm to lively: its strength, how far it is focused, how soft its lines are
+	float live = bt.lively(q, Time);
+	float4 ln = float4(@BT_LINES@);
+	float2 sf = float2(@BT_LINES_SOFT@);
+	float force = lerp(ln.x, ln.y, live), sharp = lerp(ln.z, ln.w, live), soft = lerp(sf.x, sf.y, live);
+	float c = bt.caustic(q / net.y, max(dd, 0.3) * net.z * sharp, Time * 0.8, soft);
+	float n = 1.0 + force * net.x * lerp(1.4, 1.0, smoothstep(2.0, 5.0, dd)) * (KNOTS(c) - 1.0);
+	float fine = lerp(0.85, 1.05, live) * dap.x * (1.0 - smoothstep(gone.x, gone.y, dd));
 	if (fine > 0.001) {
 		float f = bt.caustic(q / dap.y, max(dd, 0.12) * dap.z, Time * 0.8);
 		n += fine * (KNOTS(f) - 1.0);

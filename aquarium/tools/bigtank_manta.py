@@ -16,6 +16,8 @@ LAG = 0.25                                    # turns, root to tip, of the wing'
 TRAVEL = 0.824
 UP_SHARE = 0.62                               # of the travel that is above the body (GUESS: the paper says only "higher")
 TWIST = np.radians(30)
+FEATHER = 2.67                                # a shallower stroke keeps its twist: at three quarters of the full stroke the wings turn as far as 1.25 times it
+                                              # would (or a slow, shallow beat stalls them: checks/lag.py of the swimming manta). The move shader has the same number
 SKEW = (np.pi - 2 * np.pi * .43) / (1 - np.cos(2 * np.pi * .43))      # makes the downstroke 0.43 of the beat
 
 LEAD = PchipInterpolator([0, .08, .15, .19, .24, .32, .45, .60, .75, .87, HALF], [.0, .003, .02, .075, .125, .165, .225, .305, .405, .520, .655])
@@ -92,7 +94,8 @@ def stroke(P, phase, left=1.0, right=1.0, held=0.0, bank_trim=0.0, pitch_trim=0.
         X, Y = _line(th)
         _, down = _swing(phase - LAG * R)
         q = np.clip((R - ROOT) / (1 - ROOT), 0, 1)
-        tau = np.minimum(q / .72, 1.25) ** 1.3 * (TWIST * down * amp * (1 - held) + pitch_trim + side * roll_trim)
+        beat = amp * (1 - held)
+        tau = np.minimum(q / .72, 1.25) ** 1.3 * (TWIST * down * beat * (1 + FEATHER * max(1 - beat, 0)) + pitch_trim + side * roll_trim)
         fore = -.05 * q ** 2 * down * amp * (1 - held)           # the outer wing reaches forward going down, back coming up
         rm = r[m]
         x, y, t, u, f = (np.interp(rm, R, c) for c in (X, Y, th, tau, fore))

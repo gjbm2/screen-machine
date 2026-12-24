@@ -67,7 +67,7 @@ def _fan(ids, x, z, place, rng, f):
     line, u = 0, (a / (2 * np.pi) % 1) * 512
     i, v = u.astype(int) % 512, np.clip(r / .30, 0, .999) * 10       # strokes: long along the fan, narrow across it, each ending somewhere
     j = v.astype(int)
-    for wide, long, much in ((1.1, 2.0, .80), (2.8, 1.7, .80), (10.0, 2.4, .28)):      # (fifth round: broad wedges, a dozen or two a scute; hair-fine rays read as a pompom)
+    for wide, long, much in ((.8, 1.0, .85), (2.0, 1.1, .75), (9.0, 2.0, .32)):      # (fifth round: broad wedges, a dozen or two a scute; hair-fine rays read as a pompom)
         t = gaussian_filter(rng.normal(0, 1, (n, 12, 512)), (0, long, wide), mode=("nearest", "nearest", "wrap"))
         t /= t.std()
         for dj, q in ((0, 1 - v % 1), (1, v % 1)):
@@ -136,14 +136,14 @@ def _shell(X, z, f, rng, px):
     rs, many = np.random.default_rng(31), int(ids.max()) + 1
     olive = (rs.uniform(0, 1, many) ** 1.6 * .75)[ids][..., None]
     strong, share = rs.uniform(.45, 1.0, many)[ids], rs.uniform(-.28, .22, many)[ids]
-    c = (np.array([.185, .074, .022]) * (1 - olive) + np.array([.120, .092, .026]) * olive) * (.70 + .60 * one[..., None]) * (1 + .10 * f[.04] + .07 * f[.014])[..., None].clip(.5)
-    ray = line * (.90 + .15 * f[.12]) + .15 * f[.014] + .30 * ramp(.03, .15, r) - .22      # (the fine noise tears a ray's edge; more of it, and the rays broke into camouflage blobs. Brown by the growth point, mostly cream by the far edge)
+    c = (np.array([.215, .078, .025]) * (1 - olive) + np.array([.120, .092, .026]) * olive) * (.70 + .60 * one[..., None]) * (1 + .10 * f[.04] + .07 * f[.014])[..., None].clip(.5)
+    ray = line * (.90 + .15 * f[.12]) + .15 * f[.014] + .34 * ramp(.05, .15, r) - .22      # (the fine noise tears a ray's edge; more of it, and the rays broke into camouflage blobs. Brown by the growth point, mostly cream by the far edge)
     clear = ramp(-.6, .9, f[.35] + .8 * (2 * one - 1))                   # some scutes are nearly all dark horn, some rayed all over
     # (seventh round, beside iNaturalist from above: CREAM rays with hard torn edges on dark brown. Soft amber on mid-brown read as airbrushed)
-    amber = (ramp(.40, .52, ray + share) * ramp(.010, .055, r) * (.55 + .45 * strong) * (.60 + .40 * clear) * np.where(ids >= 13, .35, 1.0))[..., None]      # (the rim's small scutes: plain; rayed, each showed a bright triangle)
+    amber = (ramp(.40, .52, ray + share - 2.4 * ramp(.080, .030, r + .022 * f[.12] + .006 * f[.04])) * (.55 + .45 * strong) * (.60 + .40 * clear) * np.where(ids >= 13, .35, 1.0))[..., None]      # (the rim's small scutes: plain; rayed, each showed a bright triangle)
     tip = ramp(.03, .16, r)[..., None]                                      # amber by the growth point, cream further out
-    c = c * (1 - amber) + (np.array([.600, .270, .065]) * (1 - tip) + np.array([.740, .500, .215]) * tip) * (.88 + .22 * f[.04])[..., None].clip(.4) * amber
-    dark = (ramp(.12, .30, -ray - share) * (.45 + .55 * out) * .82 * (.6 + .4 * strong))[..., None]
+    c = c * (1 - amber) + (np.array([.600, .270, .065]) * (1 - tip) + np.array([.760, .540, .260]) * tip) * (.88 + .22 * f[.04])[..., None].clip(.4) * amber
+    dark = (ramp(.12, .30, -ray - share) * (.20 + .80 * out) * .80 * (.6 + .4 * strong))[..., None]
     c = c * (1 - dark) + np.array([.028, .014, .007]) * dark
     blot = (ramp(1.0, 1.8, f[.12] + .6 * f[.04]) * .45)[..., None]        # a few darker blotches
     c = c * (1 - blot) + np.array([.028, .017, .010]) * blot

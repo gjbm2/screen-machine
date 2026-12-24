@@ -363,14 +363,16 @@
     "blacktip": 1.5,
     "manta": 1.5,
     "turtle": 1.0,
-    "other": 1.2
+    "other": 1.2,
+    "fusilier": 0.5
    },
    "fear": {
     "sandtiger": 1.0,
     "blacktip": 0.8,
     "manta": 0.15,
     "turtle": 0.1,
-    "other": 0.3
+    "other": 0.3,
+    "fusilier": 0.0
    },
    "walls": {
     "x": [
@@ -415,7 +417,8 @@
     "pull": 2.0
    },
    "loose_m": 6.0,
-   "rise_m": 2.0
+   "rise_m": 2.0,
+   "drawn_swing": 1.4
   },
   {
    "id": 5,

@@ -24,7 +24,7 @@ struct MANTA {
 		float b = bend(r);
 		return b * ((@BT_K0@ * cos(turned(r)) + @BT_K1@) * beat + 0.27925268 * (1.0 - 0.55 * r * r * r) * glide);
 	}
-	float twist(float r) { return pow(max(min(share(r) / 0.72, 1.25), 1e-6), 1.3) * (@BT_TWIST@ * sin(turned(r)) * beat + trim); }
+	float twist(float r) { return pow(max(min(share(r) / 0.72, 1.25), 1e-6), 1.3) * (@BT_TWIST@ * sin(turned(r)) * beat * (1.0 + 2.67 * max(1.0 - beat, 0.0)) + trim); }	// 2.67: bigtank_manta.FEATHER
 	float reach(float r) { float q = share(r); return -0.05 * q * q * sin(turned(r)) * beat; }
 };
 MANTA m;
