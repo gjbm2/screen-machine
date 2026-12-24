@@ -24,7 +24,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--steps", default="bring,materials,level,still")
     ap.add_argument("--only", default="", help="materials: which (manta sand rock water surface lamp)")
-    ap.add_argument("--screen", default="south-screen")
+    ap.add_argument("--screen", default="south-screen", help="whose camera: a TV, or `belly` (straight ahead of the eye)")
+    ap.add_argument("--pose", default="sweep", help="sweep, belly or raised (bigtank_export.spec)")
     ap.add_argument("--name", default="bigtank_first")
     ap.add_argument("--size", default="1920x1080")
     ap.add_argument("--percent", type=float, default=60)
@@ -41,7 +42,7 @@ def main() -> None:
     steps, (w, h) = a.steps.split(","), (int(x) for x in a.size.split("x"))
     only = [x for x in a.only.split(",") if x]
     try:
-        for s, call in (("bring", "bring()"), ("materials", f"materials({only!r})"), ("level", f"level({a.screen!r})")):
+        for s, call in (("bring", "bring()"), ("materials", f"materials({only!r})"), ("level", f"level({a.screen!r}, {a.pose!r})")):
             if s in steps:
                 print(s, flush=True)
                 if not us.session(LOAD + f"aq_bigtank.{call}"):

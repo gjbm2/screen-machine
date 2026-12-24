@@ -323,11 +323,21 @@ def spec():
         half, high = w["width"] / 2, w["width"] * 9 / 32
         c = [w["mid"] + d for d in ([-half, -high, 0], [half, -high, 0], [-half, high, 0])]
         cams[name] = ur.camera(dict(zip(("eye", "ll", "lr", "ul"), (w["eye"], *c))))
+    # two more poses for stills: the processor's own belly still (bigtank_film `belly`: face on, gliding, through a window straight ahead of the eye),
+    # and head on through the south TV with the wings at the top of an ordinary stroke (effort 1), which shows that the engine's stroke is the film's
+    still = lambda v: [round(float(v), 5)] * 2
+    floats = lambda phase, amp, held: [*still(phase), *still(amp / FULL), 0, 0, 0, 0, 0, 0, .3, 0, *still(1), *still(1), *still(held)]
+    wide, south = 1.59 * 2 * M.HALF, panes["south-screen"]["mid"][0]
+    poses = {"sweep": row,
+             "belly": [*ur.placed(B.turn(np.pi + .07, np.radians(82), 0) * wide, [0, -.05, -2.6]), *floats(0, 1, 1)],
+             "raised": [*ur.placed(B.turn(np.pi - .45, .10, 0) * wide, [south + .55, -.05, -3.3]), *floats(.15, 1, 0)]}
+    cams["belly"] = ur.camera({"eye": [0, 0, 2.5], "ll": [-.825, -.825 * 9 / 16, 0], "lr": [.825, -.825 * 9 / 16, 0], "ul": [-.825, .825 * 9 / 16, 0]})
     lamp = ur.C @ LAMP
     d = {"numbers": numbers(),
          "waves": waves(), "full": FULL, "wpo_cm": math.ceil(move * span / (2 * M.HALF) * 100 + 2), "textures": texture, "meshes": mesh,
-         "sand": [*grey(env / "reef_sand_base.jpg", (.50, .47, .41)), .5], "rock": [*grey(env / "live_rock_base.jpg", (.17, .165, .15)), .4],
-         "manta": row, "cameras": cams, "floor": floor, "deep": T.DEEP, "back": T.BACK, "light": T.LIGHT.tolist(), "to_lamp": lamp.tolist()}
+         # first still (24 Dec) with sand .50 .47 .41 and rock .17 .165 .15: the sand read 3 times the film's and the back wall stood out of the water
+         "sand": [*grey(env / "reef_sand_base.jpg", (.26, .245, .215)), .5], "rock": [*grey(env / "live_rock_base.jpg", (.10, .097, .088)), .4],
+         "manta": row, "poses": poses, "cameras": cams, "floor": floor, "deep": T.DEEP, "back": T.BACK, "light": T.LIGHT.tolist(), "to_lamp": lamp.tolist()}
     (OUT / "bigtank.json").write_text(json.dumps(d, indent=1, default=float))
     print(f"bigtank.json: wing movement limit {d['wpo_cm']} cm, manta row {row}")
 

@@ -25,8 +25,9 @@ OWN = ROOT + "/BigTank"     # the folder beside the level: every mesh, texture, 
 MESH, TEX, MAT, SEQ = OWN + "/", OWN, OWN, "Seq_BigTank"
 aq_lib.MAT = aq_level.MAT = aq_import.TEX = OWN      # where the shared helpers put things; every session command loads them afresh first
 SM = unreal.MaterialShadingModel
-LAMPS = 2.3                 # a white card under the lamps, near the glass, in the picture's light (to be judged on the first still)
+LAMPS = 2.0                 # a white card under the lamps, near the glass, in the picture's light. First still (24 Dec) at 2.3: the belly was 1.25 times the film's
 AROUND = 0.55               # the light from all round, against that
+BEAMS = 0.3                 # the lamps' light scattered by the water. At 1.0 it added more than the water's own light: the water read 2 to 2.5 times the film's
 
 les = lambda: unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)      # noqa: E731
 
@@ -131,7 +132,7 @@ def ground(sp, name, tex, tint, face):
 
 
 def water(sp):
-    g = Tank("M_BigTankWater", material_domain=unreal.MaterialDomain.MD_VOLUME, blend_mode=unreal.BlendMode.BLEND_ADDITIVE)
+    g = Tank("M_BigTankWater", blend_mode=unreal.BlendMode.BLEND_ADDITIVE, material_domain=unreal.MaterialDomain.MD_VOLUME)     # in this order: a new one compiles between the two
     c = g.custom("water", code(sp, "bigtank", "bigtank_water"), g.place(), 3, [("Albedo", 3)])
     g.to(c, "return", "EMISSIVE_COLOR")
     g.to(c, "Albedo", "BASE_COLOR")
@@ -164,7 +165,8 @@ def materials(only=()):
 
 # ---------------------------------------------------------------- the level
 
-def level(screen="south-screen"):
+def level(screen="south-screen", pose="sweep"):
+    """pose: one of the spec's `poses` (bigtank_export.spec): sweep (belly to the room, across the south TV), belly (with the camera `belly`), raised."""
     sp = spec()
     enter()
     if eal.does_asset_exist(LEVEL):
@@ -183,7 +185,7 @@ def level(screen="south-screen"):
     st.mesh("tank surface", "/Engine/BasicShapes/Plane", "M_BigTankSurface", (back / 2, 0, high), (back / 100 + 4, 36, 1), (180, 0, 0))
     st.mesh("tank water", "/Engine/BasicShapes/Cube", "M_BigTankWater", (back / 2 + 100, 0, (low + high) / 2 - 15), (back / 100 + 2, 36, (high - low) / 100 + 0.3))
     body = eal.load_asset(MESH + "SM_BigTankManta")
-    row = sp["manta"]
+    row = sp["poses"][pose]
     c = st.instanced("tank manta", body, [row], len(row) - 7, mobility=unreal.ComponentMobility.MOVABLE)
     c.set_material(0, eal.load_asset(MAT + "/M_BigTankManta"))
     f = st.actor(unreal.ExponentialHeightFog, "tank fog").get_component_by_class(unreal.ExponentialHeightFogComponent)
@@ -195,7 +197,7 @@ def level(screen="south-screen"):
     lc = st.actor(unreal.DirectionalLight, "tank lamps", (0, 0, 1000), r).get_component_by_class(unreal.DirectionalLightComponent)
     setp(lc, intensity=math.pi * LAMPS * sp["numbers"]["BT_GAIN"], mobility=unreal.ComponentMobility.MOVABLE, light_source_angle=5.0,
          light_function_material=eal.load_asset(MAT + "/L_BigTankLamp"), light_function_scale=unreal.Vector(1, 1, 1), light_function_fade_distance=1e7,
-         atmosphere_sun_light=False, volumetric_scattering_intensity=1.0, cast_volumetric_shadow=True)
+         atmosphere_sun_light=False, volumetric_scattering_intensity=BEAMS, cast_volumetric_shadow=True)
     lc.set_light_color(unreal.LinearColor(*sp["light"], 1), False)
     sc = st.actor(unreal.SkyLight, "tank ambient", (0, 0, 200)).get_component_by_class(unreal.SkyLightComponent)
     setp(sc, mobility=unreal.ComponentMobility.MOVABLE, source_type=unreal.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP, cubemap=eal.load_asset(TEX + "/T_BigTankSky"),
@@ -205,7 +207,7 @@ def level(screen="south-screen"):
     aq_level.camera(st, sp["cameras"][screen])
     if not les().save_current_level():
         log("FAILED to save the big tank's level")
-    log("big tank: level built for", screen, "with", len(st.acts.get_all_level_actors()), "actors")
+    log("big tank: level built for", screen, "pose", pose, "with", len(st.acts.get_all_level_actors()), "actors")
 
 
 def is_open():
@@ -222,8 +224,11 @@ def leave():
     """The level that was open before, or the engine's empty one, and the card's memory given back: it is short and shared."""
     if is_open().startswith(LEVEL + "."):
         before = getattr(unreal, "_aq_bigtank_before", "")
-        les().load_level(aq_level.LEVEL if before.startswith(aq_level.LEVEL + ".") else "/Engine/Maps/Entry")
+        # the reef's level is what the shared session is left on (its lead, 24 Dec); loaded, never saved
+        les().load_level(aq_level.LEVEL if eal.does_asset_exist(aq_level.LEVEL) or before.startswith(aq_level.LEVEL + ".") else "/Engine/Maps/Entry")
     unreal._aq_bigtank = None
+    aq_lib.MAT = aq_level.MAT = ROOT + "/Mat"                    # the shared helpers' own folders again, for whoever runs next without reloading them
+    aq_import.TEX = ROOT + "/Tex"
     unreal.SystemLibrary.collect_garbage()
     log("big tank: left; open now:", is_open())
 
