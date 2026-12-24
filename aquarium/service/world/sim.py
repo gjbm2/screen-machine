@@ -7,15 +7,16 @@ from __future__ import annotations
 import numpy as np
 
 from aquarium.service import protocol as P
-from aquarium.service.world.anemones import Anemones
 from aquarium.service.world.animals import Animals
 from aquarium.service.world.brain import Brain
+from aquarium.service.world.butterfly import Butterflies
 from aquarium.service.world.cast import Cast
 from aquarium.service.world.compiled import records
+from aquarium.service.world.hawkfish import Hawkfish
 from aquarium.service.world.night import Night
 from aquarium.service.world.programme import Programme
 from aquarium.service.world.school import NEAR, School
-from aquarium.service.world import shoal, way
+from aquarium.service.world import settled, shoal, way
 from aquarium.service.world.shoal import Shoal
 from aquarium.service.world.terrain import Terrain
 from aquarium.service.world.water import Water
@@ -41,12 +42,16 @@ class World:
         self.animals = Animals(self.cast, self.rng, self.terrain.surface_y)
         self.passes: list = []
         self.school = School(self)
-        self.anemones = Anemones.load(scene_dir, seed, night)
+        self.settled = settled.load(scene_dir, seed, night, self.windows, self)
+        self.anemones, self.gobies, self.moray, self.treeworms, self.watchmen = self.settled
+        self.spots = settled.spots(self.settled[1:])        # taken, besides the anemones' places
         self.guests = self.cast.column("controller") == "anemone"
         self.sharks = self.cast.slots("reef_shark")
         self.features = Features(self, Colonies.load(scene_dir), seed)
+        self.butterflies = Butterflies(self, scene_dir, seed)
         self.brain = Brain(self)
         self.night = Night(self, seed, night)
+        self.hawkfish = Hawkfish(self, scene_dir, seed)
         self.programme = Programme(self)
         shoal.warm(self)
         way.ready()
@@ -66,26 +71,20 @@ class World:
         self.school.step()
         if self.tick % 30 == 4:
             b.clouds()
+        if self.tick % 3 == 0:
+            self.butterflies.step()
         self.passes = [p for p in self.passes if p.steer(self)]
         ways = a.aim - a.base
         there = a.go & ((ways ** 2).sum(1) < (0.02 + 0.25 * a.L + 0.04 * a.v) ** 2)
         for i in np.flatnonzero(a.active & ~a.steered & (there | (b.until <= self.t))):
             b.decide(int(i))
         a.move(self.water, self.terrain, self.t, DT)
+        self.hawkfish.step()
         for p in self.passes:
             if isinstance(p, Shoal):
                 p.step()
-        self._anemones()
-
-    def _anemones(self) -> None:
-        a, e = self.animals, self.anemones
-        if not e.n:
-            return
-        if self.tick % 2:
-            e.step(2 * DT, self.night.level)                # 30 a second: Unreal draws what is between
-        else:
-            about = np.flatnonzero(a.active)
-            e.look(a.pos[about], a.L[about], self.guests[about], a.pos[self.sharks[a.active[self.sharks]]])
+        for s in self.settled:
+            s.live(self)
 
     def event(self, name: str) -> bool:
         return bool(self.programme.start(name, by_hand=True))
@@ -99,7 +98,7 @@ class World:
         a.teleported[:] = False
         first = self.cast.first
         groups = [(s["id"], first[s["id"]], rec[first[s["id"]]:first[s["id"]] + s["count"]]) for s in self.cast.species]
-        groups += self.anemones.groups(self.cast.n)
+        groups += settled.groups(self.settled, self.cast.n)
         return P.pack_state(groups, self.water.params(time), seq=seq, time=time, epoch=epoch)
 
     def report(self) -> dict:
@@ -108,5 +107,6 @@ class World:
                 "on": [p.kind for p in self.passes] + (["cleaning"] if self.brain.client >= 0 else []),
                 "night": self.night.level, "asleep": int(a.asleep.sum()),
                 "anemones_open": [round(float(o), 2) for o in self.anemones.open],
+                "tree_worms": [self.treeworms.n, int((self.treeworms.hid > 0.5).sum())], "watchmen": self.watchmen.report(),
                 "events": self.programme.history[-5:], "no_way": self.programme.ways.missing(),
                 "next_s": {k: round(v - self.t) for k, v in self.programme.next.items()}}

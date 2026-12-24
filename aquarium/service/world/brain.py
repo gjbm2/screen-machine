@@ -55,7 +55,7 @@ class Brain:
         for s in w.cast.species:
             groups = range(at, at + len(s["shares"]))
             at += len(s["shares"])
-            if s["controller"] == "visitor":
+            if s["controller"] in ("visitor", "perch"):      # perch: hawkfish.py places and moves them
                 continue
             big = s["length"] > 0.2                         # the big ones share the reef out between them
             homes = w.terrain.homes(s["home"], len(groups), w.windows.sees, 1.5 if big else 0.9, used if big else [])
@@ -76,6 +76,10 @@ class Brain:
         L = float(np.median(a.L[i]))
         if (own := w.features.settle(s, g, i)) is not None:                      # by a coral of its own
             self.home[i], self.middle[g], at = own, own.mean(0), own
+        elif s["controller"] == "pair":
+            if (at := w.butterflies.settle(i)) is None:     # no corals for them here: there are none
+                return
+            self.home[i], self.middle[g] = at, at.mean(0)
         elif s["controller"] == "hover":
             reach = float(np.clip(1.15 * home["radius"], 0.65 * s["range"], s["range"]))
             m = int(len(i) * 1.25) + 1
@@ -123,7 +127,7 @@ class Brain:
             return self._bout(i, s)
         if self.w.features.decide(i, s):
             return
-        {"hover": self._hover, "cleaner": self._cleaner, "anemone": self._anemone}.get(s["controller"], self._resident)(i, s)
+        {"hover": self._hover, "cleaner": self._cleaner, "anemone": self._anemone, "pair": self.w.butterflies.decide}.get(s["controller"], self._resident)(i, s)
 
     # ------------------------------------------------------------------ acts
     def _hold(self, i, at, secs, face, mode=HOLD, tilt=0.0, reach=0.3) -> None:
@@ -383,7 +387,7 @@ class Brain:
         st = self.home[crew[0]]
         k = np.flatnonzero(a.active & ~a.steered & ~w.night.abed & np.isinf(self.guest_until)
                            & np.isin(w.cast.sp, [w.cast.by_name[s]["id"] for s in (
-                               "surgeonfish", "angelfish", "sweetlips", "parrotfish", "grouper", "bannerfish", "snapper")]))
+                               "surgeonfish", "angelfish", "sweetlips", "parrotfish", "grouper", "bannerfish", "snapper", "butterflyfish")]))
         k = k[np.isin(self.mode[k], (HOLD, MOVE, ROAM))]
         k = sorted(k, key=lambda j: np.linalg.norm(a.base[j] - st) * rng.uniform(0.5, 1.5))
         for j in k[:16]:

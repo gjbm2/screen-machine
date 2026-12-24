@@ -8,8 +8,8 @@
     world.set_night(0.6)
 
 Slots are numbered through the whole cast: a STATE group's ``first slot`` and a ROSTER row's ``slot`` are the same
-numbers, and an animal's place in its species' pool is slot - first slot. The roster depends only on species.json and
-the seed. A child that dies is started again (its first message says every animal has teleported).
+numbers, and an animal's place in its species' pool is slot - first slot. The roster depends only on species.json,
+the scene, the views and the seed. A child that dies is started again (its first message says every animal has teleported).
 
 World time is seconds since start() on CLOCK_MONOTONIC_RAW: ``world.now()``. Tick n is at n / 60 and is sent then.
 """
@@ -26,6 +26,7 @@ import sys
 import threading
 import time
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from importlib import import_module
 from pathlib import Path
 
@@ -61,12 +62,17 @@ class WorldRunner:
         views: the glass rectangles in use ({"eye", "ll", "lr", "ul"}, world metres); visitors come and go outside
         all of them. Without any, one plain window. night: 0 day .. 1 night, as set_night().
         world, cast: "module:Class" of the scene (config.Exhibit)."""
-        from aquarium.service.world.anemones import Anemones
+        from aquarium.service.world import settled
+        from aquarium.service.world.window import Windows
         self.scene_dir, self.seed, self.views = Path(scene_dir), int(seed), views
         self.world, self.events = world, events
         self.cast = load(cast)(self.seed)
         # they are the reef's own; the other scenes are built in the same folder, beside its file
-        self.anemones = Anemones.load(self.scene_dir, self.seed) if world == REEF else Anemones([], self.seed)
+        # Finding out who there is takes seconds (each tree worm's place): beside the service, not before it. The child is longer about it.
+        pool = ThreadPoolExecutor(1, "aquarium-settled")
+        self._settled = (pool.submit(settled.load, self.scene_dir, self.seed, windows=Windows(views)) if world == REEF
+                         else pool.submit(settled.nobody, self.seed))
+        pool.shutdown(wait=False)
         self.night = night
         self.swell = 1.0                    # times the swell's own height, as set_swell()
         self.epoch = epoch                  # of its roster and of every message: the service gives each world it makes the next
@@ -90,11 +96,16 @@ class WorldRunner:
     def now(self) -> float:
         return raw_clock() - self.t0
 
+    @property
+    def settled(self) -> list:
+        return self._settled.result()
+
     def roster(self):
-        return self.epoch, np.concatenate([self.cast.roster(), self.anemones.rows(self.cast.n)])
+        from aquarium.service.world import settled
+        return self.epoch, np.concatenate([self.cast.roster(), settled.rows(self.settled, self.cast.n)])
 
     def species(self) -> list[dict]:
-        return self.cast.control_list() + self.anemones.control_list()
+        return self.cast.control_list() + [row for s in self.settled for row in s.control_list()]
 
     def on_state(self, callback) -> None:
         self._callbacks.append(callback)

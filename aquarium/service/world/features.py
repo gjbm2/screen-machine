@@ -30,7 +30,7 @@ OWNERS, GRAZERS, UNDER = ("dascyllus", "chromis"), ("parrotfish",), ("grouper", 
 LOOKERS = {"angelfish": ("sponge", "softtree", "leather", "fan", "massive", "goniopora"),       # it eats sponges and soft things
            "bannerfish": ("massive", "finger", "staghorn", "fan", "table", "fire")}
 PECKED = "sponge", "softtree", "leather", "massive", "goniopora"
-INTRUDERS = "parrotfish", "surgeonfish", "wrasse", "angelfish", "bannerfish"
+INTRUDERS = "parrotfish", "surgeonfish", "wrasse", "angelfish", "bannerfish", "butterflyfish"
 FREE, OWNER, GRAZER, LODGER, SHOAL, LOOKER = range(6)
 RUSH_S = (240.0, 600.0)                     # GUESS: a colony rushes at somebody no more often than this
 AT_EASE = brain.HOLD, brain.ROAM
@@ -164,6 +164,13 @@ class Features:
             return np.zeros(len(p), bool)
         off = np.linalg.norm(p[:, None] - an.foot - an.up * 0.8 * an.R[:, None], axis=-1)
         return (off < 1.25 * an.R + np.reshape(room, (-1, 1))).any(1)
+
+    def _lived_in(self, p: np.ndarray, room) -> np.ndarray:
+        """Which of p are in an anemone, or in somebody's hole or tube (settled.py), or within ``room`` metres of it."""
+        out, spots = self._stung(p, room), getattr(self.w, "spots", None)
+        if spots is None or not len(spots) or not len(p):
+            return out
+        return out | (np.linalg.norm(p[:, None] - spots[:, :3], axis=-1) < spots[:, 3] + np.reshape(room, (-1, 1))).any(1)
 
     def _share(self, k: np.ndarray, worth: np.ndarray) -> np.ndarray:
         """k from the best down, the windows taking turns: first the one that has had least."""

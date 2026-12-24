@@ -165,7 +165,7 @@ def film(frames: Path, out: Path, fps: int = 60) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=["start", "stop", "status", "import", "materials", "level", "push", "render", "py"])
-    ap.add_argument("code", nargs="?", default="", help="py: the code; materials: which, comma separated (water sun reef soft fish instances)")
+    ap.add_argument("code", nargs="?", default="", help="py: the code; materials: which, comma separated (water sun reef soft fish anemone moray treeworm watchman instances)")
     ap.add_argument("--name", default="still")
     ap.add_argument("--frames", type=int, default=1)
     ap.add_argument("--warmup", type=int, default=60)

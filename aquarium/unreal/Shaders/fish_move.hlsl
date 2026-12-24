@@ -3,6 +3,7 @@
 // Inputs: LP, VC, Phase, Amp, K (curvature of the spine to its right at 0.30, 0.55 and 0.80 of the way from snout to tail,
 // 1 = 7 per body length), Pect, Pamp, Wave (species.json: half amplitude a + b s + c s^2 in body lengths, s = 0 snout to 1 tail,
 // then waves along the body; for a ray tip lift, tip power, waves along the chord, -1), Fin (pectoral sweep rad, feathering).
+// Bend, Crest: only for a fish with a tall first dorsal, below.
 // Output Turn: the slice's turn about z, rad. Model: research_notes/Aquarium animal motion/model.md section 6.5.
 struct FSpine {
 	// the angle of the spine at s, from where its curvature begins
@@ -35,6 +36,13 @@ c += float2(-sin(A), cos(A)) * Amp * env * sin(th);
 A += atan(Amp * (denv * sin(th) - env * 6.2831853 * Wave.w * cos(th)));
 // what is not on the spine: from the middle of its own slice
 float3 q = float3(LP.x - (50 - 100 * s), LP.y, LP.z);
+// a tall first dorsal fin, folded back by Bend (0 up to 1 down) about where its rays stand. The fin is marked in the vertex blue, 0.04 to 0.20 along its
+// base (0 elsewhere, 1 an eye). Crest: the mesh's x of its first and its last ray, the back's height there, radians at 1. All 0: a fish without
+if (Crest.w > 0 && VC.b > 0.02 && VC.b < 0.30) {
+	float2 d = LP.xz - float2(lerp(Crest.x, Crest.y, saturate((VC.b - 0.04) / 0.16)), Crest.z);
+	float sf, cf; sincos(Crest.w * saturate(Bend), sf, cf);
+	q.xz += float2(cf * d.x - sf * d.y, sf * d.x + cf * d.y) - d;
+}
 // pectoral fins: swept forward and back about their root, feathering
 float beat = 6.2831853 * Pect, sweep = Pamp * Fin.x * sin(beat);
 float reach = VC.r * 11.0, side = sign(LP.y);

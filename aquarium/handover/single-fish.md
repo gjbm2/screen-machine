@@ -18,7 +18,7 @@ only the tail bends. The cure is written, not yet in the repo (Open, 1).
 |---|---|
 | `mesh`, `capacity`, `count`, `shares` | Unreal asset; size of the pool; how many live; how they split into groups, each with its own home |
 | `length`, `variants`, `variant_length` | metres (spread 8%, a ray's is its width); shares of the colour forms; their size against the first |
-| `controller` | `hover` (picks plankton over a place), `resident` (swims between spots, grazes, rests), `cleaner`, `anemone` (lives in one), `visitor` (only comes through when `programme.py` calls) |
+| `controller` | `hover` (picks plankton over a place), `resident` (swims between spots, grazes, rests), `cleaner`, `anemone` (lives in one), `pair` (a pair with a stretch of coral: `butterfly.py`), `perch` (sits on corals: `hawkfish.py`), `visitor` (only comes through when `programme.py` calls) |
 | `gait` | what drives it: `tail`, `fins` (pectorals, tail only when fast), `waggle` (clownfish), `shark`, `wings` (rays) |
 | `cruise`, `dash`, `fold` | body lengths a second: usual, fastest, and where the tail takes over from the fins |
 | `turn`, `pitch`, `roll`, `joints`, `sharp` | fastest turn rad/s; steepest pitch and bank in degrees; vertebrae, which sets how tightly it bends; sharp turns a second |

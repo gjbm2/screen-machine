@@ -53,6 +53,7 @@ class School:
         self.shy = np.zeros(n)                              # after a fright a cloud keeps low for a minute
         self.shelter = np.zeros((n, 3))
         self.due = np.zeros(n, bool)                        # who decides on this tick
+        self.sits = cast.column("controller") == "perch"     # flown, but the others keep off them as off anybody
         self.members = [np.flatnonzero(cast.group == g) for g in range(cast.group.max() + 1)]
 
     # ------------------------------------------------------------------ every tick
@@ -64,7 +65,7 @@ class School:
             self.start(k, self.bolt_way[k])
         company.settle(dt, w.tick, SAFE, REST_S, a.active, a.flown, a.asleep, a.steered, a.alarm, self.dose, self.shy, self.since,
                        a.state, self.close, self.due)       # those of a big school have their own (shoal.py)
-        live, m = np.flatnonzero(a.active & ~a.flown), np.flatnonzero(self.due)
+        live, m = np.flatnonzero(a.active & (~a.flown | self.sits)), np.flatnonzero(self.due)
         if len(live) <= NEAR or not len(m):
             return
         company.nearest(m, live[np.argsort(a.pos[live, 0])], a.pos, w.near, w.near_d)

@@ -102,7 +102,7 @@ Binary messages have a 32-byte header `<IBBHIIdHHI`:
 | pect | u16 | pectoral beat, same |
 | amp | u8 | tail amplitude 0..1 x 255 |
 | pamp | u8 | pectoral amplitude 0..1 x 255 |
-| bend | i8 | the three curvatures of `k` together, x 127. The fish's material does not read it any more |
+| bend | i8 | the three curvatures of `k` together, x 127. The fish's material reads it only for a mesh with a tall first dorsal (`Crest` above 0): the fire goby's, 0 up to 1 folded |
 | flags | u8 | 1 hidden, 2 teleported (no interpolation, previous = current) |
 | k | 3 x i8 | curvature of the spine to the right at 0.30, 0.55 and 0.80 of the way from snout to tail, x 127; 1 = 7 per body length |
 | spare | u8 | 0 |
@@ -163,6 +163,19 @@ turn = open), `pect` a slow clock of their own, `amp`, `bend` and `pamp` a touch
 - **Where they stand**: `pos` is on the rock's face. The magnificent one stands on it with a spread foot; `anemones.py` sinks the bubble-tip by most of its column (`sunk`), so that only the crown shows, and its
   tentacles lie on the rock (`rest` in `KINDS`).
 - Known from photographs and field guides: the shapes, the sizes and the closed ball with its tuft. Only aquarium keepers' reports: that they close by part at night, and how often. The rhythm is set for the viewer.
+
+### The settled animals
+
+Like the anemones, five more species live in one place and are no rows of `species.json`: `service/world/settled.py` keeps them in one list. Their slots follow the cast's in this order, and the runner's parent makes the same roster from
+the scene, the views and the seed. What is not said below means what it means for a fish. A row without a place, or whose animal is away, is sent hidden. Who they are and what they do: `aquarium/handover/small-animals.md`.
+
+| slots | id, mesh | rows | the record |
+|---|---|---|---|
+| 1 | 60, 61 anemones | those of the reef | above |
+| 2 | 62 `fire_goby` | 4 fish, then 2 holes (variant 1) | a fish's; `bend` = how far the tall fin is folded, 0..1. The holes never move |
+| 3 | 63 `moray` | 1, or none if the reef has no hole for it | `p`, `q` the hole's lip and the way out of it (+X); `phase` how far the snout is out (-20 + 180 turns, hundredths of the mesh); `pect` the breath; `pamp` the gape; `k` the neck's S, the head's turn and nod; `bend`, `amp` how the body turns in the hole |
+| 4 | 64 `tree_worm` | up to 160 | `p`, `q` the tube's mouth and the coral's normal (+Z); `phase` how far in, half a turn = all the way; the roster's variant is the colour, not a mesh |
+| 5 | 65 `watchman_goby`, 66 `pistol_shrimp` | 2; then 2 shrimps and 2 burrows (variant 1) | goby: a fish's. Shrimp: `phase` its gait, `amp` how far it steps, `pect` the swimming legs, `pamp` the claws as a shovel, `bend` the feelers' rise, `k` both feelers and the tail's curl. Burrow: `phase`, `amp`, `pamp`, `pect`, `bend`, `k` the heap of sand on its way out, the spoil and the plug (`Shaders/burrow_place.hlsl`) |
 
 ## 4. The service's own port (8707, loopback)
 

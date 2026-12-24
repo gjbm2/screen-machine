@@ -146,7 +146,7 @@ def test_nobody_is_given_a_place_in_an_anemone(reef, monkeypatch):
     k = c.of("staghorn", "bushy", "massive", "table")[::3]
     n = len(k)
     made = SimpleNamespace(n=n, foot=c.at[k], up=c.up[k], R=np.full(n, 0.25), nearest=lambda p: -1)
-    monkeypatch.setattr(sim.Anemones, "load", classmethod(lambda cls, *a: made))
+    monkeypatch.setattr(sim.settled.Anemones, "load", classmethod(lambda cls, *a: made))
     w = World(folder, 3, terrain=terrain)
     f = w.features
     assert f.nooks and f.meals and f.beds

@@ -58,6 +58,7 @@ animals:
   dascyllus:      {from: 0.35, to: 0.90, in: coral}
   angelfish:      {from: 0.30, to: 0.65, in: ledge}
   bannerfish:     {from: 0.35, to: 0.70, in: ledge}
+  butterflyfish:  {from: 0.35, to: 0.70, in: coral}
   surgeonfish:    {from: 0.35, to: 0.75, in: ledge}
   grouper:        {from: 0.60, to: 0.90, in: ledge}
   clownfish:      {from: 0.50, to: 0.95, in: home}

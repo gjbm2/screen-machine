@@ -186,6 +186,20 @@ class Anemones:
                 self.nest[i, :2] = self.at[i]
 
     # ------------------------------------------------------------------ a tick
+    def live(self, w) -> None:
+        """One tick of the world (settled.py)."""
+        if not self.n:
+            return
+        if w.tick % 2:
+            self.step(2 * w.dt, w.night.level)              # 30 a second: Unreal draws what is between
+        else:
+            a = w.animals
+            about = np.flatnonzero(a.active)
+            self.look(a.pos[about], a.L[about], w.guests[about], a.pos[w.sharks[a.active[w.sharks]]])
+
+    def spots(self) -> np.ndarray:
+        return np.c_[self.foot + self.up * 0.8 * self.R[:, None], 1.25 * self.R]
+
     def step(self, dt: float, night: float) -> None:
         if not self.n:
             return

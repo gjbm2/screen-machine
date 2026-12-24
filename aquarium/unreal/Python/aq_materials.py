@@ -3,7 +3,10 @@ import os
 
 import unreal
 import aq_anemone
+import aq_moray
 import aq_sea
+import aq_treeworm
+import aq_watchman
 import aq_waves
 from aq_lib import MAT, MPC, PROJECT, ROOT, TEX, Graph, eal, ensure, instance, log, mel, save, setp
 
@@ -154,12 +157,12 @@ def reef(name, shader, look, model=SM.MSM_DEFAULT_LIT, sway=False, two_sided=Fal
 def fish(look):
     g = Aq("M_Fish", shading_model=SM.MSM_TWO_SIDED_FOLIAGE, two_sided=True, tangent_space_normal=False,
            used_with_instanced_static_meshes=True, used_with_nanite=True)
-    pair = {n: g.was(g.own(2 * i), g.own(2 * i + 1)) for i, n in enumerate(("Phase", "Amp", "Bend", "Pect", "Pamp")) if n != "Bend"}
+    pair = {n: g.was(g.own(2 * i), g.own(2 * i + 1)) for i, n in enumerate(("Phase", "Amp", "Bend", "Pect", "Pamp"))}
     pair["K"] = g.custom("spine", "return float3(A, B, C);", {x: g.was(g.own(12 + 2 * i), g.own(13 + 2 * i)) for i, x in enumerate("ABC")}, 3)
     vc = g.once("VertexColor")
     move = g.shader("swim", ("fish_move",), look,
                     {"LP": g.node("LocalPosition"), "VC": (vc, "RGB"), **pair, "Wave": g.vector("Wave", (0.025, -0.065, 0.14, 1.075)),
-                     "Fin": g.vector("Fin", (0.8, 0.35, 0, 0))}, 3, [("Turn", 1)])
+                     "Fin": g.vector("Fin", (0.8, 0.35, 0, 0)), "Crest": g.vector("Crest", (0, 0, 0, 0))}, 3, [("Turn", 1)])
     tr = g.node("Transform", transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_INSTANCE,
                 transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
     g.wire(move, "return", tr, "")
@@ -249,6 +252,12 @@ def build(sc, only=None):
         fish(look)
     if want("anemone"):
         aq_anemone.anemone(Aq, look)
+    if want("moray"):
+        aq_moray.moray(Aq, look)
+    if want("treeworm"):
+        aq_treeworm.worm(Aq, look)
+    if want("watchman"):
+        aq_watchman.watchman(Aq, look)
     if want("instances") or not only:
         instances(sc)
     log("materials built", sorted(only) if only else "all")

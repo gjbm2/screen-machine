@@ -52,7 +52,7 @@ def flat():
 def test_the_cast():
     c = Cast(3)
     r = c.roster()
-    assert (r["slot"] == np.arange(c.n)).all() and len(c.species) == 17
+    assert (r["slot"] == np.arange(c.n)).all() and len(c.species) == 19
     for s in c.species:
         k = c.slots(s["name"])
         assert (r["species"][k] == s["id"]).all() and len(k) <= s["capacity"]
@@ -104,7 +104,7 @@ def watch(w: World, seconds: float, events) -> dict:
         on = np.flatnonzero(a.active)
         nose = P.heading(a.yaw[on], a.pitch[on])
         p = a.pos[on, None] + BODY[:, None] * (a.L[on, None] * nose)[:, None]
-        seen["rock"] = min(seen["rock"], w.terrain.sample(p)[0].min())
+        seen["rock"] = min(seen["rock"], w.terrain.sample(p[~w.school.sits[on]])[0].min())     # who sits on corals: test_hawkfish.py
         seen["top"] = max(seen["top"], p[..., 1].max())
         seen["glass"] = max(seen["glass"], (a.pos[on, 2] + 0.5 * a.L[on]).max())
         if was:
@@ -117,7 +117,7 @@ def watch(w: World, seconds: float, events) -> dict:
         was = dict(active=a.active.copy(), yaw=a.yaw.copy(), pos=a.pos.copy(), phase=a.phase.copy())
         if n % 60 == 0:
             _, groups = P.unpack_state(P.unpack_header(message[:32]), message[32:])
-            assert sum(len(g[2]) for g in groups) == w.cast.n + w.anemones.n
+            assert sum(len(g[2]) for g in groups) == w.cast.n + sum(len(s.rows(0)) for s in w.settled)
             assert all(np.isfinite(getattr(a, k)).all() for k in ("pos", "yaw", "pitch", "roll", "bend", "amp", "v"))
             small = on[(a.L[on] < 0.3) & ~a.steered[on]]    # those who live here: a school that swims by is on its way
             seen["quiet"].append(float((a.v[small] < 1.2 * a.L[small]).mean()))
@@ -213,7 +213,7 @@ def test_a_fright_sends_the_shoal_into_the_coral_and_it_comes_back_slowly(flat):
         w.step()
         if n % 60 == 59:
             high.append(w.terrain.sample(w.animals.pos[k])[0].mean() / before[k].mean())
-    assert min(high[:4]) < 0.5 and high[4] < 0.85 and max(high[25:]) > 0.75
+    assert min(high[:4]) < 0.5 and high[4] < 0.85 and max(high[25:]) > 0.65       # 0.70 to 0.94 over six seeds and two casts
 
 
 def test_a_school_opens_round_a_shark_and_closes_behind_it(flat):

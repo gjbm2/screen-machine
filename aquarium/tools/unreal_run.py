@@ -23,7 +23,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from aquarium.tools import anemone_shape
+from aquarium.service.world import firegoby, watchman
+from aquarium.tools import anemone_shape, assets_treeworm, moray_shape
 from aquarium.tools.coral_maps import bake, pad, write
 from aquarium.tools.common import AQ, assets, draft, host_tool, renders, win, workspace
 
@@ -363,6 +364,16 @@ def prepare(view: dict | None = None) -> dict:
                 mesh(n, "Fish", f, {"parent": "M_Fish", "vectors": {"Wave": wave}, "textures": own_textures(f, ("base", "normal", "orm"), fish_top(s["length"]))}, True)
     for n, f, vectors in anemone_shape.unreal_meshes(a / "fish"):
         mesh(n, "Fish", f, {"parent": "M_Anemone", "vectors": vectors}, True)
+    for n, f, vectors, top in firegoby.unreal_meshes(a / "fish"):
+        mesh(n, "Fish", f, {"parent": "M_Fish", "vectors": vectors, "textures": own_textures(f, ("base", "normal", "orm"), top)}, True)
+    f = a / "fish" / "moray" / "moray.glb"
+    if f.exists():
+        mesh("moray", "Fish", f, {"parent": "M_Moray", "vectors": moray_shape.VECTORS, "textures": own_textures(f, ("base", "normal", "orm"), 2048)}, True)
+    for n, f, vectors in assets_treeworm.unreal_mesh(a / "fish"):
+        mesh(n, "Fish", f, {"parent": "M_Worm", "vectors": vectors}, True)
+    for n, f, parent, vectors in watchman.unreal_meshes(a / "fish"):
+        own = {} if parent == "M_Burrow" else {"textures": own_textures(f, ("base", "normal", "orm"), 1024)}
+        mesh(n, "Fish", f, {"parent": parent, "vectors": vectors, **own}, True)
     sc = {"textures": tex, "meshes": meshes, "groups": groups, "camera": camera(view or default_view()),
           "surface_y": reef["surface_y"], "sun": {"to_sun": reef["sun"]["unreal_to_sun"], "colour": reef["sun"]["colour"]}}
     p = ws / "unreal" / "scene.json"
@@ -389,7 +400,7 @@ def record_fish(frames: int, start_s: float, seed: int = 3, view: dict | None = 
     roster = {int(r["slot"]): r for r in w.cast.roster()}
     who = [{"mesh": s["mesh"], "scale": float(r["scale"]), "variant": int(r["variant"]), "seed": (int(r["seed"]) % 4096) / 4096}
            for s in w.cast.species for r in (roster[k] for k in range(w.cast.first[s["id"]], w.cast.first[s["id"]] + s["count"]))]
-    who += w.anemones.who() if hasattr(w, "anemones") else []
+    who += [q for s in getattr(w, "settled", ()) for q in s.who()]
     with open(ws / "unreal" / "swim.bin", "wb") as f:
         for i in range(frames):
             w.step()
