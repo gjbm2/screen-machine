@@ -19,7 +19,7 @@ The owner has seen the first clip (23 Dec): **the water is approved** ("boat wat
 
 ## Run it again
 `cd S/w; ../go.sh sim.py s4 t0=8 t1=36 engine=20 fps=30 x=6.1 y=5.75` (3 min) or `S/w/s4`; `../go.sh mesh.py; ../go.sh paint.py 1` (2 min); `../go.sh trace.py` (bakes the light; dry pictures `S/d1..d3.png`);
-`run.sh` (= `S/run4.sh`) films s4 into `S/w/c2`, frames 0110 to 0709, two processes, one while a Lab screen is live (`guard.sh`); frames that exist are skipped, so just start it again (delete the last one after a stop). 8 s a frame.
+`run.sh` (= `S/run5.sh`) films s4 into `S/w/c2`, frames 0110 to 0709, two processes, one while a Lab screen is live (`guard.sh`); frames that exist are skipped, so just start it again (delete the last one after a stop). 6 s of processor a frame (15 before the wash, the surface lookup and the film curve were moved into compiled loops; the same picture to 1 of 255).
 Left window: `sim.py l4 t0=16 t1=28 step=0.5 engine=20 x=6.1 y=-7.0`, then `film.py l4 lt4 win=l a=4 b=20 step=7`. `draw.py` reads `../reefnew/reef_sdf.npz`; `fit2.py`, `haze.py`, `pillar.py` read `../reefold/` (`sm-aquarium/scene_before_24dec`) and the stills in `S/ref`.
 Clip: `cd c2; ffmpeg -framerate 30 -start_number 110 -i %04d.png -c:v libx264 -threads 2 -crf 14 -pix_fmt yuv420p ../../boat_clip2.mp4`.
 

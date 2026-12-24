@@ -255,13 +255,37 @@ class Wash:
             for lo,hi in ((0,1.2),(1.2,2.2),(2.2,3.5),(3.5,5.5),(5.5,9),(9,40)):
                 k=(sg>=lo)&(sg<hi)&(u>-40)&(u<W+40)&(v>-40)&(v<H+40)
                 if not k.any(): continue
-                q=max(1,int(lo/2)); hh,ww=(H+80)//q+2,(W+80)//q+2; g=np.zeros(hh*ww); iu=((u[k]+40)/q).astype(int);iv=((v[k]+40)/q).astype(int)
-                np.add.at(g,iv*ww+iu,wt[k]*pix[k]**2/q**2); g=gaussian_filter(g.reshape(hh,ww),float(np.median(sg[k]))/q)
-                if q>1: yy,xx=np.mgrid[0:H,0:W]; g=map_coordinates(g,[(yy+40)/q,(xx+40)/q],order=1)
-                else: g=g[40:40+H,40:40+W]
-                out[m]+=g.astype(np.float32)
+                q=max(1,int(lo/2)); sig=float(np.median(sg[k])); pad=int(4*sig+3*q+3)
+                a0=max(-40,(int(np.floor(u[k].min()))-pad)//q*q); a1=min(W+40,int(u[k].max())+pad+1); b0=max(-40,(int(np.floor(v[k].min()))-pad)//q*q); b1=min(H+40,int(v[k].max())+pad+1)
+                a0=-40+(a0+40)//q*q; b0=-40+(b0+40)//q*q; hh,ww=(b1-b0)//q+2,(a1-a0)//q+2; iu=((u[k]-a0)/q).astype(int);iv=((v[k]-b0)/q).astype(int)
+                g=np.bincount(iv*ww+iu,weights=wt[k]*pix[k]**2/q**2,minlength=hh*ww).reshape(hh,ww).astype(np.float32); g=gaussian_filter(g,sig/q)
+                x0,x1,y0,y1=max(a0,0),min(a1,W),max(b0,0),min(b1,H)
+                if x1<=x0 or y1<=y0: continue
+                if q>1: g=bigger(g,y1-y0,x1-x0,(y0-b0)/q,(x0-a0)/q,1.0/q)
+                else: g=g[y0-b0:y1-b0,x0-a0:x1-a0]
+                out[m][y0:y1,x0:x1]+=g
         return out
 
+@njit(**F)
+def bigger(g,h,w,y0,x0,d):
+    """Straight-line enlarging, as map_coordinates(order=1): one value every d of g's cells, from (y0, x0)."""
+    o=np.empty((h,w),np.float32); H,W=g.shape
+    for i in range(h):
+        y=y0+i*d; a=min(max(int(y),0),H-2); f=y-a
+        for j in range(w):
+            x=x0+j*d; b=min(max(int(x),0),W-2); e=x-b
+            o[i,j]=(g[a,b]*(1-e)+g[a,b+1]*e)*(1-f)+(g[a+1,b]*(1-e)+g[a+1,b+1]*e)*f
+    return o
+@njit(**F)
+def near3(g,h,w,q):
+    """Enlarged q times, straight lines between the middles of the cells, the edge kept."""
+    H,W=g.shape[:2]; o=np.empty((h,w,3),np.float32)
+    for i in range(h):
+        y=min(max((i+0.5)/q-0.5,0.0),H-1.0); a=min(int(y),H-2); f=y-a
+        for j in range(w):
+            x=min(max((j+0.5)/q-0.5,0.0),W-1.0); b=min(int(x),W-2); e=x-b
+            for k in range(3): o[i,j,k]=(g[a,b,k]*(1-e)+g[a,b+1,k]*e)*(1-f)+(g[a+1,b,k]*(1-e)+g[a+1,b+1,k]*e)*f
+    return o
 def beams(G1,g1,B,show):
     """The light that the surface focuses, 3 m down, on G1's grid of surface feet, as sun_light.hlsl makes shafts of it; the hull stops it."""
     nx,ny=G1.shape[:2]; i,j=np.mgrid[0:nx,0:ny]; k=0.25*3.0/g1[2]
@@ -334,11 +358,22 @@ _RC={};_M=None;_O=None
 def cv(p): return np.array((-p[2],p[0],p[1]))
 SUN=np.array((-0.12,0.07,0.0)); SUN[2]=np.sqrt(1-SUN@SUN)
 LUT=dict(gain=2.5,sun=0.379)         # fit2.py: against sea_e_070, 3.6 of 255 off on average; a shaded pillar 8.2 m off within 3. What the fit gave each colour beyond 2.5 is the water's (TINT)
-def tone(x):
+_SR=np.uint8(np.where(np.arange(65537)/65536<0.0031308,12.92*np.arange(65537)/65536,1.055*np.power(np.maximum(np.arange(65537)/65536,1e-6),1/2.4)-0.055)*255+0.5)
+def srgb(x): return _SR[(x*65536+0.5).astype(np.int32)]
+@njit(**F)
+def _tone3(x,gain,lut):
     # Hill's fit of ACES, as Unreal's default film curve is close to it; gain set against a still from the engine
-    M=np.array([[0.59719,0.35458,0.04823],[0.07600,0.90834,0.01566],[0.02840,0.13383,0.83777]]);N=np.array([[1.60475,-0.53108,-0.07367],[-0.10208,1.10813,-0.00605],[-0.00327,-0.07276,1.07602]])
-    x=x*LUT['gain']@M.T; x=(x*(x+0.0245786)-0.000090537)/(x*(0.983729*x+0.4329510)+0.238081); x=np.clip(x@N.T,0,1)
-    return np.uint8(np.where(x<0.0031308,12.92*x,1.055*np.power(np.maximum(x,1e-6),1/2.4)-0.055)*255+0.5)
+    H,W=x.shape[:2]; o=np.empty((H,W,3),np.uint8)
+    for i in range(H):
+        for j in range(W):
+            r,g,b=x[i,j,0]*gain,x[i,j,1]*gain,x[i,j,2]*gain
+            p=0.59719*r+0.35458*g+0.04823*b;q=0.07600*r+0.90834*g+0.01566*b;s=0.02840*r+0.13383*g+0.83777*b
+            p=(p*(p+0.0245786)-0.000090537)/(p*(0.983729*p+0.4329510)+0.238081);q=(q*(q+0.0245786)-0.000090537)/(q*(0.983729*q+0.4329510)+0.238081);s=(s*(s+0.0245786)-0.000090537)/(s*(0.983729*s+0.4329510)+0.238081)
+            r=1.60475*p-0.53108*q-0.07367*s;g=-0.10208*p+1.10813*q-0.00605*s;b=-0.00327*p-0.07276*q+1.07602*s
+            o[i,j,0]=lut[int(min(max(r,0.0),1.0)*65536+0.5)];o[i,j,1]=lut[int(min(max(g,0.0),1.0)*65536+0.5)];o[i,j,2]=lut[int(min(max(b,0.0),1.0)*65536+0.5)]
+    return o
+def tone(x):
+    assert np.ndim(LUT['gain'])==0; return _tone3(x,float(LUT['gain']),_SR)
 import time as _t
 CLK={}
 def clk(n,f,*a):
@@ -368,23 +403,25 @@ def draw(sea,wk,b,ms,t,W,spp,show,wash,win,raw=False):
     K=_RC[win]; gap=np.clip((dist-K[...,3])/0.05,0,1)[...,None] if REEF else 0; vv=img[int(H*0.62):int(H*0.66)].mean((0,1)) 
     if REEF:
         T_=np.exp(-SIG*np.minimum(K[...,3:],60)); img=img*(1-gap)+gap*(K[...,:3]*under(W,H,eye,ll,lr,ul,K,B,show)*T_+clk("veils",veils,W,H,eye,ll,lr,ul,SUN)*(1-T_+FAR_GAIN*np.maximum(np.exp(-SIG*NEAR_M)-T_,0))); dist=np.minimum(dist,K[...,3])
-    R,_=clk("beams",beams,G1,g1,B,bool(show)); q=4; S=clk("shafts",shafts,W//q,H//q,eye,ll,lr,ul,R,g1,SUN,36,dist[q//2::q,q//2::q]); S=gaussian_filter(S,(0.8,0.8,0)); yy,xx=np.mgrid[0:H,0:W]
-    S=np.stack([map_coordinates(S[...,k],[(yy+0.5)/q-0.5,(xx+0.5)/q-0.5],order=1,mode='nearest') for k in range(3)],-1)
+    R,_=clk("beams",beams,G1,g1,B,bool(show)); q=4; S=clk("shafts",shafts,W//q,H//q,eye,ll,lr,ul,R,g1,SUN,36,dist[q//2::q,q//2::q]); S=gaussian_filter(S,(0.8,0.8,0)); 
+    S=clk('big',near3,S.astype(np.float32),H,W,q)
     if show:
-        P=gaussian_filter(clk('plume',plume,W//q,H//q,eye,ll,lr,ul,B,_O,dist[q//2::q,q//2::q],SUN),(0.8,0.8,0)); img=img-DIM*np.stack([map_coordinates(P[...,k],[(yy+0.5)/q-0.5,(xx+0.5)/q-0.5],order=1,mode='nearest') for k in range(3)],-1)
+        P=gaussian_filter(clk('plume',plume,W//q,H//q,eye,ll,lr,ul,B,_O,dist[q//2::q,q//2::q],SUN),(0.8,0.8,0)); img=img-DIM*clk('big',near3,P.astype(np.float32),H,W,q)
     if raw: return img,S
     img=img+LUT['sun']*S*TINT
     if len(wash.p):
         L=clk('layers',wash.layers,eye,ll,lr,ul,W,H,0.0)
         path=np.linalg.norm(cv_pt(b,wash)-eye)-3.6
         tt=np.exp(-SIG*path); lit=np.array((0.72,0.95,1.0))*1.3
-        yy,xx=np.mgrid[0:H,0:W].astype(np.float32); off=clk('shift',surface_shift,G1,g1,eye,ll,lr,ul,W,H)
-        mirr=map_coordinates(L[1],[yy+off[0],xx+off[1]],order=1,mode='nearest')*off[2]
+        gz_=ll[2]+(ul[2]-ll[2])*(1-(np.arange(H)+0.5)/H); hor=int((gz_-eye[2]>0.01).sum()); yy,xx=np.mgrid[0:hor,0:W].astype(np.float32); off=clk('shift',surface_shift,G1,g1,eye,ll,lr,ul,W,H,hor)
+        mirr=np.zeros((H,W),np.float32); mirr[:hor]=map_coordinates(L[1],[yy+off[0],xx+off[1]],order=1,mode='nearest')*off[2]
         D_=dist; far_=np.linalg.norm(np.array([wash.p.mean(0)-eye]))-3.6
-        vis=(D_>np.maximum(off[3]-0.7,0)).astype(np.float32)              # what is drawn here is the surface itself, not hull or rock before it
+        vis=np.zeros((H,W),np.float32); vis[:hor]=(D_[:hor]>np.maximum(off[3]-0.7,0)).astype(np.float32)              # what is drawn here is the surface itself, not hull or rock before it
         front=(K[...,3]>far_-0.3).astype(np.float32) if REEF else 1.0
         for lay,k in ((mirr*vis,0.8),(L[0]*front,1.0)):
-            a=(1-np.exp(-lay*k))[...,None]; img=img*(1-a)+a*(lit*tt+img*(1-tt))
+            ro=np.flatnonzero(lay.any(1))
+            if not len(ro): continue
+            z_=slice(ro[0],ro[-1]+1); a=(1-np.exp(-lay[z_]*k))[...,None]; q_=img[z_]; img[z_]=q_*(1-a)+a*(lit*tt+q_*(1-tt))
     img=img.astype(np.float64)
     return img if raw else tone(img)
 def under(W,H,eye,ll,lr,ul,K,B,show):
@@ -393,12 +430,24 @@ def under(W,H,eye,ll,lr,ul,K,B,show):
     yy,xx=np.mgrid[0:H,0:W]; dy=ll[1]+(lr[1]-ll[1])*(xx+.5)/W-eye[1]; dz=ll[2]+(ul[2]-ll[2])*(1-(yy+.5)/H)-eye[2]; dx=ll[0]-eye[0]; l=np.sqrt(dx*dx+dy*dy+dz*dz); t=K[...,3]; X=ll[0]+dx/l*t-B[0];Y=eye[1]+dy+dy/l*t-B[1];Z=SURF-(eye[2]+dz+dz/l*t)
     X=X+SUN[0]*Z;Y=Y+SUN[1]*Z; q=map_coordinates(_O,[(X*B[2]+Y*B[3]+5)*4,np.abs(-X*B[3]+Y*B[2])*4,np.clip(Z,0,3.7)*5],order=1,mode='constant'); return (1-0.9*np.where(t<40,q,0))[...,None]
 def cv_pt(b,wash): return wash.p.mean(0)
-def surface_shift(G1,g1,eye,ll,lr,ul,W,H):
+def surface_shift(G1,g1,eye,ll,lr,ul,W,H,hor=None):
     """For pixels that see the surface: how far aside the mirrored picture is thrown by the slope there."""
-    yy,xx=np.mgrid[0:H,0:W]; gy=ll[1]+(lr[1]-ll[1])*(xx+0.5)/W; gz=ll[2]+(ul[2]-ll[2])*(1-(yy+0.5)/H); dx=ll[0]-eye[0]; dy=gy-eye[1]; dz=gz-eye[2]
-    f=np.where(dz>0.01,(SURF-eye[2])/np.maximum(dz,0.01),1e3); X=eye[0]+dx*f;Y=eye[1]+dy*f
-    for i in range(2):
-        h=map_coordinates(G1[...,0],[(X-g1[0])/g1[2],(Y-g1[1])/g1[2]],order=1,mode='constant'); f=np.where(dz>0.01,(SURF+h-eye[2])/np.maximum(dz,0.01),1e3); X=eye[0]+dx*f;Y=eye[1]+dy*f
-    q=[(X-g1[0])/g1[2],(Y-g1[1])/g1[2]]; sx=map_coordinates(G1[...,1],q,order=1,mode='constant')*1.6; sy=map_coordinates(G1[...,2],q,order=1,mode='constant')*1.6
-    on=(f<40).astype(np.float32); reach=0.5; pix=W/abs(lr[1]-ll[1])*dx/(X-eye[0])        # the wash lies about half a metre from its mirror's surface point
-    g_=np.sqrt(dx*dx+dy*dy+dz*dz)*(f-1); return (np.clip(2*sx*0.6*reach*pix,-60,60)*on,np.clip(2*sy*0.6*reach*pix,-60,60)*on,on,g_)
+    return _shift(G1,g1[0],g1[1],g1[2],eye,ll,lr,ul,W,H,hor or H)
+@njit(**F)
+def _lin(G,c,u,v):
+    A,B=G.shape[0]-1,G.shape[1]-1
+    if not (u>=0 and v>=0 and u<=A and v<=B): return 0.0
+    a=min(int(u),A-1);b=min(int(v),B-1);f=u-a;e=v-b
+    return (G[a,b,c]*(1-e)+G[a,b+1,c]*e)*(1-f)+(G[a+1,b,c]*(1-e)+G[a+1,b+1,c]*e)*f
+@njit(**F)
+def _shift(G,gx,gy_,gd,eye,ll,lr,ul,W,H,hor):
+    a=np.zeros((hor,W),np.float32);b=np.zeros((hor,W),np.float32);on=np.zeros((hor,W),np.float32);g=np.zeros((hor,W),np.float32); dx=ll[0]-eye[0]; w_=W/abs(lr[1]-ll[1])
+    for i in range(hor):
+        dz=ll[2]+(ul[2]-ll[2])*(1-(i+0.5)/H)-eye[2]
+        for j in range(W):
+            dy=ll[1]+(lr[1]-ll[1])*(j+0.5)/W-eye[1]; f=(SURF-eye[2])/max(dz,0.01) if dz>0.01 else 1e3
+            for k in range(2):
+                h=_lin(G,0,(eye[0]+dx*f-gx)/gd,(eye[1]+dy*f-gy_)/gd); f=(SURF+h-eye[2])/max(dz,0.01) if dz>0.01 else 1e3
+            X=eye[0]+dx*f; u=(X-gx)/gd;v=(eye[1]+dy*f-gy_)/gd; sx=_lin(G,1,u,v)*1.6;sy=_lin(G,2,u,v)*1.6; o=1.0 if f<40 else 0.0; pix=w_*dx/(X-eye[0])        # the wash lies about half a metre from its mirror's surface point
+            on[i,j]=o; a[i,j]=min(max(2*sx*0.6*0.5*pix,-60),60)*o; b[i,j]=min(max(2*sy*0.6*0.5*pix,-60),60)*o; g[i,j]=np.sqrt(dx*dx+dy*dy+dz*dz)*(f-1)
+    return a,b,on,g
