@@ -14,6 +14,7 @@ class Proc:
         self.alive = True
         self.calls.append("spawn")
 
+    def change(self): self.calls.append("change")
     def quit(self): self.calls.append("quit")
     def terminate(self): self.calls.append("terminate")
     def kill(self): self.calls.append("kill")
@@ -207,10 +208,176 @@ def test_something_missing_is_said_and_looked_for_again():
     assert r.sup.state == S.STARTING and r.sup.failures == 0
 
 
+# -- another scene inside the running engine (rule 9)
+
+def changing(**kw):
+    r = Rig(**{"change_s": 45, **kw}).live()
+    r.wait(20, video=True)
+    r.sup.change("changing to the big tank", quick=True)
+    assert r.sup.state == S.CHANGING and r.proc.calls == ["spawn", "change"]
+    return r
+
+
+def test_quick_change_keeps_the_engine():
+    r = changing()
+    assert r.sup.news() == {"state": "starting", "why": "changing the scene", "eta_s": 5}
+    r.sup.video()                                   # the old scene's last frames are not the new one's picture
+    assert r.sup.state == S.CHANGING
+    r.wait(1)
+    r.sup.link_lost()
+    r.wait(12)                                      # longer than LINK_GAP_S: here the link is meant to go
+    assert r.sup.state == S.CHANGING and not r.sup.loaded
+    r.sup.engine_loaded()
+    r.wait(1)
+    r.sup.video()
+    assert r.sup.state == S.LIVE and r.proc.calls == ["spawn", "change"] and r.sup.starts == 1 and r.sup.failures == 0
+    assert 13.9 < r.sup.swap_s < 14.1 and r.sup.changes == 1 and not r.sup.quick_off
+    assert r.sup.status()["quick_changes"] == 1 and r.sup.status()["last_change_s"] == 14.0
+    r.wait(S.FIRST_GAP_S - 1)                       # the new scene's materials are drawn for the first time, as after a start
+    assert r.sup.state == S.LIVE
+    r.wait(2)
+    assert r.sup.state == S.FAILED
+
+
+def test_quick_change_and_again():
+    r = changing()
+    for n in (1, 2, 3):
+        r.sup.link_lost()
+        r.wait(2)
+        r.sup.engine_loaded()
+        r.sup.video()
+        assert r.sup.state == S.LIVE and r.sup.changes == n
+        r.wait(S.STEADY_S + 1, video=True)
+        r.sup.change("and back", quick=True)
+        assert r.sup.state == S.CHANGING
+    assert r.proc.calls == ["spawn", "change", "change", "change", "change"]
+    assert r.sup.news()["eta_s"] == 2               # the next one's estimate is what the last one took
+
+
+def test_quick_change_from_idle_and_nobody_waiting_for_it():
+    r = Rig(change_s=45).live()
+    r.sup.set_viewers(0)
+    r.sup.change("changing", quick=True)
+    r.sup.set_viewers(1)
+    assert r.sup.state == S.CHANGING
+    r.sup.set_viewers(0)                            # the one who asked has gone again
+    r.sup.link_lost()
+    r.wait(3)
+    assert r.sup.state == S.CHANGING
+    r.sup.engine_loaded()
+    assert r.sup.state == S.IDLE and r.proc.calls == ["spawn", "change"]
+    r.sup.set_viewers(1)
+    assert r.sup.state == S.LIVE
+
+
+@pytest.mark.parametrize("how", ["not asked", "no change_s", "still loading", "link lost"])
+def test_the_long_way_when_the_quick_one_cannot_be(how):
+    r = Rig(change_s=0 if how == "no change_s" else 45)
+    if how == "still loading":
+        r.sup.set_viewers(1)
+        r.wait(5)
+    else:
+        r.live()
+    if how == "link lost":
+        r.sup.link_lost()
+    r.sup.change("changing", quick=how != "not asked")
+    assert r.sup.state == S.STOPPING and "change" not in r.proc.calls
+    assert r.proc.calls[-1] == ("terminate" if how == "still loading" else "quit")
+    assert r.sup.status()["quick_off"] == ("not asked for" if how == "no change_s" else None)
+
+
+def test_engine_says_no_to_the_change():
+    r = changing()
+    r.wait(0.25)
+    r.sup.change_failed("no such op 'map'")
+    assert r.sup.state == S.STOPPING and r.proc.calls == ["spawn", "change", "quit"] and r.sup.why == "changing to the big tank"
+    assert r.sup.news()["state"] == "starting"
+    r.exit()
+    assert r.sup.state == S.STARTING and r.sup.failures == 0 and not r.sup.quick_off    # a refusal is not a fault
+    r.sup.change_failed("late")                     # only a change in progress can fail
+    assert r.sup.state == S.STARTING
+
+
+def test_no_picture_after_a_change_is_a_stop_and_start():
+    r = changing()
+    r.sup.link_lost()
+    r.wait(44)
+    assert r.sup.state == S.CHANGING
+    r.wait(2)
+    assert r.sup.state == S.STOPPING and r.proc.calls == ["spawn", "change", "terminate"]     # no link to ask over
+    r.exit("terminated")
+    assert r.sup.state == S.STARTING and r.sup.failures == 0 and r.sup.starts == 2
+    assert not r.sup.quick_off and "no picture 45 s" in r.sup.status()["quick_fault"]      # once may be a cold card
+    r.sup.engine_loaded()
+    r.sup.video()
+    r.sup.change("changing back", quick=True)
+    assert r.sup.state == S.CHANGING
+    r.sup.link_lost()
+    r.wait(46)
+    r.exit("terminated")
+    assert "no picture 45 s after a change of scene, 2 times running" == r.sup.quick_off == r.sup.status()["quick_off"]
+    r.sup.engine_loaded()
+    r.sup.video()
+    r.sup.change("and again", quick=True)           # twice running: not tried a third time
+    assert r.sup.state == S.STOPPING and r.proc.calls[-1] == "quit"
+
+
+def test_a_change_that_works_forgives_the_one_that_did_not():
+    r = changing()
+    r.sup.link_lost()
+    r.exit("exit 3")
+    for _ in range(2):
+        r.sup.engine_loaded()
+        r.sup.video()
+        assert r.sup.state == S.LIVE
+        r.sup.change("changing", quick=True)
+        r.sup.link_lost()
+    assert r.sup.quick_fails == 0 and r.sup.changes == 1 and r.sup.state == S.CHANGING
+    r.exit("exit 3")
+    assert r.sup.quick_fails == 1 and not r.sup.quick_off
+
+
+def test_engine_that_never_let_go_is_asked_to_quit():
+    r = changing()
+    r.wait(46, video=True)                          # it said yes and went on showing the old scene
+    assert r.sup.state == S.STOPPING and r.proc.calls == ["spawn", "change", "quit"]
+
+
+def test_link_back_but_no_picture_runs_out_too():
+    r = changing()
+    r.sup.link_lost()
+    r.wait(3)
+    r.sup.engine_loaded()
+    r.wait(43)
+    assert r.sup.state == S.STOPPING and r.proc.calls[-1] == "quit" and r.sup.quick_fails == 1
+
+
+def test_engine_dies_while_changing():
+    r = changing()
+    r.sup.link_lost()
+    r.wait(2)
+    r.exit("exit 3")
+    assert r.sup.state == S.STARTING and r.sup.failures == 0 and r.sup.retry_at == 0      # at once, with the new scene
+    assert r.proc.calls == ["spawn", "change", "spawn"] and "exit 3" in r.sup.quick_fault and not r.sup.quick_off
+    r.sup.engine_loaded()
+    r.sup.video()
+    assert r.sup.state == S.LIVE
+
+
+@pytest.mark.parametrize("end", ["stop", "close", "change"])
+def test_stopped_while_changing(end):
+    r = changing()
+    r.sup.link_lost()
+    {"stop": r.sup.stop, "close": r.sup.close, "change": lambda: r.sup.change("yet another", quick=True)}[end]()
+    assert r.sup.state == S.STOPPING and r.proc.calls == ["spawn", "change", "terminate"]
+    r.exit()
+    assert r.sup.state == (S.STARTING if end == "change" else S.OFF)
+
+
 @pytest.mark.parametrize("seed", range(60))
 def test_random_events(seed):
     rnd = random.Random(seed)
-    r = Rig(idle_s=rnd.choice([5, 60]), start_s=30)
+    r = Rig(idle_s=rnd.choice([5, 60]), start_s=30, change_s=rnd.choice([0, 10, 45]))
     sup, proc = r.sup, r.proc
     asked_dead_at = None                            # quit, terminate or kill was asked: the process obliges some time later
     for _ in range(4000):
@@ -232,6 +399,10 @@ def test_random_events(seed):
             sup.engine_loaded()
         elif proc.alive and e < 0.21:
             sup.link_lost()
+        elif e < 0.22:
+            sup.change("another scene", quick=rnd.random() < 0.8)
+        elif e < 0.225:
+            sup.change_failed("no")
         elif proc.alive and sup.loaded and sup.viewers and e < 0.9:
             sup.video()
         sup.tick()
@@ -248,6 +419,8 @@ def test_random_events(seed):
         assert sup.state != S.LIVE or proc.alive and sup.viewers
         assert sup.state != S.IDLE or proc.alive and not sup.viewers
         assert sup.state != S.STARTING or proc.alive
+        assert sup.state != S.CHANGING or proc.alive and sup.change_s > 0 and not sup.quick_off
+        assert "change" not in new or sup.state == S.CHANGING or "quit" in new or "terminate" in new or "spawn" in new
         assert (sup.news() is None) == (sup.state == S.LIVE)
 
     def settle(steps):

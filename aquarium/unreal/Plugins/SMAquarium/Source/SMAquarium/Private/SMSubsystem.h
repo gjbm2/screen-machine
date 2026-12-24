@@ -98,4 +98,10 @@ private:
 	double DrawnRate = 0.0;
 
 	double QuitAt = 0.0;
+
+	// another scene in this engine (op "map"): the level to open, and when. LoadMap then ends this world, and with it this
+	// object, its links, views and encoders (Deinitialize); the next world's object begins as this one did at the start
+	FString TravelTo;
+	double TravelAt = 0.0;
+	static inline int32 Maps = 0;		// levels begun in this process
 };

@@ -23,7 +23,7 @@ Live before any change: 02:18, 30 readings: fps 44.2, rt 21.2, gpu 20.6, gt 4.8,
 | Patch | Now -> new | Expected (est.) | How sure |
 |---|---|---|---|
 | 1 no-occlusion-wait | `r.AllowOcclusionQueries` 1 -> 0 | removes the wait; fps then follows the card | wait: measured on the P4000. Size on the 4060: unknown |
-| 8 one-family | a family a window -> one (`sm.OneFamily`, off by default) | 25 to 35 % less render-thread work, 0.5 to 1 ms GPU | direction sure, size not. **Never compiled** |
+| 8 one-family | a family a window -> one (`sm.OneFamily`, off by default) | 25 to 35 % less render-thread work, 0.5 to 1 ms GPU | direction sure, size not. **In the plug-in and live since 24 Dec, 04:09, switched off; not measured** |
 | 2 no-graph-checks | `r.RDG.Validation` 1 -> 0 | 1 to 3 ms of render-thread work | on by default in this build; no pixel changes |
 | 7 nanite-1.5 | `r.Nanite.MaxPixelsPerEdge` 1 -> 1.5 | 0.3 to 0.8 ms GPU | look at coral edges first |
 | 3 lumen-once-a-frame | `UpdateFactor` 64/128 -> times the windows open | 0.3 to 0.4 ms GPU | source: it runs once per family on one shared cache |

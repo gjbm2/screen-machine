@@ -6,6 +6,10 @@
     a screen connects -> supervisor.py starts Unreal and the world -> Unreal connects -> species, roster, sets, view_open
     -> video -> hub.py -> every viewer of that screen. The last viewer leaves -> view_close, and --idle-s later Unreal ends.
 
+    another scene is asked for while Unreal is up -> the world is swapped -> control op "map": Unreal lets go of its links
+    and views, opens the other level and connects again -> species, roster, sets, view_open, as after a start. If it says
+    no, or shows nothing within --change-s: Unreal is stopped and started on the other map, as before (supervisor.py, rule 9).
+
 One asyncio loop does everything here; the world runs in its own process (world/runner.py). Started by scripts/ctl, which
 gives the port; the flags are in the deployment's services/sm-aquarium.env. Logs go to stderr.
 """
@@ -31,7 +35,7 @@ from .breeze import Breeze
 from .daylight import RAMP_S, Day
 from .hub import Hub, View
 from .link import Link
-from .supervisor import FAILED, IDLE, LIVE, OFF, STARTING, EngineProcess, Supervisor
+from .supervisor import CHANGING, FAILED, IDLE, LIVE, OFF, STARTING, EngineProcess, Supervisor
 from .world.runner import WorldRunner
 
 log = logging.getLogger("aquarium")
@@ -41,6 +45,9 @@ STATS_S = 5.0
 STRANGER_S = 2.5            # an engine of another run called this recently: let it end before starting ours
 VIEW_RETRY_S = 5.0
 CHANGE_AFTER_S = 1.5        # another scene is wanted: for this long, since a mode brings its screens one after another
+SETTLE_S = 0.6              # a level's first pictures are coarse blocks while the detail streams in (0.25 to 0.5 s, 24 Dec): not shown
+MAP_REPLY_S = 5.0           # the engine says yes or no to "map" at once; the map itself comes later, on a new link
+LINK_LOST = "the link was lost"     # link.py's answer for a request whose link went first: here, the engine left before its yes arrived
 
 
 class NoDay:
@@ -63,14 +70,18 @@ class Service:
         self.exhibit = config.EXHIBITS[config.DEFAULT]          # the scene being shown, on every screen (one engine, one map)
         self.hub.exhibit = self.exhibit.name
         self.another_since: float | None = None                 # when a viewer first wanted another one
+        self.first: dict[int, float] = {}                       # view -> when its first frame of this level came (SETTLE_S)
         self.leaving = False                                    # the engine running still shows the scene before this one
         self.link = Link(self)
         self.link.stranger_at = self.started                    # a leftover engine calls within a second or so
         self.proc = EngineProcess(self._command, smconfig.state("logs", "aquarium_engine.log"), on_quit=self._quit,
-                                  on_exit=self._exited, priority=opts.priority)
-        self.sup = Supervisor(self.proc, self._missing, idle_s=opts.idle_s, start_s=opts.start_s)
+                                  on_exit=self._exited, on_change=self._swap, priority=opts.priority)
+        self.sup = Supervisor(self.proc, self._missing, idle_s=opts.idle_s, start_s=opts.start_s, change_s=opts.change_s)
+        self.swap = None                                        # the control link that was asked to open another map, until that map is up
+        self.cannot_swap = ""                                   # the run of an engine that has no such op
         self.world: WorldRunner | None = None
         self.world_of: str | None = None                        # the scene it is the world of
+        self.worlds = 0                                         # made so far: each one's roster has the next number
         self.sent_epoch: int | None = None                      # the roster the engine has
         self.view_size = opts.size                              # what the open views are drawn at
         self.sets: dict[str, tuple] = {}                        # path -> (value, ramp): applied again to every new engine
@@ -106,12 +117,31 @@ class Service:
     def _command(self):
         run = uuid.uuid4().hex[:12]
         self.link.run, self.open, self.set_up, self.sent_epoch, self.stats, self.problems = run, set(), False, None, {}, {}
-        self.leaving = False
+        self.leaving, self.swap = False, None
+        self.first.clear()
         return *config.command(self.opts, run, self.exhibit.name), run
 
     def _quit(self) -> None:
         if self.link.control:
             self._spawn(self.link.control.request("quit", timeout=5))
+
+    def _swap(self) -> None:
+        """The supervisor chose the quick way (rule 9): the engine that is running opens the other scene's map."""
+        self.swap = self.link.control
+        self._spawn(self._ask_map(self.swap, self.exhibit, self.link.run))
+
+    async def _ask_map(self, control, exhibit, run: str) -> None:
+        reply = await control.request("map", map=exhibit.map, timeout=MAP_REPLY_S) if control else {"ok": False, "error": "no engine"}
+        why = str(reply.get("error"))
+        if reply.get("ok") or why == LINK_LOST or self.swap is not control or exhibit is not self.exhibit:
+            return                              # it goes: its link drops now and comes back from the new map (_set_up). Or this is no longer the question
+        if "no such op" in why:                 # an engine built before the op: not asked again
+            self.cannot_swap = run
+        else:
+            self.problems["map"] = why
+        self.swap = None
+        self.sup.change_failed(why)
+        self.follow()
 
     def _exited(self, how: str) -> None:
         self.link.drop()
@@ -152,14 +182,17 @@ class Service:
     def video(self, index: int, head: P.Header, au: bytes) -> None:
         if self.leaving:
             return
-        self.hub.frame(index, head, au)
+        now = time.monotonic()
+        if now - self.first.setdefault(index, now) >= SETTLE_S:
+            self.hub.frame(index, head, au)
         was = self.sup.state
         self.sup.video()
         if self.sup.state != was:
             self.follow()
 
     def _ask_key(self, view: View) -> None:
-        self._spawn(self._ask("idr", view=view.index))
+        if not self.leaving:                # the scene before this one is told nothing more, and its frames go nowhere
+            self._spawn(self._ask("idr", view=view.index))
 
     async def _ask(self, op: str, **fields) -> bool:
         """One control request; what the engine says no to is logged and kept for the status."""
@@ -178,6 +211,21 @@ class Service:
             control = self.link.control
             if control is None:
                 return
+            if self.swap is not None:           # the engine was asked for another map: is this link from there?
+                at = (await control.request("stats")).get("map")
+                if self.link.control is not control or self.swap is None:
+                    return
+                if at != self.exhibit.map:
+                    if control is not self.swap:        # a new link, the wrong place: its own default map, after a load that failed
+                        self.swap = None
+                        self.problems["map"] = why = f"the engine opened {at}, not {self.exhibit.map}"
+                        self.sup.change_failed(why)
+                        self.follow()
+                    return
+                self.swap, self.leaving = None, False
+                self.first.clear()
+                self.open.clear()               # a new level has no view open, whichever of the two links went first
+                self.problems.pop("map", None)
             if not self.set_up:
                 own = dict(c.split("=", 1) for c in self.opts.cvar)
                 for name, value in {**config.quality()[self.opts.quality], **own}.items():
@@ -268,21 +316,26 @@ class Service:
             return
         if self.another_since is None:
             self.another_since = now
+        if self.sup.state == CHANGING:          # one change at a time: the next follows when this one has its picture, or has failed
+            return
         if self.sup.state == OFF or now - self.another_since >= CHANGE_AFTER_S:
             self._change(want)
 
     def _change(self, name: str) -> None:
         log.info("the scene changes from %s to %s", self.exhibit.name, name)
+        quick = self.set_up and self.link.control is not None and self.link.run != self.cannot_swap
         self.exhibit, self.another_since = config.EXHIBITS[name], None
+        quick = quick and self._missing() is None               # what is not there is said by a start, as ever
         self.hub.exhibit = name
         self.leaving, self.set_up = self.proc.alive, False      # the old engine is told nothing more
+        self.swap, self.sent_epoch = None, None
         self.sets, self.problems, self.day_run, self.said = {}, {}, None, None
         self.day = self._its_day()
         mine = [v for view in self.hub.views.values() for v in self.hub.of(view)]
         for viewer in sorted(mine, key=lambda v: v.asked):      # what they asked of it before it was here
             self._params(viewer.params)
         self.hub.tell_all(self._elsewhere(), others=True)
-        self.sup.change(f"changing to {self.exhibit.label or name}")
+        self.sup.change(f"changing to {self.exhibit.label or name}", quick=quick)
         self.sup.set_viewers(self.hub.viewers)
 
     def _elsewhere(self) -> dict:
@@ -309,8 +362,9 @@ class Service:
             self._spawn(asyncio.to_thread(world.stop))
         if want and self.world is None:
             loop, e = asyncio.get_running_loop(), self.exhibit
+            self.worlds += 1
             world = self.world = WorldRunner(config.built_scene(), self.opts.seed, list(self._windows().values()), self.day.night,
-                                             world=e.world, cast=e.cast, events=e.events)
+                                             world=e.world, cast=e.cast, events=e.events, epoch=self.worlds)
             self.world_of = e.name
             world.on_state(lambda msg: loop.call_soon_threadsafe(self._state, world, msg))
             world.start()
@@ -319,7 +373,7 @@ class Service:
 
     def follow(self) -> None:
         sup = self.sup                      # the world lives on through a crash, so the same animals are there after it
-        self._world_wanted(sup.state in (STARTING, LIVE, IDLE) or sup.state == FAILED and sup.wanted and not sup.unavailable)
+        self._world_wanted(sup.state in (STARTING, LIVE, IDLE, CHANGING) or sup.state == FAILED and sup.wanted and not sup.unavailable)
         if (self.set_up and self.open != self.hub.watched() and not self.syncing.locked()
                 and time.monotonic() >= self.sync_after):
             self._spawn(self._sync_views())

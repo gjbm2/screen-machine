@@ -6,6 +6,7 @@ Texture2D<float4> Picture;
 RWTexture2D<float> OutLuma;
 RWTexture2D<float2> OutChroma;
 int2 PictureSize;
+int2 PictureAt;		// its corner in the target, which several windows may share
 uint Frame;
 
 // interleaved gradient noise, moving each frame: half a code either way, so that dark blue water does not band
@@ -17,7 +18,7 @@ float Dither(int2 At, float Shift)
 
 float3 Load(int2 At)
 {
-	return saturate(Picture.Load(int3(clamp(At, 0, PictureSize - 1), 0)).rgb);
+	return saturate(Picture.Load(int3(PictureAt + clamp(At, 0, PictureSize - 1), 0)).rgb);
 }
 
 [numthreads(8, 8, 1)]

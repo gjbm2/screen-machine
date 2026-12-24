@@ -32,12 +32,19 @@ struct FSMView
 	int32 FramesDrawn = 0;
 
 	TStrongObjectPtr<UTextureRenderTarget2D> Target;
+	TStrongObjectPtr<UTextureRenderTarget2D> Drawn;		// where its last frame is: its own target, or the one it shares
+	FIntPoint DrawnAt = FIntPoint::ZeroValue;
 	FSceneViewStateReference State;
 	TSharedPtr<FSMEncoder, ESPMode::ThreadSafe> Encoder;
 
 	void Make(UWorld* World, const FIPv4Endpoint& Service);
 	~FSMView();
 
-	/** A view family of its own, ready to render into the target. */
-	TUniquePtr<FSceneViewFamilyContext> MakeFamily(UWorld* World, bool bFirst, const TOptional<float>& ExposureBias);
+	static UTextureRenderTarget2D* MakeTarget(FIntPoint Size);
+	/** One view family of these windows, side by side in the target, ready to render. */
+	static TUniquePtr<FSceneViewFamilyContext> MakeFamily(TConstArrayView<FSMView*> Windows, UTextureRenderTarget2D* Into, UWorld* World, bool bFirst,
+		const TOptional<float>& ExposureBias);
+
+private:
+	void AddTo(FSceneViewFamilyContext& Family, UWorld* World, const TOptional<float>& ExposureBias);
 };

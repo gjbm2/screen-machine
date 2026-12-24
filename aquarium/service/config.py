@@ -67,6 +67,8 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--idle-s", type=float, default=600.0, help="stop the engine this long after the last viewer")
     ap.add_argument("--priority", choices=PRIORITIES, default="BelowNormal", help="the engine's, on Windows' processor")
     ap.add_argument("--start-s", type=float, default=300.0, help="give up on a start after this long")
+    ap.add_argument("--change-s", type=float, default=45.0, help="another scene: the running engine opens its map itself, and is stopped "
+                    "and started instead if no picture has come after this long; 0: always stop and start")
     ap.add_argument("--eye-strength", type=float, default=0.5, help="0: each screen straight on; 1: the true shared eye")
     ap.add_argument("--cvar", action="append", default=[], metavar="NAME=VALUE", help="engine console variable, at start-up")
     ap.add_argument("--adapter", type=int, default=None, help="which graphics card draws (its number in Unreal's log, \"Found D3D12 adapter\"); "
@@ -146,7 +148,8 @@ def command(opts: argparse.Namespace, run: str, exhibit: str = DEFAULT) -> tuple
     """(argv, working directory) that start the engine."""
     link = f"127.0.0.1:{opts.link_port}"
     if opts.engine == "fake":
-        return [sys.executable, "-m", "aquarium.tools.fake_engine", "run", "--link", link, "--run", run], REPO
+        return [sys.executable, "-m", "aquarium.tools.fake_engine", "run", "--link", link, "--run", run,
+                "--map", EXHIBITS[exhibit].map], REPO
     exe, proj = _paths()
     logs = proj.parents[1] / "logs"
     logs.mkdir(exist_ok=True)

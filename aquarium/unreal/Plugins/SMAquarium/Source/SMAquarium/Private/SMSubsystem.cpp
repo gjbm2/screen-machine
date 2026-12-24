@@ -19,6 +19,7 @@
 #include "Policies/CondensedJsonPrintPolicy.h"
 #include "RenderTimer.h"
 #include "Serialization/JsonSerializer.h"
+#include "SMMemory.h"
 #include "SMSchool.h"
 #include "SMTimeStep.h"
 #include "SMViewportClient.h"
@@ -75,6 +76,9 @@ void USMSubsystem::Begin()
 {
 	IsAskedFor(&Service);
 	Active = this;
+	++Maps;
+	UE_LOG(LogSMAquarium, Display, TEXT("level %d of this engine: %s, %.0f MB on the card"), Maps, *GetWorld()->GetOutermost()->GetName(),
+		SMVideoMemoryMb());
 	Params.Init(GetWorld());
 	// the player's own body has no place in the reef
 	for (TActorIterator<APawn> It(GetWorld()); It; ++It)
@@ -147,6 +151,15 @@ void USMSubsystem::Tick(float DeltaTime)
 			Async(EAsyncExecution::Thread, [] { FPlatformProcess::Sleep(4.f); FPlatformMisc::RequestExitWithStatus(true, 0); });
 			FPlatformMisc::RequestExit(false);
 		}
+		return;
+	}
+	if (TravelAt > 0.0 && Now > TravelAt)
+	{
+		TravelAt = 0.0;
+		UE_LOG(LogSMAquarium, Display, TEXT("opening %s in this engine, %.0f MB on the card"), *TravelTo, SMVideoMemoryMb());
+		// taken up by the engine's next tick (UGameEngine::Tick -> TickWorldTravel -> Browse -> LoadMap). "quiet": no
+		// loading frame is drawn in between; nobody would see it
+		GEngine->SetClientTravel(GetWorld(), *(TravelTo + TEXT("?quiet")), TRAVEL_Absolute);
 		return;
 	}
 	if (Control->SecondsAlone() > AloneSeconds)
@@ -277,7 +290,7 @@ TArray<FSMView*> USMSubsystem::GetViewsToDraw()
 
 void USMSubsystem::Submit(FSMView& View)
 {
-	View.Encoder->Submit(View.Target->GameThread_GetRenderTargetResource(), TimeStep->GetFrame(), WorldTime);
+	View.Encoder->Submit(View.Drawn->GameThread_GetRenderTargetResource(), View.DrawnAt, TimeStep->GetFrame(), WorldTime);
 	View.bCut = false;
 	++View.FramesDrawn;
 	if (View.Format.View == Views.CreateConstIterator().Key())
@@ -348,7 +361,8 @@ void USMSubsystem::AnswerWaiting()
 void USMSubsystem::TakeShot(FSMView& View, const FString& Path, const TSharedPtr<FJsonValue>& Id)
 {
 	TArray<FColor> Pixels;
-	if (!View.Target->GameThread_GetRenderTargetResource()->ReadPixels(Pixels))
+	const FIntRect Where(View.DrawnAt, View.DrawnAt + FIntPoint(View.Format.Width, View.Format.Height));
+	if (!View.Drawn->GameThread_GetRenderTargetResource()->ReadPixels(Pixels, FReadSurfaceDataFlags(RCM_UNorm, CubeFace_MAX), Where))
 	{
 		Control->Reply(Id, TEXT("could not read the picture back"));
 		return;
@@ -451,6 +465,27 @@ void USMSubsystem::Handle(const FRequest& Request)
 	else if (Op == TEXT("quit"))
 	{
 		QuitAt = FPlatformTime::Seconds() + 0.2;
+	}
+	else if (Op == TEXT("map"))
+	{
+		FString Map;
+		if (!Request->TryGetStringField(TEXT("map"), Map) || !Map.StartsWith(TEXT("/")))
+		{
+			Error = TEXT("map needs a level's package name");
+		}
+		else if (!FPackageName::DoesPackageExist(Map))
+		{
+			Error = FString::Printf(TEXT("no level %s in this project"), *Map);
+		}
+		else if (Map == GetWorld()->GetOutermost()->GetName())
+		{
+			Error = FString::Printf(TEXT("already in %s"), *Map);		// yes always means: this link ends and the next comes from there
+		}
+		else
+		{
+			TravelTo = Map;
+			TravelAt = FPlatformTime::Seconds() + 0.25;		// time for the answer to go out, as with quit
+		}
 	}
 	else
 	{
@@ -648,5 +683,8 @@ TSharedPtr<FJsonObject> USMSubsystem::Stats() const
 	Out->SetNumberField(TEXT("late"), TimeStep ? TimeStep->GetLate() : 0);
 	Out->SetNumberField(TEXT("encode_ms"), Round(EncodeMs));
 	Out->SetNumberField(TEXT("views"), Views.Num());
+	Out->SetStringField(TEXT("map"), GetWorld()->GetOutermost()->GetName());
+	Out->SetNumberField(TEXT("maps"), Maps);
+	Out->SetNumberField(TEXT("vram_mb"), FMath::RoundToDouble(SMVideoMemoryMb()));
 	return Out;
 }

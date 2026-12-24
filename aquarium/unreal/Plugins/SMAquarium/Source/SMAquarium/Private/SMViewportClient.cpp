@@ -1,11 +1,15 @@
 #include "SMViewportClient.h"
 
 #include "CanvasTypes.h"
+#include "HAL/IConsoleManager.h"
 #include "Engine/World.h"
 #include "EngineModule.h"
 #include "RendererInterface.h"
 #include "SceneView.h"
 #include "SMSubsystem.h"
+
+static TAutoConsoleVariable<int32> CVarOneFamily(TEXT("sm.OneFamily"), 0,
+	TEXT("1: windows drawn in the same frame are one view family, as split screen is, so what does not depend on the eye is done once. 0: a family each."));
 
 void USMViewportClient::Draw(FViewport* InViewport, FCanvas* SceneCanvas)
 {
@@ -24,10 +28,29 @@ void USMViewportClient::Draw(FViewport* InViewport, FCanvas* SceneCanvas)
 	}
 	TArray<TUniquePtr<FSceneViewFamilyContext>> Families;
 	TArray<FSceneViewFamily*> Raw;
-	for (FSMView* View : Views)
+	FIntPoint Size(0, 0);
+	bool bAlike = true;			// a family has one resolution fraction
+	for (const FSMView* View : Views)
 	{
-		Families.Add(View->MakeFamily(Reef, Families.IsEmpty(), Aquarium->GetExposureBias()));
+		Size = FIntPoint(Size.X + View->Format.Width, FMath::Max(Size.Y, View->Format.Height));
+		bAlike &= View->Resolution == Views[0]->Resolution;
+	}
+	if (CVarOneFamily.GetValueOnGameThread() && Views.Num() > 1 && bAlike && Size.X <= int32(GetMax2DTextureDimension()))
+	{
+		if (!Shared || Shared->SizeX != Size.X || Shared->SizeY != Size.Y)
+		{
+			Shared = FSMView::MakeTarget(Size);
+		}
+		Families.Add(FSMView::MakeFamily(Views, Shared, Reef, true, Aquarium->GetExposureBias()));
 		Raw.Add(Families.Last().Get());
+	}
+	else
+	{
+		for (FSMView* View : Views)
+		{
+			Families.Add(FSMView::MakeFamily(MakeArrayView(&View, 1), View->Target.Get(), Reef, Families.IsEmpty(), Aquarium->GetExposureBias()));
+			Raw.Add(Families.Last().Get());
+		}
 	}
 	GetRendererModule().BeginRenderingViewFamilies(SceneCanvas, Raw);
 	for (FSMView* View : Views)

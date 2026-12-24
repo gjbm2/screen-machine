@@ -16,6 +16,7 @@ class FSMRgbToNv12CS : public FGlobalShader
 		SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float>, OutLuma)
 		SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float2>, OutChroma)
 		SHADER_PARAMETER(FIntPoint, PictureSize)
+		SHADER_PARAMETER(FIntPoint, PictureAt)
 		SHADER_PARAMETER(uint32, Frame)
 	END_SHADER_PARAMETER_STRUCT()
 
@@ -27,7 +28,7 @@ class FSMRgbToNv12CS : public FGlobalShader
 
 IMPLEMENT_GLOBAL_SHADER(FSMRgbToNv12CS, "/Plugin/SMAquarium/Private/SMRgbToNv12.usf", "MainCS", SF_Compute);
 
-void SMAddNv12Pass(FRDGBuilder& Graph, FRDGTextureRef Picture, FIntPoint Size, uint32 Frame, FRDGTextureRef& OutLuma, FRDGTextureRef& OutChroma)
+void SMAddNv12Pass(FRDGBuilder& Graph, FRDGTextureRef Picture, FIntPoint At, FIntPoint Size, uint32 Frame, FRDGTextureRef& OutLuma, FRDGTextureRef& OutChroma)
 {
 	const FIntPoint Half = Size / 2;
 	OutLuma = Graph.CreateTexture(FRDGTextureDesc::Create2D(Size, PF_R8, FClearValueBinding::None, TexCreate_UAV), TEXT("SM.Luma"));
@@ -37,6 +38,7 @@ void SMAddNv12Pass(FRDGBuilder& Graph, FRDGTextureRef Picture, FIntPoint Size, u
 	Pass->OutLuma = Graph.CreateUAV(OutLuma);
 	Pass->OutChroma = Graph.CreateUAV(OutChroma);
 	Pass->PictureSize = Size;
+	Pass->PictureAt = At;
 	Pass->Frame = Frame;
 	FComputeShaderUtils::AddPass(Graph, RDG_EVENT_NAME("SM.RgbToNv12 %dx%d", Size.X, Size.Y),
 		TShaderMapRef<FSMRgbToNv12CS>(GetGlobalShaderMap(GMaxRHIFeatureLevel)), Pass, FComputeShaderUtils::GetGroupCount(Half, 8));

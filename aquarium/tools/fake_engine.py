@@ -13,6 +13,8 @@ Then let the service start it instead of Unreal, on spare ports if the real serv
 
 and connect a viewer to ws://127.0.0.1:18707/v1/view?screen=vj&w=2560&h=1440&fps=60&exhibit=reef . Faults come in through
 the environment, which the service passes on: AQ_FAKE="--load-s 2 --cap-fps 45 --jitter-ms 10 --stall-after 20".
+A change of scene inside the engine (control op "map") is played too: --map-s for how long the other level takes, and
+--no-map, --map-lost and --map-fails for an engine without the op, one that never comes back and one whose load failed.
 
 By hand (the service only keeps an engine it started, so give it the run id in GET /api/v1/status):
     python -m aquarium.tools.fake_engine run --link 127.0.0.1:8708 --run <id>
@@ -191,6 +193,10 @@ class FakeEngine:
         self.world_at = (0.0, self.t0)              # world time, when it arrived
         self.views: dict[int, View] = {}
         self.quit = asyncio.Event()
+        self.map, self.maps = args.map, 1           # the level that is open, and how many have been opened
+        self.away_until = 0.0                       # no link before this: the other level is loading
+        self.travel: asyncio.Task | None = None
+        self.writers: dict[str, asyncio.StreamWriter] = {}
 
     def world_now(self) -> float:
         return self.world_at[0] + time.monotonic() - self.world_at[1] - 0.05
@@ -203,6 +209,8 @@ class FakeEngine:
 
     async def state_link(self) -> None:
         r, w = await self.connect("state")
+        self.writers["state"] = w
+        self.roster_epoch = self.animals = 0        # as the plug-in: a new state link starts with no roster
         try:
             while True:
                 head = P.unpack_header(await r.readexactly(P.HEADER_BYTES))
@@ -220,6 +228,7 @@ class FakeEngine:
 
     async def control_link(self) -> None:
         r, w = await self.connect("control")
+        self.writers["control"] = w
         for v in self.views.values():               # as the plug-in: a new control session starts with no view open
             v.task.cancel()
         self.views.clear()
@@ -251,30 +260,56 @@ class FakeEngine:
             self.views[int(req["view"])].jump = True
         elif op == "quit":
             self.quit.set()
+        elif op == "map" and not self.args.no_map:
+            if not str(req["map"]).startswith("/"):
+                raise ValueError(f"no map {req['map']!r}")
+            if req["map"] == self.map:
+                raise ValueError(f"already in {self.map}")
+            self.travel = asyncio.create_task(self.open_map(req["map"]))
         elif op == "stats":
             return {"fps": 60.0, "gt_ms": 0.1, "rt_ms": 0.1, "gpu_ms": 0.0, "encode_ms": 0.0, "late": 0,
                     "feed_age_ms": round((time.monotonic() - self.world_at[1]) * 1000, 1), "views": len(self.views),
-                    "animals": self.animals, "states": self.states, "states_ignored": self.ignored}
+                    "animals": self.animals, "states": self.states, "states_ignored": self.ignored,
+                    "map": self.map, "maps": self.maps, "vram_mb": -1.0}
         elif op not in ("species", "set", "cvar", "shot"):
-            raise ValueError(f"unknown op {op!r}")
+            raise ValueError(f"no such op {op!r}")
         return None
+
+    async def open_map(self, name: str) -> None:
+        """As the plug-in: the answer goes out, then the world ends (views, video and both links close) and the next one
+        connects again from the other level."""
+        a = self.args
+        await asyncio.sleep(0.25)
+        self.away_until = time.monotonic() + (3600.0 if a.map_lost else a.map_s)
+        for v in self.views.values():
+            v.task.cancel()
+        self.views.clear()
+        for w in self.writers.values():
+            w.close()
+        self.map, self.maps = (a.map if a.map_fails else name), self.maps + 1
+        while time.monotonic() < self.away_until:
+            self.linked_at = time.monotonic()       # loading, not orphaned
+            await asyncio.sleep(0.2)
 
     async def forever(self, link) -> None:
         while True:
             with contextlib.suppress(OSError, asyncio.IncompleteReadError):
                 await link()
-            await asyncio.sleep(1.0)
+            away = self.away_until - time.monotonic()
+            await asyncio.sleep(away if away > 0 else 1.0)
 
     async def run(self) -> None:
         await asyncio.sleep(self.args.load_s)
         self.linked_at = time.monotonic()
         tasks = [asyncio.create_task(self.forever(x)) for x in (self.state_link, self.control_link)]
-        while not self.quit.is_set() and time.monotonic() - self.linked_at < ORPHAN_S:
-            with contextlib.suppress(asyncio.TimeoutError):
-                await asyncio.wait_for(self.quit.wait(), 1.0)
-        await asyncio.sleep(0.1)                    # the reply to quit
-        for t in [*tasks, *(v.task for v in self.views.values())]:
-            t.cancel()
+        try:
+            while not self.quit.is_set() and time.monotonic() - self.linked_at < ORPHAN_S:
+                with contextlib.suppress(asyncio.TimeoutError):
+                    await asyncio.wait_for(self.quit.wait(), 1.0)
+            await asyncio.sleep(0.1)                # the reply to quit
+        finally:                                    # also when it is ended from outside (a test's terminate)
+            for t in [*tasks, *(v.task for v in self.views.values()), *([self.travel] if self.travel else [])]:
+                t.cancel()
 
 
 def main() -> None:
@@ -291,6 +326,11 @@ def main() -> None:
     run.add_argument("--cap-fps", type=float, default=0.0, help="draw fewer frames than the view's rate")
     run.add_argument("--jitter-ms", type=float, default=0.0)
     run.add_argument("--stall-after", type=float, default=0.0, help="stop sending video after this many seconds")
+    run.add_argument("--map", default="", help="the level it starts in (the real one gets it as its first argument)")
+    run.add_argument("--map-s", type=float, default=1.5, help="seconds without a link while it opens another level")
+    run.add_argument("--no-map", action="store_true", help="an engine built before the op: it says 'no such op'")
+    run.add_argument("--map-lost", action="store_true", help="it says yes to another level, lets go of the link and never comes back")
+    run.add_argument("--map-fails", action="store_true", help="it says yes and comes back in the level it started in")
     a = ap.parse_args([*sys.argv[1:], *shlex.split(os.environ.get("AQ_FAKE", ""))] if "run" in sys.argv[1:2] else None)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     if a.step == "make":

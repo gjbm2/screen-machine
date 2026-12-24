@@ -56,7 +56,7 @@ def raw_clock() -> float:
 class WorldRunner:
     def __init__(self, scene_dir: Path, seed: int, views: list[dict] | None = None, night: float = 0.0, *,
                  world: str = REEF, cast: str = "aquarium.service.world.cast:Cast",
-                 events: tuple[str, ...] = EVENTS):
+                 events: tuple[str, ...] = EVENTS, epoch: int = 1):
         """scene_dir: where the reef builder's reef_sdf.npz and reef.json are (<workspace>/scene).
         views: the glass rectangles in use ({"eye", "ll", "lr", "ul"}, world metres); visitors come and go outside
         all of them. Without any, one plain window. night: 0 day .. 1 night, as set_night().
@@ -69,7 +69,7 @@ class WorldRunner:
         self.anemones = Anemones.load(self.scene_dir, self.seed) if world == REEF else Anemones([], self.seed)
         self.night = night
         self.swell = 1.0                    # times the swell's own height, as set_swell()
-        self.epoch = 1
+        self.epoch = epoch                  # of its roster and of every message: the service gives each world it makes the next
         self.t0 = 0.0
         self._callbacks: list = []
         self._child: subprocess.Popen | None = None
@@ -154,7 +154,8 @@ class WorldRunner:
         while not self._stopping.is_set():
             cmd = [sys.executable, "-m", "aquarium.service.world.runner", "--scene", str(self.scene_dir),
                    "--seed", str(self.seed), "--t0", repr(self.t0), "--views", json.dumps(self.views),
-                   "--night", repr(self.night), "--swell", repr(self.swell), "--world", self.world]
+                   "--night", repr(self.night), "--swell", repr(self.swell), "--world", self.world,
+                   "--epoch", str(self.epoch)]
             env = {**os.environ, "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1"}
             with self._lock:
                 self._child = subprocess.Popen(cmd, cwd=REPO, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
@@ -200,6 +201,7 @@ def child_main() -> None:
     ap.add_argument("--night", type=float, default=0.0)
     ap.add_argument("--world", default=REEF)
     ap.add_argument("--swell", type=float, default=1.0)
+    ap.add_argument("--epoch", type=int, default=1)
     a = ap.parse_args()
     # whatever else prints must not land in the message stream
     out = os.fdopen(os.dup(1), "wb", buffering=0)
@@ -248,7 +250,7 @@ def child_main() -> None:
                 elif water := getattr(world, "water", None):
                     water.swell = ask["swell"]
             world.step()
-            message = world.message(seq=n, time=due)
+            message = world.message(seq=n, time=due, epoch=a.epoch)
             times.append((time.perf_counter() - t) * 1000)
             send(STATE, message)
             n += 1

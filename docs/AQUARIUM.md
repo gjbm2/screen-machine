@@ -121,9 +121,10 @@ Per-instance material values (18 floats, in this order): phase, prev phase, amp,
 | `set` | `path`, `value`, `ramp_s` |
 | `get` | `path`; reply `value`, as `set` takes it |
 | `cvar` | `name`, `value` |
-| `stats` | reply: `fps, gt_ms, rt_ms, gpu_ms, feed_age_ms, late, encode_ms, views` |
+| `stats` | reply: `fps, gt_ms, rt_ms, gpu_ms, feed_age_ms, late, encode_ms, views, map, maps, vram_mb` (`map`: the level open; `maps`: how many this process has opened; `vram_mb`: what it holds on its card) |
 | `shot` | `view`, `path`: one still of the view's render target to a PNG |
 | `quit` | |
+| `map` | `map`: a level's path. Yes or no at once; after a yes the links end and come back from that level, in the same engine. A scene change goes this way: 3 to 5 s to the big tank, 5 to 7 s to the reef (24 Dec, ten changes, memory +4 MB from the second visit on), against 27 s for a start. Not possible, or no picture in `--change-s` (45): the engine is stopped and started. A level's first 0.6 s are not shown (`SETTLE_S`): the detail is still streaming in. Measure: `python -m aquarium.tools.change_memory` with nobody watching (it changes what every aquarium screen shows) |
 
 `set` paths: `sun.intensity`, `sun.shafts` (how strongly the water shows the beams; 3.4 as built), `sun.color`, `sun.dir`, `sky.intensity`, `sky.color`, `water.color`, `fog.sigma`, `fog.albedo`, `fog.g`, `exposure.bias`, and `mpc.<Name>` for any
 scalar or vector of the material collection `/Game/Aquarium/MPC_Aquarium`. An unknown path is an error, never silence. Colours are linear RGB; `sun.dir` is a world-frame vector towards the sun

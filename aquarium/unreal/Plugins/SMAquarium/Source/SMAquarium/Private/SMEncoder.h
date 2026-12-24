@@ -65,8 +65,8 @@ public:
 	/** Game thread: a place for the next frame, waiting up to WaitMs. */
 	bool TakePlace(double WaitMs);
 	bool HoldsPlace() const { return Held != INDEX_NONE; }
-	/** Game thread: the picture just asked for goes out as that frame. Uses up the place. */
-	void Submit(FTextureRenderTargetResource* Picture, uint32 Seq, double WorldTime);
+	/** Game thread: the picture just asked for, at At in that target, goes out as that frame. Uses up the place. */
+	void Submit(FTextureRenderTargetResource* Picture, FIntPoint At, uint32 Seq, double WorldTime);
 	/** Game thread: no more frames. What is on its way is finished and everything freed on the encoder's thread. */
 	void Close();
 

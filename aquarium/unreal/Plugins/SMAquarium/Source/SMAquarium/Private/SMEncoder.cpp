@@ -495,7 +495,7 @@ BEGIN_SHADER_PARAMETER_STRUCT(FSMCopyParameters, )
 	RDG_TEXTURE_ACCESS(Chroma, ERHIAccess::CopySrc)
 END_SHADER_PARAMETER_STRUCT()
 
-void FSMEncoder::Submit(FTextureRenderTargetResource* Picture, uint32 Seq, double WorldTime)
+void FSMEncoder::Submit(FTextureRenderTargetResource* Picture, FIntPoint At, uint32 Seq, double WorldTime)
 {
 	check(Held != INDEX_NONE);
 	const int32 Index = Held;
@@ -505,13 +505,13 @@ void FSMEncoder::Submit(FTextureRenderTargetResource* Picture, uint32 Seq, doubl
 	Place.Time = WorldTime;
 	Place.Fence = ++Core->NextInput;
 
-	ENQUEUE_RENDER_COMMAND(SMSubmit)([This = AsShared(), Picture, Index, &Place](FRHICommandListImmediate& RHICmdList)
+	ENQUEUE_RENDER_COMMAND(SMSubmit)([This = AsShared(), Picture, At, Index, &Place](FRHICommandListImmediate& RHICmdList)
 	{
 		{
 			FRDGBuilder Graph(RHICmdList, RDG_EVENT_NAME("SMAquarium"));
 			FRDGTextureRef Luma, Chroma;
 			SMAddNv12Pass(Graph, RegisterExternalTexture(Graph, Picture->GetRenderTargetTexture(), TEXT("SM.Picture")),
-				FIntPoint(This->Format.Width, This->Format.Height), Place.Seq, Luma, Chroma);
+				At, FIntPoint(This->Format.Width, This->Format.Height), Place.Seq, Luma, Chroma);
 			FSMCopyParameters* Pass = Graph.AllocParameters<FSMCopyParameters>();
 			Pass->Luma = Luma;
 			Pass->Chroma = Chroma;
