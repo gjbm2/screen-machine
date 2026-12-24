@@ -2,6 +2,14 @@
 
 **Ready** 24 Dec 2026, 12:41: the world part. **Drawn by Unreal** 24 Dec, 16:04: a still and a clip of its own test level, looked at beside the processor's film and the owner's picture; the engine shows the film's picture bubble for bubble.
 
+**Parked 24 Dec, 19:22 (the PC restarts).** Everything is in the working tree, nothing committed; the shaders compile and the dry run is clean (18:17); `test_bubbles.py` 12 of 12 (16:22, before the last change to the ribbons' width and the specks: run it again).
+- Seen from the engine so far: still `renders/unreal/bubbles_1` and clip `bubbles_clip_1` (+ `bubbles_none_1`, without bubbles), all in the workspace. The still matches the film. **The clip is not good:** each moving bubble was a row of dots, because the material wrote no velocity.
+- Mended since, **not yet drawn by the engine**: velocity (`output_translucent_velocity`, clip value .06), specks in the haze, no square corners on ribbons, the test bird's shaded belly. Seen in the processor's stills (the velocity cannot be).
+- Waiting in the Unreal queue (7 of my 10 jobs would then be 8): `24-161520-bubbles` (still in open water, moment 120 -> `renders/unreal/bubbles_open_1`; the first try failed on the water volume's false alarm) and `24-162216-bubbles` (the mended clip, 240 frames, with its cost -> `bubbles_clip_2`, and without bubbles -> `bubbles_none_2`).
+- **Next:** `unreal_jobs list`; if the two are gone, add them again (their steps: `unreal/jobs/`, or as under "Its own test level" with `level(moment=-1)`, `still=still({out}, {w}, {h}, frames=240, fps=30, cost=True)`). Look at `bubbles_clip_2` frame by frame beside the owner's picture: are the rows of dots gone? `python aquarium/handover/wip/platform/bubbles/cost.py <clip_2>/cost.csv <none_2>/cost.csv` gives the milliseconds: put them in the table under "Cost".
+  If the clip is good: `review/platform-2-bubbles-engine/` with the clip as mp4 (cut at the recording's jump back to its start) and card.json; if not, no card.
+- `aquarium/handover/wip/platform/bubbles/`: `try.py` and `lk.sh` draw a moment on the processor with shaders from a scratch folder `sh/` beside `try.py` (`lk.sh` has the old scratch path in it), `q128.py` the lighter mesh.
+
 Interface out 24 Dec, late morning; it changes only by adding. Owner: "Aquarium scenes grind planning".
 World: `aquarium/service/world/bubbles.py`. Drawing: `aquarium/unreal/Python/aq_bubbles.py`; `aquarium/unreal/Shaders/bubbles.hlsl`, `bubbles_move.hlsl`, `bubbles_light.hlsl` (`bubbles_coat.hlsl` for a skin). Mesh and recording: `aquarium/tools/bubbles_engine.py`. Film and checks: `aquarium/tools/bubbles_film.py`.
 

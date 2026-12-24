@@ -1,0 +1,3 @@
+cd ~/dev/screen-machine
+python /tmp/claude-1000/s/881950641706/scratchpad/ocean-world/prof.py '{"apart":0.85,"near":0.6,"skin":0.5}' 20
+python /tmp/claude-1000/s/881950641706/scratchpad/ocean-world/trial.py '[{"apart":0.85,"near":0.6,"skin":0.5,"water":[-5,5,-11,-4.8]},{"apart":0.85,"near":0.6,"skin":0.5,"turn_with":0.4,"water":[-5,5,-11,-4.8]},{"apart":0.85,"near":0.6,"skin":0.5,"turn_with":0.8,"water":[-5,5,-11,-4.8]},{"apart":0.85,"near":0.6,"skin":0.5,"turn_with":0.8,"align":1.1,"water":[-5,5,-11,-4.8]},{"apart":0.85,"near":0.6,"skin":0.5,"turn_with":0.8,"follow":1.8,"water":[-5,5,-11,-4.8]}]' 4 1 0

@@ -40,3 +40,6 @@ Session "Aquarium scenes grind planning". Everything was stopped for the owner's
 | Open ocean put together in Unreal | `a4f36a045f1d5b1b0` | parked | `wip/open-ocean/engine.md`, `tools/open_ocean_engine.py` |
 
 The platform's seven parts (`wf_90c1a83b-5fc`) and the open ocean's tests (`wf_25fce0f4-b4c`) are finished: do not run them again.
+
+**Open ocean, from its builders' last words (19:22).** Unreal: run the offline compile (`dry.py --compile`) before the build session comes back, because `24-175511-open-ocean` in the queue will pick up the uncompiled `OF_DARK` edit. World: no turning drum in three seeds; tests not run again since the last changes; one of the two TVs is often nearly empty; the scene file's shark should name `/Game/Aquarium/OpenOcean/SM_OpenOcean_Whaler`.
+The P4000 hung at 17:07 and 18:58 (`DXGI_ERROR_DEVICE_HUNG`), and the build session ended each time; the cause is not known. The second came 52 s after an open-ocean still.
