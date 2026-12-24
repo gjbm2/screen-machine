@@ -27,11 +27,20 @@ variant 1 on the same body. Built as the trevally is. Nothing here is in the liv
 
 ## The look (second round, 24 Dec)
 - Body, head and eye traced from iNaturalist 262140489: 0.26 deep, the eye 0.052 across (from grown fish 40342549 and 10910118; the traced one is a young fish with a bigger eye). Widths are a guess (no picture from above).
-- The yellow's albedo is (.54, .275, .001). It looks orange on the sheet: the lamps are cyan-white (0.59 of an albedo's red comes back for 1.14 of
-  its green) and bring it to yellow. A paler yellow bleaches under them.
+- The colours were measured down the sides of the photographed school (iNaturalist 321915103): the flank has next to no red, so the blue is paint and
+  the mirror begins under it, at the belly; the yellow's hue goes from 73 degrees at the stalk to green along the blue and over the nape. The numbers
+  are at the head of `bigtank_fusilier_skin.py`. The lamps are cyan-white: they bring back twice an albedo's green and nine tenths of its red.
 - `sheen` in the spec: x how much of a mirror, y its roughness, z how bright the lit water above is in it. The trevally's 6 took a fusilier above the
   eye past white over its whole flank.
 - The sheet is 1024: at 512 a scale was under five texels, and what is finer than two texels shows as a seam where the maps join.
+
+## State, 24 Dec 12:40
+- Accepted, and in the Unreal build project as of job 24-114626 (cobalt band). The files here are one step ahead of the project: a bluer-green blue,
+  and each map holds its own colour beyond its strip (the pale line behind the dorsal fin). Exported and checked, NOT yet built or seen in the engine.
+- To build it, once the lead says the publish has been copied: `unreal_jobs add big-tank` with `bigtank_still --steps bring --only fusilier,sardine`,
+  `--steps materials --only fusilier,sardine`, the stills, and last `--steps live`.
+- Still wanted by the lead: the band more sky-blue, and shimmering as the fish turns (it has only 0.06 of mirror now); scales and the lateral line
+  visible at a metre.
 
 ## Known
 - The row names the trevally in `berth` and `fear`, so the fusiliers keep clear of the trevally (the school code of 24 Dec); the trevally's row does not

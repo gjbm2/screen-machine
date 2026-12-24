@@ -100,7 +100,8 @@ float eye = (1.0 - plain) * smoothstep(0.20, 0.13, surf.r);
 float silver = Sheen.x * surf.b * (1.0 - plain);
 // every scale has its own roughness on the sheet: the mirror keeps half of that round its own
 Rough = lerp(lerp(surf.r, Skin.z, plain) - 0.10 * rays * Fin.z, max(Sheen.y + 0.6 * (surf.r - 0.38), 0.08), surf.b * (1.0 - plain));
-Spec = lerp(Wet.x * facing, Wet.y, eye) * loss.g;
+// (pigment is duller than plate: the shine is bluish white, and on the yellow it was half of what bleached it)
+Spec = lerp(Wet.x * facing * lerp(lerp(0.35, 1.0, saturate(surf.b * 2.0)), 1.0, plain), Wet.y, eye) * loss.g;
 Ao = lerp(surf.g, 1.0, plain);
 // (second round's first still: a hard white line along the belly, the silver underside mirroring the lit sand. A fish's mirror plates stand
 // upright: its underside is white skin, not a mirror of the floor)

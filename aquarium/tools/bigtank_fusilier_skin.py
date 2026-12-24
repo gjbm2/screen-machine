@@ -39,18 +39,22 @@ from aquarium.tools.bigtank_fusilier import END, HALF, LENGTH, Form, step
 from aquarium.tools.bigtank_shark_skin import _line, _mix, fbm
 
 LOOKS = ("yellowback", "bluegold")
-YELLOW = np.array([.540, .275, .001])
+YELLOW = np.array([.500, .290, .001])
+# (24 Dec, the lead: both colours too pale in the group. Measured down the sides of the school of 321915103, light: the flank (.002, .07 .. .14,
+# .55 .. .60), next to no red at all, where ours had .20 to .36 of it, the lit water in its mirror; the yellow's hue 73 degrees at the stalk, 100 to
+# 120 over the back, 146 at the nape, 175 along the blue; the belly a dull (.01, .10, .20). So the blue is pigment and the mirror begins under it)
+GREEN = np.array([.110, .240, .018])              # the yellow along the blue's edge, and over the nape
 OLIVE = np.array([.300, .175, .004])               # the ridge of the back and the nape's shade
-BLUE = np.array([.200, .360, .850])                # the flank's band under the yellow, lit
-VIOLET = np.array([.520, .420, .820])              # what the band goes to lower down
-UNDER = np.array([.540, .570, .700])               # the silver's own paint (the shader takes most of it away and gives the mirror instead)
-HEAD = np.array([.270, .170, .430])                # over the snout and above the eye
-CHEEK = np.array([.400, .480, .640])
+BLUE = np.array([.006, .085, .520])                # the flank's band under the yellow, lit
+VIOLET = np.array([.060, .130, .440])              # what the band goes to lower down
+UNDER = np.array([.360, .420, .520])               # the silver's own paint (the shader takes most of it away and gives the mirror instead)
+HEAD = np.array([.170, .110, .330])                # over the snout and above the eye
+CHEEK = np.array([.270, .340, .480])
 LIP = np.array([.300, .220, .300])
-TEAL = np.array([.020, .250, .380])                # the blue-and-gold's back
-NAPE = np.array([.030, .120, .180])                # ... and its ridge
-SEA = np.array([.050, .300, .560])                 # ... and its flank under the stripe
-GOLD = np.array([.560, .290, .003])
+TEAL = np.array([.008, .120, .230])                # the blue-and-gold's back
+NAPE = np.array([.010, .060, .110])                # ... and its ridge
+SEA = np.array([.010, .130, .500])                 # ... and its flank under the stripe
+GOLD = np.array([.540, .300, .002])
 SKY = np.array([.150, .500, .800])                 # the light lines beside the stripe
 INK = np.array([.012, .013, .015])
 PITCH, ROWS = .0093, 30                            # a scale's length; the rows from the belly's middle to the back's
@@ -110,13 +114,13 @@ def _paint(look, form, x, y, s):
         at = line + .013 - .010 * step(.26, .16, s)                    # on the head it runs down to the eye's upper rim
         low = step(-.030, -.095, y - at + .004 * big + .008 * (h1 - .5) * here)
         c = _mix(c, SEA * (1 + .14 * big + .10 * mid)[..., None], step(-.004, -.030, y - at) * (1 - low))
-        c = _mix(c, _mix(under, VIOLET * (1 + .08 * mid)[..., None], .30 * step(-.6, .1, t)), low)
-        silver = .80 * low + .25 * (1 - low) * step(-.004, -.030, y - at)
+        c = _mix(c, _mix(under, SEA * (1 + .08 * mid)[..., None], .80 * step(-.65, -.05, t)), low)
+        silver = low * (.60 - .45 * step(-.65, -.05, t)) + .08 * (1 - low) * step(-.004, -.030, y - at)
         half = .0150 * step(.13, .20, s) * (1 - .35 * step(.60, .80, s))
         for off, wide in ((half + .0045, .0040), (-half - .0065, .0060)):         # the light lines: the lower one the broader
             on = _line(y - at - off, wide) * step(.15, .22, s)
             c = _mix(c, SKY * (1 + .10 * mid)[..., None], .85 * on)
-            silver = np.maximum(silver * (1 - on), .55 * on)
+            silver = np.maximum(silver * (1 - on), .35 * on)
         on = step(1.15, .80, np.abs(y - at + .004 * (h1 - .5) * here) / np.maximum(half, 1e-4)) * step(.13, .19, s)
         c = _mix(c, GOLD * (1 + .14 * mid)[..., None], .95 * on)
         silver = silver * (1 - on)
@@ -125,13 +129,15 @@ def _paint(look, form, x, y, s):
         # band under it, violet as it goes down; then silver
         edge = line - .012 - .040 * step(.62, .78, s) + .010 * step(.20, .10, s) + .005 * big
         yel = step(-.017, .013, y - edge - .008 * (h1 - .5) * here - .003 * mid)
-        d = (edge - y) / (.055 + .030 * step(.20, .45, s))            # 0 at the yellow's edge, 1 the band's depth below it
+        d = (edge - y) / (.068 + .032 * step(.20, .45, s))            # 0 at the yellow's edge, 1 the band's depth below it
         blue = step(1.55, .55, d)
         band = _mix(BLUE * (1 + .14 * big + .10 * mid)[..., None], VIOLET * (1 + .10 * mid)[..., None], step(.15, 1.0, d))
         c = _mix(under, band, blue)
-        c = _mix(c, YELLOW * (1 + .08 * big + .06 * mid)[..., None], yel)
+        gold_ = _mix(YELLOW * (1 + .08 * big + .06 * mid)[..., None], GREEN * (1 + .10 * mid)[..., None],
+                     np.maximum(.80 * step(.055, .0, y - edge) * step(.70, .50, s), .50 * step(.42, .14, s)))          # green to the blue and to the nape
+        c = _mix(c, gold_, yel)
         c = _mix(c, OLIVE * (1 + .10 * mid)[..., None], (.55 * step(.72, 1.0, t) + .30 * step(.24, .12, s)) * yel)    # the ridge; the nape duller
-        silver = (1 - yel) * (.80 - .35 * blue * step(1.0, .1, d)) * (1 - .45 * step(-.25, -.85, t))      # the belly is white skin as much as mirror
+        silver = (1 - yel) * (.80 - .74 * blue) * (1 - .45 * step(-.25, -.85, t))      # the belly is white skin as much as mirror
     # the head: violet over the snout and above the eye, to pale blue-silver on the cheek and white under; the body's colours come in behind it
     ex, ey, er = k.eye
     head = step(.215, .120, s - .10 * (y - ey)) if gold else step(.250, .150, s + 1.6 * np.maximum(y - ey, 0) - .25 * np.minimum(y - ey, 0))
@@ -198,22 +204,26 @@ def maps(look="yellowback", px=1024, over=2, body=None, paint=None):
     a = ((np.arange(m) + .5) / m * 2 * half - half)[None]
     s = np.broadcast_to(np.clip((np.arange(n) + .5) / n * LENGTH, .0005, .999)[:, None], (n, m))
     a = np.broadcast_to(a, (n, m))
-    out = []
+    # Beyond its own strip of the skin (the join and two degrees over it) a map carries on the colour it has there. It went on round the body: the
+    # back's map had the white flank just beside a back 4 texels wide, and at the outline the sampler took it in: white flecks along the sardine
+    out, over_ = [], JOIN + np.radians(2)
+    x_most, y_most = form.wide(s) * np.cos(2 * JOIN - over_) ** (2 / form.square(s)), form.high(s) * np.sin(over_) ** (2 / form.square(s))
+    x_most = np.minimum(x_most * 1.06, form.wide(s))
     for skin in range(3):
         if skin == 0:
-            y = np.clip(a, form.mid(s) - form.high(s), form.mid(s) + form.high(s))
+            y = np.clip(a, form.mid(s) - y_most, form.mid(s) + y_most)
             x = form.out(y, s)
         else:
-            x = np.clip(a, -form.wide(s), form.wide(s))
+            x = np.clip(a, -x_most, x_most)
             y = form.height(x, s, -1 if skin == 1 else 1)
         out.append([q.reshape((px, over, w, over) + q.shape[2:]).mean((1, 3)) for q in paint(look, form, x, y, s)])
     return tuple(np.stack([o[i] for o in out]).astype(np.float32) for i in range(4))
 
 
-FIN = {"yellowback": {"dorsal": np.array([.500, .255, .003]), "anal": np.array([.420, .440, .440]), "tail": np.array([.540, .275, .001]),
-                      "pectoral": np.array([.075, .105, .180]), "pelvic": np.array([.460, .480, .500])},
+FIN = {"yellowback": {"dorsal": np.array([.500, .255, .003]), "anal": np.array([.420, .440, .440]), "tail": np.array([.500, .290, .001]),
+                      "pectoral": np.array([.050, .110, .330]), "pelvic": np.array([.460, .480, .500])},
        "bluegold": {"dorsal": np.array([.100, .240, .280]), "anal": np.array([.420, .440, .460]), "tail": np.array([.180, .320, .420]),
-                    "pectoral": np.array([.075, .105, .180]), "pelvic": np.array([.460, .480, .500])}}
+                    "pectoral": np.array([.050, .110, .330]), "pelvic": np.array([.460, .480, .500])}}
 # (the pectoral lies on the flank: what shows through it is the flank, not the water, so it is solid and wears the flank's own colour)
 SOLID = {"dorsal": .75, "anal": .45, "tail": .62, "pectoral": 1.0, "pelvic": .45}       # how solid a fin's web is at its free edge (its root is skin: 1)
 
