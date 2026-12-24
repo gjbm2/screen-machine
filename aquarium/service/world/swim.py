@@ -19,14 +19,17 @@ The model (aquarium/handover/big-tank-propulsion.md has the sources):
   righting moment; (5) whatever the caller adds (a wall's push).
 - Velocities are taken through the water: a current (`water(x) -> velocity`) carries and turns an animal with no further code.
 
-Frames: world x, y up, z; a body's axes are the columns of R (right, up, tail), the nose toward -z of the body. Everything is arrays over all pieces
-of all animals at once, so fifty small fish cost little more than one big one.
+Frames: world x, y up, z; a body's axes are the columns of R (right, up, tail), the nose toward -z of the body. One Pieces and one Swim hold all the
+pieces of all the animals of a world; the step and the spine's shape are compiled loops (numba, kept in __pycache__ beside this file: the first run
+after a change to this file waits some seconds for them, so run a check before a live start).
 """
 from __future__ import annotations
 
 import numpy as np
+from numba import njit
 
 RHO = 1025.0
+LAG = .1                                   # seconds: a fish's reflex to its own turning (roll, pitch); Motor's fins and tail answer this late
 G = 9.81
 _EYE = np.eye(3)
 
@@ -42,6 +45,239 @@ def rodrigues(w):
     k = skew(w / np.maximum(a, 1e-12)[:, None])
     s, c = np.sin(a)[:, None, None], np.cos(a)[:, None, None]
     return _EYE + s * k + (1 - c) * (k @ k)
+
+
+_NONE = np.zeros((0, 3))
+
+
+@njit(cache=True)
+def _step(dt, owner, R, X, xi, Pi, fresh, pr, was, moved, pt, pn, pb, mu, mn, mb, kn, kb, kt, ln, lb, sn, sb, qn, iroll, kroll, lean, flow, push,
+          sink, righting, thrust):
+    """One step of every body: each piece's share of its body's inertia, of what resists it and of what pushes it, summed about the body's origin;
+    then the velocity that the momentum demands. Plain loops over the pieces (compiled; aquarium/service/tests/swim_plain.py is the same in numpy)."""
+    nb, ne = X.shape[0], owner.shape[0]
+    M, Dm = np.zeros((nb, 6, 6)), np.zeros((nb, 6, 6))
+    s, fd, F = np.zeros((nb, 6)), np.zeros((nb, 6)), np.zeros((nb, 6))
+    J, KJ, D, C = np.zeros((3, 6)), np.zeros((3, 6)), np.zeros((3, 3)), np.zeros((3, 3))
+    J[0, 0] = J[1, 1] = J[2, 2] = 1.0
+    r, t, n, b, own, v, u, q = np.zeros(3), np.zeros(3), np.zeros(3), np.zeros(3), np.zeros(3), np.zeros(3), np.zeros(3), np.zeros(3)
+    for i in range(nb):
+        thrust[i] = 0.0
+    for e in range(ne):
+        o = owner[e]
+        Ro, w = R[o], xi[o]
+        for i in range(3):
+            r[i] = Ro[i, 0] * pr[e, 0] + Ro[i, 1] * pr[e, 1] + Ro[i, 2] * pr[e, 2]
+            t[i] = Ro[i, 0] * pt[e, 0] + Ro[i, 1] * pt[e, 1] + Ro[i, 2] * pt[e, 2]
+            n[i] = Ro[i, 0] * pn[e, 0] + Ro[i, 1] * pn[e, 1] + Ro[i, 2] * pn[e, 2]
+            b[i] = Ro[i, 0] * pb[e, 0] + Ro[i, 1] * pb[e, 1] + Ro[i, 2] * pb[e, 2]
+            own[i] = 0.0                                                               # how the shape itself moves the piece
+            if moved:
+                own[i] = (Ro[i, 0] * (pr[e, 0] - was[e, 0]) + Ro[i, 1] * (pr[e, 1] - was[e, 1]) + Ro[i, 2] * (pr[e, 2] - was[e, 2])) / dt
+            u[i] = own[i] - (flow[e, i] if flow.shape[0] else 0.0)                     # that, through the water
+        J[0, 4], J[0, 5], J[1, 3], J[1, 5], J[2, 3], J[2, 4] = r[2], -r[1], -r[2], r[0], r[1], -r[0]      # a piece's velocity = J xi + own
+        v[0] = w[0] + w[4] * r[2] - w[5] * r[1] + u[0]                                 # through the water, from the last step's velocity
+        v[1] = w[1] + w[5] * r[0] - w[3] * r[2] + u[1]
+        v[2] = w[2] + w[3] * r[1] - w[4] * r[0] + u[2]
+        if lean[e] != 0.0:                                                             # a blade that leans over as it sweeps (a shark's tail fin): its
+            a = lean[e] * np.tanh((v[0] * n[0] + v[1] * n[1] + v[2] * n[2]) / .05)     # face turns a little down, or up, on both strokes alike
+            c, sa = np.cos(a), np.sin(a)
+            for i in range(3):
+                n[i], b[i] = c * n[i] + sa * b[i], c * b[i] - sa * n[i]
+        vt = v[0] * t[0] + v[1] * t[1] + v[2] * t[2]
+        vn = v[0] * n[0] + v[1] * n[1] + v[2] * n[2]
+        vb = v[0] * b[0] + v[1] * b[1] + v[2] * b[2]
+        # what resists in proportion to the velocity: cross-flow drag, friction, fin lift, and the momentum left behind at a trailing edge
+        slide = max(-vt, 0.0)                                                          # how fast the water leaves off the tail's end
+        cn = kn[e] * abs(vn) + ln[e] * abs(vt) + sn[e] * slide
+        cb = kb[e] * abs(vb) + lb[e] * abs(vt) + sb[e] * slide
+        ct = kt[e] * np.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+        for i in range(3):
+            for j in range(3):
+                D[i, j] = mn[e] * n[i] * n[j] + mb[e] * b[i] * b[j]                    # the water's share; the body's own is added below
+                C[i, j] = cn * n[i] * n[j] + cb * b[i] * b[j] + ct * t[i] * t[j]
+        un, ub, ut = u[0] * n[0] + u[1] * n[1] + u[2] * n[2], u[0] * b[0] + u[1] * b[1] + u[2] * b[2], u[0] * t[0] + u[1] * t[1] + u[2] * t[2]
+        half = -.5 * qn[e] * vn * vn                                                   # the kinetic term at a sharp trailing edge: toward the head
+        for i in range(3):
+            q[i] = mu[e] * own[i] + mn[e] * n[i] * un + mb[e] * b[i] * ub              # the momentum the shape's own movement holds
+            v[i] = cn * n[i] * un + cb * b[i] * ub + ct * t[i] * ut                     # (v is free now) what it meets for moving so
+            D[i, i] += mu[e]
+            own[i] = half * t[i] + (push[e, i] if push.shape[0] else 0.0)              # (own is free now) the forces on the piece
+            thrust[o] -= half * t[i] * Ro[i, 2]
+        for k in range(2):
+            K, to = (D, M[o]) if k == 0 else (C, Dm[o])
+            for i in range(3):
+                for c2 in range(6):
+                    KJ[i, c2] = K[i, 0] * J[0, c2] + K[i, 1] * J[1, c2] + K[i, 2] * J[2, c2]
+            for a2 in range(6):
+                for c2 in range(6):
+                    to[a2, c2] += J[0, a2] * KJ[0, c2] + J[1, a2] * KJ[1, c2] + J[2, a2] * KJ[2, c2]
+        for a2 in range(6):
+            s[o, a2] += J[0, a2] * q[0] + J[1, a2] * q[1] + J[2, a2] * q[2]
+            fd[o, a2] += J[0, a2] * v[0] + J[1, a2] * v[1] + J[2, a2] * v[2]
+            F[o, a2] += J[0, a2] * own[0] + J[1, a2] * own[1] + J[2, a2] * own[2]
+        for i in range(3):                                                             # roll about a piece's own length: its inertia, the fins' resistance
+            for j in range(3):
+                M[o, 3 + i, 3 + j] += iroll[e] * t[i] * t[j]
+                Dm[o, 3 + i, 3 + j] += kroll[e] * t[i] * t[j]
+    rhs, k3, kk, turn = np.zeros(6), np.zeros((3, 3)), np.zeros((3, 3)), np.zeros((3, 3))
+    for o in range(nb):
+        F[o, 1] -= sink[o]
+        F[o, 3] += righting[o] * -R[o, 2, 1]                                           # the righting moment: up (the body's) cross up (the world's)
+        F[o, 5] += righting[o] * R[o, 0, 1]
+        if fresh:
+            for i in range(6):
+                Pi[o, i] = s[o, i]
+                for j in range(6):
+                    Pi[o, i] += M[o, i, j] * xi[o, j]
+        F[o, 3] -= xi[o, 1] * Pi[o, 2] - xi[o, 2] * Pi[o, 1]                           # the origin moves: the angular momentum about it changes
+        F[o, 4] -= xi[o, 2] * Pi[o, 0] - xi[o, 0] * Pi[o, 2]
+        F[o, 5] -= xi[o, 0] * Pi[o, 1] - xi[o, 1] * Pi[o, 0]
+        for i in range(6):
+            rhs[i] = Pi[o, i] - s[o, i] + dt * (F[o, i] - fd[o, i])
+        new = np.linalg.solve(M[o] + dt * Dm[o], rhs)
+        for i in range(6):
+            xi[o, i] = new[i]
+            Pi[o, i] = s[o, i]
+            for j in range(6):
+                Pi[o, i] += M[o, i, j] * new[j]
+        for i in range(3):
+            X[o, i] += new[i] * dt
+        wx, wy, wz = new[3] * dt, new[4] * dt, new[5] * dt                             # turn the frame by what it turned in the step (Rodrigues)
+        a = np.sqrt(wx * wx + wy * wy + wz * wz)
+        d = max(a, 1e-12)
+        wx, wy, wz = wx / d, wy / d, wz / d
+        k3[0, 0], k3[0, 1], k3[0, 2] = 0.0, -wz, wy
+        k3[1, 0], k3[1, 1], k3[1, 2] = wz, 0.0, -wx
+        k3[2, 0], k3[2, 1], k3[2, 2] = -wy, wx, 0.0
+        sa, c = np.sin(a), 1.0 - np.cos(a)
+        for i in range(3):
+            for j in range(3):
+                kk[i, j] = k3[i, 0] * k3[0, j] + k3[i, 1] * k3[1, j] + k3[i, 2] * k3[2, j]
+        for i in range(3):
+            for j in range(3):
+                turn[i, j] = (1.0 if i == j else 0.0) + sa * k3[i, j] + c * kk[i, j]
+        for i in range(3):
+            for j in range(3):
+                kk[i, j] = turn[i, 0] * R[o, 0, j] + turn[i, 1] * R[o, 1, j] + turn[i, 2] * R[o, 2, j]
+        for i in range(3):
+            for j in range(3):
+                R[o, i, j] = kk[i, j]
+
+
+@njit(cache=True)
+def _spine(S, ix, a0, a1, a2, pivot, wave, phase, amp, bend, arch, L, fin, fin_at, fin_out, fin_up, lean, tail, start, per, pr, pt, pn, pb, plean):
+    """A spine fish's pieces from its middle line now (Spine.line is the same line in numpy), fish by fish."""
+    g, ns, nf, d = S.shape[0], ix.shape[0], fin_at.shape[0], S[1]
+    x, y, z, ang, ris, sway = np.zeros(g), np.zeros(g), np.zeros(g), np.zeros(g), np.zeros(g), np.zeros(g)
+    i0 = min(int(pivot / d), g - 2)
+    w = pivot / d - i0
+    two_pi = 2 * np.pi
+    for f in range(phase.shape[0]):
+        for i in range(g):
+            a = a0 + a1 * S[i] + a2 * S[i] * S[i]
+            ph = two_pi * (phase[f] - S[i] / wave)
+            sway[i] = a * np.sin(ph)
+            ang[i] = np.arctan(amp[f] * ((a1 + 2 * a2 * S[i]) * np.sin(ph) - a * two_pi / wave * np.cos(ph))) + bend[f] * (S[i] - pivot)
+            ris[i] = arch[f] * (S[i] - pivot)
+        x[0] = y[0] = z[0] = 0.0
+        qx, qy, qz = np.sin(ang[0]) * np.cos(ris[0]), np.sin(ris[0]), np.cos(ang[0]) * np.cos(ris[0])
+        for i in range(1, g):                                                          # the line's length is kept: it is walked, not stretched
+            nx, ny, nz = np.sin(ang[i]) * np.cos(ris[i]), np.sin(ris[i]), np.cos(ang[i]) * np.cos(ris[i])
+            x[i], y[i], z[i] = x[i - 1] + (nx + qx) / 2 * d, y[i - 1] + (ny + qy) / 2 * d, z[i - 1] + (nz + qz) / 2 * d
+            qx, qy, qz = nx, ny, nz
+        ox = amp[f] * (sway[i0] * (1 - w) + sway[i0 + 1] * w) - (x[i0] * (1 - w) + x[i0 + 1] * w)
+        oy, oz = -(y[i0] * (1 - w) + y[i0 + 1] * w), -(z[i0] * (1 - w) + z[i0 + 1] * w)
+        m, e = L[f], start + f * per
+        for j in range(ns):
+            i = ix[j]
+            sa, ca, se, ce = np.sin(ang[i]), np.cos(ang[i]), np.sin(ris[i]), np.cos(ris[i])
+            pr[e, 0], pr[e, 1], pr[e, 2] = (x[i] + ox) * m, (y[i] + oy) * m, (z[i] + oz) * m
+            pt[e, 0], pt[e, 1], pt[e, 2] = sa * ce, se, ca * ce
+            pn[e, 0], pn[e, 1], pn[e, 2] = ca, 0.0, -sa
+            pb[e, 0], pb[e, 1], pb[e, 2] = -sa * se, ce, -ca * se
+            plean[e] = lean[f] * tail[j]
+            e += 1
+        for k in range(nf):
+            i = ix[fin_at[k]]
+            sa, ca = np.sin(ang[i]), np.cos(ang[i])
+            for side in range(2):
+                sign = -1.0 if side == 0 else 1.0
+                sd, cd = np.sin(fin[f, k, side]), np.cos(fin[f, k, side])
+                pr[e, 0] = (x[i] + ox) * m + sign * fin_out[k] * m * ca
+                pr[e, 1] = (y[i] + oy) * m + fin_up[k] * m
+                pr[e, 2] = (z[i] + oz) * m - sign * fin_out[k] * m * sa
+                pt[e, 0], pt[e, 1], pt[e, 2] = sa * cd, -sd, ca * cd                     # the plate's chord: along the body there, leading edge up
+                pn[e, 0], pn[e, 1], pn[e, 2] = sa * sd, cd, ca * sd
+                pb[e, 0], pb[e, 1], pb[e, 2] = ca, 0.0, -sa
+                plean[e] = 0.0
+                e += 1
+
+
+@njit(cache=True)
+def _clip(v, lo, hi):
+    return lo if v < lo else hi if v > hi else v
+
+
+@njit(cache=True)
+def _sense(dt, who, R, xi, hz, u0, first, fwd, vel, nose, rise, u, pitch, path, roll, rates, yawing):
+    """What each fish feels of its own movement (Motor.sense)."""
+    q = min(dt / .25, 1.0)                 # up and down it feels at once (the beat swings it side to side, hardly up and down): a quarter second
+    late = min(dt / LAG, 1.0)              # its turning it feels a little late: a reflex that answered the very last step's rate would chatter
+    for f in range(who.shape[0]):
+        b = who[f]
+        k = _clip(dt * hz[f], 0.0, 1.0)                                                # about one beat
+        if first:
+            for i in range(3):
+                fwd[f, i], vel[f, i] = -R[b, i, 2], xi[b, i]
+            nose[f], rise[f] = -R[b, 1, 2], xi[b, 1]
+        n = 0.0
+        for i in range(3):
+            fwd[f, i] += (-R[b, i, 2] - fwd[f, i]) * k
+            n += fwd[f, i] * fwd[f, i]
+        n = np.sqrt(n)
+        u[f] = 0.0
+        for i in range(3):
+            fwd[f, i] /= n
+            vel[f, i] += (xi[b, i] - vel[f, i]) * k
+            u[f] += vel[f, i] * fwd[f, i]
+            raw = R[b, 0, i] * xi[b, 3] + R[b, 1, i] * xi[b, 4] + R[b, 2, i] * xi[b, 5]             # about its own axes: nose up, to the left, right side up
+            rates[f, i] = raw if first else rates[f, i] + (raw - rates[f, i]) * late
+        nose[f] += (-R[b, 1, 2] - nose[f]) * q
+        rise[f] += (xi[b, 1] - rise[f]) * q
+        pitch[f] = np.arcsin(_clip(nose[f], -1.0, 1.0))
+        path[f] = np.arctan2(rise[f], max(np.sqrt(vel[f, 0] * vel[f, 0] + vel[f, 2] * vel[f, 2]), .05 * u0[f]))
+        roll[f] = np.arcsin(_clip(R[b, 1, 0], -1.0, 1.0))                                # how far the right side is raised
+        yawing[f] += (-xi[b, 4] - yawing[f]) * k                                       # to the right
+
+
+@njit(cache=True)
+def _act(dt, hz, hz0, u0, speed, least, u, turn, yawing, gain, L, more, bend_most, bend_rate, climb, path, aoa, k_trim, trim0, trim1, k_pitch, k_path,
+         pitch, k_rate, rates, k_pelvic, fin_most, fin, lean_most, lean, arch_most, arch, roll, amp, bend, phase):
+    """What each fish does with its body to get what it wants (Motor.act)."""
+    for f in range(hz.shape[0]):
+        # speed: beat faster or slower; let the tail go quiet when going too fast
+        want = max(speed[f], least * u0[f])
+        hz[f] += (hz0[f] * _clip(want / u0[f] + .8 * (want - u[f]) / u0[f], .35, 2.4) - hz[f]) * _clip(dt / 1.0, 0.0, 1.0)
+        lim = dt * hz[f] * 1.5
+        amp[f] += _clip((0.0 if u[f] > 1.18 * want else 1.0) - amp[f], -lim, lim)
+        # turn: bend the spine and the body follows its own curve; bend more if that is not yet the turn asked for
+        per = L[f] / max(u[f], .15 * u0[f])
+        more[f] = _clip(more[f] + .5 * (turn[f] - yawing[f]) * per / gain * dt, -.5, .5) if abs(turn[f]) > 1e-3 else 0.0
+        lim = bend_rate * dt
+        bend[f] += _clip(_clip(turn[f] * per / gain + more[f], -bend_most, bend_most) - bend[f], -lim, lim)
+        # balance: hold the path by pitching the body, with the tail fin's lean and a little arch; the paired fins are fixed wings that keep the back up
+        err = climb[f] - path[f]
+        aoa[f] = _clip(aoa[f] + k_trim * err * dt, trim0, trim1)
+        tip = k_pitch * (climb[f] + k_path * err + aoa[f] - pitch[f]) - k_rate * rates[f, 0]
+        if fin.shape[1] > 1:                                                           # the second pair sits well behind the balance point: a trim tab
+            fin[f, 1, 0] = fin[f, 1, 1] = _clip(-k_pelvic * tip, -fin_most, fin_most)
+        lean[f] += _clip(_clip(tip, -lean_most, lean_most) - lean[f], -3.0 * dt, 3.0 * dt)
+        arch[f] += _clip(_clip(.5 * tip, -arch_most, arch_most) - arch[f], -.6 * dt, .6 * dt)
+        tilt = 1.6 * roll[f] + .5 * rates[f, 2]
+        fin[f, 0, 0] = _clip(tilt, -fin_most, fin_most)
+        fin[f, 0, 1] = _clip(-tilt, -fin_most, fin_most)
+        phase[f] += hz[f] * dt
 
 
 class Pieces:
@@ -67,8 +303,8 @@ class Swim:
         self.p, self.X, self.R = pieces, np.array(X, float), np.array(R, float)
         b = len(self.X)
         self.xi, self.Pi = np.zeros((b, 6)), None
-        self.sink = np.zeros(b) if sink is None else np.asarray(sink, float)             # newtons: weight less buoyancy
-        self.righting = np.zeros(b) if righting is None else np.asarray(righting, float)   # newton metres per radian of lean
+        self.sink = np.zeros(b) if sink is None else np.ascontiguousarray(sink, float).reshape(b)             # newtons: weight less buoyancy
+        self.righting = np.zeros(b) if righting is None else np.ascontiguousarray(righting, float).reshape(b)   # newton metres per radian of lean
         self.thrust = np.zeros(b)                 # for the checks: the trailing edges' pull along each body's nose, last step
 
     def start(self, velocity):
@@ -78,52 +314,15 @@ class Swim:
 
     def step(self, dt, water=None, push=None):
         """`water(points (E, 3)) -> (E, 3)`: the current there. `push`: (E, 3) newtons on pieces, world (walls)."""
-        p, o, b = self.p, self.p.owner, len(self.X)
-        Ro = self.R[o]
-        rot = lambda v: np.einsum("eij,ej->ei", Ro, v)
-        r, t, n, bb = rot(p.r), rot(p.t), rot(p.n), rot(p.b)
-        own = np.zeros_like(r) if p.was is None else rot((p.r - p.was) / dt)       # how the shape itself moves each piece
+        p, o = self.p, self.p.owner
+        flow = _NONE if water is None else np.ascontiguousarray(water(self.X[o] + np.einsum("eij,ej->ei", self.R[o], p.r)), float)
+        fresh = self.Pi is None
+        if fresh:
+            self.Pi = np.zeros((len(self.X), 6))
+        _step(dt, o, self.R, self.X, self.xi, self.Pi, fresh, p.r, p.r if p.was is None else p.was, p.was is not None, p.t, p.n, p.b,
+              p.mu, p.mn, p.mb, p.kn, p.kb, p.kt, p.ln, p.lb, p.sn, p.sb, p.qn, p.iroll, p.kroll, p.lean,
+              flow, _NONE if push is None else np.ascontiguousarray(push, float), self.sink, self.righting, self.thrust)
         p.was = p.r.copy()
-        flow = np.zeros_like(r) if water is None else water(self.X[o] + r)
-        J = np.concatenate([np.broadcast_to(_EYE, (len(r), 3, 3)), -skew(r)], 2)      # a piece's velocity = J xi + own
-        v = np.einsum("eij,ej->ei", J, self.xi[o]) + own - flow                        # through the water, from the last step's velocity
-        if p.lean.any():                                                               # a blade that leans over as it sweeps (a shark's tail fin): its
-            e = p.lean * np.tanh(np.einsum("ei,ei->e", v, n) / .05)                     # face turns a little down, or up, on both strokes alike
-            c, sn_ = np.cos(e)[:, None], np.sin(e)[:, None]
-            n, bb = c * n + sn_ * bb, c * bb - sn_ * n
-        nn, bt, tt = (np.einsum("ei,ej->eij", a, a) for a in (n, bb, t))
-        A = p.mn[:, None, None] * nn + p.mb[:, None, None] * bt                       # the water's share
-        D = p.mu[:, None, None] * _EYE + A
-        vt, vn, vb = (np.einsum("ei,ei->e", v, a) for a in (t, n, bb))
-        # what resists in proportion to the velocity: cross-flow drag, friction, fin lift, and the momentum left behind at a trailing edge
-        slide = np.maximum(-vt, 0.0)                                                   # how fast the water leaves off the tail's end
-        C = ((p.kn * np.abs(vn) + p.ln * np.abs(vt) + p.sn * slide)[:, None, None] * nn
-             + (p.kb * np.abs(vb) + p.lb * np.abs(vt) + p.sb * slide)[:, None, None] * bt + (p.kt * np.linalg.norm(v, axis=1))[:, None, None] * tt)
-        pull = -.5 * (p.qn * vn ** 2)[:, None] * t                                     # the kinetic term at a sharp trailing edge: toward the head
-        f = pull if push is None else pull + push
-
-        gather = lambda x: np.add.reduceat(x, p.first, 0)                              # sums over each body's pieces
-
-        JT = J.transpose(0, 2, 1)
-        M = gather(JT @ D @ J)
-        s = gather(np.einsum("eji,ej->ei", J, p.mu[:, None] * own + np.einsum("eij,ej->ei", A, own - flow)))
-        Dm = gather(JT @ C @ J)
-        fd = gather(np.einsum("eji,ej->ei", J, np.einsum("eij,ej->ei", C, own - flow)))
-        F = gather(np.einsum("eji,ej->ei", J, f))
-        # roll about a piece's own length: its inertia and the fins' resistance to it
-        M[:, 3:, 3:] += gather(p.iroll[:, None, None] * tt)
-        Dm[:, 3:, 3:] += gather(p.kroll[:, None, None] * tt)
-        F[:, 1] -= self.sink
-        up = self.R[:, :, 1]
-        F[:, 3:] += self.righting[:, None] * np.cross(up, [0.0, 1.0, 0.0])
-        if self.Pi is None:
-            self.Pi = np.einsum("bij,bj->bi", M, self.xi) + s
-        F[:, 3:] -= np.cross(self.xi[:, :3], self.Pi[:, :3])                           # the origin moves: the angular momentum about it changes
-        self.xi = np.linalg.solve(M + dt * Dm, (self.Pi - s + dt * (F - fd))[..., None])[..., 0]
-        self.Pi = np.einsum("bij,bj->bi", M, self.xi) + s
-        self.thrust = -gather(np.einsum("ei,ei->e", pull, Ro[:, :, 2]))
-        self.X += self.xi[:, :3] * dt
-        self.R = rodrigues(self.xi[:, 3:] * dt) @ self.R
 
 
 # ------------------------------------------------------------------------------------------------------------------ a spine
@@ -193,6 +392,11 @@ class Spine:
         self.lean = np.zeros(n_fish)                                                    # the tail fin's lean: positive presses the tail down (nose up)
         self.tail = np.concatenate([self.sta >= tail_from, np.zeros(2 * nf, bool)])
         self.fin = np.zeros((n_fish, max(nf, 1), 2))                                    # radians: each paired fin's leading edge up, left and right
+        self.fin_at = np.array([int(np.argmin(np.abs(self.sta - f[0]))) for f in self.fins], np.int64)       # the station each pair sits at
+        self.fin_out, self.fin_up = (np.array([float(f[k]) for f in self.fins]) for k in (1, 2))
+        self.start, stop, step = at.indices(len(pieces.owner))
+        assert step == 1 and stop - self.start == n_fish * self.per, "a spine's pieces are one run, fish by fish"
+        self.env = tuple(float(v) for v in self.env)
         self.shape()
 
     def line(self):
@@ -218,28 +422,9 @@ class Spine:
 
     def shape(self):
         """Write this step's pieces from phase, amp, bend and the fins' angles."""
-        x, y, z, angle, rise = self.line()
-        L, ix = self.L[:, None], self.ix
-        x, y, z, a, e = x[:, ix] * L, y[:, ix] * L, z[:, ix] * L, angle[:, ix], rise[:, ix]
-        zero = np.zeros_like(a)
-        r = [np.stack([x, y, z], 2)]
-        t = [np.stack([np.sin(a) * np.cos(e), np.sin(e), np.cos(a) * np.cos(e)], 2)]
-        n = [np.stack([np.cos(a), zero, -np.sin(a)], 2)]
-        b = [np.stack([-np.sin(a) * np.sin(e), np.cos(e), -np.cos(a) * np.sin(e)], 2)]
-        for k, (s, out, up, area, slope) in enumerate(self.fins):
-            j = int(np.argmin(np.abs(self.sta - s)))
-            for side, sign in ((0, -1.0), (1, 1.0)):
-                d = self.fin[:, k, side]
-                c, sn = np.cos(a[:, j]), np.sin(a[:, j])
-                r.append((np.stack([x[:, j] + sign * out * self.L * c, y[:, j] + up * self.L, z[:, j] - sign * out * self.L * sn], 1))[:, None])
-                tx, tz = np.sin(a[:, j]) * np.cos(d), np.cos(a[:, j]) * np.cos(d)       # the plate's chord: along the body there, leading edge up by d
-                t.append(np.stack([tx, -np.sin(d), tz], 1)[:, None])
-                n.append(np.stack([np.sin(a[:, j]) * np.sin(d), np.cos(d), np.cos(a[:, j]) * np.sin(d)], 1)[:, None])
-                b.append(np.stack([c, np.zeros(self.f), -sn], 1)[:, None])
-        p, at = self.p, self.at
-        p.lean[at] = (self.lean[:, None] * self.tail[None]).ravel()
-        for name, parts in (("r", r), ("t", t), ("n", n), ("b", b)):
-            getattr(p, name)[at] = np.concatenate(parts, 1).reshape(-1, 3)
+        p = self.p
+        _spine(self.GRID, self.ix, self.env[0], self.env[1], self.env[2], self.pivot, self.wave, self.phase, self.amp, self.bend, self.arch, self.L,
+               self.fin, self.fin_at, self.fin_out, self.fin_up, self.lean, self.tail, self.start, self.per, p.r, p.t, p.n, p.b, p.lean)
 
     def beat(self, hertz, dt):
         self.phase += np.asarray(hertz) * dt
@@ -266,51 +451,25 @@ class Motor:
         self.turn, self.speed, self.climb = np.zeros(f), np.full(f, float(cruise)), np.zeros(f)
         self.hz = np.full(f, float(hertz))
         self.u = np.zeros(f)                       # speed, path, heading, pitch and roll as the fish feels them: evened out over a beat
-        self.fwd = self.vel = None
+        self.fwd = self.vel = self.who = None
         self.aoa, self.more, self.yawing = np.zeros(f), np.zeros(f), np.zeros(f)
 
     def sense(self, swim: "Swim", who, dt):
-        R, xi = swim.R[who], swim.xi[who]
-        fwd = -R[:, :, 2]
-        k = np.clip(dt * self.hz, 0, 1)[:, None]                                         # about one beat
-        if self.fwd is None:
-            self.fwd, self.vel, self.nose, self.rise = fwd.copy(), xi[:, :3].copy(), fwd[:, 1].copy(), xi[:, 1].copy()
-        self.fwd += (fwd - self.fwd) * k
-        self.fwd /= np.linalg.norm(self.fwd, axis=1)[:, None]
-        self.vel += (xi[:, :3] - self.vel) * k
-        self.u = np.einsum("fi,fi->f", self.vel, self.fwd)
-        # up and down it feels at once (the beat swings it side to side, hardly up and down): a quarter of a second, not a beat
-        q = min(dt / .25, 1.0)
-        self.nose += (fwd[:, 1] - self.nose) * q
-        self.rise += (xi[:, 1] - self.rise) * q
-        self.pitch = np.arcsin(np.clip(self.nose, -1, 1))
-        self.path = np.arctan2(self.rise, np.maximum(np.hypot(self.vel[:, 0], self.vel[:, 2]), .05 * self.u0))
-        self.roll = np.arcsin(np.clip(R[:, 1, 0], -1, 1))                                # how far the right side is raised
-        self.rates = np.einsum("fji,fj->fi", R, xi[:, 3:])                               # turning about the body's own axes: nose up, to the left, right side up
-        self.yawing += (-xi[:, 4] - self.yawing) * k[:, 0]                               # to the right
+        f = self.s.f
+        first = self.fwd is None
+        if first:
+            self.fwd, self.vel, self.nose, self.rise, self.rates = np.zeros((f, 3)), np.zeros((f, 3)), np.zeros(f), np.zeros(f), np.zeros((f, 3))
+            self.pitch, self.path, self.roll = np.zeros(f), np.zeros(f), np.zeros(f)
+        if self.who is None or self.who[0] is not who:                                   # the bodies' numbers, once for each list given
+            self.who = who, np.ascontiguousarray(np.arange(len(swim.X))[who], np.int64)
+        _sense(dt, self.who[1], swim.R, swim.xi, self.hz, np.full(f, self.u0, float), first, self.fwd, self.vel, self.nose, self.rise, self.u,
+               self.pitch, self.path, self.roll, self.rates, self.yawing)
 
     def act(self, dt):
-        s = self.s
-        # speed: beat faster or slower; let the tail go quiet when going too fast
-        want = np.maximum(self.speed, self.least * self.u0)
-        self.hz += (self.hz0 * np.clip(want / self.u0 + .8 * (want - self.u) / self.u0, .35, 2.4) - self.hz) * np.clip(dt / 1.0, 0, 1)
-        gliding = self.u > 1.18 * want
-        s.amp += np.clip(np.where(gliding, 0.0, 1.0) - s.amp, -dt * self.hz * 1.5, dt * self.hz * 1.5)
-        # turn: bend the spine and the body follows its own curve; bend more if that is not yet the turn asked for
-        per = s.L / np.maximum(self.u, .15 * self.u0)
-        self.more = np.clip(self.more + .5 * (self.turn - self.yawing) * per / self.gain * dt, -.5, .5) * (np.abs(self.turn) > 1e-3)
-        bend = np.clip(self.turn * per / self.gain + self.more, -self.bend_most, self.bend_most)
-        s.bend += np.clip(bend - s.bend, -self.bend_rate * dt, self.bend_rate * dt)
-        # balance: hold the path by pitching the body, with the tail fin's lean and a little arch; the paired fins are fixed wings that keep the back up
-        err = self.climb - self.path
-        self.aoa = np.clip(self.aoa + self.k_trim * err * dt, *self.trim)
-        tip = self.k_pitch * (self.climb + self.k_path * err + self.aoa - self.pitch) - self.k_rate * self.rates[:, 0]
-        if s.fin.shape[1] > 1:                                                           # the second pair sits well behind the balance point: a trim tab
-            s.fin[:, 1, :] = np.clip(-self.k_pelvic * tip, -self.fin_most, self.fin_most)[:, None]
-        s.lean += np.clip(np.clip(tip, -self.lean_most, self.lean_most) - s.lean, -3.0 * dt, 3.0 * dt)
-        s.arch += np.clip(np.clip(.5 * tip, -self.arch_most, self.arch_most) - s.arch, -.6 * dt, .6 * dt)
-        both = 0.0
-        tilt = 1.6 * self.roll + .5 * self.rates[:, 2]
-        s.fin[:, 0, 0] = np.clip(both + tilt, -self.fin_most, self.fin_most)
-        s.fin[:, 0, 1] = np.clip(both - tilt, -self.fin_most, self.fin_most)
-        s.beat(self.hz, dt)
+        s, f = self.s, self.s.f
+        _act(dt, self.hz, np.full(f, self.hz0, float), np.full(f, self.u0, float), self.speed, float(self.least), self.u, self.turn, self.yawing,
+             float(self.gain), s.L, self.more, float(self.bend_most), float(self.bend_rate), self.climb, self.path, self.aoa, float(self.k_trim),
+             float(self.trim[0]), float(self.trim[1]), float(self.k_pitch), float(self.k_path), self.pitch, float(self.k_rate), self.rates,
+             float(self.k_pelvic), float(self.fin_most), s.fin, float(self.lean_most), s.lean, float(self.arch_most), s.arch, self.roll, s.amp, s.bend,
+             s.phase)
+        s.shape()
