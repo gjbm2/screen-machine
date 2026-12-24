@@ -48,7 +48,8 @@ FAST = 1.3                                     # how much faster than its presen
 GAIT = ((.28, .50), (.38, .68), (.49, .80), (.63, .95), (.75, 1.0))      # lengths a second it means to go: the size of its stroke. (The travel
                                                # drawn is the measured mean, .824 lengths, +- .225: Fish 2016)
 SLOWEST = .27                                  # Hz
-SPIN = (1.0, .46)                              # getting off a wall: the whole stroke, and hard, one wing the wider: its size and its rate, Hz
+SPIN = .7, .45                                  # the turn on the spot: the middle size of the two strokes, and the beat, Hz. The inner wing all but still, the
+#                                               outer at 1.3: from rest 69 degrees in 3 s and 121 in 5, within 1.2 m (checks/fromrest.py)
 STALL = np.radians(18)
 DRAG = .020          # at no lift, on the wing's area: a smooth body of this shape is about .012, and the mouth, gills, head fins and tail add to it.
                      # With it the animal goes 2.2 lengths a beat at every speed, which meets the measured line (Fish 2016: 0.189 + 0.223 x
@@ -172,7 +173,7 @@ def _loads(R, xi, read, was, moved, dt, t, n, b, area, chord, rate, slope, aspec
             vb[i] = R[f, 0, i] * xi[f, 0] + R[f, 1, i] * xi[f, 1] + R[f, 2, i] * xi[f, 2]
             wb[i] = R[f, 0, i] * xi[f, 3] + R[f, 1, i] * xi[f, 4] + R[f, 2, i] * xi[f, 5]
         speed = max(np.sqrt(vb[0] ** 2 + vb[1] ** 2 + vb[2] ** 2), .15)
-        k = max(np.pi * rate[f] * chord[f] / speed, 1e-6)
+        k = max(np.pi * abs(rate[f]) * chord[f] / speed, 1e-6)
         kept = abs(1 - .165 / (1 - .0455j / k) - .335 / (1 - .3j / k))
         thrust[f] = lift[f] = 0.0
         # the trunk side on, by cross-flow, and the fin at its end, by its lift (a low one: half of pi times its height squared, Jones). Felt by the
@@ -370,11 +371,11 @@ _NO_FLOW = np.zeros((1, 1, 3))
 
 
 # what a motor holds for each manta: what is wanted of it, its gains, what it senses, what it is doing
-_WANTS = ("turn", "speed", "climb", "bank", "loop", "glide", "room", "spin", "fixed", "fixed_amp")
-_GAINS = {"bank_most": 1.5, "turn_bank": 0.55, "roll_rate": 1.35, "k_roll": 2.42, "k_p": 0.35, "k_ri": 0.09, "twist_most": 0.8, "twist_hold": 0.4,
-          "k_tn": 0.26, "amp_bank": 0.7, "k_pitch": 2.92, "k_trim": 0.51, "k_climb": 0.8, "pull_most": 0.59, "round": 2.0, "k_yaw": 0.92,
-          "yaw_gain": 1.42, "k_slip": 1.53, "slip_bank": 0.19, "ease_off": 0.8, "pull_least": 0.71, "both": 1.47, "both_slow": 0.25, "pull_slow": 0.0, "pull_high": 0.4, "swift_at": 0.7, "slow": 0.3, "no_push": 0.93,
-          "k_drag": 0.04, "k_lean": 0.12, "nose_yaw": 1.22, "lean_most": 0.49, "lean_rate": 0.59, "learn": 0.12, "far_at": 0.12, "turn_rate": 0.3, "over": 2.5, "lean_by": 1.0, "pace": 1.0, "k_up": 1.2, "k_down": 0.6}      # found by checks/tune.py
+_WANTS = ("turn", "speed", "climb", "bank", "loop", "glide", "room", "spin", "back", "fixed", "fixed_amp")
+_GAINS = {"bank_most": 1.5, "turn_bank": 0.55, "hard_bank": 0.43, "hard_pull": 1.0, "roll_rate": 1.35, "k_roll": 2.42, "k_p": 0.35, "k_ri": 0.09, "twist_most": 0.8, "twist_hold": 0.4,
+          "k_tn": 0.26, "amp_bank": 0.7, "k_pitch": 2.92, "k_trim": 0.51, "k_climb": 0.8, "pull_most": 0.8, "round": 2.0, "k_yaw": 0.92,
+          "yaw_gain": 1.42, "k_slip": 1.53, "slip_bank": 0.19, "ease_off": 0.8, "pull_least": 0.71, "both": 1.8, "both_slow": 0.25, "pull_slow": 0.0, "pull_high": 0.4, "swift_at": 0.7, "slow": 0.3, "no_push": 0.93,
+          "k_drag": 0.04, "k_lean": 0.12, "nose_yaw": 1.22, "lean_most": 0.49, "lean_rate": 0.59, "learn": 0.12, "far_at": 0.06, "turn_rate": 0.3, "over": 2.5, "lean_by": 1.0, "pace": 1.0, "k_hill": 1.8, "k_up": 1.6, "k_down": 0.6}      # found by checks/tune.py
 _STATE = ("u0", "L", "hz", "u", "uq", "trim", "hold", "slip", "roll", "level", "pitch", "banked", "hand", "lean", "side", "bend", "amp", "size", "swing", "ease", "run", "push", "started",
           "f0", "f1", "f2", "r0", "r1", "r2", "a0", "a1", "a2", "e0", "e1", "e2")
 _MOTOR = np.dtype([(k, "f8") for k in (*_WANTS, *_GAINS, *_STATE)])
@@ -432,7 +433,7 @@ def _act(S, phase, left, right, held, pull_, roll_, dt):
         # its wings stall and it stops. Slower still it rests at the top of a stroke, as they do
         s.push = _clip(s.push + s.learn * (1 - held[f]) * (want - s.uq) / s.u0 * dt, -.5, .5)      # (it learns nothing about its beat while it rests)
         far = _clip((want - s.uq - s.far_at) / .25, 0.0, 1.0)                                 # far below the speed it wants: getting going, not cruising
-        effort = _clip(1 + s.push + (.35 + (s.k_up - .35) * far if want > s.uq else s.k_down) * (want - s.uq) / s.u0, .5, 1.8)
+        effort = _clip(1 + s.push + s.k_hill * _clip(max(s.climb, s.pitch) - .03, 0.0, .4) + (.35 + (s.k_up - .35) * far if want > s.uq else s.k_down) * (want - s.uq) / s.u0, .5, 1.8)
         v, amp = want / s.L, 1.0
         for i in range(len(GAIT) - 1):
             if v < GAIT[i + 1][0]:
@@ -440,6 +441,7 @@ def _act(S, phase, left, right, held, pull_, roll_, dt):
                 break
         over = min(abs(s.banked) / 1.0, 1.0) if s.bank == s.bank and s.bank != 0 else 0.0
         amp += (1 - amp) * s.amp_bank * over                                             # held on its side it needs the whole stroke
+        amp += (1 - amp) * _clip((max(s.climb, s.pitch) - .08) / .2, 0.0, 1.0)              # and uphill, where it lifts its weight in water: on a cruise's stroke it stopped
         if want > s.uq + .30:
             amp = max(amp, min(amp + 1.5 * (want - s.uq - .30), 1.0))               # getting up to speed from nearly nothing takes the whole stroke
         amp = min(amp * s.pace ** -.8, 1.0)
@@ -449,10 +451,11 @@ def _act(S, phase, left, right, held, pull_, roll_, dt):
         # ... but no faster than the water it is moving through lets its wings grip. A slow manta that beat at nearly twice its rate stalled
         # its wings and was pitched up by its own stroke beyond what the pull could answer. At FAST times the rate its present speed goes with
         # it still gains speed from rest. (With its nose below where it is asked the stroke's own lift is wanted: a steep climb beats as it likes)
-        low = _clip((s.climb - s.pitch) / .2, 0.0, 1.0)
+        # (and nose well up as well: slow under the surface it had not the grip to bring it down: checks/fromrest.py)
+        low = _clip(max(s.climb - s.pitch, s.pitch - s.climb - .12) / .2, 0.0, 1.0)
         hz = min(hz, (FAST + (1.8 - FAST) * low) * s.pace * (.189 + .223 * max(s.uq, 0.0) / s.L))
         if spinning:
-            amp, hz = min(SPIN[0], s.room), SPIN[1]
+            amp, hz = SPIN[0], SPIN[1]
         if s.fixed == s.fixed:
             hz = s.fixed
         if s.fixed_amp == s.fixed_amp:
@@ -483,7 +486,7 @@ def _act(S, phase, left, right, held, pull_, roll_, dt):
         fall = _clip((s.climb - s.pitch - .10) / .25, 0.0, 1.0) + _clip((abs(s.slip) / max(s.uq, .3) - .22) / .25, 0.0, 1.0)
         s.bend = _slew(s.bend, s.turn * (1 - s.ease_off * min(fall, .85)), s.turn_rate * dt)
         # (and with the nose above where it is wanted it lies further over, so that the same pull lifts it less)
-        lay = 0.0 if looping else _clip(ask + np.sign(s.bend) * min(abs(s.bend) / .23, 1.0) ** s.lean_by * s.turn_bank * (1 - min(abs(ask) / .5, 1.0)) + s.over * _clip((s.uq / s.u0 - .6) / .2, 0.0, 1.0) * np.sign(s.bend) * _clip((abs(s.bend) - .10) / .10, 0.0, 1.0) * _clip(s.pitch - s.climb - .08, 0.0, .5) - s.slip_bank * _clip(s.slip / max(s.uq, .3), -.5, .5), -s.bank_most, s.bank_most)
+        lay = 0.0 if looping or spinning else _clip(ask + np.sign(s.bend) * min(abs(s.bend) / .23, 1.0) ** s.lean_by * (s.turn_bank + s.hard_bank * _clip((abs(s.bend) - .20) / .06, 0.0, 1.0)) * (1 - min(abs(ask) / .5, 1.0)) + s.over * _clip((s.uq / s.u0 - .6) / .2, 0.0, 1.0) * np.sign(s.bend) * _clip((abs(s.bend) - .19) / .06, 0.0, 1.0) * _clip(s.pitch - s.climb - .08, 0.0, .5) - s.slip_bank * _clip(s.slip / max(s.uq, .3), -.5, .5), -s.bank_most, s.bank_most)
         s.banked = _slew(s.banked, lay, s.roll_rate * dt)
         off = (s.banked - s.roll + np.pi) % (2 * np.pi) - np.pi
         if looping:
@@ -501,7 +504,12 @@ def _act(S, phase, left, right, held, pull_, roll_, dt):
         # 2. THE PITCH, by twisting them together. A banked turn's own pull is given at once (left to be learnt it wound the pull up, and the
         # body shot upwards as the turn ended)
         # (lying over, a push on the nose is a push out of its own turn: a manta told to turn and to go down did neither. It goes down after)
-        lift = _clip(s.k_climb * (s.climb - s.pitch), -.5 * (1 - s.no_push * min(abs(sr) / .35, 1.0)), .5)
+        # (but not for ever: with its nose 7 degrees too high it begins to push all the same, or a long turn stood it up under the surface)
+        # (nor in its hardest turn: there a push swung its nose the wrong way for five seconds, into the glass. It lies over and pulls; the height can wait)
+        hard = _clip((abs(s.turn) - .19) / .06, 0.0, 1.0)
+        lift = _clip(s.k_climb * (s.climb - s.pitch), -.5 * (1 - s.no_push * min(abs(sr) / .35, 1.0) * (1 - (1 - hard) * _clip((s.pitch - s.climb - .12) / .2, 0.0, 1.0))), .5)
+        if hard > 0 and lift < 0:
+            lift *= 1 - s.hard_pull * hard * min(abs(sr) / .25, 1.0)
         pitching = s.loop if looping else lift * cr + s.bend * sr
         s.trim = _clip(s.trim + s.k_trim * (pitching - pitch_rate) * dt, -min(.3, s.pull_slow + .3 * _clip((s.uq / s.u0 - s.swift_at) / .35, 0.0, 1.0)), .15)
         pull = s.k_pitch * (pitching - pitch_rate) + s.trim + s.round * max(s.bend * sr, 0.0) * _clip(1 + lift / .15, 0.0, 1.0)
@@ -510,20 +518,25 @@ def _act(S, phase, left, right, held, pull_, roll_, dt):
         swift = _clip((s.uq / s.u0 - s.swift_at) / .35, 0.0, 1.0)
         both, down = s.both_slow + (s.both - s.both_slow) * swift, s.pull_slow + (s.pull_least - s.pull_slow) * swift
         both += (1.0 - min(both, 1.0)) * over_back
+        # (stopped, it is the stroke alone that moves water over its wings, and lying over or nose down it needs all it has to right itself)
+        fallen = _clip((.45 - s.uq / s.u0) / .15, 0.0, 1.0) * max(_clip((abs(s.roll) - .45) / .3, 0.0, 1.0), _clip((-.15 - s.pitch) / .15, 0.0, 1.0))
+        both += max(.95 - both, 0.0) * fallen
         # (but with its nose well up a slow one must bring it down before anything: left there it hung under the surface at 0.2 m/s for minutes)
-        high = _clip((s.pitch - max(s.climb, -.1) - .1) / .3, 0.0, 1.0)
+        high = _clip((s.pitch - max(s.climb, -.1) - .1) / .3, 0.0, 1.0) * (1 - hard * min(abs(sr) / .25, 1.0))
         down = max(down, s.pull_high * high)
-        pull_[f] = _slew(pull_[f], _clip(pull, -min(down, max(.6 * both, s.pull_high * high)), min(s.pull_most * grip, .6 * both)), 1.5 * dt)
-        most = min(s.twist_most, max(both - abs(pull_[f]), .05)) * grip                # (a wing twisted by both at once stalls, and drags its side back)
-        roll_[f] = _slew(roll_[f], 0.0 if spinning else _clip(twist, -most, most), 1.5 * dt)
+        # (and the same the other way up: nose down in the sand it had a third of the pull it needed, and ploughed along there for minutes)
+        sunk = max(_clip((min(s.climb, .1) - s.pitch - .15) / .3, 0.0, 1.0), s.back * _clip((s.climb - s.pitch) / .2, 0.0, 1.0))
+        pull_[f] = _slew(pull_[f], _clip(pull, -min(down, max(.6 * both, s.pull_high * high)), max(min(s.pull_most * grip, .6 * both), (.55 + .25 * s.back) * sunk)), 1.5 * dt)
+        most = max(min(s.twist_most, max(both - abs(pull_[f]), .05)) * grip, .5 * s.back)                # (a wing twisted by both at once stalls, and drags its side back)
+        roll_[f] = _slew(roll_[f], _clip(twist, -.4, .4) * _clip((abs(s.roll) - .25) / .35, 0.0, 1.0) if spinning else _clip(twist, -most, most), 1.5 * dt)      # (turning on the spot it only rolls itself level)
         # 3. THE YAW, by one wing sweeping wider than the other (Fish 2018: the outer wing sweeps 1.7 times the inner)
         # (and its nose follows the way it is really going: a body with no keel that yawed faster than its path bent slid along sideways)
         yawing = 0.0 if looping else s.bend * cr - s.nose_yaw * lift * sr * abs(sr) + s.k_slip * _clip(s.slip / max(s.uq, .3), -.5, .5)
         s.side = _clip(s.side + s.k_lean * (yawing - yaw_rate) * dt, -.2, .2) if abs(sr) > .35 else s.side * (1 - min(dt / 1.5, 1.0))
         lean = yawing / s.yaw_gain + s.k_yaw * (yawing - yaw_rate) + s.side + s.k_drag * roll_[f]      # (the twist that rolls it drags the raised wing back)
         if spinning:
-            lean = s.spin * s.lean_most
-        wide = min(s.lean_most * grip, s.amp - .1)                                              # the narrower wing still beats a little
+            lean = s.spin * SPIN[0]
+        wide = s.amp - .1 if spinning else min(s.lean_most * grip, s.amp - .1)                                              # the narrower wing still beats a little
         s.lean = _slew(s.lean, _clip(lean, -wide, wide), s.lean_rate * dt)
         s.size += (s.amp - s.size) * dt / .35                                            # and the size of its stroke changes without a corner
         s.swing += (s.lean - s.swing) * dt / .2
@@ -611,7 +624,16 @@ TURN_MOST = .28                                # rad/s: the hardest turn it asks
 LAPS = (0.0, -8.0, 5.0, 3.0)                   # where it is put when the world begins (bigtank._on_ring), and nothing else: it follows no round
 CRUISE_TURN, SIGHT, KEEN, WANDER = .14, 24.0, .1, .3       # its way through open water (bigtank_open.Mind): the hardest turn it cruises with, how many
                                                # seconds ahead it sees a wall, how strongly it likes the lit front water, how much its heading wanders
-ANSWERS = .77                                  # what its body makes of a turn it is asked (checks/leanturn.py: asked .18 rad/s it turns .138, leaning 25 degrees)
+FOLDS = .08, .2
+TIP_GIVE = .03                                  # how hard a wall presses a wing's outer half and its end, against the body: they bend
+ANSWER_LAG = 2.6                               # and how many seconds it takes to answer, at its cruise
+TURNS = np.array([0, .046, .076, .103, .138, .22, .35]), np.array([0, .06, .10, .14, .18, .23, .28])       # rad/s: a turn it makes, and what must be
+#                                                asked for it (checks/leanturn.py, hardturn.py). A cruise's leans it 25 degrees at the most, the hardest 45
+HARD = .30                                     # rad/s: the hardest it counts on
+NOSE_UP = 8.0                                  # seconds more to answer for each radian its nose is up over .1: slow and nose up it needs 5 to 11 m to
+#                                                turn away (2.6 to 4.5 since it pulls and never pushes in a hard turn) where a cruise needs 2 to 4 (checks/hardturn.py), so it does not climb steeply out of the way
+BACK_TO, BACK_FOR, NOSE_BACK = .25, 24.0, .5    # off a wall it is stopped at: how much further than a wing's length it sinks back, for how long at most (s), and its nose's height for it (rad)
+NOSE_ROLL, ROLL_OFF = .30, 1.0
 PACE = .10                                     # how much quicker and shallower the smaller beats than the larger, each side of the middle
 EAGER, PATIENCE = 2.5, 60.0                    # with an urge for the glass it likes the front this much more; and for so long, then it forgets it
 REST_EVERY = 9.0                              # seconds between its rests on a stroke, about
@@ -664,6 +686,15 @@ def _meeting(x, y, z, yaw, pitch, speed, w, ox, oy, oz, oyaw, opitch, ospeed, ow
     return best
 
 
+def _asks(turn):
+    """What to ask of the body for this turn, rad/s."""
+    return float(np.sign(turn) * np.interp(abs(turn), *TURNS))
+
+
+def _makes(asked):
+    return float(np.sign(asked) * np.interp(abs(asked), TURNS[1], TURNS[0]))
+
+
 class SwimManta(B.Manta):
     """A manta of the tank that moves only by its wings. What it wants is as its kind's (bigtank_behave.Manta: its laps, and by its own chance a
     sweep along the glass, a climb beside it, a turn in front of it), done the way this body can. Each step that becomes a turn, a speed, a
@@ -677,19 +708,17 @@ class SwimManta(B.Manta):
     in_water = True
     sees_others = True                             # it is handed the other animals each step (bigtank.World._move)
     ahead = None                                   # the tank's look ahead, when the world gives it one
-    hardest, steepest, lag = TURN_MOST, .45, 1.8   # what it can do, for that: rad/s, radians, seconds before a turn asked for is a turn made
+    hardest, steepest, lag = HARD, .18, 1.8   # what it can do, for that: rad/s, radians, seconds before a turn asked for is a turn made
     slide = 0.0                                    # m/s to its own right, now: for the checks
     heave = 0.0                                    # the body heaves by itself now: nothing is added to where it is
     berth = BERTH
-
-    SPINS = True
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
         self.A = B.turn(self.yaw, 0.0, 0.0)
         # turn (rad/s, to its right), speed, climb (rad), bank beyond the turn's own, glide, the most stroke the walls leave room for, the
         # turn on the spot (+-1)
-        self.want = (0.0, self.base, 0.0, 0.0, False, 1.0, 0.0)
+        self.want = (0.0, self.base, 0.0, 0.0, False, 1.0, 0.0, 0.0)
         self.urge, self.left, self.right, self.pitch_trim, self.roll_trim = np.zeros(3), 1.0, 1.0, 0.0, 0.0
         self.top, self.low, self.glass, self.span_up = 9.0, -9.0, -.10, (.33, .31)      # its Water says where they are, and how far a wing's end swings
         self.leg, self.spent, self.tilt = 0, False, 0.0      # along the glass: 0 going upstream, 1 slanting in, 2 along it; its roll given up; its bank, the beat's rocking out
@@ -702,8 +731,10 @@ class SwimManta(B.Manta):
         self.room = O.ROOM                                           # the walls: the world sets it, and may change it at any time
         self.mind = O.Mind([int(1e3 * abs(self.pos[0])), int(1e3 * abs(self.pos[2])), int(1e3 * self.level)], CRUISE_TURN, .5 * self.span + .7, SIGHT, KEEN, WANDER, 15.0, self.lag)
         self.way_out = 0.0                                           # the side it is getting out from the glass by, while it is: +1 its right
+        self.shun = 0.0                                              # the side another animal keeps it from turning to just now: +1 its right
         self.way = self._way = 0.0                                   # the turn it is making for itself, rad/s
         self.rest, self.resting = 5.0, False
+        self.backed, self.rolling = 0.0, False                       # getting off a wall: for how long, and whether it has come to its roll
 
     @property
     def half(self):
@@ -724,14 +755,14 @@ class SwimManta(B.Manta):
         """Nothing in particular: it goes on through open water (bigtank_open)."""
         if self.looks % 6 == 0:                                      # with its look about it, ten times a second
             self.mind.lag = self._late()
-            self._way = self.mind.turn(self.pos, self.yaw, self.speed, .1, self.room, eager, self.w)
-        self.way += (self._way / ANSWERS - self.way) * (1 / 60 / .6)
+            self._way = self.mind.turn(self.pos, self.yaw, self.speed, .1, self.room, eager, self.w, self.shun)
+        self.way += (_asks(self._way) - self.way) * (1 / 60 / .6)
         return self.yaw + self.way / 1.1
 
     def _late(self):
         """Seconds before a turn it asks of itself is a turn it makes, for its own way and the walls: with a margin, and more when it is slow, for
         then its wings grip less."""
-        return self.lag + .8 + 3.5 * float(np.clip(1 - self.speed / self.base, 0, .4))
+        return ANSWER_LAG + 3.5 * float(np.clip(1 - self.speed / self.base, 0, .4)) + NOSE_UP * float(np.clip(self.pitch - .1, 0, .4))
 
     def _begin(self, others):
         """An urge has come. It acts on it only when where it is and how it is heading already make it the natural next thing, and forgets it if
@@ -746,7 +777,7 @@ class SwimManta(B.Manta):
         s, inward, x0, x1 = (1 if np.sin(self.yaw) >= 0 else -1), _inward(self.yaw), self.room[0], self.room[1]
         ahead = (x1 - x) if s > 0 else (x - x0)                      # metres of glass before it
         along = abs(inward) < .6 and z > -4.8 and self.speed > .7 * self.base and abs(self.pitch) < .35
-        ok = {"sweep": along and ahead > 7.0 and y - self.low > .5 * self.span * np.sin(BELLY) + .3,
+        ok = {"sweep": along and ahead > 5.5 + 2.2 * max(-1.8 - z, 0) and y - self.low > .5 * self.span * np.sin(BELLY) + .3,
               "climb": along and ahead > 4.5 and y < self.low + .55 * (self.top - self.low),
               "bank": .45 < inward < 1.2 and -6.5 < z < -3.0 and ahead > 3.5}.get(do, False)
         if ok and do != "bank":                                      # another animal on that stretch of glass: not now
@@ -883,7 +914,7 @@ class SwimManta(B.Manta):
         reach = .5 * span * (.40 + .55 * min(np.sin(self.tilt), 1.0))         # how far below (or above) its middle a wing goes: its stroke, its roll
         under, over = y - self.low - reach, self.top - y - reach
         high = float(np.clip(high, self.low + reach + .25, self.top - reach - .25))
-        climb = float(np.clip((.5 if steep < .5 else 1.0) * (high - y), -.3, steep))
+        climb = float(np.clip((.35 if steep < .5 else 1.0) * (high - y), -.15, min(steep, .13) if steep < .5 else steep))
         if under < .35:
             roll, self.spent = 0.0, True                             # it gives the roll up before its lower wing reaches the sand
         # another animal at its flank: it gets clear, mostly over or under (it turns slowly), and that comes before its lap
@@ -912,21 +943,27 @@ class SwimManta(B.Manta):
                 head = (1 if np.sin(head) >= 0 else -1) * (np.pi / 2 + most_in)
         most = .15 if abs(roll) > .5 else TURN_MOST                  # rolled over it holds its line
         turn = float(np.clip(1.1 * B.wrap(head - self.yaw) + turn_clear, -most, most))
-        if abs(turn) > .15 or self.speed < .8 * self.base:
+        if abs(turn) > .20 or self.speed < .8 * self.base:
             glide = False                                            # it turns by beating, and does not rest while it is slow
         # THE OTHERS: the tank's one look ahead (bigtank_ahead), which knows its walls too, turns and climbs it in good time, or leaves it alone
         if self.ahead is not None and not self.off:
             asked = turn, climb
-            turn, climb = (float(v) for v in self.ahead.steer(self, turn, climb))
+            self.lag = self._late()                     # what its body really does, or it dodged into the wall
+            turn, climb = (float(v) for v in self.ahead.steer(self, _makes(turn), climb))
+            turn = _asks(turn)
+            # (kept from turning to one side it must not go on wishing it: it went straight on, beside the other, until the wall was there)
+            kept_off = float(np.clip((_makes(asked[0]) - _makes(turn)) / .10, -1, 1))
+            self.shun += (kept_off - self.shun) * min(dt / (.5 if abs(kept_off) > abs(self.shun) else 4.0), 1.0)
             if abs(turn - asked[0]) > .05 or abs(climb - asked[1]) > .05:
                 glide, roll = False, 0.0
+        climb = max(climb, -.45 + .40 * float(np.clip((max(abs(turn), abs(self.bank) / 2.5) - .16) / .10, 0, 1)))      # turning hard it does not dive as well: that is a spiral into the sand
         if self.do != "climb":                                       # it climbs steeply only with the speed for it: slow, the climb would stop it
             climb = min(climb, .12 + .33 * float(np.clip((self.speed / self.base - .6) / .3, 0, 1)))
         # THE WALLS again, all four, before everything: if even the hardest turn it can make, to the better side, would no longer clear them all, it
         # makes that turn, and stays with that side until it is out. Its own way through the water (bigtank_open) turns long before that, so
         # this should hardly ever act. (It was once a table of what a turn takes, which took no account of the turn it was in: that rule acted in the
         # middle of the tank most of the time, and kept them circling there)
-        clear = O.last(x, z, self.yaw, max(self.speed, .4), self.w, ANSWERS * TURN_MOST, self._late(), .62 * bl, fin, *map(float, self.room))
+        clear = O.last(x, z, self.yaw, max(self.speed, .4), self.w, HARD, self._late(), .62 * bl, fin, *map(float, self.room))
         side = self.way_out or (-1.0 if clear[0] > clear[1] else 1.0)
         wall = float(np.clip((.06 - clear[int(side > 0)]) / .2, 0, 1))
         self.way_out = side if wall > 0 else 0.0
@@ -949,19 +986,37 @@ class SwimManta(B.Manta):
         lid = float(np.clip((need_v + .1 - over) / (.4 * need_v + .15), 0, 1))
         if lid > 0:
             climb = min(climb, .15 - lid * .45)
-        # STOPPED NOSE ON TO THE GLASS (it should not come to this): it beats hard, the outer wing the wider, and its nose slides round along the
-        # glass and out. (Turning on the spot with the least of strokes did nothing there)
-        self.stuck = self.stuck + dt if self.speed < .22 and room < 1.2 * bl + .5 else max(self.stuck - .5 * dt, 0.0)
-        spin = 0.0
+        # STOPPED AT A WALL (it should not come to this). Its nose on it, or lying with a wing's whole leading edge along it, it is its own stroke
+        # that holds it there, and it cannot turn away: that would swing the wing's end through the glass. Nor can it back water: its beat run
+        # backwards drives it on (checks/backing.py). So it lifts its nose and stops beating: it is a little heavier than water, and sinks away
+        # backwards, tail first. With room for its wings again it turns round where it is, one wing beating, and swims off
+        x0, x1, back = self.room
+        ways = (room, -np.cos(self.yaw)), (x - x0, -np.sin(self.yaw)), (x1 - x, np.sin(self.yaw)), (z - back, np.cos(self.yaw))      # each wall: how far, how much it heads for it
+        wide = .5 * span + BACK_TO
+        held = self.speed < .42 and any(far < 1.2 * bl + .3 and at > .3 for far, at in ways) or self.speed < .22 and min(far for far, _ in ways) < 1.2 * bl + .5
+        self.stuck = self.stuck + dt if held else max(self.stuck - .5 * dt, 0.0)
+        out = B.wrap(float(np.arctan2(.5 * (x0 + x1) - x, z - .5 * back)) - self.yaw)      # how far round the middle of the tank lies from where it points
+        spin = lift = 0.0
         if self.stuck > 1.5 and not self.off:
-            self.off = 14.0
-            self.way_out = 1.0 if B.wrap(self.yaw) < 0 else -1.0
+            self.off, self.backed = 14.0, 0.0
+            self.way_out = 1.0 if out > 0 else -1.0                  # (out of a corner by its open side: it used to turn from the glass into the other wall)
         if self.off:
             self.off = max(self.off - dt, 0.0)
             roll, glide = 0.0, False
-            if self.SPINS and -np.cos(self.yaw) > -.35 and self.speed < .4:
-                spin = self.way_out or side
-        self.want = (turn, float(self.base), float(np.clip(climb, -.5, 1.1)), float(roll), bool(glide), 1.0 if self.off else min(self._room(), self.shy), spin)
+            if self.backed < BACK_FOR and any(far < wide and at > -.2 for far, at in ways):
+                self.backed, self.off = self.backed + dt, 14.0       # (the turn's own time counts from when it is clear)
+                turn, climb, lift = 0.0, NOSE_BACK, 1.0
+                self.rolling = self.pitch > (.05 if self.rolling else NOSE_ROLL)
+                if self.rolling:
+                    turn, roll = self.way_out * TURN_MOST, self.way_out * ROLL_OFF
+            else:
+                self.rolling = False
+                if self.speed < .4 and (self.pitch < -.25 or abs(self.bank) > .7):
+                    turn, climb = 0.0, max(climb, .1)                # first upright and its nose up, with both wings; then round
+                elif abs(out) > 1.1 and self.speed < .4:
+                    spin = self.way_out or side
+        self.want = (turn, float(self.base), float(np.clip(climb, -.5, 1.1)), float(roll), bool(glide), 1.0 if self.off else min(self._room(), self.shy), spin, lift)
+        self.steering = _makes(turn), float(np.clip(climb, -.5, 1.1))      # what the others are to count on
         self.urge = np.zeros(3)
 
     def after(self):
@@ -1004,7 +1059,7 @@ def _walls(X, R, xi, pr, mu, tip, per, felt, wall_rate, edge, rooms, glass, floo
                     r1 = s0 * pr[a, 1] + s1 * pr[a + 1, 1]
                     r2 = s0 * pr[a, 2] + s1 * pr[a + 1, 2]
                 else:
-                    a, s0, s1, give = tip_piece[j, q - per], shares[2, 0], shares[2, 1], .5
+                    a, s0, s1, give = tip_piece[j, q - per], shares[2, 0], shares[2, 1], TIP_GIVE
                     r0, r1, r2 = tip[j, q - per, 0], tip[j, q - per, 1], tip[j, q - per, 2]
                 for i in range(3):
                     x[i] = R[j, i, 0] * r0 + R[j, i, 1] * r1 + R[j, i, 2] * r2
@@ -1017,13 +1072,13 @@ def _walls(X, R, xi, pr, mu, tip, per, felt, wall_rate, edge, rooms, glass, floo
                 v[2] = xi[j, 2] + xi[j, 3] * x[1] - xi[j, 4] * x[0]
                 f3[0] = f3[1] = f3[2] = 0.0
                 if in_glass > 0:
-                    f3[2] = -min(max(stiff * in_glass + damp * v[2], 0.0), 3.0 * felt[j])
+                    f3[2] = -give * min(max(stiff * in_glass + damp * v[2], 0.0), 3.0 * felt[j])
                 elif in_back > 0:
-                    f3[2] = min(max(stiff * in_back - damp * v[2], 0.0), 3.0 * felt[j])
+                    f3[2] = give * min(max(stiff * in_back - damp * v[2], 0.0), 3.0 * felt[j])
                 if in_left > 0:
-                    f3[0] = min(max(stiff * in_left - damp * v[0], 0.0), 3.0 * felt[j])
+                    f3[0] = give * min(max(stiff * in_left - damp * v[0], 0.0), 3.0 * felt[j])
                 elif in_right > 0:
-                    f3[0] = -min(max(stiff * in_right + damp * v[0], 0.0), 3.0 * felt[j])
+                    f3[0] = -give * min(max(stiff * in_right + damp * v[0], 0.0), 3.0 * felt[j])
                 if in_sand > 0:
                     f3[1] = give * min(max(stiff * in_sand - damp * v[1], 0.0), 3.0 * felt[j])
                 press[j] = max(press[j], abs(f3[0]), abs(f3[1]), abs(f3[2]))
@@ -1069,17 +1124,18 @@ class Water:
         self.floor, self.top = tank["floor"] + .06, tank["surface"]
         for m in mantas:
             m.top, m.low, m.glass, m.span_up = tank["surface"], tank["floor"], self.GLASS, self.wings.reach[:2]
-        # the outer half of a wing bends: the sand presses it half as hard as the body. (Pressed as hard, the tips, which lie behind the
-        # body's middle, kicked the tail up on every downstroke and held the nose in the sand.) The glass does not give
+        # the outer half of a wing bends: a wall presses it a fifth as hard as the body. (Pressed as hard, the tips, which lie behind the
+        # body's middle, kicked the tail up on every downstroke and held the nose in the sand.) Held
+        # rigid against the glass, wing's end and nose both on it, it stood wedged there for good: checks/noseon.py
         out = np.abs(self.p.r[: n * per, 0]).reshape(n, per)
-        self.soft = np.ascontiguousarray((1 - .5 * np.clip((out / out.max(1, keepdims=True) - .3) / .4, 0, 1)).ravel()[0::2])
+        self.soft = np.ascontiguousarray((1 - (1 - TIP_GIVE) * np.clip((out / out.max(1, keepdims=True) - FOLDS[0]) / FOLDS[1], 0, 1)).ravel()[0::2])
         self.pressed, self.press = 0.0, np.zeros(n)            # for the checks: the hardest any wall pressed last step, newtons; and on each manta
         self.rise = np.zeros(n)
 
     def step(self, dt):
         sw, p, mo, wg = self.swim, self.p, self.motor, self.wings
         for j, m in enumerate(self.mantas):
-            mo.turn[j], mo.speed[j], mo.climb[j], mo.bank[j], mo.glide[j], mo.room[j], mo.spin[j] = m.want
+            mo.turn[j], mo.speed[j], mo.climb[j], mo.bank[j], mo.glide[j], mo.room[j], mo.spin[j], mo.back[j] = m.want
         mo.sense(sw, self.who, dt)
         mo.act(dt)
         push = np.zeros((len(p.owner), 3))
@@ -1103,7 +1159,7 @@ class Water:
             m.yaw, m.pitch, m.bank, m.w = float(np.arctan2(r["f0"], -r["f2"])), float(r["pitch"]), float(r["roll"]), float(-r["e1"])      # the beat's nod evened out
             # the turn it is in: how fast its nose goes round, and as much again how far it lies over for it, which comes two seconds sooner (by
             # the first alone, one already banked round from the glass was sent back the other way)
-            m.w = .5 * m.w + .5 * .25 * float(np.clip(m.bank, -1, 1))
+            m.w = .25 * m.w + .75 * .32 * float(np.clip(m.bank, -1, 1))
             m.speed, m.phase, m.held, m.hold = float(max(r["uq"], .05)), float(wg.phase[j]), float(wg.held[j]), float(r["hold"])
             m.left, m.right, m.pitch_trim, m.roll_trim = float(wg.left[j]), float(wg.right[j]), float(wg.pitch_trim[j]), float(wg.roll_trim[j])
             m.slide = float(sw.xi[j, :3] @ sw.R[j][:, 0])

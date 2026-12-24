@@ -13,6 +13,8 @@ ROOM = (-10.5, 10.5, -15.0)                  # x0, x1, z at the back, metres: on
 
 LATER = .15                                  # ... and a later one, against the same turn now: it goes on straight while it can
 GENTLE, EASY = .08, .40                      # rad/s, a turn it makes without a thought (a circle of ten metres); how much it dislikes a harder one
+UNDO = .03                                   # rad/s each second: how fast a turn one way can be undone before one the other way begins (seen: .12 in 5 s)
+SHUN = .5                                    # how much it dislikes a gentle turn towards an animal that is in the way there
 WALL = 3.0                                   # how much it minds water too near a wall, against everything else it likes
 
 
@@ -25,10 +27,19 @@ def _effort(k):
 
 
 @njit(cache=True)
-def way(x, z, yaw, speed, now, wander, sharpest, clear, sight, keen, x0, x1, back, w, lag):
+def _answer(r, to, dt, lag):
+    """How fast it is turning a moment later. Out of a turn into the other way it must first roll back level: that goes at UNDO, whatever it asks."""
+    if r * to < 0 and abs(r) > .01:
+        return r - np.sign(r) * min(UNDO * dt, abs(r))
+    return r + (to - r) * min(dt / lag, 1.0)
+
+
+@njit(cache=True)
+def way(x, z, yaw, speed, now, wander, sharpest, clear, sight, keen, x0, x1, back, w, lag, shun=0.0):
     """The turn it wants, rad/s, positive to its right (yaw 0 faces away from the glass, -z; 90 degrees is +x). `now`: the turn it wanted last;
     `wander`: where its own mind drifts (Mind.wander); `w`: how fast it is
-    really turning, and `lag`: the seconds its body takes to answer, so that it does not count on turns it cannot make."""
+    really turning, and `lag`: the seconds its body takes to answer, so that it does not count on turns it cannot make. `shun`: another animal keeps it from
+    turning to that side (1 its right, -1 its left): it goes round the other way."""
     best, turn, n, dt = -1e9, 0.0, 17, .8
     drift = min(max(wander, -GENTLE), GENTLE)
     for i in range(n + 24):
@@ -42,7 +53,8 @@ def way(x, z, yaw, speed, now, wander, sharpest, clear, sight, keen, x0, x1, bac
             k, wait, then = drift, 3.0 * (1 + j // 6), sharpest * (1.0 if j % 2 else -1.0) * (.35 + .25 * (j % 6 // 2))
         px, pz, h, t, r, good, share, worst = x, z, yaw, 0.0, w, 0.0, 0.0, 0.0
         while t < sight:
-            r += ((k if t < wait else then if abs(h - yaw) < 2.8 else 0.0) - r) * min(dt / lag, 1.0)      # round as far as it needs, then on
+            to = k if t < wait else then if abs(h - yaw) < 2.8 else 0.0                    # round as far as it needs, then on
+            r = _answer(r, to, dt, lag)
             h += r * dt
             px += np.sin(h) * speed * dt
             pz -= np.cos(h) * speed * dt
@@ -53,6 +65,8 @@ def way(x, z, yaw, speed, now, wander, sharpest, clear, sight, keen, x0, x1, bac
             share += far
             worst = max(worst, far * (np.exp(-room / .4) if room > 0 else 1.0 - 3 * room))      # (its worst moment, not the average: a brush with a wall counts)
         v = good / share - WALL * worst - EASY * (_effort(k - drift) + (LATER * _effort(then) if i >= n else 0.0) + .3 * _effort(k - now))
+        first = k if i < n or wait > 3.5 else then                   # (what it does in the next seconds, on the side that is taken)
+        v -= SHUN * max(shun * first, 0.0) / GENTLE
         if v > best:
             best, turn = v, k
     return turn
@@ -71,7 +85,7 @@ def last(x, z, yaw, speed, w, hard, lag, long, wing, x0, x1, back):
         px, pz, h, t, r, least = x, z, yaw, 0.0, w, 9.0
         f, e, g, l = front, rear, right, left
         while t < 14.0 and (f or e or g or l):
-            r += (side * hard - r) * min(.35 / lag, 1.0)
+            r = _answer(r, side * hard, .35, lag)
             h += r * .35
             sn, cs = np.sin(h), np.cos(h)
             px, pz, t = px + sn * speed * .35, pz - cs * speed * .35, t + .35
@@ -101,11 +115,11 @@ class Mind:
         self.sharpest, self.clear, self.sight, self.keen, self.sd, self.tau, self.lag = sharpest, clear, sight, keen, wander * sharpest, tau, lag
         self.drift, self.now = float(self.rng.normal()) * self.sd, 0.0
 
-    def turn(self, pos, yaw, speed, dt, room=ROOM, eager=1.0, w=0.0):
+    def turn(self, pos, yaw, speed, dt, room=ROOM, eager=1.0, w=0.0, shun=0.0):
         """`dt`: since it was last asked. `room`: the walls as they are now; one that finds itself outside swims back in. `eager`: how much more than usual it likes the front just now (an urge)."""
         self.drift += -self.drift * dt / self.tau + self.sd * np.sqrt(2 * dt / self.tau) * self.rng.standard_normal()
         self.now = way(float(pos[0]), float(pos[2]), float(yaw), float(speed), self.now, self.drift, self.sharpest, self.clear, self.sight, self.keen * eager,
-                       float(room[0]), float(room[1]), float(room[2]), float(w), self.lag)
+                       float(room[0]), float(room[1]), float(room[2]), float(w), self.lag, float(shun))
         return self.now
 
 
