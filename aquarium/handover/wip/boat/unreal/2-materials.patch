@@ -205,7 +205,7 @@
  return saturate(v / @LF_GAIN@).xxx;
 --- a/aquarium/unreal/Shaders/surface.hlsl
 +++ b/aquarium/unreal/Shaders/surface.hlsl
-@@ -1,18 +1,24 @@
+@@ -1,18 +1,26 @@
  // The underside of the water surface, unlit: no reflection pass. Outside Snell's window a facet mirrors the water and reef
  // below; inside it the sky and the sun come through. The waves are the plug-in's sea (SMSeaSample.ush).
 -// Inputs: WP, Calm (where this point was before the waves moved it), Cam, Fwd, Near, S0, Phase, SunColor; SeaMove, SeaSlope.
@@ -220,9 +220,11 @@
 +FSMBoat boat = SMWakeBoat(SeaWake);
 +float2 now = WP.xy * 0.01;
 +float4 wake = SMWakeAt(SeaWake, SeaWakeSampler, boat, now, ddx(now), ddy(now));      // height, slopes, how smooth
++wake.w *= 0.75;                                                                    // churned water keeps some of its ripples
 +FSMSeaPoint s = SMWakeSeaSlope(SeaSlope, SeaSlopeSampler, SeaMove, SeaMoveSampler, p, dx, dy, wake.w);
 +float2 swell = SMSeaSwell(SeaMove, p, S0, Phase).yz;
-+float2 sl = (s.Slope + wake.yz) * @STEEP@ + swell;      // steeper than it is: at this angle a true sea shows few glints
++float2 sl = s.Slope * @STEEP@ + swell;      // steeper than it is: at this angle a true sea shows few glints
++sl += wake.yz / (1 + 1.5 * length(wake.yz));      // a boat's waves as they are: steeper, whole swells of its wake tip into the window as white ovals
  float3 n = normalize(float3(-sl, 1.0));                        // out of the water
  // The waves too fine for this pixel have not gone: they spread its facets over a range of tilts, and the edge of the window
  // with them. Without that every glint is a flake with a hard edge. Slope variances of the tiles, and their typical wavenumbers.
@@ -233,7 +235,7 @@
  // How steep the waves are now, mean square, 1 = in a wind of 7 m/s; near 0 in a calm: a clear mirror with the reef in it, and a sharp window.
  // (SMSea.usf puts it there. Read here and not in SMSeaSample.ush: a change to that file makes every material of the reef compile again.)
  float rough = SeaMove.Load(int4(1, 0, 2, 0)).a;
-@@ -32,6 +38,30 @@
+@@ -32,6 +40,30 @@
  // a facet lying nearly flat along the view shows the lit water far off, one that leans to us the dark below: that is what draws the waves
  float down = smoothstep(0.02, 0.62, -r.z);
  float3 mirror = lerp(aq.veil(r) * @MIRROR@ * lerp(2.5, 0.2, sqrt(down)), reef, T);

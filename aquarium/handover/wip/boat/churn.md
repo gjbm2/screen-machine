@@ -42,3 +42,5 @@ The owner on the offline clip (24 Dec, 09:24): "Propellers cause more turbulence
   - **at the blades it is solid**, lumps form over the first 80 cm (a trough between two lumps right at the rudder was the dark gap in the engine's still); the blades' coil is irregular.
 
 Clip, 10 s from half a second after the engine starts, 960 x 540, 15 frames a second: `C:\Users\Greg\sm-aquarium\renders\clips\boat_wash3.mp4` (the approved one is `boat_clip2.mp4` beside it).
+
+**In the engine** (24 Dec, 20:00, `stills/9` and `10`): the same grain, streaks and torn lobes as offline; thick at 5 to 12 s, curtains at 14 to 17 s, nearly clear at 26 s. The boat's waves no longer get the sea's steepening (`surface.hlsl`): it made white ovals in the surface.
