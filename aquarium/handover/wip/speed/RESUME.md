@@ -4,7 +4,7 @@
 
 ## What limits it
 
-1. **The render thread mostly waits for the card.** In the only two-window profiles we have (P4000, 23 Dec 22:46) its 93.7 ms were 21.4 ms of work and 72.4 ms waiting on the
+1. **The render thread mostly waits for the card.** In a two-window profile from 23 Dec 22:46 (P4000) its 93.7 ms were 21.4 ms of work and 72.4 ms waiting on the
    last frame's occlusion queries. `rt_ms` counts that wait. The split on the live card has not been measured.
 2. **The 4060 is full, and not only with Unreal.** Windows' own counters, live, two windows, three 10 s readings (3D engine):
    Unreal 50 to 55 %, the desktop (dwm) 10 to 14 %, the stream renderer (WSL, draws devtest-l there) 9 to 12 %, Brave 2 %. `nvidia-smi`: 97 % busy, 7.3 of 8.2 GB used.
