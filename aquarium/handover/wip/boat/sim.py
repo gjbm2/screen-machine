@@ -10,7 +10,7 @@ WIN=A.get('win','l'); ENGINE=float(A.get('engine',26)); BOAT=int(A.get('boat',1)
 NE=np.zeros((384,384),np.float32); rng=np.random.default_rng(3); sea=Sea(wind=5.2); wk=Wake(n=384,depth=3.2); DT=wk.dt
 # the boat: place, heading (towards y, a little into the scene), speed
 class B: pass
-b=B(); b.x,b.y,b.yaw,b.v=7.8,6.6,np.radians(84),0.0      # yaw from x towards y
+b=B(); b.x,b.y,b.yaw,b.v=7.8,float(A.get('y',6.6)),np.radians(84),0.0      # yaw from x towards y
 b.h=b.p=b.r=0.0; b.dh=b.dp=b.dr=0.0; b.prop=0.0; b.rps=0.0
 ss,rr=np.meshgrid(np.linspace(-2.7,2.7,28),np.linspace(-0.85,0.85,10),indexing='ij'); wt=(hull.bottoms(ss,rr)>0.0).astype(float); wt/=wt.sum()
 Ip=(wt*ss*ss).sum(); Ir=(wt*rr*rr).sum()

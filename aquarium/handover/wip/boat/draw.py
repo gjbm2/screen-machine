@@ -4,10 +4,11 @@ from numba import njit
 from scipy.ndimage import gaussian_filter, map_coordinates
 from sea import TILE,TX
 import hull
-from hull import solid,bottom,halfbeam
+from hull import bottom,halfbeam
+from trace import hit,scene
 F=dict(fastmath=True,cache=True)
 SIG=np.array((0.300,0.150,0.130)); SURF=float(os.environ.get('SURFACE','2.0'))
-VT=np.array((0.026,0.200,0.42));VM=np.array((0.013,0.052,0.185));VL=np.array((0.007,0.028,0.110))
+TINT=np.array((1.02,1.513,1.175)); VT=np.array((0.026,0.200,0.42))*TINT;VM=np.array((0.013,0.052,0.185))*TINT;VL=np.array((0.007,0.028,0.110))*TINT
 from aquarium.service import views
 _w=views.windows(); WINS={'l':_w['devtest-l'],'r':_w['devtest-r']}
 
@@ -61,33 +62,15 @@ def veil(dx,dy,dz,sun,sky,o):
     for c in range(3):
         v=VL[c]+(VM[c]-VL[c])*a; o[c]=(v+(VT[c]-v)*b)*sky*s
 @njit(**F)
-def hull_hit(ox,oy,oz,dx,dy,dz,tmax,B):
-    """March through the boat's box. B: x y c s heave pitch roll prop. Returns t, what."""
-    c,s=B[2],B[3]
-    # box in the boat's own axes
-    X=ox-B[0];Y=oy-B[1]; a0=X*c+Y*s;b0=-X*s+Y*c;z0=oz-SURF; a1=dx*c+dy*s;b1=-dx*s+dy*c
-    t0,t1=0.0,tmax
-    for o,d,lo,hi in ((a0,a1,-3.3,3.0),(b0,b1,-1.15,1.15),(z0,dz,-0.95,0.75)):
-        if abs(d)<1e-7:
-            if o<lo or o>hi: return -1.0,0
-            continue
-        p=(lo-o)/d;q=(hi-o)/d
-        if p>q: p,q=q,p
-        t0=max(t0,p);t1=min(t1,q)
-    if t1<=t0: return -1.0,0
-    st=0.03; t=t0
-    while t<t1:
-        sa=a0+a1*t; ra=b0+b1*t; za=z0+dz*t-(B[4]+B[5]*sa+B[6]*ra)
-        w=solid(sa,ra,za,B[7])
-        if w:
-            lo=max(t-st,t0);hi=t
-            for i in range(7):
-                m=0.5*(lo+hi); sa=a0+a1*m;ra=b0+b1*m;za=z0+dz*m-(B[4]+B[5]*sa+B[6]*ra); q=solid(sa,ra,za,B[7])
-                if q: hi=m;w=q
-                else: lo=m
-            return hi,w
-        t+=st
-    return -1.0,0
+def hull_hit(ox,oy,oz,dx,dy,dz,tmax,B,M,turn):
+    """Nearest of the boat's triangles along a ray. B: x y c s heave pitch roll prop rps. Returns t, 0 nothing 1 boat 2 propeller, triangle, u, v."""
+    c,s=B[2],B[3]; X=ox-B[0];Y=oy-B[1]; a0=X*c+Y*s;b0=-X*s+Y*c; a1=dx*c+dy*s;b1=-dx*s+dy*c
+    z0=oz-SURF-(B[4]+B[5]*a0+B[6]*b0); z1=dz-B[5]*a1-B[6]*b1
+    t,k,u,v=hit(M[0],M[1],M[2],a0,b0,z0,a1,b1,z1,tmax,False); w=1 if k>=0 else 0
+    g=B[7]-turn*6.2832*B[8]/60; cg,sg=np.cos(g),np.sin(g); bb=b0;zz=z0+0.37            # the propeller, blurred over a sixtieth of a second
+    t2,k2,u2,v2=hit(M[5],M[6],M[7],a0+2.68,bb*cg+zz*sg,-bb*sg+zz*cg,a1,b1*cg+z1*sg,-b1*sg+z1*cg,t,False)
+    if k2>=0: return t2,2,k2,u2,v2
+    return t,w,k,u,v
 @njit(**F)
 def foot(x,y,B):
     X=x-B[0];Y=y-B[1]
@@ -99,40 +82,66 @@ def noise2(x,y):
     h=lambda i,j:(np.sin(i*127.1+j*311.7)*43758.5453)%1.0
     return (h(a,b)*(1-fx)+h(a+1,b)*fx)*(1-fy)+(h(a,b+1)*(1-fx)+h(a+1,b+1)*fx)*fy
 @njit(**F)
-def hull_light(px,py,pz,w,dirx,diry,dirz,B,sun,sunl,sky,G1,g1,tmp,o):
-    """The light that leaves the hull at p."""
-    c,s=B[2],B[3]; X=px-B[0];Y=py-B[1];sa=X*c+Y*s;ra=-X*s+Y*c;za=pz-SURF-(B[4]+B[5]*sa+B[6]*ra)
-    if w==1:
-        e=0.02; nz=-1.0
-        ds=(bottom(sa+e,ra)-bottom(sa-e,ra))/(2*e); dr=(bottom(sa,ra+e)-bottom(sa,ra-e))/(2*e)
-        ds=min(max(ds,-6),6);dr=min(max(dr,-12),12)
-        if sa<-2.78: ds,dr,nz=-8.0,0.0,-0.3
-        ns,nr=-ds,-dr
-    elif w==4: ns,nr,nz=-1.0,0.3,0.2
-    else: ns,nr,nz=0.0,(1.0 if ra>0 else -1.0),0.0
-    l=np.sqrt(ns*ns+nr*nr+nz*nz);ns/=l;nr/=l;nz/=l
-    nx=ns*c-nr*s;ny=ns*s+nr*c
-    # paint: dull red-brown antifouling worn to grey, green weed near the waterline, a pale band at it
-    n1=noise2(sa*3.1,za*9.0+ra*2)*0.6+noise2(sa*11.0,za*31.0)*0.4; plank=0.86+0.14*min(1.0,abs(((za+0.4*abs(ra))*7.5)%1.0-0.5)*14)
-    al=np.empty(3); al[0]=0.17;al[1]=0.085;al[2]=0.06
-    if n1>0.5:
-        q=min((n1-0.5)*3.5,1.0); al[0]+=(0.24-al[0])*q;al[1]+=(0.24-al[1])*q;al[2]+=(0.21-al[2])*q
-    dep=SURF-pz
-    rs=(max(abs(ra),halfbeam(min(max(sa,-2.79),2.75)))+0.10)*(1.0 if ra>0 else -1.0); at(G1,g1[0],g1[1],g1[2],B[0]+sa*c-rs*s,B[1]+sa*s+rs*c,tmp); wl=tmp[0]; dep=wl-(pz-SURF)          # below the water as it is here now
-    band=sst(-0.045,-0.030,za+0.015*n1)
-    al[0]+=(0.55-al[0])*band;al[1]+=(0.60-al[1])*band;al[2]+=(0.56-al[2])*band
-    weed=np.exp(-((za+0.12)/0.05)**2)*sst(0.35,0.7,noise2(sa*6,1.0))*0.8
-    al[0]+=(0.05-al[0])*weed;al[1]+=(0.09-al[1])*weed;al[2]+=(0.03-al[2])*weed
-    if w==4: al[0],al[1],al[2]=0.30,0.17,0.07
-    if w==3: al[0]*=1.2;al[1]*=1.4;al[2]*=1.5
-    nl=max(nx*sun[0]+ny*sun[1]+nz*sun[2],0.0); up=(0.5+0.5*nz)**1.5
-    glow=0.9*np.exp(-max(dep,0.0)/0.018)                                    # skylight at the very edge of the water
+def hull_light(px,py,pz,w,tri,u,v,dirx,diry,dirz,B,sun,sunl,sky,G1,g1,tmp,M,o):
+    """The light that leaves the boat at p: its painted colour times what falls there."""
+    c,s=B[2],B[3]; X=px-B[0];Y=py-B[1];sa=X*c+Y*s;ra=-X*s+Y*c;za=pz-SURF-(B[4]+B[5]*sa+B[6]*ra); q=1-u-v
+    A=M[3][tri] if w==1 else M[8][tri]; mt=M[4][tri] if w==1 else 3
+    ns=A[0]*q+A[3]*u+A[6]*v;nr=A[1]*q+A[4]*u+A[7]*v;nz=A[2]*q+A[5]*u+A[8]*v
+    if w==2: cg,sg=np.cos(B[7]),np.sin(B[7]); nr,nz=nr*cg-nz*sg,nr*sg+nz*cg
+    l=np.sqrt(ns*ns+nr*nr+nz*nz)+1e-9;ns/=l;nr/=l;nz/=l; nx=ns*c-nr*s;ny=ns*s+nr*c
+    if nx*dirx+ny*diry+nz*dirz>0.05 and mt!=5: nx,ny,nz,ns,nr=-nx,-ny,-nz,-ns,-nr
+    tx=M[10]; H,W=tx.shape[0],tx.shape[1]; U=(A[9]*q+A[11]*u+A[13]*v)*W-0.5; V=(A[10]*q+A[12]*u+A[14]*v)*H-0.5; i=min(max(int(U),0),W-2);j=min(max(int(V),0),H-2);fu=min(max(U-i,0.0),1.0);fv=min(max(V-j,0.0),1.0)
+    rs=(max(abs(ra),halfbeam(min(max(sa,-2.79),2.75)))+0.10)*(1.0 if ra>0 else -1.0); at(G1,g1[0],g1[1],g1[2],B[0]+sa*c-rs*s,B[1]+sa*s+rs*c,tmp); dep=max(tmp[0]-(pz-SURF),0.0)          # below the water as it is here now
+    nl=max(nx*sun[0]+ny*sun[1]+nz*sun[2],0.0); lit=0.0
+    if nl>0.01:
+        t,k,uu,vv=hit(M[0],M[1],M[2],sa+ns*.004,ra+nr*.004,za+nz*.004,sun[0]*c+sun[1]*s,-sun[0]*s+sun[1]*c,sun[2],1.2,True)
+        if k<0:
+            fx=px+sun[0]*dep;fy=py+sun[1]*dep;e=0.045; at(G1,g1[0],g1[1],g1[2],fx+e,fy,tmp);a1=tmp[1];at(G1,g1[0],g1[1],g1[2],fx-e,fy,tmp);a2=tmp[1];at(G1,g1[0],g1[1],g1[2],fx,fy+e,tmp);a3=tmp[2];at(G1,g1[0],g1[1],g1[2],fx,fy-e,tmp);a4=tmp[2]
+            lit=1.15*nl*min(1/max(abs(1+0.25*dep*(a1-a2+a3-a4)/(2*e)),0.22),4.0)            # the sun, gathered and spread by the waves above
+    glow=0.9*np.exp(-dep/0.018)                                                       # skylight at the very edge of the water
     for k in range(3):
-        fall=np.exp(-SIG[k]*max(dep,0)*2.0)
-        side=(VM[k]+(VT[k]-VM[k])*up)*sky*1.2+0.05*(1-up)*(0.6,0.9,1.0)[k]      # the water's own light, and the reef's from below
-        o[k]=al[k]*plank*(side*0.85+sunl*nl*0.55*fall*(0.35+1.3*noise2(sa*5+3*tmp[1]*8,za*5+tmp[2]*20))+glow*sky*(0.8,1.0,1.05)[k])
+        al=(tx[j,i,k]*(1-fu)+tx[j,i+1,k]*fu)*(1-fv)+(tx[j+1,i,k]*(1-fu)+tx[j+1,i+1,k]*fu)*fv
+        o[k]=al*((A[15+k]*q+A[18+k]*u+A[21+k]*v)*sky+sunl*lit*np.exp(-SIG[k]*dep)+glow*sky*(0.8,1.0,1.05)[k])
 @njit(**F)
-def pixels(W,H,spp,seed,eye,ll,lr,ul,G1,g1,G2,g2,B,show,sun,sunl,sky,K,mir,steep,soft,hmin,hmax):
+def tri3(O,x,y,z):
+    """The table of how much daylight the boat keeps off: along, across (one side), depth."""
+    a=(x+5)*4;b=abs(y)*4;c=z*5
+    if a<0 or b<0 or c<0 or a>=O.shape[0]-1 or b>=O.shape[1]-1 or c>=O.shape[2]-1: return 0.0
+    i=int(a);j=int(b);k=int(c);f=a-i;g=b-j;h=c-k; r=0.0
+    for p in range(2):
+        for q in range(2):
+            for s in range(2): r+=O[i+p,j+q,k+s]*(f if p else 1-f)*(g if q else 1-g)*(h if s else 1-h)
+    return r
+def shade_table():
+    """Share of the light from above, half of it sun and half sky through the window over the water, that the hull stops at each point under it."""
+    rng=np.random.default_rng(0); n=600; ct=1-(1-0.6613)*np.random.default_rng(1).random(n); ph=rng.uniform(0,6.283,n); st=np.sqrt(1-ct*ct); dx=st*np.cos(ph)/ct;dy=st*np.sin(ph)/ct; sx,sy=rng.normal(0,0.10,(2,n))
+    S_,R_,Z_=np.meshgrid(np.arange(41)/4-5,np.arange(17)/4,np.arange(20)/5,indexing='ij'); O=np.zeros(S_.shape,np.float32)
+    for m in range(n):
+        for ax,ay in ((dx[m],dy[m]),(sx[m],sy[m])): O+=(hull.bottoms((S_+ax*Z_).reshape(-1,1),(R_+ay*Z_).reshape(-1,1)).reshape(S_.shape)>0)*0.5/n
+    return O
+DIM=0.6                 # of the water's own light at a place, the share that came straight down to it
+@njit(**F)
+def plume(W,H,eye,ll,lr,ul,B,O,D0,sun):
+    """What the picture loses because the water under the boat stands in its shade."""
+    o=np.zeros((H,W,3),np.float32); v=np.empty(3); c,s=B[2],B[3]
+    for iy in range(H):
+        for ix in range(W):
+            u=(ix+0.5)/W;w=1-(iy+0.5)/H; gx=ll[0];gy=ll[1]+(lr[1]-ll[1])*u;gz=ll[2]+(ul[2]-ll[2])*w; dx=gx-eye[0];dy=gy-eye[1];dz=gz-eye[2];l=np.sqrt(dx*dx+dy*dy+dz*dz);dx/=l;dy/=l;dz/=l
+            X=gx-B[0];Y=gy-B[1]; a0=X*c+Y*s;b0=-X*s+Y*c;a1=dx*c+dy*s;b1=-dx*s+dy*c; t0,t1=0.0,min(D0[iy,ix],24.0)
+            for p,q,h in ((a0,a1,5.0),(b0,b1,3.9)):
+                if abs(q)<1e-6: continue
+                m=(-h-p)/q;n=(h-p)/q; t0=max(t0,min(m,n));t1=min(t1,max(m,n))
+            if t1<=t0: continue
+            veil(dx,dy,dz,sun,1.0,v); dt=(t1-t0)/24; j=((ix*7+iy*13)%16+0.5)/16
+            for i in range(24):
+                t=t0+(i+j)*dt; z=SURF-(gz+dz*t)
+                if z<0.0: continue
+                q=tri3(O,a0+a1*t,b0+b1*t,z)
+                if q>0:
+                    for k in range(3): o[iy,ix,k]+=v[k]*SIG[k]*np.exp(-SIG[k]*t)*q*dt
+    return o
+@njit(**F)
+def pixels(FAR,W,H,spp,seed,eye,ll,lr,ul,G1,g1,G2,g2,B,show,sun,sunl,sky,K,mir,steep,soft,hmin,hmax,M):
     np.random.seed(seed)
     img=np.zeros((H,W,4),np.float32); v=np.empty(3);r3=np.empty(3);o=np.empty(4,np.float32);tmp=np.empty(4,np.float32); L=np.empty(3)
     for iy in range(H):
@@ -161,10 +170,10 @@ def pixels(W,H,spp,seed,eye,ll,lr,ul,G1,g1,G2,g2,B,show,sun,sunl,sky,K,mir,steep
                         prev=t;t+=st
                 what=0
                 if show and rock>2.5:
-                    th,what=hull_hit(gx,gy,gz,dx,dy,dz,T,B)
+                    turn=np.random.random(); th,what,ti,tu,tv=hull_hit(gx,gy,gz,dx,dy,dz,T,B,M,turn)
                     if what: T=th
                 if what:
-                    hull_light(gx+dx*T,gy+dy*T,gz+dz*T,what,dx,dy,dz,B,sun,sunl,sky,G1,g1,tmp,L)
+                    hull_light(gx+dx*T,gy+dy*T,gz+dz*T,what,ti,tu,tv,dx,dy,dz,B,sun,sunl,sky,G1,g1,tmp,M,L)
                 elif hit:
                     x=gx+dx*T;y=gy+dy*T;sx=o[1]*steep;sy=o[2]*steep;n=1/np.sqrt(1+sx*sx+sy*sy);nx=-sx*n;ny=-sy*n;nz=n
                     ci=max(dx*nx+dy*ny+dz*nz,0.0); side=np.sqrt(max(1-ci*ci,1e-6)); rx=dx-2*ci*nx;ry_=dy-2*ci*ny;rz=min(dz-2*ci*nz,-0.03)
@@ -174,8 +183,8 @@ def pixels(W,H,spp,seed,eye,ll,lr,ul,G1,g1,G2,g2,B,show,sun,sunl,sky,K,mir,steep
                     hw=0
                     if show:
                         hz=o[0]+SURF; q1=o[1]*1.15;q2=o[2]*1.15;m1=1/np.sqrt(1+q1*q1+q2*q2);cj=(-dx*q1-dy*q2+dz)*m1;hx=dx+2*cj*q1*m1;hy=dy+2*cj*q2*m1;hw_=min(dz-2*cj*m1,-0.02)
-                        ht,hw=hull_hit(x,y,min(hz,SURF+0.3)-0.004,hx,hy,hw_,14.0,B)
-                    if hw: hull_light(x+hx*ht,y+hy*ht,hz+hw_*ht,hw,hx,hy,hw_,B,sun,sunl,sky,G1,g1,tmp,r3); dist=ht
+                        ht,hw,ti,tu,tv=hull_hit(x,y,min(hz,SURF+0.3)-0.004,hx,hy,hw_,14.0,B,M,np.random.random())
+                    if hw: hull_light(x+hx*ht,y+hy*ht,hz+hw_*ht,hw,ti,tu,tv,hx,hy,hw_,B,sun,sunl,sky,G1,g1,tmp,M,r3); dist=ht
                     veil(rx,ry_,rz,sun,sky,v)
                     pt=3.4/-rz; hx=x+rx*pt;hy=y+ry_*pt; pa=0.5+0.5*np.sin(hx*2.1+1.7*np.sin(hy*1.3))*np.sin(hy*2.7+1.3*np.sin(hx*0.9));pa*=pa
                     c2=min(max(ci,0.6613),1.0); ct=np.sqrt(max(1-1.777*(1-c2*c2),0))
@@ -191,7 +200,7 @@ def pixels(W,H,spp,seed,eye,ll,lr,ul,G1,g1,G2,g2,B,show,sun,sunl,sky,K,mir,steep
                 img[iy,ix,3]+=min(T,60.0)/spp
                 veil(dx,dy,dz,sun,sky,v)
                 for k in range(3):
-                    TT=np.exp(-SIG[k]*T); img[iy,ix,k]+=(L[k]*TT+v[k]*(1-TT))/spp
+                    TT=np.exp(-SIG[k]*T); img[iy,ix,k]+=(L[k]*TT+v[k]*(1-TT+FAR*max(np.exp(-SIG[k]*NEAR_M)-TT,0.0)))/spp
     return img
 
 class Wash:
@@ -248,7 +257,8 @@ def beams(G1,g1,B,show):
     s=gaussian_filter(m,0.17/g1[2]);w=gaussian_filter(m,0.28/g1[2])
     sh=gaussian_filter(lit,0.08/g1[2])                                       # the hull's shadow keeps its edge; the light bends a little into it
     return (np.clip((s*w-1.0)*1.6,0,4)*sh+BASE*sh).astype(np.float32), m.astype(np.float32)
-BASE=0.35; REEF=int(os.environ.get('REEF','1'))
+NEAR_M=8.5; FAR_GAIN=1.738       # open water beyond this many metres is a little brighter in the engine than the plain sum says (fit2.py)
+BASE=0.0; REEF=int(os.environ.get('REEF','1'))
 @njit(**F)
 def veils(W,H,eye,ll,lr,ul,sun):
     o=np.empty((H,W,3)); v=np.empty(3)
@@ -304,10 +314,10 @@ def rocks(W,H,eye,ll,lr,ul,D,O,c,sun):
                 n=np.sqrt(nx*nx+ny*ny+nz*nz)+1e-6; q=0.10+0.5*max((nx*sun[0]+ny*sun[1]+nz*sun[2])/n,0)*min(max(sd(D,O,c,x+0.4*sun[0],y,z+0.4)/0.35,0.15),1); q*=0.75+0.5*noise2(x*9+z*5,y*9)
                 for k in range(3): o[iy,ix,k]=q*((0.42,0.34,0.26) if z>-1.02 else (0.75,0.72,0.62))[k]*np.exp(-(SURF-z)*(0.10,0.05,0.045)[k])
     return o
-_RC={}
+_RC={};_M=None;_O=None
 def cv(p): return np.array((-p[2],p[0],p[1]))
 SUN=np.array((-0.12,0.07,0.0)); SUN[2]=np.sqrt(1-SUN@SUN)
-LUT=dict(gain=2.50,sun=0.70)
+LUT=dict(gain=2.5,sun=0.379)         # fit2.py: against sea_e_070, 3.6 of 255 off on average; a shaded pillar 8.2 m off within 3. What the fit gave each colour beyond 2.5 is the water's (TINT)
 def tone(x):
     # Hill's fit of ACES, as Unreal's default film curve is close to it; gain set against a still from the engine
     M=np.array([[0.59719,0.35458,0.04823],[0.07600,0.90834,0.01566],[0.02840,0.13383,0.83777]]);N=np.array([[1.60475,-0.53108,-0.07367],[-0.10208,1.10813,-0.00605],[-0.00327,-0.07276,1.07602]])
@@ -331,19 +341,23 @@ def draw(sea,wk,b,ms,t,W,spp,show,wash,win,raw=False):
     mid=eye[1]+(0.5*(ll[1]+lr[1])-eye[1])*4; g1=(4.0,min(mid,b.y if show else mid)-11,0.03); s0=-1 if win=='l' else 1
     y1=(-17.5 if win=='l' else 0.0); g1=(2.7,y1,0.03); G1=clk("patch",patch,*ms,T,XA,WK,wk.d,sw,sea.sw_w*t,MC[0],MC[1],eye[0],eye[1],(ll[1]-eye[1])/-eye[0],(lr[1]-eye[1])/-eye[0],*g1,500,680)
     g2=(17.4,(-42. if win=='l' else 0.),0.10); G2=clk("patch",patch,*ms,T,XA,WK,wk.d,sw,sea.sw_w*t,MC[0],MC[1],eye[0],eye[1],(ll[1]-eye[1])/-eye[0],(lr[1]-eye[1])/-eye[0],*g2,270,500)
-    B=np.array((b.x,b.y,np.cos(b.yaw),np.sin(b.yaw),b.h,b.p,b.r,b.prop))
+    B=np.array((b.x,b.y,np.cos(b.yaw),np.sin(b.yaw),b.h,b.p,b.r,b.prop,getattr(b,'rps',0.0)))
+    global _M,_O
+    if _M is None: _M=scene(int(os.environ.get('MIP','4')));_O=shade_table()
     if win not in _RC: _RC[win]=rocks(W,H,eye,ll,lr,ul,RD,RO,RC,SUN)
     K=_RC[win]
-    img=clk("pixels",pixels,W,H,spp,int(t*1000),eye,ll,lr,ul,G1,g1,G2,g2,B,bool(show),SUN,1.0,1.0,(K if REEF else K*0+60),1.25,1.9,0.07,float(min(G1[...,0].min(),G2[...,0].min()))-0.01,float(max(G1[...,0].max(),G2[...,0].max()))+0.01)
+    img=clk("pixels",pixels,FAR_GAIN,W,H,spp,int(t*1000),eye,ll,lr,ul,G1,g1,G2,g2,B,bool(show),SUN,1.0,1.0,(K if REEF else K*0+60),1.25,1.9,0.07,float(min(G1[...,0].min(),G2[...,0].min()))-0.01,float(max(G1[...,0].max(),G2[...,0].max()))+0.01,_M)
     dist=img[...,3]; img=img[...,:3]
     if win not in _RC: _RC[win]=rocks(W,H,eye,ll,lr,ul,RD,RO,RC,SUN)
     K=_RC[win]; gap=np.clip((dist-K[...,3])/0.05,0,1)[...,None] if REEF else 0; vv=img[int(H*0.62):int(H*0.66)].mean((0,1)) 
     if REEF:
-        T_=np.exp(-SIG*np.minimum(K[...,3:],60)); img=img*(1-gap)+gap*(K[...,:3]*T_+clk("veils",veils,W,H,eye,ll,lr,ul,SUN)*(1-T_)); dist=np.minimum(dist,K[...,3])
+        T_=np.exp(-SIG*np.minimum(K[...,3:],60)); img=img*(1-gap)+gap*(K[...,:3]*under(W,H,eye,ll,lr,ul,K,B,show)*T_+clk("veils",veils,W,H,eye,ll,lr,ul,SUN)*(1-T_+FAR_GAIN*np.maximum(np.exp(-SIG*NEAR_M)-T_,0))); dist=np.minimum(dist,K[...,3])
     R,_=clk("beams",beams,G1,g1,B,bool(show)); q=4; S=clk("shafts",shafts,W//q,H//q,eye,ll,lr,ul,R,g1,SUN,36,dist[q//2::q,q//2::q]); S=gaussian_filter(S,(0.8,0.8,0)); yy,xx=np.mgrid[0:H,0:W]
     S=np.stack([map_coordinates(S[...,k],[(yy+0.5)/q-0.5,(xx+0.5)/q-0.5],order=1,mode='nearest') for k in range(3)],-1)
+    if show:
+        P=gaussian_filter(clk('plume',plume,W//q,H//q,eye,ll,lr,ul,B,_O,dist[q//2::q,q//2::q],SUN),(0.8,0.8,0)); img=img-DIM*np.stack([map_coordinates(P[...,k],[(yy+0.5)/q-0.5,(xx+0.5)/q-0.5],order=1,mode='nearest') for k in range(3)],-1)
     if raw: return img,S
-    img=img+LUT['sun']*S
+    img=img+LUT['sun']*S*TINT
     if len(wash.p):
         L=clk('layers',wash.layers,eye,ll,lr,ul,W,H,0.0)
         path=np.linalg.norm(cv_pt(b,wash)-eye)-3.6
@@ -357,6 +371,11 @@ def draw(sea,wk,b,ms,t,W,spp,show,wash,win,raw=False):
             a=(1-np.exp(-lay*k))[...,None]; img=img*(1-a)+a*(lit*tt+img*(1-tt))
     img=img.astype(np.float64)
     return img if raw else tone(img)
+def under(W,H,eye,ll,lr,ul,K,B,show):
+    """How much of its daylight each rock or patch of sand keeps when the boat is above."""
+    if not show: return 1.0
+    yy,xx=np.mgrid[0:H,0:W]; dy=ll[1]+(lr[1]-ll[1])*(xx+.5)/W-eye[1]; dz=ll[2]+(ul[2]-ll[2])*(1-(yy+.5)/H)-eye[2]; dx=ll[0]-eye[0]; l=np.sqrt(dx*dx+dy*dy+dz*dz); t=K[...,3]; X=ll[0]+dx/l*t-B[0];Y=eye[1]+dy+dy/l*t-B[1];Z=SURF-(eye[2]+dz+dz/l*t)
+    X=X+SUN[0]*Z;Y=Y+SUN[1]*Z; q=map_coordinates(_O,[(X*B[2]+Y*B[3]+5)*4,np.abs(-X*B[3]+Y*B[2])*4,np.clip(Z,0,3.7)*5],order=1,mode='constant'); return (1-0.9*np.where(t<40,q,0))[...,None]
 def cv_pt(b,wash): return wash.p.mean(0)
 def surface_shift(G1,g1,eye,ll,lr,ul,W,H):
     """For pixels that see the surface: how far aside the mirrored picture is thrown by the slope there."""
