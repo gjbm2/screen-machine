@@ -80,7 +80,9 @@ Processor: through `aquarium/tools/bigtank_cpu.sh` always, cores 14-19: one rend
   no day file, so the service sends it no light). Its species name the imported meshes; the roster's scale is each mesh's unit (manta 1 m of span, sharks 1 m long,
   turtle 1 m of shell). In Unreal the meshes wear their own materials, the level `/Game/Aquarium/BigTank` is saved with the set only, the oceanic manta is `_v1`
   (`bigtank_still --steps live`; `big-tank-unreal.md`, "Ready to run live").
-- Left, in order: (1) the sharks imported again with their mended skin; (2) the reef's lead publishes and restarts the aquarium service (only the lead does; asked 01:20);
+- Left, in order: (1) done 01:50: the sharks are in again with their mended skin and the level is saved live; (2) the reef's lead published it into the spare slot
+  (01:53) and restarts the service when the Lab's screens leave the reef: **do not save into `aquarium/service/world/bigtank.py` before that without telling the
+  lead** (the restart runs the working tree; it equals `3a336b902` now);
   (3) then, and not before, the renderer's side: add `"big-tank"` to the `exhibit` enum in `stream_service/plugins/sources/aquarium.py` and this preset to
   `aquarium.presets.yaml` (both go live the moment they are saved, and the preset shows on the Room page in Aquarium mode):
 
@@ -94,6 +96,12 @@ Processor: through `aquarium/tools/bigtank_cpu.sh` always, cores 14-19: one rend
   (4) try it on a Lab screen at a time the lead says is clear: all screens change scene together (one engine), and the reef comes back when nobody asks for the tank.
   It has no poster yet: open water shows while the engine loads. Never run with `-game` so far: expect first faults there (the plug-in's light, the world's cost
   in the runner's child, about 3 ms a step).
+
+**Keeping clear, where it stands (24 Dec 01:55).** Three 10-minute traces on `3a336b902` (scratch `breach.py`): the glass holds (nothing nearer than 10 cm);
+every pair stays 23 cm apart or more except the two mantas going round near each other, whose wing tips came within 2 cm once and 9 cm once. Cause seen in
+the trace: the lower one had chosen to pass over, and the last resort (`_apart`) eased it straight away from the nearest point, which was down and sideways,
+so the two cancelled. Making `_apart` push the way already chosen (over or under) FAILED the test: it drove an animal into the sand, because the push is
+applied after `_move`'s floor and surface limits. The fix to try next: apply the push inside those limits, then the chosen-side rule.
 
 **After that:** the set (a rock shelf in view for the turtle's rest, a back wall and sand that are not bare), then stocking if the windows are empty too long.
 
