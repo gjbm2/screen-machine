@@ -108,3 +108,8 @@ Scripts and pictures of mine: `/tmp/claude-1000/s/881950641706/scratchpad/ocean-
   the world's rows 40 cm at most, a full bend and beat on the largest fish 41 (40 fish tried of each). `level()` and `open_ocean_engine.py` find the sardines by either mesh's name now, and `many` decides what a trial draws.
 - 22:44. **The last job before the publish, 24-224249-open-ocean, went through:** the seven live materials, then `live()`: "ready", the sardine's mesh of five wears `MI_OpenOcean_SardineShoal5` (64 cm of 64), the shark `M_OpenOcean_Whaler` (100 of 100), 9 actors, no animal. No error in the build session's log.
   "Missing cached shadermap" shows only at a start of the live engine: not checked. **Nothing of mine writes in Content/Aquarium/OpenOcean until the coordinator says that the copy is done.** The tests are waiting for a processor.
+- 22:55. **Tests on the real files:** `test_open_ocean_school.py` 10 of 10; `test_scenes.py -k open-ocean` 7 of 8 at 22:52: `test_its_cost` read **6.07 ms** and its limit is 6.0. The same test three times more at 22:55: **5.00, 5.16, 4.98 ms**, all passing (95 in 100 under 7.6 to 8.1). Read on a shared machine; the limit was not touched. So it passes mostly, with little to spare; the row's two fields are not in what the world calculates.
+
+## READY FOR A FIRST PUBLISH, 24 Dec, 22:55
+
+The list is `publish.md`; copy now: `publish --only Content/Aquarium/OpenOcean`. Known and not mended: the world's step passes its 6 ms limit only mostly; two windows on the RTX 4060 not measured; "Missing cached shadermap" to be looked for at the first start; specks deep in the crowd at 60 %; steep fish at the top (the world's); nobody has seen it live.
