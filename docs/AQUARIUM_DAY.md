@@ -1,6 +1,6 @@
 # The aquarium, 24 Dec 2026: the groundwork for every remaining view, in one day
 
-Written 24 Dec, 00:40, by the session "Aquarium scenes grind planning", which keeps this file and the review queue ("the keeper").
+Written 24 Dec, 00:30, by the session "Aquarium scenes grind planning", which keeps this file and the review queue ("the keeper").
 It rests on what the three scenes in work learned on 23 Dec: `aquarium/handover/wip/tomorrow/reef.md`, `jellies.md` and `big-tank.md`. They are short and worth reading whole.
 
 This adds to `docs/AQUARIUM_NEW_SCENE.md` and `aquarium/handover/WORKING_ON_PC22.md`. Where it differs from them, this file holds for the day.
@@ -44,7 +44,9 @@ A view that gets there early goes on to the rest of its brief. A view that does 
 | Shared files | `brain.py`, `sim.py`, `runner.py`, `aq_materials.py`, `aq_level.py` were refitted again and again | **A view only adds files.** It never edits a shared one: it asks the owner of that file |
 | The plug-in | 18.6 minutes from nothing; the record's layout is where scenes collide | One build for the day. Say what your animals need of it by 11:00 (below) |
 
-**A second Unreal session** on the RTX 4060 would double the first row. The card has room; Windows' memory does not, unless WSL is restarted before the day starts (the owner's to do, because it ends every session).
+**A second Unreal session** on the RTX 4060 would double the first row. The card has room. Windows' memory has too, without restarting WSL (measured 24 Dec, 00:20: WSL's reserve fell from 32.8 to 23.2 GB
+in three minutes, with nothing stopped). Run this just before starting the second session, and again whenever memory is short; the hand-back lags a minute or two, and a second compaction helps:
+`wsl.exe -u root -- sh -c 'sync; echo 3 > /proc/sys/vm/drop_caches; echo 1 > /proc/sys/vm/compact_memory'`
 `unreal_server` also has to learn to run two: about two hours of the lead's morning, untried. Plan for one session; a second is a gain if it comes.
 
 ## The order inside a view
@@ -127,11 +129,10 @@ All notes are in `research_notes/Aquarium views/`; read `gaps-and-answers.md` fi
 4. **About 18:00:** each view's record is in the switch; the lead publishes once and warms each scene on the card.
 5. **Evening:** the queue is in order for the owner, and the Lab can show each view.
 
-## For the owner, before the day or in it
+## Models and the room
 
-- **Restart WSL before the sessions start** (optional): it frees the memory a second Unreal session needs.
-- **The Sketchfab token on PC22** needs the passphrase (`docs/PC22_AQUARIUM.md`, section 1). Goldfish, kelp and the terrarium count on free scans.
-- **Models under a non-commercial licence (CC BY-NC)** for a private installation: `assets_sketchfab.py` refuses them today.
+- **The Sketchfab token is not on PC22 yet.** It needs the owner's passphrase once (`docs/PC22_AQUARIUM.md`, section 1); the keeper has asked. Until it is there, build from photographs.
+- **Free models marked "non-commercial" may be used** (a private house; licences are the owner's business, not a question for them). Credit them in `SOURCES.json` like the others. `assets_sketchfab.py` still refuses them: the lead has been asked to let them through.
 - **The room's record** now has both TVs at 1.65 x 0.93 m (the big tank corrected it). Whoever changes it again changes every scene's picture: tell the others first.
 
 ## Still off limits
