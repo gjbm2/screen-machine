@@ -1,5 +1,6 @@
 // The big tank's sand and its built rock: one photographed tile laid on from three sides. Vertex colour: r how open to the light; the rock's also g, b (below).
-// Inputs: WP, Cam, Fwd, Near; ColourTex, NormalTex; VC; Tint (rgb, w tiles a metre); Face (relief, roughness, how blotched, specular); More (x: 1 for rock, 0 for sand).
+// Inputs: WP, Cam, Fwd, Near; ColourTex, NormalTex; VC; Tint (rgb, w tiles a metre); Face (relief, roughness, how blotched, specular); More (x: 1 for rock, 0 for sand; y: 1 for the ledges' darker rock).
+// The sand's: 1 - VC.g is how much gravel lies there (bigtank_rock.py: at the ledges' feet; the earlier sands have none).
 float path = bt.path(WP, Cam, Fwd, Near);
 #if defined(LUMEN_CARD_CAPTURE)
 path = 2.0;
@@ -22,15 +23,21 @@ if (More.x > 0.5) {
 	float cracks = smoothstep(0.05, 0.0, abs(bt.noise(p.xy * 2.3 + p.z * 1.9 + 3.0) - 0.5));
 	base *= Tint.rgb * lerp(1.0, 0.45 + 1.1 * blotch, Face.z) * tone * lerp(0.05, 1.0, crev) * (1.0 - 0.45 * cracks) * (1.0 + 0.7 * edge * lerp(0.35, 1.0, VC.a));
 	base *= lerp(0.45, 1.0, smoothstep(-0.5, 0.35, n.z));
+	float ledge = More.y;                                               // the ledges (24 Dec, evening): darker than the sand, near neutral, no coralline pink
 	float algae = smoothstep(0.50, 0.72, bt.noise(p.xy * 1.3 + p.z * 0.9 + 20.0)) * saturate(n.z + 0.2);
 	base = lerp(base, base * float3(0.60, 0.95, 0.42) + float3(0.0, 0.006, 0.0), 0.6 * algae);
 	// crusts: coralline pink where it is shaded, and pale cream ones in patches with ragged rims
 	float rag = bt.noise(p.xy * 9.0 + p.z * 7.0) * 0.6 + bt.noise(p.yz * 21.0 + p.x * 17.0) * 0.4;
 	float pink = smoothstep(0.60, 0.70, bt.noise(p.yz * 2.1 + p.x * 1.7 + 50.0) * 0.8 + rag * 0.2) * crev;
-	base = lerp(base, float3(0.150, 0.060, 0.095) * (0.6 + 0.8 * rag) * tone, 0.55 * pink);
+	base = lerp(base, float3(0.150, 0.060, 0.095) * (0.6 + 0.8 * rag) * tone, 0.55 * pink * (1.0 - ledge));
+	// theirs instead: warm brown and olive films in broad ragged patches, thin enough for the rock's own light and dark to show through
+	float brown = smoothstep(0.50, 0.66, bt.noise(p.yz * 1.3 + p.x * 1.1 + 31.0) * 0.75 + rag * 0.25) * crev;
+	float olive = smoothstep(0.52, 0.66, bt.noise(p.xy * 1.6 + p.z * 1.2 + 63.0) * 0.75 + rag * 0.25) * crev * saturate(n.z + 0.35);
+	base = lerp(base, float3(0.092, 0.064, 0.040) * (0.6 + 0.8 * rag) * tone, 0.50 * brown * ledge);
+	base = lerp(base, float3(0.066, 0.070, 0.032) * (0.6 + 0.8 * rag) * tone, 0.55 * olive * ledge);
 	float pale = smoothstep(0.63, 0.69, bt.noise(p.xy * 1.9 + p.z * 2.4 + 80.0) * 0.72 + rag * 0.28) * crev * smoothstep(-0.3, 0.2, n.z);
 	float mine = VC.a;                                                  // each rock its own share of the pale crust and of sand on its top: some have next to none
-	base = lerp(base, float3(0.21, 0.20, 0.165) * (0.55 + 0.9 * rag) * tone, 0.65 * pale * lerp(0.05, 1.0, mine));
+	base = lerp(base, float3(0.21, 0.20, 0.165) * (0.55 + 0.9 * rag) * tone, 0.65 * pale * lerp(0.05, 1.0, mine) * lerp(1.0, 0.35, ledge));
 	// sand on the ledges, and blown up against the foot
 	float dust = smoothstep(0.78, 0.97, n.z) * smoothstep(0.35, 0.70, bt.noise(p.xy * 3.0 + 9.0)) * smoothstep(0.15, 0.5, open);
 	float skirt = 1.0 - smoothstep(0.02, 0.16, VC.b + 0.10 * (rag - 0.5));
@@ -47,6 +54,13 @@ if (More.x > 0.5) {
 	float patch = smoothstep(0.50, 0.80, bt.noise(p.xy * 0.33 + 4.0));
 	float fleck = smoothstep(0.80, 0.93, bt.noise(p.xy * 11.0)) * smoothstep(0.35, 0.70, bt.noise(p.xy * 0.8 + 9.0));
 	base *= (1.0 - 0.22 * patch) * (1.0 - 0.5 * fleck * near);
+	float gravel = saturate(1.0 - VC.g);                                // stones of 2 to 6 cm, thick against the rock and thinning out over the sand
+	if (gravel > 0.01) {
+		float a = bt.noise(p.xy * 36.0) * 0.55 + bt.noise(p.xy * 17.0 + 5.0) * 0.45, t = lerp(0.95, 0.40, gravel);
+		float stone = smoothstep(t, t + 0.09, a) * lerp(0.4, 1.0, near);
+		base = lerp(base, float3(0.105, 0.094, 0.074) * (0.45 + 1.2 * bt.noise(p.xy * 24.0 + 40.0)), 0.85 * stone);
+		Nrm = normalize(Nrm + float3(bt.noise(p.xy * 36.0 + 1.3) - 0.5, bt.noise(p.xy * 36.0 + 9.7) - 0.5, 0.0) * 1.1 * stone);
+	}
 }
 base *= lerp(1.0, 0.6, smoothstep(11.0, 19.0, p.x));                   // far back the floor is darker, so its far edge is lost in the water (.35 until the spots'
                                                                        // light was spread over 6 to 18 m: with both, the sand ended in an edge 14 m in)

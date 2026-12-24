@@ -206,6 +206,8 @@ def grid(p):
 ROCKWORK = True
 BANKED, CRAG = "SM_BigTankSandBanked2", "SM_BigTankCrag2_"              # the second version (sunk further, rubble)
 FIRST = {"sand": "SM_BigTankSandBanked", "rocks": ["SM_BigTankCrag_" + g for g in "abcde"]}      # what the live level has until the second is in the project
+SECOND = {"sand": BANKED, "rocks": [CRAG + g for g in "abcde"], "first": FIRST}                    # and this one until the third is: the ledges (bigtank_ledge.py)
+LEDGED, LEDGE = "SM_BigTankSandLedge", "SM_BigTankLedge_"
 
 
 def scenery():
@@ -213,8 +215,22 @@ def scenery():
     from aquarium.tools import bigtank_rock
     _, floor = T.panes()
     groups, boxes = bigtank_rock.build(floor)
-    rng = np.random.default_rng(8)
+    sand_floor(BANKED, floor, lambda X, Z: (bigtank_rock.drift(X, Z, groups, floor), None))
+    rockwork("rocks_built.json", CRAG, groups, boxes)
 
+
+def ledges():
+    """The third set: the ledges, and the sand and gravel banked against them (bigtank_ledge.py)."""
+    from aquarium.tools import bigtank_ledge
+    _, floor = T.panes()
+    made, boxes, maps = bigtank_ledge.build(floor)
+    sand_floor(LEDGED, floor, lambda X, Z: bigtank_ledge.drift(X, Z, maps))
+    rockwork("ledges_built.json", LEDGE, made, boxes)
+
+
+def sand_base(floor):
+    """The floor's own swells and ripples, before anything is banked on it: the grid (X, Z) and its height, metres."""
+    rng = np.random.default_rng(8)
     half = T.across() / 2
     side = np.arange(18, half + .39, .4)                               # far to the sides, seen only at a slant and through 20 m of water: coarser
     x, z = np.concatenate([-side[::-1], np.arange(-17.92, 17.93, .08), side]), np.arange(-T.BACK - 2, .30, .08)
@@ -222,7 +238,14 @@ def scenery():
     shape = X.shape
     swell, ripple = _field(rng, shape, 28), _field(rng, shape, 5)
     y = floor + .05 * swell + .008 * ripple + .010 * np.sin(2 * np.pi * (Z / .34 + .25 * swell)) * np.clip(.6 + .5 * _field(rng, shape, 18), 0, 1)
-    y = y + bigtank_rock.drift(X, Z, groups, floor)
+    return X, Z, y
+
+
+def sand_floor(name, floor, laid):
+    """laid(X, Z): metres of sand to add there, and how much gravel lies there (0..1; it goes into the green as 1 less it) or None."""
+    X, Z, y = sand_base(floor)
+    more, stones = laid(X, Z)
+    y = y + more
     y = y - np.maximum(y - floor, 0) * np.clip(1 + Z / 1.5, 0, 1)                          # never above the room's floor at the glass
     # (it reaches 2 m past the wall, and is as wide as the windows see: T.across)
     p, f = grid(np.stack([X, y, Z], -1))
@@ -231,14 +254,17 @@ def scenery():
         f, n = f[:, ::-1], -n
     uv = p[:, [0, 2]] / 4
     open_ = np.clip(1 - 2.5 * (gaussian_filter(y, 3) - y), .6, 1).ravel()
-    glb(OUT / f"{BANKED}.glb", BANKED, p, f, n, [uv], np.stack([open_] + [np.ones(len(p))] * 3, -1))
+    one = np.ones(len(p))
+    glb(OUT / f"{name}.glb", name, p, f, n, [uv], np.stack([open_, one if stones is None else 1 - stones.ravel(), one, one], -1))
 
-    # the built rock: scans of real rock, a mesh a group (bigtank_rock.py)
+
+def rockwork(file, CRAG, groups, boxes):
+    """The built rock: scans of real rock, a mesh a group."""
     for g in groups:
         name = CRAG + (g["name"] or "a")
         glb(OUT / f"{name}.glb", name, g["p"], g["f"], g["n"], [g["p"][:, [0, 1]] / 4], g["c"])
     # rocks.json is what the live level has (the animals keep clear of its boxes): copied from this one when these rocks are in it
-    (OUT / "rocks_built.json").write_text(json.dumps({"about": "metres, the world's axes (y up from the TVs' middle, z negative into the water): the boxes an animal keeps out of",
+    (OUT / file).write_text(json.dumps({"about": "metres, the world's axes (y up from the TVs' middle, z negative into the water): the boxes an animal keeps out of",
                                                 "meshes": [CRAG + (g["name"] or "a") for g in groups],
                                                 "boxes": [{k: v if k == "group" else [round(float(q), 2) for q in v] for k, v in b.items()} for b in boxes]}, indent=1))
 
@@ -354,8 +380,10 @@ def spec():
     # ([.175, .65, 1.45] left the grey ball's side at a ninth of its top, as dark as its underside)
     ur.make_sky(sky, *(np.array(c) for c in ([1.05, 1.5, 1.7], [.30, 1.10, 2.4], [.07, .15, .22])))
     texture["T_BigTankSky"] = {"file": win(sky), "kind": "hdr", "stamp": ur.stamp(sky)}
-    new = [n for n in json.loads((OUT / "rocks_built.json").read_text())["meshes"]] if (OUT / "rocks_built.json").exists() else []
-    entry = {n: {"folder": "BigTank", "file": win(OUT / f"{n}.glb"), "stamp": ur.stamp(OUT / f"{n}.glb"), "nanite": True} for n in ([BANKED, *new] if new else [])}
+    third = (OUT / "ledges_built.json").exists()
+    sand = LEDGED if third else BANKED
+    new = json.loads((OUT / ("ledges_built.json" if third else "rocks_built.json")).read_text())["meshes"] if third or (OUT / "rocks_built.json").exists() else []
+    entry = {n: {"folder": "BigTank", "file": win(OUT / f"{n}.glb"), "stamp": ur.stamp(OUT / f"{n}.glb"), "nanite": True} for n in ([sand, *new] if new else [])}
     mesh = {n: {"folder": "BigTank", "file": win(OUT / f"{n}.glb"), "stamp": ur.stamp(OUT / f"{n}.glb"), "nanite": True}
             for n in ("SM_BigTankManta", "SM_BigTankSand", "SM_BigTankRock")}
     looks = {}                                                          # the other kinds that have been exported: their meshes and maps go in with the rest
@@ -414,9 +442,10 @@ def spec():
          "waves": waves(), "full": FULL, "wpo_cm": math.ceil(move * span / (2 * M.HALF) * 100 + 2), "textures": texture, "meshes": mesh, "looks": looks,
          # first still (24 Dec) with sand .50 .47 .41 and rock .17 .165 .15: the sand read 3 times the film's and the back wall stood out of the water
          "sand": [*grey(env / "reef_sand_base.jpg", (.26, .245, .215)), .5], "rock": [*grey(env / "live_rock_base.jpg", (.085, .083, .075)), .4], "crag": [*grey(env / "live_rock_base.jpg", (.150, .145, .125)), .4],
+         "ledge": [*grey(env / "live_rock_base.jpg", (.098, .087, .070)), .4],
          **({"motes": {"mesh": "SM_BigTankMotes", "entry": {"folder": "BigTank", "file": win(OUT / "SM_BigTankMotes.glb"), "stamp": ur.stamp(OUT / "SM_BigTankMotes.glb"),
                                                             "nanite": False}}} if MOTES and (OUT / "SM_BigTankMotes.glb").exists() else {}),
-         "manta": row, "poses": poses, "cameras": cams, "floor": floor, "deep": T.DEEP, "back": T.BACK, "across": T.across(), "rockwork": {"on": ROCKWORK, "sand": BANKED, "rocks": new, "meshes": entry, "first": FIRST}, "light": T.LIGHT.tolist(), "to_lamp": lamp.tolist()}
+         "manta": row, "poses": poses, "cameras": cams, "floor": floor, "deep": T.DEEP, "back": T.BACK, "across": T.across(), "rockwork": {"on": ROCKWORK, "sand": sand, "rocks": new, "meshes": entry, "first": SECOND if third else FIRST, **({"wears": "M_BigTankLedge"} if third else {})}, "light": T.LIGHT.tolist(), "to_lamp": lamp.tolist()}
     (OUT / "bigtank.json").write_text(json.dumps(d, indent=1, default=float))
     print(f"bigtank.json: wing movement limit {d['wpo_cm']} cm, manta row {row}")
 
@@ -424,6 +453,6 @@ def spec():
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     todo = sys.argv[1:] or ["manta", "set", "spec"]
-    for n, do in (("manta", manta), ("oceanic", lambda: manta("oceanic")), ("set", scenery), ("motes", motes), ("spec", spec)):
+    for n, do in (("manta", manta), ("oceanic", lambda: manta("oceanic")), ("set", scenery), ("ledges", ledges), ("motes", motes), ("spec", spec)):
         if n in todo:
             do()

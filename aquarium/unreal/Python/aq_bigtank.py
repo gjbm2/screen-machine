@@ -86,14 +86,14 @@ def with_numbers(sp, more):
     return {**sp, "numbers": {**sp["numbers"], **more["numbers"]}}
 
 
-def loaded(name):
+def loaded(name, kept=KEPT_KB):
     """Keep the whole mesh in memory. Otherwise its coarsest form is drawn until the rest has streamed in: flat facets on the rocks, and fins cut from
     card on a shark (24 Dec), for as long as the first look at it lasts."""
     ed, sm = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem), eal.load_asset(MESH + name)
     try:
         how = ed.get_nanite_settings(sm)
-        if how.get_editor_property("target_minimum_residency_in_kb") < KEPT_KB:
-            how.set_editor_property("target_minimum_residency_in_kb", KEPT_KB)
+        if how.get_editor_property("target_minimum_residency_in_kb") < kept:
+            how.set_editor_property("target_minimum_residency_in_kb", kept)
             ed.set_nanite_settings(sm, how, True)
             save(sm)
         log("big tank:", name, "keeps", ed.get_nanite_settings(sm).get_editor_property("target_minimum_residency_in_kb"), "KB loaded,", sm.get_num_nanite_triangles(), "triangles")
@@ -134,7 +134,7 @@ def bring(only=()):
     if "rockwork" in only:                                                    # the new rocks and the sand banked against them; only when asked for
         aq_import.run({"textures": {}, "meshes": sp["rockwork"]["meshes"]})
         for name in sp["rockwork"]["meshes"]:                                 # all of them always loaded: from the coarsest, the first second had flat facets
-            loaded(name)
+            loaded(name, 65536 if "wears" in sp["rockwork"] else KEPT_KB)         # (the ledges are up to 1.2 million triangles: some 40 MB)
     for kind, k in (sk["kinds"] if sk else {}).items():
         if want(kind):
             aq_import.run({"textures": {n: t for n, t in sk["textures"].items() if n.startswith("T_BigTank" + k["name"])},
@@ -260,8 +260,8 @@ def manta(sp):
                     {"LP": g.node("LocalPosition"), "Nl": g.node("VertexNormalWS"), "Line": g.node("TextureCoordinate", coordinate_index=1),
                      "Ex": g.axis(1, 0, 0), "Ey": g.axis(0, 1, 0), "Ez": g.axis(0, 0, 1), "Phase": g.pair(0), "Amp": amp,
                      "Bend": g.pair(4), "Held": g.pair(8), "TailX": g.pair(12), "TailY": g.pair(14),
-                     "PitchTrim": g.custom("pitch twist", "return K * 0.5;", {"K": g.pair(16)}, 1),
-                     "RollTrim": g.custom("roll twist", "float p = frac(P); return p > 0.5 ? p - 1.0 : p;", {"P": g.pair(6)}, 1)},
+                     "PitchTrim": g.custom("pitch twist", "return K;", {"K": g.pair(16)}, 1),
+                     "RollTrim": g.custom("roll twist", "float p = frac(P); return 2.0 * (p > 0.5 ? p - 1.0 : p);", {"P": g.pair(6)}, 1)},
                     3, [("V0", 3), ("V1", 3), ("V2", 3)])
     g.to(move, "return", "WORLD_POSITION_OFFSET")
     span = g.custom("span", "return length(E);", {"E": g.axis(0, 1, 0)}, 1)      # the instance's scale: the mesh is 1 m of span
@@ -438,11 +438,11 @@ def show(sp):
     return g.done()
 
 
-def ground(sp, name, tex, tint, face, rock=0.0):
+def ground(sp, name, tex, tint, face, rock=0.0, ledge=0.0):
     g = Tank(name, shading_model=SM.MSM_DEFAULT_LIT, tangent_space_normal=False, used_with_nanite=True)
     c = g.custom(name, code(sp, "bigtank", "bigtank_ground"),
                  {**g.place(), "ColourTex": g.texture("ColourTex", TEX + "/" + tex), "NormalTex": g.texture("NormalTex", TEX + "/" + tex + "Normal", "NORMAL"),
-                  "VC": g.vertex_colour(), "Tint": g.vector("Tint", tint), "Face": g.vector("Face", face), "More": g.vector("More", (rock, 0.0, 0.0, 0.0))}, 3, [("Nrm", 3), ("Rough", 1), ("Spec", 1), ("Ao", 1)])
+                  "VC": g.vertex_colour(), "Tint": g.vector("Tint", tint), "Face": g.vector("Face", face), "More": g.vector("More", (rock, ledge, 0.0, 0.0))}, 3, [("Nrm", 3), ("Rough", 1), ("Spec", 1), ("Ao", 1)])
     for out, prop in (("return", "BASE_COLOR"), ("Nrm", "NORMAL"), ("Rough", "ROUGHNESS"), ("Spec", "SPECULAR"), ("Ao", "AMBIENT_OCCLUSION")):
         g.to(c, out, prop)
     return g.done()
@@ -533,6 +533,7 @@ def materials(only=()):
 
     make = {"manta": mantas, "sand": lambda: ground(sp, "M_BigTankSand", "T_BigTankSand", sp["sand"], (1.0, 0.92, 0.25, 0.12)),
             "rock": lambda: ground(sp, "M_BigTankRock", "T_BigTankRock", sp["rock"], (1.4, 0.88, 0.6, 0.15), 1.0),
+            "ledge": lambda: ground(sp, "M_BigTankLedge", "T_BigTankRock", sp.get("ledge", sp["crag"]), (1.4, 0.88, 0.6, 0.12), 1.0, 1.0),       # the ledges': darker, no pink
             "crag": lambda: ground(sp, "M_BigTankCrag", "T_BigTankRock", sp["crag"], (1.4, 0.88, 0.6, 0.15), 1.0),       # the new rocks' (their vertices carry more)
             "water": lambda: water(sp), "surface": lambda: surface(sp), "lamp": lambda: lamp(sp)}
     if "BT_SHAFT" in sp["numbers"]:                              # the second look round's (a spec written before it has neither)
@@ -631,7 +632,7 @@ def level(screen="south-screen", pose="sweep", show=False):
     # trials of the light from all round (bigtank_look.py: balls): sky<x> is the sky light at x times AROUND, bounce<x> the lamps' light off the sand and rock at x times BOUNCE
     # `black` dresses the animals as the black cards (what is seen on one is the water's light in front of it), `noshafts` leaves the shafts' sheet out
     trial = ("angle", "sky", "bounce")
-    names = [p for p in pose.split("+") if p not in ("none", "rockwork", "cards", "plates", "balls", "black", "noshafts") and not p.startswith(trial)]
+    names = [p for p in pose.split("+") if p not in ("none", "rockwork", "before", "cards", "plates", "balls", "black", "noshafts") and not p.startswith(trial)]
     cast = []
     for p in names:                                              # before anything is opened or cleared: a wrong name changes nothing
         name, *moved = p.partition("@")[0].split("~")                # <pose>~<m in>~<m across>: the same animal somewhere else (turtle_beat~5~-1)
@@ -657,9 +658,12 @@ def level(screen="south-screen", pose="sweep", show=False):
     # `rockwork`: the new rocks, before the live level has them (bigtank_export.ROCKWORK switches that)
     work = sp.get("rockwork") or {}
     if work.get("on") or "rockwork" in pose.split("+"):
-        if "first" in work and not all(eal.does_asset_exist(MESH + n) for n in [work["sand"], *work["rocks"]]):
-            work = work["first"]                                 # the second version has not been brought: the one before it
-        ground_set = [(work["sand"], "M_BigTankSand")] + [(r, "M_BigTankCrag") for r in work["rocks"]]
+        here = lambda w: all(eal.does_asset_exist(MESH + n) for n in [w["sand"], *w["rocks"]]) and eal.does_asset_exist(MAT + "/" + w.get("wears", "M_BigTankCrag"))      # noqa: E731
+        if "before" in pose.split("+") and "first" in work:      # a still of the set before this one, to compare
+            work = work["first"]
+        while "first" in work and not here(work):
+            work = work["first"]                                 # this version has not been brought: the one before it
+        ground_set = [(work["sand"], "M_BigTankSand")] + [(r, work.get("wears", "M_BigTankCrag")) for r in work["rocks"]]
         log("big tank: rockwork", work["rocks"][0], "and its like")
     else:
         ground_set = [("SM_BigTankSand", "M_BigTankSand"), ("SM_BigTankRock", "M_BigTankRock")]
