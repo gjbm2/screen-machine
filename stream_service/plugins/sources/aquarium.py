@@ -288,6 +288,8 @@ class Aquarium(Source):
         "exhibit": hidden(enum(["reef"], "reef", "Exhibit")),     # (the scene is the choice)
         "daylight": num(0.0, 1.0, 0.7, "Daylight", basic=True),
         "time": enum(["set", "auto"], "set", "Time of day", tier="regional", basic=True),
+        "breeze": num(0.0, 1.0, 0.5, "Wind", basic=True),
+        "wind": enum(["set", "auto"], "auto", "Wind changes by itself", tier="regional", basic=True),
         "window": num(0.0, 1.0, 1.0, "Window edge"),
     }
 
@@ -334,9 +336,10 @@ class Aquarium(Source):
             self.feed.set_params(**self._asked(self.easer.target))
 
     def _asked(self, to: dict) -> dict:
-        """What the service is told: the daylight, and any setting the view's own preset declares (its `settings`)."""
+        """What the service is told: the daylight, the breeze, and any setting the view's own preset declares (its `settings`)."""
         return {**{k: v for k, v in to.items() if k not in self.params},
-                "daylight": "auto" if to["time"] == "auto" else float(to["daylight"])}
+                "daylight": "auto" if to["time"] == "auto" else float(to["daylight"]),
+                "breeze": "auto" if to["wind"] == "auto" else float(to["breeze"])}
 
     def _due(self, dt: float) -> bool:
         """Move to the picture due now, if there is one."""

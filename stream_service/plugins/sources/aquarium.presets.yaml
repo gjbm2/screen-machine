@@ -7,6 +7,8 @@ aquarium-reef:
   settings:                      # what the Room page shows for this view, in order (CONVENTIONS.md)
     time: {label: Changes by time of day, switch: {on: auto, off: set}}
     daylight: {when: {time: set}}
+    wind: {label: Wind changes by itself, switch: {on: auto, off: set}}
+    breeze: {when: {wind: set}}
   tags:
     auto: false
     modes: [aquarium]
