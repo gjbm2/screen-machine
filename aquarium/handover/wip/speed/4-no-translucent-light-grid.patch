@@ -1,0 +1,7 @@
+diff --git a/aquarium/unreal/Python/aq_quality.py b/aquarium/unreal/Python/aq_quality.py
+--- a/aquarium/unreal/Python/aq_quality.py
++++ b/aquarium/unreal/Python/aq_quality.py
+@@ -7,2 +7,3 @@
+     "r.VolumetricFog.LightFunction.DirectionalLightSupersampleScale": 4,
++    "r.TranslucencyLightingVolume": 0,                  # light for see-through lit surfaces: all of ours are unlit, and the fog has its own grid
+     "r.TSR.History.ScreenPercentage": 100, "r.MotionBlurQuality": 0, "r.DepthOfFieldQuality": 0,

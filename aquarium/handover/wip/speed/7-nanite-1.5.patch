@@ -1,0 +1,7 @@
+diff --git a/aquarium/unreal/Python/aq_quality.py b/aquarium/unreal/Python/aq_quality.py
+--- a/aquarium/unreal/Python/aq_quality.py
++++ b/aquarium/unreal/Python/aq_quality.py
+@@ -12,2 +12,3 @@
+     "laptop": {"sg.ShadowQuality": 2, "sg.GlobalIlluminationQuality": 2, "sg.ReflectionQuality": 1, **COMMON,
++               "r.Nanite.MaxPixelsPerEdge": 1.5,                     # 1 by default; look at the edges of the corals against the water
+                "r.VolumetricFog.GridPixelSize": 12, "r.VolumetricFog.GridSizeZ": 96},

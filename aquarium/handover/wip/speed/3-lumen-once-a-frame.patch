@@ -1,0 +1,9 @@
+diff --git a/aquarium/service/__main__.py b/aquarium/service/__main__.py
+--- a/aquarium/service/__main__.py
++++ b/aquarium/service/__main__.py
+@@ -252,2 +252,5 @@
+                     self.sync_after = time.monotonic() + VIEW_RETRY_S
++            # every window relights this share (one part in so many) of the one light cache they all use: the same work a frame, however many
++            for name, part in (("DirectLighting", 64), ("Radiosity", 128)):
++                await self._ask("cvar", name=f"r.LumenScene.{name}.UpdateFactor", value=str(part * max(1, len(self.open))))
+ 
