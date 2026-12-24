@@ -323,15 +323,22 @@ def compare(a: Path, b: Path) -> dict:
             "small_mean_diff": round(float(np.abs(blur[0] - blur[1]).mean()), 3), "small_max_diff": round(float(np.abs(blur[0] - blur[1]).max()), 1)}
 
 
-def wait_quiet() -> None:
-    """Nobody watching, no other test engine, enough of Windows' memory, and our turn on the card."""
+def busy() -> str:
+    """Why no engine may start now, or "": somebody watches, or Windows' memory is short."""
+    free = float(ps("(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1MB").replace(",", ".") or 0)
+    return watched() or ("" if free >= 6.0 else f"{free:.1f} GB of memory free")
+
+
+def our_turn(lock) -> None:
+    """A quiet house first, then the card's lock: the build session's jobs must never stand behind a bench that only waits."""
     while True:
-        why = watched()
-        free = float(ps("(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1MB").replace(",", ".") or 0)
-        if not why and free >= 6.0:
+        while why := busy():
+            print("   waiting:", why, flush=True)
+            time.sleep(15)
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not busy():                                                       # the wait for the lock may have been long
             return
-        print("   waiting:", why or f"{free:.1f} GB of memory free", flush=True)
-        time.sleep(15)
+        fcntl.flock(lock, fcntl.LOCK_UN)
 
 
 def main() -> None:
@@ -364,8 +371,7 @@ def main() -> None:
                 for v in a.variants.split(","):
                     n = 1 + max([int(p.stem.rsplit("_", 1)[1]) for p in OUT.glob(f"{v}_{scene}_*.log") if p.stem.rsplit("_", 1)[1].isdigit()], default=0)
                     with open("/tmp/aquarium-gpu.lock", "a") as lock:         # the build session's jobs hold it while they draw
-                        fcntl.flock(lock, fcntl.LOCK_EX)
-                        wait_quiet()
+                        our_turn(lock)
                         res = asyncio.run(Run(v, scene, a.still, n, a.views, tuple(a.then)).main())
                     print(json.dumps(res), flush=True)
                     with (OUT / "results.jsonl").open("a") as f:

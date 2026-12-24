@@ -45,3 +45,14 @@ Project: `C:\Users\Greg\sm-aquarium\unreal\FastCook` (Live_b's content, the repo
 - 14:06: the big tank could not be opened: "always cook" folders leave levels out, only the default one (Reef) was packed, and the program then ends by itself (exit 0). `slot_program.py` now names every level of the slot (`+MapsToCook`) and stops when one is not in the result. Tested: the big tank starts, 11.2 s to the picture on a full PC, 60 frames a second.
 - Patches: `lead.patch` first, then `cooked.patch` (config.command() starts `<slot>/Program/.../Aquarium.exe` when the slot has one, else the editor; publish.py makes it, `--editor` leaves it out). Tests on a patched copy: 115 pass; the one that failed wants a stream_service file that my copy did not have.
 - Never run on the RTX 4060.
+
+## 14:52: stopped by the lead, and what is still to be timed
+The graphics driver freezes on both cards for over 30 s at a time (`../../RESUME.md`), since about 11:20. Every start measured after that, of the editor and of the cooked program, is worthless as a time, and the engines that ended "the GPU did not finish a frame" or "the video encoder has stopped answering" were of both kinds. `/tmp/aquarium-bench.hold` holds the bench until the lead takes it away.
+What does stand: the program builds, cooks, opens both levels and draws both like the editor; memory and frame times of the runs that ran.
+When the PC is healthy, in this order (P4000, nobody watching, 6 GB free):
+1. `bench.sh run before,after,cooked reef big-tank --times 3 --still` (the three set-ups in turns: the only fair comparison).
+2. `bench.sh run after,cooked reef --times 1 --still --then big-tank reef`, and the same with `--views 2`: the cooked program has NEVER yet changed level in one engine (each try was cut short by a freeze).
+3. `bench.sh run cooked,cooked_quiet reef --times 3`: whether preparing every global shader costs time at the start.
+4. The pictures: the big anemone in the left middle was missing in the first still of 12:0x (`cooked_reef_3`), and there in every later one looked at (6, 8, 12, 13, quiet_1). Cause not found.
+5. Ten starts of `cooked` in a row, for how often one ends by itself. Then once on the RTX 4060, by the lead.
+The staged program (`unreal/FastCook/Staged/Windows`) is from Live_b as it was at 14:04; make it again (3 min) when Live_b has changed: `slot_program.py <Live_b> --to <FastCook>/Staged/Windows`.
