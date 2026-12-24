@@ -25,12 +25,12 @@ FIN = np.array([.070, .058, .036])            # the fins: as dark as the body, a
 INK = np.array([.012, .011, .010])
 
 
-def _paint(form, x, y, s, signed=False):
-    """(colour, relief) at points of the body's surface. `signed`: the two sides differ (else the left is the right's mirror image)."""
+def _paint(form, x, y, s):
+    """(colour, relief) at points of the body's surface. Its marks are its own on each side; its folds, plates and seams are the same on both."""
     x, y, s = np.broadcast_arrays(x, y, s)
     g = form.gape(s)
     shut = tip(s, y > g)                                                 # the pattern is read where the skin really is: the jaws' tips close
-    p = np.stack([(x if signed else np.abs(x)) * shut, g + (y - g) * shut, s + .02 * (1 - shut)], -1)
+    p = np.stack([x * shut, g + (y - g) * shut, s + .02 * (1 - shut)], -1)
     big, mid, small = fbm(p * 7, 3, 1), fbm(p * 26, 3, 2), fbm(p * 110, 2, 3)
     t = (y - form.mid(s)) / form.high(s)                               # -1 the belly's edge, 1 the back's
     ex, ey, er = EYE
@@ -131,27 +131,20 @@ def _paint(form, x, y, s, signed=False):
 
 @functools.lru_cache(2)
 def maps(px=2048):
-    """(maps 3 x h x w x 3, relief 3 x h x w); the pixels are square."""
+    """(maps 4 x h x w x 3, relief 4 x h x w): the right flank, the belly, the back, the left flank; the pixels are square."""
     form, w = Form(), int(px * 2 * HALF / LENGTH)
     a = ((np.arange(w) + .5) / w * 2 * HALF - HALF)[None]
     s = np.broadcast_to(np.clip((np.arange(px) + .5) / px * LENGTH, .0005, END), (w, px)).T
     a = np.broadcast_to(a, (px, w))
     out = []
-    for skin in range(3):
-        if skin == 0:
+    for skin in range(4):
+        if skin in (0, 3):
             y = np.clip(a, form.mid(s) - form.high(s), form.mid(s) + form.high(s))
-            x = form.out(y, s)
+            x = form.out(y, s) * (1 if skin == 0 else -1)
         else:
             x = np.clip(a, -form.wide(s), form.wide(s))
             y = form.height(x, s, -1 if skin == 1 else 1)
-        c, r = _paint(form, x, y, s)
-        if skin:                                                         # over the back and the belly the pattern runs on from side to side, and is not a mirror image
-            left = np.flatnonzero(a[0] < 0)
-            c2, r2 = _paint(form, x[:, left], y[:, left], s[:, left], True)
-            far = np.abs(x[:, left]) / form.wide(s[:, left]) + .10 * fbm(np.stack([x[:, left], y[:, left], s[:, left]], -1) * 40, 2, 77)
-            w = step(.40, .30, far)                                      # by the seam with the flank (.55 of the width) it is the flank's own again
-            c[:, left], r[:, left] = _mix(c[:, left], c2, w), r[:, left] * (1 - w) + r2 * w
-        out.append((c, r))
+        out.append(_paint(form, x, y, s))
     return np.stack([o[0] for o in out]).astype(np.float32), np.stack([o[1] for o in out]).astype(np.float32)
 
 

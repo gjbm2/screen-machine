@@ -43,10 +43,14 @@ ROWS, ROUND = 300, 22                            # the mesh: slices along, and p
 GRAIN = 110.0                                    # tiles of the hide's grain along the body
 
 
+HALVES = (S.HALF, .062, .062, S.HALF)            # how far each band reaches either way across: the flanks, and the belly and the back, which are narrow
+
+
 def bands(px: int):
-    """(a map's texels across, the gutter, a band's height) on a sheet px square."""
-    w, g = int(px * 2 * S.HALF / S.LENGTH), max(px // 128, 8)
-    return w, g, w + 2 * g
+    """(the gutter, each band's first texel down the sheet, its texels across without the gutters) on a sheet px square."""
+    g = max(px // 128, 8)
+    w = [2 * int(px * h / S.LENGTH) for h in HALVES]
+    return g, np.r_[0, np.cumsum([q + 2 * g for q in w])], w
 
 
 def numbers() -> dict:
@@ -54,32 +58,39 @@ def numbers() -> dict:
     k, px = S.SCULL, SHEET
     base = S.fin_base(1)
     return {"BT_GR_A0": S.AMP[0], "BT_GR_A1": S.AMP[1], "BT_GR_A2": S.AMP[2], "BT_GR_PIVOT": S.PIVOT, "BT_GR_BEND": S.BEND, "BT_GR_WAVE": S.WAVE,
-            "BT_GR_GRAIN": [GRAIN, GRAIN], "BT_GR_SHEET": (px - 2 * bands(px)[1]) / px,
+            "BT_GR_GRAIN": [GRAIN, GRAIN], "BT_GR_SHEET": (px - 2 * bands(px)[0]) / px,
             "BT_GR_HINGE": [S.HINGE[1], S.HINGE[0] - S.PIVOT], "BT_GR_GAPE": S.GAPE,
             "BT_GR_BASE": [float(v) for v in base], "BT_GR_HOVER": list(k["hover"]), "BT_GR_FOLD": list(k["fold"]),
             "BT_GR_SWING": k["swing"], "BT_GR_LAG": k["lag"], "BT_GR_FEATHER": k["feather"], "BT_GR_FLUTTER": k["flutter"], "BT_GR_PLANE": k["plane"],
             "BT_GR_BREATH": S.BREATH, "BT_GR_AJAR": S.AJAR, "BT_GR_FLARE": S.FLARE, "BT_GR_COVER": S.COVER[0], "BT_GR_COVERK": S.COVER[1], "BT_GR_COVERY": S.COVER[2],
+            "BT_GR_SWAY": list(S.RIPPLE), "BT_GR_BELLY": list(S.BELLY_WAY),
             "BT_GR_PALE": [float(v) for v in K.PALE]}
 
 
 def sheet_uv(flat, skin, px):
-    w, g, band = bands(px)
+    g, first, w = bands(px)
+    k = np.maximum(skin, 0).astype(int)
+    half = np.array(HALVES)[k]
     u = (g + np.clip(flat[:, 1] / S.LENGTH, 0, 1) * (px - 2 * g)) / px
-    v = (np.maximum(skin, 0) * band + g + np.clip((flat[:, 0] + S.HALF) / (2 * S.HALF), 0, 1) * w) / px
+    if (np.abs(flat[skin >= 0, 0]) > half[skin >= 0]).any():
+        raise SystemExit("the skin reaches past its band of the sheet: bigtank_export_grouper.HALVES")
+    v = (first[k] + g + np.clip((flat[:, 0] + half) / (2 * half), 0, 1) * np.array(w)[k]) / px
     return np.stack([u, v], -1)
 
 
 def sheet(maps, px):
-    """Three maps (each along down, across right) on one square sheet: turned to lie along it, their edges carried on into the gutters."""
-    w, g, band = bands(px)
-    if 3 * band > px:
-        raise SystemExit(f"three bands of {band} texels do not fit a sheet of {px}: bigtank_grouper.HALF is too wide")
+    """Four maps (each along down, across right) on one square sheet: turned to lie along it, their edges carried on into the gutters."""
+    g, first, w = bands(px)
+    if first[-1] > px:
+        raise SystemExit(f"bands of {first[-1]} texels do not fit a sheet of {px}: HALVES are too wide")
 
-    def fit(a):
+    def fit(a, h, w):
+        mid, r = a.shape[1] / 2, h / S.HALF * a.shape[1] / 2              # the part of the map that the band shows
+        a = a[:, int(round(mid - r)):int(round(mid + r))]
         one = lambda c: np.asarray(Image.fromarray(np.ascontiguousarray(c.T, np.float32), "F").resize((px - 2 * g, w), Image.Resampling.LANCZOS))     # noqa: E731
         a = one(a) if a.ndim == 2 else np.stack([one(a[..., i]) for i in range(a.shape[2])], -1)
         return np.pad(a, ((g, g), (g, g)) + ((0, 0),) * (a.ndim - 2), "edge")
-    out = np.concatenate([fit(m) for m in maps])
+    out = np.concatenate([fit(m, h, q) for m, h, q in zip(maps, HALVES, w)])
     return np.pad(out, ((0, px - len(out)), (0, 0)) + ((0, 0),) * (out.ndim - 2), "edge")
 
 
@@ -106,6 +117,13 @@ def outward(s):
     return F
 
 
+def fins_of(s):
+    """UV2, for the movement: x how far along a side fin, or how much of the soft fins' ripple a point takes; y 1 the right side fin, -1 the left,
+    .25 the back and anal fins, .5 and -.5 the right and left belly fin, else 0."""
+    side = np.select([s["part"] == 1, s["part"] == 2], [1.0, -1.0], 0.0)
+    return np.stack([np.where(side != 0, s["fu"], s["soft"]), side + np.select([s["sway"] == 2, s["sway"] != 0], [.25, .5 * s["sway"]], 0.0)], -1)
+
+
 def mesh():
     from aquarium.tools.bigtank_export import OUT, glb, smooth
     s = S.shape(ROWS, ROUND)
@@ -119,8 +137,8 @@ def mesh():
     uv[eye] = s["flat"][eye]
     if np.abs(uv[eye]).max() > 1.001:
         raise SystemExit("an eyeball's points are not in its own place")
-    what = np.stack([plain + eye.astype(float), (skin == 0).astype(float)], -1)
-    fins = np.stack([np.where(side != 0, s["fu"], 0.0), side], -1)
+    what = np.stack([plain + eye.astype(float), ((skin == 0) | (skin == 3)).astype(float)], -1)
+    fins = fins_of(s)
     colour = np.concatenate([np.where(plain[:, None], np.sqrt(s["colours"]), 1.0), np.clip(s["jaw"], 0, 1)[:, None]], 1)
     n = smooth(P, F)
     fn = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])

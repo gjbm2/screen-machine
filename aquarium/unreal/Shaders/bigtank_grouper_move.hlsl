@@ -3,8 +3,8 @@
 // carried from the frame it has in the mesh to the frame it has now (bigtank_grouper.fin_frame: sculling, feathering, swept back as a plane);
 // then the body's middle line bends as the sharks' does (bigtank_shark_move.hlsl), every slice turning with the line.
 // Inputs: LP (cm, the mesh's own place: 100 cm from snout to tail tip, the origin where the animal turns), Nl (its normal, in the world),
-// Kind (UV1: x 0 skin, 1 a plain part, 2 an eyeball; y 1 where the sheet's map runs up the flank), Fin (UV2: x how far along a side fin from
-// root to tip, y 1 the right fin, -1 the left, 0 not a side fin), Jaw (the colour's alpha: how much of the jaw's swing the point takes),
+// Kind (UV1: x 0 skin, 1 a plain part, 2 an eyeball; y 1 where the sheet's map runs up the flank), Fin (UV2: y 1 the right side fin, -1 the
+// left, x how far along it from root to tip; y .25 the back and anal fins, +-.5 a belly fin, x how much of their slow ripple it takes), Jaw (the colour's alpha: how much of the jaw's swing the point takes),
 // Ex Ey Ez (the instance's axes in the world, as long as its scale);
 // Phase (tail beats, turns), Amp (the tail's strength: the side fins are swept back by as much), Bend (the record's: 1 = @BT_GR_BEND@ rad between
 // snout and tail tip, to the right), Pect (the fins' sculling beat, turns), Yawn (0..1: up to @BT_GR_BREATH@ a breath, above it the yawn), K (the left fin's rowing, the right's, both fins'
@@ -68,7 +68,7 @@ if (Yawn > 0.0 && Kind.x < 0.5) {
 	p.x = p.x * (1.0 + 0.10 * swell) + lift;
 }
 // a side fin
-if (abs(Fin.y) > 0.5) {
+if (abs(Fin.y) > 0.75) {
 	float side = Fin.y > 0.0 ? 1.0 : -1.0;
 	float3 base = float3(@BT_GR_BASE@);
 	base.x *= side;
@@ -81,6 +81,15 @@ if (abs(Fin.y) > 0.5) {
 	bx = e * e0.x + c * c0.x + n * n0.x;
 	by = e * e0.y + c * c0.y + n * n0.y;
 	bz = e * e0.z + c * c0.z + n * n0.z;
+}
+else if (abs(Fin.y) > 0.1) {                                               // the soft fins' ripple: a small slow wave running back through them
+	float3 sway = float3(@BT_GR_SWAY@);
+	float2 belly = float2(@BT_GR_BELLY@);
+	float3 way = abs(Fin.y) < 0.4 ? float3(1.0, 0.0, 0.0) : float3(Fin.y > 0.0 ? belly.x : -belly.x, belly.y, 0.0);
+	float turn = 6.2831853 * (Pect - sway.y * p.z), big = sway.x * (1.0 - (1.0 - sway.z) * saturate(Amp)) * Fin.x;
+	float steep = -6.2831853 * sway.y * big * cos(turn);
+	p = p + way * (big * sin(turn));
+	nb.z -= steep * dot(nb, way);
 }
 nb = bx * nb.x + by * nb.y + bz * nb.z;
 nb.x *= sw.x;

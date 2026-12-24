@@ -66,6 +66,11 @@ PELVIC = {"base": (.350, -.90, .45), "long": .110, "root": .018, "fan": .44, "ou
 RIDGE = .0004                                 # how high a fin's rays stand from its membrane, body lengths (1.4 mm on this fish)
 # (held 65 degrees out the strokes go fore and aft and turn it on the spot; at 40 degrees, as first drawn, they mostly pushed it sideways)
 SCULL = {"hover": (1.14, -.17), "fold": (.55, -.12), "swing": .85, "lag": .10, "feather": .78, "flutter": .12, "plane": .80}
+# The soft parts of its other fins (the back fin behind its spines, the anal fin, the belly fins) are never quite still: a small slow wave runs back
+# through them, out at the edge and nought at the root, once to each beat of the side fins; less when it travels. It is only seen: it is far too
+# small to push, and the water knows nothing of it. (half the sway at the edge, waves to a body length, how much of it is left when travelling)
+RIPPLE = (.011, 5.0, .4)
+BELLY_WAY = (.45, .89)                        # the belly fins sway this way: outward and up
 
 
 class Form:
@@ -212,6 +217,11 @@ def pose(m, phase=0.0, amp=0.0, bend=0.0, pect=0.0, rows=(0.0, 0.0), heave=0.0, 
         q = P[on] - base
         e, c, n = fin_frame(side, m["fu"][on], pect, row, heave, fold)
         P[on] = base + (q @ e0)[:, None] * e + (q @ c0)[:, None] * c + (q @ n0)[:, None] * n
+    side = m["sway"]                                                    # 2 the back and anal fins, 1 and -1 the right and left belly fin, else 0
+    if side.any():
+        w = RIPPLE[0] * (1 - (1 - RIPPLE[2]) * fold) * m["soft"] * np.sin(2 * np.pi * (pect - RIPPLE[1] * P[:, 2]))
+        P[:, 0] += w * np.select([side == 2, side != 0], [1.0, side * BELLY_WAY[0]], 0.0)
+        P[:, 1] += w * np.where(np.abs(side) == 1, BELLY_WAY[1], 0.0)
     return swim(P, phase, amp, bend)
 
 
@@ -333,9 +343,10 @@ def _inside(parts, lips, s):
 
 
 def shape(ns=300, na=22):
-    """{points, faces, colours, flat, skin, hint, part, fu, jaw}: skin 0 the flanks (flat: up, along), 1 the belly and 2 the back (flat: right,
-    along), -1 a plain part with its own colour (the fins, the eyes; a fin's flat is its own place plus one: root to edge, front to back).
+    """{points, faces, colours, flat, skin, hint, part, fu, jaw, soft, sway}: skin 0 the right flank and 3 the left (flat: up, along), 1 the belly
+    and 2 the back (flat: right, along), -1 a plain part with its own colour (the fins, the eyes; a fin's flat is its own place plus one: root to edge, front to back).
     part: 1 the right side fin, 2 the left, 3 an eyeball (its flat: its own place, towards the tail and up, 1 at its rim), 4 the mouth's lining, else 0; fu: on a side fin, how far from its root (0..1); jaw: bigtank_grouper.jaw_weight;
+    soft, sway: how much of the soft fins' ripple a point takes (0..1) and which fin it is on (pose);
     hint: on a plain part, which way its face looks."""
     from aquarium.tools.bigtank_grouper_skin import fin_colour
     form, parts = Form(), []
@@ -361,19 +372,19 @@ def shape(ns=300, na=22):
         rest = form.mid(s) + form.high(s) * np.sign(np.sin(a)) * np.abs(np.sin(a)) ** (2 / n)
         jaw = jaw_weight(rest, s * np.ones_like(a), 1.0 if lip < 0 or skin == 1 else 0.0)
         p = np.stack([x, y, z - PIVOT], -1)
-        parts.append(dict(p=p, f=_grid(ns, count, True), flat=flat, skin=skin, jaw=jaw))
+        parts.append(dict(p=p, f=_grid(ns, count, True), flat=flat, skin=3 if name.startswith("left") else skin, jaw=jaw))
         if lip:
             edge = 0 if name in ("right up", "left low") else -1
             lips[name] = p[:, edge], jaw[:, edge]
     _inside(parts, lips, s[:, 0])
 
-    def sheet(at, normal, thick, name, u, v, part=0, rays=1):
+    def sheet(at, normal, thick, name, u, v, part=0, rays=1, sway=0, soft=0.0):
         """Both faces of a thin fin (bigtank_shark._sheet, with the grouper's own marks on each point). Its rays stand as low ridges of the
         membrane, one to four points of the grid; `rays`: which way they are counted (1: along the grid's second direction, 0: its first)."""
         ridge = RIDGE * np.sin(2 * np.pi * thick.shape[rays] / 4 * v) * np.clip(u * 4, 0, 1) * np.ones(thick.shape)      # v runs across the rays, u out along them
         for side in (1, -1):
             parts.append(dict(p=at + (side * thick + ridge)[..., None] * normal, f=_grid(*thick.shape, side < 0), flat=np.stack([u + 1, v + 1], -1) * np.ones(thick.shape + (1,)),
-                              skin=-1, c=fin_colour(name, u, v, side), part=part, fu=u * np.ones(thick.shape), away=side * normal * np.ones(at.shape)))
+                              skin=-1, c=fin_colour(name, u, v, side), part=part, fu=u * np.ones(thick.shape), sway=sway, soft=soft * np.ones(thick.shape), away=side * normal * np.ones(at.shape)))
 
     v = np.linspace(0, 1, 14)[None]
     for name, (way, root, edge, tall) in MEDIAN.items():
@@ -388,7 +399,8 @@ def shape(ns=300, na=22):
         e = np.stack([es, line(np.minimum(es, END)) * .93 + way * eh], -1)[:, None]
         m = r + (e - r) * v[..., None]
         thick = np.maximum((.0042 * (1 - .75 * v) + .0070 * step(.45, 0, v)) * np.sin(np.pi * np.clip(t, .03, .97))[:, None] ** .5, 2.5e-4)
-        sheet(np.stack([0 * m[..., 0], m[..., 1], m[..., 0] - PIVOT], -1), np.array([1.0, 0, 0]), thick, name, v * np.ones_like(m[..., 0]), t[:, None] * np.ones_like(v), rays=0)
+        sheet(np.stack([0 * m[..., 0], m[..., 1], m[..., 0] - PIVOT], -1), np.array([1.0, 0, 0]), thick, name, v * np.ones_like(m[..., 0]), t[:, None] * np.ones_like(v), rays=0,
+              sway=2, soft=v ** 1.4 * (step(.50, .72, t) if name == "dorsal" else step(.0, .30, t))[:, None])
     # the tail: a rounded paddle from the stalk, thick and fleshy at its root
     at, half, back, tall = TAIL
     t = np.linspace(0, 1, 44)[:, None]
@@ -419,9 +431,9 @@ def shape(ns=300, na=22):
         c0 = np.cross(e0, [0, 1.0, 0])
         c0 = c0 / np.linalg.norm(c0) * side
         n0 = np.cross(e0, c0)
-        sheet(b + le[..., None] * e0 + lc[..., None] * c0, n0, np.maximum((.0032 * (1 - .8 * u) + .0070 * step(.38, 0, u) ** 1.4) * (1 - .75 * np.abs(1 - 2 * vv) ** 4), 3e-4), "pelvic", u, vv)
+        sheet(b + le[..., None] * e0 + lc[..., None] * c0, n0, np.maximum((.0032 * (1 - .8 * u) + .0070 * step(.38, 0, u) ** 1.4) * (1 - .75 * np.abs(1 - 2 * vv) ** 4), 3e-4), "pelvic", u, vv, sway=side, soft=u ** 1.4)
     _eyes(parts, form)
-    keys = ("points", "faces", "colours", "flat", "skin", "hint", "part", "fu", "jaw")
+    keys = ("points", "faces", "colours", "flat", "skin", "hint", "part", "fu", "jaw", "soft", "sway")
     out, count = {q: [] for q in keys}, 0
     for d in parts:
         p = d["p"].reshape(-1, 3)
@@ -434,6 +446,8 @@ def shape(ns=300, na=22):
         out["hint"].append(np.zeros((k, 3)) if "away" not in d else d["away"].reshape(-1, 3))
         out["part"].append(np.full(k, d.get("part", 0)))
         out["fu"].append(np.zeros(k) if "fu" not in d else d["fu"].reshape(-1))
+        out["soft"].append(np.zeros(k) if "soft" not in d else d["soft"].reshape(-1))
+        out["sway"].append(np.full(k, float(d.get("sway", 0))))
         out["jaw"].append(np.zeros(k) if "jaw" not in d else d["jaw"].reshape(-1))
         count += k
     out = {q: np.concatenate(v) for q, v in out.items()}
@@ -484,7 +498,7 @@ def coarse(n=700):
 
 class GrouperSkin:
     """What bigtank_film.picture draws a grouper from (bigtank_film.Skin says what each part means)."""
-    half, length, across = HALF, LENGTH, np.array([1, 0, 0])
+    half, length, across = HALF, LENGTH, np.array([1, 0, 0, 1])
 
     def __init__(self, px=2048):
         from aquarium.tools import bigtank_grouper_skin as skin
