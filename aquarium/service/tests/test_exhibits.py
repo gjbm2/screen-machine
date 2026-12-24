@@ -21,14 +21,32 @@ def test_the_repo_s_own_records():
 
 
 def test_a_new_scene_is_a_file(tmp_path):
-    (tmp_path / "pond.yaml").write_text("map: /Game/Aquarium/Pond\nlabel: the pond\nevents: [frog, heron]\nfiles: [pond.json]\nscale: 2\neye_back: 1.5\neye_drop: 0.1\n")
+    (tmp_path / "pond.yaml").write_text("map: /Game/Aquarium/Pond\nlabel: the pond\nevents: [frog, heron]\nfiles: [pond.json]\nscale: 2\neye_back: 1.5\neye_drop: 0.1\neye_strength: 0.0\n")
     (tmp_path / "reef.yaml").write_text("map: /Game/Aquarium/Reef\nscale: aquarium.service.views:SCALE\nevents: aquarium.service.world:EVENTS\n")
     found, left_out = config.load_exhibits(tmp_path)
     assert left_out == {} and list(found) == ["reef", "pond"]
     pond = found["pond"]
-    assert pond == config.Exhibit("pond", "/Game/Aquarium/Pond", "the pond", events=("frog", "heron"), files=("pond.json",), scale=2.0, eye_back=1.5, eye_drop=0.1)
+    assert pond == config.Exhibit("pond", "/Game/Aquarium/Pond", "the pond", events=("frog", "heron"), files=("pond.json",), scale=2.0, eye_back=1.5, eye_drop=0.1, eye_strength=0.0)
     assert pond.world == config._REEF.world and pond.day is None
     assert found["reef"].scale == views.SCALE and found["reef"].events == EVENTS
+
+
+def test_a_scene_may_be_seen_from_in_front_of_each_screen(monkeypatch):
+    """eye_strength 0: each window's eye is square to its own middle; a scene that says nothing keeps the service's own setting."""
+    from aquarium.service import __main__ as M, panes
+    asked = []
+    monkeypatch.setattr(M.views, "windows", lambda **k: asked.append(k["strength"]) or {})
+    svc = M.Service(config.parse(["--port", "1", "--link-port", "1", "--engine", "fake", "--eye-strength", "0.7"]))
+    svc.exhibit = config.Exhibit("pond", "/Game/Aquarium/Pond", eye_strength=0.0)
+    svc._windows()
+    svc.exhibit = config._REEF
+    svc._windows()
+    assert asked[-2:] == [0.0, 0.7]
+    monkeypatch.undo()
+    monkeypatch.setitem(config.EXHIBITS, "pond", config.Exhibit("pond", "/Game/Aquarium/Pond", scale=1.0, eye_back=1.5, eye_drop=0.065, eye_strength=0.0))
+    for p in panes.panes("pond").values():
+        off = p["eye"] - p["mid"]
+        assert abs(off @ (p["lr"] - p["ll"])) < 1e-6 and abs((off @ off) ** 0.5 - (1.5 ** 2 + 0.065 ** 2) ** 0.5) < 1e-6
 
 
 def test_a_bad_file_is_left_out_and_the_rest_stand(tmp_path, caplog):

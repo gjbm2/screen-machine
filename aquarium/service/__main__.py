@@ -316,7 +316,8 @@ class Service:
 
     def _windows(self) -> dict[str, dict]:
         e = self.exhibit
-        return views.windows(strength=self.opts.eye_strength, scale=e.scale, eye_back=e.eye_back, eye_drop=e.eye_drop)
+        strength = self.opts.eye_strength if e.eye_strength is None else e.eye_strength
+        return views.windows(strength=strength, scale=e.scale, eye_back=e.eye_back, eye_drop=e.eye_drop)
 
     # -- which scene
 

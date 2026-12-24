@@ -39,6 +39,7 @@ class Exhibit:
     scale: float = 1.0                              # room metres to world metres
     eye_back: float | None = None                   # room metres from the glass, and below the pane's middle; None: views.py's own
     eye_drop: float | None = None
+    eye_strength: float | None = None               # 0: each screen seen by somebody in front of it; 1: all from the room's one eye; None: --eye-strength
 
 
 DEFAULT = "reef"

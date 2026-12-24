@@ -32,9 +32,14 @@ def _numbers(exhibit, scale, eye_back, eye_drop):
 
 
 def panes(exhibit: str | None = None, *, scale: float | None = None, eye_back: float | None = None, eye_drop: float | None = None,
-          strength: float = 0.5, dep: smconfig.Deployment | None = None) -> dict[str, dict]:
-    """Every live screen -> its window. `strength` is the service's --eye-strength (0.5 unless the deployment's flags say otherwise)."""
+          strength: float | None = None, dep: smconfig.Deployment | None = None) -> dict[str, dict]:
+    """Every live screen -> its window. `strength`: the scene's own eye_strength, else 0.5, the service's --eye-strength (unless the
+    deployment's flags say otherwise)."""
     scale, eye_back, eye_drop = _numbers(exhibit, scale, eye_back, eye_drop)
+    if strength is None:
+        from . import config
+        own = config.EXHIBITS[exhibit].eye_strength if exhibit is not None else None
+        strength = 0.5 if own is None else own
     out = {}
     for s, w in views.windows(dep, strength, scale, eye_back, eye_drop).items():
         p = {k: np.array(v, float) for k, v in w.items()}
