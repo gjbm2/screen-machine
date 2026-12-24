@@ -280,6 +280,7 @@
     "pull": 2.0
    },
    "loose_m": 6.0,
+   "left_out": 6.0,
    "rise_m": 2.0,
    "drawn_swing": 1.4
   },
@@ -350,6 +351,8 @@
    "level": [0.2, 2.2],
    "tau_s": 25,
    "loose_m": 3.5,
+   "left_out": 6.0,
+   "clear": 4.0,
    "rise_m": 1.5
   }
  ]

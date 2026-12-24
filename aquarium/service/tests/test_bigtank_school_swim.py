@@ -1,6 +1,7 @@
 """The big tank's trevally on the swimming core (aquarium/tools/bigtank_jack_swim.py; aquarium/service/world/bigtank_school.Bodies): a fish
 moves only by what its body does to the water."""
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -12,6 +13,7 @@ from aquarium.service.world import bigtank as B
 from aquarium.tools import bigtank_jack as J
 from aquarium.tools import bigtank_jack_swim as JS
 
+SCENE = Path(os.environ.get("BIGTANK_SCENE") or B.SCENE)                 # a new scene is tested before it goes live (test_bigtank.py)
 SCHOOL_ROW = Path(__file__).with_name("bigtank_school_row.json")
 
 
@@ -39,9 +41,10 @@ def test_a_startled_trevally_beats_faster_and_a_bent_one_turns():
 
 def test_the_school_on_its_own_bodies_holds_together(tmp_path):
     """Two minutes with every trevally moving only by its body: all in the water, all swimming, still a school, and the walls hardly felt."""
-    scene = json.loads(B.SCENE.read_text())
+    scene = json.loads(SCENE.read_text())
     if not any(s["make"] == "school" for s in scene["species"]):
         scene["species"].append(json.loads(SCHOOL_ROW.read_text()))
+    scene["tank"]["propel"] = ""                                 # (the switch is given below, whatever the scene file has on)
     path = tmp_path / "big-tank.json"
     path.write_text(json.dumps(scene))
     w = B.World(None, 5, None, scene=path, propel="school")
@@ -64,7 +67,7 @@ def test_the_school_on_its_own_bodies_holds_together(tmp_path):
 
 def _scene(tmp_path, propel="", rows=()):
     """Today's tank with the school's own test row in place of the scene's schools, and any further rows."""
-    scene = json.loads(B.SCENE.read_text())
+    scene = json.loads(SCENE.read_text())
     scene["species"] = [s for s in scene["species"] if s["make"] != "school"] + (list(rows) or [json.loads(SCHOOL_ROW.read_text())])
     scene["tank"]["propel"] = propel
     path = tmp_path / "big-tank.json"

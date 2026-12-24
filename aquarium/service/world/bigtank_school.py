@@ -40,6 +40,7 @@ LONG = 1.5               # how much further off a neighbour ahead or behind is k
 FLICK = 0.7              # a touch of skins nearer than this many seconds off gets a flick (`_ahead`): it turns faster than it otherwise would
 EDGE = 1.5                                                               # seconds: a way that ends at the glass sooner than this counts against itself
 WATER = .3                                                               # metres of water a fish leaves between itself and a rock
+START = .5                                                               # metres a fish is put from a big animal's outline when a tank begins
 SEES = 4.0                                                               # seconds ahead it looks for one
 ROUGH = 12                 # every so many of an outline's points make the rough one a fish looks at first (`_berth`)
 BRUTE = 96                 # a school up to this many looks through all its fish for its neighbours; a bigger one by cubes of water (`_flock`)
@@ -524,7 +525,7 @@ def _wish(p, f, keep, apart, align, among, far, seen, known, avoid, alarm, level
     fish holds to the way it is going when it is pulled two ways at once (a shark on one side, a wall on the other): without it the wish turns
     right round from one look to the next, and fish that dither run into each other."""
     (cx, cz, ra, rb, sense, w_round, w_align, w_together, w_apart, w_stray, w_level, loose, turn, x0, x1, z0, z1, y0, y1, rise, burst, pull,
-     l_lo, l_hi, r_lo, r_hi, tau) = K
+     l_lo, l_hi, r_lo, r_hi, tau, left_out) = K
     n = p.shape[0]
     mx = my = mz = 0.0
     for i in range(n):
@@ -548,14 +549,18 @@ def _wish(p, f, keep, apart, align, among, far, seen, known, avoid, alarm, level
             fx, fy, fz = mx - x, my - y, mz - z
         fn = max(math.sqrt(fx * fx + fy * fy + fz * fz), loose if known[i] > 0 else 1e-6)
         fx, fy, fz = fx / fn + among[i, 0], fy / fn + among[i, 1], fz / fn + among[i, 2]
+        # left out (a big animal drove it off, or it fell behind): with fewer than three of its kind in reach it wants back, `left_out` times as much
+        # again when there is none, and hurries; its own round of the tank comes second until it is among them
+        lone = max(1 - known[i] / 3, 0.0) if left_out > 0 else 0.0
+        back = w_together * (1 + left_out * lone)
         # its kind's way round the tank, on the round it likes just now
         a, b = ra * wide[i], rb * wide[i]
         q = math.atan2((z - cz) / b, (x - cx) / a) + sense * .45
         tx, tz = cx + a * math.cos(q) - x, cz + b * math.sin(q) - z
         tn = max(math.sqrt(tx * tx + tz * tz), 1e-9)
-        w[0] = w_round * tx / tn + w_align * align[i, 0] + w_together * fx + w_stray * stray[i, 0] * f[i, 2]
-        w[1] = w_align * align[i, 1] + w_together * fy + min(max(w_level * (level[i] - y), -.5), .5) + .3 * w_stray * stray[i, 1]
-        w[2] = w_round * tz / tn + w_align * align[i, 2] + w_together * fz - w_stray * stray[i, 0] * f[i, 0]
+        w[0] = w_round * tx / tn + w_align * align[i, 0] + back * fx + w_stray * stray[i, 0] * f[i, 2]
+        w[1] = w_align * align[i, 1] + back * fy + min(max(w_level * (level[i] - y), -.5), .5) + .3 * w_stray * stray[i, 1]
+        w[2] = w_round * tz / tn + w_align * align[i, 2] + back * fz - w_stray * stray[i, 0] * f[i, 0]
         along = 0.0
         if host[i] >= 0:                                                 # a pilot: to its place by the head
             ux, uy, uz = target[i, 0] - x, target[i, 1] - y, target[i, 2] - z
@@ -593,7 +598,8 @@ def _wish(p, f, keep, apart, align, among, far, seen, known, avoid, alarm, level
         depth[i] = min(max(y + rise * w[1] / size, y0), y1)
         # pace: catch up with those ahead, wait for those behind, ease off behind one too near; faster when a big animal is close
         ahead = min(max(fx * f[i, 0] + fy * f[i, 1] + fz * f[i, 2] + .5 * (apart[i, 0] * f[i, 0] + apart[i, 1] * f[i, 1] + apart[i, 2] * f[i, 2]), -1.0), 1.0)
-        speed[i] = cruise[i] * (1 + .3 * ahead) * (1 + (burst - 1) * min(max(alarm[i], 0.0), 1.0))
+        hurried = .3 + max(burst - 1.3, 0.0) * lone if ahead > 0 else .3     # (left alone it goes as fast as it can keep up, or it never catches a school that swims on)
+        speed[i] = cruise[i] * (1 + hurried * ahead) * (1 + (burst - 1) * min(max(alarm[i], 0.0), 1.0))
         if host[i] >= 0:
             behind = min(apart[i, 0] * f[i, 0] + apart[i, 1] * f[i, 1] + apart[i, 2] * f[i, 2], 0.0)      # another fish close ahead: ease off
             speed[i] = min(max(pace[i] + .8 * along + .3 * behind, .5 * cruise[i], cruise[i] * (1 + (burst - 1) * min(alarm[i], 1.0)) * min(alarm[i] * 4, 1.0)),
@@ -847,6 +853,7 @@ class School:
         self.look_out = float(row.get("ahead_s", min(max(5.5 * float(self.len.mean()), 1.0), 3.0))), float(row.get("clear", 2.5))
         self.keep = float(row.get("keep", .6))                           # `_wish`: how much it holds to its way when it is pulled two ways at once
         self.calm, self.steep = float(min(row.get("pitch_calm", .26), row["pitch"])), float(row["pitch"])       # the slope it will take, unhurried and startled
+        self.placed = 0                                                 # whether its fish have been put clear of the big animals (`_place`)
         self.look, self.others = 1, []                                  # which step of THINK it looks on, and the other schools it keeps clear of (`meet`)
         self.fore, self.aft = pivot() * self.len, (1 - pivot()) * self.len       # from its origin to the snout and to the tail's tip
         thick = row.get("body", (.12, .25))                             # its width and its depth as shares of its length (the trevally's: mesh and trace)
@@ -870,7 +877,7 @@ class School:
         self.inset = (wl["x"][0] - ROOM[0], ROOM[1] - wl["x"][1], wl["z"][0] - ROOM[2])
         self._K = np.array([0, 0, 1, 1, row["sense"], ww["round"], ww["align"], ww["together"], ww["apart"], ww["stray"], ww["level"], row["loose_m"],
                             wl["turn_m"], 0, 0, 0, wl["z"][1], self.floor + wl["sand"], self.surface - wl["top"], row["rise_m"],
-                            row["burst"], pl.get("pull", 0.0), *row["level"], *row["ring_scale"], row["tau_s"]], float)
+                            row["burst"], pl.get("pull", 0.0), *row["level"], *row["ring_scale"], row["tau_s"], row.get("left_out", 0.0)], float)
         self._L = np.array([wl["glass"], 0, 0, 0, self.floor + .05, self.surface - .05], float)
         self._walls()
         cx, cz, a, b = self._K[:4]
@@ -1102,6 +1109,8 @@ class School:
         self.t += dt
         self.skin = skin or (lambda j: animals[j].hull()[:, :3])
         self._walls()
+        if self.placed < 1 and animals:
+            self._place(animals)
         if tick % THINK == self.look:
             self.wants(animals, THINK * dt)
             self.looked = self.t
@@ -1112,6 +1121,34 @@ class School:
             advance(self, dt)
         if tick % THINK == (self.look + 1) % THINK:
             self.count()
+
+    def _place(self, animals: list) -> None:
+        """Once, before the first step and so before anybody has seen them: a fish dealt a place within START of a big animal's outline is dealt
+        another, clear of the animals, the rocks, its own kind and the other schools. (A school is placed knowing only where the animals' middles are.)"""
+        self.placed = 1
+        skins = [np.ascontiguousarray(self.skin(j), float) for j in range(len(animals))]
+        body = lambda p, i: p + self.fwd()[i] * (self.fore[i] - np.linspace(0, 1, 5)[:, None] * self.len[i])      # noqa: E731
+        gap = lambda p, i: min(_nearest(q, H, 1)[0] for q in body(p, i) for H in skins)      # noqa: E731
+        k = self._K
+        lo, hi = np.array([k[13], k[17] + .1, k[15]]), np.array([k[14], k[18] - .1, k[16]])
+        mid = self.pos.mean(0)
+        for i in range(self.n):
+            if gap(self.pos[i], i) >= START:
+                continue
+            best, most = self.pos[i].copy(), -1.0
+            for wide in (1.0, 1.0, 1.0, 1.5, 1.5, 2.0, 2.0, 3.0):        # a wider throw each time it finds nothing
+                for p in np.clip(mid + self.rng.normal(0, 1, (8, 3)) * (1.6 * wide, .45, 1.6 * wide), lo, hi):
+                    for box in self.rocks:
+                        if abs(p[0] - .5 * (box[0] + box[1])) < .5 * (box[1] - box[0]) + 1.5 and abs(p[2] - .5 * (box[4] + box[5])) < .5 * (box[5] - box[4]) + 1.5:
+                            p[1] = max(p[1], box[3] + WATER + .15)
+                    kin = np.linalg.norm(self.pos - p, axis=1)
+                    kin[i] = 9.0
+                    room = min(gap(p, i) / START, kin.min() / self.len[i], *(np.linalg.norm(o.pos - p, axis=1).min() / (.5 * (o.len.max() + self.len[i]) + .1) for o, _, _ in self.others), 1.0)
+                    if room > most:
+                        best, most = p.copy(), room
+                if most >= 1.0:
+                    break
+            self.pos[i] = best
 
     # ------------------------------------------------------------------------------------------------ the wire
 

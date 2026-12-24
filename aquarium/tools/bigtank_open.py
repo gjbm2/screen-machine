@@ -73,16 +73,31 @@ def way(x, z, yaw, speed, now, wander, sharpest, clear, sight, keen, x0, x1, bac
 
 
 @njit(cache=True)
-def last(x, z, yaw, speed, w, hard, lag, long, wing, x0, x1, back):
+def last(x, z, yaw, speed, w, hard, lag, long, wing, x0, x1, back, first=0.0, hold=0.0):
     """(left, right): the least water, metres, it would have between itself and the walls it is making for, if it turned as hard as it can to
-    that side from now until it makes for them no more. Below nothing it would touch. `long`: from its middle to its nose; `wing`: across, to
+    that side from now until it makes for them no more. Below nothing it would touch. With `hold`: if it first did what it means to, the turn
+    `first`, for that many seconds, and only then turned away: whether it could still get out of what it is about to do. `long`: from its middle to its nose; `wing`: across, to
     its wing's end."""
-    a = b = 9.0
+    a = b = near = 9.0
+    t = 0.0
+    while t < hold:
+        w = _answer(w, first, .35, lag)
+        yaw += w * .35
+        sn, cs = np.sin(yaw), np.cos(yaw)
+        x, z, t = x + sn * speed * .35, z - cs * speed * .35, t + .35
+        if cs < 0:
+            near = min(near, -z - .1 + cs * long - abs(sn) * wing)
+        else:
+            near = min(near, z - back - cs * long - abs(sn) * wing)
+        if sn > 0:
+            near = min(near, x1 - x - sn * long - abs(cs) * wing)
+        else:
+            near = min(near, x - x0 + sn * long - abs(cs) * wing)
     lean = yaw + .5 * w * lag                                        # (where the turn it is in will have brought it)
     front, rear = min(np.cos(yaw), np.cos(lean)) < .1, max(np.cos(yaw), np.cos(lean)) > -.1
     right, left = max(np.sin(yaw), np.sin(lean)) > -.1, min(np.sin(yaw), np.sin(lean)) < .1
     for side in (-1, 1):
-        px, pz, h, t, r, least = x, z, yaw, 0.0, w, 9.0
+        px, pz, h, t, r, least = x, z, yaw, 0.0, w, near
         f, e, g, l = front, rear, right, left
         while t < 14.0 and (f or e or g or l):
             r = _answer(r, side * hard, .35, lag)
