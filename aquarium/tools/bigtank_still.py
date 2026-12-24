@@ -3,6 +3,13 @@
     aquarium/tools/bigtank_cpu.sh python -m aquarium.tools.bigtank_export                          # beforehand: needs neither lock nor card
     flock /tmp/aquarium-unreal.lock nice -n 10 ~/.venvs/sm-aquarium/bin/python -m aquarium.tools.bigtank_still --steps bring      # then materials, then level,still
     ... bigtank_still --steps level,still --screen north-screen --name bigtank_north               # after a change of the pose or the light alone
+    ... bigtank_still --steps bring --only turtle                                                  # one animal's import: manta sandtiger blacktip turtle
+    ... bigtank_still --steps materials --only sandtiger                                           # one material
+    ... bigtank_still --steps level,still --pose sandtiger_side --name bigtank_sandtiger_side      # one still a hold
+    ... bigtank_still --steps level,still --pose turtle_beat --show --name bigtank_turtle_kept     # what the import kept of the mesh, as colours
+
+Poses: the manta's sweep belly (with --screen belly) raised curled; sandtiger_side sandtiger_turn blacktip_side blacktip_turn; turtle_beat turtle_turn
+turtle_along; several joined by + stand in one picture. The round's ordered list of holds: aquarium/handover/big-tank-unreal.md.
 
 It never starts or stops the session. Only the big tank's own files are copied into the project, so nobody else's unfinished shaders go with them, and the
 level that was open before is opened again at the end, whatever happens.
@@ -23,9 +30,11 @@ LOAD = "import importlib, aq_bigtank\nimportlib.reload(aq_bigtank)\n"
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--steps", default="bring,materials,level,still")
-    ap.add_argument("--only", default="", help="materials: which (manta sand rock water surface lamp)")
+    ap.add_argument("--only", default="", help="bring: which animals (manta sandtiger blacktip turtle); materials: which (manta sand rock water surface lamp "
+                                               "sandtiger blacktip turtle show). Nothing: all")
     ap.add_argument("--screen", default="south-screen", help="whose camera: a TV, or `belly` (straight ahead of the eye)")
-    ap.add_argument("--pose", default="sweep", help="sweep, belly or raised (bigtank_export.spec)")
+    ap.add_argument("--pose", default="sweep", help="see above; + joins several")
+    ap.add_argument("--show", action="store_true", help="level: the animals wear M_BigTankShow (build it first: --steps materials --only show)")
     ap.add_argument("--name", default="bigtank_first")
     ap.add_argument("--size", default="1920x1080")
     ap.add_argument("--percent", type=float, default=60)
@@ -42,7 +51,7 @@ def main() -> None:
     steps, (w, h) = a.steps.split(","), (int(x) for x in a.size.split("x"))
     only = [x for x in a.only.split(",") if x]
     try:
-        for s, call in (("bring", "bring()"), ("materials", f"materials({only!r})"), ("level", f"level({a.screen!r}, {a.pose!r})")):
+        for s, call in (("bring", f"bring({only!r})"), ("materials", f"materials({only!r})"), ("level", f"level({a.screen!r}, {a.pose!r}, {a.show!r})")):
             if s in steps:
                 print(s, flush=True)
                 if not us.session(LOAD + f"aq_bigtank.{call}"):

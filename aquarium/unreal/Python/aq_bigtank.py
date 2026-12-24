@@ -1,11 +1,13 @@
-"""The big tank in Unreal: its own materials (M_BigTank...), its own water and lamps, its own level /Game/Aquarium/BigTank, one manta, and a still.
+"""The big tank in Unreal: its own materials (M_BigTank...), its own water and lamps, its own level /Game/Aquarium/BigTank, its animals, and a still.
 
 Nothing here runs unless it is called, and nothing here touches the reef: not its level, its materials, its LOOK or MPC_Aquarium. Everything it needs is
-in <workspace>/assets/big-tank/bigtank.json (aquarium/tools/bigtank_export.py). From WSL, with the session up: aquarium/tools/bigtank_still.py.
+in <workspace>/assets/big-tank/: bigtank.json (aquarium/tools/bigtank_export.py: the set and the manta), bigtank_sharks.json (bigtank_export_shark.py),
+bigtank_turtle.json (bigtank_export_turtle.py). From WSL, with the session up: aquarium/tools/bigtank_still.py.
 
-  bring()              import the meshes and textures that have changed
-  materials(only)      M_BigTankManta M_BigTankSand M_BigTankRock M_BigTankWater M_BigTankSurface L_BigTankLamp
-  level(screen)        the level, with the camera of that TV
+  bring(only)          import the meshes and textures that have changed: manta (the set with it) sandtiger blacktip turtle
+  materials(only)      manta sand rock water surface lamp sandtiger blacktip turtle show
+                       (M_BigTankManta ... L_BigTankLamp, M_BigTankSandtiger, M_BigTankBlacktip, M_BigTankTurtle with MI_BigTankTurtleK, M_BigTankShow)
+  level(screen, pose)  the level, with the camera of that TV and the animals of that pose
   still(out, w, h)     Movie Render Queue, one picture; writes done.txt like aq_render
   leave()              back to the level that was open before, and the textures out of memory
 """
@@ -37,17 +39,68 @@ def spec():
         return json.load(f)
 
 
-def bring():
-    sp = spec()
-    aq_import.run({"textures": sp["textures"], "meshes": sp["meshes"]})
+def other(name):
+    """One of the other animals' own spec files, or None before its export has run."""
+    p = os.path.join(WORK, "..", "assets", "big-tank", name)
+    if not os.path.exists(p):
+        return None
+    with open(p) as f:
+        return json.load(f)
+
+
+def sharks():
+    return other("bigtank_sharks.json")
+
+
+def turtle_spec():
+    return other("bigtank_turtle.json")
+
+
+def with_numbers(sp, more):
+    """The spec with another animal's shader numbers beside the tank's own, for code()."""
+    return {**sp, "numbers": {**sp["numbers"], **more["numbers"]}}
+
+
+def kept(label, name, sets):
+    """After an import: whole-precision coordinates, and what the mesh kept. `sets`: how many coordinate sets its shader reads."""
     ed = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
-    sm = eal.load_asset(MESH + "SM_BigTankManta")
+    sm = eal.load_asset(MESH + name) if eal.does_asset_exist(MESH + name) else None
+    if sm is None:
+        log("FAILED big tank:", label, "has no mesh", MESH + name)
+        return False
     how = ed.get_lod_build_settings(sm, 0)
     if not how.get_editor_property("use_full_precision_u_vs"):               # 16-bit coordinates are two texels coarse on a 4096 sheet
         setp(how, use_full_precision_u_vs=True)
         ed.set_lod_build_settings(sm, 0, how)
         save(sm)
-    log("big tank: manta has", sm.get_num_triangles(0), "triangles,", sm.get_num_nanite_triangles(), "in Nanite,", ed.get_num_uv_channels(sm, 0), "coordinate sets")
+    have, colours = ed.get_num_uv_channels(sm, 0), unreal.EditorStaticMeshLibrary.has_vertex_colors(sm)
+    log("big tank:", label, "has", sm.get_num_triangles(0), "triangles,", sm.get_num_nanite_triangles(), "in Nanite,", have, "coordinate sets, vertex colours", colours)
+    if have < sets or not colours:
+        # the move shader reads them: without them nothing moves. The colour's alpha cannot be read from here: `--pose <one> --show` pictures it
+        log("FAILED big tank:", label, "needs", sets, "coordinate sets and vertex colours; the importer kept", have, "and", colours)
+        return False
+    return True
+
+
+def bring(only=()):
+    """only: manta (the set and the shared maps come with it), sandtiger, blacktip, turtle. Nothing named: all. Only what has changed is imported."""
+    sp, sk, tu = spec(), sharks(), turtle_spec()
+    want = lambda n: not only or n in only                                    # noqa: E731
+    if want("manta"):
+        aq_import.run({"textures": sp["textures"], "meshes": sp["meshes"]})
+        kept("manta", "SM_BigTankManta", 2)
+    for kind, k in (sk["kinds"] if sk else {}).items():
+        if want(kind):
+            aq_import.run({"textures": {n: t for n, t in sk["textures"].items() if n.startswith("T_BigTank" + k["name"])},
+                           "meshes": {k["mesh"]: sk["meshes"][k["mesh"]]}})
+            kept(kind, k["mesh"], 2)
+    if tu and want("turtle"):
+        aq_import.run({"textures": tu["textures"], "meshes": tu["meshes"]})
+        kept("turtle", tu["mesh"], 3)                                         # the third set and the colour's alpha say which part a point is in
+    for n, have in (("sandtiger", sk), ("blacktip", sk), ("turtle", tu)):
+        if n in only and not have:
+            log("FAILED big tank: no spec file for", n)
+    log("big tank: brought", ", ".join(only) if only else "all")
 
 
 # ---------------------------------------------------------------- materials
@@ -122,6 +175,69 @@ def manta(sp):
     return g.done()
 
 
+def shark(sp, sk, kind):
+    """Instance floats: 0-1 phase, 2-3 amp, 4-5 bend (1 = sk["bend"] rad from snout to tail tip, to the right). aquarium/handover/big-tank-sharks.md."""
+    k, both = sk["kinds"][kind], with_numbers(sp, sk)
+    g = Tank(k["material"], shading_model=SM.MSM_DEFAULT_LIT, tangent_space_normal=False, used_with_instanced_static_meshes=True, used_with_nanite=True)
+    part = g.node("TextureCoordinate", coordinate_index=1)
+    move = g.custom("shark stroke", code(both, "bigtank_shark_move"),
+                    {"LP": g.node("LocalPosition"), "Nl": g.node("VertexNormalWS"), "Kind": part,
+                     "Ex": g.axis(1, 0, 0), "Ey": g.axis(0, 1, 0), "Ez": g.axis(0, 0, 1),
+                     "Phase": g.pair(0), "Amp": g.pair(2, 1.0), "Bend": g.pair(4), "Wave": g.scalar("Wave", k["wave"])}, 3, [("V0", 3), ("V1", 3), ("V2", 3)])
+    g.to(move, "return", "WORLD_POSITION_OFFSET")
+    t = TEX + "/T_BigTank" + k["name"]
+    skin = g.custom("shark skin", code(both, "bigtank", "bigtank_shark_skin"),
+                    {**g.place(), "UV": g.node("TextureCoordinate", coordinate_index=0), "Kind": g.node("TextureCoordinate", coordinate_index=1), "VC": g.vertex_colour(),
+                     "ColourTex": g.texture("ColourTex", t + "Colour"), "NormalTex": g.texture("NormalTex", t + "Normal", "NORMAL"),
+                     "SurfTex": g.texture("SurfTex", t + "Surf", "LINEAR_COLOR"), "GrainTex": g.texture("GrainTex", TEX + "/T_BigTankGrain", "NORMAL"),
+                     **{v: g.vertex(move, v) for v in ("V0", "V1", "V2")}, "Skin": g.vector("Skin", (1.0, 0.35, 0.5, 1.0))}, 3,
+                    [("Nrm", 3), ("Rough", 1), ("Spec", 1), ("Ao", 1)])
+    for out, prop in (("return", "BASE_COLOR"), ("Nrm", "NORMAL"), ("Rough", "ROUGHNESS"), ("Spec", "SPECULAR"), ("Ao", "AMBIENT_OCCLUSION")):
+        g.to(skin, out, prop)
+    setp(g.m, max_world_position_offset_displacement=float(k["wpo_cm"]))
+    return g.done()
+
+
+def turtle(sp, tu):
+    """Instance floats: 0-1 phase, 2-3 amp, 4-5 bend, 6-7 pect, 8-9 pamp, 12-17 k (the head's look right and up, the rudder), as
+    aquarium/handover/big-tank-turtle.md has them. HasK is 0 in the material itself: until the plug-in and the world send the turtle's own k the
+    head looks straight on and the rudder is guessed. MI_BigTankTurtleK is the same with HasK 1: the stills' rows carry k, so they wear it."""
+    both = with_numbers(sp, tu)
+    g = Tank(tu["material"], shading_model=SM.MSM_TWO_SIDED_FOLIAGE, two_sided=True, tangent_space_normal=False,
+             used_with_instanced_static_meshes=True, used_with_nanite=True)
+    k = g.custom("k", "return float3(A, B, C);", {"A": g.pair(12), "B": g.pair(14), "C": g.pair(16)}, 3)
+    move = g.custom("turtle stroke", code(both, "bigtank_turtle_move"),
+                    {"LP": g.node("LocalPosition"), "Nl": g.node("VertexNormalWS"), "Par": g.node("TextureCoordinate", coordinate_index=1),
+                     "Par2": g.node("TextureCoordinate", coordinate_index=2), "Kind": (g.once("VertexColor"), "A"),
+                     "Ex": g.axis(1, 0, 0), "Ey": g.axis(0, 1, 0), "Ez": g.axis(0, 0, 1), "Phase": g.pair(0), "Amp": g.pair(2), "Bend": g.pair(4),
+                     "Pect": g.pair(6, 0.5), "PAmp": g.pair(8), "K": k, "HasK": g.scalar("HasK", 0.0)}, 3, [("V0", 3), ("V1", 3), ("V2", 3)])
+    g.to(move, "return", "WORLD_POSITION_OFFSET")
+    t = TEX + "/T_BigTankTurtle"
+    skin = g.custom("turtle skin", code(both, "bigtank", "bigtank_turtle_skin"),
+                    {**g.place(), "UV": g.node("TextureCoordinate", coordinate_index=0), "VC": g.vertex_colour(),
+                     "ColourTex": g.texture("ColourTex", t + "Colour"), "NormalTex": g.texture("NormalTex", t + "Normal", "NORMAL"),
+                     "SurfTex": g.texture("SurfTex", t + "Surf", "LINEAR_COLOR"), "GrainTex": g.texture("GrainTex", TEX + "/T_BigTankGrain", "NORMAL"),
+                     **{v: g.vertex(move, v) for v in ("V0", "V1", "V2")}, "Skin": g.vector("Skin", (1.0, 0.15, 0.35, 1.0))}, 3,
+                    [("Nrm", 3), ("Rough", 1), ("Spec", 1), ("Ao", 1), ("Sss", 3)])
+    for out, prop in (("return", "BASE_COLOR"), ("Nrm", "NORMAL"), ("Rough", "ROUGHNESS"), ("Spec", "SPECULAR"), ("Ao", "AMBIENT_OCCLUSION"), ("Sss", "SUBSURFACE_COLOR")):
+        g.to(skin, out, prop)
+    setp(g.m, max_world_position_offset_displacement=float(tu["wpo_cm"]) * float(tu["metres"]))
+    m = g.done()
+    aq_lib.instance(tu["material"].replace("M_", "MI_", 1) + "K", m, scalars={"HasK": 1.0}, path=MAT)
+    return m
+
+
+def show(sp):
+    """What a mesh kept through the import, as colours, for one still (`level(..., show=True)`): red the vertex colour's alpha (the turtle's parts:
+    shell 0, front flipper 1/7, hind 2/7, head 3/7 and 4/7, lids, claws, eyes up to 1), green the second coordinate set's x (its fraction), blue the
+    third set's y (1 or -1, as 1 or 0). One flat red, or one flat blue, over the whole turtle: the importer dropped it and its flippers cannot move."""
+    g = Tank("M_BigTankShow", shading_model=SM.MSM_UNLIT, two_sided=True, used_with_instanced_static_meshes=True, used_with_nanite=True)
+    c = g.custom("show", "return float3(A, frac(abs(P.x)), P2.y * 0.5 + 0.5);",
+                 {"A": (g.once("VertexColor"), "A"), "P": g.node("TextureCoordinate", coordinate_index=1), "P2": g.node("TextureCoordinate", coordinate_index=2)}, 3)
+    g.to(c, "", "EMISSIVE_COLOR")
+    return g.done()
+
+
 def ground(sp, name, tex, tint, face):
     g = Tank(name, shading_model=SM.MSM_DEFAULT_LIT, tangent_space_normal=False, used_with_nanite=True)
     c = g.custom(name, code(sp, "bigtank", "bigtank_ground"),
@@ -154,21 +270,51 @@ def lamp(sp):
 
 
 def materials(only=()):
-    sp = spec()
+    """only: any of manta sand rock water surface lamp sandtiger blacktip turtle show. Nothing named: all but `show` (it is asked for by name)."""
+    sp, sk, tu = spec(), sharks(), turtle_spec()
     make = {"manta": lambda: manta(sp), "sand": lambda: ground(sp, "M_BigTankSand", "T_BigTankSand", sp["sand"], (1.0, 0.92, 0.25, 0.12)),
             "rock": lambda: ground(sp, "M_BigTankRock", "T_BigTankRock", sp["rock"], (1.4, 0.88, 0.6, 0.15)),
             "water": lambda: water(sp), "surface": lambda: surface(sp), "lamp": lambda: lamp(sp)}
+    for kind in (sk["kinds"] if sk else {}):
+        make[kind] = lambda kind=kind: shark(sp, sk, kind)
+    if tu:
+        make["turtle"] = lambda: turtle(sp, tu)
+    built = []
     for n, do in make.items():
         if not only or n in only:
             do()
-    log("big tank: materials built", ", ".join(only) if only else "all")
+            built.append(n)
+    if "show" in only:
+        show(sp)
+        built.append("show")
+    for n in only:
+        if n not in built:
+            log("FAILED big tank: no material", n, "(its spec file is missing, or the name is wrong)")
+    log("big tank: materials built", ", ".join(built))
 
 
 # ---------------------------------------------------------------- the level
 
-def level(screen="south-screen", pose="sweep"):
-    """pose: one of the spec's `poses` (bigtank_export.spec): sweep (belly to the room, across the south TV), belly (with the camera `belly`), raised."""
+def posed(sp, pose):
+    """A pose's name -> (label, mesh, material, row). The manta's are the spec's `poses`: sweep (belly to the room, across the south TV), belly (with
+    the camera `belly`), raised, curled. The others' are <animal>_<pose> of their own spec files: sandtiger_side, sandtiger_turn, blacktip_side,
+    blacktip_turn, turtle_beat, turtle_turn, turtle_along (all through the south TV)."""
+    if pose in sp["poses"]:
+        return "tank manta", "SM_BigTankManta", "M_BigTankManta", sp["poses"][pose]
+    who, _, name = pose.partition("_")
+    sk, tu = sharks(), turtle_spec()
+    if sk and who in sk["kinds"] and name in sk["kinds"][who]["poses"]:
+        k = sk["kinds"][who]
+        return "tank " + who, k["mesh"], k["material"], k["poses"][name]
+    if tu and who == "turtle" and name in tu["poses"]:
+        return "tank turtle", tu["mesh"], tu["material"].replace("M_", "MI_", 1) + "K", tu["poses"][name]        # the row carries k: HasK 1
+    raise ValueError("no pose %r" % pose)
+
+
+def level(screen="south-screen", pose="sweep", show=False):
+    """pose: see posed(); several joined by + stand in one picture (sweep+sandtiger_turn). show: the animals wear M_BigTankShow (what the import kept)."""
     sp = spec()
+    cast = [posed(sp, p) for p in pose.split("+")]               # before anything is opened or cleared: a wrong name changes nothing
     enter()
     if eal.does_asset_exist(LEVEL):
         les().load_level(LEVEL)
@@ -185,10 +331,13 @@ def level(screen="south-screen", pose="sweep"):
     low, high, back = sp["floor"] * 100, sp["deep"] * 100, sp["back"] * 100
     st.mesh("tank surface", "/Engine/BasicShapes/Plane", "M_BigTankSurface", (back / 2, 0, high), (back / 100 + 4, 36, 1), (180, 0, 0))
     st.mesh("tank water", "/Engine/BasicShapes/Cube", "M_BigTankWater", (back / 2 + 100, 0, (low + high) / 2 - 15), (back / 100 + 2, 36, (high - low) / 100 + 0.3))
-    body = eal.load_asset(MESH + "SM_BigTankManta")
-    row = sp["poses"][pose]
-    c = st.instanced("tank manta", body, [row], len(row) - 7, mobility=unreal.ComponentMobility.MOVABLE)
-    c.set_material(0, eal.load_asset(MAT + "/M_BigTankManta"))
+    for label, mesh, material, row in cast:
+        wear = MAT + "/" + ("M_BigTankShow" if show else material)
+        if not (eal.does_asset_exist(MESH + mesh) and eal.does_asset_exist(wear)):
+            log("FAILED big tank:", label, "is not in the picture: missing", MESH + mesh, "or", wear)
+            continue
+        c = st.instanced(label, eal.load_asset(MESH + mesh), [row], len(row) - 7, mobility=unreal.ComponentMobility.MOVABLE)
+        c.set_material(0, eal.load_asset(wear))
     f = st.actor(unreal.ExponentialHeightFog, "tank fog").get_component_by_class(unreal.ExponentialHeightFogComponent)
     setp(f, fog_density=0.00001, fog_height_falloff=0.001, start_distance=0.0, enable_volumetric_fog=True, volumetric_fog_scattering_distribution=0.4,
          volumetric_fog_distance=2300.0, volumetric_fog_start_distance=0.0, volumetric_fog_near_fade_in_distance=0.0,

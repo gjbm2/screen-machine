@@ -1,14 +1,15 @@
-# The big tank in Unreal: where it stands (24 Dec 2026, 00:10)
+# The big tank in Unreal: where it stands (24 Dec 2026, 01:00)
 
-One manta, life size, in its own level. Import, materials, level and a first still have all run; the still is sound and its light needs one correction, which is
-written but not run (see "Since the reload"). Nothing of this is committed by the helper (the coordinator commits). No job is running or queued.
+One manta, life size, in its own level: import, materials, level and a first still have run, and the still is sound. Since then the manta's shape, skin,
+tail and material inputs have changed, and the sharks and the turtle are ready: all of that is "Round two" below, prepared and dry-run, none of it run in
+Unreal. No job is running or queued.
 
 ## Files (repo)
 - `aquarium/tools/bigtank_export.py`: writes `<workspace>/assets/big-tank/` (3 .glb, 4 manta/grain .png, sky .hdr, `bigtank.json`). Steps `manta` (60 s of work, mostly the 4096 maps) `set` `spec`; run through `bigtank_cpu.sh`. Run `manta spec` again after any change to `bigtank_manta.py` or its skin, `spec` alone for the pose.
 - `aquarium/tools/bigtank_move_check.py`: `move` runs the .hlsl itself (as C++) beside `M.stroke()`; `compile` gives all six shaders to dxc.
 - `aquarium/tools/bigtank_still.py`: the driver, steps `bring,materials,level,still`. Copies only the big tank's files into the project; never starts or stops the session; refuses one not on adapter 1; ends with `leave()`.
 - `aquarium/unreal/Python/aq_bigtank.py`; `aquarium/unreal/Shaders/bigtank*.hlsl` (shared water, manta_move, manta_skin, ground, water, surface, lamp).
-- Scratch, helpful only: `/tmp/claude-1000/s/509632751876/scratchpad/unreal/` `dry.py` (runs aq_bigtank against a stand-in `unreal`; needs `U=<that folder>`), `readback.py` (checks the .glb files), `run.sh`, `bring.log`.
+- Scratch, helpful only: `/tmp/claude-1000/s/509632751876/scratchpad/unreal/` `dry2.py` (runs aq_bigtank against a stand-in `unreal`, the importer stubbed; the older `dry.py` is the manta alone), `readback.py` (checks the .glb files), `run.sh`, `bring.log`.
 
 ## Checked without Unreal
 - Stroke, 60 poses x 14,774 points, 3 m manta: worst 0.34 mm from the Python; normals 99 % within 0.22 degrees (worst 1.4).
@@ -47,16 +48,83 @@ written but not run (see "Since the reload"). Nothing of this is committed by th
 - `leave()` now always ends on the reef's level (loaded, never saved): its lead's condition for the shared session.
 - Every hold needs the coordinator's word first (the reef's lead schedules the session; the owner is waiting on the reef). Nothing of mine is queued.
 
-## Next, each its own lock hold (one still a hold)
+## Round two: the manta again, the sharks, the turtle (prepared 24 Dec 01:00; nothing of it has run in Unreal)
+
+Everything below is written and dry-run (scratch `unreal/dry2.py`: a stand-in engine, every wire's name checked against the shaders' own input lists, the
+instance floats each one reads printed). What it cannot show: the import, the compile in the engine, the look.
+
+**What changed in `aq_bigtank.py`:**
+- `bring(only)`: `manta` (the set and the shared maps with it), `sandtiger`, `blacktip`, `turtle`; nothing named = all. Only what has changed is imported
+  (`<workspace>/unreal/imported.json`). After each: whole-precision coordinates, and a log line of what the mesh kept (triangles, Nanite, coordinate sets,
+  vertex colours). The turtle must say 3 coordinate sets; fewer, or no vertex colours on any of them, logs `FAILED big tank: ...`.
+- `materials(only)`: also `sandtiger`, `blacktip` (`shark()`, wired as `big-tank-sharks.md` has it), `turtle` (`turtle()`, as `big-tank-turtle.md` section 6;
+  `HasK` 0 in `M_BigTankTurtle`, and an instance `MI_BigTankTurtleK` with `HasK` 1 that the stills wear, because their rows carry `k`), and `show`
+  (`M_BigTankShow`: what a mesh kept through the import, as colours; built only when named).
+- `level(screen, pose, show)`: the pose names the animal: `sweep belly raised curled` (manta), `sandtiger_side sandtiger_turn blacktip_side blacktip_turn`,
+  `turtle_beat turtle_turn turtle_along`; `+` joins several in one picture. A wrong name changes nothing. `show`: the animals wear `M_BigTankShow`.
+- `bigtank_export.spec`: new pose `curled` (the whole manta 5.5 m back, banked back to the room, tail k 0.5 right 0.3 up); `raised` is now in the middle of
+  the south TV's picture (the eye stands between the two TVs, not in front of this one: the first `raised` was half out of the picture, never rendered).
+- `bigtank_still`: `--only` goes to `bring` too; `--pose` takes all of the above; `--show`.
+
+**Run so far (24 Dec, 01:00 to 01:06; the session was free, each step its own hold, every one ended on the reef's level):**
+
+| hold | held | result |
+|---|---|---|
+| `bring --only manta` | 29 s | mesh and five maps in: 276,916 Nanite triangles, 2 coordinate sets, vertex colours |
+| `materials --only manta,sand,rock` | 52 s | built, nothing failed to compile |
+| still `belly` (`bigtank_belly`) | 19 s | sound: the film's shape exactly (short rolled head fins, gills, spots, pelvic fins). Against the film's `skin/belly_reef_r3.png` (scratch `unreal/cmp_belly.png`): belly 1.2 times as bright, wing 1.8, water 1.5, sand 1.65 (round one: 1.25, -, 2 to 2.5, 3); a little more teal; the fine scratches softer |
+| still `raised` (`bigtank_raised`) | 12 s | sound: head on, in the middle, wings high in a smooth curve, no tears, nothing cut off: Nanite copes with the wings moved far |
+| still `curled` (`bigtank_curled`) | 14 s | sound: the tail in one smooth arc from its root, not cut short (limit 173 cm). The far wing tip leaves the top of the picture |
+| `bring --only sandtiger,blacktip` | 59 s | both in: 336,674 and 331,814 Nanite triangles, 2 coordinate sets, vertex colours; 100 cm long, origin 38 cm from the snout |
+| `materials --only sandtiger,blacktip` | 26 s | built, nothing failed to compile |
+| still `sandtiger_turn` (`bigtank_sandtiger_turn`) | 16 s | **two faults, stopped here.** Sound: shape, the bend of the turn, every fin on both sides, gills, spots. Wrong: (1) a pale dashed line along the upper flank from the tail stalk to the eye, where the flank's band of the sheet meets the back's (scratch `unreal/sandtiger_zoom.png`; the sheet's gutters hold stretched streaks, pale above the flank band, and the samples at the seam fall into them); (2) the eye is a pale faceted blob, not dark |
+
+Seen on the manta too, small, not stopped for: a pale dotted fringe (2 to 3 pixels) along the wings' rims where the dark back meets the pale belly, and as a
+fine sawtooth on a wing seen edge on (scratch `unreal/curled_zoom.png`, `raised_zoom.png`). My guess, not tested: the rim is thinner than the step Nanite
+keeps positions to, so the two sheets cross.
+
+**Not yet run:** the blacktip's still, the sharks' `side` stills, everything of the turtle (holds 13 to 18 below). Pictures: `<workspace>/renders/unreal/<name>/0000.png`;
+the three good manta stills are also in `C:\Users\Greg\Pictures\Big tank\` as `Unreal - ...png`.
+
+**The holds, in order. One command a hold, one still a hold; the reef's lead schedules the session: none without the coordinator's word.**
+
     P="flock /tmp/aquarium-unreal.lock nice -n 10 $HOME/.venvs/sm-aquarium/bin/python -m aquarium.tools.bigtank_still"
-    aquarium/tools/bigtank_cpu.sh python -m aquarium.tools.bigtank_export manta spec   # FIRST, no lock: bigtank_manta.py and its skin changed again at 00:02-00:04,
-                                                                                  # after my export of 23:08 (206 s on the shared slot)
-    $P --steps bring                                                              # the new head fins and skin (first time 162 s for everything; now 1 mesh, 4 maps)
-    $P --steps materials --only sand,rock                                         # the darker tints
-    $P --steps level,still --name bigtank_manta2                                  # judge the light again beside the film's p8.png (scratch `unreal/cmp1.png` is how)
-    $P --steps level,still --screen belly --pose belly --name bigtank_belly      # beside the processor's h_reef.png
-    $P --steps level,still --pose raised --name bigtank_raised                    # the stroke in the engine, and Nanite with the wings moved far
-Unknown still: whether Nanite copes with the 115 cm movement limit when the wings really move (`raised`), Lumen on the rock, the beams' look in motion.
+
+| # | command | about | it should show |
+|---|---|---|---|
+| 1 | `$P --steps bring --only manta` | 100 s | log: `manta has ... 2 coordinate sets, vertex colours True`. One mesh (new head fins, skin), three 4096 maps, grain, sky |
+| 2 | `$P --steps materials --only manta,sand,rock` | 60 s | no `FAILED`, no compile error in the session's log. The manta's new inputs (bend, held, tail), the darker sand and rock |
+| 3 | `$P --steps level,still --name bigtank_manta2` | 25 s | the light: beside the film's `p8.png` as scratch `unreal/cmp1.png` was made. Water and sand no longer 2 to 3 times the film's; the short head fins |
+| 4 | `$P --steps level,still --screen belly --pose belly --name bigtank_belly` | 25 s | the underside against the processor's `h_reef.png` |
+| 5 | `$P --steps level,still --pose raised --name bigtank_raised` | 25 s | head on, wings at the top of a stroke, in the middle of the picture: the stroke in the engine, and Nanite with the wings moved far |
+| 6 | `$P --steps level,still --pose curled --name bigtank_curled` | 25 s | the tail in one smooth curl towards the glass and down, not straight and not cut short (the movement limit is 173 cm) |
+| 7 | `$P --steps bring --only sandtiger,blacktip` | 100 s | two log lines, each 2 coordinate sets, vertex colours True |
+| 8 | `$P --steps materials --only sandtiger,blacktip` | 50 s | no `FAILED` |
+| 9 | `$P --steps level,still --pose sandtiger_side --name bigtank_sandtiger_side` | 25 s | the flank at 0.7 m, larger than the picture: skin, gills, eye. A black or missing fin or tooth: `two_sided=True` in `shark()` first |
+| 10 | `$P --steps level,still --pose sandtiger_turn --name bigtank_sandtiger_turn` | 25 s | the whole body bent in a turn, 1.6 m back |
+| 11 | `$P --steps level,still --pose blacktip_side --name bigtank_blacktip_side` | 25 s | as 9 |
+| 12 | `$P --steps level,still --pose blacktip_turn --name bigtank_blacktip_turn` | 25 s | as 10 |
+| 13 | `$P --steps bring --only turtle` | 80 s | log: `turtle has ... 3 coordinate sets, vertex colours True`. Anything else: stop, the flippers cannot move (`big-tank-turtle.md` section 8 has the way round) |
+| 14 | `$P --steps materials --only turtle,show` | 45 s | no `FAILED` |
+| 15 | `$P --steps level,still --pose turtle_beat --show --name bigtank_turtle_kept` | 25 s | colours, not the animal: red by part (shell none, flippers a little, head more, eyes full), blue on or off by face. One flat red or one flat blue over all of it: the importer dropped the colour's alpha or the third set |
+| 16 | `$P --steps level,still --pose turtle_beat --name bigtank_turtle_beat` | 25 s | the turtle mid beat, 2.4 m back |
+| 17 | `$P --steps level,still --pose turtle_turn --name bigtank_turtle_turn` | 25 s | turning, its head looking into the turn (this is `k`: the still wears `MI_BigTankTurtleK`) |
+| 18 | `$P --steps level,still --pose turtle_along --name bigtank_turtle_along` | 25 s | along the glass at 0.8 m with the near flipper folded |
+
+About 13 minutes of lock in all: the manta 4.5, the sharks 4, the turtle 4. The times for `bring` and `materials` are from the first round (162 s for
+3 meshes and 9 maps; 118 s for 6 materials); the stills' from the first still (25 s). Every run ends with `leave()`: the reef's level open, loaded, not saved.
+Pictures land in `<workspace>/renders/unreal/<name>/0000.png`.
+
+Before hold 1, no lock: nothing. `bigtank_export manta spec` ran at 00:48 and `spec` again at 00:58 for the two poses (`bigtank.json`: movement limit 173 cm, four poses). Run `spec` again (seconds) after
+any change to a pose; `manta spec` (about 5 minutes on the shared slot) after a change to `bigtank_manta.py` or its skin.
+
+**The import record:** the first run of the dry run (00:50) went through the real importer's code and marked five changed files as brought in
+`<workspace>/unreal/imported.json` (the manta's three maps, the grain, the sky). I took those five entries out at once (nothing else in the file was
+touched), so hold 1 imports them. `dry2.py` now stubs the importer and points its record at scratch.
+
+Unknown still: whether Nanite copes with a 173 cm movement limit (`raised`, `curled`); whether the importer keeps the turtle's third coordinate set and
+its colour's alpha (holds 13 and 15 say); the sharks' face winding in the engine; which way the relief stands on sharks and turtle; Lumen on the rock;
+the beams' look in motion. The live plug-in must send floats 12 to 17 (`k`) before the manta's tail bends and before the turtle's `HasK` may be 1.
 
 ## What the manta's material reads from the record (instance floats, now/before pairs)
 0-1 phase (turns, 0 = top of stroke); 2-3 amp, where 1 = 1.3 times the full stroke (`Full`); 4-5 bend, how much more the left wing beats than the right (1 = 0.3 of a stroke); 8-9 held, 0 beating to 1 gliding (the record's `pamp`); 12-13 and 14-15 the towed tail's curve to the animal's right and upwards, 1 = 3 rad a body length (the record's `k`). 6-7 and 16-17 unused.

@@ -327,11 +327,24 @@ def spec():
     # two more poses for stills: the processor's own belly still (bigtank_film `belly`: face on, gliding, through a window straight ahead of the eye),
     # and head on through the south TV with the wings at the top of an ordinary stroke (effort 1), which shows that the engine's stroke is the film's
     still = lambda v: [round(float(v), 5)] * 2
-    floats = lambda phase, amp, held: [*still(phase), *still(amp / FULL), 0, 0, 0, 0, *still(held), .3, 0, 0, 0, 0, 0, 0, 0]
-    wide, south = 1.59 * 2 * M.HALF, panes["south-screen"]["mid"][0]
+    floats = lambda phase, amp, held, tail=(0, 0): [*still(phase), *still(amp / FULL), 0, 0, 0, 0, *still(held), .3, 0, *still(tail[0]), *still(tail[1]), 0, 0]
+    wide, tv = 1.59 * 2 * M.HALF, panes["south-screen"]
+    eye = np.asarray(tv["eye"], float)
+
+    def through(x, y, z):
+        """The place that shows at (x, y) of the south TV's picture (-.5 .. .5 across and up) at depth z. The eye is not in front of that TV's
+        middle (it stands between the two), so a place straight behind the TV shows well to one side: the first `raised` was half out of it."""
+        aim = np.array([tv["mid"][0] + x * tv["width"], tv["mid"][1] + y * tv["width"] * 9 / 16, tv["mid"][2]])
+        return eye + (aim - eye) * (eye[2] - z) / (eye[2] - aim[2])
+
+    head_on, side_on = through(.05, -.03, -3.3), through(.12, .05, -5.5)
+    to_eye = np.pi - np.arctan2(eye[0] - head_on[0], eye[2] - head_on[2])          # the heading that points its nose at the eye
     poses = {"sweep": row,
              "belly": [*ur.placed(B.turn(np.pi + .07, np.radians(82), 0) * wide, [0, -.05, -2.6]), *floats(0, 1, 1)],
-             "raised": [*ur.placed(B.turn(np.pi - .45, .10, 0) * wide, [south + .55, -.05, -3.3]), *floats(.15, 1, 0)]}
+             "raised": [*ur.placed(B.turn(to_eye - .12, .10, 0) * wide, head_on), *floats(.15, 1, 0)],
+             # the towed tail curled as a tight turn curls it (bigtank_manta.tail: 0.5 to its right, 0.3 upwards), the whole animal in the picture:
+             # crossing to the right 5.5 m back, banked so that its back is to the room and the tail curls towards the glass
+             "curled": [*ur.placed(B.turn(np.pi / 2, 0, .9) * wide, side_on), *floats(.15, 1, 0, (.5, .3))]}
     cams["belly"] = ur.camera({"eye": [0, 0, 2.5], "ll": [-.825, -.825 * 9 / 16, 0], "lr": [.825, -.825 * 9 / 16, 0], "ul": [-.825, .825 * 9 / 16, 0]})
     lamp = ur.C @ LAMP
     d = {"numbers": numbers(),
