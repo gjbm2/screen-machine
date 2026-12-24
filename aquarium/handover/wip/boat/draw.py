@@ -426,7 +426,7 @@ def under(W,H,eye,ll,lr,ul,K,B,show,wash=None):
     if not show: return 1.0
     yy,xx=np.mgrid[0:H,0:W]; dy=ll[1]+(lr[1]-ll[1])*(xx+.5)/W-eye[1]; dz=ll[2]+(ul[2]-ll[2])*(1-(yy+.5)/H)-eye[2]; dx=ll[0]-eye[0]; l=np.sqrt(dx*dx+dy*dy+dz*dz); t=K[...,3]; X=ll[0]+dx/l*t-B[0];Y=eye[1]+dy+dy/l*t-B[1];Z=SURF-(eye[2]+dz+dz/l*t)
     X=X+SUN[0]*Z;Y=Y+SUN[1]*Z; q=map_coordinates(_O,[(X*B[2]+Y*B[3]+5)*4,np.abs(-X*B[3]+Y*B[2])*4,np.clip(Z,0,3.7)*5],order=1,mode='constant'); return ((1-0.9*np.where(t<40,q,0))*np.where(t<40,under_bubbles(X+B[0],Y+B[1],wash),1))[...,None]
-LSUN=np.array((1.05,1.42,1.56))*np.array((1.0,0.94,0.85));LSKY=np.array((0.20,0.52,0.64))         # SMWakeSample.ush SMWashLight
+LSUN=np.array((0.74,0.99,1.09))*np.array((1.0,0.94,0.85));LSKY=np.array((0.08,0.21,0.26))         # SMWakeSample.ush SMWashLight
 @njit(**F)
 def wash_layers(P,TR,FR,px,W,H,eye,ll,lr,ul,surf):
     """The sheet that the wash hangs in (TR: a point of it, its way), seen straight and in the level mirror over it."""

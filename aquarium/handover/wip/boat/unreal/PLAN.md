@@ -1,6 +1,6 @@
 # The fishing boat in Unreal: plan and code (24 Dec 2026)
 
-**Go given 24 Dec, 09:24, with more churn from the propeller (`../churn.md`).** Nothing is in the working tree. The patches fit the tree of 24 Dec 09:40 and are remade with
+**Go given 24 Dec, 09:24, with more churn from the propeller (`../churn.md`).** Nothing is in the working tree. The patches fit the tree of 24 Dec 14:00 and are remade with
 `python mkpatch.py A B` (A: a clean copy, B: the same with the boat in it). If the files move on, `python apply.py --to DIR` says at once which patch no longer fits; it changes nothing then.
 What is proven and what is not: "Checked so far".
 
@@ -31,7 +31,7 @@ What is proven and what is not: "Checked so far".
 
 ## Checked so far
 **Done and passed, 24 Dec**
-- The patches fit the tree of 24 Dec 09:40 (`apply.py --to`), all shaders compile (`shadercheck.py`), the C++ builds to AquariumDev (192 s the first time).
+- The patches fit the tree of 24 Dec 14:00 (`apply.py --to`; three lists of visitors had moved since the morning), all shaders compile (`shadercheck.py`), the C++ builds to AquariumDev (192 s the first time).
 - **The plug-in's own passes run in the engine** on Windows' software renderer, a boat lying there with its engine on for 5 s (`boat_check.py`): every value finite, waves -9 to +5 cm, the wash's picture filled, billows and torn edges seen in it. The first run stopped on a render graph rule (a buffer handed over before anything had written it): mended.
 - The world service in a copy: without `boat.json` 40 s of messages are the same to the last bit as the unpatched service's; with it a whole visit runs, 0.59 m of room under the keel, up to 121 fish within 1.5 m, 14 take fright at the start, a tick 3.8 ms (99%: 6.2).
 - Its tests: see `RESUME.md`.
@@ -68,6 +68,7 @@ shadercheck, C++, warp run, then in the session: textures and meshes (`boat`, `S
 then the world part (`boat.json` beside `reef.json` switches it on: without the file nothing comes) and `/api/v1/event` `boat`.
 
 ## Look at first
+- **The wash's brightness.** `SMWashLight` was set on the offline picture, where a little more light makes the cloud flat white. Compare with `boat_wash3.mp4`: lit tops just under white, hollows clearly darker.
 - **The hull's brightness from below.** Offline its underside is lit by (0.07, 0.11, 0.14) at the bottom and (0.16, 0.24, 0.32) near the waterline, worked out from the water's light. The engine's ambient may be more: compare, then `Bright` in `M_Boat`.
 - The green channel of the hull's normal map, and which way its triangles face (99.9% agree with the normals in the file).
 - The step where the fine sheet ends, and the waterline itself.

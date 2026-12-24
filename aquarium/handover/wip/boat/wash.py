@@ -106,7 +106,7 @@ def march(G,sun,Q):
                 if d<=1e-4: continue
                 u=min(max((x+.5)*.25-.5,0),w-1.001);v=min(max((y+.5)*.25-.5,0),h-1.001);a=int(u);b=int(v);f=u-a;g=v-b
                 q=(sun[s,b,a]*(1-f)+sun[s,b,a+1]*f)*(1-g)+(sun[s,b+1,a]*(1-f)+sun[s,b+1,a+1]*f)*g
-                e=np.exp(-d); c=T*(1-e); o[y,x,0]+=c; o[y,x,1]+=c*(0.7*np.exp(-Q[4]*q)+0.3*np.exp(-0.18*Q[4]*q)); o[y,x,2]+=c*(0.55+0.45*np.exp(-0.25*q)); T*=e
+                e=np.exp(-d); c=T*(1-e); o[y,x,0]+=c; o[y,x,1]+=c*(0.7*np.exp(-Q[4]*q)+0.3*np.exp(-0.18*Q[4]*q))**1.6; o[y,x,2]+=c*(0.55+0.45*np.exp(-0.25*q)); T*=e
     return o
 class Wash:
     def __init__(s,seed=5,look=None):

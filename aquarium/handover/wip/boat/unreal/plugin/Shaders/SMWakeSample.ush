@@ -189,7 +189,7 @@ float3 SMWashAt(Texture2DArray Wash, SamplerState WashSampler, float2 At, float 
 /** Their light: white bubbles, the sun's part and the sky's. */
 float3 SMWashLight(float3 Wash, float3 Sun, float3 Sky)
 {
-	return (Wash.y * float3(1.05, 1.42, 1.56) * Sun + Wash.z * float3(0.20, 0.52, 0.64) * Sky) / max(Wash.x, 1e-4);
+	return (Wash.y * float3(0.74, 0.99, 1.09) * Sun + Wash.z * float3(0.08, 0.21, 0.26) * Sky) / max(Wash.x, 1e-4);
 }
 
 /** Level, across the trail, to the side it is seen from (the windows look along +X). */

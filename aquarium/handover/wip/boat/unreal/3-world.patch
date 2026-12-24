@@ -4,8 +4,8 @@
    snapper:   {from: 0.35, to: 0.85, as: {controller: resident, height: [0.15, 0.9], range: 2.6, bout: 0.9, cruise: 1.1, rest: [1, 6], p_rest: 0.35, p_graze: 0.12, together: 0.08}}
    sweetlips: {from: 0.40, to: 0.80, as: {height: [0.15, 0.6], range: 2.0, bout: 0.9, rest: [4, 18], p_rest: 0.6, p_graze: 0.12, together: 0.1}}
  # How often each thing happens at dusk and night, times the day's.
--visits: {shark: 3.0, trevally: 0.6, eagle_ray: 0.3, fusiliers: 0.1, hunt: 0.1, big_school: 0.1, surgeonfish: 0, cleaning: 0, startle: 0.4}
-+visits: {shark: 3.0, trevally: 0.6, eagle_ray: 0.3, fusiliers: 0.1, hunt: 0.1, big_school: 0.1, surgeonfish: 0, cleaning: 0, startle: 0.4, boat: 0}
+-visits: {shark: 3.0, trevally: 0.6, eagle_ray: 0.3, fusiliers: 0.1, hunt: 0.1, big_school: 0.1, near_school: 0.1, surgeonfish: 0, cleaning: 0, startle: 0.4}
++visits: {shark: 3.0, trevally: 0.6, eagle_ray: 0.3, fusiliers: 0.1, hunt: 0.1, big_school: 0.1, near_school: 0.1, surgeonfish: 0, cleaning: 0, startle: 0.4, boat: 0}
 --- a/aquarium/service/tests/test_night.py
 +++ b/aquarium/service/tests/test_night.py
 @@ -120,7 +120,8 @@
@@ -40,7 +40,7 @@
      assert seen["rock"] > 0
      assert seen["glass"] <= -0.3 + 1e-6
      assert seen["top"] < w.terrain.surface_y
-@@ -381,6 +381,7 @@
+@@ -396,6 +396,7 @@
      def __init__(self, seed):
          self.t, self.rng, self.passes, self.log = 0.0, np.random.default_rng(seed), [], []
          self.night = SimpleNamespace(level=0.0, visits=dict.fromkeys(EVENTS, 1))
@@ -54,13 +54,13 @@
  runner.py is what the service uses; the rest runs in its child process.
  """
  # what WorldRunner.event() and the service's /api/v1/event accept
--EVENTS = ("shark", "eagle_ray", "trevally", "fusiliers", "big_school", "surgeonfish", "cleaning", "startle")
-+EVENTS = ("shark", "eagle_ray", "trevally", "fusiliers", "big_school", "surgeonfish", "cleaning", "startle", "boat")
+-EVENTS = ("shark", "eagle_ray", "trevally", "fusiliers", "big_school", "near_school", "surgeonfish", "cleaning", "startle")
++EVENTS = ("shark", "eagle_ray", "trevally", "fusiliers", "big_school", "near_school", "surgeonfish", "cleaning", "startle", "boat")
 --- a/aquarium/service/world/programme.py
 +++ b/aquarium/service/world/programme.py
 @@ -16,10 +16,10 @@
  
- GAPS_MIN = {                # minutes between, shortest and longest; big_school has no clock of its own: it is there to be asked for
+ GAPS_MIN = {                # minutes between, shortest and longest; big_school and near_school have none of their own: they are there to be asked for
      "fusiliers": (1.5, 3.5), "surgeonfish": (12, 25), "trevally": (18, 45), "shark": (35, 80), "eagle_ray": (35, 80),
 -    "cleaning": (2.5, 7), "startle": (10, 22),
 +    "cleaning": (2.5, 7), "startle": (10, 22), "boat": (90, 240),
@@ -68,10 +68,10 @@
  FIRST_MIN = {"fusiliers": (0.1, 0.4), "surgeonfish": (4, 12), "trevally": (9, 25), "shark": (12, 40), "eagle_ray": (12, 40),
 -             "cleaning": (0.8, 3), "startle": (6, 14)}
 +             "cleaning": (0.8, 3), "startle": (6, 14), "boat": (30, 120)}
- SIZES = {"fusiliers": (250, 1000), "trevally": (16, 80)}   # fewest and most: as many schools of 250 to 500 as of 500 to 1,000
+ SIZES = {"fusiliers": (250, 1000), "drift": (60, 220), "trevally": (16, 80)}   # fewest and most: as many of 250 to 500 as of 500 to 1,000
+ DRIFT_SHARE = 0.35          # of the schools' visits, how many are a smaller one that feeds in the open water close behind the glass
  RIVER, FAR, FAR_SHARE = 120, 200, 0.35                      # fish from which they come as a river; as a far school, and how often
- FULL_AT = 0.5               # by this much darkness things happen as often as at night (day.yaml, visits)
-@@ -102,7 +102,7 @@
+@@ -103,7 +103,7 @@
  class Programme:
      def __init__(self, world):
          self.w, self.rng = world, world.rng
@@ -80,7 +80,7 @@
          self.quiet_from, self.at = -QUIET_S, world.t
          self.history: list[tuple[float, str]] = []
          self.ways = Ways(world, self.next)
-@@ -113,12 +113,12 @@
+@@ -114,12 +114,12 @@
          if dark:                                            # the clocks run faster or slower than by day
              for name in self.next:
                  self.next[name] += dt * dark * (1 - w.night.visits[name])
@@ -95,15 +95,15 @@
                  self.next[name] = self.quiet_from + QUIET_S + self.rng.uniform(1, 60)
              elif not self.start(name):
                  self.next[name] = w.t + self.rng.uniform(5, 30)
-@@ -129,6 +129,8 @@
+@@ -130,6 +130,8 @@
              done = self.w.brain.call_client()
          elif name == "startle":
              done = self._startle()
 +        elif name == "boat":
 +            done = self.w.boat.call(self.w)
          else:
-             count = SIZES["fusiliers"][1] if name == "big_school" else self._size(name)
-             done = self._visit(self._as(name, count), count, wait=not by_hand)
+             kind = "drift" if name == "near_school" or name == "fusiliers" and self.rng.random() < DRIFT_SHARE else name
+             count = SIZES["fusiliers"][1] if name == "big_school" else self._size(kind)
 --- a/aquarium/service/world/school.py
 +++ b/aquarium/service/world/school.py
 @@ -70,6 +70,7 @@

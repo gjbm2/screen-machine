@@ -606,7 +606,7 @@ void MarchCS(uint3 Id : SV_DispatchThreadID)
 		if (D > 1e-4)
 		{
 			const float Q = Shade.SampleLevel(ShadeSampler, float3(UV, S), 0), E = exp(-D), C = Clear * (1 - E);
-			Out += C * float3(1, 0.7 * exp(-1.3 * Q) + 0.3 * exp(-0.234 * Q), 0.55 + 0.45 * exp(-0.25 * Q));
+			Out += C * float3(1, pow(0.7 * exp(-1.3 * Q) + 0.3 * exp(-0.234 * Q), 1.6), 0.55 + 0.45 * exp(-0.25 * Q));
 			Clear *= E;
 		}
 	}
