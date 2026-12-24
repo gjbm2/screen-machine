@@ -3,6 +3,9 @@
     PY="taskset -c 14-19 nice -n 19 ~/.venvs/sm-aquarium/bin/python -m aquarium.tools.bigtank_film"
     $PY tank OUT.mp4 south-screen [from to]      # through one TV's glass: the mantas as they behave (bigtank_behave.cast); .png: one still
     $PY belly OUT.png [oceanic|reef]             # one animal's underside, straight on
+    $PY world OUT.mp4 south-screen SEED FROM TO [event@second ...] [only]
+                                                 # the scene's own world, whole cast (aquarium/service/world/bigtank.py); events as World.event names
+                                                 # (manta_sweep@20), each asked for from its second until taken; only: nothing but those; .png: the still at FROM
 """
 from __future__ import annotations
 
@@ -91,7 +94,10 @@ def shade(out, first, ids, bary, P, N, F, C, flat, skin, maps, reliefs, across, 
                 p[k] = P[a, k] * u + P[b, k] * v + P[d, k] * q
                 n[k] = N[a, k] * u + N[b, k] * v + N[d, k] * q
                 c[k] = C[a, k] * u + C[b, k] * v + C[d, k] * q
-            s = skin[a]
+            vx, vy, vz = eye[0] - p[0], eye[1] - p[1], eye[2] - p[2]
+            far = np.sqrt(vx * vx + vy * vy + vz * vz)
+            side = 1.0 if n[0] * vx + n[1] * vy + n[2] * vz >= 0 else -1.0      # seen from behind (a thin fin): decided before the relief tilts it,
+            s = skin[a]                                                          # or a tilt past the edge turns the whole normal over: bright dots
             if s >= 0:
                 fx = (flat[a, 0] * u + flat[b, 0] * v + flat[d, 0] * q + half) / (2 * half) * mw - .5
                 fz = (flat[a, 1] * u + flat[b, 1] * v + flat[d, 1] * q) / length * mh - .5
@@ -105,12 +111,8 @@ def shade(out, first, ids, bary, P, N, F, C, flat, skin, maps, reliefs, across, 
                 gz = ((R[i0 + 1, j0] - R[i0 - 1, j0]) * (1 - g) + (R[i0 + 2, j0] - R[i0, j0]) * g) * per
                 for k in range(3):
                     n[k] -= gx * axes[k, across[s]] + gz * axes[k, 2]
-            m = max(np.sqrt(n[0] ** 2 + n[1] ** 2 + n[2] ** 2), 1e-9)
-            vx, vy, vz = eye[0] - p[0], eye[1] - p[1], eye[2] - p[2]
-            far = np.sqrt(vx * vx + vy * vy + vz * vz)
-            face = (n[0] * vx + n[1] * vy + n[2] * vz) / (m * far)
-            if face < 0:
-                m, face = -m, -face
+            m = side * max(np.sqrt(n[0] ** 2 + n[1] ** 2 + n[2] ** 2), 1e-9)
+            face = max((n[0] * vx + n[1] * vy + n[2] * vz) / (m * far), 0.0)
             nx, ny, nz = n[0] / m, n[1] / m, n[2] / m
             net = caustic(p[0], p[2], t)
             sun = max(nx * .22 + ny * .93 + nz * .29, 0.0) * net
@@ -168,13 +170,73 @@ class Skin:
     half, length, across = M.HALF, K.LENGTH, np.array([0, 0])
 
     def __init__(self, kind, nu=241, nv=84, px=2048):
-        self.mesh = M.shape(nu, nv, kind)
+        self.mesh = kept(f"manta-mesh-{kind}-{nu}-{nv}", lambda: M.shape(nu, nv, kind), M.__file__, K.__file__)
 
         def make():
             m = K.maps(kind, px)
             return {"maps": np.stack([m["belly"][0], m["back"][0]]), "relief": np.stack([m["belly"][1], m["back"][1]])}
         m = kept(f"manta-{kind}-{px}", make, K.__file__, M.__file__)
         self.maps, self.relief = m["maps"], m["relief"]
+
+
+def skin_for(make, kind):
+    """The skin of one of the world's animals: `make` as the scene's species row names it (aquarium/scene/big-tank.json)."""
+    if make == "manta":
+        return Skin(kind)
+    if make == "shark":                                 # as SharkSkin(kind) and U.Skin(), with mesh and maps kept between runs
+        from aquarium.tools import bigtank_shark as S, bigtank_shark_skin as SK
+        skin = S.SharkSkin.__new__(S.SharkSkin)
+        skin.mesh = kept(f"shark-mesh-{kind}", lambda: S.shape(kind), S.__file__, SK.__file__)
+        m = kept(f"shark-{kind}-2048", lambda: dict(zip(("maps", "relief"), SK.maps(kind, 2048))), SK.__file__, S.__file__)
+        skin.maps, skin.relief = m["maps"], m["relief"]
+        return skin
+    from aquarium.tools import bigtank_turtle as U, bigtank_turtle_skin as UK
+    skin = U.Skin.__new__(U.Skin)
+    skin.mesh = kept("turtle-mesh", lambda: U.shape(1.0), U.__file__, UK.__file__)
+    m = kept("turtle-2048", lambda: dict(zip(("maps", "relief"), UK.maps(2048))), UK.__file__, U.__file__)
+    skin.maps, skin.relief = m["maps"], m["relief"]
+    return skin
+
+
+def views(panes):
+    """The TVs as the world is given them: each one's lower left, lower right and upper left corners, and its eye."""
+    out = []
+    for p in panes.values():
+        half = np.array([p["width"] / 2, 0, 0])
+        up = np.array([0, p["width"] * H / W / 2, 0])
+        out.append({"ll": list(p["mid"] - half - up), "lr": list(p["mid"] + half - up), "ul": list(p["mid"] - half + up), "eye": list(p["eye"])})
+    return out
+
+
+def world(path, pane, floor, seed, first, last, events, only, panes, say=None):
+    """The scene's own world (aquarium/service/world/bigtank.py), drawn through one TV from second `first` to `last`. events: [(second, name)]: each is
+    asked for from that second until the world takes it. only: nothing happens but what is asked for. A .png: the still at `first`."""
+    from aquarium.service.world import bigtank
+    w = bigtank.World(None, seed, views(panes))
+    events, skins = sorted(events), {}
+    film = Film(path) if path.endswith(".mp4") else None
+    for i in range(int(last * FPS) + 1):
+        while w.t < i / FPS:
+            if w.tick % 30 == 0:
+                if only:
+                    w.next = {k: 1e9 for k in w.next}
+                while events and w.t >= events[0][0] and w.event(events[0][1]):
+                    events.pop(0)
+            w.step()
+        if say and i % FPS == 0:
+            say(w)
+        if i < int(first * FPS):
+            continue
+        things = []
+        for a, s in zip(w.animals, w.kind):
+            if a.kind not in skins:
+                skins[a.kind] = skin_for(s["make"], a.kind)
+            things.append((skins[a.kind], a.body(skins[a.kind].mesh["points"]), a.A))
+        pic = picture(things, pane, i / FPS, floor)
+        if film is None:
+            return save(pic, path)
+        film.add(pic)
+    film.close()
 
 
 def picture(things, pane, t, floor, size=(W, H)):
@@ -227,6 +289,9 @@ def main():
         pane = {"eye": np.array([0, 0, 2.5]), "mid": np.zeros(3), "width": 1.65}
         return save(picture([(skin, P @ axes.T + [0, -.05, -2.6], axes)], pane, 1.0, floor, (1280, 720)), path)
     pane = panes[rest[0]]
+    if kind == "world":
+        events = [(float(e.split("@")[1]), e.split("@")[0]) for e in rest[4:] if "@" in e]
+        return world(path, pane, floor, int(rest[1]), float(rest[2]), float(rest[3]), events, "only" in rest[4:], panes)
     first, last = (int(FPS * float(x)) for x in (rest[1:3] if len(rest) > 2 else (0, 40)))
     mantas, skins = B.cast([p["mid"][0] for p in panes.values()]), {}
     film = Film(path) if path.endswith(".mp4") else None
