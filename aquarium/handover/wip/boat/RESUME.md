@@ -13,6 +13,23 @@ Patches refitted to the tree of 18:20 (World.warm, saved.py). Without an engine,
 - **Fault 4 (puffs)**: `churn.md`, version R.
 All shaders compile. **Not seen in the engine yet.** Jobs that take over 15 minutes when the PC is full: the C++ build (`build5.sh`; 1 to 25 min).
 
+## PARKED 24 Dec, 19:25: the PC restarts. Exactly where it stands
+- **Done**: the new plug-in is built in `AquariumBoat` (18:56, "Result: Succeeded"); the new `boat.glb` is in `AquariumBoat/work/`; patches, plug-in and shaders here are the newest.
+- **Cut off**: the editor session on the P4000 was at its first step (`import`) when it was ended. Nothing of the new materials is built. Look at `AquariumBoat/Content` with care: if the import was half done, run it again, it is meant to be run again.
+- **Not proven**: the software-renderer check (`boat_check.py`) ran out of its 420 s while the engine was still starting (processor at 100%), so the new passes have run nowhere yet. Do it first when the PC is quiet.
+- **World tests**: of `scripts/world5.sh` only the timing ran: a boat's coming and leaving cost no slow first tick (worst 27 and 29 ms, middle 14.5, on a full PC), so nothing of the boat needs to go into `World.warm()`. The new test (a world read back in the middle of a visit goes on the same), `test_saved.py` and `read_back` have **not** been run.
+- `keep/` on C: holds the **old** trees (14:00); do not use its `trees.tgz` or `w.tgz` for the new state, except `scene`, `scene0`, the recorded visits and the paint.
+
+**Next commands** (`G` = the scratch folder, `R` = the repo, `K` = `/mnt/c/Users/Greg/sm-aquarium/unreal/AquariumBoat/keep`):
+```
+mkdir -p $G; cd $G; tar xzf $K/trees.tgz scene scene0; mkdir -p w; tar xzf $K/w.tgz; cp $K/*.pkl $K/newfiles.txt .; cp $R/aquarium/handover/wip/boat/{wash,wtest}.py w/; cp $R/aquarium/handover/wip/boat/scripts/* .
+rsync -a $R/aquarium/handover/wip/boat/unreal/ unreal/; python3 unreal/apply.py --to $G/tree2; for l in .env config conftest.py deployments pytest.ini smconfig stream_service utils; do ln -s $R/$l tree2/; done; python3 unreal/mkrun.py $G
+BUILDER_SLOTS=8 $R/aquarium/tools/builder_cpu.sh bash -c "cd $G/run && PYTHONPATH=$G/run python $G/unreal/boat_check.py $G/run 5"      # "finite True True", then
+bash $G/eng6.sh            # takes the locks itself: import, materials, level, then the moving clip clip5 as the live reef draws (2560x1440, res 0.5), all on the P4000
+BUILDER_SLOTS=8 $R/aquarium/tools/builder_cpu.sh bash $G/world5.sh
+```
+Then look at the clip; then the reef without a boat, old beside new, and the bench (commands further down).
+
 ## Now (24 Dec, 17:45): stopped on the lead's word, no engine on either card until the lead says so
 The engine has drawn the boat, in a project of its own (`AquariumBoat`, P4000). Nothing of it is in the working tree, the shared project or the live service. The owner has not seen it. `stills/` has what there is, 11 stills of one run in small.
 
