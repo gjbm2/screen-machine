@@ -25,7 +25,7 @@ INS = "float3 LP, float3 Nl, float2 Kind, float3 Ex, float3 Ey, float3 Ez, float
 NODES = {
     "bigtank_shark_move": (("bigtank_shark_move",), INS, "float3 V0, float3 V1, float3 V2"),
     "bigtank_shark_skin": (("bigtank", "bigtank_shark_skin"),
-                           f"{C.PLACE}, float2 UV, float2 Kind, float4 VC, {C.TEX('ColourTex', 'NormalTex', 'SurfTex', 'GrainTex')}, float3 V0, float3 V1, float3 V2, float4 Skin, float3 LP, float4 Detail, float4 Wet, float4 Sheen, float3 Up",
+                           f"{C.PLACE}, float2 UV, float2 Kind, float4 VC, {C.TEX('ColourTex', 'NormalTex', 'SurfTex', 'GrainTex', 'WearTex')}, float3 V0, float3 V1, float3 V2, float4 Skin, float3 LP, float4 Detail, float4 Wet, float4 Sheen, float3 Up, float4 Wear, float Seed",
                            "float3 Nrm, float Rough, float Spec, float Ao, float Metal, float3 Glow"),
 }
 

@@ -1,7 +1,8 @@
 """The sharks' skin as maps, and the colours of their fins. Colours and markings are read by eye off the photographs named in bigtank_shark.py.
 
 Three maps, in the order the mesh's `skin` counts them: the flanks (up across, along down), the belly and the back (right across). Every pattern is worked
-out in the round, at the place on the body a pixel stands for, so the maps meet without a seam. Both flanks share one map: their spots are mirrored.
+out in the round, at the place on the body a pixel stands for, so the maps meet without a seam. Both flanks share one map, so nothing
+on it may be a mark the eye remembers: spots, scars and wear are the shader's, from `wear` below, by each animal's own number and by side.
 """
 from __future__ import annotations
 
@@ -10,7 +11,7 @@ import functools
 import numpy as np
 from numba import njit
 
-from aquarium.tools.bigtank_shark import HALF, KINDS, LENGTH, Form, step
+from aquarium.tools.bigtank_shark import HALF, KINDS, LENGTH, Form, gill, step
 
 # where the back's colour ends: (along, up)
 EDGE = {"sandtiger": ((0, .06, .12, .20, .30, .45, .60, .72, .785, .86, .94, 1), (-.001, -.006, -.018, -.034, -.040, -.036, -.028, -.018, -.012, .020, .070, .115)),
@@ -98,8 +99,12 @@ def _paint(kind, form, x, y, s):
     s = p[..., 2]
     # (third round: along the snout the line runs smooth; ragged, it stood out as a pale torn edge in the top light)
     edge = np.interp(s, *EDGE[kind]) + ((.020 * big + .005 * mid) * (.25 + .75 * step(.10, .30, s)) if tiger else .004 * big + .0012 * mid)
+    # the line crumbles: short dashes along the body and a pepper of the back's colour strewn into the pale (an airbrushed edge read as moulded)
+    dash, pepper = fbm(p * [170, 170, 44], 2, 23), fbm(p * 430, 2, 24)
+    calm = .45 + .55 * step(.05, .16, s)
+    edge = edge + calm * ((.0055 * dash + .0040 * pepper) if tiger else (.0026 * dash + .0020 * pepper))
     # the line between back and belly: crisp along the head, under the eye, to the gills; soft and clouded behind them (photographs, 24 Dec)
-    soft = SOFT[kind] * (.55 + .45 * step(.14, .34, s)) if tiger else SOFT[kind]
+    soft = SOFT[kind] * (.38 + .50 * step(.14, .34, s)) if tiger else SOFT[kind] * .62
     dark = step(-soft, soft, y - edge)
     back = BACK[kind] * (1 + .30 * big + .22 * mid + .10 * small)[..., None]
     back = back * (1 - .22 * step(.02, .08, y - form.mid(s)))[..., None]
@@ -107,28 +112,12 @@ def _paint(kind, form, x, y, s):
     if tiger:
         under = under * (1 - .14 * step(.16, .04, s))[..., None]          # under the snout a shade greyer: bone white there caught the lamps
     c = _mix(under, back, dark)
-    relief = .00030 * mid + .00008 * small
+    relief = .00009 * mid + .00006 * small      # (.00030: hand-wide swellings that took the lamps like wet clay)
     if tiger:
-        # rusty spots, thicker towards the tail
-        # uneven: thumbprints and pinheads, a little ragged at the edge, none two alike (a row of equal discs read as paint; warped hard they
-        # ran together into grey stains: beside the photographs they are many, roundish and apart)
-        near = cells(p * [80, 80, 66] + .42 * np.stack([fbm(p * 60, 2, 41), fbm(p * 60, 2, 42), fbm(p * 60, 2, 43)], -1), 5)
-        lot, size = fbm(p * 11, 1, 9), fbm(p * 23, 1, 44)
-        # (second round: smaller, fainter and more of them, mostly behind the first dorsal fin and on to the tail)
-        spot = step(.31, .19, near + .07 * mid + .05 * small + .13 * size) * step(-.80, -.25, lot + 2.4 * (s - .56)) * step(.30, .46, s) * step(-.055, -.02, y - form.mid(s) + .02)
-        c = _mix(c, np.array([.150, .068, .028]) * (1 + .5 * size)[..., None], (.36 + .20 * np.clip(-size, -1, 1)) * spot)
-        # old scars: a few thin pale scratches on the flank and behind the head, each with a darker lip (every grown sand tiger carries them)
-        rng = np.random.default_rng(31)
-        for _ in range(11):
-            s0, y0, run, lean, bow = rng.uniform(.18, .74), rng.uniform(-.045, .055), rng.uniform(.012, .05), rng.uniform(-.5, .5), rng.uniform(-6, 6)
-            u = (s - s0) / run
-            d = (y - form.mid(s)) - y0 - lean * (s - s0) - bow * (s - s0) ** 2 + .0006 * mid
-            on = step(0, .15, u) * step(1, .8, u) * (np.abs(x) > .35 * form.wide(s))
-            c = c * (1 + .42 * _line(d, .00045) * on - .12 * _line(d - .0009, .0006) * on)[..., None]
-            relief = relief - .00010 * _line(d, .0006) * on
-        # folds of loose skin round the jaw and the throat
-        fold = np.sin(2 * np.pi * (s * 95 + 3.0 * big + y * 30)) * step(.07, .11, s) * step(.21, .16, s) * step(.012, -.02, y)
-        relief = relief + .00022 * fold
+        # (its spots and scars are the shader's: each animal its own, and the left side not the right one's mirror)
+        # loose skin: fine creases along the throat and under the jaw's corner, no two as long or as deep (even folds read as corduroy)
+        crease = np.maximum(1 - 2.6 * np.abs(fbm(p * [150, 150, 11] + .5 * big[..., None], 2, 21)), 0) ** 2
+        relief = relief - .00017 * crease * step(.09, .14, s) * step(.30, .22, s) * step(.010, -.022, y - edge) * step(-.5, .5, fbm(p * 24, 2, 22))
     else:
         # a dark patch round the eye; sensory pores in rows on the snout and under the eye
         c = _mix(c, BACK[kind] * .52, .75 * step(1.0, .35, np.hypot((s - k.eye[0]) / .026, (y - k.eye[1] + .001) / .016)) * (y > -.02))
@@ -137,14 +126,22 @@ def _paint(kind, form, x, y, s):
     c, relief = c * (1 - .6 * pore)[..., None], relief - .0003 * pore
 
     # the gills: a dark slit under the lip of the flap before it
-    for g in k.gills:
-        lean = .10 * (y - k.gill_y[0])
-        d = s - g + lean - .0010 * np.sin(y * 160 + g * 400)
-        on = step(k.gill_y[0], k.gill_y[0] + .006, y) * step(k.gill_y[1], k.gill_y[1] - .008, y) * (np.abs(x) > .4 * form.wide(s))
-        slit = _line(d - .0010, .0012 if tiger else .0008) * on
+    # and between and before them the loose skin's own fine upright wrinkles, as at the root of the side fin
+    flank = np.abs(x) > .4 * form.wide(s)
+    wrinkle = np.maximum(1 - 2.4 * np.abs(fbm(p * [16, 16, 210] + .6 * mid[..., None], 2, 25)), 0) ** 2 * step(-.6, .5, fbm(p * 30, 2, 26))
+    a0, b0 = k.fins["pectoral"][:2]
+    near = step(k.gills[0] - .030, k.gills[0], s) * step(k.gills[-1] + .035, k.gills[-1] + .004, s) * step(k.gill_y[0] - .030, k.gill_y[0], y) * step(k.gill_y[1] + .020, k.gill_y[1], y)
+    root = np.exp(-(((s - (a0 + b0) / 2) / (.60 * (b0 - a0))) ** 2 + ((y - form.mid(s) + .52 * form.high(s)) / .020) ** 2))
+    relief = relief - (.00016 if tiger else .00009) * wrinkle * np.maximum(near, root) * flank
+    c = c * (1 - .10 * wrinkle * np.maximum(near, root) * flank)[..., None]
+    for i, g in enumerate(k.gills):
+        run, aft = gill(k, i, y)
+        d = s - g - aft - .0007 * np.sin(y * 160 + g * 400) - .0006 * mid
+        on = run * flank
+        slit = _line(d - .0010, (.0012 if tiger else .0008) * (.55 + .6 * run)) * on
         # a fold lying in its own shadow, not a line of ink: the dark is deepest under the flap's lip and dies away over the next flap
-        c = c * (1 - (.36 if tiger else .60) * slit - (.17 if tiger else .26) * np.exp(-np.maximum(d, 0) / .0065) * (d > 0) * on)[..., None] * (1 + .10 * _line(d + .0028, .0020) * on)[..., None]
-        relief = relief + (.0022 if tiger else .0021) * np.where(d < 0, np.exp(d / .006), np.exp(-d / .0012)) * on - .0020 * slit
+        c = c * (1 - (.45 if tiger else .60) * slit - (.09 if tiger else .16) * np.exp(-np.maximum(d, 0) / .0050) * (d > 0) * on)[..., None] * (1 + .10 * _line(d + .0028, .0020) * on)[..., None]
+        relief = relief + (.0010 if tiger else .0012) * np.where(d < 0, np.exp(d / .006), np.exp(-d / .0012)) * on - .0010 * slit
     # the mouth: dark inside, a pink gum, a fold at each corner
     d, on = form.lip(x, s)
     a, b, wide, gap = k.mouth
@@ -176,17 +173,8 @@ def _paint(kind, form, x, y, s):
         relief = relief + .0016 * np.exp(-(np.abs(x) / .013) ** 2) * step(a0 - .025, a0 + .005, s) * step(b0 + .03, b0 - .005, s) * up
     relief = relief + .0012 * _line(y - form.mid(s), .0045) * step(.74, .79, s) * step(.90, .84, s) * (np.abs(x) > .5 * form.wide(s))
     if not tiger:
-        # a reef shark is never clean close up: fine pale scratches from coral and from its own kind, each with a faint dark lip
-        # and its tone is uneven: long faint streaks and patches of wear (third round: beside the photographs it was too clean and even)
+        # its tone is uneven: long faint streaks and patches of wear (third round: beside the photographs it was too clean and even)
         c = c * (1 + .09 * fbm(p * [40, 40, 6], 2, 71) + .06 * fbm(p * [9, 9, 3], 2, 72))[..., None]
-        rng = np.random.default_rng(57)
-        for _ in range(55):
-            s0, y0, run, lean, bow = rng.uniform(.10, .80), rng.uniform(-.05, .06), rng.uniform(.006, .030), rng.uniform(-.9, .9), rng.uniform(-8, 8)
-            u = (s - s0) / run
-            d = (y - form.mid(s)) - y0 - lean * (s - s0) - bow * (s - s0) ** 2 + .0005 * mid
-            on = step(0, .2, u) * step(1, .7, u) * (np.abs(x) > .35 * form.wide(s))
-            c = c * (1 + rng.uniform(.14, .34) * _line(d, .00032) * on - .08 * _line(d - .0007, .0005) * on)[..., None]
-            relief = relief - .00008 * _line(d, .0005) * on
     # the snout's tip: the three bands meet at a point there, and each brought its own colour (a step of up to 0.09 on the screen): one colour
     # (the back's: a paler mix stood out as a white cap in the top light) and no relief over the last centimetre
     tip = step(.0075, .0025, s)
@@ -255,3 +243,72 @@ def fin_colour(kind, name, u, v, side):
     else:
         ink = step(.86, .92, u + .05 * v + .03 * mid)
     return np.clip(_mix(c, INK, ink), .006, .8)
+
+
+WEAR = .5                                      # of a body length: what one tile of the wear sheet covers each way
+
+
+def _streaks(rng, px, along, across, angle):
+    """Noise drawn out along one way (texels; radians off the body's length), without a seam: about -1..1."""
+    fy, fx = np.meshgrid(np.fft.fftfreq(px), np.fft.fftfreq(px), indexing="ij")
+    u, v = fx * np.cos(angle) + fy * np.sin(angle), -fx * np.sin(angle) + fy * np.cos(angle)
+    out = np.fft.ifft2(np.fft.fft2(rng.normal(size=(px, px))) * np.exp(-2 * np.pi ** 2 * ((along * u) ** 2 + (across * v) ** 2))).real
+    return out / (2 * out.std())
+
+
+def wear(kind, px=2048):
+    """What life leaves on a hide, as one tile: aft along the columns, up the flank (or to the right) down the rows; px x px x 4. r, g: the slope along and up,
+    .5 + .8 x; b: lighter or darker than the hide, .5 none; a: rougher or smoother, .5 none. Laid on by the shader at a place of each animal's
+    own. Read off the photographs (sand tiger iNaturalist close-ups at the head and flank, blacktips the same): a fine streaked grain, small pale
+    flecks in drifts, scuffed patches, long thin scratches singly, rakes of three to six side by side, and an arc of tooth marks here and there."""
+    k, tiger = KINDS[kind], kind == "sandtiger"
+    rng = np.random.default_rng([71, int(k.metres * 100)])
+    mm = k.metres * 1000 * WEAR / px                                     # millimetres to a texel
+    grain = .55 * _streaks(rng, px, 7 / mm, .8 / mm, .10) + .45 * _streaks(rng, px, 5 / mm, .8 / mm, -.42) + .35 * _streaks(rng, px, .8 / mm, .8 / mm, 0)
+    drift = _streaks(rng, px, 60 / mm, 34 / mm, .15)
+    mottle = _streaks(rng, px, 16 / mm, 5 / mm, -.12)                    # fingertip patches, drawn out along the body
+    # the grain has to be strong enough to break the light: at a third of this it could not be seen on the animal (24 Dec)
+    high = .115 * grain + .05 * mottle                                   # mm
+    tone = (.19 if tiger else .155) * grain + (.13 if tiger else .10) * mottle
+    rough = .16 * _streaks(rng, px, 38 / mm, 22 / mm, .1) + .22 * grain + .12 * mottle
+
+    def stroke(at, angle, long, wide, bow, light, deep, broken=.5):
+        """One mark, mm: a bowed line, tapered and broken along its length."""
+        r = int((long * .55 + abs(bow) + 4 * wide) / mm) + 3
+        j, i = np.meshgrid(np.arange(-r, r + 1), np.arange(-r, r + 1), indexing="ij")
+        u, v = (i * np.cos(angle) + j * np.sin(angle)) * mm, (-i * np.sin(angle) + j * np.cos(angle)) * mm
+        t = np.clip(u / long + .5, 0, 1)
+        knots = rng.uniform(0, 1, 14)
+        line = v - bow * (1 - (2 * t - 1) ** 2) - .5 * wide * np.interp(t, np.linspace(0, 1, 14), rng.uniform(-1, 1, 14))
+        body = np.exp(-(line / (wide * (.5 + .7 * np.interp(t, np.linspace(0, 1, 14), knots)))) ** 2)
+        body = body * np.clip(np.minimum(t / .12, (1 - t) / .25), 0, 1) * np.clip(1.25 - broken * 2 * np.interp(t, np.linspace(0, 1, 14), knots[::-1]), 0, 1)
+        y, x = (int(at[1] * px) + j) % px, (int(at[0] * px) + i) % px
+        high[y, x] -= deep * body
+        tone[y, x] += 1.7 * light * body
+        rough[y, x] += .25 * body
+
+    big = k.metres / 2.3                                                 # a small shark's marks are smaller, not by as much
+    size = big ** .6
+    for _ in range(46 if tiger else 60):                                 # scratches, singly
+        stroke(rng.random(2), rng.normal(.0, .55), size * rng.uniform(14, 95) * rng.uniform(.5, 1), size * rng.uniform(.7, 1.6), rng.normal(0, 2.2), rng.choice([.20, .32, .46, -.22]) * rng.uniform(.6, 1.1), rng.uniform(.03, .14))
+    for _ in range(9 if tiger else 8):                                   # rakes: a tooth row dragged across
+        at, angle, gap, long = rng.random(2), rng.normal(.0, .8), size * rng.uniform(6, 12), size * rng.uniform(25, 80)
+        light, bow = rng.choice([.40, .28, -.26]), long * rng.normal(0, .045)
+        for n in range(rng.integers(3, 7)):
+            off = n * gap * rng.uniform(.85, 1.15) / (mm * px)
+            stroke(at + off * np.array([-np.sin(angle), np.cos(angle)]) + rng.normal(0, .004, 2), angle + rng.normal(0, .05), long * rng.uniform(.5, 1.05), size * rng.uniform(1.0, 2.1), bow, light * rng.uniform(.6, 1.1), rng.uniform(.08, .22))
+    for _ in range(4 if tiger else 3):                                   # a bite: tooth marks along an arc, healed dark or pale
+        at, r, turn, light = rng.random(2), size * rng.uniform(45, 85), rng.uniform(0, 6.28), rng.choice([.38, -.34])
+        for q in np.arange(-.95, .95, rng.uniform(.13, .19)):
+            a = turn + q + rng.normal(0, .03)
+            stroke(at + r / (mm * px) * np.array([np.cos(a), np.sin(a)]), a + rng.normal(0, .25), size * rng.uniform(6, 15), size * rng.uniform(1.2, 2.2), 0, light * rng.uniform(.4, 1.1), rng.uniform(.1, .3), .2)
+    for _ in range(9 if tiger else 7):                                   # scuffs: a patch of short pale scratches, all one way
+        at, angle, reach_ = rng.random(2), rng.normal(0, .7), size * rng.uniform(12, 30)
+        for _ in range(rng.integers(12, 34)):
+            stroke(at + rng.normal(0, reach_, 2) / (mm * px), angle + rng.normal(0, .3), size * rng.uniform(3, 14), size * rng.uniform(.4, .8), 0, rng.uniform(.10, .34), rng.uniform(.02, .06))
+    for _ in range(1500 if tiger else 900):                               # flecks, pale and a few dark, in drifts
+        at = rng.random(2)
+        if drift[int(at[1] * px), int(at[0] * px)] + rng.normal(0, .25) > .15:
+            stroke(at, rng.uniform(0, 3.1), size * rng.uniform(1.2, 4.2), size * rng.uniform(.6, 1.5), 0, rng.choice([.34, .24, .16, -.30]) * rng.uniform(.6, 1.1), .02, .1)
+    slope = lambda axis: (np.roll(high, -1, axis) - np.roll(high, 1, axis)) / (2 * mm)
+    return np.clip(np.stack([.5 + .8 * slope(1), .5 + .8 * slope(0), .5 + .5 * tone, .5 + .5 * rough], -1), 0, 1)

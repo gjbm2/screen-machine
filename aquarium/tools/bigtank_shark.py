@@ -151,11 +151,11 @@ def frayed(u, rng):
     """How much of the chord is gone from a fin's hind edge, root to tip: a few bites and nicks of their own size, and a fine fray all along
     that thickens towards the tip. No grown shark's is whole."""
     out = 0 * u
-    for _ in range(rng.integers(4, 7)):
-        wide = rng.uniform(.010, .030)
-        out = out + rng.uniform(.25, 1) ** 2 * .10 * np.exp(-np.abs((u - rng.uniform(.25, .94)) / wide) ** 1.6)
+    for _ in range(rng.integers(3, 6)):                                # (deeper and evener, the fins looked chewed)
+        wide = rng.uniform(.008, .022)
+        out = out + rng.uniform(.25, 1) ** 4 * .075 * np.exp(-np.abs((u - rng.uniform(.25, .94)) / wide) ** 1.6)
     knots = np.linspace(0, 1, 72)
-    return out + np.interp(u, knots, rng.uniform(0, 1, 72) ** 2) * .030 * step(.12, .75, u)
+    return out + np.interp(u, knots, rng.uniform(0, 1, 72) ** 2) * .017 * step(.12, .75, u)
 
 
 def _fin(spec, blunt, nu=72, nv=34, own=0):
@@ -209,7 +209,7 @@ def shape(kind="sandtiger", ns=320, na=26):
             for i, g in enumerate(k.gills):
                 on, aft = gill(k, i, y)
                 g = g + aft
-                x = x * (1 + (.018 * np.exp(-((s - g + .004) / .004) ** 2) - .045 * np.exp(-((s - g - .0012) / .0016) ** 2)) * on)
+                x = x * (1 + (.010 * np.exp(-((s - g + .004) / .004) ** 2) - .022 * np.exp(-((s - g - .0012) / .0016) ** 2)) * on)
         parts.append((np.stack([x, y, s - PIVOT + 0 * x], -1), _grid(ns, a.shape[1], True), None, flat, skin))
 
     def paint(name, u, v):

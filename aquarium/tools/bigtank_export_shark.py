@@ -3,8 +3,8 @@ each kind, and bigtank_sharks.json, which says everything aq_bigtank.py needs to
 aquarium/handover/big-tank-sharks.md has the function). No Unreal and no graphics card needed. Shape, skin and swimming are read from
 bigtank_shark.py and bigtank_shark_skin.py, never copied.
 
-    aquarium/tools/bigtank_cpu.sh python -m aquarium.tools.bigtank_export_shark [sandtiger] [blacktip] [mesh] [maps] [spec]
-    (no kind: both; no step: all three. `maps` is the long one: about a minute a kind at 2048, four at 4096; it is kept between runs)
+    aquarium/tools/bigtank_cpu.sh python -m aquarium.tools.bigtank_export_shark [sandtiger] [blacktip] [mesh] [maps] [wear] [spec]
+    (no kind: both; no step: all four. `maps` is the long one: about a minute a kind at 2048, four at 4096; it is kept between runs)
 
 A mesh follows docs/AQUARIUM.md: nose -Z, back +Y, 1 m from snout to tail tip at scale 1, so an instance's scale is its length in metres. Its origin
 is the place the animal turns about (bigtank_shark.PIVOT). Vertex data:
@@ -45,8 +45,9 @@ GRAIN = 28.0                                     # tiles of the hide's grain alo
 # What the skin's shader is given for each kind (bigtank_shark_skin.hlsl; aq_bigtank.shark() passes them on). `detail`: dark flecks, clouding, the
 # fins' rays, each 1 = as in the photographs. `wet`: the skin's specular and the eye's, the eye's roughness, 1 = the eye as photographed. Under water
 # a skin mirrors little (its index is close to the water's): 0.28 and an eye of 0.5 were the air's, and looked like plastic with a white-ringed eye.
-LOOK = {"sandtiger": {"detail": (1.0, 1.0, 0.6, 0.30), "wet": (0.11, 0.05, 0.45, 1.0), "skin": (1.3, 0.45, 0.62, 1.0)},
-        "blacktip": {"detail": (0.75, 0.8, 0.6, 0.22), "wet": (0.11, 0.05, 0.45, 1.0), "skin": (1.3, 0.40, 0.62, 1.0)}}
+# `wear` (24 Dec, the owner: "a bit polished / perfect"): the marks' strength, their relief, the rusty spots, the blotches; its sheet is bigtank_shark_skin.wear.
+LOOK = {"sandtiger": {"detail": (1.0, 0.8, 0.6, 0.46), "wet": (0.07, 0.05, 0.45, 1.0), "skin": (1.3, 0.55, 0.62, 1.0), "wear": (1.0, 1.0, 1.5, 0.50)},
+        "blacktip": {"detail": (0.75, 0.7, 0.6, 0.38), "wet": (0.07, 0.05, 0.45, 1.0), "skin": (1.3, 0.50, 0.62, 1.0), "wear": (1.0, 0.9, 0.0, 0.45)}}
 
 
 def numbers() -> dict:
@@ -55,7 +56,7 @@ def numbers() -> dict:
     if len(share) != 1:
         raise SystemExit(f"the sheets give a body length different shares of their width: {share}")
     return {"BT_SK_A0": S.AMP[0], "BT_SK_A1": S.AMP[1], "BT_SK_A2": S.AMP[2], "BT_SK_PIVOT": S.PIVOT, "BT_SK_BEND": BEND, "BT_SK_GRAIN": [GRAIN, GRAIN],
-            "BT_SK_SHEET": share.pop()}
+            "BT_SK_SHEET": share.pop(), "BT_SK_WEAR": K.WEAR}
 
 
 def bands(px: int):
@@ -168,10 +169,24 @@ def maps(kind):
     print(f"{kind}: textures done in {time.time() - t0:.0f}s", flush=True)
 
 
+def wear(kind):
+    from aquarium.tools.bigtank_export import OUT
+    a = np.round(K.wear(kind) * 255).astype(np.uint8)
+    Image.fromarray(a, "RGBA").save(OUT / f"bigtank_{NAME[kind].lower()}_wear.png", compress_level=1)
+    print(f"{kind}: wear sheet {a.shape[1]}x{a.shape[0]}", flush=True)
+
+
 def reach(kind, bend=BEND):
     """The furthest any point of it moves from rest, in body lengths: every phase, the fullest beat, the hardest turn either way."""
     P = S.shape(kind, 100, 8)["points"]
     return max(float(np.linalg.norm(S.swim(P, q, 1.0, b, S.KINDS[kind].wave) - P, axis=1).max()) for q in np.linspace(0, 1, 24, False) for b in (-bend, 0, bend))
+
+
+def stroke(kind):
+    """The moment of the beat at which the tail's tip is furthest to one side."""
+    P = S.shape(kind, 100, 8)["points"]
+    tip = int(np.argmax(P[:, 2]))
+    return float(max(np.linspace(0, 1, 48, False), key=lambda q: np.linalg.norm(S.swim(P, q, 1.0, 0, S.KINDS[kind].wave)[tip] - P[tip])))
 
 
 def spec():
@@ -187,12 +202,12 @@ def spec():
     deep = eye + (mid - eye) * (9.0 + eye[2]) / eye[2]
     back = lambda d: eye + (mid - eye) * (d + eye[2]) / eye[2]           # the picture's centre, d metres behind the glass
     still = lambda v: [round(float(v), 5)] * 2                          # a still: the last frame is this one
-    floats = lambda phase, bend: [*still(phase), *still(1), *still(bend / BEND), 0, 0, 0, 0, .3, 0]      # the plug-in's twelve
+    floats = lambda phase, bend, seed=.3: [*still(phase), *still(1), *still(bend / BEND), 0, 0, 0, 0, seed, 0]      # the plug-in's twelve
     textures, meshes, kinds = {}, {}, {}
     # the far poses stand apart (sand tiger high on the left, blacktip on the right, the turtle low in the middle): one picture holds all three
     for kind, name in NAME.items():
         k, low = S.KINDS[kind], name.lower()
-        for part, how in (("Colour", "color"), ("Normal", "normal"), ("Surf", "linear")):
+        for part, how in (("Colour", "color"), ("Normal", "normal"), ("Surf", "linear"), ("Wear", "mask")):
             f = OUT / f"bigtank_{low}_{part.lower()}.png"
             if f.exists():
                 textures[f"T_BigTank{name}{part}"] = {"file": win(f), "kind": how, "stamp": ur.stamp(f)}
@@ -212,6 +227,9 @@ def spec():
                                  "one": [*ur.placed(B.turn(np.pi / 2 + .75, 0, .05) * k.metres,
                                                     [back(1)[0] + .45 - S.PIVOT * k.metres * math.cos(.75), back(1)[1], -1.0 - S.PIVOT * k.metres * math.sin(.75)]), *floats(.35, .25)],
                                  "five": [*ur.placed(along, [back(5)[0] + (-.5 if kind == "sandtiger" else 1.3), back(5)[1] + (.45 if kind == "sandtiger" else -.55), -5.0]), *floats(.2, 0)],
+                                 # another of its kind, by its seed alone; and from above at the end of a tail stroke (its back turned to the glass)
+                                 "other": [*ur.placed(along, [back(5)[0] + (-.5 if kind == "sandtiger" else -.6), back(5)[1] + (-.45 if kind == "sandtiger" else .15), -5.0]), *floats(.45, 0, .77)],
+                                 "above": [*ur.placed(B.turn(np.pi / 2, 0, np.pi / 2) * k.metres, [back(1.6)[0] + .12 * k.metres, back(1.6)[1], -1.6]), *floats(stroke(kind), 0)],
                                  "far": [*ur.placed(along, [deep[0] + (1.2 if kind == "sandtiger" else 2.9), deep[1] + (.6 if kind == "sandtiger" else -.2), -9.0]), *floats(.2, 0)]}}
         print(f"{kind}: movement limit {kinds[kind]['wpo_cm']} cm (at the hardest turn; {reach(kind, 1.04) * k.metres * 100:.0f} cm at the hardest the behaviour makes, "
               f"{reach(kind, 0) * k.metres * 100:.0f} cm swimming straight)", flush=True)
@@ -225,11 +243,13 @@ if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     todo = sys.argv[1:]
     which = [k for k in NAME if k in todo] or list(NAME)
-    steps = [s for s in ("mesh", "maps", "spec") if s in todo] or ["mesh", "maps", "spec"]
+    steps = [s for s in ("mesh", "maps", "wear", "spec") if s in todo] or ["mesh", "maps", "wear", "spec"]
     for kind in which:
         if "mesh" in steps:
             mesh(kind)
         if "maps" in steps:
             maps(kind)
+        if "wear" in steps:
+            wear(kind)
     if "spec" in steps:
         spec()

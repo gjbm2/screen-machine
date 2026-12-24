@@ -6,6 +6,9 @@
 // LP: the point at rest in the mesh's own space, cm (the mesh is 100 long); on a fin UV is its own place (x from root to tip, y from the front
 // edge to the hind one). Detail (flecks, mottle, fin rays, how much darker the back is: with all four 0 none is worked out); Wet (the skin's specular, the eye's, the eye's
 // roughness, 1: the eye drawn as in the photographs). With both left at their defaults the picture is what it was before 24 Dec.
+// WearTex, Wear, Seed, Up: the hide's own life, laid on in the round at a place that is this animal's and this side's alone (Seed: the instance's
+// number, 0..1; Up: its back's way in the world): bigtank_shark_skin.wear has the sheet. Wear: how strong its marks and its relief, how many rusty
+// spots, how uneven the blotches; all 0: none of it.
 //
 // Why (24 Dec, beside photographs of both sharks under water): (1) under water a skin barely mirrors: its index is close to the water's, so the
 // plastic look and the white ring round the eye were the air's specular (0.28, the eye 0.5); (2) a real back is peppered with dark flecks a
@@ -59,8 +62,9 @@ if (Detail.x + Detail.y + Detail.z + Detail.w > 0.0 && eye < 0.5) {
 	// read as one grey. In the photographs the back stays plainly the darker
 	base *= 1.0 - Detail.w * dark;
 	float fl = max(sk.fleck(pm * 170.0) * saturate(2.0 - px * 170.0 * 3.0), 0.8 * sk.fleck(pm * 410.0 + 9.1) * saturate(2.0 - px * 410.0 * 3.0));
-	base *= 1.0 - Detail.x * (0.08 + 0.92 * dark) * fl * 0.50 * smoothstep(0.30, 0.62, sk.cloud(pm * 5.0 + 3.7));     // in drifts, not an even pepper
-	float cl = sk.cloud(pm * 9.0) - 0.5, fine = sk.cloud(pm * 55.0) - 0.5;
+	float3 pm1 = pm + Seed * float3(37.0, 11.0, 23.0);                    // the clouds and flecks: this animal's own
+	base *= 1.0 - Detail.x * (0.08 + 0.92 * dark) * fl * 0.50 * smoothstep(0.30, 0.62, sk.cloud(pm1 * 5.0 + 3.7));     // in drifts, not an even pepper
+	float cl = sk.cloud(pm1 * 9.0) - 0.5, fine = sk.cloud(pm1 * 55.0) - 0.5;
 	base *= 1.0 + Detail.y * (0.40 + 0.60 * dark) * (0.55 * cl + 0.30 * fine * saturate(2.0 - px * 55.0 * 4.0));      // the belly is the cleaner
 	if (plain > 0.5 && UV.y < 0.99) {
 		// a fin: rays fan from the root; finer and closer toward the edge
@@ -69,6 +73,43 @@ if (Detail.x + Detail.y + Detail.z + Detail.w > 0.0 && eye < 0.5) {
 		rays = ray * saturate(2.0 - px * 600.0) * smoothstep(0.03, 0.25, UV.x);
 		base *= 1.0 + Detail.z * (0.35 * rays + 0.25 * (sk.cloud(float3(UV * float2(5.0, 7.0), 2.0)) - 0.5));
 	}
+}
+// The hide's wear. Two views of one tile, from the side and from above, mixed by which way the hide faces at rest, so no join shows; each side
+// of the body reads its own part of the tile, and each animal its own.
+float3 worn = 0.0;                  // the marks' slope, in the world
+float rough = 0.0;                  // how much rougher
+float hide = (1.0 - eye) * (plain > 0.5 ? step(UV.y, 0.99) : 1.0);          // not the eyes, not the teeth
+if (Wear.x + Wear.y + Wear.z + Wear.w > 0.0 && hide > 0.5) {
+	float3 q = float3(@BT_SK_PIVOT@ - LP.x * 0.01, LP.z * 0.01, LP.y * 0.01);          // aft of the snout, up, to the right: body lengths
+	float3 upw = normalize(Up), aft = normalize(V2), right = normalize(cross(upw, -aft));
+	float facing = abs(dot(V0, upw));
+	float top = smoothstep(0.62, 0.88, facing);
+	float2 own = frac(Seed * float2(7.13, 3.71) + (q.z > 0.0 ? float2(0.37, 0.61) : 0.0));
+	float4 a = WearTex.Sample(WearTexSampler, q.xy / @BT_SK_WEAR@ + own) - 0.5;
+	float4 b = WearTex.Sample(WearTexSampler, q.xz / @BT_SK_WEAR@ + frac(Seed * float2(3.17, 9.31)) + 0.29) - 0.5;
+	float2 sa = a.xy * 1.25, sb = b.xy * 1.25;
+	worn = (aft * lerp(sa.x, sb.x, top) + upw * sa.y * (1.0 - top) + right * sb.y * top) * Wear.y;
+	float3 pq = q + Seed * float3(5.0, 3.0, 7.0);
+	// marks lie thick here and thin there: the tile's own repeat along the body never shows the same scar twice alike
+	float thick = 0.30 + 1.15 * smoothstep(0.32, 0.66, sk.cloud(pq * 7.0 + 1.3));
+	float tone = lerp(a.z, b.z, top) * 2.0 * thick;
+	float pale = smoothstep(0.25, 0.50, dot(base, float3(0.3, 0.5, 0.2)));               // on a pale belly a pale scar hardly shows
+	base *= max(1.0 + Wear.x * tone * (tone > 0.0 ? 1.0 - 0.75 * pale : 1.0 - 0.35 * pale), 0.35);
+	// blotches a hand to a forearm across: darker and paler, and a little greyer or browner
+	float blot = sk.cloud(pq * float3(9.0, 15.0, 15.0)) - 0.5, hue = sk.cloud(pq * float3(6.0, 11.0, 11.0) + 4.4) - 0.5;
+	base *= (1.0 + Wear.w * (1.0 - 0.6 * pale) * 1.6 * blot) * (1.0 + Wear.w * 0.5 * hue * float3(1.0, 0.1, -0.9));
+	if (Wear.z > 0.0 && plain < 0.5) {
+		// the sand tiger's rusty spots: thumbprints and pinheads, ragged, thick towards the tail, never on the head
+		float3 ps = q * float3(48.0, 58.0, 58.0) + Seed * float3(71.0, 0.0, 0.0);
+		ps += 0.75 * (float3(sk.n3(ps * 1.7), sk.n3(ps * 1.7 + 19.0), sk.n3(ps * 1.7 + 37.0)) - 0.5);
+		float3 i = floor(ps), f = frac(ps);
+		float3 at = 0.32 + 0.36 * float3(sk.h3(i), sk.h3(i + 17.3), sk.h3(i + 41.7));
+		float r = 0.13 + 0.17 * sk.h3(i + 71.1);
+		float spot = (1.0 - smoothstep(r * 0.55, r * 1.1, length(f - at))) * step(sk.h3(i + 23.9), saturate(sk.cloud(pq * 8.0) * 0.9 + 1.3 * (q.x - 0.62)));
+		spot *= smoothstep(0.28, 0.44, q.x) * smoothstep(-0.055, -0.030, q.y);
+		base = lerp(base, float3(0.080, 0.036, 0.016), saturate(Wear.z * (0.25 + 0.40 * sk.h3(i + 5.5))) * spot);
+	}
+	rough = lerp(a.w, b.w, top) + 0.55 * blot;
 }
 float eyeIn = 1.0, eyeNew = 0.0;
 if (eye > 0.5 && Wet.w > 0.5) {
@@ -106,12 +147,14 @@ float3 gr = UnpackNormalMap(GrainTex.SampleGrad(GrainTexSampler, UV * tiles, dx 
 // x: the slope along the body, y: across the map (up the flank, or to the right over the belly and the back)
 float2 slope = -ts.xy / max(ts.z, 0.2) * Skin.x - gr.xy * Skin.y * saturate(1.5 - path / 3.0);
 slope *= 1.0 - plain;
-float3 n = normalize(V0 - V2 / metres * slope.x - V1 * slope.y) * Parameters.TwoSidedSign;
+float3 n = normalize(V0 - V2 / metres * slope.x - V1 * slope.y - (worn - V0 * dot(worn, V0))) * Parameters.TwoSidedSign;
 float3 loss = bt.tint(path);
 Nrm = n;
 // an eye: wet, but not a mirror (at 0.08 it showed the lamps and the bright water over its whole dome)
 // (the sunk eye of the third round: its front is smooth and catches one tight glint; the socket round it is skin)
 Rough = eye > 0.5 ? lerp(Wet.z, lerp(0.62, 0.20, eyeIn), eyeNew) : lerp(surf.r, Skin.z, plain) + 0.08 * rays * Detail.z;
+// a live hide under water has hardly a highlight, and what there is is broad and broken: rough all over, and unevenly
+if (hide > 0.5 && Wear.x > 0.0) Rough = clamp(Rough + 0.14 + 0.55 * rough, 0.48, 0.95);
 Spec = (eye > 0.5 ? lerp(Wet.y, lerp(Wet.x, 0.14, eyeIn), eyeNew) : Wet.x) * loss.g;
 Ao = lerp(surf.g, 1.0, plain);
 // A silver fish (Sheen: how much, its flank's roughness, the map's brightness from which it is silver; the sharks give none and keep their
