@@ -1,0 +1,9 @@
+# A faster start of the engine: the same editor, less of it (24 Dec 2026)
+
+Copy: `C:\Users\Greg\sm-aquarium\unreal\FastStart` (made from Live_b, 24 Dec 09:50). Results, logs and stills in its `bench/`. Not live.
+
+- `bench.sh run <variants> <scenes> [--times n] [--still]`: times starts on the P4000 with a replayed moment of the real reef and big tank. Variants: `variants.json`.
+- `before` (318 plug-ins): reef 21.0 s warm. `own` (our plug-in only): reef 14.5 to 14.7 s, big tank 16.8 -> 11.5 s. The pictures agree to within `before`'s own run-to-run difference.
+- **Trap: the FIRST start after the plug-in list changes** recompiles 4 engine materials and the global shaders (160 s), and that start drew the reef **without any fog**. From the second on: nothing compiled, right picture.
+  The shaders are in the machine-wide cache (Zen), so any copy warms them for all. Publish must never let the owner get that first start.
+- The slot's `Config/DefaultInput.ini` names EnhancedInput's classes: without that plug-in the engine trips over them and spends 5 s sending reports. Set to the engine's own (`variants.json`, `-ini:Input`).

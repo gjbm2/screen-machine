@@ -1,0 +1,16 @@
+{
+ "before": {},
+ "own": {
+  "plugins": [
+   "SMAquarium"
+  ],
+  "add": [
+   "-ini:Input:[/Script/Engine.InputSettings]:DefaultPlayerInputClass=/Script/Engine.PlayerInput,[/Script/Engine.InputSettings]:DefaultInputComponentClass=/Script/Engine.InputComponent"
+  ]
+ },
+ "own_noinput": {
+  "plugins": [
+   "SMAquarium"
+  ]
+ }
+}
