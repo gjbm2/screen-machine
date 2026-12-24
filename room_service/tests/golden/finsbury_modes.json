@@ -226,6 +226,233 @@
    },
    "voice": "ambient"
   },
+  "aquarium": {
+   "description": "",
+   "icon": "fish",
+   "label": "Aquarium",
+   "on_enter": [],
+   "on_exit": [],
+   "on_room_page": "main",
+   "panel": [],
+   "settings": {
+    "cycle": {
+     "default": true,
+     "type": "boolean",
+     "x-ui": {
+      "label": "Change scene by itself"
+     }
+    },
+    "every_min": {
+     "default": 30,
+     "maximum": 120,
+     "minimum": 5,
+     "type": "integer",
+     "x-ui": {
+      "label": "Every",
+      "step": 5,
+      "unit": "min",
+      "when": {
+       "cycle": true
+      },
+      "widget": "slider"
+     }
+    }
+   },
+   "state": {
+    "hue": {
+     "ne": {
+      "bri": 10,
+      "hex": "#2f7fd0",
+      "on": true
+     },
+     "nw": {
+      "bri": 10,
+      "hex": "#2f7fd0",
+      "on": true
+     },
+     "se": {
+      "bri": 10,
+      "hex": "#2f7fd0",
+      "on": true
+     },
+     "sw": {
+      "bri": 10,
+      "hex": "#2f7fd0",
+      "on": true
+     }
+    },
+    "light": {
+     "par-left": "off",
+     "par-right": "off"
+    },
+    "mirror_ball": "stopped",
+    "page": {
+     "north-screen.timed_reload": false,
+     "south-screen.timed_reload": false
+    },
+    "screens": {
+     "north-screen": {
+      "live": {
+       "auto": false,
+       "profile": "hevc-1440p60",
+       "scene": "aquarium-reef",
+       "transitions": {
+        "in": "crossfade-3s",
+        "out": "crossfade-3s"
+       }
+      }
+     },
+     "south-screen": {
+      "live": {
+       "auto": false,
+       "profile": "hevc-1440p60",
+       "scene": "aquarium-reef",
+       "transitions": {
+        "in": "crossfade-3s",
+        "out": "crossfade-3s"
+       }
+      }
+     }
+    },
+    "sensor_mask": "suspended",
+    "show": {
+     "ai": false
+    },
+    "tv": {
+     "north-screen": "hdmi",
+     "south-screen": "hdmi"
+    }
+   },
+   "targets": {
+    "hue.ne": {
+     "policy": "respect",
+     "restore": true,
+     "value": {
+      "bri": 10,
+      "hex": "#2f7fd0",
+      "on": true
+     },
+     "verb": "set+restore"
+    },
+    "hue.nw": {
+     "policy": "respect",
+     "restore": true,
+     "value": {
+      "bri": 10,
+      "hex": "#2f7fd0",
+      "on": true
+     },
+     "verb": "set+restore"
+    },
+    "hue.se": {
+     "policy": "respect",
+     "restore": true,
+     "value": {
+      "bri": 10,
+      "hex": "#2f7fd0",
+      "on": true
+     },
+     "verb": "set+restore"
+    },
+    "hue.sw": {
+     "policy": "respect",
+     "restore": true,
+     "value": {
+      "bri": 10,
+      "hex": "#2f7fd0",
+      "on": true
+     },
+     "verb": "set+restore"
+    },
+    "light.par-left": {
+     "policy": "respect",
+     "restore": false,
+     "value": "off",
+     "verb": "set"
+    },
+    "light.par-right": {
+     "policy": "respect",
+     "restore": false,
+     "value": "off",
+     "verb": "set"
+    },
+    "mirror_ball.main": {
+     "policy": "respect",
+     "restore": false,
+     "value": "stopped",
+     "verb": "set"
+    },
+    "page.north-screen.timed_reload": {
+     "policy": "respect",
+     "restore": false,
+     "value": false,
+     "verb": "set"
+    },
+    "page.south-screen.timed_reload": {
+     "policy": "respect",
+     "restore": false,
+     "value": false,
+     "verb": "set"
+    },
+    "screens.north-screen": {
+     "policy": "respect",
+     "restore": false,
+     "value": {
+      "live": {
+       "auto": false,
+       "profile": "hevc-1440p60",
+       "scene": "aquarium-reef",
+       "transitions": {
+        "in": "crossfade-3s",
+        "out": "crossfade-3s"
+       }
+      }
+     },
+     "verb": "set"
+    },
+    "screens.south-screen": {
+     "policy": "respect",
+     "restore": false,
+     "value": {
+      "live": {
+       "auto": false,
+       "profile": "hevc-1440p60",
+       "scene": "aquarium-reef",
+       "transitions": {
+        "in": "crossfade-3s",
+        "out": "crossfade-3s"
+       }
+      }
+     },
+     "verb": "set"
+    },
+    "sensor_mask.main": {
+     "policy": "respect",
+     "restore": false,
+     "value": "suspended",
+     "verb": "set"
+    },
+    "show.ai": {
+     "policy": "respect",
+     "restore": false,
+     "value": false,
+     "verb": "set"
+    },
+    "tv.north-screen": {
+     "policy": "respect",
+     "restore": true,
+     "value": "hdmi",
+     "verb": "set+restore"
+    },
+    "tv.south-screen": {
+     "policy": "respect",
+     "restore": true,
+     "value": "hdmi",
+     "verb": "set+restore"
+    }
+   },
+   "voice": "aquarium"
+  },
   "disco": {
    "description": "",
    "icon": "disco",
@@ -2587,5 +2814,5 @@
    "voice": "piano"
   }
  },
- "revision": "a73fdb764245"
+ "revision": "9eccc0a79376"
 }

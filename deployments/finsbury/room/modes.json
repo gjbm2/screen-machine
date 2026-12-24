@@ -480,6 +480,49 @@
         }
       }
     },
+    "aquarium": {
+      "label": "Aquarium",
+      "icon": "fish",
+      "voice": "aquarium",
+      "_note": "Owner, 24 Dec: the aquarium on the drawing room's two TVs, windows side by side onto one world, as in the Lab. Where each window stands and how big it is come from the room itself (lights/space.added.yaml: the TVs' places and sizes, and the point Room centre; aquarium/service/views.py), never from here. No art director (auto: false), nothing listening. The lamps low, blue and steady, as on the laptop's Aquarium; the DMX lights off. Leaving puts the lamps back.",
+      "cycle": {
+        "on": true,
+        "every_min": 30
+      },
+      "state": {
+        "drawing-room:screens": {
+          "live": {
+            "scene": "aquarium-reef",
+            "auto": false,
+            "transitions": {
+              "in": "crossfade-3s",
+              "out": "crossfade-3s"
+            },
+            "profile": "hevc-1440p60"
+          }
+        },
+        "screens": "art",
+        "page": false,
+        "sensor_mask": "suspended",
+        "drawing-room:tv": {
+          "set": "hdmi",
+          "restore": true
+        },
+        "mirror_ball": "stopped",
+        "hue": {
+          "set": {
+            "on": true,
+            "hex": "#2f7fd0",
+            "bri": 10
+          },
+          "restore": true
+        },
+        "light": "off",
+        "show.ai": {
+          "set": false
+        }
+      }
+    },
     "party": {
       "label": "Party",
       "icon": "party",

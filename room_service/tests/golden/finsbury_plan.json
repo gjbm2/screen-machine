@@ -5,7 +5,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "a73fdb764245",
+   "revision": "9eccc0a79376",
    "steps": [
     {
      "action": "set suspended",
@@ -239,13 +239,221 @@
   },
   "status": 200
  },
+ "aquarium": {
+  "body": {
+   "draft": false,
+   "from": "gallery",
+   "notes": {},
+   "reapply": false,
+   "revision": "9eccc0a79376",
+   "steps": [
+    {
+     "action": "set suspended",
+     "detail": "",
+     "id": "i0",
+     "kind": "set",
+     "status": "pending",
+     "step": 1,
+     "subsystem": "sensor_mask.main",
+     "value": "suspended"
+    },
+    {
+     "action": "set false",
+     "detail": "",
+     "id": "i1",
+     "kind": "set",
+     "status": "pending",
+     "step": 1,
+     "subsystem": "page.north-screen.timed_reload",
+     "value": false
+    },
+    {
+     "action": "set false",
+     "detail": "",
+     "id": "i2",
+     "kind": "set",
+     "status": "pending",
+     "step": 1,
+     "subsystem": "page.south-screen.timed_reload",
+     "value": false
+    },
+    {
+     "action": "set {\"on\":true,\"hex\":\"#2f7fd0\",\"bri\":10}, put back afterwards",
+     "detail": "no adapter",
+     "id": "i3",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "hue.ne",
+     "value": {
+      "bri": 10,
+      "hex": "#2f7fd0",
+      "on": true
+     }
+    },
+    {
+     "action": "set {\"on\":true,\"hex\":\"#2f7fd0\",\"bri\":10}, put back afterwards",
+     "detail": "no adapter",
+     "id": "i4",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "hue.nw",
+     "value": {
+      "bri": 10,
+      "hex": "#2f7fd0",
+      "on": true
+     }
+    },
+    {
+     "action": "set {\"on\":true,\"hex\":\"#2f7fd0\",\"bri\":10}, put back afterwards",
+     "detail": "no adapter",
+     "id": "i5",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "hue.se",
+     "value": {
+      "bri": 10,
+      "hex": "#2f7fd0",
+      "on": true
+     }
+    },
+    {
+     "action": "set {\"on\":true,\"hex\":\"#2f7fd0\",\"bri\":10}, put back afterwards",
+     "detail": "no adapter",
+     "id": "i6",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "hue.sw",
+     "value": {
+      "bri": 10,
+      "hex": "#2f7fd0",
+      "on": true
+     }
+    },
+    {
+     "action": "set off",
+     "detail": "",
+     "id": "i7",
+     "kind": "set",
+     "status": "pending",
+     "step": 3,
+     "subsystem": "light.par-left",
+     "value": "off"
+    },
+    {
+     "action": "set off",
+     "detail": "",
+     "id": "i8",
+     "kind": "set",
+     "status": "pending",
+     "step": 3,
+     "subsystem": "light.par-right",
+     "value": "off"
+    },
+    {
+     "action": "set hdmi, put back afterwards",
+     "detail": "no adapter",
+     "id": "i9",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "tv.north-screen",
+     "value": "hdmi"
+    },
+    {
+     "action": "set hdmi, put back afterwards",
+     "detail": "no adapter",
+     "id": "i10",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 3,
+     "subsystem": "tv.south-screen",
+     "value": "hdmi"
+    },
+    {
+     "action": "set live:aquarium-reef",
+     "detail": "",
+     "id": "i11",
+     "kind": "set",
+     "status": "pending",
+     "step": 4,
+     "subsystem": "screens.north-screen",
+     "value": {
+      "live": {
+       "auto": false,
+       "profile": "hevc-1440p60",
+       "scene": "aquarium-reef",
+       "transitions": {
+        "in": "crossfade-3s",
+        "out": "crossfade-3s"
+       }
+      }
+     }
+    },
+    {
+     "action": "set live:aquarium-reef",
+     "detail": "",
+     "id": "i12",
+     "kind": "set",
+     "status": "pending",
+     "step": 4,
+     "subsystem": "screens.south-screen",
+     "value": {
+      "live": {
+       "auto": false,
+       "profile": "hevc-1440p60",
+       "scene": "aquarium-reef",
+       "transitions": {
+        "in": "crossfade-3s",
+        "out": "crossfade-3s"
+       }
+      }
+     }
+    },
+    {
+     "action": "set stopped",
+     "detail": "no adapter",
+     "id": "i13",
+     "kind": "set",
+     "reason": "unavailable",
+     "status": "skipped",
+     "step": 5,
+     "subsystem": "mirror_ball.main",
+     "value": "stopped"
+    },
+    {
+     "action": "set AI off",
+     "detail": "",
+     "id": "i14",
+     "kind": "set",
+     "status": "pending",
+     "step": 6,
+     "subsystem": "show.ai",
+     "value": false
+    }
+   ],
+   "to": "aquarium",
+   "transition": 0,
+   "via": []
+  },
+  "status": 200
+ },
  "disco": {
   "body": {
    "draft": false,
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "a73fdb764245",
+   "revision": "9eccc0a79376",
    "steps": [
     {
      "action": "set suspended",
@@ -641,7 +849,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "a73fdb764245",
+   "revision": "9eccc0a79376",
    "steps": [
     {
      "action": "set 7%",
@@ -839,7 +1047,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "a73fdb764245",
+   "revision": "9eccc0a79376",
    "steps": [
     {
      "action": "set suspended",
@@ -1059,7 +1267,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": true,
-   "revision": "a73fdb764245",
+   "revision": "9eccc0a79376",
    "steps": [
     {
      "action": "set off",
@@ -1115,7 +1323,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "a73fdb764245",
+   "revision": "9eccc0a79376",
    "steps": [
     {
      "action": "set suspended",
@@ -1430,7 +1638,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "a73fdb764245",
+   "revision": "9eccc0a79376",
    "steps": [
     {
      "action": "set suspended",
@@ -1563,7 +1771,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "a73fdb764245",
+   "revision": "9eccc0a79376",
    "steps": [
     {
      "action": "set off",
@@ -1662,7 +1870,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "a73fdb764245",
+   "revision": "9eccc0a79376",
    "steps": [
     {
      "action": "set suspended",
@@ -1994,7 +2202,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "a73fdb764245",
+   "revision": "9eccc0a79376",
    "steps": [
     {
      "action": "set suspended",
@@ -2353,7 +2561,7 @@
    "from": "gallery",
    "notes": {},
    "reapply": false,
-   "revision": "a73fdb764245",
+   "revision": "9eccc0a79376",
    "steps": [
     {
      "action": "set suspended",

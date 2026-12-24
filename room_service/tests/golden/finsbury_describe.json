@@ -223,6 +223,7 @@
         "lights-only",
         "ambient",
         "fireside",
+        "aquarium",
         "party",
         "party-piano",
         "disco",
@@ -246,6 +247,7 @@
        "lights-only",
        "ambient",
        "fireside",
+       "aquarium",
        "party",
        "party-piano",
        "disco",
@@ -618,6 +620,235 @@
    "order": 5,
    "panel": [],
    "voice": "ambient"
+  },
+  "aquarium": {
+   "description": "",
+   "entries": {
+    "hue.ne": {
+     "from": "aquarium",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "hue",
+     "store_if": [],
+     "value": {
+      "bri": 10,
+      "hex": "#2f7fd0",
+      "on": true
+     },
+     "verb": "set+restore",
+     "words": "{\"on\":true,\"hex\":\"#2f7fd0\",\"bri\":10}"
+    },
+    "hue.nw": {
+     "from": "aquarium",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "hue",
+     "store_if": [],
+     "value": {
+      "bri": 10,
+      "hex": "#2f7fd0",
+      "on": true
+     },
+     "verb": "set+restore",
+     "words": "{\"on\":true,\"hex\":\"#2f7fd0\",\"bri\":10}"
+    },
+    "hue.se": {
+     "from": "aquarium",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "hue",
+     "store_if": [],
+     "value": {
+      "bri": 10,
+      "hex": "#2f7fd0",
+      "on": true
+     },
+     "verb": "set+restore",
+     "words": "{\"on\":true,\"hex\":\"#2f7fd0\",\"bri\":10}"
+    },
+    "hue.sw": {
+     "from": "aquarium",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "hue",
+     "store_if": [],
+     "value": {
+      "bri": 10,
+      "hex": "#2f7fd0",
+      "on": true
+     },
+     "verb": "set+restore",
+     "words": "{\"on\":true,\"hex\":\"#2f7fd0\",\"bri\":10}"
+    },
+    "light.par-left": {
+     "from": "aquarium",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "light",
+     "store_if": [],
+     "value": "off",
+     "verb": "set",
+     "words": "Off"
+    },
+    "light.par-right": {
+     "from": "aquarium",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "light",
+     "store_if": [],
+     "value": "off",
+     "verb": "set",
+     "words": "Off"
+    },
+    "mirror_ball.main": {
+     "from": "aquarium",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "mirror_ball",
+     "store_if": [],
+     "value": "stopped",
+     "verb": "set",
+     "words": "stopped"
+    },
+    "page.north-screen.timed_reload": {
+     "from": "aquarium",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "page",
+     "store_if": [],
+     "value": false,
+     "verb": "set",
+     "words": "Off"
+    },
+    "page.south-screen.timed_reload": {
+     "from": "aquarium",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "page",
+     "store_if": [],
+     "value": false,
+     "verb": "set",
+     "words": "Off"
+    },
+    "screens.north-screen": {
+     "from": "aquarium",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "drawing-room:screens",
+     "store_if": [],
+     "value": {
+      "live": {
+       "auto": false,
+       "profile": "hevc-1440p60",
+       "scene": "aquarium-reef",
+       "transitions": {
+        "in": "crossfade-3s",
+        "out": "crossfade-3s"
+       }
+      }
+     },
+     "verb": "set",
+     "words": "Live"
+    },
+    "screens.south-screen": {
+     "from": "aquarium",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "drawing-room:screens",
+     "store_if": [],
+     "value": {
+      "live": {
+       "auto": false,
+       "profile": "hevc-1440p60",
+       "scene": "aquarium-reef",
+       "transitions": {
+        "in": "crossfade-3s",
+        "out": "crossfade-3s"
+       }
+      }
+     },
+     "verb": "set",
+     "words": "Live"
+    },
+    "sensor_mask.main": {
+     "from": "aquarium",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "sensor_mask",
+     "store_if": [],
+     "value": "suspended",
+     "verb": "set",
+     "words": "Stays as it was"
+    },
+    "show.ai": {
+     "from": "aquarium",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": false,
+     "selector": "show.ai",
+     "store_if": [],
+     "value": false,
+     "verb": "set",
+     "words": "Off"
+    },
+    "tv.north-screen": {
+     "from": "aquarium",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "drawing-room:tv",
+     "store_if": [],
+     "value": "hdmi",
+     "verb": "set+restore",
+     "words": "Our screens (HDMI)"
+    },
+    "tv.south-screen": {
+     "from": "aquarium",
+     "max_age_s": null,
+     "opts": {},
+     "policy": "respect",
+     "restore": true,
+     "selector": "drawing-room:tv",
+     "store_if": [],
+     "value": "hdmi",
+     "verb": "set+restore",
+     "words": "Our screens (HDMI)"
+    }
+   },
+   "icon": "fish",
+   "label": "Aquarium",
+   "on_enter": [],
+   "on_exit": [],
+   "on_room_page": "main",
+   "order": 7,
+   "panel": [],
+   "voice": "aquarium"
   },
   "disco": {
    "description": "",
@@ -1064,7 +1295,7 @@
     "log.info"
    ],
    "on_room_page": "main",
-   "order": 9,
+   "order": 10,
    "panel": [],
    "voice": "disco"
   },
@@ -2108,7 +2339,7 @@
     "log.info"
    ],
    "on_room_page": "main",
-   "order": 10,
+   "order": 11,
    "panel": [
     {
      "block": "karaoke"
@@ -2847,7 +3078,7 @@
     "log.info"
    ],
    "on_room_page": "main",
-   "order": 7,
+   "order": 8,
    "panel": [],
    "voice": "party"
   },
@@ -3288,7 +3519,7 @@
     "log.info"
    ],
    "on_room_page": "main",
-   "order": 8,
+   "order": 9,
    "panel": [],
    "voice": "party piano"
   },
@@ -3563,7 +3794,7 @@
   }
  },
  "put_back_max_age_s": null,
- "revision": "a73fdb764245",
+ "revision": "9eccc0a79376",
  "room_schema": {
   "properties": {
    "autopilot": {
@@ -3615,6 +3846,7 @@
      "lights-only",
      "ambient",
      "fireside",
+     "aquarium",
      "party",
      "party-piano",
      "disco",
@@ -3683,6 +3915,11 @@
   {
    "from": null,
    "rule": 2,
+   "to": "aquarium"
+  },
+  {
+   "from": null,
+   "rule": 2,
    "to": "party"
   },
   {
@@ -3733,6 +3970,11 @@
   {
    "from": "gallery",
    "rule": 2,
+   "to": "aquarium"
+  },
+  {
+   "from": "gallery",
+   "rule": 2,
    "to": "party"
   },
   {
@@ -3783,6 +4025,11 @@
   {
    "from": "event",
    "rule": 2,
+   "to": "aquarium"
+  },
+  {
+   "from": "event",
+   "rule": 2,
    "to": "party"
   },
   {
@@ -3833,6 +4080,11 @@
   {
    "from": "piano",
    "rule": 2,
+   "to": "aquarium"
+  },
+  {
+   "from": "piano",
+   "rule": 2,
    "to": "party"
   },
   {
@@ -3883,6 +4135,11 @@
   {
    "from": "off",
    "rule": 2,
+   "to": "aquarium"
+  },
+  {
+   "from": "off",
+   "rule": 2,
    "to": "party"
   },
   {
@@ -3933,6 +4190,11 @@
   {
    "from": "lights-only",
    "rule": 2,
+   "to": "aquarium"
+  },
+  {
+   "from": "lights-only",
+   "rule": 2,
    "to": "party"
   },
   {
@@ -3983,6 +4245,11 @@
   {
    "from": "ambient",
    "rule": 2,
+   "to": "aquarium"
+  },
+  {
+   "from": "ambient",
+   "rule": 2,
    "to": "party"
   },
   {
@@ -4033,6 +4300,11 @@
   {
    "from": "fireside",
    "rule": 2,
+   "to": "aquarium"
+  },
+  {
+   "from": "fireside",
+   "rule": 2,
    "to": "party"
   },
   {
@@ -4051,6 +4323,61 @@
    "to": "karaoke"
   },
   {
+   "from": "aquarium",
+   "rule": 2,
+   "to": "gallery"
+  },
+  {
+   "from": "aquarium",
+   "rule": 2,
+   "to": "event"
+  },
+  {
+   "from": "aquarium",
+   "rule": 2,
+   "to": "piano"
+  },
+  {
+   "from": "aquarium",
+   "rule": 2,
+   "to": "off"
+  },
+  {
+   "from": "aquarium",
+   "rule": 2,
+   "to": "lights-only"
+  },
+  {
+   "from": "aquarium",
+   "rule": 2,
+   "to": "ambient"
+  },
+  {
+   "from": "aquarium",
+   "rule": 2,
+   "to": "fireside"
+  },
+  {
+   "from": "aquarium",
+   "rule": 2,
+   "to": "party"
+  },
+  {
+   "from": "aquarium",
+   "rule": 2,
+   "to": "party-piano"
+  },
+  {
+   "from": "aquarium",
+   "rule": 2,
+   "to": "disco"
+  },
+  {
+   "from": "aquarium",
+   "rule": 2,
+   "to": "karaoke"
+  },
+  {
    "from": "party",
    "rule": 2,
    "to": "gallery"
@@ -4084,6 +4411,11 @@
    "from": "party",
    "rule": 2,
    "to": "fireside"
+  },
+  {
+   "from": "party",
+   "rule": 2,
+   "to": "aquarium"
   },
   {
    "from": "party",
@@ -4138,6 +4470,11 @@
   {
    "from": "party-piano",
    "rule": 2,
+   "to": "aquarium"
+  },
+  {
+   "from": "party-piano",
+   "rule": 2,
    "to": "party"
   },
   {
@@ -4188,6 +4525,11 @@
   {
    "from": "disco",
    "rule": 2,
+   "to": "aquarium"
+  },
+  {
+   "from": "disco",
+   "rule": 2,
    "to": "party"
   },
   {
@@ -4234,6 +4576,11 @@
    "from": "karaoke",
    "rule": 2,
    "to": "fireside"
+  },
+  {
+   "from": "karaoke",
+   "rule": 2,
+   "to": "aquarium"
   },
   {
    "from": "karaoke",
