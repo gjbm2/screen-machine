@@ -5,7 +5,9 @@ Session "AQUARIUM_NEW_SCENE ocean megafauna tank". Read this first, then `../../
 ## Live now: the OLD tank again
 - The new one was published at 19:14 (Live_a, 4f0036a40) and taken back at 19:20 by the reef's lead (a172c9fee) because of the two faults below: the scene file, exhibit and preset are the old ones. `../publish/` still holds the new three files; the project holds the new level and meshes.
 - So: mend the two faults, run ALL of test_bigtank.py on `../publish/big-tank.json` (not only on aquarium/scene/), then write "copy now" to the lead again. After it, the README's six checks in `../publish/`.
-- Ask the lead whether slot Live_a still holds the new tank: then it needs only the three files and a restart.
+- The lead confirms: the new level is still in slot Live_a, so after the mend it needs only a commit and a word to them, no new copy unless the level changes.
+- **Third thing to settle: speed.** Their run with nobody watching (19:17, both screens): world p50 15 ms, p99 31 ms, `late` 1670 in 90 s, on a PC at 100 %; the old files were not run beside it. Measure old against new, in turns, on the fresh PC before it goes live.
+- Rocks: when the newer-rocks job has run, copy `rocks_built.json` over `rocks.json` once session.log shows `rockwork SM_BigTankCrag2_a` followed by `live ready`; nothing does it by itself any more.
 
 ## First: two faults of the new scene (test_bigtank.py on ../publish/big-tank.json, seed 5)
 I had run the tests on the old scene file only. Neither fault is mended.
