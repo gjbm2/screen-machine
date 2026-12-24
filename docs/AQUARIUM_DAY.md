@@ -12,8 +12,8 @@ the view's note `aquarium/handover/<view>.md`, its tools `aquarium/tools/<view>_
 
 | Run | What | Started |
 |---|---|---|
-| 1. What are we making | the film and its frames, photographs, what must be seen, the grey layout through both windows | 24 Dec, 03:25 |
-| 2. Does it move right | the rough model, the grey clip; then animals from photographs, the world, the count of what each TV sees; the Unreal job checked offline | after 1; needs the processor |
+| 1. What are we making | the film and its frames, photographs, what must be seen, the grey layout through both windows | 24 Dec, 03:25. **Done 05:05:** all nine; a note and a sketch tool each (104b5a338); nine cards on the review page |
+| 2. Does it move right | the rough model, the grey clip; then animals from photographs, the world, the count of what each TV sees; the Unreal job checked offline. The tank shell goes on into Unreal through the job queue | **24 Dec, 05:19** (load 16, 19 GB available). A stage's notes: `aquarium/handover/wip/<view>/<stage>.md`; the owner's answers for a view, when there are any: `aquarium/handover/wip/answers/<view>.md` |
 | 3. In the engine | the first test in Unreal; the record in the switch | after 2; needs the Unreal jobs' queue |
 | 4 on. To a first version | each view against its film until it is good, live in the Lab through the switch | after 3 |
 
