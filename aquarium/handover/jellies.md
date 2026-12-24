@@ -38,7 +38,8 @@ running out to a bright rim, a hair-like fringe, dim blue ghosts further back, s
 - **Compare with film like this:** `dump.js` then `strip.py` lay one beat out in 15 moments; lay real footage out the same way and look at both. That found in one look what an hour of tuning had not.
 - **The owner so far:** v1 "smooth enough", but flailing, bouncing off the edge, rims too neat; v2 "the contraction CAUSES the propulsion"; v3 "why don't the tails follow it rapidly, elastically", "the whole hydrodynamics... doesn't look real". v4 is waiting for a verdict.
 - **The scene switch** is refitted on c4fd098df and handed to the reef's lead to commit (`wip/switch/`).
-- **The builders' work** (meshes, shaders, plug-in part) is in the tree uncommitted, made for the older points layout.
+- **The builders' work** (24 Dec, all five done; nothing has run in Unreal). Keep: `service/glow.py` (the slow drift of the lamp's colour), `wip/jellies/scene.patch` (picker entry and colour setting), `service/shapes.py` and `wip/jellies/plugin/` (the points link; its size must grow). Rework to the soft-sheet animal: `service/world/jellies.py`, `tools/jellies_export.py`, `unreal/Shaders/jellies_*.hlsl`, `scene/jellies.json`.
+- **Known gaps before Unreal:** `SMParams.cpp` cannot set `MPC_Jellies` yet (nobody has done it); the old world's step was over its 6 ms at worst; the lines' white must not follow `max(Tint)`; the preset lands last, after the map is published.
 
 ## The film to match (the owner's own reference, 23 Dec, 23:45)
 

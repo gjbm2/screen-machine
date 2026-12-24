@@ -1,0 +1,12 @@
+{
+ "about": "The jellyfish and their water (aquarium/handover/jellies-contract.md). One row a species. Metres: `size` smallest, middling, largest across the open bell; `spread` how much they differ. `rate`: beats a second at `size_at` across. `stroke`: how far the muscle goes toward the shut shape. `strands`, `arms`: shortest and longest, in bell widths.",
+ "water": {"about": "metres from the TVs' middle, metres a second. `passage`: the depth behind the wall between two windows, where nobody looks. `loop`: along the glass. `gather`: the most that the patch draws in; `reach` its size, `wander` how far it goes along the wall. `eddies`: how much of the swirls in jellies.py.",
+           "floor": -0.72, "top": 0.76, "depth": 1.3, "passage": 0.6, "loop": 0.03, "gather": 0.009, "reach": 1.3, "wander": 1.6, "eddies": 0.8},
+ "specks": {"count": 2880, "bright": 70, "dim": 0.14},
+ "species": [
+  {"id": 0, "name": "moon", "latin": "Aurelia aurita", "mesh": "/Game/Aquarium/Jellies/SM_JellyMoon", "capacity": 48, "count": 40, "wpo_cm": 90,
+   "size": [0.07, 0.155, 0.28], "spread": 0.32, "rate": 0.3, "size_at": 0.15, "stroke": 0.57, "strands": [0.16, 0.24], "arms": [1.2, 2.3]},
+  {"id": 1, "name": "crystal", "latin": "Aequorea victoria", "mesh": "/Game/Aquarium/Jellies/SM_JellyCrystal", "capacity": 16, "count": 8, "wpo_cm": 60,
+   "size": [0.08, 0.12, 0.16], "spread": 0.22, "rate": 0.59, "size_at": 0.12, "stroke": 1.25, "strands": [1.1, 2.1], "arms": [0.2, 0.28]}
+ ]
+}

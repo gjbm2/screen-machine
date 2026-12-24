@@ -1,0 +1,56 @@
+diff --git a/aquarium/service/link.py b/aquarium/service/link.py
+index 4c7cd47..516995e 100644
+--- a/aquarium/service/link.py
++++ b/aquarium/service/link.py
+@@ -94,7 +94,7 @@ class Link:
+         w = self.state
+         if w is None or w.is_closing():
+             return
+-        if w.transport.get_write_buffer_size() > STATE_BACKLOG:
++        if w.transport.get_write_buffer_size() > max(STATE_BACKLOG, len(msg)):
+             self.states_skipped += 1
+         else:
+             w.write(msg)
+diff --git a/aquarium/service/protocol.py b/aquarium/service/protocol.py
+index f371f71..1b62868 100644
+--- a/aquarium/service/protocol.py
++++ b/aquarium/service/protocol.py
+@@ -13,7 +13,7 @@ MAGIC = 0x51414D53            # b"SMAQ" little-endian
+ VERSION = 1
+ HEADER = struct.Struct("<IBBHIIdHHI")
+ HEADER_BYTES = 32
+-STATE, ROSTER, VIDEO = 1, 2, 3
++STATE, ROSTER, VIDEO, SHAPE = 1, 2, 3, 4  # SHAPE: shapes.py
+ KEY, DISCONTINUITY = 1, 2                 # VIDEO flags
+ HIDDEN, TELEPORT = 1, 2                   # REC flags
+ MAX_PAYLOAD = 16 << 20
+@@ -55,7 +55,7 @@ def unpack_header(b: bytes) -> Header:
+     if len(b) != HEADER_BYTES:
+         raise ProtocolError(f"header of {len(b)} bytes")
+     magic, ver, type_, flags, size, seq, time, index, _, epoch = HEADER.unpack(b)
+-    if magic != MAGIC or ver != VERSION or type_ not in (STATE, ROSTER, VIDEO) or size > MAX_PAYLOAD:
++    if magic != MAGIC or ver != VERSION or type_ not in (STATE, ROSTER, VIDEO, SHAPE) or size > MAX_PAYLOAD:
+         raise ProtocolError(f"bad header: magic {magic:#x} version {ver} type {type_} size {size}")
+     return Header(type_, flags, size, seq, time, index, epoch)
+ 
+diff --git a/aquarium/tools/fake_engine.py b/aquarium/tools/fake_engine.py
+index decbb4a..8a4be2f 100644
+--- a/aquarium/tools/fake_engine.py
++++ b/aquarium/tools/fake_engine.py
+@@ -34,6 +34,7 @@ from pathlib import Path
+ import numpy as np
+ 
+ from aquarium.service import protocol as P
++from aquarium.service.shapes import unpack_shapes
+ 
+ log = logging.getLogger("aquarium.fake_engine")
+ 
+@@ -212,6 +213,8 @@ class FakeEngine:
+                     log.info("roster %d: %d animals", head.epoch, self.animals)
+                 elif head.epoch != self.roster_epoch:
+                     self.ignored += 1
++                elif head.type == P.SHAPE:
++                    unpack_shapes(head, body)
+                 else:
+                     P.unpack_state(head, body)
+                     self.states, self.world_at = self.states + 1, (head.time, time.monotonic())

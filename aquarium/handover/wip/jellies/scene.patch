@@ -1,0 +1,196 @@
+--- a/aquarium/service/__main__.py
++++ b/aquarium/service/__main__.py
+@@ -32,7 +32,7 @@
+ from .hub import Hub, View
+ from .link import Link
+ from .supervisor import FAILED, IDLE, LIVE, OFF, STARTING, EngineProcess, Supervisor
+-from .world.runner import WorldRunner
++from .world.runner import WorldRunner, load
+ 
+ log = logging.getLogger("aquarium")
+ 
+@@ -45,6 +45,7 @@
+ 
+ class NoDay:
+     """For a scene whose light stays as its level was built."""
++    takes = "daylight"
+     built: dict = {}
+     sent: dict = {}
+     night = 0.0
+@@ -207,7 +208,7 @@
+         for path in self.day.built:
+             reply = await control.request("get", path=path)
+             if not reply.get("ok") or "value" not in reply:
+-                log.info("the engine does not say its own %s (%s): taking day.yaml's", path, reply.get("error"))
++                log.info("the engine does not say its own %s (%s): taking what is written here", path, reply.get("error"))
+                 break
+             built[path] = reply["value"]
+         if self.link.control is not control:
+@@ -258,6 +259,8 @@
+     # -- which scene
+ 
+     def _its_day(self):
++        if self.exhibit.light:
++            return load(self.exhibit.light)(smconfig.deployment().location)
+         return Day(smconfig.read_data(config.SCENE_DIR / self.exhibit.day), smconfig.deployment().location) if self.exhibit.day else NoDay()
+ 
+     def _choose(self) -> None:
+@@ -426,11 +429,11 @@
+             log.warning("a viewer sent %.200r: %s", text, e)
+ 
+     def _params(self, msg: dict) -> None:
+-        if "daylight" in msg:
++        if (takes := self.day.takes) in msg:
+             try:
+-                self.day.follow(msg["daylight"])
++                self.day.follow(msg[takes])
+             except (ValueError, TypeError) as e:
+-                log.warning("a viewer asked for daylight %.50r: %s", msg["daylight"], e)
++                log.warning("a viewer asked for %s %.50r: %s", takes, msg[takes], e)
+         if "breeze" in msg:
+             try:
+                 self.breeze.follow(msg["breeze"])
+--- a/aquarium/service/config.py
++++ b/aquarium/service/config.py
+@@ -30,6 +30,7 @@
+     events: tuple[str, ...] = ()
+     files: tuple[str, ...] = ()                     # what the world reads from the slot's scene/ (tools/publish.py takes them there)
+     day: str | None = None                          # its hours and their light (aquarium/scene/); None: as the level was built
++    light: str | None = None                        # or "module:Class" of an object of its own that does what daylight.Day does, made with the location
+     scale: float = 1.0                              # room metres to world metres
+     eye_back: float | None = None                   # room metres from the glass, and below the pane's middle; None: views.py's own
+     eye_drop: float | None = None
+@@ -37,6 +38,8 @@
+ 
+ EXHIBITS = {e.name: e for e in (
+     Exhibit("reef", "/Game/Aquarium/Reef", "the coral reef", events=EVENTS, files=("reef.json", "reef_sdf.npz"), day="day.yaml", scale=SCALE),
++    Exhibit("jellies", "/Game/Aquarium/Jellies/Jellies", "the jellyfish", world="aquarium.service.world.jellies:World",
++            cast="aquarium.service.world.jellies:Cast", events=("near", "gather"), light="aquarium.service.glow:Glow"),
+ )}
+ DEFAULT = "reef"
+ 
+--- a/aquarium/service/daylight.py
++++ b/aquarium/service/daylight.py
+@@ -37,6 +37,8 @@
+ 
+ 
+ class Day:
++    takes = "daylight"                      # the viewer's setting that follow() gets
++
+     def __init__(self, spec: dict, location: dict | None = None, now=lambda: datetime.now().astimezone()):
+         self.spec, self.location, self.now = spec, location or {}, now
+         keys = sorted(spec["keys"], key=lambda k: k["hour"])
+--- a/aquarium/service/tests/test_service.py
++++ b/aquarium/service/tests/test_service.py
+@@ -6,7 +6,7 @@
+ import pytest
+ 
+ from aquarium.service import __main__ as M
+-from aquarium.service import config, supervisor as S, views
++from aquarium.service import config, glow, supervisor as S, views
+ from aquarium.service import protocol as P
+ from aquarium.service.__main__ import Service
+ from aquarium.service.hub import Viewer
+@@ -345,3 +345,22 @@
+     e = config.EXHIBITS["reef"]
+     assert e.map == "/Game/Aquarium/Reef" and e.scale == views.SCALE and e.eye_back is None and config.DEFAULT == "reef"
+     assert dataclasses.asdict(e)["files"] == ("reef.json", "reef_sdf.npz")
++
++
++def test_the_jellies_have_a_lamp_of_their_own_and_the_viewer_picks_its_colour(monkeypatch):
++    async def go():
++        monkeypatch.setattr(M, "WorldRunner", World)
++        svc = service()
++        view, me = svc.hub.join("a", "jellies", 1.0)
++        svc._viewer_says(view, me, '{"op": "params", "daylight": 0.0, "lamp": "violet"}')
++        assert svc.day.follows == 0.7                           # the reef still shows: nothing of it is the reef's
++        svc._choose()
++        assert svc.exhibit.name == "jellies" and svc.day.follows == "violet" and svc.breeze.follows == 0.5
++        svc.link.run, svc.link.control = "one", (e := Engine(built={"mpc.Body": 0.5, "mpc.Specks": 2.0}))
++        await svc._set_up()
++        told = {p: v for op, p, v in e.asked if op == "set"}
++        assert told["mpc.Tint"] == glow.tint(glow.AT["violet"]) and svc.day.built["mpc.Body"] == 0.5
++        assert not {"sun.dir", "exposure.bias"} & set(told)
++        svc._viewer_says(view, me, '{"op": "params", "daylight": 0.0, "lamp": "pink"}')
++        assert svc.day.follows == "violet" and svc.status()["day"]["near"] == "violet"
++    asyncio.run(go())
+--- a/stream_service/plugins/sources/aquarium.presets.yaml
++++ b/stream_service/plugins/sources/aquarium.presets.yaml
+@@ -10,3 +10,16 @@
+   tags:
+     auto: false
+     modes: [aquarium]
++
++aquarium-jellies:
++  label: Aquarium, glowing jellyfish
++  source: aquarium
++  params: {exhibit: jellies}
++  settings:                      # `lamp` is the service's own (aquarium/service/glow.py has the colours)
++    lamp:
++      label: Colour of the light
++      choices: [drift, blue-violet, violet, deep-blue, blue-green]
++      labels: {drift: Drifts by itself, blue-violet: Blue-violet, violet: Violet, deep-blue: Deep blue, blue-green: Blue-green}
++  tags:
++    auto: false
++    modes: [aquarium]
+--- a/stream_service/plugins/sources/aquarium.py
++++ b/stream_service/plugins/sources/aquarium.py
+@@ -48,6 +48,8 @@
+ SHARPEN = 0.6               # at 1.5x and more; none at 1:1
+ FALLBACK_RGB = (6, 62, 96)
+ OUTDOOR = {"reef"}          # seen from a house under the sea: a window's edge is drawn round these
++DARK = {"jellies"}          # no sun in these: they open on black water, and no light moves over a held picture
++DARK_RGB = (1, 2, 10)
+ 
+ _SRC = HELPERS + r"""
+ struct Img { const unsigned char* y; int w, h, pitch; };
+@@ -285,7 +287,7 @@
+     description = "A living reef behind the glass: shoals, rays, corals and sunlight, drawn as it happens."
+     params = {
+         **standard_scene_params(palette=None, render_scale=1.0),
+-        "exhibit": hidden(enum(["reef"], "reef", "Exhibit")),     # (the scene is the choice)
++        "exhibit": hidden(enum(["reef", "jellies"], "reef", "Exhibit")),     # (the scene is the choice)
+         "daylight": num(0.0, 1.0, 0.7, "Daylight", basic=True),
+         "time": enum(["set", "auto"], "set", "Time of day", tier="regional", basic=True),
+         "window": num(0.0, 1.0, 1.0, "Window edge"),
+@@ -310,9 +312,12 @@
+         self.reader: Optional[af.Reader] = None
+         screen, exhibit = getattr(ctx, "screen", None) or None, params["exhibit"]
+         file = af.load_poster(af.poster_path(exhibit, screen) if screen else af.newest_poster(exhibit))
++        if file is None and exhibit in DARK:
++            file = af.rgb_to_nv12(np.full((36, 64, 3), DARK_RGB, np.uint8))
+         if file is not None:
+             h, w = file.shape[0] * 2 // 3, file.shape[1]
+             self.poster = self.back = af.Slot(-1, cp.asarray(file), w, h, w)    # (kept: a kernel may still read it)
++        self.dark = exhibit in DARK
+         url = af.service_url() if screen else None
+         if url:
+             events = [cp.cuda.Event(block=False, disable_timing=True) for _ in range(af.N_SLOTS)]
+@@ -392,7 +397,7 @@
+         gain = max(0.0, float(p["intensity"]))
+         launch_2d(self.kernel, self.W, self.H,
+                   (*img(self.back), *img(self.front), out, np.int32(self.W), np.int32(self.H), np.float32(k),
+-                   np.float32(f.light), np.float32(math.fmod(self.t, 36000.0)), np.float32(p["energy"]),
++                   np.float32(0.0 if self.dark else f.light), np.float32(math.fmod(self.t, 36000.0)), np.float32(p["energy"]),
+                    np.float32(gain), np.float32(SHARPEN)))
+         if self.portal is not None:                  # last, and over the poster too: the window stays put
+             self.portal.strength = float(p["window"])
+--- a/stream_service/tests/test_aquarium_source.py
++++ b/stream_service/tests/test_aquarium_source.py
+@@ -325,6 +325,16 @@
+     assert not any(t.is_alive() for t in feed._threads)
+ 
+ 
++def test_the_jellies_open_on_black_water_and_pass_their_lamp_on(monkeypatch, drawn):
++    s = aq.Aquarium()
++    s.setup(a_context(), aq.Aquarium.validate({"exhibit": "jellies"}))
++    s.render(0.0, 0.0, None)
++    back, light = drawn[0][0], drawn[0][12]
++    assert back[:36].max() < 20 and light == 0 and s.portal is None
++    assert s._asked({**aq.Aquarium.validate({"exhibit": "jellies"}), "lamp": "violet"})["lamp"] == "violet"
++    s.close()
++
++
+ def test_a_failed_kernel_is_a_blue_frame_not_an_error(monkeypatch, drawn):
+     s = aq.Aquarium()
+     s.setup(a_context(), aq.Aquarium.validate({}))

@@ -1,0 +1,94 @@
+diff --git a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMProtocol.h b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMProtocol.h
+index c61e712..1550b96 100644
+--- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMProtocol.h
++++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMProtocol.h
+@@ -9,7 +9,7 @@ namespace SM
+ 	constexpr uint8 Version = 1;
+ 	constexpr uint32 MaxPayload = 16u << 20;
+ 
+-	enum EType : uint8 { State = 1, Roster = 2, Video = 3 };
++	enum EType : uint8 { State = 1, Roster = 2, Video = 3, Shape = 4 };
+ 	enum EVideoFlags : uint16 { Key = 1, Discontinuity = 2 };
+ 	enum ERecFlags : uint8 { Hidden = 1, Teleport = 2 };
+ 
+diff --git a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMStateLink.cpp b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMStateLink.cpp
+index bd40c02..a3eaa36 100644
+--- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMStateLink.cpp
++++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMStateLink.cpp
+@@ -23,6 +23,7 @@ void FSMStateLink::Serve()
+ 		OffsetCount = 0;
+ 		++Session;
+ 	}
++	Shapes.Clear();
+ 	SM::FHeader Header;
+ 	while (ReceiveAll(&Header, sizeof(Header)))
+ 	{
+@@ -38,7 +39,8 @@ void FSMStateLink::Serve()
+ 		{
+ 			return;
+ 		}
+-		const bool bGood = Header.Type == SM::State ? TakeState(Header, Received) : Header.Type == SM::Roster ? TakeRoster(Header) : false;
++		const bool bGood = Header.Type == SM::State ? TakeState(Header, Received) : Header.Type == SM::Roster ? TakeRoster(Header)
++			: Header.Type == SM::Shape ? Shapes.Take(Header, Payload) : false;
+ 		if (!bGood)
+ 		{
+ 			UE_LOG(LogSMAquarium, Error, TEXT("state: message of type %d, %u bytes, does not add up: dropping the link"), Header.Type, Header.Size);
+diff --git a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMStateLink.h b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMStateLink.h
+index bf60749..6a3bca2 100644
+--- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMStateLink.h
++++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMStateLink.h
+@@ -1,6 +1,7 @@
+ #pragma once
+ 
+ #include "SMProtocol.h"
++#include "SMShape.h"
+ #include "SMSocket.h"
+ 
+ /** The world at one tick of the service. */
+@@ -41,7 +42,7 @@ struct FSMMoment
+ 	double SurgePhase(double Time) const { return double(B->Surge.Omega) * Time - B->Surge.Phase; }
+ };
+ 
+-/** Receives STATE and ROSTER, and estimates the service's clock. */
++/** Receives STATE, SHAPE and ROSTER, and estimates the service's clock. */
+ class FSMStateLink : public FSMLinkThread
+ {
+ public:
+@@ -55,6 +56,9 @@ public:
+ 	/** False when there is nothing to draw yet. LastTick is the time of the last moment's B. */
+ 	bool GetMoment(double WorldTime, double LastTick, FSMMoment& Out) const;
+ 
++	/** The points that come with the ticks, if any do. */
++	const FSMShapeRing& GetShapes() const { return Shapes; }
++
+ 	double FeedAgeMs() const;
+ 
+ protected:
+@@ -71,6 +75,7 @@ private:
+ 	mutable FCriticalSection Lock;
+ 	TArray<TSharedPtr<FSMSnapshot, ESPMode::ThreadSafe>> Ring;	// oldest first
+ 	TArray<TSharedPtr<FSMSnapshot, ESPMode::ThreadSafe>> Spare;
++	FSMShapeRing Shapes;	// has its own lock
+ 	FSMRosterPtr Roster;
+ 	double Offsets[DelayWindow];
+ 	int32 OffsetCount = 0;
+diff --git a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSubsystem.cpp b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSubsystem.cpp
+index 032f7ad..0c0ba2c 100644
+--- a/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSubsystem.cpp
++++ b/aquarium/unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSubsystem.cpp
+@@ -19,6 +19,7 @@
+ #include "Policies/CondensedJsonPrintPolicy.h"
+ #include "RenderTimer.h"
+ #include "Serialization/JsonSerializer.h"
++#include "SMPointsTexture.h"
+ #include "SMSchool.h"
+ #include "SMTimeStep.h"
+ #include "SMViewportClient.h"
+@@ -219,6 +220,7 @@ void USMSubsystem::MoveWorld()
+ 	{
+ 		School->Pose(Moment, bSnap);
+ 	}
++	SMPoints::Pose(State->GetShapes(), Moment, bSnap);
+ 	LastTick = Moment.B->Time;
+ 	LastPosed = WorldTime;
+ 
