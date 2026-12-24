@@ -28,6 +28,18 @@ running out to a bright rim, a hair-like fringe, dim blue ghosts further back, s
 - Glow adds up along the line of sight, whichever bell is in front. So the bells can be drawn additively, with no sorting: the old note's biggest engine risk goes.
 - The effort goes into the mesh, the deformation, the trailing parts, the group and the particles that show the water moving. No tank, panel or lamps in view.
 
+## Where it stands (24 Dec, 01:15)
+
+**The movement is being settled in a live page, not in Unreal yet:** `research_notes/Aquarium views/prototypes/jelly-silk/jellies-live.html` (open it in a browser; it needs nothing else). The owner judges it there. Do not build the world, meshes or points layout further until they like the stroke.
+- **The animal:** a bell of 32 x 10 points, four arms of 28 x 5 and 32 fringe strands of 7, as soft sheets (1,104 points, not the contract's 576). It replaces the 16-meridian frame of `jelly-bell/`.
+- **The stroke** is table 1 of `jellies-motion.md`: crown still, rim closing most and last. An even squeeze pinches the crown into a knob and looks wrong whatever the water does.
+- **What drives it:** each piece of the bell pushes on the water it sweeps through (speed squared), nothing else. No squeeze, no travel: `node cause.js jellies-live.html 28 0 0` shows it. Each beat throws a rolling ring, a second is held under the bell; arms, fringe and specks feel both.
+- **Turning** comes from a harder squeeze on one side, about 7 degrees a beat.
+- **Compare with film like this:** `dump.js` then `strip.py` lay one beat out in 15 moments; lay real footage out the same way and look at both. That found in one look what an hour of tuning had not.
+- **The owner so far:** v1 "smooth enough", but flailing, bouncing off the edge, rims too neat; v2 "the contraction CAUSES the propulsion"; v3 "why don't the tails follow it rapidly, elastically", "the whole hydrodynamics... doesn't look real". v4 is waiting for a verdict.
+- **The scene switch** is refitted on c4fd098df and handed to the reef's lead to commit (`wip/switch/`).
+- **The builders' work** (meshes, shaders, plug-in part) is in the tree uncommitted, made for the older points layout.
+
 ## The film to match (the owner's own reference, 23 Dec, 23:45)
 
 "Blacklight Jellyfish in 4k", Pall Sigurdsson: https://www.youtube.com/watch?v=tskL3a7jxxE (look, never copy). The owner on our first clip: "it's..._ok_. it's not especially sinuous, graceful or elegant, but it's plausible."
