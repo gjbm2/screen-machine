@@ -83,7 +83,7 @@ def move() -> bool:
     rest /= np.linalg.norm(rest, axis=1, keepdims=True)
     axes = turn * metres
     LP, Nl, Ax = f32(ue(P) * 100), f32(ue(rest) @ turn.T), f32(axes.T)
-    Ki = f32(np.stack([(m["skin"] < 0) + (part == 3).astype(float), np.isin(m["skin"], (0, 3)).astype(float)], -1))
+    Ki = f32(X.kind_of(m))
     Fi, Ja = f32(X.fins_of(m)), f32(np.round(np.clip(m["jaw"], 0, 1) * 255) / 255)      # the jaw's weight as the mesh carries it: 8 bits
     m8 = dict(m, jaw=Ja.astype(float))
     worst, typical, tilt, far, rows = 0.0, [], [], 0.0, 0

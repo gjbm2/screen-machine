@@ -64,7 +64,8 @@ def numbers() -> dict:
             "BT_GR_SWING": k["swing"], "BT_GR_LAG": k["lag"], "BT_GR_FEATHER": k["feather"], "BT_GR_FLUTTER": k["flutter"], "BT_GR_PLANE": k["plane"],
             "BT_GR_BREATH": S.BREATH, "BT_GR_AJAR": S.AJAR, "BT_GR_FLARE": S.FLARE, "BT_GR_COVER": S.COVER[0], "BT_GR_COVERK": S.COVER[1], "BT_GR_COVERY": S.COVER[2],
             "BT_GR_SWAY": list(S.RIPPLE), "BT_GR_BELLY": list(S.BELLY_WAY),
-            "BT_GR_PALE": [float(v) for v in K.PALE]}
+            "BT_GR_LIGHT": [3.2, 3.2, 3.0],                              # a fin's pale marks, as a multiple of its own dark
+            **{f"BT_GR_FIN{k}": [out, across] for k, out, across in S.FINS.values()}}
 
 
 def sheet_uv(flat, skin, px):
@@ -117,6 +118,11 @@ def outward(s):
     return F
 
 
+def kind_of(s):
+    """UV1: x 0 the skin, 1 a plain part, 2 an eyeball; y 1 on the flanks; on a fin its number (bigtank_grouper.FINS)."""
+    return np.stack([(s["skin"] < 0) + (s["part"] == 3).astype(float), np.isin(s["skin"], (0, 3)) + s["which"]], -1)
+
+
 def fins_of(s):
     """UV2, for the movement: x how far along a side fin, or how much of the soft fins' ripple a point takes; y 1 the right side fin, -1 the left,
     .25 the back and anal fins, .5 and -.5 the right and left belly fin, else 0."""
@@ -137,7 +143,7 @@ def mesh():
     uv[eye] = s["flat"][eye]
     if np.abs(uv[eye]).max() > 1.001:
         raise SystemExit("an eyeball's points are not in its own place")
-    what = np.stack([plain + eye.astype(float), ((skin == 0) | (skin == 3)).astype(float)], -1)
+    what = kind_of(s)
     fins = fins_of(s)
     colour = np.concatenate([np.where(plain[:, None], np.sqrt(s["colours"]), 1.0), np.clip(s["jaw"], 0, 1)[:, None]], 1)
     n = smooth(P, F)
@@ -211,7 +217,7 @@ def spec():
             "mesh": "SM_BigTankGrouper", "material": "M_BigTankGrouper", "poses": poses,
             # the look: Skin, Detail and Wet as bigtank_grouper_skin.hlsl says
             # (a sheen of any kind was plastic: 24 Dec, three rounds of stills)
-            "skin": (1.0, 0.45, 0.80, 1.35), "detail": (0.50, 0.55, 0.55, 0.0), "wet": (0.055, 0.35, 0.10, 0.16)}
+            "skin": (1.0, 0.45, 0.80, 1.35), "detail": (0.53, 0.55, 0.55, 0.0), "wet": (0.055, 0.35, 0.10, 0.16)}
     print(f"grouper: movement limit {kind['wpo_cm']} cm at {m} m (reach {far:.3f} body lengths); {S.HERTZ:.2f} beats a second at {S.SPEED} m/s", flush=True)
     d = {"numbers": numbers(), "bend": S.BEND, "textures": textures, "meshes": meshes, "kinds": {"grouper": kind}}
     (OUT / "bigtank_grouper.json").write_text(json.dumps(d, indent=1, default=float))

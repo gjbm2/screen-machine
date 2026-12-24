@@ -66,6 +66,8 @@ PELVIC = {"base": (.350, -.90, .45), "long": .110, "root": .018, "fan": .44, "ou
 RIDGE = .0004                                 # how high a fin's rays stand from its membrane, body lengths (1.4 mm on this fish)
 # (held 65 degrees out the strokes go fore and aft and turn it on the spot; at 40 degrees, as first drawn, they mostly pushed it sideways)
 SCULL = {"hover": (1.14, -.17), "fold": (.55, -.12), "swing": .85, "lag": .10, "feather": .78, "flutter": .12, "plane": .80}
+# Each fin's number, and its size in metres on this fish: out along its rays, and across them. Its markings run along the rays (the skin's shader).
+FINS = {"dorsal": (2, .13, .75), "anal": (3, .115, .28), "pectoral": (4, .28, .20), "pelvic": (5, .176, .09), "tail": (6, .28, .30)}
 # The soft parts of its other fins (the back fin behind its spines, the anal fin, the belly fins) are never quite still: a small slow wave runs back
 # through them, out at the edge and nought at the root, once to each beat of the side fins; less when it travels. It is only seen: it is far too
 # small to push, and the water knows nothing of it. (half the sway at the edge, waves to a body length, how much of it is left when travelling)
@@ -346,6 +348,7 @@ def shape(ns=300, na=22):
     """{points, faces, colours, flat, skin, hint, part, fu, jaw, soft, sway}: skin 0 the right flank and 3 the left (flat: up, along), 1 the belly
     and 2 the back (flat: right, along), -1 a plain part with its own colour (the fins, the eyes; a fin's flat is its own place plus one: root to edge, front to back).
     part: 1 the right side fin, 2 the left, 3 an eyeball (its flat: its own place, towards the tail and up, 1 at its rim), 4 the mouth's lining, else 0; fu: on a side fin, how far from its root (0..1); jaw: bigtank_grouper.jaw_weight;
+    which: the fin it is on (FINS), else 0;
     soft, sway: how much of the soft fins' ripple a point takes (0..1) and which fin it is on (pose);
     hint: on a plain part, which way its face looks."""
     from aquarium.tools.bigtank_grouper_skin import fin_colour
@@ -384,7 +387,7 @@ def shape(ns=300, na=22):
         ridge = RIDGE * np.sin(2 * np.pi * thick.shape[rays] / 4 * v) * np.clip(u * 4, 0, 1) * np.ones(thick.shape)      # v runs across the rays, u out along them
         for side in (1, -1):
             parts.append(dict(p=at + (side * thick + ridge)[..., None] * normal, f=_grid(*thick.shape, side < 0), flat=np.stack([u + 1, v + 1], -1) * np.ones(thick.shape + (1,)),
-                              skin=-1, c=fin_colour(name, u, v, side), part=part, fu=u * np.ones(thick.shape), sway=sway, soft=soft * np.ones(thick.shape), away=side * normal * np.ones(at.shape)))
+                              skin=-1, c=fin_colour(name, u, v, side), part=part, which=FINS[name][0], fu=u * np.ones(thick.shape), sway=sway, soft=soft * np.ones(thick.shape), away=side * normal * np.ones(at.shape)))
 
     v = np.linspace(0, 1, 14)[None]
     for name, (way, root, edge, tall) in MEDIAN.items():
@@ -433,7 +436,7 @@ def shape(ns=300, na=22):
         n0 = np.cross(e0, c0)
         sheet(b + le[..., None] * e0 + lc[..., None] * c0, n0, np.maximum((.0032 * (1 - .8 * u) + .0070 * step(.38, 0, u) ** 1.4) * (1 - .75 * np.abs(1 - 2 * vv) ** 4), 3e-4), "pelvic", u, vv, sway=side, soft=u ** 1.4)
     _eyes(parts, form)
-    keys = ("points", "faces", "colours", "flat", "skin", "hint", "part", "fu", "jaw", "soft", "sway")
+    keys = ("points", "faces", "colours", "flat", "skin", "hint", "part", "fu", "jaw", "soft", "sway", "which")
     out, count = {q: [] for q in keys}, 0
     for d in parts:
         p = d["p"].reshape(-1, 3)
@@ -447,6 +450,7 @@ def shape(ns=300, na=22):
         out["part"].append(np.full(k, d.get("part", 0)))
         out["fu"].append(np.zeros(k) if "fu" not in d else d["fu"].reshape(-1))
         out["soft"].append(np.zeros(k) if "soft" not in d else d["soft"].reshape(-1))
+        out["which"].append(np.full(k, float(d.get("which", 0))))
         out["sway"].append(np.full(k, float(d.get("sway", 0))))
         out["jaw"].append(np.zeros(k) if "jaw" not in d else d["jaw"].reshape(-1))
         count += k

@@ -159,6 +159,6 @@ def fin_colour(name, u, v, side):
     c = _mix(FIN + 0 * p, ROOT + 0 * p, step(.55, .10, u)) * (1 + .22 * mid + .10 * small)[..., None]
     if name == "dorsal":                                                # its spiny part is the body's colour
         c = _mix(c, ROOT + 0 * c, step(.52, .40, v))
-    if name in ("pectoral", "pelvic"):                                  # held out flat, they are the fins the lamps fall square on
-        c = c * .55
+    if name in ("pectoral", "pelvic"):                                  # held out flat, they are the fins the lamps fall square on: in the photographs
+        c = c * (.40 if name == "pectoral" else .55)                    # a side fin is half as bright as the cheek beside it (first still in the engine: 4.6 times the flank)
     return np.clip(c * (1 - .25 * step(.92, 1.0, u))[..., None], .006, .85)

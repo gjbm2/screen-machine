@@ -1,6 +1,6 @@
 // The giant grouper's skin: the sharks' (bigtank_shark_skin.hlsl) with its own eye, its fins' rays, the slime's sheen and its wear.
 // Inputs: WP, Cam, Fwd, Near; UV (the sheet, as the sharks'; on a fin its own place: x from root to edge, y from the front edge to the hind one;
-// on an eyeball its own place: towards the tail and up, 1 at its rim); Kind (UV1: x 0 skin, 1 a plain part, 2 an eyeball; y 1 on the flanks);
+// on an eyeball its own place: towards the tail and up, 1 at its rim); Kind (UV1: x 0 skin, 1 a plain part, 2 an eyeball; y 1 on the flanks, on a fin its number);
 // VC (a plain part's colour, as its square root); ColourTex, NormalTex (the relief's slopes), SurfTex (r roughness, g cavity); GrainTex
 // (tileable, slopes); V0 V1 V2 from bigtank_grouper_move (V2 as long as the animal in metres); Skin (relief, grain, the plain parts' roughness,
 // gain); LP: the point at rest in the mesh's own space, cm; Detail (how sparse the fins' pale mottling is, the fine unevenness, the fins' rays, -);
@@ -50,11 +50,18 @@ if (eye < 0.5) {
 	base *= 1.0 + Detail.y * (0.35 * cl + 0.45 * fine * saturate(2.0 - px * 700.0 * 3.0));
 }
 if (fin > 0.5) {
-	// a fin wears the body's own mottling, smaller and closer, running along its rays: hard-edged pale scrawl on the dark; its rays hardly show
-	float3 q = pm * float3(75.0, 95.0, 75.0) + 1.6 * (float3(sk.n3(pm * 55.0), sk.n3(pm * 55.0 + 17.0), sk.n3(pm * 55.0 + 31.0)) - 0.5) + 0.7 * sk.n3(pm * 190.0);
-	float n = sk.n3(q) * 0.68 + sk.n3(q * 2.1 + 5.0) * 0.32, soft = 0.018 + saturate(px * 95.0) * 0.20;
-	pale = smoothstep(Detail.x - soft, Detail.x + soft, n) * smoothstep(1.02, 0.80, UV.x);
-	base = lerp(base, float3(@BT_GR_PALE@) * (0.75 + 0.5 * sk.n3(pm * 30.0)) * (VC.g * VC.g > 0.0022 ? 1.0 : 0.6), 0.80 * pale);
+	// A fin's markings are a scrawl of pale streaks along its rays, some three centimetres by one, finer toward the edge, on the dark: the place on
+	// it is taken in metres out along the rays and across them (Kind.y: which fin), so the streaks run with the fan. Beside a photograph of a side
+	// fin: two fifths of it pale. The pale is a multiple of the fin's own dark, so that a fin made darker is darker altogether.
+	float2 big = Kind.y < 2.5 ? float2(@BT_GR_FIN2@) : Kind.y < 3.5 ? float2(@BT_GR_FIN3@) : Kind.y < 4.5 ? float2(@BT_GR_FIN4@) : Kind.y < 5.5 ? float2(@BT_GR_FIN5@) : float2(@BT_GR_FIN6@);
+	float2 on = UV * big;
+	float k = floor(Kind.y + 0.5) * 3.7;
+	float3 q = float3(on.x * 42.0 + 1.2 * (sk.n3(float3(on * float2(30.0, 60.0), k)) - 0.5), on.y * 150.0 + 2.4 * (sk.n3(float3(on * float2(30.0, 60.0) + float2(9.0, 4.0), k)) - 0.5), k);
+	float broad = 0.58 * sk.n3(q) + 0.42 * sk.n3(q * float3(1.9, 1.6, 1.0) + 5.0);
+	float close = 0.58 * sk.n3(float3(q.xy * 1.5 + 3.0, k + 9.0)) + 0.42 * sk.n3(q * float3(2.8, 2.4, 1.0) + 5.0);
+	float n = lerp(broad, close, smoothstep(0.25, 0.85, UV.x)), soft = 0.03 + saturate(px * 110.0) * 0.20;
+	pale = smoothstep(Detail.x - soft, Detail.x + soft, n) * smoothstep(1.04, 0.90, UV.x);
+	base = lerp(base, VC.rgb * VC.rgb * float3(@BT_GR_LIGHT@) * (0.8 + 0.4 * sk.n3(pm * 30.0)), 0.85 * pale);
 	rays = (sk.n3(float3(UV.y * (46.0 + 20.0 * UV.x) + 1.5 * sk.n3(float3(UV * float2(3.0, 9.0), 1.7)), UV.x * 1.5, 4.2)) - 0.5) * saturate(2.0 - px * 500.0) * smoothstep(0.15, 0.50, UV.x);
 	base *= 1.0 + Detail.z * rays;
 }

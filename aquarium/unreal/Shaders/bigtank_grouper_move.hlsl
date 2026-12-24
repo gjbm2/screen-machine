@@ -3,7 +3,7 @@
 // carried from the frame it has in the mesh to the frame it has now (bigtank_grouper.fin_frame: sculling, feathering, swept back as a plane);
 // then the body's middle line bends as the sharks' does (bigtank_shark_move.hlsl), every slice turning with the line.
 // Inputs: LP (cm, the mesh's own place: 100 cm from snout to tail tip, the origin where the animal turns), Nl (its normal, in the world),
-// Kind (UV1: x 0 skin, 1 a plain part, 2 an eyeball; y 1 where the sheet's map runs up the flank), Fin (UV2: y 1 the right side fin, -1 the
+// Kind (UV1: x 0 skin, 1 a plain part, 2 an eyeball; y 1 where the sheet's map runs up the flank, on a fin its number), Fin (UV2: y 1 the right side fin, -1 the
 // left, x how far along it from root to tip; y .25 the back and anal fins, +-.5 a belly fin, x how much of their slow ripple it takes), Jaw (the colour's alpha: how much of the jaw's swing the point takes),
 // Ex Ey Ez (the instance's axes in the world, as long as its scale);
 // Phase (tail beats, turns), Amp (the tail's strength: the side fins are swept back by as much), Bend (the record's: 1 = @BT_GR_BEND@ rad between
