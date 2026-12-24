@@ -20,3 +20,9 @@ what is wrong is right (the gust carries both fish out; no fish lies in the holl
    tails and the slow drift of the sea grass are the least it takes.
 
 The owner said yes to this clip's movement (24 Dec, 09:27), with no note.
+
+## 24 Dec, 11:15: from the side-by-side reading of all scenes. Act on these in the stage you are in, or the next
+- **Mesh names must be full paths** in `home-reef.json`: `/Game/Aquarium/HomeReef/SM_HomeReef_Clown` and so on, and must match what the shapes stage exports (the scene asks for `SM_HomeReef_AnemoneFoot`, the export makes `...FootA` and `...FootB`; the plug-in finds other looks only as `<mesh>_v1`).
+- **The fish record's numbers are settled for all scenes** (`docs/AQUARIUM_PLATFORM.md`, "Settled now"): `k` = left forward, right forward, both up. Yours has the brake in `k[2]`: that goes to the extra numbers. Change it before the skins' shader is written, not after.
+- `wpo_cm` counts only the body's own movement; the tank's squash (up to 16 cm) is added by the shared scene script.
+- Your world's bookkeeping, urges and springs (`home_reef.py`, `home_reef_core.py`) are a starting point of the shared `base.py`, `life.py` and `solids.py`. Other builders read them; nobody edits them. Carry on as you are. You move onto the shared parts later, with the same counts as now.

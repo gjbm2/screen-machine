@@ -3,8 +3,8 @@
 **The rule (owner, 24 Dec 2026).** "We should generalise most of the stuff which is indeed general (world management, behavioural systems, optics, etc.) The stuff which is tank-specific is not entirely config of course, but we don't want a dozen
 completely independently engineered simulations. We want one simulation platform with 12 specialised applications as needed with appropriately configured lighting, behaviours, etc. -- all on the same unreal stack."
 
-Written 24 Dec, 11:10, from five side-by-side readings of every scene's code and the answers of the reef, jellies and big tank sessions (`aquarium/handover/wip/platform/sessions.md`).
-Draft until those sessions have corrected it. Kept by "Aquarium scenes grind planning".
+Written 24 Dec, late morning, from five side-by-side readings of every scene's code and the answers of the reef, jellies and big tank sessions (`aquarium/handover/wip/platform/sessions.md`).
+Corrected by the reef and jellies sessions the same day. Kept by "Aquarium scenes grind planning".
 
 ## How it works
 
@@ -22,14 +22,14 @@ State: **have** = use it now; **making** = a builder is on it (24 Dec); **later*
 | Part | Module | Owner | State |
 |---|---|---|---|
 | Service, plug-in, wire format, publishing, job queue | `service/`, `Plugins/SMAquarium`, `tools/unreal_jobs.py`, `tools/publish.py` | reef | have |
-| Scene switch, a scene's record, "Where you stand" | `exhibits/<view>.yaml` | jellies | have |
+| Scene switch, a scene's record (also `light: module:Class` in place of `day` for a scene with a lamp of its own), "Where you stand" | `exhibits/<view>.yaml` | jellies | have |
 | Windows and the eye | `service/panes.py`, `service/views.py` | reef | have |
 | **World and Cast:** scene file, roster, clock, settling, events, night, settings, message, report, history; a body's axes into the record | `service/world/base.py` | scenes | making |
 | A tank for each TV: its origin and box, a Lab screen that shows the same TV making no second tank | `tanks()` in `service/world/tank_shell.py` | scenes | making |
 | What each TV sees in an hour | `tools/encounters.py` | scenes | making |
 | The checks every world must pass | `service/tests/test_scenes.py` | scenes | making |
 | Kept worlds and recordings for films | `tools/kept.py` | scenes | making |
-| A live setting by name (`world.setting(name, value)`), kept over a restart of the world | `runner.py` | jellies with reef | later |
+| A live setting by name (`world.setting(name, value)`), sent once a tick, kept over a restart of the world, forgotten at a change of scene | service, `runner.py` | jellies | have, landing 24 Dec; an unknown name is ignored and listed in `report()` |
 
 ### Bodies
 | Part | Module | Owner | State |
@@ -48,7 +48,7 @@ State: **have** = use it now; **making** = a builder is on it (24 Dec); **later*
 | **Looking ahead,** for animals that cannot stop | `tools/bigtank_ahead.py` | big tank | making |
 | **Common habits:** choose a place, hang, peck in bouts, see off and yield, breathe, rest, look about | `service/world/life.py` | scenes | making |
 | A cruising school of a few hundred | `service/world/bigtank_school.py` | big tank | have; its walls are being taken out |
-| A school of thousands | the open ocean's | scenes | making |
+| A school of a thousand and more: neighbours through a grid, compiled | `service/world/shoal_core.py`, `shoal.py` | reef | have, live with 1,000 fish (about 1.8 ms); the open ocean starts from it and tries 5,000 to 20,000. The reef uses it live: a change to the core goes to the reef's lead |
 
 ### Water and light
 | Part | Module | Owner | State |
@@ -91,8 +91,12 @@ The reef's record means something else by `k` (the spine's curves): never draw a
 - The reef's way of moving fish by kicks, its brain, visitors, night beds, and its whole animals (moray, tree worm, gobies, hawkfish, butterflyfish, anemones).
 - Strands: a limp tentacle, a springy anemone finger and a buoyant kelp are three different physics. They share only the way points reach Unreal.
 - Wings: manta, turtle and penguin each keep their own stroke on `swim.py`.
-- Schools: a stream of visitors, a cruising school, a hanging cloud, kick-and-sit tetras, and a school of thousands. Nobody writes a sixth.
+- Schools: a stream of visitors, a cruising school, a hanging cloud, kick-and-sit tetras. Nobody writes a fifth: a school of thousands is the reef's core at a larger scale.
 - The big tank's lamps and hall; the deep sea's aimed lamps; the penguins' curved window; the jellies' self-glow.
+
+## When a scene goes live
+
+A preset tagged `auto: false`, `modes: [aquarium]` joins the Lab's rotation by itself (a random other scene every 30 minutes, 24 Dec). Give a new scene that tag only when it is fit to be seen.
 
 ## When a scene moves over
 

@@ -18,3 +18,9 @@ what is wrong is right. In order of what a viewer would see:
    edges (amber). Nothing to do in grey, but the put-together stage plans the materials for it: blades that let light through, a bright water
    column behind, shafts from the surface.
 4. The swing is a little wider than the film's (the card says a ninth of the width against a fourteenth): bring it down with the water's strength.
+
+## 24 Dec, 11:15: from the side-by-side reading of all scenes. Act on these in the stage you are in, or the next
+- **The surge's phase is wrong.** `kelp.py` `surge()` sends a phase that already has the time in it (`wv[4] - wv[1] * (t + sea0)`). The plug-in works out `omega * time - phase` itself (`SMStateLink.h:45`), as `water.py:61` does for the reef (`w * t - angle`: read its docstring). As it is, the plants would sway at the wrong rate. Send a phase that stands still while the period does.
+- **Mesh names must be full paths** in `kelp.json`: `/Game/Aquarium/Kelp/SM_Kelp_Blacksmith` and so on. The plug-in loads exactly the text it is given.
+- `swell()` gives water in one form and `surge()` in another; the film tool's loss and the scene file's sight differ too. One set of numbers, in `kelp.json`.
+- Your swimmers (`kelp_body.py`: `Bodies`, `_steer`, `_row`) and your look-round (`kelp.py`: `_wants`) are the starting point of the shared `fins.py` and `life.py` (`docs/AQUARIUM_PLATFORM.md`). Other builders read them; nobody edits them. Carry on as you are. You move onto the shared parts later, with the same counts as now.
