@@ -140,6 +140,15 @@ def make_way(screens: list[str], every_s: float = 3.0) -> None:
         time.sleep(every_s)
 
 
+def session() -> bool:
+    """Is there an Unreal to build with? No answer from Windows counts as yes: a job finds out for itself."""
+    from aquarium.tools import unreal_server
+    try:
+        return unreal_server.alive()
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return True
+
+
 def run_job(job: dict) -> dict:
     """Every step, one after the other, its output in done/<id>.txt. The lock is held."""
     d, job["began"] = folder(), time.time()
@@ -176,7 +185,7 @@ def runner(screens: list[str]) -> None:
         f.rename(d / "waiting" / f.name)
     ran: list[str] = []
     last: dict | None = None
-    rests = False
+    rests = gone = False
     if screens:
         threading.Thread(target=make_way, args=(screens,), daemon=True).start()
     while True:
@@ -189,8 +198,17 @@ def runner(screens: list[str]) -> None:
         if not next_ones or rests:
             time.sleep(min(5.0, rest) if rests else 1)
             continue
+        there = session()                                   # it can die (24 Dec 17:07, a graphics crash): the jobs wait for the next one, none is lost
+        if not there and not gone:
+            print(f"{time.strftime('%T')} no build session: the jobs wait until the reef's lead has started one", flush=True)
+        gone = not there
+        if gone:
+            time.sleep(10)
+            continue
         with open(LOCK, "a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
+            if not session():                               # it died while we waited for the lock
+                continue
             job = next(iter(in_turn(jobs("waiting"), ordered(), ran)), None)        # it may have changed while we waited
             if job is None:
                 continue
