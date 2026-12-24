@@ -131,8 +131,14 @@ def save(a, name):
     print(f"{name}: {a.shape[1]}x{a.shape[0]}", flush=True)
 
 
+LOOKS = {"oceanic": 1}                        # the manta's other kinds, as the plug-in finds them: mesh <name>_v<n> with its own material (docs/AQUARIUM.md)
+
+
 def manta(kind="reef"):
+    """The reef kind is the species' own mesh and maps; another kind is SM_BigTankManta_v<n> and bigtank_manta_<kind>_*.png (it shares the grain)."""
     t0 = time.time()
+    mesh_name = "SM_BigTankManta" + (f"_v{LOOKS[kind]}" if kind != "reef" else "")
+    file = lambda what: f"bigtank_manta_{what}.png" if kind == "reef" else f"bigtank_manta_{kind}_{what}.png"       # noqa: E731
     s = M.shape(481, 140, kind)
     P, F, skin = s["points"], outward(s), s["skin"]
     flat = np.where((skin < 0)[:, None], np.stack([P[:, 0], P[:, 2] + M.CENTRE], -1), s["flat"])
@@ -142,7 +148,7 @@ def manta(kind="reef"):
     ball = plain & (np.abs(np.abs(P[:, 0]) - .170) < .020) & (grey < .01) & (P[:, 2] < -.2)
     colour = np.stack([np.sqrt(grey), plain, ball, np.ones(len(P))], -1)
     print(f"eyeball points: {ball.sum()}")
-    glb(OUT / "SM_BigTankManta.glb", "SM_BigTankManta", P / (2 * M.HALF), F, smooth(P, F), [sheet_uv(flat, skin), line], colour)
+    glb(OUT / f"{mesh_name}.glb", mesh_name, P / (2 * M.HALF), F, smooth(P, F), [sheet_uv(flat, skin), line], colour)
 
     m = K.maps(kind, SHEET)
     print(f"maps {time.time() - t0:.0f}s", flush=True)
@@ -153,11 +159,11 @@ def manta(kind="reef"):
     v = np.clip((z[:, None] - lead) / np.maximum(trail - lead, 1e-3), 0, 1)
     thick = M.THICK(np.minimum(x, M.HALF)) * v ** .5 * (1 - v) ** .95 / .447
     thin = np.exp(-thick / .008)
-    save(linear_to_srgb(sheet(m["belly"][0], m["back"][0])), "bigtank_manta_colour.png")
+    save(linear_to_srgb(sheet(m["belly"][0], m["back"][0])), file("colour"))
     grads = [np.gradient(m[k][1], axis=(1, 0)) for k in ("belly", "back")]
     g = [sheet(*(np.clip(grad[i] * per, -2, 2) for grad in grads)) for i in (0, 1)]
     print("steepest relief (99.9 %):", [round(float(np.percentile(np.abs(q[::4, ::4]), 99.9)), 2) for q in g])
-    save(slopes(*g), "bigtank_manta_normal.png")
+    save(slopes(*g), file("normal"))
     surf = []
     for k, base in (("belly", .38), ("back", .42)):
         r = m[k][1]
@@ -165,7 +171,10 @@ def manta(kind="reef"):
         cavity = np.clip(1 + low * 90, .35, 1)
         fine = r - gaussian_filter(r, 5)
         surf.append(np.stack([np.clip(base + 260 * np.abs(fine) + .25 * (1 - cavity), .25, .9), cavity, thin], -1))
-    save(sheet(*surf), "bigtank_manta_surf.png")
+    save(sheet(*surf), file("surf"))
+    if kind != "reef":
+        print(f"manta {kind} done in {time.time() - t0:.0f}s", flush=True)
+        return
     rng = np.random.default_rng(4)                                    # the hide's own grain, a hand's breadth a tile
     q = sum(gaussian_filter(rng.normal(size=(512, 512)), a, mode="wrap") * a * b for a, b in ((1.2, 1), (3, .8), (8, .5)))
     q /= q.std()
@@ -316,6 +325,17 @@ def spec():
     texture["T_BigTankSky"] = {"file": win(sky), "kind": "hdr", "stamp": ur.stamp(sky)}
     mesh = {n: {"folder": "BigTank", "file": win(OUT / f"{n}.glb"), "stamp": ur.stamp(OUT / f"{n}.glb"), "nanite": True}
             for n in ("SM_BigTankManta", "SM_BigTankSand", "SM_BigTankRock")}
+    looks = {}                                                          # the other kinds that have been exported: their meshes and maps go in with the rest
+    for kind, n in LOOKS.items():
+        files = {w: OUT / f"bigtank_manta_{kind}_{w}.png" for w in ("colour", "normal", "surf")}
+        if (OUT / f"SM_BigTankManta_v{n}.glb").exists() and all(f.exists() for f in files.values()):
+            tex = {w: f"T_BigTankManta{kind.capitalize()}{w.capitalize()}" for w in files}
+            for w, k in (("colour", "color"), ("normal", "normal"), ("surf", "linear")):
+                texture[tex[w]] = {"file": win(files[w]), "kind": k, "stamp": ur.stamp(files[w])}
+            name = f"SM_BigTankManta_v{n}"
+            mesh[name] = {"folder": "BigTank", "file": win(OUT / f"{name}.glb"), "stamp": ur.stamp(OUT / f"{name}.glb"), "nanite": True}
+            looks[kind] = {"mesh": name, "material": f"MI_BigTankManta{kind.capitalize()}",
+                           "textures": {"ColourTex": tex["colour"], "NormalTex": tex["normal"], "SurfTex": tex["surf"]}}
     P = M.shape(121, 40)["points"]
     move = max(float(np.linalg.norm(M.stroke(P, q, FULL, FULL) - P, axis=1).max()) for q in np.linspace(0, 1, 48, False))
     move = max(move, float(np.linalg.norm(M.tail(P.copy(), P, (M.TAIL_MOST / M.TAIL_LEN / M.TAIL_K, 0)) - P, axis=1).max()))       # the tail curled as far as it goes
@@ -348,7 +368,7 @@ def spec():
     cams["belly"] = ur.camera({"eye": [0, 0, 2.5], "ll": [-.825, -.825 * 9 / 16, 0], "lr": [.825, -.825 * 9 / 16, 0], "ul": [-.825, .825 * 9 / 16, 0]})
     lamp = ur.C @ LAMP
     d = {"numbers": numbers(),
-         "waves": waves(), "full": FULL, "wpo_cm": math.ceil(move * span / (2 * M.HALF) * 100 + 2), "textures": texture, "meshes": mesh,
+         "waves": waves(), "full": FULL, "wpo_cm": math.ceil(move * span / (2 * M.HALF) * 100 + 2), "textures": texture, "meshes": mesh, "looks": looks,
          # first still (24 Dec) with sand .50 .47 .41 and rock .17 .165 .15: the sand read 3 times the film's and the back wall stood out of the water
          "sand": [*grey(env / "reef_sand_base.jpg", (.26, .245, .215)), .5], "rock": [*grey(env / "live_rock_base.jpg", (.10, .097, .088)), .4],
          "manta": row, "poses": poses, "cameras": cams, "floor": floor, "deep": T.DEEP, "back": T.BACK, "light": T.LIGHT.tolist(), "to_lamp": lamp.tolist()}
@@ -359,6 +379,6 @@ def spec():
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     todo = sys.argv[1:] or ["manta", "set", "spec"]
-    for n, do in (("manta", manta), ("set", scenery), ("spec", spec)):
+    for n, do in (("manta", manta), ("oceanic", lambda: manta("oceanic")), ("set", scenery), ("spec", spec)):
         if n in todo:
             do()

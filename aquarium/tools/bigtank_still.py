@@ -7,6 +7,10 @@
     ... bigtank_still --steps materials --only sandtiger                                           # one material
     ... bigtank_still --steps level,still --pose sandtiger_side --name bigtank_sandtiger_side      # one still a hold
     ... bigtank_still --steps level,still --pose turtle_beat --show --name bigtank_turtle_kept     # what the import kept of the mesh, as colours
+    ... bigtank_still --steps live                                                                 # ready for the service: see aq_bigtank.live()
+
+The level the service opens is the one with no animals in it. A `level` step saves one with a posed animal, so every run that has one ends by saving
+the empty one again: what is on disk between holds is always the live level.
 
 Poses: the manta's sweep belly (with --screen belly) raised curled; sandtiger_side sandtiger_turn blacktip_side blacktip_turn; turtle_beat turtle_turn
 turtle_along; several joined by + stand in one picture. The round's ordered list of holds: aquarium/handover/big-tank-unreal.md.
@@ -17,6 +21,7 @@ level that was open before is opened again at the end, whatever happens.
 from __future__ import annotations
 
 import argparse
+import json
 import shutil
 import time
 
@@ -25,6 +30,14 @@ from aquarium.tools import unreal_server as us
 from aquarium.tools.common import AQ, renders, win, workspace
 
 LOAD = "import importlib, aq_bigtank\nimportlib.reload(aq_bigtank)\n"
+LIVE_SCREEN = "south-screen"          # whose camera stays in the saved level; the plug-in makes its own views and does not use it
+
+
+def asked() -> dict:
+    """How far each species' row says its material must be allowed to move a point (cm), by mesh name: what the plug-in checks."""
+    rows = json.loads((AQ / "scene" / "big-tank.json").read_text())["species"]
+    rows = rows.values() if isinstance(rows, dict) else rows
+    return {r["mesh"].rsplit("/", 1)[-1]: r["wpo_cm"] for r in rows if "mesh" in r and "wpo_cm" in r}
 
 
 def main() -> None:
@@ -71,7 +84,13 @@ def main() -> None:
             print(f"still {done} after {time.time() - t0:.0f}s:", *out.glob("*.png"))
             if done != "ok":
                 raise SystemExit(1)
+        if "live" in steps:
+            print("live", flush=True)
+            if not us.session(LOAD + f"aq_bigtank.live({asked()!r}, {LIVE_SCREEN!r})"):
+                raise SystemExit(1)
     finally:
+        if "level" in steps and "live" not in steps:
+            us.session(LOAD + f"aq_bigtank.level({LIVE_SCREEN!r}, 'none')")
         us.session(LOAD + "aq_bigtank.leave()")
 
 

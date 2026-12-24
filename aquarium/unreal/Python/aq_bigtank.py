@@ -7,7 +7,8 @@ bigtank_turtle.json (bigtank_export_turtle.py). From WSL, with the session up: a
   bring(only)          import the meshes and textures that have changed: manta (the set with it) sandtiger blacktip turtle
   materials(only)      manta sand rock water surface lamp sandtiger blacktip turtle show
                        (M_BigTankManta ... L_BigTankLamp, M_BigTankSandtiger, M_BigTankBlacktip, M_BigTankTurtle, M_BigTankShow)
-  level(screen, pose)  the level, with the camera of that TV and the animals of that pose
+  level(screen, pose)  the level, with the camera of that TV and the animals of that pose; pose "none": no animals, as the service opens it
+  live(need)           what the plug-in needs to run it live: each animal's mesh wears its own material, and the level is saved with no animals in it
   still(out, w, h)     Movie Render Queue, one picture; writes done.txt like aq_render
   leave()              back to the level that was open before, and the textures out of memory
 """
@@ -89,6 +90,8 @@ def bring(only=()):
     if want("manta"):
         aq_import.run({"textures": sp["textures"], "meshes": sp["meshes"]})
         kept("manta", "SM_BigTankManta", 2)
+        for kind, look in sp.get("looks", {}).items():
+            kept(kind + " manta", look["mesh"], 2)
     for kind, k in (sk["kinds"] if sk else {}).items():
         if want(kind):
             aq_import.run({"textures": {n: t for n, t in sk["textures"].items() if n.startswith("T_BigTank" + k["name"])},
@@ -270,7 +273,12 @@ def lamp(sp):
 def materials(only=()):
     """only: any of manta sand rock water surface lamp sandtiger blacktip turtle show. Nothing named: all but `show` (it is asked for by name)."""
     sp, sk, tu = spec(), sharks(), turtle_spec()
-    make = {"manta": lambda: manta(sp), "sand": lambda: ground(sp, "M_BigTankSand", "T_BigTankSand", sp["sand"], (1.0, 0.92, 0.25, 0.12)),
+    def mantas():
+        m = manta(sp)
+        for look in sp.get("looks", {}).values():                # the other kinds: the same shader, their own three maps
+            aq_lib.instance(look["material"], m, textures={k: TEX + "/" + v for k, v in look["textures"].items()}, path=MAT)
+
+    make = {"manta": mantas, "sand": lambda: ground(sp, "M_BigTankSand", "T_BigTankSand", sp["sand"], (1.0, 0.92, 0.25, 0.12)),
             "rock": lambda: ground(sp, "M_BigTankRock", "T_BigTankRock", sp["rock"], (1.4, 0.88, 0.6, 0.15)),
             "water": lambda: water(sp), "surface": lambda: surface(sp), "lamp": lambda: lamp(sp)}
     for kind in (sk["kinds"] if sk else {}):
@@ -296,10 +304,12 @@ def materials(only=()):
 def posed(sp, pose):
     """A pose's name -> (label, mesh, material, row). The manta's are the spec's `poses`: sweep (belly to the room, across the south TV), belly (with
     the camera `belly`), raised, curled. The others' are <animal>_<pose> of their own spec files: sandtiger_side, sandtiger_turn, blacktip_side,
-    blacktip_turn, turtle_beat, turtle_turn, turtle_along (all through the south TV)."""
+    blacktip_turn, turtle_beat, turtle_turn, turtle_along (all through the south TV). The manta's other kinds: <kind>_<pose>, oceanic_belly."""
     if pose in sp["poses"]:
         return "tank manta", "SM_BigTankManta", "M_BigTankManta", sp["poses"][pose]
     who, _, name = pose.partition("_")
+    if who in sp.get("looks", {}) and name in sp["poses"]:
+        return "tank manta " + who, sp["looks"][who]["mesh"], sp["looks"][who]["material"], sp["poses"][name]
     sk, tu = sharks(), turtle_spec()
     if sk and who in sk["kinds"] and name in sk["kinds"][who]["poses"]:
         k = sk["kinds"][who]
@@ -310,9 +320,11 @@ def posed(sp, pose):
 
 
 def level(screen="south-screen", pose="sweep", show=False):
-    """pose: see posed(); several joined by + stand in one picture (sweep+sandtiger_turn). show: the animals wear M_BigTankShow (what the import kept)."""
+    """pose: see posed(); several joined by + stand in one picture (sweep+sandtiger_turn). show: the animals wear M_BigTankShow (what the import kept).
+    pose "none": nobody, which is the level the service opens with -game (the plug-in makes the animals and the views; it takes the first lamp, sky
+    light, fog and post volume it finds, and a camera in the level is not in its way: the reef's has one too). Whatever is saved last must be that."""
     sp = spec()
-    cast = [posed(sp, p) for p in pose.split("+")]               # before anything is opened or cleared: a wrong name changes nothing
+    cast = [] if pose == "none" else [posed(sp, p) for p in pose.split("+")]         # before anything is opened or cleared: a wrong name changes nothing
     enter()
     if eal.does_asset_exist(LEVEL):
         les().load_level(LEVEL)
@@ -356,6 +368,33 @@ def level(screen="south-screen", pose="sweep", show=False):
     if not les().save_current_level():
         log("FAILED to save the big tank's level")
     log("big tank: level built for", screen, "pose", pose, "with", len(st.acts.get_all_level_actors()), "actors")
+
+
+def live(need=None, screen="south-screen"):
+    """What the plug-in needs (SMSubsystem.cpp, MakeSpecies): it draws a species with its mesh's OWN material slots, and warns when a slot's material
+    may move a point less far than the species' row asks. need: {mesh name: the row's wpo_cm}. Then the level, saved with no animals in it."""
+    sp, sk, tu = spec(), sharks(), turtle_spec()
+    wear = [("SM_BigTankManta", "M_BigTankManta")] + [(k["mesh"], k["material"]) for k in sp.get("looks", {}).values()]
+    wear += [(k["mesh"], k["material"]) for k in (sk["kinds"] if sk else {}).values()] + ([(tu["mesh"], tu["material"])] if tu else [])
+    ok = True
+    for mesh, material in wear:
+        if not (eal.does_asset_exist(MESH + mesh) and eal.does_asset_exist(MAT + "/" + material)):
+            log("FAILED big tank live:", mesh, "or", material, "is not in the project")
+            ok = False
+            continue
+        sm, m = eal.load_asset(MESH + mesh), eal.load_asset(MAT + "/" + material)
+        if sm.get_material(0) != m:
+            sm.set_material(0, m)
+            save(sm)
+        base = m.get_base_material()
+        far = float(base.get_editor_property("max_world_position_offset_displacement"))
+        asked = (need or {}).get(mesh.split("_v")[0])
+        short = asked is not None and far < float(asked)
+        ok = ok and not short
+        log("FAILED big tank live:" if short else "big tank live:", mesh, "wears", sm.get_material(0).get_name(), "in slot 0 of", len(sm.get_editor_property("static_materials")),
+            "; may move", far, "cm, the row asks", asked, "; the plug-in would warn" if short else "")
+    level(screen, "none")
+    log("big tank: live", "ready" if ok else "NOT ready")
 
 
 def is_open():

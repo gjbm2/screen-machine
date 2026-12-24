@@ -1,4 +1,4 @@
-# The big tank in Unreal: where it stands (24 Dec 2026, 01:00)
+# The big tank in Unreal: where it stands (24 Dec 2026, 01:27)
 
 One manta, life size, in its own level: import, materials, level and a first still have run, and the still is sound. Since then the manta's shape, skin,
 tail and material inputs have changed, and the sharks and the turtle are ready: all of that is "Round two" below, prepared and dry-run, none of it run in
@@ -7,7 +7,7 @@ Unreal. No job is running or queued.
 ## Files (repo)
 - `aquarium/tools/bigtank_export.py`: writes `<workspace>/assets/big-tank/` (3 .glb, 4 manta/grain .png, sky .hdr, `bigtank.json`). Steps `manta` (60 s of work, mostly the 4096 maps) `set` `spec`; run through `bigtank_cpu.sh`. Run `manta spec` again after any change to `bigtank_manta.py` or its skin, `spec` alone for the pose.
 - `aquarium/tools/bigtank_move_check.py`: `move` runs the .hlsl itself (as C++) beside `M.stroke()`; `compile` gives all six shaders to dxc.
-- `aquarium/tools/bigtank_still.py`: the driver, steps `bring,materials,level,still`. Copies only the big tank's files into the project; never starts or stops the session; refuses one not on adapter 1; ends with `leave()`.
+- `aquarium/tools/bigtank_still.py`: the driver, steps `bring,materials,level,still`, and `live`. Copies only the big tank's files into the project; never starts or stops the session; refuses one not on adapter 1; ends with `leave()`.
 - `aquarium/unreal/Python/aq_bigtank.py`; `aquarium/unreal/Shaders/bigtank*.hlsl` (shared water, manta_move, manta_skin, ground, water, surface, lamp).
 - Scratch, helpful only: `/tmp/claude-1000/s/509632751876/scratchpad/unreal/` `dry2.py` (runs aq_bigtank against a stand-in `unreal`, the importer stubbed; the older `dry.py` is the manta alone), `readback.py` (checks the .glb files), `run.sh`, `bring.log`.
 
@@ -142,6 +142,33 @@ touched), so hold 1 imports them. `dry2.py` now stubs the importer and points it
 Unknown still: whether Nanite copes with a 173 cm movement limit (`raised`, `curled`); whether the importer keeps the turtle's third coordinate set and
 its colour's alpha (holds 13 and 15 say); the sharks' face winding in the engine; which way the relief stands on sharks and turtle; Lumen on the rock;
 the beams' look in motion. The live plug-in must send floats 12 to 17 (`k`) before the manta's tail bends and before the turtle's `HasK` may be 1.
+
+## Ready to run live (24 Dec, 01:21 to 01:26; all holds ended on the reef's level)
+
+What the plug-in needs (`SMSubsystem.cpp`, `MakeSpecies`; read, not changed): a species' mesh at its row's `mesh` path, `<mesh>_v1` to `_v7` if they
+exist, each drawn with the mesh's OWN material slots; a warning when a slot's material may move a point less far than the row's `wpo_cm`.
+
+- **`aq_bigtank.live(need)`** / `bigtank_still --steps live` (one hold, 14 to 31 s): sets slot 0 of every animal's mesh asset to its material and saves
+  it, logs each material's limit against the row's `wpo_cm` (read from `aquarium/scene/big-tank.json`), then saves the level with no animals.
+  Run 01:25: manta 173 of 173, oceanic 173 of 173, sand tiger 79 of 79, blacktip 49 of 49, turtle 89 of 89 cm. The plug-in compares them as they are
+  (no scaling) and warns only below, so none warns. Each mesh has one slot.
+- **The saved level is the live one**: sand, rock, surface, water, fog, `tank lamps`, `tank ambient`, the post volume and the south TV's camera; 9 actors,
+  no animal. `level(screen, "none")` builds it. The camera stays: the reef's live level has one too, the plug-in makes its own views and only clears
+  pawns, and `still()` needs it. Every `bigtank_still` run with a `level` step now ends by saving this empty level again, so stills still work and
+  what is on disk between holds is always the live level.
+- **What the plug-in does to this level at run time** (`SMParams.cpp`): it takes the first DirectionalLight (`tank lamps`), SkyLight (`tank ambient`),
+  fog and post volume. If the service sends `sun.intensity/color/dir/shafts`, `sky.intensity/color`, `fog.sigma/g/albedo` or `exposure.bias` with the
+  reef's values, they replace this level's own (lamps pi x 2.0 x gain, ambient 0.55, beams 0.3): the big tank's scene should send none, or its own.
+  It moves the fog's start to the nearest glass, which is right here too. The big tank's materials read no parameter collection, so `mpc.*`, surge and
+  drift do nothing to it (the plug-in still loads `/Game/Aquarium/MPC_Aquarium`, which exists).
+- **The oceanic manta is variant 1**: `bigtank_export oceanic` (133 s) writes `SM_BigTankManta_v1.glb` and `bigtank_manta_oceanic_{colour,normal,surf}.png`;
+  `spec` lists them under `looks`; `bring --only manta` imports them (64 s hold: 276,916 Nanite triangles, 2 sets, colours); `materials --only manta`
+  makes `MI_BigTankMantaOceanic` (the same shader, its own three maps; 28 s). Pose `oceanic_<manta pose>`. Still `oceanic_belly`: sound (dark rear
+  margin, black mouth and head fins, its own spots). Same span and stroke as the reef kind.
+- **Units, at instance scale 1.0**: manta 1 m of SPAN (both kinds; the scene's `length` is body length, so scale = length x 1.89: 3.005 and 2.40);
+  sharks 1 m of length, snout to tail tip (2.3, 1.4); turtle 1 m of shell (1.39 m long, 1.51 m across the flippers).
+- Not done, not asked: nothing has been run with `-game` or through the service; the sharks' meshes in Unreal are still the ones with the seam and the
+  pale eye (their re-import waits for the mended export; `live` need not run again after it unless a mesh asset is made anew).
 
 ## What the manta's material reads from the record (instance floats, now/before pairs)
 0-1 phase (turns, 0 = top of stroke); 2-3 amp, where 1 = 1.3 times the full stroke (`Full`); 4-5 bend, how much more the left wing beats than the right (1 = 0.3 of a stroke); 8-9 held, 0 beating to 1 gliding (the record's `pamp`); 12-13 and 14-15 the towed tail's curve to the animal's right and upwards, 1 = 3 rad a body length (the record's `k`). 6-7 and 16-17 unused.
