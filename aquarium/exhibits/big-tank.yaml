@@ -6,8 +6,4 @@ world: aquarium.service.world.bigtank:World
 cast: aquarium.service.world.bigtank:Cast
 events: aquarium.service.world.bigtank:EVENTS
 scale: 1.0
-# The eye is a person's just in front of the screen, looking at the middle of its pane: each screen is seen by somebody in front of it (0), not both by one
-# person in the middle of the room (1). The nearer eye takes in more of the tank, the surface with it.
-eye_back: 1.5
-eye_drop: 0.065
-eye_strength: 0.0
+eye: aquarium.service.world.bigtank:eye

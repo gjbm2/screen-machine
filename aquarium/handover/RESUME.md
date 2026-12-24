@@ -2,6 +2,18 @@
 
 For whoever leads the reef next. Rules for sharing PC22: `WORKING_ON_PC22.md`. Each job's own note: `wip/<area>/RESUME.md`. Scripts named below: `wip/lead/`.
 
+## Parked 24 Dec 19:25 for a full restart of the PC: go on here
+1. **The services**: `scripts/ctl restart aquarium`, `scripts/ctl restart stream` if they are not up; live slot is `Live_b`.
+2. **The build session is not running** (graphics crash 18:58 in job 24-153902-open-ocean-2, breadcrumbs in `unreal/session.log`; a new start gave up waiting for the lock). First `python3 aquarium/handover/tools/driver_stall.py`, then, under `flock /tmp/aquarium-unreal.lock`:
+   `~/.venvs/sm-aquarium/bin/python -m aquarium.tools.unreal_server start --adapter 1 --spare 22 --timeout 900`
+3. **The queue's runner is stopped, six jobs wait in the folder, none lost.** Start it again:
+   `screen -dmS aquarium-jobs bash -c 'exec taskset -c 14-19 nice -n 10 ~/.venvs/sm-aquarium/bin/python -m aquarium.tools.unreal_jobs run --make-way-for north-screen,south-screen,devtest-l,devtest-r >> logs/aquarium_jobs.log 2>&1'`
+   Order: jellies first until its session says its still is good; then `publish --only Content/Aquarium/Jellies`.
+4. **The big tank: tried live 19:14 (4f0036a40), put back 19:23.** Its session is mending two things in the new files: an animal reaches 0.13 m past the glass, and trevally stray from their school (both tests pass on the old files). On the Lab the world took p50 15 ms, p99 31 ms, `late` 1670 after 90 s, engine picture after 92 s, on a PC at 100 %: the old files were not measured in the same minutes, so what is the tank and what is the PC is not known.
+   To go live again after the mend: its new level is still in `Live_a`; copy the three files of `wip/big-tank/publish`, update the eye line in `test_exhibits.py` (see 4f0036a40), point `live.txt` at `Live_a` with `publish --back` (if nothing else was published since), restart aquarium and stream.
+5. **The boat**: `wip/boat` or its own RESUME, by the agent that builds it.
+6. `tools/lab_start.py OUTDIR aquarium-reef 90` starts both Lab screens and writes what happens.
+
 ## The start (24 Dec, 18:20): what was wrong and what is still slow
 The owner started it at 17:36 and it never came. Four faults, all mended and live:
 - The scene waited for its window's edge, a 35 MB file read from C: (23 s), and the room gives a scene 15 s: cancelled and begun again, for ever. It is built beside the scene now, from a local copy (`_lib/portal.py`, `sources/aquarium.py`).
