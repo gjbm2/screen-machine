@@ -1,7 +1,7 @@
-"""When things happen. Every kind has its own random clock with a long minimum gap; nothing follows a timetable.
+"""When things happen. Every kind has its own random clock; nothing follows a timetable.
 
-One headline at a time and a quiet minute after it, so most of an hour is only the reef going about its day
-(art-direction.md section 8). How many come is drawn too: mostly a shoal, now and then a school that fills the picture.
+Fusiliers belong to the reef's edge and stream along it all day, in hundreds (the owner, 24 Dec: large schools are what he wants to see).
+They neither wait for other visitors nor keep them away. Those are rare, come one at a time, and leave a quiet minute after them.
 """
 from __future__ import annotations
 
@@ -15,15 +15,16 @@ from aquarium.service.world.shoal import Shoal
 from aquarium.service.world.streams import KINDS, Pass, planning
 
 GAPS_MIN = {                # minutes between, shortest and longest; big_school has no clock of its own: it is there to be asked for
-    "fusiliers": (4, 10), "surgeonfish": (12, 25), "trevally": (18, 45), "shark": (35, 80), "eagle_ray": (35, 80),
+    "fusiliers": (1.5, 3.5), "surgeonfish": (12, 25), "trevally": (18, 45), "shark": (35, 80), "eagle_ray": (35, 80),
     "cleaning": (2.5, 7), "startle": (10, 22),
 }
-FIRST_MIN = {"fusiliers": (0.6, 2.0), "surgeonfish": (4, 12), "trevally": (9, 25), "shark": (12, 40), "eagle_ray": (12, 40),
+FIRST_MIN = {"fusiliers": (0.1, 0.4), "surgeonfish": (4, 12), "trevally": (9, 25), "shark": (12, 40), "eagle_ray": (12, 40),
              "cleaning": (0.8, 3), "startle": (6, 14)}
-SIZES = {"fusiliers": (40, 1000), "trevally": (16, 80)}    # fewest and most: as many schools of 50 to 100 as of 500 to 1,000
+SIZES = {"fusiliers": (250, 1000), "trevally": (16, 80)}   # fewest and most: as many schools of 250 to 500 as of 500 to 1,000
 RIVER, FAR, FAR_SHARE = 120, 200, 0.35                      # fish from which they come as a river; as a far school, and how often
 FULL_AT = 0.5               # by this much darkness things happen as often as at night (day.yaml, visits)
 QUIET_S = 60.0
+ALWAYS_ABOUT = "fusiliers", "river", "far school"            # these and the others take no notice of each other's clocks
 log = logging.getLogger("aquarium.world")
 
 
@@ -112,12 +113,12 @@ class Programme:
         if dark:                                            # the clocks run faster or slower than by day
             for name in self.next:
                 self.next[name] += dt * dark * (1 - w.night.visits[name])
-        if any(not p.going(w) for p in w.passes):
+        if any(not p.going(w) for p in w.passes if p.kind not in ALWAYS_ABOUT):
             self.quiet_from = w.t
         for name in self.next:
             if w.t < self.next[name]:
                 continue
-            if name in KINDS and w.t < self.quiet_from + QUIET_S:
+            if name in KINDS and name not in ALWAYS_ABOUT and w.t < self.quiet_from + QUIET_S:
                 self.next[name] = self.quiet_from + QUIET_S + self.rng.uniform(1, 60)
             elif not self.start(name):
                 self.next[name] = w.t + self.rng.uniform(5, 30)

@@ -18,7 +18,7 @@ from aquarium.service import protocol as P
 from aquarium.service.world import EVENTS
 from aquarium.service.world.animals import wrap
 from aquarium.service.world.cast import Cast
-from aquarium.service.world.programme import GAPS_MIN, QUIET_S, SIZES, Programme
+from aquarium.service.world.programme import ALWAYS_ABOUT, GAPS_MIN, QUIET_S, SIZES, Programme
 from aquarium.service.world.runner import WorldRunner
 from aquarium.service.world.school import ESCAPE
 from aquarium.service.world.sim import DT, World
@@ -370,8 +370,8 @@ def test_the_fish_ride_the_swell_that_is_sent():
 class FakePass:
     """40 s on stage; the last few take 20 s more to go."""
 
-    def __init__(self, t):
-        self.ends = t + 60
+    def __init__(self, t, kind):
+        self.ends, self.kind = t + 60, kind
 
     def going(self, w):
         return w.t >= self.ends - 20
@@ -397,7 +397,7 @@ def test_a_visit_ends(flat, kind):
             assert w.t < p.due + 20, f"{w.animals.active[p.i].sum()} {kind} still here"
 
 
-def test_a_day_of_events_is_mostly_quiet():
+def test_a_day_of_events_schools_all_day_and_other_visitors_rare():
     w = FakeWorld(3)
     p = Programme(w)
     p.ways.step = lambda: None
@@ -405,7 +405,7 @@ def test_a_day_of_events_is_mostly_quiet():
     def start(name):
         w.log.append((w.t, name))
         if name in VISITS:
-            w.passes = [FakePass(w.t)]
+            w.passes.append(FakePass(w.t, name))
         lo, hi = GAPS_MIN[name]
         p.next[name] = w.t + 60 * w.rng.uniform(lo, hi)
         return True
@@ -414,12 +414,14 @@ def test_a_day_of_events_is_mostly_quiet():
         w.t = float(s)
         w.passes = [e for e in w.passes if e.ends > w.t]
         p.step()
-    visits = [(t, n) for t, n in w.log if n in VISITS]
+    schools = np.diff([t for t, n in w.log if n == "fusiliers"])
+    assert schools.max() <= 60 * GAPS_MIN["fusiliers"][1] + 1, "the other visitors never keep the schools away"
+    visits = [(t, n) for t, n in w.log if n in VISITS and n not in ALWAYS_ABOUT]
     gaps = np.diff([t for t, _ in visits])
     assert gaps.min() >= 40 + QUIET_S - 1
     assert 1 - 40 * len(visits) / 86400 > 0.6
-    count = {k: sum(n == k for _, n in visits) for k in VISITS}
-    assert all(count.values()) and count["shark"] < count["trevally"] < count["fusiliers"]
+    count = {k: sum(n == k for _, n in visits) for k in VISITS if k not in ALWAYS_ABOUT}
+    assert all(count.values()) and count["shark"] < count["trevally"]
 
 
 def test_terrain(tmp_path, caplog):

@@ -27,20 +27,20 @@ SLIDE_S = 3.0               # how long a shoal takes to change its mood
 # ends: the same as depth, for where they come in and leave, if that is elsewhere: a river comes round a reef and forward;
 # pause: what they may stop for (MOODS), how often, for how many seconds; haze: how often they come out of the blue, straight on
 KINDS = {
-    "fusiliers": dict(species="fusilier", depth=(3.0, 6.8), height=(0.4, 2.1), clear=0.55, tube=(0.85, 0.42), length=3.6,
+    "fusiliers": dict(species="fusilier", depth=(1.2, 6.8), height=(0.4, 2.1), clear=0.55, tube=(0.85, 0.42), length=3.6,
                       look=1.5, size=(55, 90), pause=("feed", 0.35, (20, 45)), haze=0.25),
-    "trevally": dict(species="trevally", depth=(3.4, 7.0), height=(0.5, 1.9), clear=0.8, tube=(0.90, 0.42), length=3.2, look=1.3,
+    "trevally": dict(species="trevally", depth=(1.8, 7.0), height=(0.5, 1.9), clear=0.8, tube=(0.90, 0.42), length=3.2, look=1.3,
                      size=(18, 26), pause=("mill", 1.0, (25, 60)), haze=0.25),
-    "shark": dict(species="reef_shark", depth=(3.2, 8.5), height=(-0.1, 1.2), clear=0.62, tube=(0, 0), length=0, look=1.9,
+    "shark": dict(species="reef_shark", depth=(1.7, 8.5), height=(-0.1, 1.2), clear=0.62, tube=(0, 0), length=0, look=1.9,
                   size=(1, 1), over_crest=0.65, haze=0.35),
-    "eagle_ray": dict(species="eagle_ray", depth=(3.6, 8.0), height=(0.2, 1.35), clear=0.75, tube=(0.75, 0.25), length=1.8,
+    "eagle_ray": dict(species="eagle_ray", depth=(2.2, 8.0), height=(0.2, 1.35), clear=0.75, tube=(0.75, 0.25), length=1.8,
                       look=1.8, size=(1, 2), haze=0.35),
     # big schools (shoal.py): their girth follows from their number; only their core, "tube", is kept clear of the rock
-    "river": dict(species="fusilier", depth=(3.2, 5.6), ends=(6.4, 10.0), height=(0.7, 1.75), clear=0.45, tube=(0.5, 0.25), length=1.6, look=0.7,
+    "river": dict(species="fusilier", depth=(1.1, 6.5), ends=(6.4, 10.0), height=(0.7, 1.75), clear=0.45, tube=(0.5, 0.25), length=1.6, look=0.7,
                   size=(130, 1000), pause=("drum", 0.0, (90, 200)), haze=0.0, big=True),
     "far school": dict(species="fusilier", depth=(8.0, 11.0), height=(1.3, 1.9), clear=0.45, tube=(0.5, 0.25), length=1.6, look=0.7,
                        size=(300, 1000), pause=("drum", 1.0, (120, 260)), haze=0.0, big=True),
-    "surgeonfish": dict(species="surgeonfish", depth=(3.0, 7.5), height=(0.1, 1.1), clear=0.3, tube=(0.40, 0.22), length=2.2,
+    "surgeonfish": dict(species="surgeonfish", depth=(1.2, 7.5), height=(0.1, 1.1), clear=0.3, tube=(0.40, 0.22), length=2.2,
                         look=0.8, size=(15, 22), pause=("graze", 1.0, (22, 42))),
 }
 # a shoal that has stopped: the two dials (Filella 2018's cloud and mill), the pull round the middle, metres about the spot
@@ -134,7 +134,7 @@ def planning(rng, kind: str, terrain, windows, size_m: float, mood: str | None =
         mids = [stop_at]
         yield
     else:
-        mids = in_sight(rng, k, terrain, windows, lo, hi, side)
+        mids = in_sight(rng, k, terrain, windows, lo, hi, side, stretch(k["depth"], rng.integers(3)))
         yield
         crests = [f for f in terrain.features if f["kind"] == "crest" and windows.sees(f["pos"][None], -0.3)[0]]
         if crests and rng.random() < k.get("over_crest", 0):        # close by the shoals over the crest
@@ -145,7 +145,7 @@ def planning(rng, kind: str, terrain, windows, size_m: float, mood: str | None =
     more = k["length"] + 1.0
     way = [start + off * more, start, *mids, end, end + on * more * 0.6]
     top = most - 0.3 * size_m - k["tube"][1]
-    front = -(0.6 + 0.9 * size_m + k["tube"][0])
+    front = -(0.35 + 0.9 * size_m + k["tube"][0])
     clear, why = k["clear"] + k["tube"][1], "rock"
     chord = np.r_[0, np.cumsum(np.linalg.norm(np.diff(way, axis=0), axis=1) ** 0.5)]
     p = CubicSpline(chord, way)(np.linspace(0, chord[-1], 400))
@@ -195,15 +195,29 @@ def spaced(p: np.ndarray, step: float) -> np.ndarray:
     return np.stack([np.interp(s, run, p[:, a]) for a in range(3)], 1)
 
 
-def in_sight(rng, k: dict, terrain, windows, lo: float, hi: float, side: float) -> list[np.ndarray]:
-    """One or two places to swim by, in the order in which somebody from ``side`` comes to them: in open water, in the picture,
-    and in two windows if there are two."""
+def stretch(depth: tuple, third: int) -> tuple[float, float]:
+    """One visit's own distance: the near, the middle or the far third of its kind's range, so that some pass close by the glass,
+    some half way and some well back."""
+    near, far = depth
+    return near + (far - near) * third / 3, near + (far - near) * (third + 1) / 3
+
+
+def midwater(depth: float, lo: float, hi: float) -> tuple[float, float]:
+    """How high they pass: the kind's own height over the reef; in the open water before it, nearer than three metres, half way
+    between sand and surface, where a fish that comes close is seen life size and not over the top of the picture."""
+    q = min(max((3.2 - depth) / 2.0, 0.0), 1.0)
+    return lo + q * (min(lo, -0.25) - lo), hi + q * (min(hi, 0.75) - hi)
+
+
+def in_sight(rng, k: dict, terrain, windows, lo: float, hi: float, side: float, depth: tuple) -> list[np.ndarray]:
+    """One or two places to swim by, this far behind the glass, in the order in which somebody from ``side`` comes to them:
+    in open water, in the picture, and in two windows if there are two."""
     panes, found = [windows.panes[n] for n in rng.permutation(len(windows.panes))], []
     for n in range(2):
         for _ in range(12):
-            z = -rng.uniform(*k["depth"], 1)
+            z = -rng.uniform(*depth, 1)
             p = before(rng, windows, z, [panes[n % len(panes)]])[0]
-            p[1] = rng.uniform(lo, hi)
+            p[1] = rng.uniform(*midwater(-z[0], lo, hi))
             free = terrain.distance(p[None])[0]
             if free > k["clear"] + k["tube"][1]:
                 break

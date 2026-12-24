@@ -15,10 +15,14 @@ Replaces the note of the same name. **Nobody has yet watched the big schools dra
 Nothing is staged: holes, splits and closing up come out of the rules, and no animal is sent to meet another.
 
 ## How often
-The fusiliers' own clock, 4 to 10 minutes and a quiet minute after any visit. How many come is drawn log-uniform between 40 and 1,000 (`SIZES`): as many schools of 50 to 100 as of 500 to 1,000. More than 120
-come as a river, a third of those over 200 as a school that hangs far off and goes round. By day, an hour: 8 visits of fusiliers, 5 of them more than 120 fish, 3 of 300 or more, 1.3 of 600 or more
-(480 hours of the programme's clocks). A river goes through both windows and is on for 80 to 135 s; each window shows 100 or more of it for 20 to 45 s. A far school hangs for 2 to 4 minutes, mostly in one window.
+The fusiliers have their own clock (`GAPS_MIN`), and how many come is drawn log-uniform (`SIZES`). More than 120 come as a river, a third as a school that hangs far off and goes round. Since 24 Dec, 02:47 (the owner: "still not seeing big schools"): 250 to 1,000 fish, the next one 1.5 to 3.5 minutes after the last began, the first within half a minute of the start,
+and neither they nor the other visitors wait for each other (`programme.py`, `ALWAYS_ABOUT`). Four simulated tanks, 4 to 5 minutes each: more than 100 in the windows 41 to 90 % of the time. A river goes through both windows and is on for 80 to 135 s; each window shows 100 or more of it for 20 to 45 s. A far school hangs for 2 to 4 minutes, mostly in one window.
 `big_school` has no clock; it is there to be asked for.
+
+## How near
+Each visit draws its own distance: the near, the middle or the far third of its kind's `depth` (`streams.py`, `stretch`), and keeps to it (the owner, 24 Dec: some close to the screen, some in the middle distance, a mix). Of 60 rivers drawn, 35 % come within 2.5 m of the glass, 25 % within 4.5 m, the rest stay beyond. Before, no visitor's way began nearer than 3 m.
+A fish is drawn at 3.2 / (3.2 + metres behind the glass) of its life size, so never larger than life. Nobody gets nearer than `z_most` (`animals.py`). Near ways run in mid-water (`midwater`): higher up they would pass over the top of the picture.
+`eagle_ray` seldom comes nearer than 2.8 m: with its span there is rock in the way. The fish that live on the reef do not use the front water yet (`brain.py`).
 
 ## See one
 `POST /api/v1/event {"name": "big_school"}` on the aquarium service: 1,000. Without the renderer, on the processor (`taskset -c 14-19 nice -n 19`):
