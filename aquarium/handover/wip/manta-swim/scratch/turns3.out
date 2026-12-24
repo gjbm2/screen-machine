@@ -1,0 +1,9 @@
+metres further in at 15 30 45 60 75 90 deg (worst of four beats) | seconds to turn 90 deg | height gained or lost, 12 s
+from level      0.56 1.06 1.79 2.60 3.38 4.16 | 10.2 | -0.8..+0.1   {}
+from a turn away 5.78 6.42 6.74 6.74 6.52 6.25 | 16.2 | -1.2..-0.5   {}
+asked -11 deg, going at -8: undone it goes 0.36 m further down
+asked -20 deg, going at -13: undone it goes 0.57 m further down
+asked -29 deg, going at -22: undone it goes 0.72 m further down
+asked +11 deg, going at +11: undone it goes 0.32 m further up
+asked +20 deg, going at +19: undone it goes 0.45 m further up
+asked +29 deg, going at +27: undone it goes 0.56 m further up

@@ -1,0 +1,7 @@
+manta - a step of the whole world: median 5.00 ms, 95% 10.12, worst 32.65
+manta 0 (3.0 m across): speed 0.50 (0.05 to 1.07) | pitch -6.9 (-43 to 27) | bank -31 to 61, over 40 deg 9.3% of the time | height -1.38 to 2.53, mean off its level 1.14 | turn rate sd 7.6, most 28.0 deg/s | glides 9% | nearest the glass any part came -0.04 m (centre 0.47) | lowest part -2.13 | hardest a wall pressed 2051 N
+   did: lap@0 bank@24 lap@58 sweep@108
+   walls (all mantas): pressed over 500 N in 0.6% of steps; the hardest at 192 s; floor -1.60 surface 3.35
+manta 1 (2.4 m across): speed 0.67 (0.36 to 1.06) | pitch -1.8 (-24 to 36) | bank -49 to 55, over 40 deg 7.6% of the time | height -0.78 to 2.76, mean off its level 0.50 | turn rate sd 9.9, most 39.9 deg/s | glides 17% | nearest the glass any part came 0.26 m (centre 1.29) | lowest part -1.35 | hardest a wall pressed 2051 N
+   did: lap@0 sweep@60 lap@64 sweep@108 lap@112 bank@174 lap@193 climb@232
+history: [(23.5, 'manta_bank', 0), (48.5, 'turtle_rest', 5), (50.0, 'blacktip_pass', 3), (59.5, 'manta_sweep', 1), (79.5, 'sandtiger_pass', 2), (102.0, 'blacktip_pass', 4), (107.5, 'manta_sweep', 1), (108.5, 'manta_sweep', 0), (142.5, 'blacktip_pass', 3), (174.5, 'manta_bank', 1), (178.0, 'turtle_breathe', 5), (212.5, 'sandtiger_pass', 2), (232.5, 'manta_climb', 1)]

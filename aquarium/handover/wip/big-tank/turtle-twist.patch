@@ -57,7 +57,7 @@
  	float sa = sin(a), ca = cos(a), s0 = sin(a0), c0 = cos(a0);
 -	now = float3(side * hip.x + sa * l + xs * ca, hip.y + Par2.x + (0.8 * up * l - 0.02) * l / @TU_HIND@, hip.z + ca * l - xs * sa);
 +	// on its own flippers its hind feet are turned, outer edges down: its fin and its rudder (bigtank_turtle.FEET)
-+	float tilt = own * 0.69813170 * m.ramp(0.0, 0.10, l) * (1.0 - flat_), st = sin(tilt), ct = cos(tilt), drop = Par2.x * ct - side * xs * st;
++	float tilt = own * 0.69813170 * m.ramp(0.0, 0.10, l) * max(1.0 - 2.2 * flat_, 0.0), st = sin(tilt), ct = cos(tilt), drop = Par2.x * ct - side * xs * st;
 +	xs = xs * ct + side * Par2.x * st;
 +	now = float3(side * hip.x + sa * l + xs * ca, hip.y + drop + (0.8 * up * l - 0.02) * l / @TU_HIND@, hip.z + ca * l - xs * sa);
  	float3 np = float3(n.x * c0 - n.z * s0, n.y, n.x * s0 + n.z * c0);

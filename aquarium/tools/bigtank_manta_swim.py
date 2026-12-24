@@ -44,6 +44,7 @@ METACENTRE = .005                              # body lengths: the buoyancy abov
                                                # 45 degrees, at .005 it goes on to its side, as the animals in the film do (they also swim on their backs)
 SEPARATES = (np.radians(20), np.radians(40))   # between these angles to its way a section's ideal turning couple goes (the stall is at 18)
 EASE = .45                                      # seconds, each of two lags: how the beat dies away into a rest and comes back
+EASE_BACK = .8                                   # ... and how it comes back (at .45 its wing's end was jerked half as hard again as in a plain stroke)
 FAST = 1.3                                     # how much faster than its present speed's own rate it may beat
 GAIT = ((.28, .50), (.38, .68), (.49, .80), (.63, .95), (.75, 1.0))      # lengths a second it means to go: the size of its stroke. (The travel
                                                # drawn is the measured mean, .824 lengths, +- .225: Fish 2016)
@@ -468,8 +469,9 @@ def _act(S, phase, left, right, held, pull_, roll_, dt):
         top = .72 < beat < .90
         rest = (s.glide != 0 or (s.uq > 1.3 * want + .06 and s.fixed != s.fixed)) and not spinning
         s.hold = 1.0 if rest and (top or s.hold > 0) else 0.0
-        s.ease += (s.hold - s.ease) * dt / EASE
-        held[f] += (s.ease - held[f]) * dt / EASE
+        lag = EASE if s.hold > 0 else EASE_BACK
+        s.ease += (s.hold - s.ease) * dt / lag
+        held[f] += (s.ease - held[f]) * dt / lag
         s.run = 1 - held[f]
         roll_rate, pitch_rate, yaw_rate = -s.r2, s.e0, -s.r1                             # right wing down, nose up, nose right
         sr, cr = np.sin(s.roll), np.cos(s.roll)
@@ -622,23 +624,28 @@ DOWN_ANGLE, DOWN_NEED = np.radians([0, 11, 21, 29, 45]), np.array([0, .24, .44, 
 EARLY = 1.2                                    # it begins with this many times the water the turn needs
 TURN_MOST = .28                                # rad/s: the hardest turn it asks of itself
 LAPS = (0.0, -8.0, 5.0, 3.0)                   # where it is put when the world begins (bigtank._on_ring), and nothing else: it follows no round
+CROSS, CROSS_EVERY = .22, 70.0                 # rad/s and seconds: now and then it goes across the tank and round the other way (bigtank_open.Mind)
 CRUISE_TURN, SIGHT, KEEN, WANDER = .14, 24.0, .1, .3       # its way through open water (bigtank_open.Mind): the hardest turn it cruises with, how many
                                                # seconds ahead it sees a wall, how strongly it likes the lit front water, how much its heading wanders
-FOLDS = .08, .2
+FOLDS, TIP_BEARS = (.08, .2), .2               # a wing folds against a wall from this share of its length on; and how hard its end bears on the sand
 TIP_GIVE = .03                                  # how hard a wall presses a wing's outer half and its end, against the body: they bend
 ANSWER_LAG = 2.6                               # and how many seconds it takes to answer, at its cruise
 TURNS = np.array([0, .046, .076, .103, .138, .22, .35]), np.array([0, .06, .10, .14, .18, .23, .28])       # rad/s: a turn it makes, and what must be
 #                                                asked for it (checks/leanturn.py, hardturn.py). A cruise's leans it 25 degrees at the most, the hardest 45
+SPARE = .20                                    # metres it counts itself larger to the look ahead: an oval round a body leaves out the beat and the swing of a
+#                                                tail, and two that expected 13 to 32 cm between them came within 2 to 7 (checks/nearpass.py)
 HARD = .30                                     # rad/s: the hardest it counts on
 NOSE_UP = 8.0                                  # seconds more to answer for each radian its nose is up over .1: slow and nose up it needs 5 to 11 m to
 #                                                turn away (2.6 to 4.5 since it pulls and never pushes in a hard turn) where a cruise needs 2 to 4 (checks/hardturn.py), so it does not climb steeply out of the way
 BACK_TO, BACK_FOR, NOSE_BACK = .25, 24.0, .5    # off a wall it is stopped at: how much further than a wing's length it sinks back, for how long at most (s), and its nose's height for it (rad)
 NOSE_ROLL, ROLL_OFF = .30, 1.0
 PACE = .10                                     # how much quicker and shallower the smaller beats than the larger, each side of the middle
-EAGER, PATIENCE = 2.5, 60.0                    # with an urge for the glass it likes the front this much more; and for so long, then it forgets it
+EAGER, PATIENCE = 6.0, 60.0                    # with an urge for the glass it likes the front this much more; and for so long, then it forgets it
 REST_EVERY = 9.0                              # seconds between its rests on a stroke, about
-BELLY = 1.2                                    # radians of bank for a sweep
-SINK_ROOM = .9                                 # metres higher than it means to pass that it comes in for a sweep: on its side it slides down
+UNDOES = 2.0                                    # seconds that a turn goes on, in all, while it is being undone
+ALONG_IN = .05                                  # radians that it heads in at the glass meanwhile: lying over it slides down and off a little
+BELLY = .85                                      # radians it lies over there
+NEAR_GLASS, ROLL_FOR = 1.3, 5.0                 # it does it only with its nearer wing's end this near, metres; and for so long, seconds
 TRIM_FULL = .5                                 # radians of pitch twist that fill the record's third slow value
 SWEEP_FULL = .3                                # how much wider one wing sweeps than the other at the record's full `bend` (the move shader's own .3)
 BERTH = 1.2                                    # metres between skins at which it starts to get clear of another animal
@@ -729,17 +736,18 @@ class SwimManta(B.Manta):
         self.aside, self.over, self.tip, self.shy = 0.0, 0.0, 0.0, 1.0
         self.looks = 3 if self.sense > 0 else 0
         self.room = O.ROOM                                           # the walls: the world sets it, and may change it at any time
-        self.mind = O.Mind([int(1e3 * abs(self.pos[0])), int(1e3 * abs(self.pos[2])), int(1e3 * self.level)], CRUISE_TURN, .5 * self.span + .7, SIGHT, KEEN, WANDER, 15.0, self.lag)
+        self.mind = O.Mind([int(1e3 * abs(self.pos[0])), int(1e3 * abs(self.pos[2])), int(1e3 * self.level)], CRUISE_TURN, .5 * self.span + .7, SIGHT, KEEN, WANDER, 15.0, self.lag, CROSS, CROSS_EVERY)
         self.way_out = 0.0                                           # the side it is getting out from the glass by, while it is: +1 its right
         self.shun = 0.0                                              # the side another animal keeps it from turning to just now: +1 its right
         self.way = self._way = 0.0                                   # the turn it is making for itself, rad/s
         self.rest, self.resting = 5.0, False
+        self.rocks, self.ground = np.empty((0, 6)), -9.0
         self.backed, self.rolling = 0.0, False                       # getting off a wall: for how long, and whether it has come to its roll
 
     @property
     def half(self):
-        """Half of its size sideways, up and along, metres, wings as they beat."""
-        return .5 * self.span, .42 * self.bl * max(self.left, self.right) * (1 - self.held) + .12 * self.bl, .60 * self.bl
+        """Half of its size sideways, up and along, metres, wings as they beat; and SPARE more, for what the look ahead cannot foresee."""
+        return .5 * self.span + SPARE, .42 * self.bl * max(self.left, self.right) * (1 - self.held) + .12 * self.bl + SPARE, .60 * self.bl + .5 * SPARE
 
     def nudge(self, v):
         """The world's last resort (two skins too near): a wish to go that way, not a push."""
@@ -777,7 +785,8 @@ class SwimManta(B.Manta):
         s, inward, x0, x1 = (1 if np.sin(self.yaw) >= 0 else -1), _inward(self.yaw), self.room[0], self.room[1]
         ahead = (x1 - x) if s > 0 else (x - x0)                      # metres of glass before it
         along = abs(inward) < .6 and z > -4.8 and self.speed > .7 * self.base and abs(self.pitch) < .35
-        ok = {"sweep": along and ahead > 5.5 + 2.2 * max(-1.8 - z, 0) and y - self.low > .5 * self.span * np.sin(BELLY) + .3,
+        will = inward + s * self.w * UNDOES                          # how far in it will be heading once it has undone the turn it is in
+        ok = {"sweep": along and -.05 < will < .30 and self.glass - z < NEAR_GLASS + .5 * self.span and ahead > 5.0 and y - self.low > .5 * self.span * .8 + .3,
               "climb": along and ahead > 4.5 and y < self.low + .55 * (self.top - self.low),
               "bank": .45 < inward < 1.2 and -6.5 < z < -3.0 and ahead > 3.5}.get(do, False)
         if ok and do != "bank":                                      # another animal on that stretch of glass: not now
@@ -798,16 +807,13 @@ class SwimManta(B.Manta):
             self._begin(others)
         x, y, z = self.pos
         bl, span, s = self.bl, self.span, self.arg
-        if self.do == "sweep":                                       # along the glass, belly to it, the way it was already going
-            end = self.room[1] - x if s > 0 else x - self.room[0]
-            if end < 4.0 or self.since > 40 or self.spent and self.since > 6:
+        if self.do == "sweep":
+            # BY THE GLASS. It has come round close to it, leaning out of its curve as it does anywhere, its belly already half to the glass: now it lies right
+            # over, holds that along the glass for a few seconds, and goes off on the turn that leaves it. (It was once to go on along the glass to a
+            # spot and roll there: by then it was always a metre or two further off: checks/sweeps.py.) It does not know where the TVs are (owner, 24 Dec)
+            if self.since > ROLL_FOR or _inward(self.yaw) < -.6:
                 self.do = "lap"
-                return self._on(), y, 0.0, .3, False
-            # its nearer wing's reach and a little: less water as it lies over. On its side it slides down, so it comes in high
-            line = self.glass - (.5 * span * np.cos(self.tilt) + .2 * bl * np.sin(self.tilt) + .22)
-            pass_at = max(-.12, self.low + .5 * span * np.sin(BELLY) + .45)
-            over = self.leg == 2 and not self.spent
-            return self._alongside(s, line), pass_at + (0.0 if over and self.tilt > .6 else SINK_ROOM), -s * BELLY if over else 0.0, .3, False
+            return s * (np.pi / 2 + ALONG_IN), y, -s * BELLY, .3, False
         if self.do == "climb":                                       # beside the glass and up it, as steep as it goes
             if self.stage == 0 and self.leg == 2:
                 self.stage, self.since = 1, 0.0
@@ -886,11 +892,20 @@ class SwimManta(B.Manta):
             self.aside += (self._aside - self.aside) * min(dt / .7, 1.0)
             self.over += (self._over - self.over) * min(dt / .7, 1.0)
 
+    def _ground(self):
+        """How high the bottom is for it here: the sand, and a rock near it, rising to the rock's top as it comes. So it goes over one, whichever way it
+        is turning just then (the walls' rule turns it and knows no rocks)."""
+        if not len(self.rocks):
+            return self.low
+        r, (x, _, z) = self.rocks, self.pos
+        off = np.hypot(x - np.clip(x, r[:, 0], r[:, 1]), z - np.clip(z, r[:, 4], r[:, 5])) - .5 * self.span
+        return max(self.low, float((r[:, 3] - .35 * np.maximum(off, 0.0)).max()))
+
     def _room(self):
         """The most of its stroke that the sand and the glass leave room for: a wing's end swings `span_up` lengths above and below where
         it lies in a glide, and near a wall it beats shallower, as they do over the bottom."""
         A, most = self.A, 1.0
-        for c0, n in ((self.pos[1] - self.low, A[1]), (self.glass - self.pos[2], -A[2])):       # the wall's distance; its inward normal in the body's axes
+        for c0, n in ((self.pos[1] - self.ground, A[1]), (self.glass - self.pos[2], -A[2])):       # the wall's distance; its inward normal in the body's axes
             travel = (self.span_up[1] if n[1] > 0 else self.span_up[0]) * self.bl * abs(n[1])   # belly to the wall: the downstroke goes at it
             if travel < .05:
                 continue
@@ -912,8 +927,10 @@ class SwimManta(B.Manta):
         bl, span = self.bl, self.span
         head, high = head + self.aside, high + self.over
         reach = .5 * span * (.40 + .55 * min(np.sin(self.tilt), 1.0))         # how far below (or above) its middle a wing goes: its stroke, its roll
-        under, over = y - self.low - reach, self.top - y - reach
-        high = float(np.clip(high, self.low + reach + .25, self.top - reach - .25))
+        if self.looks % 6 == 0:
+            self.ground = self._ground()
+        under, over = y - self.ground - reach, self.top - y - reach
+        high = float(np.clip(high, self.ground + reach + .25, self.top - reach - .25))
         climb = float(np.clip((.35 if steep < .5 else 1.0) * (high - y), -.15, min(steep, .13) if steep < .5 else steep))
         if under < .35:
             roll, self.spent = 0.0, True                             # it gives the roll up before its lower wing reaches the sand
@@ -1041,7 +1058,7 @@ class SwimManta(B.Manta):
 
 
 @njit(cache=True)
-def _walls(X, R, xi, pr, mu, tip, per, felt, wall_rate, edge, rooms, glass, floor, top, skin, soft, shares, tip_piece, out, press):
+def _walls(X, R, xi, pr, mu, tip, per, felt, wall_rate, edge, rooms, glass, floor, top, skin, soft, bears, shares, tip_piece, out, press):
     """What the glass, the sand and the tank's other three walls (`rooms`: x0, x1, back of each manta) press on each section's leading and trailing edge and on each wing's end, and the buoyancy lost by what is
     lifted out of the water; added to `out`. `press`: the hardest press on each manta, newtons."""
     x, v, f3 = np.empty(3), np.empty(3), np.empty(3)
@@ -1054,12 +1071,12 @@ def _walls(X, R, xi, pr, mu, tip, per, felt, wall_rate, edge, rooms, glass, floo
             for q in range(per // 2 * 2 + 2):                                            # each section's two edges, then the two wing ends
                 if q < per:
                     a = j * per + q // 2 * 2
-                    s0, s1, give = shares[q % 2, 0], shares[q % 2, 1], soft[j * per // 2 + q // 2]
+                    s0, s1, give, bear = shares[q % 2, 0], shares[q % 2, 1], soft[j * per // 2 + q // 2], bears[j * per // 2 + q // 2]
                     r0 = s0 * pr[a, 0] + s1 * pr[a + 1, 0]
                     r1 = s0 * pr[a, 1] + s1 * pr[a + 1, 1]
                     r2 = s0 * pr[a, 2] + s1 * pr[a + 1, 2]
                 else:
-                    a, s0, s1, give = tip_piece[j, q - per], shares[2, 0], shares[2, 1], TIP_GIVE
+                    a, s0, s1, give, bear = tip_piece[j, q - per], shares[2, 0], shares[2, 1], TIP_GIVE, TIP_BEARS
                     r0, r1, r2 = tip[j, q - per, 0], tip[j, q - per, 1], tip[j, q - per, 2]
                 for i in range(3):
                     x[i] = R[j, i, 0] * r0 + R[j, i, 1] * r1 + R[j, i, 2] * r2
@@ -1080,7 +1097,7 @@ def _walls(X, R, xi, pr, mu, tip, per, felt, wall_rate, edge, rooms, glass, floo
                 elif in_right > 0:
                     f3[0] = -give * min(max(stiff * in_right + damp * v[0], 0.0), 3.0 * felt[j])
                 if in_sand > 0:
-                    f3[1] = give * min(max(stiff * in_sand - damp * v[1], 0.0), 3.0 * felt[j])
+                    f3[1] = bear * min(max(stiff * in_sand - damp * v[1], 0.0), 3.0 * felt[j])
                 press[j] = max(press[j], abs(f3[0]), abs(f3[1]), abs(f3[2]))
                 for i in range(3):
                     out[a, i] += s0 * f3[i]
@@ -1124,11 +1141,14 @@ class Water:
         self.floor, self.top = tank["floor"] + .06, tank["surface"]
         for m in mantas:
             m.top, m.low, m.glass, m.span_up = tank["surface"], tank["floor"], self.GLASS, self.wings.reach[:2]
+            m.rocks = np.array([r for r in tank.get("rocks") or ()], float).reshape(-1, 6)
         # the outer half of a wing bends: a wall presses it a fifth as hard as the body. (Pressed as hard, the tips, which lie behind the
         # body's middle, kicked the tail up on every downstroke and held the nose in the sand.) Held
         # rigid against the glass, wing's end and nose both on it, it stood wedged there for good: checks/noseon.py
         out = np.abs(self.p.r[: n * per, 0]).reshape(n, per)
-        self.soft = np.ascontiguousarray((1 - (1 - TIP_GIVE) * np.clip((out / out.max(1, keepdims=True) - FOLDS[0]) / FOLDS[1], 0, 1)).ravel()[0::2])
+        out = out / out.max(1, keepdims=True)
+        self.soft = np.ascontiguousarray((1 - (1 - TIP_GIVE) * np.clip((out - FOLDS[0]) / FOLDS[1], 0, 1)).ravel()[0::2])          # against a wall
+        self.bears = np.ascontiguousarray((1 - (1 - TIP_BEARS) * np.clip((out - .3) / .4, 0, 1)).ravel()[0::2])                    # on the sand
         self.pressed, self.press = 0.0, np.zeros(n)            # for the checks: the hardest any wall pressed last step, newtons; and on each manta
         self.rise = np.zeros(n)
 
@@ -1141,7 +1161,7 @@ class Water:
         push = np.zeros((len(p.owner), 3))
         wg.loads(sw, self.who, dt, push)
         _walls(sw.X, sw.R, sw.xi, p.r, p.mu, wg.tip, self.per, self.felt, self.WALL, self.EDGE,
-               np.array([m.room for m in self.mantas], float), self.GLASS, self.floor, self.top, self.SKIN, self.soft, self.shares,
+               np.array([m.room for m in self.mantas], float), self.GLASS, self.floor, self.top, self.SKIN, self.soft, self.bears, self.shares,
                self.tip_piece, push, self.press)
         self.pressed = float(self.press.max())
         for j, m in enumerate(self.mantas):                     # another animal's skin within BUMP: pressed apart, the whole body alike

@@ -192,14 +192,14 @@ class Form:
         """Where the gill cover's hind edge is at a height."""
         edge = getattr(self.k, "edge", None)
         if edge is not None:
-            return np.interp(y, edge[0], edge[1])
+            return PchipInterpolator(*edge)(np.clip(y, edge[0][0], edge[0][-1]))       # a curve through the traced points: straight between them it had corners
         at, above, below = self.k.cover
         return at - np.where(y > 0, above, below) * y ** 2 / .1
 
     def plate(self, y):
         """Where the cheek plate's hind edge is at a height (a kind with none: well in front of the gill cover's)."""
         cheek = getattr(self.k, "cheek", None)
-        return np.interp(y, cheek[0], cheek[1]) if cheek is not None else self.cover(y) - .06
+        return PchipInterpolator(*cheek)(np.clip(y, cheek[0][0], cheek[0][-1])) if cheek is not None else self.cover(y) - .06
 
     def lips(self, s):
         """The mouth line's height at a place along the head."""

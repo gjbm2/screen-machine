@@ -1,0 +1,11 @@
+cruise pull [-0.097 -0.097 -0.097 -0.097 -0.097 -0.097 -0.097 -0.097 -0.097 -0.097]
+lean 0.30 twist 0.30 pull -0.10 righting x1.00 | bank at 4, 8, 12, 16, 20 s:  +22  +25  +17  +16  +16 | last 12 s: bank  17.6 (10..25) turn -14.2 deg/s slip +0.41 pitch +17.0 speed 0.64 height +0.08 m/s
+lean 0.30 twist 0.30 pull 0.00 righting x1.00 | bank at 4, 8, 12, 16, 20 s:  +23  +45  +61  +73  +86 | last 12 s: bank  69.1 (37..94) turn  +0.0 deg/s slip +0.46 pitch  +7.2 speed 0.84 height -0.31 m/s
+lean 0.30 twist 0.30 pull 0.10 righting x1.00 | bank at 4, 8, 12, 16, 20 s:  +23  +57  +86 +114 +140 | last 12 s: bank 104.0 (59..142) turn  +0.5 deg/s slip +0.33 pitch -20.7 speed 0.92 height -0.64 m/s
+lean 0.30 twist 0.30 pull 0.20 righting x1.00 | bank at 4, 8, 12, 16, 20 s:  +22  +62  +96 +131 -157 | last 12 s: bank  73.3 (-179..180) turn  -1.2 deg/s slip +0.01 pitch -54.4 speed 0.97 height -0.84 m/s
+lean 0.30 twist 0.30 pull 0.30 righting x1.00 | bank at 4, 8, 12, 16, 20 s:  +20  +58  +74  +59  +20 | last 12 s: bank  41.2 (-28..74) turn +17.9 deg/s slip -0.20 pitch -65.3 speed 0.97 height -0.88 m/s
+lean 0.30 twist 0.20 pull 0.00 righting x1.00 | bank at 4, 8, 12, 16, 20 s:  +15  +32  +42  +47  +49 | last 12 s: bank  36.6 (21..50) turn  +1.7 deg/s slip +0.36 pitch  +6.3 speed 0.81 height -0.12 m/s
+lean 0.30 twist 0.20 pull 0.15 righting x1.00 | bank at 4, 8, 12, 16, 20 s:  +14  +45  +65  +78  +78 | last 12 s: bank  68.0 (49..81) turn  +4.2 deg/s slip +0.27 pitch -24.7 speed 0.93 height -0.63 m/s
+lean 0.20 twist 0.30 pull 0.10 righting x1.00 | bank at 4, 8, 12, 16, 20 s:  +24  +55  +79 +100 +128 | last 12 s: bank  95.1 (55..128) turn  +0.6 deg/s slip +0.40 pitch -13.5 speed 0.90 height -0.60 m/s
+lean 0.30 twist 0.25 pull 0.05 righting x1.00 | bank at 4, 8, 12, 16, 20 s:  +19  +44  +63  +77  +86 | last 12 s: bank  65.0 (38..87) turn  +1.7 deg/s slip +0.41 pitch  -3.3 speed 0.87 height -0.42 m/s
+lean 0.25 twist 0.25 pull 0.10 righting x1.00 | bank at 4, 8, 12, 16, 20 s:  +19  +48  +69  +86  +96 | last 12 s: bank  74.2 (46..97) turn  +2.3 deg/s slip +0.39 pitch -12.5 speed 0.90 height -0.56 m/s

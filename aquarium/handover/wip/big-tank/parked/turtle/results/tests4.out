@@ -1,0 +1,10 @@
+............F....                                                        [100%]
+=================================== FAILURES ===================================
+___________________ test_the_turtle_starts_softly_and_pivots ___________________
+aquarium/service/tests/test_swim.py:271: in test_the_turtle_starts_softly_and_pivots
+    assert m.u[0] > .30                                           # and it is under way
+    ^^^^^^^^^^^^^^^^^^^
+E   assert np.float64(0.20676168536174133) > 0.3
+=========================== short test summary info ============================
+FAILED aquarium/service/tests/test_swim.py::test_the_turtle_starts_softly_and_pivots
+1 failed, 16 passed in 44.43s

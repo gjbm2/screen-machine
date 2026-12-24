@@ -4,6 +4,9 @@ Owner, 23 Dec 2026: "an ocean tank in a large aquarium which has manta rays, sha
 Session: "AQUARIUM_NEW_SCENE ocean megafauna tank". Research: `research_notes/Aquarium views/` (`open-water.md`, `kelp-and-school.md` part 2, `hall-tunnel-and-bait-ball.md`).
 
 
+
+**Parked for a restart of the PC, 24 Dec 19:20: read `wip/big-tank/parked/README.md` first.**
+
 ## State, 24 Dec 17:00 (read this first; it overrides what is below)
 
 **The owner's rulings today.** No animal follows a path: no laps, rings or rounds, all of it emerges. They look ahead and steer; nobody is ever

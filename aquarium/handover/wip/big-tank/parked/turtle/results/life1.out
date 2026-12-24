@@ -1,0 +1,12 @@
+room -10.5,10.5,-15, 12 min a seed, habits as in the file. breaths, rests, glass, close passes: in ten minutes
+seed  breaths    rests    glass  resting   window      gap    close    front  nearest      out      air head_out    right  turning    speed     slip slip_max beat_acc ease_acc  acc_max    depth       ms      p99
+   1     2.50     0.83     2.50    11.24    56.48    90.97     5.00    43.11     0.75    -1.16     7.71     1.82    61.23     6.37     0.38    20.69     0.26     7.47     5.86    12.87     1.20     0.36     0.72
+   2     2.50     0.83     0.83    14.85    59.89   116.57     5.83    44.13     0.74    -0.28    16.02     1.52    47.95     6.05     0.35    20.49     0.39     6.58     6.01    12.91     1.30     0.25     1.21
+   3     2.50     0.83     1.67    11.84    64.32    93.85     2.50    27.97     0.69    -0.50    12.67     1.74    54.75     7.24     0.34    21.09     0.27     7.27     5.33    13.12     1.36     0.32     4.45
+
+           minutes      m/s  beats/min  nose up off level  L a beat  slip%
+level         13.8     0.36       12.5     -0.2      5.0      1.74   15.1
+turning        2.1     0.33       14.7     -0.5      6.1      1.35   55.7
+glass          5.5     0.32       12.6     -0.7      3.5      1.55   17.7
+breathe        6.6     0.40       17.3      5.4      8.2      1.38   36.6
+mean     2.50     0.83     1.67    12.65    60.23   100.46     4.44    38.40     0.73    -0.64    12.13     1.70    54.64     6.55     0.36    20.76     0.30     7.10     5.74    12.96     1.28     0.31     2.13

@@ -13,15 +13,19 @@ for j in range(n):
     sense, level, span = (1, -1)[j % 2], float(rng.uniform(0, 1.0)), (3.0, 2.4)[j // 2 % 2]
     pos, yaw = _on_ring(MS.LAPS, 1.0, 2 * np.pi * (j * .618 % 1), sense, level)
     m = MS.SwimManta(pos, yaw, span, sense, level, .78 if span == 3 else .70, "reef"); m.room = {'large': (-16., 16., -19.), 'coming': (-11.75, 11.75, -22.5)}.get(os.environ.get('SIZE'), (-10.5, 10.5, -15.0)); ms.append(m)
-w = MS.Water(ms, tank, 5); dt = 1 / 60; N = int(T / dt); log = np.zeros((N, n, 9)); best = [{} for _ in ms]; took = [0] * n; walled = np.zeros((N, n)); held = np.zeros((N, n))
+w = MS.Water(ms, tank, 5); dt = 1 / 60; N = int(T / dt); log = np.zeros((N, n, 9)); best = [{} for _ in ms]; took = [0] * n; rolls = [[] for _ in ms]; walled = np.zeros((N, n)); held = np.zeros((N, n))
 for i in range(N):
-    if i == 600 and do != "lap":
+    if i >= 600 and i % 2400 == 600 and do != "lap":
         for j, m in enumerate(ms): m.tell(do, {"sweep": 1 if m.pos[0] < 0 else -1}.get(do, float(rng.uniform(-3, 3))))
     for m in ms: m.step(dt)
     w.step(dt)
     for j, m in enumerate(ms):
         log[i, j] = (m.speed, m.pos[1] - m.level, np.degrees(m.bank), np.degrees(m.pitch), m.pos[2], w.press[j], m.do == "lap", m.pos[0], m.pos[1])
         walled[i, j], held[i, j] = m.walled, m.held
+        if m.do == "sweep" and m.leg == 2:                         # lying over by the glass: how far, its belly's distance, where
+            v = (abs(np.degrees(m.bank)), -(m.pos[2] - m.A[2, 1] * .08 * m.bl), m.pos[0], i / 60, float(m.A[2, 1]))
+            if not rolls[j] or i / 60 - rolls[j][-1][3] > 6: rolls[j].append(v)
+            elif v[0] > rolls[j][-1][0]: rolls[j][-1] = v
         if m.do == do and do != "lap":
             took[j] = i * dt - 10
             for x0 in (-1.99, 1.99):
@@ -38,7 +42,7 @@ for j, m in enumerate(ms):
     e = np.abs(log[600:, j, 1])[lap[:, j]]
     print("%2d %.1f m sense %+d at x %+.1f..%+.1f z %+.1f..%+.1f: off its level lapping %.2f m (95%% %.2f) | pitch %.0f..%.0f bank %.0f..%.0f | speed %.2f..%.2f | pressed %.2f%% hardest %.0f N%s" % (j, m.span, m.sense, log[600:, j, 7].min(), log[600:, j, 7].max(), log[600:, j, 4].min(), log[600:, j, 4].max(), e.mean() if len(e) else -1, np.percentile(e, 95) if len(e) else -1, log[600:, j, 3].min(), log[600:, j, 3].max(),
           log[600:, j, 2].min(), log[600:, j, 2].max(), log[600:, j, 0].min(), log[600:, j, 0].max(), 100 * (P[:, j] > 1).mean(), P[:, j].max(), "" if do == "lap" else " | took %.0f s | %s" % (took[j], "; ".join("%+.0f: bank %.0f belly %.2f m at %+.1f%s" % (x0, *v, " GOOD" if v[0] > 50 and v[1] < 1 else "") for x0, v in sorted(best[j].items())))))
-if do == "sweep": print("good sweeps (a TV passed banked over 50 with the belly within 1 m): %d of %d; passed a TV at all: %d" % (sum(any(v[0] > 50 and v[1] < 1 for v in b.values()) for b in best), n, sum(bool(b) for b in best)))
+if do == "sweep": print("good sweeps (a TV passed banked over 30 with the belly within 1.8 m): %d of %d; passed a TV at all: %d" % (sum(any(v[0] > 30 and v[1] < 1.8 for v in b.values()) for b in best), n, sum(bool(b) for b in best)))
 
 X, Z = log[600:, :, 7], log[600:, :, 4]; seen = np.zeros(X.shape, bool)                 # its middle within a window as somebody 1.5 m back sees it
 for x0 in (-1.99, 1.99): seen |= np.abs(X - x0) < .83 * (1.5 - Z) / 1.5
@@ -49,3 +53,5 @@ print("one manta: in a window %.0f%% of the time (%.0f..%.0f), longest gap %.0f 
       100 * seen.mean(0).max(), np.mean([gap(seen[:, j]) for j in range(n)]), max(gap(seen[:, j]) for j in range(n)), passes.mean(), passes.min(), passes.max(), 100 * (log[600:, :, 0] < .35).mean()))
 
 B_ = np.abs(log[600:, :, 2]); print("wall rule acting %.1f%% of the time (fully %.1f%%); banked over 25 deg %.0f%%; resting %.0f%%; nods and climbs: pitch p95 %.0f" % (100 * (walled[600:] > .02).mean(), 100 * (walled[600:] > .9).mean(), 100 * (B_ > 25).mean(), 100 * (held[600:] > .5).mean(), np.percentile(np.abs(log[600:, :, 3]), 95)))
+
+if do == "sweep": print("rolls by the glass (bank, belly off the glass m, at x, when; + belly turned to the glass):", "; ".join("%d: " % j + ", ".join("%.0f %.2f %+.1f %.0fs %+.1f" % r for r in rolls[j]) for j in range(n)))

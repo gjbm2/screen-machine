@@ -64,7 +64,7 @@ float px = max(length(ddx(pm)), length(ddy(pm)));                     // metres 
 float rays = 0.0, thin = 0.0, ink = plain;                             // ink: how much of a fin is its own colour
 if (plain > 0.5) {
 	// rays fan from the root, a little uneven; drawn only where a ray is wider than a point of the screen
-	float fan = UV.y * lerp(30.0 + 12.0 * UV.x, 15.0, side) + 1.2 * jk.n3(float3(UV * float2(3.0, 9.0), 1.7));
+	float fan = UV.y * lerp(34.0, 15.0, side) + 0.5 * jk.n3(float3(UV * float2(3.0, 9.0), 1.7));
 	float on = 1.0 - smoothstep(0.25, 0.80, abs(frac(fan) - 0.5) * 2.0);
 	rays = (on - 0.42) * saturate(1.6 - 3.5 * (abs(ddx(fan)) + abs(ddy(fan)))) * smoothstep(0.02, 0.20, UV.x);      // (by the ray's own width on the screen: too fine, it shimmered)
 	float lead = (1.0 - smoothstep(0.03, 0.15 + 0.25 * UV.x, UV.y)) * smoothstep(0.0, 0.04, UV.x);
@@ -89,7 +89,7 @@ float3 n = normalize(V0 - back * slope.x - V1 * slope.y) * Parameters.TwoSidedSi
 float2 plate = (slope + gr.xy * Skin.y * saturate(1.5 - path / 3.0)) * (1.0 - ink);              // the mirror's own: the relief without the grain (with it, the flank was salt and pepper)
 float3 nm = normalize(V0 - back * plate.x - V1 * plate.y) * Parameters.TwoSidedSign;
 float3 loss = bt.tint(path);
-float mirror = surf.b * (1.0 - ink) * (1.0 - 0.10 * side);
+float mirror = surf.b * (1.0 - ink) * (1.0 - 0.22 * side);
 // the eye: e towards the tail and up, 1 at the iris's rim
 float3 eyeAt = float3(@BT_JK_EYE@), pupilAt = float3(@BT_JK_PUPIL@);
 float flank = (1.0 - plain) * step(0.5, Kind.y);
@@ -97,19 +97,25 @@ float2 e = float2(pb.z + @BT_SK_PIVOT@ - eyeAt.x, pb.y - eyeAt.y) / eyeAt.z;
 float qe = length(e);
 float soft = max(px / (metres * eyeAt.z), 0.025);                     // a point of the screen, in eye radii
 float lid = flank * (1.0 - smoothstep(1.30 - soft, 1.70 + soft, qe));
-float ball = flank * (1.0 - smoothstep(1.02 - soft, 1.06 + soft, qe));
-float qp = length(float2(pb.z + @BT_SK_PIVOT@ - pupilAt.x, pb.y - pupilAt.y)) / eyeAt.z;
+float ball = flank * (1.0 - smoothstep(0.94 - soft, 1.08 + soft, qe));
+// the pupil is not a disc: drawn out a little towards the snout, where a swimming fish looks
+float2 pe = float2(pb.z + @BT_SK_PIVOT@ - pupilAt.x, pb.y - pupilAt.y) / eyeAt.z;
+float qp = length(pe * float2(pe.x < 0.0 ? 0.88 : 1.02, 1.03 + 0.10 * pe.x));
 float pupil = ball * (1.0 - smoothstep(pupilAt.z / eyeAt.z - soft, pupilAt.z / eyeAt.z + soft, qp));
 if (lid > 0.0) {
-	float streak = jk.n3(float3(atan2(e.y, e.x) * 7.0, qe * 2.5, 0.5));
+	float streak = jk.n3(float3(e * 2.2, 0.5)), rp = pupilAt.z / eyeAt.z;
 	// measured off a photograph: the pupil 0.56 of the ring and in its middle, a thin dark line round the ring at three quarters. The ring is
 	// silver to dull gold, little lighter than the cheek, dark under the brow (a pale ring stared, whatever one photograph has: owner's lead);
 	// the eye lies flush: a narrow soft shade round it, more above, and no dark moat
-	float rim = (qe - 0.80) / 0.06;
-	float3 iris = Eye.rgb * (0.70 + 0.60 * streak) * (1.0 - 0.35 * exp(-rim * rim)) * lerp(1.0, 0.38, smoothstep(-0.10, 0.75, e.y)) * (1.0 - 0.45 * smoothstep(0.86, 1.02, qe));
+	float rim = (qp - rp - 0.075) / 0.050;
+	float3 iris = Eye.rgb * (0.80 + 0.40 * streak) * (0.80 + 1.5 * exp(-rim * rim)) * lerp(1.0, 0.45, smoothstep(-0.10, 0.80, e.y)) * (1.0 - 0.60 * smoothstep(0.72, 1.0, qe));
+	// the fatty lid: clear tissue over the eye's front and hind parts, a tall opening left over the pupil; it greys what is under it
+	float fat = flank * smoothstep(0.42, 0.95, abs(e.x)) * (1.0 - smoothstep(1.0, 1.75, length(e * float2(0.80, 1.15))));
+	iris = lerp(iris, float3(0.115, 0.135, 0.135), 0.45 * fat);
 	float sock = 1.0 - smoothstep(1.02, lerp(1.16, 1.34, saturate(0.5 + 0.5 * e.y)), qe);
 	float shade = flank * sock * (1.0 - ball) * lerp(0.45, 1.0, saturate(0.5 + 0.7 * e.y));
 	base *= 1.0 - 0.65 * shade;
+	base *= 1.0 - 0.18 * fat * (1.0 - ball);
 	base = lerp(base, lerp(iris, float3(0.004, 0.004, 0.005), pupil), ball);
 	mirror = lerp(mirror * (1.0 - 0.65 * shade), Eye.w * (1.0 - pupil) * (0.4 + 1.2 * streak), ball);
 }
@@ -121,9 +127,12 @@ Nrm = n;
 // scales, each with its own lean and its own return, in rows that run along the body; they fade where a scale is smaller than the screen's
 // point; none on the head
 float2 drift = float2(jk.n3(pm * 40.0), jk.n3(pm * 40.0 + 9.0));
-float2 sc = jk.scale(float2(pm.z * 300.0, pm.y * 240.0) + 1.5 * drift);
-float fine = saturate(1.8 - px * 850.0) * (1.0 - ink) * (1.0 - ball) * smoothstep(0.17, 0.24, pb.z + @BT_SK_PIVOT@);
-float glint = smoothstep(0.45, 1.0, sc.x) * sc.y;
+float2 sc = jk.scale(float2(pm.z * 330.0, pm.y * 230.0) + 2.5 * drift);
+float fine = saturate(1.8 - px * 850.0) * (1.0 - ink) * (1.0 - ball) * smoothstep(0.255, 0.285, pb.z + @BT_SK_PIVOT@);
+// every scale a little brighter in its middle than at its edge; only where the light just catches them do single ones flash, in patches that
+// wander over the flank as it turns (bright ones strewn evenly were sequins)
+float caught = smoothstep(0.50, 0.85, jk.n3(float3(pm.z * 16.0, pm.y * 26.0, 4.0 * dot(v, back) + 3.0)));
+float glint = smoothstep(0.35, 1.0, sc.x) * sc.y * sc.y * caught;
 float3 up = normalize(Up);
 nm = lerp(nm, n, max(ball, ink));
 float3 np = nm - up * dot(nm, up) * Mirror.x * (1.0 - ball);
@@ -142,15 +151,15 @@ float3 room = water * Sheen.z + float3(0.42, 0.86, 1.0) * (Mirror.y * gain * lam
 // under the scutes the dim water below. (With the plates bolt upright all over, the side was one flat grey.) And the lit water is not even:
 // waves break it into patches a hand wide that lie across the fish, and rows of scales return it unequally.
 float high = smoothstep(-0.105, 0.085, pb.y + 0.045 * dot(V0, up));
-float patches = jk.n3(float3(WP.x * 0.055, WP.y * 0.055 + WP.z * 0.02, 5.0 + pm.y * 5.0)) - 0.5;
+float patches = smoothstep(0.30, 0.80, jk.n3(float3(WP.x * 0.055, WP.y * 0.055 + WP.z * 0.02, 5.0 + pm.y * 5.0))) - 0.42;
 float rowsOf = jk.n3(float3(pm.z * 34.0, pm.y * 150.0, 8.1)) - 0.5;
-room *= lerp(0.50, 1.45, high) * (1.0 + 0.7 * patches * high + 0.03 * rowsOf);
+room *= lerp(0.44, 1.50, high) * (1.0 + 1.0 * patches * high + 0.03 * rowsOf);
 float fres = lerp(0.70, 1.0, pow(1.0 - saturate(abs(dot(n, v))), 3.0));
 float3 stain = saturate(base / max(dot(base, float3(0.2126, 0.7152, 0.0722)), 0.03));
-Glow = room * lerp(float3(1.0, 1.0, 1.0), stain, 0.6) * (Sheen.w * mirror * fres * (1.0 + fine * (0.42 * glint + 0.10 * (sc.y - 0.4) - 0.05))) * loss;
+Glow = room * lerp(float3(1.0, 1.0, 1.0), stain, 0.6) * (Sheen.w * mirror * fres * (1.0 + fine * (0.45 * glint + 0.13 * (sc.y - 0.4) + 0.10 * (sc.x - 0.5) * sc.y))) * loss;
 // the eye is wet: one small light in it, where the lamps overhead put it, above the pupil's edge towards the snout
-float2 gl = (e - float2(-0.24, 0.40)) / float2(0.115, 0.085);
-Glow += float3(0.75, 0.92, 1.0) * (2.6 * ball * exp(-dot(gl, gl)) * (0.35 + 0.65 * lampy)) * loss;
+float2 gl = (e - float2(-0.22, 0.42)) / float2(0.110, 0.050), dome = (e - float2(-0.05, 0.62)) / float2(0.55, 0.26);
+Glow += float3(0.75, 0.92, 1.0) * (ball * (1.7 * exp(-dot(gl, gl)) + 0.05 * exp(-dot(dome, dome))) * (0.35 + 0.65 * lampy)) * loss;
 base *= (1.0 - 0.75 * mirror * (1.0 - ball)) * lerp(1.0, lerp(0.75, 1.0, high), 1.0 - ink);      // the sand's light under it is weak
 float3 bx = ddx(n), by = ddy(n);
 surf.r = saturate(sqrt(surf.r * surf.r + min(0.30, dot(bx, bx) + dot(by, by))));      // a ridge narrower than a point of the screen has no glint of its own (the dotted outlines)

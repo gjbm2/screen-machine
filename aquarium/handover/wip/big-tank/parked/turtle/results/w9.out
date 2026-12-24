@@ -1,0 +1,8 @@
+now 9 s: nose -4.9 at 0.9s .. 11.5 at 6.9s | 9-20 s: -6.0..8.5 | speed at 3,6,9,15 s 0.05 0.14 0.13 0.38 | look +0.18 -0.19 -0.23 -0.15 +0.01 -0.29 -0.35 -0.24 -0.01
+slow .21             0.20 m/s 3.6 beats/min 3.34 L/beat held 71% | nose +0.4 sd 2.6 | bank +0 slide mean -0.00 max 0.00 over .1 0% | turns 0.0 deg/s | air +0.0 N stroke 0.61 height -0.01 look -0.01
+slow .21 turn .05    0.20 m/s 4.7 beats/min 2.53 L/beat held 64% | nose +0.2 sd 2.7 | bank -1 slide mean -0.02 max 0.02 over .1 0% | turns 2.0 deg/s | air +0.0 N stroke 0.60 height -0.06 look -0.05
+slow .21 turn .1     0.18 m/s 8.1 beats/min 1.35 L/beat held 37% | nose +0.7 sd 2.9 | bank -2 slide mean -0.03 max 0.04 over .1 0% | turns 3.6 deg/s | air +0.4 N stroke 0.59 height +0.23 look -0.13
+slow .21 wander      0.20 m/s 5.1 beats/min 2.36 L/beat held 61% | nose +0.4 sd 2.8 | bank -0 slide mean -0.01 max 0.02 over .1 0% | turns 0.3 deg/s | air +0.1 N stroke 0.61 height +0.07 look -0.04
+slow .30             0.29 m/s 4.9 beats/min 3.56 L/beat held 63% | nose +1.2 sd 3.4 | bank -0 slide mean -0.00 max 0.00 over .1 0% | turns 0.0 deg/s | air +0.4 N stroke 0.82 height +0.17 look -0.05
+straight .46         0.45 m/s 8.1 beats/min 3.34 L/beat held 47% | nose +1.1 sd 3.7 | bank -0 slide mean +0.00 max 0.00 over .1 0% | turns 0.0 deg/s | air +0.4 N stroke 1.00 height +0.05 look -0.06
+done

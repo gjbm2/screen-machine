@@ -1,0 +1,35 @@
+turn asked 0.33 rad/s at cruise (speed 0.79): heading after 2, 4, 6, 8, 12 s: 50 89 102 145 200 deg
+   wall met at 15 deg: goes 0.50 m further in, over 22.5 s
+   wall met at 30 deg: goes 0.50 m further in, over 3.0 s
+   wall met at 45 deg: goes 1.12 m further in, over 3.9 s
+   wall met at 60 deg: goes 1.77 m further in, over 4.2 s
+   wall met at 75 deg: goes 2.34 m further in, over 4.5 s
+   wall met at 90 deg: goes 2.84 m further in, over 5.6 s
+turn asked 0.33 rad/s asking 1.4 times its cruise as it turns (speed 0.79): heading after 2, 4, 6, 8, 12 s: 58 94 128 162 240 deg
+   wall met at 15 deg: goes 0.36 m further in, over 18.8 s
+   wall met at 30 deg: goes 0.55 m further in, over 19.2 s
+   wall met at 45 deg: goes 0.95 m further in, over 3.1 s
+   wall met at 60 deg: goes 1.56 m further in, over 3.4 s
+   wall met at 75 deg: goes 2.15 m further in, over 4.3 s
+   wall met at 90 deg: goes 2.81 m further in, over 5.2 s
+turn asked 0.33 rad/s by one wing (the turn on the spot) from its cruise (speed 0.79): heading after 2, 4, 6, 8, 12 s: 40 72 109 148 239 deg
+   wall met at 15 deg: goes 1.75 m further in, over 20.2 s
+   wall met at 30 deg: goes 2.23 m further in, over 20.6 s
+   wall met at 45 deg: goes 2.57 m further in, over 20.8 s
+   wall met at 60 deg: goes 2.75 m further in, over 21.0 s
+   wall met at 75 deg: goes 2.76 m further in, over 21.5 s
+   wall met at 90 deg: goes 2.97 m further in, over 6.8 s
+turn asked 0.33 rad/s by one wing from a glide that had nearly stopped (speed 0.59): heading after 2, 4, 6, 8, 12 s: 12 48 83 120 208 deg
+   wall met at 15 deg: goes 2.13 m further in, over 21.7 s
+   wall met at 30 deg: goes 1.63 m further in, over 21.9 s
+   wall met at 45 deg: goes 1.03 m further in, over 22.1 s
+   wall met at 60 deg: goes 0.76 m further in, over 4.8 s
+   wall met at 75 deg: goes 0.92 m further in, over 5.0 s
+   wall met at 90 deg: goes 1.02 m further in, over 5.1 s
+dive at -11 deg (it had reached -11, speed 0.86), then asked +17: goes 0.00 m further down, over 0.0 s
+dive at -20 deg (it had reached -25, speed 0.98), then asked +17: goes 0.26 m further down, over 1.5 s
+dive at -29 deg (it had reached -36, speed 0.94), then asked +17: goes 0.46 m further down, over 1.8 s
+climb at +11 deg (it had reached +10, speed 0.80), then asked -17: goes 0.24 m further up, over 1.1 s
+climb at +20 deg (it had reached +22, speed 0.79), then asked -17: goes 0.35 m further up, over 4.3 s
+climb at +29 deg (it had reached +28, speed 0.85), then asked -17: goes 0.70 m further up, over 6.1 s
+climb at +20 deg (it had reached +22, speed 0.79), then asked -17 and wings held: goes 0.29 m further up, over 9.9 s

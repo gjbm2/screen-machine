@@ -23,7 +23,7 @@ from aquarium.tools.bigtank_jack import END, HALF, KINDS, LENGTH, Form, step
 from aquarium.tools.bigtank_shark_skin import _line, _mix, cells, fbm
 
 LOOKS = ("bigeye", "golden")
-BACK = {"bigeye": np.array([.020, .032, .031]), "golden": np.array([.250, .220, .070])}
+BACK = {"bigeye": np.array([.014, .038, .041]), "golden": np.array([.250, .220, .070])}
 FLANK = {"bigeye": np.array([.500, .530, .530]), "golden": np.array([.600, .500, .170])}
 UNDER = {"bigeye": np.array([.720, .725, .700]), "golden": np.array([.720, .670, .400])}
 FIN = {"bigeye": np.array([.105, .120, .118]), "golden": np.array([.760, .540, .050])}
@@ -43,7 +43,7 @@ def _paint(look, form, x, y, s):
     # the back's colour comes down towards the lateral line in front and the scutes behind, and gives way to the silver over a broad band:
     # in the photographs there is no edge between them at all
     # it runs straight from over the eye to the stalk (following the lateral line's arch and dive, it made a step in the middle of the side)
-    edge = np.interp(s, (0, .05, .10, .25, .45, .62, .80, 1), (.004, .032, .060, .078, .062, .034, .013, .006)) + .010 * big + .003 * mid
+    edge = np.interp(s, (0, .05, .10, .25, .45, .62, .80, 1), (-.004, .012, .036, .074, .062, .034, .013, .006)) + .010 * big + .003 * mid
     dark = step(-.050, .042, y - edge)
     belly = step(-.20, -.85, t)
     c = _mix(FLANK[look] * (1 + .08 * big + .06 * mid + .04 * small)[..., None], BACK[look] * (1 + .18 * big + .14 * mid + .08 * small)[..., None], dark)
@@ -64,7 +64,7 @@ def _paint(look, form, x, y, s):
     relief = relief + on * armour * (.0010 + .0007 * plate) - on * (1 - armour) * .00015
     # the gill cover: it lies over the body behind it. A step in the relief, easy in front and soft behind, and the shade it throws there: no line
     lo, hi = (k.edge[0][0], k.edge[0][-1]) if getattr(k, "edge", None) else (-.105, .07)
-    head = step(lo - .010, lo + .012, y) * step(hi + .010, hi - .012, y)
+    head = step(lo - .014, lo + .022, y) * step(hi + .004, hi - .034, y)
     d = s - form.cover(y)
     relief = relief + .0032 * np.where(d < 0, np.exp(d / .030), np.exp(-d / .0032)) * head
     under = np.where(d > 0, np.exp(-d / .012), np.exp(d / .0012)) * head                       # the shade the cover throws: dark at its edge, gone in a hundredth
@@ -78,8 +78,8 @@ def _paint(look, form, x, y, s):
     mirror = mirror * (1 - .42 * under)
     # the head has no scales: its silver is thin skin over bone, dented like foil, and it breaks the light up in small bright creases
     foil = step(.006, -.012, d) * step(.012, .04, s) * step(1.25, 1.7, np.hypot(s - k.eye[0], y - k.eye[1]) / k.eye[2])
-    relief = relief + foil * (.0011 * fbm(p * [22, 40, 26], 2, 7))
-    mirror = mirror * (1 - foil * np.clip(.16 + .42 * fbm(p * [30, 34, 48], 3, 9), 0, .55))                  # and is dull and bright by turns, a finger wide
+    relief = relief + foil * (.0024 * fbm(p * [22, 34, 30], 2, 7) + .0019 * fbm(np.stack([p[..., 0] * 30, (y + .55 * s) * 95, (s - .55 * y) * 26], -1), 3, 11) * (.35 + .65 * step(.012, -.030, y - form.lips(s))))
+    mirror = mirror * (1 - foil * np.clip(.14 + .40 * fbm(p * [30, 60, 48], 3, 9), 0, .45))                  # and is dull and bright by turns, a finger wide
     c = c * (1 - .30 * step(1.2, .5, np.hypot((s - k_root(form)[0]) / .012, (y - k_root(form)[1]) / .018)) * (np.abs(x) > .5 * form.wide(s)))[..., None]     # the side fin's root
     if gold:
         # dark bars down the flank, broad and narrow by turns, fading towards the belly: faint on a grown fish
@@ -107,21 +107,23 @@ def _paint(look, form, x, y, s):
     (a0, _), (a1, _) = k.mouth
     g1 = k.gape[0][-1] if getattr(k, "gape", None) else a1
     d = y - form.lips(s)
-    slit = np.exp(-(d / .0030) ** 2) * step(a0 - .006, a0 + .002, s) * step(a1 + .010, a1 - .010, s)
-    jaw = np.exp(-(d / .0030) ** 2) * step(a1 - .010, a1 + .010, s) * step(g1 + .006, g1 - .006, s)
-    c = _mix(c, INK * 2, .85 * slit) * (1 - .30 * jaw)[..., None]
-    mirror = mirror * (1 - .9 * slit) * (1 - .4 * jaw)
-    relief = relief - .0014 * slit - .0007 * jaw
+    # (the lips part at the snout and close behind it: a wedge that thins and fades, not a line drawn as far as the corner)
+    back = np.clip((s - a0) / (a1 - a0), 0, 1)
+    slit = np.exp(-(d / (.0056 - .0042 * back)) ** 2) * step(a0 - .006, a0 + .002, s) * step(.92, .30, back)
+    jaw = np.exp(-(d / .0034) ** 2) * step(.30, .75, back) * step(g1 + .004, g1 - .030, s)
+    c = _mix(c, INK * 2, .90 * slit) * (1 - .12 * jaw)[..., None]
+    mirror = mirror * (1 - .9 * slit) * (1 - .16 * jaw)
+    relief = relief - .0014 * slit - .0003 * jaw
     # the lips either side of it, and the upper jaw's bone: a plate that widens backwards under the eye and lies over the cheek
     lips = step(a0 - .004, a0 + .004, s) * step(a1 + .012, a1 - .012, s)
-    relief = relief + (.0013 * np.exp(-((d - .0065) / .0040) ** 2) + .0017 * np.exp(-((d + .0080) / .0055) ** 2)) * lips
+    relief = relief + (.0011 * np.exp(-((d - .0070) / .0050) ** 2) + .0024 * np.exp(-((d + .0120) / .0095) ** 2)) * lips
     tall = .007 + .020 * np.clip((s - a0) / (g1 - a0), 0, 1)
     tall = tall * np.sqrt(np.clip(1 - (np.maximum(s - (g1 - .016), 0) / .0185) ** 2, 0, 1))                 # its hind end is round
-    bone = step(-.0010, .0016, d) * step(tall + .0022, tall - .0006, d) * step(g1 + .0045, g1 + .0005, s) * step(a0 + .010, a0 + .030, s)
-    relief = relief + .0020 * bone
+    bone = step(-.0075, .0050, d) * step(tall + .0040, tall - .0090, d) * step(g1 + .0045, g1 + .0005, s) * step(a0 + .010, a0 + .030, s)
+    relief = relief + .0019 * bone * (1 + .5 * mid)
     rim = step(-.0060, -.0008, d) * step(tall + .0075, tall + .0010, d) * step(g1 + .012, g1 + .003, s) * step(a0 + .015, a0 + .045, s) * (1 - bone)
-    c = c * (1 - .42 * rim)[..., None]
-    mirror = mirror * (1 - .55 * rim)
+    c = c * (1 - .20 * rim)[..., None]
+    mirror = mirror * (1 - .30 * rim)
     # the two nostrils in front of the eye
     for ns, ny in ((.0560, .0350), (.0635, .0372)):
         hole = step(1.3, .6, np.hypot(s - ns, (y - ny) * 1.3) / .0021)

@@ -1,0 +1,8 @@
+place, 60 poses x 14774 points on a 3 m manta: typical 0.029 mm, worst 1.49 mm
+normal: median 0.009 deg, 99 % within 0.44 deg, worst 4.0 deg -> ok
+bigtank_manta_move: compiles (9304 bytes)
+bigtank_manta_skin: compiles (9716 bytes)
+bigtank_ground: compiles (13980 bytes)
+bigtank_water: compiles (6488 bytes)
+bigtank_surface: compiles (11040 bytes)
+bigtank_lamp: compiles (10248 bytes)

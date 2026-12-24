@@ -1,0 +1,11 @@
+angle  the core's couple  an attached plate's  a stalled plate's   (coefficients on 1/2 rho U^2 c^2 span, about the middle of the chord, turning it broadside)
+   5          0.136              0.136                nan
+  10          0.269              0.269                nan
+  15          0.393              0.393                nan
+  20          0.505                nan              0.125   the core gives 4.0 times a stalled plate's
+  30          0.680                nan              0.144   the core gives 4.7 times a stalled plate's
+  40          0.773                nan              0.137   the core gives 5.7 times a stalled plate's
+  50          0.773                nan              0.109   the core gives 7.1 times a stalled plate's
+  60          0.680                nan              0.072   the core gives 9.4 times a stalled plate's
+  75          0.393                nan              0.021   the core gives 18.8 times a stalled plate's
+  90          0.000                nan              0.000   the core gives 0.0 times a stalled plate's

@@ -1,0 +1,22 @@
+((0.18, 0.2), 1.0)
+turn asked 0.00-0.03         3.5 min want 0.45 u 0.41 L/b 2.40 held 29% beats/min 10.3 lean|5| look|0.06 0.19| rud|0.05| room 1.00 eff 0.96
+turn asked 0.03-0.06         3.4 min want 0.45 u 0.39 L/b 2.12 held 21% beats/min 11.1 lean|6| look|0.11 0.21| rud|0.08| room 1.00 eff 0.94
+turn asked 0.06-0.10         3.1 min want 0.46 u 0.39 L/b 1.94 held 18% beats/min 12.1 lean|8| look|0.17 0.22| rud|0.10| room 1.00 eff 0.95
+turn asked 0.10-0.15         2.5 min want 0.46 u 0.40 L/b 1.84 held 13% beats/min 12.9 lean|11| look|0.23 0.21| rud|0.13| room 1.00 eff 0.96
+turn asked 0.15-0.20         1.5 min want 0.47 u 0.39 L/b 1.68 held 6% beats/min 14.1 lean|16| look|0.30 0.20| rud|0.16| room 1.00 eff 0.94
+turn asked 0.20-0.40         2.6 min want 0.46 u 0.38 L/b 1.48 held 1% beats/min 15.4 lean|22| look|0.34 0.23| rud|0.31| room 1.00 eff 0.96
+climb |0.00-0.05| turn<.06   2.0 min want 0.44 u 0.42 L/b 2.75 held 35% beats/min 9.0 lean|5| look|0.07 0.15| rud|0.05| room 1.00 eff 0.98
+climb |0.05-0.12| turn<.06   2.1 min want 0.44 u 0.41 L/b 2.35 held 26% beats/min 10.5 lean|6| look|0.08 0.18| rud|0.06| room 1.00 eff 0.96
+climb |0.12-0.20| turn<.06   1.8 min want 0.46 u 0.41 L/b 2.20 held 22% beats/min 11.2 lean|5| look|0.09 0.25| rud|0.06| room 1.00 eff 0.96
+climb |0.20-0.30| turn<.06   1.0 min want 0.47 u 0.34 L/b 1.54 held 8% beats/min 13.4 lean|4| look|0.12 0.27| rud|0.12| room 1.00 eff 0.86
+/tmp/claude-1000/s/509632751876/scratchpad/turtle/why.py:12: RuntimeWarning: Mean of empty slice
+  def show(tag,on): print("%-26s %5.1f min want %.2f u %.2f L/b %.2f held %.0f%% beats/min %.1f lean|%.0f| look|%.2f %.2f| rud|%.2f| room %.2f eff %.2f"%(tag,on.sum()*DT/60,a[on,2].mean(),a[on,3].mean(),a[on,3].sum()*DT/max(ph[on].sum(),1e-9),100*(a[on,8]>.5).mean(),ph[on].sum()/(on.sum()*DT)*60,np.abs(a[on,12]).mean(),np.abs(a[on,13]).mean(),np.abs(a[on,14]).mean(),np.abs(a[on,15]).mean(),a[on,7].mean(),a[on,9].mean()),flush=True)
+/home/gjbm2/.venvs/sm-aquarium/lib/python3.12/site-packages/numpy/_core/_methods.py:142: RuntimeWarning: invalid value encountered in scalar divide
+  ret = ret.dtype.type(ret / rcount)
+/tmp/claude-1000/s/509632751876/scratchpad/turtle/why.py:12: RuntimeWarning: invalid value encountered in scalar divide
+  def show(tag,on): print("%-26s %5.1f min want %.2f u %.2f L/b %.2f held %.0f%% beats/min %.1f lean|%.0f| look|%.2f %.2f| rud|%.2f| room %.2f eff %.2f"%(tag,on.sum()*DT/60,a[on,2].mean(),a[on,3].mean(),a[on,3].sum()*DT/max(ph[on].sum(),1e-9),100*(a[on,8]>.5).mean(),ph[on].sum()/(on.sum()*DT)*60,np.abs(a[on,12]).mean(),np.abs(a[on,13]).mean(),np.abs(a[on,14]).mean(),np.abs(a[on,15]).mean(),a[on,7].mean(),a[on,9].mean()),flush=True)
+room<1, turn<.06             0.0 min want nan u nan L/b 0.00 held nan% beats/min nan lean|nan| look|nan nan| rud|nan| room nan eff nan
+room 1, turn<.06             6.9 min want 0.45 u 0.40 L/b 2.26 held 25% beats/min 10.7 lean|5| look|0.09 0.20| rud|0.07| room 1.00 eff 0.95
+up, turn<.06                 0.3 min want 0.45 u 0.26 L/b 1.17 held 2% beats/min 13.3 lean|2| look|0.09 0.17| rud|0.06| room 1.00 eff 0.79
+down, turn<.06               3.0 min want 0.46 u 0.40 L/b 2.01 held 17% beats/min 12.0 lean|5| look|0.10 0.25| rud|0.09| room 1.00 eff 0.94
+done

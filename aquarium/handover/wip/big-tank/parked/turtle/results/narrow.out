@@ -1,0 +1,18 @@
+first 1.1 soft 0.55 by 0.8 start 0.85:  nose  -7.7..+10.8 then  -6.5.. +8.4  m/s at 3,6,9,15 s 0.08 0.18 0.32 0.55  height +0.10
+first 1.1 soft 0.55 by 0.9 start 0.85:  nose  -7.6..+10.7 then  -9.6.. +4.7  m/s at 3,6,9,15 s 0.08 0.17 0.30 0.53  height -0.01
+first 1.1 soft 0.55 by 0.8 start 0.82:  nose  -7.9..+10.8 then  -6.9.. +7.8  m/s at 3,6,9,15 s 0.07 0.17 0.31 0.55  height +0.07
+first 1.3 soft 0.60 by 0.9 start 0.85:  nose  -9.5..+10.7 then  -7.5.. +8.0  m/s at 3,6,9,15 s 0.09 0.21 0.35 0.57  height +0.10
+first 1.1 soft 0.50 by 0.7 start 0.85:  nose  -6.5..+11.2 then  -6.1.. +9.2  m/s at 3,6,9,15 s 0.06 0.15 0.28 0.57  height +0.14
+hurry 1.0 bank 0.6 inner 0.4 rudder 0.6  31.1 deg/s, lean +27, 0.43 m/s, sideways -0.12 (most 0.15), nose  -9.. -0, radius 0.78 m, a quarter turn in  3.5 s, height +0.43 | after: +0.0 deg/s 0.43 m/s [-3.28 -1.38 11.68 -0.61 -5.49]
+       asked 12:   9.8 deg/s, lean +27, 0.63 m/s, sideways -0.08 (most 0.10), nose  -0..+10, radius 3.69 m, a quarter turn in 10.2 s, height +0.73 | after: +0.3 deg/s 0.51 m/s
+hurry 1.2 bank 0.9 inner 0.4 rudder 0.6  30.1 deg/s, lean +35, 0.50 m/s, sideways -0.12 (most 0.16), nose -17.. -9, radius 0.95 m, a quarter turn in  3.4 s, height +0.05 | after: +0.1 deg/s 0.42 m/s [-3.67 -0.87 11.8  -1.05 -5.64]
+       asked 12:   9.4 deg/s, lean +39, 0.63 m/s, sideways -0.07 (most 0.09), nose  +2.. +9, radius 3.82 m, a quarter turn in 10.2 s, height +0.91 | after: +0.3 deg/s 0.56 m/s
+hurry 1.2 bank 0.6 inner 0.4 rudder 0.6  32.4 deg/s, lean +26, 0.47 m/s, sideways -0.12 (most 0.16), nose  -9.. +0, radius 0.83 m, a quarter turn in  3.4 s, height +0.46 | after: +0.2 deg/s 0.42 m/s [-3.71 -1.64 11.87 -0.95 -6.42]
+       asked 12:   9.8 deg/s, lean +27, 0.64 m/s, sideways -0.08 (most 0.10), nose  -0..+10, radius 3.71 m, a quarter turn in 10.2 s, height +0.74 | after: +0.3 deg/s 0.53 m/s
+hurry 1.2 bank 0.6 inner 0.2 rudder 0.6  32.1 deg/s, lean +26, 0.48 m/s, sideways -0.12 (most 0.16), nose  -9.. -0, radius 0.85 m, a quarter turn in  3.3 s, height +0.38 | after: +0.2 deg/s 0.58 m/s [-3.7  -1.6  10.82 -1.21 -6.4 ]
+       asked 12:  10.1 deg/s, lean +27, 0.68 m/s, sideways -0.09 (most 0.11), nose  -1.. +9, radius 3.86 m, a quarter turn in  9.2 s, height +0.69 | after: +0.1 deg/s 0.44 m/s
+hurry 1.2 bank 0.5 inner 0.2 rudder 0.8  33.7 deg/s, lean +21, 0.45 m/s, sideways -0.13 (most 0.17), nose  -5.. +5, radius 0.77 m, a quarter turn in  3.3 s, height +0.65 | after: +0.1 deg/s 0.42 m/s [-3.65 -1.72 12.13 -1.45 -6.35]
+       asked 12:  10.5 deg/s, lean +22, 0.66 m/s, sideways -0.10 (most 0.12), nose  -2..+10, radius 3.61 m, a quarter turn in  8.8 s, height +0.59 | after: +0.0 deg/s 0.45 m/s
+hurry 1.5 bank 0.6 inner 0.4 rudder 0.6  31.6 deg/s, lean +25, 0.54 m/s, sideways -0.14 (most 0.17), nose  -8.. +2, radius 0.98 m, a quarter turn in  3.2 s, height +0.51 | after: +0.0 deg/s 0.47 m/s [-4.15 -1.41 11.84 -1.78 -6.4 ]
+       asked 12:   9.8 deg/s, lean +27, 0.64 m/s, sideways -0.08 (most 0.10), nose  -0..+10, radius 3.75 m, a quarter turn in 10.2 s, height +0.75 | after: +0.3 deg/s 0.56 m/s
+done

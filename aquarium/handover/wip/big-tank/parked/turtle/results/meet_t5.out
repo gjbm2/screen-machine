@@ -1,0 +1,11 @@
+seed 5, 4 min
+   manta1-turtle5         nearest skin  21.4 cm at  94.6 s
+   manta1-blacktip4       nearest skin  26.6 cm at 214.8 s
+   manta0-manta1          nearest skin  33.8 cm at 176.2 s
+   manta0-turtle5         nearest skin  33.9 cm at  11.4 s
+   manta1-sandtiger2      nearest skin  44.5 cm at  37.1 s
+   manta0-blacktip3       nearest skin  45.6 cm at 178.1 s
+   sandtiger2  glass 0.00% (0 mm)  sand 0.00% (0 mm)  surface 0.00% (0 mm)  x -10.1 to 6.0  z -14.3 to -3.0  passes 1  nearly stopped 0.0%
+   blacktip3   glass 0.00% (0 mm)  sand 0.00% (0 mm)  surface 0.00% (0 mm)  x -8.1 to 7.5  z -12.1 to -1.4  passes 1  nearly stopped 0.0%
+   blacktip4   glass 0.00% (0 mm)  sand 0.00% (0 mm)  surface 0.00% (0 mm)  x -7.5 to 9.8  z -12.7 to -1.3  passes 1  nearly stopped 0.0%
+all seeds: meetings under 10 cm 0, pairs that touched 0, walls pressed 0.00% of shark-steps, passes of the glass 3, furthest along the tank 10.1 m

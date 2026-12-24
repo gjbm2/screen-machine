@@ -1,0 +1,31 @@
+..F...F...                                                               [100%]
+=================================== FAILURES ===================================
+____________ test_nothing_through_the_glass_the_sand_or_each_other _____________
+
+run = (<aquarium.service.world.bigtank.World object at 0x7efed97add60>, np.float64(-0.09378610578903884), np.float64(-1.6777...turtle', 105.0)), {'blacktip_pass', 'blacktip_roam', 'manta_bank', 'manta_climb', 'manta_lap', 'manta_sweep', ...}, [])
+
+    def test_nothing_through_the_glass_the_sand_or_each_other(run):
+        w, glass, low, touch, _, _ = run
+        assert glass < -.02, f"an animal reached {glass:.2f} m past the glass"
+>       assert low > w.tank["floor"] - .01, f"an animal went {w.tank['floor'] - low:.2f} m into the sand"
+E       AssertionError: an animal went 0.01 m into the sand
+E       assert np.float64(-1.6777713690033544) > (-1.665 - 0.01)
+
+aquarium/service/tests/test_bigtank.py:60: AssertionError
+_______________________ test_school_goes_through_nothing _______________________
+
+schooled = (<aquarium.service.world.bigtank.World object at 0x7efed6854740>, <aquarium.service.world.bigtank_school.School object...635804139016468), np.float64(2.8418934778436653), (np.float64(0.028432785967815875), ('blacktip', 'roam', 151.4)), ...)
+
+    def test_school_goes_through_nothing(schooled):
+        w, sc, glass, low, high, skin, *_ = schooled
+        assert glass < -.02, f"a fish reached {glass:.2f} m past the glass"
+        assert low > w.tank["floor"] + .01 and high < w.tank["surface"] - .01, f"a fish left the water: lowest {low:.2f}, highest {high:.2f}"
+>       assert skin[0] > .05, f"a fish was in a big animal's outline: {skin}"
+E       AssertionError: a fish was in a big animal's outline: (np.float64(0.028432785967815875), ('blacktip', 'roam', 151.4))
+E       assert np.float64(0.028432785967815875) > 0.05
+
+aquarium/service/tests/test_bigtank.py:147: AssertionError
+=========================== short test summary info ============================
+FAILED aquarium/service/tests/test_bigtank.py::test_nothing_through_the_glass_the_sand_or_each_other
+FAILED aquarium/service/tests/test_bigtank.py::test_school_goes_through_nothing
+2 failed, 8 passed in 314.47s (0:05:14)

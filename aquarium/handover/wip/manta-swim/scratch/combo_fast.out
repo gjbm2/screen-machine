@@ -1,0 +1,6 @@
+cruise pull [-0.098 -0.098 -0.098 -0.098 -0.098]
+lean 0.30 twist 0.30 pull 0.00 righting x1.00 | bank at 4, 8, 12, 16, 20 s:  +20  +40  +51  +60  +70 | last 12 s: bank  67.2 (44..95) turn  +0.1 deg/s slip +0.45 pitch  +7.2 speed 0.83 height -0.29 m/s
+lean 0.30 twist 0.45 pull 0.00 righting x1.00 | bank at 4, 8, 12, 16, 20 s:  +33  +60  +76 +101  +94 | last 12 s: bank  90.5 (74..102) turn  -8.1 deg/s slip +0.49 pitch +33.3 speed 0.41 height -0.19 m/s
+lean 0.30 twist 0.60 pull 0.00 righting x1.00 | bank at 4, 8, 12, 16, 20 s:  +47  +81 +114 +140  +94 | last 12 s: bank 114.8 (34..156) turn -15.2 deg/s slip +0.37 pitch +41.9 speed 0.17 height -0.12 m/s
+lean 0.30 twist 0.80 pull 0.00 righting x1.00 | bank at 4, 8, 12, 16, 20 s:  +63 +111 +165  -34  +18 | last 12 s: bank  53.2 (-179..179) turn +15.0 deg/s slip +0.19 pitch +38.8 speed 0.05 height -0.05 m/s
+lean 0.20 twist 0.60 pull 0.00 righting x1.00 | bank at 4, 8, 12, 16, 20 s:  +46  +77 +108 +133 +116 | last 12 s: bank 117.1 (61..153) turn -11.0 deg/s slip +0.41 pitch +40.7 speed 0.23 height -0.13 m/s

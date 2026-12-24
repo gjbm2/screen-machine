@@ -1,0 +1,7 @@
+seed 3, 4 min, propel shark,turtle
+   manta0-turtle5         nearest skin   2.7 cm at 172.4 s   under 10 cm 1 times
+   blacktip3-blacktip4    nearest skin  46.9 cm at 239.1 s
+   sandtiger2  glass 0.00% (0 mm)  sand 0.00% (0 mm)  surface 0.00% (0 mm)  x -7.0 to 14.1  z -13.6 to -1.1  passes 3  nearly stopped 0.0%
+   blacktip3   glass 0.00% (0 mm)  sand 0.00% (0 mm)  surface 0.00% (0 mm)  x -8.5 to 10.2  z -12.3 to -1.3  passes 3  nearly stopped 0.0%
+   blacktip4   glass 0.76% (129 mm)  sand 0.00% (0 mm)  surface 0.00% (0 mm)  x -12.2 to 7.5  z -13.1 to -0.3  passes 2  nearly stopped 0.0%
+all seeds: meetings under 10 cm 1, pairs that touched 0, walls pressed 0.25% of shark-steps, passes of the glass 8, furthest along the tank 14.1 m

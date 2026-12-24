@@ -1,0 +1,7 @@
+                   rate Hz/s most     wing end m/s2 most    slip: over .10 m/s % | most
+plain stroke                0.005                   3.12                  0 | 0.00
+rest begins                 0.271                   3.12                  0 | 0.00
+rest ends                   0.166                   5.26                  0 | 0.00
+slower, .8 to .4            0.279                   3.72                  0 | 0.00
+faster, .4 to .8            0.226                   4.88                  0 | 0.00
+hard turn                   0.022                   5.61                 11 | 0.19

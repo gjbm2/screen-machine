@@ -1,0 +1,210 @@
+  0 s | 0 lap   x  -2.2 z -10.7 head  +70 bank  +0 mind over 0.0 | 1 lap   x  +5.0 z  -7.9 head  +17 bank  -2 mind over 0.0
+  1 s | 0 lap   x  -1.5 z -10.9 head  +70 bank  -1 mind over 0.0 | 1 lap   x  +5.3 z  -8.6 head  +19 bank  +1 mind over 0.0
+  2 s | 0 lap   x  -0.9 z -11.0 head  +70 bank  +6 mind over 0.0 | 1 lap   x  +5.6 z  -9.5 head  +18 bank -13 mind over 0.0
+  3 s | 0 lap   x  -0.2 z -11.2 head  +72 bank  +9 mind over 0.0 | 1 lap   x  +5.8 z -10.4 head  +16 bank -22 mind over 0.0
+  4 s | 0 lap   x  +0.4 z -11.3 head  +73 bank  +9 mind over 0.0 | 1 lap   x  +6.0 z -11.3 head  +14 bank -23 mind over 0.0
+  5 s | 0 lap   x  +1.2 z -11.4 head  +74 bank +16 mind over 0.0 | 1 lap   x  +5.9 z -12.0 head  +11 bank -23 mind over 0.0
+  6 s | 0 lap   x  +2.2 z -11.5 head  +78 bank +20 mind over 0.0 | 1 lap   x  +5.8 z -12.7 head   +7 bank -24 mind over 0.0
+  7 s | 0 lap   x  +3.0 z -11.5 head  +79 bank +24 mind over 0.0 | 1 lap   x  +5.6 z -13.2 head   +2 bank -23 mind over 0.0
+  8 s | 0 lap   x  +3.8 z -11.5 head  +81 bank +24 mind over 0.0 | 1 lap   x  +5.4 z -13.7 head   -4 bank -13 mind over 0.0
+  9 s | 0 lap   x  +4.5 z -11.4 head  +85 bank +23 mind over 0.0 | 1 lap   x  +5.2 z -14.1 head  -10 bank  -0 mind over 0.0
+ 10 s | 0 lap   x  +5.1 z -11.2 head  +90 bank +23 mind over 0.0 | 1 lap   x  +5.0 z -14.6 head  -15 bank  +6 mind over 0.0
+ 11 s | 0 lap   x  +5.7 z -11.0 head  +95 bank +11 mind over 0.0 | 1 lap   x  +4.9 z -14.9 head  -19 bank  +1 mind over 0.0
+ 12 s | 0 lap   x  +6.3 z -10.7 head +102 bank  -7 mind over 0.0 | 1 lap   x  +4.8 z -15.5 head  -19 bank  +7 mind over 0.0
+ 13 s | 0 lap   x  +6.9 z -10.4 head +110 bank  -3 mind over 0.0 | 1 lap   x  +4.9 z -16.3 head  -12 bank -15 mind over 0.0
+ 14 s | 0 lap   x  +7.4 z -10.0 head +113 bank +10 mind over 0.0 | 1 lap   x  +4.7 z -17.0 head  -12 bank -32 mind over 0.0
+14.0 s skins 3.33 m, at a [ 7.   0.7 -9. ] b [ 7.7  0.1 -5.8]
+   0 lap    at [  7.4   0.5 -10. ] head +113 u 0.65 pitch  +0 bank +10 w +0.06 | aside turn +0.08 climb +0.03 expects 0.48 (if it did nothing 0.55) | half [1.7  0.99 1.05] hardest 0.30 rank 4.0
+   2 roam   at [ 7.7  0.1 -5. ] head  +40 u 0.48 pitch  -1 bank  +1 w -0.21 | aside turn -0.38 climb +0.03 expects -0.00 (if it did nothing -0.93) | half [0.46 0.41 1.29] hardest 0.47 rank 2.0
+14.5 s skins 2.75 m, at a [ 7.1  0.4 -8.7] b [ 7.9  0.2 -6.1]
+   0 lap    at [ 7.7  0.5 -9.9] head +113 u 0.65 pitch  +0 bank +16 w +0.07 | aside turn +0.16 climb +0.01 expects 0.15 (if it did nothing 0.30) | half [1.7  1.19 1.05] hardest 0.30 rank 4.0
+   2 roam   at [ 7.8  0.1 -5.2] head  +34 u 0.48 pitch  +3 bank  -0 w -0.15 | aside turn -0.41 climb +0.03 expects -0.17 (if it did nothing -0.93) | half [0.46 0.41 1.29] hardest 0.47 rank 2.0
+ 15 s | 0 lap   x  +8.0 z  -9.6 head +114 bank +25 mind over 0.0 | 1 lap   x  +4.4 z -17.9 head  -15 bank -45 mind over 0.0
+15.0 s skins 2.48 m, at a [ 7.2  0.  -8.7] b [ 8.   0.2 -6.3]
+   0 lap    at [ 8.   0.5 -9.6] head +114 u 0.66 pitch  +1 bank +25 w +0.11 | aside turn +0.16 climb +0.11 expects 0.04 (if it did nothing 0.05) | half [1.7  1.29 1.05] hardest 0.30 rank 4.0
+   2 roam   at [ 7.8  0.1 -5.5] head  +30 u 0.49 pitch  +3 bank  +0 w -0.08 | aside turn -0.41 climb -0.18 expects -0.20 (if it did nothing -0.92) | half [0.46 0.41 1.29] hardest 0.47 rank 2.0
+15.5 s skins 2.25 m, at a [ 8.6  0.5 -8.7] b [ 8.4  0.1 -6.5]
+   0 lap    at [ 8.2  0.5 -9.4] head +116 u 0.66 pitch  +2 bank +32 w +0.14 | aside turn +0.08 climb +0.18 expects -0.74 (if it did nothing -1.03) | half [1.7  1.3  1.05] hardest 0.30 rank 4.0
+   2 roam   at [ 7.8  0.1 -5.9] head  +28 u 0.52 pitch  +1 bank  +1 w +0.04 | aside turn +0.53 climb -0.18 expects -0.93 (if it did nothing -1.13) | half [0.46 0.41 1.29] hardest 0.47 rank 2.0
+ 16 s | 0 lap   x  +8.3 z  -9.1 head +120 bank +33 mind over 13.700000000000001 | 1 lap   x  +4.0 z -18.5 head  -21 bank -47 mind over 0.0
+16.0 s skins 1.85 m, at a [ 8.7  0.4 -8.4] b [ 8.6  0.1 -6.6]
+   0 lap    at [ 8.3  0.5 -9.1] head +120 u 0.65 pitch  +3 bank +33 w +0.15 | aside turn +0.13 climb +0.19 expects -0.76 (if it did nothing -1.10) | half [1.7  1.31 1.05] hardest 0.30 rank 4.0
+   2 roam   at [ 8.   0.1 -6.1] head  +31 u 0.54 pitch  -3 bank  -3 w +0.15 | aside turn +0.53 climb -0.18 expects -0.73 (if it did nothing -1.33) | half [0.46 0.41 1.29] hardest 0.47 rank 2.0
+16.5 s skins 1.41 m, at a [ 8.7  0.4 -8. ] b [ 8.9  0.  -6.6]
+   0 lap    at [ 8.5  0.5 -8.8] head +125 u 0.67 pitch  +3 bank +34 w +0.17 | aside turn +0.10 climb +0.27 expects -0.70 (if it did nothing -1.03) | half [1.7  1.26 1.05] hardest 0.30 rank 4.0
+   2 roam   at [ 8.2  0.1 -6.3] head  +36 u 0.54 pitch  -8 bank  -4 w +0.20 | aside turn +0.60 climb -0.18 expects -0.75 (if it did nothing -1.45) | half [0.46 0.41 1.29] hardest 0.47 rank 2.0
+ 17 s | 0 lap   x  +8.6 z  -8.4 head +131 bank +39 mind over 12.700000000000005 | 1 lap   x  +3.4 z -19.1 head  -27 bank -44 mind over 0.0
+17.0 s skins 0.93 m, at a [ 8.6  0.4 -7.6] b [ 9.  -0.1 -6.9]
+   0 lap    at [ 8.6  0.5 -8.4] head +131 u 0.69 pitch  +2 bank +39 w +0.20 | aside turn +0.09 climb +0.17 expects -0.88 (if it did nothing -1.09) | half [1.7  1.05 1.05] hardest 0.30 rank 4.0
+   2 roam   at [ 8.5  0.1 -6.6] head  +41 u 0.59 pitch  -8 bank  +2 w +0.19 | aside turn +0.66 climb -0.18 expects -0.88 (if it did nothing -1.32) | half [0.46 0.41 1.29] hardest 0.47 rank 2.0
+17.5 s skins 0.58 m, at a [ 8.6  0.4 -7.3] b [ 8.7 -0.1 -7. ]
+   0 lap    at [ 8.6  0.5 -8.1] head +138 u 0.69 pitch  +2 bank +43 w +0.23 | aside turn +0.00 climb +0.08 expects -1.23 (if it did nothing -1.29) | half [1.7  0.85 1.05] hardest 0.30 rank 4.0
+   2 roam   at [ 8.9  0.1 -6.8] head  +47 u 0.64 pitch  -5 bank  -1 w +0.21 | aside turn -0.05 climb -0.18 expects -1.21 (if it did nothing -1.35) | half [0.46 0.41 1.29] hardest 0.47 rank 2.0
+ 18 s | 0 lap   x  +8.6 z  -7.8 head +144 bank +41 mind over 11.700000000000008 | 1 lap   x  +2.8 z -19.8 head  -33 bank -49 mind over 0.0
+18.0 s skins 0.30 m, at a [ 8.8  0.6 -7. ] b [ 8.9  0.4 -6.9]
+   0 lap    at [ 8.6  0.5 -7.8] head +144 u 0.68 pitch  +3 bank +41 w +0.22 | aside turn +0.00 climb +0.00 expects -1.30 (if it did nothing -1.30) | half [1.7  0.85 1.05] hardest 0.30 rank 4.0
+   2 roam   at [ 9.2  0.  -6.9] head  +52 u 0.66 pitch  -7 bank  -1 w +0.17 | aside turn -0.05 climb +0.03 expects -1.29 (if it did nothing -1.28) | half [0.46 0.41 1.29] hardest 0.47 rank 2.0
+18.5 s skins 0.14 m, at a [ 8.5  0.4 -6.7] b [ 8.5  0.4 -6.6]
+   0 lap    at [ 8.6  0.5 -7.5] head +150 u 0.66 pitch  +4 bank +44 w +0.23 | aside turn -0.00 climb -0.02 expects -1.05 (if it did nothing -1.05) | half [1.7  0.91 1.05] hardest 0.30 rank 4.0
+   2 roam   at [ 9.6 -0.1 -7.1] head  +56 u 0.69 pitch -10 bank  -0 w +0.14 | aside turn -0.15 climb -0.18 expects -1.05 (if it did nothing -1.07) | half [0.46 0.41 1.29] hardest 0.47 rank 2.0
+ 19 s | 0 lap   x  +8.6 z  -7.1 head +155 bank +40 mind over 10.700000000000012 | 1 lap   x  +1.9 z -20.3 head  -40 bank -39 mind over 0.0
+19.0 s skins 0.57 m, at a [ 8.7  0.5 -6.8] b [ 8.8 -0.  -7.1]
+   0 lap    at [ 8.6  0.5 -7.1] head +155 u 0.66 pitch  +4 bank +40 w +0.21 | aside turn -0.07 climb +0.07 expects -0.49 (if it did nothing -0.49) | half [1.7  0.93 1.05] hardest 0.30 rank 4.0
+   2 roam   at [10.2 -0.3 -7.3] head  +59 u 0.80 pitch  -5 bank  -2 w +0.09 | aside turn -0.28 climb -0.18 expects -0.54 (if it did nothing -0.55) | half [0.46 0.41 1.29] hardest 0.47 rank 2.0
+19.5 s skins 1.06 m, at a [ 8.9  0.7 -7.2] b [ 9.5 -0.1 -7. ]
+   0 lap    at [ 8.5  0.5 -6.8] head +159 u 0.66 pitch  +5 bank +34 w +0.17 | aside turn +0.00 climb +0.00 expects 0.26 (if it did nothing 0.26) | half [1.7  0.93 1.05] hardest 0.30 rank 4.0
+   2 roam   at [10.7 -0.3 -7.6] head  +61 u 0.91 pitch  -1 bank  +0 w +0.03 | aside turn -0.28 climb -0.18 expects 0.21 (if it did nothing 0.20) | half [0.46 0.41 1.29] hardest 0.47 rank 2.0
+ 20 s | 0 lap   x  +8.4 z  -6.5 head +163 bank +33 mind over 9.700000000000015 | 1 lap   x  +1.0 z -21.0 head  -45 bank -64 mind over 0.0
+20.0 s skins 1.56 m, at a [ 8.8  0.8 -7. ] b [10.1 -0.1 -7. ]
+   0 lap    at [ 8.4  0.5 -6.5] head +163 u 0.67 pitch  +5 bank +33 w +0.17 | aside turn -0.01 climb -0.01 expects 0.70 (if it did nothing 0.52) | half [1.7  1.06 1.05] hardest 0.30 rank 4.0
+   2 roam   at [11.3 -0.3 -7.8] head  +60 u 0.95 pitch  -1 bank  -0 w -0.05 | aside turn -0.28 climb -0.18 expects 0.99 (if it did nothing 0.98) | half [0.46 0.41 1.29] hardest 0.47 rank 2.0
+20.5 s skins 2.15 m, at a [ 8.6  0.4 -7.5] b [10.6 -0.1 -7.2]
+   0 lap    at [ 8.3  0.5 -6.1] head +167 u 0.67 pitch  +5 bank +33 w +0.17 | aside turn +0.04 climb -0.01 expects 1.14 (if it did nothing 1.14) | half [1.7  1.22 1.05] hardest 0.30 rank 4.0
+   2 roam   at [11.7 -0.3 -8.2] head  +57 u 0.97 pitch  -2 bank  +0 w -0.14 | aside turn -0.15 climb +0.03 expects 1.81 (if it did nothing 1.81) | half [0.46 0.41 1.29] hardest 0.47 rank 2.0
+ 21 s | 0 lap   x  +8.1 z  -5.8 head +171 bank +40 mind over 8.700000000000019 | 1 lap   x  +0.1 z -21.3 head  -52 bank -72 mind over 0.0
+21.0 s skins 2.46 m, at a [ 8.6  0.4 -7.8] b [11.1 -0.  -7.5]
+   0 lap    at [ 8.1  0.5 -5.8] head +171 u 0.69 pitch  +6 bank +40 w +0.19 | aside turn +0.00 climb +0.00 expects 1.15 (if it did nothing 1.15) | half [1.7  1.29 1.05] hardest 0.30 rank 4.0
+   2 roam   at [12.  -0.4 -8.6] head  +53 u 0.97 pitch  -4 bank  +1 w -0.18 | aside turn -0.15 climb +0.03 expects 2.73 (if it did nothing 2.73) | half [0.46 0.41 1.29] hardest 0.47 rank 2.0
+ 22 s | 0 lap   x  +7.7 z  -5.2 head -179 bank +37 mind over 7.700000000000022 | 1 lap   x  -0.7 z -21.4 head  -60 bank -55 mind over 0.0
+ 23 s | 0 lap   x  +7.2 z  -4.6 head -169 bank +35 mind over 6.700000000000026 | 1 lap   x  -1.5 z -21.3 head  -67 bank -25 mind over 0.0
+ 24 s | 0 lap   x  +6.4 z  -4.1 head -157 bank +50 mind over 5.7000000000000295 | 1 lap   x  -2.3 z -21.2 head  -74 bank -25 mind over 0.0
+ 25 s | 0 lap   x  +5.4 z  -3.6 head -147 bank +38 mind over 4.700000000000033 | 1 lap   x  -3.0 z -21.0 head  -80 bank -24 mind over 0.0
+ 26 s | 0 lap   x  +4.4 z  -3.1 head -137 bank +51 mind over 3.7000000000000353 | 1 lap   x  -3.7 z -20.7 head  -86 bank -22 mind over 0.0
+ 27 s | 0 lap   x  +3.5 z  -2.9 head -129 bank +57 mind over 2.7000000000000344 | 1 lap   x  -4.4 z -20.4 head  -93 bank -25 mind over 0.0
+ 28 s | 0 lap   x  +2.8 z  -2.9 head -123 bank +42 mind over 1.7000000000000335 | 1 lap   x  -4.9 z -20.1 head -100 bank -28 mind over 0.0
+ 29 s | 0 lap   x  +2.0 z  -3.0 head -115 bank +26 mind over 0.7000000000000329 | 1 lap   x  -5.3 z -19.7 head -106 bank -25 mind over 0.0
+ 30 s | 0 lap   x  +1.1 z  -3.3 head -103 bank +31 mind over 0.0 | 1 lap   x  -5.7 z -19.3 head -111 bank -19 mind over 0.0
+ 31 s | 0 lap   x  +0.3 z  -3.6 head  -92 bank +20 mind over 0.0 | 1 lap   x  -5.9 z -18.9 head -116 bank -18 mind over 0.0
+ 32 s | 0 lap   x  -0.6 z  -4.1 head  -84 bank +13 mind over 0.0 | 1 lap   x  -6.2 z -18.4 head -125 bank -19 mind over 0.0
+ 33 s | 0 lap   x  -1.2 z  -4.5 head  -78 bank +12 mind over 0.0 | 1 lap   x  -6.3 z -17.9 head -137 bank -12 mind over 0.0
+ 34 s | 0 lap   x  -2.0 z  -5.1 head  -74 bank +11 mind over 0.0 | 1 lap   x  -6.4 z -17.4 head -148 bank  -6 mind over 0.0
+ 35 s | 0 lap   x  -2.5 z  -5.6 head  -70 bank  +8 mind over 0.0 | 1 lap   x  -6.4 z -16.7 head -158 bank  +5 mind over 0.0
+ 36 s | 0 lap   x  -3.1 z  -6.2 head  -60 bank  +3 mind over 0.0 | 1 lap   x  -6.3 z -16.0 head -163 bank +21 mind over 0.0
+ 37 s | 0 lap   x  -3.4 z  -6.7 head  -48 bank  +2 mind over 0.0 | 1 lap   x  -6.5 z -15.3 head -163 bank +20 mind over 0.0
+ 38 s | 0 lap   x  -3.8 z  -7.2 head  -41 bank  +8 mind over 0.0 | 1 lap   x  -6.7 z -14.6 head -163 bank +16 mind over 0.0
+ 39 s | 0 lap   x  -4.3 z  -7.8 head  -43 bank  +8 mind over 0.0 | 1 lap   x  -7.0 z -13.9 head -163 bank +19 mind over 0.0
+ 40 s | 0 lap   x  -4.9 z  -8.2 head  -49 bank +11 mind over 0.0 | 1 lap   x  -7.3 z -13.4 head -156 bank +24 mind over 0.0
+ 41 s | 0 lap   x  -5.6 z  -8.5 head  -55 bank +23 mind over 0.0 | 1 lap   x  -7.9 z -13.1 head -145 bank +18 mind over 0.0
+ 42 s | 0 lap   x  -6.1 z  -8.9 head  -53 bank +39 mind over 0.0 | 1 lap   x  -8.5 z -12.9 head -132 bank  -6 mind over 0.0
+ 43 s | 0 lap   x  -6.4 z  -9.5 head  -48 bank +37 mind over 0.0 | 1 lap   x  -9.0 z -12.7 head -123 bank -30 mind over 0.0
+ 44 s | 0 lap   x  -6.7 z -10.1 head  -45 bank +18 mind over 0.0 | 1 lap   x  -9.5 z -12.4 head -124 bank -33 mind over 0.0
+ 45 s | 0 lap   x  -6.8 z -10.8 head  -39 bank +11 mind over 0.0 | 1 lap   x  -9.8 z -11.9 head -133 bank -39 mind over 0.0
+ 46 s | 0 lap   x  -6.9 z -11.6 head  -29 bank +14 mind over 0.0 | 1 lap   x -10.0 z -11.3 head -143 bank -43 mind over 0.0
+ 47 s | 0 lap   x  -6.8 z -12.4 head  -17 bank +27 mind over 0.0 | 1 lap   x -10.0 z -10.6 head -155 bank -19 mind over 0.0
+ 48 s | 0 lap   x  -6.4 z -13.1 head   -4 bank +25 mind over 0.0 | 1 lap   x  -9.7 z  -9.6 head -169 bank -25 mind over 0.0
+ 49 s | 0 lap   x  -5.7 z -13.9 head   +6 bank +26 mind over 0.0 | 1 lap   x  -9.3 z  -8.6 head -178 bank -25 mind over 0.0
+ 50 s | 0 lap   x  -5.2 z -14.6 head  +14 bank +22 mind over 0.0 | 1 lap   x  -8.8 z  -7.8 head +173 bank -29 mind over 0.0
+ 51 s | 0 lap   x  -4.6 z -15.1 head  +20 bank +20 mind over 0.0 | 1 lap   x  -8.4 z  -7.2 head +166 bank -27 mind over 0.0
+ 52 s | 0 lap   x  -3.8 z -15.6 head  +29 bank +25 mind over 0.0 | 1 lap   x  -8.1 z  -6.8 head +162 bank -21 mind over 0.0
+ 53 s | 0 lap   x  -3.1 z -16.1 head  +37 bank +26 mind over 0.0 | 1 lap   x  -7.7 z  -6.5 head +159 bank -17 mind over 0.0
+ 54 s | 0 lap   x  -2.4 z -16.5 head  +42 bank +21 mind over 0.0 | 1 bank  x  -7.3 z  -6.1 head +153 bank  -7 mind over 0.0
+ 55 s | 0 lap   x  -1.5 z -16.9 head  +48 bank +20 mind over 0.0 | 1 bank  x  -6.8 z  -5.8 head +146 bank  -4 mind over 0.0
+ 56 s | 0 lap   x  -0.7 z -17.2 head  +53 bank +16 mind over 0.0 | 1 bank  x  -6.4 z  -5.5 head +139 bank  -3 mind over 0.0
+ 57 s | 0 lap   x  +0.2 z -17.4 head  +57 bank +12 mind over 0.0 | 1 bank  x  -5.9 z  -5.0 head +133 bank  +3 mind over 0.0
+ 58 s | 0 lap   x  +1.1 z -17.6 head  +61 bank +16 mind over 0.0 | 1 bank  x  -5.4 z  -4.6 head +131 bank  -4 mind over 0.0
+ 59 s | 0 lap   x  +2.0 z -17.8 head  +65 bank +25 mind over 0.0 | 1 bank  x  -4.8 z  -4.2 head +130 bank -14 mind over 0.0
+ 60 s | 0 lap   x  +2.8 z -18.0 head  +69 bank +29 mind over 0.0 | 1 bank  x  -4.1 z  -3.8 head +129 bank -14 mind over 0.0
+ 61 s | 0 lap   x  +3.6 z -18.0 head  +73 bank +31 mind over 0.0 | 1 bank  x  -3.5 z  -3.4 head +128 bank -12 mind over 0.0
+ 62 s | 0 lap   x  +4.3 z -18.0 head  +77 bank +36 mind over 0.0 | 1 bank  x  -3.0 z  -3.2 head +124 bank -32 mind over 0.0
+ 63 s | 0 lap   x  +5.1 z -18.1 head  +81 bank +47 mind over 0.0 | 1 bank  x  -2.4 z  -3.3 head +114 bank -33 mind over 0.0
+ 64 s | 0 lap   x  +5.8 z -17.9 head  +86 bank +45 mind over 0.0 | 1 bank  x  -1.9 z  -3.6 head +100 bank -41 mind over 0.0
+ 65 s | 0 lap   x  +6.4 z -17.6 head  +92 bank +30 mind over 0.0 | 1 bank  x  -1.5 z  -3.9 head  +83 bank -45 mind over 0.0
+ 66 s | 0 lap   x  +6.9 z -17.1 head  +99 bank +28 mind over 0.0 | 1 bank  x  -1.2 z  -4.4 head  +67 bank -46 mind over 0.0
+ 67 s | 0 lap   x  +7.6 z -16.5 head +110 bank +29 mind over 0.0 | 1 lap   x  -1.2 z  -5.0 head  +49 bank -47 mind over 0.0
+ 68 s | 0 lap   x  +8.2 z -16.0 head +117 bank +38 mind over 0.0 | 1 lap   x  -1.3 z  -5.9 head  +33 bank -19 mind over 0.0
+ 69 s | 0 lap   x  +8.7 z -15.5 head +126 bank +45 mind over 0.0 | 1 lap   x  -1.6 z  -6.7 head  +20 bank  -6 mind over 0.0
+ 70 s | 0 lap   x  +8.8 z -14.7 head +134 bank +38 mind over 0.0 | 1 lap   x  -1.8 z  -7.4 head  +12 bank  -8 mind over 0.0
+ 71 s | 0 lap   x  +8.9 z -13.7 head +142 bank +34 mind over 0.0 | 1 lap   x  -1.9 z  -8.0 head   +8 bank  -4 mind over 0.0
+ 72 s | 0 lap   x  +9.1 z -12.8 head +149 bank +30 mind over 0.0 | 1 lap   x  -1.9 z  -8.6 head   +6 bank  -1 mind over 0.0
+ 73 s | 0 lap   x  +9.1 z -11.8 head +156 bank +29 mind over 0.0 | 1 lap   x  -1.9 z  -9.2 head   +6 bank  +1 mind over 0.0
+ 74 s | 0 lap   x  +9.1 z -11.0 head +162 bank +24 mind over 0.0 | 1 lap   x  -1.9 z  -9.7 head   +3 bank  -2 mind over 0.0
+ 75 s | 0 lap   x  +9.1 z -10.6 head +165 bank +22 mind over 0.0 | 1 lap   x  -1.8 z -10.3 head   +1 bank  -0 mind over 0.0
+ 76 s | 0 lap   x  +9.1 z -10.0 head +167 bank +20 mind over 0.0 | 1 lap   x  -1.7 z -11.0 head   +4 bank  +3 mind over 0.0
+ 77 s | 0 lap   x  +9.0 z  -9.3 head +171 bank +18 mind over 0.0 | 1 lap   x  -1.6 z -11.8 head   +7 bank  +7 mind over 0.0
+ 78 s | 0 lap   x  +8.9 z  -8.7 head +175 bank  +9 mind over 0.0 | 1 lap   x  -1.3 z -12.5 head   +9 bank +19 mind over 0.0
+ 79 s | 0 lap   x  +8.7 z  -8.0 head +179 bank  +5 mind over 0.0 | 1 lap   x  -1.1 z -13.3 head  +11 bank +18 mind over 0.0
+ 80 s | 0 lap   x  +8.5 z  -7.3 head -176 bank +14 mind over 0.0 | 1 lap   x  -0.8 z -13.9 head  +12 bank +22 mind over 0.0
+ 81 s | 0 lap   x  +8.2 z  -6.6 head -172 bank +20 mind over 0.0 | 1 lap   x  -0.5 z -14.6 head  +17 bank +23 mind over 0.0
+ 82 s | 0 lap   x  +8.0 z  -6.0 head -171 bank +22 mind over 0.0 | 1 lap   x  -0.0 z -15.1 head  +23 bank +22 mind over 0.0
+ 83 s | 0 lap   x  +7.7 z  -5.4 head -169 bank +23 mind over 0.0 | 1 lap   x  +0.5 z -15.6 head  +29 bank +26 mind over 0.0
+ 84 s | 0 lap   x  +7.4 z  -4.9 head -165 bank +23 mind over 0.0 | 1 lap   x  +1.1 z -16.0 head  +36 bank +23 mind over 0.0
+ 85 s | 0 lap   x  +7.1 z  -4.4 head -162 bank +22 mind over 0.0 | 1 lap   x  +1.7 z -16.3 head  +44 bank +23 mind over 0.0
+ 86 s | 0 lap   x  +6.7 z  -4.0 head -156 bank +25 mind over 0.0 | 1 lap   x  +2.4 z -16.5 head  +52 bank +25 mind over 0.0
+ 87 s | 0 lap   x  +6.2 z  -3.6 head -150 bank +26 mind over 0.0 | 1 lap   x  +3.1 z -16.6 head  +60 bank +23 mind over 0.0
+ 88 s | 0 lap   x  +5.6 z  -3.3 head -143 bank +27 mind over 0.0 | 1 lap   x  +3.8 z -16.7 head  +68 bank +27 mind over 0.0
+ 89 s | 0 lap   x  +4.9 z  -3.1 head -134 bank +25 mind over 0.0 | 1 lap   x  +4.6 z -16.6 head  +77 bank +25 mind over 0.0
+ 90 s | 0 lap   x  +4.1 z  -2.9 head -126 bank +24 mind over 0.0 | 1 lap   x  +5.4 z -16.4 head  +84 bank +37 mind over 0.0
+ 91 s | 0 sweep x  +3.3 z  -2.8 head -119 bank +25 mind over 0.0 | 1 lap   x  +6.1 z -16.2 head  +92 bank +40 mind over 0.0
+ 92 s | 0 sweep x  +2.5 z  -2.6 head -114 bank +37 mind over 0.0 | 1 lap   x  +6.8 z -15.8 head  +99 bank +40 mind over 0.0
+ 93 s | 0 sweep x  +1.8 z  -2.5 head -109 bank +23 mind over 0.0 | 1 lap   x  +7.5 z -15.5 head +107 bank +45 mind over 0.0
+ 94 s | 0 sweep x  +1.0 z  -2.6 head -101 bank +13 mind over 0.0 | 1 lap   x  +8.0 z -14.9 head +115 bank +46 mind over 0.0
+ 95 s | 0 sweep x  +0.3 z  -2.8 head  -95 bank +13 mind over 0.0 | 1 lap   x  +8.6 z -14.3 head +122 bank +46 mind over 0.0
+ 96 s | 0 lap   x  -0.5 z  -2.9 head  -94 bank +20 mind over 0.0 | 1 lap   x  +9.0 z -13.6 head +130 bank +48 mind over 0.0
+ 97 s | 0 lap   x  -1.4 z  -3.3 head  -92 bank +21 mind over 0.0 | 1 lap   x  +9.4 z -12.9 head +137 bank +51 mind over 0.0
+ 98 s | 0 lap   x  -2.3 z  -3.6 head  -86 bank +20 mind over 0.0 | 1 lap   x  +9.6 z -12.1 head +146 bank +44 mind over 0.0
+ 99 s | 0 lap   x  -3.1 z  -4.0 head  -82 bank +16 mind over 0.0 | 1 lap   x  +9.6 z -11.1 head +156 bank +33 mind over 0.0
+100 s | 0 lap   x  -3.9 z  -4.3 head  -78 bank +20 mind over 0.0 | 1 lap   x  +9.7 z -10.3 head +164 bank +29 mind over 0.0
+101 s | 0 lap   x  -4.5 z  -4.7 head  -73 bank +23 mind over 0.0 | 1 lap   x  +9.7 z  -9.6 head +168 bank +26 mind over 0.0
+102 s | 0 lap   x  -4.9 z  -5.1 head  -68 bank +25 mind over 0.0 | 1 lap   x  +9.6 z  -8.9 head +172 bank +24 mind over 0.0
+103 s | 0 lap   x  -5.3 z  -5.6 head  -62 bank +19 mind over 0.0 | 1 lap   x  +9.4 z  -8.3 head +176 bank +23 mind over 0.0
+104 s | 0 lap   x  -5.5 z  -6.1 head  -55 bank +16 mind over 0.0 | 1 lap   x  +9.2 z  -7.7 head -178 bank +22 mind over 0.0
+105 s | 0 lap   x  -5.7 z  -6.9 head  -45 bank +16 mind over 0.0 | 1 lap   x  +8.9 z  -7.1 head -173 bank +22 mind over 0.0
+106 s | 0 lap   x  -5.8 z  -7.5 head  -33 bank +14 mind over 0.0 | 1 lap   x  +8.6 z  -6.5 head -167 bank +24 mind over 0.0
+107 s | 0 lap   x  -5.9 z  -8.0 head  -21 bank +13 mind over 0.0 | 1 lap   x  +8.2 z  -6.0 head -161 bank +19 mind over 0.0
+108 s | 0 lap   x  -5.8 z  -8.6 head  -12 bank  +9 mind over 0.0 | 1 lap   x  +7.9 z  -5.4 head -157 bank +20 mind over 0.0
+109 s | 0 lap   x  -5.8 z  -9.2 head   -7 bank  +3 mind over 0.0 | 1 lap   x  +7.5 z  -4.9 head -154 bank +20 mind over 0.0
+110 s | 0 lap   x  -5.7 z  -9.9 head   -4 bank  +1 mind over 0.0 | 1 lap   x  +6.9 z  -4.5 head -149 bank +22 mind over 0.0
+111 s | 0 lap   x  -5.6 z -10.6 head   -1 bank  -1 mind over 0.0 | 1 lap   x  +6.3 z  -4.2 head -141 bank +22 mind over 0.0
+112 s | 0 lap   x  -5.5 z -11.3 head   +1 bank  +3 mind over 0.0 | 1 lap   x  +5.7 z  -3.8 head -135 bank +18 mind over 0.0
+113 s | 0 lap   x  -5.3 z -12.1 head   +6 bank +10 mind over 0.0 | 1 lap   x  +5.0 z  -3.6 head -129 bank +21 mind over 0.0
+114 s | 0 lap   x  -5.1 z -12.8 head   +9 bank +12 mind over 0.0 | 1 lap   x  +4.2 z  -3.5 head -122 bank +20 mind over 0.0
+115 s | 0 lap   x  -4.7 z -13.5 head  +12 bank +16 mind over 0.0 | 1 lap   x  +3.5 z  -3.4 head -116 bank +18 mind over 0.0
+116 s | 0 lap   x  -4.4 z -14.3 head  +16 bank +19 mind over 0.0 | 1 lap   x  +2.7 z  -3.4 head -110 bank +19 mind over 0.0
+117 s | 0 lap   x  -4.1 z -15.0 head  +17 bank +20 mind over 0.0 | 1 lap   x  +1.9 z  -3.4 head -104 bank +10 mind over 0.0
+118 s | 0 lap   x  -3.7 z -15.7 head  +19 bank +26 mind over 0.0 | 1 lap   x  +1.4 z  -3.4 head -100 bank  +9 mind over 0.0
+119 s | 0 lap   x  -3.3 z -16.4 head  +23 bank +25 mind over 0.0 | 1 lap   x  +0.9 z  -3.5 head  -93 bank  +6 mind over 0.0
+120 s | 0 lap   x  -2.7 z -16.9 head  +27 bank +25 mind over 0.0 | 1 lap   x  +0.3 z  -3.5 head  -89 bank  -3 mind over 0.0
+121 s | 0 lap   x  -2.2 z -17.3 head  +30 bank +25 mind over 0.0 | 1 lap   x  -0.4 z  -3.6 head  -86 bank  -3 mind over 0.0
+122 s | 0 lap   x  -1.7 z -17.7 head  +34 bank +24 mind over 0.0 | 1 lap   x  -1.0 z  -3.7 head  -88 bank  +2 mind over 0.0
+123 s | 0 lap   x  -1.2 z -18.0 head  +39 bank +23 mind over 0.0 | 1 lap   x  -1.6 z  -3.7 head  -91 bank  +8 mind over 0.0
+124 s | 0 lap   x  -0.7 z -18.2 head  +45 bank +22 mind over 0.0 | 1 lap   x  -2.3 z  -3.8 head  -90 bank +17 mind over 0.0
+125 s | 0 lap   x  -0.1 z -18.4 head  +50 bank +21 mind over 0.0 | 1 lap   x  -3.0 z  -3.9 head  -88 bank +16 mind over 0.0
+126 s | 0 lap   x  +0.5 z -18.6 head  +58 bank +16 mind over 0.0 | 1 lap   x  -3.6 z  -4.0 head  -88 bank +18 mind over 0.0
+127 s | 0 lap   x  +1.1 z -18.6 head  +65 bank +16 mind over 0.0 | 1 lap   x  -4.3 z  -4.2 head  -84 bank +23 mind over 0.0
+128 s | 0 lap   x  +1.7 z -18.7 head  +71 bank +15 mind over 0.0 | 1 lap   x  -4.9 z  -4.5 head  -79 bank +20 mind over 0.0
+129 s | 0 lap   x  +2.4 z -18.5 head  +77 bank +20 mind over 0.0 | 1 lap   x  -5.4 z  -4.8 head  -75 bank +14 mind over 0.0
+130 s | 0 lap   x  +3.1 z -18.3 head  +87 bank +19 mind over 0.0 | 1 lap   x  -5.9 z  -5.3 head  -68 bank +16 mind over 0.0
+131 s | 0 lap   x  +3.8 z -17.7 head +100 bank +24 mind over 0.0 | 1 lap   x  -6.3 z  -5.8 head  -62 bank +17 mind over 0.0
+132 s | 0 lap   x  +4.4 z -16.9 head +112 bank +26 mind over 0.0 | 1 lap   x  -6.7 z  -6.4 head  -53 bank +30 mind over 0.0
+133 s | 0 lap   x  +5.0 z -16.2 head +119 bank +22 mind over 0.0 | 1 lap   x  -7.0 z  -7.2 head  -45 bank +19 mind over 0.0
+134 s | 0 lap   x  +5.5 z -15.5 head +125 bank +25 mind over 0.0 | 1 lap   x  -7.3 z  -7.7 head  -39 bank +18 mind over 0.0
+135 s | 0 lap   x  +6.0 z -14.6 head +132 bank +25 mind over 0.0 | 1 lap   x  -7.5 z  -8.4 head  -34 bank +19 mind over 0.0
+136 s | 0 lap   x  +6.3 z -13.9 head +137 bank +22 mind over 0.0 | 1 lap   x  -7.6 z  -9.1 head  -29 bank +16 mind over 0.0
+137 s | 0 lap   x  +6.8 z -13.2 head +141 bank +23 mind over 0.0 | 1 lap   x  -7.7 z  -9.7 head  -23 bank +10 mind over 0.0
+138 s | 0 lap   x  +7.1 z -12.2 head +146 bank +16 mind over 0.0 | 1 lap   x  -7.7 z -10.3 head  -18 bank  +6 mind over 0.0
+139 s | 0 lap   x  +7.4 z -11.3 head +150 bank +14 mind over 0.0 | 1 lap   x  -7.7 z -11.1 head  -13 bank  +4 mind over 0.0
+140 s | 0 lap   x  +7.7 z -10.5 head +153 bank +22 mind over 0.0 | 1 lap   x  -7.8 z -11.9 head   -8 bank +22 mind over 0.0
+141 s | 0 lap   x  +7.9 z  -9.7 head +158 bank +27 mind over 0.0 | 1 lap   x  -7.7 z -12.7 head   -2 bank +18 mind over 0.0
+142 s | 0 lap   x  +7.9 z  -8.9 head +162 bank +18 mind over 0.0 | 1 lap   x  -7.5 z -13.5 head   +1 bank +19 mind over 0.0
+143 s | 0 lap   x  +7.9 z  -8.3 head +168 bank +19 mind over 0.0 | 1 lap   x  -7.5 z -14.2 head   -1 bank +18 mind over 0.0
+144 s | 0 lap   x  +7.8 z  -7.6 head +175 bank +17 mind over 0.0 | 1 lap   x  -7.4 z -15.0 head   +1 bank +25 mind over 0.0
+145 s | 0 lap   x  +7.6 z  -6.8 head +179 bank +22 mind over 0.0 | 1 lap   x  -7.2 z -15.8 head   +5 bank +24 mind over 0.0
+146 s | 0 lap   x  +7.3 z  -6.0 head -176 bank +21 mind over 0.0 | 1 lap   x  -7.0 z -16.3 head   +8 bank +20 mind over 0.0
+147 s | 0 lap   x  +7.0 z  -5.2 head -169 bank +28 mind over 0.0 | 1 lap   x  -6.6 z -16.8 head  +10 bank +22 mind over 0.0
+148 s | 0 lap   x  +6.5 z  -4.7 head -162 bank +35 mind over 0.0 | 1 lap   x  -6.1 z -17.4 head  +19 bank +23 mind over 0.0
+149 s | 0 lap   x  +5.9 z  -4.2 head -155 bank +33 mind over 0.0 | 1 lap   x  -5.6 z -17.8 head  +27 bank +24 mind over 0.0
+150 s | 0 lap   x  +5.3 z  -3.6 head -149 bank +43 mind over 0.0 | 1 lap   x  -5.1 z -18.1 head  +34 bank +24 mind over 0.0
+151 s | 0 lap   x  +4.7 z  -3.2 head -142 bank +39 mind over 0.0 | 1 lap   x  -4.6 z -18.4 head  +41 bank +24 mind over 0.0
+152 s | 0 lap   x  +3.9 z  -2.9 head -136 bank +37 mind over 0.0 | 1 lap   x  -4.0 z -18.5 head  +48 bank +23 mind over 0.0
+153 s | 0 lap   x  +3.1 z  -2.5 head -130 bank +51 mind over 0.0 | 1 lap   x  -3.5 z -18.6 head  +55 bank +20 mind over 0.0
+154 s | 0 sweep x  +2.3 z  -2.2 head -123 bank +49 mind over 0.0 | 1 lap   x  -3.0 z -18.6 head  +63 bank +13 mind over 0.0
+155 s | 0 sweep x  +1.4 z  -2.0 head -117 bank +39 mind over 0.0 | 1 lap   x  -2.5 z -18.6 head  +70 bank +10 mind over 0.0
+156 s | 0 sweep x  +0.4 z  -1.8 head -111 bank +52 mind over 0.0 | 1 lap   x  -1.9 z -18.6 head  +78 bank  +8 mind over 0.0
+157 s | 0 sweep x  -1.0 z  -1.9 head -105 bank +31 mind over 0.0 | 1 lap   x  -1.5 z -18.5 head  +85 bank  +7 mind over 0.0
+158 s | 0 sweep x  -2.3 z  -1.7 head -101 bank +39 mind over 0.0 | 1 lap   x  -0.8 z -18.3 head  +90 bank  +6 mind over 0.0
+159 s | 0 lap   x  -3.6 z  -1.4 head -105 bank +42 mind over 0.0 | 1 lap   x  -0.2 z -18.2 head  +95 bank  +6 mind over 0.0
+160 s | 0 lap   x  -4.6 z  -1.2 head -104 bank +62 mind over 0.0 | 1 lap   x  +0.5 z -18.0 head  +98 bank  +7 mind over 0.0
+161 s | 0 lap   x  -5.5 z  -1.2 head -100 bank +57 mind over 0.0 | 1 lap   x  +1.2 z -17.7 head +101 bank  +3 mind over 0.0
+162 s | 0 lap   x  -6.5 z  -1.3 head  -97 bank +42 mind over 0.0 | 1 lap   x  +1.9 z -17.4 head +104 bank  -0 mind over 0.0
+163 s | 0 lap   x  -7.3 z  -1.3 head  -92 bank +50 mind over 0.0 | 1 lap   x  +2.5 z -17.0 head +108 bank  +4 mind over 0.0
+164 s | 0 lap   x  -7.8 z  -1.6 head  -83 bank +49 mind over 0.0 | 1 lap   x  +3.2 z -16.5 head +114 bank +13 mind over 0.0

@@ -1,0 +1,12 @@
+.............F....                                                       [100%]
+=================================== FAILURES ===================================
+_________________ test_the_turtle_turns_as_hard_as_it_is_asked _________________
+aquarium/service/tests/test_swim.py:288: in test_the_turtle_turns_as_hard_as_it_is_asked
+    assert rate[int(30 / DT):int(37 / DT)].mean() > 30            # to the right, as asked
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   assert np.float64(29.941638696680215) > 30
+E    +  where np.float64(29.941638696680215) = <built-in method mean of numpy.ndarray object at 0x7f22423484b0>()
+E    +    where <built-in method mean of numpy.ndarray object at 0x7f22423484b0> = array([19.49359373, 19.84833249, 20.3211627 , 20.92329351, 21.61784101,\n       22.3609235 , 23.11286074, 23.85418819, ...074407, 53.61412699, 56.27037624, 58.47684848,\n       60.1538383 , 61.45580545, 62.31784994, 62.64879756, 62.4969799 ]).mean
+=========================== short test summary info ============================
+FAILED aquarium/service/tests/test_swim.py::test_the_turtle_turns_as_hard_as_it_is_asked
+1 failed, 17 passed in 149.63s (0:02:29)

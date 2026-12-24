@@ -1,0 +1,1 @@
+propel=shark,trevally coming=1 trevally.drawn_swing=1.4 trevally.company=0.8 trevally.cohere_m=1.2 trevally.catch_up=0.45 trevally.apart=1.1 trevally.weights.align=3 trevally.weights.round=0.5 trevally.weights.apart=1.4 trevally.weights.together=1.0 trevally.loose_m=1.2 trevally.fear.sandtiger=0.5 trevally.fear.blacktip=0.5 trevally.order=0.3

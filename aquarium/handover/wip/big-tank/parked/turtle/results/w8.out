@@ -1,0 +1,26 @@
+== base {}
+straight .46  0.45 m/s 8.7 beats/min 3.11 L/beat held 42% | nose +1.5 sd 3.7 | bank +0 slide mean +0.00 max 0.00 over .1 0% | turns 0.0 deg/s | air +0.6 N stroke 1.00 height +0.35 look -0.07
+turn .1       0.44 m/s 10.9 beats/min 2.43 L/beat held 26% | nose +0.5 sd 3.6 | bank -9 slide mean -0.05 max 0.06 over .1 0% | turns 5.3 deg/s | air +1.2 N stroke 1.00 height +0.33 look -0.07
+turn .2       0.44 m/s 14.4 beats/min 1.83 L/beat held 0% | nose +4.2 sd 1.8 | bank -35 slide mean -0.05 max 0.07 over .1 0% | turns 8.0 deg/s | air +5.6 N stroke 1.00 height +2.46 look +0.08
+turn .3       0.29 m/s 16.0 beats/min 1.08 L/beat held 0% | nose +5.5 sd 1.0 | bank -36 slide mean -0.02 max 0.04 over .1 0% | turns 11.5 deg/s | air +5.6 N stroke 0.89 height +1.87 look +0.21
+wander        0.44 m/s 9.9 beats/min 2.65 L/beat held 33% | nose +0.5 sd 3.8 | bank -1 slide mean -0.00 max 0.06 over .1 0% | turns 0.3 deg/s | air +0.2 N stroke 1.00 height +0.24 look -0.05
+== calls 0 {31: 0.0}
+straight .46  0.45 m/s 8.7 beats/min 3.11 L/beat held 42% | nose +1.5 sd 3.7 | bank +0 slide mean +0.00 max 0.00 over .1 0% | turns 0.0 deg/s | air +0.6 N stroke 1.00 height +0.35 look -0.07
+turn .1       0.44 m/s 10.9 beats/min 2.43 L/beat held 26% | nose +0.5 sd 3.6 | bank -9 slide mean -0.05 max 0.06 over .1 0% | turns 5.3 deg/s | air +1.2 N stroke 1.00 height +0.33 look -0.07
+turn .2       0.44 m/s 14.4 beats/min 1.83 L/beat held 0% | nose +4.2 sd 1.8 | bank -35 slide mean -0.05 max 0.07 over .1 0% | turns 8.0 deg/s | air +5.6 N stroke 1.00 height +2.46 look +0.08
+turn .3       0.29 m/s 16.0 beats/min 1.08 L/beat held 0% | nose +5.5 sd 1.0 | bank -36 slide mean -0.02 max 0.04 over .1 0% | turns 11.5 deg/s | air +5.6 N stroke 0.89 height +1.87 look +0.21
+wander        0.44 m/s 9.9 beats/min 2.65 L/beat held 33% | nose +0.5 sd 3.8 | bank -1 slide mean -0.00 max 0.06 over .1 0% | turns 0.3 deg/s | air +0.2 N stroke 1.00 height +0.24 look -0.05
+== calls .8 {31: 0.8}
+straight .46  0.45 m/s 8.7 beats/min 3.11 L/beat held 42% | nose +1.5 sd 3.7 | bank +0 slide mean +0.00 max 0.00 over .1 0% | turns 0.0 deg/s | air +0.6 N stroke 1.00 height +0.35 look -0.07
+turn .1       0.44 m/s 10.9 beats/min 2.43 L/beat held 26% | nose +0.5 sd 3.6 | bank -9 slide mean -0.05 max 0.06 over .1 0% | turns 5.3 deg/s | air +1.2 N stroke 1.00 height +0.33 look -0.07
+turn .2       0.44 m/s 14.4 beats/min 1.83 L/beat held 0% | nose +4.2 sd 1.8 | bank -35 slide mean -0.05 max 0.07 over .1 0% | turns 8.0 deg/s | air +5.6 N stroke 1.00 height +2.46 look +0.08
+turn .3       0.29 m/s 16.0 beats/min 1.08 L/beat held 0% | nose +5.5 sd 1.0 | bank -36 slide mean -0.02 max 0.04 over .1 0% | turns 11.5 deg/s | air +5.6 N stroke 0.89 height +1.87 look +0.21
+wander        0.44 m/s 9.9 beats/min 2.65 L/beat held 33% | nose +0.5 sd 3.8 | bank -1 slide mean -0.00 max 0.06 over .1 0% | turns 0.3 deg/s | air +0.2 N stroke 1.00 height +0.24 look -0.05
+== roll 1.6 {26: 1.6}
+straight .46  0.45 m/s 8.7 beats/min 3.11 L/beat held 42% | nose +1.5 sd 3.7 | bank -0 slide mean +0.00 max 0.00 over .1 0% | turns -0.0 deg/s | air +0.6 N stroke 1.00 height +0.35 look -0.07
+turn .1       0.43 m/s 12.2 beats/min 2.10 L/beat held 16% | nose -1.0 sd 3.7 | bank -12 slide mean -0.06 max 0.07 over .1 0% | turns 6.0 deg/s | air +0.4 N stroke 1.00 height +0.13 look -0.05
+turn .2       0.36 m/s 15.0 beats/min 1.45 L/beat held 0% | nose +5.3 sd 0.8 | bank -40 slide mean -0.02 max 0.06 over .1 0% | turns 8.2 deg/s | air +5.6 N stroke 0.98 height +2.09 look +0.11
+turn .3       0.27 m/s 16.7 beats/min 0.96 L/beat held 0% | nose +5.1 sd 0.6 | bank -45 slide mean +0.01 max 0.04 over .1 0% | turns 9.7 deg/s | air +4.4 N stroke 0.87 height +1.11 look +0.32
+wander        0.44 m/s 10.1 beats/min 2.61 L/beat held 32% | nose +0.2 sd 3.8 | bank -1 slide mean -0.00 max 0.06 over .1 0% | turns 0.4 deg/s | air +0.6 N stroke 1.00 height +0.20 look -0.05
+now 9 s: nose -4.9 at 0.9s .. 11.5 at 6.9s | 9-20 s: -6.0..8.5 | speed at 3,6,9,15 s 0.05 0.14 0.13 0.38 | look +0.18 -0.19 -0.23 -0.15 +0.01 -0.29 -0.35 -0.24 -0.01
+done

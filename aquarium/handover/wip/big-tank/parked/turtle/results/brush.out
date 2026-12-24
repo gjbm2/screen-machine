@@ -1,0 +1,73 @@
+seed 1
+    460.7 cruise0 z -3.24 x 6.3 yaw  117 speed 0.48 slide 0.04 w -0.10 want -0.06 veer 0 side 1 bank -1
+    462.0 cruise0 z -2.99 x 6.8 yaw  111 speed 0.44 slide 0.05 w -0.10 want -0.02 veer 1 side 1 bank -2
+    463.2 breathe0 z -2.81 x 7.2 yaw  107 speed 0.38 slide 0.03 w 0.18 want 0.09 veer 1 side 1 bank -3
+    464.5 breathe0 z -2.58 x 7.7 yaw  114 speed 0.42 slide 0.01 w 0.00 want 0.17 veer 1 side 1 bank 7
+    465.7 breathe0 z -2.36 x 8.1 yaw  116 speed 0.39 slide 0.06 w 0.12 want 0.24 veer 1 side 1 bank 16
+    467.0 breathe0 z -1.92 x 8.5 yaw  144 speed 0.46 slide -0.11 w 0.27 want 0.31 veer 1 side 1 bank 25
+    468.2 breathe0 z -1.49 x 8.7 yaw  160 speed 0.42 slide -0.01 w 0.16 want 0.42 veer 1 side 1 bank 29
+    469.5 breathe0 z -0.90 x 8.7 yaw -160 speed 0.44 slide -0.16 w 0.43 want 0.48 veer 1 side 1 bank 27
+    470.7 breathe0 z -0.70 x 8.5 yaw -152 speed 0.29 slide 0.26 w -0.24 want 0.49 veer 1 side -1 bank 25
+seed 1
+   1078.7 glass0 z -1.18 x -2.0 yaw  -74 speed 0.31 slide 0.04 w -0.81 want -0.30 veer 0 side -1 bank 4
+   1079.9 glass0 z -1.15 x -2.3 yaw -115 speed 0.26 slide 0.08 w -0.27 want 0.16 veer 1 side -1 bank -11
+   1081.2 glass0 z -1.05 x -2.6 yaw -127 speed 0.23 slide -0.01 w 1.05 want 0.34 veer 1 side -1 bank -6
+   1082.4 glass0 z -1.00 x -2.9 yaw  -84 speed 0.21 slide -0.02 w 0.43 want 0.27 veer 1 side -1 bank 20
+   1083.7 glass0 z -1.07 x -3.2 yaw  -55 speed 0.19 slide -0.04 w -0.15 want -0.23 veer 0 side -1 bank 18
+   1084.9 glass0 z -1.23 x -3.5 yaw  -61 speed 0.23 slide -0.03 w -0.22 want -0.29 veer 0 side -1 bank -9
+   1086.2 glass0 z -1.29 x -3.7 yaw  -80 speed 0.21 slide -0.03 w -0.36 want -0.30 veer 0 side -1 bank -13
+   1087.4 glass0 z -1.15 x -4.1 yaw -120 speed 0.27 slide 0.07 w -0.43 want 0.15 veer 1 side -1 bank -18
+   1088.6 glass0 z -0.99 x -4.4 yaw -142 speed 0.24 slide 0.25 w 0.20 want 0.38 veer 1 side -1 bank -16
+seed 1 done; seconds from the air down: [9.8, 8.3, 8.6, 10.1, 8.7, 9.5]
+seed 2 done; seconds from the air down: [9.1, 9.4, 9.0, 10.9, 9.5]
+seed 3
+      0.0 cruise0 z -2.44 x 8.1 yaw  167 speed 0.00 slide -0.00 w -0.00 want 0.01 veer 1 side 1 bank -0
+      1.2 cruise0 z -2.11 x 8.2 yaw  168 speed 0.15 slide -0.01 w 0.14 want 0.26 veer 1 side 1 bank -3
+      2.5 cruise0 z -1.69 x 8.3 yaw  180 speed 0.26 slide -0.06 w 0.24 want 0.36 veer 1 side 1 bank 4
+      3.8 cruise0 z -1.31 x 8.2 yaw -160 speed 0.28 slide -0.09 w 0.50 want 0.43 veer 1 side 1 bank 7
+      5.0 cruise0 z -0.89 x 8.0 yaw -137 speed 0.34 slide -0.14 w 0.51 want 0.48 veer 1 side -1 bank 1
+      5.7 cruise0 z -0.73 x 7.9 yaw -120 speed 0.33 slide 0.31 w 0.34 want 0.48 veer 1 side -1 bank 4
+seed 3
+    150.1 glass0 z -3.21 x -2.7 yaw  130 speed 0.25 slide 0.04 w -0.04 want 0.18 veer 0 side 1 bank -13
+    151.3 glass0 z -2.94 x -2.4 yaw  126 speed 0.29 slide 0.04 w 0.01 want 0.29 veer 0 side 1 bank 4
+    152.6 glass0 z -2.70 x -2.2 yaw  126 speed 0.28 slide 0.05 w 0.05 want 0.30 veer 0 side 1 bank 12
+    153.8 glass0 z -2.44 x -2.0 yaw  132 speed 0.28 slide 0.01 w 0.74 want 0.14 veer 0 side 1 bank 15
+    155.1 glass0 z -2.05 x -1.8 yaw  165 speed 0.31 slide -0.08 w 0.30 want -0.23 veer -1 side 1 bank 9
+    156.3 glass0 z -1.73 x -1.7 yaw -176 speed 0.27 slide -0.08 w 0.12 want -0.32 veer -1 side 1 bank 10
+    157.6 glass0 z -1.35 x -1.6 yaw  168 speed 0.30 slide 0.01 w -0.46 want -0.36 veer -1 side 1 bank -14
+    158.8 glass0 z -1.08 x -1.5 yaw  142 speed 0.26 slide -0.04 w -0.16 want -0.39 veer -1 side 1 bank -28
+    160.0 glass0 z -0.95 x -1.3 yaw  129 speed 0.22 slide -0.25 w -0.67 want -0.40 veer -1 side 1 bank -20
+seed 3 done; seconds from the air down: [8.9, 9.1, 10.5, 8.7, 10.8, 8.2]
+seed 4
+    116.8 breathe2 z -3.34 x 8.6 yaw  146 speed 0.35 slide 0.07 w -0.14 want 0.10 veer 1 side 1 bank -10
+    118.0 breathe2 z -3.03 x 8.7 yaw  137 speed 0.30 slide 0.08 w -0.07 want 0.27 veer 1 side 1 bank 1
+    119.2 breathe2 z -2.77 x 8.8 yaw  133 speed 0.26 slide 0.08 w 0.00 want 0.34 veer 1 side 1 bank 6
+    120.5 breathe2 z -2.52 x 9.0 yaw  134 speed 0.25 slide 0.08 w 0.07 want 0.38 veer 1 side 1 bank 12
+    121.8 breathe2 z -2.26 x 9.1 yaw  141 speed 0.26 slide -0.01 w 0.24 want 0.42 veer 1 side 1 bank -4
+    123.0 breathe2 z -1.88 x 9.3 yaw  179 speed 0.28 slide -0.13 w 0.54 want 0.45 veer 1 side 1 bank -0
+    124.2 breathe2 z -1.58 x 9.3 yaw -148 speed 0.23 slide -0.12 w 0.07 want 0.38 veer 1 side -1 bank 4
+    125.5 cruise0 z -1.15 x 9.0 yaw -138 speed 0.31 slide 0.00 w 0.12 want 0.46 veer 1 side -1 bank 15
+    126.7 cruise0 z -0.91 x 8.8 yaw -121 speed 0.25 slide 0.33 w 0.44 want 0.48 veer 1 side -1 bank 4
+seed 4
+    455.8 glass0 z -2.40 x 4.8 yaw -110 speed 0.34 slide -0.11 w 0.18 want -0.15 veer 0 side -1 bank 13
+    457.0 glass0 z -2.12 x 4.4 yaw -121 speed 0.39 slide 0.07 w -0.60 want -0.13 veer 0 side -1 bank -3
+    458.3 glass0 z -1.83 x 4.1 yaw -153 speed 0.32 slide 0.05 w -0.16 want 0.24 veer 1 side -1 bank -14
+    459.5 glass0 z -1.51 x 3.8 yaw -125 speed 0.32 slide -0.10 w 0.65 want 0.28 veer 1 side -1 bank 9
+    460.8 glass0 z -1.36 x 3.5 yaw  -88 speed 0.23 slide -0.11 w 0.17 want 0.06 veer 0 side -1 bank 12
+    462.0 glass0 z -1.33 x 3.0 yaw  -81 speed 0.32 slide -0.09 w -0.03 want -0.19 veer 0 side -1 bank -4
+    463.3 glass0 z -1.30 x 2.6 yaw  -89 speed 0.32 slide -0.04 w -0.10 want -0.13 veer 0 side -1 bank -9
+    464.5 cruise0 z -1.12 x 2.0 yaw -117 speed 0.39 slide 0.11 w -0.32 want 0.26 veer 1 side -1 bank -4
+    465.8 cruise0 z -0.93 x 1.6 yaw -134 speed 0.35 slide 0.26 w 0.12 want 0.47 veer 1 side -1 bank -9
+seed 4 done; seconds from the air down: [9.0, 9.0, 9.3, 9.3, 9.8, 10.6]
+seed 5 done; seconds from the air down: [9.0, 10.8, 8.4, 10.3, 9.9]
+seed 6
+    492.5 cruise0 z -2.82 x 6.8 yaw  115 speed 0.34 slide -0.05 w 0.03 want 0.02 veer 1 side 1 bank -3
+    493.8 cruise0 z -2.72 x 7.1 yaw  117 speed 0.29 slide -0.03 w -0.03 want 0.05 veer 1 side 1 bank -1
+    495.0 cruise0 z -2.53 x 7.6 yaw  114 speed 0.35 slide -0.01 w -0.00 want 0.15 veer 1 side 1 bank 3
+    496.3 cruise0 z -2.37 x 8.0 yaw  113 speed 0.35 slide 0.00 w 0.09 want 0.23 veer 1 side 1 bank 14
+    497.5 cruise0 z -2.13 x 8.4 yaw  121 speed 0.38 slide -0.04 w 0.68 want 0.30 veer 1 side 1 bank 17
+    498.8 breathe0 z -1.74 x 8.8 yaw  152 speed 0.39 slide -0.11 w 0.15 want 0.36 veer 1 side 1 bank 17
+    500.0 breathe0 z -1.40 x 9.0 yaw  164 speed 0.34 slide -0.01 w 0.55 want 0.43 veer 1 side 1 bank 23
+    501.3 breathe0 z -0.91 x 8.9 yaw -154 speed 0.36 slide -0.12 w 0.35 want 0.48 veer 1 side -1 bank 27
+    502.5 breathe0 z -0.66 x 8.7 yaw -128 speed 0.29 slide 0.26 w 0.16 want 0.49 veer 1 side -1 bank 39
+seed 6 done; seconds from the air down: [8.2, 10.6, 10.0, 8.1, 9.6]

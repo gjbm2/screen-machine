@@ -1,0 +1,2 @@
+run 0 shark        world p50 15.90 p99 32.83 | both mantas p50 0.66 p99 13.43 ms
+run 0 shark,manta  world p50 16.03 p99 41.28 | both mantas p50 1.68 p99 14.76 ms

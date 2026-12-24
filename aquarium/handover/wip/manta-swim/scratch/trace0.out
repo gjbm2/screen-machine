@@ -1,0 +1,36 @@
+   event manta_sweep taken
+ 22.0 sweep 0 at  +2.8 +0.23 -12.9 | head  +44 speed 0.84 pitch  -22 bank  +25 | asks turn -18.9 climb  +17 bank   +0       | give 0.00 sweep +0.29 twist +0.00 pull +0.45 beat 0.27 Hz | wall     0 N
+   event manta_sweep taken
+ 24.0 sweep 0 at  +4.1 +0.29 -12.7 | head  +71 speed 0.77 pitch  -17 bank  +30 | asks turn +18.9 climb  +17 bank   +0       | give 0.00 sweep +0.30 twist +0.00 pull +0.45 beat 0.29 Hz | wall     0 N
+ 26.0 sweep 0 at  +5.2 +0.43 -12.0 | head  +96 speed 0.73 pitch   -7 bank  +34 | asks turn +18.9 climb  +17 bank   +0       | give 0.00 sweep +0.22 twist +0.00 pull +0.45 beat 0.32 Hz | wall     0 N
+ 28.0 sweep 0 at  +5.8 +0.84 -10.9 | head +127 speed 0.67 pitch   +0 bank  +28 | asks turn +18.9 climb  +17 bank   +0       | give 0.00 sweep +0.30 twist +0.00 pull +0.45 beat 0.34 Hz | wall     0 N
+ 30.0 sweep 0 at  +5.6 +1.29  -9.7 | head +161 speed 0.67 pitch   +7 bank  +34 | asks turn +18.9 climb   +9 bank   +0       | give 0.00 sweep +0.30 twist +0.00 pull +0.41 beat 0.37 Hz | wall     0 N
+ 32.0 sweep 0 at  +4.8 +1.65  -8.8 | head -163 speed 0.67 pitch  +11 bank  +43 | asks turn +18.9 climb   +1 bank   +0       | give 0.00 sweep +0.16 twist +0.00 pull +0.20 beat 0.37 Hz | wall     0 N
+ 34.0 sweep 0 at  +3.0 +1.69  -8.6 | head -129 speed 0.77 pitch   +2 bank  +39 | asks turn  -7.6 climb   +1 bank   +0       | give 0.00 sweep -0.19 twist +0.00 pull -0.31 beat 0.36 Hz | wall     0 N
+ 36.0 sweep 0 at  +1.4 +1.60  -8.3 | head -116 speed 0.82 pitch   -2 bank  +34 | asks turn -18.9 climb   +4 bank   +0       | give 0.00 sweep -0.16 twist +0.00 pull -0.33 beat 0.35 Hz | wall     0 N
+ 38.0 sweep 0 at  -0.7 +1.72  -7.4 | head -129 speed 0.92 pitch   +5 bank  -10 | asks turn  -7.8 climb   +7 bank   +0       | give 0.00 sweep -0.19 twist +0.00 pull +0.14 beat 0.31 Hz | wall     0 N
+ 40.0 sweep 0 at  -2.4 +2.37  -6.3 | head -136 speed 0.94 pitch   +8 bank   -3 | asks turn  +0.6 climb   -2 bank   +0       | give 0.00 sweep -0.01 twist +0.00 pull -0.45 beat 0.26 Hz | wall     0 N
+ 42.0 sweep 0 at  -3.4 +2.70  -5.7 | head -136 speed 0.79 pitch   +9 bank  -10 | asks turn  +0.5 climb  -10 bank   +0       | give 0.00 sweep -0.02 twist +0.00 pull -0.45 beat 0.28 Hz | wall     0 N
+ 44.0 lap   1 at  -4.2 +2.61  -5.1 | head -134 speed 0.67 pitch   +1 bank   -9 | asks turn +18.9 climb  -17 bank   +0 glide | give 0.00 sweep +0.30 twist +0.00 pull -0.45 beat 0.32 Hz | wall    18 N
+ 46.0 lap   1 at  -5.1 +2.55  -4.7 | head -128 speed 0.58 pitch   -5 bank   -4 | asks turn +18.9 climb  -17 bank   +0       | give 0.00 sweep +0.30 twist +0.00 pull -0.45 beat 0.35 Hz | wall     0 N
+ 48.0 lap   1 at  -6.4 +2.06  -4.2 | head -112 speed 0.65 pitch  -13 bank  +13 | asks turn +18.9 climb  -17 bank   +0       | give 0.00 sweep +0.30 twist +0.00 pull +0.01 beat 0.36 Hz | wall    57 N
+ 50.0 lap   1 at  -8.4 +1.36  -4.1 | head  -95 speed 0.85 pitch  -19 bank   +3 | asks turn +18.9 climb  -17 bank   +0 glide | give 0.00 sweep +0.30 twist +0.00 pull -0.00 beat 0.34 Hz | wall     0 N
+ 52.0 lap   1 at -10.3 +0.94  -4.3 | head  -80 speed 0.87 pitch  -18 bank  +14 | asks turn +18.9 climb  -11 bank   +0       | give 0.00 sweep +0.30 twist +0.00 pull +0.45 beat 0.31 Hz | wall     0 N
+ 54.0 lap   1 at -11.9 +1.05  -4.8 | head  -71 speed 0.86 pitch  -10 bank  +11 | asks turn +18.9 climb  -15 bank   +0       | give 0.00 sweep +0.30 twist +0.00 pull -0.08 beat 0.30 Hz | wall     0 N
+ 56.0 lap   1 at -13.2 +1.14  -5.7 | head  -61 speed 0.85 pitch   -6 bank  +13 | asks turn +18.9 climb  -16 bank   +0       | give 0.00 sweep +0.22 twist +0.00 pull -0.32 beat 0.30 Hz | wall     0 N
+ 58.0 lap   1 at -14.0 +0.74  -7.4 | head  -35 speed 0.84 pitch  -15 bank  +21 | asks turn +18.9 climb   -6 bank   +0 glide | give 0.00 sweep +0.30 twist +0.00 pull +0.45 beat 0.29 Hz | wall     0 N
+ 60.0 lap   1 at -13.9 +0.76  -8.8 | head   -8 speed 0.74 pitch  -13 bank  +27 | asks turn +18.9 climb   -9 bank   +0       | give 0.00 sweep +0.30 twist +0.00 pull +0.45 beat 0.31 Hz | wall     0 N
+ 62.0 lap   1 at -13.2 +1.21 -10.0 | head  +13 speed 0.73 pitch   -1 bank  +27 | asks turn +18.9 climb  -17 bank   +0       | give 0.00 sweep +0.30 twist +0.00 pull -0.18 beat 0.33 Hz | wall     0 N
+ 64.0 bank  0 at -12.1 +1.37 -10.6 | head  +30 speed 0.68 pitch   +3 bank  +32 | asks turn +18.9 climb   -9 bank   +0       | give 0.00 sweep +0.21 twist +0.00 pull -0.39 beat 0.36 Hz | wall     0 N
+ 66.0 bank  0 at -10.1 +0.79 -11.2 | head  +54 speed 0.88 pitch   -9 bank  +37 | asks turn +18.9 climb   -7 bank   +0       | give 0.00 sweep +0.27 twist +0.00 pull +0.44 beat 0.33 Hz | wall     0 N
+ 68.0 bank  0 at  -8.5 +0.64 -11.1 | head  +77 speed 0.85 pitch  -11 bank  +32 | asks turn +18.9 climb   -7 bank   +0       | give 0.00 sweep +0.30 twist +0.00 pull +0.45 beat 0.30 Hz | wall     0 N
+ 70.0 bank  0 at  -7.0 +0.80 -10.1 | head +105 speed 0.83 pitch  -13 bank  +32 | asks turn +18.9 climb  -13 bank   +0       | give 0.00 sweep +0.30 twist +0.00 pull +0.40 beat 0.29 Hz | wall     0 N
+ 72.0 bank  0 at  -6.2 +0.72  -9.0 | head +126 speed 0.75 pitch  -13 bank  +27 | asks turn -14.5 climb  -17 bank   +0       | give 0.00 sweep -0.30 twist +0.00 pull -0.45 beat 0.31 Hz | wall     0 N
+ 74.0 bank  1 at  -5.5 +0.80  -8.0 | head +138 speed 0.67 pitch   -7 bank  +22 | asks turn +18.9 climb   -6 bank   +0       | give 0.00 sweep +0.30 twist +0.00 pull +0.33 beat 0.34 Hz | wall     0 N
+ 76.0 bank  1 at  -5.3 +1.01  -6.4 | head +160 speed 0.76 pitch   -3 bank  +28 | asks turn  +0.4 climb   -8 bank   +0       | give 0.00 sweep +0.03 twist +0.00 pull -0.31 beat 0.36 Hz | wall     0 N
+ 78.0 bank  1 at  -6.4 +0.07  -4.3 | head -172 speed 0.96 pitch  -20 bank  +33 | asks turn -18.9 climb   -1 bank   +0       | give 0.00 sweep -0.30 twist +0.00 pull +0.19 beat 0.30 Hz | wall     0 N
+ 80.0 bank  2 at  -8.1 -0.62  -3.6 | head -150 speed 0.96 pitch  -21 bank  +31 | asks turn +18.9 climb  +10 bank   +0       | give 0.00 sweep +0.30 twist +0.00 pull +0.45 beat 0.23 Hz | wall     0 N
+ 82.0 lap   2 at  -9.7 -1.00  -3.7 | head -128 speed 0.92 pitch  -21 bank  +23 | asks turn +18.9 climb  +18 bank   +0       | give 0.00 sweep +0.27 twist +0.00 pull +0.45 beat 0.23 Hz | wall   159 N
+ 84.0 lap   2 at -11.1 -0.96  -4.1 | head -102 speed 0.81 pitch  -23 bank  +17 | asks turn +18.9 climb  +17 bank   +0       | give 0.00 sweep +0.30 twist +0.00 pull +0.45 beat 0.24 Hz | wall    60 N
+ 86.0 lap   2 at -12.2 -1.05  -4.7 | head  -76 speed 0.71 pitch  -19 bank  +10 | asks turn +18.9 climb  +17 bank   +0       | give 0.00 sweep +0.30 twist +0.00 pull +0.45 beat 0.28 Hz | wall     0 N
+ 88.0 lap   2 at -12.8 -0.53  -5.8 | head  -45 speed 0.63 pitch   -7 bank  +13 | asks turn +18.9 climb  +17 bank   +0       | give 0.00 sweep +0.30 twist +0.00 pull +0.45 beat 0.32 Hz | wall     0 N

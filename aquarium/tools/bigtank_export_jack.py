@@ -189,9 +189,10 @@ def spec():
              "b": [*ur.placed(B.turn(np.pi / 2 + .08, .04, 0) * k.metres, through(.12, .24, -1.30)), *floats(.55, .1)],
              "c": [*ur.placed(B.turn(np.pi / 2 - .06, -.03, 0) * k.metres, through(.02, -.10, -1.10)), *floats(.85, -.1)],
              "d": [*ur.placed(B.turn(np.pi / 2 + .03, 0, 0) * k.metres, through(-.30, -.22, -1.55)), *floats(.40, 0, .7)],
-             # at the glass, as near as the school comes (a quarter of a metre behind it, 1.75 m from the eye): one level, one turned and rolled away
-             "near": [*ur.placed(B.turn(np.pi / 2 + .06, .02, .04) * k.metres, through(-.04, .16, -.25)), *floats(.20, 0, .6)],
-             "near2": [*ur.placed(B.turn(np.pi / 2 - .30, -.03, -.10) * k.metres, through(.02, -.15, -.25)), *floats(.70, .15, .6)],
+             # at the glass, as near as the school comes (a quarter of a metre behind it, 1.75 m from the eye): one level, one turned and rolled away;
+             # side by side: one above the other, the upper one's shadow lay on the lower one's back and read as a dark patch in its skin
+             "near": [*ur.placed(B.turn(np.pi / 2 + .06, .02, .04) * k.metres, through(-.23, .16, -.25)), *floats(.20, 0, .6)],
+             "near2": [*ur.placed(B.turn(np.pi / 2 - .30, -.03, -.10) * k.metres, through(.23, -.15, -.25)), *floats(.70, .15, .6)],
              "hard": [*ur.placed(B.turn(np.pi / 2 - .35, .45, -.25) * k.metres, through(.30, .05, -.70)), *floats(.25, BEND)],     # the hardest bend, seen a little from above
              "turn": [*ur.placed(B.turn(np.pi / 2 + .75, 0, .25) * k.metres, through(.32, -.20, -.85)), *floats(.60, .9)]}
     # a school of forty at mixed headings and rolls, 3 to 6 m behind the glass: the still that measures how far the flanks differ (s00 .. s39)

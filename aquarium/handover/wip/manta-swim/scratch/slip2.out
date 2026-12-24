@@ -1,0 +1,17 @@
+setting | for turns asked of [ 6. 11. 19.] deg/s: got, bank, slip over .10 % (most), speed, nose, height gained in 20 s
+k_slip 1.2 slip_bank 0 turn_bank 0.68 round 1 k_yaw 0.46 pull_most 0.45|  4.2 b 12 s 10% (0.23) u0.78 n +0 h+0.2 |  8.3 b 24 s  2% (0.14) u0.78 n +1 h+0.6 | 12.3 b 39 s 53% (0.25) u0.78 n +3 h+1.2
+k_slip 2 slip_bank 0 turn_bank 0.68 round 1 k_yaw 0.46 pull_most 0.45|  4.1 b 12 s 10% (0.21) u0.78 n +0 h+0.2 |  8.1 b 24 s  2% (0.14) u0.78 n +1 h+0.6 |  9.5 b 38 s 73% (0.38) u0.79 n +4 h+0.1
+k_slip 3.5 slip_bank 0 turn_bank 0.68 round 1 k_yaw 0.46 pull_most 0.45|  3.9 b 12 s 16% (0.21) u0.79 n +0 h+0.2 |  8.1 b 24 s  2% (0.14) u0.78 n +1 h+0.5 |  7.2 b 38 s 84% (0.46) u0.82 n +7 h-0.4
+k_slip 2 slip_bank 0 turn_bank 0.68 round 1 k_yaw 1 pull_most 0.45|  4.0 b 12 s 12% (0.21) u0.78 n +0 h+0.3 |  8.1 b 24 s  2% (0.14) u0.78 n +1 h+0.6 |  8.9 b 38 s 73% (0.40) u0.80 n +5 h-0.0
+k_slip 3.5 slip_bank 0 turn_bank 0.68 round 1 k_yaw 1 pull_most 0.45|  3.4 b 12 s 30% (0.28) u0.79 n +0 h+0.2 |  8.0 b 24 s  2% (0.14) u0.78 n +1 h+0.5 |  7.1 b 38 s 87% (0.47) u0.82 n +7 h-0.4
+k_slip 1.2 slip_bank 0.6 turn_bank 0.68 round 1 k_yaw 0.46 pull_most 0.45|  3.5 b 12 s  9% (0.20) u0.78 n +0 h+0.4 |  8.2 b 25 s 12% (0.19) u0.78 n +1 h+0.5 | 25.2 b 35 s 95% (0.49) u0.70 n-36 h-4.2
+k_slip 1.2 slip_bank 1.2 turn_bank 0.68 round 1 k_yaw 0.46 pull_most 0.45|  3.4 b 13 s 11% (0.17) u0.78 n +0 h+0.5 |  7.9 b 26 s 19% (0.25) u0.77 n +2 h+0.7 | 24.9 b 34 s 94% (0.49) u0.70 n-39 h-5.1
+k_slip 2 slip_bank 0.6 turn_bank 0.68 round 1 k_yaw 0.46 pull_most 0.45|  3.5 b 12 s 18% (0.19) u0.78 n +0 h+0.5 |  8.0 b 24 s 12% (0.19) u0.78 n +1 h+0.5 | 14.3 b 40 s 35% (0.23) u0.79 n +2 h+0.7
+k_slip 2 slip_bank 1.2 turn_bank 0.68 round 1 k_yaw 0.46 pull_most 0.45|  3.6 b 12 s 48% (0.24) u0.79 n +1 h+0.8 |  7.3 b 25 s 28% (0.25) u0.78 n +2 h+0.8 | 24.9 b 35 s 91% (0.49) u0.70 n-39 h-4.9
+k_slip 2 slip_bank 0 turn_bank 0.68 round 1.6 k_yaw 0.46 pull_most 0.45|  4.1 b 12 s  9% (0.21) u0.78 n +0 h+0.3 |  8.0 b 24 s  8% (0.17) u0.78 n +1 h+0.7 | 10.0 b 39 s 58% (0.39) u0.80 n +5 h+0.9
+k_slip 2 slip_bank 0 turn_bank 0.68 round 2.2 k_yaw 0.46 pull_most 0.45|  4.1 b 12 s  8% (0.20) u0.78 n +0 h+0.3 |  7.8 b 24 s 18% (0.27) u0.79 n +1 h+0.5 |  9.8 b 39 s 57% (0.42) u0.80 n +6 h+1.1
+k_slip 2 slip_bank 0.6 turn_bank 0.68 round 1.6 k_yaw 0.46 pull_most 0.45|  3.5 b 12 s 19% (0.19) u0.78 n +0 h+0.5 |  8.0 b 25 s  8% (0.16) u0.78 n +1 h+0.6 | 14.6 b 41 s 38% (0.28) u0.79 n +3 h+1.1
+k_slip 2 slip_bank 0 turn_bank 0.68 round 1.6 k_yaw 0.46 pull_most 0.6|  4.1 b 12 s  9% (0.21) u0.78 n +0 h+0.3 |  8.0 b 24 s  8% (0.17) u0.78 n +1 h+0.7 |  9.0 b 39 s 66% (0.42) u0.80 n +6 h+0.8
+k_slip 2 slip_bank 0 turn_bank 0.8 round 1 k_yaw 0.46 pull_most 0.45|  4.9 b 14 s 20% (0.25) u0.78 n +0 h+0.1 |  8.4 b 28 s 22% (0.19) u0.78 n +0 h+0.2 | 23.9 b 36 s 94% (0.44) u0.70 n-29 h-3.0
+k_slip 2 slip_bank 0 turn_bank 0.8 round 1.6 k_yaw 0.46 pull_most 0.45|  4.8 b 14 s 18% (0.24) u0.78 n +0 h+0.1 |  7.9 b 28 s 35% (0.30) u0.79 n +0 h-0.1 | 23.6 b 37 s 93% (0.43) u0.71 n-28 h-2.8
+k_slip 2 slip_bank 0.6 turn_bank 0.8 round 1.6 k_yaw 0.46 pull_most 0.45|  4.1 b 14 s 11% (0.22) u0.78 n +0 h+0.3 |  8.9 b 28 s  2% (0.14) u0.78 n +1 h+0.4 | 25.4 b 34 s 96% (0.49) u0.70 n-40 h-5.2

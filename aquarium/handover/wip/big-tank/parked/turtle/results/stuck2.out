@@ -1,0 +1,16 @@
+seed 4
+   518.4 s left ('glass', 0) after 76 s
+  1088.2 s left ('glass', 0) after 74 s
+seed 1
+    77.9 s left ('glass', 0) after 76 s
+  1086.9 s left ('glass', 0) after 97 s
+seed 2
+seed 3
+   166.4 s left ('glass', 0) after 74 s
+   976.4 s breathe 2 for 16 s, slow 15 s, air 0.96 tired 0.27, at (5.6 2.91 -1.7) yaw -24 pitch -2 bank -2 speed 0.12 w 0.01 | wants turn 0.01 climb -0.24 speed 0.44 room 0.58 lift 0.0 | veer 0 effort [0.39 0.42] held 0.00 lungs 0.01 beat True sink 0.010 nose 2.80
+  1083.6 s left ('glass', 0) after 70 s
+seed 5
+  1127.6 s left ('glass', 0) after 75 s
+seed 6
+   633.5 s left ('glass', 0) after 74 s
+  1018.2 s breathe 2 for 14 s, slow 15 s, air 0.96 tired 0.29, at (8.8 2.89 -11.5) yaw 179 pitch 1 bank -3 speed 0.11 w -0.13 | wants turn -0.18 climb -0.24 speed 0.35 room 0.62 lift 0.0 | veer 0 effort [0.36 0.45] held 0.00 lungs 0.08 beat True sink -0.016 nose 2.83

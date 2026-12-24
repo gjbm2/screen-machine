@@ -1,0 +1,135 @@
+  0 lap   at  -0.1 +0.35  -5.0 head  -93 u 0.84 pitch  -0 bank   -5 w -0.00 slip +0.10 | mind -0.01 ahead -0.08 +0.00 near 1.1 walled 0.0 | asks turn -0.16 climb +0.03 roll +0.00 room 1.00 off 0 press 0
+  1 lap   at  -1.1 +0.12  -4.9 head  -95 u 0.93 pitch  -3 bank  -12 w -0.03 slip +0.08 | mind +0.18 ahead -0.19 +0.04 near 0.5 walled 0.0 | asks turn -0.08 climb +0.23 roll +0.00 room 1.00 off 0 press 0
+  2 lap   at  -2.3 +0.10  -4.5 head  -98 u 1.08 pitch  -2 bank   -9 w -0.05 slip +0.02 | mind +0.21 ahead -0.19 -0.22 near 0.5 walled 1.0 | asks turn +0.28 climb -0.00 roll +0.00 room 1.00 off 0 press 0
+  3 lap   at  -3.4 +0.30  -4.2 head -103 u 1.15 pitch  +0 bank  +12 w -0.08 slip +0.30 | mind +0.22 ahead -0.07 -0.36 near 0.8 walled 1.0 | asks turn +0.28 climb -0.23 roll +0.00 room 1.00 off 0 press 0
+  4 lap   at  -4.5 +0.21  -3.7 head -106 u 1.12 pitch  -0 bank  +26 w -0.05 slip +0.05 | mind +0.22 ahead -0.07 -0.21 near 0.4 walled 1.0 | asks turn +0.28 climb +0.00 roll +0.00 room 1.00 off 0 press 0
+  5 lap   at  -5.5 +0.18  -3.7 head -103 u 1.08 pitch  -1 bank  +39 w +0.03 slip -0.09 | mind +0.22 ahead +0.13 -0.23 near 0.6 walled 1.0 | asks turn +0.28 climb -0.00 roll +0.00 room 1.00 off 0 press 0
+  6 lap   at  -6.4 +0.13  -3.7 head  -98 u 0.99 pitch  -2 bank  +50 w +0.08 slip -0.05 | mind +0.22 ahead +0.13 -0.07 near 0.4 walled 1.0 | asks turn +0.28 climb +0.23 roll +0.00 room 1.00 off 0 press 0
+  7 lap   at  -7.2 -0.01  -3.9 head  -93 u 0.90 pitch  -1 bank  +40 w +0.08 slip +0.20 | mind +0.22 ahead +0.13 +0.15 near 0.7 walled 1.0 | asks turn +0.28 climb +0.45 roll +0.00 room 1.00 off 0 press 0
+  8 lap   at  -7.7 +0.02  -4.3 head  -87 u 0.73 pitch  +3 bank  +37 w +0.06 slip +0.20 | mind +0.22 ahead +0.13 +0.15 near 0.8 walled 1.0 | asks turn +0.28 climb +0.45 roll +0.00 room 1.00 off 0 press 0
+  9 lap   at  -8.0 +0.06  -4.7 head  -82 u 0.61 pitch  +8 bank  +34 w +0.04 slip +0.24 | mind +0.22 ahead +0.13 +0.15 near 0.7 walled 1.0 | asks turn +0.28 climb +0.45 roll +0.00 room 1.00 off 0 press 0
+ 10 lap   at  -8.4 +0.19  -5.0 head  -77 u 0.56 pitch +13 bank  +25 w +0.03 slip +0.11 | mind +0.22 ahead +0.05 +0.21 near 1.0 walled 1.0 | asks turn +0.28 climb +0.45 roll +0.00 room 1.00 off 0 press 0
+ 11 lap   at  -8.6 +0.38  -5.4 head  -70 u 0.50 pitch +19 bank  +42 w +0.05 slip +0.15 | mind +0.22 ahead +0.05 +0.29 near 1.0 walled 1.0 | asks turn +0.28 climb +0.45 roll +0.00 room 1.00 off 0 press 0
+ 12 lap   at  -8.6 +0.57  -5.8 head  -60 u 0.47 pitch +25 bank  +51 w +0.09 slip +0.17 | mind +0.22 ahead +0.13 +0.16 near 1.0 walled 1.0 | asks turn +0.28 climb +0.22 roll +0.00 room 1.00 off 0 press 0
+ 13 lap   at  -8.6 +0.66  -6.3 head  -51 u 0.43 pitch +28 bank  +38 w +0.09 slip +0.22 | mind +0.22 ahead +0.13 +0.01 near 1.0 walled 1.0 | asks turn +0.28 climb -0.00 roll +0.00 room 1.00 off 0 press 0
+ 14 lap   at  -8.6 +0.72  -6.7 head  -40 u 0.42 pitch +29 bank  +27 w +0.11 slip +0.18 | mind +0.22 ahead +0.13 +0.01 near 1.1 walled 0.5 | asks turn +0.28 climb -0.00 roll +0.00 room 1.00 off 0 press 0
+ 15 lap   at  -8.4 +0.85  -7.2 head  -26 u 0.49 pitch +28 bank  +30 w +0.18 slip +0.06 | mind +0.16 ahead +0.00 +0.00 near 1.3 walled 0.0 | asks turn +0.10 climb -0.07 roll +0.00 room 1.00 off 0 press 0
+ 16 lap   at  -8.1 +0.89  -7.7 head  -14 u 0.52 pitch +24 bank  +19 w +0.20 slip +0.11 | mind +0.13 ahead +0.00 +0.00 near 1.4 walled 0.0 | asks turn +0.06 climb -0.08 roll +0.00 room 1.00 off 0 press 0
+ 17 lap   at  -7.8 +0.92  -8.0 head   -1 u 0.47 pitch +21 bank  +14 w +0.21 slip +0.18 | mind +0.00 ahead +0.00 +0.00 near 1.3 walled 0.0 | asks turn -0.06 climb -0.08 roll +0.00 room 1.00 off 0 press 0
+ 18 lap   at  -7.3 +0.99  -8.2 head  +13 u 0.49 pitch +19 bank  +22 w +0.25 slip +0.04 | mind -0.07 ahead +0.00 +0.00 near 1.1 walled 0.0 | asks turn -0.14 climb -0.12 roll +0.00 room 1.00 off 0 press 0
+ 19 lap   at  -6.8 +0.95  -8.4 head  +29 u 0.50 pitch +14 bank  +21 w +0.29 slip -0.04 | mind -0.08 ahead +0.00 +0.00 near 1.0 walled 0.0 | asks turn -0.15 climb -0.14 roll +0.00 room 1.00 off 0 press 0
+ 20 lap   at  -6.4 +0.87  -8.5 head  +42 u 0.47 pitch  +7 bank  +23 w +0.27 slip -0.09 | mind -0.09 ahead +0.00 +0.00 near 1.1 walled 0.0 | asks turn -0.15 climb -0.13 roll +0.00 room 1.00 off 0 press 0
+ 21 lap   at  -5.9 +0.90  -8.5 head  +55 u 0.48 pitch  +3 bank  +13 w +0.26 slip -0.03 | mind -0.07 ahead +0.00 +0.00 near 1.3 walled 0.0 | asks turn -0.13 climb -0.18 roll +0.00 room 1.00 off 0 press 0
+ 22 lap   at  -5.4 +0.76  -8.5 head  +67 u 0.50 pitch  -4 bank  +14 w +0.23 slip -0.06 | mind -0.04 ahead +0.00 +0.00 near 1.6 walled 0.0 | asks turn -0.11 climb -0.13 roll +0.00 room 1.00 off 0 press 0
+ 23 lap   at  -4.8 +0.44  -8.3 head  +77 u 0.57 pitch -11 bank   +6 w +0.19 slip -0.09 | mind -0.04 ahead +0.00 +0.00 near 2.1 walled 0.0 | asks turn -0.11 climb -0.30 roll +0.00 room 1.00 off 0 press 0
+ 24 lap   at  -4.0 +0.15  -8.2 head  +88 u 0.73 pitch -14 bank  -19 w +0.17 slip -0.14 | mind -0.05 ahead -0.02 +0.07 near 2.2 walled 0.0 | asks turn -0.14 climb -0.23 roll +0.00 room 1.00 off 0 press 0
+ 25 lap   at  -3.0 -0.37  -8.1 head  +93 u 0.91 pitch -18 bank   +2 w +0.04 slip -0.20 | mind -0.06 ahead -0.01 +0.10 near 2.5 walled 1.0 | asks turn +0.28 climb +0.36 roll +0.00 room 1.00 off 0 press 0
+ 26 lap   at  -1.9 -0.58  -7.9 head  +97 u 1.04 pitch -14 bank   +9 w +0.02 slip -0.08 | mind -0.16 ahead +0.02 +0.18 near 1.5 walled 1.0 | asks turn +0.28 climb +0.45 roll +0.00 room 1.00 off 0 press 0
+ 27 lap   at  -1.1 -0.41  -7.6 head +103 u 0.95 pitch  -7 bank  +16 w +0.04 slip -0.20 | mind -0.19 ahead +0.00 +0.00 near 1.9 walled 1.0 | asks turn +0.28 climb +0.01 roll +0.00 room 1.00 off 0 press 0
+ 28 lap   at  -0.2 -0.24  -7.3 head +109 u 0.92 pitch  -2 bank  +41 w +0.07 slip -0.09 | mind -0.21 ahead +0.00 +0.00 near 1.8 walled 1.0 | asks turn +0.28 climb -0.02 roll +0.00 room 0.69 off 0 press 0
+ 29 lap   at  +0.2 -0.11  -6.8 head +118 u 0.81 pitch  +2 bank  +45 w +0.11 slip -0.04 | mind -0.22 ahead +0.00 +0.00 near 1.6 walled 1.0 | asks turn +0.28 climb -0.04 roll +0.00 room 0.98 off 0 press 0
+ 30 lap   at  +0.5 +0.08  -6.2 head +130 u 0.75 pitch  +7 bank  +48 w +0.13 slip +0.08 | mind -0.22 ahead +0.00 +0.00 near 1.3 walled 1.0 | asks turn +0.28 climb -0.08 roll +0.00 room 1.00 off 0 press 0
+ 31 lap   at  +0.6 +0.31  -5.5 head +142 u 0.79 pitch +12 bank  +51 w +0.14 slip +0.00 | mind -0.22 ahead +0.00 -0.08 near 0.7 walled 1.0 | asks turn +0.28 climb -0.23 roll +0.00 room 1.00 off 0 press 0
+ 32 lap   at  +0.4 +0.57  -4.8 head +157 u 0.74 pitch +17 bank  +53 w +0.14 slip +0.08 | mind -0.10 ahead -0.10 -0.22 near 0.6 walled 1.0 | asks turn +0.28 climb -0.45 roll +0.00 room 1.00 off 0 press 0
+ 33 lap   at  +0.2 +0.73  -4.2 head +169 u 0.69 pitch +20 bank  +49 w +0.10 slip +0.02 | mind +0.16 ahead +0.19 -0.15 near 0.2 walled 1.0 | asks turn +0.28 climb -0.45 roll +0.00 room 1.00 off 0 press 0
+ 34 lap   at  -0.2 +0.97  -3.8 head -175 u 0.68 pitch +22 bank  +56 w +0.17 slip -0.04 | mind +0.21 ahead +0.14 -0.15 near -0.0 walled 0.9 | asks turn +0.28 climb -0.45 roll +0.00 room 1.00 off 0 press 0
+ 35 lap   at  -0.7 +1.24  -3.5 head -160 u 0.64 pitch +26 bank  +50 w +0.14 slip +0.17 | mind +0.22 ahead +0.05 -0.15 near -0.2 walled 0.0 | asks turn +0.20 climb -0.45 roll +0.00 room 1.00 off 0 press 0
+ 36 lap   at  -1.3 +1.54  -3.2 head -147 u 0.71 pitch +28 bank  +51 w +0.12 slip -0.14 | mind +0.22 ahead +0.13 -0.15 near -0.2 walled 0.0 | asks turn +0.28 climb -0.45 roll +0.00 room 1.00 off 0 press 0
+ 37 lap   at  -2.0 +1.88  -3.1 head -131 u 0.75 pitch +28 bank  +47 w +0.17 slip -0.11 | mind +0.22 ahead -0.01 -0.15 near 0.2 walled 0.0 | asks turn +0.14 climb -0.45 roll +0.00 room 1.00 off 0 press 0
+ 38 lap   at  -2.9 +2.17  -3.1 head -119 u 0.81 pitch +26 bank  +32 w +0.13 slip +0.11 | mind +0.21 ahead -0.01 -0.15 near 0.8 walled 0.0 | asks turn +0.14 climb -0.45 roll +0.00 room 1.00 off 0 press 0
+ 39 lap   at  -3.7 +2.25  -3.1 head -110 u 0.83 pitch +22 bank  +27 w +0.10 slip +0.10 | mind +0.22 ahead -0.01 -0.15 near 1.4 walled 0.0 | asks turn +0.14 climb -0.45 roll +0.00 room 1.00 off 0 press 0
+ 40 lap   at  -4.5 +2.38  -3.3 head -101 u 0.84 pitch +19 bank  +36 w +0.12 slip +0.10 | mind +0.22 ahead -0.01 -0.15 near 1.6 walled 0.2 | asks turn +0.17 climb -0.45 roll +0.00 room 1.00 off 0 press 0
+ 41 lap   at  -5.4 +2.47  -3.7 head  -90 u 0.87 pitch +16 bank  +37 w +0.16 slip +0.01 | mind +0.22 ahead -0.01 -0.15 near 2.1 walled 0.3 | asks turn +0.18 climb -0.45 roll +0.00 room 1.00 off 0 press 0
+ 42 lap   at  -6.1 +2.56  -4.2 head  -79 u 0.89 pitch +14 bank  +41 w +0.17 slip +0.04 | mind +0.22 ahead -0.01 -0.15 near 2.5 walled 0.3 | asks turn +0.18 climb -0.45 roll +0.00 room 1.00 off 0 press 0
+ 43 lap   at  -6.7 +2.69  -4.8 head  -68 u 0.87 pitch +14 bank  +41 w +0.15 slip +0.08 | mind +0.22 ahead -0.01 -0.15 near 2.9 walled 0.4 | asks turn +0.20 climb -0.45 roll +0.00 room 1.00 off 0 press 0
+ 44 lap   at  -7.1 +2.70  -5.6 head  -58 u 0.89 pitch +12 bank  +31 w +0.16 slip +0.15 | mind +0.22 ahead -0.01 -0.15 near 2.9 walled 0.0 | asks turn +0.14 climb -0.45 roll +0.00 room 1.00 off 0 press 0
+ 45 lap   at  -7.3 +2.71  -6.5 head  -46 u 0.92 pitch +10 bank  +31 w +0.19 slip +0.04 | mind +0.22 ahead -0.01 -0.15 near 3.1 walled 0.0 | asks turn +0.14 climb -0.45 roll +0.00 room 1.00 off 0 press 0
+ 46 lap   at  -7.4 +2.63  -7.5 head  -35 u 0.92 pitch  +6 bank  +27 w +0.21 slip +0.03 | mind +0.22 ahead -0.01 -0.15 near 3.4 walled 0.0 | asks turn +0.14 climb -0.45 roll +0.00 room 1.00 off 0 press 0
+ 47 lap   at  -7.4 +2.46  -8.3 head  -26 u 0.89 pitch  +2 bank  +26 w +0.18 slip +0.13 | mind +0.22 ahead -0.01 -0.15 near 3.3 walled 0.0 | asks turn +0.14 climb -0.45 roll +0.00 room 1.00 off 0 press 0
+ 48 lap   at  -7.1 +2.34  -9.1 head  -15 u 0.86 pitch  +0 bank  +38 w +0.18 slip +0.08 | mind +0.22 ahead -0.01 -0.15 near 3.2 walled 0.4 | asks turn +0.19 climb -0.45 roll +0.00 room 1.00 off 0 press 0
+ 49 lap   at  -6.8 +2.18  -9.9 head   -4 u 0.87 pitch  -3 bank  +38 w +0.19 slip -0.05 | mind +0.22 ahead +0.05 -0.15 near 3.0 walled 0.5 | asks turn +0.24 climb -0.45 roll +0.00 room 1.00 off 0 press 0
+ 50 lap   at  -6.3 +2.03 -10.5 head   +8 u 0.84 pitch  -6 bank  +46 w +0.23 slip -0.09 | mind +0.22 ahead +0.05 -0.15 near 2.2 walled 0.0 | asks turn +0.20 climb -0.45 roll +0.00 room 1.00 off 0 press 0
+ 51 lap   at  -5.6 +1.90 -11.0 head  +22 u 0.82 pitch  -8 bank  +47 w +0.21 slip +0.04 | mind +0.22 ahead +0.00 +0.00 near 2.2 walled 0.0 | asks turn +0.15 climb -0.30 roll +0.00 room 1.00 off 0 press 0
+ 52 lap   at  -4.8 +1.70 -11.4 head  +33 u 0.87 pitch  -9 bank  +44 w +0.16 slip +0.00 | mind +0.19 ahead +0.07 +0.07 near 1.7 walled 0.0 | asks turn +0.20 climb -0.23 roll +0.00 room 1.00 off 0 press 0
+ 53 lap   at  -3.9 +1.52 -11.7 head  +44 u 0.92 pitch -10 bank  +46 w +0.14 slip +0.01 | mind +0.16 ahead +0.05 +0.07 near 1.8 walled 0.0 | asks turn +0.14 climb -0.23 roll +0.00 room 1.00 off 0 press 0
+ 54 lap   at  -3.0 +1.39 -11.8 head  +53 u 0.96 pitch  -9 bank  +38 w +0.11 slip +0.08 | mind +0.12 ahead +0.09 +0.07 near 1.5 walled 0.0 | asks turn +0.14 climb -0.23 roll +0.00 room 1.00 off 0 press 0
+ 55 lap   at  -2.1 +1.15 -11.9 head  +60 u 0.94 pitch -11 bank  +26 w +0.10 slip +0.05 | mind -0.02 ahead +0.17 +0.07 near 1.4 walled 0.0 | asks turn +0.08 climb -0.23 roll +0.00 room 1.00 off 0 press 0
+ 56 lap   at  -1.3 +0.86 -11.9 head  +68 u 0.90 pitch -13 bank  +16 w +0.12 slip -0.00 | mind -0.07 ahead +0.14 +0.07 near 1.4 walled 0.0 | asks turn -0.00 climb -0.23 roll +0.00 room 1.00 off 0 press 0
+ 57 lap   at  -0.4 +0.62 -11.8 head  +75 u 0.92 pitch -15 bank   +0 w +0.12 slip -0.00 | mind -0.09 ahead +0.07 +0.05 near 1.2 walled 0.0 | asks turn -0.08 climb -0.22 roll +0.00 room 1.00 off 0 press 0
+ 58 lap   at  +0.5 +0.29 -11.7 head  +80 u 0.94 pitch -17 bank   -9 w +0.09 slip +0.02 | mind -0.09 ahead +0.07 +0.08 near 1.3 walled 0.0 | asks turn -0.08 climb +0.00 roll +0.00 room 1.00 off 0 press 0
+ 59 lap   at  +1.6 -0.09 -11.6 head  +84 u 1.04 pitch -17 bank   -0 w +0.06 slip -0.13 | mind +0.15 ahead +0.12 +0.11 near 0.7 walled 0.0 | asks turn +0.20 climb +0.23 roll +0.00 room 1.00 off 0 press 0
+ 60 lap   at  +2.5 -0.04 -11.6 head  +89 u 0.95 pitch -11 bank  +10 w +0.07 slip -0.17 | mind +0.21 ahead +0.06 +0.25 near 0.7 walled 0.0 | asks turn +0.20 climb -0.00 roll +0.00 room 1.00 off 0 press 0
+ 61 lap   at  +3.3 +0.21 -11.4 head  +94 u 0.89 pitch  -6 bank  +18 w +0.07 slip -0.04 | mind +0.22 ahead +0.05 +0.07 near 0.9 walled 0.0 | asks turn +0.20 climb -0.23 roll +0.00 room 1.00 off 0 press 0
+ 62 lap   at  +4.0 +0.35 -11.3 head  +95 u 0.85 pitch  -2 bank  +24 w +0.03 slip +0.01 | mind +0.20 ahead +0.15 +0.07 near 1.4 walled 0.0 | asks turn +0.28 climb -0.23 roll +0.00 room 1.00 off 0 press 0
+ 63 lap   at  +4.8 +0.47 -11.2 head  +96 u 0.79 pitch  +1 bank  +40 w +0.02 slip -0.02 | mind +0.19 ahead +0.15 +0.07 near 2.2 walled 0.0 | asks turn +0.28 climb -0.23 roll +0.00 room 1.00 off 0 press 0
+ 64 lap   at  +5.2 +0.61 -10.9 head +102 u 0.68 pitch  +5 bank  +50 w +0.05 slip +0.05 | mind +0.18 ahead +0.09 +0.07 near 2.5 walled 0.0 | asks turn +0.20 climb -0.23 roll +0.00 room 1.00 off 0 press 0
+ 65 lap   at  +5.6 +0.71 -10.5 head +108 u 0.62 pitch  +9 bank  +43 w +0.05 slip +0.23 | mind +0.01 ahead +0.20 +0.07 near 2.5 walled 0.0 | asks turn +0.14 climb -0.23 roll +0.00 room 1.00 off 0 press 0
+ 66 lap   at  +6.0 +0.81 -10.0 head +114 u 0.62 pitch +12 bank  +31 w +0.06 slip +0.15 | mind -0.07 ahead +0.28 +0.07 near 2.4 walled 0.0 | asks turn +0.14 climb -0.23 roll +0.00 room 1.00 off 0 press 0
+ 67 lap   at  +6.2 +0.92  -9.4 head +122 u 0.63 pitch +14 bank  +33 w +0.09 slip +0.08 | mind -0.08 ahead +0.29 +0.07 near 2.5 walled 0.0 | asks turn +0.14 climb -0.23 roll +0.00 room 1.00 off 0 press 0
+ 68 lap   at  +6.4 +1.01  -8.8 head +132 u 0.65 pitch +13 bank  +27 w +0.13 slip +0.10 | mind +0.07 ahead +0.08 +0.07 near 2.3 walled 0.0 | asks turn +0.09 climb -0.23 roll +0.00 room 1.00 off 0 press 0
+ 69 lap   at  +6.5 +1.03  -8.1 head +141 u 0.64 pitch +11 bank  +18 w +0.15 slip +0.13 | mind +0.15 ahead +0.00 +0.00 near 1.7 walled 0.0 | asks turn +0.08 climb -0.30 roll +0.00 room 1.00 off 0 press 0
+ 70 lap   at  +6.4 +1.06  -7.6 head +150 u 0.60 pitch +10 bank  +19 w +0.15 slip +0.12 | mind +0.16 ahead +0.00 +0.00 near 1.7 walled 0.0 | asks turn +0.10 climb -0.30 roll +0.00 room 1.00 off 0 press 0
+ 71 lap   at  +6.1 +1.06  -6.9 head +162 u 0.65 pitch  +8 bank  +21 w +0.21 slip -0.00 | mind +0.16 ahead +0.00 +0.00 near 1.7 walled 0.0 | asks turn +0.10 climb -0.30 roll +0.00 room 1.00 off 0 press 0
+ 72 lap   at  +5.9 +0.99  -6.3 head +174 u 0.63 pitch  +4 bank  +19 w +0.23 slip -0.00 | mind +0.15 ahead +0.00 +0.00 near 0.8 walled 0.0 | asks turn +0.08 climb -0.30 roll +0.00 room 1.00 off 0 press 0
+ 73 lap   at  +5.5 +0.99  -5.9 head -174 u 0.63 pitch  +1 bank  +16 w +0.22 slip +0.01 | mind +0.14 ahead +0.01 -0.15 near 0.8 walled 0.0 | asks turn +0.08 climb -0.45 roll +0.00 room 1.00 off 0 press 0
+ 74 lap   at  +4.9 +0.77  -5.4 head -162 u 0.71 pitch  -5 bank  +17 w +0.24 slip -0.03 | mind +0.11 ahead +0.00 +0.00 near 1.4 walled 0.0 | asks turn +0.05 climb -0.30 roll +0.00 room 1.00 off 0 press 0
+ 75 bank  at  +4.3 +0.26  -5.0 head -153 u 0.78 pitch -14 bank  +14 w +0.20 slip +0.14 | mind +0.11 ahead +0.15 -0.03 near 1.0 walled 0.0 | asks turn +0.08 climb +0.00 roll +0.00 room 1.00 off 0 press 0
+ 76 bank  at  +3.7 +0.01  -4.6 head -146 u 0.78 pitch -14 bank  +11 w +0.13 slip +0.01 | mind +0.11 ahead +0.21 -0.03 near 1.2 walled 0.0 | asks turn +0.14 climb +0.00 roll +0.00 room 1.00 off 0 press 0
+ 77 bank  at  +2.9 +0.04  -4.2 head -137 u 0.86 pitch -10 bank  +12 w +0.12 slip -0.00 | mind +0.11 ahead +0.15 -0.03 near 1.0 walled 0.0 | asks turn +0.08 climb +0.00 roll +0.00 room 1.00 off 0 press 0
+ 78 bank  at  +2.0 +0.05  -3.9 head -130 u 0.89 pitch  -7 bank  +15 w +0.08 slip +0.07 | mind +0.11 ahead +0.15 -0.03 near 1.0 walled 0.0 | asks turn +0.08 climb -0.00 roll +0.00 room 1.00 off 0 press 0
+ 79 bank  at  +1.2 +0.10  -3.6 head -124 u 0.88 pitch  -3 bank  +25 w +0.08 slip +0.01 | mind +0.11 ahead +0.00 +0.00 near 1.5 walled 0.0 | asks turn +0.28 climb +0.03 roll +0.00 room 1.00 off 0 press 0
+ 80 bank  at  +0.4 +0.07  -3.6 head -115 u 0.81 pitch  -2 bank  +26 w +0.14 slip -0.03 | mind +0.11 ahead +0.00 +0.00 near 2.4 walled 0.0 | asks turn +0.28 climb +0.03 roll +0.00 room 1.00 off 0 press 0
+ 81 bank  at  -0.3 +0.09  -3.8 head -103 u 0.78 pitch  -1 bank  +37 w +0.20 slip -0.04 | mind +0.11 ahead +0.00 +0.00 near 2.6 walled 0.0 | asks turn +0.28 climb +0.03 roll +0.00 room 1.00 off 0 press 0
+ 82 bank  at  -0.7 +0.21  -4.2 head  -89 u 0.68 pitch  +2 bank  +40 w +0.22 slip -0.05 | mind +0.11 ahead +0.00 +0.00 near 2.8 walled 0.0 | asks turn +0.28 climb +0.03 roll +0.00 room 1.00 off 0 press 0
+ 83 bank  at  -1.1 +0.25  -4.6 head  -75 u 0.61 pitch  +3 bank  +42 w +0.21 slip +0.01 | mind +0.11 ahead +0.00 +0.00 near 3.1 walled 0.0 | asks turn +0.28 climb +0.03 roll +0.00 room 1.00 off 0 press 0
+ 84 bank  at  -1.3 +0.26  -5.1 head  -59 u 0.61 pitch  +4 bank  +45 w +0.23 slip +0.02 | mind +0.11 ahead +0.00 +0.00 near 3.3 walled 0.0 | asks turn +0.28 climb +0.03 roll +0.00 room 1.00 off 0 press 0
+ 85 lap   at  -1.2 +0.33  -5.9 head  -43 u 0.69 pitch  +5 bank  +42 w +0.23 slip +0.10 | mind +0.01 ahead +0.00 +0.00 near 3.3 walled 0.0 | asks turn -0.06 climb -0.23 roll +0.00 room 1.00 off 0 press 0
+ 86 lap   at  -1.0 +0.18  -6.7 head  -30 u 0.74 pitch  +1 bank  +28 w +0.22 slip +0.10 | mind +0.14 ahead +0.00 +0.00 near 3.1 walled 0.0 | asks turn +0.07 climb -0.16 roll +0.00 room 1.00 off 0 press 0
+ 87 lap   at  -0.8 -0.19  -7.4 head  -19 u 0.81 pitch  -5 bank  +24 w +0.20 slip +0.00 | mind +0.19 ahead +0.02 -0.04 near 3.4 walled 0.0 | asks turn +0.14 climb +0.20 roll +0.00 room 1.00 off 0 press 0
+ 88 lap   at  -0.6 -0.25  -8.1 head   -8 u 0.76 pitch  -4 bank  +25 w +0.13 slip +0.00 | mind +0.19 ahead +0.07 -0.07 near 3.2 walled 0.0 | asks turn +0.20 climb -0.00 roll +0.00 room 1.00 off 0 press 0
+ 89 lap   at  -0.1 -0.05  -8.9 head   +4 u 0.86 pitch  -1 bank  +40 w +0.14 slip -0.08 | mind +0.21 ahead +0.06 +0.01 near 1.6 walled 0.0 | asks turn +0.20 climb -0.00 roll +0.00 room 1.00 off 0 press 0
+ 90 lap   at  +0.4 +0.06  -9.6 head  +15 u 0.86 pitch  +3 bank  +49 w +0.13 slip +0.03 | mind +0.22 ahead +0.05 +0.04 near 1.2 walled 0.0 | asks turn +0.20 climb -0.00 roll +0.00 room 1.00 off 0 press 0
+ 91 lap   at  +1.1 +0.17 -10.0 head  +25 u 0.83 pitch  +6 bank  +44 w +0.11 slip +0.22 | mind +0.22 ahead +0.00 +0.00 near 1.2 walled 0.0 | asks turn +0.15 climb -0.10 roll +0.00 room 1.00 off 0 press 0
+ 92 lap   at  +1.8 +0.24 -10.5 head  +33 u 0.84 pitch  +7 bank  +42 w +0.09 slip +0.05 | mind +0.22 ahead +0.00 +0.00 near 1.4 walled 0.0 | asks turn +0.15 climb -0.18 roll +0.00 room 1.00 off 0 press 0
+ 93 lap   at  +2.6 +0.32 -10.9 head  +41 u 0.84 pitch  +8 bank  +42 w +0.10 slip +0.03 | mind +0.22 ahead -0.01 -0.04 near 1.3 walled 0.0 | asks turn +0.14 climb -0.23 roll +0.00 room 1.00 off 0 press 0
+ 94 lap   at  +3.3 +0.37 -11.1 head  +50 u 0.78 pitch  +9 bank  +42 w +0.11 slip +0.10 | mind +0.22 ahead +0.13 -0.05 near 1.1 walled 0.0 | asks turn +0.28 climb -0.22 roll +0.00 room 1.00 off 0 press 0
+ 95 lap   at  +4.0 +0.36 -11.0 head  +62 u 0.78 pitch  +7 bank  +43 w +0.18 slip -0.05 | mind +0.22 ahead +0.13 -0.06 near 0.8 walled 0.0 | asks turn +0.28 climb -0.23 roll +0.00 room 1.00 off 0 press 0
+ 96 lap   at  +4.7 +0.39 -10.7 head  +77 u 0.77 pitch  +6 bank  +48 w +0.22 slip -0.01 | mind +0.22 ahead +0.05 +0.17 near 0.6 walled 0.0 | asks turn +0.20 climb -0.00 roll +0.00 room 1.00 off 0 press 0
+ 97 lap   at  +5.3 +0.30 -10.3 head  +90 u 0.73 pitch  +4 bank  +46 w +0.20 slip +0.16 | mind +0.22 ahead +0.05 +0.32 near 0.4 walled 0.0 | asks turn +0.20 climb +0.23 roll +0.00 room 1.00 off 0 press 0
+ 98 lap   at  +5.9 +0.30  -9.8 head +101 u 0.74 pitch  +5 bank  +48 w +0.15 slip -0.03 | mind +0.22 ahead +0.05 +0.32 near 0.1 walled 0.0 | asks turn +0.20 climb +0.22 roll +0.00 room 1.00 off 0 press 0
+ 99 lap   at  +6.1 +0.46  -9.2 head +115 u 0.74 pitch  +8 bank  +49 w +0.14 slip +0.10 | mind +0.22 ahead -0.01 +0.40 near -0.1 walled 0.0 | asks turn +0.14 climb +0.22 roll +0.00 room 1.00 off 0 press 0
+100 lap   at  +6.4 +0.61  -8.4 head +126 u 0.79 pitch +12 bank  +42 w +0.08 slip +0.16 | mind +0.22 ahead +0.05 +0.20 near 0.1 walled 0.0 | asks turn +0.20 climb -0.00 roll +0.00 room 1.00 off 0 press 0
+101 lap   at  +6.7 +0.73  -7.6 head +136 u 0.83 pitch +13 bank  +41 w +0.09 slip +0.04 | mind +0.22 ahead +0.13 +0.04 near 1.0 walled 0.0 | asks turn +0.28 climb -0.23 roll +0.00 room 1.00 off 0 press 0
+102 lap   at  +6.7 +0.83  -6.9 head +147 u 0.73 pitch +13 bank  +52 w +0.12 slip +0.09 | mind +0.22 ahead +0.05 +0.07 near 1.9 walled 0.0 | asks turn +0.20 climb -0.23 roll +0.00 room 1.00 off 0 press 0
+103 lap   at  +6.6 +0.89  -6.2 head +159 u 0.72 pitch +14 bank  +50 w +0.13 slip -0.04 | mind +0.22 ahead +0.13 +0.07 near 2.7 walled 0.0 | asks turn +0.28 climb -0.23 roll +0.00 room 1.00 off 0 press 0
+104 lap   at  +6.2 +1.01  -5.6 head +175 u 0.74 pitch +13 bank  +55 w +0.20 slip -0.04 | mind +0.22 ahead +0.05 +0.07 near 2.1 walled 0.0 | asks turn +0.20 climb -0.23 roll +0.00 room 1.00 off 0 press 0
+105 lap   at  +5.7 +1.08  -5.0 head -172 u 0.76 pitch +11 bank  +51 w +0.17 slip +0.10 | mind +0.20 ahead +0.07 +0.07 near 1.5 walled 0.0 | asks turn +0.20 climb -0.23 roll +0.00 room 1.00 off 0 press 0
+106 lap   at  +5.1 +1.02  -4.4 head -161 u 0.80 pitch  +9 bank  +49 w +0.16 slip -0.06 | mind +0.17 ahead +0.10 +0.07 near 1.5 walled 0.0 | asks turn +0.20 climb -0.23 roll +0.00 room 1.00 off 0 press 0
+107 lap   at  +4.3 +1.05  -4.0 head -148 u 0.87 pitch  +7 bank  +45 w +0.17 slip +0.00 | mind +0.15 ahead +0.06 +0.07 near 1.9 walled 0.0 | asks turn +0.14 climb -0.23 roll +0.00 room 1.00 off 0 press 0
+108 lap   at  +3.4 +1.05  -3.7 head -138 u 0.91 pitch  +5 bank  +38 w +0.13 slip +0.11 | mind +0.12 ahead +0.09 +0.07 near 1.6 walled 0.0 | asks turn +0.14 climb -0.23 roll +0.00 room 1.00 off 0 press 0
+109 lap   at  +2.5 +0.91  -3.4 head -131 u 0.93 pitch  +3 bank  +34 w +0.11 slip +0.02 | mind +0.11 ahead +0.09 +0.07 near 1.2 walled 0.0 | asks turn +0.14 climb -0.23 roll +0.00 room 1.00 off 0 press 0
+110 lap   at  +1.6 +0.86  -3.2 head -123 u 0.94 pitch  +1 bank  +31 w +0.11 slip +0.00 | mind -0.00 ahead +0.15 +0.07 near 1.0 walled 0.0 | asks turn +0.08 climb -0.23 roll +0.00 room 1.00 off 0 press 0
+111 lap   at  +0.6 +0.82  -3.1 head -116 u 0.95 pitch  -0 bank  +18 w +0.11 slip -0.02 | mind -0.07 ahead +0.18 +0.07 near 0.8 walled 0.0 | asks turn +0.04 climb -0.23 roll +0.00 room 1.00 off 0 press 0
+112 lap   at  -0.0 +0.65  -3.1 head -109 u 0.80 pitch  -5 bank  +18 w +0.13 slip -0.10 | mind -0.09 ahead +0.11 +0.07 near 0.6 walled 0.0 | asks turn -0.04 climb -0.23 roll +0.00 room 1.00 off 0 press 0
+113 lap   at  -0.6 +0.46  -3.0 head -102 u 0.73 pitch -10 bank  +11 w +0.13 slip -0.27 | mind -0.09 ahead +0.00 +0.00 near 0.4 walled 0.0 | asks turn -0.15 climb -0.25 roll +0.00 room 1.00 off 0 press 0
+114 lap   at  -1.4 +0.25  -3.0 head  -96 u 0.77 pitch -13 bank   -8 w +0.11 slip +0.00 | mind -0.09 ahead +0.00 +0.00 near 0.4 walled 0.0 | asks turn -0.15 climb -0.19 roll +0.00 room 1.00 off 0 press 0
+115 lap   at  -2.2 -0.11  -3.1 head  -95 u 0.82 pitch -16 bank   -9 w +0.01 slip +0.19 | mind -0.09 ahead +0.07 +0.02 near 0.4 walled 0.0 | asks turn -0.08 climb +0.00 roll +0.00 room 1.00 off 0 press 0
+116 lap   at  -3.1 -0.28  -2.9 head  -98 u 0.85 pitch -14 bank   -5 w -0.04 slip -0.08 | mind +0.12 ahead +0.00 +0.00 near 0.9 walled 0.0 | asks turn +0.05 climb +0.07 roll +0.00 room 1.00 off 0 press 0
+117 lap   at  -3.9 -0.13  -2.7 head  -97 u 0.84 pitch  -7 bank   +5 w -0.00 slip -0.16 | mind +0.18 ahead +0.00 +0.00 near 0.8 walled 0.9 | asks turn +0.27 climb +0.01 roll +0.00 room 1.00 off 0 press 0
+118 lap   at  -4.7 -0.02  -2.5 head  -97 u 0.84 pitch  -4 bank  +21 w +0.01 slip -0.11 | mind +0.21 ahead +0.00 +0.00 near 0.9 walled 1.0 | asks turn +0.28 climb -0.05 roll +0.00 room 1.00 off 0 press 0
+119 lap   at  -5.5 +0.09  -2.4 head  -95 u 0.82 pitch  +0 bank  +38 w +0.02 slip -0.02 | mind +0.22 ahead +0.13 -0.17 near 0.5 walled 1.0 | asks turn +0.28 climb -0.23 roll +0.00 room 1.00 off 0 press 0
+seed 5, shark,manta, 2 min. A step of the whole world: median 4.31 ms, 95% 13.96, 99% 17.56, worst 53.68 (at 21 s); over 10 ms: 844 steps
+out of the tank (looked at every 6th step; steps, cm through the glass, cm under the sand): nothing
+slip (sideways over 0.10 m/s, share of the time; most): manta0 32.7% 0.34, manta1 26.1% 0.26
+nearest skins: manta0-turtle5 2 cm at 36 s, manta0-sandtiger2 3 cm at 99 s, manta1-blacktip4 33 cm at 115 s, manta1-blacktip3 52 cm at 119 s, sandtiger2-turtle5 78 cm at 120 s, manta0-blacktip4 106 cm at 96 s, manta1-sandtiger2 112 cm at 15 s, manta0-blacktip3 115 cm at 14 s
+manta 0 (3.0 m): speed 0.76 (0.42 to 1.04) | pitch -18 to 29 | off its level, lapping: 0.85 m (beating level 0.52, gliding 0.00, banked over 25 deg 1.03; shares 32 0 60%); in all 0.80 | glides 0% | nearest the glass its middle came 2.35 m
+   walls: pressed at all in 0.00% of steps, over 100 N in 0.00%; hardest 0 N at 10 s | did: lap@0 bank@74 lap@84
+manta 1 (2.4 m): speed 0.70 (0.44 to 0.98) | pitch -28 to 28 | off its level, lapping: 0.62 m (beating level 0.64, gliding 0.31, banked over 25 deg 0.62; shares 17 1 68%); in all 0.55 | glides 1% | nearest the glass its middle came 1.89 m
+   walls: pressed at all in 0.00% of steps, over 100 N in 0.00%; hardest 0 N at 10 s | did: lap@0 bank@59 lap@76
+manta 0: pressed 0.00% of steps, longest 0.0 s, most 0 N | slide p95 0.20 most 0.34 | slower than .3 m/s for at most 0.0 s | along the glass (some part within 1 m of it, for over 2 m): 0 times, 0 s in all, nearest skin 1.08 m
+manta 1: pressed 0.00% of steps, longest 0.0 s, most 0 N | slide p95 0.19 most 0.26 | slower than .3 m/s for at most 0.0 s | along the glass (some part within 1 m of it, for over 2 m): 0 times, 0 s in all, nearest skin 0.87 m
+in step: within a tenth of a stroke of each other 23% of the time (by chance 20%), longest 12 s
+tank (-10.5, 10.5, -15.0): a manta in a window 98% of the time, longest gap 2 s, close passes 15.0 in ten minutes
+sweeps: 0, of which 0 passed a window banked over 50 degrees with the belly within 1 m
+history: [(2.0, 'turtle_breathe', 5), (32.0, 'manta_bank', 1), (49.0, 'manta_bank', 0), (49.5, 'blacktip_pass', 4), (57.5, 'sandtiger_pass', 2), (85.5, 'blacktip_pass', 3), (112.0, 'blacktip_pass', 4), (117.5, 'sandtiger_pass', 2)]
+wall rule acting 25.0% of the time; banked over 25 deg 71%; resting 0%

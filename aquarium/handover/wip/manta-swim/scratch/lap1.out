@@ -1,0 +1,13 @@
+lap, 12 mantas, 120 s: walls pressed in 3.351% of manta-steps, hardest 1007 N; speed 0.05..0.98 (least a manta's 1st percentile 0.05); nearest its middle came to the glass 0.64 m
+ 0 3.0 m sense +1 ring 0.93 back +1.5: off its level lapping 0.19 m (95% 0.40) | pitch -24..9 bank -38..40 | speed 0.61..0.94 | pressed 0.00% hardest 0 N
+ 1 3.0 m sense -1 ring 0.90 back -0.3: off its level lapping 0.86 m (95% 1.69) | pitch -33..9 bank -42..37 | speed 0.24..0.86 | pressed 16.09% hardest 715 N
+ 2 2.4 m sense +1 ring 0.81 back -0.3: off its level lapping 0.34 m (95% 0.80) | pitch -19..20 bank -37..49 | speed 0.05..0.84 | pressed 5.73% hardest 1007 N
+ 3 2.4 m sense -1 ring 0.86 back +1.2: off its level lapping 1.43 m (95% 2.17) | pitch -45..27 bank -49..40 | speed 0.05..0.81 | pressed 0.00% hardest 0 N
+ 4 3.0 m sense +1 ring 1.02 back +1.9: off its level lapping 1.14 m (95% 2.76) | pitch -24..30 bank -41..36 | speed 0.05..0.98 | pressed 0.00% hardest 0 N
+ 5 3.0 m sense -1 ring 0.92 back +0.5: off its level lapping 1.01 m (95% 2.34) | pitch -40..29 bank -39..40 | speed 0.05..0.95 | pressed 0.00% hardest 0 N
+ 6 2.4 m sense +1 ring 0.94 back -0.3: off its level lapping 1.87 m (95% 2.46) | pitch 1..32 bank -26..40 | speed 0.05..0.34 | pressed 0.00% hardest 0 N
+ 7 2.4 m sense -1 ring 0.82 back +1.7: off its level lapping 0.42 m (95% 0.93) | pitch -26..21 bank -39..50 | speed 0.05..0.80 | pressed 4.38% hardest 231 N
+ 8 3.0 m sense +1 ring 0.86 back +1.7: off its level lapping 1.28 m (95% 2.51) | pitch -35..34 bank -34..38 | speed 0.05..0.80 | pressed 0.00% hardest 0 N
+ 9 3.0 m sense -1 ring 0.80 back +1.7: off its level lapping 0.33 m (95% 1.20) | pitch -34..18 bank -42..40 | speed 0.58..0.95 | pressed 0.00% hardest 0 N
+10 2.4 m sense +1 ring 0.93 back -0.4: off its level lapping 0.98 m (95% 2.14) | pitch -46..26 bank -46..45 | speed 0.15..0.75 | pressed 14.02% hardest 653 N
+11 2.4 m sense -1 ring 0.88 back +0.1: off its level lapping 0.31 m (95% 0.94) | pitch -36..14 bank -41..34 | speed 0.21..0.86 | pressed 0.00% hardest 0 N

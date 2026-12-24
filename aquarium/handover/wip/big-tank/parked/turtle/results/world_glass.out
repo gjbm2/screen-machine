@@ -1,0 +1,26 @@
+turtle: SwimTurtle waters 1 floor -1.67 surface 3.35
+default world waters: 0 Turtle
+     0.0 s  cruise 0   at (-3.53, 0.09, -7.80) speed 0.09 pitch -0
+     0.0 s  cruise 0   at (-3.53, 0.09, -7.80) speed 0.09 pitch -0 yaw +75 beating True air +0.00 down False
+  asked turtle_glass -> True
+     5.0 s  glass 0   at (-1.65, -0.05, -7.97) speed 0.37 pitch -6
+    10.0 s  glass 0   at (0.32, -0.12, -8.37) speed 0.42 pitch +3 yaw +88 beating True air +0.00 down False
+    19.0 s  glass 1   at (2.13, -0.04, -6.17) speed 0.38 pitch -3
+    20.0 s  glass 1   at (2.11, -0.04, -5.70) speed 0.42 pitch -0 yaw -178 beating True air +0.00 down False
+    26.9 s  glass 2   at (2.74, -0.10, -2.99) speed 0.42 pitch -0
+    30.0 s  glass 2   at (3.23, 0.01, -1.65) speed 0.44 pitch +3 yaw +151 beating True air +0.00 down False
+    36.7 s  glass 3   at (5.34, -0.04, -0.92) speed 0.38 pitch +1
+    40.0 s  glass 3   at (6.70, 0.17, -1.61) speed 0.45 pitch +15 yaw +44 beating False air +0.00 down False
+    43.0 s  cruise 3   at (7.39, 0.19, -2.61) speed 0.43 pitch +2
+    48.5 s  glass 0   at (7.86, -0.12, -4.68) speed 0.31 pitch -4
+    50.0 s  glass 0   at (7.58, -0.27, -5.08) speed 0.32 pitch -4 yaw -60 beating True air +0.00 down False
+    60.0 s  glass 0   at (3.75, 0.03, -5.72) speed 0.40 pitch +5 yaw -96 beating False air +0.00 down False
+    70.0 s  glass 0   at (-0.70, -0.04, -5.35) speed 0.49 pitch +3 yaw -98 beating True air +0.00 down False
+    72.1 s  glass 1   at (-1.69, -0.06, -5.32) speed 0.46 pitch -3
+    80.0 s  glass 1   at (-4.27, -0.10, -3.92) speed 0.34 pitch -1 yaw +173 beating True air +0.00 down False
+    82.3 s  glass 2   at (-4.43, -0.10, -2.99) speed 0.39 pitch -1
+    90.0 s  glass 2   at (-5.91, -0.07, -1.03) speed 0.27 pitch -5 yaw -62 beating True air +0.00 down False
+    90.3 s  glass 3   at (-6.03, -0.07, -1.05) speed 0.29 pitch -4
+    99.3 s  cruise 3   at (-9.16, 0.10, -2.23) speed 0.35 pitch +0
+   100.0 s  cruise 3   at (-9.26, 0.11, -2.55) speed 0.39 pitch +1 yaw -1 beating True air +0.00 down False
+   110.0 s  cruise 3   at (-7.65, 0.76, -5.30) speed 0.38 pitch -7 yaw +77 beating True air +0.00 down False

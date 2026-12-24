@@ -5,7 +5,7 @@ import numpy as np
 from aquarium.service.world import swim as W
 from aquarium.tools import bigtank_turtle as T
 from aquarium.tools import bigtank_turtle_swim as TS
-from aquarium.tools.bigtank_turtle_swim import PER, SHELL, STRIPS, STALL, STEER, SLIP, STRIDE, LUNGS, LUNGS_AHEAD, EASE, HURRY, SOFT, SOFT_AT, START, DAMP, BREATH, LAID, HOLD, LEAD, PULL, SWELL, KEEN, _cross, _unit, _I, _F, _CHORD_MID, _MIDDLE, _TALL, _WIDE, _REACHES
+from aquarium.tools.bigtank_turtle_swim import PER, SHELL, STRIPS, STALL, STEER, SLIP, STRIDE, LUNGS, LUNGS_AHEAD, EASE, HURRY, SOFT, SOFT_AT, START, DAMP, BREATH, LAID, HOLD, ACROSS, NEUTRAL, SWELL, KEEN, BANK, BANKED, ROLL, ROLL_DAMP, PULL, INNER, RUDDER, NOSE, FIRST, UPRIGHT, PLUNGE, PLUNGE_FROM, _cross, _unit, _I, _F, _CHORD_MID, _MIDDLE, _TALL, _WIDE, _REACHES
 
 
 class Turtle(TS.Turtle):
@@ -26,7 +26,7 @@ class Turtle(TS.Turtle):
             r[i, h], t[i, h], b[i, h] = Q[0, 0] * L, tt[0], nn[0] * np.sign(nn[0, 1] or 1)      # the head: its length toward the tail, its top
             n[i, h] = _cross(b[i, h], tt[0])
             for side, (sign, amp, fold) in enumerate(((-1, pose["left"], pose["fold"][0]), (1, pose["right"], pose["fold"][1]))):
-                line, C, N = T._flipper(self.phase[i], amp, fold, pose["trim"][side])
+                line, C, N = T._flipper(self.phase[i], amp, fold, pose["trim"][side], True)
                 at = lambda q: q[_I] + (q[_I + 1] - q[_I]) * _F[:, None]
                 line, C, N = at(line), _unit(at(C)), _unit(at(N))
                 f = slice(h + 1 + side * STRIPS, h + 1 + (side + 1) * STRIPS)
@@ -111,40 +111,55 @@ class Reflex(TS.Reflex):
         b = self.b
         still = self.hang | self.settle | self.breathe
         want = np.where(still, 0.0, np.maximum(self.speed, 0))
-        right = -self.rates[:, 1]                                               # how fast it is turning to the right now
+        tilt, nose = np.sin(self.roll), np.sin(self.pitch)
+        right = -(tilt * self.rates[:, 0] + np.sqrt(np.maximum(1 - tilt * tilt - nose * nose, 0)) * self.rates[:, 1] - nose * self.rates[:, 2])                                               # how fast it is turning to the right now
         slip = self.side / np.maximum(np.abs(self.u), .15)                      # sliding sideways, it turns its nose the way it is really going
-        lean = np.clip(self.turn / STEER + KEEN * (self.turn - right) + SLIP * slip, -1, 1)   # what the turn takes, and more until it turns as it means to
+        short = self.turn - right                                               # how much of the turn it means to make is still missing
+        p_err = np.where(self.breathe, BREATH, np.where(still, 0.0, self.climb)) - self.pitch
+        self.nod = np.clip(self.nod + .5 * np.where(still, p_err, self.climb - self.path) * dt, -.15, .15)     # a beat sinks it a little: it holds its nose up by what that takes
+        up = NOSE * p_err + self.nod
+        over, flat = np.where(still, 0.0, -tilt), np.where(still, 1.0, np.sqrt(1 - tilt * tilt))    # its lean to the right: the sine, and the cosine
+        lean = np.clip((self.turn / STEER + KEEN * short) * flat + SLIP * slip - ACROSS * up * over, -1, 1)
+        hard = np.copysign(np.maximum(np.abs(lean) - INNER, 0) / (1 - INNER), lean)     # the part of it that takes a one-sided stroke
+        brisk = np.clip(want / (.8 * self.u0 * b.L), .35, 1)                     # going slowly it strokes less often and smaller
         # beats and glides: it stops after a whole beat, and the beat's rate and size fade together, out of a stroke and into one
         before = np.floor(b.phase - T.GLIDE_AT)
         rate = self.burst * want / (STRIDE * b.L) * np.where(self.climb > .25, 1.12, 1.0)         # beats a second that would carry it a little faster than it wants
-        rate = np.clip(rate, self.slow * self.hz0, self.quick * self.hz0) * (1 + HURRY * np.abs(lean))    # and quicker, hard over in a turn
-        self.hz += (rate - self.hz) * min(dt / 1.0, 1)
+        rate = np.clip(rate, self.slow * self.hz0, self.quick * self.hz0) * (1 + HURRY * hard * hard)    # and quicker, hard over in a turn
+        rate = np.where(self.plunge, PLUNGE / b.L, rate)
+        self.hz += (rate - self.hz) * np.where(self.plunge, min(dt / .2, 1), min(dt / 1.0, 1))
         b.phase += self.hz * (1 - b.held) * dt
         done = self.beating & (np.floor(b.phase - T.GLIDE_AT) > before)
-        off = np.abs(self.turn + self.rates[:, 1]) > .10                         # it is not turning as it means to: worth a beat to put right
-        self.beating &= ~(done & (((self.u > 1.04 * want) & ~off) | still))
+        off = hard != 0                                                          # hard over it needs strokes; any easier turn it makes in the glide
+        self.beating &= ~(done & ~self.plunge & (((self.u > 1.04 * want) & ~off) | still))
         self.beating &= ~self.breathe                                            # its head is out: the flippers stop where they are and settle
-        begin = ~self.beating & ((self.now < .80 * want) | off) & ~still
+        begin = ~self.beating & ((self.now < (.50 + .30 * brisk) * want) | off | self.plunge) & ~still
         self.beating |= begin
-        b.phase[:] = np.where(begin & (b.held > .99), np.floor(b.phase) + START, b.phase)     # from a full glide the beat may begin anywhere
+        b.phase[:] = np.where(begin & (b.held > .99), np.floor(b.phase) + np.where(self.plunge, PLUNGE_FROM, START), b.phase)     # from a full glide the beat may begin anywhere
         self.ease += (HOLD * HOLD * (np.where(self.beating, 0.0, 1.0) - b.held) - 2 * HOLD * self.ease) * dt
         b.held[:] = np.clip(b.held + self.ease * dt, 0, 1)
         # the turn
-        gone = np.maximum(np.clip(self.u / (SOFT_AT * self.u0 * b.L), 0, 1), np.abs(lean))    # 0 from rest .. 1 under way; a hard turn takes full strokes
-        soft = (SOFT + (1 - SOFT) * gone) * self.room                          # and small where there is no room for a full stroke
-        effort = np.stack([soft * (1 + np.minimum(lean, 0) * EASE), soft * (1 - np.maximum(lean, 0) * EASE)], 1) * (1 - .9 * self.fold)
-        self.swell += (SWELL * SWELL * (effort - b.effort) - 2 * SWELL * self.swell) * dt
+        gone = np.maximum(np.clip(self.u / (SOFT_AT * self.u0 * b.L), 0, 1), np.abs(hard))    # 0 from rest .. 1 under way; a hard turn takes full strokes
+        soft = (SOFT + (1 - SOFT) * gone) * np.maximum(.5 + .5 * brisk, np.abs(hard)) * self.room                          # and small where there is no room for a full stroke
+        soft = np.where(self.plunge, self.room, soft)
+        effort = np.stack([soft * (1 + np.minimum(hard, 0) * EASE), soft * (1 - np.maximum(hard, 0) * EASE)], 1) * (1 - .9 * self.fold)
+        grow = SWELL * np.where(self.plunge, 2.5, 1.0)[:, None]
+        self.swell += (grow * grow * (effort - b.effort) - 2 * grow * self.swell) * dt
         b.effort[:] = np.maximum(b.effort + self.swell * dt, 0)
         b.fold += (np.where(self.settle[:, None], LAID, self.fold) - b.fold) * min(dt / .8, 1)
-        b.rudder += (-.75 * lean * (1 - b.fold.min(1) ** 1.5) - b.rudder) * min(dt / .5, 1)
+        b.rudder += (RUDDER * lean * (1 - b.fold.min(1) ** 1.5) - b.rudder) * min(dt / .5, 1)
         # the head: into the turn, and up or down for the climb; the hind flippers follow its look up
-        p_err = np.where(self.breathe, BREATH, np.where(still, 0.0, self.climb)) - self.pitch
-        self.nod = np.clip(self.nod + .5 * np.where(still, p_err, self.climb - self.path) * dt, -.3, .3)     # a beat sinks it a little: it holds its nose up by what that takes
-        ahead = np.stack([np.clip(LEAD * lean, -.55, .55), np.clip(1.6 * p_err + self.nod - DAMP * self.rates[:, 0] + np.where(self.breathe, .45, 0.0), -.5, .5)], 1)
+        most = BANKED - UPRIGHT * hard * hard
+        bank = np.where(still, 0.0, np.clip(BANK * (self.turn + .7 * short), -most, most))     # it leans into the turn, and looks up into it
+        aside = ROLL * (bank + tilt) + ROLL_DAMP * self.rates[:, 2]
+        rise = up * flat + PULL * (self.turn + short) * over - DAMP * (self.rates[:, 0] - self.turn * over) + np.where(self.breathe, .45, 0.0)
+        way = np.clip(self.u / (SOFT_AT * self.u0 * b.L), 0, 1)
+        rise = rise - np.where(still, 0.0, self.room * FIRST * (1 - way) * (1 - b.held))     # with no way on, front edges down before the stroke
+        ahead = np.stack([np.clip(aside, -.55, .55), np.clip(rise, -.5, .5)], 1)
         ahead = np.where(self.calm[:, None], self.gaze, ahead)
-        b.look += (ahead - b.look) * min(dt / .5, 1)
+        b.look += (ahead - b.look) * np.where(self.plunge, min(dt / .25, 1), min(dt / .5, 1))[:, None]
         # the lungs
-        heavy = np.where(self.settle, .35, np.where(self.breathe, -.6, np.where(self.hang, np.clip(2.5 * self.rise, -1, 1), np.minimum(PULL * self.room * np.abs(right) * np.maximum(self.u, 0) / (W.G * LUNGS), 1) - self.lift)))  # swimming, it is trimmed level: it climbs by its flippers
+        heavy = np.where(self.settle, .35, np.where(self.breathe, -.6, np.where(self.hang, np.clip(2.5 * self.rise, -1, 1), np.clip(4 * self.u * (self.path - self.climb), -NEUTRAL, NEUTRAL) - self.lift)))  # swimming, it is trimmed level: it climbs by its flippers
         self.air += np.clip(heavy - self.air, -dt / 3, dt / 3)
         self.swim.sink[self.who] = self.air * LUNGS * b.mass * W.G
         b.shape(self.swim, self.who, dt)

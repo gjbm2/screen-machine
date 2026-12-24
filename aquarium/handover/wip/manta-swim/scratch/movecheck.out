@@ -1,0 +1,14 @@
+place, 60 poses x 14774 points on a 3 m manta: typical 0.028 mm, worst 0.71 mm
+normal: median 0.011 deg, 99 % within 0.55 deg, worst 3.4 deg -> ok
+bigtank_manta_move: DOES NOT COMPILE (0 bytes)
+C:\Users\Greg\sm-aquarium\assets\big-tank\check\bigtank_manta_move.hlsl:43:29: error: use of undeclared identifier 'RollTrim'
+m.trim = PitchTrim + side * RollTrim;
+                            ^
+C:\Users\Greg\sm-aquarium\assets\big-tank\check\bigtank_manta_move.hlsl:43:10: error: use of undeclared identifier 'PitchTrim'
+m.trim = PitchTrim + side * RollTrim;
+         ^
+bigtank_manta_skin: compiles (9492 bytes)
+bigtank_ground: compiles (7628 bytes)
+bigtank_water: compiles (4432 bytes)
+bigtank_surface: compiles (8104 bytes)
+bigtank_lamp: compiles (8312 bytes)

@@ -1,0 +1,72 @@
+top 44 low -6 back 0.12-0.34 over 0.90-1.02 | 0.61 m/s 2.58 L/beat nose +0.3 sd 4.9 look +0.09 height -0.08
+top 36 low -6 back 0.12-0.34 over 0.90-1.02 | 0.61 m/s 2.57 L/beat nose -0.2 sd 5.6 look +0.07 height -0.09
+top 36 low -14 back 0.12-0.34 over 0.90-1.02 | 0.61 m/s 2.57 L/beat nose -1.2 sd 4.9 look +0.02 height -0.07
+top 44 low -6 back 0.12-0.34 over 0.93-1.07 | 0.61 m/s 2.57 L/beat nose +0.0 sd 5.3 look +0.07 height -0.07
+top 36 low -6 back 0.20-0.40 over 0.90-1.02 | 0.61 m/s 2.56 L/beat nose +0.0 sd 5.4 look +0.08 height -0.08
+top 36 low -14 back 0.20-0.40 over 0.90-1.02 | 0.61 m/s 2.56 L/beat nose -0.9 sd 4.6 look +0.02 height -0.06
+top 52 low -6 back 0.12-0.34 over 0.93-1.07 | 0.61 m/s 2.56 L/beat nose +0.5 sd 4.7 look +0.08 height -0.06
+top 44 low -6 back 0.20-0.40 over 0.90-1.02 | 0.61 m/s 2.55 L/beat nose +0.6 sd 4.7 look +0.10 height -0.07
+top 44 low -6 back 0.12-0.34 over 0.95-1.05 | 0.61 m/s 2.54 L/beat nose +0.1 sd 5.3 look +0.06 height -0.07
+top 44 low -6 back 0.20-0.40 over 0.93-1.07 | 0.60 m/s 2.54 L/beat nose +0.3 sd 5.0 look +0.07 height -0.07
+top 44 low -14 back 0.12-0.34 over 0.90-1.02 | 0.60 m/s 2.54 L/beat nose -0.7 sd 4.3 look +0.03 height -0.07
+top 44 low -14 back 0.12-0.34 over 0.93-1.07 | 0.60 m/s 2.54 L/beat nose -1.0 sd 4.7 look +0.01 height -0.06
+top 44 low -14 back 0.20-0.40 over 0.93-1.07 | 0.60 m/s 2.52 L/beat nose -0.7 sd 4.5 look +0.01 height -0.05
+top 44 low -6 back 0.20-0.40 over 0.95-1.05 | 0.60 m/s 2.52 L/beat nose +0.3 sd 5.1 look +0.07 height -0.07
+top 44 low -14 back 0.20-0.40 over 0.90-1.02 | 0.60 m/s 2.52 L/beat nose -0.4 sd 4.0 look +0.04 height -0.06
+top 52 low -14 back 0.12-0.34 over 0.93-1.07 | 0.60 m/s 2.51 L/beat nose -0.5 sd 4.2 look +0.02 height -0.05
+top 44 low -14 back 0.12-0.34 over 0.95-1.05 | 0.60 m/s 2.51 L/beat nose -1.0 sd 4.8 look +0.00 height -0.06
+top 52 low -6 back 0.12-0.34 over 0.95-1.05 | 0.60 m/s 2.51 L/beat nose +0.5 sd 4.8 look +0.08 height -0.07
+top 52 low -6 back 0.20-0.40 over 0.93-1.07 | 0.60 m/s 2.50 L/beat nose +0.8 sd 4.4 look +0.09 height -0.06
+top 44 low -14 back 0.20-0.40 over 0.95-1.05 | 0.59 m/s 2.49 L/beat nose -0.7 sd 4.5 look +0.01 height -0.05
+top 52 low -6 back 0.12-0.34 over 0.90-1.02 | 0.59 m/s 2.49 L/beat nose +0.9 sd 4.6 look +0.10 height -0.07
+top 44 low 2 back 0.12-0.34 over 0.90-1.02 | 0.59 m/s 2.48 L/beat nose +1.0 sd 5.7 look +0.15 height -0.11
+top 52 low 2 back 0.12-0.34 over 0.93-1.07 | 0.59 m/s 2.47 L/beat nose +1.2 sd 5.4 look +0.15 height -0.09
+top 36 low -14 back 0.12-0.34 over 0.93-1.07 | 0.59 m/s 2.47 L/beat nose -1.4 sd 5.5 look -0.02 height -0.07
+top 36 low -14 back 0.20-0.40 over 0.93-1.07 | 0.59 m/s 2.47 L/beat nose -1.2 sd 5.3 look -0.01 height -0.06
+top 36 low -6 back 0.12-0.34 over 0.93-1.07 | 0.59 m/s 2.47 L/beat nose -0.4 sd 6.1 look +0.04 height -0.08
+top 52 low -14 back 0.20-0.40 over 0.93-1.07 | 0.59 m/s 2.47 L/beat nose -0.2 sd 3.9 look +0.03 height -0.05
+top 36 low -6 back 0.20-0.40 over 0.93-1.07 | 0.59 m/s 2.47 L/beat nose -0.2 sd 5.9 look +0.05 height -0.08
+top 36 low -6 back 0.12-0.34 over 0.95-1.05 | 0.59 m/s 2.46 L/beat nose -0.4 sd 6.0 look +0.04 height -0.08
+top 36 low -6 back 0.20-0.40 over 0.95-1.05 | 0.59 m/s 2.46 L/beat nose -0.2 sd 5.9 look +0.05 height -0.08
+top 36 low -14 back 0.20-0.40 over 0.95-1.05 | 0.59 m/s 2.46 L/beat nose -1.1 sd 5.3 look -0.01 height -0.06
+top 36 low -14 back 0.12-0.34 over 0.95-1.05 | 0.59 m/s 2.46 L/beat nose -1.4 sd 5.5 look -0.02 height -0.07
+top 52 low -6 back 0.20-0.40 over 0.95-1.05 | 0.58 m/s 2.46 L/beat nose +0.9 sd 4.5 look +0.09 height -0.06
+top 44 low 2 back 0.20-0.40 over 0.90-1.02 | 0.58 m/s 2.45 L/beat nose +1.2 sd 5.5 look +0.15 height -0.10
+top 52 low -14 back 0.12-0.34 over 0.95-1.05 | 0.58 m/s 2.45 L/beat nose -0.5 sd 4.3 look +0.02 height -0.05
+top 52 low 2 back 0.12-0.34 over 0.95-1.05 | 0.58 m/s 2.44 L/beat nose +1.3 sd 5.4 look +0.14 height -0.09
+top 52 low 2 back 0.12-0.34 over 0.90-1.02 | 0.58 m/s 2.44 L/beat nose +1.5 sd 5.2 look +0.17 height -0.10
+top 52 low -6 back 0.20-0.40 over 0.90-1.02 | 0.58 m/s 2.44 L/beat nose +1.2 sd 4.3 look +0.11 height -0.07
+top 52 low -14 back 0.12-0.34 over 0.90-1.02 | 0.58 m/s 2.44 L/beat nose -0.1 sd 4.0 look +0.04 height -0.06
+top 44 low 2 back 0.12-0.34 over 0.93-1.07 | 0.58 m/s 2.42 L/beat nose +0.7 sd 6.0 look +0.13 height -0.10
+top 52 low 2 back 0.20-0.40 over 0.93-1.07 | 0.58 m/s 2.42 L/beat nose +1.5 sd 5.1 look +0.15 height -0.09
+top 44 low 2 back 0.12-0.34 over 0.95-1.05 | 0.57 m/s 2.41 L/beat nose +0.7 sd 6.0 look +0.13 height -0.10
+top 52 low -14 back 0.20-0.40 over 0.95-1.05 | 0.57 m/s 2.41 L/beat nose -0.1 sd 4.0 look +0.02 height -0.05
+top 44 low 2 back 0.20-0.40 over 0.93-1.07 | 0.57 m/s 2.40 L/beat nose +0.9 sd 5.9 look +0.13 height -0.10
+top 44 low 2 back 0.20-0.40 over 0.95-1.05 | 0.57 m/s 2.40 L/beat nose +0.9 sd 5.9 look +0.13 height -0.10
+top 52 low 2 back 0.20-0.40 over 0.95-1.05 | 0.57 m/s 2.40 L/beat nose +1.5 sd 5.1 look +0.15 height -0.09
+top 52 low -14 back 0.20-0.40 over 0.90-1.02 | 0.57 m/s 2.39 L/beat nose +0.3 sd 3.7 look +0.05 height -0.06
+top 52 low 2 back 0.20-0.40 over 0.90-1.02 | 0.57 m/s 2.39 L/beat nose +1.8 sd 4.9 look +0.17 height -0.09
+top 36 low 2 back 0.12-0.34 over 0.90-1.02 | 0.57 m/s 2.39 L/beat nose +0.4 sd 6.5 look +0.13 height -0.12
+top 36 low 2 back 0.20-0.40 over 0.90-1.02 | 0.57 m/s 2.39 L/beat nose +0.6 sd 6.3 look +0.13 height -0.12
+top 36 low 2 back 0.20-0.40 over 0.95-1.05 | 0.54 m/s 2.29 L/beat nose +0.4 sd 6.7 look +0.11 height -0.11
+top 36 low 2 back 0.12-0.34 over 0.95-1.05 | 0.54 m/s 2.29 L/beat nose +0.2 sd 6.8 look +0.10 height -0.11
+top 36 low 2 back 0.20-0.40 over 0.93-1.07 | 0.54 m/s 2.28 L/beat nose +0.3 sd 6.7 look +0.11 height -0.11
+top 36 low 2 back 0.12-0.34 over 0.93-1.07 | 0.54 m/s 2.28 L/beat nose +0.2 sd 6.8 look +0.10 height -0.12
+budget at top 44 low -6 back 0.12-0.34 over 0.90-1.02 | 
+0.67 m/s 2.69 L/beat nose -5.9..7.8
+  shell     forward  -5.31 N  up  +2.38 N
+  head      forward  -0.35 N  up  +1.22 N
+  front in  forward  -0.37 N  up  -0.79 N
+  front out forward  +3.80 N  up  -1.84 N
+  hind      forward  -0.86 N  up  +2.70 N
+  0.0     -6 deg  0.95 m/s    +9.5    +7.7
+  0.1    -26 deg  1.02 m/s   +32.8   +33.2
+  0.2    -56 deg  0.56 m/s    +7.3    +6.3
+  0.3    +28 deg  0.64 m/s    +0.5    -3.6
+  0.4    +14 deg  0.88 m/s    +0.8    -6.7
+  0.5     +9 deg  0.87 m/s    +2.2   -12.3
+  0.6    +15 deg  0.90 m/s    +5.0   -28.4
+  0.7    +17 deg  1.02 m/s    +8.3   -45.5
+  0.8     +7 deg  0.92 m/s    +2.1    -9.7
+  0.9     +3 deg  0.83 m/s    -2.5    -0.8
+glide 0.107

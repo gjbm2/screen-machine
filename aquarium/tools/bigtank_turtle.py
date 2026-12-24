@@ -161,7 +161,7 @@ def stroke(P, phase, left=1.0, right=1.0, fold=(0.0, 0.0), look=(0.0, 0.0), rudd
             c, l = np.abs(P[m, 0]) - .5, P[m, 2]
             a = side * (spread + .05 * np.sin(2 * np.pi * phase) * amp) + rudder
             up = lift + .10 * np.cos(2 * np.pi * phase) * amp
-            tilt = FEET[2] * ramp(0, .10, l) * (1 - min(fold) ** 1.5) * own
+            tilt = FEET[2] * ramp(0, .10, l) * max(1 - 2.2 * min(fold) ** 1.5, 0) * own          # flat on the sand
             c, y = c * np.cos(tilt) + P[m, 1] * np.sin(tilt), P[m, 1] * np.cos(tilt) - c * np.sin(tilt) + up * l * l / HIND * .8 - .02 * l / HIND
             out[m] = np.stack([side * HIP[0] + np.sin(a) * l + side * c * np.cos(a), HIP[1] + y, HIP[2] + np.cos(a) * l - side * c * np.sin(a)], 1)
     m = part == 3

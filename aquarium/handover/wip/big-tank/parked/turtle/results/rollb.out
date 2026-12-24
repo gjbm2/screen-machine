@@ -1,0 +1,31 @@
+turn 0.20 hold 1 {} trimA None: leanR -2.4 yawR +10.8 slide -0.07 u 0.36 look +0.55 -0.19 rud +0.01 nose +2.7 righting +0.40
+   shell    rolls R  +0.11  yaws R  -0.85  noses up  -0.17 Nm | up  +1.06  right  +3.75 N
+   head     rolls R  +0.03  yaws R  +0.83  noses up  -0.36 Nm | up  -0.59  right  +1.29 N
+   front L  rolls R  -0.23  yaws R  +2.71  noses up  +0.50 Nm | up  -0.50  right  +2.74 N
+   front R  rolls R  +0.54  yaws R  -2.22  noses up  +0.11 Nm | up  -1.35  right  -2.25 N
+   hind     rolls R  -0.67  yaws R  -1.69  noses up  -0.52 Nm | up  +0.90  right  +3.11 N
+turn 0.00 hold 1 {} trimA None: leanR +0.0 yawR -0.0 slide +0.00 u 0.59 look -0.00 -0.02 rud +0.00 nose +2.5 righting -0.00
+   shell    rolls R  -0.00  yaws R  +0.00  noses up  -0.83 Nm | up  +4.60  right  -0.00 N
+   head     rolls R  +0.00  yaws R  -0.00  noses up  -0.01 Nm | up  -0.02  right  -0.00 N
+   front L  rolls R  -2.12  yaws R  +2.26  noses up  -0.39 Nm | up  -3.21  right  +1.80 N
+   front R  rolls R  +2.12  yaws R  -2.26  noses up  -0.39 Nm | up  -3.21  right  -1.80 N
+   hind     rolls R  +0.00  yaws R  +0.00  noses up  -0.73 Nm | up  +1.29  right  -0.00 N
+turn 0.20 hold 1 {'r20': 0.0, 'r26': 0.0, 'r27': 0.0} trimA None: leanR -6.3 yawR +5.7 slide -0.07 u 0.56 look +0.00 -0.04 rud +0.11 nose +3.5 righting +1.03
+   shell    rolls R  +0.14  yaws R  -0.89  noses up  -0.61 Nm | up  +3.80  right  +4.36 N
+   head     rolls R  +0.00  yaws R  +0.10  noses up  -0.05 Nm | up  -0.08  right  +0.18 N
+   front L  rolls R  -2.44  yaws R  +2.28  noses up  -0.46 Nm | up  -3.46  right  +2.47 N
+   front R  rolls R  +1.52  yaws R  -2.39  noses up  -0.22 Nm | up  -2.58  right  -1.36 N
+   hind     rolls R  -0.33  yaws R  -0.81  noses up  -0.64 Nm | up  +1.14  right  +1.45 N
+turn 0.20 hold 1 {} trimA 0.9: leanR +10.5 yawR +6.3 slide -0.04 u 0.26 look +0.54 -0.22 rud +0.09 nose +6.9 righting -1.70
+   shell    rolls R  +0.04  yaws R  -0.31  noses up  -0.40 Nm | up  +1.29  right  +1.37 N
+   head     rolls R  +0.02  yaws R  +0.48  noses up  -0.32 Nm | up  -0.51  right  +0.74 N
+   front L  rolls R  +2.05  yaws R  +1.51  noses up  +1.49 Nm | up  +2.81  right  +1.68 N
+   front R  rolls R  -0.19  yaws R  -1.60  noses up  +0.37 Nm | up  -0.12  right  -2.22 N
+   hind     rolls R  -0.17  yaws R  -0.46  noses up  -0.55 Nm | up  +0.97  right  +0.81 N
+turn 0.20 hold 1 {} trimA -0.45: leanR -22.3 yawR +6.5 slide -0.04 u 0.45 look +0.55 -0.10 rud +0.12 nose +2.7 righting +3.55
+   shell    rolls R  +0.07  yaws R  -0.56  noses up  +0.25 Nm | up  +0.01  right  +2.41 N
+   head     rolls R  +0.06  yaws R  +1.48  noses up  -0.26 Nm | up  -0.46  right  +2.33 N
+   front L  rolls R  -2.79  yaws R  +1.76  noses up  -0.90 Nm | up  -4.26  right  +3.60 N
+   front R  rolls R  -0.56  yaws R  -3.07  noses up  +0.78 Nm | up  +0.39  right  -1.81 N
+   hind     rolls R  -0.27  yaws R  -0.54  noses up  -0.28 Nm | up  +0.49  right  +1.01 N
+done

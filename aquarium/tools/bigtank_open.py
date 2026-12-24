@@ -110,14 +110,32 @@ def last(x, z, yaw, speed, w, hard, lag, long, wing, x0, x1, back):
 class Mind:
     """The part of an animal's mind that finds the way. Ask `turn` ten times a second or so."""
 
-    def __init__(self, seed, sharpest, clear, sight=12.0, keen=.5, wander=.25, tau=9.0, lag=1.2):
+    def __init__(self, seed, sharpest, clear, sight=12.0, keen=.5, wander=.25, tau=9.0, lag=1.2, cross=0.0, every=50.0):
+        """`cross`: rad/s, how hard it turns when now and then (`every` seconds, about, and 20) it feels like going across: in towards the open middle, over
+        it, and round the other way after. 0: it never does. Left to the walls alone it goes round one way for ever, for a wall is always on its
+        outer side; and a room of 23 m has no long straights in it for a body whose easy circle is 11 m (checks/circles.py)."""
         self.rng = np.random.default_rng(seed)
         self.sharpest, self.clear, self.sight, self.keen, self.sd, self.tau, self.lag = sharpest, clear, sight, keen, wander * sharpest, tau, lag
         self.drift, self.now = float(self.rng.normal()) * self.sd, 0.0
+        self.cross, self.every, self.over, self.next, self.other, self.aim = cross, every, 0.0, float(self.rng.uniform(5, 20 + every)), 0.0, np.zeros(2)
 
     def turn(self, pos, yaw, speed, dt, room=ROOM, eager=1.0, w=0.0, shun=0.0):
         """`dt`: since it was last asked. `room`: the walls as they are now; one that finds itself outside swims back in. `eager`: how much more than usual it likes the front just now (an urge)."""
         self.drift += -self.drift * dt / self.tau + self.sd * np.sqrt(2 * dt / self.tau) * self.rng.standard_normal()
+        if self.cross:
+            self.next -= dt
+            self.other *= 1 - min(dt / 12.0, 1.0)                     # for a while after it does not care to turn back the old way
+            if self.next < 0 and not self.over and abs(w) > .05:
+                self.over, self.other, self.next = 14.0, float(np.sign(w)), 20.0 + float(self.rng.exponential(self.every))
+                self.aim = np.array([.5 * (room[0] + room[1]) + self.rng.uniform(-2, 2), .5 * room[2] + self.rng.uniform(-2, 2)])
+            if self.over:
+                gx, gz = self.aim[0] - pos[0], self.aim[1] - pos[2]
+                self.over = 0.0 if np.hypot(gx, gz) < 2.5 or eager > 1 else max(self.over - dt, 0.0)
+                off = (float(np.arctan2(gx, -gz)) - yaw + np.pi) % (2 * np.pi) - np.pi
+                self.now = float(np.clip(.6 * off, -self.cross, self.cross))
+                if shun * self.now <= 0:                              # (not towards another animal that is in the way there: then as it goes otherwise)
+                    return self.now
+            shun = float(np.clip(shun + self.other * (abs(self.other) > .3), -1, 1))
         self.now = way(float(pos[0]), float(pos[2]), float(yaw), float(speed), self.now, self.drift, self.sharpest, self.clear, self.sight, self.keen * eager,
                        float(room[0]), float(room[1]), float(room[2]), float(w), self.lag, float(shun))
         return self.now

@@ -1,0 +1,40 @@
+bank 45 turn  0: bank  43 (39..54) to 30 in 3.6 s, to 50 in 6.7 s | nose  -31 (-45..-10) | turn  +5.6/s | height -0.62 m/s | speed 0.97 {}
+bank 68 turn  0: bank  69 (51..85) to 30 in 3.6 s, to 50 in 6.5 s | nose  -53 (-77..-16) | turn  +2.5/s | height -0.97 m/s | speed 1.04 
+bank 45 turn 10: bank  44 (39..47) to 30 in 3.4 s, to 50 in 6.8 s | nose  -41 (-50..-28) | turn +10.2/s | height -0.51 m/s | speed 0.92 
+bank 30 turn 14: bank  30 (26..36) to 30 in 3.8 s, to 50 in 99.0 s | nose   +1 (-1..5) | turn  +9.9/s | height -0.02 m/s | speed 0.80 
+bank 45 turn  0: bank  43 (37..54) to 30 in 3.6 s, to 50 in 6.8 s | nose  -31 (-49..-9) | turn  +6.4/s | height -0.58 m/s | speed 0.96 {'k_nose': 0.3}
+bank 68 turn  0: bank  58 (-5..84) to 30 in 3.6 s, to 50 in 6.5 s | nose  -56 (-78..-16) | turn  +3.5/s | height -0.93 m/s | speed 1.02 
+bank 45 turn 10: bank  43 (38..47) to 30 in 3.4 s, to 50 in 6.8 s | nose  -39 (-47..-28) | turn +11.3/s | height -0.45 m/s | speed 0.89 
+bank 30 turn 14: bank  30 (26..36) to 30 in 3.7 s, to 50 in 99.0 s | nose   +1 (-1..5) | turn  +9.9/s | height -0.02 m/s | speed 0.80 
+bank 45 turn  0: bank  43 (37..55) to 30 in 3.6 s, to 50 in 6.8 s | nose  -31 (-51..-8) | turn  +6.4/s | height -0.57 m/s | speed 0.96 {'k_nose': 0.6}
+bank 68 turn  0: bank  59 (-2..84) to 30 in 3.6 s, to 50 in 6.6 s | nose  -56 (-79..-16) | turn  +3.5/s | height -0.93 m/s | speed 1.02 
+bank 45 turn 10: bank  43 (38..47) to 30 in 3.4 s, to 50 in 6.9 s | nose  -38 (-46..-28) | turn +11.4/s | height -0.44 m/s | speed 0.88 
+bank 30 turn 14: bank  30 (26..35) to 30 in 3.7 s, to 50 in 99.0 s | nose   +1 (-1..5) | turn  +9.9/s | height -0.03 m/s | speed 0.80 
+bank 45 turn  0: bank  41 (30..49) to 30 in 3.3 s, to 50 in 99.0 s | nose  +33 (28..40) | turn  -3.2/s | height -0.10 m/s | speed 0.33 {'mix_twist': 0.45}
+bank 68 turn  0: bank  69 (56..82) to 30 in 3.3 s, to 50 in 4.2 s | nose  -27 (-70..4) | turn  +1.7/s | height -0.80 m/s | speed 1.00 
+bank 45 turn 10: bank  42 (37..47) to 30 in 3.1 s, to 50 in 99.0 s | nose  -35 (-51..-23) | turn +14.1/s | height -0.33 m/s | speed 0.83 
+bank 30 turn 14: bank  30 (27..33) to 30 in 3.2 s, to 50 in 99.0 s | nose   +2 (-0..4) | turn  +9.4/s | height -0.03 m/s | speed 0.80 
+bank 45 turn  0: bank  13 (-4..33) to 30 in 3.3 s, to 50 in 99.0 s | nose  +29 (24..37) | turn  -4.3/s | height +0.01 m/s | speed 0.22 {'mix_twist': 0.45, 'k_nose': 0.4}
+bank 68 turn  0: bank  39 (12..70) to 30 in 3.3 s, to 50 in 4.2 s | nose  +33 (28..41) | turn  -3.7/s | height -0.13 m/s | speed 0.27 
+bank 45 turn 10: bank  41 (35..47) to 30 in 3.1 s, to 50 in 99.0 s | nose  -38 (-58..-24) | turn +15.0/s | height -0.37 m/s | speed 0.83 
+bank 30 turn 14: bank  30 (27..33) to 30 in 3.2 s, to 50 in 99.0 s | nose   +2 (-0..4) | turn  +9.4/s | height -0.03 m/s | speed 0.80 
+bank 45 turn  0: bank  21 (-0..41) to 30 in 3.0 s, to 50 in 99.0 s | nose  +27 (17..43) | turn  -0.3/s | height -0.09 m/s | speed 0.15 {'mix_twist': 0.6, 'k_nose': 0.4}
+bank 68 turn  0: bank  50 (30..67) to 30 in 2.9 s, to 50 in 3.7 s | nose  +29 (20..43) | turn  +0.5/s | height -0.26 m/s | speed 0.19 
+bank 45 turn 10: bank  41 (32..47) to 30 in 2.7 s, to 50 in 99.0 s | nose  -42 (-68..-20) | turn +17.1/s | height -0.40 m/s | speed 0.81 
+bank 30 turn 14: bank  29 (26..33) to 30 in 3.0 s, to 50 in 99.0 s | nose   +2 (-0..6) | turn  +8.8/s | height -0.04 m/s | speed 0.79 
+bank 45 turn  0: bank  43 (39..54) to 30 in 3.6 s, to 50 in 6.7 s | nose  -31 (-45..-10) | turn  +5.6/s | height -0.62 m/s | speed 0.97 {'mix_pull': 0.15}
+bank 68 turn  0: bank  69 (51..85) to 30 in 3.6 s, to 50 in 6.5 s | nose  -53 (-77..-16) | turn  +2.5/s | height -0.97 m/s | speed 1.04 
+bank 45 turn 10: bank  43 (38..47) to 30 in 3.3 s, to 50 in 99.0 s | nose  -40 (-47..-29) | turn +11.6/s | height -0.46 m/s | speed 0.90 
+bank 30 turn 14: bank  30 (27..35) to 30 in 3.6 s, to 50 in 99.0 s | nose   +2 (-0..4) | turn  +9.9/s | height -0.01 m/s | speed 0.80 
+bank 45 turn  0: bank  43 (37..54) to 30 in 3.6 s, to 50 in 6.8 s | nose  -31 (-49..-9) | turn  +6.4/s | height -0.58 m/s | speed 0.96 {'mix_pull': 0.25, 'k_nose': 0.3}
+bank 68 turn  0: bank  58 (-5..84) to 30 in 3.6 s, to 50 in 6.5 s | nose  -56 (-78..-16) | turn  +3.5/s | height -0.93 m/s | speed 1.02 
+bank 45 turn 10: bank  35 (19..45) to 30 in 3.3 s, to 50 in 99.0 s | nose  -45 (-54..-32) | turn +14.8/s | height -0.53 m/s | speed 0.88 
+bank 30 turn 14: bank  30 (27..35) to 30 in 3.6 s, to 50 in 99.0 s | nose   +2 (-0..4) | turn  +9.8/s | height -0.01 m/s | speed 0.80 
+bank 45 turn  0: bank  43 (37..55) to 30 in 3.6 s, to 50 in 6.8 s | nose  -31 (-51..-8) | turn  +6.4/s | height -0.57 m/s | speed 0.96 {'mix_pull': 0.35, 'k_nose': 0.6}
+bank 68 turn  0: bank  59 (-2..84) to 30 in 3.6 s, to 50 in 6.6 s | nose  -56 (-79..-16) | turn  +3.5/s | height -0.93 m/s | speed 1.02 
+bank 45 turn 10: bank  33 (18..45) to 30 in 3.3 s, to 50 in 99.0 s | nose  -47 (-55..-32) | turn +15.2/s | height -0.56 m/s | speed 0.89 
+bank 30 turn 14: bank  30 (27..34) to 30 in 3.6 s, to 50 in 99.0 s | nose   +2 (-0..4) | turn  +9.9/s | height -0.01 m/s | speed 0.80 
+bank 45 turn  0: bank  11 (-4..29) to 30 in 3.3 s, to 50 in 99.0 s | nose  +29 (23..36) | turn  -4.4/s | height +0.02 m/s | speed 0.22 {'mix_twist': 0.45, 'mix_pull': 0.25, 'k_nose': 0.6}
+bank 68 turn  0: bank  32 (5..62) to 30 in 3.3 s, to 50 in 4.2 s | nose  +32 (26..39) | turn  -3.6/s | height -0.09 m/s | speed 0.24 
+bank 45 turn 10: bank  37 (15..48) to 30 in 2.9 s, to 50 in 99.0 s | nose  -51 (-70..-29) | turn +18.6/s | height -0.56 m/s | speed 0.87 
+bank 30 turn 14: bank  30 (26..33) to 30 in 3.1 s, to 50 in 99.0 s | nose   +2 (-0..5) | turn  +9.3/s | height -0.02 m/s | speed 0.80 

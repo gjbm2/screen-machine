@@ -18,6 +18,7 @@ ma = [i for i, s in enumerate(w.kind) if s["make"] == "manta"]
 water = next((x for x in w.waters if hasattr(x, "wings")), None)
 floor, top = w.tank["floor"], w.tank["surface"]
 n = int(mins * 3600); cost = np.zeros(n)
+ROCKS = np.array(w.tank.get('rocks', ()), float).reshape(-1, 6); rock = {}; stuck = np.zeros(len(ma)); head = np.zeros((n, len(ma))); leg = np.zeros((n, len(ma)), int)
 near = {}; out = {i: [0, 0.0, 0.0] for i in range(len(A))}      # steps with a part out; furthest through the glass; furthest under the sand
 slide = np.zeros((n, len(A))); phase = np.zeros((n, len(ma))); reach = np.full((n, len(ma)), -99.0)
 log = np.zeros((n, len(ma), 8)); does = [[] for _ in ma]; press = np.zeros((n, len(ma)))
@@ -33,6 +34,7 @@ for i in range(n):
         m = A[j]; walled[i, k] = getattr(m, 'walled', 0.0); wx[i, k] = m.pos[0]; phase[i, k] = m.phase
         log[i, k] = (m.speed, m.pos[1] - m.level, np.degrees(m.bank), np.degrees(m.pitch), m.held, m.do == "lap", abs(np.degrees(m.bank)) > 25, m.pos[2])
         if water: press[i, k] = water.press[k]
+        stuck[k] += getattr(m, 'off', 0) > 0; head[i, k] = m.yaw; leg[i, k] = getattr(m, 'leg', 0) if m.do == 'sweep' else 0
         if not does[k] or does[k][-1][1] != m.do: does[k].append((i / 60, m.do))
         if m.do == "sweep":                                           # a sweep: at each window, the steepest bank while its middle was in front of it
             s = cur.setdefault(k, {"from": i / 60, "win": {}})
@@ -54,6 +56,9 @@ for i in range(n):
         hull = {}
         for a in range(len(A)):
             H = A[a].hull()[:, :3]; hull[a] = H
+            if a in ma and len(ROCKS):
+                d = H[:, None] - np.clip(H[:, None], ROCKS[None, :, ::2], ROCKS[None, :, 1::2]); d = np.sqrt((d ** 2).sum(-1)); q = np.unravel_index(d.argmin(), d.shape)
+                if d[q] < rock.get(a, (9,))[0]: rock[a] = (float(d[q]), i / 60, int(q[1]))
             if a in ma: reach[i : i + 6, ma.index(a)] = H[:, 2].max()
             z, y = H[:, 2].max(), H[:, 1].min()
             if z > 0 or y < floor:
@@ -97,6 +102,14 @@ for k, s in sweeps:
     ok = any(b > 50 and d < 1.0 for b, d, _ in s["win"].values()); good += ok
     print("   sweep by manta %d from %.0f s: %s%s" % (k, s["from"], "; ".join("window at %+.1f: bank %.0f, belly %.2f m off the glass, height %+.2f" % (x0, *v) for x0, v in sorted(s["win"].items())) or "passed no window", "   <- counts" if ok else ""))
 print("sweeps: %d, of which %d passed a window banked over 50 degrees with the belly within 1 m" % (len(sweeps), good))
+if stuck.any(): print("!! A MANTA HAD TO GET OFF A WALL:", " ".join("manta %d %.0f s" % (k, v / 60) for k, v in enumerate(stuck)))
+for k in range(len(ma)):
+    y = np.unwrap(head[:, k]); r = np.convolve(np.diff(y) * 60, np.ones(180) / 180, "same"); side = np.sign(r[np.abs(r) > .04])
+    print("way of manta %d: changes of side %.1f, net rounds one way %.1f in ten minutes; near straight (under .04 rad/s) %.0f%%" % (k, (np.diff(side) != 0).sum() * 10 / mins, abs(y[-1] - y[0]) / 2 / np.pi * 10 / mins, 100 * (np.abs(r) < .04).mean()))
+    e = np.diff(np.r_[0, (leg[:, k] > 0).astype(int), 0]); 
+    for a, b in zip(np.flatnonzero(e == 1), np.flatnonzero(e == -1)):
+        c = a + int(reach[a:b, k].argmax()); print("   sweep of manta %d at %.0f to %.0f s: %s; nearest skin %.2f m at %.0f s (x %+.1f, bank %+.0f); furthest over %.0f deg" % (k, a / 60, b / 60, "lay over" if (leg[a:b, k] > 0).any() else "let go", -reach[c, k], c / 60, wx[c, k], log[c, k, 2], np.abs(log[a:b, k, 2]).max()))
+print("rocks: nearest skin", "; ".join("manta %d %.0f cm at %.0f s (rock %d)" % (ma.index(a), 100 * v[0], v[1], v[2]) for a, v in rock.items()) or "none", "| getting off a wall:", " ".join("%.0f s" % (v / 60) for v in stuck))
 print("history:", str(w.history)[:500])
 
 B_ = np.abs(log[600:, :, 2]); print("wall rule acting %.1f%% of the time; banked over 25 deg %.0f%%; resting %.0f%%" % (100 * (walled[600:] > .02).mean(), 100 * (B_ > 25).mean(), 100 * (log[600:, :, 4] > .5).mean()))

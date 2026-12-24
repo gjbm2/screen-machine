@@ -1,0 +1,16 @@
+pieces: 19, turned round: 8
+217 poses x 14482 points, a 1 m shell; the run did: breathe0 breathe1 breathe2 cruise glass0 glass1 glass2 glass3 rest0 rest1 rest2 rest3
+  maths  | shell: typical 0.00, worst 0.0 mm | front flippers: typical 0.09, worst 1.4 mm | hind flippers: typical 0.00, worst 0.0 mm | head: typical 0.00, worst 0.0 mm
+  wire   | shell: typical 0.00, worst 0.0 mm | front flippers: typical 0.30, worst 3.9 mm | hind flippers: typical 1.90, worst 36.7 mm | head: typical 0.22, worst 0.8 mm
+  no k   | shell: typical 0.00, worst 0.0 mm | front flippers: typical 0.30, worst 3.9 mm | hind flippers: typical 22.48, worst 233.3 mm | head: typical 35.41, worst 163.5 mm
+  the wire's hind flippers, worst by what it was doing: breathe0 13, breathe1 32, breathe2 22, cruise 1, glass0 6, glass1 2, glass2 1, glass3 2, rest0 4, rest1 26, rest2 21, rest3 37 mm
+  with the true spread instead of the guess from the folds the worst is 33 mm; with the true lift instead of the guess from the look, 34 mm
+  relief's directions, shell above: along u median 0.0, 95 % within 8.0 deg; along v median 0.0, 95 % within 0.0 deg
+  relief's directions, shell below: along u median 0.0, 95 % within 5.1 deg; along v median 0.0, 95 % within 0.0 deg
+  relief's directions, front flippers: along u median 0.4, 95 % within 44.6 deg; along v median 0.0, 95 % within 20.0 deg
+  relief's directions, hind flippers: along u median 0.7, 95 % within 31.9 deg; along v median 0.0, 95 % within 21.6 deg
+  relief's directions, head above: along u median 0.0, 95 % within 90.0 deg; along v median 2.8, 95 % within 90.0 deg
+  relief's directions, head's sides: along u median 0.0, 95 % within 90.0 deg; along v median 5.8, 95 % within 90.0 deg
+  normals against the posed mesh's own: median 0.00 deg, 99 % within 5.4 deg
+  furthest from the mesh's glide: 85.8 cm in this run, 85.7 cm over every pose the record can ask for
+  the shader is the film's stroke

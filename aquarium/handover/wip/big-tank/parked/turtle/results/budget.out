@@ -1,0 +1,19 @@
+mass 136 kg; 0.46 m/s, 1.54 lengths a beat, nose -4.7..7.1 mean 1.6
+  shell     forward  -4.95 N  up  +2.54 N  (friction along itself -4.97)
+  head      forward  -0.17 N  up  -0.55 N  (friction along itself +0.00)
+  front in  forward  -1.34 N  up  -0.08 N  (friction along itself -0.18)
+  front out forward  +4.54 N  up  -2.52 N  (friction along itself -0.28)
+  hind      forward  -1.12 N  up  +3.19 N  (friction along itself -0.36)
+phase: angle to its path (+ from behind/face), speed of the strip, both front flippers forward N, up N
+  0.0    +15 deg  0.92 m/s   -23.9    +6.2
+  0.1    -14 deg  1.22 m/s   +54.3   +16.5
+  0.2    -45 deg  0.65 m/s   +20.1    +0.7
+  0.3     +3 deg  0.57 m/s    +3.8    -5.3
+  0.4     +9 deg  0.75 m/s    -0.8    -0.0
+  0.5     +4 deg  0.74 m/s    +0.8    -3.4
+  0.6    +13 deg  0.81 m/s    +8.2   -19.8
+  0.7    +16 deg  1.00 m/s   +17.6   -37.7
+  0.8     +2 deg  0.84 m/s    -1.5    +0.6
+  0.9    +24 deg  0.74 m/s   -14.5    -9.6
+glide at 0.53 m/s: shell -6.56 (fr -6.56)  head -0.02 (fr +0.00)  front in -0.24 (fr -0.23)  front out -0.17 (fr -0.15)  hind -0.52 (fr -0.49) | flipper angle +2 pitch -1.2
+glide: speed lost per metre 0.203 (notes: 0.12)

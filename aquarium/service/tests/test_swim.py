@@ -77,8 +77,8 @@ def test_the_tank_holds_together_with_its_sharks_on_their_own_bodies():
 # ------------------------------------------------------------------------------------------------------------ the green turtle
 
 def test_the_turtle_swims_at_its_measured_beat_by_its_flippers_alone():
-    """The measured stroke (4.2 s a beat) in, speed out: 0.36 m/s for a metre of shell, a shell length and a half a beat, with a surge on each
-    down stroke (bigtank_turtle_swim.py's table). Straight and level with nothing steering it but its own reflex."""
+    """The measured stroke (4.2 s a beat) in, speed out: 0.56 m/s for a metre of shell, two and a half shell lengths a beat, with a surge on
+    each down stroke (bigtank_turtle_swim.STRIDE). Straight and level with nothing steering it but its own reflex."""
     from aquarium.tools import bigtank_turtle as T
     from aquarium.tools import bigtank_turtle_swim as TS
     p, body, w, m = TS.alone()
@@ -93,8 +93,8 @@ def test_the_turtle_swims_at_its_measured_beat_by_its_flippers_alone():
         log.append((w.xi[0, :3] @ fwd, np.arctan2(fwd[0], -fwd[2]), w.X[0, 1]))
     log = np.array(log)[-int(2 * T.BEAT / DT):]                   # its last two beats
     speed = log[:, 0].mean()
-    assert speed == pytest.approx(.36, rel=.12)
-    assert 1.3 < speed * T.BEAT < 1.7                             # shell lengths a beat
+    assert speed == pytest.approx(.56, rel=.12)
+    assert 2.1 < speed * T.BEAT < 2.7                             # shell lengths a beat
     assert .08 < np.ptp(log[:, 0]) / 2 / speed < .30              # the surge and the coast within a beat
     assert abs(np.degrees(log[:, 1])).max() < 2 and np.ptp(log[:, 2]) < .3
 
@@ -149,6 +149,7 @@ def test_the_turtles_compiled_loops_are_the_numpy_ones():
             m.fold[0] = (0, .8) if 4 < t < 7 else (0, 0)
             m.settle[0], m.breathe[1], m.hang[1], m.calm[0] = t > 7.5, 6.5 < t < 8.5, t > 9, t > 9
             m.gaze[0], m.lift[1] = (.3 * np.sin(t), .1), .4 if t < 1 else 0
+            m.plunge[0] = 2 < t < 3.5
             m.room[:] = (1.0, .5 if 5 < t < 7 else 1.0)
             m.sense(w, who, DT)
             m.act(DT)
@@ -189,6 +190,8 @@ def test_the_turtle_puts_its_head_out_to_breathe():
     assert 5 < log[out, 2].mean() < 35                            # nose up as it breathes
     assert t.do == "breathe" and t.stage == 2 or t.do == "cruise"  # and down again
     assert log[-1, 0] < -.3
+    dive = log[np.nonzero(log[:, 3] == 2)[0][0]:]                 # nose down at once and stroking, as the real ones do (film: 40 degrees in a second or two)
+    assert dive[:int(5 / DT), 2].min() < -12 and dive[:int(12 / DT), 1].min() < -1.0
 
 
 def test_the_turtle_lives_by_its_own_states_in_whatever_room_it_has():
@@ -230,12 +233,38 @@ def test_a_touching_skin_presses_the_turtle_off_gently():
     assert went[1] == went[0] and went[2] < went[0] - .005        # eased off, until there is a finger's water between them
 
 
-def test_the_turtle_starts_softly_and_pivots():
-    """From rest its first strokes are small (a full stroke at no speed throws its nose 12 degrees down and 11 up); asked for 35 degrees a second
-    it gets there as a pivot about its held inner flipper, and comes out of it."""
+def test_the_turtle_glides_level_and_leans_into_its_turns():
+    """It weighs next to nothing in the water. At its cruise and slower it glides about half the time with its shell level, and slower means fewer
+    strokes; in a turn it leans to the inside, is pulled round by its flippers' lift, and does not slide."""
+    from aquarium.tools import bigtank_turtle_swim as TS
+    beats = []
+    for speed, turn in ((.46, 0.0), (.28, 0.0), (.46, .2)):
+        p, body, w, m = TS.alone()
+        w.start(np.array([[0, 0, -.35]]))
+        log = []
+        for i in range(int(50 / DT)):
+            m.speed[:], m.turn[:], m.climb[:] = speed, turn, 0.0
+            m.sense(w, WHO, DT)
+            m.act(DT)
+            w.step(DT, push=m.push())
+            R = w.R[0]
+            log.append((m.now[0], body.phase[0], np.degrees(m.pitch[0]), np.degrees(np.arcsin(-R[1, 0])), w.xi[0, :3] @ R[:, 0], body.held[0], np.degrees(-w.xi[0, 4]), w.sink[0]))
+        log = np.array(log)[int(15 / DT):]
+        beats.append((log[-1, 1] - log[0, 1]) / 35)
+        assert log[:, 0].mean() > .85 * speed and np.abs(log[:, 4]).max() < .10 and np.abs(log[:, 7]).max() < 6      # metres a second, newtons
+        if turn == 0:
+            assert abs(log[:, 2].mean()) < 3 and log[:, 2].std() < 5 and (log[:, 5] > .5).mean() > .35
+        else:
+            assert 20 < log[:, 3].mean() < 60 and log[:, 6].mean() > 5
+    assert beats[1] < .75 * beats[0] < .75 * .20
+
+
+def test_the_turtle_starts_softly():
+    """From rest its first strokes are small, so that its nose stays within ten degrees of level, and after nine seconds it is under way."""
     from aquarium.tools import bigtank_turtle_swim as TS
     p, body, w, m = TS.alone()
-    pitch, rate = [], []
+    m.speed[:] = TS.SwimTurtle.CRUISE
+    pitch = []
     for i in range(int(9 / DT)):
         m.sense(w, WHO, DT)
         m.act(DT)
@@ -243,14 +272,23 @@ def test_the_turtle_starts_softly_and_pivots():
         pitch.append(np.degrees(np.arcsin(-w.R[0][1, 2])))
     assert -8 < min(pitch) and max(pitch) < 10.5
     assert m.u[0] > .30                                           # and it is under way
-    for i in range(int(40 / DT)):
-        m.turn[:] = np.radians(35) if 16 <= i * DT < 28 else 0.0
+
+
+def test_the_turtle_turns_as_hard_as_it_is_asked():
+    """Asked for 35 degrees a second it gets there, and comes out of it. (A 250 kg green turtle in an aquarium turned about at up to 40 degrees a
+    second, on a radius of 0.7 of its length: S. Licht, MIT/WHOI thesis 2008-13, known here from a summary of it only.)"""
+    from aquarium.tools import bigtank_turtle_swim as TS
+    p, body, w, m = TS.alone()
+    m.speed[:] = TS.SwimTurtle.CRUISE
+    rate = []
+    for i in range(int(49 / DT)):
+        m.turn[:] = np.radians(35) if 25 <= i * DT < 37 else 0.0
         m.sense(w, WHO, DT)
         m.act(DT)
         w.step(DT, push=m.push())
         rate.append(np.degrees(-w.xi[0, 4]))
     rate = np.array(rate)
-    assert rate[int(21 / DT):int(28 / DT)].mean() > 30            # to the right, as asked
+    assert rate[int(30 / DT):int(37 / DT)].mean() > 30            # to the right, as asked
     assert abs(rate[-int(4 / DT):].mean()) < 3 and m.u[0] > .25   # straight again, and swimming
 
 

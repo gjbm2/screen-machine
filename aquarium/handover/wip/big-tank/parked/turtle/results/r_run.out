@@ -1,0 +1,7 @@
+scratch world: propel shark,turtle ['bigtank_shark_swim', 'bigtank_turtle_swim']
+first message after 12.9 s; 2826 messages in 47 s (60.0 a second), sizes [1872]
+last report: {'tick': 2820, 'late': 0, 'p50_ms': 4.06, 'p99_ms': 27.04, 'max_ms': 68.22}
+== sharks only
+scratch world: propel shark ['bigtank_shark_swim']
+first message after 3.3 s; 3403 messages in 57 s (60.0 a second), sizes [1872]
+last report: {'tick': 3360, 'late': 2, 'p50_ms': 4.87, 'p99_ms': 29.48, 'max_ms': 70.12}

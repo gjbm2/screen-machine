@@ -1,30 +1,44 @@
-# State, 24 Dec afternoon (round 3: fit for the live tank). NOT ready to switch on
+# State, 24 Dec 19:20, parked for the PC's restart (round 3: fit for the live tank). NOT switched on
 
-Files: `aquarium/tools/bigtank_manta_swim.py` (body, motor, its mind in the tank), `bigtank_open.py` (the way through open water), `bigtank_manta.py`
-(feathering, FEATHER) with `aquarium/unreal/Shaders/bigtank_manta_move.hlsl` (same law; not yet built into the project's material), one line in
-`aquarium/service/world/bigtank.py`. Checks in `checks/`, last results in `runs/`. All processor work: `BUILDER_SLOTS=7 aquarium/tools/builder_cpu.sh python ...`.
+1. Files: `aquarium/tools/bigtank_manta_swim.py` (body, motor, mind), `bigtank_open.py` (way through open water), `bigtank_manta.py` (FEATHER) with `bigtank_manta_move.hlsl` (not
+   built into the project's material yet), one line in `service/world/bigtank.py`. Checks in `checks/`, results in `runs/`. Run: `BUILDER_SLOTS=7 aquarium/tools/builder_cpu.sh python ...`
+2. **Fresh seeds, coming scene with its rocks, 3 min** (`checks/seeds.py`, `runs/rocks1/`): seeds 11 and 12 (wishes as of 16:45): never stuck, never slower than .3 m/s, nothing out of the tank,
+   nearest skins 26 and 68 cm, nearest rock 21 cm, pressed .54 % (13 N, a touch) and 0 %, lean over 25 degrees 39 and 28 %, wall rule 7.3 and 1.8 %. Three more to do with the new wishes.
+3. **Getting off the glass: closed, agreed with the coordinator, 24 Dec.** 21 to 25 of 36 hand-set attitudes get away (`checks/noseon.py`, 45 s) whatever was tried (spin; sinking back; softer or
+   folding wings; nose up and roll off, which is in; nose to 60 degrees first; rolling out in the spin: 15). Backing water does not exist for this body: 44 beats, run backwards or
+   twisted against the stroke, all drive it on (`checks/backing.py`). **No tank run has entered it**; the seed report prints a line with `!!` if one ever does.
+4. **Rounds** (`checks/circles.py`): left to the walls it goes round one way for ever, 8.3 times in ten minutes; a room of 23 m leaves about 5 m of straight to a body whose easy circle is
+   11 m across. A liking for open water or for one side changed nothing. Now it feels like going across now and then (`CROSS`): 6 changes of side, 2.4 rounds, in points without bodies.
+5. **Sweep: works** (`checks/sweeps.py`, `runs/sweeps.txt`): with the urge on, when it comes round close by the glass it lies over there and then, belly to the glass, holds that along it for 5 s and
+   goes. 8 of 8: nearest skin .39 to 1.42 m, 45 to 56 degrees over; 2.7 in ten minutes for a manta that always wants to. It does not know where the TVs are (owner's ruling). Going on along the
+   glass to a chosen spot first never worked: its closest moment is the turn it arrives on, and after that it is 1 to 2 m further off.
+6. **Beat** after a rest: the rate comes back at .17 Hz/s (was .30); the wing's end 5.3 m/s2 is the harder stroke it takes to gain speed, as in any speeding up (4.9), plain stroke 3.1.
+7. **Rocks**: they count as higher ground (`_ground`), so the walls' rule cannot steer it into one.
+8. **Five seeds (11 to 15), coming scene, 3 min each.** First round (`runs/rocks2/`): passes of 5 cm (11: manta and blacktip), 2 cm (12: the two mantas) and 2 cm (14: manta and turtle).
+   `checks/nearpass.py`: both saw each other in time and were content with 10 to 50 cm forecast; the oval round a body leaves out the beat and the tail's swing. So a manta counts itself
+   `SPARE` = 20 cm larger to the look ahead. Second round, with it (`runs/spare/`, 18:42), the code as it stands:
 
-**Done**
-- It wishes long straights and gentle turns, and rests now and then; the two mantas beat at different rates (3.0 m about .28 Hz, 2.4 m about .36).
-- Lean: a turn asked at .18 rad/s turns .138 leaning 25 degrees (radius 5.6 m), at .14 it turns .103 leaning 18 (7.5 m): `turn_bank` .55, `lean_by` 1
-  (`checks/leanturn.py`). Before, 40 degrees of lean gave no more turn. The body makes .77 of the turn it is asked (`ANSWERS`); the way-finder knows it.
-- The side and back walls are walls for its wings now (before, a stuck one swam out of the side of the tank).
+   | Seed | Nearest pass of a manta | Pressed, each manta | Nearest rock | Changes of side in 10 min | Rounds one way in 10 min | Wall rule | Lean over 25 | Resting | In step (chance 20 %) |
+   |---|---|---|---|---|---|---|---|---|---|
+   | 11 | 41 cm | 0, 0 % | 27 cm | 13.3, 3.3 | 9.1, 7.5 | 2.9 % | 30 % | 11 % | 18 % |
+   | 12 | 30 cm | 0, 0 % | 44 cm | 10.0, 30.0 | 0.9, 2.5 | 3.2 % | 31 % | 8 % | 20 % |
+   | 13 | 24 cm | 0, 0 % | 44 cm | 10.0, 13.3 | 6.8, 0.1 | 5.7 % | 40 % | 7 % | 29 % |
+   | 14 | 8 cm | .26, 0 % (5 N) | 41 cm | 6.7, 16.7 | 9.4, 1.4 | 5.7 % | 35 % | 10 % | 15 % |
+   | 15 | 50 cm | 0, 0 % | 30 cm | 6.7, 20.0 | 9.1, 9.4 | 2.2 % | 32 % | 8 % | 18 % |
 
-- Alone in the coming room (`SIZE=coming checks/lone.py lap 150`) all twelve swam well: never pressed, 5 to 11 cm off their level, 25 % of the time past 25
-  degrees, never slow (`runs/lone-coming.txt`; before the last three rounds of changes, a later run had one slow one).
-- What it can do is measured and the way-finder is told: it turns off a wall in 2 to 4 m from a level cruise and 5 to 11 m slow with its nose up
-  (`checks/hardturn.py`), so it climbs gently (.13 to .18 rad); undoing a turn takes 4 to 6 s (`UNDO` in `bigtank_open.py`); a turn on the spot is one wing
-  paddling, 121 degrees in 5 s (`checks/fromrest.py`). It turns to the open side of an animal beside it (`shun`).
-- Stopped at the glass, 24 of 36 bad attitudes get away in 9 to 41 s (`checks/noseon.py`; at the start 2 of 36).
-
-**What is wrong**
-- In the whole tank, coming scene, 2.5 min (`runs/coming-seed3.txt`, `-seed5.txt`): one of the two is good (seed 3, the 2.4 m one: never pressed, rests 16 %, lean
-  past 25 degrees 12 %, slide p95 .14), the 3.0 m one still gets caught at a wall or on the sand: pressed 41 and 29 % of the time. Nothing here may go live.
-
-**Next**: 1. find what holds it at the glass and let it go; 2. two 30 s clips for the coordinator, from above and through the left TV
-(`checks/clip.py seed from to above.mp4 tv.mp4`, written, never run); 3. aims in the coming scene: lean over 25 degrees under 25 % of the time, rests 10 to 20 %, wall
-rule under 2 %, pressed under .5 %; 4. the sweep along the glass as its own wish; 5. the beat out of a rest no harder than a plain stroke (3.86 against
-3.07 m/s2, before today's changes); 6. cost, `bigtank_meet`, `runner60`, `test_bigtank.py`; 7. the material through the Unreal queue.
+   Never stuck, never slower than .3 m/s, nothing out of the tank, `!!` never printed. In step for 10 s at the most. The 8 cm: a sand tiger passing behind a manta in the right front, wall and sand
+   beside them; no touch. Four sweeps in the 15 min: 1.57, 1.03, .36, 1.11 m. **Over the aims:** wall rule (2 %), lean (25 %), resting mostly (10 to 20 %).
+9. **Clip: done, whole** (40 s, seed 14, 66 to 106 s; stills looked at, not opened for the owner): `Pictures/Big tank/Mantas by their own wings 3 - a crossing and a sweep, from above.mp4` and
+   `..., through the right TV.mp4`. The small manta crosses from the front left to the back right; the large one sweeps by at 1.03 m, its belly to the glass, the turtle under it.
+   In the right TV it passes high: much of it is above the picture's top edge.
+10. **Tests:** `test_bigtank.py` 10 of 10 with `SPARE` in (`runs/spare/pytest.txt`).
+11. **Cost: NOT done.** Stopped by the coordinator at 19:19 after one run of five, on a busy machine (`runs/cost.txt`: both mantas p50 .66 ms old, 1.68 new; world 15.9 and 16.0). Not a result. Again, on a
+   quiet machine, when the coordinator says so, from the repo's root:
+   `BUILDER_SLOTS=7 aquarium/tools/builder_cpu.sh python aquarium/handover/wip/manta-swim/checks/costold.py 20 5 > aquarium/handover/wip/manta-swim/runs/cost.txt`
+   Seeds again if needed: `SCENE=$PWD/aquarium/handover/wip/big-tank/publish/big-tank.json BUILDER_SLOTS=7 aquarium/tools/builder_cpu.sh python aquarium/handover/wip/manta-swim/checks/seeds.py <outdir> 3 11,12,13,14,15`
+12. **Next:** the cost; then report to the coordinator. **Before the switch:** the manta's material built in the project through the Unreal queue (the feathering in `bigtank_manta_move.hlsl` is not in it):
+   `~/.venvs/sm-aquarium/bin/python -m aquarium.tools.unreal_jobs add big-tank --minutes 8 --who "big tank manta swim" "bigtank_still --steps materials --only manta" "bigtank_still --steps live"`
+   Then `manta` into the published scene's `propel`. The coordinator switches it, after the publish. Start nothing that computes until the coordinator writes. Old scratch scripts: `scratch/`.
 
 ---
 Below: round 2's notes; where they differ from the above, the above holds.

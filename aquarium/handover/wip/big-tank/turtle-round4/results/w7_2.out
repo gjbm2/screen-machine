@@ -1,0 +1,19 @@
+== pull 3 {28: 3.0}
+climb .2      0.46 m/s 8.5 beats/min 3.23 L/beat held 43% | nose +12.3 sd 4.0 | bank -0 slide mean +0.00 max 0.00 over .1 0% | turns -0.0 deg/s | air +0.8 N stroke 1.00 height +4.73 look +0.03
+turn .1       0.45 m/s 10.8 beats/min 2.52 L/beat held 25% | nose +1.4 sd 3.3 | bank -12 slide mean -0.05 max 0.06 over .1 0% | turns 4.9 deg/s | air +1.9 N stroke 1.00 height +0.63 look -0.07
+turn .2       0.37 m/s 14.4 beats/min 1.52 L/beat held 0% | nose +14.1 sd 1.3 | bank -44 slide mean -0.02 max 0.05 over .1 0% | turns 7.4 deg/s | air +5.6 N stroke 0.99 height +5.00 look +0.23
+turn .3       0.36 m/s 14.8 beats/min 1.47 L/beat held 0% | nose +9.7 sd 4.8 | bank -52 slide mean -0.01 max 0.05 over .1 0% | turns 10.0 deg/s | air +5.6 N stroke 0.99 height +3.54 look +0.37
+wander        0.44 m/s 9.6 beats/min 2.74 L/beat held 37% | nose +0.3 sd 3.7 | bank -1 slide mean +0.00 max 0.06 over .1 0% | turns 0.2 deg/s | air -0.1 N stroke 1.00 height +0.17 look -0.04
+== bank 2.4 pull 3 {24: 2.4, 28: 3.0}
+climb .2      0.46 m/s 8.5 beats/min 3.23 L/beat held 43% | nose +12.3 sd 4.0 | bank +0 slide mean -0.00 max 0.00 over .1 0% | turns 0.0 deg/s | air +0.8 N stroke 1.00 height +4.73 look +0.03
+turn .1       0.44 m/s 9.4 beats/min 2.82 L/beat held 37% | nose +0.9 sd 3.5 | bank -8 slide mean -0.05 max 0.06 over .1 0% | turns 4.5 deg/s | air +1.1 N stroke 1.00 height +0.29 look -0.07
+turn .2       0.39 m/s 14.2 beats/min 1.64 L/beat held 0% | nose +15.2 sd 1.7 | bank -38 slide mean -0.04 max 0.06 over .1 0% | turns 7.3 deg/s | air +5.6 N stroke 1.00 height +5.87 look +0.15
+turn .3       0.36 m/s 14.8 beats/min 1.46 L/beat held 0% | nose +10.3 sd 2.9 | bank -49 slide mean -0.02 max 0.05 over .1 0% | turns 10.2 deg/s | air +5.6 N stroke 0.99 height +3.90 look +0.35
+wander        0.44 m/s 9.4 beats/min 2.83 L/beat held 38% | nose +0.4 sd 3.7 | bank -1 slide mean +0.00 max 0.05 over .1 0% | turns 0.1 deg/s | air -0.1 N stroke 1.00 height +0.04 look -0.05
+== roll 1.6 pull 3 across 1.6 keen 2 {26: 1.6, 28: 3.0, 20: 1.6, 23: 2.0}
+climb .2      0.46 m/s 8.5 beats/min 3.23 L/beat held 43% | nose +12.3 sd 4.0 | bank -0 slide mean +0.00 max 0.00 over .1 0% | turns -0.0 deg/s | air +0.8 N stroke 1.00 height +4.73 look +0.03
+turn .1       0.43 m/s 11.6 beats/min 2.25 L/beat held 21% | nose +0.3 sd 3.4 | bank -14 slide mean -0.06 max 0.07 over .1 0% | turns 5.8 deg/s | air +1.5 N stroke 1.00 height +0.45 look -0.05
+turn .2       0.35 m/s 15.0 beats/min 1.40 L/beat held 0% | nose +3.8 sd 5.8 | bank -46 slide mean -0.02 max 0.06 over .1 0% | turns 9.6 deg/s | air +5.3 N stroke 0.98 height +1.98 look +0.25
+turn .3       0.37 m/s 15.4 beats/min 1.45 L/beat held 0% | nose +0.5 sd 7.7 | bank -55 slide mean -0.02 max 0.06 over .1 0% | turns 10.7 deg/s | air +3.9 N stroke 0.99 height +1.41 look +0.41
+wander        0.44 m/s 9.8 beats/min 2.70 L/beat held 34% | nose +0.5 sd 3.9 | bank -1 slide mean -0.00 max 0.06 over .1 0% | turns 0.4 deg/s | air +0.7 N stroke 1.00 height +0.33 look -0.05
+done

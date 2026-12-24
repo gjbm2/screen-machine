@@ -1,0 +1,11 @@
+cruise pull -0.014, beat 0.25 Hz; rates are over whole beats
+pull -0.35 (in all -0.36): the nose turns  -1.6 deg/s; pitch 4 s on -13.5; speed then 0.59; widest angle of a section 55 deg
+pull -0.25 (in all -0.26): the nose turns  -0.9 deg/s; pitch 4 s on  -8.4; speed then 0.62; widest angle of a section 47 deg
+pull -0.18 (in all -0.19): the nose turns  -0.2 deg/s; pitch 4 s on  -4.7; speed then 0.64; widest angle of a section 42 deg
+pull -0.12 (in all -0.13): the nose turns  +0.4 deg/s; pitch 4 s on  -1.5; speed then 0.66; widest angle of a section 38 deg
+pull -0.06 (in all -0.07): the nose turns  +1.1 deg/s; pitch 4 s on  +1.9; speed then 0.68; widest angle of a section 35 deg
+pull +0.00 (in all -0.01): the nose turns  +1.8 deg/s; pitch 4 s on  +5.4; speed then 0.70; widest angle of a section 31 deg
+pull +0.06 (in all +0.05): the nose turns  +2.6 deg/s; pitch 4 s on  +9.1; speed then 0.73; widest angle of a section 30 deg
+pull +0.12 (in all +0.11): the nose turns  +3.5 deg/s; pitch 4 s on +12.8; speed then 0.75; widest angle of a section 36 deg
+pull +0.20 (in all +0.19): the nose turns  +5.0 deg/s; pitch 4 s on +18.2; speed then 0.77; widest angle of a section 43 deg
+pull +0.30 (in all +0.29): the nose turns  +7.5 deg/s; pitch 4 s on +26.4; speed then 0.76; widest angle of a section 66 deg
