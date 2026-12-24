@@ -134,8 +134,11 @@ goes. Nothing sets a position or a speed.
 - Sharks: `aquarium/tools/bigtank_shark_swim.py`. `SwimShark` keeps the old behaviour's decisions (`think`: a heading and a height) and turns them
   into three wants (turn, speed, climb) for its `Motor`; `Water` steps all the sharks as one set of bodies and writes back where each now is.
   Glass, sand and surface are springy walls on the body's pieces. The world's last-resort shove is a wish (`nudge`), not a move.
-- The switch: `bigtank.World(..., propel="body")`, or `"propel": "body"` in the scene file's `tank`. The published scene has neither, so the
-  live tank is on the old motion until the file says otherwise and the lead publishes. `bigtank_film world ... body` films it.
+- The switch: `"propel"` in the scene file's `tank`: kinds by name with commas (`"shark"`, `"shark,manta"`) or `"body"` for every kind that
+  can; `bigtank.World(..., propel=)` is the same for the checks, and `bigtank_film world ... body=shark` films it. **The sharks are on it in
+  the live tank since 24 Dec 06:15** (`"propel": "shark"`, 09cd336e8): the world reads the working tree's scene file at each change to the big
+  tank. Take the line out and the old motion is back. Measured before the switch, ten minutes on seed 1, old motion against new: something in
+  the picture 93% against 95 to 97%, an animal close 15 to 16% against 14%, longest empty 6 to 9 s against 5 to 12 s.
 - What came out, nothing forced: sand tiger at its measured 0.37 Hz swims 0.654 m/s (book 0.65), stride 0.77 lengths (0.79), tail swing 0.184
   lengths peak to peak (0.18 to 0.20), Strouhal 0.24, the nose swinging about half the tail. Blacktip 0.89 to 0.91 m/s (0.85), stride 0.74 to
   0.76 (0.72). Asked for a 10 degree climb: on it in 1 to 2 s, no overshoot. Asked 12 deg/s: turns 11.6 to 12.0.
@@ -147,8 +150,14 @@ goes. Nothing sets a position or a speed.
 - Mantas: `aquarium/tools/bigtank_manta_swim.py` (wings as lifting plates on the same core; the drawn stroke swims as drawn). Not in the world
   yet: `aquarium/handover/wip/manta-swim/RESUME.md`. It cannot yet bank steeply.
 - Turtle: `aquarium/tools/bigtank_turtle_swim.py`, in progress.
-- Cost, on a machine at load 30: the world's step went from 2.4 ms to 6.3 ms (median) with the three sharks on the core. It is call-count
-  bound (about 150 small numpy calls a step whatever the number of fish), so a school costs little more; compile it if it has to come down.
+- Cost: the core's step, the spine's shape and the motor's senses and reflexes are compiled loops (numba, cached beside `swim.py`; the first
+  run after an edit to it waits about 7 s). One body: step 38 us (the numpy it replaced: 1.7 ms), shape 22 us (1.2 ms), motor about 30 us.
+  The whole world with the three sharks on it: 2.4 ms a step, what the old motion cost; through the live runner's own loop, 60 a second, none
+  late, p50 3.1 ms. `aquarium/service/tests/swim_plain.py` is the numpy original, which the compiled loops must match (`test_swim.py`).
+- A fault found on the way: the fins and the tail's lean answered the very last step's turning rate and chattered (the blacktip's roll rate
+  reversed on 91% of steps; about 0.1 degree a step, unseen, but false, and it made two identical runs drift apart). The fish now feels its
+  turning `swim.LAG` = 0.1 s late; reversals 3 to 6% of steps. The measure is a test, and every other body's own reflex should be put to it.
+- Other scenes import `swim.py` (docs/AQUARIUM_DAY.md, "How animals move"): its names and arguments are settled; do not change them.
 - Not done: the arch of the spine and the roll are not drawn (the record has no room; small); the tests in `test_bigtank.py` run the old motion.
 
 **Look.** Committed e0afbb37c; target numbers and the reference photographs' measures in `big-tank-rendering.md`; measuring tool
