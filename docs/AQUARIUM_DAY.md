@@ -93,6 +93,8 @@ in three minutes, with nothing stopped). The lead runs this just before starting
 `wsl.exe -u root -- sh -c 'sync; echo 3 > /proc/sys/vm/drop_caches; echo 1 > /proc/sys/vm/compact_memory'`
 `unreal_server` also has to learn to run two: about two hours of the lead's morning, untried. Plan for one session; a second is a gain if it comes.
 
+**Never search the whole disk** (`find /`, `find /mnt/c`): on 24 Dec two such searches took most of a processor for minutes each and slowed everybody's queued jobs. Search the repo, `<workspace>` or the one folder you mean. The same goes for cutting up long films: name the seconds you want.
+
 ## One of each: the platform (owner, 24 Dec)
 
 **Read `docs/AQUARIUM_PLATFORM.md` before you write anything general.** One simulation platform with a dozen specialised applications: that file lists every shared part, its module, its state, and what is settled (the fish record's meaning, mesh names, where numbers live).
