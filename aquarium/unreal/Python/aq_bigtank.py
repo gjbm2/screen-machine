@@ -32,7 +32,7 @@ LAMPS = 3.6                 # a white card under a spot, near the glass, in the 
 AROUND = 0.24               # the light from all round, against that. At 0.55 every underside was lit and nothing had a shade side (owner, 24 Dec: "weirdly flat");
                             # at 0.34 four fifths of the light on a shark's flank and nearly all under it was this fill ("still a bit too translucent"); at 0.20
                             # a flank was as dark as a belly
-KEPT_KB = 16384              # of each rockwork mesh, never streamed out (they are 4 to 9 MB)
+KEPT_KB = 16384              # of each rock's and each animal's mesh, never streamed out (loaded(): the rocks are 4 to 9 MB, the animals 0.1 to 7)
 BOUNCE = 1.0                # the lamps' light coming back up off the sand and rock (Lumen), against what the engine works out from their colour
 SOURCE = 10.0               # the lamps' width from below (degrees), which is how soft every shadow's edge is (level())
 BEAMS = 0.10                # the lamps' light scattered by the water. 0.3 until the lamps stood over the tank (24 Dec): the fog throws light on the way it was going, so lamps that lean away from the room put half as much again of it in front of everything (a black card 10 m in read .30 of the water beside it, most of it this). 0.6 (24 Dec) gave no shafts and veiled what is near the glass. At 1.0 it added more than the water's own light: the water read 2 to 2.5 times the film's
@@ -86,6 +86,21 @@ def with_numbers(sp, more):
     return {**sp, "numbers": {**sp["numbers"], **more["numbers"]}}
 
 
+def loaded(name):
+    """Keep the whole mesh in memory. Otherwise its coarsest form is drawn until the rest has streamed in: flat facets on the rocks, and fins cut from
+    card on a shark (24 Dec), for as long as the first look at it lasts."""
+    ed, sm = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem), eal.load_asset(MESH + name)
+    try:
+        how = ed.get_nanite_settings(sm)
+        if how.get_editor_property("target_minimum_residency_in_kb") < KEPT_KB:
+            how.set_editor_property("target_minimum_residency_in_kb", KEPT_KB)
+            ed.set_nanite_settings(sm, how, True)
+            save(sm)
+        log("big tank:", name, "keeps", ed.get_nanite_settings(sm).get_editor_property("target_minimum_residency_in_kb"), "KB loaded,", sm.get_num_nanite_triangles(), "triangles")
+    except Exception as e:                                                    # it is right without it, but for the first moment
+        log("FAILED big tank:", name, "is not kept loaded:", e)
+
+
 def kept(label, name, sets):
     """After an import: whole-precision coordinates, and what the mesh kept. `sets`: how many coordinate sets its shader reads."""
     ed = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
@@ -118,18 +133,8 @@ def bring(only=()):
             kept(kind + " manta", look["mesh"], 2)
     if "rockwork" in only:                                                    # the new rocks and the sand banked against them; only when asked for
         aq_import.run({"textures": {}, "meshes": sp["rockwork"]["meshes"]})
-        ed = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
         for name in sp["rockwork"]["meshes"]:                                 # all of them always loaded: from the coarsest, the first second had flat facets
-            sm = eal.load_asset(MESH + name)
-            try:
-                how = ed.get_nanite_settings(sm)
-                if how.get_editor_property("target_minimum_residency_in_kb") < KEPT_KB:
-                    how.set_editor_property("target_minimum_residency_in_kb", KEPT_KB)
-                    ed.set_nanite_settings(sm, how, True)
-                    save(sm)
-                log("big tank:", name, "keeps", ed.get_nanite_settings(sm).get_editor_property("target_minimum_residency_in_kb"), "KB loaded,", sm.get_num_nanite_triangles(), "triangles")
-            except Exception as e:                                            # the rocks are right without it, but for the first second
-                log("FAILED big tank:", name, "is not kept loaded:", e)
+            loaded(name)
     for kind, k in (sk["kinds"] if sk else {}).items():
         if want(kind):
             aq_import.run({"textures": {n: t for n, t in sk["textures"].items() if n.startswith("T_BigTank" + k["name"])},
@@ -763,6 +768,7 @@ def live(need=None, screen="south-screen"):
             log("FAILED big tank live:", mesh, "or", material, "is not in the project")
             ok = False
             continue
+        loaded(mesh)
         sm, m = eal.load_asset(MESH + mesh), eal.load_asset(MAT + "/" + material)
         if sm.get_material(0) != m:
             sm.set_material(0, m)

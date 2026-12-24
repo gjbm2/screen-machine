@@ -13,10 +13,10 @@ from numba import njit
 
 from aquarium.tools.bigtank_shark import HALF, KINDS, LENGTH, Form, gill, step
 
-# where the back's colour ends: (along, up)
-EDGE = {"sandtiger": ((0, .06, .12, .20, .30, .45, .60, .72, .785, .86, .94, 1), (-.001, -.006, -.018, -.034, -.040, -.036, -.028, -.018, -.012, .020, .070, .115)),
-        "blacktip": ((0, .04, .076, .12, .20, .30, .38, .47, .56, .64, .72, .785, .86, .94, 1),
-                     (.002, -.001, -.0085, -.010, -.012, -.018, -.012, .002, .006, -.001, -.008, -.012, .004, .048, .085))}
+# where the back's colour ends: along the body; above its middle there, in shares of its half height (-1 its underside: all back)
+EDGE = {"sandtiger": ((0, .06, .12, .20, .30, .45, .60, .72, .785, .83, .86, 1), (-.33, .02, -.27, -.54, -.65, -.68, -.57, -.33, -.32, -1.2, -1.9, -1.9)),
+        "blacktip": ((0, .04, .076, .12, .20, .30, .38, .47, .56, .64, .72, .785, .83, .86, 1),
+                     (1.67, -.13, -.32, -.31, -.41, -.55, -.48, -.22, -.08, -.11, -.14, -.20, -1.1, -1.9, -1.9))}
 SOFT = {"sandtiger": .026, "blacktip": .0085}
 # the blacktip: sand-bronze, not grey; the sand tiger's belly: clean off-white where the light reaches it (24 Dec, beside the photographs)
 BACK = {"sandtiger": np.array([.235, .160, .092]), "blacktip": np.array([.305, .212, .120])}
@@ -98,13 +98,17 @@ def _paint(kind, form, x, y, s):
     big, mid, small = fbm(p * 14, 2, 1), fbm(p * 45, 3, 2), fbm(p * 170, 2, 3)
     s = p[..., 2]
     # (third round: along the snout the line runs smooth; ragged, it stood out as a pale torn edge in the top light)
-    edge = np.interp(s, *EDGE[kind]) + ((.020 * big + .005 * mid) * (.25 + .75 * step(.10, .30, s)) if tiger else .004 * big + .0012 * mid)
+    # it goes by the body's own middle and half height, not by a fixed one: the tail's spine, lowered, was caught under it, a pale rod up the lobe (24 Dec)
+    high = form.high(s)
+    thin = 1 - (1 - np.clip(high / .030, .15, 1)) * step(.60, .70, s)                               # on a thin stalk the crumbling and the softness are smaller too
+    edge = thin * ((.020 * big + .005 * mid) * (.25 + .75 * step(.10, .30, s)) if tiger else .004 * big + .0012 * mid)
     # the line crumbles: short dashes along the body and a pepper of the back's colour strewn into the pale (an airbrushed edge read as moulded)
     dash, pepper = fbm(p * [170, 170, 44], 2, 23), fbm(p * 430, 2, 24)
     calm = .45 + .55 * step(.05, .16, s)
-    edge = edge + calm * ((.0055 * dash + .0040 * pepper) if tiger else (.0026 * dash + .0020 * pepper))
+    edge = form.mid(s) + high * np.interp(s, *EDGE[kind]) + edge + thin * calm * ((.0055 * dash + .0040 * pepper) if tiger else (.0026 * dash + .0020 * pepper))
     # the line between back and belly: crisp along the head, under the eye, to the gills; soft and clouded behind them (photographs, 24 Dec)
     soft = SOFT[kind] * (.38 + .50 * step(.14, .34, s)) if tiger else SOFT[kind] * .62
+    soft = soft * thin
     dark = step(-soft, soft, y - edge)
     back = BACK[kind] * (1 + .30 * big + .22 * mid + .10 * small)[..., None]
     back = back * (1 - .22 * step(.02, .08, y - form.mid(s)))[..., None]
