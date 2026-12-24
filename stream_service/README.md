@@ -43,8 +43,8 @@ WebSocket fan-out with drop-to-keyframe are reused here.
   real GPU span, encode time, repeats, late slots) and steps down at most once a second (never fewer effects: owner,
   21 Oct): the scene every 2nd slot (a floor under the scene's own `rate_div`), then 60 -> 30 fps (GPU
   encoder only: NVENC Reconfigure, frame ids stay on the 60 Hz grid, fMP4 samples of 2 ticks, the in-band SPS pinned
-  to the init's). Up after 5 s (fps 10 s) when the load without the step projects under 0.92 of the period (tried, if it could fit); a failed
-  step up doubles its wait. Frozen across entry and exit. Reported as `degrade{level, step, why, since, text, ...}` in
+  to the init's). Up after 5 s without an overloaded second: tried, not worked out (24 Dec), unless the work is 1.5x over; a failed
+  step up doubles its wait (up to 80 s). Frozen across entry and exit. Reported as `degrade{level, step, why, since, text, ...}` in
   `/api/sessions`, a `session.degrade` event and one line on the details panel ("60 -> 30 fps: computer busy").
 
 ## Who cues a scene change (26 Nov 2026, by screen-machine-cb; for screen-machine-04)

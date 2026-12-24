@@ -715,7 +715,7 @@ def _rate_layer():
     return lay
 
 
-def _feed_rate(lay, cost_of, seconds, t0=0.0, n0=0, fps=60.0, others=None):
+def _feed_rate(lay, cost_of, seconds, t0=0.0, n0=0, fps=60.0, others=None, step=1):
     """One sample a render, a render every rate_div frames; cost_of(rate_div, t) in ms.  `others`: the frame's other
     GPU work, ms (None: no timer, the frame's work unknown).  -> (t, samples, rates seen)"""
     from types import SimpleNamespace
@@ -725,7 +725,7 @@ def _feed_rate(lay, cost_of, seconds, t0=0.0, n0=0, fps=60.0, others=None):
         ms = cost_of(lay.rate_div, t)
         lay.gpu_stat = SimpleNamespace(samples=i, last_ms=ms, cpu_ms=1.0, gpu_bound_ms=ms,
                                        frame_total=None if others is None else ms + others)
-        fc = SimpleNamespace(fps=fps, t=t)
+        fc = SimpleNamespace(fps=fps, t=t, step=step)
         lay._adapt_rate(fc)
         seen.append(lay.rate_div)
         t += lay.rate_div / fps
@@ -759,6 +759,13 @@ def test_a_scene_a_little_over_the_line_for_a_moment_is_not_slowed():
     t, i, _ = _feed_rate(lay, lambda div, t: 11.5, 2.0, others=0.0)
     _feed_rate(lay, lambda div, t: 30.0, 0.1, t, i, others=0.0)
     assert lay.rate_div > 1                                          # far over: at once
+
+
+def test_a_scene_that_fits_itself_aims_at_the_full_rate_frame_while_the_stream_is_at_half():
+    """24 Dec: at 30 fps the log fire was told it had 26.7 ms, filled them, and the stream could not get back to 60."""
+    lay = _rate_layer()
+    _feed_rate(lay, lambda div, t: 10.0, 2.0, others=0.0, step=2)
+    assert lay.source.allow_ms == pytest.approx(0.8 * 1000 / 60, 0.01)
 
 
 def test_a_scene_alone_in_its_frame_may_use_what_the_rest_of_the_frame_leaves():

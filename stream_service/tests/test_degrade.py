@@ -178,7 +178,7 @@ def test_repeats_and_late_slots_count_as_overload():
     assert r.tick(5.0) is None and r.c.steps == []
 
 
-def test_steps_up_after_5_s_and_10_s_for_fps_when_the_projection_fits():
+def test_steps_up_after_5_s_each_once_the_load_is_gone():
     r = Run()
     for _ in range(4):
         r.tick(40.0)
@@ -187,20 +187,29 @@ def test_steps_up_after_5_s_and_10_s_for_fps_when_the_projection_fits():
     for _ in range(40):
         r.tick(3.0)                                                           # the load went: 3 ms a slot
     ups = [c for c in r.changes if not c[2]]
-    assert [u[1] for u in ups] == ["fps", "scene_rate"] and ups[0][0] == t_last + 10 and ups[1][0] == ups[0][0] + 5
+    assert [u[1] for u in ups] == ["fps", "scene_rate"] and ups[0][0] == t_last + 5 and ups[1][0] == ups[0][0] + 5
     for _ in range(12):
         r.tick(3.0)
     assert r.c.steps == [] and r.c.state()["text"] == "full rate, 60 fps" and r.c.state()["level"] == 0
 
 
-def test_no_step_up_while_the_work_would_not_fit_at_60():
+def test_60_is_tried_though_the_projection_says_it_will_not_fit():
+    """Owner, 24 Dec: "the 30fps cap is broken. why isn't it adaptive?".  The projection is a guess: it kept a scene that
+    fills its time (0.97-1.1 of a 60 fps period) at 30 for good.  Only work hopelessly over is not tried."""
     r = Run(has_fx=False, own_div=1)
     for _ in range(4):
         r.tick(40.0)
     assert r.c.steps == ["scene_rate", "fps"] and r.out_fps == 30
+    t_last = r.t
+    while "fps" in r.c.steps and r.t < t_last + 60:
+        r.tick(35.0)                    # 17.7 ms a slot with the floor, in 33 ms (0.53) -> 1.07 at 60 fps: tried
+    assert r.out_fps == 60 and r.t == t_last + 5
+    r = Run(has_fx=False, own_div=1)
+    for _ in range(4):
+        r.tick(80.0)
     for _ in range(60):
-        r.tick(32.0)                    # 16.2 ms a slot with the floor, in 33 ms (0.49) -> 0.97 at 60 fps: stays at 30
-    assert r.c.steps == ["scene_rate", "fps"]
+        r.tick(56.0)                    # 28 ms a slot, 1.7 at 60 fps: could not
+    assert "fps" in r.c.steps
     assert r.c.project("fps", window(second(0.0, 30, 16.2), 1000 / 30), r.ctx, 1000 / 30) == pytest.approx(0.97, 0.05)
 
 
@@ -216,10 +225,10 @@ def test_a_busy_start_does_not_hold_work_that_fits_at_30():
     assert r.c.project("fps", w, r.ctx, 1000 / 30) == pytest.approx(0.83, 0.02)
     while "fps" in r.c.steps and r.t < t_last + 60:
         r.tick(13.8 * 2 - 0.4)          # (tick's ms are a full-rate slot's: 13.8 a slot, as measured, with the floor)
-    assert r.out_fps == 60 and r.t == t_last + 10
+    assert r.out_fps == 60 and r.t == t_last + 5
 
 
-def test_a_try_at_60_that_fails_waits_twice_as_long_up_to_160_s():
+def test_a_try_at_60_that_fails_waits_twice_as_long_up_to_80_s():
     r = Run(has_fx=False, own_div=1)
     c = r.c
     waits = []
@@ -230,7 +239,7 @@ def test_a_try_at_60_that_fails_waits_twice_as_long_up_to_160_s():
         while "fps" in c.steps:
             r.tick(3.0)                 # and nothing at 30: tried again
         waits.append(r.t - on)
-    assert waits == pytest.approx([10, 20, 40, 80, 160, 160, 160], abs=1.0)
+    assert waits == pytest.approx([5, 10, 20, 40, 80, 80, 80], abs=1.0)
 
 
 def test_scene_rate_projection_uses_the_drawn_slots():

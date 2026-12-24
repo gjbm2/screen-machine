@@ -26,9 +26,11 @@ and an encoder that cannot keep up get it at once.  A profile with ``patience_s`
 page) waits that long for all of them.  The why is the busiest stage, except that an encode stage with at least ENC_RUNQ_SHARE of the encode thread's time
 in the run queue, or with NVENC itself under NVENC_BUSY (NVML, read once a second off the render thread), is the host's ("computer busy", 21 Oct: NVENC was 29-46% busy while the box ran at load 40-53 on
 20 vCPUs); the step taken is the same.  None left: it stays where it is (``floor``).  Down at most once a second: the window after a change starts at the
-change.  Up: the last step on comes off once its projection (the load without it, from the same numbers) has stayed
-under UP_LOAD for its UP_WAIT_S and as long since the last change.  That line is a try's: work that fits the period at
-all ("we should be opportunistic about frame rate"; owner, 23 Dec: "why does it stick at 30fps rather than being more ambitious": the log fire on
+change.  Up: the last step on comes off after UP_WAIT_S with no overloaded second and as long since the last change:
+a try.  The projection (the load without the step, from the same numbers) does not stand in its way unless the work is
+hopelessly over (TRY_LOAD): it was a gate till 24 Dec, and a scene that spends the time it is given (the log fire: more
+physics steps at 30 fps) read 1.0-1.1 of a 60 fps period for good, never tried, though it fitted (owner: "the 30fps cap
+is broken. why isn't it adaptive?") ("we should be opportunistic about frame rate"; owner, 23 Dec: "why does it stick at 30fps rather than being more ambitious": the log fire on
 the P4000, 13.8 ms a frame, was 0.82 of a 60 fps period, over the old 0.7, so one busy second at its start held it at 30
 for good; and a scene that steps its own time does less a frame at 60 than the projection says).  A step that has to come
 back on within SETTLE_S of coming off doubles its wait (up to WAIT_MAX_X); one that stays off that long starts again from
@@ -58,13 +60,13 @@ STEPS = ("scene_rate", "fps")
 WHY = {"host": "computer busy", "gpu": "GPU busy", "enc": "encoder busy", "fallback": "encoder fell back"}
 DECIDE_S = 1.0          # decisions per second, each over the last second
 DOWN_LOAD = 0.95        # a stage this busy in both halves of a second: one step down
-UP_LOAD = {"scene_rate": 0.92, "fps": 0.92}  # a step comes off if the projection without it is under this share of the period
+TRY_LOAD = 1.5          # a step is tried off unless the projection without it is this far over the period
 REPEAT_SHARE = 0.05     # ... or this share of the slots repeated (at least 2)
 LATE_SHARE = 0.25       # ... or started more than a period late
 MIN_SLOTS = 3           # a half with fewer slots says nothing
-UP_WAIT_S = {"scene_rate": 5.0, "fps": 10.0}
+UP_WAIT_S = {"scene_rate": 5.0, "fps": 5.0}
 SETTLE_S = 60.0
-WAIT_MAX_X = 16         # (a try at 60 that keeps failing: every 160 s)
+WAIT_MAX_X = 16         # (a try that keeps failing: every 80 s)
 GPU_MARGIN_MS = 1.0     # as guard.GPU_BOUND_MARGIN_MS: a span this much over the host's submit is real GPU work
 ENC_RUNQ_SHARE = 0.5    # the encode stage busiest with this share of its thread's time runnable, not running: "host"
 NVENC_BUSY = 0.85       # ... or with NVENC itself (NVML) under this share busy: "host" too
@@ -193,7 +195,7 @@ class Controller:
         self.changed_at: Optional[float] = None    # pace clock
         self.since: Optional[float] = None         # wall clock of the last change
         self.window_from: Optional[float] = None   # decisions read records from here on (a change, an unfreeze)
-        self.ok_since: Optional[float] = None      # the last step's projection under UP_LOAD since
+        self.ok_since: Optional[float] = None      # no overloaded second (nor a hopeless projection) since
         self.over_since: Optional[float] = None    # overloaded (both halves) in every decision since
         self.mult = {s: 1 for s in STEPS}
         self.off_at: dict[str, float] = {}         # when a step last came off
@@ -275,7 +277,7 @@ class Controller:
             self.ok_since = None
             return None
         last = self.steps[-1]
-        if self.project(last, whole, ctx, period_ms) >= UP_LOAD[last]:
+        if self.project(last, whole, ctx, period_ms) >= TRY_LOAD:
             self.ok_since = None
             return None
         if self.ok_since is None:

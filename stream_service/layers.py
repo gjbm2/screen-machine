@@ -233,7 +233,9 @@ class SourceLayer(Layer):
             self._others = oth if self._others is None else self._others + RATE_EMA * (oth - self._others)
             per = min(max(RATE_FRAME * period - self._others, per), RATE_ALONE * period)
         try:                                        # the scene may fit itself to these (log_fire: its physics steps)
-            self.source.allow_ms, self.source.cost_ms = min(per, RATE_FIT * period), self.cost_ema
+            # (of the stream's full-rate frame, whatever it is shown at now: told of the double period at 30 fps, the
+            # log fire filled it with physics steps and could not get back to 60; 24 Dec)
+            self.source.allow_ms, self.source.cost_ms = min(per, RATE_FIT * 1000.0 / fc.fps), self.cost_ema
         except Exception:
             pass
         want = min(RATE_MAX_DIV, max(1, math.ceil(self.cost_ema / per)))
