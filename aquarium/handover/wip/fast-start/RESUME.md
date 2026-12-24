@@ -56,3 +56,8 @@ When the PC is healthy, in this order (P4000, nobody watching, 6 GB free):
 4. The pictures: the big anemone in the left middle was missing in the first still of 12:0x (`cooked_reef_3`), and there in every later one looked at (6, 8, 12, 13, quiet_1). Cause not found.
 5. Ten starts of `cooked` in a row, for how often one ends by itself. Then once on the RTX 4060, by the lead.
 The staged program (`unreal/FastCook/Staged/Windows`) is from Live_b as it was at 14:04; make it again (3 min) when Live_b has changed: `slot_program.py <Live_b> --to <FastCook>/Staged/Windows`.
+
+## 18:50: five runs with the driver healthy, PC 100 % busy, then stopped by the lead
+First picture in seconds, in turns, P4000: short list 49.1, 56.0; stand-alone program 62.2, 80.3, 83.0. Four of the five ended with "no picture" after the change of scene; the one full change by the stand-alone program (reef to big tank) took 48 s.
+So on a full PC the stand-alone program is NOT shown to be faster, and changing scene in it is not shown to work reliably. It does not go live. The short list has not been compared with today's set-up on a full PC either (live, 18:16 and 18:20: 63 and 67 s after the click, on the other card).
+Needed before either is called faster: `before,after,cooked` in turns, with the other work on the PC held still, at a time agreed with the owner.
