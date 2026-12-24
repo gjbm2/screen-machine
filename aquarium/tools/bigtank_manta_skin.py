@@ -129,8 +129,8 @@ def maps(kind="reef", px=2048, seed=3):
     relief = relief * (1 - .7 * lipband) + .0016 * lipband
     for at, deep in ((.042, 1.0), (.074, .55)):
         fold = np.exp(-((back_of - at - .006 * np.cos(s * 22) + .003 * f[.12]) / .0035) ** 2) * chin
-        c = c * (1 - .13 * deep * fold)
-        relief = relief - .0012 * deep * fold
+        c = c * (1 - .05 * deep * fold)                          # faint: at .13 and a deeper groove the first read as a painted bar behind the lip
+        relief = relief - .0005 * deep * fold
     # the gill basket: the flaps lie on a low, paler swelling
     basket = step(.050, .085, s) * step(.250, .215, s) * step(.105, .135, z) * step(.415, .375, z)
     c = c * (1 + .035 * gaussian_filter(basket.astype(np.float32), .018 * bl))
@@ -177,7 +177,7 @@ def maps(kind="reef", px=2048, seed=3):
             if TRAIL(min(abs(a), .9)) - b > .04 and b - LEAD(min(abs(a), .9)) > .06:
                 spot(a, b, rng.uniform(.0025, .0055), rng.uniform(1, 1.3), rng.uniform(-.6, .6), rng.uniform(.35, .85))
         hem = .55 * step(.84, 1.0, v + .03 * f[.04]) * step(.10, .3, s) + .85 * step(.66, .92, s + .03 * f[.04] + .02 * f[.12] + .10 * (v - .5))
-        mouth = .30 * step(.05, .0, z - lead) * step(.17, .10, s)
+        mouth = .10 * step(.05, .0, z - lead) * step(.17, .10, s)             # the reef manta's lower lip is pale
     else:
         for side in (-1, 1):
             for _ in range(7):

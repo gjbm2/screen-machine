@@ -51,7 +51,10 @@ Nrm = n;
 // not a ridge light: the whole lit back half as bright again to twice as bright (0.016 to 0.025 and 0.036 beside water at 0.13).
 float dark = saturate(1.0 - dot(base, float3(0.3333, 0.3333, 0.3333)) / 0.12) * (1.0 - plain);
 Rough = eye > 0.5 ? 0.18 : saturate(lerp(surf.r, 0.45, plain) - 0.04 + 0.02 * dark + 0.25 * mott);
-Spec = (eye > 0.5 ? 0.12 : lerp(0.07, 0.15, dark)) * loss.g;
+// Round four: ten metres off the satin lifted the whole lit back (0.79 of the water beside it to 0.92; a photograph's black back is 0.12
+// of its water), so it is kept to the glancing view: none where the skin faces the eye, all of it from about 55 degrees off.
+float graze = smoothstep(0.25, 0.75, 1.0 - saturate(dot(n, normalize(Cam - WP))));
+Spec = (eye > 0.5 ? 0.12 : lerp(0.07, 0.17, dark * graze)) * loss.g;
 Ao = lerp(surf.g, 1.0, plain);
 Sss = saturate(base * surf.b * (1.0 - plain) * Skin.z * loss);
 return saturate(base * loss);

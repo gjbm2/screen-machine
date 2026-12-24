@@ -139,11 +139,22 @@ def shape(nu=301, nv=100, kind="reef"):
     X = np.broadcast_to(x[:, None], z.shape)
     gape = _step(MOUTH + .035, MOUTH - .03, s)                     # the jaws stand apart in front: a wide slot, not an edge
     front = np.exp(-(v / .10) ** 1.5) * gape
-    ridge = .018 * np.exp(-(s / .06) ** 2) * _step(.05, .3, z) * _step(1, .7, z)
-    top = np.stack([X, np.maximum(THICK(s) * foil * .62 + ridge, .026 * front), z - CENTRE], -1)
+    # The body is not a plate (24 Dec, round four): head and shoulders stand up as one broad hump, a third of the way back and half a metre
+    # wide on a 3 m animal, and the back falls away from it to the wings and to the tail; behind the shoulders the spine stays as a ridge
+    # with a hollow each side. Underneath the body is full and round between thin wings. At its deepest it is 0.25 of a body length,
+    # 13 % of the span (it was 9 %); the wings beyond a third of the half span are as they were.
+    edge = np.clip(v / .05, 0, 1) ** .5 * np.clip((1 - v) / .10, 0, 1) ** .7           # both faces still meet at the rim
+    hump = .052 * np.exp(-(s / .185) ** 2.6) * _step(-.02, .24, z) * (1 - .80 * _step(.36, .92, z)) * edge
+    dip = .010 * np.exp(-((s - .085) / .040) ** 2) * _step(.36, .50, z) * _step(.92, .70, z)
+    ridge = .016 * np.exp(-(s / .045) ** 2) * _step(.05, .3, z) * _step(1, .7, z)
+    top = np.stack([X, np.maximum(THICK(s) * foil * .62 + hump + ridge - dip, .030 * front), z - CENTRE], -1)
     parts.append((top, _grid(nu, nv, True), None, np.stack([X, z], -1), 1))
-    low = -THICK(s) * foil * .42 - .040 * barrel(s, z)
-    low = np.stack([X, np.minimum(low, -.034 * front), z + .016 * front - CENTRE], -1)
+    under = .040 * np.exp(-(s / .19) ** 2.4) * _step(.0, .22, z) * (1 - .85 * _step(.50, .95, z)) * edge
+    low = -THICK(s) * foil * .42 - .034 * barrel(s, z) - under
+    # the lower jaw: level back from a soft round lip until the body is deeper than it. (Falling away as the upper one does, it rose behind
+    # the lip and the mouth's dark inside showed through the skin there: a dark oval on the chin, round four's first stills.)
+    jaw = (.038 * _step(.15, .05, v) + .004 * np.exp(-(v / .02) ** 2)) * gape
+    low = np.stack([X, np.minimum(low, -jaw), z + .016 * front - CENTRE], -1)
     parts.append((low, _grid(nu, nv, False), None, np.stack([X, z], -1), 0))
     # inside the mouth: from lip to lip, and back into the dark
     m = np.abs(x) < MOUTH + .02
@@ -157,6 +168,7 @@ def shape(nu=301, nv=100, kind="reef"):
     shade = shade + .16 * rib ** 3 * np.sin(np.pi * ring) ** 2
     if kind == "oceanic":
         shade = shade * .15 + .10 * rib ** 3 * np.sin(np.pi * ring) ** 2
+    shade = shade + (.34 if kind == "reef" else .16) * np.exp(-((1 - ring) / .075) ** 2) + .06 * np.exp(-(ring / .05) ** 2)      # a pale lower lip, a hint on the upper
     parts.append((hollow, _grid(14, len(i), False), np.repeat(shade[..., None], 3, -1), None, -1))
     # The head fins. Photographs (24 Dec set: from above ref2/028 and 051, from the side 006, from below 017): each is a flat paddle that
     # stands on edge at the corner of the head, in front of the eye, and points forward: from above a narrow horn, pale toward its tip,
@@ -165,16 +177,16 @@ def shape(nu=301, nv=100, kind="reef"):
     # manta's are dark outside at the root and pale beyond and inside; an oceanic one's are black outside and white inside.
     t = np.linspace(0, 1, 40)
     blunt = np.maximum(1 - t ** 8, 0) ** .5
-    deep = (.048 + .034 * _step(0, .30, t) - .028 * _step(.55, 1, t)) * blunt           # the paddle's breadth, edge to edge round its curl
-    curl = 1.9 + 1.6 * t                                                                 # rad: how far round it is curled
-    thick = .009 - .004 * t
+    deep = (.092 + .016 * _step(0, .30, t) - .040 * _step(.55, 1, t)) * blunt           # the paddle's breadth, edge to edge round its curl
+    curl = 2.3 + 1.3 * t                                                                 # rad: how far round it is curled
+    thick = .017 - .006 * t                                                              # a soft thick flap (round four; a blade before)
     u = np.linspace(0, 1, 28)
     wd = np.where(u <= .5, 2 * u, 2 * (1 - u))                                           # across the paddle: 0 its lower edge, 1 its upper
     face = np.where(u <= .5, 1.0, -1.0)                                                  # the outer face, then back along the inner
     for side in (-1, 1):
-        turn = .10 + .85 * t ** 1.6                                                      # rad: unrolled, it bends in towards the mouth, more at the tip
+        turn = .15 + 1.0 * t ** 1.5                                                      # rad: unrolled, it bends in towards the mouth, more at the tip
         run = np.r_[0, np.cumsum(.5 * (np.sin(turn[1:]) + np.sin(turn[:-1])) * np.diff(t))], np.r_[0, np.cumsum(.5 * (np.cos(turn[1:]) + np.cos(turn[:-1])) * np.diff(t))]
-        L = np.stack([side * (.158 - .165 * run[0]), -.006 * t - .016 * t ** 2, .045 - .165 * run[1] - CENTRE], 1)
+        L = np.stack([side * (.158 - .165 * run[0]), -.008 * t - .032 * t ** 2, .045 - .165 * run[1] - CENTRE], 1)
         psi = curl[:, None] * (wd[None] - .55)
         R = (deep / curl)[:, None]
         n = np.stack([side * np.cos(psi), np.sin(psi), np.zeros_like(psi)], -1)
@@ -186,10 +198,10 @@ def shape(nu=301, nv=100, kind="reef"):
         tt = np.repeat(t[:, None], 28, 1)
         outer = np.repeat((face > 0)[None], 40, 0)
         if kind == "reef":
-            c = np.where(outer, .040 + .42 * _step(.62, .96, tt), .62 - .10 * tt)
+            c = np.where(outer, .040 + .42 * _step(.62, .96, tt), .70 - .08 * tt)
             c = np.stack([c, c, c * .96], -1)
         else:
-            c = np.where(outer, .026 + .08 * _step(.75, 1, tt), .46)
+            c = np.where(outer, .026 + .08 * _step(.75, 1, tt), .55)
             c = np.stack([c, c, c], -1)
         parts.append((p.reshape(-1, 3), _grid(40, 28, False), c.reshape(-1, 3), None, -1))
         # the eye, on the side of the head behind the fin's root: a low lid on the edge with the dark ball barely standing out of it
@@ -200,11 +212,11 @@ def shape(nu=301, nv=100, kind="reef"):
             c = np.full(len(p), c) if out_ else .04 + (c - .04) * _step(-.2, .6, -(p[:, 1] - .003) / ry)      # the lid is dark above, as the back is
             parts.append((p, f, np.repeat(c[:, None], 3, 1), None, -1))
     t = np.linspace(0, 1, 60)
-    p, f = _tube(np.stack([0 * t, .010 - .03 * t ** 2, .95 + 1.05 * t - CENTRE], 1), .013 * (1 - t) ** .8 + .0012, .013 * (1 - t) ** .8 + .0012, 12)
+    p, f = _tube(np.stack([0 * t, .010 - .03 * t ** 2, .95 + 1.05 * t - CENTRE], 1), .0042 * (1 - t) ** .9 + .0005 + .007 * np.exp(-t / .035), .0042 * (1 - t) ** .9 + .0005 + .007 * np.exp(-t / .035), 12)
     parts.append((p, f, np.full((len(p), 3), .030), None, -1))
     h, w = np.meshgrid(np.linspace(0, 1, 16), np.linspace(0, 1, 16), indexing="ij")
     for side in (-1, 1):                                               # the small back fin
-        fin = np.stack([side * .006 * np.sqrt(np.maximum(w * (1 - w), 0)) * (1 - h), .015 + .075 * h, .88 + .06 * h + (.10 - .055 * h) * w - CENTRE], -1)
+        fin = np.stack([side * .006 * np.sqrt(np.maximum(w * (1 - w), 0)) * (1 - h), .026 + .075 * h, .88 + .06 * h + (.10 - .055 * h) * w - CENTRE], -1)
         parts.append((fin, _grid(16, 16, side > 0), np.full((256, 3), .03), None, -1))
     out = {k: [] for k in ("points", "faces", "colours", "flat", "skin")}
     n = 0
