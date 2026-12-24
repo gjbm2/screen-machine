@@ -29,8 +29,9 @@ Add your row before you start, and message the sessions whose rows you touch. A 
 | Jellyfish (`jellies`) | "Next aquarium scene style picker" | started 23 Dec (owner: next, because it is hard). **Dark water, glowing animals, fine particles, no backdrop.** In work: research into meshes, deformation and swarming; then the motion as a clip, without Unreal. Notes: `aquarium/handover/jellies.md` |
 | **The switch between scenes** (section 3) | the jellyfish session, agreed with the lead first | written and rehearsed with the fake engine, **not in the tree yet**: it lands after the reef's sea, when the lead says. The design is at the end of section 3. The big tank uses it (scale 1.0, eye 2.0 m back, 0.2 m down) |
 | Strands: many points per animal, sent to Unreal (`docs/AQUARIUM_VIEWS.md`, section 4, item 6) | the jellyfish session | not started |
-| The tank's shell: glass, rim, lamp, waterline | nobody yet | neither jellies (dark, no walls) nor the big tank needs it. Whoever builds a square tank first builds the full one: say so here |
+| The tank's shell: glass, rim, lamp, waterline | "Aquarium scenes grind planning" (24 Dec) | its contract and grey sketch first (`aquarium/handover/tank-shell.md`), then meshes and materials. Neither jellies nor the big tank needs it |
 | Big tank (`big-tank`) | "AQUARIUM_NEW_SCENE ocean megafauna tank" | started 23 Dec (owner: an ocean tank in a large public aquarium: manta rays, sharks, turtles). First test: one manta in empty blue water, its motion first, without Unreal. Uses the jellyfish session's scene switch. Has no rim, lamp or waterline in view, so it doesn't build the tank's shell |
+| The other eight (`cichlid`, `goldfish`, `planted`, `home-reef`, `kelp`, `deep-sea`, `terrarium`, `penguins`) and **the tank's shell** | "Aquarium scenes grind planning", as workflow runs (builders cannot be messaged: tell that session) | started 24 Dec, 03:25. The plan and the runs: `docs/AQUARIUM_DAY.md`. Each view's note: `aquarium/handover/<view>.md` |
 
 ## 1. Where things stand
 
