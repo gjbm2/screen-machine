@@ -9,14 +9,19 @@ Code: `aquarium/service/world/features.py`, called from `brain.py` (search it fo
 group that lives by corals chooses its own from those a window really shows (in the frame, no rock before them, 1.1 to 6 m behind the glass), the windows taking turns. So a new
 layout needs no change here. Everything about places is worked out then; later there is only a small decision when one animal's time is up.
 
+**Nothing is timed for the viewer** (the owner's rule for every scene, `docs/AQUARIUM_NEW_SCENE.md`). The windows are asked once, at the start: who gets which coral, and which mouthfuls are preferred.
+After that a colony goes in because a hunter that it can see comes nearer than it likes. No director, no turns: how many go in on one pass comes out of where the hunter swims.
+The "startle" event (programme.py), a fright with no cause, no longer picks a cloud that lives by corals.
+
 **A scene without the sizes** has no colonies: nothing here acts, and the animals live as before (tested to the byte).
 
 | Who | What it does | Known, or a guess |
 |---|---|---|
-| dascyllus: a colony to one branching head; chromis: a group to as many as four heads that stand together | hovers over it; at a fright every fish dives to a place of its own among the branch tips; they come out one at a time, the bold ones first; now and then one drops in by itself | One head and withdrawing together: *D. aruanus*, groups of 3 to 24 [hansen]. Times (first out after 14 to 26 s, all out 45 to 100 s later) and the single visits: GUESS |
+| dascyllus: a colony to one branching head; chromis: a group to as many as four heads that stand together | hovers over it; at a fright (below) every fish dives to a place of its own among the branch tips; they come out one at a time, the bold ones first; now and then one drops in by itself | One head and withdrawing together: *D. aruanus*, groups of 3 to 24 [hansen]. Times (first out after 14 to 26 s, all out 45 to 100 s later) and the single visits: GUESS |
+| what sends a colony in | a hunter that it can see, nearer than 0.5 to 1.4 reaction distances (chromis 0.6 to 1.7 m, dascyllus 0.4 to 1.1 m): each colony its own, new after every pass, and not twice in 10 minutes. Single fish bolt by themselves from a cruising hunter only at 0.4 of their usual distance, from a charging one (over 1.2 m/s) at all of it | *D. aruanus* goes into its coral at a predator's approach, more so when it is near [coates]. Damselfish (*Chromis multilineata*, *Stegastes partitus*) never started from a predator's cruising speed, only from its attack speed; what neighbours did made no difference [looming]. The distances: GUESS |
 | parrotfish | from boulder to boulder (massive, brain, encrusting), head down, a run of 2 + Poisson(5.3) bites, sometimes two runs on one | Runs of 6.3 bites: [parrot] in `individual-behaviour.md`. *Chlorurus spilurus* among those that bite massive *Porites*: [huertas], search summary only |
 | moon wrasse | one or two trail a parrotfish for 25 to 80 s and peck where it has fed | GUESS for *T. lunare*. Its relative *T. noronhanum* does it with parrotfish [noronha], search summary only |
-| snappers, sweetlips, grouper | rest under a table coral or an undercut (feature kind `ledge`), most near the edge, nose to the current; they shuffle along now and then | [kerry], read. Under the lip at midday: *Lutjanus carponotatus* 96%, *L. russelli* 100%, sweetlips 89%, large grouper 60% (40% deep); *L. gibbus* only 13%. 13.6 large fish to a table, 28 min a stay |
+| snappers, sweetlips, grouper | rest under a table coral or an undercut (feature kind `ledge`), most near the edge, nose to the current; they shuffle along now and then; snappers slip a little forward, back or aside every few seconds (GUESS) | [kerry], read. Under the lip at midday: *Lutjanus carponotatus* 96%, *L. russelli* 100%, sweetlips 89%, large grouper 60% (40% deep); *L. gibbus* only 13%. 13.6 large fish to a table, 28 min a stay |
 | grouper | comes out every 2 to 4 minutes, looks one way, then the other, and goes back; a damsel colony next to it dives, at most once in 10 minutes | GUESS |
 
 ## Finding a mouthful
@@ -27,11 +32,11 @@ the ball they are among the branch tips.
 
 ## Looking at it
 
-`aquarium/tools/reef_life.py`: `measure` counts what is seen to be about a coral; `clip` draws one real window on the processor, with the corals' own meshes.
+`tools/` beside this: `measure.py` counts what is seen to be about a coral; `clip.py` draws one real window on the processor, with the corals' own meshes; `drops.py` lists every drop, and whether the hunter was in the picture.
 
 ## Sources
 
-[hansen] Hansen, Morrell & Ward 2016, Behav Ecol 27:939 (abstract, search summary) | [kerry] Kerry 2015, thesis, James Cook University, chapters 2 and 3, tables 3.1 and 3.2
+[hansen] Hansen, Morrell & Ward 2016, Behav Ecol 27:939 (abstract, search summary) | [coates] Coates 1980, Z Tierpsychol 52:347 (abstract, search summary) | [looming] 2026, PLOS One, pone.0346465, read by a summariser | [kerry] Kerry 2015, thesis, James Cook University, chapters 2 and 3, tables 3.1 and 3.2
 https://researchonline.jcu.edu.au/45254/1/45254-kerry-2015-thesis.pdf | [huertas] Huertas et al. 2021 https://pmc.ncbi.nlm.nih.gov/articles/PMC8428567 | [noronha]
 https://www.cambridge.org/core/services/aop-cambridge-core/content/view/S0025315416001041
 A search summary also said that moon wrasses at Orpheus Island feed up to three times faster behind parrotfish. The page it seemed to come from says no such thing: don't use it.

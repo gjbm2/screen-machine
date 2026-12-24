@@ -1,6 +1,18 @@
-diff -ru -x __pycache__ -x features.py base/aquarium/service/world/brain.py tree/aquarium/service/world/brain.py
---- a/aquarium/service/world/brain.py	2026-12-23 23:12:32.461411634 +0000
-+++ b/aquarium/service/world/brain.py	2026-12-23 23:41:33.507703613 +0000
+diff -ru -x __pycache__ -x 'features*.py' -x 'test_features*.py' base2/aquarium/service/tests/test_world.py tree2/aquarium/service/tests/test_world.py
+--- a/aquarium/service/tests/test_world.py	2026-12-24 00:03:39.000000000 +0000
++++ b/aquarium/service/tests/test_world.py	2026-12-24 00:04:36.351624703 +0000
+@@ -107,7 +107,7 @@
+         was = dict(active=a.active.copy(), yaw=a.yaw.copy(), pos=a.pos.copy(), phase=a.phase.copy())
+         if n % 60 == 0:
+             _, groups = P.unpack_state(P.unpack_header(message[:32]), message[32:])
+-            assert sum(len(g[2]) for g in groups) == w.cast.n
++            assert sum(len(g[2]) for g in groups) == w.cast.n + w.anemones.n
+             assert all(np.isfinite(getattr(a, k)).all() for k in ("pos", "yaw", "pitch", "roll", "bend", "amp", "v"))
+             small = on[a.L[on] < 0.3]
+             seen["quiet"].append(float((a.v[small] < 1.2 * a.L[small]).mean()))
+diff -ru -x __pycache__ -x 'features*.py' -x 'test_features*.py' base2/aquarium/service/world/brain.py tree2/aquarium/service/world/brain.py
+--- a/aquarium/service/world/brain.py	2026-12-24 00:03:39.000000000 +0000
++++ b/aquarium/service/world/brain.py	2026-12-24 00:04:01.072175237 +0000
 @@ -21,6 +21,7 @@
  class Brain:
      def __init__(self, w):
@@ -93,9 +105,9 @@ diff -ru -x __pycache__ -x features.py base/aquarium/service/world/brain.py tree
  
      def _flee(self, i, s) -> None:
          w, a, rng = self.w, self.w.animals, self.w.rng
-diff -ru -x __pycache__ -x features.py base/aquarium/service/world/programme.py tree/aquarium/service/world/programme.py
---- a/aquarium/service/world/programme.py	2026-12-23 23:03:38.000000000 +0000
-+++ b/aquarium/service/world/programme.py	2026-12-23 23:17:47.715287477 +0000
+diff -ru -x __pycache__ -x 'features*.py' -x 'test_features*.py' base2/aquarium/service/world/programme.py tree2/aquarium/service/world/programme.py
+--- a/aquarium/service/world/programme.py	2026-12-24 00:03:39.000000000 +0000
++++ b/aquarium/service/world/programme.py	2026-12-24 00:04:01.072175237 +0000
 @@ -74,7 +74,8 @@
      def _startle(self) -> bool:
          """Something unseen: one shoal dives into the coral, the fright running through it from one end."""
@@ -106,9 +118,9 @@ diff -ru -x __pycache__ -x features.py base/aquarium/service/world/programme.py 
          k = w.brain.groups[self.rng.choice(big)]
          k = k[a.active[k] & (self.rng.random(len(k)) < 0.9)]
          k = k[~w.night.abed[k]]
-diff -ru -x __pycache__ -x features.py base/aquarium/service/world/sim.py tree/aquarium/service/world/sim.py
---- a/aquarium/service/world/sim.py	2026-12-23 23:12:32.461411634 +0000
-+++ b/aquarium/service/world/sim.py	2026-12-23 23:12:34.851365158 +0000
+diff -ru -x __pycache__ -x 'features*.py' -x 'test_features*.py' base2/aquarium/service/world/sim.py tree2/aquarium/service/world/sim.py
+--- a/aquarium/service/world/sim.py	2026-12-24 00:03:39.000000000 +0000
++++ b/aquarium/service/world/sim.py	2026-12-24 00:04:01.072175237 +0000
 @@ -11,6 +11,7 @@
  from aquarium.service.world.animals import Animals
  from aquarium.service.world.brain import Brain

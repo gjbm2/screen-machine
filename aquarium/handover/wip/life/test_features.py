@@ -113,21 +113,26 @@ def test_grazers_bite_the_coral_and_lodgers_have_a_roof(reef):
         assert (terrain.distance(beds + up) < 0.1).any(0).all()
 
 
-def test_only_a_hunter_that_is_seen_sends_a_colony_in_and_only_one_a_pass(reef, monkeypatch):
+def test_a_colony_goes_in_for_a_hunter_that_comes_nearer_than_it_likes(reef):
     folder, terrain = reef
-    monkeypatch.setattr(features, "NERVOUS", 1.1)            # whenever it may
     w = World(folder, 3, terrain=terrain)
     a, b, f, s = w.animals, w.brain, w.features, w.school
-    one, two = [int(b.groups[g][0]) for g in list(f.head_of)[:2]]
-    j = w.cast.slots("reef_shark")[0]
-    s.hunter[:], s.close[:], w.t = j, 1.5, 1000.0
-    def passes(i, at):
-        a.base[j] = at
-        return f._passes_by(i)
-    over = f.c.top[f.head_of[w.cast.group[one]][0]] + [0, 0.9, 0]
-    assert not passes(one, [25.0, 0.5, -4.0]) and np.isinf(s.bolt_at).all()              # out of the frame: nothing to be seen
-    assert passes(one, over) and np.isfinite(s.bolt_at[b.groups[w.cast.group[one]]]).all()
-    over = f.c.top[f.head_of[w.cast.group[two]][0]] + [0, 0.9, 0]
-    assert not passes(two, over)                             # the same pass
-    w.t += features.PASS_S + 1
-    assert passes(two, over)
+    g = next(g for g in f.head_of if len(b.groups[g]) < 20)
+    k, h, j = b.groups[g], f.head_of[g][0], w.cast.slots("reef_shark")[0]
+    i, react = int(k[0]), s.react.copy()
+    a.active[j], a.v[j] = True, 0.65
+    f.watch()                                                # a shark that only cruises by: they don't start until it is close
+    assert np.allclose(s.react[k], features.CRUISING * react[k]) and np.allclose(np.delete(s.react, f.owners), np.delete(react, f.owners))
+    s.hunter[:], w.t, f.wary[g] = j, 1000.0, 1.0
+    a.base[j] = f.c.top[h] + [0, 0.8, 0]
+    s.close[:] = 1.1 / features.CRUISING
+    assert not f._passes_by(i) and np.isinf(s.bolt_at).all()
+    s.close[:] = 0.9 / features.CRUISING
+    a.base[j] = f.c.top[h] - [0, 4.0, 0]                     # near, but there is rock between them
+    assert not f._passes_by(i)
+    a.base[j] = f.c.top[h] + [0, 0.8, 0]
+    assert f._passes_by(i) and np.isfinite(s.bolt_at[k]).all() and np.isinf(np.delete(s.bolt_at, k)).all()
+    assert not f._passes_by(i)                               # it has seen this one off; not again for a while
+    a.v[j] = 2.0                                             # a charge
+    f.watch()
+    assert np.allclose(s.react, react)

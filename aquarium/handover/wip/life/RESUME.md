@@ -1,21 +1,19 @@
 # Reef life: animals that live with the corals. Where it stands
 
-Nothing of this is live or in `aquarium/service/`; the lead lands it. Working copy: `/tmp/claude-1000/s/275215689325/scratchpad/life2` (`tree` = HEAD of 23 Dec 23:12 + the anemones' hooks + this;
-`base` = the same without this; `next` = a copy of scene_next). `save.sh` there copies the state into this folder.
+Nothing of this is live or in `aquarium/service/`; the lead lands it. Working copy: `/tmp/claude-1000/s/275215689325/scratchpad/life2` (`tree2` = HEAD 0f9c5f116 + 1 to 3; `tree456` = that + 4 to 6;
+`base2` = HEAD alone; `new` = a copy of the published scene). `rebase.sh` there makes them afresh from HEAD; `save.sh` copies the state into this folder; `tools/go.sh <tree> ...` runs Python in one.
 
-## Lay it into a tree (after `wip/anemones/hook.py`)
-`features.py` -> `service/world/`, `test_features.py` -> `service/tests/`, then `patch -p1 < brain_and_sim.patch` (brain.py, sim.py, programme.py: a few lines each).
+## Behaviours 1 to 3: lay them into a tree
+`features.py` -> `service/world/`, `test_features.py` -> `service/tests/`, `patch -p1 < one_to_three.patch` (brain.py, sim.py, programme.py: a few lines each; test_world.py: the message now has the
+anemones' rows too, without which the world tests fail on the new reef with or without this).
 
-## Behaviours 1 to 3
-1. Dascyllus and chromis own branching heads, drop in together, come out one by one. **A drop needs a hunter that is shown in that colony's window**, by both ways in: the pass (`_passes_by`)
-   and the older bolt at close quarters (`watch` cuts the colony's reaction distance to 0.3 while the hunter is out of view). One colony a pass; the others draw in, and bolt only if it comes within
-   0.55 of their reaction distance. The unseen "startle" no longer picks a cloud that has a coral of its own. Tested.
-2. Parrotfish graze from boulder to boulder, a wrasse sometimes trailing.
-3. Snappers, sweetlips and the grouper lodge under overhangs. Snappers now shift a little all the time (`_shoal`).
+What and why: `reef-life-draft.md`. Nothing is timed for the viewer: a colony goes in for a hunter it can see and that comes nearer than it likes; no limit across colonies.
 
 ## Done / next
-- [x] 4 feature tests pass (377 s on a busy machine). Rerun after the last edits.
-- [ ] clips of both windows, [ ] world and night tests on the new reef, [ ] measure.py, [ ] 4 to 6 (`features_456.py` is the OLD file plus 4 to 6: carry its additions over), [ ] animals list
+- [x] 4 feature tests pass
+- [x] ten shark passes (seeds 1 and 2): six drops, 0 to 2 a pass, out again after 53 to 91 s; the shark in the picture in 5, and in the sixth about a second later
+- [ ] world, night and anemone tests on the new reef, [ ] clips of both windows (an earlier version watched: the drop, the grazing, the grouper's look and the snappers looked right; humbugs lowered since)
+- [ ] measure.py before/after, [ ] 4 to 6: `test_features_more.py`, clip, patch, [ ] animals list
 
 ## Found on the way
 - **Trevally never come**, on the old reef or the new, without any of this: 0 of 25 calls (`tools/visits.py`). `streams.open_water` looks for room to circle at x -1.3 to 1.6, which the two windows do not show. For the schools builder.

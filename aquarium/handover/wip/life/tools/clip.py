@@ -38,9 +38,15 @@ def paint(scene,eye,back,deep):
         c=np.array(COL.get(o['kind'],(150,120,80)),float)[None]*lit[:,None]*keep+V.HAZE*1.2*(1-keep)
         s=np.argsort(-d); x,yv,d,c=x[s],yv[s],d[s],c[s]; w=d<z[yv,x]+(.22 if o["radius"]>.1 else .05)
         x,yv,d,c=x[w],yv[w],d[w],c[w]; img[yv,x]=c; z[yv,x]=d
+    for f in r['features']:                                 # the anemones: a low dome of short strokes
+        if f['kind']!='anemone': continue
+        up=np.array(f.get('normal') or (0,1,0),float); u=rng.normal(size=(9000,3)); u/=np.linalg.norm(u,axis=1)[:,None]; u*=np.sign(u@up)[:,None]
+        P=np.array(f['pos'])+f['radius']*(u-0.45*(u@up)[:,None]*up)*rng.uniform(.75,1.05,(9000,1)); q,d=eye.project(P); x,yv=q[:,0].astype(int),q[:,1].astype(int)
+        ok=(x>=0)&(x<size[0])&(yv>=0)&(yv<size[1])&(d>0); x,yv,d=x[ok],yv[ok],d[ok]; keep=np.exp(-.14*d)[:,None]; c=np.array([205,190,150.])*rng.uniform(.5,1,(len(x),1))*keep+V.HAZE*1.2*(1-keep)
+        w=d<z[yv,x]+.1; img[yv[w],x[w]]=c[w]; z[yv[w],x[w]]=d[w]
     return img,z
 def draw(eye,back,deep,s,hl=()):
-    k=np.flatnonzero((s['flags']&1)==0); _,dd=eye.project(s['pos'][k]); k=k[(dd>0)&(dd<20)]; _,dd=eye.project(s['pos'][k]); k=k[np.argsort(-dd)]
+    k=np.flatnonzero((s['flags']&1)==0); k=k[k<len(s['L'])]; _,dd=eye.project(s['pos'][k]); k=k[(dd>0)&(dd<20)]; _,dd=eye.project(s['pos'][k]); k=k[np.argsort(-dd)]
     prof,plan=V.outlines(s,k); (a,da),(b,_)=eye.project(prof),eye.project(plan); mid=da.mean(1); out=back.copy(); W,H=eye.size; sun=np.array([.45,.85,.25])
     for m,i in enumerate(k):
         al=np.concatenate([a[m],b[m]]); x0,y0=np.floor(al.min(0)).astype(int)-1; x1,y1=np.ceil(al.max(0)).astype(int)+2
@@ -64,16 +70,15 @@ if __name__=='__main__':
     if 'old' in rest: F.Colonies.load=classmethod(lambda cls,d: cls([]))
     crop=next((tuple(map(float,q.split(','))) for q in rest if q.count(',')==3),None); ev=next((q.split('@') for q in rest if '@' in q),None)
     w=windows(); W=World(scene,seed,[w['devtest-l'],w['devtest-r']]); size=(1280,720) if not crop else (1280,int(720*crop[3]/crop[2]/2)*2)
-    eye=V.Eye(view(screen,crop),size); key=hashlib.md5(f'{scene}{screen}{crop}{size}'.encode()).hexdigest()[:8]; cf=Path(f'/tmp/claude-1000/s/275215689325/scratchpad/life2/back_{key}.npz')
+    eye=V.Eye(view(screen,crop),size); key=hashlib.md5(f'{scene}{screen}{crop}{size}a'.encode()).hexdigest()[:8]; cf=Path(f'/tmp/claude-1000/s/275215689325/scratchpad/life2/back_{key}.npz')
     if cf.exists(): back,deep=(np.load(cf)[k] for k in('b','d'))
     else:
         b,d=V.backdrop(eye,W.terrain); back,deep=paint(scene,eye,b.astype(float),d.astype(float)); np.savez(cf,b=back,d=deep)
     for n in range(int(start*60)):
-        if ev and n==int(float(ev[1])*60): W.event(ev[0])
+        if ev and n>=int(float(ev[1])*60) and n%60==0 and W.event(ev[0]): print(ev,W.t); ev=None
         W.step()
     pipe=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pix_fmt','rgb24','-s',f'{size[0]}x{size[1]}','-r','30','-i','-','-c:v','libx264','-threads','2','-crf','19','-pix_fmt','yuv420p',out],stdin=subprocess.PIPE)
     for n in range(int(secs*60)):
-        if ev and int(start*60)+n==int(float(ev[1])*60): W.event(ev[0])
         W.step(); m=W.message(n,W.t)
         if n%2==0: pipe.stdin.write(draw(eye,back,deep,V.unpack(m,W.cast.length)).tobytes())
     pipe.stdin.close(); pipe.wait(); print(out)

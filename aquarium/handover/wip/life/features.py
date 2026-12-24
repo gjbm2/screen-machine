@@ -13,7 +13,6 @@ What is known and what is a guess, with the sources: aquarium/handover/reef-life
 """
 from __future__ import annotations
 
-import copy
 import json
 import logging
 import math
@@ -32,9 +31,9 @@ HEADS = {"dascyllus": 1, "chromis": 4}      # how many heads a group has at most
 NEAREST_M, FURTHEST_M = 1.1, 6.0            # from the glass: an animal further off is too small to be seen with its coral
 FIRST_OUT_S, ALL_OUT_S = (14.0, 26.0), (45.0, 100.0)        # after the danger has gone: until the first shows, and from first to last
 AGAIN_S = 600.0                             # the grouper frightens the same colony no more often than this
-WARY, NERVOUS = 2.2, 0.6                    # GUESS: how near a passing hunter counts (in reaction distances), and how often they then drop
-PASS_S = 150.0                              # one pass of a hunter: one colony goes in, the others only draw in (reef-life.md)
-UNSEEN, STEADY = 0.3, 0.55                  # reaction distance of a colony whose hunter cannot be seen; and of the others when one is in
+WARY = 0.5, 1.4                             # GUESS: how near a passing hunter may come, in reaction distances: each colony its own, new after each pass
+CRUISING, CHARGE_M_S = 0.4, 1.2             # a colony's reaction distance to a hunter that only cruises by: damselfish did not start at all from a
+                                            # predator's cruising speed, only from its attack (reef-life.md)
 log = logging.getLogger("aquarium.world")
 
 
@@ -83,11 +82,8 @@ class Features:
         self.outside = np.zeros(n, int)                     # looks still to take before it goes back under
         self.leaves = np.zeros(n)                           # when it next comes out
         self.scared = np.full(max(self.c.n, 1), -np.inf)
-        self.dropped, self.went = -np.inf, -1               # when a colony last went in because of a hunter, and which
-        self.react = w.school.react.copy()
-        self.panes = [copy.copy(w.windows) for _ in w.windows.sides]            # each window by itself
-        for pane, side in zip(self.panes, w.windows.sides):
-            pane.sides = [side]
+        self.react, self.much = w.school.react.copy(), 1.0
+        self.wary: dict[int, float] = {}
         self.used: list[np.ndarray] = []                    # the heads that have been given away
         self.lodged, self.lodged_in = np.zeros((0, 3)), []  # places under roofs that are taken, and the window of each group there
         self.wrasses = w.cast.slots("wrasse")
@@ -160,7 +156,7 @@ class Features:
                 nook = self._nooks(h, much, L)
                 if len(nook) < 0.4 * much:
                     continue
-                p = self._dome(h, much, lo + 0.25 * L, *((0.06, 0.26) if many == 1 else (0.13, 0.26 + 0.6 * c.R[h])), s["spacing"] * L)
+                p = self._dome(h, much, lo + 0.25 * L, *((0.06, 0.12) if many == 1 else (0.13, 0.26 + 0.6 * c.R[h])), s["spacing"] * L)
                 if len(p) < 0.6 * much:
                     continue
                 near_by = np.linalg.norm(p[:, None] - nook, axis=-1)
@@ -185,6 +181,7 @@ class Features:
         b.place[i] = rng.permutation(len(spots))[: len(i)]
         b.taken[g] = np.isin(np.arange(len(spots)), b.place[i])
         self.used.append(heads)
+        self.wary[g] = rng.uniform(*WARY)
         self.role[i] = OWNER
         return spots[b.place[i]]
 
@@ -352,6 +349,7 @@ class Features:
                 meals = self._menu(b.home[i[0]], s["range"], float(w.animals.L[i].max()))
                 if meals and len(np.unique(meals["head"])) >= 3:
                     self.meals[g], self.role[i] = meals, GRAZER
+        self.owners = np.flatnonzero(self.role == OWNER)
         log.info("the corals: %d places, %d groups live by them", self.c.n, len(self.used) + len(self.meals))
 
     # ------------------------------------------------------------------ decisions (brain.decide)
@@ -383,11 +381,7 @@ class Features:
     def cover(self, k: np.ndarray, cover: np.ndarray) -> np.ndarray:
         """Where these dive to: owners in among the branches of their own coral, if they are near it."""
         a = self.w.animals
-        own = np.flatnonzero(self.role[k] == OWNER)
-        if len(own) and self.dropped + PASS_S < self.w.t:
-            self.dropped, self.went = self.w.t, self.w.cast.group[k[own[0]]]
-            self.watch()
-        for m in own:
+        for m in np.flatnonzero(self.role[k] == OWNER):
             to = self.nook(k[m])
             if np.linalg.norm(to - a.base[k[m]]) < 1.6:
                 cover[m] = to
@@ -429,10 +423,10 @@ class Features:
 
     def grouper_out(self, i: int) -> None:
         """A grouper comes out from under its table: the cloud next to it goes in."""
-        w, b, a, rng = self.w, self.w.brain, self.w.animals, self.rng
+        w, b, a = self.w, self.w.brain, self.w.animals
         for g, heads in self.head_of.items():
             h = heads[0]
-            if self.scared[h] + AGAIN_S > w.t or not self._shown(i, h):
+            if self.scared[h] + AGAIN_S > w.t or not self._seen_from(h, i):
                 continue
             k = b.groups[g]
             off = np.linalg.norm(a.base[k] - a.base[i], axis=1)
@@ -440,40 +434,28 @@ class Features:
                 self.scared[h] = w.t
                 return self._drop(k[off < 1.7], i)
 
-    def _shown(self, j: int, h: int) -> bool:
-        """Whether hunter j can be seen in the window that shows colony h: a fright has to have a cause that is seen."""
-        a, L = self.w.animals, self.w.animals.L[j]
-        body = a.base[j] + np.array([0.3, 0.0, -0.3])[:, None] * L * heading(a.yaw[j], a.pitch[j])
-        return self.side[h] >= 0 and int(self.panes[self.side[h]].shows(body, self.w.terrain).sum()) >= 2
+    def _seen_from(self, h: int, j: int) -> bool:
+        """Whether those over colony h can see animal j: no rock between them."""
+        return bool(self.w.terrain.clear(self.c.top[h] + [0, 0.15, 0], self.w.animals.base[j][None], 0.02, 12)[0])
 
     def _passes_by(self, i: int) -> bool:
-        """Something big goes by in view, too far off to bolt from: once a pass the colony takes it badly or it does not."""
-        w, k = self.w, self.w.brain.groups[self.w.cast.group[i]]
-        h, big = self.head_of[w.cast.group[i]][0], w.school.hunter[i]
-        if (w.school.close[i] > WARY or w.school.mild[big] or self.scared[h] + AGAIN_S > w.t or self.dropped + PASS_S > w.t
-                or w.night.abed[k].any() or not self._shown(big, h)):
+        """Something big goes by: when it comes nearer than this colony likes, all of it goes in."""
+        w, g = self.w, self.w.cast.group[i]
+        k, h, big = w.brain.groups[g], self.head_of[g][0], w.school.hunter[i]
+        if (w.school.close[i] * self.much > self.wary[g] or w.school.mild[big] or self.scared[h] + AGAIN_S > w.t
+                or w.night.abed[k].any() or not self._seen_from(h, big)):
             return False
-        self.scared[h] = w.t
-        if self.rng.random() > NERVOUS:
-            return False
-        self.dropped, self.went = w.t, w.cast.group[i]
+        self.scared[h], self.wary[g] = w.t, self.rng.uniform(*WARY)
         self._drop(k, big)
         return True
 
     def watch(self) -> None:
-        """Every half second: how near a hunter may come before a colony bolts. One that the viewer cannot see hardly counts, and
-        when one colony has gone in, the others keep their nerve unless it comes close."""
-        if not self.head_of:
-            return
+        """Every half second: how near a hunter may come before the fish of a colony bolt by themselves."""
         w, a, school = self.w, self.w.animals, self.w.school
-        big = np.flatnonzero(a.active & (school.menace > 0) & ~school.mild)
-        for g, heads in self.head_of.items():
-            if not len(big):
-                break
-            k, h = w.brain.groups[g], heads[0]
-            near = big[np.argsort(np.linalg.norm(a.base[big] - self.c.top[h], axis=1))[:3]]
-            much = UNSEEN if not any(self._shown(j, h) for j in near) else STEADY if g != self.went and self.dropped + PASS_S > w.t else 1.0
-            school.react[k] = much * self.react[k]
+        if self.head_of:
+            big = np.flatnonzero(a.active & (school.menace > 0) & ~school.mild)
+            self.much = 1.0 if len(big) and a.v[big].max() > CHARGE_M_S else CRUISING
+            school.react[self.owners] = self.much * self.react[self.owners]
 
     def _drop(self, k: np.ndarray, j: int) -> None:
         """All of k into their coral because of j: the nearest to it first, the fright running through the rest."""
