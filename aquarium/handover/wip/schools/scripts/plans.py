@@ -4,7 +4,9 @@ import nextreef
 from aquarium.service import config
 from aquarium.service.world.sim import World
 from aquarium.service.world.terrain import Terrain
-from aquarium.service.world.streams import KINDS,planning,worth,Route,tightest
+from aquarium.service.world.streams import KINDS,planning,Route,tightest
+STEP=.1
+def worth(r,T,W): q=r.p[::4]; return float((4*STEP*W.shows(q,T)/(2.5-q[:,2])).sum())       # metres of it in plain sight, the near ones most
 TWO=[{"eye": [-1.736, -0.176, 3.196], "ll": [-4.504, -0.7425, 0.0], "lr": [-1.864, -0.7425, 0.0], "ul": [-4.504, 0.7425, 0.0]},
        {"eye": [1.448, -0.176, 3.196], "ll": [1.864, -0.7425, 0.0], "lr": [4.504, -0.7425, 0.0], "ul": [1.864, 0.7425, 0.0]}]
 sets={'one':None,'both':TWO,'l':TWO[:1],'r':TWO[1:]}

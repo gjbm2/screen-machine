@@ -11,8 +11,8 @@ def at(g):
 ways=w.programme.ways; best=None
 def run():
     out=[]
-    for key in ways.STANDING:
-        ways.rng=np.random.default_rng(5); g=ways._best((ways.STANDING[key],KINDS[ways.STANDING[key]].get('pause',(None,))[0],None,None,False),2,6)
+    for key in KINDS:
+        ways.rng=np.random.default_rng(5); g=ways._best((key,KINDS[key].get('pause',(None,))[0]),2,6)
         prev='start'
         while True:
             t=time.thread_time()
