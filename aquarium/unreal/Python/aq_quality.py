@@ -1,6 +1,10 @@
 """The render settings, by machine. Plain data: read by the clips made in the editor, by aquarium/tools/bench.py, and by
 whoever starts the engine. Set them at start, in this order (the sg.* groups first; each later line overrides one)."""
 
+# What the engine has by itself (Config/DefaultEngine.ini) for the other settings that a scene's record may change (aquarium/exhibits/README.md, render).
+# Sent only after such a scene.
+PUT_BACK = {"r.AntiAliasingMethod": 4}
+
 COMMON = {
     "sg.AntiAliasingQuality": 1, "sg.PostProcessQuality": 2, "sg.TextureQuality": 2, "sg.EffectsQuality": 2, "sg.ShadingQuality": 2,
     "r.VolumetricFog": 1, "r.VolumetricFog.HistoryWeight": 0.8, "r.VolumetricFog.Filtering.Quality": 1,

@@ -98,6 +98,7 @@ class Service:
         self.settings: dict = {}                                # the scene's own, as its viewers set them: for its world
         self.day_run: str | None = None                         # the engine that the day knows
         self.breeze = Breeze()
+        self.changed: set[str] = set()                          # settings that a scene's record has changed in an engine
         self.set_up = False                                     # this engine has the species and the sets
         self.open: set[str] = set()                             # screens whose view the engine has open
         self.syncing = asyncio.Lock()
@@ -255,7 +256,7 @@ class Service:
                 self.problems.pop("map", None)
             if not self.set_up:
                 own = dict(c.split("=", 1) for c in self.opts.cvar)
-                for name, value in {**config.quality()[self.opts.quality], **own}.items():
+                for name, value in {**self._render(), **own}.items():
                     await self._ask("cvar", name=name, value=str(value))
                 species = await asyncio.to_thread(self.world.species) if self.world else []      # it waits for them to be placed
                 await self._ask("species", list=species, timeout=60.0)
@@ -328,12 +329,23 @@ class Service:
                 w, h = size
                 stand = self._strength()
                 if await self._ask("view_open", view=self.hub.view(s).index, screen=s, w=w, h=h, fps=self.opts.fps,
-                                   resolution=self.opts.resolution, bitrate=round(self.opts.bitrate_mbps * 1e6),
+                                   resolution=self._resolution(h), bitrate=round(self.opts.bitrate_mbps * 1e6),
                                    **self._windows()[s], timeout=60.0):
                     self.open.add(s)
                     self.seen_from[s] = stand
                 else:
                     self.sync_after = time.monotonic() + VIEW_RETRY_S
+
+    def _render(self) -> dict:
+        """The machine's settings with this scene's own over them, and what an earlier scene's record had changed put back."""
+        back = {k: v for k, v in config.put_back().items() if k in self.changed}
+        self.changed |= set(self.exhibit.render)
+        return {**config.quality()[self.opts.quality], **back, **self.exhibit.render}
+
+    def _resolution(self, h: int) -> float:
+        """The share of a view's height that is drawn; the upscaler makes the rest."""
+        lines = self.exhibit.lines
+        return self.opts.resolution if lines is None else max(0.25, min(1.0, lines / h))
 
     def _to_open(self) -> set[str]:
         """The watched screens with no view open, or one seen from where nobody stands any more."""

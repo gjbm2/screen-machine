@@ -9,7 +9,7 @@ import runpy
 import socket
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import smconfig
@@ -41,6 +41,8 @@ class Exhibit:
     eye_back: float | None = None                   # room metres from the glass, and below the pane's middle; None: views.py's own
     eye_drop: float | None = None
     eye_strength: float | None = None               # 0: each screen seen by somebody in front of it; 1: all from the room's one eye; None: --eye-strength
+    lines: int | None = None                        # the picture's height as it is drawn, before the upscaler; None: --resolution of the view's
+    render: dict = field(default_factory=dict, hash=False)      # its own values for settings in aq_quality.py; the next scene puts them back
 
 
 DEFAULT = "reef"
@@ -55,6 +57,16 @@ def _named(value):
     module, name = value.split(":")
     got = getattr(importlib.import_module(module), name)
     return got() if callable(got) else got
+
+
+def quality() -> dict[str, dict]:
+    """name -> console variables: the same table that the clips and the bench are made with."""
+    return runpy.run_path(str(REPO / "aquarium" / "unreal" / "Python" / "aq_quality.py"))["QUALITY"]
+
+
+def put_back() -> dict:
+    """What the engine has by itself for the other settings that a scene's record may change."""
+    return runpy.run_path(str(REPO / "aquarium" / "unreal" / "Python" / "aq_quality.py"))["PUT_BACK"]
 
 
 def load_exhibit(path: Path) -> Exhibit:
@@ -75,6 +87,9 @@ def load_exhibit(path: Path) -> Exhibit:
             raise ValueError(f"{k} must be text")
     if not all(isinstance(x, str) for x in (*d["events"], *d["files"])):
         raise ValueError("events and files must be names")
+    d["lines"] = None if d.get("lines") is None else int(d["lines"])
+    if odd := set(d.get("render") or {}) - {k for q in quality().values() for k in q} - set(put_back()):
+        raise ValueError(f"render has {sorted(odd)}, and only what every scene is given (aq_quality.py) is put back after it")
     return Exhibit(name=path.stem, **{k: v for k, v in d.items() if v is not None or k in ("day", "eye_back", "eye_drop")})
 
 
@@ -94,11 +109,6 @@ def load_exhibits(folder: Path = EXHIBIT_DIR) -> tuple[dict[str, Exhibit], dict[
 
 
 EXHIBITS, LEFT_OUT = load_exhibits()
-
-
-def quality() -> dict[str, dict]:
-    """name -> console variables: the same table that the clips and the bench are made with."""
-    return runpy.run_path(str(REPO / "aquarium" / "unreal" / "Python" / "aq_quality.py"))["QUALITY"]
 
 
 def parse(argv: list[str] | None = None) -> argparse.Namespace:

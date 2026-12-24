@@ -7,3 +7,7 @@ light: aquarium.service.glow:Glow
 eye_back: 1.5
 eye_drop: 0.065
 eye_strength: 0.0
+# Threads of light finer than a pixel, in sheets that lie over each other and move apart: all of the picture is drawn, and its edges are smoothed
+# within each frame (1). The usual smoothing over several frames (4) made fog of them as soon as they moved. Black water has no fog to draw.
+lines: 1440
+render: {r.AntiAliasingMethod: 1, r.VolumetricFog: 0}

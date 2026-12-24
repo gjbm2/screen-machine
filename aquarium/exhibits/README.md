@@ -17,6 +17,8 @@ A file that can't be read is left out and logged; the other scenes are not affec
 | `light` | in place of `day`: `module:Class` of a light of its own (`service/glow.py`: the jellyfish's lamp). Its `takes` is the setting that it follows | |
 | `scale` | room metres to world metres, a number or `module:NAME` | 1.0, life size |
 | `eye_back`, `eye_drop` | where the eye is: room metres back from the glass, and below the pane's middle | `service/views.py`'s own |
+| `lines` | how many lines of the picture are drawn before the upscaler, at most the view's own | half the view's (`--resolution`) |
+| `render` | its own values for settings in `unreal/Python/aq_quality.py` (its tables, or `PUT_BACK`), and only those: the next scene puts them back | none |
 | `eye` | in place of the two above: `module:function` that returns them both | |
 
 Not in the record: the water and the look (each scene compiles its own into its own materials), and the picker's list of scenes

@@ -49,6 +49,33 @@ def test_a_scene_may_be_seen_from_in_front_of_each_screen(monkeypatch):
         assert abs(off @ (p["lr"] - p["ll"])) < 1e-6 and abs((off @ off) ** 0.5 - (1.5 ** 2 + 0.065 ** 2) ** 0.5) < 1e-6
 
 
+def test_a_scene_may_be_drawn_finer_than_the_others(tmp_path):
+    from aquarium.service import __main__ as M
+    (tmp_path / "fine.yaml").write_text("map: /Game/Aquarium/Fine\nlines: 1440\nrender: {r.VolumetricFog: 0}\n")
+    (tmp_path / "odd.yaml").write_text("map: /Game/Aquarium/Odd\nrender: {r.Nanite: 0}\n")           # nothing would put it back
+    found, left_out = config.load_exhibits(tmp_path)
+    assert list(left_out) == ["odd.yaml"] and found["fine"].render == {"r.VolumetricFog": 0}
+    svc = M.Service(config.parse(["--port", "1", "--link-port", "1", "--engine", "fake"]))
+    assert svc._resolution(1440) == svc.opts.resolution == 0.5
+    svc.exhibit = found["fine"]
+    assert [round(svc._resolution(h), 3) for h in (720, 1440, 2160)] == [1.0, 1.0, 0.667]
+
+
+def test_what_a_scene_changes_is_put_back_for_the_next():
+    from aquarium.service import __main__ as M
+    svc = M.Service(config.parse(["--port", "1", "--link-port", "1", "--engine", "fake"]))
+    usual, own = config.quality()[svc.opts.quality], config.EXHIBITS["jellies"].render
+    seen = []
+    for name in ("reef", "big-tank", "jellies", "reef", "jellies"):
+        svc.exhibit = config.EXHIBITS[name]
+        seen.append(svc._render())
+        if name != "jellies":
+            assert svc._resolution(1440) == svc.opts.resolution
+    assert seen[0] == seen[1] == usual and list(seen[0]) == list(usual)            # a scene that says nothing: just what it was
+    assert own and all(seen[2][k] == seen[4][k] == v for k, v in own.items())
+    assert seen[3] == {**usual, **config.put_back()}
+
+
 def test_a_bad_file_is_left_out_and_the_rest_stand(tmp_path, caplog):
     (tmp_path / "good.yaml").write_text("map: /Game/Aquarium/Good\n")
     (tmp_path / "typo.yaml").write_text("map: /Game/Aquarium/Typo\nscael: 2\n")
