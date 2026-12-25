@@ -5,7 +5,7 @@
 //   page -> server: {"type":"stats", presented, dropped, buffered_ms, edge_jumps} about once a second
 //                   {"type":"caps","hdr":true} at the start, from a page that can show HDR (caps.ts hdrNow)
 //
-// The stream may change between SDR and HDR (only to a page that said so): a config with "follows" and its init come in their
+// The stream may change between SDR and HDR (HDR while an HDR screen is watching; sdrCanvas.ts shows it on an SDR one): a config with "follows" and its init come in their
 // place among the frames, the timeline runs on, and the SourceBuffer changes type there. Nothing is dropped or seeked.
 //
 // Player rules (LIVE_V1 §2.2 rules 4, 5, 8; DCL §2.5 "Player"):
@@ -27,6 +27,7 @@
 import { hdrNow, mimeFor, mseSupported } from "../control/caps";
 import type { LiveAttach } from "../control/protocol";
 import { mediaSocketUrl } from "../secureUrls";
+import { SdrCanvas } from "./sdrCanvas";
 
 const MSG_INIT = 0x01;
 const MSG_FRAME = 0x02;
@@ -126,6 +127,8 @@ export class MseLivePlayer {
   private stallTimes: number[] = [];
   private refillSince: number | null = null;
   private lastRefillAt = -Infinity;
+  /** Over the <video> once the stream has been HDR: what an SDR screen sees (sdrCanvas.ts). */
+  private sdr: SdrCanvas | null = null;
 
   /** play() has been called (the entry cut may happen on the next presented frame). */
   started = false;
@@ -279,6 +282,8 @@ export class MseLivePlayer {
     } catch {
       /* gone */
     }
+    this.sdr?.destroy();
+    this.sdr = null;
     releaseLiveVideo(v); // pause, drop src, load(): releases the decoder (VA-API on the kiosk); then out of the page
     if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
     this.objectUrl = null;
@@ -519,6 +524,8 @@ export class MseLivePlayer {
     this.presented = meta.presentedFrames;
     this.lastPresentedAt = performance.now();
     this.lastMediaTime = meta.mediaTime;
+    if (this.config?.hdr) this.sdr ??= new SdrCanvas(this.video);
+    this.sdr?.draw(); // before the cut, which may show it
     try {
       this.events.onFrame(now, meta);
     } catch (e) {
