@@ -58,6 +58,13 @@ if (Detail.x + Detail.y + Detail.z + Detail.w > 0.0 && eye < 0.5) {
 	float px = max(length(ddx(pm)), length(ddy(pm)));                     // metres to a point of the screen
 	float lum = dot(base, float3(0.3, 0.5, 0.2));
 	float dark = 1.0 - smoothstep(0.22, 0.42, lum);                       // the back's colour, not the belly's
+	if (Wear.z > 0.0) {
+		// the sand tiger's back goes over into its belly slowly: within the narrow step above the darkening drew an edge along the flank that the
+		// paint does not have. And its gums are flesh (pink: as much blue as green, and more red), not back: by brightness alone they lost up
+		// to half their light and went grey, with the gum round each tooth's foot a dark dash (24 Dec)
+		dark = 1.0 - smoothstep(0.14, 0.62, lum);
+		dark *= 1.0 - smoothstep(0.88, 0.97, base.b / max(base.g, 0.001)) * smoothstep(1.08, 1.20, base.r / max(base.g, 0.001)) * smoothstep(0.10, 0.24, lum);
+	}
 	// lit from above, a back as pale as the sheet's came out no darker than the shaded belly: the countershading did its work and the animal
 	// read as one grey. In the photographs the back stays plainly the darker
 	base *= 1.0 - Detail.w * dark;
@@ -88,28 +95,32 @@ if (Wear.x + Wear.y + Wear.z + Wear.w > 0.0 && hide > 0.5) {
 	float4 a = WearTex.Sample(WearTexSampler, q.xy / @BT_SK_WEAR@ + own) - 0.5;
 	float4 b = WearTex.Sample(WearTexSampler, q.xz / @BT_SK_WEAR@ + frac(Seed * float2(3.17, 9.31)) + 0.29) - 0.5;
 	float2 sa = a.xy * 1.25, sb = b.xy * 1.25;
-	worn = (aft * lerp(sa.x, sb.x, top) + upw * sa.y * (1.0 - top) + right * sb.y * top) * Wear.y;
+	// a fin is thin and taut: the body's grain and dents on it read as crumpled paper (24 Dec). From its root outward they die away
+	float taut = plain > 0.5 ? lerp(1.0, 0.22, smoothstep(0.02, 0.22, UV.x)) : 1.0;
+	worn = (aft * lerp(sa.x, sb.x, top) + upw * sa.y * (1.0 - top) + right * sb.y * top) * Wear.y * taut;
 	float3 pq = q + Seed * float3(5.0, 3.0, 7.0);
 	// marks lie thick here and thin there: the tile's own repeat along the body never shows the same scar twice alike
 	float thick = 0.30 + 1.15 * smoothstep(0.32, 0.66, sk.cloud(pq * 7.0 + 1.3));
-	float tone = lerp(a.z, b.z, top) * 2.0 * thick;
+	float tone = lerp(a.z, b.z, top) * 2.0 * thick * lerp(0.35, 1.0, taut);
 	float pale = smoothstep(0.25, 0.50, dot(base, float3(0.3, 0.5, 0.2)));               // on a pale belly a pale scar hardly shows
 	base *= max(1.0 + Wear.x * tone * (tone > 0.0 ? 1.0 - 0.75 * pale : 1.0 - 0.35 * pale), 0.35);
 	// blotches a hand to a forearm across: darker and paler, and a little greyer or browner
-	float blot = sk.cloud(pq * float3(9.0, 15.0, 15.0)) - 0.5, hue = sk.cloud(pq * float3(6.0, 11.0, 11.0) + 4.4) - 0.5;
+	float blot = (sk.cloud(pq * float3(9.0, 15.0, 15.0)) - 0.5) * lerp(0.4, 1.0, taut), hue = sk.cloud(pq * float3(6.0, 11.0, 11.0) + 4.4) - 0.5;
 	base *= (1.0 + Wear.w * (1.0 - 0.6 * pale) * 1.6 * blot) * (1.0 + Wear.w * 0.5 * hue * float3(1.0, 0.1, -0.9));
-	if (Wear.z > 0.0 && plain < 0.5) {
-		// the sand tiger's rusty spots: thumbprints and pinheads, ragged, thick towards the tail, never on the head
-		float3 ps = q * float3(48.0, 58.0, 58.0) + Seed * float3(71.0, 0.0, 0.0);
+	if (Wear.z > 0.0) {
+		// the sand tiger's rusty spots: thumbprints and pinheads, ragged, from under the first back fin along the upper and middle flank and out over
+		// the tail and the back fins, never on the head or the paired fins (iNaturalist 234346103). Each is the hide's own colour turned to rust, so
+		// it is brown on the pale flank and dark on the back; one colour for all of them came out black dots
+		float3 ps = q * float3(62.0, 74.0, 74.0) + Seed * float3(71.0, 0.0, 0.0);
 		ps += 0.75 * (float3(sk.n3(ps * 1.7), sk.n3(ps * 1.7 + 19.0), sk.n3(ps * 1.7 + 37.0)) - 0.5);
 		float3 i = floor(ps), f = frac(ps);
 		float3 at = 0.32 + 0.36 * float3(sk.h3(i), sk.h3(i + 17.3), sk.h3(i + 41.7));
-		float r = 0.13 + 0.17 * sk.h3(i + 71.1);
-		float spot = (1.0 - smoothstep(r * 0.55, r * 1.1, length(f - at))) * step(sk.h3(i + 23.9), saturate(sk.cloud(pq * 8.0) * 0.9 + 1.3 * (q.x - 0.62)));
-		spot *= smoothstep(0.28, 0.44, q.x) * smoothstep(-0.055, -0.030, q.y);
-		base = lerp(base, float3(0.080, 0.036, 0.016), saturate(Wear.z * (0.25 + 0.40 * sk.h3(i + 5.5))) * spot);
+		float r = 0.15 + 0.18 * sk.h3(i + 71.1);
+		float spot = (1.0 - smoothstep(r * 0.55, r * 1.1, length(f - at))) * step(sk.h3(i + 23.9), saturate(2.0 * sk.cloud(pq * 7.0) - 0.42 + 0.30 * (q.x - 0.45)));
+		spot *= smoothstep(0.27, 0.40, q.x) * smoothstep(-0.050, -0.022, q.y + 0.03 * smoothstep(0.75, 0.90, q.x));
+		base *= lerp(1.0, float3(0.52, 0.31, 0.20), saturate(Wear.z * (0.38 + 0.36 * sk.h3(i + 5.5))) * spot);
 	}
-	rough = lerp(a.w, b.w, top) + 0.55 * blot;
+	rough = lerp(a.w, b.w, top) * lerp(0.4, 1.0, taut) + 0.55 * blot;
 }
 float eyeIn = 1.0, eyeNew = 0.0;
 if (eye > 0.5 && Wet.w > 0.5) {

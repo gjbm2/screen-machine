@@ -230,6 +230,9 @@ def spec():
                                  # another of its kind, by its seed alone; and from above at the end of a tail stroke (its back turned to the glass)
                                  "other": [*ur.placed(along, [back(5)[0] + (-.5 if kind == "sandtiger" else -.6), back(5)[1] + (-.45 if kind == "sandtiger" else .15), -5.0]), *floats(.45, 0, .77)],
                                  "above": [*ur.placed(B.turn(np.pi / 2, 0, np.pi / 2) * k.metres, [back(1.6)[0] + .12 * k.metres, back(1.6)[1], -1.6]), *floats(stroke(kind), 0)],
+                                 # its tail from behind: going off into the tank to the right, the middle of the tail half a metre from the glass
+                                 "behind": [*ur.placed(B.turn(.60, 0, 0) * k.metres, [back(.55)[0] + .50 * k.metres * math.sin(.60), back(.55)[1] - .03 * k.metres,
+                                                                                      -.55 - .50 * k.metres * math.cos(.60)]), *floats(.2, 0)],
                                  "far": [*ur.placed(along, [deep[0] + (1.2 if kind == "sandtiger" else 2.9), deep[1] + (.6 if kind == "sandtiger" else -.2), -9.0]), *floats(.2, 0)]}}
         print(f"{kind}: movement limit {kinds[kind]['wpo_cm']} cm (at the hardest turn; {reach(kind, 1.04) * k.metres * 100:.0f} cm at the hardest the behaviour makes, "
               f"{reach(kind, 0) * k.metres * 100:.0f} cm swimming straight)", flush=True)

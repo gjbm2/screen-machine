@@ -102,14 +102,18 @@ def _paint(kind, form, x, y, s):
     high = form.high(s)
     thin = 1 - (1 - np.clip(high / .030, .15, 1)) * step(.60, .70, s)                               # on a thin stalk the crumbling and the softness are smaller too
     edge = thin * ((.020 * big + .005 * mid) * (.25 + .75 * step(.10, .30, s)) if tiger else .004 * big + .0012 * mid)
+    if tiger:                                                         # behind the gills the change wanders a hand up and down the flank (iNaturalist 234346103)
+        edge = edge + thin * .020 * fbm(p * [6, 6, 5], 2, 81) * step(.22, .40, s)
     # the line crumbles: short dashes along the body and a pepper of the back's colour strewn into the pale (an airbrushed edge read as moulded)
     dash, pepper = fbm(p * [170, 170, 44], 2, 23), fbm(p * 430, 2, 24)
     calm = .45 + .55 * step(.05, .16, s)
     edge = form.mid(s) + high * np.interp(s, *EDGE[kind]) + edge + thin * calm * ((.0055 * dash + .0040 * pepper) if tiger else (.0026 * dash + .0020 * pepper))
     # the line between back and belly: crisp along the head, under the eye, to the gills; soft and clouded behind them (photographs, 24 Dec)
-    soft = SOFT[kind] * (.22 + .66 * step(.15, .40, s)) if tiger else SOFT[kind] * .62
+    soft = SOFT[kind] * (.22 + .98 * step(.15, .40, s)) if tiger else SOFT[kind] * .62
     edge = edge - .004 * step(.80, .88, s)                             # and clear of the spine where it runs out to nothing
     soft = soft * thin
+    if tiger:                                                         # on the stalk no softer than the stalk is deep: it came out white to its top
+        soft = soft + (np.minimum(soft, .60 * high) - soft) * step(.55, .72, s)
     dark = step(-soft, soft, y - edge)
     back = BACK[kind] * (1 + .30 * big + .22 * mid + .10 * small)[..., None]
     back = back * (1 - .22 * step(.02, .08, y - form.mid(s)))[..., None]
@@ -206,7 +210,7 @@ def _paint(kind, form, x, y, s):
         c = c * (1 - .16 * hollow)[..., None]
         c = _mix(c, np.array([.075, .040, .042]), hole * (.55 + .37 * step(-.9, .5, t)))
         c = c * (1 + .16 * flap)[..., None]
-        relief = relief - .0011 * hole + .0009 * flap
+        relief = relief - .0006 * hole + .0003 * flap                       # (deeper, its rims caught the lamps as white glints)
     else:
         at, out = k.nostril
         u, v = (np.abs(x) - out) * .85 + (s - at) * .52, (s - at) * .85 - (np.abs(x) - out) * .52
@@ -286,13 +290,12 @@ def fin_colour(kind, name, u, v, side, at=None):
             c = under * .92
             hem = step(.80, 1.0, np.maximum(v, u) + .10 * mid + .16 * small)
             return np.clip(_mix(c, np.array([.055, .045, .038]), .85 * hem), .006, .8)
-        c = back * 1.05 if name != "anal" else _mix(under, back, .80 + 0 * u)
+        c = back * 1.05 if name != "anal" else _mix(under, back, .42 + 0 * u)
         if paired:
             c = back * .74          # (fourth round) dark above like the back: the back is darkened in the shader, a fin is not, and paler it read as a pale blade
         if name == "tail":
             c = _mix(c, under * .75, .55 * step(.45, .85, v) * step(.55, .15, u))
-        spot = step(.30, .19, cells(p * [13, 15, 1], 40 + seed)) * (name in ("tail", "dorsal2", "anal", "dorsal"))
-        c = _mix(c, np.array([.150, .068, .028]), .42 * spot)
+        # (its rusty spots are the shader's, one scatter over the flank, the tail and the back fins)
         hem = step(.90, 1.0, v + .06 * mid + .08 * small) * step(.05, .2, u)
         return np.clip(_mix(c, np.array([.045, .034, .026]), .75 * hem), .006, .8)
     if paired and side < 0:
@@ -310,7 +313,7 @@ def fin_colour(kind, name, u, v, side, at=None):
     elif name == "tail":
         c = _mix(back, under * .85, .75 * step(.25, .60, v + .08 * mid) * step(.95, .6, u))
         # the lower lobe's end is black, up to a ragged line across it, and a hem runs up the hind edge and round the tip (traced with the edges)
-        lobe = step(-.001, .001, (at[..., 0] - .848) * .83 - (at[..., 1] + .089) * .555 + .003 * mid + .002 * small) * step(-.040, -.046, at[..., 1])
+        lobe = step(-.0035, .0035, (at[..., 0] - .848) * .83 - (at[..., 1] + .089) * .555 + .010 * mid + .004 * small) * step(-.040, -.046, at[..., 1])
         ink = np.maximum(lobe, np.maximum(.95 * step(.945, .965, v + .012 * mid) * step(.15, .25, u), .8 * step(.97, .985, 1 - v + .008 * mid) * step(.1, .3, u)))
     else:
         ink = step(.86, .92, u + .05 * v + .03 * mid)

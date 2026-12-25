@@ -299,13 +299,15 @@ def _sheet(parts, at, normal, thick, colour, u=None, v=None):
 
 def shape(kind="sandtiger", ns=320, na=26):
     """{points, faces, colours, flat, skin}: skin 0 the flanks (flat: up, along), 1 the belly and 2 the back (flat: right, along)."""
-    from aquarium.tools.bigtank_shark_skin import fin_colour
+    from aquarium.tools.bigtank_shark_skin import _paint, fin_colour
     form, k, parts = Form(kind), KINDS[kind], []
     # rows close together on the head, where the mouth, eye and gills are
     s = np.interp(np.linspace(0, 1, ns), [0, .05, .50, .66, 1], [.0005, .008, .125, .29, .985])[:, None]
     wide, mid, high, n = form.wide(s), form.mid(s), form.high(s), form.square(s)
     close = np.concatenate([[.01, .55, .85], np.ones(ns - 3)])[:, None]              # the snout's tip is shut
-    wide, high = wide * close, high * close
+    runout = lambda s: step(1.002, .972, s)                               # the spine runs out to nothing before the tip   # noqa: E731
+    wide, high = wide * close * (1 - .06 * step(.783, .802, s)) * runout(s), high * close       # along the tail the lobe itself is this wide, and holds the spine inside it
+    fine = na >= 40                                                    # drawn for the glass: the fins' markings are painted on their points, and coarse ones gave them saw teeth
     for a0, a1, skin in ((-42, 42, 0), (138, 222, 0), (222, 318, 1), (42, 138, 2)):
         a = np.radians(np.linspace(a0, a1, na * (3 if skin == 1 else 1)))[None]
         c, e = np.cos(a), np.sin(a)
@@ -320,8 +322,18 @@ def shape(kind="sandtiger", ns=320, na=26):
                 x = x * (1 + (.006 * np.exp(-((s - g + .004) / .004) ** 2) - .013 * np.exp(-((s - g - .0012) / .0016) ** 2)) * on)
         parts.append((np.stack([x, y, s - PIVOT + 0 * x], -1), _grid(ns, a.shape[1], True), None, flat, skin))
 
-    def paint(name, u, v):
-        return lambda side: fin_colour(kind, name, u, v, side)
+    def paint(name, u, v, at=None, root=None):
+        """A fin's colour; `root`: how far it is still the body's own at each place (a fin begins in the hide's colour: painted apart it looked stuck on)."""
+        def colour(side):
+            c = fin_colour(kind, name, u, v, side, at)
+            if root is None:
+                return c
+            s = np.clip(at[..., 0], 0, .98)
+            up = np.clip((at[..., 1] - form.mid(s)) / form.high(s), -.98, .98)
+            s = np.minimum(s, .80)                                     # a tail's root has the stalk's colours where the two meet, and keeps them beyond
+            y = form.mid(s) + up * form.high(s)
+            return c + (_paint(kind, form, form.out(y, s), y, s)[0] - c) * root[..., None]
+        return colour
 
     seed = int(k.metres * 100)
     for i, name in enumerate(("dorsal", "dorsal2", "anal")):
@@ -332,13 +344,21 @@ def shape(kind="sandtiger", ns=320, na=26):
         lift = skin(ends[:, 0]) - ends[:, 1]                           # from the photograph's back to ours
         for e in (front, hind):
             e[:, 1] += np.interp(e[:, 0], ends[:, 0], lift)
-        at, thick, u, v = _fin(front, hind, np.random.default_rng([seed, i]))
+        at, thick, u, v = _fin(front, hind, np.random.default_rng([seed, i]), *((150, 110) if fine else (72, 34)))
+        s = np.minimum(at[..., 0], .80)
+        at[..., 1] -= (at[:1, :, 1] - skin(s[:1])) * step(.35, 0, u)                       # its foot lies along the back, bent as the back is
         out = np.maximum(way * (at[..., 1] - skin(np.minimum(at[..., 0], .80))), 0)
         tall = out.max()
-        thick = thick + .0045 * np.exp(-out / .006) * np.sqrt(4 * v * (1 - v)) * (1 - u) ** 2                # it grows out of the back, not on it
-        foot = at[:1] - np.array([0, way * .022])                      # and goes on down inside
-        at, thick, u, v, out = (np.concatenate([a, b]) for a, b in ((foot, at), (thick[:1] * 1.4, thick), (u[:1], u), (v[:1], v), (0 * out[:1], out)))
-        _sheet(parts, np.stack([0 * u, at[..., 1], at[..., 0] - PIVOT], -1), np.array([1.0, 0, 0]), thick, paint(name, out / tall, v), u, v)
+        # it grows out of the back, not on it: a hollow curve that leaves the back level and meets the fin upright (steeper, its foot was a dark seam)
+        r = np.minimum(.16 * tall, .30 * form.wide(s))
+        near = np.clip(1 - out / r, 0, 1)
+        thick = np.minimum(thick + r * (1 - np.sqrt(1 - near ** 2)) * np.sqrt(4 * v * (1 - v)), np.maximum(thick, .62 * form.wide(s)))
+        sink = lambda t, s: form.high(s) * (1 - np.sqrt(np.maximum(1 - (t / form.wide(s)) ** 2, .05)))      # how far the round back has fallen away that far out  # noqa: E731
+        at[..., 1] -= way * sink(thick, s) * near ** 2
+        foot, under = at[:1].copy(), thick[:1] * 1.25 + .0004            # and goes on just under the hide, the way the hide lies
+        foot[..., 1] = skin(s[:1]) - way * (sink(under, s[:1]) + .0016)
+        at, thick, u, v, out = (np.concatenate([a, b]) for a, b in ((foot, at), (under, thick), (u[:1], u), (v[:1], v), (0 * out[:1], out)))
+        _sheet(parts, np.stack([0 * u, at[..., 1], at[..., 0] - PIVOT], -1), np.array([1.0, 0, 0]), thick, paint(name, out / tall, v, at, step(.30, .04, out / tall)), u, v)
     for name, droop in zip(("pectoral", "pelvic"), k.pect):
         start, end, _, _, high, _ = _fins(kind)[name]
         for side in (1, -1):
@@ -352,10 +372,20 @@ def shape(kind="sandtiger", ns=320, na=26):
             at = np.stack([side * (x0 + out * np.cos(sag)), y0 - out * np.sin(sag) - .16 * (z - z[:, :1]), z - PIVOT], -1)
             normal = np.stack([side * np.sin(sag), np.cos(sag), 0 * sag], -1)
             _sheet(parts, at, normal, thick, paint(name, np.clip(out / high, 0, 1), v), u, v)
-    at, thick, u, v = _fin(*_lie(kind), np.random.default_rng([seed, 9]), 150, 44, .085, .05, .35)
-    thick = thick + .5 * form.wide(np.clip(at[..., 0], 0, 1)) * step(.10, 0, u) * np.sqrt(4 * v * (1 - v))      # the stalk runs out into it
-    _sheet(parts, np.stack([0 * u, at[..., 1], at[..., 0] - PIVOT], -1), np.array([1.0, 0, 0]), thick,
-           lambda side: fin_colour(kind, "tail", u, v, side, at), u, v)
+    at, thick, u, v = _fin(*_lie(kind), np.random.default_rng([seed, 9]), *((260, 150) if fine else (150, 44)), .085, .05, .35)
+    s = np.clip(at[..., 0], 0, 1)
+    lim = .95 * form.high(s) + .2 * step(.782, .865, s)                 # it comes out of the stalk, not over it
+    at[..., 1] = form.mid(s) + np.clip(at[..., 1] - form.mid(s), -lim, lim)
+    # the spine lies inside the lobe, not on it: one body, thickest along the spine (as wide as the spine is, no wider), falling away to a blunt upper
+    # edge and, further, into the web below (24 Dec: a tube on a thin sheet read as a rope laid along the tail, ending in a rod)
+    mid, high = form.mid(s), form.high(s)
+    over = np.maximum(np.interp(s, *_lie(kind)[0].T) - mid, 1e-4)
+    away = np.where(at[..., 1] > mid, (at[..., 1] - mid) / over, (mid - at[..., 1]) / (2.6 * high + .010))
+    full = np.maximum(1 - away ** 2, 0) ** np.where(at[..., 1] > mid, .7, 1.3) * step(1.0, .80, v)
+    stalk = .99 * np.sqrt(np.maximum(1 - ((at[..., 1] - mid) / high) ** 2, 0))           # where it begins it has the stalk's own section: another one began with a step
+    full = stalk + (full - stalk) * step(.785, .870, s)
+    thick = thick + (np.maximum(form.wide(s) * runout(s), thick) - thick) * full
+    _sheet(parts, np.stack([0 * u, at[..., 1], at[..., 0] - PIVOT], -1), np.array([1.0, 0, 0]), thick, paint("tail", u, v, at, step(.91, .80, s) * full ** .5), u, v)
     _eyes(parts, form, kind)
     _teeth(parts, form, kind)
     out = {q: [] for q in ("points", "faces", "colours", "flat", "skin")}
