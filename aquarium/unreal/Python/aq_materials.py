@@ -220,7 +220,8 @@ def wash(look):
     own = g.node("WorldPosition", world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
     m = g.sea("stand", ("wash_move",), look, ("Wake",), {"Own": own}, 3, [("At", 2)])
     g.to(g.custom("offset", "return To - Own;", {"To": (m, "return"), "Own": own}, 3), "", "WORLD_POSITION_OFFSET")
-    c = g.sea("bubbles", ("wash",), look, ("Wash",), {**g.place(), "At": g.vertex(m, "At"), "SunColor": g.mpc("SunColor")}, 3, [("Cover", 1)])
+    c = g.sea("bubbles", ("wash",), look, ("Wash", "Wake"), {**g.place(), "At": g.vertex(m, "At"), "SunColor": g.mpc("SunColor"),
+              "Depth": g.once("SceneDepth"), "Own": g.once("PixelDepth")}, 3, [("Cover", 1)])
     g.to(c, "return", "EMISSIVE_COLOR")
     g.to(c, "Cover", "OPACITY")
     return g.done()
@@ -287,6 +288,8 @@ def build(sc, only=None):
     ground = lambda k: (TEX + "/T_%sColor" % k, TEX + "/T_%sNormal" % k)
     if want("water"):
         water(look)
+    elif want("wash"):                  # one of the water's, by itself
+        wash(look)
     if want("sun"):
         sun_light(look)
     if want("reef"):

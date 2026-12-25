@@ -35,5 +35,5 @@ node('sun_light',('sun_light',),f"{S2}{tex('Caustic','Wake')}, float3 WP, float3
 node('water_volume',('water_volume',),f"{S2}{tex('Wake')}, {at}, float4 SunColor",'float3 Albedo')
 node('boat_move',('boat_move',),f"{S2}float3 LP, float3 VC, {tex('Wake')}, Texture2DArray NowWake, SamplerState NowWakeSampler, float Clock")
 node('boat',('boat',),f"{S2}{tex('Wake','Move')}, {t2('BaseTex','NormalTex','OrmTex')}, {at}, float2 UV, float3 VC, float3 LP, float4 S0, float Phase, float4 Bright",'float3 Nrm, float Rough, float Spec, float Ao, float3 Glow')
-node('wash_move',('wash_move',),f"{S2}{tex('Wake')}, float3 Own",'float2 At'); node('wash',('wash',),f"{S2}{tex('Wash')}, {at}, float4 SunColor, float2 At",'float Cover')
+node('wash_move',('wash_move',),f"{S2}{tex('Wake')}, float3 Own",'float2 At'); node('wash',('wash',),f"{S2}{tex('Wash')}, {tex('Wake')}, {at}, float4 SunColor, float2 At, float Depth, float Own",'float Cover')
 sys.exit(bad)

@@ -2,3 +2,4 @@ Binaries
 Plugins/SMAquarium/Binaries
 Plugins/SMAquarium/Shaders
 Plugins/SMAquarium/Source
+Content/Aquarium/Mat/M_Wash.uasset
