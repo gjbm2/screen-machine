@@ -5,6 +5,8 @@ the film and the photographs, and written out for the engine.
         # the pictures of a round of looking, into <workspace>/assets/home-reef/shapes/ (roundN-hero.jpg, -anemone.jpg, -fish.jpg, -tv.jpg)
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.home_reef_shapes export     # the meshes and maps, into <workspace>/assets/home-reef/
     aquarium/tools/builder_cpu.sh python -m aquarium.tools.home_reef_shapes contact N  # <workspace>/review/home-reef-shapes/shapes.jpg
+    SCENE_FILM_SS=1 aquarium/tools/builder_cpu.sh python -m aquarium.tools.home_reef_shapes film OUT.mp4 START SECONDS [close] [fps=15]
+        # both TVs side by side at 640 x 360 each, the world in its real shapes and skins (together, 25 Dec): a film to judge movement by
 
 hero: the film's twelve frames above ours, laid out the same: the world stage's world (aquarium/service/world/home_reef.py, seed 1) at the
 film's four moments as that world has them, in the film's framing, with the real shapes in place of the grey ones.
@@ -508,17 +510,32 @@ def _sand(k):
     return F.Plain(P.reshape(-1, 3), fc, np.clip(c, 0, 1).reshape(-1, 3)), P.reshape(-1, 3)
 
 
-def garden(path, k, seconds=30.0):
-    """Tank k whole through its TV, everything in it in its real shape, at a moment of the world; and a piece of it at the TV's own pixels."""
-    from PIL import Image
-    from aquarium.tools import home_reef_film as HF
+def record_pose(kind, w, rec, i):
+    """posed()'s numbers for animal slot i, from the records the world sends (w._write(); home_reef.RECORDS), whole numbers as the plug-in reads
+    them, and nothing else: what the engine's shaders read (home_reef_seahorse_move.hlsl, home_reef_shrimp_move.hlsl). Together, 25 Dec: the film
+    had drawn the shrimp's legs still (amp 0) and the seahorse's side fins at a fixed half."""
+    r = rec[kind][i - w.cast.slots(kind).start]
+    phase, amp, bend, pect, pamp = r["phase"] / 65536, r["amp"] / 255, r["bend"] / 127, r["pect"] / 65536, r["pamp"] / 255
+    k = np.asarray(r["k"], float) / 127
+    if kind == "shrimp":
+        return {"phase": phase, "amp": amp, "rock": k[0], "feel": (k[1], k[2]), "rock_most": float(w.rock_most), "beat": pect}
+    return {"curl": k[0], "bow": k[1], "head": bend, "snap": k[2], "phase": phase, "amp": amp, "pect": pect, "pamp": pamp}
+
+
+def set_things(k):
+    """What never moves in tank k, in its real shape (tank frame): its stones, its growth, a stand-in bed."""
     from aquarium.tools import home_reef_garden as GD
-    w = HF.world_at(seconds, 1)
-    o, things = w.origin[k], [(r.skin(), r.points, I3) for r in garden_rocks(k)] + [(p.skin(), p.points, I3) for p in GD.pieces(SCENE["tanks"][k], k)] + [(*_sand(k), I3)]
+    return [(r.skin(), r.points, I3) for r in garden_rocks(k)] + [(p.skin(), p.points, I3) for p in GD.pieces(SCENE["tanks"][k], k)] + [(*_sand(k), I3)]
+
+
+def tank_things(w, k, still, crowns=None):
+    """Everything in tank k now (tank frame): `still` from set_things(k), the anemones' fingers on the world's points, and each animal posed from the records."""
+    o, things = w.origin[k], list(still)
     if k == 0:
-        for row in range(len(ANEMONES)):
-            c, (a, b) = crown(row), w.nem_strands[row]
-            things.append((c.skin(), c.points(w.nx[a:b] - o), I3))
+        crowns = crowns or [(crown(row), crown(row).skin()) for row in range(len(ANEMONES))]
+        for row, (c, skin) in enumerate(crowns):
+            a, b = w.nem_strands[row]
+            things.append((skin, c.points(w.nx[a:b] - o), I3))
     rec, colour = w._write(), {}
     for s in w.cast.species:
         name = s["name"]
@@ -532,18 +549,57 @@ def garden(path, k, seconds=30.0):
             elif name == "shrimp":
                 j = i - w.sh0
                 it, R, X = animal("shrimp"), w.shrimp_axes(j), w.lX[i]
-                P, skin = it.posed(w.sh_L[j], w.sh_gait[j], 0, w.rocking(j), w.feel[j]), it.skin()
+                P, skin = it.posed(w.sh_L[j], **record_pose("shrimp", w, rec, i)), it.skin()
             else:
                 j = i - w.ho0
                 it, R, X = animal("seahorse", colour.setdefault(j, (0, 1, 2, 0, 1)[j % 5])), w.hswim.R[j], w.hswim.X[j]
-                P, skin = it.posed(w.Lh[j], w.curl[j], w.bow[j], w.head[j], w.snap[j], w.phase_h[j, 0], w.effort[j, 0], w.phase_h[j, 1], .5), it.skin()
+                P, skin = it.posed(w.Lh[j], **record_pose("seahorse", w, rec, i)), it.skin()
             things.append((skin, P @ np.asarray(R).T + X - o, np.asarray(R)))
+    return things
+
+
+def garden(path, k, seconds=30.0):
+    """Tank k whole through its TV, everything in it in its real shape, at a moment of the world; and a piece of it at the TV's own pixels."""
+    from PIL import Image
+    from aquarium.tools import home_reef_film as HF
+    w = HF.world_at(seconds, 1)
+    things = tank_things(w, k, set_things(k))
     screen = list(HF.H.windows())[SCENE["tanks"][k]["screen"]]                 # the TVs from left to right
     pics = []
     for middle, width, size in (((0, 0), 1.65, (1600, 900)), (((-.33, .03) if k else (-.18, -.10)), .70, (1600, 900))):
         pane, place = tv_piece(middle, width, size, screen)
         pics.append(shot([(s, place(P), R) for s, P, R in things], pane, size, w.t))
     Image.fromarray(np.concatenate(pics)).save(path, quality=92)
+    print("wrote", path, flush=True)
+
+
+def film(path, start=30.0, seconds=8.0, fps=15, size=(640, 360), tanks=(0, 1), close=False):
+    """A film to judge by (together, 25 Dec): both TVs side by side, everything in its real shape and skin, the world stepped between frames.
+    close: each tank's piece of the glass where its animals live (0.70 m across) in place of the whole TV."""
+    import subprocess
+    import time
+    from aquarium.tools import home_reef_film as HF
+    w = HF.world_at(start, 1)
+    stills = {k: set_things(k) for k in tanks}
+    crowns = [(crown(row), crown(row).skin()) for row in range(len(ANEMONES))]
+    screens = list(HF.H.windows())
+    views = {k: tv_piece(((-.33, .03) if k else (-.18, -.10)) if close else (0, 0), .70 if close else 1.65, size, screens[SCENE["tanks"][k]["screen"]]) for k in tanks}
+    ff = subprocess.Popen(["ffmpeg", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{size[0] * len(tanks)}x{size[1]}", "-r", str(fps), "-i", "-",
+                           "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20", str(path)], stdin=subprocess.PIPE)
+    began, per = time.time(), round(60 / fps)
+    for f in range(int(seconds * fps)):
+        pics = []
+        for k in tanks:
+            pane, place = views[k]
+            things = tank_things(w, k, stills[k], crowns)
+            pics.append(shot([(s, place(P), R) for s, P, R in things], pane, size, w.t))
+        ff.stdin.write(np.concatenate(pics, 1).astype(np.uint8).tobytes())
+        for _ in range(per):
+            w.step()
+        if f < 3 or f % 30 == 0:
+            print(f"  frame {f}: {time.time() - began:.0f} s", flush=True)
+    ff.stdin.close()
+    ff.wait()
     print("wrote", path, flush=True)
 
 
@@ -554,6 +610,21 @@ def _outward(P, F):
     c = P.mean(0)
     vol = np.einsum("ij,ij->", P[F[:, 0]] - c, np.cross(P[F[:, 1]] - c, P[F[:, 2]] - c))
     return F if vol > 0 else F[:, ::-1]
+
+
+def _shells_outward(P, F):
+    """Each connected piece wound so that its enclosed volume is positive (its faces turned outward): a piece that is closed, or nearly."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    n = len(P)
+    a = coo_matrix((np.ones(2 * len(F)), (np.concatenate([F[:, 0], F[:, 1]]), np.concatenate([F[:, 1], F[:, 2]]))), shape=(n, n))
+    _, lab = connected_components(a, directed=False)
+    piece = lab[F[:, 0]]
+    vol = np.einsum("ij,ij->i", P[F[:, 0]], np.cross(P[F[:, 1]], P[F[:, 2]]))
+    flip = np.bincount(piece, vol, minlength=lab.max() + 1) < 0
+    F = F.copy()
+    F[flip[piece]] = F[flip[piece]][:, ::-1]
+    return F
 
 
 def _tidy(P, F):
@@ -595,15 +666,23 @@ def export(px=2048):
         swell = np.concatenate([np.repeat(an.swell, per), np.zeros(n - an.n * per)])
         col = np.stack([np.clip(an.radius / .012, 0, 1), an.turn, swell / 1.25, an.part / 2], 1)
         name = f"SM_HomeReef_Anemone{tag}"
-        G.glb(out / f"{name}.glb", name, P, F, G.smooth(P, F), [an.uv, np.stack([an.finger, an.along], 1)], col)
+        # the fingers alone (the column, disc and mouth are the foot, the plug-in's own mesh), and what the engine's shader needs of each vertex
+        # (home_reef_fingers_move.hlsl): its ring's number and its turn round it, its radius, the finger's two side vectors
+        k = an.n * per
+        ring = np.tile(np.concatenate([np.repeat(np.arange(A.RINGS), A.SIDES), [A.RINGS]]).astype(float), an.n) + an.turn[:k]
+        sides = np.repeat(an.side.reshape(an.n, 6), per, 0)
+        F_f = F[tubes]
+        G.glb(out / f"{name}.glb", name, P[:k], F_f, G.smooth(P[:k], F_f),
+              [an.uv[:k], np.stack([an.finger[:k], an.along[:k]], 1), np.stack([ring, an.radius[:k]], 1), sides[:, 0:2], sides[:, 2:4], sides[:, 4:6]], col[:k])
         report(out / f"{name}.glb", fingers=an.n, vertices_a_finger=per, map="T_HomeReef_Anemone_BC.png", stands_at=ANEMONES[row],
                origin="the middle of the disc, already tipped as the scene file's `tilt` says; y up; the scene file's `anemones[].at` puts it in its tank",
-               vertex_data={"UV0": "its place on the map", "UV1": "x: which finger (0..fingers-1; -1 the column, disc and mouth, which never move); y: how far along it, 0 root .. 1 tip",
+               vertex_data={"UV0": "its place on the map", "UV1": "x: which finger (0..fingers-1); y: how far along it, 0 root .. 1 tip",
+                            "UV2": "x: its ring's number (%d: the tip's pole) plus its turn round the ring (tenths); y: the ring's radius, metres" % A.RINGS,
+                            "UV3, UV4, UV5": "the finger's two side vectors (scene axes): (s0.x, s0.y), (s0.z, s1.x), (s1.y, s1.z)",
                             "colour": "r: its distance from the finger's middle line over 12 mm; g: how far round the finger, 0..1; b: that finger's swelling, over 1.25; a: 0 column, 0.5 finger, 1 disc"},
                moves="each finger is laid along the nine points the world gives for it: a smooth line through them (Catmull-Rom, the ends carried straight on), "
                      "its ring at `along` turned round that line by `g` and pushed out by `r`, the side vector carried along the finger without twisting from the "
                      "finger's own `side` (home-reef-anemone-fingers.json). home_reef_anemone.Crown.points() is exactly this")
-        k = an.n * per
         foot = F[~tubes] - k
         base = "SM_HomeReef_AnemoneFoot" + ("" if row == 0 else f"_v{row}")      # the scene file's name; the plug-in finds other looks as <mesh>_v1 ..
         G.glb(out / f"{base}.glb", base, P[k:], foot, G.smooth(P[k:], foot), [an.uv[k:]], col[k:])
@@ -648,7 +727,7 @@ def export(px=2048):
     for look in range(len(SH.LOOKS)):
         it = SH.Horse(look)
         P, name = it.posed(1.0, curl=1.0), "SM_HomeReef_Seahorse" + (f"_v{look}" if look else "")
-        F = _tidy(P, it.faces)
+        F = _shells_outward(P, _tidy(P, it.faces))                         # together (25 Dec): its skin was wound inward, its eyes outward (scene_glb.check, inside_out)
         G.glb(out / f"{name}.glb", name, P, F, G.smooth(P, F), [it.uv, np.stack([it.u, it.part], 1), np.stack([it.x, it.o], 1), np.stack([it.t, it.free], 1)],
               np.concatenate([linear_to_srgb(it.colour), it.solid[:, None]], 1))
         report(out / f"{name}.glb", parts=dict(enumerate(SH.PARTS)), origin="one body length high; right +X, up +Y, back +Z; the origin in the trunk's middle; drawn holding on (curl 1)",
@@ -687,14 +766,37 @@ def export(px=2048):
                vertex_data={"UV0": "x, y in metres", "UV1": "z, y in metres (for tiled rock maps laid on by place)", "colour": "rgb: its colour, sRGB; a: how open it lies to light, 0..1 (multiply the soft light by it)"})
         spec["meshes"][title] = {"material": "Rock", "nanite": True, "uv_sets": 2}
     for row, tag in enumerate("AB"[:len(ANEMONES)]):
-        spec["meshes"][f"SM_HomeReef_Anemone{tag}"] = {"material": "Anemone", "nanite": False, "uv_sets": 2}
-    spec["meshes"]["SM_HomeReef_AnemoneFoot"] = {"material": "Anemone", "nanite": False, "uv_sets": 1}
+        spec["meshes"][f"SM_HomeReef_Anemone{tag}"] = {"material": "Anemone", "nanite": False, "uv_sets": 6}
+    spec["meshes"]["SM_HomeReef_AnemoneFoot"] = {"material": "AnemoneFoot", "nanite": False, "uv_sets": 1}
     if len(ANEMONES) > 1:
         spec["meshes"]["SM_HomeReef_AnemoneFoot_v1"] = dict(spec["meshes"]["SM_HomeReef_AnemoneFoot"])
+    # ---- what the engine's script reads besides the meshes (aquarium/unreal/Python/aq_home_reef.py): which TV's tank each piece of the set stands in, the
+    #      fingers' meshes and their first column of the points, the shaders' numbers, and a still's points (the rest moment's; home_reef_engine moment)
+    from aquarium.tools import home_reef_engine as EN
+    tv, first = EN.tv_of(), 0
+    spec["numbers"]["set"] = {**{f"SM_HomeReef_Rock{n}": tv[0] for n in "ABCDEFGHIJKL"[:len(stones)]},
+                              **{f"SM_HomeReef_Rubble{n}": tv[1] for n in "ABCDEFGHIJKL"[:len(garden_rocks(1))]},
+                              **{f"SM_HomeReef_{p.name}": tv[k] for k in range(len(SCENE["tanks"])) for p in GD.pieces(SCENE["tanks"][k], k)}}
+    spec["numbers"]["anemones"] = []
+    for row, tag in enumerate("AB"[:len(ANEMONES)]):
+        spec["numbers"]["anemones"].append({"mesh": f"SM_HomeReef_Anemone{tag}", "at": ANEMONES[row]["at"], "tv": tv[0], "first": first})
+        first += int(ANEMONES[row]["fingers"])
+    spec["numbers"]["shaders"] = EN.numbers()
+    o = np.asarray(_origin(0), float)
+    EN.points_exr(EN.world_points(np.concatenate([rest[f"fingers{row}"] for row in range(len(ANEMONES))]) + o))
+    spec["maps"]["T_HomeReef_PointsStill"] = ("T_HomeReef_PointsStill.exr", "hdr")
     done["stations"] = {"what": "the scene file's `stations` on the finished stone: `at` where a shrimp's feet are, `faces` the way the stone faces there", "places": ledges(stones)}
     (out / "home-reef-shapes.json").write_text(json.dumps(done, indent=1))
     print("wrote", out / "home-reef-shapes.json")
     G.write_spec("home-reef", spec["meshes"], spec["maps"], spec["numbers"], strict=False)
+
+
+def _origin(k):
+    """Where tank k's frame lies in the world (the middle of the bottom edge of its TV's picture), as the world has it."""
+    from aquarium.service import panes
+    from aquarium.service.world import tank_shell as TS
+    from aquarium.service.world.tanks import tanks
+    return tanks(panes.as_views(TS.panes()), [TS.read(t["shell"]) for t in SCENE["tanks"]])[k].origin
 
 
 def contact(n=None):
@@ -759,6 +861,9 @@ def main():
         export()
     elif a and a[0] == "contact":
         contact(int(a[1]) if a[1:] else None)
+    elif a and a[0] == "film":                                             # film OUT.mp4 START SECONDS [close] [fps=N]
+        o = dict(q.split("=") for q in a[4:] if "=" in q)
+        film(a[1], float(a[2]), float(a[3]), fps=int(o.get("fps", 15)), close="close" in a[4:])
     else:
         raise SystemExit(__doc__)
 

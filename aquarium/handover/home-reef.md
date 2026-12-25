@@ -171,3 +171,39 @@ Tool: `aquarium/tools/builder_cpu.sh python -m aquarium.tools.home_reef_sketch -
 4. **A 20-second grey clip through both windows** in the layout of section 5: the model in the left tank; the right tank with its seahorses as placeholders. Find the 20 seconds by stepping without drawing: one gust and two entries. That is card 2.
 5. **Beside it, needing no motion:** a film for the seahorse tank and its twelve frames; the clownfish's shape and skin from the photographs; section 6 to the lead and to the tank shell session by 11:00; our row in section 0.
 6. **Not before the clip has been liked:** meshes, the world module, anything in Unreal.
+
+## Run 5 (25 Dec): mended, and ready for the engine (offline)
+
+Stage notes: `aquarium/handover/wip/home-reef/mend.md` (the seahorses' life on their holds, the anemone's fingers, the stone under the crowns) and `together.md`
+(the engine's files and their checks). What a still needs and what each file is: `aquarium/unreal/Python/aq_home_reef.py`'s header.
+- The engine reads `<workspace>/assets/home-reef/`: `home_reef_shapes export` (meshes, maps, `home-reef.json` with the numbers), `home_reef_engine shell` (`tank_shell.json`),
+  `home_reef_engine moment 40` (`moment.json` and `T_HomeReef_PointsStill.exr`, the still's fingers).
+- Every moving thing's shader is checked against the world's Python on every vertex (`aquarium/tools/home_reef_move_check.py`): fingers worst 0.0012 mm, seahorse 0.13 mm
+  at 17 cm, shrimp exact. The fish are the platform's.
+- A held seahorse's lean stops where its head or trunk meets a fan, stone or sand, and keeps only its part along it (`World._lean_off`; the mend's lean had driven one through
+  its fan: mend.md round 4). `test_home_reef.py` 15 passed; `test_scenes.py -k home-reef` 8 passed, cost middle 4.3 to 5.2 ms (busy machine) under 6.0.
+- `unreal_dry --compile` clean on bring, materials, level (both TVs, empty and the moment), still, live, leave: 34 Custom nodes.
+- The record for the scene switch: `aquarium/handover/wip/home-reef/home-reef.yaml` (to `aquarium/exhibits/` when the reef's lead publishes the view), with the files to publish.
+
+## Next: in the engine
+
+Each a job of the queue (aquarium/handover/platform/scene-script.md, "The job"), each under five minutes, one at a time, in this order. `PY="$HOME/.venvs/sm-aquarium/bin/python -m aquarium.tools.unreal_jobs"`.
+First check the session's plug-in has `SMPointsTexture` (the jellies' day build): `materials()` stops with that message if not.
+
+1. **bring** (37 meshes, 11 maps; the first time perhaps 4 minutes):
+   `$PY add home-reef-bring --minutes 5 --who "home-reef" "scene_still --module aq_home_reef --name home_reef_bring --steps bring"`
+2. **materials** (the shell's are built by the shell; ours: points, rock, growth, anemone, foot, seahorse, shrimp, fish):
+   `$PY add home-reef-materials --minutes 5 --who "home-reef" "scene_still --module aq_home_reef --name home_reef_materials --steps materials"`
+3. **level** (both tanks; the level the service opens, nobody in it):
+   `$PY add home-reef-level --minutes 5 --who "home-reef" "scene_still --module aq_home_reef --name home_reef_level --steps level"`
+4. **a 1280 x 720 still without animals, each TV** (light and layout: the lamps' pools from above, dark undersides and far walls; the check of AQUARIUM_PLATFORM.md "Light and
+   tone": 1st to 99th percentile 3.5 stops or more, local contrast 0.45 stops or more, darkest 1 % under 0.06):
+   `$PY add home-reef-empty --minutes 5 --who "home-reef" "scene_still --module aq_home_reef --name home_reef_empty_south --steps level,still --size 1280x720 --call \"level=level('south-screen', 'none')\"" "scene_still --module aq_home_reef --name home_reef_empty_north --steps level,still --size 1280x720 --call \"level=level('north-screen', 'none')\""`
+   Look first at the stone's and the growth's colour: their vertex colours are read as sRGB (`FromSrgb` 1 in `M_HomeReef_Rock`, `_Growth`, the painted skins). If the stone is
+   far too dark and murky, the importer already made them linear: set `FromSrgb` 0 (an instance's value, no rebuild). The stone's `Wet` (0.45) is the platform's wet-rock rule
+   against the film's cream: judge it on this still.
+5. **a still with the animals posed** (the world at second 40: the hero anemone with its clownfish, the shrimps, the seahorses on their holds), each TV:
+   `$PY add home-reef-moment --minutes 5 --who "home-reef" "scene_still --module aq_home_reef --name home_reef_moment_south --steps level,still --size 1280x720 --call \"level=level('south-screen', 'moment')\" --rest \"level('south-screen', 'none')\"" "scene_still --module aq_home_reef --name home_reef_moment_north --steps level,still --size 1280x720 --call \"level=level('north-screen', 'moment')\" --rest \"level('south-screen', 'none')\""`
+   (`home_reef_engine moment 40` first, on the processor, if the world has changed since.) The fingers in this still read `T_HomeReef_PointsStill`; live they read the plug-in's.
+6. **live** (each species' material may move its points as far as the scene file's wpo_cm and the tank's squash):
+   `$PY add home-reef-live --minutes 5 --who "home-reef" "scene_still --module aq_home_reef --name home_reef_live --steps live"`

@@ -10,7 +10,7 @@ From the view's film (Chase Hancock, 45:03, 55:20 to 55:22), measured against it
 half fish across and one and a half tall. It is not a brush: the disc is wide, wavy at its edge and tipped forward down its rock. Long
 fingers (6 to 8 cm) stand behind and at the sides, and lean in over the middle. The disc's front edge rolls over and hangs on the stone,
 and is covered with an apron of short, close, stubby ones (2.5 to 4 cm). Between the two, round the mouth, is a bare hollow, where the
-fish lies. A finger's shaft is 5 mm thick, a swelling 8 mm, its nipple 3.5 mm. It is not even either (the keeper, 24 Dec): the edge lies in
+fish lies. A finger's shaft is 4 mm thick, a swelling 7 mm, its nipple 3 mm (mend: THIN). It is not even either (the keeper, 24 Dec): the edge lies in
 eight to ten folds, whose fingers stand and lean together with a gap to the next; a few fingers are half as long again and limp, and arch right
 over; the short ones on the front edge run from a bead to a small finger. The apron is the whole front half of the disc, from the mouth out, and not
 only its edge (film-sheet rows 1 and 4): that is why a fish lying there is seen from end to end, with long fingers behind it and only a few across it.
@@ -22,6 +22,11 @@ import numpy as np
 MOUTH = .30                                     # the bare middle, a share of the disc's radius
 ROLL = .30                                      # how far the front edge rolls down, disc radii
 WAVES = ((3, .070, 1.1), (5, .045, 4.0), (2, .050, 2.4))        # the edge's folds: how many round, how high (disc radii), where
+# mend (25 Dec), measured again on the film's frames beside ours at the same framing (a fish of 8 cm 170 pixels long in both): the film's shafts
+# are 4 to 4.5 mm and its swellings about 7 mm, ours were 5 and nearly 10; its long fingers are limp and lie out and over, ours stood up like a brush
+THIN = .80                                      # the fingers' thickness over what the shapes stage had (shaft 4 mm, the fullest swelling 6.9 with the mesh's 1.6)
+UP = .55                                        # the pull toward the light over the shapes stage's: the long ones lie out over the stone
+SPREAD = np.radians(10)                         # and lean out from the disc this much more at its edge
 
 
 def _unit(v):
@@ -85,7 +90,7 @@ def crown(rng, fingers=310, disc=.054, tilt=(38, -10)):
     apron = fore * _step(.28, .46, rho)                                    # 1: one of the short ones on the rolled front edge
     n, out = _normal(rho, phi, disc), np.stack([np.cos(phi), np.zeros(s), np.sin(phi)], 1)
     # which way it stands: off the skin where it grows, leaning out more toward the edge, and with its fold
-    lean = np.radians(2 + (50 + 4 * fore) * rho ** 1.5 + rng.normal(0, 11, s) + edge * rng.normal(0, 13, folds)[fold])
+    lean = np.radians(2 + (50 + 4 * fore) * rho ** 1.5 + rng.normal(0, 11, s) + edge * rng.normal(0, 13, folds)[fold]) + SPREAD * rho ** 1.5
     aside = rng.normal(0, .15, s) + edge * rng.normal(0, .34, folds)[fold]
     rest = (n * np.cos(lean)[:, None] + _unit(out - (out * n).sum(1, keepdims=True) * n) * np.sin(lean)[:, None] + _unit(np.cross(n, out)) * aside[:, None])
     long = (.95 + .45 * _step(.35, .9, rho)) * (1 - .25 * np.clip(front, 0, 1))              # disc radii
@@ -94,7 +99,7 @@ def crown(rng, fingers=310, disc=.054, tilt=(38, -10)):
     length = disc * (long + (short - long) * apron) * rng.uniform(.70, 1.18, s) * np.where(arch, rng.uniform(1.25, 1.55, s), 1.0)
     length = length * (1 + .16 * edge * (1 - apron) * rng.normal(0, 1, folds)[fold].clip(-1.4, 1.4))
     inner = 1 - _step(.42, .62, rho)
-    rad = (.4 + .6 * disc / .054) * (.0027 - .0006 * inner - .0001 * apron) * rng.uniform(.84, 1.18, s) * (1 + .12 * apron * rng.normal(size=s).clip(-1.5, 1.5))
-    up = np.array([0, 1.0, 0]) * (.03 + .055 * rho ** 2)[:, None] * np.where(arch, .3, 1.0)[:, None]
+    rad = THIN * (.4 + .6 * disc / .054) * (.0027 - .0006 * inner - .0001 * apron) * rng.uniform(.84, 1.18, s) * (1 + .12 * apron * rng.normal(size=s).clip(-1.5, 1.5))
+    up = UP * np.array([0, 1.0, 0]) * (.03 + .055 * rho ** 2)[:, None] * np.where(arch, .3, 1.0)[:, None]
     return {"root": _level(rho, phi, disc) @ Q.T, "rest": _unit(rest) @ Q.T, "len": length, "rad": rad, "up": up, "out": out @ Q.T, "rho": rho, "apron": apron,
             "soft": (1 - .45 * inner) * np.where(arch, .55, 1.0), "Q": Q}

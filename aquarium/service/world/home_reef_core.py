@@ -434,9 +434,10 @@ def for_shader(x, out):
 
 
 @fast
-def horses(dt, X, R, xi, pr, first_piece, hk, grip, perch, target, wish, yawf, effort, phase, push, felt_h, tank, H, t):
+def horses(dt, X, R, xi, pr, first_piece, hk, grip, perch, target, wish, lean, yawf, effort, phase, push, felt_h, tank, H, t):
     """Each seahorse's reflexes and what its fins and its hold put on its body. hk[h]: thrust number (half rho C area), the fin's wave speed,
-    the side fins' most push, the hold's spring and damper, how far the side fins sit apart, how near a perch it takes hold, fin beats a second."""
+    the side fins' most push, the hold's spring and damper, how far the side fins sit apart, how near a perch it takes hold, fin beats a second,
+    the tail's couple for its lean (newton metres a radian) and its damper."""
     late = min(dt / LAG, 1.0)
     for h in range(grip.shape[0]):
         b = h
@@ -462,6 +463,34 @@ def horses(dt, X, R, xi, pr, first_piece, hk, grip, perch, target, wish, yawf, e
             push[e0 + 5, 0] += hk[h, 3] * (perch[h, 0] - tipx) - hk[h, 4] * vx
             push[e0 + 5, 1] += hk[h, 3] * (perch[h, 1] - tipy) - hk[h, 4] * vy
             push[e0 + 5, 2] += hk[h, 3] * (perch[h, 2] - tipz) - hk[h, 4] * vz
+            # the tail wrapped round the perch is a muscle, not a string: it holds the body out at the lean it wants (lean[h]: forward over
+            # its face, and aside, radians), against its own upright buoyancy and the water. A couple through the hold: a push at the head
+            # and its opposite at the tail's tip
+            hn = max(math.sqrt(fx * fx + fz * fz), 1e-9)
+            gx, gz = fx / hn, fz / hn                                    # its face, level
+            sx, sz = -gz, gx                                             # level, at right angles to it
+            cp_, sp_, cr_, sr_ = math.cos(lean[h, 0]), math.sin(lean[h, 0]), math.cos(lean[h, 1]), math.sin(lean[h, 1])
+            wx, wy, wz = sp_ * gx + cp_ * sr_ * sx, cp_ * cr_, sp_ * gz + cp_ * sr_ * sz
+            bx_, by_, bz_ = R[b, 0, 1], R[b, 1, 1], R[b, 2, 1]
+            ax, ay, az = by_ * wz - bz_ * wy, bz_ * wx - bx_ * wz, bx_ * wy - by_ * wx
+            sn = math.sqrt(ax * ax + ay * ay + az * az)
+            th = math.atan2(sn, bx_ * wx + by_ * wy + bz_ * wz)
+            g = hk[h, 8] * th / max(sn, 1e-9)
+            om_u = xi[b, 3] * bx_ + xi[b, 4] * by_ + xi[b, 5] * bz_             # its turning, less what is about its own length (the side fins see to that)
+            tx_ = g * ax - hk[h, 9] * (xi[b, 3] - om_u * bx_)
+            ty_ = g * ay - hk[h, 9] * (xi[b, 4] - om_u * by_)
+            tz_ = g * az - hk[h, 9] * (xi[b, 5] - om_u * bz_)
+            hx_ = X[b, 0] + R[b, 0, 0] * pr[e0, 0] + R[b, 0, 1] * pr[e0, 1] + R[b, 0, 2] * pr[e0, 2] - tipx
+            hy_ = X[b, 1] + R[b, 1, 0] * pr[e0, 0] + R[b, 1, 1] * pr[e0, 1] + R[b, 1, 2] * pr[e0, 2] - tipy
+            hz_ = X[b, 2] + R[b, 2, 0] * pr[e0, 0] + R[b, 2, 1] * pr[e0, 1] + R[b, 2, 2] * pr[e0, 2] - tipz
+            d2 = max(hx_ * hx_ + hy_ * hy_ + hz_ * hz_, 1e-9)
+            px_, py_, pz_ = (ty_ * hz_ - tz_ * hy_) / d2, (tz_ * hx_ - tx_ * hz_) / d2, (tx_ * hy_ - ty_ * hx_) / d2
+            push[e0, 0] += px_
+            push[e0, 1] += py_
+            push[e0, 2] += pz_
+            push[e0 + 5, 0] -= px_
+            push[e0 + 5, 1] -= py_
+            push[e0 + 5, 2] -= pz_
         else:                                                            # swimming, upright: toward where its tail will take hold
             tx, ty, tz = target[h, 0] - tipx, target[h, 1] - tipy, target[h, 2] - tipz
             level = math.sqrt(tx * tx + tz * tz)

@@ -46,13 +46,15 @@ PER = RINGS * SIDES + 1                         # vertices a finger: its rings a
 
 # a finger's radius along itself, as a multiple of the motion's `rad`: a plain finger, and a fully swollen one
 _PLAIN = PchipInterpolator([0, .06, .30, .60, .80, .92, 1.0], [1.25, 1.02, .92, .82, .75, .67, .56])
-_BULB = PchipInterpolator([0, .06, .30, .50, .60, .64, .675, .70, .74, .78, .82, .87, .93, 1.0], [1.25, 1.04, .94, .86, .84, 1.06, 1.56, 1.78, 1.66, 1.30, .96, .76, .67, .58])
+_BULB = PchipInterpolator([0, .06, .30, .50, .60, .64, .675, .70, .74, .78, .82, .87, .93, 1.0], [1.25, 1.04, .94, .86, .84, 1.02, 1.42, 1.60, 1.50, 1.20, .92, .74, .66, .58])      # mend: 1.6 at most (was 1.78)
 BULB_AT = .70                                   # a pear: abrupt below, running out above into the nipple
 
 _srgb = lambda *c: np.where(np.array(c) / 255 <= .04045, np.array(c) / 255 / 12.92, ((np.array(c) / 255 + .055) / 1.055) ** 2.4)
 # what the film and the photographs show, in white light (sRGB)
-ROOT, SHAFT, SWELL, TIP = _srgb(92, 36, 36), _srgb(208, 98, 54), _srgb(236, 134, 98), _srgb(242, 158, 134)
-IN_ROOT, IN_SHAFT, IN_TIP = _srgb(140, 66, 58), _srgb(212, 122, 98), _srgb(240, 166, 150)
+# mend (25 Dec): pinker and lighter, from the film's fingers sampled beside ours on the hero sheet (film middle 170, 100, 75 and its brightest tenth
+# 238, 162, 145; ours were 127, 75, 55 and 205, 133, 112). Was ROOT 92, 36, 36; SHAFT 208, 98, 54; SWELL 236, 134, 98; TIP 242, 158, 134
+ROOT, SHAFT, SWELL, TIP = _srgb(128, 58, 52), _srgb(216, 116, 88), _srgb(238, 148, 122), _srgb(246, 184, 168)
+IN_ROOT, IN_SHAFT, IN_TIP = _srgb(156, 80, 72), _srgb(222, 138, 118), _srgb(244, 188, 174)
 COLLAR, FOOT, DISC_C, LIP, SLIT = _srgb(150, 62, 54), _srgb(196, 132, 108), _srgb(150, 68, 58), _srgb(238, 170, 152), _srgb(52, 18, 18)
 
 
@@ -158,8 +160,9 @@ class Crown:
         self.root, self.side, self.len, self.rad = (np.asarray(a, float) for a in (root, side, length, rad))
         self.rho = np.hypot(self.root[:, 0] - self.centre[0], self.root[:, 2] - self.centre[2]) / self.disc if rho is None else np.asarray(rho, float)
         # each finger's own swelling (the outer ones full, the inner hardly), where it sits, and which strip of the map it wears
-        self.swell = np.clip(step(.25, .60, self.rho) * np.where(rng.uniform(size=s) < .2, rng.uniform(0, .25, s), rng.uniform(.45, 1.25, s)), 0, 1.25)
-        self.swell *= .12 + .88 * step(.55, .90, self.len / self.disc)          # the short ones of the front apron: stubby, hardly swollen
+        # mend (run 5): the film's crown is bubble-tipped nearly all over, its short front fingers clubs; ours had 38 % swollen, the short ones plain stubs
+        self.swell = np.clip((.55 + .45 * step(.25, .60, self.rho)) * np.where(rng.uniform(size=s) < .12, rng.uniform(0, .25, s), rng.uniform(.60, 1.25, s)), 0, 1.25)
+        self.swell *= .70 + .30 * step(.55, .90, self.len / self.disc)          # the short ones of the front apron: clubs, a little less swollen
         self.shift = rng.uniform(-.09, .06, s)                         # a long nipple (+) or a short one
         self.kind = np.where(self.rho > .40, rng.integers(0, KINDS - INNER, s), rng.integers(KINDS - INNER, KINDS, s))
         self.r = profile(RING_S, self.swell, self.shift) * (self.rad * THICK)[:, None]
@@ -215,7 +218,7 @@ class _Skin:
         if shade:
             h, w = colour.shape[:2]
             s = (np.arange(h) + .5) / h
-            colour[:, :w // 2] *= (.30 + .70 * step(.0, .62, s))[:, None, None]
+            colour[:, :w // 2] *= (.45 + .55 * step(.0, .50, s))[:, None, None]
             colour[:h // 2, w // 2:] *= .50
             colour[h // 2:, w // 2:] *= .42
         self.maps, self.relief = colour[None], np.zeros((1,) + colour.shape[:2])

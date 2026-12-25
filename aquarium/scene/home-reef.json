@@ -14,8 +14,8 @@
     {
       "name": "anemone tank",
       "screen": 0,
-      "shell": {"depth": 0.6, "substrate": [0.05, 0.14], "back": "painted", "paint": [0.012, 0.05, 0.3], "flow": -1.0},
-      "shell_src": "depth: note section 5 (wide and high: the TV's own picture (the owner, 24 Dec); the water stands 7 mm above the picture's top edge, so no dry band ever shows and the surface is seen from below along the top. Deep: note section 5). Width and height are the TV's own. substrate: the sand's height at the glass and at the back: note section 5: sand 5 cm at the glass rising to the back, so the floor shows from a low eye. paint: the film's blue back panel (film-sheet.jpg). Paint and lamps are the first try for the engine's stage: not yet seen. flow: the end the pump is at",
+      "shell": {"depth": 0.6, "substrate": [0.05, 0.14], "back": "painted", "paint": [0.012, 0.05, 0.3], "flow": -1.0, "lamps": [{"x": -0.33, "z": -0.2, "above": 0.22, "length": 0.12, "width": 0.12, "cone": 45.0, "power": 3.2}, {"x": 0.38, "z": -0.32, "above": 0.22, "length": 0.12, "width": 0.12, "cone": 45.0, "power": 2.6}]},
+      "shell_src": "depth: note section 5 (wide and high: the TV's own picture (the owner, 24 Dec); the water stands 7 mm above the picture's top edge, so no dry band ever shows and the surface is seen from below along the top. Deep: note section 5). Width and height are the TV's own. substrate: the sand's height at the glass and at the back: note section 5: sand 5 cm at the glass rising to the back, so the floor shows from a low eye. paint: the film's blue back panel (film-sheet.jpg). Paint and lamps are the first try for the engine's stage: not yet seen. lamps (together stage, 25 Dec): two LED pucks of a home reef tank, 22 cm over the water, beams 45 degrees: pools of light at the front and over the anemone, the back left dim (docs/AQUARIUM_PLATFORM.md, Light and tone); white, as the brief's first test. flow: the end the pump is at",
       "water": {
         "surface": 0.924,
         "bed": 0.0,
@@ -95,8 +95,8 @@
     {
       "name": "seahorse tank",
       "screen": 1,
-      "shell": {"depth": 0.52, "substrate": [0.04, 0.11], "back": "painted", "paint": [0.03, 0.07, 0.17], "flow": 1.0},
-      "shell_src": "depth: note section 5 (as the other tank: the TV's own picture is the front glass; a little less deep, so the seahorses stay near it). Width and height are the TV's own. substrate: the sand's height at the glass and at the back: note section 5. paint: the film's blue back panel (film-sheet.jpg), darker; a guess: no film of this tank. Paint and lamps are the first try for the engine's stage: not yet seen. flow: the end the pump is at",
+      "shell": {"depth": 0.52, "substrate": [0.04, 0.11], "back": "painted", "paint": [0.03, 0.07, 0.17], "flow": 1.0, "lamps": [{"x": -0.3, "z": -0.22, "above": 0.22, "length": 0.12, "width": 0.12, "cone": 50.0, "power": 2.8}, {"x": 0.32, "z": -0.3, "above": 0.22, "length": 0.12, "width": 0.12, "cone": 50.0, "power": 2.4}]},
+      "shell_src": "depth: note section 5 (as the other tank: the TV's own picture is the front glass; a little less deep, so the seahorses stay near it). Width and height are the TV's own. substrate: the sand's height at the glass and at the back: note section 5. paint: the film's blue back panel (film-sheet.jpg), darker; a guess: no film of this tank. Paint and lamps are the first try for the engine's stage: not yet seen. lamps (together stage): two pucks, a little wider (50 degrees) and weaker: a quieter tank. flow: the end the pump is at",
       "water": {
         "surface": 0.924,
         "bed": 0.0,
@@ -152,7 +152,13 @@
         {"at": [-0.7, 0.31, -0.395], "is": "the small fan at the left end"},
         {"at": [-0.17, 0.28, -0.34], "is": "a seaweed stem in the middle clump"},
         {"at": [0.41, 0.52, -0.33], "is": "the seaweed on the ledge"},
-        {"at": [-0.65, 0.21, -0.15], "is": "the seaweed at the left front"}
+        {"at": [-0.65, 0.21, -0.15], "is": "the seaweed at the left front"},
+        {"at": [-0.29, 0.53, -0.265], "is": "the big fan, right high branch (mend: near holds for short hops)"},
+        {"at": [-0.5, 0.35, -0.265], "is": "the big fan, left low branch (mend)"},
+        {"at": [0.17, 0.45, -0.205], "is": "the middle fan, right (mend)"},
+        {"at": [0.22, 0.5, -0.395], "is": "the back fan, left high (mend)"},
+        {"at": [-0.75, 0.41, -0.395], "is": "the small fan, high (mend)"},
+        {"at": [-0.23, 0.25, -0.36], "is": "another stem in the middle clump (mend)"}
       ],
       "perches_src": "note section 4: seahorses hold on by the tail to the sea fans and the seaweed, 0.15 to 0.4 m behind the glass. Each is the point the tail grips"
     }
@@ -486,7 +492,7 @@
       "make": "walker",
       "mesh": "/Game/Aquarium/HomeReef/SM_HomeReef_Shrimp",
       "capacity": 4,
-      "wpo_cm": 3.0,
+      "wpo_cm": 7.0, "wpo_src": "together (25 Dec): the feelers sweep 5.7 cm at their tips on the largest (home_reef_shrimp.posed at every corner); was 3",
       "extra": 0,
       "tank": 0,
       "count": 2,
@@ -546,7 +552,7 @@
       "make": "upright",
       "mesh": "/Game/Aquarium/HomeReef/SM_HomeReef_Seahorse",
       "capacity": 6,
-      "wpo_cm": 2.0,
+      "wpo_cm": 6.0, "wpo_src": "together (25 Dec): letting go uncurls the tail 4.7 cm from the drawn (holding) shape on the largest; was 2",
       "extra": 4,
       "tank": 1,
       "count": 5,
@@ -569,7 +575,13 @@
         "metacentre": 0.1,
         "tether_hz": 1.2,
         "reach_bl": 0.22,
+        "lean_stiff": 5.0,
+        "lean_damped": 0.8,
+        "lean_s": 1.2,
         "_src": {
+          "lean_stiff": "mend (25 Dec), from three films of kept seahorses (mend.md): a held one leans its whole body out from its hold, to lying along the perch, and holds it there by its tail. The tail's couple, as a multiple of the body's own upright buoyancy (metacentre): at 5 it holds 70 degrees within about 10",
+          "lean_damped": "the couple's damping, of critical, with the water it carries",
+          "lean_s": "how long a change of lean takes, seconds (the films: about a second)",
           "mass_g_at_13cm": "memory: an adult Hippocampus of 13 cm weighs about 9 g; scales with length cubed",
           "trunk_wide": "body lengths: the trunk's width and its depth front to back",
           "fin_area": "lengths squared: the back fin, about 3.5 cm by 0.6 cm on a 13 cm animal",
@@ -595,15 +607,19 @@
         "look": {"gap_s": [4, 18], "first": 1, "turn": 1.2},
         "bow": {"gap_s": [6, 25], "first": 1},
         "snap": {"gap_s": [15, 70], "first": 1},
-        "move": {"gap_s": [60, 220], "first": 1, "most_s": 60, "arrive_m": 0.02}
+        "lean": {"gap_s": [3, 10], "first": 1, "forward": [-0.3, 1.2], "aside": 0.35},
+        "hop": {"do": "move", "gap_s": [80, 260], "first": 1, "most_s": 30, "arrive_m": 0.02, "within_m": 0.3},
+        "move": {"gap_s": [200, 600], "first": 1, "most_s": 60, "arrive_m": 0.02}
       },
       "urges_src": {
         "look": "note section 4: a slow bow and turn; how often it turns on its hold to look another way, and by how many radians at most",
         "bow": "note section 4: a slow bow of the neck",
         "snap": "note section 4: a very fast snap at food. Count: something to be seen to happen",
-        "move": "note section 4: changes perch about once an hour. Made oftener (each every 1 to 4 minutes): count, the right TV is otherwise still; kept seahorses, which are fed, move about more than wild ones (memory). arrive_m: how near its tail must come to a perch to take hold"
+        "lean": "mend (25 Dec), from the films of kept seahorses: held, it is seldom in the same pose two frames 2 s apart: it leans forward over its perch (to lying along it), back, aside. How often, and how far forward (radians, -0.3 back .. 1.2) and aside",
+        "hop": "mend (25 Dec), from the films of kept seahorses: most moves are short, to a hold a hand's breadth away; over 24 s at a frame a second three or four stay on their holds, at most one moves (mend.md). Together with move: one perch change every 20 to 30 s in the tank, as the world stage's count had. A near perch only (within_m)",
+        "move": "mend: now the far move only, rarer (hop takes the short ones). Before: note section 4: changes perch about once an hour. Made oftener (each every 1 to 4 minutes): count, the right TV is otherwise still; kept seahorses, which are fed, move about more than wild ones (memory). arrive_m: how near its tail must come to a perch to take hold"
       },
-      "night": {"at": [0.4, 0.8], "move": 0.0, "snap": 0.1, "look": 0.3, "_src": "memory: seahorses hold on and sleep at night. Multiplies how often it changes perch and snaps"}
+      "night": {"at": [0.4, 0.8], "move": 0.0, "hop": 0.0, "snap": 0.1, "look": 0.3, "lean": 0.2, "_src": "memory: seahorses hold on and sleep at night. Multiplies how often it changes perch and snaps"}
     },
     {
       "id": 5,
@@ -621,7 +637,7 @@
       "_src": {"count": "note section 4: one, and a smaller one split off it", "length": "its size against the hero's (the tank's 'anemones' has the rest)"},
       "body": {
         "points": 9,
-        "joint_nm": 0.00084,
+        "joint_nm": 0.00131,
         "cd": 1.2,
         "linear": 0.00025,
         "stick": 0.55,
@@ -630,15 +646,15 @@
         "lee_height": 0.06,
         "lee_radius": 0.21,
         "lee_least": 0.22,
-        "shelter": 0.05,
+        "shelter": 0.04,
         "shelter_cell": 0.02,
         "_src": {
           "crown": "where each finger stands, which way, how long and thick is aquarium/service/world/home_reef_crown.py, the shapes stage's, measured in the film: numpy.random.default_rng(the anemone's crown_seed), its fingers, disc and tilt. The mesh is made from the same call, so finger n is the same finger in both",
-          "joint_nm": "motion and shapes (2.1 times the motion's, because these fingers are thinner): newton metres a radian for a joint of a 4 mm finger, tuned to the film: how far it leans in slow water, and 0.8 s to stand up after a gust",
+          "joint_nm": "mend (25 Dec): the fingers are 0.8 as thick again (home_reef_crown.THIN), so this is 1/0.8^2 times the shapes stage's 0.00084, which keeps both how far a finger leans in a flow and how fast it stands up as they were (both go with joint_nm times its thickness squared). Before: motion and shapes (2.1 times the motion's, because these fingers are thinner): newton metres a radian for a joint of a 4 mm finger, tuned to the film: how far it leans in slow water, and 0.8 s to stand up after a gust",
           "stick": "motion: how much of a fish's own movement the water at its skin has",
           "curl_hz": "note section 3: each tentacle curls by itself under 0.2 times a second (measured on a zoo clip in slow water)",
           "lee_height": "motion: close to the rock and the disc the water is slow: full speed only this far above. The motion had 10 cm, which stood for the crown's own shelter too; that is worked out now, so this is the stone's only",
-          "shelter": "new in the world stage (motion.md, 'what the next stage should do first', 1): each finger piece upstream in line takes this share of the water's speed, so the inside and the lee of the crown are slow water, and a piece lying along the flow shelters nothing. From the canopy-drag rule (Nepf 2012): half the drag coefficient times the piece's share of the cell's cross-section (a piece of the film's fingers is 7 by 4.7 mm, 3.4e-5 of 4e-4 m2) is 0.05",
+          "shelter": "mend (25 Dec): 0.8 of the world stage's 0.05, the fingers being 0.8 as thick. Before: new in the world stage (motion.md, 'what the next stage should do first', 1): each finger piece upstream in line takes this share of the water's speed, so the inside and the lee of the crown are slow water, and a piece lying along the flow shelters nothing. From the canopy-drag rule (Nepf 2012): half the drag coefficient times the piece's share of the cell's cross-section (a piece of the film's fingers is 7 by 4.7 mm, 3.4e-5 of 4e-4 m2) is 0.05",
           "shelter_cell": "the size of the cells the fingers are counted in"
         }
       },

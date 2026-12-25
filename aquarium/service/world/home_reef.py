@@ -323,6 +323,19 @@ class Look(LF.Habit):
         return True
 
 
+class Lean(LF.Habit):
+    """On its hold it leans its whole body out: forward over the perch, back a little, to one side; held there by its tail. In the films of kept
+    seahorses (handover wip/home-reef/mend.md) a held one is seldom in the same pose two seconds running."""
+    numbers = {"forward": [-.3, 1.2], "aside": .35}
+
+    def begin(self, life, i, u):
+        w, h = life.scene, i - life.scene.ho0
+        if w.grip[h] < .5:
+            return False
+        w.lean_to[h] = life.rng.uniform(*u["forward"]), life.rng.uniform(-u["aside"], u["aside"])
+        return True
+
+
 class Bow(LF.Habit):
     def begin(self, life, i, u):
         life.scene.bow_to[i - life.scene.ho0] = life.rng.uniform(-1, 1)
@@ -340,12 +353,12 @@ class Snap(LF.Habit):
 
 class LetGo(LF.Habit):
     """It lets go and swims, upright, to another perch: a near one more often than a far one."""
-    numbers = {"most_s": 60, "arrive_m": .02}
+    numbers = {"most_s": 60, "arrive_m": .02, "within_m": 9.0}
 
     def begin(self, life, i, u, nearest=False):
         w, h = life.scene, i - life.scene.ho0
         P = w.perches[life.room[i]]
-        free = [p for p in range(len(P)) if p not in set(w.perch_of.tolist())]
+        free = [p for p in range(len(P)) if p not in set(w.perch_of.tolist()) and np.linalg.norm(P[p] - w.tail(h)) < u["within_m"]]
         if not free:
             return False
         far = np.linalg.norm(P[free] - w.tail(h), axis=1)
@@ -366,7 +379,7 @@ class LetGo(LF.Habit):
 
 
 HABITS = {"in": In, "out": Out, "guard": Guard, "dodge": Dodge, "clown.flee": Away, "clean": Clean, "sit": Sit, "rise": Rise, "stand": Stand, "shrimp.walk": Walk, "shrimp.move": Move,
-          "greet": Greet, "look": Look, "bow": Bow, "snap": Snap, "seahorse.move": LetGo}
+          "greet": Greet, "look": Look, "lean": Lean, "bow": Bow, "snap": Snap, "seahorse.move": LetGo}
 
 
 # ---------------------------------------------------------------------------------------------------------------- the cast and the world
@@ -435,8 +448,11 @@ class World(base.World):
             L = crown["len"] / (n - 1)
             kink = rng.normal(size=(s, n - 1, 3)) * .06                   # no finger is straight: each joint's own small set,
             own = rng.normal(size=(s, 3)) + np.array([0, .7, 0]) - .8 * out * (1 - crown["apron"][:, None])      # and each finger's own lasting curve: the long ones lean in over the hollow
-            own = _unit(own - (own * rest).sum(1, keepdims=True) * rest) * rng.uniform(.05, .20, (s, 1))
-            kink += own[:, None] * np.linspace(.5, 1.5, n - 1)[None, :, None]
+            own = _unit(own - (own * rest).sum(1, keepdims=True) * rest) * rng.uniform(.07, .26, (s, 1))
+            kink += own[:, None] * np.linspace(.3, 1.9, n - 1)[None, :, None]            # mend: a limp finger curls more toward its tip,
+            other = rng.normal(size=(s, 3))                                               # and one in three turns the other way over its outer half (an S)
+            other = _unit(other - (other * rest).sum(1, keepdims=True) * rest) * rng.uniform(.10, .30, (s, 1)) * (rng.uniform(size=(s, 1)) < .33)
+            kink += other[:, None] * np.clip(np.linspace(-1.0, 2.0, n - 1), 0, None)[None, :, None]
             kd = .5 * W.RHO * b["cd"] * 2 * rad * L                       # a piece's drag, newtons per (m/s)^2
             kl = b["linear"] * L / .01
             count = n - 1 - np.arange(n - 1)                              # the pieces beyond each joint
@@ -563,7 +579,7 @@ class World(base.World):
         H, b, at, z = self.H, s["body"], self.ho0, lambda *sh: np.zeros(sh)
         self.Lh = self.L[at:at + H]
         p = self.hp = W.Pieces(np.repeat(np.arange(H), HP))
-        self.hk, self.reach_h = z(H, 8), b["reach_bl"] * self.Lh
+        self.hk, self.reach_h = z(H, 10), b["reach_bl"] * self.Lh
         self.perch_of = np.array(s["perch"][:H], np.int64)
         self.grip, self.perch = np.ones(H), np.array([self.perches[self.room[at + h]][self.perch_of[h]] for h in range(H)]).reshape(-1, 3)
         self.target_h, self.yawf, self.effort, self.phase_h, self.felt_h = self.perch.copy(), z(H), z(H, 3), z(H, 2), z(H, 3)
@@ -589,7 +605,10 @@ class World(base.World):
             mass[h], righting[h] = m, m * W.G * b["metacentre"] * Lh
             meff, om = 2.2 * m, 2 * np.pi * b["tether_hz"]
             self.hk[h] = (.5 * W.RHO * b["fin_area"] * Lh ** 2, b["fin_hz"] * b["fin_wave_bl"] * Lh, b["pect_n"] * (Lh / .13) ** 2, meff * om ** 2, 2 * .7 * meff * om, apart,
-                          s["urges"]["move"]["arrive_m"], b["fin_hz"])
+                          s["urges"]["move"]["arrive_m"], b["fin_hz"], 0.0, 0.0)
+            spin = 2.2 * m * (.35 * Lh) ** 2                                 # what turns about the hold, with its water
+            self.hk[h, 8] = b["lean_stiff"] * m * W.G * b["metacentre"] * Lh
+            self.hk[h, 9] = 2 * b["lean_damped"] * np.sqrt(self.hk[h, 8] * spin)
             a = yaw[at + h] = self.rng.choice([-1, 1]) * self.rng.uniform(.5, 1.5)          # across the picture, more or less, as they hang on a fan
             R[h] = [[np.cos(a), 0, -np.sin(a)], [0, 1, 0], [np.sin(a), 0, np.cos(a)]]
             X[at + h] = self.perch[h] - R[h] @ np.array([0, -self.reach_h[h], -.03 * Lh])
@@ -597,6 +616,8 @@ class World(base.World):
         self.hswim = W.Swim(p, X[at:at + H], R, sink=np.zeros(H), righting=righting)
         self.touch_h = SO.Touch(p, self.room[at:at + H], half, tall)
         self.bow, self.bow_to, self.head, self.head_to, self.snap, self.curl, self.hpush = z(H), z(H), z(H), z(H), z(H), np.ones(H), z(H * HP, 3)
+        self.lean, self.lean_to, self.lean_s = z(H, 2), z(H, 2), float(b["lean_s"])                         # forward over its face, and aside, radians: how the tail holds the body out
+        self.hmet = z(H, 3)                                               # what its head and trunk met since the last tick pushed them this way (not the tail at its hold)
         self.hthere = z(H * HP, 3)
 
     def _shrimps(self, X):
@@ -683,7 +704,8 @@ class World(base.World):
             C.cost(self.fish, push)
             b.step(h, self.there, push)
             self.hpush[:] = self.touch_h.press(sw, self.still, h)
-            C.horses(h, sw.X, sw.R, sw.xi, p.r, p.first, self.hk, self.grip, self.perch, self.target_h, self.wish, self.yawf, self.effort, self.phase_h, self.hpush, self.felt_h, at, HW, t - dt + (q + 1) * h)
+            self.hmet += self.hpush.reshape(self.H, -1, 3)[:, :4].sum(1)
+            C.horses(h, sw.X, sw.R, sw.xi, p.r, p.first, self.hk, self.grip, self.perch, self.target_h, self.wish, self.lean, self.yawf, self.effort, self.phase_h, self.hpush, self.felt_h, at, HW, t - dt + (q + 1) * h)
             sw.step(h, water=lambda _: self.hthere, push=self.hpush)
         C.walk(dt, t, self.sh_pos, self.sh_on, self.sh_head, self.sh_vel, self.sh_goal, self.sh_walking, self.sh_wk, self.sh_gait, self.sh_normal, self.sh_hold, self.sh_tank, S, HW)
         self._small(dt)
@@ -720,11 +742,36 @@ class World(base.World):
         self.feel += (self.feel_to - self.feel) * min(dt / .5, 1.0)
         self.curl += np.where(self.grip > .5, np.minimum(1 - self.curl, dt / .6), -np.minimum(self.curl, dt / .5))
         self.bow += (self.bow_to - self.bow) * min(dt / 1.5, 1.0)
+        self.lean_to *= (self.grip > .5)[:, None]                         # it swims upright, and takes hold upright
+        self._lean_off()
+        self.lean += (self.lean_to - self.lean) * min(dt / self.lean_s, 1.0)
         self.head += (self.head_to - self.head) * min(dt, 1.0)
         self.snap[:] = np.maximum(self.snap - dt / .2, 0.0)
 
+    def _lean_off(self):
+        """A lean goes until the body meets a fan, stone, sand or glass. There the tail stops pushing into it: the lean keeps only its part along what it
+        met (from beside), or eases off (from below). A fan is a thin plate: a couple that pushed on would drive the trunk through it."""
+        for h in np.flatnonzero((self.grip > .5) & (np.abs(self.hmet).sum(1) > 0)):
+            n, f = self.hmet[h], -self.hswim.R[h][:, 2]
+            g = np.array([f[0], f[2]]) / max(np.hypot(f[0], f[2]), 1e-9)                # its face, level (x, z)
+            side, m = np.array([-g[1], g[0]]), n[[0, 2]]
+            if np.linalg.norm(m) < .3 * np.linalg.norm(n):
+                self.lean[h] *= .9
+            else:
+                m = m / np.linalg.norm(m)
+                p, r = self.lean[h]
+                L = np.sin(p) * g + np.cos(p) * np.sin(r) * side                 # where it leans, level
+                into = L @ m
+                if into < 0:
+                    L = L - into * m
+                    p = np.arcsin(np.clip(L @ g, -1, 1))
+                    self.lean[h] = p, np.arcsin(np.clip(L @ side / max(np.cos(p), 1e-6), -1, 1))
+            self.lean_to[h] = self.lean[h]
+        self.hmet[:] = 0.0
+
     def __setstate__(self, d):                                            # a kept world (aquarium/tools/kept.py): life.py's two flags are views of one array again
         self.__dict__.update(d)
+        self.__dict__.setdefault("hmet", np.zeros((self.H, 3)))
         life = self.life
         life.hang, life.stay = life.flags[:, LF.C.HANG], life.flags[:, LF.C.STAY]
 
@@ -738,7 +785,8 @@ class World(base.World):
 
     WORDS = {("clown", "out"): "goes out for a speck", ("clown", "see_off"): "sees one off", ("clown", "guard"): "sees off a tang", ("clown", "flee"): "is seen off", ("tang", "graze"): "grazes",
              ("tang", "lap"): "laps the tank", ("tang", "clean"): "is cleaned", ("tang", "flee"): "flees", ("mandarin", "peck"): "pecks", ("mandarin", "hop"): "hops", ("mandarin", "rise"): "rises",
-             ("shrimp", "walk"): "walks", ("shrimp", "move"): "changes ledge", ("shrimp", "greet"): "greets a fish", ("seahorse", "move"): "swims to another perch"}
+             ("shrimp", "walk"): "walks", ("shrimp", "move"): "changes ledge", ("shrimp", "greet"): "greets a fish", ("seahorse", "move"): "swims to another perch",
+             ("seahorse", "hop"): "hops to a near perch", ("seahorse", "lean"): "leans out on its hold"}
 
     def doing(self):
         life = self.life

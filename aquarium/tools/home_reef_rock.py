@@ -83,19 +83,28 @@ def _solid(P, centre, radii, seed, sockets, plain):
         foot = (np.linalg.norm((rel - np.array([0, -.75 * disc, 0])) / [1.0, .62, 1.0], axis=-1) - 1.62 * disc) * .75
         d = -_smax(-d, -(foot + .006 - 1.15 * rise), .010)
         near = np.minimum(near, np.linalg.norm(rel, axis=-1) / disc)
+    cuts = np.full(len(P), -1.0)                                           # above the disc's underside: what the sockets take off (positive there)
+    for at, disc, Q in sockets:                                            # nothing of the rock above the disc's underside
+        from aquarium.service.world import home_reef_crown as HC
+        rel = (P - np.asarray(at, float)) @ Q
+        rad, phi = np.hypot(rel[..., 0], rel[..., 2]) / disc, np.arctan2(rel[..., 2], rel[..., 0])
+        # mend (run 5): the stone's own small relief (lobes excepted) both ways, everywhere: under the disc sunk 24 mm so that nothing reaches its
+        # underside, beyond it standing as it would. The cut had kept a plane with dents only (the lobes keep `rise` above the dents' mark over
+        # a whole crown): a smooth pale seat
+        small_rise = rise - .024 * lobe
+        under = 1 - N.smoothstep(1.0, 1.3, rad)                           # round 3: under the disc 24 mm down and the relief whole (it was clamped flat at 10)
+        cut = rel[..., 1] - (HC._level(np.minimum(rad, 1.0), phi, disc)[..., 1] - (.15 - .06 * np.clip(rad, 0, 1)) * disc - .30 * disc * np.clip(rad - 1.05, 0, None)
+                             - .024 * under + np.clip(small_rise - .002, -.02, .010 + .014 * under))
+        cuts = np.maximum(cuts, np.where(rad < 1.75, cut, -1.0))
+    ref = np.maximum(plain, cuts)                                          # the surface as it will be: the hollows are carved near it, cut or not
     for size, share, deep in ((.060, .25, .55), (.028, .27, .6), (.013, .29, .6), (.0068, .33, .6)):          # hollows, big to small, ragged, never round
         far = _nearest((q + .55 * size * N.fbm3(q / (size * .8), 2, seed + 21)) / (size * np.array([1.0, 1.25, 1.0])), seed + 3 + int(size * 1e4))
         far = far + .42 * N.fbm(q / (size * .42), 2, seed + 9 + int(size * 1e4))
         patch = N.fbm(q / (size * 3.0), 2, seed + 7 + int(size * 1e4))     # not everywhere: in some places crowded, in others none
         ball = (share + .30 * patch - .05 - far) * size                    # positive inside the hollow
-        ball = ball - .7 * np.maximum(-plain - .4 * deep * size, 0) - .5 * size * N.smoothstep(1.24, 1.02, near)      # narrowing as it goes in; none under a foot
+        ball = ball - .7 * np.maximum(-ref - .4 * deep * size, 0) - .5 * size * N.smoothstep(.75, .55, near)        # narrowing as it goes in; none where the column stands (mend: was out to 1.24 disc radii, then .9, a smooth seat)
         d = _smax(d, ball, size * .03)
-    for at, disc, Q in sockets:                                            # nothing of the rock above the disc's underside
-        from aquarium.service.world import home_reef_crown as HC
-        rel = (P - np.asarray(at, float)) @ Q
-        rad, phi = np.hypot(rel[..., 0], rel[..., 2]) / disc, np.arctan2(rel[..., 2], rel[..., 0])
-        cut = rel[..., 1] - (HC._level(np.minimum(rad, 1.0), phi, disc)[..., 1] - (.15 - .06 * np.clip(rad, 0, 1)) * disc - .30 * disc * np.clip(rad - 1.05, 0, None) + (.5 + 1.0 * N.smoothstep(.92, 1.15, rad)) * np.clip(rise - .012, -.04, 0))      # as rough as the rest as soon as it is out from under the crown
-        d = _smax(d, np.where(rad < 1.75, cut, -1.0), .004)
+    d = _smax(d, cuts, .004)
     return d
 
 
@@ -194,9 +203,9 @@ def _build(centre, radii, seed, sockets, step):
     c = c + (PLUM - c) * (.55 * crust * (1 + .5 * speck))[:, None]
     shut = np.clip((.72 - open_) / .5, 0, 1)
     c = c + (DARK - c) * (.88 * shut)[:, None]
-    for at, disc, Q in sockets:                                            # the crown's own shade
+    for at, disc, Q in sockets:                                            # the crown's own shade: patchy, and light (mend: was 0.62 even out to 1.45 radii, a grey disc; the engine casts its own)
         far = np.linalg.norm(pts - np.asarray(at, float), axis=1) / disc
-        c = c + (DARK - c) * (.62 * N.smoothstep(1.45, .95, far))[:, None]
+        c = c + (DARK - c) * (.30 * N.smoothstep(1.20, .85, far + .25 * blot))[:, None]
     return {"points": pts, "faces": faces.astype(np.int64), "colours": np.clip(c, 0, 1), "open": open_, "normals": n}
 
 
