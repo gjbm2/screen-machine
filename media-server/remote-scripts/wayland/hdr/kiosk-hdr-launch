@@ -33,7 +33,10 @@ case "$KIOSK_VIDEO" in
   *)        VIDEO="--use-gl=angle --use-angle=gl-egl --enable-features=AcceleratedVideoDecodeLinuxGL,AcceleratedVideoDecodeLinuxZeroCopyGL"
             DISABLE="--disable-features=DBusDaemon" ;;
 esac
-CHROME="$KIOSK_HDR_PREFIX/chrome/chrome --ozone-platform=wayland \
+# Since Chrome 142 or so a page from a public address may not talk to the house network (Local Network Access). The TV pages
+# come from the public address and talk to room_service on the LAN, so their own address counts as local here; all else is as Chrome has it.
+LOCAL=$(printf '%s\n' "$URL_NORTH" "$URL_SOUTH" | sed -nE 's#^http://([0-9.]+:[0-9]+)/.*#\1=local#p' | sort -u | paste -sd,)
+CHROME="$KIOSK_HDR_PREFIX/chrome/chrome --ozone-platform=wayland ${LOCAL:+--ip-address-space-overrides=$LOCAL} \
         --no-first-run --no-default-browser-check --noerrdialogs \
         --kiosk $DISABLE $VIDEO \
         --kiosk-mode-no-dialogs --kiosk-mode-no-prompts \
