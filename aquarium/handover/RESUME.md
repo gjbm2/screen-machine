@@ -16,8 +16,7 @@ For whoever leads the reef next. Rules for sharing PC22: `WORKING_ON_PC22.md`. E
 - **The cichlid tank and the big tank's next version are live** (25 Dec, 00:56, slot `Live_a`), with the jellies' cure for the black hole (M_JellyMoon, not yet looked at on a screen). One run each on both Lab screens, Auto off: big tank 47 to 48 frames a second, card 19 ms; cichlid 35 to 45, 24.6 ms. A new scene needs a restart of the service before it can be chosen. A tank whose animals' numbers change needs its scene file in place at the same restart as its level.
 - **HDR** (owner, 25 Dec: "we should just try it"; always on, art and live): the TVs' new software is being built beside the old (`media-server/remote-scripts/wayland/hdr/`), a first HDR clip and the plan for the live path in `wip/hdr/`. Art: X2HDR (a LoRA for FLUX.1-dev) for new stills, LumiPic for old ones; nothing tried yet. **01:23: the new TV software is installed on the mini-PC at `/opt/kiosk-hdr`, not started** (no sudo rule; over: `systemctl start kiosk-hdr.service`, back: `systemctl start kiosk.service`; `~/kiosk-hdr/kiosk-hdr.env` holds HDR off on both TVs until it is changed). **05:10: tried on the north TV: true 10 bit HDR at 4K60 with nothing dropped, and back clean** (`media-server/remote-scripts/wayland/hdr/trial/README.md`). The TVs are on the old kiosk until the owner has compared by eye (`tv_trial.py --show 10bit-colour`, start it when they are in the room and say so first). The live route (PLAN.md way 3) is being built, off by default.
 - To do when nobody is at the Lab: old, new and mix (new fish, old record) in turns, Auto off.
-- **No boat comes for now (25 Dec, 03:40): `boat.json` taken out of the slot again.** A whole visit on the Lab screens showed its wash cut off by a straight vertical edge in the left window as it pulls away (`wip/boat/stills/18_lab_cut_edge/`). Its code and assets stay live; the file goes back when that is mended. The cut edge is mended (8ff460691, not published); a hard outline where the wash meets the reef in the right window is being mended before it goes back.
-- **The fishing boat is live** (owner's yes, 25 Dec 00:01; live 03:20, slot `Live_a`; 0c6e89783, 6f8645482): `wip/boat/`. `scene/boat.json` in the slot switches it on; `--only` publishes carry it along, a publish of the whole project does not: put it back by hand. To call one: `POST :8707/api/v1/event {"name":"boat"}`. One run on both Lab screens, Auto off: 44 to 47 frames a second with the boat gliding in (32 s from off). With the new plug-in the four other scenes ran 34 s each and looked right: open ocean 45 to 48, big tank 60, cichlid 46 to 48, jellies 60. Way back: `publish --back` (Live_b: everything but the boat). The projects `AquariumBoat` (14 GB) and `AquariumBoatPub` (2.5 GB) and `~/.local/state/screen-machine/parked-24-dec` are left over from it.
+- **The fishing boat is live again (25 Dec, 06:00, slot `Live_b`).** Owner's yes 00:01. It first went live at 03:20 and was switched off at 03:40: its wash ended on a straight edge; both that and the hard outline where the wash met the reef are mended (8ff460691, 89325ca0d). Looked at live: one whole visit on both Lab screens (06:04-06:15, stills every 4 s, `wip/boat/stills/21_lab_live/`): in 100 s, leaves at 500 s, no straight edge, no outline. 45-48 fps most of the time; short spells near 30 on one or both screens, cause not known, no controlled test made. `scene/boat.json` in the slot switches it on; `--only` publishes carry it along, a publish of the whole project does not: put it back by hand.
 - **Big tank sharks** (8a1de2ccc) live since 01:54; **open ocean's shark-at-the-glass fix** (dd98c2fc2) is world code, live since the restart of 03:20.
 - **After the app restart of 25 Dec, 01:03**: a copy of all uncommitted work of that moment is in `~/.local/state/screen-machine/uncommitted-25-dec`.
 
@@ -53,12 +52,12 @@ Both windows from nothing, one run, 18:20: loading screens at 13 and 18 s, engin
 ## In hand
 | Job | State | Notes |
 |---|---|---|
-| Fishing boat | the water is approved; the hull's clip waits for the owner's answer on the review page. If yes: `wip/boat/unreal/PLAN.md` | `wip/boat/` |
+| Fishing boat | live, 25 Dec 06:00 | `wip/boat/` |
 | The Unreal queue | running (`screen` session `aquarium-jobs`, log `logs/aquarium_jobs.log`). Start again: `screen -dmS aquarium-jobs bash -c 'exec taskset -c 14-19 nice -n 10 ~/.venvs/sm-aquarium/bin/python -m aquarium.tools.unreal_jobs run --adapter 1 --make-way-for north-screen,south-screen,devtest-l,devtest-r >> logs/aquarium_jobs.log 2>&1'` | `WORKING_ON_PC22.md` |
 
 ## Next, in order
 1. The 21 s of a start are the editor starting (14 s of it; 317 plug-ins): a short plug-in list, then a cooked stand-alone program, are being tried in the private copy `unreal/FastStart` (`wip/fast-start/RESUME.md`).
-2. The boat: the owner said yes (24 Dec, 09:24), with **more turbulence and churn from the propeller under water**. `wip/boat/unreal/PLAN.md`.
+2. The boat: done (live 25 Dec 06:00). Small and old, not the boat's: the red sea fan in the right window has its top left corner cut off square.
 3. A long soak, `test_the_runner` on a quiet PC, a parrotfish that took 160 s to reach its bed.
 
 ## Known red tests
@@ -66,4 +65,3 @@ Both windows from nothing, one run, 18:20: loading screens at 13 and 18 s, engin
 
 ## Promised to the owner
 - Both windows are looked at before anything goes live; nothing noticeably slower is published.
-- The boat's next clip comes to the owner before Unreal.
