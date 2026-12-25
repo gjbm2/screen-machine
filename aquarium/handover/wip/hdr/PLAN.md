@@ -1,0 +1,66 @@
+# HDR live, from Unreal to the TV page
+
+25 Dec 2026. A plan only: nothing of the live route is changed. "Read" = read in the source; "worked out" = arithmetic on sizes or on
+published measurements; "assumed" = nobody has tried it. How the recorded clips beside this are made: the first lines of `record.py`, `film.py`, `grade.py`, `encode.py`.
+
+## Step 0: a screen that shows it
+The TVs are driven by the kiosk (an N95 PC; from our notes: sway 1.9, Chrome 136), and that desktop has **no HDR output**. Chrome there turns any PQ
+video, clip or live, into SDR, so on the TVs of today every route below looks like SDR. Needed first: sway 1.12 or later (its release notes give HDR10
+with the Vulkan renderer), a Chrome that hands HDR video to Wayland, the TV's input with Input Signal Plus on, and 10 bit over the N95's HDMI: at 4K60 that
+fits only as 4:2:0 (worked out; not tried). A quicker first look: `hdr.html` on a Windows PC with an HDR display, or the clips in the TV's own player from USB.
+
+## Unreal (the same for every route)
+**Where the HDR picture is taken.** After the engine's tonemap pass has done exposure, bloom, local exposure, grading and sharpening, but with its film
+curve left out, and before FXAA:
+1. `SMView.cpp`, line 73: for an HDR view `SceneCaptureSource = SCS_FinalColorHDR` instead of `SCS_FinalColorLDR`. The engine then selects
+   `HDR_LinearNoToneCurve` (`PostProcessTonemap.cpp`, `GetTonemapperOutputDeviceParameters`): scene-linear, not clamped, in a float texture.
+2. A scene view extension of ours, subscribed after `EPostProcessingPass::Tonemap`, draws one pass: our curve (as `grade.py`), Rec.709 to BT.2020, PQ;
+   luma in alpha, since FXAA reads it there. FXAA then works on a signal like the eye's; on linear light with values of 50 it would leave
+   bright edges jagged. The target stays `PF_A2B10G10R10` (line 46), now with PQ codes. (Read; that FXAA is good on PQ is assumed.)
+3. `SMConvert.cpp`, `SMRgbToNv12.usf`: BT.2020 matrix, `PF_R16` and `PF_R16G16` (P010), dither of half a 10 bit code.
+4. `SMEncoder.cpp`: `DXGI_FORMAT_P010`, `NV_ENC_BUFFER_FORMAT_YUV420_10BIT`, Main10 profile, `pixelBitDepthMinus8 = 2`, colour 9/16/9 in the VUI, mastering
+   and light-level data on each key frame. The hello line says `p010, bt2020-pq`; `service/link.py:166` and `service/hub.py:179` must let that through.
+
+Do not use the engine's own ST2084 output: with the film curve it applies its own "automatic HDR" stretch, and the mid-tones would no longer be those of SDR (read).
+
+**Tone settings shared with SDR, one value for both:** exposure bias, bloom, all colour grading, local exposure and contrast, sharpening, blue
+correction, expand gamut, and the film curve's slope, toe, shoulder, black clip and white clip. **HDR's own, three numbers:** SDR white in nits (203), the peak (1000),
+and the knee (0.6 of white in display light): below the knee the HDR curve *is* the SDR curve; above it, where SDR squeezes, it opens. So a look tuned in SDR
+carries over. Two consequences for the tone and local-contrast trial: its pass must sit before the tonemapper and not clamp at 1; and a change of a `Film*`
+value, blue correction or expand gamut must reach our pass. Live it reads them from the view's own post-process settings, so there is one copy; only `grade.py` has them written out.
+
+Cost: the extra pass and 16 bit planes, about 0.2 to 0.4 ms at 1440 lines (assumed, from the size of the work: one full-screen pass); encoder textures 11 MB
+a frame instead of 5.5, three a view, so +17 MB a view (worked out). NVENC Main10 is a hardware mode of both cards; its speed next to Main is not measured.
+A view is either SDR or HDR: drawing both for two screens means two targets and two encodes, not two scene renders.
+
+## Through stream_service: three ways
+| | 1. Real float compositor | 2. Packed 10:10:10:2 | 3. The aquarium's own HEVC straight to the page |
+|---|---|---|---|
+| What | every frame half float, linear or PQ | `uchar4` becomes one 32 bit word of PQ | the service's Main10 pictures are wrapped in fMP4 and sent, nothing decoded |
+| Files | `gpu.py`, `renderer.py`, `layers.py`, `hud.py`, `lyric_band.py`, `encode/nvenc.py`, `profiles.py`, `encode/fmp4.py`, and **221 plug-ins** (97 sources, 83 effects, 41 transitions name `uchar4`) | the same, and every kernel unpacks and packs | `aquarium_feed.py` (hand on the raw pictures), `renderer.py`/`sessions.py` (a session with no compositor), `profiles.py` (codes 9/16/9), `encode/fmp4.py` (`mdcv`, `clli`), `bitstream.py` (10 bit in the SPS rewriter), page `caps.ts` |
+| Card time | now 5.7 ms (4060) and 4.5 ms (P4000) for a 4K frame (README); expect 1.3 to 2 times that (assumed, twice the bytes) | about as now plus unpacking (assumed) | **less than now**: no decode, blend or second encode |
+| Memory | 4K frame 66 MB instead of 33; 1440 lines 29 instead of 15; decoded aquarium frames 11 instead of 5.5, 22 of them, +121 MB a screen (worked out) | frames as now, the same +121 MB | about -120 MB a screen (the 22 decoded frames go) |
+| Breaks | every effect that thinks in 0 to 255; the 4060 usually has under 1 GB free | the same, and alpha has 2 bits: layers and soft masks are lost | whatever needs our pixels, below |
+
+**What breaks in way 3, and the answer.** Crossfades: aquarium to anything else is already through black (`heavy = True`), so the page fades. Effects, HUD, lyric
+band: none while passing; when one is asked for, the session goes back to the ordinary SDR route. Light gain (`rt.level`): no pixels to multiply, so send it to
+the plug-in, which applies it in the pass of point 2 before PQ. The light mask lies only on the art in the page, so it is untouched. Loading water: the page's fade, or stay SDR
+until the aquarium runs. Debanding: not needed at 10 bit. Joining: ask for a key frame (`idr`, exists), as the group of pictures is endless. Pace: samples carry the
+engine's own times, since 55 pictures a second no longer become 60 by repetition. Bit rate: the link runs at 120 Mbit/s and the TV's profile at 25; HDR views need a figure
+between, about 40 (assumed), and at NVENC's fastest preset that must be looked at. Nothing asks for a lower rate when the network is slow.
+
+**SDR scenes in PQ.** They need a place only if one screen's stream stays HDR throughout. The cheap way is one kernel beside `rgba_to_nv12`: sRGB to linear, times
+203 nits, BT.2020, PQ, P010 (`rgba_to_p010`). No plug-in changes: SDR scenes stay `uchar4` and look as today (the artwork pair shows it), at the cost of one kernel's maths
+(about +0.5 ms for 4K, assumed). The debanding thresholds and the HUD work on 8 bit codes and need their 10 bit form.
+
+## The TV page: what assumes SDR
+- `control/caps.ts` asks only for 8 bit Main (`hvc1.1.6.L153.B0`); add Main10 (`hvc1.2.4.L153.B0`) and `matchMedia("(dynamic-range: high)")`, so that a screen without HDR is never sent PQ.
+- `live/MseLivePlayer.ts:318` ends the session when the codec string changes, so SDR to HDR is a new session through black, not a change in the running one. The TV itself may blank for a second or two when its input goes to HDR (assumed).
+- Art, karaoke and HUD are page elements in SDR over the video. Chrome places them by the display's SDR white, which must be set near 203 nits or they jump against the video.
+- The video needs no filter, opacity fade or canvas on it: each may take it off the direct HDR path (assumed). `ArtMedia` and `MediaDisplay` copy video through a 2D canvas to JPEG: SDR stills only.
+
+## Recommended
+1. Step 0 with the recorded clips. If the TV does not show the difference, stop here.
+2. **Way 3 for one scene (open ocean) on one Lab screen**, chosen per screen (`"hdr": true` in its `live` block), falling back to today's route whenever anything is laid over it or the page says it has no HDR.
+3. Then `rgba_to_p010`, so an HDR screen stays in PQ for all scenes and the plug-ins stay as they are; overlays can be blended over the aquarium's P010 in that last kernel.
+4. A float compositor only if another scene should itself be brighter than white. Not way 2: it costs the same rewrite and loses alpha.

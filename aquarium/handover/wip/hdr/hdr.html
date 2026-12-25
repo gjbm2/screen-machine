@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>HDR trial</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  video { position: fixed; inset: 0; width: 100vw; height: 100vh; object-fit: contain; background: #000; }
+</style>
+<video muted loop autoplay playsinline></video>
+<script>
+  // ?clip=ocean-hdr | ocean-sdr | art-hdr | art-sdr
+  const clips = ["ocean-hdr", "ocean-sdr", "art-hdr", "art-sdr"];
+  const asked = new URLSearchParams(location.search).get("clip");
+  const video = document.querySelector("video");
+  video.src = (clips.includes(asked) ? asked : clips[0]) + ".mp4";
+  video.play().catch(() => {});
+</script>
