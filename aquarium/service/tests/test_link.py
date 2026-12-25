@@ -2,7 +2,7 @@ import asyncio
 import json
 
 from aquarium.service import protocol as P
-from aquarium.service.link import Link
+from aquarium.service.link import Door, Link
 
 
 class Handler:
@@ -16,9 +16,10 @@ class Handler:
 def run(scenario):
     async def go():
         on = Handler()
-        link = Link(on)
-        await link.start("127.0.0.1", 0)
-        port = link.server.sockets[0].getsockname()[1]
+        door = Door()
+        link = Link(on, door)
+        await door.start("127.0.0.1", 0)
+        port = door.server.sockets[0].getsockname()[1]
         link.run = "ours"
 
         async def dial(role, **more):
@@ -28,7 +29,7 @@ def run(scenario):
         try:
             await asyncio.wait_for(scenario(link, on, dial), 10)
         finally:
-            await link.close()
+            await door.close()
     asyncio.run(go())
 
 
@@ -70,7 +71,7 @@ def test_a_leftover_engine_is_told_to_quit_and_never_served():
             assert await r.read() == b""
         link.run = ""                               # nothing started yet: an engine without a run id is not ours either
         r, _ = await dial("state", run="")
-        assert await r.read() == b"" and not on.log and link.stranger_at > 0
+        assert await r.read() == b"" and not on.log and link.door.stranger_at > 0
     run(scenario)
 
 
@@ -96,7 +97,7 @@ def test_video_and_a_second_connection_replacing_the_first():
 def test_rubbish_is_dropped():
     async def scenario(link, on, dial):
         for hello in (b"GET / HTTP/1.1\r\n", b"[1]\n", b'{"v":2,"role":"state","run":"ours"}\n', b'{"v":1,"role":"x","run":"ours"}\n'):
-            r, w = await asyncio.open_connection("127.0.0.1", link.server.sockets[0].getsockname()[1])
+            r, w = await asyncio.open_connection("127.0.0.1", link.door.server.sockets[0].getsockname()[1])
             w.write(hello)
             assert await r.read() == b""
         r, w = await dial("video", **{**VIDEO, "codec": "av1"})

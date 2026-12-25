@@ -1,0 +1,328 @@
+"""One Unreal: its process, its link and everything it has been told. The service (__main__.py) has one, or one for each graphics card.
+
+    The world, the day, the breeze, the scene and the viewers are the service's own (``house``): there is one of each, however many
+    engines draw it. An engine is told all of it when it comes up, and then only what changes.
+"""
+from __future__ import annotations
+
+import logging
+import time
+import uuid
+
+import asyncio
+import numpy as np
+
+import smconfig
+
+from . import config, protocol as P
+from .link import Link
+from .supervisor import LIVE, STARTING, EngineProcess, Supervisor
+
+log = logging.getLogger("aquarium")
+
+VIEW_RETRY_S = 5.0
+SETTLE_S = 0.6              # a level's first pictures are coarse blocks while the detail streams in (0.25 to 0.5 s, 24 Dec): not shown
+WORLD_S = 60.0              # nor is a scene whose animals are not there yet and whose water stands still; after so long it is, whatever is wrong
+MAP_REPLY_S = 5.0           # the engine says yes or no to "map" at once; the map itself comes later, on a new link
+LINK_LOST = "the link was lost"     # link.py's answer for a request whose link went first: here, the engine left before its yes arrived
+OUT_AFTER = 2               # failures in a row, and another engine draws this one's screens
+SLOW_S = 90.0               # nor do they wait longer than this for a start, while another engine has a picture
+
+
+class Engine:
+    def __init__(self, house, adapter: int | None = None, first: bool = True):
+        self.house, self.adapter = house, adapter
+        self.name = "" if first else f"_{adapter}"              # of its log files: the first one's are named as they always were
+        self.link = Link(self, house.door)
+        self.proc = EngineProcess(self._command, smconfig.state("logs", f"aquarium_engine{self.name}.log"), on_quit=self._quit,
+                                  on_exit=self._exited, on_change=self._swap, priority=house.opts.priority)
+        self.sup = Supervisor(self.proc, house.missing, idle_s=house.opts.idle_s, start_s=house.opts.start_s, change_s=house.opts.change_s)
+        self.leaving = False                                    # it still shows the scene before this one
+        self.swap = None                                        # the control link that was asked to open another map, until that map is up
+        self.cannot_swap = ""                                   # the run of an engine that has no such op
+        self.first: dict[int, float] = {}                       # view -> when its first frame of this level came (SETTLE_S)
+        self.sent_epoch: int | None = None                      # the roster the engine has
+        self.moving: float | None = None                        # when this engine got its level's first state: from there things move
+        self.view_size = house.opts.size                        # what the open views are drawn at
+        self.seen_from: dict[str, float] = {}                   # where the viewers stand, as each open view was last told it
+        self.in_hdr: dict[str, bool] = {}                       # and whether it was asked to draw it in HDR
+        self.day_run: str | None = None                         # the run that the day knows
+        self.sea: dict[str, float] = {}                         # the breeze's settings, as it was told them
+        self.changed: set[str] = set()                          # settings that a scene's record has changed in it
+        self.set_up = False                                     # it has the species and the sets
+        self.open: set[str] = set()                             # screens whose view it has open
+        self.hellos: dict[int, dict] = {}                       # view -> what its video link said: these pictures are coming
+        self.syncing = asyncio.Lock()
+        self.sync_after = 0.0                                   # a view was refused: not again before this
+        self.stats: dict = {}
+        self.problems: dict[str, str] = {}                      # what it refused
+        self.said: tuple | None = None
+
+    # -- its process (the supervisor's hands)
+
+    def _command(self):
+        run = uuid.uuid4().hex[:12]
+        self.link.run, self.open, self.set_up, self.sent_epoch, self.stats, self.problems = run, set(), False, None, {}, {}
+        self.leaving, self.swap = False, None
+        self.first.clear()
+        self.hellos.clear()
+        self.moving = None
+        return *config.command(self.house.opts, run, self.house.exhibit.name, self.adapter, f"aquarium{self.name}.log"), run
+
+    def _quit(self) -> None:
+        if self.link.control:
+            self.house.spawn(self.link.control.request("quit", timeout=5))
+
+    def _swap(self) -> None:
+        """The supervisor chose the quick way (rule 9): the engine that is running opens the other scene's map."""
+        self.swap = self.link.control
+        self.house.spawn(self._ask_map(self.swap, self.house.exhibit, self.link.run))
+
+    async def _ask_map(self, control, exhibit, run: str) -> None:
+        reply = await control.request("map", map=exhibit.map, timeout=MAP_REPLY_S) if control else {"ok": False, "error": "no engine"}
+        why = str(reply.get("error"))
+        if reply.get("ok") or why == LINK_LOST or self.swap is not control or exhibit is not self.house.exhibit:
+            return                              # it goes: its link drops now and comes back from the new map (_set_up). Or this is no longer the question
+        if "no such op" in why:                 # an engine built before the op: not asked again
+            self.cannot_swap = run
+        else:
+            self.problems["map"] = why
+        self.swap = None
+        self.sup.change_failed(why)
+        self.house.follow()
+
+    def _exited(self, how: str) -> None:
+        self.link.drop()
+        self.set_up = False
+        self.sup.exited(how)
+        self.house.follow()
+
+    # -- its link
+
+    def control_up(self) -> None:
+        self.house.spawn(self._set_up())
+
+    def control_down(self) -> None:
+        self.set_up = False                 # a new link starts bare: species, views and settings are all sent again
+        self.open.clear()
+        self.sync_after = 0.0
+        self.sup.link_lost()
+
+    def told(self, msg: dict) -> None:
+        """The engine reports a fault of its own; one with a view has closed that view, so it is opened again."""
+        log.warning("the engine%s says: %s", self.name, msg.get("error"))
+        self.problems["engine"] = str(msg.get("error"))
+        view = self.house.hub.by_index(msg["view"]) if "view" in msg else None
+        if view:
+            self.open.discard(view.screen)
+            self.sync_after = time.monotonic() + VIEW_RETRY_S
+
+    def state_up(self) -> None:
+        self.sent_epoch = None
+
+    def video_up(self, index: int, hello: dict) -> None:
+        log.info("video%s for view %d: %s", self.name, index, hello)
+        self.hellos[index] = hello
+        if self.house.draws(self, index):
+            self.house.hub.source_up(index, hello)
+
+    def video_down(self, index: int) -> None:
+        self.hellos.pop(index, None)
+        if self.house.draws(self, index):       # not when another engine has taken the screen over
+            self.house.hub.source_down(index)
+
+    def video(self, index: int, head: P.Header, au: bytes) -> None:
+        if self.leaving or not self.house.draws(self, index):
+            return
+        now = time.monotonic()
+        first = self.first.setdefault(index, now)
+        if now - first >= WORLD_S or self.moving is not None and now - max(first, self.moving) >= SETTLE_S:
+            self.house.hub.frame(index, head, au)
+        was = self.sup.state
+        self.sup.video()
+        if self.sup.state != was:
+            self.house.follow()
+
+    async def _ask(self, op: str, **fields) -> bool:
+        """One control request; what the engine says no to is logged and kept for the status."""
+        control = self.link.control
+        reply = await control.request(op, **fields) if control else {"ok": False, "error": "no engine"}
+        what = f"{op} {fields.get('path') or fields.get('screen') or ''}".strip()
+        if reply.get("ok"):
+            self.problems.pop(what, None)
+        else:
+            log.warning("%s: %s", what, reply.get("error"))
+            self.problems[what] = str(reply.get("error"))
+        return bool(reply.get("ok"))
+
+    def tell(self, op: str, **fields) -> None:
+        self.house.spawn(self._ask(op, **fields))
+
+    async def _set_up(self) -> None:
+        house = self.house
+        async with self.syncing:
+            control = self.link.control
+            if control is None:
+                return
+            if self.swap is not None:           # the engine was asked for another map: is this link from there?
+                at = (await control.request("stats")).get("map")
+                if self.link.control is not control or self.swap is None:
+                    return
+                if at != house.exhibit.map:
+                    if control is not self.swap:        # a new link, the wrong place: its own default map, after a load that failed
+                        self.swap = None
+                        self.problems["map"] = why = f"the engine opened {at}, not {house.exhibit.map}"
+                        self.sup.change_failed(why)
+                        house.follow()
+                    return
+                self.swap, self.leaving = None, False
+                self.first.clear()
+                self.moving = None
+                self.open.clear()               # a new level has no view open, whichever of the two links went first
+                self.problems.pop("map", None)
+            if not self.set_up:
+                own = dict(c.split("=", 1) for c in house.opts.cvar)
+                for name, value in {**self._render(), **own}.items():
+                    await self._ask("cvar", name=name, value=str(value))
+                species = await asyncio.to_thread(house.world.species) if house.world else []      # it waits for them to be placed
+                await self._ask("species", list=species, timeout=60.0)
+                await self._new_day(control)
+                self.sea = {}
+                if not house.others_up(self):           # else the sea is as the other engine has it: the same waves in both
+                    house.breeze.new_engine()
+                    house.breeze.step(time.monotonic(), house.day.night, at_once=True)
+                for name, value in self._new_sea().items():
+                    await self._ask("cvar", name=name, value=str(value))
+                sent: dict = {}
+                while late := {p: v for p, (v, _) in house.sets.items() if p not in sent or sent[p] != v}:    # they may change meanwhile
+                    for path, value in late.items():
+                        await self._ask("set", path=path, value=value, ramp_s=0.0)
+                    sent |= late
+                if self.link.control is not control:        # the link broke meanwhile: the new one has its own turn
+                    return
+                self.set_up = True
+        self.sup.engine_loaded()
+        house.follow()
+
+    async def _new_day(self, control) -> None:
+        """The day's light is in proportion to what this engine's level was built with: asked once, before anything is set. Two engines
+        have the same level open, so the second has nothing to add, and the light in the first one's picture stays as it is."""
+        house = self.house
+        if self.day_run == self.link.run:
+            return
+        built = {}
+        for path in () if house.others_up(self) else house.day.built:
+            reply = await control.request("get", path=path)
+            if not reply.get("ok") or "value" not in reply:
+                log.info("the engine does not say its own %s (%s): taking what is written here", path, reply.get("error"))
+                break
+            built[path] = reply["value"]
+        if self.link.control is not control:
+            return
+        self.day_run = self.link.run
+        if not house.others_up(self):           # it may have come up while this one answered
+            house.new_day(built)
+
+    def _new_sea(self) -> dict:
+        new = {n: v for n, v in self.house.breeze.sent.items() if self.sea.get(n) != v}
+        self.sea |= new
+        return new
+
+    def follow_breeze(self) -> None:
+        if self.set_up:                     # one that is not up yet is told all of it in _set_up
+            for name, value in self._new_sea().items():
+                self.tell("cvar", name=name, value=str(value))
+
+    def _render(self) -> dict:
+        """The machine's settings with this scene's own over them, and what an earlier scene's record had changed put back."""
+        own = self.house.exhibit.render
+        back = {k: v for k, v in config.put_back().items() if k in self.changed}
+        self.changed |= set(own)
+        return {**config.quality()[self.house.opts.quality], **back, **own}
+
+    # -- its views
+
+    async def _sync_views(self) -> None:
+        """Bring the open views to the watched screens that this engine draws."""
+        house, opts = self.house, self.house.opts
+        async with self.syncing:
+            if not self.set_up or not self.link.control:
+                return
+            mine = house.screens(self)
+            size = opts.size_shared if opts.size_shared and len(mine) > 1 else opts.size
+            for s in self.open - mine | (self.open if size != self.view_size else set()):
+                await self._ask("view_close", view=house.hub.view(s).index)
+                self.open.discard(s)
+            self.view_size = size
+            for s in self._to_open():               # a view that is open already goes on without a break, seen from its new place
+                w, h = size
+                stand, view = house.strength(), house.hub.view(s)
+                hdr, gain = house.hdr(s), house.hub.gain(view)
+                if await self._ask("view_open", view=view.index, screen=s, w=w, h=h, fps=opts.fps,
+                                   resolution=house.resolution(h), bitrate=house.bitrate(hdr),
+                                   **house.windows()[s], **({"hdr": True, "gain": gain} if hdr else {}), timeout=60.0):
+                    self.open.add(s)
+                    self.seen_from[s], self.in_hdr[s] = stand, hdr
+                    if hdr and house.hub.gain(view) != gain:         # it was turned meanwhile
+                        await self._ask("view_gain", view=view.index, gain=house.hub.gain(view))
+                else:
+                    self.sync_after = time.monotonic() + VIEW_RETRY_S
+
+    def _to_open(self) -> set[str]:
+        """Its watched screens with no view open, or one seen from where nobody stands any more, or in SDR where HDR is wanted, or the other way."""
+        stand = self.house.strength()
+        return {s for s in self.house.screens(self) if s not in self.open or self.seen_from.get(s) != stand
+                or self.in_hdr.get(s, False) != self.house.hdr(s)}
+
+    # -- the service's rounds
+
+    def out(self, others: list[Engine]) -> bool:
+        """Its screens are better drawn by another one: it keeps failing, or its start takes very long while another has a picture."""
+        return self.sup.failures >= OUT_AFTER or (self.sup.state == STARTING and self.sup.clock() - self.sup.since > SLOW_S
+                                                  and any(e.sup.state == LIVE for e in others))
+
+    def state(self, world, msg: bytes) -> None:
+        """A STATE message, 60 a second. The engine gets its roster first, and again whenever the epoch changes."""
+        if self.leaving or not self.set_up or self.link.state is None:
+            return
+        epoch = int.from_bytes(msg[P.HEADER_BYTES - 4:P.HEADER_BYTES], "little")
+        if epoch != self.sent_epoch:
+            e, rows = world.roster()
+            self.link.state.write(P.pack_roster(np.asarray(rows), epoch=e))
+            self.sent_epoch = e
+            if e != epoch:
+                return
+        self.link.send_state(msg)
+        if self.moving is None:
+            self.moving = time.monotonic()
+
+    def can_swap(self) -> bool:
+        return self.set_up and self.link.control is not None and self.link.run != self.cannot_swap
+
+    def leave(self) -> None:
+        """Another scene is chosen: this engine is told nothing more of the old one."""
+        self.leaving, self.set_up = self.proc.alive, False
+        self.swap, self.sent_epoch = None, None
+        self.problems, self.day_run, self.said = {}, None, None
+
+    def follow(self) -> None:
+        if (self.set_up and (self.open != self.house.screens(self) or self._to_open()) and not self.syncing.locked()
+                and time.monotonic() >= self.sync_after):
+            self.house.spawn(self._sync_views())
+        news = self.sup.news()
+        said = (news["state"], news["why"]) if news else None
+        if said != self.said:
+            self.said = said
+            if news:
+                self.house.hub.tell_all(news, screens=self.house.screens(self))
+
+    async def get_stats(self) -> None:
+        if self.link.control:
+            reply = await self.link.control.request("stats")
+            if reply.pop("ok", False):
+                reply.pop("id", None)
+                self.stats = reply
+
+    def status(self) -> dict:
+        return {**self.sup.status(), "adapter": self.adapter, "screens": sorted(self.house.screens(self)), "run": self.link.run or None,
+                "pid": self.proc.pid, "stats": self.stats or None, "problems": self.problems or None, "log": str(self.proc.log_file)}

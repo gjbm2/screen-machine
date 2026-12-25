@@ -1,7 +1,8 @@
 """The link to Unreal (docs/AQUARIUM.md section 3): one listener, three roles, each opened by the engine.
 
-Only the engine this service started (its ``run`` matches) is served. Any other one that speaks the protocol is a leftover
-from an earlier run: its control connection gets a ``quit``, its other connections are closed.
+The ``Door`` listens and hands each connection to the ``Link`` of the engine that calls, known by its ``run``. Only engines this
+service started are served. Any other one that speaks the protocol is a leftover from an earlier run: its control connection gets a
+``quit``, its other connections are closed.
 A role that connects again replaces its older connection.
 """
 from __future__ import annotations
@@ -64,14 +65,10 @@ class Control:
                 fut.set_result({"ok": False, "error": "the link was lost"})
 
 
-class Link:
-    def __init__(self, handler: Handler):
-        self.on, self.run = handler, ""
-        self.control: Control | None = None
-        self.state: asyncio.StreamWriter | None = None
-        self.videos: dict[int, asyncio.StreamWriter] = {}
+class Door:
+    def __init__(self):
+        self.links: list[Link] = []
         self.stranger_at = float("-inf")            # when an engine of another run last called
-        self.states_skipped = 0
         self.open: set[asyncio.StreamWriter] = set()
         self.server: asyncio.Server | None = None
 
@@ -83,6 +80,53 @@ class Link:
             self.server.close()
         for w in list(self.open):
             w.close()
+
+    async def _serve(self, r: asyncio.StreamReader, w: asyncio.StreamWriter) -> None:
+        self.open.add(w)
+        sock = w.get_extra_info("socket")
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4 << 20)
+        role = "?"
+        try:
+            hello = json.loads(await asyncio.wait_for(r.readline(), HELLO_S))
+            if not isinstance(hello, dict) or hello.get("v") != P.VERSION:
+                raise P.ProtocolError("not our hello")
+            role = str(hello.get("role"))
+            if role not in ("control", "state", "video"):
+                raise P.ProtocolError(f"unknown role {role!r}")
+            link = next((x for x in self.links if x.run and x.run == hello.get("run")), None)
+            if link is None:
+                await self._stranger(role, hello, r, w)
+            else:
+                await link.serve(role, r, w, hello)
+        except (P.ProtocolError, ValueError, KeyError, TypeError, AttributeError) as e:
+            log.warning("%s connection dropped: %s", role, e)
+        except (OSError, asyncio.IncompleteReadError, asyncio.TimeoutError):
+            pass
+        finally:
+            self.open.discard(w)
+            w.close()
+
+    async def _stranger(self, role: str, hello: dict, r: asyncio.StreamReader, w: asyncio.StreamWriter) -> None:
+        self.stranger_at = time.monotonic()
+        if role == "control":
+            log.warning("an engine from another run (%s, pid %s) called: told to quit", hello.get("run"), hello.get("pid"))
+            w.write(b'{"id":0,"op":"quit"}\n')
+            await w.drain()
+            await asyncio.wait_for(r.readline(), 2.0)
+
+
+class Link:
+    """One engine's connections."""
+
+    def __init__(self, handler: Handler, door: Door):
+        self.on, self.run, self.door = handler, "", door
+        self.control: Control | None = None
+        self.state: asyncio.StreamWriter | None = None
+        self.videos: dict[int, asyncio.StreamWriter] = {}
+        self.states_skipped = 0
+        self.open: set[asyncio.StreamWriter] = set()
+        door.links.append(self)
 
     def drop(self) -> None:
         """Forget the engine: its connections close."""
@@ -99,40 +143,12 @@ class Link:
         else:
             w.write(msg)
 
-    # -- one connection
-
-    async def _serve(self, r: asyncio.StreamReader, w: asyncio.StreamWriter) -> None:
+    async def serve(self, role: str, r: asyncio.StreamReader, w: asyncio.StreamWriter, hello: dict) -> None:
         self.open.add(w)
-        sock = w.get_extra_info("socket")
-        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4 << 20)
-        role = "?"
         try:
-            hello = json.loads(await asyncio.wait_for(r.readline(), HELLO_S))
-            if not isinstance(hello, dict) or hello.get("v") != P.VERSION:
-                raise P.ProtocolError("not our hello")
-            role = str(hello.get("role"))
-            if role not in ("control", "state", "video"):
-                raise P.ProtocolError(f"unknown role {role!r}")
-            if not self.run or hello.get("run") != self.run:
-                await self._stranger(role, hello, r, w)
-            else:
-                await getattr(self, f"_{role}")(r, w, hello)
-        except (P.ProtocolError, ValueError, KeyError, TypeError, AttributeError) as e:
-            log.warning("%s connection dropped: %s", role, e)
-        except (OSError, asyncio.IncompleteReadError, asyncio.TimeoutError):
-            pass
+            await getattr(self, f"_{role}")(r, w, hello)
         finally:
             self.open.discard(w)
-            w.close()
-
-    async def _stranger(self, role: str, hello: dict, r: asyncio.StreamReader, w: asyncio.StreamWriter) -> None:
-        self.stranger_at = time.monotonic()
-        if role == "control":
-            log.warning("an engine from another run (%s, pid %s) called: told to quit", hello.get("run"), hello.get("pid"))
-            w.write(b'{"id":0,"op":"quit"}\n')
-            await w.drain()
-            await asyncio.wait_for(r.readline(), 2.0)
 
     async def _control(self, r: asyncio.StreamReader, w: asyncio.StreamWriter, hello: dict) -> None:
         run, control = self.run, Control(w)

@@ -149,8 +149,9 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
                     "and started instead if no picture has come after this long; 0: always stop and start")
     ap.add_argument("--eye-strength", type=float, default=0.5, help="0: each screen straight on; 1: the true shared eye")
     ap.add_argument("--cvar", action="append", default=[], metavar="NAME=VALUE", help="engine console variable, at start-up")
-    ap.add_argument("--adapter", type=int, default=None, help="which graphics card draws (its number in Unreal's log, \"Found D3D12 adapter\"); "
-                    "default: Unreal's own choice")
+    ap.add_argument("--adapter", type=int, action="append", default=[], help="which graphics card draws (its number in Unreal's log, \"Found D3D12 "
+                    "adapter\"); default: Unreal's own choice. Given again for each further card: one engine on each, all in the same world, and a "
+                    "screen is drawn on its own card (live.gpu in publish-destinations.json, the same number), or on the first one named here")
     ap.add_argument("--seed", type=int, default=1, help="the world's")
     ap.add_argument("--log-level", default="INFO")
     a = ap.parse_args(argv)
@@ -161,7 +162,14 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
     for c in a.cvar:
         if not re.fullmatch(r"[A-Za-z0-9_.]+=[A-Za-z0-9_.+-]+", c):
             ap.error(f"--cvar {c!r} is not NAME=VALUE")
+    if len(set(a.adapter)) < len(a.adapter):
+        ap.error("--adapter names a card twice: one engine on each")
     return a
+
+
+def cards() -> dict[str, int]:
+    """The graphics card of each live screen that says one."""
+    return {d["id"]: d["live"]["gpu"] for d in smconfig.destinations() if isinstance(d.get("live"), dict) and isinstance(d["live"].get("gpu"), int)}
 
 
 def _own_address() -> str:
@@ -239,8 +247,8 @@ def missing(opts: argparse.Namespace, exhibit: str = DEFAULT) -> str | None:
     return None
 
 
-def command(opts: argparse.Namespace, run: str, exhibit: str = DEFAULT) -> tuple[list[str], Path]:
-    """(argv, working directory) that start the engine."""
+def command(opts: argparse.Namespace, run: str, exhibit: str = DEFAULT, adapter: int | None = None, log_name: str = "aquarium.log") -> tuple[list[str], Path]:
+    """(argv, working directory) that start an engine, on one graphics card."""
     link = f"{opts.link_host}:{opts.link_port}"
     if opts.engine == "fake":
         return [sys.executable, "-m", "aquarium.tools.fake_engine", "run", "--link", link, "--run", run,
@@ -249,12 +257,12 @@ def command(opts: argparse.Namespace, run: str, exhibit: str = DEFAULT) -> tuple
     logs = proj.parents[1] / "logs"
     logs.mkdir(exist_ok=True)
     args = [str(exe), _win(proj / "Aquarium.uproject"), EXHIBITS[exhibit].map, "-game", "-RenderOffscreen", "-unattended",
-            "-nosplash", "-nosound", "-NoVerifyGC", "-NoLiveCoding", "-NoP4", f"-AbsLog={_win(logs / 'aquarium.log')}",
+            "-nosplash", "-nosound", "-NoVerifyGC", "-NoLiveCoding", "-NoP4", f"-AbsLog={_win(logs / log_name)}",
             "-AssetGatherAll=false",  # else every start reads the heads of 10,000 packages first: 2 s, or 20 to 35 when they are not in memory
             f"-SMLink={link}", f"-SMRun={run}",
             "-ExecCmds=DisableAllScreenMessages"]             # its red warnings (memory, shaders) would be on the TV
-    if opts.adapter is not None:
-        args.append(f"-graphicsadapter={opts.adapter}")
+    if adapter is not None:
+        args.append(f"-graphicsadapter={adapter}")
     if opts.cvar:
         args.append("-dpcvars=" + ",".join(opts.cvar))
     return args, proj             # a Windows folder: interop refuses a UNC working directory

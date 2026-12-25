@@ -135,6 +135,10 @@ class Supervisor:
             self._stopping(self.why)
             self.tick()
 
+    def forgive(self) -> None:
+        """What went wrong is long ago: the next start does not wait for it."""
+        self.failures, self.retry_at = 0, 0.0
+
     def close(self) -> None:
         """The service is ending."""
         self.closing = True

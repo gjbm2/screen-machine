@@ -167,10 +167,10 @@ class Hub:
     def want_key(self, view: View) -> None:
         self._ask(view)
 
-    def tell_all(self, msg: dict, others: bool = False) -> None:
+    def tell_all(self, msg: dict, others: bool = False, screens: set[str] | None = None) -> None:
         """The engine is not live (any more): everyone hears why, and waits for a key frame. ``others``: the viewers of
-        another scene than the one shown, instead."""
-        for view in self.views.values():
+        another scene than the one shown, instead. ``screens``: only of these."""
+        for view in [v for v in self.views.values() if screens is None or v.screen in screens]:
             for v in [v for v in view.viewers if (v.exhibit != self.exhibit) == others]:
                 v.interrupt()
                 v.live = None

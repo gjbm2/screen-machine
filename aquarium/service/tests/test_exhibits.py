@@ -38,9 +38,9 @@ def test_a_scene_may_be_seen_from_in_front_of_each_screen(monkeypatch):
     monkeypatch.setattr(M.views, "windows", lambda **k: asked.append(k["strength"]) or {})
     svc = M.Service(config.parse(["--port", "1", "--link-port", "1", "--engine", "fake", "--eye-strength", "0.7"]))
     svc.exhibit = config.Exhibit("pond", "/Game/Aquarium/Pond", eye_strength=0.0)
-    svc._windows()
+    svc.windows()
     svc.exhibit = config._REEF
-    svc._windows()
+    svc.windows()
     assert asked[-2:] == [0.0, 0.7]
     monkeypatch.undo()
     monkeypatch.setitem(config.EXHIBITS, "pond", config.Exhibit("pond", "/Game/Aquarium/Pond", scale=1.0, eye_back=1.5, eye_drop=0.065, eye_strength=0.0))
@@ -56,9 +56,9 @@ def test_a_scene_may_be_drawn_finer_than_the_others(tmp_path):
     found, left_out = config.load_exhibits(tmp_path)
     assert list(left_out) == ["odd.yaml"] and found["fine"].render == {"r.VolumetricFog": 0}
     svc = M.Service(config.parse(["--port", "1", "--link-port", "1", "--engine", "fake"]))
-    assert svc._resolution(1440) == svc.opts.resolution == 0.5
+    assert svc.resolution(1440) == svc.opts.resolution == 0.5
     svc.exhibit = found["fine"]
-    assert [round(svc._resolution(h), 3) for h in (720, 1440, 2160)] == [1.0, 1.0, 0.667]
+    assert [round(svc.resolution(h), 3) for h in (720, 1440, 2160)] == [1.0, 1.0, 0.667]
 
 
 def test_a_scene_may_be_looked_at_from_several_sides(tmp_path, monkeypatch):
@@ -74,7 +74,7 @@ def test_a_scene_may_be_looked_at_from_several_sides(tmp_path, monkeypatch):
     monkeypatch.setattr(M.views, "windows", lambda **k: asked.append(k["around"]) or {})
     for name in ("ring", "reef"):
         svc.exhibit = found[name]
-        svc._windows()
+        svc.windows()
     assert asked == [found["ring"].around, None]
     monkeypatch.undo()
     monkeypatch.setitem(config.EXHIBITS, "ring", found["ring"])                  # a world's or a film's own windows are the service's
@@ -89,9 +89,9 @@ def test_what_a_scene_changes_is_put_back_for_the_next():
     seen = []
     for name in ("reef", "big-tank", "jellies", "reef", "jellies"):
         svc.exhibit = config.EXHIBITS[name]
-        seen.append(svc._render())
+        seen.append(svc.engines[0]._render())
         if name != "jellies":
-            assert svc._resolution(1440) == svc.opts.resolution
+            assert svc.resolution(1440) == svc.opts.resolution
     assert seen[0] == seen[1] == usual and list(seen[0]) == list(usual)            # a scene that says nothing: just what it was
     assert own and all(seen[2][k] == seen[4][k] == v for k, v in own.items())
     assert seen[3] == {**usual, **{k: v for k, v in config.put_back().items() if k in own}}     # only what the scene before had changed

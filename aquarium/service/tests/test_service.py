@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 
 from aquarium.service import __main__ as M
-from aquarium.service import config, supervisor as S, views
+from aquarium.service import config, engine as E, supervisor as S, views
 from aquarium.service import protocol as P
 from aquarium.service.__main__ import Service
 from aquarium.service.hub import Viewer
@@ -43,9 +43,9 @@ def test_a_setting_changed_while_the_engine_is_set_up_still_reaches_it():
     async def go():
         svc = service()
         svc.sets = {"exposure.bias": (1.0, 0.0)}
-        svc.link.control = e = Engine(lambda: svc.sets.update({"exposure.bias": (2.0, 0.0), "fog.g": (0.5, 0.0)}))
-        await svc._set_up()
-        assert svc.set_up and ("set", "exposure.bias", 2.0) in e.asked and ("set", "fog.g", 0.5) in e.asked
+        svc.engines[0].link.control = e = Engine(lambda: svc.sets.update({"exposure.bias": (2.0, 0.0), "fog.g": (0.5, 0.0)}))
+        await svc.engines[0]._set_up()
+        assert svc.engines[0].set_up and ("set", "exposure.bias", 2.0) in e.asked and ("set", "fog.g", 0.5) in e.asked
     asyncio.run(go())
 
 
@@ -53,15 +53,15 @@ def test_a_new_link_is_told_everything_again():
     async def go():
         svc = service()
         svc.sets = {"fog.g": (0.5, 0.0)}
-        svc.link.control = Engine()
-        await svc._set_up()
-        svc.open = {"vj"}
-        svc.link.control = None
-        svc.control_down()
-        assert not svc.set_up and not svc.open
-        svc.link.control = e = Engine()
-        await svc._set_up()
-        assert svc.set_up and [a[:2] for a in e.asked if a[0] != "cvar"] == [("species", None), ("set", "fog.g"), ("set", "sun.dir")]
+        svc.engines[0].link.control = Engine()
+        await svc.engines[0]._set_up()
+        svc.engines[0].open = {"vj"}
+        svc.engines[0].link.control = None
+        svc.engines[0].control_down()
+        assert not svc.engines[0].set_up and not svc.engines[0].open
+        svc.engines[0].link.control = e = Engine()
+        await svc.engines[0]._set_up()
+        assert svc.engines[0].set_up and [a[:2] for a in e.asked if a[0] != "cvar"] == [("species", None), ("set", "fog.g"), ("set", "sun.dir")]
         assert ("cvar", None, "2") in e.asked
     asyncio.run(go())
 
@@ -71,10 +71,10 @@ def test_a_link_that_breaks_during_set_up_leaves_it_to_the_next():
         svc = service()
 
         def swap():
-            svc.link.control = Engine()
-        svc.link.control = Engine(swap)
-        await svc._set_up()
-        assert not svc.set_up
+            svc.engines[0].link.control = Engine()
+        svc.engines[0].link.control = Engine(swap)
+        await svc.engines[0]._set_up()
+        assert not svc.engines[0].set_up
     asyncio.run(go())
 
 
@@ -91,8 +91,8 @@ def test_the_day_reaches_the_engine_in_proportion_to_its_level(monkeypatch):
                 svc._follow_day()
                 await asyncio.sleep(0)
             await asyncio.gather(*svc.tasks)
-        svc.link.run, svc.link.control = "one", (e := Engine(built=level))
-        await svc._set_up()
+        svc.engines[0].link.run, svc.engines[0].link.control = "one", (e := Engine(built=level))
+        await svc.engines[0]._set_up()
         await seconds(5)
         assert [a[1] for a in e.asked if a[0] == "set"] == ["sun.dir"]        # noon: the rest of the picture is left alone
         svc._viewer_says(None, me, '{"op": "params", "daylight": 0.0}')
@@ -102,14 +102,14 @@ def test_the_day_reaches_the_engine_in_proportion_to_its_level(monkeypatch):
         assert len([a for a in e.asked if a[0] == "set"]) <= 9 * 4 and svc.status()["day"]["night"] == 1
 
         svc.sets["fog.g"] = (0.5, 0.0)
-        svc.control_down()                                      # the same engine calls again: its level is no longer as built
-        svc.link.control = e = Engine(built={p: 0 for p in level})
-        await svc._set_up()
+        svc.engines[0].control_down()                                      # the same engine calls again: its level is no longer as built
+        svc.engines[0].link.control = e = Engine(built={p: 0 for p in level})
+        await svc.engines[0]._set_up()
         assert ("set", "sky.intensity", told["sky.intensity"]) in e.asked and svc.day.built == level
 
-        svc.control_down()                                      # another engine, its sky twice as bright, still at night
-        svc.link.run, svc.link.control = "two", (e := Engine(built={**level, "sky.intensity": 4.0}))
-        await svc._set_up()
+        svc.engines[0].control_down()                                      # another engine, its sky twice as bright, still at night
+        svc.engines[0].link.run, svc.engines[0].link.control = "two", (e := Engine(built={**level, "sky.intensity": 4.0}))
+        await svc.engines[0]._set_up()
         assert ("set", "sky.intensity", 2 * told["sky.intensity"]) in e.asked and ("set", "fog.g", 0.5) in e.asked
         svc._viewer_says(None, me, '{"op": "params", "daylight": "auto"}')
         assert svc.day.follows == "auto"
@@ -121,10 +121,10 @@ def test_the_day_reaches_the_engine_in_proportion_to_its_level(monkeypatch):
 def test_the_breeze_reaches_the_sea_and_the_water_below():
     async def go():
         svc = service()
-        svc.link.control = e = Engine()
+        svc.engines[0].link.control = e = Engine()
         svc.world = SimpleNamespace(species=lambda: [], swell=1.0, night=svc.day.night, set_swell=lambda v: setattr(svc.world, "swell", v))
         svc.follow = lambda: None                               # nobody watches: it would end this world
-        await svc._set_up()
+        await svc.engines[0]._set_up()
         svc._viewer_says(None, Viewer("reef"), '{"op": "params", "breeze": 1.0}')
         svc.breeze.step(0.0, at_once=True)                      # as if a minute had gone
         svc.breeze.sent = {}
@@ -138,18 +138,18 @@ def test_the_breeze_reaches_the_sea_and_the_water_below():
 def test_where_the_viewer_stands_moves_the_open_views_and_nothing_else():
     async def go():
         svc = service()
-        screen = next(iter(svc._windows()))
-        svc.link.control = Engine()
+        screen = next(iter(svc.windows()))
+        svc.engines[0].link.control = Engine()
         svc.world = SimpleNamespace(species=lambda: [], swell=1.0, night=svc.day.night, set_swell=lambda v: None, status=lambda: {})
         svc._world_wanted = lambda want: None
-        await svc._set_up()
+        await svc.engines[0]._set_up()
         svc.hub.join(screen, svc.exhibit.name, 1.0)
         told = []
 
         async def ask(op, **f):
             told.append((op, f.get("eye"), f.get("ll")))
             return True
-        svc._ask = ask
+        svc.engines[0]._ask = ask
 
         async def after(msg):
             told.clear()
@@ -171,18 +171,18 @@ def test_where_the_viewer_stands_moves_the_open_views_and_nothing_else():
 def test_a_view_is_opened_in_hdr_only_when_its_viewer_says_so_and_goes_back():
     async def go():
         svc = service()
-        screen = next(iter(svc._windows()))
-        svc.link.control = Engine()
+        screen = next(iter(svc.windows()))
+        svc.engines[0].link.control = Engine()
         svc.world = SimpleNamespace(species=lambda: [], swell=1.0, night=svc.day.night, set_swell=lambda v: None, status=lambda: {})
         svc._world_wanted = lambda want: None
-        await svc._set_up()
+        await svc.engines[0]._set_up()
         view, viewer = svc.hub.join(screen, svc.exhibit.name, 1.0, real=True)
         told = []
 
         async def ask(op, **f):
             told.append((op, f))
             return True
-        svc._ask = ask
+        svc.engines[0]._ask = ask
 
         async def says(**msg):
             told.clear()
@@ -201,7 +201,7 @@ def test_a_view_is_opened_in_hdr_only_when_its_viewer_says_so_and_goes_back():
         assert await says(op="hdr", on="yes") == [("view_open", sdr)]           # only a plain true is a yes
         assert await says() == []
         assert [f["bitrate"] for _, f in await says(op="hdr", on=True)] == [80_000_000]
-        _, other = svc.hub.join(list(svc._windows())[1], svc.exhibit.name, 2.0, real=True)
+        _, other = svc.hub.join(list(svc.windows())[1], svc.exhibit.name, 2.0, real=True)
         other.hdr = True
         assert {f["bitrate"] for _, f in await says()} == {40_000_000}          # two share it
         svc.exhibit = dataclasses.replace(svc.exhibit, hdr=False)               # a scene with no light past white stays as it was
@@ -213,13 +213,13 @@ def test_a_slider_being_dragged_sends_few_views_and_the_last_value_wins():
     """Two seconds of 60 values a second, the service's own loop turning, an engine that takes 50 ms to show a new window."""
     async def go():
         svc = service()
-        screen = next(iter(svc._windows()))
-        svc.link.control = Engine()
+        screen = next(iter(svc.windows()))
+        svc.engines[0].link.control = Engine()
         svc.world = SimpleNamespace(species=lambda: [], swell=1.0, night=svc.day.night, set_swell=lambda v: None, set_night=lambda v: None)
         svc._world_wanted = lambda want: None
-        await svc._set_up()
+        await svc.engines[0]._set_up()
         svc.hub.join(screen, svc.exhibit.name, 1.0)
-        svc.sup.tick = lambda: None
+        svc.engines[0].sup.tick = lambda: None
         told, me, stop = [], Viewer(svc.exhibit.name), asyncio.Event()
 
         async def ask(op, **f):
@@ -227,7 +227,7 @@ def test_a_slider_being_dragged_sends_few_views_and_the_last_value_wins():
                 told.append((op, f.get("eye")))
                 await asyncio.sleep(0.05)
             return True
-        svc._ask = ask
+        svc.engines[0]._ask = ask
         loop, began = asyncio.create_task(svc.run(stop)), time.monotonic()
         for k in range(121):
             svc._viewer_says(None, me, json.dumps({"op": "params", "viewpoint": k / 120 * 0.9}))
@@ -288,9 +288,9 @@ class Rig:
             "jellies", "/Game/Aquarium/Jellies", "the jellyfish", world="a:World", cast="a:Cast", events=("bloom",), eye_back=2.0, eye_drop=0.2))
         World.made = []
         self.svc = svc = service()
-        svc.link.stranger_at = -1e9
+        svc.door.stranger_at = -1e9
         self.maps, self.calls = [], []
-        svc.sup.clock = svc.hub.clock = lambda: self.now
+        svc.engines[0].sup.clock = svc.hub.clock = lambda: self.now
         rig = self
 
         class Proc:
@@ -298,26 +298,26 @@ class Rig:
             def spawn(p):
                 assert not p.alive, "a second engine"
                 p.alive = True
-                svc._command()
+                svc.engines[0]._command()
                 rig.maps.append(svc.exhibit.name)
             def change(p):
                 rig.calls.append("change")
-                svc._swap()
+                svc.engines[0]._swap()
             def quit(p): rig.calls.append("quit")
             def terminate(p): rig.calls.append("terminate")
             def kill(p): rig.calls.append("kill")
-        svc.proc = svc.sup.proc = Proc()
+        svc.engines[0].proc = svc.engines[0].sup.proc = Proc()
 
     def join(self, screen, exhibit="reef", asked=0.0):
         view, v = self.svc.hub.join(screen, exhibit, asked)
         self.svc._choose()
-        self.svc.sup.set_viewers(self.svc.hub.viewers)
+        self.svc.engines[0].sup.set_viewers(self.svc.hub.viewers)
         self.svc.follow()
         return view, v
 
     def leave(self, who):
         self.svc.hub.leave(*who)
-        self.svc.sup.set_viewers(self.svc.hub.viewers)
+        self.svc.engines[0].sup.set_viewers(self.svc.hub.viewers)
         self.svc.follow()
 
     async def wait(self, s, video=False):
@@ -325,35 +325,35 @@ class Rig:
             self.now += 0.25
             self.svc._choose()
             if video:
-                self.svc.sup.video()
-            self.svc.sup.tick()
+                self.svc.engines[0].sup.video()
+            self.svc.engines[0].sup.tick()
             self.svc._follow_day()
             self.svc.follow()
             await asyncio.sleep(0)
 
     def exit(self):
-        self.svc.proc.alive = False
-        self.svc._exited("exit 0")
+        self.svc.engines[0].proc.alive = False
+        self.svc.engines[0]._exited("exit 0")
 
     def live(self):
-        self.svc.sup.engine_loaded()
-        self.svc.sup.video()
-        assert self.svc.sup.state == S.LIVE
+        self.svc.engines[0].sup.engine_loaded()
+        self.svc.engines[0].sup.video()
+        assert self.svc.engines[0].sup.state == S.LIVE
 
     async def link(self, engine):
         """The engine's links are up (again): it is told everything, opens the views, and its picture comes."""
         svc = self.svc
-        svc.link.control = engine
-        svc.state_up()
-        await svc._set_up()
+        svc.engines[0].link.control = engine
+        svc.engines[0].state_up()
+        await svc.engines[0]._set_up()
         await asyncio.gather(*svc.tasks)
-        if svc.set_up:
-            svc.sup.video()
+        if svc.engines[0].set_up:
+            svc.engines[0].sup.video()
         return engine
 
     def unlink(self):
-        self.svc.link.control = None
-        self.svc.control_down()
+        self.svc.engines[0].link.control = None
+        self.svc.engines[0].control_down()
 
 
 def says(viewer):
@@ -384,16 +384,16 @@ def test_another_scene_is_asked_for_in_every_state(monkeypatch, at):
                     r.exit()
                     await r.wait(31)
                 r.exit()
-                assert svc.sup.retry_at - r.now > 20
-        assert svc.sup.state == at
+                assert svc.engines[0].sup.retry_at - r.now > 20
+        assert svc.engines[0].sup.state == at
         r.maps.clear()
         r.join("b", "jellies", 5.0)
         await r.wait(2.5, video=at == S.LIVE)
         assert svc.exhibit.name == "jellies"
-        if svc.proc.alive and svc.sup.state == S.STOPPING:
-            assert r.maps == [] and svc.leaving
+        if svc.engines[0].proc.alive and svc.engines[0].sup.state == S.STOPPING:
+            assert r.maps == [] and svc.engines[0].leaving
             r.exit()
-        assert svc.sup.state == S.STARTING and r.maps == ["jellies"] and not svc.leaving
+        assert svc.engines[0].sup.state == S.STARTING and r.maps == ["jellies"] and not svc.engines[0].leaving
         r.live()
         assert World.made[-1].scene == {"world": "a:World", "cast": "a:Cast", "events": ("bloom",)}
         await asyncio.gather(*svc.tasks)
@@ -407,12 +407,12 @@ def test_back_again_before_the_first_engine_has_ended(monkeypatch):
         r.live()
         b = r.join("b", "jellies", 5.0)
         await r.wait(2, video=True)
-        assert r.svc.sup.state == S.STOPPING
+        assert r.svc.engines[0].sup.state == S.STOPPING
         r.leave(b)
         await r.wait(2)
         assert r.svc.exhibit.name == "reef" and r.maps == ["reef"]
         r.exit()
-        assert r.maps == ["reef", "reef"] and r.svc.sup.state == S.STARTING
+        assert r.maps == ["reef", "reef"] and r.svc.engines[0].sup.state == S.STARTING
     run(monkeypatch, go)
 
 
@@ -430,12 +430,12 @@ def test_the_last_one_asked_for_shows_and_the_other_comes_back_when_it_leaves(mo
         r.live()
         again = r.join("tv", "reef", 1.0)                       # it only reconnects: nothing changes
         await r.wait(5, video=True)
-        assert r.svc.exhibit.name == "jellies" and r.svc.sup.state == S.LIVE
+        assert r.svc.exhibit.name == "jellies" and r.svc.engines[0].sup.state == S.LIVE
         r.leave(lab)
         await r.wait(2)
         assert r.svc.exhibit.name == "reef"
         r.exit()
-        assert r.maps == ["reef", "jellies", "reef"] and r.svc.sup.state == S.STARTING
+        assert r.maps == ["reef", "jellies", "reef"] and r.svc.engines[0].sup.state == S.STARTING
         r.leave(tv), r.leave(again)
         await r.wait(5)
         assert r.svc.exhibit.name == "reef"                     # nobody there: the one that is loaded stays
@@ -467,11 +467,11 @@ def test_nobody_gets_the_other_scenes_picture_or_light(monkeypatch):
         _, jelly = r.join("a", "jellies", 2.0)
         svc._viewer_says(view, jelly, '{"op": "params", "daylight": 0.9}')
         assert svc.day.follows == 0.2
-        frame = lambda n: svc.video(view.index, P.Header(P.VIDEO, P.KEY, 2, n, 0.0, view.index, 1), b"au")
-        svc.moving = r.now
+        frame = lambda n: svc.engines[0].video(view.index, P.Header(P.VIDEO, P.KEY, 2, n, 0.0, view.index, 1), b"au")
+        svc.engines[0].moving = r.now
         frame(0)
         assert reef.frames == 0                                 # the first of a level are coarse: kept back
-        r.now += M.SETTLE_S
+        r.now += E.SETTLE_S
         frame(1)
         assert reef.frames == 1 and jelly.frames == 0
         await r.wait(2, video=True)
@@ -497,9 +497,9 @@ def test_the_world_lives_through_a_crash_and_its_old_messages_do_not_pass_a_chan
         await r.wait(2)
         r.exit()
         sent = []
-        r.svc.set_up, r.svc.link.state = True, object()
-        r.svc.link.send_state = sent.append
-        r.svc.sent_epoch = 1
+        r.svc.engines[0].set_up, r.svc.engines[0].link.state = True, object()
+        r.svc.engines[0].link.send_state = sent.append
+        r.svc.engines[0].sent_epoch = 1
         message = bytes(P.HEADER_BYTES - 4) + (1).to_bytes(4, "little")
         r.svc._state(first, message)
         assert not sent
@@ -547,7 +547,7 @@ async def reef_then_jellies(r, says=None):
     svc = r.svc
     tv = r.join(TV, "reef", 1.0)
     old = await r.link(Unreal(REEF, says, built=dict(svc.day.spec["built"])))
-    assert svc.sup.state == S.LIVE and svc.open == {TV} and old.gets
+    assert svc.engines[0].sup.state == S.LIVE and svc.engines[0].open == {TV} and old.gets
     lab = r.join(LAB, "jellies", 5.0)
     await r.wait(2, video=True)
     await asyncio.gather(*svc.tasks)
@@ -563,19 +563,19 @@ def test_no_picture_is_shown_before_its_animals_are_there(monkeypatch, comes):
         view, tv = r.join("a", "reef", 1.0)
         svc.hub.source_up(view.index, {"w": 4, "h": 2, "fps": 60})
         r.live()
-        frame = lambda n: svc.video(view.index, P.Header(P.VIDEO, P.KEY, 2, n, 0.0, view.index, 1), b"au")
-        svc.set_up = True
-        for n in range(int(M.WORLD_S) - 1):
+        frame = lambda n: svc.engines[0].video(view.index, P.Header(P.VIDEO, P.KEY, 2, n, 0.0, view.index, 1), b"au")
+        svc.engines[0].set_up = True
+        for n in range(int(E.WORLD_S) - 1):
             frame(n)
             r.now += 1.0
-        assert tv.frames == 0 and svc.sup.state == S.LIVE       # the engine is well: it is not started again for it
+        assert tv.frames == 0 and svc.engines[0].sup.state == S.LIVE       # the engine is well: it is not started again for it
         if comes:
-            svc.link.state, svc.link.send_state = SimpleNamespace(write=lambda m: None), lambda m: None
+            svc.engines[0].link.state, svc.engines[0].link.send_state = SimpleNamespace(write=lambda m: None), lambda m: None
             svc.world.roster = lambda: (1, np.zeros(0, P.ROST))
             svc._state(svc.world, bytes(P.HEADER_BYTES - 4) + (1).to_bytes(4, "little"))
             frame(98)
             assert tv.frames == 0
-            r.now += M.SETTLE_S + 0.01
+            r.now += E.SETTLE_S + 0.01
         else:
             r.now += 1.0                                        # they never come: better the reef without them than nothing
         frame(99)
@@ -588,25 +588,25 @@ def test_the_running_engine_opens_the_other_scene(monkeypatch):
         svc = r.svc
         svc.set_path("exposure.bias", 1.0, 0.0)
         tv, lab, old = await reef_then_jellies(r)
-        first_run, first_world = svc.link.run, World.made[0]
-        assert svc.sup.state == S.CHANGING and r.maps == ["reef"] and r.calls == ["change"]
+        first_run, first_world = svc.engines[0].link.run, World.made[0]
+        assert svc.engines[0].sup.state == S.CHANGING and r.maps == ["reef"] and r.calls == ["change"]
         assert says(lab[1])[-1] == {"state": "starting", "why": "changing the scene", "eta_s": 5}
         assert says(tv[1])[-1] == {"state": "off", "why": "another screen is showing the jellyfish"}
         assert first_world.stopped and svc.world is World.made[-1] and svc.world.scene["world"] == "a:World"   # the world is swapped at once
-        assert svc.leaving and not svc.set_up and svc.sets == {}
+        assert svc.engines[0].leaving and not svc.engines[0].set_up and svc.sets == {}
         n = len(old.asked)                          # the old scene is told nothing more, and none of its picture passes
         svc.set_path("fog.g", 0.5, 0.0)
         view = svc.hub.view(LAB)
         svc.hub.source_up(view.index, {"w": 4, "h": 2, "fps": 60})
-        svc.video(view.index, P.Header(P.VIDEO, P.KEY, 2, 0, 0.0, view.index, 1), b"au")
+        svc.engines[0].video(view.index, P.Header(P.VIDEO, P.KEY, 2, 0, 0.0, view.index, 1), b"au")
         sent = []
-        svc.link.state, svc.link.send_state = SimpleNamespace(write=sent.append), sent.append
+        svc.engines[0].link.state, svc.engines[0].link.send_state = SimpleNamespace(write=sent.append), sent.append
         assert [w.epoch for w in World.made] == [1, 2]      # each world's roster has a number the engine has not seen
         svc.world.roster = lambda: (2, np.zeros(0, P.ROST))
         message = bytes(P.HEADER_BYTES - 4) + (2).to_bytes(4, "little")
         svc._state(svc.world, message)
         await r.wait(1)
-        assert len(old.asked) == n and lab[1].frames == 0 and not sent and svc.sup.state == S.CHANGING
+        assert len(old.asked) == n and lab[1].frames == 0 and not sent and svc.engines[0].sup.state == S.CHANGING
         view.asked_at = -1e9                        # someone else comes to watch meanwhile: no key frame is asked of the old level
         r.leave(r.join(LAB, "jellies", 6.0))
         await asyncio.gather(*svc.tasks)
@@ -614,28 +614,28 @@ def test_the_running_engine_opens_the_other_scene(monkeypatch):
 
         r.unlink()                                  # the engine lets go of the old level...
         await r.wait(12)
-        assert svc.sup.state == S.CHANGING and r.calls == ["change"]
+        assert svc.engines[0].sup.state == S.CHANGING and r.calls == ["change"]
         new = await r.link(Unreal(JELLIES))         # ...and calls again from the new one
-        assert svc.set_up and not svc.leaving and svc.swap is None and svc.link.run == first_run and r.maps == ["reef"]
+        assert svc.engines[0].set_up and not svc.engines[0].leaving and svc.engines[0].swap is None and svc.engines[0].link.run == first_run and r.maps == ["reef"]
         assert "species" in new.ops() and "cvar" in new.ops() and ("set", "fog.g", 0.5) in new.asked
         assert "exposure.bias" not in [a[1] for a in new.asked]         # the reef's own settings stay with the reef
-        assert new.ops().count("view_open") == 1 and svc.open == {LAB}  # only the screen that shows the scene
-        assert svc.sup.state == S.LIVE and svc.sup.changes == 1 and svc.sup.starts == 1
+        assert new.ops().count("view_open") == 1 and svc.engines[0].open == {LAB}  # only the screen that shows the scene
+        assert svc.engines[0].sup.state == S.LIVE and svc.engines[0].sup.changes == 1 and svc.engines[0].sup.starts == 1
         svc._state(svc.world, message)              # the new level gets its animals named before they move
         assert len(sent) == 2 and P.unpack_header(sent[0][:P.HEADER_BYTES])[::6] == (P.ROSTER, 2) and sent[1] == message
         for n in range(2):                          # the first pictures of a level are coarse: not shown
             assert lab[1].frames == 0
-            svc.video(view.index, P.Header(P.VIDEO, P.KEY, 2, n, 0.0, view.index, 1), b"au")
-            r.now += M.SETTLE_S
+            svc.engines[0].video(view.index, P.Header(P.VIDEO, P.KEY, 2, n, 0.0, view.index, 1), b"au")
+            r.now += E.SETTLE_S
         assert lab[1].frames == 1 and says(lab[1])[-1]["state"] == "live"
 
         r.leave(lab)                                # and back the same way: the light the reef's level was built with is asked again
         await r.wait(2)
         await asyncio.gather(*svc.tasks)
-        assert svc.exhibit.name == "reef" and svc.sup.state == S.CHANGING and new.asked[-1] == ("map", REEF, None)
+        assert svc.exhibit.name == "reef" and svc.engines[0].sup.state == S.CHANGING and new.asked[-1] == ("map", REEF, None)
         r.unlink()
         back = await r.link(Unreal(REEF, built=dict(svc.day.spec["built"])))
-        assert back.gets and svc.sup.state == S.LIVE and svc.open == {TV} and r.maps == ["reef"] and r.calls == ["change", "change"]
+        assert back.gets and svc.engines[0].sup.state == S.LIVE and svc.engines[0].open == {TV} and r.maps == ["reef"] and r.calls == ["change", "change"]
         assert svc.status()["engine"]["quick_changes"] == 2
     run(monkeypatch, go)
 
@@ -727,16 +727,16 @@ def test_an_engine_without_the_op_is_stopped_and_started_as_before(monkeypatch):
     async def go(r):
         svc = r.svc
         tv, lab, old = await reef_then_jellies(r, {"ok": False, "error": "no such op 'map'"})
-        assert svc.sup.state == S.STOPPING and r.calls == ["change", "quit"] and svc.leaving and svc.swap is None
-        assert svc.cannot_swap == svc.link.run and not svc.sup.quick_off
+        assert svc.engines[0].sup.state == S.STOPPING and r.calls == ["change", "quit"] and svc.engines[0].leaving and svc.engines[0].swap is None
+        assert svc.engines[0].cannot_swap == svc.engines[0].link.run and not svc.engines[0].sup.quick_off
         r.exit()
-        assert svc.sup.state == S.STARTING and r.maps == ["reef", "jellies"] and not svc.leaving and svc.sup.failures == 0
+        assert svc.engines[0].sup.state == S.STARTING and r.maps == ["reef", "jellies"] and not svc.engines[0].leaving and svc.engines[0].sup.failures == 0
         new = await r.link(Unreal(JELLIES, {"ok": False, "error": "no such op 'map'"}))
-        assert svc.sup.state == S.LIVE and "species" in new.ops()
+        assert svc.engines[0].sup.state == S.LIVE and "species" in new.ops()
         r.leave(lab)                                # a new engine is asked once more, since it may be a newer build
         await r.wait(2)
         await asyncio.gather(*svc.tasks)
-        assert new.asked[-1] == ("map", REEF, None) and svc.sup.state == S.STOPPING
+        assert new.asked[-1] == ("map", REEF, None) and svc.engines[0].sup.state == S.STOPPING
     run(monkeypatch, go)
 
 
@@ -744,14 +744,14 @@ def test_an_engine_that_says_no_for_a_reason_of_its_own(monkeypatch):
     async def go(r):
         svc = r.svc
         await reef_then_jellies(r, {"ok": False, "error": "no map /Game/Aquarium/Jellies in this build"})
-        assert svc.sup.state == S.STOPPING and svc.problems["map"].startswith("no map") and not svc.cannot_swap
+        assert svc.engines[0].sup.state == S.STOPPING and svc.engines[0].problems["map"].startswith("no map") and not svc.engines[0].cannot_swap
     run(monkeypatch, go)
 
 
 def test_a_yes_lost_with_the_link_is_still_a_yes(monkeypatch):
     async def go(r):
-        await reef_then_jellies(r, {"ok": False, "error": M.LINK_LOST})
-        assert r.svc.sup.state == S.CHANGING and r.calls == ["change"]
+        await reef_then_jellies(r, {"ok": False, "error": E.LINK_LOST})
+        assert r.svc.engines[0].sup.state == S.CHANGING and r.calls == ["change"]
     run(monkeypatch, go)
 
 
@@ -761,10 +761,10 @@ def test_an_engine_that_comes_back_in_the_wrong_level_is_stopped_and_started(mon
         await reef_then_jellies(r)
         r.unlink()
         wrong = await r.link(Unreal(REEF))          # its load failed and it opened its own first level
-        assert not svc.set_up and "species" not in wrong.ops() and svc.sup.state == S.STOPPING and r.calls == ["change", "terminate"]
-        assert "opened /Game/Aquarium/Reef" in svc.problems["map"]
+        assert not svc.engines[0].set_up and "species" not in wrong.ops() and svc.engines[0].sup.state == S.STOPPING and r.calls == ["change", "terminate"]
+        assert "opened /Game/Aquarium/Reef" in svc.engines[0].problems["map"]
         r.exit()
-        assert r.maps == ["reef", "jellies"] and svc.sup.state == S.STARTING
+        assert r.maps == ["reef", "jellies"] and svc.engines[0].sup.state == S.STARTING
     run(monkeypatch, go)
 
 
@@ -774,11 +774,11 @@ def test_no_picture_from_the_new_level_is_a_stop_and_start(monkeypatch):
         await reef_then_jellies(r)
         r.unlink()
         await r.wait(svc.opts.change_s - 3)
-        assert svc.sup.state == S.CHANGING
+        assert svc.engines[0].sup.state == S.CHANGING
         await r.wait(4)
-        assert svc.sup.state == S.STOPPING and r.calls == ["change", "terminate"]
+        assert svc.engines[0].sup.state == S.STOPPING and r.calls == ["change", "terminate"]
         r.exit()
-        assert r.maps == ["reef", "jellies"] and svc.sup.state == S.STARTING and svc.swap is None
+        assert r.maps == ["reef", "jellies"] and svc.engines[0].sup.state == S.STARTING and svc.engines[0].swap is None
         assert svc.status()["engine"]["quick_fault"].startswith("no picture") and svc.status()["engine"]["quick_off"] is None
     run(monkeypatch, go)
 
@@ -789,25 +789,25 @@ def test_a_second_change_waits_for_the_first(monkeypatch):
         tv, lab, old = await reef_then_jellies(r)
         r.leave(lab)                                # changed their mind while it changes
         await r.wait(5)
-        assert svc.exhibit.name == "jellies" and svc.sup.state == S.CHANGING and r.calls == ["change"]
+        assert svc.exhibit.name == "jellies" and svc.engines[0].sup.state == S.CHANGING and r.calls == ["change"]
         r.unlink()
         new = await r.link(Unreal(JELLIES))
-        assert svc.sup.state == S.IDLE              # nobody is watching the jellyfish any more
+        assert svc.engines[0].sup.state == S.IDLE              # nobody is watching the jellyfish any more
         await r.wait(0.5)
         await asyncio.gather(*svc.tasks)
-        assert svc.exhibit.name == "reef" and svc.sup.state == S.CHANGING and new.asked[-1] == ("map", REEF, None)
+        assert svc.exhibit.name == "reef" and svc.engines[0].sup.state == S.CHANGING and new.asked[-1] == ("map", REEF, None)
     run(monkeypatch, go)
 
 
 def test_the_slow_way_when_asked_for(monkeypatch):
     async def go(r):
         svc = r.svc
-        svc.sup.change_s = 0.0                      # --change-s 0
+        svc.engines[0].sup.change_s = 0.0                      # --change-s 0
         r.join(TV, "reef", 1.0)
         old = await r.link(Unreal(REEF))
         r.join(LAB, "jellies", 5.0)
         await r.wait(2, video=True)
-        assert svc.sup.state == S.STOPPING and r.calls == ["quit"] and "map" not in old.ops()
+        assert svc.engines[0].sup.state == S.STOPPING and r.calls == ["quit"] and "map" not in old.ops()
     run(monkeypatch, go)
 
 
@@ -821,7 +821,7 @@ def test_a_change_over_the_real_link_with_the_stand_in_engine(monkeypatch):
     monkeypatch.setattr(M, "WorldRunner", World)
     monkeypatch.setattr(M, "CHANGE_AFTER_S", 0.1)
     monkeypatch.setattr(M, "TICK_S", 0.02)
-    monkeypatch.setattr(M, "WORLD_S", 0.7)              # the world in this test never sends an animal
+    monkeypatch.setattr(E, "WORLD_S", 0.7)              # the world in this test never sends an animal
 
     async def until(what, s=60.0):
         end = asyncio.get_running_loop().time() + s
@@ -832,9 +832,9 @@ def test_a_change_over_the_real_link_with_the_stand_in_engine(monkeypatch):
     async def go(faults):
         World.made = []
         svc = service()
-        svc.link.stranger_at = -1e9
-        await svc.link.start("127.0.0.1", 0)
-        port = svc.link.server.sockets[0].getsockname()[1]
+        svc.door.stranger_at = -1e9
+        await svc.door.start("127.0.0.1", 0)
+        port = svc.door.server.sockets[0].getsockname()[1]
         engines, calls = [], []
 
         class Proc:
@@ -842,7 +842,7 @@ def test_a_change_over_the_real_link_with_the_stand_in_engine(monkeypatch):
 
             def spawn(p):
                 assert not p.alive, "a second engine"
-                *_, run = svc._command()
+                *_, run = svc.engines[0]._command()
                 e = F.FakeEngine(SimpleNamespace(link=f"127.0.0.1:{port}", run=run, load_s=0.0, cap_fps=0.0, jitter_ms=0.0, stall_after=0.0,
                                                  map=svc.exhibit.map, map_s=0.3, **{"no_map": False, "map_lost": False, "map_fails": False, **faults}))
                 engines.append(e)
@@ -851,53 +851,53 @@ def test_a_change_over_the_real_link_with_the_stand_in_engine(monkeypatch):
 
             def ended(p, _):
                 p.alive = False
-                svc._exited("ended")
+                svc.engines[0]._exited("ended")
 
             def change(p):
                 calls.append("change")
-                svc._swap()
+                svc.engines[0]._swap()
 
             def quit(p):
                 calls.append("quit")
-                svc._quit()
+                svc.engines[0]._quit()
 
             def terminate(p):
                 calls.append("terminate")
                 p.task.cancel()
             kill = terminate
-        svc.proc = svc.sup.proc = Proc()
+        svc.engines[0].proc = svc.engines[0].sup.proc = Proc()
 
         def join(screen, exhibit, asked):
             view, viewer = svc.hub.join(screen, exhibit, asked)
             svc._choose()
-            svc.sup.set_viewers(svc.hub.viewers)
+            svc.engines[0].sup.set_viewers(svc.hub.viewers)
             svc.follow()
             return viewer
 
         stop = asyncio.Event()
         main = asyncio.create_task(svc.run(stop))
         tv = join(TV, "reef", 1.0)
-        await until(lambda: svc.sup.state == S.LIVE and tv.frames)
+        await until(lambda: svc.engines[0].sup.state == S.LIVE and tv.frames)
         assert [e.map for e in engines] == [REEF] and says(tv)[-1]["state"] == "live"
         lab = join(LAB, "big-tank", 2.0)
-        await until(lambda: svc.exhibit.name == "big-tank" and svc.sup.state == S.LIVE and lab.frames)
+        await until(lambda: svc.exhibit.name == "big-tank" and svc.engines[0].sup.state == S.LIVE and lab.frames)
         tank = config.EXHIBITS["big-tank"].map
         if faults:                                  # the long way after all: a second engine, started in the other level
             assert [e.map for e in engines] == [REEF, tank] and calls[0] == "change" and calls[1] in ("quit", "terminate")
         else:
             assert len(engines) == 1 and engines[0].map == tank and engines[0].maps == 2 and calls == ["change"]
-            assert svc.sup.changes == 1 and svc.sup.starts == 1
+            assert svc.engines[0].sup.changes == 1 and svc.engines[0].sup.starts == 1
         assert says(lab)[-1]["state"] == "live" and tv.frames == 0 and says(tv)[-1]["state"] == "off"
         # one world for each scene; the long way ends the new scene's with its engine and makes it again, as it always did
         assert [w.stopped for w in World.made] == [True] * (2 if faults else 1) + [False]
         assert svc.world is World.made[-1] and svc.world.scene["world"] == config.EXHIBITS["big-tank"].world
         if not faults:                              # and back, as often as wanted
             svc.hub.leave(svc.hub.view(LAB), lab)
-            await until(lambda: svc.exhibit.name == "reef" and svc.sup.state == S.LIVE and tv.frames)
-            assert len(engines) == 1 and engines[0].map == REEF and engines[0].maps == 3 and svc.sup.changes == 2
+            await until(lambda: svc.exhibit.name == "reef" and svc.engines[0].sup.state == S.LIVE and tv.frames)
+            assert len(engines) == 1 and engines[0].map == REEF and engines[0].maps == 3 and svc.engines[0].sup.changes == 2
         stop.set()
         await main
-        assert not svc.proc.alive
+        assert not svc.engines[0].proc.alive
 
     asyncio.run(go({}))
     asyncio.run(go({"no_map": True}))
