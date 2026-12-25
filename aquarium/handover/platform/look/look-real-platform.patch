@@ -1,6 +1,6 @@
 --- a/aquarium/unreal/Python/aq_quality.py
 +++ b/aquarium/unreal/Python/aq_quality.py
-@@ -12,6 +12,15 @@
+@@ -12,6 +12,17 @@
      "r.TSR.History.ScreenPercentage": 100, "r.MotionBlurQuality": 0, "r.DepthOfFieldQuality": 0,
      "r.Lumen.Reflections.Allow": 0,                    # water on wet flesh hardly reflects, and the surface makes its own mirror
  }
@@ -11,7 +11,9 @@
 +TONE = {
 +    "bloom_threshold": 1.0,             # only light over 1 blooms (lamp shards in the surface, glints); at -1 every pixel did, a veil over the darks
 +}
-+# Exposure bias that puts the middle water near 0.12 linear on the shared sun and sky (reef and open ocean measured, 25 Dec); a scene with its own light sets its own
++# Exposure bias that puts the middle water near 0.12 linear on the shared sun and sky (open ocean and big tank measured, 25 Dec); a scene with its own light sets its own
++# (the reef: aq_level.REEF_EXPOSURE 0). It also lowers HDR's highlights, so a sunlit scene at it gets its bright parts back from light over white, not exposure
++# (open water's above.window, the big tank's surface): sun patches about 2.5-3x SDR white (aquarium/handover/platform/look/README.md, "HDR headroom")
 +EXPOSURE = -0.75
  QUALITY = {
      "laptop": {"sg.ShadowQuality": 2, "sg.GlobalIlluminationQuality": 2, "sg.ReflectionQuality": 1, **COMMON,
@@ -32,11 +34,11 @@
 +FILL = 0.30                # the reef's light from all round (was 0.65): with it, shaded coral 0.011 -> 0.0056 linear (p5), open water 0.32 -> 0.26 (25 Dec, measured)
 +FILL_BELOW = (0.045, 0.042, 0.035)     # the sky light's lower half: sand-coloured, about 3% of what comes from above
 +SUN_BOUNCE = 0.5           # the sun's light back off the sand (Lumen): wet sand gives back about half of what the dry albedo of the material says
-+# The reef's own exposure, not the shared aq_quality.EXPOSURE (-0.75): FILL and SUN_BOUNCE above already take its water down a third of a stop and its
-+# shaded coral a stop, and at -0.75 on top the coral's undersides went black (darkest 1% 0.0015, 2% of the window under 0.002 linear). At -0.25 the water is
-+# deeper than before (middle sRGB 38,151,195 -> 0,119,170) and the coral modelled with colour in its shade; at -0.5 the coral starts to go muddy
-+# (aquarium/handover/platform/look/README.md, 25 Dec, measured)
-+REEF_EXPOSURE = -0.25
++# The reef's own exposure, not the shared aq_quality.EXPOSURE (-0.75): at -0.75 with FILL and SUN_BOUNCE above the coral's undersides went black, and
++# any exposure below 0 takes the sand's sun patches off HDR (2.88x SDR white today, 2.70x at -0.25). So the reef keeps 0 and gets its deeper water
++# from its own light instead: aq_materials.LOOK's veil and SKY at 0.6 (middle sRGB 37,151,195 -> 0,124,171; 6.53 -> 8.11 stops; sun patches 2.95x)
++# (aquarium/handover/platform/look/README.md and hdr-reef.md, 25 Dec, measured)
++REEF_EXPOSURE = 0.0
 +
 +
 +def below(sc, colour=FILL_BELOW):
@@ -102,7 +104,13 @@
  import aq_scene
  import aq_sea
  from aq_lib import MPC, PROJECT, ROOT, eal, log, setp
-@@ -38,7 +39,10 @@
+@@ -33,12 +34,15 @@
+     "haze": {"level": [0.01, 0.08, 0.12], "up": [1.5, 1.5, 1.2], "side": 0.3, "glow": [0.0, 0.0, 0.0], "glow_tight": 6.0},
+     "down": [0.25, 0.06, 0.06],
+     "sun": {"up": 60.0, "to": 0.0, "colour": [1.0, 0.97, 0.93], "strength": 2.3},
+-    "above": {"horizon": [0.23, 0.32, 0.37], "zenith": [2.0, 2.75, 3.2], "sun": 1.7},
++    "above": {"horizon": [0.23, 0.32, 0.37], "zenith": [2.0, 2.75, 3.2], "sun": 1.7, "window": 1.0},      # window: times what is seen through the surface only
+     "surface_look": {"steep": 1.9, "soft": 0.07, "mirror": 1.25},
      "caustics": {"much": 1.0, "fade_m": 25.0},
      "shafts": {"colour": [0.08, 0.60, 0.95], "from": 1.0, "gain": 1.6, "fine_m": 0.09, "strength": 3.4, "forward": 0.55},
      "specks": {"box": [4.0, 4.0, 5.0], "at": [2.05, 0.0, 0.6], "size_mm": [0.22, 0.67], "few": 3.0, "sink_mm_s": 10.0, "stray_mm_s": 10.0, "colour": [0.76, 0.85, 0.9]},
@@ -114,6 +122,15 @@
  }
  FINE = "r.VolumetricFog.LightFunction.DirectionalLightSupersampleScale"      # the sheet on which the engine draws the shafts' pattern: at 4 a dot of it is a third of a metre wide
  SEA = {"wind": "sm.Sea.Wind", "direction": "sm.Sea.Direction", "fetch": "sm.Sea.Fetch", "chop": "sm.Sea.Chop", "gust": "sm.Sea.Gust", "swell": "sm.Sea.Swell", "wander": "sm.Sea.Wander"}
+@@ -94,7 +98,7 @@
+         "SURFACE": float(w["surface"]), "BED": float(w["bed"]), "LOSS": w["loss"], "FOG": float(min(w["loss"])), "NEUTRAL": float(w["neutral"]),
+         "HAZE": hz["level"], "UP": hz["up"], "SIDE": float(hz["side"]), "GLOW": hz["glow"], "GLOW_TIGHT": float(hz["glow_tight"]),
+         "DOWN": w["down"], "DOWN_GREY": float(min(w["down"])), "FAR": float(w["far"]),
+-        "HORIZON": w["above"]["horizon"], "ZENITH": w["above"]["zenith"], "SUN": float(w["above"]["sun"]),
++        "HORIZON": w["above"]["horizon"], "ZENITH": w["above"]["zenith"], "SUN": float(w["above"]["sun"]), "WINDOW": float(w["above"]["window"]),
+         "STEEP": float(look["steep"]), "SOFT": float(look["soft"]), "MIRROR": float(look["mirror"]),
+         "AMBIENT": float(w["ambient"]), "SUNLIGHT": [w["sun"]["strength"] * c for c in linear(w["sun"]["colour"])],
+         "FLOOR": w.get("floor") or [0.0, 0.0, 0.0],
 @@ -265,7 +269,8 @@
          lc = st.actor(unreal.DirectionalLight, "sun", (0, 0, 1000), turn).get_component_by_class(unreal.DirectionalLightComponent)
          setp(lc, intensity=aq_level.SUN_LUX * w["sun"]["strength"] * 4.0, mobility=unreal.ComponentMobility.MOVABLE, light_source_angle=1.2,          # its light function is carried at a quarter
@@ -134,44 +151,6 @@
          sc.recapture_sky()
          aq_level.post(st)
          pp = next(a for a in st.acts.get_all_level_actors() if isinstance(a, unreal.PostProcessVolume))
---- a/aquarium/unreal/Python/aq_tank_shell.py
-+++ b/aquarium/unreal/Python/aq_tank_shell.py
-@@ -46,6 +46,10 @@
- # it from bringing old frames back (r.TSR.Resurrection) and make it give up a pixel that changed sooner (mode 0). Laid beside a clip without them (24 Dec, 22:25) they
- # made no difference one can see; what cured the sparkle is in the shaders (Steady, and slope()'s B). Harmless, and nobody needs them.
- WATER_MOVES = {"r.TSR.Resurrection": 0, "r.TSR.ShadingRejection.Mode": 0}
-+# The light from all round inside a tank (docs/AQUARIUM_PLATFORM.md, "Light and tone"; aquarium/handover/platform/look/light.md): weak, from above only.
-+# Without it a rock's shade side has only Lumen's bounce. Cichlid, 25 Dec: at 0.25 the shaded rock (5th percentile) 0.0006 -> 0.0009 linear, lit tops +0.13 stops,
-+# 11.15 -> 10.92 stops in all; at 0.6 the shade 0.0014 but the heap looks evenly lit. A record may give its own as "fill_light".
-+FILL_LIGHT = 0.25
- 
- les = lambda: unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)      # noqa: E731
- 
-@@ -276,6 +280,16 @@
-     return made
- 
- 
-+def fill(rec, st):
-+    """The light from all round, once for the level (not once a TV): the reef's blue daylight map, nothing from below."""
-+    sc = st.actor(unreal.SkyLight, "tank fill", (0, 0, 200)).get_component_by_class(unreal.SkyLightComponent)
-+    setp(sc, mobility=unreal.ComponentMobility.MOVABLE, source_type=unreal.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP, cubemap=eal.load_asset(ROOT + "/Tex/T_Sky"),
-+         intensity=float(rec.get("fill_light", FILL_LIGHT)), volumetric_scattering_intensity=0.0, real_time_capture=False)
-+    aq_level.below(sc, (0.0, 0.0, 0.0))
-+    sc.recapture_sky()
-+    return sc
-+
-+
- # ---------------------------------------------------------------- the shell's own level, and a picture of it
- 
- def bring(only=()):
-@@ -312,6 +326,7 @@
-     st.acts.destroy_actors([a for a in st.acts.get_all_level_actors() if not isinstance(a, unreal.WorldSettings)])
-     for sc in rec["screens"]:
-         shell(rec, sc, st, standins=True)
-+    fill(rec, st)
-     aq_level.post(st)
-     aq_level.camera(st, cam)
-     if not les().save_current_level():
 --- a/aquarium/unreal/Python/aq_scene.py
 +++ b/aquarium/unreal/Python/aq_scene.py
 @@ -414,7 +414,9 @@
@@ -185,9 +164,49 @@
  
      def _posed(self, animals):
          """[(mesh, rows)] of the poses named, joined by +; "moment": the scene's own world at one second."""
+--- a/aquarium/unreal/Python/aq_materials.py
++++ b/aquarium/unreal/Python/aq_materials.py
+@@ -17,10 +17,11 @@
+ LOOK = {
+     # SURFACE_M, the height of the calm surface, is the scene's surface_y (build)
+     "SIGMA": (0.300, 0.150, 0.130), "SIGMA_FOG": 0.130,       # loss per metre, red green blue; the fog carries the smallest
+-    "VEIL_TOP": (0.026, 0.200, 0.42), "VEIL_MID": (0.013, 0.052, 0.185), "VEIL_LOW": (0.007, 0.028, 0.110),
++    # the water's own light, 0.6 of 24 Dec's: the depth from the water, not the exposure, so the sand's sun patches keep HDR's headroom (look/hdr-reef.md, 25 Dec)
++    "VEIL_TOP": (0.0156, 0.120, 0.252), "VEIL_MID": (0.0078, 0.0312, 0.111), "VEIL_LOW": (0.0042, 0.0168, 0.066),
+     "SHAFT_ALBEDO": (0.08, 0.60, 0.95),
+     "LF_GAIN": 4.0,
+-    "SKY": 1.7, "REEF_LIGHT": 0.9,
++    "SKY": 1.02, "REEF_LIGHT": 0.9,                                   # SKY 1.7 until 25 Dec: 0.6 of it, with the veil (look/hdr-reef.md)
+     # the surface: how much lighter its mirror is than the water behind, how much steeper its waves look than they are, and the least spread of tilts within a glint;
+     # the caustics' share of the sun on the reef; how bright a line has to be to make a beam, and the beam's strength
+     "MIRROR": 1.25, "STEEP": 1.9, "GLINT_SOFT": 0.07, "CAUSTIC": 1.0, "RAY_FROM": 1.0, "RAY_GAIN": 1.6,
+--- a/aquarium/unreal/Shaders/open_water_surface.hlsl
++++ b/aquarium/unreal/Shaders/open_water_surface.hlsl
+@@ -46,7 +46,9 @@
+ float3 us = ow.to_sun();
+ float3 sun_air = normalize(float3(us.xy * 1.333, sqrt(max(1 - 1.777 * dot(us.xy, us.xy), 0.04))));
+ float mu = saturate(dot(tr, sun_air));
+-float3 over = ow.above(tr, p) * Sky.rgb * Sky.w;
++// above.window: the sky seen through the window only, not the light it sends down (ZENITH lights the fish too). The open ocean's 2.5 keeps its sun patches
++// at about 2.5-3x SDR white for HDR at the shared exposure -0.75 (aquarium/handover/platform/look/hdr-open-ocean.md, 25 Dec)
++float3 over = ow.above(tr, p) * Sky.rgb * Sky.w * @OW_WINDOW@;
+ float3 disc = SunColor.rgb * @OW_SUN@ * Sun.w * (0.8 * mu * mu * mu + 3.0 * pow(mu, 24.0) + 18.0 * pow(mu, 400.0));
+ float3 col = lerp(mirror, over + disc, inside * share);
+ // foam on the crests that fold over: light comes through it from everywhere, and it is no mirror
+--- a/aquarium/handover/platform/open-water.md
++++ b/aquarium/handover/platform/open-water.md
+@@ -69,7 +69,7 @@
+ | `haze` | `level`: the water's own light straight ahead; `up`: how fast it grows with height (e to the `up` times the sine of the height: 1.5 is 4.5 times straight up); `side`: more towards the sun's side; `glow`, `glow_tight`: a bright place round the sun, and how small |
+ | `down` | [r, g, b] daylight lost for each metre of depth |
+ | `sun` | `up`: degrees above level, **under water** (never under 41); `to`: degrees from straight ahead to the right; `colour`; `strength` |
+-| `above` | `horizon`, `zenith`: the sky through the surface; `sun`: the disc |
++| `above` | `horizon`, `zenith`: the sky through the surface; `sun`: the disc; `window` (default 1): times what is seen through the surface only (`zenith` also lights what swims) |
+ | `floor` | the floor's colour in sunlight, if the surface mirrors one. Left out in deep water |
+ | `surface_look` | `steep`: how much steeper its waves look than they are; `soft`: the least spread of a glint; `mirror`: its mirror against the water behind |
+ | `caustics` | `much` 0..1; `fade_m`: depth by which two thirds of the lines are gone |
 --- a/aquarium/scene/day.yaml
 +++ b/aquarium/scene/day.yaml
-@@ -40,10 +40,10 @@
+@@ -40,7 +40,7 @@
    sun.shafts: 3.4
    sun.color: [1.0, 0.9301, 0.8469]
    sun.dir: [0.4997, 0.86603, 0.01745]
@@ -195,8 +214,4 @@
 +  sky.intensity: 0.30                     # = aq_level.FILL (was 0.65; look/light.md)
    sky.color: [1.0, 1.0, 1.0]
    water.color: [1.0, 1.0, 1.0]
--  exposure.bias: 0.0
-+  exposure.bias: -0.25                    # = aq_level.REEF_EXPOSURE (was 0.0; look/README.md): an engine that does not say its own gets this sent back
-   mpc.Caustics: 1.0
-   mpc.Rays: 1.0
- 
+   exposure.bias: 0.0

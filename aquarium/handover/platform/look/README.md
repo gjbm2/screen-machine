@@ -1,4 +1,61 @@
-# Light and tone: the three parts put together (25 Dec, 03:55 to 05:00)
+# Light and tone: the three parts put together, and HDR headroom (25 Dec)
+
+**Status: FINAL for every live window measured (25 Dec, 08:00). Nothing here is live.** Open: below the table.
+
+## HDR headroom (25 Dec)
+
+The reef's lead (owns HDR) on the first run: exposure is shared by SDR and HDR, and at the shared -0.75 the open ocean's sun patches fell to about 1.4x SDR white.
+Asked: keep the SDR gains, keep sun patches at about 2.5 to 3x SDR white, a number for each scene. Scene notes: `hdr-reef.md`, `hdr-open-ocean.md`, `hdr-big-tank-jellies.md`.
+
+**The final rule.** One shared exposure, `aq_quality.EXPOSURE` -0.75, for every scene that takes the shared post. Bright things come back as light over white, not exposure:
+- **Reef:** its own exposure goes back to 0 (`REEF_EXPOSURE`). The deeper water comes from its own light instead: `aq_materials.LOOK`'s veil and `SKY` at 0.6. `day.yaml`'s `built: exposure.bias` stays 0.
+- **Open ocean:** shared -0.75; a new platform number `above.window` (default 1) makes only what is seen through the surface brighter: open ocean `window` 2.5, `sun` 8.75.
+- **Big tank:** shared -0.75; its surface's sharp patches (lamps through a ripple, Snell's window) x4 and a little whiter (`bigtank_surface.hlsl`).
+- **Jellies:** no change. Their own grade clips at 1 and the shared post never reaches them.
+- **No `Film*` change; nothing for `grade.py`.** For the lead's HDR pass: leave a view whose `tone_curve_amount` is 0 (the jellies) as it is, or it is tone-mapped twice and crushes.
+
+**How measured.** "x SDR white" is HDR display light over 203 nits: grade.py's `Grade` (white 203, peak 1000, knee 0.6), MaxRGB, from each still's scene-linear EXR.
+The lead's figure was reproduced first: frame 785 of the lead's ocean clip gives 581.6 nits = 2.87x (one pixel; 2.84x as a 9x9 box). It is the clip's brightest frame; its median frame is 2.2x.
+SDR: 1-99 stops / local / darkest 1%, by `look_contrast`
+on the engine's curve applied to the same EXR (an EXR still's own PNG has no curve). Repeat with `python -m aquarium.tools.look_tone_sweep sweep EXR_DIR NAME --bias 0 --hdr` (`headroom_x`, `peak_x`); its `headroom_x` is a 9x9 box over the whole window, which may read a little under the reef's and open ocean's 5x5 figures below (not measured side by side: the builders' processor slots were full).
+Today and final: one queue job per scene, both windows in it, `25-063342-{reef,open-ocean,big-tank}`. They repeat the scene runs' stills to the digit. First proposal: the scene runs' own stills of the first run's patch, same frames.
+
+| scene / window | sun patches, x SDR white: today / first proposal / **final** | SDR, today | SDR, first proposal | **SDR, final** | final passes |
+|---|---|---|---|---|---|
+| reef (one window) | 2.77 (2.88) / 2.54 (2.69) / **2.80 (2.96)** | 6.53 / 0.86 / 0.0081 | 8.01 / 1.10 / 0.0027 | **8.11 / 1.12 / 0.0026** | SDR yes; HDR yes |
+| open ocean, left | 1.96 (1.96) / 1.35 (1.35) / **2.63 (2.63)** | 5.01 / 0.48 / 0.0241 | 6.16 / 0.64 / 0.0089 | **6.52 / 0.69 / 0.0089** (top half 3.99 / 0.72 / 0.056) | SDR yes; HDR yes |
+| open ocean, right | 2.18 (2.19) / 1.53 (1.54) / **2.79 (2.80)** | 5.05 / 0.51 / 0.0241 | 6.31 / 0.68 / 0.0085 | **6.65 / 0.73 / 0.0085** (top half 4.56 / 0.76 / 0.038) | SDR yes; HDR yes |
+| big tank, right | 1.49 / 1.01 / **2.48** | 3.58 / 0.38 / 0.0615 (fails) | 4.91 / 0.53 / 0.0193 | **5.47 / 0.62 / 0.0192** | SDR yes; HDR about 2.5 (low edge) |
+| big tank, left | 1.43 / 0.97 / **2.44** | 4.49 / 0.54 / 0.0316 | 5.91 / 0.71 / 0.0090 | **6.47 / 0.79 / 0.0091** | SDR yes; HDR about 2.5 (low edge) |
+| jellies, left | 1.01 / 1.01 / **1.01** (no sun: their own glow, graded and clipped at 1) | 7.29 / 0.97 / 0.0018 | the same | **the same** | SDR yes; HDR: nothing to meet |
+| jellies, right | 0.96 / 0.96 / **0.96** | 6.94 / 1.05 / 0.0018 | the same | **the same** | SDR yes; HDR: nothing to meet |
+| cichlid (paused) | not measured | 11.15 / 2.04 / 0.0003 (left) | 10.92 / 1.94 / 0.0003 | not measured again: no change since (own post, tank fill 0.25) | not measured in HDR |
+| goldfish, planted (being built) | not measured | | | | they take the shared post through `aq_scene` (-0.75, bloom 1, local 1.5) and the tank fill 0.25. No sun: lamps. The cichlid showed manual exposure even at 0 is darker than a tank's own; each needs a still, probably an exposure of its own |
+| home-reef, terrarium (being built) | not measured | | | | no Unreal module yet; built through `aq_scene`'s shells they inherit the same as goldfish and planted |
+| tank-shell (being built) | not measured | | | | its own level: tank fill 0.25 and the shared post |
+| kelp, penguins (being built) | not measured | | | | open water: -0.75, their own `ambient` (0.6, 0.5), lower half black, bounce 0.5, `window` 1. By the open ocean's result their surface falls to about 0.6 of today's light in HDR unless they take a `window` of their own (about 2.5, after a still) |
+| deep-sea (being built) | not measured | | | | the shared post directly (-0.75, bloom 1, local 1.5). No sun: its bright parts are its own lights; state the figure, nothing to meet |
+
+Statistic: the brightest small box of HDR MaxRGB display light over 203 nits, the brightest pixel in brackets. Reef and open ocean: a 5x5 box over the whole window (the reef's is on the sand's sun patches; its surface shards are only 1.14x even today). Big tank: a 9x9 box over the surface band (top 30%; today's right window has one 2.66x glint pixel). Jellies: a 9x9 box over the window.
+First proposal = the first run's patch: reef -0.25; the others at the shared -0.75 with nothing else.
+
+The platform check (1-99 >= 3.5, local >= 0.45, darkest 1% < 0.06) is met by every final window. The reef's water half and the big tank's middle band still miss it, as in the first run (water with little structure).
+
+By eye (sheets in scratch, `look-hdr/`): reef, deeper blue water, shafts that read, coral brighter and with its colour, sand as bright as today. Open ocean: the first run's deep teal and darker school, with whiter, livelier patches in the surface. Big tank: the first run's deep navy and modelled manta belly, under a crisp lit surface instead of a dull grey one. None looks processed.
+
+**What was tried and dropped** (details in the scene notes):
+- Reef route (b): caustics 1.5 blotched the sand; the sun's disc x3 changed nothing (not in view).
+- Open ocean route (a), exposure 0 with the water's own light x0.6: keeps today's 2.0x only, and the school reads paler. Raising `zenith` would light the fish too.
+- Big tank route (a), exposure -0.25 with the fill at 0.6: milkier water, and it still needs the brighter surface. Raising the whole surface light: a milky haze.
+
+**Open, not measured:**
+- The reef's second window (the render tool draws only the level's saved camera; never measured in either run). Reef nights and dawn: the veil is 0.6 at every hour, so night water is about 0.74 stop darker unless the night rows' `water` goes x1.67 (a guess; the lead's call).
+- The reef's veil and `SKY` as built constants: every reef still used the MPC's `Sky.w` 0.6 as a stand-in (it also takes the snow's sky share, the boat's wash and the fishes' top sheen down a little).
+- Big tank at 2.44-2.48x is the low edge of 2.5; about x5 would give 3x (extrapolated, not rendered), but at x4 the patches are already large and white in SDR.
+- Open ocean: the lead's clip with the change (worked out: about 3.4x on its brightest frame, 2.8x on a median one). If the lead wants today's HDR exactly, `window` 1.68 / `sun` 5.88.
+- Moving pictures of the brighter surfaces (shimmer), the live stream, HEVC, the TVs, an HDR screen, the RTX 4060. Jellies: an HDR form of their grade (not tried).
+
+## The first run (25 Dec, 03:55 to 05:00), amended where the HDR headroom changed it
 
 The owner, 25 Dec, 01:45: "if there is local contrast or hdr opportunity to improve realism across the board we should probably pursue that".
 Three parts worked on it, each on its own: **tone** (`tone.md`: exposure, bloom, the curve), **light** (`light.md`: fill from above, dark undersides,
@@ -10,7 +67,7 @@ the same frames, says what was kept and what was dropped because it fought the o
 - **All three go in, with one change.** Taken as each part proposed them, the reef got about a stop too dark: the light part's weaker fill and half bounce
   already take the reef's water down 0.3 stop and its shaded coral a stop, and the tone part's exposure -0.75 then went on top. The coral's undersides went black
   (darkest 1% 0.0015, 2% of the window under 0.002 linear), the region the tone part had already rejected for a steeper toe.
-  **So the reef gets its own exposure, -0.25** (`aq_level.REEF_EXPOSURE`). At -0.25 the water is much deeper than today (middle sRGB 38,151,195 -> 0,119,170;
+  **So the reef gets its own exposure, -0.25** (`aq_level.REEF_EXPOSURE`). **Changed later on 25 Dec (HDR headroom, top): the reef is now at 0, with its water's own light (veil, `SKY`) at 0.6.** At -0.25 the water is much deeper than today (middle sRGB 38,151,195 -> 0,119,170;
   the tone part's choice was 0,109,159, which -0.5 gives here) and the coral is modelled, with colour in its shade. Every other scene keeps the shared -0.75 (`aq_quality.EXPOSURE`): the open ocean's light does not change with the
   light part's levers, and the big tank looks right at -0.75 with its own new light.
 - **Every live scene is more real, by eye beside the photographs.** Reef: deeper blue, modelled coral. Open ocean: deeper teal, the school stands out
@@ -25,8 +82,9 @@ the same frames, says what was kept and what was dropped because it fought the o
 
 ## The change, file by file
 
-Two patches beside this note, made against the working tree of 25 Dec 04:03 (`aq_tank_shell.py` with others' uncommitted edits as they stood then).
-Both apply with `patch -p1` from the repo root, and the patched files compile and import with a stand-in `unreal`.
+Two patches beside this note, **made again on 25 Dec at 07:00 against the working tree then**, with the HDR headroom changes in (top).
+Both pass `git apply --check` from the repo root, and the patched Python files import with a stand-in `unreal`; the open-water shader text fills every number for the open ocean, kelp, the penguins and bubbles.
+`aq_tank_shell.py` is no longer in the patch: its owner has already put `FILL_LIGHT` 0.25, `fill()` and the level's call into the working tree (uncommitted, theirs; its `fill()` sets the lower half black itself, and a second call reuses the light).
 
 **`look-real-platform.patch`: the platform's, for the reef's lead. Apply together, rebuild the levels, then one restart of the service** (the reef's level and `day.yaml`'s
 `built` must agree, or the service puts the old fill back live):
@@ -34,21 +92,25 @@ Both apply with `patch -p1` from the repo root, and the patched files compile an
 | file | change | from which part |
 |---|---|---|
 | `aquarium/unreal/Python/aq_quality.py` | `TONE = {"bloom_threshold": 1.0}`, `EXPOSURE = -0.75` | tone |
-| `aquarium/unreal/Python/aq_level.py` | `import aq_quality`; `FILL` 0.30, `FILL_BELOW` sand at about 3%, `SUN_BOUNCE` 0.5, `below()`; **`REEF_EXPOSURE` -0.25**; `LOCAL` (detail 1.5, blend 0, bilateral); `post(st, exposure=None)` takes `aq_quality.EXPOSURE` unless given, and `**aq_quality.TONE, **LOCAL`; the reef's `build` calls `post(st, REEF_EXPOSURE)` | tone, light, local; **REEF_EXPOSURE and `post`'s argument are this note's** |
-| `aquarium/unreal/Python/aq_open_water.py` | defaults `ambient` 0.30, `exposure` `aq_quality.EXPOSURE`, `below` black, `bounce` 0.5; the sun takes `bounce`, the sky light `below` | tone, light |
-| `aquarium/unreal/Python/aq_tank_shell.py` | `FILL_LIGHT` 0.25 and `fill(rec, st)`: one sky light a level, lower half black; the shell's own `level()` calls it | light |
+| `aquarium/unreal/Python/aq_level.py` | `import aq_quality`; `FILL` 0.30, `FILL_BELOW` sand at about 3%, `SUN_BOUNCE` 0.5, `below()`; **`REEF_EXPOSURE` 0.0** (was -0.25 in the first run); `LOCAL` (detail 1.5, blend 0, bilateral); `post(st, exposure=None)` takes `aq_quality.EXPOSURE` unless given, and `**aq_quality.TONE, **LOCAL`; the reef's `build` calls `post(st, REEF_EXPOSURE)` | tone, light, local; REEF_EXPOSURE and `post`'s argument are this note's |
+| `aquarium/unreal/Python/aq_materials.py` | **the reef's `LOOK`: `VEIL_TOP`, `VEIL_MID`, `VEIL_LOW` and `SKY` at 0.6 of today's** (the reef's materials must be built again, then its level) | HDR headroom (hdr-reef.md) |
+| `aquarium/unreal/Python/aq_open_water.py` | defaults `ambient` 0.30, `exposure` `aq_quality.EXPOSURE`, `below` black, `bounce` 0.5; the sun takes `bounce`, the sky light `below`; **`above.window` 1.0 and `numbers()`'s `WINDOW`** | tone, light; window: HDR headroom (hdr-open-ocean.md) |
+| `aquarium/unreal/Shaders/open_water_surface.hlsl` | **`over` times `@OW_WINDOW@`**: what is seen through the surface only (`zenith` also lights the fish, so it is not the lever) | HDR headroom |
+| `aquarium/handover/platform/open-water.md` | the `above` row names `window` | HDR headroom |
 | `aquarium/unreal/Python/aq_scene.py` | `Scene.shells()` calls `aq_tank_shell.fill()` once | light |
-| `aquarium/scene/day.yaml` | `built: sky.intensity` 0.30 (= `FILL`), **`built: exposure.bias` -0.25 (= `REEF_EXPOSURE`)** | light; **the exposure line is this note's** |
+| `aquarium/scene/day.yaml` | `built: sky.intensity` 0.30 (= `FILL`). `built: exposure.bias` stays 0.0 | light |
 
-Why `built: exposure.bias` must change too (the tone part's diff left it at 0.0): the service asks the engine for its own values (`SMParams.cpp` 230 returns
+`built: exposure.bias` must equal the reef level's own bias (`REEF_EXPOSURE`, now 0, so no change): the service asks the engine for its own values (`SMParams.cpp` 230 returns
 the level's volume bias), and only when an engine does not answer does it take `built` from `day.yaml`. It then sends `built + the hour's offset` as the window's
-`AutoExposureBias`, which overrides the level's bias (HDR constraint 3). Left at 0.0, an engine that does not answer would undo the reef's exposure live.
+`AutoExposureBias`, which overrides the level's bias (HDR constraint 3). If `REEF_EXPOSURE` ever moves off 0, `built` moves with it.
 
 **`look-real-scenes.patch`: each scene's own, for its owner** (after the platform patch: they use `aq_level.below` and `aq_level.post`'s argument):
 
 | file | owner | change |
 |---|---|---|
 | `aquarium/unreal/Python/aq_bigtank.py` | the big tank's lead | `BOUNCE` 0.5 (was 1.0); the sky light's lower half by `aq_level.below` (sand). Measured here for the first time (below) |
+| `aquarium/unreal/Shaders/bigtank_surface.hlsl` | the big tank's lead | **the surface's sharp patches (lamps through a leaning ripple, Snell's window) x4 and a little whiter**; the dim glow and the mirror as they are. Then `bigtank_still --steps materials --only surface` and the level |
+| `aquarium/scene/open-ocean.json` | the open ocean's owner | **`water.above`: `sun` 3.5 -> 8.75, `window` 2.5** (needs the platform patch first: `whole()` refuses a number it does not know) |
 
 **Nothing for the cichlid or the jellies** (both tried, both dropped; numbers below):
 - **Cichlid:** the tone part proposed that it take the shared post (`aq_level.post` before its own grade). Measured, that fights it. The shared post's manual exposure at
@@ -58,7 +120,7 @@ the level's volume bias), and only when an engine does not answer does it take `
 - **Jellies:** local exposure 1.5 changed nothing measurable (7.29 / 0.97 / 0.0018 before and after, mean 0.2 codes) and costs about 0.25 ms a window, so `aq_jellies.py`
   is left alone (the local part had proposed `**aq_level.LOCAL` in its post). They take no tone either: their own post, tone curve off (tone.md).
 
-**Nothing for:** the open ocean (it sets its own `ambient` 0.65 and has no `exposure` of its own, so it takes the shared -0.75 and is otherwise unchanged).
+**The open ocean** sets its own `ambient` 0.65 and has no `exposure` of its own, so it takes the shared -0.75; since the HDR headroom work it also takes `window` 2.5 and `sun` 8.75 (above).
 
 The exact diffs follow at the end of this note.
 
@@ -113,6 +175,8 @@ weakening the light rather than the exposure. The light is the part that models 
 
 ## HDR
 
+**Superseded by "HDR headroom (25 Dec)" at the top.** The table below is the first run's. Its big tank "668 nits" is one glinting pixel: as a patch the surface sat at 1.01x SDR white.
+
 The lead's live HDR takes the picture after exposure, bloom and local exposure and before the film curve, and applies `grade.py`'s copy of the curve. Everything
 kept acts there or is light, so it all carries into HDR. Figures from the scene-linear EXR of each "after" with the lead's curve (white 203 nits, knee 0.6,
 peak 1000), measured on display light (`look_tone_sweep --hdr`): 1-99 / local / darkest 1% / brightest.
@@ -155,7 +219,8 @@ What it means for each:
 ## The clip
 
 `<workspace>/review/look-real-black/clip.mp4` (`C:\Users\Greg\sm-aquarium\review\look-real-black\`), with `card.json`: the reef, 6 s as it is now, then the same 6 s
-with all three parts (exposure -0.25), 1920x1080 at 60 frames a second from the engine (job `25-041808-reef`, Movie Render Queue, half the lines), H.264.
+with the final proposal (exposure 0, veil and `SKY` x0.6 by the MPC's `Sky.w`, the light part's light, bloom threshold 1, local exposure 1.5), 1920x1080 at 60 frames a second from the engine
+(job `25-063553-reef`, Movie Render Queue, half the lines), H.264. It replaced the first run's clip (exposure -0.25, job `25-041808-reef`); the card's question is unchanged.
 The reef because it changes most visibly: the water goes from milky cyan to deeper blue, the coral gains shade, and the small fish stand out against the water.
 The question: "Does the reef look more like real water, without going too dark?"
 
@@ -163,15 +228,19 @@ The question: "Does the reef look more like real water, without going too dark?"
 
 - The jobs: `look-real/combined/add_jobs.py` (scratch); the hook is `aquarium/tools/look_tone_hook.py` (now also takes enum names and `sky_lower`).
 - Measure: `python -m aquarium.tools.look_contrast PICTURE[::box]`; exposure sweeps and HDR: `python -m aquarium.tools.look_tone_sweep sweep EXR_DIR NAME --bias ... --hdr`.
+- HDR headroom: `look_tone_sweep ... --hdr` now also gives `headroom_x` (brightest 9x9 box of grade.py's MaxRGB / 203) and `peak_x` (brightest pixel).
+- The combine's jobs (scratch, `look-hdr/final/`): `add_jobs.py` (today and final, one job per scene), `clip_job.py` and `make_clip.sh` (the clip). The scene runs' own: their notes.
 
 ## The exact diffs
+
+As made again on 25 Dec, 07:00 (the files beside this note are the same text).
 
 `look-real-platform.patch`:
 
 ```diff
 --- a/aquarium/unreal/Python/aq_quality.py
 +++ b/aquarium/unreal/Python/aq_quality.py
-@@ -12,6 +12,15 @@
+@@ -12,6 +12,17 @@
      "r.TSR.History.ScreenPercentage": 100, "r.MotionBlurQuality": 0, "r.DepthOfFieldQuality": 0,
      "r.Lumen.Reflections.Allow": 0,                    # water on wet flesh hardly reflects, and the surface makes its own mirror
  }
@@ -182,7 +251,9 @@ The question: "Does the reef look more like real water, without going too dark?"
 +TONE = {
 +    "bloom_threshold": 1.0,             # only light over 1 blooms (lamp shards in the surface, glints); at -1 every pixel did, a veil over the darks
 +}
-+# Exposure bias that puts the middle water near 0.12 linear on the shared sun and sky (reef and open ocean measured, 25 Dec); a scene with its own light sets its own
++# Exposure bias that puts the middle water near 0.12 linear on the shared sun and sky (open ocean and big tank measured, 25 Dec); a scene with its own light sets its own
++# (the reef: aq_level.REEF_EXPOSURE 0). It also lowers HDR's highlights, so a sunlit scene at it gets its bright parts back from light over white, not exposure
++# (open water's above.window, the big tank's surface): sun patches about 2.5-3x SDR white (aquarium/handover/platform/look/README.md, "HDR headroom")
 +EXPOSURE = -0.75
  QUALITY = {
      "laptop": {"sg.ShadowQuality": 2, "sg.GlobalIlluminationQuality": 2, "sg.ReflectionQuality": 1, **COMMON,
@@ -203,11 +274,11 @@ The question: "Does the reef look more like real water, without going too dark?"
 +FILL = 0.30                # the reef's light from all round (was 0.65): with it, shaded coral 0.011 -> 0.0056 linear (p5), open water 0.32 -> 0.26 (25 Dec, measured)
 +FILL_BELOW = (0.045, 0.042, 0.035)     # the sky light's lower half: sand-coloured, about 3% of what comes from above
 +SUN_BOUNCE = 0.5           # the sun's light back off the sand (Lumen): wet sand gives back about half of what the dry albedo of the material says
-+# The reef's own exposure, not the shared aq_quality.EXPOSURE (-0.75): FILL and SUN_BOUNCE above already take its water down a third of a stop and its
-+# shaded coral a stop, and at -0.75 on top the coral's undersides went black (darkest 1% 0.0015, 2% of the window under 0.002 linear). At -0.25 the water is
-+# deeper than before (middle sRGB 38,151,195 -> 0,119,170) and the coral modelled with colour in its shade; at -0.5 the coral starts to go muddy
-+# (aquarium/handover/platform/look/README.md, 25 Dec, measured)
-+REEF_EXPOSURE = -0.25
++# The reef's own exposure, not the shared aq_quality.EXPOSURE (-0.75): at -0.75 with FILL and SUN_BOUNCE above the coral's undersides went black, and
++# any exposure below 0 takes the sand's sun patches off HDR (2.88x SDR white today, 2.70x at -0.25). So the reef keeps 0 and gets its deeper water
++# from its own light instead: aq_materials.LOOK's veil and SKY at 0.6 (middle sRGB 37,151,195 -> 0,124,171; 6.53 -> 8.11 stops; sun patches 2.95x)
++# (aquarium/handover/platform/look/README.md and hdr-reef.md, 25 Dec, measured)
++REEF_EXPOSURE = 0.0
 +
 +
 +def below(sc, colour=FILL_BELOW):
@@ -273,7 +344,13 @@ The question: "Does the reef look more like real water, without going too dark?"
  import aq_scene
  import aq_sea
  from aq_lib import MPC, PROJECT, ROOT, eal, log, setp
-@@ -38,7 +39,10 @@
+@@ -33,12 +34,15 @@
+     "haze": {"level": [0.01, 0.08, 0.12], "up": [1.5, 1.5, 1.2], "side": 0.3, "glow": [0.0, 0.0, 0.0], "glow_tight": 6.0},
+     "down": [0.25, 0.06, 0.06],
+     "sun": {"up": 60.0, "to": 0.0, "colour": [1.0, 0.97, 0.93], "strength": 2.3},
+-    "above": {"horizon": [0.23, 0.32, 0.37], "zenith": [2.0, 2.75, 3.2], "sun": 1.7},
++    "above": {"horizon": [0.23, 0.32, 0.37], "zenith": [2.0, 2.75, 3.2], "sun": 1.7, "window": 1.0},      # window: times what is seen through the surface only
+     "surface_look": {"steep": 1.9, "soft": 0.07, "mirror": 1.25},
      "caustics": {"much": 1.0, "fade_m": 25.0},
      "shafts": {"colour": [0.08, 0.60, 0.95], "from": 1.0, "gain": 1.6, "fine_m": 0.09, "strength": 3.4, "forward": 0.55},
      "specks": {"box": [4.0, 4.0, 5.0], "at": [2.05, 0.0, 0.6], "size_mm": [0.22, 0.67], "few": 3.0, "sink_mm_s": 10.0, "stray_mm_s": 10.0, "colour": [0.76, 0.85, 0.9]},
@@ -285,6 +362,15 @@ The question: "Does the reef look more like real water, without going too dark?"
  }
  FINE = "r.VolumetricFog.LightFunction.DirectionalLightSupersampleScale"      # the sheet on which the engine draws the shafts' pattern: at 4 a dot of it is a third of a metre wide
  SEA = {"wind": "sm.Sea.Wind", "direction": "sm.Sea.Direction", "fetch": "sm.Sea.Fetch", "chop": "sm.Sea.Chop", "gust": "sm.Sea.Gust", "swell": "sm.Sea.Swell", "wander": "sm.Sea.Wander"}
+@@ -94,7 +98,7 @@
+         "SURFACE": float(w["surface"]), "BED": float(w["bed"]), "LOSS": w["loss"], "FOG": float(min(w["loss"])), "NEUTRAL": float(w["neutral"]),
+         "HAZE": hz["level"], "UP": hz["up"], "SIDE": float(hz["side"]), "GLOW": hz["glow"], "GLOW_TIGHT": float(hz["glow_tight"]),
+         "DOWN": w["down"], "DOWN_GREY": float(min(w["down"])), "FAR": float(w["far"]),
+-        "HORIZON": w["above"]["horizon"], "ZENITH": w["above"]["zenith"], "SUN": float(w["above"]["sun"]),
++        "HORIZON": w["above"]["horizon"], "ZENITH": w["above"]["zenith"], "SUN": float(w["above"]["sun"]), "WINDOW": float(w["above"]["window"]),
+         "STEEP": float(look["steep"]), "SOFT": float(look["soft"]), "MIRROR": float(look["mirror"]),
+         "AMBIENT": float(w["ambient"]), "SUNLIGHT": [w["sun"]["strength"] * c for c in linear(w["sun"]["colour"])],
+         "FLOOR": w.get("floor") or [0.0, 0.0, 0.0],
 @@ -265,7 +269,8 @@
          lc = st.actor(unreal.DirectionalLight, "sun", (0, 0, 1000), turn).get_component_by_class(unreal.DirectionalLightComponent)
          setp(lc, intensity=aq_level.SUN_LUX * w["sun"]["strength"] * 4.0, mobility=unreal.ComponentMobility.MOVABLE, light_source_angle=1.2,          # its light function is carried at a quarter
@@ -305,44 +391,6 @@ The question: "Does the reef look more like real water, without going too dark?"
          sc.recapture_sky()
          aq_level.post(st)
          pp = next(a for a in st.acts.get_all_level_actors() if isinstance(a, unreal.PostProcessVolume))
---- a/aquarium/unreal/Python/aq_tank_shell.py
-+++ b/aquarium/unreal/Python/aq_tank_shell.py
-@@ -46,6 +46,10 @@
- # it from bringing old frames back (r.TSR.Resurrection) and make it give up a pixel that changed sooner (mode 0). Laid beside a clip without them (24 Dec, 22:25) they
- # made no difference one can see; what cured the sparkle is in the shaders (Steady, and slope()'s B). Harmless, and nobody needs them.
- WATER_MOVES = {"r.TSR.Resurrection": 0, "r.TSR.ShadingRejection.Mode": 0}
-+# The light from all round inside a tank (docs/AQUARIUM_PLATFORM.md, "Light and tone"; aquarium/handover/platform/look/light.md): weak, from above only.
-+# Without it a rock's shade side has only Lumen's bounce. Cichlid, 25 Dec: at 0.25 the shaded rock (5th percentile) 0.0006 -> 0.0009 linear, lit tops +0.13 stops,
-+# 11.15 -> 10.92 stops in all; at 0.6 the shade 0.0014 but the heap looks evenly lit. A record may give its own as "fill_light".
-+FILL_LIGHT = 0.25
- 
- les = lambda: unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)      # noqa: E731
- 
-@@ -276,6 +280,16 @@
-     return made
- 
- 
-+def fill(rec, st):
-+    """The light from all round, once for the level (not once a TV): the reef's blue daylight map, nothing from below."""
-+    sc = st.actor(unreal.SkyLight, "tank fill", (0, 0, 200)).get_component_by_class(unreal.SkyLightComponent)
-+    setp(sc, mobility=unreal.ComponentMobility.MOVABLE, source_type=unreal.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP, cubemap=eal.load_asset(ROOT + "/Tex/T_Sky"),
-+         intensity=float(rec.get("fill_light", FILL_LIGHT)), volumetric_scattering_intensity=0.0, real_time_capture=False)
-+    aq_level.below(sc, (0.0, 0.0, 0.0))
-+    sc.recapture_sky()
-+    return sc
-+
-+
- # ---------------------------------------------------------------- the shell's own level, and a picture of it
- 
- def bring(only=()):
-@@ -312,6 +326,7 @@
-     st.acts.destroy_actors([a for a in st.acts.get_all_level_actors() if not isinstance(a, unreal.WorldSettings)])
-     for sc in rec["screens"]:
-         shell(rec, sc, st, standins=True)
-+    fill(rec, st)
-     aq_level.post(st)
-     aq_level.camera(st, cam)
-     if not les().save_current_level():
 --- a/aquarium/unreal/Python/aq_scene.py
 +++ b/aquarium/unreal/Python/aq_scene.py
 @@ -414,7 +414,9 @@
@@ -356,9 +404,49 @@ The question: "Does the reef look more like real water, without going too dark?"
  
      def _posed(self, animals):
          """[(mesh, rows)] of the poses named, joined by +; "moment": the scene's own world at one second."""
+--- a/aquarium/unreal/Python/aq_materials.py
++++ b/aquarium/unreal/Python/aq_materials.py
+@@ -17,10 +17,11 @@
+ LOOK = {
+     # SURFACE_M, the height of the calm surface, is the scene's surface_y (build)
+     "SIGMA": (0.300, 0.150, 0.130), "SIGMA_FOG": 0.130,       # loss per metre, red green blue; the fog carries the smallest
+-    "VEIL_TOP": (0.026, 0.200, 0.42), "VEIL_MID": (0.013, 0.052, 0.185), "VEIL_LOW": (0.007, 0.028, 0.110),
++    # the water's own light, 0.6 of 24 Dec's: the depth from the water, not the exposure, so the sand's sun patches keep HDR's headroom (look/hdr-reef.md, 25 Dec)
++    "VEIL_TOP": (0.0156, 0.120, 0.252), "VEIL_MID": (0.0078, 0.0312, 0.111), "VEIL_LOW": (0.0042, 0.0168, 0.066),
+     "SHAFT_ALBEDO": (0.08, 0.60, 0.95),
+     "LF_GAIN": 4.0,
+-    "SKY": 1.7, "REEF_LIGHT": 0.9,
++    "SKY": 1.02, "REEF_LIGHT": 0.9,                                   # SKY 1.7 until 25 Dec: 0.6 of it, with the veil (look/hdr-reef.md)
+     # the surface: how much lighter its mirror is than the water behind, how much steeper its waves look than they are, and the least spread of tilts within a glint;
+     # the caustics' share of the sun on the reef; how bright a line has to be to make a beam, and the beam's strength
+     "MIRROR": 1.25, "STEEP": 1.9, "GLINT_SOFT": 0.07, "CAUSTIC": 1.0, "RAY_FROM": 1.0, "RAY_GAIN": 1.6,
+--- a/aquarium/unreal/Shaders/open_water_surface.hlsl
++++ b/aquarium/unreal/Shaders/open_water_surface.hlsl
+@@ -46,7 +46,9 @@
+ float3 us = ow.to_sun();
+ float3 sun_air = normalize(float3(us.xy * 1.333, sqrt(max(1 - 1.777 * dot(us.xy, us.xy), 0.04))));
+ float mu = saturate(dot(tr, sun_air));
+-float3 over = ow.above(tr, p) * Sky.rgb * Sky.w;
++// above.window: the sky seen through the window only, not the light it sends down (ZENITH lights the fish too). The open ocean's 2.5 keeps its sun patches
++// at about 2.5-3x SDR white for HDR at the shared exposure -0.75 (aquarium/handover/platform/look/hdr-open-ocean.md, 25 Dec)
++float3 over = ow.above(tr, p) * Sky.rgb * Sky.w * @OW_WINDOW@;
+ float3 disc = SunColor.rgb * @OW_SUN@ * Sun.w * (0.8 * mu * mu * mu + 3.0 * pow(mu, 24.0) + 18.0 * pow(mu, 400.0));
+ float3 col = lerp(mirror, over + disc, inside * share);
+ // foam on the crests that fold over: light comes through it from everywhere, and it is no mirror
+--- a/aquarium/handover/platform/open-water.md
++++ b/aquarium/handover/platform/open-water.md
+@@ -69,7 +69,7 @@
+ | `haze` | `level`: the water's own light straight ahead; `up`: how fast it grows with height (e to the `up` times the sine of the height: 1.5 is 4.5 times straight up); `side`: more towards the sun's side; `glow`, `glow_tight`: a bright place round the sun, and how small |
+ | `down` | [r, g, b] daylight lost for each metre of depth |
+ | `sun` | `up`: degrees above level, **under water** (never under 41); `to`: degrees from straight ahead to the right; `colour`; `strength` |
+-| `above` | `horizon`, `zenith`: the sky through the surface; `sun`: the disc |
++| `above` | `horizon`, `zenith`: the sky through the surface; `sun`: the disc; `window` (default 1): times what is seen through the surface only (`zenith` also lights what swims) |
+ | `floor` | the floor's colour in sunlight, if the surface mirrors one. Left out in deep water |
+ | `surface_look` | `steep`: how much steeper its waves look than they are; `soft`: the least spread of a glint; `mirror`: its mirror against the water behind |
+ | `caustics` | `much` 0..1; `fade_m`: depth by which two thirds of the lines are gone |
 --- a/aquarium/scene/day.yaml
 +++ b/aquarium/scene/day.yaml
-@@ -40,10 +40,10 @@
+@@ -40,7 +40,7 @@
    sun.shafts: 3.4
    sun.color: [1.0, 0.9301, 0.8469]
    sun.dir: [0.4997, 0.86603, 0.01745]
@@ -366,11 +454,7 @@ The question: "Does the reef look more like real water, without going too dark?"
 +  sky.intensity: 0.30                     # = aq_level.FILL (was 0.65; look/light.md)
    sky.color: [1.0, 1.0, 1.0]
    water.color: [1.0, 1.0, 1.0]
--  exposure.bias: 0.0
-+  exposure.bias: -0.25                    # = aq_level.REEF_EXPOSURE (was 0.0; look/README.md): an engine that does not say its own gets this sent back
-   mpc.Caustics: 1.0
-   mpc.Rays: 1.0
- 
+   exposure.bias: 0.0
 ```
 
 `look-real-scenes.patch`:
@@ -399,4 +483,29 @@ The question: "Does the reef look more like real water, without going too dark?"
      sc.recapture_sky()
      aq_level.post(st)
      grade(st)
+--- a/aquarium/unreal/Shaders/bigtank_surface.hlsl
++++ b/aquarium/unreal/Shaders/bigtank_surface.hlsl
+@@ -42,5 +42,9 @@
+ // Snell's window: within 48.6 degrees of straight up (lean over 0.66) the room above shows through, bright; outside it the skin is a mirror. From
+ // in front of the screen, 3.4 m down and 8 m from the nearest surface in view, a sight line is 70 degrees off it: only a steep ripple gets there
+ float window = smoothstep(0.60, 0.70, lean);
+-float3 lit = lerp(float3(0.20, 0.62, 1.0), float3(0.42, 0.86, 1.0), zone) * ((lamps * (0.9 * glow + 3.4 * through) + 0.6 * through * dim + 3.0 * window) * keep);
++// the lamps through a leaning ripple and Snell's window are light over white: four times what they were and a little whiter, so that HDR has a surface
++// to open (about 2.5x SDR white at the shared exposure -0.75; platform/look/hdr-big-tank-jellies.md, 25 Dec). The dim glow between them stays as it was
++float3 tint = lerp(float3(0.20, 0.62, 1.0), float3(0.42, 0.86, 1.0), zone);
++float3 hot = lerp(tint, float3(0.80, 0.95, 1.0), 0.5);
++float3 lit = (tint * (lamps * 0.9 * glow + 0.6 * through * dim) + hot * 4.0 * (lamps * 3.4 * through + 3.0 * window)) * keep;
+ return (mirror + lit) * bt.tint(path);
+--- a/aquarium/scene/open-ocean.json
++++ b/aquarium/scene/open-ocean.json
+@@ -122,7 +122,8 @@
+     3.6,
+     3.9
+    ],
+-   "sun": 3.5
++   "sun": 8.75,
++   "window": 2.5
+   },
+   "surface_look": {
+    "steep": 1.9,
 ```

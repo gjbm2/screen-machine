@@ -7,6 +7,8 @@ SDR: the engine's filmic tonemapper as the lead's grade.py copies it (TonemapCom
 film constants settable, 8-bit sRGB out, measured by aquarium.tools.look_contrast.measure_array (the same figures as a PNG still).
 HDR: the lead's curve (same toe and middle; past the knee 0.6 it opens to 1000 nits, SDR white 203), measured on display light / 203 with the same
 formulas (range, local rms at sigma = width/20 on log2 held at 1/16 stop, p1). Exposure: the EXR times 2**bias (manual exposure is a plain gain).
+HDR headroom (look/README.md, "HDR headroom"): `headroom_x`, the brightest 9x9 box mean of grade.py's MaxRGB display light over 203 nits (times SDR
+white; a lone glint does not count), and `peak_x`, the brightest pixel (the lead's 582 nits = 2.87). Sunlit views want about 2.5 to 3.
 """
 import argparse
 import itertools
@@ -51,19 +53,26 @@ def render(src, bias=0.0, curve=True, **film):
     x = src * np.float32(2 ** bias)
     if not curve:                                           # a scene with its tone curve off (jellies): sRGB of the graded light
         rgb = np.stack([x[2], x[0], x[1]], -1)
-        return np.round(G.srgb(rgb) * 255), None
+        return np.round(G.srgb(rgb) * 255), None, None
     s, d, n = g(np.ascontiguousarray(x))
-    return np.round(np.clip(s, 0, 1) * 255), d
+    return np.round(np.clip(s, 0, 1) * 255), d, n
 
 
-def hdr_measure(d):
+def box_max(a, k=9):
+    """The largest mean of a k x k box."""
+    c = np.pad(np.cumsum(np.cumsum(a.astype(np.float64), 0), 1), ((1, 0), (1, 0)))
+    return float(((c[k:, k:] - c[:-k, k:] - c[k:, :-k] + c[:-k, :-k]) / (k * k)).max())
+
+
+def hdr_measure(d, n=None):
     """d: PQ R'G'B' (BT.2020) -> the study's figures on display light, 1 = SDR white (203 nits)."""
     L = G.unpq(d.astype(np.float64)) @ np.array([.2627, .6780, .0593]) / 203.0
     p1, p50, p99 = np.percentile(L, [1, 50, 99])
     g = Image.fromarray(np.uint8(np.clip(np.log2(np.maximum(L, 1e-4)) * 16 + 255, 0, 255)))
     wide = np.asarray(g.filter(ImageFilter.GaussianBlur(L.shape[1] / 20)), float)
     return {"range_1_99": float(np.log2(max(p99, 1e-5) / max(p1, 1e-5))), "local_rms": float(np.std((np.asarray(g, float) - wide) / 16)),
-            "p1": float(p1), "p50": float(p50), "p99": float(p99), "peak_nits": float(L.max() * 203)}
+            "p1": float(p1), "p50": float(p50), "p99": float(p99), "peak_nits": float(L.max() * 203),
+            **({"headroom_x": box_max(n) / 203.0, "peak_x": float(n.max()) / 203.0} if n is not None else {})}
 
 
 def short(m):
@@ -87,7 +96,7 @@ def main():
     a = ap.parse_args()
     src = load(a.exr)
     if a.cmd == "check":
-        s, _ = render(src, curve=not a.no_curve)
+        s, _, _ = render(src, curve=not a.no_curve)
         png = np.asarray(Image.open(sorted(p for p in os.scandir(a.other) if p.name.endswith(".png"))[0].path).convert("RGB"), float)
         diff = np.abs(s - png)
         print(json.dumps({"mean_abs_code": float(diff.mean()), "p99_abs_code": float(np.percentile(diff, 99)),
@@ -95,14 +104,14 @@ def main():
         return
     fl = lambda t: [float(v) for v in t.split(",")]        # noqa: E731
     for bias, toe, slope, shoulder in itertools.product(fl(a.bias), fl(a.toe), fl(a.slope), fl(a.shoulder)):
-        s, d = render(src, bias, curve=not a.no_curve, slope=slope, toe=toe, shoulder=shoulder)
+        s, d, n = render(src, bias, curve=not a.no_curve, slope=slope, toe=toe, shoulder=shoulder)
         out = {"name": a.other, "bias": bias, "toe": toe, "slope": slope, "shoulder": shoulder, "sdr": short(measure_array(s))}
         if a.band:
             y0, y1 = fl(a.band)
             h = s.shape[0]
             out["band"] = short(measure_array(s[int(h * y0):int(h * y1)]))
         if a.hdr and d is not None:
-            out["hdr"] = {k: round(v, 4) for k, v in hdr_measure(d).items()}
+            out["hdr"] = {k: round(v, 4) for k, v in hdr_measure(d, n).items()}
         if a.png:
             os.makedirs(a.png, exist_ok=True)
             Image.fromarray(np.uint8(s)).save(os.path.join(a.png, f"{a.other}_b{bias:+.2f}_t{toe:.2f}_s{slope:.2f}_h{shoulder:.2f}.png"))
