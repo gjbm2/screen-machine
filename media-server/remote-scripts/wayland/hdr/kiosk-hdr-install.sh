@@ -24,8 +24,10 @@ if [[ $(cat $P/.tarball 2>/dev/null) != "$sum" ]]; then
     rm -rf $P.old; [[ -e $P ]] && mv $P $P.old; mv $P.new $P; rm -rf $P.old
 fi
 install -d -m 755 $P/libexec/kiosk $P/etc/kiosk
-install -m 755 "$HERE"/kiosk-hdr-{start,launch,cleanup,deadman} $P/libexec/kiosk/
+install -m 755 "$HERE"/kiosk-hdr-{start,launch,cleanup,deadman,signal} $P/libexec/kiosk/
 install -m 644 "$HERE/sway-kiosk-hdr.conf" $P/etc/kiosk/
+# kept if anybody changed it; the first version as it came (25 Dec) is replaced
+[[ $(sha256sum 2>/dev/null < /etc/default/kiosk-hdr) == dacc05664ad6* ]] && rm /etc/default/kiosk-hdr
 [[ -e /etc/default/kiosk-hdr ]] || install -m 644 "$HERE/kiosk-hdr.default" /etc/default/kiosk-hdr
 
 # 2. the units (not enabled, not started)
@@ -33,6 +35,9 @@ for u in kiosk-hdr.service kiosk-hdr-deadman.service; do
     sed "s/@@KIOSK_USER@@/$KUSER/" "$HERE/$u" | install -m 644 /dev/stdin /etc/systemd/system/$u
 done
 systemctl daemon-reload
+
+# 3. what the driver tells the TVs on a clean kiosk, to compare with after each visit
+if [[ $(systemctl is-active kiosk.service) == active ]]; then $P/libexec/kiosk/kiosk-hdr-signal --keep || true; fi
 
 echo "Installed. Nothing was started; the TVs are untouched."
 echo "  Over: sudo systemctl start kiosk-hdr.service"

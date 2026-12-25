@@ -2,11 +2,16 @@
 # any line, without sudo, in ~/kiosk-hdr/kiosk-hdr.env. The live kiosk (kiosk.service) doesn't read this.
 
 # HDR10 output per TV: on or off. Chrome only sees it if it is on when Chrome starts: after a change, restart the unit.
+# South has not been tried with HDR.
 KIOSK_HDR_NORTH=on
-KIOSK_HDR_SOUTH=on
+KIOSK_HDR_SOUTH=off
 
-# Mode per TV. With HDR on at 60 Hz the Intel driver (6.8) sends 8-bit RGB, because 10-bit RGB doesn't fit the port
-# and it only tries 4:2:0 when 8-bit doesn't fit either. 3840x2160@30Hz sends true 10-bit RGB.
+# True 10 bit at 4K60 for a TV with HDR on: sent as 4:2:0, with a colour matrix that undoes the driver's wrong one. Without it the driver
+# sends 8-bit RGB, undithered. Not tried on the TVs yet (trial/tv_trial.py 10bit-colour).
+#KIOSK_10BIT_NORTH=on
+#KIOSK_10BIT_SOUTH=on
+
+# Mode per TV.
 KIOSK_MODE_NORTH=3840x2160@60Hz
 KIOSK_MODE_SOUTH=3840x2160@60Hz
 

@@ -24,7 +24,9 @@ StandardError=journal
 UtmpIdentifier=tty1
 UtmpMode=user
 Environment=XDG_SESSION_TYPE=wayland
+# Root: true 10 bit where KIOSK_10BIT_* asks for it
+ExecStartPre=-+/opt/kiosk-hdr/libexec/kiosk/kiosk-hdr-signal prepare
 ExecStart=/opt/kiosk-hdr/libexec/kiosk/kiosk-hdr-start
 ExecStopPost=-+/opt/kiosk-hdr/libexec/kiosk/kiosk-hdr-cleanup
 Restart=no
-TimeoutStopSec=20
+TimeoutStopSec=30

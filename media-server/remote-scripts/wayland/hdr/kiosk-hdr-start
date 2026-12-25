@@ -3,7 +3,7 @@
 # "kiosk-hdr-start --print-config" only prints the config (for sway --validate).
 PREFIX=$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)
 set -a   # the launcher (a child of sway) needs them too
-KIOSK_HDR_NORTH=on KIOSK_HDR_SOUTH=on KIOSK_MODE_NORTH=3840x2160@60Hz KIOSK_MODE_SOUTH=3840x2160@60Hz
+KIOSK_HDR_NORTH=on KIOSK_HDR_SOUTH=off KIOSK_MODE_NORTH=3840x2160@60Hz KIOSK_MODE_SOUTH=3840x2160@60Hz
 KIOSK_SDR_WHITE_NITS=203 KIOSK_VIDEO=zerocopy
 # What sway offers Chrome to draw in (wlroots-client-formats.patch). Left to itself Chrome takes compressed half float for
 # HDR, which this Intel chip can't put on the screen: sway then has to copy every 4K frame, two thirds of the GPU's time.
