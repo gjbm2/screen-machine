@@ -1,0 +1,13 @@
+36 throws, 8 s: furthest past the glass +0.047 m; past it at all: 5; fastest 1.28 m/s, spun 1.25 rad/s, thrown back at most 0.73 m/s; gone wild: {}
+   in 15 bank -80 pitch 35 span 2.4: past +0.047, fastest 0.99, spun 1.25, by its point ([0.82, 0.0, 0.04], 1.9)
+   in 45 bank 80 pitch 0 span 3.0: past +0.004, fastest 0.84, spun 0.84, by its point ([0.9, 0.0, 0.14], 5.73)
+   in 15 bank 80 pitch 35 span 2.4: past +0.003, fastest 1.12, spun 1.17, by its point ([0.82, 0.0, 0.04], 5.62)
+   in 15 bank -80 pitch 0 span 3.0: past +0.001, fastest 0.94, spun 0.87, by its point ([0.7, -0.0, -0.05], 1.03)
+   in 45 bank 150 pitch 35 span 2.4: past +0.000, fastest 1.09, spun 1.22, by its point ([-0.82, -0.0, 0.04], 4.37)
+   in 15 bank 150 pitch 0 span 3.0: past -0.000, fastest 1.03, spun 0.89, by its point ([0.82, 0.0, 0.04], 6.95)
+   in 15 bank 150 pitch 35 span 2.4: past -0.006, fastest 1.01, spun 1.21, by its point ([0.82, 0.0, 0.04], 4.57)
+   in 45 bank 80 pitch 35 span 2.4: past -0.013, fastest 0.78, spun 0.81, by its point ([0.82, 0.0, 0.04], 4.1)
+   in 90 bank -80 pitch 35 span 2.4: past -0.014, fastest 0.88, spun 0.98, by its point ([0.55, -0.0, -0.14], 7.58)
+   in 45 bank 150 pitch 0 span 3.0: past -0.021, fastest 0.78, spun 0.74, by its point ([0.82, 0.0, 0.04], 3.15)
+   in 45 bank -80 pitch 0 span 3.0: past -0.021, fastest 1.11, spun 0.92, by its point ([0.09, -0.05, -0.5], 0.57)
+   in 15 bank 80 pitch 0 span 3.0: past -0.021, fastest 0.84, spun 0.92, by its point ([0.82, 0.0, 0.04], 4.18)

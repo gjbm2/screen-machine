@@ -1,0 +1,5 @@
+full in the exporter 1.3 | animals' class {'SwimManta'}
+160 records, 40 s, seed 5: drawn against moved: typical point 4.15 mm, worst point of a pose median 1.0 mm, 95% 207.5, worst 320.9 mm (4.5 s, manta 0, point [0.61 0.   0.21])
+attitude off by at most 0.003 degrees | most carried: strength 0.97, bend 1.00, pitch twist 0.500, roll twist 0.500 rad | records at their limit: amp 0, bend 40, pitch twist 29; roll wrong 11
+without the pitch twist the worst point would be off by up to 428 mm, without the roll twist 249 mm
+furthest a point is moved: 156.2 cm on a 3 m manta (the material's limit: wpo_cm of the exporter)

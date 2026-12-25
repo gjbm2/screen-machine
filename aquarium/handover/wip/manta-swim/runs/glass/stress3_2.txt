@@ -1,0 +1,11 @@
+Traceback (most recent call last):
+  File "/home/gjbm2/dev/screen-machine/aquarium/handover/wip/manta-swim/checks/stress.py", line 33, in <module>
+    w.step(1 / 60); lean += sum(abs(m.bank) > np.radians(25) for m in ms); pressed += (w.press > 1).sum()
+    ^^^^^^^^^^^^^^
+  File "/home/gjbm2/dev/screen-machine/aquarium/tools/bigtank_manta_swim.py", line 1227, in step
+    sw.step(dt, push=push)
+  File "/home/gjbm2/dev/screen-machine/aquarium/service/world/swim.py", line 322, in step
+    _step(dt, o, self.R, self.X, self.xi, self.Pi, fresh, p.r, p.r if p.was is None else p.was, p.was is not None, p.t, p.n, p.b,
+  File "/home/gjbm2/.venvs/sm-aquarium/lib/python3.12/site-packages/numba/np/linalg.py", line 894, in _check_finite_matrix
+    raise np.linalg.LinAlgError(
+numpy.linalg.LinAlgError: Array must not contain infs or NaNs.

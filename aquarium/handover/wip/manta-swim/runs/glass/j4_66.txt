@@ -1,0 +1,16 @@
+seed 66, 5 s: FAULT touching: (0.008, 'manta1', 'lap', 'blacktip3', 'roam', 4.8) | nearest wall 4.42 3.93 | past the glass at most -1.201 | nearest skins (0.008, 'manta1', 'lap', 'blacktip3', 'roam', 4.8) | nearest ledge (0.785, 'manta0', 'lap', 'ledge 12', 3.1) | wall rule 49.1 %, lean over 25 73 % | sweeps (manta, s, m) [] | never begun ['manta_sweep', 'manta_climb', 'manta_bank', 'sandtiger_pass', 'blacktip_pass', 'turtle_glass', 'turtle_breathe', 'turtle_rest', 'grouper_cruise', 'grouper_glass', 'grouper_rise', 'grouper_yawn']
+  seconds (both mantas): {'near': 0, 'along': 0, 'slow': 0, 'low': 0, 'walled': 0, 'urge': 0}
+  stops near the glass, seconds: {}
+  wishes: refused by the world {} | 
+  manta0 
+       0 s lap    at  +5.0 +1.2  -8.6 head +150 u 0.81 pitch  -0 bank  +0 gap +5.77 asks +0.03 -0.04 walled 0.0
+       1 s lap    at  +5.4 +1.1  -7.9 head +149 u 0.85 pitch  -2 bank +16 gap +5.44 asks +0.28 +0.09 walled 1.0
+       2 s lap    at  +5.9 +1.1  -7.2 head +152 u 0.84 pitch  -2 bank +41 gap +5.23 asks +0.28 +0.10 walled 1.0
+       3 s lap    at  +6.0 +1.3  -6.6 head +159 u 0.69 pitch  +1 bank +43 gap +4.44 asks +0.28 +0.09 walled 1.0
+       4 s lap    at  +5.9 +1.4  -6.1 head +169 u 0.64 pitch  +4 bank +51 gap +4.80 asks +0.25 +0.00 walled 0.8
+  manta1 
+       0 s lap    at  -3.9 +1.5  -6.1 head +132 u 0.72 pitch  -0 bank  -0 gap +5.39 asks -0.01 -0.04 walled 0.0
+       1 s lap    at  -3.3 +1.4  -5.5 head +133 u 0.76 pitch  -1 bank -15 gap +4.98 asks -0.28 +0.09 walled 0.0
+       2 s lap    at  -2.8 +1.5  -5.1 head +129 u 0.70 pitch  +0 bank -41 gap +4.42 asks -0.16 +0.17 walled 0.0
+       3 s lap    at  -2.2 +1.7  -4.9 head +125 u 0.70 pitch  +7 bank -30 gap +4.24 asks -0.27 +0.08 walled 0.0
+       4 s lap    at  -1.6 +1.9  -4.5 head +124 u 0.71 pitch +12 bank -53 gap +4.20 asks -0.28 -0.03 walled 0.0

@@ -1,0 +1,7 @@
+36 throws, 8 s: furthest past the glass +0.200 m; past it at all: 16; fastest 1.43 m/s, spun 1.24 rad/s, thrown back at most 0.78 m/s; gone wild: {}
+   in 15 bank -80 pitch 35 span 2.4: past +0.200, fastest 1.10, spun 1.23
+   in 90 bank 150 pitch 0 span 3.0: past +0.090, fastest 1.08, spun 0.81
+   in 15 bank 150 pitch 0 span 3.0: past +0.087, fastest 1.43, spun 1.12
+   in 15 bank -80 pitch 0 span 3.0: past +0.075, fastest 1.02, spun 1.04
+   in 90 bank -80 pitch 35 span 2.4: past +0.069, fastest 0.87, spun 1.04
+   in 45 bank -80 pitch 35 span 2.4: past +0.047, fastest 0.79, spun 0.91

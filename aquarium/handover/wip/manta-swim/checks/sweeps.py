@@ -9,6 +9,7 @@ for j in range(n):
     sense, span = (1, -1)[j % 2], (3.0, 2.4)[j // 2 % 2]; pos, yaw = _on_ring(MS.LAPS, 1.0, 2 * np.pi * (j * .618 % 1), sense, float(rng.uniform(0, 1)))
     m = MS.SwimManta(pos, yaw, span, sense, pos[1], .78 if span == 3 else .70, "reef"); m.room = (-11.75, 11.75, -22.5); ms.append(m)
 w = MS.Water(ms, tank, 5); was = [None] * n; lines = []; front = 0; wait = 0; urges = 0; rolled = 0; lean = []; pressed = 0; rest = 0; walled = 0
+at = {}
 for i in range(int(T * 60)):
     for j, m in enumerate(ms):
         if not m.plan and m.do == "lap" and i % 60 == j: m.tell("sweep", 1); urges += 1
@@ -27,6 +28,9 @@ for i in range(int(T * 60)):
             lines.append("%2d %.1fm from %3.0f s: x %+.1f z %.1f in %+3.0f | %4.1f s | %s | nearest skin %.2f m (bank %+.0f, x %+.1f) | wall %.1f" % (j, m.span, a["t"], a["x"], a["z"], a["inn"], i / 60 - a["t"],
                 "LAY OVER %.0f deg, belly %.2f m off, at x %+.1f" % (a["bank"], a["belly"], a["at"]) if r else "let go at x %+.1f z %.2f in %+.0f u %.2f" % (m.pos[0], m.pos[2], np.degrees(MS._inward(m.yaw)), m.speed), a["skin"], a["sb"], a["sx"], a["wall"])); was[j] = None
     w.step(1 / 60); pressed += (w.press > 1).sum()
+    for j in np.nonzero(w.press > 1)[0]:
+        if i - at.get(j, -999) > 60: print('  pressed: %2d at %3.0f s, %s near %d x %+.1f z %.1f in %+4.0f bank %+3.0f walled %.1f u %.2f' % (j, i / 60, ms[j].do, ms[j].nearing, ms[j].pos[0], ms[j].pos[2], np.degrees(MS._inward(ms[j].yaw)), np.degrees(ms[j].bank), ms[j].walled, ms[j].speed))
+        at[j] = i
     lean.append([abs(m.bank) for m in ms]); rest += sum(m.held > .5 for m in ms); walled += sum(m.walled > .02 for m in ms)
 print("\n".join(lines)); print("%d urges, %d starts, %d lay over; in the front 4.8 m %.0f%% of the time; a manta lies over %.1f times in ten minutes if it always wants to" % (urges, len(lines), rolled, 100 * front / n / (T * 60), rolled / n / T * 600))
 print("all of it: lean over 25 deg %.0f%%, resting %.0f%%, wall rule %.1f%%, pressed %.2f%%" % (100 * (np.array(lean) > np.radians(25)).mean(), 100 * rest / n / (T * 60), 100 * walled / n / (T * 60), 100 * pressed / n / (T * 60)))

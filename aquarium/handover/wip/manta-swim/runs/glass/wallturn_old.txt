@@ -1,0 +1,8 @@
+12 mantas 240 s: the rule acts 2.0 % of the time, 35 times (7.6 in ten minutes a manta)
+  skin from the wall as it begins, m     median 2.64, 90 % 4.13, most 5.01
+  for, s                                 median 1.40, 90 % 2.29, most 4.33
+  turns at most, rad/s                   median 0.24, 90 % 0.28, most 0.32
+  leans at most, degrees                 median 47.34, 90 % 60.28, most 74.28
+  turning changes by, rad/s2             median 0.12, 90 % 0.19, most 0.20
+  skin from the wall at its nearest, m   median 1.69, 90 % 2.89, most 4.14
+all of the cruise: turning changes by, rad/s2: 99 % 0.11, 99.9 % 0.16, most 0.20 | turns 99 % 0.26 | leans 99 % 53 | skin nearest a wall, m: 1 % 1.17, least 0.59

@@ -1,0 +1,51 @@
+builder_cpu: paused, the machine is needed (slot 7)
+seed 15, 211 s: FAULT touching: (0.004, 'manta1', 'lap', 'turtle5', 'breathe', 210.9) | nearest wall 1.62 1.38 | past the glass at most -0.066 | nearest skins (0.004, 'manta1', 'lap', 'turtle5', 'breathe', 210.9) | nearest ledge (0.391, 'manta1', 'lap', 'ledge 6', 42.0) | wall rule 15.5 %, lean over 25 32 % | sweeps (manta, s, m) [] | never begun []
+  seconds (both mantas): {'near': 0, 'along': 0, 'slow': 0, 'low': 0, 'walled': 0, 'urge': 222}
+  stops near the glass, seconds: {'not along 0.6': 10.9, 'not yet 4.8 m': np.float64(5.6), 'slow': 0.0, 'nose': 0.0, 'will head out': 8.3, 'will head in': 0.0, 'wing not near': np.float64(12.2), 'wall ahead': np.float64(0.3), 'too low': np.float64(0.0), 'somebody': 7.9}
+  wishes: refused by the world {} | manta1 bank 70-84 s begun (within 6 m 2 s, along 0, another there 0) | manta0 climb 43-143 s given up (within 6 m 12 s, along 7, another there 2) | manta1 bank 159-200 s begun (within 6 m 3 s, along 0, another there 0)
+  manta0 
+     189 s lap    at  +0.3 +2.2  -3.3 head -110 u 0.70 pitch  +7 bank +57 gap +2.25 asks +0.22 -0.05 walled 0.0
+     190 s lap    at  -0.2 +2.2  -3.7 head  -95 u 0.69 pitch  +6 bank +37 gap +2.83 asks -0.18 -0.05 walled 0.0
+     191 s lap    at  -0.6 +2.1  -4.3 head  -80 u 0.67 pitch  +1 bank  +9 gap +2.88 asks -0.28 -0.05 walled 0.0
+     192 s lap    at  -0.8 +1.8  -4.9 head  -66 u 0.69 pitch  -7 bank -14 gap +3.07 asks -0.28 +0.00 walled 0.0
+     193 s lap    at  -1.1 +1.4  -5.5 head  -56 u 0.74 pitch -13 bank -27 gap +3.48 asks +0.28 +0.09 walled 1.0
+     194 s lap    at  -1.5 +1.3  -6.2 head  -47 u 0.78 pitch -12 bank -12 gap +4.24 asks +0.04 +0.09 walled 0.5
+     195 s lap    at  -1.8 +1.2  -6.9 head  -37 u 0.77 pitch  -9 bank  -5 gap +4.82 asks +0.08 +0.12 walled 0.0
+     196 s lap    at  -2.1 +1.3  -7.7 head  -31 u 0.80 pitch  -3 bank  +3 gap +5.39 asks +0.15 +0.08 walled 0.0
+     197 s lap    at  -2.3 +1.6  -8.4 head  -28 u 0.79 pitch  +3 bank +13 gap +6.12 asks +0.15 -0.08 walled 0.0
+     198 s lap    at  -2.6 +1.8  -9.0 head  -32 u 0.74 pitch  +7 bank +10 gap +6.98 asks +0.16 -0.18 walled 0.0
+     199 s lap    at  -3.0 +1.7  -9.6 head  -39 u 0.67 pitch  +6 bank  +5 gap +7.68 asks +0.16 -0.15 walled 0.0
+     200 s lap    at  -3.4 +1.8 -10.2 head  -41 u 0.71 pitch  +6 bank +12 gap +7.26 asks +0.11 -0.10 walled 0.0
+     201 s lap    at  -3.8 +1.9 -10.9 head  -34 u 0.71 pitch  +3 bank +13 gap +6.70 asks +0.04 -0.13 walled 0.0
+     202 s lap    at  -4.0 +1.8 -11.4 head  -27 u 0.65 pitch  -1 bank +19 gap +6.60 asks +0.13 -0.15 walled 0.0
+     203 s lap    at  -4.4 +1.8 -12.2 head  -25 u 0.77 pitch  -1 bank +21 gap +6.22 asks +0.15 -0.10 walled 0.0
+     204 s lap    at  -4.8 +1.8 -13.0 head  -27 u 0.83 pitch  -2 bank +18 gap +6.22 asks +0.16 -0.04 walled 0.0
+     205 s lap    at  -5.2 +1.7 -13.8 head  -26 u 0.86 pitch  -1 bank +23 gap +5.66 asks +0.18 -0.00 walled 1.0
+     206 s lap    at  -5.4 +1.8 -14.7 head  -23 u 0.85 pitch  +1 bank +33 gap +4.97 asks +0.27 +0.06 walled 0.8
+     207 s lap    at  -5.4 +1.8 -15.4 head  -13 u 0.79 pitch  -2 bank +43 gap +5.63 asks +0.19 +0.09 walled 0.1
+     208 s lap    at  -5.0 +1.7 -16.1 head   -2 u 0.81 pitch  -2 bank +21 gap +5.42 asks +0.20 +0.11 walled 0.0
+     209 s lap    at  -4.6 +1.8 -16.9 head  +10 u 0.85 pitch  -0 bank +31 gap +4.77 asks +0.28 +0.09 walled 0.0
+     210 s lap    at  -4.1 +1.7 -17.5 head  +22 u 0.82 pitch  -3 bank +44 gap +4.38 asks +0.18 +0.01 walled 0.0
+  manta1 
+     189 s lap    at  -4.6 +1.8 -11.0 head -144 u 0.61 pitch  +0 bank  +9 gap +6.36 asks -0.00 -0.18 walled 0.0
+     190 s lap    at  -5.2 +1.6 -10.4 head -139 u 0.73 pitch  -6 bank  +2 gap +5.97 asks -0.00 -0.18 walled 0.0
+     191 s lap    at  -5.8 +1.3  -9.8 head -136 u 0.81 pitch  -9 bank  -2 gap +5.29 asks -0.04 -0.01 walled 0.0
+     192 s lap    at  -6.4 +1.4  -9.2 head -136 u 0.84 pitch  -5 bank  -9 gap +4.72 asks -0.24 +0.04 walled 1.0
+     193 s lap    at  -7.2 +1.4  -8.7 head -135 u 0.87 pitch  -1 bank -39 gap +4.04 asks -0.28 +0.18 walled 1.0
+     194 s lap    at  -7.5 +1.6  -8.2 head -143 u 0.74 pitch  +3 bank -41 gap +3.53 asks -0.19 +0.18 walled 0.5
+     195 s lap    at  -7.5 +1.8  -7.6 head -155 u 0.70 pitch +12 bank -32 gap +3.48 asks -0.16 -0.03 walled 0.0
+     196 s lap    at  -7.3 +1.8  -6.9 head -170 u 0.73 pitch  +5 bank -33 gap +3.53 asks -0.18 -0.15 walled 0.0
+     197 s lap    at  -7.2 +1.5  -6.2 head -179 u 0.76 pitch  -7 bank -29 gap +3.68 asks -0.18 -0.08 walled 0.0
+     198 s lap    at  -6.9 +1.3  -5.6 head +175 u 0.72 pitch  -7 bank -25 gap +3.80 asks -0.20 +0.00 walled 0.0
+     199 s lap    at  -6.6 +1.3  -5.0 head +168 u 0.67 pitch  -5 bank -21 gap +4.14 asks -0.20 +0.00 walled 0.0
+     200 s bank   at  -6.3 +1.2  -4.6 head +158 u 0.61 pitch  -4 bank -21 gap +3.89 asks -0.19 +0.01 walled 0.0
+     201 s bank   at  -5.8 +1.3  -4.2 head +149 u 0.60 pitch  -1 bank -20 gap +3.61 asks -0.16 -0.00 walled 0.0
+     202 s bank   at  -5.4 +1.3  -3.8 head +144 u 0.60 pitch  +0 bank -18 gap +3.24 asks -0.16 -0.00 walled 0.0
+     203 s bank   at  -4.8 +1.3  -3.4 head +138 u 0.66 pitch  +1 bank -21 gap +2.57 asks -0.16 -0.00 walled 0.0
+     204 s bank   at  -4.1 +1.3  -3.0 head +130 u 0.70 pitch  +2 bank -36 gap +2.70 asks -0.28 -0.00 walled 0.0
+     205 s bank   at  -3.6 +1.4  -2.9 head +119 u 0.62 pitch  +2 bank -46 gap +1.90 asks -0.28 -0.00 walled 0.0
+     206 s bank   at  -3.0 +1.4  -3.0 head +105 u 0.61 pitch  +2 bank -45 gap +2.17 asks -0.20 +0.00 walled 0.0
+     207 s bank   at  -2.4 +1.4  -3.4 head  +92 u 0.64 pitch  +4 bank -38 gap +2.59 asks -0.28 +0.00 walled 0.0
+     208 s bank   at  -2.1 +1.2  -3.9 head  +78 u 0.64 pitch  +1 bank -41 gap +2.76 asks -0.28 +0.00 walled 0.0
+     209 s bank   at  -1.8 +1.0  -4.6 head  +59 u 0.71 pitch  -4 bank -40 gap +3.09 asks -0.26 +0.08 walled 0.0
+     210 s lap    at  -1.7 +1.0  -5.3 head  +41 u 0.70 pitch  -3 bank -25 gap +3.44 asks -0.03 +0.13 walled 0.0

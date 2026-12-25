@@ -1,0 +1,3 @@
+16 mantas, 240 s, seed 1: FAULTS 0 (at a wall over 5 s: 0; ever slower than .25 m/s: 0); furthest past the glass +0.003 m, nearest median 1.56
+forecast when the rule began to act, against the least water there was: 143 times; it came nearer than said by: median -0.74 m, 90% +0.62, worst +4.28; skin within .1 m of a wall 1 times
+wall rule 21.0%, pressed 0.10%, getting off a wall 0.00%, lean over 25: 41%

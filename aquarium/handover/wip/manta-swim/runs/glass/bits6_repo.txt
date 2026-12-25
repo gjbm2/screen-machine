@@ -1,0 +1,9 @@
+False | 14400 steps of 7 animals
+manta      Manta          7f6a1775dceb48d4505f1525 [-1.11403, 0.97391, -8.90724]
+manta      Manta          7b0c02155b936821ded6f5ce [1.42679, 1.94111, -10.2653]
+sandtiger  SwimShark      3cf3d5be2456f420fef11e02 [-0.10204, -0.67076, -19.69187]
+blacktip   SwimShark      e0b600e4a0210d4a6b5055ab [-1.7518, 2.55018, -3.01924]
+blacktip   SwimShark      95f8d9c22e67f663c7ccb793 [1.67727, 1.0053, -19.43415]
+turtle     SwimTurtle     3d9b9f5b5c27f1bb6f166413 [6.23766, 0.36757, -3.53659]
+grouper    SwimGrouper    9717a469fbbbbd526cc87d30 [3.72622, -0.20001, -2.00296]
+the wire messages 4cdd1137bf687a7383ae333e

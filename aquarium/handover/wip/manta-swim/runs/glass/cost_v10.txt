@@ -1,0 +1,12 @@
+run 0 shark,trevally       world p50 7.01 p99 18.30 | both mantas p50 0.79 p99 4.48 ms
+run 0 shark,trevally,manta world p50 9.29 p99 19.00 | both mantas p50 2.23 p99 8.15 ms
+run 1 shark,trevally       world p50 6.91 p99 19.12 | both mantas p50 0.79 p99 4.52 ms
+run 1 shark,trevally,manta world p50 7.24 p99 14.46 | both mantas p50 1.84 p99 4.34 ms
+run 2 shark,trevally       world p50 5.71 p99 14.64 | both mantas p50 0.61 p99 2.32 ms
+run 2 shark,trevally,manta world p50 10.45 p99 44.32 | both mantas p50 2.16 p99 14.87 ms
+run 3 shark,trevally       world p50 6.66 p99 15.63 | both mantas p50 0.78 p99 3.06 ms
+run 3 shark,trevally,manta world p50 9.07 p99 41.83 | both mantas p50 2.09 p99 14.60 ms
+run 4 shark,trevally       world p50 8.05 p99 33.57 | both mantas p50 0.82 p99 12.70 ms
+run 4 shark,trevally,manta world p50 8.32 p99 44.16 | both mantas p50 2.03 p99 14.85 ms
+LEAST OF FIVE shark,trevally       world p50 5.71 p99 14.64 | both mantas p50 0.61 p99 2.32 ms a step
+LEAST OF FIVE shark,trevally,manta world p50 7.24 p99 14.46 | both mantas p50 1.84 p99 4.34 ms a step

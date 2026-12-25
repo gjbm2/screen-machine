@@ -1,0 +1,12 @@
+seed 31, 2 s: FAULT in a ledge: (0.0, 'manta0', 'lap', 'ledge 0', 2.1) | nearest wall 2.36 2.59 | past the glass at most -2.164 | nearest skins (9.0,) | nearest ledge (0.0, 'manta0', 'lap', 'ledge 0', 2.1) | wall rule 0.0 %, lean over 25 35 % | sweeps (manta, s, m) [] | never begun ['manta_sweep', 'manta_climb', 'manta_bank', 'sandtiger_pass', 'blacktip_pass', 'turtle_glass', 'turtle_breathe', 'turtle_rest', 'grouper_cruise', 'grouper_glass', 'grouper_rise', 'grouper_yawn']
+  seconds (both mantas): {}
+  stops near the glass, seconds: {}
+  wishes: refused by the world {} | 
+  manta0 
+       0 s lap    at  -8.0 +0.4  -6.1 head  -19 u 0.79 pitch  +0 bank  +2 gap +2.46 asks +0.00 +0.00 walled 0.0
+       1 s lap    at  -8.2 +0.4  -6.9 head   -2 u 0.77 pitch  +5 bank +19 gap +2.88 asks +0.00 +0.00 walled 0.0
+       2 s lap    at  -8.0 +0.5  -7.6 head  +21 u 0.80 pitch  +7 bank +33 gap +2.39 asks +0.00 +0.00 walled 0.0
+  manta1 
+       0 s lap    at  +8.0 +0.8  -6.3 head  +12 u 0.71 pitch  +0 bank  -2 gap +2.63 asks +0.00 +0.00 walled 0.0
+       1 s lap    at  +8.1 +0.8  -7.0 head   -5 u 0.69 pitch  +0 bank -19 gap +3.02 asks +0.00 +0.00 walled 0.0
+       2 s lap    at  +7.9 +0.8  -7.6 head  -27 u 0.73 pitch  +1 bank -33 gap +3.10 asks +0.00 +0.00 walled 0.0

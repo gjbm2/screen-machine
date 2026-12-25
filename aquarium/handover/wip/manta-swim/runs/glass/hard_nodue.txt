@@ -1,0 +1,9 @@
+16 mantas, 100 s, seed 2: FAULTS 0 (at a wall over 5 s: 0; ever slower than .25 m/s: 0); furthest past the glass -1.027 m, nearest median 2.86
+forecast when the rule began to act, against the least water there was: 54 times; it came nearer than said by: median -0.97 m, 90% +0.55, worst +3.74; skin within .1 m of a wall 0 times
+wall rule 16.7%, pressed 0.00%, getting off a wall 0.00%, lean over 25: 40%
+its hardest turn, by seconds since it asked it: rate | bank uq bend pitch slip due twist pull size hz climb-pitch | times
+   0- 1 s: 0.107 (10% -0.024) |  24 0.73 0.238  +1 0.08 0.237 0.43 0.39 0.87 0.39 +0.01 | 62
+   1- 2 s: 0.175 (10% 0.027) |  37 0.73 0.269  +3 0.09 0.269 0.39 0.54 0.88 0.38 -0.06 | 36
+   2- 3 s: 0.224 (10% 0.129) |  46 0.70 0.273  +4 0.07 0.273 0.34 0.55 0.89 0.37 -0.11 | 15
+   3- 5 s: 0.239 (10% 0.155) |  47 0.68 0.276  +4 0.05 0.276 0.33 0.53 0.88 0.36 -0.09 | 10
+   5- 8 s: 0.275 (10% 0.250) |  56 0.65 0.280  +6 0.04 0.280 0.34 0.50 0.94 0.38 -0.20 | 4

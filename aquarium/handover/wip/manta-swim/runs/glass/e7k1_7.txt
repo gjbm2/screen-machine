@@ -1,0 +1,15 @@
+Traceback (most recent call last):
+  File "/home/gjbm2/dev/screen-machine/aquarium/handover/wip/manta-swim/checks/mine.py", line 9, in <module>
+    name = "aquarium.tools." + n; sp = importlib.util.spec_from_file_location(name, R / f"{n}.py"); m = importlib.util.module_from_spec(sp); sys.modules[name] = m; setattr(T, n, m); sp.loader.exec_module(m)
+                                                                                                                                                                                      ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen importlib._bootstrap_external>", line 995, in exec_module
+  File "<frozen importlib._bootstrap>", line 488, in _call_with_frames_removed
+  File "/home/gjbm2/dev/screen-machine/aquarium/handover/wip/manta-swim/ready/bigtank_manta_swim.py", line 637, in <module>
+    from aquarium.tools import bigtank_ahead as A_, bigtank_behave as B, bigtank_open as O                    # noqa: E402  (the behaviour: what a manta wants)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/gjbm2/dev/screen-machine/aquarium/tools/bigtank_behave.py", line 14, in <module>
+    from aquarium.tools import bigtank_tail
+  File "/home/gjbm2/dev/screen-machine/aquarium/tools/bigtank_tail.py", line 27, in <module>
+    LINKS = 2 * M.TAIL_SEGS                       # links of the chain, two to a drawn arc
+                ^^^^^^^^^^^
+AttributeError: module 'aquarium.tools.bigtank_manta' has no attribute 'TAIL_SEGS'. Did you mean: 'TAIL_LEN'?

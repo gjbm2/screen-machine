@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 from aquarium.service.world import bigtank
 T, seed = float(sys.argv[1]) if len(sys.argv) > 1 else 20, int(sys.argv[2]) if len(sys.argv) > 2 else 5
-scene = Path("aquarium/handover/wip/big-tank/publish/big-tank.json"); res = {"shark": [], "shark,manta": []}
+scene = Path(sys.argv[3] if len(sys.argv) > 3 else "aquarium/handover/wip/big-tank/publish/big-tank.json"); res = {"shark,trevally": [], "shark,trevally,manta": []}
 for run in range(5):
     for propel in res:
         w = bigtank.World(None, seed, propel=propel, scene=scene); own = [0.0]
@@ -23,5 +23,5 @@ for run in range(5):
         for i in range(n):
             own[0] = 0.0; c = time.thread_time(); w.step(); ms[i] = time.thread_time() - c, own[0]
         gc.unfreeze(); res[propel].append(1e3 * np.array([np.median(ms[:, 0]), np.percentile(ms[:, 0], 99), np.median(ms[:, 1]), np.percentile(ms[:, 1], 99)]))
-        print("run %d %-12s world p50 %.2f p99 %.2f | both mantas p50 %.2f p99 %.2f ms" % (run, propel, *res[propel][-1]), flush=True)
-for propel, r in res.items(): print("LEAST OF FIVE %-12s world p50 %.2f p99 %.2f | both mantas p50 %.2f p99 %.2f ms a step" % (propel, *np.min(r, 0)))
+        print("run %d %-20s world p50 %.2f p99 %.2f | both mantas p50 %.2f p99 %.2f ms" % (run, propel, *res[propel][-1]), flush=True)
+for propel, r in res.items(): print("LEAST OF FIVE %-20s world p50 %.2f p99 %.2f | both mantas p50 %.2f p99 %.2f ms a step" % (propel, *np.min(r, 0)))

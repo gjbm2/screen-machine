@@ -1,0 +1,23 @@
+builder_cpu: paused, the machine is needed (slot x4)
+builder_cpu: paused, the machine is needed (slot x4)
+16 mantas, 150 s, seed 2: FAULTS 1 (at a wall over 5 s: 1; ever slower than .25 m/s: 1); furthest past the glass +0.216 m, nearest median 2.05
+forecast when the rule began to act, against the least water there was: 92 times; it came nearer than said by: median -2.11 m, 90% -1.42, worst -0.55; skin within .1 m of a wall 0 times
+wall rule 16.5%, pressed 1.36%, getting off a wall 2.50%, lean over 25: 43%
+manta 4 (3.0 m): at a wall 6.7 s, slow 27.6 s
+    74 s at  -0.9 0.2  -5.2 head  -65 u 0.64 pitch  -3 bank -30 gap +3.74 asks -0.28 -0.05 walled 1.0 off 0
+    75 s at  -1.5 0.1  -5.4 head  -68 u 0.64 pitch  -4 bank -38 gap +4.06 asks -0.28 -0.05 walled 1.0 off 0
+    76 s at  -2.1 0.1  -5.4 head  -76 u 0.63 pitch  -4 bank -43 gap +4.61 asks -0.28 +0.06 walled 1.0 off 0
+    77 s at  -2.8 -0.1  -5.0 head  -86 u 0.71 pitch  -4 bank -32 gap +3.82 asks -0.28 +0.12 walled 1.0 off 0
+    78 s at  -3.5 0.0  -4.6 head  -96 u 0.77 pitch  +1 bank -44 gap +3.81 asks -0.28 +0.15 walled 1.0 off 0
+    79 s at  -3.9 0.1  -4.0 head -112 u 0.71 pitch  +3 bank -47 gap +3.29 asks -0.28 +0.15 walled 1.0 off 0
+    80 s at  -4.1 0.1  -3.4 head -128 u 0.70 pitch  +1 bank -49 gap +2.59 asks -0.28 +0.07 walled 1.0 off 0
+    81 s at  -3.9 0.0  -2.7 head -146 u 0.69 pitch  -0 bank -46 gap +1.94 asks -0.28 +0.08 walled 1.0 off 0
+    82 s at  -3.7 -0.0  -2.1 head -163 u 0.67 pitch  -3 bank -48 gap +1.43 asks -0.28 +0.11 walled 1.0 off 0
+    83 s at  -3.0 -0.2  -1.5 head -179 u 0.77 pitch  -2 bank -27 gap +0.82 asks -0.28 +0.13 walled 1.0 off 0
+    84 s at  -2.3 -0.3  -1.1 head +166 u 0.80 pitch  -1 bank -39 gap +0.06 asks -0.28 +0.00 walled 1.0 off 0
+    85 s at  -1.8 -0.6  -1.0 head +153 u 0.64 pitch  -2 bank -25 gap +0.38 asks -0.28 +0.45 walled 1.0 off 0
+    86 s at  -1.2 -0.6  -0.9 head +145 u 0.59 pitch  +2 bank -22 gap -0.02 asks -0.28 +0.45 walled 1.0 off 0
+    87 s at  -0.6 -0.6  -0.8 head +143 u 0.51 pitch +10 bank -15 gap +0.16 asks -0.28 -0.03 walled 1.0 off 0
+    88 s at  -0.2 -0.4  -0.7 head +141 u 0.48 pitch +17 bank -16 gap -0.04 asks -0.28 +0.13 walled 1.0 off 0
+    89 s at  +0.3 -0.3  -0.9 head +138 u 0.33 pitch +22 bank -27 gap +0.29 asks -0.28 +0.12 walled 1.0 off 0
+    90 s at  +0.7 -0.3  -0.8 head +138 u 0.33 pitch +25 bank -26 gap +0.22 asks -0.28 +0.12 walled 1.0 off 0

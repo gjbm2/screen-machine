@@ -1,0 +1,12 @@
+builder_cpu: paused, the machine is needed (slot x3)
+16 mantas, 240 s, seed 2: FAULTS 0 (at a wall over 5 s: 0; ever slower than .25 m/s: 0); furthest past the glass -0.125 m, nearest median 1.50
+forecast when the rule began to act, against the least water there was: 160 times; it came nearer than said by: median -0.98 m, 90% +0.77, worst +5.32; skin within .1 m of a wall 2 times
+wall rule 21.8%, pressed 0.08%, getting off a wall 0.00%, lean over 25: 37%
+its hardest turn, by seconds since it asked it: rate | bank uq bend pitch slip due twist pull size hz climb-pitch | times
+   0- 1 s: 0.106 (10% -0.006) |  24 0.76 0.239  +2 0.08 0.162 0.46 0.29 0.85 0.39 -0.02 | 161
+   1- 2 s: 0.186 (10% 0.084) |  40 0.76 0.262  +1 0.09 0.219 0.38 0.50 0.86 0.38 -0.02 | 78
+   2- 3 s: 0.205 (10% 0.127) |  43 0.74 0.245  +1 0.08 0.245 0.32 0.52 0.87 0.38 -0.00 | 39
+   3- 5 s: 0.204 (10% 0.112) |  41 0.73 0.236  +1 0.08 0.264 0.27 0.42 0.86 0.39 +0.01 | 51
+   5- 8 s: 0.232 (10% 0.158) |  46 0.73 0.252  +1 0.08 0.275 0.27 0.48 0.84 0.39 +0.02 | 43
+   8-12 s: 0.246 (10% 0.129) |  48 0.70 0.239  -2 0.07 0.279 0.24 0.50 0.81 0.37 +0.09 | 28
+  12-30 s: 0.200 (10% 0.098) |  41 0.67 0.202  +0 0.10 0.280 0.31 0.47 0.80 0.41 +0.12 | 10
