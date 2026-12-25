@@ -43,3 +43,9 @@ For the next version, in this order:
 3. **Steep fish** at the ball's top, and the ball's uneven turning (the world's).
 
 The scene is live, and the service reads the world, the scene file and the record from this repo: a half-done edit to them can go live. Try changes in copies and in `OpenOcean/Trial`, and hand them over whole.
+
+## Two views of one school (the owner, 25 Dec)
+
+"I wonder whether it would be better for the open ocean rather than setting the screens side by side of a large lateral space, instead centering each on the school (initially) but positioning them at 90 degree angles -- so we're seeing the same thing but from different perspectives (i.e. not strictly following the room geometry on this occasion). Since the purpose of this simulation is a bit different."
+
+So this scene leaves the rule that both TVs are windows on one wall. Both look at the same school, their lines of sight crossing at its middle, 90 degrees apart. The windows stay still and the school starts in the middle of both; after that it goes where it goes. Being built: `wip/open-ocean/angles.md`.
