@@ -138,7 +138,7 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--resolution", type=float, default=0.5, help="render fraction the upscaler starts from")
     ap.add_argument("--quality", choices=list(quality()), default="laptop", help="which settings of unreal/Python/aq_quality.py")
     ap.add_argument("--bitrate-mbps", type=float, default=120.0)
-    ap.add_argument("--bitrate-hdr-mbps", type=float, default=40.0, help="of a view in HDR, which may go to its TV as it is: over the house's network")
+    ap.add_argument("--bitrate-hdr-mbps", type=float, default=80.0, help="of all views in HDR together: they may go to their TVs as they are, over the house's network")
     ap.add_argument("--idle-s", type=float, default=600.0, help="stop the engine this long after the last viewer")
     ap.add_argument("--priority", choices=PRIORITIES, default="BelowNormal", help="the engine's, on Windows' processor")
     ap.add_argument("--start-s", type=float, default=300.0, help="give up on a start after this long")

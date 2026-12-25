@@ -331,7 +331,7 @@ class Service:
                 stand, view = self._strength(), self.hub.view(s)
                 hdr, gain = self.hub.hdr(view), self.hub.gain(view)
                 if await self._ask("view_open", view=view.index, screen=s, w=w, h=h, fps=self.opts.fps,
-                                   resolution=self._resolution(h), bitrate=round((self.opts.bitrate_hdr_mbps if hdr else self.opts.bitrate_mbps) * 1e6),
+                                   resolution=self._resolution(h), bitrate=self._bitrate(hdr),
                                    **self._windows()[s], **({"hdr": True, "gain": gain} if hdr else {}), timeout=60.0):
                     self.open.add(s)
                     self.seen_from[s], self.in_hdr[s] = stand, hdr
@@ -345,6 +345,12 @@ class Service:
         back = {k: v for k, v in config.put_back().items() if k in self.changed}
         self.changed |= set(self.exhibit.render)
         return {**config.quality()[self.opts.quality], **back, **self.exhibit.render}
+
+    def _bitrate(self, hdr: bool) -> int:
+        """Bits a second for a view. One in HDR may go to its TV as it is, so they share what the house's network has room for."""
+        if not hdr:
+            return round(self.opts.bitrate_mbps * 1e6)
+        return round(self.opts.bitrate_hdr_mbps * 1e6 / max(1, sum(self.hub.hdr(self.hub.view(s)) for s in self.hub.watched())))
 
     def _resolution(self, h: int) -> float:
         """The share of a view's height that is drawn; the upscaler makes the rest."""

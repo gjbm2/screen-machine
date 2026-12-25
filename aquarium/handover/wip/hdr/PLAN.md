@@ -1,7 +1,28 @@
 # HDR live, from Unreal to the TV page
 
-25 Dec 2026. A plan only: nothing of the live route is changed. "Read" = read in the source; "worked out" = arithmetic on sizes or on
+25 Dec 2026. The plan as written before any of it was built; the part "Built" comes first. "Read" = read in the source; "worked out" = arithmetic on sizes or on
 published measurements; "assumed" = nobody has tried it. How the recorded clips beside this are made: the first lines of `record.py`, `film.py`, `grade.py`, `encode.py`.
+
+## Built (25 Dec, morning): way 3, off everywhere
+How it works and its words on the wire: `docs/AQUARIUM.md`, "HDR". Service, stream_service, room_service and page are in the repo. **The plug-in is not**: it is `plugin/hdr.patch`,
+against `aquarium/unreal` of a5bb4e716, built and tried in the private project `AquariumHdr`. To switch it on: patch, build, publish, restart, and `"hdr": true` in one screen's `live` block.
+
+It differs from the plan in this: the scene goes on decoding and turns each picture back to SDR, so there is always one to draw on. That costs the decode that way 3 was to save, and buys a change
+of route in any frame, with no black. SDR to HDR is a change inside the running stream (`changeType`), not a new session.
+
+**Measured** (P4000, open ocean; `live_check.py`, `aquarium/tools/private_engine.py`, `aquarium/tools/hdr_replay.py`):
+| | |
+|---|---|
+| Beside an SDR window of the same frames | at a high rate (190 Mbit/s, 1080 lines) mid-tones within 0.2 % and the same colours by eye; at 40 (26 sent, 1440 lines) average light within 0.5 %, mid-tones within 0.7 %; peaks 454 to 539 nits, 0.3 to 0.4 % of a frame over white |
+| 4K, SDR / HDR in turns, twice | card 16.3, 15.9 / 16.6, 17.4 ms; encoder 8.0, 8.2 / 12.2, 12.5 ms (preset P4 instead of P1); memory 2.68 / 2.83 GB |
+| Two HDR windows, 1080 lines, one family | work; 42 pictures a second each |
+| Decode with the way back to SDR | 5.0 ms a picture at 1440 lines, SDR alone 5.4; 0.5 to 0.9 of an 8 bit code from the engine's own SDR on average |
+| Replay through the real renderer and encoder | three changes to HDR and three back, 501 samples with no gap and no overlap, every stretch plays; at 12 a second, for the queue's processor cores are full |
+| Rate at 4K | colours beside a 458 Mbit/s original, 99 % of them within 0.117 at 40, 0.106 at 60, 0.099 at 80, 0.080 at 120 Mbit/s; by eye blotched at 40, slightly at 80 |
+
+The encoder ignores a finer step for the colours (`pps_cb_qp_offset` stays 0 on the P4000), so rate is all there is. The TVs' PC is on powerline, 170 to 190 Mbit/s for both TVs: hence 80 for all HDR windows together.
+
+**Not tried:** the RTX 4060, which draws the live scenes; `changeType` in the kiosk's Chrome; 80 Mbit/s over the powerline for hours; 60 a second through the replay. That an SDR window is byte for byte as before is read in the patch, not measured.
 
 ## Step 0: a screen that shows it
 The TVs are driven by the kiosk (an N95 PC; from our notes: sway 1.9, Chrome 136), and that desktop has **no HDR output**. Chrome there turns any PQ

@@ -195,11 +195,15 @@ def test_a_view_is_opened_in_hdr_only_when_its_viewer_says_so_and_goes_back():
         assert op == "view_open" and not {"hdr", "gain"} & set(sdr)             # what the engine was always told
         assert await says(op="gain", at=0.5) == []                              # an SDR picture is dimmed by its viewer
         (op, hdr), = await says(op="hdr", on=True)
-        assert op == "view_open" and hdr == {**sdr, "hdr": True, "gain": 0.5, "bitrate": 40_000_000}   # opened again, never closed
+        assert op == "view_open" and hdr == {**sdr, "hdr": True, "gain": 0.5, "bitrate": 80_000_000}   # opened again, never closed
         assert await says(op="gain", at=0.25) == [("view_gain", {"view": view.index, "gain": 0.25})]
         assert await says(op="gain", at=0.25) == [] and await says(op="gain", at="nan") == [] and await says(op="hdr") == []
         assert await says(op="hdr", on="yes") == [("view_open", sdr)]           # only a plain true is a yes
         assert await says() == []
+        assert [f["bitrate"] for _, f in await says(op="hdr", on=True)] == [80_000_000]
+        _, other = svc.hub.join(list(svc._windows())[1], svc.exhibit.name, 2.0, real=True)
+        other.hdr = True
+        assert {f["bitrate"] for _, f in await says()} == {40_000_000}          # two share it
     asyncio.run(go())
 
 

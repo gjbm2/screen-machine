@@ -1,0 +1,841 @@
+diff -ruN unreal.base/Plugins/SMAquarium/Shaders/Private/SMHdr.usf unreal/Plugins/SMAquarium/Shaders/Private/SMHdr.usf
+--- unreal.base/Plugins/SMAquarium/Shaders/Private/SMHdr.usf	1970-01-01 01:00:00.000000000 +0100
++++ unreal/Plugins/SMAquarium/Shaders/Private/SMHdr.usf	2026-12-25 05:59:09.614475401 +0000
+@@ -0,0 +1,128 @@
++// An HDR view's picture (SMHdr.h): the engine's tonemap pass has done everything but its film curve, and this does the rest. The film curve as SDR has it
++// (toe, slope, shoulder and both clips from the view's own settings); where that passes the knee the light is raised by the ratio of two luminances, so the
++// colour stays the SDR picture's own; then nits, BT.2020 and PQ. The same arithmetic as aquarium/handover/wip/hdr/grade.py.
++#include "/Engine/Public/Platform.ush"
++
++Texture2D<float4> Picture;
++int2 InputAt;
++int2 OutputAt;
++// (one a line: Unreal reads only the first name of a line)
++float FilmSlope;
++float FilmToe;
++float FilmShoulder;
++float FilmBlackClip;
++float FilmWhiteClip;
++float White;			// nits of SDR white
++float Peak;				// the most light, in SDR whites
++float Gain;				// the room's brightness, as stream_service puts it on SDR code values
++float KneeLog;			// log10 of the light from which the HDR curve is its own
++float CurveStep;		// decades between two entries
++uint CurveNum;
++StructuredBuffer<float> Curve;	// ln of display light, from KneeLog on
++uint Frame;
++
++// linear Rec.709 to ACES AP0, AP0 to AP1, and back
++static const float3x3 From709 = { 0.4396308647, 0.3829868853, 0.1773773364, 0.0897779265, 0.8134419155, 0.0967848481, 0.0175411906, 0.1115466602, 0.8709130905 };
++static const float3x3 Ap0ToAp1 = { 1.4514393161, -0.2365107469, -0.2149285693, -0.0765537734, 1.1762296998, -0.0996759264, 0.0083161484, -0.0060324498, 0.9977163014 };
++static const float3x3 To709 = { 1.7050619229, -0.6217884775, -0.0832553710, -0.1302603476, 1.1408020636, -0.0105494222, -0.0240030748, -0.1289687121, 1.1529713290 };
++static const float3x3 To2020 = { 0.627403896, 0.329283039, 0.043313066, 0.069097289, 0.919540395, 0.011362316, 0.016391439, 0.088013308, 0.895595253 };
++static const float3 LumaAp1 = float3(0.2722287168, 0.6740817658, 0.0536895174);
++static const float3 Luma709 = float3(0.2126, 0.7152, 0.0722);
++
++float Log10(float X) { return log2(max(X, 1e-6)) * 0.30102999566; }
++
++float3 Film(float3 X)
++{
++	const float3 L = float3(Log10(X.x), Log10(X.y), Log10(X.z));
++	const float ToeScale = 1.0 + FilmBlackClip - FilmToe;
++	const float ShoulderScale = 1.0 + FilmWhiteClip - FilmShoulder;
++	const float Grey = -0.74472749489;		// log10 0.18
++	float ToeAt;
++	if (FilmToe > 0.8)
++	{
++		ToeAt = (1.0 - FilmToe - 0.18) / FilmSlope + Grey;
++	}
++	else
++	{
++		const float B = (0.18 + FilmBlackClip) / ToeScale - 1.0;
++		ToeAt = Grey - 0.5 * log((1.0 + B) / (1.0 - B)) * (ToeScale / FilmSlope);
++	}
++	const float Straight = (1.0 - FilmToe) / FilmSlope - ToeAt;
++	const float ShoulderAt = FilmShoulder / FilmSlope - Straight;
++	const float3 Line = FilmSlope * (L + Straight);
++	const float3 Low = -FilmBlackClip + 2.0 * ToeScale / (1.0 + exp(-2.0 * FilmSlope / ToeScale * (L - ToeAt)));
++	const float3 High = 1.0 + FilmWhiteClip - 2.0 * ShoulderScale / (1.0 + exp(2.0 * FilmSlope / ShoulderScale * (L - ShoulderAt)));
++	const float3 ToePart = select(L < ToeAt, Low, Line), ShoulderPart = select(L > ShoulderAt, High, Line);
++	float3 T = saturate((L - ToeAt) / (ShoulderAt - ToeAt));
++	T = ShoulderAt < ToeAt ? 1.0 - T : T;
++	T = (3.0 - 2.0 * T) * T * T;
++	return max(0.0, lerp(ToePart, ShoulderPart, T));
++}
++
++float Opened(float X, float Sdr)
++{
++	const float At = (Log10(X) - KneeLog) / CurveStep;
++	if (At <= 0.0)
++	{
++		return Sdr;
++	}
++	const uint I = min(uint(At), CurveNum - 2);
++	return exp(lerp(Curve[I], Curve[I + 1], saturate(At - I)));
++}
++
++float3 Decode(float3 V) { return select(V <= 0.04045, V / 12.92, pow(max((V + 0.055) / 1.055, 0.0), 2.4)); }
++float3 Encode(float3 V) { return select(V <= 0.0031308, 12.92 * V, 1.055 * pow(max(V, 1e-9), 1.0 / 2.4) - 0.055); }
++float3 Pq(float3 Nits)
++{
++	const float3 Y = pow(saturate(Nits / 10000.0), 0.1593017578125);
++	return pow((0.8359375 + 18.8515625 * Y) / (1.0 + 18.6875 * Y), 78.84375);
++}
++
++// one moving pattern a channel, half a 10 bit code either way: the target has 10 bits
++float3 Dither(float2 At)
++{
++	const float2 P = At + 5.588238 * float(Frame & 63);
++	const float3 N = float3(dot(P, float2(0.06711056, 0.00583715)), dot(P + 17.0, float2(0.06711056, 0.00583715)), dot(P + 41.0, float2(0.06711056, 0.00583715)));
++	return (frac(52.9829189 * frac(N)) - 0.5) / 1023.0;
++}
++
++// (the first input is not used, but the engine's vertex shader, ScreenPassVS, sends it first: without it the two do not fit)
++void MainPS(noperspective float4 UVAndScreenPos : TEXCOORD0, float4 At : SV_POSITION, out float4 Out : SV_Target0)
++{
++	const int2 Here = int2(At.xy) - OutputAt;
++	const float3 Scene = max(Picture.Load(int3(Here + InputAt, 0)).rgb, 0.0);
++
++	// ACES' glow in the darks and its hold on strong reds, as the engine's curve has them
++	float3 P = mul(From709, Scene);
++	const float Most = max3(P.x, P.y, P.z), Least = min3(P.x, P.y, P.z);
++	const float Saturation = (max(Most, 1e-10) - max(Least, 1e-10)) / max(Most, 1e-2);
++	const float Chroma = sqrt(max(P.z * (P.z - P.y) + P.y * (P.y - P.x) + P.x * (P.x - P.z), 0.0));
++	const float Yc = (P.x + P.y + P.z + 1.75 * Chroma) / 3.0;
++	const float S = (Saturation - 0.4) / 0.2;
++	const float T = max(1.0 - abs(S / 2.0), 0.0);
++	const float Glow = 0.05 * (1.0 + sign(S) * (1.0 - T * T)) / 2.0;
++	P *= 1.0 + (Yc <= 2.0 / 3.0 * 0.08 ? Glow : Yc >= 0.16 ? 0.0 : Glow * (0.08 / Yc - 0.5));
++	const float Hue = (P.x == P.y && P.y == P.z) ? 0.0 : degrees(atan2(1.7320508 * (P.y - P.z), 2.0 * P.x - P.y - P.z));
++	float M = max(1.0 - abs(2.0 * Hue / 135.0), 0.0);
++	M = M * M * (3.0 - 2.0 * M);
++	P.x += M * M * Saturation * (0.03 - P.x) * 0.18;
++
++	float3 Q = max(mul(Ap0ToAp1, P), 0.0);
++	Q = lerp(dot(Q, LumaAp1), Q, 0.96);
++	float3 A = Film(Q);
++	float3 B = float3(Opened(Q.x, A.x), Opened(Q.y, A.y), Opened(Q.z, A.z));
++	A = lerp(dot(A, LumaAp1), A, 0.93);
++	B = lerp(dot(B, LumaAp1), B, 0.93);
++
++	const float3 Sdr = saturate(mul(To709, A));
++	float Up = max(dot(mul(To709, B), Luma709) / max(dot(Sdr, Luma709), 1e-6), 1.0);
++	Up = min(Up, Peak / max(max3(Sdr.x, Sdr.y, Sdr.z), 1e-6));
++	float3 Light = Sdr * Up;
++	if (Gain < 0.9995)
++	{
++		Light = Decode(Encode(Light) * Gain);
++	}
++	const float3 Code = Pq(max(mul(To2020, Light), 0.0) * White);
++	Out.rgb = saturate(Code + Dither(At.xy));
++	Out.a = dot(Code, float3(0.2627, 0.6780, 0.0593));		// what FXAA goes by, when it follows
++}
+diff -ruN unreal.base/Plugins/SMAquarium/Shaders/Private/SMRgbToP010.usf unreal/Plugins/SMAquarium/Shaders/Private/SMRgbToP010.usf
+--- unreal.base/Plugins/SMAquarium/Shaders/Private/SMRgbToP010.usf	1970-01-01 01:00:00.000000000 +0100
++++ unreal/Plugins/SMAquarium/Shaders/Private/SMRgbToP010.usf	2026-12-25 05:03:15.031751871 +0000
+@@ -0,0 +1,47 @@
++// SMHdr.usf's picture (PQ, BT.2020 R'G'B') to BT.2020 non-constant limited 4:2:0, 10 bits in the upper end of 16, sited as SMRgbToNv12.usf sites it.
++#include "/Engine/Public/Platform.ush"
++
++Texture2D<float4> Picture;
++RWTexture2D<float> OutLuma;
++RWTexture2D<float2> OutChroma;
++int2 PictureSize;
++int2 PictureAt;
++uint Frame;
++
++float Noise(int2 At, float Shift)
++{
++	const float2 P = At + 5.588238 * float(Frame & 63) + Shift;
++	return frac(52.9829189 * frac(dot(P, float2(0.06711056, 0.00583715))));
++}
++
++// a code of 0 to 1023, rounded with half a code of moving noise, as the 16 bits that hold it
++float Hold(float Code, int2 At, float Shift)
++{
++	return clamp(floor(Code + Noise(At, Shift)), 0.0, 1023.0) * 64.0 / 65535.0;
++}
++
++float3 Load(int2 At)
++{
++	return saturate(Picture.Load(int3(PictureAt + clamp(At, 0, PictureSize - 1), 0)).rgb);
++}
++
++[numthreads(8, 8, 1)]
++void MainCS(uint2 Id : SV_DispatchThreadID)
++{
++	const int2 Corner = int2(Id) * 2;
++	const float3 K = float3(0.2627, 0.6780, 0.0593);
++	float3 Sum = 0.0;
++	for (int Row = 0; Row < 2; ++Row)
++	{
++		const float3 Before = Load(Corner + int2(-1, Row));
++		const float3 Even = Load(Corner + int2(0, Row));
++		const float3 Odd = Load(Corner + int2(1, Row));
++		Sum += Before + 2.0 * Even + Odd;
++		OutLuma[Corner + int2(0, Row)] = Hold(64.0 + 876.0 * dot(Even, K), Corner + int2(0, Row), 0.0);
++		OutLuma[Corner + int2(1, Row)] = Hold(64.0 + 876.0 * dot(Odd, K), Corner + int2(1, Row), 0.0);
++	}
++	const float3 Mean = Sum / 8.0;
++	const float Y = dot(Mean, K);
++	const float Cb = (Mean.b - Y) / 1.8814, Cr = (Mean.r - Y) / 1.4746;
++	OutChroma[Id] = float2(Hold(512.0 + 896.0 * Cb, Id, 17.0), Hold(512.0 + 896.0 * Cr, Id, 41.0));
++}
+diff -ruN unreal.base/Plugins/SMAquarium/Source/SMAquarium/Private/SMConvert.cpp unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMConvert.cpp
+--- unreal.base/Plugins/SMAquarium/Source/SMAquarium/Private/SMConvert.cpp	2026-12-25 05:03:15.011752334 +0000
++++ unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMConvert.cpp	2026-12-25 05:04:22.590189749 +0000
+@@ -43,3 +43,41 @@
+ 	FComputeShaderUtils::AddPass(Graph, RDG_EVENT_NAME("SM.RgbToNv12 %dx%d", Size.X, Size.Y),
+ 		TShaderMapRef<FSMRgbToNv12CS>(GetGlobalShaderMap(GMaxRHIFeatureLevel)), Pass, FComputeShaderUtils::GetGroupCount(Half, 8));
+ }
++
++class FSMRgbToP010CS : public FGlobalShader
++{
++	DECLARE_GLOBAL_SHADER(FSMRgbToP010CS);
++	SHADER_USE_PARAMETER_STRUCT(FSMRgbToP010CS, FGlobalShader);
++
++	BEGIN_SHADER_PARAMETER_STRUCT(FParameters, )
++		SHADER_PARAMETER_RDG_TEXTURE(Texture2D<float4>, Picture)
++		SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float>, OutLuma)
++		SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float2>, OutChroma)
++		SHADER_PARAMETER(FIntPoint, PictureSize)
++		SHADER_PARAMETER(FIntPoint, PictureAt)
++		SHADER_PARAMETER(uint32, Frame)
++	END_SHADER_PARAMETER_STRUCT()
++
++	static bool ShouldCompilePermutation(const FGlobalShaderPermutationParameters& Parameters)
++	{
++		return IsD3DPlatform(Parameters.Platform) && IsFeatureLevelSupported(Parameters.Platform, ERHIFeatureLevel::SM6);
++	}
++};
++
++IMPLEMENT_GLOBAL_SHADER(FSMRgbToP010CS, "/Plugin/SMAquarium/Private/SMRgbToP010.usf", "MainCS", SF_Compute);
++
++void SMAddP010Pass(FRDGBuilder& Graph, FRDGTextureRef Picture, FIntPoint At, FIntPoint Size, uint32 Frame, FRDGTextureRef& OutLuma, FRDGTextureRef& OutChroma)
++{
++	const FIntPoint Half = Size / 2;
++	OutLuma = Graph.CreateTexture(FRDGTextureDesc::Create2D(Size, PF_G16, FClearValueBinding::None, TexCreate_UAV), TEXT("SM.Luma"));
++	OutChroma = Graph.CreateTexture(FRDGTextureDesc::Create2D(Half, PF_G16R16, FClearValueBinding::None, TexCreate_UAV), TEXT("SM.Chroma"));
++	auto* Pass = Graph.AllocParameters<FSMRgbToP010CS::FParameters>();
++	Pass->Picture = Picture;
++	Pass->OutLuma = Graph.CreateUAV(OutLuma);
++	Pass->OutChroma = Graph.CreateUAV(OutChroma);
++	Pass->PictureSize = Size;
++	Pass->PictureAt = At;
++	Pass->Frame = Frame;
++	FComputeShaderUtils::AddPass(Graph, RDG_EVENT_NAME("SM.RgbToP010 %dx%d", Size.X, Size.Y),
++		TShaderMapRef<FSMRgbToP010CS>(GetGlobalShaderMap(GMaxRHIFeatureLevel)), Pass, FComputeShaderUtils::GetGroupCount(Half, 8));
++}
+diff -ruN unreal.base/Plugins/SMAquarium/Source/SMAquarium/Private/SMConvert.h unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMConvert.h
+--- unreal.base/Plugins/SMAquarium/Source/SMAquarium/Private/SMConvert.h	2026-12-25 05:03:15.011752334 +0000
++++ unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMConvert.h	2026-12-25 05:04:22.590189749 +0000
+@@ -5,3 +5,5 @@
+ 
+ /** Adds the pass that turns the finished picture, Size of the texture from At, into NV12's two planes, as textures of their own. */
+ void SMAddNv12Pass(FRDGBuilder& Graph, FRDGTextureRef Picture, FIntPoint At, FIntPoint Size, uint32 Frame, FRDGTextureRef& OutLuma, FRDGTextureRef& OutChroma);
++/** The same for an HDR view's picture: P010's two planes. */
++void SMAddP010Pass(FRDGBuilder& Graph, FRDGTextureRef Picture, FIntPoint At, FIntPoint Size, uint32 Frame, FRDGTextureRef& OutLuma, FRDGTextureRef& OutChroma);
+diff -ruN unreal.base/Plugins/SMAquarium/Source/SMAquarium/Private/SMEncoder.cpp unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMEncoder.cpp
+--- unreal.base/Plugins/SMAquarium/Source/SMAquarium/Private/SMEncoder.cpp	2026-12-25 05:03:15.011752334 +0000
++++ unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMEncoder.cpp	2026-12-25 07:01:16.399131733 +0000
+@@ -45,8 +45,8 @@
+ 	Line.SetNumberField(TEXT("w"), Format.Width);
+ 	Line.SetNumberField(TEXT("h"), Format.Height);
+ 	Line.SetNumberField(TEXT("fps"), Format.Fps);
+-	Line.SetStringField(TEXT("pixfmt"), TEXT("nv12"));
+-	Line.SetStringField(TEXT("matrix"), TEXT("bt709"));
++	Line.SetStringField(TEXT("pixfmt"), Format.bHdr ? TEXT("p010") : TEXT("nv12"));
++	Line.SetStringField(TEXT("matrix"), Format.bHdr ? TEXT("bt2020-pq") : TEXT("bt709"));
+ 	Line.SetStringField(TEXT("range"), TEXT("limited"));
+ 	Line.SetNumberField(TEXT("epoch"), Format.Epoch);
+ }
+@@ -125,6 +125,7 @@
+ 		uint64 Fence = 0;
+ 		uint32 Seq = 0;
+ 		double Time = 0.0;
++		float Gain = 1.f;
+ 	};
+ 
+ 	FPlace Places[NumPlaces];
+@@ -141,6 +142,7 @@
+ 
+ 	NV_ENCODE_API_FUNCTION_LIST Nv = {NV_ENCODE_API_FUNCTION_LIST_VER};
+ 	void* Session = nullptr;
++	NV_ENC_BUFFER_FORMAT InputFormat = NV_ENC_BUFFER_FORMAT_NV12;
+ 	FString Error;
+ 
+ 	~FSMEncoderCore()
+@@ -207,14 +209,16 @@
+ 		return false;
+ 	}
+ 
++	// an HDR view can go to the screen as it is (stream_service/direct.py), at the rate the house's network has room for: it gets what stream_service's own encoder uses
++	const GUID Speed = Format.bHdr ? NV_ENC_PRESET_P4_GUID : NV_ENC_PRESET_P1_GUID;
+ 	NV_ENC_PRESET_CONFIG Preset = {NV_ENC_PRESET_CONFIG_VER};
+ 	Preset.presetCfg.version = NV_ENC_CONFIG_VER;
+-	if (!Ok(Nv.nvEncGetEncodePresetConfigEx(Session, NV_ENC_CODEC_HEVC_GUID, NV_ENC_PRESET_P1_GUID, NV_ENC_TUNING_INFO_LOW_LATENCY, &Preset), TEXT("preset")))
++	if (!Ok(Nv.nvEncGetEncodePresetConfigEx(Session, NV_ENC_CODEC_HEVC_GUID, Speed, NV_ENC_TUNING_INFO_LOW_LATENCY, &Preset), TEXT("preset")))
+ 	{
+ 		return false;
+ 	}
+ 	NV_ENC_CONFIG& Config = Preset.presetCfg;
+-	Config.profileGUID = NV_ENC_HEVC_PROFILE_MAIN_GUID;
++	Config.profileGUID = Format.bHdr ? NV_ENC_HEVC_PROFILE_MAIN10_GUID : NV_ENC_HEVC_PROFILE_MAIN_GUID;
+ 	Config.gopLength = NVENC_INFINITE_GOPLENGTH;
+ 	Config.frameIntervalP = 1;
+ 	NV_ENC_RC_PARAMS& Rate = Config.rcParams;
+@@ -223,13 +227,18 @@
+ 	Rate.maxBitRate = uint32(Format.Bitrate + Format.Bitrate / 4);
+ 	Rate.vbvBufferSize = Rate.vbvInitialDelay = Rate.maxBitRate / 10;
+ 	Rate.enableAQ = Rate.enableTemporalAQ = Rate.enableLookahead = 0;
++	if (Format.bHdr)
++	{
++		Rate.enableAQ = 1;
++		Rate.aqStrength = 12;
++	}
+ 	Rate.multiPass = NV_ENC_MULTI_PASS_DISABLED;
+ 	NV_ENC_CONFIG_HEVC& Hevc = Config.encodeCodecConfig.hevcConfig;
+ 	Hevc.idrPeriod = NVENC_INFINITE_GOPLENGTH;
+ 	Hevc.repeatSPSPPS = 1;
+ 	Hevc.outputAUD = 1;
+ 	Hevc.chromaFormatIDC = 1;
+-	Hevc.pixelBitDepthMinus8 = 0;
++	Hevc.pixelBitDepthMinus8 = Format.bHdr ? 2 : 0;
+ 	Hevc.level = NV_ENC_LEVEL_AUTOSELECT;
+ 	Hevc.tier = NV_ENC_TIER_HEVC_HIGH;
+ 	NV_ENC_CONFIG_HEVC_VUI_PARAMETERS& Vui = Hevc.hevcVUIParameters;
+@@ -237,15 +246,15 @@
+ 	Vui.videoFormat = NV_ENC_VUI_VIDEO_FORMAT_UNSPECIFIED;
+ 	Vui.videoFullRangeFlag = 0;
+ 	Vui.colourDescriptionPresentFlag = 1;
+-	Vui.colourPrimaries = NV_ENC_VUI_COLOR_PRIMARIES_BT709;
+-	Vui.transferCharacteristics = NV_ENC_VUI_TRANSFER_CHARACTERISTIC_BT709;
+-	Vui.colourMatrix = NV_ENC_VUI_MATRIX_COEFFS_BT709;
++	Vui.colourPrimaries = Format.bHdr ? NV_ENC_VUI_COLOR_PRIMARIES_BT2020 : NV_ENC_VUI_COLOR_PRIMARIES_BT709;
++	Vui.transferCharacteristics = Format.bHdr ? NV_ENC_VUI_TRANSFER_CHARACTERISTIC_SMPTE2084 : NV_ENC_VUI_TRANSFER_CHARACTERISTIC_BT709;
++	Vui.colourMatrix = Format.bHdr ? NV_ENC_VUI_MATRIX_COEFFS_BT2020_NCL : NV_ENC_VUI_MATRIX_COEFFS_BT709;
+ 	Vui.chromaSampleLocationFlag = 1;		// type 0: left
+ 	Vui.chromaSampleLocationTop = Vui.chromaSampleLocationBot = 0;
+ 
+ 	NV_ENC_INITIALIZE_PARAMS Init = {NV_ENC_INITIALIZE_PARAMS_VER};
+ 	Init.encodeGUID = NV_ENC_CODEC_HEVC_GUID;
+-	Init.presetGUID = NV_ENC_PRESET_P1_GUID;
++	Init.presetGUID = Speed;
+ 	Init.tuningInfo = NV_ENC_TUNING_INFO_LOW_LATENCY;
+ 	Init.encodeWidth = Init.darWidth = Init.maxEncodeWidth = Format.Width;
+ 	Init.encodeHeight = Init.darHeight = Init.maxEncodeHeight = Format.Height;
+@@ -253,7 +262,7 @@
+ 	Init.frameRateDen = 1;
+ 	Init.enablePTD = 1;
+ 	Init.splitEncodeMode = NV_ENC_SPLIT_DISABLE_MODE;
+-	Init.bufferFormat = NV_ENC_BUFFER_FORMAT_NV12;
++	Init.bufferFormat = InputFormat = Format.bHdr ? NV_ENC_BUFFER_FORMAT_YUV420_10BIT : NV_ENC_BUFFER_FORMAT_NV12;
+ 	Init.encodeConfig = &Config;
+ 	if (!Ok(Nv.nvEncInitializeEncoder(Session, &Init), TEXT("initialise")))
+ 	{
+@@ -267,8 +276,8 @@
+ 	}
+ 	const CD3DX12_HEAP_PROPERTIES OnGpu(D3D12_HEAP_TYPE_DEFAULT);
+ 	const CD3DX12_HEAP_PROPERTIES ReadBack(D3D12_HEAP_TYPE_READBACK);
+-	const CD3DX12_RESOURCE_DESC Picture = CD3DX12_RESOURCE_DESC::Tex2D(DXGI_FORMAT_NV12, Format.Width, Format.Height, 1, 1);
+-	const uint32 BitsSize = Align(Format.Width * Format.Height * 3, 4);		// twice the raw frame, as NVIDIA's guide asks
++	const CD3DX12_RESOURCE_DESC Picture = CD3DX12_RESOURCE_DESC::Tex2D(Format.bHdr ? DXGI_FORMAT_P010 : DXGI_FORMAT_NV12, Format.Width, Format.Height, 1, 1);
++	const uint32 BitsSize = Align(Format.Width * Format.Height * (Format.bHdr ? 6 : 3), 4);		// twice the raw frame, as NVIDIA's guide asks
+ 	const CD3DX12_RESOURCE_DESC Bits = CD3DX12_RESOURCE_DESC::Buffer(BitsSize);
+ 	for (int32 I = 0; I < NumPlaces; ++I)
+ 	{
+@@ -285,7 +294,7 @@
+ 		In.width = Format.Width;
+ 		In.height = Format.Height;
+ 		In.resourceToRegister = Place.Nv12.GetReference();
+-		In.bufferFormat = NV_ENC_BUFFER_FORMAT_NV12;
++		In.bufferFormat = InputFormat;
+ 		In.bufferUsage = NV_ENC_INPUT_IMAGE;
+ 		NV_ENC_REGISTER_RESOURCE Out = {NV_ENC_REGISTER_RESOURCE_VER};
+ 		Out.resourceType = NV_ENC_INPUT_RESOURCE_TYPE_DIRECTX;
+@@ -305,6 +314,29 @@
+ 	return true;
+ }
+ 
++/** The two messages of HDR10 in H.265's Annex D, big end first: the display it is made for (P3 in D65, to the peak) and the most light in it.
++ *  The average of a frame is not known beforehand: 0 says so. */
++static void SayHdr(int32 Peak, uint8 (&Mastering)[24], uint8 (&Levels)[4])
++{
++	uint8* At = Mastering;
++	const auto Put = [&At](uint32 Value, int32 Bytes)
++	{
++		while (Bytes--)
++		{
++			*At++ = uint8(Value >> (8 * Bytes));
++		}
++	};
++	for (const uint32 Value : {13250u, 34500u, 7500u, 3000u, 34000u, 16000u, 15635u, 16450u})		// green, blue, red, white: x and y in 1/50000
++	{
++		Put(Value, 2);
++	}
++	Put(Peak * 10000u, 4);
++	Put(1u, 4);
++	At = Levels;
++	Put(Peak, 2);
++	Put(0u, 2);
++}
++
+ bool FSMEncoderCore::Encode(FPlace& Place, bool bKey, const FSMVideoFormat& Format, FSMVideoLink& Link)
+ {
+ 	NV_ENC_MAP_INPUT_RESOURCE MapIn = {NV_ENC_MAP_INPUT_RESOURCE_VER};
+@@ -340,6 +372,28 @@
+ 	{
+ 		Picture.encodePicFlags = NV_ENC_PIC_FLAG_FORCEIDR | NV_ENC_PIC_FLAG_OUTPUT_SPSPPS;
+ 	}
++	uint8 Mastering[24], Levels[4];
++	uint8 Gain[18] = {'S', 'M', 'A', 'q', 'u', 'a', 'r', 'i', 'u', 'm', '.', 'g', 'a', 'i', 'n', '1'};		// (stream_service/encode/hdr.py reads it)
++	NV_ENC_SEI_PAYLOAD Said[3];
++	uint32 Num = 0;
++	if (bKey && Format.bHdr)
++	{
++		SayHdr(Format.HdrPeak, Mastering, Levels);
++		Said[Num++] = {sizeof(Mastering), 137, Mastering};
++		Said[Num++] = {sizeof(Levels), 144, Levels};
++	}
++	if (Format.bHdr && Place.Gain < 0.9995f)
++	{
++		const uint32 Value = uint32(FMath::RoundToInt32(FMath::Clamp(Place.Gain, 0.f, 1.f) * 16383.f));
++		Gain[16] = uint8(0x80 | Value >> 7);			// never a zero byte
++		Gain[17] = uint8(0x80 | (Value & 0x7F));
++		Said[Num++] = {sizeof(Gain), 5, Gain};
++	}
++	if (Num)
++	{
++		Picture.codecPicParams.hevcPicParams.seiPayloadArray = Said;
++		Picture.codecPicParams.hevcPicParams.seiPayloadArrayCnt = Num;
++	}
+ 	bool bGood = Ok(Nv.nvEncEncodePicture(Session, &Picture), TEXT("encode"));
+ 	if (bGood)
+ 	{
+@@ -412,7 +466,8 @@
+ 	BusySince = 0.0;
+ 	if (bGood)
+ 	{
+-		UE_LOG(LogSMAquarium, Display, TEXT("view %d (%s): HEVC %dx%d at %d, %.0f Mbit/s, encoder open in %.0f ms"), Format.View, *Format.Screen,
++		UE_LOG(LogSMAquarium, Display, TEXT("view %d (%s): HEVC%s %dx%d at %d, %.0f Mbit/s, encoder open in %.0f ms"), Format.View, *Format.Screen,
++			Format.bHdr ? TEXT(" Main10 HDR") : TEXT(""),
+ 			Format.Width, Format.Height, Format.Fps, Format.Bitrate / 1e6, (FPlatformTime::Seconds() - Started) * 1000.0);
+ 		State = EState::Ready;
+ 	}
+@@ -495,7 +550,7 @@
+ 	RDG_TEXTURE_ACCESS(Chroma, ERHIAccess::CopySrc)
+ END_SHADER_PARAMETER_STRUCT()
+ 
+-void FSMEncoder::Submit(FTextureRenderTargetResource* Picture, FIntPoint At, uint32 Seq, double WorldTime)
++void FSMEncoder::Submit(FTextureRenderTargetResource* Picture, FIntPoint At, uint32 Seq, double WorldTime, float Gain)
+ {
+ 	check(Held != INDEX_NONE);
+ 	const int32 Index = Held;
+@@ -503,6 +558,7 @@
+ 	FSMEncoderCore::FPlace& Place = Core->Places[Index];
+ 	Place.Seq = Seq;
+ 	Place.Time = WorldTime;
++	Place.Gain = Gain;
+ 	Place.Fence = ++Core->NextInput;
+ 
+ 	ENQUEUE_RENDER_COMMAND(SMSubmit)([This = AsShared(), Picture, At, Index, &Place](FRHICommandListImmediate& RHICmdList)
+@@ -510,7 +566,7 @@
+ 		{
+ 			FRDGBuilder Graph(RHICmdList, RDG_EVENT_NAME("SMAquarium"));
+ 			FRDGTextureRef Luma, Chroma;
+-			SMAddNv12Pass(Graph, RegisterExternalTexture(Graph, Picture->GetRenderTargetTexture(), TEXT("SM.Picture")),
++			(This->Format.bHdr ? SMAddP010Pass : SMAddNv12Pass)(Graph, RegisterExternalTexture(Graph, Picture->GetRenderTargetTexture(), TEXT("SM.Picture")),
+ 				At, FIntPoint(This->Format.Width, This->Format.Height), Place.Seq, Luma, Chroma);
+ 			FSMCopyParameters* Pass = Graph.AllocParameters<FSMCopyParameters>();
+ 			Pass->Luma = Luma;
+diff -ruN unreal.base/Plugins/SMAquarium/Source/SMAquarium/Private/SMEncoder.h unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMEncoder.h
+--- unreal.base/Plugins/SMAquarium/Source/SMAquarium/Private/SMEncoder.h	2026-12-25 05:03:15.011752334 +0000
++++ unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMEncoder.h	2026-12-25 07:01:16.399131733 +0000
+@@ -16,6 +16,8 @@
+ 	FString Screen;
+ 	int32 Width = 0, Height = 0, Fps = 60;
+ 	int64 Bitrate = 120'000'000;
++	bool bHdr = false;			// PQ in BT.2020, P010, HEVC Main10 (SMHdr.h); otherwise 8 bits of BT.709
++	int32 HdrPeak = 1000;		// nits: said in the stream
+ 	uint32 Epoch = 1;
+ };
+ 
+@@ -65,8 +67,9 @@
+ 	/** Game thread: a place for the next frame, waiting up to WaitMs. */
+ 	bool TakePlace(double WaitMs);
+ 	bool HoldsPlace() const { return Held != INDEX_NONE; }
+-	/** Game thread: the picture just asked for, at At in that target, goes out as that frame. Uses up the place. */
+-	void Submit(FTextureRenderTargetResource* Picture, FIntPoint At, uint32 Seq, double WorldTime);
++	/** Game thread: the picture just asked for, at At in that target, goes out as that frame. Uses up the place.
++	 *  Gain: the brightness an HDR picture is drawn with, said in the stream when it is not 1, so that whoever lays something over it can take it back. */
++	void Submit(FTextureRenderTargetResource* Picture, FIntPoint At, uint32 Seq, double WorldTime, float Gain);
+ 	/** Game thread: no more frames. What is on its way is finished and everything freed on the encoder's thread. */
+ 	void Close();
+ 
+diff -ruN unreal.base/Plugins/SMAquarium/Source/SMAquarium/Private/SMHdr.cpp unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMHdr.cpp
+--- unreal.base/Plugins/SMAquarium/Source/SMAquarium/Private/SMHdr.cpp	1970-01-01 01:00:00.000000000 +0100
++++ unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMHdr.cpp	2026-12-25 05:04:22.560190438 +0000
+@@ -0,0 +1,171 @@
++#include "SMHdr.h"
++
++#include "DataDrivenShaderPlatformInfo.h"
++#include "GlobalShader.h"
++#include "PostProcess/PostProcessMaterialInputs.h"
++#include "RenderGraphBuilder.h"
++#include "RenderGraphUtils.h"
++#include "ScreenPass.h"
++#include "ShaderParameterStruct.h"
++#include "SMProtocol.h"
++
++class FSMHdrPS : public FGlobalShader
++{
++	DECLARE_GLOBAL_SHADER(FSMHdrPS);
++	SHADER_USE_PARAMETER_STRUCT(FSMHdrPS, FGlobalShader);
++
++	BEGIN_SHADER_PARAMETER_STRUCT(FParameters, )
++		SHADER_PARAMETER_RDG_TEXTURE(Texture2D<float4>, Picture)
++		SHADER_PARAMETER_RDG_BUFFER_SRV(StructuredBuffer<float>, Curve)
++		SHADER_PARAMETER(FIntPoint, InputAt)
++		SHADER_PARAMETER(FIntPoint, OutputAt)
++		SHADER_PARAMETER(float, FilmSlope)
++		SHADER_PARAMETER(float, FilmToe)
++		SHADER_PARAMETER(float, FilmShoulder)
++		SHADER_PARAMETER(float, FilmBlackClip)
++		SHADER_PARAMETER(float, FilmWhiteClip)
++		SHADER_PARAMETER(float, White)
++		SHADER_PARAMETER(float, Peak)
++		SHADER_PARAMETER(float, Gain)
++		SHADER_PARAMETER(float, KneeLog)
++		SHADER_PARAMETER(float, CurveStep)
++		SHADER_PARAMETER(uint32, CurveNum)
++		SHADER_PARAMETER(uint32, Frame)
++		RENDER_TARGET_BINDING_SLOTS()
++	END_SHADER_PARAMETER_STRUCT()
++
++	static bool ShouldCompilePermutation(const FGlobalShaderPermutationParameters& Parameters)
++	{
++		return IsD3DPlatform(Parameters.Platform) && IsFeatureLevelSupported(Parameters.Platform, ERHIFeatureLevel::SM6);
++	}
++};
++
++IMPLEMENT_GLOBAL_SHADER(FSMHdrPS, "/Plugin/SMAquarium/Private/SMHdr.usf", "MainPS", SF_Pixel);
++
++/** The engine's film curve on one channel: log10 of the light to display light (SMHdr.usf's Film, which has to stay the same). */
++struct FSMFilm
++{
++	double Slope, Toe, Shoulder, BlackClip, WhiteClip;
++
++	double At(double L) const
++	{
++		const double Grey = FMath::LogX(10.0, 0.18);
++		const double ToeScale = 1.0 + BlackClip - Toe, ShoulderScale = 1.0 + WhiteClip - Shoulder;
++		const double B = (0.18 + BlackClip) / ToeScale - 1.0;
++		const double ToeAt = Toe > 0.8 ? (1.0 - Toe - 0.18) / Slope + Grey : Grey - 0.5 * FMath::Loge((1.0 + B) / (1.0 - B)) * (ToeScale / Slope);
++		const double Straight = (1.0 - Toe) / Slope - ToeAt;
++		const double ShoulderAt = Shoulder / Slope - Straight;
++		const double Line = Slope * (L + Straight);
++		const double Low = L < ToeAt ? -BlackClip + 2.0 * ToeScale / (1.0 + FMath::Exp(-2.0 * Slope / ToeScale * (L - ToeAt))) : Line;
++		const double High = L > ShoulderAt ? 1.0 + WhiteClip - 2.0 * ShoulderScale / (1.0 + FMath::Exp(2.0 * Slope / ShoulderScale * (L - ShoulderAt))) : Line;
++		double T = FMath::Clamp((L - ToeAt) / (ShoulderAt - ToeAt), 0.0, 1.0);
++		T = ShoulderAt < ToeAt ? 1.0 - T : T;
++		T = (3.0 - 2.0 * T) * T * T;
++		return FMath::Max(0.0, Low + (High - Low) * T);
++	}
++	bool operator==(const FSMFilm&) const = default;
++};
++
++/** The HDR curve from the knee on. Its steepness goes from the film curve's own there to 1 (the scene's own light) within Over decades,
++ *  and is taken back as it nears the peak: aquarium/handover/wip/hdr/grade.py, curves(). */
++struct FSMOpened
++{
++	static constexpr int32 Num = 1024;
++	static constexpr double Decades = 4.0, Knee = 0.6, Over = 0.45;
++	static constexpr int32 Fine = 16;			// steps of the sum between two entries
++
++	FSMFilm Film{};
++	double Peak = 0.0;
++	double From = 0.0;							// log10 of the light at the knee
++	TArray<float> Ln;
++
++	void Make(const FSMFilm& InFilm, double InPeak)
++	{
++		Film = InFilm;
++		Peak = InPeak;
++		double Low = -4.0, High = 4.0;
++		for (int32 I = 0; I < 60; ++I)
++		{
++			const double Middle = 0.5 * (Low + High);
++			(Film.At(Middle) < Knee ? Low : High) = Middle;
++		}
++		From = High;
++		const double Ln10 = FMath::Loge(10.0), D = 1e-4;
++		const double First = (FMath::Loge(Film.At(From)) - FMath::Loge(Film.At(From - D))) / D / Ln10;
++		const double Top = FMath::Loge(FMath::Max(Peak, 1.0)), Step = Decades / (Num - 1) / Fine;
++		double Y = FMath::Loge(Film.At(From));
++		const double Span = Top - Y;
++		Ln.SetNumUninitialized(Num);
++		Ln[0] = float(Y);
++		for (int32 I = 1; I < Num; ++I)
++		{
++			for (int32 K = 1; K <= Fine; ++K)
++			{
++				const double U = FMath::Min(((I - 1) * Fine + K) * Step / Over, 1.0);
++				const double Steep = First + (1.0 - First) * U * U * (3.0 - 2.0 * U);
++				const double Left = FMath::Max((Top - Y) / Span, 0.0);
++				Y += Steep * (1.0 - FMath::Pow(1.0 - Left, 2.5)) * Step * Ln10;
++			}
++			Ln[I] = float(Y);
++		}
++	}
++};
++
++void FSMHdrExtension::SubscribeToPostProcessingPass(EPostProcessingPass Pass, const FSceneView& View, FPostProcessingPassDelegateArray& Callbacks, bool)
++{
++	if (Pass == EPostProcessingPass::Tonemap)
++	{
++		Callbacks.Add(FPostProcessingPassDelegate::CreateSP(this, &FSMHdrExtension::Draw));
++	}
++}
++
++FScreenPassTexture FSMHdrExtension::Draw(FRDGBuilder& Graph, const FSceneView& View, const FPostProcessMaterialInputs& Inputs)
++{
++	const FScreenPassTexture Scene = FScreenPassTexture::CopyFromSlice(Graph, Inputs.GetInput(EPostProcessMaterialInput::SceneColor));
++	const FSMHdrLook* Found = Looks.Find(View.GetViewKey());
++	const FSMHdrLook Look = Found ? *Found : FSMHdrLook();
++	const FFinalPostProcessSettings& Post = View.FinalPostProcessSettings;
++	if (Post.BlueCorrection > 0.f || Post.ExpandGamut > 0.f)
++	{
++		UE_CALL_ONCE([] { UE_LOG(LogSMAquarium, Warning, TEXT("an HDR view leaves out blue correction and expand gamut, which this level has on: its colours will not be SDR's")); });
++	}
++
++	// a few numbers, worked out once for each look: only the render thread comes here
++	static FSMOpened Opened;
++	const FSMFilm Film{Post.FilmSlope, Post.FilmToe, Post.FilmShoulder, Post.FilmBlackClip, Post.FilmWhiteClip};
++	const double Peak = Look.Peak / Look.White;
++	if (Opened.Ln.IsEmpty() || !(Opened.Film == Film) || Opened.Peak != Peak)
++	{
++		Opened.Make(Film, Peak);
++	}
++
++	FScreenPassRenderTarget Output = Inputs.OverrideOutput;
++	if (!Output.IsValid())
++	{
++		// FXAA wants luma in alpha, so not the target's own 10:10:10:2
++		const FRDGTextureDesc Desc = FRDGTextureDesc::Create2D(Scene.Texture->Desc.Extent, PF_FloatRGBA, FClearValueBinding::Black, TexCreate_ShaderResource | TexCreate_RenderTargetable);
++		Output = FScreenPassRenderTarget(Graph.CreateTexture(Desc, TEXT("SM.Hdr")), Scene.ViewRect, ERenderTargetLoadAction::ENoAction);
++	}
++	auto* Pass = Graph.AllocParameters<FSMHdrPS::FParameters>();
++	Pass->Picture = Scene.Texture;
++	Pass->Curve = Graph.CreateSRV(CreateStructuredBuffer(Graph, TEXT("SM.HdrCurve"), Opened.Ln));
++	Pass->InputAt = Scene.ViewRect.Min;
++	Pass->OutputAt = Output.ViewRect.Min;
++	Pass->FilmSlope = Post.FilmSlope;
++	Pass->FilmToe = Post.FilmToe;
++	Pass->FilmShoulder = Post.FilmShoulder;
++	Pass->FilmBlackClip = Post.FilmBlackClip;
++	Pass->FilmWhiteClip = Post.FilmWhiteClip;
++	Pass->White = Look.White;
++	Pass->Peak = float(Peak);
++	Pass->Gain = Look.Gain;
++	Pass->KneeLog = float(Opened.From);
++	Pass->CurveStep = float(FSMOpened::Decades / (FSMOpened::Num - 1));
++	Pass->CurveNum = FSMOpened::Num;
++	Pass->Frame = View.Family->FrameNumber;
++	Pass->RenderTargets[0] = Output.GetRenderTargetBinding();
++	const TShaderMapRef<FSMHdrPS> Shader(GetGlobalShaderMap(View.GetFeatureLevel()));
++	AddDrawScreenPass(Graph, RDG_EVENT_NAME("SM.Hdr %dx%d", Output.ViewRect.Width(), Output.ViewRect.Height()), FScreenPassViewInfo(View),
++		FScreenPassTextureViewport(Output), FScreenPassTextureViewport(Scene), Shader, Pass);
++	return MoveTemp(Output);
++}
+diff -ruN unreal.base/Plugins/SMAquarium/Source/SMAquarium/Private/SMHdr.h unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMHdr.h
+--- unreal.base/Plugins/SMAquarium/Source/SMAquarium/Private/SMHdr.h	1970-01-01 01:00:00.000000000 +0100
++++ unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMHdr.h	2026-12-25 05:04:22.560190438 +0000
+@@ -0,0 +1,35 @@
++#pragma once
++
++#include "CoreMinimal.h"
++#include "SceneViewExtension.h"
++
++/** How one view's HDR picture is placed (view_open's "hdr"). */
++struct FSMHdrLook
++{
++	float White = 203.f;		// nits of what SDR calls white
++	float Peak = 1000.f;		// nits, the most a highlight may have
++	float Gain = 1.f;			// the room's brightness, 0 to 1, on code values as stream_service does it (op view_gain)
++
++	bool IsGood() const { return White >= 50.f && White <= 1000.f && Peak >= White && Peak <= 10000.f && Gain >= 0.f && Gain <= 1.f; }
++	bool operator==(const FSMHdrLook& Other) const { return White == Other.White && Peak == Other.Peak && Gain == Other.Gain; }
++};
++
++/** The one thing an HDR family has that an SDR one has not. The engine's tonemap pass leaves its film curve out (SCS_FinalColorHDR); after it,
++ *  before FXAA, this puts on the curve SDR has, opens what that squeezes near white, and writes PQ in BT.2020 (SMHdr.usf).
++ *  It is given to a family by hand and registered nowhere, so no other picture of this engine ever meets it. */
++class FSMHdrExtension : public ISceneViewExtension, public TSharedFromThis<FSMHdrExtension, ESPMode::ThreadSafe>
++{
++public:
++	/** Game thread, before the family is drawn: by the view's own memory, since the renderer makes its own copies of the views. */
++	void Add(uint32 ViewKey, const FSMHdrLook& Look) { Looks.Add(ViewKey, Look); }
++
++	virtual void SetupViewFamily(FSceneViewFamily&) override {}
++	virtual void SetupView(FSceneViewFamily&, FSceneView&) override {}
++	virtual void BeginRenderViewFamily(FSceneViewFamily&) override {}
++	virtual void SubscribeToPostProcessingPass(EPostProcessingPass Pass, const FSceneView& View, FPostProcessingPassDelegateArray& Callbacks, bool bIsPassEnabled) override;
++
++private:
++	FScreenPassTexture Draw(FRDGBuilder& Graph, const FSceneView& View, const FPostProcessMaterialInputs& Inputs);
++
++	TMap<uint32, FSMHdrLook> Looks;
++};
+diff -ruN unreal.base/Plugins/SMAquarium/Source/SMAquarium/Private/SMSubsystem.cpp unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSubsystem.cpp
+--- unreal.base/Plugins/SMAquarium/Source/SMAquarium/Private/SMSubsystem.cpp	2026-12-25 05:03:15.011752334 +0000
++++ unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMSubsystem.cpp	2026-12-25 07:01:16.399131733 +0000
+@@ -302,7 +302,7 @@
+ 
+ void USMSubsystem::Submit(FSMView& View)
+ {
+-	View.Encoder->Submit(View.Drawn->GameThread_GetRenderTargetResource(), View.DrawnAt, TimeStep->GetFrame(), WorldTime);
++	View.Encoder->Submit(View.Drawn->GameThread_GetRenderTargetResource(), View.DrawnAt, TimeStep->GetFrame(), WorldTime, View.Hdr.Gain);
+ 	View.bCut = false;
+ 	++View.FramesDrawn;
+ 	if (View.Format.View == Views.CreateConstIterator().Key())
+@@ -431,6 +431,22 @@
+ 	{
+ 		bHasView ? Views[Index]->Encoder->GetLink().RequestKey() : void(Error = NoView());
+ 	}
++	else if (Op == TEXT("view_gain"))		// the room's brightness on an HDR view; an SDR view's is stream_service's own
++	{
++		FSMHdrLook Look = bHasView ? Views[Index]->Hdr : FSMHdrLook();
++		if (!bHasView)
++		{
++			Error = NoView();
++		}
++		else if (!Views[Index]->Format.bHdr || !Request->TryGetNumberField(TEXT("gain"), Look.Gain) || !Look.IsGood())
++		{
++			Error = TEXT("view_gain needs an HDR view and a gain of 0 to 1");
++		}
++		else
++		{
++			Views[Index]->Hdr = Look;
++		}
++	}
+ 	else if (Op == TEXT("set"))
+ 	{
+ 		Error = Set(*Request);
+@@ -613,6 +629,16 @@
+ 	Request->TryGetNumberField(TEXT("bitrate"), Format.Bitrate);
+ 	double Resolution = 0.5;
+ 	Request->TryGetNumberField(TEXT("resolution"), Resolution);
++	FSMHdrLook Hdr;
++	Request->TryGetBoolField(TEXT("hdr"), Format.bHdr);
++	Request->TryGetNumberField(TEXT("hdr_white"), Hdr.White);
++	Request->TryGetNumberField(TEXT("hdr_peak"), Hdr.Peak);
++	Request->TryGetNumberField(TEXT("gain"), Hdr.Gain);
++	if (Format.bHdr && !Hdr.IsGood())
++	{
++		return TEXT("view_open: hdr_white, hdr_peak or gain is out of range");
++	}
++	Format.HdrPeak = FMath::RoundToInt32(Hdr.Peak);
+ 	if (Format.View < 0 || Format.View > 0xFFFF || Format.Width < 64 || Format.Height < 64 || int64(Format.Width) * Format.Height > MaxPixels
+ 		|| (Format.Width | Format.Height) & 1 || Format.Fps < 1 || Format.Fps > 240 || Format.Bitrate < 1'000'000 || Format.Bitrate > 800'000'000
+ 		|| Resolution < 0.25 || Resolution > 2.0)
+@@ -627,7 +653,8 @@
+ 
+ 	const TUniquePtr<FSMView>* Open = Views.Find(Format.View);
+ 	const bool bSame = Open && (*Open)->Format.Width == Format.Width && (*Open)->Format.Height == Format.Height && (*Open)->Format.Fps == Format.Fps
+-		&& (*Open)->Format.Bitrate == Format.Bitrate && (*Open)->Format.Screen == Format.Screen && (*Open)->Encoder->GetState() != FSMEncoder::EState::Failed;
++		&& (*Open)->Format.Bitrate == Format.Bitrate && (*Open)->Format.bHdr == Format.bHdr && (!Format.bHdr || (*Open)->Format.HdrPeak == Format.HdrPeak)
++		&& (*Open)->Format.Screen == Format.Screen && (*Open)->Encoder->GetState() != FSMEncoder::EState::Failed;
+ 	if (!bSame)
+ 	{
+ 		CloseView(Format.View);
+@@ -642,6 +669,7 @@
+ 	View.bCut |= FVector::Dist(View.Glass.Eye, Glass.Eye) > 50.0;
+ 	View.Glass = Glass;
+ 	View.Resolution = float(Resolution);
++	View.Hdr = Hdr;
+ 
+ 	float Nearest = Glass.Distance;
+ 	for (const auto& [Index, Other] : Views)
+diff -ruN unreal.base/Plugins/SMAquarium/Source/SMAquarium/Private/SMView.cpp unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMView.cpp
+--- unreal.base/Plugins/SMAquarium/Source/SMAquarium/Private/SMView.cpp	2026-12-25 05:03:15.011752334 +0000
++++ unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMView.cpp	2026-12-25 05:09:07.173605849 +0000
+@@ -42,7 +42,7 @@
+ {
+ 	UTextureRenderTarget2D* New = NewObject<UTextureRenderTarget2D>(GetTransientPackage());
+ 	New->ClearColor = FLinearColor::Black;
+-	// 10 bits, display-encoded by the tonemapper (a float target would come out linear)
++	// 10 bits, display-encoded by the tonemapper (a float target would come out linear), or by SMHdr.usf for an HDR view
+ 	New->InitCustomFormat(Size.X, Size.Y, PF_A2B10G10R10, false);
+ 	New->UpdateResourceImmediate(true);
+ 	return New;
+@@ -70,7 +70,8 @@
+ 	FTextureRenderTargetResource* Picture = Into->GameThread_GetRenderTargetResource();
+ 	TUniquePtr<FSceneViewFamilyContext> Family = MakeUnique<FSceneViewFamilyContext>(
+ 		FSceneViewFamily::ConstructionValues(Picture, World->Scene, FEngineShowFlags(ESFIM_Game)).SetTime(World->GetTime()).SetRealtimeUpdate(true));
+-	Family->SceneCaptureSource = SCS_FinalColorLDR;
++	const bool bHdr = Windows[0]->Format.bHdr;
++	Family->SceneCaptureSource = bHdr ? SCS_FinalColorHDR : SCS_FinalColorLDR;
+ 	Family->ViewMode = VMI_Lit;
+ 	Family->bIsMainViewFamily = true;
+ 	Family->bIsFirstViewInMultipleViewFamily = bFirst;
+@@ -83,6 +84,15 @@
+ 	{
+ 		Extension->SetupViewFamily(*Family);
+ 	}
++	if (bHdr)
++	{
++		const TSharedRef<FSMHdrExtension, ESPMode::ThreadSafe> Hdr = MakeShared<FSMHdrExtension, ESPMode::ThreadSafe>();
++		for (FSMView* Window : Windows)
++		{
++			Hdr->Add(Window->State.GetReference()->GetViewKey(), Window->Hdr);
++		}
++		Family->ViewExtensions.Add(Hdr);
++	}
+ 	int32 X = 0;
+ 	for (FSMView* Window : Windows)
+ 	{
+diff -ruN unreal.base/Plugins/SMAquarium/Source/SMAquarium/Private/SMView.h unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMView.h
+--- unreal.base/Plugins/SMAquarium/Source/SMAquarium/Private/SMView.h	2026-12-25 05:03:15.011752334 +0000
++++ unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMView.h	2026-12-25 05:04:22.590189749 +0000
+@@ -3,6 +3,7 @@
+ #include "CoreMinimal.h"
+ #include "SceneTypes.h"
+ #include "SMEncoder.h"
++#include "SMHdr.h"
+ #include "UObject/StrongObjectPtr.h"
+ 
+ class FSceneViewFamilyContext;
+@@ -28,6 +29,7 @@
+ 	FSMVideoFormat Format;
+ 	FSMGlass Glass;
+ 	float Resolution = 0.5f;
++	FSMHdrLook Hdr;							// of an HDR view (Format.bHdr)
+ 	bool bCut = true;						// the next frame has nothing to do with the last
+ 	int32 FramesDrawn = 0;
+ 
+@@ -41,7 +43,7 @@
+ 	~FSMView();
+ 
+ 	static UTextureRenderTarget2D* MakeTarget(FIntPoint Size);
+-	/** One view family of these windows, side by side in the target, ready to render. */
++	/** One view family of these windows, side by side in the target, ready to render. All of them HDR, or none. */
+ 	static TUniquePtr<FSceneViewFamilyContext> MakeFamily(TConstArrayView<FSMView*> Windows, UTextureRenderTarget2D* Into, UWorld* World, bool bFirst,
+ 		const TOptional<float>& ExposureBias);
+ 
+diff -ruN unreal.base/Plugins/SMAquarium/Source/SMAquarium/Private/SMViewportClient.cpp unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMViewportClient.cpp
+--- unreal.base/Plugins/SMAquarium/Source/SMAquarium/Private/SMViewportClient.cpp	2026-12-25 05:03:15.011752334 +0000
++++ unreal/Plugins/SMAquarium/Source/SMAquarium/Private/SMViewportClient.cpp	2026-12-25 05:04:22.590189749 +0000
+@@ -29,11 +29,11 @@
+ 	TArray<TUniquePtr<FSceneViewFamilyContext>> Families;
+ 	TArray<FSceneViewFamily*> Raw;
+ 	FIntPoint Size(0, 0);
+-	bool bAlike = true;			// a family has one resolution fraction
++	bool bAlike = true;			// a family has one resolution fraction, and is HDR or not
+ 	for (const FSMView* View : Views)
+ 	{
+ 		Size = FIntPoint(Size.X + View->Format.Width, FMath::Max(Size.Y, View->Format.Height));
+-		bAlike &= View->Resolution == Views[0]->Resolution;
++		bAlike &= View->Resolution == Views[0]->Resolution && View->Format.bHdr == Views[0]->Format.bHdr;
+ 	}
+ 	if (CVarOneFamily.GetValueOnGameThread() && Views.Num() > 1 && bAlike && Size.X <= int32(GetMax2DTextureDimension()))
+ 	{
